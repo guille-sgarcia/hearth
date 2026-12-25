@@ -1,0 +1,71 @@
+# The menus on the real game: run with --title --autosave=3 --script=scripts/menus.txt, and with no saves in user://scripted before it.
+# From the title, a new game played by someone chosen.
+expect open Choices
+expect text A life on Cinder Lane
+shot menu-01-title.png
+click hud Newgame
+expect open Page
+shot menu-02-new.png
+click hud Person-jonah
+click hud Page/Begin
+expect not open Choices
+expect playing jonah
+expect open Shelf
+# Paused, and saved under a name.
+key Escape
+expect text Paused
+click hud Savegame
+expect open Naming
+click hud Page/Save
+expect text Saved.
+shot menu-03-saved.png
+key Escape
+key Escape
+expect not open Choices
+# Something changes; the save is opened again.
+given purse 7
+expect purse 7
+key Escape
+click hud Loadgame
+click hud Slot-save-1/Play
+click hud Question/Open it
+expect not open Choices
+expect not purse 7
+expect playing jonah
+# Another key for the journal.
+key Escape
+click hud Settings
+click hud Tab-controls
+click hud Key-journal
+key K
+shot menu-04-keys.png
+click hud Tab-interface
+click hud Page/Largest
+shot menu-05-text.png
+key Escape
+key Escape
+expect not open Choices
+key K
+expect open Journal
+shot menu-06-journal.png
+key Escape
+expect not open Journal
+# The clock saves by itself.
+expect text Autosaved
+# Out to the title and back, by the keys alone.
+key Escape
+expect text Paused
+key Down
+key Down
+key Down
+key Down
+key Down
+key Enter
+expect text A life on Cinder Lane
+expect open Continue
+shot menu-07-title.png
+# (Continue has the keyboard already.)
+key Enter
+expect not open Choices
+expect playing jonah
+shot menu-08-playing.png

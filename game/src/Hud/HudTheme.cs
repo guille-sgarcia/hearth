@@ -3,24 +3,29 @@ using Godot;
 namespace Hearth.Hud;
 
 /// <summary>
-/// The web build's look (src/style.css) as a Godot <see cref="Theme"/>: Outfit for text, Fraunces for
-/// names, the clock and titles, warm paper panels with rounded corners, ink at a few strengths and the
-/// deep green for what is on. <c>res://ui/hearth.theme</c> is this, saved (HudPreview <c>--write-theme</c>);
-/// the HUD loads that file and builds it here only if it is missing.
+/// The interface's look as a Godot <see cref="Theme"/>. Two grounds: clear paper for anything opened over the
+/// street, and an evening strip (<see cref="Night"/>) for the shelf, where lamp amber marks what is on.
+/// Outfit for text, Bricolage Grotesque for names, the clock and titles. <c>res://ui/hearth.theme</c> is
+/// this, saved (HudPreview <c>--write-theme</c>); the HUD loads that file and builds it here only if it is missing.
 /// </summary>
 public static class HudTheme
 {
     public const string ThemePath = "res://ui/hearth.theme";
 
-    // Colours from style.css.
-    public static readonly Color Ink = Color.FromHtml("#2a211c");
-    public static readonly Color InkDeep = Color.FromHtml("#241910");
-    public static readonly Color Cream = Color.FromHtml("#f6efe4");
-    public static readonly Color Green = Color.FromHtml("#1f6b45");
-    public static readonly Color DutyGreen = Color.FromHtml("#2f5c49");
-    public static readonly Color Low = Color.FromHtml("#c4543a");
-    public static readonly Color RentRed = Color.FromHtml("#9a3d2f");
-    public static readonly Color Coin = Color.FromHtml("#e2b23a");
+    public static readonly Color Ink = Color.FromHtml("#1d2a31");
+    public static readonly Color InkDeep = Color.FromHtml("#13202a");
+    public static readonly Color Cream = Color.FromHtml("#fbf8f1");
+    public static readonly Color Paper = Color.FromHtml("#fdfcf8");
+    public static readonly Color Green = Color.FromHtml("#17795e");
+    public static readonly Color DutyGreen = Color.FromHtml("#1c6b55");
+    public static readonly Color Low = Color.FromHtml("#d9533a");
+    public static readonly Color RentRed = Color.FromHtml("#b23a2a");
+    public static readonly Color Coin = Color.FromHtml("#f2b63c");
+    /// <summary>The shelf's ground, a step up from it, and the lamp light on it.</summary>
+    public static readonly Color Dusk = Color.FromHtml("#1b2b35"), DuskUp = Color.FromHtml("#2b404d"), Lamp = Color.FromHtml("#f9bc52");
+    public static Color CreamA(float a) => new(Cream, a);
+    /// <summary>A tone made to read on the shelf.</summary>
+    public static Color OnDusk(Color tone) => tone.Lerp(Colors.White, 0.38f);
     public static Color InkA(float a) => new(Ink, a);
 
     /// <summary>hud.ts NEED_ROWS tones.</summary>
@@ -57,7 +62,7 @@ public static class HudTheme
         return cached ??= Build();
     }
 
-    static FontFile? outfit, fraunces;
+    static FontFile? outfit, bricolage;
 
     static FontFile LoadFont(string path)
     {
@@ -72,20 +77,19 @@ public static class HudTheme
         return font;
     }
 
-    /// <summary>Outfit or Fraunces at a weight (the CSS used 380, 560 and 650).</summary>
+    /// <summary>Outfit, or Bricolage Grotesque for titles, at a weight.</summary>
     public static FontVariation Face(bool serif, int weight, bool tabular = false)
     {
         outfit ??= LoadFont("res://ui/fonts/Outfit.woff2");
-        fraunces ??= LoadFont("res://ui/fonts/Fraunces.woff2");
-        var face = new FontVariation { BaseFont = serif ? fraunces : outfit };
+        bricolage ??= LoadFont("res://ui/fonts/Bricolage.woff2");
+        var face = new FontVariation { BaseFont = serif ? bricolage : outfit };
         var axes = new Godot.Collections.Dictionary { { TextServerManager.GetPrimaryInterface().NameToTag("wght"), weight } };
-        if (serif) axes[TextServerManager.GetPrimaryInterface().NameToTag("opsz")] = 18;
         face.VariationOpentype = axes;
         if (tabular) face.OpentypeFeatures = new Godot.Collections.Dictionary { { TextServerManager.GetPrimaryInterface().NameToTag("tnum"), 1 } };
         return face;
     }
 
-    static StyleBoxFlat Box(Color bg, float radius, float padX = 0, float padY = 0, Color? border = null, int borderWidth = 0)
+    internal static StyleBoxFlat Box(Color bg, float radius, float padX = 0, float padY = 0, Color? border = null, int borderWidth = 0)
     {
         var box = new StyleBoxFlat
         {
@@ -105,9 +109,9 @@ public static class HudTheme
         return box;
     }
 
-    static StyleBoxFlat Shadowed(StyleBoxFlat box, float alpha, int size, int offsetY)
+    internal static StyleBoxFlat Shadowed(StyleBoxFlat box, float alpha, int size, int offsetY)
     {
-        box.ShadowColor = new Color(28 / 255f, 22 / 255f, 18 / 255f, alpha);
+        box.ShadowColor = new Color(14 / 255f, 24 / 255f, 32 / 255f, alpha);
         box.ShadowSize = size;
         box.ShadowOffset = new Vector2(0, offsetY);
         return box;
@@ -164,7 +168,9 @@ public static class HudTheme
         t.SetColor("icon_pressed_color", type, onText);
         t.SetColor("icon_hover_pressed_color", type, onText);
         t.SetColor("icon_focus_color", type, text);
+        t.SetColor("icon_disabled_color", type, new Color(text, text.A * 0.38f));
         t.SetConstant("h_separation", type, 6);
+        t.SetConstant("icon_max_width", type, size + 4);
     }
 
     static void Panel(Theme t, string type, StyleBoxFlat box)
@@ -176,92 +182,187 @@ public static class HudTheme
     public static Theme Build()
     {
         var t = new Theme();
-        var text = Face(false, 380);
-        var mid = Face(false, 560);
-        var bold = Face(false, 650);
-        var serif = Face(true, 560);
-        var serifNum = Face(true, 560, tabular: true);
+        var text = Face(false, 400);
+        var mid = Face(false, 540);
+        var bold = Face(false, 640);
+        var title = Face(true, 700);
         t.DefaultFont = text;
-        t.DefaultFontSize = 12;
+        t.DefaultFontSize = 13;
 
         // ---- Labels
-        Label(t, "Label", text, 12, Ink);
-        Label(t, "NameLabel", serif, 17, Ink);
-        Label(t, "ClockLabel", serifNum, 18, Ink);
-        Label(t, "PurseLabel", serifNum, 17, Ink);
-        Label(t, "PanelTitle", serif, 24, InkDeep);
-        Label(t, "CardTitle", serif, 18, Ink);
-        Label(t, "MetaLabel", text, 11, InkA(0.62f));
-        Label(t, "FaintLabel", text, 11, InkA(0.55f));
-        Label(t, "SectionLabel", bold, 11, InkA(0.7f));
-        Label(t, "NoteLabel", text, 12, InkA(0.72f));
+        Label(t, "Label", text, 13, Ink);
+        Label(t, "PanelTitle", title, 23, InkDeep);
+        Label(t, "GameTitle", title, 54, InkDeep);
+        Label(t, "PauseTitle", title, 32, InkDeep);
+        Label(t, "CardTitle", title, 18, InkDeep);
+        Label(t, "MetaLabel", text, 12, InkA(0.7f));
+        Label(t, "FaintLabel", text, 12, InkA(0.62f));
+        Label(t, "SectionLabel", bold, 12, InkA(0.72f));
+        Label(t, "NoteLabel", text, 12, InkA(0.78f));
         Label(t, "BodyLabel", text, 13, Ink);
-        Label(t, "MoodLabel", bold, 10, Ink);
-        Label(t, "NeedName", text, 10, InkA(0.72f));
-        Label(t, "RentNote", text, 11, RentRed);
-        Label(t, "ToastLabel", mid, 14, InkDeep);
-        Label(t, "PromptLabel", text, 13, Cream);
-        Label(t, "BondName", mid, 12, Ink);
-        Label(t, "BondWord", text, 10, InkA(0.55f));
+        Label(t, "ToastLabel", mid, 14, Cream);
+        Label(t, "PromptLabel", mid, 13, Cream);
         Label(t, "QueueLabel", mid, 13, Ink);
-        Label(t, "QueuePlace", text, 11, InkA(0.66f));
-        Label(t, "MenuHeading", bold, 12, Ink);
+        Label(t, "QueuePlace", text, 11, InkA(0.7f));
+        Label(t, "MenuHeading", title, 14, InkDeep);
+        ShelfLabels(t, Ink, 0.72f);
 
         // ---- Panels
-        var shelf = Box(new Color(1f, 250 / 255f, 244 / 255f, 0.93f), 0, 16, 0);
-        shelf.BorderWidthTop = 1;
-        shelf.BorderColor = InkA(0.06f);
-        Shadowed(shelf, 0.10f, 18, -2);
-        Panel(t, "Shelf", shelf);
-        Panel(t, "Card", Shadowed(Box(new Color(1f, 250 / 255f, 244 / 255f, 0.95f), 16, 12, 12, InkA(0.08f), 1), 0.13f, 18, 8));
-        Panel(t, "MenuPanel", Shadowed(Box(new Color(250 / 255f, 246 / 255f, 240 / 255f, 0.97f), 14, 14, 12), 0.18f, 18, 8));
-        Panel(t, "Sheet", Shadowed(Box(new Color(250 / 255f, 245 / 255f, 237 / 255f, 0.96f), 18, 16, 14), 0.22f, 24, 12));
-        Panel(t, "ActionCard", Shadowed(Box(new Color(246 / 255f, 239 / 255f, 228 / 255f, 0.97f), 16, 8, 8), 0.22f, 20, 10));
-        Panel(t, "ToastPanel", Shadowed(Box(Cream, 999, 16, 9), 0.2f, 14, 6));
-        Panel(t, "PromptPanel", Box(new Color(28 / 255f, 22 / 255f, 18 / 255f, 0.74f), 999, 13, 6, new Color(Cream, 0.12f), 1));
-        Panel(t, "PortraitFrame", Shadowed(Box(Color.FromHtml("#efe4d6"), 10), 0.14f, 10, 5));
+        var edge = InkA(0.1f);
+        Panel(t, "Shelf", Shadowed(Box(Dusk, 0, 16, 0), 0.35f, 18, -2));
+        Panel(t, "Card", Shadowed(Box(new Color(Paper, 0.97f), 14, 14, 12, edge, 1), 0.2f, 16, 6));
+        // A card lying on a sheet: an edge and no shadow, which a scroller would cut into a grey band.
+        Panel(t, "FlatCard", Box(InkA(0.025f), 12, 12, 11, edge, 1));
+        Panel(t, "MenuPanel", Shadowed(Box(new Color(Paper, 0.985f), 14, 12, 12, edge, 1), 0.26f, 20, 8));
+        Panel(t, "Sheet", Shadowed(Box(new Color(Paper, 0.985f), 16, 18, 16, edge, 1), 0.32f, 28, 12));
+        Panel(t, "ActionCard", Shadowed(Box(new Color(Paper, 0.985f), 14, 8, 8, edge, 1), 0.32f, 22, 9));
+        Panel(t, "ToastPanel", Shadowed(Box(new Color(Dusk, 0.97f), 10, 16, 7), 0.3f, 16, 6));
+        Panel(t, "PromptPanel", Box(new Color(Dusk, 0.88f), 8, 13, 6));
+        // An arched window, like the ones on the lane: the picture is cut to it and the ring is the mood.
+        Panel(t, "PortraitFrame", Arch(Color.FromHtml("#dfe6e4"), null));
+        Panel(t, "IconTile", Box(InkA(0.07f), 8, 6, 6));
 
         // ---- Buttons
         var clear = Colors.Transparent;
-        // .journal / .glance: quiet text buttons that go green when on.
-        ButtonKind(t, "Button", bold, 12, 999, 9, 5, clear, InkA(0.07f), Green, InkA(0.72f), Ink, Cream);
-        // .paces: round, Fraunces numerals.
-        ButtonKind(t, "PaceButton", serif, 14, 999, 0, 0, clear, InkA(0.07f), Green, InkA(0.55f), Ink, Cream);
-        // .home-row: small outlined pills.
-        ButtonKind(t, "PillButton", text, 10, 999, 8, 2, new Color(1f, 250 / 255f, 243 / 255f, 0.75f), Color.FromHtml("#fffaf3"), Ink,
-            Ink, Ink, Cream, InkA(0.18f));
-        // The People and Homes menus' pills.
-        ButtonKind(t, "MenuPill", text, 12, 999, 10, 4, Color.FromHtml("#fffaf3"), Colors.White, Ink, Ink, Ink, Cream, InkA(0.18f));
-        // .duty buttons.
-        ButtonKind(t, "DutyButton", bold, 12, 999, 10, 5, InkA(0.06f), InkA(0.11f), DutyGreen, Ink, Ink, Cream);
-        ButtonKind(t, "NavButton", serif, 20, 999, 0, 0, clear, InkA(0.07f), Ink, Ink, Ink, Cream);
-        // .picture buttons.
-        ButtonKind(t, "SheetButton", text, 13, 999, 12, 6, new Color(1, 1, 1, 0.45f), new Color(1, 1, 1, 0.8f), Ink, InkDeep, InkDeep, Cream,
-            InkA(0.12f), Ink);
-        // .action-menu buttons: full-width rows.
-        ButtonKind(t, "CardItem", mid, 14, 10, 8, 7, clear, InkA(0.07f), InkA(0.12f), Ink, Ink, Ink);
+        var wash = InkA(0.06f);
+        var washed = InkA(0.11f);
+        ButtonKind(t, "Button", mid, 13, 8, 10, 6, clear, wash, Green, Ink, InkDeep, Cream);
+        // The one thing a panel is for.
+        ButtonKind(t, "PrimaryButton", bold, 13, 8, 14, 7, Green, Green.Lightened(0.1f), Green.Darkened(0.15f), Cream, Cream, Cream);
+        ButtonKind(t, "ShelfTile", mid, 11, 8, 6, 5, clear, wash, Green, Ink, InkDeep, Cream);
+        ButtonKind(t, "PaceButton", bold, 14, 6, 0, 0, clear, wash, Green, InkA(0.7f), Ink, Cream);
+        ButtonKind(t, "PurseButton", text, 12, 6, 0, 0, clear, wash, washed, Ink, Ink, Ink);
+        ButtonKind(t, "PillButton", mid, 11, 6, 8, 3, clear, wash, Green, Ink, InkDeep, Cream, InkA(0.24f), Green);
+        ButtonKind(t, "MenuPill", mid, 12, 8, 10, 5, wash, washed, Green, Ink, InkDeep, Cream);
+        ButtonKind(t, "DutyButton", mid, 13, 8, 10, 6, wash, washed, Green, Ink, InkDeep, Cream);
+        ButtonKind(t, "NavButton", mid, 13, 7, 4, 4, clear, washed, washed, InkA(0.72f), InkDeep, InkDeep);
+        ButtonKind(t, "SheetButton", mid, 13, 8, 12, 6, wash, washed, Green, Ink, InkDeep, Cream);
+        ButtonKind(t, "CardItem", mid, 14, 8, 8, 6, clear, new Color(Lamp, 0.3f), new Color(Lamp, 0.5f), Ink, InkDeep, InkDeep);
         t.SetConstant("align_to_largest_stylebox", "CardItem", 0);
-        // .action-queue pills (the Stop pill is dark).
-        ButtonKind(t, "QueuePill", mid, 13, 999, 12, 6, new Color(246 / 255f, 239 / 255f, 228 / 255f, 0.95f), Colors.White, Ink, Ink, Ink, Cream, null, null, 0.16f);
-        ButtonKind(t, "QueueStop", mid, 13, 999, 12, 6, Ink, Ink.Lightened(0.12f), Ink, Cream, Cream, Cream, null, null, 0.16f);
-        ButtonKind(t, "CloseButton", bold, 12, 999, 10, 5, InkA(0.06f), InkA(0.12f), Ink, Ink, Ink, Cream);
+        t.SetConstant("h_separation", "CardItem", 10);
+        ButtonKind(t, "QueuePill", mid, 13, 10, 10, 6, new Color(Paper, 0.97f), Colors.White, Paper, Ink, InkDeep, Ink, edge, null, 0.2f);
+        ButtonKind(t, "QueueStop", mid, 13, 10, 10, 6, Lamp, Lamp.Lightened(0.18f), Lamp.Darkened(0.1f), InkDeep, InkDeep, InkDeep, null, null, 0.26f);
+        ButtonKind(t, "TopicPill", mid, 12, 7, 8, 4, wash, new Color(Lamp, 0.35f), Green, Ink, InkDeep, Cream);
+        ButtonKind(t, "QueueRaise", mid, 11, 8, 4, 5, new Color(Paper, 0.9f), Colors.White, Paper, InkA(0.7f), InkDeep, Ink, edge);
+        Panel(t, "TalkBubble", Shadowed(Box(new Color(Paper, 0.97f), 10, 10, 6, edge, 1), 0.2f, 9, 3));
+        Panel(t, "PopLine", Shadowed(Box(new Color(Paper, 0.98f), 10, 10, 5, edge, 1), 0.26f, 10, 3));
+        Label(t, "PopText", bold, 13, Ink);
+        Label(t, "PopNote", text, 11, InkA(0.74f));
+        ButtonKind(t, "AlertPill", mid, 13, 10, 10, 8, new Color(Paper, 0.98f), Colors.White, Paper, Ink, InkDeep, Ink, edge, null, 0.22f);
+        ButtonKind(t, "GoalCard", text, 12, 10, 11, 9, wash, new Color(Lamp, 0.26f), new Color(Green, 0.16f), Ink, Ink, InkDeep, null, Green);
+        Label(t, "GoalTitle", bold, 14, InkDeep);
+        Label(t, "TalkTopic", bold, 11, Green);
+        Label(t, "TalkLine", text, 12, Ink);
+        Label(t, "TalkReaction", mid, 12, Ink);
+        ButtonKind(t, "CloseButton", mid, 13, 8, 7, 7, wash, washed, washed, Ink, InkDeep, InkDeep);
 
-        // ---- Need bars: a rounded track; the HUD colours each fill.
-        t.SetTypeVariation("NeedBar", "ProgressBar");
-        t.SetStylebox("background", "NeedBar", Box(InkA(0.12f), 99));
-        t.SetStylebox("fill", "NeedBar", Box(Green, 99));
-        t.SetConstant("outline_size", "NeedBar", 0);
-        t.SetFontSize("font_size", "NeedBar", 1);
+        Bar(t, InkA(0.13f));
 
-        // ---- Tooltips, like the title attribute's.
-        t.SetStylebox("panel", "TooltipPanel", Shadowed(Box(new Color(28 / 255f, 22 / 255f, 18 / 255f, 0.92f), 8, 9, 5), 0.2f, 8, 3));
+        // ---- Sliders and scrollbars
+        var track = Box(InkA(0.14f), 99);
+        track.ContentMarginTop = track.ContentMarginBottom = 2;
+        t.SetStylebox("slider", "HSlider", track);
+        var run = Box(Green, 99);
+        run.ContentMarginTop = run.ContentMarginBottom = 2;
+        t.SetStylebox("grabber_area", "HSlider", run);
+        t.SetStylebox("grabber_area_highlight", "HSlider", run);
+        var knob = ResourceLoader.Load<Texture2D>("res://ui/icons/knob.svg");
+        foreach (var name in new[] { "grabber", "grabber_highlight", "grabber_disabled" }) t.SetIcon(name, "HSlider", knob);
+
+        // ---- Text boxes
+        t.SetStylebox("normal", "LineEdit", Box(Colors.White, 8, 10, 6, InkA(0.24f), 1));
+        t.SetStylebox("read_only", "LineEdit", Box(InkA(0.05f), 8, 10, 6, InkA(0.12f), 1));
+        var typing = Box(Colors.Transparent, 8, 10, 6, Green, 2);
+        typing.DrawCenter = false;
+        t.SetStylebox("focus", "LineEdit", typing);
+        t.SetFont("font", "LineEdit", text);
+        t.SetFontSize("font_size", "LineEdit", 14);
+        t.SetColor("font_color", "LineEdit", Ink);
+        t.SetColor("font_selected_color", "LineEdit", InkDeep);
+        t.SetColor("font_placeholder_color", "LineEdit", InkA(0.55f));
+        t.SetColor("font_uneditable_color", "LineEdit", InkA(0.6f));
+        t.SetColor("caret_color", "LineEdit", Green);
+        t.SetColor("selection_color", "LineEdit", new Color(Lamp, 0.55f));
+        foreach (var (name, tone) in new[] { ("scroll", 0f), ("scroll_focus", 0f), ("grabber", 0.2f), ("grabber_highlight", 0.34f), ("grabber_pressed", 0.44f) })
+        {
+            var part = Box(InkA(tone), 99);
+            part.ContentMarginLeft = part.ContentMarginRight = 3;
+            t.SetStylebox(name, "VScrollBar", part);
+        }
+
+        // ---- Tooltips
+        t.SetStylebox("panel", "TooltipPanel", Shadowed(Box(new Color(Dusk, 0.97f), 7, 10, 6), 0.26f, 8, 3));
         t.SetColor("font_color", "TooltipLabel", Cream);
         t.SetFont("font", "TooltipLabel", text);
         t.SetFontSize("font_size", "TooltipLabel", 12);
 
-        t.SetStylebox("separator", "HSeparator", new StyleBoxLine { Color = InkA(0.08f), Thickness = 1 });
+        t.SetStylebox("separator", "HSeparator", new StyleBoxLine { Color = InkA(0.1f), Thickness = 1 });
         t.SetConstant("separation", "HSeparator", 12);
         t.SetStylebox("panel", "ScrollContainer", new StyleBoxEmpty());
         return t;
+    }
+
+    /// <summary>What stands on the shelf: names, the clock, needs and bonds.</summary>
+    static void ShelfLabels(Theme t, Color ink, float quiet)
+    {
+        var text = Face(false, 400);
+        var mid = Face(false, 540);
+        var faint = new Color(ink, quiet);
+        Label(t, "NameLabel", Face(true, 700), 17, ink);
+        Label(t, "ClockLabel", Face(true, 700, tabular: true), 23, ink);
+        Label(t, "PurseLabel", Face(true, 650, tabular: true), 16, ink);
+        Label(t, "MoodLabel", Face(false, 640), 11, InkDeep);
+        Label(t, "NeedName", mid, 11, faint);
+        Label(t, "RentNote", mid, 11, RentRed);
+        Label(t, "BondName", mid, 12, ink);
+        Label(t, "BondWord", text, 11, faint);
+    }
+
+    /// <summary>Bars: a rounded track; the HUD colours each fill.</summary>
+    static void Bar(Theme t, Color track)
+    {
+        t.SetTypeVariation("NeedBar", "ProgressBar");
+        t.SetStylebox("background", "NeedBar", Box(track, 99));
+        t.SetStylebox("fill", "NeedBar", Box(Green, 99));
+        t.SetConstant("outline_size", "NeedBar", 0);
+        t.SetFontSize("font_size", "NeedBar", 1);
+    }
+
+    static Theme? night;
+
+    /// <summary>The same parts on the shelf's dark ground, with lamp amber for what is on. Set on the shelf, over the main theme.</summary>
+    public static Theme Night()
+    {
+        if (night != null) return night;
+        var t = new Theme();
+        var mid = Face(false, 540);
+        ShelfLabels(t, Cream, 0.78f);
+        Label(t, "RentNote", mid, 11, OnDusk(Low));
+        Label(t, "MetaLabel", Face(false, 400), 11, CreamA(0.76f));
+        Label(t, "FaintLabel", Face(false, 400), 11, CreamA(0.72f));
+        var clear = Colors.Transparent;
+        ButtonKind(t, "ShelfTile", mid, 11, 8, 6, 5, clear, DuskUp, Lamp, CreamA(0.88f), Cream, InkDeep);
+        ButtonKind(t, "PaceButton", mid, 14, 6, 0, 0, clear, DuskUp, Lamp, CreamA(0.76f), Cream, InkDeep);
+        ButtonKind(t, "PurseButton", mid, 12, 6, 0, 0, clear, new Color(Lamp, 0.16f), new Color(Lamp, 0.24f), Cream, Cream, Cream);
+        ButtonKind(t, "PillButton", mid, 11, 6, 8, 2, DuskUp, DuskUp.Lightened(0.12f), Lamp, Cream, Cream, InkDeep);
+        Panel(t, "PaceStrip", Box(new Color(0, 0, 0, 0.22f), 8, 3, 3));
+        Bar(t, CreamA(0.17f));
+        foreach (var kind in new[] { "ShelfTile", "PaceButton", "PurseButton", "PillButton" })
+        {
+            var ring = Focus(7);
+            ring.BorderColor = Lamp;
+            t.SetStylebox("focus", kind, ring);
+        }
+        return night = t;
+    }
+
+    /// <summary>The portrait's window: round-headed, square-footed. With a ring colour, only the ring.</summary>
+    public static StyleBoxFlat Arch(Color ground, Color? ring)
+    {
+        var box = Box(ground, 34, 0, 0, ring, 3);
+        box.CornerRadiusBottomLeft = box.CornerRadiusBottomRight = 9;
+        box.CornerDetail = 14;
+        if (ring != null) box.DrawCenter = false;
+        return box;
     }
 }

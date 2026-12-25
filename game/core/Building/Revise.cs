@@ -14,7 +14,6 @@ public static class Revise
         "plaster", "limewash", "paper", "board", "clay", "sage", "milk", "soot", "ochre",
     };
 
-    private static readonly HashSet<string> CLOTHS = new(StringComparer.Ordinal) { "oak", "walnut", "cloth", "paint" };
 
     private static bool SameYaw(double left, double right)
     {
@@ -77,7 +76,7 @@ public static class Revise
         {
             Position = position,
             Rotation = rotation ?? piece.Rotation,
-        });
+        }, model);
     }
 
     public static BuildingResult<HouseholdModel> TryTurnFurniture(HouseholdModel model, string furnitureId, double rotation)
@@ -116,14 +115,17 @@ public static class Revise
         return Ok(next);
     }
 
-    public static BuildingResult<HouseholdModel> TrySetPieceFinish(HouseholdModel model, string furnitureId, string finish)
+    /// <summary>Finish a piece in a swatch, or (null or <see cref="Swatches.ORIGINAL"/>) give it back its authored colours.</summary>
+    public static BuildingResult<HouseholdModel> TrySetPieceFinish(HouseholdModel model, string furnitureId, string? finish)
     {
-        if (!CLOTHS.Contains(finish)) return Fail("piece-finish", "A piece is oak, walnut, cloth, or paint");
+        if (finish == Swatches.ORIGINAL) finish = null;
+        if (finish != null && !Swatches.Has(finish)) return Fail("piece-finish", "That finish is not on the swatch card");
         if (!model.Furniture.Any((piece) => piece.Id == furnitureId)) return Fail("not-found", $"No furnishing {furnitureId}");
         var next = CloneModel(model);
         var piece = next.Furniture.FirstOrDefault((item) => item.Id == furnitureId);
         if (piece == null) return Fail("not-found", $"No furnishing {furnitureId}");
-        JsJson.AddKey(piece, "finish");
+        if (finish == null) JsJson.DeleteKey(piece, "finish");
+        else JsJson.AddKey(piece, "finish");
         piece.Finish = finish;
         return Ok(next);
     }

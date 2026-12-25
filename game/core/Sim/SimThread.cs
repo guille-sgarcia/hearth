@@ -63,6 +63,37 @@ public readonly record struct AgentSnapshot(
     public string LifeStage { get; init; } = "adult";
     /// <summary>Who they are dating or live with, if anyone.</summary>
     public string? PartnerOf { get; init; }
+    // Live mode (core/Sim/Live), added after the life layer's fields.
+    /// <summary>The topic of the conversation beat they are in ("gossip", "joke"...), its label, or null outside one.</summary>
+    public string? TalkTopic { get; init; }
+    public string TalkLabel { get; init; } = "";
+    /// <summary>The line they just said (the speaker of the beat), or empty.</summary>
+    public string TalkLine { get; init; } = "";
+    /// <summary>How they took the line (a listener): "lands", "flat", "awkward" or "offends"; empty for the speaker.</summary>
+    public string TalkReaction { get; init; } = "";
+    /// <summary>What a listener says back ("Ha! Stop it!"), or empty.</summary>
+    public string TalkSay { get; init; } = "";
+    public bool TalkSpeaker { get; init; }
+    /// <summary>The absolute sim minute of the beat; a new value means a new line.</summary>
+    public double TalkStamp { get; init; } = -1;
+    /// <summary>The last reaction to someone in sight (<see cref="Reactions"/>): "wave", "away", "comfort"..., to whom, and when.</summary>
+    public string? ReactKind { get; init; }
+    public string? ReactTarget { get; init; }
+    public double ReactStamp { get; init; } = -1;
+    // What the body is at (core/Sim/Live/Acts).
+    /// <summary>The running use's label ("Cook, slamming things"), the tone of the conversation they are in, and the kind of happening they stand about at; null outside one.</summary>
+    public string? UseLabel { get; init; }
+    public string? TalkTone { get; init; }
+    public string? LingerAt { get; init; }
+    /// <summary>Their nature (never edited once a person is made).</summary>
+    public Traits? Nature { get; init; }
+    /// <summary>What is in hand: "groceries", "plate", "book", "umbrella", or null.</summary>
+    public string? Held { get; init; }
+    /// <summary>"full", "low" or "off".</summary>
+    public string Autonomy { get; init; } = "full";
+    /// <summary>What they last chose on their own and why ("Eat · Fridge", "Hungry · Close by").</summary>
+    public string WhyWhat { get; init; } = "";
+    public string Why { get; init; } = "";
 }
 
 /// <summary>A piece of furniture's live state.</summary>
@@ -77,6 +108,8 @@ public readonly record struct ObjectSnapshot(string Id, double X, double Z, doub
     /// <summary>The footprint (block sx, sz), 0 when it has none.</summary>
     public double SizeX { get; init; }
     public double SizeZ { get; init; }
+    /// <summary>The way whoever sits on it faces, where that is not toward its use point.</summary>
+    public double? Front { get; init; }
 }
 
 /// <summary>
@@ -100,12 +133,16 @@ public sealed class SimSnapshot
     public double Seed { get; internal set; }
     public List<AgentSnapshot> Agents { get; } = new();
     public List<ObjectSnapshot> Objects { get; } = new();
+    /// <summary>The children too small to be about on their own (Family).</summary>
+    public List<InfantSnapshot> Infants { get; } = new();
     public List<string> ActiveChunks { get; } = new();
     /// <summary>The street's calendar, happenings and notices (Town). Shared between snapshots; never edited.</summary>
     public TownView Town { get; internal set; } = TownView.Empty;
     /// <summary>The sky now ("clear", "rain", "snow"...), with the season, and the air in °C.</summary>
     public string Sky { get; internal set; } = "clear";
     public double Celsius { get; internal set; } = 12;
+    /// <summary>A duty asked for a piece laid out (Duties "lay"): the view opens build mode.</summary>
+    public bool WantsBuild { get; internal set; }
 
     internal void Fill(World world, long frame, long substeps, double pace, long worldVersion)
     {
@@ -118,6 +155,7 @@ public sealed class SimSnapshot
         WorldVersion = worldVersion;
         BuildRevision = world.BuildRevision;
         Seed = world.Seed;
+        WantsBuild = world.Duties?.Posts.Exists((post) => post.WantsBuild) == true;
         Agents.Clear();
         foreach (var agent in world.Agents)
         {
@@ -165,7 +203,7 @@ public sealed class SimSnapshot
                 MoodCause = agent.Life?.Shown is { Count: > 0 } shown ? shown[0].Label : "",
                 LifeStage = LifeStages.StageOf(agent),
                 PartnerOf = Life.PartnerOf(world, agent.Id),
-            });
+            }.WithLive(world, agent));
         }
         Objects.Clear();
         foreach (var obj in world.Objects)
@@ -179,14 +217,19 @@ public sealed class SimSnapshot
                 UseZ = obj.UseZ,
                 SizeX = obj.Block?.Sx ?? 0,
                 SizeZ = obj.Block?.Sz ?? 0,
+                Front = obj.Front,
             });
         }
+        LittleView.Fill(world, Infants);
         ActiveChunks.Clear();
         ActiveChunks.AddRange(world.ActiveChunks);
         Town = TownView.Of(world);
         Sky = Weathers.WeatherOf(world).Kind;
         Celsius = world.Town != null ? Seasons.TemperatureOf(world) : 12;
     }
+
+    /// <summary>The same moment as another snapshot, for people a view adds of its own.</summary>
+    public void CopyClock(SimSnapshot other) => (Frame, Day, Minute, TimeScale) = (other.Frame, other.Day, other.Minute, other.TimeScale);
 
     static Memory? Newest(Agent agent)
     {
@@ -257,8 +300,16 @@ public sealed class SimThread : IDisposable
     double substepMs;
     readonly Stopwatch stepClock = new();
 
-    /// <summary>The exception that stopped the thread, if one did.</summary>
-    public Exception? Failure => failure;
+    /// <summary>
+    /// The exception a substep threw, if one did. The day stands still from then on, but commands still run, so the player
+    /// can load a save: <see cref="ReplaceWorld"/> clears it.
+    /// </summary>
+    public Exception? Failure => Volatile.Read(ref failure);
+
+    /// <summary>The next command that threw, oldest first, or null. It is dropped and the day goes on.</summary>
+    public Exception? TakeFault() => faults.TryDequeue(out var fault) ? fault : null;
+    readonly ConcurrentQueue<Exception> faults = new();
+    volatile bool closed;
 
     /// <summary>The newest published snapshot. Keep it until the next call: it is not written while you hold it.</summary>
     public SimSnapshot Latest()
@@ -273,13 +324,17 @@ public sealed class SimThread : IDisposable
     /// <summary>Run `command` on the sim thread before the next substep. It returns the world to keep.</summary>
     public void Post(Func<World, World> command)
     {
+        // (The last frames of a game being shut may still ask for things.)
+        if (closed) return;
         commands.Enqueue(command);
-        wake.Set();
+        try { wake.Set(); }
+        catch (ObjectDisposedException) { }
     }
 
     /// <summary>Run `command` on the sim thread and hand its result back.</summary>
     public Task<T> Ask<T>(Func<World, T> command)
     {
+        if (closed) return Task.FromCanceled<T>(new CancellationToken(true));
         var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         Post((current) =>
         {
@@ -317,6 +372,10 @@ public sealed class SimThread : IDisposable
     public void ReplaceWorld(World next) => Post((_) =>
     {
         owed = 0;
+        Volatile.Write(ref failure, null);
+        // (Its walls and pieces at once: with the clock held no substep would publish them, and a walk asked for meanwhile
+        // would go by the old world's.)
+        BuildLife.PublishHousehold(next);
         return next;
     });
 
@@ -337,10 +396,14 @@ public sealed class SimThread : IDisposable
         wake.Set();
         thread?.Join();
         thread = null;
+        // What was asked for just before (a save, then the window shut) is still answered.
+        DrainCommands();
     }
 
     public void Dispose()
     {
+        if (closed) return;
+        closed = true;
         Stop();
         wake.Dispose();
     }
@@ -349,23 +412,22 @@ public sealed class SimThread : IDisposable
     {
         var clock = Stopwatch.StartNew();
         var last = clock.Elapsed.TotalSeconds;
-        try
+        while (running)
         {
-            while (running)
+            var now = clock.Elapsed.TotalSeconds;
+            try
             {
-                var now = clock.Elapsed.TotalSeconds;
                 Advance(now - last);
-                last = now;
-                // Sleep to the next substep, or until a command arrives.
-                var pace = Pace;
-                var wait = pace > 0 ? Math.Max(0, (SUBSTEP - owed) / pace) : 0.1;
-                wake.WaitOne(TimeSpan.FromSeconds(Math.Min(wait, 0.1)));
             }
-        }
-        catch (Exception error)
-        {
-            failure = error;
-            running = false;
+            catch (Exception error)
+            {
+                Volatile.Write(ref failure, error);
+            }
+            last = now;
+            // Sleep to the next substep, or until a command arrives.
+            var pace = Pace;
+            var wait = pace > 0 && Failure == null ? Math.Max(0, (SUBSTEP - owed) / pace) : 0.1;
+            wake.WaitOne(TimeSpan.FromSeconds(Math.Min(wait, 0.1)));
         }
     }
 
@@ -377,7 +439,8 @@ public sealed class SimThread : IDisposable
     public void Advance(double realSeconds)
     {
         var changed = DrainCommands();
-        if (realSeconds > 0) owed += realSeconds * Pace;
+        if (Failure != null) owed = 0;
+        else if (realSeconds > 0) owed += realSeconds * Pace;
         var ran = 0;
         while (owed >= SUBSTEP - 1e-9 && ran < MAX_CATCH_UP)
         {
@@ -398,7 +461,16 @@ public sealed class SimThread : IDisposable
         var changed = false;
         while (commands.TryDequeue(out var command))
         {
-            var next = command(world) ?? world;
+            World next;
+            try
+            {
+                next = command(world) ?? world;
+            }
+            catch (Exception error)
+            {
+                faults.Enqueue(error);
+                continue;
+            }
             if (!ReferenceEquals(next, world))
             {
                 world = next;
@@ -415,5 +487,44 @@ public sealed class SimThread : IDisposable
         var snapshot = buffers[back];
         snapshot.Fill(world, frame, substeps, Pace, worldVersion);
         back = Interlocked.Exchange(ref ready, back | FRESH) & INDEX;
+    }
+}
+
+static class AgentSnapshotLive
+{
+    /// <summary>The tone of the conversation they are in (looked for each snapshot, so without a list or a closure made).</summary>
+    static string? ToneAround(World world, string id)
+    {
+        if (world.Society is { } society)
+            foreach (var group in society.Groups) if (group.MemberIds.Contains(id)) return group.Tone;
+        return null;
+    }
+
+    /// <summary>Live mode's part of a snapshot: the conversation beat, what is in hand, autonomy and why.</summary>
+    public static AgentSnapshot WithLive(this AgentSnapshot snap, World world, Agent agent)
+    {
+        if (world.LifeOff || agent.Life == null) return snap;
+        var talk = Chatter.ViewOf(world, agent);
+        return snap with
+        {
+            TalkTopic = talk?.Topic,
+            TalkLabel = talk?.Label ?? "",
+            TalkLine = talk?.Line ?? "",
+            TalkReaction = talk?.Reaction ?? "",
+            TalkSay = talk?.Say ?? "",
+            TalkSpeaker = talk?.Speaker ?? false,
+            TalkStamp = talk?.Stamp ?? -1,
+            ReactKind = agent.Life.React?.Kind,
+            ReactTarget = agent.Life.React?.TargetId,
+            ReactStamp = agent.Life.React?.At ?? -1,
+            Held = Live.Held(world, agent),
+            UseLabel = agent.Action is { Type: "use" } use ? use.Label : null,
+            TalkTone = ToneAround(world, agent.Id),
+            LingerAt = agent.Channels?.Posture is { Type: "linger" } linger ? Happenings.EventById(world, linger.EventId)?.Kind : null,
+            Nature = agent.Traits,
+            Autonomy = Autonomy.LevelOf(agent),
+            WhyWhat = agent.Life.WhyWhat,
+            Why = agent.Life.Why,
+        };
     }
 }

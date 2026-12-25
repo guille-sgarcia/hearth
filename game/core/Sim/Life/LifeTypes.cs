@@ -65,11 +65,56 @@ public sealed class AgentLife : JsObject
     public double Lunch { get; set; }
     /// <summary>Wants met, all told.</summary>
     public double Met { get; set; }
+    // Live mode (core/Sim/Live). All optional: null on old saves and until first set.
+    /// <summary>How much a person does on their own: "full" (null), "low" (only pressing needs) or "off".</summary>
+    public string? Autonomy { get; set; }
+    /// <summary>Leaving a conversation once the line in progress ends (a polite interrupt): why, or null.</summary>
+    public string? Leaving { get; set; }
+    /// <summary>Something carried for a while (groceries from the market), and the sim minute it is put away.</summary>
+    public string? Carry { get; set; }
+    /// <summary>Minutes of conversation lately (rises while talking, ebbs after); "talked out" past a while.</summary>
+    public double? Talked { get; set; }
+    public double? CarryUntil { get; set; }
+    /// <summary>Times the walk over to a moving partner has been turned toward them (a few, then they give up). Null when not chasing.</summary>
+    public double? Chased { get; set; }
+    /// <summary>Long-term goals, perks and what they count (<see cref="LifeGoals"/>). Null until one is chosen or something is counted.</summary>
+    public GoalBook? Goals { get; set; }
+    /// <summary>The day the played person's own shift was last counted (<see cref="Life.NoteWorked"/>).</summary>
+    public double? Worked { get; set; }
+    /// <summary>What this person used in the last couple of hours, and when (sim minutes), so a loaded game goes on choosing as the saved one did. Null when nothing.</summary>
+    public Dictionary<string, double>? Used { get; set; }
+    /// <summary>The walk they are on and how it gets on, and what they let go of for getting nowhere, until when (<see cref="Headway"/>).</summary>
+    public WalkWatch? Walk { get; set; }
+    public Dictionary<string, double>? Avoid { get; set; }
+    /// <summary>What the sim keeps beside them, noted as a save is written and put back as it is read (<see cref="RunNote"/>); null otherwise.</summary>
+    public RunNote? Run { get; set; }
+
+    /// <summary>Their working life: the boss, the crew, how the days go (core/Sim/Work). Null until a job is held in a game with costs.</summary>
+    public WorkBook? Work { get; set; }
+
+    // Families (core/Sim/Family), optional too.
+    /// <summary>Carrying a baby since this sim minute.</summary>
+    public double? Expecting { get; set; }
+    /// <summary>The day they stay home from work: a little one, a birth, a loss.</summary>
+    public double? OffDay { get; set; }
+    /// <summary>Growing up: school, habits, how home has been. Null once grown.</summary>
+    public Youth? Youth { get; set; }
+    /// <summary>Got up for a crying little one: until this sim minute that comes first.</summary>
+    public double? Tend { get; set; }
+    /// <summary>In bed asleep while the lane has little ones (<see cref="Care"/>): nobody bumps into them.</summary>
+    public bool? Abed { get; set; }
+
+    /// <summary>The last thing they did about someone they saw (a wave, a look away), for the view (core/Sim/Live/Reactions). Not saved.</summary>
+    [JsonIgnore] public Reaction? React { get; set; }
 
     // Derived each life minute; not saved.
     [JsonIgnore] public double Mood { get; set; }
     [JsonIgnore] public List<Moodlet> Shown { get; set; } = new();
     [JsonIgnore] public Emotion? Feeling { get; set; }
+    /// <summary>Why the last thing chosen on their own was chosen: the top two reasons ("Hungry · Close by"). Not saved.</summary>
+    [JsonIgnore] public string Why { get; set; } = "";
+    /// <summary>What that choice was ("Eat", "Talk to Jonah"). Not saved.</summary>
+    [JsonIgnore] public string WhyWhat { get; set; } = "";
 }
 
 /// <summary>Where a pair stands. Friendship stage, romance and feud are kept apart so each can change on its own.</summary>
@@ -117,4 +162,40 @@ public sealed class LifeState : JsObject
     public double NextId { get; set; } = 1;
     /// <summary>The last whole sim minute the life layer ran.</summary>
     public double Minute { get; set; } = -1;
+    /// <summary>Meals cooked for a household and waiting on the table (core/Sim/Live). Null until the first.</summary>
+    public List<SharedMeal>? Meals { get; set; }
+    /// <summary>Houses edited enough to be news (<see cref="HomeRooms.Notice"/>). Missing until one is.</summary>
+    public List<Renovation>? Renovations { get; set; }
+    /// <summary>When each plant was last watered (absolute sim minute), by object id (core/Sim/Live/Plants). Null with no plants.</summary>
+    public OrderedMap<double>? Watered { get; set; }
+    /// <summary>The line templates each pair heard lately ("a|b" → keys, oldest first), so talk does not repeat (core/Sim/Live/Lines).</summary>
+    public OrderedMap<List<string>>? Said { get; set; }
+    /// <summary>The homes' better pieces and the day they were last billed (<see cref="HomePurse"/>). Null until there is something in it.</summary>
+    public HomeBook? Purse { get; set; }
+    /// <summary>The first day's guide of a new game (<see cref="Guide"/>). Null in every other world, and once done or dismissed.</summary>
+    public GuideState? Guide { get; set; }
+    /// <summary>What was just done where others may see it: a row, a kiss (core/Sim/Live/Reactions). Null when nothing was.</summary>
+    public List<Scene>? Scenes { get; set; }
+    /// <summary>"greet|a|b" → the absolute sim minute the next such reaction may come. Null until the first.</summary>
+    public OrderedMap<double>? Glances { get; set; }
+    /// <summary>The household journal (core/Sim/Life/Journal). Null until something happens.</summary>
+    public JournalState? Journal { get; set; }
+    /// <summary>What is worn or broken at home, what has been made, and what neighbours have asked for (core/Sim/Work). Null until there is some.</summary>
+    public WorksState? Works { get; set; }
+    /// <summary>The families: the tree, little ones, those on the way (core/Sim/Family). Null until the lane's first life tick.</summary>
+    public FamilyState? Family { get; set; }
+}
+
+/// <summary>A house whose rooms an edit lifted: from what score to what, since when, and who has seen it.</summary>
+public sealed class Renovation : JsObject
+{
+    /// <summary>The house's structure id ("moss-house").</summary>
+    public string House { get; set; } = "";
+    public double Before { get; set; }
+    public double After { get; set; }
+    /// <summary>The sim day (with its fraction) it became news.</summary>
+    public double Day { get; set; }
+    public List<string> Seen { get; set; } = new();
+    /// <summary>The lane has heard of it.</summary>
+    public bool Told { get; set; }
 }

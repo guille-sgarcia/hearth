@@ -15,6 +15,37 @@ public interface ILibraryStore
     void Write(string text);
 }
 
+/// <summary>
+/// The library kept in two places: the save slot (the world's <c>looks</c>) and the player's own file.
+/// It reads the slot when the save has one (a save carries its looks to another machine), else the
+/// file; it writes both.
+/// </summary>
+public sealed class SlotLibraryStore : ILibraryStore
+{
+    readonly ILibraryStore file;
+    string? slot;
+    readonly Action<string> keep;
+
+    /// <param name="slot">The save's library text now (null when the save has none).</param>
+    /// <param name="keep">Puts new text in the save slot (on the sim's thread, in the game).</param>
+    public SlotLibraryStore(ILibraryStore file, string? slot, Action<string> keep)
+    {
+        this.file = file;
+        this.slot = slot;
+        this.keep = keep;
+    }
+
+    public string? Read() => slot ?? file.Read();
+
+    public void Write(string text)
+    {
+        slot = text;
+        keep(text);
+        try { file.Write(text); }
+        catch (Exception) { /* the slot still has it */ }
+    }
+}
+
 /// <summary>A store over a key-value storage (localStorage in the browser; the Godot side passes its own). Null storage reads empty and refuses writes.</summary>
 public sealed class StorageStore : ILibraryStore
 {

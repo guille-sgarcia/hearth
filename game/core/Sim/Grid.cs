@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Hearth.Core.Building;
+using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim;
 
@@ -121,7 +123,7 @@ public static class Grid
         if (Occupy.LiveBlocked(center, story)) return true;
         if (story != 0) return false;
         var omit = Occupy.OmittedStructure();
-        if (!string.IsNullOrEmpty(omit)) return Layout.PointBlockedExcept(center.X, center.Z, omit);
+        if (!string.IsNullOrEmpty(omit)) return Layout.PointBlockedExcept(center.X, center.Z, omit, Occupy.OmittedPieces());
         return GRID[Index(ix, iz)] == 1;
     }
 
@@ -134,6 +136,12 @@ public static class Grid
         public readonly byte[] Blocked = Filled();
         public readonly byte[] Room = Filled();
         public readonly double[] Height = FilledHeights();
+        /// <summary>Whether something thin stands between a cell and the next: two answers a cell, along x and along z.</summary>
+        public readonly byte[] Between = new byte[COLS * ROWS * 2];
+        /// <summary>Whether these cells are asked by their centres alone (<see cref="CellBlockedUncached"/>), so a thin wall can fall between two of them.</summary>
+        public bool ByCentres;
+        /// <summary>For cells whose centre does not fit a body: 1 when some spot in the cell does, squeezing past, 2 when none does.</summary>
+        public readonly byte[] Squeeze = new byte[COLS * ROWS];
 
         static byte[] Filled()
         {
@@ -163,7 +171,7 @@ public static class Grid
         }
         if (!fieldCaches.TryGetValue(story, out var cache))
         {
-            cache = new FieldCache();
+            cache = new FieldCache { ByCentres = story != 0 || !string.IsNullOrEmpty(Occupy.OmittedStructure()) || current.Solids.Any((span) => span.Story == story) };
             fieldCaches[story] = cache;
         }
         return cache;
@@ -177,6 +185,43 @@ public static class Grid
         var height = Occupy.TerrainHeight(c.X, c.Z);
         heights[id] = height;
         return height;
+    }
+
+    /// <summary>
+    /// A wall between two neighbouring cells whose centres are both clear of it. A 0.22 m wall on a cell edge touches
+    /// neither centre 0.25 m away, and routes went straight through it.
+    /// </summary>
+    static bool WallBetween(FieldCache cache, int from, int to, double story)
+    {
+        if (!cache.ByCentres) return false;
+        var (low, high) = from < to ? (from, to) : (to, from);
+        var at = low * 2 + (high - low == 1 ? 0 : 1);
+        if (cache.Between[at] == 0)
+        {
+            var a = CellCenter(low % COLS, low / COLS);
+            var b = CellCenter(high % COLS, high / COLS);
+            cache.Between[at] = (byte)(StepOpen(a.X, a.Z, b.X, b.Z, Layout.CELL, story) ? 1 : 2);
+        }
+        return cache.Between[at] == 2;
+    }
+
+    /// <summary>
+    /// Whether a body can squeeze through a cell anywhere, not at its centre alone: a doorway off the grid can be walked,
+    /// a hand's breadth between a sink and a table cannot, and routes went through both.
+    /// </summary>
+    static bool Squeezes(FieldCache cache, int ix, int iz, double story)
+    {
+        var at = Index(ix, iz);
+        if (cache.Squeeze[at] == 0)
+        {
+            var c = CellCenter(ix, iz);
+            var fits = false;
+            for (var i = -2; i <= 2 && !fits; i++)
+                for (var j = -2; j <= 2 && !fits; j++)
+                    fits = !BodyBlocked(c.X + i * Layout.CELL / 4, c.Z + j * Layout.CELL / 4, PINCH_RADIUS, story);
+            cache.Squeeze[at] = (byte)(fits ? 1 : 2);
+        }
+        return cache.Squeeze[at] == 1;
     }
 
     /// <summary>Occupy.HeightStepBlocked between two cell centres.</summary>
@@ -197,6 +242,42 @@ public static class Grid
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// The nearest free cell on the same side of the walls as this point: one a straight step there does not cross anything
+    /// to reach. Someone pressed against a wall would otherwise be given a route that starts on its far side.
+    /// </summary>
+    static (int Ix, int Iz)? NearestFreeFrom(double x, double z, double story)
+    {
+        var (ix, iz) = CellOf(x, z);
+        if (!CellBlocked(ix, iz, story)) return (ix, iz);
+        for (var r = 1; r <= 6; r++)
+        {
+            (int Ix, int Iz)? best = null;
+            var nearest = double.PositiveInfinity;
+            for (var dz = -r; dz <= r; dz++)
+            {
+                for (var dx = -r; dx <= r; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r || CellBlocked(ix + dx, iz + dz, story)) continue;
+                    var c = CellCenter(ix + dx, iz + dz);
+                    var far = JsMath.Hypot(c.X - x, c.Z - z);
+                    if (far >= nearest || !StepOpen(x, z, c.X, c.Z, far, story)) continue;
+                    (best, nearest) = ((ix + dx, iz + dz), far);
+                }
+            }
+            if (best != null) return best;
+        }
+        return NearestFree(ix, iz, story);
+    }
+
+    static bool StepOpen(double x0, double z0, double x1, double z1, double far, double story)
+    {
+        var slices = Math.Max(1, (int)Math.Ceiling(far / 0.05));
+        for (var i = 1; i < slices; i++)
+            if (BodyBlocked(x0 + (x1 - x0) * i / slices, z0 + (z1 - z0) * i / slices, 0.02, story)) return false;
+        return true;
     }
 
     const double TIGHT_COST = 5;
@@ -223,8 +304,9 @@ public static class Grid
         if (story == 0)
         {
             var omit = Occupy.OmittedStructure();
-            room = !Layout.CircleBlocked(center.X, center.Z, BODY_RADIUS + 0.02, omit) ? 0
-                : !Layout.CircleBlocked(center.X, center.Z, PINCH_RADIUS, omit) ? 1 : 2;
+            var skip = Occupy.OmittedPieces();
+            room = !Layout.CircleBlocked(center.X, center.Z, BODY_RADIUS + 0.02, omit, skip) ? 0
+                : !Layout.CircleBlocked(center.X, center.Z, PINCH_RADIUS, omit, skip) ? 1 : 2;
         }
         if (room < 2 && Occupy.LiveBlocked(center, story, room == 0 ? BODY_RADIUS + 0.02 : PINCH_RADIUS))
         {
@@ -236,7 +318,7 @@ public static class Grid
     static readonly (int Dx, int Dz)[] DIRS = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
     static bool EndBlocked(double x, double z, double story) =>
-        story == 0 ? Layout.PointBlocked(x, z) : Occupy.LiveBlocked(new Vec2(x, z), story, 0);
+        story == 0 ? Layout.PointBlockedExcept(x, z, Occupy.OmittedStructure(), Occupy.OmittedPieces()) || Occupy.LiveBlocked(new Vec2(x, z), 0, 0) : Occupy.LiveBlocked(new Vec2(x, z), story, 0);
 
     [ThreadStatic] static int[]? cameBuffer;
     [ThreadStatic] static float[]? gBuffer;
@@ -247,13 +329,14 @@ public static class Grid
     [ThreadStatic] static PriorityQueue<int, (double F, long Seq)>? heap;
 
     /// <summary>A grid path from one point to another on a story, keeping clear of the bodies in `avoid`.</summary>
-    public static List<PathPoint>? FindPath(double x0, double z0, double x1, double z1, double story = 0, IReadOnlyList<Avoid>? avoid = null)
+    /// <param name="lived">The lane: thin walls and gaps too narrow for a body stop a route (the parity world keeps its recorded traces).</param>
+    public static List<PathPoint>? FindPath(double x0, double z0, double x1, double z1, double story = 0, IReadOnlyList<Avoid>? avoid = null, bool lived = false)
     {
         avoid ??= Array.Empty<Avoid>();
         var startCell = CellOf(x0, z0);
         var goalCell = CellOf(x1, z1);
-        var startOr = NearestFree(startCell.Ix, startCell.Iz, story);
-        var goalOr = NearestFree(goalCell.Ix, goalCell.Iz, story);
+        var startOr = lived ? NearestFreeFrom(x0, z0, story) : NearestFree(startCell.Ix, startCell.Iz, story);
+        var goalOr = lived ? NearestFreeFrom(x1, z1, story) : NearestFree(goalCell.Ix, goalCell.Iz, story);
         if (startOr == null || goalOr == null) return null;
         var start = startOr.Value;
         var goal = goalOr.Value;
@@ -329,7 +412,7 @@ public static class Grid
                 var nid = Index(nx, nz);
                 var known = cache.Blocked[nid];
                 if (known == 255) known = (byte)(CellBlocked(nx, nz, story) ? 1 : 0);
-                if (known == 1) continue;
+                if (known == 1 || (lived && WallBetween(cache, current, nid, story))) continue;
                 if (story == 0 && CellStepBlocked(cache.Height, current, nid)) continue;
                 if (bodies.Length > 0 && nid != goalI)
                 {
@@ -343,6 +426,7 @@ public static class Grid
                 }
                 int room = cache.Room[nid];
                 if (room == 255) room = CellRoom(nx, nz, story);
+                if (lived && room == 2 && !Squeezes(cache, nx, nz, story)) continue;
                 var tentative = (double)gScore[current] + 1 + (room == 1 ? TIGHT_COST : room == 2 ? PINCH_COST : 0);
                 if (tentative < gScore[nid])
                 {
@@ -382,6 +466,6 @@ public static class Grid
     {
         if (Occupy.LiveBlocked(new Vec2(x, z), story, radius)) return true;
         if (story != 0) return false;
-        return Layout.CircleBlocked(x, z, radius, Occupy.OmittedStructure());
+        return Layout.CircleBlocked(x, z, radius, Occupy.OmittedStructure(), Occupy.OmittedPieces());
     }
 }

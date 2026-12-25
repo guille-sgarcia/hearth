@@ -28,8 +28,10 @@ public static class Rig
     public static bool IsArm(int bone) => bone >= ArmL && bone <= HandR;
 }
 
-/// <summary>What a track drives: a turn about the bone's x, y or z (radians, added to the base pose), or the hips' offset (body metres).</summary>
-public enum Ch { RX, RY, RZ, PX, PY, PZ }
+/// <summary>What a track drives: a turn about the bone's x, y or z (radians, added to the base pose), the hips' offset (body metres), or
+/// how far (0..1) a hand has gone to a place on the body itself: the side of the neck, the breastbone, the mouth. Each body finds its own arm for that.</summary>
+/// <para>PX, PY and PZ on a foot bone lift or move that foot from where it stands (body metres); everywhere else they are the hips'.</para>
+public enum Ch { RX, RY, RZ, PX, PY, PZ, Neck, Heart, Mouth }
 
 /// <summary>One key: a time through the clip (0..1) and a value.</summary>
 public readonly record struct Key(float T, float V);
@@ -55,6 +57,8 @@ public sealed class Track
             int i = 0;
             while (i < n - 2 && t >= k[i + 1].T) i++;
             Key a = k[i], b = k[i + 1];
+            // (A hand's way to a place on the body stops at every key: carried through one it would go past the place.)
+            if (Ch is Ch.Neck or Ch.Heart or Ch.Mouth) return Hermite(t, a.T, a.V, b.T, b.V, null, null, null, null);
             float? pT = i > 0 ? k[i - 1].T : null, pV = i > 0 ? k[i - 1].V : null;
             float? qT = i + 2 < n ? k[i + 2].T : null, qV = i + 2 < n ? k[i + 2].V : null;
             return Hermite(t, a.T, a.V, b.T, b.V, pT, pV, qT, qV);
@@ -94,10 +98,19 @@ public sealed class PoseDelta
 {
     public readonly float[] Rot = new float[Rig.Count * 3];
     public float Hx, Hy, Hz;
+    /// <summary>How far each hand (left, right) is brought to the neck, the breastbone and the mouth: see <see cref="Ch.Neck"/>.</summary>
+    public readonly float[] Neck = new float[2], Heart = new float[2], Mouth = new float[2];
+
+    /// <summary>Hands brought to places, the later over the earlier (see <see cref="HandTrack"/>).</summary>
+    public readonly List<HandAim> Aims = new(6);
+    /// <summary>How far each foot (left, right) is moved from where it stands: x, y, z of the left, then of the right.</summary>
+    public readonly float[] Step = new float[6];
 
     public void Clear()
     {
         Array.Clear(Rot);
+        Aims.Clear(); Array.Clear(Step);
+        Array.Clear(Neck); Array.Clear(Heart); Array.Clear(Mouth);
         Hx = Hy = Hz = 0;
     }
 
@@ -112,18 +125,27 @@ public sealed class PoseDelta
     {
         for (int i = 0; i < Rot.Length; i++) Rot[i] += other.Rot[i] * w;
         Hx += other.Hx * w; Hy += other.Hy * w; Hz += other.Hz * w;
+        for (int i = 0; i < 2; i++) { Neck[i] += other.Neck[i] * w; Heart[i] += other.Heart[i] * w; Mouth[i] += other.Mouth[i] * w; }
+        for (int i = 0; i < Step.Length; i++) Step[i] += other.Step[i] * w;
+        foreach (var aim in other.Aims) { var a = aim; a.W *= w; Aims.Add(a); }
     }
 
     public void Scale(float w)
     {
         for (int i = 0; i < Rot.Length; i++) Rot[i] *= w;
         Hx *= w; Hy *= w; Hz *= w;
+        for (int i = 0; i < 2; i++) { Neck[i] *= w; Heart[i] *= w; Mouth[i] *= w; }
+        for (int i = 0; i < Step.Length; i++) Step[i] *= w;
+        for (int i = 0; i < Aims.Count; i++) { var a = Aims[i]; a.W *= w; Aims[i] = a; }
     }
 
     public void CopyFrom(PoseDelta other)
     {
         Array.Copy(other.Rot, Rot, Rot.Length);
         Hx = other.Hx; Hy = other.Hy; Hz = other.Hz;
+        for (int i = 0; i < 2; i++) { Neck[i] = other.Neck[i]; Heart[i] = other.Heart[i]; Mouth[i] = other.Mouth[i]; }
+        Array.Copy(other.Step, Step, Step.Length);
+        Aims.Clear(); Aims.AddRange(other.Aims);
     }
 
     public bool IsZero
@@ -131,7 +153,9 @@ public sealed class PoseDelta
         get
         {
             foreach (var r in Rot) if (r != 0) return false;
-            return Hx == 0 && Hy == 0 && Hz == 0;
+            foreach (var f in Step) if (f != 0) return false;
+            foreach (var a in Aims) if (a.W > 0) return false;
+            return Hx == 0 && Hy == 0 && Hz == 0 && Neck[0] == 0 && Neck[1] == 0 && Heart[0] == 0 && Heart[1] == 0 && Mouth[0] == 0 && Mouth[1] == 0;
         }
     }
 }
@@ -147,6 +171,8 @@ public sealed class Clip
     public float Seconds = 1;
     public bool Loop;
     public readonly List<Track> Tracks = new();
+    /// <summary>The hands that go somewhere in it.</summary>
+    public readonly List<HandTrack> Hands = new();
     /// <summary>Upper-body only (gestures): a layer that leaves the legs to the pose under it.</summary>
     public bool Upper;
 
@@ -162,11 +188,18 @@ public sealed class Clip
                 case Ch.RX: into.Rot[tr.Bone * 3] += v; break;
                 case Ch.RY: into.Rot[tr.Bone * 3 + 1] += v; break;
                 case Ch.RZ: into.Rot[tr.Bone * 3 + 2] += v; break;
+                case Ch.PX when tr.Bone is Rig.FootL or Rig.FootR: into.Step[tr.Bone == Rig.FootL ? 0 : 3] += v; break;
+                case Ch.PY when tr.Bone is Rig.FootL or Rig.FootR: into.Step[tr.Bone == Rig.FootL ? 1 : 4] += v; break;
+                case Ch.PZ when tr.Bone is Rig.FootL or Rig.FootR: into.Step[tr.Bone == Rig.FootL ? 2 : 5] += v; break;
                 case Ch.PX: into.Hx += v; break;
                 case Ch.PY: into.Hy += v; break;
                 case Ch.PZ: into.Hz += v; break;
+                case Ch.Neck: into.Neck[tr.Bone < Rig.ArmR ? 0 : 1] += v; break;
+                case Ch.Mouth: into.Mouth[tr.Bone < Rig.ArmR ? 0 : 1] += v; break;
+                case Ch.Heart: into.Heart[tr.Bone < Rig.ArmR ? 0 : 1] += v; break;
             }
         }
+        foreach (var hand in Hands) into.Aims.Add(hand.At(t, Loop, weight));
     }
 
     /// <summary>One channel at a time (tests and the gait's leg sampling).</summary>
@@ -183,6 +216,22 @@ public sealed class Clip
         for (int i = 0; i < keys.Length; i++) k[i] = new Key(keys[i].t, keys[i].v);
         Array.Sort(k, (a, b) => a.T.CompareTo(b.T));
         Tracks.Add(new Track { Bone = bone, Ch = ch, Keys = k });
+        return this;
+    }
+
+    /// <summary>A hand's way through a loop: the places it goes round by.</summary>
+    public Clip Hand(int side, Space space, params Stop[] stops)
+    {
+        Array.Sort(stops, (a, b) => a.T.CompareTo(b.T));
+        Hands.Add(new HandTrack { Side = side, Space = space, Stops = stops });
+        return this;
+    }
+
+    /// <summary>A hand's way in a one-shot: at the first place by <paramref name="from"/>, let go of the last at <paramref name="until"/>.</summary>
+    public Clip Reach(int side, Space space, float from, float until, params Stop[] stops)
+    {
+        Hand(side, space, stops);
+        Hands[^1].In = from; Hands[^1].Out = until;
         return this;
     }
 
@@ -224,6 +273,7 @@ public sealed class Clip
             for (int i = 0; i < keys.Length; i++) keys[i] = new Key(tr.Keys[i].T, tr.Keys[i].V * sign);
             c.Tracks.Add(new Track { Bone = Rig.Mirror(tr.Bone), Ch = tr.Ch, Keys = keys });
         }
+        foreach (var h in Hands) c.Hands.Add(new HandTrack { Side = -h.Side, Space = h.Space, Stops = h.Stops, In = h.In, Out = h.Out });
         return c;
     }
 }

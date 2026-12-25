@@ -33,18 +33,12 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform sampler2D streak : source_color, filter_linear, repeat_disable;
 uniform vec4 tint : source_color;
-uniform int count;
-uniform vec4 rects[48];
-uniform float tops[48];
 uniform sampler2D depth_texture : hint_depth_texture, filter_linear;
 varying float sheltered;
+" + RainShelter.Code + @"
 void vertex() {
 	vec3 at = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	sheltered = 0.0;
-	for (int i = 0; i < count; i++) {
-		vec4 r = rects[i];
-		if (at.x > r.x && at.x < r.z && at.z > r.y && at.z < r.w && at.y < tops[i]) sheltered = 1.0;
-	}
+	sheltered = under_cover(at, CAMERA_POSITION_WORLD, 0.0);
 }
 void fragment() {
 	if (sheltered > 0.5) discard;
@@ -58,6 +52,29 @@ void fragment() {
 	ALPHA = tint.a * t.a * fade;
 }
 ";
+
+    /// <summary>
+    /// A splash: a dot turned to the eye, under the same rule. (The shelter box over a house stops the drops at its wall
+    /// tops; with the roof cut away they splashed there in mid-air, white dots all over the room.)
+    /// </summary>
+    const string SplashShader = @"
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+varying float sheltered;
+" + RainShelter.Code + @"
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));
+	// (The box stands a third of a metre out past the walls.)
+	sheltered = under_cover(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD, 0.4);
+}
+void fragment() {
+	if (sheltered > 0.5) discard;
+	ALBEDO = vec3(0.69, 0.79, 0.89);
+	ALPHA = 0.45 * smoothstep(1.0, 0.4, length(UV - vec2(0.5)) * 2.0);
+}
+";
+    ShaderMaterial _drip = null!;
 
     public override void _Ready()
     {
@@ -82,6 +99,7 @@ void fragment() {
         _streak.SetShaderParameter("count", 0);
         var mesh = new QuadMesh { Size = new Vector2(0.018f, 0.55f), Material = _streak };
 
+        _drip = new ShaderMaterial { Shader = new Shader { Code = SplashShader } };
         _splash = new GpuParticles3D
         {
             Name = "Splash",
@@ -102,13 +120,7 @@ void fragment() {
             DrawPass1 = new QuadMesh
             {
                 Size = new Vector2(0.02f, 0.02f),
-                Material = new StandardMaterial3D
-                {
-                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                    AlbedoColor = new Color(0.85f, 0.9f, 0.95f, 0.45f),
-                    BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
-                },
+                Material = _drip,
             },
             VisibilityAabb = new Aabb(new Vector3(-Half, -Top, -Half), new Vector3(Half * 2, Top * 2, Half * 2)),
         };
@@ -167,15 +179,39 @@ void fragment() {
             tops.Add(top);
         }
         var used = tops.Count;
+        _lane = lane;
+        _open = null;
         while (tops.Count < MaxShelters)
         {
             rects.Add(Vector4.Zero);
             tops.Add(0);
         }
-        _streak.SetShaderParameter("count", used);
-        _streak.SetShaderParameter("rects", rects);
-        _streak.SetShaderParameter("tops", tops);
+        foreach (var mat in new[] { _streak, _drip })
+        {
+            mat.SetShaderParameter("count", used);
+            mat.SetShaderParameter("rects", rects);
+            mat.SetShaderParameter("tops", tops);
+        }
     }
+
+    LaneIndex? _lane;
+    string? _open;
+
+    /// <summary>
+    /// The house whose roof the cutaway has taken off (or null): no rain is drawn over it at any height, nor between it and
+    /// the eye (<see cref="RainShelter"/>).
+    /// </summary>
+    public void Open(string? structureId)
+    {
+        if (structureId == _open || _lane is null) return;
+        _open = structureId;
+        var house = structureId != null && _lane.Structures.TryGetValue(structureId, out var found) ? found : null;
+        RainShelter.Open(_streak, house, Roofless);
+        RainShelter.Open(_drip, house, Roofless);
+    }
+
+    /// <summary>The wall tops of the lane's houses (m).</summary>
+    const float Roofless = 2.7f;
 
     /// <summary>A soft vertical streak: bright head, fading tail, feathered sides.</summary>
     static Texture2D StreakTexture()

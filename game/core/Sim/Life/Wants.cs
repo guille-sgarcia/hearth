@@ -12,7 +12,14 @@ public static partial class Life
         var sociability = Needs.TraitAxis(agent.Traits.Sociability, 0.5);
         var diligence = Needs.TraitAxis(agent.Traits.Diligence, 0.5);
         var neatness = Needs.TraitAxis(agent.Traits.Neatness, 0.5);
-        var rows = new List<(string Fear, double Pull)>
+        // The young have fears of their own.
+        var rows = Family.On(world) && !Grown.Is(agent) ? new List<(string Fear, double Pull)>
+        {
+            ("dark", LifeStages.Of(Aging.YearsOf(agent)) == "child" ? 0.3 : -0.3),
+            ("leftout", 0.6 - Math.Abs(sociability - 0.6)),
+            ("rows", 0.35),
+            ("school", diligence - 0.3),
+        } : new List<(string Fear, double Pull)>
         {
             ("alone", sociability - 0.45),
             ("rejection", 0.55 - sociability),
@@ -34,6 +41,10 @@ public static partial class Life
         "job" => "Losing the job",
         "mess" => "A messy home",
         "dark" => "The dark",
+        "child" => "Not being ready for a child",
+        "leftout" => "Being left out",
+        "rows" => "Shouting at home",
+        "school" => "Falling behind at school",
         _ => fear,
     };
 }
@@ -81,6 +92,9 @@ public static class Wants
         return true;
     }
 
+    /// <summary>Let every want of a kind go.</summary>
+    public static void Drop(Agent agent, string kind) => agent.Life?.Wants.RemoveAll((want) => want.Kind == kind);
+
     /// <summary>Meet every want that matches: a moodlet, purpose, and a line in the journal.</summary>
     public static void Fulfil(World world, Agent agent, Func<Want, bool> match)
     {
@@ -97,6 +111,7 @@ public static class Wants
             agent.Needs.Purpose = Needs.ClampNeed(agent.Needs.Purpose + (want.Pinned ? 18 : 12));
             Life.Remember(world, agent, "want", want.Label, want.Target, 0.35, 30);
             life.Met += 1;
+            Feedback.Want(world, agent, want.Label);
         }
     }
 
@@ -132,15 +147,20 @@ public static class Wants
             if (LifeStages.RomanceFits(world, agent, other) && !Life.Taken(world, agent.Id, other.Id) && !Life.Taken(world, other.Id, agent.Id))
             {
                 if (romance is "" or "attracted" && mine.Attraction >= 40 && mine.Friendship >= 28) rows.Add(("date", other.Id, $"Flirt with {name}", 22 + mine.Attraction * 0.3 + sociable * 8));
-                if (romance == "flirting" && mine.Attraction >= 50) rows.Add(("kiss", other.Id, $"Kiss {name}", 38 + mine.Attraction * 0.2));
-                if (romance == "dating" && Life.Now(world) - Life.BondOf(world, agent.Id, other.Id)!.RomanceSince >= 1440 && mine.Closeness >= 45) rows.Add(("partner", other.Id, $"Ask {name} to be partners", 40));
-                if (romance == "partners" && other.HouseholdId != agent.HouseholdId && !young) rows.Add(("movein", other.Id, $"Move in with {name}", 40));
+                var since = Life.Now(world) - (Life.BondOf(world, agent.Id, other.Id)?.RomanceSince ?? 0);
+                if (romance == "flirting" && mine.Attraction >= 50 && since >= Life.FLIRT_BEFORE_KISS) rows.Add(("kiss", other.Id, $"Kiss {name}", 38 + mine.Attraction * 0.2));
+                if (romance == "dating" && since >= Life.DATING_BEFORE_PARTNERS && mine.Closeness >= 45) rows.Add(("partner", other.Id, $"Ask {name} to be partners", 40));
+                if (romance == "partners" && other.HouseholdId != agent.HouseholdId && !young && since >= Life.PARTNERS_BEFORE_MOVEIN) rows.Add(("movein", other.Id, $"Move in with {name}", 40));
             }
             if ((mine.Resentment >= 32 || theirs.Resentment >= 32) && mine.Friendship >= 22 && feud != "enemies") rows.Add(("make_up", other.Id, $"Make up with {name}", 18 + mine.Friendship * 0.25));
             if (mine.Friendship >= 52 && feud == "") rows.Add(("gift", other.Id, $"Bring {name} a small gift", 10 + mine.Closeness * 0.15 + sociable * 6));
         }
         if (friend != null && full) rows.Add(("talk", friend.Value.Who.Id, $"Talk to {Life.First(friend.Value.Who)}", 16 + sociable * 18 + Math.Max(0, 50 - agent.Needs.Social) * 0.3));
         if (stranger != null && full) rows.Add(("meet_new", stranger.Value.Who.Id, $"Get to know {Life.First(stranger.Value.Who)}", 8 + sociable * 18));
+
+        if (Expect.Want(world, agent) is { } longs) rows.Add(longs);
+        // What their long-term goal asks for next comes first.
+        if (life.Goals is { NextKind: { } next } goals) rows.Add((next, goals.NextTarget, goals.NextLabel ?? "", 52));
 
         // Doing.
         if (HasOffer(world, agent, "cook")) rows.Add(("cook", null, "Cook something good", 12 + diligent * 8 + neat * 4));
@@ -171,7 +191,7 @@ public static class Wants
             if (held.Contains(row.Kind) && row.Kind is not ("date" or "kiss" or "partner" or "movein" or "make_up")) continue;
             if (life.Wants.Any((want) => want.Id == (row.Target != null ? $"{row.Kind}:{row.Target}" : row.Kind))) continue;
             var score = row.Score + Life.Hash(world, agent.Id, row.Kind + row.Target, now) * 14;
-            if (life.Recent.Contains(row.Kind)) score -= 10;
+            if (life.Recent.Contains(row.Kind) && row.Kind != life.Goals?.NextKind) score -= 10;
             if (!found || score > best.Score)
             {
                 best = (row.Kind, row.Target, row.Label, score);
@@ -182,53 +202,56 @@ public static class Wants
         life.WantAt = now + 60 + Life.Hash(world, agent.Id, "next", now) * 120;
     }
 
-    /// <summary>How much a want pulls a choice the resident is weighing.</summary>
+    /// <summary>What someone does with the piece an intent names (its offer's clip), or null.</summary>
+    static string? ClipOf(World world, Intent intent)
+    {
+        if (intent.ObjectId == null || intent.Type is not ("work" or "fun" or "eat" or "comfort" or "wash")) return null;
+        var obj = world.Objects.FirstOrDefault((item) => item.Id == intent.ObjectId);
+        if (obj == null) return null;
+        var offers = ObjectActions.OffersFor(obj);
+        return (offers.FirstOrDefault((offer) => offer.Id == intent.OfferId) ?? offers.FirstOrDefault())?.Clip;
+    }
+
+    /// <summary>How much one kind of want pulls one choice.</summary>
+    public static double Pull(Intent intent, string? clip, string kind, string? target)
+    {
+        switch (kind)
+        {
+            case "talk" or "date" or "kiss" or "partner" or "movein" or "make_up" or "gift" or "meet_new" or "child":
+                return intent.Type == "seek" && intent.PartnerId == target ? kind is "talk" or "meet_new" ? 14 : 18 : 0;
+            case "cook":
+                return clip == "cook" ? 16 : 0;
+            case "fix_house":
+                return clip is "tidy" or "wash" or "dry" or "dish" ? 16 : 0;
+            case "fun":
+                return intent.Type == "fun" ? 8 : 0;
+            case "read":
+                return clip == "read" || intent.Type == "study" ? 14 : 0;
+            case "write" or "study":
+                return intent.OfferId == kind ? 16 : 0;
+            case "promotion" or "work":
+                return intent.Type == "work" && clip == "work" ? 7 : 0;
+            case "visit":
+                return intent.Type == "visit" && intent.HostHouseholdId == target ? 18 : 0;
+            case "homework":
+                return intent.OfferId == "homework" ? 16 : 0;
+            case "care":
+                return intent.Type == "care" ? 16 : 0;
+            case "rest":
+                return intent.Type == "sleep" ? 6 : 0;
+            default:
+                return 0;
+        }
+    }
+
+    /// <summary>How much their wants, and the goal behind them, pull a choice the resident is weighing.</summary>
     public static double Bias(World world, Agent agent, Intent intent)
     {
         var life = agent.Life;
-        if (life == null || life.Wants.Count == 0) return 0;
+        if (life == null || (life.Wants.Count == 0 && life.Goals?.NextKind == null)) return 0;
+        var clip = ClipOf(world, intent);
         double total = 0;
-        string? clip = null;
-        if (intent.ObjectId != null && intent.Type is "work" or "fun" or "eat" or "comfort" or "wash")
-        {
-            var obj = world.Objects.FirstOrDefault((item) => item.Id == intent.ObjectId);
-            if (obj != null)
-            {
-                var offers = ObjectActions.OffersFor(obj);
-                clip = (offers.FirstOrDefault((offer) => offer.Id == intent.OfferId) ?? offers.FirstOrDefault())?.Clip;
-            }
-        }
-        foreach (var want in life.Wants)
-        {
-            var pull = want.Pinned ? 1.4 : 1;
-            switch (want.Kind)
-            {
-                case "talk" or "date" or "kiss" or "partner" or "movein" or "make_up" or "gift" or "meet_new":
-                    if (intent.Type == "seek" && intent.PartnerId == want.Target) total += (want.Kind is "talk" or "meet_new" ? 14 : 18) * pull;
-                    break;
-                case "cook":
-                    if (clip == "cook") total += 16 * pull;
-                    break;
-                case "fix_house":
-                    if (clip is "tidy" or "wash" or "dry" or "dish") total += 16 * pull;
-                    break;
-                case "fun":
-                    if (intent.Type == "fun") total += 8 * pull;
-                    break;
-                case "read":
-                    if (clip == "read" || intent.Type == "study") total += 14 * pull;
-                    break;
-                case "promotion" or "work":
-                    if (intent.Type == "work" && clip == "work") total += 7 * pull;
-                    break;
-                case "visit":
-                    if (intent.Type == "visit" && intent.HostHouseholdId == want.Target) total += 18 * pull;
-                    break;
-                case "rest":
-                    if (intent.Type == "sleep") total += 6 * pull;
-                    break;
-            }
-        }
-        return total;
+        foreach (var want in life.Wants) total += Pull(intent, clip, want.Kind, want.Target) * (want.Pinned ? 1.4 : 1);
+        return total + LifeGoals.Bias(world, agent, intent, clip);
     }
 }

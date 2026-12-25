@@ -315,6 +315,7 @@ public static class Validate
         foreach (var other in model.Furniture)
         {
             if ((other.Story ?? 0) != story) continue;
+            if (Layered(piece, other)) continue;
             if (FootprintsOverlap(piece, other)) return One("furniture-overlap", $"{piece.Id} overlaps {other.Id}");
         }
         foreach (var stair in model.Stairs)
@@ -340,6 +341,17 @@ public static class Validate
             }
         }
         return null;
+    }
+
+    /// <summary>A rug lies under whatever stands on it, and art hangs over it: a jug stands on a table: those never clash with a floor piece (a rug does with a rug).</summary>
+    private static bool Layered(FurniturePiece left, FurniturePiece right)
+    {
+        var a = Catalog.MountOf(left);
+        var b = Catalog.MountOf(right);
+        // Two rugs do clash: one would lie on the other.
+        if (a == "flat" && b == "flat") return false;
+        if (a == "flat" || b == "flat") return true;
+        return (a == "wall") != (b == "wall") || (a == "top") != (b == "top");
     }
 
     private static bool FootprintsOverlap(FurniturePiece left, FurniturePiece right)
@@ -370,15 +382,22 @@ public static class Validate
         return Math.Abs(lx) <= piece.Footprint.Width / 2 && Math.Abs(lz) <= piece.Footprint.Depth / 2;
     }
 
-    public static BuildingResult<HouseholdModel> TryAddFurniture(HouseholdModel model, FurniturePiece piece)
+    public static BuildingResult<HouseholdModel> TryAddFurniture(HouseholdModel model, FurniturePiece piece) => TryAddFurniture(model, piece, model);
+
+    /// <summary>
+    /// Add a piece. <paramref name="baseline"/> is the house to compare reach against (the house before a move took the
+    /// piece up): a piece may not wall off a room or stand in the way of another piece's use spot (<see cref="Reach"/>).
+    /// </summary>
+    public static BuildingResult<HouseholdModel> TryAddFurniture(HouseholdModel model, FurniturePiece piece, HouseholdModel baseline)
     {
         if (IdsOf(model).Contains(piece.Id)) return Fail("duplicate-id", $"{piece.Id} is already in this house");
         var problem = FurnitureIssues(model, piece);
         if (problem != null) return BuildingResult<HouseholdModel>.Failure(problem);
         var next = CloneModel(model);
         next.Furniture.Add(piece.DeepCopy());
-        if (piece.Kind == "bed") next.Beds[piece.Id] = new BedState { OccupantId = null, RestPerMinute = 4 };
-        if (piece.Kind == "food_storage" || piece.Kind == "cupboard") next.Storage[piece.Id] = new FoodStorageState { Capacity = 12, Items = new() };
+        if (piece.Kind == "bed" && piece.Builtin == null) next.Beds[piece.Id] = new BedState { OccupantId = null, RestPerMinute = 4 };
+        if ((piece.Kind == "food_storage" || piece.Kind == "cupboard") && piece.Builtin == null) next.Storage[piece.Id] = new FoodStorageState { Capacity = 12, Items = new() };
+        if (Reach.Refusal(baseline, next, piece) is { } blocked) return BuildingResult<HouseholdModel>.Failure(new List<BuildingIssue> { blocked });
         return Ok(next);
     }
 

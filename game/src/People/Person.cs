@@ -16,46 +16,83 @@ public sealed class Motion
     public bool Primed;
     public float Tx, Tz, Still, X, Z, Vx, Vz, Ax, Az, Pitch, Roll, PitchV, RollV;
 
+    /// <summary>Where the sim's own path has them, smoothed (its place, the filter's idea of its speed, how fast that place went).</summary>
+    float _px, _pz, _vx, _vz, _wentX, _wentZ;
+    /// <summary>How fast the body goes.</summary>
+    float _ux, _uz;
+
     public const float TrackSnap = 0.75f;
-    const float StillAfter = 0.11f, TrackTime = 0.07f, LeanPerAccel = 0.012f, LeanMost = 0.11f, LeanStiff = 70, LeanDamp = 11;
+    const float StillAfter = 0.11f, TrackTime = 0.07f, StopTime = 0.1f, LeanPerAccel = 0.012f, LeanMost = 0.11f, LeanStiff = 70, LeanDamp = 11;
+    // A body has weight: past a brisk walk it runs a little behind its place (seconds of what it goes faster than that),
+    // which is the room it brakes in when the sim stops dead, and no foot can push it harder than this (m/s²).
+    const float Brisk = 1.6f, Behind = 0.25f, MostPush = 13, CatchUp = 6;
 
-    public static Motion Fresh(float x, float z) => new() { Primed = true, Tx = x, Tz = z, X = x, Z = z };
+    public static Motion Fresh(float x, float z) { var m = new Motion(); m.Reset(x, z); return m; }
 
-    void Reset(float x, float z) { var f = Fresh(x, z); Primed = true; Tx = x; Tz = z; Still = 0; X = x; Z = z; Vx = Vz = Ax = Az = Pitch = Roll = PitchV = RollV = 0; _ = f; }
+    void Reset(float x, float z)
+    {
+        Primed = true; Tx = _px = X = x; Tz = _pz = Z = z;
+        Still = _wentX = _wentZ = _vx = _vz = _ux = _uz = Vx = Vz = Ax = Az = Pitch = Roll = PitchV = RollV = 0;
+    }
 
     public void Track(float x, float z, float dt)
     {
-        float gap = MathF.Sqrt((x - X) * (x - X) + (z - Z) * (z - Z));
+        float gap = MathF.Sqrt((x - _px) * (x - _px) + (z - _pz) * (z - _pz));
         if (!Primed || gap > TrackSnap || !(dt > 0))
         {
             if (!Primed || gap > TrackSnap) Reset(x, z);
             return;
         }
         float h = MathF.Min(dt, 0.1f);
+        Follow(x, z, h);
+        Carry(h);
+    }
+
+    /// <summary>The sim's path, smoothed.</summary>
+    void Follow(float x, float z, float h)
+    {
         Still = MathF.Sqrt((x - Tx) * (x - Tx) + (z - Tz) * (z - Tz)) < 1e-6f ? Still + h : 0;
         Tx = x; Tz = z;
         if (Still > StillAfter)
         {
-            float ease0 = 1 - MathF.Exp(-h / TrackTime);
+            // (Settling from how the place was really moving: the filter's own idea of the speed lags it by a good deal in a sharp stop.)
+            Spring sx = new(_px) { Velocity = _wentX }, sz = new(_pz) { Velocity = _wentZ };
+            _px = sx.Step(x, StopTime, h); _pz = sz.Step(z, StopTime, h);
+            _wentX = sx.Velocity; _wentZ = sz.Velocity;
             float fade = MathF.Exp(-h / 0.05f);
-            Ax += ((Vx * fade - Vx) / h - Ax) * (1 - MathF.Exp(-h / 0.12f));
-            Az += ((Vz * fade - Vz) / h - Az) * (1 - MathF.Exp(-h / 0.12f));
-            Vx *= fade; Vz *= fade;
-            X += (x - X) * ease0; Z += (z - Z) * ease0;
-            if (MathF.Sqrt((x - X) * (x - X) + (z - Z) * (z - Z)) < 0.002f) { X = x; Z = z; }
+            _vx *= fade; _vz *= fade;
+            if (MathF.Sqrt(_wentX * _wentX + _wentZ * _wentZ) < 0.02f && MathF.Sqrt((x - _px) * (x - _px) + (z - _pz) * (z - _pz)) < 0.001f) { _px = x; _pz = z; _vx = _vz = _wentX = _wentZ = 0; }
             return;
         }
         float alpha = 1 - MathF.Exp(-h / TrackTime);
         float beta = alpha * alpha / (2 - alpha);
-        float px = X + Vx * h, pz = Z + Vz * h;
+        float px = _px + _vx * h, pz = _pz + _vz * h;
         float rx = x - px, rz = z - pz;
-        float vx = Vx + beta / h * rx, vz = Vz + beta / h * rz;
+        _vx += beta / h * rx; _vz += beta / h * rz;
+        _wentX = (px + alpha * rx - _px) / h; _wentZ = (pz + alpha * rz - _pz) / h;
+        _px = px + alpha * rx; _pz = pz + alpha * rz;
+    }
+
+    /// <summary>The body after it: exactly there at a walk, with its own weight in a run and out of one.</summary>
+    void Carry(float h)
+    {
+        float going = MathF.Sqrt(_ux * _ux + _uz * _uz), room = Behind * MathF.Max(0, going - Brisk);
+        float gx = _px - X, gz = _pz - Z;
+        if (room > 0) { gx -= _ux / going * room; gz -= _uz / going * room; }
+        float gap = MathF.Sqrt(gx * gx + gz * gz);
+        // (No faster toward its place than it can stop from.)
+        float back = gap > 1e-6f ? MathF.Min(CatchUp, MathF.Sqrt(1.6f * MostPush / gap)) : 0;
+        bool still = Still > StillAfter;
+        float dx = (still && gap > 0.03f ? 0 : _wentX) + gx * back - _ux, dz = (still && gap > 0.03f ? 0 : _wentZ) + gz * back - _uz;
+        float push = MathF.Sqrt(dx * dx + dz * dz), most = MostPush * h;
+        if (push > most) { dx *= most / push; dz *= most / push; }
+        _ux += dx; _uz += dz;
+        X += _ux * h; Z += _uz * h;
+        float vx = Vx + (_ux - Vx) * (1 - MathF.Exp(-h / 0.03f)), vz = Vz + (_uz - Vz) * (1 - MathF.Exp(-h / 0.03f));
         float ease = 1 - MathF.Exp(-h / 0.12f);
         Ax += ((vx - Vx) / h - Ax) * ease;
         Az += ((vz - Vz) / h - Az) * ease;
         Vx = vx; Vz = vz;
-        X = px + alpha * rx; Z = pz + alpha * rz;
-        if (MathF.Sqrt((x - X) * (x - X) + (z - Z) * (z - Z)) < 0.002f && MathF.Sqrt(vx * vx + vz * vz) < 0.05f) { X = x; Z = z; Vx = 0; Vz = 0; }
     }
 
     public void Lean(float yaw, float dt, bool free)
@@ -106,13 +143,15 @@ public partial class Person : Node3D
     public Figure Figure { get; private set; } = null!;
     public Animator Anim { get; private set; } = null!;
     public Appearance Look { get; private set; } = null!;
-    public readonly Motion Motion = new();
+    /// <summary>The body in motion, without its nodes.</summary>
+    public readonly Puppet Puppet = new();
+    public Motion Motion => Puppet.Motion;
     /// <summary>The ground height under the person (the view sets it; default 0).</summary>
-    public Func<float, float, float> Ground = (_, _) => 0;
+    public Func<float, float, float> Ground { get => Puppet.Ground; set => Puppet.Ground = value; }
     /// <summary>How much of the open wind reaches this person (0 indoors, 1 outside).</summary>
     public float Shelter = 1;
     /// <summary>The pace a still (Frozen) walking figure is drawn at, m/s.</summary>
-    public float StillWalkSpeed = 1.4f;
+    public float StillWalkSpeed { get => Puppet.StillWalkSpeed; set => Puppet.StillWalkSpeed = value; }
     /// <summary>The idle's variation 0..3 (weight shift, hand on hip, a raised hand, the other leg).</summary>
     public int Manner { get => _manner; set { _manner = value; if (Anim is not null) Anim.Manner = value; } }
     int _manner;
@@ -123,21 +162,25 @@ public partial class Person : Node3D
     /// <summary>Eating: bites and chewing.</summary>
     public bool Eating;
     /// <summary>Seated: the seat's height above the floor (world metres), for Sit.</summary>
-    public float SeatHeight = 0.46f;
+    public float SeatHeight { get => Puppet.SeatHeight; set => Puppet.SeatHeight = value; }
     /// <summary>When true (the studio), the pose holds still at <see cref="Phase"/>; blink and sway stop.</summary>
     public bool Frozen;
     /// <summary>The resting face and the body's carriage, from the sim's emotion (<see cref="FaceMap.For"/>).</summary>
     public Expression Mood = FaceMap.For("content", 0.3f);
     /// <summary>What the person attends to (world point), or null to look ahead.</summary>
-    public Vector3? LookTarget;
+    public Vector3? LookTarget { get => Puppet.LookTarget; set => Puppet.LookTarget = value; }
     /// <summary>A foot strikes the ground: which (1 left, -1 right) and where (world).</summary>
     public event Action<int, Vector3>? Footfall;
 
-    public PoseKind Kind { get; private set; } = PoseKind.Idle;
+    /// <summary>Seconds between poses (0: every frame). The view sets it by how far away and how much in the picture the person is.</summary>
+    public float Every;
+    /// <summary>Too far for the face to show: its moves are left alone.</summary>
+    public bool FaceHidden;
+    float _waited;
+
+    public PoseKind Kind => Puppet.Kind;
     /// <summary>A still's walk phase (radians through the cycle); the studio and the creator set it.</summary>
     public float Phase;
-    float _yaw, _wantYaw, _visualY;
-    bool _placed;
     float _blink = 2, _blinkHold, _blinkLen = 0.12f;
     Vector2 _glance, _look, _micro;
     float _glanceAt, _microAt;
@@ -145,7 +188,9 @@ public partial class Person : Node3D
     float _reactW, _reactT = 99, _faceTime;
     readonly float[] _face = new float[7];
     readonly float[] _manual = new float[7];
-    readonly Random _rng = new();
+    /// <summary>Set by the bench: every person built from here on moves, blinks and glances the same way each run.</summary>
+    public static int? Seed;
+    readonly Random _rng = Seed is { } seed ? new Random(seed) : new Random();
     Babble _babble = new(1);
 
     public static Person Build(Appearance look)
@@ -163,15 +208,16 @@ public partial class Person : Node3D
         Figure = Figure.Build(Look);
         AddChild(Figure);
         int seed = _rng.Next();
-        var anim = new Animator(Figure, seed) { Manner = _manner };
+        var anim = new Animator(Figure.Posing, Figure.Plan, seed) { Manner = _manner };
         anim.Footfall += side =>
         {
             if (Footfall is null || !IsInsideTree()) return;
             Footfall(side, GlobalTransform * Figure.Ankle(side));
         };
-        if (Anim is not null) { anim.Play(Kind, 0); anim.Cycles = Anim.Cycles; }
+        if (Anim is not null) { anim.Play(Kind, 0); anim.Cycles = Anim.Cycles; anim.Acts.Play(Anim.Acts.Act); }
         else anim.Play(Kind, 0);
         Anim = anim;
+        Puppet.Wear(Figure.Posing, Figure.Plan, anim);
         _babble = new Babble(seed);
         _face[0] = Figure.RestJaw;
         _manual[0] = float.NegativeInfinity;
@@ -179,31 +225,37 @@ public partial class Person : Node3D
         Anim.Hold = true;
         Anim.Step(0, 0, SeatHeight);
         Figure.ApplyPose();
+        if (_held != null) AttachHeld();
+    }
+
+    /// <summary>
+    /// Show a look that differs only in paint (colours, makeup) without a new figure: true when the
+    /// figure was repainted in place, false when the look needs <see cref="Rebuild"/>.
+    /// </summary>
+    public bool Restyle(Appearance look)
+    {
+        if (Figure is null || Figure.Restyle(look.Clone()) is null) return false;
+        Look = Figure.Look;
+        return true;
+    }
+
+    /// <summary>
+    /// Show a look on the figure in place where it can (paint, height, one shape key as a live morph):
+    /// see <see cref="Figure.Edit"/>.
+    /// </summary>
+    public Figure.Edited Edit(Appearance look)
+    {
+        if (Figure is null) return Figure.Edited.Rebuild;
+        var done = Figure.Edit(look.Clone());
+        if (done == Figure.Edited.Done) Look = Figure.Look;
+        return done;
     }
 
     /// <summary>Crossfade into a pose over <paramref name="t"/> seconds.</summary>
-    public void SetPose(PoseKind kind, float t = 0.3f)
-    {
-        if (kind == Kind) return;
-        Kind = kind;
-        Anim?.Play(kind, t);
-    }
+    public void SetPose(PoseKind kind, float t = 0.3f) => Puppet.SetPose(kind, t);
 
     /// <summary>The sim's position and heading this tick (world metres, radians about up; 0 faces +z).</summary>
-    public void MoveTo(float x, float z, float heading)
-    {
-        _target = new Vector2(x, z);
-        _wantYaw = heading;
-        if (!_placed)
-        {
-            _placed = true;
-            Motion.Primed = false;
-            Motion.Track(x, z, 0);
-            _yaw = heading;
-            _visualY = Ground(x, z);
-        }
-    }
-    Vector2 _target;
+    public void MoveTo(float x, float z, float heading) => Puppet.MoveTo(x, z, heading);
 
     /// <summary>Hold a face move at least at <paramref name="v"/>: jaw, smile, frown, browUp, browDown, pucker, blink.</summary>
     public void Express(string name, float v)
@@ -242,60 +294,111 @@ public partial class Person : Node3D
         float dt = (float)delta;
         Wind.Stir(dt);
         if (Figure is null) return;
+        // (Nobody sees the pose of someone hidden; someone far off or out of the picture is posed less often.)
+        if (!Frozen)
+        {
+            if (!Visible) return;
+            _waited += dt;
+            if (_waited < Every) return;
+            dt = _waited;
+            _waited = 0;
+        }
+        Figure.Posing.CarrySide = CarriesInFront && Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk ? HeldProps.For(_held)!.Hand : 0;
+        Figure.Posing.Cradle = Figure.Posing.CarrySide != 0 && HeldProps.For(_held) is { Both: true };
+        Figure.Posing.CarryGrip = HeldProps.For(_held) is { Grip: > 0 };
+        if (_filmed) { KeepHeldUpright(); return; }
         if (!Frozen) Step(dt);
         else Hold(dt);
-        foreach (var swing in Figure.Swings) swing.Tick(dt, this);
+        Swing(dt, Wind.Now * Shelter);
+        KeepHeldUpright();
+    }
+
+    /// <summary>Stand where <see cref="MoveTo"/> and <see cref="SetPose"/> have it now, posed and dressed, without waiting for the engine's next frame.</summary>
+    public void Appear()
+    {
+        if (Figure is null || Frozen || _filmed) return;
+        _waited = 0;
+        Step(1 / 60f);
+        Swing(1 / 60f, Wind.Now * Shelter);
+        KeepHeldUpright();
+    }
+
+    readonly float[] _want = new float[7];
+    bool _filmed;
+
+    /// <summary>The studio's film: this one step now, at the film's own rate and in its own wind; the engine's frames no longer drive this person.</summary>
+    public void Film(float dt, Vector3 wind, float x)
+    {
+        _filmed = true;
+        Step(dt);
+        Swing(dt, wind);
+        Position = new Vector3(Position.X + x, Position.Y, Position.Z);
+    }
+
+    void Swing(float dt, Vector3 wind)
+    {
+        if (Figure.Swings.Count > 0 && Figure.Extra is { } extra)
+        {
+            extra.Body(Figure.Posing.Frames());
+            // (A still is always worked out, and settles again on each new pose.)
+            if (Frozen && (Kind != _heldKind || Phase != _heldPhase)) foreach (var swing in Figure.Swings) swing.Restart();
+            _heldKind = Kind; _heldPhase = Phase;
+            float near = Frozen || _filmed ? 1 : Worth(dt);
+            _near.Value = near;
+            var at = Puppet.Around(wind, near);
+            foreach (var swing in Figure.Swings) swing.Tick(dt, extra, at);
+            for (int b = 0; b < extra.Count; b++)
+            {
+                Figure.Skeleton.SetBonePoseRotation(Bone.Count + b, extra.Rot[b]);
+                if (extra.Loose(b)) Figure.Skeleton.SetBonePosePosition(Bone.Count + b, extra.Pos[b]);
+            }
+        }
+    }
+
+    Nearness _near = new() { Value = 1 };
+    PoseKind _heldKind;
+    float _heldPhase;
+
+    /// <summary>How much of the cloth's and hair's motion this person gets now: see <see cref="Nearness"/>.</summary>
+    float Worth(float dt)
+    {
+        if (!IsInsideTree() || GetViewport()?.GetCamera3D() is not { } eye) return 1;
+        if (!IsVisibleInTree()) return _near.Step(0, false, dt);
+        var at = GlobalPosition + new Vector3(0, 0.9f, 0);
+        var toward = at - eye.GlobalPosition;
+        float zoom = eye.Projection == Camera3D.ProjectionType.Perspective ? MathF.Tan(eye.Fov * MathF.PI / 360) / 0.466f : eye.Size / 12;
+        float far = eye.Projection == Camera3D.ProjectionType.Perspective ? toward.Length() * zoom : 12 * zoom;
+        // (In front of the lens, with a body's room to spare at the edges; one just out of sight may walk back in.)
+        bool seen = far < 3 || eye.IsPositionInFrustum(at) || eye.IsPositionInFrustum(at - toward.Normalized() * 1.2f) || eye.IsPositionInFrustum(at + eye.GlobalBasis.X * 0.9f) || eye.IsPositionInFrustum(at - eye.GlobalBasis.X * 0.9f)
+            || eye.IsPositionInFrustum(at + Vector3.Up) || eye.IsPositionInFrustum(at - Vector3.Up);
+        return _near.Step(far, seen, dt);
     }
 
     /// <summary>The studio's still: the pose at <see cref="Phase"/>, grounded, no motion.</summary>
     void Hold(float dt)
     {
-        Anim.Hold = true;
         Anim.Mood = Mood;
-        Anim.Look = null;
-        Anim.Cycles = Phase / (2 * MathF.PI);
-        Anim.Step(dt, Kind == PoseKind.Walk ? StillWalkSpeed : 0, SeatHeight);
+        Puppet.Root = Transform;
+        Puppet.Space = ParentSpace();
+        Puppet.Still(dt, Phase, GlobalPosition.Y);
         Figure.ApplyPose();
-        PutDown(GlobalPosition.Y);
+        Figure.Position = new Vector3(0, Puppet.Lift, 0);
         _moodNow = Mood;
         Face(0);
     }
 
+    Transform3D ParentSpace() => IsInsideTree() && GetParent() is Node3D parent ? parent.GlobalTransform : Transform3D.Identity;
+
     /// <summary>Lying (Sleep): the height of the mattress top above the person's ground (world metres).</summary>
-    public float BedHeight = 0.5f;
+    public float BedHeight { get => Puppet.BedHeight; set => Puppet.BedHeight = value; }
+    /// <summary>Lying (Sleep): how far the pillow stands over that (metres; NaN: the head lies as the pose has it).</summary>
+    public float PillowRise { get => Puppet.PillowRise; set => Puppet.PillowRise = value; }
+    /// <summary>Lie down on a bed as it is drawn; <paramref name="floor"/> is the ground this stands on. Returns where to stand for it.</summary>
+    public Vector2 LieOn(in BedShape bed, float floor, bool covered = false) => Puppet.LieOn(bed, floor, covered);
+    /// <summary>Getting into that bed or out of it, sat up with the legs along it (<see cref="Puppet.SitUpOn"/>).</summary>
+    public Vector2 SitUpOn(in BedShape bed, float floor, bool covered, float top, Vector2 from, float on, bool leaving, out bool sits) => Puppet.SitUpOn(bed, floor, covered, top, from, on, leaving, out sits);
     /// <summary>When the ground under the two feet differs (a step, a slope), each foot stands on its own ground.</summary>
-    public bool PlantFeet = true;
-
-    /// <summary>
-    /// Put the posed figure on what carries it: standing, the soles on the ground, each foot on the ground
-    /// under it where that is uneven (the leg on the higher ground bent at the knee); asleep, the seat on
-    /// the mattress; seated, where the seat put it. <paramref name="baseY"/> is the world height this node stands at.
-    /// </summary>
-    void PutDown(float baseY)
-    {
-        if (Kind == PoseKind.Sleep) { Figure.Position = new Vector3(0, BedHeight - Figure.LowestSeat(), 0); return; }
-        if (Kind is PoseKind.Sit or PoseKind.Lie) { Figure.Position = Vector3.Zero; return; }
-        float y = -Figure.LowestSole();
-        if (PlantFeet && Kind != PoseKind.Walk && IsInsideTree())
-        {
-            float s = Figure.Plan.Marks.Scale;
-            var at = GlobalTransform;
-            float riseL = Ground(ToWorld(at, Figure.Ankle(1)).X, ToWorld(at, Figure.Ankle(1)).Z) - baseY;
-            float riseR = Ground(ToWorld(at, Figure.Ankle(-1)).X, ToWorld(at, Figure.Ankle(-1)).Z) - baseY;
-            if (MathF.Abs(riseL - riseR) > 0.003f)
-            {
-                Figure.Posing.PlantFeet(riseL / s, riseR / s);
-                Figure.ApplyPose();
-                // (No sole below its own ground, and the lower one on it.)
-                y = MathF.Max(riseL - Figure.LowestSole(1), riseR - Figure.LowestSole(-1));
-            }
-            else y += riseL;
-        }
-        // While standing up out of a seat (or sitting down) the hips ride between: the soles keep to the floor.
-        Figure.Position = new Vector3(0, y, 0);
-    }
-
-    static Vector3 ToWorld(Transform3D at, Vector3 local) => at * local;
+    public bool PlantFeet { get => Puppet.PlantFeet; set => Puppet.PlantFeet = value; }
 
     /// <summary>How far each sole stands off the ground under it (world metres; left, right): 0 is planted.</summary>
     public (float left, float right) SoleGaps()
@@ -311,91 +414,18 @@ public partial class Person : Node3D
 
     void Step(float dt)
     {
-        Motion.Track(_target.X, _target.Y, dt);
-        float speed = Motion.Speed;
-        // Idle and walk are the body's own choice, from how fast it is going.
-        if (Kind is PoseKind.Idle or PoseKind.Walk)
-        {
-            var walkOrStand = speed < Clips.WalkFrom + (Kind == PoseKind.Walk ? 0 : 0.08f) ? PoseKind.Idle : PoseKind.Walk;
-            if (walkOrStand != Kind) SetPose(walkOrStand, walkOrStand == PoseKind.Walk ? 0.22f : 0.35f);
-        }
-        float diff = Mathf.Wrap(_wantYaw - _yaw, -MathF.PI, MathF.PI);
-        _yaw += diff * MathF.Min(1, dt * 10);
-        float ground = Ground(Motion.X, Motion.Z);
-        _visualY += (ground - _visualY) * MathF.Min(1, dt * 8);
-        Motion.Lean(_yaw, dt, Kind is PoseKind.Idle or PoseKind.Walk);
-        Position = new Vector3(Motion.X, _visualY, Motion.Z);
-        Rotation = Vector3.Zero;
-        Quaternion = Quaternion.FromEuler(new Vector3(Motion.Pitch, _yaw, Motion.Roll)); // YXZ, as the wrapper's order
-
-        Anim.Hold = false;
         Anim.Mood = _moodNow;
         Anim.Talking = Talking;
         Anim.Speaking = Talking && Speaking;
         Anim.Eating = Eating;
-        Anim.Look = LookAngles();
-        Anim.Step(dt, speed, SeatHeight);
+        Puppet.Space = ParentSpace();
+        Puppet.Step(dt);
+        Transform = Puppet.Root;
         Phase = Anim.Cycles * 2 * MathF.PI;
         Figure.ApplyPose();
-        // The pose leaves the shoes a little above or below the ground: the lower sole is put on it.
-        PutDown(_visualY);
-        LockStance(dt);
+        Figure.Position = new Vector3(0, Puppet.Lift, 0);
+        ShowTools(dt);
         Face(dt);
-    }
-
-    // The standing foot, held where it came down while the body walks over it.
-    int _stance;
-    Vector3 _lock, _release;
-    float _lockW, _releaseW;
-    int _releaseSide;
-
-    /// <summary>
-    /// Foot locking: while walking, the lower foot is the standing one; where it came down it stays
-    /// (two-bone IK pulls the ankle back to that spot), so the sole does not skate. The speed-matched
-    /// cycle keeps the correction to a centimetre or two; a foot let go eases back to the clip.
-    /// </summary>
-    void LockStance(float dt)
-    {
-        bool walking = Kind == PoseKind.Walk && Anim.Mix.WeightOf(new Animator.State(PoseKind.Walk, 0)) > 0.6f && dt > 0;
-        if (!walking || !IsInsideTree()) { _stance = 0; _lockW = 0; _releaseW = 0; return; }
-        var at = Figure.GlobalTransform;
-        var l = at * Figure.Ankle(1);
-        var r = at * Figure.Ankle(-1);
-        int lower = l.Y < r.Y - 0.004f ? 1 : r.Y < l.Y - 0.004f ? -1 : _stance;
-        if (lower == 0) lower = l.Y <= r.Y ? 1 : -1;
-        var ankle = lower > 0 ? l : r;
-        if (lower != _stance)
-        {
-            if (_stance != 0) { _release = _lock; _releaseW = _lockW; _releaseSide = _stance; }
-            _stance = lower;
-            _lock = ankle;
-            _lockW = 0;
-        }
-        // A lock too far from the pose (a turn, a stop) lets go and takes hold again where the foot is.
-        var flatGap = new Vector2(_lock.X - ankle.X, _lock.Z - ankle.Z).Length();
-        if (flatGap > 0.2f) { _lock = ankle; _lockW = 0; }
-        _lockW = MathF.Min(1, _lockW + dt / 0.05f);
-        _releaseW = MathF.Max(0, _releaseW - dt / 0.12f);
-        float s = Figure.Plan.Marks.Scale;
-        var inv = at.AffineInverse();
-        void Hold(int side, Vector3 world, float w, Vector3 posed)
-        {
-            var target = new Vector3(world.X, posed.Y, world.Z);
-            Figure.Posing.LockFoot(side, (inv * target) / s, w);
-        }
-        Hold(_stance, _lock, _lockW, ankle);
-        if (_releaseW > 0) Hold(_releaseSide, _release, _releaseW * _releaseW, _releaseSide > 0 ? l : r);
-        Figure.ApplyPose();
-    }
-
-    /// <summary>The look target as yaw and pitch from the head's forward, in the body's frame.</summary>
-    (float, float)? LookAngles()
-    {
-        if (LookTarget is not { } target || !IsInsideTree()) return null;
-        var head = HeadWorld;
-        var local = GlobalTransform.Basis.Inverse() * (target - head);
-        if (local.LengthSquared() < 0.01f) return null;
-        return Hearth.Anim.LookAt.Angles(local.X, local.Y, local.Z);
     }
 
     /// <summary>
@@ -404,15 +434,17 @@ public partial class Person : Node3D
     /// </summary>
     void Face(float dt)
     {
+        if (FaceHidden && !Frozen) return;
         _faceTime += dt;
         _moodNow = Expression.Lerp(_moodNow, Mood, 1 - MathF.Exp(-dt / 0.7f));
         bool asleep = Kind == PoseKind.Sleep;
-        var face = asleep ? FaceMap.Table["asleep"] : _moodNow;
+        var face = asleep ? FaceMap.Table["asleep"] : Acted(_moodNow, dt);
         _reactT += dt;
         float rw = FaceMap.ReactionEnvelope(_reactT) * _reactW;
         if (rw > 0 && !asleep) face = face.Over(_react, rw);
 
-        var want = new float[7];
+        var want = _want; // (every entry a face can use is set afresh; the last is not used)
+        want[6] = 0;
         want[1] = face.Smile; want[2] = face.Frown; want[3] = face.BrowUp; want[4] = face.BrowDown; want[5] = face.Pucker;
         want[0] = Figure.RestJaw + face.Jaw * 0.5f;
         if (asleep) want[0] = Figure.RestJaw + 0.07f;
@@ -431,7 +463,7 @@ public partial class Person : Node3D
             want[1] = MathF.Max(want[1], 0.15f + 0.1f * face.Energy);
             want[3] = MathF.Max(want[3], 0.08f);
         }
-        if (Eating && !Frozen && !(Anim?.Shots.Busy ?? false))
+        if (Eating && !Frozen && !(Anim?.Shots.AtMouth ?? false))
         {
             float chew = MathF.Max(0, MathF.Sin(_faceTime * 8.5f));
             want[0] = Figure.RestJaw + 0.05f + 0.16f * chew;

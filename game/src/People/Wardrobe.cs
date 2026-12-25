@@ -5,6 +5,51 @@ using Godot;
 
 namespace Hearth.People;
 
+/// <summary>The arrays of a skinned piece: four bones a vertex, body metres, Godot's winding.</summary>
+public sealed class MeshData
+{
+    public required Vector3[] Verts, Normals;
+    public required int[] Index, Bones;
+    public required float[] Weights;
+    public Color[]? Colors;
+    public Vector2[]? Uvs;
+    public float[]? Tangents, Inks;
+    /// <summary>Coarser index lists over the same vertices, from a maker that knows them better than a search would (<see cref="FigureMesh.Lods"/>); null to have them found.</summary>
+    public (float Error, int[] Index)[]? Lods;
+    /// <summary>How far the shape itself is off in each of them, metres (what a shadow goes by); null: as far as their errors say.</summary>
+    public float[]? LodSizes;
+    /// <summary>It casts no shadow of its own: what it lies on does.</summary>
+    public bool NoShade;
+
+    /// <summary>For what sits on the face: the point of skin (welded) each vertex goes with as the face moves, and how far each move takes the skin.</summary>
+    public int[]? Follow;
+    public Dictionary<HumanMove, float[]>? Moves;
+
+    public ArrayMesh Make()
+    {
+        if (Follow is null || Moves is null) return BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, tangents: Tangents, inks: Inks, lods: Lods, lodSizes: LodSizes, noShade: NoShade);
+        var shapes = new Godot.Collections.Array<Godot.Collections.Array>(); var names = new List<string>();
+        for (int i = 0; i < HumanMorph.MoveNames.Length; i++)
+        {
+            var by = Moves[(HumanMove)i];
+            var moved = new Vector3[Verts.Length]; float most = 0;
+            for (int v = 0; v < moved.Length; v++)
+            {
+                int f = Follow[v] * 3;
+                moved[v] = new Vector3(by[f], by[f + 1], by[f + 2]);
+                most = MathF.Max(most, moved[v].LengthSquared());
+            }
+            if (most < 1e-8f) continue; // (A tenth of a millimetre.)
+            var shape = new Godot.Collections.Array(); shape.Resize((int)Godot.Mesh.ArrayType.Max);
+            shape[(int)Godot.Mesh.ArrayType.Vertex] = moved;
+            shape[(int)Godot.Mesh.ArrayType.Normal] = Normals;
+            shapes.Add(shape); names.Add(HumanMorph.MoveNames[i]);
+        }
+        return names.Count == 0 ? BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, tangents: Tangents, inks: Inks, lods: Lods, lodSizes: LodSizes, noShade: NoShade)
+            : BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, shapes, names.ToArray(), Tangents, Inks, Lods, LodSizes, NoShade);
+    }
+}
+
 /// <summary>
 /// A garment, shoe or hair mesh ready to skin to the figure's skeleton. Its arrays are worked out
 /// on any thread; the Godot mesh and material are made on first use, on the main thread.
@@ -12,16 +57,43 @@ namespace Hearth.People;
 public sealed class SkinnedPiece
 {
     public readonly string Name;
-    readonly Func<ArrayMesh> _makeMesh;
-    readonly Func<Material> _makeMaterial;
+    // The makers are let go once used: they hold the vertex streams and, through their closures, the
+    // build's Dressing with its body fields, which a built figure keeps the piece for (to recolour it).
+    MeshData? _data;
+    Func<Material>? _makeMaterial;
     ArrayMesh? _mesh;
     Material? _material;
 
-    public SkinnedPiece(string name, Func<ArrayMesh> mesh, Func<Material> material) { Name = name; _makeMesh = mesh; _makeMaterial = material; }
-    public SkinnedPiece(string name, ArrayMesh mesh, Material material) : this(name, () => mesh, () => material) { _mesh = mesh; _material = material; }
+    public SkinnedPiece(string name, MeshData data, Func<Material> material) { Name = name; _data = data; _makeMaterial = material; OnFace = data.Follow is not null; }
+    /// <summary>It sits on the face, and its mesh has the face's moves as blend shapes.</summary>
+    public readonly bool OnFace;
+    public SkinnedPiece(string name, ArrayMesh mesh, Material material) { Name = name; _mesh = mesh; _material = material; }
 
-    public ArrayMesh Mesh => _mesh ??= _makeMesh();
-    public Material Material => _material ??= _makeMaterial();
+    public ArrayMesh Mesh
+    {
+        get
+        {
+            if (_mesh is null) { _mesh = _data!.Make(); _data = null; }
+            return _mesh;
+        }
+    }
+
+    /// <summary>The figure holds the mesh from here on, and may put it away (<see cref="Figure.KeepNear"/>).</summary>
+    public void LetGo() => _mesh = null;
+
+    /// <summary>The arrays the mesh is made from, until it is made (measured and drawn without a renderer).</summary>
+    public MeshData? Data => _data;
+
+    public Material Material
+    {
+        get
+        {
+            if (_material is null) { _material = _makeMaterial!(); _makeMaterial = null; }
+            return _material;
+        }
+    }
+    /// <summary>Repaint the piece's material for a look whose colours changed (the colour fast path); null when its colours are fixed.</summary>
+    public Action<Material, LookData.Appearance>? Recolour { get; init; }
 }
 
 /// <summary>What the clothes and shoes give the figure. Garments are cut side by side: add through the methods.</summary>
@@ -48,11 +120,29 @@ public sealed class Dressing
     /// <summary>Bones the clothes add to the skeleton (a skirt's hem), indexed from Bone.Count on.</summary>
     public readonly List<ExtraBone> Bones = new();
     /// <summary>What swings those bones each frame.</summary>
-    public readonly List<HairSwing> Swings = new();
+    public readonly List<Swing> Swings = new();
 
     readonly object _sync = new();
     public void Add(SkinnedPiece piece) { lock (_sync) Meshes.Add(piece); }
     public void AddSolid(Field f) { lock (_sync) Solids.Add(f); }
+
+    /// <summary>
+    /// Lets go of what only the build needs (the body fields, the garments' fields, the weigher, the
+    /// covers), once the meshes are made. A recolour closure that captured this dressing then keeps
+    /// a few lists, not tens of megabytes of distance fields per person.
+    /// </summary>
+    public void Release()
+    {
+        lock (_sync)
+        {
+            BodyField = null;
+            SoftField = null;
+            Weigher = null;
+            Solids.Clear();
+            Solids.TrimExcess();
+            _covers.Clear();
+        }
+    }
 }
 
 /// <summary>
@@ -121,7 +211,7 @@ public static class Wardrobe
     /// <summary>Cut the clothes and make the shoes, side by side, on a dressing whose fields are filled (<see cref="BodyFields.For"/>).</summary>
     public static Dressing Dress(ShapedPerson person, Dressing d)
     {
-        Parallel.Invoke(() => Outfit.Cut(person, d), () => Shoes.Make(person, d), () => Wear.Make(person, d));
+        Parallel.Invoke(() => Outfit.Cut(person, d), () => Shoes.Make(person, d), () => Wear.Make(person, d), () => Beard.Grow(person, d), () => Hat.Make(person, d));
         if (d.Soles.Length == 0) SkinSoles(person, d);
         return d;
     }

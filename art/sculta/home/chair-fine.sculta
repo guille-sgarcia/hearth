@@ -1,0 +1,12 @@
+# Fine chair: walnut sabre legs in brass shoes, an oval upholstered back in a walnut ring, a sprung seat.
+_leg = extrude2d([(-0.018, 0), (0.014, 0), (0.024, 0.20), (0.020, 0.40), (-0.022, 0.40), (-0.010, 0.20)], -0.016, 0.016) | bevel(sharp, 0.004)
+_legs = walnut(add([_leg | rot(90, 0, 90) | rot(0, 0, 180) | move(s * 0.185, -0.185, 0.02) for s in [-1, 1]] + [_leg | rot(90, 0, 90) | move(s * 0.185, 0.190, 0.02) for s in [-1, 1]]))
+_shoe = brass(add([b(0.038, 0.040, 0.050, x, y, 0, 0.004) for (x, y) in [(-0.185, -0.182), (0.185, -0.182), (-0.185, 0.187), (0.185, 0.187)]]))
+_rail = walnut(loft([(z, [(u * (0.230 - i), v * (0.225 - i)) for (u, v) in _RIM]) for (z, i) in [(0.345, 0.008), (0.352, 0), (0.400, 0), (0.408, 0.008)]]))
+_seat = cloth(cushion(0.440, 0.430, 0.085, 0, 0, 0.398), "seat", (0.55, 0.20, 0.22))
+_post = walnut(add([tube([(s * 0.150, 0.200, 0.380), (s * 0.140, 0.222, 0.520), (s * 0.120, 0.240, 0.600)], r=0.014) for s in [-1, 1]]))
+def oval(rx, rz, t) = loft([(z, [(cos(k * pi / 16) * (rx - i), sin(k * pi / 16) * (rz - i)) for k in range(32)]) for (z, i) in [(0, 0.012), (0.012, 0), (t - 0.012, 0), (t, 0.012)]])
+_ring = walnut(oval(0.205, 0.235, 0.040) | rot(83, 0, 0) | move(0, 0.265, 0.735))
+_back = cloth(oval(0.176, 0.206, 0.076) | rot(83, 0, 0) | move(0, 0.283, 0.735), "back", (0.55, 0.20, 0.22))
+_crest = brass(add([ball(0.014, 0, 0.268, 0.978, 12)]))
+chair = add([_legs, _shoe, _rail, _seat, _post, _ring, _back, _crest])

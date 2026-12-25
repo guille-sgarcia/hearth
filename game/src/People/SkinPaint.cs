@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Hearth.Core.Sim.Look;
 using Hearth.People.LookData;
 
 namespace Hearth.People;
@@ -19,50 +20,11 @@ public static class SkinPaint
         return t * t * (3 - 2 * t);
     }
 
-    static (float h, float s, float l) Hsl(Color c)
-    {
-        float max = MathF.Max(c.R, MathF.Max(c.G, c.B)), min = MathF.Min(c.R, MathF.Min(c.G, c.B));
-        float l = (max + min) / 2, h = 0, s = 0;
-        if (max != min)
-        {
-            float d = max - min;
-            s = l <= 0.5f ? d / (max + min) : d / (2 - max - min);
-            if (max == c.R) h = (c.G - c.B) / d + (c.G < c.B ? 6 : 0);
-            else if (max == c.G) h = (c.B - c.R) / d + 2;
-            else h = (c.R - c.G) / d + 4;
-            h /= 6;
-        }
-        return (h, s, l);
-    }
-
-    static Color FromHsl(float h, float s, float l)
-    {
-        h = ((h % 1) + 1) % 1; s = Math.Clamp(s, 0, 1); l = Math.Clamp(l, 0, 1);
-        if (s == 0) return new Color(l, l, l);
-        float p = l <= 0.5f ? l * (1 + s) : l + s - l * s, q = 2 * l - p;
-        float Hue(float t)
-        {
-            if (t < 0) t += 1; if (t > 1) t -= 1;
-            if (t < 1f / 6) return q + (p - q) * 6 * t;
-            if (t < 0.5f) return p;
-            if (t < 2f / 3) return q + (p - q) * 6 * (2f / 3 - t);
-            return q;
-        }
-        return new Color(Hue(h + 1f / 3), Hue(h), Hue(h - 1f / 3));
-    }
-
-    /// <summary>The skin's colour as drawn (skinTone in materials.ts), linear.</summary>
+    /// <summary>The skin's colour as drawn (skinTone in materials.ts), linear: the core palette's, so a recolour matches a build.</summary>
     public static Color SkinTone(string hex)
     {
-        var c = Hex.Linear(hex);
-        var (h, s, l) = Hsl(c);
-        float fair = Math.Clamp((l - 0.62f) / 0.22f, 0, 1);
-        float deep = Math.Clamp((0.3f - l) / 0.25f, 0, 1);
-        c = FromHsl(h + 0.006f * deep, MathF.Min(1, s * (1 + 1.2f * fair) * (1 + 0.08f * deep)), l * (1 - 0.07f * fair) * (1 + 0.95f * deep));
-        float light = Math.Clamp((l - 0.3f) / 0.3f, 0, 1);
-        c.G *= 1 - 0.17f * light;
-        c.B *= 1 - 0.3f * light;
-        return c;
+        var c = LookPalette.SkinTone(hex);
+        return new Color(c.R, c.G, c.B);
     }
 
     static short[]? _rings;
@@ -90,27 +52,14 @@ public static class SkinPaint
         return _rings = ring;
     }
 
-    /// <summary>Paint every welded vertex of a shaped person.</summary>
-    public static Color[] Paint(ShapedPerson person)
+    /// <summary>Which ring round the mouth is the line between the lips, and which the edge of their red.</summary>
+    public static (int Seam, int Edge) Red(ShapedPerson person)
     {
-        var look = person.Look;
-        var m = person.Human; var asset = m.Asset; var P = m.Positions;
-        int n = asset.Welded;
-        bool fem = look.Feminine;
-        var skin = SkinTone(look.Skin);
-        var deepSkin = skin * new Color(0.62f, 0.42f, 0.4f);
-        var colors = new Color[n];
-        Vector3 At(int v) => new(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
-        for (int v = 0; v < n; v++) colors[v] = skin;
-        var face = asset.FaceSkin();
-
-        // ---- lips: the rings from the line between them out to the edge of the red.
+        var asset = person.Human.Asset; var P = person.Human.Positions; int n = asset.Welded;
         var rings = LipRings(asset);
-        var lipLoop = asset.Landmarks["lipLoop"];
-        var corners = asset.Landmarks["mouthCorners"];
-        float half = 0; var mouthC = Vector3.Zero;
-        foreach (var v in lipLoop) mouthC += At(v) / lipLoop.Length;
-        foreach (var v in corners) half = MathF.Max(half, MathF.Abs(P[v * 3] - mouthC.X));
+        float mid = 0, half = 0;
+        foreach (var v in asset.Landmarks["lipLoop"]) mid += P[v * 3] / asset.Landmarks["lipLoop"].Length;
+        foreach (var v in asset.Landmarks["mouthCorners"]) half = MathF.Max(half, MathF.Abs(P[v * 3] - mid));
         int seamRing = 6; float gap = float.PositiveInfinity;
         for (int k = 3; k <= 12; k++)
         {
@@ -119,10 +68,65 @@ public static class SkinPaint
             if (c < 2) continue;
             if (hi - lo < gap) { gap = hi - lo; seamRing = k; }
         }
-        int red = seamRing + (fem ? 8 : 6);
-        var natural = skin.Lerp(new Color(0.42f, 0.11f, 0.1f), fem ? 0.28f : 0.18f) * 0.92f;
-        var tint = Hex.Linear(look.LipColor);
-        var lip = natural.Lerp(tint * 0.95f, (float)(fem ? 0.25 + 0.7 * look.LipTint : 0.6 * look.LipTint));
+        return (seamRing, seamRing + (person.Look.Feminine ? 8 : 6));
+    }
+
+    /// <summary>
+    /// Paint every welded vertex of a shaped person, as inks on the skin palette (skin, the sockets'
+    /// shade, the lips; <see cref="LookPalette"/>): the skin material holds the colours, so a new skin
+    /// tone or lip colour is a change of material parameters, not of the mesh.
+    /// </summary>
+    public static PaintInk[] Paint(ShapedPerson person)
+    {
+        var look = person.Look;
+        var m = person.Human; var asset = m.Asset; var P = m.Positions;
+        int n = asset.Welded;
+        var skin = PaintInk.Slot(LookPalette.SKIN);
+        var lip = PaintInk.Slot(LookPalette.LIP);
+        var colors = new PaintInk[n];
+        Vector3 At(int v) => new(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
+        for (int v = 0; v < n; v++) colors[v] = skin;
+
+        // ---- where blood is near the surface, or the skin is rubbed: fingers and their knuckles, elbows, knees, ears.
+        var marks = person.Plan.Marks;
+        var flush = (skin * 0.86f + lip * 0.17f);
+        var lobe = Vector3.Zero;
+        if (asset.Landmarks.TryGetValue("earLobeL", out var lobes)) foreach (var v in lobes) lobe += At(v) / lobes.Length;
+        for (int v = 0; v < n; v++)
+        {
+            var p = At(v); p.X = MathF.Abs(p.X);
+            float hand = asset.BoneWeight(v, Bone.HandL) + asset.BoneWeight(v, Bone.HandR), much = 0;
+            if (hand > 0.4f)
+            {
+                float down = (p - marks.Wrist).Length();
+                much = 0.55f * Ease(0.095f, 0.165f, down) + 0.45f * MathF.Exp(-MathF.Pow((down - 0.092f) / 0.012f, 2));
+            }
+            else if (hand <= 0)
+            {
+                much = MathF.Max(0.6f * (1 - Ease(0.03f, 0.065f, (p - marks.Elbow).Length())) * (p.Z < marks.Elbow.Z ? 1 : 0.2f),
+                    0.45f * (1 - Ease(0.03f, 0.08f, (p - marks.Knee).Length())) * (p.Z > marks.Knee.Z ? 1 : 0.2f));
+            }
+            // (An ear: what stands out past the lobe's root, from it up a finger's length.)
+            if (lobe != Vector3.Zero && p.Y > lobe.Y - 0.008f && p.Y < lobe.Y + 0.07f && p.Z < lobe.Z + 0.022f && p.Z > lobe.Z - 0.045f)
+            {
+                float ear = Ease(lobe.X - 0.004f, lobe.X + 0.006f, p.X);
+                much = MathF.Max(much, 0.75f * ear);
+                colors[v] = colors[v].Lerp(flush, much);
+                // How thin it is: light from behind glows through.
+                colors[v] = colors[v] + new PaintInk(Rgb.Black, 0, 0, 0, ear);
+                continue;
+            }
+            if (much > 0.01f) colors[v] = colors[v].Lerp(flush, MathF.Min(1, much));
+        }
+
+        // ---- lips: the rings from the line between them out to the edge of the red.
+        var rings = LipRings(asset);
+        var lipLoop = asset.Landmarks["lipLoop"];
+        var corners = asset.Landmarks["mouthCorners"];
+        float half = 0; var mouthC = Vector3.Zero;
+        foreach (var v in lipLoop) mouthC += At(v) / lipLoop.Length;
+        foreach (var v in corners) half = MathF.Max(half, MathF.Abs(P[v * 3] - mouthC.X));
+        var (seamRing, red) = Red(person);
         for (int v = 0; v < n; v++)
         {
             int r = rings[v];
@@ -140,8 +144,8 @@ public static class SkinPaint
         // image laid over this: FacePaint.)
 
         // ---- the inside of the mouth and the sockets behind the eyes are in shadow.
-        var mouthDark = new Color(0.12f, 0.03f, 0.035f);
-        var socket = deepSkin * 0.5f;
+        var mouthDark = new Rgb(0.12f, 0.03f, 0.035f);
+        var socket = PaintInk.Slot(LookPalette.SOCKET);
         int rMouth = asset.RegionId("mouth"), rSL = asset.RegionId("socketL"), rSR = asset.RegionId("socketR");
         for (int r = 0; r < asset.Remap.Length; r++)
         {
@@ -150,7 +154,7 @@ public static class SkinPaint
             if (reg == rMouth && rings[v] != 0)
             {
                 float d = (At(v) - mouthC).Length();
-                colors[v] = mouthDark.Lerp(mouthDark * 0.4f, Ease(0.004f, 0.02f, d));
+                colors[v] = PaintInk.Const(mouthDark.Lerp(mouthDark * 0.4f, Ease(0.004f, 0.02f, d)));
             }
             else if (reg == rSL || reg == rSR) colors[v] = socket;
         }

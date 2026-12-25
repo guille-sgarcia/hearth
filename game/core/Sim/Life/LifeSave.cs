@@ -11,7 +11,7 @@ namespace Hearth.Core.Sim;
 /// </summary>
 public static class LifeSave
 {
-    static readonly HashSet<string> FEARS = new() { "alone", "rejection", "job", "mess", "dark" };
+    static readonly HashSet<string> FEARS = new() { "alone", "rejection", "job", "mess", "dark", "child", "leftout", "rows", "school" };
     static readonly HashSet<string> STAGES = new() { "stranger", "acquaintance", "friend", "good_friend", "close_friend" };
     static readonly HashSet<string> ROMANCE = new() { "", "attracted", "flirting", "dating", "partners", "living", "ex" };
     static readonly HashSet<string> FEUDS = new() { "", "rivals", "enemies" };
@@ -27,6 +27,7 @@ public static class LifeSave
         clean.About = string.IsNullOrEmpty(raw.About) ? null : raw.About;
         clean.Heard = string.IsNullOrEmpty(raw.Heard) ? null : raw.Heard;
         clean.From = string.IsNullOrEmpty(raw.From) ? null : raw.From;
+        clean.Told = string.IsNullOrEmpty(raw.Told) ? null : raw.Told;
         clean.Fade = raw.Fade is double fade && double.IsFinite(fade) && fade >= 0 ? Math.Min(1, fade) : Life.NOTABLE_FADE;
     }
 
@@ -54,6 +55,28 @@ public static class LifeSave
         life.PromotedAt = Finite(life.PromotedAt, 0);
         life.Met = Math.Max(0, Finite(life.Met, 0));
         life.Lunch = Finite(life.Lunch, 0);
+        // Live mode (all optional).
+        if (life.Autonomy != null && life.Autonomy is not ("low" or "off")) life.Autonomy = null;
+        if (life.Carry != null && (life.Carry is not ("groceries" or "baby") || life.CarryUntil is not double until || !double.IsFinite(until))) { life.Carry = null; life.CarryUntil = null; }
+        if (life.Carry == null) life.CarryUntil = null;
+        if (life.Talked is double talked && (!double.IsFinite(talked) || talked <= 0)) life.Talked = null;
+        if (life.Chased is double chased && (!double.IsFinite(chased) || chased <= 0)) life.Chased = null;
+        else if (life.Chased is double many && many > Live.CHASE_TRIES) life.Chased = Live.CHASE_TRIES;
+        if (life.Worked is double worked && !double.IsFinite(worked)) life.Worked = null;
+        LifeGoals.Clean(life);
+        Careers.Clean(life);
+        FamilySave.CleanAgent(agent, life);
+        if (life.Used != null)
+        {
+            foreach (var id in life.Used.Where((row) => !double.IsFinite(row.Value)).Select((row) => row.Key).ToList()) life.Used.Remove(id);
+            if (life.Used.Count == 0) life.Used = null;
+        }
+        if (life.Avoid != null)
+        {
+            foreach (var id in life.Avoid.Where((row) => !double.IsFinite(row.Value)).Select((row) => row.Key).ToList()) life.Avoid.Remove(id);
+            if (life.Avoid.Count == 0) life.Avoid = null;
+        }
+        if (life.Walk is { } walk && (walk.Key == null || !new[] { walk.Left, walk.Round, walk.Lost, walk.X, walk.Z, walk.Story, walk.Pressed }.All(double.IsFinite))) life.Walk = null;
     }
 
     public static void CleanWorld(World world)
@@ -86,5 +109,65 @@ public static class LifeSave
         state.Log = (state.Log ?? new()).Where((e) => e != null && e.Text != null).Select((e) => { e.About ??= new(); return e; }).ToList();
         state.NextId = double.IsFinite(state.NextId) && state.NextId >= 1 ? Math.Floor(state.NextId) : 1;
         state.Minute = Finite(state.Minute, -1);
+        Guide.Clean(state);
+        HomePurse.Clean(state, homes);
+        WorksSave.Clean(world, state, ids, homes);
+        if (state.Renovations != null)
+        {
+            // (A house whose people moved out keeps its news: they are still told of it by whoever lives there next.)
+            var houses = new HashSet<string>(world.Households.Select((home) => home.HomeChunkId).Concat(Layout.STRUCTURES.Select((item) => item.Id)));
+            state.Renovations = state.Renovations
+                .Where((r) => r != null && houses.Contains(r.House ?? "") && double.IsFinite(r.Before) && double.IsFinite(r.After) && double.IsFinite(r.Day))
+                .Select((r) => { r.Seen = (r.Seen ?? new()).Where((id) => id != null && ids.Contains(id)).Distinct().ToList(); return r; })
+                .GroupBy((r) => r.House).Select((g) => g.First()).ToList();
+            if (state.Renovations.Count == 0) state.Renovations = null;
+        }
+        if (state.Watered != null)
+        {
+            var watered = new OrderedMap<double>();
+            foreach (var (id, at) in state.Watered) if (id != null && double.IsFinite(at)) watered[id] = at;
+            state.Watered = watered.Count > 0 ? watered : null;
+        }
+        if (state.Said != null)
+        {
+            var said = new OrderedMap<List<string>>();
+            foreach (var (pair, keys) in state.Said)
+            {
+                var kept = (keys ?? new List<string>()).Where((k) => !string.IsNullOrEmpty(k)).Distinct().TakeLast(Lines.RECENT).ToList();
+                if (pair != null && pair.Contains('|') && kept.Count > 0) said[pair] = kept;
+            }
+            state.Said = said.Count > 0 ? said : null;
+        }
+        if (state.Meals != null)
+        {
+            state.Meals = state.Meals.Where((m) => m != null && homes.Contains(m.HouseholdId ?? "") && double.IsFinite(m.Quality) && double.IsFinite(m.Servings) && double.IsFinite(m.Until))
+                .Select((m) => { m.Quality = Math.Max(0, Math.Min(1, m.Quality)); m.Dish ??= "meal"; m.CookId ??= ""; m.Ate = (m.Ate ?? new()).Where((id) => id != null).ToList(); return m; }).ToList();
+            if (state.Meals.Count == 0) state.Meals = null;
+        }
+        Journal.Repair(state);
+        FamilySave.Clean(world, state);
+        if (state.Scenes != null)
+        {
+            state.Scenes = state.Scenes.Where((s) => s != null && s.Kind is "row" or "breakup" or "flirt" or "kiss" && ids.Contains(s.A ?? "") && ids.Contains(s.B ?? "") && double.IsFinite(s.At))
+                .Select((s) => { s.Seen = (s.Seen ?? new()).Where((id) => id != null && ids.Contains(id)).Distinct().ToList(); return s; }).ToList();
+            if (state.Scenes.Count == 0) state.Scenes = null;
+        }
+        if (state.Glances != null)
+        {
+            var glances = new OrderedMap<double>();
+            foreach (var (key, until) in state.Glances) if (!string.IsNullOrEmpty(key) && double.IsFinite(until)) glances[key] = until;
+            state.Glances = glances.Count > 0 ? glances : null;
+        }
+        // A conversation's beat (Live mode): drop a broken one, it starts afresh.
+        foreach (var group in world.Society?.Groups ?? new List<Conversation>())
+        {
+            var chat = group.Chat;
+            if (chat == null) continue;
+            if (chat.Topic == null || chat.SpeakerId == null || chat.Line == null || !double.IsFinite(chat.At) || !double.IsFinite(chat.Next) || !double.IsFinite(chat.Beats)) { group.Chat = null; continue; }
+            chat.ToId ??= "";
+            chat.Reactions = (chat.Reactions ?? new()).Where((r) => r != null && r.Id != null && r.Kind is "lands" or "flat" or "awkward" or "offends").ToList();
+            chat.Used = (chat.Used ?? new()).Where((u) => u != null).ToList();
+            if (!double.IsFinite(chat.Dull)) chat.Dull = 0;
+        }
     }
 }

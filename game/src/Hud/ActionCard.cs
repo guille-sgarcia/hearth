@@ -10,14 +10,15 @@ namespace Hearth.Hud;
 /// <summary>
 /// src/hud/action-menu.ts: the paper card beside an object, a person or a stair listing what can be
 /// done (greyed with the reason when taken, empty or already listed), the one-line "Go here" card on
-/// the floor, and the queue of pills over the shelf — what runs now (Stop), household trips (Stop) and
-/// waiting uses (Drop).
+/// the floor, and the queue of pills over the shelf — what the played person does now (Stop) and
+/// has waiting (Drop). A household member's card says what they are doing, with a Stop of its own.
 /// </summary>
 public sealed class ActionCard
 {
     readonly GameHud hud;
     public PanelContainer Root { get; }
-    public HBoxContainer Queue { get; }
+    /// <summary>The queue's pills: one row centred over the prompt, wrapping clear of the duty board when narrow.</summary>
+    public HFlowContainer Queue { get; }
     readonly VBoxContainer column;
     string? target;
     string key = "";
@@ -31,10 +32,9 @@ public sealed class ActionCard
         Root.Visible = false;
         column = Column(1);
         Root.AddChild(column);
-        Queue = Row(6);
-        Queue.Name = "ActionQueue";
-        Queue.Alignment = BoxContainer.AlignmentMode.Center;
-        Queue.MouseFilter = Control.MouseFilterEnum.Ignore;
+        Queue = new HFlowContainer { Name = "ActionQueue", Alignment = FlowContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        Queue.AddThemeConstantOverride("h_separation", Gap);
+        Queue.AddThemeConstantOverride("v_separation", Gap);
     }
 
     public string? Target => target;
@@ -68,7 +68,7 @@ public sealed class ActionCard
             return;
         }
         shown = card;
-        var next = $"{card.Title}|{card.Note}|{string.Join(",", card.Items.Select((i) => $"{i.Id}:{i.Label}:{i.Disabled}"))}|{string.Join("/", card.Memo)}";
+        var next = $"{card.Title}|{card.Note}|{string.Join(",", card.Items.Select((i) => $"{i.Id}:{i.Label}:{i.Disabled}"))}|{string.Join("/", card.Memo)}|{string.Join("/", card.Standing.Select((r) => r.Label + r.Reason))}|{string.Join(",", card.Topics.Select((t) => t.Label))}|{card.Autonomy}|{card.Doing?.Label}:{card.Doing?.Place}";
         if (next == key) return;
         key = next;
         Clear(column);
@@ -105,6 +105,7 @@ public sealed class ActionCard
                 gap.AddChild(memo);
                 head.AddChild(gap);
             }
+            if (card.Standing.Count > 0) head.AddChild(JournalPanel.StandingList(card.Standing));
             pad.AddChild(head);
             column.AddChild(pad);
         }
@@ -112,10 +113,29 @@ public sealed class ActionCard
         {
             var actionId = item.Id;
             var button = Button("CardItem", item.Label, () => Choose(card, actionId), item.Hint.Length > 0 ? item.Hint : null);
+            button.With(here ? "person-simple-walk" : HudIcons.Action(item.Id, item.Label));
+            button.AddThemeColorOverride("icon_normal_color", HudTheme.Green);
+            button.AddThemeColorOverride("icon_hover_color", HudTheme.InkDeep);
             button.Alignment = HorizontalAlignment.Left;
             button.Disabled = item.Disabled;
             button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             column.AddChild(button);
+        }
+        if (card.Topics.Count > 0) column.AddChild(TopicRow(card));
+        if (card.Doing is { } doing) column.AddChild(DoingRow(doing));
+        if (card.Autonomy.Length > 0)
+        {
+            var who = card.Target[SocialOffers.PERSON_TARGET.Length..];
+            var row = Row(6);
+            var pad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+            pad.AddThemeConstantOverride("margin_left", 8);
+            pad.AddThemeConstantOverride("margin_top", 4);
+            row.AddChild(Text("MetaLabel", "Autonomy"));
+            var toggle = Button("PillButton", card.Autonomy, () => hud.Post(new HudCommand.Autonomy(who, null)),
+                "Full: they look after themselves. Low: only pressing needs. Off: they wait for you.");
+            row.AddChild(toggle);
+            pad.AddChild(row);
+            column.AddChild(pad);
         }
         Root.Size = Root.GetCombinedMinimumSize();
         // A wrapped note measures its height at the width it had; once the card has its width, fit again.
@@ -125,6 +145,49 @@ public sealed class ActionCard
             Show(Root, true, new Vector2(0, 0));
             if (KeyboardNav) Callable.From(() => FirstFocus(Root)?.GrabFocus()).CallDeferred();
         }
+    }
+
+    /// <summary>"Talk about": the topics the played person can raise, as small pills that wrap.</summary>
+    Control TopicRow(HudCard card)
+    {
+        var pad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        pad.AddThemeConstantOverride("margin_left", 8);
+        pad.AddThemeConstantOverride("margin_right", 6);
+        pad.AddThemeConstantOverride("margin_top", 6);
+        pad.AddThemeConstantOverride("margin_bottom", 2);
+        var box = Column(4);
+        box.AddChild(Text("SectionLabel", "Talk about"));
+        var flow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(180, 0) };
+        flow.AddThemeConstantOverride("h_separation", 4);
+        flow.AddThemeConstantOverride("v_separation", 4);
+        foreach (var topic in card.Topics)
+        {
+            var id = topic.Id;
+            flow.AddChild(Button("TopicPill", topic.Label, () => Choose(card, id)));
+        }
+        box.AddChild(flow);
+        pad.AddChild(box);
+        return pad;
+    }
+
+    /// <summary>"Now": what a household member is doing, and a button to call it off.</summary>
+    Control DoingRow(HudQueueItem doing)
+    {
+        var pad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        pad.AddThemeConstantOverride("margin_left", 8);
+        pad.AddThemeConstantOverride("margin_right", 6);
+        pad.AddThemeConstantOverride("margin_top", 6);
+        var row = Row(8);
+        var said = Column(0);
+        said.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        said.AddChild(Text("SectionLabel", "Now"));
+        said.AddChild(Text("MetaLabel", doing.Place.Length > 0 ? $"{doing.Label} · {doing.Place}" : doing.Label));
+        row.AddChild(said);
+        var stop = Button("PillButton", "Stop", () => hud.Post(new HudCommand.Stop(doing.AgentId)), doing.Hint);
+        stop.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
+        row.AddChild(stop);
+        pad.AddChild(row);
+        return pad;
     }
 
     static bool IsMemory(string line) => line.Length > 1 && line[1] == ' ' && line[0] is '+' or '−' or '·';
@@ -193,14 +256,28 @@ public sealed class ActionCard
         var x = right + gap;
         if (x + width > size.X - margin) x = left - width - gap;
         var yTop = Math.Min(size.Y - Root.Size.Y - 100, Math.Max(margin, top));
-        var target = new Vector2(Math.Max(margin, x), yTop);
+        var target = Avoid(new Rect2(new Vector2(Math.Max(margin, x), yTop), Root.Size), size, margin);
         // Glide rather than jump as the view turns.
         Root.Position = Root.Position.DistanceTo(target) > 200 ? target : Root.Position.Lerp(target, 0.45f);
     }
 
+    /// <summary>
+    /// The nearest place to <paramref name="rect"/> where the card lies over nothing else of the HUD: beside, above or
+    /// below what is in its way. With no such place it stays where it is.
+    /// </summary>
+    Vector2 Avoid(Rect2 rect, Vector2 size, float margin)
+    {
+        keeps.Clear();
+        foreach (var r in hud.Standing()) keeps.Add(r.Grow(6));
+        if (Queue.Visible) keeps.Add(new Rect2(Queue.Position, Queue.Size).Grow(6));
+        return CardPlace.Nearest(rect, keeps, new Rect2(margin, margin, size.X - margin * 2, size.Y - margin * 2));
+    }
+
+    readonly System.Collections.Generic.List<Rect2> keeps = new();
+
     void PaintQueue(HudState s)
     {
-        var next = string.Join("|", s.Queue.Select((q) => $"{q.Kind}:{q.AgentId}:{q.Index}:{q.Label}:{q.Place}:{q.Disabled}"));
+        var next = string.Join("|", s.Queue.Select((q) => $"{q.Kind}:{q.AgentId}:{q.Index}:{q.Label}:{q.Place}:{q.Disabled}:{q.Raisable}"));
         if (next == queueKey) return;
         queueKey = next;
         Clear(Queue);
@@ -208,21 +285,30 @@ public sealed class ActionCard
         {
             var face = Column(0);
             var stop = item.Kind == "stop";
-            var label = Text("QueueLabel", item.Label + (stop && !item.Disabled ? "  ×" : item.Kind == "drop" ? "  −" : ""));
-            if (stop) label.AddThemeColorOverride("font_color", HudTheme.Cream);
+            var whole = Row(8);
+            whole.AddChild(HudIcons.Icon(HudIcons.Action("", item.Label), 18, stop ? HudTheme.InkDeep : HudTheme.Green));
+            whole.AddChild(face);
+            var label = Text("QueueLabel", item.Label);
             face.AddChild(label);
             if (item.Place.Length > 0 && item.Place != item.Label)
             {
                 var place = Text("QueuePlace", item.Place);
-                if (stop) place.AddThemeColorOverride("font_color", new Color(HudTheme.Cream, 0.66f));
                 face.AddChild(place);
             }
+            if (stop ? !item.Disabled : item.Kind == "drop") whole.AddChild(HudIcons.Icon("x", 12, HudTheme.InkA(0.6f)));
             var agent = item.AgentId;
             var index = item.Index;
             System.Action press = stop ? () => hud.Post(new HudCommand.Stop(agent)) : () => hud.Post(new HudCommand.Drop(agent, index));
-            var button = Composed(stop ? "QueueStop" : "QueuePill", face, press, item.Hint);
+            var button = Composed(stop ? "QueueStop" : "QueuePill", whole, press, item.Hint);
             button.Disabled = item.Disabled;
             button.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
+            if (item.Raisable)
+            {
+                // A small arrow before a waiting use moves it up the list.
+                var up = IconButton("QueueRaise", "caret-left", () => hud.Post(new HudCommand.Raise(agent, index)), "Do this sooner");
+                up.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+                Queue.AddChild(up);
+            }
             Queue.AddChild(button);
             button.Modulate = new Color(1, 1, 1, 0);
             button.CreateTween().TweenProperty(button, "modulate:a", 1f, Ease);
@@ -230,10 +316,53 @@ public sealed class ActionCard
         Queue.Visible = s.Queue.Count > 0;
     }
 
+    const int Gap = 6;
+
+    /// <summary>
+    /// Centres the queue over the prompt. When it would run into the duty board (six household pills at
+    /// 1280 px did), it keeps to the room right of the board and wraps onto more rows.
+    /// </summary>
     public void Layout(Vector2 size, float shelf, float prompt)
     {
-        var w = Queue.GetCombinedMinimumSize();
-        Queue.Size = w;
-        Queue.Position = new Vector2((size.X - w.X) / 2, size.Y - shelf - 14 - prompt - 10 - w.Y);
+        var widths = new System.Collections.Generic.List<float>();
+        float rowHeight = 0;
+        foreach (var child in Queue.GetChildren())
+            if (child is Control c && c.Visible)
+            {
+                var m = c.GetCombinedMinimumSize();
+                widths.Add(m.X);
+                rowHeight = Mathf.Max(rowHeight, m.Y);
+            }
+        // The row over the shelf between what stands in it: the board on the left, the alerts or a pop-up on the right.
+        float left = 16, right = size.X - 16;
+        var bottom = size.Y - shelf - 14 - prompt - 10;
+        var band = new Rect2(0, bottom - rowHeight * 2 - Gap, size.X, rowHeight * 2 + Gap);
+        foreach (var r in hud.Standing())
+        {
+            if (!r.Intersects(band)) continue;
+            if (r.GetCenter().X < size.X / 2) left = Mathf.Max(left, r.End.X + 12);
+            else right = Mathf.Min(right, r.Position.X - 12);
+        }
+        var room = Mathf.Max(80, right - left);
+        // Greedy rows, as the flow container lays them out.
+        int rows = widths.Count > 0 ? 1 : 0;
+        float line = 0, widest = 0;
+        foreach (var w in widths)
+        {
+            var next = line == 0 ? w : line + Gap + w;
+            if (next > room && line > 0)
+            {
+                rows++;
+                widest = Mathf.Max(widest, line);
+                line = w;
+            }
+            else line = next;
+        }
+        widest = Mathf.Max(widest, line);
+        var height = rows * rowHeight + Gap * Mathf.Max(0, rows - 1);
+        Queue.Size = new Vector2(widest + 1, height);
+        // (In the middle of the screen if that is free, else as near it as the row allows.)
+        var x = Mathf.Clamp((size.X - widest) / 2, left, Mathf.Max(left, right - widest));
+        Queue.Position = new Vector2(x, size.Y - shelf - 14 - prompt - 10 - height);
     }
 }

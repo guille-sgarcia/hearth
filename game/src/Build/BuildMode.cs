@@ -141,6 +141,8 @@ public partial class BuildMode : Node3D
         _selected = null;
         _level = 0;
         _walls = "cut";
+        _entryHome = double.NaN;
+        _lastRooms = new();
         Active = true;
         Visible = true;
         _hud.Visible = true;
@@ -153,10 +155,12 @@ public partial class BuildMode : Node3D
             var house = player != null ? Hearth.Core.Sim.Layout.InsideClosedHouse(player.X, player.Z) : null;
             if (house != null)
             {
-                _session.Replace(BuildLife.AdoptStructure(_session.Model, house.Id));
+                _session.Replace(BuildLife.AdoptStructure(_session.Model, house.Id, BuildLife.AshBathOn(_world)));
                 said = $"Editing {house.Name}";
             }
         }
+        // A shell adopted before the house's own pieces (or some of them) came with it takes them in now.
+        if (_session.Model.AdoptedStructureId != null) _session.Replace(Builtins.Adopt(_session.Model, _world));
         if (_lane != null)
         {
             _laneProcess = _lane.ProcessMode;
@@ -196,6 +200,10 @@ public partial class BuildMode : Node3D
             if (GodotObject.IsInstanceValid(node)) node.Visible = was;
         _laneHidden.Clear();
         if (_lane != null) _lane.ProcessMode = _laneProcess;
+        ClearTags();
+        ClearMark();
+        // A settle stopped part way leaves nothing hanging over its floor.
+        FinishSettles();
         Active = false;
         Visible = false;
         _hud.Visible = false;
@@ -240,6 +248,23 @@ public partial class BuildMode : Node3D
     // ---- Sync --------------------------------------------------------------------------------
 
     /// <summary>Hand the session's house to the world (and the sim), redraw it, and say so.</summary>
+    /// <summary>For stills (<see cref="BuildScript"/>): take every piece out of the house, unpaid.</summary>
+    public void Empty()
+    {
+        foreach (var piece in _session.Model.Furniture.ToList()) _session.RemoveFurniture(piece.Id);
+        Sync();
+    }
+
+    /// <summary>For stills: stand a shelf piece in the house as if placed, unpaid. The refusal, or null.</summary>
+    public string? Lay(string id, Vec2 at, double yaw)
+    {
+        if (Cards.Find(id) is not { Kind: { } kind, Footprint: { } footprint } card) return "no such piece";
+        var added = _session.AddFurniture(new FurniturePiece { Id = $"{id}-{_session.Model.Furniture.Count}", Kind = kind, Catalog = card.Catalog, Position = at, Rotation = yaw, Footprint = footprint, Story = _level });
+        if (!added.Ok) return string.Join(", ", (added.Issues ?? new()).Select((i) => i.Message));
+        Sync();
+        return null;
+    }
+
     void Sync(string? message = null)
     {
         _world.Building = _session.Model;
@@ -255,9 +280,12 @@ public partial class BuildMode : Node3D
                 if (GodotObject.IsInstanceValid(node)) node.Visible = was;
             _laneHidden = HouseholdView.HideAdopted(_lane.City, adopted, covered);
         }
+        if (_lane != null) BuiltinDrawing.Apply(_lane.Lane, _session.Model);
         ResumeSettles();
-        _hud.Paint();
+        _marked = null;
         if (message != null) Toast(message);
+        PaintRooms(message != null && _lastRooms.Count > 0);
+        _hud.Paint();
     }
 
     public void Toast(string text) => _hud.Toast(text);
@@ -280,8 +308,10 @@ public partial class BuildMode : Node3D
         if (!Active) return;
         _clock.Tick();
         StepSettles((float)delta);
+        MarkSelected();
         ApplyCut();
         _hud.Track(_mouse);
+        PlaceTags();
     }
 
     /// <summary>
@@ -325,9 +355,10 @@ public partial class BuildMode : Node3D
             }
             else if (story < _level) stub = false;
             var height = (float)WallHeight(node);
-            var goal = stub ? Mathf.Min(1f, WallCutaway.StubRise / Mathf.Max(0.1f, height)) : 1f;
+            var goal = stub ? Hearth.Play.DrawnHouse.StubScale(height, story) : 1f;
             var s = node.Scale;
             node.Scale = new Vector3(1, s.Y + (goal - s.Y) * 0.35f, 1);
+            HouseholdView.CutHeads(node, stub);
             if (stub) lowered.Add(node.GetMeta("hearth_wall_id").AsString());
         }
         foreach (var child in Household.GetChildren())
@@ -491,6 +522,7 @@ public partial class BuildMode : Node3D
         ClearGhost();
         var focus = Camera.Focus;
         Camera.Focus = new Vector3(focus.X, 1.2f + (float)Stories.CanonicalFloorY(level) - 0.34f, focus.Z);
+        PaintRooms(false);
         _hud.Paint();
     }
 

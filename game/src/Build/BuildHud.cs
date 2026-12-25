@@ -23,7 +23,12 @@ public partial class BuildHud : CanvasLayer
     PanelContainer _bar = null!;
     readonly Dictionary<string, Button> _hands = new();
     Button _undo = null!, _redo = null!, _walls = null!, _camera = null!;
-    Label _story = null!, _purse = null!, _spent = null!, _hint = null!;
+    Label _story = null!, _purse = null!, _spent = null!, _hint = null!, _home = null!;
+    PanelContainer _pieceBar = null!;
+    Label _pieceLabel = null!;
+    HBoxContainer _swatches = null!;
+    HBoxContainer _row = null!, _view = null!, _second = null!;
+    string? _swatchKey;
     ColorRect _swatch = null!;
     PanelContainer _catalog = null!;
     readonly Dictionary<string, Button> _cats = new();
@@ -50,6 +55,7 @@ public partial class BuildHud : CanvasLayer
         AddChild(_frame);
         BuildBar();
         BuildCatalog();
+        BuildPieceBar();
         _tip = Make<PanelContainer>("BuildTip", "Tip");
         _tip.MouseFilter = Control.MouseFilterEnum.Ignore;
         _tipLabel = Text("BuildTipLabel");
@@ -77,9 +83,11 @@ public partial class BuildHud : CanvasLayer
         var w = _frame.Size.X;
         _bar.Position = new Vector2(14, 12);
         _bar.Size = new Vector2(w - 28, 0);
+        FitBar(w - 28);
         _catalog.Position = new Vector2(14, _frame.Size.Y - 252);
         _catalog.Size = new Vector2(w - 28, 240);
-        _toasts.Position = new Vector2(w / 2 - 160, 96);
+        _pieceBar.Position = new Vector2(14, _frame.Size.Y - 252 - 58);
+        _toasts.Position = new Vector2(w / 2 - 160, Mathf.Max(96, 12 + _bar.GetCombinedMinimumSize().Y + 12));
         _toasts.Size = new Vector2(320, 0);
     }
 
@@ -101,27 +109,42 @@ public partial class BuildHud : CanvasLayer
         {
             var id = hand.Id;
             var button = Button("BuildTool", hand.Label, () => _mode.Choose(id), hand.Keys, toggle: true);
+            button.Over(id switch
+            {
+                "move" => "arrows-out-cardinal", "wall" => "line-segment", "room" => "rectangle-dashed", "sample" => "eyedropper",
+                "finish" => "paint-roller", "clear" => "eraser", _ => "arrow-clockwise",
+            }, 18);
+            button.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             _hands[id] = button;
             row.AddChild(button);
         }
         _swatch = new ColorRect { CustomMinimumSize = new Vector2(22, 22), Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore, TooltipText = "Sampled finish" };
         row.AddChild(_swatch);
-        row.AddChild(Gap());
-        _undo = Button("BuildTool", "Undo", _mode.Undo, "Undo (Z)");
-        _redo = Button("BuildTool", "Redo", _mode.Redo, "Redo (Y)");
-        row.AddChild(_undo);
-        row.AddChild(_redo);
-        row.AddChild(Gap());
-        row.AddChild(Button("BuildTool", "▼", _mode.StoryDown, "Story down (Page Down)"));
+        // Undo, the story and the walls: on the tools' line when the window is wide enough, else on a
+        // second line under it (FitBar), so Cancel and Done never run off the edge.
+        _view = Row(6);
+        _view.AddChild(Gap());
+        _undo = Button("BuildTool", "Undo", _mode.Undo, "Undo (Z)").Over("arrow-u-up-left", 18);
+        _redo = Button("BuildTool", "Redo", _mode.Redo, "Redo (Y)").Over("arrow-u-up-right", 18);
+        _view.AddChild(_undo);
+        _view.AddChild(_redo);
+        _view.AddChild(Gap());
+        _view.AddChild(IconButton("BuildTool", "caret-down", _mode.StoryDown, "Story down (Page Down)"));
         _story = Text("BuildStory", "Ground");
         _story.CustomMinimumSize = new Vector2(64, 0);
         _story.HorizontalAlignment = HorizontalAlignment.Center;
-        row.AddChild(_story);
-        row.AddChild(Button("BuildTool", "▲", _mode.StoryUp, "Story up (Page Up)"));
-        _walls = Button("BuildTool", "Cut", _mode.CycleWalls, "Walls: cut, open, up (H)");
-        _camera = Button("BuildTool", "Plan", _mode.ToggleCamera, "Plan camera (T)", toggle: true);
-        row.AddChild(_walls);
-        row.AddChild(_camera);
+        _view.AddChild(_story);
+        _view.AddChild(IconButton("BuildTool", "caret-up", _mode.StoryUp, "Story up (Page Up)"));
+        _walls = Button("BuildTool", "Cut", _mode.CycleWalls, "Walls: cut, open, up (H)").Over("wall", 18);
+        _camera = Button("BuildTool", "Plan", _mode.ToggleCamera, "Plan camera (T)", toggle: true).Over("blueprint", 18);
+        foreach (var b in new[] { _undo, _redo, _walls, _camera }) b.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        _view.AddChild(_walls);
+        _view.AddChild(_camera);
+        row.AddChild(_view);
+        _row = row;
+        _second = Row(6);
+        _second.Visible = false;
+        column.AddChild(_second);
         var spring = new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
         row.AddChild(spring);
         var purse = Column(0);
@@ -131,15 +154,94 @@ public partial class BuildHud : CanvasLayer
         _spent.HorizontalAlignment = HorizontalAlignment.Right;
         purse.AddChild(_purse);
         purse.AddChild(_spent);
+        _home = Text("MetaLabel", "");
+        _home.HorizontalAlignment = HorizontalAlignment.Right;
+        _home.TooltipText = "How the rooms feel to the people who live here (−5 to +5): light, size, decor, a window";
+        _home.MouseFilter = Control.MouseFilterEnum.Stop;
+        purse.AddChild(_home);
         row.AddChild(purse);
         row.AddChild(Gap());
-        row.AddChild(Button("CloseButton", "Cancel", _mode.Cancel, "Put the house and the purse back"));
-        row.AddChild(Button("BuildDone", "Done", _mode.Done, "Keep the changes"));
+        foreach (var end in new[] { Button("SheetButton", "Cancel", _mode.Cancel, "Put the house and the purse back"), Button("BuildDone", "Done", _mode.Done, "Keep the changes") })
+        {
+            end.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            row.AddChild(end);
+        }
         _hint = Text("NoteLabel", "");
         column.AddChild(_hint);
     }
 
+    /// <summary>Moves undo, the story and the walls to a second line when the top bar is too narrow for one.</summary>
+    void FitBar(float width)
+    {
+        if (_view.GetParent() == _second)
+        {
+            _second.RemoveChild(_view);
+            _row.AddChild(_view);
+            _row.MoveChild(_view, _swatch.GetIndex() + 1);
+        }
+        var pad = _bar.GetThemeStylebox("panel") is { } box ? box.ContentMarginLeft + box.ContentMarginRight : 0;
+        var one = _row.GetCombinedMinimumSize().X + pad <= width;
+        if (!one)
+        {
+            _row.RemoveChild(_view);
+            _second.AddChild(_view);
+        }
+        _second.Visible = !one;
+        _bar.Size = new Vector2(width, 0);
+    }
+
     static Control Gap() => new() { CustomMinimumSize = new Vector2(10, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+
+    // ---- The selected piece ------------------------------------------------------------------
+
+    /// <summary>Over the catalogue: the piece in hand, its decor value, and the swatches it can wear.</summary>
+    void BuildPieceBar()
+    {
+        _pieceBar = Make<PanelContainer>("BuildBar", "PieceBar");
+        _pieceBar.Visible = false;
+        _frame.AddChild(_pieceBar);
+        var row = Row(6);
+        _pieceBar.AddChild(row);
+        _pieceLabel = Text("BuildStory", "");
+        row.AddChild(_pieceLabel);
+        _swatches = Row(4);
+        row.AddChild(_swatches);
+    }
+
+    void PaintPiece()
+    {
+        var piece = _mode.Active ? _mode.SelectedPiece : null;
+        _pieceBar.Visible = piece != null;
+        if (piece == null)
+        {
+            _swatchKey = null;
+            return;
+        }
+        var key = $"{piece.Id}:{piece.Finish}";
+        if (key == _swatchKey) return;
+        _swatchKey = key;
+        var entry = Catalog.EntryOf(piece);
+        _pieceLabel.Text = $"{Hearth.Core.Sim.Builtins.ById(piece.Builtin)?.Label ?? entry?.Label ?? piece.Kind} · decor {BuildMode.DecorOf(piece):0.#}";
+        Clear(_swatches);
+        var swatches = BuildMode.PieceSwatches(piece);
+        if (swatches.Count > 0 || piece.Finish != null)
+        {
+            // Its own colours come first; a piece nobody has painted wears them.
+            var original = Composed("BuildCard", Text("BuildStory", "Original"), () => _mode.SetFinish(Swatches.ORIGINAL), "The colours it came in");
+            original.ToggleMode = true;
+            original.SetPressedNoSignal(piece.Finish == null);
+            _swatches.AddChild(original);
+        }
+        foreach (var swatch in swatches)
+        {
+            var id = swatch.Id;
+            var chip = new ColorRect { Color = Color.FromHtml(swatch.Hex), CustomMinimumSize = new Vector2(22, 22), MouseFilter = Control.MouseFilterEnum.Ignore };
+            var button = Composed("BuildCard", chip, () => _mode.SetFinish(id), $"{swatch.Label}" + (swatch.Decor > 0 ? $" · decor +{swatch.Decor:0.##}" : ""));
+            button.ToggleMode = true;
+            button.SetPressedNoSignal(piece.Finish == id);
+            _swatches.AddChild(button);
+        }
+    }
 
     // ---- Catalogue ---------------------------------------------------------------------------
 
@@ -156,7 +258,11 @@ public partial class BuildHud : CanvasLayer
         {
             var id = cat.Id;
             var button = Button("BuildCategory", cat.Label, () => _mode.ShowCategory(id), null, toggle: true);
-            button.Alignment = HorizontalAlignment.Left;
+            button.With(id switch
+            {
+                "shell" => "house-line", "walls" => "wall", "openings" => "door", "cover" => "paint-brush-broad",
+                "yard" => "tree", "lane" => "storefront", "pieces" => "armchair", _ => "lamp",
+            }).Alignment = HorizontalAlignment.Left;
             _cats[id] = button;
             cats.AddChild(button);
         }
@@ -224,6 +330,8 @@ public partial class BuildHud : CanvasLayer
             var spent = _mode.Spent;
             _spent.Text = spent > 0.5 ? $"−{spent:0} this visit" : spent < -0.5 ? $"+{-spent:0} back this visit" : "Nothing spent yet";
         }
+        if (_mode.Active) _home.Text = _mode.HomeLine();
+        PaintPiece();
         _swatch.Visible = _mode.SampleColor != null;
         if (_mode.SampleColor is { } c) _swatch.Color = c;
         _hint.Text = _mode.Hint(_mode.Tool);
@@ -308,7 +416,7 @@ public static class BuildTheme
             }
             if (shadow > 0)
             {
-                box.ShadowColor = new Color(28 / 255f, 22 / 255f, 18 / 255f, shadow);
+                box.ShadowColor = new Color(14 / 255f, 24 / 255f, 32 / 255f, shadow);
                 box.ShadowSize = 16;
                 box.ShadowOffset = new Vector2(0, 6);
             }
@@ -333,26 +441,30 @@ public static class BuildTheme
             t.SetColor("font_pressed_color", type, onText);
             t.SetColor("font_hover_pressed_color", type, onText);
             t.SetColor("font_disabled_color", type, new Color(text, 0.35f));
+            foreach (var (state, tone) in new[] { ("normal", text), ("focus", text), ("hover", ink), ("pressed", onText), ("hover_pressed", onText), ("disabled", new Color(text, 0.35f)) })
+                t.SetColor($"icon_{state}_color", type, tone);
+            t.SetConstant("icon_max_width", type, size + 4);
+            t.SetConstant("h_separation", type, 8);
         }
         t.SetTypeVariation("BuildBar", "PanelContainer");
-        t.SetStylebox("panel", "BuildBar", Box(new Color(1f, 250 / 255f, 244 / 255f, 0.95f), 18, 14, 9, HudTheme.InkA(0.08f), 0.16f));
-        Kind("BuildTool", "Button", Colors.Transparent, HudTheme.InkA(0.07f), green, HudTheme.InkA(0.78f), cream, 999, 10, 6, 12);
+        t.SetStylebox("panel", "BuildBar", Box(new Color(HudTheme.Paper, 0.97f), 18, 14, 9, HudTheme.InkA(0.08f), 0.16f));
+        Kind("BuildTool", "Button", Colors.Transparent, HudTheme.InkA(0.07f), green, HudTheme.InkA(0.78f), cream, 8, 10, 6, 12);
         Kind("BuildCategory", "Button", Colors.Transparent, HudTheme.InkA(0.07f), ink, HudTheme.InkA(0.72f), cream, 10, 10, 4, 13, bold: false);
         Kind("BuildCard", "Button", new Color(1, 1, 1, 0.5f), new Color(1, 1, 1, 0.9f), new Color(green, 0.16f), ink, ink, 12, 5, 5, 11, border: HudTheme.InkA(0.1f));
         t.SetStylebox("pressed", "BuildCard", Box(new Color(green, 0.16f), 12, 5, 5, green));
         t.SetStylebox("hover_pressed", "BuildCard", Box(new Color(green, 0.22f), 12, 5, 5, green));
-        Kind("BuildDone", "Button", green, green.Lightened(0.1f), green.Darkened(0.1f), cream, cream, 999, 16, 6, 13);
+        Kind("BuildDone", "Button", green, green.Lightened(0.1f), green.Darkened(0.1f), cream, cream, 8, 16, 6, 13);
         t.SetColor("font_hover_color", "BuildDone", cream);
         t.SetTypeVariation("BuildCardLabel", "Label");
         t.SetFont("font", "BuildCardLabel", HudTheme.Face(false, 560));
         t.SetFontSize("font_size", "BuildCardLabel", 11);
         t.SetColor("font_color", "BuildCardLabel", ink);
         t.SetTypeVariation("BuildStory", "Label");
-        t.SetFont("font", "BuildStory", HudTheme.Face(true, 560));
+        t.SetFont("font", "BuildStory", HudTheme.Face(true, 700));
         t.SetFontSize("font_size", "BuildStory", 15);
         t.SetColor("font_color", "BuildStory", ink);
         t.SetTypeVariation("BuildTip", "PanelContainer");
-        t.SetStylebox("panel", "BuildTip", Box(new Color(28 / 255f, 22 / 255f, 18 / 255f, 0.9f), 8, 10, 6, new Color(0.36f, 0.78f, 0.5f, 0.9f), 0.2f));
+        t.SetStylebox("panel", "BuildTip", Box(new Color(14 / 255f, 24 / 255f, 32 / 255f, 0.9f), 8, 10, 6, new Color(0.36f, 0.78f, 0.5f, 0.9f), 0.2f));
         t.SetTypeVariation("BuildTipBad", "PanelContainer");
         t.SetStylebox("panel", "BuildTipBad", Box(new Color(60 / 255f, 22 / 255f, 18 / 255f, 0.92f), 8, 10, 6, new Color(0.92f, 0.36f, 0.26f, 0.95f), 0.2f));
         t.SetTypeVariation("BuildTipLabel", "Label");

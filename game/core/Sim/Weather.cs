@@ -167,12 +167,29 @@ public static class Streams
         return active;
     }
 
+    /// <summary>Whether the chunks that would be active now are the ones that are, in the same order (nearly every substep).</summary>
+    static bool SameChunks(List<string> current, double x, double z, double radius, double keep)
+    {
+        var at = 0;
+        foreach (var chunk in Layout.CHUNKS)
+        {
+            var distance = Layout.DistanceToAabb(x, z, chunk.Bounds);
+            var held = at < current.Count && current[at] == chunk.Id;
+            if (distance <= radius) { if (!held) return false; at++; }
+            else if (distance <= keep && held) at++;
+            else if (current.Contains(chunk.Id)) return false;
+        }
+        return at == current.Count;
+    }
+
     public static List<string> ApplyStream(World world, double radius = Layout.PLAY_STREAM_RADIUS, double margin = Layout.PLAY_STREAM_MARGIN)
     {
         Agent? player = null;
         foreach (var agent in world.Agents) if (agent.Role == "player") { player = agent; break; }
         player ??= world.Agents[0];
-        var next = NextActiveChunks(world.ActiveChunks, player.X, player.Z, radius, margin);
+        var current = world.ActiveChunks;
+        if (SameChunks(current, player.X, player.Z, radius, radius + margin)) return current;
+        var next = NextActiveChunks(current, player.X, player.Z, radius, margin);
         world.ActiveChunks = next;
         return next;
     }

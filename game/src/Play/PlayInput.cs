@@ -1,14 +1,17 @@
 using Godot;
 using Hearth.Core.Building;
+using Hearth.Hud;
+using Hearth.Menu;
 using Hearth.View;
 
 namespace Hearth.Play;
 
 /// <summary>
 /// Play's keys and clicks (main.ts): a left click on a piece uses it, on a person names them to the
-/// HUD, on the floor walks there; Tab plays the next person; Space or P holds the clock and 1, 2, 3
-/// set its pace; F5 saves and F9 loads the one slot. The keyboard never walks the body (main.ts:
-/// "these keys used to walk; they do nothing now"). The camera's right drag and wheel stay its own.
+/// HUD, on the floor walks there. The keys are the player's (<see cref="Prefs.Keys"/>): at first Tab plays
+/// the next person, Space or P holds the clock and 1, 2, 3 set its pace, E uses what is at hand, W A S D
+/// and the window's edge move the camera, Q and R turn it, G follows again, F5 saves and F9 loads the quick
+/// save. The keyboard never walks the body. The camera's right drag and wheel stay its own.
 /// </summary>
 public partial class PlayInput : Node
 {
@@ -18,6 +21,13 @@ public partial class PlayInput : Node
     readonly DebugOverlay _overlay;
     Vector2 _pressAt;
     bool _pressed;
+
+    /// <summary>The camera is to move this far over the ground (metres), its own way round.</summary>
+    public event System.Action<Vector3>? Panned;
+    /// <summary>The camera goes back to the played person.</summary>
+    public event System.Action? Followed;
+    /// <summary>The window's edges move the camera when the player's settings say so (never for a scripted player, whose pointer goes everywhere).</summary>
+    public bool Edges { get; set; } = true;
 
     public PlayInput(PlaySession session, LaneView view, PeopleView people, DebugOverlay overlay)
     {
@@ -45,24 +55,55 @@ public partial class PlayInput : Node
             return;
         }
         if (e is not InputEventKey { Pressed: true, Echo: false } key || key.CtrlPressed || key.AltPressed || key.MetaPressed) return;
-        switch (key.Keycode)
+        switch (Prefs.ActionOf(e))
         {
-            case Key.Space or Key.P: _session.TogglePause(); break;
-            case Key.Key1: _session.SetPaceIndex(1); break;
-            case Key.Key2: _session.SetPaceIndex(2); break;
-            case Key.Key3: _session.SetPaceIndex(3); break;
-            case Key.F5: _session.QuickSave(); break;
-            case Key.F9: _session.QuickLoad(); break;
-            case Key.F3: _overlay.Visible = !_overlay.Visible; break;
+            case "pause": _session.TogglePause(); break;
+            case "pace1": _session.SetPaceIndex(1); break;
+            case "pace2": _session.SetPaceIndex(2); break;
+            case "pace3": _session.SetPaceIndex(3); break;
+            case "use": _session.Sim.SetControl(0, 0, interact: true); break;
+            case "follow": Followed?.Invoke(); break;
+            case "save": _session.QuickSave(); break;
+            case "load": _session.QuickLoad(); break;
+            case null when key.Keycode == Key.F3: _overlay.Visible = !_overlay.Visible; break;
             default: return;
         }
         GetViewport().SetInputAsHandled();
     }
 
+    const float PanMetres = 9, Turn = 1.5f, Edge = 6;
+
+    /// <summary>The camera's keys, while they are held, and the window's edges.</summary>
+    public override void _Process(double delta)
+    {
+        var focus = GetViewport().GuiGetFocusOwner();
+        if (focus is LineEdit or TextEdit || Creator.CreatorMode.IsOpen || Input.IsKeyPressed(Key.Ctrl) || Input.IsKeyPressed(Key.Alt) || Input.IsKeyPressed(Key.Meta)) return;
+        static float Axis(string less, string more) => (Prefs.Held(more) ? 1 : 0) - (Prefs.Held(less) ? 1 : 0);
+        var go = new Vector2(Axis("left", "right"), Axis("back", "forward"));
+        if (Edges && Prefs.Now.EdgePan && !_pressed && GetWindow().HasFocus() && GetViewport().GuiGetHoveredControl() is null)
+        {
+            var (at, size) = (GetViewport().GetMousePosition(), GetViewport().GetVisibleRect().Size);
+            if (new Rect2(Vector2.Zero, size).HasPoint(at))
+            {
+                go.X += (at.X > size.X - Edge ? 1 : 0) - (at.X < Edge ? 1 : 0);
+                go.Y += (at.Y < Edge ? 1 : 0) - (at.Y > size.Y - Edge ? 1 : 0);
+            }
+        }
+        var speed = (float)(Prefs.Now.PanSpeed * System.Math.Min(delta, 0.1));
+        var turn = Axis("turnRight", "turnLeft");
+        if (turn != 0) (_view.Camera.Yaw, _view.Camera.Cinematic) = (_view.Camera.Yaw + turn * Turn * speed, false);
+        if (go == Vector2.Zero) return;
+        // Further off, further a second: the street goes by at the same rate on the screen.
+        var yaw = _view.Camera.Yaw;
+        var ahead = new Vector3(-Mathf.Sin(yaw), 0, -Mathf.Cos(yaw));
+        var side = new Vector3(Mathf.Cos(yaw), 0, -Mathf.Sin(yaw));
+        Panned?.Invoke((ahead * go.Y + side * go.X).LimitLength(1) * PanMetres * speed * Mathf.Clamp(_view.Camera.TargetDistance / 10, 0.6f, 4));
+    }
+
     /// <summary>Tab plays the next person (Shift+Tab the one before) unless a HUD control has keyboard focus.</summary>
     public override void _ShortcutInput(InputEvent e)
     {
-        if (e is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Tab } key || key.CtrlPressed || key.AltPressed) return;
+        if (e is not InputEventKey key || !Prefs.Is(e, "next")) return;
         if (GetViewport().GuiGetFocusOwner() != null) return;
         _session.ControlNext(key.ShiftPressed ? -1 : 1);
         GetViewport().SetInputAsHandled();
@@ -92,9 +133,7 @@ public partial class PlayInput : Node
         if (person != null) return new PlayClick { PersonId = person, Screen = screen };
         var piece = LanePick.At(camera, screen, _view.Lane);
         if (piece != null && _session.Snapshot.Objects.Exists((obj) => obj.Id == piece)) return new PlayClick { ObjectId = piece, Screen = screen };
-        var from = camera.ProjectRayOrigin(screen);
-        var to = from + camera.ProjectRayNormal(screen) * 120f;
-        var hit = camera.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, to, LaneCollision.WorldLayer));
+        using var hit = LanePick.Ray(camera, screen);
         if (hit.Count == 0) return new PlayClick { Screen = screen };
         var p = (Vector3)hit["position"];
         var upstairs = p.Y > Stories.FinishedFloorY(1, AshLoft.ASH_WALL_TOP) - 0.6;

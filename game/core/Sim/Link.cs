@@ -37,26 +37,33 @@ public static class Link
             var action = agent.Action;
             if (action?.Type == "shift" && CareerAt(action.WorkplaceId) == careerId) return true;
         }
-        foreach (var post in world.Duties?.Posts ?? new List<DutyPost>())
-        {
-            if (post.Attendance != "alone" || CareerAt(post.WorkplaceId) != careerId) continue;
-            var stood = world.Agents.Any((agent) => agent.Action?.Type == "shift" && agent.Action.WorkplaceId == post.WorkplaceId);
-            if (!stood) return true;
-        }
+        if (world.Duties?.Posts is { } posts)
+            foreach (var post in posts)
+            {
+                if (post.Attendance != "alone" || CareerAt(post.WorkplaceId) != careerId) continue;
+                var stood = false;
+                foreach (var agent in world.Agents) if (agent.Action?.Type == "shift" && agent.Action.WorkplaceId == post.WorkplaceId) { stood = true; break; }
+                if (!stood) return true;
+            }
         return false;
     }
 
     static List<Presence> WagePresences(World world)
     {
-        var paidOnStreet = new HashSet<string>();
-        foreach (var home in world.Economy.Households)
+        var paidOnStreet = new List<string>(world.Agents.Count);
+        var street = false;
+        foreach (var agent in world.Agents) street |= agent.Action?.Type == "shift";
+        if (world.Duties?.Posts is { } posts) foreach (var post in posts) street |= post.Attendance == "alone";
+        if (street) foreach (var home in world.Economy.Households)
         {
             foreach (var job in home.Employments)
             {
                 if (StreetPaysCareer(world, job.CareerId)) paidOnStreet.Add(job.CharacterId);
             }
         }
-        return world.Agents.Where((agent) => !paidOnStreet.Contains(agent.Id)).Select((agent) => new Presence(agent.Id, agent.X, agent.Z)).ToList();
+        var list = new List<Presence>(world.Agents.Count);
+        foreach (var agent in world.Agents) if (!paidOnStreet.Contains(agent.Id)) list.Add(new Presence(agent.Id, agent.X, agent.Z));
+        return list;
     }
 
     /// <summary>Hand elapsed neighbourhood time to the economy and copy the purse onto the household.</summary>
@@ -68,15 +75,19 @@ public static class Link
         if (whole > 0)
         {
             world.EconomyRemainder -= whole;
-            var presences = world.MoneyMode == "tracked"
-                ? world.Agents.Select((agent) => new Presence(agent.Id, agent.X, agent.Z)).ToList()
-                : WagePresences(world);
-            world.Economy = Hearth.Core.Economy.Simulate.Advance(world.Economy, presences, whole);
+            if (Hearth.Core.Economy.Simulate.OnlyTimePasses(world.Economy, whole)) world.Economy = world.Economy with { ClockSimSeconds = world.Economy.ClockSimSeconds + whole };
+            else
+            {
+                var presences = world.MoneyMode == "tracked"
+                    ? world.Agents.Select((agent) => new Presence(agent.Id, agent.X, agent.Z)).ToList()
+                    : WagePresences(world);
+                world.Economy = Hearth.Core.Economy.Simulate.Advance(world.Economy, presences, whole);
+            }
         }
         MirrorPurse(world);
     }
 
-    static double ClockSeconds(World world) => Math.Max(0, Math.Floor(((world.Clock.Day - 1) * 1440 + world.Clock.Minute) * 60));
+    internal static double ClockSeconds(World world) => Math.Max(0, Math.Floor(((world.Clock.Day - 1) * 1440 + world.Clock.Minute) * 60));
 
     public static void CreditWage(World world, Agent agent, double marks, string placeId, string stepId, double simSeconds)
     {
@@ -177,6 +188,8 @@ public static class Link
         AddBondPerson(world, actor);
         AddBondPerson(world, target);
         var placeId = MeetingPlace(actor, target);
+        // A workplace the bond city does not list (the orchard on the smaller world) counts as the street.
+        if (Bonds.FindPlace(world.BondCity, placeId) == null) placeId = STREET_PLACE;
         var simSeconds = ClockSeconds(world);
         foreach (var person in world.BondCity.People)
         {

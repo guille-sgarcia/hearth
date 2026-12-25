@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Godot;
+using Hearth.Core.Sim.Look;
 
 namespace Hearth.People;
 
@@ -85,6 +88,7 @@ public static class BodyMesh
             // is taken between plain normals of the moved and the rest hand (handMorph in human.ts).
             var name = HandShapes[i - faces];
             d = HumanMorph.HandDeltas(asset, name[..^1], name[^1..]);
+            for (int k = 0; k < d.Length; k++) d[k] *= person.Gain[k / 3];
             var movedH = new float[P.Length];
             for (int k = 0; k < movedH.Length; k++) movedH[k] = P[k] + d[k];
             var hn = HumanMorph.WeldedNormals(asset, movedH);
@@ -106,9 +110,9 @@ public static class BodyMesh
 
     /// <summary>
     /// The body mesh. <paramref name="keepTriangle"/> (per render triangle) drops skin hidden under cloth;
-    /// <paramref name="colors"/> is the painted skin per welded vertex.
+    /// <paramref name="colors"/> is the painted skin per welded vertex, as inks on the skin palette.
     /// </summary>
-    public static ArrayMesh Build(ShapedPerson person, Color[] colors, Func<int, bool>? keepTriangle, out Dictionary<HumanMove, float[]> moves, Prepared? prep = null)
+    public static ArrayMesh Build(ShapedPerson person, PaintInk[] colors, Func<int, bool>? keepTriangle, out Dictionary<HumanMove, float[]> moves, Prepared? prep = null)
     {
         prep ??= Prepare(person);
         var m = person.Human;
@@ -117,7 +121,8 @@ public static class BodyMesh
         var remap = asset.Remap;
         var verts = new Vector3[n];
         var uvs = new Vector2[n];
-        var cols = new Color[n];
+        var cols = new float[n * 4];
+        var inks = new float[n * 4];
         var bones = new int[n * 4];
         var weights = new float[n * 4];
         var P = m.Positions;
@@ -126,12 +131,13 @@ public static class BodyMesh
             int v = remap[r];
             verts[r] = new Vector3(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
             uvs[r] = new Vector2(asset.Uvs[r * 2], 1 - asset.Uvs[r * 2 + 1]);
-            cols[r] = colors[v];
+            colors[v].Pack(cols, inks, r);
             for (int k = 0; k < 4; k++)
             {
                 bones[r * 4 + k] = asset.SkinIndex[v * 4 + k];
                 weights[r * 4 + k] = asset.SkinWeight[v * 4 + k] / 255f;
             }
+            HalfJoints.Share(bones, weights, r * 4);
         }
         var index = new List<int>(asset.Index.Length);
         for (int t = 0; t < asset.Index.Length; t += 3)
@@ -141,40 +147,38 @@ public static class BodyMesh
             index.Add(asset.Index[t]); index.Add(asset.Index[t + 2]); index.Add(asset.Index[t + 1]);
         }
         using var lap = Prof.Lap("body: upload");
-        var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = verts;
-        arrays[(int)Mesh.ArrayType.Normal] = prep.Normals;
-        arrays[(int)Mesh.ArrayType.TexUV] = uvs;
-        arrays[(int)Mesh.ArrayType.Color] = cols;
-        arrays[(int)Mesh.ArrayType.Bones] = bones;
-        arrays[(int)Mesh.ArrayType.Weights] = weights;
-        arrays[(int)Mesh.ArrayType.Index] = index.ToArray();
         // (The rest's fourth value carries how much a point is the face: the painting is laid there.)
         var rest = RestOf(verts);
         var faceSkin = asset.FaceSkin();
         for (int r = 0; r < n; r++) rest[r * 4 + 3] = verts[r].Z > person.EyeL.Z - 0.07f ? faceSkin[remap[r]] : 0;
-        arrays[(int)Mesh.ArrayType.Custom0] = rest;
-
-        var mesh = new ArrayMesh { BlendShapeMode = Mesh.BlendShapeMode.Relative };
-        var shapes = new Godot.Collections.Array<Godot.Collections.Array>();
+        var data = FigureMesh.From(verts, prep.Normals, ToColors(cols), uvs, null, bones, weights, index.ToArray(), rest, inks);
         int faces = HumanMorph.MoveNames.Length;
         for (int i = 0; i < prep.ShapeVerts.Length; i++)
-        {
-            var shape = new Godot.Collections.Array();
-            shape.Resize((int)Mesh.ArrayType.Max);
-            shape[(int)Mesh.ArrayType.Vertex] = prep.ShapeVerts[i];
-            shape[(int)Mesh.ArrayType.Normal] = prep.ShapeNormals[i];
-            shapes.Add(shape);
-            mesh.AddBlendShape(i < faces ? HumanMorph.MoveNames[i] : "hand-" + HandShapes[i - faces]);
-        }
+            data.AddShape(i < faces ? HumanMorph.MoveNames[i] : "hand-" + HandShapes[i - faces], prep.ShapeVerts[i], prep.ShapeNormals[i]);
         moves = prep.Moves;
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, shapes, null, RestFormat);
-        return mesh;
+        return data.Make(keep: true);
     }
 
     /// <summary>The surface format flag for the rest position carried in CUSTOM0 (RGBA float).</summary>
     public static readonly Mesh.ArrayFormat RestFormat = (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift);
+
+    /// <summary>The surface format flag for the palette weights carried in CUSTOM1 (RGBA float; <see cref="PaintInk"/>).</summary>
+    public static readonly Mesh.ArrayFormat InkFormat = (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom1Shift);
+
+    static Color[] ToColors(float[] c)
+    {
+        var output = new Color[c.Length / 4];
+        for (int i = 0; i < output.Length; i++) output[i] = new Color(c[i * 4], c[i * 4 + 1], c[i * 4 + 2], c[i * 4 + 3]);
+        return output;
+    }
+
+    /// <summary>Inks as a mesh's colours and CUSTOM1 weights.</summary>
+    public static (Color[] Colors, float[] Weights) Pack(PaintInk[] inks)
+    {
+        var c = new float[inks.Length * 4]; var w = new float[inks.Length * 4];
+        for (int i = 0; i < inks.Length; i++) inks[i].Pack(c, w, i);
+        return (ToColors(c), w);
+    }
 
     /// <summary>The rest positions as a CUSTOM0 stream: the shaders draw pores, weave and grain from them, so the pattern rides the skin.</summary>
     public static float[] RestOf(Vector3[] verts)
@@ -189,22 +193,246 @@ public static class BodyMesh
 
     /// <summary>A plain skinned mesh in body space: every vertex given its four bones and weights.</summary>
     public static ArrayMesh Skinned(Vector3[] verts, Vector3[] normals, Color[]? colors, int[] index, int[] bones, float[] weights, Vector2[]? uvs = null,
-        Godot.Collections.Array<Godot.Collections.Array>? shapes = null, string[]? shapeNames = null, float[]? tangents = null)
+        Godot.Collections.Array<Godot.Collections.Array>? shapes = null, string[]? shapeNames = null, float[]? tangents = null, float[]? inks = null, (float Error, int[] Index)[]? lods = null, float[]? lodSizes = null, bool noShade = false)
     {
+        var data = FigureMesh.From(verts, normals, colors, uvs, tangents, bones, weights, index, null, inks);
+        if (lods is not null && !FigureMesh.NoLods) { data.Lods = lods; if (lodSizes is not null) data.Sizes = lodSizes; }
+        data.NoShade = noShade;
+        // (The shapes are the caller's, made for this mesh: freed once read.)
+        if (shapes is not null)
+        {
+            for (int i = 0; i < shapes.Count; i++)
+            {
+                data.AddShape(shapeNames![i], shapes[i][(int)Mesh.ArrayType.Vertex].AsVector3Array(), shapes[i][(int)Mesh.ArrayType.Normal].AsVector3Array());
+                shapes[i].Dispose();
+            }
+            ((Godot.Collections.Array)shapes).Dispose();
+        }
+        return data.Make(keep: true);
+    }
+
+    /// <summary>
+    /// Frees a surface's Godot arrays once the mesh holds its copy. Left to the finalizer, each figure's
+    /// native copies of its vertex streams outlived the build until the next full collection.
+    /// </summary>
+    public static void Release(Godot.Collections.Array arrays, Godot.Collections.Array<Godot.Collections.Array>? shapes, List<Godot.Collections.Array>? made)
+    {
+        arrays.Dispose();
+        if (shapes is not null)
+        {
+            if (made is null) foreach (var shape in shapes) shape.Dispose();
+            ((Godot.Collections.Array)shapes).Dispose();
+        }
+        if (made is not null) foreach (var shape in made) shape.Dispose();
+    }
+}
+
+/// <summary>
+/// The arrays a figure's one-surface meshes were made from, for a live morph: it copies a mesh with two
+/// more blend shapes, and read back from the renderer the arrays cost seconds on a worker (a GPU read
+/// that waits on the render thread). A build in a <see cref="Keeping"/> scope (the creator's one figure)
+/// keeps them as they are; one in a <see cref="Packing"/> scope (the residents) keeps them packed
+/// (<see cref="PackedMesh"/>), a small fraction of the size and tens of milliseconds to open.
+/// </summary>
+public static class MeshSource
+{
+    enum Keep { No, Whole, Packed }
+    // (Flows into the tasks a build starts: its meshes are made side by side.)
+    static readonly System.Threading.AsyncLocal<Keep> _now = new();
+    static Keep _keep { get => _now.Value; set => _now.Value = value; }
+    const string Meta = "hearth_source";
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ArrayMesh, PackedMesh> _packed = new();
+
+    public readonly struct Scope : IDisposable
+    {
+        readonly int _was;
+        internal Scope(int was) { _was = was; }
+        public void Dispose() => _keep = (Keep)_was;
+    }
+
+    static Scope Open(Keep how)
+    {
+        var scope = new Scope((int)_keep);
+        _keep = how;
+        return scope;
+    }
+
+    /// <summary>Keep the arrays of meshes made on this thread until the scope ends.</summary>
+    public static Scope Keeping() => Open(Keep.Whole);
+
+    /// <summary>Keep the arrays of meshes made on this thread packed, until the scope ends.</summary>
+    public static Scope Packing() => Open(Keep.Packed);
+
+    /// <summary>Keep nothing for a while, whatever is asked round this.</summary>
+    public static Scope Plain() => Open(Keep.No);
+    public static bool IsPacking => _keep == Keep.Packed;
+
+    /// <summary>Takes note of what a new mesh was made from, as the scope asks.</summary>
+    public static void Note(ArrayMesh mesh, FigureMesh from)
+    {
+        if (_keep == Keep.Packed)
+        {
+            using var lap = Prof.Lap("pack");
+            _packed.AddOrUpdate(mesh, new PackedMesh(from));
+        }
+        if (_keep != Keep.Whole) return;
+        var (arrays, shapes) = from.Plain();
+        mesh.SetMeta(Meta, new Godot.Collections.Array { arrays, shapes });
+    }
+
+    /// <summary>The kept arrays and blend shapes of a one-surface mesh, or null (see <see cref="PackedOf"/>).</summary>
+    public static (Godot.Collections.Array Arrays, Godot.Collections.Array Shapes)? Of(ArrayMesh mesh)
+    {
+        if (mesh.GetSurfaceCount() != 1 || !mesh.HasMeta(Meta)) return null;
+        var pair = mesh.GetMeta(Meta).AsGodotArray();
+        return (pair[0].AsGodotArray(), pair[1].AsGodotArray());
+    }
+
+    /// <summary>Lay a mesh's packed arrays with it (the figure cache read both).</summary>
+    public static void Lay(ArrayMesh mesh, PackedMesh packed) => _packed.AddOrUpdate(mesh, packed);
+
+    /// <summary>What is packed with a mesh, whether or not its surface is made yet.</summary>
+    public static PackedMesh? LaidWith(ArrayMesh mesh) => _packed.TryGetValue(mesh, out var p) ? p : null;
+
+    /// <summary>The packed arrays of a mesh, or null (read it back from the renderer).</summary>
+    public static PackedMesh? PackedOf(ArrayMesh mesh) => mesh.GetSurfaceCount() == 1 && _packed.TryGetValue(mesh, out var p) ? p : null;
+}
+
+/// <summary>A one-surface mesh's arrays and blend shapes, packed (<see cref="StreamPack"/>).</summary>
+public sealed class PackedMesh
+{
+    // (Positions to 16 bits; directions, weights and colours to about a thousandth of their range.)
+    const int Fine = 65535, Coarse = 1023;
+    static readonly (Mesh.ArrayType Type, int Stride, int Levels)[] Streams =
+    [
+        (Mesh.ArrayType.Vertex, 3, Fine), (Mesh.ArrayType.Normal, 3, Coarse), (Mesh.ArrayType.Tangent, 4, Coarse), (Mesh.ArrayType.Color, 4, Coarse),
+        (Mesh.ArrayType.TexUV, 2, Fine), (Mesh.ArrayType.Custom0, 4, Fine), (Mesh.ArrayType.Custom1, 4, Coarse),
+        (Mesh.ArrayType.Bones, 4, 0), (Mesh.ArrayType.Weights, 4, Coarse), (Mesh.ArrayType.Index, 3, 0),
+    ];
+
+    readonly StreamPack.Packed?[] _streams = new StreamPack.Packed?[Streams.Length];
+    readonly (StreamPack.Packed Offsets, StreamPack.Packed Normals)[] _shapes;
+    /// <summary>The rest positions are the mesh's own (every piece but the body, whose fourth value is the face).</summary>
+    readonly bool _restIsVertex;
+
+    /// <summary>Bytes held.</summary>
+    public int Size { get; private set; }
+
+    StreamPack.Packed? _follows;
+    Vector3[]? _points;
+
+    /// <summary>
+    /// For clothes, hair and lashes, once the figure is built: the body point each vertex follows in a
+    /// morph (<see cref="LiveShape"/>), found now on the builder's thread and packed with the rest.
+    /// </summary>
+    public void Bind(LiveShape.Nearest body)
+    {
+        if (_points is not { } points) return;
+        _points = null;
+        _follows = StreamPack.Ints(body.All(points), 1);
+        Size += _follows.Size;
+    }
+
+    /// <summary>Lets go of what <see cref="Bind"/> needs, for a mesh that is not bound (the body).</summary>
+    public void Settle() => _points = null;
+
+    /// <summary>The body point each vertex follows, or null if it was not bound.</summary>
+    public int[]? Follows() => _follows is { } f ? StreamPack.Ints(f) : null;
+
+    static ReadOnlySpan<float> F<T>(T[] a) where T : struct => MemoryMarshal.Cast<T, float>(a);
+
+    public PackedMesh(FigureMesh from)
+    {
+        int count = from.Verts.Length;
+        var floats = new float[Streams.Length][]; var ints = new int[Streams.Length][];
+        floats[0] = F(from.Verts).ToArray();
+        floats[1] = F(from.Normals).ToArray();
+        floats[2] = from.Tangents!;
+        if (from.Colors is { } colors)
+        {
+            var c = floats[3] = new float[count * 4];
+            for (int i = 0; i < count; i++) for (int k = 0; k < 4; k++) c[i * 4 + k] = ((colors[i] >> k * 8 & 255) + 0.25f) / 255f;
+        }
+        if (from.Uvs is { } uvs) floats[4] = F(uvs).ToArray();
+        _restIsVertex = from.Rest is null && from.RestW is null;
+        if (!_restIsVertex)
+        {
+            floats[5] = BodyMesh.RestOf(from.Rest ?? from.Verts);
+            if (from.RestW is { } w) for (int i = 0; i < count; i++) floats[5][i * 4 + 3] = w[i];
+        }
+        floats[6] = from.Inks!;
+        ints[7] = Array.ConvertAll(from.Bones, b => (int)b);
+        floats[8] = Array.ConvertAll(from.Weights, w => (w + 0.25f) / 65535f);
+        ints[9] = from.Index;
+        _points = from.Verts;
+        var made = new (float[] Offsets, float[] Normals)[from.Shapes.Length];
+        for (int i = 0; i < made.Length; i++) { var (o, n) = from.Whole(i); made[i] = (F(o).ToArray(), F(n).ToArray()); }
+        _shapes = new (StreamPack.Packed, StreamPack.Packed)[made.Length];
+        var own = floats[1];
+        Parallel.For(0, Streams.Length + made.Length, i =>
+        {
+            if (i >= Streams.Length)
+            {
+                // (A shape's normals are mostly the mesh's own: only where they differ is kept.)
+                var (o, n) = made[i - Streams.Length];
+                for (int k = 0; k < n.Length; k++) n[k] -= own[k];
+                _shapes[i - Streams.Length] = (StreamPack.Floats(o, 3), StreamPack.Floats(n, 3, 2047));
+            }
+            else if (ints[i] is { } whole) _streams[i] = StreamPack.Ints(whole, Streams[i].Stride);
+            // (The normals are in the shapes' loop too: read only.)
+            else if (floats[i] is { } f) _streams[i] = StreamPack.Floats(f, Streams[i].Stride, Streams[i].Levels);
+        });
+        foreach (var p in _streams) Size += p?.Size ?? 0;
+        foreach (var (o, n) in _shapes) Size += o.Size + n.Size;
+    }
+
+    /// <summary>The arrays and blend shapes again, as Godot takes them (any thread).</summary>
+    public (Godot.Collections.Array Arrays, Godot.Collections.Array Shapes) Open()
+    {
+        var output = new object?[Streams.Length];
+        var shapes = new (Vector3[] Offsets, Vector3[] Normals)[_shapes.Length];
+        Parallel.For(0, Streams.Length + shapes.Length, i =>
+        {
+            if (i >= Streams.Length) { shapes[i - Streams.Length] = (Take<Vector3>(_shapes[i - Streams.Length].Offsets), Take<Vector3>(_shapes[i - Streams.Length].Normals)); return; }
+            if (_streams[i] is not { } p) return;
+            output[i] = Streams[i].Type switch
+            {
+                Mesh.ArrayType.Vertex or Mesh.ArrayType.Normal => Take<Vector3>(p),
+                Mesh.ArrayType.TexUV => Take<Vector2>(p),
+                Mesh.ArrayType.Color => Take<Color>(p),
+                Mesh.ArrayType.Bones or Mesh.ArrayType.Index => StreamPack.Ints(p),
+                _ => StreamPack.Floats(p),
+            };
+        });
+        var verts = (Vector3[])output[0]!; var own = (Vector3[])output[1]!;
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = verts;
-        arrays[(int)Mesh.ArrayType.Normal] = normals;
-        if (colors is not null) arrays[(int)Mesh.ArrayType.Color] = colors;
-        if (uvs is not null) arrays[(int)Mesh.ArrayType.TexUV] = uvs;
-        if (tangents is not null) arrays[(int)Mesh.ArrayType.Tangent] = tangents;
-        arrays[(int)Mesh.ArrayType.Bones] = bones;
-        arrays[(int)Mesh.ArrayType.Weights] = weights;
-        arrays[(int)Mesh.ArrayType.Index] = index;
-        arrays[(int)Mesh.ArrayType.Custom0] = RestOf(verts);
-        var mesh = new ArrayMesh { BlendShapeMode = Mesh.BlendShapeMode.Relative };
-        if (shapeNames is not null) foreach (var s in shapeNames) mesh.AddBlendShape(s);
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, shapes ?? new Godot.Collections.Array<Godot.Collections.Array>(), null, RestFormat);
-        return mesh;
+        for (int i = 0; i < Streams.Length; i++)
+            switch (output[i])
+            {
+                case Vector3[] a: arrays[(int)Streams[i].Type] = a; break;
+                case Vector2[] a: arrays[(int)Streams[i].Type] = a; break;
+                case Color[] a: arrays[(int)Streams[i].Type] = a; break;
+                case int[] a: arrays[(int)Streams[i].Type] = a; break;
+                case float[] a: arrays[(int)Streams[i].Type] = a; break;
+            }
+        if (_restIsVertex) arrays[(int)Mesh.ArrayType.Custom0] = BodyMesh.RestOf(verts);
+        var all = new Godot.Collections.Array();
+        foreach (var (o, n) in shapes)
+        {
+            for (int v = 0; v < n.Length; v++) n[v] += own[v];
+            var shape = new Godot.Collections.Array();
+            shape.Resize((int)Mesh.ArrayType.Max);
+            shape[(int)Mesh.ArrayType.Vertex] = o;
+            shape[(int)Mesh.ArrayType.Normal] = n;
+            all.Add(shape);
+        }
+        return (arrays, all);
+    }
+
+    static T[] Take<T>(StreamPack.Packed p) where T : struct
+    {
+        var f = StreamPack.Floats(p);
+        return MemoryMarshal.Cast<float, T>(f).ToArray();
     }
 }

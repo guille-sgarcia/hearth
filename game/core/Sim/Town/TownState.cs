@@ -15,6 +15,19 @@ public sealed class TownState
     /// <see cref="Worlds.CreateWorld"/>, the parity world, so its golden traces keep the base sim's day.
     /// </summary>
     public bool Rhythm { get; set; } = true;
+    /// <summary>
+    /// Ash House's bathroom is walled in with its own door (<see cref="Hearth.Core.Building.AshBath"/>). Set by
+    /// <see cref="Worlds.CreateLane"/>; null (and not saved) in the parity world and in saves from before it, whose
+    /// back room stays as it was.
+    /// </summary>
+    public bool? AshBath { get; set; }
+    /// <summary>
+    /// The homes cost what they cost each day (<see cref="HomePurse"/>), and a house its worth. Set by
+    /// <see cref="Worlds.CreateLane"/>; null (and not saved) in the parity world and in saves from before it.
+    /// </summary>
+    public bool? Costs { get; set; }
+    /// <summary>Households somebody came to when there was no room for a bed: tried again each day. Null (and not saved) when there are none.</summary>
+    public List<string>? BedShort { get; set; }
     /// <summary>Days in each season (four to a year).</summary>
     public double SeasonDays { get; set; } = Seasons.DEFAULT_SEASON_DAYS;
     /// <summary>The next happening's number.</summary>

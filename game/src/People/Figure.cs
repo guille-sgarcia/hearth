@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using Godot;
+using Hearth.Core.Sim.Look;
 using Hearth.People.LookData;
 
 namespace Hearth.People;
@@ -21,6 +23,10 @@ namespace Hearth.People;
 public partial class Figure : Node3D
 {
     public ShapedPerson Person = null!;
+    /// <summary>The look the figure shows (a recolour changes it without a new build).</summary>
+    public Appearance Look = null!;
+    /// <summary>The clothes', shoes' and hair's meshes with what made them, for a recolour.</summary>
+    readonly List<(MeshInstance3D Mesh, SkinnedPiece Piece)> _pieces = new();
     public BodyPlan Plan = null!;
     public Skeleton3D Skeleton = null!;
     public MeshInstance3D Body = null!;
@@ -32,12 +38,13 @@ public partial class Figure : Node3D
     /// <summary>Sole points (rest body space) and the bone each rides, for standing the figure on the ground.</summary>
     public Vector3[] Soles = [];
     public int[] SoleBones = [];
-    /// <summary>The hair and hem pendulums, if any; ticked by <see cref="Person"/>.</summary>
-    /// <summary>The hair's and the hems' swinging chains, ticked after the pose each frame.</summary>
-    public readonly List<HairSwing> Swings = new();
+    /// <summary>What has a motion of its own (a skirt, hair), ticked by <see cref="Person"/> after the pose each frame.</summary>
+    public readonly List<Swing> Swings = new();
+    /// <summary>The bones they turn.</summary>
+    public ExtraPose? Extra;
     MeshInstance3D? _teeth, _lowerTeeth, _tongue;
     Vector3 _teethRest, _lowerRest, _tongueRest, _jawDrop;
-    readonly float[] _face = new float[7];
+    readonly float[] _face = new float[7], _sent = [float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN];
     /// <summary>How long each stage of the last build took (ms).</summary>
     public static readonly Dictionary<string, double> LastBuild = new();
 
@@ -47,118 +54,299 @@ public partial class Figure : Node3D
     public static Figure Build(Appearance look)
     {
         HumanAsset.Load();
+        Surfaces.SurfaceMaps.Warm();
         var clock = Stopwatch.StartNew();
         double lap = 0;
         LastBuild.Clear();
         Prof.Spent.Clear();
-        void Mark(string stage) { double now = clock.Elapsed.TotalMilliseconds; LastBuild[stage] = Math.Round(now - lap, 1); lap = now; }
+        void Mark(string stage) { double now = clock.Elapsed.TotalMilliseconds; LastBuild[stage] = Math.Round(now - lap, 1); Prof.Trace?.Enqueue($"[{stage}]"); lap = now; }
 
-        float lift = PersonShape.ShoeLift(look.ShoeStyle);
-        var person = PersonShape.ShapeKept(look, lift);
-        Mark("shape");
+        var cut = FigureCache.Take(look);
+        if (cut is not null) Mark("read");
+        else
+        {
+            cut = FigureCut.Of(look, Mark);
+            FigureCache.Keep(look, cut);
+            Mark("kept");
+        }
+        cut.MakeLight();
+        Mark("light meshes");
+        var person = cut.Person;
         var plan = person.Plan;
-        var fig = new Figure { Name = "Figure", Person = person, Plan = plan };
+        var fig = new Figure { Name = "Figure", Person = person, Plan = plan, Look = look };
         fig.Scaled = new Node3D { Name = "Scaled", Scale = Vector3.One * plan.Marks.Scale };
         fig.AddChild(fig.Scaled);
         fig.Skeleton = BodyMesh.Skeleton(plan.Joints);
         fig.Scaled.AddChild(fig.Skeleton);
         var skin = BodyMesh.Bind(plan.Joints);
-        fig.Posing = new Posing(plan) { Skirted = look.BottomStyle is "skirt" or "mini" || look.TopStyle == "dress" };
-
-        // Side by side, across the cores: the body's blend shapes and paint; the body's field (kept
-        // per shape), then the clothes, the shoes and the hair cut from it. Only the Godot resources
-        // are made here on the main thread, after.
-        var prepTask = System.Threading.Tasks.Task.Run(() => BodyMesh.Prepare(person));
-        var paintTask = System.Threading.Tasks.Task.Run(() => SkinPaint.Paint(person));
-        var faceTask = System.Threading.Tasks.Task.Run(() => FacePaint.Paint(person));
-        var outfit = new Dressing();
-        BodyFields.For(person, outfit);
-        Mark("body field");
-        int hairBase = Bone.Count + Outfit.BoneCount(look);
-        var hairTask = System.Threading.Tasks.Task.Run(() => { using (Prof.Lap("hair (worker)")) return HairBuilder.Build(person, outfit, hairBase); });
-        using (Prof.Lap("outfit (worker)")) Wardrobe.Dress(person, outfit);
-        if (outfit.Bones.Count != Outfit.BoneCount(look)) throw new InvalidOperationException("the clothes' bone count changed");
-        Mark("outfit");
-        var hair = hairTask.Result;
-        Mark("hair");
-        var colors = paintTask.Result;
-        var prep = prepTask.Result;
-        Mark("paint+shapes");
-        var asset = person.Human.Asset;
-        Func<int, bool>? keep = null;
-        if (outfit.Covered is not null)
-        {
-            var P = person.Human.Positions;
-            var hidden = new bool[asset.Welded];
-            for (int v = 0; v < asset.Welded; v++) hidden[v] = outfit.Covered(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
-            keep = t => !(hidden[asset.Remap[asset.Index[t * 3]]] && hidden[asset.Remap[asset.Index[t * 3 + 1]]] && hidden[asset.Remap[asset.Index[t * 3 + 2]]]);
-        }
-        var bodyMesh = BodyMesh.Build(person, colors, keep, out var moves, prep);
-        fig.Body = new MeshInstance3D { Name = "Body", Mesh = bodyMesh, Skin = skin, MaterialOverride = Materials.Skin(look, faceTask.Result) };
+        fig.Posing = cut.Posing;
+        fig.Body = new MeshInstance3D { Name = "Body", Mesh = cut.Body, Skin = skin, MaterialOverride = Materials.Skin(look, cut.Face) };
         fig.Skeleton.AddChild(fig.Body);
         fig.Body.Skeleton = fig.Body.GetPathTo(fig.Skeleton);
-        Mark("body mesh");
-        foreach (var g in outfit.Meshes)
-        {
-            var mi = new MeshInstance3D { Name = g.Name, Mesh = g.Mesh, Skin = skin, MaterialOverride = g.Material };
-            fig.Skeleton.AddChild(mi);
-            mi.Skeleton = mi.GetPathTo(fig.Skeleton);
-        }
-        fig.Soles = outfit.Soles;
-        fig.SoleBones = outfit.SoleBones;
-        fig.Posing.Sets = BodySets.Of(person, fig.Soles, fig.SoleBones);
+        fig.Soles = cut.Soles;
+        fig.SoleBones = cut.SoleBones;
+        fig.Tier(fig.Body, cut, 0);
+        fig.Near(fig.Body, cut, 0, cut.Body);
 
         // Eyes, lashes, teeth: rigid on the head bone.
         fig.HeadAttach = new BoneAttachment3D { Name = "Head", BoneName = "head" };
         fig.Skeleton.AddChild(fig.HeadAttach);
         var headAt = plan.Joints[Bone.Head];
-        var blink = moves[HumanMove.Blink];
-        foreach (var (c, side) in new[] { (person.EyeL, 1), (person.EyeR, -1) })
+        foreach (var (c, lashes, side) in new[] { (person.EyeL, cut.Lashes[0], 1), (person.EyeR, cut.Lashes[1], -1) })
         {
-            var eye = Parts.Eye(look, person.EyeRadius, plan.Marks.Feminine);
+            var eye = Surfaces.EyeBall.Make(look, person, side);
             eye.Position = c - headAt;
             fig.HeadAttach.AddChild(eye);
             fig.EyeBalls.Add(eye.GetNode<Node3D>("Ball"));
-            var lashes = Parts.Lashes(person, side, blink);
             if (lashes is not null)
             {
-                var mi = new MeshInstance3D { Name = "Lashes", Mesh = lashes, Skin = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = Materials.Lashes() };
+                var mi = new MeshInstance3D { Name = "Lashes", Mesh = lashes, Skin = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = Materials.Lashes(plan.Marks.Feminine) };
                 fig.Skeleton.AddChild(mi);
                 mi.Skeleton = mi.GetPathTo(fig.Skeleton);
+                if (!FigureMesh.NoLods) mi.VisibilityRangeEnd = Reach(1);
                 fig.Lashes.Add(mi);
             }
         }
-        fig.BuildTeeth(moves[HumanMove.Jaw]);
+        fig.BuildTeeth(cut.JawMove);
         Mark("face parts");
 
-        var extra = new List<ExtraBone>(outfit.Bones);
-        if (hair is not null) extra.AddRange(hair.Bones);
+        var extra = cut.Bones;
+        fig.Extra = new ExtraPose(extra, plan.Joints);
         foreach (var eb in extra)
         {
             int id = fig.Skeleton.GetBoneCount();
             fig.Skeleton.AddBone(eb.Name);
-            fig.Skeleton.SetBoneParent(id, eb.Parent);
-            var parentAt = eb.Parent < Bone.Count ? plan.Joints[eb.Parent] : extra[eb.Parent - Bone.Count].Rest;
+            if (eb.Parent >= 0) fig.Skeleton.SetBoneParent(id, eb.Parent);
+            var parentAt = eb.Parent < 0 ? Vector3.Zero : eb.Parent < Bone.Count ? plan.Joints[eb.Parent] : extra[eb.Parent - Bone.Count].Rest;
             fig.Skeleton.SetBoneRest(id, new Transform3D(Basis.Identity, eb.Rest - parentAt));
             fig.Skeleton.SetBonePosePosition(id, eb.Rest - parentAt);
             fig.Skeleton.SetBonePoseRotation(id, Quaternion.Identity);
             skin.AddNamedBind(eb.Name, new Transform3D(Basis.Identity, -eb.Rest));
         }
-        fig.Swings.AddRange(outfit.Swings);
-        if (hair is not null)
-        {
-            foreach (var h in hair.Meshes)
+        int number = 1;
+        foreach (var pieces in new[] { cut.Clothes, cut.Hair })
+            foreach (var g in pieces)
             {
-                var mi = new MeshInstance3D { Name = h.Name, Mesh = h.Mesh, Skin = skin, MaterialOverride = h.Material };
+                // (The shared patterns are laid on here, not when the piece is cut: a cut kept on disk would carry a copy of each.)
+                Materials.Dress(g.Material);
+                Materials.SetAge(g.Material, look);
+                var mi = new MeshInstance3D { Name = g.Name, Mesh = g.Mesh, Skin = skin, MaterialOverride = g.Material };
                 fig.Skeleton.AddChild(mi);
                 mi.Skeleton = mi.GetPathTo(fig.Skeleton);
+                fig._pieces.Add((mi, g));
+                if (g.OnFace)
+                {
+                    var at = new int[HumanMorph.MoveNames.Length];
+                    FindMoves(mi, at);
+                    fig._onFace.Add((mi, at));
+                }
+                fig.Tier(mi, cut, number);
+                fig.Near(mi, cut, number, g.Mesh);
+                number++;
             }
-            fig.Swings.AddRange(hair.Swings);
-        }
-        Mark("meshes");
+        fig.Swings.AddRange(cut.Swings);
+        fig._nearPath = cut.NearPath;
+        fig.Shade(cut, skin);
+        cut.Settle();
+        Mark("nodes");
         fig.Express(HumanMove.Jaw, RestJaw);
         LastBuild["total"] = Math.Round(clock.Elapsed.TotalMilliseconds, 1);
         return fig;
+    }
+
+    /// <summary>The lighter copies, by the mesh they stand in for.</summary>
+    readonly Dictionary<MeshInstance3D, List<MeshInstance3D>> _light = new();
+
+    /// <summary>Lines on the screen the lighter copies' distances are worked out for (a finer screen sees further).</summary>
+    public static float Lines = 1080;
+    /// <summary>For looking at one: this lighter copy at any distance.</summary>
+    public static int? Shown;
+    /// <summary>From how far the face's moves are not drawn (the first lighter copy has none).</summary>
+    public static float FaceReach => FigureMesh.NoLods ? float.PositiveInfinity : Reach(1) + 1;
+    /// <summary>From how far tier <paramref name="tier"/> stands in for the near cut (0 is the near cut).</summary>
+    static float Reach(int tier) => Shown is { } only ? tier <= only ? 0.01f : 10000 : FigureCut.Tiers[tier - 1].From * MathF.Max(0.7f, Lines / 1080);
+
+    /// <summary>
+    /// Give a mesh its lighter copies, each drawn from its own distance on: they share the skeleton and the material,
+    /// and differ from the near cut by less than a pixel where they take over. The renderer measures a distance to the
+    /// middle of a mesh's own box, and the copies' boxes differ by centimetres, so two bands that meet at one number
+    /// leave a gap where neither is drawn. Instead each finer copy asks the coarser one (its visibility parent), and is
+    /// drawn exactly when that one is still too near.
+    /// </summary>
+    List<MeshInstance3D> Tier(MeshInstance3D near, FigureCut cut, int number)
+    {
+        var made = new List<MeshInstance3D>();
+        var last = near;
+        for (int t = 0; t < FigureCut.Tiers.Length; t++)
+        {
+            if (cut.LightMesh(number, t) is not { } mesh) continue;
+            var mi = new MeshInstance3D { Name = $"{near.Name}_{t + 1}", Mesh = mesh, Skin = near.Skin, MaterialOverride = near.MaterialOverride, VisibilityRangeBegin = Reach(t + 1) };
+            Skeleton.AddChild(mi);
+            mi.Skeleton = mi.GetPathTo(Skeleton);
+            last.VisibilityParent = last.GetPathTo(mi);
+            made.Add(mi);
+            last = mi;
+        }
+        if (made.Count > 0) _light[near] = made;
+        return made;
+    }
+
+    /// <summary>
+    /// A mesh is taking the live morph's place: its lighter copies would show the old shape, so the near cut (whose LODs
+    /// still follow the distance) is drawn from any distance until the figure is cut again.
+    /// </summary>
+    public void Only(MeshInstance3D near)
+    {
+        Unshade();
+        if (!_light.Remove(near, out var made)) return;
+        near.VisibilityParent = new NodePath();
+        foreach (var mi in made) mi.QueueFree();
+    }
+
+    /// <summary>A look as text per key, to see what a change touches.</summary>
+    static Dictionary<string, string> Flat(Appearance look)
+    {
+        var output = new Dictionary<string, string>();
+        foreach (var (key, value) in System.Text.Json.Nodes.JsonNode.Parse(look.ToJson())!.AsObject()) output[key] = value?.ToJsonString() ?? "";
+        return output;
+    }
+
+    /// <summary>
+    /// The colour fast path: when <paramref name="next"/> differs from the look on show only in paint
+    /// (skin, lips, makeup, eyes, hair colour, the clothes' and shoes' colours), repaint the figure in
+    /// place: material parameters, the face's painting, the iris. Returns what was repainted, or null
+    /// when the change needs a new figure (nothing is touched then).
+    /// </summary>
+    public PaintChange? Restyle(Appearance next)
+    {
+        var change = LookPalette.Change(Flat(Look), Flat(next));
+        if (change == null || Beard.Grown(Look) != Beard.Grown(next)) return null;
+        Repaint(change, next);
+        Look = next;
+        return change;
+    }
+
+    void Repaint(PaintChange change, Appearance next)
+    {
+        using var lap = Prof.Lap("restyle");
+        if (change.Skin && Body.MaterialOverride is ShaderMaterial skinMat) Materials.SetSkin(skinMat, Materials.SkinParams(next));
+        if (change.Face)
+        {
+            // (The face layer is a painting: it is repainted on a worker and lands a moment later,
+            // while the skin's palette has changed at once.)
+            _faceWant = next;
+            StartFace();
+        }
+        if (change.Eyes)
+        {
+            foreach (var ball in EyeBalls)
+                if (ball.GetNodeOrNull<MeshInstance3D>("Iris")?.MaterialOverride is ShaderMaterial m) Surfaces.EyeBall.SetIris(m, next.Eye);
+        }
+        if (change.Hair || change.Cloth || change.Shoes || change.Face)
+            foreach (var (mi, piece) in _pieces)
+                if (piece.Recolour is { } recolour && mi.MaterialOverride is { } mat) recolour(mat, next);
+    }
+
+    System.Threading.Tasks.Task<FacePainting>? _facePaint;
+    Appearance? _faceWant;
+
+    /// <summary>A face repaint is running or waiting.</summary>
+    public bool FacePending => _facePaint != null || _faceWant != null;
+
+    void StartFace()
+    {
+        if (_facePaint != null || _faceWant is not { } look) return;
+        _faceWant = null;
+        var shaped = new ShapedPerson
+        {
+            Look = look, Human = Person.Human, Gain = Person.Gain, Lift = Person.Lift, Plan = Person.Plan, Major = Person.Major,
+            EyeL = Person.EyeL, EyeR = Person.EyeR, EyeRadius = Person.EyeRadius,
+        };
+        _facePaint = System.Threading.Tasks.Task.Run(() => FacePaint.Paint(shaped));
+    }
+
+    /// <summary>Lay a finished face repaint on the skin (main thread; the newest wins).</summary>
+    public void Settle()
+    {
+        if (_facePaint is not { IsCompleted: true } done) return;
+        _facePaint = null;
+        if (done.IsCompletedSuccessfully && Body.MaterialOverride is ShaderMaterial m) Materials.SetFace(m, done.Result);
+        StartFace();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_facePaint != null) Settle();
+    }
+
+    /// <summary>What <see cref="Edit"/> made of a new look.</summary>
+    public enum Edited { Rebuild, Done, Waiting }
+
+    LiveShape? _live;
+    System.Threading.Tasks.Task<Dictionary<ArrayMesh, int[]>>? _binding;
+
+    /// <summary>What a live morph follows the body with: clothes, hair and lashes.</summary>
+    List<MeshInstance3D> Followers()
+    {
+        var followers = new List<MeshInstance3D>(Lashes);
+        foreach (var (mi, _) in _pieces) followers.Add(mi);
+        return followers;
+    }
+
+    /// <summary>
+    /// Get a live morph ready before any drag: bind the clothes, hair and lashes to the body on a
+    /// worker (from the arrays a <see cref="MeshSource.Keeping"/> build kept), so the first drag only
+    /// shapes the key's two ends. The creator calls it when a figure goes on show.
+    /// </summary>
+    public void WarmLive() => _binding ??= LiveShape.BindFollowers(Person, Followers());
+
+    /// <summary>The followers' bindings (started now if <see cref="WarmLive"/> was not called).</summary>
+    public System.Threading.Tasks.Task<Dictionary<ArrayMesh, int[]>> LiveBinding()
+    {
+        WarmLive();
+        return _binding!;
+    }
+
+    /// <summary>The live morph on this figure, if a shape drag has started one.</summary>
+    public LiveShape? Live => _live;
+
+    /// <summary>
+    /// Take a new look without being cut again where it can: a repaint, a new height (the world scale)
+    /// and one shape key as a live morph. Waiting means the morph's ends are still being shaped (ask
+    /// again next frame); Rebuild means only a new figure shows this look.
+    /// </summary>
+    public Edited Edit(Appearance next)
+    {
+        var from = Flat(Look);
+        var to = Flat(next);
+        var live = LookPalette.Live(from, to);
+        if (live == null || Beard.Grown(Look) != Beard.Grown(next)) return Edited.Rebuild;
+        if (live.Shape is { } key)
+        {
+            if (_live != null && _live.Key != key) return Edited.Rebuild;
+            if (!NearReady()) return Edited.Waiting;
+            if (NearLost) return Edited.Rebuild;
+            if (_live == null) _live = LiveShape.Begin(this, key, Followers());
+            if (_live.Failed) return Edited.Rebuild;
+            if (!_live.Ready) return Edited.Waiting;
+            if (!_live.Attached)
+            {
+                _live.Attach();
+                Only(Body);
+                foreach (var (mi, _) in _pieces) Only(mi);
+                Array.Fill(_sent, float.NaN);
+                for (int i = 0; i < _face.Length; i++) if (_face[i] != 0) Express((HumanMove)i, _face[i]);
+            }
+            _live.Set(double.Parse(to[key], System.Globalization.CultureInfo.InvariantCulture));
+        }
+        if (live.Height)
+        {
+            Plan.Marks.Scale = PersonShape.WorldScale(next);
+            Scaled.Scale = Vector3.One * Plan.Marks.Scale;
+        }
+        if (live.Paint.Any) Repaint(live.Paint, next);
+        Look = next;
+        return Edited.Done;
     }
 
     void BuildTeeth(float[] jawMove)
@@ -195,12 +383,29 @@ public partial class Figure : Node3D
         HeadAttach.AddChild(_tongue);
     }
 
+    /// <summary>What sits on the face (a beard, a ring), and which of its blend shapes each move is (-1: none).</summary>
+    readonly List<(MeshInstance3D Mesh, int[] At)> _onFace = new();
+
+    /// <summary>How many of the face's moves what is worn on it follows, now.</summary>
+    public int MovesWorn => _onFace.Sum(w => w.At.Count(i => i >= 0));
+
+    static void FindMoves(MeshInstance3D worn, int[] at)
+    {
+        for (int i = 0; i < at.Length; i++) at[i] = worn.FindBlendShapeByName(HumanMorph.MoveNames[i]);
+    }
+
     /// <summary>Set a face move ("jaw" opens only past the resting -0.1).</summary>
     public void Express(HumanMove move, float value)
     {
         _face[(int)move] = value;
         float v = move == HumanMove.Jaw ? MathF.Max(0, value - RestJaw) : value;
-        Body.SetBlendShapeValue((int)move, v);
+        // (A face at rest sends nothing: each weight sent has the whole body skinned again.)
+        if (MathF.Abs(v - _sent[(int)move]) < 0.002f && (v != 0 || _sent[(int)move] == 0)) return;
+        _sent[(int)move] = v;
+        if (Body.Mesh is not null) Body.SetBlendShapeValue((int)move, v);
+        if (move is (HumanMove.Smile or HumanMove.BrowUp or HumanMove.BrowDown or HumanMove.Frown) && Body.MaterialOverride is ShaderMaterial skin)
+            SkinRelief.Express(skin, Look, new SkinRelief.Pull(MathF.Max(0, _sent[(int)HumanMove.Smile]), MathF.Max(0, _sent[(int)HumanMove.BrowUp]), MathF.Max(0, _sent[(int)HumanMove.BrowDown]), MathF.Max(0, _sent[(int)HumanMove.Frown])));
+        foreach (var (worn, at) in _onFace) if (at[(int)move] >= 0 && worn.Mesh is not null) worn.SetBlendShapeValue(at[(int)move], v);
         if (move == HumanMove.Blink) foreach (var l in Lashes) l.SetBlendShapeValue(0, v);
         float jaw = MathF.Max(0, _face[0] - RestJaw), pucker = MathF.Min(1, _face[(int)HumanMove.Pucker]);
         bool pursed = pucker > 0.6f;
@@ -223,19 +428,35 @@ public partial class Figure : Node3D
     /// <summary>Turn the eyeballs: x across (positive toward the figure's left), y up, radians.</summary>
     public void Gaze(float x, float y)
     {
-        foreach (var b in EyeBalls) b.Rotation = new Vector3(-y, x, 0);
+        if (MathF.Abs(x - _gaze.X) + MathF.Abs(y - _gaze.Y) < 0.0005f) return;
+        _gaze = new Vector2(x, y);
+        foreach (var b in EyeBalls) { b.Rotation = new Vector3(-y, x, 0); Surfaces.EyeBall.Turn(b, x, y); }
+    }
+
+    Vector2 _gaze;
+
+    /// <summary>Each mesh's name and how many triangles and vertices its near cut has (the Studio's --stages).</summary>
+    public IEnumerable<(string Name, string Count)> Counts()
+    {
+        foreach (var (name, mesh) in new[] { ("body", Body.Mesh) }.Concat(_pieces.Select(p => (p.Piece.Name, p.Mesh.Mesh))))
+            if (mesh is not null) yield return (name, $"{((ArrayMesh)mesh).SurfaceGetArrayIndexLen(0) / 3} triangles, {((ArrayMesh)mesh).SurfaceGetArrayLen(0)} vertices");
     }
 
     /// <summary>Set the hands' shapes (relaxed, or one of the baked shapes).</summary>
     public void Hands(HandShape left, HandShape right)
     {
+        if (left == _left && right == _right) return;
+        (_left, _right) = (left, right);
         for (int i = 0; i < 6; i++)
         {
             var shape = (HandShape)(i % 3 + 1);
             bool on = i < 3 ? shape == left : shape == right;
-            Body.SetBlendShapeValue(HumanMorph.MoveNames.Length + i, on ? 1 : 0);
+            if (Body.Mesh is not null) Body.SetBlendShapeValue(HumanMorph.MoveNames.Length + i, on ? 1 : 0);
+            if (_light.TryGetValue(Body, out var made)) foreach (var mi in made) mi.SetBlendShapeValue(i, on ? 1 : 0);
         }
     }
+
+    HandShape? _left, _right;
 
     /// <summary>Pose the skeleton now (and the hands with it).</summary>
     public void ApplyPose()

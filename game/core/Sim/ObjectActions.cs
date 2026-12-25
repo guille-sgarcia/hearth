@@ -17,6 +17,10 @@ public static class ObjectActions
         ["sleep"] = 3.4, ["nap"] = 3.0, ["tidy"] = 1.35, ["sit"] = 0.9, ["recline"] = 2.0, ["eat"] = 0.85, ["work"] = 0.95,
         ["snack"] = 1.15, ["cook"] = 1.05, ["dish"] = 1.15, ["wash"] = 1.05, ["dry"] = 1.0, ["toilet"] = 0.95, ["rinse"] = 0.85,
         ["bathe"] = 1.05, ["soak"] = 1.35, ["watch"] = 0.9, ["call"] = 0.8, ["answer"] = 0.55, ["read"] = 2.4, ["listen"] = 0.9,
+        // Build mode's furnishings.
+        ["water"] = 1.1, ["admire"] = 0.6, ["dance"] = 0.8,
+        // Making and mending (core/Sim/Work/Crafts).
+        ["craft"] = 0.9, ["exercise"] = 0.8, ["strum"] = 0.8,
     };
 
     public static readonly IReadOnlyDictionary<string, double> EXIT_SECONDS = new Dictionary<string, double>
@@ -24,6 +28,8 @@ public static class ObjectActions
         ["sleep"] = 2.8, ["nap"] = 2.5, ["tidy"] = 0.85, ["sit"] = 0.75, ["recline"] = 1.8, ["eat"] = 0.65, ["work"] = 0.75,
         ["snack"] = 0.7, ["cook"] = 0.65, ["dish"] = 0.7, ["wash"] = 0.7, ["dry"] = 0.65, ["toilet"] = 0.75, ["rinse"] = 0.65,
         ["bathe"] = 0.8, ["soak"] = 1.05, ["watch"] = 0.75, ["call"] = 0.6, ["answer"] = 0.4, ["read"] = 1.1, ["listen"] = 0.7,
+        ["water"] = 0.7, ["admire"] = 0.5, ["dance"] = 0.6,
+        ["craft"] = 0.7, ["exercise"] = 0.6, ["strum"] = 0.6,
     };
 
     static readonly ObjectOffer[] BED =
@@ -75,7 +81,27 @@ public static class ObjectActions
         ["phone"] = new[] { new ObjectOffer("chat", "Chat", "sit", "call", 5) },
         ["bookcase"] = new[] { new ObjectOffer("read", "Read", "work", "read", 16) },
         ["stereo"] = new[] { new ObjectOffer("listen", "Listen", "sit", "listen", 12) },
+        // Build mode's furnishings (Catalog.FURNISH_SHELF).
+        ["plant"] = new[] { new ObjectOffer("water", "Water", "work", "water", 3) },
+        ["rug"] = new[] { new ObjectOffer("shake", "Shake out", "work", "tidy", 3) },
+        ["art"] = new[] { new ObjectOffer("admire", "Admire", "work", "admire", 3) },
+        ["radio"] = new[]
+        {
+            new ObjectOffer("listen", "Listen", "sit", "listen", 12),
+            new ObjectOffer("dance", "Dance", "work", "dance", 8),
+        },
+        // Things to do (HomeShelf.DECOR).
+        ["easel"] = new[] { new ObjectOffer("admire", "Admire", "work", "admire", 3) },
+        ["chess"] = new[] { new ObjectOffer("chess", CHESS, "work", "admire", 12) },
+        ["guitar"] = new[] { new ObjectOffer("play", GUITAR, "work", "strum", 12) },
+        ["telescope"] = new[] { new ObjectOffer("look", STARS, "work", "admire", 8) },
+        ["mat"] = new[] { new ObjectOffer("exercise", Crafts.EXERCISE, "work", "exercise", 14) },
     };
+
+    public const string GUITAR = "Play guitar", CHESS = "Think over a chess game", STARS = "Look through the telescope";
+
+    /// <summary>Every offer there is, by the fixture that makes it.</summary>
+    public static IEnumerable<(string Fixture, ObjectOffer Offer)> EveryOffer => OFFERS.SelectMany((of) => of.Value.Select((offer) => (of.Key, offer)));
 
     static readonly Dictionary<string, string> KIND_FIXTURE = new()
     {
@@ -117,12 +143,13 @@ public static class ObjectActions
 
     public static Spot SeatFacing(SimObject seat)
     {
+        if (seat.Front is { } front) return new Spot(JsTrig.Sin(front), JsTrig.Cos(front));
         var dx = seat.X - seat.UseX;
         var dz = seat.Z - seat.UseZ;
         var len = JsMath.Hypot(dx, dz);
         if (len == 0 || double.IsNaN(len)) len = 1;
         var fixture = FixtureOf(seat);
-        var fromFront = fixture == "lounge" || fixture == "bench" || (fixture == "seat" && seat.Id.StartsWith("raised-", StringComparison.Ordinal));
+        var fromFront = fixture == "lounge" || fixture == "bench" || (fixture == "seat" && Furnish.SeatedFromFront(seat.Id));
         return fromFront ? new Spot(-dx / len, -dz / len) : new Spot(dx / len, dz / len);
     }
 
@@ -163,12 +190,12 @@ public static class ObjectActions
     public static Spot ApproachOf(World world, SimObject obj, string agentId, string? clip = null)
     {
         var fixture = FixtureOf(obj);
-        if (fixture == "television" || fixture == "table")
+        if (clip != "craft" && (fixture == "television" || fixture == "table"))
         {
             var seat = fixture == "table" ? SeatBeside(world, obj, agentId, TABLE_SEAT_REACH) : SeatBeside(world, obj, agentId);
             if (seat != null) return new Spot(seat.UseX, seat.UseZ);
         }
-        if (clip == "tidy")
+        if (clip is "tidy" or "exercise")
         {
             var side = BedSide(obj);
             if (side != null) return side.Value;

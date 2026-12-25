@@ -34,7 +34,7 @@ public static class Commute
     {
         if (agent.Role == "player") return null;
         if (agent.Life != null && LifeStages.Young(agent.Life.Stage)) return null;
-        var households = world.Economy?.Households ?? new List<Hearth.Core.Economy.Household>();
+        if (world.Economy?.Households is not { } households) return null;
         foreach (var household in households)
         {
             Employment? job = null;

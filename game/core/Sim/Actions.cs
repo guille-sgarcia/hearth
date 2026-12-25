@@ -33,9 +33,10 @@ public static partial class Actions
     /// <summary>Keep or clear what the hands hold, from the action underway. A camera change does not call this.</summary>
     public static void SyncHands(Agent agent)
     {
-        var running = new[] { agent.Channels?.Posture, agent.Channels?.Hands, agent.Channels?.Attention, agent.Action };
-        foreach (var action in running)
+        var channels = agent.Channels;
+        for (var i = 0; i < 4; i++)
         {
+            var action = i switch { 0 => channels?.Posture, 1 => channels?.Hands, 2 => channels?.Attention, _ => agent.Action };
             if (action?.Type == "use" && action.Clip != null && action.Clip.Length > 0 && HELD_CLIPS.Contains(action.Clip) && (action.Stage ?? "hold") != "exit")
             {
                 agent.Hands = new Hands { ObjectId = action.ObjectId!, Clip = action.Clip };
@@ -120,6 +121,12 @@ public static partial class Actions
         });
     }
 
+    /// <summary>A walk that something else took the place of: what it was heading for is free again.</summary>
+    internal static void DropWalk(World world, Agent agent, Action walk)
+    {
+        if (walk.Type == "go" && walk.Next != null) ReleaseFollowup(world, agent, walk.Next);
+    }
+
     /// <summary>Seconds a walk may go without getting any closer before it is given up.</summary>
     const double WALK_PATIENCE = 8;
 
@@ -139,11 +146,15 @@ public static partial class Actions
         }
         if (next != null) Channels.Place(channels, next, next.Type == "go");
         var wake = Sleeping(finished);
+        // On the lane nobody takes up again what they left somewhere else: waking in bed used to put a person back on a
+        // bench across the street, still marked as upstairs, or on a shift in their bedroom. (The parity world keeps its traces.)
+        var lived = Rhythm.On(world);
         Channels.ResumePaused(
             channels,
-            wake,
+            wake && !lived,
             action =>
             {
+                if (action.Type == "shift") return lived && Workplaces.WorkSiteById(action.WorkplaceId ?? "") is { } site && !Commute.AtWorkplace(agent, site);
                 if (action.Type != "use") return false;
                 var obj = FindObject(world, action.ObjectId);
                 if (obj == null) return true;
@@ -441,6 +452,9 @@ public static partial class Actions
             var obj = FindObject(world, next.ObjectId);
             var stand = StandPoint(agent, x, z, story, obj != null ? new Spot(obj.X, obj.Z) : null);
             var fitted = StandAside(world, agent, stand.X, stand.Z, story, obj != null ? new Spot(obj.X, obj.Z) : null);
+            // Someone just standing on the spot (the idle played person, say) steps aside on arrival (MakeWay),
+            // so they do not keep a bed or a chair from everyone else. (Lived worlds only: the base sim keeps its snapshots.)
+            if (fitted == null && !world.LifeOff && OnlyIdleBodiesOn(world, agent, stand.X, stand.Z, story)) fitted = stand;
             if (fitted == null)
             {
                 FailRoute(world, agent, next);
@@ -633,6 +647,26 @@ public static partial class Actions
         return claims;
     }
 
+    /// <summary>The spot is clear of walls and of everyone but people standing idle there, who can be asked to move.</summary>
+    static bool OnlyIdleBodiesOn(World world, Agent agent, double x, double z, double story)
+    {
+        if (Grid.BodyBlocked(x, z, Grid.BODY_RADIUS, story)) return false;
+        var any = false;
+        foreach (var other in world.Agents)
+        {
+            if (other.Id == agent.Id || StoryOf(other) != story) continue;
+            var need = Bodies.BodyClearance(agent.Appearance, other.Appearance);
+            foreach (var aim in StandingClaims(other))
+                if (aim.Story == story && JsMath.Hypot(aim.X - x, aim.Z - z) < need) return false;
+            if (JsMath.Hypot(other.X - x, other.Z - z) >= need) continue;
+            var posture = other.Channels?.Posture ?? (other.Action?.Type != "talk" ? other.Action : null);
+            var idle = posture == null || (posture.Type == "go" && posture.Next!.Type == "idle" && (posture.Waypoints?.Count ?? 0) == 0);
+            if (!idle || (other.Queue?.Count ?? 0) > 0 || Channels.LiveTalk(other) != null) return false;
+            any = true;
+        }
+        return any;
+    }
+
     /// <summary>True when a body, or a standing spot another body has claimed, already has this point.</summary>
     static bool SpotTaken(World world, Agent agent, double x, double z, double story)
     {
@@ -715,9 +749,9 @@ public static partial class Actions
     static List<PathPoint>? FloorPath(World world, Agent agent, double fromX, double fromZ, double x, double z, double story)
     {
         var avoid = BodiesToAvoid(world, agent, story, x, z);
-        var preferred = avoid.Count > 0 ? Roomy(Grid.FindPath(fromX, fromZ, x, z, story, avoid), story) : null;
+        var preferred = avoid.Count > 0 ? Roomy(Grid.FindPath(fromX, fromZ, x, z, story, avoid, Rhythm.On(world)), story, Rhythm.On(world)) : null;
         if (preferred != null && preferred.Count > 0) return preferred;
-        return Roomy(Grid.FindPath(fromX, fromZ, x, z, story), story);
+        return Roomy(Grid.FindPath(fromX, fromZ, x, z, story, null, Rhythm.On(world)), story, Rhythm.On(world));
     }
 
     /// <summary>True when a street leg would walk through somebody who is not the person we are walking up to.</summary>
@@ -782,7 +816,7 @@ public static partial class Actions
     const double ROOMY = 0.08;
 
     /// <summary>Slide each grid corner too near a jamb to the nearest spot with room for the body.</summary>
-    static List<PathPoint>? Roomy(List<PathPoint>? path, double story)
+    static List<PathPoint>? Roomy(List<PathPoint>? path, double story, bool lived = false)
     {
         if (path == null) return path;
         PathPoint? Near(PathPoint point, double radius)
@@ -809,7 +843,9 @@ public static partial class Actions
                 result.Add(point);
                 continue;
             }
-            result.Add(Near(point, Grid.BODY_RADIUS + ROOMY) ?? (Grid.BodyBlocked(point.X, point.Z, Grid.BODY_RADIUS, story) ? Near(point, Grid.BODY_RADIUS) : null) ?? point);
+            result.Add(Near(point, Grid.BODY_RADIUS + ROOMY) ?? (Grid.BodyBlocked(point.X, point.Z, Grid.BODY_RADIUS, story) ? Near(point, Grid.BODY_RADIUS) : null)
+                // (Behind a bed there may be room only to squeeze, and not at the grid's corner: aimed there, they stood trying.)
+                ?? (lived && Grid.BodyBlocked(point.X, point.Z, Grid.PINCH_RADIUS, story) ? Near(point, Grid.PINCH_RADIUS) : null) ?? point);
         }
         return result;
     }
@@ -936,6 +972,8 @@ public static partial class Actions
             var blocking = Channels.BlocksOf(probe);
             var approach = ObjectActions.ApproachOf(world, obj, agent.Id, next.Clip);
             var here = CanLayerHere(agent, followup, approach.X, approach.Z, StoryOf(obj));
+            // (Sleep takes the hands too. In a lived world it waits its turn on the list, or it would push out whatever comes before it.)
+            if (blocking.Length > 0 && Rhythm.On(world) && (channels.Posture != null || channels.Hands != null)) return;
             if (blocking.Length == 0 && !here && channels.Posture != null) return;
             if (blocking.Length == 0 && (channels.Get(channel) != null || Channels.IsBlocked(channels, channel))) return;
             queue.RemoveAt(0);
@@ -1005,7 +1043,7 @@ public static partial class Actions
     {
         var obj = FindObject(world, objectId);
         if (obj == null) return Outcome.Fail("That is not here");
-        var offer = ObjectActions.OffersFor(obj).FirstOrDefault(item => item.Id == actionId);
+        var offer = ObjectActions.OffersFor(obj).FirstOrDefault(item => item.Id == actionId) ?? LiveOffers.Find(world, agent, obj, actionId);
         if (offer == null) return Outcome.Fail("Nothing to do there");
         if (ObjectActions.ApplyOffer(obj, offer)) return Outcome.Done;
         if (obj.Unreachable == true) return Outcome.Fail($"Nowhere to stand at the {obj.Label.ToLowerInvariant()}");
@@ -1031,6 +1069,7 @@ public static partial class Actions
             (action.Type == "go" && action.Next!.Type == "use" && action.Next.ObjectId == obj.Id));
         var listed = (agent.Queue ?? new List<QueuedUse>()).Any(item => item.ObjectId == obj.Id);
         if (!started && !listed) return Outcome.Fail($"Can't find a way to the {obj.Label.ToLowerInvariant()}");
+        if (agent.Role == "player") Guide.Do(world, "use");
         return Outcome.Done;
     }
 

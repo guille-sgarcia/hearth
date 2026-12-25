@@ -34,6 +34,8 @@ export const LIVE_KEYS: ReadonlySet<RenderKey> = new Set<RenderKey>([
   "browShape", "browColor", "facialHair", "beardColor",
   "shadowStyle", "shadowColor", "shadowAmount", "linerStyle", "linerColor", "blushColor", "lipFinish",
   "faceArt", "faceArtColor", "faceArtAmount", "contour",
+  // Hats (game/src/People/Hat.cs).
+  "hat", "hatColor", "hatAccent",
   ...SHAPE_DEFS.filter((def) => def.tier === "rows" || def.tier === "A" || def.tier === "B").map((def) => def.key),
 ]);
 

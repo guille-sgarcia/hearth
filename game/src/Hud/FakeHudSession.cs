@@ -16,6 +16,8 @@ public partial class FakeHudSession : Node, IHudSession
     public HudState? State { get; private set; }
     public string? CardTarget { get; set; }
     public event Action<string>? Notice;
+    public event Action<Pop>? Popped;
+    double clock;
 
     /// <summary>Seconds between captures (the game would capture a few times a second).</summary>
     public double CaptureEvery { get; set; } = 0.1;
@@ -47,6 +49,8 @@ public partial class FakeHudSession : Node, IHudSession
     {
         if (Running) SimLoop.Simulate(World, Math.Min(delta, 0.1));
         foreach (var line in Actions.TakeNotices(World)) Notice?.Invoke(line);
+        clock += delta;
+        foreach (var pop in Feedback.Take(World, clock)) Popped?.Invoke(pop);
         since += delta;
         if (since >= CaptureEvery)
         {

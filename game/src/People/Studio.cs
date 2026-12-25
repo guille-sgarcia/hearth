@@ -12,9 +12,16 @@ namespace Hearth.People;
 /// <list type="bullet">
 /// <item><c>--shot=PATH</c> render a few frames, save a PNG and quit.</item>
 /// <item><c>--pose=idle|walk|sit|sleep|talk|work</c>, <c>--phase=</c>, <c>--manner=0..3</c>.</item>
-/// <item><c>--view=front|three|side|back|face</c> where the camera stands; <c>--zoom=</c>.</item>
+/// <item><c>--view=front|three|side|back|face</c> where the camera stands; <c>--zoom=</c>; <c>--spacing=</c> metres between figures.</item>
 /// <item><c>--set=key:value,...</c> slider or style changes on every figure; <c>--only=N</c> one figure of the row.</item>
+/// <item><c>--variants=key:value,...;key:value,...</c> one figure of the first look per variant.</item>
+/// <item><c>--views=NAME:YAW:RISE:DIST:X:Y:Z;...</c> more stills of the same figures from these places (PATH-NAME.png).</item>
 /// <item><c>--express=smile:0.6,jaw:0.3</c>, <c>--live</c> to animate instead of holding the still.</item>
+/// <item><c>--age=0,0.3,1</c> how old each figure looks, in turn; <c>--light=sun|shade|lamp</c> what lights them.</item>
+/// <item><c>--blinks=SECONDS</c> steps the first figure that long at 60 a second and prints what its eyelids did.</item>
+/// <item><c>--lods=off</c> the full cut at any distance; <c>--tier=1|2</c> that lighter copy from any distance.</item>
+/// <item><c>--motion=NAME[,NAME...]</c> film a scripted motion (<see cref="MotionScript"/>: walk, run, sit, stairs, lie, wind...)
+/// into one contact sheet: a row per motion, <c>--cols=</c> pictures across it. Every figure of the row does it. Use <c>--view=</c>, <c>--yaw=</c>, <c>--zoom=</c>.</item>
 /// </list>
 /// </summary>
 public partial class Studio : Node3D
@@ -26,6 +33,14 @@ public partial class Studio : Node3D
     /// <summary>Frames before the shot (--frames=). A live walk reaches the origin at the shot: run with --fixed-fps 30.</summary>
     int _shotFrames = 12;
     Camera3D _camera = null!;
+    // --motion: the motions still to film, the one in hand, its clock and its pictures so far.
+    List<MotionScript> _film = new();
+    readonly List<Image> _pictures = new();
+    int _reel, _cols = 8;
+    float _filmTime;
+    bool _drawn;
+    Vector3 _eye, _aim;
+    readonly List<Node3D> _props = new();
     bool _live;
     float _t;
     PoseKind _pose = PoseKind.Idle;
@@ -92,6 +107,24 @@ public partial class Studio : Node3D
                 }
                 break;
             }
+            case "ages":
+                // One family's worth of growing up: the same two people young, and grown at the end.
+                foreach (var (age, who) in new[] { (5, 0), (7, 1), (9, 2), (11, 0), (13, 1), (15, 2), (17, 0), (30, 1) })
+                {
+                    var l = a[who].Clone();
+                    l.SetExtra(Hearth.Core.Sim.Look.YoungLook.YEARS, age);
+                    list.Add(l);
+                }
+                break;
+            case "family":
+                // A pair with a child of school age between them (with --held=baby,, the first has a little one in arms).
+                foreach (var (age, who) in new[] { (30, 0), (8, 2), (33, 1) })
+                {
+                    var l = a[who].Clone();
+                    l.SetExtra(Hearth.Core.Sim.Look.YoungLook.YEARS, age);
+                    list.Add(l);
+                }
+                break;
             case "shoes":
                 foreach (var (shoeStyle, color, bottom) in new[] { ("sneakers", "#f4f1ec", "jeans"), ("boots", "#5a3a22", "skirt"), ("flats", "#c8202c", "trousers"), ("heels", "#1c1a1c", "mini"), ("heels", "#c8202c", "skirt") })
                 {
@@ -137,8 +170,9 @@ public partial class Studio : Node3D
         }
         static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
         args.TryGetValue("shot", out _shot);
+        _shotPath = _shot;
         if (args.TryGetValue("frames", out var frames)) _shotFrames = int.Parse(frames);
-        _live = args.ContainsKey("live");
+        _live = args.TryGetValue("live", out var liveArg) && !liveArg.Contains('@');
         // --sheet=N,STEP: N shots, STEP frames apart (path gets -00, -01...), for a contact sheet of motion.
         if (args.TryGetValue("sheet", out var sheet) && sheet.Split(',') is [var sn, var ss]) { _sheet = int.Parse(sn); _sheetStep = int.Parse(ss); }
         if (args.TryGetValue("speed", out var sp)) _speed = F(sp);
@@ -152,21 +186,36 @@ public partial class Studio : Node3D
         string view = args.TryGetValue("view", out var v) ? v : "front";
         float zoom = args.TryGetValue("zoom", out var z) ? F(z) : 1;
 
-        Backdrop();
+        FigureMesh.NoLods = args.TryGetValue("lods", out var lods) && lods == "off";
+        FigureShade.Off = args.TryGetValue("shades", out var shades) && shades == "off";
+        if (args.TryGetValue("tier", out var tier)) Figure.Shown = int.Parse(tier);
+        Backdrop(args.GetValueOrDefault("light", "studio"));
         HumanAsset.Load();
+        SkinRelief.Wait = true;
         var looks = args.TryGetValue("row", out var row) ? Rows(row) : Row();
         if (args.TryGetValue("only", out var only)) looks = [looks[int.Parse(only)]];
+        // --variants=k:v,k:v;k:v: one figure of the first look per variant, each with its own changes.
+        if (args.TryGetValue("variants", out var variants))
+            looks = variants.Split(';').Select(v => { var l = looks[0].Clone(); Apply(l, v); return l; }).ToList();
         // --emotions=a,b,c: one figure per emotion (the row's looks taken in turn), each wearing that face.
         string[]? emotions = args.TryGetValue("emotions", out var em) ? em.Split(',') : null;
         if (emotions is not null) looks = emotions.Select((_, i) => looks[i % looks.Count].Clone()).ToList();
         if (args.TryGetValue("set", out var set))
             foreach (var look in looks) Apply(look, set);
-        float spacing = view is "heads" or "feet" ? 0.42f : 0.75f;
+        // (years:N on a look draws it at that age.)
+        looks = looks.Select(Growth.AsYoung).ToList();
+        if (args.TryGetValue("age", out var ages)) for (int i = 0; i < looks.Count; i++) { var each = ages.Split(','); looks[i].SetExtra("aged", F(each[i % each.Length])); }
+        float spacing = args.TryGetValue("spacing", out var apart) ? F(apart) : view is "heads" or "feet" ? 0.42f : 0.75f;
         for (int i = 0; i < looks.Count; i++)
         {
-            var p = Person.Build(looks[i]);
+            // (--packed: as people in play are built, their meshes' arrays kept packed.)
+            Person p;
+            if (args.ContainsKey("packed")) using (MeshSource.Packing()) p = Person.Build(looks[i]);
+            else p = Person.Build(looks[i]);
             GD.Print($"figure {i} ({looks[i].Frame}, {looks[i].Hair}) built in {Figure.LastBuild["total"]} ms: {string.Join(", ", Figure.LastBuild)}");
+            if (args.ContainsKey("stages")) foreach (var (piece, count) in p.Figure!.Counts()) GD.Print($"  {piece}: {count}");
             if (args.ContainsKey("stages")) GD.Print("  stages (summed over threads): " + Prof.Report());
+            if (args.ContainsKey("stages")) GD.Print("  so far, " + FigureMesh.Held);
             p.Frozen = !_live;
             p.Phase = phase + i * 0.9f;
             p.Manner = manner;
@@ -175,7 +224,8 @@ public partial class Studio : Node3D
             if (emotion is not null)
             {
                 var ep = emotion.Split(':');
-                p.Mood = Hearth.Anim.FaceMap.For(ep[0], ep.Length > 1 ? F(ep[1]) : 1);
+                // (Also "act-focus", "act-laugh": the faces of what people do, over an easy one.)
+                p.Mood = ep[0].StartsWith("act-") && Hearth.Anim.ActFaces.For(ep[0][4..]) is { } acting ? Hearth.Anim.FaceMap.For("content", 0.3f).Over(acting, 1) : Hearth.Anim.FaceMap.For(ep[0], ep.Length > 1 ? F(ep[1]) : 1);
             }
             p.Talking = p.Speaking = _talk;
             p.Position = new Vector3((i - (looks.Count - 1) / 2f) * spacing, 0, 0);
@@ -183,6 +233,8 @@ public partial class Studio : Node3D
             if (_pose == PoseKind.Sleep) AddChild(Bed(p.Position, p.BedHeight));
             if (args.TryGetValue("ground", out var ground)) AddChild(Uneven(p, ground));
             AddChild(p);
+            // --held=book,plate,groceries: what each figure has in hand, in turn.
+            if (args.TryGetValue("held", out var held)) { var items = held.Split(','); p.HeldOwner = args.GetValueOrDefault("held-owners")?.Split(',') is { } owners ? owners[i % owners.Length] : $"studio-{i}"; p.Held = items[i % items.Length]; }
             p.MoveTo(p.Position.X, _live && _pose == PoseKind.Walk ? -_speed * _shotFrames / 30f : p.Position.Z, 0);
             if (args.TryGetValue("express", out var ex))
                 foreach (var kv in ex.Split(','))
@@ -194,6 +246,13 @@ public partial class Studio : Node3D
             _startX.Add(p.Position.X);
         }
 
+        if (args.TryGetValue("blinks", out var blinks)) Blinks(_people[0], F(blinks));
+        if (args.ContainsKey("stages"))
+        {
+            // What the surfaces take on the card.
+            var face = FacePaint.Paint(_people[0].Figure.Person);
+            GD.Print($"surfaces: a face {face.Bytes / 1024} KB, the patterns everyone shares {Surfaces.SurfaceMaps.Bytes / 1024} KB");
+        }
         _camera = new Camera3D { Name = "Camera", Fov = 30, Current = true };
         AddChild(_camera);
         float width = Math.Max(1, looks.Count) * spacing;
@@ -207,11 +266,65 @@ public partial class Studio : Node3D
         if (view == "feet") { focus = new Vector3(_people.Count > 1 ? 0 : _people[0].Position.X, 0.1f, 0); dist = (0.7f + (_people.Count > 1 ? width * 0.9f : 0)) / zoom; yaw = 0.6f; rise = 0.25f; }
         if (args.TryGetValue("focusy", out var fy)) focus.Y = float.Parse(fy, CultureInfo.InvariantCulture);
         if (args.TryGetValue("yaw", out var yawArg)) yaw = float.Parse(yawArg, System.Globalization.CultureInfo.InvariantCulture);
+        if (args.TryGetValue("rise", out var riseArg)) rise = F(riseArg);
         _camera.Position = focus + new Vector3(MathF.Sin(yaw) * dist, rise * dist, MathF.Cos(yaw) * dist);
         _camera.LookAt(focus, Vector3.Up);
+        _eye = _camera.Position - focus; _aim = focus;
+        if (args.TryGetValue("cols", out var cols)) _cols = int.Parse(cols);
+        if (args.TryGetValue("motion", out var motion))
+        {
+            // (Also "act cook", "do stir", "shot taste": what people do, see MotionScript.Find. With ; between names, for some have commas.)
+            _film = motion.Split(motion.Contains(';') ? ';' : ',').Select(MotionScript.Find).ToList();
+            foreach (var p in _people) p.Frozen = false;
+            NextReel();
+        }
+        // --bed=res://...glb: the first person sits on that bed, lies down in it under its own duvet, and gets up again (with --cols).
+        if (args.TryGetValue("bed", out var bedPath))
+        {
+            var bed = GD.Load<PackedScene>(bedPath).Instantiate<Node3D>();
+            AddChild(bed);
+            _made = MadeBed.Of(bed);
+            GD.Print($"bed: {_made?.Shape}, cover {(_made?.Duvet is { } d ? $"{d.Top:0.00}, {d.Long:0.00} m long" : "none")}");
+            if (_made is null) { GetTree().Quit(1); return; }
+            _film = new() { MotionScript.InBed(_made.Shape, 0, 4) };
+            _people[0].Frozen = false;
+            NextReel();
+        }
+        // --live=KEY:VALUE@TIME: that change of the look, taken while the film runs (a drag in the creator).
+        if (args.TryGetValue("live", out var change) && change.Contains('@')) { _change = change.Split('@')[0]; _changeAt = F(change.Split('@')[1]); _changed = looks[0].Clone(); Apply(_changed, _change); foreach (var p in _people) p.Figure!.WarmLive(); }
+        // --views=NAME:YAW:RISE:DIST:X:Y:Z;...: more stills of the same figures after the first, each from its own place.
+        if (args.TryGetValue("views", out var views))
+            foreach (var spec in views.Split(';'))
+            {
+                var part = spec.Split(':');
+                _views.Enqueue((part[0], part[1..].Select(F).ToArray()));
+            }
     }
 
-    static void Apply(Appearance look, string set)
+    MadeBed? _made;
+    DuvetView? _duvet;
+    string? _change;
+    float _changeAt;
+    Appearance? _changed;
+    readonly Queue<(string Name, float[] At)> _views = new();
+    string? _viewBase;
+
+    /// <summary>Move to the next of --views, a few frames before its still; false when there are no more.</summary>
+    bool NextView()
+    {
+        if (!_views.TryDequeue(out var v)) return false;
+        _viewBase ??= _shotPath!.EndsWith(".png") ? _shotPath[..^4] : _shotPath;
+        var a = v.At;
+        var focus = new Vector3(a[3], a[4], a[5]);
+        _camera.Position = focus + new Vector3(MathF.Sin(a[0]) * a[2], a[1] * a[2], MathF.Cos(a[0]) * a[2]);
+        _camera.LookAt(focus, Vector3.Up);
+        _shot = _shotPath = $"{_viewBase}-{v.Name}.png";
+        _frames = _shotFrames - 4;
+        return true;
+    }
+    string? _shotPath;
+
+    internal static void Apply(Appearance look, string set)
     {
         foreach (var kv in set.Split(','))
         {
@@ -263,6 +376,124 @@ public partial class Studio : Node3D
         return new MeshInstance3D { Name = "Step", Mesh = new BoxMesh { Size = new Vector3(0.3f, v, 0.6f) }, Position = new Vector3(px + 0.15f, v / 2, 0), MaterialOverride = stone };
     }
 
+    /// <summary>The next motion of --motion: its furniture, and its clock at nought.</summary>
+    void NextReel()
+    {
+        foreach (var n in _props) n.QueueFree();
+        _props.Clear();
+        _filmTime = 0; _drawn = false;
+        var m = _film[_reel];
+        void Block(Vector3 size, Vector3 at, Color c)
+        {
+            var n = new MeshInstance3D { Mesh = new BoxMesh { Size = size }, Position = at, MaterialOverride = new StandardMaterial3D { AlbedoColor = c, Roughness = 0.9f } };
+            AddChild(n); _props.Add(n);
+        }
+        for (int i = 0; i < _people.Count; i++)
+        {
+            float x = _startX[i];
+            if (m.Seat is { } seat) Block(new(0.5f, seat, 0.38f), new(x, seat / 2, -0.09f), new Color(0.45f, 0.36f, 0.28f));
+            if (m.Top is > 0.3f and var top) Block(new(0.9f, m.Seat is null ? top : 0.03f, 0.55f), new(x, m.Seat is null ? top / 2 : top - 0.015f, 0.45f), new Color(0.62f, 0.55f, 0.45f));
+            if (m.Bed is { } bed && _made is null) Block(new(0.7f, bed, 2.1f), new(x, bed / 2, -0.1f), new Color(0.86f, 0.84f, 0.8f));
+            if (m.Name == "stairs") for (int k = 0; k < 8; k++) Block(new(0.7f, (k + 1) * 0.17f, 0.29f), new(x, (k + 1) * 0.085f, 0.745f + k * 0.29f), new Color(0.6f, 0.58f, 0.55f));
+        }
+    }
+
+    /// <summary>What the drawn eyelids do over a while: the blink's weight on the body's mesh at each sixtieth of a second, and how far the lid goes at a weight of 1.</summary>
+    static void Blinks(Person p, float seconds)
+    {
+        bool frozen = p.Frozen;
+        p.Frozen = false;
+        int shape = (int)HumanMove.Blink, frames = (int)(seconds * 60), since = 0, held = 0, half = 0;
+        float peak = 0, rest = 1;
+        var gaps = new List<float>(); var lengths = new List<float>(); var peaks = new List<float>(); var first = new List<string>();
+        for (int f = 0; f < frames; f++)
+        {
+            p.Film(1 / 60f, Vector3.Zero, 0);
+            float w = p.Figure!.Body.GetBlendShapeValue(shape);
+            rest = MathF.Min(rest, w);
+            if (w > rest + 0.1f)
+            {
+                if (held++ == 0 && peaks.Count > 0) gaps.Add(since / 60f);
+                peak = MathF.Max(peak, w); if (w > 0.5f) half++;
+                if (peaks.Count == 0) first.Add($"{f / 60f:0.000}s {w:0.00}");
+                since = 0;
+            }
+            else
+            {
+                if (held > 0) { peaks.Add(peak); lengths.Add(held / 60f); held = 0; peak = 0; }
+                since++;
+            }
+        }
+        float far = 0;
+        foreach (var v in p.Figure!.Body.Mesh.SurfaceGetBlendShapeArrays(0)[shape][(int)Mesh.ArrayType.Vertex].AsVector3Array()) far = MathF.Max(far, v.Length());
+        GD.Print($"blinks: {peaks.Count} in {seconds:0} s ({peaks.Count * 60 / seconds:0.0} a minute); resting weight {rest:0.00}, peak {(peaks.Count > 0 ? peaks.Average() : 0):0.00} (least {(peaks.Count > 0 ? peaks.Min() : 0):0.00}); "
+            + $"lasting {(lengths.Count > 0 ? lengths.Average() * 1000 : 0):0} ms; {(gaps.Count > 0 ? gaps.Min() : 0):0.0} to {(gaps.Count > 0 ? gaps.Max() : 0):0.0} s between; more than half shut {100f * half / frames:0.0}% of the time; the lid moves {far * 1000:0.0} mm at a weight of 1");
+        GD.Print("  the first: " + string.Join(", ", first));
+        p.Frozen = frozen;
+    }
+
+    /// <summary>One frame of --motion, sixty to the second whatever the machine does; a picture when its time has come.</summary>
+    int _waited;
+    void Film()
+    {
+        var m = _film[_reel];
+        float from = m.From, to = m.To, due = from + (to - from) * (_pictures.Count - _reel * _cols) / Math.Max(1, _cols - 1);
+        // (A picture shows what the frame before it set; a reel's first is given two more, for it could still be the frame from before the film.)
+        if (_drawn && _pictures.Count == _reel * _cols && ++_waited < 3) return;
+        _waited = 0;
+        if (_drawn && GetViewport().GetTexture()?.GetImage() is { } image)
+        {
+            image.Resize(image.GetWidth() / 2, image.GetHeight() / 2, Image.Interpolation.Lanczos);
+            int side = Math.Min(image.GetWidth(), image.GetHeight() * 3 / 4);
+            _pictures.Add(image.GetRegion(new Rect2I((image.GetWidth() - side) / 2, 0, side, image.GetHeight())));
+            _drawn = false;
+            if (_pictures.Count == (_reel + 1) * _cols)
+            {
+                if (++_reel == _film.Count) { Splice(); return; }
+                NextReel(); return;
+            }
+            due = from + (to - from) * (_pictures.Count - _reel * _cols) / Math.Max(1, _cols - 1);
+        }
+        while (!_drawn)
+        {
+            foreach (var p in _people)
+            {
+                var q = p.Puppet;
+                q.SeatHeight = m.Seat ?? 0.46f; q.BedHeight = m.Bed ?? 0.5f; q.Ground = m.Ground ?? ((_, _) => 0);
+                m.Drive(q, _filmTime);
+                p.Film(1 / 60f, m.Wind, _startX[_people.IndexOf(p)]);
+            }
+            if (_made?.Duvet is not null && (_duvet is not null || _people[0].Kind == PoseKind.Sleep))
+            {
+                if (_duvet is null) AddChild(_duvet = new DuvetView(_made, _people[0], false));
+                if (IsInstanceValid(_duvet) && !_duvet.IsQueuedForDeletion() && !_duvet.Step(_people[0], _people[0].Kind == PoseKind.Sleep, 1 / 60f, _people[0].Kind == PoseKind.Sit)) _duvet.Release();
+            }
+            if (_changed is not null && _filmTime >= _changeAt)
+            {
+                // (Its ends are shaped on a worker: asked again until they are there.)
+                var took = _people[0].Edit(_changed);
+                if (took == Figure.Edited.Waiting) { System.Threading.Thread.Sleep(20); }
+                else { GD.Print($"live change {_change} at {_filmTime:0.00}: {took}"); _changed = null; }
+            }
+            _drawn = _filmTime + 1e-4f >= due;
+            _filmTime += 1 / 60f;
+        }
+        var at = _people[0].GlobalPosition;
+        var move = new Vector3(0, m.Ground is null ? 0 : at.Y, at.Z);
+        _camera.Position = _aim + move + _eye;
+        _camera.LookAt(_aim + move, Vector3.Up);
+    }
+
+    void Splice()
+    {
+        int w = _pictures[0].GetWidth(), h = _pictures[0].GetHeight();
+        var sheet = Image.CreateEmpty(w * _cols, h * _film.Count, false, _pictures[0].GetFormat());
+        for (int i = 0; i < _pictures.Count; i++) sheet.BlitRect(_pictures[i], new Rect2I(0, 0, w, h), new Vector2I(i % _cols * w, i / _cols * h));
+        if (_shot is not null) { sheet.SavePng(_shot); GD.Print($"saved {_shot}"); }
+        _film.Clear(); _shot = null;
+        GetTree().Quit(0);
+    }
+
     static Node3D Bench(Vector3 at, float height)
     {
         var bench = new MeshInstance3D
@@ -274,7 +505,7 @@ public partial class Studio : Node3D
         return bench;
     }
 
-    void Backdrop()
+    void Backdrop(string light)
     {
         var env = new Godot.Environment
         {
@@ -296,6 +527,14 @@ public partial class Studio : Node3D
         var fill = new DirectionalLight3D { Name = "Fill", LightEnergy = 0.6f, LightColor = new Color(0.8f, 0.86f, 1f) };
         fill.RotationDegrees = new Vector3(-15, -130, 0);
         AddChild(fill);
+        if (light == "sun") { key.LightEnergy = 3.4f; key.RotationDegrees = new Vector3(-52, 50, 0); fill.Visible = false; env.AmbientLightColor = new Color(0.55f, 0.66f, 0.85f); }
+        if (light == "shade") { key.Visible = fill.Visible = false; env.AmbientLightColor = new Color(0.68f, 0.78f, 0.92f); env.AmbientLightEnergy = 1.1f; }
+        if (light == "lamp")
+        {
+            key.Visible = fill.Visible = false;
+            env.BackgroundColor = new Color(0.07f, 0.065f, 0.06f); env.AmbientLightColor = new Color(0.5f, 0.42f, 0.36f); env.AmbientLightEnergy = 0.18f;
+            AddChild(new OmniLight3D { Name = "Lamp", Position = new Vector3(1.1f, 1.95f, 1.5f), LightColor = new Color(1, 0.78f, 0.52f), LightEnergy = 3, OmniRange = 7, LightSize = 0.12f, ShadowEnabled = true });
+        }
         var floor = new MeshInstance3D
         {
             Name = "Floor", Mesh = new PlaneMesh { Size = new Vector2(30, 30) },
@@ -307,6 +546,7 @@ public partial class Studio : Node3D
     public override void _Process(double delta)
     {
         _t += (float)delta;
+        if (_film.Count > 0) { if (++_frames > 3) Film(); return; }
         if (_live)
             foreach (var p in _people)
             {
@@ -366,6 +606,7 @@ public partial class Studio : Node3D
             if (err == Error.Ok) GD.Print($"saved {path}");
             else { GD.PrintErr($"could not save {path}: {err}"); code = 1; }
         }
+        if (code == 0 && NextView()) return;
         GetTree().Quit(code);
     }
 }

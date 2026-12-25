@@ -20,8 +20,7 @@ public sealed class Animator
 {
     public readonly record struct State(PoseKind Kind, int Variant);
 
-    readonly Figure _fig;
-    Posing P => _fig.Posing;
+    readonly Posing P;
     public readonly Mixer<State> Mix;
     public readonly OneShots Shots = new();
     readonly PoseDelta _d = new(), _layer = new();
@@ -43,6 +42,8 @@ public sealed class Animator
     public bool Talking, Speaking, Eating;
     /// <summary>The idle's own manner (a weight shift, a hand on the hip...): the variant it rests in.</summary>
     public int Manner;
+    /// <summary>What they are at, played on the body.</summary>
+    public readonly ActPlayer Acts;
     /// <summary>What the head turns toward: yaw and pitch from the body's forward (radians), or null.</summary>
     public (float Yaw, float Pitch)? Look;
     /// <summary>The look as it is drawn now (yaw, pitch), for the eyes to lead it.</summary>
@@ -52,12 +53,14 @@ public sealed class Animator
     /// <summary>A foot strikes the ground (1 left, -1 right) while walking.</summary>
     public event Action<int>? Footfall;
 
-    public Animator(Figure fig, int seed)
+    public Animator(Posing posing, BodyPlan plan, int seed)
     {
-        _fig = fig;
+        P = posing;
         _rng = new Random(seed);
-        var j = fig.Plan.Joints;
-        float s = fig.Plan.Marks.Scale;
+        Acts = new ActPlayer(seed ^ 0x5ac7);
+        _turn = Apply;
+        var j = plan.Joints;
+        float s = plan.Marks.Scale;
         _thigh = (j[Bone.ShinL] - j[Bone.LegL]).Length() * s;
         _shank = (j[Bone.FootL] - j[Bone.ShinL]).Length() * s;
         _idleOffset = (float)_rng.NextDouble();
@@ -69,23 +72,31 @@ public sealed class Animator
     public (float Length, float Left, float Right) GaitAt(float speed)
     {
         int key = (int)MathF.Round(Math.Clamp(speed, 0.2f, 6) * 20);
-        if (_gaits.TryGetValue(key, out var g)) return g;
-        float v = key / 20f;
+        return _gaits.TryGetValue(key, out var g) ? g : _gaits[key] = Measure(key / 20f);
+    }
+
+    // (Apart from GaitAt: a method with a lambda allocates on every call, used or not.)
+    (float Length, float Left, float Right) Measure(float v)
+    {
+        var d = new PoseDelta();
         var legs = Gait.LegsOf(t =>
         {
-            var d = new PoseDelta();
+            d.Clear();
             Clips.Locomotion.Sample(v, t, d);
             return d;
         });
         float length = Gait.CycleLength(legs, _thigh, _shank);
         var (l, r) = Gait.Strikes(legs, _thigh, _shank);
-        return _gaits[key] = (length, l, r);
+        return (length, l, r);
     }
 
     /// <summary>Change the base state (an idle picks up its manner); the crossfade lasts <paramref name="seconds"/>.</summary>
     public void Play(PoseKind kind, float seconds)
     {
         if (kind == _kind && Mix.Current.Kind == kind) return;
+        bool upright = kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk;
+        if (seconds > 0 && kind == PoseKind.Sit && _kind is (PoseKind.Idle or PoseKind.Walk or PoseKind.Talk)) Begin(Clips.SitDown, seconds, 1 - Seated);
+        else if (seconds > 0 && upright && _kind == PoseKind.Sit) Begin(Clips.StandUp, seconds, Seated);
         _kind = kind;
         if (kind == PoseKind.Idle) _variant = Manner;
         // A gesture made standing does not carry into a walk or a bed.
@@ -94,6 +105,17 @@ public sealed class Animator
     }
 
     public PoseKind Kind => _kind;
+
+    /// <summary>How much of a seated or lying pose is still in the mix.</summary>
+    public float Seated
+    {
+        get
+        {
+            float w = 0;
+            foreach (var e in Mix.Entries) if (e.State.Kind is PoseKind.Sit or PoseKind.Sleep or PoseKind.Lie) w += e.Weight;
+            return w;
+        }
+    }
 
     /// <summary>
     /// Pose the figure for this frame: advance the clocks by <paramref name="dt"/> (0 holds a still),
@@ -117,6 +139,9 @@ public sealed class Animator
             }
         }
         _exertion += (Math.Clamp((speed - 0.5f) / 3f, 0, 1) - _exertion) * MathF.Min(1, dt * (speed > 0.5f ? 0.15f : 0.05f));
+        // (An act waits until the body has stopped and settled at it.)
+        bool there = !Hold && walkW < 0.05f && _kind is not (PoseKind.Walk or PoseKind.Sleep or PoseKind.Lie) && Mix.Current.Kind != PoseKind.Walk && (_kind == PoseKind.Sit) == (Seated > 0.5f);
+        Acts.Step(dt, Shots, there, Talking);
         Behave(dt);
 
         // The base: every state still in the mix, posed and blended by its weight.
@@ -141,14 +166,24 @@ public sealed class Animator
 
         // The layers over it.
         _layer.Clear();
-        Transitions(_layer);
+        Transitions(_layer, Hold ? 0 : dt);
         bool lying = _kind is PoseKind.Sleep or PoseKind.Lie;
         if (!lying || Shots.Busy) Shots.Sample(_layer);
         if (!Hold) _breath += dt * (lying ? 0.2f : 0.24f + 0.3f * _exertion);
         Clips.Breathe(_layer, _breath, lying ? 1.8f : (Speaking ? 0.7f : 1) * (1 + 1.6f * _exertion));
         if (!lying) Posture(_layer);
         Looking(_layer, dt, lying);
-        Apply(_layer);
+        P.StandUpTo(_layer);
+        P.Over(_layer, !lying, _turn);
+        for (int i = 0; i < 2; i++)
+        {
+            int side = i == 0 ? 1 : -1;
+            P.HandTo(side, HandPlace.Neck, _layer.Neck[i], _layer[i == 0 ? Rig.HandL : Rig.HandR, 0]);
+            P.HandTo(side, HandPlace.Heart, _layer.Heart[i], 0);
+            P.HandTo(side, HandPlace.Mouth, _layer.Mouth[i], 0);
+        }
+        P.CarryProp();
+        P.Reach(_layer.Aims);
     }
 
     void EvalState(State s, float time, float speed, float seat)
@@ -182,9 +217,12 @@ public sealed class Animator
                 Clips.Idle.Sample(time / Clips.Idle.Seconds + _idleOffset, _d);
                 break;
         }
-        Apply(_d);
+        // (Standing, the body sways over feet that stay where they are.)
+        P.Over(_d, s.Kind is PoseKind.Idle or PoseKind.Talk or PoseKind.Work, _turn);
         if (s.Kind == PoseKind.Sit) P.Seat(seat);
     }
+
+    readonly Action<PoseDelta> _turn;
 
     /// <summary>Turn each bone by its offset about its parent's axes (YXZ), and move the hips.</summary>
     void Apply(PoseDelta d)
@@ -198,19 +236,28 @@ public sealed class Animator
         P.HipsPos += new Vector3(d.Hx, d.Hy, d.Hz);
     }
 
-    /// <summary>Sitting down or standing up while the seat's weight crosses over.</summary>
-    void Transitions(PoseDelta into)
+    /// <summary>The lean of sitting down or standing up, on a clock of its own: the crossfade under it may be cut short or have three poses in it.</summary>
+    struct Lean { public Clip? Clip; public float Time, Seconds, Weight, Leaving; }
+    readonly Lean[] _leans = new Lean[2];
+
+    void Begin(Clip clip, float seconds, float weight)
     {
-        if (Mix.Settled) return;
-        float sit = 0, upright = 0;
-        foreach (var e in Mix.Entries)
+        // (One going the other way fades out under it.)
+        if (_leans[0].Clip is not null) { _leans[1] = _leans[0]; _leans[1].Leaving = 1; }
+        _leans[0] = new Lean { Clip = clip, Seconds = MathF.Max(0.5f, seconds), Weight = weight, Leaving = -1 };
+    }
+
+    void Transitions(PoseDelta into, float dt)
+    {
+        for (int i = 0; i < _leans.Length; i++)
         {
-            if (e.State.Kind == PoseKind.Sit) sit += e.Weight;
-            else if (e.State.Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk) upright += e.Weight;
+            ref var l = ref _leans[i];
+            if (l.Clip is null) continue;
+            l.Time += dt;
+            if (l.Leaving >= 0) l.Leaving -= dt / 0.2f;
+            if (l.Time >= l.Seconds || (l.Leaving < 0 && i == 1)) { l = default; continue; }
+            l.Clip.Sample(l.Time / l.Seconds, into, l.Weight * (l.Leaving < 0 ? 1 : Mixer<State>.Smooth(l.Leaving)));
         }
-        if (sit <= 0 || upright <= 0) return;
-        if (_kind == PoseKind.Sit) Clips.SitDown.Sample(sit, into);
-        else Clips.StandUp.Sample(1 - sit, into);
     }
 
     /// <summary>Slumped or upright, the head down or up: the mood carried in the body.</summary>
@@ -258,7 +305,7 @@ public sealed class Animator
         _nextShot -= dt * MathF.Max(0.4f, Mood.Energy);
         _nextShift -= dt;
         double roll = _rng.NextDouble();
-        if (_kind == PoseKind.Idle && !Talking && _nextShift <= 0 && Mix.Settled)
+        if (_kind == PoseKind.Idle && !Talking && !Acts.Busy && _nextShift <= 0 && Mix.Settled)
         {
             // Shift the weight to the other leg (and back, later).
             _nextShift = 7 + (float)_rng.NextDouble() * 9;
@@ -267,6 +314,7 @@ public sealed class Animator
             Mix.Play(new State(PoseKind.Idle, other), 1.3f);
         }
         if (_nextShot > 0 || Shots.Busy) return;
+        if (Acts.Busy || (Acts.Leads && !Talking)) { _nextShot = 1; return; }
         float energy = Math.Clamp(Mood.Energy, 0.4f, 1.5f);
         switch (_kind)
         {

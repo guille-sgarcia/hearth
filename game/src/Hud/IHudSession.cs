@@ -32,13 +32,16 @@ public interface IHudSession
 
     /// <summary>A line for the player: sim notices (<c>Actions.TakeNotices</c>), refused uses, save results.</summary>
     event Action<string>? Notice;
+
+    /// <summary>A small line to show over someone (<see cref="Feedback"/>), already merged and paced.</summary>
+    event Action<Pop>? Popped;
 }
 
 /// <summary>A command from the HUD. <see cref="Kind"/> is the name main.ts and the sim worker use.</summary>
 public abstract record HudCommand(string Kind)
 {
     /// <summary>True for the commands <see cref="HudSimCommands.Apply"/> runs on the world; the rest are the view's or the app's.</summary>
-    public bool IsSim => this is not (Follow or Floor or Walls or MakeOver or Save or Load or Build);
+    public bool IsSim => this is not (Follow or Floor or Walls or MakeOver or Save or Load or Menu or Build or Look or Focus);
 
     /// <summary>Sim minutes per real second (<c>Time.PACE_SCALE</c>; 0 holds the day).</summary>
     public sealed record Pace(double Scale) : HudCommand("pace");
@@ -51,6 +54,10 @@ public abstract record HudCommand(string Kind)
     public sealed record Stairs(string AgentId, string StairId) : HudCommand("stairs");
     public sealed record Walk(string AgentId, double X, double Z, double Story) : HudCommand("walk");
     public sealed record Social(string AgentId, string TargetId, string OfferId) : HudCommand("social");
+    /// <summary>Move a waiting use one place up the list.</summary>
+    public sealed record Raise(string AgentId, int Index) : HudCommand("raise");
+    /// <summary>Set a household member's autonomy: "full", "low" or "off" (null: the next one round).</summary>
+    public sealed record Autonomy(string AgentId, string? Level) : HudCommand("autonomy");
     /// <summary>Change into an occasion's outfit now (<c>LookSlots.OCCASIONS</c>).</summary>
     /// <summary>Pin a want so it stays (and counts double when met), or unpin it.</summary>
     public sealed record PinWant(string AgentId, string WantId) : HudCommand("pinWant");
@@ -63,15 +70,41 @@ public abstract record HudCommand(string Kind)
     /// <summary>"simple" (one purse) or "tracked" (paid at the workplace).</summary>
     public sealed record Money(string Mode) : HudCommand("money");
     public sealed record Save() : HudCommand("save");
+    /// <summary>Hold the day and open the pause menu.</summary>
+    public sealed record Menu() : HudCommand("menu");
     public sealed record Load() : HudCommand("load");
+    /// <summary>Take up a long-term goal (null: put the present one down).</summary>
+    public sealed record Goal(string AgentId, string? Key) : HudCommand("goal");
+    /// <summary>Ask people round to the played person's home.</summary>
+    public sealed record Host(string AgentId) : HudCommand("host");
+    /// <summary>Something the first-day guide asks for that only the view sees was done ("look", "needs", "build").</summary>
+    public sealed record Buy(string AgentId, string What, string Target) : HudCommand("buy");
+    /// <summary>The player did a thing the first day's guide asks for.</summary>
+    public sealed record Tried(string Step) : HudCommand("tried");
+    /// <summary>Put the first-day guide away for good.</summary>
+    public sealed record EndGuide() : HudCommand("endGuide");
+    /// <summary>Turn the camera to a place (an alert's person).</summary>
+    public sealed record Look(double X, double Z, double Story) : HudCommand("look");
     /// <summary>Camera follows the controlled person.</summary>
     public sealed record Follow(bool On) : HudCommand("follow");
     /// <summary>Look at the ground floor (0) or the upper floor (1).</summary>
     public sealed record Floor(int Story) : HudCommand("floor");
+    /// <summary>The camera goes to someone and stays with them until it is sent elsewhere (a journal entry pressed).</summary>
+    public sealed record Focus(string AgentId) : HudCommand("focus");
     /// <summary>"cut", "down" or "up".</summary>
     public sealed record Walls(string Mode) : HudCommand("walls");
     /// <summary>Open the person creator on a member (null: the controlled person).</summary>
     public sealed record MakeOver(string? AgentId) : HudCommand("makeOver");
     /// <summary>Open build mode on the household's house (main.ts's B key).</summary>
     public sealed record Build() : HudCommand("build");
+    /// <summary>Answer a partner who would like a child: "pregnancy", "adoption", "later" or "no" (core/Sim/Family/Expect).</summary>
+    public sealed record ChildReply(string Answer) : HudCommand("childReply");
+    /// <summary>Give a child of the household another first name.</summary>
+    public sealed record NameChild(string ChildId, string Name) : HudCommand("nameChild");
+    /// <summary>How long a life is: "short", "normal", "long" or "off".</summary>
+    public sealed record Span(string Length) : HudCommand("span");
+    /// <summary>Anything of the work panel's (WorkCapture.Apply): an answer at work, a way to go about it, a sale, a lesson.</summary>
+    public sealed record Work(string AgentId, string What, string Target) : HudCommand("work");
+    /// <summary>Send someone young off to school.</summary>
+    public sealed record ToSchool(string AgentId) : HudCommand("toSchool");
 }

@@ -5,7 +5,8 @@ namespace Hearth.Core.Sim;
 /// Maple, Cedar, Willow, Moss and Orchard); it is the parity world the golden snapshots replay, so it
 /// keeps the base sim's compressed day. <see cref="CreateLane"/> is that same world with the town's
 /// daily rhythm on (night sleep to a wake time, meals at their hours) and the beds and sinks the four
-/// newer houses were missing (<see cref="Furnish"/>). Nobody is added here.
+/// newer houses were missing (<see cref="Furnish"/>), something to enjoy in each (<see cref="Furnish.Enjoy"/>), and with Ash House's bathroom walled in
+/// (<see cref="TownState.AshBath"/>). Nobody is added here.
 /// </summary>
 public static partial class Worlds
 {
@@ -14,7 +15,12 @@ public static partial class Worlds
     {
         var world = CreateWorld(seed);
         Furnish.Ensure(world);
-        Town.Ensure(world).Rhythm = true;
+        Furnish.Enjoy(world);
+        var town = Town.Ensure(world);
+        town.Rhythm = true;
+        town.AshBath = true;
+        town.Costs = true;
+        BuildLife.SettleBath(world);
         return world;
     }
 

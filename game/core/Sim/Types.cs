@@ -99,6 +99,8 @@ public sealed class Memory : JsObject
     /// <summary>Second-hand: who told it, and the memory it came from.</summary>
     public string? Heard { get; set; }
     public string? From { get; set; }
+    /// <summary>Second-hand: the kind the teller's own memory had ("saw_row"), so what the lane says of someone can be read back (null on old saves).</summary>
+    public string? Told { get; set; }
     /// <summary>Weight lost per sim minute; notable memories fade slower than the journal's 0.035.</summary>
     public double? Fade { get; set; }
 
@@ -402,6 +404,9 @@ public sealed class SimObject : JsObject
     double? _story;
     public bool? Unreachable { get => _unreachable; set { if (value != null) JsJson.NoteKey(this, "unreachable"); _unreachable = value; } }
     bool? _unreachable;
+    /// <summary>The way whoever sits on it faces, where that is not toward its use point (a home chair got onto from the side).</summary>
+    public double? Front { get => _front; set { if (value != null) JsJson.NoteKey(this, "front"); _front = value; } }
+    double? _front;
 
     public SimObject Copy()
     {
@@ -503,6 +508,8 @@ public sealed class World : JsObject
     public bool LifeOff { get; set; }
     /// <summary>The street's own life (Town): calendar, happenings and notices. Null on a save from before it.</summary>
     public TownState? Town { get; set; }
+    /// <summary>The creator's saved looks (the library's JSON text), kept in the save slot as well as on disk. Null on a save from before it.</summary>
+    public string? Looks { get; set; }
     /// <summary>Camera on the ground plane. Not stored.</summary>
     [JsonIgnore]
     public Watch? Watch { get; set; }
@@ -606,6 +613,8 @@ public sealed class Conversation : JsObject
     public string StartedBy { get; set; } = "";
     public string FocusId { get; set; } = "";
     public List<TalkSlot> Slots { get; set; } = new();
+    /// <summary>What is being said now (core/Sim/Live/Chatter): topic, speaker and reactions. Null without a life, and on old saves.</summary>
+    public ChatState? Chat { get; set; }
 }
 
 public sealed class SocialMark : JsObject
@@ -635,6 +644,19 @@ public sealed class Society : JsObject
     public List<SocialMark> Marks { get; set; } = new();
     public List<GatheringMark> Gatherings { get; set; } = new();
     public double NextId { get; set; }
+    /// <summary>What the last full <see cref="SocialModel.EnsureSociety"/> worked out; never saved.</summary>
+    internal SocietyIndex? Index;
+}
+
+/// <summary>The society's rows by pair, good while the same people and rows are in it.</summary>
+internal sealed class SocietyIndex
+{
+    public required List<DirectedFeelings> Feelings;
+    public required int Count;
+    public required string[] AgentIds;
+    public required HashSet<string> Ids;
+    public required Dictionary<(string, string), DirectedFeelings> Rows;
+    public required List<(DirectedFeelings, DirectedFeelings, int, int)> Pairs;
 }
 
 // ---- duties.ts types

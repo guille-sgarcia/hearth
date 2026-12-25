@@ -40,10 +40,11 @@ public static class HudCapture
             : Aging.StageLabel(string.IsNullOrEmpty(player.LifeStage) ? Aging.LifeStageOf(Aging.YearsOf(player)) : player.LifeStage);
         var lane = world.Neighborhood != null ? $"{stage} · {BlockLife.BlockToneLabel(world.Neighborhood.Bustle)}" : stage;
 
-        var ownJob = Jobs.JobFor(player.Id);
+        var ownJob = Careers.JobNow(world, player.Id);
         var ownDuty = ownJob != null ? Duties.DutyViewOf(world, ownJob.WorkplaceId) : null;
         var picked = ownDuty?.Choices.FirstOrDefault((c) => c.Id == ownDuty.Choice);
-        var jobLine = ownDuty == null ? "" : picked != null ? $"{ownDuty.Name} · {picked.Label}" : $"{ownDuty.Name} · choose the shift";
+        var post = ownJob != null && Careers.On(world) ? Careers.StepAt(ownJob.CareerId, Life.JobStep(world, player.Id))?.Title ?? ownDuty?.Name : ownDuty?.Name;
+        var jobLine = ownDuty == null ? "" : picked != null ? $"{post} · {picked.Label}" : $"{post} · choose the shift";
 
         var (householdName, marks) = HouseholdMarks(world, player.Id);
         var home = world.Households.FirstOrDefault((h) => h.Id == player.HouseholdId);
@@ -51,7 +52,7 @@ public static class HudCapture
         var cadence = HomeHousing.RentPeriodLabel(world.Economy?.RentPeriodSimSeconds ?? 0);
         var rent = home != null ? HomeHousing.RentMarks(home.HomeChunkId) : 0;
         var billed = world.Economy?.Households.FirstOrDefault((h) => h.Id == home?.Id)?.WeeklyRentMarks ?? rent;
-        var price = home != null ? HomeHousing.PurchaseMarks(home.HomeChunkId) : 0;
+        var price = home != null ? HomeHousing.PriceOf(world, home.HomeChunkId) : 0;
         var due = home != null ? HomeHousing.RentNote(world, home.Id) : "";
         var other = world.Households.FirstOrDefault((h) => h.Id != player.HouseholdId);
 
@@ -91,7 +92,8 @@ public static class HudCapture
             PurseLabel = owned ? $"{householdName} · owns" : $"{householdName} · rents {Num(billed)} {cadence}",
             RentNote = due,
             Owned = owned,
-            TenureLabel = owned ? $"Rent · {Num(rent)} {cadence}" : $"Buy · {Num(price)}",
+            Rent = owned ? 0 : billed,
+            TenureLabel = owned ? HomePurse.Costs(world) ? $"Sell · {Num(HomeHousing.SaleOf(world, home!.HomeChunkId))}" : $"Rent · {Num(rent)} {cadence}" : $"Buy · {Num(price)}",
             SwitchLabel = other != null ? $"Play {StripHouse(other.Name)}" : "",
             SwitchHomeId = other?.Id,
             MoneyMode = Jobs.MoneyModeOf(world),
@@ -104,6 +106,12 @@ public static class HudCapture
             LaneLine = lane,
             Bonds = bonds,
             Life = LifeOf(world, player),
+            Aims = AimsOf(world, player, memberIds),
+            Hosting = LifeGoals.Hosting(world, player) is { } party ? $"{party.Title} · {(party.State == "on" ? "on now" : Happenings.When(world, party))}" : "",
+            HostCost = LifeGoals.HostCost(world),
+            Alerts = Attention.For(world),
+            Guide = world.Life?.Guide is { } guide ? new HudGuide(Guide.STEPS.Select((step) => (step, guide.Done.Contains(step.Id))).ToList()) : null,
+            Purse = world.LifeOff ? null : new HudPurse(HomePurse.EarnedToday(world, player.HouseholdId), HomePurse.CostsOf(world, player.HouseholdId), HomePurse.Offers(world, player), HomePurse.Extras(world, player)),
             Members = members,
             Homes = homes,
             Prompt = PromptFor(world, player),
@@ -111,6 +119,10 @@ public static class HudCapture
             DutyHere = here,
             Queue = QueueOf(world, player),
             Card = cardTarget != null ? CardFor(world, player, cardTarget) : null,
+            Talks = TalksNear(world, player),
+            Journal = JournalCapture.Of(world),
+            Family = FamilyCapture.Of(world, player),
+            Work = WorkCapture.Of(world, player),
         };
     }
 
@@ -122,13 +134,13 @@ public static class HudCapture
         var feeling = life.Feeling ?? player.Emotion;
         var name = feeling?.Name ?? "content";
         var years = Aging.YearsOf(player);
-        var perDay = world.AgeYearsPerDay > 0 ? world.AgeYearsPerDay : 0;
         var whole = Math.Floor(years);
         var age = $"{(long)whole}";
-        if (perDay > 0)
+        // (The lane's calendar runs at the pace of the stage, so the next one worth a party is told, not every year.)
+        if (Lifespan.NextBirthday(world, years) is { } next)
         {
-            var days = (whole + 1 - years) / perDay;
-            age += days < 1 ? " · birthday today" : days < 1.5 ? " · birthday tomorrow" : $" · birthday in {Math.Ceiling(days)} days";
+            var when = next.Days < 1 ? "today" : next.Days < 1.5 ? "tomorrow" : $"in {Math.Ceiling(next.Days)} days";
+            age += next.Years > whole + 1 ? $" · turns {next.Years:0} {when}" : $" · birthday {when}";
         }
         return new HudLife
         {
@@ -137,12 +149,43 @@ public static class HudCapture
             Strength = feeling?.Strength ?? 0,
             Mood = Math.Round(life.Mood),
             Causes = life.Shown.Where((m) => Math.Abs(m.Value) >= 1).Take(4).Select((m) => new HudCause(Moods.Line(m), m.Value, m.Source)).ToList(),
+            AllCauses = life.Shown.Where((m) => Math.Abs(m.Value) >= 1).Take(12).Select((m) => new HudCause(Moods.Line(m), m.Value, m.Source)).ToList(),
             Wants = life.Wants.Select((w) => new HudWant(w.Id, w.Label, w.Pinned)).ToList(),
             Fears = life.Fears.Select(Life.FearLabel).ToList(),
             Stage = LifeStages.Label(LifeStages.StageOf(player)),
             Age = age,
             Met = life.Met,
+            Standing = JournalCapture.StandingOf(world, player.Id),
         };
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Agent, Suggested> SUGGESTED = new();
+    sealed class Suggested { public double At = -1; public string? Now; public List<GoalOffer> Offers = new(); }
+
+    /// <summary>The household's goals; the goals on offer are worked out again once a sim minute, or when one is taken up.</summary>
+    static List<HudAim> AimsOf(World world, Agent player, List<string> memberIds)
+    {
+        var list = new List<HudAim>();
+        if (world.LifeOff) return list;
+        foreach (var id in memberIds.OrderBy((id) => id == player.Id ? 0 : 1))
+        {
+            var agent = world.Agents.FirstOrDefault((a) => a.Id == id);
+            if (agent?.Life == null) continue;
+            var key = LifeGoals.Current(agent) ?? "";
+            var offers = SUGGESTED.GetValue(agent, (_) => new Suggested());
+            var minute = Math.Floor(Life.Now(world));
+            if (offers.At != minute || offers.Now != key)
+            {
+                offers.At = minute;
+                offers.Now = key;
+                offers.Offers = LifeGoals.Suggest(world, agent);
+            }
+            list.Add(new HudAim(agent.Id, FirstName(agent.Name), key, key.Length > 0 ? LifeGoals.TitleOf(world, agent, key) : "",
+                key.Length > 0 ? LifeGoals.StepsOf(world, agent, key) : new List<StepStand>(),
+                agent.Life.Goals?.Perks.Select(Perks.Def).Where((perk) => perk != null).Select((perk) => perk!).ToList() ?? new List<PerkDef>(),
+                offers.Offers, agent.Life.Goals?.Held.Count((held) => held.Finished != null) ?? 0));
+        }
+        return list;
     }
 
     public static string EmotionLabel(string emotion) => emotion.Length > 0 ? char.ToUpperInvariant(emotion[0]) + emotion[1..] : "Content";
@@ -152,12 +195,16 @@ public static class HudCapture
     {
         var lines = new List<string>();
         if (player.Life == null || world.LifeOff) return lines;
+        if (Family.Line(world, person.Id, player.Id) is { Length: > 0 } kin) lines.Add(kin);
         var stage = Life.PairLabel(world, player.Id, person.Id);
         var feeling = person.Life?.Feeling?.Name;
         var head = new List<string>();
         if (stage.Length > 0) head.Add(stage);
         if (feeling != null) head.Add($"seems {feeling}");
         if (head.Count > 0) lines.Add(string.Join(" · ", head));
+        // Live mode: what they chose to do last, and the two reasons that weighed most.
+        if (person.Role != "player" && !string.IsNullOrEmpty(person.Life?.WhyWhat) && !string.IsNullOrEmpty(person.Life.Why))
+            lines.Add($"{person.Life.WhyWhat} — {person.Life.Why}");
         var notable = player.Memory
             .Where((m) => m.Notable && m.About == person.Id && (m.Weight ?? 0) > 0.05)
             .OrderByDescending((m) => Math.Abs(m.Slant ?? 0) * (m.Weight ?? 0))
@@ -169,6 +216,41 @@ public static class HudCapture
             lines.Add($"{mark} {memory.Text}");
         }
         return lines;
+    }
+
+    /// <summary>How long a line of conversation stays over a head, in sim minutes.</summary>
+    public const double TALK_SHOWN = 2.6;
+    const double TALK_REACH = 24;
+
+    /// <summary>Fresh lines of conversation near the played person (nearest groups first, at most six).</summary>
+    public static List<HudTalk> TalksNear(World world, Agent player)
+    {
+        var talks = new List<HudTalk>();
+        if (world.LifeOff || world.Society == null) return talks;
+        var now = Life.Now(world);
+        var groups = world.Society.Groups
+            .Where((g) => g.Chat is { } c && c.Topic.Length > 0 && now - c.At <= TALK_SHOWN)
+            .Select((g) =>
+            {
+                var speaker = world.Agents.FirstOrDefault((a) => a.Id == g.Chat!.SpeakerId);
+                var d = speaker != null ? Hypot(speaker.X - player.X, speaker.Z - player.Z) : double.MaxValue;
+                return (Group: g, Distance: d);
+            })
+            .Where((p) => p.Distance <= TALK_REACH)
+            .OrderBy((p) => p.Distance).ThenBy((p) => p.Group.Id, StringComparer.Ordinal)
+            .Take(6);
+        foreach (var (group, _) in groups)
+        {
+            foreach (var id in group.MemberIds)
+            {
+                var agent = world.Agents.FirstOrDefault((a) => a.Id == id);
+                if (agent == null) continue;
+                if (Chatter.ViewOf(world, agent) is not { } view) continue;
+                var y = ((agent.Story ?? 0) > 0 ? 2.8 : 0) + (SocialModel.PostureOf(agent) is "sit" or "eat" ? 1.55 : 2.05);
+                talks.Add(new HudTalk(agent.Id, agent.X, y, agent.Z, view.Topic, view.Label, view.Line, view.Reaction, view.Speaker, now - view.Stamp, view.Say));
+            }
+        }
+        return talks;
     }
 
     /// <summary>hud.ts NEED_ROWS labels.</summary>
@@ -215,7 +297,7 @@ public static class HudCapture
     public static string PromptFor(World world, Agent player)
     {
         double x = player.X, z = player.Z;
-        var ownJob = Jobs.JobFor(player.Id);
+        var ownJob = Careers.JobNow(world, player.Id);
         if (player.Action?.Type == "shift" && player.Action.WorkplaceId != null)
         {
             var view = Duties.DutyViewOf(world, player.Action.WorkplaceId);
@@ -271,7 +353,11 @@ public static class HudCapture
 
     static double Hypot(double a, double b) => Math.Sqrt(a * a + b * b);
 
-    /// <summary>action-menu.ts paintQueue: what runs (Stop), household trips (Stop) and waiting uses (Drop).</summary>
+    /// <summary>
+    /// What the played person is doing (Stop) and has waiting (Drop). Only theirs: action-menu.ts listed every resident's
+    /// ride to work here too, a row of strangers' trips over the room. A household member's is on their own card
+    /// (<see cref="DoingOf"/>).
+    /// </summary>
     public static List<HudQueueItem> QueueOf(World world, Agent player)
     {
         string NameOf(string? id) => id != null ? world.Objects.FirstOrDefault((o) => o.Id == id)?.Label ?? "" : "";
@@ -286,21 +372,22 @@ public static class HudCapture
             var hint = leaving ? "Getting up" : run.Value.Stage is "walk" or "ride" ? "Stop the trip" : run.Value.Stage == "talk" ? "End the chat" : "Stop";
             items.Add(new HudQueueItem("stop", player.Id, -1, run.Value.Label, run.Value.Place, leaving, hint));
         }
-        foreach (var agent in world.Agents)
-        {
-            if (agent.Id == player.Id) continue;
-            var action = agent.Channels?.Posture ?? agent.Action;
-            var label = action != null ? Commute.CommuteLabel(action) : null;
-            if (label == null) continue;
-            items.Add(new HudQueueItem("stop", agent.Id, -1, label, FirstName(agent.Name), false,
-                "Stop the trip. Leaving before they arrive means the shift will not pay."));
-        }
         var queue = player.Queue ?? new List<QueuedUse>();
         for (var i = 0; i < queue.Count; i++)
         {
-            items.Add(new HudQueueItem("drop", player.Id, i, queue[i].Label, NameOf(queue[i].ObjectId), false, "Take this off the list"));
+            items.Add(new HudQueueItem("drop", player.Id, i, queue[i].Label, NameOf(queue[i].ObjectId), false, "Take this off the list") { Raisable = i > 0 });
         }
         return items;
+    }
+
+    /// <summary>What someone of the played person's household is doing now, for their card's Stop; null for a neighbour or someone idle.</summary>
+    public static HudQueueItem? DoingOf(World world, Agent player, Agent person)
+    {
+        if (HouseholdSay.Stoppable(player, person) is not { } action) return null;
+        string NameOf(string? id) => id != null ? world.Objects.FirstOrDefault((o) => o.Id == id)?.Label ?? "" : "";
+        if (DescribeRunning(world, person, action, NameOf) is not { } run) return null;
+        var hint = Commute.WorkTrip(action) ? "Stop the trip. Leaving before they arrive means the shift will not pay." : $"Ask {FirstName(person.Name)} to stop";
+        return new HudQueueItem("stop", person.Id, -1, run.Label, run.Place == run.Label ? "" : run.Place, false, hint);
     }
 
     static (string Label, string Place, string Stage)? DescribeRunning(World world, Agent agent, SimAction action, Func<string?, string> name)
@@ -358,7 +445,15 @@ public static class HudCapture
             var menu = SocialOffers.SocialMenuOf(world, player, person);
             var y = (person.Story ?? 0) > 0 ? 4.4 : 1.6;
             return new HudCard(target, "person", menu.Name, menu.Note, menu.Offers.Select((o) => new HudCardItem(o.Id, o.Label, false, "")).ToList(),
-                person.X, y, person.Z, 0, 0, 0) { Memo = MemoOf(world, player, person) };
+                person.X, y, person.Z, 0, 0, 0)
+            {
+                Memo = MemoOf(world, player, person),
+                Standing = JournalCapture.StandingOf(world, person.Id),
+                Topics = Chatter.TopicsFor(world, player, person).Select((t) => new HudCardItem(Chatter.TOPIC_PREFIX + t.Id, t.Label, false, "")).ToList(),
+                Autonomy = !world.LifeOff && person.Life != null && person.HouseholdId != null && person.HouseholdId == player.HouseholdId
+                    ? Autonomy.Label(Autonomy.LevelOf(person)) : "",
+                Doing = DoingOf(world, player, person),
+            };
         }
         var obj = world.Objects.FirstOrDefault((o) => o.Id == target);
         if (obj == null) return null;
@@ -384,6 +479,8 @@ public static class HudCapture
             var hint = disabled ? (hungry && !taken ? "Nothing left in it for now" : why) : "";
             return new HudCardItem(offer.Id, offer.Label, disabled, hint);
         }).ToList();
+        // A better one of it, for whoever lives with it.
+        if (HomePurse.BetterOf(world, player, obj) is { } buy) items.Add(new HudCardItem(HomePurse.OFFER, $"{buy.Label} · {Num(buy.Marks)} marks", buy.Why.Length > 0, buy.Why.Length > 0 ? $"{buy.Effect}. {buy.Why}" : buy.Effect));
         return new HudCard(target, "object", obj.Label, why, items, obj.X, 0.6, obj.Z,
             Math.Max(0.45, (obj.Block?.Sx ?? 0.9) / 2), Math.Max(0.45, (obj.Block?.Sz ?? 0.9) / 2), obj.Yaw);
     }

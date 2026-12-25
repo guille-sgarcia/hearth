@@ -35,7 +35,7 @@ public static partial class Actions
             var partner = FindAgent(world, intent.PartnerId);
             if (partner == null) return;
             var near = JsMath.Hypot(partner.X - agent.X, partner.Z - agent.Z) < 1.8;
-            if (near && DeclinesDraft(agent, partner))
+            if (near && DeclinesDraft(world, agent, partner))
             {
                 agent.SocialCooldown = Math.Max(agent.SocialCooldown, 15);
                 return;
@@ -74,6 +74,7 @@ public static partial class Actions
             if (JsMath.Hypot(door.Value.X - agent.X, door.Value.Z - agent.Z) <= 0.8)
             {
                 var asked = Households.ArriveGuest(world, agent, home.Id);
+                Decisions.NoteUsed(world, agent, home.Id);
                 if (!asked && agent.Role == "player") Notify(world, $"{home.Name} does not ask you in");
                 if (asked) Life.OnVisited(world, agent, home);
                 else Life.OnTurnedAway(world, agent, home);
@@ -94,12 +95,17 @@ public static partial class Actions
             BeginIntent(world, agent, new Intent { Type = "work", ObjectId = Study.TRAINING_ROOM_OBJECT, OfferId = "read" });
             return;
         }
+        if (intent.OfferId == Makeshift.FLOOR_ID)
+        {
+            LieOnFloor(world, agent);
+            return;
+        }
         var obj = FindObject(world, intent.ObjectId);
         if (obj == null || ObjectActions.ReservedBy(world, obj.Id, agent.Id)) return;
         if (obj.ChunkId == agent.HomeChunkId) Households.LeaveGuest(world, agent.Id);
         var verb = intent.Type == "eat" ? "eat" : intent.Type == "sleep" ? "sleep" : intent.Type == "work" ? "work" : "sit";
         var offers = ObjectActions.OffersFor(obj).Where(offer => offer.Light == null).ToList();
-        var chosen = offers.FirstOrDefault(item => item.Id == intent.OfferId) ?? offers.FirstOrDefault(item => item.Verb == verb) ?? offers.FirstOrDefault();
+        var chosen = offers.FirstOrDefault(item => item.Id == intent.OfferId) ?? LiveOffers.Find(world, agent, obj, intent.OfferId) ?? offers.FirstOrDefault(item => item.Verb == verb) ?? offers.FirstOrDefault();
         var next = chosen != null
             ? new Followup { Type = "use", ObjectId = obj.Id, Verb = chosen.Verb, Clip = chosen.Clip, Hold = chosen.Hold, UntilRested = chosen.UntilRested, Label = chosen.Label }
             : new Followup { Type = "use", ObjectId = obj.Id, Verb = verb, Clip = ObjectActions.ClipFor(verb) };
@@ -113,7 +119,8 @@ public static partial class Actions
     }
 
     /// <summary>A resident does not put the player into a chat.</summary>
-    static bool DeclinesDraft(Agent agent, Agent partner) => partner.Role == "player" && agent.Role != "player";
+    static bool DeclinesDraft(World world, Agent agent, Agent partner) =>
+        (partner.Role == "player" && agent.Role != "player" && !Live.MayApproachPlayer(world, partner)) || (agent.Role != "player" && Live.TalkedOut(partner));
 
     static bool SameAim(CommuteAim a, CommuteAim b)
     {
@@ -199,17 +206,25 @@ public static partial class Actions
         return Commute.ChooseCommute(new CommuteChoice(meters, wet, late));
     }
 
-    /// <summary>Residents with a Cinder Lane job walk or ride there while the shift is open, and back home when it closes.</summary>
+    /// <summary>
+    /// Residents with a Cinder Lane job walk or ride there while the shift is open, and back home when it closes.
+    /// A person whose autonomy is off sets out for neither (a missed shift is still missed): the player sends
+    /// them, and once they stand at the workplace in shift hours the shift begins as for anyone.
+    /// </summary>
     public static void UpdateCommutes(World world)
     {
         foreach (var agent in world.Agents)
         {
             var job = Commute.LaneJob(world, agent);
             if (job == null) continue;
+            // At home today: a little one, a birth, a loss (core/Sim/Family). Nobody holds it against them.
+            if (agent.Life?.OffDay == world.Clock.Day) continue;
+            var self = Autonomy.MayThink(world, agent);
             // Weekends (Town): Sunday off for everyone, Saturday for all but the bakery and the market.
             if (!Town.WorkDay(job.Site.CareerId, world.Clock.Day)) continue;
             var minute = Commute.MinuteOfDay(world.Clock.Minute);
             var phase = Commute.ShiftPhase(minute, job.Start, job.End);
+            if (phase == "early") continue;
             var toWork = CommuteAim.Work(job.Site.Id);
             var toHome = CommuteAim.Home();
             var there = Commute.AtWorkplace(agent, job.Site);
@@ -223,16 +238,14 @@ public static partial class Actions
                     Life.OnShiftMissed(world, agent, job.Site.Name);
                 }
                 var leavingWork = PostureOf(agent)?.Type == "shift" || GoingTo(agent, toWork) || (there && !home);
-                if (!leavingWork || home) continue;
-                if (!GoingTo(agent, toHome))
+                if (!leavingWork || home || !self) continue;
+                if (!GoingTo(agent, toHome) && !Headway.Avoids(world, agent, "home"))
                 {
                     CancelAction(world, agent);
                     Depart(world, agent, toHome, TripChoice(world, agent, toHome, false));
                 }
                 continue;
             }
-
-            if (phase == "early") continue;
 
             if (there)
             {
@@ -246,7 +259,7 @@ public static partial class Actions
                 continue;
             }
 
-            if (GoingTo(agent, toWork)) continue;
+            if (GoingTo(agent, toWork) || !self || Headway.Avoids(world, agent, job.Site.Id)) continue;
             if (!CanLeaveForWork(world, agent)) continue;
             if (PostureOf(agent) != null) CancelAction(world, agent);
             var late = phase == "open" && Commute.RunningLate(minute, job.Start, false);
@@ -277,6 +290,8 @@ public static partial class Actions
                 if (site != null && Commute.AtWorkplace(agent, site))
                 {
                     Commit(world, agent, replacing, null);
+                    // Someone young comes to learn, not to work: they find a place of their own (Upbringing).
+                    if (!Grown.Is(agent)) return;
                     var keptAlready = agent.Commute?.Day == world.Clock.Day && agent.Commute.Status == "arrived";
                     Commute.MarkArrived(agent, world.Clock.Day, site.Id, next.By!);
                     Shift.BeginShift(agent, site.Id, world);
@@ -346,7 +361,7 @@ public static partial class Actions
                 }
             }
             var pose = SocialModel.PostureOf(partner);
-            if (near && ((Relationships.IsBusy(partner) && pose != "sit" && pose != "eat") || DeclinesDraft(agent, partner)))
+            if (near && ((Relationships.IsBusy(partner) && pose != "sit" && pose != "eat" && !Live.TalksWhileBusy(world, partner)) || DeclinesDraft(world, agent, partner)))
             {
                 agent.SocialCooldown = Math.Max(agent.SocialCooldown, 15);
                 Done();
@@ -369,6 +384,12 @@ public static partial class Actions
                 TurnFromCounter(world, agent, replacing, site?.DoorX ?? agent.X, 1.7, next.WorkplaceId!);
                 return;
             }
+            // (A walk cut short in the street began the orchard's shift there, paid, in everyone's way.)
+            if (Rhythm.On(world) && replacing != null && Workplaces.WorkSiteById(next.WorkplaceId!) is { } place && !Commute.AtWorkplace(agent, place) && JsMath.Hypot(agent.X - place.UseX, agent.Z - place.UseZ) > 6)
+            {
+                GiveUp(world, agent, replacing, null);
+                return;
+            }
             Shift.BeginShift(agent, next.WorkplaceId!, world);
             return;
         }
@@ -376,7 +397,15 @@ public static partial class Actions
         {
             var home = Households.HouseholdById(world, next.HostHouseholdId!);
             Commit(world, agent, replacing, null);
-            if (home != null && !Households.ArriveGuest(world, agent, home.Id) && agent.Role == "player") Notify(world, $"{home.Name} does not ask you in");
+            if (home != null)
+            {
+                // The walk's arrival tells the life layer as the doorstep case above does (it used to say nothing).
+                var asked = Households.ArriveGuest(world, agent, home.Id);
+                Decisions.NoteUsed(world, agent, home.Id);
+                if (!asked && agent.Role == "player") Notify(world, $"{home.Name} does not ask you in");
+                if (asked) Life.OnVisited(world, agent, home);
+                else Life.OnTurnedAway(world, agent, home);
+            }
             PromoteQueue(world, agent);
             return;
         }

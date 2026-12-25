@@ -34,19 +34,25 @@ public sealed class WallCutaway
         public Vector3 Centre;
         public Aabb Box;
         public bool Stubbed, Hidden, Easing, Tinted;
+        // (Read from the node's properties once: asked of every wall of the lane each frame.)
+        public string Structure = "", Face = "";
+        public bool Exterior;
+        public string? Cap;
     }
 
     readonly LaneIndex _lane;
     readonly Dictionary<MeshInstance3D, Rest> _rest = new();
     readonly Dictionary<MeshInstance3D, (Goal Goal, float Floor)> _goals = new();
-    readonly Dictionary<Material, Material> _cutOf = new();
+    static readonly Dictionary<Material, Material> CutOf = new();
     readonly List<(MeshInstance3D Mesh, List<MeshInstance3D> Walls)> _dressings = new();
     readonly List<(MeshInstance3D Mesh, Aabb Box)> _canopies = new();
+    readonly List<(MeshInstance3D Mesh, string Structure)> _roofs = new();
 
     public WallCutaway(LaneIndex lane)
     {
         _lane = lane;
         foreach (var wall in lane.Walls) RestOf(wall);
+        foreach (var roof in lane.Roofs) _roofs.Add((roof, HearthMeta.Structure(roof)));
         foreach (var structure in lane.Structures.Values)
             foreach (var jamb in structure.Jambs) RestOf(jamb);
         // Window boxes, curtains and trims, each with the exterior walls it hangs on.
@@ -84,12 +90,30 @@ public sealed class WallCutaway
             Span = Mathf.Max(box.Size.X, box.Size.Z),
             Centre = box.GetCenter(),
             Box = box,
+            Structure = HearthMeta.Structure(mesh),
+            Face = HearthMeta.Str(mesh, "hearth_facing"),
+            Exterior = HearthMeta.Num(mesh, "hearth_exterior") == 1,
+            Cap = CapOf(mesh),
         };
         _rest[mesh] = rest;
         return rest;
     }
 
-    static Vector3 Facing(MeshInstance3D wall) => HearthMeta.Str(wall, "hearth_facing") switch
+    /// <summary>Whether the cutaway has this mesh as the file does: whole, in its place and its own colours.</summary>
+    public bool AtRest(MeshInstance3D mesh) => !_rest.TryGetValue(mesh, out var rest) || !(rest.Stubbed || rest.Hidden || rest.Easing || rest.Tinted);
+
+    /// <summary>Whether it is the cutaway that has this mesh out of sight.</summary>
+    public bool Took(MeshInstance3D mesh) => _away.Contains(mesh) || (_rest.TryGetValue(mesh, out var rest) && rest.Hidden);
+    readonly HashSet<MeshInstance3D> _away = new();
+
+    void Put(MeshInstance3D mesh, bool shown)
+    {
+        if (mesh.Visible == shown) return;
+        mesh.Visible = shown;
+        if (shown) _away.Remove(mesh); else _away.Add(mesh);
+    }
+
+    static Vector3 Facing(string face) => face switch
     {
         "s" => new Vector3(0, 0, -1),
         "e" => new Vector3(1, 0, 0),
@@ -98,7 +122,7 @@ public sealed class WallCutaway
     };
 
     /// <summary>"gable" for a gable end, "cap" for a wall-top coping or crown, else null.</summary>
-    static string? Cap(MeshInstance3D wall)
+    static string? CapOf(MeshInstance3D wall)
     {
         var name = wall.Name.ToString();
         if (name.Contains("_gable_")) return "gable";
@@ -109,7 +133,7 @@ public sealed class WallCutaway
     void Show(MeshInstance3D m)
     {
         var rest = RestOf(m);
-        if (!rest.Stubbed && !rest.Easing && !rest.Hidden && Mathf.Abs(m.Scale.Y - rest.Sy) < 0.001f) return;
+        if (!rest.Stubbed && !rest.Easing && !rest.Hidden) return;
         _goals[m] = (Goal.Show, 0);
     }
 
@@ -137,20 +161,22 @@ public sealed class WallCutaway
         foreach (var wall in _lane.Walls)
         {
             Show(wall);
-            if (viewed is null || HearthMeta.Structure(wall) != viewed.Id || HearthMeta.Num(wall, "hearth_exterior") != 1) continue;
+            if (viewed is null) continue;
+            var rest = RestOf(wall);
+            if (rest.Structure != viewed.Id || !rest.Exterior) continue;
             // The street wall of a workplace is the one between the station and the lane.
-            if (shop && HearthMeta.Str(wall, "hearth_facing") == "s")
+            if (shop && rest.Face == "s")
             {
                 Hide(wall);
                 continue;
             }
-            var facing = Facing(wall);
-            var c = RestOf(wall).Centre;
+            var facing = Facing(rest.Face);
+            var c = rest.Centre;
             var dot = facing.X * (camera.X - c.X) + facing.Z * (camera.Z - c.Z);
             // A wall the camera looks in through comes down to a stub: the rooms show, the house keeps its outline.
             if (dot >= 0.25f)
             {
-                if (Cap(wall) is not null) Hide(wall);
+                if (rest.Cap is not null) Hide(wall);
                 else Cut(wall, FloorOf(viewed));
             }
         }
@@ -168,17 +194,20 @@ public sealed class WallCutaway
             if (!cutting) continue;
             foreach (var wall in structure.Walls)
             {
-                if (HearthMeta.Num(wall, "hearth_exterior") == 1)
+                if (RestOf(wall).Exterior)
                 {
-                    if (Cap(wall) is not null) Hide(wall);
+                    if (RestOf(wall).Cap is not null) Hide(wall);
                     continue;
                 }
                 Cut(wall, FloorOf(structure));
             }
         }
 
-        foreach (var roof in _lane.Roofs)
-            roof.Visible = !(viewed is not null && HearthMeta.Structure(roof) == viewed.Id);
+        foreach (var (roof, structure) in _roofs)
+        {
+            var shown = !(viewed is not null && structure == viewed.Id);
+            Put(roof, shown);
+        }
 
         // Out in a yard beside a house: any wall or roof of it between the camera and the person is put away.
         if (beside is not null && player is { } feet)
@@ -187,15 +216,18 @@ public sealed class WallCutaway
             {
                 if (_goals.TryGetValue(wall, out var g) && g.Goal != Goal.Show) continue;
                 if (!Hides(RestOf(wall).Box.Grow(0.05f), camera, feet)) continue;
-                if (viewed == beside && Cap(wall) is null) Cut(wall, FloorOf(beside));
+                if (viewed == beside && RestOf(wall).Cap is null) Cut(wall, FloorOf(beside));
                 else Hide(wall);
             }
             foreach (var roof in beside.Roofs)
-                if (roof.Visible && Hides(LaneIndex.WorldBox(roof), camera, feet)) roof.Visible = false;
+                if (roof.Visible && Hides(LaneIndex.WorldBox(roof), camera, feet)) Put(roof, false);
         }
 
         foreach (var (canopy, box) in _canopies)
-            canopy.Visible = player is not { } at || !Hides(box, camera, at);
+        {
+            var shown = player is not { } at || !Hides(box, camera, at);
+            Put(canopy, shown);
+        }
 
         // Play mode can put the walls away, or leave them all standing.
         if (viewed is not null && mode != WallMode.Cut)
@@ -212,7 +244,11 @@ public sealed class WallCutaway
 
         // A window box hangs on its wall: when the wall is down to its stub (or put away), so is the box.
         foreach (var (mesh, walls) in _dressings)
-            mesh.Visible = walls.TrueForAll(w => !Lowered(w));
+        {
+            var shown = true;
+            foreach (var wall in walls) if (Lowered(wall)) { shown = false; break; }
+            Put(mesh, shown);
+        }
 
         return viewed?.Id;
     }
@@ -232,9 +268,8 @@ public sealed class WallCutaway
 
     bool Lowered(MeshInstance3D wall)
     {
-        if (!wall.Visible) return true;
         var rest = RestOf(wall);
-        if (!rest.Stubbed && !rest.Hidden) return false;
+        if (!rest.Stubbed && !rest.Hidden) return !wall.Visible;
         return wall.Scale.Y < rest.Sy * 0.62f;
     }
 
@@ -319,14 +354,19 @@ public sealed class WallCutaway
                 m.SetSurfaceOverrideMaterial(i, null);
                 continue;
             }
-            if (m.Mesh.SurfaceGetMaterial(i) is not BaseMaterial3D own) continue;
-            if (!_cutOf.TryGetValue(own, out var tinted))
-            {
-                var copy = (BaseMaterial3D)own.Duplicate();
-                copy.AlbedoColor = copy.AlbedoColor.Lerp(CutTint, 0.55f);
-                _cutOf[own] = tinted = copy;
-            }
-            m.SetSurfaceOverrideMaterial(i, tinted);
+            if (m.Mesh.SurfaceGetMaterial(i) is not { } own) continue;
+            m.SetSurfaceOverrideMaterial(i, AsCut(own));
         }
+    }
+
+    /// <summary>A wall's material as its stub wears it.</summary>
+    public static Material AsCut(Material any)
+    {
+        if (CutOf.TryGetValue(any, out var tinted)) return tinted;
+        // (A stub of a finished wall is plain: its boards would be squashed with it.)
+        if ((any as BaseMaterial3D ?? LaneMaterials.Authored(any)) is not { } own) return any;
+        var copy = (BaseMaterial3D)own.Duplicate();
+        copy.AlbedoColor = copy.AlbedoColor.Lerp(CutTint, 0.55f);
+        return CutOf[any] = copy;
     }
 }

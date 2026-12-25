@@ -1,0 +1,25 @@
+# The purse opened and spent from: a treat, a better bed by its card, a better bath from the list, and what each takes.
+# godot --path game -- --script=game/scripts/purse.txt --new --hour=11 --picture=low --max-people=3 --passers=off
+given still mira
+given at mira 10.6,5.4
+given purse 400
+click hud Purse
+expect open PursePanel
+shot script-10-purse.png
+click hud PursePanel/A small treat
+expect not purse 400
+expect pop mira
+given purse 400
+click hud PursePanel/A good
+expect not purse 400
+click hud PursePanel/Close
+expect not open PursePanel
+
+# A better one from the piece's own card.
+given purse 400
+see 11,4.5,0.6,0.95,9
+click object ash-fridge
+expect card larder
+shot script-11-better.png
+click hud ActionCard/marks
+expect not purse 400

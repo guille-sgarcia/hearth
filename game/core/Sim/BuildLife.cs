@@ -46,13 +46,58 @@ public static class BuildLife
         ["sink"] = ("sink", "sink", null),
         ["lidded-grill"] = ("grill", "grill", null),
         ["garden-bench"] = ("bench", "bench", null),
+        // Kit props that already have offers in play.
+        ["television"] = ("television", "television", null),
+        ["washer"] = ("washer", "washer", null),
+        ["dryer"] = ("dryer", "dryer", null),
+        ["toilet"] = ("toilet", "toilet", null),
+        ["shower"] = ("shower", "shower", null),
+        ["tub"] = ("tub", "tub", null),
+        ["phone"] = ("phone", "phone", null),
+        ["bookcase"] = ("bookcase", "bookcase", null),
     };
+
+    /// <summary>A furnishing's <see cref="ShelfEntry.Use"/> as the sim object it becomes: (kind, fixture, servings).</summary>
+    static readonly Dictionary<string, (string Kind, string Fixture, double? Servings)> FIXTURE_USE = new()
+    {
+        ["bookcase"] = ("bookcase", "bookcase", null),
+        ["plant"] = ("plant", "plant", null),
+        ["rug"] = ("rug", "rug", null),
+        ["art"] = ("art", "art", null),
+        ["radio"] = ("stereo", "radio", null),
+        ["seat"] = ("sofa", "seat", null),
+        ["lounge"] = ("sofa", "lounge", null),
+        ["lamp"] = ("lamp", "lamp", null),
+        ["cot"] = ("cot", "cot", null),
+        // The home set (HomeShelf).
+        ["bed"] = ("bed", "bed", null),
+        ["table"] = ("counter", "table", null),
+        ["desk"] = ("desk", "desk", null),
+        ["counter"] = ("counter", "counter", null),
+        ["larder"] = ("fridge", "larder", 8),
+        ["sink"] = ("sink", "sink", null),
+        ["tub"] = ("tub", "tub", null),
+        ["television"] = ("television", "television", null),
+        ["bench"] = ("bench", "bench", null),
+        ["grill"] = ("grill", "grill", null),
+        ["easel"] = ("easel", "easel", null),
+        ["chess"] = ("chess", "chess", null),
+        ["guitar"] = ("guitar", "guitar", null),
+        ["telescope"] = ("telescope", "telescope", null),
+        ["mat"] = ("mat", "mat", null),
+    };
+
+    static (string Kind, string Fixture, double? Servings)? PropUse(FurniturePiece piece)
+    {
+        if (Catalog.EntryOf(piece)?.Use is { } use && FIXTURE_USE.TryGetValue(use, out var fixture)) return fixture;
+        return PROP_USE.TryGetValue(piece.Catalog ?? "", out var found) ? found : null;
+    }
 
     static List<ShelfEntry>? SHELF;
 
     static string PieceLabel(FurniturePiece piece, string fallback)
     {
-        var shelf = SHELF ??= Catalog.KIT_SHELF.Concat(Catalog.CITY_SHELF).ToList();
+        var shelf = SHELF ??= Catalog.KIT_SHELF.Concat(Catalog.CITY_SHELF).Concat(Catalog.FURNISH_SHELF).ToList();
         var entry = shelf.FirstOrDefault(item => item.Kind == piece.Kind && (item.Catalog ?? item.Id) == (piece.Catalog ?? item.Id));
         return entry?.Label ?? fallback;
     }
@@ -230,10 +275,21 @@ public static class BuildLife
         }
     }
 
+    /// <summary>The sim fixture a placed piece is (bed, larder, bookcase, plant...), or null for one that is only decor.</summary>
+    public static string? FixtureOfPiece(FurniturePiece piece)
+    {
+        // What the house came with is what the layout says it is.
+        if (Builtins.ById(piece.Builtin)?.ObjectId is { } own && Baked(own) is { } baked) return ObjectActions.FixtureOf(baked);
+        if (piece.Kind == "prop") return PropUse(piece)?.Fixture;
+        return USE.TryGetValue(piece.Kind, out var spec) ? spec.Fixture : null;
+    }
+
     static SimObject? ObjectFromPiece(HouseholdModel model, FurniturePiece piece, IReach? walkable)
     {
+        // A builtin that is a layout object stays that object (moved by SyncBuiltins), not a raised copy.
+        if (Builtins.ById(piece.Builtin)?.ObjectId != null) return null;
         (string Kind, string Fixture, double? Servings)? prop = null;
-        if (piece.Kind == "prop" && PROP_USE.TryGetValue(piece.Catalog ?? "", out var found)) prop = found;
+        if (piece.Kind == "prop") prop = PropUse(piece);
         if (piece.Kind == "prop" && prop == null) return null;
         var at = Geom.LocalToCity(model.CityAnchor, piece.Position);
         var spot = UseSpot(model, piece, walkable);
@@ -257,7 +313,17 @@ public static class BuildLife
             OccupantId = null,
             Story = piece.Story ?? 0,
             Unreachable = spot == null ? true : null,
+            Lit = spec.Kind == "lamp" ? true : null,
+            Front = SideOn(piece, prop?.Fixture, spot) ? piece.Rotation + model.CityAnchor.Yaw : null,
         };
+    }
+
+    /// <summary>Whether a home chair or sofa is got onto from another side than its front (a chair tucked in at a table): whoever sits on it faces its own way.</summary>
+    static bool SideOn(FurniturePiece piece, string? fixture, Vec2? spot)
+    {
+        if (fixture is not ("seat" or "lounge" or "bench") || spot is not { } at || piece.Catalog?.StartsWith("home/", StringComparison.Ordinal) != true) return false;
+        var ahead = (at.X - piece.Position.X) * JsTrig.Sin(piece.Rotation) + (at.Z - piece.Position.Z) * JsTrig.Cos(piece.Rotation);
+        return ahead < piece.Footprint.Depth / 2;
     }
 
     sealed class PublishKey
@@ -266,14 +332,18 @@ public static class BuildLife
         public HouseholdModel? Model;
         public double Revision;
         public object? Walls, Furniture, Addresses, Terrain, Floors, Stairs;
+        public bool AshBath, OpenLawn;
 
         public bool Same(PublishKey other) =>
-            ReferenceEquals(World, other.World) && ReferenceEquals(Model, other.Model) && Revision.Equals(other.Revision) &&
+            ReferenceEquals(World, other.World) && AshBath == other.AshBath && OpenLawn == other.OpenLawn && ReferenceEquals(Model, other.Model) && Revision.Equals(other.Revision) &&
             ReferenceEquals(Walls, other.Walls) && ReferenceEquals(Furniture, other.Furniture) && ReferenceEquals(Addresses, other.Addresses) &&
             ReferenceEquals(Terrain, other.Terrain) && ReferenceEquals(Floors, other.Floors) && ReferenceEquals(Stairs, other.Stairs);
     }
 
     static PublishKey? PUBLISHED;
+
+    /// <summary>Whether this world's Ash House has its bathroom walled in (<see cref="AshBath"/>): new games, not older saves.</summary>
+    public static bool AshBathOn(World world) => world.Town?.AshBath == true;
 
     /// <summary>Forget what was last published (a fresh world, or a test that swaps worlds).</summary>
     public static void ResetPublished() => PUBLISHED = null;
@@ -293,6 +363,8 @@ public static class BuildLife
             Terrain = model?.Terrain,
             Floors = model?.Floors,
             Stairs = model?.Stairs,
+            AshBath = AshBathOn(world),
+            OpenLawn = Rhythm.On(world),
         };
         var last = PUBLISHED;
         if (last != null && last.Same(key)) return;
@@ -300,11 +372,12 @@ public static class BuildLife
         var shell = (model?.Walls.Count ?? 0) + (model?.Terrain?.Count ?? 0) + (model?.Addresses?.Count ?? 0) + (model?.Floors?.Count ?? 0) + (model?.Stairs.Count ?? 0);
         if (model == null || shell == 0)
         {
-            Occupy.SetWalkField(null);
+            Occupy.PublishModel(null, AshBathOn(world), Rhythm.On(world));
             world.Objects = world.Objects.Where(obj => !obj.Id.StartsWith(BUILT, StringComparison.Ordinal)).ToList();
+            SyncBuiltins(world, model);
             return;
         }
-        Occupy.PublishModel(model);
+        Occupy.PublishModel(model, AshBathOn(world), Rhythm.On(world));
         var before = new Dictionary<string, SimObject>();
         foreach (var obj in world.Objects.Where(obj => obj.Id.StartsWith(BUILT, StringComparison.Ordinal))) before[obj.Id] = obj;
         var walkable = model.Furniture.Count > 0 ? HouseReach(model) : null;
@@ -332,6 +405,11 @@ public static class BuildLife
         foreach (var obj in built)
         {
             if (!before.TryGetValue(obj.Id, out var was)) continue;
+            // A lamp keeps its switch through a re-publish.
+            if (was.Lit != null && obj.Lit != null) obj.Lit = was.Lit;
+            // So does a fridge what is left in it, and a plant its thirst.
+            if (was.Servings != null && obj.Servings != null) obj.Servings = was.Servings;
+            if (was.Label.StartsWith(obj.Label + " (", StringComparison.Ordinal)) obj.Label = was.Label;
             var same = Math.Abs(was.X - obj.X) < 1e-6 && Math.Abs(was.Z - obj.Z) < 1e-6 && Math.Abs(was.Yaw - obj.Yaw) < 1e-6 && (was.Story ?? 0) == (obj.Story ?? 0);
             if (same) obj.OccupantId = was.OccupantId;
             else moved.Add(obj.Id);
@@ -339,6 +417,125 @@ public static class BuildLife
         foreach (var id in before.Keys) if (!built.Any(obj => obj.Id == id)) moved.Add(id);
         world.Objects = world.Objects.Where(obj => !obj.Id.StartsWith(BUILT, StringComparison.Ordinal)).Concat(built).ToList();
         if (moved.Count > 0) LetGoOf(world, moved, before);
+        SyncBuiltins(world, model);
+    }
+
+    /// <summary>The objects each builtin last stood as, so a shell that lets go of them (an undone adoption) puts them back.</summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<World, HashSet<string>> SHIFTED = new();
+
+    /// <summary>
+    /// The adopted house's own pieces follow the shell (<see cref="Builtins"/>): a moved or turned bed, cupboard or
+    /// sink is the same sim object at its new place (its use spot carried with it), a cleared one is gone, and
+    /// whoever was using or walking to one lets go of it. Pieces the shell does not govern stand as baked.
+    /// </summary>
+    /// <param name="loading">A save just read: the pieces are put where the shell had them already, so nobody lets go.</param>
+    public static void SyncBuiltins(World world, HouseholdModel? model, bool loading = false)
+    {
+        var shifted = SHIFTED.GetValue(world, (_) => new HashSet<string>());
+        var structure = model?.AdoptedStructureId;
+        var touched = new HashSet<string>();
+        var before = new Dictionary<string, SimObject>();
+        var governed = new HashSet<string>();
+        foreach (var def in Builtins.Of(structure))
+        {
+            if (def.ObjectId == null || !Builtins.Governed(model, def.Id)) continue;
+            governed.Add(def.ObjectId);
+            var piece = model!.Furniture.FirstOrDefault((item) => item.Builtin == def.Id);
+            var obj = world.Objects.FirstOrDefault((item) => item.Id == def.ObjectId);
+            if (piece == null)
+            {
+                if (obj == null) continue;
+                before[obj.Id] = obj.Copy();
+                world.Objects = world.Objects.Where((item) => item.Id != def.ObjectId).ToList();
+                touched.Add(def.ObjectId);
+                shifted.Add(def.ObjectId);
+                continue;
+            }
+            var baked = Baked(def.ObjectId, AshBathOn(world));
+            if (baked == null) continue;
+            if (obj == null)
+            {
+                // Gone for some other reason than a clear here (taken away by the sim or a test): leave it.
+                if (!shifted.Contains(def.ObjectId)) continue;
+                // Cleared and put back (undo): a fresh copy of the baked object.
+                obj = baked.Copy();
+                world.Objects = world.Objects.Concat(new[] { obj }).ToList();
+            }
+            var (turn, x, z) = Builtins.Pose(model, piece);
+            var use = Builtins.Carry(def, turn, x, z, baked.UseX, baked.UseZ);
+            var quarter = ((int)Math.Round(turn / (Math.PI / 2)) % 2 + 2) % 2 == 1;
+            var block = baked.Block == null ? null : quarter ? new Block(baked.Block.Sz, baked.Block.Sx) : new Block(baked.Block.Sx, baked.Block.Sz);
+            var same = Math.Abs(obj.X - x) < 1e-6 && Math.Abs(obj.Z - z) < 1e-6 && Math.Abs(obj.Yaw - (baked.Yaw + turn)) < 1e-6;
+            if (same) continue;
+            before[obj.Id] = obj.Copy();
+            obj.X = x;
+            obj.Z = z;
+            obj.Yaw = baked.Yaw + turn;
+            obj.UseX = use.X;
+            obj.UseZ = use.Z;
+            obj.Block = block;
+            if (!loading) obj.OccupantId = null;
+            touched.Add(obj.Id);
+            shifted.Add(obj.Id);
+        }
+        // Ones moved before that the shell no longer governs go back where the lane has them.
+        foreach (var id in shifted.ToList())
+        {
+            if (governed.Contains(id)) continue;
+            shifted.Remove(id);
+            var baked = Baked(id, AshBathOn(world));
+            if (baked == null) continue;
+            var obj = world.Objects.FirstOrDefault((item) => item.Id == id);
+            if (obj == null) world.Objects = world.Objects.Concat(new[] { baked.Copy() }).ToList();
+            else
+            {
+                before[id] = obj.Copy();
+                obj.X = baked.X;
+                obj.Z = baked.Z;
+                obj.Yaw = baked.Yaw;
+                obj.UseX = baked.UseX;
+                obj.UseZ = baked.UseZ;
+                obj.Block = baked.Block;
+                obj.OccupantId = null;
+            }
+            touched.Add(id);
+        }
+        if (touched.Count > 0 && !loading) LetGoOf(world, touched, before);
+    }
+
+    static Dictionary<string, SimObject>? BAKED;
+    static SimObject? BATH_TUB;
+
+    static SimObject InBathroom(SimObject tub)
+    {
+        tub.UseX = AshBath.TUB_USE.X;
+        tub.UseZ = AshBath.TUB_USE.Z;
+        return tub;
+    }
+
+    /// <summary>
+    /// The bathroom's own furniture as this world has it: where Ash House's is walled in, the tub is used from inside the
+    /// room (the layout's spot is where the wall now stands). A tub the shell has moved is put right by <see cref="SyncBuiltins"/>.
+    /// </summary>
+    public static void SettleBath(World world)
+    {
+        if (!AshBathOn(world)) return;
+        if (world.Objects.FirstOrDefault((obj) => obj.Id == AshBath.TUB) is { } tub) InBathroom(tub);
+    }
+
+    /// <summary>A builtin's object as the lane has it: a layout template, or a <see cref="Furnish"/> piece.</summary>
+    static SimObject? Baked(string id, bool ashBath = false)
+    {
+        BAKED ??= Worlds.TemplateObjects().ToDictionary((obj) => obj.Id);
+        if (ashBath && id == AshBath.TUB) return BATH_TUB ??= InBathroom(BAKED[id].Copy());
+        if (BAKED.TryGetValue(id, out var template)) return template;
+        var piece = Furnish.PieceById(id);
+        if (piece == null) return null;
+        return new SimObject
+        {
+            Id = piece.Id, Kind = piece.Kind, ChunkId = piece.ChunkId, Label = piece.Label, X = piece.X, Z = piece.Z, Yaw = piece.Yaw,
+            UseX = piece.UseX, UseZ = piece.UseZ, Block = new Block(piece.Sx, piece.Sz), Fixture = piece.Fixture,
+        };
     }
 
     static void LetGoOf(World world, HashSet<string> ids, Dictionary<string, SimObject> before)
@@ -376,9 +573,13 @@ public static class BuildLife
 
     public static List<Wall> AdoptWalls(string structureId) => Layout.WALLS.Where(wall => wall.StructureId == structureId).ToList();
 
-    /// <summary>The baked house the player is standing in becomes the shell they edit.</summary>
-    public static HouseholdModel AdoptStructure(HouseholdModel model, string structureId)
+    /// <summary>
+    /// The baked house the player is standing in becomes the shell they edit. <paramref name="ashBath"/>: Ash House has its
+    /// bathroom walled in (<see cref="AshBathOn"/>), so that wall and its door come too, in place of the layout's stubs.
+    /// </summary>
+    public static HouseholdModel AdoptStructure(HouseholdModel model, string structureId, bool ashBath = false)
     {
+        var bath = ashBath && structureId == AshBath.HOUSE;
         var next = Model.CloneModel(model);
         next.CityAnchor = new CityAnchor(0, 0, 0);
         next.ResidencePlaceId = structureId;
@@ -387,6 +588,7 @@ public static class BuildLife
         next.AdoptedStructureId = structureId;
         foreach (var wall in AdoptWalls(structureId))
         {
+            if (bath && AshBath.Stub(wall.X, wall.Z, wall.Sx, wall.Sz)) continue;
             var alongX = wall.Sx >= wall.Sz;
             var a = alongX ? new Vec2(wall.X - wall.Sx / 2, wall.Z) : new Vec2(wall.X, wall.Z - wall.Sz / 2);
             var b = alongX ? new Vec2(wall.X + wall.Sx / 2, wall.Z) : new Vec2(wall.X, wall.Z + wall.Sz / 2);
@@ -407,14 +609,22 @@ public static class BuildLife
             var added = Validate.TryAddWall(next, segment);
             if (added.Ok) next = added.Value;
         }
+        if (bath)
+        {
+            var closed = Validate.TryAddWall(next, AshBath.Wall());
+            if (closed.Ok) next = closed.Value;
+            var door = Validate.TryAddOpening(next, AshBath.Door());
+            if (door.Ok) next = door.Value;
+        }
         next.AdoptedStructureId = structureId;
         var covered = Stories.CoverClosedRooms(next);
         foreach (var roof in covered.Roofs ?? new List<RoofSpan>())
         {
             if (!string.IsNullOrEmpty(roof.RoomId)) roof.Paid = 0;
         }
-        if (structureId == "ash-house") return AshLoft.AddAshLoft(covered);
-        return covered;
+        // The house's own furnishings come into the shell too, so they can be moved, finished or cleared.
+        if (structureId == "ash-house") return Builtins.Adopt(AshLoft.AddAshLoft(covered));
+        return Builtins.Adopt(covered);
     }
 
     public static WalkField FieldFromModel(HouseholdModel model) => Occupy.FieldFromModel(model);

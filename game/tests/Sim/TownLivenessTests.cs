@@ -61,6 +61,8 @@ public class TownLivenessTests
                     if (action.Type == "use" && action.Verb == "sleep") today.Slept = true;
                     if (action.Type == "shift") today.Worked = true;
                 }
+                // Lunch on a long shift (Life.Tick) is a meal too.
+                if (agent.Life?.Lunch == world.Clock.Day) today.Ate = true;
                 today.MinHunger = Math.Min(today.MinHunger, agent.Needs.Hunger);
                 today.MinEnergy = Math.Min(today.MinEnergy, agent.Needs.Energy);
                 // Frozen: awake, standing in one place with the same action for hours.

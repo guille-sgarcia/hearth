@@ -1,0 +1,9 @@
+# Good chair: turned oak, a bowed top rail over seven spindles, a shaped seat with a tied pad.
+_seat = oak(loft([(z, [(u * (0.225 - i), v * (0.215 - i)) for (u, v) in _RIM]) for (z, i) in [(0.405, 0.030), (0.415, 0.006), (0.432, 0), (0.440, 0.006)]]) | smooth(angle=50))
+_leg = revolve([(0, 0), (0.012, 0), (0.016, 0.10), (0.022, 0.20), (0.015, 0.23), (0.022, 0.26), (0.017, 0.36), (0.014, 0.42), (0, 0.42)], segs=14)
+_legs = oak(add([_leg | rot(-7, 0, 0) | move(0.165, -0.205, 0.002), _leg | rot(-7, 0, 0) | move(-0.165, -0.205, 0.002), _leg | rot(7, 0, 0) | move(0.165, 0.205, 0.002), _leg | rot(7, 0, 0) | move(-0.165, 0.205, 0.002)]))
+_str = oak(add([tube([(s * 0.165, -0.18, 0.185), (s * 0.165, 0.18, 0.185)], r=0.009) for s in [-1, 1]] + [tube([(-0.165, 0, 0.185), (0.165, 0, 0.185)], r=0.009)]))
+_sp = oak(add([tube([(x, 0.180, 0.425), (x * 1.12, 0.235, 0.90)], r=0.008) for x in [-0.165, -0.11, -0.055, 0, 0.055, 0.11, 0.165]]))
+_top = oak(extrude2d([(-0.225 + k * 0.045, 0.212 + 0.035 * cos((k - 5) * 0.28)) for k in range(11)] + [(0.225 - k * 0.045, 0.240 + 0.035 * cos((k - 5) * 0.28)) for k in range(11)], 0.870, 0.945) | bevel(sharp, 0.006))
+_pad = cloth(cushion(0.37, 0.36, 0.045, 0, -0.01, 0.432), "pad", (0.72, 0.42, 0.30))
+chair = add([_seat, _legs, _str, _sp, _top, _pad])

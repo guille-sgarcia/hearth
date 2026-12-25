@@ -1,0 +1,77 @@
+# godot --path game -- --script=game/scripts/alerts-and-cards.txt --new --hour=11 --picture=low --max-people=3 --faces=jonah,adele --passers=off
+# Every kind of alert pressed, a line over someone's head, and a household member's Now stopped.
+expect open Guide
+given still mira
+given at mira 10.6,5.4
+given still jonah
+given at jonah 9.4,4.6
+see 10,5,0.6,0.95,9
+
+# A line over a live person.
+given bond jonah 9
+expect pop mira
+shot script-6-pop.png
+
+# The household.
+# (The clock is held: he would go and eat before the pointer got there.)
+see 24,2
+key Space
+expect pace 0
+given need jonah hunger 4
+click hud Jonah is starving
+expect near jonah
+expect card Jonah
+click hud Put it away
+given need jonah hunger 90
+expect not alert hunger:jonah
+key Space
+expect pace 1
+
+see 24,2
+given need mira energy 3
+click hud Mira can hardly stand
+expect near mira
+given need mira energy 90
+
+given arrears 6
+expect alert rent
+click hud marks of rent unpaid
+expect near mira
+given arrears 0
+
+given guest adele
+expect alert guest:adele
+click hud Adele is at the door
+expect card Adele
+expect near adele
+shot script-7-guest.png
+click empty
+
+# Three at once with the town board open, and the guide.
+given need jonah hunger 4
+given need mira energy 3
+given arrears 6
+expect alert rent
+key N
+wait 4
+expect clear Aside Board
+shot script-8-crowded.png
+key N
+given need jonah hunger 90
+given need mira energy 90
+given arrears 0
+
+# Stop what someone in the household does.
+given still jonah
+given use jonah ash-television watch
+expect doing jonah ash-television
+see person jonah
+click person jonah
+expect card Jonah
+expect text NOW
+shot script-9-now.png
+click hud ActionCard/Stop
+expect not doing jonah ash-television
+# The guide can be put away for good.
+click hud Guide/Skip
+expect guide gone

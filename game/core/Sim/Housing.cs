@@ -38,6 +38,12 @@ public static class HomeHousing
 
     public static double PurchaseMarks(string homeChunkId) => RentMarks(homeChunkId) * 4;
 
+    /// <summary>What this home costs to buy in this world: twenty-five days' rent in a new game, four in a save from before that.</summary>
+    public static double PriceOf(World world, string homeChunkId) => HomePurse.Costs(world) ? RentMarks(homeChunkId) * HomePurse.PRICE_DAYS : PurchaseMarks(homeChunkId);
+
+    /// <summary>What comes back when it is given up for renting: three quarters in a new game, nothing in an older save.</summary>
+    public static double SaleOf(World world, string homeChunkId) => HomePurse.Costs(world) ? Math.Floor(PriceOf(world, homeChunkId) * 0.75) : 0;
+
     public static string RentPeriodLabel(double periodSeconds)
     {
         if (periodSeconds == Hearth.Core.Economy.Time.DAY_SIM_SECONDS) return "a day";
@@ -79,13 +85,15 @@ public static class HomeHousing
         var next = economyHome;
         if (tenure == "own")
         {
-            var cost = PurchaseMarks(home.HomeChunkId);
+            var cost = PriceOf(world, home.HomeChunkId);
             if (next.Marks < cost) return TenureResult.Refused($"The purse cannot buy {home.Name}");
             next = Money.DrawMarks(next, cost).Household with { WeeklyRentMarks = 0 };
         }
         else
         {
+            var back = home.Tenure == "own" ? SaleOf(world, home.HomeChunkId) : 0;
             next = next with { WeeklyRentMarks = rent };
+            if (back > 0) next = next with { Marks = next.Marks + back, Envelopes = Money.AddEnvelopes(next.Envelopes, Money.Allocate(back, next.BudgetShares)) };
         }
         world.Economy = world.Economy! with
         {
@@ -102,7 +110,7 @@ public static class HomeHousing
     {
         var home = world.Households.FirstOrDefault((item) => item.Id == householdId);
         if (home == null) return TenureResult.Refused("No such household");
-        var next = world.Agents.FirstOrDefault((agent) => home.MemberIds.Contains(agent.Id));
+        var next = world.Agents.Where((agent) => home.MemberIds.Contains(agent.Id)).OrderBy((agent) => Grown.Is(agent) ? 0 : 1).FirstOrDefault();
         if (next == null) return TenureResult.Refused($"{home.Name} is empty");
         if (next.Role != "player")
         {
@@ -171,6 +179,7 @@ public static class Households
     {
         var home = HouseholdById(world, hostHouseholdId);
         if (home == null || home.MemberIds.Contains(guest.Id)) return false;
+        if (Happenings.Expected(world, guest, home.HomeChunkId)) return true;
         double best = 0;
         foreach (var id in home.MemberIds) best = Math.Max(best, Relationships.AffinityBetween(world, guest.Id, id));
         return best >= WELCOME_AFFINITY;
@@ -183,7 +192,7 @@ public static class Households
         world.Visits = world.Visits.FindAll((visit) => visit.GuestId != guest.Id);
         world.Visits.Add(new Visit { GuestId = guest.Id, HostHouseholdId = hostHouseholdId, Since = NowMinutes(world) });
         guest.Memory.Add(new Memory { Minute = world.Clock.Minute, Day = world.Clock.Day, Text = $"Visiting {home?.Name ?? "a household"}" });
-        if (guest.Memory.Count > 10) guest.Memory.RemoveAt(0);
+        if (guest.Memory.Count > 10) Family.Forget(guest);
         return true;
     }
 
@@ -240,7 +249,7 @@ public static class Households
     {
         var home = HouseholdById(world, householdId);
         if (home == null) return null;
-        var next = home.MemberIds.Select((id) => world.Agents.FirstOrDefault((agent) => agent.Id == id)).FirstOrDefault((agent) => agent != null);
+        var next = home.MemberIds.Select((id) => world.Agents.FirstOrDefault((agent) => agent.Id == id)).Where((agent) => agent != null).OrderBy((agent) => Grown.Is(agent!) ? 0 : 1).FirstOrDefault();
         if (next == null) return null;
         var current = world.Agents.FirstOrDefault((agent) => agent.Role == "player");
         if (current != null && current.Id != next.Id)

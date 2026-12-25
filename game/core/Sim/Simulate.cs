@@ -27,17 +27,32 @@ public static class SimLoop
     static readonly ConditionalWeakTable<World, Dictionary<string, double>> PULLED_AT = new();
     const double PULL_WAIT = 1;
 
+    internal static double? PulledAt(World world, Agent agent) => PULLED_AT.TryGetValue(world, out var all) && all.TryGetValue(agent.Id, out var at) && NowMinutes(world) < at + PULL_WAIT ? at : null;
+    internal static void SetPulled(World world, Agent agent, double at) => PULLED_AT.GetValue(world, _ => new Dictionary<string, double>())[agent.Id] = at;
+
     static void MaybeDecide(World world, Agent agent)
     {
         if (agent.Role != "resident") return;
-        var running = Channels.RunningActivities(agent);
-        var stroll = running.Count == 1 && running[0].Type == "go" && running[0].Next!.Type == "idle" ? running[0] : null;
+        var (running, only) = Channels.Running(agent);
+        var stroll = running == 1 && only!.Type == "go" && only.Next!.Type == "idle" ? only : null;
         var due = NowMinutes(world) >= agent.ThinkAt;
         var pulledAt = PULLED_AT.GetValue(world, _ => new Dictionary<string, double>());
         var last = pulledAt.TryGetValue(agent.Id, out var at) ? at : double.NegativeInfinity;
         var pulled = !due && stroll != null && NowMinutes(world) >= last + PULL_WAIT && MotivePull(world, agent);
-        if (running.Count > 0 && !(stroll != null && (due || pulled))) return;
+        if (running > 0 && !(stroll != null && (due || pulled))) return;
+        // Live mode: a person whose autonomy is off chooses nothing; low takes only pressing needs.
+        if (!world.LifeOff && running == 0 && NowMinutes(world) < agent.ThinkAt && Autonomy.LevelOf(agent) == "low") return;
+        if (!Autonomy.MayThink(world, agent))
+        {
+            agent.ThinkAt = NowMinutes(world) + 5;
+            return;
+        }
         var intent = Decisions.ChooseIntent(world, agent);
+        if (!Autonomy.Allows(world, agent, intent))
+        {
+            agent.ThinkAt = NowMinutes(world) + 5;
+            return;
+        }
         if (stroll != null && !due && intent.Type != "eat" && intent.Type != "sleep" && intent.Type != "fun")
         {
             agent.ThinkAt = NowMinutes(world) + 3;
@@ -89,7 +104,8 @@ public static class SimLoop
         Restock(world, before);
         Town.Tick(world, simMinutes, before, newDay);
         SocialModel.MarkSpeaking(world);
-        var player = world.Agents.FirstOrDefault(agent => agent.Role == "player");
+        Agent? player = null;
+        if (world.Control is { Interact: true }) foreach (var agent in world.Agents) if (agent.Role == "player") { player = agent; break; }
         if (player != null && world.Control != null && world.Control.Interact)
         {
             world.Control.Interact = false;
@@ -104,7 +120,9 @@ public static class SimLoop
             var step = agent.Role == "player" ? realSeconds : residentMotion;
             if (seen)
             {
-                if (agent.Action != null) Actions.ProgressAction(world, agent, step, simMinutes);
+                // (With nothing in hand, what is listed still has to be looked at: a bed that was taken when they came to it,
+                // or a list made before a ride home, waited for the player's next word for ever.)
+                if (agent.Action != null || agent.Queue is { Count: > 0 } && Rhythm.On(world)) Actions.ProgressAction(world, agent, step, simMinutes);
             }
             else
             {

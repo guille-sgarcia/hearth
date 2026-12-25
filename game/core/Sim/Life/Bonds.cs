@@ -59,6 +59,9 @@ public static partial class Life
 
     public static string FeudOf(World world, string a, string b) => BondOf(world, a, b)?.Feud ?? "";
 
+    /// <summary>Dating, partners or living together: really with each other.</summary>
+    public static bool Together(World world, string a, string b) => Committed(RomanceOf(world, a, b));
+
     static bool Committed(string romance) => romance is "dating" or "partners" or "living";
 
     /// <summary>The person is dating or living with someone other than <paramref name="except"/>.</summary>
@@ -96,6 +99,12 @@ public static partial class Life
         if (friendship >= 48 - drop) return "friend";
         return "acquaintance";
     }
+
+    /// <summary>A crush starts when one of a pair is this drawn and the other at least <see cref="CRUSH_LOW"/>.</summary>
+    public const double CRUSH_HIGH = 46;
+    public const double CRUSH_LOW = 26;
+    /// <summary>How long a romance sits at each stage before the pair want the next one on their own (minutes); the player can still ask sooner.</summary>
+    public const double FLIRT_BEFORE_KISS = 720, DATING_BEFORE_PARTNERS = 5760, PARTNERS_BEFORE_MOVEIN = 10080;
 
     static double Chemistry(World world, string a, string b)
     {
@@ -146,12 +155,15 @@ public static partial class Life
                         };
                         Remember(world, a, "friends", string.Format(text, First(b)), b.Id, slant, 50);
                         Remember(world, b, "friends", string.Format(text, First(a)), a.Id, slant, 50);
-                        Tell(world, $"{First(a)} and {First(b)} are {StageLabel(next).ToLowerInvariant()}s now", new List<string> { a.Id, b.Id }, next != "friend");
+                        Tell(world, $"{First(a)} and {First(b)} are {StageLabel(next).ToLowerInvariant()}s now", new List<string> { a.Id, b.Id }, next != "friend",
+                            "friends", next switch { "close_friend" => 56, "good_friend" => 48, _ => 42 },
+                            next switch { "close_friend" => $"{First(a)} and {First(b)} have become the closest of friends{Journal.Thanks(world, a, b)}", "good_friend" => $"{First(a)} and {First(b)} are good friends now{Journal.Thanks(world, a, b)}", _ => $"{First(a)} and {First(b)} became friends{Journal.Thanks(world, a, b)}" });
                     }
                     else if (!rose && Rank(next) < Rank("friend") && Rank(next) >= 0)
                     {
                         Remember(world, a, "drifted", $"Drifted apart from {First(b)}", b.Id, -0.3, 35);
                         Remember(world, b, "drifted", $"Drifted apart from {First(a)}", a.Id, -0.3, 35);
+                        Journal.Note(world, "drift", 34, $"{First(a)} and {First(b)} have drifted apart{Journal.Why(world, a, b)}", a.Id, b.Id);
                     }
                 }
                 // Rivals and enemies.
@@ -164,23 +176,30 @@ public static partial class Life
                     if (worse)
                     {
                         var word = feud == "enemies" ? "enemies" : "rivals";
+                        // What it came to is said with what it came from (before this memory joins the pile).
+                        var cause = Journal.Because(world, a, b);
+                        var sore = cause?.Holder ?? a;
+                        var with = sore.Id == a.Id ? b : a;
+                        var story = feud == "enemies"
+                            ? $"{First(sore)} and {First(with)} can't stand each other now{(cause != null ? ", " + cause.Value.Clause : "")}"
+                            : $"{First(sore)} fell out with {First(with)}{(cause != null ? " " + cause.Value.Clause : "")}";
                         Remember(world, a, "feud", $"{First(b)} and I are {word} now", b.Id, -0.55, 55);
                         Remember(world, b, "feud", $"{First(a)} and I are {word} now", a.Id, -0.55, 55);
-                        Tell(world, $"{First(a)} and {First(b)} are {word} now", new List<string> { a.Id, b.Id });
+                        Tell(world, $"{First(a)} and {First(b)} are {word} now", new List<string> { a.Id, b.Id }, true, "feud", feud == "enemies" ? 80 : 70, story);
                     }
-                    else Tell(world, $"{First(a)} and {First(b)} have buried the hatchet", new List<string> { a.Id, b.Id }, false);
+                    else Tell(world, $"{First(a)} and {First(b)} have buried the hatchet", new List<string> { a.Id, b.Id }, false, "peace", 58, $"{First(a)} and {First(b)} have made their peace");
                 }
                 // Romance: a crush starts and fades by itself; the rest moves on what people say.
                 var fits = LifeStages.RomanceFits(world, a, b) && !Taken(world, a.Id, b.Id) && !Taken(world, b.Id, a.Id);
                 var high = Math.Max(ab.Attraction, ba.Attraction);
                 var low = Math.Min(ab.Attraction, ba.Attraction);
-                if (fits && (bond.Romance == "" || (bond.Romance == "ex" && now - bond.RomanceSince > 4320)) && high >= 50 && low >= 30)
+                if (fits && (bond.Romance == "" || (bond.Romance == "ex" && now - bond.RomanceSince > 4320)) && high >= CRUSH_HIGH && low >= CRUSH_LOW)
                 {
                     bond.Romance = "attracted";
                     bond.RomanceSince = now;
                     var (fond, other) = ab.Attraction >= ba.Attraction ? (a, b) : (b, a);
                     Remember(world, fond, "crush", $"Can't stop thinking about {First(other)}", other.Id, 0.5, 45);
-                    Tell(world, $"{First(fond)} has a soft spot for {First(other)}", new List<string> { fond.Id, other.Id }, false);
+                    Tell(world, $"{First(fond)} has a soft spot for {First(other)}", new List<string> { fond.Id, other.Id }, false, "crush", 40);
                 }
                 else if (bond.Romance is "attracted" or "flirting" && high < 36)
                 {
@@ -217,6 +236,7 @@ public static partial class Life
     static string Phrase(string kind, double slant, string teller, string about) => kind switch
     {
         "argument" => $"{teller} says {about} picked a fight",
+        "hosted" => $"{teller} says {about} throws a good evening",
         "good_talk" or "confided" or "meal" => $"{teller} says {about} is good company",
         "gift" => $"{teller} says {about} is generous",
         "kind" => $"{teller} says {about} was kind to them",
@@ -225,6 +245,9 @@ public static partial class Life
         "first_kiss" or "flirt" or "together" or "crush" => $"{teller} is sweet on {about}",
         "breakup" => $"{teller} and {about} broke up",
         "feud" => $"{teller} can't stand {about}",
+        "offended" => $"{teller} says {about} was rude to them",
+        "cooked" => slant >= 0 ? $"{teller} says {about} loves their cooking" : $"{teller} says {about} turned up their nose at dinner",
+        "visited" => $"{teller} says {about} made them welcome",
         _ => slant >= 0 ? $"{teller} speaks well of {about}" : $"{teller} has a grudge against {about}",
     };
 
@@ -241,6 +264,8 @@ public static partial class Life
             {
                 if (memory.Kind == null || memory.Heard != null || memory.About == null || memory.Id == null) continue;
                 if (memberIds.Contains(memory.About) || Find(world, memory.About) == null) continue;
+                // A thing seen is not told in front of the people it was about.
+                if (memberIds.Any((id) => id != speaker.Id && Reactions.In(memory, id))) continue;
                 if (memory.Kind is "want" or "news" or "drifted") continue;
                 var force = Math.Abs((memory.Slant ?? 0) * (memory.Weight ?? 0));
                 if (force <= strongest) continue;
@@ -261,7 +286,8 @@ public static partial class Life
                 if (trust < 28) continue;
                 var belief = 0.45 + Math.Min(0.35, (trust - 28) / 100);
                 var slant = (told.Slant ?? 0) * belief;
-                Remember(world, listener, "heard", Phrase(told.Kind!, told.Slant ?? 0, First(speaker), aboutName), told.About, slant, (told.Weight ?? 0) * 0.5, null, speaker.Id, told.Id);
+                Remember(world, listener, "heard", Reactions.Retell(world, speaker, told) ?? Phrase(told.Kind!, told.Slant ?? 0, First(speaker), aboutName), told.About, slant, (told.Weight ?? 0) * 0.5, null, speaker.Id, told.Id).Told = Repute.ToldAs(told);
+                Reactions.OnHeard(world, listener, speaker, told);
                 if (slant >= 0) SocialModel.Nudge(world, listener.Id, told.About!, ("friendship", Math.Round(slant * 6)), ("trust", Math.Round(slant * 4)));
                 else SocialModel.Nudge(world, listener.Id, told.About!, ("friendship", Math.Round(slant * 5)), ("trust", Math.Round(slant * 6)), ("resentment", Math.Round(-slant * 6)));
             }
@@ -275,6 +301,7 @@ public static partial class Life
         var tone = closed.Tone;
         var pleasant = tone is not ("fight" or "apology" or "opening" or "breakup");
         var now = Now(world);
+        if (pleasant) Expect.OnTalk(world, closed.MemberIds);
         foreach (var id in closed.MemberIds)
         {
             var me = Find(world, id);
@@ -330,6 +357,7 @@ public static partial class Life
                 }
                 if (pleasant)
                 {
+                    Repute.FirstMeeting(world, me, other);
                     Wants.Fulfil(world, me, (want) => want.Target == otherId && want.Kind is "talk" or "meet_new");
                     if (tone is "confide" or "kind") Wants.Fulfil(world, me, (want) => want.Kind == "make_up" && want.Target == otherId);
                     // Chemistry: pleasant time pulls attraction up between people who click, and down between those who don't.
@@ -337,7 +365,8 @@ public static partial class Life
                     {
                         var pace = tone switch { "fond" => 10, "joke" or "walk" or "meal" => 7, "confide" => 6, _ => 5 };
                         var playful = Needs.TraitAxis(me.Traits.Playfulness, 0.5) * 0.15;
-                        var delta = Math.Round((Chemistry(world, id, otherId) + playful - 0.4) * pace);
+                        // (Pairs who click warm up noticeably over a few good evenings; those who don't, cool.)
+                        var delta = Math.Round((Chemistry(world, id, otherId) + playful - 0.38) * pace * 1.5);
                         if (delta != 0) SocialModel.Nudge(world, id, otherId, ("attraction", delta));
                     }
                     // A promise kept.
@@ -403,6 +432,8 @@ public static partial class Life
                 "partner" => Wants("partner") ? 34 : 0,
                 "movein" => Wants("movein") ? 34 : 0,
                 "gift" => Wants("gift") ? 30 : 0,
+                "child" or "adopt" => Expect.OfferScore(world, actor, target, id, Wants("child")),
+                "play" => 8 + playful * 10 + (actor.Motives is { } motives ? (100 - motives.Fun) * 0.12 : 0) + (LifeStages.StageOf(actor) == "child" ? 8 : 0),
                 "breakup" => mine.Resentment >= 55 || about <= -45 ? 40 : double.NegativeInfinity,
                 _ when id.StartsWith("opening:", StringComparison.Ordinal) => 12,
                 _ => double.NegativeInfinity,
@@ -431,7 +462,11 @@ public static partial class Life
         {
             case "breakup":
                 return SocialReply.Accept($"{name} takes it hard.");
-            case "gift":
+            case "child" or "adopt":
+                return Expect.Answer(world, actor, target, b, emotion);
+            case "play":
+                return emotion is "angry" or "sad" || target.Needs.Energy < 15 ? SocialReply.Refuse($"{name} doesn't feel like playing.") : SocialReply.Accept($"{name} is up for it.");
+            case "gift" or "present":
                 return emotion == "angry" ? SocialReply.Refuse($"{name} won't take it.") : SocialReply.Accept($"{name} is touched.");
             case "fond" when !LifeStages.RomanceFits(world, actor, target) || Taken(world, target.Id, actor.Id):
                 return SocialReply.Change("kind", $"{name} smiles: \"Let's keep it friendly.\"");
@@ -474,12 +509,18 @@ public static partial class Life
         var romance = RomanceOf(world, actor.Id, target.Id);
         var fits = LifeStages.RomanceFits(world, actor, target);
         if (!fits || Taken(world, actor.Id, target.Id)) offers.RemoveAll((offer) => offer.Id == "fond");
+        // Nobody has it out with a child, and a child is never anybody's enemy.
+        if (Grown.Is(actor) != Grown.Is(target)) offers.RemoveAll((offer) => offer.Id == "argue");
         if (pose == "work") return;
+        if (Family.On(world) && (LifeStages.StageOf(actor) == "child" || LifeStages.StageOf(target) == "child") && mine.Friendship >= 12) offers.Add(new("play", "Play together"));
+        Expect.Offers(world, actor, target, offers);
         if (fits && (romance == "flirting" && mine.Attraction >= 50 || Committed(romance))) offers.Add(new("kiss", "Kiss"));
         if (romance == "dating" && Now(world) - (BondOf(world, actor.Id, target.Id)?.RomanceSince ?? 0) >= 1440) offers.Add(new("partner", "Ask to be partners"));
         if (romance == "partners" && actor.HouseholdId != target.HouseholdId && !LifeStages.Young(actor.Life.Stage)) offers.Add(new("movein", "Ask to move in together"));
         if (Committed(romance)) offers.Add(new("breakup", "Break up"));
         if (mine.Friendship >= 30 && PurseOf(world, actor) >= 3) offers.Add(new("gift", "Bring a small gift"));
+        if (actor.Role == "player" && mine.Friendship >= 20 && !offers.Exists((offer) => offer.Id == "present") && PurseOf(world, actor) >= HomePurse.PRESENT)
+            offers.Add(new("present", $"Give a real present · {JsNumber.Format(HomePurse.PRESENT)} marks"));
     }
 
     static double PurseOf(World world, Agent agent) =>
@@ -524,12 +565,18 @@ public static partial class Life
                 {
                     bond.Romance = "flirting";
                     bond.RomanceSince = now;
-                    Tell(world, $"{a} and {t} are flirting", new List<string> { actor.Id, target.Id }, false);
+                    Tell(world, $"{a} and {t} are flirting", new List<string> { actor.Id, target.Id }, false, "flirting", 46, $"{a} and {t} have started flirting");
                 }
                 Wants.Fulfil(world, actor, (want) => want.Kind == "date" && want.Target == target.Id);
+                Reactions.Stage(world, "flirt", actor, target);
                 AddMoodlet(world, target, $"flirt-{actor.Id}", $"{a} flirted with me", 5, "flirty", 240);
                 break;
+            case "argue":
+                Journal.Note(world, "row", 58, $"{a} had it out with {t}{Journal.Why(world, actor, target)}", actor.Id, target.Id);
+                Reactions.Stage(world, "row", actor, target);
+                break;
             case "kiss":
+                Reactions.Stage(world, "kiss", actor, target);
                 if (!Committed(bond.Romance))
                 {
                     var first = bond.Romance != "ex";
@@ -539,7 +586,8 @@ public static partial class Life
                     Remember(world, target, "first_kiss", first ? $"First kiss with {a}" : $"Kissed {a} again", actor.Id, 0.9, 85);
                     AddMoodlet(world, actor, "kiss", $"Kissed {t}", 10, "flirty", 720);
                     AddMoodlet(world, target, "kiss", $"Kissed {a}", 10, "flirty", 720);
-                    Tell(world, $"{a} and {t} are dating", new List<string> { actor.Id, target.Id });
+                    Tell(world, $"{a} and {t} are dating", new List<string> { actor.Id, target.Id }, true, "dating", 80,
+                        first ? $"{a} and {t} had their first kiss, and are dating now" : $"{a} and {t} are giving it another go");
                 }
                 else AddMoodlet(world, target, "kiss", $"Kissed {a}", 5, "flirty", 240);
                 Wants.Fulfil(world, actor, (want) => want.Kind is "kiss" or "date" && want.Target == target.Id);
@@ -549,7 +597,7 @@ public static partial class Life
                 bond.RomanceSince = now;
                 Remember(world, actor, "together", $"{t} and I are together now", target.Id, 0.8, 75);
                 Remember(world, target, "together", $"{a} and I are together now", actor.Id, 0.8, 75);
-                Tell(world, $"{a} and {t} are partners now", new List<string> { actor.Id, target.Id });
+                Tell(world, $"{a} and {t} are partners now", new List<string> { actor.Id, target.Id }, true, "partners", 82, $"{a} asked {t} to be partners, and {t} said yes");
                 Wants.Fulfil(world, actor, (want) => want.Kind == "partner" && want.Target == target.Id);
                 break;
             case "movein":
@@ -558,13 +606,33 @@ public static partial class Life
                 Wants.Fulfil(world, target, (want) => want.Kind == "movein" && want.Target == actor.Id);
                 break;
             case "gift":
-                Spend(world, actor, 2);
-                Remember(world, target, "gift", $"{a} brought me a gift", actor.Id, 0.7, 56);
+                // A child draws a picture; a grown-up buys something small.
+                var drawn = Family.On(world) && LifeStages.StageOf(actor) == "child";
+                if (!drawn)
+                {
+                    Spend(world, actor, 2);
+                    Feedback.Money(world, actor.Id, -2, "A small gift");
+                }
+                Remember(world, target, "gift", drawn ? $"{a} drew me a picture" : $"{a} brought me a gift", actor.Id, 0.7, 56);
                 SocialModel.Nudge(world, target.Id, actor.Id, ("friendship", 5), ("closeness", 3));
+                Wants.Fulfil(world, actor, (want) => want.Kind is "gift" or "make_up" && want.Target == target.Id);
+                break;
+            case "present":
+                if (!Link.SpendPurse(world, actor, HomePurse.PRESENT, actor.HomeChunkId, "present")) break;
+                Remember(world, target, "gift", $"{a} gave me something I had wanted for years", actor.Id, 0.9, 72);
+                AddMoodlet(world, target, $"present-{actor.Id}", $"A present from {a}", 8, "happy", 1440);
+                SocialModel.Nudge(world, target.Id, actor.Id, ("friendship", 10), ("closeness", 6), ("resentment", -8));
+                SocialModel.Nudge(world, actor.Id, target.Id, ("friendship", 3), ("closeness", 2));
                 Wants.Fulfil(world, actor, (want) => want.Kind is "gift" or "make_up" && want.Target == target.Id);
                 break;
             case "apology":
                 Wants.Fulfil(world, actor, (want) => want.Kind == "make_up" && want.Target == target.Id);
+                break;
+            case "child" or "adopt":
+                Expect.Accepted(world, actor, target, b);
+                break;
+            case "play":
+                Upbringing.Played(world, actor, target);
                 break;
             case "breakup":
                 Breakup(world, actor, target);
@@ -576,6 +644,11 @@ public static partial class Life
     public static void OnRefused(World world, Agent actor, Agent target, string b, bool snub)
     {
         if (!On(world) || actor.Life == null) return;
+        if (b is "child" or "adopt")
+        {
+            Expect.Refused(world, actor, target);
+            return;
+        }
         var romantic = b is "fond" or "kiss" or "partner" or "movein";
         if (!snub && !romantic) return;
         var t = First(target);
@@ -592,12 +665,24 @@ public static partial class Life
         AddMoodlet(world, actor, $"stung-{target.Id}", $"Stung by {t}", fear ? -10 : -5, "sad", fear ? 360 : 180, fear ? "fear" : "event");
     }
 
-    /// <summary>A visit's door stayed shut.</summary>
+    /// <summary>
+    /// A visit's door stayed shut. It is a snub only from someone who is in: an empty house is just bad luck
+    /// (a passing moodlet and a small memory about nobody, so no grudge). The grudge is held against the one at home, not the household's first name.
+    /// </summary>
     public static void OnTurnedAway(World world, Agent guest, Household home)
     {
         if (!On(world) || guest.Life == null) return;
-        var host = home.MemberIds.FirstOrDefault();
-        Remember(world, guest, "turned_away", $"{home.Name} didn't ask me in", host, -0.4, 40);
+        var host = home.MemberIds.Select((id) => Find(world, id)).FirstOrDefault((member) => member != null && Layout.ChunkContaining(member.X, member.Z)?.Id == home.HomeChunkId);
+        if (host == null)
+        {
+            AddMoodlet(world, guest, "nobody-home", $"Nobody home at {home.Name}", -1, "content", 60);
+            // Remembered, but about nobody: it feeds no grudge.
+            Remember(world, guest, "no_answer", $"Knocked at {home.Name}; nobody was in", null, -0.1, 14);
+            return;
+        }
+        // From someone who barely knows you it stings less than from someone who does.
+        var known = SocialModel.Feelings(world, host.Id, guest.Id).Familiarity >= 30;
+        Remember(world, guest, "turned_away", $"{First(host)} didn't ask me in", host.Id, known ? -0.35 : -0.2, known ? 34 : 20);
         if (guest.Life.Fears.Contains("rejection")) AddMoodlet(world, guest, "stung-door", "Turned away at the door", -8, "sad", 240, "fear");
     }
 
@@ -605,6 +690,9 @@ public static partial class Life
     {
         if (!On(world) || guest.Life == null) return;
         Wants.Fulfil(world, guest, (want) => want.Kind == "visit" && want.Target == home.Id);
+        // Being asked in is a small good memory of whoever opened the door (a counterweight to the turned-away one).
+        var host = home.MemberIds.Select((id) => Find(world, id)).FirstOrDefault((member) => member != null && member.Id != guest.Id && Layout.ChunkContaining(member.X, member.Z)?.Id == home.HomeChunkId);
+        if (host != null) Remember(world, guest, "visited", $"{First(host)} asked me in at {home.Name}", host.Id, 0.3, 24);
     }
 
     // ---- breaking up and moving in
@@ -618,13 +706,15 @@ public static partial class Life
         bond.RomanceSince = Now(world);
         var i = First(initiator);
         var o = First(other);
+        var story = $"{i} broke up with {o}{Journal.Why(world, initiator, other)}";
         Remember(world, initiator, "breakup", $"Broke up with {o}", other.Id, -0.5, 70);
         Remember(world, other, "breakup", $"{i} broke up with me", initiator.Id, -0.85, 85);
         SocialModel.Nudge(world, other.Id, initiator.Id, ("resentment", 15), ("closeness", -10), ("attraction", -10));
         SocialModel.Nudge(world, initiator.Id, other.Id, ("attraction", -15), ("closeness", -6));
         AddMoodlet(world, other, "breakup", "Heartbroken", -12, "sad", 2880);
         AddMoodlet(world, initiator, "breakup", "Broke it off", -5, "sad", 1440);
-        Tell(world, $"{i} and {o} broke up", new List<string> { initiator.Id, other.Id });
+        Tell(world, $"{i} and {o} broke up", new List<string> { initiator.Id, other.Id }, true, "breakup", 90, story);
+        Reactions.Stage(world, "breakup", initiator, other);
         world.Life!.Promises.RemoveAll((item) => (item.From == initiator.Id && item.To == other.Id) || (item.From == other.Id && item.To == initiator.Id));
         if (living && bond.Mover != null && bond.LeftHome != null && Households.HouseholdById(world, bond.LeftHome) != null)
         {
@@ -633,6 +723,19 @@ public static partial class Life
         }
         bond.Mover = null;
         bond.LeftHome = null;
+    }
+
+    /// <summary>Two people who come to the lane together: their bond as it stands.</summary>
+    public static void Couple(World world, Agent a, Agent b, string romance)
+    {
+        var bond = BondOf(world, a.Id, b.Id);
+        if (bond == null)
+        {
+            var (lo, hi) = Pair(a.Id, b.Id);
+            bond = new PairBond { A = lo, B = hi };
+            world.Life!.Bonds.Add(bond);
+        }
+        (bond.Stage, bond.Romance, bond.Since, bond.RomanceSince) = ("close_friend", romance, Now(world) - 14 * 1440, Now(world) - 14 * 1440);
     }
 
     static void MoveIn(World world, Agent actor, Agent target, PairBond bond)
@@ -657,7 +760,7 @@ public static partial class Life
         var home = Households.HouseholdById(world, host.HouseholdId);
         Remember(world, mover, "moved_in", $"Moved in with {First(host)}", host.Id, 0.8, 75);
         Remember(world, host, "moved_in", $"{First(mover)} moved in with me", mover.Id, 0.8, 75);
-        Tell(world, $"{First(mover)} moved in with {First(host)} at {home?.Name ?? "home"}", new List<string> { mover.Id, host.Id });
+        Tell(world, $"{First(mover)} moved in with {First(host)} at {home?.Name ?? "home"}", new List<string> { mover.Id, host.Id }, true, "movein", 88);
     }
 
     /// <summary>
@@ -713,9 +816,13 @@ public static partial class Life
             world.Households.Remove(from!);
             world.Visits.RemoveAll((visit) => visit.HostHouseholdId == from!.Id);
             world.Life?.Tidy.Remove(from!.Id);
+            if (world.Life?.Meals is { } meals && meals.RemoveAll((meal) => meal.HouseholdId == from!.Id) > 0 && meals.Count == 0) world.Life.Meals = null;
+            foreach (var key in world.Life?.Purse?.Had.Keys.Where((k) => k.StartsWith(from!.Id + ":", StringComparison.Ordinal)).ToList() ?? new()) world.Life!.Purse!.Had.Remove(key);
         }
         if (from != null && !emptied) NoteDeparture(world, agent, fromId);
         NoteArrival(world, agent, to.Id, quiet);
+        Furnish.Settle(world, to.Id);
+        Family.OnMoved(world, agent, fromId);
     }
 }
 
@@ -730,6 +837,7 @@ public static partial class Life
         var stage = agent.Life.Stage;
         if (stage == "elder" && intent.Type == "sleep" && Time.PhaseOf(world.Clock.Minute) == "afternoon") total += 5;
         if (stage == "child" && intent.Type == "work") total -= 8;
+        total += LiveOffers.IntentBias(world, agent, intent);
         return total;
     }
 

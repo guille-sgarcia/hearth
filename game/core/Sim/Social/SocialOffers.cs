@@ -57,7 +57,8 @@ public static class SocialOffers
         var friendship = SocialModel.Feelings(world, target.Id, actor.Id).Friendship;
         if (friendship >= 48) return true;
         if (target.Needs.Social < 48) return true;
-        if (friendship < 12 && target.Needs.Social > 55) return false;
+        // In a world with lives, a neighbour who barely knows you is less quick to wave you off.
+        if (!world.LifeOff ? friendship < 8 && target.Needs.Social > 62 : friendship < 12 && target.Needs.Social > 55) return false;
         return target.Needs.Social < 70;
     }
 
@@ -132,7 +133,9 @@ public static class SocialOffers
         if (b is "chat" or "joke" or "meal" or "sit" or "walk" or "kind" && !Willing(world, actor, target))
         {
             if (pose == "walk") return SocialReply.Change("walk", $"{name} doesn't stop, but you can walk along.");
-            return SocialReply.Refuse($"{name} keeps their distance.", true);
+            // (With lives: a near stranger saying "not now" is no snub; from someone who knows you, or holds a grudge, it is.)
+            var snub = world.LifeOff || toward.Familiarity >= 40 || toward.Resentment >= 30;
+            return SocialReply.Refuse($"{name} keeps their distance.", snub);
         }
         if (b == "meal" && pose != "eat" && mood != "Hungry") return SocialReply.Change("chat", $"{name} isn't eating. \"We can just talk.\"");
         return SocialReply.Accept($"{name} is in.");
@@ -167,7 +170,7 @@ public static class SocialOffers
         if (pose == "eat" || (home && (mood == "Hungry" || Needs.MoodLabel(actor) == "Hungry"))) offers.Add(new("meal", "Share the table"));
         if (toward.Resentment > 22) offers.Add(new("apology", "Apologize"));
         if ((mine.Resentment >= 40 || toward.Resentment >= 40) && pose != "work") offers.Add(new("argue", "Have it out"));
-        if (mine.Attraction >= 48 && actor.Traits.Sociability >= 0.45 && mood != "Grubby" && pose != "work") offers.Add(new("fond", "Say you're fond of them"));
+        if (mine.Attraction >= 48 && Grown.Is(actor) && Grown.Is(target) && actor.Traits.Sociability >= 0.45 && mood != "Grubby" && pose != "work") offers.Add(new("fond", "Say you're fond of them"));
         foreach (var opening in SocialModel.OpeningsFor(world, actor.Id, target.Id))
         {
             if (mine.Friendship >= 40 || SocialModel.IsKin(world, actor.Id, target.Id)) offers.Add(new($"opening:{opening.Id}", $"Mention {opening.Place}"));
@@ -273,13 +276,13 @@ public static class SocialOffers
             minutes = b == "kiss" ? 8 : 10;
             mode = pose == "sit" || pose == "eat" ? pose : "stand";
         }
-        else if (b == "gift")
+        else if (b is "gift" or "present")
         {
             tone = "kind";
             minutes = 8;
             mode = pose == "sit" || pose == "eat" ? pose : "stand";
         }
-        else if (b is "partner" or "movein")
+        else if (b is "partner" or "movein" or "child" or "adopt")
         {
             tone = "confide";
             minutes = 12;
@@ -356,6 +359,12 @@ public static class SocialOffers
         var group = SocialModel.SharedGroup(world, actor.Id, target.Id);
         if (group == null)
         {
+            // Out of the talk they were in first: nobody is in two. (The parity world keeps the base sim's ways.)
+            if (Rhythm.On(world))
+            {
+                SocialModel.DropMember(world, actor.Id);
+                if (mode == "walk") SocialModel.DropMember(world, target.Id);
+            }
             var existing = SocialModel.GroupOf(world, target.Id);
             if (existing != null && mode != "walk")
             {
@@ -436,7 +445,11 @@ public static class SocialOffers
     {
         var existing = SocialModel.GroupOf(world, target.Id);
         if (existing == null) return Enact(world, actor, target, "chat", $"{First(target)} is in.");
-        if (!existing.MemberIds.Contains(actor.Id)) existing.MemberIds.Add(actor.Id);
+        if (!existing.MemberIds.Contains(actor.Id))
+        {
+            if (Rhythm.On(world)) SocialModel.DropMember(world, actor.Id);
+            existing.MemberIds.Add(actor.Id);
+        }
         SocialModel.PlaceGroup(world, existing);
         var spot = SlotFor(existing, actor.Id, actor);
         var partnerId = existing.MemberIds.FirstOrDefault((id) => id != actor.Id) ?? target.Id;
@@ -454,6 +467,8 @@ public static class SocialOffers
             return new SocialResult($"You step away from {First(target)}.", true, false, new List<string>(), new List<SocialMove>());
         }
         if (offerId == "join") return JoinIn(world, actor, target);
+        if (!Grown.Allows(actor, target, BaseOf(offerId))) return new SocialResult($"{First(target)} and you are friends, and that is all.", actor.Role == "player", true, new List<string>(), new List<SocialMove>());
+        if (Chatter.IsTopic(offerId)) return Chatter.Raise(world, actor, target, offerId);
         var reply = AnswerOffer(world, actor, target, offerId);
         if (reply.Kind == "refuse")
         {

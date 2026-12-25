@@ -78,9 +78,14 @@ public partial class Soundscape : Node
         GetTree().NodeAdded -= OnNodeAdded;
     }
 
+    static readonly StringName ClickMeta = "hearth_click";
+
     void OnNodeAdded(Node node)
     {
-        if (node is BaseButton b) b.Pressed += Click;
+        // (Once per button: a button moved to another parent, as the HUD's folding shelf does, enters again.)
+        if (node is not BaseButton b || (b.HasMeta(ClickMeta) && b.GetMeta(ClickMeta).AsUInt64() == GetInstanceId())) return;
+        b.SetMeta(ClickMeta, GetInstanceId());
+        b.Pressed += Click;
     }
 
     static AudioStream? Load(string name)
@@ -221,6 +226,24 @@ public partial class Soundscape : Node
         _ui.PitchScale = _rng.RandfRange(0.96f, 1.04f);
         _ui.VolumeDb = -4;
         _ui.Play();
+    }
+
+    readonly Dictionary<string, AudioStream?> _pops = new();
+    AudioStreamPlayer? _pop;
+    ulong _popAt;
+
+    /// <summary>The short sound of a line over someone ("up", "down", "coin", "goal") or of an alert ("alert"): quiet, and never two on top of each other.</summary>
+    public void Pop(string kind)
+    {
+        var now = Godot.Time.GetTicksMsec();
+        if (now - _popAt < 300 && kind is not ("goal" or "alert")) return;
+        _popAt = now;
+        if (!_pops.TryGetValue(kind, out var stream)) _pops[kind] = stream = Load($"ui-{kind}");
+        if (stream is null) return;
+        if (_pop is null) AddChild(_pop = new AudioStreamPlayer { Name = "Pop", Bus = Interface });
+        _pop.Stream = stream;
+        _pop.VolumeDb = kind switch { "goal" => -8, "alert" => -9, _ => -14 };
+        _pop.Play();
     }
 
     /// <summary>A soft chime for a notice.</summary>

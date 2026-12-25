@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Hearth.Anim;
 
 namespace Hearth.People;
 
@@ -49,7 +50,7 @@ public sealed class PointSet
 /// <summary>The point sets a figure is measured by when it lies down or plants its feet.</summary>
 public sealed class BodySets
 {
-    public required PointSet Seat, Back, SoleL, SoleR;
+    public required PointSet Seat, Side, Back, Head, SoleL, SoleR;
 
     public static BodySets Of(ShapedPerson person, Vector3[] soles, int[] soleBones)
     {
@@ -60,8 +61,12 @@ public sealed class BodySets
         {
             // (The seat: what the hips' bone moves, from the waist down to the top of the thighs.)
             Seat = PointSet.OfBody(person, b => b == Bone.Hips, p => p.Y > hipY - 0.3f && p.Y < hipY + 0.2f),
+            // (Lying on one side: the hip, which the thigh moves as much as the hips.)
+            Side = PointSet.OfBody(person, b => b is Bone.Hips or Bone.LegL or Bone.LegR, p => p.Y > person.Plan.Marks.CrotchY + 0.02f && p.Y < hipY + 0.2f),
             // (The shoulder blades: what the chest moves.)
             Back = PointSet.OfBody(person, b => b == Bone.Chest, _ => true),
+            // (The back of the head, behind the ears.)
+            Head = PointSet.OfBody(person, b => b == Bone.Head, p => p.Z < person.Plan.Joints[Bone.Head].Z, 6),
             SoleL = new PointSet(l.ToArray(), Array.ConvertAll(l.ToArray(), _ => Bone.FootL)),
             SoleR = new PointSet(r.ToArray(), Array.ConvertAll(r.ToArray(), _ => Bone.FootR)),
         };
@@ -72,13 +77,37 @@ public sealed partial class Posing
 {
     /// <summary>The figure's measuring sets (set by the figure once its clothes and shoes are cut).</summary>
     public BodySets? Sets;
-    float[]? _lieKnees;
+    /// <summary>What a lying body rests on the mattress with (null: unmeasured).</summary>
+    public PointSet? Rests => Sets is null || Sets.Seat.Empty ? null : OnSide ? Sets.Side : Sets.Seat;
+    /// <summary>Asleep on one side, not on the back.</summary>
+    public bool OnSide { get; private set; }
+    float[]? _lieKnees, _lieHips;
     float? _lieBack;
+    float _legRoom = float.NaN;
+    /// <summary>
+    /// Lying on the back: the most there may be from the hips to the ankles (metres), for the feet to be on
+    /// the bed. The knees come up by as much as that takes. (NaN, as told: knees up for ease, legs long in a skirt.)
+    /// </summary>
+    public float LegRoom
+    {
+        get => float.IsNaN(_legRoom) ? Skirted ? 1 : 0.66f : Skirted || Covered ? _legRoom : MathF.Min(_legRoom, 0.66f);
+        set { if (!_legRoom.Equals(value)) { _legRoom = value; _lieKnees = null; _lieHips = null; _lieBack = null; _lieSide = null; _pillowFor = float.NaN; } }
+    }
 
-    /// <summary>Each bone's posed frame in skeleton space (body units), as the skeleton would pose it.</summary>
+    bool _under;
+    /// <summary>Asleep under a cover: the knees come up as far as the feet need to stay on the bed, in a short skirt too.</summary>
+    public bool Covered
+    {
+        get => _under;
+        set { if (_under != value) { _under = value; _lieKnees = null; _lieHips = null; _lieBack = null; _lieSide = null; _pillowFor = float.NaN; } }
+    }
+
+    /// <summary>Each bone's posed frame in skeleton space (body units), as the skeleton would pose it (one buffer, filled again at each call).</summary>
+    readonly Transform3D[] _frames = new Transform3D[Bone.Count];
+
     public Transform3D[] Frames()
     {
-        var g = new Transform3D[Bone.Count];
+        var g = _frames;
         g[0] = new Transform3D(new Basis(R[0].Q), HipsPos);
         for (int b = 1; b < Bone.Count; b++)
         {
@@ -87,6 +116,9 @@ public sealed partial class Posing
         }
         return g;
     }
+
+    /// <summary>What keeps the arms out of the body (null: nothing does).</summary>
+    public ArmRoom? Room;
 
     /// <summary>The lowest posed point of a set (skeleton space, body units).</summary>
     public Vector3 Lowest(PointSet set) => set.Lowest(Frames(), _j);
@@ -135,6 +167,39 @@ public sealed partial class Posing
     }
 
     /// <summary>
+    /// Lying on the back in a skirt or dress, the legs lie long: each leg is lowered (or raised) at the
+    /// hip until its heel rests on the plane the seat rests on, so the legs and the hem lie on the
+    /// mattress instead of standing off it. Solved once per figure.
+    /// </summary>
+    void SettleLyingStraight()
+    {
+        if (Sets is null || Sets.Seat.Empty) return;
+        if (_lieHips is null)
+        {
+            var result = new float[2];
+            foreach (var (index, leg, sole) in new[] { (0, R[Bone.LegL], Sets.SoleL), (1, R[Bone.LegR], Sets.SoleR) })
+            {
+                float start = leg.X;
+                result[index] = start;
+                if (sole.Empty) continue;
+                // (The heel a few millimetres into the cover, as a resting heel presses it.)
+                float rest = -0.004f / _m.Scale;
+                float FootAt(float x)
+                {
+                    leg.X = x;
+                    var g = Frames();
+                    return sole.Lowest(g, _j).Y - Sets.Seat.Lowest(g, _j).Y - rest;
+                }
+                result[index] = LieSolve.Root(FootAt, start - 0.6f, start + 0.6f);
+                leg.X = start;
+            }
+            _lieHips = result;
+        }
+        R[Bone.LegL].X = _lieHips[0];
+        R[Bone.LegR].X = _lieHips[1];
+    }
+
+    /// <summary>
     /// Lying on the back, the shoulder blades rest on the mattress with the seat: a back that curves
     /// forward off it is eased back at the spine and the chest, as little as does, until the chest comes
     /// down to the seat's plane; the neck keeps the head's lie (settleLyingBack).
@@ -161,6 +226,38 @@ public sealed partial class Posing
         spine.X += _lieBack.Value / 2;
         chest.X += _lieBack.Value / 2;
         R[Bone.Neck].X -= _lieBack.Value;
+        SettleOnPillow();
+    }
+
+    /// <summary>How far the pillow stands over what the back lies on (body units; NaN: the pose's own lie of the head).</summary>
+    public float Pillow = float.NaN;
+    float _pillowFor = float.NaN, _pillowTurn;
+
+    /// <summary>
+    /// Lying on the back, the head on the pillow: the neck and the head are bent, as one, until the back
+    /// of the head lies a little in it. Solved once for a pillow.
+    /// </summary>
+    void SettleOnPillow()
+    {
+        if (float.IsNaN(Pillow) || Sets is null || Sets.Head.Empty || Sets.Seat.Empty) return;
+        BoneRot neck = R[Bone.Neck], head = R[Bone.Head];
+        if (_pillowFor != Pillow)
+        {
+            float n0 = neck.X, h0 = head.X, want = Pillow;
+            float Over(float turn)
+            {
+                neck.X = n0 + turn * 0.6f; head.X = h0 + turn * 0.4f;
+                var g = Frames();
+                float v = Sets.Head.Lowest(g, _j).Y - Sets.Seat.Lowest(g, _j).Y - want;
+                neck.X = n0; head.X = h0;
+                return v;
+            }
+            float lo = -0.4f, hi = 0.75f;
+            for (int step = 0; step < 14; step++) { float mid = (lo + hi) / 2; if (Over(mid) < 0) lo = mid; else hi = mid; }
+            _pillowFor = Pillow; _pillowTurn = (lo + hi) / 2;
+        }
+        neck.X += _pillowTurn * 0.6f;
+        head.X += _pillowTurn * 0.4f;
     }
 
     /// <summary>
@@ -173,15 +270,14 @@ public sealed partial class Posing
     public float PlantFeet(float riseL, float riseR)
     {
         float low = MathF.Min(riseL, riseR);
-        foreach (var (side, lift) in new[] { (1, riseL - low), (-1, riseR - low) })
+        for (int side = 1; side >= -1; side -= 2)
         {
+            float lift = (side > 0 ? riseL : riseR) - low;
             if (lift < 1e-4f) continue;
             var g = Frames();
             int foot = side > 0 ? Bone.FootL : Bone.FootR;
             var ankle = g[foot].Origin + new Vector3(0, lift, 0);
-            // (The hips' frame as PlaceFoot reads it: rest body space to the posed skeleton.)
-            var hipsFrame = g[Bone.Hips] * new Transform3D(Basis.Identity, -_j[Bone.Hips]);
-            PlaceFoot(side, ankle, hipsFrame);
+            PlaceFoot(side, ankle);
         }
         return low;
     }
@@ -195,8 +291,6 @@ public sealed partial class Posing
         if (weight <= 1e-3f) return;
         var g = Frames();
         int foot = side > 0 ? Bone.FootL : Bone.FootR;
-        var target = g[foot].Origin.Lerp(ankle, Math.Clamp(weight, 0, 1));
-        var hipsFrame = g[Bone.Hips] * new Transform3D(Basis.Identity, -_j[Bone.Hips]);
-        PlaceFoot(side, target, hipsFrame);
+        PlaceFoot(side, g[foot].Origin.Lerp(ankle, Math.Clamp(weight, 0, 1)));
     }
 }

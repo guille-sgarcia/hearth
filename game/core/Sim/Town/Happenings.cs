@@ -137,7 +137,7 @@ public static class Happenings
         item.HostId = hostId;
         item.Invited = invited?.Distinct().Where((id) => id != hostId && world.Agents.Any((agent) => agent.Id == id)).ToList() ?? FriendsOf(world, host, 5);
         Add(world, item);
-        Town.Post(world, "event", $"{first} is having people round at {item.Place} {When(world, item)}", new List<string> { hostId });
+        Town.Post(world, "event", kind == "farewell" ? $"{title}: on the Green, {When(world, item)}" : $"{first} is having people round at {item.Place} {When(world, item)}", new List<string> { hostId });
         return item;
     }
 
@@ -173,7 +173,7 @@ public static class Happenings
     static List<string> FriendsOf(World world, Agent host, int most) =>
         world.Agents
             .Where((agent) => agent.Id != host.Id && agent.HouseholdId != host.HouseholdId)
-            .Select((agent) => (agent.Id, Affinity: Relationships.AffinityBetween(world, host.Id, agent.Id)))
+            .Select((agent) => (agent.Id, Affinity: Relationships.AffinityBetween(world, host.Id, agent.Id) + Repute.Draw(world, agent.Id) * 0.6))
             .Where((pair) => pair.Affinity >= 10)
             .OrderByDescending((pair) => pair.Affinity)
             .ThenBy((pair) => pair.Id, StringComparer.Ordinal)
@@ -189,6 +189,8 @@ public static class Happenings
         if (town.HostedCheck >= today || Calendar.HourClock(world.Clock.Minute) < 13) return;
         town.HostedCheck = today;
         var chance = HOST_CHANCE[(int)Calendar.WeekdayIndex(today)];
+        // Someone living toward it makes an evening of it, whatever the day.
+        if (!world.LifeOff && world.Agents.Any((agent) => LifeGoals.WantsToHost(agent) && !LifeGoals.Played(world, agent))) chance = Math.Max(chance, 0.6);
         if (chance <= 0) return;
         if (Weathers.Hash(world.Seed, today, 11) % 1000 / 1000.0 >= chance) return;
         Agent? best = null;
@@ -202,6 +204,7 @@ public static class Happenings
             var friends = FriendsOf(world, agent, 5).Count;
             if (friends < 2) continue;
             var score = agent.Traits.Sociability * 40 + (100 - agent.Needs.Social) * 0.3 + friends * 3 + Weathers.Hash(world.Seed, today, 31 + i) % 100 / 10.0;
+            if (LifeGoals.WantsToHost(agent)) score += 40;
             if (score > bestScore)
             {
                 bestScore = score;
@@ -241,7 +244,7 @@ public static class Happenings
                     item.Radius = 3.6;
                     Town.Post(world, "event", $"{Weather(sky)} moved {Named(world, item)} under the pavilion");
                 }
-                else Town.Post(world, "event", $"{Capital(Named(world, item))} is on at {item.Place}");
+                else if (item.Kind != "school") Town.Post(world, "event", $"{Capital(Named(world, item))} is on at {item.Place}");
                 town.Revision++;
             }
             else if (item.State == "on" && now >= item.EndsAt)
@@ -249,7 +252,12 @@ public static class Happenings
                 item.State = "over";
                 town.Revision++;
                 EndLingers(world, item);
+                Family.OnGathered(world, item);
+                if (item.Kind == "school") continue;
                 Town.Post(world, "event", Summary(world, item), item.Came.Take(4).ToList());
+                LifeGoals.NoteGathering(world, item);
+                Journal.Gathering(world, item);
+                Repute.OnGathering(world, item);
             }
         }
         var before = town.Events.Count;
@@ -266,8 +274,12 @@ public static class Happenings
     public static string Named(World world, TownEvent item)
     {
         var title = item.Title;
+        // (Somebody else's birthday, or a day to remember someone: it carries their name.)
+        if (item.Kind is "birthday" or "farewell") return title;
         if (item.HostId != null && title.StartsWith(FirstName(world, item.HostId), StringComparison.Ordinal)) return title;
-        var lower = title.Length > 0 ? char.ToLowerInvariant(title[0]) + title[1..] : title;
+        // (A day keeps its capital: "the Saturday market".)
+        var day = title.Split(' ')[0].EndsWith("day", StringComparison.Ordinal);
+        var lower = day ? title : title.Length > 0 ? char.ToLowerInvariant(title[0]) + title[1..] : title;
         return item.HostId != null ? lower : "the " + lower;
     }
 
@@ -315,7 +327,7 @@ public static class Happenings
                 item.Most = here.Count;
                 world.Town.Revision++;
                 // "Maren and Soren are at the bonfire": once a happening draws a little crowd.
-                if (here.Count is 2 or 4 && item.HostId == null)
+                if (here.Count is 2 or 4 && item.HostId == null && item.Kind != "school")
                 {
                     var names = here.Take(2).Select((agent) => agent.Name.Split(' ')[0]).ToList();
                     var who = here.Count == 2 ? $"{names[0]} and {names[1]} are" : $"{names[0]}, {names[1]} and {here.Count - 2} more are";
@@ -343,7 +355,7 @@ public static class Happenings
         double? celsius = null;
         foreach (var item in town.Events)
         {
-            if (item.State is "over" or "off") continue;
+            if (item.State is "over" or "off" || item.Kind == "school") continue;
             if (now < item.StartsAt - SET_OUT || now > item.EndsAt - 20) continue;
             var host = item.HostId == agent.Id;
             var household = item.HostId != null && world.Agents.FirstOrDefault((a) => a.Id == item.HostId)?.HouseholdId == agent.HouseholdId;
@@ -362,7 +374,10 @@ public static class Happenings
             score += Math.Min(16, pull);
             if (host) score += 55;
             else if (household) score += 12;
-            else if (item.Invited != null) score += 14;
+            else if (item.Invited != null) score += 14 + (Perks.Has(world.Agents.FirstOrDefault((a) => a.Id == item.HostId), "open_door") ? Perks.DOOR_PULL : 0);
+            if (item.Kind is "birthday" or "farewell") score += Family.Calls(world, item, agent);
+            // Whose door it is matters: a good name fills a room, a bad one empties it.
+            if (item.HostId != null && !host && !household) score += Repute.Draw(world, item.HostId) + Repute.Lean(agent, item.HostId) * 8;
             if (item.Kind == "market" && agent.Needs.Hunger < 70) score += Urge(agent.Needs.Hunger) * 0.2;
             var stayed = item.Came.Contains(agent.Id) ? Stayed(item, agent.Id) : 0;
             score -= Math.Min(60, stayed * (host ? 0.05 : 0.22));
@@ -382,6 +397,13 @@ public static class Happenings
             consider(score, new Intent { Type = "event", EventId = item.Id });
         }
     }
+
+    /// <summary>
+    /// Asked to something at this house, or it is open to all: let in at the door, whoever they are. Someone the household
+    /// hardly knew was turned away, wandered off, chose the party again and was back at the door, for as long as it lasted.
+    /// </summary>
+    public static bool Expected(World world, Agent guest, string chunkId) =>
+        world.Town?.Events.Any((item) => item.Venue == chunkId && item.State is not ("over" or "off") && Now(world) >= item.StartsAt - SET_OUT && (item.Invited == null || item.Invited.Contains(guest.Id))) == true;
 
     /// <summary>Minutes this person has stood at the happening.</summary>
     public static double Stayed(TownEvent item, string agentId) => item.Stay.TryGetValue(agentId, out var minutes) ? minutes : 0;

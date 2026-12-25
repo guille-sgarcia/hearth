@@ -1,0 +1,11 @@
+# Fine table: a walnut oval edged in brass, on two turned columns with swept feet.
+def oval(rx, ry, i) = [(cos(k * pi / 24) * (rx - i), sin(k * pi / 24) * (ry - i)) for k in range(48)]
+_top = walnut(loft([(z, oval(0.850, 0.470, i)) for (z, i) in [(0.700, 0.060), (0.712, 0.018), (0.722, 0.004), (0.745, 0), (0.752, 0.007)]]))
+_in = brass(extrude2d(oval(0.850, 0.470, 0.075), 0.745, 0.7535, holes=[oval(0.850, 0.470, 0.084)]))
+_col = walnut(add([revolve([(0, 0.10), (0.060, 0.10), (0.085, 0.14), (0.060, 0.19), (0.040, 0.24), (0.034, 0.34), (0.050, 0.45), (0.072, 0.53), (0.056, 0.60), (0.034, 0.63), (0.034, 0.66), (0.11, 0.69), (0.11, 0.712), (0, 0.712)], segs=24) | move(s * 0.40, 0, 0) for s in [-1, 1]]))
+_cuff = brass(add([torus(0.044, 0.010, segs=22, rings=8) | move(s * 0.40, 0, 0.235) for s in [-1, 1]]))
+def foot(x, d) = tube([(x, d * 0.03, 0.150), (x, d * 0.14, 0.145), (x, d * 0.25, 0.090), (x, d * 0.36, 0.038), (x, d * 0.41, 0.030)], r=0.026)
+_feet = walnut(add([foot(x, d) for (x, d) in [(-0.40, -1), (-0.40, 1), (0.40, -1), (0.40, 1)]]))
+_cap = brass(add([ball(0.032, x, y, 0.032, 14) for (x, y) in [(-0.40, -0.41), (-0.40, 0.41), (0.40, -0.41), (0.40, 0.41)]]))
+_st = walnut(add([tube([(-0.40, 0, 0.150), (0.40, 0, 0.150)], r=0.024), ball(0.045, 0, 0, 0.150, 16)]))
+table = add([_top, _in, _col, _cuff, _feet, _cap, _st])

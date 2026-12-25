@@ -88,9 +88,8 @@ public partial class BuildMode
             var node = Ghost("piece:" + stem, () => BuildKit.Shared.Make(stem) ?? BuildKit.Shared.Make("table"));
             if (node == null) return;
             node.Rotation = new Vector3(0, (float)_yaw, 0);
-            var box = HouseholdView.LocalBox(node);
-            var y = card.Catalog == "hood" ? Lift(_level) + 1.84f : (float)Stories.FloorRest(_level) - box.Position.Y;
-            node.Position = new Vector3((float)point.X, y, (float)point.Z);
+            var depth = card.Footprint?.Depth ?? 0.6;
+            node.Position = HouseholdView.RestOf(node, card.Kind, card.Catalog, depth, _yaw, point.X, point.Z, _level, model);
         }
         else if (card.Tool == "stairs")
         {

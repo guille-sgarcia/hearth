@@ -42,16 +42,30 @@ public static class Decisions
 
     public static void NoteUsed(World world, Agent agent, string objectId)
     {
-        var map = RECENT.GetValue(agent, (_) => new Dictionary<string, double>());
-        map[objectId] = world.Clock.Day * 1440 + world.Clock.Minute;
+        var map = RecentOf(agent) ?? RECENT.GetValue(agent, (_) => new Dictionary<string, double>());
+        var now = world.Clock.Day * 1440 + world.Clock.Minute;
+        map[objectId] = now;
+        // Kept with their life too (what still counts of it), so a loaded game does not forget.
+        if (agent.Life != null) agent.Life.Used = map.Where((row) => now - row.Value < STALE_MINUTES).ToDictionary((row) => row.Key, (row) => row.Value);
     }
+
+    /// <summary>What they used lately: this run's own record, or on a world just loaded the one saved with their life.</summary>
+    static Dictionary<string, double>? RecentOf(Agent agent)
+    {
+        if (RECENT.TryGetValue(agent, out var map)) return map;
+        return agent.Life?.Used is { } saved ? RECENT.GetValue(agent, (_) => new Dictionary<string, double>(saved)) : null;
+    }
+
+    /// <summary>Used (or, by its household, called at) within the last couple of hours.</summary>
+    static bool Lately(World world, Agent agent, string id) =>
+        RecentOf(agent) is { } map && map.TryGetValue(id, out var at) && world.Clock.Day * 1440 + world.Clock.Minute - at < STALE_MINUTES;
 
     /// <summary>Forget who used what (the TypeScript's module state starts empty in each process).</summary>
     public static void ResetRecent(Agent agent) => RECENT.Remove(agent);
 
     static double Staleness(World world, Agent agent, string objectId)
     {
-        if (!RECENT.TryGetValue(agent, out var map) || !map.TryGetValue(objectId, out var at)) return 0;
+        if (RecentOf(agent) is not { } map || !map.TryGetValue(objectId, out var at)) return 0;
         var ago = world.Clock.Day * 1440 + world.Clock.Minute - at;
         return ago >= STALE_MINUTES ? 0 : STALE_COST * (1 - ago / STALE_MINUTES);
     }
@@ -193,6 +207,7 @@ public static class Decisions
     public static Intent ChooseIntent(World world, Agent agent)
     {
         if (agent.Role == "player") return Intent.Wander();
+        if (Upbringing.InClass(world, agent) is { } lesson) return lesson;
         var plan = Calendar.DayPlanOf(world.Clock.Day, world.Clock.Minute);
         var weather = Weathers.WeatherOf(world);
         var night = Time.IsNight(world.Clock.Minute);
@@ -215,18 +230,27 @@ public static class Decisions
         var options = new List<ScoredIntent>();
 
         Calendar.MorningLean? lean = Calendar.MorningWindow(world.Clock.Minute) ? Calendar.MorningLeanOf(world.Seed, world.Clock.Day, agent.Id) : null;
+        // Live mode keeps the parts of each score, so the HUD can say why a choice was made.
+        var why = agent.Life != null && !world.LifeOff ? new List<(double Need, double Trait, double Emotion, double Goal, double Life, double Other)>() : null;
         double Adjust(double score, Intent intent)
         {
-            var total = score + PersonalityBias(agent, intent.Type, night) + EmotionBias(emotion, intent.Type);
-            total += Goals.GoalBias(agent, intent.Type);
-            if (agent.Life != null) total += Life.IntentBias(world, agent, intent);
-            if (agent.LastAct == intent.Type) total -= REPEAT_COST;
-            if (lean != null && intent.Type == lean.Value.Up) total += 4;
-            if (lean != null && intent.Type == lean.Value.Down) total -= 3;
+            var trait = PersonalityBias(agent, intent.Type, night);
+            var feel = EmotionBias(emotion, intent.Type);
+            var goal = Goals.GoalBias(agent, intent.Type);
+            var total = score + trait + feel;
+            total += goal;
+            var life = agent.Life != null ? Life.IntentBias(world, agent, intent) : 0;
+            if (agent.Life != null) total += life;
+            double other = 0;
+            if (agent.LastAct == intent.Type) { total -= REPEAT_COST; other -= REPEAT_COST; }
+            if (lean != null && intent.Type == lean.Value.Up) { total += 4; other += 4; }
+            if (lean != null && intent.Type == lean.Value.Down) { total -= 3; other -= 3; }
+            why?.Add((score, trait, feel, goal, life, other));
             return total;
         }
         void Consider(double score, Intent intent)
         {
+            if (!Upbringing.Allows(world, agent, intent) || Headway.Avoids(world, agent, intent)) return;
             var stop = MorningStop(intent);
             var next = !string.IsNullOrEmpty(stop) ? score - RepeatedMorning(world, agent, intent.Type, stop) : score;
             options.Add(new ScoredIntent(Adjust(next, intent), intent));
@@ -319,6 +343,8 @@ public static class Decisions
             foreach (var home in world.Households)
             {
                 if (home.Id == agent.HouseholdId) continue;
+                // Called there already: with nobody in at two houses, people went from one door to the other all day.
+                if (Rhythm.On(world) && Lately(world, agent, home.Id)) continue;
                 if (world.Visits.Any((visit) => visit.GuestId == agent.Id && visit.HostHouseholdId == home.Id)) continue;
                 var door = Households.DoorStep(home.HomeChunkId);
                 if (door == null) continue;
@@ -390,8 +416,25 @@ public static class Decisions
 
         Happenings.Offer(world, agent, plan, Consider);
         Rhythm.Offer(world, agent, plan, Consider);
+        LiveOffers.Offer(world, agent, plan, Consider);
+        if (Family.On(world))
+        {
+            Care.Offer(world, agent, Consider);
+            Upbringing.Offer(world, agent, Consider);
+        }
 
-        return PickIntent(world, options);
+        var picked = PickIntent(world, options);
+        if (why != null)
+        {
+            var at = options.FindIndex((option) => ReferenceEquals(option.Intent, picked));
+            if (at >= 0)
+            {
+                var part = why[at];
+                Autonomy.Note(world, agent, picked, Autonomy.Explain(world, agent, picked, part.Need, part.Trait, part.Emotion, part.Goal, part.Life, part.Other));
+            }
+            else Autonomy.Note(world, agent, picked, "Nothing pressing");
+        }
+        return picked;
     }
 
     /// <summary>Remember the first real stop of this morning.</summary>

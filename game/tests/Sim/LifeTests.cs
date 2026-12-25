@@ -419,11 +419,18 @@ public class LifeTests
         SocialModel.Nudge(w, "nia", "mira", ("friendship", 80));
         mira.AgeYears = Math.Floor(mira.AgeYears) + 0.999;
         Assert.Equal(Life.YEARS_PER_DAY, w.AgeYearsPerDay);
-        Hours(w, 1);
+        // Friends may go and wish her within the hour (and so meet the want), so watch the wants as it passes.
+        var wished = new HashSet<string>();
+        for (var i = 0; i < 8; i++)
+        {
+            SimLoop.Simulate(w, 5);
+            foreach (var agent in w.Agents)
+                if (agent.Life!.Wants.Any((want) => want.Target == "mira" && want.Label == "Wish Mira a happy birthday")) wished.Add(agent.Id);
+        }
         Assert.Contains(mira.Life!.Moodlets, (m) => m.Id == "birthday");
         Assert.Contains(mira.Memory, (item) => item.Kind == "birthday");
-        Assert.Contains(P(w, "nia").Life!.Wants, (want) => want.Target == "mira" && want.Label == "Wish Mira a happy birthday");
-        Assert.Contains(P(w, "jonah").Life!.Wants, (want) => want.Target == "mira");
+        Assert.Contains("nia", wished);
+        Assert.Contains("jonah", wished);
     }
 
     // ---- saves

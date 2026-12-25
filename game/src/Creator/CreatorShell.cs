@@ -19,11 +19,12 @@ namespace Hearth.Creator;
 public partial class CreatorShell : Control
 {
     static readonly string[] FramingIds = { "full", "upper", "head", "legs", "feet", "hands" };
-    static readonly string[] PoseIds = { "stand", "walk", "sit" };
+    static readonly string[] PoseIds = { "stand", "walk", "sit", "lie" };
     const double TurnStep = Math.PI / 6;
     const double EscAgainMs = 1500;
     const double PreviewDelay = 0.25;
     const double ToastSeconds = 2.6;
+    const double KeysSeconds = 4.5;
 
     readonly ISession session;
     readonly Catalogue cat;
@@ -54,6 +55,8 @@ public partial class CreatorShell : Control
     readonly VBoxContainer rail = HudParts.Column(4);
     readonly SubViewportContainer stageBox = new() { Name = "StageBox", Stretch = true };
     public readonly CreatorStage Stage = new();
+    /// <summary>Draws the picture tiles (hair, makeup, accessories) offscreen.</summary>
+    public readonly TilePainter Pictures = new();
     readonly HBoxContainer framingBar = HudParts.Row(2);
     readonly HBoxContainer poseBar = HudParts.Row(2);
     readonly PanelContainer fitting = new() { ThemeTypeVariation = "CrGlass", Visible = false };
@@ -73,6 +76,9 @@ public partial class CreatorShell : Control
 
     public ShellVM? Vm => lastVm;
     public ISession Session => session;
+
+    /// <summary>The people a backstory can tie to (the household first, then the lane); none in a bare preview.</summary>
+    public IReadOnlyList<Hearth.Core.Sim.StoryPerson>? Neighbours { get; set; }
 
     public CreatorShell(ISession session, Func<bool, bool> onExit, ILibraryStore? store = null, Catalogue? cat = null, CreatorPresets? presets = null, bool dev = false)
     {
@@ -218,6 +224,7 @@ public partial class CreatorShell : Control
         turn.AddChild(IconButton("CrGlassIcon", "turnR", "", () => Stage.Turn(TurnStep), $"{CreatorText.TurnRight} (→)"));
         bottom.AddChild(turn);
         bottom.AddChild(Glass(poseBar));
+        SculptControls(stageArea, bottom);
         stageArea.AddChild(bottom);
         void PlaceBottom() => bottom.Position = new Vector2((stageArea.Size.X - bottom.Size.X) / 2, stageArea.Size.Y - bottom.Size.Y - 14);
         bottom.Resized += PlaceBottom;
@@ -235,9 +242,12 @@ public partial class CreatorShell : Control
 
         toast.AddChild(toastText);
         stageArea.AddChild(toast);
-        void PlaceToast() => toast.Position = new Vector2((stageArea.Size.X - toast.Size.X) / 2, stageArea.Size.Y - toast.Size.Y - 74);
+        // Under the framing bar at the top of the stage, where it covers sky rather than the feet and the
+        // turn and pose controls along the bottom.
+        void PlaceToast() => toast.Position = new Vector2((stageArea.Size.X - toast.Size.X) / 2, 12 + topRow.Size.Y + 10);
         toast.Resized += PlaceToast;
         stageArea.Resized += PlaceToast;
+        topRow.Resized += PlaceToast;
     }
 
     static PanelContainer Glass(Control inner)
@@ -382,7 +392,7 @@ public partial class CreatorShell : Control
     {
         var d = session.Draft();
         renderedDraft = d;
-        var vm = CreatorVM.BuildVM(d, SessionFlags.Of(session), ui, new VMContext(cat, dev, presets, InitialFor()));
+        var vm = CreatorVM.BuildVM(d, SessionFlags.Of(session), ui, new VMContext(cat, dev, presets, InitialFor(), Neighbours));
         lastVm = vm;
         if (sliderDrag) return;
         var fk = FocusKey();
@@ -404,9 +414,13 @@ public partial class CreatorShell : Control
 
     void SyncStage(bool preview)
     {
+        var draft = session.Draft();
+        Stage.Who = draft.Members[(int)draft.View.Member].AgentId;
         if (preview)
         {
-            // (People has no live morph: a dragged look is built once the drag rests.)
+            // A repaint, a height or one shape key shows at once on the figure in place (a live
+            // morph); anything else is built once the drag rests.
+            if (Stage.Preview(session.Current().Render)) { previewLeft = -1; return; }
             previewLeft = PreviewDelay;
             return;
         }
@@ -476,14 +490,15 @@ public partial class CreatorShell : Control
             var face = HudParts.Column(0);
             face.Alignment = BoxContainer.AlignmentMode.Center;
             var label = new Label { Text = z.Label, ThemeTypeVariation = "CrRail", HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
-            var key = new Label { Text = z.Key, ThemeTypeVariation = "CrKey", HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
-            if (z.Selected)
+            var picture = HudIcons.Icon(z.Label switch
             {
-                label.AddThemeColorOverride("font_color", CreatorStyle.Cream);
-                key.AddThemeColorOverride("font_color", new Color(CreatorStyle.Cream, 0.6f));
-            }
+                "Body" => "person", "Face" => "smiley", "Hair" => "scissors", "Skin" => "drop", "Makeup" => "paint-brush-broad", "Outfits" => "t-shirt",
+                "Accessories" => "sunglasses", "Looks" => "palette", "Story" => "book-open-text", _ => "sparkle",
+            }, 22, z.Selected ? CreatorStyle.Cream : CreatorStyle.InkA(0.8f));
+            picture.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+            if (z.Selected) label.AddThemeColorOverride("font_color", CreatorStyle.Cream);
+            face.AddChild(picture);
             face.AddChild(label);
-            face.AddChild(key);
             var zone = z.Id;
             var b = HudParts.Composed("CrZone", face, () => Run(vm.GoZone(zone)), $"{z.Label} ({z.Key})");
             b.ToggleMode = true;
@@ -588,6 +603,11 @@ public partial class CreatorShell : Control
 
     void StageInput(InputEvent e)
     {
+        if (SpotInput(e))
+        {
+            stageBox.AcceptEvent();
+            return;
+        }
         switch (e)
         {
             case InputEventMouseMotion m when (m.ButtonMask & MouseButtonMask.Left) != 0:
@@ -611,6 +631,7 @@ public partial class CreatorShell : Control
 
     public override void _Process(double delta)
     {
+        UpdateSpots();
         if (previewLeft >= 0)
         {
             previewLeft -= delta;
@@ -626,12 +647,12 @@ public partial class CreatorShell : Control
         if (showFit != fitting.Visible) fitting.Visible = showFit;
     }
 
-    public void Toast(string text)
+    public void Toast(string text, double seconds = ToastSeconds)
     {
         toastText.Text = text;
         toast.ResetSize();
         HudParts.Show(toast, true);
-        toastLeft = ToastSeconds;
+        toastLeft = seconds;
     }
 
     // ── flows ───────────────────────────────────────────────────────────────
@@ -862,7 +883,7 @@ public partial class CreatorShell : Control
             return;
         }
         if (mod || k.AltPressed || typing || lastVm == null) return;
-        if (k.Keycode >= Key.Key1 && k.Keycode <= Key.Key8)
+        if (k.Keycode >= Key.Key1 && k.Keycode <= Key.Key9)
         {
             int i = (int)(k.Keycode - Key.Key1);
             if (i < lastVm.Zones.Count) Run(lastVm.GoZone(lastVm.Zones[i].Id));
@@ -884,8 +905,11 @@ public partial class CreatorShell : Control
 
     public override void _Ready()
     {
+        Pictures.Busy = () => Stage.Fitting;
+        AddChild(Pictures);
         Render();
-        Toast(CreatorText.KeysHelp);
+        // The keys, once, for a few seconds; then it fades.
+        Toast(CreatorText.KeysHelp, KeysSeconds);
     }
 
     public override void _ExitTree() => unsubscribe();

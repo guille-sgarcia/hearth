@@ -32,7 +32,7 @@ public static class Framings
 
     public static readonly IReadOnlyDictionary<string, string> ZONE_FRAMING = new Dictionary<string, string>
     {
-        ["body"] = "full", ["face"] = "head", ["hair"] = "head", ["skin"] = "full", ["makeup"] = "head", ["clothes"] = "full", ["extras"] = "upper", ["looks"] = "full",
+        ["body"] = "full", ["face"] = "head", ["hair"] = "head", ["skin"] = "full", ["makeup"] = "head", ["clothes"] = "full", ["extras"] = "upper", ["looks"] = "full", ["story"] = "upper",
     };
 
     static readonly IReadOnlyDictionary<string, string> TAB_FRAMING = new Dictionary<string, string>

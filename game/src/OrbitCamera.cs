@@ -21,6 +21,8 @@ public partial class OrbitCamera : Camera3D
     public float Distance { get; private set; } = 6.2f;
     public float TargetDistance { get; set; } = 6.2f;
     public const float MinPull = 1.6f;
+    /// <summary>The nearest a wall or a door may bring it (further off when it looks at a place rather than follows someone).</summary>
+    public float Nearest { get; set; } = MinPull;
     public const float ZoomNear = 2.5f;
     public const float ZoomFar = 60f;
     /// <summary>What pulls the camera in: by default exterior walls and door leaves (see <c>LaneCollision</c>).</summary>
@@ -53,8 +55,19 @@ public partial class OrbitCamera : Camera3D
     /// <summary>For a few seconds, frame <paramref name="at"/> (the middle of a talk): closer in, a touch lower, the background soft.</summary>
     public void Pull(Vector3 at, float seconds = 4.5f)
     {
+        if (Menu.Prefs.Now.ReducedMotion) return;
         _pullAt = at;
         _pullLeft = seconds;
+    }
+
+    /// <summary>Go to the framing asked for at once, with no glide.</summary>
+    public void Snap()
+    {
+        Distance = _framed = TargetDistance;
+        _primed = false;
+        _pullLeft = 0;
+        _pull = new Spring(0);
+        _pitchBreath = new Spring(0);
     }
 
     public override void _UnhandledInput(InputEvent e)
@@ -73,12 +86,15 @@ public partial class OrbitCamera : Camera3D
                 Yaw -= m.Relative.X * 0.006f;
                 Pitch = Mathf.Clamp(Pitch + m.Relative.Y * 0.005f, 0.12f, 1.45f);
                 break;
-            case InputEventKey { Pressed: true, Echo: false, Keycode: Key.C } k when !k.CtrlPressed && !k.AltPressed:
+            case InputEventKey when Menu.Prefs.Is(e, "orbit"):
                 Cinematic = !Cinematic;
                 GetViewport().SetInputAsHandled();
                 break;
         }
     }
+
+    readonly PhysicsShapeQueryParameters3D _sight = new() { Shape = new SphereShape3D { Radius = 0.3f } };
+    Godot.Collections.Array<Rid>? _sightIgnore;
 
     public override void _Process(double delta)
     {
@@ -123,17 +139,12 @@ public partial class OrbitCamera : Camera3D
         var space = GetWorld3D()?.DirectSpaceState;
         if (space is not null)
         {
-            var shape = new SphereShape3D { Radius = 0.3f };
-            var query = new PhysicsShapeQueryParameters3D
-            {
-                Shape = shape,
-                Transform = new Transform3D(Basis.Identity, focus),
-                Motion = dir * Distance,
-                CollisionMask = SightMask,
-                Exclude = Ignore,
-            };
-            var hit = space.CastMotion(query);
-            if (hit.Length == 2 && hit[0] < 1f) limit = Mathf.Max(MinPull, hit[0] * Distance - 0.25f);
+            _sight.Transform = new Transform3D(Basis.Identity, focus);
+            _sight.Motion = dir * Distance;
+            _sight.CollisionMask = SightMask;
+            if (!ReferenceEquals(_sightIgnore, Ignore)) _sight.Exclude = _sightIgnore = Ignore;
+            var hit = space.CastMotion(_sight);
+            if (hit.Length == 2 && hit[0] < 1f) limit = Mathf.Max(Nearest, hit[0] * Distance - 0.25f);
         }
         var gap = limit - _framed;
         // In fast toward a wall, back out gently.

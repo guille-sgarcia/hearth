@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace Hearth.People;
@@ -67,6 +68,9 @@ public sealed class Field
         return (a < b ? a : b) - h * h * k * 0.25f;
     }
     public static float Smax(float a, float b, float k) => -Smin(-a, -b, k);
+
+    /// <summary>Print a fingerprint of each field made from a mesh (<c>--timings</c>).</summary>
+    public static bool Check;
 
     /// <summary>Copy the slab between two heights.</summary>
     public Field Slice(float yMin, float yMax)
@@ -138,8 +142,12 @@ public sealed class Field
     public Field Smoothed(int passes = 2)
     {
         using var lap = Prof.Lap("smooth");
-        var src = (float[])Data.Clone();
-        var dst = new float[src.Length];
+        int n = Data.Length;
+        var src = Data;
+        // (Two grids to pass between, one of them the answer: the passes are even or odd, so the last lands in it.)
+        var output = new float[n];
+        var spare = System.Buffers.ArrayPool<float>.Shared.Rent(n);
+        var dst = passes * 3 % 2 == 1 ? output : spare;
         int[] strides = [1, Nx, Nx * Ny];
         int[] counts = [Nx, Ny, Nz];
         for (int p = 0; p < passes; p++)
@@ -169,9 +177,12 @@ public sealed class Field
                         else for (int at = row; at < e2; at++) dst[at] = (src[at - s] + 2 * src[at] + src[at + s]) * 0.25f;
                     }
                 });
-                (src, dst) = (dst, src);
+                src = to;
+                dst = ReferenceEquals(to, output) ? spare : output;
             }
-        return new Field { Nx = Nx, Ny = Ny, Nz = Nz, Cell = Cell, Ox = Ox, Oy = Oy, Oz = Oz, Data = src };
+        System.Buffers.ArrayPool<float>.Shared.Return(spare);
+        if (passes == 0) Data.CopyTo(output, 0);
+        return new Field { Nx = Nx, Ny = Ny, Nz = Nz, Cell = Cell, Ox = Ox, Oy = Oy, Oz = Oz, Data = output };
     }
 
     static readonly int[,] Corner = { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 1, 1, 0 }, { 0, 0, 1 }, { 1, 0, 1 }, { 0, 1, 1 }, { 1, 1, 1 } };
@@ -184,7 +195,9 @@ public sealed class Field
         int sy = Nx, sz = Nx * Ny;
         var offsets = new int[8];
         for (int c = 0; c < 8; c++) offsets[c] = Corner[c, 0] + Corner[c, 1] * sy + Corner[c, 2] * sz;
-        var cellVertex = new int[Nx * Ny * Nz];
+        // (Borrowed: a grid of whole numbers is megabytes, and only the crossed cells are ever read. Every cell is written.)
+        int cells = Nx * Ny * Nz;
+        var cellVertex = System.Buffers.ArrayPool<int>.Shared.Rent(cells);
         // (Each z layer on its own core: its vertices numbered within the layer, then offset.)
         var layerPos = new List<float>[Math.Max(1, Nz - 1)];
         System.Threading.Tasks.Parallel.For(0, Nz - 1, k =>
@@ -219,7 +232,7 @@ public sealed class Field
             for (int at = (Ny - 1) * sy + k * sz, e = at + Nx; at < e; at++) cellVertex[at] = -1;
             layerPos[k] = pos;
         });
-        for (int at = (Nz - 1) * sz; at < cellVertex.Length; at++) cellVertex[at] = -1;
+        for (int at = Math.Max(0, Nz - 1) * sz; at < cells; at++) cellVertex[at] = -1;
         var first = new int[layerPos.Length + 1];
         for (int k = 0; k < Nz - 1; k++) first[k + 1] = first[k] + layerPos[k].Count / 3;
         var positions = new float[first[Math.Max(0, Nz - 1)] * 3];
@@ -264,6 +277,7 @@ public sealed class Field
             }
             layerIdx[k] = idx;
         });
+        System.Buffers.ArrayPool<int>.Shared.Return(cellVertex);
         int total = 0;
         foreach (var l in layerIdx) total += l?.Count ?? 0;
         var indices = new int[total];
@@ -342,6 +356,44 @@ public sealed class Field
         float limit = MathF.Min(most, indices.Length / 3 * fraction);
         var kept = new List<int>();
         for (int t = 0; t < indices.Length; t += 3) if (size[Find(indices[t])] >= limit) { kept.Add(indices[t]); kept.Add(indices[t + 1]); kept.Add(indices[t + 2]); }
+        return new Surface { Positions = surface.Positions, Normals = surface.Normals, Indices = kept.ToArray() };
+    }
+
+    /// <summary>Drop the loose parts of a surface whose points <paramref name="stray"/> mostly claims (a scrap of a wide outline that caught a hand).</summary>
+    public static Surface DropStrays(Surface surface, Func<Vector3, bool> stray)
+    {
+        var indices = surface.Indices; var P = surface.Positions;
+        var parent = new int[P.Length / 3];
+        for (int i = 0; i < parent.Length; i++) parent[i] = i;
+        int Find(int i) { while (parent[i] != i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; }
+        for (int t = 0; t < indices.Length; t += 3)
+        {
+            int a = Find(indices[t]);
+            parent[Find(indices[t + 1])] = a;
+            parent[Find(indices[t + 2])] = a;
+        }
+        var size = new Dictionary<int, int>();
+        for (int t = 0; t < indices.Length; t += 3) { int r = Find(indices[t]); size[r] = size.GetValueOrDefault(r) + 1; }
+        if (size.Count < 2) return surface;
+        // (The garment itself is never in question; of each other part, up to about fifty points are asked.)
+        int main = size.MaxBy(s => s.Value).Key;
+        var asked = new Dictionary<int, (int Yes, int All, int Seen)>();
+        for (int t = 0; t < indices.Length; t += 3)
+        {
+            int r = Find(indices[t]);
+            if (r == main) continue;
+            var (yes, all, seen) = asked.GetValueOrDefault(r);
+            if (seen % (size[r] / 50 + 1) == 0) { int v = indices[t] * 3; all++; if (stray(new Vector3(P[v], P[v + 1], P[v + 2]))) yes++; }
+            asked[r] = (yes, all, seen + 1);
+        }
+        if (!asked.Values.Any(a => a.Yes * 2 > a.All)) return surface;
+        var kept = new List<int>();
+        for (int t = 0; t < indices.Length; t += 3)
+        {
+            int r = Find(indices[t]);
+            if (r != main && asked[r] is var a && a.Yes * 2 > a.All) continue;
+            kept.Add(indices[t]); kept.Add(indices[t + 1]); kept.Add(indices[t + 2]);
+        }
         return new Surface { Positions = surface.Positions, Normals = surface.Normals, Indices = kept.ToArray() };
     }
 
@@ -452,23 +504,26 @@ public sealed class Field
         };
     }
 
+    /// <summary>A loft's section (radii and centre) at a height: its stations joined by smooth curves.</summary>
+    public static Func<float, (float rx, float rz, float cx, float cz)> LoftAt((float y, float rx, float rz, float cx, float cz)[] st) => y =>
+    {
+        if (y <= st[0].y) return (st[0].rx, st[0].rz, st[0].cx, st[0].cz);
+        if (y >= st[^1].y) return (st[^1].rx, st[^1].rz, st[^1].cx, st[^1].cz);
+        int i = 0;
+        while (i < st.Length - 2 && y > st[i + 1].y) i++;
+        float t = (y - st[i].y) / (st[i + 1].y - st[i].y);
+        var p0 = st[Math.Max(0, i - 1)]; var p1 = st[i]; var p2 = st[i + 1]; var p3 = st[Math.Min(st.Length - 1, i + 2)];
+        float C(float a, float b, float c, float d) => 0.5f * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t);
+        return (C(p0.rx, p1.rx, p2.rx, p3.rx), C(p0.rz, p1.rz, p2.rz, p3.rz), C(p0.cx, p1.cx, p2.cx, p3.cx), C(p0.cz, p1.cz, p2.cz, p3.cz));
+    };
+
     /// <summary>Rings stacked up the y axis (loft): each an ellipse of radii rx, rz about (cx, cz), blended by Catmull-Rom.</summary>
     public static Shape Loft((float y, float rx, float rz, float cx, float cz)[] st)
     {
         float y0 = st[0].y, y1 = st[^1].y;
         float mx = 0, mz = 0, cxm = 0, czm = 0;
         foreach (var s in st) { mx = MathF.Max(mx, s.rx + MathF.Abs(s.cx)); mz = MathF.Max(mz, s.rz + MathF.Abs(s.cz)); }
-        (float rx, float rz, float cx, float cz) At(float y)
-        {
-            if (y <= st[0].y) return (st[0].rx, st[0].rz, st[0].cx, st[0].cz);
-            if (y >= st[^1].y) return (st[^1].rx, st[^1].rz, st[^1].cx, st[^1].cz);
-            int i = 0;
-            while (i < st.Length - 2 && y > st[i + 1].y) i++;
-            float t = (y - st[i].y) / (st[i + 1].y - st[i].y);
-            var p0 = st[Math.Max(0, i - 1)]; var p1 = st[i]; var p2 = st[i + 1]; var p3 = st[Math.Min(st.Length - 1, i + 2)];
-            float C(float a, float b, float c, float d) => 0.5f * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t);
-            return (C(p0.rx, p1.rx, p2.rx, p3.rx), C(p0.rz, p1.rz, p2.rz, p3.rz), C(p0.cx, p1.cx, p2.cx, p3.cx), C(p0.cz, p1.cz, p2.cz, p3.cz));
-        }
+        var At = LoftAt(st);
         return new Shape
         {
             Min = new Vector3(-mx, y0, -mz), Max = new Vector3(mx, y1, mz),
@@ -524,15 +579,31 @@ public sealed class Field
         int sy = nx, sz = nx * ny;
         var data = f.Data;
         float full = band * cell, reach = full;
-        var known = new byte[data.Length];
+        // (The working grids are borrowed: tens of megabytes a figure, made and dropped, were most of a build's garbage.)
+        var bytes = System.Buffers.ArrayPool<byte>.Shared;
+        var known = bytes.Rent(data.Length);
+        known.AsSpan(0, data.Length).Clear();
         // In slabs of z, one per core: each cell is written by one slab only.
         int slabs = Math.Max(1, Math.Min(System.Environment.ProcessorCount * 3, nz / 3));
-        using (Prof.Lap("raster tris")) System.Threading.Tasks.Parallel.For(0, slabs, s => Raster(nz * s / slabs, nz * (s + 1) / slabs - 1));
-        void Raster(int kLo, int kHi)
+        // Which triangles reach which slab, in their own order.
+        var bins = new List<int>[slabs];
+        for (int s = 0; s < slabs; s++) bins[s] = new List<int>(T.Length / 3 / slabs * 2);
+        var slabOf = new int[nz];
+        for (int s = 0; s < slabs; s++) for (int k = nz * s / slabs; k < nz * (s + 1) / slabs; k++) slabOf[k] = s;
+        for (int t = 0; t < T.Length; t += 3)
+        {
+            float za = P[T[t] * 3 + 2], zb = P[T[t + 1] * 3 + 2], zc = P[T[t + 2] * 3 + 2];
+            int k0 = Math.Max(0, (int)MathF.Floor((MathF.Min(za, MathF.Min(zb, zc)) - reach - f.Oz) / cell));
+            int k1 = Math.Min(nz - 1, (int)MathF.Ceiling((MathF.Max(za, MathF.Max(zb, zc)) + reach - f.Oz) / cell));
+            if (k0 > k1) continue;
+            for (int s = slabOf[k0]; s <= slabOf[k1]; s++) bins[s].Add(t);
+        }
+        using (Prof.Lap("raster tris")) System.Threading.Tasks.Parallel.For(0, slabs, s => Raster(bins[s], nz * s / slabs, nz * (s + 1) / slabs - 1));
+        void Raster(List<int> mine, int kLo, int kHi)
         {
         Span<float> tri = stackalloc float[9];
         Span<float> bary = stackalloc float[3];
-        for (int t = 0; t < T.Length; t += 3)
+        foreach (int t in mine)
         {
             int a = T[t] * 3, b = T[t + 1] * 3, c = T[t + 2] * 3;
             tri[0] = P[a]; tri[1] = P[a + 1]; tri[2] = P[a + 2];
@@ -611,8 +682,8 @@ public sealed class Field
         // The sign from a flood in from the box's sides (the body has inner surfaces, the mouth's and
         // the ears', so a band cell's own sign does not say which side of the skin a far cell is on),
         // worked out while the distance is.
-        byte[] outside = [];
-        var flood = System.Threading.Tasks.Task.Run(() => outside = FloodOutside(known, nx, ny, nz));
+        var outside = bytes.Rent(data.Length);
+        var flood = System.Threading.Tasks.Task.Run(() => FloodOutside(known, outside, nx, ny, nz));
         NearestBand(data, known, nx, ny, nz, cell);
         flood.Wait();
         System.Threading.Tasks.Parallel.For(0, nz, k =>
@@ -620,6 +691,9 @@ public sealed class Field
             for (int at = k * sz, end = at + sz; at < end; at++)
                 if (known[at] == 0 && outside[at] == 0) data[at] = -data[at];
         });
+        bytes.Return(known);
+        bytes.Return(outside);
+        if (Check) GD.Print($"Field: {nx}x{ny}x{nz} {Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Runtime.InteropServices.MemoryMarshal.AsBytes<float>(data)), 0, 8)}");
         return f;
     }
 
@@ -634,8 +708,8 @@ public sealed class Field
         using var lap = Prof.Lap("sweep nearest");
         int sy = nx, sz = nx * ny, n = data.Length;
         const float Inf = 1e20f;
-        var g = new float[n];
-        var src = new int[n];
+        var g = System.Buffers.ArrayPool<float>.Shared.Rent(n);
+        var src = System.Buffers.ArrayPool<int>.Shared.Rent(n);
         // Along x: the nearest known cell in the row, from both sides.
         System.Threading.Tasks.Parallel.For(0, nz, k =>
         {
@@ -710,34 +784,79 @@ public sealed class Field
                 data[at] = p >= 0 ? MathF.Abs(data[p]) + MathF.Sqrt(g[at]) * cell : Far;
             }
         });
+        System.Buffers.ArrayPool<float>.Shared.Return(g);
+        System.Buffers.ArrayPool<int>.Shared.Return(src);
     }
 
-    static byte[] FloodOutside(byte[] known, int nx, int ny, int nz)
+    /// <summary>
+    /// Which cells off the band can be reached from the box's sides without crossing it. Each row's gaps are taken whole
+    /// and joined to the gaps they touch in the rows beside them, so the work goes by gaps, not cells.
+    /// </summary>
+    static void FloodOutside(byte[] known, byte[] outside, int nx, int ny, int nz)
     {
         using var lap = Prof.Lap("sweep flood");
-        int sy = nx, sz = nx * ny;
-        var outside = new byte[known.Length];
-        var queue = new int[known.Length];
-        int tail = 0;
+        int rows = ny * nz;
+        var perLayer = new List<(int From, int To)>[nz];
+        var first = new int[rows + 1];
+        System.Threading.Tasks.Parallel.For(0, nz, k =>
+        {
+            var gaps = new List<(int, int)>(ny * 3);
+            for (int j = 0; j < ny; j++)
+            {
+                int row = j + k * ny, before = gaps.Count;
+                var cells = known.AsSpan(row * nx, nx);
+                for (int i = 0; i < nx;)
+                {
+                    int go = cells[i..].IndexOf((byte)0);
+                    if (go < 0) break;
+                    i += go;
+                    int len = cells[i..].IndexOfAnyExcept((byte)0);
+                    int to = len < 0 ? nx : i + len;
+                    gaps.Add((i, to));
+                    i = to;
+                }
+                first[row + 1] = gaps.Count - before;
+            }
+            perLayer[k] = gaps;
+        });
+        for (int r = 0; r < rows; r++) first[r + 1] += first[r];
+        int count = first[rows];
+        var all = new (int From, int To)[count];
+        for (int k = 0; k < nz; k++) perLayer[k].CopyTo(all, first[k * ny]);
+        // Gap 0 stands for the outside.
+        var over = new int[count + 1];
+        for (int i = 0; i <= count; i++) over[i] = i;
+        int Find(int i) { while (over[i] != i) i = over[i] = over[over[i]]; return i; }
+        void Join(int p, int q) { p = Find(p); q = Find(q); if (p < q) over[q] = p; else over[p] = q; }
+        void Beside(int row, int other)
+        {
+            int p = first[row], q = first[other], pEnd = first[row + 1], qEnd = first[other + 1];
+            while (p < pEnd && q < qEnd)
+            {
+                if (all[p].From < all[q].To && all[q].From < all[p].To) Join(p + 1, q + 1);
+                if (all[p].To < all[q].To) p++; else q++;
+            }
+        }
         for (int k = 0; k < nz; k++)
             for (int j = 0; j < ny; j++)
-                for (int i = 0; i < nx; i++)
-                {
-                    if (i != 0 && i != nx - 1 && j != 0 && j != ny - 1 && k != 0 && k != nz - 1) continue;
-                    int at = i + j * sy + k * sz;
-                    if (known[at] != 0 || outside[at] != 0) continue;
-                    outside[at] = 1; queue[tail++] = at;
-                }
-        for (int head = 0; head < tail; head++)
+            {
+                int row = j + k * ny;
+                bool side = j == 0 || j == ny - 1 || k == 0 || k == nz - 1;
+                for (int g = first[row]; g < first[row + 1]; g++) if (side || all[g].From == 0 || all[g].To == nx) Join(0, g + 1);
+                if (j > 0) Beside(row, row - 1);
+                if (k > 0) Beside(row, row - ny);
+            }
+        var open = new bool[count];
+        for (int g = 0; g < count; g++) open[g] = Find(g + 1) == 0;
+        System.Threading.Tasks.Parallel.For(0, nz, k =>
         {
-            int at = queue[head];
-            int i = at % nx, j = at / nx % ny, k = at / sz;
-            if (i > 0) Visit(at - 1); if (i < nx - 1) Visit(at + 1);
-            if (j > 0) Visit(at - sy); if (j < ny - 1) Visit(at + sy);
-            if (k > 0) Visit(at - sz); if (k < nz - 1) Visit(at + sz);
-        }
-        void Visit(int nb) { if (known[nb] == 0 && outside[nb] == 0) { outside[nb] = 1; queue[tail++] = nb; } }
-        return outside;
+            outside.AsSpan(k * nx * ny, nx * ny).Clear();
+            for (int j = 0; j < ny; j++)
+            {
+                int row = j + k * ny;
+                for (int g = first[row]; g < first[row + 1]; g++) if (open[g]) outside.AsSpan(row * nx + all[g].From, all[g].To - all[g].From).Fill(1);
+            }
+        });
     }
 
     /// <summary>The body as a field in body metres, eyes and mouth sealed with balls (bodyField).</summary>
@@ -825,5 +944,6 @@ public sealed class SkinWeigher
             weights[o + slot] = (float)(weights[o + slot] / (sum == 0 ? 1 : sum));
             if (weights[o + slot] == 0) bones[o + slot] = 0;
         }
+        HalfJoints.Share(bones, weights, o);
     }
 }

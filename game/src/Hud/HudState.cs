@@ -32,15 +32,22 @@ public sealed record HudLife
     /// <summary>The sum of the moodlets, about -60..+60.</summary>
     public double Mood { get; init; }
     public List<HudCause> Causes { get; init; } = new();
+    /// <summary>Every cause that weighs a point or more, for the opened list.</summary>
+    public List<HudCause> AllCauses { get; init; } = new();
     public List<HudWant> Wants { get; init; } = new();
     public List<string> Fears { get; init; } = new();
     /// <summary>"Young adult", "Elder".</summary>
     public string Stage { get; init; } = "";
     /// <summary>"Turns 31 in 3 days".</summary>
     public string Age { get; init; } = "";
+    /// <summary>What the lane says of the played person.</summary>
+    public List<HudStanding> Standing { get; init; } = new();
     /// <summary>Wants met, all told.</summary>
     public double Met { get; init; }
 }
+
+/// <summary>What the lane says of someone, and why (core/Sim/Life/Repute): "Good cook", "Three people loved Maren's stew".</summary>
+public sealed record HudStanding(string Label, string Reason, bool Good);
 
 /// <summary>A member of the controlled household, for the People menu.</summary>
 public sealed record HudMember(string Id, string Name, string? Occasion);
@@ -49,10 +56,33 @@ public sealed record HudMember(string Id, string Name, string? Occasion);
 public sealed record HudHome(string Id, string Name, bool Played);
 
 /// <summary>
-/// A pill over the shelf: what the person does now (Stop), a household member's trip (Stop), or a
+/// A pill over the shelf: what the played person does now (Stop), or a
 /// waiting use (Drop at <see cref="Index"/>). From action-menu.ts paintQueue.
 /// </summary>
-public sealed record HudQueueItem(string Kind, string AgentId, int Index, string Label, string Place, bool Disabled, string Hint);
+public sealed record HudQueueItem(string Kind, string AgentId, int Index, string Label, string Place, bool Disabled, string Hint)
+{
+    /// <summary>A waiting use that can move up one place on the list.</summary>
+    public bool Raisable { get; init; }
+}
+
+/// <summary>
+/// A line of conversation over someone's head (core/Sim/Live/Chatter): the speaker's topic and line,
+/// or a listener's reaction ("lands", "flat", "awkward", "offends"). <see cref="Age"/> is sim minutes
+/// since it was said, so the bubble can fade.
+/// </summary>
+public sealed record HudTalk(string AgentId, double X, double Y, double Z, string Topic, string Label, string Line, string Reaction, bool Speaker, double Age, string Say = "");
+
+/// <summary>
+/// A household member's long-term goal (core/Sim/Life/LifeGoals) as the panel shows it: the goal's steps as they
+/// stand, the perks earned, and the goals on offer. <see cref="Key"/> is empty between goals.
+/// </summary>
+public sealed record HudAim(string AgentId, string Name, string Key, string Title, List<StepStand> Steps, List<PerkDef> Perks, List<GoalOffer> Offers, int Finished);
+
+/// <summary>The first day's guide: each thing to try and whether it is done. Null in the state when there is none.</summary>
+public sealed record HudGuide(List<(GuideStep Step, bool Done)> Steps);
+
+/// <summary>The household's wages over the last day, the coming morning's costs, the better pieces to be had and the day's extras.</summary>
+public sealed record HudPurse(double Earned, List<HomeCost> Costs, List<HomeBuy> Better, List<HomeBuy> Extras);
 
 /// <summary>One line of an action card.</summary>
 public sealed record HudCardItem(string Id, string Label, bool Disabled, string Hint);
@@ -66,6 +96,14 @@ public sealed record HudCard(string Target, string Kind, string Title, string No
 {
     /// <summary>A person's card: where the pair stands and what the played person remembers of them.</summary>
     public List<string> Memo { get; init; } = new();
+    /// <summary>A person's card: what the lane says of them.</summary>
+    public List<HudStanding> Standing { get; init; } = new();
+    /// <summary>A person's card: topics the played person can raise ("topic:gossip", "Gossip about Rowan").</summary>
+    public List<HudCardItem> Topics { get; init; } = new();
+    /// <summary>A household member's autonomy ("Full", "Low", "Off"); empty for anyone else.</summary>
+    public string Autonomy { get; init; } = "";
+    /// <summary>What a household member is doing now, with a Stop; null for anyone else or someone idle.</summary>
+    public HudQueueItem? Doing { get; init; }
 }
 
 /// <summary>
@@ -90,6 +128,8 @@ public sealed record HudState
     public string PurseLabel { get; init; } = "";
     public string RentNote { get; init; } = "";
     public bool Owned { get; init; }
+    /// <summary>What a rented home pays a day.</summary>
+    public double Rent { get; init; }
     public string TenureLabel { get; init; } = "";
     /// <summary>"Play Birch" for the next household; empty when there is none.</summary>
     public string SwitchLabel { get; init; } = "";
@@ -111,6 +151,17 @@ public sealed record HudState
     public List<HudBond> Bonds { get; init; } = new();
     /// <summary>The played person's inner life; null when the world runs without lives.</summary>
     public HudLife? Life { get; init; }
+    /// <summary>The household's long-term goals, the played person first; empty without lives.</summary>
+    public List<HudAim> Aims { get; init; } = new();
+    /// <summary>The played person's gathering coming up or on ("Supper at Ash House · tomorrow at 17:30"), or empty.</summary>
+    public string Hosting { get; init; } = "";
+    /// <summary>What having people round comes to.</summary>
+    public double HostCost { get; init; } = LifeGoals.HOST_COST;
+    /// <summary>What needs the player's eye now (<see cref="Attention"/>).</summary>
+    public List<Alert> Alerts { get; init; } = new();
+    public HudGuide? Guide { get; init; }
+    /// <summary>What the home costs a day and what the purse could buy.</summary>
+    public HudPurse? Purse { get; init; }
     public List<HudMember> Members { get; init; } = new();
     public List<HudHome> Homes { get; init; } = new();
 
@@ -124,4 +175,12 @@ public sealed record HudState
 
     public List<HudQueueItem> Queue { get; init; } = new();
     public HudCard? Card { get; init; }
+    /// <summary>Fresh lines of conversation near the played person, for the bubbles over heads.</summary>
+    public List<HudTalk> Talks { get; init; } = new();
+    /// <summary>The household journal and the evening's recap; null before anything has been written.</summary>
+    public HudJournal? Journal { get; init; }
+    /// <summary>The household's family and the lane's tree; null where families are off.</summary>
+    public HudFamily? Family { get; init; }
+    /// <summary>The played person's work, skills and trade; null where homes have no costs.</summary>
+    public HudWork? Work { get; init; }
 }

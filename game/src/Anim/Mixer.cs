@@ -6,16 +6,17 @@ namespace Hearth.Anim;
 /// <summary>
 /// The animation tree's state layer: one state plays, the ones it left fade out while they keep
 /// running (each keeps its own clock), and the weights always add to one. A fade is eased (smoothstep),
-/// so a crossfade starts and lands softly.
+/// so a crossfade starts and lands softly, and one cut short by the next turns about softly too.
 /// </summary>
 public sealed class Mixer<TState> where TState : notnull
 {
     public sealed class Entry
     {
         public required TState State;
-        /// <summary>The raw fade, 0..1, moving linearly toward 1 (playing) or 0 (left).</summary>
-        public float Fade;
-        public float Rate;
+        /// <summary>Its share before they are made to add to one, on its way to 1 (playing) or 0 (left), and how fast it is going.</summary>
+        public float Fade, Going;
+        /// <summary>The fade it is on: from what share, how fast that was going, to what, how long, and how far in.</summary>
+        internal float From, Start, To, Seconds, At;
         /// <summary>Seconds since this state started playing.</summary>
         public float Time;
         /// <summary>The eased, normalised weight this frame.</summary>
@@ -23,13 +24,14 @@ public sealed class Mixer<TState> where TState : notnull
     }
 
     readonly List<Entry> _entries = new();
-    public IReadOnlyList<Entry> Entries => _entries;
+    /// <summary>The states in the mix (a list, not an interface: walked every frame without an enumerator on the heap).</summary>
+    public List<Entry> Entries => _entries;
     public TState Current { get; private set; }
 
     public Mixer(TState start)
     {
         Current = start;
-        _entries.Add(new Entry { State = start, Fade = 1, Weight = 1 });
+        _entries.Add(new Entry { State = start, Fade = 1, To = 1, Weight = 1 });
     }
 
     /// <summary>Crossfade to <paramref name="state"/> over <paramref name="seconds"/>; 0 cuts.</summary>
@@ -37,12 +39,11 @@ public sealed class Mixer<TState> where TState : notnull
     {
         if (EqualityComparer<TState>.Default.Equals(state, Current)) return;
         Current = state;
-        float rate = seconds <= 0 ? float.PositiveInfinity : 1 / seconds;
         Entry? found = null;
         foreach (var e in _entries)
         {
             if (EqualityComparer<TState>.Default.Equals(e.State, state)) found = e;
-            else e.Rate = -rate;
+            else Send(e, 0, seconds);
         }
         if (found is null)
         {
@@ -50,11 +51,11 @@ public sealed class Mixer<TState> where TState : notnull
             _entries.Add(found);
         }
         // (A state coming back mid-fade picks up from where it was, and keeps its clock.)
-        found.Rate = rate;
+        Send(found, 1, seconds);
         if (seconds <= 0)
         {
             _entries.Clear();
-            found.Fade = 1;
+            found.Fade = 1; found.Going = 0;
             found.Time = 0;
             _entries.Add(found);
         }
@@ -67,18 +68,34 @@ public sealed class Mixer<TState> where TState : notnull
         {
             var e = _entries[i];
             e.Time += dt;
-            if (float.IsPositiveInfinity(e.Rate)) e.Fade = 1;
-            else if (float.IsNegativeInfinity(e.Rate)) e.Fade = 0;
-            else e.Fade = Math.Clamp(e.Fade + e.Rate * dt, 0, 1);
-            if (e.Fade <= 0 && !EqualityComparer<TState>.Default.Equals(e.State, Current)) _entries.RemoveAt(i);
+            if (e.Seconds > 0)
+            {
+                e.At = MathF.Min(e.Seconds, e.At + dt);
+                float u = e.At / e.Seconds, u2 = u * u, u3 = u2 * u, start = e.Start * e.Seconds;
+                e.Fade = MathF.Max(0, (2 * u3 - 3 * u2 + 1) * e.From + (u3 - 2 * u2 + u) * start + (3 * u2 - 2 * u3) * e.To);
+                e.Going = ((6 * u2 - 6 * u) * (e.From - e.To) + (3 * u2 - 4 * u + 1) * start) / e.Seconds;
+                if (e.At >= e.Seconds) { e.Fade = e.To; e.Going = 0; e.Seconds = 0; }
+            }
+            if (e.Fade <= 0 && e.To == 0 && e.Seconds == 0 && !EqualityComparer<TState>.Default.Equals(e.State, Current)) _entries.RemoveAt(i);
         }
         Normalise();
+    }
+
+    /// <summary>
+    /// Start one toward 0 or 1 from where it is and as it is going: from rest that is a smoothstep, and one that is turned
+    /// about on the way eases round (with only its share kept, every change of mind jolted the body).
+    /// </summary>
+    static void Send(Entry e, float to, float seconds)
+    {
+        if (seconds <= 0) { e.Fade = to; e.Going = 0; e.Seconds = 0; e.To = to; return; }
+        if (e.To == to && e.Seconds == 0 && e.Fade == to) return;
+        e.From = e.Fade; e.Start = e.Going; e.To = to; e.Seconds = seconds; e.At = 0;
     }
 
     void Normalise()
     {
         float sum = 0;
-        foreach (var e in _entries) { e.Weight = Smooth(e.Fade); sum += e.Weight; }
+        foreach (var e in _entries) { e.Weight = e.Fade; sum += e.Weight; }
         if (sum <= 1e-6f)
         {
             foreach (var e in _entries) e.Weight = EqualityComparer<TState>.Default.Equals(e.State, Current) ? 1 : 0;
@@ -135,8 +152,15 @@ public sealed class BlendSpace1D
     /// <summary>Every clip at the same phase, weighted, into <paramref name="into"/>.</summary>
     public void Sample(float x, float phase, PoseDelta into, float weight = 1)
     {
-        var w = Weights(x);
-        for (int i = 0; i < w.Length; i++) if (w[i] > 0) Points[i].Clip.Sample(phase, into, w[i] * weight);
+        int n = Points.Length;
+        if (n == 0) return;
+        if (x <= Points[0].At) { Points[0].Clip.Sample(phase, into, weight); return; }
+        if (x >= Points[n - 1].At) { Points[n - 1].Clip.Sample(phase, into, weight); return; }
+        int k = 0;
+        while (x >= Points[k + 1].At) k++;
+        float u = (x - Points[k].At) / (Points[k + 1].At - Points[k].At);
+        if (u < 1) Points[k].Clip.Sample(phase, into, (1 - u) * weight);
+        if (u > 0) Points[k + 1].Clip.Sample(phase, into, u * weight);
     }
 }
 
@@ -152,12 +176,53 @@ public sealed class OneShots
         public float Time;
         public float Weight = 1;
         public float FadeIn = 0.25f, FadeOut = 0.35f;
-        public float Envelope => Math.Min(Mixer<int>.Smooth(Time / Math.Max(1e-3f, FadeIn)), Mixer<int>.Smooth((Clip.Seconds - Time) / Math.Max(1e-3f, FadeOut)));
+        /// <summary>A loop that goes on until it is let go of (<see cref="Release"/>).</summary>
+        public bool Held;
+        /// <summary>Where in its cycle a held loop began (0..1).</summary>
+        public float Phase;
+        /// <summary>It leaves the body free: gestures and the idle's habits come over it.</summary>
+        public bool Quiet;
+        /// <summary>Let go of: seconds since, and how long it takes to be gone (0: still held).</summary>
+        public float Left, Leaving;
+        public bool Gone => Held && Leaving > 0 && Left >= Leaving;
+        public void Release(float fade)
+        {
+            if (!Held || Leaving > 0) return;
+            Leaving = MathF.Max(0.01f, fade);
+        }
+        public float Envelope => Held ? Mixer<int>.Smooth(Time / Math.Max(1e-3f, FadeIn)) * (Leaving > 0 ? Mixer<int>.Smooth(1 - Left / Leaving) : 1) : Math.Min(Mixer<int>.Smooth(Time / Math.Max(1e-3f, FadeIn)), Mixer<int>.Smooth((Clip.Seconds - Time) / Math.Max(1e-3f, FadeOut)));
     }
 
     readonly List<Shot> _shots = new();
     public IReadOnlyList<Shot> Playing => _shots;
-    public bool Busy => _shots.Count > 0;
+    /// <summary>Something is being done that nothing else should come over (a quiet loop is not).</summary>
+    public bool Busy { get { foreach (var s in _shots) if (!s.Quiet) return true; return false; } }
+    /// <summary>A gesture (not a held loop) is playing.</summary>
+    public bool Gesturing { get { foreach (var s in _shots) if (!s.Held) return true; return false; } }
+    /// <summary>A hand is on its way to the mouth or at it.</summary>
+    public bool AtMouth
+    {
+        get
+        {
+            foreach (var s in _shots)
+            {
+                foreach (var t in s.Clip.Tracks) if (t.Ch == Ch.Mouth) return true;
+                foreach (var h in s.Clip.Hands) if (h.Space == Space.Lips) return true;
+            }
+            return false;
+        }
+    }
+
+    /// <summary>Keep a loop going under the gestures until it is released.</summary>
+    public Shot Hold(Clip clip, float weight = 1, float fadeIn = 0.4f, bool quiet = false, float from = 0)
+    {
+        var s = new Shot { Clip = clip, Weight = weight, FadeIn = fadeIn, Held = true, Quiet = quiet, Phase = from };
+        // (Under whatever gesture is playing: the later is laid over the earlier.)
+        int at = 0;
+        while (at < _shots.Count && _shots[at].Held) at++;
+        _shots.Insert(at, s);
+        return s;
+    }
 
     public Shot Play(Clip clip, float weight = 1, float fadeIn = 0.25f, float fadeOut = 0.35f)
     {
@@ -171,7 +236,12 @@ public sealed class OneShots
         for (int i = _shots.Count - 1; i >= 0; i--)
         {
             _shots[i].Time += dt;
-            if (_shots[i].Time >= _shots[i].Clip.Seconds) _shots.RemoveAt(i);
+            if (_shots[i].Held)
+            {
+                if (_shots[i].Leaving > 0) _shots[i].Left += dt;
+                if (_shots[i].Gone) _shots.RemoveAt(i);
+            }
+            else if (_shots[i].Time >= _shots[i].Clip.Seconds) _shots.RemoveAt(i);
         }
     }
 
@@ -180,6 +250,7 @@ public sealed class OneShots
     {
         foreach (var s in _shots)
         {
+            if (s.Held) { s.Release(fade); continue; }
             float left = s.Clip.Seconds - s.Time;
             if (left > fade) { s.Time = s.Clip.Seconds - fade; s.FadeOut = fade; }
         }
@@ -187,7 +258,7 @@ public sealed class OneShots
 
     public void Sample(PoseDelta into, float weight = 1)
     {
-        foreach (var s in _shots) s.Clip.Sample(s.Time / s.Clip.Seconds, into, s.Weight * s.Envelope * weight);
+        foreach (var s in _shots) s.Clip.Sample(s.Time / s.Clip.Seconds + s.Phase, into, s.Weight * s.Envelope * weight);
     }
 
     public void Clear() => _shots.Clear();

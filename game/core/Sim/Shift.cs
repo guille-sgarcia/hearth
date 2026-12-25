@@ -76,7 +76,7 @@ public static class Shift
         if (action?.Type != "shift") return 0;
         var site = Workplaces.WorkSiteById(action.WorkplaceId);
         var career = Catalog.CAREERS.FirstOrDefault((item) => item.Id == site?.CareerId);
-        var step = career?.Steps.Count > 0 ? career.Steps[0] : null;
+        var step = Life.PaidStep(world, agent.Id, career);
         agent.Needs.Purpose = Math.Min(100, agent.Needs.Purpose + 2.4 * simMinutes);
         if (site == null || career == null || step == null) return 0;
         if (world.MoneyMode == "tracked" || PaidWhileRunning(world, agent.Id)) return 0;
@@ -88,18 +88,21 @@ public static class Shift
         var close = window?.Close ?? career.ShiftEndSeconds / 60;
         var worked = MinutesInShift(now - simMinutes, simMinutes, open, close);
         action.Banked = (action.Banked ?? 0) + worked * ECONOMY_SECONDS_PER_SIM_MINUTE;
+        Careers.Worked(world, agent, career.Id, worked);
         double paid = 0;
         while (action.Banked + 1e-2 >= step.BlockSimSeconds)
         {
             action.Banked -= step.BlockSimSeconds;
-            Link.CreditWage(world, agent, step.Marks, site.Id, step.Id, step.BlockSimSeconds);
-            paid += step.Marks;
+            var wage = Life.WageOf(agent, step);
+            Link.CreditWage(world, agent, wage, site.Id, step.Id, step.BlockSimSeconds);
+            paid += wage;
         }
+        if (paid > 0) Life.NoteWorked(world, agent, career.Id);
         return paid;
     }
 
     static bool PaidWhileRunning(World world, string agentId) =>
-        (world.ShiftRun?.Contains(agentId) ?? false) && LaneJobs.LANE_JOBS.Any((job) => job.CharacterId == agentId);
+        (world.ShiftRun?.Contains(agentId) ?? false) && Careers.JobNow(world, agentId) != null;
 
     /// <summary>`world`, when given, lets the person change for the shift.</summary>
     public static void BeginShift(Agent agent, string workplaceId, World? world = null)
@@ -109,6 +112,7 @@ public static class Shift
         Channels.Mirror(agent);
         if (world != null) Dress.Redress(world, agent);
         if (site == null) return;
+        if (world != null) { WorkWear.PutOn(world, agent, site); Careers.Beside(world, agent, site); }
         agent.Yaw = Math.Atan2(site.FocusX - agent.X, site.FocusZ - agent.Z);
     }
 }
@@ -138,10 +142,10 @@ public static class Jobs
         foreach (var agent in world.Agents)
         {
             if (!LettingShiftRun(world, agent.Id)) continue;
-            var job = JobFor(agent.Id);
+            var job = Careers.JobNow(world, agent.Id);
             var site = job != null ? Workplaces.WorkSiteById(job.WorkplaceId) : null;
             var career = Catalog.CAREERS.FirstOrDefault((item) => item.Id == job?.CareerId);
-            var step = career?.Steps.Count > 0 ? career.Steps[0] : null;
+            var step = Life.PaidStep(world, agent.Id, career);
             if (job == null || site == null || career == null || step == null) continue;
             var now = world.Clock.Day * 1440 + world.Clock.Minute;
             var worked = Shift.MinutesInShift(now - simMinutes, simMinutes, career.ShiftStartSeconds / 60, career.ShiftEndSeconds / 60);
@@ -151,18 +155,20 @@ public static class Jobs
             }
             if (worked <= 0) continue;
             var banked = (world.ShiftBank.TryGetValue(agent.Id, out var held) ? held : 0) + worked * Shift.ECONOMY_SECONDS_PER_SIM_MINUTE;
+            Careers.Worked(world, agent, career.Id, worked);
             double paid = 0;
             while (banked + 1e-2 >= step.BlockSimSeconds)
             {
                 banked -= step.BlockSimSeconds;
-                paid += step.Marks;
-                Link.CreditWage(world, agent, step.Marks, site.Id, step.Id, step.BlockSimSeconds);
+                var wage = Life.WageOf(agent, step);
+                paid += wage;
+                Link.CreditWage(world, agent, wage, site.Id, step.Id, step.BlockSimSeconds);
             }
             world.ShiftBank[agent.Id] = Math.Max(0, banked);
             if (paid > 0)
             {
                 agent.Memory.Add(new Memory { Minute = world.Clock.Minute, Day = world.Clock.Day, Text = $"Earned {Hearth.Core.Js.JsNumber.Format(paid)} marks from the {site.Name}" });
-                if (agent.Memory.Count > 10) agent.Memory.RemoveAt(0);
+                if (agent.Memory.Count > 10) Family.Forget(agent);
             }
         }
     }

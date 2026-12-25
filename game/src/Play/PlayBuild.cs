@@ -52,10 +52,30 @@ public partial class PlayBuild : Node
         Build.Closed += Close;
     }
 
+    bool _dutyAsked;
+
+    /// <summary>
+    /// A duty that asks for a piece laid out ("Set a piece in the yard") opens build mode by itself, once
+    /// per ask: the sim's snapshot says so (<see cref="SimSnapshot.WantsBuild"/>) and closing settles it.
+    /// </summary>
+    public override void _Process(double delta)
+    {
+        var wants = _session.Snapshot.WantsBuild;
+        if (!wants)
+        {
+            _dutyAsked = false;
+            return;
+        }
+        if (_dutyAsked || Active || Build == null || !Build.IsInsideTree()) return;
+        _dutyAsked = true;
+        _session.Say("Lay the piece out, then press Done");
+        Open();
+    }
+
     /// <summary>B opens build mode, and B again leaves it keeping the house (main.ts).</summary>
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.B } key || key.CtrlPressed || key.AltPressed || key.MetaPressed) return;
+        if (!Menu.Prefs.Is(e, "build")) return;
         if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
         if (Build.Active) Build.Done();
         else Open();
@@ -67,6 +87,8 @@ public partial class PlayBuild : Node
     {
         if (Active || !Build.IsInsideTree()) return;
         _opening = true;
+        // (Before the copy is taken, so the guide's mark is in it.)
+        _session.Post(new Hearth.Hud.HudCommand.Tried("build"));
         _pace = _session.Sim.Pace;
         _session.Sim.Pace = 0;
         try

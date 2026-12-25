@@ -42,7 +42,7 @@ public static class Dress
         var named = outfitId == null ? null : list.FirstOrDefault((o) => o.Id == outfitId);
         if (agent.Wearing.Occasion == occasion && (named == null || named.Id == agent.Wearing.Outfit))
         {
-            if (list.Any((o) => o.Id == agent.Wearing.Outfit)) return false;
+            if (list.Any((o) => o.Id == agent.Wearing.Outfit) && (agent.Wearing.Outfit != WorkWear.POST || occasion != "everyday")) return false;
         }
         var chosen = named;
         if (chosen == null)
@@ -51,7 +51,7 @@ public static class Dress
             else
             {
                 var last = agent.LastWorn?.Get(occasion);
-                var pool = list.Where((o) => o.Id != last).ToList();
+                var pool = list.Where((o) => o.Id != last && o.Id != WorkWear.POST).ToList();
                 var from = pool.Count > 0 ? pool : list;
                 double roll;
                 if (next != null) roll = next();
@@ -84,6 +84,18 @@ public static class Away
     static readonly ConditionalWeakTable<Agent, Seen> presence = new();
     static readonly ConditionalWeakTable<Agent, Stamp> posed = new();
     static readonly string[] CHANNELS = { "posture", "hands", "attention" };
+
+    internal static void Note(Agent agent, RunNote note)
+    {
+        if (presence.TryGetValue(agent, out var seen) && !seen.Value) note.Away = true;
+        if (posed.TryGetValue(agent, out var was)) (note.PosedDay, note.PosedBand, note.PosedSky) = (was.Day, was.Band, was.Sky);
+    }
+
+    internal static void Restore(Agent agent, bool away, (double Day, double Band, string Sky)? was)
+    {
+        if (away) presence.AddOrUpdate(agent, new Seen { Value = false });
+        if (was is { } at) posed.AddOrUpdate(agent, new Stamp(at.Day, at.Band, at.Sky));
+    }
 
     static Stamp StampOf(World world) => new(
         world.Clock.Day,
@@ -205,12 +217,17 @@ public static class Away
             var other = CHANNELS.Select((id) => channels.Get(id)).FirstOrDefault((action) => action != null && !IsParked(action));
             if (other != null) agent.Action = other;
         }
+        // (With their walk set aside they look free: their list waits, or its next thing would take the walk's place each step.)
+        var list = parked.Count > 0 ? agent.Queue : null;
+        if (list != null) agent.Queue = new List<QueuedUse>();
         if (CHANNELS.Any((id) => channels.Get(id) != null)) Actions.ProgressAction(world, agent, realSeconds, simMinutes);
+        if (list != null) agent.Queue = agent.Queue is { Count: > 0 } added ? added.Concat(list).ToList() : list;
         var live = agent.Channels ?? Channels.EmptyChannels();
         agent.Channels = live;
         foreach (var item in parked)
         {
             if (live.Get(item.Id) == null) live.Set(item.Id, item.Action);
+            else if (!ReferenceEquals(live.Get(item.Id), item.Action)) Actions.DropWalk(world, agent, item.Action);
         }
         Channels.Mirror(agent);
     }

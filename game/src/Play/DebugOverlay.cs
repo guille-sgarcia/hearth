@@ -8,12 +8,14 @@ public partial class DebugOverlay : CanvasLayer
 {
     readonly PlaySession _session;
     readonly PeopleView _people;
+    readonly MemoryProbe? _memory;
     readonly Label _label = new();
     readonly Queue<string> _lines = new();
     double _tick;
 
-    public DebugOverlay(PlaySession session, PeopleView people)
+    public DebugOverlay(PlaySession session, PeopleView people, MemoryProbe? memory = null)
     {
+        _memory = memory;
         _session = session;
         _people = people;
         Name = "Debug";
@@ -49,6 +51,7 @@ public partial class DebugOverlay : CanvasLayer
             $"sim {_session.Sim.SubstepMs:0.00} ms/substep   {snap.Substeps} substeps   day {snap.Day:0} {(int)(minute / 60):00}:{(int)(minute % 60):00}   x{snap.TimeScale:0.#}\n" +
             $"{snap.Agents.Count} agents   {_people.Built} drawn   {_people.BuildQueue} in build queue\n" +
             $"playing {who}\n" +
+            (_memory != null ? _memory.Line() + "\n" : "") +
             string.Join("\n", _lines);
     }
 }

@@ -1,43 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
 using Godot;
 using Hearth.View;
 using static Hearth.Hud.HudParts;
 
 namespace Hearth.Hud;
-
-/// <summary>The HUD's own setting: its scale (0 follows the window). Kept in <c>user://hud.json</c>.</summary>
-public sealed class HudPrefs
-{
-    public const string Path = "user://hud.json";
-    public float Scale { get; set; }
-
-    public static HudPrefs Load()
-    {
-        try
-        {
-            if (!FileAccess.FileExists(Path)) return new HudPrefs();
-            using var file = FileAccess.Open(Path, FileAccess.ModeFlags.Read);
-            var read = JsonSerializer.Deserialize<HudPrefs>(file.GetAsText(), Json) ?? new HudPrefs();
-            if (!(read.Scale is 0 or (>= 0.75f and <= 3f))) read.Scale = 0;
-            return read;
-        }
-        catch (Exception)
-        {
-            return new HudPrefs();
-        }
-    }
-
-    public void Save()
-    {
-        using var file = FileAccess.Open(Path, FileAccess.ModeFlags.Write);
-        file?.StoreString(JsonSerializer.Serialize(this, Json));
-    }
-
-    static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-}
 
 /// <summary>
 /// The Picture panel (src/hud/picture.ts), bound to <see cref="PictureSettings"/>: the quality preset,
@@ -51,6 +19,8 @@ public sealed class PicturePanel
     PictureSettings settings = PictureSettings.Load();
     readonly List<(Button Button, Func<bool> On)> marks = new();
     readonly Label qualityNote;
+    readonly ScrollContainer scroll;
+    readonly VBoxContainer body;
 
     static readonly (PictureQuality Quality, string Label, string Note)[] Qualities =
     {
@@ -59,7 +29,7 @@ public sealed class PicturePanel
         (PictureQuality.High, "High", "Everything on: reflections, indirect light, 4× MSAA and sharper shadows."),
     };
 
-    static readonly (float? Scale, string Label)[] Resolutions = { (null, "Preset"), (0.75f, "75%"), (1f, "Full") };
+    static readonly (float? Scale, bool Auto, string Label)[] Resolutions = { (null, true, "Auto"), (null, false, "Preset"), (0.75f, false, "75%"), (1f, false, "Full") };
     static readonly (float Scale, string Label)[] Sizes = { (0, "Auto"), (1f, "100%"), (1.25f, "125%"), (1.5f, "150%"), (2f, "200%") };
 
     public PicturePanel(GameHud hud)
@@ -70,21 +40,30 @@ public sealed class PicturePanel
         var column = Column(0);
         Root.AddChild(column);
 
-        var header = Row(8);
         var title = Text("PanelTitle", "Picture and sound");
-        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        header.AddChild(title);
-        var close = Button("CloseButton", "Close", () => Toggle(false), "Close (Esc)");
-        close.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        header.AddChild(close);
-        column.AddChild(header);
+        column.AddChild(Header("gear-six", title, () => Toggle(false)));
+        // Under its title it scrolls when the window is short.
+        scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
+        column.AddChild(scroll);
+        body = Column(0);
+        body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        var inset = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+        inset.AddThemeConstantOverride("margin_right", 10);
+        inset.AddChild(body);
+        scroll.AddChild(inset);
+        column = body;
 
         qualityNote = Text("NoteLabel", "", wrap: true);
         Section(column, "Quality", Qualities.Select((q) => (q.Label, (Action)(() => Commit(() => settings.Quality = q.Quality)), (Func<bool>)(() => settings.Quality == q.Quality))), qualityNote);
-        Section(column, "Resolution", Resolutions.Select((r) => (r.Label, (Action)(() => Commit(() => settings.Scale = r.Scale)), (Func<bool>)(() => settings.Scale == r.Scale))),
-            Text("NoteLabel", "How sharp the street is drawn. Preset follows the quality.", wrap: true));
-        Section(column, "Interface size", Sizes.Select((z) => (z.Label, (Action)(() => { hud.UiScale = z.Scale; Paint(); }), (Func<bool>)(() => Math.Abs(hud.prefs.Scale - z.Scale) < 0.01f))),
+        Section(column, "Resolution", Resolutions.Select((r) => (r.Label, (Action)(() => Commit(() => { settings.Scale = r.Scale; settings.Auto = r.Auto; })), (Func<bool>)(() => settings.Scale == r.Scale && (r.Scale != null || settings.Auto == r.Auto)))),
+            Text("NoteLabel", "How sharp the street is drawn. Auto starts from the quality and eases off only while the card cannot keep up.", wrap: true));
+        Section(column, "Interface size", Sizes.Select((z) => (z.Label, (Action)(() => { hud.UiScale = z.Scale; Paint(); }), (Func<bool>)(() => Math.Abs(hud.UiScale - z.Scale) < 0.01f))),
             Text("NoteLabel", "Auto grows the HUD with the window, so it reads the same at 1080p and 4K.", wrap: true));
+        Section(column, "Lines over people", new (string, Action, Func<bool>)[]
+        {
+            ("Show", () => { Menu.Prefs.Now.PopAmount = Core.Menu.GameSettings.ALL; Menu.Prefs.Save(); Paint(); }, () => Menu.Prefs.Now.PopAmount != Core.Menu.GameSettings.NONE),
+            ("Hide", () => { Menu.Prefs.Now.PopAmount = Core.Menu.GameSettings.NONE; Menu.Prefs.Save(); hud.pops.Wipe(); Paint(); }, () => Menu.Prefs.Now.PopAmount == Core.Menu.GameSettings.NONE),
+        }, Text("NoteLabel", "Friendships, skills, goals, marks and moods, as they change.", wrap: true));
         SoundSection(column);
         Paint();
     }
@@ -96,7 +75,7 @@ public sealed class PicturePanel
     {
         column.AddChild(new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore });
         var section = Column(6);
-        section.AddChild(Text("SectionLabel", "SOUND"));
+        section.AddChild(Text("SectionLabel", "Sound"));
         var s = Hearth.Audio.Soundscape.Settings;
         (string Label, Func<float> Get, Action<float> Set)[] rows =
         {
@@ -135,7 +114,7 @@ public sealed class PicturePanel
         var rule = new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore };
         column.AddChild(rule);
         var section = Column(8);
-        section.AddChild(Text("SectionLabel", heading.ToUpperInvariant()));
+        section.AddChild(Text("SectionLabel", heading));
         var group = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         group.AddThemeConstantOverride("h_separation", 6);
         group.AddThemeConstantOverride("v_separation", 6);
@@ -186,9 +165,12 @@ public sealed class PicturePanel
         }
     }
 
-    public void Layout(Vector2 size)
+    public void Layout(Vector2 size, float shelf)
     {
-        var w = Mathf.Min(300, size.X - 36);
+        var w = Mathf.Min(310, size.X - 36);
+        scroll.CustomMinimumSize = Vector2.Zero;
+        var around = Root.GetCombinedMinimumSize().Y;
+        scroll.CustomMinimumSize = new Vector2(0, Mathf.Clamp(body.GetCombinedMinimumSize().Y, 0, Mathf.Max(0, size.Y - shelf - 18 - 14 - around)));
         Root.Size = new Vector2(w, 0);
         Root.Size = new Vector2(w, Root.GetCombinedMinimumSize().Y);
         Root.Position = new Vector2(size.X - 18 - w, 18);

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Hearth.Anim;
+using Hearth.Core.Sim.Look;
 using Hearth.People.LookData;
 
 namespace Hearth.People;
@@ -12,7 +14,7 @@ public sealed class HairBuild
 {
     public readonly List<SkinnedPiece> Meshes = new();
     public readonly List<ExtraBone> Bones = new();
-    public readonly List<HairSwing> Swings = new();
+    public readonly List<Swing> Swings = new();
 }
 
 /// <summary>
@@ -23,7 +25,7 @@ public sealed class HairBuild
 /// the tied styles: pony (tied high at the crown) and tie (tied low at the nape), each with a tail.
 /// Rigged as hairrig.ts does it: hanging hair on a fan of chains round the head, each vertex skinned
 /// between its two nearest chains at the link at its height; a tail on its own chain. Each chain is
-/// a <see cref="HairSwing"/>.
+/// moved by a <see cref="HairStrings"/>.
 /// </summary>
 public static class HairBuilder
 {
@@ -33,6 +35,31 @@ public static class HairBuilder
     {
         float t = Math.Clamp((v - lo) / (hi - lo), 0, 1);
         return t * t * (3 - 2 * t);
+    }
+
+    /// <summary>A surface without the triangles that lie well under the skin, which nothing shows.</summary>
+    static Surface Outside(Surface s, Func<float, float, float, float> body)
+    {
+        int n = s.Positions.Length / 3;
+        var map = new int[n]; var deep = new bool[n];
+        for (int v = 0; v < n; v++) deep[v] = body(s.Positions[v * 3], s.Positions[v * 3 + 1], s.Positions[v * 3 + 2]) < -0.0035f;
+        var index = new List<int>(s.Indices.Length); Array.Fill(map, -1);
+        var positions = new List<float>(); var normals = new List<float>();
+        for (int t = 0; t < s.Indices.Length; t += 3)
+        {
+            if (deep[s.Indices[t]] && deep[s.Indices[t + 1]] && deep[s.Indices[t + 2]]) continue;
+            for (int k = 0; k < 3; k++)
+            {
+                int v = s.Indices[t + k];
+                if (map[v] < 0)
+                {
+                    map[v] = positions.Count / 3;
+                    for (int c = 0; c < 3; c++) { positions.Add(s.Positions[v * 3 + c]); normals.Add(s.Normals[v * 3 + c]); }
+                }
+                index.Add(map[v]);
+            }
+        }
+        return new Surface { Positions = positions.ToArray(), Normals = normals.ToArray(), Indices = index.ToArray() };
     }
 
     public static HairBuild? Build(ShapedPerson person, Dressing d, int boneBase)
@@ -66,7 +93,7 @@ public static class HairBuilder
         float front = Reach(new Vector3(0, cy, -0.014f), Vector3.Forward * -1), back = Reach(new Vector3(0, cy, -0.014f), Vector3.Back * -1);
         float cz = -0.014f + (front - back) / 2;
         float rx = Reach(new Vector3(0, cy, cz), Vector3.Right), ry = Reach(new Vector3(0, cy, cz), Vector3.Up), rz = (front + back) / 2;
-        if (OS.HasFeature("debug") && System.Environment.GetEnvironmentVariable("HEARTH_HAIR_DEBUG") == "1")
+        if (System.Environment.GetEnvironmentVariable("HEARTH_HAIR_DEBUG") == "1")
         {
             GD.Print($"hair crown: front {front:F3} back {back:F3} rx {rx:F3} ry {ry:F3} cz {cz:F3} centre d {body.Sample(pivot.X, pivot.Y + cy, pivot.Z + cz):F3} pivot {pivot}");
         }
@@ -82,14 +109,11 @@ public static class HairBuilder
         float part = style == "sidepart" ? -0.028f : kind == "long" ? 0.016f : 0;
         float bottom = kind switch { "long" => shoulderY - (style == "waves" ? 0.14f : 0.17f), "bob" => chinY - 0.012f, _ => 0 };
 
-        // Where the short cuts stop: the hairline round the head, low at the nape, over the ears at the sides.
-        float ShortLine(float x, float z)
-        {
-            float a = MathF.Abs(MathF.Atan2(x, z - cz)); // 0 at the front, pi at the back
-            float side = eyeY + 0.02f, nape = eyeY - 0.07f;
-            return a < 1.2f ? fringeY + (side - fringeY) * Smooth(0.7f, 1.2f, a) : side + (nape - side) * Smooth(1.6f, 2.2f, a);
-        }
+        // (The volume ends well above the locks' ends: its foot faces down, and showed between them as a black fringe.)
+        float foot = bottom + (kind == "long" ? 0.055f : style == "bob" ? 0.016f : 0);
 
+        // Where hair stops on the head: the hairline, all round for the short cuts and before the ears for hanging hair.
+        var line = new Hairline(person);
         float Dist(float x, float y, float z, float skin)
         {
             // The dome, grown by the hair's depth: fuller on top, close over the sides of a short cut.
@@ -103,22 +127,34 @@ public static class HairBuilder
                 float fz = rz + thick * 0.8f + 0.004f * t;
                 float fcz = cz - (kind == "long" ? 0.05f * Smooth(chinY, chinY - 0.12f, y) : 0.006f * t);
                 if (kind == "long") fx -= 0.008f * Smooth(chinY + 0.02f, chinY - 0.06f, y);
+                // (Over the crown the fall draws in with the dome: ended flat at the dome's widest, it left a ledge round the head.)
+                float over = Math.Clamp((y - cy) / ry, 0, 0.95f), draw = MathF.Sqrt(1 - over * over);
+                fx *= draw; fz *= draw;
                 float ex = x / fx, ez = (z - fcz) / fz;
                 float fall = (MathF.Sqrt(ex * ex + ez * ez) - 1) * MathF.Min(fx, fz);
-                fall = MathF.Max(fall, bottom - y + (kind == "bob" ? 0.012f * Smooth(0.5f, 0, (z - cz) / rz) : 0.02f * MathF.Abs(x) / fx));
-                fall = MathF.Max(fall, y - cy);
-                // Long hair in front of the shoulders: none; it hangs behind them.
-                if (kind == "long") fall = Field.Smax(fall, (z - cz - 0.01f) * Smooth(chinY + 0.01f, chinY - 0.03f, y), 0.01f);
-                dd = Field.Smin(dd, fall, 0.03f);
+                fall = MathF.Max(fall, foot - y + (kind == "bob" ? 0.012f * Smooth(0.5f, 0, (z - cz) / rz) : 0.02f * MathF.Abs(x) / fx));
+                fall = MathF.Max(fall, y - cy - ry * 0.85f);
+                // Long hair in front of the shoulders: none; it hangs behind them. (Brought in from well
+                // inside the hair: scaled up from nothing, the cut took the whole fall away above the chin
+                // and left the nape bare.)
+                if (kind == "long") fall = Field.Smax(fall, z - cz + 0.012f - 0.142f * (1 - Smooth(chinY + 0.075f, chinY + 0.005f, y)), 0.01f);
+                dd = Field.Smin(dd, fall, 0.03f - 0.026f * Smooth(cy - 0.05f, cy + 0.03f, y));
             }
+            // Hanging hair's volume is what the locks lie over: it ends beside the face, and they come forward of it.
+            if (kind != "short") dd = Field.Smax(dd, MathF.Min(z - cz - rz * 0.42f, cy + 0.01f - y), 0.012f);
             // Close over the skull where the dome passes inside it (the back of the head, behind the ears).
             float scalp = skin - (kind == "short" ? (style == "buzz" ? 0.0095f : 0.0075f) : 0.008f);
             scalp = MathF.Max(scalp, (kind == "short" ? eyeY - 0.08f : eyeY - 0.02f) - y);
             dd = Field.Smin(dd, scalp, 0.008f);
-            // The face is left bare: in front, under the fringe, between the temples.
-            float faceCut = MathF.Max(MathF.Max(MathF.Abs(x) - faceHalf, y - fringeY), cz + rz * 0.35f - z);
-            dd = Field.Smax(dd, -faceCut, 0.008f);
-            if (kind == "short") dd = Field.Smax(dd, ShortLine(x, z) - y, 0.006f);
+            // It thins to nothing at the hairline: there it goes under the skin, and the roots show through instead.
+            float inside = line.Inside(x, y, z);
+            if (kind == "short" || z > cz + rz * 0.2f)
+            {
+                // (It rises slowly: a quick step was a shelf behind the hairline, like a band worn round the head.)
+                float deep = Smooth(0, kind == "short" ? 0.05f : 0.058f, inside);
+                float high = -0.0035f + (style == "buzz" ? 0.0048f * Smooth(-0.002f, 0.016f, inside) : 0.0042f * Smooth(-0.002f, 0.008f, inside) + 0.02f * deep);
+                dd = Field.Smax(dd, skin - high, 0.002f);
+            }
             // Combed: fine ridges running down from the part.
             float around = MathF.Atan2(x - part, z + 0.012f);
             float ridge = MathF.Sin(around * 60 + MathF.Sin(y * 23 + around * 3) * 0.5f) * 0.5f + MathF.Sin(around * 23 + 1.7f) * 0.5f;
@@ -131,21 +167,26 @@ public static class HairBuilder
         float low = kind == "short" ? eyeY - 0.09f : bottom - 0.02f;
         var min = pivot + new Vector3(-0.16f, low, -0.24f);
         var max = pivot + new Vector3(0.16f, cy + ry + 0.04f, 0.16f);
-        var f = Field.Create(min, max, Cell);
+        // (Hanging hair's volume is all but covered by its locks: a coarser one does.)
+        float cell = kind == "short" ? Cell : 0.0056f;
+        var f = Field.Create(min, max, cell);
+        float over = Outfit.Worn(look);
+        // Over the shoulders, the chest and the back it is groomed onto what is worn there.
+        float Clad(float x, float y, float z) => body.Sample(x, y, z) - over * Smooth(m.ShoulderY + 0.07f, m.ShoulderY - 0.05f, y);
         System.Threading.Tasks.Parallel.For(0, f.Nz, k =>
         {
             int at = k * f.Nx * f.Ny;
             for (int j = 0; j < f.Ny; j++)
                 for (int i = 0; i < f.Nx; i++, at++)
                 {
-                    float x = f.Ox + i * Cell, y = f.Oy + j * Cell, z = f.Oz + k * Cell;
-                    // Never inside the head, neck or back.
-                    float skin = body.Sample(x, y, z);
+                    float x = f.Ox + i * cell, y = f.Oy + j * cell, z = f.Oz + k * cell;
+                    // (A shell that reaches a little way under the skin, or what is worn over it, so the edge you see is where it comes out of it.)
+                    float skin = Clad(x, y, z);
                     float dd = Dist(x - pivot.X, y - pivot.Y, z - pivot.Z, skin);
-                    f.Data[at] = Field.Smax(dd, -(skin - 0.002f), 0.004f);
+                    f.Data[at] = Field.Smax(dd, -(skin + 0.007f), 0.003f);
                 }
         });
-        var surface = Field.DropCrumbs(f.Mesh());
+        var surface = Outside(Field.DropCrumbs(f.Mesh()), Clad);
         d.AddSolid(f);
 
         // ------------------------------------------------------------- the locks over the volume
@@ -175,15 +216,15 @@ public static class HairBuilder
         {
             Style = style, Feminine = fem, Cy = cy, Cz = cz, Rx = rx, Ry = ry, Rz = rz,
             EyeY = eyeY, ChinY = chinY, FaceHalf = faceHalf, FringeY = fringeY, Part = part, Bottom = bottom, ShoulderY = shoulderY,
-            Under = (x, y, z) => MathF.Min(f.Sample(x + pivot.X, y + pivot.Y, z + pivot.Z), body.Sample(x + pivot.X, y + pivot.Y, z + pivot.Z)),
-            Body = (x, y, z) => body.Sample(x + pivot.X, y + pivot.Y, z + pivot.Z),
-            Line = (x, y, z) => y - ShortLine(x, z),
+            Under = (x, y, z) => MathF.Min(f.Sample(x + pivot.X, y + pivot.Y, z + pivot.Z), Clad(x + pivot.X, y + pivot.Y, z + pivot.Z)),
+            Body = (x, y, z) => Clad(x + pivot.X, y + pivot.Y, z + pivot.Z),
+            Line = line.Inside,
             Knot = knot, Tail = tied ? TailAt : null, TailLength = tailLength,
         };
-        int seed = (look.HairColor + "-" + style + "-" + look.Skin).GetHashCode() & 0x7fffffff;
+        int seed = style.GetHashCode() & 0x7fffffff;
         // (string.GetHashCode is randomised per run: a fixed hash keeps a person's hair the same.)
         seed = 0;
-        foreach (char ch in look.HairColor + "-" + style + "-" + look.Skin) seed = seed * 31 + ch;
+        foreach (char ch in style) seed = seed * 31 + ch;
         List<HairLocks.Lock>? locks;
         HairLocks.Swept? swept = null;
         using (Prof.Lap("hair: locks"))
@@ -198,9 +239,10 @@ public static class HairBuilder
         float top = cy - 0.02f, span = top - bottom;
         bool hangs = kind != "short";
         float[] angles = kind == "long" ? [-2.1f, -1.05f, 0, 1.05f, 2.1f] : [-1.9f, -0.95f, 0, 0.95f, 1.9f];
-        int links = kind == "long" ? 3 : 2;
+        int links = kind == "long" ? 4 : 2;
         if (hangs)
         {
+            var fan = new List<Vector3>();
             for (int c = 0; c < angles.Length; c++)
             {
                 var chain = new int[links];
@@ -213,11 +255,12 @@ public static class HairBuilder
                     chain[l] = id;
                 }
                 chains.Add(chain);
-                build.Swings.Add(new HairSwing(chain, kind == "long" ? 0.9f : 0.45f, span / links, kind == "long" ? 38 : 60, kind == "long" ? 4.5f : 7) { Collide = true });
+                for (int l = 0; l <= links; l++) fan.Add(l < links ? build.Bones[chain[l] - boneBase].Rest : build.Bones[chain[^1] - boneBase].Rest + new Vector3(0, -span / links, 0));
             }
+            build.Swings.Add(new HairStrings(person, chains.ToArray(), fan.ToArray(), kind == "long" ? 0.12f : 0.2f, kind == "long" ? 0.02f : 0.08f, true));
         }
         int[]? tail = null;
-        const int TailLinks = 4;
+        const int TailLinks = 5;
         if (tied)
         {
             tail = new int[TailLinks];
@@ -227,9 +270,10 @@ public static class HairBuilder
                 build.Bones.Add(new ExtraBone($"tail{l}", l == 0 ? Bone.Head : id - 1, pivot + TailAt(l / (float)TailLinks)));
                 tail[l] = id;
             }
-            // A tail is freer to swing than hair on the head (RIG_STYLES.tail).
-            var last = TailAt(1) - TailAt((TailLinks - 1f) / TailLinks);
-            build.Swings.Add(new HairSwing(tail, 1.3f, last.Length(), 30, 3.6f) { Collide = true });
+            // A tail is freer to swing than hair on the head.
+            var points = new Vector3[TailLinks + 1];
+            for (int l = 0; l <= TailLinks; l++) points[l] = pivot + TailAt(l / (float)TailLinks);
+            build.Swings.Add(new HairStrings(person, [tail], points, 0.12f, 0.012f, false));
         }
 
         // Skinning: on the head; down the fall, between the two nearest chains at the link at that height; a tail along its chain.
@@ -265,25 +309,50 @@ public static class HairBuilder
             bones[o + 2] = chains[c0 + 1][li]; weights[o + 2] = sway * u;
         }
 
-        var hair = Hex.Linear(look.HairColor);
+        // The strands carry half their shade of the hair's colour (grey); the material multiplies the
+        // colour in (Materials.SetHair), so a new hair colour needs no new mesh.
+        var hair = new Color(0.5f, 0.5f, 0.5f);
         var root = hair * 0.6f; root.A = 1;
+        var hairColor = LookPalette.Hair(look.HairColor);
+        // Under a hat it lies pressed to the head.
+        var hat = Hat.Of(person, d);
         {
             int n = surface.Positions.Length / 3;
-            var verts = new Vector3[n]; var normals = new Vector3[n]; var colors = new Color[n]; var uvs = new Vector2[n];
+            var verts = new Vector3[n]; var normals = new Vector3[n]; var colors = new Color[n]; var uvs = new Vector2[n]; var hem = new bool[n]; var facing = new Vector3[n];
             var bones = new int[n * 4]; var weights = new float[n * 4];
             for (int v = 0; v < n; v++)
             {
                 float x = surface.Positions[v * 3], y = surface.Positions[v * 3 + 1], z = surface.Positions[v * 3 + 2];
                 verts[v] = new Vector3(x, y, z);
                 normals[v] = new Vector3(surface.Normals[v * 3], surface.Normals[v * 3 + 1], surface.Normals[v * 3 + 2]);
+                // (Short tufts are lit as the head's round mass. Lit by its own surface, which turns down where it runs out at the
+                // temple and over the ear, the volume between them was dark patches with a scalloped edge under a high sun.)
+                facing[v] = normals[v];
+                if (kind == "short" && locks is not null) normals[v] = normals[v].Lerp(HairLocks.Mass(head, verts[v] - pivot), 0.9f).Normalized();
                 float ly = y - pivot.Y;
                 float around = MathF.Atan2(x - pivot.X - part, z - pivot.Z + 0.012f);
-                uvs[v] = new Vector2(around * 0.5f, ly * 4);
-                // The volume is the hair under the locks: darker, lighter on top where it shows.
+                // (Cropped to the skin, its hairs are short: the pattern runs across it fine and never far.)
+                uvs[v] = style == "buzz" ? new Vector2(around * 0.8f, ly * 34) : new Vector2(around * 0.5f, ly * 4);
+                // The volume is the hair under the locks: darker, lighter on top where it shows. (Red: its shade; blue: how
+                // dense it is, thinning out over the last centimetre before the hairline.)
                 float lift = Smooth(0.08f, 0.2f, ly);
-                var c = root.Lerp(hair, (locks is null ? 0.55f : 0.35f) + 0.45f * lift); c.A = 1;
-                colors[v] = c;
+                var c = root.Lerp(hair, (locks is null ? 0.55f : kind == "short" ? 0.62f : 0) + 0.3f * lift);
+                bool edge = kind == "short" || z - pivot.Z > cz + rz * 0.2f;
+                float dense = edge ? Smooth(0.0005f, style == "buzz" ? 0.024f : 0.012f, line.Inside(x - pivot.X, ly, z - pivot.Z)) : 1;
+                if (hangs)
+                {
+                    // Hanging, it stops short of the locks' ends (its foot faces down and is black in the shade), and thins down its front edge beside the neck.
+                    float down = Smooth(eyeY, eyeY - 0.05f, ly);
+                    dense = MathF.Min(dense, Smooth(foot + 0.012f, foot + (kind == "long" ? 0.075f : 0.06f), ly));
+                    float edgeZ = cz + rz * 0.42f;
+                    if (kind == "long") edgeZ = MathF.Min(edgeZ, cz - 0.012f + 0.142f * (1 - Smooth(chinY + 0.075f, chinY + 0.005f, ly)));
+                    dense = MathF.Min(dense, 1 - down * Smooth(edgeZ - 0.032f, edgeZ - 0.018f, z - pivot.Z));
+                    c *= 1 - 0.3f * down;
+                }
+                hem[v] = edge && line.Inside(x - pivot.X, ly, z - pivot.Z) is > -0.002f and < 0.009f;
+                colors[v] = new Color(c.R, 0.5f, dense, style == "buzz" ? 0.2f : 1);
                 Weigh(verts[v] - pivot, false, 0, bones, weights, v * 4);
+                if (hat is not null) verts[v] = hat.Press(verts[v]);
             }
             var index = new int[surface.Indices.Length];
             for (int t = 0; t < index.Length; t += 3) { index[t] = surface.Indices[t]; index[t + 1] = surface.Indices[t + 2]; index[t + 2] = surface.Indices[t + 1]; }
@@ -296,7 +365,9 @@ public static class HairBuilder
                 tv = tv.LengthSquared() > 1e-8f ? tv.Normalized() : Vector3.Back;
                 tangents[v * 4] = tv.X; tangents[v * 4 + 1] = tv.Y; tangents[v * 4 + 2] = tv.Z; tangents[v * 4 + 3] = 1;
             }
-            build.Meshes.Add(new SkinnedPiece("hair", () => BodyMesh.Skinned(verts, normals, colors, index, bones, weights, uvs, tangents: tangents), Materials.Hair));
+            var volume = new MeshData { Verts = verts, Normals = normals, Colors = colors, Index = index, Bones = bones, Weights = weights, Uvs = uvs, Tangents = tangents, Lods = HairFar.Volume(verts, facing, index, pivot + new Vector3(0, 0.1f, cz), hem), LodSizes = HairFar.Sizes };
+            if (style == "buzz") volume = HairFar.Lifted(volume, facing, hem);
+            build.Meshes.Add(new SkinnedPiece("hair", volume, () => Materials.Hair(hairColor)) { Recolour = (m, l) => Materials.SetHair((ShaderMaterial)m, LookPalette.Hair(l.HairColor)) });
         }
         if (swept is not null && locks is not null && swept.Indices.Count > 0)
         {
@@ -310,112 +381,111 @@ public static class HairBuilder
                 verts[v] = lp + pivot;
                 float along = swept.Along[v];
                 var lk = locks[swept.LockOf[v]];
-                var c = root.Lerp(hair, 0.55f + 0.45f * Smooth(0, 0.35f, along)).Lerp(tip, Smooth(0.6f, 1, along) * 0.6f) * swept.Shade[v];
-                c.A = 1;
-                colors[v] = c;
+                var c = root.Lerp(hair, 0.45f + 0.55f * Smooth(0, 0.25f, along)).Lerp(tip, Smooth(0.6f, 1, along) * (kind == "short" ? 0.25f : 0.6f)) * swept.Shade[v];
+                // (How much of the shine it takes: hair lying flat on the chest and shoulders catches the
+                // whole highlight at once, and went grey beside the rest.)
+                float shine = kind == "long" ? 1 - 0.7f * Smooth(chinY + 0.02f, chinY - 0.05f, lp.Y) : 1;
+                // (Red: its shade; green: how far across the lock; blue: how thinly its hairs are spread.)
+                colors[v] = new Color(c.R, swept.Across[v] * 0.5f + 0.5f, lk.Sparse, shine);
                 Weigh(lp, lk.Free, along, bones, weights, v * 4);
+                if (hat is not null) verts[v] = hat.Press(verts[v]);
             });
             var index = swept.Indices.ToArray();
+            var lods = new (float, int[])[swept.Far.Length];
+            for (int l = 0; l < lods.Length; l++) lods[l] = (HairFar.Errors[l], swept.Far[l].ToArray());
             var tangents = new float[n * 4];
             for (int v = 0; v < n; v++) { var tv = swept.Tangents[v]; tangents[v * 4] = tv.X; tangents[v * 4 + 1] = tv.Y; tangents[v * 4 + 2] = tv.Z; tangents[v * 4 + 3] = 1; }
-            build.Meshes.Add(new SkinnedPiece("locks", () => BodyMesh.Skinned(verts, normals, colors, index, bones, weights, uvs, tangents: tangents), Materials.Locks));
+            build.Meshes.Add(new SkinnedPiece("locks", new MeshData { Verts = verts, Normals = normals, Colors = colors, Index = index, Bones = bones, Weights = weights, Uvs = uvs, Tangents = tangents, Lods = lods, LodSizes = HairFar.Sizes,
+                // (Short tufts lie on the volume, which throws the same shadow.)
+                NoShade = kind == "short" && !tied }, () => Materials.Locks(hairColor)) { Recolour = (m, l) => Materials.SetHair((ShaderMaterial)m, LookPalette.Hair(l.HairColor)) });
         }
         return build;
     }
 }
 
 /// <summary>
-/// Swings the hair's bone chain (and could swing a hem's): each link is a damped point mass
-/// at its tip, pulled back toward where the head carries it, pushed by gravity and the wind
-/// (a light port of swing.ts). Runs after the pose each frame.
+/// Hanging hair in motion: strings of points down the hair (each chain's joints and its tip), tied along
+/// themselves and to the next chain, drawn back softly to how they are groomed and kept out of the head,
+/// the neck, the shoulders, the chest and the upper arms (<see cref="ClothSolver"/>). Each link of a
+/// chain is a bone turned from its joint toward the next.
 /// </summary>
-public sealed class HairSwing
+public sealed class HairStrings : Swing
 {
-    readonly int[] _chain;
-    readonly float _give;
-    Vector3[] _tip = [], _prev = [], _root = [];
-    bool _started;
-    readonly float _stiff, _damp;
-    /// <summary>Kept out of the body's proxies (the head, neck and upper back).</summary>
-    public bool Collide;
+    readonly int[][] _chains;
+    readonly Vector3[] _rest;
+    readonly Vector3 _head;
+    readonly Vector3[] _joints;
+    readonly int _links;
+    readonly ClothSolver _hair;
+    readonly BodyShell _shell;
+    readonly Transform3D[] _world = new Transform3D[Bone.Count];
 
-    static Vector3 Closest(Vector3 a, Vector3 b, Vector3 p)
+    /// <param name="chains">Each chain's bones, from the head down.</param>
+    /// <param name="points">Each chain's joints and its tip at rest (body metres), chain after chain.</param>
+    /// <param name="hold">How strongly the groom draws a point back at the root and at the tip (a share a step).</param>
+    public HairStrings(ShapedPerson person, int[][] chains, Vector3[] points, float hold, float tipHold, bool fan)
     {
-        var ab = b - a;
-        float t = Math.Clamp((p - a).Dot(ab) / MathF.Max(1e-9f, ab.LengthSquared()), 0, 1);
-        return a + ab * t;
+        _chains = chains; _rest = points; _joints = person.Plan.Joints; _head = _joints[Bone.Head];
+        _links = chains[0].Length;
+        int per = _links + 1;
+        _shell = BodyShell.ForHair(person);
+        _hair = new ClothSolver(points.Length, _shell.Count) { Skin = 0.022f, Gravity = 6, Carry = 0.75f, Drag = 1.2f, Damping = 4, Friction = 0.05f, Passes = 4 };
+        for (int c = 0; c < chains.Length; c++)
+        {
+            float hang = 0;
+            for (int l = 0; l < per; l++)
+            {
+                int i = c * per + l;
+                if (l == 0) { _hair.Pin(i); continue; }
+                float along = l / (float)_links, length = (points[i] - points[i - 1]).Length();
+                _hair.Tie(i - 1, i, length);
+                // (From the root, which is held: hung from the point above, only the lower one moved, and a tail kept itself swinging.)
+                hang += length;
+                _hair.Hang(i, c * per, hang);
+                if (l > 1) _hair.Tie(i - 2, i, (points[i] - points[i - 2]).Length(), 0, 0.3f);
+                if (fan && c > 0) _hair.Tie(i, i - per, (points[i] - points[i - per]).Length(), 0.5f, 0.4f);
+                _hair.Rule(i, 0.6f * along * per * length, hold + (tipHold - hold) * along);
+            }
+        }
+        for (int b = 0; b < Bone.Count; b++) _world[b] = new Transform3D(Basis.Identity, _joints[b]);
+        _shell.Pose(_hair.Body, _world, 1);
+        for (int i = 0; i < points.Length; i++) _hair.Target[i] = _hair.Ride[i] = BodyShell.Num(points[i]);
+        _hair.Cut();
     }
 
-    /// <summary>Out of the proxies, but never further than where the link hangs at rest (<paramref name="rest"/>) is: hair that lies on the head at rest stays.</summary>
-    static Vector3 KeepOut(Vector3 p, Vector3 rest, Skeleton3D sk, Transform3D world, float scale)
-    {
-        var head = world * sk.GetBoneGlobalPose(Bone.Head);
-        var neck = (world * sk.GetBoneGlobalPose(Bone.Neck)).Origin;
-        var chest = (world * sk.GetBoneGlobalPose(Bone.Chest)).Origin;
-        var up = head.Basis.Y.Normalized();
-        var back = -head.Basis.Z.Normalized();
-        Vector3 Out(Vector3 q, Vector3 c, Vector3 cRest, float r)
-        {
-            r = MathF.Min(r, (rest - cRest).Length() - 0.002f * scale);
-            var d = q - c;
-            float l = d.Length();
-            return l < r && l > 1e-6f ? c + d / l * r : q;
-        }
-        var skull = head.Origin + up * (0.1f * scale) + back * (0.01f * scale);
-        p = Out(p, skull, skull, 0.1f * scale);
-        p = Out(p, Closest(neck, head.Origin, p), Closest(neck, head.Origin, rest), 0.062f * scale);
-        Vector3 b0 = chest + back * (0.01f * scale), b1 = neck + back * (0.01f * scale);
-        p = Out(p, Closest(b0, b1, p), Closest(b0, b1, rest), 0.115f * scale);
-        return p;
-    }
+    public ClothSolver Solver => _hair;
+    public override void Restart() => _hair.Restart();
 
-    readonly float _lastLen;
-    public HairSwing(int[] chain, float give, float lastLen, float stiff = 38, float damp = 4.5f) { _chain = chain; _give = give; _lastLen = lastLen; _stiff = stiff; _damp = damp; }
-
-    public void Tick(float dt, Person person)
+    public override void Tick(float dt, ExtraPose pose, in Around at)
     {
-        var fig = person.Figure;
-        var sk = fig?.Skeleton;
-        if (sk is null || dt <= 0) return;
-        dt = MathF.Min(dt, 1 / 30f);
-        if (!_started) { _tip = new Vector3[_chain.Length]; _prev = new Vector3[_chain.Length]; _root = new Vector3[_chain.Length]; }
-        var world = sk.GlobalTransform;
-        var wind = Wind.Now * person.Shelter;
-        for (int l = 0; l < _chain.Length; l++)
+        for (int b = 0; b < Bone.Count; b++) _world[b] = at.World * pose.Global(b);
+        for (int i = 0; i < _rest.Length; i++) _hair.Target[i] = _hair.Ride[i] = BodyShell.Num(_world[Bone.Head] * (_rest[i] - _head));
+        if (at.Near > 0)
         {
-            int b = _chain[l];
-            sk.SetBonePoseRotation(b, Quaternion.Identity);
-            var self = world * sk.GetBoneGlobalPose(b);
-            // The link's rest direction: to the next link, or on down for the last.
-            Vector3 restLocal = l + 1 < _chain.Length ? sk.GetBoneRest(_chain[l + 1]).Origin : new Vector3(0, -_lastLen, 0);
-            float len = restLocal.Length();
-            var restDir = restLocal / len;
-            var origin = self.Origin;
-            var want = origin + self.Basis * restLocal;
-            if (!_started) { _tip[l] = _prev[l] = want; _root[l] = origin; continue; }
-            var vel = (_tip[l] - _prev[l]) / dt;
-            // Damped against the root's own motion (else walking reads as a gale), plus a little air.
-            var carried = (origin - _root[l]) / dt;
-            _root[l] = origin;
-            // Gravity hangs it, the wind blows it (drag grows with the wind's speed), stiffness holds the groom.
-            var force = (want - _tip[l]) * _stiff - (vel - carried) * _damp - carried * (0.5f * _give) + new Vector3(0, -2.5f, 0) + wind * (0.35f * _give) + wind * MathF.Abs(Wind.GustNoise(Wind.Time * 3.1f + l)) * 0.25f * _give;
-            _prev[l] = _tip[l];
-            _tip[l] += vel * dt + force * dt * dt;
-            // Kept out of the head, the neck and the upper back (capsules on the bones, as hairrig.ts's proxies).
-            if (Collide) _tip[l] = KeepOut(_tip[l], want, sk, world, fig!.Scaled.Scale.X);
-            // Kept at its length from the link's root.
-            var off = _tip[l] - origin;
-            if (off.LengthSquared() < 1e-10f) off = want - origin;
-            _tip[l] = origin + off.Normalized() * len * fig!.Scaled.Scale.X;
-            // Turned toward the tip, in the link's own frame (at most so far, so it never folds back).
-            var localDir = (self.Basis.Inverse() * off).Normalized();
-            float angle = restDir.AngleTo(localDir);
-            if (angle < 1e-4f) continue;
-            var axis = restDir.Cross(localDir);
-            if (axis.LengthSquared() < 1e-10f) continue;
-            angle = MathF.Min(angle, 0.9f);
-            sk.SetBonePoseRotation(b, new Quaternion(axis.Normalized(), angle));
+            _shell.Pose(_hair.Body, _world, at.Scale);
+            _hair.Size(at.Scale);
+            _hair.Seat = at.Seat.Edge >= Ledge.Endless ? at.Seat : default;
+            _hair.Wind = BodyShell.Num(at.Wind);
+            _hair.Advance(dt);
         }
-        _started = true;
+        else _hair.Restart();
+        // Each link turned from its own joint toward the next point, in its parent's frame.
+        var toHead = pose.Global(Bone.Head).AffineInverse() * at.World.AffineInverse();
+        int per = _links + 1;
+        for (int c = 0; c < _chains.Length; c++)
+        {
+            var turned = Quaternion.Identity;
+            for (int l = 0; l < _links; l++)
+            {
+                int i = c * per + l;
+                var from = System.Numerics.Vector3.Lerp(_hair.Target[i], _hair.Out[i], at.Near);
+                var to = System.Numerics.Vector3.Lerp(_hair.Target[i + 1], _hair.Out[i + 1], at.Near);
+                var way = toHead.Basis * new Vector3(to.X - from.X, to.Y - from.Y, to.Z - from.Z);
+                var was = _rest[i + 1] - _rest[i];
+                var full = way.LengthSquared() > 1e-10f ? new Quaternion(was.Normalized(), way.Normalized()) : turned;
+                pose.Turn(_chains[c][l], turned.Inverse() * full);
+                turned = full;
+            }
+        }
     }
 }

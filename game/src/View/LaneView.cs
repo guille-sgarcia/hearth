@@ -26,12 +26,16 @@ public partial class LaneView : Node3D
     public WallCutaway Cutaway { get; private set; } = null!;
     public InteriorProbes Probes { get; private set; } = null!;
     public Rain Rain { get; private set; } = null!;
+    /// <summary>The house the cutaway has open to the eye, or null.</summary>
+    public string? Opened { get; private set; }
+    public LaneBatches Batches { get; private set; } = null!;
 
     /// <summary>How high over the feet the camera looks (the web build's chest height, 1.15 m).</summary>
     public const float LifeHeight = 1.15f;
 
     readonly List<(Node3D Node, bool Visible, ProcessModeEnum Mode)> _retired = new();
 
+    string? _ignored = "";
     float _wet = -1;
     float _lastDark = -1;
 
@@ -46,21 +50,25 @@ public partial class LaneView : Node3D
 
     public override void _Ready()
     {
-        // The export's bare foliage ball in the Ash bedroom hall (its pot sat under the raised floor):
-        // it read as a stray green ball in the way, as in the web build.
-        if (City.FindChild("ash_plant", true, false) is { } plant)
-        {
-            plant.GetParent().RemoveChild(plant);
-            plant.Free();
-        }
+        LaneFurniture.Sort(City);
         Lane = LaneIndex.Build(City);
+        LaneFurniture.Rest(Lane);
         Materials = new LaneMaterials(Lane);
+        AddChild(Materials.Land = new Land(Lane));
+        AddChild(Materials.Tufts = new Tufts(Lane));
+        AddChild(Materials.Flora = new Flora.FloraView(Lane));
         Collision = new LaneCollision(Lane);
         Doors = new LaneDoors(Lane);
         Lights = new LaneLights(Lane, this);
         HouseNumbers.Mount(Lane, this);
         LaneFixtures.Place(Lane, this);
         Cutaway = new WallCutaway(Lane);
+        Batches = new LaneBatches(Lane, Materials, Cutaway);
+        AddChild(Batches);
+        Batches.Prime();
+        foreach (var child in GetChildren())
+            if (child is Node3D node && node is not (LaneBatches or Land or Tufts or Flora.FloraView) && node != Rain && HearthMeta.Str(node, "hearth_id") == "") Batches.Also(node);
+        BuiltinDrawing.Drawn += OnBuiltins;
         Probes = new InteriorProbes(Lane, this);
         Rain = new Rain { Name = "Rain" };
         AddChild(Rain);
@@ -68,6 +76,19 @@ public partial class LaneView : Node3D
         Wind.Settle(State.Weather);
         GD.Print($"Lane: {Lane.Structures.Count} structures, {Lane.Walls.Count} walls, {Lane.Roofs.Count} roofs, {Lane.Doors.Count} doors, {Lane.Sockets.Count} sockets, {Lane.Glass.Count} panes, {Lane.StreetGlow.Count} lanterns");
     }
+
+    string? _changed;
+
+    /// <summary>A house whose built-in pieces were moved, cleared or finished draws itself node by node.</summary>
+    void OnBuiltins(string? structure)
+    {
+        if (_changed == structure) return;
+        if (_changed != null) Batches.Rejoin(_changed);
+        if (structure != null) Batches.Leave(structure);
+        _changed = structure;
+    }
+
+    public override void _ExitTree() => BuiltinDrawing.Drawn -= OnBuiltins;
 
     /// <summary>
     /// Put lane nodes away while another view draws them (an adopted house the household view
@@ -97,6 +118,13 @@ public partial class LaneView : Node3D
         _retired.Clear();
     }
 
+    /// <summary>Take on the state's weather at once: the street wet or dry, the wind up or down.</summary>
+    public void Settle()
+    {
+        _wet = -1;
+        Wind.Settle(State.Weather);
+    }
+
     public override void _Process(double delta)
     {
         var dt = (float)delta;
@@ -115,7 +143,11 @@ public partial class LaneView : Node3D
         var inside = State.Player is { } p ? Lane.Inside(p.X, p.Z)?.Id : null;
         var beside = inside is null && State.Player is { } q ? Lane.HouseBeside(q.X, q.Z)?.Id : null;
         // The house the person is in or beside never pulls the camera in: its walls are cut instead.
-        Camera.Ignore = new Godot.Collections.Array<Rid>(Collision.SolidsOf(inside ?? beside));
+        if ((inside ?? beside) != _ignored)
+        {
+            _ignored = inside ?? beside;
+            Camera.Ignore = new Godot.Collections.Array<Rid>(Collision.SolidsOf(_ignored));
+        }
 
         Doors.Update(State.Bodies, inside, eye, dt);
         Lights.Update(State, dark, viewed ?? inside);
@@ -125,9 +157,15 @@ public partial class LaneView : Node3D
         var wantWet = look.Wet ? 1f : 0f;
         _wet = _wet < 0 ? wantWet : _wet + (wantWet - _wet) * Mathf.Min(1f, dt * (look.Wet ? 0.05f : 0.02f));
         Materials.SetWetness(_wet);
+        Opened = viewed;
+        Rain.Open(viewed);
+        Materials.Glass.Open(viewed != null && Lane.Structures.TryGetValue(viewed, out var opened) ? opened.Plan : null);
         Rain.Stir(eye, Wind.Now, look.Wet, look.Storm);
 
         foreach (var (node, _, _) in _retired) if (GodotObject.IsInstanceValid(node)) node.Visible = false;
+        Materials.Tufts?.Follow(Camera, Wind.Now);
+        Materials.Flora?.Follow(State, eye, dt, dark, _wet);
+        Batches.Update(eye, viewed, inside ?? beside);
 
         // Day to night (or back) changes what the rooms reflect: redraw the probes.
         if (_lastDark < 0 || Mathf.Abs(dark - _lastDark) > 0.35f)

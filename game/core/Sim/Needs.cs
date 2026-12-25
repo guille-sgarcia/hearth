@@ -135,12 +135,25 @@ public static class Needs
                 return new Gain { Fun = 2.4 };
             case "read":
                 return new Gain { Fun = 1.6, Purpose = 1.2 };
+            case "water":
+                return new Gain { Purpose = 1.6, Comfort = 0.2 };
+            case "admire":
+                return new Gain { Fun = 1.6, Comfort = 0.4 };
+            case "craft":
+                return new Gain { Purpose = 1.8, Fun = 0.4 };
+            case "exercise":
+                return new Gain { Fun = 1.6, Purpose = 0.6 };
+            case "strum":
+                return new Gain { Fun = 2.6, Social = 0.2 };
+            case "dance":
+                return new Gain { Fun = 3.2, Social = 0.3 };
             case "call":
                 return new Gain { Social = 3.2, Fun = 0.5 };
             case "answer":
                 return new Gain { Social = 1.2 };
             case "sit":
-                return new Gain { Fun = 1.1, Energy = 0.2, Comfort = 0.7 };
+                // (Asleep in a chair: Makeshift.)
+                return verb == "sleep" ? new Gain { Energy = 1, Comfort = 0.1 } : new Gain { Fun = 1.1, Energy = 0.2, Comfort = 0.7 };
             default:
                 if (verb == "eat") return new Gain { Hunger = 8.4 };
                 if (verb == "sleep") return new Gain { Energy = 2.2 };
@@ -292,10 +305,13 @@ public static class Aging
     {
         var speed = world.AgeYearsPerDay;
         if (!double.IsFinite(speed) || speed <= 0 || !double.IsFinite(simMinutes) || simMinutes <= 0) return;
+        // The lane's own calendar runs each stage at its own pace; any speed set by hand is kept to as it is.
+        var stages = Lifespan.On(world);
         var gained = (simMinutes / 1440) * speed;
         foreach (var agent in world.Agents)
         {
             var beforeYears = YearsOf(agent);
+            if (stages) gained = (simMinutes / 1440) * Lifespan.YearsPerDay(world, beforeYears);
             var before = !string.IsNullOrEmpty(agent.LifeStage) ? agent.LifeStage : LifeStageOf(beforeYears);
             agent.AgeYears = beforeYears + gained;
             var after = LifeStageOf(agent.AgeYears);
