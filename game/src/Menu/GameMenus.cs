@@ -67,7 +67,12 @@ public sealed partial class GameMenus : Node, IMenuHost
     public SaveCard? Day { get; private set; }
     bool Elsewhere => on.Build.Active || CreatorMode.IsOpen;
 
-    public override void _Ready() => Session.ViewCommand += Asked;
+    public override void _Ready()
+    {
+        Session.ViewCommand += Asked;
+        Session.Picture = Thumb;
+    }
+
     public override void _ExitTree() => Session.ViewCommand -= Asked;
 
     void Asked(HudCommand command)

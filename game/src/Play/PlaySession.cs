@@ -353,7 +353,10 @@ public sealed class PlaySession : IHudSession, IDisposable
 
     // The one save slot (app-save.ts).
 
-    public async void QuickSave() => Say(await SaveTo(SaveSlots.QUICK, "", null) is { } wrong ? $"Could not save: {wrong}" : "Saved");
+    public async void QuickSave() => Say(await SaveTo(SaveSlots.QUICK, "", Picture?.Invoke()) is { } wrong ? $"Could not save: {wrong}" : "Saved");
+
+    /// <summary>The picture a quick save is shown with, taken now (a small PNG).</summary>
+    public Func<byte[]?>? Picture { get; set; }
 
     Task _saving = Task.CompletedTask;
 
