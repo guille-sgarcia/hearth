@@ -6,6 +6,11 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Short hair (`game/`), 25 Dec 2026
+
+- **Crop, buzz, side part:** no more scalloped edge round the temple and ear in high sun; triangles within 10% of before. **Bob:** a straight, blunt end.
+- **Open:** hairlines are hard and sideburns square, like a wig's; a thin gap by the cheek behind the bob's front lock; darker patches at the back of the coarsest buzz cut when it is forced near.
+
 ## Light and ground, second round (`game/`), 25 Dec 2026
 
 - **Weather:** fog and storm melt the hills into the sky; snow lies on trees and bushes and the road shows wheel runs; the far fields no longer repeat.
