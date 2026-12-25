@@ -14,7 +14,8 @@ namespace Hearth.View;
 /// <item><c>--frames=N</c>: frames each still settles for (40; under 12 it keeps some of the last still's light); <c>--picture=low|medium|high</c>; <c>--scale=0.5</c> draws at a share of the resolution (a quick look on a slow renderer); <c>--snow=0..1</c>;
 /// <c>--year=0..1</c> the time of year; <c>--in=X,Z</c> someone stands there, so the cutaway opens the house round them;
 /// <c>--people="X,Y,Z,HEADING@KEY:VALUE,KEY:VALUE;..."</c> people standing there, each the studio's first look with those changes;
-/// <c>--batches=off</c>; <c>--without=shadow,sun,sdfgi,ssao</c>, or for one view <c>rain-sun</c> as its SKY, to find which of them a fault comes from.</item>
+/// <c>--batches=off</c>; <c>--without=shadow,sun,sdfgi,ssao</c> (or, kept for the stills after it too, <c>whole</c>: at full resolution, <c>msaa</c>, <c>fine</c>: a larger shadow map, <c>split</c>: it halved between near and far, <c>bias</c>: the engine's own bias), or for one view <c>rain-sun</c> as its SKY, to find which of them a fault comes from.</item>
+/// <item><c>--cost=all|full,plain,land,...</c>, <c>--rounds=N</c>, <c>--timed=FRAMES</c>, <c>--lean</c> (bounced light and the screen effects off, so the surfaces stand out): what each piece costs to draw (<see cref="LookCost"/>), printed for each view.</item>
 /// </list>
 /// It prints each still's draw calls and objects, and the lane's materials.
 /// </summary>
@@ -31,10 +32,13 @@ public partial class LookPreview : Node3D
     OrbitCamera _camera = null!;
     SeasonLook _season = null!;
     string? _out;
-    int _settle = 40, _at = -1, _frame;
+    int _settle = 40, _at = -1, _tried = -1, _frame;
     float _snow, _year = 0.1f;
     string _without = "";
-    bool _gi, _ao;
+    bool _gi, _ao, _lean;
+    string? _cost;
+    int _rounds = 3, _timed = 4;
+    LookCost? _costs;
 
     static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
 
@@ -55,6 +59,10 @@ public partial class LookPreview : Node3D
                 case "--scale": picture.Scale = F(value); break;
                 case "--snow": _snow = F(value); break;
                 case "--year": _year = F(value); break;
+                case "--cost": _cost = value; break;
+                case "--rounds": _rounds = int.Parse(value); break;
+                case "--timed": _timed = int.Parse(value); break;
+                case "--lean": _lean = true; break;
                 case "--without": _without = value; break;
                 case "--people": people = value; break;
                 case "--batches" when value == "off": LaneBatches.Off = true; break;
@@ -92,6 +100,11 @@ public partial class LookPreview : Node3D
         _season = new SeasonLook(_lane.Materials);
         _lane.Batches.Also(FrontSteps.Mount(city, this));
         picture.Apply(GetViewport(), _air.Env, _air.Sun);
+        if (_lean)
+        {
+            var e = _air.Env;
+            (e.SdfgiEnabled, e.SsaoEnabled, e.SsilEnabled, e.SsrEnabled, e.VolumetricFogEnabled, e.GlowEnabled) = (false, false, false, false, false, false);
+        }
         (_gi, _ao) = (_air.Env.SdfgiEnabled, _air.Env.SsaoEnabled);
         if (people.Length > 0) People.HumanAsset.Load();
         foreach (var one in people.Split(';', System.StringSplitOptions.RemoveEmptyEntries))
@@ -126,12 +139,25 @@ public partial class LookPreview : Node3D
         GD.Print($"[look] {v.Name} from {Time.GetTicksMsec() / 1000} s");
     }
 
+    /// <summary>Other shadow and edge settings than the preset's, to find which one a torn edge comes from.</summary>
+    void Try(string words)
+    {
+        var sun = _air.Sun;
+        if (words.Contains("bias")) (sun.ShadowBias, sun.ShadowNormalBias) = (0.1f, 2f);
+        if (words.Contains("split")) sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits;
+        if (words.Contains("fine")) RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
+        if (words.Contains("msaa")) GetViewport().Msaa3D = Viewport.Msaa.Msaa2X;
+        if (words.Contains("whole")) GetViewport().Scaling3DScale = 1;
+        GD.Print($"[look] {words}: {sun.DirectionalShadowMode} to {sun.DirectionalShadowMaxDistance} m, bias {sun.ShadowBias} and {sun.ShadowNormalBias}, scale {GetViewport().Scaling3DScale}");
+    }
+
     public override void _Process(double delta)
     {
         _season.Apply(_year, _snow);
         var without = _without + _views[_at].Without;
         _air.Sun.ShadowEnabled = !without.Contains("shadow");
         if (without.Contains("sun")) _air.Sun.Visible = false;
+        if (without != "" && _tried != _at) { _tried = _at; Try(without); }
         _air.Env.SdfgiEnabled = _gi && !without.Contains("sdfgi");
         _air.Env.SsaoEnabled = _ao && !without.Contains("ssao");
         if (_state.Player != null) _camera.Focus = _views[_at].At;
@@ -140,6 +166,12 @@ public partial class LookPreview : Node3D
         RenderingServer.RenderLoopEnabled = _lane.Batches.Done || LaneBatches.Frames() <= 2;
         if (!_lane.Batches.Done || ++_frame < _settle) return;
         var v = _views[_at];
+        if (_cost != null)
+        {
+            _costs ??= new LookCost(_cost, _rounds, _timed, _air.Env, _lane.Materials, GetViewport().GetViewportRid());
+            if (!_costs.Tick(v.Name)) return;
+            _costs = null;
+        }
         GetViewport().GetTexture().GetImage()?.SavePng($"{_out}-{v.Name}.png");
         var rid = GetViewport().GetViewportRid();
         int Info(RenderingServer.ViewportRenderInfoType type, RenderingServer.ViewportRenderInfo info) => RenderingServer.ViewportGetRenderInfo(rid, type, info);

@@ -23,6 +23,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, {CULL}, diffuse_burley, specular_schlick_ggx;
 uniform vec3 leaf_tint = vec3(1.0);
 uniform vec3 lawn_tint = vec3(1.0);
+uniform float snow = 0.0;
 #ifdef LONE
 uniform vec3 own_paint = vec3(1.0);
 uniform vec4 own_a = vec4(0.8, 0.0, 0.5, 0.0);
@@ -62,6 +63,9 @@ void fragment() {
 		finish(v_kind, v_at, n, length(VERTEX), col, rough);
 		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	}
+	// (The snow lies on a lawn slab's top; its edge is under it too, not a dark line round it.)
+	if (v_kind == 1 && v_face.y < 0.5) col = mix(col, vec3(0.70, 0.76, 0.85), snow * 0.9);
+	{DUST}
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	METALLIC = surface.g;
@@ -73,7 +77,7 @@ void fragment() {
     static readonly Dictionary<(bool, bool, bool), Shader> Shaders = new();
     readonly Dictionary<Sort, ShaderMaterial> _made = new();
     readonly List<ShaderMaterial> _lone = new();
-    float _wet;
+    float _wet, _snow;
     Color _leaf = Colors.White, _lawn = Colors.White;
 
     /// <summary>The snow-holding variants, with how much they hold (for <see cref="SeasonLook"/>).</summary>
@@ -94,7 +98,9 @@ void fragment() {
     static Shader ShaderOf(bool twoSided, bool leaf, bool lone)
     {
         if (Shaders.TryGetValue((twoSided, leaf, lone), out var shader)) return shader;
-        var code = Code.Replace("{CULL}", twoSided ? "cull_disabled" : "cull_back").Replace("{LEAF}", leaf ? "BACKLIGHT = through;" : "");
+        var code = Code.Replace("{CULL}", twoSided ? "cull_disabled" : "cull_back").Replace("{LEAF}", leaf ? "BACKLIGHT = through * (1.0 - snow * 0.6);" : "")
+            // Snow caught on what of a tree or a bush faces the sky.
+            .Replace("{DUST}", leaf ? "col = mix(col, vec3(0.80, 0.84, 0.90), snow * 0.88 * smoothstep(0.15, 0.75, normalize(v_face).y));" : "");
         if (lone) code = code.Replace("shader_type spatial;", "shader_type spatial;\n#define LONE");
         return Shaders[(twoSided, leaf, lone)] = new Shader { Code = code };
     }
@@ -115,8 +121,17 @@ void fragment() {
     void Set(ShaderMaterial mat)
     {
         mat.SetShaderParameter("wet", _wet);
+        mat.SetShaderParameter("snow", _snow);
         mat.SetShaderParameter("leaf_tint", new Vector3(_leaf.R, _leaf.G, _leaf.B));
         mat.SetShaderParameter("lawn_tint", new Vector3(_lawn.R, _lawn.G, _lawn.B));
+    }
+
+    /// <summary>The snow lying, 0 to 1: leaves are dusted with it.</summary>
+    public void SetSnow(float snow)
+    {
+        _snow = snow;
+        foreach (var mat in _made.Values) Set(mat);
+        foreach (var mat in _lone) Set(mat);
     }
 
     /// <summary>The street's wet and the season's tints, as <see cref="LaneMaterials"/> puts them on its own materials.</summary>
