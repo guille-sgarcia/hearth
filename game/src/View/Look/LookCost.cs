@@ -26,6 +26,8 @@ public sealed class LookCost
     readonly Dictionary<(Shader, string), Shader> _cut = new();
     readonly List<double>[] _cpu, _gpu;
     readonly (bool Fog, bool Volume, bool Adjust, bool Glow) _was;
+    readonly int[] _order;
+    readonly Random _dice = new(7);
     int _step = -1, _frame;
     TimeSpan _from;
 
@@ -38,6 +40,7 @@ public sealed class LookCost
     {
         _variants = variants is "" or "all" ? All : variants.Split(',');
         _timed = timed;
+        _order = Enumerable.Range(0, _variants.Length).ToArray();
         (_rounds, _env, _look, _view) = (rounds, env, look, view);
         RenderingServer.ViewportSetMeasureRenderTime(view, true);
         _mats = FinishShader.All().Append(look.Glass.Pane).Select((m) => (m, m.Shader)).ToList();
@@ -103,7 +106,7 @@ public sealed class LookCost
         if (_step < 0) { _step = 0; _frame = 0; Take(_variants[0]); return false; }
         // (The first round only has the shaders made, and is not counted.)
         var warm = _step >= _variants.Length;
-        var at = _step % _variants.Length;
+        var at = _order[_step % _variants.Length];
         _frame++;
         using var me = Process.GetCurrentProcess();
         if (_frame == Settle) _from = me.TotalProcessorTime;
@@ -115,7 +118,9 @@ public sealed class LookCost
         if (_step == _variants.Length) GD.Print($"[cost] {view}: shaders made at {Time.GetTicksMsec() / 1000} s");
         var over = _step >= _variants.Length * (_rounds + 1);
         if (warm && _step % _variants.Length == 0) Tell(view, _step / _variants.Length - 1);
-        Take(over ? "full" : _variants[_step % _variants.Length]);
+        // Another order each round, so nothing is always timed after the same neighbour.
+        if (_step % _variants.Length == 0) _dice.Shuffle(_order);
+        Take(over ? "full" : _variants[_order[_step % _variants.Length]]);
         return over;
     }
 
