@@ -37,7 +37,8 @@ public static class HomeCopies
             mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         }
         node.AddChild(new MeshInstance3D { Name = "Far", Mesh = copy, VisibilityRangeBegin = Far, VisibilityRangeBeginMargin = Margin });
-        node.AddChild(new MeshInstance3D { Name = "Shade", Mesh = copy, VisibilityRangeEnd = Far, VisibilityRangeEndMargin = Margin, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly });
+        // (In full: a coarser one would throw its shadow on the piece itself.)
+        node.AddChild(new MeshInstance3D { Name = "Shade", Mesh = copy, VisibilityRangeEnd = Far, VisibilityRangeEndMargin = Margin, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, LodBias = 64 });
     }
 
     /// <summary>

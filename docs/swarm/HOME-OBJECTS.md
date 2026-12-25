@@ -1,6 +1,6 @@
 # Objects for homes
 
-Sixty pieces for build mode, authored in Sculta, on two new shelves: **Plain to fine** and **Touches**.
+Sixty pieces for build mode, authored in Sculta. The graded ones lead the **Pieces** shelf, the rest lead **Furnish**.
 
 - Sources: `art/sculta/home/*.sculta`. `_kit.sculta` holds the materials and small helpers and is put before each one.
 - Models: `public/models/props/home/*.glb`, all made by `npm run model:home` (or `node scripts/build-home-objects.mjs bed-fine`

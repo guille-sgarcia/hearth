@@ -5,7 +5,7 @@
 units("m")
 
 # Woods: pine for the plain grade, oak for the good, walnut for the fine.
-def pine(m) = m | mat("pine_wood", color=(0.77, 0.64, 0.47), roughness=0.68)
+def pine(m) = m | mat("pine_wood", color=(0.74, 0.56, 0.37), roughness=0.68)
 def oak(m) = m | mat("oak_wood", color=(0.63, 0.48, 0.33), roughness=0.5)
 def walnut(m) = m | mat("walnut_wood", color=(0.36, 0.25, 0.18), roughness=0.34)
 # Painted wood keeps its own name so a wood swatch takes it too.

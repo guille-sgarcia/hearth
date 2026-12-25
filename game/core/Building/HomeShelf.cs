@@ -82,7 +82,7 @@ public static class HomeShelf
         H("telescope", "Telescope", 30, 0.6, 0.64, 2, "telescope", "wood"),
         H("exercise-mat", "Exercise mat", 6, 0.84, 1.64, 0.25, "mat", null, "flat"),
         H("garden-seat", "Slatted bench", 14, 1.36, 0.66, 1.5, "bench", "wood"),
-        H("grill", "Brick grill", 32, 1.18, 0.74, 1.5, "grill", null),
+        H("brick-grill", "Brick grill", 32, 1.18, 0.74, 1.5, "grill", null),
         H("swing-seat", "Swing seat", 40, 1.92, 1.24, 3, "bench", COVERED),
         H("mailbox", "Letter box", 5, 0.4, 0.5, 1, null, "wood"),
         H("planter", "Lavender planter", 9, 1.04, 0.44, 3, "plant", "wood"),

@@ -53,6 +53,9 @@ public class HomeShelfTests
     public void EveryCardHasAModelThatFillsItsFootprint()
     {
         Assert.Equal(60, All.Count());
+        // (A card is found by its id, whichever shelf it is on.)
+        var ids = Catalog.BuildShelf(new List<string>()).Select((e) => e.Id).ToList();
+        Assert.All(All, (entry) => Assert.Equal(1, ids.Count((id) => id == entry.Id)));
         foreach (var entry in All)
         {
             var model = Of(entry);
