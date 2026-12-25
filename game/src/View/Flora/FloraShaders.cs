@@ -373,7 +373,7 @@ void vertex() {
 		float a = beat * 0.95 + 0.15;
 		vec3 open = vec3(side * (0.02 + (span - 0.02) * cos(a)), VERTEX.y + (span - 0.02) * sin(a), VERTEX.z);
 		// Shut, a wing lies back along the body.
-		vec3 shut = vec3(side * (0.026 + 0.006 * out_), 0.022 - 0.012 * out_ + VERTEX.y, VERTEX.z - 0.055 * out_ - 0.01);
+		vec3 shut = vec3(side * (0.032 - 0.016 * out_), VERTEX.y - 0.004 - 0.008 * out_, VERTEX.z * 0.8 - 0.035 * out_);
 		VERTEX = mix(shut, open, smoothstep(0.0, 0.3, flap));
 	}
 	float coat = INSTANCE_CUSTOM.z * 3.0;

@@ -260,7 +260,7 @@ public static class TreeMaker
         Cards(shape.Leaves, tight ? 84 : 92, tight ? 0.52f : 0.6f);
         Cards(shape.Mid, 26, tight ? 0.92f : 1.0f);
         Cards(shape.Far, 9, 1.5f);
-        foreach (var into in new[] { shape.Leaves, shape.Mid }) into.Heart(new Vector3(-0.42f, 0.02f, -0.42f), new Vector3(0.42f, tall * 0.6f, 0.42f), kind, 0f);
+        foreach (var into in new[] { shape.Leaves, shape.Mid }) into.Heart(new Vector3(-0.3f, 0.02f, -0.3f), new Vector3(0.3f, tall * 0.5f, 0.3f), kind, 0f);
         return shape;
     }
 
