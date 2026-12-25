@@ -70,6 +70,12 @@ public static class LifeSave
             foreach (var id in life.Used.Where((row) => !double.IsFinite(row.Value)).Select((row) => row.Key).ToList()) life.Used.Remove(id);
             if (life.Used.Count == 0) life.Used = null;
         }
+        if (life.Avoid != null)
+        {
+            foreach (var id in life.Avoid.Where((row) => !double.IsFinite(row.Value)).Select((row) => row.Key).ToList()) life.Avoid.Remove(id);
+            if (life.Avoid.Count == 0) life.Avoid = null;
+        }
+        if (life.Walk is { } walk && (walk.Key == null || !new[] { walk.Left, walk.Round, walk.Lost, walk.X, walk.Z, walk.Story, walk.Pressed }.All(double.IsFinite))) life.Walk = null;
     }
 
     public static void CleanWorld(World world)

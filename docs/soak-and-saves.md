@@ -56,16 +56,35 @@ someone pressed against a wall for hours. When the soak says "stuck", look at th
   someone still near it went to and fro (`Actions.BeginEvent`).
 - Ash House's lawn had the web build's flower beds and pot as obstacles, with nothing to see (`Layout.UNDRAWN`).
 
-`StuckWalkTests` holds each. All of it is for the lane (`Rhythm.On`); the parity world keeps its recorded traces.
+- Someone creeping sideways along a corner was always a hair nearer, so no way round was looked for (`Actions.ProgressGo`: a
+  tenth of the step at least).
+- Not every "stuck" is a walk that is blocked. The soak looks once an hour, and someone going to and fro can be at the same
+  spot each time. Replay the save made before it, a substep at a time. Nia, exhausted in a house with no bed, had every wash
+  broken off for being exhausted; Mira went from one empty friend's house to the other; a stranger asked to a party was turned
+  away at the door and came back.
+
+`StuckWalkTests` and `HeadwayTests` hold each. All of it is for the lane (`Rhythm.On`); the parity world keeps its recorded traces.
+
+### The net
+
+`Headway` watches each resident's walk once a sim minute, across however many times it is given up and begun again. After 15
+minutes walking within a metre of one spot, or that long (and the time a detour takes) without less way left to go, the errand
+is let go and left out of what they choose from: two hours for a piece, a visit or a happening, half an hour for a person or
+work. Nobody is moved, and the player's person is left alone. A use means something else is wrong, so each is kept
+(`Headway.UsesOf`) and the soak prints it as a line with `net` in it. It is not counted as a fault.
+
+## A night without a bed
+
+`Makeshift`: with no bed at home that can be reached and is not slept in, the sofa, else a chair, else the floor. Energy stops
+at 80, 65 and 55, and the mood says why. The player finds the first two on the piece's own menu.
 
 A load puts the house's own pieces where the shell has them without anyone letting go (`BuildLife.SyncBuiltins`, `loading`).
 
 ## Known faults
 
-- Three of 20 seeds in 28 days still have a walk that gets nowhere for two hours or more, causes not looked into: seed 3 day 20
-  (Mira, a visit, at 6.82,-8.84), seed 9 day 25 (Nia, to Maple's sink, at 13.27,-15.61), seed 14 day 6 (Nia, to a placed sink or
-  desk, at 6.16,-17.86).
-- A household whose only bed was cleared does not sleep: they stay exhausted and take one short wash after another all night.
+- Placed furniture can leave a gap that each grid cell passes and a body does not (between a sink and the wall in Ash House,
+  seed 17 at 8.9,5.2): the way through it is tried until the net ends it.
+- In a soak a played person once began the orchard's shift in the street, how is not known. An arrival now has to be at the workplace.
 - For one step after a purse is spent from late in it, the money shown is the old amount; the next step puts it right.
 - `first-hour.txt` has no shift in it.
 - `--pick=raised` (it runs `--headless` with `--build="adopt;done"`): a click at the middle of the plant goes past it to the floor.

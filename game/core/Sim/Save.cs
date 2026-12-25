@@ -356,7 +356,7 @@ public static class SaveFormat
     {
         "use" => next.ObjectId != null && next.Verb != null && (next.Clip == null || ObjectActions.ENTER_SECONDS.ContainsKey(next.Clip)),
         "talk" => next.PartnerId != null,
-        "ride" => Whole(next.Aim),
+        "ride" or "board" or "arrive" => Whole(next.Aim),
         null or "" => false,
         _ => next.Aim == null || Whole(next.Aim),
     };

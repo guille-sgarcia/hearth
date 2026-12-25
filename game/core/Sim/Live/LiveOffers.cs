@@ -67,6 +67,8 @@ public static class LiveOffers
         new("bed", new("cry", CRY, "sleep", "nap", 6), Sad),
         new("lounge", new("sofa-chat", SOFA_CHAT, "sit", "sit", 16), Always),
         new("lounge", new("cry", CRY, "sit", "sit", 6), Sad),
+        new("lounge", new("sofa-bed", Makeshift.SOFA, "sleep", "recline", 60, true), Makeshift.Shows),
+        new("seat", new("chair-bed", Makeshift.CHAIR, "sleep", "sit", 60, true), Makeshift.Shows),
         new("desk", new("study", STUDY, "work", "work", 14), Always),
         new("desk", new("write", WRITE, "work", "work", 16), Always),
         new("desk", new("plan", PLAN, "work", "work", 8), Diligent),
