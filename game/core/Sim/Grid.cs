@@ -140,8 +140,8 @@ public static class Grid
         public readonly byte[] Between = new byte[COLS * ROWS * 2];
         /// <summary>Whether these cells are asked by their centres alone (<see cref="CellBlockedUncached"/>), so a thin wall can fall between two of them.</summary>
         public bool ByCentres;
-        /// <summary>For cells whose centre does not fit a body: 1 when some spot in the cell does, squeezing past, 2 when none does.</summary>
-        public readonly byte[] Squeeze = new byte[COLS * ROWS];
+        /// <summary>For cells short of room: two bits for each way in and way out, 1 when a body gets through, 2 when none does.</summary>
+        public readonly ulong[] Through = new ulong[COLS * ROWS];
 
         static byte[] Filled()
         {
@@ -206,22 +206,73 @@ public static class Grid
     }
 
     /// <summary>
-    /// Whether a body can squeeze through a cell anywhere, not at its centre alone: a doorway off the grid can be walked,
-    /// a hand's breadth between a sink and a table cannot, and routes went through both.
+    /// Whether a body that came into a cell from the one before can leave it for the next, squeezing past: some spot on the
+    /// shared edge fits, and spots that fit lead there. A doorway off the grid can be walked though the centre does not fit;
+    /// a cell with room at one end only is no way through, and routes went that way.
     /// </summary>
-    static bool Squeezes(FieldCache cache, int ix, int iz, double story)
+    /// <param name="before">The cell it came from, or -1 in the first one.</param>
+    static bool GoesThrough(FieldCache cache, int before, int cell, int next, double story)
     {
-        var at = Index(ix, iz);
-        if (cache.Squeeze[at] == 0)
+        var at = ((before < 0 ? 4 : Side(cell, before)) * 4 + Side(cell, next)) * 2;
+        var known = (cache.Through[cell] >> at) & 3;
+        if (known == 0)
         {
-            var c = CellCenter(ix, iz);
-            var fits = false;
-            for (var i = -2; i <= 2 && !fits; i++)
-                for (var j = -2; j <= 2 && !fits; j++)
-                    fits = !BodyBlocked(c.X + i * Layout.CELL / 4, c.Z + j * Layout.CELL / 4, PINCH_RADIUS, story);
-            cache.Squeeze[at] = (byte)(fits ? 1 : 2);
+            // Spots 12 cm apart settle nearly all; the 3 cm there are to spare behind a bed take a close look.
+            known = Crosses(before, cell, next, story, 5) || Crosses(before, cell, next, story, CLOSE) ? 1ul : 2ul;
+            cache.Through[cell] |= known << at;
         }
-        return cache.Squeeze[at] == 1;
+        return known == 1;
+    }
+
+    const int CLOSE = 11;
+
+    static int Side(int from, int to) => to == from + 1 ? 0 : to == from - 1 ? 1 : to > from ? 2 : 3;
+
+    /// <summary>
+    /// Which of these spots, out of n by n in a cell, fit a body squeezing past: a bit each. The outer ones lie on the cell's
+    /// edges, so neighbours share them. The close look takes a spot when a body fits within 2 cm of it.
+    /// </summary>
+    static UInt128 Spots(int cell, double story, int n, UInt128 of)
+    {
+        var c = CellCenter(cell % COLS, cell / COLS);
+        bool Fits(double x, double z) => !BodyBlocked(x, z, PINCH_RADIUS, story);
+        var fits = UInt128.Zero;
+        for (var j = 0; j < n; j++)
+        {
+            for (var i = 0; i < n; i++)
+            {
+                var bit = UInt128.One << (j * n + i);
+                if ((of & bit) == 0) continue;
+                var (x, z) = (c.X + (i / (n - 1.0) - 0.5) * Layout.CELL, c.Z + (j / (n - 1.0) - 0.5) * Layout.CELL);
+                if (Fits(x, z) || (n == CLOSE && (Fits(x, z - 0.02) || Fits(x, z + 0.02) || Fits(x - 0.02, z) || Fits(x + 0.02, z)))) fits |= bit;
+            }
+        }
+        return fits;
+    }
+
+    static bool Crosses(int before, int cell, int next, double story, int n)
+    {
+        UInt128 row = (UInt128.One << n) - 1, column = 0;
+        for (var j = 0; j < n; j++) column |= UInt128.One << (j * n);
+        UInt128 Edge(int side) => side switch { 0 => column << (n - 1), 1 => column, 2 => row << (n * (n - 1)), _ => row };
+        var all = (UInt128.One << (n * n)) - 1;
+        var leaving = Spots(cell, story, n, Edge(Side(cell, next)));
+        // The first cell is left from wherever the body stands, which may be a chair no body fits beside.
+        if (before < 0) return leaving != 0 || (Spots(cell, story, n, all) == 0 && Spots(next, story, n, all) != 0);
+        if (leaving == 0) return false;
+        var fits = Spots(cell, story, n, all);
+        var reached = fits & Edge(Side(cell, before));
+        // (Out of such a first cell there is no shared spot to start from.)
+        if (reached == 0 && n == CLOSE) reached = fits;
+        for (var last = UInt128.Zero; last != reached;)
+        {
+            if ((reached & leaving) != 0) return true;
+            last = reached;
+            reached |= ((reached & ~Edge(0)) << 1) | ((reached & ~Edge(1)) >> 1);
+            reached |= (reached << n) | (reached >> n);
+            reached &= fits;
+        }
+        return false;
     }
 
     /// <summary>Occupy.HeightStepBlocked between two cell centres.</summary>
@@ -404,6 +455,7 @@ public static class Grid
             closed[current] = 1;
             var cx = current % COLS;
             var cz = current / COLS;
+            var here = lived ? CellRoom(cx, cz, story) : 0;
             foreach (var (dx, dz) in DIRS)
             {
                 var nx = cx + dx;
@@ -426,7 +478,8 @@ public static class Grid
                 }
                 int room = cache.Room[nid];
                 if (room == 255) room = CellRoom(nx, nz, story);
-                if (lived && room == 2 && !Squeezes(cache, nx, nz, story)) continue;
+                if (lived && (room == 2 || here == 2 || (room == 1 && here == 1))
+                    && !GoesThrough(cache, came[current], current, nid, story)) continue;
                 var tentative = (double)gScore[current] + 1 + (room == 1 ? TIGHT_COST : room == 2 ? PINCH_COST : 0);
                 if (tentative < gScore[nid])
                 {
