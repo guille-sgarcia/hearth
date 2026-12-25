@@ -26,6 +26,7 @@ public sealed partial class Critters : Node3D
         Name = "Critters";
         static ShaderMaterial Made(string name, string code) => new() { ResourceName = name, Shader = new Shader { Code = code } };
         _flock = new BirdFlock(Perches(lane, plan), Flock, 17);
+        if (OS.GetCmdlineUserArgs().Contains("--flora=birds")) GD.Print("[flora] birds at ", string.Join("; ", _flock.Birds.Select((b) => $"{b.X:0.0},{b.Y:0.0},{b.Z:0.0}")));
         _feathers = Made("Bird", FloraShaders.Bird);
         _birds = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = Bird(_feathers), InstanceCount = Flock };
         var whole = new Aabb(new Vector3(-50, -0.5f, -34), new Vector3(190, 12, 70));

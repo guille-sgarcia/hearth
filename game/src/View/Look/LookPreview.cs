@@ -57,7 +57,6 @@ public partial class LookPreview : Node3D
                 case "--year": _year = F(value); break;
                 case "--without": _without = value; break;
                 case "--people": people = value; break;
-                case "--flora" when value == "off": Flora.FloraView.Off = true; break;
                 case "--batches" when value == "off": LaneBatches.Off = true; break;
                 case "--in" when value.Split(',') is [var x, var z]:
                     _state.Player = new Vector3(F(x), 0.34f, F(z));

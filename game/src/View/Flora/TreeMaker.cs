@@ -223,12 +223,12 @@ public static class TreeMaker
                 }
                 Bough(shape.Leaves, 3, 1);
                 Bough(shape.Mid, 1, 1.75f);
-                if (w % 2 == 0 && b % 2 == 0) Bough(shape.Far, 1, 2.3f);
+                if (w % 2 == 0 && (b % 2 == 0 || t > 0.4f)) Bough(shape.Far, 1, t > 0.4f ? 2f : 2.4f);
             }
         }
         shape.Mid.Card(new Vector3(0, height * 0.94f, 0), Vector3.Up, Vector3.Back, 0.5f, Vector3.Up, 0.4f, 0, 1, 0.5f, kind, 0.5f);
         for (var i = 0; i < 3; i++) shape.Leaves.Card(new Vector3(0, height * (0.965f - i * 0.04f), 0), Vector3.Up, new Vector3(Mathf.Cos(i * 1.1f), 0.1f, Mathf.Sin(i * 1.1f)), 0.42f, Vector3.Up, 0.45f, 0, 1, 0.5f, kind, 0.5f);
-        FarTrunk(shape.Far, kind, 0.13f, height * 0.5f, Vector3.Zero);
+        FarTrunk(shape.Far, kind, 0.09f, height * 0.4f, Vector3.Zero);
         return shape;
     }
 

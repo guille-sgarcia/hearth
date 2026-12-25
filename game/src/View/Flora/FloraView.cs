@@ -16,7 +16,7 @@ namespace Hearth.View.Flora;
 public sealed partial class FloraView : Node3D
 {
     /// <summary>The plants off (<c>--flora=off</c>): the lane file's own are drawn, for comparing.</summary>
-    public static bool Off;
+    public static bool Off = OS.GetCmdlineUserArgs().Contains("--flora=off");
 
     sealed class Grown
     {

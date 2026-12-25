@@ -26,3 +26,5 @@ godot --path . res://scenes/FloraPreview.tscn -- --out=/abs/x --years=0.06,0.3,0
 # On the lane (add --flora=off for the lane file's own plants)
 godot --path . res://scenes/LookPreview.tscn -- --out=/abs/x --year=0.62
 ```
+
+`--flora=off` works on the full game too (for the bench), and `--flora=birds` prints where the birds first sit.
