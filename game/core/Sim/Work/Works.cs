@@ -45,6 +45,23 @@ public static class Works
 
 public static class WorksSave
 {
+    /// <summary>A home or a person is gone: what was kept for them goes too, as a load would have it.</summary>
+    internal static void Forget(World world, string? home, string? who = null)
+    {
+        if (world.Life?.Works is not { } works) return;
+        if (home != null)
+        {
+            works.Table.Remove(home);
+            works.Repairs.RemoveAll((job) => job.HomeId == home);
+        }
+        if (who == null) return;
+        works.Sittings.Remove(who);
+        works.SittingsWent.Remove(who);
+        works.Made.RemoveAll((made) => made.By == who);
+        works.Repairs.RemoveAll((job) => job.For == who);
+        foreach (var job in works.Repairs) if (job.TakenBy == who) job.TakenBy = null;
+    }
+
     static readonly HashSet<string> KINDS = new() { "painting", "basket", "preserve", "carving", "story" };
 
     static OrderedMap<double> Numbers(OrderedMap<double>? map, Func<string, bool> keep, double least, double most)
