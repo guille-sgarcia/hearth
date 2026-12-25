@@ -60,6 +60,8 @@ someone pressed against a wall for hours. When the soak says "stuck", look at th
 
 - Someone creeping sideways along a corner was always a hair nearer, so no way round was looked for (`Actions.ProgressGo`: a
   tenth of the step at least).
+- Out of sight at night, whoever is not in bed chooses afresh on the hour, and a long walk home to eat was dropped each time
+  (`Away.CatchUpDay`): someone hungry on the way to a meal is let get there.
 - Not every "stuck" is a walk that is blocked. The soak looks once an hour, and someone going to and fro can be at the same
   spot each time. Replay the save made before it, a substep at a time. Nia, exhausted in a house with no bed, had every wash
   broken off for being exhausted; Mira went from one empty friend's house to the other; a stranger asked to a party was turned

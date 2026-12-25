@@ -199,6 +199,32 @@ public class StuckWalkTests : IDisposable
     }
 
     /// <summary>
+    /// Out of sight at night everyone not in bed chose afresh on the hour. Half way home to eat, Jonah turned back to the
+    /// friend he had come from, and at the next hour again, and never ate.
+    /// </summary>
+    [Fact]
+    public void SomeoneHungryWalkingHomeAtNightIsNotTurnedRoundOnTheHour()
+    {
+        var world = Worlds.CreateLane(11);
+        BuildLife.PublishHousehold(world);
+        SimLoop.Simulate(world, 0.05);
+        world.Clock.Minute = 3 * 60 - 3;
+        world.Watch = new Watch { X = -200, Z = -200 };
+        var hungry = world.Agents.First((a) => a.Role == "resident" && LifeStages.StageOf(a) != "child");
+        Actions.CancelAction(world, hungry);
+        (hungry.X, hungry.Z, hungry.Story, hungry.Needs.Hunger, hungry.Needs.Energy) = (0, 0.72, 0, 25, 60);
+        var table = world.Objects.First((o) => o.ChunkId == hungry.HomeChunkId && ObjectActions.OffersFor(o).Any((offer) => offer.Verb == "eat"));
+        var asked = Actions.QueueUse(world, hungry, table.Id, ObjectActions.OffersFor(table).First((offer) => offer.Verb == "eat").Id);
+        Assert.True(asked.Ok, asked.Reason);
+        var walk = hungry.Action;
+        Assert.Equal("go", walk?.Type);
+        world.Clock.TimeScale = 1;
+        for (var i = 0; i < 400 && world.Clock.Minute < 3 * 60 + 1; i++) SimLoop.Simulate(world, 0.05);
+        Assert.True(world.Clock.Minute >= 3 * 60);
+        Assert.Same(walk, hungry.Action);
+    }
+
+    /// <summary>
     /// Between the head of Ash's bed and the wall there is room to squeeze, off the middle of the grid's cell; with a desk
     /// at the foot it is the only way out. They were aimed at the middle, where no one can stand, all night.
     /// </summary>
