@@ -6,6 +6,15 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Careers, skills and money (`game/`), 25 Dec 2026
+
+- **Careers** (`core/Sim/Work`, notes and the balance table in `docs/swarm/work-skills-money.md`): three posts at each workplace; standing from how shifts went; a boss and a coworker with opinions; warnings, promotions, being let go, changing jobs; small things to answer at work.
+- **Skills:** nine, by doing or by paid lessons, with a perk at each level.
+- **Trade and upkeep:** paintings, songs, herbs, carvings, preserves and stories to a dealer or the Saturday market; repairs for neighbours; things wear, break and get mended; three standards of living; rates on large purses.
+- **Balance, 28 days, 5 seeds:** two earners who save end near 800 marks (1,870 before). A poor single who only spends stays near 0.
+- **Panel:** key K (can be rebound), or Work on the shelf. The work card opens by itself at your own workplace until you join in.
+- **Open:** nothing past 28 days is measured; the third post is rare in four weeks; painting is pen and paper at a desk and a picture cannot be hung; the same eight moments at every workplace; the "Rise at" goal counts shifts, not posts.
+
 ## Title screen, saves, settings; nobody stuck (`game/`), 25 Dec 2026
 
 - **Menus** (`src/Menu`, `core/Menu`, notes in `docs/swarm/INTERFACE.md`): title screen, new game by household and person, named saves with pictures, quick save (F5/F9), three autosaves, settings kept between runs, any key rebound. Writes go to a temporary file first; a damaged save is listed as damaged.
