@@ -43,7 +43,7 @@ sitter faces the table.
 ## Cost
 
 Each model is 500 to 6,000 triangles in up to ten materials. `HomeCopies` makes one copy per model and finish with the colours in
-its corners. Past 12 m only that copy is drawn (one draw, two for a lit lamp, with coarser versions further off), and near by it is the copy that
+its corners. Past 12 m only that copy is drawn (one draw, two for a lit lamp, with the bevels and round edges taken down to about half the triangles), and near by it is the copy that
 throws the shadow.
 
 ## Naming

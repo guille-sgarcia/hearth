@@ -16,7 +16,7 @@ public static class HomeCopies
     public const float Far = 12f;
     const float Margin = 0.6f;
 
-    static readonly Dictionary<string, ArrayMesh?> Made = new();
+    static readonly Dictionary<string, (ArrayMesh Whole, ArrayMesh Few)?> Made = new();
     static StandardMaterial3D? _painted;
 
     static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
@@ -29,23 +29,23 @@ public static class HomeCopies
         var meshes = BuildKit.Meshes(node).Where((m) => m.Mesh != null).ToList();
         var key = $"{stem}|{finish}";
         if (!Made.TryGetValue(key, out var copy)) Made[key] = copy = Join(node, meshes);
-        if (copy == null) return;
+        if (copy is not { } made) return;
         foreach (var mesh in meshes)
         {
             mesh.VisibilityRangeEnd = Far;
             mesh.VisibilityRangeEndMargin = Margin;
             mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         }
-        node.AddChild(new MeshInstance3D { Name = "Far", Mesh = copy, VisibilityRangeBegin = Far, VisibilityRangeBeginMargin = Margin, LodBias = 0.35f });
+        node.AddChild(new MeshInstance3D { Name = "Far", Mesh = made.Few, VisibilityRangeBegin = Far, VisibilityRangeBeginMargin = Margin });
         // (In full: a coarser one would throw its shadow on the piece itself.)
-        node.AddChild(new MeshInstance3D { Name = "Shade", Mesh = copy, VisibilityRangeEnd = Far, VisibilityRangeEndMargin = Margin, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, LodBias = 64 });
+        node.AddChild(new MeshInstance3D { Name = "Shade", Mesh = made.Whole, VisibilityRangeEnd = Far, VisibilityRangeEndMargin = Margin, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, LodBias = 64 });
     }
 
     /// <summary>
     /// Every mesh under <paramref name="root"/> as one, in root's frame: the plain surfaces in one with their colours in the
-    /// corners, a lit one (a lamp's shade) kept in its own material, glass left out.
+    /// corners, a lit one (a lamp's shade) kept in its own material, glass left out. Whole, and with its bevels taken off.
     /// </summary>
-    static ArrayMesh? Join(Node3D root, List<MeshInstance3D> meshes)
+    static (ArrayMesh Whole, ArrayMesh Few)? Join(Node3D root, List<MeshInstance3D> meshes)
     {
         var plain = new Gathered();
         var lit = new Dictionary<Material, Gathered>();
@@ -64,7 +64,7 @@ public static class HomeCopies
         var made = new List<(Gathered, Material)>();
         if (plain.Index.Count > 0) made.Add((plain, Painted));
         foreach (var (material, part) in lit) made.Add((part, material));
-        return made.Count > 0 ? Lighter(made) : null;
+        return made.Count > 0 ? (Lighter(made), Lighter(made.Select((m) => (m.Item1.Fewer(), m.Item2)).ToList())) : null;
     }
 
     public static Transform3D Under(Node3D mesh, Node3D root)
@@ -106,6 +106,74 @@ public static class HomeCopies
             }
             if (index.Length == 0) for (var i = 0; i < at.Length; i++) Index.Add(first + i);
             else foreach (var i in index) Index.Add(first + i);
+        }
+
+        /// <summary>
+        /// The same with corners that lie close together made one, so bevels and round edges go and flat faces stay. Each
+        /// separate part has its own closeness, never more than about half its thickness: a chair's rungs do not vanish.
+        /// </summary>
+        public Gathered Fewer()
+        {
+            var over = new int[At.Count];
+            for (var i = 0; i < over.Length; i++) over[i] = i;
+            int Find(int i) { while (over[i] != i) i = over[i] = over[over[i]]; return i; }
+            // (Corners in the same place are one corner: a hard edge is not a gap.)
+            var same = new Dictionary<Vector3, int>();
+            for (var i = 0; i < over.Length; i++) if (!same.TryAdd(At[i], i)) over[i] = Find(same[At[i]]);
+            for (var t = 0; t < Index.Count; t += 3)
+            {
+                over[Find(Index[t + 1])] = Find(Index[t]);
+                over[Find(Index[t + 2])] = Find(Index[t]);
+            }
+            var parts = new Dictionary<int, (Vector3 Low, float Volume, float Area)>();
+            for (var t = 0; t < Index.Count; t += 3)
+            {
+                Vector3 a = At[Index[t]], b = At[Index[t + 1]], c = At[Index[t + 2]];
+                var part = parts.TryGetValue(Find(Index[t]), out var had) ? had : (a, 0, 0);
+                var cross = (b - part.Low).Cross(c - part.Low);
+                parts[Find(Index[t])] = (part.Low, part.Volume + (a - part.Low).Dot(cross) / 6, part.Area + (b - a).Cross(c - a).Length() / 2);
+            }
+            var cells = new Dictionary<(int, int, int, int), (Vector3 Sum, int Count, int Id)>();
+            var cellOf = new int[At.Count];
+            for (var i = 0; i < At.Count; i++)
+            {
+                if (!parts.TryGetValue(Find(i), out var part)) continue;
+                var size = Mathf.Clamp(1.6f * Mathf.Abs(part.Volume) / Mathf.Max(part.Area, 1e-9f), 0.003f, 0.03f);
+                var step = (At[i] - part.Low) / size;
+                var cell = (Find(i), Mathf.RoundToInt(step.X), Mathf.RoundToInt(step.Y), Mathf.RoundToInt(step.Z));
+                var held = cells.TryGetValue(cell, out var before) ? before : (Vector3.Zero, 0, cells.Count);
+                cells[cell] = (held.Item1 + At[i], held.Item2 + 1, held.Item3);
+                cellOf[i] = held.Item3;
+            }
+            var middle = new Vector3[cells.Count];
+            foreach (var (sum, count, id) in cells.Values) middle[id] = sum / count;
+            var few = new Gathered();
+            var corners = new Dictionary<(int, int, Color), int>();
+            for (var t = 0; t < Index.Count; t += 3)
+            {
+                int a = cellOf[Index[t]], b = cellOf[Index[t + 1]], c = cellOf[Index[t + 2]];
+                if (a == b || b == c || c == a) continue;
+                // (Godot's front faces are wound clockwise.)
+                var up = (middle[c] - middle[a]).Cross(middle[b] - middle[a]).Normalized();
+                if (up == Vector3.Zero) continue;
+                foreach (var i in new[] { Index[t], Index[t + 1], Index[t + 2] })
+                {
+                    // The side a face looks to, in steps of about thirty degrees, is a corner of its own.
+                    var side = (Mathf.RoundToInt(up.X * 2) + 2) * 25 + (Mathf.RoundToInt(up.Y * 2) + 2) * 5 + Mathf.RoundToInt(up.Z * 2) + 2;
+                    var key = (cellOf[i], side, Tint[i]);
+                    if (!corners.TryGetValue(key, out var at))
+                    {
+                        corners[key] = at = few.At.Count;
+                        few.At.Add(middle[cellOf[i]]);
+                        few.Normal.Add(Vector3.Zero);
+                        few.Tint.Add(Tint[i]);
+                    }
+                    few.Normal[at] += up;
+                    few.Index.Add(at);
+                }
+            }
+            for (var i = 0; i < few.Normal.Count; i++) few.Normal[i] = few.Normal[i].Normalized();
+            return few;
         }
 
         public Godot.Collections.Array Arrays()
