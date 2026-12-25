@@ -18,6 +18,7 @@
     "test": "vitest run",
     "assets": "blender --background --python art/blender/build_assets.py",
     "model:acts": "for f in art/sculta/acts/*.sculta; do npx -y sculta-3d eval --strict --scene --out public/models/props/acts/$(basename $f .sculta).glb $f; done",
+    "model:home": "node scripts/build-home-objects.mjs",
     "model:umbrella": "npx -y sculta-3d eval --strict --scene --out public/models/props/outdoor/umbrella.glb art/sculta/umbrella.sculta",
     "model:cot": "npx -y sculta-3d eval --strict --scene --out public/models/props/bedroom/cot.glb art/sculta/cot.sculta",
     "model:baby": "npx -y sculta-3d eval --strict --scene --out public/models/props/bedroom/baby.glb art/sculta/baby.sculta",

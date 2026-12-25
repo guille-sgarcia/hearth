@@ -124,8 +124,10 @@ public static class Cards
             "cover" => Pick("roof").Concat(Roofs).ToList(),
             "yard" => Pick("path", "rail", "picket", "wood-fence", "hedge", "plant", "garden-bench"),
             "lane" => Pick("address"),
-            "furnish" => Shelf.Where((c) => Catalog.FURNISH_SHELF.Any((e) => e.Id == c.Id)).ToList(),
-            _ => Shelf.Where((c) => c.Kind != null && !Catalog.FURNISH_SHELF.Any((e) => e.Id == c.Id)).ToList(),
+            "furnish" => HomeShelf.DECOR.Select((e) => e.Id).Concat(Catalog.FURNISH_SHELF.Where((e) => e.Catalog?.StartsWith("home/") != true).Select((e) => e.Id))
+                .Select((id) => Shelf.First((c) => c.Id == id)).ToList(),
+            // The home set in its three grades, then the kit's.
+            _ => HomeShelf.GRADED.Select((e) => Shelf.First((c) => c.Id == e.Id)).Concat(Shelf.Where((c) => c.Kind != null && !Catalog.FURNISH_SHELF.Any((e) => e.Id == c.Id))).ToList(),
         };
     }
 

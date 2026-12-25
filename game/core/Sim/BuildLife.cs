@@ -69,6 +69,22 @@ public static class BuildLife
         ["lounge"] = ("sofa", "lounge", null),
         ["lamp"] = ("lamp", "lamp", null),
         ["cot"] = ("cot", "cot", null),
+        // The home set (HomeShelf).
+        ["bed"] = ("bed", "bed", null),
+        ["table"] = ("counter", "table", null),
+        ["desk"] = ("desk", "desk", null),
+        ["counter"] = ("counter", "counter", null),
+        ["larder"] = ("fridge", "larder", 8),
+        ["sink"] = ("sink", "sink", null),
+        ["tub"] = ("tub", "tub", null),
+        ["television"] = ("television", "television", null),
+        ["bench"] = ("bench", "bench", null),
+        ["grill"] = ("grill", "grill", null),
+        ["easel"] = ("easel", "easel", null),
+        ["chess"] = ("chess", "chess", null),
+        ["guitar"] = ("guitar", "guitar", null),
+        ["telescope"] = ("telescope", "telescope", null),
+        ["mat"] = ("mat", "mat", null),
     };
 
     static (string Kind, string Fixture, double? Servings)? PropUse(FurniturePiece piece)
@@ -298,7 +314,16 @@ public static class BuildLife
             Story = piece.Story ?? 0,
             Unreachable = spot == null ? true : null,
             Lit = spec.Kind == "lamp" ? true : null,
+            Front = SideOn(piece, prop?.Fixture, spot) ? piece.Rotation + model.CityAnchor.Yaw : null,
         };
+    }
+
+    /// <summary>Whether a home chair or sofa is got onto from another side than its front (a chair tucked in at a table): whoever sits on it faces its own way.</summary>
+    static bool SideOn(FurniturePiece piece, string? fixture, Vec2? spot)
+    {
+        if (fixture is not ("seat" or "lounge" or "bench") || spot is not { } at || piece.Catalog?.StartsWith("home/", StringComparison.Ordinal) != true) return false;
+        var ahead = (at.X - piece.Position.X) * JsTrig.Sin(piece.Rotation) + (at.Z - piece.Position.Z) * JsTrig.Cos(piece.Rotation);
+        return ahead < piece.Footprint.Depth / 2;
     }
 
     sealed class PublishKey

@@ -1,0 +1,10 @@
+# Four books in a loose pile with reading glasses on top.
+def cover(sx, sy, h) = box(sx, sy, h, z0=0) | bevel(all, 0.003, segs=2) | cut(box(sx, sy + 0.01, h - 0.009, z0=0.0045), at=(0.012, 0, 0))
+def pages(sx, sy, h) = box(sx - 0.014, sy - 0.012, h - 0.0088, z0=0.0044)
+_b = paint(cover(0.235, 0.170, 0.036), "book_cover_blue", (0.24, 0.36, 0.48), 0.7)
+_r = paint(cover(0.215, 0.150, 0.030) | rot(0, 0, 9) | move(0.004, 0.002, 0.0358), "book_cover_red", (0.62, 0.26, 0.20), 0.7)
+_g = paint(cover(0.200, 0.145, 0.040) | rot(0, 0, -7) | move(-0.006, 0, 0.0656), "book_cover_green", (0.30, 0.44, 0.34), 0.7)
+_y = paint(cover(0.180, 0.125, 0.024) | rot(0, 0, 21) | move(0.002, 0.004, 0.1054), "book_cover_ochre", (0.80, 0.60, 0.28), 0.7)
+_p = paper(add([pages(0.235, 0.170, 0.036), pages(0.215, 0.150, 0.030) | rot(0, 0, 9) | move(0.004, 0.002, 0.0358), pages(0.200, 0.145, 0.040) | rot(0, 0, -7) | move(-0.006, 0, 0.0656), pages(0.180, 0.125, 0.024) | rot(0, 0, 21) | move(0.002, 0.004, 0.1054)]))
+_s = iron(add([torus(0.024, 0.0022, segs=18, rings=6) | move(s * 0.030, -0.01, 0.1315) for s in [-1, 1]] + [tube([(-0.007, -0.01, 0.1315), (0.007, -0.01, 0.1315)], r=0.002)] + [tube([(s * 0.054, -0.01, 0.1315), (s * 0.050, 0.055, 0.1315)], r=0.002) for s in [-1, 1]]))
+stack = add([_b, _r, _g, _y, _p, _s])

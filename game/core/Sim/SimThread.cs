@@ -108,6 +108,8 @@ public readonly record struct ObjectSnapshot(string Id, double X, double Z, doub
     /// <summary>The footprint (block sx, sz), 0 when it has none.</summary>
     public double SizeX { get; init; }
     public double SizeZ { get; init; }
+    /// <summary>The way whoever sits on it faces, where that is not toward its use point.</summary>
+    public double? Front { get; init; }
 }
 
 /// <summary>
@@ -215,6 +217,7 @@ public sealed class SimSnapshot
                 UseZ = obj.UseZ,
                 SizeX = obj.Block?.Sx ?? 0,
                 SizeZ = obj.Block?.Sz ?? 0,
+                Front = obj.Front,
             });
         }
         LittleView.Fill(world, Infants);

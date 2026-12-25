@@ -130,9 +130,9 @@ public static class HomeRooms
         }
         if (placed) things.AddRange(RoomScores.ThingsOf(model, BuildLife.FixtureOfPiece, FixtureDecor));
         // Better things make a room nicer to be in, in a house nobody has built on as well.
-        if (structureId != null && !bakedOnly)
+        if (!bakedOnly && (structureId ?? model.ResidencePlaceId) is { } place)
             foreach (var obj in world.Objects)
-                if (obj.ChunkId == structureId && HomePurse.Grade(world, obj.Id) is > 0 and var grade)
+                if (obj.ChunkId == place && HomePurse.Grade(world, obj.Id) is > 0 and var grade)
                     things.Add(new RoomThing(Geom.CityToLocal(anchor, new Vec2(obj.X, obj.Z)), obj.Story ?? 0, "", 0, 0, 0) { Grade = grade });
         var windows = RoomScores.WindowsOf(model);
         if (structureId != null) windows.AddRange(BakedWindows(model, structureId));

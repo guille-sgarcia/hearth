@@ -248,6 +248,23 @@ public partial class BuildMode : Node3D
     // ---- Sync --------------------------------------------------------------------------------
 
     /// <summary>Hand the session's house to the world (and the sim), redraw it, and say so.</summary>
+    /// <summary>For stills (<see cref="BuildScript"/>): take every piece out of the house, unpaid.</summary>
+    public void Empty()
+    {
+        foreach (var piece in _session.Model.Furniture.ToList()) _session.RemoveFurniture(piece.Id);
+        Sync();
+    }
+
+    /// <summary>For stills: stand a shelf piece in the house as if placed, unpaid. The refusal, or null.</summary>
+    public string? Lay(string id, Vec2 at, double yaw)
+    {
+        if (Cards.Find(id) is not { Kind: { } kind, Footprint: { } footprint } card) return "no such piece";
+        var added = _session.AddFurniture(new FurniturePiece { Id = $"{id}-{_session.Model.Furniture.Count}", Kind = kind, Catalog = card.Catalog, Position = at, Rotation = yaw, Footprint = footprint, Story = _level });
+        if (!added.Ok) return string.Join(", ", (added.Issues ?? new()).Select((i) => i.Message));
+        Sync();
+        return null;
+    }
+
     void Sync(string? message = null)
     {
         _world.Building = _session.Model;

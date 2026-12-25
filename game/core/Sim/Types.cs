@@ -404,6 +404,9 @@ public sealed class SimObject : JsObject
     double? _story;
     public bool? Unreachable { get => _unreachable; set { if (value != null) JsJson.NoteKey(this, "unreachable"); _unreachable = value; } }
     bool? _unreachable;
+    /// <summary>The way whoever sits on it faces, where that is not toward its use point (a home chair got onto from the side).</summary>
+    public double? Front { get => _front; set { if (value != null) JsJson.NoteKey(this, "front"); _front = value; } }
+    double? _front;
 
     public SimObject Copy()
     {

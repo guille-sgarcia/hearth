@@ -12,6 +12,7 @@ namespace Hearth.Build;
 /// <c>drag:X,Z&gt;X,Z</c> (pressed, not released), <c>key:K</c>, <c>story:N</c>, <c>walls:cut|down|up</c>,
 /// <c>cam:top|orbit</c>, <c>view:YAW,PITCH[,DIST]</c>, <c>focus:X,Z</c>, <c>wait:N</c>, <c>shot:PATH</c>,
 /// <c>scroll:PX</c> (the catalogue), <c>finish:SWATCH</c> (the selected piece), <c>rooms</c> (print the room scores),
+/// <c>hud:off|on</c>, <c>stats</c> (print the frame's triangles and draws), <c>empty</c> (take every piece out), <c>lay:ID,X,Z[,DEGREES]</c> (stand a shelf piece there, unpaid),
 /// <c>drawn</c> (the selected piece's nodes, heights, mark and tint), <c>print</c>, <c>done</c>, <c>cancel</c>.
 /// </summary>
 public sealed class BuildScript
@@ -123,6 +124,17 @@ public sealed class BuildScript
                 Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
                 Input.FlushBufferedEvents();
                 break;
+            case "stats":
+                GD.Print($"[build] drawn {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)} triangles, {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} draws");
+                break;
+            case "hud": _build.Hud.Visible = value != "off"; break;
+            case "empty": _build.Empty(); break;
+            case "lay":
+            {
+                var p = value.Split(',');
+                if (_build.Lay(p[0], Point($"{p[1]},{p[2]}"), p.Length > 3 ? Mathf.DegToRad(float.Parse(p[3], CultureInfo.InvariantCulture)) : 0) is { } refused) GD.Print($"[build] {p[0]} refused: {refused}");
+                break;
+            }
             case "story": _build.SetLevel(int.Parse(value)); break;
             case "walls": _build.SetWalls(value); break;
             case "cam":

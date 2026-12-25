@@ -1,0 +1,6 @@
+# Plain lamp: a black iron pole on a round foot with a folded paper shade.
+_p = iron(add([cyl(0.135, 0.022, segs=28, z0=0) | bevel(sharp, 0.006), tube([(0, 0, 0.015), (0, 0, 1.36)], r=0.010), rod(0.020, 0.05, 0, 0, 1.28, 14)]))
+_s = glow(loft([(z, [(cos(k * pi / 24) * (r + 0.010 * cos(k * pi)), sin(k * pi / 24) * (r + 0.010 * cos(k * pi))) for k in range(48)]) for (z, r) in [(1.260, 0.175), (1.500, 0.115)]], t=0.004))
+_b = bulb(ball(0.034, 0, 0, 1.385, 12))
+_r = iron(add([tube([(-0.150, 0, 1.33), (0.150, 0, 1.33)], r=0.003), tube([(0, -0.150, 1.33), (0, 0.150, 1.33)], r=0.003)]))
+lamp = add([_p, _s, _b, _r])

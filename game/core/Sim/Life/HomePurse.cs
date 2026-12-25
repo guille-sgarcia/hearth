@@ -96,8 +96,7 @@ public static class HomePurse
         if (little > 0) list.Add(new("little", little == 1 ? "Milk and nappies" : "Milk and nappies for two", little * LITTLE));
         if (home.Tenure == "own") list.Add(new("upkeep", "Upkeep of the house", Math.Max(1, JsMath.Round(HomeHousing.RentMarks(home.HomeChunkId) / UPKEEP_SHARE))));
         double better = 0;
-        if (world.Life?.Purse is { } book)
-            foreach (var obj in world.Objects) if (obj.ChunkId == home.HomeChunkId && book.Better.TryGetValue(obj.Id, out var grade)) better += grade;
+        foreach (var obj in world.Objects) if (obj.ChunkId == home.HomeChunkId) better += Grade(world, obj.Id);
         if (better > 0) list.Add(new("better", "Care of the better pieces", better));
         var dues = Math.Floor(Dues(EarnedToday(world, householdId)) * (1 - Crafts.AccountsOff(world, householdId)));
         if (dues > 0) list.Add(new("dues", "Lane dues on good pay", dues));
@@ -169,9 +168,18 @@ public static class HomePurse
 
     // ---- better things -----------------------------------------------------------------------------
 
-    /// <summary>0 as it came, 1 good, 2 fine.</summary>
+    /// <summary>0 as it came, 1 good, 2 fine: bought better from the purse, or a good one off the shelf (<c>ShelfEntry.Grade</c>).</summary>
     public static int Grade(World world, string? objectId) =>
-        objectId != null && world.Life?.Purse is { } book && book.Better.TryGetValue(objectId, out var grade) ? (int)grade : 0;
+        objectId == null ? 0 : Math.Max(ShelfGrade(world, objectId), world.Life?.Purse is { } book && book.Better.TryGetValue(objectId, out var grade) ? (int)grade : 0);
+
+    static int ShelfGrade(World world, string objectId)
+    {
+        const string built = "raised-";
+        if (!objectId.StartsWith(built, StringComparison.Ordinal) || world.Building is not { } model) return 0;
+        foreach (var piece in model.Furniture)
+            if (piece.Id.Length == objectId.Length - built.Length && objectId.EndsWith(piece.Id, StringComparison.Ordinal)) return Hearth.Core.Building.Catalog.EntryOf(piece)?.Grade ?? 0;
+        return 0;
+    }
 
     static double Price(Line line, int grade) => grade <= 1 ? line.Marks : JsMath.Round(line.Marks * 2.2 / 5) * 5;
 

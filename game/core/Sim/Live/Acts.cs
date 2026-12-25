@@ -100,6 +100,7 @@ public static class Acts
         new("telephone", "", new[] { M("phone to ear", 1, "phone") }) { Asides = new[] { A("phone hand", "smile", 3), A("nod", "", 2), A("laugh", "delight") }, Every = 3.5 },
         new("listen to music", "bliss", new[] { M("groove") }) { Asides = new[] { A("nod", "smile"), A("snap fingers", "smile", 2) }, Every = 5 },
         new("dance", "delight", new[] { M("dance step"), M("dance swing") }) { Asides = new[] { A("fist up", "delight") }, Every = 7 },
+        new("paint at easel", "focus", new[] { M("write standing", 1, "pen") }) { Asides = new[] { A("lean in", "focus", 2), A("nod", "smile") }, Every = 6 },
         new("play guitar", "bliss", new[] { M("strum") }) { Asides = new[] { A("nod", "smile") }, Every = 6 },
         new("exercise", "effort", new[] { M("squat", 2), M("arm raises") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 11 },
 
@@ -159,7 +160,7 @@ public static class Acts
                 case LiveOffers.WRITE: case LiveOffers.PLAN: return BY_ID["write"];
                 case LiveOffers.BROWSE: return BY_ID["browse shelf"];
                 case LiveOffers.POETRY: return BY_ID["read poetry"];
-                case Crafts.PAINT: return BY_ID["paint picture"];
+                case Crafts.PAINT: return BY_ID[fixture == "easel" ? "paint at easel" : "paint picture"];
                 case Crafts.ACCOUNTS: return BY_ID["write"];
                 case Crafts.CARVE: case Crafts.PRESERVE: return BY_ID["carve"];
                 case Crafts.HERBS: return BY_ID["pick herbs"];

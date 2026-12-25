@@ -1,0 +1,6 @@
+# A round braided rug in three colours.
+def ring(r0, r1, z) = revolve([(r0, 0), (r1, 0), (r1, z * 0.6), ((r0 + r1) / 2, z), (r0, z * 0.6)], segs=40)
+_a = cloth(add([ring(0.0 + r, r + 0.0935, 0.014) for r in [0.186, 0.465, 0.744]] + [cyl(0.0935, 0.011, segs=40, z0=0)]), "rug", (0.62, 0.34, 0.24))
+_b = cloth(add([ring(r, r + 0.0935, 0.014) for r in [0.093, 0.372, 0.651, 0.930]]), "rug_pale", (0.88, 0.80, 0.66))
+_c = cloth(add([ring(r, r + 0.0935, 0.014) for r in [0.279, 0.558, 0.837]]), "rug_deep", (0.28, 0.40, 0.42))
+rug = add([_a, _b, _c]) | smooth(angle=30)

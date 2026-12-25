@@ -90,7 +90,15 @@ public static class ObjectActions
             new ObjectOffer("listen", "Listen", "sit", "listen", 12),
             new ObjectOffer("dance", "Dance", "work", "dance", 8),
         },
+        // Things to do (HomeShelf.DECOR).
+        ["easel"] = new[] { new ObjectOffer("admire", "Admire", "work", "admire", 3) },
+        ["chess"] = new[] { new ObjectOffer("chess", CHESS, "work", "admire", 12) },
+        ["guitar"] = new[] { new ObjectOffer("play", GUITAR, "work", "strum", 12) },
+        ["telescope"] = new[] { new ObjectOffer("look", STARS, "work", "admire", 8) },
+        ["mat"] = new[] { new ObjectOffer("exercise", Crafts.EXERCISE, "work", "exercise", 14) },
     };
+
+    public const string GUITAR = "Play guitar", CHESS = "Think over a chess game", STARS = "Look through the telescope";
 
     /// <summary>Every offer there is, by the fixture that makes it.</summary>
     public static IEnumerable<(string Fixture, ObjectOffer Offer)> EveryOffer => OFFERS.SelectMany((of) => of.Value.Select((offer) => (of.Key, offer)));
@@ -135,6 +143,7 @@ public static class ObjectActions
 
     public static Spot SeatFacing(SimObject seat)
     {
+        if (seat.Front is { } front) return new Spot(JsTrig.Sin(front), JsTrig.Cos(front));
         var dx = seat.X - seat.UseX;
         var dz = seat.Z - seat.UseZ;
         var len = JsMath.Hypot(dx, dz);

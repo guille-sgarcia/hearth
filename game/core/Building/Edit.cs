@@ -61,7 +61,7 @@ public static class Edit
     public static Room? RoomAt(HouseholdModel model, Vec2 point) =>
         Rooms.DeriveRooms(model).FirstOrDefault((room) => Geom.PointInPolygon(point, room.Polygon));
 
-    private static bool InFootprint(Vec2 point, Vec2 position, double rotation, double width, double depth)
+    internal static bool InFootprint(Vec2 point, Vec2 position, double rotation, double width, double depth)
     {
         var dx = point.X - position.X;
         var dz = point.Z - position.Z;
@@ -72,18 +72,20 @@ public static class Edit
         return Math.Abs(lx) <= width / 2 && Math.Abs(lz) <= depth / 2;
     }
 
-    /// <summary>The piece under a point (on <paramref name="story"/> when given): what stands there before the rug it stands on.</summary>
+    /// <summary>The piece under a point (on <paramref name="story"/> when given): a small thing before the table it is on, and that before the rug under it.</summary>
     public static FurniturePiece? FurnitureAt(HouseholdModel model, Vec2 point, double? story = null)
     {
-        FurniturePiece? rug = null;
+        FurniturePiece? rug = null, stands = null;
         foreach (var piece in model.Furniture)
         {
             if (story is { } level && Stories.StoryOf(piece.Story) != level) continue;
             if (!InFootprint(point, piece.Position, piece.Rotation, piece.Footprint.Width, piece.Footprint.Depth)) continue;
-            if (Catalog.MountOf(piece) != "flat") return piece;
-            rug ??= piece;
+            var mount = Catalog.MountOf(piece);
+            if (mount == "top") return piece;
+            if (mount != "flat") stands ??= piece;
+            else rug ??= piece;
         }
-        return rug;
+        return stands ?? rug;
     }
 
     /// <summary>The player-placed floor under a point on this story.</summary>

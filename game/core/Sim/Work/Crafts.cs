@@ -26,6 +26,7 @@ public static class Crafts
     static readonly (string Fixture, ObjectOffer Offer)[] ALL = new (string, ObjectOffer)[]
     {
         ("desk", new("paint", PAINT, "work", "work", 28)),
+        ("easel", new("paint", PAINT, "work", "craft", 28)),
         ("desk", new("accounts", ACCOUNTS, "work", "work", 12)),
         ("stereo", new("sing", SING, "work", "strum", 12)),
         ("radio", new("sing", SING, "work", "strum", 12)),
@@ -147,6 +148,9 @@ public static class Crafts
             case SING:
                 Learn(world, agent, "music", 3 * Fresh(world, agent, "music"));
                 Life.AddMoodlet(world, agent, "sang", "Sang at the top of their voice", 2 + Skills.Level(agent, "music"), "happy", 240);
+                return;
+            case ObjectActions.GUITAR:
+                Learn(world, agent, "music", 3 * Fresh(world, agent, "music"));
                 return;
             case BUSK:
                 Busked(world, agent);
@@ -276,7 +280,7 @@ public static class Crafts
             if (obj.ChunkId != agent.HomeChunkId || obj.Unreachable == true) continue;
             var broken = Upkeep.Broken(world, obj.Id);
             var fixture = ObjectActions.FixtureOf(obj);
-            var id = broken ? "mend" : fixture switch { "desk" => "paint", "stereo" or "radio" => "sing", "plant" => "herbs", "bed" => "exercise", "counter" => "carve", _ => "" };
+            var id = broken ? "mend" : fixture switch { "desk" or "easel" => "paint", "stereo" or "radio" => "sing", "plant" => "herbs", "bed" or "mat" => "exercise", "counter" => "carve", _ => "" };
             if (id.Length == 0 || !broken && id != likes || ObjectActions.ReservedBy(world, obj.Id, agent.Id) || !Shows(world, agent, obj, id)) continue;
             var far = JsMath.Hypot(agent.X - obj.UseX, agent.Z - obj.UseZ) * 0.35;
             if (broken)

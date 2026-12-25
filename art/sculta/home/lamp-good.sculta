@@ -1,0 +1,8 @@
+# Good lamp: three oak legs meeting under a wide linen drum with a trimmed edge.
+_l = oak(add([tube([(cos(a * 2 * pi / 3 + 0.5) * 0.235, sin(a * 2 * pi / 3 + 0.5) * 0.235, 0.012), (cos(a * 2 * pi / 3 + 0.5) * 0.028, sin(a * 2 * pi / 3 + 0.5) * 0.028, 1.215)], r=0.016) for a in range(3)] + [rod(0.050, 0.060, 0, 0, 1.155, 20)]))
+_h = brass(add([torus(0.052, 0.005, segs=22, rings=6) | move(0, 0, 1.185), rod(0.011, 0.14, 0, 0, 1.210, 12), torus(0.145, 0.005, segs=26, rings=6) | move(0, 0, 0.560)]))
+_s = glow(pipe(0.235, 0.230, 0.29) | move(0, 0, 1.445)) | smooth(angle=40)
+_t = cloth(add([pipe(0.238, 0.229, 0.016) | move(0, 0, z) for z in [1.306, 1.584]]), "shade_trim", (0.56, 0.36, 0.24)) | smooth(angle=40)
+_x = brass(add([tube([(-0.231, 0, 1.36), (0.231, 0, 1.36)], r=0.003), tube([(0, -0.231, 1.36), (0, 0.231, 1.36)], r=0.003)]))
+_b = bulb(ball(0.042, 0, 0, 1.395, 14))
+lamp = add([_l, _h, _s, _t, _x, _b])
