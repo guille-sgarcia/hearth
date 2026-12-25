@@ -31,7 +31,9 @@ Everything here is shader code and patterns drawn by code: no photographs, scans
 - Hanging hair is laid like strings over the shoulder, onto the chest or down the back (`HairLocks.Drape`), just off what is worn there; waves share their phase with their neighbours. Behind it the volume stops
   short of the locks' ends and of the neck's side, so neither its foot nor its front edge shows.
 - Curls are flat ribbons wound round a path, eight steps a turn.
-- **`HairFar`** is hair from far off, worked out on the build's threads with no renderer. Volume and hats: points in a cube of space become one. Locks and beards: fewer rings, then only a ribbon's sides,
+- Between short tufts the volume shows, so it is lit as they are (the head's round mass) and both shine along the same line at the sides: lit apart, a high sun drew a scalloped edge round the temple and ear.
+  A bob's locks are cut straight (`Lock.Blunt`). Short tufts throw no shadow of their own (`NoShade`): the volume does.
+- **`HairFar`** is hair from far off, worked out on the build's threads with no renderer. Volume and hats: points in a cube of space become one. Along the hairline the cubes stay small. A buzz's last two cuts are lifted 2 and 3 mm, or the scalp shows through. Locks and beards: fewer rings, then only a ribbon's sides,
   then a few hundred broad ones with points of their own. The third cut (6.6 mm) is what stands in at the first of `FigureCut.Tiers`, the last (19 mm) at the second. Lashes are not drawn from there on.
   `MeshData.LodSizes` says how far each cut's shape is off, for a shadow; `NoShade` (beards) that a piece needs none of its own.
 
