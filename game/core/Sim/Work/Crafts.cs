@@ -81,7 +81,7 @@ public static class Crafts
         var key = $"{what}:{agent.Id}";
         var again = Works.Did(world, key);
         Works.Note(world, key);
-        return again ? 0.35 : 1;
+        return again ? 0.15 : 1;
     }
 
     static void Say(World world, Agent agent, string line)

@@ -535,7 +535,7 @@ public static partial class Life
     }
 
     /// <summary>One rung up at work. <paramref name="tell"/>: note it now, not at the half hour that asked.</summary>
-    internal static bool Promote(World world, Agent agent, bool tell = true)
+    public static bool Promote(World world, Agent agent, bool tell = true)
     {
         if (agent.Life == null || !Careers.StepUp(world, agent)) return false;
         agent.Life.Standing = Math.Max(3, agent.Life.Standing - 3);

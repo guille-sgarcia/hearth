@@ -277,7 +277,7 @@ public sealed class WorkPanel
         var width = Mathf.Min(Width, frame.X - 32);
         scroll.CustomMinimumSize = Vector2.Zero;
         var around = Root.GetCombinedMinimumSize().Y;
-        scroll.CustomMinimumSize = new Vector2(0, Mathf.Clamp(body.GetCombinedMinimumSize().Y, 0, Mathf.Max(0, frame.Y - shelf - 80 - around)));
+        scroll.CustomMinimumSize = new Vector2(0, Mathf.Clamp(body.GetCombinedMinimumSize().Y, 0, Mathf.Max(0, frame.Y - shelf - 112 - around)));
         Root.Size = new Vector2(width, 0);
         Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
         Root.Position = new Vector2(frame.X - 16 - Root.Size.X, frame.Y - shelf - 16 - Root.Size.Y);

@@ -280,7 +280,7 @@ public static class Careers
         var book = Book(world, agent);
         book.Closed = Math.Floor(world.Clock.Day);
         (book.At, book.Ask, book.AskUntil) = (null, null, null);
-        book.Boss = Math.Max(-100, book.Boss - 8);
+        book.Boss = Math.Max(-100, book.Boss - 5);
         Reckon(world, agent, job.CareerId, "a shift was missed");
     }
 
@@ -294,7 +294,7 @@ public static class Careers
 
     // ---- going up ----------------------------------------------------------------------------------
 
-    static (int Skill, double Boss, double Days) Asks(double rung) => rung <= 1 ? (1, 8, 5) : (3, 32, 9);
+    static (int Skill, double Boss, double Days) Asks(double rung) => rung <= 1 ? (1, 6, 5) : (3, 32, 9);
 
     /// <summary>What the next rung asks for, or empty at the top or out of work.</summary>
     public static List<WorkNeed> NextNeeds(World world, Agent agent)
