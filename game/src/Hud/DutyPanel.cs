@@ -138,7 +138,8 @@ public sealed class DutyPanel
         var next = string.Join("|", view.WorkplaceId, view.Demand, view.Attendance, view.RoutineDone, view.Choice ?? "", view.Running, view.Open,
             string.Join(",", view.Faces.Select((f) => f.Name)), view.Laid ?? "", string.Join(",", view.Choices.Select((c) => c.Id)));
         shown = view.WorkplaceId;
-        var need = view.WorkplaceId == s.DutyHere && view.Open && !view.RoutineDone;
+        // (There and only looking on: how to join in is on the card, whether or not the morning's round is done.)
+        var need = view.WorkplaceId == s.DutyHere && view.Open && (!view.RoutineDone || view.Attendance == "watch");
         if (need && !needed) opened = null;
         needed = need;
         var open = opened ?? need;

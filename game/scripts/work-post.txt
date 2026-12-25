@@ -4,7 +4,8 @@ given rung 2
 given still mira
 given need mira energy 90
 given need mira hunger 90
-given at mira 52.5,2.4
+# (Inside the door: the card opens by itself there.)
+given at mira 52.5,4.4
 given hour 10
 click hud Duty/Follow
 expect doing mira shift
