@@ -398,6 +398,13 @@ public static class Happenings
         }
     }
 
+    /// <summary>
+    /// Asked to something at this house, or it is open to all: let in at the door, whoever they are. Someone the household
+    /// hardly knew was turned away, wandered off, chose the party again and was back at the door, for as long as it lasted.
+    /// </summary>
+    public static bool Expected(World world, Agent guest, string chunkId) =>
+        world.Town?.Events.Any((item) => item.Venue == chunkId && item.State is not ("over" or "off") && Now(world) >= item.StartsAt - SET_OUT && (item.Invited == null || item.Invited.Contains(guest.Id))) == true;
+
     /// <summary>Minutes this person has stood at the happening.</summary>
     public static double Stayed(TownEvent item, string agentId) => item.Stay.TryGetValue(agentId, out var minutes) ? minutes : 0;
 

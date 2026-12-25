@@ -1,45 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
 using Godot;
 using Hearth.View;
 using static Hearth.Hud.HudParts;
 
 namespace Hearth.Hud;
-
-/// <summary>The HUD's own setting: its scale (0 follows the window). Kept in <c>user://hud.json</c>.</summary>
-public sealed class HudPrefs
-{
-    public const string Path = "user://hud.json";
-    public float Scale { get; set; }
-    /// <summary>The small lines over people when something changes (<see cref="PopLines"/>).</summary>
-    public bool Pops { get; set; } = true;
-
-    public static HudPrefs Load()
-    {
-        try
-        {
-            if (!FileAccess.FileExists(Path)) return new HudPrefs();
-            using var file = FileAccess.Open(Path, FileAccess.ModeFlags.Read);
-            var read = JsonSerializer.Deserialize<HudPrefs>(file.GetAsText(), Json) ?? new HudPrefs();
-            if (!(read.Scale is 0 or (>= 0.75f and <= 3f))) read.Scale = 0;
-            return read;
-        }
-        catch (Exception)
-        {
-            return new HudPrefs();
-        }
-    }
-
-    public void Save()
-    {
-        using var file = FileAccess.Open(Path, FileAccess.ModeFlags.Write);
-        file?.StoreString(JsonSerializer.Serialize(this, Json));
-    }
-
-    static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-}
 
 /// <summary>
 /// The Picture panel (src/hud/picture.ts), bound to <see cref="PictureSettings"/>: the quality preset,
@@ -91,12 +57,12 @@ public sealed class PicturePanel
         Section(column, "Quality", Qualities.Select((q) => (q.Label, (Action)(() => Commit(() => settings.Quality = q.Quality)), (Func<bool>)(() => settings.Quality == q.Quality))), qualityNote);
         Section(column, "Resolution", Resolutions.Select((r) => (r.Label, (Action)(() => Commit(() => { settings.Scale = r.Scale; settings.Auto = r.Auto; })), (Func<bool>)(() => settings.Scale == r.Scale && (r.Scale != null || settings.Auto == r.Auto)))),
             Text("NoteLabel", "How sharp the street is drawn. Auto starts from the quality and eases off only while the card cannot keep up.", wrap: true));
-        Section(column, "Interface size", Sizes.Select((z) => (z.Label, (Action)(() => { hud.UiScale = z.Scale; Paint(); }), (Func<bool>)(() => Math.Abs(hud.prefs.Scale - z.Scale) < 0.01f))),
+        Section(column, "Interface size", Sizes.Select((z) => (z.Label, (Action)(() => { hud.UiScale = z.Scale; Paint(); }), (Func<bool>)(() => Math.Abs(hud.UiScale - z.Scale) < 0.01f))),
             Text("NoteLabel", "Auto grows the HUD with the window, so it reads the same at 1080p and 4K.", wrap: true));
         Section(column, "Lines over people", new (string, Action, Func<bool>)[]
         {
-            ("Show", () => { hud.prefs.Pops = true; hud.prefs.Save(); Paint(); }, () => hud.prefs.Pops),
-            ("Hide", () => { hud.prefs.Pops = false; hud.prefs.Save(); hud.pops.Wipe(); Paint(); }, () => !hud.prefs.Pops),
+            ("Show", () => { Menu.Prefs.Now.PopAmount = Core.Menu.GameSettings.ALL; Menu.Prefs.Save(); Paint(); }, () => Menu.Prefs.Now.PopAmount != Core.Menu.GameSettings.NONE),
+            ("Hide", () => { Menu.Prefs.Now.PopAmount = Core.Menu.GameSettings.NONE; Menu.Prefs.Save(); hud.pops.Wipe(); Paint(); }, () => Menu.Prefs.Now.PopAmount == Core.Menu.GameSettings.NONE),
         }, Text("NoteLabel", "Friendships, skills, goals, marks and moods, as they change.", wrap: true));
         SoundSection(column);
         Paint();

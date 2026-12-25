@@ -74,6 +74,7 @@ public static partial class Actions
             if (JsMath.Hypot(door.Value.X - agent.X, door.Value.Z - agent.Z) <= 0.8)
             {
                 var asked = Households.ArriveGuest(world, agent, home.Id);
+                Decisions.NoteUsed(world, agent, home.Id);
                 if (!asked && agent.Role == "player") Notify(world, $"{home.Name} does not ask you in");
                 if (asked) Life.OnVisited(world, agent, home);
                 else Life.OnTurnedAway(world, agent, home);
@@ -92,6 +93,11 @@ public static partial class Actions
         if (intent.Type == "study")
         {
             BeginIntent(world, agent, new Intent { Type = "work", ObjectId = Study.TRAINING_ROOM_OBJECT, OfferId = "read" });
+            return;
+        }
+        if (intent.OfferId == Makeshift.FLOOR_ID)
+        {
+            LieOnFloor(world, agent);
             return;
         }
         var obj = FindObject(world, intent.ObjectId);
@@ -233,7 +239,7 @@ public static partial class Actions
                 }
                 var leavingWork = PostureOf(agent)?.Type == "shift" || GoingTo(agent, toWork) || (there && !home);
                 if (!leavingWork || home || !self) continue;
-                if (!GoingTo(agent, toHome))
+                if (!GoingTo(agent, toHome) && !Headway.Avoids(world, agent, "home"))
                 {
                     CancelAction(world, agent);
                     Depart(world, agent, toHome, TripChoice(world, agent, toHome, false));
@@ -253,7 +259,7 @@ public static partial class Actions
                 continue;
             }
 
-            if (GoingTo(agent, toWork) || !self) continue;
+            if (GoingTo(agent, toWork) || !self || Headway.Avoids(world, agent, job.Site.Id)) continue;
             if (!CanLeaveForWork(world, agent)) continue;
             if (PostureOf(agent) != null) CancelAction(world, agent);
             var late = phase == "open" && Commute.RunningLate(minute, job.Start, false);
@@ -378,6 +384,12 @@ public static partial class Actions
                 TurnFromCounter(world, agent, replacing, site?.DoorX ?? agent.X, 1.7, next.WorkplaceId!);
                 return;
             }
+            // (A walk cut short in the street began the orchard's shift there, paid, in everyone's way.)
+            if (Rhythm.On(world) && replacing != null && Workplaces.WorkSiteById(next.WorkplaceId!) is { } place && !Commute.AtWorkplace(agent, place) && JsMath.Hypot(agent.X - place.UseX, agent.Z - place.UseZ) > 6)
+            {
+                GiveUp(world, agent, replacing, null);
+                return;
+            }
             Shift.BeginShift(agent, next.WorkplaceId!, world);
             return;
         }
@@ -389,6 +401,7 @@ public static partial class Actions
             {
                 // The walk's arrival tells the life layer as the doorstep case above does (it used to say nothing).
                 var asked = Households.ArriveGuest(world, agent, home.Id);
+                Decisions.NoteUsed(world, agent, home.Id);
                 if (!asked && agent.Role == "player") Notify(world, $"{home.Name} does not ask you in");
                 if (asked) Life.OnVisited(world, agent, home);
                 else Life.OnTurnedAway(world, agent, home);

@@ -91,6 +91,7 @@ public static class SocialModel
         if (action.Type == "talk") return "talk";
         if (action.Type == "go") return "walk";
         if (action.Type == "shift") return "work";
+        if (action.Type == "linger" && action.Verb == "sleep") return "sleep";
         if (action.Type == "use")
         {
             if (action.Verb == "sleep") return "sleep";

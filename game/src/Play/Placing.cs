@@ -39,7 +39,7 @@ public static class Placing
     /// <summary>Clips that end sat down (their last key drops the hips).</summary>
     static readonly HashSet<string> Seated = new() { "sit", "toilet", "recline", "soak", "work", "watch" };
     /// <summary>Clips that end with the hands busy at the piece.</summary>
-    static readonly HashSet<string> Handy = new() { "cook", "dry", "wash", "rinse", "tidy" };
+    static readonly HashSet<string> Handy = new() { "cook", "craft", "dry", "wash", "rinse", "tidy" };
 
     public static float StopShort(string clip, string fixture) => clip switch
     {
@@ -48,7 +48,7 @@ public static class Placing
         "recline" => 0.16f,
         "sit" or "work" => fixture switch { "desk" => 0.62f, "lounge" => 0.2f, "bench" => 0.1f, _ => 0.05f },
         "eat" => 0.5f,
-        "wash" or "dry" => 0.58f,
+        "wash" or "dry" or "craft" => 0.58f,
         "toilet" => 0.12f,
         "rinse" => 0.4f,
         "bathe" => 0.18f,
@@ -73,7 +73,7 @@ public static class Placing
     {
         "cook" => fixture == "grill" ? 0.88f : 0.91f,
         "rinse" => 0.88f,
-        "wash" or "dry" => 0.9f,
+        "wash" or "dry" or "craft" => 0.9f,
         "eat" or "work" => fixture == "bench" ? null : 0.75f,
         "sit" when fixture == "table" => 0.75f,
         "tidy" => fixture == "rug" ? null : 0.53f,
@@ -189,11 +189,17 @@ public static class Placing
             var clip = agent.Clip ?? ObjectActions.ClipFor(agent.Verb ?? "sit");
             var u = Amount(clip, agent.Stage, agent.StageTime);
             var placed = Use(agent, snap, obj, clip, u);
-            placed.Sleeping = clip is "sleep" or "nap" or "recline" && u > 0.62f;
+            placed.Sleeping = (clip is "sleep" or "nap" or "recline" || agent.Verb == "sleep") && u > 0.62f;
             placed.Talking = talking && !placed.Sleeping;
             placed.Eating = !placed.Sleeping && (agent.Verb == "eat" || clip == "eat");
             placed.Working = clip is "work" or "cook" or "tidy" && u > 0.35f;
             return placed;
+        }
+        if (action == "linger" && agent.Verb == "sleep")
+        {
+            // Without a bed, a sofa or a chair (Makeshift): on the floor where they stand.
+            (place.Kind, place.InBed, place.Seat, place.Sleeping) = (PoseKind.Sleep, true, 0, true);
+            return place;
         }
         place.Talking = talking;
         place.Working = action == "shift";

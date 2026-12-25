@@ -16,11 +16,14 @@ namespace Hearth.Hud;
 /// <item><c>--hour=H</c> set the clock; <c>--advance=S</c> run the sim S real seconds first (<c>--lived</c>: the played person lives it as a resident); <c>--pace=0..3</c>.</item>
 /// <item><c>--toast=TEXT</c> show a notice; <c>--queue[=N]</c> give the person N uses to do (3); <c>--scale=F</c> the HUD's scale.</item>
 /// <item><c>--keys=Escape@12,Tab@14</c> press keys at those frames (to check focus and Escape).</item>
+/// <item><c>--work[=ask]</c> a job, things made and a neighbour's repair, for <c>--open=work --tab=work|skills|trade|home</c>; <c>=ask</c> something come up at work.</item>
 /// <item><c>--open=goals</c> the goals panel; <c>--open=purse</c> the purse; <c>--goal=KEY</c> take that goal up first ("cook", "friend:jonah"; "first": the best offer); <c>--guide[=STEP,STEP]</c> the first day's guide, those steps done.</item>
 /// <item><c>--pops</c> a few lines over the people of <c>--talk</c>; <c>--alerts</c> a starving member, a thin purse and a guest.</item>
+/// <item><c>--needs</c> all seven needs, as in the real game (the stand-in world has four).</item>
 /// <item><c>--fit</c> print what does not fit (<see cref="HudFit"/>): off the edge, cut short, one panel over another.</item>
 /// <item><c>--tour=FILE --into=DIR</c> many stills from one run: a line each of NAME WIDTHxHEIGHT and flags (<c>tools/hud-tour.txt</c>).</item>
 /// <item><c>--family[=ask]</c> a family for the played person, for <c>--open=family</c>; <c>=ask</c> a partner asking for a child.</item>
+/// <item><c>--menu=title|pause|new|load|save|settings:PAGE</c> the menus over it instead of the HUD (<c>+title</c> on the end: from the title screen); <c>--ask</c> with a question open; <c>--no-saves</c>; <c>--text=1.3</c> the words' size.</item>
 /// <item><c>--write-theme</c> save <see cref="HudTheme.Build"/> to <c>res://ui/hearth.theme</c> and quit.</item>
 /// </list>
 /// </summary>
@@ -91,6 +94,10 @@ public partial class HudPreview : Node
 
     void Setup()
     {
+        // (Never the player's own settings, and each still from the defaults.)
+        Menu.Prefs.Apart(ProjectSettings.GlobalizePath("user://preview"));
+        Menu.Prefs.Now.ReducedMotion = args.ContainsKey("still");
+        if (args.TryGetValue("text", out var words)) Menu.Prefs.Now.TextSize = double.Parse(words, CultureInfo.InvariantCulture);
         args.TryGetValue("shot", out shot);
         frames = args.TryGetValue("frames", out var f) ? int.Parse(f) : 40;
         session = new FakeHudSession(args.TryGetValue("seed", out var seed) ? double.Parse(seed, CultureInfo.InvariantCulture) : 1) { Name = "Session" };
@@ -120,13 +127,15 @@ public partial class HudPreview : Node
             Guide.Begin(world);
             foreach (var step in guided.Split(',')) Guide.Do(world, step);
         }
+        if (args.ContainsKey("needs")) Needs.SetNeedSet(world.Agents.First((a) => a.Role == "player"), "wellbeing");
         if (args.ContainsKey("alerts")) Alerts(world);
+        if (args.ContainsKey("work")) WorkOf(world, args["work"] == "ask");
         if (args.ContainsKey("family")) FamilyOf(world, args["family"] == "ask");
         session.Capture();
         AddChild(session);
 
         hud = new GameHud { Name = "Hud" };
-        if (args.TryGetValue("scale", out var scale)) hud.prefs.Scale = float.Parse(scale, CultureInfo.InvariantCulture);
+        if (args.TryGetValue("scale", out var scale)) Menu.Prefs.Now.Interface = float.Parse(scale, CultureInfo.InvariantCulture);
         // A plain stand-in for the play camera, so the action card has somewhere to hang.
         hud.Project = (p) =>
         {
@@ -139,7 +148,16 @@ public partial class HudPreview : Node
         // (Only once it is in the tree: its parts are made then.)
         hud.aside.Under = args.TryGetValue("under", out var board) ? () => float.Parse(board, CultureInfo.InvariantCulture) : null;
         hud.Attach(session);
+        AddChild(hints = new Menu.Hints());
+        if (args.ContainsKey("menu"))
+        {
+            hud.Visible = false;
+            AddChild(menu = new Menu.MenuLayer(new Menu.FakeMenuHost(session, args.ContainsKey("no-saves"))));
+        }
     }
+
+    Menu.MenuLayer? menu;
+    Menu.Hints? hints;
 
     /// <summary><c>--family</c>: the played person with a partner, a baby, a child at school, parents and a niece; <c>--family=ask</c>: a partner asking.</summary>
     static void FamilyOf(World world, bool ask)
@@ -171,6 +189,26 @@ public partial class HudPreview : Node
         state.Infants[^1].Crying = Life.Now(world);
         state.Infants[^1].Fed = 20;
         state.People.First((one) => one.Id == other.Id).Parents = new();
+    }
+
+    /// <summary><c>--work</c>: a played person some weeks into a job, with things made and neighbours asking; <c>--work=ask</c>: something has come up.</summary>
+    static void WorkOf(World world, bool ask)
+    {
+        var town = Town.Ensure(world);
+        (town.Rhythm, town.Costs) = (true, true);
+        Life.Ensure(world);
+        var me = world.Agents.First((a) => a.Role == "player");
+        Careers.TakeOn(world, me, "print-shop");
+        var n = 0;
+        foreach (var id in Skills.IDS) Skills.Practice(me, id, 6 + 11 * (n++ % 5));
+        var book = me.Life!.Work!;
+        (book.Boss, book.Crew) = (18, 40);
+        var works = world.Life!.Works ??= new WorksState();
+        works.Made.Add(new Made { Id = "made-1", Kind = "painting", Label = "Painting of the ferry at dusk", By = me.Id, Quality = 0.72, Day = System.Math.Floor(world.Clock.Day) });
+        works.Made.Add(new Made { Id = "made-2", Kind = "basket", Label = "Basket of herbs", By = me.Id, Quality = 0.4, Day = System.Math.Floor(world.Clock.Day) });
+        var other = world.Agents.First((a) => a.HouseholdId != me.HouseholdId);
+        works.Repairs.Add(new Repair { Id = "job-3", HomeId = other.HouseholdId, For = other.Id, Label = "television", Marks = 13, Until = Life.Now(world) + 2000 });
+        if (ask) (book.At, book.Day, book.Minutes, book.Effort, book.Ask, book.AskUntil) = ("print-shop", System.Math.Floor(world.Clock.Day), 100, 60, "late", Life.Now(world) + 100);
     }
 
     /// <summary><c>--alerts</c>: someone at home starving, a purse too thin for tonight's rent, a neighbour come round.</summary>
@@ -255,6 +293,7 @@ public partial class HudPreview : Node
     {
         frame++;
         if (frame == 3) Open();
+        if (frame == 3 && menu != null) menu.Preview(args["menu"], args.ContainsKey("ask"));
         if (frame == frames - 25 && args.ContainsKey("pops")) Pops();
         if (frame == 4 && args.TryGetValue("toast", out var toast)) hud.Toast(toast);
         if (args.TryGetValue("keys", out var keys))
@@ -270,12 +309,13 @@ public partial class HudPreview : Node
         }
         if (shot != null && frame == frames)
         {
-            if (args.ContainsKey("fit")) foreach (var fault in hud.Fit()) GD.Print($"OVERFLOW {System.IO.Path.GetFileNameWithoutExtension(shot)}: {fault}");
+            if (args.ContainsKey("fit")) foreach (var fault in menu?.Fit() ?? hud.Fit()) GD.Print($"OVERFLOW {System.IO.Path.GetFileNameWithoutExtension(shot)}: {fault}");
             var image = GetViewport().GetTexture().GetImage();
             image.SavePng(shot);
             GD.Print($"[hud] saved {shot}");
             if (stops.Count == 0) { GetTree().Quit(); return; }
-            foreach (var old in new Node[] { hud, session }) { RemoveChild(old); old.QueueFree(); }
+            foreach (var old in new Node?[] { hud, session, menu, hints }) { if (old == null) continue; RemoveChild(old); old.QueueFree(); }
+            menu = null;
             NextStop();
         }
     }
@@ -291,6 +331,7 @@ public partial class HudPreview : Node
                 case "people": hud.menus.TogglePeople(true); break;
                 case "homes": hud.menus.ToggleHomes(true); break;
                 case "goals": hud.goals.Toggle(true); break;
+                case "work": hud.work.Toggle(true, args.TryGetValue("tab", out var tab) ? tab : null); break;
                 case "purse": hud.purse.Toggle(true); break;
                 case "more": hud.OpenMore(); break;
                 case "journal": hud.pages.Toggle(true, args.TryGetValue("person", out var person) ? person : null); break;

@@ -437,6 +437,10 @@ public static partial class Journal
         foreach (var (kind, count) in state.Counts ?? new OrderedMap<double>()) if (Counted(kind) != null && double.IsFinite(count) && count > 0) counts[kind] = count;
         state.Counts = counts;
         state.Offered = Finite(state.Offered, 0);
+        // An evening's page holds the day's own entries, not copies: what happens again after it is written still tells on both.
+        // Read back they were two of each, and only one of them went on counting.
+        foreach (var page in state.Days)
+            page.Lines = page.Lines.Select((line) => state.Today.FirstOrDefault((entry) => entry.Id == line.Id && entry.Day == line.Day && entry.Kind == line.Kind) ?? line).ToList();
         var highest = state.Today.Concat(state.Days.SelectMany((page) => page.Lines)).Select((line) => line.Id.StartsWith('j') && double.TryParse(line.Id[1..], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0).DefaultIfEmpty(0).Max();
         state.NextId = Math.Max(highest + 1, Math.Floor(Finite(state.NextId, 1)));
     }
