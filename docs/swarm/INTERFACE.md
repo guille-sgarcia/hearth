@@ -43,3 +43,16 @@ The title is skipped as soon as a flag says what to play (`--new`, `--saved`, `-
 - `HudPreview --menu=title|pause|new|load|save|settings:PAGE[+title]`, `--ask`, `--no-saves`, `--text=1.3`. `tools/hud-tour.txt` has
   them at every size, and `--fit` checks them.
 - `scripts/menus.txt` walks through all of it on the real game: `--title --autosave=3 --script=scripts/menus.txt`.
+
+## Known faults
+
+- "Make them my own" starts an existing household and opens the creator on it. There is no empty house to move a new person into.
+- Each new game is the same lane and people; only the day's luck differs.
+- Autosaves of different games share the same three slots.
+- The lane is built before the title is drawn, with no loading card.
+- The name fields and the slider handle still have the engine's own look, and cards inside a sheet have their shadow cut by the scroller:
+  `HudTheme` has no style for these yet.
+- Menus are written to work with a gamepad, but none has been tried.
+- The Picture panel on the shelf repeats part of Settings.
+
+`HudPreview --needs` shows a person with all seven needs. `scripts/quit.txt` then `scripts/quit-after.txt` try quitting and coming back.
