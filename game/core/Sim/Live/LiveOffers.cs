@@ -87,7 +87,7 @@ public static class LiveOffers
     };
 
     /// <summary>Every extra offer there is, whoever may see it.</summary>
-    public static IEnumerable<(string Fixture, ObjectOffer Offer)> EveryOffer => EXTRAS.Select((extra) => (extra.Fixture, extra.Offer));
+    public static IEnumerable<(string Fixture, ObjectOffer Offer)> EveryOffer => EXTRAS.Select((extra) => (extra.Fixture, extra.Offer)).Concat(Crafts.EveryOffer);
 
     /// <summary>The extra offers this person sees on this piece now (none without a life).</summary>
     public static List<ObjectOffer> For(World world, Agent agent, SimObject obj)
@@ -102,6 +102,7 @@ public static class LiveOffers
             if (offer.Id == "cuddle" && CuddlePartner(world, agent, obj) is { } partner) offer = offer with { Label = $"Cuddle with {Life.First(partner)}" };
             list.Add(offer);
         }
+        Crafts.For(world, agent, obj, list);
         return list;
     }
 
@@ -132,6 +133,7 @@ public static class LiveOffers
     public static void OnFinished(World world, Agent agent, string verb, string clip, SimObject? obj, string? label)
     {
         if (world.LifeOff || agent.Life == null) return;
+        Crafts.Finished(world, agent, clip, obj, label);
         var offer = ByLabel(label);
         var id = offer?.Id;
         if (clip == "cook") Cooked(world, agent, obj, id ?? "cook");
@@ -204,7 +206,7 @@ public static class LiveOffers
         var care = offerId switch { "cook-meal" or "cook-family" => 0.12, "cook-quick" => -0.1, "cook-angry" => -0.18, _ => 0 };
         var mood = Feeling(agent) is "happy" or "cheerful" ? 0.05 : Feeling(agent) is "tired" or "sad" ? -0.06 : 0;
         var roll = Life.Hash(world, agent.Id, "meal", Life.Now(world));
-        return Math.Clamp(0.22 + level * 0.11 + care + mood + (Perks.Has(agent, "sure_hand") ? Perks.COOK_QUALITY : 0) + HomePurse.CookQuality(world, at) + (roll - 0.5) * 0.4, 0, 1);
+        return Math.Clamp(0.22 + level * 0.11 + care + mood + (Perks.Has(agent, "sure_hand") ? Perks.COOK_QUALITY : 0) + HomePurse.CookQuality(world, at) - Upkeep.CookLoss(world, at) + (roll - 0.5) * 0.4, 0, 1);
     }
 
     public static string QualityWord(double quality) => quality switch
@@ -346,6 +348,7 @@ public static class LiveOffers
     public static void Offer(World world, Agent agent, Calendar.DayPlan plan, Action<double, Intent> consider)
     {
         if (world.LifeOff || agent.Life == null) return;
+        Crafts.Offer(world, agent, consider);
         var feeling = Feeling(agent);
         var home = world.Households.FirstOrDefault((h) => h.Id == agent.HouseholdId);
         var family = home != null && home.MemberIds.Count >= 2;

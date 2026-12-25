@@ -1,0 +1,44 @@
+# Work, skills and trade: mending a broken sink by hand, a painting begun and one sold, the table kept better, a turn at work answered.
+# godot --path game -- --script=game/scripts/work.txt --new --hour=7 --picture=low --max-people=3 --faces=mira --passers=off
+given purse 200
+given still mira
+given skill handiness 5
+given broken ash-sink
+given at mira 10.6,5.4
+given use mira ash-sink mend
+expect doing mira craft
+see person mira
+wait 60
+shot work-1-mend.png
+given still mira
+given skill painting 2
+given use mira ash-desk paint
+expect doing mira work
+wait 4 minutes
+see person mira
+wait 60
+shot work-2-paint.png
+
+# The panel, by its key and its buttons.
+given good painting 0.7
+key K
+expect open Work
+click hud Work/Trade
+expect text A painting
+click hud Work/A painting
+expect not text A painting
+click hud Work/Living
+click hud Work/Well
+expect text This is how it is now
+click hud Work/Skills
+expect text Every mend holds
+shot work-3-skills.png
+click hud Work/Close
+expect not open Work
+
+# Something comes up.
+given asked late
+expect open WorkAsk
+shot work-4-asked.png
+click hud WorkAsk/Say no today
+expect not open WorkAsk

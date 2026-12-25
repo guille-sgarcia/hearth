@@ -103,6 +103,13 @@ public static class Acts
         new("play guitar", "bliss", new[] { M("strum") }) { Asides = new[] { A("nod", "smile") }, Every = 6 },
         new("exercise", "effort", new[] { M("squat", 2), M("arm raises") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 11 },
 
+        // ---- making and mending
+        new("paint picture", "focus", new[] { M("write", 1, "pen", "paper") }) { Asides = new[] { A("lean in", "tender", 2), A("look up", "", 2), A("nod", "smile"), A("scratch head", "puzzle") }, Every = 6 },
+        new("mend", "focus", new[] { M("load"), M("sort") }) { Asides = new[] { A("press button", "puzzle", 2), A("wipe brow", "effort"), A("scratch head", "puzzle") }, Every = 5 },
+        new("carve", "focus", new[] { M("chop", 1, "knife", "board") }) { Asides = new[] { A("lean in", "tender") }, Every = 6 },
+        new("pick herbs", "tender", new[] { M("sort") }) { Asides = new[] { A("lean in", "smile"), A("reach out", "") }, Every = 5 },
+        new("sing", "delight", new[] { M("groove") }) { Asides = new[] { A("heart", "tender"), A("fist up", "delight"), A("snap fingers", "smile", 2) }, Every = 4 },
+
         // ---- at work, and out in the lane
         new("shift", "focus", new[] { M("sort"), M("write standing", 0.6, "pen", "paper") }) { Asides = new[] { A("look up", "", 2), A("reach out", "", 2), A("wipe brow", "effort"), A("stretch", "yawn", 0.5) }, Every = 8 },
         new("warm hands", "bliss", new[] { M("warm hands") }) { Asides = new[] { A("rub palms", "smile", 2) }, Every = 6 },
@@ -152,6 +159,12 @@ public static class Acts
                 case LiveOffers.WRITE: case LiveOffers.PLAN: return BY_ID["write"];
                 case LiveOffers.BROWSE: return BY_ID["browse shelf"];
                 case LiveOffers.POETRY: return BY_ID["read poetry"];
+                case Crafts.PAINT: return BY_ID["paint picture"];
+                case Crafts.ACCOUNTS: return BY_ID["write"];
+                case Crafts.CARVE: case Crafts.PRESERVE: return BY_ID["carve"];
+                case Crafts.HERBS: return BY_ID["pick herbs"];
+                case Crafts.SING: case Crafts.BUSK: return BY_ID["sing"];
+                case Upkeep.MEND: case Upkeep.SERVICE: return BY_ID["mend"];
                 case "Use computer": return BY_ID["computer"];
                 case Care.FEED: case Care.COMFORT: case Care.BED: case Care.PLAY: return BY_ID["rock the baby"];
                 case Care.CHANGE: return BY_ID["change the baby"];
@@ -187,6 +200,7 @@ public static class Acts
             "sweep" => "sweep",
             "exercise" => "exercise",
             "strum" => "play guitar",
+            "craft" => "mend",
             _ => "standing",
         }];
     }

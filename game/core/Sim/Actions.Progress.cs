@@ -996,6 +996,7 @@ public static partial class Actions
         var before = agent.Needs.Energy;
         Needs.ApplyUseNeeds(agent, action.Verb!, clip, simMinutes, InPublic(world, action.ObjectId!));
         HomePurse.Boost(world, agent, action.ObjectId, action.Verb!, clip, simMinutes);
+        Upkeep.Hamper(world, agent, action.ObjectId, action.Verb!, clip, simMinutes);
         var rest = action.Verb == "sleep" ? Makeshift.Rest(action.Label) : null;
         if (rest is { } most) agent.Needs.Energy = Math.Min(agent.Needs.Energy, Math.Max(before, most));
         action.Remaining = (action.Remaining ?? 0) - simMinutes;
@@ -1073,7 +1074,7 @@ public static partial class Actions
         if (player == null) return;
         var bestDist = Workplaces.WORK_REACH;
         (string Kind, string Id)? best = null;
-        var ownJob = LaneJobs.LANE_JOBS.FirstOrDefault(job => job.CharacterId == player.Id);
+        var ownJob = Careers.JobNow(world, player.Id);
         var door = Households.NearestHostDoor(world, player, Workplaces.WORK_REACH);
         if (door != null)
         {
