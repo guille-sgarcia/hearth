@@ -5,7 +5,7 @@ given rung 2
 given still mira
 given need mira energy 90
 given need mira hunger 90
-given at mira HARBOR
+given at mira 52.5,2.4
 given hour 10
 click hud Follow
 expect doing mira shift
