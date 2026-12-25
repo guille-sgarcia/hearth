@@ -56,6 +56,7 @@ public partial class LaneView : Node3D
         Materials = new LaneMaterials(Lane);
         AddChild(Materials.Land = new Land(Lane));
         AddChild(Materials.Tufts = new Tufts(Lane));
+        AddChild(Materials.Flora = new Flora.FloraView(Lane));
         Collision = new LaneCollision(Lane);
         Doors = new LaneDoors(Lane);
         Lights = new LaneLights(Lane, this);
@@ -66,7 +67,7 @@ public partial class LaneView : Node3D
         AddChild(Batches);
         Batches.Prime();
         foreach (var child in GetChildren())
-            if (child is Node3D node && node is not (LaneBatches or Land or Tufts) && node != Rain && HearthMeta.Str(node, "hearth_id") == "") Batches.Also(node);
+            if (child is Node3D node && node is not (LaneBatches or Land or Tufts or Flora.FloraView) && node != Rain && HearthMeta.Str(node, "hearth_id") == "") Batches.Also(node);
         BuiltinDrawing.Drawn += OnBuiltins;
         Probes = new InteriorProbes(Lane, this);
         Rain = new Rain { Name = "Rain" };
@@ -163,6 +164,7 @@ public partial class LaneView : Node3D
 
         foreach (var (node, _, _) in _retired) if (GodotObject.IsInstanceValid(node)) node.Visible = false;
         Materials.Tufts?.Follow(Camera, Wind.Now);
+        Materials.Flora?.Follow(State, eye, dt, dark, _wet);
         Batches.Update(eye, viewed, inside ?? beside);
 
         // Day to night (or back) changes what the rooms reflect: redraw the probes.

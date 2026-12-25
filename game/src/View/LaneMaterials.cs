@@ -71,6 +71,7 @@ public sealed class LaneMaterials
     /// <summary>The ground under the lane, once the view has laid it.</summary>
     public Land? Land { get; set; }
     public Tufts? Tufts { get; set; }
+    public Flora.FloraView? Flora { get; set; }
 
     public LaneMaterials(LaneIndex lane)
     {

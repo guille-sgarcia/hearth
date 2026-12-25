@@ -142,6 +142,12 @@ public partial class TownLife : Node3D
             _passersAt = at;
             _passersEye = eye;
             PlacePassers(eye);
+            if (_view.Materials.Flora is { } flora)
+            {
+                // (The birds mind them too.)
+                flora.Others.Clear();
+                foreach (var p in _passing) flora.Others.Add((p.X, p.Z));
+            }
         }
         _passers.Sync(_passerSnap, null, eye, _passerState);
     }
