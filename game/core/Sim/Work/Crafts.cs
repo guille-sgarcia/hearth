@@ -78,9 +78,10 @@ public static class Crafts
         return mood;
     }
 
+    /// <summary>Practice at home: the better they are, the less another go at it teaches.</summary>
     static void Learn(World world, Agent agent, string skill, double amount)
     {
-        if (Skills.Practice(agent, skill, amount)) LiveOffers.LevelUp(world, agent, skill);
+        if (Skills.Practice(agent, skill, amount / (1 + 0.3 * Skills.Level(agent, skill)))) LiveOffers.LevelUp(world, agent, skill);
     }
 
     /// <summary>The first time in a day teaches the most.</summary>

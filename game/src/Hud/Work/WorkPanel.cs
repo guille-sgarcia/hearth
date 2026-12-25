@@ -16,7 +16,7 @@ namespace Hearth.Hud;
 public sealed class WorkPanel
 {
     const float Width = 420, AskWidth = 360, Wrap = Width - 90;
-    static readonly (string Id, string Label, string Icon)[] TABS = { ("work", "Work"), ("skills", "Skills"), ("trade", "Trade"), ("home", "Living") };
+    static readonly (string Id, string Label, string Icon)[] TABS = { ("work", "Work", "briefcase"), ("skills", "Skills", "star"), ("trade", "Trade", "hand-coins"), ("home", "Living", "house-line") };
 
     readonly GameHud hud;
     public PanelContainer Root { get; }
