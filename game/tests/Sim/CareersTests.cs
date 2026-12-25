@@ -30,6 +30,7 @@ public class CareersTests
             At(w, day, 540 + h * 15);
             a.Needs.Energy = energy;
             a.Needs.Hunger = 70;
+            if (a.Life!.Work is { At: not null } book) book.Pace = Careers.EffortNow(w, a, career);
             Careers.Worked(w, a, career, 15);
         }
         At(w, day, 1190);

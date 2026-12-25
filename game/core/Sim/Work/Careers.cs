@@ -168,10 +168,10 @@ public static class Careers
         if (book.At == null)
         {
             if (book.Closed == today) return;
-            (book.At, book.Day, book.Minutes, book.Effort) = (careerId, today, 0, 0);
+            (book.At, book.Day, book.Minutes, book.Effort, book.Pace) = (careerId, today, 0, 0, 0.5);
         }
         book.Minutes += minutes;
-        book.Effort += minutes * EffortNow(world, agent, careerId);
+        book.Effort += minutes * (book.Pace ?? EffortNow(world, agent, careerId));
         if (CrewOf(careerId) is { } crew)
         {
             var pace = WORK_PRACTICE * minutes / 60 * (book.Way == "learn" ? 2 : 1);
@@ -188,6 +188,13 @@ public static class Careers
         // Someone fit is less worn out by the same day.
         agent.Needs.Energy = Needs.ClampNeed(agent.Needs.Energy + 0.006 * Skills.Level(agent, "fitness") * minutes);
         WorkMoments.Tick(world, agent, book);
+    }
+
+    /// <summary>Once a life minute, after the moods: how the work goes until the next. (Kept, so a day read back from a save goes on to the same score.)</summary>
+    internal static void Pace(World world, Agent agent)
+    {
+        if (agent.Life?.Work is not { } book) return;
+        book.Pace = book.At is { } at ? EffortNow(world, agent, at) : null;
     }
 
     static double DayMinutes(string careerId) => CareerOf(careerId) is { } career ? (career.ShiftEndSeconds - career.ShiftStartSeconds) / 60 : 480;
@@ -545,6 +552,7 @@ public static class Careers
         if (book.Applied is double applied && !double.IsFinite(applied)) book.Applied = null;
         if (book.Side is double side && !(side >= 0 && double.IsFinite(side))) book.Side = null;
         if (book.At == null || !WorkMoments.Known(book.Ask) || book.AskUntil is not double until || !double.IsFinite(until)) (book.Ask, book.AskUntil) = (null, null);
+        if (book.Pace is double pace) book.Pace = book.At != null && double.IsFinite(pace) ? Math.Clamp(pace, 0, 1) : null;
         if (book.AskDay is double day && !double.IsFinite(day)) book.AskDay = null;
         if (!WorkMoments.Known(book.LastAsk)) book.LastAsk = null;
         book.Shifts = (book.Shifts ?? new()).Where((s) => s != null && Real(s.Career) && double.IsFinite(s.Day) && double.IsFinite(s.Score)).TakeLast(10).ToList();

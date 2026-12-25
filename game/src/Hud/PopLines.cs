@@ -40,11 +40,11 @@ public sealed class PopLines
     /// <summary>The mark before the line, so good and bad read without colour.</summary>
     static string Mark(Pop pop) => pop.Kind switch
     {
-        "goal" => "★ ",
-        "skill" => "▲ ",
-        "want" => "✓ ",
-        "money" => "",
-        _ => pop.Good ? "▲ " : "▼ ",
+        "goal" => "trophy",
+        "skill" => "arrow-up",
+        "want" => "check-circle",
+        "money" => "coins",
+        _ => pop.Good ? "caret-up" : "caret-down",
     };
 
     public void Add(Pop pop)
@@ -55,10 +55,14 @@ public sealed class PopLines
         var panel = Make<PanelContainer>("PopLine");
         panel.MouseFilter = Control.MouseFilterEnum.Ignore;
         var column = Column(0);
-        var text = Text("PopText", Mark(pop) + pop.Text);
+        var text = Text("PopText", pop.Text);
         text.AddThemeColorOverride("font_color", Tone(pop));
         text.HorizontalAlignment = HorizontalAlignment.Center;
-        column.AddChild(text);
+        var said = Row(5);
+        said.Alignment = BoxContainer.AlignmentMode.Center;
+        said.AddChild(HudIcons.Icon(Mark(pop), 16, Tone(pop)));
+        said.AddChild(text);
+        column.AddChild(said);
         if (pop.Note.Length > 0)
         {
             var note = Text("PopNote", pop.Note.Length > 46 ? pop.Note[..45] + "…" : pop.Note);

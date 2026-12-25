@@ -37,14 +37,8 @@ public sealed partial class FamilyPanel
         Root.Visible = false;
         var column = Column(10);
         Root.AddChild(column);
-        var head = Row(8);
         var title = Text("PanelTitle", "Family");
-        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        head.AddChild(title);
-        var close = Button("CloseButton", "Close", () => Toggle(false), "Close (Esc)");
-        close.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        head.AddChild(close);
-        column.AddChild(head);
+        column.AddChild(Header("tree-structure", title, () => Toggle(false)));
         scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = Control.SizeFlags.ExpandFill, FollowFocus = true };
         var margin = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
         margin.AddThemeConstantOverride("margin_right", 10);
@@ -139,7 +133,7 @@ public sealed partial class FamilyPanel
         foreach (var little in family.Little) home.AddChild(Little(s.AgentId, little));
         foreach (var pupil in family.Pupils) home.AddChild(Pupil(pupil));
 
-        about.Text = kin == null ? "" : person == s.AgentId ? $"AROUND {kin.Name.ToUpperInvariant()}" : kin.Name.ToUpperInvariant();
+        about.Text = kin == null ? "" : person == s.AgentId ? $"Around {kin.Name}" : kin.Name;
         look.Visible = kin != null && person != s.AgentId && kin.Rows.SelectMany((row) => row).Any((cell) => cell.Id == person && !cell.Gone && !cell.Little && cell.Note != "moved away");
         if (kin != null)
         {
@@ -148,7 +142,7 @@ public sealed partial class FamilyPanel
         }
 
         var spans = Row(4);
-        var label = Text("SectionLabel", "LIFESPAN");
+        var label = Text("SectionLabel", "Lifespan");
         label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         label.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         spans.AddChild(label);
@@ -232,7 +226,7 @@ public sealed partial class FamilyPanel
         Root.Size = new Vector2(w, 0);
         var around = Root.GetCombinedMinimumSize().Y;
         var inner = scroll.GetChild<Control>(0).GetCombinedMinimumSize().Y;
-        Root.Size = new Vector2(w, Mathf.Min(around + inner, size.Y - shelf - 28));
+        Root.Size = new Vector2(w, Mathf.Min(around + inner, size.Y - shelf - 144));
         Root.Position = new Vector2(size.X - 16 - w, size.Y - shelf - 12 - Root.Size.Y);
         var aw = Mathf.Min(AskWidth, size.X - 32);
         Ask.Size = new Vector2(aw, 0);

@@ -193,10 +193,11 @@ public static class BodyMesh
 
     /// <summary>A plain skinned mesh in body space: every vertex given its four bones and weights.</summary>
     public static ArrayMesh Skinned(Vector3[] verts, Vector3[] normals, Color[]? colors, int[] index, int[] bones, float[] weights, Vector2[]? uvs = null,
-        Godot.Collections.Array<Godot.Collections.Array>? shapes = null, string[]? shapeNames = null, float[]? tangents = null, float[]? inks = null, (float Error, int[] Index)[]? lods = null)
+        Godot.Collections.Array<Godot.Collections.Array>? shapes = null, string[]? shapeNames = null, float[]? tangents = null, float[]? inks = null, (float Error, int[] Index)[]? lods = null, float[]? lodSizes = null, bool noShade = false)
     {
         var data = FigureMesh.From(verts, normals, colors, uvs, tangents, bones, weights, index, null, inks);
-        if (lods is not null && !FigureMesh.NoLods) data.Lods = lods;
+        if (lods is not null && !FigureMesh.NoLods) { data.Lods = lods; if (lodSizes is not null) data.Sizes = lodSizes; }
+        data.NoShade = noShade;
         // (The shapes are the caller's, made for this mesh: freed once read.)
         if (shapes is not null)
         {
@@ -266,17 +267,17 @@ public static class MeshSource
     public static Scope Plain() => Open(Keep.No);
     public static bool IsPacking => _keep == Keep.Packed;
 
-    /// <summary>Takes note of a new mesh's arrays as the scope asks; true if it kept the arrays themselves (they are not to be freed).</summary>
-    public static bool Note(ArrayMesh mesh, Godot.Collections.Array arrays, Godot.Collections.Array<Godot.Collections.Array> shapes)
+    /// <summary>Takes note of what a new mesh was made from, as the scope asks.</summary>
+    public static void Note(ArrayMesh mesh, FigureMesh from)
     {
         if (_keep == Keep.Packed)
         {
             using var lap = Prof.Lap("pack");
-            _packed.AddOrUpdate(mesh, new PackedMesh(arrays, shapes));
+            _packed.AddOrUpdate(mesh, new PackedMesh(from));
         }
-        if (_keep != Keep.Whole) return false;
+        if (_keep != Keep.Whole) return;
+        var (arrays, shapes) = from.Plain();
         mesh.SetMeta(Meta, new Godot.Collections.Array { arrays, shapes });
-        return true;
     }
 
     /// <summary>The kept arrays and blend shapes of a one-surface mesh, or null (see <see cref="PackedOf"/>).</summary>
@@ -289,6 +290,9 @@ public static class MeshSource
 
     /// <summary>Lay a mesh's packed arrays with it (the figure cache read both).</summary>
     public static void Lay(ArrayMesh mesh, PackedMesh packed) => _packed.AddOrUpdate(mesh, packed);
+
+    /// <summary>What is packed with a mesh, whether or not its surface is made yet.</summary>
+    public static PackedMesh? LaidWith(ArrayMesh mesh) => _packed.TryGetValue(mesh, out var p) ? p : null;
 
     /// <summary>The packed arrays of a mesh, or null (read it back from the renderer).</summary>
     public static PackedMesh? PackedOf(ArrayMesh mesh) => mesh.GetSurfaceCount() == 1 && _packed.TryGetValue(mesh, out var p) ? p : null;
@@ -337,35 +341,32 @@ public sealed class PackedMesh
 
     static ReadOnlySpan<float> F<T>(T[] a) where T : struct => MemoryMarshal.Cast<T, float>(a);
 
-    static float[] FloatsOf(Variant v) => v.VariantType switch
+    public PackedMesh(FigureMesh from)
     {
-        Variant.Type.PackedVector3Array => F(v.AsVector3Array()).ToArray(),
-        Variant.Type.PackedVector2Array => F(v.AsVector2Array()).ToArray(),
-        Variant.Type.PackedColorArray => F(v.AsColorArray()).ToArray(),
-        _ => v.AsFloat32Array(),
-    };
-
-    public PackedMesh(Godot.Collections.Array arrays, Godot.Collections.Array<Godot.Collections.Array> shapes)
-    {
-        // (Read out of Godot on this thread; packed side by side.)
+        int count = from.Verts.Length;
         var floats = new float[Streams.Length][]; var ints = new int[Streams.Length][];
-        for (int i = 0; i < Streams.Length; i++)
+        floats[0] = F(from.Verts).ToArray();
+        floats[1] = F(from.Normals).ToArray();
+        floats[2] = from.Tangents!;
+        if (from.Colors is { } colors)
         {
-            var v = arrays[(int)Streams[i].Type];
-            if (v.VariantType == Variant.Type.Nil) continue;
-            if (Streams[i].Levels == 0) ints[i] = v.AsInt32Array(); else floats[i] = FloatsOf(v);
+            var c = floats[3] = new float[count * 4];
+            for (int i = 0; i < count; i++) for (int k = 0; k < 4; k++) c[i * 4 + k] = ((colors[i] >> k * 8 & 255) + 0.25f) / 255f;
         }
-        var verts = floats[0]; var rest = floats[5];
-        _points = MemoryMarshal.Cast<float, Vector3>(verts).ToArray();
-        if (rest is not null)
+        if (from.Uvs is { } uvs) floats[4] = F(uvs).ToArray();
+        _restIsVertex = from.Rest is null && from.RestW is null;
+        if (!_restIsVertex)
         {
-            _restIsVertex = true;
-            for (int v = 0; v < rest.Length / 4 && _restIsVertex; v++)
-                _restIsVertex = rest[v * 4 + 3] == 1 && rest[v * 4] == verts[v * 3] && rest[v * 4 + 1] == verts[v * 3 + 1] && rest[v * 4 + 2] == verts[v * 3 + 2];
-            if (_restIsVertex) floats[5] = null!;
+            floats[5] = BodyMesh.RestOf(from.Rest ?? from.Verts);
+            if (from.RestW is { } w) for (int i = 0; i < count; i++) floats[5][i * 4 + 3] = w[i];
         }
-        var made = new (float[] Offsets, float[] Normals)[shapes.Count];
-        for (int i = 0; i < made.Length; i++) made[i] = (FloatsOf(shapes[i][(int)Mesh.ArrayType.Vertex]), FloatsOf(shapes[i][(int)Mesh.ArrayType.Normal]));
+        floats[6] = from.Inks!;
+        ints[7] = Array.ConvertAll(from.Bones, b => (int)b);
+        floats[8] = Array.ConvertAll(from.Weights, w => (w + 0.25f) / 65535f);
+        ints[9] = from.Index;
+        _points = from.Verts;
+        var made = new (float[] Offsets, float[] Normals)[from.Shapes.Length];
+        for (int i = 0; i < made.Length; i++) { var (o, n) = from.Whole(i); made[i] = (F(o).ToArray(), F(n).ToArray()); }
         _shapes = new (StreamPack.Packed, StreamPack.Packed)[made.Length];
         var own = floats[1];
         Parallel.For(0, Streams.Length + made.Length, i =>

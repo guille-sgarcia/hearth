@@ -16,7 +16,7 @@ namespace Hearth.Hud;
 public sealed class WorkPanel
 {
     const float Width = 420, AskWidth = 360, Wrap = Width - 90;
-    static readonly (string Id, string Label)[] TABS = { ("work", "Work"), ("skills", "Skills"), ("trade", "Trade"), ("home", "Living") };
+    static readonly (string Id, string Label, string Icon)[] TABS = { ("work", "Work"), ("skills", "Skills"), ("trade", "Trade"), ("home", "Living") };
 
     readonly GameHud hud;
     public PanelContainer Root { get; }
@@ -35,18 +35,11 @@ public sealed class WorkPanel
         Root.Visible = false;
         var column = Column(8);
         Root.AddChild(column);
-        var head = Row(8);
-        var title = Text("PanelTitle", "Work and skills");
-        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        head.AddChild(title);
-        var close = Button("CloseButton", "Close", () => Toggle(false), "Close (Esc)");
-        close.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        head.AddChild(close);
-        column.AddChild(head);
+        column.AddChild(Header("briefcase", Text("PanelTitle", "Work and skills"), () => Toggle(false)));
         var strip = Row(4);
-        foreach (var (id, label) in TABS)
+        foreach (var (id, label, icon) in TABS)
         {
-            tabs[id] = Button("TopicPill", label, () => Open(id), null, toggle: true);
+            tabs[id] = Button("TopicPill", label, () => Open(id), null, toggle: true).With(icon);
             strip.AddChild(tabs[id]);
         }
         column.AddChild(strip);
@@ -102,7 +95,10 @@ public sealed class WorkPanel
         asked = key;
         if (ask == null) { Show(Ask, false); return; }
         Clear(askBody);
-        askBody.AddChild(Text("CardTitle", $"At the {ask.Place}"));
+        var top = Row(8);
+        top.AddChild(HudIcons.Tile("briefcase", 18, HudTheme.Green));
+        top.AddChild(Text("CardTitle", $"At the {ask.Place}"));
+        askBody.AddChild(top);
         askBody.AddChild(Wrapped("BodyLabel", ask.Text, AskWidth - 40));
         foreach (var (answer, which) in new[] { (ask.First, "first"), (ask.Second, "second") })
         {
@@ -134,7 +130,8 @@ public sealed class WorkPanel
         var name = Wrapped("GoalTitle", title, Wrap - 80);
         name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         head.AddChild(name);
-        var cost = Text("MetaLabel", price);
+        var cost = Text("SectionLabel", price);
+        cost.AddThemeColorOverride("font_color", HudTheme.Green);
         cost.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
         head.AddChild(cost);
         face.AddChild(head);
@@ -176,7 +173,7 @@ public sealed class WorkPanel
             Say($"At the {work.Place}, {work.Hours}");
             Say($"Post {work.Rung + 1} of {work.Rungs} · Standing: {work.Standing.ToLowerInvariant()}{(work.Today.Length > 0 ? $" · {work.Today}" : "")}", "BodyLabel");
             Say($"{work.Boss}. {work.Crew}.");
-            Head("HOW TO GO ABOUT IT");
+            Head("How to go about it");
             var ways = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             foreach (var way in Careers.WAYS)
             {
@@ -188,7 +185,7 @@ public sealed class WorkPanel
             Say(Careers.WAYS.First((way) => way.Id == work.Way).Effect);
             if (work.Raise.Length > 0)
             {
-                Head("THE NEXT POST");
+                Head("The next post");
                 Say(work.Raise, "BodyLabel");
                 foreach (var need in work.Needs)
                 {
@@ -199,16 +196,22 @@ public sealed class WorkPanel
             }
             else Say("There is no higher post here.");
             var row = Row(6);
-            if (work.Raise.Length > 0) row.AddChild(Button("MenuPill", "Ask for it", () => Send("raise"), "Ask the boss for the next post now. Asked too soon, it costs a little goodwill"));
+            if (work.Raise.Length > 0) row.AddChild(Button(work.Needs.All((need) => need.Done) ? "PrimaryButton" : "MenuPill", "Ask for it", () => Send("raise"), "Ask the boss for the next post now. Asked too soon, it costs a little goodwill"));
             row.AddChild(Button("MenuPill", "Ask for the day off", () => Send("dayoff"), "One day a week, if the boss has nothing against them"));
             body.AddChild(row);
         }
-        Head(work.Rungs > 0 ? "OTHER PLACES TAKING PEOPLE ON" : "PLACES TAKING PEOPLE ON");
+        Head(work.Rungs > 0 ? "Other places taking people on" : "Places taking people on");
         if (work.Openings.Count == 0) Say("Nobody this week.");
         foreach (var open in work.Openings)
             Offer($"{open.Title}, {open.Place}", $"{Hearth.Core.Sim.Time.FormatClock(open.Start)} to {Hearth.Core.Sim.Time.FormatClock(open.End)}. Wants {Skills.Label(open.Skill).ToLowerInvariant()}. {(open.Chance >= 0.99 ? "Sure to be taken on" : open.Chance >= 0.7 ? "Likely" : open.Chance >= 0.45 ? "An even chance" : "A long shot")}",
                 $"{open.Marks} an hour", open.Why, () => Send("apply", open.CareerId));
     }
+
+    static string Picture(string skill) => skill switch
+    {
+        "cooking" => "cooking-pot", "charisma" => "chats", "writing" => "pencil-simple", "logic" => "magnifying-glass", "handiness" => "wrench",
+        "gardening" => "plant", "music" => "music-notes", "painting" => "palette", "fitness" => "barbell", _ => "star",
+    };
 
     void FillSkills(HudWork work)
     {
@@ -218,7 +221,10 @@ public sealed class WorkPanel
             var row = Row(8);
             var words = Column(1);
             words.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            words.AddChild(Text("GoalTitle", $"{skill.Label} · {skill.Level}"));
+            var name = Row(6);
+            name.AddChild(HudIcons.Icon(Picture(skill.Id), 16, HudTheme.Green));
+            name.AddChild(Text("GoalTitle", $"{skill.Label} · {skill.Level}"));
+            words.AddChild(name);
             var bar = Make<ProgressBar>("NeedBar");
             (bar.ShowPercentage, bar.MaxValue, bar.Step, bar.Value) = (false, 1, 0.001, skill.Part);
             bar.CustomMinimumSize = new Vector2(0, 5);
@@ -240,22 +246,22 @@ public sealed class WorkPanel
 
     void FillTrade(HudWork work)
     {
-        Head("TO SELL");
+        Head("To sell");
         if (work.Stall) Say("At the market now: buyers come by themselves, at the full price.", "BodyLabel");
         if (work.Goods.Count == 0) Say("Nothing yet. Paint or write at the desk, pick herbs from a plant, carve or put up preserves at the counter.");
         else Say("Sell now to a dealer, or stand at the Saturday market on the green for the full price.");
         foreach (var good in work.Goods) Offer(good.Label, good.Note, $"Sell · {good.Marks}", "", () => Send("sell", good.Id));
-        Head("NEIGHBOURS ASKING");
+        Head("Neighbours asking");
         if (work.Repairs.Count == 0) Say("Nothing of theirs is broken today.");
         foreach (var job in work.Repairs) Offer(job.Label, job.Note, job.Taken ? "" : "Take it", job.Taken ? "Go over and mend it" : work.Skills.First((skill) => skill.Id == "handiness").Level < 1 ? "Handiness level 1 is wanted" : "", () => Send("repair", job.Id));
     }
 
     void FillHome(HudWork work)
     {
-        Head("HOW THE HOME LIVES");
+        Head("How the home lives");
         foreach (var (id, label, note, each) in new[] { ("plain", "Plain", "Food and no more. On a full purse, they feel it", 0.0), ("well", "Well", "Better food and small comforts: a lift all day", Upkeep.WELL), ("fine", "Finely", "The best of everything: a real lift all day", Upkeep.FINE) })
             Offer(label, note, each == 0 ? "No more" : $"{each * work.Heads} a day", id == work.Table ? "This is how it is now" : "", () => Send("table", id));
-        Head("WEAR");
+        Head("Wear");
         Say(work.Worn.Count == 0 ? "Nothing at home is near breaking." : $"Getting worn: {string.Join(", ", work.Worn).ToLowerInvariant()}.", "BodyLabel");
         Say("What breaks can be mended by hand at the piece, or for marks from the purse.");
     }

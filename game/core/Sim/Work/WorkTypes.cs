@@ -40,6 +40,8 @@ public sealed class WorkBook : JsObject
     public double? Asked { get; set; }
     public double? DayOff { get; set; }
     public double? Applied { get; set; }
+    /// <summary>How well they are working this minute (<see cref="Careers.EffortNow"/>), taken once a minute.</summary>
+    public double? Pace { get; set; }
     /// <summary>What has come up at work and waits for the player (<see cref="WorkMoments"/>), until which sim minute; the day of the last, and what it was.</summary>
     public string? Ask { get; set; }
     public double? AskUntil { get; set; }

@@ -59,7 +59,7 @@ public partial class Figure : Node3D
         double lap = 0;
         LastBuild.Clear();
         Prof.Spent.Clear();
-        void Mark(string stage) { double now = clock.Elapsed.TotalMilliseconds; LastBuild[stage] = Math.Round(now - lap, 1); lap = now; }
+        void Mark(string stage) { double now = clock.Elapsed.TotalMilliseconds; LastBuild[stage] = Math.Round(now - lap, 1); Prof.Trace?.Enqueue($"[{stage}]"); lap = now; }
 
         var cut = FigureCache.Take(look);
         if (cut is not null) Mark("read");
@@ -86,6 +86,7 @@ public partial class Figure : Node3D
         fig.Soles = cut.Soles;
         fig.SoleBones = cut.SoleBones;
         fig.Tier(fig.Body, cut, 0);
+        fig.Near(fig.Body, cut, 0, cut.Body);
 
         // Eyes, lashes, teeth: rigid on the head bone.
         fig.HeadAttach = new BoneAttachment3D { Name = "Head", BoneName = "head" };
@@ -136,13 +137,16 @@ public partial class Figure : Node3D
                 if (g.OnFace)
                 {
                     var at = new int[HumanMorph.MoveNames.Length];
-                    for (int i = 0; i < at.Length; i++) at[i] = mi.FindBlendShapeByName(HumanMorph.MoveNames[i]);
+                    FindMoves(mi, at);
                     fig._onFace.Add((mi, at));
                 }
                 fig.Tier(mi, cut, number);
+                fig.Near(mi, cut, number, g.Mesh);
                 number++;
             }
         fig.Swings.AddRange(cut.Swings);
+        fig._nearPath = cut.NearPath;
+        fig.Shade(cut, skin);
         cut.Settle();
         Mark("nodes");
         fig.Express(HumanMove.Jaw, RestJaw);
@@ -193,6 +197,7 @@ public partial class Figure : Node3D
     /// </summary>
     public void Only(MeshInstance3D near)
     {
+        Unshade();
         if (!_light.Remove(near, out var made)) return;
         near.VisibilityParent = new NodePath();
         foreach (var mi in made) mi.QueueFree();
@@ -319,6 +324,8 @@ public partial class Figure : Node3D
         if (live.Shape is { } key)
         {
             if (_live != null && _live.Key != key) return Edited.Rebuild;
+            if (!NearReady()) return Edited.Waiting;
+            if (NearLost) return Edited.Rebuild;
             if (_live == null) _live = LiveShape.Begin(this, key, Followers());
             if (_live.Failed) return Edited.Rebuild;
             if (!_live.Ready) return Edited.Waiting;
@@ -379,6 +386,14 @@ public partial class Figure : Node3D
     /// <summary>What sits on the face (a beard, a ring), and which of its blend shapes each move is (-1: none).</summary>
     readonly List<(MeshInstance3D Mesh, int[] At)> _onFace = new();
 
+    /// <summary>How many of the face's moves what is worn on it follows, now.</summary>
+    public int MovesWorn => _onFace.Sum(w => w.At.Count(i => i >= 0));
+
+    static void FindMoves(MeshInstance3D worn, int[] at)
+    {
+        for (int i = 0; i < at.Length; i++) at[i] = worn.FindBlendShapeByName(HumanMorph.MoveNames[i]);
+    }
+
     /// <summary>Set a face move ("jaw" opens only past the resting -0.1).</summary>
     public void Express(HumanMove move, float value)
     {
@@ -387,10 +402,10 @@ public partial class Figure : Node3D
         // (A face at rest sends nothing: each weight sent has the whole body skinned again.)
         if (MathF.Abs(v - _sent[(int)move]) < 0.002f && (v != 0 || _sent[(int)move] == 0)) return;
         _sent[(int)move] = v;
-        Body.SetBlendShapeValue((int)move, v);
+        if (Body.Mesh is not null) Body.SetBlendShapeValue((int)move, v);
         if (move is (HumanMove.Smile or HumanMove.BrowUp or HumanMove.BrowDown or HumanMove.Frown) && Body.MaterialOverride is ShaderMaterial skin)
             SkinRelief.Express(skin, Look, new SkinRelief.Pull(MathF.Max(0, _sent[(int)HumanMove.Smile]), MathF.Max(0, _sent[(int)HumanMove.BrowUp]), MathF.Max(0, _sent[(int)HumanMove.BrowDown]), MathF.Max(0, _sent[(int)HumanMove.Frown])));
-        foreach (var (worn, at) in _onFace) if (at[(int)move] >= 0) worn.SetBlendShapeValue(at[(int)move], v);
+        foreach (var (worn, at) in _onFace) if (at[(int)move] >= 0 && worn.Mesh is not null) worn.SetBlendShapeValue(at[(int)move], v);
         if (move == HumanMove.Blink) foreach (var l in Lashes) l.SetBlendShapeValue(0, v);
         float jaw = MathF.Max(0, _face[0] - RestJaw), pucker = MathF.Min(1, _face[(int)HumanMove.Pucker]);
         bool pursed = pucker > 0.6f;
@@ -424,7 +439,7 @@ public partial class Figure : Node3D
     public IEnumerable<(string Name, string Count)> Counts()
     {
         foreach (var (name, mesh) in new[] { ("body", Body.Mesh) }.Concat(_pieces.Select(p => (p.Piece.Name, p.Mesh.Mesh))))
-            yield return (name, $"{((ArrayMesh)mesh).SurfaceGetArrayIndexLen(0) / 3} triangles, {((ArrayMesh)mesh).SurfaceGetArrayLen(0)} vertices");
+            if (mesh is not null) yield return (name, $"{((ArrayMesh)mesh).SurfaceGetArrayIndexLen(0) / 3} triangles, {((ArrayMesh)mesh).SurfaceGetArrayLen(0)} vertices");
     }
 
     /// <summary>Set the hands' shapes (relaxed, or one of the baked shapes).</summary>
@@ -436,7 +451,7 @@ public partial class Figure : Node3D
         {
             var shape = (HandShape)(i % 3 + 1);
             bool on = i < 3 ? shape == left : shape == right;
-            Body.SetBlendShapeValue(HumanMorph.MoveNames.Length + i, on ? 1 : 0);
+            if (Body.Mesh is not null) Body.SetBlendShapeValue(HumanMorph.MoveNames.Length + i, on ? 1 : 0);
             if (_light.TryGetValue(Body, out var made)) foreach (var mi in made) mi.SetBlendShapeValue(i, on ? 1 : 0);
         }
     }

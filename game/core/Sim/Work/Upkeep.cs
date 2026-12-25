@@ -51,6 +51,13 @@ public static class Upkeep
         if (next != obj.Label) obj.Label = next;
     }
 
+    /// <summary>Broken pieces say so after a load, as they did before it.</summary>
+    internal static void Labels(World world)
+    {
+        if (world.Life?.Works is not { Broken.Count: > 0 }) return;
+        foreach (var obj in world.Objects) if (Broken(world, obj.Id)) Label(world, obj);
+    }
+
     internal static string Bare(SimObject obj) => obj.Label.Replace(BROKEN, "").ToLowerInvariant();
 
     /// <summary>A use wears the piece; past halfway it may give.</summary>
@@ -91,7 +98,7 @@ public static class Upkeep
     }
 
     /// <summary>How likely a mend by hand is to hold.</summary>
-    public static double MendChance(Agent agent) => Math.Clamp(0.45 + Skills.Level(agent, "handiness") * 0.15 + (agent.Life?.Mood > 15 ? 0.05 : 0), 0, 1);
+    public static double MendChance(World world, Agent agent) => Math.Clamp(0.45 + Skills.Level(agent, "handiness") * 0.15 + (Crafts.MoodNow(world, agent) > 15 ? 0.05 : 0), 0, 1);
 
     /// <summary>Hands have been laid on it (the mend or the look over is done).</summary>
     internal static void Mended(World world, Agent agent, SimObject obj, bool service)
@@ -103,7 +110,7 @@ public static class Upkeep
             return;
         }
         if (!Broken(world, obj.Id)) return;
-        var held = Life.Hash(world, agent.Id, "mend", Life.Now(world)) < MendChance(agent);
+        var held = Life.Hash(world, agent.Id, "mend", Life.Now(world)) < MendChance(world, agent);
         if (Skills.Practice(agent, "handiness", held ? 3.5 : 3)) LiveOffers.LevelUp(world, agent, "handiness");
         if (held)
         {

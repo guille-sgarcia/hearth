@@ -187,6 +187,7 @@ public partial class Studio : Node3D
         float zoom = args.TryGetValue("zoom", out var z) ? F(z) : 1;
 
         FigureMesh.NoLods = args.TryGetValue("lods", out var lods) && lods == "off";
+        FigureShade.Off = args.TryGetValue("shades", out var shades) && shades == "off";
         if (args.TryGetValue("tier", out var tier)) Figure.Shown = int.Parse(tier);
         Backdrop(args.GetValueOrDefault("light", "studio"));
         HumanAsset.Load();

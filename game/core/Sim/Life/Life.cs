@@ -134,7 +134,6 @@ public static partial class Life
             foreach (var agent in world.Agents)
             {
                 WorkStanding(world, agent);
-                Careers.Tick(world, agent);
                 Wants.Maintain(world, agent);
             }
         }
@@ -145,7 +144,12 @@ public static partial class Life
             Journal.EndDay(world, world.Clock.Day - 1);
         }
         HomeRooms.Notice(world);
-        foreach (var agent in world.Agents) Moods.Refresh(world, agent);
+        foreach (var agent in world.Agents)
+        {
+            Moods.Refresh(world, agent);
+            if (halfHour) Careers.Tick(world, agent);
+            Careers.Pace(world, agent);
+        }
         Live.Tick(world);
         Journal.Tick(world);
     }

@@ -42,14 +42,8 @@ public sealed class JournalPanel
         Root.Visible = false;
         var column = Column(10);
         Root.AddChild(column);
-        var head = Row(8);
         var title = Text("PanelTitle", "Journal");
-        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        head.AddChild(title);
-        var close = Button("CloseButton", "Close", () => Toggle(false), "Close (Esc)");
-        close.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        head.AddChild(close);
-        column.AddChild(head);
+        column.AddChild(Header("book-open-text", title, () => Toggle(false)));
         people = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         people.AddThemeConstantOverride("h_separation", 4);
         people.AddThemeConstantOverride("v_separation", 4);
@@ -65,11 +59,11 @@ public sealed class JournalPanel
         var card = Column(6);
         Recap.AddChild(card);
         var top = Row(6);
+        top.AddChild(HudIcons.Icon("moon", 20, HudTheme.Green));
         recapTitle = Text("CardTitle");
         recapTitle.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         top.AddChild(recapTitle);
-        var away = Button("NavButton", "×", Dismiss, "Put it away; it stays in the journal");
-        away.CustomMinimumSize = new Vector2(24, 24);
+        var away = IconButton("NavButton", "x", Dismiss, "Put it away; it stays in the journal");
         top.AddChild(away);
         card.AddChild(top);
         recapLines = Column(5);
@@ -79,6 +73,18 @@ public sealed class JournalPanel
         foot.AddChild(read);
         foot.AddChild(Button("MenuPill", "Journal", () => { Dismiss(); Toggle(true); }, "The days before"));
         card.AddChild(foot);
+    }
+
+    /// <summary>A line with a tick before it, or an open ring while it waits.</summary>
+    internal static HBoxContainer Marked(bool done, Label label)
+    {
+        var row = Row(8);
+        var mark = HudIcons.Icon(done ? "check-circle" : "ring", 16, done ? HudTheme.Green : HudTheme.InkA(0.45f));
+        mark.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
+        row.AddChild(mark);
+        label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        row.AddChild(label);
+        return row;
     }
 
     /// <summary>"Good cook" and why, for the person card and the life panel.</summary>
@@ -275,7 +281,9 @@ public sealed class JournalPanel
         (frame, shelf) = (size, shelfHeight);
         var w = Mathf.Min(Width, size.X - 32);
         var h = size.Y - shelf - 28;
-        Root.Size = new Vector2(w, Mathf.Min(h, 640));
+        // (A short journal is a short sheet; the days scroll once they fill it.)
+        var tall = Root.GetCombinedMinimumSize().Y - scroll.GetCombinedMinimumSize().Y + list.GetCombinedMinimumSize().Y;
+        Root.Size = new Vector2(w, Mathf.Min(Mathf.Min(h, 640), Mathf.Max(tall, 160)));
         Root.Position = new Vector2(size.X - 16 - w, size.Y - shelf - 12 - Root.Size.Y);
         var rw = Mathf.Min(RecapWidth, size.X - 32);
         Recap.Size = new Vector2(rw, 0);

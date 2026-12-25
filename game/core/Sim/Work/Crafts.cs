@@ -68,7 +68,15 @@ public static class Crafts
 
     /// <summary>How something made comes out, 0..1: the skill, the mood, and the day's luck.</summary>
     public static double Quality(World world, Agent agent, string skill) => Math.Clamp(
-        0.14 + Skills.Level(agent, skill) * 0.13 + Math.Clamp(agent.Life?.Mood ?? 0, -40, 40) / 40 * 0.1 + (Life.Hash(world, agent.Id, "craft-" + skill, Life.Now(world)) - 0.5) * 0.24, 0, 1);
+        0.14 + Skills.Level(agent, skill) * 0.13 + Math.Clamp(MoodNow(world, agent), -40, 40) / 40 * 0.1 + (Life.Hash(world, agent.Id, "craft-" + skill, Life.Now(world)) - 0.5) * 0.24, 0, 1);
+
+    /// <summary>The mood as things stand this moment, not as last taken.</summary>
+    internal static double MoodNow(World world, Agent agent)
+    {
+        if (agent.Life == null) return 0;
+        Moods.EmotionOf(Moods.Compute(world, agent), out var mood);
+        return mood;
+    }
 
     static void Learn(World world, Agent agent, string skill, double amount)
     {
