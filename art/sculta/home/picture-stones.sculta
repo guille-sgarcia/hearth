@@ -1,0 +1,11 @@
+# Original abstract: balanced stones on ochre ground, tall, in a black frame.
+_f = black(extrude2d([(-0.28, -0.40), (0.28, -0.40), (0.28, 0.40), (-0.28, 0.40)], 0, 0.030, holes=[[(-0.255, -0.375), (0.255, -0.375), (0.255, 0.375), (-0.255, 0.375)]]) | bevel(sharp, 0.004) | rot(90, 0, 0) | move(0, 0.015, 0))
+def hang(m, y) = m | rot(90, 0, 0) | move(0, y, 0)
+def pebble(x, z, rx, rz, a) = extrude2d([(x + rx * cos(k * pi / 16) * cos(a) - rz * sin(k * pi / 16) * sin(a), z + rx * cos(k * pi / 16) * sin(a) + rz * sin(k * pi / 16) * cos(a) * (1 + 0.12 * cos(k * pi / 16))) for k in range(32)], 0, 0.004)
+_g = paint(b(0.52, 0.012, 0.76, 0, 0.008, -0.38, 0.001), "print_ochre", (0.84, 0.66, 0.36), 0.9)
+_b = paint(hang(extrude2d([(-0.257, -0.377), (0.257, -0.377), (0.257, -0.24), (-0.257, -0.20)], 0, 0.004), 0.0035), "print_umber", (0.36, 0.23, 0.17), 0.9)
+_a = paint(add([hang(pebble(-0.01, -0.170, 0.150, 0.070, 0.05), 0.0020), hang(pebble(0.030, 0.155, 0.062, 0.038, -0.20), 0.0020)]), "print_slate", (0.28, 0.36, 0.40), 0.9)
+_c = paint(add([hang(pebble(0.015, -0.055, 0.112, 0.052, -0.08), 0.0005)]), "print_cream", (0.93, 0.89, 0.80), 0.9)
+_d = paint(add([hang(pebble(-0.015, 0.055, 0.090, 0.064, 0.12), -0.0010)]), "print_rust", (0.68, 0.30, 0.20), 0.9)
+_e = paint(add([hang(pebble(-0.13, 0.275, 0.040, 0.040, 0), 0.0020)]), "print_cream", (0.93, 0.89, 0.80), 0.9)
+picture = add([_f, _g, _b, _a, _c, _d, _e])

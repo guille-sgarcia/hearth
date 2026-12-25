@@ -34,7 +34,7 @@ def c(sx, sy, sz, x, y, z, w=0.002) = box(sx, sy, sz, z0=0) | bevel(all, w) | mo
 def rod(r, h, x, y, z, n=16) = cyl(r, h, segs=n, z0=0) | move(x, y, z)
 # A disc or knob along y (its flat face to the front), its back at y.
 def dial(r, t, x, y, z, n=20) = cyl(r, t, segs=n, z0=0) | bevel(sharp, 0.0015) | rot(90, 0, 0) | move(x, y, z)
-def ball(r, x, y, z, n=12) = sphere(r, segs=n, rings=8) | move(x, y, z)
+def ball(r, x, y, z, n=12) = sphere(r, segs=n, rings=n // 2) | move(x, y, z)
 def taper(r0, r1, h, x, y, z, n=14) = cone(r0, r1, h, segs=n, z0=0) | move(x, y, z)
 
 # A stuffed cushion lying flat: a rounded square that swells at its waist and crowns on top.

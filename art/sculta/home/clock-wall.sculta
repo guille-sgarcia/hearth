@@ -1,0 +1,7 @@
+# A round wall clock: walnut case, cream face, twelve marks and brass hands. Its back at +y.
+def hang(m, y) = m | rot(90, 0, 0) | move(0, y, 0)
+_c = walnut(hang(revolve([(0, 0), (0.150, 0), (0.172, 0.012), (0.176, 0.034), (0.164, 0.050), (0.150, 0.046), (0.146, 0.026), (0, 0.026)], segs=40), 0.026)) | smooth(angle=35)
+_f = paint(hang(cyl(0.1465, 0.008, segs=40, z0=0.022), 0.026), "clock_face", (0.93, 0.89, 0.80), 0.7)
+_m = black(add([hang(box(0.008 + 0.005 * w, 0.024, 0.004, z0=0) | move(0, 0.120, 0.0290) | rot(0, 0, k * 30), 0.026) for (k, w) in [(0, 1), (1, 0), (2, 0), (3, 1), (4, 0), (5, 0), (6, 1), (7, 0), (8, 0), (9, 1), (10, 0), (11, 0)]]))
+_h = brass(add([hang(box(0.010, 0.088, 0.004, z0=0) | move(0, 0.032, 0.0310) | rot(0, 0, 58), 0.026), hang(box(0.007, 0.126, 0.004, z0=0) | move(0, 0.045, 0.0330) | rot(0, 0, -62), 0.026), hang(cyl(0.012, 0.012, segs=16, z0=0.0285), 0.026)]))
+clock = add([_c, _f, _m, _h])

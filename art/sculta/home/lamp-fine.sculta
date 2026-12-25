@@ -1,0 +1,5 @@
+# Fine lamp: a brass branch on a marble foot carrying five opal globes at different heights.
+_m = marble(add([cyl(0.170, 0.045, segs=32, z0=0) | bevel(sharp, 0.010, segs=2)]))
+_p = brass(add([tube([(0, 0, 0.04), (0, 0, 1.62)], r=0.011), cyl(0.050, 0.020, segs=22, z0=0.043) | bevel(sharp, 0.005)] + [tube([(0, 0, z), (cos(a) * r * 0.55, sin(a) * r * 0.55, z + 0.015), (cos(a) * r, sin(a) * r, z + 0.075)], r=0.007) for (a, r, z) in [(0.3, 0.20, 1.12), (2.4, 0.21, 1.27), (4.4, 0.19, 1.40), (5.9, 0.15, 1.50)]] + [cyl(0.034, 0.018, segs=16, z0=0) | bevel(sharp, 0.004) | move(cos(a) * r, sin(a) * r, z + 0.070) for (a, r, z) in [(0.3, 0.20, 1.12), (2.4, 0.21, 1.27), (4.4, 0.19, 1.40), (5.9, 0.15, 1.50), (0, 0, 1.545)]] + [ball(0.018, 0, 0, z, 10) for z in [1.12, 1.27, 1.40, 1.50]]))
+_g = bulb(add([ball(g, cos(a) * r, sin(a) * r, z + 0.080 + g, 20) for (a, r, z, g) in [(0.3, 0.20, 1.12, 0.080), (2.4, 0.21, 1.27, 0.070), (4.4, 0.19, 1.40, 0.062), (5.9, 0.15, 1.50, 0.050), (0, 0, 1.555, 0.066)]])) | smooth(angle=50)
+lamp = add([_m, _p, _g])

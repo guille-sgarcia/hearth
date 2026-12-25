@@ -1,0 +1,11 @@
+# Original abstract: bands of sea under a low sun, in an oak frame. Hung at eye height, its back at +y.
+_f = oak(extrude2d([(-0.46, -0.33), (0.46, -0.33), (0.46, 0.33), (-0.46, 0.33)], 0, 0.034, holes=[[(-0.42, -0.29), (0.42, -0.29), (0.42, 0.29), (-0.42, 0.29)]]) | bevel(sharp, 0.006, segs=2) | rot(90, 0, 0) | move(0, 0.017, 0))
+_m = paint(b(0.86, 0.012, 0.60, 0, 0.008, -0.30, 0.002), "print_mount", (0.90, 0.86, 0.77), 0.9)
+def wave(z0, z1, a, p, f) = extrude2d([(-0.36 + k * 0.03, z0) for k in range(25)] + [(0.36 - k * 0.03, z1 + a * sin((0.36 - k * 0.03) * f + p)) for k in range(25)], 0, 0.003)
+def hang(m, y) = m | rot(90, 0, 0) | move(0, y, 0)
+_sky = paint(hang(extrude2d([(-0.36, -0.23), (0.36, -0.23), (0.36, 0.23), (-0.36, 0.23)], 0, 0.003), 0.0035), "print_sky", (0.93, 0.74, 0.55), 0.85)
+_sun = paint(hang(extrude2d([(0.14 + 0.085 * cos(k * pi / 16), 0.075 + 0.085 * sin(k * pi / 16)) for k in range(32)], 0, 0.003), 0.0020), "print_sun", (0.82, 0.33, 0.22), 0.85)
+_w1 = paint(hang(wave(-0.2301, 0.02, 0.022, 0.4, 11), 0.0008), "print_far_sea", (0.42, 0.60, 0.60), 0.85)
+_w2 = paint(hang(wave(-0.2302, -0.06, 0.026, 2.0, 9), -0.0004), "print_sea", (0.22, 0.42, 0.48), 0.85)
+_w3 = paint(hang(wave(-0.2303, -0.145, 0.020, 3.6, 13), -0.0016), "print_near_sea", (0.12, 0.24, 0.33), 0.85)
+picture = add([_f, _m, _sky, _sun, _w1, _w2, _w3])

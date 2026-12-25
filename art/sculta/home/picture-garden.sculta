@@ -1,0 +1,10 @@
+# Original abstract: a set of three small prints of leaf shapes in walnut frames.
+def hang(m, y) = m | rot(90, 0, 0) | move(0, y, 0)
+_f = walnut(add([hang(extrude2d([(x - 0.155, -0.205), (x + 0.155, -0.205), (x + 0.155, 0.205), (x - 0.155, 0.205)], 0, 0.028, holes=[[(x - 0.137, -0.187), (x + 0.137, -0.187), (x + 0.137, 0.187), (x - 0.137, 0.187)]]) | bevel(sharp, 0.003), 0.014) for x in [-0.36, 0, 0.36]]))
+_m = paint(add([b(0.284, 0.012, 0.384, x, 0.008, -0.192, 0.001) for x in [-0.36, 0, 0.36]]), "print_mount", (0.91, 0.88, 0.80), 0.9)
+def blade(x, z, l, w, a) = extrude2d([(x + (k / 8 * l) * cos(a) - w * sin(k * pi / 8) * sin(a), z + (k / 8 * l) * sin(a) + w * sin(k * pi / 8) * cos(a)) for k in range(9)] + [(x + ((8 - k) / 8 * l) * cos(a) + w * sin(k * pi / 8) * sin(a), z + ((8 - k) / 8 * l) * sin(a) - w * sin(k * pi / 8) * cos(a)) for k in range(1, 8)], 0, 0.003)
+_a = paint(add([hang(blade(-0.36, -0.12 + k * 0.065, 0.085, 0.017, 0.65), 0.0035) for k in range(4)] + [hang(blade(-0.36, -0.12 + k * 0.065, 0.085, 0.017, 2.49), 0.0030) for k in range(4)] + [hang(extrude2d([(-0.363, -0.150), (-0.357, -0.150), (-0.357, 0.145), (-0.363, 0.145)], 0, 0.003), 0.0022)]), "print_green", (0.27, 0.42, 0.31), 0.9)
+_c = paint(add([hang(blade(0, -0.13, 0.215, 0.030, a), 0.0036 - 0.0006 * i) for (i, a) in [(0, 0.95), (1, 1.27), (2, 1.571), (3, 1.87), (4, 2.19)]]), "print_rust", (0.70, 0.35, 0.22), 0.9)
+_d = paint(add([hang(extrude2d([(0.36 + r * cos(k * pi / 12) + dx, dz + r * sin(k * pi / 12)) for k in range(24)], 0, 0.003), y) for (dx, dz, r, y) in [(-0.035, 0.075, 0.048, 0.0035), (0.045, 0.030, 0.036, 0.0035), (-0.010, -0.015, 0.027, 0.0028)]]), "print_plum", (0.40, 0.24, 0.36), 0.9)
+_e = paint(add([hang(extrude2d([(0.36 + x0 - 0.002, -0.155), (0.36 + x0 + 0.002, -0.155), (0.36 + dx + 0.002, dz), (0.36 + dx - 0.002, dz)], 0, 0.002), 0.0036) for (x0, dx, dz) in [(-0.006, -0.035, 0.04), (0.006, 0.045, 0.0), (0.0, -0.010, -0.03)]]), "print_green", (0.27, 0.42, 0.31), 0.9)
+picture = add([_f, _m, _a, _c, _d, _e])

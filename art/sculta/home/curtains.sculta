@@ -1,0 +1,4 @@
+# A pair of full curtains on a brass pole, drawn back. They hang from the pole to just off the floor.
+_a = cloth(add([sheet([[(-0.86 + 0.43 * k / 40, 0.030 * sin(k * pi / 2.5) * f, z) for k in range(41)] for (z, f) in [(2.13, 0.8), (1.5, 1.0), (0.06, 1.15)]], t=0.005), sheet([[(0.43 + 0.43 * k / 40, 0.030 * sin(k * pi / 2.5) * f, z) for k in range(41)] for (z, f) in [(2.13, 0.8), (1.5, 1.0), (0.06, 1.15)]], t=0.005)]), "curtain", (0.60, 0.40, 0.32)) | smooth(angle=70)
+_p = brass(add([tube([(-0.95, 0, 2.165), (0.95, 0, 2.165)], r=0.014)] + [ball(0.030, s * 0.955, 0, 2.165, 14) for s in [-1, 1]] + [tube([(s * 0.90, 0, 2.165), (s * 0.90, 0.060, 2.165)], r=0.009) for s in [-1, 1]] + [torus(0.021, 0.0035, segs=12, rings=4) | rot(0, 90, 0) | move(x, 0, 2.150) for x in [-0.83, -0.73, -0.63, -0.53, -0.45, 0.45, 0.53, 0.63, 0.73, 0.83]]))
+curtains = add([_a, _p])
