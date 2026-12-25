@@ -195,7 +195,9 @@ public sealed class Field
         int sy = Nx, sz = Nx * Ny;
         var offsets = new int[8];
         for (int c = 0; c < 8; c++) offsets[c] = Corner[c, 0] + Corner[c, 1] * sy + Corner[c, 2] * sz;
-        var cellVertex = new int[Nx * Ny * Nz];
+        // (Borrowed: a grid of whole numbers is megabytes, and only the crossed cells are ever read. Every cell is written.)
+        int cells = Nx * Ny * Nz;
+        var cellVertex = System.Buffers.ArrayPool<int>.Shared.Rent(cells);
         // (Each z layer on its own core: its vertices numbered within the layer, then offset.)
         var layerPos = new List<float>[Math.Max(1, Nz - 1)];
         System.Threading.Tasks.Parallel.For(0, Nz - 1, k =>
@@ -230,7 +232,7 @@ public sealed class Field
             for (int at = (Ny - 1) * sy + k * sz, e = at + Nx; at < e; at++) cellVertex[at] = -1;
             layerPos[k] = pos;
         });
-        for (int at = (Nz - 1) * sz; at < cellVertex.Length; at++) cellVertex[at] = -1;
+        for (int at = Math.Max(0, Nz - 1) * sz; at < cells; at++) cellVertex[at] = -1;
         var first = new int[layerPos.Length + 1];
         for (int k = 0; k < Nz - 1; k++) first[k + 1] = first[k] + layerPos[k].Count / 3;
         var positions = new float[first[Math.Max(0, Nz - 1)] * 3];
@@ -275,6 +277,7 @@ public sealed class Field
             }
             layerIdx[k] = idx;
         });
+        System.Buffers.ArrayPool<int>.Shared.Return(cellVertex);
         int total = 0;
         foreach (var l in layerIdx) total += l?.Count ?? 0;
         var indices = new int[total];

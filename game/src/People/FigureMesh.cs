@@ -28,6 +28,16 @@ public sealed class FigureMesh
     public int[] Index = [];
     /// <summary>Coarser index lists over the same vertices, each with its error in body metres.</summary>
     public (float Error, int[] Index)[] Lods = [];
+    /// <summary>How far each of those is off in shape alone, in body metres (what a shadow goes by).</summary>
+    public float[] Sizes = [];
+    /// <summary>Tried already (a mesh that cannot be made coarser was tried again on every load).</summary>
+    bool _stepped;
+    /// <summary>Positions, normals and bones are all there is: what only throws a shadow.</summary>
+    public bool Bare;
+    /// <summary>Left out of the figure's shadow: something else covers for it (a beard).</summary>
+    public bool NoShade;
+    /// <summary>How far level <paramref name="i"/> is out in shape alone, where only its error is known: hair's is held three times stricter.</summary>
+    public float SizeOf(int i) => i < Sizes.Length ? Sizes[i] : Lods[i].Error / (Tangents is null ? 1 : 3);
     /// <summary>Blend shapes, only where they move a point: which, by how much, and the normal there.</summary>
     public (string Name, int[] At, Vector3[] Offsets, Vector3[] Normals)[] Shapes = [];
 
@@ -88,9 +98,11 @@ public sealed class FigureMesh
     /// </summary>
     public void MakeLods()
     {
-        if (NoLods || Lods.Length > 0 || Triangles < Few) return;
+        if (NoLods || _stepped || Lods.Length > 0 || Triangles < Few) return;
+        _stepped = true;
         using var lap = Prof.Lap("lods");
         var made = new List<(float, int[])>();
+        var sizes = new List<float>();
         float paint = Painted();
         foreach (var (size, index) in Coarser())
         {
@@ -103,8 +115,10 @@ public sealed class FigureMesh
             if (error > 0.06f) break;
             if (made.Count > 0) error = Math.Max(error, made[^1].Item1 * 1.01f);
             made.Add((error, index));
+            sizes.Add(size);
         }
         Lods = made.ToArray();
+        Sizes = sizes.ToArray();
         if (Field.Check) GD.Print($"Lods: {Verts.Length} vertices, {Triangles} triangles, paint {paint:0.00}, {string.Join(" ", made.ConvertAll(m => $"{m.Item1 * 1000:0.0}mm:{m.Item2.Length / 3}"))}; {Shapes.Length} shapes, inks {Inks is not null}, tangents {Tangents is not null}");
     }
 
@@ -280,37 +294,65 @@ public sealed class FigureMesh
     /// <param name="keep">Remember this data by the mesh (<see cref="Of"/>).</param>
     public ArrayMesh Make(bool keep = false) => Fill(new ArrayMesh { BlendShapeMode = Mesh.BlendShapeMode.Relative }, keep);
 
+    /// <summary>Set to hold every mesh laid out here against the engine's own (<c>ArrivalCheck --surfaces</c>): what differs is printed.</summary>
+    public static bool CheckSurfaces;
+
     /// <summary>The same, into an empty mesh someone already holds.</summary>
     public ArrayMesh Fill(ArrayMesh mesh, bool keep = false)
     {
         Quiet.Here();
         MakeLods();
-        using var lap = Prof.Lap("mesh upload");
-        var arrays = Arrays();
-        var shapes = new Godot.Collections.Array<Godot.Collections.Array>();
-        foreach (var (name, at, offsets, normals) in Shapes)
+        using (Prof.Lap("mesh upload"))
         {
-            mesh.AddBlendShape(name);
-            var o = new Vector3[Verts.Length]; var n = (Vector3[])Normals.Clone();
-            for (int i = 0; i < at.Length; i++) { o[at[i]] = offsets[i]; n[at[i]] = normals[i]; }
+            // (The renderer takes surfaces from any thread; the stand-in for it with no display does not.)
+            if (Headless) System.Threading.Monitor.Enter(_of);
+            try { if (!FigureSurface.Fill(mesh, this)) GD.PushError($"A figure's mesh of {Verts.Length} vertices was not taken"); }
+            finally { if (Headless) System.Threading.Monitor.Exit(_of); }
+        }
+        if (CheckSurfaces && !Bare) GD.Print($"Surface: {Verts.Length} vertices, {Lods.Length} LODs, {Shapes.Length} shapes: {(FigureSurface.Differs(this, mesh, Engines()) is { Length: > 0 } off ? off : "same as the engine's")}");
+        Tally();
+        MeshSource.Note(mesh, this);
+        if (keep) _of.AddOrUpdate(mesh, this);
+        return mesh;
+    }
+
+    /// <summary>The arrays and blend shapes as Godot takes them.</summary>
+    public (Godot.Collections.Array Arrays, Godot.Collections.Array<Godot.Collections.Array> Shapes) Plain()
+    {
+        var shapes = new Godot.Collections.Array<Godot.Collections.Array>();
+        for (int i = 0; i < Shapes.Length; i++)
+        {
+            var (o, n) = Whole(i);
             var shape = new Godot.Collections.Array();
             shape.Resize((int)Mesh.ArrayType.Max);
             shape[(int)Mesh.ArrayType.Vertex] = o;
             shape[(int)Mesh.ArrayType.Normal] = n;
             shapes.Add(shape);
         }
+        return (Arrays(), shapes);
+    }
+
+    /// <summary>A blend shape's offsets and normals at every vertex.</summary>
+    public (Vector3[] Offsets, Vector3[] Normals) Whole(int shape)
+    {
+        var (_, at, offsets, normals) = Shapes[shape];
+        var o = new Vector3[Verts.Length]; var n = (Vector3[])Normals.Clone();
+        for (int i = 0; i < at.Length; i++) { o[at[i]] = offsets[i]; n[at[i]] = normals[i]; }
+        return (o, n);
+    }
+
+    /// <summary>The mesh made the engine's own way, to hold <see cref="FigureSurface"/> against.</summary>
+    ArrayMesh Engines()
+    {
+        var mesh = new ArrayMesh { BlendShapeMode = Mesh.BlendShapeMode.Relative };
+        foreach (var shape in Shapes) mesh.AddBlendShape(shape.Name);
+        var (arrays, shapes) = Plain();
         Godot.Collections.Dictionary? lods = null;
         if (Lods.Length > 0)
         {
             lods = new();
             foreach (var (error, index) in Lods) lods[error] = index;
         }
-        // (The renderer takes surfaces from any thread; the stand-in for it with no display does not.)
-        var alone = Headless;
-        if (alone) System.Threading.Monitor.Enter(_of);
-        // On the card: hair's shaders read no rest position, and a palette weight needs no more than a colour does.
-        // (A live morph's copy of the arrays, below, still has them whole.)
-        var rest = arrays[(int)Mesh.ArrayType.Custom0];
         var format = BodyMesh.RestFormat;
         if (Tangents is not null) { arrays[(int)Mesh.ArrayType.Custom0] = default; format = 0; }
         if (Inks is not null)
@@ -321,13 +363,6 @@ public sealed class FigureMesh
             format |= (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.Rgba8Unorm << (int)Mesh.ArrayFormat.FormatCustom1Shift);
         }
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, shapes, lods, format);
-        arrays[(int)Mesh.ArrayType.Custom0] = rest;
-        if (Inks is not null) arrays[(int)Mesh.ArrayType.Custom1] = Inks;
-        Tally();
-        if (alone) System.Threading.Monitor.Exit(_of);
-        lods?.Dispose();
-        if (!MeshSource.Note(mesh, arrays, shapes)) BodyMesh.Release(arrays, shapes, null);
-        if (keep) _of.AddOrUpdate(mesh, this);
         return mesh;
     }
 
