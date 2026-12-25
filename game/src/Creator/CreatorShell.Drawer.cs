@@ -73,7 +73,7 @@ public partial class CreatorShell
         var keep = place == lastPlace ? scroll.ScrollVertical : 0;
         if (place != lastPlace) filtersOpen = false;
         lastPlace = place;
-        crumb.Text = d.Crumb.ToUpperInvariant();
+        crumb.Text = d.Crumb;
         drawerTitle.Text = d.Title;
         dice.Visible = d.Shuffle != null;
         lockBtn.Visible = d.Part != null;
@@ -141,7 +141,7 @@ public partial class CreatorShell
         }
         foreach (var g in vm.Groups)
         {
-            panel.AddChild(HudParts.Text("CrHead", g.Label.ToUpperInvariant()));
+            panel.AddChild(HudParts.Text("CrHead", g.Label));
             var row = new HFlowContainer();
             row.AddThemeConstantOverride("h_separation", 4);
             row.AddThemeConstantOverride("v_separation", 4);
@@ -175,7 +175,7 @@ public partial class CreatorShell
     static Control Head(string text, string? scope = null)
     {
         var row = HudParts.Row(8);
-        row.AddChild(HudParts.Text("CrHead", text.ToUpperInvariant()));
+        row.AddChild(HudParts.Text("CrHead", text));
         if (scope != null)
         {
             var s = HudParts.Text("CrSmall", scope);
