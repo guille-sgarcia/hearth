@@ -1,0 +1,9 @@
+# After scripts/quit.txt, with --load: the day it was quit from, whole.
+expect playing jonah
+expect purse 77
+shot menu-09-after-quit.png
+key Escape
+click hud Loadgame
+expect text Autosave
+expect text Jonah Ellison
+shot menu-10-after-quit-load.png

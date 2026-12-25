@@ -111,7 +111,7 @@ public partial class TownBoard : CanvasLayer
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.N } key && !key.CtrlPressed && !key.AltPressed)
+        if (Menu.Prefs.Is(e, "news"))
         {
             Toggle();
             GetViewport().SetInputAsHandled();

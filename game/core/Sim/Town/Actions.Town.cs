@@ -57,12 +57,45 @@ public static partial class Actions
         }
     }
 
+    /// <summary>No bed, no sofa, no chair: home, to a spot by the wall, and down (<see cref="Makeshift"/>).</summary>
+    static void LieOnFloor(World world, Agent agent)
+    {
+        const string HOME = "Home to sleep";
+        var spot = Makeshift.FloorSpot(world, agent);
+        if (spot != null && (JsMath.Hypot(spot.UseX - agent.X, spot.UseZ - agent.Z) > 1.2 || StoryOf(spot) != StoryOf(agent)))
+        {
+            if (agent.Action is { Type: "go", Next: { Type: "idle", Label: HOME } }) return;
+            Go(world, agent, spot.UseX, spot.UseZ, Followup.Idle(HOME), null, StoryOf(spot));
+            // (No way there: where they are, if that is indoors.)
+            if (Channels.EnsureChannels(agent).Posture?.Type == "go" || Layout.InsideClosedHouse(agent.X, agent.Z)?.Id != agent.HomeChunkId) return;
+        }
+        var running = Channels.EnsureChannels(agent).Posture;
+        if (running != null) Commit(world, agent, running, null);
+        Take(agent, new Action { Type = "linger", Verb = "sleep", Clip = "sleep", Remaining = 60, UntilRested = true, Label = Makeshift.FLOOR });
+        Dress.ChangeInto(world, agent, "sleep", "sleep");
+    }
+
+    static void SleepOnFloor(World world, Agent agent, Action action, double simMinutes)
+    {
+        var rest = Makeshift.Rest(action.Label)!.Value;
+        if (agent.Needs.Energy < rest) agent.Needs.Energy = Math.Min(rest, agent.Needs.Energy + Makeshift.FLOOR_ENERGY * simMinutes);
+        action.Remaining = (action.Remaining ?? 0) - simMinutes;
+        if (action.Remaining > 0 && !(action.UntilRested != false && agent.Needs.Energy >= rest)) return;
+        Remember(world, agent, "Slept on the floor", weight: 24, slant: -0.3);
+        Dress.ChangeInto(world, agent, "everyday", "wake");
+        Makeshift.Woke(world, agent, action.Label);
+        NoteFinished(agent, "sleep");
+        Commit(world, agent, action, null);
+        PromoteQueue(world, agent);
+    }
+
     /// <summary>
     /// Standing at a happening: company and fun come back, a fire warms, a market feeds a little.
     /// Now and then a person turns to someone else there and starts talking.
     /// </summary>
     static void ProgressLinger(World world, Agent agent, Action action, double simMinutes)
     {
+        if (action.Label == Makeshift.FLOOR) { SleepOnFloor(world, agent, action, simMinutes); return; }
         var item = Happenings.EventById(world, action.EventId);
         var on = item != null && item.State == "on";
         if (item != null)

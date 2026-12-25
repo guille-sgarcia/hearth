@@ -9,7 +9,8 @@ namespace Hearth.Hud;
 /// <summary>
 /// The workplace board (hud.ts paintDuty): what the place needs, who is there, and how you attend —
 /// follow the shift, step in, let them work alone, or watch — plus the shift's choices and Skip.
-/// ‹ and › page through the workplaces.
+/// ‹ and › page through the workplaces. It folds to its head by itself when nothing there waits for the player:
+/// it stands open while the shift at their own place still wants doing, or once they open it.
 /// </summary>
 public sealed class DutyPanel
 {
@@ -25,7 +26,11 @@ public sealed class DutyPanel
     public PanelContainer Root { get; }
     readonly Label title, demand, who, status;
     readonly HFlowContainer modes, choices;
-    readonly Button skip;
+    readonly Button skip, fold;
+    readonly VBoxContainer body;
+    /// <summary>What the player last chose, until the place next needs them.</summary>
+    bool? opened;
+    bool needed;
     string? pick;
     string here = "";
     string shown = "";
@@ -37,7 +42,6 @@ public sealed class DutyPanel
         this.hud = hud;
         Root = Make<PanelContainer>("Card", "Duty");
         Root.Visible = false;
-        Root.CustomMinimumSize = new Vector2(340, 0);
         var column = Column(8);
         Root.AddChild(column);
         var nav = Row(6);
@@ -47,7 +51,13 @@ public sealed class DutyPanel
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         nav.AddChild(title);
         nav.AddChild(Nav("caret-right", 1, "Next workplace"));
+        fold = IconButton("NavButton", "minus", () => { opened = !body!.Visible; if (last != null) Paint(last); hud.LayoutFixed(); }, "Fold or open the workplace");
+        fold.CustomMinimumSize = new Vector2(28, 28);
+        nav.AddChild(fold);
         column.AddChild(nav);
+        body = Column(8);
+        column.AddChild(body);
+        column = body;
         demand = Text("BodyLabel", "", wrap: true);
         who = Text("NoteLabel", "", wrap: true);
         status = Text("NoteLabel", "", wrap: true);
@@ -93,6 +103,7 @@ public sealed class DutyPanel
         var ids = last.Duties.Select((d) => d.WorkplaceId).ToList();
         var index = System.Math.Max(0, ids.IndexOf(shown));
         pick = ids[(index + step + ids.Count) % ids.Count];
+        opened = true;
         stamp = "";
         Paint(last);
     }
@@ -127,6 +138,15 @@ public sealed class DutyPanel
         var next = string.Join("|", view.WorkplaceId, view.Demand, view.Attendance, view.RoutineDone, view.Choice ?? "", view.Running, view.Open,
             string.Join(",", view.Faces.Select((f) => f.Name)), view.Laid ?? "", string.Join(",", view.Choices.Select((c) => c.Id)));
         shown = view.WorkplaceId;
+        var need = view.WorkplaceId == s.DutyHere && view.Open && !view.RoutineDone;
+        if (need && !needed) opened = null;
+        needed = need;
+        var open = opened ?? need;
+        if (open != body.Visible || stamp == "")
+        {
+            body.Visible = open;
+            fold.With(open ? "minus" : "plus");
+        }
         if (!Root.Visible) Show(Root, true, new Vector2(0, Root.Size.Y));
         if (next == stamp) return;
         stamp = next;
@@ -161,7 +181,7 @@ public sealed class DutyPanel
 
     public void Layout(Vector2 size, float shelf)
     {
-        var width = Mathf.Min(340, size.X - 32);
+        var width = Mathf.Min(body.Visible ? 340 : 230, size.X - 32);
         Root.Size = new Vector2(width, 0);
         Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
         Root.Position = new Vector2(16, size.Y - shelf - 16 - Root.Size.Y - 18);

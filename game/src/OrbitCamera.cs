@@ -55,6 +55,7 @@ public partial class OrbitCamera : Camera3D
     /// <summary>For a few seconds, frame <paramref name="at"/> (the middle of a talk): closer in, a touch lower, the background soft.</summary>
     public void Pull(Vector3 at, float seconds = 4.5f)
     {
+        if (Menu.Prefs.Now.ReducedMotion) return;
         _pullAt = at;
         _pullLeft = seconds;
     }
@@ -85,7 +86,7 @@ public partial class OrbitCamera : Camera3D
                 Yaw -= m.Relative.X * 0.006f;
                 Pitch = Mathf.Clamp(Pitch + m.Relative.Y * 0.005f, 0.12f, 1.45f);
                 break;
-            case InputEventKey { Pressed: true, Echo: false, Keycode: Key.C } k when !k.CtrlPressed && !k.AltPressed:
+            case InputEventKey when Menu.Prefs.Is(e, "orbit"):
                 Cinematic = !Cinematic;
                 GetViewport().SetInputAsHandled();
                 break;

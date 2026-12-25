@@ -184,6 +184,26 @@ public class StuckWalkTests : IDisposable
         Assert.True(hugo.Action?.Type == "linger", $"got to {hugo.X:0.00},{hugo.Z:0.00}");
     }
 
+    /// <summary>
+    /// Pushed off their line by someone passing and up against the corner of a thing, a walker slid along it a hand's breadth
+    /// in twenty minutes. Any gain at all counted as getting nearer, so no way round was looked for.
+    /// </summary>
+    [Fact]
+    public void CreepingAlongAThingIsNotGettingNearer()
+    {
+        var world = Worlds.CreateLane(5);
+        BuildLife.PublishHousehold(world);
+        SimLoop.Simulate(world, 0.05);
+        var maren = world.Agents.First((a) => a.Id == "maren");
+        foreach (var other in world.Agents.Where((a) => a != maren)) (other.X, other.Z) = (60, 0);
+        Actions.CancelAction(world, maren);
+        (maren.X, maren.Z, maren.Story) = (5.53, 1.21, 0);
+        Channels.Place(Channels.EnsureChannels(maren), new SimAction { Type = "go", Waypoints = new List<Waypoint> { new(24.1, 0.8, 0) }, Next = Followup.Idle(), Stuck = 0 });
+        Channels.Mirror(maren);
+        for (var i = 0; i < 20; i++) Actions.ProgressAction(world, maren, 0.3, 0.45);
+        Assert.True(maren.X > 8, $"got to {maren.X:0.00},{maren.Z:0.00}");
+    }
+
     static void Asleep(World world, Agent agent, string bed)
     {
         var piece = world.Objects.First((o) => o.Id == bed);
@@ -221,6 +241,21 @@ public class StuckWalkTests : IDisposable
         Assert.True(JsMath.Hypot(me.X - x, me.Z - z) < 1, $"woke at {me.X:0.00},{me.Z:0.00}");
         Assert.Null(me.Action);
         Assert.NotEqual(me.Id, world.Objects.First((o) => o.Id == "green-bench").OccupantId);
+    }
+
+    /// <summary>A walk to work cut short half way down the lane is not an arrival.</summary>
+    [Fact]
+    public void NoShiftBeginsInTheStreet()
+    {
+        var world = Worlds.CreateLane(11);
+        BuildLife.PublishHousehold(world);
+        var me = world.Agents.First((a) => a.Role == "player");
+        Actions.CancelAction(world, me);
+        (me.X, me.Z, me.Story) = (8.78, 0.86, 0);
+        Channels.Place(Channels.EnsureChannels(me), new SimAction { Type = "go", Waypoints = new List<Waypoint>(), Next = new Followup { Type = "shift", WorkplaceId = "orchard-rows" }, Stuck = 0 });
+        Channels.Mirror(me);
+        Actions.ProgressAction(world, me, 0.05, 0.1);
+        Assert.DoesNotContain(Channels.ActivitiesOf(me), (a) => a.Type is "shift" or "go");
     }
 
     /// <summary>A shift left for bed was gone on with in the bedroom: paid work nobody was at, and a body no one could get past.</summary>

@@ -66,7 +66,7 @@ public static class Rhythm
         return Math.Max(240 * (m >= 12 * 60 || m < 2 * 60 ? 1 : 0.5), until);
     }
 
-    static bool Asleep(Action? action) => action?.Type == "use" && action.Verb == "sleep";
+    static bool Asleep(Action? action) => action?.Type is "use" or "linger" && action.Verb == "sleep";
 
     public static void Tick(World world, double simMinutes)
     {
@@ -80,7 +80,7 @@ public static class Rhythm
             if (Asleep(posture))
             {
                 // A night's sleep: held to the wake time instead of ending once rested.
-                if (posture!.UntilRested != false && (posture.Clip ?? "sleep") == "sleep" && (NightHours(minute) || Upbringing.Bedtime(agent) is { } early && Family.On(world) && minute >= early - 30))
+                if (posture!.UntilRested != false && ((posture.Clip ?? "sleep") == "sleep" || Makeshift.Rest(posture.Label) != null) && (NightHours(minute) || Upbringing.Bedtime(agent) is { } early && Family.On(world) && minute >= early - 30))
                 {
                     posture.UntilRested = false;
                     posture.Remaining = Math.Max(240, UntilWake(world, agent) - HomePurse.SleepLess(world, posture.ObjectId));
@@ -140,7 +140,7 @@ public static class Rhythm
         var bestDistance = double.PositiveInfinity;
         foreach (var obj in world.Objects)
         {
-            if (obj.Kind != "bed" || obj.ChunkId != agent.HomeChunkId) continue;
+            if (obj.Kind != "bed" || obj.ChunkId != agent.HomeChunkId || obj.Unreachable == true) continue;
             if (!string.IsNullOrEmpty(obj.OccupantId) && obj.OccupantId != agent.Id) continue;
             if (ObjectActions.ReservedBy(world, obj.Id, agent.Id)) continue;
             var distance = Math.Abs(obj.UseX - agent.X) + Math.Abs(obj.UseZ - agent.Z);
@@ -164,6 +164,7 @@ public static class Rhythm
         if (!On(world) || agent.Role == "player") return;
         var minute = Wrap(world.Clock.Minute);
         OfferBed(world, agent, minute, consider);
+        if (agent.Life != null && !world.LifeOff) Makeshift.Offer(world, agent, consider);
         if (agent.Needs.Hunger > 78) return;
         var job = Commute.LaneJob(world, agent);
         var working = job != null && Town.WorkDay(job.Site.CareerId, world.Clock.Day);
