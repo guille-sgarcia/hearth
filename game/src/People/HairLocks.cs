@@ -45,6 +45,8 @@ public static class HairLocks
         public bool Free;
         /// <summary>How thinly its hairs are spread, 0 a full lock to 1 a few strays.</summary>
         public float Sparse;
+        /// <summary>Cut straight across: how much of the thinning out toward its end it is spared, 0 to 1.</summary>
+        public float Blunt;
     }
 
     /// <summary>What a style is grown over: the head's measures in head space and the surfaces to lie on.</summary>
@@ -346,7 +348,7 @@ public static class HairLocks
                     Job(p, n, g, len, layer, l =>
                     {
                         l.Width = width; l.Flat = 0.24f; l.Taper = bob ? 0.86f : 0.6f + 0.15f * l.Seed; l.Root = 0.45f; l.Point = bob ? 0.3f : 0.85f;
-                        l.Swell = bob ? 0.15f : 0.35f; l.Relief = 0.45f; l.Wave = wave; l.Sparse = layer * 0.35f;
+                        l.Swell = bob ? 0.15f : 0.35f; l.Relief = 0.45f; l.Wave = wave; l.Sparse = layer * 0.35f; l.Blunt = bob ? 0.8f : 0;
                         return Waved(l);
                     });
                 }
@@ -357,7 +359,7 @@ public static class HairLocks
                 float width = 0.0045f + R() * 0.004f, wave = style == "waves" ? 0.006f : 0.001f + R() * 0.002f;
                 Job(p, n, g, reach * (0.85f + R() * 0.2f), 0.4f + 0.6f * R(), l =>
                 {
-                    l.Width = width; l.Flat = 0.2f; l.Taper = 0.7f; l.Root = 0.6f; l.Point = 0.7f; l.Swell = 0.5f; l.Relief = 0.4f; l.Wave = wave; l.Sparse = 0.5f;
+                    l.Width = width; l.Flat = 0.2f; l.Taper = bob ? 0.86f : 0.7f; l.Root = 0.6f; l.Point = bob ? 0.3f : 0.7f; l.Swell = bob ? 0.15f : 0.5f; l.Relief = 0.4f; l.Wave = wave; l.Sparse = 0.5f; l.Blunt = bob ? 0.8f : 0;
                     return Waved(l);
                 });
             }
@@ -372,7 +374,7 @@ public static class HairLocks
                 Job(p, Gradient(h.Under, p), g, reach * (0.95f + R() * 0.12f), 0.35f + 0.65f * R(), l =>
                 {
                     l.Width = width; l.Flat = 0.22f; l.Taper = bob ? 0.86f : 0.72f; l.Root = 0.6f; l.Point = bob ? 0.3f : 0.6f;
-                    l.Swell = bob ? 0.15f : 0.4f; l.Relief = 0.4f; l.Wave = style == "waves" ? 0.006f : 0.0015f; l.Sparse = 0.25f;
+                    l.Swell = bob ? 0.15f : 0.4f; l.Relief = 0.4f; l.Wave = style == "waves" ? 0.006f : 0.0015f; l.Sparse = 0.25f; l.Blunt = bob ? 0.8f : 0;
                     return Waved(l);
                 });
             }
@@ -395,7 +397,7 @@ public static class HairLocks
                     float width = 0.005f + R() * 0.004f, layer = R();
                     Job(p, n, Fringe(h.FringeY - 0.004f - R() * 0.007f + 0.05f * p.X * p.X / h.FaceHalf), 0.16f, layer, l =>
                     {
-                        l.Width = width; l.Flat = 0.2f; l.Taper = 0.75f; l.Root = 0.6f; l.Point = 0.4f; l.Relief = 0.4f; l.Wave = 0.0008f; l.Sparse = 0.3f + 0.5f * layer;
+                        l.Width = width; l.Flat = 0.2f; l.Taper = 0.75f; l.Root = 0.6f; l.Point = 0.4f; l.Relief = 0.4f; l.Wave = 0.0008f; l.Sparse = 0.3f + 0.5f * layer; l.Blunt = 0.5f;
                         return l;
                     });
                 }
@@ -650,7 +652,7 @@ public static class HairLocks
         var parts = new Swept[locks.Count];
         // (Curls stand out from the volume and make its outline: more of them stay.)
         int one = locks.Exists(l => l.Coil is not null) ? 2 : Math.Max(2, (locks.Count + Broad - 1) / Broad);
-        Parallel.For(0, locks.Count, li => parts[li] = SweepOne(h, locks[li], li, one));
+        Parallel.For(0, locks.Count, li => parts[li] = SweepOne(h, locks[li], li, one, h.Style is "crop" or "sidepart" ? 1.5f : 3));
         var all = new Swept();
         foreach (var s in parts)
         {
@@ -663,7 +665,8 @@ public static class HairLocks
         return all;
     }
 
-    static Swept SweepOne(Head h, Lock lk, int index, int one)
+    /// <param name="most">How many times its own width a lock may be that stands in for others. (Short tufts over a volume that shows between them stay small: wide, they are flakes.)</param>
+    static Swept SweepOne(Head h, Lock lk, int index, int one, float most)
     {
         var s = new Swept();
         var pts = lk.Points;
@@ -701,7 +704,7 @@ public static class HairLocks
                 at[i] += side * (lk.Wave * Smooth(0.15f, 0.45f, v) * MathF.Sin(v * length / lk.WaveLength * MathF.Tau + lk.Phase));
             }
         bool broad = index % one == 0;
-        float grown = MathF.Min(3, 0.4f + 0.7f * one);
+        float grown = MathF.Min(most, 0.4f + 0.7f * one);
         if (lk.Coil is { } coil)
         {
             // A curl is a flat ribbon of hairs wound round the path, its face out. (A few steps a turn: it is shaded round.)
@@ -815,7 +818,7 @@ public static class HairLocks
             var side = t.Cross(up);
             float w = widthAt(v), hgt = w * lk.Flat;
             float rel = lk.Relief * (0.25f + 0.75f * Smooth(0.04f, 0.4f, v));
-            float along = i <= first ? Shown * run[i] / run[first] : Shown + (1 - Shown) * (run[i] - run[first]) / MathF.Max(1e-4f, length - run[first]);
+            float along = i <= first ? Shown * run[i] / run[first] : Shown + (1 - Shown - 0.3f * lk.Blunt) * (run[i] - run[first]) / MathF.Max(1e-4f, length - run[first]);
             for (int k = 0; k < wide; k++)
             {
                 float c = k / (wide - 1f) * 2 - 1, x = c * w;
@@ -830,6 +833,8 @@ public static class HairLocks
                 // at many angles, it follows the hair's fall as a whole as much as the lock's own way, so
                 // crossing locks do not light up in separate blocks.
                 float fan = lk.Coil is null ? lk.Mass * 0.92f * Smooth(h.ChinY + 0.02f, h.ChinY - 0.05f, p.Y) : 0;
+                // (On the sides of a short cut too: tufts brushed back over the ear shone under a high sun, and the volume between them, combed down, did not.)
+                if (h.Style is "crop" or "sidepart") fan = 0.85f * Smooth(0.17f, 0.13f, p.Y);
                 var flow = Vector3.Down.Dot(t) > 0 ? Vector3.Down : Vector3.Up;
                 s.Tangents.Add(Norm(Flatten(fan > 0 ? Norm(t.Lerp(flow, fan)) : t, nrm)));
                 s.Uvs.Add(new Vector2(lk.Seed * 3 + c * lk.Width * 40, along * 4));
