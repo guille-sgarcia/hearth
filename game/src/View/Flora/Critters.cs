@@ -134,7 +134,7 @@ public sealed partial class Critters : Node3D
     }
 
     /// <summary>A bird the size of a thrush, facing +z: a body and head turned on a lathe, a beak, a tail and two wings (red marks how far out).</summary>
-    static ArrayMesh Bird(Material material)
+    public static ArrayMesh Bird(Material material)
     {
         var at = new List<Vector3>();
         var normal = new List<Vector3>();
@@ -171,7 +171,7 @@ public sealed partial class Critters : Node3D
         return Make(at, normal, colour, null, index, material);
     }
 
-    static ArrayMesh Wings(Material material)
+    public static ArrayMesh Wings(Material material)
     {
         var at = new List<Vector3>();
         var normal = new List<Vector3>();

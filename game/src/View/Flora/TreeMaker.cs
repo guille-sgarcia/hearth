@@ -139,7 +139,7 @@ public static class TreeMaker
             for (var k = 0; k < 2; k++)
             {
                 var foot = mid.Lerp(at, 0.3f + 0.4f * k);
-                shape.Wood.Limb(new[] { foot, at + Ball(ref dice) * size * 0.9f }, (s) => Mathf.Lerp(0.009f, 0.004f, s), 3, (int)kind, Flex, phase);
+                shape.Wood.Limb(new[] { foot, at + (Ball(ref dice) * 0.6f + new Vector3(0, 0.25f, 0)) * size }, (s) => Mathf.Lerp(0.009f, 0.004f, s), 3, (int)kind, Flex, phase);
             }
 
             var shade = R(0, 1);
@@ -294,7 +294,7 @@ public static class TreeMaker
         Cards(shape.Leaves, 0.17f, 0.3f);
         Cards(shape.Mid, 0.25f, 0.42f);
         Cards(shape.Far, 0.4f, 0.62f);
-        foreach (var into in new[] { shape.Leaves, shape.Mid, shape.Far }) into.Heart(new Vector3(-half + 0.04f, 0, -deep / 2 + 0.09f), new Vector3(half - 0.04f, high - 0.09f, deep / 2 - 0.09f), HedgeKind, 0f);
+        foreach (var into in new[] { shape.Leaves, shape.Mid, shape.Far }) into.Heart(new Vector3(-half + 0.03f, 0, -deep / 2 + 0.06f), new Vector3(half - 0.03f, high - 0.06f, deep / 2 - 0.06f), HedgeKind, 0f);
         return shape;
     }
 }

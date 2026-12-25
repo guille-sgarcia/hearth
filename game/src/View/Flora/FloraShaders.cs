@@ -64,11 +64,14 @@ varying flat vec3 leaf_col;
 varying flat vec3 other_col;
 varying flat vec3 own_col;
 varying flat float gone;
+varying flat float holds;
 varying float shade;
 varying vec3 at;
 void vertex() {
 	int kind = int(UV2.x + 0.5);
-	// (Sixteen on: a far tree's trunk.)
+	// (Sixteen on: a far tree's trunk. Thirty-two on: a hedge's dark heart.)
+	bool heart = kind >= 32;
+	if (heart) kind -= 32;
 	bool trunk = kind >= 16;
 	if (trunk) kind -= 16;
 	float own = UV2.y;
@@ -84,6 +87,8 @@ void vertex() {
 	}
 	float tree = fract(root.x * 0.137 + root.z * 0.271 + COLOR.a * 0.35);
 	cell = cells[kind];
+	// (Little snow keeps on a climber: its leaves hang.)
+	holds = kind >= 10 ? 0.3 : 1.0;
 	gone = 0.0;
 	own_col = vec3(0.17, 0.125, 0.09);
 	float flower = fract(own * 7.31);
@@ -96,6 +101,7 @@ void vertex() {
 		if (fract(own * 13.7) > 0.62) gone = 1.0;
 	}
 	if (trunk) { cell = 14; gone = 0.0; own_col = bark[kind]; }
+	if (heart) { cell = 14; own_col = mix(green[kind], turned_to[kind], y.y) * 0.45; }
 	// Turning goes spray by spray, the outer and upper ones first.
 	float turn = smoothstep(0.0, 0.45, y.y * 1.45 - fract(own * 3.77) * 0.6 - (1.0 - COLOR.b) * 0.4);
 	vec3 base = green[kind] * mix(vec3(0.84, 0.90, 0.80), vec3(1.16, 1.09, 1.12), tree);
@@ -117,7 +123,7 @@ void fragment() {
 	col *= mix(0.62, 1.05, shade);
 	vec3 n = normalize(FRONT_FACING ? NORMAL : -NORMAL);
 	vec3 up = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz;
-	float lie = smoothstep(0.05, 0.75, up.y + (s.r - 0.6) * 0.8) * smoothstep(0.05, 0.6, snow) * smoothstep(0.35, 0.8, shade);
+	float lie = holds * smoothstep(0.05, 0.75, up.y + (s.r - 0.6) * 0.8) * smoothstep(0.05, 0.6, snow) * smoothstep(0.35, 0.8, shade);
 	col = mix(col, vec3(0.74, 0.79, 0.86), lie * 0.9);
 	ALBEDO = col * (1.0 - 0.18 * wet);
 	ROUGHNESS = mix(0.68, 0.38, wet);
@@ -208,7 +214,7 @@ void vertex() {
 	float d = distance(root, eye);
 	float most = thin.x * (1.0 - clamp((d - thin.y) / (thin.z - thin.y), 0.0, 1.0));
 	float grown = up_now[kind] * smoothstep(0.0, 0.12, most - rank);
-	grown *= 1.0 - 0.75 * smoothstep(0.1, 0.7, snow);
+	grown *= 1.0 - (size[kind].y > 0.5 ? 0.5 : 1.0) * smoothstep(0.1, 0.7, snow);
 	vec3 off = VERTEX - root;
 	VERTEX = root + off * vec3(size[kind].x, size[kind].y, size[kind].x) * vec3(mix(0.55, 1.0, grown), grown, mix(0.55, 1.0, grown)) * step(0.02, grown);
 	VERTEX += sway(root, height * height * 1.3, tone);

@@ -98,7 +98,7 @@ public sealed class FoliageMesh
         }
     }
 
-    /// <summary>The dark heart of a hedge or a bush: a box of its own leaves, so nothing shows through.</summary>
+    /// <summary>The dark heart of a hedge or a bush: a solid box in the dark green of deep shade, so nothing shows through.</summary>
     public void Heart(Vector3 low, Vector3 high, int kind, float sky)
     {
         var mid = (low + high) / 2;
@@ -114,9 +114,8 @@ public sealed class FoliageMesh
                 float x = i is 1 or 2 ? 1 : -1, y = i > 1 ? 1 : -1;
                 _at.Add(c + right * x * w + up * y * h);
                 _normal.Add(n);
-                // (The thick middle of a spray, where there are no gaps.)
-                _uv.Add(new Vector2(0.5f + x * 0.16f, 0.5f - y * 0.16f));
-                _own.Add(new Vector2(kind, 0.12f));
+                _uv.Add(new Vector2(0.5f + x * 0.45f, 0.5f - y * 0.45f));
+                _own.Add(new Vector2(kind + 32, 0.12f));
                 _colour.Add(new Color(0, 0, sky, 0.5f));
             }
             foreach (var k in new[] { 0, 2, 1, 0, 3, 2 }) _index.Add(first + k);

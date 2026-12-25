@@ -15,6 +15,7 @@ namespace Hearth.View.Flora;
 public sealed partial class FloraPreview : Node3D
 {
     readonly List<float> _years = new();
+    readonly List<ShaderMaterial> _clocked = new();
     FloraPalette _palette = null!;
     Atmosphere _air = null!;
     Vector3 _eye = new(0, 3f, 15.5f), _to = new(0, 1.9f, 0);
@@ -67,6 +68,16 @@ public sealed partial class FloraPreview : Node3D
             for (var i = 0; i < 12; i++)
                 beds.Add((new Vector3((int)kind * 1.05f - 4.6f + (float)dice.Range(-0.4, 0.4), 0, 7.4f + (float)dice.Range(-0.35, 0.35)), (float)dice.Range(0, 6), 1, new Color(((int)kind + 0.01f) / 16f, 0, (float)dice.Next(), 0)));
         AddChild(new MultiMeshInstance3D { Multimesh = FloraView.Many(FloraView.Cross(_palette.Flower), beds), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        // Three birds, the last in the air, and a few butterflies.
+        ShaderMaterial Made(string code) { var m = new ShaderMaterial { Shader = new Shader { Code = code } }; _clocked.Add(m); return m; }
+        var birds = new List<(Vector3, float, float, Color)>();
+        for (var i = 0; i < 3; i++) birds.Add((new Vector3(3.9f + i * 0.35f, i == 2 ? 0.35f : 0.02f, 8.6f), 0.6f + i * 1.3f, 1.2f, new Color(i == 2 ? 1 : 0, i * 0.3f, i / 3f, 0)));
+        AddChild(new MultiMeshInstance3D { Multimesh = FloraView.Many(Critters.Bird(Made(FloraShaders.Bird)), birds) });
+        var wings = Made(FloraShaders.Butterfly);
+        wings.SetShaderParameter("about", 1);
+        var flies = new List<(Vector3, float, float, Color)>();
+        for (var i = 0; i < 8; i++) flies.Add((new Vector3(3 + i * 0.3f, 0.1f, 8f), 0, 1, new Color(i / 8f, i / 8f, 0, 0)));
+        AddChild(new MultiMeshInstance3D { Multimesh = FloraView.Many(Critters.Wings(wings), flies), CustomAabb = new Aabb(new Vector3(-5, 0, 0), new Vector3(20, 5, 12)) });
         var camera = new Camera3D { Fov = 45, Position = _eye, Current = true };
         AddChild(camera);
         camera.LookAt(_to);
@@ -78,6 +89,7 @@ public sealed partial class FloraPreview : Node3D
     {
         _palette.Season(_years[_at], _snow);
         _palette.Stir(new Vector3(1.5f, 0, 0.5f), Time.GetTicksMsec() / 1000f, _eye, null);
+        foreach (var m in _clocked) m.SetShaderParameter("clock", Time.GetTicksMsec() / 1000f);
         if (_out == null || ++_frame < 10) return;
         GetViewport().GetTexture().GetImage()?.SavePng($"{_out}-{_years[_at].ToString(System.Globalization.CultureInfo.InvariantCulture)}.png");
         _frame = 0;
