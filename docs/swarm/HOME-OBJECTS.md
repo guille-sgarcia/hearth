@@ -28,13 +28,14 @@ drops to the floor where it was. `Hang` sets the height of a wall piece's middle
 | --- | --- | --- | --- |
 | Record player | radio | Listen, Dance | listen, dance |
 | Wall shelf | bookcase | Read and the bookcase's others | read |
-| Easel | easel | Paint a picture, Admire | admire, with a painting act |
+| Easel | easel | Paint a picture, Admire | craft: the painting craft, on their feet |
 | Chess table | chess | Think over a chess game | admire |
 | Telescope | telescope | Look through the telescope | admire |
 | Guitar | guitar | Play guitar | strum |
 | Exercise mat | mat | Exercise | exercise |
 
-Nothing is made or won by these: they give fun (and purpose, for exercise) as the older furnishings do.
+Painting and exercise are the crafts of the same name (`Crafts`), done here instead of at a desk or by a bed, and playing the
+guitar practises music. Chess and the telescope only give fun, as a picture does.
 
 A home chair whose front is against a table is got onto from the side. `SimObject.Front` then holds the way it faces, so the
 sitter faces the table.

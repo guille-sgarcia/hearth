@@ -131,6 +131,16 @@ public class HomeShelfTests
         Assert.Equal("table-plain", Edit.FurnitureAt(model, new Vec2(-0.4, 0))!.Id);
     }
 
+    [Fact]
+    public void AnEaselIsPaintedAtAndAGuitarTeachesMusic()
+    {
+        Assert.Contains(Crafts.EveryOffer, (o) => o.Fixture == "easel" && o.Offer.Label == Crafts.PAINT);
+        Assert.Equal("paint at easel", Acts.ForUse("craft", "easel", Crafts.PAINT).Id);
+        Assert.Equal("play guitar", Acts.ForUse("strum", "guitar", ObjectActions.GUITAR).Id);
+        var mat = new SimObject { Id = "raised-mat", Kind = "mat", Fixture = "mat" };
+        Assert.Equal(Crafts.EXERCISE, ObjectActions.OffersFor(mat).Single().Label);
+    }
+
     static (World World, BuildingSession Session) Adopted()
     {
         BuildLife.ResetPublished();

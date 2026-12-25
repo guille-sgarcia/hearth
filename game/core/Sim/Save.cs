@@ -213,6 +213,7 @@ public static class SaveFormat
         BuildLife.SettleBath(world);
         if (world.Building != null) BuildLife.SyncBuiltins(world, world.Building, loading: true);
         if (Broken(world) is { } broken) throw new InvalidDataException($"Save is damaged ({broken})");
+        Upkeep.Labels(world);
         RunNote.Restore(world);
         // (Their mood is worked out once a sim minute and not saved: worked out again now, not nought until the next.)
         foreach (var agent in world.Agents)

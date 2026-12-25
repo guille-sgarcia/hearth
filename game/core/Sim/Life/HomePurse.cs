@@ -98,10 +98,15 @@ public static class HomePurse
         double better = 0;
         foreach (var obj in world.Objects) if (obj.ChunkId == home.HomeChunkId) better += Grade(world, obj.Id);
         if (better > 0) list.Add(new("better", "Care of the better pieces", better));
-        var dues = Math.Floor(Math.Max(0, EarnedToday(world, householdId) - DUES_OVER) / DUES_SHARE);
+        var dues = Math.Floor(Dues(EarnedToday(world, householdId)) * (1 - Crafts.AccountsOff(world, householdId)));
         if (dues > 0) list.Add(new("dues", "Lane dues on good pay", dues));
+        Upkeep.Costs(world, householdId, list);
         return list;
     }
+
+    /// <summary>What the lane asks of a day's wages: a third over the first <see cref="DUES_OVER"/>, half over 72, two thirds over 120.</summary>
+    public static double Dues(double earned) =>
+        (Math.Clamp(earned, DUES_OVER, 72) - DUES_OVER) / DUES_SHARE + (Math.Clamp(earned, 72, 120) - 72) / 2 + Math.Max(0, earned - 120) * 2 / 3;
 
     /// <summary>The household's wages over the last day.</summary>
     public static double EarnedToday(World world, string householdId)
@@ -269,6 +274,7 @@ public static class HomePurse
             HadToday(world, agent.HouseholdId, "supper") ? "Once a day is plenty" : AtHome(world, agent) ? Short(supper) : "Nobody is there to eat it"));
         list.Add(new("treat", "", "A small treat", $"Something nice for {Life.First(agent)}: fun now, and a lift for the day", TREAT,
             HadToday(world, agent.HouseholdId, "treat") ? "Once a day is plenty" : Short(TREAT)));
+        list.AddRange(Upkeep.Offers(world, agent));
         return list;
     }
 
@@ -278,6 +284,7 @@ public static class HomePurse
     public static (bool Ok, string Line) Buy(World world, Agent agent, string kind, string target)
     {
         if (kind == OFFER) return Better(world, agent, target);
+        if (kind == "mend") return Upkeep.Call(world, agent, target);
         if (Extras(world, agent).FirstOrDefault((item) => item.Kind == kind) is not { } buy) return (false, "");
         if (buy.Why.Length > 0) return (false, buy.Why);
         if (!Link.SpendPurse(world, agent, buy.Marks, agent.HomeChunkId, kind)) return (false, "The purse is short");

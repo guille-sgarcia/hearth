@@ -27,6 +27,7 @@ public sealed class KeyBinds
         new("next", "People", "Play the next person", "Tab"),
         new("journal", "Pages", "Journal", "J"),
         new("family", "Pages", "Family", "F"),
+        new("work", "Pages", "Work and skills", "K"),
         new("news", "Pages", "The lane's week and news", "N"),
         new("build", "Pages", "Build mode", "B"),
         new("forward", "Camera", "Move forward", "W"),
