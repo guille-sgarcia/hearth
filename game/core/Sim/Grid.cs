@@ -244,7 +244,8 @@ public static class Grid
                 var bit = UInt128.One << (j * n + i);
                 if ((of & bit) == 0) continue;
                 var (x, z) = (c.X + (i / (n - 1.0) - 0.5) * Layout.CELL, c.Z + (j / (n - 1.0) - 0.5) * Layout.CELL);
-                if (Fits(x, z) || (n == CLOSE && (Fits(x, z - 0.02) || Fits(x, z + 0.02) || Fits(x - 0.02, z) || Fits(x + 0.02, z)))) fits |= bit;
+                // (Nothing within 2 cm of where a body 2 cm slimmer does not fit.)
+                if (Fits(x, z) || (n == CLOSE && !BodyBlocked(x, z, PINCH_RADIUS - 0.02, story) && (Fits(x, z - 0.02) || Fits(x, z + 0.02) || Fits(x - 0.02, z) || Fits(x + 0.02, z)))) fits |= bit;
             }
         }
         return fits;
