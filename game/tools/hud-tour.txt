@@ -62,3 +62,12 @@ menu-720big-saving 1280x720 --fit --menu=settings:game --scale=1.5 --text=1.3
 menu-720first 1280x720 --fit --menu=title --no-saves
 720text 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --text=1.3 --needs
 1440p 2560x1440 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --text=1.3 --open=card --needs
+720work 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --work --open=work --needs
+720skills 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --work --open=work --tab=skills --needs
+720trade 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --work --open=work --tab=trade --needs
+720living 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --work --open=work --tab=home --needs
+720workask 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --work=ask --needs
+768work 1024x768 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --work --open=work --needs
+768workask 1024x768 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --work=ask --needs
+720workbig 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --scale=1.3 --work --open=work --tab=skills --needs
+1080work 1920x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --work --open=work --needs

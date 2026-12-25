@@ -89,6 +89,9 @@ public sealed class AgentLife : JsObject
     /// <summary>What the sim keeps beside them, noted as a save is written and put back as it is read (<see cref="RunNote"/>); null otherwise.</summary>
     public RunNote? Run { get; set; }
 
+    /// <summary>Their working life: the boss, the crew, how the days go (core/Sim/Work). Null until a job is held in a game with costs.</summary>
+    public WorkBook? Work { get; set; }
+
     // Families (core/Sim/Family), optional too.
     /// <summary>Carrying a baby since this sim minute.</summary>
     public double? Expecting { get; set; }
@@ -177,6 +180,8 @@ public sealed class LifeState : JsObject
     public OrderedMap<double>? Glances { get; set; }
     /// <summary>The household journal (core/Sim/Life/Journal). Null until something happens.</summary>
     public JournalState? Journal { get; set; }
+    /// <summary>What is worn or broken at home, what has been made, and what neighbours have asked for (core/Sim/Work). Null until there is some.</summary>
+    public WorksState? Works { get; set; }
     /// <summary>The families: the tree, little ones, those on the way (core/Sim/Family). Null until the lane's first life tick.</summary>
     public FamilyState? Family { get; set; }
 }

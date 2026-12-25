@@ -380,7 +380,7 @@ public static class Duties
             var site = Workplaces.WorkSiteById(post.WorkplaceId);
             var wage = site != null ? Workplaces.WageOf(site) : 0;
             if (wage <= 0) continue;
-            var holderId = LaneJobs.LANE_JOBS.FirstOrDefault((job) => job.WorkplaceId == post.WorkplaceId)?.CharacterId;
+            var holderId = Careers.HolderOf(world, post.WorkplaceId);
             var holder = world.Agents.FirstOrDefault((agent) => agent.Id == holderId);
             if (holder == null) continue;
             post.Banked += simMinutes;

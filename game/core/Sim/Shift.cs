@@ -88,6 +88,7 @@ public static class Shift
         var close = window?.Close ?? career.ShiftEndSeconds / 60;
         var worked = MinutesInShift(now - simMinutes, simMinutes, open, close);
         action.Banked = (action.Banked ?? 0) + worked * ECONOMY_SECONDS_PER_SIM_MINUTE;
+        Careers.Worked(world, agent, career.Id, worked);
         double paid = 0;
         while (action.Banked + 1e-2 >= step.BlockSimSeconds)
         {
@@ -101,7 +102,7 @@ public static class Shift
     }
 
     static bool PaidWhileRunning(World world, string agentId) =>
-        (world.ShiftRun?.Contains(agentId) ?? false) && LaneJobs.LANE_JOBS.Any((job) => job.CharacterId == agentId);
+        (world.ShiftRun?.Contains(agentId) ?? false) && Careers.JobNow(world, agentId) != null;
 
     /// <summary>`world`, when given, lets the person change for the shift.</summary>
     public static void BeginShift(Agent agent, string workplaceId, World? world = null)
@@ -111,6 +112,7 @@ public static class Shift
         Channels.Mirror(agent);
         if (world != null) Dress.Redress(world, agent);
         if (site == null) return;
+        if (world != null) { WorkWear.PutOn(world, agent, site); Careers.Beside(world, agent, site); }
         agent.Yaw = Math.Atan2(site.FocusX - agent.X, site.FocusZ - agent.Z);
     }
 }
@@ -140,7 +142,7 @@ public static class Jobs
         foreach (var agent in world.Agents)
         {
             if (!LettingShiftRun(world, agent.Id)) continue;
-            var job = JobFor(agent.Id);
+            var job = Careers.JobNow(world, agent.Id);
             var site = job != null ? Workplaces.WorkSiteById(job.WorkplaceId) : null;
             var career = Catalog.CAREERS.FirstOrDefault((item) => item.Id == job?.CareerId);
             var step = Life.PaidStep(world, agent.Id, career);
@@ -153,6 +155,7 @@ public static class Jobs
             }
             if (worked <= 0) continue;
             var banked = (world.ShiftBank.TryGetValue(agent.Id, out var held) ? held : 0) + worked * Shift.ECONOMY_SECONDS_PER_SIM_MINUTE;
+            Careers.Worked(world, agent, career.Id, worked);
             double paid = 0;
             while (banked + 1e-2 >= step.BlockSimSeconds)
             {

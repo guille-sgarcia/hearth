@@ -64,6 +64,7 @@ public static class LifeSave
         else if (life.Chased is double many && many > Live.CHASE_TRIES) life.Chased = Live.CHASE_TRIES;
         if (life.Worked is double worked && !double.IsFinite(worked)) life.Worked = null;
         LifeGoals.Clean(life);
+        Careers.Clean(life);
         FamilySave.CleanAgent(agent, life);
         if (life.Used != null)
         {
@@ -110,6 +111,7 @@ public static class LifeSave
         state.Minute = Finite(state.Minute, -1);
         Guide.Clean(state);
         HomePurse.Clean(state, homes);
+        WorksSave.Clean(world, state, ids, homes);
         if (state.Renovations != null)
         {
             // (A house whose people moved out keeps its news: they are still told of it by whoever lives there next.)

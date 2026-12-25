@@ -103,11 +103,14 @@ public sealed class ScriptedPlayer
         }
         if (needs.Fun < 25 && (OnFixture("watch", "television") || OnFixture("listen", "stereo", "radio") || OnFixture("read", "bookcase"))) return;
         if (night) { OnFixture("sleep", "bed"); return; }
+        if (Evening?.Invoke(me) == true) return;
         if (Pursue(me, minute)) GoalActions += 1;
     }
 
     /// <summary>Buys what it can as soon as it can (else it only saves, for the house and after).</summary>
     public bool Spends;
+    /// <summary>What else to do with a free hour, before the goal; false: nothing.</summary>
+    public Func<Agent, bool>? Evening;
     public List<string> Bought = new();
 
     void Spend(Agent me, double fun, double purse)

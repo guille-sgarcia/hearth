@@ -5,23 +5,28 @@ using System.Linq;
 namespace Hearth.Core.Sim;
 
 /// <summary>
-/// Skills that grow with use (Live mode): cooking, charisma, writing and logic. They live in the agent's
+/// Skills that grow with use (Live mode): cooking, talking, writing, logic, handiness, gardening, music, painting and fitness. They live in the agent's
 /// existing <see cref="Agent.Skills"/> list beside the reading-room's page skill, with <c>Part = "life"</c>
 /// and <see cref="Skill.Tick"/> as points 0..100 (a level each 20). Unlike the page skill they do not fade.
 /// </summary>
 public static class Skills
 {
     public const string PART = "life";
-    public static readonly string[] IDS = { "cooking", "charisma", "writing", "logic" };
+    public static readonly string[] IDS = { "cooking", "charisma", "writing", "logic", "handiness", "gardening", "music", "painting", "fitness" };
 
     public static bool Known(string id) => Array.IndexOf(IDS, id) >= 0;
 
     public static string Label(string id) => id switch
     {
         "cooking" => "Cooking",
-        "charisma" => "Charisma",
+        "charisma" => "Talking",
         "writing" => "Writing",
         "logic" => "Logic",
+        "handiness" => "Handiness",
+        "gardening" => "Gardening",
+        "music" => "Music",
+        "painting" => "Painting",
+        "fitness" => "Fitness",
         _ => id,
     };
 

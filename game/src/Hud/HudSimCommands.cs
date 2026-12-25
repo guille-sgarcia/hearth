@@ -34,6 +34,9 @@ public static class HudSimCommands
                 if (line.Length > 0) notice?.Invoke(line);
                 break;
             }
+            case HudCommand.Work asked when Find(asked.AgentId) is { } worker:
+                if (WorkCapture.Apply(world, worker, asked.What, asked.Target) is { Length: > 0 } said) notice?.Invoke(said);
+                break;
             case HudCommand.Use use when Find(use.AgentId) is { } agent:
                 var used = Actions.QueueUse(world, agent, use.ObjectId, use.ActionId);
                 if (!used.Ok && used.Reason != null) notice?.Invoke(used.Reason);

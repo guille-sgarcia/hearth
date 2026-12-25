@@ -181,4 +181,6 @@ public sealed record HudState
     public HudJournal? Journal { get; init; }
     /// <summary>The household's family and the lane's tree; null where families are off.</summary>
     public HudFamily? Family { get; init; }
+    /// <summary>The played person's work, skills and trade; null where homes have no costs.</summary>
+    public HudWork? Work { get; init; }
 }

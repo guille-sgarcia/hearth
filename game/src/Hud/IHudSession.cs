@@ -103,6 +103,8 @@ public abstract record HudCommand(string Kind)
     public sealed record NameChild(string ChildId, string Name) : HudCommand("nameChild");
     /// <summary>How long a life is: "short", "normal", "long" or "off".</summary>
     public sealed record Span(string Length) : HudCommand("span");
+    /// <summary>Anything of the work panel's (WorkCapture.Apply): an answer at work, a way to go about it, a sale, a lesson.</summary>
+    public sealed record Work(string AgentId, string What, string Target) : HudCommand("work");
     /// <summary>Send someone young off to school.</summary>
     public sealed record ToSchool(string AgentId) : HudCommand("toSchool");
 }
