@@ -6,6 +6,15 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Title screen, saves, settings; nobody stuck (`game/`), 25 Dec 2026
+
+- **Menus** (`src/Menu`, `core/Menu`, notes in `docs/swarm/INTERFACE.md`): title screen, new game by household and person, named saves with pictures, quick save (F5/F9), three autosaves, settings kept between runs, any key rebound. Writes go to a temporary file first; a damaged save is listed as damaged.
+- **Shelf:** all seven needs; the work card folds until the player's own shift wants something.
+- **Walks:** 20 of 20 soak seeds clean over 28 days (17 before). `Headway` lets an errand go after 15 minutes without headway, moves nobody, and logs each use: 23 in the 20 runs, five of them from one placed sink in Ash House that leaves a gap the route grid takes and a body does not.
+- **No bed:** sofa, else chair, else floor (`Makeshift`), with less rest and a line in the mood.
+- **Also fixed:** invited guests turned away, the player's list stopping after a ride home, a crash on a damaged save.
+- **Open:** sleeping in a chair or on the floor has not been seen on screen; gamepad, "Make them my own" into the creator, full screen and edge panning not tried in play; every new game is the same lane; autosaves of different games share three slots; that sink in Ash House.
+
 ## Interface restyle (`game/`), 24 Dec 2026
 
 - The shelf is a dark evening strip with lamp amber for what is on. What opens over the street is clear paper with green for what is chosen, and at most one filled button a panel.
