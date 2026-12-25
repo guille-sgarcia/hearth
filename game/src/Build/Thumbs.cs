@@ -86,7 +86,8 @@ public partial class Thumbs : Node
         {
             if (--_wait > 0) return;
             var image = _port.GetTexture().GetImage();
-            Texture2D? texture = image != null && !image.IsEmpty() ? ImageTexture.CreateFromImage(image) : null;
+            // (No picture to read, as with no screen: the piece is still there to choose, so its card stays, blank.)
+            Texture2D texture = image != null && !image.IsEmpty() ? ImageTexture.CreateFromImage(image) : new PlaceholderTexture2D { Size = new Vector2(Width, Height) };
             Cache[now.Card.Id] = texture;
             _port.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
             Clear();

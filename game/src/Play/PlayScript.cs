@@ -588,7 +588,7 @@ public partial class PlayScript : Node
             {
                 var ask = arg.Split(' ');
                 var here = _build.Build.Active
-                    ? _build.Build.Session.Model.Furniture.Count((piece) => piece.Builtin == null && piece.Kind == ask[0])
+                    ? _build.Build.Session.Model.Furniture.Count((piece) => piece.Builtin == null && (piece.Kind == ask[0] || Hearth.Core.Building.Catalog.EntryOf(piece)?.Use == ask[0]))
                     : _session.Snapshot.Objects.Count((o) => o.Id.StartsWith("raised-", StringComparison.Ordinal) && (o.Kind == ask[0] || o.Fixture == ask[0]));
                 if (here == (ask.Length > 1 ? (int)Num(ask[1]) : 1)) return null;
                 var shown = string.Join("; ", Controls(GetTree().Root).Where((c) => c.Name == "Toasts").SelectMany(Controls).OfType<Label>().Select((l) => l.Text));

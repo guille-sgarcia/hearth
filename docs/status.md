@@ -6,6 +6,13 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Plants and furniture (25 Dec 2026)
+
+- **Plants:** six species of tree with branches, leaves, blossom, autumn colour and bare winter crowns; clipped hedges, bushes, flower beds, ivy and roses on eleven walls; birds, butterflies, fireflies and falling leaves. The street view on High gains 30k triangles and 19 draws and loses 34k shadow triangles. `--flora=off` leaves them out. Notes: `docs/swarm/PLANTS.md`.
+- **Furniture:** 62 Sculta models: eleven everyday kinds, each plain, good and fine, 27 pieces for decor, hobbies and the garden, and the rail round Ash House's stair hole. `npm run model:home` rebuilds them. Notes: `docs/swarm/HOME-OBJECTS.md`.
+- **Checked:** 1,261 tests, and the build and first-hour play scripts.
+- **Open:** frame time with the plants on a real graphics card; trees jump between near and far versions; nobody has been watched using the new pieces; lamp shades glow when off; pieces bettered from the purse keep their old look.
+
 ## Short hair (`game/`), 25 Dec 2026
 
 - **Crop, buzz, side part:** no more scalloped edge round the temple and ear in high sun; triangles within 10% of before. **Bob:** a straight, blunt end.

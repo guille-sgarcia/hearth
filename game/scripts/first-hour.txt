@@ -36,14 +36,14 @@ given purse 300
 click hud Build
 expect build on
 click hud Pieces
-click hud Bed
+click hud Plain bed
 see 7.25,8.5
 click ground 7,5.5
 expect built bed 1
 shot script-32-built.png
 click hud Done
 expect build off
-expect piece raised-bed
+expect piece raised-prop
 expect not purse 300
 
 # Sleep in it.
@@ -51,10 +51,10 @@ given hour 22
 given need mira energy 12
 given at mira 8.5,8.5
 see 7.25,8.5,0.6,1.0,9
-click object raised-bed
+click object raised-prop
 expect card bed
 click hud ActionCard/sleep
-expect doing mira raised-bed
+expect doing mira raised-prop
 shot script-33-asleep.png
 
 # Save, spoil it, load.
@@ -64,6 +64,6 @@ given purse 7
 expect purse 7
 key F9
 expect not purse 7
-expect piece raised-bed
-expect doing mira raised-bed
+expect piece raised-prop
+expect doing mira raised-prop
 shot script-34-loaded.png

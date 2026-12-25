@@ -7,7 +7,7 @@ expect purse 400
 click hud Build
 expect build on
 click hud Pieces
-click hud Bed
+click hud Plain bed
 click ground 7,5.5
 expect built bed 1
 shot script-20-bed.png
@@ -19,7 +19,7 @@ click hud Done
 expect build off
 expect built bed 1
 expect not purse 400
-expect piece raised-bed
+expect piece raised-prop
 
 # Cancel: nothing kept, nothing paid.
 given purse 400
@@ -27,7 +27,7 @@ expect purse 400
 click hud Build
 expect build on
 click hud Pieces
-click hud Bed
+click hud Plain bed
 click ground 11,5.5
 expect built bed 2
 click hud Cancel
