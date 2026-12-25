@@ -41,12 +41,12 @@ public sealed class DutyPanel
         var column = Column(8);
         Root.AddChild(column);
         var nav = Row(6);
-        nav.AddChild(Nav("‹", -1, "Previous workplace"));
+        nav.AddChild(Nav("caret-left", -1, "Previous workplace"));
         title = Text("CardTitle");
         title.HorizontalAlignment = HorizontalAlignment.Center;
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         nav.AddChild(title);
-        nav.AddChild(Nav("›", 1, "Next workplace"));
+        nav.AddChild(Nav("caret-right", 1, "Next workplace"));
         column.AddChild(nav);
         demand = Text("BodyLabel", "", wrap: true);
         who = Text("NoteLabel", "", wrap: true);
@@ -76,7 +76,7 @@ public sealed class DutyPanel
 
     Button Nav(string glyph, int step, string tip)
     {
-        var button = Button("NavButton", glyph, () => Page(step), tip);
+        var button = IconButton("NavButton", glyph, () => Page(step), tip);
         button.CustomMinimumSize = new Vector2(28, 28);
         return button;
     }

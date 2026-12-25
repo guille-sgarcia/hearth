@@ -41,16 +41,16 @@ public sealed class AsideColumn
         var column = Column(5);
         guide.AddChild(column);
         var head = Row(6);
+        head.AddChild(HudIcons.Icon("sun", 22, HudTheme.Coin.Darkened(0.12f)));
         var title = Text("CardTitle", "First day");
         head.AddChild(title);
         count = Text("FaintLabel");
         count.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         count.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         head.AddChild(count);
-        fold = Button("NavButton", "−", () => { folded = !folded; guideStamp = ""; if (hud.State != null) Paint(hud.State); }, "Fold or open");
-        fold.CustomMinimumSize = new Vector2(24, 24);
+        fold = IconButton("NavButton", "minus", () => { folded = !folded; guideStamp = ""; if (hud.State != null) Paint(hud.State); }, "Fold or open");
         head.AddChild(fold);
-        var skip = Button("CloseButton", "Skip", () => hud.Post(new HudCommand.EndGuide()), "Put this away for good");
+        var skip = Button("PillButton", "Skip", () => hud.Post(new HudCommand.EndGuide()), "Put this away for good");
         skip.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         head.AddChild(skip);
         column.AddChild(head);
@@ -82,14 +82,17 @@ public sealed class AsideColumn
         foreach (var alert in live)
         {
             var row = Row(4);
-            var go = Button("AlertPill", alert.Text, () => Go(alert.Id), "Go there");
+            var go = Button("AlertPill", alert.Text, () => Go(alert.Id), "Go there").With(alert.Id == "rent" ? "coins" : alert.Id.StartsWith("guest:") ? "door-open" : alert.Urgent ? "warning" : "bell");
             go.Alignment = HorizontalAlignment.Left;
             go.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             go.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             go.FocusMode = Control.FocusModeEnum.None;
+            go.AddThemeConstantOverride("icon_max_width", 20);
+            go.AddThemeConstantOverride("h_separation", 9);
+            go.AddThemeColorOverride("icon_normal_color", alert.Urgent ? HudTheme.Low : HudTheme.Green);
             if (alert.Urgent) go.AddThemeColorOverride("font_color", HudTheme.RentRed);
             var id = alert.Id;
-            var close = Button("AlertPill", "×", () => { put.Add(id); alertStamp = "-"; if (hud.State != null) PaintAlerts(hud.State); }, "Put it away");
+            var close = IconButton("AlertPill", "x", () => { put.Add(id); alertStamp = "-"; if (hud.State != null) PaintAlerts(hud.State); }, "Put it away");
             close.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             close.FocusMode = Control.FocusModeEnum.None;
             row.AddChild(go);
@@ -124,7 +127,7 @@ public sealed class AsideColumn
         guide.Visible = true;
         if (stamp == guideStamp) return;
         guideStamp = stamp;
-        fold.Text = folded ? "+" : "−";
+        fold.With(folded ? "plus" : "minus");
         count.Text = $"{view.Steps.Count((step) => step.Done)} of {view.Steps.Count}";
         Clear(steps);
         var next = view.Steps.FirstOrDefault((step) => !step.Done).Step?.Id;
@@ -133,15 +136,18 @@ public sealed class AsideColumn
         foreach (var (step, done) in view.Steps)
         {
             var line = Column(0);
-            var label = Text("BodyLabel", (done ? "✓ " : "○ ") + step.Title);
+            var label = Text("BodyLabel", step.Title);
             if (done) label.AddThemeColorOverride("font_color", HudTheme.InkA(0.45f));
-            line.AddChild(label);
+            line.AddChild(JournalPanel.Marked(done, label));
             // How, for the next one; the rest keep theirs in the tooltip.
             if (step.Id == next)
             {
                 var how = Text("NoteLabel", step.How, wrap: true);
-                how.CustomMinimumSize = new Vector2(Width - 28, 0);
-                line.AddChild(how);
+                how.CustomMinimumSize = new Vector2(Width - 56, 0);
+                var inset = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+                inset.AddThemeConstantOverride("margin_left", 24);
+                inset.AddChild(how);
+                line.AddChild(inset);
             }
             else if (!done)
             {

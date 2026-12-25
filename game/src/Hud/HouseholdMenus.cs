@@ -94,7 +94,7 @@ public sealed class HouseholdMenus
                 TogglePeople(false);
                 hud.Post(new HudCommand.MakeOver(id));
             });
-            look.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+            look.With("t-shirt").SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
             section.AddChild(look);
             var into = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
             into.AddThemeConstantOverride("h_separation", 4);
@@ -127,7 +127,7 @@ public sealed class HouseholdMenus
                 if (!home.Played) hud.Post(new HudCommand.SwitchHome(id));
             }, home.Played ? "You play this household" : $"Play {home.Name}", toggle: true);
             button.SetPressedNoSignal(home.Played);
-            button.Alignment = HorizontalAlignment.Left;
+            button.With("house-line").Alignment = HorizontalAlignment.Left;
             homesList.AddChild(button);
         }
     }

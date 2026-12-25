@@ -5,14 +5,14 @@ using Hearth.Hud;
 namespace Hearth.Creator;
 
 /// <summary>
-/// The creator's look: the HUD theme (res://ui/hearth.theme, cream and ink, Outfit and Fraunces)
+/// The creator's look: the HUD theme (res://ui/hearth.theme, paper and ink, Outfit and Bricolage Grotesque)
 /// plus the creator's own kinds (creator.css: the bar, rail, drawer, tiles, swatches, strip).
 /// The HUD's files are left alone; the creator duplicates the theme and adds to the copy.
 /// </summary>
 public static class CreatorStyle
 {
     public static readonly Color Ink = HudTheme.Ink, InkDeep = HudTheme.InkDeep, Cream = HudTheme.Cream, Green = HudTheme.Green;
-    public static readonly Color Paper = new(1f, 250 / 255f, 244 / 255f);
+    public static readonly Color Paper = HudTheme.Paper;
     public static readonly Color Warn = HudTheme.Low;
     public static Color InkA(float a) => HudTheme.InkA(a);
 
@@ -25,46 +25,46 @@ public static class CreatorStyle
         var text = HudTheme.Face(false, 380);
         var mid = HudTheme.Face(false, 560);
         var bold = HudTheme.Face(false, 650);
-        var serif = HudTheme.Face(true, 560);
+        var serif = HudTheme.Face(true, 700);
 
         Label(t, "CrTitle", serif, 22, InkDeep);
-        Label(t, "CrCrumb", bold, 11, InkA(0.5f));
+        Label(t, "CrCrumb", bold, 11, InkA(0.62f));
         Label(t, "CrHead", bold, 12, InkA(0.72f));
         Label(t, "CrNote", text, 12, InkA(0.7f));
         Label(t, "CrWarn", mid, 12, HudTheme.RentRed);
-        Label(t, "CrSmall", text, 11, InkA(0.62f));
+        Label(t, "CrSmall", text, 12, InkA(0.7f));
         Label(t, "CrValue", mid, 13, Ink);
         Label(t, "CrStrong", serif, 16, Ink);
         Label(t, "CrHint", mid, 13, Cream);
         Label(t, "CrRail", mid, 11, Ink);
-        Label(t, "CrKey", bold, 9, InkA(0.45f));
+        Label(t, "CrKey", bold, 10, InkA(0.6f));
 
         Panel(t, "CrBar", Shadowed(Box(new Color(Paper, 0.96f), 0, 16, 10, InkA(0.07f), 0), 0.10f, 14, 3));
         Panel(t, "CrRailPanel", Shadowed(Box(new Color(Paper, 0.94f), 18, 8, 10, InkA(0.07f), 1), 0.12f, 16, 6));
-        Panel(t, "CrDrawer", Shadowed(Box(new Color(250 / 255f, 245 / 255f, 237 / 255f, 0.97f), 18, 0, 0, InkA(0.07f), 1), 0.16f, 22, 8));
+        Panel(t, "CrDrawer", Shadowed(Box(new Color(Paper, 0.97f), 18, 0, 0, InkA(0.07f), 1), 0.16f, 22, 8));
         Panel(t, "CrStrip", Shadowed(Box(new Color(Paper, 0.95f), 18, 14, 8, InkA(0.07f), 1), 0.12f, 16, 6));
         Panel(t, "CrGlass", Box(new Color(Paper, 0.78f), 999, 4, 4, InkA(0.08f), 1));
-        Panel(t, "CrMenu", Shadowed(Box(new Color(250 / 255f, 246 / 255f, 240 / 255f, 0.99f), 14, 14, 12, InkA(0.08f), 1), 0.2f, 20, 8));
-        Panel(t, "CrDialog", Shadowed(Box(new Color(250 / 255f, 245 / 255f, 237 / 255f, 1f), 18, 22, 18), 0.3f, 30, 12));
-        Panel(t, "CrHintPanel", Box(new Color(28 / 255f, 22 / 255f, 18 / 255f, 0.78f), 12, 14, 8));
+        Panel(t, "CrMenu", Shadowed(Box(new Color(Paper, 0.99f), 14, 14, 12, InkA(0.08f), 1), 0.2f, 20, 8));
+        Panel(t, "CrDialog", Shadowed(Box(new Color(Paper, 1f), 18, 22, 18), 0.3f, 30, 12));
+        Panel(t, "CrHintPanel", Box(new Color(14 / 255f, 24 / 255f, 32 / 255f, 0.78f), 12, 14, 8));
         Panel(t, "CrRow", Box(new Color(1, 1, 1, 0.55f), 12, 10, 8, InkA(0.08f), 1));
         Panel(t, "CrSection", Box(Colors.Transparent, 0, 18, 6));
 
         var clear = Colors.Transparent;
-        ButtonKind(t, "CrTab", mid, 13, 999, 12, 6, clear, InkA(0.07f), Ink, InkA(0.7f), Ink, Cream);
-        ButtonKind(t, "CrSeg", mid, 12, 999, 11, 5, clear, InkA(0.06f), Paper, InkA(0.7f), Ink, Ink, null, InkA(0.14f), 0.1f);
+        ButtonKind(t, "CrTab", mid, 13, 8, 12, 6, clear, InkA(0.07f), Ink, InkA(0.7f), Ink, Cream);
+        ButtonKind(t, "CrSeg", mid, 12, 7, 11, 5, clear, InkA(0.06f), Paper, InkA(0.7f), Ink, Ink, null, InkA(0.14f), 0.1f);
         ButtonKind(t, "CrZone", mid, 12, 14, 6, 8, clear, InkA(0.06f), Green, Ink, Ink, Cream);
         ButtonKind(t, "CrTile", mid, 12, 12, 8, 8, new Color(1, 1, 1, 0.62f), Colors.White, new Color(Green, 0.1f), Ink, Ink, InkDeep,
             InkA(0.1f), Green, 0, 2);
-        ButtonKind(t, "CrPrimary", bold, 13, 999, 16, 7, Green, Green.Lightened(0.1f), Green.Darkened(0.15f), Cream, Cream, Cream, null, null, 0.16f);
-        ButtonKind(t, "CrQuiet", mid, 13, 999, 12, 6, clear, InkA(0.07f), InkA(0.12f), Ink, Ink, Ink);
-        ButtonKind(t, "CrSoft", mid, 12, 999, 11, 5, new Color(1, 1, 1, 0.55f), Colors.White, Ink, Ink, Ink, Cream, InkA(0.14f));
+        ButtonKind(t, "CrPrimary", bold, 13, 8, 16, 7, Green, Green.Lightened(0.1f), Green.Darkened(0.15f), Cream, Cream, Cream, null, null, 0.16f);
+        ButtonKind(t, "CrQuiet", mid, 13, 8, 12, 6, clear, InkA(0.07f), InkA(0.12f), Ink, Ink, Ink);
+        ButtonKind(t, "CrSoft", mid, 12, 8, 11, 5, new Color(1, 1, 1, 0.55f), Colors.White, Ink, Ink, Ink, Cream, InkA(0.14f));
         ButtonKind(t, "CrIcon", mid, 12, 999, 7, 7, clear, InkA(0.08f), new Color(Green, 0.16f), Ink, Ink, Green);
         ButtonKind(t, "CrGlassIcon", mid, 12, 999, 7, 7, new Color(Paper, 0.82f), Colors.White, Ink, Ink, Ink, Cream, InkA(0.1f));
         ButtonKind(t, "CrMember", mid, 13, 999, 5, 4, clear, InkA(0.06f), new Color(Green, 0.12f), Ink, Ink, InkDeep, null, Green);
         ButtonKind(t, "CrPip", bold, 12, 999, 9, 4, new Color(1, 1, 1, 0.6f), Colors.White, Ink, Ink, Ink, Cream, InkA(0.14f));
         ButtonKind(t, "CrOcc", mid, 12, 999, 8, 4, clear, InkA(0.06f), clear, InkA(0.62f), Ink, Green);
-        ButtonKind(t, "CrDanger", bold, 13, 999, 16, 7, HudTheme.RentRed, HudTheme.RentRed.Lightened(0.1f), HudTheme.RentRed, Cream, Cream, Cream);
+        ButtonKind(t, "CrDanger", bold, 13, 8, 16, 7, HudTheme.RentRed, HudTheme.RentRed.Lightened(0.1f), HudTheme.RentRed, Cream, Cream, Cream);
         ButtonKind(t, "CrLink", mid, 12, 6, 4, 2, clear, InkA(0.05f), clear, Green, Green.Darkened(0.2f), Green);
 
         // Sliders: a thin rounded track, a green fill and a cream knob.
@@ -119,7 +119,7 @@ public static class CreatorStyle
         foreach (var s in new[] { "normal", "hover", "pressed", "hover_pressed", "disabled" }) t.SetStylebox(s, "CrCheck", Box(Colors.Transparent, 8, 4, 3));
         t.SetStylebox("focus", "CrCheck", FocusBox(8));
 
-        t.SetStylebox("panel", "PopupPanel", Shadowed(Box(new Color(250 / 255f, 246 / 255f, 240 / 255f, 0.99f), 14, 12, 10, InkA(0.08f), 1), 0.2f, 18, 8));
+        t.SetStylebox("panel", "PopupPanel", Shadowed(Box(new Color(Paper, 0.99f), 14, 12, 10, InkA(0.08f), 1), 0.2f, 18, 8));
         var grabber = Box(InkA(0.18f), 99);
         grabber.ContentMarginLeft = grabber.ContentMarginRight = 3;
         t.SetStylebox("grabber", "VScrollBar", grabber);
@@ -162,7 +162,7 @@ public static class CreatorStyle
 
     static StyleBoxFlat Shadowed(StyleBoxFlat box, float alpha, int size, int offsetY)
     {
-        box.ShadowColor = new Color(28 / 255f, 22 / 255f, 18 / 255f, alpha);
+        box.ShadowColor = new Color(14 / 255f, 24 / 255f, 32 / 255f, alpha);
         box.ShadowSize = size;
         box.ShadowOffset = new Vector2(0, offsetY);
         return box;
