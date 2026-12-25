@@ -29,13 +29,19 @@ public static partial class Actions
         var label = item.Title;
         if (JsMath.Hypot(spot.X - agent.X, spot.Z - agent.Z) > 0.9 || JsMath.Hypot(item.X - agent.X, item.Z - agent.Z) > item.Radius + 0.6)
         {
-            Go(world, agent, spot.X, spot.Z, Followup.Idle($"To {Happenings.Named(world, item)}"));
+            var walk = Followup.Idle($"To {Happenings.Named(world, item)}");
+            // On the way there already: weighed again every three minutes, the walk began afresh each time, at their own door,
+            // and someone still near it went to and fro until the happening was over.
+            if (agent.Action is { Type: "go", Next.Type: "idle" } going && going.Next.Label == walk.Label &&
+                going.Waypoints is { Count: > 0 } left && JsMath.Hypot(left[^1].X - spot.X, left[^1].Z - spot.Z) < 0.3) return;
+            Go(world, agent, spot.X, spot.Z, walk);
             return;
         }
         var running = Channels.EnsureChannels(agent).Posture;
         if (running != null) Commit(world, agent, running, null);
         uint h = 2166136261;
         foreach (var ch in agent.Id) h = unchecked((h ^ ch) * 16777619);
+        if (item.State == "planned" && item.Kind == "school") return;
         var minutes = LINGER_MIN + (h + (uint)Math.Floor(world.Clock.Minute)) % 100 / 100.0 * LINGER_SPREAD;
         Take(agent, new Action { Type = "linger", EventId = item.Id, Remaining = minutes, Label = label });
         agent.Yaw = JsTrig.Atan2(item.X - agent.X, item.Z - agent.Z);
@@ -43,11 +49,44 @@ public static partial class Actions
         {
             item.Came.Add(agent.Id);
             world.Town!.Revision++;
+            if (item.Kind == "school") return;
             var others = Happenings.There(world, item).Where((other) => other.Id != agent.Id).Select((other) => other.Id).Take(3).ToList();
             var with = others.Count > 0 ? $" with {string.Join(" and ", others.Select((id) => FindAgent(world, id)?.Name.Split(' ')[0] ?? id))}" : "";
             Remember(world, agent, item.HostId == agent.Id ? $"Had people round for {Happenings.Named(world, item)}" : $"Went to {Happenings.Named(world, item)}{with}",
                 participants: others.Count > 0 ? others : null, weight: 24, slant: 0.45);
         }
+    }
+
+    /// <summary>No bed, no sofa, no chair: home, to a spot by the wall, and down (<see cref="Makeshift"/>).</summary>
+    static void LieOnFloor(World world, Agent agent)
+    {
+        const string HOME = "Home to sleep";
+        var spot = Makeshift.FloorSpot(world, agent);
+        if (spot != null && (JsMath.Hypot(spot.UseX - agent.X, spot.UseZ - agent.Z) > 1.2 || StoryOf(spot) != StoryOf(agent)))
+        {
+            if (agent.Action is { Type: "go", Next: { Type: "idle", Label: HOME } }) return;
+            Go(world, agent, spot.UseX, spot.UseZ, Followup.Idle(HOME), null, StoryOf(spot));
+            // (No way there: where they are, if that is indoors.)
+            if (Channels.EnsureChannels(agent).Posture?.Type == "go" || Layout.InsideClosedHouse(agent.X, agent.Z)?.Id != agent.HomeChunkId) return;
+        }
+        var running = Channels.EnsureChannels(agent).Posture;
+        if (running != null) Commit(world, agent, running, null);
+        Take(agent, new Action { Type = "linger", Verb = "sleep", Clip = "sleep", Remaining = 60, UntilRested = true, Label = Makeshift.FLOOR });
+        Dress.ChangeInto(world, agent, "sleep", "sleep");
+    }
+
+    static void SleepOnFloor(World world, Agent agent, Action action, double simMinutes)
+    {
+        var rest = Makeshift.Rest(action.Label)!.Value;
+        if (agent.Needs.Energy < rest) agent.Needs.Energy = Math.Min(rest, agent.Needs.Energy + Makeshift.FLOOR_ENERGY * simMinutes);
+        action.Remaining = (action.Remaining ?? 0) - simMinutes;
+        if (action.Remaining > 0 && !(action.UntilRested != false && agent.Needs.Energy >= rest)) return;
+        Remember(world, agent, "Slept on the floor", weight: 24, slant: -0.3);
+        Dress.ChangeInto(world, agent, "everyday", "wake");
+        Makeshift.Woke(world, agent, action.Label);
+        NoteFinished(agent, "sleep");
+        Commit(world, agent, action, null);
+        PromoteQueue(world, agent);
     }
 
     /// <summary>
@@ -56,6 +95,7 @@ public static partial class Actions
     /// </summary>
     static void ProgressLinger(World world, Agent agent, Action action, double simMinutes)
     {
+        if (action.Label == Makeshift.FLOOR) { SleepOnFloor(world, agent, action, simMinutes); return; }
         var item = Happenings.EventById(world, action.EventId);
         var on = item != null && item.State == "on";
         if (item != null)

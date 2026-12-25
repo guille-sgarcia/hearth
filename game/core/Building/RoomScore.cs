@@ -10,7 +10,11 @@ namespace Hearth.Core.Building;
 /// or a piece the house came with. <c>Fixture</c> is the sim's name for what it is (bed, lounge, lamp...);
 /// <c>Area</c> is the floor it takes (0 for a rug or a picture, which take none).
 /// </summary>
-public readonly record struct RoomThing(Vec2 At, double Story, string Fixture, double Decor, double Light, double Area);
+public readonly record struct RoomThing(Vec2 At, double Story, string Fixture, double Decor, double Light, double Area)
+{
+    /// <summary>How much better than plain it is: 1 good, 2 fine (<c>HomePurse.Grade</c>).</summary>
+    public int Grade { get; init; }
+}
 
 /// <summary>A window, in local metres: its middle, how wide, and the story it is on.</summary>
 public readonly record struct RoomWindow(Vec2 At, double Story, double Width);
@@ -172,6 +176,14 @@ public static class RoomScores
             else if (decor >= 4) factors.Add(new RoomFactor("decor", "Well kept", 2));
             else if (decor >= 2) factors.Add(new RoomFactor("decor", "Homely", 1));
             else if (decor < 0.8 && kind != "bathroom") factors.Add(new RoomFactor("bare", "Bare", -1));
+        }
+
+        // Better things bought for it, whatever its size: a big plain room can be made a good one without building.
+        var grade = inside.Sum((thing) => thing.Grade);
+        if (kind != "hall" && grade > 0)
+        {
+            factors.RemoveAll((factor) => factor.Id == "bare");
+            factors.Add(grade >= 4 ? new RoomFactor("fine", "Fine things", 3) : new RoomFactor("fine", "Good things", grade >= 2 ? 2 : 1));
         }
 
         // A room nobody can see out of.

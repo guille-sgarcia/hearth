@@ -237,4 +237,19 @@ public class JournalTests
         for (var hour = 0; hour < 20; hour++) SimLoop.Simulate(w, 40);
         Assert.Null(w.Life?.Journal);
     }
+
+    /// <summary>Loaded late in the evening, what happens again that day tells on the page already written, as it does unsaved.</summary>
+    [Fact]
+    public void WhatHappensAgainAfterThePageIsWrittenCountsTheSameOnceLoaded()
+    {
+        var w = Worlds.CreateLane(42);
+        SimLoop.Simulate(w, 0.05);
+        var (tess, adele) = (w.Agents[0], w.Agents[1]);
+        var entry = Journal.Note(w, "cold", 26, "One did not want to talk to the other", tess.Id, adele.Id)!;
+        w.Life!.Journal!.Days.Add(new JournalDay { Day = w.Clock.Day, Household = tess.HouseholdId, Lines = new List<JournalEntry> { entry } });
+        var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "2026-01-01T00:00:00.000Z"));
+        foreach (var world in new[] { w, copy }) Journal.Note(world, "cold", 26, "One did not want to talk to the other", tess.Id, adele.Id);
+        Assert.Equal(27, w.Life.Journal.Days[^1].Lines[0].Weight);
+        Assert.Equal(27, copy.Life!.Journal!.Days[^1].Lines[0].Weight);
+    }
 }

@@ -246,7 +246,7 @@ public static partial class Actions
             .Where(other => JsMath.Hypot(other.X - goal.X, other.Z - goal.Z) > 0.3)
             .Select(other => new Avoid(other.X, other.Z, Bodies.BodyClearance(agent.Appearance, other.Appearance) + 0.05))
             .ToList();
-        var path = Roomy(Grid.FindPath(agent.X, agent.Z, goal.X, goal.Z, story, avoid), story);
+        var path = Roomy(Grid.FindPath(agent.X, agent.Z, goal.X, goal.Z, story, avoid, Rhythm.On(world)), story, Rhythm.On(world));
         action.Replans = (action.Replans ?? 0) + 1;
         if (path == null || path.Count == 0) return false;
         var joined = path.Select(point => new Waypoint(point.X, point.Z, goal.Story)).Concat(points.Skip(end + 1)).ToList();
@@ -256,6 +256,9 @@ public static partial class Actions
     }
 
     static string FirstName(Agent agent) => agent.Name.Split(' ')[0];
+
+    /// <summary>Walked for long enough and got nowhere (<see cref="Headway"/>).</summary>
+    internal static void LetGo(World world, Agent agent, Action walk) => GiveUp(world, agent, walk, null);
 
     static void GiveUp(World world, Agent agent, Action walk, Agent? blocker)
     {
@@ -276,7 +279,34 @@ public static partial class Actions
             var home = Households.HouseholdById(world, next.HostHouseholdId!);
             Notify(world, blocker != null ? $"{FirstName(blocker)} is in the way" : $"Can't find a way to {home?.Name ?? "the house"}");
         }
+        StepClear(world, agent);
         FailRoute(world, agent, next, walk);
+    }
+
+    /// <summary>
+    /// Pressed into a corner tighter than their own body, every route starts on the far side of the wall and none can
+    /// be walked. Giving up there, they step to the nearest free floor on their own side of it.
+    /// </summary>
+    public static bool StepClear(World world, Agent agent)
+    {
+        var story = StoryOf(agent);
+        // (The lane only: the parity world keeps its recorded traces.)
+        if (!Family.On(world) || !Grid.BodyBlocked(agent.X, agent.Z, Grid.BODY_RADIUS, story)) return false;
+        for (var ring = 1; ring <= 16; ring += 1)
+        {
+            for (var k = 0; k < 16; k += 1)
+            {
+                var (dx, dz) = (JsTrig.Cos(k * Math.PI / 8) * 0.05, JsTrig.Sin(k * Math.PI / 8) * 0.05);
+                var (x, z) = (agent.X + dx * ring, agent.Z + dz * ring);
+                if (Grid.BodyBlocked(x, z, Grid.BODY_RADIUS, story) || Bodies.BlockedByBody(world, agent, x, z)) continue;
+                var through = false;
+                for (var step = 1; step < ring && !through; step += 1) through = Grid.BodyBlocked(agent.X + dx * step, agent.Z + dz * step, 0.02, story);
+                if (through) continue;
+                (agent.X, agent.Z) = (x, z);
+                return true;
+            }
+        }
+        return false;
     }
 
     static readonly ConditionalWeakTable<World, List<string>> NOTICES = new();
@@ -479,6 +509,7 @@ public static partial class Actions
             Remember(world, agent, clip == "nap" || label == "Nap" ? "Napped" : "Slept", place: at, weight: 20, slant: 0.15);
             Dress.ChangeInto(world, agent, "everyday", "wake");
             if (clip == "sleep") HomePurse.Woke(world, agent, obj);
+            Makeshift.Woke(world, agent, label);
         }
         else if (verb == "work") Remember(world, agent, label ?? "Worked at the desk", place: at, weight: 28, slant: 0.05);
         else if (clip == "work") Remember(world, agent, "Played on the computer", place: at, weight: 22, slant: 0.3);
@@ -531,6 +562,9 @@ public static partial class Actions
     }
 
     static readonly ConditionalWeakTable<Agent, StrongBox<double>> SHIFTED = new();
+
+    internal static double? ShiftOf(Agent agent) => SHIFTED.TryGetValue(agent, out var box) ? box.Value : null;
+    internal static void SetShift(Agent agent, double revision) => SHIFTED.AddOrUpdate(agent, new StrongBox<double>(revision));
 
     static bool ShiftedAt(Agent agent, double revision) => SHIFTED.TryGetValue(agent, out var box) && box.Value == revision;
 
@@ -814,7 +848,10 @@ public static partial class Actions
             return;
         }
         Slide(world, agent, dx / Math.Max(distance, 1e-6), dz / Math.Max(distance, 1e-6), Math.Min(step, distance), true);
-        var closer = JsMath.Hypot(target.X - agent.X, target.Z - agent.Z) < distance - 1e-4;
+        var remains = JsMath.Hypot(target.X - agent.X, target.Z - agent.Z);
+        // (On the lane creeping does not count: pressed against a corner by someone passing, a walker slid along it a hand's
+        // breadth in twenty minutes, was always "closer", and never looked for a way round.)
+        var closer = remains < distance - (Rhythm.On(world) ? Math.Max(1e-4, 0.1 * Math.Min(step, distance)) : 1e-4);
         if (agent.Role != "player") agent.Yaw = JsTrig.Atan2(dx, dz);
         if (action.Next!.Type == "talk")
         {
@@ -956,11 +993,14 @@ public static partial class Actions
             if (action.StageTime >= ObjectActions.EXIT_SECONDS[clip]) FinishUse(world, agent, action.Verb!, action.ObjectId!, clip, action.Label);
             return;
         }
+        var before = agent.Needs.Energy;
         Needs.ApplyUseNeeds(agent, action.Verb!, clip, simMinutes, InPublic(world, action.ObjectId!));
         HomePurse.Boost(world, agent, action.ObjectId, action.Verb!, clip, simMinutes);
+        var rest = action.Verb == "sleep" ? Makeshift.Rest(action.Label) : null;
+        if (rest is { } most) agent.Needs.Energy = Math.Min(agent.Needs.Energy, Math.Max(before, most));
         action.Remaining = (action.Remaining ?? 0) - simMinutes;
         if (clip == "call" && action.Remaining < 1 && AnswererComing(world, action.ObjectId!)) action.Remaining = 1;
-        var rested = action.Verb == "sleep" && action.UntilRested != false && agent.Needs.Energy >= 96;
+        var rested = action.Verb == "sleep" && action.UntilRested != false && agent.Needs.Energy >= (rest ?? 96);
         var fed = action.Verb == "eat" && agent.Needs.Hunger >= 96;
         if (action.Remaining <= 0 || rested || fed)
         {

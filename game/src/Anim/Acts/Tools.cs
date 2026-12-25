@@ -1,0 +1,67 @@
+using System.Collections.Generic;
+
+namespace Hearth.Anim;
+
+/// <summary>Where a thing is while an act uses it.</summary>
+public enum Kept
+{
+    /// <summary>In that fist, turned with it: the prop's up is the way the thumb end points, its front the way the fingers do.</summary>
+    Right, Left,
+    /// <summary>On the left palm, kept level.</summary>
+    Palm,
+    /// <summary>Set down on the top in front (x to the left, z ahead, from the middle of the body).</summary>
+    Down,
+}
+
+/// <summary>
+/// A thing an act is done with: a GLB under <c>public/models</c>, its place (metres), a turn about its up (degrees),
+/// and what it stands in for of the sim's own things in hand.
+/// </summary>
+public sealed record Tool(string Name, string Model, Kept Kept, float X = 0, float Y = 0, float Z = 0, float Yaw = 0)
+{
+    /// <summary>Made for a grown person's height, and smaller for a smaller one (a broom reaches the floor).</summary>
+    public bool ByHeight { get; init; }
+    /// <summary>Tipped toward the face (degrees), its far edge up: a book on the palm.</summary>
+    public float Tip { get; init; }
+    /// <summary>The held item (<see cref="HeldProps"/>) this shows in another place, so that one is not drawn too.</summary>
+    public string? Instead { get; init; }
+}
+
+/// <summary>The things acts are done with, by the names the table in the core gives them.</summary>
+public static class Tools
+{
+    static readonly Dictionary<string, Tool> ALL = new();
+
+    static void Add(Tool tool) => ALL.Add(tool.Name, tool);
+
+    static Tools()
+    {
+        const string acts = "props/acts/";
+        Add(new("spoon", acts + "spoon.glb", Kept.Right));
+        Add(new("knife", acts + "knife.glb", Kept.Right));
+        Add(new("turner", acts + "turner.glb", Kept.Right));
+        Add(new("fork", acts + "fork.glb", Kept.Right));
+        Add(new("toothbrush", acts + "toothbrush.glb", Kept.Right));
+        Add(new("broom", acts + "broom.glb", Kept.Right) { ByHeight = true });
+        Add(new("watering can", acts + "watering-can.glb", Kept.Right));
+        Add(new("trowel", acts + "trowel.glb", Kept.Right));
+        Add(new("pen", acts + "pen.glb", Kept.Right));
+        Add(new("phone", acts + "phone.glb", Kept.Right));
+        // (Held by its side: the mug is out from the palm.)
+        Add(new("cup", acts + "cup.glb", Kept.Right, X: 0.034f));
+
+        Add(new("pan", acts + "pan.glb", Kept.Down, X: -0.035f, Z: 0.38f));
+        Add(new("board", acts + "board.glb", Kept.Down, X: -0.06f, Z: 0.37f));
+        Add(new("plate", acts + "meal.glb", Kept.Down, Z: 0.36f) { Instead = "plate" });
+        Add(new("paper", acts + "paper.glb", Kept.Down, X: 0.0f, Z: 0.36f, Yaw: 4));
+        Add(new("cloth", acts + "cloth.glb", Kept.Down, Z: 0.34f));
+
+        Add(new("plate in hand", acts + "meal.glb", Kept.Palm) { Instead = "plate" });
+        Add(new("bowl in hand", acts + "bowl.glb", Kept.Palm));
+        Add(new("book in hand", "props/study/open-book.glb", Kept.Palm, X: -0.02f, Y: 0.045f, Z: 0.02f, Yaw: 90) { Instead = "book", Tip = 42 });
+    }
+
+    public static IReadOnlyDictionary<string, Tool> All => ALL;
+
+    public static Tool For(string name) => ALL[name];
+}

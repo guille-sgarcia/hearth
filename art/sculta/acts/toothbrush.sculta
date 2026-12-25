@@ -1,0 +1,4 @@
+# A toothbrush: the grip at the origin, the head 0.11 ahead along -y, its bristles down.
+units("m")
+brush_handle = box(0.010, 0.155, 0.007) | move((0, -0.045, 0)) | mat("brush_teal", color=(0.080, 0.460, 0.470), roughness=0.4)
+brush_bristles = box(0.011, 0.028, 0.012) | move((0, -0.108, -0.009)) | mat("brush_white", color=(0.940, 0.950, 0.950), roughness=0.7)

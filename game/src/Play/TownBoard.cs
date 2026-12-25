@@ -25,6 +25,7 @@ public partial class TownBoard : CanvasLayer
 
     readonly Func<SimSnapshot> _snapshot;
     PanelContainer _panel = null!;
+    TextureRect _sky = null!;
     Label _date = null!, _air = null!, _on = null!;
     VBoxContainer _calendar = null!, _feed = null!;
     Control _calendarBlock = null!;
@@ -54,27 +55,23 @@ public partial class TownBoard : CanvasLayer
     public override void _Ready()
     {
         _panel = new PanelContainer { Name = "Board", MouseFilter = Control.MouseFilterEnum.Stop, TooltipText = "The lane's week and news (N)" };
-        var box = new StyleBoxFlat { BgColor = new Color(HudTheme.Cream, 0.9f), AntiAliasing = true, CornerDetail = 8 };
-        box.SetCornerRadiusAll(14);
-        box.ContentMarginLeft = box.ContentMarginRight = 14;
-        box.ContentMarginTop = box.ContentMarginBottom = 10;
-        box.ShadowColor = new Color(0.11f, 0.086f, 0.07f, 0.18f);
-        box.ShadowSize = 10;
-        box.ShadowOffset = new Vector2(0, 3);
-        _panel.AddThemeStyleboxOverride("panel", box);
+        _panel.ThemeTypeVariation = "Card";
+        _panel.Theme = HudTheme.Get();
         AddChild(_panel);
         var column = new VBoxContainer();
         column.AddThemeConstantOverride("separation", 4);
         _panel.AddChild(column);
 
         var top = new HBoxContainer();
-        _date = Text(16, HudTheme.Ink, serif: true, weight: 600);
+        _date = Text(16, HudTheme.InkDeep, serif: true, weight: 700);
         _date.CustomMinimumSize = Vector2.Zero;
         _date.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         _air = Text(13, HudTheme.InkA(0.7f));
         _air.CustomMinimumSize = Vector2.Zero;
         _air.AutowrapMode = TextServer.AutowrapMode.Off;
         top.AddChild(_date);
+        _sky = HudIcons.Icon("sun", 18, HudTheme.Coin.Darkened(0.12f));
+        top.AddChild(_sky);
         top.AddChild(_air);
         column.AddChild(top);
 
@@ -82,8 +79,8 @@ public partial class TownBoard : CanvasLayer
         column.AddChild(_on);
 
         _calendarBlock = new VBoxContainer();
-        var heading = Text(11, HudTheme.InkA(0.55f), weight: 600);
-        heading.Text = "THIS WEEK";
+        var heading = Text(12, HudTheme.InkA(0.55f), weight: 600);
+        heading.Text = "This week";
         _calendarBlock.AddChild(heading);
         _calendar = new VBoxContainer();
         _calendar.AddThemeConstantOverride("separation", 1);
@@ -114,7 +111,7 @@ public partial class TownBoard : CanvasLayer
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.N } key && !key.CtrlPressed && !key.AltPressed)
+        if (Menu.Prefs.Is(e, "news"))
         {
             Toggle();
             GetViewport().SetInputAsHandled();
@@ -134,6 +131,9 @@ public partial class TownBoard : CanvasLayer
         if (!ReferenceEquals(snap.Town, _shown) || air != _airText)
         {
             _airText = air;
+            var word = Weathers.LabelOf(snap.Sky).ToLowerInvariant();
+            _sky.Texture = HudIcons.Get(word.Contains("storm") ? "cloud-lightning" : word.Contains("rain") || word.Contains("shower") || word.Contains("drizzle") ? "cloud-rain"
+                : word.Contains("snow") ? "snowflake" : word.Contains("fog") || word.Contains("mist") ? "cloud-fog" : word.Contains("cloud") || word.Contains("overcast") || word.Contains("grey") ? "cloud" : "sun");
             Draw(snap.Town, force: false);
         }
         if (_flash > 0)
@@ -172,14 +172,14 @@ public partial class TownBoard : CanvasLayer
             foreach (var item in town.Events)
             {
                 if (shown++ >= 8) break;
-                var line = Text(12, HudTheme.InkA(item.State == "on" ? 1f : 0.78f), weight: item.State == "on" ? 560 : 420);
+                var line = Text(13, HudTheme.InkA(item.State == "on" ? 1f : 0.78f), weight: item.State == "on" ? 560 : 420);
                 var when = item.State == "on" ? "now" : $"{Calendar.WeekdayName(item.Day)[..3]} {Clock(item.Start)}";
                 line.Text = $"{when}  {item.Title} · {item.Place}";
                 _calendar.AddChild(line);
             }
             if (shown == 0)
             {
-                var none = Text(12, HudTheme.InkA(0.6f));
+                var none = Text(13, HudTheme.InkA(0.6f));
                 none.Text = "A quiet week ahead";
                 _calendar.AddChild(none);
             }
@@ -192,13 +192,13 @@ public partial class TownBoard : CanvasLayer
         {
             var note = notes[i];
             var age = notes.Count - 1 - i;
-            var line = Text(12, HudTheme.InkA(age == 0 ? 0.95f : Mathf.Max(0.5f, 0.85f - age * 0.08f)));
+            var line = Text(13, HudTheme.InkA(age == 0 ? 0.95f : Mathf.Max(0.5f, 0.85f - age * 0.08f)));
             line.Text = $"{Clock(note.Minute)}  {note.Text}";
             _feed.AddChild(line);
         }
         if (count == 0)
         {
-            var quiet = Text(12, HudTheme.InkA(0.55f));
+            var quiet = Text(13, HudTheme.InkA(0.55f));
             quiet.Text = "News from the lane will show here";
             _feed.AddChild(quiet);
         }

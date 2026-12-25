@@ -1,0 +1,46 @@
+# godot --path game -- --script=game/scripts/family.txt --new --hour=16 --picture=low --max-people=5 --faces=mira,soren --passers=off
+# A family of the played person's own: the panel, feeding the baby from it, the baby in arms, a small one by the cot, and a
+# child of school age beside a parent.
+given couple mira soren
+given child mira soren 8 pia girl
+given child mira soren 3 theo boy
+given child mira soren 0.4 otto boy
+
+# The panel and the tree.
+key F
+expect open Family
+expect text Pia
+expect text Otto
+shot r4-family-play-tree.png
+key F
+expect not open Family
+
+# The care button walks her to the cot; the baby is in arms while she feeds.
+# (Hungry only now: left crying, the other parent goes first and the button hides.)
+given at soren 12.6,6.4
+given still soren
+given at pia 9.7,5.1
+given still pia
+given at mira 10.2,5.4
+see 11.3,7,2.6,0.6,4.2
+shot r4-family-play-cot.png
+given hungry otto
+key F
+click hud Feed the baby
+expect not open Family
+expect doing mira ash-cot
+see 11.4,6.7,1.25,0.25,2.8
+expect holding mira baby
+shot r4-family-play-baby.png
+see 11.4,6.7,1.9,0.3,3
+shot r4-family-play-baby-2.png
+wait 14 minutes
+expect not holding mira baby
+
+# Beside a parent, in ordinary clothes and at her own height.
+given at mira 10.5,5.1
+given still mira
+given at pia 9.7,5.1
+given still pia
+see 10.1,5,0.35,0.3,4.2
+shot r4-family-play-child.png

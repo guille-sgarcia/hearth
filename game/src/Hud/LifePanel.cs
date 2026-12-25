@@ -15,6 +15,7 @@ public sealed class LifePanel
     public PanelContainer Root { get; }
     readonly Label emotion, mood, meta, wantsHead, fearsHead, fears, goalHead;
     readonly Button fold;
+    readonly TextureRect face;
     readonly VBoxContainer causes, wants, body, goal, known;
     readonly Button open;
     bool all;
@@ -31,21 +32,20 @@ public sealed class LifePanel
 
         var head = Row(8);
         emotion = Text("CardTitle");
-        open = Button("NavButton", "▾", () =>
+        open = IconButton("NavButton", "caret-down", () =>
         {
             all = !all;
             if (all) hud.Post(new HudCommand.Tried("needs"));
             stamp = "";
             if (hud.State != null) Paint(hud.State);
         }, "Everything behind this mood");
-        open.CustomMinimumSize = new Vector2(24, 24);
-        open.AddThemeFontSizeOverride("font_size", 13);
         emotion.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         mood = Text("FaintLabel");
         mood.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         mood.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        fold = Button("NavButton", "−", () => { folded = !folded; stamp = ""; if (hud.State != null) Paint(hud.State); }, "Fold or open");
-        fold.CustomMinimumSize = new Vector2(24, 24);
+        fold = IconButton("NavButton", "minus", () => { folded = !folded; stamp = ""; if (hud.State != null) Paint(hud.State); }, "Fold or open");
+        face = HudIcons.Icon("smiley", 26, HudTheme.Green);
+        head.AddChild(face);
         head.AddChild(emotion);
         head.AddChild(mood);
         head.AddChild(open);
@@ -61,15 +61,15 @@ public sealed class LifePanel
         body.AddChild(meta);
         known = Column(0);
         body.AddChild(known);
-        goalHead = Text("SectionLabel", "GOAL");
+        goalHead = Text("SectionLabel", "Goal");
         body.AddChild(goalHead);
         goal = Column(3);
         body.AddChild(goal);
-        wantsHead = Text("SectionLabel", "WANTS");
+        wantsHead = Text("SectionLabel", "Wants");
         body.AddChild(wantsHead);
         wants = Column(4);
         body.AddChild(wants);
-        fearsHead = Text("SectionLabel", "FEARS");
+        fearsHead = Text("SectionLabel", "Fears");
         body.AddChild(fearsHead);
         fears = Text("NoteLabel", "", wrap: true);
         body.AddChild(fears);
@@ -117,7 +117,8 @@ public sealed class LifePanel
         emotion.Text = strength.Length > 0 && life.Emotion is not "content" ? $"{strength}{life.Emotion}" : life.EmotionLabel;
         emotion.AddThemeColorOverride("font_color", Tone(life.Emotion));
         mood.Text = $"mood {(life.Mood >= 0 ? "+" : "−")}{System.Math.Abs(life.Mood)}";
-        fold.Text = folded ? "+" : "−";
+        fold.With(folded ? "plus" : "minus");
+        (face.Texture, face.SelfModulate) = (HudIcons.Get(HudIcons.Emotion(life.Emotion)), Tone(life.Emotion));
 
         Clear(causes);
         foreach (var cause in (all ? life.AllCauses : life.Causes).Take(folded ? 1 : all ? 12 : 3))
@@ -143,7 +144,7 @@ public sealed class LifePanel
         known.Visible = life.Standing.Count > 0;
         if (known.Visible) known.AddChild(JournalPanel.StandingList(life.Standing.Take(2).ToList()));
         PaintGoal(aim, step);
-        open.Text = all ? "▴" : "▾";
+        open.With(all ? "caret-up" : "caret-down");
         // (The buttons are made anew only when they change: a mood that moves under the pointer must not eat the press.)
         var asked = s.AgentId + string.Join(",", life.Wants.Select((w) => $"{w.Id}:{w.Label}:{w.Pinned}"));
         var same = asked == wantStamp;
@@ -153,8 +154,10 @@ public sealed class LifePanel
         {
             var id = want.Id;
             var agent = s.AgentId;
-            var button = Button("DutyButton", (want.Pinned ? "◆ " : "◇ ") + want.Label, () => hud.Post(new HudCommand.PinWant(agent, id)),
+            var button = Button("DutyButton", want.Label, () => hud.Post(new HudCommand.PinWant(agent, id)),
                 want.Pinned ? "Pinned: it stays until met, and counts for more. Press to unpin" : "Press to pin it", toggle: true);
+            button.With(want.Pinned ? "push-pin" : "star");
+            button.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
             button.SetPressedNoSignal(want.Pinned);
             button.Alignment = HorizontalAlignment.Left;
             button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -193,12 +196,12 @@ public sealed class LifePanel
         if (aim.Key.Length == 0)
         {
             var pick = Button("DutyButton", aim.Finished > 0 ? "Pick the next goal" : "Pick a goal", () => hud.goals.Toggle(!hud.goals.Root.Visible), "Something to live toward over the coming weeks");
-            pick.Alignment = HorizontalAlignment.Left;
+            pick.With("target").Alignment = HorizontalAlignment.Left;
             goal.AddChild(pick);
             return;
         }
         var title = Button("DutyButton", aim.Title, () => hud.goals.Toggle(!hud.goals.Root.Visible), $"{aim.Title}: the steps, and other goals");
-        title.Alignment = HorizontalAlignment.Left;
+        title.With("target").Alignment = HorizontalAlignment.Left;
         title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         goal.AddChild(title);
         if (step == null) return;

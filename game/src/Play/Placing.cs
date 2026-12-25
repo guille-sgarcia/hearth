@@ -16,6 +16,9 @@ public struct Placement
     public float Seat;
     /// <summary>Lying in bed: the bed's centre and the way its foot points.</summary>
     public bool InBed;
+    /// <summary>Getting into a bed or out of it, sat up on it: from where they stood by it, and how far on (0..1).</summary>
+    public bool OnBed;
+    public float FromX, FromZ, On;
     public bool Hidden, Talking, Eating, Working, Sleeping;
     /// <summary>Follow the sim's own heading (a walk) rather than this yaw.</summary>
     public bool FreeYaw;
@@ -36,7 +39,7 @@ public static class Placing
     /// <summary>Clips that end sat down (their last key drops the hips).</summary>
     static readonly HashSet<string> Seated = new() { "sit", "toilet", "recline", "soak", "work", "watch" };
     /// <summary>Clips that end with the hands busy at the piece.</summary>
-    static readonly HashSet<string> Handy = new() { "cook", "dry", "wash", "rinse", "tidy", "dish", "bathe", "listen", "water" };
+    static readonly HashSet<string> Handy = new() { "cook", "dry", "wash", "rinse", "tidy" };
 
     public static float StopShort(string clip, string fixture) => clip switch
     {
@@ -64,6 +67,18 @@ public static class Placing
         if (fixture == "bench") return 0.44f;
         return 0.46f;
     }
+
+    /// <summary>The top a piece is used at, above the floor, where nothing better is known (metres); null: it is not used at one.</summary>
+    public static float? TopOf(string clip, string fixture) => clip switch
+    {
+        "cook" => fixture == "grill" ? 0.88f : 0.91f,
+        "rinse" => 0.88f,
+        "wash" or "dry" => 0.9f,
+        "eat" or "work" => fixture == "bench" ? null : 0.75f,
+        "sit" when fixture == "table" => 0.75f,
+        "tidy" => fixture == "rug" ? null : 0.53f,
+        _ => null,
+    };
 
     static float Smooth(float v)
     {
@@ -132,8 +147,14 @@ public static class Placing
         return best;
     }
 
+    /// <summary>
+    /// Whether they are sitting this far onto a seat: they go down while they back onto it and are up again before they
+    /// leave it. (Begun half way both times, the calves went through its front and they rose standing out of it.)
+    /// </summary>
+    static bool Down(float u, bool leaving) => u > (leaving ? 0.85f : 0.3f);
+
     /// <summary>Sat on `seat` facing `yaw`: on the seat point, at its cushion.</summary>
-    static Placement SitOn(in ObjectSnapshot seat, float yaw, float u, float approachX, float approachZ)
+    static Placement SitOn(in ObjectSnapshot seat, float yaw, float u, bool leaving, float approachX, float approachZ)
     {
         var dx = (float)(seat.X - seat.UseX);
         var dz = (float)(seat.Z - seat.UseZ);
@@ -146,7 +167,7 @@ public static class Placing
             X = (float)seat.UseX + dx / len * full * onto,
             Z = (float)seat.UseZ + dz / len * full * onto,
             Yaw = approach + TurnBetween(approach, yaw) * Smooth(u / 0.45f),
-            Kind = u > 0.5f ? PoseKind.Sit : PoseKind.Idle,
+            Kind = Down(u, leaving) ? PoseKind.Sit : PoseKind.Idle,
             Seat = ContactHeight("sit", seat.Fixture),
             Floor = null,
         };
@@ -168,11 +189,17 @@ public static class Placing
             var clip = agent.Clip ?? ObjectActions.ClipFor(agent.Verb ?? "sit");
             var u = Amount(clip, agent.Stage, agent.StageTime);
             var placed = Use(agent, snap, obj, clip, u);
-            placed.Sleeping = clip is "sleep" or "nap" or "recline" && u > 0.62f;
+            placed.Sleeping = (clip is "sleep" or "nap" or "recline" || agent.Verb == "sleep") && u > 0.62f;
             placed.Talking = talking && !placed.Sleeping;
             placed.Eating = !placed.Sleeping && (agent.Verb == "eat" || clip == "eat");
             placed.Working = clip is "work" or "cook" or "tidy" && u > 0.35f;
             return placed;
+        }
+        if (action == "linger" && agent.Verb == "sleep")
+        {
+            // Without a bed, a sofa or a chair (Makeshift): on the floor where they stand.
+            (place.Kind, place.InBed, place.Seat, place.Sleeping) = (PoseKind.Sleep, true, 0, true);
+            return place;
         }
         place.Talking = talking;
         place.Working = action == "shift";
@@ -209,12 +236,12 @@ public static class Placing
             if (SeatBeside(snap, obj, agent.Id, 2.5) is { } seat)
             {
                 var facing = SeatFacing(seat);
-                return SitOn(seat, MathF.Atan2(facing.X, facing.Z), u, dx, dz);
+                return SitOn(seat, MathF.Atan2(facing.X, facing.Z), u, agent.Stage == "exit", dx, dz);
             }
             return new Placement { X = (float)agent.X, Z = (float)agent.Z, Yaw = approach, Kind = PoseKind.Idle };
         }
         if (clip == "eat" && fixture == "table" && SeatBeside(snap, obj, agent.Id, ObjectActions.TABLE_SEAT_REACH) is { } chair)
-            return SitOn(chair, MathF.Atan2((float)(obj.X - chair.X), (float)(obj.Z - chair.Z)), u, dx, dz);
+            return SitOn(chair, MathF.Atan2((float)(obj.X - chair.X), (float)(obj.Z - chair.Z)), u, agent.Stage == "exit", dx, dz);
 
         if (clip is "sleep" or "nap" && obj.Kind == "bed" && u > 0.62f && agent.Stage is null or "hold")
         {
@@ -222,6 +249,9 @@ public static class Placing
             var bedYaw = MathF.Atan2((float)(obj.UseX - obj.X), (float)(obj.UseZ - obj.Z));
             return new Placement { X = (float)obj.X, Z = (float)obj.Z, Yaw = bedYaw, Kind = PoseKind.Sleep, InBed = true, Seat = 0.53f };
         }
+        if (clip == "sleep" && obj.Kind == "cot")
+            // (Only the little ones: along the cot, on its low mattress.)
+            return new Placement { X = (float)obj.X, Z = (float)obj.Z, Yaw = MathF.Atan2(dx, dz) + MathF.PI / 2, Kind = PoseKind.Sleep, Seat = 0.47f };
         if (clip == "answer")
             return new Placement { X = (float)agent.X, Z = (float)agent.Z, Yaw = (float)agent.Yaw, Kind = PoseKind.Idle };
         if (clip == "tidy")
@@ -232,7 +262,8 @@ public static class Placing
         var satOn = Sits.Contains(clip) && (SatOn.Contains(fixture) || (fixture == "seat" && Furnish.SeatedFromFront(obj.Id)));
         var settled = satOn ? MathF.Atan2(-dx, -dz) : approach;
         var yaw = approach + TurnBetween(approach, settled) * Smooth(u / 0.42f);
-        var seated = Seated.Contains(clip) || clip is "sleep" or "nap";
+        // (A lamp is "worked" on their feet.)
+        var seated = Seated.Contains(clip) && !(clip == "work" && fixture == "lamp") || clip is "sleep" or "nap";
         var onto = seated ? Smooth(u / 0.72f) : Smooth(u);
         var place = new Placement
         {
@@ -243,7 +274,15 @@ public static class Placing
         };
         if (seated)
         {
-            place.Kind = u > 0.5f ? PoseKind.Sit : PoseKind.Idle;
+            place.Kind = Down(u, agent.Stage == "exit") ? PoseKind.Sit : PoseKind.Idle;
+            // (In bed the legs go along it: sat on its middle they went through it to the floor.)
+            if (clip is "sleep" or "nap" && obj.Kind == "bed")
+            {
+                place.OnBed = true;
+                (place.FromX, place.FromZ, place.On) = ((float)obj.UseX, (float)obj.UseZ, Math.Clamp((u - 0.15f) / 0.75f, 0, 1));
+                (place.X, place.Z) = ((float)obj.UseX + fx * full * Smooth(place.On), (float)obj.UseZ + fz * full * Smooth(place.On));
+            }
+            if (place.OnBed) place.Kind = u > (agent.Stage == "exit" ? 0.35f : 0.3f) ? PoseKind.Sit : PoseKind.Idle;
             place.Seat = obj.Kind == "bed" ? 0.5f : fixture == "toilet" || clip == "toilet" ? 0.46f : ContactHeight(clip, fixture);
         }
         else if (Handy.Contains(clip) && u > 0.35f) place.Kind = PoseKind.Work;

@@ -56,6 +56,10 @@ public static class Decisions
         return agent.Life?.Used is { } saved ? RECENT.GetValue(agent, (_) => new Dictionary<string, double>(saved)) : null;
     }
 
+    /// <summary>Used (or, by its household, called at) within the last couple of hours.</summary>
+    static bool Lately(World world, Agent agent, string id) =>
+        RecentOf(agent) is { } map && map.TryGetValue(id, out var at) && world.Clock.Day * 1440 + world.Clock.Minute - at < STALE_MINUTES;
+
     /// <summary>Forget who used what (the TypeScript's module state starts empty in each process).</summary>
     public static void ResetRecent(Agent agent) => RECENT.Remove(agent);
 
@@ -203,6 +207,7 @@ public static class Decisions
     public static Intent ChooseIntent(World world, Agent agent)
     {
         if (agent.Role == "player") return Intent.Wander();
+        if (Upbringing.InClass(world, agent) is { } lesson) return lesson;
         var plan = Calendar.DayPlanOf(world.Clock.Day, world.Clock.Minute);
         var weather = Weathers.WeatherOf(world);
         var night = Time.IsNight(world.Clock.Minute);
@@ -245,6 +250,7 @@ public static class Decisions
         }
         void Consider(double score, Intent intent)
         {
+            if (!Upbringing.Allows(world, agent, intent) || Headway.Avoids(world, agent, intent)) return;
             var stop = MorningStop(intent);
             var next = !string.IsNullOrEmpty(stop) ? score - RepeatedMorning(world, agent, intent.Type, stop) : score;
             options.Add(new ScoredIntent(Adjust(next, intent), intent));
@@ -337,6 +343,8 @@ public static class Decisions
             foreach (var home in world.Households)
             {
                 if (home.Id == agent.HouseholdId) continue;
+                // Called there already: with nobody in at two houses, people went from one door to the other all day.
+                if (Rhythm.On(world) && Lately(world, agent, home.Id)) continue;
                 if (world.Visits.Any((visit) => visit.GuestId == agent.Id && visit.HostHouseholdId == home.Id)) continue;
                 var door = Households.DoorStep(home.HomeChunkId);
                 if (door == null) continue;
@@ -409,6 +417,11 @@ public static class Decisions
         Happenings.Offer(world, agent, plan, Consider);
         Rhythm.Offer(world, agent, plan, Consider);
         LiveOffers.Offer(world, agent, plan, Consider);
+        if (Family.On(world))
+        {
+            Care.Offer(world, agent, Consider);
+            Upbringing.Offer(world, agent, Consider);
+        }
 
         var picked = PickIntent(world, options);
         if (why != null)

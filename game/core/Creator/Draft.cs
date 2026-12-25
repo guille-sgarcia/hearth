@@ -114,6 +114,8 @@ public static class CreatorDraft
         var appearance = Appearances.DEFAULT_APPEARANCE;
         appearance.Frame = member.Look.Person.Frame;
         agent.Appearance = appearance;
+        // (Someone made in the creator is grown up, whoever they are made beside.)
+        if (!Grown.Is(agent)) (agent.AgeYears, agent.LifeStage, agent.Life) = (Aging.KnownAge(agent.Id), "adult", null);
         // What the template wore, was doing and held is its own, not the newcomer's.
         agent.DressLock = null; JsJson.DeleteKey(agent, "dressLock");
         agent.LastWorn = null; JsJson.DeleteKey(agent, "lastWorn");

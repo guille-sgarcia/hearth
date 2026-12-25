@@ -160,6 +160,26 @@ public class MixerTests
     }
 
     [Fact]
+    public void AFadeTurnedAboutMidWayDoesNotJolt()
+    {
+        // Off to B, back to A at its quickest, then on to C: the shares go smoothly through all of it.
+        var m = new Mixer<S>(S.A);
+        m.Play(S.B, 0.4f);
+        float a = 0, b = 0;
+        for (int i = 0; i < 90; i++)
+        {
+            if (i == 12) m.Play(S.A, 0.4f);
+            if (i == 24) m.Play(S.C, 0.4f);
+            m.Tick(1 / 60f);
+            float now = m.WeightOf(S.B);
+            Assert.InRange(now, 0, 1);
+            if (i > 1) Assert.True(Math.Abs(now - 2 * b + a) < 0.02f, $"step {i}: {a:0.000} {b:0.000} {now:0.000}");
+            a = b; b = now;
+        }
+        Assert.Equal(1, m.WeightOf(S.C), 4);
+    }
+
+    [Fact]
     public void ThreeWayFadeStaysNormalised()
     {
         var m = new Mixer<S>(S.A);

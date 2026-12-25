@@ -54,6 +54,17 @@ public class BodiesInMotionTests
         Assert.True(r.LayerMean < 12, $"{look} {motion}: {r.LayerMean:0.0} cm² of the lower garment outside the upper ({r.LayerAt})");
     }
 
+    /// <summary>No leg shows in a hole in a skirt or a dress (seen from eight sides; the start of this work had 13 to 30 cm² in these).</summary>
+    [Theory]
+    [InlineData("dress", "walk", 4)]
+    [InlineData("dress-slim", "walk", 4)]
+    [InlineData("skirt", "stairs", 5)]
+    public void NoLegShowsThroughTheCloth(string look, string motion, double most)
+    {
+        var r = new Holes(new Mannequin(Person(look))).Look(Motion(motion), 12);
+        Assert.True(r.Most < most, $"{look} {motion}: a hole of {r.Most:0.0} cm² at {r.At}");
+    }
+
     /// <summary>Seated, a dress lies over the lap to near the knees, off the seat's top, out of the legs, and comes to rest.</summary>
     [Fact]
     public void ADressSettlesOverTheLap()
@@ -80,14 +91,108 @@ public class BodiesInMotionTests
         }
     }
 
-    /// <summary>No bone's path kinks: poses cross over, feet ease onto the ground (the old code jumped up to half a metre in a frame).</summary>
+    /// <summary>Someone seated keeps the thigh covered that is covered standing: a dress's front once rode up and bared 42 cm² of it.</summary>
     [Theory]
-    [InlineData("walk", 90)]
-    [InlineData("run", 130)]
-    [InlineData("sit", 130)]
-    [InlineData("lie", 100)]
-    [InlineData("stairs", 110)]
-    [InlineData("start-stop", 90)]
+    [InlineData("dress")]
+    [InlineData("dress-slim")]
+    [InlineData("skirt")]
+    public void ASeatedHemCoversTheThighs(string look)
+    {
+        double bared = Bared.Of(new Mannequin(Person(look)), Motion("sit"), 2.6f);
+        Assert.True(bared < 12, $"{bared:0} cm² of thigh bared by a seated {look}");
+    }
+
+    /// <summary>A mini seated: its front lies across both thighs, level between them, and as far down them as it reaches; let go of again on standing.</summary>
+    [Theory]
+    [InlineData("sit")]
+    [InlineData("bite-seated")]
+    public void AMiniBridgesTheLap(string motion)
+    {
+        var parts = Person("mini"); var script = Motion(motion);
+        var m = new Mannequin(parts);
+        for (int f = 0; f < 200; f++) m.Step(script, f / 60f, 1 / 60f);
+        var skirt = m.Swings.OfType<SkirtCloth>().Single(); var c = skirt.Solver;
+        var g = parts.Posing.Frames(); var world = m.Puppet.Skeleton;
+        System.Numerics.Vector3 At(int bone) { var p = world * g[bone].Origin; return new(p.X, p.Y, p.Z); }
+        var hips = At(Bone.Hips); var knee = At(Bone.ShinL); var thigh = At(Bone.LegL);
+        int hem = (skirt.Rows - 1) * SkirtCloth.Columns;
+        var front = c.Out[hem];
+        float reach = (front.Z - hips.Z) / (knee.Z - hips.Z), top = thigh.Y + (knee.Y - thigh.Y) * Math.Clamp((front.Z - thigh.Z) / (knee.Z - thigh.Z), 0, 1);
+        Assert.True(reach > 0.38f, $"the front hem is only {reach:0.00} of the way to the knees");
+        Assert.True(front.Y > top + 0.02f, $"the front has dropped between the thighs: {(front.Y - top) * 1000:0} mm over their middles");
+    }
+
+    /// <summary>Long hair lies on the chest and back of what is worn, not in it: a cardigan is a finger thick. (Where a shoulder is only nearer than the hair behind it, that counts too: a fifth.)</summary>
+    [Theory]
+    [InlineData("cardigan")]
+    [InlineData("skirt")]
+    public void LongHairLiesOnTheClothes(string look)
+    {
+        double share = Sunk.Share(new Mannequin(Person(look)), Motion("walk"));
+        Assert.True(share < 0.28, $"{share * 100:0}% of the hair on the chest and back is in the {look}'s top");
+    }
+
+    /// <summary>A hoodie's cords swing as they run, hang still again after, and end where they are cut to be.</summary>
+    [Fact]
+    public void LooseEndsSwingAndComeToRest()
+    {
+        var m = new Mannequin(Person("hoodie")); var script = Motion("run-stop");
+        var line = m.Swings.OfType<Dangles>().Single().Solver;
+        float most = 0, last = 0;
+        int frames = (int)(script.Seconds * 60);
+        for (int f = 0; f < frames; f++)
+        {
+            var was = (System.Numerics.Vector3[])line.Out.Clone();
+            m.Step(script, f / 60f, 1 / 60f);
+            last = 0;
+            for (int i = 0; i < line.Count; i++)
+            {
+                most = MathF.Max(most, (line.Out[i] - line.Target[i]).Length());
+                last = MathF.Max(last, (line.Out[i] - was[i]).Length());
+            }
+            Assert.InRange(line.MostStretch(), 0, 0.12f);
+        }
+        Assert.True(most > 0.01f, $"they never leave the body: {most * 1000:0} mm");
+        Assert.True(last < 0.003f, $"still moving {last * 1000:0.0} mm a frame");
+    }
+
+    /// <summary>A leg held where its foot already is stays as it was, bent or all but straight.</summary>
+    [Theory]
+    [InlineData("walk")]
+    [InlineData("sit")]
+    [InlineData("stairs")]
+    public void AFootHeldWhereItIsMovesNothing(string motion)
+    {
+        var m = new Mannequin(Person("jeans")); var script = Motion(motion);
+        for (int f = 0; f < 110; f++)
+        {
+            m.StepBody(script, f / 60f, 1 / 60f);
+            if (f % 5 != 0) continue;
+            var p = m.Puppet.Posing;
+            var was = p.Frames().ToArray();
+            p.PlaceFoot(1, was[Bone.FootL].Origin); p.PlaceFoot(-1, was[Bone.FootR].Origin);
+            var now = p.Frames();
+            for (int k = 0; k < Bone.Count; k++)
+            {
+                Assert.True(was[k].Origin.DistanceTo(now[k].Origin) < 2e-3f, $"{Bone.Names[k]} went {was[k].Origin.DistanceTo(now[k].Origin) * 1000:0.0} mm at {f / 60f:0.00} s");
+                Assert.True(was[k].Basis.GetRotationQuaternion().AngleTo(now[k].Basis.GetRotationQuaternion()) < 0.02f, $"{Bone.Names[k]} turned at {f / 60f:0.00} s");
+            }
+        }
+    }
+
+    /// <summary>No bone's path kinks: poses cross over, feet ease onto the ground (the old code jumped up to half a metre in a frame), and a hand is laid on the body without a knock.</summary>
+    [Theory]
+    [InlineData("walk", 45)]
+    [InlineData("run", 80)]
+    [InlineData("sit", 60)]
+    [InlineData("lie", 70)]
+    [InlineData("stairs", 50)]
+    [InlineData("start-stop", 65)]
+    [InlineData("run-stop", 80)]
+    [InlineData("turn", 16)]
+    [InlineData("rub-neck", 8)]
+    [InlineData("heart", 6)]
+    [InlineData("talk", 4)]
     public void NothingJumps(string motion, double most)
     {
         var parts = Person("jeans"); var script = Motion(motion);
@@ -103,7 +208,7 @@ public class BodiesInMotionTests
                 for (int k = 0; k < now.Length; k++)
                 {
                     float kink = (now[k] - 2 * b[k] + a[k]).Length() * 1000;
-                    Assert.True(kink < most, $"{Bone.Names[k]} jumped {kink:0} mm at {f / 60f:0.00} s of {motion}");
+                    Assert.True(kink < most, $"{Bone.Names[k]} jumped {kink:0.0} mm at {f / 60f:0.00} s of {motion}");
                 }
             a = b; b = now;
         }
@@ -128,6 +233,34 @@ public class BodiesInMotionTests
                 Assert.True(gap < 0.02f, $"{gap * 1000:0} mm over the bed at {f / 60f:0.00} s");
             }
         }
+    }
+
+    /// <summary>
+    /// When the sim stops a runner dead, the body brakes over a few steps: never harder than legs can, not far past the place,
+    /// and to exactly it. At a walk it is where the sim has it.
+    /// </summary>
+    [Theory]
+    [InlineData(3.4f, 60)]
+    [InlineData(3.4f, 20)]
+    [InlineData(3.4f, 144)]
+    [InlineData(1.4f, 60)]
+    public void ARunnerBrakesAndAWalkerIsWhereTheyAre(float speed, int fps)
+    {
+        var m = Hearth.People.Motion.Fresh(0, 0);
+        float dt = 1f / fps, was = 0, wasV = 0, stop = 0, past = 0;
+        for (int f = 1; f <= 4 * fps; f++)
+        {
+            float t = f * dt;
+            float at = speed * MathF.Min(t, 2);
+            m.Track(0, at, dt);
+            float v = (m.Z - was) / dt;
+            if (t > 1.5f && t < 2) Assert.InRange(at - m.Z, -speed * dt - 0.005f, speed > 2 ? 0.6f : 0.02f);
+            if (t >= 2) { stop = MathF.Max(stop, (wasV - v) / dt); past = MathF.Max(past, m.Z - at); }
+            was = m.Z; wasV = v;
+        }
+        Assert.InRange(stop, 0, 13.5f);
+        Assert.InRange(past, 0, fps < 30 ? 0.22f : 0.1f);
+        Assert.InRange(MathF.Abs(m.Z - speed * 2), 0, 0.002f);
     }
 
     /// <summary>Hands land where a gesture sends them, on any build.</summary>

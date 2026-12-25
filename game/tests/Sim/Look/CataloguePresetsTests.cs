@@ -219,8 +219,15 @@ public class CatalogueTests
         var planned = CAT.Items.Where((i) => i.Status == "planned").ToList();
         Assert.True(planned.Count > 40);
         foreach (var item in planned) Assert.False(Support.ItemLive(item), item.Id);
-        foreach (var slot in new[] { "tattoo", "hat", "wristL", "ringL" }) Assert.Empty(Live(slot));
-        foreach (var slot in new[] { "noseL", "septum", "lip", "earUpL", "glasses" }) Assert.NotEmpty(Live(slot));
+        foreach (var slot in new[] { "tattoo", "wristL", "ringL" }) Assert.Empty(Live(slot));
+        foreach (var slot in new[] { "noseL", "septum", "lip", "earUpL", "glasses", "hat" }) Assert.NotEmpty(Live(slot));
+    }
+
+    [Fact]
+    public void HatsAreChosenNeverDealt()
+    {
+        Assert.Empty(LookDefaults.Candidates(CAT, "hat", true));
+        Assert.Equal(new[] { "hat.brim", "hat.cap", "hat.knit" }, Live("hat").Where((i) => !i.None).Select((i) => i.Id).OrderBy((x) => x, StringComparer.Ordinal));
     }
 
     [Fact]

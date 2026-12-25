@@ -22,13 +22,48 @@ public static class Freezer
     const byte None = 0, Seen = 1, New = 2;
     const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
-    public static byte[] Freeze(object root)
+    /// <param name="apart">Meshes whose arrays are kept elsewhere: they come back empty.</param>
+    public static Frozen Freeze(object root, HashSet<ArrayMesh>? apart = null)
     {
         using var stream = new MemoryStream(1 << 20);
-        using var writer = new Out(stream);
+        using var writer = new Out(stream) { Apart = apart };
         writer.Any(root);
         writer.Flush();
-        return stream.ToArray();
+        return new Frozen(stream.GetBuffer(), (int)stream.Length, writer.Later);
+    }
+
+    /// <summary>
+    /// A graph written down, but for the meshes' long arrays: they are most of it, nothing changes them once a mesh is
+    /// laid out, and so they are only copied in when the file is made, by whoever makes it.
+    /// </summary>
+    public sealed class Frozen
+    {
+        readonly byte[] _small; readonly int _length;
+        readonly List<(int At, int Size, Action<Memory<byte>> Copy)> _later;
+        public readonly int Length;
+
+        internal Frozen(byte[] small, int length, List<(int At, int Size, Action<Memory<byte>> Copy)> later)
+        {
+            (_small, _length, _later) = (small, length, later);
+            Length = length;
+            foreach (var (_, size, _) in later) Length = checked(Length + size);
+        }
+
+        /// <summary>The whole of it, as <see cref="Thaw"/> reads it.</summary>
+        public void CopyTo(Memory<byte> to)
+        {
+            int from = 0, at = 0;
+            foreach (var (stop, size, copy) in _later)
+            {
+                _small.AsMemory(from, stop - from).CopyTo(to[at..]);
+                at += stop - from; from = stop;
+                copy(to.Slice(at, size));
+                at += size;
+            }
+            _small.AsMemory(from, _length - from).CopyTo(to[at..]);
+        }
+
+        public byte[] ToArray() { var all = new byte[Length]; CopyTo(all); return all; }
     }
 
     public static object? Thaw(byte[] bytes, int length)
@@ -58,11 +93,16 @@ public static class Freezer
         || (type.IsGenericType && type.FullName!.StartsWith("System.ValueTuple`", StringComparison.Ordinal))
         || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(KeyValuePair<,>));
 
-    static void Blit<T>(Out to, T[] a) where T : unmanaged => to.Write(MemoryMarshal.AsBytes<T>(a));
+    static void Blit<T>(Out to, T[] a) where T : unmanaged
+    {
+        var bytes = MemoryMarshal.AsBytes(a.AsSpan());
+        if (to.InMesh && bytes.Length > 4096) to.Leave(bytes.Length, m => MemoryMarshal.AsBytes(a.AsSpan()).CopyTo(m.Span));
+        else to.Write(bytes);
+    }
     static T[] Unblit<T>(In from, int n) where T : unmanaged
     {
         var a = new T[n];
-        from.BaseStream.ReadExactly(MemoryMarshal.AsBytes<T>(a));
+        from.BaseStream.ReadExactly(MemoryMarshal.AsBytes(a.AsSpan()));
         return a;
     }
     static readonly MethodInfo BlitM = typeof(Freezer).GetMethod(nameof(Blit), BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -87,6 +127,11 @@ public static class Freezer
         readonly Dictionary<object, int> _seen = new(ReferenceEqualityComparer.Instance);
         readonly Dictionary<Type, int> _types = new();
         readonly List<string> _path = new();
+        public HashSet<ArrayMesh>? Apart;
+        /// <summary>In a mesh's arrays: the long ones are left for later.</summary>
+        public bool InMesh;
+        public readonly List<(int At, int Size, Action<Memory<byte>> Copy)> Later = new();
+        public void Leave(int size, Action<Memory<byte>> copy) { Flush(); Later.Add(((int)BaseStream.Position, size, copy)); }
         public Out(Stream s) : base(s, Encoding.UTF8, leaveOpen: true) { }
 
         void Kind(Type type)
@@ -154,7 +199,10 @@ public static class Freezer
                 }
             }
             if (!Open(type)) throw No(type);
+            bool was = InMesh;
+            InMesh |= o is FigureMesh or PackedMesh;
             foreach (var field in FieldsOf(type)) { _path.Add(field.Name); Any(field.GetValue(o)); _path.RemoveAt(_path.Count - 1); }
+            InMesh = was;
         }
 
         void Call(Delegate d)
@@ -179,7 +227,7 @@ public static class Freezer
         void Mesh(ArrayMesh mesh)
         {
             // (Read back from the renderer it would wait on it: only a mesh whose arrays were kept.)
-            Any(FigureMesh.Of(mesh) ?? throw No(typeof(ArrayMesh)));
+            Any(Apart?.Contains(mesh) == true ? null : FigureMesh.Of(mesh) ?? throw No(typeof(ArrayMesh)));
             Any(MeshSource.PackedOf(mesh));
         }
 
@@ -249,10 +297,10 @@ public static class Freezer
             }
             if (type == typeof(ArrayMesh))
             {
-                var data = (FigureMesh)Any()!;
+                var data = (FigureMesh?)Any();
                 var packed = (PackedMesh?)Any();
                 var mesh = new ArrayMesh { BlendShapeMode = Mesh.BlendShapeMode.Relative };
-                Meshes.Add((mesh, data));
+                if (data is not null) Meshes.Add((mesh, data));
                 if (packed is not null) MeshSource.Lay(mesh, packed);
                 return Set(mesh);
             }

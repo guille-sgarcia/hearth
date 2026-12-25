@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Hearth.Core.Menu;
 using Hearth.Core.Sim;
 using Hearth.Hud;
 using Action = System.Action;
@@ -42,6 +43,8 @@ public sealed class PlaySession : IHudSession, IDisposable
     public AgentSnapshot? Controlled { get; private set; }
     /// <summary>Where the one save slot lives (Godot's user data directory).</summary>
     public string SaveDirectory { get; }
+    /// <summary>The saved games (the one in <c>save.json</c> among them).</summary>
+    public SaveSlots Slots { get; }
     /// <summary>Clock speed restored when unpausing.</summary>
     public double PaceMemory { get; private set; } = Time.DEFAULT_TIMESCALE;
 
@@ -76,6 +79,7 @@ public sealed class PlaySession : IHudSession, IDisposable
     public PlaySession(World world, string saveDirectory)
     {
         SaveDirectory = saveDirectory;
+        Slots = new SaveSlots(saveDirectory);
         Sim = new SimThread(world);
         Snapshot = Sim.Latest();
         if (world.Clock.TimeScale > 0) PaceMemory = world.Clock.TimeScale;
@@ -89,12 +93,15 @@ public sealed class PlaySession : IHudSession, IDisposable
         {
             try
             {
-                var raw = AppSave.ReadSave(saveDirectory);
-                if (raw != null) return SaveFormat.LoadWorld(raw);
+                if (AppSave.OpenSave(saveDirectory, say) is { } saved) return saved;
+            }
+            catch (System.IO.InvalidDataException error)
+            {
+                say?.Invoke($"Your save could not be read, so this is a new game. The old file is kept as {AppSave.DAMAGED_NAME}. ({error.Message})");
             }
             catch (Exception error)
             {
-                say?.Invoke($"Could not read the save: {error.Message}");
+                say?.Invoke($"Your save could not be opened, so this is a new game. ({error.Message})");
             }
         }
         // A new game, and only that, begins with the guide.
@@ -123,8 +130,10 @@ public sealed class PlaySession : IHudSession, IDisposable
         {
             _failed = true;
             Godot.GD.PushError($"The sim stopped: {failure}");
-            Say("The sim stopped");
+            Say($"Something went wrong and the day has stopped. Load your last save ({Menu.Prefs.Keys.KeyOf("load")}) to go on");
         }
+        else if (_failed && Sim.Failure == null) _failed = false;
+        while (Sim.TakeFault() is { } fault) Godot.GD.PushError($"A command failed: {fault}");
         Snapshot = Sim.Latest();
         if (Snapshot.WorldVersion != _worldVersion)
         {
@@ -344,38 +353,84 @@ public sealed class PlaySession : IHudSession, IDisposable
 
     // The one save slot (app-save.ts).
 
-    public async void QuickSave()
+    public async void QuickSave() => Say(await SaveTo(SaveSlots.QUICK, "", Picture?.Invoke()) is { } wrong ? $"Could not save: {wrong}" : "Saved");
+
+    /// <summary>The picture a quick save is shown with, taken now (a small PNG).</summary>
+    public Func<byte[]?>? Picture { get; set; }
+
+    Task _saving = Task.CompletedTask;
+
+    /// <summary>Write the day into a slot, with its name and picture. Null once it is on the disk, else what went wrong.</summary>
+    public Task<string?> SaveTo(string id, string title, byte[]? picture)
+    {
+        // (A day that broke half way through a step must not take the good save's place.)
+        if (Sim.Failure != null) return Task.FromResult<string?>("the day has stopped. Load your last save to go on");
+        // One after another: two at once would write the same file.
+        var work = SaveAfter(_saving, id, title, picture);
+        _saving = work;
+        return work;
+    }
+
+    async Task<string?> SaveAfter(Task before, string id, string title, byte[]? picture)
     {
         try
         {
-            var text = await Sim.Save(DateTime.UtcNow.ToString("o"));
-            await Task.Run(() => AppSave.WriteSave(SaveDirectory, text));
-            Say("Saved");
+            // (Nothing here waits for Godot's thread, so closing the game can wait for it: Dispose.)
+            var asked = Sim.Ask((world) => (Text: SaveFormat.SaveWorld(world, DateTime.UtcNow.ToString("o")), Card: SaveSlots.Describe(world)));
+            await before.ConfigureAwait(false);
+            var (text, card) = await asked.ConfigureAwait(false);
+            await Task.Run(() => Slots.Write(id, text, card with { Title = title }, picture)).ConfigureAwait(false);
+            return null;
         }
         catch (Exception error)
         {
-            Say(error.Message);
+            return error.Message;
         }
+    }
+
+    /// <summary>Open a saved game and put it in. Null when it is in, else what went wrong.</summary>
+    public async Task<string?> OpenSlot(string id, Action<string>? say = null)
+    {
+        try
+        {
+            await _saving;
+            var world = await Task.Run(() => Slots.Open(id, say ?? Say));
+            if (world == null) return "That saved day is not there any more.";
+            await Replace(world);
+            return null;
+        }
+        catch (Exception error)
+        {
+            return error.Message;
+        }
+    }
+
+    /// <summary>Put a world in instead of this one, and wait until the sim has it.</summary>
+    public async Task Replace(World world)
+    {
+        if (world.Clock.TimeScale > 0) PaceMemory = world.Clock.TimeScale;
+        Sim.ReplaceWorld(world);
+        await Sim.Ask((_) => true);
     }
 
     public async void QuickLoad()
     {
         try
         {
-            var raw = await Task.Run(() => AppSave.ReadSave(SaveDirectory));
-            if (raw == null)
+            await _saving;
+            var world = await Task.Run(() => AppSave.OpenSave(SaveDirectory, Say));
+            if (world == null)
             {
                 Say("No saved day yet");
                 return;
             }
-            var world = await Task.Run(() => SaveFormat.LoadWorld(raw));
             if (world.Clock.TimeScale > 0) PaceMemory = world.Clock.TimeScale;
             Sim.ReplaceWorld(world);
             Say("Loaded");
         }
         catch (Exception error)
         {
-            Say(error.Message);
+            Say($"Could not load: {error.Message}");
         }
     }
 
@@ -384,6 +439,8 @@ public sealed class PlaySession : IHudSession, IDisposable
         if (_disposed) return;
         _disposed = true;
         Sim.Dispose();
+        // A save asked for just before the window was shut is written first.
+        _saving.Wait(TimeSpan.FromSeconds(5));
     }
     bool _disposed;
 }

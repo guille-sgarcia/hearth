@@ -354,17 +354,19 @@ public sealed class WallCutaway
                 m.SetSurfaceOverrideMaterial(i, null);
                 continue;
             }
-            if (m.Mesh.SurfaceGetMaterial(i) is not BaseMaterial3D own) continue;
+            if (m.Mesh.SurfaceGetMaterial(i) is not { } own) continue;
             m.SetSurfaceOverrideMaterial(i, AsCut(own));
         }
     }
 
     /// <summary>A wall's material as its stub wears it.</summary>
-    public static Material AsCut(BaseMaterial3D own)
+    public static Material AsCut(Material any)
     {
-        if (CutOf.TryGetValue(own, out var tinted)) return tinted;
+        if (CutOf.TryGetValue(any, out var tinted)) return tinted;
+        // (A stub of a finished wall is plain: its boards would be squashed with it.)
+        if ((any as BaseMaterial3D ?? LaneMaterials.Authored(any)) is not { } own) return any;
         var copy = (BaseMaterial3D)own.Duplicate();
         copy.AlbedoColor = copy.AlbedoColor.Lerp(CutTint, 0.55f);
-        return CutOf[own] = copy;
+        return CutOf[any] = copy;
     }
 }

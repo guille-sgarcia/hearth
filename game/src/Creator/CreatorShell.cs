@@ -414,6 +414,8 @@ public partial class CreatorShell : Control
 
     void SyncStage(bool preview)
     {
+        var draft = session.Draft();
+        Stage.Who = draft.Members[(int)draft.View.Member].AgentId;
         if (preview)
         {
             // A repaint, a height or one shape key shows at once on the figure in place (a live
@@ -488,14 +490,15 @@ public partial class CreatorShell : Control
             var face = HudParts.Column(0);
             face.Alignment = BoxContainer.AlignmentMode.Center;
             var label = new Label { Text = z.Label, ThemeTypeVariation = "CrRail", HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
-            var key = new Label { Text = z.Key, ThemeTypeVariation = "CrKey", HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
-            if (z.Selected)
+            var picture = HudIcons.Icon(z.Label switch
             {
-                label.AddThemeColorOverride("font_color", CreatorStyle.Cream);
-                key.AddThemeColorOverride("font_color", new Color(CreatorStyle.Cream, 0.6f));
-            }
+                "Body" => "person", "Face" => "smiley", "Hair" => "scissors", "Skin" => "drop", "Makeup" => "paint-brush-broad", "Outfits" => "t-shirt",
+                "Accessories" => "sunglasses", "Looks" => "palette", "Story" => "book-open-text", _ => "sparkle",
+            }, 22, z.Selected ? CreatorStyle.Cream : CreatorStyle.InkA(0.8f));
+            picture.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+            if (z.Selected) label.AddThemeColorOverride("font_color", CreatorStyle.Cream);
+            face.AddChild(picture);
             face.AddChild(label);
-            face.AddChild(key);
             var zone = z.Id;
             var b = HudParts.Composed("CrZone", face, () => Run(vm.GoZone(zone)), $"{z.Label} ({z.Key})");
             b.ToggleMode = true;

@@ -71,7 +71,7 @@ public sealed class TalkBubbles
         var column = Column(0);
         if (talk.Speaker)
         {
-            column.AddChild(Text("TalkTopic", talk.Label.ToUpperInvariant()));
+            column.AddChild(Text("TalkTopic", talk.Label));
             var line = Text("TalkLine", talk.Line, wrap: true);
             line.CustomMinimumSize = new Vector2(Math.Min(210, 24 + talk.Line.Length * 5.6f), 0);
             column.AddChild(line);
@@ -121,7 +121,7 @@ public sealed class TalkBubbles
             p /= scale;
             var size = panel.GetCombinedMinimumSize();
             panel.Size = size;
-            panel.Position = new Vector2(p.X - size.X / 2, p.Y - size.Y - 6);
+            panel.Position = hud.OffBoard(new Vector2(p.X - size.X / 2, p.Y - size.Y - 6), size);
             var fade = Fade(talk.Age + since * pace);
             panel.SelfModulate = new Color(1, 1, 1, (float)fade);
         }

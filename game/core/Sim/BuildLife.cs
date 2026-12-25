@@ -68,6 +68,7 @@ public static class BuildLife
         ["seat"] = ("sofa", "seat", null),
         ["lounge"] = ("sofa", "lounge", null),
         ["lamp"] = ("lamp", "lamp", null),
+        ["cot"] = ("cot", "cot", null),
     };
 
     static (string Kind, string Fixture, double? Servings)? PropUse(FurniturePiece piece)
@@ -306,10 +307,10 @@ public static class BuildLife
         public HouseholdModel? Model;
         public double Revision;
         public object? Walls, Furniture, Addresses, Terrain, Floors, Stairs;
-        public bool AshBath;
+        public bool AshBath, OpenLawn;
 
         public bool Same(PublishKey other) =>
-            ReferenceEquals(World, other.World) && AshBath == other.AshBath && ReferenceEquals(Model, other.Model) && Revision.Equals(other.Revision) &&
+            ReferenceEquals(World, other.World) && AshBath == other.AshBath && OpenLawn == other.OpenLawn && ReferenceEquals(Model, other.Model) && Revision.Equals(other.Revision) &&
             ReferenceEquals(Walls, other.Walls) && ReferenceEquals(Furniture, other.Furniture) && ReferenceEquals(Addresses, other.Addresses) &&
             ReferenceEquals(Terrain, other.Terrain) && ReferenceEquals(Floors, other.Floors) && ReferenceEquals(Stairs, other.Stairs);
     }
@@ -338,6 +339,7 @@ public static class BuildLife
             Floors = model?.Floors,
             Stairs = model?.Stairs,
             AshBath = AshBathOn(world),
+            OpenLawn = Rhythm.On(world),
         };
         var last = PUBLISHED;
         if (last != null && last.Same(key)) return;
@@ -345,12 +347,12 @@ public static class BuildLife
         var shell = (model?.Walls.Count ?? 0) + (model?.Terrain?.Count ?? 0) + (model?.Addresses?.Count ?? 0) + (model?.Floors?.Count ?? 0) + (model?.Stairs.Count ?? 0);
         if (model == null || shell == 0)
         {
-            Occupy.PublishModel(null, AshBathOn(world));
+            Occupy.PublishModel(null, AshBathOn(world), Rhythm.On(world));
             world.Objects = world.Objects.Where(obj => !obj.Id.StartsWith(BUILT, StringComparison.Ordinal)).ToList();
             SyncBuiltins(world, model);
             return;
         }
-        Occupy.PublishModel(model, AshBathOn(world));
+        Occupy.PublishModel(model, AshBathOn(world), Rhythm.On(world));
         var before = new Dictionary<string, SimObject>();
         foreach (var obj in world.Objects.Where(obj => obj.Id.StartsWith(BUILT, StringComparison.Ordinal))) before[obj.Id] = obj;
         var walkable = model.Furniture.Count > 0 ? HouseReach(model) : null;
@@ -380,6 +382,9 @@ public static class BuildLife
             if (!before.TryGetValue(obj.Id, out var was)) continue;
             // A lamp keeps its switch through a re-publish.
             if (was.Lit != null && obj.Lit != null) obj.Lit = was.Lit;
+            // So does a fridge what is left in it, and a plant its thirst.
+            if (was.Servings != null && obj.Servings != null) obj.Servings = was.Servings;
+            if (was.Label.StartsWith(obj.Label + " (", StringComparison.Ordinal)) obj.Label = was.Label;
             var same = Math.Abs(was.X - obj.X) < 1e-6 && Math.Abs(was.Z - obj.Z) < 1e-6 && Math.Abs(was.Yaw - obj.Yaw) < 1e-6 && (was.Story ?? 0) == (obj.Story ?? 0);
             if (same) obj.OccupantId = was.OccupantId;
             else moved.Add(obj.Id);
@@ -398,7 +403,8 @@ public static class BuildLife
     /// sink is the same sim object at its new place (its use spot carried with it), a cleared one is gone, and
     /// whoever was using or walking to one lets go of it. Pieces the shell does not govern stand as baked.
     /// </summary>
-    public static void SyncBuiltins(World world, HouseholdModel? model)
+    /// <param name="loading">A save just read: the pieces are put where the shell had them already, so nobody lets go.</param>
+    public static void SyncBuiltins(World world, HouseholdModel? model, bool loading = false)
     {
         var shifted = SHIFTED.GetValue(world, (_) => new HashSet<string>());
         var structure = model?.AdoptedStructureId;
@@ -443,7 +449,7 @@ public static class BuildLife
             obj.UseX = use.X;
             obj.UseZ = use.Z;
             obj.Block = block;
-            obj.OccupantId = null;
+            if (!loading) obj.OccupantId = null;
             touched.Add(obj.Id);
             shifted.Add(obj.Id);
         }
@@ -469,7 +475,7 @@ public static class BuildLife
             }
             touched.Add(id);
         }
-        if (touched.Count > 0) LetGoOf(world, touched, before);
+        if (touched.Count > 0 && !loading) LetGoOf(world, touched, before);
     }
 
     static Dictionary<string, SimObject>? BAKED;

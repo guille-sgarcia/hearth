@@ -27,14 +27,8 @@ public sealed class PursePanel
         Root.Visible = false;
         var column = Column(8);
         Root.AddChild(column);
-        var header = Row(8);
         var title = Text("PanelTitle", "The purse");
-        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        header.AddChild(title);
-        var close = Button("CloseButton", "Close", () => Toggle(false), "Close (Esc)");
-        close.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        header.AddChild(close);
-        column.AddChild(header);
+        column.AddChild(Header("coins", title, () => Toggle(false)));
         scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
         body = Column(6);
         body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -76,12 +70,12 @@ public sealed class PursePanel
         if (purse.Costs.Count > 0) body.AddChild(Text("FaintLabel", "Taken at six each morning. What the purse cannot meet is gone without, never owed.", wrap: true));
         if (purse.Extras.Count > 0)
         {
-            body.AddChild(Text("SectionLabel", "TODAY"));
+            body.AddChild(Text("SectionLabel", "Today"));
             foreach (var buy in purse.Extras) body.AddChild(Offer(s.AgentId, buy));
         }
         if (purse.Better.Count > 0)
         {
-            body.AddChild(Text("SectionLabel", "FOR THE HOME"));
+            body.AddChild(Text("SectionLabel", "For the home"));
             foreach (var buy in purse.Better) body.AddChild(Offer(s.AgentId, buy));
         }
         Callable.From(() => Layout(Root.GetParent<Control>().Size, 92)).CallDeferred();
@@ -107,7 +101,8 @@ public sealed class PursePanel
         title.CustomMinimumSize = new Vector2(Width - 128, 0);
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         head.AddChild(title);
-        var price = Text("MetaLabel", $"{buy.Marks} marks");
+        var price = Text("SectionLabel", $"{buy.Marks} marks");
+        price.AddThemeColorOverride("font_color", HudTheme.Green);
         price.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
         head.AddChild(price);
         face.AddChild(head);
@@ -124,13 +119,13 @@ public sealed class PursePanel
     public void Layout(Vector2 size, float shelf)
     {
         // Over the shelf, above the marks it opens from; the middle scrolls.
-        var most = size.Y - shelf - 32;
+        var most = size.Y - shelf - 68;
         scroll.CustomMinimumSize = Vector2.Zero;
         var around = Root.GetCombinedMinimumSize().Y;
         scroll.CustomMinimumSize = new Vector2(0, Mathf.Clamp(body.GetCombinedMinimumSize().Y, 0, Mathf.Max(0, most - around)));
         var width = Mathf.Min(Width, size.X - 32);
         Root.Size = new Vector2(width, 0);
         Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(16, size.Y - shelf - 16 - Root.Size.Y);
+        Root.Position = new Vector2(16, size.Y - shelf - 52 - Root.Size.Y);
     }
 }

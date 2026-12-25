@@ -291,7 +291,7 @@ public sealed class DrawnHouse
                 var paints = mesh.GetMeta(kept).AsGodotDictionary();
                 if (!paints.ContainsKey(i)) paints[i] = mesh.GetActiveMaterial(i);
                 var paint = paints[i].As<Material>();
-                mesh.SetSurfaceOverrideMaterial(i, cut && paint is BaseMaterial3D plain ? WallCutaway.AsCut(plain) : paint);
+                mesh.SetSurfaceOverrideMaterial(i, cut && paint is BaseMaterial3D or ShaderMaterial ? WallCutaway.AsCut(paint) : paint);
             }
         }
     }

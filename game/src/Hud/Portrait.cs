@@ -38,7 +38,10 @@ public partial class Portrait : Control
         const float r = 10;
         if (live != null)
         {
-            DrawTextureRect(live, new Rect2(Vector2.Zero, Size), false);
+            // (The picture is square and the window is tall: its middle, not the whole of it squeezed.)
+            var full = live.GetSize();
+            var wide = Mathf.Min(full.X, full.Y * w / h);
+            DrawTextureRectRegion(live, new Rect2(Vector2.Zero, Size), new Rect2((full.X - wide) / 2, 0, wide, full.Y));
             return;
         }
         var wash = new[] { Color.FromHtml("#f7f1e8"), Color.FromHtml("#e6d5c2") };

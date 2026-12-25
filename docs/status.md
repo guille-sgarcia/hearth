@@ -6,6 +6,116 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Title screen, saves, settings; nobody stuck (`game/`), 25 Dec 2026
+
+- **Menus** (`src/Menu`, `core/Menu`, notes in `docs/swarm/INTERFACE.md`): title screen, new game by household and person, named saves with pictures, quick save (F5/F9), three autosaves, settings kept between runs, any key rebound. Writes go to a temporary file first; a damaged save is listed as damaged.
+- **Shelf:** all seven needs; the work card folds until the player's own shift wants something.
+- **Walks:** 20 of 20 soak seeds clean over 28 days (17 before). `Headway` lets an errand go after 15 minutes without headway, moves nobody, and logs each use: 23 in the 20 runs, five of them from one placed sink in Ash House that leaves a gap the route grid takes and a body does not.
+- **No bed:** sofa, else chair, else floor (`Makeshift`), with less rest and a line in the mood.
+- **Also fixed:** invited guests turned away, the player's list stopping after a ride home, a crash on a damaged save.
+- **Open:** sleeping in a chair or on the floor has not been seen on screen; gamepad, "Make them my own" into the creator, full screen and edge panning not tried in play; every new game is the same lane; autosaves of different games share three slots; that sink in Ash House.
+
+## Interface restyle (`game/`), 24 Dec 2026
+
+- The shelf is a dark evening strip with lamp amber for what is on. What opens over the street is clear paper with green for what is chosen, and at most one filled button a panel.
+- The portrait stands in an arched window. Its ring and the word on its sill are the mood.
+- Every action, need, alert, goal step and shelf button has an icon (Phosphor, MIT; `HudIcons`). Titles are in Bricolage Grotesque instead of Fraunces.
+- The creator and build mode copy the HUD theme, so they follow it. The creator's sections have icons.
+- Checked with `HudPreview --tour` (18 states: nothing off the screen or lying over something else). The menus being added on another branch have not been restyled.
+
+## What people do with their hands and faces (`game/`), 24 Dec 2026
+
+The table of acts, the numbers and the known faults are in [acts.md](acts.md).
+
+- Every offer, shift, happening, talk tone, reaction and mood maps to an act of the body (`core/Sim/Live/Acts.cs`); a test fails if one has none. Cooking, eating, washing, reading, desk work, watering, dancing, rows, laughing, crying, and 24 faces.
+- Hands are brought to places by each body's own arms: 8 mm off on average over three builds, where the bare poses were 303 mm off. Seventeen Sculta props in `public/models/props/acts`.
+- **Weak:** no hug, and a comforting hand stops in the air; focus and a small smile barely show at play distance; sweeping, exercise and guitar have clips nothing asks for; the walk's 31 mm jolt has no known cause; frame time of the acts is not measured.
+
+## Skin, eyes, hair and beards (`game/`), 24 Dec 2026
+
+How it works, what it costs and where it is weak are in [surfaces.md](surfaces.md).
+
+- Eyes with depth and lashes, skin with pores and zones of colour, strands and a real hairline, a weave per garment kind.
+- Beards, hats, piercings, face art and separate earrings show on the person and on their creator tiles. Hats are chosen, never dealt.
+- Someone who changes clothes no longer vanishes for a moment: the new figure is posed and in place in the frame it arrives (`Person.Appear`). Seen frame by frame in play, with getting into bed.
+- **Dearer from far off, before the lighter hair** (`game/bench/looks-24dec.json` against `now.json`; counts, the times are a busy machine's): the street 254k to 615k triangles, three people close up 573k to 847k. Each person's full mesh is lighter than it was, so it is the distance steps. Video memory 1704 to 1616 MB.
+- **Hair, second round:** long hair falls in separate tapering locks and the hairline meets the ear. A head of long hair is 62k triangles near (457k before) and about 1 to 3k from 9 m; the heaviest style is 76k. People blink about 18 times a minute within 10 m.
+- **Weak:** curls lose their coils from 9 m; a few dark tufts stand over the ear on short black hair; the street's total with the lighter hair is not measured yet.
+
+## Light, sky, ground and house materials (`game/`), 24 Dec 2026
+
+How it works, how to look at it and what is weak are in [light-and-ground.md](light-and-ground.md).
+
+- The street ends in fields, hills and sea; grass, asphalt and paving have grain, and puddles when it rains; houses have lapped boards and tiled roofs; rooms are warm; the sky, sun and exposure follow the hour. No rain falls in an open room.
+- Seen in the full game at noon (room, street, eye level) and at 19:00.
+- **Dearer to draw:** the street took 1886 ms of software GPU time against 728 before, on a busier machine. Being measured piece by piece and cut.
+- **Wrong:** lying snow on the road is drawn as long grey dashes, distant snow repeats in blotches, trees stay green under full snow. Storm and fog have not been looked at.
+
+## Bodies and clothes, third round (`game/`), 24 Dec 2026
+
+How it works, the measuring tools and the known faults are in [bodies-in-motion.md](bodies-in-motion.md).
+
+- **Worst jolt**, round 2's code against now, both on the new bodies and by the same measure: turning on the spot 35 and 11 mm, stopping dead from a run 68 and 63, start-stop 41 and 33, sitting 24 and 20, lying down 28 and 28, running 62 and 63, stairs 31 and 34, walking 25 and 31 (worse, cause unknown). An earlier version of this list compared two different measures and claimed more.
+- **Seated skirts** bridge the lap; skin showing while eating seated went from 10.4 to 0.2 cm2.
+- **Short beds:** people lie on one side, so no knee tents the cover, and get in and out over the foot of the bed.
+- **Long hair** lies on the clothes: 20% of it is inside a cardigan, against 44%.
+- **A seated dress** covers the thighs: 42 cm2 was bared, now 1.
+- The skirt and hair figures compare the old bodies with the new life-size ones.
+- Not seen in play: the portrait aimed anew (it was blank for a moment when someone woke), and getting into bed.
+
+## A bug hunt by script and soak (`game/`), 24 Dec 2026
+
+What was found, why, and what watches for it now is in [soak-and-saves.md](soak-and-saves.md).
+
+- **Lists:** "Work, then Sleep" went straight to bed; for people off camera a list ran through at once and left its pieces taken.
+- **Saves:** the save before the last is kept and fallen back to; damaged ones are repaired or refused; a loaded day goes on much as the saved one.
+- **The day no longer stops for good** on one error: a command that throws is dropped, and a step that throws holds the day until a save is loaded.
+- **Homes:** a newcomer to a full house is told of and gets a bed the day there is room; better things bought count towards how a room feels, so "A real home" can be had without building; a bought larder keeps what is left in it.
+- **Talk:** nobody is in two conversations.
+
+**Left**
+- In a 28-day soak, 17 of 20 seeds now run clean (7 before): routes no longer go through thin walls or gaps too narrow for a body, a walk to a happening is not begun afresh every three minutes, nobody wakes into a bench or a shift elsewhere, and a loaded day goes on as the saved one did. **Still open:** one walk each on seeds 3, 9 and 14 gets nowhere for two to five sim hours.
+- A household whose only bed is cleared stays exhausted and showers all night.
+- After a load, someone's current walk or next listed thing can differ (3 of 20 seeds).
+- Ash House's flower beds and planter, which had no model, no longer block steps on the lane.
+
+## Families, a HUD that fits, pictured tiles (`game/`), 24 Dec 2026
+
+**Families.** A committed couple can have or adopt a child; little ones need care, children go to school and take after both parents; people move out, retire, die in old age and are grieved. How it works is in `game/README.md` (Families).
+
+Four lanes of 120 days (seeds 3, 7, 11, 42; the played person answers a partner's question by chance):
+
+| Seed | Born | Adopted | Died | Newcomers | Fewest grown | Most people, little ones too | Homes at the end |
+|---|---|---|---|---|---|---|---|
+| 3 | 0 | 4 | 5 | 1 | 9 | 14 | 7 |
+| 7 | 1 | 4 | 6 | 3 | 9 | 16 | 6 |
+| 11 | 4 | 0 | 4 | 2 | 9 | 14 | 7 |
+| 42 | 2 | 5 | 4 | 2 | 9 | 18 | 7 |
+
+Nobody stood still for sixteen hours, and no crush, tie or other romance touched anyone under eighteen. Little ones cried 4 to 5 % of
+the time, the longest for 134 minutes.
+
+Those runs were made before the last one-line change to the corner fix. The family script (`game/scripts/family.txt`) was played in Ash House: the sheet, the care button, a parent with the baby in arms, and a child beside them. 34 of 35 steps passed; the last one looked for the baby back in the cot too soon, and now waits longer (not played again since).
+
+Known faults:
+
+- The lane starts with no children, and a first one usually comes after day 20 unless the player asks for one.
+- Toddlers keep the shape of a small child: a face too old for two to four. They do not roam; they stand by the cot, walk beside whoever
+  has them, and can jump when let go. Under two they are a wrapped bundle.
+- Children on adult-height chairs and beds use the adult pose.
+- The creator shows a child being made over at an adult's size.
+- Elders tire and retire, but walk no slower.
+- The Family sheet covers the corner of the lane where notices rise.
+- More children are adopted than born in some lanes.
+
+**People's shape.** Heads, eyes and limbs are near life size instead of enlarged, skin has folds, knuckles and collarbones that follow age and build, and each resident has their own face. Measures and known faults: [people-shape.md](people-shape.md). Not photoreal: hair is a solid cap, and skin and eyes are not done.
+
+**Earrings** hung beside the thigh on everyone; they are at the lobe now, with a test.
+
+**HUD.** `HudPreview --tour` listed 34 faults before (10 of them false alarms from the talk layers): the shelf ran off the right edge, the Picture panel off the bottom, and cards, pop-ups and the queue lay over each other. The evening recap has not been seen in the tour: the journal is empty on day one.
+
+**Picture tiles.** Clothes, shoes, belts, earrings, presets and saved looks are shown on the person. Beards, face paint, hats, face piercings and drop earrings can be chosen but are not drawn on anyone.
+
 ## A cheaper lane (`game/`), 23 Dec 2026
 
 How it works and how to measure it are in `game/README.md` (Measure it, Speed). The target was a tenth of each cost. Two stops got there for triangles; most costs fell to between a half and an eighth.
@@ -110,7 +220,7 @@ Details are in `game/README.md` (Life, HUD, A scripted player).
 - Romance and feuds over three weeks on 32 seeds: 42 pairs dating and 24 rivalries. Residents now turn to a romance that has started before their other goals, because without that the four test seeds fell to 3 dates.
 
 **Left**
-- The goal of a real home is not finished in any 14-day run: the scripted player does not build, and its room step needs building.
+- The goal of a real home is not finished in any 14-day run: the scripted player does not build, and its room step needed building (since 24 Dec better things bought count too).
 - A romance finished in 14 days for one of four scripted players. The other three stayed at flirting.
 - A two-earner home that only saves still gains about 80 marks a day once it owns its house and buys nothing.
 - Better pieces look the same as plain ones, and are lost if the piece is sold in build mode.
@@ -156,7 +266,7 @@ Details are in `game/README.md` (What the house came with, Queue, Held things).
 
 **Left**
 - The pieces `Furnish` adds, newcomers' beds included, have no footprint in the walk field until the house is edited, so people can walk through them.
-- If a house has no free place left, a newcomer gets no bed.
+- If a house has no free place left, a newcomer gets no bed (since 24 Dec every floor and the open room are tried, the player is told, and it is tried again each morning).
 
 ## People gaps closed (`game/`), 22 Dec 2026
 
@@ -204,7 +314,7 @@ Details are in `game/README.md` (Play flags, World, Build).
 - Snow was seen on Low (clear and snowing) and on High (one camera; the run was then killed for memory).
 
 **Left**
-- Ash's extra yard boxes have no sim piece, so they can't be edited. The loft looks empty until the house is adopted, because the lane file has no loft floor.
+- The loft looks empty until the house is adopted, because the lane file has no loft floor.
 - White patches on the floor of Ash's back room, at the partition's foot, were there before and are not explained.
 - The umbrella follows the sim's weather, so a still that only forces the sky (`--weather=rain`) can show rain without one.
 

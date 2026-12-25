@@ -1,0 +1,6 @@
+# Table fork in a fist: the grip at the origin, the tines 0.14 below on z.
+units("m")
+steel = (0.720, 0.730, 0.740)
+fork_handle = box(0.011, 0.004, 0.150) | move((0, 0, -0.015)) | mat("fork_steel", color=steel, metallic=0.8, roughness=0.3)
+fork_head = box(0.024, 0.004, 0.022) | move((0, 0, -0.098)) | mat("fork_steel_head", color=steel, metallic=0.8, roughness=0.3)
+fork_tines = union([box(0.0035, 0.003, 0.034) | move((-0.0102 + 0.0068 * i, 0, -0.125)) for i in range(4)]) | mat("fork_steel_tines", color=steel, metallic=0.8, roughness=0.3)

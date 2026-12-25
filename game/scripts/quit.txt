@@ -1,0 +1,15 @@
+# Quitting keeps the day. Run with --title --script=scripts/quit.txt, then once more with --load --script=scripts/quit-after.txt.
+expect open Choices
+click hud Newgame
+click hud Person-jonah
+click hud Page/Begin
+expect not open Choices
+expect playing jonah
+given purse 77
+expect purse 77
+key Escape
+expect text Paused
+# (The game goes from under the script here: no count is printed.)
+click hud Choices/Quit
+wait 900
+expect text the game should be gone by now

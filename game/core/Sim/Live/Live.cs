@@ -16,6 +16,7 @@ public static class Live
         Reactions.Tick(world);
         Stamina(world);
         Autonomy.Interrupts(world);
+        Headway.Tick(world);
         LiveOffers.Tidy(world);
         Plants.Tick(world);
         LiveOffers.SofaChats(world);
@@ -152,7 +153,7 @@ public static class Live
             if (action.Clip is "eat" or "dish") return "plate";
         }
         if (agent.Carried?.Kind is "food" or "dish") return "plate";
-        if (agent.Life?.Carry is { } carry && (agent.Life.CarryUntil ?? 0) > Life.Now(world)) return carry;
+        if (agent.Life?.Carry is { } carry && (agent.Life.CarryUntil ?? 0) > Life.Now(world) && (carry != "baby" || Care.InArms(world, agent))) return carry;
         // (Up while standing or talking in the rain too, so it doesn't vanish at every stop; never in a seat.)
         var onFoot = agent.Channels?.Posture?.Type is null or "go" or "idle" or "talk" && action?.Type is null or "go" or "idle" or "linger" or "talk";
         if (onFoot && (agent.Story ?? 0) == 0 && Weathers.WeatherOf(world).Kind is "rain" or "storm" && !Weathers.IsSheltered(agent.X, agent.Z)) return "umbrella";

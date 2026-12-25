@@ -91,6 +91,7 @@ public static class SocialModel
         if (action.Type == "talk") return "talk";
         if (action.Type == "go") return "walk";
         if (action.Type == "shift") return "work";
+        if (action.Type == "linger" && action.Verb == "sleep") return "sleep";
         if (action.Type == "use")
         {
             if (action.Verb == "sleep") return "sleep";
@@ -125,7 +126,7 @@ public static class SocialModel
         var friendship = Clamp(affinity + lean + tilt + bias);
         var respect = Clamp(42 + from.Traits.Diligence * 24 + (Mix(from.Id, to.Id, 5) - 0.5) * 14 + bias);
         var trust = Clamp(friendship * 0.72 + respect * 0.18 + bias);
-        var attraction = Clamp(6 + Mix(from.Id, to.Id, 9) * 22);
+        var attraction = Grown.Is(from) && Grown.Is(to) ? Clamp(6 + Mix(from.Id, to.Id, 9) * 22) : 0;
         var familiarity = Clamp(10 + talks * 12 + Mix(from.Id, to.Id, 4) * 8);
         var closeness = Clamp(friendship * 0.62 + familiarity * 0.15 + bias * 0.5);
         var resentment = Clamp(affinity < 14 ? 14 + Mix(from.Id, to.Id, 6) * 10 : Mix(from.Id, to.Id, 6) * 6);
@@ -136,11 +137,11 @@ public static class SocialModel
         };
     }
 
-    static void PullApart(DirectedFeelings a, DirectedFeelings b)
+    static void PullApart(DirectedFeelings a, DirectedFeelings b, bool grown)
     {
         foreach (var axis in DirectedFeelings.FEELINGS)
         {
-            if (a[axis] == b[axis]) a[axis] = Clamp(a[axis] + 1);
+            if (a[axis] == b[axis] && (grown || axis != "attraction")) a[axis] = Clamp(a[axis] + 1);
         }
     }
 
@@ -199,16 +200,17 @@ public static class SocialModel
                 rows[(from.Id, to.Id)] = grown;
             }
         }
-        var pairs = new List<(DirectedFeelings, DirectedFeelings)>();
-        foreach (var from in world.Agents)
+        var pairs = new List<(DirectedFeelings, DirectedFeelings, int, int)>();
+        for (var i = 0; i < world.Agents.Count; i++)
         {
-            foreach (var to in world.Agents)
+            for (var j = 0; j < world.Agents.Count; j++)
             {
+                var (from, to) = (world.Agents[i], world.Agents[j]);
                 if (string.CompareOrdinal(from.Id, to.Id) >= 0) continue;
                 if (rows.TryGetValue((from.Id, to.Id), out var ab) && rows.TryGetValue((to.Id, from.Id), out var ba))
                 {
-                    PullApart(ab, ba);
-                    pairs.Add((ab, ba));
+                    PullApart(ab, ba, Grown.Is(from) && Grown.Is(to));
+                    pairs.Add((ab, ba, i, j));
                 }
             }
         }
@@ -270,12 +272,13 @@ public static class SocialModel
             }
             society.Groups = groups;
         }
-        foreach (var (a, b) in index.Pairs)
+        foreach (var (a, b, i, j) in index.Pairs)
         {
             if (a.Friendship == b.Friendship) a.Friendship = Clamp(a.Friendship + 1);
             if (a.Trust == b.Trust) a.Trust = Clamp(a.Trust + 1);
             if (a.Respect == b.Respect) a.Respect = Clamp(a.Respect + 1);
-            if (a.Attraction == b.Attraction) a.Attraction = Clamp(a.Attraction + 1);
+            // (Attraction is for the grown: between any others both stay at nothing.)
+            if (a.Attraction == b.Attraction && Grown.Is(world.Agents[i]) && Grown.Is(world.Agents[j])) a.Attraction = Clamp(a.Attraction + 1);
             if (a.Familiarity == b.Familiarity) a.Familiarity = Clamp(a.Familiarity + 1);
             if (a.Closeness == b.Closeness) a.Closeness = Clamp(a.Closeness + 1);
             if (a.Resentment == b.Resentment) a.Resentment = Clamp(a.Resentment + 1);
@@ -300,12 +303,16 @@ public static class SocialModel
     public static void Nudge(World world, string from, string to, params (string Axis, double Delta)[] delta)
     {
         var row = Feelings(world, from, to);
+        // (Attraction is for the grown: toward or from anyone younger it stays at nothing.)
+        var grown = false;
+        foreach (var (name, _) in delta) if (name == "attraction") { grown = world.Agents.Exists((agent) => agent.Id == from && Grown.Is(agent)) && world.Agents.Exists((agent) => agent.Id == to && Grown.Is(agent)); break; }
         // Someone with a warm hello wins over the people who hardly know them a little faster.
         var warm = !world.LifeOff && row.Familiarity < Perks.HELLO_BELOW && Perks.Has(world.Agents.FirstOrDefault((agent) => agent.Id == to), "warm_hello");
         foreach (var axis in DirectedFeelings.FEELINGS)
         {
             foreach (var (name, value) in delta)
             {
+                if (axis == "attraction" && !grown) continue;
                 if (name == axis) row[axis] = Clamp(row[axis] + (warm && value > 0 && axis is "friendship" or "trust" ? value * Perks.HELLO_RATE : value));
             }
         }

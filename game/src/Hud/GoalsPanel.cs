@@ -33,14 +33,8 @@ public sealed class GoalsPanel
         Root.Visible = false;
         var column = Column(8);
         Root.AddChild(column);
-        var header = Row(8);
         title = Text("PanelTitle", "Goals");
-        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        header.AddChild(title);
-        var close = Button("CloseButton", "Close", () => Toggle(false), "Close (Esc)");
-        close.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        header.AddChild(close);
-        column.AddChild(header);
+        column.AddChild(Header("target", title, () => Toggle(false)));
         people = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         people.AddThemeConstantOverride("h_separation", 6);
         column.AddChild(people);
@@ -59,7 +53,7 @@ public sealed class GoalsPanel
         hosting.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         hosting.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         foot.AddChild(hosting);
-        host = Button("SheetButton", "Have people round", () => { if (hud.State is { } s) hud.Post(new HudCommand.Host(s.AgentId)); },
+        host = Button("PrimaryButton", "Have people round", () => { if (hud.State is { } s) hud.Post(new HudCommand.Host(s.AgentId)); },
             $"Supper at home for the neighbours they know: the food comes out of the purse. This evening, or tomorrow when it is late");
         foot.AddChild(host);
         column.AddChild(foot);
@@ -133,10 +127,10 @@ public sealed class GoalsPanel
         else body.AddChild(Text("BodyLabel", aim.Finished > 0 ? $"{aim.Name} got there. What now?" : $"What does {aim.Name} want from life here?", wrap: true));
         if (aim.Perks.Count > 0)
         {
-            body.AddChild(Text("SectionLabel", "GAINED"));
+            body.AddChild(Text("SectionLabel", "Gained"));
             foreach (var perk in aim.Perks) body.AddChild(Text("NoteLabel", $"{perk.Label}: {char.ToLowerInvariant(perk.Effect[0])}{perk.Effect[1..]}", wrap: true));
         }
-        body.AddChild(Text("SectionLabel", aim.Key.Length > 0 ? "OR TURN TO" : "TO CHOOSE FROM"));
+        body.AddChild(Text("SectionLabel", aim.Key.Length > 0 ? "Or turn to" : "To choose from"));
         foreach (var offer in aim.Offers) body.AddChild(OfferCard(aim, offer));
         if (aim.Key.Length > 0) body.AddChild(Text("FaintLabel", "Nothing done toward a goal is lost by changing.", wrap: true));
 
@@ -150,11 +144,9 @@ public sealed class GoalsPanel
     static Control StepRow(StepStand step)
     {
         var row = Column(2);
-        var line = Row(6);
-        var label = Text("BodyLabel", (step.Done ? "✓ " : "○ ") + step.Label, wrap: true);
-        label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        var label = Text("BodyLabel", step.Label, wrap: true);
+        var line = JournalPanel.Marked(step.Done, label);
         if (step.Done) label.AddThemeColorOverride("font_color", HudTheme.InkA(0.5f));
-        line.AddChild(label);
         var tail = Text("MetaLabel", step.Done ? step.Reward : step.Need > 1 ? $"{Whole(step.Have)} of {Whole(step.Need)}" : "");
         tail.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
         line.AddChild(tail);

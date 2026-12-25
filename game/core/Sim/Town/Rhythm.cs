@@ -48,6 +48,7 @@ public static class Rhythm
     /// <summary>The minute of the day this person gets up on `day`: before their shift, later at weekends and for night owls.</summary>
     public static double WakeMinute(World world, Agent agent, double day)
     {
+        if (Upbringing.Waking(world, agent, day) is { } up) return up;
         var lean = HashOf(agent.Id) % 45;
         var job = Commute.LaneJob(world, agent);
         if (job != null && Town.WorkDay(job.Site.CareerId, day)) return Math.Max(3.5 * 60, job.Start - 100 - lean / 2);
@@ -65,7 +66,7 @@ public static class Rhythm
         return Math.Max(240 * (m >= 12 * 60 || m < 2 * 60 ? 1 : 0.5), until);
     }
 
-    static bool Asleep(Action? action) => action?.Type == "use" && action.Verb == "sleep";
+    static bool Asleep(Action? action) => action?.Type is "use" or "linger" && action.Verb == "sleep";
 
     public static void Tick(World world, double simMinutes)
     {
@@ -79,7 +80,7 @@ public static class Rhythm
             if (Asleep(posture))
             {
                 // A night's sleep: held to the wake time instead of ending once rested.
-                if (posture!.UntilRested != false && (posture.Clip ?? "sleep") == "sleep" && NightHours(minute))
+                if (posture!.UntilRested != false && ((posture.Clip ?? "sleep") == "sleep" || Makeshift.Rest(posture.Label) != null) && (NightHours(minute) || Upbringing.Bedtime(agent) is { } early && Family.On(world) && minute >= early - 30))
                 {
                     posture.UntilRested = false;
                     posture.Remaining = Math.Max(240, UntilWake(world, agent) - HomePurse.SleepLess(world, posture.ObjectId));
@@ -121,6 +122,7 @@ public static class Rhythm
     public static double BedMinute(World world, Agent agent)
     {
         var m = Wrap(world.Clock.Minute);
+        if (Family.On(world) && Upbringing.Bedtime(agent) is { } early) return early;
         var tomorrow = m >= 12 * 60 ? world.Clock.Day + 1 : world.Clock.Day;
         var wake = WakeMinute(world, agent, tomorrow) + 1440;
         return Math.Max(21 * 60, wake - 8 * 60);
@@ -138,7 +140,7 @@ public static class Rhythm
         var bestDistance = double.PositiveInfinity;
         foreach (var obj in world.Objects)
         {
-            if (obj.Kind != "bed" || obj.ChunkId != agent.HomeChunkId) continue;
+            if (obj.Kind != "bed" || obj.ChunkId != agent.HomeChunkId || obj.Unreachable == true) continue;
             if (!string.IsNullOrEmpty(obj.OccupantId) && obj.OccupantId != agent.Id) continue;
             if (ObjectActions.ReservedBy(world, obj.Id, agent.Id)) continue;
             var distance = Math.Abs(obj.UseX - agent.X) + Math.Abs(obj.UseZ - agent.Z);
@@ -162,6 +164,7 @@ public static class Rhythm
         if (!On(world) || agent.Role == "player") return;
         var minute = Wrap(world.Clock.Minute);
         OfferBed(world, agent, minute, consider);
+        if (agent.Life != null && !world.LifeOff) Makeshift.Offer(world, agent, consider);
         if (agent.Needs.Hunger > 78) return;
         var job = Commute.LaneJob(world, agent);
         var working = job != null && Town.WorkDay(job.Site.CareerId, world.Clock.Day);
