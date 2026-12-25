@@ -6,6 +6,13 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Light and ground, second round (`game/`), 25 Dec 2026
+
+- **Weather:** fog and storm melt the hills into the sky; snow lies on trees and bushes and the road shows wheel runs; the far fields no longer repeat.
+- **Low picture:** one undivided shadow map with a smaller bias, so shadows indoors have lost their teeth. Edges are still stepped close up, and a few dashes of light remain under a worktop.
+- **Cost** (`docs/light-and-ground.md`, `--cost=`): the finished street costs 1.03 to 1.05 times a plain one, 1.07 to 1.18 before. Software renderer, screen effects off, a busy machine: ratios only, and nothing from a real GPU.
+- **Open:** rings in the clay roof at a distance, worst in a storm; wheel runs too regular from above; the hill's outline faintly there in fog; dusk and night not compared.
+
 ## Careers, skills and money (`game/`), 25 Dec 2026
 
 - **Careers** (`core/Sim/Work`, notes and the balance table in `docs/swarm/work-skills-money.md`): three posts at each workplace; standing from how shifts went; a boss and a coworker with opinions; warnings, promotions, being let go, changing jobs; small things to answer at work.
