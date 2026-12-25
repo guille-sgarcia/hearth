@@ -73,7 +73,7 @@ public sealed partial class MenuLayer
     /// <summary>A saved game: its picture, its name, whose day it is and when it was kept.</summary>
     static Control SlotRow(SaveSlot slot, out Container buttons)
     {
-        var card = Make<PanelContainer>("Card", $"Slot-{slot.Id}");
+        var card = Make<PanelContainer>("FlatCard", $"Slot-{slot.Id}");
         var row = Row(12);
         card.AddChild(row);
         var picture = Picture(slot.Thumb);

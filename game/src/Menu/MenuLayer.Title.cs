@@ -12,11 +12,9 @@ namespace Hearth.Menu;
 /// <summary>The two columns of choices (the title screen's, the pause menu's) and the page that begins a new game.</summary>
 public sealed partial class MenuLayer
 {
-    void Heading(string name, string line, float size)
+    void Heading(string kind, string name, string line)
     {
-        var head = Text("PanelTitle", name);
-        head.AddThemeFontSizeOverride("font_size", (int)(size * Prefs.Now.TextSize));
-        choices.AddChild(head);
+        choices.AddChild(Text(kind, name));
         if (line.Length > 0) choices.AddChild(Text("NoteLabel", line, wrap: true));
         choices.AddChild(new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore });
     }
@@ -27,7 +25,7 @@ public sealed partial class MenuLayer
     void TitleChoices()
     {
         Clear(choices);
-        Heading("Hearth", "A life on Cinder Lane", 54);
+        Heading("GameTitle", "Hearth", "A life on Cinder Lane");
         var saves = host.Slots.List();
         var newest = saves.FirstOrDefault((slot) => !slot.Damaged);
         if (newest != null) choices.AddChild(Choice("Continue", "play", $"{Who(newest.Card)}\n{When(newest.Card)}", () => Do("Opening the day…", () => host.Load(newest.Id)), first: true));
@@ -41,7 +39,7 @@ public sealed partial class MenuLayer
     {
         Clear(choices);
         var day = host.Day;
-        Heading("Paused", day != null ? $"{Who(day)}\n{When(day)}" : "", 32);
+        Heading("PauseTitle", "Paused", day != null ? $"{Who(day)}\n{When(day)}" : "");
         choices.AddChild(Choice("Go on", "play", "", () => host.Resume(), first: true));
         choices.AddChild(Choice("Save game", "floppy-disk", "", () => Toggle("save"), "save"));
         if (host.Slots.List().Count > 0) choices.AddChild(Choice("Load game", "folder-open", "", () => Toggle("load"), "load"));
@@ -113,7 +111,7 @@ public sealed partial class MenuLayer
         body.AddChild(Text("SectionLabel", "Who will you play?"));
         foreach (var home in homes!)
         {
-            var card = Make<PanelContainer>("Card", $"Home-{home.Id}");
+            var card = Make<PanelContainer>("FlatCard", $"Home-{home.Id}");
             var column = Column(8);
             card.AddChild(column);
             var head = Row(10);
