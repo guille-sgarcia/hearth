@@ -61,11 +61,12 @@ public static class FloraSeason
         FlowerKind.Poppy => Span(year, 0.15, 0.23, 0.43, 0.5),
         FlowerKind.Aster => Span(year, 0.42, 0.5, 0.66, 0.74),
         FlowerKind.Rose => Span(year, 0.14, 0.24, 0.55, 0.66),
+        FlowerKind.LongGrass => Grass(year),
         // (Ferns die back but never quite go.)
         _ => 0.35 + 0.65 * Span(year, -0.02, 0.08, 0.56, 0.68),
     };
 
-    /// <summary>The grass's height: quick in spring, long in summer, cut down by winter.</summary>
+    /// <summary>The long grass's height: quick in spring, long in summer, cut down by winter.</summary>
     public static double Grass(double year) => 0.62 + 0.38 * Span(year, -0.06, 0.12, 0.5, 0.72);
 
     /// <summary>Leaves in the air, and lying.</summary>
@@ -79,29 +80,28 @@ public static class FloraSeason
 }
 
 /// <summary>How much of the garden a picture preset draws. The plan is the same: a lower one leaves more of it out.</summary>
-/// <param name="Grass">Share of the tufts at the camera's feet.</param>
-/// <param name="GrassNear">Metres to which they stay that thick.</param>
-/// <param name="GrassFar">Metres at which the last is gone.</param>
-/// <param name="Flowers">Share of the flowers.</param>
+/// <param name="Flowers">Share of the flowers and long grass near by.</param>
+/// <param name="FlowersNear">Metres to which they stay that thick.</param>
+/// <param name="FlowersFar">Metres at which the last is gone.</param>
 /// <param name="Near">Metres to which a tree is drawn in full.</param>
 /// <param name="Mid">Metres to which the lighter tree is drawn; past it, the plain one.</param>
-/// <param name="Small">Metres past which shrubs, flowers and climbers are the light version or gone.</param>
-public readonly record struct FloraDetail(double Grass, double GrassNear, double GrassFar, double Flowers, double Near, double Mid, double Small)
+/// <param name="Small">Metres to which shrubs and hedges are drawn in full.</param>
+public readonly record struct FloraDetail(double Flowers, double FlowersNear, double FlowersFar, double Near, double Mid, double Small)
 {
     /// <param name="quality">0 low, 1 medium, 2 high.</param>
     public static FloraDetail Of(int quality) => quality switch
     {
-        <= 0 => new(0.28, 7, 22, 0.55, 10, 34, 38),
-        1 => new(0.6, 10, 34, 0.85, 16, 48, 55),
-        _ => new(1, 13, 46, 1, 24, 64, 75),
+        <= 0 => new(0.5, 10, 30, 7, 26, 7),
+        1 => new(0.8, 16, 48, 11, 36, 10),
+        _ => new(1, 22, 65, 16, 46, 14),
     };
 
-    /// <summary>The highest rank of tuft still drawn at a distance: full near by, thinning as the square of the way out.</summary>
+    /// <summary>The highest rank of flower still drawn at a distance: all near by, thinning on the way out.</summary>
     public double Rank(double distance)
     {
-        if (distance <= GrassNear) return Grass;
-        if (distance >= GrassFar) return 0;
-        var t = 1 - (distance - GrassNear) / (GrassFar - GrassNear);
-        return Grass * t * t;
+        if (distance <= FlowersNear) return Flowers;
+        if (distance >= FlowersFar) return 0;
+        var t = 1 - (distance - FlowersNear) / (FlowersFar - FlowersNear);
+        return Flowers * t;
     }
 }

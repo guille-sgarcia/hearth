@@ -75,6 +75,27 @@ public sealed class FloraGround
         return false;
     }
 
+    const double RoadZ = -6.34;
+
+    /// <summary>
+    /// How far a point is from the middle of the road, the whole way: straight past the houses, then bent up behind the shore
+    /// at one end and away into the hills at the other (as the drawn land has it).
+    /// </summary>
+    public static double ToRoad(double x, double z)
+    {
+        if (x > 136)
+        {
+            var cz = RoadZ + 30;
+            return z > cz ? System.Math.Abs(166 - x) : System.Math.Abs(30 - System.Math.Sqrt((x - 136) * (x - 136) + (z - cz) * (z - cz)));
+        }
+        if (x < -58)
+        {
+            var cz = RoadZ - 80;
+            return z < cz ? System.Math.Abs(-138 - x) : System.Math.Abs(System.Math.Sqrt((x + 58) * (x + 58) + (z - cz) * (z - cz)) - 80);
+        }
+        return System.Math.Abs(z - RoadZ);
+    }
+
     /// <summary>How far a point is from the nearest wall of a house or shop.</summary>
     public static double ToWall(double x, double z)
     {

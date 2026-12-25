@@ -117,6 +117,7 @@ void fragment() {
         // Under snow the lawns read paler and the leaves duller.
         leaves = leaves.Lerp(new Color(0.85f, 0.87f, 0.86f), snow * 0.4f);
         _materials.SetSeasonTint(leaves, lawns);
+        _materials.Flora?.SetSeason(year, snow);
         if (Mathf.Abs(snow - _cover) < 0.002f && lawns.IsEqualApprox(_lawns)) return;
         _lawns = lawns;
         _materials.Land?.SetSeason(lawns, snow);

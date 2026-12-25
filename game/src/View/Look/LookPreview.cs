@@ -57,6 +57,7 @@ public partial class LookPreview : Node3D
                 case "--year": _year = F(value); break;
                 case "--without": _without = value; break;
                 case "--people": people = value; break;
+                case "--flora" when value == "off": Flora.FloraView.Off = true; break;
                 case "--batches" when value == "off": LaneBatches.Off = true; break;
                 case "--in" when value.Split(',') is [var x, var z]:
                     _state.Player = new Vector3(F(x), 0.34f, F(z));
@@ -138,7 +139,7 @@ public partial class LookPreview : Node3D
         if (_out == null) return;
         // Nothing need be drawn while the lane is being merged: on a slow renderer that is most of the wait.
         RenderingServer.RenderLoopEnabled = _lane.Batches.Done || LaneBatches.Frames() <= 2;
-        if (!_lane.Batches.Done || ++_frame < _settle) return;
+        if (!_lane.Batches.Done || _lane.Materials.Flora is { Done: false } || ++_frame < _settle) return;
         var v = _views[_at];
         GetViewport().GetTexture().GetImage()?.SavePng($"{_out}-{v.Name}.png");
         var rid = GetViewport().GetViewportRid();

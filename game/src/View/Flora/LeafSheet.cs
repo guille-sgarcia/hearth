@@ -7,7 +7,7 @@ namespace Hearth.View.Flora;
 
 /// <summary>
 /// The plants' two texture sheets, drawn in code: four by four cells of leaf sprays, twigs and blossom for the crowns
-/// (<see cref="Leaves"/>), and of grass and flowers for the ground (<see cref="Ground"/>). A texel holds no colour: red is
+/// (<see cref="Leaves"/>), and of long grass and flowers for the ground (<see cref="Ground"/>). A texel holds no colour: red is
 /// how light it is, green which leaf it belongs to (0 to 1), blue whether it is petal or wood rather than leaf, and alpha
 /// the cut-out. The shaders lay the season's colours over that. The smaller levels are made here too, each keeping as
 /// much leaf as the full one, or a crown would thin to nothing down the street.
@@ -272,14 +272,13 @@ public sealed class LeafSheet
     // ---- The ground's sheet ----------------------------------------------------------------------------------------
 
     /// <summary>A flower's cell on the ground's sheet.</summary>
-    public static int CellOf(FlowerKind kind) => 4 + (int)kind;
+    public static int CellOf(FlowerKind kind) => kind == FlowerKind.LongGrass ? 1 : 4 + (int)kind;
 
     public static LeafSheet Ground()
     {
         var sheet = new LeafSheet();
         var jobs = new Action[]
         {
-            () => Blades(sheet, 0, 40, 0.75f, 1.75f, 0.03f, 0.5f, 31),
             () => Blades(sheet, 1, 30, 0.9f, 1.9f, 0.02f, 0.42f, 32, seeds: true),
             () => DrawFlower(sheet, FlowerKind.Daffodil, 33, 5, 1.35f, 1.6f, true, (p, x, y, a, id) =>
             {

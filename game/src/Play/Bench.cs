@@ -210,7 +210,7 @@ public partial class Bench : Node
     {
         if (_at < 0)
         {
-            if (_game.People.BuildQueue > 0 || _game.People.Built < _game.People.Agents || PeopleView.Pending > 0 || !_game.View.Batches.Done || LaneBatches.Frames() < 2) return;
+            if (_game.People.BuildQueue > 0 || _game.People.Built < _game.People.Agents || PeopleView.Pending > 0 || !_game.View.Batches.Done || _game.View.Materials.Flora is { Done: false } || LaneBatches.Frames() < 2) return;
             _report["all_figures_ms"] = Godot.Time.GetTicksMsec();
             Print($"figures in at {Godot.Time.GetTicksMsec()} ms");
             Go(0);

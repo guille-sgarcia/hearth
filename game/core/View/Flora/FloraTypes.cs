@@ -6,7 +6,7 @@ public enum TreeKind { Linden, Maple, Birch, Oak, Cherry, Fir }
 public enum ShrubKind { Box, Hydrangea, Loose }
 
 /// <summary>What stands in a bed or a border, by its cell in the flower sheet.</summary>
-public enum FlowerKind { Daffodil, Tulip, Daisy, Lavender, Poppy, Aster, Fern, Rose }
+public enum FlowerKind { Daffodil, Tulip, Daisy, Lavender, Poppy, Aster, Fern, Rose, LongGrass }
 
 /// <summary>A tree: where the trunk stands, how tall and how wide the crown may be.</summary>
 public readonly record struct TreeSpot(int Index, TreeKind Kind, double X, double Z, double Yaw, double Height, double Crown, bool Backdrop);
@@ -17,10 +17,10 @@ public readonly record struct ShrubSpot(int Index, ShrubKind Kind, double X, dou
 public readonly record struct HedgeRun(string House, double X0, double X1, double Z, double Height, double Depth);
 
 /// <summary>
-/// One tuft or flower. <paramref name="Rank"/> runs 0 to 1: a thinner picture leaves out the high ranks first, so what
+/// One flower or clump of long grass; <paramref name="Kind"/> is its <see cref="FlowerKind"/>. <paramref name="Rank"/> runs 0 to 1: a thinner picture leaves out the high ranks first, so what
 /// stays does not move. <paramref name="Tone"/> is its own shade.
 /// </summary>
-public readonly record struct Sprig(double X, double Z, double Yaw, double Size, double Rank, double Tone, int Cell);
+public readonly record struct Sprig(double X, double Z, double Yaw, double Size, double Rank, double Tone, int Kind);
 
 /// <summary>A rectangle of the ground.</summary>
 public readonly record struct Patch(double MinX, double MinZ, double MaxX, double MaxZ)

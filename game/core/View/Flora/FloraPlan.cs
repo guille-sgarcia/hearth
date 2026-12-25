@@ -12,11 +12,7 @@ namespace Hearth.Core.View.Flora;
 /// </summary>
 public sealed class FloraPlan
 {
-    /// <summary>A square of the ground's grass, in metres: what is drawn or left out as one.</summary>
-    public const double CellSize = 12;
-    /// <summary>Tufts tried to the square metre (the full picture's).</summary>
-    public const double Tufts = 9;
-    /// <summary>The ground that is grassed: the lane's own sheet, a little in from its edge.</summary>
+    /// <summary>The ground plants may root in: the lane's own sheet, a little in from its edge.</summary>
     public static readonly Patch Grassed = new(-45.5, -31.5, 137.5, 35.5);
 
     public FloraGround Ground { get; } = new();
@@ -70,7 +66,8 @@ public sealed class FloraPlan
             // A crown keeps out of the houses beside it: a tree in a narrow gap has been cut back.
             var room = FloraGround.ToWall(tree.X, tree.Z) - 0.15;
             var scale = tree.Scale * dice.Range(0.95, 1.08);
-            Trees.Add(new TreeSpot(i, kind, tree.X, tree.Z, dice.Range(0, Math.Tau), height * scale, Math.Min(crown * scale, room), false));
+            var wide = Math.Min(crown * scale, room);
+            Trees.Add(new TreeSpot(i, kind, tree.X, tree.Z, dice.Range(0, Math.Tau), Math.Min(height * scale, Math.Max(3.4, wide * 5)), wide, false));
         }
     }
 
@@ -81,7 +78,7 @@ public sealed class FloraPlan
         var bounds = Layout.BOUNDS;
         var copses = new List<(double X, double Z, double Spread, int Count)>();
         // Two broken lines, behind the north houses' gardens and the south's, and a thicker stand at either end.
-        for (var x = -70.0; x < 170; x += dice.Range(11, 22))
+        for (var x = -70.0; x < 170; x += dice.Range(15, 27))
         {
             copses.Add((x, bounds.MaxZ + dice.Range(5, 16), 5, 2 + dice.Pick(4)));
             copses.Add((x + dice.Range(-5, 5), bounds.MinZ - dice.Range(5, 15), 5, 2 + dice.Pick(4)));
@@ -92,7 +89,7 @@ public sealed class FloraPlan
             copses.Add((bounds.MaxX + dice.Range(8, 22), z, 5, 3 + dice.Pick(4)));
         }
         // And a few far off.
-        for (var i = 0; i < 26; i++)
+        for (var i = 0; i < 18; i++)
         {
             var a = dice.Range(0, Math.Tau);
             copses.Add((40 + Math.Cos(a) * dice.Range(120, 165), Math.Sin(a) * dice.Range(75, 120), 9, 4 + dice.Pick(5)));
@@ -105,8 +102,7 @@ public sealed class FloraPlan
             {
                 double x = copse.X + dice.Range(-1, 1) * copse.Spread, z = copse.Z + dice.Range(-1, 1) * copse.Spread;
                 if (new Patch(bounds.MinX, bounds.MinZ, bounds.MaxX, bounds.MaxZ).Holds(x, z, 2.5)) continue;
-                // (The road runs on out of the lane at both ends.)
-                if (new Patch(-400, -13, 400, 1.5).Holds(x, z, 1.5)) continue;
+                if (FloraGround.ToRoad(x, z) < 6.5) continue;
                 var own = dice.Next() < 0.2 ? (TreeKind)dice.Pick(6) : kind;
                 var (height, crown) = Habit(own);
                 var scale = dice.Range(0.9, 1.7);
@@ -189,13 +185,35 @@ public sealed class FloraPlan
                 Flowers.Add(new Sprig(x, z, dice.Range(0, Math.Tau), dice.Range(0.6, 0.9), dice.Next(), dice.Next(), (int)(i % 3 == 0 ? FlowerKind.Daisy : FlowerKind.Daffodil)));
             }
         }
-        // Daisies and poppies gone wild in the long grass.
-        for (var i = 0; i < 2600; i++)
+        // Clumps the mower goes round: at the feet of the lamps, the posts of the shops and the backs of the houses.
+        void Clump(double x, double z, double spread, int count, double size)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                double a = dice.Range(0, Math.Tau), r = spread * Math.Sqrt(dice.Next()), px = x + Math.Cos(a) * r, pz = z + Math.Sin(a) * r;
+                if (Rootable(px, pz, 0.08)) Flowers.Add(new Sprig(px, pz, dice.Range(0, Math.Tau), size * dice.Range(0.7, 1.15), dice.Next(), dice.Next(), (int)FlowerKind.LongGrass));
+            }
+        }
+        foreach (var lamp in Layout.LAMPS) Clump(lamp.X, lamp.Z, 0.6, 7, 0.6);
+        foreach (var site in Workplaces.WORK_SITES)
+        {
+            Clump(site.MinX - 0.5, (site.MinZ + site.MaxZ) / 2, 0.5, 5, 0.8);
+            for (var x = site.MinX; x < site.MaxX; x += 0.8) Clump(x, site.MaxZ + 0.55, 0.4, 3, 0.9);
+        }
+        foreach (var s in Layout.STRUCTURES)
+            for (var x = s.MinX; x < s.MaxX; x += 0.7) Clump(x, s.MinZ > 0 ? s.MaxZ + 0.55 : s.MinZ - 0.55, 0.35, 2, 0.8);
+        // And the meadow's edge: long grass in patches, daisies and poppies gone wild in it.
+        for (var i = 0; i < 4200; i++)
         {
             double x = dice.Range(Grassed.MinX, Grassed.MaxX), z = dice.Range(Grassed.MinZ, Grassed.MaxZ);
-            if (Wild(x, z) < 0.5 || !Rootable(x, z, 0.1)) continue;
-            Flowers.Add(new Sprig(x, z, dice.Range(0, Math.Tau), dice.Range(0.55, 0.85), dice.Next(), dice.Next(), (int)(dice.Next() < 0.7 ? FlowerKind.Daisy : FlowerKind.Poppy)));
+            var wild = Wild(x, z);
+            if (dice.Next() > wild * 1.3 - 0.1 || !Rootable(x, z, 0.1)) continue;
+            var pick = dice.Next();
+            var kind = pick < 0.72 ? FlowerKind.LongGrass : pick < 0.92 ? FlowerKind.Daisy : FlowerKind.Poppy;
+            Flowers.Add(new Sprig(x, z, dice.Range(0, Math.Tau), kind == FlowerKind.LongGrass ? dice.Range(0.8, 1.3) : dice.Range(0.6, 0.9), dice.Next(), dice.Next(), (int)kind));
         }
+        // (In the order of their ranks, so a thinner picture is the first so many.)
+        Flowers.Sort((a, b) => a.Rank.CompareTo(b.Rank));
     }
 
     /// <summary>Free ground, clear of trunks, shrubs and hedges.</summary>
@@ -210,7 +228,7 @@ public sealed class FloraPlan
 
     static bool Near(double dx, double dz, double r) => dx * dx + dz * dz < r * r;
 
-    // ---- Grass -------------------------------------------------------------------------------------------------
+    // ---- Long grass --------------------------------------------------------------------------------------------
 
     /// <summary>
     /// How wild the grass is, 0 mown to 1 long: kept short about the houses and the street, let go toward the edges in patches.
@@ -221,35 +239,6 @@ public sealed class FloraPlan
         if (z > -14 && z < 2.5) far *= 0.25;
         var patch = Noise(x * 0.11, z * 0.11, 1) * 0.7 + Noise(x * 0.37, z * 0.37, 2) * 0.3;
         return Smooth(0.34, 0.62, patch * (0.35 + 0.75 * far)) * far;
-    }
-
-    public static int Columns => (int)Math.Ceiling((Grassed.MaxX - Grassed.MinX) / CellSize);
-    public static int Rows => (int)Math.Ceiling((Grassed.MaxZ - Grassed.MinZ) / CellSize);
-
-    /// <summary>
-    /// The tufts of one square of the ground, in the order of their ranks: the first so many of them are always an even,
-    /// thinner lawn. <c>Cell</c> is 0 for short grass and 1 for long.
-    /// </summary>
-    public List<Sprig> Grass(int column, int row)
-    {
-        var dice = new Dice(_seed * 131 + row * 1009 + column + 77);
-        double x0 = Grassed.MinX + column * CellSize, z0 = Grassed.MinZ + row * CellSize;
-        var steps = (int)Math.Round(CellSize * Math.Sqrt(Tufts));
-        var pitch = CellSize / steps;
-        var list = new List<Sprig>(steps * steps);
-        for (var i = 0; i < steps * steps; i++)
-        {
-            // One to each square of a fine grid, shaken: even, and never in rows.
-            double x = x0 + (i % steps + dice.Next()) * pitch, z = z0 + (i / steps + dice.Next()) * pitch;
-            double yaw = dice.Range(0, Math.Tau), rank = dice.Next(), size = dice.Range(0.75, 1.2), tone = dice.Next();
-            if (!Grassed.Holds(x, z) || !Rootable(x, z, 0.1)) continue;
-            var wild = Wild(x, z);
-            var tall = dice.Next() < wild * 0.8;
-            tone = tone * 0.45 + 0.55 * Noise(x * 0.23, z * 0.23, 3);
-            list.Add(new Sprig(x, z, yaw, tall ? size * (0.8 + 0.5 * wild) : size, rank, tone, tall ? 1 : 0));
-        }
-        list.Sort((a, b) => a.Rank.CompareTo(b.Rank));
-        return list;
     }
 
     static double Smooth(double a, double b, double x)

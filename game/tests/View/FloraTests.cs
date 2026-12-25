@@ -10,11 +10,9 @@ namespace Hearth.Core.Tests.View;
 public class FloraTests
 {
     static readonly FloraPlan Plan = new();
-    static readonly Lazy<List<Sprig>> Lawn = new(() =>
-        Enumerable.Range(0, FloraPlan.Rows).SelectMany((r) => Enumerable.Range(0, FloraPlan.Columns).SelectMany((c) => Plan.Grass(c, r))).ToList());
 
     static IEnumerable<(string What, double X, double Z)> Rooted() =>
-        Plan.Flowers.Select((f) => ("flower", f.X, f.Z)).Concat(Lawn.Value.Select((g) => ("grass", g.X, g.Z)));
+        Plan.Flowers.Select((f) => (((FlowerKind)f.Kind).ToString(), f.X, f.Z));
 
     [Fact]
     public void TheSameSeedGrowsTheSameGarden()
@@ -24,7 +22,6 @@ public class FloraTests
         Assert.Equal(Plan.Shrubs, again.Shrubs);
         Assert.Equal(Plan.Hedges, again.Hedges);
         Assert.Equal(Plan.Flowers, again.Flowers);
-        Assert.Equal(Plan.Grass(3, 2), again.Grass(3, 2));
         Assert.NotEqual(Plan.Flowers, new FloraPlan(8).Flowers);
     }
 
@@ -36,8 +33,8 @@ public class FloraTests
             Assert.False(z > Layout.SOUTH_WALK.MinZ && z < Layout.NORTH_WALK.MaxZ, $"{what} on the street at {x:0.00},{z:0.00}");
             Assert.False(x > Layout.ASPHALT.MinX && x < Layout.ASPHALT.MaxX && z > Layout.ASPHALT.MinZ && z < Layout.ASPHALT.MaxZ);
         }
-        foreach (var t in Plan.Trees) Assert.False(z(t) > -13 && t.Backdrop && z(t) < 1.5, $"a backdrop tree on the road out at {t.X:0},{t.Z:0}");
-        static double z(TreeSpot t) => t.Z;
+        // Nor on the road out past the houses, which bends.
+        foreach (var t in Plan.Trees) if (t.Backdrop) Assert.True(FloraGround.ToRoad(t.X, t.Z) > 6, $"a tree on the road out at {t.X:0},{t.Z:0}");
     }
 
     [Fact]
@@ -79,7 +76,9 @@ public class FloraTests
             Assert.Equal(Layout.TREES[i].X, street[i].X);
             Assert.Equal(Layout.TREES[i].Z, street[i].Z);
             // The crown keeps out of the houses, and is still a tree.
-            Assert.InRange(street[i].Crown, 0.8, 3);
+            // (One stands in a gap between houses 1.6 m wide: it is kept narrow, and low for it.)
+            Assert.InRange(street[i].Crown, 0.6, 3);
+            Assert.True(street[i].Height <= Math.Max(3.4, street[i].Crown * 5) + 1e-9, $"tree {i} is a pole");
             Assert.True(street[i].Crown < FloraGround.ToWall(street[i].X, street[i].Z), $"tree {i} grows into a wall");
         }
         Assert.Equal(Layout.SHRUBS.Count, Plan.Shrubs.Count);
@@ -104,19 +103,13 @@ public class FloraTests
     }
 
     [Fact]
-    public void AThinnerLawnIsTheSameLawnWithSomeLeftOut()
+    public void AThinnerGardenIsTheSameGardenWithSomeLeftOut()
     {
-        var cell = Plan.Grass(4, 5);
-        Assert.True(cell.Count > 200);
-        for (var i = 1; i < cell.Count; i++) Assert.True(cell[i].Rank >= cell[i - 1].Rank);
-        // The first quarter still covers the square evenly: every ninth of it has some.
-        var quarter = cell.Take(cell.Count / 4).ToList();
-        double x0 = FloraPlan.Grassed.MinX + 4 * FloraPlan.CellSize, z0 = FloraPlan.Grassed.MinZ + 5 * FloraPlan.CellSize, third = FloraPlan.CellSize / 3;
-        for (var k = 0; k < 9; k++)
-        {
-            var part = new Patch(x0 + k % 3 * third, z0 + k / 3 * third, x0 + (k % 3 + 1) * third, z0 + (k / 3 + 1) * third);
-            if (cell.Count((s) => part.Holds(s.X, s.Z)) > 60) Assert.Contains(quarter, (s) => part.Holds(s.X, s.Z));
-        }
+        Assert.InRange(Plan.Flowers.Count, 1500, 6000);
+        for (var i = 1; i < Plan.Flowers.Count; i++) Assert.True(Plan.Flowers[i].Rank >= Plan.Flowers[i - 1].Rank);
+        // Every kind is still there among the first half.
+        var half = Plan.Flowers.Take(Plan.Flowers.Count / 2).ToList();
+        foreach (var kind in Enum.GetValues<FlowerKind>()) Assert.Contains(half, (f) => f.Kind == (int)kind);
     }
 
     [Fact]
@@ -125,12 +118,12 @@ public class FloraTests
         for (var q = 0; q < 3; q++)
         {
             var detail = FloraDetail.Of(q);
-            for (var d = 0.0; d < 60; d += 1)
+            for (var d = 0.0; d < 80; d += 1)
             {
                 Assert.True(detail.Rank(d + 1) <= detail.Rank(d));
                 if (q > 0) Assert.True(FloraDetail.Of(q - 1).Rank(d) <= detail.Rank(d));
             }
-            Assert.Equal(0, detail.Rank(detail.GrassFar));
+            Assert.Equal(0, detail.Rank(detail.FlowersFar));
         }
     }
 
@@ -165,7 +158,7 @@ public class FloraTests
         Assert.Equal(1, FloraSeason.Tree(TreeKind.Fir, 0.875).Leaves);
         Assert.True(FloraSeason.Tree(TreeKind.Cherry, 0.04).Blossom > 0.8);
         // Something is in flower from the first of spring to well into autumn.
-        for (var y = 0.0; y < 0.66; y += 0.01) Assert.Contains(Enum.GetValues<FlowerKind>(), (k) => k != FlowerKind.Fern && FloraSeason.Flower(k, y) > 0.5);
+        for (var y = 0.0; y < 0.66; y += 0.01) Assert.Contains(Enum.GetValues<FlowerKind>(), (k) => k is not (FlowerKind.Fern or FlowerKind.LongGrass) && FloraSeason.Flower(k, y) > 0.5);
     }
 
     [Fact]
