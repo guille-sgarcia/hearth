@@ -36,6 +36,38 @@ public static class HairFar
         return cuts;
     }
 
+    /// <summary>
+    /// A close crop's two coarsest cuts, lifted a little off the head on points of their own (not at the hem): the skin under it is cut coarse
+    /// out there too, and its corners came through the hair as spots. Less than a shadow mesh is drawn in by, so it does not shade itself.
+    /// </summary>
+    public static MeshData Lifted(MeshData d, Vector3[] facing, bool[] hem)
+    {
+        float[] by = [0, 0, 0.0018f, 0.003f];
+        var from = new List<int>(); var verts = new List<Vector3>(d.Verts);
+        for (int l = 2; l < d.Lods!.Length; l++)
+        {
+            var to = new Dictionary<int, int>();
+            var index = d.Lods[l].Index;
+            for (int i = 0; i < index.Length; i++)
+            {
+                int v = index[i];
+                if (hem[v]) continue;
+                if (!to.TryGetValue(v, out int at)) { to[v] = at = verts.Count; verts.Add(d.Verts[v] + facing[v] * by[l]); from.Add(v); }
+                index[i] = at;
+            }
+        }
+        T[] More<T>(T[] all, int stride)
+        {
+            var o = new T[all.Length + from.Count * stride];
+            all.CopyTo(o, 0);
+            for (int i = 0; i < from.Count; i++) Array.Copy(all, from[i] * stride, o, all.Length + i * stride, stride);
+            return o;
+        }
+        d.Normals = More(d.Normals, 1); d.Colors = More(d.Colors!, 1); d.Uvs = More(d.Uvs!, 1); d.Tangents = More(d.Tangents!, 4);
+        d.Bones = More(d.Bones, 4); d.Weights = More(d.Weights, 4); d.Verts = verts.ToArray();
+        return d;
+    }
+
     static int[] Joined(Vector3[] verts, Vector3[] normals, int[] index, Vector3 middle, bool[]? edge, float wide, float close)
     {
         var of = new int[verts.Length];

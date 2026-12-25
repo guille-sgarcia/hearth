@@ -365,7 +365,9 @@ public static class HairBuilder
                 tv = tv.LengthSquared() > 1e-8f ? tv.Normalized() : Vector3.Back;
                 tangents[v * 4] = tv.X; tangents[v * 4 + 1] = tv.Y; tangents[v * 4 + 2] = tv.Z; tangents[v * 4 + 3] = 1;
             }
-            build.Meshes.Add(new SkinnedPiece("hair", new MeshData { Verts = verts, Normals = normals, Colors = colors, Index = index, Bones = bones, Weights = weights, Uvs = uvs, Tangents = tangents, Lods = HairFar.Volume(verts, facing, index, pivot + new Vector3(0, 0.1f, cz), hem), LodSizes = HairFar.Sizes }, () => Materials.Hair(hairColor)) { Recolour = (m, l) => Materials.SetHair((ShaderMaterial)m, LookPalette.Hair(l.HairColor)) });
+            var volume = new MeshData { Verts = verts, Normals = normals, Colors = colors, Index = index, Bones = bones, Weights = weights, Uvs = uvs, Tangents = tangents, Lods = HairFar.Volume(verts, facing, index, pivot + new Vector3(0, 0.1f, cz), hem), LodSizes = HairFar.Sizes };
+            if (style == "buzz") volume = HairFar.Lifted(volume, facing, hem);
+            build.Meshes.Add(new SkinnedPiece("hair", volume, () => Materials.Hair(hairColor)) { Recolour = (m, l) => Materials.SetHair((ShaderMaterial)m, LookPalette.Hair(l.HairColor)) });
         }
         if (swept is not null && locks is not null && swept.Indices.Count > 0)
         {

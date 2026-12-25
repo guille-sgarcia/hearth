@@ -833,6 +833,8 @@ public static class HairLocks
                 // at many angles, it follows the hair's fall as a whole as much as the lock's own way, so
                 // crossing locks do not light up in separate blocks.
                 float fan = lk.Coil is null ? lk.Mass * 0.92f * Smooth(h.ChinY + 0.02f, h.ChinY - 0.05f, p.Y) : 0;
+                // (On the sides of a short cut too: tufts brushed back over the ear shone under a high sun, and the volume between them, combed down, did not.)
+                if (h.Style is "crop" or "sidepart") fan = 0.85f * Smooth(0.17f, 0.13f, p.Y);
                 var flow = Vector3.Down.Dot(t) > 0 ? Vector3.Down : Vector3.Up;
                 s.Tangents.Add(Norm(Flatten(fan > 0 ? Norm(t.Lerp(flow, fan)) : t, nrm)));
                 s.Uvs.Add(new Vector2(lk.Seed * 3 + c * lk.Width * 40, along * 4));
