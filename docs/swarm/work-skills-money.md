@@ -49,7 +49,20 @@ less for each more of a kind; that ebbs in days. A neighbour's broken piece is a
 - `HudPreview --work[=ask] --open=work --tab=work|skills|trade|home`; ten lines of `tools/hud-tour.txt`.
 - `scripts/work.txt` in the running game.
 
-BALANCE
+## Balance, 28 days, means of 5 seeds
+
+Marks at the end of each week. "Saves" only works and eats; "spends" buys all it can; "strives" also uses the panel
+and makes things. "Post" is the played person's, of three.
+
+| Home | Before | Now | Post, now | Skills at day 28, now |
+|---|---|---|---|---|
+| Two earners, saves | 157, 615, 1201, 1870 | 161, 550, 720, 797 | 2 from week 2 | writing 2.9, talking 5.0 |
+| Two earners, spends | 21, 26, 32, 48 | 21, 30, 35, 49 | 2 from week 2 | writing 2.9, talking 5.0 |
+| Two earners, spends and strives | not run | 37, 65, 87, 90 | 2 from week 2; 3 in one seed of five | painting 4.9, handiness 4.2 |
+| Poor single, spends | 2, 3, 5, 11 | 2, 3, 2, 1 | 2 in week 4, three seeds of five | gardening 2.6, talking 3.2 |
+| Poor single, saves and strives | not run | 40, 120, 202, 401 | 2 from week 2 or 3 | handiness 4.3, fitness 3.2 |
+| Big household, spends | 0, 0, 0, 0 | 0, 0, 0, 0 | 2 from week 3 | writing 2.6, talking 4.5 |
+| Big household, saves and strives | not run | 171, 478, 641, 708 | 2 by week 4 | handiness 5.0, painting 3.6 |
 
 ## Known faults
 

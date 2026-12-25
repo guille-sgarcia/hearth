@@ -373,7 +373,7 @@ public partial class GameHud : CanvasLayer
         }
         else
         {
-            journal.Columns = 10;
+            journal.Columns = 11;
             foreach (var b in journalButtons) { AsTile(b, true); journal.AddChild(b); }
         }
     }
