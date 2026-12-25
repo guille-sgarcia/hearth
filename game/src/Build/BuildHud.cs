@@ -261,7 +261,7 @@ public partial class BuildHud : CanvasLayer
             button.With(id switch
             {
                 "shell" => "house-line", "walls" => "wall", "openings" => "door", "cover" => "paint-brush-broad",
-                "yard" => "tree", "lane" => "storefront", "pieces" => "armchair", _ => "lamp",
+                "yard" => "tree", "lane" => "storefront", "pieces" => "armchair", "grades" => "star", "decor" => "plant", _ => "lamp",
             }).Alignment = HorizontalAlignment.Left;
             _cats[id] = button;
             cats.AddChild(button);

@@ -343,7 +343,7 @@ public static class Validate
         return null;
     }
 
-    /// <summary>A rug lies under whatever stands on it, and art hangs over it: those never clash with a floor piece (a rug does with a rug).</summary>
+    /// <summary>A rug lies under whatever stands on it, and art hangs over it: a jug stands on a table: those never clash with a floor piece (a rug does with a rug).</summary>
     private static bool Layered(FurniturePiece left, FurniturePiece right)
     {
         var a = Catalog.MountOf(left);
@@ -351,7 +351,7 @@ public static class Validate
         // Two rugs do clash: one would lie on the other.
         if (a == "flat" && b == "flat") return false;
         if (a == "flat" || b == "flat") return true;
-        return (a == "wall") != (b == "wall");
+        return (a == "wall") != (b == "wall") || (a == "top") != (b == "top");
     }
 
     private static bool FootprintsOverlap(FurniturePiece left, FurniturePiece right)

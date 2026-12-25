@@ -456,11 +456,12 @@ void fragment() {
         if (kind == "prop" && Catalog.EntryOf(kind, catalog)?.Mount == "wall")
         {
             var back = -(float)depth / 2 + 0.02f - box.Position.Z;
-            var y = floor + 1.5f - box.GetCenter().Y;
+            var y = floor + (float)(Catalog.EntryOf(kind, catalog)?.Hang ?? 1.5) - box.GetCenter().Y;
             return new Vector3((float)x + Mathf.Sin((float)yaw) * back, y, (float)z + Mathf.Cos((float)yaw) * back);
         }
         // A rug lies a hair above the boards (and above any rug the lane was dressed with) so it never flickers.
-        var lift = kind == "prop" && Catalog.EntryOf(kind, catalog)?.Mount == "flat" ? 0.012f : 0f;
+        var mount = kind == "prop" ? Catalog.EntryOf(kind, catalog)?.Mount : null;
+        var lift = mount == "flat" ? 0.012f : mount == "top" ? (float)Catalog.TopUnder(model, new Vec2(x, z), story) : 0f;
         return new Vector3((float)x, floor - box.Position.Y + lift, (float)z);
     }
 
@@ -505,6 +506,7 @@ void fragment() {
         node.SetMeta("hearth_use", Builtins.SimId(piece));
         if (!custom) TintPiece(node, piece.Finish);
         else TintProp(node, piece.Finish);
+        if (draw == null && HomeCopies.Has(stem)) HomeCopies.Add(node, stem, piece.Finish);
         if (piece.Kind == "food_storage")
         {
             var stored = model.Storage.TryGetValue(piece.Id, out var bin) ? bin.Items.Sum((item) => item.Portions) : 0;
@@ -541,9 +543,68 @@ void fragment() {
             node.SetMeta("hearth_label", piece.Label);
             AddChild(node);
         }
+        if (model.Stairs.FirstOrDefault((stair) => stair.Id == AshLoft.ASH_STAIR.Id) is { } flight && LandingRail(model, flight) is { } rail) AddChild(rail);
     }
 
     // ---- Stairs ------------------------------------------------------------------------------
+
+    static readonly Dictionary<string, ArrayMesh?> Rails = new();
+
+    /// <summary>
+    /// The rail round an open stair hole on the floor above: along its low end and its sides, but not where the flight
+    /// comes up, nor along a wall. One mesh of the kit's rail bays and newels (<c>home/stair-rail</c>, <c>home/stair-post</c>).
+    /// </summary>
+    Node3D? LandingRail(HouseholdModel model, StairRun stair)
+    {
+        var story = Stories.DestinationStory(stair);
+        var hole = Stories.StairOpening(stair, 0.07);
+        bool Walled(Vec2 a, Vec2 b)
+        {
+            var mid = Geom.Lerp(a, b, 0.5);
+            return model.Walls.Any((wall) => Stories.StoryOf(wall.Story) == story && Geom.DistToSegment(wall.A, wall.B, mid) < 0.45);
+        }
+        // (The flight climbs along its own x: the side at its far end is where people step off.)
+        var sides = new[] { (hole[0], hole[1]), (hole[2], hole[3]), (hole[3], hole[0]) }.Where((side) => !Walled(side.Item1, side.Item2)).ToList();
+        if (sides.Count == 0) return null;
+        var key = string.Join(";", sides.Select((s) => $"{s.Item1.X:0.00},{s.Item1.Z:0.00},{s.Item2.X:0.00},{s.Item2.Z:0.00}"));
+        if (!Rails.TryGetValue(key, out var mesh))
+        {
+            var parts = new Dictionary<string, (HomeCopies.Gathered Part, Material Material)>();
+            void Put(string stem, Transform3D at)
+            {
+                if (Kit.Make(stem) is not { } from) return;
+                foreach (var m in BuildKit.Meshes(from).Where((m) => m.Mesh != null))
+                    for (var i = 0; i < m.Mesh.GetSurfaceCount(); i++)
+                    {
+                        if (m.Mesh.SurfaceGetMaterial(i) is not { } material) continue;
+                        if (!parts.TryGetValue(material.ResourceName, out var into)) parts[material.ResourceName] = into = (new HomeCopies.Gathered(), material);
+                        into.Part.Add(m.Mesh.SurfaceGetArrays(i), at * HomeCopies.Under(m, from), Colors.White);
+                    }
+                from.Free();
+            }
+            var posts = new HashSet<(long, long)>();
+            foreach (var (a, b) in sides)
+            {
+                var length = Geom.Dist(a, b);
+                var bays = Math.Max(1, (int)Math.Round(length));
+                var turn = new Basis(Vector3.Up, WallYaw(a, b));
+                for (var i = 0; i < bays; i++)
+                {
+                    var at = Geom.Lerp(a, b, (i + 0.5) / bays);
+                    Put("home/stair-rail", new Transform3D(turn * Basis.FromScale(new Vector3((float)(length / bays), 1, 1)), new Vector3((float)at.X, 0, (float)at.Z)));
+                }
+                foreach (var end in new[] { a, b })
+                    if (posts.Add((Key(end.X), Key(end.Z)))) Put("home/stair-post", new Transform3D(Basis.Identity, new Vector3((float)end.X, 0, (float)end.Z)));
+            }
+            Rails[key] = mesh = parts.Count > 0 ? HomeCopies.Lighter(parts.Values.ToList()) : null;
+        }
+        if (mesh == null) return null;
+        // (Seen from the lane it is behind walls and under a roof.)
+        var node = new Node3D { Name = $"Rail_{stair.Id}", Position = new Vector3(0, (float)Stories.StorySurfaceY(model, (int)story), 0) };
+        node.AddChild(new MeshInstance3D { Name = "Rail", Mesh = mesh, VisibilityRangeEnd = 24, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        Tag(node, "fixture", story, "ash-landing-rail");
+        return node;
+    }
 
     static Material Tread => Plain("tread", Color.FromHtml("#c4a574"), 0.72f);
     static Material Riser => Plain("riser", Color.FromHtml("#8d6848"), 0.82f);

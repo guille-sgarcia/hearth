@@ -20,7 +20,7 @@ public sealed record ShelfEntry
     public Footprint? Footprint { get; init; }
     /// <summary>What the piece adds to a room's decor (a plant 3, a plain seat 0). A finish adds its own (<see cref="Swatch.Decor"/>).</summary>
     public double Decor { get; init; }
-    /// <summary>Missing: it stands on the floor. "flat": a rug, which others stand on. "wall": hung at eye height.</summary>
+    /// <summary>Missing: it stands on the floor. "flat": a rug, which others stand on. "wall": hung at eye height. "top": a small thing that stands on a table (<see cref="Top"/>), or the floor.</summary>
     public string? Mount { get; init; }
     /// <summary>The sim fixture a placed prop becomes (bookcase, plant, rug, art, radio, seat, lounge, lamp). Null: decor only.</summary>
     public string? Use { get; init; }
@@ -28,6 +28,12 @@ public sealed record ShelfEntry
     public string? Swatches { get; init; }
     /// <summary>Light it gives a room (a lamp 1).</summary>
     public double Light { get; init; }
+    /// <summary>How good a one it is: 0 plain, 1 good, 2 fine. It works as one bettered from the purse does (<c>HomePurse.Grade</c>).</summary>
+    public int Grade { get; init; }
+    /// <summary>The height of its top above its floor (metres), where a small thing (<see cref="Mount"/> "top") can stand on it.</summary>
+    public double? Top { get; init; }
+    /// <summary>A wall piece's middle above the floor (metres); missing: eye height.</summary>
+    public double? Hang { get; init; }
 }
 
 /// <summary>catalog.ts</summary>
@@ -130,7 +136,7 @@ public static class Catalog
         F("dresser", "Dresser", 9, "bedroom/dresser", 1.28, 0.55, 1, null, "wood+paint"),
         F("cot", "Cot", 8, "bedroom/cot", 1.26, 0.74, 1, "cot", "wood"),
         F("wardrobe", "Wardrobe", 11, "bedroom/wardrobe", 1.16, 0.67, 0.5, null, "wood+paint"),
-    };
+    }.Concat(HomeShelf.GRADED).Concat(HomeShelf.DECOR).ToList();
 
     /// <summary>The shelf entry a placed piece came from (by kind and catalog), or null for a piece off no shelf.</summary>
     public static ShelfEntry? EntryOf(FurniturePiece piece) => EntryOf(piece.Kind, piece.Catalog);
@@ -155,7 +161,23 @@ public static class Catalog
         return kind != "prop" && BY_PIECE.TryGetValue((kind, ""), out var kit) ? kit : null;
     }
 
-    /// <summary>"flat", "wall" or null (on the floor).</summary>
+    /// <summary>
+    /// How high the top is that a small thing at <paramref name="at"/> stands on, above the story's floor: the table or
+    /// desk there, or 0 for the floor itself.
+    /// </summary>
+    public static double TopUnder(HouseholdModel model, Vec2 at, double story)
+    {
+        double top = 0;
+        foreach (var piece in model.Furniture)
+        {
+            if (Stories.StoryOf(piece.Story) != story || EntryOf(piece) is not { } entry) continue;
+            if ((entry.Top ?? (HomeShelf.TOPS.TryGetValue(entry.Id, out var known) ? known : 0)) is not (> 0 and var height) || height <= top) continue;
+            if (Edit.InFootprint(at, piece.Position, piece.Rotation, piece.Footprint.Width, piece.Footprint.Depth)) top = height;
+        }
+        return top;
+    }
+
+    /// <summary>"flat", "wall", "top" or null (on the floor).</summary>
     public static string? MountOf(FurniturePiece piece) => EntryOf(piece)?.Mount;
 
     /// <summary>A piece's decor value: its own and its finish's.</summary>

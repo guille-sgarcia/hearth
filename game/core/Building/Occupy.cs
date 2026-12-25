@@ -126,8 +126,8 @@ public static class Occupy
     /// </summary>
     public const double PIECE_CLEARANCE = 0.06;
 
-    /// <summary>Whether a piece stands in the way of a walker: everything on the floor, not rugs or what hangs on a wall.</summary>
-    public static bool Blocks(FurniturePiece piece) => Catalog.MountOf(piece) is not ("flat" or "wall");
+    /// <summary>Whether a piece stands in the way of a walker: everything on the floor, not rugs, what hangs on a wall or what stands on a table.</summary>
+    public static bool Blocks(FurniturePiece piece) => Catalog.MountOf(piece) is not ("flat" or "wall" or "top");
 
     /// <summary>A piece's footprint as a solid span (a capsule along its long side), shrunk by the clearance, in house-local metres.</summary>
     public static (Vec2 A, Vec2 B, double Thickness) PieceSpan(FurniturePiece piece, double clearance = PIECE_CLEARANCE)

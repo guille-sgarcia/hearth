@@ -18,7 +18,7 @@ public static class ObjectActions
         ["snack"] = 1.15, ["cook"] = 1.05, ["dish"] = 1.15, ["wash"] = 1.05, ["dry"] = 1.0, ["toilet"] = 0.95, ["rinse"] = 0.85,
         ["bathe"] = 1.05, ["soak"] = 1.35, ["watch"] = 0.9, ["call"] = 0.8, ["answer"] = 0.55, ["read"] = 2.4, ["listen"] = 0.9,
         // Build mode's furnishings.
-        ["water"] = 1.1, ["admire"] = 0.6, ["dance"] = 0.8,
+        ["water"] = 1.1, ["admire"] = 0.6, ["dance"] = 0.8, ["strum"] = 0.9, ["exercise"] = 0.8,
     };
 
     public static readonly IReadOnlyDictionary<string, double> EXIT_SECONDS = new Dictionary<string, double>
@@ -26,7 +26,7 @@ public static class ObjectActions
         ["sleep"] = 2.8, ["nap"] = 2.5, ["tidy"] = 0.85, ["sit"] = 0.75, ["recline"] = 1.8, ["eat"] = 0.65, ["work"] = 0.75,
         ["snack"] = 0.7, ["cook"] = 0.65, ["dish"] = 0.7, ["wash"] = 0.7, ["dry"] = 0.65, ["toilet"] = 0.75, ["rinse"] = 0.65,
         ["bathe"] = 0.8, ["soak"] = 1.05, ["watch"] = 0.75, ["call"] = 0.6, ["answer"] = 0.4, ["read"] = 1.1, ["listen"] = 0.7,
-        ["water"] = 0.7, ["admire"] = 0.5, ["dance"] = 0.6,
+        ["water"] = 0.7, ["admire"] = 0.5, ["dance"] = 0.6, ["strum"] = 0.7, ["exercise"] = 0.6,
     };
 
     static readonly ObjectOffer[] BED =
@@ -87,7 +87,19 @@ public static class ObjectActions
             new ObjectOffer("listen", "Listen", "sit", "listen", 12),
             new ObjectOffer("dance", "Dance", "work", "dance", 8),
         },
+        // Things to do (HomeShelf.DECOR).
+        ["easel"] = new[]
+        {
+            new ObjectOffer("paint", PAINT, "work", "admire", 14),
+            new ObjectOffer("admire", "Admire", "work", "admire", 3),
+        },
+        ["chess"] = new[] { new ObjectOffer("chess", CHESS, "work", "admire", 12) },
+        ["guitar"] = new[] { new ObjectOffer("play", "Play guitar", "work", "strum", 12) },
+        ["telescope"] = new[] { new ObjectOffer("look", STARS, "work", "admire", 8) },
+        ["mat"] = new[] { new ObjectOffer("exercise", "Exercise", "work", "exercise", 10) },
     };
+
+    public const string PAINT = "Paint a picture", CHESS = "Think over a chess game", STARS = "Look through the telescope";
 
     /// <summary>Every offer there is, by the fixture that makes it.</summary>
     public static IEnumerable<(string Fixture, ObjectOffer Offer)> EveryOffer => OFFERS.SelectMany((of) => of.Value.Select((offer) => (of.Key, offer)));
@@ -132,6 +144,7 @@ public static class ObjectActions
 
     public static Spot SeatFacing(SimObject seat)
     {
+        if (seat.Front is { } front) return new Spot(JsTrig.Sin(front), JsTrig.Cos(front));
         var dx = seat.X - seat.UseX;
         var dz = seat.Z - seat.UseZ;
         var len = JsMath.Hypot(dx, dz);

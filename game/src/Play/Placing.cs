@@ -55,6 +55,7 @@ public static class Placing
         "soak" => 0.02f,
         "call" => 0.55f,
         "read" or "listen" => 0.62f,
+        "exercise" => 0.25f,
         _ => 0.46f,
     };
 
@@ -104,6 +105,7 @@ public static class Placing
 
     static (float X, float Z) SeatFacing(in ObjectSnapshot seat)
     {
+        if (seat.Front is { } front) return (MathF.Sin((float)front), MathF.Cos((float)front));
         var dx = (float)(seat.X - seat.UseX);
         var dz = (float)(seat.Z - seat.UseZ);
         var len = MathF.Sqrt(dx * dx + dz * dz);
@@ -260,7 +262,7 @@ public static class Placing
         var holdBack = StopShort(clip, fixture);
         var full = MathF.Max(0, len - holdBack);
         var satOn = Sits.Contains(clip) && (SatOn.Contains(fixture) || (fixture == "seat" && Furnish.SeatedFromFront(obj.Id)));
-        var settled = satOn ? MathF.Atan2(-dx, -dz) : approach;
+        var settled = !satOn ? approach : obj.Front is { } front ? (float)front : MathF.Atan2(-dx, -dz);
         var yaw = approach + TurnBetween(approach, settled) * Smooth(u / 0.42f);
         // (A lamp is "worked" on their feet.)
         var seated = Seated.Contains(clip) && !(clip == "work" && fixture == "lamp") || clip is "sleep" or "nap";
