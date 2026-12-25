@@ -7,7 +7,8 @@ namespace Hearth.People;
 /// <summary>
 /// Hair from far off. Its volume, its locks and a beard each bring their own coarser cuts (<see cref="MeshData.Lods"/>), worked out
 /// on the build's threads with no renderer: the errors are the distances they are drawn from, the sizes how far their shape is off,
-/// which is what a shadow goes by.
+/// which is what a shadow goes by. Where the volume comes out of the skin its points stay close together in every cut, or its edge
+/// round the temple and the ear is a row of scallops.
 /// </summary>
 public static class HairFar
 {
@@ -16,33 +17,36 @@ public static class HairFar
     /// last at its second, with hair's half as much again.
     /// </summary>
     public static readonly float[] Errors = [0.003f, 0.0048f, 0.0066f, 0.019f];
-    /// <summary>How far the shape itself is off in each. (The third is good enough for a shadow at any distance.)</summary>
+    /// <summary>How far the shape itself is off in each. (The third is good enough for a shadow close by, the last for one from afar.)</summary>
     public static readonly float[] Sizes = [0.0015f, 0.002f, 0.0024f, 0.01f];
 
     /// <summary>The side of the cube of points that become one, in each cut of the volume.</summary>
-    static readonly float[] Cells = [0.008f, 0.012f, 0.022f, 0.034f];
+    static readonly float[] Cells = [0.0085f, 0.0128f, 0.028f, 0.052f];
+    /// <summary>And along its edge.</summary>
+    static readonly float[] EdgeCells = [0.0065f, 0.0085f, 0.014f, 0.030f];
 
     /// <summary>
     /// The cuts of the volume (and of a hat): all points in a cube of space become the one nearest their middle. It is a smooth shape under a coat of
     /// locks, so this loses less than a millimetre of it, and no hole can open.
     /// </summary>
-    public static (float Error, int[] Index)[] Volume(Vector3[] verts, Vector3[] normals, int[] index, Vector3 middle)
+    public static (float Error, int[] Index)[] Volume(Vector3[] verts, Vector3[] normals, int[] index, Vector3 middle, bool[]? edge = null)
     {
         var cuts = new (float, int[])[Cells.Length];
-        System.Threading.Tasks.Parallel.For(0, Cells.Length, l => cuts[l] = (Errors[l], Joined(verts, normals, index, middle, Cells[l])));
+        System.Threading.Tasks.Parallel.For(0, Cells.Length, l => cuts[l] = (Errors[l], Joined(verts, normals, index, middle, edge, Cells[l], EdgeCells[l])));
         return cuts;
     }
 
-    static int[] Joined(Vector3[] verts, Vector3[] normals, int[] index, Vector3 middle, float cell)
+    static int[] Joined(Vector3[] verts, Vector3[] normals, int[] index, Vector3 middle, bool[]? edge, float wide, float close)
     {
         var of = new int[verts.Length];
-        var cubes = new Dictionary<(int, int, int, bool), int>();
+        var cubes = new Dictionary<(int, int, int, bool, bool), int>();
         var sum = new List<Vector3>(); var count = new List<int>();
         for (int v = 0; v < verts.Length; v++)
         {
             var p = verts[v] - middle;
+            bool fine = edge is not null && edge[v]; float cell = fine ? close : wide;
             // (The hair's inside and its outside stay apart where it is thin.)
-            var key = ((int)MathF.Floor(p.X / cell + 0.5f), (int)MathF.Floor(p.Y / cell), (int)MathF.Floor(p.Z / cell), p.X * normals[v].X + p.Z * normals[v].Z + MathF.Max(0, p.Y) * normals[v].Y > 0);
+            var key = ((int)MathF.Floor(p.X / cell + 0.5f), (int)MathF.Floor(p.Y / cell), (int)MathF.Floor(p.Z / cell), p.X * normals[v].X + p.Z * normals[v].Z + MathF.Max(0, p.Y) * normals[v].Y > 0, fine);
             if (!cubes.TryGetValue(key, out int c)) { cubes[key] = c = sum.Count; sum.Add(Vector3.Zero); count.Add(0); }
             of[v] = c; sum[c] += verts[v]; count[c]++;
         }

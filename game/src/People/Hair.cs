@@ -318,13 +318,17 @@ public static class HairBuilder
         var hat = Hat.Of(person, d);
         {
             int n = surface.Positions.Length / 3;
-            var verts = new Vector3[n]; var normals = new Vector3[n]; var colors = new Color[n]; var uvs = new Vector2[n];
+            var verts = new Vector3[n]; var normals = new Vector3[n]; var colors = new Color[n]; var uvs = new Vector2[n]; var hem = new bool[n]; var facing = new Vector3[n];
             var bones = new int[n * 4]; var weights = new float[n * 4];
             for (int v = 0; v < n; v++)
             {
                 float x = surface.Positions[v * 3], y = surface.Positions[v * 3 + 1], z = surface.Positions[v * 3 + 2];
                 verts[v] = new Vector3(x, y, z);
                 normals[v] = new Vector3(surface.Normals[v * 3], surface.Normals[v * 3 + 1], surface.Normals[v * 3 + 2]);
+                // (Short tufts are lit as the head's round mass. Lit by its own surface, which turns down where it runs out at the
+                // temple and over the ear, the volume between them was dark patches with a scalloped edge under a high sun.)
+                facing[v] = normals[v];
+                if (kind == "short" && locks is not null) normals[v] = normals[v].Lerp(HairLocks.Mass(head, verts[v] - pivot), 0.9f).Normalized();
                 float ly = y - pivot.Y;
                 float around = MathF.Atan2(x - pivot.X - part, z - pivot.Z + 0.012f);
                 // (Cropped to the skin, its hairs are short: the pattern runs across it fine and never far.)
@@ -332,7 +336,7 @@ public static class HairBuilder
                 // The volume is the hair under the locks: darker, lighter on top where it shows. (Red: its shade; blue: how
                 // dense it is, thinning out over the last centimetre before the hairline.)
                 float lift = Smooth(0.08f, 0.2f, ly);
-                var c = root.Lerp(hair, (locks is null ? 0.55f : kind == "short" ? 0.4f : 0) + 0.3f * lift);
+                var c = root.Lerp(hair, (locks is null ? 0.55f : kind == "short" ? 0.62f : 0) + 0.3f * lift);
                 bool edge = kind == "short" || z - pivot.Z > cz + rz * 0.2f;
                 float dense = edge ? Smooth(0.0005f, style == "buzz" ? 0.024f : 0.012f, line.Inside(x - pivot.X, ly, z - pivot.Z)) : 1;
                 if (hangs)
@@ -345,6 +349,7 @@ public static class HairBuilder
                     dense = MathF.Min(dense, 1 - down * Smooth(edgeZ - 0.032f, edgeZ - 0.018f, z - pivot.Z));
                     c *= 1 - 0.3f * down;
                 }
+                hem[v] = edge && line.Inside(x - pivot.X, ly, z - pivot.Z) is > -0.002f and < 0.009f;
                 colors[v] = new Color(c.R, 0.5f, dense, style == "buzz" ? 0.2f : 1);
                 Weigh(verts[v] - pivot, false, 0, bones, weights, v * 4);
                 if (hat is not null) verts[v] = hat.Press(verts[v]);
@@ -360,7 +365,7 @@ public static class HairBuilder
                 tv = tv.LengthSquared() > 1e-8f ? tv.Normalized() : Vector3.Back;
                 tangents[v * 4] = tv.X; tangents[v * 4 + 1] = tv.Y; tangents[v * 4 + 2] = tv.Z; tangents[v * 4 + 3] = 1;
             }
-            build.Meshes.Add(new SkinnedPiece("hair", new MeshData { Verts = verts, Normals = normals, Colors = colors, Index = index, Bones = bones, Weights = weights, Uvs = uvs, Tangents = tangents, Lods = HairFar.Volume(verts, normals, index, pivot + new Vector3(0, 0.1f, cz)), LodSizes = HairFar.Sizes }, () => Materials.Hair(hairColor)) { Recolour = (m, l) => Materials.SetHair((ShaderMaterial)m, LookPalette.Hair(l.HairColor)) });
+            build.Meshes.Add(new SkinnedPiece("hair", new MeshData { Verts = verts, Normals = normals, Colors = colors, Index = index, Bones = bones, Weights = weights, Uvs = uvs, Tangents = tangents, Lods = HairFar.Volume(verts, facing, index, pivot + new Vector3(0, 0.1f, cz), hem), LodSizes = HairFar.Sizes }, () => Materials.Hair(hairColor)) { Recolour = (m, l) => Materials.SetHair((ShaderMaterial)m, LookPalette.Hair(l.HairColor)) });
         }
         if (swept is not null && locks is not null && swept.Indices.Count > 0)
         {
@@ -374,7 +379,7 @@ public static class HairBuilder
                 verts[v] = lp + pivot;
                 float along = swept.Along[v];
                 var lk = locks[swept.LockOf[v]];
-                var c = root.Lerp(hair, 0.45f + 0.55f * Smooth(0, 0.25f, along)).Lerp(tip, Smooth(0.6f, 1, along) * 0.6f) * swept.Shade[v];
+                var c = root.Lerp(hair, 0.45f + 0.55f * Smooth(0, 0.25f, along)).Lerp(tip, Smooth(0.6f, 1, along) * (kind == "short" ? 0.25f : 0.6f)) * swept.Shade[v];
                 // (How much of the shine it takes: hair lying flat on the chest and shoulders catches the
                 // whole highlight at once, and went grey beside the rest.)
                 float shine = kind == "long" ? 1 - 0.7f * Smooth(chinY + 0.02f, chinY - 0.05f, lp.Y) : 1;
@@ -388,7 +393,9 @@ public static class HairBuilder
             for (int l = 0; l < lods.Length; l++) lods[l] = (HairFar.Errors[l], swept.Far[l].ToArray());
             var tangents = new float[n * 4];
             for (int v = 0; v < n; v++) { var tv = swept.Tangents[v]; tangents[v * 4] = tv.X; tangents[v * 4 + 1] = tv.Y; tangents[v * 4 + 2] = tv.Z; tangents[v * 4 + 3] = 1; }
-            build.Meshes.Add(new SkinnedPiece("locks", new MeshData { Verts = verts, Normals = normals, Colors = colors, Index = index, Bones = bones, Weights = weights, Uvs = uvs, Tangents = tangents, Lods = lods, LodSizes = HairFar.Sizes }, () => Materials.Locks(hairColor)) { Recolour = (m, l) => Materials.SetHair((ShaderMaterial)m, LookPalette.Hair(l.HairColor)) });
+            build.Meshes.Add(new SkinnedPiece("locks", new MeshData { Verts = verts, Normals = normals, Colors = colors, Index = index, Bones = bones, Weights = weights, Uvs = uvs, Tangents = tangents, Lods = lods, LodSizes = HairFar.Sizes,
+                // (Short tufts lie on the volume, which throws the same shadow.)
+                NoShade = kind == "short" && !tied }, () => Materials.Locks(hairColor)) { Recolour = (m, l) => Materials.SetHair((ShaderMaterial)m, LookPalette.Hair(l.HairColor)) });
         }
         return build;
     }
