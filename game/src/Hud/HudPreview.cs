@@ -126,7 +126,7 @@ public partial class HudPreview : Node
             Guide.Begin(world);
             foreach (var step in guided.Split(',')) Guide.Do(world, step);
         }
-        if (args.ContainsKey("needs")) world.Agents.First((a) => a.Role == "player").Motives ??= new Motives();
+        if (args.ContainsKey("needs")) Needs.SetNeedSet(world.Agents.First((a) => a.Role == "player"), "wellbeing");
         if (args.ContainsKey("alerts")) Alerts(world);
         if (args.ContainsKey("family")) FamilyOf(world, args["family"] == "ask");
         session.Capture();
