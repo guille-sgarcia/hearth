@@ -1,0 +1,49 @@
+# Shared head of every home object: scripts/build-home-objects.mjs puts it before each source in this folder.
+# Metres, Z-up here and Y-up in the GLB. The origin is the middle of the footprint on the floor and the front looks
+# along -y, so a piece is used from its front with rotation 0 (a bed from its foot, its head at +y).
+# Material names matter: build mode's swatches recolour *_wood (wood and paint) and *_cloth (fabric) and leave the rest.
+units("m")
+
+# Woods: pine for the plain grade, oak for the good, walnut for the fine.
+def pine(m) = m | mat("pine_wood", color=(0.77, 0.64, 0.47), roughness=0.68)
+def oak(m) = m | mat("oak_wood", color=(0.63, 0.48, 0.33), roughness=0.5)
+def walnut(m) = m | mat("walnut_wood", color=(0.36, 0.25, 0.18), roughness=0.34)
+# Painted wood keeps its own name so a wood swatch takes it too.
+def cream(m) = m | mat("cream_painted_wood", color=(0.86, 0.83, 0.76), roughness=0.55)
+
+def brass(m) = m | mat("brass", color=(0.82, 0.66, 0.40), metallic=0.9, roughness=0.3)
+def steel(m) = m | mat("steel", color=(0.77, 0.77, 0.78), metallic=0.85, roughness=0.32)
+def iron(m) = m | mat("dark_iron", color=(0.20, 0.21, 0.22), metallic=0.4, roughness=0.5)
+def enamel(m) = m | mat("white_enamel", color=(0.90, 0.90, 0.87), roughness=0.22)
+def black(m) = m | mat("black_enamel", color=(0.16, 0.17, 0.18), roughness=0.25)
+def rubber(m) = m | mat("rubber", color=(0.20, 0.20, 0.21), roughness=0.85)
+def marble(m) = m | mat("marble", color=(0.85, 0.83, 0.80), roughness=0.2)
+def paper(m) = m | mat("page_paper", color=(0.89, 0.86, 0.78), roughness=0.9)
+def clay(m) = m | mat("terracotta", color=(0.69, 0.42, 0.30), roughness=0.8)
+def soil(m) = m | mat("soil", color=(0.23, 0.18, 0.15), roughness=0.95)
+def leaf(m) = m | mat("leaf", color=(0.28, 0.45, 0.26), roughness=0.6)
+def paint(m, n, c, rough=0.5) = m | mat(n, color=c, roughness=rough)
+def cloth(m, n, c) = m | mat(n + "_cloth", color=c, roughness=0.92)
+# Bedding stays white under a fabric swatch.
+def linen(m) = m | mat("white_cotton", color=(0.88, 0.86, 0.81), roughness=0.95)
+
+# A box standing on z, every edge rounded by w.
+def b(sx, sy, sz, x, y, z, w=0.004) = box(sx, sy, sz, z0=0) | bevel(all, w, segs=2) | move(x, y, z)
+# A cheap one with a single chamfer, for small or half-hidden parts.
+def c(sx, sy, sz, x, y, z, w=0.002) = box(sx, sy, sz, z0=0) | bevel(all, w) | move(x, y, z)
+def rod(r, h, x, y, z, n=16) = cyl(r, h, segs=n, z0=0) | move(x, y, z)
+# A disc or knob along y (its flat face to the front), its back at y.
+def dial(r, t, x, y, z, n=20) = cyl(r, t, segs=n, z0=0) | bevel(sharp, 0.0015) | rot(90, 0, 0) | move(x, y, z)
+def ball(r, x, y, z, n=12) = sphere(r, segs=n, rings=8) | move(x, y, z)
+def taper(r0, r1, h, x, y, z, n=14) = cone(r0, r1, h, segs=n, z0=0) | move(x, y, z)
+
+# A stuffed cushion lying flat: a rounded square that swells at its waist and crowns on top.
+_RIM = [(cos(k * pi / 12 + 0.13) / (abs(cos(k * pi / 12 + 0.13)) + 0.000001) * sqrt(sqrt(abs(cos(k * pi / 12 + 0.13)))), sin(k * pi / 12 + 0.13) / (abs(sin(k * pi / 12 + 0.13)) + 0.000001) * sqrt(sqrt(abs(sin(k * pi / 12 + 0.13))))) for k in range(24)]
+_SWELL = [(0, 0.22), (0.12, 0.05), (0.35, 0), (0.62, 0.02), (0.82, 0.12), (0.94, 0.36), (1.0, 0.85)]
+def cushion(sx, sy, sz, x, y, z) = loft([(h * sz, [(u * (sx / 2 - i * sz), v * (sy / 2 - i * sz)) for (u, v) in _RIM]) for (h, i) in _SWELL]) | smooth(angle=60) | move(x, y, z)
+# The same, standing with its face to the front and leaning back by a degrees; its foot at z, its back at y.
+def backrest(sx, h, t, x, y, z, a=8) = cushion(sx, h, t, 0, h / 2, 0) | rot(90 - a, 0, 0) | move(x, y, z)
+def glass(m) = m | mat("glass", color=(0.80, 0.88, 0.88, 0.28), roughness=0.06, alpha=0.28)
+def dark_glass(m) = m | mat("dark_glass", color=(0.05, 0.06, 0.07), roughness=0.08)
+def glow(m) = m | mat("lamp_shade", color=(0.95, 0.86, 0.68), roughness=0.85, emissive=(0.34, 0.24, 0.12))
+def bulb(m) = m | mat("glow_bulb", color=(1.0, 0.94, 0.80), roughness=0.4, emissive=(0.9, 0.7, 0.4))

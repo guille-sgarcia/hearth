@@ -1,0 +1,16 @@
+# Fine bed: a walnut frame, a high buttoned and winged head, brass feet, a satin cover, bolster and throw.
+_f = walnut(add([b(1.76, 0.10, 0.16, 0, -1.04, 0.16, 0.02), b(1.76, 0.10, 0.16, 0, 1.03, 0.16, 0.02)] + [b(0.08, 2.10, 0.16, s * 0.84, 0, 0.16, 0.02) for s in [-1, 1]]))
+_ft = brass(add([taper(0.022, 0.034, 0.17, x, y, 0) for (x, y) in [(-0.80, -1.0), (0.80, -1.0), (-0.80, 1.0), (0.80, 1.0)]]))
+# The head: an arched outline standing along y, with a walnut rim behind the padding.
+def arch(w, h) = [(-w, 0.20)] + [(w * -cos(k * pi / 16) , h - 0.26 + 0.26 * sin(k * pi / 16)) for k in range(17)] + [(w, 0.20)]
+_rim = walnut(extrude2d(arch(0.90, 1.42), 0, 0.06) | bevel(sharp, 0.008) | rot(90, 0, 0) | move(0, 1.13, 0))
+_pad = cloth(extrude2d(arch(0.84, 1.36), 0, 0.09) | bevel(top_rim, 0.028, segs=3) | rot(90, 0, 0) | move(0, 1.075, 0), "velvet", (0.26, 0.33, 0.38))
+_bt = brass(add([ball(0.013, x, 0.982, z, 8) for (x, z) in [(-0.56, 0.98), (-0.28, 0.98), (0, 0.98), (0.28, 0.98), (0.56, 0.98), (-0.42, 1.13), (-0.14, 1.13), (0.14, 1.13), (0.42, 1.13), (-0.28, 1.26), (0, 1.26), (0.28, 1.26)]]))
+_m = linen(cushion(1.60, 1.98, 0.26, 0, -0.02, 0.28))
+_q = cloth(box(1.72, 1.42, 0.25, z0=0) | bevel(all, 0.055, segs=3) | move(0, -0.31, 0.325), "satin", (0.77, 0.72, 0.63))
+_t = linen(b(1.725, 0.24, 0.256, 0, 0.38, 0.325, 0.055))
+_th = cloth(b(1.75, 0.46, 0.262, 0, -0.68, 0.322, 0.058), "throw", (0.54, 0.29, 0.26))
+_fr = cloth(add([b(1.76, 0.02, 0.264, 0, y, 0.3215, 0.008) for y in [-0.90, -0.46]]), "throw_edge", (0.77, 0.66, 0.45))
+_p = linen(add([cushion(0.68, 0.44, 0.18, s * 0.39, 0.70, 0.52) for s in [-1, 1]]))
+_bo = cloth(cyl(0.085, 0.86, segs=20, z0=-0.43) | bevel(sharp, 0.025, segs=2) | rot(0, 90, 0) | move(0, 0.44, 0.655), "bolster", (0.26, 0.33, 0.38))
+bed = add([_f, _ft, _rim, _pad, _bt, _m, _q, _t, _th, _fr, _p, _bo])
