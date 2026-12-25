@@ -244,6 +244,21 @@ public static class Households
         return best;
     }
 
+    /// <summary>
+    /// Someone the player leaves for another goes back to their own life, and a walk they were only sent on ends. (Taken out
+    /// of <see cref="Agent.Action"/> alone it still held their legs: with their own choices off they stood there, for ever setting out.)
+    /// </summary>
+    public static void HandBack(World world, Agent agent)
+    {
+        agent.Role = "resident";
+        if (Rhythm.On(world) && agent.Channels is { Posture: { Type: "go", Next.Type: "idle" } } channels)
+        {
+            channels.Posture = null;
+            Channels.Mirror(agent);
+        }
+        else if (agent.Action?.Type == "go" && agent.Action.Next!.Type == "idle") agent.Action = null;
+    }
+
     /// <summary>households.ts switchHousehold. Returns the person now controlled.</summary>
     public static Agent? SwitchHousehold(World world, string householdId)
     {
@@ -252,11 +267,7 @@ public static class Households
         var next = home.MemberIds.Select((id) => world.Agents.FirstOrDefault((agent) => agent.Id == id)).Where((agent) => agent != null).OrderBy((agent) => Grown.Is(agent!) ? 0 : 1).FirstOrDefault();
         if (next == null) return null;
         var current = world.Agents.FirstOrDefault((agent) => agent.Role == "player");
-        if (current != null && current.Id != next.Id)
-        {
-            current.Role = "resident";
-            if (current.Action?.Type == "go" && current.Action.Next!.Type == "idle") current.Action = null;
-        }
+        if (current != null && current.Id != next.Id) HandBack(world, current);
         if (next.Action?.Type == "go") Actions.CancelAction(world, next);
         next.Role = "player";
         world.Control ??= new Control();

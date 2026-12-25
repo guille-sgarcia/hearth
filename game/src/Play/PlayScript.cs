@@ -417,6 +417,7 @@ public partial class PlayScript : Node
     /// <summary>
     /// <c>given need ID NAME VALUE</c> (hunger, energy, social, purpose, fun, hygiene) · <c>given purse MARKS</c> of the
     /// played household · <c>given arrears MARKS</c> · <c>given at ID x,z</c> · <c>given use ID OBJECT OFFER</c> · <c>given
+    /// floor ID</c>, to lie down on it at home, as without a bed · <c>given
     /// guest ID</c>, come to the played person's door · <c>given bond ID AMOUNT</c>, friendship with the played person ·
     /// <c>given hour H</c> · <c>given still ID</c>, nothing to do and nothing decided for the next while.
     /// </summary>
@@ -462,6 +463,7 @@ public partial class PlayScript : Node
                     var result = Actions.QueueUse(world, who, w[2], w[3]);
                     return result.Ok ? null : result.Reason;
                 }
+                case "floor" when Who(w[1]) is { } who: Actions.BeginIntent(world, who, new Intent { Type = "sleep", OfferId = Makeshift.FLOOR_ID }); return null;
                 case "guest" when Who(w[1]) is { } who:
                 {
                     if (Hearth.Core.Sim.Layout.StructureById(me.HomeChunkId) is not { } house) return "no house";

@@ -539,6 +539,8 @@ public static partial class Life
         if (marks - fromLeisure > 0) home = Economy.Money.DrawMarks(home, marks - fromLeisure).Household;
         homes[index] = home;
         world.Economy = world.Economy with { Households = homes };
+        // (Spent late in a step, the money shown was the old amount until the next.)
+        if (Rhythm.On(world)) Link.MirrorPurse(world);
     }
 
     /// <summary>The target said yes (or changed it to this).</summary>
@@ -805,6 +807,7 @@ public static partial class Life
                     leases = leases.Select((lease) => lease.OccupantHouseholdId == src.Id ? lease with { OccupantHouseholdId = null } : lease).ToList();
                 }
                 world.Economy = world.Economy with { Households = homes, Leases = leases };
+                if (Rhythm.On(world)) Link.MirrorPurse(world);
             }
         }
         foreach (var person in world.BondCity?.People ?? new List<Hearth.Core.Relationships.Person>())
@@ -816,6 +819,7 @@ public static partial class Life
             world.Households.Remove(from!);
             world.Visits.RemoveAll((visit) => visit.HostHouseholdId == from!.Id);
             world.Life?.Tidy.Remove(from!.Id);
+            WorksSave.Forget(world, from!.Id);
             if (world.Life?.Meals is { } meals && meals.RemoveAll((meal) => meal.HouseholdId == from!.Id) > 0 && meals.Count == 0) world.Life.Meals = null;
             foreach (var key in world.Life?.Purse?.Had.Keys.Where((k) => k.StartsWith(from!.Id + ":", StringComparison.Ordinal)).ToList() ?? new()) world.Life!.Purse!.Had.Remove(key);
         }

@@ -148,6 +148,8 @@ public static class Away
                 if (at != null && !Weathers.IsSheltered(at.Value.X, at.Value.Z)) return false;
             }
         }
+        // (Hungry and on the way to a meal, they get there: turned round on the hour, someone far from home went to and fro all night.)
+        if (Rhythm.On(world) && agent.Needs.Hunger < 50 && running.Any((action) => action is { Type: "go", Next: { Type: "use", Verb: "eat" } })) return true;
         if (plan.NightRest > 10 && !running.Any(Sleeping)) return false;
         foreach (var action in running)
         {

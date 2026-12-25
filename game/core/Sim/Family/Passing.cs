@@ -156,6 +156,7 @@ public static class Passing
                     }
                 }
                 world.Economy = world.Economy with { Households = homes, Leases = leases };
+                if (Rhythm.On(world)) Link.MirrorPurse(world);
             }
         }
         if (last && home!.Id != "ash")
@@ -164,6 +165,7 @@ public static class Passing
             world.Visits.RemoveAll((visit) => visit.HostHouseholdId == home.Id);
             world.Life?.Tidy.Remove(home.Id);
         }
+        WorksSave.Forget(world, last && home!.Id != "ash" ? home.Id : null, id);
         world.Visits.RemoveAll((visit) => visit.GuestId == id);
         world.Relationships.RemoveAll((row) => row.A == id || row.B == id);
         world.Society?.Feelings.RemoveAll((row) => row.From == id || row.To == id);

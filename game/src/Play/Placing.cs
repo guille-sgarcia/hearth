@@ -81,6 +81,12 @@ public static class Placing
         _ => null,
     };
 
+    /// <summary>
+    /// How much further on than <see cref="StopShort"/> says someone sits, on a chair whose back is drawn further in than
+    /// the others': Ash House's desk chair has it 9 cm behind the middle of the seat, and they sat through it.
+    /// </summary>
+    static float FurtherOn(string id) => id == "ash-desk-chair" ? 0.12f : 0;
+
     static float Smooth(float v)
     {
         var x = Math.Clamp(v, 0, 1);
@@ -161,7 +167,7 @@ public static class Placing
         var dx = (float)(seat.X - seat.UseX);
         var dz = (float)(seat.Z - seat.UseZ);
         var len = MathF.Max(1e-4f, MathF.Sqrt(dx * dx + dz * dz));
-        var full = MathF.Max(0, len - StopShort("sit", seat.Fixture));
+        var full = MathF.Max(0, len - StopShort("sit", seat.Fixture) + FurtherOn(seat.Id));
         var onto = Smooth(u / 0.72f);
         var approach = MathF.Atan2(dx, dz);
         return new Placement
@@ -260,7 +266,7 @@ public static class Placing
             return new Placement { X = (float)agent.X, Z = (float)agent.Z, Yaw = MathF.Atan2((float)(obj.X - agent.X), (float)(obj.Z - agent.Z)), Kind = u > 0.3f ? PoseKind.Work : PoseKind.Idle };
 
         var holdBack = StopShort(clip, fixture);
-        var full = MathF.Max(0, len - holdBack);
+        var full = MathF.Max(0, len - holdBack + FurtherOn(obj.Id));
         var satOn = Sits.Contains(clip) && (SatOn.Contains(fixture) || (fixture == "seat" && Furnish.SeatedFromFront(obj.Id)));
         var settled = !satOn ? approach : obj.Front is { } front ? (float)front : MathF.Atan2(-dx, -dz);
         var yaw = approach + TurnBetween(approach, settled) * Smooth(u / 0.42f);

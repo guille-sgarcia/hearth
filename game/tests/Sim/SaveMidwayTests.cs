@@ -201,6 +201,50 @@ public class SaveMidwayTests
         }
     }
 
+    /// <summary>How an empty house had eaten, what was broken there and what a dead person had made stayed in the world until a load took it out.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheWorkKeptForAHouseOrAPersonGoesWithThem(bool dies)
+    {
+        var world = Worlds.CreateLane(11);
+        SimLoop.Simulate(world, 0.05);
+        var home = world.Households.First((h) => h.Id != "ash" && h.MemberIds.Count == 1);
+        var last = world.Agents.First((a) => a.Id == home.MemberIds[0]);
+        Upkeep.SetTable(world, home.Id, "well");
+        var works = world.Life!.Works!;
+        works.Repairs.Add(new Repair { Id = "r", HomeId = home.Id, For = last.Id, Label = "sink", Marks = 9, Until = 1e6 });
+        works.Made.Add(new Made { Id = "m", Kind = "painting", Label = "A painting", By = last.Id, Quality = 0.5, Day = 1 });
+        works.Sittings[last.Id] = 1;
+        if (dies) Passing.Die(world, last);
+        else Life.Relocate(world, last, world.Households.First((h) => h != home).Id);
+        Assert.DoesNotContain(home, world.Households);
+        var text = SaveFormat.SaveWorld(world, "2026-01-01T00:00:00.000Z");
+        Assert.Null(Soak.Difference(text, SaveFormat.SaveWorld(SaveFormat.LoadWorld(text), "2026-01-01T00:00:00.000Z")));
+        Assert.Equal(!dies, works.Made.Count == 1);
+    }
+
+    /// <summary>A gift paid late in a step, or two purses put together: the money shown was the old amount until the next.</summary>
+    [Fact]
+    public void TheMoneyShownIsWhatThePurseHas()
+    {
+        var world = Worlds.CreateLane(11);
+        SimLoop.Simulate(world, 0.05);
+        void Same()
+        {
+            foreach (var home in world.Economy!.Households) foreach (var agent in world.Agents.Where((a) => a.HouseholdId == home.Id)) Assert.Equal(home.Marks, agent.Money);
+        }
+        var me = world.Agents.First((a) => a.Role == "player");
+        var home = world.Households.First((h) => h.Id != "ash" && h.MemberIds.Count == 1);
+        var other = world.Agents.First((a) => a.Id == home.MemberIds[0]);
+        var had = me.Money;
+        Life.OnAccepted(world, me, other, "gift");
+        Assert.True(world.Economy!.Households.First((h) => h.Id == me.HouseholdId).Marks < had);
+        Same();
+        Life.Relocate(world, other, me.HouseholdId);
+        Same();
+    }
+
     /// <summary>Someone who lived alone moves in elsewhere: what their old house is known for is still there after a load, and their pot is not.</summary>
     [Fact]
     public void AHouseLeftEmptySavesAndLoadsTheSame()

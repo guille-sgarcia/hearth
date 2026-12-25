@@ -114,6 +114,140 @@ public class StuckWalkTests : IDisposable
         Assert.True(path!.Any((point) => point.X > 5.8), string.Join(" ", path!.Select((point) => $"{point.X:0.00},{point.Z:0.00}")));
     }
 
+    /// <summary>Ash House with two sinks and a table put down round the kitchen rug: a cell between them has room at one end only.</summary>
+    static World Crowded() => Living("ash-house",
+        new FurniturePiece { Id = "a", Kind = "prop", Catalog = "sink", Position = new Vec2(9.25, 5.75), Rotation = Math.PI, Footprint = new Footprint(1.3, 0.58), Story = 0 },
+        new FurniturePiece { Id = "b", Kind = "prop", Catalog = "sink", Position = new Vec2(11, 3.5), Rotation = 0, Footprint = new Footprint(1.3, 0.58), Story = 0 },
+        new FurniturePiece { Id = "c", Kind = "table", Position = new Vec2(10.75, 6), Rotation = 0, Footprint = new Footprint(1.2, 0.8), Story = 0 });
+
+    /// <summary>Whether a body squeezing past gets from one spot to another in steps of 5 cm, keeping to the cells of the route (or to the house when there is none).</summary>
+    static bool BodyGets(double x0, double z0, double x1, double z1, IEnumerable<PathPoint>? route)
+    {
+        var cells = route?.Select((point) => Grid.CellOf(point.X, point.Z)).Append(Grid.CellOf(x0, z0)).ToHashSet();
+        var house = Hearth.Core.Sim.Layout.STRUCTURES.First((item) => item.Id == "ash-house");
+        bool Fits(int i, int j)
+        {
+            var (x, z) = (x0 + i * 0.05, z0 + j * 0.05);
+            if (x < house.MinX - 1 || x > house.MaxX + 1 || z < house.MinZ - 1 || z > house.MaxZ + 1) return false;
+            // (An edge belongs to both its cells.)
+            if (cells != null && !new[] { -0.01, 0.01 }.Any((dx) => new[] { -0.01, 0.01 }.Any((dz) => cells.Contains(Grid.CellOf(x + dx, z + dz))))) return false;
+            return !Grid.BodyBlocked(x, z, Grid.PINCH_RADIUS);
+        }
+        var seen = new HashSet<(int, int)> { (0, 0) };
+        var next = new Queue<(int, int)>(seen);
+        while (next.Count > 0)
+        {
+            var (i, j) = next.Dequeue();
+            if (JsMath.Hypot(x0 + i * 0.05 - x1, z0 + j * 0.05 - z1) < 0.05) return true;
+            for (var di = -1; di <= 1; di++)
+                for (var dj = -1; dj <= 1; dj++)
+                    if (!seen.Contains((i + di, j + dj)) && Fits(i + di, j + dj)) { seen.Add((i + di, j + dj)); next.Enqueue((i + di, j + dj)); }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// A cell counted as a way through when a body fits somewhere in it, though what fitted was one end and the other was
+    /// shut: people walked up to a placed sink and stood. Every route has to be one a body gets along, inside its own cells.
+    /// </summary>
+    [Fact]
+    public void ABodyGetsAlongEveryRouteTheGridGives()
+    {
+        Crowded();
+        var spots = new List<(double X, double Z)>();
+        for (var x = 5.25; x < 12; x += 0.5)
+            for (var z = 3.25; z < 11; z += 0.5)
+                if (!Grid.BodyBlocked(x, z)) spots.Add((x, z));
+        var (routes, wrong, missed) = (0, new List<string>(), new List<string>());
+        foreach (var from in spots)
+        {
+            foreach (var to in spots.Where((_, i) => i % 5 == 0))
+            {
+                if (from == to) continue;
+                if (Grid.FindPath(from.X, from.Z, to.X, to.Z, 0, null, lived: true) is not { } route)
+                {
+                    if (BodyGets(from.X, from.Z, to.X, to.Z, null)) missed.Add($"{from} to {to}");
+                    continue;
+                }
+                routes++;
+                if (!BodyGets(from.X, from.Z, to.X, to.Z, route)) wrong.Add($"{from} to {to}: " + string.Join(" ", route.Select((point) => $"{point.X:0.00},{point.Z:0.00}")));
+            }
+        }
+        Assert.True(routes > 200, $"only {routes} routes");
+        Assert.True(wrong.Count == 0, $"{wrong.Count} of {routes}: {string.Join("; ", wrong.Take(4))}");
+        Assert.True(missed.Count == 0, $"{missed.Count} ways not found: {string.Join("; ", missed.Take(4))}");
+    }
+
+    /// <summary>The walk itself: from beside the sink to the far side of the table, they arrive.</summary>
+    [Fact]
+    public void SomeoneGetsPastTheSinkThatLeavesNoRoom()
+    {
+        var world = Crowded();
+        var mira = world.Agents.First((a) => a.Id == "mira");
+        foreach (var other in world.Agents.Where((a) => a != mira)) (other.X, other.Z) = (60, 0);
+        mira.Role = "resident";
+        var left = new List<string>();
+        foreach (var (x, z, gx, gz) in new[] { (7.75, 4.25, 10.25, 5.1), (7.75, 5.25, 10.25, 5.1), (10.25, 5.1, 7.75, 4.25), (7.75, 6.25, 11.6, 5.1) })
+        {
+            Actions.CancelAction(world, mira);
+            (mira.X, mira.Z, mira.Story, mira.Queue) = (x, z, 0, new List<QueuedUse>());
+            if (!Actions.QueueWalk(world, mira, gx, gz).Ok) { left.Add($"{x},{z} to {gx},{gz}: no way"); continue; }
+            for (var i = 0; i < 200 && mira.Action?.Type == "go"; i++) Actions.ProgressAction(world, mira, 0.3, 0.45);
+            if (JsMath.Hypot(mira.X - gx, mira.Z - gz) > 0.6) left.Add($"{x},{z} to {gx},{gz}: {mira.X:0.00},{mira.Z:0.00} {mira.Action?.Type}");
+        }
+        Assert.True(left.Count == 0, string.Join("; ", left));
+    }
+
+    /// <summary>
+    /// Out of sight at night everyone not in bed chose afresh on the hour. Half way home to eat, Jonah turned back to the
+    /// friend he had come from, and at the next hour again, and never ate.
+    /// </summary>
+    [Fact]
+    public void SomeoneHungryWalkingHomeAtNightIsNotTurnedRoundOnTheHour()
+    {
+        var world = Worlds.CreateLane(11);
+        BuildLife.PublishHousehold(world);
+        SimLoop.Simulate(world, 0.05);
+        world.Clock.Minute = 3 * 60 - 3;
+        world.Watch = new Watch { X = -200, Z = -200 };
+        var hungry = world.Agents.First((a) => a.Role == "resident" && LifeStages.StageOf(a) != "child");
+        Actions.CancelAction(world, hungry);
+        (hungry.X, hungry.Z, hungry.Story, hungry.Needs.Hunger, hungry.Needs.Energy) = (0, 0.72, 0, 25, 60);
+        var table = world.Objects.First((o) => o.ChunkId == hungry.HomeChunkId && ObjectActions.OffersFor(o).Any((offer) => offer.Verb == "eat"));
+        var asked = Actions.QueueUse(world, hungry, table.Id, ObjectActions.OffersFor(table).First((offer) => offer.Verb == "eat").Id);
+        Assert.True(asked.Ok, asked.Reason);
+        var walk = hungry.Action;
+        Assert.Equal("go", walk?.Type);
+        world.Clock.TimeScale = 1;
+        for (var i = 0; i < 400 && world.Clock.Minute < 3 * 60 + 1; i++) SimLoop.Simulate(world, 0.05);
+        Assert.True(world.Clock.Minute >= 3 * 60);
+        Assert.Same(walk, hungry.Action);
+    }
+
+    /// <summary>Left for someone else (Tab) on the way to a spot, someone who decides nothing for themselves stood there, the walk still in their legs.</summary>
+    [Fact]
+    public void SomeoneLeftInMidWalkHasNoWalkLeftInTheirLegs()
+    {
+        var world = Worlds.CreateLane(11);
+        BuildLife.PublishHousehold(world);
+        SimLoop.Simulate(world, 0.05);
+        world.Clock.Minute = 11 * 60;
+        var me = world.Agents.First((a) => a.Role == "player");
+        var next = world.Agents.First((a) => a.Role == "resident" && a.HouseholdId != me.HouseholdId && LifeStages.StageOf(a) != "child");
+        Actions.CancelAction(world, me);
+        me.Life!.Autonomy = "off";
+        (me.X, me.Z, me.Story) = (0, 0.72, 0);
+        Assert.True(Actions.QueueWalk(world, me, 12, 0.72).Ok);
+        for (var i = 0; i < 10; i++) SimLoop.Simulate(world, 0.05);
+        Assert.Equal("go", me.Action?.Type);
+        Households.SwitchHousehold(world, next.HouseholdId);
+        Assert.Equal("resident", me.Role);
+        world.Clock.TimeScale = Time.PACE_SCALE[3];
+        for (var i = 0; i < 30; i++) SimLoop.Simulate(world, 0.05);
+        Assert.Null(me.Action);
+        Assert.Null(me.Channels?.Posture);
+    }
+
     /// <summary>
     /// Between the head of Ash's bed and the wall there is room to squeeze, off the middle of the grid's cell; with a desk
     /// at the foot it is the only way out. They were aimed at the middle, where no one can stand, all night.

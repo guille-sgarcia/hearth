@@ -303,9 +303,7 @@ public sealed class PlaySession : IHudSession, IDisposable
         if (next == null || next.Role == "player") return world;
         foreach (var agent in world.Agents)
         {
-            if (agent.Role != "player") continue;
-            agent.Role = "resident";
-            if (agent.Action?.Type == "go" && agent.Action.Next?.Type == "idle") agent.Action = null;
+            if (agent.Role == "player") Households.HandBack(world, agent);
         }
         if (next.Action?.Type == "go") Actions.CancelAction(world, next);
         next.Role = "player";

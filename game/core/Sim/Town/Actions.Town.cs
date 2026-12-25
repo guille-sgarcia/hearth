@@ -62,18 +62,25 @@ public static partial class Actions
     {
         const string HOME = "Home to sleep";
         var spot = Makeshift.FloorSpot(world, agent);
-        if (spot != null && (JsMath.Hypot(spot.UseX - agent.X, spot.UseZ - agent.Z) > 1.2 || StoryOf(spot) != StoryOf(agent)))
+        var there = spot == null ? null : Makeshift.LyingRoom(world, agent, spot.UseX, spot.UseZ, StoryOf(spot));
+        var (x, z) = there is { } room ? (room.X, room.Z) : (spot?.UseX ?? agent.X, spot?.UseZ ?? agent.Z);
+        if (spot != null && (JsMath.Hypot(x - agent.X, z - agent.Z) > 1.2 || StoryOf(spot) != StoryOf(agent)))
         {
             if (agent.Action is { Type: "go", Next: { Type: "idle", Label: HOME } }) return;
-            Go(world, agent, spot.UseX, spot.UseZ, Followup.Idle(HOME), null, StoryOf(spot));
+            Go(world, agent, x, z, Followup.Idle(HOME), null, StoryOf(spot));
             // (No way there: where they are, if that is indoors.)
             if (Channels.EnsureChannels(agent).Posture?.Type == "go" || Layout.InsideClosedHouse(agent.X, agent.Z)?.Id != agent.HomeChunkId) return;
         }
         var running = Channels.EnsureChannels(agent).Posture;
         if (running != null) Commit(world, agent, running, null);
+        // Down where the whole body has room, a step aside if need be.
+        if (Makeshift.LyingRoom(world, agent, agent.X, agent.Z, StoryOf(agent)) is { } down) (agent.X, agent.Z, agent.Yaw) = down;
         Take(agent, new Action { Type = "linger", Verb = "sleep", Clip = "sleep", Remaining = 60, UntilRested = true, Label = Makeshift.FLOOR });
         Dress.ChangeInto(world, agent, "sleep", "sleep");
     }
+
+    /// <summary>A straight line a body squeezing past gets along.</summary>
+    internal static bool WalkedStraight(double x0, double z0, double x1, double z1, double story) => SegmentClear(x0, z0, x1, z1, story, Grid.PINCH_RADIUS);
 
     static void SleepOnFloor(World world, Agent agent, Action action, double simMinutes)
     {
