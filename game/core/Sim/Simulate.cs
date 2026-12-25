@@ -120,7 +120,9 @@ public static class SimLoop
             var step = agent.Role == "player" ? realSeconds : residentMotion;
             if (seen)
             {
-                if (agent.Action != null) Actions.ProgressAction(world, agent, step, simMinutes);
+                // (With nothing in hand, what is listed still has to be looked at: a bed that was taken when they came to it,
+                // or a list made before a ride home, waited for the player's next word for ever.)
+                if (agent.Action != null || agent.Queue is { Count: > 0 } && Rhythm.On(world)) Actions.ProgressAction(world, agent, step, simMinutes);
             }
             else
             {

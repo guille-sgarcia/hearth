@@ -75,7 +75,7 @@ public partial class PlayBuild : Node
     /// <summary>B opens build mode, and B again leaves it keeping the house (main.ts).</summary>
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.B } key || key.CtrlPressed || key.AltPressed || key.MetaPressed) return;
+        if (!Menu.Prefs.Is(e, "build")) return;
         if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
         if (Build.Active) Build.Done();
         else Open();

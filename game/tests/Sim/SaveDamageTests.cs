@@ -128,6 +128,26 @@ public class SaveDamageTests
         finally { Done(); }
     }
 
+    /// <summary>A walk to a ride or to the end of a trip that no longer says where the trip goes is dropped; it stopped the day at its first step.</summary>
+    [Theory]
+    [InlineData("board")]
+    [InlineData("arrive")]
+    public void ATripWithNowhereToGoIsDropped(string leg)
+    {
+        try
+        {
+            BuildLife.ResetPublished();
+            var world = Worlds.CreateLane(7);
+            var soren = world.Agents.First((a) => a.Id == "soren");
+            Actions.CancelAction(world, soren);
+            Channels.Place(Channels.EnsureChannels(soren), new Hearth.Core.Sim.Action { Type = "go", Waypoints = new List<Waypoint> { new(soren.X + 5, soren.Z, 0) }, Next = new Followup { Type = leg }, Stuck = 0 });
+            Channels.Mirror(soren);
+            var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world, "2026-01-01T00:00:00.000Z"));
+            Assert.Null(copy.Agents.First((a) => a.Id == "soren").Action);
+        }
+        finally { Done(); }
+    }
+
     /// <summary>What trying every place found and the share of them each run passes by.</summary>
     [Theory]
     [InlineData("economy.stalls")]

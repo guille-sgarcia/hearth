@@ -41,7 +41,7 @@ public interface IHudSession
 public abstract record HudCommand(string Kind)
 {
     /// <summary>True for the commands <see cref="HudSimCommands.Apply"/> runs on the world; the rest are the view's or the app's.</summary>
-    public bool IsSim => this is not (Follow or Floor or Walls or MakeOver or Save or Load or Build or Look or Focus);
+    public bool IsSim => this is not (Follow or Floor or Walls or MakeOver or Save or Load or Menu or Build or Look or Focus);
 
     /// <summary>Sim minutes per real second (<c>Time.PACE_SCALE</c>; 0 holds the day).</summary>
     public sealed record Pace(double Scale) : HudCommand("pace");
@@ -70,6 +70,8 @@ public abstract record HudCommand(string Kind)
     /// <summary>"simple" (one purse) or "tracked" (paid at the workplace).</summary>
     public sealed record Money(string Mode) : HudCommand("money");
     public sealed record Save() : HudCommand("save");
+    /// <summary>Hold the day and open the pause menu.</summary>
+    public sealed record Menu() : HudCommand("menu");
     public sealed record Load() : HudCommand("load");
     /// <summary>Take up a long-term goal (null: put the present one down).</summary>
     public sealed record Goal(string AgentId, string? Key) : HudCommand("goal");
@@ -101,6 +103,8 @@ public abstract record HudCommand(string Kind)
     public sealed record NameChild(string ChildId, string Name) : HudCommand("nameChild");
     /// <summary>How long a life is: "short", "normal", "long" or "off".</summary>
     public sealed record Span(string Length) : HudCommand("span");
+    /// <summary>Anything of the work panel's (WorkCapture.Apply): an answer at work, a way to go about it, a sale, a lesson.</summary>
+    public sealed record Work(string AgentId, string What, string Target) : HudCommand("work");
     /// <summary>Send someone young off to school.</summary>
     public sealed record ToSchool(string AgentId) : HudCommand("toSchool");
 }

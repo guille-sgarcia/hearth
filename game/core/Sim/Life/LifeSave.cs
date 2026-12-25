@@ -64,12 +64,19 @@ public static class LifeSave
         else if (life.Chased is double many && many > Live.CHASE_TRIES) life.Chased = Live.CHASE_TRIES;
         if (life.Worked is double worked && !double.IsFinite(worked)) life.Worked = null;
         LifeGoals.Clean(life);
+        Careers.Clean(life);
         FamilySave.CleanAgent(agent, life);
         if (life.Used != null)
         {
             foreach (var id in life.Used.Where((row) => !double.IsFinite(row.Value)).Select((row) => row.Key).ToList()) life.Used.Remove(id);
             if (life.Used.Count == 0) life.Used = null;
         }
+        if (life.Avoid != null)
+        {
+            foreach (var id in life.Avoid.Where((row) => !double.IsFinite(row.Value)).Select((row) => row.Key).ToList()) life.Avoid.Remove(id);
+            if (life.Avoid.Count == 0) life.Avoid = null;
+        }
+        if (life.Walk is { } walk && (walk.Key == null || !new[] { walk.Left, walk.Round, walk.Lost, walk.X, walk.Z, walk.Story, walk.Pressed }.All(double.IsFinite))) life.Walk = null;
     }
 
     public static void CleanWorld(World world)
@@ -104,6 +111,7 @@ public static class LifeSave
         state.Minute = Finite(state.Minute, -1);
         Guide.Clean(state);
         HomePurse.Clean(state, homes);
+        WorksSave.Clean(world, state, ids, homes);
         if (state.Renovations != null)
         {
             // (A house whose people moved out keeps its news: they are still told of it by whoever lives there next.)

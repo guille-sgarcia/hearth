@@ -192,6 +192,8 @@ public static class HudTheme
         // ---- Labels
         Label(t, "Label", text, 13, Ink);
         Label(t, "PanelTitle", title, 23, InkDeep);
+        Label(t, "GameTitle", title, 54, InkDeep);
+        Label(t, "PauseTitle", title, 32, InkDeep);
         Label(t, "CardTitle", title, 18, InkDeep);
         Label(t, "MetaLabel", text, 12, InkA(0.7f));
         Label(t, "FaintLabel", text, 12, InkA(0.62f));
@@ -209,6 +211,8 @@ public static class HudTheme
         var edge = InkA(0.1f);
         Panel(t, "Shelf", Shadowed(Box(Dusk, 0, 16, 0), 0.35f, 18, -2));
         Panel(t, "Card", Shadowed(Box(new Color(Paper, 0.97f), 14, 14, 12, edge, 1), 0.2f, 16, 6));
+        // A card lying on a sheet: an edge and no shadow, which a scroller would cut into a grey band.
+        Panel(t, "FlatCard", Box(InkA(0.025f), 12, 12, 11, edge, 1));
         Panel(t, "MenuPanel", Shadowed(Box(new Color(Paper, 0.985f), 14, 12, 12, edge, 1), 0.26f, 20, 8));
         Panel(t, "Sheet", Shadowed(Box(new Color(Paper, 0.985f), 16, 18, 16, edge, 1), 0.32f, 28, 12));
         Panel(t, "ActionCard", Shadowed(Box(new Color(Paper, 0.985f), 14, 8, 8, edge, 1), 0.32f, 22, 9));
@@ -262,6 +266,23 @@ public static class HudTheme
         run.ContentMarginTop = run.ContentMarginBottom = 2;
         t.SetStylebox("grabber_area", "HSlider", run);
         t.SetStylebox("grabber_area_highlight", "HSlider", run);
+        var knob = ResourceLoader.Load<Texture2D>("res://ui/icons/knob.svg");
+        foreach (var name in new[] { "grabber", "grabber_highlight", "grabber_disabled" }) t.SetIcon(name, "HSlider", knob);
+
+        // ---- Text boxes
+        t.SetStylebox("normal", "LineEdit", Box(Colors.White, 8, 10, 6, InkA(0.24f), 1));
+        t.SetStylebox("read_only", "LineEdit", Box(InkA(0.05f), 8, 10, 6, InkA(0.12f), 1));
+        var typing = Box(Colors.Transparent, 8, 10, 6, Green, 2);
+        typing.DrawCenter = false;
+        t.SetStylebox("focus", "LineEdit", typing);
+        t.SetFont("font", "LineEdit", text);
+        t.SetFontSize("font_size", "LineEdit", 14);
+        t.SetColor("font_color", "LineEdit", Ink);
+        t.SetColor("font_selected_color", "LineEdit", InkDeep);
+        t.SetColor("font_placeholder_color", "LineEdit", InkA(0.55f));
+        t.SetColor("font_uneditable_color", "LineEdit", InkA(0.6f));
+        t.SetColor("caret_color", "LineEdit", Green);
+        t.SetColor("selection_color", "LineEdit", new Color(Lamp, 0.55f));
         foreach (var (name, tone) in new[] { ("scroll", 0f), ("scroll_focus", 0f), ("grabber", 0.2f), ("grabber_highlight", 0.34f), ("grabber_pressed", 0.44f) })
         {
             var part = Box(InkA(tone), 99);

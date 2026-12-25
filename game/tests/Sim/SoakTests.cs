@@ -18,10 +18,10 @@ public class SoakTests
 
     void Say(Soak soak, double seed)
     {
-        var line = $"seed {seed}: {soak.Faults.Count} faults; {string.Join(", ", soak.Asked.Select((p) => $"{p.Key} {p.Value.Done}/{p.Value.Done + p.Value.Refused}"))}";
+        var line = $"seed {seed}: {soak.Faults.Count} faults; net used {soak.Nets.Count} times; {string.Join(", ", soak.Asked.Select((p) => $"{p.Key} {p.Value.Done}/{p.Value.Done + p.Value.Refused}"))}";
         _output.WriteLine(line);
         if (Environment.GetEnvironmentVariable("HEARTH_SOAK") != null) Console.WriteLine(line);
-        foreach (var fault in soak.Faults)
+        foreach (var fault in soak.Faults.Concat(soak.Nets))
         {
             _output.WriteLine("  " + fault);
             if (Environment.GetEnvironmentVariable("HEARTH_SOAK") != null) Console.WriteLine("  " + fault);

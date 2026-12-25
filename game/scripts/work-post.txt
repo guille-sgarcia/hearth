@@ -1,0 +1,13 @@
+# The post at work shows: the shirt of the place, and the hat or chain of its top.
+# godot --path game -- --script=game/scripts/work-post.txt --new --hour=9 --picture=low --max-people=3 --faces=mira --passers=off
+given rung 2
+given still mira
+given need mira energy 90
+given need mira hunger 90
+given at mira 52.5,2.4
+given hour 10
+click hud Duty/Follow
+expect doing mira shift
+see person mira
+wait 90
+shot work-5-post.png

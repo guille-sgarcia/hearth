@@ -49,7 +49,7 @@ public sealed class PopLines
 
     public void Add(Pop pop)
     {
-        if (!hud.prefs.Pops) return;
+        if (!Menu.Prefs.Now.Shows(pop.Kind, pop.Good)) return;
         // One line a person: a new one takes the old one's place.
         foreach (var old in lines.Where((line) => line.Pop.AgentId == pop.AgentId).ToList()) Drop(old);
         var panel = Make<PanelContainer>("PopLine");

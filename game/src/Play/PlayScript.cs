@@ -490,6 +490,26 @@ public partial class PlayScript : Node
                     foreach (var infant in Family.StateOf(world).Infants)
                         (infant.Asleep, infant.Fed, infant.Comfort, infant.Clean, infant.Rest) = (false, infant.Id == w[1] ? 22 : 90, 85, 90, 90);
                     return null;
+                // given rung 1 (they rise that far where they work); given skill painting 3; given broken ash-sink; given asked late; given good painting 0.7
+                case "rung":
+                    while (Life.JobStep(world, me.Id) < Num(w[1])) if (!Life.Promote(world, me)) return "no higher post";
+                    return null;
+                case "skill":
+                    me.Skills = (me.Skills ?? new()).Where((s) => s.Id != w[1]).Append(new Skill { Id = w[1], Part = Skills.PART, Tick = Num(w[2]) * 20 }).ToList();
+                    return null;
+                case "broken":
+                    ((world.Life ??= Life.Ensure(world)).Works ??= new WorksState()).Broken[w[1]] = Math.Floor(world.Clock.Day);
+                    return null;
+                case "asked":
+                {
+                    if (Careers.JobOf(world, me.Id) is not { } job) return "no job";
+                    var book = me.Life!.Work ??= new WorkBook();
+                    (book.At, book.Day, book.Ask, book.AskUntil) = (job.CareerId, Math.Floor(world.Clock.Day), w[1], Life.Now(world) + 120);
+                    return null;
+                }
+                case "good":
+                    ((world.Life ??= Life.Ensure(world)).Works ??= new WorksState()).Made.Add(new Made { Id = "given-" + w[1], Kind = w[1], Label = $"A {w[1]}", By = me.Id, Quality = Num(w[2]), Day = Math.Floor(world.Clock.Day) });
+                    return null;
                 case "unseen": if (world.Life is { } life) life.Glances = null; return null;
                 case "sore": SocialModel.Nudge(world, w[1], w[2], ("resentment", Num(w[3]))); return null;
                 case "hour":
@@ -519,6 +539,9 @@ public partial class PlayScript : Node
         var w = what.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
         var arg = w.Length > 1 ? w[1] : "";
         var state = _hud.State;
+        // (On the title screen there is no HUD, only things to see.)
+        if (w[0] == "open") return Named(arg) != null ? null : "it is not showing";
+        if (w[0] == "text") return Controls(GetTree().Root).Any((c) => Clear(c) && TextOf(c).Contains(arg, StringComparison.OrdinalIgnoreCase)) ? null : "it is not there";
         if (state == null) return "the HUD has nothing yet";
         switch (w[0])
         {
@@ -532,8 +555,6 @@ public partial class PlayScript : Node
                 return (arg == "any" ? key.Length > 0 : arg == "none" ? key.Length == 0 : key == arg) ? null : $"it is \"{key}\"";
             }
             case "purse": return state.Marks == Num(arg) ? null : $"it is {state.Marks}";
-            case "open": return Named(arg) != null ? null : "it is not showing";
-            case "text": return Controls(GetTree().Root).Any((c) => Clear(c) && TextOf(c).Contains(arg, StringComparison.OrdinalIgnoreCase)) ? null : "it is not there";
             case "alert": return state.Alerts.Exists((a) => a.Id.StartsWith(arg, StringComparison.Ordinal)) ? null : $"alerts: {string.Join(", ", state.Alerts.Select((a) => a.Id))}";
             case "pop": return _hud.pops.Over(arg) is { } said ? Said($"over {arg}: {said}") : "nothing over them";
             case "card": return state.Card != null && _hud.card.Root.Visible && state.Card.Title.Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"the card is \"{state.Card?.Title ?? "shut"}\"";

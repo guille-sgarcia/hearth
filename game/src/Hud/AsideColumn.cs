@@ -185,7 +185,9 @@ public sealed class AsideColumn
         if (Root.GetCombinedMinimumSize().Y > room) steps.Visible = false;
         for (var i = alerts.GetChildCount() - 1; i > 0 && Root.GetCombinedMinimumSize().Y > room; i--) ((Control)alerts.GetChild(i)).Visible = false;
         var height = Root.GetCombinedMinimumSize().Y;
-        Root.Size = new Vector2(Width, height);
-        Root.Position = new Vector2(size.X - 16 - Width, bottom - height);
+        // (Larger words may want more than its width.)
+        var width = Mathf.Max(Width, Root.GetCombinedMinimumSize().X);
+        Root.Size = new Vector2(width, height);
+        Root.Position = new Vector2(size.X - 16 - width, bottom - height);
     }
 }
