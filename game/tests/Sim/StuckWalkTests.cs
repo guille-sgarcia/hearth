@@ -224,6 +224,30 @@ public class StuckWalkTests : IDisposable
         Assert.Same(walk, hungry.Action);
     }
 
+    /// <summary>Left for someone else (Tab) on the way to a spot, someone who decides nothing for themselves stood there, the walk still in their legs.</summary>
+    [Fact]
+    public void SomeoneLeftInMidWalkHasNoWalkLeftInTheirLegs()
+    {
+        var world = Worlds.CreateLane(11);
+        BuildLife.PublishHousehold(world);
+        SimLoop.Simulate(world, 0.05);
+        world.Clock.Minute = 11 * 60;
+        var me = world.Agents.First((a) => a.Role == "player");
+        var next = world.Agents.First((a) => a.Role == "resident" && a.HouseholdId != me.HouseholdId && LifeStages.StageOf(a) != "child");
+        Actions.CancelAction(world, me);
+        me.Life!.Autonomy = "off";
+        (me.X, me.Z, me.Story) = (0, 0.72, 0);
+        Assert.True(Actions.QueueWalk(world, me, 12, 0.72).Ok);
+        for (var i = 0; i < 10; i++) SimLoop.Simulate(world, 0.05);
+        Assert.Equal("go", me.Action?.Type);
+        Households.SwitchHousehold(world, next.HouseholdId);
+        Assert.Equal("resident", me.Role);
+        world.Clock.TimeScale = Time.PACE_SCALE[3];
+        for (var i = 0; i < 30; i++) SimLoop.Simulate(world, 0.05);
+        Assert.Null(me.Action);
+        Assert.Null(me.Channels?.Posture);
+    }
+
     /// <summary>
     /// Between the head of Ash's bed and the wall there is room to squeeze, off the middle of the grid's cell; with a desk
     /// at the foot it is the only way out. They were aimed at the middle, where no one can stand, all night.

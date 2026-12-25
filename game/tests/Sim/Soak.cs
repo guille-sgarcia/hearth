@@ -180,8 +180,7 @@ public sealed class Soak
                 // The next person (Tab), anyone's.
                 if (Pick(world.Agents.Where((a) => a.Role != "player" && a.HouseholdId != "").ToList(), random) is { } next)
                 {
-                    me.Role = "resident";
-                    if (me.Action?.Type == "go" && me.Action.Next?.Type == "idle") me.Action = null;
+                    Households.HandBack(world, me);
                     if (next.Action?.Type == "go") Actions.CancelAction(world, next);
                     next.Role = "player";
                 }
