@@ -16,10 +16,10 @@ jobs:
         run: |
           git apply - <<'PATCH'
           diff --git a/game/core/Sim/Actions.Progress.cs b/game/core/Sim/Actions.Progress.cs
-          index 1df3a8c3..596ff235 100644
+          index 1df3a8c3..e79224a7 100644
           --- a/game/core/Sim/Actions.Progress.cs
           +++ b/game/core/Sim/Actions.Progress.cs
-          @@ -1026,6 +1026,33 @@ public static partial class Actions
+          @@ -1026,6 +1026,40 @@ public static partial class Actions
                    }
                }
            
@@ -42,8 +42,15 @@ jobs:
           +        var dz = Math.Clamp(z - agent.Z, -step, step);
           +        // Stay on this side until past the queue. Steering back to the
           +        // centre immediately can put the next passenger in the way.
-          +        var dx = Math.Abs(dz) < .01 ? Math.Clamp(target.X - agent.X, -step, step) : 0;
-          +        if (dx == 0 && Math.Abs(dz) < .01 || HitsBody(world, agent, agent.X + dx, agent.Z + dz)) return false;
+          +        var dx = dz == 0 ? Math.Clamp(target.X - agent.X, -step, step) : 0;
+          +        // At fast pace a whole step spans three passengers. Pull up
+          +        // behind the one ahead even when the full step won't fit.
+          +        while (HitsBody(world, agent, agent.X + dx, agent.Z + dz))
+          +        {
+          +            if (Math.Abs(dx) < .08) return false;
+          +            dx *= .5;
+          +        }
+          +        if (dx == 0 && dz == 0) return false;
           +        agent.X += dx;
           +        agent.Z += dz;
           +        action.Stuck = 0;
@@ -53,7 +60,7 @@ jobs:
                static void ProgressRide(World world, Agent agent, Action action, double realSeconds)
                {
                    var target = action.Waypoints!.Count > 0 ? action.Waypoints[0] : null;
-          @@ -1047,6 +1074,7 @@ public static partial class Actions
+          @@ -1047,6 +1081,7 @@ public static partial class Actions
                    if (Bodies.BlockedByBody(world, agent, nextX, nextZ))
                    {
                        action.Stuck = (action.Stuck ?? 0) + realSeconds;
