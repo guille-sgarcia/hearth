@@ -138,7 +138,7 @@ public class PoliceMixedTests
             SimLoop.Simulate(w, 1);
             proof?.Measure(w, id);
             if (before is { Type: "shift", PoliceOrder: not null } && a.Action != before) interrupted++;
-            if (before?.PoliceOrder == null && previous != null && a.Action?.Label == "The way is blocked") { blocked++; previous = null; }
+            if (previous != null && a.Action?.PoliceOrder == null && a.Action?.Label == "The way is blocked") { blocked++; previous = null; }
             if (previous is { Misses: > 0, Phone: false } && a.Action?.PoliceOrder == null) { moved++; previous = null; }
         }
         var end = Crime.File(w, id);

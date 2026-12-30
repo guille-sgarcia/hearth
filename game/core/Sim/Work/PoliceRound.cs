@@ -112,11 +112,11 @@ public static class PoliceRound
         // Finish the scene in one visit and carry the samples back together.
         foreach (var spot in Detecting.Spots(w, f.Id).OrderBy(s => s.Id.EndsWith("/way") ? 0 : s.Id.EndsWith("/ground") ? 1 : 2))
             if (spot.Done < 1 && Try("search", spot.Id)) return true;
-        // A wider search of the street, a shop or another home takes
-        // a dedicated investigation. Routine shifts process the scene first.
-        if (careful)
-            foreach (var lead in PoliceLeads.Places(w, f))
-                if (Try("search", lead.Spot.Id)) return true;
+        // Follow reports on public ground. A warrant search in another
+        // household takes a dedicated investigation.
+        foreach (var lead in PoliceLeads.Places(w, f))
+            if ((careful || lead.Spot.Place is "ellison-stall" or "cinder-street") &&
+                Try("search", lead.Spot.Id)) return true;
         foreach (var clue in f.Clues)
             if (clue.NeedsLab && Try("lab", clue.Id)) return true;
         foreach (var suspect in ranked)
