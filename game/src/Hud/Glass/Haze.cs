@@ -139,7 +139,9 @@ public partial class Haze : CompositorEffect
             (sets[1], sets[2]) = (Set(near, half), Set(half, far));
             fresh = true;
         }
-        var from = buffers.GetColorLayer(0);
+        // (Say false: the call without it is the engine's old one, and gives the picture before its corners are smoothed, which read as an
+        // ordinary one is a jumble of the view.)
+        var from = buffers.GetColorLayer(0, false);
         if (from != picture || !card!.UniformSetIsValid(sets[0]))
         {
             if (sets[0].IsValid && card!.UniformSetIsValid(sets[0])) card.FreeRid(sets[0]);

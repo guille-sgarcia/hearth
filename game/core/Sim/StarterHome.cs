@@ -29,7 +29,9 @@ public static class StarterHome
         var shell = Stories.CoverClosedRooms(result.Value);
         if (shell.Roofs.Count == 0) return Model.Fail("roof", "The cottage needs a roof");
         var roof = shell.Roofs[0];
-        roof.Paid = 3;
+        // The two porch windows come with the shell. Keep the full removable
+        // chimney charge on the roof so taking it off and putting it back balances.
+        roof.Paid = Cost.MARKS.chimney;
         roof.Covering = "slate";
         roof.Color = "slate-dark";
         roof.Chimney = true;
@@ -51,7 +53,7 @@ public static class StarterHome
             ("bath-window", "cottage-east", "window-lookout", 1.55),
         })
         {
-            var opening = Joinery.Card(design).Make(id, wall, center) with { Paid = 1 };
+            var opening = Joinery.Card(design).Make(id, wall, center) with { Paid = id is "front-left" or "front-right" ? 0 : 1 };
             if (id == "privacy") (opening.Along, opening.Width) = (center - .6, 1.2);
             result = Validate.TryAddOpening(result.Value, opening);
             if (!result.Ok) return result;

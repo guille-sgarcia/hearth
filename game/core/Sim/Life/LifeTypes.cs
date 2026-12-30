@@ -50,6 +50,8 @@ public sealed class AgentLife : JsObject
     public List<string> Fears { get; set; } = new();
     /// <summary>Want kinds fulfilled lately, newest last, so the next ones vary.</summary>
     public List<string> Recent { get; set; } = new();
+    // Only a spoken refusal advances the choice. Opening a menu never does.
+    public int? LastQuietLine { get; set; }
     /// <summary>The sim minute the next want may come.</summary>
     public double WantAt { get; set; }
     /// <summary>How work stands: up with each shift kept, down with each one missed.</summary>
@@ -138,10 +140,13 @@ public sealed class PairBond : JsObject
     public string? MeetingId { get; set; }
     public int? KeptDates { get; set; }
     public double? PartnersSince { get; set; }
+    public string? BrokenPromiseId { get; set; }
     public double? BrokenPromiseAt { get; set; }
     public bool? Rebooked { get; set; }
     public bool? Met { get; set; }
     public double? SpaceUntil { get; set; }
+    public double? PeaceAt { get; set; }
+    public Partnership? Partnership { get; set; }
     public int? Refusals { get; set; }
     public Dictionary<string, int>? TrustEarned { get; set; }
     /// <summary>"", "rivals" or "enemies".</summary>
@@ -173,6 +178,7 @@ public sealed class LifeEvent : JsObject
 public sealed class LifeState : JsObject
 {
     public PlayerQuestion? Question { get; set; }
+    public List<SocialMoment>? Moments { get; set; }
     public List<PairBond> Bonds { get; set; } = new();
     public List<Promise> Promises { get; set; } = new();
     /// <summary>Household id → how tidy the home is, 0..100.</summary>

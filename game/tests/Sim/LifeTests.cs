@@ -89,6 +89,7 @@ public class LifeTests
     {
         var w = Calm();
         var mira = P(w, "mira");
+        (mira.X, mira.Z, P(w, "jonah").X, P(w, "jonah").Z) = (0, 0, 1, 0);
         Life.Remember(w, mira, "argument", "Nia picked a fight with me", "nia", -0.8, 80);
         SocialModel.Nudge(w, "jonah", "mira", ("trust", 40));
         var before = SocialModel.Feelings(w, "jonah", "nia").Friendship;

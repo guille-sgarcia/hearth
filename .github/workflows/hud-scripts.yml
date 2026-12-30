@@ -24,6 +24,7 @@ jobs:
           - { name: hud-edges, args: "--new --hour=17 --max-people=8 --faces=mira,soren,jonah --snow=0.9 --passers=off" }
           - { name: hud-more, args: "--new --hour=11 --max-people=8 --faces=mira,jonah,adele --passers=off" }
           - { name: hud-first, args: "--new --hour=11 --max-people=8 --faces=mira,jonah,adele --passers=off" }
+          - { name: causes, args: "--new --hour=11 --max-people=6 --faces=jonah,adele --passers=off" }
     env:
       GODOT_VERSION: 4.7.2-stable
     steps:

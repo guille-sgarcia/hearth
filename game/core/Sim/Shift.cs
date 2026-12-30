@@ -62,9 +62,9 @@ public static class Shift
     /// A resident who is hungry on shift eats there instead of working to empty: a whole shift drains about
     /// 75 hunger, so anyone who started it below that used to finish it starving. Returns whether they ate.
     /// </summary>
-    public static bool TakeLunch(Agent agent)
+    public static bool TakeLunch(Agent agent, double forJourney = 0)
     {
-        if (!(agent.Needs.Hunger < LUNCH_BELOW)) return false;
+        if (!(agent.Needs.Hunger < LUNCH_BELOW + forJourney)) return false;
         agent.Needs.Hunger = Math.Min(100, agent.Needs.Hunger + LUNCH_HUNGER);
         return true;
     }

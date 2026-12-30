@@ -76,8 +76,7 @@ shot more-6-walls.png
 given still jonah
 expect doing jonah nothing
 given at jonah 30,3
-click hud NeedsButton
-wait 20
+expect open NeedsPanel
 click hud NeedsPanel/energy
 hover empty
 expect doing mira sleep

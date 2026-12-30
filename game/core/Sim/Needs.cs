@@ -36,9 +36,9 @@ public readonly record struct MotiveLevels(double Hunger, double Energy, double 
 /// <summary>needs.ts</summary>
 public static class Needs
 {
-    static readonly (string Id, double Rate)[] DECAY = { ("hunger", 0.16), ("energy", 0.1), ("social", 0.07), ("purpose", 0.08) };
+    internal const double HUNGER_DECAY = 0.16, ENERGY_DECAY = 0.1, HYGIENE_DECAY = 0.06;
+    static readonly (string Id, double Rate)[] DECAY = { ("hunger", HUNGER_DECAY), ("energy", ENERGY_DECAY), ("social", 0.07), ("purpose", 0.08) };
     const double FUN_DECAY = 0.09;
-    const double HYGIENE_DECAY = 0.06;
     const double COMFORT_DECAY = 0.045;
 
     public static Motives StartingMotives(NeedValues needs) => new()
@@ -124,7 +124,7 @@ public static class Needs
             case "rinse":
                 return new Gain { Hygiene = 4.5 };
             case "bathe":
-                return new Gain { Hygiene = 7 };
+                return new Gain { Hygiene = 3.5 };
             case "soak":
                 return new Gain { Hygiene = 5.5, Fun = 1, Energy = 0.3, Comfort = 1.2 };
             case "toilet":
