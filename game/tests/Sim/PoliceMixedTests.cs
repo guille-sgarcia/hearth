@@ -50,7 +50,8 @@ public class PoliceMixedTests
         while (Life.JobStep(w, a.Id) < 3 && Life.Promote(w, a, false)) { }
         foreach (var skill in new[] { "logic", "charisma" }) Skills.Practice(a, skill, 450);
         PoliceOrder? previous = null;
-        int orders = 0, worked = 0, walked = 0;
+        int orders = 0, worked = 0, walked = 0, interrupted = 0, blocked = 0, moved = 0;
+        var tasks = new System.Collections.Generic.Dictionary<string, int>();
         var next = Life.Now(w);
         double lastShift = -1;
         var stop = next + 7*1440;
@@ -75,12 +76,25 @@ public class PoliceMixedTests
                     next = now + 5;
                 }
             }
-            if (a.Action?.PoliceOrder is { } order && order != previous) { orders++; previous = order; }
+            if (a.Action?.PoliceOrder is { } order && order != previous)
+            {
+                orders++;
+                previous = order;
+                var key = order.Task + "/" + order.Target + "/" + order.Topic;
+                tasks.TryGetValue(key, out var count);
+                tasks[key] = count + 1;
+            }
+            var before = a.Action;
             SimLoop.Simulate(w, 1);
+            if (before is { Type: "shift", PoliceOrder: not null } && a.Action != before) interrupted++;
+            if (a.Action?.Label == "The way is blocked") blocked++;
+            if (a.Action?.Label == "They moved away") moved++;
         }
         var end = Crime.File(w, id);
-        var result = end?.Hearing is { } h ? (h.Who == CrimePathTests.DOER ? "right" : "wrong") + (h.Guilty == true ? "-solved" : h.Guilty == false ? "-cleared" : "-held") : "open";
-        return $"{result}:{worked}:{walked}:{orders}:{end?.Clues.Count}";
+        var result = end?.Hearing is { } h ? (h.Who == CrimePathTests.DOER ? "right" : "wrong") + (h.Guilty == true ? "-solved" : h.Guilty == false ? "-acquitted" : "-held") : "open";
+        var repeated = tasks.OrderByDescending(p => p.Value).FirstOrDefault();
+        var audit = PoliceLoss.Score(w, id, CrimePathTests.DOER);
+        return $"{result}:{worked}:{walked}:{orders}:{end?.Clues.Count}|{audit}|{interrupted}|{blocked}|{moved}|{repeated.Key}={repeated.Value}".Replace(' ', '_');
     }
 
     static void Choose(World w, Agent a, CaseFile file)

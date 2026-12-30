@@ -17,6 +17,10 @@ jobs:
       POLICE_MIXED: '${{ matrix.first }},50,10'
     steps:
       - uses: actions/checkout@v4
+      - name: Replay the original sixty with the original simulation
+        run: |
+          git fetch --depth=1 origin 28ea59943a53dc3373cdb0624e403d7f1da46006
+          git checkout FETCH_HEAD -- game/core
       - uses: actions/setup-dotnet@v4
         with: {dotnet-version: '8.0.x'}
-      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --filter "FullyQualifiedName~Police" --logger "console;verbosity=detailed"
+      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --filter "FullyQualifiedName~PoliceMixedTests|FullyQualifiedName~PolicePaceTests" --logger "console;verbosity=detailed"
