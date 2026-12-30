@@ -90,13 +90,13 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         return FaceCheck.Fault(image.GetData(), Side);
     }
 
-    /// <summary>Their picture is made again from the start, the camera at nobody's head as in a new game (a check's).</summary>
+    /// <summary>Their picture is made again from the start, the camera on the floor as in a new game, or up where somebody taller was (a check's).</summary>
     public void Again(string id)
     {
         if (_who(id) is not { } sitter) return;
         _kept.Remove(KeyOf(id, sitter));
         _tops.Clear();
-        if (_job == null) _eye.Position = Vector3.Zero;
+        if (_job == null) _eye.Position = Made % 2 == 0 ? Vector3.Zero : new Vector3(0, 2.6f, 1.4f);
         Of(id);
     }
 

@@ -12,7 +12,7 @@ namespace Hearth.Menu;
 public sealed partial class StartCover : CanvasLayer
 {
     /// <summary>The longest anything waits for a face, in seconds.</summary>
-    public const double Most = 12;
+    public const double Most = 20;
 
     readonly Func<bool> ready = null!;
     readonly ulong since = Godot.Time.GetTicksMsec();
