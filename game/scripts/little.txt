@@ -25,5 +25,7 @@ wait 300
 shot little-cry.png
 given use mira ash-cot baby-comfort
 expect touch mira pick up
-wait 260
+wait 60
+see 10.4,5.6,3.5,0.22,3
+wait 200
 shot little-arm.png
