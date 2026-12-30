@@ -10,7 +10,7 @@ jobs:
   pace:
     strategy:
       fail-fast: false
-      matrix: { seeds: [437-438, 439-440, 441-442, 443-444, 445-446, 447-448] }
+      matrix: { seeds: [445-446, 447-448, 449-450, 451-452, 453-454, 455-456, 457-458, 459-460] }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -18,4 +18,4 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: "8.0.x" }
       - env: { HEARTH_PACE: "84:${{ matrix.seeds }}" }
-        run: dotnet test game/tests --configuration Release --filter "FullyQualifiedName~ThePaceInFigures" --logger "console;verbosity=detailed" | grep -E "error|HUNGER|PACE|Passed|Failed"
+        run: dotnet test game/tests --configuration Release --filter "FullyQualifiedName~ThePaceInFigures" --logger "console;verbosity=detailed" | grep -E "error|HUNGER|PACE|Passed|Failed|came to|Assert"
