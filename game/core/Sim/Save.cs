@@ -384,7 +384,11 @@ public static class SaveFormat
         else if (agent.Action != null && agent.Channels is { } body)
             foreach (var part in new[] { body.Posture, body.Hands, body.Attention })
                 if (part != null && part.Type == agent.Action.Type && (part.Type is not ("use" or "talk" or "shift" or "go") || Channels.SameActivity(part, agent.Action))) { agent.Action = part; break; }
-        if (agent.Queue != null && agent.Queue.Any((item) => item == null)) agent.Queue = agent.Queue.Where((item) => item != null).ToList();
+        // Queued uses store a concrete clip. A missing JSON field becomes
+        // the empty string and cannot be used to look up stage durations.
+        agent.Queue?.RemoveAll(item => item == null || item.To == null &&
+            (string.IsNullOrEmpty(item.Clip) || !ObjectActions.ENTER_SECONDS.ContainsKey(item.Clip) ||
+             !ObjectActions.EXIT_SECONDS.ContainsKey(item.Clip)));
     }
 
     static bool Whole(Action? action) => action == null || (action.Type switch
