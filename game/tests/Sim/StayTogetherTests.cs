@@ -50,7 +50,8 @@ public class StayTogetherTests
         SimLoop.Simulate(w, Time.SUBSTEP);
         var positions = (a.X, a.Z, b.X, b.Z);
         Actions.OfferSocial(w, a, b.Id, offer);
-        for (int n = 0; n < 60; n++)
+        // The first 4.5 game minutes are held at all three clock speeds.
+        for (int n = 0; n < Math.Round(4.5 / (Time.SUBSTEP * pace)); n++)
         {
             SimLoop.Simulate(w, Time.SUBSTEP);
             Assert.Equal(positions, (a.X, a.Z, b.X, b.Z));
@@ -64,6 +65,57 @@ public class StayTogetherTests
         Assert.Same(second, b.Action);
         SimLoop.Simulate(w, 0.6);
         Assert.True(a.X < positions.Item1 && b.X > positions.Item3);
+    }
+
+    [Fact]
+    public void APassingNeighbourCannotBuryTheRouteUnderStepAsideRequests()
+    {
+        var (w, a, b) = Pair(9210);
+        (a.X, a.Z, b.X, b.Z) = (5, 0, 6.1, 0);
+        Actions.QueueWalk(w, a, 35, 0);
+        Actions.QueueWalk(w, b, 36, 0);
+        var route = b.Action;
+        var passer = w.Agents.First(p => p != a && p != b);
+        (passer.X, passer.Z) = (7.4, 0);
+        Actions.QueueWalk(w, passer, 1, 0);
+        for (var i = 0; i < 5; ++i)
+        {
+            b.X = a.X + 1;
+            b.Z = a.Z;
+            Actions.OfferSocial(w, a, b.Id, "kind");
+            Assert.True(TouchPause.Active(b));
+            for (var step = 0; step < 180 && TouchPause.Active(b); ++step)
+            {
+                Assert.Same(route, Assert.Single(b.Channels!.Paused).Action);
+                SimLoop.Simulate(w, Time.SUBSTEP);
+            }
+            Assert.Same(route, b.Action);
+            SimLoop.Simulate(w, 0.3);
+        }
+    }
+
+    [Theory]
+    [InlineData(1.5)]
+    [InlineData(4.5)]
+    [InlineData(9)]
+    public void GreetingCostsTheSameGameTimeEvenOnTheWayToWork(double scale)
+    {
+        var (w, a, b) = Pair(9216);
+        w.Clock.TimeScale = scale;
+        b.Life!.OffDay = null;
+        var job = Commute.Schedule(w, b)!;
+        w.Clock.Minute = job.Start - 19;
+        b.ThinkAt = 0;
+        Actions.UpdateCommutes(w);
+        var route = b.Action;
+        Assert.True(Commute.WorkTrip(route));
+        Actions.OfferSocial(w, a, b.Id, "kind");
+        Assert.True(TouchPause.Active(b));
+        var start = Life.Now(w);
+        while (TouchPause.Active(b) && Life.Now(w) < start + 12) SimLoop.Simulate(w, Time.SUBSTEP);
+        Assert.InRange(Life.Now(w) - start, 5.9, 6.5);
+        Assert.Same(route, b.Action);
+        Assert.InRange(b.SocialCooldown, 0, 8);
     }
 
     [Fact]
