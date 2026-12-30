@@ -405,7 +405,7 @@ public sealed class ActionCard
             var line = Kit.Row(7);
             if (signed)
                 line.AddChild(LifePanel.Sign(text.StartsWith('+')));
-            line.AddChild(Kit.Words(signed ? text[1..].TrimStart() : text, 18, 600, Kit.Ink, most: signed ? 292 : 320));
+            line.AddChild(Kit.Words(signed ? text[1..].TrimStart() : text, 18, 600, Kit.Ink, most: signed ? 292 : 320, wrap: true));
             rows.AddChild(line);
         }
         if (c.Autonomy.Length > 0)

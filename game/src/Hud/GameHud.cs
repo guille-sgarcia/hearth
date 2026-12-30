@@ -409,6 +409,7 @@ public partial class GameHud : CanvasLayer
         dutyPlace.Visible = !open.Any((r) => r.Intersects(duty.Root.GetGlobalRect()));
         QueueAside();
         aside.Visible = !open.Any((r) => r.Intersects(aside.GetGlobalRect()));
+        mates.Visible = !open.Any((r) => r.Intersects(mates.GetGlobalRect()));
         guide.Line.Visible = !open.Any((r) => r.Intersects(guide.Line.GetGlobalRect()));
         guide.Size = guide.Line.Visible ? guide.Line.Size : Vector2.Zero;
         who.Feeling = life.Root.Visible;

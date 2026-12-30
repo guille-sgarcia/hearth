@@ -269,7 +269,7 @@ public partial class Main : Node3D
         };
         _input.Followed += () => LookAt((Vector3?)null);
         // The pictures in the HUD's hoops.
-        _faces = new FaceStudio(Sitter, () => _people.BuildQueue > 0) { Name = "Faces" };
+        _faces = new FaceStudio(Sitter, () => _people.BuildQueue > 0) { Name = "Faces", First = () => _session.ControlledId };
         AddChild(_faces);
         Hearth.Hud.Cloth.Faces.Source = _faces;
         AddHud(picture);
@@ -285,7 +285,7 @@ public partial class Main : Node3D
 
         _menus = new GameMenus(new GameMenus.Hooks
         {
-            Session = _session, Hud = _hud, Build = _build, Input = _input, Camera = _camera, Look = LookAt, Picture = ApplyPicture, Seed = seed,
+            Session = _session, Hud = _hud, Build = _build, Input = _input, Camera = _camera, Look = LookAt, Picture = ApplyPicture, Shown = Shown, Seed = seed,
             AutosaveSeconds = autosave ?? (_script != null || _shot != null || bench != null ? 0 : null),
         });
         AddChild(_menus);
@@ -313,6 +313,8 @@ public partial class Main : Node3D
         if (_shot != null || _script != null) _session.Sim.Pace = 0;
         _session.Start();
         if (title) _menus.Title();
+        // (Nobody is there yet, and no face in the hoop: a cloth over it until they are.)
+        else if (_shot == null && bench == null && !_hudOff) AddChild(_cover = new StartCover(Met));
         if (memEvery > 0 || _census) CallDeferred(nameof(PrintCensus));
         GD.Print($"Sim: {_session.Snapshot.Agents.Count} agents, day {_session.Snapshot.Day}, {_session.Snapshot.Minute / 60:0.00} h, playing {_session.Controlled?.Name ?? "nobody"}");
     }
@@ -348,6 +350,19 @@ public partial class Main : Node3D
 
     /// <summary>What someone's picture is made from: as they are drawn on the lane.</summary>
     FaceStudio.Sitter? Sitter(string id) => _session.Agent(id) is { } agent ? new(agent.Appearance, agent.Stage, agent.Emotion) : null;
+
+    StartCover? _cover;
+
+    /// <summary>The played person stands in the lane and their picture is made.</summary>
+    bool Met() => _session.ControlledId is { } id && _faces.Settled(id) && _people.FaceAt(id) != null;
+
+    async System.Threading.Tasks.Task Shown()
+    {
+        _faces.Forget();
+        var until = Godot.Time.GetTicksMsec() + (ulong)(StartCover.Most * 1000);
+        // (The new day's snapshot comes with the next frame or two.)
+        for (var i = 0; i < 3 || !Met() && Godot.Time.GetTicksMsec() < until; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
 
     void ApplyPicture(PictureSettings settings)
     {
@@ -519,7 +534,7 @@ public partial class Main : Node3D
             _state.Player = _people.DrawnAt(id) ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : null);
 
         // --script: a scripted player takes over once everyone is drawn (PlayScript).
-        if (_script is { } script && _people.BuildQueue == 0 && _people.Built >= _people.Agents)
+        if (_script is { } script && !IsInstanceValid(_cover) && _people.BuildQueue == 0 && _people.Built >= _people.Agents)
         {
             _script = null;
             _session.Sim.Pace = 1;

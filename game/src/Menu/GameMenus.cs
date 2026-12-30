@@ -29,6 +29,8 @@ public sealed partial class GameMenus : Node, IMenuHost
         /// <summary>Look at a place; null follows the played person.</summary>
         public required Action<Vector3?> Look { get; init; }
         public required Action<PictureSettings> Picture { get; init; }
+        /// <summary>Done when the played person of a day just put in stands there and has their picture: the menu stays over it until then.</summary>
+        public Func<Task>? Shown { get; init; }
         /// <summary>The lane a new game begins on.</summary>
         public double Seed { get; init; } = 7;
         /// <summary>Real seconds between autosaves instead of the player's setting (a check's); 0: never. Null: the setting.</summary>
@@ -122,6 +124,14 @@ public sealed partial class GameMenus : Node, IMenuHost
         Session.Sim.Pace = pace > 0 ? pace : 1;
     }
 
+    /// <summary>The new day stands still behind the menu until there is somebody to play in it.</summary>
+    async Task Settle()
+    {
+        if (on.Shown == null) return;
+        Session.Sim.Pace = 0;
+        await on.Shown();
+    }
+
     /// <summary>A day was put in: leave the menu and play it.</summary>
     void Enter()
     {
@@ -182,6 +192,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         // (What it has to say, an older save opened for a damaged one, waits for the HUD to be there.)
         var said = new List<string>();
         if (await Session.OpenSlot(id, said.Add) is { } wrong) return wrong;
+        await Settle();
         Enter();
         foreach (var line in said) Session.Say(line);
         return null;
@@ -201,6 +212,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         var chance = Random.Shared.NextDouble();
         var world = await Task.Run(() => NewGames.Begin(on.Seed, householdId, agentId, chance));
         await Session.Replace(world);
+        await Settle();
         Enter();
         if (!makeOver) return null;
         // (The creator opens on whoever is played: the new day's snapshot must be here first.)

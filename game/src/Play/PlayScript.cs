@@ -31,6 +31,7 @@ namespace Hearth.Play;
 /// see x,z[,yaw[,pitch[,distance]]]   set the camera (not input: to bring something on screen); see person ID; see follow
 /// given ...             set the world up (not input): see <see cref="Given"/>
 /// expect ...            wait for something to be so, up to 40 seconds: see <see cref="Holds"/>; "expect not ..." too
+/// portraits ID N        make their picture N times while the camera moves about; every one must be a face ("expect portrait ID": the one shown)
 /// first STEP            do a step and say how long the slowest frame of the next 40 took (what opens for the first time)
 /// shot NAME.png         save the picture (in the folder HEARTH_SHOTS names, else with the saves)
 /// </code>
@@ -149,6 +150,7 @@ public partial class PlayScript : Node
                 }, !not && kind is "doing" or "reaction" or "upstairs" || what == "open Recap" ? DOING : PATIENCE);
             }
             case "cost": return await HudCost((int)Num(kind));
+            case "portraits": return await Portraits(kind, (int)Num(rest));
             case "shot":
             {
                 await Frames(2);
@@ -159,6 +161,33 @@ public partial class PlayScript : Node
             }
         }
         return "no such step";
+    }
+
+    /// <summary>
+    /// <c>portraits ID N</c>: their picture is made N times over while the camera turns, comes close and goes away, and every one
+    /// must be a face. (It once was an eye or a wall now and then: the studio's camera was drawn on its way.)
+    /// </summary>
+    async Task<string?> Portraits(string id, int rounds)
+    {
+        if (Hearth.Hud.Cloth.Faces.Source is not FaceStudio studio) return "no pictures here";
+        var (yaw, far, refused) = (_camera.Yaw, _camera.TargetDistance, studio.Refused);
+        var bad = new List<string>();
+        for (var i = 0; i < rounds; i++)
+        {
+            studio.Again(id);
+            for (var f = 0; !studio.Settled(id); f++)
+            {
+                if (f > 3000) return $"picture {i + 1} never came";
+                _camera.Yaw += 0.06f;
+                _camera.TargetDistance = 6 + 5 * MathF.Sin(f * 0.21f + i);
+                await Frames(1);
+            }
+            if (studio.FaultOf(id) is { } wrong) bad.Add($"{i + 1}: {wrong}");
+            if (System.Environment.GetEnvironmentVariable("HEARTH_SHOTS") is { } folder) (studio.Of(id) as ImageTexture)?.GetImage().SavePng(System.IO.Path.Combine(folder, $"portrait-{id}-{i + 1}.png"));
+        }
+        (_camera.Yaw, _camera.TargetDistance) = (yaw, far);
+        GD.Print($"Cost: portraits of {id}: {rounds} made, {bad.Count} no face, {studio.Refused - refused} taken and refused before they were shown");
+        return bad.Count == 0 ? null : string.Join("; ", bad);
     }
 
     /// <summary><c>cost N</c>: what the HUD costs a frame. N frames with it and N without, four times over in turn, on the same view.</summary>
@@ -683,6 +712,7 @@ public partial class PlayScript : Node
             case "pop": return _hud.pops.Over(arg) is { } said ? Said($"over {arg}: {said}") : "nothing over them";
             case "card": return state.Card != null && _hud.card.Root.Visible && state.Card.Title.Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"the card is \"{state.Card?.Title ?? "shut"}\"";
             case "picture": return Hearth.Hud.Cloth.Faces.Source?.Of(arg) != null ? null : "no picture of them yet";
+            case "portrait": return Hearth.Hud.Cloth.Faces.Source is not FaceStudio studio ? "no pictures here" : studio.FaultOf(arg);
             case "near":
             {
                 if (_session.Agent(arg) is not { } who) return "nobody of that name";

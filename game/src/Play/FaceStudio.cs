@@ -25,11 +25,13 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     public readonly record struct Sitter(CoreLook Look, string Stage, string Emotion);
 
     const int Side = 384, Kept = 32;
-    const float HairTop = 0.14f, ChinAt = 0.74f;
+    const float HairTop = FaceCheck.HairTop, ChinAt = 0.74f;
     const float Fov = 16;
 
     readonly Func<string, Sitter?> _who;
     readonly Func<bool> _busy;
+    /// <summary>The played person: theirs is the first picture made, and it waits for nobody.</summary>
+    public Func<string?>? First { get; init; }
     readonly Camera3D _eye = new() { Fov = Fov, Near = 0.05f, Far = 12 };
     readonly Node3D _stage = new() { Name = "Stage" };
 
@@ -53,13 +55,49 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     Task<(Person Person, float Chin)>? _cut;
     Person? _person;
     float _chin, _top;
-    int _step, _tries;
+    int _step, _tries, _rounds;
 
     /// <summary>Pictures made so far, and what the slowest frame of making one took on this side (milliseconds).</summary>
     public int Made { get; private set; }
     /// <summary>Seconds from asking to the picture, all of them together.</summary>
     public double Waited { get; private set; }
     public double Slowest { get; private set; }
+    /// <summary>Pictures that were taken and not shown, because they were no face.</summary>
+    public int Refused { get; private set; }
+
+    /// <summary>The picture of them as they look now is there (or cannot be made): nothing to wait for.</summary>
+    public bool Settled(string id)
+    {
+        if (_who(id) is not { } sitter) return false;
+        Of(id);
+        var key = KeyOf(id, sitter);
+        return _kept.ContainsKey(key) || _failed.Contains(key);
+    }
+
+    /// <summary>Other people are in the lane now (another day was opened): what they looked like before is no use.</summary>
+    public void Forget()
+    {
+        _last.Clear();
+        _failed.Clear();
+    }
+
+    /// <summary>What is wrong with the picture the hoops show of them, or null (the scripted player asks).</summary>
+    public string? FaultOf(string id)
+    {
+        if (Of(id) is not ImageTexture shown) return "no picture of them yet";
+        var image = shown.GetImage();
+        image.ClearMipmaps();
+        return FaceCheck.Fault(image.GetData(), Side);
+    }
+
+    /// <summary>Their picture is made again from the start (a check's).</summary>
+    public void Again(string id)
+    {
+        if (_who(id) is not { } sitter) return;
+        _kept.Remove(KeyOf(id, sitter));
+        _tops.Clear();
+        Of(id);
+    }
 
     /// <param name="who">A person's look now, or null for nobody.</param>
     /// <param name="busy">True while the lane's own figures are being cut: they come first.</param>
@@ -151,9 +189,12 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         if (_job == null)
         {
             if (_asked.Count == 0) { SetProcess(false); return; }
-            if (_busy()) return;
-            var next = _asked.First!.Value;
-            _asked.RemoveFirst();
+            var first = First?.Invoke();
+            var node = _asked.First!;
+            for (var n = node; n != null; n = n.Next) if (n.Value.Id == first) { node = n; break; }
+            if (node.Value.Id != first && _busy()) return;
+            var next = node.Value;
+            _asked.Remove(node);
             _job = next;
             _since = Godot.Time.GetTicksMsec();
             var look = LookBridge.ToDrawn(next.Of.Look, next.Id, next.Of.Stage);
@@ -190,7 +231,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             _person.SetPose(PoseKind.Idle, 0);
             _person.Rotation = new Vector3(0, -0.12f, 0);
             _stage.AddChild(_person);
-            (_step, _tries, _top) = (0, 0, _tops.GetValueOrDefault(TopKey, float.NaN));
+            (_step, _tries, _rounds, _top) = (0, 0, 0, _tops.GetValueOrDefault(TopKey, float.NaN));
             return;
         }
         // The full meshes, and the face's own paint.
@@ -208,7 +249,9 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             default: break;
         }
         var image = GetTexture().GetImage();
-        var hair = image == null ? -1 : FirstRow(image);
+        if (image != null && image.GetFormat() != Image.Format.Rgba8) image.Convert(Image.Format.Rgba8);
+        var data = image?.GetData() ?? [];
+        var hair = image == null ? -1 : FaceCheck.FirstRow(data, Side);
         // Nothing yet: the card may still be readying what draws them.
         if (hair < 0)
         {
@@ -222,6 +265,16 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             _tries = Math.Max(_tries, 31) + 1;
             _top = _eye.GlobalPosition.Y + (0.5f - hair / (float)Side) * Tall;
             _step = 1002;
+            return;
+        }
+        // It is looked at before it is shown: what is no face is taken again from the start, and after that the hoop keeps what it has.
+        if (FaceCheck.Fault(data, Side) is { } wrong)
+        {
+            Refused++;
+            GD.Print($"Portrait of {_job!.Value.Id} not used: {wrong}");
+            _tops.Remove(TopKey);
+            if (++_rounds > 2) { Drop(failed: true); return; }
+            (_tries, _step, _top) = (0, 1002, float.NaN);
             return;
         }
         if (_tops.Count > 200) _tops.Clear();
@@ -266,20 +319,6 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         var away = Tall / 2 / Mathf.Tan(Mathf.DegToRad(Fov / 2));
         _eye.LookAtFromPosition(new Vector3(head.X, middle, head.Z + away), new Vector3(head.X, middle, head.Z), Vector3.Up);
         _eye.Current = true;
-    }
-
-    /// <summary>The first row with anything of the person in it, or -1.</summary>
-    static int FirstRow(Image image)
-    {
-        if (image.GetFormat() != Image.Format.Rgba8) image.Convert(Image.Format.Rgba8);
-        var data = image.GetData();
-        for (var y = 0; y < Side; y++)
-        {
-            var seen = 0;
-            for (var x = 0; x < Side; x++) if (data[(y * Side + x) * 4 + 3] > 100) seen++;
-            if (seen >= 6) return y;
-        }
-        return -1;
     }
 
     public override void _ExitTree()
