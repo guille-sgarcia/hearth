@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Hearth.Core.Building;
+using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim;
 
@@ -36,10 +37,61 @@ internal sealed class LaneInteriors
                 case "orchard-house": plan.Orchard(); break;
                 default: continue;
             }
+            plan.FinishRooms();
             world.Buildings[home.HomeChunkId] = shell;
         }
         world.BuildRevision++;
         BuildLife.PublishHousehold(world);
+    }
+
+    // Choose finishes once. Build mode and saves own the same wall, floor and cloth fields.
+    sealed record Palette(string Main, string Bedroom, string Boards, string Bath, string Cover,
+        string Seating, string Curtains, double WindowX, bool BackWindow = false);
+
+    void FinishRooms()
+    {
+        var colors = site.Id switch
+        {
+            "ash-house" => new Palette("mist", "sage", "parquet", "diamond", "navy", "cloth", "linen", 4.5, true),
+            "birch-house" => new Palette("linen", "panel", "ash", "checker", "mustard", "navy", "cloth", 5.5, true),
+            "cedar-house" => new Palette("sage", "linen", "walnut", "terracotta", "cloth", "rust", "linen", 8.33, true),
+            "maple-house" => new Palette("peach", "mist", "parquet", "slate", "navy", "linen", "cloth", 10.5),
+            "willow-house" => new Palette("paper", "reed", "ash", "sea", "rust", "cloth", "linen", 9.17),
+            "moss-house" => new Palette("reed", "milk", "walnut", "diamond", "linen", "mustard", "mustard", 8.33),
+            "orchard-house" => new Palette("stripe", "sage", "parquet", "sea", "cloth", "navy", "navy", 10.5),
+            _ => throw new ArgumentException(site.Id),
+        };
+
+        story = 0;
+        Put("curtains", colors.WindowX, colors.BackWindow ? site.MaxZ - site.MinZ - .33 : .33, colors.BackWindow ? Up : 0);
+        var beds = model.Furniture.Where(p => p.Kind == "bed").ToList();
+        foreach (var piece in model.Furniture)
+        {
+            string? finish = piece.Catalog == "home/curtains" ? colors.Curtains :
+                piece.Kind == "bed" ? (piece == beds[0] ? colors.Cover : colors.Seating) :
+                BuildLife.FixtureOfPiece(piece) is "lounge" or "seat" ? colors.Seating : null;
+            if (finish == null) continue;
+            JsJson.AddKey(piece, "finish");
+            piece.Finish = finish;
+        }
+
+        foreach (var wall in model.Walls)
+        {
+            bool bedroom = beds.Any(b => Geom.DistToSegment(wall.A, wall.B, b.Position) < 2.5);
+            JsJson.AddKey(wall, "interior");
+            wall.Interior = wall.Story == 1 ? "peach" : bedroom ? colors.Bedroom : colors.Main;
+        }
+
+        var toilet = model.Furniture.Single(p => BuildLife.FixtureOfPiece(p) == "toilet");
+        var stove = model.Furniture.Single(p => p.Catalog?.Contains("stove") == true);
+        foreach (var level in Rooms.StoriesOf(model))
+        foreach (var room in Rooms.DeriveRooms(model, level))
+        {
+            string finish = level > 0 ? "parquet" :
+                Geom.PointInPolygon(toilet.Position, room.Polygon) ? colors.Bath :
+                site.Id == "ash-house" && Geom.PointInPolygon(stove.Position, room.Polygon) ? "checker" : colors.Boards;
+            model.FloorFinishes[room.Id] = finish;
+        }
     }
 
     const double Right = Math.PI / 2, Left = -Right, Up = Math.PI;
@@ -148,7 +200,7 @@ internal sealed class LaneInteriors
         Put("city-counter", 1.665, 0.56);
         Put("stove-plain", 2.74, 0.56);
         Put("room-kitchen-sink", 3.505, 0.56);
-        Move("birch-cupboard", 4.38, 0.56, Left);
+        Move("birch-cupboard", .55, 2.57);
         Put("table-plain", 2.58, 2.88);
         Put("chair-plain", 1.65, 2.88, Right);
         Put("chair-plain", 3.51, 2.88, Left);
@@ -183,7 +235,7 @@ internal sealed class LaneInteriors
         Put("city-counter", 0.53, 1.675, Right);
         Put("fridge-plain", 0.53, 2.74, Right);
         Put("room-kitchen-sink", 0.53, 3.495, Right);
-        Move("cedar-cupboard", 3.75, 0.52, Left);
+        Move("cedar-cupboard", 2.96, 0.52, Left);
         Put("table-plain", 2.73, 2.59);
         Move("cedar-bench", 2.73, 3.44);
         Put("chair-plain", 2.73, 1.82);
@@ -225,7 +277,7 @@ internal sealed class LaneInteriors
         Put("chair-good", 2.26, 3.02, Right);
         Put("chair-good", 4.5, 3.02, Left);
         Put("room-dining-sideboard", 0.5, 3, Right);
-        Put("room-bathroom-skirted-toilet", 2.32, 7.55, Up);
+        Put("room-bathroom-skirted-toilet", 2.64, 7.55, Up);
         Put("room-bathroom-shower-stall", 0.81, 5.72);
         Put("room-bathroom-bath-mat", 1.75, 6.64);
         Put("wardrobe", 7.72, 1.08, Right);

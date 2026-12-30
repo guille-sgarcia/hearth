@@ -26,7 +26,7 @@ public partial class PlayHouse : Node3D
     readonly PlayBuild _build;
     readonly LaneState _state;
     readonly List<DrawnHouse> _shells = new();
-    readonly List<MeshInstance3D> _paint = new();
+    readonly List<(DrawnHouse House, MeshInstance3D Mesh)> _paint = new();
     double _revision = double.NaN;
     long _version = -1;
     bool _fetching;
@@ -68,7 +68,7 @@ public partial class PlayHouse : Node3D
         foreach (var shell in _shells) shell.Present(false);
         // (Build mode opens on a copy of the lane's Ash House with its loft and bathroom in it, when that is the house.)
         _ash.Present(false);
-        foreach (var paint in _paint) paint.QueueFree();
+        foreach (var paint in _paint) paint.Mesh.QueueFree();
         _paint.Clear();
         _view.Unretire();
     }
@@ -80,6 +80,8 @@ public partial class PlayHouse : Node3D
         if ((_dirty || snap.BuildRevision != _revision || snap.WorldVersion != _version) && !_fetching) Fetch(snap.BuildRevision, snap.WorldVersion);
         if (_detached) return;
         foreach (var shell in _shells) shell.Step((float)delta);
+        foreach (var (house, paint) in _paint)
+            if (paint.Visible == house.Closed) paint.Visible = !house.Closed;
         _ash.Step((float)delta);
     }
 
@@ -107,7 +109,7 @@ public partial class PlayHouse : Node3D
 
     // The lane's windows and door surrounds are cut into its own meshes. Reuse their
     // exact triangles, including window holes, and inherit the parent's cutaway.
-    void PaintOriginal(HouseholdModel model, HashSet<string> original)
+    void PaintOriginal(HouseholdModel model, HashSet<string> original, DrawnHouse house)
     {
         var painted = model.Walls.Where(w => original.Contains(w.Id) && w.Interior is not (null or "plaster")).ToArray();
         if (painted.Length == 0 || !_view.Lane.Structures.TryGetValue(model.ResidencePlaceId, out var lane) ||
@@ -148,13 +150,13 @@ public partial class PlayHouse : Node3D
             if (shapes.Empty) continue;
             var paint = new MeshInstance3D { Mesh = shapes.Commit(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             mesh.AddChild(paint);
-            _paint.Add(paint);
+            _paint.Add((house, paint));
         }
     }
 
     void Show(List<HouseholdModel> models, bool ashBath)
     {
-        foreach (var paint in _paint) paint.QueueFree();
+        foreach (var paint in _paint) paint.Mesh.QueueFree();
         _paint.Clear();
         _view.Unretire();
         _detached = false;
@@ -183,7 +185,7 @@ public partial class PlayHouse : Node3D
             {
                 foreach (var wall in model.Walls)
                     if ((wall.Story ?? 0) == 0 && wall.Id != AshBath.WALL_ID && !Hearth.Core.Sim.BuildLife.InteriorPartition(wall.Id)) original.Add(wall.Id);
-                PaintOriginal(model, original);
+                PaintOriginal(model, original, shell);
                 foreach (var opening in model.Openings)
                     if (original.Contains(opening.WallId)) original.Add(opening.Id);
             }

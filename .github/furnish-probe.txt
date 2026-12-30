@@ -1,0 +1,48 @@
+using Hearth.Core.Sim;
+using Hearth.Core.Building;
+using System.Diagnostics;
+var mode=args[0];
+World Begin(int seed, bool rich) {
+ BuildLife.ResetPublished();Occupy.SetWalkField(null);
+ var w=rich?Worlds.CreateFurnishedLane(seed):Worlds.CreateLane(seed);
+ BuildLife.PublishHousehold(w);return w;
+}
+int[] seeds = {701,8157,9271, 1,7,11,25,42,87,149,263,376,509,773,947,1319,1601,2093,2731,3141,3519,4271,4801,5009,6211,7013,7679,8539,8821,9919};
+foreach (int seed in seeds.Skip(5*int.Parse(mode)).Take(5))
+foreach(bool furnished in new[]{false,true}){
+ var w=Begin(seed,furnished);w.Clock.TimeScale=9;
+ var shifts=new Dictionary<(string,double),double>();
+ double hungry=0, tired=0,low=100,days=6;
+ int total=0,late=0,shortLate=0,miss=0;
+ var history = new Dictionary<(string,double),List<string>>();
+ var last = new Dictionary<(string,double),string>();
+ var starts = new Dictionary<(string,double),double>(); var tm=Stopwatch.StartNew();
+ while(w.Clock.Day<=days) {
+  var d=w.Clock.Day;var t=w.Clock.Minute;
+  SimLoop.Simulate(w,.05);
+  foreach(var a in w.Agents){
+   if(a.Needs.Hunger<=.01)hungry+=.45;if(a.Needs.Energy<=.01)tired+=.45;low=Math.Min(low,a.Needs.Hunger);
+   if(d<2||shifts.ContainsKey((a.Id,d))||a.Life?.OffDay==d)continue;
+   if(Careers.JobNow(w,a.Id) is not {} job||Duties.DutyWindow(job.WorkplaceId,false) is not {} duty||!Town.WorkDay(job.CareerId,d))continue;
+   var key = (a.Id,d);
+   if(t>=duty.Open-150){
+     var act=a.Action;
+     string action=act?.Type+"-"+(act?.Clip??act?.Next?.Type)+"-"+(act?.ObjectId??act?.Next?.ObjectId??act?.Next?.WorkplaceId??"");
+     if(!history.TryGetValue(key,out var log)) history[key]=log=new();
+     if(!last.TryGetValue(key,out var was)||was!=action||(int)(t/10)!=(int)((t-.45)/10)){
+        last[key]=action;
+        log.Add($"{t-duty.Open:F0}m:{a.X:F1},{a.Z:F1},s{a.Story??0}:{action}:h{a.Needs.Hunger:F0}e{a.Needs.Energy:F0}");
+     }
+     if(Commute.WorkTrip(act)&&!starts.ContainsKey(key)) starts[key]=t;
+   }
+   if(t<duty.Open||t<duty.Close&&a.Action?.Type!="shift")continue;
+   shifts[(a.Id,d)]=t-duty.Open;total++;if(t-duty.Open>6)shortLate++;
+   if(t>=duty.Close)miss++;
+   if(t-duty.Open>15){
+     late++;
+     Console.WriteLine($"LATE {seed} {furnished} {a.Id} {d} {t-duty.Open:F1} start={duty.Open} depart={starts.GetValueOrDefault(key)-duty.Open:F0} wet={Weathers.WeatherOf(w).Wet} {string.Join(" ",history[key].TakeLast(60))}");
+   }
+  }
+ }
+ Console.WriteLine($"LIVES {seed} {furnished} shifts={total} late={late} shortLate={shortLate} missed={miss} hungry={hungry:F1} tired={tired:F1} lowest={low:F1} rescues={Stranded.Recoveries(w)} time={tm.Elapsed.TotalSeconds:F1}");
+}

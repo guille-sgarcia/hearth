@@ -38,6 +38,7 @@ public sealed class DrawnHouse
 
     public HouseholdView House => _house;
     public HouseholdModel? Model => _model;
+    public bool Closed { get; private set; }
     public int Solids => _solids.Count;
     public int Doors => _doors.Count;
 
@@ -223,7 +224,7 @@ public sealed class DrawnHouse
         var beside = !inside && local is { } b && Near(model, b, 2.5);
         var mode = _state.Walls;
         // Closed houses need no furniture draw calls. Keep the physics bodies and outdoor pieces.
-        var closed = !inside && !beside && (OverLane || model.Roofs.Count > 0);
+        var closed = Closed = !inside && !beside && (OverLane || model.Roofs.Count > 0);
         // The house the person is in or beside never pulls the camera in: its walls are cut instead.
         if ((inside || beside) && _solids.Count > 0)
         {
@@ -249,6 +250,9 @@ public sealed class DrawnHouse
             // Over the lane's own drawing the upper story is there only for someone on it.
             var above = level > story && (OverLane || (inside && mode != WallMode.Up));
             var visible = !above && !(closed && piece.Indoors);
+            // A picture or curtain goes down with the wall it hangs on, including a baked wall.
+            if (visible && level == story && inside && mode != WallMode.Up && piece.Mount is { } normal)
+                visible = mode != WallMode.Down && !piece.Partition && normal.Dot(eye - node.GlobalPosition) >= 0;
             if (node.Visible != visible) node.Visible = visible;
             // Out of physics too, or a click would land on the hidden floor overhead.
             var process = above ? Node.ProcessModeEnum.Disabled : Node.ProcessModeEnum.Inherit;
@@ -299,6 +303,7 @@ public sealed class DrawnHouse
     {
         /// <summary>Down to a stub, and wearing the stub's colour.</summary>
         public bool Stubbed { get; set; }
+        public Vector3? Mount { get; init; }
     }
 
     /// <summary>The colour the lane's own cut walls take, so a stub among them matches (the walls' paint is a surface override).</summary>
@@ -335,11 +340,24 @@ public sealed class DrawnHouse
             var wallId = node.HasMeta("hearth_wall_id") ? node.GetMeta("hearth_wall_id").AsString() : null;
             var partition = node.HasMeta("hearth_street_side") && node.GetMeta("hearth_street_side").AsInt32() == 0;
             var wall = wallId == null ? null : model.Walls.FirstOrDefault((w) => w.Id == wallId);
-            var indoors = kind == "piece" && node.HasMeta("hearth_id") &&
-                furniture.TryGetValue(node.GetMeta("hearth_id").AsString(), out var item) && InRoom(item.Position, story);
+            Vector3? mount = null;
+            var indoors = false;
+            if (kind == "piece" && node.HasMeta("hearth_id") &&
+                furniture.TryGetValue(node.GetMeta("hearth_id").AsString(), out var item))
+            {
+                indoors = InRoom(item.Position, story);
+                if (Catalog.MountOf(item) == "wall" && model.Walls.Any(w => (w.Story ?? 0) == story &&
+                    Geom.DistToSegment(w.A, w.B, item.Position) < .45))
+                {
+                    var x = Math.Sin(item.Rotation);
+                    var z = Math.Cos(item.Rotation);
+                    partition = InRoom(new Vec2(item.Position.X - x * .7, item.Position.Z - z * .7), story);
+                    mount = new Vector3((float)x, 0, (float)z);
+                }
+            }
             // Keep physics live behind a closed roof, but skip the new partitions and their doors too.
             indoors |= OverLane && Hearth.Core.Sim.BuildLife.InteriorPartition(wallId);
-            _pieces.Add(new Piece(node, kind, story, wallId, partition, indoors, (float)(wall?.Height ?? 2.4), wall == null ? 0 : (float)Geom.Dist(wall.A, wall.B)));
+            _pieces.Add(new Piece(node, kind, story, wallId, partition, indoors, (float)(wall?.Height ?? 2.4), wall == null ? 0 : (float)Geom.Dist(wall.A, wall.B)) { Mount = mount });
         }
     }
 

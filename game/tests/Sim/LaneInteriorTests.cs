@@ -29,6 +29,13 @@ public class LaneInteriorTests : IDisposable
             var things = w.Objects.Where(o => o.ChunkId == h.HomeChunkId && o.Unreachable != true).ToList();
             Assert.True(BuildLife.OriginalShell(m, true).Walls, h.Id);
             Assert.Contains(m.Furniture, p => p.Catalog?.Contains("mirror") == true);
+            Assert.Contains(m.Furniture, p => p.Catalog == "home/curtains" && Swatches.Has(p.Finish));
+            Assert.All(m.Furniture.Where(p => p.Kind == "bed"), p => Assert.True(Swatches.Has(p.Finish)));
+            Assert.True(m.Walls.Select(p => p.Interior).Distinct().Count() >= 2);
+            var toilet = m.Furniture.Single(p => BuildLife.FixtureOfPiece(p) == "toilet");
+            var bath = Rooms.DeriveRooms(m).Single(r => Geom.PointInPolygon(toilet.Position, r.Polygon));
+            Assert.Contains(Rooms.RoomFinish(m, bath), new[] { "sea", "diamond", "checker", "slate", "terracotta" });
+            Assert.Contains(m.FloorFinishes.Keys, key => m.FloorFinishes.Get(key) is "ash" or "parquet" or "walnut");
             Assert.Contains(m.Furniture, p => p.Catalog == "kitchen/sink");
             Assert.Contains(m.Furniture, p => p.Catalog?.Contains("stove") == true);
             Assert.True(things.Count(o => o.Kind == "bed") >= h.MemberIds.Count, h.Id);
@@ -44,12 +51,20 @@ public class LaneInteriorTests : IDisposable
         foreach (var h in w.Households)
         {
             var m = w.Buildings[h.HomeChunkId];
-            Assert.Equal(m.Furniture.Select(p => p.Id), copy.Buildings[h.HomeChunkId].Furniture.Select(p => p.Id));
+            SameFinishes(m, copy.Buildings[h.HomeChunkId]);
         }
         var old = SaveFormat.LoadWorld(saved);
         BuildLife.PublishHousehold(old);
         Assert.Equal(original.Buildings.Keys, old.Buildings.Keys);
         Assert.DoesNotContain(old.Objects, o => o.Id.Contains("stove"));
+    }
+
+    static void SameFinishes(HouseholdModel before, HouseholdModel after)
+    {
+        Assert.Equal(before.Furniture.Select(p => (p.Id, p.Finish)), after.Furniture.Select(p => (p.Id, p.Finish)));
+        Assert.Equal(before.Walls.Select(p => (p.Id, p.Interior)), after.Walls.Select(p => (p.Id, p.Interior)));
+        Assert.Equal(before.FloorFinishes.Keys.Select(k => (k, before.FloorFinishes.Get(k))),
+            after.FloorFinishes.Keys.Select(k => (k, after.FloorFinishes.Get(k))));
     }
 
     [Fact]
@@ -142,7 +157,11 @@ public class LaneInteriorTests : IDisposable
         WalkRooms(w);
         const string cottage = "alder-house";
         string lot = w.Households.Single(h => h.Id == id).HomeChunkId;
-        var initial = w.Buildings[lot].Furniture.Select(p => p.Id).ToArray();
+        var model = BuildLife.OpenHome(w, lot).Value;
+        var repaint = Revise.TrySetInterior(model, model.Walls.First().Id, "plum").Value;
+        var cover = Revise.TrySetPieceFinish(repaint, model.Furniture.First(p => p.Kind == "bed").Id, "berry").Value;
+        var initial = Hearth.Core.Building.Validate.TrySetFloor(cover, Rooms.DeriveRooms(model).First().Id, "painted").Value;
+        BuildPlayTests.Commit(w, new BuildingSession("lane", initial));
         BuildLife.RefundPurse(w, 3000);
         Assert.True(HomePlots.Buy(w, id, cottage).Ok);
         var session = new BuildingSession("lane", BuildLife.OpenHome(w, cottage).Value);
@@ -154,7 +173,7 @@ public class LaneInteriorTests : IDisposable
         Assert.True(back.Ok, back.Reason);
         var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w));
         BuildLife.PublishHousehold(copy);
-        Assert.Equal(initial, copy.Buildings[lot].Furniture.Select(p => p.Id));
+        SameFinishes(initial, copy.Buildings[lot]);
         Assert.Contains(copy.Objects, o => o.ChunkId == lot && o.Servings > 0 && ObjectActions.FixtureOf(o) is "cupboard" or "larder");
         CheckRoutes(copy, lot);
         WalkRooms(copy);
