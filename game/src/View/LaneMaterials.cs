@@ -132,8 +132,9 @@ public sealed class LaneMaterials
             var paint = mat.AlbedoTexture is { } sheet ? MiddleOf(sheet) * mat.AlbedoColor : mat.AlbedoColor;
             var finish = FinishShader.Of(mat.ResourceName, surface, paint);
             if (finish == Finish.Plain) return;
-            // Let the lamps warm the plaster rather than baking amber into it by day.
-            if (finish == Finish.Room && !mat.ResourceName.StartsWith("Inside")) paint *= new Color(0.93f, 0.90f, 0.85f);
+            // Warm limewash a step below the white enamel of kitchen appliances.
+            if (finish == Finish.Room) paint *= mat.ResourceName.StartsWith("Inside")
+                ? new Color(0.785f, 0.768f, 0.75f) : new Color(0.93f, 0.90f, 0.85f);
             if (finish == Finish.Lawn) paint = paint.Lerp(new Color("#6f8a45"), 0.6f);
             _finished[mat] = (finish, paint);
             made = Paint.Lone(LookOf(mat), mat.ResourceName);

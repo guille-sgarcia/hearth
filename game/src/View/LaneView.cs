@@ -156,6 +156,7 @@ public partial class LaneView : Node3D
         var wantWet = look.Wet ? 1f : 0f;
         _wet = _wet < 0 ? wantWet : _wet + (wantWet - _wet) * Mathf.Min(1f, dt * (look.Wet ? 0.05f : 0.02f));
         Materials.SetWetness(_wet);
+        if ((Opened == null) != (viewed == null)) Air.RoomContacts(viewed != null);
         Opened = viewed;
         Rain.Open(viewed);
         Materials.Glass.Open(viewed != null && Lane.Structures.TryGetValue(viewed, out var opened) ? opened.Plan : null);
