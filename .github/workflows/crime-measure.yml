@@ -38,7 +38,7 @@ jobs:
       - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
       - run: |
           i=${{ matrix.part }}
-          { for n in 0 1 2 3 4; do echo "natural $((65001 + i * 5 + n)) 7"; done; echo "hard $((1 + i * 1000)) 8"; } |
+          { for n in 0 1 2 3 4; do echo "natural $((66001 + i * 5 + n)) 8"; done; } |
             xargs -P4 -I{} sh -c 'HEARTH_TRIAL="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~InvestigationTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth.Core" '
   why:
     if: contains(github.event.head_commit.message, '[why]')

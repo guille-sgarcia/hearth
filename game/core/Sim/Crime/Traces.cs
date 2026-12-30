@@ -64,11 +64,12 @@ static class Traces
     // ---- the deed
 
     /// <summary>"Tall, and broad": what shows of anybody in the dark.</summary>
+    static string Tall(Agent who) => who.Appearance.Height > 0.58 ? "Tall" : who.Appearance.Height < 0.42 ? "Small" : "Neither tall nor small";
+
     static string Look(Agent who)
     {
         var look = who.Appearance;
-        var tall = look.Height > 0.58 ? "Tall" : look.Height < 0.42 ? "Small" : "Neither tall nor small";
-        return tall + (look.Weight > 0.55 ? ", and heavily built" : look.Weight < 0.4 ? ", and slight" : "");
+        return Tall(who) + (look.Weight > 0.55 ? ", and heavily built" : look.Weight < 0.4 ? ", and slight" : "");
     }
 
     /// <summary>Everybody grown it could have been, by that: themselves among them.</summary>
@@ -88,7 +89,12 @@ static class Traces
         {
             var alike = Alike(world, who, item.Victim);
             var took = alike.Where((other) => other.Id != who.Id && other.Id != witness.Id && SocialModel.Feelings(world, witness.Id, other.Id).Familiarity >= 30).OrderByDescending((other) => SocialModel.Feelings(world, witness.Id, other.Id).Resentment + SocialModel.Feelings(world, witness.Id, other.Id).Familiarity * 0.3).ThenBy((other) => other.Id, StringComparer.Ordinal).FirstOrDefault();
-            if (took != null && Dice(world, plan, "mistaken" + witness.Id) < 0.4) (clue.Points, clue.Mistaken, clue.Strength, clue.Text) = (took.Id, true, near ? 0.6 : 0.35, $"I saw somebody {where} at about {About(seen.At)}. I took it for {Life.First(took)}");
+            // Who knows of a quarrel sees the one they expect to see: of about that height, and it was dark.
+            var expected = world.Agents.Where((other) => other.Id != who.Id && other.Id != witness.Id && other.Id != item.Victim && Grown.Is(other) && item.Victim != null && Tall(other) == Tall(who)
+                && (Life.FeudOf(world, other.Id, item.Victim) != "" || witness.Memory.Exists((memory) => memory.Heard == null && (memory.Slant ?? 0) < 0 && memory.Participants is { Count: >= 3 } people && people.Contains(other.Id) && people.Contains(item.Victim))))
+                .OrderBy((other) => other.Id, StringComparer.Ordinal).FirstOrDefault();
+            took = expected ?? took;
+            if (took != null && Dice(world, plan, "mistaken" + witness.Id) < (expected != null ? 0.65 : 0.4)) (clue.Points, clue.Mistaken, clue.Strength, clue.Text) = (took.Id, true, near ? 0.6 : 0.35, $"I saw somebody {where} at about {About(seen.At)}. I took it for {Life.First(took)}");
             else (clue.Points, clue.Fits, clue.Strength, clue.Text) = (null, alike.Select((other) => other.Id).ToList(), 0.3, $"I saw somebody {where} at about {About(seen.At)}. {Look(who)}, more I could not make out");
         }
         Crime.Leave(world, clue);

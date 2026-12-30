@@ -240,7 +240,7 @@ public static class Detecting
     static bool Afraid(World world, Case item, Agent me)
     {
         if (item.Afraid?.Contains(me.Id) == true) return true;
-        var points = item.Victim != null && Life.FeudOf(world, me.Id, item.Victim) != "" ? 0.35 : 0;
+        var points = item.Victim != null && Life.FeudOf(world, me.Id, item.Victim) != "" ? 0.45 : 0;
         if (Crime.StateOf(world).Clues.Exists((clue) => clue.CaseId == item.Id && clue.Points == me.Id && clue.Shows == "chance")) points += 0.25;
         return points > 0 && Life.Hash(world, item.Id + me.Id, "afraid") < points + (Disposition.Has(me, "anxious") ? 0.15 : 0);
     }
