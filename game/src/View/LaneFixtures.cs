@@ -70,6 +70,10 @@ public static class LaneFixtures
     public static void Place(LaneIndex lane, Node3D parent)
     {
         PlaceKit(lane, parent);
+        var staged = BuildKit.Shared.Make("bedroom/double-bed")!;
+        if (HomeCopies.Has("bedroom/double-bed")) HomeCopies.Add(staged, "bedroom/double-bed", null);
+        parent.AddChild(staged);
+        staged.GlobalPosition = new Vector3(10.75f,.34f,5.22f);
         if (!ResourceLoader.Exists(Vanity)) return;
         var scene = GD.Load<PackedScene>(Vanity);
         foreach (var (id, structureId, wallX, z, facing) in Sinks)

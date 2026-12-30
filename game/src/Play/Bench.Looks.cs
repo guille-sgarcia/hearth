@@ -13,6 +13,18 @@ public partial class Bench
     const float PlayPitch = 50 * MathF.PI / 180;
     static readonly Stop[] LooksStops =
     [
+        new("shower-play", new(13.55f,1.35f,11.85f), -2.85f, 0.61f, 6.2f, 12, WeatherKind.Clear, Cast.Sim, "Ash furniture trial"),
+        new("shower-near", new(13.55f,1.35f,11.85f), -2.85f, 0.29f, 3.3f, 12, WeatherKind.Clear, Cast.Sim, "Ash furniture trial"),
+        new("shower-night", new(13.55f,1.35f,11.85f), -2.85f, 0.52f, 5.4f, 21, WeatherKind.Clear, Cast.Sim, "Ash furniture trial"),
+        new("washer-play", new(4.59f,0.85f,5.45f), 1.24f, 0.61f, 6.2f, 12, WeatherKind.Clear, Cast.Sim, "Ash furniture trial"),
+        new("washer-near", new(4.59f,0.85f,5.45f), 1.24f, 0.29f, 1.75f, 12, WeatherKind.Clear, Cast.Sim, "Ash furniture trial"),
+        new("washer-night", new(4.59f,0.85f,5.45f), 1.24f, 0.52f, 5.4f, 21, WeatherKind.Clear, Cast.Sim, "Ash furniture trial"),
+        new("books-play", new(5.35f,1.21f,8.6f), 0.31f, 0.61f, 6.2f, 12, WeatherKind.Clear, Cast.Sim, "Ash furniture trial"),
+        new("books-near", new(5.35f,1.21f,8.6f), 0.31f, 0.29f, 2.65f, 12, WeatherKind.Clear, Cast.Sim, "Ash furniture trial"),
+        new("books-night", new(5.35f,1.21f,8.6f), 0.31f, 0.52f, 5.4f, 21, WeatherKind.Clear, Cast.Sim, "Ash furniture trial"),
+        new("double-play", new(10.75f,0.97f,5.22f), 0.54f, 0.61f, 6.2f, 12, WeatherKind.Clear, Cast.Sim, "Ash furniture trial"),
+        new("double-near", new(10.75f,0.97f,5.22f), 0.54f, 0.29f, 3.75f, 12, WeatherKind.Clear, Cast.Sim, "Ash furniture trial"),
+        new("double-night", new(10.75f,0.97f,5.22f), 0.54f, 0.52f, 5.4f, 21, WeatherKind.Clear, Cast.Sim, "Ash furniture trial"),
         new("twelve", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve standing, 50 degrees down"),
         new("day-talk", new(22, 1.15f, -6), 0.32f, 0.16f, 2.9f, 12, WeatherKind.Clear, Cast.Wardrobe, "noon"),
         new("dusk", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 18.75f, WeatherKind.Clear, Cast.Wardrobe, "evening"),
