@@ -6,7 +6,14 @@ namespace Hearth.Build;
 
 public partial class HouseholdView
 {
-    static Material Sash => Plain("sash-oak", new Color("#ad7751"), .56f);
+    static Material Inlay => Plain("step-inlay", new Color("#ad7751"), .56f);
+
+    static Material Moulding(MeshInstance3D node, float shade)
+    {
+        var colour = LaneMaterials.Authored(node.GetActiveMaterial(0))?.AlbedoColor ?? new Color("#e9dfcf");
+        colour = colour.Darkened(shade);
+        return Plain("moulding:" + colour.ToHtml(), colour, .64f);
+    }
     static Material Reveal => Plain("sash-reveal", new Color("#59473a"), .73f);
     static Material Catch => Plain("sash-catch", new Color("#c69b53"), .31f);
 
@@ -33,7 +40,7 @@ public partial class HouseholdView
                 var centre = glass.GetCenter();
                 if (alongX) centre.X = (ends[i+1] + ends[i]) * .0005f;
                 else centre.Z = (ends[i+1] + ends[i]) * .0005f;
-                SashDetail(shapes, centre, width, glass.Size.Y, alongX);
+                SashDetail(shapes, centre, width, glass.Size.Y, alongX, Moulding(frame, .035f), Moulding(frame, .15f));
             }
             Append(frame, shapes);
         }
@@ -44,15 +51,16 @@ public partial class HouseholdView
             if (leaf == null) continue;
             var box = leaf.GetAabb();
             var shapes = new Shapes();
+            var paint = Moulding(leaf, .08f);
             var w = box.Size.X;
             var bottom = box.Position.Y;
             foreach (float face in new[] { -1f, 1f })
             {
                 float z = face * (box.Size.Z / 2 + .005f);
                 foreach (float x in new[] { -.215f, .215f })
-                    Border(shapes, new(x, bottom + .53f, z), .37f, .73f, .033f, .014f, true, Sash);
-                Border(shapes, new(0, .252f, z), .445f, .765f, .032f, .014f, true, Reveal);
-                Border(shapes, new(0, .252f, z + face*.009f), .416f, .736f, .018f, .018f, true, Sash);
+                    Border(shapes, new(x, bottom + .53f, z), .37f, .73f, .033f, .014f, true, paint);
+                Border(shapes, new(0, .252f, z), .445f, .765f, .032f, .014f, true, paint);
+                Border(shapes, new(0, .252f, z + face*.009f), .416f, .736f, .018f, .018f, true, paint);
                 Bar(shapes, new(w/2-.16f, bottom+.945f,z), new(.074f,.186f,.015f), true, Catch);
                 Bar(shapes, new(w/2-.16f, bottom+.901f,z+face*.01f), new(.013f,.026f,.009f), true, Reveal);
                 foreach (float y in new[] { .24f, 1.04f, 1.84f })
@@ -78,18 +86,18 @@ public partial class HouseholdView
         }
     }
 
-    static void SashDetail(Shapes shapes, Vector3 centre, float width, float height, bool alongX)
+    static void SashDetail(Shapes shapes, Vector3 centre, float width, float height, bool alongX, Material paint, Material shadow)
     {
         var normal = alongX ? Vector3.Back : Vector3.Right;
         foreach (float face in new[] { -1f, 1f })
         {
             var at = centre + normal * (face*.064f);
-            Border(shapes, at, width+.036f, height+.036f, .034f, .038f, alongX, Reveal);
-            Border(shapes, at + normal * (face*.024f), width+.058f, height+.058f, .035f, .022f, alongX, Sash);
-            Bar(shapes, at + Vector3.Up*.014f, new(width,.044f,.042f), alongX, Sash);
+            Border(shapes, at, width+.036f, height+.036f, .034f, .038f, alongX, shadow);
+            Border(shapes, at + normal * (face*.024f), width+.058f, height+.058f, .035f, .022f, alongX, paint);
+            Bar(shapes, at + Vector3.Up*.014f, new(width,.044f,.042f), alongX, paint);
             Bar(shapes, at + Vector3.Up*.014f + normal*(face*.028f), new(.111f,.031f,.023f), alongX, Catch);
-            Bar(shapes, at + Vector3.Up*.033f + normal*(face*.044f), new(.056f,.018f,.029f), alongX, Reveal);
-            Bar(shapes, centre + normal*(face*.152f) - Vector3.Up*(height*.5f+.06f), new(width+.247f,.034f,.096f), alongX, Sash);
+            Bar(shapes, at + Vector3.Up*.033f + normal*(face*.044f), new(.056f,.018f,.029f), alongX, Catch);
+            Bar(shapes, centre + normal*(face*.152f) - Vector3.Up*(height*.5f+.06f), new(width+.247f,.034f,.096f), alongX, paint);
         }
     }
 
@@ -114,7 +122,7 @@ public partial class HouseholdView
         var shapes = new Shapes();
         if (stem.StartsWith("window"))
         {
-            SashDetail(shapes, new(.5f,.5f,0), .9f, .9f, true);
+            SashDetail(shapes, new(.5f,.5f,0), .9f, .9f, true, Trim, Plain("sash-shadow", new Color("#c7beaf")));
             piece.AddChild(new MeshInstance3D { Name = "SashDetail", Mesh = shapes.Commit() });
         }
         else
@@ -124,7 +132,7 @@ public partial class HouseholdView
             {
                 foreach (float x in new[] { .30f, .67f })
                     Border(shapes, new(x, .54f, face*.021f), .32f, .76f, .028f, .016f, true, Reveal);
-                Bar(shapes, new(.48f,.119f,face*.020f), new(.71f,.048f,.009f), true, Sash);
+                Bar(shapes, new(.48f,.119f,face*.020f), new(.71f,.048f,.009f), true, Inlay);
             }
             piece.AddChild(new MeshInstance3D { Name = "PanelDetail", Mesh = shapes.Commit(), Position = new(.007f, 0, -.013f), Rotation = new(0, -.489f, 0) });
         }
@@ -155,12 +163,12 @@ public partial class HouseholdView
         if (band > edge+.004f)
         {
             Board(edge,band-.004f,Tread);
-            Board(band-.004f,band+.004f,Sash);
+            Board(band-.004f,band+.004f,Inlay);
             Board(band+.004f,depth,Tread);
         }
         else Board(edge,depth,Tread);
         // Dark reveal, a narrow wear strip and the recessed bead under each nosing.
         Bar(shapes, new(x+.012f,top-.048f,0), new(.012f,.015f,width-.044f), true, Reveal);
-        if (riser > .095f) Bar(shapes, new(x+.01f,top-riser+.014f,0), new(.009f,.022f,width-.046f), true, Sash);
+        if (riser > .095f) Bar(shapes, new(x+.01f,top-riser+.014f,0), new(.009f,.022f,width-.046f), true, Inlay);
     }
 }
