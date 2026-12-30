@@ -67,6 +67,7 @@ public static class HairBuilder
         var look = person.Look;
         string style = look.Hair;
         if (style == "bald") return null;
+        bool styled = PlayLook.On;
         string kind = style is "long" or "waves" ? "long" : style is "bob" or "curls" ? "bob" : "short";
         if (d.BodyField is null) BodyFields.For(person, d);
         var body = d.BodyField!;
@@ -175,6 +176,7 @@ public static class HairBuilder
         // (Hanging hair's volume is all but covered by its locks: a coarser one does.)
         // (A drawn head and its hair are larger by about this much: the same number of cells round it.)
         float cell = (kind == "short" ? Cell : 0.0056f) * Style.Of(1, 1.17f, 1.25f);
+        if (styled) cell *= PlayLook.Head;
         var f = Field.Create(min, max, cell);
         float over = Outfit.Worn(look);
         // Over the shoulders, the chest and the back it is groomed onto what is worn there.
@@ -210,13 +212,14 @@ public static class HairBuilder
         }
         bool tied = style is "pony" or "tie";
         // A pony is tied high at the back of the crown; a tie low at the nape. Both hang a tail.
-        var knot = tied ? Hit(new Vector3(0, style == "pony" ? 0.32f : -0.3f, -1).Normalized()) : Vector3.Zero;
+        bool bun = styled && style == "tie";
+        var knot = tied ? Hit(new Vector3(0, bun ? 1.55f : style == "pony" ? styled ? 0.81f : 0.32f : -0.3f, -1).Normalized()) : Vector3.Zero;
         float tailLength = style == "pony" ? 0.28f : 0.24f;
         var tailStart = knot + new Vector3(0, 0, -0.01f);
         Vector3 TailAt(float t) => new(
-            tailStart.X + 0.002f * MathF.Sin(t * 5),
-            tailStart.Y - t * tailLength * 0.95f + 0.012f * MathF.Sin(t * MathF.PI) * (style == "pony" ? 1 : 0.3f),
-            tailStart.Z - 0.03f * MathF.Sin(MathF.Min(1, t * 1.6f) * MathF.PI * 0.5f) * (style == "pony" ? 1 : 0.5f) - 0.012f * MathF.Sin(t * MathF.PI) + 0.012f * t * t);
+            tailStart.X + (styled ? 0.054f * Smooth(0, 1, t) : 0.002f * MathF.Sin(t * 5)),
+            tailStart.Y - t * tailLength * 0.95f + (styled ? 0.056f : 0.012f) * MathF.Sin(t * MathF.PI) * (style == "pony" ? 1 : 0.3f),
+            tailStart.Z - (styled ? 0.078f : 0.03f) * MathF.Sin(MathF.Min(1, t * 1.6f) * MathF.PI * 0.5f) * (style == "pony" ? 1 : 0.5f) - 0.012f * MathF.Sin(t * MathF.PI) + 0.012f * t * t);
         if (tied && System.Environment.GetEnvironmentVariable("HEARTH_HAIR_DEBUG") == "1") GD.Print($"knot {knot} tail end {TailAt(1)} eyeY {eyeY} cy {cy} cz {cz} rz {rz}");
         var head = new HairLocks.Head
         {
@@ -225,7 +228,7 @@ public static class HairBuilder
             Under = (x, y, z) => MathF.Min(f.Sample(x + pivot.X, y + pivot.Y, z + pivot.Z), Clad(x + pivot.X, y + pivot.Y, z + pivot.Z)),
             Body = (x, y, z) => Clad(x + pivot.X, y + pivot.Y, z + pivot.Z),
             Line = line.Inside,
-            Knot = knot, Tail = tied ? TailAt : null, TailLength = tailLength,
+            Knot = knot, Tail = tied && !bun ? TailAt : null, TailLength = tailLength,
         };
         int seed = style.GetHashCode() & 0x7fffffff;
         // (string.GetHashCode is randomised per run: a fixed hash keeps a person's hair the same.)
@@ -267,7 +270,7 @@ public static class HairBuilder
         }
         int[]? tail = null;
         const int TailLinks = 5;
-        if (tied)
+        if (tied && !bun)
         {
             tail = new int[TailLinks];
             for (int l = 0; l < TailLinks; l++)
@@ -356,8 +359,9 @@ public static class HairBuilder
                     c *= 1 - 0.3f * down;
                 }
                 hem[v] = edge && line.Inside(x - pivot.X, ly, z - pivot.Z) is > -0.002f and < 0.009f;
-                colors[v] = new Color(c.R, 0.5f, dense, style == "buzz" ? 0.2f : 1);
+                colors[v] = new Color(c.R, 0.5f, dense, style == "buzz" ? 0.2f : styled ? 0.52f : 1);
                 Weigh(verts[v] - pivot, false, 0, bones, weights, v * 4);
+                if (styled) verts[v] = pivot + Groom.Shape(head, verts[v] - pivot);
                 if (hat is not null) verts[v] = hat.Press(verts[v]);
             }
             var index = new int[surface.Indices.Length];
@@ -384,13 +388,14 @@ public static class HairBuilder
             System.Threading.Tasks.Parallel.For(0, n, v =>
             {
                 var lp = swept.Positions[v];
-                verts[v] = lp + pivot;
+                verts[v] = (styled ? Groom.Shape(head, lp) : lp) + pivot;
                 float along = swept.Along[v];
                 var lk = locks[swept.LockOf[v]];
                 var c = root.Lerp(hair, 0.45f + 0.55f * Smooth(0, 0.25f, along)).Lerp(tip, Smooth(0.6f, 1, along) * (kind == "short" ? 0.25f : 0.6f)) * swept.Shade[v];
                 // (How much of the shine it takes: hair lying flat on the chest and shoulders catches the
                 // whole highlight at once, and went grey beside the rest.)
                 float shine = kind == "long" ? 1 - 0.7f * Smooth(chinY + 0.02f, chinY - 0.05f, lp.Y) : 1;
+                if (styled) shine *= style == "bob" && lp.Z > cz + 0.046f ? 0.13f : style == "curls" ? 0.24f : 0.42f;
                 // (Red: its shade; green: how far across the lock; blue: how thinly its hairs are spread.)
                 colors[v] = new Color(c.R, swept.Across[v] * 0.5f + 0.5f, lk.Sparse, shine);
                 Weigh(lp, lk.Free, along, bones, weights, v * 4);

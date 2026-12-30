@@ -13,6 +13,7 @@ public sealed record SocialMenu(string Name, string Note, List<SocialOffer> Offe
 public sealed record SocialReply(string Kind, string Line, bool Snub = false, string? OfferId = null)
 {
     public bool Busy { get; init; }
+    public string? Note { get; init; }
     public bool FromMood { get; init; }
     public bool FromBond { get; init; }
     /// <summary>About the two of them, though no memory explains it (no attraction): asking again today is pointless.</summary>
@@ -121,12 +122,12 @@ public static class SocialOffers
         {
             return toward.Friendship > 36
                 ? SocialReply.Change("joke", $"{name} smiles it off: \"A joke would land better.\"")
-                : SocialReply.Refuse($"{name} lets that pass.", true);
+                : SocialReply.Refuse($"{name} lets that pass.", true) with { FromBond = true };
         }
         if (b == "argue")
         {
             if (toward.Resentment < 22 && toward.Closeness > 55) return SocialReply.Change("confide", $"{name} would rather talk than fight.");
-            if (mood == "Content" && toward.Resentment < 36) return SocialReply.Refuse($"{name} has nothing to fight about.", true);
+            if (mood == "Content" && toward.Resentment < 36) return SocialReply.Refuse($"{name} has nothing to fight about.", true) with { FromBond = true };
             return SocialReply.Accept($"{name} squares up.");
         }
         if (b == "opening")
@@ -141,13 +142,19 @@ public static class SocialOffers
                 ? SocialReply.Accept($"{name} hears you out.")
                 : SocialReply.Change("chat", $"{name} shrugs: \"There's nothing to apologize for.\"");
         }
-        if (b == "joke" && target.Traits.Sociability < 0.4 && toward.Friendship < 50) return SocialReply.Refuse($"{name} is not in the mood.", true) with { FromBond = true };
+        if (b == "joke" && target.Traits.Sociability < 0.4 && toward.Friendship < 50) return SocialReply.Refuse($"{name} is not in the mood.", true) with { FromBond = true, Note = "They prefer joking with close friends." };
         if (b is "chat" or "joke" or "meal" or "sit" or "walk" or "kind" && !Willing(world, actor, target))
         {
             if (pose == "walk") return SocialReply.Change("walk", $"{name} doesn't stop, but you can walk along.");
             // (With lives: a near stranger saying "not now" is no snub; from someone who knows you, or holds a grudge, it is.)
             var snub = world.LifeOff || toward.Familiarity >= 40 || toward.Resentment >= 30;
-            return SocialReply.Refuse($"{name} keeps their distance.", snub) with { Busy = target.Needs.Energy < 18 || target.Needs.Hunger < 16, FromBond = target.Needs.Energy >= 18 && target.Needs.Hunger >= 16 && target.Needs.Social < 70 };
+            return SocialReply.Refuse($"{name} keeps their distance.", snub) with
+            {
+                FromBond = target.Needs.Social < 70,
+                Busy = target.Needs.Energy < 18 || target.Needs.Hunger < 16,
+                Note = target.Needs.Energy < 18 ? "Too tired to talk." : target.Needs.Hunger < 16 ? "Too hungry to talk." :
+                    target.Needs.Social >= 70 ? "They have had enough company for now." : "They barely know you."
+            };
         }
         if (b == "meal" && pose != "eat" && mood != "Hungry") return SocialReply.Change("chat", $"{name} isn't eating. \"We can just talk.\"");
         return SocialReply.Accept($"{name} is in.");
@@ -321,11 +328,12 @@ public static class SocialOffers
             mode = "walk";
         }
 
+        var pending = new List<BondChange>();
         if (b == "argue")
         {
-            SocialModel.Nudge(world, target.Id, actor.Id, ("resentment", 14), ("friendship", -10), ("trust", -8), ("closeness", -6));
-            SocialModel.Nudge(world, actor.Id, target.Id, ("resentment", 6), ("friendship", -6), ("trust", -3));
-            Relationships.ShiftAffinity(world, actor.Id, target.Id, -8);
+            BondLedger.Pending(world, pending, target.Id, actor.Id, ("resentment", 14), ("friendship", -10), ("trust", -8), ("closeness", -6));
+            BondLedger.Pending(world, pending, actor.Id, target.Id, ("resentment", 6), ("friendship", -6), ("trust", -3));
+            BondLedger.PendingAffinity(world, pending, actor.Id, target.Id, -8);
             var place = Layout.ChunkContaining(actor.X, actor.Z)?.Name ?? "the lane";
             SocialModel.SpreadNews(world, new NewsInput
             {
@@ -338,9 +346,9 @@ public static class SocialOffers
         }
         else if (b == "apology")
         {
-            SocialModel.Nudge(world, target.Id, actor.Id, ("resentment", -22), ("trust", 10), ("closeness", 6));
-            SocialModel.Nudge(world, actor.Id, target.Id, ("resentment", -8), ("closeness", 4), ("friendship", 3));
-            Relationships.ShiftAffinity(world, actor.Id, target.Id, 3);
+            BondLedger.Pending(world, pending, target.Id, actor.Id, ("resentment", -22), ("trust", 10), ("closeness", 6));
+            BondLedger.Pending(world, pending, actor.Id, target.Id, ("resentment", -8), ("closeness", 4), ("friendship", 3));
+            BondLedger.PendingAffinity(world, pending, actor.Id, target.Id, 3);
             Link.NoteMeeting(world, actor.Id, target.Id, "apologize");
         }
         else if (b == "opening")
@@ -401,6 +409,7 @@ public static class SocialOffers
             group.FocusId = target.Id;
         }
 
+        if (pending.Count > 0) group.PendingFeelings = pending;
         if (mode == "walk")
         {
             Spot dest;
@@ -489,17 +498,20 @@ public static class SocialOffers
         SocialStories.Response(world, actor, target, reply);
         if (reply.Kind == "refuse")
         {
-            ReactionHistory.Record(world, target, actor, "refuse", reply.FromBond ? -1 : 0, reply.Line, fromMood: reply.FromMood, busy: reply.Busy);
+            var refusal = ReactionHistory.Record(world, target, actor, "refuse", reply.FromBond ? -1 : 0, reply.Line, fromMood: reply.FromMood, busy: reply.Busy, triggers: RefusalEvidence.Causes(world, actor, target, offerId, reply));
+            BondLedger.Refusal(world, actor, target, offerId, refusal);
+            if (refusal != null && refusal.Basis != "bond" && reply.Note != null) refusal.Note = reply.Note;
             if (SocialStories.Command(offerId))
             {
                 SocialStories.Refused(world, actor, target, offerId, reply);
                 return new SocialResult(reply.Line, actor.Role == "player", true, new(), new());
             }
+            var rejected = new List<BondChange>();
             if (reply.Snub && !reply.Busy)
             {
-                SocialModel.Nudge(world, target.Id, actor.Id, ("friendship", -8), ("closeness", -6), ("resentment", 10), ("familiarity", 2));
-                SocialModel.Nudge(world, actor.Id, target.Id, ("friendship", -3), ("resentment", 4), ("familiarity", 1));
-                Relationships.ShiftAffinity(world, actor.Id, target.Id, -4);
+                BondLedger.Pending(world, rejected, target.Id, actor.Id, ("friendship", -8), ("closeness", -6), ("resentment", 10), ("familiarity", 2));
+                BondLedger.Pending(world, rejected, actor.Id, target.Id, ("friendship", -3), ("resentment", 4), ("familiarity", 1));
+                BondLedger.PendingAffinity(world, rejected, target.Id, actor.Id, -4);
                 SocialDay.RecordOffer(world, actor.Id, target.Id, offerId, "refused");
             }
             else
@@ -508,7 +520,7 @@ public static class SocialOffers
                 SocialModel.Nudge(world, target.Id, actor.Id, ("familiarity", 1));
             }
             SocialModel.Recall(world, actor, $"{First(target)} kept their distance");
-            Life.OnRefused(world, actor, target, BaseOf(offerId), reply.Snub && !reply.Busy);
+            Life.OnRefused(world, actor, target, BaseOf(offerId), reply.Snub && !reply.Busy, rejected);
             return new SocialResult(reply.Line, actor.Role == "player", true, new List<string>(), new List<SocialMove>());
         }
         var chosen = reply.Kind == "change" ? reply.OfferId! : offerId;

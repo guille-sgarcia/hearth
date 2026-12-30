@@ -219,6 +219,7 @@ public partial class PeopleView : Node3D
 
     /// <summary>Where a person is drawn (their smoothed feet), or null before they are built.</summary>
     public Vector3? DrawnAt(string id) => _rigs.TryGetValue(id, out var rig) && rig.Person is { } p && p.Visible ? p.Position : null;
+    public Vector3? FaceAt(string id) => _rigs.TryGetValue(id, out var rig) && rig.Person is { Visible: true } p ? p.HeadWorld : null;
 
     public IEnumerable<(string Id, Person Person)> People()
     {
@@ -294,7 +295,6 @@ public partial class PeopleView : Node3D
         state.Bodies.Clear();
         Look();
         Meet(snap);
-        _whole = controlledId;
         var built = 0;
         foreach (var agent in snap.Agents)
         {
@@ -467,14 +467,11 @@ public partial class PeopleView : Node3D
         person.FaceHidden = away > Figure.FaceReach || !seen;
     }
 
-    /// <summary>Whose portrait the HUD draws: always wanted whole.</summary>
-    string? _whole;
-
     /// <summary>The full meshes only for those the camera is near (<see cref="Figure.KeepNear"/>).</summary>
     void KeepNear(Rig rig, Person person)
     {
         if (person.Figure is not { } figure) return;
-        var away = rig.Id == _whole || _camera == null ? 0 : person.Visible ? person.Position.DistanceTo(_eye) : float.PositiveInfinity;
+        var away = _camera == null ? 0 : person.Visible ? person.Position.DistanceTo(_eye) : float.PositiveInfinity;
         figure.KeepNear(away);
         // (Their file is gone or spoilt: a new cut makes it again.)
         if (figure.NearLost && !rig.Queued && !rig.Failed && rig.LookRef != null) Queue(rig, rig.LookRef);

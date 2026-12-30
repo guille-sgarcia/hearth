@@ -53,7 +53,7 @@ public class SettingsTests
         Assert.Equal(KeyBinds.ACTIONS.Count, KeyBinds.ACTIONS.Select((a) => a.Id).Distinct().Count());
         var binds = new KeyBinds();
         Assert.Equal("pause", binds.ActionOf("Space"));
-        Assert.Equal("pause", binds.ActionOf("P"));
+        Assert.Equal("people", binds.ActionOf("P"));
         Assert.Null(binds.ActionOf("Escape"));
         Assert.Null(binds.ActionOf(""));
     }
@@ -67,9 +67,8 @@ public class SettingsTests
         Assert.Equal(("J", "B"), (binds.KeyOf("build"), binds.KeyOf("journal")));
         Assert.False(binds.Bind("build", "Escape", out _));
         Assert.False(binds.Bind("nothing", "X", out _));
-        // A second key gives way to what the player chose.
         Assert.True(binds.Bind("news", "P", out traded));
-        Assert.Null(traded);
+        Assert.Equal("people", traded);
         Assert.Equal("news", binds.ActionOf("P"));
         Assert.Equal("pause", binds.ActionOf("Space"));
         var again = KeyBinds.From(binds.Changed());
