@@ -208,7 +208,10 @@ public partial class Atmosphere : Node3D
         Moon.LookAtFromPosition(Vector3.Zero, -toMoon, Vector3.Up);
         Moon.LightEnergy = 0.30f * moonUp * (1f - grey * 0.8f);
         Moon.Visible = Moon.LightEnergy > 0.002f;
-        Moon.DirectionalShadowMode = Sun.DirectionalShadowMode == DirectionalLight3D.ShadowMode.Orthogonal ? Sun.DirectionalShadowMode : DirectionalLight3D.ShadowMode.Parallel2Splits;
+        // Reassigning the same mode still bumps the renderer's light version.
+        var moonMode = Sun.DirectionalShadowMode == DirectionalLight3D.ShadowMode.Orthogonal
+            ? DirectionalLight3D.ShadowMode.Orthogonal : DirectionalLight3D.ShadowMode.Parallel2Splits;
+        if (Moon.DirectionalShadowMode != moonMode) Moon.DirectionalShadowMode = moonMode;
         (Moon.ShadowBias, Moon.ShadowNormalBias) = (Sun.ShadowBias, Sun.ShadowNormalBias);
 
         _sky.Update(light, toSun.Y > -0.05f ? leaning with { Y = toSun.Y * 0.8f } : toSun, toMoon, Weather, dt);
