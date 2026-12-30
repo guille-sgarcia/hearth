@@ -75,15 +75,17 @@ public sealed class CultureTests
         var root = Path.Combine(Path.GetTempPath(), "hearth-language-" + Guid.NewGuid().ToString("N"));
         try
         {
-            byte[] Files(string named, string inLanguage) => In(inLanguage, () =>
+            // (All but the moment the disk says it was written.)
+            string Files(string named, string inLanguage) => In(inLanguage, () =>
             {
                 var slots = new SaveSlots(Path.Combine(root, named));
                 slots.Write("one", plain, SaveSlots.Describe(SaveFormat.LoadWorld(plain), Now));
-                return Directory.GetFiles(Path.Combine(root, named), "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).SelectMany(File.ReadAllBytes).ToArray();
+                return Directory.GetFiles(Path.Combine(root, named), "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Select((path) =>
+                    System.Text.RegularExpressions.Regex.Replace(System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(path)), "\"written\": [0-9]+", "")).Aggregate(string.Concat);
             });
             Assert.Equal(Files("plain", ""), Files("there", language));
             Assert.Equal(Text(SaveFormat.LoadWorld(plain)), In("", () => Text(new SaveSlots(Path.Combine(root, "there")).Open("one")!)));
-            Assert.Equal(In("", () => new SaveSlots(Path.Combine(root, "plain")).List().Single().Card), In(language, () => new SaveSlots(Path.Combine(root, "there")).List().Single().Card));
+            Assert.Equal(In("", () => new SaveSlots(Path.Combine(root, "plain")).List().Single().Card with { Written = 0 }), In(language, () => new SaveSlots(Path.Combine(root, "there")).List().Single().Card with { Written = 0 }));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }

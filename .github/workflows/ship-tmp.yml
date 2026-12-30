@@ -16,4 +16,4 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: "8.0.x" }
       - run: dotnet build game/Hearth.csproj --nologo -clp:ErrorsOnly
-      - run: dotnet test game/tests -c Release --nologo --filter "FullyQualifiedName~Menu.Save|FullyQualifiedName~SaveDamage|FullyQualifiedName~SaveTests|FullyQualifiedName~MistTests" --logger "console;verbosity=detailed"
+      - run: dotnet test game/tests -c Release --nologo --filter "FullyQualifiedName~Menu.Save|FullyQualifiedName~SaveDamage|FullyQualifiedName~SaveTests|FullyQualifiedName~MistTests|FullyQualifiedName~CultureTests" --logger "console;verbosity=detailed"
