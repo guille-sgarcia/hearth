@@ -177,18 +177,19 @@ public static partial class Life
                     bond.Feud = feud;
                     if (worse)
                     {
-                        var reaction = BondLedger.Feud(world, a, b, ab, ba, feud);
                         var word = feud == "enemies" ? "enemies" : "rivals";
-                        // What it came to is said with what it came from (before this memory joins the pile).
+                        var result = Remember(world, a, "feud", $"{First(b)} and I are {word} now", b.Id, -0.55, 55);
+                        Remember(world, b, "feud", $"{First(a)} and I are {word} now", a.Id, -0.55, 55);
+                        // The new memories can evict the very hurt that crossed the threshold.
+                        // Quote only surviving evidence. Feud memories cannot explain themselves.
+                        var reaction = BondLedger.Feud(world, a, b, ab, ba, feud);
+                        ReactionHistory.Result(world, a, b, "feud", result);
                         var cause = Journal.Because(world, a, b, pairOnly: true);
                         var sore = cause?.Holder ?? a;
                         var with = sore.Id == a.Id ? b : a;
                         var story = feud == "enemies"
                             ? $"{First(sore)} and {First(with)} can't stand each other now{(cause != null ? ", " + cause.Value.Clause : "")}"
                             : $"{First(sore)} fell out with {First(with)}{(cause != null ? " " + cause.Value.Clause : "")}";
-                        var result = Remember(world, a, "feud", $"{First(b)} and I are {word} now", b.Id, -0.55, 55);
-                        ReactionHistory.Result(world, a, b, "feud", result);
-                        Remember(world, b, "feud", $"{First(a)} and I are {word} now", a.Id, -0.55, 55);
                         SocialStories.FeudChanged(world, bond, a, b, story, cause != null, reaction);
                     }
                     else SocialStories.FeudChanged(world, bond, a, b, "", false, BondLedger.Feud(world, a, b, ab, ba, feud, true));
