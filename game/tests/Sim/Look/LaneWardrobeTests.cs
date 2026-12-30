@@ -39,12 +39,12 @@ public class LaneWardrobeTests
         var lane = Worlds.CreateLane(7);
         var mira = lane.Agents[0];
         var rng = lane.Rng;
-        lane.Clock.Day = Enumerable.Range(1, 100).First(d => Seasons.TemperatureAt(7, d, lane.Clock.Minute) < 8);
+        lane.Clock.Day = Enumerable.Range(2, 100).First(d => Seasons.TemperatureAt(7, d, lane.Clock.Minute) < 8);
         Dress.Redress(lane, mira);
         Assert.Equal(PlayWardrobe.Cold, mira.Wearing.Outfit);
         Assert.Equal("boots", mira.Appearance.ShoeStyle);
         double coldDay = lane.Clock.Day;
-        lane.Clock.Day = Enumerable.Range(1, 100).First(d => Seasons.TemperatureAt(7, d, lane.Clock.Minute) >= 8);
+        lane.Clock.Day = Enumerable.Range(2, 100).First(d => Seasons.TemperatureAt(7, d, lane.Clock.Minute) >= 8);
         Assert.True(Dress.Redress(lane, mira));
         Assert.Equal("everyday-1", mira.Wearing.Outfit);
         lane.Clock.Day = coldDay;

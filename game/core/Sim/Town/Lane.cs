@@ -23,6 +23,7 @@ public static partial class Worlds
         town.Rhythm = true;
         town.AshBath = true;
         town.Costs = true;
+        town.FairStart = true;
         BuildLife.SettleBath(world);
         Furnish.Settle(world, "ash");
         return world;

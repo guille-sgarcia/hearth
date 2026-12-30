@@ -138,7 +138,8 @@ public partial class TownLife : Node3D
         var at = Math.Floor((snap.Day * 1440 + snap.Minute) * 20) / 20;
         if (at != _passersAt || Math.Abs(eye.X - _passersEye.X) + Math.Abs(eye.Z - _passersEye.Z) > 1)
         {
-            if (at != _passersAt) _passing = Townsfolk.At(snap.Seed, snap.Day, snap.Minute, snap.Town.SeasonDays, busy, snap.TimeScale > 0 ? snap.TimeScale : Time.DEFAULT_TIMESCALE);
+            if (at != _passersAt) _passing = Townsfolk.At(snap.Seed, snap.Day, snap.Minute, snap.Town.SeasonDays, busy,
+                snap.TimeScale > 0 ? snap.TimeScale : Time.DEFAULT_TIMESCALE, snap.Town.FairStart);
             _passersAt = at;
             _passersEye = eye;
             PlacePassers(eye);

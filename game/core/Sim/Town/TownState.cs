@@ -26,6 +26,8 @@ public sealed class TownState
     /// <see cref="Worlds.CreateLane"/>; null (and not saved) in the parity world and in saves from before it.
     /// </summary>
     public bool? Costs { get; set; }
+    /// <summary>New lanes start clear. Absent on existing saves, including those still on day one.</summary>
+    public bool? FairStart { get; set; }
     /// <summary>Households somebody came to when there was no room for a bed: tried again each day. Null (and not saved) when there are none.</summary>
     public List<string>? BedShort { get; set; }
     /// <summary>Days in each season (four to a year).</summary>

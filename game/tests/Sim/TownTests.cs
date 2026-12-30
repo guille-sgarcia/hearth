@@ -112,10 +112,35 @@ public class TownTests
     }
 
     [Fact]
+    public void OnlyNewLanesHaveAClearFirstDayEvenAcrossASave()
+    {
+        var seed = Enumerable.Range(1, 500).First(s => Weathers.WeatherAt(s, 1, 660).Wet && Weathers.WeatherAt(s, 2, 660).Wet);
+        var lane = Worlds.CreateLane(seed);
+        lane.Clock.Minute = 660;
+        var rng = lane.Rng;
+        Assert.Equal("clear", Weathers.WeatherOf(lane).Kind);
+        var resumed = SaveFormat.LoadWorld(SaveFormat.SaveWorld(lane));
+        for (int m = 0; m < 1440; m += 60)
+        {
+            resumed.Clock.Minute = m;
+            Assert.Equal("clear", Weathers.WeatherOf(resumed).Kind);
+        }
+        Assert.Equal(rng, resumed.Rng);
+        resumed.Clock.Day = 2;
+        resumed.Clock.Minute = 660;
+        Assert.Equal(Weathers.WeatherAt(seed, 2, 660), Weathers.WeatherOf(resumed));
+        Assert.True(Weathers.WeatherOf(resumed).Wet);
+
+        lane.Town!.FairStart = null;
+        var old = SaveFormat.LoadWorld(SaveFormat.SaveWorld(lane));
+        Assert.Equal(Weathers.WeatherAt(seed, 1, 660), Weathers.WeatherOf(old));
+    }
+
+    [Fact]
     public void RainMovesAGreenHappeningUnderThePavilion()
     {
         var world = Worlds.CreateLane(5);
-        var day = world.Clock.Day;
+        var day = world.Clock.Day = 2;
         // Find a wet hour on a planned green event's day, then hold one there.
         var item = new TownEvent
         {
