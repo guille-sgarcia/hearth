@@ -235,7 +235,7 @@ public static partial class SocialStories
                     $"{Life.First(me)} decided to end the relationship after some time apart.";
                 record.ReasonKind = "nothing";
             }
-            if (willing && hurt is { Repaired: not true } && hurt.About == other.Id)
+            if (hurt is { Repaired: not true } && hurt.About == other.Id)
                 record.Background = $"What still hurt\n{Life.First(me)} · Day {hurt.Day:0} · {hurt.Text}";
             if (row.Contributions != null)
                 BondLedger.Attach(record, BondLedger.Select(BondLedger.Current(w, row, willing ? 1 : -1).Where(c =>

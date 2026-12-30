@@ -95,6 +95,7 @@ public class LongLifeTests(ITestOutputHelper output)
             {
                 parted++;
                 Assert.Equal("breakup", decision.Kind);
+                Assert.Contains(wound.Text, decision.Background);
                 Assert.NotNull(Moments.View(w, a));
             }
             else
