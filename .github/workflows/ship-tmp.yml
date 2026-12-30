@@ -6,12 +6,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
       - shell: bash
         run: |
           set +e
-          folder="$(mktemp -d)/a/saves"; mkdir -p "$folder"; echo x > "$folder/x"
-          seen() { powershell -NoProfile -Command "try { [IO.Directory]::GetFiles('$(cygpath -w "$folder")') | Out-Null; exit 0 } catch { exit 1 }"; echo "seen: $?"; }
-          MSYS2_ARG_CONV_EXCL='*' icacls "$(cygpath -w "$folder")" /deny '*S-1-1-0:(RD)'; seen; icacls "$(cygpath -w "$folder")" | cat
-          MSYS2_ARG_CONV_EXCL='*' icacls "$(cygpath -w "$folder")" /remove:d '*S-1-1-0'; seen
-          acl() { powershell -NoProfile -Command "icacls '$(cygpath -w "$folder")' $1; exit \$LASTEXITCODE"; }
-          acl "/deny '*S-1-1-0:(RD)'"; seen; acl ""; acl "/remove:d '*S-1-1-0'"; seen
+          work="$(mktemp -d)"; folder="$work/a/saves"; mkdir -p "$folder"; echo x > "$folder/x"
+          sed -n '/^if command -v cygpath/,/^if seen/p' game/tools/saves.sh | sed '$d;/^shut$/d' > "$work/part.sh"; cat "$work/part.sh"; . "$work/part.sh"
+          seen; echo "before: $?"; shut; seen; echo "shut: $?"; powershell -NoProfile -Command "[IO.Directory]::Exists('$(cygpath -w "$folder")')"; free; seen; echo "after: $?"; ls "$folder"

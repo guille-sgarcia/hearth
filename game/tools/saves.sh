@@ -20,11 +20,13 @@ apart "$work/shut"; play saves-made --new "$@"
 folder="$(find "$work/shut" -type d -path '*scripted/saves' | head -1)"
 [ -n "$folder" ] || { echo "No folder with saves"; exit 1; }
 if command -v cygpath > /dev/null; then
-  acl() { powershell -NoProfile -Command "icacls '$(cygpath -w "$folder")' $1; exit \$LASTEXITCODE"; }
-  shut() { acl "/deny '*S-1-1-0:(RD)'"; }; free() { acl "/remove:d '*S-1-1-0'"; }
+  # (Taking the right to list away does nothing here: what this shell starts may read everything, as a backup does. SaveCheckTests has that case. Here the
+  # folder leads to a place that is gone, as to a drive that was pulled out.)
+  shut() { mv "$folder" "$folder-kept"; mkdir "$work/gone"; powershell -NoProfile -Command "cmd /c mklink /J '$(cygpath -w "$folder")' '$(cygpath -w "$work/gone")'"; rmdir "$work/gone"; }
+  free() { powershell -NoProfile -Command "[IO.Directory]::Delete('$(cygpath -w "$folder")')"; mv "$folder-kept" "$folder"; }
 else shut() { chmod 300 "$folder"; }; free() { chmod 700 "$folder"; }; fi
 shut
-# (On Windows asked as a program asks: `ls` there goes by an administrator's right to back everything up.)
+# (Asked as the game asks.)
 seen() { if command -v cygpath > /dev/null; then powershell -NoProfile -Command "try { [IO.Directory]::GetFiles('$(cygpath -w "$folder")') | Out-Null; exit 0 } catch { exit 1 }"; else ls "$folder" > /dev/null 2>&1; fi; }
 if seen; then echo "The folder can still be listed: nothing is shown by this"; bad=1; fi
 play saves-shut --title "$@"
