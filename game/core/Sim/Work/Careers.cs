@@ -479,7 +479,7 @@ public static partial class Careers
         book.Closed = book.Since;
         (life.LostCareer, life.Standing, life.Streak, life.PromotedAt) = (null, 1, 0, Life.Now(world));
         life.Step = Life.JobStep(world, agent.Id);
-        if (rung > 0) WorkWear.On(agent, careerId, rung);
+        if (rung > 0 || careerId == Police) WorkWear.On(agent, careerId, rung);
         var name = Life.WorkName(careerId);
         var title = StepAt(careerId, rung)!.Title;
         Life.Remember(world, agent, "hired", $"Taken on at the {name}", null, 0.6, 50);
