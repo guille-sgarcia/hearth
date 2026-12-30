@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [movelive, random, paths]
+        check: [movelive, random, paths, clinic, shifts]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -23,10 +23,14 @@ jobs:
         with: { dotnet-version: "8.0.x" }
       - run: |
           cp -R reviewer/game/tools/critic game/tools/
+          sed -i '/Console.WriteLine($"RANDOM seed/i\        Console.WriteLine($"RECOVERY {seed} {Stranded.Recoveries(w)}");' game/tools/critic/Homes.cs
+          sed -i '/foreach (var count in live/s/foreach (var target/foreach (var target/' game/tools/critic/Homes.cs
           dotnet build game/tools/critic -c Release > build.log || (tail build.log; exit 1)
           run_critic() { dotnet game/tools/critic/bin/Release/net8.0/Hearth.Core.Tests.dll homes "$@"; }
           case "${{ matrix.check }}" in
             movelive) run_critic movelive ;;
+            clinic) run_critic clinic ;;
+            shifts) run_critic shifts 701 701 ;;
             random) for n in 9271 9335 9364 8157 9097 9354 8068 9341 8173; do run_critic random "$n" "$n"; done ;;
             paths) run_critic paths | grep -E 'NONE|SUMMARY';;
           esac

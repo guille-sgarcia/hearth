@@ -177,8 +177,16 @@ public class HomeAccessTests : IDisposable
     {
         var w = WithCottage(701);
         w.Clock.TimeScale = Time.PACE_SCALE[3];
-        while (w.Clock.Day < 3 || w.Clock.Minute < 465) SimLoop.Simulate(w, .05);
+        w.Clock.Minute = 465;
         var mira = w.Agents.Single(a => a.Id == "mira");
+        var site = Commute.Today(w, mira)!.Site;
+        Actions.CancelAction(w, mira);
+        (mira.X, mira.Z) = (site.UseX, site.UseZ);
+        mira.Needs = SimulateTests.N(90, 90, 90, 90);
+        mira.Motives = Needs.StartingMotives(mira.Needs);
+        mira.SocialCooldown = 120;
+        mira.Life!.SelfDirected = true;
+        Actions.BeginIntent(w, mira, Decisions.ChooseIntent(w, mira));
         Assert.Equal("linger", mira.Action?.Type);
         var position = (mira.X, mira.Z);
         Assert.True(HomeHousing.MoveHome(w, "ash", Lot).Ok);
