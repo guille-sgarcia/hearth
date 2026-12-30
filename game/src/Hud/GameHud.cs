@@ -197,10 +197,10 @@ public partial class GameHud : CanvasLayer
         frame.AddChild(goals.Root);
         pages = new JournalPanel(this);
         over.AddChild(pages.Recap);
-        over.AddChild(pages.Root);
+        frame.AddChild(pages.Root);
         family = new FamilyPanel(this);
         over.AddChild(family.Ask);
-        over.AddChild(family.Root);
+        frame.AddChild(family.Root);
 
         // The Thread's own sheets (native 1080p Kit units, directly on frame).
         purse = new PursePanel(this);
@@ -216,6 +216,7 @@ public partial class GameHud : CanvasLayer
         frame.AddChild(work.Root);
         needs = new NeedsPanel(this);
         frame.AddChild(needs.Root);
+        prepare = [life, needs, goals, menus, pages, family];
         frame.AddChild(top.MoreList);
         frame.AddChild(queue.Waits);
         Week = new WeekSheet(this);
@@ -389,7 +390,7 @@ public partial class GameHud : CanvasLayer
         RightShelf = (size.Y - bar.Position.Y) * by;
         duty.Layout(size, size.Y - leftBottom - 12);
         pages.Layout(room, RightShelf);
-        family.Layout(room, RightShelf);
+        family.Layout(room);
 
         // The notices stand under the house bar, or beside a panel that reaches up to them.
         var from = new Vector2(size.X - Edge, top.Position.Y + top.Size.Y + 14);
@@ -575,6 +576,8 @@ public partial class GameHud : CanvasLayer
 
     void Step(double delta)
     {
+        var warming = prepared < prepare.Length;
+        var started = warming ? Godot.Time.GetTicksUsec() : 0;
         while (notices.TryDequeue(out var line)) if (line != session?.State?.Question?.Line) Toast(line);
         if (toasts.GetChildCount() > 0)
         {
@@ -613,9 +616,14 @@ public partial class GameHud : CanvasLayer
         reach.Place();
         person.Tick(delta);
         duty.Follow();
+        // Warm at most one sheet on a quiet frame, even when the simulation is paused.
+        if (warming && next != null && !AnyPopup && Godot.Time.GetTicksUsec() - started < 750)
+            prepare[prepared++].Prepare(next);
     }
 
     double looked;
+    InfoPanel[] prepare = [];
+    int prepared;
 
     void Paint(HudState s)
     {
@@ -634,12 +642,14 @@ public partial class GameHud : CanvasLayer
         menus.Paint(s);
         homes.Paint(s);
         wardrobe.Paint(s);
+        pages.CheckRecap(s.Journal);
         pages.Paint(s);
         card.Paint(s);
         talk.Paint(s);
         goals.Paint(s);
         purse.Paint(s);
         aside.Paint(s);
+        family.CheckQuestion(s.Family?.Ask);
         family.Paint(s);
         work.Paint(s);
         person.Paint();
@@ -676,6 +686,7 @@ public partial class GameHud : CanvasLayer
             else if (last == card.Root) { if (!card.Back()) card.Close(); }
             else if (last == life.Root) { if (!life.Back()) life.Toggle(false); }
             else if (last == menus.People) { if (!menus.Back()) menus.TogglePeople(false); }
+            else if (last == family.Root) { if (!family.Back()) family.Toggle(false); }
             else if (last == needs.Root) { if (!needs.Back()) needs.Toggle(false); }
             else if (last == goals.Root) { if (!goals.Back()) goals.Toggle(false); }
             else if (last != null) popups.Close(last);

@@ -29,6 +29,12 @@ public abstract class InfoPanel
     protected virtual void Reset() { }
     protected abstract void Fill(HudState state);
 
+    // Populate the retained controls once while hidden. Never run Reset here: it can post commands.
+    internal void Prepare(HudState state)
+    {
+        if (!Open) Fill(state);
+    }
+
     public void Paint(HudState state)
     {
         if (Open) Fill(state);
@@ -94,6 +100,48 @@ public abstract class InfoPanel
             if (id == who && person?.Portrait == current?.Portrait) return;
             (id, person) = (who, current);
             Head.Of(who);
+        }
+    }
+
+    /// <summary>A note with a person or an icon, a date and an optional destination.</summary>
+    protected sealed class StoryRow
+    {
+        public readonly GlassCard Card;
+        public string? Who { get; private set; }
+        readonly Picture picture = new(48);
+        readonly TextureRect icon = Kit.Icon("book", 26, Kit.IconInk);
+        readonly TextureRect arrow = Kit.Icon("caret-right", 18, Kit.IconInk);
+        readonly Label text = Kit.Words("", 20, 660, wrap: true);
+        readonly Label note = Kit.Words("", 19, 560, Kit.Soft, wrap: true);
+
+        public StoryRow()
+        {
+            var row = Kit.Row(10);
+            row.AddChild(picture.Head);
+            row.AddChild(icon);
+            var words = Kit.Column(3);
+            words.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            words.AddChild(text);
+            words.AddChild(note);
+            row.AddChild(words);
+            row.AddChild(arrow);
+            Card = new GlassCard(row) { Visible = false };
+        }
+
+        public void Set(HudState state, string? who, string title, string detail, string mark, string tip)
+        {
+            Who = who;
+            picture.Head.Visible = who != null && state.People.ContainsKey(who);
+            icon.Visible = !picture.Head.Visible;
+            if (picture.Head.Visible) picture.Set(state, who!);
+            else icon.Texture = HudIcons.Get(mark);
+            Say(text, title);
+            Say(note, detail);
+            arrow.Visible = tip.Length > 0;
+            Card.Tip = tip;
+            // Keep read-only lines in focus order so the pad can scroll a long story.
+            Card.MouseFilter = arrow.Visible ? Control.MouseFilterEnum.Stop : Control.MouseFilterEnum.Ignore;
+            Card.Visible = true;
         }
     }
 

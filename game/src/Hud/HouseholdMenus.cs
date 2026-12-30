@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Godot;
 using Hearth.Core.Sim.Look;
 using Hearth.Hud.Glass;
+using Care = Hearth.Core.Sim.Care;
 using Control = Godot.Control;
 
 namespace Hearth.Hud;
@@ -215,7 +216,29 @@ public sealed class HouseholdMenus : InfoPanel
     }
 
     static string NameOf(HudBond bond) => bond.FullName.Length > 0 ? bond.FullName : bond.FirstName;
-    static string Join(string a, string b) => a.Length == 0 ? b : b.Length == 0 ? a : $"{a} · {b}";
+    static string Activity(HudBond bond)
+    {
+        var doing = bond.Activity switch
+        {
+            Care.FEED => "Feeding the baby",
+            Care.COMFORT => "Holding and comforting the baby",
+            Care.CHANGE => "Changing and washing the baby",
+            Care.BED => "Putting the baby to bed",
+            _ => KitRules.Now(bond.Activity)
+        };
+        var where = bond.Place;
+        if (where.Length == 0 || where == bond.Activity) return doing;
+        if (doing.Length == 0 || doing == "Free") return $"At {where}";
+        return where switch
+        {
+            "Table" => $"{doing} at the table",
+            _ when where.EndsWith(" cot", StringComparison.OrdinalIgnoreCase) => $"{doing} at the cot",
+            _ when doing == "Walking" && where.EndsWith(" Lane", StringComparison.Ordinal) => $"Walking along {where}",
+            "Chair" or "Sofa" or "Bench" => $"{doing} on the {where.ToLowerInvariant()}",
+            _ when doing is "Sleeping" or "Asleep" && where.EndsWith("bed", StringComparison.OrdinalIgnoreCase) => $"{doing} in bed",
+            _ => $"{doing} at {where}"
+        };
+    }
     static string Status(HudBond bond) => bond.Stage.Length > 0 ? bond.Stage : bond.Word;
     static string Relation(string kin, string status) =>
         kin.Length > 0 ? char.ToUpperInvariant(kin[0]) + kin[1..] : status;
@@ -235,8 +258,8 @@ public sealed class HouseholdMenus : InfoPanel
         public string Id { get; private set; } = "";
         readonly Picture head = new(52);
         readonly Heading heading;
-        readonly Bar closeness = new(13) { CustomMinimumSize = new Vector2(96, 13), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
-        (string Name, string Kin, string Status, string Activity, string? Word) last;
+        readonly Bar closeness = new(10) { CustomMinimumSize = new Vector2(110, 10), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        (string Name, string Kin, string Status, string Activity, int? Closeness) last;
 
         public PersonRow()
         {
@@ -266,11 +289,11 @@ public sealed class HouseholdMenus : InfoPanel
             var kin = bond?.Kin ?? "";
             var status = bond == null ? "You" : Status(bond);
             var doing = bond?.Activity ?? member?.Doing ?? "";
-            if (last != (name, kin, status, doing, bond?.Word))
+            if (last != (name, kin, status, doing, bond?.Closeness?.Mine))
             {
-                last = (name, kin, status, doing, bond?.Word);
+                last = (name, kin, status, doing, bond?.Closeness?.Mine);
                 heading.Set(name, Relation(kin, status));
-                Card.Tip = Join(KitRules.Now(doing), bond == null ? "" : "Closeness · " + bond.Word);
+                Card.Tip = bond?.Closeness is { } c ? $"Closeness {c.Mine}% · {KitRules.Now(doing)}" : KitRules.Now(doing);
             }
             if (!Card.Visible) Card.Visible = true;
         }
@@ -292,11 +315,11 @@ public sealed class HouseholdMenus : InfoPanel
         (shown, dressed, player) = (bond, member, state.Name);
         var name = member?.Name ?? NameOf(bond!);
         heading.Set(name, bond == null ? "You" : Relation(bond.Kin, Status(bond)));
-        Say(place, bond == null ? "" : Join(KitRules.Now(bond.Activity), bond.Place));
+        Say(place, bond == null ? "" : Activity(bond));
         if (bond?.Closeness is { } pair)
         {
-            mine.Set(state.Name, bond.Word, pair.Mine);
-            theirs.Set(name, pair.TheirWord, pair.Theirs);
+            mine.Set(state.People.GetValueOrDefault(state.AgentId)?.First ?? state.Name, pair.Mine);
+            theirs.Set(bond.FirstName, pair.Theirs);
             Say(good, bond.Memories.Good ?? "");
             Say(bad, bond.Memories.Bad ?? "");
         }
@@ -326,11 +349,15 @@ public sealed class HouseholdMenus : InfoPanel
             Row.AddChild(column);
         }
 
-        public void Set(string from, string feeling, double value)
+        (string From, int Value) shown;
+
+        public void Set(string from, int value)
         {
-            Say(name, from);
-            Say(word, feeling);
-            bar.Share = (float)value / 100;
+            if (shown == (from, value)) return;
+            shown = (from, value);
+            Say(name, $"{from} feels");
+            Say(word, $"{value}%");
+            bar.Share = value / 100f;
         }
     }
 }

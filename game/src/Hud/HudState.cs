@@ -18,7 +18,7 @@ public sealed record HudHelp(HudNeed Need, string ObjectId, string Place, string
 public sealed record HudBond(string AgentId, string FirstName, string Word, string Title, string Stage = "")
 {
     /// <summary>Two independent senses of closeness, never inferred from the pair's label.</summary>
-    public (double Mine, double Theirs, string TheirWord)? Closeness { get; init; }
+    public (int Mine, int Theirs)? Closeness { get; init; }
     public bool Friend { get; init; }
     public string FullName { get; init; } = "";
     public string Style => Word switch { "Sore" => "knotted", "Guarded" => "frayed", "New" => "dotted",
@@ -34,9 +34,13 @@ public sealed record HudBond(string AgentId, string FirstName, string Word, stri
 /// <summary>One cause of the mood: "+6 Well rested", signed points, and where it comes from ("need", "memory", "place", "event", "fear").</summary>
 public sealed record HudCause(string Label, double Value, string Source)
 {
+    public string Id { get; init; } = "";
+    public string? About { get; init; }
     public string Memory { get; init; } = "";
     public MemoryLink? Evidence { get; init; }
 }
+
+public sealed record HudMemory(string Kind, string Text, string When, string? About, MemoryLink? Evidence);
 
 /// <summary>A want of the played person; a pinned one is kept and counts double when met.</summary>
 public sealed record HudWant(string Id, string Label, bool Pinned);
@@ -60,6 +64,7 @@ public sealed record HudLife
     public List<HudCause> AllCauses { get; init; } = new();
     public List<HudWant> Wants { get; init; } = new();
     public List<string> Fears { get; init; } = new();
+    public IReadOnlyList<HudMemory> Memories { get; init; } = System.Array.Empty<HudMemory>();
     /// <summary>"Young adult", "Elder".</summary>
     public string Stage { get; init; } = "";
     /// <summary>"Turns 31 in 3 days".</summary>

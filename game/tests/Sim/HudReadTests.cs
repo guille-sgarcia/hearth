@@ -9,6 +9,45 @@ namespace Hearth.Core.Tests.Sim;
 public class HudReadTests
 {
     [Fact]
+    public void ClosenessIsDirectionalAndIndependentOfFriendship()
+    {
+        var w = ReactionTests.Calm();
+        var a = w.Agents[0];
+        var b = w.Agents[1];
+        var mine = SocialModel.Feelings(w, a.Id, b.Id);
+        var theirs = SocialModel.Feelings(w, b.Id, a.Id);
+        (mine.Closeness, mine.Friendship) = (33.7, 80);
+        (theirs.Closeness, theirs.Friendship) = (42.1, 38);
+        HudBond Read() => HudCapture.Capture(w, a.Id, null)!.Bonds.Single(row => row.AgentId == b.Id);
+        Assert.Equal((34, 42), Read().Closeness);
+        mine.Friendship = 15;
+        Assert.Equal((34, 42), Read().Closeness);
+        theirs.Closeness = 21;
+        Assert.Equal((34, 21), Read().Closeness);
+    }
+
+    [Fact]
+    public void MemoriesFollowTheHolderAndRetainEvidenceBetweenCaptures()
+    {
+        var w = ReactionTests.Calm();
+        var a = w.Agents[0];
+        var b = w.Agents[1];
+        var gift = Life.Remember(w, a, "gift", "A gift", b.Id, 0.5, 40);
+        var first = HudCapture.LifeOf(w, a)!.Memories;
+        var entry = Assert.Single(first);
+        Assert.Equal(b.Id, entry.About);
+        Assert.Equal(a.Id, entry.Evidence?.HolderId);
+        Assert.Equal(gift.Id, entry.Evidence?.Id);
+        w.Clock.Minute++;
+        Assert.Same(first, HudCapture.LifeOf(w, a)!.Memories);
+        gift.Text = "A bigger gift";
+        Assert.Equal("A bigger gift", Assert.Single(HudCapture.LifeOf(w, a)!.Memories).Text);
+        Assert.Equal("A gift", entry.Text);
+        a.Memory.Clear();
+        Assert.Empty(HudCapture.LifeOf(w, a)!.Memories);
+    }
+
+    [Fact]
     public void SameMinuteChangesInvalidateTheSnapshot()
     {
         var w = ReactionTests.Calm();

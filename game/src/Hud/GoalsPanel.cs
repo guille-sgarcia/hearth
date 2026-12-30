@@ -68,6 +68,12 @@ public sealed class GoalsPanel : InfoPanel
 
     protected override Control ButtonOnTray => hud.GoalsButton;
 
+    internal void ReturnToWants()
+    {
+        Toggle(true);
+        Nav.Into(wants, Root.Body);
+    }
+
     public void FromMood()
     {
         fromMood = true;
@@ -118,7 +124,7 @@ public sealed class GoalsPanel : InfoPanel
         portrait.Set(s, agent);
         if (painted?.Name != aim.Name) Say(person, aim.Name);
         prev.Visible = next.Visible = s.Aims.Count > 1;
-        wants.Visible = agent == s.AgentId && s.Life?.Wants.Count > 0;
+        wants.Visible = agent == s.AgentId && s.Life is { Wants.Count: > 0 } or { Fears.Count: > 0 };
         progress.Visible = aim.Key.Length > 0;
         if (painted?.Title != aim.Title) Say(title, aim.Title);
         for (int i = 0; i < aim.Steps.Count; i++)

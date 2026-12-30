@@ -134,7 +134,7 @@ public static class HudCapture
                 id => world.Objects.FirstOrDefault(o => o.Id == id)?.Label ?? "");
             return new HudBond(row.Other.Id, FirstName(row.Other.Name), word, title, Life.PairLabel(world, player.Id, row.Other.Id))
                 {
-                    Closeness = (mine.Closeness, theirs.Closeness, SocialModel.BondWord(theirs)),
+                    Closeness = ((int)Math.Round(mine.Closeness), (int)Math.Round(theirs.Closeness)),
                     Friend = Life.BondOf(world, player.Id, person.Id)?.Stage is "friend" or "good_friend" or "close_friend",
                     FullName = person.Name, Activity = run?.Label ?? SocialModel.PostureOf(person) switch
                     {
@@ -265,6 +265,47 @@ public static class HudCapture
         return help ?? new HudHelp(need, "", "", "", missing, 0, 0, 0);
     }
 
+    sealed class Remembered
+    {
+        public int Stamp;
+        public HudMemory[]? Entries;
+    }
+
+    static readonly ConditionalWeakTable<Agent, Remembered> stories = new();
+
+    // The sim keeps changing the weight of memories. Only an actual change in the story,
+    // its sources or the journal needs new lines for the book.
+    static HudMemory[] MemoriesOf(World world, Agent player)
+    {
+        var cache = stories.GetOrCreateValue(player);
+        var key = new HashCode();
+        key.Add(world.Life?.Journal?.Revision);
+        bool hearsay = false;
+        foreach (var m in player.Memory)
+        {
+            if (!m.Notable) continue;
+            key.Add(m.Id); key.Add(m.Kind); key.Add(m.About); key.Add(m.Text); key.Add(m.Day); key.Add(m.Minute);
+            key.Add(m.From); key.Add(m.Heard); key.Add(m.Place);
+            hearsay |= m.Heard != null;
+        }
+        if (hearsay)
+            foreach (var agent in world.Agents)
+            {
+                key.Add(agent.Id);
+                foreach (var m in agent.Memory) if (m.Id != null) key.Add(m.Id);
+            }
+        var stamp = key.ToHashCode();
+        if (cache.Entries != null && cache.Stamp == stamp) return cache.Entries;
+        var entries = player.Memory.Where(m => m.Notable).OrderByDescending(m => m.Day).ThenByDescending(m => m.Minute);
+        cache.Entries = entries.Select(m => new HudMemory(m.Kind!, m.Text, $"Day {m.Day} · {Time.FormatClock(m.Minute)}", m.About,
+            m.Id == null ? null : ReactionHistory.Explain(world, new ReactionRecord
+            {
+                ActorId = player.Id, TargetId = m.About ?? "", Causes = [m.Id],
+            }).Causes.FirstOrDefault())).ToArray();
+        cache.Stamp = stamp;
+        return cache.Entries;
+    }
+
     /// <summary>The played person's inner life for the life panel, or null without one.</summary>
     public static HudLife? LifeOf(World world, Agent player)
     {
@@ -286,6 +327,8 @@ public static class HudCapture
             var memory = m.Source == "memory" ? player.Memory.FirstOrDefault(a => (a.Id ?? a.Text) == m.Id) : null;
             return new HudCause(Moods.Line(m), m.Value, m.Source)
             {
+                Id = m.Id,
+                About = memory?.About,
                 Memory = memory == null ? "" : $"Day {memory.Day} · {Time.FormatClock(memory.Minute)} · {memory.Text}",
                 Evidence = memory?.Id is { } id ? ReactionHistory.Explain(world, new ReactionRecord
                 {
@@ -305,6 +348,7 @@ public static class HudCapture
             AllCauses = causes,
             Wants = life.Wants.Select((w) => new HudWant(w.Id, w.Label, w.Pinned)).ToList(),
             Fears = life.Fears.Select(Life.FearLabel).ToList(),
+            Memories = MemoriesOf(world, player),
             Stage = LifeStages.Label(LifeStages.StageOf(player)),
             Age = age,
             Met = life.Met,
