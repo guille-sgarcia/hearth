@@ -9,7 +9,11 @@ namespace Hearth.Core.Sim;
 public sealed record StoryChoice(string Id, string Label, string Hint);
 
 /// <summary>A situation waiting for the player: what it is, why it has come up, and the ways to answer it.</summary>
-public sealed record StoryCard(string Id, string Kind, string Title, string Me, string? Other, string Cause, string Text, IReadOnlyList<StoryChoice> Choices, double Until);
+public sealed record StoryCard(string Id, string Kind, string Title, string Me, string? Other, string Cause, string Text, IReadOnlyList<StoryChoice> Choices, double Until)
+{
+    /// <summary>What happens if nobody says anything, and when: "Left alone, Mira decides at 14:20 tomorrow". Empty for a goal's turning.</summary>
+    public string By { get; init; } = "";
+}
 
 /// <summary>
 /// The lane's story director. Every so often it looks for something that could honestly come up now, out of what is
@@ -235,7 +239,10 @@ public static class Director
                     return new StoryCard(GOAL + agent.Id, "goal", turn.Title, agent.Id, null, $"{Life.First(agent)} has got this far, and there are two ways on.", turn.Question, turn.Choices, 0);
             return null;
         }
-        return new StoryCard(ask.Id, ask.Kind, view.Def.Title, view.Me.Id, view.Other?.Id, view.Def.Cause(view), view.Def.Text(view), view.Def.Answers.Where((answer) => answer.If?.Invoke(view) != false).OrderBy((answer) => Life.Hash(world, ask.Id, answer.Id)).Select((answer) => new StoryChoice(answer.Id, answer.Label(view), answer.Hint)).ToList(), ask.Until);
+        return new StoryCard(ask.Id, ask.Kind, view.Def.Title, view.Me.Id, view.Other?.Id, view.Def.Cause(view), view.Def.Text(view), view.Def.Answers.Where((answer) => answer.If?.Invoke(view) != false).OrderBy((answer) => Life.Hash(world, ask.Id, answer.Id)).Select((answer) => new StoryChoice(answer.Id, answer.Label(view), answer.Hint)).ToList(), ask.Until)
+        {
+            By = $"Left alone, {view.M} decides at {Time.FormatClock(ask.Until % 1440)}{(Math.Floor(ask.Until / 1440) > Math.Floor(world.Clock.Day) ? " tomorrow" : "")}",
+        };
     }
 
     /// <summary>The player's word on it. Returns how it went, to show.</summary>

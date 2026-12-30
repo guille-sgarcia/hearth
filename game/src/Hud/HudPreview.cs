@@ -193,7 +193,7 @@ public partial class HudPreview : Node
     }
 
     /// <summary><c>--work</c>: a played person some weeks into a job, with things made and neighbours asking; <c>--work=ask</c>: something has come up.</summary>
-    /// <summary><c>--story=records</c>: one of the situations put to the played person, if it holds for them; <c>--story=goal</c>: a goal at its turning.</summary>
+    /// <summary><c>--story=relative</c>: one of the situations put to the played person, or, where that does not hold for them here, the first that does; <c>--story=goal</c>: a goal at its turning.</summary>
     static void StoryOf(World world, string kind)
     {
         var town = Town.Ensure(world);
@@ -206,7 +206,9 @@ public partial class HudPreview : Node
             me.Life!.Goals!.Held[^1].Done.AddRange(new double[] { 0, 1 });
             return;
         }
-        if (!Director.Start(world, kind, me.Id)) GD.Print($"[hud] {kind} does not hold for {me.Id}");
+        if (Director.Start(world, kind, me.Id)) return;
+        var other = Situations.ALL.FirstOrDefault((def) => Director.Start(world, def.Id, me.Id));
+        GD.Print($"[hud] {kind} does not hold for {me.Id}; showing {other?.Id ?? "nothing"}");
     }
 
     static void WorkOf(World world, bool ask)

@@ -41,10 +41,13 @@ public static class Endings
             .OrderBy((agent) => Life.Hash(world, agent.Id, "teller", today)).FirstOrDefault();
         if (teller == null) return;
         pick.Told = today;
-        var ago = today - pick.Day;
-        var when = ago < 14 ? "low, and not in front of them" : ago < 40 ? "more gently than at first" : "as something that happened to somebody young";
         var place = about == null || about.HouseholdId != teller.HouseholdId ? "over supper" : "at the sink";
-        Life.Tell(world, pick.Good ? $"{Life.First(teller)} was telling it again {place}, {pick.Text}" : $"{Life.First(teller)} still tells it, {when}, {pick.Text}",
+        var (t, text) = (Life.First(teller), pick.Text);
+        // (Everybody tells it their own way.)
+        var line = pick.Good
+            ? Voice.Say(teller, $"{t} was saying again, {place}, {text}", ("gruff", $"{t} holds, and will not be argued with, {text}"), ("old", $"{t} will tell anybody who sits down {text}"), ("keen", $"{t} says there is a lesson in it, {text}"), ("shy", $"{t} mentioned, {place}, to nobody in particular, {text}"), ("wag", $"{t} does all the voices, but the gist of it is {text}"))
+            : Voice.Say(teller, $"{t} let it out, {place}, {text}", ("gruff", $"{t} says only {text}"), ("old", $"{t} still thinks it a pity {text}"), ("keen", $"{t} has been over it, {place}, and cannot get past it {text}"), ("shy", $"{t} would never say it in front of them, {text}"), ("wag", $"{t} does not make a joke of it {text}"));
+        Life.Tell(world, line,
             about != null ? new List<string> { teller.Id, about.Id } : new List<string> { teller.Id }, false, "legend", 38);
         if (about?.Life == null) return;
         if (pick.Good)

@@ -77,6 +77,14 @@ public static partial class Life
         }
         foreach (var agent in world.Agents) EnsureAgent(world, agent);
         Family.Ensure(world);
+        // (How they feel is kept in the save, so it is there from the first.)
+        foreach (var agent in world.Agents)
+        {
+            if (agent.Life!.Feeling != null) continue;
+            var shown = agent.Emotion;
+            Moods.Refresh(world, agent);
+            agent.Emotion = shown;
+        }
         return state;
     }
 

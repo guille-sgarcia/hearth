@@ -1,45 +1,56 @@
 # Stories: who you begin with, what comes up, how it ends
 
-What the `story` stream added, and what the view can read and send. The rules live in `game/core/Sim/Story/`, `Sim/Work/WorkMoments.cs` and `WorkTrades.cs`, `Sim/Life/LifeGoals.cs` and `GoalForks.cs`, `core/Creator/HouseholdPlan.cs` and `core/Menu/NewGames.cs`.
+What the `story` stream added, and what the view can read and send. The rules live in `game/core/Sim/Story/`, `Sim/Work/WorkMoments.cs`, `WorkTrades.cs` and `WorkEchoes.cs`, `Sim/Life/LifeGoals.cs` and `GoalForks.cs`, `core/Creator/HouseholdPlan.cs` and `core/Menu/NewGames.cs`.
+
+The rule under all of it: **what a story says has happened has happened in the world.** Whoever pays has paid. Whoever goes round has walked there. What has moved on since is said to have.
 
 ## Beginning
 
-- **Lanes.** `NewGames.CLASSIC` (seed 7, the nine people the game always had) or `NewGames.FRESH` with any whole number. `Casts.CreateLane(seed)` makes five or six households of 10 to 16 people, always with children and somebody old, one post each or none, and a handful of old ties between houses. The same seed is the same lane.
-- **Your own household.** `HouseholdPlan` is an immutable plan: `Add`, `Remove`, `Edit`, `Relate(a, b, kind)`, `Options(a, b)` (only what could be: romance is for the grown, and never within a family), `Problem()` (why it cannot begin, in words, or null), `Purse`, `House`. One to eight people, 0 to 90 years. Under five is an infant with a cot. Somebody has to be eighteen.
-- **Houses.** `NewGames.Houses(world)` lists all seven, empty ones first, with who has each and how many it sleeps. Choosing a lived-in house means its people were never on this lane. Maple, Willow, Moss and Orchard now have places for eight beds.
-- **Starting it.** `NewGames.Begin(new NewGame(lane, seed) { HouseholdId, AgentId }, chance)`, or `{ Own = plan, Play = index }`.
-- **The menu** asks through `IMenuHost.Homes(lane, seed)`, `Houses(lane, seed)` and `Begin(game, makeOver)`. The plain page is `src/Menu/MenuLayer.NewGame.cs` (`HudPreview --menu=new`, `new:fresh`, `new:own`). `StartHome.About` says who a household are to each other.
+- **Lanes.** `NewGames.CLASSIC` (seed 7, the nine people the game always had) or `NewGames.FRESH` with any whole number. `Casts.CreateLane(seed)` makes five or six households of 10 to 16 people. The same seed is the same lane, whatever was played before it.
+- **Your own household.** `HouseholdPlan` is an immutable plan: `Add`, `Remove`, `Edit`, `Relate(a, b, kind)`, `Options(a, b)`, `KinOf(a, b)` (what they are by way of somebody else), `Posts(career)`, `Problem()` (why it cannot begin, in words, or null), `Purse` (nought is allowed), `House`. One to eight people, 0 to 90 years. The whole house is checked after every edit, and the lane reads the same family out of it (`Kinship`).
+- **Houses.** `NewGames.Houses(world)` lists all seven. `NewGames.Beds(house, plan)` says in words who will lack a bed, now and as the little ones turn five; "" when nobody will. A workplace has two posts; a neighbour who had one the plan takes never did.
+- **Starting it.** `NewGames.Begin(new NewGame(lane, seed) { HouseholdId, AgentId }, chance)`, or `{ Own = plan, Play = index }`. Somebody old at the start has at least 24 days (`Lifespan.Settle`).
+- **The page** is `src/Menu/MenuLayer.NewGame.cs` (`HudPreview --menu=new`, `new:fresh`, `new:own`). A fresh lane shows its number, to type and to copy.
 
 ## What comes up
 
-`Director` runs on the life minute. It looks for a situation (`Situations`, 41 of them) whose facts hold for somebody now. There are 0.8 to 4.4 days between one and the next, none comes twice in 24 days, nobody is in another within four days, and nothing comes up for two days after a death. The played household is five times likelier to be the one. Residents answer by their nature at once. The played household is asked, and has a day; after that they do as they would have.
+`Director` runs on the life minute. It looks for a situation (`Situations`, 32 of them) whose facts hold for somebody now. The played household has a clock of its own, 1.8 to 4 days between one and the next; the rest of the lane has another. None comes twice in 24 days (11 when the played household has gone four days without). Nothing comes to somebody asleep, at work, on the ferry or at a wedding, to a house with a child two days old, or for two days after a death. Residents answer by their nature at once; the played household is asked, and has a day (less for a storm or a loud neighbour).
 
-Each answer does something now, and something again days later that somebody remembers. A cousin who is asked to stay really comes to live there.
+**Causes.** An open card knows the very thing it came of (`StoryAsk.Ref`: a memory, a promise's hour, a broken piece). `Situation.Still` asks after it every minute, when the answer comes, and results look at the world again on their day. A card whose cause has gone closes by itself with a line (`Past`, with an empty `Answer`), and an answer to it returns `Ok: false` with that line. Somebody who dies or leaves ends it with a line, too.
+
+**Errands.** Most answers are something to go and do. `StoryErrand` says who has to be there, where (`person:`, `home:`, `door:`, `piece:`, `event:`, `spot`), how long, and what they carry. People walk there after work, sleep and food; the played person is sent once and can be called off. When all are there they talk, or lay hands on the thing, for as long as it takes; then it has happened, and is told. If it does not come about, that is told, and nothing comes of it.
 
 | Read | What |
 |---|---|
-| `Director.Waiting(world)`, `HudState.Story` | The card to answer, or null: `Title`, `Cause`, `Text`, `Choices` (id, label, hint), `Me`, `Other`, `Until`. `Kind == "goal"` is a goal at a turning (`Until` is 0) |
-| `Director.Lately(world, all)` | What has been going on, newest first: `Line`, and `Came` once it is known |
-| `Endings.Of(world, id)` | What the lane remembers of a person: `Text` ("how Mira came to cook for the whole lane"), `Good` |
-| `world.Life.Story` | All of it: `Open`, `Later`, `Past`, `Endings` |
+| `Director.Waiting(world)`, `HudState.Story` | The card to answer, or null: `Title`, `Cause`, `Text`, `Choices` (id, label, hint; in no telling order), `Me`, `Other`, `Until`, `By` ("Left alone, Mira decides at 14:20 tomorrow"). `Kind == "goal"` is a goal at a turning (`Until` 0, `By` "") |
+| `Errands.Of(world, id)` | What somebody is about for a story now: "Taking a loaf to Nia", or null |
+| `Director.Lately(world, all)` | What has been going on, newest first: `Line`, `Came` once it is known, and `Done` (true, false, or null: nothing to go and do, or not yet) |
+| `Endings.Of(world, id)` | What the lane remembers of a person: `Text` ("that Mira burned things for 24 days, and then one evening did not"), `Good` |
+| `world.Life.Story` | All of it: `Open`, `Errands`, `Later`, `Past`, `Endings` |
 
 | Send | What |
 |---|---|
-| `HudCommand.StoryReply(askId, answerId)` | Answers the card, situation or turning. What happened comes back as a notice |
-| `HudCommand.Work(agent, "answer", "first" or "second")` | As before, for a moment at work |
+| `HudCommand.StoryReply(askId, answerId)` | Answers the card, situation or turning. What was said comes back as a notice; what comes of the errand is a notice when it is done |
+| `HudCommand.Work(agent, "answer", "first" or "second")` | As before, for a moment at work: the first or second **as shown** |
 
-The journal has new kinds: `story`, `legend` (an ending told again) and `goal_lost`. The plain card is `src/Hud/Story/StoryCardView.cs`; it can be put by and opened again. `HudPreview --story=records` or `--story=goal` shows one, and `Director.Start(world, kind, agentId)` puts one up at once if it holds.
+The journal's kinds are `story`, `legend` (an ending told again) and `goal_lost`. The plain card is `src/Hud/Story/StoryCardView.cs`. `HudPreview --story=relative` or `--story=goal` shows one, and `Director.Start(world, kind, agentId)` puts one up at once if it holds.
 
-To add a situation: one entry in a `Situations.*.cs` with `Find`, `Cause`, `Text` and its answers, and its facts in `tests/Sim/SituationsTests.cs`, which then tries every answer of it.
+To add a situation: one entry in a `Situations.*.cs` with `Find`, `Cause`, `Text`, its answers, `Still` and its `Errands`, and its facts in `tests/Sim/SituationsTests.cs`, which then has every answer carried out in the running lane. Marks move only by `Hand` (purse to purse), `Pay` (off the lane) and `Sold` (the shop); `StoryTruthTests` counts them. Whoever is quoted speaks through `Voice.Say`: child, teen, gruff, old, shy, keen, wag or plain.
+
+Asking out, vows and partings belong to the social stories (`Sim/Social/SocialStories.cs`), not here.
+
+## Going without
+
+`Hunger`: somebody starving eats before anything else, sets out in time from the far end of the lane, gets up for it at night, is let go first, and in a house with an empty larder is brought a plate out of a neighbour's. `Care`: a little one's neglect is counted by the need, asleep or awake, and brings somebody.
 
 ## Work
 
-Each workplace has six moments of its own, told in its trade with its own two people. Most have an answer that comes back days later (`Echo`), if they still work there. The eight that could happen anywhere come up about a fifth as often as they did.
+Each workplace has six moments of its own, told in its trade with its own two people. Every answer has something to come of it (`WorkEchoes`), and what comes back follows how the try went (`StoryLater.Well`). Which answer is put first changes by the day.
 
 ## Goals
 
-Eight goals turn one of two ways after a step or two (cook, work, mend, love, save, street, write, mind), with other steps and another ending (`GoalForks.cs`). Five can be lost (work, love, friend, mend, save) and may be tried again after twenty days. `LifeGoals.Turning(world, agent)` is the choice and `LifeGoals.Turn(world, agent, "a" or "b")` takes it. How a goal ended is kept, and somebody brings it up of an evening now and then.
+Eight goals turn one of two ways after a step or two, with other steps and another ending (`GoalForks.cs`). Five can be lost and may be tried again after twenty days. `LifeGoals.Turning(world, agent)` is the choice and `LifeGoals.Turn(world, agent, "a" or "b")` takes it. How a goal ended is kept, and somebody brings it up of an evening now and then, in their own way.
 
 ## Saves
 
-Everything is optional under `life.story`, `life.goals.held[]` (`path`, `turned`, `asked`, `failed`) and `life.work.asks`, and repaired on load. An older save grows it on its first tick, and a goal it was in the middle of goes on as it was.
+Everything is optional under `life.story`, `life.goals.held[]` and `life.work.asks`, and repaired on load. An older save grows it on its first tick; a card of a kind there no longer is, is dropped. `life.feeling` and `life.mood` are saved as they were felt, so a loaded day goes the way it would have gone.

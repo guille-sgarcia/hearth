@@ -14,7 +14,7 @@ namespace Hearth.Hud;
 /// </summary>
 public sealed class StoryCardView
 {
-    const float Width = 400;
+    const float Width = 430;
     readonly GameHud hud;
     /// <summary>The card, and what is left of it when it has been put by.</summary>
     public PanelContainer Root { get; }
@@ -38,7 +38,7 @@ public sealed class StoryCardView
     public void Paint(HudState s)
     {
         var card = s.Family?.Ask == null && s.Work?.Ask == null ? s.Story : null;
-        var next = card == null ? "" : $"{card.Id}|{card.Text}|{putBy == card.Id}";
+        var next = card == null ? "" : $"{card.Id}|{card.Text}|{card.By}|{putBy == card.Id}|{string.Join("|", card.Choices.Select((choice) => choice.Id + choice.Label + choice.Hint))}";
         if (next == drawn) return;
         drawn = next;
         if (card == null)
@@ -51,6 +51,7 @@ public sealed class StoryCardView
         {
             Show(Root, false);
             Folded.Text = card.Title;
+            Folded.TooltipText = card.By.Length > 0 ? card.By : "Something is waiting for an answer";
             Folded.Visible = true;
             Place();
             return;
@@ -63,7 +64,7 @@ public sealed class StoryCardView
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         title.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         top.AddChild(title);
-        top.AddChild(IconButton("CloseButton", "x", () => { putBy = card.Id; drawn = ""; if (hud.State != null) Paint(hud.State); }, "Think about it"));
+        top.AddChild(IconButton("CloseButton", "x", () => { putBy = card.Id; drawn = ""; if (hud.State != null) Paint(hud.State); }, card.By.Length > 0 ? $"Later. {card.By}" : "Later"));
         body.AddChild(top);
         body.AddChild(Wrapped("NoteLabel", card.Cause, Width - 40));
         body.AddChild(Wrapped("BodyLabel", card.Text, Width - 40));
@@ -76,6 +77,7 @@ public sealed class StoryCardView
             button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             body.AddChild(button);
         }
+        if (card.By.Length > 0) body.AddChild(Wrapped("MetaLabel", card.By, Width - 40));
         Show(Root, true);
         Place();
         Callable.From(Place).CallDeferred();

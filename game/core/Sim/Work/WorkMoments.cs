@@ -125,7 +125,7 @@ public static partial class WorkMoments
                 a.Needs.Social = Needs.ClampNeed(a.Needs.Social + 12);
                 DayGoes(b, -0.02);
                 if (Skills.Practice(a, "charisma", 2)) LiveOffers.LevelUp(w, a, "charisma");
-                return "They will do well here";
+                return $"The new hand can find the kettle, the door and {MateOf(b)}, in that order";
             }),
             new("Leave them to it", "More of their own work done", (w, a, b) => { Crew(b, -4); DayGoes(b, 0.03); return "They found the kettle, at least"; }),
             (w, a) => Soc(a) > 0.4),

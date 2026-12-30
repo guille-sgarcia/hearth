@@ -143,24 +143,40 @@ public static partial class LifeGoals
         }
     }
 
-    /// <summary>What is said of it long after. "{me}" and "{0}" are the one whose goal it was, and whoever it was about.</summary>
+    /// <summary>
+    /// What is said of it long after. "{me}" and "{0}" are the one whose goal it was, and whoever it was about; "{days}" how
+    /// long it took; "{who}" whoever is closest to them, "{pupil}" whoever they taught, "{home}" and "{work}" where it was.
+    /// </summary>
     static readonly Dictionary<string, string> TOLD = new()
     {
-        ["cook"] = "how {me} came to cook for the whole lane, and nobody would eat at home", ["cook:b"] = "how {me} stood behind the stove with folded arms, and said nothing, and the dinner was perfect",
-        ["home"] = "what {me} made of that house, when you think what it was", ["showpiece"] = "how people used to walk the long way round to look in at {me}'s windows",
-        ["mend"] = "how {me} and {0} mended it, after all that", ["mend:b"] = "how {me} and {0} would nod over the gate, and that you could set a clock by it", ["mend:lost"] = "how {me} went to make it up with {0}, and you could hear it from the ferry",
-        ["friend"] = "how {me} and {0} hardly knew each other once, if you can credit it", ["friend:lost"] = "how {me} and {0} were nearly friends",
-        ["love"] = "how {me} and {0} got together, and who saw it first", ["love:b"] = "how {me} and {0} kept two doors, and wore a path between them", ["love:lost"] = "how it was with {me} and {0}, and that nobody could have told them",
-        ["work"] = "how {me} started at the bottom of the ladder, with a broom", ["work:b"] = "how {me} was offered the office, and stayed downstairs with the rest of them", ["work:lost"] = "how {me} had it all ahead of them at that place, and then had not",
-        ["street"] = "how nobody on the lane spoke to each other much, until {me} put a table out", ["street:b"] = "how there was always a place laid at {me}'s, and it was never for anyone in particular",
-        ["listen"] = "how you could tell {me} anything, and did", ["write"] = "what {me} put in the book, and what {me} left out", ["write:b"] = "how the book by {me} was read in places none of them had been to",
-        ["mind"] = "how {me} worked out the tides from the kitchen table, and was right", ["mind:b"] = "how {me} would never tell you the answer, only ask you the next thing",
-        ["save"] = "how {me} had a jar, and what was in it, and that nobody knew", ["save:b"] = "how {me} paid for the house in small coins, and the agent had to count it", ["save:lost"] = "how {me} had very nearly got there, and then there was the rent",
-        ["family"] = "how {me}'s were always out on the lane in all weathers, and look at them now", ["school"] = "how {me} used to be bottom of the class, and top of the wall", ["playmates"] = "how you never saw {me} but there were two more behind",
-        ["table"] = "how there were fourteen at {me}'s one night, and enough", ["pillar"] = "how, when anything happened, people went and stood outside {me}'s",
+        ["cook"] = "that {me} burned things for {days}, and then one evening did not", ["cook:b"] = "that {pupil} learned to cook with {me} standing behind and not helping, which is the hardest part of cooking",
+        ["home"] = "that {home} was any old house until {me} had it", ["showpiece"] = "that people find a reason to walk past {home}, now that {me} has done it",
+        ["mend"] = "that {me} and {0} had every reason not to speak, and gave it up", ["mend:b"] = "that {me} and {0} say good morning, and mean no more by it than that. Some manage less", ["mend:lost"] = "that {me} went to make it up with {0} with the best of intentions, and people came out to listen",
+        ["friend"] = "that it took {me} and {0} {days} to get past the weather", ["friend:lost"] = "that {me} and {0} were three sentences away from being friends",
+        ["love"] = "that {who} knew about {me} and {0} before {me} and {0} did", ["love:b"] = "that {me} and {0} love each other with a street in between, and have worn a path in it", ["love:lost"] = "that {me} and {0} had {days} of it. Some never get the one",
+        ["work"] = "that {me} runs things at the {work} now, and still knows where the broom is kept", ["work:b"] = "that {me} could have had the office at the {work}, and wanted the company", ["work:lost"] = "that the {work} was to be the making of {me}",
+        ["street"] = "that it was {me} who first asked everybody, and that everybody came to see who else would", ["street:b"] = "that you can go to {me}'s with nothing to say, and say it",
+        ["listen"] = "that {me} asks you one thing and then waits, and out it all comes", ["write"] = "that {me} has put every one of them in a book. {who} has found the page", ["write:b"] = "that {me} made up a whole country at that desk, and somebody across the water paid to go there",
+        ["mind"] = "that {me} can tell you why, if you have the afternoon", ["mind:b"] = "that {pupil} will not let a thing rest now, and that it is {me}'s doing",
+        ["save"] = "that {me} put it by a mark at a time for {days}, and told nobody until it was done", ["save:b"] = "that {me} owns the roof, and the rain on it", ["save:lost"] = "that {me} had it nearly put by when the rent came",
+        ["family"] = "that you can hear {me}'s lot from the ferry, and that {me} would not have them quieter", ["school"] = "that {me} went from the back of the class to the front, and still looks out of the window",
+        ["playmates"] = "that where there is {me} there are two more, and one of them is up something", ["table"] = "that {me}'s table was never big enough, and nobody ever had to stand",
+        ["pillar"] = "that when anything goes wrong the first thing said is \"has anybody told {me}?\"",
     };
 
-    static string Told(GoalView v, string id) => (TOLD.TryGetValue(id, out var text) ? text : "what {me} set out to do, and did").Replace("{me}", Life.First(v.Me), StringComparison.Ordinal).Replace("{0}", v.Name, StringComparison.Ordinal);
+    static string Told(GoalView v, string id)
+    {
+        var days = Math.Max(1, Math.Round(Days(v, v.Held?.Since)));
+        var closest = v.World.Agents.Where((a) => a.Id != v.Me.Id && a.Id != v.Other?.Id && a.Life != null).OrderByDescending((a) => Family.Fondness(v.World, a, v.Me.Id)).ThenBy((a) => a.Id, StringComparer.Ordinal).FirstOrDefault();
+        var skill = id.StartsWith("cook", StringComparison.Ordinal) ? "cooking" : "logic";
+        var pupil = v.World.Agents.Where((a) => a.Id != v.Me.Id && (a.HouseholdId == v.Me.HouseholdId || PairFriendship(v.World, v.Me.Id, a.Id) >= 40)).OrderByDescending((a) => Skills.Points(a, skill)).ThenBy((a) => a.Id, StringComparer.Ordinal).FirstOrDefault();
+        var career = CareerOf(v)?.Id ?? v.Me.Life?.LostCareer;
+        return (TOLD.TryGetValue(id, out var text) ? text : "that {me} said it would be done, and did it")
+            .Replace("{me}", Life.First(v.Me), StringComparison.Ordinal).Replace("{0}", v.Name, StringComparison.Ordinal)
+            .Replace("{days}", days == 1 ? "a day" : $"{days:0} days", StringComparison.Ordinal)
+            .Replace("{who}", closest != null ? Life.First(closest) : "The cat", StringComparison.Ordinal).Replace("{pupil}", pupil != null ? Life.First(pupil) : "somebody", StringComparison.Ordinal)
+            .Replace("{home}", HomeName(v), StringComparison.Ordinal).Replace("{work}", career != null ? Life.WorkName(career) : "place", StringComparison.Ordinal);
+    }
 
     // ---- the steps, once there is a fork in them
 

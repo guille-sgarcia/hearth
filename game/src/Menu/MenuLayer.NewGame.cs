@@ -27,6 +27,7 @@ public sealed partial class MenuLayer
     };
     static readonly (string Label, double Marks, string Tip)[] PURSES =
     {
+        ("Nothing", 0, "Not a mark. There is food for a day or two in the cupboard"),
         ("Next to nothing", 12, "Two days' food. Somebody had better find work"),
         ("Enough", HouseholdPlan.USUAL_PURSE, "A week or so, with care"),
         ("Comfortable", 150, "Room for a mistake or two"),
@@ -77,8 +78,9 @@ public sealed partial class MenuLayer
     async void LookUp((string Lane, double Seed) key)
     {
         try { lanes[key] = (await host.Homes(key.Lane, key.Seed), await host.Houses(key.Lane, key.Seed)); }
-        catch (Exception error) { if (IsInsideTree()) Say(error.Message); return; }
-        if (!IsInsideTree() || page != "new" || LaneKey != key) return;
+        catch (Exception error) { if (IsInstanceValid(this) && IsInsideTree()) Say(error.Message); return; }
+        // (The menu may have been shut, and freed, while the lane was being looked up.)
+        if (!IsInstanceValid(this) || !IsInsideTree() || page != "new" || LaneKey != key) return;
         DrawStart();
         FocusFirst(body);
     }
@@ -93,6 +95,34 @@ public sealed partial class MenuLayer
             scroll.ScrollVertical = at;
             if (KeyboardNav && focus != null) (body.FindChild(focus, true, false) as Control)?.GrabFocus();
         }).CallDeferred();
+    }
+
+    /// <summary>The number the lane is made from: to read, to copy for somebody, and to type in one that was given. The same number is the same people.</summary>
+    HBoxContainer SeedRow()
+    {
+        var row = Row(8);
+        var label = Text("MetaLabel", "Lane number");
+        label.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        row.AddChild(label);
+        var number = Line($"{freshSeed:0}");
+        number.Name = "LaneNumber";
+        number.MaxLength = 9;
+        number.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+        number.CustomMinimumSize = new Vector2(130, 0);
+        number.TooltipText = "The same number is always the same lane";
+        void Take(string typed)
+        {
+            var digits = new string(typed.Where(char.IsAsciiDigit).ToArray());
+            if (!double.TryParse(digits, out var seed) || seed < 1 || seed == freshSeed) { number.Text = $"{freshSeed:0}"; return; }
+            (freshSeed, homeId, personId) = (seed, null, null);
+            if (own != null) own = own with { House = null };
+            DrawStart();
+        }
+        number.TextSubmitted += Take;
+        number.FocusExited += () => Callable.From(() => { if (IsInstanceValid(this) && IsInstanceValid(number) && number.IsInsideTree()) Take(number.Text); }).CallDeferred();
+        row.AddChild(number);
+        row.AddChild(Button("SheetButton", "Copy", () => { DisplayServer.ClipboardSet($"{freshSeed:0}"); Say($"Lane {freshSeed:0} copied"); }, "To give to somebody else"));
+        return row;
     }
 
     static HFlowContainer Flow()
@@ -118,6 +148,7 @@ public sealed partial class MenuLayer
         top.AddChild(asking);
         if (start == "fresh") top.AddChild(Button("SheetButton", "Other people", () => { freshSeed = Math.Floor(GD.Randf() * 100000) + 1; (homeId, personId) = (null, null); DrawStart(); }, "Another lane altogether"));
         body.AddChild(top);
+        if (start == "fresh") body.AddChild(SeedRow());
         foreach (var home in homes)
         {
             var card = Make<PanelContainer>("FlatCard", $"Home-{home.Id}");
@@ -219,6 +250,7 @@ public sealed partial class MenuLayer
         foreach (var (id, label, tip) in STARTS.Where((one) => one.Id != "own"))
             which.AddChild(Pill(label, ownLane == id, () => { ownLane = id; own = own! with { House = null }; Redraw($"Lane-{id}"); }, tip, $"Lane-{id}"));
         body.AddChild(which);
+        if (ownLane == NewGames.FRESH) body.AddChild(SeedRow());
 
         body.AddChild(Text("SectionLabel", "Which house?"));
         var beds = plan.People.Count((person) => person.Years >= 5);
@@ -240,7 +272,7 @@ public sealed partial class MenuLayer
         body.AddChild(list);
         var notes = new List<string>();
         if (going.Occupants.Length > 0) notes.Add($"In this game {going.Occupants} will never have lived at {going.Name}.");
-        if (going.Sleeps < beds) notes.Add($"{going.Name} has beds for {going.Sleeps}: somebody will be on the sofa.");
+        if (NewGames.Beds(going, plan) is { Length: > 0 } short_) notes.Add(short_);
         if (notes.Count > 0) body.AddChild(Text("NoteLabel", string.Join(" ", notes), wrap: true));
 
         var first = plan.People.ElementAtOrDefault(opened) is { } now && Grown.Is(now.Years) ? now : plan.People.FirstOrDefault((person) => Grown.Is(person.Years));
@@ -261,7 +293,7 @@ public sealed partial class MenuLayer
     {
         var parts = new List<string>();
         for (var other = 0; other < plan.People.Count; other++)
-            if (other != at && plan.TieOf(at, other) is { } kind) parts.Add($"{HouseholdPlan.LabelOf(kind).ToLowerInvariant()} of {plan.People[other].First}");
+            if (other != at && (plan.TieOf(at, other) ?? plan.KinOf(at, other)) is { } kind) parts.Add($"{HouseholdPlan.LabelOf(kind).ToLowerInvariant()} of {plan.People[other].First}");
         return parts.Count == 0 ? "" : char.ToUpperInvariant(parts[0][0]) + string.Join(", ", parts)[1..];
     }
 
@@ -314,6 +346,7 @@ public sealed partial class MenuLayer
             facts.AddChild(Pill(label, person.Frame == frame, () => Change(own!.Edit(at, (one) => one with { Frame = frame }), $"Frame-{frame}"), "The body they begin with; the creator changes all of it", $"Frame-{frame}"));
         if (Grown.Is(person.Years))
             facts.AddChild(Button("SheetButton", $"Work: {Site(person.Career)}", () => Ask($"Where does {person.First} work?", "", Workplaces.WORK_SITES
+                .Where((site) => site.CareerId == person.Career || own!.Posts(site.CareerId) < HouseholdPlan.POSTS)
                 .Select((site) => (site.Name, (Action?)(() => Change(own!.Edit(at, (one) => one with { Career = site.CareerId }))))).Append(("No work", () => Change(own!.Edit(at, (one) => one with { Career = null })))).ToArray()), "A first post at one of the lane's workplaces, or none"));
         column.AddChild(facts);
 
@@ -337,7 +370,7 @@ public sealed partial class MenuLayer
             {
                 if (other == at) continue;
                 var (to, them) = (other, plan.People[other]);
-                ties.AddChild(Button("SheetButton", $"{them.First}: {HouseholdPlan.LabelOf(plan.TieOf(at, other)).ToLowerInvariant()}", () => Ask($"What is {person.First} to {them.First}?", "", plan.Options(at, to)
+                ties.AddChild(Button("SheetButton", $"{them.First}: {HouseholdPlan.LabelOf(plan.TieOf(at, other) ?? plan.KinOf(at, other)).ToLowerInvariant()}", () => Ask($"What is {person.First} to {them.First}?", "", plan.Options(at, to)
                     .Select((kind) => (HouseholdPlan.LabelOf(kind), (Action?)(() => Change(own!.Relate(at, to, kind))))).Append((HouseholdPlan.LabelOf(null), () => Change(own!.Relate(at, to, null)))).ToArray())));
             }
             column.AddChild(ties);

@@ -767,7 +767,7 @@ public static partial class Situations
         {
             Errands = new[]
             {
-                D("pies", (v) => Pies(v, v.Me) is { } item ? new Going("event:" + item.Id, $"Pies, on the Green", 40, v.Me, v.Other!) { From = item.StartsAt - 40, Until = item.EndsAt - 15, Carry = true, Tone = "meal" } : null, (v) =>
+                D("pies", (v) => Pies(v, v.Me) is { } item ? new Going("event:" + item.Id, $"Pies, on the Green", 40, v.Me, v.Other!) { From = item.StartsAt - 100, Until = item.EndsAt - 15, Carry = true, Tone = "meal" } : null, (v) =>
                 {
                     var mine = Skills.Points(v.Me, "cooking") + Life.Hash(v.World, v.Id, "pie") * 34 > Skills.Points(v.Other!, "cooking") + Life.Hash(v.World, v.Id, "their pie") * 34;
                     var (up, down) = mine ? (v.Me, v.Other!) : (v.Other!, v.Me);
@@ -784,7 +784,7 @@ public static partial class Situations
                     Both(v, v.Me, v.Other!, ("friendship", 8), ("familiarity", 8), ("closeness", 5));
                     return $"{v.M} and {v.O} made one pie between them, and disagreed about the nutmeg until it was eaten";
                 }, (v) => $"The pie with two cooks had one, or none: {Absent(v.Me.HomeChunkId, v.Other!, v.Me)} was not there"),
-                D("judge", (v) => Pies(v, v.Other!) is { } item ? new Going("event:" + item.Id, $"Judging {v.O}'s pies", 25, v.Me, v.Other!) { From = item.StartsAt - 40, Until = item.EndsAt - 15, Tone = "meal" } : null, (v) =>
+                D("judge", (v) => Pies(v, v.Other!) is { } item ? new Going("event:" + item.Id, $"Judging {v.O}'s pies", 25, v.Me, v.Other!) { From = item.StartsAt - 100, Until = item.EndsAt - 15, Tone = "meal" } : null, (v) =>
                 {
                     Feed(v.Me, 45); Cheer(v.Me, 10); Learn(v, v.Other!, "cooking", 6);
                     return $"{v.M} ate a slice of each of {v.O}'s pies on the Green, and took a long time about it";

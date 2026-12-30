@@ -192,14 +192,14 @@ public class GoalForksTests
         Held(nia, "listen").Done.AddRange(new double[] { 0, 1, 2 });
         Learn(nia, "charisma", 65);
         Assert.True(LifeGoals.Check(w, nia));
-        Assert.Contains(Endings.Of(w, "nia"), (ending) => ending.Text == "how you could tell Nia anything, and did");
+        Assert.Contains(Endings.Of(w, "nia"), (ending) => ending.Text == "that Nia asks you one thing and then waits, and out it all comes");
         w.Clock.TimeScale = Time.PACE_SCALE[3];
         var from = w.Clock.Day;
         while (w.Clock.Day < from + 26 && w.Life!.Story!.Endings[0].Told == null) SimLoop.Simulate(w, 30);
         var told = w.Life!.Story!.Endings.First((ending) => ending.Who == "nia").Told;
         Assert.NotNull(told);
         Assert.True(told - from >= 6);
-        Assert.Contains(w.Life.Log, (entry) => entry.Text.Contains("how you could tell Nia anything"));
+        Assert.Contains(w.Life.Log, (entry) => entry.Text.Contains("Nia asks you one thing"));
     }
 
     [Fact]
