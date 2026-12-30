@@ -29,7 +29,7 @@ public static class HomeCopies
     {
         var meshes = BuildKit.Meshes(node).Where((m) => m.Mesh != null).ToList();
         var key = $"{stem}|{finish}";
-        if (!Made.TryGetValue(key, out var copy)) Made[key] = copy = Join(node, meshes);
+        if (!Made.TryGetValue(key, out var copy)) Made[key] = copy = Join(node, meshes, stem);
         if (copy is not { } made) return;
         // One culling decision for the entire assembly, including independently pivoted doors.
         var far = new MeshInstance3D { Name = "Far", GIMode = GeometryInstance3D.GIModeEnum.Dynamic, Mesh = made.Few, VisibilityRangeBegin = Far, VisibilityRangeBeginMargin = Margin };
@@ -57,7 +57,7 @@ public static class HomeCopies
     /// Every mesh under <paramref name="root"/> as one, in root's frame: the plain surfaces in one with their colours in the
     /// corners, a lit one (a lamp's shade) kept in its own material, glass left out. Whole, and with its bevels taken off.
     /// </summary>
-    static (ArrayMesh Whole, ArrayMesh Few)? Join(Node3D root, List<MeshInstance3D> meshes)
+    static (ArrayMesh Whole, ArrayMesh Few)? Join(Node3D root, List<MeshInstance3D> meshes, string stem)
     {
         var plain = new Gathered();
         var lit = new Dictionary<Material, Gathered>();
@@ -102,7 +102,7 @@ public static class HomeCopies
                 if (side < 0) band.Index.Reverse(band.Index.Count - privacy.Index.Count, privacy.Index.Count);
             }
         }
-        return (whole, Lighter(far));
+        return (whole, Lighter(far, FrontDetails(stem)));
     }
 
     // Cache the diffuse tile once across finishes. Importers can rename materials.
@@ -130,12 +130,75 @@ public static class HomeCopies
     }
 
     /// <summary>The surfaces as one mesh, with coarser versions for further off.</summary>
-    public static ArrayMesh Lighter(List<(Gathered Part, Material Material)> surfaces)
+    public static ArrayMesh Lighter(List<(Gathered Part, Material Material)> surfaces, Gathered? details = null)
     {
         using var importer = new ImporterMesh();
         foreach (var (part, material) in surfaces) importer.AddSurface(Mesh.PrimitiveType.Triangles, part.Arrays(), null, null, material);
         importer.GenerateLods(60, 25, new Godot.Collections.Array());
-        return importer.GetMesh();
+        if (details == null || surfaces.Count != 1) return importer.GetMesh();
+
+        // Generated LODs can remove thin or coplanar islands. Append the same front
+        // indices to every level after simplification, still in the one opaque draw.
+        var body = new Gathered();
+        body.Add(importer.GetSurfaceArrays(0), Transform3D.Identity, Colors.White, true);
+        var extra = details.Index.Select(i => i + body.At.Count).ToArray();
+        body.At.AddRange(details.At);
+        body.Normal.AddRange(details.Normal);
+        body.Tint.AddRange(details.Tint);
+        body.Index.AddRange(extra);
+        var lods = new Godot.Collections.Dictionary();
+        for (int i = 0; i < importer.GetSurfaceLodCount(0); i++)
+            lods[importer.GetSurfaceLodSize(0,i)] = importer.GetSurfaceLodIndices(0,i).Concat(extra).ToArray();
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, body.Arrays(), null, lods);
+        mesh.SurfaceSetMaterial(0, surfaces[0].Material);
+        return mesh;
+    }
+
+    static Gathered? FrontDetails(string stem)
+    {
+        if (stem is not ("washer" or "dryer" or "fridge")) return null;
+        var g = new Gathered();
+        bool side = stem != "fridge";
+        void Point(float x, float y, float z, string tint)
+        {
+            g.At.Add(side ? new Vector3(z,y,-x) : new Vector3(x,y,z));
+            g.Normal.Add(side ? Vector3.Right : Vector3.Back);
+            g.Tint.Add(Color.FromHtml(tint));
+        }
+        void Card(float x,float y,float z,float w,float h,string tint,float slope = 0)
+        {
+            int k = g.At.Count;
+            Point(x-w/2,y-h/2-slope,z,tint);
+            Point(x-w/2,y+h/2-slope,z,tint);
+            Point(x+w/2,y+h/2+slope,z,tint);
+            Point(x+w/2,y-h/2+slope,z,tint);
+            g.Index.AddRange(new[] { k,k+1,k+2,k,k+2,k+3 });
+        }
+        if (!side)
+        {
+            Card(-.262f,1.17f,.341f,.029f,.606f,"#839397");
+            Card(.105f,1.018f,.307f,.15f,.19f,"#e9dcba",-.008f);
+            Card(-.071f,1.434f,.308f,.154f,.098f,"#548687",.01f);
+            Card(.10f,1.102f,.31f,.037f,.036f,"#ca6140");
+            return g;
+        }
+
+        bool wash = stem == "washer";
+        float centre = wash ? .441f : .44f;
+        float radius = wash ? .167f : .164f;
+        var glass = wash ? "#233745" : "#465661";
+        Point(0,centre,.345f,glass);
+        for (int i = 0; i < 20; i++)
+        {
+            float a = -i*Mathf.Tau/20;
+            Point(radius*Mathf.Cos(a),centre+radius*Mathf.Sin(a),.345f,glass);
+            g.Index.AddRange(new[] { 0,i+1,1+(i+1)%20 });
+        }
+        Card(-.046f,.403f,.347f,.137f,.066f,wash ? "#815450" : "#b77251",-.021f);
+        Card(.052f,.421f,.348f,.105f,.073f,wash ? "#436a7a" : "#669f96",.018f);
+        Card(0,.366f,.349f,.153f,.04f,wash ? "#b69c7d" : "#cebb90",.006f);
+        return g;
     }
 
     /// <summary>Triangles gathered from several meshes.</summary>
