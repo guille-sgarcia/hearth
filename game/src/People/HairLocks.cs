@@ -819,7 +819,12 @@ public static class HairLocks
             Split(0, count - 1, 1);
             return rank;
         }
-        (List<int>, float, bool)[] Own(Swept to) => [(to.Indices, 0, false), (to.Far[0], Stray[0], false), (to.Far[1], Stray[1], true)];
+        // At play distance most wisps are narrower than a pixel. Keep the ones
+        // that carry through to broad locks, and the full outline of tied hair.
+        (List<int>, float, bool)[] Own(Swept to) =>
+            PlayLook.On && !broad && index % 2 != 0 && h.Style is not ("pony" or "tie")
+                ? [(to.Indices, 0, false), (to.Far[0], Stray[0], false)]
+                : [(to.Indices, 0, false), (to.Far[0], Stray[0], false), (to.Far[1], Stray[1], true)];
         // (Across the street every other one of them will do.)
         (List<int>, float, bool)[] Wide(Swept to) => index % (one * 2) == 0 ? [(to.Far[2], Stray[2], true), (to.Far[3], Stray[3], true)] : [(to.Far[2], Stray[2], true)];
     }
