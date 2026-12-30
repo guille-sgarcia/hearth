@@ -14,7 +14,7 @@ public static class Plots
 {
     public static readonly string[] STEPS = { "habits", "way", "thing", "alibi" };
     /// <summary>Tries that may go wrong, and hours that may be put off, before a resident gives it up.</summary>
-    const double TRIES = 4, POSTPONED = 4;
+    const double TRIES = 4, POSTPONED = 8;
     /// <summary>Days of quiet on the lane after a plan of a resident's has ended: longer when it came to something.</summary>
     const double CALM_AFTER = 8, CALM_AFTER_DEED = 24;
 
@@ -178,7 +178,7 @@ public static class Plots
             var way = Way.Of(choice) ?? (who.Role != "player" && target != null ? Way.For(world, who, target, plan) : null);
             if (way == null) return "Which way?";
             (plan.Way, plan.Place) = (way.Id, way.Places[0]);
-            plan.Hour = way.Places[0] == "out" ? 20 * 60 + 40 : 19 * 60 + 30 + Math.Floor(Life.Hash(world, plan.Id, "hour") * 90);
+            plan.Hour = way.Places[0] == "out" ? 19 * 60 + 45 : 19 * 60 + 15 + Math.Floor(Life.Hash(world, plan.Id, "hour") * 75);
             // Nothing to get: that is one thing less to do, and one less to be seen at.
             if (way.Thing == null || way.Own) plan.Steps.Find((row) => row.Id == "thing")!.State = "done";
             else if (plan.Steps.Find((row) => row.Id == "thing") is { State: "done", At: null } got) got.State = "todo";

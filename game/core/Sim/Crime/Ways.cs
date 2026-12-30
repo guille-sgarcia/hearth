@@ -25,7 +25,9 @@ public sealed record Way(string Id, string Name, string Line, string[] Places, s
     {
         var hot = Disposition.Has(agent, "hot-headed");
         var quiet = Disposition.Has(agent, "loner") || Disposition.Has(agent, "bookish") || Disposition.Has(agent, "anxious");
-        double Pull(Way way) => Life.Hash(world, plan.Id, way.Id) + (way.Id switch { "candlestick" or "stairs" => hot ? 0.5 : 0, "cup" => quiet ? 0.5 : hot ? -0.4 : 0.1, _ => agent.Traits.NightOwl ? 0.4 : 0.1 });
+        // (With others in the house, they are more often alone out of doors.)
+        var company = Family.GrownAt(world, target.HouseholdId).Count > 1;
+        double Pull(Way way) => Life.Hash(world, plan.Id, way.Id) + (way.Id switch { "candlestick" or "stairs" => hot ? 0.5 : 0, "cup" => quiet ? 0.5 : hot ? -0.4 : 0.1, _ => (agent.Traits.NightOwl ? 0.4 : 0.1) + (company ? 0.7 : 0) });
         // Never in a house with a child in it.
         var young = world.Agents.Exists((other) => other.HouseholdId == target.HouseholdId && !Grown.Is(other)) || Family.InfantsAt(world, target.HouseholdId).Any();
         return All.Where((way) => !young || way.Places[0] == "out").OrderByDescending(Pull).First();

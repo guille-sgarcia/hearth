@@ -10,9 +10,9 @@ namespace Hearth.Core.Sim;
 /// </summary>
 static class Deed
 {
-    const double WINDOW = 150, MOMENT = 2;
+    const double WINDOW = 210, MOMENT = 2;
 
-    static bool Dark(World world) => world.Clock.Minute is >= 20.5 * 60 or < 5 * 60;
+    static bool Dark(World world) => world.Clock.Minute is >= 19.75 * 60 or < 5 * 60;
 
     /// <summary>Nobody else is there to see, of any age: not in the house, or not in sight of either of them out of doors.</summary>
     static bool Alone(World world, Agent who, Agent target)
@@ -81,12 +81,13 @@ static class Deed
     {
         plan.Errand = null;
         plan.Postponed += 1;
-        plan.Doubt = Math.Min(100, plan.Doubt + 6);
+        plan.Doubt = Math.Min(100, plan.Doubt + 4);
         plan.Next = (Math.Floor(now / 1440) + 1) * 1440;
         if (Crime.Find(world, plan.Who) is not { } who) return;
         if (who.Role == "player") Actions.Notify(world, "Not tonight. There was no right moment");
         // They are never out alone after dark: it has to be another way.
-        else if (plan.Postponed >= 2 && plan.Place == "out" && !(world.Agents.Exists((other) => other.HouseholdId == Crime.Find(world, plan.Target)?.HouseholdId && !Grown.Is(other)) || Family.InfantsAt(world, Crime.Find(world, plan.Target)?.HouseholdId ?? "").Any()))
+        else if (plan.Postponed is 2 or 5 && plan.Place == "home") (plan.Way, plan.Place, plan.Hour) = ("dark", "out", 19 * 60 + 45);
+        else if (plan.Postponed is 2 or 5 && plan.Place == "out" && !(world.Agents.Exists((other) => other.HouseholdId == Crime.Find(world, plan.Target)?.HouseholdId && !Grown.Is(other)) || Family.InfantsAt(world, Crime.Find(world, plan.Target)?.HouseholdId ?? "").Any()))
             (plan.Way, plan.Place, plan.Hour) = ("stairs", "home", 20 * 60);
     }
 

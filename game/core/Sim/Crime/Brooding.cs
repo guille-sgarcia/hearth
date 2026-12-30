@@ -12,7 +12,7 @@ namespace Hearth.Core.Sim;
 public static class Brooding
 {
     /// <summary>From here it shows ("Can't stop thinking about it"); from here one can think dark thoughts; from here a resident may.</summary>
-    public const double SHOWS = 32, DARK = 42, RESOLVED = 46;
+    public const double SHOWS = 30, DARK = 38, RESOLVED = 41;
     /// <summary>Days as enemies until two people may become sworn ones, and quiet days until even that wears off.</summary>
     public const double SWORN_AFTER = 3, SWORN_QUIET = 9;
     /// <summary>Sim minutes between looks: four a day.</summary>
