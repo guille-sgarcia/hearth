@@ -155,7 +155,25 @@ public class HomeAccessTests : IDisposable
         }));
         Assert.Null(HomePlots.ExitRefusal(w, entry, entry));
         var room = Check(V.TryAddRoom(entry, "box", new(9, 5), new(11, 7)));
-        Assert.NotNull(HomePlots.ExitRefusal(w, room, entry));
+        // The hutch leaves a narrow but walkable gap by the south wall.
+        // A path alone isn't enough. Walk all the way to each fixture.
+        Assert.Null(HomePlots.ExitRefusal(w, room, entry));
+        BuildPlayTests.Commit(w, new BuildingSession("lane", room));
+        var mira = w.Agents.Single(a => a.Id == "mira");
+        var step = Households.DoorStep("ash-house")!.Value;
+        Autonomy.Set(w, mira, "off");
+        foreach (var id in new[] { "ash-bed", "ash-fridge", "ash-toilet" })
+        {
+            Actions.CancelAction(w, mira);
+            (mira.X, mira.Z, mira.Story) = (step.X, step.Z, 0);
+            var fixture = w.Objects.Single(o => o.Id == id);
+            var offer = ObjectActions.OffersFor(fixture).First();
+            Assert.True(Actions.QueueUse(w, mira, id, offer.Id).Ok, id);
+            bool Using() => Channels.ActivitiesOf(mira).Any(a => a.Type == "use" && a.ObjectId == id);
+            for (var i = 0; i < 1200 && !Using(); i++) SimLoop.Simulate(w, Time.SUBSTEP);
+            Assert.True(Using(), $"{id} from {mira.X}, {mira.Z}");
+        }
+        Assert.Equal(0, Stranded.Recoveries(w));
     }
 
     [Fact]
