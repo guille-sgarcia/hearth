@@ -145,10 +145,22 @@ public static class SocialModel
         }
     }
 
+    [ThreadStatic] static World? reading;
+
+    /// <summary>Normalise the table once for a batch of read-only queries on the sim thread.</summary>
+    public static T ReadTogether<T>(World world, Func<T> read)
+    {
+        EnsureSociety(world);
+        var previous = reading;
+        reading = world;
+        try { return read(); }
+        finally { reading = previous; }
+    }
+
     /// <summary>Fill in anyone the society does not know yet. Existing rows are kept.</summary>
     public static void EnsureSociety(World world)
     {
-        if (world.PreviewingOffer && world.Society != null) return;
+        if (ReferenceEquals(reading, world) || (world.PreviewingOffer && world.Society != null)) return;
         if (world.Society == null || world.Society.Feelings == null) world.Society = Blank();
         var society = world.Society;
         society.Kin ??= new();
