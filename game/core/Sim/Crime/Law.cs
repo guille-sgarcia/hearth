@@ -33,7 +33,9 @@ public static class Law
             else chance *= 1 - clue.Strength;
         }
         var by = item.Statements.Where((said) => said.Who == who).Select((said) => said.Id).ToHashSet();
-        if (by.Count > 0 && Detecting.Clashes(world, item).Exists((clash) => by.Contains(clash.StatementId))) chance *= 0.5;
+        // (One contradiction may be a mistake; two are hardly that.)
+        if (by.Count > 0)
+            for (var against = Math.Min(2, Detecting.Clashes(world, item).Where((clash) => by.Contains(clash.StatementId)).Select((clash) => clash.ClueId).Distinct().Count()); against > 0; against--) chance *= 0.55;
         // They have said themselves that it was them.
         if (item.Statements.Exists((said) => said.Who == who && said.Topic == "confess")) (motive, chance, means) = (motive * 0.25, chance * 0.25, means * 0.25);
         var vouched = Detecting.Vouched(item, who);
@@ -114,6 +116,15 @@ public static class Law
         if (wrong) item.PutRight = true;
         Crime.Note(world, "released", item, wrong ? $"{Family.NameOf(world, custody.Who)} was let go. It was not them" : $"{Family.NameOf(world, custody.Who)} was let go", custody.Who, by == Crime.TOWN ? null : by, custody.Id);
         return true;
+    }
+
+    /// <summary>They have done the time already, and it was not them: said out loud, late.</summary>
+    internal static void PutRight(World world, Case item, Custody custody)
+    {
+        (item.PutRight, custody.Ended) = (true, "released");
+        if (item.Suspects.Find((row) => row.Who == custody.Who) is { } row) row.State = "cleared";
+        if (Crime.Find(world, custody.Who) is { } agent) Jail.Righted(world, item, agent);
+        Crime.Note(world, "released", item, $"It was not {Family.NameOf(world, custody.Who)} after all", custody.Who, null, custody.Id);
     }
 
     internal static void End(World world, Custody custody, double now, string how)

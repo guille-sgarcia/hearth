@@ -23,6 +23,23 @@ jobs:
           i=${{ matrix.part }}
           for n in 0 1 2; do s=$((61001 + i * 3 + n)); echo "$s 84 everyone plain"; done |
             xargs -P3 -I{} sh -c 'HEARTH_CRIME="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~CrimeMeasure --logger "console;verbosity=detailed" | grep -E "OUT |Failed|Error|at Hearth" '
+  trial:
+    if: contains(github.event.head_commit.message, '[trial]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: |
+          i=${{ matrix.part }}
+          { for n in 0 1 2 3 4; do echo "natural $((63001 + i * 5 + n)) 6"; done; echo "hard $((1 + i * 1000)) 12"; } |
+            xargs -P4 -I{} sh -c 'HEARTH_TRIAL="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~InvestigationTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth.Core" '
   stress:
     if: contains(github.event.head_commit.message, '[stress]')
     runs-on: ubuntu-latest

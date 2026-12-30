@@ -151,6 +151,7 @@ static class Deed
         var item = Crime.CaseOf(world, plan.CaseId);
         if (plan.Errand is not { } errand || item == null || now > errand.Until || errand.Stood >= errand.Need)
         {
+            if (item != null && plan.Errand != null) Traces.CameIn(world, plan, item, who, now);
             Plots.End(world, plan, plan.End ?? "attempt");
             return;
         }

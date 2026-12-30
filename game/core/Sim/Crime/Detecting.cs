@@ -120,7 +120,7 @@ public static class Detecting
 
     static double Skill(double skill) => double.IsFinite(skill) ? Math.Clamp(skill, 0, 1) : 0;
 
-    static void Take(World world, Case item, Clue clue, string by)
+    internal static void Take(World world, Case item, Clue clue, string by)
     {
         (clue.State, clue.FoundBy, clue.FoundAt) = ("found", by, Life.Now(world));
         item.Stirred = Life.Now(world);
@@ -185,6 +185,15 @@ public static class Detecting
                 said.Clues.Add(clue.Id);
                 lines.Add(clue.Text);
             }
+            if (topic == "about" && Elsewhere(item, me, about!) is { } place)
+            {
+                if (open + Side(world, me, about) < 0.45) said.Kept = true;
+                else
+                {
+                    said.Denies = about;
+                    lines.Add($"I was {(place == me.HomeChunkId ? "at home" : At(place))} then, and {Family.NameOf(world, about)} was not");
+                }
+            }
             said.Text = lines.Count > 0 ? string.Join(". ", lines) : topic switch
             {
                 "saw" => "I saw nothing out of the way",
@@ -196,6 +205,14 @@ public static class Detecting
         item.Statements.Add(said);
         Crime.Note(world, "statement", item, $"{Life.First(me)}: “{said.Text}”", who, by == Crime.TOWN ? null : by, said.Id);
         return new(Crime.View(said), null);
+    }
+
+    /// <summary>The place they say they were at, where this one truly was at that hour and they truly were not.</summary>
+    static string? Elsewhere(Case item, Agent me, string about)
+    {
+        bool There(string who, string place) => item.Stays.Exists((stay) => stay.Who == who && stay.Place == place && stay.From <= item.At && stay.Until >= item.At - 1);
+        var claim = item.Statements.FindLast((said) => said.Who == about && said.Claims != null)?.Claims;
+        return claim != null && claim != "cinder-street" && There(me.Id, claim) && !There(about, claim) ? claim : null;
     }
 
     static bool On(Clue clue, string topic, string? about) => topic switch { "saw" => clue.Kind == "seen", "heard" => clue.Kind != "seen", _ => clue.Points == about };
@@ -255,6 +272,8 @@ public static class Detecting
             foreach (var clue in clues)
                 if (clue.Points == said.Who && clue.Place != said.Claims)
                     list.Add(new Clash(said.Id, clue.Id, $"{Family.NameOf(world, said.Who)} says: “{said.Text}”. But: {clue.Reading ?? clue.Text}"));
+            foreach (var other in item.Statements)
+                if (other.Denies == said.Who) list.Add(new Clash(said.Id, other.Id, $"{Family.NameOf(world, said.Who)} says: “{said.Text}”. {Family.NameOf(world, other.Who)}: “{other.Text}”"));
         }
         return list;
     }

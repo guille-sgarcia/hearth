@@ -399,7 +399,7 @@ public static class Jail
     }
 
     /// <summary>It was not them: the lane takes back most of what it thought, the town pays, and something of it stays.</summary>
-    static void Righted(World world, Case? item, Agent agent)
+    internal static void Righted(World world, Case? item, Agent agent)
     {
         foreach (var other in world.Agents)
         {

@@ -73,7 +73,7 @@ public sealed class Clue : JsObject
     /// <summary>The case it belongs to; empty while what it is part of has not happened yet (a thing bought beforehand).</summary>
     public string CaseId { get; set; } = "";
     public string? PlanId { get; set; }
-    /// <summary>One of <see cref="Crime.CLUES"/>: "seen", "quarrel", "bought", "thing", "print", "cloth" or "trace". (A false alibi is a <see cref="Statement"/>, and shows as a <see cref="Clash"/>.)</summary>
+    /// <summary>One of <see cref="Crime.CLUES"/>: "seen", "quarrel", "bought", "thing", "print", "cloth", "trace", "manner" (how somebody has been since) or "slip" (something they said). (A false alibi is a <see cref="Statement"/>, and shows as a <see cref="Clash"/>.)</summary>
     public string Kind { get; set; } = "";
     /// <summary>What it speaks to: "motive", "chance" or "means".</summary>
     public string Shows { get; set; } = "chance";
@@ -134,6 +134,8 @@ public sealed class Statement : JsObject
     public string Text { get; set; } = "";
     /// <summary>Where they say they were when it happened (a chunk id). Null: they cannot say, or it was not asked.</summary>
     public string? Claims { get; set; }
+    /// <summary>Who, by this, was not where they say they were: this one was there, and they were not.</summary>
+    public string? Denies { get; set; }
     /// <summary>The clues this brought out.</summary>
     public List<string> Clues { get; set; } = new();
     /// <summary>The officer had the feeling that there was more. Nerves look the same as a secret.</summary>
@@ -407,7 +409,7 @@ public sealed record Weight(double Motive, double Chance, double Means, double T
     public bool MayArrest => Total >= Law.ARREST;
 }
 
-/// <summary>What somebody said does not go with something found.</summary>
+/// <summary>What somebody said does not go with something found, or with what another says (<paramref name="ClueId"/> is then that statement's id).</summary>
 public sealed record Clash(string StatementId, string ClueId, string Text);
 
 /// <summary>Somewhere that can be searched. Every place lists its spots whether or not there is anything in them.</summary>

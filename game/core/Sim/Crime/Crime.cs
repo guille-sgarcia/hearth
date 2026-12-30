@@ -18,7 +18,7 @@ public static class Crime
     public const double COLD_AFTER = 10, KEEP_SMALL = 28;
 
     public static readonly string[] KINDS = { "killing", "attempt", "threat", "theft", "vandalism", "brawl", "noise", "lost" };
-    public static readonly string[] CLUES = { "seen", "quarrel", "bought", "thing", "print", "cloth", "trace" };
+    public static readonly string[] CLUES = { "seen", "quarrel", "bought", "thing", "print", "cloth", "trace", "manner", "slip" };
     public static readonly string[] EVENTS = { "reported", "lead", "clue", "read", "statement", "named", "cleared", "arrested", "hearing", "acquitted", "fined", "jailed", "paroled", "released", "free", "cold", "reopened", "closed" };
     public static readonly string[] DARK = { "off", "mine", "everyone" };
 
@@ -336,6 +336,7 @@ public static class Crime
         if (!halfHour) return;
         if (state.Custody.Count > 0 && world.Clock.Minute is >= 12 * 60 and < 12.5 * 60) Jail.Noon(world, state, now);
         Tick(world);
+        Constable.HalfHour(world, state, now);
         if (DarkOf(world) == "off") return;
         Plots.HalfHour(world, state, now);
         Danger.HalfHour(world, state, now);
