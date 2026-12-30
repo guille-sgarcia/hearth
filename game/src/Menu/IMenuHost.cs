@@ -12,10 +12,11 @@ public interface IMenuHost
     SaveSlots Slots { get; }
     /// <summary>The day being played, for the head of the pause menu; null on the title screen.</summary>
     SaveCard? Day { get; }
-    /// <summary>Open a saved game and play it. Null when it is open, else what went wrong.</summary>
-    Task<string?> Load(string id);
+    /// <summary>Open the saved game the player was shown and play it. Null when it is open, else what went wrong.</summary>
+    Task<string?> Load(SaveSlot slot);
     /// <summary>Write the day into a slot (<see cref="SaveDesk.NEW"/>: a new one). Null when it is safe, else what went wrong.</summary>
-    Task<string?> Save(string id, string title);
+    /// <param name="over">The save the player was shown in that slot and chose to write over; another one there by then is left alone.</param>
+    Task<string?> Save(string id, string title, SaveSlot? over = null);
     /// <summary>The households a new game can begin with.</summary>
     Task<List<StartHome>> Homes();
     /// <summary>Begin a new game; <paramref name="makeOver"/> opens the creator on the household first.</summary>

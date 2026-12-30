@@ -20,18 +20,6 @@ public partial class Atmosphere : Node3D
     Environment _env = null!;
     LaneSky _sky = null!;
 
-    /// <summary>
-    /// The lit mist needs a kind of picture not every card can keep (a virtual Mac's cannot), and Godot goes on without asking, to a crash: such a
-    /// card draws the lane without it.
-    /// </summary>
-    static bool FogCanBeDrawn()
-    {
-        if (RenderingServer.GetRenderingDevice() is not { } card) return true;
-        var can = card.TextureIsFormatSupportedForUsage(RenderingDevice.DataFormat.R32Uint, RenderingDevice.TextureUsageBits.StorageBit | RenderingDevice.TextureUsageBits.StorageAtomicBit);
-        if (!can) GD.Print("Picture: this card cannot draw lit mist, so there is none");
-        return can;
-    }
-
     /// <summary>Hour of day, 0 to 24.</summary>
     public float Hour { get; set; } = 10.5f;
     /// <summary>Extra grey on top of the weather's own, 0 clear to 1 storm (the <c>--overcast</c> flag).</summary>
@@ -89,7 +77,7 @@ public partial class Atmosphere : Node3D
             GlowBloom = 0.02f,
             GlowHdrThreshold = 1.1f,
             GlowBlendMode = Environment.GlowBlendModeEnum.Softlight,
-            VolumetricFogEnabled = FogCanBeDrawn(),
+            VolumetricFogEnabled = View.Mist.Can,
             VolumetricFogDensity = 0.004f,
             VolumetricFogAnisotropy = 0.55f,
             VolumetricFogLength = 90f,

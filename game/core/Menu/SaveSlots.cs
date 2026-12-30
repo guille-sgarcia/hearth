@@ -30,6 +30,8 @@ public sealed record SaveCard
     public string Hash { get; init; } = "";
     /// <summary>The game it is a day of (<see cref="World.Game"/>).</summary>
     public string Game { get; init; } = "";
+    /// <summary>When the file was last written, as the disk says it (UTC ticks): while that and its length stay, it is not read again to be shown. 0 on cards from before it was said.</summary>
+    public long Written { get; init; }
     /// <summary>The picture beside it is this day's. Null on cards from before it was said.</summary>
     public bool? Pictured { get; init; }
 }
@@ -43,6 +45,8 @@ public sealed record SaveSlot(string Id, SaveKind Kind, SaveCard Card, bool Dama
 {
     /// <summary>Another program holds the file just now: what is in it cannot be told.</summary>
     public bool Held { get; init; }
+    /// <summary>Which save this is, beside its slot: another one written there since, by this copy of the game or another, has another mark.</summary>
+    public string Mark { get; init; } = "";
     /// <summary>What to call it: the player's name for it, else what it is.</summary>
     public string Label => Card.Title.Length > 0 ? Card.Title : Kind switch
     {
@@ -51,6 +55,9 @@ public sealed record SaveSlot(string Id, SaveKind Kind, SaveCard Card, bool Dama
         _ => Card.Household.Length > 0 ? Card.Household : "Saved game",
     };
 }
+
+/// <summary>What was to be done to a save was asked about another one: its slot was written, removed or used again since. Nothing was done.</summary>
+public sealed class SaveChangedException() : IOException("This save has changed since you were shown it, so it was left alone. Look at it again before you choose");
 
 /// <summary>
 /// The saved games, files in <c>saves/</c>. Each game (<see cref="World.Game"/>) has autosaves (<c>auto-GAME-1</c>..<c>3</c>)
@@ -90,22 +97,32 @@ public sealed class SaveSlots
 
     // ---- Reading
 
-    /// <summary>Every saved game, the newest first. A file that is none of ours, or a temporary one, is passed over.</summary>
-    public List<SaveSlot> List()
+    /// <summary>
+    /// Every saved game, the newest first. A file that is none of ours, or a temporary one, is passed over. Never throws for
+    /// what the disk will not let be read: what can be shown is shown.
+    /// </summary>
+    public List<SaveSlot> List() => List(out _);
+
+    /// <param name="trouble">Why the saves could not be listed, in a sentence for the player; null when they could.</param>
+    public List<SaveSlot> List(out string? trouble)
     {
+        trouble = null;
         var ids = new HashSet<string>(StringComparer.Ordinal);
         if (Exists(QUICK)) ids.Add(QUICK);
-        if (Directory.Exists(Folder))
+        string[] files = [];
+        try { if (Directory.Exists(Folder)) files = Directory.GetFiles(Folder); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            foreach (var path in Directory.EnumerateFiles(Folder))
-            {
-                var name = Path.GetFileName(path);
-                var end = name.EndsWith(AppSave.PREVIOUS, StringComparison.Ordinal) ? AppSave.PREVIOUS : ".json";
-                if (!name.EndsWith(end, StringComparison.Ordinal)) continue;
-                // (A card, a damaged one put aside and anything else still has a dot in what is left.)
-                var id = name[..^end.Length];
-                if (id != QUICK && Ours(id)) ids.Add(id);
-            }
+            trouble = "The folder with your saved games cannot be read just now, so they are not listed. They have not been touched. Another program may be using the folder, or its permissions have changed";
+        }
+        foreach (var path in files)
+        {
+            var name = Path.GetFileName(path);
+            var end = name.EndsWith(AppSave.PREVIOUS, StringComparison.Ordinal) ? AppSave.PREVIOUS : ".json";
+            if (!name.EndsWith(end, StringComparison.Ordinal)) continue;
+            // (A card, a damaged one put aside and anything else still has a dot in what is left.)
+            var id = name[..^end.Length];
+            if (id != QUICK && Ours(id)) ids.Add(id);
         }
         return ids.Select(Look).OrderByDescending((slot) => slot.SavedAt).ThenBy((slot) => slot.Id, StringComparer.Ordinal).ToList();
     }
@@ -119,12 +136,15 @@ public sealed class SaveSlots
     {
         var path = FileOf(id);
         var kept = KeptCard(id);
+        var mark = MarkOf(id, kept);
         string? Thumb() => File.Exists(ThumbOf(id)) ? ThumbOf(id) : null;
-        SaveSlot Shown(SaveCard card, string file, bool earlier, string? thumb) => new(id, KindOf(id), card, false, earlier, thumb, When(card, file));
+        SaveSlot Shown(SaveCard card, string file, bool earlier, string? thumb) => new(id, KindOf(id), card, false, earlier, thumb, When(card, file)) { Mark = mark };
         try
         {
             if (File.Exists(path))
             {
+                // (The file as this card's save left it. Damage that keeps both its length and its time is found when it is opened: SaveCheck.)
+                if (kept is { Hash.Length: > 0, Written: not 0 } && Facts(path) == (kept.Bytes, kept.Written)) return Shown(kept, path, false, kept.Pictured == false ? null : Thumb());
                 var hash = kept?.Hash is { Length: > 0 } said ? kept.Bytes == new FileInfo(path).Length ? said : "" : null;
                 var (own, card) = Read(path, hash);
                 if (own == hash) return Shown(kept!, path, false, kept!.Pictured == false ? null : Thumb());
@@ -139,20 +159,41 @@ public sealed class SaveSlots
             // Not to be read is not damaged: what is known of it is shown.
             return Shown(kept ?? new SaveCard(), path, false, kept == null || kept.Pictured == false ? null : Thumb()) with { Held = true };
         }
-        return new SaveSlot(id, KindOf(id), kept ?? new SaveCard(), true, false, null, File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue);
+        return new SaveSlot(id, KindOf(id), kept ?? new SaveCard(), true, false, null, File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue) { Mark = mark };
+    }
+
+    static (long Length, long Written) Facts(string path)
+    {
+        var file = new FileInfo(path);
+        return file.Exists ? (file.Length, file.LastWriteTimeUtc.Ticks) : (-1, 0);
+    }
+
+    /// <summary><see cref="SaveSlot.Mark"/>: the save and the one before it as the disk has them, and what the card says is in it.</summary>
+    string MarkOf(string id, SaveCard? kept)
+    {
+        var (now, before) = (Facts(FileOf(id)), Facts(FileOf(id, AppSave.PREVIOUS)));
+        return FormattableString.Invariant($"{now.Length}:{now.Written} {before.Length}:{before.Written} {kept?.Hash}");
+    }
+
+    /// <summary>The slot still holds the save the player was shown. (Ask it under <see cref="Alone"/> before changing anything.)</summary>
+    void Same(SaveSlot shown)
+    {
+        if (MarkOf(shown.Id, KeptCard(shown.Id)) != shown.Mark) throw new SaveChangedException();
     }
 
     /// <summary>What was found in a file, for as long as it is the same file.</summary>
     readonly record struct Seen(long Length, DateTime Written, string Hash, SaveCard? Card, bool Asked);
-    readonly Dictionary<string, Seen> seen = new(StringComparer.Ordinal);
+    // (One for all: the menus go on with what was read as the game started.)
+    static readonly Dictionary<string, Seen> seen = new(StringComparer.Ordinal);
 
     /// <summary>
     /// A file's checksum and, when that is not the one its card has (<paramref name="hash"/>), the card out of its text: null when
-    /// it is no whole save. A file its card does not know, or that stands in for another, must open for that; one from before
-    /// there were checksums (null) need only read as a save. Each file is looked into once and not again until it changes.
+    /// it is no whole save. A save with a check of its own goes by that. One without, that its card does not know or that stands
+    /// in for another, must open; one from before there were checksums (null) need only read as a save. Each file is looked into once and not again until it changes.
     /// </summary>
     (string Hash, SaveCard? Card) Read(string path, string? hash)
     {
+        path = Path.GetFullPath(path);
         var file = new FileInfo(path);
         var (length, written) = (file.Length, file.LastWriteTimeUtc);
         lock (seen)
@@ -161,7 +202,7 @@ public sealed class SaveSlots
         var own = HashOf(bytes);
         SaveCard? card = null;
         var asked = own != hash;
-        if (asked && (hash == null || AppSave.Loads(bytes))) card = Describe(Encoding.UTF8.GetString(bytes));
+        if (asked && SaveCheck.Of(bytes) is var check && (check == SaveCheck.State.Good || check == SaveCheck.State.None && (hash == null || AppSave.Loads(bytes)))) card = Describe(Encoding.UTF8.GetString(bytes));
         // (Written this moment, it may be written again within the clock's own step: then it is looked at once more.)
         lock (seen)
         {
@@ -207,6 +248,16 @@ public sealed class SaveSlots
         var world = AppSave.OpenSave(Place(id).Directory, say, Place(id).Name);
         if (world == null || KindOf(id) != SaveKind.Named || Find(id) is not { } slot) return world;
         if (List().Any((other) => other.Kind == SaveKind.Named && !other.Damaged && other.Card.Game == world.Game && other.SavedAt > slot.SavedAt)) world.Game = GameFrom($"{world.Game} {slot.Card.SavedAt}");
+        return world;
+    }
+
+    /// <summary>Open the save the player was shown; throws <see cref="SaveChangedException"/> when its slot holds another by now.</summary>
+    public World? Open(SaveSlot shown, Action<string>? say = null)
+    {
+        Same(shown);
+        var world = Open(shown.Id, say);
+        // (Another copy of the game may have written while this one read.)
+        Same(shown);
         return world;
     }
 
@@ -277,8 +328,9 @@ public sealed class SaveSlots
     /// <summary>The autosave this game writes next: an unused one, else a damaged one, else its oldest. Never another game's.</summary>
     public string NextAuto(string game)
     {
-        var used = List().Where((slot) => slot.Kind == SaveKind.Auto).ToDictionary((slot) => slot.Id);
+        // (Asked one by one: a folder that cannot be listed must not look like an empty one.)
         var ids = Enumerable.Range(1, AUTOSAVES).Select((n) => $"{AUTO}{game}-{n}").ToList();
+        var used = ids.Select(Find).OfType<SaveSlot>().ToDictionary((slot) => slot.Id);
         return ids.FirstOrDefault((id) => !used.ContainsKey(id)) ?? ids.OrderBy((id) => used[id].Damaged ? 0 : 1).ThenBy((id) => used[id].SavedAt).First();
     }
 
@@ -286,10 +338,15 @@ public sealed class SaveSlots
     /// Write a save into a slot, with its card and (when there is one) its picture, a PNG. It returns once the save is on the
     /// disk and throws when it is not; a card or a picture that could not be written is no failure, the list does without.
     /// </summary>
-    public void Write(string id, string text, SaveCard card, byte[]? thumb = null)
+    /// <param name="over">The save the player chose to write over: throws <see cref="SaveChangedException"/> when the slot holds another by now.</param>
+    public void Write(string id, string text, SaveCard card, byte[]? thumb = null, SaveSlot? over = null)
     {
         Checked(id);
-        Alone(() => Put(id, text, card, thumb));
+        Alone(() =>
+        {
+            if (over != null) Same(over.Id == id ? over : throw new ArgumentException($"{over.Id} is not {id}"));
+            return Put(id, text, card, thumb);
+        });
     }
 
     /// <summary>Write a new named save. Its id.</summary>
@@ -301,12 +358,11 @@ public sealed class SaveSlots
     string Put(string id, string text, SaveCard card, byte[]? thumb)
     {
         var known = KeptCard(id)?.Hash;
-        AppSave.WriteSave(Place(id).Directory, text, Place(id).Name, string.IsNullOrEmpty(known) ? null : (bytes) => HashOf(bytes) == known);
+        var bytes = AppSave.WriteSave(Place(id).Directory, text, Place(id).Name, string.IsNullOrEmpty(known) ? null : (old) => HashOf(old) == known);
         // The save is safe by now; the rest only dresses the list.
-        var bytes = Encoding.UTF8.GetBytes(text);
         var pictured = thumb != null && Dress(() => SafeFile.Write(ThumbOf(id), thumb));
         if (!pictured) Dress(() => File.Delete(ThumbOf(id)));
-        Dress(() => WriteCard(id, card with { Bytes = bytes.Length, Hash = HashOf(bytes), Pictured = pictured }));
+        Dress(() => WriteCard(id, card with { Bytes = bytes.Length, Written = Facts(FileOf(id)).Written, Hash = HashOf(bytes), Pictured = pictured }));
         return id;
     }
 
@@ -318,19 +374,26 @@ public sealed class SaveSlots
 
     void WriteCard(string id, SaveCard card) => SafeFile.Write(CardOf(id), JsonSerializer.SerializeToUtf8Bytes(card, Json));
 
-    public void Rename(string id, string title) => Alone(() =>
+    /// <summary>Give the save the player was shown another name; throws <see cref="SaveChangedException"/> when its slot holds another by now.</summary>
+    public void Rename(SaveSlot shown, string title) => Alone(() =>
     {
-        WriteCard(id, Look(id).Card with { Title = Title(title) });
+        Same(shown);
+        WriteCard(shown.Id, Look(shown.Id).Card with { Title = Title(title) });
         return true;
     });
 
-    /// <summary>Remove a saved game and all that goes with it.</summary>
-    public void Delete(string id)
+    /// <summary>
+    /// Remove the save the player was shown, and all that goes with it; throws <see cref="SaveChangedException"/> when its slot
+    /// holds another by now. (There is no removing by a slot's name alone: names are used again.)
+    /// </summary>
+    public void Delete(SaveSlot shown)
     {
-        Checked(id);
+        var id = Checked(shown.Id);
         Alone(() =>
         {
-            foreach (var path in new[] { FileOf(id), FileOf(id, AppSave.PREVIOUS), FileOf(id, AppSave.DAMAGED), CardOf(id), ThumbOf(id) })
+            Same(shown);
+            // (".v2": the copy kept of a save from before homes had lots.)
+            foreach (var path in new[] { FileOf(id), FileOf(id, AppSave.PREVIOUS), FileOf(id, AppSave.DAMAGED), FileOf(id, ".v2"), CardOf(id), ThumbOf(id) })
                 if (File.Exists(path)) File.Delete(path);
             return true;
         });

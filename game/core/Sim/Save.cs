@@ -153,6 +153,7 @@ public static class SaveFormat
 
     static World Read(string raw)
     {
+        SaveCheck.Demand(raw);
         JsonDocument document;
         try
         {
@@ -598,9 +599,11 @@ public static class AppSave
     /// its place until the moment the new one takes it. Throws, with the old save where it was, when the old one cannot be read
     /// just now: that is no damage, only another program holding it.
     /// </summary>
-    /// <param name="known">Says that these bytes are the save as it was written (a checksum): then it need not be loaded to be believed.</param>
-    public static void WriteSave(string directory, string data, string name = NAME, Func<byte[], bool>? known = null)
+    /// <param name="known">Says that these bytes, of a save without a check of its own (<see cref="SaveCheck"/>), are as they were written: then it need not be loaded to be believed.</param>
+    /// <returns>The bytes on the disk: the save with its check.</returns>
+    public static byte[] WriteSave(string directory, string data, string name = NAME, Func<byte[], bool>? known = null)
     {
+        var written = new UTF8Encoding(false).GetBytes(SaveCheck.Seal(data));
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, name + ".json");
         // (Two copies of the game may be writing.)
@@ -611,7 +614,7 @@ public static class AppSave
         {
             using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
             {
-                file.Write(new UTF8Encoding(false).GetBytes(data));
+                file.Write(written);
                 // On the disk before it takes the old one's place, or a power cut leaves an empty file under the good name.
                 file.Flush(flushToDisk: true);
             }
@@ -619,13 +622,14 @@ public static class AppSave
             {
                 var old = Bytes(path);
                 Hearth.Core.Menu.SafeFile.Write(aside, old);
-                asideTo = Path.Combine(directory, name + (known?.Invoke(old) == true || Loads(old) ? PREVIOUS : DAMAGED));
+                asideTo = Path.Combine(directory, name + (Whole(old, known) ? PREVIOUS : DAMAGED));
             }
             Hearth.Core.Menu.SafeFile.Patiently(() => { File.Move(temp, path, overwrite: true); return true; });
             // (The backup changes last: a save that could not take its place leaves the older day where it was. And once the new one
             // stands it is saved, whatever becomes of the one before.)
             try { if (asideTo != null) Hearth.Core.Menu.SafeFile.Patiently(() => { File.Move(aside, asideTo, overwrite: true); return true; }); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            return written;
         }
         finally
         {
@@ -633,6 +637,14 @@ public static class AppSave
             if (File.Exists(temp)) File.Delete(temp);
         }
     }
+
+    /// <summary>A save that may stand as the one to go back to: its own check fits; or, without one, it is known or opens.</summary>
+    static bool Whole(byte[] bytes, Func<byte[], bool>? known) => SaveCheck.Of(bytes) switch
+    {
+        SaveCheck.State.Good => true,
+        SaveCheck.State.Broken => false,
+        _ => known?.Invoke(bytes) == true || Loads(bytes),
+    };
 
     static byte[] Bytes(string path)
     {
@@ -673,15 +685,15 @@ public static class AppSave
     {
         var path = Path.Combine(directory, name + ".json");
         var previous = Path.Combine(directory, name + PREVIOUS);
-        if (!File.Exists(path)) return File.Exists(previous) ? World(Bytes(previous)) : null;
-        var bytes = Bytes(path);
+        World Read(string source) => World(Bytes(source));
+        if (!File.Exists(path)) return File.Exists(previous) ? Read(previous) : null;
         try
         {
-            return World(bytes);
+            return Read(path);
         }
         catch (InvalidDataException) when (File.Exists(previous))
         {
-            var world = World(Bytes(previous));
+            var world = Read(previous);
             say?.Invoke("The last save could not be read. This is the one before it");
             return world;
         }

@@ -213,9 +213,9 @@ public sealed class SaveSlotsTests : IDisposable
     {
         Put("save-1", Lane(1), thumb: new byte[] { 1 });
         Put("save-1", Lane(2), thumb: new byte[] { 1 });
-        slots.Rename("save-1", "  The \n new\tname ");
+        slots.Rename(slots.Find("save-1")!, "  The \n new\tname ");
         Assert.Equal(("The new name", 2), (slots.Find("save-1")!.Label, slots.Find("save-1")!.Card.Day));
-        slots.Delete("save-1");
+        slots.Delete(slots.Find("save-1")!);
         Assert.Empty(slots.List());
         Assert.Empty(Directory.EnumerateFiles(Path.Combine(dir, "saves")));
     }
@@ -228,7 +228,7 @@ public sealed class SaveSlotsTests : IDisposable
     public void AnIdIsOnlyEverAFileOfOurs(string id)
     {
         Assert.Throws<ArgumentException>(() => slots.Write(id, "{}", new SaveCard()));
-        Assert.Throws<ArgumentException>(() => slots.Delete(id));
+        Assert.Throws<ArgumentException>(() => slots.Delete(new SaveSlot(id, SaveKind.Named, new SaveCard(), false, false, null, default)));
     }
 
     [Theory]

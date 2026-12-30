@@ -12,13 +12,23 @@ using Mono.Cecil.Cil;
 //
 // The binding the editor uses is compiled unoptimised, where everything lives until its method returns: there the fault cannot happen.
 
+// It changes one file and no other, the one that comes with Godot 4.7.2: another Godot's binding has to be looked at first (is the fault still
+// there? do the rules below still find every call?), then its SHA-256 goes here.
+const string Known = "2afe2686aacfefac36da6601b59aeb05e560f06e4970cd5036100acd2ca4249d";
+
 var path = args[0];
 const string Mark = "HearthKeptAlive";
+var found = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
 int methods = 0, held = 0;
 var temp = path + ".new";
 using (var module = ModuleDefinition.ReadModule(path, new ReaderParameters { InMemory = true }))
 {
-    if (module.GetType("Godot", Mark) != null) { Console.WriteLine($"{path}: already done"); return 0; }
+    if (module.GetType("Godot", Mark) is { } done)
+    {
+        if (done.Fields.SingleOrDefault(f => f.Name == "From")?.Constant as string != Known) throw new Exception($"{path} was changed by an older tool, or out of another file");
+        Console.WriteLine($"{path}: already done"); return 0;
+    }
+    if (found != Known) throw new Exception($"{path} is not the GodotSharp.dll this tool was written for (SHA-256 {found}, not {Known})");
 
     var objectType = module.TypeSystem.Object;
     var gc = new TypeReference("System", "GC", module, module.TypeSystem.CoreLibrary);
@@ -86,11 +96,13 @@ using (var module = ModuleDefinition.ReadModule(path, new ReaderParameters { InM
         foreach (var i in body.Instructions) if (i.OpCode.OperandType == OperandType.ShortInlineBrTarget) i.OpCode = Long(i.OpCode);
     }
     if (methods < 5000) throw new Exception($"only {methods} methods to change: this is not the binding the tool was written for");
-    module.Types.Add(new TypeDefinition("Godot", Mark, TypeAttributes.NotPublic | TypeAttributes.Class | TypeAttributes.Abstract | TypeAttributes.Sealed, objectType));
+    var mark = new TypeDefinition("Godot", Mark, TypeAttributes.NotPublic | TypeAttributes.Class | TypeAttributes.Abstract | TypeAttributes.Sealed, objectType);
+    mark.Fields.Add(new FieldDefinition("From", FieldAttributes.Public | FieldAttributes.Static | FieldAttributes.Literal | FieldAttributes.HasDefault, module.TypeSystem.String) { Constant = Known });
+    module.Types.Add(mark);
     module.Write(temp);
 }
 File.Move(temp, path, overwrite: true);
-Console.WriteLine($"{path}: {held} objects kept alive to the end of {methods} methods");
+Console.WriteLine($"{path} ({found}): {held} objects kept alive to the end of {methods} methods");
 return 0;
 
 static OpCode Long(OpCode code) => (OpCode)typeof(OpCodes).GetField(code.Code.ToString()[..^2])!.GetValue(null)!;

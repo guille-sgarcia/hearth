@@ -16,7 +16,28 @@ printf '%s\n' "$build" > "$here/build.txt"
 dotnet build "$here/Hearth.csproj" --nologo -v quiet -clp:ErrorsOnly
 "$godot" --headless --path "$here" --import
 rm -rf "$here/figures"
-"$godot" --headless --path "$here" res://scenes/BakeFigures.tscn -- --to="$here/figures"
+"$godot" --headless --path "$here" res://scenes/BakeFigures.tscn -- --to="$here/figures" --notices="$out/godot.txt"
+
+# What whoever downloads the game must be told of what is in it: the licences travel with each build, the changed binding's among them.
+packages="$(dotnet nuget locals global-packages --list | sed 's/^[^:]*: *//')"
+notices="$out/LICENSES.txt"
+part() { printf '\n\n======== %s\n\n' "$1"; tr -d '\r' < "$2"; }
+write_notices() {
+  net="$(ls -d "${packages%/}"/microsoft.netcore.app.runtime.*/*/ 2> /dev/null | head -1)"
+  [ -s "$out/godot.txt" ] && [ -s "$net/LICENSE.TXT" ] && [ -s "$net/THIRD-PARTY-NOTICES.TXT" ] || { echo "The licences of Godot and .NET were not found"; exit 1; }
+  { echo "Hearth and what it is made with. Each part keeps the licence it came with."
+    part "Hearth" "$here/../LICENSE"
+    part "Godot Engine, and its C# binding GodotSharp.dll (MIT)
+The GodotSharp.dll in this game is Godot 4.7.2's, changed for Hearth by game/tools/keep-alive: what is handed to the engine is
+kept until the call is over. The notice below is the original's and goes with the changed file too." "$out/godot.txt"
+    part ".NET runtime (MIT)" "$net/LICENSE.TXT"
+    part "What .NET is made with" "$net/THIRD-PARTY-NOTICES.TXT"
+    part "Bricolage Grotesque (SIL Open Font License)" "$here/ui/fonts/Bricolage-OFL.txt"
+    part "Outfit (SIL Open Font License)" "$here/ui/fonts/Outfit-OFL.txt"
+    part "Phosphor icons (MIT)" "$here/ui/icons/LICENSE-phosphor.txt"
+    printf '\n\n======== The human body\n\nMade from MakeHuman data released as CC0.\n'
+  } > "$notices"
+}
 
 # Godot says what went wrong on the way out but does not always fail: what it made is looked at too.
 make() { # preset, file
@@ -33,10 +54,15 @@ kept() { # copies there should be, then the command that prints them all
 for target in "$@"; do
   case "$target" in
     windows) make Windows "$out/windows/Hearth.exe"; [ -s "$out/windows/Hearth.pck" ] && [ -s "$out/windows/data_Hearth_windows_x86_64/Hearth.dll" ]
-      kept 1 cat "$out/windows/data_Hearth_windows_x86_64/GodotSharp.dll" ;;
-    linux) make Linux "$out/linux/Hearth.x86_64"; [ -s "$out/linux/Hearth.pck" ]; kept 1 cat "$out/linux/data_Hearth_linuxbsd_x86_64/GodotSharp.dll" ;;
+      kept 1 cat "$out/windows/data_Hearth_windows_x86_64/GodotSharp.dll"
+      write_notices; cp "$notices" "$out/windows/LICENSES.txt" ;;
+    linux) make Linux "$out/linux/Hearth.x86_64"; [ -s "$out/linux/Hearth.pck" ]; kept 1 cat "$out/linux/data_Hearth_linuxbsd_x86_64/GodotSharp.dll"
+      write_notices; cp "$notices" "$out/linux/LICENSES.txt" ;;
     macos) make macOS "$out/macos/Hearth.zip"; [ "$(unzip -l "$out/macos/Hearth.zip" | grep -c '/Hearth\.dll$')" -ge 1 ]
-      kept "$(unzip -l "$out/macos/Hearth.zip" | grep -c '/GodotSharp\.dll$')" unzip -p "$out/macos/Hearth.zip" '*/GodotSharp.dll' ;;
+      kept "$(unzip -l "$out/macos/Hearth.zip" | grep -c '/GodotSharp\.dll$')" unzip -p "$out/macos/Hearth.zip" '*/GodotSharp.dll'
+      # (Before it is signed: sign-macos.sh seals it with the rest.)
+      write_notices; inside="$(mktemp -d)"; mkdir -p "$inside/Hearth.app/Contents/Resources"; cp "$notices" "$inside/Hearth.app/Contents/Resources/"
+      (cd "$inside" && zip -q "$out/macos/Hearth.zip" Hearth.app/Contents/Resources/LICENSES.txt); rm -r "$inside" ;;
     *) echo "Not a target: $target"; exit 2 ;;
   esac
   echo "Made $target: $(du -sh "$out/$target" | cut -f1)"

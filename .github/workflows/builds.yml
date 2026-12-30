@@ -142,16 +142,21 @@ jobs:
         run: |
           powershell -NoProfile -Command '(Get-Culture).Name; 1.06.ToString()'
           game/tools/starts.sh windows/Hearth.exe
+          game/tools/mist.sh windows/Hearth.exe
+          grep -q 'changed for Hearth by game/tools/keep-alive' windows/LICENSES.txt
       # (Ending badly now and then is not seen in one run: it was 5 times in 120.)
       - name: Saved and quit a hundred times
         shell: bash
-        run: game/tools/quits.sh 100 windows/Hearth.exe
+        run: |
+          # (First that it can tell: a program that does nothing has not saved and quit.)
+          if game/tools/quits.sh 2 true > /dev/null; then echo "quits.sh passes a program that does nothing"; exit 1; fi
+          game/tools/quits.sh 100 windows/Hearth.exe
       # Files another program holds open are only in the way here.
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
       - name: The saves' own tests, on Windows
-        run: dotnet test game/tests --configuration Release --filter "FullyQualifiedName~Menu.Save|FullyQualifiedName~SaveDamage"
+        run: dotnet test game/tests --configuration Release --filter "FullyQualifiedName~Menu.Save|FullyQualifiedName~SaveDamage" --logger "console;verbosity=detailed"
       - name: Keep the Windows build
         uses: actions/upload-artifact@v4
         with:
@@ -222,8 +227,12 @@ jobs:
           ditto -x -k macos/Hearth.zip unpacked
           codesign --verify --deep --strict unpacked/Hearth.app
           OPEN=unpacked/Hearth.app game/tools/starts.sh unpacked/Hearth.app/Contents/MacOS/Hearth
+          game/tools/mist.sh unpacked/Hearth.app/Contents/MacOS/Hearth
+          grep -q 'changed for Hearth by game/tools/keep-alive' unpacked/Hearth.app/Contents/Resources/LICENSES.txt
       - name: Saved and quit forty times
-        run: game/tools/quits.sh 40 unpacked/Hearth.app/Contents/MacOS/Hearth
+        run: |
+          if game/tools/quits.sh 2 true > /dev/null; then echo "quits.sh passes a program that does nothing"; exit 1; fi
+          game/tools/quits.sh 40 unpacked/Hearth.app/Contents/MacOS/Hearth
       - name: Keep the macOS build
         uses: actions/upload-artifact@v4
         with:

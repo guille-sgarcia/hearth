@@ -109,7 +109,7 @@ public sealed record PictureRecipe
         env.SsilEnabled = Ssil;
         env.SsrEnabled = Ssr;
         env.SsaoEnabled = Ssao;
-        env.VolumetricFogEnabled = Fog;
+        env.VolumetricFogEnabled = Fog && Mist.Can;
         env.GlowEnabled = Glow;
         if (env.Sky is { } sky) sky.RadianceSize = Radiance switch { >= 256 => Sky.RadianceSizeEnum.Size256, >= 128 => Sky.RadianceSizeEnum.Size128, _ => Sky.RadianceSizeEnum.Size64 };
 

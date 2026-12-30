@@ -29,8 +29,10 @@ namespace Hearth.Play;
 /// drag right DX,DY      the mouse dragged with a button down; wheel up|down [N]
 /// wait N                N frames; wait N minutes, of the sim
 /// see x,z[,yaw[,pitch[,distance]]]   set the camera (not input: to bring something on screen); see person ID; see follow
+/// picture PRESET        the picture's preset, not kept; recipe CHANGES, some of it changed (PictureRecipe.With)
 /// given ...             set the world up (not input): see <see cref="Given"/>
 /// expect ...            wait for something to be so, up to 40 seconds: see <see cref="Holds"/>; "expect not ..." too
+/// play N                N real minutes of the day at its highest speed, going from person to person and saving now and then; a line on the memory each minute (game/tools/memory.sh)
 /// turn N NAME           the camera turns slowly, and each of N frames is saved: what shimmers shows only in motion (with --fixed-fps 60)
 /// shot NAME.png         save the picture (in the folder HEARTH_SHOTS names, else with the saves)
 /// </code>
@@ -66,7 +68,7 @@ public partial class PlayScript : Node
         ProcessMode = ProcessModeEnum.Always;
     }
 
-    bool _waiting;
+    bool _waiting, _playing;
     ulong _frameAt;
 
     /// <summary>
@@ -79,7 +81,8 @@ public partial class PlayScript : Node
         var now = Godot.Time.GetTicksMsec();
         var took = Math.Max(1, now - _frameAt) / 1000.0;
         _frameAt = now;
-        if (_session.Sim.Pace > 0) _session.Sim.Pace = Math.Clamp((_waiting ? 0.3 : 0.02) / took, 0.002, 1);
+        if (_playing) _session.Sim.Pace = 1;
+        else if (_session.Sim.Pace > 0) _session.Sim.Pace = Math.Clamp((_waiting ? 0.3 : 0.02) / took, 0.002, 1);
     }
 
     public async void Run()
@@ -111,6 +114,14 @@ public partial class PlayScript : Node
         _ = Task.Delay(20000).ContinueWith((_) => System.Environment.Exit(code));
     }
 
+    Godot.Environment Air => GetViewport().FindWorld3D().Environment;
+
+    string? Repaint(Hearth.View.PictureRecipe recipe)
+    {
+        Hearth.View.PictureSettings.Put(recipe, GetViewport(), Air, null);
+        return null;
+    }
+
     async Task Frames(int count)
     {
         for (var i = 0; i < count; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -129,6 +140,9 @@ public partial class PlayScript : Node
             case "key": return await Press(kind);
             // (As the window's own button does it.)
             case "close": GetTree().Root.PropagateNotification((int)NotificationWMCloseRequest); return null;
+            // (The two ways the picture changes: the player's settings, and a recipe as --bench-tries has them. Nothing is kept.)
+            case "picture": return Hearth.View.PictureSettings.TryParse(kind, out var quality) ? Repaint(Hearth.View.PictureRecipe.Of(quality)) : "no such preset";
+            case "recipe": return Repaint(Hearth.View.PictureRecipe.Of(Hearth.View.PictureSettings.Applied ?? Hearth.View.PictureQuality.High).With(kind));
             case "drag": return await Drag(kind == "right" ? MouseButton.Right : kind == "middle" ? MouseButton.Middle : MouseButton.Left, rest.Split(',').Select((n) => (float)Num(n)).ToArray());
             case "wheel":
                 await Move(GetViewport().GetVisibleRect().Size / 2);
@@ -153,6 +167,7 @@ public partial class PlayScript : Node
                     return not ? wrong == null ? "it is so" : null : wrong;
                 }, !not && kind is "doing" or "reaction" or "upstairs" || what == "open Recap" ? DOING : PATIENCE);
             }
+            case "play": return await Play(Num(kind));
             case "cost": return await HudCost((int)Num(kind));
             case "shot":
             {
@@ -179,6 +194,49 @@ public partial class PlayScript : Node
                 return null;
         }
         return "no such step";
+    }
+
+    async Task<string?> Play(double minutes)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var (said, seen, saves, frames, day) = (-1, -1, 0, 0L, _session.Snapshot.Day + _session.Snapshot.Minute / 1440);
+        string? wrong = null;
+        // (What is left once everything that can go has gone: only that says whether something is kept.)
+        void Say()
+        {
+            for (var i = 0; i < 2; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
+            GD.Print($"Soak: minute {clock.Elapsed.TotalMinutes:0}, day {_session.Snapshot.Day:0} {_session.Snapshot.Minute / 60:0.0} h, {saves} saves, {frames} frames  {new MemoryProbe().Line()}");
+        }
+        _playing = true;
+        try
+        {
+            while (clock.Elapsed.TotalMinutes < minutes)
+            {
+                if ((int)clock.Elapsed.TotalMinutes > said) { said = (int)clock.Elapsed.TotalMinutes; Say(); }
+                if ((int)(clock.Elapsed.TotalSeconds / 20) > seen)
+                {
+                    seen = (int)(clock.Elapsed.TotalSeconds / 20);
+                    // (A day that stops itself, for a question or a night's end, is set going again.)
+                    _session.SetPace(Hearth.Core.Sim.Time.PACE_SCALE[^1]);
+                    var all = _session.Snapshot.Agents;
+                    _look(all.Count > 0 && all[seen % all.Count] is var one ? new Vector3((float)one.X, 0, (float)one.Z) : null);
+                    if (seen % 9 == 8)
+                    {
+                        wrong = await _session.SaveTo(Hearth.Core.Menu.SaveSlots.QUICK, "", null);
+                        if (wrong != null) return wrong;
+                        saves++;
+                    }
+                }
+                if (_session.Sim.Failure != null) return "the day stopped";
+                await Frames(1);
+                frames++;
+            }
+            Say();
+        }
+        finally { _playing = false; _look(null); }
+        var gone = _session.Snapshot.Day + _session.Snapshot.Minute / 1440 - day;
+        // (Nine minutes a second at best; much less and it did not really play.)
+        return gone < minutes * 60 * 9 / 1440 / 4 ? $"only {gone:0.0} days went by" : null;
     }
 
     /// <summary><c>cost N</c>: what the HUD costs a frame. N frames with it and N without, four times over in turn, on the same view.</summary>
@@ -699,6 +757,7 @@ public partial class PlayScript : Node
             }
             case "piece": return _session.Snapshot.Objects.Exists((o) => o.Id.StartsWith(arg, StringComparison.Ordinal)) ? null : "no such piece";
             case "saved": return _session.Slots.List().Exists((one) => one.Kind == Hearth.Core.Menu.SaveKind.Quick) ? null : "nothing is saved";
+            case "mist": return Air.VolumetricFogEnabled ? null : "there is no lit mist";
             case "upstairs": return _session.Agent(arg) is { Story: > 0 } ? null : "they are on the ground floor";
             case "hour": return _session.Snapshot.Minute >= Num(arg) * 60 ? null : $"it is {_session.Snapshot.Minute / 60:0.0}";
             case "playing": return _session.ControlledId == arg ? null : $"playing {_session.ControlledId}";

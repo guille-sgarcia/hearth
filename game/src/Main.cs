@@ -325,7 +325,21 @@ public partial class Main : Node3D
         if (opened != null) _menus.Tell(opened);
         Faults.Listen(OnFault);
         if (memEvery > 0 || _census) CallDeferred(nameof(PrintCensus));
+        GD.Print($"Binding: {Binding()}");
         GD.Print($"Sim: {_session.Snapshot.Agents.Count} agents, day {_session.Snapshot.Day}, {_session.Snapshot.Minute / 60:0.00} h, playing {_session.Controlled?.Name ?? "nobody"}");
+    }
+
+    /// <summary>
+    /// What this game has of GodotSharp. An export's is optimised, and must have been through tools/keep-alive; what the editor and
+    /// <c>godot --path game</c> load is another file, unoptimised, where nothing is let go of before a call is over.
+    /// </summary>
+    static string Binding()
+    {
+        var own = typeof(GodotObject).Assembly;
+        if (own.GetType("Godot.HearthKeptAlive") != null) return "kept alive";
+        if (System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Diagnostics.DebuggableAttribute>(own) is { IsJITOptimizerDisabled: true }) return "unoptimised";
+        GD.PushWarning("GodotSharp.dll is as it comes: this game can crash now and then. See tools/keep-alive");
+        return "raw";
     }
 
     /// <summary>Flags that change how the game runs but not what is played: with only these the title screen still opens.</summary>
@@ -336,12 +350,14 @@ public partial class Main : Node3D
     /// <summary>The world of a saved game (none named: the newest that opens), or null when there is none.</summary>
     static World? OpenSlot(Hearth.Core.Menu.SaveSlots slots, string? id, System.Action<string> say)
     {
-        foreach (var one in slots.List())
+        var all = slots.List(out var trouble);
+        if (trouble != null) say($"{trouble}.");
+        foreach (var one in all)
         {
             if (one.Damaged || (id is { Length: > 0 } && one.Id != id)) continue;
             try
             {
-                if (slots.Open(one.Id, say) is { } world) return world;
+                if (slots.Open(one, say) is { } world) return world;
             }
             catch (System.Exception error) { say($"{one.Label} could not be opened. ({error.Message})"); }
         }
@@ -746,6 +762,7 @@ public partial class Main : Node3D
         Faults.Listen(null);
         // (The day is written first, however long that takes; only then may a hung end be cut short.)
         _session?.FinishSaving();
+        GD.Print("Closed: nothing is left to save");
         WayOut.Begin();
         _session?.Dispose();
         WayOut.Settle(() => PeopleView.Idle);

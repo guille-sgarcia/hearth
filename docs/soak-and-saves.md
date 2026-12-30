@@ -21,8 +21,15 @@ plays the original and the copy on for six hours with the same choices: the two 
   autosaves (`auto-GAME-1` to `3`). The old `save.json` all games shared still opens and is never written again.
 - A save is written whole and flushed under a name of its own before anything else is touched. The bytes of the save it
   replaces are put beside it, the new one takes its place, and only then do they become `ID.previous.json` if they were sound, or
-  `ID.damaged.json` if not. So the slot always holds a whole save, and a save that fails leaves the older backup as it was. Sound means that its SHA-256 is the one on its card, or that it loads (`AppSave.WriteSave`). All of it
+  `ID.damaged.json` if not. So the slot always holds a whole save, and a save that fails leaves the older backup as it was. Sound means that its own check fits (below); for a save from before there was one, that its SHA-256 is the one on its card, or that it loads (`AppSave.WriteSave`). All of it
   happens on a worker.
+- A save carries its own check (`SaveCheck`): it begins with `"check"`, the SHA-256 of all that follows, and ends with `"checked": true`. One changed
+  digit is found, with or without the card. A save with neither is from before and opens as it did. So a save edited by hand counts as damaged,
+  unless both are taken out of it.
+- A question about a save is about the very one the player saw (`SaveSlot.Mark`: length, time and checksum). Delete, rename, load and save-over take
+  that, not a slot's name, and do nothing if another stands there by then (`SaveChangedException`); the list is then made again.
+- The list does not read a file that has the length and time its card has; damage that keeps both is found when it is opened. It is made off the
+  drawing thread. A folder that cannot be listed is said on the title screen, and the game goes on.
 - Not to be read is not damaged. A file another program holds (a virus scanner, a cloud folder) is tried again for some two seconds;
   then the save fails, says so and has moved nothing. The list shows such a slot from its card.
 - A damaged save opens as the one before it, with a word to the player. Opening moves nothing.

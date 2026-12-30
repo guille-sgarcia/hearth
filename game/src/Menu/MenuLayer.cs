@@ -141,6 +141,7 @@ public sealed partial class MenuLayer : CanvasLayer
     public void OpenTitle()
     {
         title = true;
+        Look();
         Begin(TitleChoices);
     }
 
@@ -148,6 +149,7 @@ public sealed partial class MenuLayer : CanvasLayer
     public void OpenPause(string open = "")
     {
         title = false;
+        Look();
         Begin(PauseChoices);
         if (open.Length > 0) Open(open);
     }
@@ -192,6 +194,7 @@ public sealed partial class MenuLayer : CanvasLayer
         page = parts[0];
         status.Text = "";
         capturing = null;
+        fillSaves = null;
         Clear(tabs);
         Clear(body);
         Clear(sheetFoot);
@@ -224,6 +227,7 @@ public sealed partial class MenuLayer : CanvasLayer
         var was = page;
         page = "";
         capturing = null;
+        fillSaves = null;
         HudParts.Show(sheet, false, new Vector2(0, sheet.Size.Y / 2));
         foreach (var button in choices.GetChildren().OfType<BaseButton>()) button.SetPressedNoSignal(false);
         if (KeyboardNav) (choices.GetChildren().OfType<Control>().FirstOrDefault((c) => c.GetMeta("page", "").AsString() == was) ?? FirstFocus(choices))?.GrabFocus();
@@ -242,7 +246,7 @@ public sealed partial class MenuLayer : CanvasLayer
     }
 
     /// <summary>Run something that takes a moment; the menu waits, and says what went wrong.</summary>
-    async void Do(string doing, Func<System.Threading.Tasks.Task<string?>> work, Action? done = null)
+    async void Do(string doing, Func<System.Threading.Tasks.Task<string?>> work, Action? done = null, Action? failed = null)
     {
         if (busy) return;
         busy = true;
@@ -252,6 +256,7 @@ public sealed partial class MenuLayer : CanvasLayer
         catch (Exception error) { wrong = error.Message; }
         busy = false;
         if (!IsInstanceValid(this) || !IsInsideTree()) return;
+        if (wrong != null) failed?.Invoke();
         if (wrong == null) { Say(""); done?.Invoke(); }
         else if (page.Length > 0) Say(wrong);
         else Ask("That did not work", wrong, ("Close", null));
@@ -448,13 +453,13 @@ public sealed partial class MenuLayer : CanvasLayer
     }
 
     /// <summary>A picture kept in a file, or null when it is not there or does not read.</summary>
-    static Texture2D? Picture(string? path)
+    static Image? Picture(string? path)
     {
         if (path == null) return null;
         try
         {
             var image = new Image();
-            return image.LoadPngFromBuffer(System.IO.File.ReadAllBytes(path)) == Error.Ok && !image.IsEmpty() ? ImageTexture.CreateFromImage(image) : null;
+            return image.LoadPngFromBuffer(System.IO.File.ReadAllBytes(path)) == Error.Ok && !image.IsEmpty() ? image : null;
         }
         catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException) { return null; }
     }

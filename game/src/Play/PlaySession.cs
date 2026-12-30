@@ -93,10 +93,12 @@ public sealed class PlaySession : IHudSession, IDisposable
         if (!fresh)
         {
             var slots = new SaveSlots(saveDirectory);
-            foreach (var slot in slots.List())
+            var all = slots.List(out var trouble);
+            if (trouble != null) say?.Invoke($"{trouble}. This is a new game.");
+            foreach (var slot in all)
             {
                 if (slot.Kind != SaveKind.Quick) continue;
-                try { if (slots.Open(slot.Id, say) is { } saved) return saved; }
+                try { if (slots.Open(slot, say) is { } saved) return saved; }
                 catch (Exception error) { say?.Invoke($"Your quick save could not be opened, so this is a new game. It is left where it is. ({error.Message})"); }
             }
         }
@@ -358,17 +360,18 @@ public sealed class PlaySession : IHudSession, IDisposable
     public SaveDesk Saves { get; }
 
     /// <summary>Write the day into a slot, with its name and picture: <see cref="SaveDesk.NEW"/> is a new one, <see cref="SaveSlots.QUICK"/> this game's quick save. Null once it is on the disk, else what went wrong.</summary>
-    public Task<string?> SaveTo(string id, string title, byte[]? picture) => Keep(id, title, picture);
+    /// <param name="over">The save the player was shown in that slot and chose to write over.</param>
+    public Task<string?> SaveTo(string id, string title, byte[]? picture, SaveSlot? over = null) => Keep(id, title, picture, over);
 
     /// <summary>Write the day into this game's own next autosave.</summary>
     public Task<string?> Autosave(byte[]? picture) => Keep(null, "", picture);
 
-    Task<string?> Keep(string? id, string title, byte[]? picture)
+    Task<string?> Keep(string? id, string title, byte[]? picture, SaveSlot? over = null)
     {
         // (A day that broke half way through a step must not take the good save's place.)
         if (Sim.Failure != null) return Task.FromResult<string?>("the day has stopped. Load your last save to go on");
         var day = Sim.Ask((world) => new SaveDesk.Day(SaveSlots.GameOf(world), SaveFormat.SaveWorld(world, DateTime.UtcNow.ToString("o")), SaveSlots.Describe(world)));
-        return Saves.Keep(day, id, title, picture);
+        return Saves.Keep(day, id, title, picture, over);
     }
 
     /// <summary>What is being written is on the disk; false when that takes too long to stand and wait for.</summary>
@@ -378,13 +381,13 @@ public sealed class PlaySession : IHudSession, IDisposable
         return await Task.WhenAny(writing, Task.Delay(15000)) == writing;
     }
 
-    /// <summary>Open a saved game and put it in. Null when it is in, else what went wrong.</summary>
-    public async Task<string?> OpenSlot(string id, Action<string>? say = null)
+    /// <summary>Open the saved game the player was shown and put it in. Null when it is in, else what went wrong.</summary>
+    public async Task<string?> OpenSlot(SaveSlot slot, Action<string>? say = null)
     {
         try
         {
             if (!await Written()) return "a save is still being written. Try again in a moment";
-            var world = await Task.Run(() => Slots.Open(id, say ?? Say));
+            var world = await Task.Run(() => Slots.Open(slot, say ?? Say));
             if (world == null) return "That saved day is not there any more.";
             await Replace(world);
             return null;
@@ -415,7 +418,7 @@ public sealed class PlaySession : IHudSession, IDisposable
             var (slot, other) = await Task.Run(() => (Slots.QuickFor(game, out var strange), strange));
             if (slot == null) { Say("This game has no quick save yet"); return; }
             if (other && !(OtherGame != null && await OtherGame(slot))) { Say("This game has no quick save yet. Other games are in the menu, under Load game"); return; }
-            Say(await OpenSlot(slot.Id) is { } wrong ? $"Could not load: {wrong}" : "Loaded");
+            Say(await OpenSlot(slot) is { } wrong ? $"Could not load: {wrong}" : "Loaded");
         }
         catch (Exception error)
         {

@@ -20,8 +20,8 @@ public enum Parting
 /// </summary>
 public sealed class SaveDesk
 {
-    /// <summary>What there is to save: the game's name, the save's text and its card.</summary>
-    public readonly record struct Day(string Game, string Text, SaveCard Card);
+    /// <summary>What there is to save: the game's name, the save's text and its card; and the save the player chose to write it over.</summary>
+    public readonly record struct Day(string Game, string Text, SaveCard Card, SaveSlot? Over = null);
 
     readonly Action<string?, Day, byte[]?> write;
     /// <summary>Done when the player gives up the saves asked for so far; a later one is waited for again.</summary>
@@ -32,7 +32,7 @@ public sealed class SaveDesk
     {
         if (id == null) slots.WriteAuto(day.Game, day.Text, day.Card, picture);
         else if (id == NEW) slots.WriteNew(day.Text, day.Card, picture);
-        else slots.Write(id == SaveSlots.QUICK ? SaveSlots.QuickOf(day.Game) : id, day.Text, day.Card, picture);
+        else slots.Write(id == SaveSlots.QUICK ? SaveSlots.QuickOf(day.Game) : id, day.Text, day.Card, picture, day.Over);
     }) { }
 
     /// <param name="write">Puts a day on the disk; throws when it could not.</param>
@@ -47,22 +47,23 @@ public sealed class SaveDesk
     public Task Idle => last;
 
     /// <summary>Write a day into a slot once those before it are written. Null when it is on the disk, else what went wrong.</summary>
-    public Task<string?> Keep(Task<Day> day, string? id, string title, byte[]? picture)
+    /// <param name="over">The save the player saw in that slot and chose to write over; nothing is written when another is there by then.</param>
+    public Task<string?> Keep(Task<Day> day, string? id, string title, byte[]? picture, SaveSlot? over = null)
     {
-        var work = After(last, day, id, title, picture);
+        var work = After(last, day, id, title, picture, over);
         last = work;
         if (abandoned.Task.IsCompleted) abandoned = new(TaskCreationOptions.RunContinuationsAsynchronously);
         return work;
     }
 
-    async Task<string?> After(Task before, Task<Day> asked, string? id, string title, byte[]? picture)
+    async Task<string?> After(Task before, Task<Day> asked, string? id, string title, byte[]? picture, SaveSlot? over)
     {
         try
         {
             // (Nothing here waits for the thread that draws, so that one can wait for this: Finish.)
             await before.ConfigureAwait(false);
             var day = await asked.ConfigureAwait(false);
-            await Task.Run(() => write(id, day with { Card = day.Card with { Title = title } }, picture)).ConfigureAwait(false);
+            await Task.Run(() => write(id, day with { Card = day.Card with { Title = title }, Over = over }, picture)).ConfigureAwait(false);
             return null;
         }
         catch (Exception error)

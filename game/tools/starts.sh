@@ -28,6 +28,7 @@ ended() { # name, seconds, command...: run it, never longer than that
 
 ended new 300 "$@" --headless --log-file "$(own "$logs/new.log")" -- --new "--script=$(own "$here/scripts/starts.txt")"
 grep -hqE '^Script: [0-9]+ passed, 0 failed' "$logs/new.out" "$logs/new.log" || { echo "The script did not get to its end"; exit 1; }
+grep -hqE '^Binding: (kept alive|unoptimised)' "$logs/new.out" "$logs/new.log" || { echo "GodotSharp.dll is as it comes"; exit 1; }
 # The nine who live on the lane come ready-cut with the game. (Passers-by, pool-0 and on, are made on the machine.)
 people="$(cat "$logs/new.out" "$logs/new.log" | grep -aE '^People: [a-z0-9_-]+ (came with the game|kept from before|cut here)' | grep -v '^People: pool-' | sed 's/:[^:]*$//; s/ms.*//' | sort -u || true)"
 ! grep -q 'cut here' <<< "$people" || { echo "A resident was cut anew: the figures that come with the game were not found or not taken"; exit 1; }

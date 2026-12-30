@@ -1,0 +1,19 @@
+name: ship-tmp
+on:
+  push:
+    branches: [swarm/ship]
+permissions:
+  contents: read
+jobs:
+  saves:
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-latest, macos-26, ubuntu-latest] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: dotnet build game/Hearth.csproj --nologo -clp:ErrorsOnly
+      - run: dotnet test game/tests -c Release --nologo --filter "FullyQualifiedName~Menu.Save|FullyQualifiedName~SaveDamage|FullyQualifiedName~SaveTests|FullyQualifiedName~MistTests" --logger "console;verbosity=detailed"

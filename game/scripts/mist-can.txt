@@ -1,0 +1,10 @@
+# The other half of mist.txt, on a card that can: --new --picture=high --script=scripts/mist-can.txt
+expect mist
+picture low
+expect not mist
+picture medium
+expect mist
+recipe fog=0
+expect not mist
+recipe preset=high
+expect mist

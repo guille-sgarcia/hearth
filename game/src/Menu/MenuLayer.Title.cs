@@ -26,14 +26,16 @@ public sealed partial class MenuLayer
     {
         Clear(choices);
         Heading("GameTitle", "Hearth", "A life on Cinder Lane");
-        var saves = host.Slots.List();
-        var newest = saves.FirstOrDefault((slot) => !slot.Damaged);
-        if (newest != null) choices.AddChild(Choice("Continue", "play", $"{Who(newest.Card)}\n{When(newest.Card)}", () => Do("Opening the day…", () => host.Load(newest.Id)), first: true));
+        var newest = shelf?.Slots.FirstOrDefault((slot) => !slot.Damaged);
+        if (newest != null) choices.AddChild(Choice("Continue", "play", $"{Who(newest.Card)}\n{When(newest.Card)}", () => Do("Opening the day…", () => host.Load(newest), failed: Refresh), first: true));
+        else if (shelf == null) choices.AddChild(Text("NoteLabel", LOOKING));
         choices.AddChild(Choice("New game", "house-line", newest == null ? "Choose a household, or make one your own" : "", () => Toggle("new"), "new", first: false));
-        if (saves.Count > 0) choices.AddChild(Choice("Load game", "folder-open", "", () => Toggle("load"), "load"));
+        if (shelf is { Slots.Count: > 0 }) choices.AddChild(Choice("Load game", "folder-open", "", () => Toggle("load"), "load"));
         choices.AddChild(Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings"));
         choices.AddChild(Choice("Quit", "sign-out", "", () => Leave(true)));
         if (host.News is { } news) choices.AddChild(Text("RentNote", news, wrap: true));
+        // (As the game started it was said already.)
+        if (shelf?.Trouble is { } trouble && host.News?.Contains(trouble) != true) choices.AddChild(Text("RentNote", $"{trouble}.", wrap: true));
         choices.AddChild(Text("NoteLabel", AppVersion.Line));
     }
 
@@ -44,7 +46,7 @@ public sealed partial class MenuLayer
         Heading("PauseTitle", "Paused", day != null ? $"{Who(day)}\n{When(day)}" : "");
         choices.AddChild(Choice("Go on", "play", "", () => host.Resume(), first: true));
         choices.AddChild(Choice("Save game", "floppy-disk", "", () => Toggle("save"), "save"));
-        if (host.Slots.List().Count > 0) choices.AddChild(Choice("Load game", "folder-open", "", () => Toggle("load"), "load"));
+        if (shelf is not { Slots.Count: 0, Trouble: null }) choices.AddChild(Choice("Load game", "folder-open", "", () => Toggle("load"), "load"));
         choices.AddChild(Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings"));
         choices.AddChild(new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore });
         choices.AddChild(Choice("Title screen", "door-open", "", () => Leave(false)));

@@ -183,19 +183,19 @@ public sealed partial class GameMenus : Node, IMenuHost
 
     // ---- The menu's asks (IMenuHost)
 
-    public async Task<string?> Load(string id)
+    public async Task<string?> Load(SaveSlot slot)
     {
         // (What it has to say, an older save opened for a damaged one, waits for the HUD to be there.)
         var said = new List<string>();
-        if (await Session.OpenSlot(id, said.Add) is { } wrong) return wrong;
+        if (await Session.OpenSlot(slot, said.Add) is { } wrong) return wrong;
         Enter();
         foreach (var line in said) Session.Say(line);
         return null;
     }
 
-    public async Task<string?> Save(string id, string title)
+    public async Task<string?> Save(string id, string title, SaveSlot? over = null)
     {
-        var wrong = await Session.SaveTo(id, title, picture);
+        var wrong = await Session.SaveTo(id, title, picture, over);
         if (wrong == null) clock.Restart();
         return wrong;
     }
