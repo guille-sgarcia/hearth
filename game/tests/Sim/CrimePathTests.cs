@@ -203,7 +203,7 @@ public class CrimePathTests
             Assert.Null(PlotCards.Do(world, me, step, way));
             Assert.True(PlotCards.Of(world, me)!.Doing);
             Play(world, 0.2, () => PlotCards.Of(world, me)?.Doing != true);
-            Assert.True(Plots.Done(Plots.PlanOf(world, DOER)!, step), step);
+            Assert.True(Plots.PlanOf(world, DOER) is { } now && Plots.Done(now, step), $"{step} {me.X:0.0},{me.Z:0.0} {me.Action?.Type} {System.Text.Json.JsonSerializer.Serialize(world.Life.Crime.Plans.Last())}");
             Assert.NotNull(PlotCards.Do(world, me, "alibi"));
         }
         card = PlotCards.Of(world, me)!;
