@@ -85,13 +85,13 @@ public partial class Figure
     void Fetch()
     {
         if (_nearLoad is not null || NearLost || _nearPath is not { } path) return;
-        _nearLoad = Task.Run(() =>
+        _nearLoad = Beside.Run(Task.Run(() =>
         {
             Quiet.Here();
             OneAtATime.Wait();
             try { return Closing ? null : FigureCache.TakeNear(path); }
             finally { OneAtATime.Release(); }
-        });
+        }));
     }
 
     void Lay(Task<ArrayMesh?[]?> read)

@@ -48,7 +48,7 @@ public static class SurfaceMaps
     /// <summary>Draw them on a worker, once, ahead of the first figure's wanting them.</summary>
     public static void Warm()
     {
-        if (System.Threading.Interlocked.Exchange(ref _warmed, 1) == 0) Task.Run(() => { _ = Skin; _ = Weaves; _ = Strands; _ = Iris; });
+        if (System.Threading.Interlocked.Exchange(ref _warmed, 1) == 0) Beside.Run(Task.Run(() => { _ = Skin; _ = Weaves; _ = Strands; _ = Iris; }));
     }
 
     /// <summary>What they take on the card together, in bytes.</summary>

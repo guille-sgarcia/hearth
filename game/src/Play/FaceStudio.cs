@@ -153,7 +153,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             _job = next;
             _since = Godot.Time.GetTicksMsec();
             var look = LookBridge.ToDrawn(next.Of.Look, next.Id, next.Of.Stage);
-            _cut = Task.Run(() =>
+            _cut = Beside.Run(Task.Run(() =>
             {
                 using var cached = FigureCache.Open();
                 using (MeshSource.Packing())
@@ -161,7 +161,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
                     var made = Person.Build(look);
                     return (made, new FaceSpots(made.Figure.Person).Chin);
                 }
-            });
+            }));
             return;
         }
         var clock = System.Diagnostics.Stopwatch.StartNew();

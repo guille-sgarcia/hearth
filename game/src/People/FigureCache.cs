@@ -166,7 +166,7 @@ public static class FigureCache
             }
             cut.NearPath = near;
             lock (Folder)
-                _writing = _writing.ContinueWith(_ =>
+                _writing = Beside.Run(_writing.ContinueWith(_ =>
                 {
                     foreach (var (to, what) in new[] { (near, full), (path, bytes) })
                     {
@@ -175,7 +175,7 @@ public static class FigureCache
                         File.Move(temp, to, true);
                     }
                     Trim();
-                }).ContinueWith(t => { if (t.Exception != null) GD.Print($"Figures: not kept ({t.Exception.InnerException?.Message})"); });
+                }).ContinueWith(t => { if (t.Exception != null) GD.Print($"Figures: not kept ({t.Exception.InnerException?.Message})"); }));
         }
         catch (Exception error)
         {

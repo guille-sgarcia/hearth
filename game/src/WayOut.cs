@@ -13,7 +13,9 @@ namespace Hearth;
 /// </summary>
 public static class WayOut
 {
-    static bool _closing;
+    static volatile bool _closing;
+    /// <summary>The game is closing: work not begun yet is nobody's.</summary>
+    public static bool Closing => _closing;
 
     /// <summary>From here on nothing new is begun, and a hung end is cut short.</summary>
     public static void Begin()
@@ -23,18 +25,19 @@ public static class WayOut
         if (OS.IsStdOutVerbose()) GD.Print("Way out");
         People.Figure.Closing = true;
         var pid = OS.GetProcessId();
-        new Thread(() => { Thread.Sleep(12000); OS.Kill(pid); }) { IsBackground = true, Name = "Hearth way out" }.Start();
+        new Thread(() => { Thread.Sleep(20000); OS.Kill(pid); }) { IsBackground = true, Name = "Hearth way out" }.Start();
     }
 
-    /// <summary>Answer the other threads until this is done, two seconds at the most.</summary>
+    /// <summary>Answer the other threads until this is done and all the work beside is, eight seconds at the most.</summary>
     public static void Settle(Func<bool> done)
     {
         var clock = Stopwatch.StartNew();
-        while (!done() && clock.ElapsedMilliseconds < 2000)
+        while (!(done() && Beside.Resting) && clock.ElapsedMilliseconds < 8000)
         {
             RenderingServer.ForceSync();
             Thread.Sleep(2);
         }
+        if (!(done() && Beside.Resting)) GD.Print("Way out: something was still being made");
     }
 
     /// <summary>The textures all surfaces share are kept by the code, not by the scene: hand them back before the renderer counts what is left.</summary>

@@ -59,7 +59,7 @@ public sealed class LiveShape
         foreach (var mi in followers) if (mi.Mesh is ArrayMesh m && m.GetSurfaceCount() > 0) meshes.Add(new Source(mi, m, false, MeshSource.Of(m), MeshSource.PackedOf(m)));
         var binding = fig.LiveBinding();
         LiveShape? self = null;
-        var task = Task.Run(() =>
+        var task = Beside.Run(Task.Run(() =>
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             double tBind = 0;
@@ -163,7 +163,7 @@ public sealed class LiveShape
                 }
                 return copy;
             }
-        });
+        }));
         self = new LiveShape(key, at, task);
         return self;
     }
@@ -186,7 +186,7 @@ public sealed class LiveShape
         var verts = new List<(ArrayMesh, Godot.Collections.Array)>();
         foreach (var mi in followers)
             if (mi.Mesh is ArrayMesh m && MeshSource.Of(m) is { } kept) verts.Add((m, kept.Arrays));
-        return Task.Run(() =>
+        return Beside.Run(Task.Run(() =>
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var output = new Dictionary<ArrayMesh, int[]>(ReferenceEqualityComparer.Instance);
@@ -201,7 +201,7 @@ public sealed class LiveShape
             }
             LastBind = $"{points} points bound in {clock.Elapsed.TotalMilliseconds:0} ms";
             return output;
-        });
+        }));
     }
 
     /// <summary>The two blend weights (toward 0, toward 1) for a value of the key.</summary>

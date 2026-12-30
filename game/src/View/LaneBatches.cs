@@ -264,12 +264,13 @@ public sealed partial class LaneBatches : Node3D
             }
         }
         People.Quiet.Pool();
-        Task.Run(() =>
+        Beside.Run(Task.Run(() =>
         {
+            if (WayOut.Closing) return;
             try { Merge(batch, pieces); }
             catch (Exception error) { GD.PushWarning($"Lane batch {batch.Name}: {error.Message}"); batch.Nodes.Clear(); }
             lock (_lock) _finished.Enqueue(batch);
-        });
+        }));
     }
 
     readonly Dictionary<Batch, (List<(ImporterMesh Mesh, bool Glass)> Drawn, ImporterMesh? Shadow)> _made = new();

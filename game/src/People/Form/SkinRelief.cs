@@ -64,7 +64,7 @@ vec2 relief_at(vec2 uv) {
     /// <summary>Start working the maps out, or reading them back (a second or two of the workers' time, the first run only).</summary>
     public static void Begin()
     {
-        lock (_lock) _making ??= Task.Run(Make);
+        lock (_lock) _making ??= Beside.Run(Task.Run(Make));
     }
 
     /// <summary>The file they are kept in, for as long as the code that makes them and the body they are made on are the same.</summary>

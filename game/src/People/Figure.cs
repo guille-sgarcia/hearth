@@ -262,7 +262,7 @@ public partial class Figure : Node3D
             Look = look, Human = Person.Human, Gain = Person.Gain, Lift = Person.Lift, Plan = Person.Plan, Major = Person.Major,
             EyeL = Person.EyeL, EyeR = Person.EyeR, EyeRadius = Person.EyeRadius,
         };
-        _facePaint = System.Threading.Tasks.Task.Run(() => FacePaint.Paint(shaped));
+        _facePaint = Beside.Run(System.Threading.Tasks.Task.Run(() => FacePaint.Paint(shaped)));
     }
 
     /// <summary>Lay a finished face repaint on the skin (main thread; the newest wins).</summary>

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Does an exported build end well every time? game/tools/quits.sh TIMES PROGRAM [its first arguments...]
+# Saves and quits TIMES times: in turn a new game that ends as a script does, and its save opened and closed by the window's
+# button, soon after the start, while plants and people are still being made. Fails on any exit code but 0, on a step that failed, and when
+# the next start would say that the game stopped without closing.
+set -uo pipefail
+times="${1:?how often}"; shift
+logs="$(mktemp -d)"
+bad=0
+kept() { for at in "$HOME/Library/Application Support" "${XDG_DATA_HOME:-$HOME/.local/share}" "${APPDATA:-}"; do
+  [ -z "$at" ] || [ ! -d "$at" ] || find "$at" -name 'running*.txt' -path '*earth*' 2> /dev/null; done; }
+for n in $(seq "$times"); do
+  # (A little later each time, so that it ends in the middle of different work.)
+  wait=$((n * 7 % 60 + 1))
+  if [ $((n % 2)) = 1 ]; then how=(--new "--script=given purse $((n + 70));wait $wait;key F5;expect saved")
+  else how=(--load "--script=wait $wait;key F5;close;wait 6000"); fi
+  code=0; began=$SECONDS
+  "$@" --headless -- --watch "${how[@]}" > "$logs/$n" 2>&1 & pid=$!
+  ( sleep 120; kill -9 "$pid" ) > /dev/null 2>&1 & guard=$!
+  wait "$pid" 2> /dev/null || code=$?
+  kill "$guard" 2> /dev/null; wait "$guard" 2> /dev/null
+  marks="$(kept)"
+  if [ "$code" != 0 ] || [ -n "$marks" ] || grep -q '^FAIL' "$logs/$n"; then
+    bad=$((bad + 1))
+    echo "$n (${how[0]}, $wait frames): exit $code after $((SECONDS - began)) s${marks:+, left $marks}"
+    grep -nE '^FAIL|Fatal|Exception|^ +at |handle_crash|Thread object|Way out' "$logs/$n" | head -40
+    [ -z "$marks" ] || printf '%s\n' "$marks" | while IFS= read -r one; do rm -f "$one"; done
+  fi
+done
+echo "Ended badly: $bad of $times"
+[ "$bad" = 0 ]
