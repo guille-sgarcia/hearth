@@ -153,6 +153,9 @@ public class PunctualTests
         Assert.Same(promise, Decisions.ErrandsFirst(w, a, levels, options, promise));
         other.X = a.X + 5;
         Assert.Same(company, Decisions.ErrandsFirst(w, a, levels, options, company));
+        other.X = a.X + 45;
+        a.Needs.Social = 20;
+        Assert.Same(company, Decisions.ErrandsFirst(w, a, levels, options, company));
     }
 
     [Fact]

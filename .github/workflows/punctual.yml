@@ -1,0 +1,92 @@
+name: punctual
+on:
+  push:
+    branches: [swarm/punctual]
+    paths: [.github/workflows/punctual.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  journeys:
+    strategy:
+      fail-fast: false
+      matrix:
+        person: [mira, jonah, adele, ren, nia, soren, maren, tess, hugo]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: dotnet build game/tools/punctual -c Release
+      - run: |
+          printf "%s\n" {1..10}-${{ matrix.person }}-{lane,cottage,hut} {101..110}-${{ matrix.person }}-lane | xargs -P4 -n 3 dotnet game/tools/punctual/bin/Release/net8.0/punctual.dll data
+          if [ "${{ matrix.person }}" = mira ]; then
+            dotnet game/tools/punctual/bin/Release/net8.0/punctual.dll data 3-mira-week 19-mira-week
+            grep -E 'let go of|ash-desk|ash-grill' data/*week.stalls || true
+          fi
+      - uses: actions/upload-artifact@v4
+        with: { name: "trips-${{ matrix.person }}", path: data, retention-days: 2 }
+  report:
+    needs: journeys
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: data, pattern: "trips-*", merge-multiple: true }
+      - run: |
+          cat data/{1,4,8,10}-adele-lane.check data/{3,6}-tess-lane.check data/8-jonah-lane.check data/4-ren-hut.check
+          awk '!/week/{n++; net+=$6; if ($2*$3*$4==0) {print; zeros++}} END {print n,"runs",net,"net uses",zeros+0,"zeros"}' data/*.check
+          grep -E 'let go of' data/*-week.stalls || true
+          python game/tools/punctual/report.py data | tee report.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: results, path: report.txt, retention-days: 2 }
+
+  mornings:
+    needs: journeys
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: data, pattern: "trips-*", merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with:
+          path: reference
+          pattern: "trips-*"
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: '52799989890'
+      - run: |
+          PYTHONPATH=game/tools/punctual python - reference data <<'PYTHON'
+          import csv, sys
+          from pathlib import Path
+          from collections import Counter
+          from report import kind
+          for folder in sys.argv[1:]:
+              trips=Counter()
+              n=0
+              for p in Path(folder).glob('*.tsv'):
+                  if 'week' in p.stem or int(p.stem.split('-')[0])>10: continue
+                  n+=1
+                  for r in csv.DictReader(open(p),delimiter='\t'):
+                      start,end=float(r['start']),float(r['end'])
+                      day=int((start-660)//1440)+1
+                      lo,hi=day*1440+240,day*1440+660
+                      duration=max(0,min(end,hi)-max(start,lo))
+                      if not duration:continue
+                      role=r['role']
+                      trips[role,'all']+=duration
+                      if r['action']=='go':
+                          trips[role,'walk']+=duration
+                          trips[role,kind(r)]+=duration
+                      elif r['action']=='ride':
+                          trips[role,'ride']+=duration
+                          if float(r['left'])>5 and r['after']!='end':
+                              trips[role,'early exits']+=1
+                      elif r['action']=='shift':trips[role,'shift']+=duration
+                      elif r['action']=='linger' and r['target']:trips[role,'wait']+=duration
+              print(folder,n)
+              for role in ['player','resident']:
+                  days=trips[role,'all']/420
+                  print(role,*(f'{k}={trips[role,k]/days:.2f}' for k in ['walk','ride','commute','talk','visit','sit','shift','wait']), 'early exits',trips[role,'early exits'])
+          PYTHON
