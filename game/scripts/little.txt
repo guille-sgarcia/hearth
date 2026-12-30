@@ -1,0 +1,29 @@
+# godot --path game -- --script=game/scripts/little.txt --new --day=7 --hour=11 --picture=low --max-people=2 --faces=mira,soren --passers=off
+# A small one about the room: on their feet, down on the floor, and up on a parent's arm when comforted.
+given couple mira soren
+given child mira soren 2.4 theo boy
+given child mira soren 7 pia girl
+given at soren 30,-6
+given still soren
+given at mira 10.2,5.4
+given still mira
+given at pia 9.2,5.6
+given still pia
+see 11,6,2.6,0.45,4
+wait 200
+shot little-1.png
+wait 200
+shot little-2.png
+wait 200
+shot little-3.png
+wait 200
+shot little-4.png
+wait 200
+shot little-5.png
+given hungry theo
+wait 300
+shot little-cry.png
+given use mira ash-cot baby-comfort
+expect touch mira pick up
+wait 260
+shot little-arm.png

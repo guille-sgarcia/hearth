@@ -26,7 +26,7 @@ public static class Touches
     /// <summary>May these two do this at all?</summary>
     public static bool Allows(World world, Agent a, Agent b, string kind)
     {
-        if (IsRomantic(kind)) return Grown.Fits(Aging.YearsOf(a), Aging.YearsOf(b)) && Grown.Is(a) && Grown.Is(b) && !Grown.SawGrowUp(world, a.Id, b.Id) && !SocialModel.IsKin(world, a.Id, b.Id);
+        if (IsRomantic(kind)) return LifeStages.RomanceFits(world, a, b);
         if (kind == SHOVE) return Grown.Is(a) == Grown.Is(b);
         if (kind == PICK_UP) return Grown.Is(a) && Aging.YearsOf(b) < 8;
         return true;
@@ -60,8 +60,9 @@ public static class Touches
     {
         var tone = group.Tone;
         var now = Life.Now(world);
-        // A kiss just had (both the first and the later ones are staged as a scene).
-        var scene = world.Life?.Scenes?.LastOrDefault((s) => s.Kind is "kiss" or "row" or "breakup" && (s.A == a.Id && s.B == b.Id || s.A == b.Id && s.B == a.Id) && now - s.At < 12);
+        // A kiss just had (both the first and the later ones are staged as a scene). It is theirs as long as this talk lasts:
+        // whoever offered it from across the room has still to get there.
+        var scene = world.Life?.Scenes?.LastOrDefault((s) => s.Kind is "kiss" or "row" or "breakup" && (s.A == a.Id && s.B == b.Id || s.A == b.Id && s.B == a.Id) && now - s.At < (s.Kind == "kiss" ? 45 : 12));
         if (scene is { Kind: "kiss" } && tone is not ("fight" or "breakup")) return (KISS, scene.At, scene.A == a.Id ? a : b);
         var fond = Math.Min(Feels(world, a, b)?.Friendship ?? 0, Feels(world, b, a)?.Friendship ?? 0);
         var kin = SocialModel.IsKin(world, a.Id, b.Id);
