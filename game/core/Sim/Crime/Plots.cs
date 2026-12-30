@@ -190,6 +190,12 @@ public static class Plots
         return null;
     }
 
+    /// <summary>The player's person walks in real time whatever the pace of the day: as long as they are on their way, it is not too late.</summary>
+    internal static void OnFoot(Agent who, PlanErrand errand, double now)
+    {
+        if (who.Role == "player" && errand.Sent > 0 && now - errand.Sent < 900 && Channels.RunningActivities(who).Exists((action) => action.Type == "go")) errand.Until = Math.Max(errand.Until, now + 60);
+    }
+
     static bool There(Agent who, PlanErrand errand) =>
         Math.Abs((who.Story ?? 0) - errand.Story) < 0.5 && Math.Abs(who.X - errand.X) + Math.Abs(who.Z - errand.Z) < 2.6 && Channels.LiveTalk(who) == null;
 
@@ -245,6 +251,7 @@ public static class Plots
             if (plan.State == "moment") { Deed.Moment(world, plan, who, target, now); continue; }
             if (plan.State == "ready") { Deed.Hour(world, plan, who, target, now); continue; }
             if (plan.Errand is not { } errand) continue;
+            OnFoot(who, errand, now);
             if (now > errand.Until) { Wrong(world, plan, who, now); continue; }
             if (!There(who, errand)) { Go(world, plan, who, errand, now); continue; }
             errand.Stood += 1;

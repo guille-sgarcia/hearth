@@ -41,6 +41,7 @@ static class Deed
             plan.Seen.Clear();
         }
         var errand = plan.Errand;
+        Plots.OnFoot(who, errand, now);
         if (now > errand.Until)
         {
             Later(world, plan, way, now);
