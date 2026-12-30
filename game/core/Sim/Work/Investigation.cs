@@ -18,6 +18,40 @@ public sealed class PoliceOrder : JsObject
 
 public static class Investigation
 {
+    // A half-hour decision on duty. Pick from the public board only, using the
+    // same eligibility, travel, delays and evidence checks as a played officer.
+    internal static bool Decide(World w, Agent a)
+    {
+        if (w.Life?.Crime == null || a.Action is not { Type: "shift", WorkplaceId: Station.Id } shift) return false;
+        if (shift.PoliceOrder != null || shift.Waypoints != null) return true;
+        if (!Careers.HasPoliceRank(w, a, PoliceDuty.Calls)) return false;
+        var detective = Careers.HasPoliceRank(w, a, PoliceDuty.SearchScene);
+        foreach (var file in Crime.Files(w))
+        {
+            if (file.State != "open" || file.Lead != null && file.Lead != a.Id && file.Lead != Crime.TOWN ||
+                Crime.MayLead(w, file.Id, a.Id) != null) continue;
+            bool Try(string task, string target = "", string topic = "saw") =>
+                Start(w, a, file.Id, task, target, topic) == null;
+            if (detective)
+            {
+                if (file.Lead != a.Id && Try("answer")) return true;
+                foreach (var clue in file.Clues)
+                    if (clue.NeedsLab && Try("lab", clue.Id)) return true;
+                foreach (var clue in file.Clues)
+                    if (clue.Points is { } who && who != a.Id && who != file.Victim &&
+                        !file.Suspects.Any(s => s.Who == who) && Try("name", who)) return true;
+                foreach (var suspect in file.Suspects.OrderByDescending(s => s.Weight.Total))
+                    if (suspect.State == "named" && suspect.Weight.MayArrest && Try("arrest", suspect.Who)) return true;
+                foreach (var spot in Detecting.Spots(w, file.Id))
+                    if (spot.Done < 1 && Try("search", spot.Id)) return true;
+            }
+            foreach (var witness in w.Agents)
+                if (witness != a && Grown.Is(witness) && !file.Statements.Any(s => s.Who == witness.Id) &&
+                    Try("statement", witness.Id)) return true;
+        }
+        return false;
+    }
+
     static PoliceDuty? Required(string task) => task switch
     {
         "answer" => PoliceDuty.Calls, "statement" => PoliceDuty.Statements,

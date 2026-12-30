@@ -530,7 +530,7 @@ public static partial class Careers
         var book = Book(world, agent);
         if (agent.Role != "player")
         {
-            if (job.CareerId == Police && minute is >= 600 and < 630)
+            if (job.CareerId == Police && minute is >= 480 and < 960 && !Investigation.Decide(world, agent) && minute is >= 600 and < 630)
                 PoliceDay.Choose(world, agent, world.Life?.Police?.Priority == "desk" ? PoliceDuty.LostProperty : PoliceDuty.Patrol);
             if (book.At == null) book.Way = OwnWay(agent);
             return;
