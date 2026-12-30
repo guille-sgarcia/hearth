@@ -466,7 +466,8 @@ public static class SocialModel
     public static void PlaceGroup(World world, Conversation group, Point2? center = null)
     {
         // If the subject walks up mid-sentence, the gossip stops there.
-        if (group.Chat is { Topic: "gossip", About: { } about } && group.MemberIds.Contains(about)) group.Chat = null;
+        if (Rhythm.On(world) && group.Chat is { Topic: "gossip", About: { } about } &&
+            group.MemberIds.Contains(about)) group.Chat = null;
         var people = Members(world, group);
         var seated = people.Where((agent) => PostureOf(agent) == "sit" || PostureOf(agent) == "eat").ToList();
         var basis = seated.Count > 0 ? seated : people;
