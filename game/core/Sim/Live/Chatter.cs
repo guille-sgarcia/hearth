@@ -307,7 +307,8 @@ public static class Chatter
                 if (!addressed) break;
                 if (Grown.Is(listener) && Grown.Is(speaker) && !Disposition.Has(listener, "forgiving") &&
                     SocialModel.Feelings(world, listener.Id, speaker.Id).Friendship < 40 &&
-                    listener.Memory.Any(m => m.About == speaker.Id && m.Kind is "offended" or "insult" or "snubbed"))
+                    !(Life.Now(world) - Life.BondOf(world, speaker.Id, listener.Id)?.PeaceAt < 5 * 1440) &&
+                    listener.Memory.Any(m => m.About == speaker.Id && m.Repaired != true && m.Kind is "offended" or "insult" or "snubbed"))
                 {
                     SocialModel.Nudge(world, listener.Id, speaker.Id, ("resentment", 23), ("friendship", -8));
                     SocialModel.Nudge(world, speaker.Id, listener.Id, ("resentment", 17), ("friendship", -5));

@@ -16,6 +16,7 @@ namespace Hearth.Core.Sim;
 /// </summary>
 public static class Happenings
 {
+    public static bool Private(TownEvent item) => item.Kind is "plan_date" or "invite";
     /// <summary>The open lawn of Cinder Green, east of the pavilion.</summary>
     public static readonly Spot MARKET = new(35.4, 8.2);
     public static readonly Spot BONFIRE = new(35.6, 15.4);
@@ -137,7 +138,7 @@ public static class Happenings
         item.HostId = hostId;
         item.Invited = invited?.Distinct().Where((id) => id != hostId && world.Agents.Any((agent) => agent.Id == id)).ToList() ?? FriendsOf(world, host, 5);
         Add(world, item);
-        Town.Post(world, "event", kind == "farewell" ? $"{title}: on the Green, {When(world, item)}" : $"{first} is having people round at {item.Place} {When(world, item)}", new List<string> { hostId });
+        if (!Private(item)) Town.Post(world, "event", kind is "farewell" or "wedding" ? $"{title}: on the Green, {When(world, item)}" : $"{first} is having people round at {item.Place} {When(world, item)}", new List<string> { hostId });
         return item;
     }
 
@@ -238,13 +239,10 @@ public static class Happenings
                 var cold = Seasons.TemperatureOf(world) < -4 && item.Kind != "bonfire" && item.Kind != "lanterns";
                 if (!item.Indoors && (sky.Wet || sky.Kind == "snow" && item.Kind != "lanterns" || cold) && item.Venue == "cinder-green")
                 {
-                    item.Covered = true;
-                    item.X = PAVILION.X;
-                    item.Z = PAVILION.Z;
-                    item.Radius = 3.6;
-                    Town.Post(world, "event", $"{Weather(sky)} moved {Named(world, item)} under the pavilion");
+                    SocialStories.Cover(world, item);
+                    if (!Private(item)) Town.Post(world, "event", $"{Weather(sky)} moved {Named(world, item)} under the pavilion");
                 }
-                else if (item.Kind != "school") Town.Post(world, "event", $"{Capital(Named(world, item))} is on at {item.Place}");
+                else if (item.Kind != "school" && !Private(item)) Town.Post(world, "event", $"{Capital(Named(world, item))} is on at {item.Place}");
                 town.Revision++;
             }
             else if (item.State == "on" && now >= item.EndsAt)
@@ -252,6 +250,7 @@ public static class Happenings
                 item.State = "over";
                 town.Revision++;
                 EndLingers(world, item);
+                if (Private(item)) continue;
                 Family.OnGathered(world, item);
                 if (item.Kind == "school") continue;
                 Town.Post(world, "event", Summary(world, item), item.Came.Take(4).ToList());
@@ -356,7 +355,7 @@ public static class Happenings
         double? celsius = null;
         foreach (var item in town.Events)
         {
-            if (item.State is "over" or "off" || item.Kind == "school") continue;
+            if (item.State is "over" or "off" || item.Kind == "school" || Private(item)) continue;
             if (played && (item.HostId != null || Stayed(item, agent.Id) >= 35)) continue;
             if (now < item.StartsAt - SET_OUT || now > item.EndsAt - 20) continue;
             var host = item.HostId == agent.Id;

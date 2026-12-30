@@ -142,6 +142,7 @@ public sealed class PairBond : JsObject
     public bool? Rebooked { get; set; }
     public bool? Met { get; set; }
     public double? SpaceUntil { get; set; }
+    public double? PeaceAt { get; set; }
     public int? Refusals { get; set; }
     public Dictionary<string, int>? TrustEarned { get; set; }
     /// <summary>"", "rivals" or "enemies".</summary>

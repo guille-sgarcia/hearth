@@ -170,6 +170,7 @@ public static partial class Life
                 // Rivals and enemies.
                 var feud = resentment >= 62 && friendship < 24 ? "enemies" : resentment >= 44 && friendship < 38 ? "rivals" : bond.Feud;
                 if (bond.Feud != "" && resentment < 28) feud = "";
+                if (bond.Feud == "" && now - bond.PeaceAt < 5 * 1440) feud = "";
                 if (feud != bond.Feud)
                 {
                     var worse = feud == "enemies" || (feud == "rivals" && bond.Feud == "");
@@ -186,9 +187,9 @@ public static partial class Life
                             : $"{First(sore)} fell out with {First(with)}{(cause != null ? " " + cause.Value.Clause : "")}";
                         Remember(world, a, "feud", $"{First(b)} and I are {word} now", b.Id, -0.55, 55);
                         Remember(world, b, "feud", $"{First(a)} and I are {word} now", a.Id, -0.55, 55);
-                        Tell(world, $"{First(a)} and {First(b)} are {word} now", new List<string> { a.Id, b.Id }, true, "feud", feud == "enemies" ? 80 : 70, story);
+                        SocialStories.FeudChanged(world, bond, a, b, story, cause != null);
                     }
-                    else Tell(world, $"{First(a)} and {First(b)} have buried the hatchet", new List<string> { a.Id, b.Id }, false, "peace", 58, $"{First(a)} and {First(b)} have made their peace");
+                    else SocialStories.FeudChanged(world, bond, a, b, "", false);
                 }
                 // Romance: a crush starts and fades by itself; the rest moves on what people say.
                 var fits = LifeStages.RomanceFits(world, a, b) && !Taken(world, a.Id, b.Id) && !Taken(world, b.Id, a.Id);
@@ -270,7 +271,7 @@ public static partial class Life
                 if (memberIds.Contains(memory.About) || Find(world, memory.About) == null) continue;
                 // A thing seen is not told in front of the people it was about.
                 if (memberIds.Any((id) => id != speaker.Id && Reactions.In(memory, id))) continue;
-                if (memory.Kind is "want" or "news" or "drifted") continue;
+                if (memory.Kind is "want" or "news" or "drifted" || SocialStories.PrivateMemory(memory)) continue;
                 var force = Math.Abs((memory.Slant ?? 0) * (memory.Weight ?? 0));
                 if (force <= strongest) continue;
                 // Not everything is shared: the more open the teller, the more they say.

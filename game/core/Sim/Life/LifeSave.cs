@@ -28,6 +28,7 @@ public static class LifeSave
         clean.Heard = string.IsNullOrEmpty(raw.Heard) ? null : raw.Heard;
         clean.From = string.IsNullOrEmpty(raw.From) ? null : raw.From;
         clean.Told = string.IsNullOrEmpty(raw.Told) ? null : raw.Told;
+        clean.Repaired = raw.Repaired == true ? true : null;
         clean.Fade = raw.Fade is double fade && double.IsFinite(fade) && fade >= 0 ? Math.Min(1, fade) : Life.NOTABLE_FADE;
     }
 

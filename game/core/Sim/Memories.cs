@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim;
@@ -25,9 +26,10 @@ public static class Memories
 
     // These are facts of a life, not part of the rolling budget for everyday memories.
     // A weight of one keeps the fact readable without leaving a permanent moodlet.
-    public static bool Milestone(Memory m) => m.Heard == null && m.Kind is
+    public const int MILESTONE_CAP = 32;
+    public static bool Milestone(Memory m) => m.Heard == null && m.Participants is not { Count: > 2 } && m.Kind is
         "married" or "wedding" or "propose" or "born" or "child" or "death" or "grief" or "fond"
-        or "heard_death" or "betrayed_secret" or "breakup" or "caught_lie";
+        or "betrayed_secret" or "breakup" or "caught_lie";
 
     public static double ClampWeight(double value)
     {
@@ -101,10 +103,23 @@ public static class Memories
         TrimMemories(agent);
     }
 
-    static void TrimMemories(Agent agent)
+    internal static void TrimMemories(Agent agent)
     {
         Trim(agent, false, MEMORY_CAP);
         Trim(agent, true, NOTABLE_CAP);
+        if (agent.Memory.Count <= MILESTONE_CAP) return;
+        // An unusually long life can fill even the keepsakes. Keep family milestones
+        // ahead of old plans, repaired hurts and reminders of lies.
+        int count = 0;
+        foreach (var m in agent.Memory) if (Milestone(m)) count++;
+        while (count-- > MILESTONE_CAP)
+        {
+            var old = agent.Memory.Where(Milestone)
+                .OrderBy(m => m.Repaired == true || m.Kind is "wedding" or "caught_lie" ? 0 :
+                    m.Kind is "married" or "child" or "death" ? 2 : 1)
+                .ThenBy(m => m.Day * 1440 + m.Minute).First();
+            agent.Memory.Remove(old);
+        }
     }
 
     /// <summary>Over the cap, the faintest goes, never the newest. Plain lines and notable ones are counted apart.</summary>

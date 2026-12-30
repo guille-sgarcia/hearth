@@ -73,8 +73,13 @@ public class CourtshipTests
         Life.Couple(w, a, b, "partners");
         var pair = Life.BondOf(w, a.Id, b.Id)!;
         pair.PartnersSince = Life.Now(w);
+        Assert.Contains(SocialOffers.SocialMenuOf(w, a, b).Offers, o => o.Id == "propose");
+        Assert.Equal("Two dates first.", new OfferPreview(w, a, b).Refusal("propose"));
         Assert.False(SocialStories.ReadyToPropose(w, a, b));
         pair.KeptDates = 2;
+        Assert.Null(new OfferPreview(w, a, b).Refusal("propose"));
+        Assert.True(SocialStories.ReadyToPropose(w, a, b));
+        a.Role = "resident";
         Assert.False(SocialStories.ReadyToPropose(w, a, b));
         w.Clock.Day += 10;
         a.Life!.Traits = new() { "anxious" };
@@ -130,7 +135,7 @@ public class CourtshipTests
     {
         var (w, me, other) = Lane();
         var row = SocialModel.Feelings(w, other.Id, me.Id);
-        row.Friendship = kind == "invite" ? 10 : 70;
+        row.Friendship = kind == "invite" ? 27 : 70;
         row.Attraction = kind == "fond" ? 40 : kind == "plan_date" ? 70 : 0;
         other.Needs.Purpose = 30;
         Live.Tick(w);

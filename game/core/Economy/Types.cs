@@ -290,6 +290,8 @@ public sealed record EconomyState : JsonRecord
     public List<Stall> Stalls { get; set; } = new();
     public List<Household> Households { get; set; } = new();
     public List<LedgerEntry> Ledger { get; set; } = new();
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LedgerTotals? Archived { get; set; }
 }
 
 public sealed record Presence(string CharacterId, double X, double Z);
