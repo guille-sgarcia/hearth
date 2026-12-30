@@ -1,0 +1,15 @@
+# HUD decision: design A ("The Thread") wins, with these changes
+
+Three independent critics judged it. A won on the idea and the "why" screen; it lost points because a new player is lost at rest and because labels placed in the world break near edges and in crowds. Keep the craft language whole. Do not import C's gilt, serif or gradients, or B's enamel cards.
+
+1. REST (s1, s7). Always visible: beside the hoop, the name, mood word, marks, and four small need marks with a fill (number and warning mark when low); compact buttons for Journal, People, Build, View and More; pause/play/fast/skip beside the clock; one collapsible line for the first-day guide or a pinned want. Still quiet: this must not become a bar or cards. Nothing essential behind hover.
+2. PERSON (s2). Fewer choices at once: the social offers first; topics appear only once Talk is chosen; offers he would refuse are folded under one "Not now" line that opens to show his reasons. Fan only when every label fits. Otherwise one woven sheet, two columns, on the free side (game/src/Hud/CardPlace.cs), tied by one thread to the person. Never cover either face; positions freeze while open. Show what he is doing now, with Stop. Draw a second picture, s2-edge.png, with Jonah near the right edge at 1280x720 and long names. Dim the room about half as much. Queue buttons at least 36 px.
+3. RED is only for "why". Low needs get their own warning colour and icon. Residents' wool colours keep clear of both.
+4. TROUBLE (s3). When the nearest bed, bath or larder is off screen or upstairs, its label sits at the nearest screen edge and moves the camera there.
+5. WHY (s4). Only what the game records: actor, act, memory, who told it, the source memory, the journal line. "Partly because" when there were several causes; the thread ends honestly at the oldest known memory when the rest is gone. No invented quotes or details (no "in the storm"). The thread goes round the player's person, not across. Add a camera button in the journal entry. "Say sorry" queues a walk to the person.
+6. PORTRAITS. Any player-made face must work. The hoops hold renders of the real 3D people (game/src/Hud/Portrait.cs), cached. The s4 medallions are two such busts over about six stock backgrounds. Use the real face crops already available in the stills for the mock-up, not new felt drawings.
+7. PEOPLE (s5). A dimmed linen board with the player's hoop at its left edge and bond threads running to at most eight people; everyone else in a searchable list. Keep twisted, knotted and frayed threads, always with the bond in words. Must hold 20 people.
+8. Never colour alone: plus and minus signs on memories.
+9. Text at least 15 px AFTER scaling at 1280x720. Captions over the world get cloth backing so they read over bright streets and snow.
+10. BUILD (s6). Add roof, foundation, path and fence. Stronger contrast for pale furniture. Show placement validity, cost and what is left before committing.
+11. Long names trim with a tooltip; test 14 offers.
