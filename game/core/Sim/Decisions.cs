@@ -543,7 +543,10 @@ public static class Decisions
             Consider(score, Intent.Use("wash", obj.Id, offer.Id));
         }
 
-        if (agent.SocialCooldown <= 0 && agent.Needs.Social < 70 && Households.VisitingHours(world.Clock.Minute))
+        var afterWork = Rhythm.On(world) && !world.LifeOff && plan.Social > 0 &&
+            (agent.Life?.Worked == world.Clock.Day ||
+                agent.Commute is { Status: "arrived" } trip && trip.Day == world.Clock.Day);
+        if (agent.SocialCooldown <= 0 && agent.Needs.Social < (afterWork ? 75 : 70) && Households.VisitingHours(world.Clock.Minute))
         {
             foreach (var home in world.Households)
             {
@@ -565,7 +568,7 @@ public static class Decisions
                 var score = VISIT_BASE + Urge(agent.Needs.Social) * 0.6 + affinity * 0.15 - Dist(agent, door.Value.X, door.Value.Z) * 0.2;
                 // Early departures leave little time to call round in the
                 // morning. Once work is done, make some room for company.
-                if (Rhythm.On(world) && agent.Life?.Worked == world.Clock.Day && plan.Social > 0) score += 6;
+                if (afterWork) score += 8;
                 Consider(score, new Intent { Type = "visit", HostHouseholdId = home.Id });
             }
         }
@@ -603,6 +606,7 @@ public static class Decisions
                 if (agent.Life != null && !world.LifeOff)
                     score += SocialStories.Company(world, agent, other);
                 score += plan.Social;
+                if (afterWork && !Weathers.IsSheltered(agent.X, agent.Z)) score += 5;
                 var soaked = WetCost(weather.Kind);
                 if (soaked > 0 && !Weathers.IsSheltered(other.X, other.Z) && Dist(agent, other.X, other.Z) > 2) score -= soaked;
                 Consider(score, new Intent { Type = "seek", PartnerId = other.Id });
