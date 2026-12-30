@@ -24,20 +24,26 @@ foreach(var id in new[]{"warm","ash","birch","cedar","maple","moss","willow","or
     foreach(var site in Workplaces.WORK_SITES)
     {
         Grid.Expanded=0;
-        var then=Stopwatch.GetTimestamp();
+        var pause=GC.GetTotalPauseDuration(); var then=Stopwatch.GetTimestamp();
         var path=Grid.FindPath(site.UseX,site.UseZ,o.UseX,o.UseZ,lived:true);
         double elapsed=Stopwatch.GetElapsedTime(then).TotalMilliseconds;
         if(id=="warm")continue;
+        if(elapsed>12)Console.WriteLine($"ROUTE {id} {site.Id}/{o.Id} {elapsed:F3}ms gc={(GC.GetTotalPauseDuration()-pause).TotalMilliseconds:F3} expanded={Grid.Expanded}");
         route.Add(elapsed);
         cells.Add(Grid.Expanded);
         if(path==null)failed.Add($"{site.Id}/{o.Id}");
     }
     w.Clock.TimeScale=9;
     for(int i=0;i<6400;i++){
+        var gc=GC.GetTotalPauseDuration();
+        Grid.Work=Grid.Calls=0;Grid.Longest=Grid.Total=0;
         var t=Stopwatch.GetTimestamp();
         SimLoop.Simulate(w,.05);
         var dt=Stopwatch.GetElapsedTime(t).TotalMilliseconds;
-        if(id!="warm")steps.Add(dt);
+        if(id!="warm"){
+            steps.Add(dt);
+            if(dt>12)Console.WriteLine($"STEP {id} {i} {dt:F3}ms gc={(GC.GetTotalPauseDuration()-gc).TotalMilliseconds:F3} grid={Grid.Total:F3} longest={Grid.Longest:F3} calls={Grid.Calls} work={Grid.Work}");
+        }
     }
 }
 Report("route-ms",route);

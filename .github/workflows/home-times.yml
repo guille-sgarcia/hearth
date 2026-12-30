@@ -15,14 +15,15 @@ jobs:
         with: { dotnet-version: "8.0.x" }
       - run: |
           cp .github/home-times.txt game/tools/punctual/Program.cs
-          for version in base large backwards; do
+          for version in backwards trial repeat; do
             file=game/core/Sim/Grid.cs
-            rev=011c1b5d
+            rev=HEAD
             if [ "$version" = backwards ]; then rev=HEAD; fi
             git show $rev:$file > "$file"
             if [ "$version" = large ]; then sed -i 's/expansions < 20000/expansions < 400000/' "$file"; fi
-            sed -i '/static PriorityQueue<int, (double F, long Seq)>? heap;/a\    public static int Expanded;' "$file"
+            sed -i '/static PriorityQueue<int, (double F, long Seq)>? heap;/a\    public static int Expanded, Calls, Work; public static double Longest, Total;' "$file"
             sed -i '/expansions++;/a\            Expanded=expansions;' "$file"
+            sed -i '/^    public static List<PathPoint>? FindPath(/a\    { long t=System.Diagnostics.Stopwatch.GetTimestamp();Calls++;Expanded=0;try {return RunPath(x0,z0,x1,z1,story,avoid,lived);} finally {Work+=Expanded; double ms=System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds;Longest=Math.Max(Longest,ms);Total+=ms;} }\n    static List<PathPoint>? RunPath(double x0,double z0,double x1,double z1,double story,IReadOnlyList<Avoid>? avoid,bool lived)' "$file"
             dotnet build -c Release game/tools/punctual > build.log || (tail build.log; exit 1)
             DOTNET_TieredCompilation=0 dotnet game/tools/punctual/bin/Release/net8.0/punctual.dll "$version"
           done
