@@ -350,16 +350,19 @@ public static class Grid
             return new List<PathPoint> { new(x1, z1) };
         }
 
-        // Search out of a built plot, through the expensive narrow doorway first. Starting
+        // Search out of an edited home, through the expensive narrow doorway first. Starting
         // in the street instead floods the harbour before paying the cost of that doorway.
         // Edges are symmetric. The two endpoint room costs differ by a constant on every path.
         var backwards = false;
-        if (story == 0 && Occupy.WalkField().Entries.Count > 0)
+        if (story == 0 && Occupy.OmittedStructures().Count > 0)
         {
-            foreach (var plot in HomePlots.Sites)
+            // Entries holds custom plot doors only. Omitted structures are
+            // all the shells whose walls replace their original lane geometry.
+            foreach (var id in Occupy.OmittedStructures())
             {
+                if (Layout.StructureById(id) is not { Kind: "house" } plot) continue;
                 bool OnLot(double x, double z) => x >= plot.MinX && x <= plot.MaxX && z >= plot.MinZ && z <= plot.MaxZ;
-                if (!OnLot(x1, z1) || OnLot(x0, z0) || !Occupy.WalkField().Entries.ContainsKey(plot.Id)) continue;
+                if (!OnLot(x1, z1) || OnLot(x0, z0)) continue;
                 if (lived && CellRoom(goal.Ix, goal.Iz, story) == 2 && !Squeezes(CacheFor(story), goal.Ix, goal.Iz, story)) return null;
                 (start, goal) = (goal, start);
                 backwards = true;
