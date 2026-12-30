@@ -1,0 +1,33 @@
+#!/bin/bash
+set -euo pipefail
+D=$(cd "$(dirname "$0")" && pwd)
+T=/srv/bulk/artifacts/hearth-tools
+source "$T/env.sh"
+export DISP=114
+if [[ ! ${DISPLAY:-} || ${DISPLAY:-} != :114 ]]; then
+  exec "$T/xrun.sh" bash "$D/measure.sh" "$@"
+fi
+ulimit -c 0
+cd "$D"
+for run in "$@"; do
+  if [[ $run != *:* ]]; then run=${run//\//:}; fi
+
+  IFS=: read -r side quality index <<< "$run"
+  dir="$D/$side"
+  export XDG_DATA_HOME="$dir/home" TMPDIR="$dir/tmp"
+  mkdir -p "$dir/home" "$dir/tmp"
+  stem="$dir/$quality-$index"
+  tower-load > "$stem.load"
+  date +%s >> "$stem.load"
+  flags=()
+  args=("--bench=$stem.json" "--picture=$quality")
+  case "$index" in
+    effect-*) args+=(--bench-effects "--bench-stops=${index#effect-}" --bench-frames=90,60);;
+    profile) flags+=(--gpu-profile); args+=("--bench-shots=$stem");;
+    play) for i in {1..100}; do cat "$D/play-pattern.txt"; done > "$dir/play.txt"; export HEARTH_TRACE="$stem.csv"; args=(--new --hour=11 "--picture=$quality" "--script=$dir/play.txt");;
+  esac
+  timeout 720 "$dir/Hearth.x86_64" --audio-driver Dummy --resolution 1920x1080 "${flags[@]}" -- "${args[@]}" > "$stem.log" 2>&1
+  date +%s >> "$stem.load"
+  tower-load >> "$stem.load"
+  unset HEARTH_TRACE
+done

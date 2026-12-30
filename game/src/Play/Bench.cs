@@ -218,7 +218,7 @@ public partial class Bench : Node
             return;
         }
         _frame++;
-        if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(wall); return; }
+        if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(); return; }
         var view = GetViewport().GetViewportRid();
         if (_frame > _settle + 1 && _frame <= _settle + _sample + 1)
         {
@@ -244,7 +244,7 @@ public partial class Bench : Node
 
     void Next()
     {
-        if (EffectCosts && _stops[_at].Name == "people" && _effect < 0 && _costs.Count == 0) { _effect = 0; _effectFrame = 0; return; }
+        if (EffectCosts && (_stops.Length == 1 || _stops[_at].Name == "people") && _effect < 0 && _costs.Count == 0) { _effect = 0; _effectFrame = 0; return; }
         _effect = -1;
         if (_at + 1 < _stops.Length) Go(_at + 1);
         else Finish();
@@ -252,7 +252,7 @@ public partial class Bench : Node
 
     // ---- What each effect costs (--bench-effects) ----------------------------------------------
 
-    /// <summary>Set by <c>--bench-effects</c>: at the close stop, turn each effect off in turn and time the card.</summary>
+    /// <summary>Set by <c>--bench-effects</c>: at the sole selected stop or the close stop, turn each effect off in turn and time the card.</summary>
     public bool EffectCosts;
     int _effect = -1, _effectFrame;
     readonly JsonObject _costs = new();
@@ -274,14 +274,16 @@ public partial class Bench : Node
             ("volumetric fog", Flag(() => env.VolumetricFogEnabled, (v) => env.VolumetricFogEnabled = v)),
             ("glow", Flag(() => env.GlowEnabled, (v) => env.GlowEnabled = v)),
             ("sun shadows", Flag(() => _game.Air.Sun.ShadowEnabled, (v) => _game.Air.Sun.ShadowEnabled = v)),
-            ("4x MSAA", () => { var was = view.Msaa3D; view.Msaa3D = Viewport.Msaa.Disabled; return () => view.Msaa3D = was; }),
+            ("MSAA", () => { var was = view.Msaa3D; view.Msaa3D = Viewport.Msaa.Disabled; return () => view.Msaa3D = was; }),
             ("a 70% render scale", () => { PictureSettings.SetScale(view, 0.7f); return () => PictureSettings.SetScale(view, _scale); }),
         ];
     }
 
-    void Effect(double wall)
+    (string Name, Func<Action> Off)[]? _effects;
+
+    void Effect()
     {
-        var all = Effects();
+        var all = _effects ??= Effects();
         var (settle, sample) = Software ? (3, 2) : (40, 60);
         if (_effectFrame == 0) { foreach (var list in new[] { _gpu, _wall }) list.Clear(); _back = all[_effect].Off(); }
         _effectFrame++;
