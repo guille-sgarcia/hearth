@@ -405,19 +405,27 @@ public static class Grid
         // in the street instead floods the harbour before paying the cost of that doorway.
         // Edges are symmetric. The two endpoint room costs differ by a constant on every path.
         var backwards = false;
-        if (story == 0 && Occupy.OmittedStructures().Count > 0)
+        if (story == 0 && (lived || Occupy.OmittedStructures().Count > 0))
         {
-            // Entries holds custom plot doors only. Omitted structures are
-            // all the shells whose walls replace their original lane geometry.
-            foreach (var id in Occupy.OmittedStructures())
+            var house = Layout.InsideClosedHouse(x1, z1);
+            if (house == null && Occupy.OmittedStructures().Count > 0)
             {
-                if (Layout.StructureById(id) is not { Kind: "house" } plot) continue;
-                bool OnLot(double x, double z) => x >= plot.MinX && x <= plot.MaxX && z >= plot.MinZ && z <= plot.MaxZ;
-                if (!OnLot(x1, z1) || OnLot(x0, z0)) continue;
+                // Also cover paths to objects on the edge of a custom plot.
+                foreach (var id in Occupy.OmittedStructures())
+                {
+                    if (Layout.StructureById(id) is not { Kind: "house" } lot ||
+                        x1 < lot.MinX || x1 > lot.MaxX || z1 < lot.MinZ || z1 > lot.MaxZ) continue;
+                    house = lot;
+                    break;
+                }
+            }
+            if (house != null && (lived || Occupy.OmittedStructures().Contains(house.Id)) &&
+                (x0 < house.MinX || x0 > house.MaxX || z0 < house.MinZ || z0 > house.MaxZ ||
+                 Occupy.WalkField().Entries.TryGetValue(house.Id, out var entry) && x0 == entry.Outside.X && z0 == entry.Outside.Z))
+            {
                 if (lived && CellRoom(goal.Ix, goal.Iz, story) == 2 && !Squeezes(CacheFor(story), goal.Ix, goal.Iz, story)) return null;
                 (start, goal) = (goal, start);
                 backwards = true;
-                break;
             }
         }
         var startI = Index(start.Ix, start.Iz);
@@ -466,7 +474,11 @@ public static class Grid
         var cache = CacheFor(story);
         var bodies = avoid as Avoid[] ?? System.Linq.Enumerable.ToArray(avoid);
         var expansions = 0;
-        while (open.Count > 0 && expansions < 20000)
+        // A neighbour standing in a doorway can make the optional detour
+        // flood the whole town. FloorPath retries without bodies, so bound
+        // just that first attempt by work, independent of machine speed.
+        var limit = lived && bodies.Length > 0 ? 1400 : 20000;
+        while (open.Count > 0 && expansions < limit)
         {
             open.TryDequeue(out var current, out var key);
             if (!inOpen[current] || seqOf[current] != key.Seq || FOf(current) != key.F) continue;

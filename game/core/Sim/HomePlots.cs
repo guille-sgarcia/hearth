@@ -146,13 +146,14 @@ public static class HomePlots
     }
 
     /// <summary>The same assessment drives the move offer, build shelf and occupied-home exit guard.</summary>
-    public static HomeChecklist Check(HouseholdModel model, int residents = 1)
+    public static HomeChecklist Check(HouseholdModel model, int residents = 1) => Check(model, Inspect(model), residents);
+
+    internal static HomeChecklist Check(HouseholdModel model, Access access, int residents = 1)
     {
         var rooms = Rooms.DeriveRooms(model);
         var door = OutsideDoor(model);
         var map = Reach.Of(model);
         var clear = door != null && map != null && map.ReachedAt(door.Inside.X, door.Inside.Z) && map.ReachedAt(door.Outside.X, door.Outside.Z);
-        var access = Inspect(model);
         clear &= door != null && access.CanStand(door.Inside.X, door.Inside.Z, 0);
         var fixtures = model.Furniture.Where(p => (p.Story ?? 0) == 0 && rooms.Any(r => Geom.PointInPolygon(p.Position, r.Polygon)) &&
                 map != null && Reach.Usable(map, p) && access.Usable.Contains(p.Id)).Select(BuildLife.FixtureOfPiece).ToList();
@@ -222,14 +223,14 @@ public static class HomePlots
             var after = ReachableFixtures(model, proposed, next);
             if (Find(model.AdoptedStructureId) != null)
             {
-                if (Missing(model) is { } missing) return missing;
+                if (Check(model, next).Missing is { } missing) return missing;
             }
             else
             {
                 if (proposed == null) return "Keep a room and an outside door";
                 var gap = model.AdoptedWindows != true && Layout.StructureById(model.ResidencePlaceId) is { DoorX: double x } structure &&
                     proposed[0].ReachedAt(x, structure.MinZ >= 0 ? structure.MinZ : structure.MaxZ);
-                if (!gap && !Check(model).Door) return "Keep a clear outside door";
+                if (!gap && !Check(model, next).Door) return "Keep a clear outside door";
                 if (before.Contains("bed") && !after.Contains("bed")) return "Keep a reachable bed";
                 if ((before.Contains("larder") || before.Contains("cupboard")) && !after.Contains("larder") && !after.Contains("cupboard"))
                     return "Keep a reachable fridge or food cupboard";

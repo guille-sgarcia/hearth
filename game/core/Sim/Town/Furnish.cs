@@ -296,14 +296,16 @@ public static class Furnish
         var (width, depth) = (item.Footprint.Width, item.Footprint.Depth);
         var fixture = BuildLife.FixtureOfPiece(item);
         var sink = fixture == "sink";
-        var existing = HomePlots.Inspect(model).Usable;
+        HashSet<string>? existing = null;
+        var plot = HomePlots.Find(model.ResidencePlaceId) != null;
         bool Fits(HouseholdModel next)
         {
             // Furniture cannot change the walls or close a room. Check the
             // entrance and the actual use spots in one walk of this layout.
             var access = HomePlots.Inspect(next);
-            if (HomePlots.Entrance(next) is { } door && !access.CanStand(door.Inside.X, door.Inside.Z, 0)) return false;
+            if (plot && !HomePlots.Check(next, access).Ready && HomePlots.Check(model).Ready) return false;
             var usable = access.Usable;
+            existing ??= HomePlots.Inspect(model).Usable;
             if (!existing.IsSubsetOf(usable)) return false;
             if (fixture is "bed" or "larder" or "cupboard" or "toilet" or "sink" or "cot" && !usable.Contains(item.Id)) return false;
             if (!sink) return true;
