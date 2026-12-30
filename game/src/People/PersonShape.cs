@@ -95,8 +95,8 @@ public static class PersonShape
         StretchTrunk(human, HouseTrunk(fem), 0);
         Growth.Shape(human, look);
         float young = Style.Step == 0 ? 0 : (float)Growth.Youth(look);
-        ApplyHouseStyle(human, gain, fem, (float)Growth.Head(look), 1 + 0.14f * young);
-        HumanMorph.RelaxUnderEye(human, Proportion.Natural(fem) * Proportion.Head(fem) * (fem ? HouseFeminineEyes : HouseEyes), fem);
+        ApplyHouseStyle(human, gain, fem, (float)Growth.Head(look), Sculpt.On ? 1 : 1 + 0.14f * young);
+        if (!Sculpt.On) HumanMorph.RelaxUnderEye(human, Proportion.Natural(fem) * Proportion.Head(fem) * (fem ? HouseFeminineEyes : HouseEyes), fem);
         TuckMouth(human);
         var P = human.Positions;
         int n = asset.Welded;
@@ -288,7 +288,7 @@ public static class PersonShape
         float r = (top - eyeL).Length();
         float H = HouseHead * Proportion.Head(feminine) * grown, E = (feminine ? HouseFeminineEyes : HouseEyes) * eyed;
         // (A child's head is already large beside its body: drawn, it grows by less.)
-        H *= 1 + (1.03f / Style.Head - 1) * Math.Clamp((eyed - 1) / 0.14f, 0, 1) * (Style.Step == 0 ? 0 : 1);
+        H *= 1 + (1.03f / Style.Head - 1) * (Sculpt.On ? grown > 1.001f ? 1 : 0 : Math.Clamp((eyed - 1) / 0.14f, 0, 1)) * (Style.Step == 0 ? 0 : 1);
         Vector3[] eyes = [eyeL, eyeR];
         for (int v = 0; v < asset.Welded; v++)
         {

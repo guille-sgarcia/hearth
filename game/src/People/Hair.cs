@@ -120,7 +120,7 @@ public static class HairBuilder
             // The dome, grown by the hair's depth: fuller on top, close over the sides of a short cut.
             float dd = dome.Dist(x, y, z) - thick * (style == "buzz" ? 1 : kind == "short" ? Style.Of(0.35f, 0.5f, 0.55f) + Style.Of(0.65f, 0.5f, 0.45f) * Smooth(0.1f, 0.18f, y) : 1);
             // Drawn hair has a shape of its own: a short cut stands up off the forehead, hanging hair lifts from the part.
-            if (Style.Step > 0 && style is not ("buzz" or "pony" or "tie")) dd -= Style.Of(0, kind == "short" ? 0.011f : 0.006f, kind == "short" ? 0.016f : 0.010f) * Smooth(cy + 0.02f, cy + ry * 0.85f, y) * (kind == "short" ? 0.35f + 0.65f * Smooth(-0.3f, 0.6f, (z - cz) / rz) : 1);
+            if (Style.Step > 0 && style is not ("buzz" or "pony" or "tie")) dd -= Style.Of(0, kind == "short" ? 0.011f : 0.006f, kind == "short" ? 0.016f : 0.010f) * Smooth(cy + 0.02f, cy + ry * 0.85f, y) * (kind == "short" ? Sculpt.On ? 0.35f + 0.65f * Smooth(0.95f, 0.35f, (z - cz) / rz) : 0.35f + 0.65f * Smooth(-0.3f, 0.6f, (z - cz) / rz) : 1);
             if (kind != "short")
             {
                 // The fall: from the crown down to the ends, a little fuller toward them; long hair
@@ -154,7 +154,7 @@ public static class HairBuilder
             if (kind == "short" || z > cz + rz * 0.2f)
             {
                 // (It rises slowly: a quick step was a shelf behind the hairline, like a band worn round the head.)
-                float deep = Smooth(0, kind == "short" ? 0.05f : 0.058f, inside);
+                float deep = Smooth(0, (kind == "short" ? 0.05f : 0.058f) * (Sculpt.On ? 1.5f : 1), inside);
                 float high = -0.0035f + (style == "buzz" ? 0.0048f * Smooth(-0.002f, 0.016f, inside) : 0.0042f * Smooth(-0.002f, 0.008f, inside) + 0.02f * deep);
                 dd = Field.Smax(dd, skin - high, 0.002f);
             }

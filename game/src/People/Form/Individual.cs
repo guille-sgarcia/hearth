@@ -19,7 +19,7 @@ public static class Individual
     /// face's sliders are, and easing toward the ends, so ordinary people differ as people do and the
     /// ends of a slider stay believable. Body sliders are as they were.
     /// </summary>
-    public static double Pull(string key, double v) => !Face.Contains(key) || CoreKeys.UNIPOLAR.Contains(key) || key is "headSize" or "eyeSize" ? v : v * 2.5 / (1 + 1.2 * Math.Abs(v));
+    public static double Pull(string key, double v) => !Face.Contains(key) || CoreKeys.UNIPOLAR.Contains(key) || key is "headSize" or "eyeSize" ? v : Sculpt.On ? v * 1.5 / (1 + 0.5 * Math.Abs(v)) : v * 2.5 / (1 + 1.2 * Math.Abs(v));
 
     /// <summary>The most a face target is taken, however many sliders lean on it.</summary>
     public static double Hold(double weight) => weight <= 0.9 ? weight : 0.9 + (weight - 0.9) * 0.45;
@@ -51,7 +51,7 @@ public static class Individual
         {
             double own = Own(look, i);
             var tg = asset.Targets[asset.TargetByName[Sides[i].Target]];
-            float k = (float)(Math.Abs(own) * Sides[i].Much * tg.Scale), side = own < 0 ? -1 : 1;
+            float k = (float)(Math.Abs(own) * Sides[i].Much * (Sculpt.On ? 0.45 * (1 - 0.8 * Growth.Youth(look)) : 1) * tg.Scale), side = own < 0 ? -1 : 1;
             for (int e = tg.Offset; e < tg.Offset + tg.Count; e++)
             {
                 int v = asset.TargetIndex[e] * 3, d = e * 3;
@@ -98,6 +98,7 @@ public static class Individual
         var own = look.Clone();
         if (aged > 0) own.SetExtra("aged", aged);
         if (!first) return own;
+        if (Sculpt.On) { own.SetExtra("head", id!); return own; }
         foreach (var key in Fine)
         {
             if (Math.Abs((look.Slider(key) ?? 0.5) - 0.5) > 1e-9) continue;

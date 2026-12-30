@@ -334,6 +334,7 @@ public partial class Studio : Node3D
         // --live=KEY:VALUE@TIME: that change of the look, taken while the film runs (a drag in the creator).
         if (args.TryGetValue("live", out var change) && change.Contains('@')) { _change = change.Split('@')[0]; _changeAt = F(change.Split('@')[1]); _changed = looks[0].Clone(); Apply(_changed, _change); foreach (var p in _people) p.Figure!.WarmLive(); }
         _review = args.ContainsKey("review");
+        _facesSheet = args.ContainsKey("faces-sheet");
         // --views=NAME:YAW:RISE:DIST:X:Y:Z;...: more stills of the same figures after the first, each from its own place.
         if (args.TryGetValue("views", out var views))
             foreach (var spec in views.Split(';'))
@@ -355,7 +356,21 @@ public partial class Studio : Node3D
         _views.Enqueue(("play", [0.4f, MathF.Tan(0.62f), 6.2f * MathF.Cos(0.62f), 0, 1, 0, 50]));
     }
 
-    bool _review;
+    /// <summary>--faces-sheet: every figure's face, from the front and at three quarters, at rest and smiling: one still each (n0f, n0q, s0f...).</summary>
+    void FacesSheet()
+    {
+        foreach (var look in new[] { "n", "s" })
+            for (int i = 0; i < _people.Count; i++)
+            {
+                var at = _people[i].HeadWorld;
+                // (A child's head is nearer its neck and smaller: the same share of the picture for everyone.)
+                float size = _people[i].Figure.Plan.Marks.Scale * (_people[i].Figure.Plan.Marks.Crown - _people[i].Figure.Plan.Marks.HeadPivot.Y) / 0.27f;
+                foreach (var (name, yaw) in new[] { ("f", 0f), ("q", 0.72f) })
+                    _views.Enqueue(($"{look}{i}{name}", [yaw, 0.02f, 1.22f * size, at.X, at.Y - 0.012f * size, at.Z - 0.02f, 24, look == "s" ? 1 : 0]));
+            }
+    }
+
+    bool _review, _facesSheet;
     List<Hearth.Anim.PairAct>? _pairs;
     float _apart = 1.1f;
     Touch? _touch;
@@ -408,11 +423,13 @@ public partial class Studio : Node3D
     bool NextView()
     {
         if (_review && _views.Count == 0) { _review = false; Review(); }
+        if (_facesSheet && _views.Count == 0) { _facesSheet = false; FacesSheet(); }
         if (!_views.TryDequeue(out var v)) return false;
         _viewBase ??= _shotPath!.EndsWith(".png") ? _shotPath[..^4] : _shotPath;
         var a = v.At;
         var focus = new Vector3(a[3], a[4], a[5]);
         if (a.Length > 6) _camera.Fov = a[6];
+        if (a.Length > 7) foreach (var p in _people) p.Mood = a[7] > 0 ? Hearth.Anim.FaceMap.For("cheerful", 0.8f) : Hearth.Anim.Expression.Neutral;
         _camera.Position = focus + new Vector3(MathF.Sin(a[0]) * a[2], a[1] * a[2], MathF.Cos(a[0]) * a[2]);
         _camera.LookAt(focus, Vector3.Up);
         _shot = _shotPath = $"{_viewBase}-{v.Name}.png";

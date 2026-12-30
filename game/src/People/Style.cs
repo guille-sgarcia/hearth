@@ -26,11 +26,11 @@ public static class Style
     public static double Of(double life, double mild, double strong) => Step switch { 0 => life, 1 => mild, _ => strong };
 
     /// <summary>The head beside life's: a little larger, so a face reads from across a room.</summary>
-    public static float Head => Of(1f, 1.145f, 1.26f);
+    public static float Head => Sculpt.On ? Of(1f, 1.10f, 1.2f) : Of(1f, 1.145f, 1.26f);
     /// <summary>The eyes' openings beside life's.</summary>
-    public static float Eyes(bool feminine) => feminine ? Of(1f, 1.36f, 1.6f) : Of(1f, 1.28f, 1.52f);
+    public static float Eyes(bool feminine) => Sculpt.On ? 1 : feminine ? Of(1f, 1.36f, 1.6f) : Of(1f, 1.28f, 1.52f);
     /// <summary>The coloured ring beside life's 11.8 mm.</summary>
-    public static float Iris => Of(1f, 1.36f, 1.66f);
+    public static float Iris => Sculpt.On ? 1.17f : Of(1f, 1.36f, 1.66f);
 
     /// <summary>What each step adds to a face and a body, as targets: (mild, strong), on top of the slight house face.</summary>
     static readonly (string Target, double Mild, double Strong)[] Both =
