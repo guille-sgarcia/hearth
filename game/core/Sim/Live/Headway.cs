@@ -88,14 +88,14 @@ public static class Headway
     /// Jostled into a nook with no way out of it (behind the bench by the wall, with eight in a house), somebody stood there
     /// till they starved: every walk was refused, so there was none to give up. They squeeze past, a step and no more.
     /// </summary>
-    static void Squeeze(World world, Agent agent)
+    static void Squeeze(World world, Agent agent, bool all)
     {
         if (agent.Life == null) return;
         var story = agent.Story ?? 0;
         // (Inside a piece put down over them, whatever they are at that is not the use of something.)
         var inside = Grid.BodyBlocked(agent.X, agent.Z, 0.05, story);
         var running = Channels.RunningActivities(agent);
-        if (inside ? running.Any((action) => action.Type is not ("go" or "linger" or "talk")) : running.Count > 0 || !Grid.ShutIn(agent.X, agent.Z, story)) return;
+        if (inside ? running.Any((action) => action.Type is not ("go" or "linger" or "talk")) : !all || running.Count > 0 || !Grid.ShutIn(agent.X, agent.Z, story)) return;
         var house = Layout.InsideClosedHouse(agent.X, agent.Z)?.Id;
         // (A newcomer's bed set down over somebody asleep: out from under it is further.)
         var most = inside ? 15 : 7;
@@ -153,7 +153,7 @@ public static class Headway
     public static void Tick(World world)
     {
         if (!Rhythm.On(world)) return;
-        if (Math.Floor(Life.Now(world)) % 5 == 0) foreach (var agent in world.Agents) Squeeze(world, agent);
+        if (Math.Floor(Life.Now(world)) % 5 == 0) foreach (var agent in world.Agents) Squeeze(world, agent, Math.Floor(Life.Now(world)) % 15 == 0);
         foreach (var agent in world.Agents)
         {
             if (agent.Life is not { } life) continue;

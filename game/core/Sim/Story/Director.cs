@@ -132,6 +132,12 @@ public static class Director
     static void Farewells(World world, StoryState state)
     {
         bool Whole(string me, string? other, string? third) => Find(world, me) != null && (other == null || Find(world, other) != null) && (third == null || Find(world, third) != null);
+        // (Every minute, and nearly always for nothing: looked over before anything is made for it.)
+        var whole = true;
+        foreach (var row in state.Open) whole &= Whole(row.Me, row.Other, row.Third);
+        foreach (var row in state.Errands) whole &= Whole(row.Me, row.Other, row.Third);
+        foreach (var row in state.Later) whole &= Whole(row.Me, row.Other, row.Third);
+        if (whole) return;
         var broken = new List<(string Id, string Kind, string Me, string? Other, string? Third)>();
         foreach (var ask in state.Open.Where((row) => !Whole(row.Me, row.Other, row.Third)).ToList()) { state.Open.Remove(ask); broken.Add((ask.Id, ask.Kind, ask.Me, ask.Other, ask.Third)); }
         foreach (var row in state.Errands.Where((row) => !Whole(row.Me, row.Other, row.Third)).ToList()) { state.Errands.Remove(row); broken.Add((row.Id, row.Kind, row.Me, row.Other, row.Third)); }

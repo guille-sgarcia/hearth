@@ -14,6 +14,9 @@ public static partial class Situations
         new("relative", "A letter from away", 1.1, (v) =>
             {
                 if (Lodging.BedRoom(v.World, v.Me.HomeChunkId) < 1 || Family.Heads(v.World) >= Expect.ROOM - 1 || Purse(v, v.Me) < 18) return null;
+                // (A cousin more on the lane is a neighbour more to the played household, and as good as nothing to them if it is at
+                // somebody else's: once in a while. Each lane had one within the week.)
+                if (!LifeGoals.Played(v.World, v.Me) && Life.Hash(v.World, v.Me.HouseholdId, "cousin", Math.Floor(Today(v) / 14)) > 0.12) return null;
                 // Somebody's cousin once, not once a month.
                 if (v.World.Life!.Story?.Past.Any((row) => row.Kind == "relative" && Today(v) - row.Day < 50) == true) return null;
                 return new(null, null, Relative(v));

@@ -478,4 +478,41 @@ public class RoundTwoTests
         Assert.Equal((-15.84, 1.46), (post.X, post.Z));
         Assert.True(walker.X >= -13.5, $"{walker.X:0.00},{walker.Z:0.00} {walker.Action?.Type} {walker.Action?.Next?.Label}");
     }
+
+    [Fact]
+    public void OnTheWayHomeToBedIsNotCalledHomeForFood()
+    {
+        // (Own lanes 124, 128 and 136: every minute the one walk home was given up for the other, till one in the morning.)
+        var (world, agent, larder) = FarOff();
+        world.Clock.Minute = 22.5 * 60;
+        world.Life!.Minute = Math.Floor(Life.Now(world));
+        var other = world.Agents.First((one) => one != agent && one.Role != "player");
+        (other.HomeChunkId, other.HouseholdId, other.X, other.Z, other.Story, other.Channels, larder.OccupantId) = (agent.HomeChunkId, agent.HouseholdId, larder.UseX, larder.UseZ, 0, null, other.Id);
+        other.Action = new SimAction { Type = "use", ObjectId = larder.Id, Verb = "eat", Clip = "dish", Remaining = 200, Stage = "hold" };
+        var bed = world.Objects.First((piece) => piece.Kind == "bed" && piece.ChunkId == agent.HomeChunkId);
+        var walk = new SimAction { Type = "go", Waypoints = new() { new Waypoint(bed.UseX, bed.UseZ) }, Next = new Followup { Type = "use", ObjectId = bed.Id, Verb = "sleep", Clip = "sleep", Label = "Sleep" }, Stuck = 0 };
+        (agent.Action, agent.Channels, agent.Needs.Hunger) = (walk, null, 16);
+        Hunger.Tick(world);
+        Assert.Equal("Sleep", agent.Action?.Next?.Label);
+        // Going anywhere else, they are.
+        (agent.Action, agent.Channels) = (new SimAction { Type = "go", Waypoints = new() { new Waypoint(agent.X + 9, agent.Z) }, Next = Followup.Idle("Along the lane"), Stuck = 0 }, null);
+        Hunger.Tick(world);
+        Assert.Equal("Home for something to eat", agent.Action?.Next?.Label);
+    }
+
+    [Fact]
+    public void UpInTheNightTheySitDownWithSomething()
+    {
+        // (Own lane 113: a nap too many, and a neighbour at everything: he stood at the kitchen wall from eleven till four.)
+        var world = Casts.CreateLane(42);
+        var agent = world.Agents.First((one) => one.Role != "player" && Grown.Is(one) && world.Objects.Any((piece) => piece.ChunkId == one.HomeChunkId && ObjectActions.FixtureOf(piece) is "seat" or "lounge" && piece.ChunkId == one.HomeChunkId));
+        world.Clock.Minute = 23 * 60;
+        world.Life!.Minute = Math.Floor(Life.Now(world));
+        var door = Commute.HomeDoor(agent);
+        foreach (var one in world.Agents.Where((one) => one != agent)) (one.X, one.Z) = (60, -4.2);
+        (agent.X, agent.Z, agent.Story, agent.Action, agent.Channels, agent.Needs.Energy, agent.Needs.Hunger) = (door.X, door.Z, 0, null, null, 92, 80);
+        Rhythm.AfterIntent(world, agent, Intent.Use("wash", "no-such-sink"));
+        var going = agent.Action?.Next?.ObjectId ?? agent.Action?.ObjectId;
+        Assert.Contains(ObjectActions.FixtureOf(world.Objects.Single((piece) => piece.Id == going)), new[] { "seat", "lounge", "bookcase", "desk" });
+    }
 }

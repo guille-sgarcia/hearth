@@ -181,7 +181,14 @@ public class WantTests
         (child.X, child.Z) = (130, 6.1);
         child.Needs.Hunger = 26;
         Assert.Null(Hunger.Seek(world, child));
+        // Very hungry, it is no use walking home either: somebody by them has something to share.
         child.Needs.Hunger = 5;
-        Assert.NotNull(Hunger.Seek(world, child));
+        Assert.Null(Hunger.Seek(world, child));
+        var by = world.Agents.First((agent) => agent.Id != id && agent.Role != "player" && Grown.Is(agent));
+        (by.X, by.Z, by.Story, by.Action, by.Channels) = (131, 6.1, child.Story ?? 0, null, null);
+        (child.Action, child.Channels) = (null, null);
+        Hunger.Tick(world);
+        Assert.True(child.Needs.Hunger > 25, $"{child.Needs.Hunger}");
+        Assert.Contains(child.Memory, (memory) => memory.Kind == "helped");
     }
 }

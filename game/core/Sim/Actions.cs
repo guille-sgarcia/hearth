@@ -441,6 +441,7 @@ public static partial class Actions
     static void Go(World world, Agent agent, double x, double z, Followup next, string? spotId = null, double story = 0)
     {
         BuildLife.PublishHousehold(world);
+        if (OnTheWay(world, agent, x, z, next, story)) return;
         ReleaseSupersededWalk(world, agent, next);
         var answering = next.Type == "use" && next.Clip == "answer";
         if (next.Type == "use" && !answering)
@@ -465,6 +466,14 @@ public static partial class Actions
         if (Commute.WorkTrip(current) && !continuing && Commute.MarkLeft(agent)) RememberLeftTrip(world, agent);
         Take(agent, new Action { Type = "go", Waypoints = waypoints, Next = next, Stuck = 0 }, true);
     }
+
+    /// <summary>
+    /// Chosen again on the way there, by its name: they walk on. (Whoever goes to a happening thinks again every few minutes, and a
+    /// new way starts at the nearest corner of the street: at the fastest pace one was called back to it each time, all evening.)
+    /// </summary>
+    static bool OnTheWay(World world, Agent agent, double x, double z, Followup next, double story) =>
+        Rhythm.On(world) && next is { Type: "idle", Label: { } label } && PostureOf(agent) is { Type: "go", Next: { Type: "idle" } going, Waypoints: { Count: > 0 } way } walk &&
+        going.Label == label && (walk.Replans ?? 0) == 0 && (way[^1].Story ?? 0) == story && JsMath.Hypot(way[^1].X - x, way[^1].Z - z) < 1.3;
 
     // Also used before surrendering a self-chosen act: no reservations, queue changes or notifications.
     static List<Waypoint>? PlanWalk(World world, Agent agent, double x, double z, Followup next, string? spotId, double story)

@@ -117,8 +117,31 @@ public static class Rhythm
         if (key != null) Decisions.NoteUsed(world, agent, key);
         // Food they cannot get to is no food: another larder, or a neighbour's plate, before that one is tried again.
         if (intent.Type == "eat" && key != null) Headway.Shun(world, agent, key);
+        if (Quiet(world, agent)) return;
         // Stand about for a moment rather than freeze on the spot.
         if (intent.Type != "wander") Actions.BeginIntent(world, agent, Intent.Wander());
+    }
+
+    /// <summary>
+    /// Up at night, at home, and what they chose came to nothing: a chair, a book, the sofa, or their bed after all. (Rested by a
+    /// nap, in a house with somebody at everything, one stood at the kitchen wall from ten till four, choosing the sink each minute.)
+    /// </summary>
+    static bool Quiet(World world, Agent agent)
+    {
+        var minute = Wrap(world.Clock.Minute);
+        if (minute is >= 6 * 60 and < 21 * 60 || world.LifeOff || agent.Life == null || !Autonomy.Acts(agent) || !Commute.AtHome(agent)) return false;
+        bool Try(SimObject piece, string type, string offer)
+        {
+            if (piece.Unreachable == true || Headway.Avoids(world, agent, piece.Id) || ObjectActions.ReservedBy(world, piece.Id, agent.Id)) return false;
+            Actions.BeginIntent(world, agent, Intent.Use(type, piece.Id, offer));
+            return Channels.RunningActivities(agent).Count > 0;
+        }
+        var home = world.Objects.Where((piece) => piece.ChunkId == agent.HomeChunkId).ToList();
+        foreach (var piece in home.Where((piece) => ObjectActions.FixtureOf(piece) is "seat" or "lounge" or "bookcase" or "desk")
+            .OrderBy((piece) => Life.Hash(world, agent.Id, "quiet" + piece.Id, Math.Floor(Life.Now(world) / 60))))
+            if (ObjectActions.OffersFor(piece).FirstOrDefault((offer) => offer.Verb == "sit" || offer.Clip == "read") is { } offer && Try(piece, offer.Verb == "sit" ? "comfort" : "fun", offer.Id)) return true;
+        foreach (var bed in home.Where((piece) => piece.Kind == "bed")) if (Try(bed, "sleep", "sleep")) return true;
+        return false;
     }
 
     /// <summary>The minute of the evening this person turns in: about eight hours before tomorrow's wake time.</summary>
