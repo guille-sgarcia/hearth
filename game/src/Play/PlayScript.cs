@@ -144,6 +144,7 @@ public partial class PlayScript : Node
                     return not ? wrong == null ? "it is so" : null : wrong;
                 }, !not && kind is "doing" or "reaction" or "upstairs" || what == "open Recap" ? DOING : PATIENCE);
             }
+            case "cost": return await HudCost((int)Num(kind));
             case "shot":
             {
                 await Frames(2);
@@ -154,6 +155,60 @@ public partial class PlayScript : Node
             }
         }
         return "no such step";
+    }
+
+    /// <summary><c>cost N</c>: what the HUD costs a frame. N frames with it and N without, four times over in turn, on the same view.</summary>
+    async Task<string?> HudCost(int frames)
+    {
+        var view = GetTree().Root.GetViewportRid();
+        RenderingServer.ViewportSetMeasureRenderTime(view, true);
+        var sums = new double[2, 4];
+        // What draws itself again while it is only looked at.
+        var drawn = new Dictionary<string, int>();
+        foreach (var part in Controls(_hud))
+        {
+            var name = Path(part);
+            part.Draw += () => drawn[name] = drawn.GetValueOrDefault(name) + 1;
+        }
+        var script = (Total: 0.0, Frames: 0, Longest: 0.0);
+        // (From the start of a frame's scripts to its drawing: everything they, the layout and the redrawing take.)
+        ulong began = 0;
+        var side = 0;
+        void Drawn()
+        {
+            if (began > 0) sums[side, 3] += (Godot.Time.GetTicksUsec() - began) / 1000.0;
+            began = 0;
+        }
+        RenderingServer.FramePreDraw += Drawn;
+        for (var round = 0; round < 8; round++)
+        {
+            var with = round % 2 == 0 ? 0 : 1;
+            _hud.Visible = with == 0;
+            await Frames(20);
+            if (round == 0) drawn.Clear();
+            _hud.Cost = (0, 0, 0);
+            for (var i = 0; i < frames; i++)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                began = Godot.Time.GetTicksUsec();
+                side = with;
+                sums[with, 0] += RenderingServer.ViewportGetMeasuredRenderTimeCpu(view);
+                sums[with, 1] += RenderingServer.ViewportGetMeasuredRenderTimeGpu(view);
+                sums[with, 2] += RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
+            }
+            if (with == 0 && _hud.Cost is { } cost) script = (script.Total + cost.Total, script.Frames + cost.Frames, Math.Max(script.Longest, cost.Longest));
+            _hud.Cost = null;
+            if (round == 0) GD.Print($"Cost: drawn again in {frames} frames: {string.Join(", ", drawn.OrderByDescending((d) => d.Value).Take(8).Select((d) => $"{d.Key} {d.Value}"))}");
+        }
+        RenderingServer.FramePreDraw -= Drawn;
+        _hud.Visible = true;
+        RenderingServer.ViewportSetMeasureRenderTime(view, false);
+        double Each(int with, int what) => sums[with, what] / (4.0 * frames);
+        string[] names = ["render CPU ms", "render GPU ms", "draw calls", "whole process ms"];
+        for (var i = 0; i < 4; i++) GD.Print($"Cost: {names[i]}: {Each(0, i):0.000} with the HUD, {Each(1, i):0.000} without, {Each(0, i) - Each(1, i):0.000} its own");
+        if (Hearth.Hud.Cloth.Faces.Source is FaceStudio faces) GD.Print($"Cost: portraits made {faces.Made}, the slowest step {faces.Slowest:0.0} ms of one frame");
+        GD.Print($"Cost: HUD script {script.Total / Math.Max(1, script.Frames):0.0000} ms a frame, the longest {script.Longest:0.00} ms, over {script.Frames} frames");
+        return null;
     }
 
     double Minutes() => _session.Snapshot.Day * 1440 + _session.Snapshot.Minute;
@@ -429,6 +484,13 @@ public partial class PlayScript : Node
             var me = world.Agents.First((a) => a.Role == "player");
             switch (w[0])
             {
+                case "question" when Who(w[1]) is { } caller:
+                    Life.Ensure(world).Question = new PlayerQuestion
+                    {
+                        From = caller.Id, To = me.Id, Kind = "favour", Until = Life.Now(world) + 45,
+                        Line = $"{Life.First(caller)}: “Can you give me a hand with the washing?”",
+                    };
+                    return null;
                 case "need" when Who(w[1]) is { } who:
                     if (w[2] is "fun" or "hygiene" or "comfort")
                     {
@@ -538,7 +600,7 @@ public partial class PlayScript : Node
     /// person's head · <c>card NAME</c>, the card's title · <c>near ID</c>, the camera on that person · <c>doing ID WHAT</c>
     /// (a verb, clip or piece; nothing) · <c>listed WHAT</c> in the action list · <c>pace N</c> · <c>build on|off</c> ·
     /// <c>built KIND [N]</c>, pieces of this kind the house holds that were put there (in build mode, and back in play) · <c>piece ID</c>, a piece of the
-    /// sim by the start of its id · <c>saved</c>, a save in the slot · <c>upstairs ID</c> · <c>hour H</c>, the clock past it today · <c>playing ID</c> · <c>reaction A B</c>, A just did something on seeing B · <c>clear A B</c>, two showing nodes that do not overlap.
+    /// sim by the start of its id · <c>saved</c>, a save in the slot · <c>upstairs ID</c> · <c>hour H</c>, the clock past it today · <c>playing ID</c> · <c>picture ID</c>, their portrait is made · <c>reaction A B</c>, A just did something on seeing B · <c>clear A B</c>, two showing nodes that do not overlap.
     /// </summary>
     string? Holds(string what)
     {
@@ -551,6 +613,7 @@ public partial class PlayScript : Node
         if (state == null) return "the HUD has nothing yet";
         switch (w[0])
         {
+            case "question": return state.Question?.From == arg ? null : "no pending question from them";
             case "guide" when arg == "gone": return state.Guide == null ? null : "it is there";
             case "guide":
                 if (state.Guide == null) return "there is no guide";
@@ -564,6 +627,7 @@ public partial class PlayScript : Node
             case "alert": return state.Alerts.Exists((a) => a.Id.StartsWith(arg, StringComparison.Ordinal)) ? null : $"alerts: {string.Join(", ", state.Alerts.Select((a) => a.Id))}";
             case "pop": return _hud.pops.Over(arg) is { } said ? Said($"over {arg}: {said}") : "nothing over them";
             case "card": return state.Card != null && _hud.card.Root.Visible && state.Card.Title.Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"the card is \"{state.Card?.Title ?? "shut"}\"";
+            case "picture": return Hearth.Hud.Cloth.Faces.Source?.Of(arg) != null ? null : "no picture of them yet";
             case "near":
             {
                 if (_session.Agent(arg) is not { } who) return "nobody of that name";
