@@ -2,7 +2,7 @@ name: ride-fixtures
 on:
   push:
     branches: [swarm/punctual]
-    paths: [.github/workflows/rides.yml, game/tests/Sim/RideStopTests.cs, game/core/Sim/Actions.Progress.cs]
+    paths: [.github/workflows/rides.yml, game/tests/Sim/RideStopTests.cs, game/core/Sim/Actions.Progress.cs, game/core/Sim/Decisions.cs]
 permissions:
   contents: read
 jobs:

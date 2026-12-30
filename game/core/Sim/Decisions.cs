@@ -284,9 +284,13 @@ public static class Decisions
         List<ScoredIntent> options, Intent outing)
     {
         if (outing.Type is not ("seek" or "social" or "visit" or "comfort" or "fun" or "work" or "wander" or "walk")) return outing;
+        // An urgent need is no longer a discretionary trip. The safety
+        // check in BeforeAnOuting has already weighed more pressing needs.
+        if (outing.Type == "fun" && levels.Fun < 30 || outing.Type == "comfort" && levels.Comfort < 30 ||
+            outing.Type is "seek" or "social" or "visit" && agent.Needs.Social < 30) return outing;
         var trip = WalkMinutes(world, agent, outing);
         if (trip < 12) return outing;
-        var away = 2 * trip + (outing.Type is "seek" or "visit" or "social" ? 45 : 25);
+        var away = 2 * trip + (outing.Type is "seek" or "visit" ? 45 : 25);
         var appointment = false;
         if (world.Life != null)
         {
@@ -302,18 +306,15 @@ public static class Decisions
         }
         var best = outing;
         var pressure = 0.0;
-        // At ten, the played person already gives sleep priority even
-        // when tomorrow is a day off. Allow for supper and washing first.
-        var bedtime = Math.Min(22 * 60, Rhythm.BedMinute(world, agent));
+        var bedtime = Rhythm.BedMinute(world, agent);
         var nearBed = world.Clock.Minute >= 18 * 60 && world.Clock.Minute + away >= bedtime - 30;
-        if (nearBed) away += 45;
         foreach (var option in options)
         {
             var candidate = option.Intent;
             var need = candidate.Type switch
             {
-                "eat" => 52 - (levels.Hunger - HungerRate(agent) * away),
-                "wash" => 60 - (levels.Hygiene - Needs.HYGIENE_DECAY * away),
+                "eat" => 48 - (levels.Hunger - HungerRate(agent) * away),
+                "wash" => 54 - (levels.Hygiene - Needs.HYGIENE_DECAY * away),
                 "sleep" when !appointment && (nearBed || levels.Energy < 35) =>
                     (nearBed ? 78 : 30) - (levels.Energy - (Needs.ENERGY_DECAY - Rhythm.AWAKE_ENERGY) * away),
                 _ => 0
