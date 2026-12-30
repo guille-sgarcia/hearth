@@ -27,7 +27,7 @@ public static partial class SocialStories
     static string Verb(string id) => id.Split(':', 2)[0];
     internal static bool Command(string id) => Verb(id) is "plan_date" or "propose" or "wedding" or "favour" or
         "tell_secret" or "keep_secret" or "betray_secret" or "lie" or "challenge_lie" or "insult" or
-        "apology_for" or "warn" or "introduce";
+        "apology_for" or "warn" or "introduce" or "make_amends";
 
     static Memory? Latest(Agent a, string other, params string[] kinds) =>
         a.Memory.LastOrDefault(m => m.About == other && m.Heard == null && m.Participants is not { Count: > 2 } && kinds.Contains(m.Kind));
@@ -72,6 +72,8 @@ public static partial class SocialStories
         var bond = Life.BondOf(w, a.Id, b.Id);
         if (LifeStages.RomanceFits(w, a, b) && !Life.Taken(w, a.Id, b.Id) && !Life.Taken(w, b.Id, a.Id))
         {
+            if (b.Role != "player" && bond?.Partnership?.SecondChanceAt != null && Life.Together(w, a.Id, b.Id))
+                yield return new("make_amends", "Talk it through");
             if (bond?.MeetingId == null && (bond?.Romance == "flirting" || Life.Together(w, a.Id, b.Id)))
                 yield return new("plan_date", "Plan a date on the Green");
             if (bond is { Romance: "partners" or "living", Union: null } && (a.Role == "player" || ReadyToPropose(w, a, b)))
@@ -177,6 +179,9 @@ public static partial class SocialStories
         }
         switch (kind)
         {
+            case "make_amends":
+                TalkItThrough(w, bond, a, b);
+                break;
             case "plan_date":
             case "wedding":
                 var wedding = kind == "wedding";
@@ -308,6 +313,7 @@ public static partial class SocialStories
         var receivedMemory = Life.Remember(w, owner, "betrayed_secret", text, teller.Id, -0.9, 85);
         receivedMemory.Participants = new() { teller.Id, owner.Id };
         SocialModel.NudgeFrom(w, owner.Id, teller.Id, receivedMemory, ("trust", -28), ("resentment", 22));
+        NewBetrayal(w, owner, teller, receivedMemory);
     }
 
     internal static void HeardLeak(World w, Agent listener, Memory told)
@@ -401,6 +407,12 @@ public static partial class SocialStories
             var text = $"{Life.First(a)} and {Life.First(b)} {(wedding ? "married" : "met for a date")} {Location(item)}";
             var kind = wedding ? "married" : "date_kept";
             Record(w, a, b, kind, text, 0.95);
+            if (!wedding && bond.Partnership is { SecondChanceAt: not null } chance)
+            {
+                var owner = chance.Hurt == a.Id ? a : b;
+                var other = owner == a ? b : a;
+                if (Latest(owner, other.Id, "date_kept") is { } date) KeptWord(w, owner, other, date);
+            }
             foreach (var p in guests.Append(a).Append(b))
             {
                 if (!item.Came.Contains(p.Id)) item.Came.Add(p.Id);

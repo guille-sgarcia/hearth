@@ -146,6 +146,7 @@ public class CauseObserverTests(ITestOutputHelper output)
                         var pair = (r.ActorId, r.TargetId);
                         pairs[pair] = pairs.GetValueOrDefault(pair) + 1;
                     }
+                    if (r.Kind == "second_chance") output.WriteLine($"EXTENSION {seed} d{w.Clock.Day} {r.Line}");
                     if (r.Kind is "away" or "argue" or "feud" or "peace" or "rift" or "triangle" or "jealous" or "reconcile" or "breakup" or "door" ||
                         r.Kind == "refuse" && r.Basis is "mood" or "accumulated" or "bond" or "direct" or "none")
                     {

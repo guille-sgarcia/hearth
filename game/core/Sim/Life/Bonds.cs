@@ -212,7 +212,7 @@ public static partial class Life
                     bond.Romance = "";
                     bond.RomanceSince = now;
                 }
-                else if (Committed(bond.Romance) && (resentment >= 64 || friendship < 16))
+                else if (Committed(bond.Romance) && bond.Partnership?.SecondChanceAt == null && (resentment >= 64 || friendship < 16))
                 {
                     var initiator = ab.Resentment >= ba.Resentment ? a : b;
                     if (a.Role != "player" && b.Role != "player" && Autonomy.Full(initiator))
@@ -411,6 +411,7 @@ public static partial class Life
                         world.Life.Promises.Remove(promise);
                         var kept = Remember(world, me, "kept_promise", $"{name} kept their word", otherId, 0.45, 44);
                         SocialModel.NudgeFrom(world, id, otherId, kept, ("trust", 5));
+                        SocialStories.KeptWord(world, me, other, kept);
                     }
                 }
             }

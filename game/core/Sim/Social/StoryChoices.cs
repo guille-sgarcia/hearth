@@ -58,6 +58,7 @@ public static partial class SocialStories
         var verb = Verb(id);
         bool Has(string trait) => Disposition.Has(a, trait);
         bool Wants(string kind) => a.Life!.Wants.Any(t => t.Kind == kind && t.Target == b.Id);
+        if (verb == "make_amends") return b.Role == "player" ? no : 56;
         if (verb == "challenge_lie") return 46;
         if (verb == "apology_for") return Has("grudge-holder") ? no : Has("forgiving") || Wants("make_up") ? 46 : 30;
         if (verb == "keep_secret") return Has("gossip") ? no : 31;

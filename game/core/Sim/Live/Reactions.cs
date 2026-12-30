@@ -482,6 +482,7 @@ public static class Reactions
         if (me.Role != "player") me.ThinkAt = Math.Min(me.ThinkAt, Life.Now(world));
         var story = teller != null ? $"{m} heard from {Life.First(teller)} about {subject}, and was jealous." : $"{m} caught {subject}, and was jealous.";
         Life.Tell(world, teller != null ? $"{m} heard about {subject}" : $"{m} saw {subject}", new List<string> { me.Id, partner.Id, other.Id }, kiss, "jealous", kiss ? 88 : 72, story, cause?.Id);
+        if (kiss && partnerToo && teller == null && cause != null) SocialStories.NewBetrayal(world, me, partner, cause);
     }
 
     // ---- what is told

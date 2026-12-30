@@ -18,6 +18,7 @@ public sealed class Partnership : JsObject
     public string? Approached { get; set; }
     public double? ConfidedAt { get; set; }
     public int Repairs { get; set; }
+    public double? SecondChanceAt { get; set; }
 }
 
 public static partial class SocialStories
@@ -30,6 +31,8 @@ public static partial class SocialStories
         if (p.LastIssue is double at && (!double.IsFinite(at) || at > now)) p.LastIssue = null;
         if (p.ConfidedAt is double told && (!double.IsFinite(told) || told > now)) p.ConfidedAt = null;
         if (p.LastIssue == null || p.Hurt != pair.A && p.Hurt != pair.B) p.Hurt = p.ReasonId = null;
+        if (p.Hurt == null || p.SecondChanceAt is double start &&
+            (!double.IsFinite(start) || start < p.LastIssue || start > now)) p.SecondChanceAt = null;
         p.Repairs = Math.Clamp(p.Repairs, 0, 100);
     }
 
@@ -115,7 +118,8 @@ public static partial class SocialStories
             var near = Sight.Between(a, b, 3) && Available(a) && Available(b);
             if (p.Hurt != null)
             {
-                if (near && now - p.LastIssue >= 1440 && !NeedsSpace(w, a, b))
+                if (near && now - p.LastIssue >= 1440 && !NeedsSpace(w, a, b) &&
+                    (p.SecondChanceAt == null || now - p.SecondChanceAt >= RepairMinutes || p.RepairId != null))
                     Resolve(w, pair, p, p.Hurt == a.Id ? a : b, p.Hurt == a.Id ? b : a);
                 continue;
             }
@@ -173,6 +177,7 @@ public static partial class SocialStories
     static void OpenRift(World w, PairBond pair, Partnership p, Agent me, Agent other, Memory hurt, string why)
     {
         var now = Life.Now(w);
+        p.SecondChanceAt = null;
         p.RepairId = null;
         (p.Hurt, p.LastIssue, p.ReasonId) = (me.Id, now, hurt.Id);
         pair.SpaceUntil = now + (Disposition.Has(me, "grudge-holder") ? 3 : 1) * 1440;
@@ -193,7 +198,8 @@ public static partial class SocialStories
     {
         var hurt = me.Memory.FirstOrDefault(m => m.Id == p.ReasonId);
         var row = SocialModel.Feelings(w, me.Id, other.Id);
-        var draw = Life.Hash(w, me.Id, "try-again:" + other.Id, p.Repairs);
+        var second = p.SecondChanceAt != null;
+        var draw = Life.Hash(w, me.Id, (second ? "second-chance:" : "try-again:") + other.Id, p.Repairs);
         var trait = Disposition.Has(me, "forgiving") ? 0.3 : Disposition.Has(me, "grudge-holder") ? -0.2 : 0;
         double Chance(DirectedFeelings f, bool repaired, bool withTrait = true, bool withHistory = true, bool withHurt = true) =>
             Math.Clamp((f.Trust + f.Closeness - (withHurt ? f.Resentment : 0)) / 240 +
@@ -201,13 +207,31 @@ public static partial class SocialStories
         bool Willing(DirectedFeelings f, bool fixedHurt) => draw < Chance(f, fixedHurt);
         var repaired = hurt?.Repaired == true;
         var willing = Willing(row, repaired);
-        var record = ReactionHistory.Record(w, me, other, willing ? "reconcile" : "breakup", willing ? 1 : -1);
+        var closed = second && (hurt == null || repaired || p.RepairId != null);
+        if (!willing && !second && StrongBond(row))
+        {
+            if (hurt is { Repaired: not true })
+            {
+                ExtendRift(w, p, me, other, hurt);
+                return;
+            }
+            closed = true;
+        }
+        willing |= closed;
+        var repair = closed && p.RepairId != null ? me.Memory.Find(m => m.Id == p.RepairId &&
+            m.About == other.Id && m.Repaired != true && m.Slant > 0) : null;
+        var record = ReactionHistory.Record(w, me, other, willing ? "reconcile" : "breakup", willing ? 1 : -1, trigger: repair);
         if (record != null)
         {
-            record.RuleInputs = $"trust {row.Trust:F1}, closeness {row.Closeness:F1}, resentment {row.Resentment:F1}, trait {trait:F2}, repaired {repaired}, prior repairs {p.Repairs}, draw {draw:F4} vs {Chance(row, repaired):F4}";
+            record.RuleInputs = $"{(second ? "second conversation, " : "")}trust {row.Trust:F1}, closeness {row.Closeness:F1}, resentment {row.Resentment:F1}, trait {trait:F2}, repaired {repaired}, prior repairs {p.Repairs}, draw {draw:F4} vs {Chance(row, repaired):F4}";
             var score = row.Trust + row.Closeness - row.Resentment;
             record.ReasonKind = "bond";
-            if (willing && repaired && !Willing(row, false))
+            if (closed)
+            {
+                record.Note = repaired || p.RepairId != null ? "They made amends." : "The old hurt no longer stood between them.";
+                record.ReasonKind = "rule";
+            }
+            else if (willing && repaired && !Willing(row, false))
             {
                 record.Note = "Making amends helped them try again.";
                 record.ReasonKind = "rule";
@@ -237,7 +261,7 @@ public static partial class SocialStories
             }
             if (hurt is { Repaired: not true } && hurt.About == other.Id)
                 record.Background = $"What still hurt\n{Life.First(me)} · Day {hurt.Day:0} · {hurt.Text}";
-            if (row.Contributions != null)
+            if (!closed && row.Contributions != null)
                 BondLedger.Attach(record, BondLedger.Select(BondLedger.Current(w, row, willing ? 1 : -1).Where(c =>
                     (c.Trust + c.Closeness - c.Resentment) * (willing ? 1 : -1) > 0),
                     set => Willing(BondLedger.Without(row, set),
@@ -259,10 +283,11 @@ public static partial class SocialStories
             SocialModel.NudgeFrom(w, one.Id, two.Id, memory, ("trust", 10), ("closeness", 12), ("resentment", -18));
             Life.AddMoodlet(w, one, "trying", $"A fresh start with {Life.First(two)}", 7, "happy", 720);
         }
+        p.SecondChanceAt = null;
         p.Hurt = p.ReasonId = p.RepairId = null;
         p.LastIssue = Life.Now(w);
         p.Repairs++;
-        if (MeetingDay(w, me, other, "plan_date") is double day)
+        if (pair.MeetingId == null && MeetingDay(w, me, other, "plan_date") is double day)
         {
             var meeting = Happenings.HostGathering(w, me.Id, "plan_date", $"{Life.First(me)} and {Life.First(other)}'s date",
                 day, 1080, 1260, "cinder-green", new[] { other.Id });

@@ -166,6 +166,7 @@ public static partial class SocialStories
         var careful = Disposition.Has(a, "anxious") || Disposition.Has(a, "loner");
         return parts[0] switch
         {
+            "make_amends" => ("Can we talk about what happened?", "Yes. I want us to work this out."),
             "plan_date" => (careful ? "Just us, by the pavilion?" : "Meet me on the Green? Just the two of us.",
                 familiar ? "Six tomorrow. Just us." : "Tomorrow at six. It's a date."),
             "propose" => (frank ? "I've made my mind up. Will you marry me?" : "I want all the ordinary Tuesdays with you. Marry me?",
