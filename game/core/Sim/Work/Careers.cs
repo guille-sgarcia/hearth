@@ -72,7 +72,7 @@ public static partial class Careers
 
     // ---- the ladder --------------------------------------------------------------------------------
 
-    internal static Career? CareerOf(string careerId)
+    public static Career? CareerOf(string careerId)
     {
         if (careerId == Police) return PoliceCareer;
         foreach (var career in Catalog.CAREERS) if (career.Id == careerId) return career;
