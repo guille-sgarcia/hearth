@@ -88,6 +88,23 @@ public static class Furnish
         new("orchard-spare-bed-1", "bed", "orchard-house", "Orchard spare bed", 26.9, -21.85, 26.9, -20.0, 1.12, 1.98, "bedroom/single-bed.glb"),
         new("orchard-spare-bed-2", "bed", "orchard-house", "Orchard guest bed", 25.2, -21.85, 25.2, -20.0, 1.12, 1.98, "bedroom/single-bed.glb"),
         new("orchard-spare-bed-3", "bed", "orchard-house", "Orchard box-room bed", 21.15, -16.0, 23.0, -16.0, 1.98, 1.12, "bedroom/single-bed.glb"),
+        // The four big houses across the lane sleep eight at a pinch: a full household moves in with beds for all (core/Sim/Story/Casting).
+        new("maple-spare-bed-4", "bed", "maple-house", "Maple window bed", 11.91, -22.85, 11.91, -21.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("maple-spare-bed-5", "bed", "maple-house", "Maple corner bed", 5.14, -23.28, 7.0, -23.28, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("maple-spare-bed-6", "bed", "maple-house", "Maple back bed", 14.64, -23.28, 12.79, -23.28, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("maple-spare-bed-7", "bed", "maple-house", "Maple side bed", 5.14, -20.0, 7.0, -20.0, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("willow-spare-bed-4", "bed", "willow-house", "Willow window bed", -15.19, -22.85, -15.19, -21.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("willow-spare-bed-5", "bed", "willow-house", "Willow back bed", -7.89, -22.85, -7.89, -21.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("willow-spare-bed-6", "bed", "willow-house", "Willow corner bed", -16.85, -20.0, -15.0, -20.0, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("willow-spare-bed-7", "bed", "willow-house", "Willow side bed", -16.85, -18.5, -15.0, -18.5, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("moss-spare-bed-4", "bed", "moss-house", "Moss window bed", -31.19, -21.85, -31.19, -20.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("moss-spare-bed-5", "bed", "moss-house", "Moss corner bed", -32.85, -19.0, -31.0, -19.0, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("moss-spare-bed-6", "bed", "moss-house", "Moss side bed", -32.85, -17.6, -31.0, -17.6, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("moss-spare-bed-7", "bed", "moss-house", "Moss back bed", -25.16, -17.3, -27.0, -17.3, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("orchard-spare-bed-4", "bed", "orchard-house", "Orchard window bed", 22.71, -21.85, 22.71, -20.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("orchard-spare-bed-5", "bed", "orchard-house", "Orchard corner bed", 21.15, -19.0, 23.0, -19.0, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("orchard-spare-bed-6", "bed", "orchard-house", "Orchard side bed", 21.15, -17.6, 23.0, -17.6, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("orchard-spare-bed-7", "bed", "orchard-house", "Orchard front bed", 21.15, -14.7, 23.0, -14.7, 1.98, 1.12, "bedroom/single-bed.glb"),
     };
 
     /// <summary>Where a cot stands while a house has a baby or a toddler (core/Sim/Family): each clear of the walls, the doors, every other piece and where those are used from.</summary>

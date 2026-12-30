@@ -246,6 +246,7 @@ public static class Lodging
         home.MemberIds.Add(id);
         if (world.Economy != null)
             world.Economy = world.Economy with { Households = world.Economy.Households.Select((item) => item.Id == home.Id && !item.MemberIds.Contains(id) ? item with { MemberIds = item.MemberIds.Append(id).ToList() } : item).ToList() };
+        agent.Money = world.Economy?.Households.FirstOrDefault((item) => item.Id == home.Id)?.Marks ?? 0;
         Link.AddBondPerson(world, agent);
         SocialModel.EnsureSociety(world);
         Family.LinkKin(world, id);

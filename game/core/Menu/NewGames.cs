@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Hearth.Core.Creator;
 using Hearth.Core.Sim;
 
 namespace Hearth.Core.Menu;
@@ -10,37 +11,82 @@ namespace Hearth.Core.Menu;
 public sealed record StartPerson(string Id, string Name, string Line, Appearance Look, bool Grown);
 
 /// <summary>A household to begin with: who lives there and what they have.</summary>
-public sealed record StartHome(string Id, string Name, string Tenure, double Marks, List<StartPerson> People);
+public sealed record StartHome(string Id, string Name, string Tenure, double Marks, List<StartPerson> People)
+{
+    /// <summary>Who they are to each other, in a line: "Partners, and a child of nine".</summary>
+    public string About { get; init; } = "";
+}
+
+/// <summary>A house a household of the player's own could move into: who has it now ("" when it stands empty), and how many it sleeps.</summary>
+public sealed record StartHouse(string Id, string Name, string Occupants, int Sleeps);
+
+/// <summary>What a new game begins as.</summary>
+/// <param name="Lane"><see cref="NewGames.CLASSIC"/> or <see cref="NewGames.FRESH"/>.</param>
+/// <param name="Seed">Which lane: the classic's own, or any whole number for another cast.</param>
+public sealed record NewGame(string Lane, double Seed)
+{
+    public string? HouseholdId { get; init; }
+    public string? AgentId { get; init; }
+    /// <summary>A household of the player's own, moved in on the first morning; it is played instead of <see cref="HouseholdId"/>.</summary>
+    public HouseholdPlan? Own { get; init; }
+    /// <summary>Which of <see cref="Own"/> is played first (a grown one, if this is not).</summary>
+    public int Play { get; init; }
+}
 
 /// <summary>A new game from the title screen: the households to choose from, and the lane begun with one of them.</summary>
 public static class NewGames
 {
-    public static List<StartHome> Homes(World world) => world.Households
-        .Select((home) =>
-        {
-            var people = home.MemberIds.Select((id) => world.Agents.FirstOrDefault((agent) => agent.Id == id)).Where((agent) => agent != null).Select((agent) => agent!).ToList();
-            var purse = world.Economy?.Households.FirstOrDefault((one) => one.Id == home.Id);
-            return new StartHome(home.Id, home.Name, home.Tenure == "own" ? "Their own home" : "Rented", Math.Floor(purse?.Marks ?? people.Sum((agent) => agent.Money)),
-                people.OrderBy((agent) => Grown.Is(agent) ? 0 : 1).Select((agent) => new StartPerson(agent.Id, agent.Name, Line(agent), agent.Appearance, Grown.Is(agent))).ToList());
-        })
-        .Where((home) => home.People.Count > 0)
-        .ToList();
+    /// <summary>The nine people the game has always had, and a cast made from the seed.</summary>
+    public const string CLASSIC = "classic", FRESH = "fresh";
+    /// <summary>The seed of the classic lane.</summary>
+    public const double CLASSIC_SEED = 7;
 
-    static string Line(Agent agent)
+    /// <summary>The lane as it stands before anybody is chosen.</summary>
+    public static World Lane(string lane, double seed) => lane == FRESH ? Casts.CreateLane(seed) : Worlds.CreateLane(seed);
+
+    /// <summary>The houses a household of one's own could have, empty ones first, then by how few would be displaced.</summary>
+    public static List<StartHouse> Houses(World world) => Lodging.HOUSES
+        .Select((house) =>
+        {
+            var home = world.Households.FirstOrDefault((one) => one.HomeChunkId == house && one.MemberIds.Count > 0);
+            var names = home?.MemberIds.Select((id) => Life.NameOf(world, id)).ToList() ?? new List<string>();
+            return (House: new StartHouse(house, Layout.StructureById(house)?.Name ?? house, names.Count > 0 ? Journal.And(names) : "", Casting.Sleeps(world, house)), names.Count);
+        })
+        .OrderBy((row) => row.Count).ThenByDescending((row) => row.House.Sleeps).Select((row) => row.House).ToList();
+
+    /// <summary>The house a plan moves into: its own choice, else the first that sleeps them all, of the empty ones and then of the least lived in.</summary>
+    public static StartHouse HouseFor(World world, HouseholdPlan plan)
     {
-        var years = $"{(long)Math.Floor(Aging.YearsOf(agent))}";
-        var site = Jobs.JobFor(agent.Id) is { } job ? Workplaces.WORK_SITES.FirstOrDefault((one) => one.Id == job.WorkplaceId) : null;
-        return site != null ? $"{years} · {site.Name}" : years;
+        var houses = Houses(world);
+        var beds = plan.People.Count((person) => person.Years >= 5);
+        return houses.FirstOrDefault((house) => house.Id == plan.House)
+            ?? houses.FirstOrDefault((house) => house.Occupants.Length == 0 && house.Sleeps >= beds)
+            ?? houses.FirstOrDefault((house) => house.Sleeps >= beds) ?? houses[0];
     }
 
     /// <summary>
-    /// The lane on its first morning, played from this household, by this member of it (null or unknown: its first).
-    /// The people and the houses are the seed's; <paramref name="chance"/> (0..1) sets the days' own luck, so two games
-    /// on the same lane go different ways. Null leaves the seed's.
+    /// A new game's first morning. With a household of the player's own, it moves in: into an empty house, or into one
+    /// whose people then never lived on this lane.
     /// </summary>
-    public static World Begin(double seed, string? householdId, string? agentId = null, double? chance = null)
+    /// <exception cref="ArgumentException">The household cannot begin (<see cref="HouseholdPlan.Problem"/> says why).</exception>
+    public static World Begin(NewGame game, double? chance = null)
     {
-        var world = Worlds.CreateLane(seed);
+        if (game.Own == null && game.Lane != FRESH) return Begin(game.Seed, game.HouseholdId, game.AgentId, chance);
+        if (game.Own?.Problem() is { } wrong) throw new ArgumentException(wrong);
+        var world = Lane(game.Lane, game.Seed);
+        if (game.Own is not { } plan) return Start(world, game.HouseholdId, game.AgentId, chance);
+        var house = HouseFor(world, plan).Id;
+        Casting.Vacate(world, house);
+        var ids = Casting.Place(world, plan.Cast(house));
+        var played = ids.ElementAtOrDefault(game.Play);
+        if (world.Agents.FirstOrDefault((agent) => agent.Id == played) is not { } chosen || !Grown.Is(chosen)) played = ids.First((id) => world.Agents.Any((agent) => agent.Id == id && Grown.Is(agent)));
+        Casting.Open(world, played);
+        Casting.MovedIn(world, ids);
+        return Start(world, null, null, chance);
+    }
+
+    static World Start(World world, string? householdId, string? agentId, double? chance)
+    {
         if (chance is { } luck && double.IsFinite(luck)) world.Rng = Math.Floor(Math.Clamp(luck, 0, 1) * 2147483646) + 1;
         if (householdId != null) Households.SwitchHousehold(world, householdId);
         var player = world.Agents.FirstOrDefault((agent) => agent.Role == "player");
@@ -54,5 +100,54 @@ public static class NewGames
         }
         Guide.Begin(world);
         return world;
+    }
+
+    public static List<StartHome> Homes(World world) => world.Households
+        .Select((home) =>
+        {
+            var people = home.MemberIds.Select((id) => world.Agents.FirstOrDefault((agent) => agent.Id == id)).Where((agent) => agent != null).Select((agent) => agent!).ToList();
+            var purse = world.Economy?.Households.FirstOrDefault((one) => one.Id == home.Id);
+            return new StartHome(home.Id, home.Name, home.Tenure == "own" ? "Their own home" : "Rented", Math.Floor(purse?.Marks ?? people.Sum((agent) => agent.Money)),
+                people.OrderBy((agent) => Grown.Is(agent) ? 0 : 1).Select((agent) => new StartPerson(agent.Id, agent.Name, Line(world, agent), agent.Appearance, Grown.Is(agent))).ToList()) { About = About(world, home) };
+        })
+        .Where((home) => home.People.Count > 0)
+        .ToList();
+
+    static string Line(World world, Agent agent)
+    {
+        var years = $"{(long)Math.Floor(Aging.YearsOf(agent))}";
+        // (A lane without the day's costs goes by the first nine's list.)
+        var site = Careers.JobNow(world, agent.Id) is { } job ? Workplaces.WORK_SITES.FirstOrDefault((one) => one.Id == job.WorkplaceId) : null;
+        return site != null ? $"{years} · {site.Name}" : years;
+    }
+
+    static string Count(int n) => n switch { 1 => "one", 2 => "two", 3 => "three", 4 => "four", 5 => "five", 6 => "six", 7 => "seven", 8 => "eight", _ => $"{n}" };
+
+    /// <summary>Who the people of a house are to each other.</summary>
+    static string About(World world, Household home)
+    {
+        var people = home.MemberIds.Select((id) => world.Agents.FirstOrDefault((agent) => agent.Id == id)).Where((agent) => agent != null).Select((agent) => agent!).ToList();
+        var little = Family.InfantsAt(world, home.Id).ToList();
+        string Rel(string a, string b) => Family.Relation(world, a, b);
+        var heads = people.Where((agent) => Grown.Is(agent)).OrderByDescending(Aging.YearsOf).ToList();
+        var children = people.Where((agent) => !Grown.Is(agent)).Select((agent) => agent.Id).Concat(little.Select((infant) => infant.Id)).ToList();
+        var kids = children.Count == 0 ? "" : children.Count == 1 ? "a child" : $"{Count(children.Count)} children";
+        if (heads.Count == 0) return "";
+        if (heads.Count == 1) return kids.Length == 0 ? "On their own" : heads.Any((head) => children.All((id) => Rel(head.Id, id) is "son" or "daughter")) ? $"A parent and {kids}" : $"A relative and {kids}";
+        var (one, two) = (heads[0], heads[1]);
+        var word = Life.RomanceOf(world, one.Id, two.Id) is "living" or "partners" || heads.Count > 2 && Life.PartnerOf(world, one.Id) != null ? "Partners"
+            : Rel(one.Id, two.Id) switch { "son" or "daughter" => children.Count > 0 ? "Three generations" : "A parent and a grown child", "brother" or "sister" => "Brothers and sisters", "" => "Friends sharing", _ => "Family" };
+        if (word == "Brothers and sisters" && heads.Count == 2) word = (one.Look?.Person.Frame, two.Look?.Person.Frame) switch { ("feminine", "feminine") => "Two sisters", ("masculine", "masculine") => "Two brothers", _ => "Brother and sister" };
+        return word == "Three generations" || kids.Length == 0 ? word : $"{word}, and {kids}";
+    }
+
+    /// <summary>
+    /// The lane on its first morning, played from this household, by this member of it (null or unknown: its first).
+    /// The people and the houses are the seed's; <paramref name="chance"/> (0..1) sets the days' own luck, so two games
+    /// on the same lane go different ways. Null leaves the seed's.
+    /// </summary>
+    public static World Begin(double seed, string? householdId, string? agentId = null, double? chance = null)
+    {
+        return Start(Worlds.CreateLane(seed), householdId, agentId, chance);
     }
 }

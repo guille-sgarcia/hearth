@@ -397,6 +397,8 @@ public static class Link
         }
         void Meet(string actorId, string targetId, string kind, double simSeconds)
         {
+            // (The lane's first nine have met; a lane cast from others has not.)
+            if (city.People.All((p) => p.Id != actorId) || city.People.All((p) => p.Id != targetId)) return;
             city = Bonds.ApplyInteraction(city, new Interaction("ash-house", actorId, targetId, kind, simSeconds)).City;
         }
         Meet("jonah", "mira", "pleasant_talk", 1);

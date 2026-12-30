@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Hearth.Core.Sim;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -63,7 +64,8 @@ public class SoakTests
         var faults = new List<string>();
         for (var seed = int.Parse(span[0]); seed <= int.Parse(span[^1]); seed++)
         {
-            var soak = new Soak(seed);
+            // (HEARTH_LANE=fresh: a cast of its own for each seed. own: a household of eight moved in on one.)
+            var soak = new Soak(seed, Environment.GetEnvironmentVariable("HEARTH_LANE") switch { "fresh" => Casts.CreateLane, "own" => StoryStartTests.OwnLane, _ => null });
             soak.Run(days);
             Say(soak, seed);
             faults.AddRange(soak.Faults);

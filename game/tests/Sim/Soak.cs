@@ -45,10 +45,11 @@ public sealed class Soak
         public string Act = "", Head = "";
     }
 
-    public Soak(double seed)
+    /// <param name="lane">The lane it is run on; null: Cinder Lane classic.</param>
+    public Soak(double seed, Func<double, World>? lane = null)
     {
         _seed = seed;
-        World = Worlds.CreateLane(seed);
+        World = lane != null ? lane(seed) : Worlds.CreateLane(seed);
         Guide.Begin(World);
         // (Something to spend, or the shops and the builder refuse everything.)
         World.Economy = World.Economy with { Households = World.Economy.Households.Select((h) => h with { Marks = 400, Envelopes = EconomyMoney.Allocate(400, h.BudgetShares) }).ToList() };
