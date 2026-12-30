@@ -74,7 +74,7 @@ foreach (var key in args.Skip(1))
     var groups = new HashSet<string>();
     var visits = new HashSet<Visit>();
     int outdoors = 0, morning = 0;
-    var dates = w.Life!.Bonds.Sum(b => b.KeptDates ?? 0);
+    var dates = w.Life?.Bonds.Sum(b => b.KeptDates ?? 0) ?? 0;
     double hunger = 100, energy = 100, hygiene = 100;
     var day = -1d;
     var days = kind == "week" ? 5 : 14;
@@ -114,7 +114,7 @@ foreach (var key in args.Skip(1))
     foreach (var track in tracks) track.End(Life.Now(w), "end");
     foreach (var use in Headway.UsesOf(w)) stalls.WriteLine(use);
     var wages = w.Economy.Ledger.OfType<Hearth.Core.Economy.WageEntry>().Where(e => e.CharacterId == player.Id).Sum(e => e.Marks);
-    var kept = w.Life.Bonds.Sum(b => b.KeptDates ?? 0) - dates;
+    var kept = w.Life!.Bonds.Sum(b => b.KeptDates ?? 0) - dates;
     var summary = $"{key} {hunger:R} {energy:R} {hygiene:R} {worked.Count} {Headway.UsesOf(w).Count} {wages} {groups.Count} {visits.Count} {kept} {outdoors} {morning}";
     File.WriteAllText(Path.Combine(args[0], key + ".check"), summary + Environment.NewLine);
     Console.WriteLine(summary);

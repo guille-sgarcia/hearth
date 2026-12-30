@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   journeys:
+    if: "!contains(github.event.head_commit.message, '[recover]')"
     strategy:
       fail-fast: false
       matrix:
@@ -48,3 +49,40 @@ jobs:
           python game/tools/punctual/report.py data | tee report.txt
       - uses: actions/upload-artifact@v4
         with: { name: results, path: report.txt, retention-days: 2 }
+  recover:
+    if: contains(github.event.head_commit.message, '[recover]')
+    permissions: { contents: read, actions: read }
+    strategy:
+      matrix:
+        include:
+          - { run: '52801068510', sha: 449dddf1a09d741112c33254ef61dbfbc5874ffd }
+          - { run: '52801419809', sha: aaedab36ca740b237571b065b77f1ead43f1e65a }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
+          path: frozen
+          sparse-checkout: game/core
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: |
+          mv game/core game/trial && mv frozen/game/core game/core
+          dotnet build game/tools/punctual -c Release
+          printf "%s\n" {1..10}-mira-{lane,cottage,hut} {101..110}-mira-lane | xargs -P4 -n 3 dotnet game/tools/punctual/bin/Release/net8.0/punctual.dll data
+          dotnet game/tools/punctual/bin/Release/net8.0/punctual.dll data 3-mira-week 19-mira-week
+      - uses: actions/download-artifact@v4
+        with:
+          path: data
+          pattern: trips-*
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.run }}
+      - run: |
+          wc -l data/*.check | tail -1
+          awk '!/week/&&$2*$3*$4==0{print}' data/*.check
+          grep -E 'let go of' data/*-week.stalls || true
+          python game/tools/punctual/report.py data | tee report.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: "results-${{ matrix.run }}", path: report.txt, retention-days: 2 }
