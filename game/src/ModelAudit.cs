@@ -14,7 +14,7 @@ public partial class ModelAudit : Node
 
     public override void _Ready()
     {
-        int checkedModels = 0, copies = 0;
+        int checkedModels = 0, copies = 0, liners = 0;
         foreach (var entry in File.ReadLines(OS.GetCmdlineUserArgs()[0]))
         {
             var parts = entry.Split('\t');
@@ -27,6 +27,27 @@ public partial class ModelAudit : Node
                 AddChild(model);
                 try
                 {
+                    if (parts[0] == "@lane")
+                    {
+                        var lane = Hearth.View.LaneIndex.Build(model);
+                        var expected = lane.Meshes.Select(pair => pair.Mesh)
+                            .Where(m => m.Name.ToString().Contains("-house_wall_") && m.Name.ToString().EndsWith("_inside"))
+                            .ToDictionary(m => m, m => Corners(m) + 6 + (m.Name.ToString() switch
+                            {
+                                "ash-house_wall_s_0_inside" => 18,
+                                "ash-house_wall_s_1_inside" => 6,
+                                _ => 0,
+                            }));
+                        HouseholdView.DressOpenings(lane);
+                        foreach (var (mesh, count) in expected)
+                        {
+                            if (mesh.Mesh.GetSurfaceCount() != 1 || Corners(mesh) != count)
+                                throw new InvalidDataException($"{mesh.Name} needs {count} indexed corners in one plaster surface");
+                            liners++;
+                        }
+                        if (liners != 35) throw new InvalidDataException($"expected 35 house liners, found {liners}");
+                        continue;
+                    }
                     var near = BuildKit.Meshes(model).Where(m => m.Mesh != null).ToList();
                     if (!near.Any()) throw new InvalidDataException("empty model");
                     if (HomeCopies.Has(parts[0]))
@@ -65,8 +86,15 @@ public partial class ModelAudit : Node
             catch (Exception ex) { errors.Add($"{parts[1]}: {ex.Message}"); }
         }
         foreach (var error in errors) GD.PushError(error);
-        GD.Print($"Checked {checkedModels} models including {copies} combined copies");
+        GD.Print($"Checked {checkedModels} models including {copies} combined copies and {liners} house liners");
         GetTree().Quit(errors.Count == 0 && copies > 0 ? 0 : 1);
+    }
+
+    static int Corners(MeshInstance3D mesh)
+    {
+        var arrays = mesh.Mesh.SurfaceGetArrays(0);
+        var indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+        return indices.Length > 0 ? indices.Length : arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length;
     }
 
     void CheckRejections(Node3D root, List<MeshInstance3D> near, MeshInstance3D far)

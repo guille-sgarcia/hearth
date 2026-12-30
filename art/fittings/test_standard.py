@@ -5,10 +5,17 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from engine import check_log
 from standard import check_all, inspect, legacy_names, mesh_budget
 
 
 class Standard(unittest.TestCase):
+    def test_engine_errors_override_success(self):
+        check_log('WARNING: software renderer')
+        for line in ('ERROR: Condition "!begun" is true.', 'SCRIPT ERROR: missing surface'):
+            with self.assertRaisesRegex(RuntimeError, 'engine errors'):
+                check_log(line)
+
     def test_mesh_instances_and_named_motion(self):
         doc = dict(nodes=[dict(name='case', mesh=0), dict(name='lid', mesh=0)])
         with self.assertRaisesRegex(ValueError, '2 mesh nodes'):
