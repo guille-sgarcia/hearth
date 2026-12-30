@@ -31,6 +31,10 @@ function parts(n) {
 for (const [i,n] of lane.nodes.entries()) {
   const house = n.name.match(houses)?.[1];
   if (!house || n.name.startsWith("orchard-rows") || children.has(i) || /^ash_(plant|table)/.test(n.name)) continue;
+  if (n.name === 'ash-fridge') {
+    model('fridge',house);
+    continue;
+  }
   const name = n.name.replace(houses,'').replace(/^house_/,'')
     .replace(/\.\d{3}$/,'').replace(/_\d+(?=_|$)/g,'');
   const nodes = parts(n);
