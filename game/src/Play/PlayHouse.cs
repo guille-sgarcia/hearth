@@ -26,7 +26,7 @@ public partial class PlayHouse : Node3D
     readonly PlayBuild _build;
     readonly LaneState _state;
     readonly HashSet<string> _active = new();
-    readonly List<DrawnHouse> _shells = new();
+    readonly BuildingViews<DrawnHouse> _shells = new();
     readonly List<(DrawnHouse House, MeshInstance3D Mesh)> _paint = new();
     double _revision = double.NaN;
     long _version = -1;
@@ -66,11 +66,10 @@ public partial class PlayHouse : Node3D
     void Detach()
     {
         _detached = true;
-        foreach (var shell in _shells) shell.Present(false);
+        foreach (var shell in _shells.Views) shell.Present(false);
         // (Build mode opens on a copy of the lane's Ash House with its loft and bathroom in it, when that is the house.)
         _ash.Present(false);
-        foreach (var paint in _paint) paint.Mesh.QueueFree();
-        _paint.Clear();
+        foreach (var paint in _paint) paint.Mesh.Visible = false;
         _view.Unretire();
     }
 
@@ -83,7 +82,7 @@ public partial class PlayHouse : Node3D
         _active.Clear();
         foreach (var person in snap.Agents)
             if (person.Action == "use" && person.ObjectId is { } id) _active.Add(id);
-        foreach (var shell in _shells) shell.Step((float)delta, _active);
+        foreach (var shell in _shells.Views) shell.Step((float)delta, _active);
         foreach (var (house, paint) in _paint)
             if (paint.Visible == house.Closed) paint.Visible = !house.Closed;
         _ash.Step((float)delta, _active);
@@ -160,27 +159,32 @@ public partial class PlayHouse : Node3D
 
     void Show(List<HouseholdModel> models, bool ashBath)
     {
-        foreach (var paint in _paint) paint.Mesh.QueueFree();
-        _paint.Clear();
         _view.Unretire();
         _detached = false;
         BuiltinDrawing.ApplyAll(_view.Lane, models);
-        while (_shells.Count > models.Count)
+
+        void ClearPaint(DrawnHouse shell)
         {
-            _shells[^1].Present(false);
-            _shells[^1].House.QueueFree();
-            _shells.RemoveAt(_shells.Count - 1);
-        }
-        for (var i = 0; i < models.Count; i++)
-        {
-            var model = models[i];
-            if (i == _shells.Count)
+            _paint.RemoveAll(p =>
             {
-                var house = new HouseholdView { Name = $"PlayHousehold{i}" };
-                AddChild(house);
-                _shells.Add(new DrawnHouse(_view, _state, house));
-            }
-            var shell = _shells[i];
+                if (p.House != shell) return false;
+                p.Mesh.Visible = false;
+                p.Mesh.QueueFree();
+                return true;
+            });
+        }
+
+        DrawnHouse Create()
+        {
+            var house = new HouseholdView { Name = "PlayHousehold" };
+            AddChild(house, true);
+            return new DrawnHouse(_view, _state, house);
+        }
+
+        void Rebuild(DrawnHouse shell, HouseholdModel model)
+        {
+            ClearPaint(shell);
+            shell.Retired.Clear();
             var covered = model.FloorFinishes.Count > 0;
             shell.House.SkipGroundFloors = model.AdoptedStructureId != null && Hearth.Core.Sim.HomePlots.Find(model.AdoptedStructureId) == null && !covered;
             var (walls, roof) = Hearth.Core.Sim.BuildLife.OriginalShell(model, ashBath);
@@ -201,10 +205,23 @@ public partial class PlayHouse : Node3D
                 AshParts.Match(shell.House, _view.City, ashBath, model.Walls.Any(w =>
                     w.Id == AshBath.WALL_ID && w.Interior is not (null or "plaster")));
             GD.Print($"House: {model.Walls.Count} walls, {shell.Solids} street walls, {shell.Doors} doors drawn in play ({model.ResidencePlaceId})");
-            if (model.AdoptedStructureId is not { } adopted || (walls && roof && !covered)) continue;
+            if (model.AdoptedStructureId is not { } adopted || (walls && roof && !covered)) return;
             var hidden = HouseholdView.HideAdopted(_view.City, adopted, covered, walls, roof);
             foreach (var (node, was) in hidden) node.Visible = was;
-            _view.Retire(hidden.Select(h => h.Node));
+            shell.Retired.AddRange(hidden.Select(h => h.Node));
+        }
+
+        _shells.Sync(models, ashBath, Create, Rebuild, shell =>
+        {
+            ClearPaint(shell);
+            shell.Present(false);
+            shell.House.QueueFree();
+        });
+        foreach (var shell in _shells.Views)
+        {
+            shell.Present(true);
+            shell.RefreshBuiltins();
+            _view.Retire(shell.Retired);
         }
         ShowAsh(!models.Any(m => m.AdoptedStructureId == AshBath.HOUSE), ashBath);
     }

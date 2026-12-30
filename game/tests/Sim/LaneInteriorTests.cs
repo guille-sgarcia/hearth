@@ -18,6 +18,57 @@ public class LaneInteriorTests : IDisposable
     }
 
     [Fact]
+    public void RebuildOnlyTheEditedLotAndKeepItsNeighboursAcrossUndoAndLoad()
+    {
+        var w = Worlds.CreateFurnishedLane(11);
+        var views = new BuildingViews<object>();
+        var drawn = new Dictionary<string, object>();
+        var changes = new List<string>();
+        void Show()
+        {
+            changes.Clear();
+            views.Sync(w.Buildings.Values.Where(Occupy.Placed).ToList(), true, () => new object(),
+                (view, model) =>
+                {
+                    changes.Add(model.ResidencePlaceId);
+                    if (drawn.TryGetValue(model.ResidencePlaceId, out var previous)) Assert.Same(previous, view);
+                    drawn[model.ResidencePlaceId] = view;
+                }, _ => Assert.Fail("An unchanged lot was removed"));
+        }
+        Show();
+        Assert.Equal(7, changes.Count);
+        Show();
+        Assert.Empty(changes);
+        var home = w.Buildings.Values.First(m => m.AdoptedStructureId != AshBath.HOUSE);
+        var id = home.ResidencePlaceId;
+        void Edit(HouseholdModel model)
+        {
+            w.Buildings[id] = model;
+            Show();
+            Assert.Equal(id, Assert.Single(changes));
+        }
+        var wall = home.Walls[0];
+        var painted = Revise.TrySetInterior(home, wall.Id, wall.Interior == "plaster" ? "sage" : "plaster").Value;
+        Edit(painted);
+        var moved = painted.Furniture.SelectMany(p => new[] { .1, -.1 }.Select(dx =>
+            Revise.TryMoveFurniture(painted, p.Id, p.Position with { X = p.Position.X + dx }))).First(result => result.Ok).Value;
+        Edit(moved);
+        var session = new BuildingSession("lane", moved);
+        Assert.True(session.AddWall(wall with { Id = "upstairs", Story = 1 }).Ok);
+        Edit(session.Model);
+        Assert.True(session.Undo());
+        Edit(session.Model);
+        var saved = SaveFormat.SaveWorld(w);
+        Edit(home);
+        w = SaveFormat.LoadWorld(saved);
+        Show();
+        Assert.Equal(id, Assert.Single(changes));
+        w = SaveFormat.LoadWorld(saved);
+        Show();
+        Assert.Empty(changes);
+    }
+
+    [Fact]
     public void ANewGameGivesEveryHouseholdAnEditableHomeAndOlderSavesKeepTheirOwn()
     {
         var original = Worlds.CreateLane(11);

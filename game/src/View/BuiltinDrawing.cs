@@ -54,6 +54,10 @@ public static class BuiltinDrawing
     /// <summary>Whether the house last drawn carries this builtin itself (taken in and still standing).</summary>
     public static bool Governs(string builtinId) => _models.Any(m => Builtins.Governed(m, builtinId) && !Builtins.Cleared(m, builtinId));
 
+    // Includes loose props supplied by the lane as well as named nodes baked into the city.
+    internal static IEnumerable<Node3D> Furniture(LaneIndex lane) =>
+        lane.Structures.Keys.SelectMany(id => Builtins.Of(id)).SelectMany(def => NodesOf(lane, def));
+
     static IEnumerable<Node3D> NodesOf(LaneIndex lane, Builtins.Def def)
     {
         if (def.Nodes.Length == 0)

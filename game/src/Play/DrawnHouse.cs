@@ -21,6 +21,7 @@ public sealed class DrawnHouse
     HouseholdModel? _model;
     readonly RoomFurniture _furniture = new();
     readonly List<List<Vec2>>[] _rooms = { new(), new(), new() };
+    public List<Node3D> Retired { get; } = new();
     readonly List<Rid> _solids = new();
     readonly List<Door> _doors = new();
     readonly List<(string Id, OmniLight3D Light)> _lamps = new();
@@ -76,6 +77,7 @@ public sealed class DrawnHouse
             }
         }
         _model = model;
+        Closed = false;
         _solids.Clear();
         _doors.Clear();
         _lamps.Clear();
@@ -269,8 +271,16 @@ public sealed class DrawnHouse
         var inside = local is { } l && InRoom(l, story);
         var beside = !inside && local is { } b && Near(model, b, 2.5);
         var mode = _state.Walls;
-        // Closed houses need no furniture draw calls. Keep the physics bodies and outdoor pieces.
-        var closed = Closed = !inside && !beside && (OverLane || model.Roofs.Count > 0);
+        // A low camera can see in from the pavement, even while following someone
+        // across the street. Keep a wider margin on exit to avoid flicker.
+        var window = eye.Y < (Closed ? 5 : 6) &&
+            Near(model, Geom.CityToLocal(model.CityAnchor, new Vec2(eye.X, eye.Z)), Closed ? 12 : 15);
+        var closed = !inside && !beside && !window && (OverLane || model.Roofs.Count > 0);
+        if (closed != Closed)
+        {
+            Closed = closed;
+            RefreshBuiltins();
+        }
         _furniture.Step(closed, OverLane || (inside && mode != WallMode.Up) ? story : double.PositiveInfinity, active);
         // The house the person is in or beside never pulls the camera in: its walls are cut instead.
         if ((inside || beside) && _solids.Count > 0)
@@ -375,6 +385,20 @@ public sealed class DrawnHouse
     /// Reads the drawn pieces' metadata once per drawing. (Read every frame, each <c>GetMeta</c> made
     /// Godot strings, variants and names for the collector: thousands a frame.)
     /// </summary>
+    // ApplyAll restores the lane's original visibility, including on undo and load.
+    public void RefreshBuiltins()
+    {
+        if (_model == null) return;
+        foreach (var item in _model.Furniture)
+        {
+            if (item.Builtin == null || !InRoom(item.Position, item.Story ?? 0)) continue;
+            foreach (var (node, _) in BuiltinDrawing.NodesOf(item.Id))
+            {
+                node.Visible = !Closed;
+            }
+        }
+    }
+
     void Index(HouseholdModel model)
     {
         _pieces.Clear();
@@ -388,7 +412,7 @@ public sealed class DrawnHouse
             var partition = node.HasMeta("hearth_street_side") && node.GetMeta("hearth_street_side").AsInt32() == 0;
             var wall = wallId == null ? null : model.Walls.FirstOrDefault((w) => w.Id == wallId);
             Vector3? mount = null;
-            var indoors = false;
+            var indoors = kind == "floor" && story == 0 && node.HasMeta("finish");
             if (kind == "piece" && node.HasMeta("hearth_id") &&
                 furniture.TryGetValue(node.GetMeta("hearth_id").AsString(), out var item))
             {

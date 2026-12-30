@@ -8,8 +8,8 @@ namespace Hearth.View;
 
 /// <summary>
 /// Draws the lane's still geometry in a few large pieces instead of some two thousand small ones. Every structure's
-/// meshes are merged by material into two batches (its <em>shell</em>: what the cutaway moves; its <em>body</em>:
-/// floors, furniture and the rest), the street into stretches of road, and each batch throws its shadow from one mesh of
+/// meshes are merged by material into batches (its <em>shell</em>: what the cutaway moves; its <em>body</em>:
+/// floors and the rest, with editable furnishings separate), the street into stretches of road, and each batch throws its shadow from one mesh of
 /// bare positions. Plain painted surfaces share one material (<see cref="LanePaint"/>).
 /// <para>The lane's own nodes stay as they are, in the tree and <c>Visible</c>, so picking, collision, the cutaway,
 /// built-in furniture editing and the global illumination's picture of the lane all still work on them. While a batch
@@ -48,6 +48,7 @@ public sealed partial class LaneBatches : Node3D
         public required string Name;
         public required string Structure;
         public required bool Shell;
+        public required bool Furniture;
         public required bool Inside;
         public readonly List<MeshInstance3D> Nodes = new();
         public readonly List<uint> Layers = new();
@@ -121,6 +122,7 @@ public sealed partial class LaneBatches : Node3D
         shell.UnionWith(_lane.Canopies);
         foreach (var s in _lane.Structures.Values) shell.UnionWith(s.Jambs);
         var moving = new HashSet<Node>(_lane.Doors);
+        var furnishings = new HashSet<Node>(BuiltinDrawing.Furniture(_lane));
         var byKey = new Dictionary<(string, bool, int), Batch>();
 
         void Add(MeshInstance3D mesh, string structure, bool ofShell, bool inside)
@@ -130,7 +132,10 @@ public sealed partial class LaneBatches : Node3D
             if (!mesh.IsVisibleInTree() && !(ofShell && _cutaway.Took(mesh))) return;
             if (mesh.MaterialOverride != null && mesh.MaterialOverride is not StandardMaterial3D) return;
             if (!Batchable(mesh)) return;
-            var cell = 0;
+            // A retint or a move invalidates only furnishings. A floor covered by a new
+            // finish can disappear independently of the rest of the building, too.
+            var furniture = inside && Under(mesh, furnishings);
+            var cell = furniture ? 1 : inside && HearthMeta.Kind(mesh) == "floor" ? 2 : 0;
             var box = LaneIndex.WorldBox(mesh);
             if (structure is "" or "cinder-street")
             {
@@ -141,7 +146,10 @@ public sealed partial class LaneBatches : Node3D
             }
             if (!byKey.TryGetValue((structure, ofShell, cell), out var batch))
             {
-                batch = new Batch { Name = $"{structure}{(ofShell ? "_shell" : "_body")}{(structure == "cinder-street" ? $"_{cell}" : "")}", Structure = structure, Shell = ofShell, Inside = inside && !ofShell, Box = box };
+                var part = structure == "cinder-street" ? $"body_{cell}" :
+                    furniture ? "furniture" : ofShell ? "shell" : cell == 2 ? "floor" : "body";
+                batch = new Batch { Name = $"{structure}_{part}", Structure = structure, Shell = ofShell,
+                    Furniture = furniture, Inside = inside && !ofShell, Box = box };
                 byKey[(structure, ofShell, cell)] = batch;
                 _batches.Add(batch);
             }
@@ -454,22 +462,22 @@ public sealed partial class LaneBatches : Node3D
         batch.Stale = true;
     }
 
-    /// <summary>This structure's nodes draw themselves from now on (its drawing was changed: a moved or re-tinted piece).</summary>
+    /// <summary>This structure's furnishings draw themselves from now on (its drawing was changed: a moved or re-tinted piece).</summary>
     public void Leave(string structure)
     {
-        if (_never.Add(structure)) foreach (var batch in _batches) if (batch.Structure == structure) batch.Stale = true;
+        if (_never.Add(structure)) foreach (var batch in _batches) if (batch.Furniture && batch.Structure == structure) batch.Stale = true;
     }
 
     /// <summary>This structure is as the file has it again.</summary>
     public void Rejoin(string structure)
     {
-        if (_never.Remove(structure)) foreach (var batch in _batches) if (batch.Structure == structure) batch.Stale = true;
+        if (_never.Remove(structure)) foreach (var batch in _batches) if (batch.Furniture && batch.Structure == structure) batch.Stale = true;
     }
 
     /// <summary>Whether everything a batch stands for is drawn just as it was merged.</summary>
     bool Whole(Batch batch)
     {
-        if (_never.Contains(batch.Structure)) return false;
+        if (batch.Furniture && _never.Contains(batch.Structure)) return false;
         foreach (var node in batch.Nodes) if (batch.Shell && !_cutaway.AtRest(node)) return false;
         foreach (var node in batch.Nodes) if (!GodotObject.IsInstanceValid(node) || !node.IsVisibleInTree()) return false;
         return true;
