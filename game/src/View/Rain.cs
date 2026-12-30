@@ -18,7 +18,7 @@ public partial class Rain : Node3D
     GpuParticles3D _drops = null!;
     GpuParticles3D _splash = null!;
     ParticleProcessMaterial _fall = null!;
-    GpuParticlesCollisionHeightField3D _ground = null!;
+    GroundUnder _ground = null!;
     ShaderMaterial _streak = null!;
     /// <summary>Most shelters the streak shader tests a drop against.</summary>
     const int MaxShelters = 48;
@@ -145,14 +145,7 @@ void fragment() {
         _drops.SubEmitter = _drops.GetPathTo(_splash);
 
         // Roofs, canopies and the ground stop the rain: a height map of what is under the sky round the camera.
-        _ground = new GpuParticlesCollisionHeightField3D
-        {
-            Name = "Ground",
-            Size = new Vector3(Half * 2 + 4, 40f, Half * 2 + 4),
-            Resolution = GpuParticlesCollisionHeightField3D.ResolutionEnum.Resolution512,
-            UpdateMode = GpuParticlesCollisionHeightField3D.UpdateModeEnum.WhenMoved,
-            FollowCameraEnabled = true,
-        };
+        _ground = new GroundUnder(Half, 40f, GpuParticlesCollisionHeightField3D.ResolutionEnum.Resolution512);
         AddChild(_ground);
         Visible = false;
     }
@@ -205,6 +198,7 @@ void fragment() {
     {
         if (structureId == _open || _lane is null) return;
         _open = structureId;
+        _ground.Look();
         var house = structureId != null && _lane.Structures.TryGetValue(structureId, out var found) ? found : null;
         RainShelter.Open(_streak, house, Roofless);
         RainShelter.Open(_drip, house, Roofless);
@@ -234,6 +228,7 @@ void fragment() {
         _drops.Emitting = wet;
         if (!wet) return;
         GlobalPosition = new Vector3(camera.X, Mathf.Max(0, camera.Y - 6f), camera.Z);
+        _ground.Follow(GlobalPosition);
         // Rain is carried by most of the wind's speed.
         var fall = storm ? 11f : 8f;
         _fall.Direction = new Vector3(wind.X * 0.85f, -fall, wind.Z * 0.85f).Normalized();

@@ -229,9 +229,9 @@ void finish(int kind, vec3 at, inout vec3 n, float far, inout vec3 col, inout fl
     }
 
     /// <summary>The picture preset's share of the detail: 0 on Low, 1 on Medium, 2 on High.</summary>
-    public static void SetDetail(PictureQuality quality)
+    public static void SetDetail(int detail)
     {
-        _detail = quality switch { PictureQuality.High => 2, PictureQuality.Medium => 1, _ => 0 };
+        _detail = detail;
         foreach (var kept in Kept) if (kept.TryGetTarget(out var mat) && GodotObject.IsInstanceValid(mat)) mat.SetShaderParameter("detail", _detail);
     }
 

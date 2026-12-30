@@ -24,9 +24,9 @@ public sealed class PicturePanel
 
     static readonly (PictureQuality Quality, string Label, string Note)[] Qualities =
     {
-        (PictureQuality.Low, "Low", "No global light or fog; FXAA and a 75% render. For slower machines."),
-        (PictureQuality.Medium, "Medium", "Global light, soft corners and fog; 2× MSAA."),
-        (PictureQuality.High, "High", "Everything on: reflections, indirect light, 4× MSAA and sharper shadows."),
+        (PictureQuality.Low, "Low", "No bounced light, soft corners or fog. For slower machines."),
+        (PictureQuality.Medium, "Medium", "Bounced light, soft corners and fog."),
+        (PictureQuality.High, "High", "Everything on: reflections, grass blades, shadows that soften with distance, finer edges. About twice Medium's work."),
     };
 
     static readonly (float? Scale, bool Auto, string Label)[] Resolutions = { (null, true, "Auto"), (null, false, "Preset"), (0.75f, false, "75%"), (1f, false, "Full") };

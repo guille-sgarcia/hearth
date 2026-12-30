@@ -1,0 +1,138 @@
+using System;
+using System.Globalization;
+using Godot;
+
+namespace Hearth.View;
+
+/// <summary>
+/// What a picture preset is made of, as plain numbers. <see cref="PictureSettings"/> puts one on the picture; the bench
+/// changes them one by one (<c>--bench-tries</c>) to see what each costs and how it looks. The costs in docs/speed.md
+/// are where these numbers come from.
+/// </summary>
+public sealed record PictureRecipe
+{
+    /// <summary>The share of the window's width and height the lane is drawn at.</summary>
+    public float Scale { get; init; } = 1;
+    /// <summary>Samples a pixel: 1, 2 or 4.</summary>
+    public int Msaa { get; init; } = 1;
+    /// <summary>Leaves and hairs cut clean however many samples there are (<see cref="People.Surfaces.CutOut"/>): cheaper, a little harder at the edges.</summary>
+    public bool CleanCuts { get; init; }
+    /// <summary>Smoothing over the finished picture: 0 none, 1 FXAA, 2 SMAA.</summary>
+    public int Smooth { get; init; }
+    /// <summary>Texture filtering at a slant: 1, 2, 4, 8 or 16.</summary>
+    public int Aniso { get; init; } = 1;
+    /// <summary>How far off, in pixels, a lighter mesh may be from the full one.</summary>
+    public float Lod { get; init; } = 1;
+    /// <summary>What the surfaces' and the sky's shaders work out: 0, 1 or 2 (<see cref="FinishShader.SetDetail"/>).</summary>
+    public int Detail { get; init; } = 2;
+
+    /// <summary>Bounced light (SDFGI).</summary>
+    public bool Bounce { get; init; }
+    public int Cascades { get; init; } = 3;
+    /// <summary>The bounced light worked out for one pixel in four.</summary>
+    public bool HalfBounce { get; init; } = true;
+    /// <summary>The share of the sky's ambient light the shade takes. (Less where nothing darkens the rooms.)</summary>
+    public float Ambient { get; init; } = 1;
+
+    public bool Ssao { get; init; }
+    public bool Ssil { get; init; }
+    public bool Ssr { get; init; }
+    public bool Fog { get; init; }
+    public bool Glow { get; init; } = true;
+    /// <summary>The sky's light and reflections, points a side.</summary>
+    public int Radiance { get; init; } = 128;
+
+    /// <summary>The sun's shadow map, points a side, and how it is shared out: 1, 2 or 4 parts.</summary>
+    public int Shadow { get; init; } = 2048;
+    public int Splits { get; init; } = 1;
+    /// <summary>Each part of it melts into the next (both are read where they meet).</summary>
+    public bool Blend { get; init; }
+    public float ShadowReach { get; init; } = 50;
+    /// <summary>Shadows that widen away from what throws them, as the real sun's do: many more reads a pixel, and speckled when few.</summary>
+    public bool WideShadows { get; init; }
+    /// <summary>The shadows' filter: 0 hard to 5 the softest.</summary>
+    public int ShadowFilter { get; init; } = 2;
+    public float Bias { get; init; } = 0.1f;
+    public float NormalBias { get; init; } = 2f;
+    public bool DeepShadow { get; init; }
+    /// <summary>The rooms' lamps keep a faint glow by day.</summary>
+    public bool DayLamps { get; init; }
+    /// <summary>The lamps' shadow map.</summary>
+    public int LampShadow { get; init; } = 1024;
+
+    public static PictureRecipe Of(PictureQuality quality) => quality switch
+    {
+        // (Four fifths of the size with two samples a pixel looks as full size with four did, at little over half the cost.)
+        PictureQuality.High => new()
+        {
+            Scale = 0.8f, Msaa = 2, CleanCuts = true, Aniso = 8, Lod = 1, Detail = 2, Bounce = true, Cascades = 4, HalfBounce = false, Ssao = true, Ssil = true, Ssr = true, Fog = true, Radiance = 256,
+            Shadow = 4096, Splits = 4, Blend = true, ShadowReach = 70, WideShadows = true, ShadowFilter = 4, DeepShadow = true, LampShadow = 4096, DayLamps = true,
+        },
+        // (Bounced light at half size saves a millisecond, and leaves crumbs of light along sills and rails.)
+        PictureQuality.Medium => new()
+        {
+            Scale = 0.67f, Smooth = 2, Aniso = 4, Lod = 1.5f, Detail = 1, Bounce = true, HalfBounce = false, Ssao = true, Fog = true, Shadow = 4096, Splits = 2, ShadowFilter = 3, LampShadow = 2048,
+        },
+        // (The shadows are Medium's: coarser ones, or few reads of wide ones, left dots all over people.)
+        _ => new()
+        {
+            Scale = 0.75f, Smooth = 1, Lod = 2.5f, Detail = 0, Ambient = 0.3f, Shadow = 4096, Splits = 2, ShadowFilter = 3,
+        },
+    };
+
+    /// <summary>
+    /// This recipe with some of it changed: "splits=2,ssao=0", names as the properties are spelt, in any case; "preset=low"
+    /// starts from that preset. An unknown name throws.
+    /// </summary>
+    public PictureRecipe With(string changes)
+    {
+        var made = this with { };
+        foreach (var change in changes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (change.Split('=') is not [var name, var value]) throw new ArgumentException($"Not a change to the picture: {change}");
+            if (name == "preset" && PictureSettings.TryParse(value, out var preset)) { made = Of(preset); continue; }
+            var property = typeof(PictureRecipe).GetProperty(name, System.Reflection.BindingFlags.IgnoreCase | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+                ?? throw new ArgumentException($"The picture has no {name}");
+            object to = property.PropertyType == typeof(bool) ? value is "1" or "true" or "on" : Convert.ChangeType(value, property.PropertyType, CultureInfo.InvariantCulture);
+            property.SetValue(made, to);
+        }
+        return made;
+    }
+
+    /// <summary>Put it on the picture: the environment's effects, the viewport's smoothing and the shadow maps. (Not the scale: <see cref="PictureSettings.SetScale"/>.)</summary>
+    public void Apply(Viewport viewport, Godot.Environment env, DirectionalLight3D? sun)
+    {
+        FinishShader.SetDetail(Detail);
+        People.Surfaces.CutOut.Spread(Msaa > 1 && !CleanCuts);
+        env.SdfgiEnabled = Bounce;
+        env.SdfgiCascades = Cascades;
+        env.SsilEnabled = Ssil;
+        env.SsrEnabled = Ssr;
+        env.SsaoEnabled = Ssao;
+        env.VolumetricFogEnabled = Fog;
+        env.GlowEnabled = Glow;
+        if (env.Sky is { } sky) sky.RadianceSize = Radiance switch { >= 256 => Sky.RadianceSizeEnum.Size256, >= 128 => Sky.RadianceSizeEnum.Size128, _ => Sky.RadianceSizeEnum.Size64 };
+
+        viewport.Msaa3D = Msaa switch { >= 4 => Viewport.Msaa.Msaa4X, >= 2 => Viewport.Msaa.Msaa2X, _ => Viewport.Msaa.Disabled };
+        viewport.ScreenSpaceAA = Smooth switch { >= 2 => Viewport.ScreenSpaceAAEnum.Smaa, 1 => Viewport.ScreenSpaceAAEnum.Fxaa, _ => Viewport.ScreenSpaceAAEnum.Disabled };
+        viewport.AnisotropicFilteringLevel = Aniso switch
+        {
+            >= 16 => Viewport.AnisotropicFiltering.Anisotropy16X, >= 8 => Viewport.AnisotropicFiltering.Anisotropy8X, >= 4 => Viewport.AnisotropicFiltering.Anisotropy4X,
+            >= 2 => Viewport.AnisotropicFiltering.Anisotropy2X, _ => Viewport.AnisotropicFiltering.Disabled,
+        };
+        viewport.MeshLodThreshold = Lod;
+        RenderingServer.GISetUseHalfResolution(HalfBounce);
+        viewport.PositionalShadowAtlasSize = LampShadow;
+        viewport.PositionalShadowAtlas16Bits = !DeepShadow;
+        RenderingServer.DirectionalShadowAtlasSetSize(Shadow, !DeepShadow);
+        var filter = (RenderingServer.ShadowQuality)Math.Clamp(ShadowFilter, 0, 5);
+        RenderingServer.DirectionalSoftShadowFilterSetQuality(filter);
+        RenderingServer.PositionalSoftShadowFilterSetQuality(filter);
+        if (sun is null) return;
+        sun.DirectionalShadowMode = Splits switch { >= 4 => DirectionalLight3D.ShadowMode.Parallel4Splits, >= 2 => DirectionalLight3D.ShadowMode.Parallel2Splits, _ => DirectionalLight3D.ShadowMode.Orthogonal };
+        sun.DirectionalShadowBlendSplits = Blend;
+        sun.ShadowBias = Bias;
+        sun.ShadowNormalBias = NormalBias;
+        sun.DirectionalShadowMaxDistance = ShadowReach;
+    }
+}

@@ -520,6 +520,6 @@ public sealed partial class LaneBatches : Node3D
         batch.Standing = standing;
         foreach (var node in batch.Drawn) node.Visible = standing;
         for (var i = 0; i < batch.Nodes.Count; i++)
-            if (GodotObject.IsInstanceValid(batch.Nodes[i]) && batch.Nodes[i].IsInsideTree()) batch.Nodes[i].Layers = standing ? 0 : batch.Layers[i];
+            if (GodotObject.IsInstanceValid(batch.Nodes[i]) && batch.Nodes[i].IsInsideTree()) RenderLayers.Set(batch.Nodes[i], standing ? 0 : batch.Layers[i]);
     }
 }

@@ -64,7 +64,7 @@ public sealed partial class MenuLayer
         picture = PictureSettings.Load();
         void Set(Action change) { change(); picture.Save(); host.PictureChanged(picture); }
         Options("Window", "", ("In a window", () => Full(false), () => !Prefs.Now.FullScreen), ("Full screen", () => Full(true), () => Prefs.Now.FullScreen));
-        Options("Quality", "Low leaves out bounced light and fog, for slower machines. Medium has both. High adds reflections and sharper shadows.",
+        Options("Quality", "Low leaves out bounced light and fog, for slower machines. Medium has both. High adds reflections, finer edges and softer shadows, for about twice the work.",
             ("Low", () => Set(() => picture.Quality = PictureQuality.Low), () => picture.Quality == PictureQuality.Low),
             ("Medium", () => Set(() => picture.Quality = PictureQuality.Medium), () => picture.Quality == PictureQuality.Medium),
             ("High", () => Set(() => picture.Quality = PictureQuality.High), () => picture.Quality == PictureQuality.High));
@@ -202,7 +202,7 @@ public sealed partial class MenuLayer
 
     void SavingPage()
     {
-        Options("Autosave", $"After so much play, and whenever you leave. The last {SaveSlots.AUTOSAVES} are kept, apart from your own saves.",
+        Options("Autosave", $"After so much play, and whenever you leave. Each game keeps its last {SaveSlots.AUTOSAVES}, apart from your own saves.",
             GameSettings.AUTOSAVES.Select((minutes) => (minutes == 0 ? "Off" : $"{minutes:0} minutes", (Action)(() => { Prefs.Now.AutosaveMinutes = minutes; Prefs.Save(); }), (Func<bool>)(() => Prefs.Now.AutosaveMinutes == minutes))).ToArray());
         body.AddChild(Text("NoteLabel", $"{Prefs.Keys.KeyOf("save")} makes a quick save and {Prefs.Keys.KeyOf("load")} opens it. Saves are in {ProjectSettings.GlobalizePath("user://")}", wrap: true));
     }

@@ -19,7 +19,11 @@ public sealed class PictureSettings
     /// <summary>The preset last put on the picture.</summary>
     public static PictureQuality? Applied { get; private set; }
 
-    public PictureQuality Quality { get; set; } = PictureQuality.High;
+    /// <summary>The player, or the first start's test (<see cref="FirstPicture"/>), has settled on something.</summary>
+    public static bool Kept => FileAccess.FileExists(Path);
+
+    /// <summary>(Medium until something is settled on.)</summary>
+    public PictureQuality Quality { get; set; } = PictureQuality.Medium;
     /// <summary>3D render scale (1 is full resolution). Null takes the preset's.</summary>
     public float? Scale { get; set; }
 
@@ -57,18 +61,20 @@ public sealed class PictureSettings
 
     sealed class Stored
     {
-        public string Quality { get; set; } = "high";
+        public string Quality { get; set; } = "medium";
         public float? Scale { get; set; }
         public bool Auto { get; set; } = true;
     }
+
+    /// <summary>What is on the picture now.</summary>
+    public static PictureRecipe Recipe { get; private set; } = PictureRecipe.Of(PictureQuality.High);
 
     /// <summary>
     /// How much of the sky's ambient light the picture takes (<c>Atmosphere</c> multiplies by it).
     /// Low has no SDFGI and no SSAO to shade the rooms, so the sky's full ambient lit every surface
     /// alike and the picture went flat and milky (the washed-out play stills): it takes less.
     /// </summary>
-    public static float AmbientScale { get; private set; } = 1f;
-    const float LowAmbient = 0.3f;
+    public static float AmbientScale => Recipe.Ambient;
 
     /// <summary>The applied preset's own render scale.</summary>
     public static float PresetScale { get; private set; } = 1;
@@ -89,74 +95,23 @@ public sealed class PictureSettings
     public static bool TryParse(string text, out PictureQuality quality) =>
         System.Enum.TryParse(text.Trim(), true, out quality);
 
-    /// <summary>
-    /// Put the preset on the picture: the environment's effects, the viewport's anti-aliasing and
-    /// scale, and the shadow maps' sizes and filtering.
-    /// </summary>
+    /// <summary>Put the preset on the picture.</summary>
     public void Apply(Viewport viewport, Environment env, DirectionalLight3D? sun)
     {
-        var q = Quality;
-        Applied = q;
-        FinishShader.SetDetail(q);
-        AmbientScale = q == PictureQuality.Low ? LowAmbient : 1f;
-        env.SdfgiEnabled = q != PictureQuality.Low;
-        env.SdfgiCascades = q == PictureQuality.High ? 4 : 3;
-        env.SsilEnabled = q == PictureQuality.High;
-        env.SsrEnabled = q == PictureQuality.High;
-        env.SsaoEnabled = q != PictureQuality.Low;
-        env.VolumetricFogEnabled = q != PictureQuality.Low;
-        env.GlowEnabled = true;
-        // The sky's light and reflections are drawn over and over as the clouds go by: from a quarter of the points below High.
-        if (env.Sky is { } sky) sky.RadianceSize = q == PictureQuality.High ? Sky.RadianceSizeEnum.Size256 : Sky.RadianceSizeEnum.Size128;
-
-        viewport.Msaa3D = q switch
-        {
-            PictureQuality.High => Viewport.Msaa.Msaa4X,
-            PictureQuality.Medium => Viewport.Msaa.Msaa2X,
-            _ => Viewport.Msaa.Disabled,
-        };
-        // Anisotropic filtering: 16x on High as the project default, 4x on Medium, none on Low. (On a
-        // software renderer each level's sampling code is compiled per texture and sampler, so this is
-        // also one of Low's bigger memory savings there.)
-        viewport.AnisotropicFilteringLevel = q switch
-        {
-            PictureQuality.High => Viewport.AnisotropicFiltering.Anisotropy16X,
-            PictureQuality.Medium => Viewport.AnisotropicFiltering.Anisotropy4X,
-            _ => Viewport.AnisotropicFiltering.Disabled,
-        };
-        viewport.ScreenSpaceAA = q == PictureQuality.Low ? Viewport.ScreenSpaceAAEnum.Fxaa : Viewport.ScreenSpaceAAEnum.Disabled;
-        // How far off, in pixels, a lighter mesh may be from the full one.
-        viewport.MeshLodThreshold = q switch { PictureQuality.High => 1f, PictureQuality.Medium => 1.5f, _ => 2.5f };
-        PresetScale = q == PictureQuality.Low ? 0.75f : 1f;
+        Applied = Quality;
+        Put(PictureRecipe.Of(Quality), viewport, env, sun);
         Following = Scale is null && Auto;
-        Times++;
         SetScale(viewport, Scale ?? PresetScale);
-        // The bounced light at half the picture's resolution on Medium: it is soft, and the most of what it costs.
-        RenderingServer.GISetUseHalfResolution(q != PictureQuality.High);
-        viewport.PositionalShadowAtlasSize = q switch { PictureQuality.High => 4096, PictureQuality.Medium => 2048, _ => 1024 };
-        viewport.PositionalShadowAtlas16Bits = q != PictureQuality.High;
+    }
 
-        // The sun's atlas: 4096 on High and Medium (an 8192 atlas is 256 MB of 32-bit depth for a lane
-        // whose shadows reach 70 m), 2048 on Low.
-        var directional = q switch { PictureQuality.High => 4096, PictureQuality.Medium => 4096, _ => 2048 };
-        RenderingServer.DirectionalShadowAtlasSetSize(directional, q != PictureQuality.High);
-        var filter = q switch
-        {
-            PictureQuality.High => RenderingServer.ShadowQuality.SoftHigh,
-            PictureQuality.Medium => RenderingServer.ShadowQuality.SoftMedium,
-            _ => RenderingServer.ShadowQuality.SoftLow,
-        };
-        RenderingServer.DirectionalSoftShadowFilterSetQuality(filter);
-        RenderingServer.PositionalSoftShadowFilterSetQuality(filter);
-        if (sun is not null)
-        {
-            // Low's small atlas undivided: halved between near and far it was so coarse that shadows had teeth, and the sun got
-            // in under worktops and along the foot of the walls as rows of dashes. The finer texels bear a closer bias too.
-            var low = q == PictureQuality.Low;
-            sun.DirectionalShadowMode = low ? DirectionalLight3D.ShadowMode.Orthogonal : DirectionalLight3D.ShadowMode.Parallel4Splits;
-            sun.ShadowBias = low ? 0.05f : 0.1f;
-            sun.ShadowNormalBias = low ? 0.5f : 2f;
-            sun.DirectionalShadowMaxDistance = q == PictureQuality.High ? 70f : 50f;
-        }
+    /// <summary>Put any recipe on the picture, at its own scale (the bench tries them).</summary>
+    public static void Put(PictureRecipe recipe, Viewport viewport, Environment env, DirectionalLight3D? sun)
+    {
+        Recipe = recipe;
+        recipe.Apply(viewport, env, sun);
+        PresetScale = recipe.Scale;
+        Following = false;
+        Times++;
+        SetScale(viewport, recipe.Scale);
     }
 }
