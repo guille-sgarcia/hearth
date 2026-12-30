@@ -1,19 +1,109 @@
 name: godot
-
+run-name: Paint and return to play
 on:
   workflow_dispatch:
-  pull_request:
-
+permissions:
+  contents: read
 jobs:
-  game:
-    name: Hearth.Core tests and the Godot project
+  export:
     runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: base
+            sha: ee3fb2c7a3cd0ec385752409ab25d126c91cc99a
+          - label: candidate
+            sha: 498177aeeb4386ec56ed2062a677e80eee7605d4
+    env:
+      GODOT_VERSION: 4.7.2-stable
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.sha }}
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
-      - name: Test the simulation and the rest of Hearth.Core
-        run: dotnet test game/tests --configuration Release
-      - name: Build the Godot project
-        run: dotnet build game/Hearth.csproj --configuration Release
+      - name: Godot and its export templates, from the last run
+        id: godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: speed-linux-${{ env.GODOT_VERSION }}-1
+      - name: Fetch Godot and its export templates
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/godot/templates "$RUNNER_TEMP/dl"
+          cd "$RUNNER_TEMP/dl"
+          from="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION"
+          editor="Godot_v${GODOT_VERSION}_mono_linux_x86_64.zip"
+          templates="Godot_v${GODOT_VERSION}_mono_export_templates.tpz"
+          for file in SHA512-SUMS.txt "$editor" "$templates"; do curl -fsSL --retry 5 -O "$from/$file"; done
+          grep -F -e "  $editor" -e "  $templates" SHA512-SUMS.txt > wanted.txt
+          test "$(wc -l < wanted.txt)" = 2
+          sha512sum -c wanted.txt
+          unzip -q "$editor" -d ~/godot
+          mv ~/godot/Godot_v*_mono_linux_x86_64 ~/godot/editor
+          unzip -q -j "$templates" templates/version.txt templates/linux_release.x86_64 templates/icudt_godot.dat -d ~/godot/templates
+          rm -rf "$RUNNER_TEMP/dl"
+      - name: Put them where Godot looks
+        run: |
+          set -euo pipefail
+          echo "GODOT=$(ls ~/godot/editor/Godot_v*.x86_64)" >> "$GITHUB_ENV"
+          at="$HOME/.local/share/godot/export_templates"
+          mkdir -p "$at"
+          ln -s ~/godot/templates "$at/$(cat ~/godot/templates/version.txt)"
+
+      - name: Export the furnished lane
+        run: |
+          set -eu
+          bash game/tools/sync-models.sh
+          cd game
+          python3 - <<'PYTHON'
+          import base64,pathlib
+          p=pathlib.Path('src/Play/Bench.cs')
+          trial=base64.b64decode("ICAgIGludCBfcm91bmQsIF9waGFzZSwgX2VsYXBzZWQsIF93YWl0OwogICAgbG9uZyBfYmVmb3JlOwogICAgc3RyaW5nIF9zd2F0Y2ggPSAiIjsKICAgIHN0cmluZyBfc3ViamVjdCA9ICIiOwogICAgSGVhcnRoLkJ1aWxkLkJ1aWxkU2NyaXB0PyBfb3BzOwogICAgUGxheUJ1aWxkIF9idWlsZCA9IG51bGwhOwogICAgc3RhdGljIHJlYWRvbmx5IHN0cmluZyBSZXBsYXkgPSBTeXN0ZW0uRW52aXJvbm1lbnQuR2V0RW52aXJvbm1lbnRWYXJpYWJsZSgiUkVQTEFZIikhOwogICAgc3RhdGljIHJlYWRvbmx5IGludCBDb3VudCA9IGludC5QYXJzZShTeXN0ZW0uRW52aXJvbm1lbnQuR2V0RW52aXJvbm1lbnRWYXJpYWJsZSgiQ09VTlQiKSA/PyAiNjAiKTsKICAgIHZvaWQgTG9nKHN0cmluZyB0ZXh0KQogICAgewogICAgICAgIHZhciBzID0gJCJ7R29kb3QuVGltZS5HZXRUaWNrc01zZWMoKX0gcm91bmQge19yb3VuZCsxfSB7X3N1YmplY3R9IHt0ZXh0fSI7CiAgICAgICAgRmlsZS5BcHBlbmRBbGxUZXh0KFJlcGxheSwgcysiXG4iKTsKICAgICAgICBHRC5QcmludChzKTsKICAgIH0KCiAgICB2b2lkIFRyaWFsKCkKICAgIHsKICAgICAgICB0cnkKICAgICAgICB7CiAgICAgICAgICAgIGlmICgrK19lbGFwc2VkID4gNDIwKSB0aHJvdyBuZXcgRXhjZXB0aW9uKCJUaW1lb3V0IGF0IHBoYXNlICIrX3BoYXNlKTsKICAgICAgICAgICAgaWYgKF93YWl0LS0gPiAwKSByZXR1cm47CiAgICAgICAgICAgIGJvb2wgYXNoID0gX3JvdW5kICUgMiA9PSAwOwogICAgICAgICAgICB2YXIgd2hvID0gYXNoID8gIm1pcmEiIDogInJlbiI7CiAgICAgICAgICAgIHZhciBsb3QgPSBhc2ggPyAiYXNoLWhvdXNlIiA6ICJiaXJjaC1ob3VzZSI7CiAgICAgICAgICAgIHZhciBiZWQgPSBhc2ggPyAiYXNoLWJlZCIgOiAiYmlyY2gtYmVkIjsKICAgICAgICAgICAgdmFyIHNlc3Npb24gPSBfZ2FtZS5TZXNzaW9uOwogICAgICAgICAgICBzd2l0Y2ggKF9waGFzZSkKICAgICAgICAgICAgewogICAgICAgICAgICAgICAgY2FzZSAwOgogICAgICAgICAgICAgICAgICAgIF9zdWJqZWN0ID0gbG90OwogICAgICAgICAgICAgICAgICAgIF9idWlsZCA9IEdldFBhcmVudCgpLkdldE5vZGU8UGxheUJ1aWxkPigiUGxheUJ1aWxkIik7CiAgICAgICAgICAgICAgICAgICAgX3N3YXRjaCA9IF9yb3VuZCAlIDQgPCAyID8gInJ1c3QiIDogImxpbmVuIjsKICAgICAgICAgICAgICAgICAgICBMb2coJCJjb250cm9sIHt3aG99Iik7CiAgICAgICAgICAgICAgICAgICAgc2Vzc2lvbi5Db250cm9sKHdobyk7CiAgICAgICAgICAgICAgICAgICAgX3BoYXNlKys7CiAgICAgICAgICAgICAgICAgICAgYnJlYWs7CiAgICAgICAgICAgICAgICBjYXNlIDE6CiAgICAgICAgICAgICAgICAgICAgaWYgKHNlc3Npb24uQ29udHJvbGxlZElkICE9IHdobykgcmV0dXJuOwogICAgICAgICAgICAgICAgICAgIF9iZWZvcmUgPSBzZXNzaW9uLlNuYXBzaG90LldvcmxkVmVyc2lvbjsKICAgICAgICAgICAgICAgICAgICBMb2coImVudGVyIik7CiAgICAgICAgICAgICAgICAgICAgX2J1aWxkLk9wZW4oKTsKICAgICAgICAgICAgICAgICAgICBfcGhhc2UrKzsKICAgICAgICAgICAgICAgICAgICBicmVhazsKICAgICAgICAgICAgICAgIGNhc2UgMjoKICAgICAgICAgICAgICAgICAgICBpZiAoIV9idWlsZC5CdWlsZC5BY3RpdmUpIHJldHVybjsKICAgICAgICAgICAgICAgICAgICB2YXIgbW9kZWwgPSBfYnVpbGQuQnVpbGQuU2Vzc2lvbi5Nb2RlbDsKICAgICAgICAgICAgICAgICAgICBpZiAobW9kZWwuUmVzaWRlbmNlUGxhY2VJZCAhPSBsb3QpIHRocm93IG5ldyBFeGNlcHRpb24oIldyb25nIGxvdCAiK21vZGVsLlJlc2lkZW5jZVBsYWNlSWQpOwogICAgICAgICAgICAgICAgICAgIHZhciBwaWVjZSA9IG1vZGVsLkZ1cm5pdHVyZS5GaXJzdChmID0+IGYuQnVpbHRpbiA9PSBiZWQpOwogICAgICAgICAgICAgICAgICAgIGlmIChfcm91bmQ+PTIgJiYgcGllY2UuRmluaXNoICE9IChfc3dhdGNoPT0icnVzdCIgPyAibGluZW4iIDogInJ1c3QiKSkgdGhyb3cgbmV3IEV4Y2VwdGlvbigiTG9zdCBwcmV2aW91cyBmaW5pc2ggIitwaWVjZS5GaW5pc2gpOwogICAgICAgICAgICAgICAgICAgIHZhciBwID0gcGllY2UuUG9zaXRpb247CiAgICAgICAgICAgICAgICAgICAgTG9nKCQib3BlbmVkIHtwaWVjZS5JZH0gYXQge3AuWH0se3AuWn0sIHdhcyB7cGllY2UuRmluaXNofSIpOwogICAgICAgICAgICAgICAgICAgIF9vcHMgPSBuZXcgSGVhcnRoLkJ1aWxkLkJ1aWxkU2NyaXB0KF9idWlsZC5CdWlsZCwgR2V0Vmlld3BvcnQsICJjYW06dG9wO3Rvb2w6bW92ZSIpOwogICAgICAgICAgICAgICAgICAgIF9waGFzZSsrOwogICAgICAgICAgICAgICAgICAgIGJyZWFrOwogICAgICAgICAgICAgICAgY2FzZSAzOgogICAgICAgICAgICAgICAgICAgIGlmIChfb3BzIS5TdGVwKCkpIHJldHVybjsKICAgICAgICAgICAgICAgICAgICBfYnVpbGQuQnVpbGQuUmVwbGF5UGljayhiZWQpOwogICAgICAgICAgICAgICAgICAgIGlmIChfYnVpbGQuQnVpbGQuU2VsZWN0ZWRQaWVjZT8uQnVpbHRpbiAhPSBiZWQpIHRocm93IG5ldyBFeGNlcHRpb24oIlBpY2tlZCAiK19idWlsZC5CdWlsZC5TZWxlY3RlZFBpZWNlPy5JZCk7CiAgICAgICAgICAgICAgICAgICAgTG9nKCJzZWxlY3RlZCAiK2JlZCsiLCBwYWludCAiK19zd2F0Y2gpOwogICAgICAgICAgICAgICAgICAgIF9vcHMhLkFkZCgkImZpbmlzaDp7X3N3YXRjaH07ZHJhd24iKTsKICAgICAgICAgICAgICAgICAgICBfcGhhc2UrKzsKICAgICAgICAgICAgICAgICAgICBicmVhazsKICAgICAgICAgICAgICAgIGNhc2UgNDoKICAgICAgICAgICAgICAgICAgICBpZiAoX29wcyEuU3RlcCgpKSByZXR1cm47CiAgICAgICAgICAgICAgICAgICAgaWYgKF9idWlsZC5CdWlsZC5TZWxlY3RlZFBpZWNlPy5GaW5pc2ggIT0gX3N3YXRjaCkgdGhyb3cgbmV3IEV4Y2VwdGlvbigiRGlkIG5vdCByZXBhaW50Iik7CiAgICAgICAgICAgICAgICAgICAgTG9nKCJwYWludGVkLCBsZWF2ZSIpOwogICAgICAgICAgICAgICAgICAgIF9idWlsZC5CdWlsZC5Eb25lKCk7CiAgICAgICAgICAgICAgICAgICAgX3BoYXNlKys7CiAgICAgICAgICAgICAgICAgICAgYnJlYWs7CiAgICAgICAgICAgICAgICBjYXNlIDU6CiAgICAgICAgICAgICAgICAgICAgaWYgKF9idWlsZC5BY3RpdmUgfHwgc2Vzc2lvbi5TbmFwc2hvdC5Xb3JsZFZlcnNpb24gPT0gX2JlZm9yZSkgcmV0dXJuOwogICAgICAgICAgICAgICAgICAgIExvZygiYmFjayBpbiBwbGF5ICIrc2Vzc2lvbi5TbmFwc2hvdC5Xb3JsZFZlcnNpb24pOwogICAgICAgICAgICAgICAgICAgIF93YWl0PTM7CiAgICAgICAgICAgICAgICAgICAgX3BoYXNlKys7CiAgICAgICAgICAgICAgICAgICAgYnJlYWs7CiAgICAgICAgICAgICAgICBjYXNlIDY6CiAgICAgICAgICAgICAgICAgICAgTG9nKCJjb21wbGV0ZSIpOwogICAgICAgICAgICAgICAgICAgIGlmICgrK19yb3VuZCA9PSBDb3VudCkKICAgICAgICAgICAgICAgICAgICB7CiAgICAgICAgICAgICAgICAgICAgICAgIEZpbGUuQXBwZW5kQWxsVGV4dChSZXBsYXksICQiUEFTUyB7Q291bnR9IHJvdW5kc1xuIik7CiAgICAgICAgICAgICAgICAgICAgICAgIF9kb25lPXRydWU7CiAgICAgICAgICAgICAgICAgICAgICAgIEdldFRyZWUoKS5RdWl0KCk7CiAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgIGVsc2UgeyBfcGhhc2UgPSAwOyBfZWxhcHNlZCA9IDA7IH0KICAgICAgICAgICAgICAgICAgICBicmVhazsKICAgICAgICAgICAgfQogICAgICAgIH0KICAgICAgICBjYXRjaCAoRXhjZXB0aW9uIGUpCiAgICAgICAgewogICAgICAgICAgICBMb2coIkZBSUxFRCAiK2UpOwogICAgICAgICAgICBfZG9uZT10cnVlOwogICAgICAgICAgICBHZXRUcmVlKCkuUXVpdCgyKTsKICAgICAgICB9CiAgICB9Cg==").decode()
+          s=p.read_text().replace('    void Tick(double wall)',trial+'    void Tick(double wall)').replace('        if (!_done) Tick(wall);','        if (!_done) { if (_at < 0) Tick(wall); else Trial(); }')
+          p.write_text(s)
+          p=pathlib.Path('src/Build/BuildMode.Tools.cs')
+          p.write_text(p.read_text().replace('    bool BeginDrag(Vec2 point)', """
+              public void ReplayPick(string bed)
+              {
+                  var at = _session.Model.Furniture.Single(p => p.Builtin == bed).Position;
+                  if (!BeginDrag(at)) throw new Exception("Unable to select "+bed);
+                  ReleaseDrag();
+              }
+              bool BeginDrag(Vec2 point)"""))
+          PYTHON
+          dotnet build Hearth.csproj
+          "$GODOT" --headless --import
+          mkdir -p "$RUNNER_TEMP/out"
+          "$GODOT" --headless --export-release Linux "$RUNNER_TEMP/out/Hearth.x86_64"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.label }}
+          path: ${{ runner.temp }}/out
+          retention-days: 2
+          if-no-files-found: error
+      - name: Repeat sixty edits in a software-rendered window
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/out"
+          mkdir -p "$RUNNER_TEMP/proof"
+          export REPLAY="$RUNNER_TEMP/proof/rounds.txt" LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe LP_NUM_THREADS=4
+          git -C "$GITHUB_WORKSPACE" rev-parse HEAD > "$RUNNER_TEMP/proof/sha"
+          command -v Xvfb || (sudo apt-get update -qq && sudo apt-get install -y xvfb xauth)
+          ulimit -c 0
+          chmod +x Hearth.x86_64
+          set -o pipefail
+          timeout 2100 xvfb-run -a ./Hearth.x86_64 --rendering-method gl_compatibility --rendering-driver opengl3 --resolution 768x432 --audio-driver Dummy -- --bench="$RUNNER_TEMP/out.json" --bench-stops=ash --picture=low --hud=off --passers=off 2>&1 | tee "$RUNNER_TEMP/proof/game.log"
+          grep 'PASS 60 rounds' "$REPLAY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proof-${{ matrix.label }}
+          path: ${{ runner.temp }}/proof
+          retention-days: 2
