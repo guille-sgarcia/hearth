@@ -62,7 +62,7 @@ public sealed partial class MenuLayer
     Task<Parting> Choose(string heading, string text, Parting away, params (string Label, Parting Is)[] answers)
     {
         var said = new TaskCompletionSource<Parting>();
-        Ask(heading, text, Array.ConvertAll(answers, (one) => (one.Label, (Action?)(() => said.TrySetResult(one.Is)))));
+        Ask(heading, text, Array.ConvertAll<(string Label, Parting Is), (string, Action?)>(answers, (one) => (one.Label, () => said.TrySetResult(one.Is))));
         askAway = () => { ShutAsk(); said.TrySetResult(away); };
         return said.Task;
     }

@@ -320,7 +320,7 @@ public static class Lines
         "deep" => DEEP,
         "complain" => COMPLAIN,
         "joke" => JOKE,
-        "tease" => c.Feud.Length > 0 ? TEASE_FEUD : TEASE_FRIEND,
+        "tease" => c.Feud?.Length > 0 ? TEASE_FEUD : TEASE_FRIEND,
         _ => SMALL_TALK,
     };
 
@@ -408,7 +408,7 @@ public static class Lines
             foreach (var (text, i) in Remembering(c.Memory).Select((t, i) => (t, i))) candidates.Add(($"memory.{c.Memory.Kind}.{i}", text));
         }
         var bank = Bank(c);
-        var prefix = topic.Id == "event" ? (c.EventState == "on" ? "event_on" : "event") : topic.Id == "gossip" ? ((c.Memory?.Slant ?? 0) < 0 ? "gossip_bad" : "gossip_good") : topic.Id == "tease" && c.Feud.Length > 0 ? "tease_feud" : topic.Id;
+        var prefix = topic.Id == "event" ? (c.EventState == "on" ? "event_on" : "event") : topic.Id == "gossip" ? ((c.Memory?.Slant ?? 0) < 0 ? "gossip_bad" : "gossip_good") : topic.Id == "tease" && c.Feud?.Length > 0 ? "tease_feud" : topic.Id;
         for (var i = 0; i < bank.Length; i++)
         {
             if (bank[i].When != null && !bank[i].When!(c)) continue;

@@ -153,7 +153,7 @@ public sealed class Followup : JsObject
     /// <summary>Keys go in the order they are set, as in the TypeScript literal it stands for.</summary>
     public Followup() { JsonKeyOrder = System.Array.Empty<string>(); }
 
-    public string Type { get => _type; set { if (value != null) JsJson.NoteKey(this, "type"); _type = value; } }
+    public string Type { get => _type; set { if (value != null) JsJson.NoteKey(this, "type"); _type = value!; } }
     string _type = "idle";
     public string? Label { get => _label; set { if (value != null) JsJson.NoteKey(this, "label"); _label = value; } }
     string? _label;
@@ -199,7 +199,7 @@ public sealed class Action : JsObject
     /// <summary>Keys go in the order they are set, as in the TypeScript literal it stands for.</summary>
     public Action() { JsonKeyOrder = System.Array.Empty<string>(); }
 
-    public string Type { get => _type; set { if (value != null) JsJson.NoteKey(this, "type"); _type = value; } }
+    public string Type { get => _type; set { if (value != null) JsJson.NoteKey(this, "type"); _type = value!; } }
     string _type = "";
     // go / ride
     public List<Waypoint>? Waypoints { get => _waypoints; set { if (value != null) JsJson.NoteKey(this, "waypoints"); _waypoints = value; } }

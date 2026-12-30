@@ -83,7 +83,7 @@ public partial class Main : Node3D
         if (DisplayServer.GetName() == "headless") GetTree().Root.Size = new Vector2I(1280, 720);
         ProcessPriority = -20;
         // (A play session is watched whatever flags it has for its picture; stills, scripts and the bench are often ended from outside.)
-        Faults.Begin(watchTheEnd: System.Array.TrueForAll(OS.GetCmdlineUserArgs(), (arg) => System.Array.IndexOf(BESIDE_THE_TITLE, arg.Split('=')[0]) >= 0 || arg.Split('=')[0] is "--load" or "--new"));
+        Faults.Begin(watchTheEnd: System.Array.TrueForAll(OS.GetCmdlineUserArgs(), (arg) => System.Array.IndexOf(BESIDE_THE_TITLE, arg.Split('=')[0]) >= 0 || arg.Split('=')[0] is "--load" or "--new") || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--watch") >= 0);
         var picture = PictureSettings.Load();
         var pictureChanged = false;
         _air = new Atmosphere { Name = "Atmosphere" };
@@ -355,7 +355,7 @@ public partial class Main : Node3D
     }
 
     /// <summary>What someone's picture is made from: as they are drawn on the lane.</summary>
-    FaceStudio.Sitter? Sitter(string id) => _session.Agent(id) is { } agent ? new(agent.Appearance, agent.Stage, agent.Emotion) : null;
+    FaceStudio.Sitter? Sitter(string id) => _session.Agent(id) is { } agent ? new(agent.Appearance, agent.LifeStage, agent.Emotion) : null;
 
     void ApplyPicture(PictureSettings settings)
     {
@@ -386,7 +386,7 @@ public partial class Main : Node3D
         _hud.Anchor = (id) => _people.DrawnAt(id);
         _hud.FaceAt = _people.FaceAt;
         _hud.PictureChanged += ApplyPicture;
-        _hud.TopOf = _people.Beds.TopOf;
+        _hud.TopOf = _people.Beds!.TopOf;
         _hud.ViewedFloor = () => _state.Player?.Y > 1.8f ? 1 : 0;
         _hud.UseReach = () => _session.Sim.SetControl(0, 0, interact: true);
         _hud.pops.Sounded += (sound) => _sound.Pop(sound);

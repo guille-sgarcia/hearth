@@ -727,7 +727,7 @@ public partial class PeopleView : Node3D
         _ray.To = new Vector3(ahead.X, floor + y - 0.25f, ahead.Z);
         using var hit = space.IntersectRay(_ray);
         // (Something stood on it, or a box drawn round the whole piece: the usual height is nearer the truth.)
-        return hit.Count > 0 && ((Vector3)hit[Position]).Y - floor is var top && MathF.Abs(top - y) < 0.13f ? top : y;
+        return hit.Count > 0 && ((Vector3)hit[HitAt]).Y - floor is var top && MathF.Abs(top - y) < 0.13f ? top : y;
     }
 
     /// <summary>The bed's duvet drawn up over whoever lies in it, turned down as they get up, and made again.</summary>
@@ -803,7 +803,7 @@ public partial class PeopleView : Node3D
     /// the story's floor, so treads, curbs and slabs carry the body. Nothing near: the story's floor.
     /// </summary>
     readonly PhysicsRayQueryParameters3D _ray = new() { CollisionMask = LaneCollision.WorldLayer };
-    static readonly Variant Position = "position";
+    static readonly Variant HitAt = "position";
 
     float FloorUnder(float x, float z, float story, float last, bool standing)
     {
@@ -817,7 +817,7 @@ public partial class PeopleView : Node3D
         _ray.To = new Vector3(x, guess - 0.9f, z);
         using var hit = space.IntersectRay(_ray);
         if (hit.Count == 0) return guess;
-        var y = ((Vector3)hit[Position]).Y;
+        var y = ((Vector3)hit[HitAt]).Y;
         // (A table top or a sill under the point is no floor.)
         return y > guess + 0.62f ? guess : y;
     }
