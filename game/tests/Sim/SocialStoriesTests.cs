@@ -1,0 +1,185 @@
+using System.Linq;
+using Hearth.Core.Sim;
+using Xunit;
+
+namespace Hearth.Core.Tests.Sim;
+
+public class SocialStoriesTests
+{
+    static (World W, Agent A, Agent B, Agent C, Agent D) Scene()
+    {
+        var w = Worlds.CreateLane(7);
+        Life.Ensure(w);
+        var a = w.Agents[0];
+        var b = w.Agents.First(p => LifeStages.RomanceFits(w, a, p));
+        var others = w.Agents.Where(p => p != a && p != b).ToList();
+        var c = others[0];
+        var d = others[1];
+        foreach (var p in new[] { a, b, c, d })
+        {
+            Actions.CancelAction(w, p);
+            (p.X, p.Z, p.Story) = (10, 0, 0);
+            foreach (var q in new[] { a, b, c, d })
+            {
+                if (p == q) continue;
+                SocialModel.Nudge(w, p.Id, q.Id, ("trust", 80), ("friendship", 80), ("closeness", 80), ("attraction", 70));
+            }
+        }
+        d.X = 60;
+        return (w, a, b, c, d);
+    }
+
+    static void Ask(World w, Agent a, Agent b, string id)
+    {
+        Assert.Contains(SocialOffers.SocialMenuOf(w, a, b).Offers, o => o.Id == id);
+        var result = SocialOffers.PerformSocial(w, a, b, id);
+        Assert.False(result.Refused, result.Line);
+    }
+
+    [Theory]
+    [InlineData("tell_secret")]
+    [InlineData("lie")]
+    [InlineData("favour")]
+    [InlineData("insult")]
+    [InlineData("plan_date")]
+    [InlineData("propose")]
+    [InlineData("wedding")]
+    [InlineData("keep_secret")]
+    [InlineData("betray_secret")]
+    [InlineData("challenge_lie")]
+    [InlineData("apology_for")]
+    [InlineData("warn")]
+    [InlineData("introduce")]
+    public void OffersAreWitnessedRetoldAndRememberedInChoices(string verb)
+    {
+        var (w, a, b, c, d) = Scene();
+        var third = w.Agents.First(p => p != a && p != b && p != c && p != d);
+        Actions.CancelAction(w, third);
+        (third.X, third.Z, third.Story) = (11, 0, 0);
+        Life.SeedBackstory(w, a.Id, new Backstory { Ties = new[] { new BackstoryTie(b.Id, "partners") } });
+        var id = verb;
+        var kind = verb;
+        switch (verb)
+        {
+            case "wedding": Ask(w, a, b, "propose"); break;
+            case "keep_secret": Ask(w, b, a, "tell_secret"); kind = "kept_secret"; break;
+            case "betray_secret":
+                SocialModel.Nudge(w, a.Id, third.Id, ("trust", 80));
+                Ask(w, third, a, "tell_secret");
+                id += ":" + third.Id;
+                kind = "betrayed_secret";
+                break;
+            case "challenge_lie": Ask(w, b, a, "lie"); kind = "caught_lie"; break;
+            case "apology_for": Ask(w, a, b, "insult"); id += ":insult"; break;
+            case "warn":
+                Life.Remember(w, a, "argument", "A row", third.Id, -0.6, 60);
+                id += ":" + third.Id;
+                break;
+            case "introduce": id += ":" + third.Id; break;
+        }
+        w.Life!.Scenes = null;
+        Ask(w, a, b, id);
+        Reactions.Tick(w);
+        var seen = Assert.Single(c.Memory, m => m.Kind == kind);
+        Assert.NotNull(seen.About);
+        Assert.DoesNotContain(d.Memory, m => m.Kind == kind);
+        Assert.NotNull(Topics.GossipMemory(w, c, new[] { c.Id, d.Id }));
+        var before = Life.SeekBias(w, d, seen.About!);
+        Chatter.Apply(w, c, d, new("gossip", "Pass it on", 1, seen.About, seen.Id), "lands", true);
+        var heard = Assert.Single(d.Memory, m => m.From == seen.Id);
+        Assert.Equal(kind, heard.Told);
+        Assert.NotEqual(before, Life.SeekBias(w, d, seen.About!));
+        var seek = new Intent { Type = "seek", PartnerId = seen.About };
+        Assert.Contains(heard.Text, Autonomy.Explain(w, d, seek, 60, 10, 0, 0, 0, 0));
+        if (verb is "keep_secret" or "betray_secret" or "challenge_lie" or "apology_for")
+            Assert.True(SocialOffers.PerformSocial(w, a, b, id).Refused);
+        if (verb == "warn") Assert.True(SocialStories.Pull(b, third.Id) < 0);
+        if (verb == "introduce") Assert.True(SocialStories.Pull(third, b.Id) > 0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void InvitationsSurviveReloadAndOnlyResolveWithTheRightPeopleOnTheGreen(bool wedding)
+    {
+        var (w, a, b, c, _) = Scene();
+        Life.SeedBackstory(w, a.Id, new Backstory { Ties = new[] { new BackstoryTie(b.Id, "partners") } });
+        if (wedding) Ask(w, a, b, "propose");
+        Ask(w, a, b, wedding ? "wedding" : "plan_date");
+        w = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "2026-01-01T00:00:00.000Z"));
+        a = w.Agents.Single(p => p.Id == a.Id);
+        b = w.Agents.Single(p => p.Id == b.Id);
+        c = w.Agents.Single(p => p.Id == c.Id);
+        var bond = Life.BondOf(w, a.Id, b.Id)!;
+        var item = Happenings.EventById(w, bond.MeetingId)!;
+        Assert.Equal("cinder-green", item.Venue);
+        Assert.Contains(b.Id, item.Invited!);
+        w.Clock.Day = item.Day;
+        w.Clock.Minute = item.Start;
+        Happenings.Advance(w);
+        var choice = Decisions.ChooseIntent(w, a);
+        Assert.True(item.Id == choice.EventId, $"{choice.Type}: {a.Life!.Why}");
+        Assert.Contains(item.Title, a.Life!.Why);
+        (a.X, a.Z) = (item.X, item.Z);
+        Live.Tick(w);
+        Assert.NotNull(bond.MeetingId);
+        (b.X, b.Z) = (item.X + 1, item.Z);
+        Live.Tick(w);
+        if (wedding)
+        {
+            Assert.Equal("engaged", bond.Union);
+            (c.X, c.Z) = (item.X, item.Z + 1);
+            Live.Tick(w);
+            Assert.Equal("Married", Life.PairLabel(w, a.Id, b.Id));
+            Assert.Contains(c.Memory, m => m.Kind == "married");
+            Assert.Contains(c.Id, item.Came);
+        }
+        Assert.Null(bond.MeetingId);
+        Assert.Contains(a.Memory, m => m.Kind == (wedding ? "married" : "date_kept"));
+    }
+
+    [Fact]
+    public void MovingInRetiresTheEmptyHouseholdsMealBudgetBeforeSaving()
+    {
+        var w = Worlds.CreateLane();
+        Life.Ensure(w);
+        var home = w.Households.First(h => h.Id != "ash" && h.MemberIds.Count == 1);
+        var person = w.Agents.Single(p => p.Id == home.MemberIds[0]);
+        Upkeep.SetTable(w, home.Id, "fine");
+        Life.Relocate(w, person, "ash");
+        Assert.DoesNotContain(home, w.Households);
+        Assert.Equal("plain", Upkeep.TableOf(w, home.Id));
+    }
+
+    [Fact]
+    public void FullAutonomyCarriesAnAcceptedWeddingThroughToTheVows()
+    {
+        var w = Worlds.CreateLane(7);
+        Life.Ensure(w);
+        var a = w.Agents[0];
+        var b = w.Agents.First(p => LifeStages.RomanceFits(w, a, p));
+        Actions.CancelAction(w, b);
+        Life.SeedBackstory(w, a.Id, new Backstory { Ties = new[] { new BackstoryTie(b.Id, "partners") } });
+        Ask(w, a, b, "propose");
+        Ask(w, a, b, "wedding");
+        var bond = Life.BondOf(w, a.Id, b.Id)!;
+        var item = Happenings.EventById(w, bond.MeetingId)!;
+        w.Clock.TimeScale = 9;
+        SimLoop.Simulate(w, (item.EndsAt - Life.Now(w) + 2) / w.Clock.TimeScale);
+        Assert.True(bond.Union == "married", $"Guests: {string.Join(',', item.Came)}; {a.Life!.Why}; {b.Life!.Why}");
+        Assert.True(item.Most >= 3);
+    }
+
+    [Fact]
+    public void UnderageAndForgedCommandsDoNothing()
+    {
+        var (w, a, b, _, _) = Scene();
+        a.AgeYears = 16;
+        foreach (var id in new[] { "propose", "plan_date", "wedding", "introduce:missing", "warn:missing", "betray_secret:missing", "apology_for:insult" })
+        {
+            Assert.DoesNotContain(SocialOffers.SocialMenuOf(w, a, b).Offers, o => o.Id == id);
+            Assert.True(SocialOffers.PerformSocial(w, a, b, id).Refused);
+        }
+        Assert.DoesNotContain(a.Memory, m => SocialStories.Known(m.Kind));
+    }
+}

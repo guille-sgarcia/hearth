@@ -353,6 +353,11 @@ public static class Reactions
 
     static void Witness(World world, Agent me, Scene scene, Agent a, Agent b)
     {
+        if (SocialStories.Known(scene.Kind))
+        {
+            SocialStories.Witness(world, me, a, b, scene.Kind);
+            return;
+        }
         var (first, second) = (Life.First(a), Life.First(b));
         switch (scene.Kind)
         {
@@ -366,6 +371,7 @@ public static class Reactions
                 var starters = SocialModel.Feelings(world, me.Id, a.Id).Friendship;
                 var slant = theirs >= 50 && theirs > starters + 8 ? -0.55 : starters >= 50 ? -0.2 : -0.4;
                 var trigger = Keep(world, me, row ? "saw_row" : "saw_breakup", text, a, b, slant, 46);
+                Disposition.SawRow(world, me, a);
                 if (slant <= -0.5) SocialModel.Nudge(world, me.Id, a.Id, ("friendship", -2), ("trust", -3), ("resentment", 4));
                 Gesture(world, me, "stare", a, trigger);
                 Journal.Saw(world, me, row ? "row" : "breakup", a.Id, b.Id);
@@ -477,6 +483,7 @@ public static class Reactions
     public static string? Retell(World world, Agent teller, Memory memory)
     {
         var t = Life.First(teller);
+        if (SocialStories.Known(memory.Kind)) return $"{t} says: {memory.Text}";
         var about = Life.NameOf(world, memory.About);
         return memory.Kind switch
         {
@@ -489,7 +496,9 @@ public static class Reactions
     }
 
     /// <summary>The others in a memory, besides its holder: a tale is not told to someone who is in it.</summary>
-    public static bool In(Memory memory, string id) => memory.Kind is "saw_row" or "saw_breakup" or "saw_couple" or "heartache" or "jealous" && memory.Participants?.Contains(id) == true;
+    public static bool In(Memory memory, string id) =>
+        (SocialStories.Known(memory.Kind) || memory.Kind is "saw_row" or "saw_breakup" or "saw_couple" or "heartache" or "jealous")
+        && memory.Participants?.Contains(id) == true;
 
     /// <summary>Someone was told: if it was about their own partner, it stings second-hand.</summary>
     public static void OnHeard(World world, Agent listener, Agent teller, Memory told)

@@ -37,6 +37,7 @@ public static partial class Life
     {
         var bond = BondOf(world, a, b);
         if (bond == null) return "";
+        if (bond.Union is "engaged" or "married") return bond.Union == "married" ? "Married" : "Engaged";
         var romance = bond.Romance == "attracted" ? "" : RomanceLabel(bond.Romance);
         if (romance.Length > 0 && bond.Romance != "ex") return romance;
         var feud = FeudLabel(bond.Feud);
@@ -208,7 +209,8 @@ public static partial class Life
                 }
                 else if (Committed(bond.Romance) && (resentment >= 64 || friendship < 16))
                 {
-                    Breakup(world, ab.Resentment >= ba.Resentment ? a : b, ab.Resentment >= ba.Resentment ? b : a);
+                    var initiator = ab.Resentment >= ba.Resentment ? a : b;
+                    if (initiator.Role != "player") Breakup(world, initiator, initiator == a ? b : a);
                 }
             }
         }
@@ -400,7 +402,7 @@ public static partial class Life
     /// <summary>The social offer a resident makes when they walk up to someone, from their wants, mood and history.</summary>
     public static string OfferFor(World world, Agent actor, Agent target)
     {
-        if (!On(world) || actor.Life == null || actor.Role == "player") return "chat";
+        if (!On(world) || actor.Life == null || actor.Role == "player" && !Autonomy.PlayingSelf(actor)) return "chat";
         var menu = SocialOffers.SocialMenuOf(world, actor, target);
         if (!menu.Offers.Any((offer) => offer.Id == "chat")) return "chat";
         var mine = SocialModel.Feelings(world, actor.Id, target.Id);
@@ -416,6 +418,7 @@ public static partial class Life
         foreach (var offer in menu.Offers)
         {
             var id = offer.Id;
+            if (actor.Role == "player" && id is "child" or "adopt" or "breakup" or "gift" or "present" or "partner" or "movein" or "kiss" or "fond") continue;
             double score = id switch
             {
                 "chat" => 10,
@@ -435,6 +438,8 @@ public static partial class Life
                 "child" or "adopt" => Expect.OfferScore(world, actor, target, id, Wants("child")),
                 "play" => 8 + playful * 10 + (actor.Motives is { } motives ? (100 - motives.Fun) * 0.12 : 0) + (LifeStages.StageOf(actor) == "child" ? 8 : 0),
                 "breakup" => mine.Resentment >= 55 || about <= -45 ? 40 : double.NegativeInfinity,
+                "challenge_lie" => 32,
+                _ when id.StartsWith("apology_for:", StringComparison.Ordinal) => 25,
                 _ when id.StartsWith("opening:", StringComparison.Ordinal) => 12,
                 _ => double.NegativeInfinity,
             };
@@ -446,6 +451,9 @@ public static partial class Life
                 best = id;
             }
         }
+        if ((best == "challenge_lie" ? SocialStories.Reason(actor, target.Id) :
+            best.StartsWith("apology_for:", StringComparison.Ordinal) ? SocialStories.Reason(target, actor.Id) : null) is { } cause)
+            actor.Life.Why = cause.Text;
         return best;
     }
 
@@ -453,6 +461,7 @@ public static partial class Life
     public static SocialReply? Answer(World world, Agent actor, Agent target, string b)
     {
         if (!On(world) || target.Life == null) return null;
+        if (SocialStories.Answer(world, actor, target, b) is { } story) return story;
         var name = First(target);
         var toward = SocialModel.Feelings(world, target.Id, actor.Id);
         var feeling = target.Life.Feeling;
@@ -512,6 +521,7 @@ public static partial class Life
         // Nobody has it out with a child, and a child is never anybody's enemy.
         if (Grown.Is(actor) != Grown.Is(target)) offers.RemoveAll((offer) => offer.Id == "argue");
         if (pose == "work") return;
+        offers.AddRange(SocialStories.Offers(world, actor, target));
         if (Family.On(world) && (LifeStages.StageOf(actor) == "child" || LifeStages.StageOf(target) == "child") && mine.Friendship >= 12) offers.Add(new("play", "Play together"));
         Expect.Offers(world, actor, target, offers);
         if (fits && (romance == "flirting" && mine.Attraction >= 50 || Committed(romance))) offers.Add(new("kiss", "Kiss"));
@@ -556,6 +566,7 @@ public static partial class Life
         }
         var a = First(actor);
         var t = First(target);
+        SocialStories.Accepted(world, actor, target, bond, b);
         switch (b)
         {
             case "fond":
@@ -705,6 +716,8 @@ public static partial class Life
         if (bond == null || !Committed(bond.Romance)) return;
         var living = bond.Romance == "living";
         bond.Romance = "ex";
+        if (Happenings.EventById(world, bond.MeetingId) is { } meeting) meeting.State = "off";
+        bond.Union = bond.MeetingId = null;
         bond.RomanceSince = Now(world);
         var i = First(initiator);
         var o = First(other);
@@ -819,6 +832,7 @@ public static partial class Life
             world.Households.Remove(from!);
             world.Visits.RemoveAll((visit) => visit.HostHouseholdId == from!.Id);
             world.Life?.Tidy.Remove(from!.Id);
+            world.Life?.Works?.Table.Remove(fromId);
             if (world.Life?.Meals is { } meals && meals.RemoveAll((meal) => meal.HouseholdId == from!.Id) > 0 && meals.Count == 0) world.Life.Meals = null;
             foreach (var key in world.Life?.Purse?.Had.Keys.Where((k) => k.StartsWith(from!.Id + ":", StringComparison.Ordinal)).ToList() ?? new()) world.Life!.Purse!.Had.Remove(key);
         }
@@ -848,7 +862,7 @@ public static partial class Life
     public static double SeekBias(World world, Agent agent, string otherId)
     {
         if (agent.Life == null) return 0;
-        var total = Math.Max(-18, Math.Min(18, FeelingAbout(agent, otherId) * 0.12));
+        var total = Math.Max(-18, Math.Min(18, FeelingAbout(agent, otherId) * 0.12)) + SocialStories.Pull(agent, otherId);
         var bond = BondOf(world, agent.Id, otherId);
         if (bond != null)
         {

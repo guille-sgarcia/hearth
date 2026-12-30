@@ -40,6 +40,7 @@ public static class LifeSave
             return;
         }
         life.Years = Finite(life.Years, Math.Floor(Aging.YearsOf(agent)));
+        life.Traits = life.Traits == null ? Disposition.Classic(agent.Id) : Disposition.Clean(life.Traits);
         life.Stage = LifeStages.ALL.Contains(life.Stage) ? life.Stage : LifeStages.Of(Aging.YearsOf(agent));
         life.Moodlets = (life.Moodlets ?? new()).Where((m) => m != null && !string.IsNullOrEmpty(m.Id) && double.IsFinite(m.Value) && double.IsFinite(m.Until))
             .Select((m) => { m.Value = Math.Max(-30, Math.Min(30, m.Value)); m.Label ??= ""; m.Emotion ??= "content"; m.Source ??= "event"; return m; }).ToList();
@@ -57,6 +58,11 @@ public static class LifeSave
         life.Lunch = Finite(life.Lunch, 0);
         // Live mode (all optional).
         if (life.Autonomy != null && life.Autonomy is not ("low" or "off")) life.Autonomy = null;
+        if (life.IdleSince is double idle && (!double.IsFinite(idle) || idle < 0)) life.IdleSince = null;
+        if (life.Autonomy == "off") { life.SelfDirected = null; life.IdleSince = null; }
+        if (life.PracticeDay is not double day || !double.IsFinite(day)) life.PracticeDay = null;
+        life.PracticeGains = life.PracticeGains?.Where(p => Skills.Known(p.Key) && double.IsFinite(p.Value))
+            .ToDictionary(p => p.Key, p => Math.Clamp(p.Value, 0, Skills.DailyLimit));
         if (life.Carry != null && (life.Carry is not ("groceries" or "baby") || life.CarryUntil is not double until || !double.IsFinite(until))) { life.Carry = null; life.CarryUntil = null; }
         if (life.Carry == null) life.CarryUntil = null;
         if (life.Talked is double talked && (!double.IsFinite(talked) || talked <= 0)) life.Talked = null;
@@ -91,6 +97,10 @@ public static class LifeSave
                 if (string.CompareOrdinal(b.A, b.B) > 0) (b.A, b.B) = (b.B, b.A);
                 b.Stage = STAGES.Contains(b.Stage ?? "") ? b.Stage! : "acquaintance";
                 b.Romance = ROMANCE.Contains(b.Romance ?? "") ? b.Romance! : "";
+                if (b.Union is not ("engaged" or "married") || b.Romance is not ("partners" or "living")) b.Union = null;
+                if (b.MeetingId != null && (Happenings.EventById(world, b.MeetingId) is not { Kind: "plan_date" or "wedding" } e
+                    || e.HostId != b.A && e.HostId != b.B || e.Invited?.Contains(e.HostId == b.A ? b.B : b.A) != true))
+                    b.MeetingId = null;
                 b.Feud = FEUDS.Contains(b.Feud ?? "") ? b.Feud! : "";
                 b.Since = Finite(b.Since, 0);
                 b.RomanceSince = Finite(b.RomanceSince, 0);
@@ -149,7 +159,7 @@ public static class LifeSave
         FamilySave.Clean(world, state);
         if (state.Scenes != null)
         {
-            state.Scenes = state.Scenes.Where((s) => s != null && s.Kind is "row" or "breakup" or "flirt" or "kiss" && ids.Contains(s.A ?? "") && ids.Contains(s.B ?? "") && double.IsFinite(s.At))
+            state.Scenes = state.Scenes.Where((s) => s != null && (s.Kind is "row" or "breakup" or "flirt" or "kiss" || SocialStories.Known(s.Kind)) && ids.Contains(s.A ?? "") && ids.Contains(s.B ?? "") && double.IsFinite(s.At))
                 .Select((s) => { s.Seen = (s.Seen ?? new()).Where((id) => id != null && ids.Contains(id)).Distinct().ToList(); return s; }).ToList();
             if (state.Scenes.Count == 0) state.Scenes = null;
         }

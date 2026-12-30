@@ -327,6 +327,7 @@ public static partial class Actions
 
     static void MakeWay(World world, Agent blocker, Agent walker, double x, double z)
     {
+        if (!Autonomy.MayThink(world, blocker)) return;
         var channels = blocker.Channels ?? Channels.EnsureChannels(blocker);
         var posture = channels.Posture ?? (blocker.Action?.Type != "talk" ? blocker.Action : null);
         var talking = Channels.LiveTalk(blocker);
@@ -618,6 +619,12 @@ public static partial class Actions
     /// <summary>Ask someone. They accept, refuse, or change the offer. The line is for the player.</summary>
     public static string OfferSocial(World world, Agent actor, string targetId, string offerId)
     {
+        Autonomy.Ordered(world, actor);
+        return StartSocial(world, actor, targetId, offerId);
+    }
+
+    static string StartSocial(World world, Agent actor, string targetId, string offerId)
+    {
         var target = FindAgent(world, targetId);
         if (target == null || target.Id == actor.Id) return "They aren't here";
         var result = SocialOffers.PerformSocial(world, actor, target, offerId);
@@ -751,13 +758,13 @@ public static partial class Actions
         {
             var site = Workplaces.WorkSiteById(action.WorkplaceId!);
             var open = site != null && Shift.CareerWindowOpen(world.Clock.Minute, site.CareerId);
-            if (!open && agent.Role != "player")
+            if ((!open && agent.Role != "player") || (Autonomy.PlayingSelf(agent) && (!open || Autonomy.NeedsBreak(agent))))
             {
                 CancelAction(world, agent);
                 return;
             }
             var paid = Shift.AccrueShift(world, agent, simMinutes);
-            if (agent.Role != "player" && Shift.TakeLunch(agent))
+            if ((agent.Role != "player" || Autonomy.PlayingSelf(agent)) && Shift.TakeLunch(agent))
             {
                 var at = Workplaces.WorkSiteById(action.WorkplaceId!);
                 Remember(world, agent, $"Ate lunch on the shift at the {at?.Name ?? "workplace"}", place: at?.Id ?? agent.HomeChunkId, weight: 6, slant: 0.1);
@@ -1042,6 +1049,11 @@ public static partial class Actions
             if (onThis || walkingThere) CancelAction(world, agent);
             return;
         }
+        if (Autonomy.PlayingSelf(agent))
+        {
+            Autonomy.Ordered(world, agent);
+            walkingThere = false;
+        }
         var near = JsMath.Hypot(agent.X - site.UseX, agent.Z - site.UseZ) <= Workplaces.WORK_REACH;
         if (near)
         {
@@ -1072,6 +1084,7 @@ public static partial class Actions
     {
         var player = world.Agents.FirstOrDefault(agent => agent.Role == "player");
         if (player == null) return;
+        Autonomy.Ordered(world, player);
         var bestDist = Workplaces.WORK_REACH;
         (string Kind, string Id)? best = null;
         var ownJob = Careers.JobNow(world, player.Id);

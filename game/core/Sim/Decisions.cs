@@ -206,13 +206,15 @@ public static class Decisions
 
     public static Intent ChooseIntent(World world, Agent agent)
     {
-        if (agent.Role == "player") return Intent.Wander();
+        var played = agent.Role == "player";
+        if (played && (world.LifeOff || !Autonomy.Acts(agent))) return Intent.Wander();
         if (Upbringing.InClass(world, agent) is { } lesson) return lesson;
         var plan = Calendar.DayPlanOf(world.Clock.Day, world.Clock.Minute);
         var weather = Weathers.WeatherOf(world);
         var night = Time.IsNight(world.Clock.Minute);
         var workHours = !plan.Weekend && Time.IsDayWork(world.Clock.Minute);
-        var full = Needs.NeedSetOf(agent) == "wellbeing";
+        // The compact HUD hides social, purpose and comfort; they still decay.
+        var full = played || Needs.NeedSetOf(agent) == "wellbeing";
         var emotion = Needs.ReadEmotion(agent);
         agent.Emotion = emotion;
         var motives = Needs.MotiveLevelsOf(agent);
@@ -228,6 +230,7 @@ public static class Decisions
             return extra;
         }
         var options = new List<ScoredIntent>();
+        var dispositions = world.LifeOff ? Array.Empty<Disposition>() : Disposition.Of(agent).ToArray();
 
         Calendar.MorningLean? lean = Calendar.MorningWindow(world.Clock.Minute) ? Calendar.MorningLeanOf(world.Seed, world.Clock.Day, agent.Id) : null;
         // Live mode keeps the parts of each score, so the HUD can say why a choice was made.
@@ -235,6 +238,7 @@ public static class Decisions
         double Adjust(double score, Intent intent)
         {
             var trait = PersonalityBias(agent, intent.Type, night);
+            foreach (var d in dispositions) trait += d.Bias(intent);
             var feel = EmotionBias(emotion, intent.Type);
             var goal = Goals.GoalBias(agent, intent.Type);
             var total = score + trait + feel;
@@ -251,11 +255,24 @@ public static class Decisions
         void Consider(double score, Intent intent)
         {
             if (!Upbringing.Allows(world, agent, intent) || Headway.Avoids(world, agent, intent)) return;
+            if (played)
+            {
+                if (!Autonomy.Allows(world, agent, intent)) return;
+                var level = intent.Type switch
+                {
+                    "eat" => motives.Hunger, "sleep" => motives.Energy, "wash" => motives.Hygiene,
+                    "fun" => motives.Fun, "comfort" => motives.Comfort,
+                    "social" or "seek" => agent.Needs.Social, "work" => agent.Needs.Purpose,
+                    _ => 100
+                };
+                if (level < 30) score += 145;
+            }
             var stop = MorningStop(intent);
             var next = !string.IsNullOrEmpty(stop) ? score - RepeatedMorning(world, agent, intent.Type, stop) : score;
             options.Add(new ScoredIntent(Adjust(next, intent), intent));
         }
 
+        Autonomy.OfferWork(world, agent, Consider);
         Consider(9, Intent.Wander());
 
         foreach (var obj in Usable(world, agent, FOOD))
@@ -332,6 +349,11 @@ public static class Decisions
 
         foreach (var (obj, offer, gain) in Feeding(world, agent, "hygiene", 4))
         {
+            // MakeWay can move neighbours aside but not the player in a conversation.
+            // Leave a crowded bathroom entrance alone until the conversation moves on.
+            if (Rhythm.On(world) && motives.Hygiene >= 25 && world.Agents.Any(p =>
+                p != agent && p.Role == "player" && Channels.LiveTalk(p) != null && (p.Story ?? 0) == (obj.Story ?? 0) &&
+                Dist(p, obj.UseX, obj.UseZ) < 2.5)) continue;
             var score = Urge(motives.Hygiene) * (0.75 + gain * 0.05) - Dist(agent, obj.UseX, obj.UseZ) * 0.35 - Staleness(world, agent, obj.Id) * 0.5;
             if (motives.Hygiene < 30) score += 20;
             score += PlaceAdjust(obj.UseX, obj.UseZ, obj.ChunkId == agent.HomeChunkId);
@@ -415,7 +437,9 @@ public static class Decisions
         }
 
         Happenings.Offer(world, agent, plan, Consider);
+        SocialStories.Invite(world, agent, Consider);
         Rhythm.Offer(world, agent, plan, Consider);
+        if (played && Rhythm.On(world)) Makeshift.Offer(world, agent, Consider);
         LiveOffers.Offer(world, agent, plan, Consider);
         if (Family.On(world))
         {
@@ -430,7 +454,28 @@ public static class Decisions
             if (at >= 0)
             {
                 var part = why[at];
-                Autonomy.Note(world, agent, picked, Autonomy.Explain(world, agent, picked, part.Need, part.Trait, part.Emotion, part.Goal, part.Life, part.Other));
+                var explanation = Autonomy.Explain(world, agent, picked, part.Need, part.Trait, part.Emotion, part.Goal, part.Life, part.Other);
+                // A reluctance is invisible on the winning score. Name it when removing the
+                // penalty would have put a different activity ahead.
+                foreach (var option in options)
+                {
+                    if (option.Intent == picked || option.Score > options[at].Score) continue;
+                    var gap = options[at].Score - option.Score;
+                    if (gap >= 32) continue;
+                    var avoided = dispositions.FirstOrDefault(d => -d.Bias(option.Intent) > gap);
+                    if (avoided != null && avoided.Bias(picked) == 0)
+                    {
+                        explanation += $" · {avoided.Name}: avoiding {Autonomy.What(world, option.Intent)}";
+                        break;
+                    }
+                    if (option.Intent.Type == "seek" && option.Intent.PartnerId is { } id &&
+                        -SocialStories.Pull(agent, id) > gap && SocialStories.Reason(agent, id) is { } memory)
+                    {
+                        explanation += $" · Keeping away: {memory.Text}";
+                        break;
+                    }
+                }
+                Autonomy.Note(world, agent, picked, explanation);
             }
             else Autonomy.Note(world, agent, picked, "Nothing pressing");
         }

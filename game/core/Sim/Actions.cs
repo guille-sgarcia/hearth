@@ -248,6 +248,7 @@ public static partial class Actions
 
     public static void CancelAction(World world, Agent agent)
     {
+        if (agent.Life != null) agent.Life.SelfDirected = null;
         var talk = Channels.LiveTalk(agent);
         var running = Channels.RunningActivities(agent);
         var calling = running.FirstOrDefault(action => action.Type == "use" && action.Clip == "call");
@@ -306,6 +307,11 @@ public static partial class Actions
     /// </summary>
     public static void StopAction(World world, Agent agent)
     {
+        if (agent.Role == "player" && agent.Life != null)
+        {
+            agent.Life.IdleSince = null;
+            agent.Life.SelfDirected = null;
+        }
         agent.Queue = new List<QueuedUse>();
         SocialModel.DropMember(world, agent.Id);
         var channels = Channels.EnsureChannels(agent);
@@ -1055,6 +1061,7 @@ public static partial class Actions
             else Remember(world, agent, "The counter is closed", place: "cinder-green", weight: 24, slant: -0.25);
             return Outcome.Fail("The counter is closed");
         }
+        Autonomy.Ordered(world, agent);
         if (AlreadyListed(world, agent, obj.Id)) return Outcome.Fail("Already on your list");
         if (ObjectActions.ReservedBy(world, obj.Id, agent.Id))
         {
@@ -1091,6 +1098,7 @@ public static partial class Actions
         var floor = story ?? agent.Story ?? 0;
         var spot = ClearSpot(world, agent, x, z, floor);
         if (spot == null) return Outcome.Fail("Nowhere to stand there");
+        Autonomy.Ordered(world, agent);
         if (agent.Role == "player" && Channels.LiveTalk(agent) != null) LeaveTalk(world, agent);
         agent.Queue = new List<QueuedUse>(agent.Queue ?? new List<QueuedUse>())
         {

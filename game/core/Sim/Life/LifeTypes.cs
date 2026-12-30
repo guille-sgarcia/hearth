@@ -68,6 +68,12 @@ public sealed class AgentLife : JsObject
     // Live mode (core/Sim/Live). All optional: null on old saves and until first set.
     /// <summary>How much a person does on their own: "full" (null), "low" (only pressing needs) or "off".</summary>
     public string? Autonomy { get; set; }
+    public List<string>? Traits { get; set; }
+    /// <summary>The current activity (including its walk and followups) belongs to free will, not a player order.</summary>
+    public bool? SelfDirected { get; set; }
+    public double? IdleSince { get; set; }
+    public double? PracticeDay { get; set; }
+    public Dictionary<string, double>? PracticeGains { get; set; }
     /// <summary>Leaving a conversation once the line in progress ends (a polite interrupt): why, or null.</summary>
     public string? Leaving { get; set; }
     /// <summary>Something carried for a while (groceries from the market), and the sim minute it is put away.</summary>
@@ -126,6 +132,10 @@ public sealed class PairBond : JsObject
     public string Stage { get; set; } = "stranger";
     /// <summary>"", "attracted", "flirting", "dating", "partners", "living" or "ex".</summary>
     public string Romance { get; set; } = "";
+    /// <summary>Engagement or marriage sits alongside the existing dating / shared-home ladder.</summary>
+    public string? Union { get; set; }
+    /// <summary>Town event at which this pair agreed to meet: date or wedding.</summary>
+    public string? MeetingId { get; set; }
     /// <summary>"", "rivals" or "enemies".</summary>
     public string Feud { get; set; } = "";
     public double Since { get; set; }
