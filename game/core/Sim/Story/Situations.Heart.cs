@@ -196,7 +196,7 @@ public static partial class Situations
             Past = (v) => $"{v.O} has help with {v.What} already",
             Errands = new[]
             {
-                D("take", (v) => new Going("home:" + v.Other!.HomeChunkId, $"Fetching {v.What}", 12, v.Me, v.Other!) { Until = Now(v) + 400 }, (v) =>
+                D("take", (v) => new Going("home:" + v.Other!.HomeChunkId, $"Fetching {v.What}", 12, v.Me, v.Other!) { Until = Math.Max(Now(v) + 400, Evening(v) + 200) }, (v) =>
                 {
                     if (Little(v) is not { } one || Care.Away(v.World, one)) return $"{v.M} came for {v.What}, and somebody had been before";
                     (one.StaysWith, one.StaysUntil, one.Crying, one.Low) = (v.Me.Id, Now(v) + 1440, null, null);

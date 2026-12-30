@@ -244,7 +244,12 @@ public static class Furnish
                 agent.Channels?.Paused.RemoveAll((paused) => paused.Action.ObjectId == cot.Id);
             }
             // (One stood there by build mode is a piece of the house, and stays.)
-            if (!cot.Id.StartsWith("raised-", StringComparison.Ordinal)) world.Objects = world.Objects.Where((obj) => obj.Id != cot.Id).ToList();
+            if (cot.Id.StartsWith("raised-", StringComparison.Ordinal)) continue;
+            world.Objects = world.Objects.Where((obj) => obj.Id != cot.Id).ToList();
+            // (And out of the plan of an edited house, or it stood there again as soon as the house was next put up: but not in a loaded game.)
+            if (!world.Buildings.TryGetValue(house, out var model) || Builtins.Of(model.AdoptedStructureId).FirstOrDefault((def) => def.ObjectId == cot.Id) is not { } own || !model.Furniture.Any((item) => item.Builtin == own.Id)) continue;
+            world.Buildings[house] = model with { Furniture = model.Furniture.Where((item) => item.Builtin != own.Id).ToList() };
+            world.BuildRevision += 1;
         }
     }
 

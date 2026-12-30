@@ -82,7 +82,7 @@ public static class Errands
     static bool Kept(World world, Agent agent)
     {
         // (The played one walks slowly for how fast the day goes, and eats before setting out.)
-        if (Sleeping(agent) || agent.Needs.Hunger < Meal(agent) || agent.Needs.Energy < 7 || Hunger.Eating(world, agent)) return true;
+        if (Sleeping(agent) || agent.Needs.Hunger < Meal(agent) || agent.Needs.Energy < 7 || Hunger.Eating(world, agent) || Hunger.Calls(world, agent)) return true;
         if (Channels.RunningActivities(agent).Any((action) => action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board" or "arrive" || action.Clip is "toilet" or "bathe" or "wash" || Care.LABELS.Contains(action.Label ?? action.Next?.Label ?? ""))) return true;
         return Upbringing.InClass(world, agent) != null || SocialStories.Appointment(world, agent) != null || Director.Engaged(world, agent);
     }

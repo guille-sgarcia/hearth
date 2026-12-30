@@ -326,4 +326,75 @@ public class RoundTwoTests
         (a.X, a.Z) = (larder.UseX, larder.UseZ);
         Assert.Null(Hunger.Seek(world, a));
     }
+
+    [Fact]
+    public void ACotPutAwayInAnEditedHouseStaysAwayWithAndWithoutALoad()
+    {
+        // (Fresh lane 115: the household had moved it; put away, it came back the next time the house was put up, but not in a loaded game.)
+        var world = Casts.CreateLane(115);
+        var home = world.Households.First((one) => one.HomeChunkId == "willow-house");
+        Furnish.Cot(world, home.Id);
+        var model = Builtins.Adopt(BuildLife.AdoptStructure(world.Building, "willow-house", BuildLife.AshBathOn(world)), world);
+        var cot = model.Furniture.Single((piece) => Builtins.ById(piece.Builtin)?.ObjectId == "willow-cot");
+        model = model with { Furniture = model.Furniture.Select((piece) => piece == cot ? piece with { Position = new Hearth.Core.Building.Vec2(piece.Position.X + 0.5, piece.Position.Z) } : piece).ToList() };
+        world.Buildings["willow-house"] = model;
+        world.BuildRevision += 1;
+        BuildLife.PublishHousehold(world);
+        Assert.Contains(world.Objects, (piece) => piece.Id == "willow-cot");
+        Furnish.PackCot(world, home.Id);
+        var copy = SaveFormat.LoadWorld(Text(world));
+        foreach (var one in new[] { world, copy })
+        {
+            one.BuildRevision += 1;
+            BuildLife.PublishHousehold(one);
+            Assert.DoesNotContain(one.Objects, (piece) => piece.Id == "willow-cot");
+        }
+    }
+
+    /// <summary>Somebody a long way from home, getting hungry, and how far from the cupboard there after so many minutes.</summary>
+    static double Gone(World world, Agent agent, double minutes)
+    {
+        var larder = world.Objects.First((piece) => piece.ChunkId == agent.HomeChunkId && piece.Kind == "cupboard" && piece.Fixture != "bookcase");
+        for (var end = Life.Now(world) + minutes; Life.Now(world) < end;) SimLoop.Simulate(world, 0.5);
+        return Math.Abs(agent.X - larder.UseX) + Math.Abs(agent.Z - larder.UseZ);
+    }
+
+    static (World World, Agent Agent, SimObject Larder) FarOff()
+    {
+        var world = Casts.CreateLane(42);
+        world.Clock.Day = 13;
+        world.Clock.Minute = 19 * 60;
+        world.Life!.Minute = Math.Floor(Life.Now(world));
+        // (Somebody of the far end, with nothing but the cupboard to eat at.)
+        var agent = world.Agents.Where((one) => one.Role != "player" && Grown.Is(one)).OrderBy((one) => world.Objects.Where((piece) => piece.ChunkId == one.HomeChunkId && piece.Kind == "cupboard" && piece.Fixture != "bookcase").Select((piece) => piece.X).DefaultIfEmpty(1e9).First()).First();
+        world.Objects = world.Objects.Where((piece) => piece.ChunkId != agent.HomeChunkId || ObjectActions.FixtureOf(piece) != "table").ToList();
+        (agent.X, agent.Z, agent.Story, agent.Action, agent.Channels, agent.Needs.Hunger, agent.Needs.Energy) = (32, 16.5, 0, null, null, 19, 80);
+        return (world, agent, world.Objects.First((piece) => piece.ChunkId == agent.HomeChunkId && piece.Kind == "cupboard" && piece.Fixture != "bookcase"));
+    }
+
+    [Fact]
+    public void HungerAndAnErrandDoNotCallThemBackFromEachOther()
+    {
+        // (Lane 42: too hungry for the errand, not hungry enough to be let off it, she was turned round every minute for an hour and a half.)
+        var (world, agent, _) = FarOff();
+        var state = Director.StateOf(world);
+        state.Errands.Clear();
+        state.Errands.Add(new StoryErrand { Id = "s900", Kind = "late_lamp", Key = Situations.Def("late_lamp")!.Errands[0].Key, Me = agent.Id, Other = world.Agents.First((one) => one != agent && Grown.Is(one)).Id, Who = new() { agent.Id }, At = "spot", X = 40, Z = 16.5, Label = "A long way the other way", Act = "stay", Minutes = 30, From = Life.Now(world), Until = Life.Now(world) + 600 });
+        var before = Gone(world, agent, 0);
+        var after = Gone(world, agent, 30);
+        Assert.True(after < before - 12, $"{before:0} {after:0} {agent.HomeChunkId} {agent.Action?.Type} {agent.Action?.Next?.Label} hunger {agent.Needs.Hunger:0}");
+    }
+
+    [Fact]
+    public void WithTheCupboardSpokenForTheyStartForHomeAllTheSame()
+    {
+        // (Own lane 26, eight to a cupboard: the one before her was still walking to it too, and she waited, at a fair at the far end, till he had been.)
+        var (world, agent, larder) = FarOff();
+        var other = world.Agents.First((one) => one != agent && one.Role != "player");
+        (other.HomeChunkId, other.HouseholdId, other.Needs.Hunger, larder.OccupantId) = (agent.HomeChunkId, agent.HouseholdId, 3, other.Id);
+        other.Action = new SimAction { Type = "use", ObjectId = larder.Id, Verb = "eat", Clip = "dish", Remaining = 200, Stage = "hold", Label = "Grab a dish" };
+        (other.X, other.Z, other.Story, other.Channels) = (larder.UseX, larder.UseZ, 0, null);
+        for (var i = 0; i < 10 && agent.Action?.Next?.Label != "Home for something to eat"; i++) SimLoop.Simulate(world, 0.5);
+        Assert.True(agent.Action?.Next?.Label == "Home for something to eat", $"{agent.Id} of {agent.HomeChunkId} at {agent.X:0.0},{agent.Z:0.0} hunger {agent.Needs.Hunger:0} {agent.Action?.Type} {agent.Action?.Next?.Label} {agent.Action?.Next?.Verb} food {string.Join(" ", world.Objects.Where((p) => p.ChunkId == agent.HomeChunkId).Select((p) => p.Kind + p.UseX.ToString("0") + ":" + p.Servings + p.OccupantId))} clock {world.Clock.Minute:0} think {agent.ThinkAt - Life.Now(world):0} level {agent.Life?.Autonomy}");
+    }
 }
