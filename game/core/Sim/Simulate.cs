@@ -120,6 +120,7 @@ public static class SimLoop
         Goals.MaintainGoals(world);
         Households.EndVisits(world);
         Restock(world, before);
+        if ((int)(before / 10) != (int)(NowMinutes(world) / 10)) Stranded.Check(world);
         Town.Tick(world, simMinutes, before, newDay);
         SocialModel.MarkSpeaking(world);
         Agent? player = null;

@@ -54,6 +54,7 @@ public partial class PlayBuild : Node
         GetParent().CallDeferred(Node.MethodName.AddChild, Build);
         Build.Closed += Close;
         _session.ViewCommand += HomesCommand;
+        AddChild(new MovingScreen(_session));
     }
 
     public override void _ExitTree() => _session.ViewCommand -= HomesCommand;

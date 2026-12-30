@@ -13,7 +13,7 @@ namespace Hearth.Hud;
 public static class HudSimCommands
 {
     /// <summary>Apply <paramref name="command"/>. Lines for the player go to <paramref name="notice"/>.</summary>
-    public static void Apply(World world, HudCommand command, Action<string>? notice = null)
+    public static void Apply(World world, HudCommand command, Action<string>? notice = null, Action<MoveProgress>? progress = null)
     {
         HudCapture.Invalidate(world);
         Agent? Find(string id) => world.Agents.FirstOrDefault((a) => a.Id == id);
@@ -141,7 +141,7 @@ public static class HudSimCommands
             }
             case HudCommand.MoveHome move when Player() is { } mover:
             {
-                var result = HomeHousing.MoveHome(world, mover.HouseholdId, move.Lot, move.Purchase, move.Sell);
+                var result = HomeHousing.MoveHome(world, mover.HouseholdId, move.Lot, move.Purchase, move.Sell, progress);
                 notice?.Invoke(result.Detail ?? result.Reason ?? "");
                 break;
             }
