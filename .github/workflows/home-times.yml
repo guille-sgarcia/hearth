@@ -1,0 +1,28 @@
+name: home-times
+on:
+  push:
+    branches: [swarm/punctual]
+    paths: [.github/workflows/home-times.yml, .github/home-times.txt]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 5 }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: |
+          cp .github/home-times.txt game/tools/punctual/Program.cs
+          for version in base large backwards; do
+            file=game/core/Sim/Grid.cs
+            rev=011c1b5d
+            if [ "$version" = backwards ]; then rev=HEAD; fi
+            git show $rev:$file > "$file"
+            if [ "$version" = large ]; then sed -i 's/expansions < 20000/expansions < 400000/' "$file"; fi
+            sed -i '/static PriorityQueue<int, (double F, long Seq)>? heap;/a\    public static int Expanded;' "$file"
+            sed -i '/expansions++;/a\            Expanded=expansions;' "$file"
+            dotnet build -c Release game/tools/punctual > build.log || (tail build.log; exit 1)
+            DOTNET_TieredCompilation=0 dotnet game/tools/punctual/bin/Release/net8.0/punctual.dll "$version"
+          done
