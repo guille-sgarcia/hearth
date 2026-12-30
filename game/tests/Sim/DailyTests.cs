@@ -31,6 +31,19 @@ public class DailyTests
     }
 
     [Fact]
+    public void AHungryVisitorCanLeaveTheFrontOfAshHouse()
+    {
+        var (w, _, _) = Morning(9303, "mira");
+        w.Clock.Minute = 18 * 60;
+        var p = w.Agents.Single(a => a.Id == "soren");
+        p.Life!.OffDay = w.Clock.Day;
+        (p.X, p.Z) = (6.3, 2.1);
+        p.Needs.Hunger = 15;
+        for (int i = 0; i < 180 && p.Needs.Hunger < 25; i++) SimLoop.Simulate(w, 1.0 / 9);
+        Assert.True(p.Needs.Hunger >= 25, $"At {p.X:F1},{p.Z:F1} {p.Life.Why} {p.Action?.Type}");
+    }
+
+    [Fact]
     public void ALongDayIncludesTimeToFreshenUpAndHaveCompany()
     {
         var (w, _, _) = Morning(501, "mira");
