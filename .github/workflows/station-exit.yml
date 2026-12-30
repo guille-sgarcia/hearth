@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [day, night]
+        mode: [absent, flush, release]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -26,9 +26,13 @@ jobs:
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
           export GODOT="$RUNNER_TEMP/$name/Godot_v4.7.2-stable_mono_linux.x86_64"
           cd game
+          case ${{ matrix.mode }} in
+            absent) sed -i '/AddChild(new StationShell/d' src/Main.cs ;;
+            flush) sed -i 's/System.GC.Collect();/for (int frame = 0; frame < 10; frame++) await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);/' src/Main.cs ;;
+            release) sed -i 's/System.GC.Collect();/tree.Root.World3D = new World3D(); for (int frame = 0; frame < 10; frame++) await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);/' src/Main.cs ;;
+          esac
           hour=13
-          views='front@76,-11.6,1,.21,.25,17;porch@76,-11.6,.65,.02,.19,6;desk@76,-15,0,0,.48,5;lab@70.8,-23.7,0,.35,.49,4.4;interview@81.5,-15.2,0,-.28,.63,5;cells@80,-21.9,0,.18,.86,8'
-          if [ "${{ matrix.mode }}" = night ]; then hour=22; views='front@76,-11.6,.9,.065,.23,16'; fi
+          views='front@76,-11.6,1,.21,.25,17'
           bash tools/sync-models.sh
           dotnet build Hearth.csproj
           "$GODOT" --headless --import > /tmp/import.log 2>&1
