@@ -17,23 +17,23 @@ public readonly record struct Glaze(Color Top, Color Foot, bool Lit = false, flo
     static Color C(string hex, float a = 1) => new(Color.FromHtml(hex), a);
 
     /// <summary>What panels, bars and notices stand on.</summary>
-    public static readonly Glaze Panel = new(C("#ffffff", 0.88f), C("#eaf4fd", 0.74f));
+    public static readonly Glaze Panel = new(C("#ffffff", 0.91f), C("#eaf4fd", 0.82f));
     /// <summary>A round button or a pill on the picture or on a panel.</summary>
     public static readonly Glaze Button = new(C("#ffffff", 0.98f), C("#e2effa", 0.80f), Lit: true, Radius: 99, Shadow: 0.62f, Rim: 0.8f, Reach: 12);
     /// <summary>The likeliest answer: green, its words white with a dark edge (<see cref="Kit.Lit"/>).</summary>
-    public static readonly Glaze Answer = new(C("#93e274"), C("#41a83d"), Radius: 99, Shadow: 0.7f, Rim: 0.9f, Reach: 13);
+    public static readonly Glaze Answer = new(C("#7ed35f"), C("#2f9436"), Radius: 99, Shadow: 0.7f, Rim: 0.9f, Reach: 13);
     /// <summary>A choice that is made, a row or a tab: light green, and its words stay ink.</summary>
     public static readonly Glaze Chosen = new(C("#cdf8b6"), C("#86dc68"), Radius: 99, Shadow: 0.3f, Rim: 0.9f, Reach: 7);
     /// <summary>A round button that is on: a deeper green, and its icon is white.</summary>
-    public static readonly Glaze On = new(C("#96e279"), C("#3a9f3a"), Lit: true, Radius: 99, Shadow: 0.7f, Rim: 0.7f, Reach: 14);
+    public static readonly Glaze On = new(C("#8bdc6c"), C("#33983a"), Lit: true, Radius: 99, Shadow: 0.7f, Rim: 0.7f, Reach: 14);
     /// <summary>A panel's heading, its words white with a dark edge.</summary>
-    public static readonly Glaze Heading = new(C("#86dc68"), C("#41a83d"), Radius: 18, Shadow: 0.25f, Rim: 0.55f, Reach: 6);
+    public static readonly Glaze Heading = new(C("#6fc956"), C("#2f9437"), Radius: 18, Shadow: 0.25f, Rim: 0.55f, Reach: 6);
     /// <summary>What needs an eye: a low need, a warning. Its words are ink.</summary>
     public static readonly Glaze Warn = new(C("#ffd9a3"), C("#ffa84a"), Lit: true, Radius: 99, Shadow: 0.62f, Rim: 0.9f, Reach: 12);
     /// <summary>Greyed out: pale, with no light and hardly a shadow.</summary>
     public static readonly Glaze Off = new(C("#e9f0f6", 0.86f), C("#dbe6ef", 0.82f), Radius: 99, Shadow: 0.25f, Rim: 0.35f, Reach: 8);
     /// <summary>A card or a row on a panel: whiter than what it lies on.</summary>
-    public static readonly Glaze Card = new(C("#ffffff", 0.94f), C("#f4f9fe", 0.86f), Radius: 18, Shadow: 0.3f, Rim: 0.5f, Reach: 7);
+    public static readonly Glaze Card = new(C("#ffffff", 0.72f), C("#fafdff", 0.56f), Radius: 18, Shadow: 0.1f, Rim: 0.3f, Reach: 6);
     /// <summary>A sunken place on a panel: the track of a bar, a field.</summary>
     public static readonly Glaze Well = new(C("#cfdfec", 0.9f), C("#dfeaf4", 0.86f), Radius: 14, Shadow: 0, Rim: 0, Reach: 0);
 }
@@ -44,7 +44,7 @@ public readonly record struct Glaze(Color Top, Color Foot, bool Lit = false, flo
 /// nothing for a piece that lies on another (<see cref="IGround"/>).
 /// <para><c>See-through panels</c> (<see cref="See"/>): Full, Less (hardly any of the picture), Off (solid: no copy is made at all).</para>
 /// </summary>
-public static class Pane
+public static partial class Pane
 {
     public const string FULL = "full", LESS = "less", OFF = "off";
 
@@ -201,7 +201,7 @@ public static class Pane
             float small = mix(4.4, 2.0, edge) - log2(max(unit, 0.25)) ;
             vec3 back = behind(uv - out_ * bend * pixel, max(small, 0.0), pixel);
             float grey = dot(back, vec3(0.299, 0.587, 0.114));
-            back = clamp(mix(vec3(grey), back, 1.25) * 1.1, 0.0, 1.0);
+            back = clamp(mix(vec3(grey), back, 0.8) * 1.1, 0.0, 1.0);
             float light = dot(tint.rgb, vec3(0.299, 0.587, 0.114));
             // Whiter where the ground is dark, so that the softest words on it still pass.
             float need = clamp((0.87 - grey) / max(light - grey, 0.02), 0.0, 0.97) * step(0.8, light);

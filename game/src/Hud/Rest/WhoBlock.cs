@@ -87,14 +87,14 @@ public sealed partial class WhoBlock : Control
     void Lay()
     {
         (panel.Position, panel.Size) = (new Vector2(0, Rise), new Vector2(Wide, High));
-        (portrait.Position, portrait.Size) = (new Vector2(10, 0), new Vector2(222, Rise + High - 10));
+        (portrait.Position, portrait.Size) = (new Vector2(10, 0), new Vector2(220, Rise + High - 10));
         const float left = 248;
-        person.Position = new Vector2(left, Rise + 16);
+        person.Position = new Vector2(left, Rise + 20);
         person.Size = person.GetCombinedMinimumSize();
         purse.Size = purse.GetCombinedMinimumSize();
-        purse.Position = new Vector2(Wide - 8 - purse.Size.X, Rise + 14);
-        mates.Position = new Vector2(left, Rise + High - 18 - Housemates.High);
-        for (var i = 0; i < Tiles; i++) (tiles[i].Position, tiles[i].Size) = (new Vector2(left + i * 55, 12), new Vector2(46, 46));
+        purse.Position = new Vector2(Wide - 10 - purse.Size.X, Rise + 18);
+        mates.Position = new Vector2(left, Rise + High - 20 - Housemates.High);
+        for (var i = 0; i < Tiles; i++) (tiles[i].Position, tiles[i].Size) = (new Vector2(left + i * 55, 14), new Vector2(46, 46));
     }
 
     /// <summary>The ground, the word up its side, and the bust standing on it and over it.</summary>
@@ -102,7 +102,7 @@ public sealed partial class WhoBlock : Control
     {
         readonly GlassPart ground = new();
         readonly Likeness bust = new(Cut.Bust);
-        readonly Label word = Kit.Words("", 22, 740);
+        readonly Label word = Kit.Words("", 23, 760, spacing: 2);
         string emotion = "";
 
         public Portrait()
@@ -110,6 +110,10 @@ public sealed partial class WhoBlock : Control
             Face.AddChild(ground);
             word.HorizontalAlignment = HorizontalAlignment.Center;
             word.RotationDegrees = -90;
+            Kit.Lit(word, true);
+            // (Its dark edge goes with the ground: green, blue, red.)
+            word.AddThemeColorOverride("font_outline_color", new Color(Kit.Ink, 0.16f));
+            word.AddThemeColorOverride("font_shadow_color", new Color(Kit.Ink, 0.22f));
             Face.AddChild(word);
             Face.AddChild(bust);
         }
@@ -124,9 +128,9 @@ public sealed partial class WhoBlock : Control
         {
             bust.Of = id;
             bust.Ask();
-            if (word.Text != feeling)
+            if (word.Text != feeling.ToUpperInvariant())
             {
-                word.Text = feeling;
+                word.Text = feeling.ToUpperInvariant();
                 Tip = $"{name} feels {feeling.ToLowerInvariant()}: why · twice: go to them";
                 Settle();
             }
@@ -140,7 +144,7 @@ public sealed partial class WhoBlock : Control
         protected override void Restyle()
         {
             var (top, foot) = Kit.Feeling(emotion);
-            ground.Glaze = new Glaze(top, foot, Radius: 20, Shadow: On ? 0.6f : 0.2f, Rim: On ? 1 : 0.6f, Reach: 6);
+            ground.Glaze = new Glaze(top, foot, Radius: 20, Shadow: On ? 0.6f : 0, Rim: On ? 1 : 0.7f, Reach: 6);
         }
 
         protected override void Settle()
@@ -154,8 +158,8 @@ public sealed partial class WhoBlock : Control
             var wide = Kit.WidthOf(word);
             if (wide > 140) word.AddThemeFontSizeOverride("font_size", Mathf.Max(16, (int)(Kit.SizeOf(22) * 140 / wide)));
             word.Size = new Vector2(144, 32);
-            word.Position = new Vector2(6, at.End.Y - 4);
-            (bust.Position, bust.Size) = (new Vector2(40, Size.Y - 226), new Vector2(178, 226));
+            word.Position = new Vector2(5, at.End.Y - 4);
+            (bust.Position, bust.Size) = (new Vector2(20, Size.Y - 232), new Vector2(200, 232));
         }
     }
 }
@@ -163,7 +167,7 @@ public sealed partial class WhoBlock : Control
 /// <summary>One cause of the mood: a small tile in the colour of what it makes them feel, with an arrow up or down. The words are in its hint.</summary>
 public sealed partial class MoodTile : KitButton
 {
-    readonly TextureRect icon = Kit.Icon("smiley", 26, Kit.Ink);
+    readonly TextureRect icon = Kit.Icon("smiley", 26, Kit.White);
     public HudCause? Cause { get; private set; }
 
     public MoodTile()
@@ -183,8 +187,8 @@ public sealed partial class MoodTile : KitButton
     }
 
     static Color C(string hex) => Color.FromHtml(hex);
-    static readonly Glaze Good = new(C("#c4f6ab"), C("#7fd766"), Radius: 14, Shadow: 0.6f, Rim: 0.9f, Reach: 9),
-        Bad = new(C("#c5ddf8"), C("#84aee6"), Radius: 14, Shadow: 0.6f, Rim: 0.9f, Reach: 9);
+    static readonly Glaze Good = new(C("#7fd45f"), C("#37993a"), Radius: 14, Shadow: 0.8f, Rim: 0.9f, Reach: 10),
+        Bad = new(C("#83afe3"), C("#3f72b8"), Radius: 14, Shadow: 0.8f, Rim: 0.9f, Reach: 10);
     protected override Glaze? Look() => Cause is { Value: < 0 } ? Bad : Good;
 
     protected override void Paint(CanvasItem on) { }
@@ -199,7 +203,7 @@ public sealed partial class MoodTile : KitButton
             {
                 var up = Cause is not { Value: < 0 };
                 Vector2[] shape = up ? [new(7, 1), new(13, 10), new(1, 10)] : [new(7, 13), new(13, 4), new(1, 4)];
-                arrow.DrawColoredPolygon(shape, Kit.Ink);
+                arrow.DrawColoredPolygon(shape, Kit.White);
             };
         }
         arrow.QueueRedraw();

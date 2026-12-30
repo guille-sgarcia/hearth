@@ -6,19 +6,17 @@ using Control = Godot.Control;
 namespace Hearth.Hud.Rest;
 
 /// <summary>
-/// The one line over the portrait: the first day's next step, afterwards the pinned want, and nothing when there is
-/// neither. The caret folds it to its icon and count (remembered); pressing the step opens the whole list, with Skip.
+/// Top left: the first day as a short list with ticks; afterwards what is going on where the player is, or the want they keep. Its heading
+/// folds it (remembered); the step that comes next says how.
 /// </summary>
 public sealed partial class GuideLine : Control
 {
+    const float Wide = 392, In = Wide - 28;
     readonly GameHud hud;
-    readonly Pill line = new("", Kit.Clear, 20, 730) { Name = "GuideLine", High = 46, Pad = 20 };
-    readonly Label count = Kit.Words("", 18, 700, Kit.Ink);
-    readonly MiniButton fold;
-    readonly GlassSheet sheet = new(26) { Name = "GuideSteps", Visible = false };
-    readonly VBoxContainer steps = Kit.Column(6);
-    string stamp = "";
-    bool crowded;
+    readonly GlassSheet sheet = new(14) { Name = "GuideSteps" };
+    readonly Heading heading = new() { Name = "GuideLine" };
+    readonly VBoxContainer column = Kit.Column(6), steps = Kit.Column(2);
+    string stamp = "", told = "";
 
     public GuideLine(GameHud hud)
     {
@@ -26,117 +24,184 @@ public sealed partial class GuideLine : Control
         Name = "Guide";
         MouseFilter = MouseFilterEnum.Ignore;
         Visible = false;
-        line.Add(count);
-        fold = line.Add("caret-down", "Fold or open", () =>
+        AddChild(sheet);
+        sheet.AddChild(column);
+        column.AddChild(heading);
+        column.AddChild(steps);
+        heading.Pressed += () =>
         {
             Menu.Prefs.Now.GuideFolded = !Menu.Prefs.Now.GuideFolded;
             Menu.Prefs.Save();
-            Repaint();
-        });
-        fold.Name = "Fold";
-        AddChild(line);
-        AddChild(sheet);
-        sheet.AddChild(steps);
-        line.Pressed += () =>
-        {
-            if (hud.State?.Guide != null) Toggle(!Kit.Shown(sheet));
-            else hud.ToggleFeelings();
+            stamp = "";
+            if (hud.State != null) Paint(hud.State);
         };
-        line.MinimumSizeChanged += Lay;
+        sheet.MinimumSizeChanged += Lay;
     }
 
     public GuideLine() : this(null!) { }
 
-    public Control Line => line;
-    /// <summary>The list of steps.</summary>
-    public Control Sheet => sheet;
-    bool Folded => Menu.Prefs.Now.GuideFolded || crowded;
-
-    /// <summary>The corner blocks have come too close: it folds until there is room.</summary>
-    public bool Crowded { set { if (crowded == value) return; crowded = value; Repaint(); } }
-
-    /// <summary>How far it reaches to the right when it is not folded.</summary>
-    public float Full { get; private set; }
-
-    void Repaint()
-    {
-        stamp = "";
-        if (hud.State != null) Paint(hud.State);
-    }
-
-    public void Toggle(bool open)
-    {
-        if (open) hud.ClosePopups(sheet);
-        Kit.Show(sheet, open);
-        if (open) Nav.Into(sheet);
-        else if (sheet.IsAncestorOf(GetViewport().GuiGetFocusOwner() ?? this)) line.GrabFocus();
-    }
+    public Control Line => heading;
+    /// <summary>The parts Tab goes through.</summary>
+    public Control[] Stops => steps.Visible ? [heading, .. steps.FindChildren("*", recursive: true, owned: false).OfType<BaseButton>()] : [heading];
+    static bool Folded => Menu.Prefs.Now.GuideFolded;
 
     public void Paint(HudState s)
     {
         var want = s.Life?.Wants.FirstOrDefault((w) => w.Pinned);
-        var next = s.Guide is { } guide ? $"{Folded}|{string.Join(",", guide.Steps.Select((step) => step.Done))}" : want != null ? $"{Folded}|{want.Label}" : "-";
+        var on = s.Town.Events.FirstOrDefault((e) => e.State == "on");
+        var next = s.Guide is { } guide ? $"{Folded}|{told}|{string.Join(",", guide.Steps.Select((step) => step.Done))}"
+            : on != null ? $"{Folded}|{on.Id}|{on.Came}" : want != null ? $"{Folded}|{want.Label}" : "-";
         if (next == stamp) return;
         stamp = next;
         Visible = next != "-";
-        if (!Visible) { if (Kit.Shown(sheet)) Toggle(false); return; }
-        fold.Icon = Folded ? "caret-up" : "caret-down";
+        if (!Visible) return;
+        HudParts.Clear(steps);
         if (s.Guide is { } first)
         {
-            var step = first.Steps.FirstOrDefault((t) => !t.Done).Step ?? first.Steps[^1].Step;
-            line.Icon = "sun";
-            line.Most = 0;
-            line.Text = Folded ? "" : step.Title;
-            line.Note = Folded ? "" : step.How;
-            line.Tip = Folded ? $"{step.Title}: {step.How}" : "All of the first day's steps";
-            count.Text = $"{Mathf.Max(0, first.Steps.FindIndex((t) => t.Step.Id == step.Id)) + 1} of {first.Steps.Count}";
-            count.Visible = true;
-            Fill(first);
+            var at = first.Steps.FindIndex((t) => !t.Done);
+            if (at < 0) at = first.Steps.Count - 1;
+            var current = first.Steps[at].Step;
+            heading.Say("The first day", $"{first.Steps.Count((t) => t.Done)} of {first.Steps.Count}", Folded ? $"{current.Title}: {current.How}" : "Fold it away");
+            // (Three at a time: the one before, the one that is next, the one after.)
+            var from = Mathf.Clamp(at - 1, 0, Mathf.Max(0, first.Steps.Count - 3));
+            var open = told.Length > 0 ? told : current.Id;
+            foreach (var (step, done) in first.Steps.Skip(from).Take(3))
+            {
+                var row = new StepRow(IconOf(step.Id), step.Title, done, step.Id == current.Id && !done, step.Id == open && !done ? step.How : "", step.Id == open ? () => hud.Post(new HudCommand.EndGuide()) : null) { Name = $"Step_{step.Id}", Tip = step.Id == open ? "" : step.How };
+                row.Pressed += () => { told = told == step.Id ? "" : step.Id; if (hud.State != null) Paint(hud.State); };
+                steps.AddChild(row);
+            }
+        }
+        else if (on != null)
+        {
+            heading.Say(on.Title, "", on.When);
+            Told("flag", on.Place, on.When);
+            var go = new Pill("Go", Kit.Green, 20, 680) { Icon = "person-simple-walk", High = 44, SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
+            go.Pressed += () => hud.Post(new HudCommand.Walk(hud.State!.AgentId, on.X, on.Z, 0));
+            steps.AddChild(go);
         }
         else
         {
-            if (Kit.Shown(sheet)) Toggle(false);
-            line.Icon = "star";
-            line.Most = 360;
-            line.Text = Folded ? "" : want!.Label;
-            line.Note = "";
-            line.Tip = Folded ? want!.Label : "The want you keep: met, it counts for more";
-            count.Visible = false;
+            heading.Say("The want you keep", "", Folded ? want!.Label : "Met, it counts for more");
+            Told("star", want!.Label, "");
         }
+        heading.Folded = Folded;
+        steps.Visible = !Folded;
         Lay();
     }
 
-    void Fill(HudGuide guide)
+    static string IconOf(string step) => step switch
     {
-        HudParts.Clear(steps);
-        steps.AddChild(Kit.Words("The first day", 27, 760));
-        var next = guide.Steps.FirstOrDefault((t) => !t.Done).Step?.Id;
-        foreach (var (step, done) in guide.Steps)
-        {
-            var row = Kit.Row(12);
-            var mark = Kit.Icon(done ? "check-circle" : "sun", 22, done ? Kit.Plus : step.Id == next ? Kit.Ink : new Color(Kit.Soft, 0.5f));
-            mark.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            row.AddChild(mark);
-            var words = Kit.Column(0);
-            words.AddChild(Kit.Words(step.Title, 20, step.Id == next ? 740 : 600, done ? Kit.Soft : Kit.Ink));
-            if (!done) words.AddChild(Kit.Words(step.How, 18, 540, Kit.Soft));
-            row.AddChild(words);
-            steps.AddChild(row);
-        }
-        var skip = new Pill("Skip the first day", Kit.Clear) { Name = "Skip", Tip = "Put this away for good", SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
-        skip.Pressed += () => { Toggle(false); hud.Post(new HudCommand.EndGuide()); };
-        steps.AddChild(new Control { CustomMinimumSize = new Vector2(0, 4), MouseFilter = MouseFilterEnum.Ignore });
-        steps.AddChild(skip);
-        Callable.From(Lay).CallDeferred();
+        "look" => "eye", "use" => "armchair", "talk" => "chats", "pace" => "clock", "needs" => "heart", "goal" => "star", "homes" => "house-line", "build" => "hammer", _ => "check-circle",
+    };
+
+    void Told(string icon, string title, string how)
+    {
+        var row = Kit.Row(16);
+        row.AddChild(Kit.Icon(icon, 26, StepRow.Blue));
+        var words = Kit.Column(0);
+        words.AddChild(Kit.Words(title, 21, 720, most: In - 62, wrap: true));
+        if (how.Length > 0) words.AddChild(Kit.Words(how, 18, 560, Kit.Soft, most: In - 62, wrap: true));
+        row.AddChild(words);
+        var inset = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+        foreach (var (side, by) in new[] { ("margin_left", 10), ("margin_top", 6), ("margin_bottom", 6) }) inset.AddThemeConstantOverride(side, by);
+        inset.AddChild(row);
+        steps.AddChild(inset);
     }
 
     void Lay()
     {
-        line.Size = line.GetCombinedMinimumSize();
-        line.Position = Vector2.Zero;
-        if (!Folded) Full = line.Size.X;
-        sheet.Size = sheet.GetCombinedMinimumSize();
-        sheet.Position = new Vector2(0, -12 - sheet.Size.Y);
-        Size = line.Visible ? line.Size : Vector2.Zero;
+        sheet.CustomMinimumSize = new Vector2(Wide, 0);
+        var size = sheet.GetCombinedMinimumSize();
+        if (sheet.Size != size) sheet.Size = size;
+        if (Size != size) Size = size;
+    }
+
+    /// <summary>The green heading: what it is, how far along, and folding.</summary>
+    sealed partial class Heading : KitButton
+    {
+        readonly Label title = Kit.Words("", 23, 710, Kit.White), count = Kit.Words("", 20, 680, Kit.White);
+        readonly TextureRect caret = Kit.Icon("caret-down", 20, Kit.White);
+
+        public Heading()
+        {
+            Face.AddChild(title);
+            Face.AddChild(count);
+            Face.AddChild(caret);
+            Kit.Lit(title, true);
+            Kit.Lit(count, true);
+        }
+
+        public bool Folded { set { caret.Texture = HudIcons.Get(value ? "caret-down" : "caret-up"); Settle(); } }
+
+        public void Say(string what, string far, string tip)
+        {
+            (title.Text, count.Text, Tip) = (what, far, tip);
+            Kit.Trim(title, 230);
+            Settle();
+        }
+
+        public override Vector2 _GetMinimumSize() => new(In, 46);
+        protected override Glaze? Look() => Glaze.Heading;
+
+        protected override void Settle()
+        {
+            base.Settle();
+            var (a, b) = (title.GetCombinedMinimumSize(), count.GetCombinedMinimumSize());
+            (title.Position, title.Size) = (new Vector2(20, (Size.Y - a.Y) / 2).Round(), a);
+            (caret.Position, caret.Size) = (new Vector2(Size.X - 36, (Size.Y - 20) / 2), new Vector2(20, 20));
+            (count.Position, count.Size) = (new Vector2(Size.X - 46 - b.X, (Size.Y - b.Y) / 2).Round(), b);
+        }
+    }
+
+    /// <summary>One step: its picture, its words, and a tick once it is done. Pressed, it says how.</summary>
+    sealed partial class StepRow : KitButton
+    {
+        internal static readonly Color Blue = Color.FromHtml("#2c6ea8");
+        static readonly StyleBoxFlat Under = Fields.Rounded(new Color(Kit.IconInk, 0.08f), 14);
+        readonly TextureRect icon, end;
+        readonly Label title;
+        readonly Label? how;
+        readonly Pill? skip;
+
+        public StepRow(string picture, string words, bool done, bool now, string says, System.Action? skipped = null)
+        {
+            icon = Kit.Icon(picture, 26, Blue);
+            end = Kit.Icon(done ? "check-circle" : "caret-right", done ? 28 : 24, done ? Kit.Plus : Kit.IconInk);
+            title = Kit.Words(words, 21, now ? 740 : 600, most: In - 100);
+            Face.AddChild(icon);
+            Face.AddChild(end);
+            Face.AddChild(title);
+            if (says.Length > 0) Face.AddChild(how = Kit.Words(says, 18, 560, Kit.Soft, most: In - 100, wrap: true));
+            if (how != null && skipped != null)
+            {
+                AddChild(skip = new Pill("Skip", Kit.Clear, 18, 620) { Name = "Skip", Tip = "Put the first day away for good", High = 30, Bare = true, Pad = 9 });
+                skip.Pressed += skipped;
+            }
+            CustomMinimumSize = new Vector2(In, 40 + (how == null ? 0 : how.GetCombinedMinimumSize().Y + 4));
+            Settle();
+        }
+
+        public StepRow() : this("check-circle", "", false, false, "") { }
+        protected override Glaze? Look() => null;
+
+        protected override void Settle()
+        {
+            base.Settle();
+            if (title == null) return;
+            var a = title.GetCombinedMinimumSize();
+            (icon.Position, icon.Size) = (new Vector2(9, 7), new Vector2(26, 26));
+            (title.Position, title.Size) = (new Vector2(50, (40 - a.Y) / 2).Round(), a);
+            var wide = end.CustomMinimumSize.X;
+            (end.Position, end.Size) = (new Vector2(In - 10 - 14 - wide / 2, 20 - wide / 2), new Vector2(wide, wide));
+            if (how != null) (how.Position, how.Size) = (new Vector2(50, 36), new Vector2(In - 100, how.GetCombinedMinimumSize().Y));
+            if (skip != null) (skip.Position, skip.Size) = (new Vector2(In - 2 - skip.GetCombinedMinimumSize().X, 34), skip.GetCombinedMinimumSize());
+        }
+
+        public override void _Draw()
+        {
+            if (IsHovered()) DrawStyleBox(Under, new Rect2(Vector2.Zero, Size));
+            base._Draw();
+        }
     }
 }

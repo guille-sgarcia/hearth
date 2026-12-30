@@ -141,6 +141,6 @@ public sealed class HomesSheet
         var scrollH = Mathf.Min(list.GetCombinedMinimumSize().Y + 8, Mathf.Clamp(most - around, 110, 440));
         scroll.CustomMinimumSize = new Vector2(width - 52, scrollH);
         Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(frame.X - 34 - Root.Size.X, bottom - Root.Size.Y).Round();
+        Root.Position = new Vector2(frame.X - 22 - Root.Size.X, bottom - Root.Size.Y).Round();
     }
 }

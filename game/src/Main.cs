@@ -558,7 +558,9 @@ public partial class Main : Node3D
         {
             FrameTalk();
             WatchLook();
-            if (_lookAt is { } look) _state.Player = look;
+            // (While a ring of choices is open the view rests, or the ring would leave what it is round.)
+            if (_hud.CardOpen && _state.Player != null) { }
+            else if (_lookAt is { } look) _state.Player = look;
             else if (_session.ControlledId is { } id)
                 _state.Player = _people.DrawnAt(id) ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : null);
         }

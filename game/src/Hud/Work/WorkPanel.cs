@@ -73,6 +73,8 @@ public sealed partial class WorkPanel
         Ask.AddChild(askBody);
     }
 
+    /// <summary>The page it is on.</summary>
+    public string Tab => tab;
     public bool IsOpen => Kit.Shown(Root);
 
     public void Open(string id)
@@ -425,7 +427,7 @@ public sealed partial class WorkPanel
         var scrollH = Mathf.Min(body.GetCombinedMinimumSize().Y + 8, Mathf.Max(120, most - around));
         scroll.CustomMinimumSize = new Vector2(width - 52, scrollH);
         Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(frame.X - 34 - Root.Size.X, bottom - Root.Size.Y).Round();
+        Root.Position = new Vector2(frame.X - 22 - Root.Size.X, bottom - Root.Size.Y).Round();
 
         var askW = Mathf.Min(AskWidth, frame.X - 68);
         Ask.Size = new Vector2(askW, 0);
