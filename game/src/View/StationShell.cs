@@ -10,7 +10,7 @@ public partial class StationShell : Node3D
 {
     public LaneView Lane { get; init; } = null!;
     public PlaySession Session { get; init; } = null!;
-    Node3D rooms = null!, facade = null!, frontage = null!;
+    Node3D wallArt = null!, rooms = null!, facade = null!, frontage = null!;
     readonly MeshInstance3D[] gates = new MeshInstance3D[2];
     readonly OmniLight3D[] bulbs = new OmniLight3D[2];
     readonly StationBoard board = new();
@@ -32,6 +32,8 @@ public partial class StationShell : Node3D
         facade = (Node3D)shell.FindChild("Facade", true, false);
         frontage = (Node3D)shell.FindChild("Frontage", true, false);
         if (Lane.Materials.Flora is { } flora) flora.StationFrontage = frontage;
+        wallArt = (Node3D)shell.FindChild("WallArt", true, false);
+        wallArt.Reparent(rooms, false);
         rooms.Visible = false;
         // The importer can replace the first untextured surface with a white default.
         // All three groups start with painted masonry, including the brick courses.
@@ -81,7 +83,7 @@ public partial class StationShell : Node3D
             if (part.Name != "Wall") continue;
             var b = part.Bounds;
             if (b.Z == -13) continue;
-            var height = b.Z == -25 ? 2.65f : b.Z == -17.5 ? 2.08f : b.Z == -19.5 && b.X >= 76 ? .15f : 1.16f;
+            var height = b.Z == -25 ? 2.65f : b.Z == -19.5 && b.X >= 76 ? .15f : 1.16f;
             void Band(float y, float h, float pad, string color) => walls.Add((
                 new((float)b.Sx + pad, h, (float)b.Sz + pad),
                 new((float)b.X - centre.X, y, (float)b.Z - centre.Z), new Color(color)));
@@ -124,6 +126,7 @@ public partial class StationShell : Node3D
             }
             return;
         }
+        wallArt.Visible = Lane.State.Walls == WallMode.Up;
         for (int i = 0; i < gates.Length; i++)
         {
             float x = 2 + 4 * i;
