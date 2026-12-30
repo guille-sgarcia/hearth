@@ -97,7 +97,9 @@ public static partial class Actions
         {
             var site = Workplaces.WorkSiteById(LaneShop.LANE_SHOP_ID);
             if (site == null) return;
-            Go(world, agent, site.UseX, site.UseZ, new Followup { Type = "idle", WorkplaceId = site.Id });
+            var trip = Followup.Idle();
+            if (Rhythm.On(world)) trip.WorkplaceId = site.Id; // Match the shop on a failed walk in the lived lane.
+            Go(world, agent, site.UseX, site.UseZ, trip);
             return;
         }
         if (intent.Type == "study")
