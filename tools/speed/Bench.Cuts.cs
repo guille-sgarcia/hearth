@@ -39,7 +39,7 @@ public partial class Bench
             if (node.Name.ToString().EndsWith("_glass", StringComparison.Ordinal))
                 node.Layers = cut == "glass" ? 0u : 1u;
         foreach (var light in GetTree().Root.FindChildren("*", "Light3D", true, false).OfType<Light3D>())
-            RenderingServer.LightSetShadow(light.GetRid(), cut != "shadows" && light.ShadowEnabled);
+            RenderingServer.LightSetShadow(light.GetBase(), cut != "shadows" && light.ShadowEnabled);
         _scale = view.Scaling3DScale;
     }
 }
