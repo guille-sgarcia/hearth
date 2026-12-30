@@ -24,6 +24,19 @@ public static class RankChoices
                 new("on-time", "Keep the original departure order", "charisma", 1, 4, 0, (w, a) => Duties.DutyPostOf(w, "harbor")!.Late = false)
             }
         },
+        ["press"] = new Option[][]
+        {
+            new Option[]
+            {
+                new("press-0", "Illustrate the front page", "painting", 6, -1, 4),
+                new("press-1", "Set large print for older readers", "writing", 3, 5, -1),
+            },
+            new Option[]
+            {
+                new("press-2", "Print a serial for market", "writing", 6, -1, 4, (w, a) => Selling.Make(w, a, "story", "A lane serial", Crafts.Quality(w, a, "writing"))),
+                new("press-3", "Run a free bulletin", "charisma", 3, 5, -1, (w, a) => Town.Post(w, "work", "A free bulletin is ready at the print shop")),
+            },
+        },
     };
 
     static Agent? Worker(World w, string site)
