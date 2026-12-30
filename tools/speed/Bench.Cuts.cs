@@ -75,6 +75,10 @@ public partial class Bench
             PictureSettings.SetScale(view, 0.6f);
             string[] features = cut.Split('-');
             lane.Materials.Flora?.TrialDetail(features.Contains("flora"));
+            var sun = _game.Air.Sun;
+            sun.DirectionalShadowSplit1 = features.Contains("wide") ? .30f : .10f;
+            sun.DirectionalShadowBlendSplits = !features.Contains("hard");
+            if (features.Contains("bias")) { sun.ShadowBias = .05f; sun.ShadowNormalBias = 1; }
             if (features.Contains("split"))
                 _game.Air.Sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits;
             if (features.Contains("fxaa"))
