@@ -50,7 +50,7 @@ public static partial class SocialStories
         var hurt = Latest(b, a.Id, Repairable);
         return hurt?.Kind is { } kind && hurt.Repaired != true && Reasons.TryGetValue(kind, out var reason) &&
             (!Known(kind) || hurt.Participants?.FirstOrDefault() == a.Id)
-            ? new($"apology_for:{kind}", $"Apologise for {reason}") : null;
+            ? new($"apology_for:{kind}", $"Apologize for {reason}") : null;
     }
 
     static string Key(Agent a, Agent b, string id)
@@ -235,7 +235,7 @@ public static partial class SocialStories
                 break;
             case "apology_for":
                 var reason = parts[1] == "offended" ? "a hurtful remark" : Reasons[parts[1]];
-                Record(w, a, b, kind, $"{names.A} apologised to {names.B} for {reason}", 0.6);
+                Record(w, a, b, kind, $"{names.A} apologized to {names.B} for {reason}", 0.6);
                 foreach (var hurt in b.Memory.Where(m => m.About == a.Id && m.Kind == parts[1] && m.Heard == null && m.Participants is not { Count: > 2 }))
                 {
                     if (bond.Partnership is { } partnership && partnership.ReasonId == hurt.Id && hurt.Repaired != true)

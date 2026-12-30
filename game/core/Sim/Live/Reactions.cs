@@ -505,8 +505,8 @@ public static class Reactions
         {
             "saw_row" or "saw_breakup" or "saw_couple" or "heartache" when memory.Text.StartsWith("Saw ", StringComparison.Ordinal) => $"{t} s{memory.Text[1..]}",
             "jealous" => $"{t} says {memory.Text.Replace(" in front of me", "", StringComparison.Ordinal)}",
-            "snubbed" => $"{t} says {about} looked straight through them",
-            "comforted" => $"{t} says {about} was there when they were down",
+            "snubbed" => $"{t} felt ignored by {about}",
+            "comforted" => $"{t} remembers getting comfort from {about}",
             _ => null,
         };
     }

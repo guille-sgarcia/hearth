@@ -59,7 +59,7 @@ public class BondLedgerTests(ITestOutputHelper log)
             row.Resentment = 35;
             reverse.Resentment = 30;
             row.Contributions = null;
-            var apology = Life.Remember(w, a, "apology_for", "They apologised", b.Id, 0.6, 55);
+            var apology = Life.Remember(w, a, "apology_for", "They apologized", b.Id, 0.6, 55);
             SocialModel.NudgeFrom(w, a.Id, b.Id, apology, ("resentment", -15));
             var peace = BondLedger.Feud(w, a, b, row, reverse, "", true);
             SocialStories.FeudChanged(w, new PairBond(), a, b, "", false, peace);

@@ -129,7 +129,7 @@ public static partial class SocialStories
             {
                 var other = a.Id == p.Approached ? a : b;
                 var me = a == other ? b : a;
-                var hurt = Life.Remember(w, me, "jealous", $"{Life.First(other)} told me {Life.First(admirer)} has feelings for them", other.Id,
+                var hurt = Life.Remember(w, me, "jealous", $"{Life.First(other)} told me {Life.First(admirer)} has feelings for {Life.First(other)}", other.Id,
                     Disposition.Has(me, "jealous") ? -0.9 : -0.55, 78);
                 var admission = other.Memory.FirstOrDefault(m => m.Id != null && m.Id == p.AdmissionId);
                 var jealousy = ReactionHistory.Record(w, me, other, "jealous", line: hurt.Text, trigger: admission, holder: other);
@@ -152,7 +152,7 @@ public static partial class SocialStories
                     "broken_promise" => $"{Life.First(other)} broke a promise",
                     "betrayed_secret" => "a confidence was betrayed",
                     "caught_lie" => "a lie came out",
-                    "missed_meeting" => "one of them was left waiting",
+                    "missed_meeting" => $"{Life.First(me)} was left waiting",
                     _ => "a row still stung"
                 };
                 OpenRift(w, pair, p, me, other, hurt, why);

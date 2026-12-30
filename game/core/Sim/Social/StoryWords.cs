@@ -51,13 +51,13 @@ public static partial class SocialStories
         var who = Life.First(me);
         if (me.Memory.Any(m => m.About == id && m.Kind == "reconcile")) return $"{who} opened up to {other} again after they made up";
         if (Disposition.Has(me, "loner")) return $"{who} let {other} in a little";
-        if (Disposition.Has(me, "anxious")) return $"{who} found the words to tell {other} what was on their mind";
+        if (Disposition.Has(me, "anxious")) return $"{who} finally opened up to {other}";
         return ((int)(Life.Hash(w, me.Id, id, w.Clock.Day) * 4)) switch
         {
             0 => $"{other} heard {who} out",
             1 => $"{who} spoke frankly with {other}",
             2 => $"{who} and {other} got past small talk",
-            _ => $"{who} took {other} into their confidence"
+            _ => $"{who} confided in {other}"
         };
     }
 

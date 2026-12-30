@@ -146,7 +146,7 @@ public static partial class Journal
         var memory = top != null ? agent.Memory.FirstOrDefault((m) => m.Id == top.Id) : null;
         if (memory?.Kind == "lost_job") return " over the lost job";
         if (memory?.About == null || Find(world, memory.About) is not { } other || Clause(world, agent, other, memory) is not { } clause) return "";
-        return " " + clause.Replace($" {Life.First(agent)}", " them", StringComparison.Ordinal);
+        return " " + clause;
     }
 
     /// <summary>Only name a recent event that put this pair over the friendship threshold.</summary>
