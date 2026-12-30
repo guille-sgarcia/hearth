@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from standard import inspect, legacy_names
+from standard import check_all, inspect, legacy_names
 
 
 class Standard(unittest.TestCase):
@@ -36,6 +36,12 @@ class Standard(unittest.TestCase):
                                  +meta+struct.pack('<I4s',len(data),b'BIN\0')+data)
                 with self.assertRaisesRegex(ValueError,expected):
                     inspect(file,{'class':'furniture'})
+
+    def test_reports_every_path_and_multiple_faults(self):
+        with patch('standard.models',return_value={'first.glb','second.glb'}), patch('standard.legacy_names',return_value=set()):
+            errors=check_all()
+        for name in ['first.glb','second.glb']:
+            self.assertGreaterEqual(sum(line.startswith(name+':') for line in errors),2)
 
     def test_cannot_grandfather_a_new_path(self):
         with patch('standard.git',return_value='[]'):

@@ -1,7 +1,6 @@
 """Repository-wide model checks. No editor or third-party Python packages needed."""
 import json
 import math
-import os
 import struct
 import subprocess
 from pathlib import Path
@@ -64,16 +63,23 @@ def length(v):
 
 
 def inspect(path, contract):
+    faults = []
+    def review(ok, message):
+        if not ok and message not in faults:
+            faults.append(message)
+
     data = Path(path).read_bytes()
     magic,version,total,n,kind = struct.unpack_from('<4s4I', data)
     require((magic,version,total,kind)==(b'glTF',2,len(data),0x4e4f534a),'invalid GLB header')
     doc = json.loads(data[20:20+n])
-    size = contract['class']
+    size = contract.get('class')
+    review(size in LIMITS, f'unknown size class {size!r}')
+    if size not in LIMITS: size = 'furniture'
     low,high,cap,bevel = LIMITS[size]
     mats = doc['materials']
-    require(1<=len(mats)<=cap, f'{len(mats)} materials, limit {cap}')
-    require(all(m.get('name','').strip() for m in mats),'name every material')
-    require(all(not img.get('uri') and 'bufferView' in img for img in doc.get('images',[])), 'embed images')
+    review(1<=len(mats)<=cap, f'{len(mats)} materials, limit {cap}')
+    review(all(m.get('name','').strip() for m in mats),'name every material')
+    review(all(not img.get('uri') and 'bufferView' in img for img in doc.get('images',[])), 'embed images')
     used,meshes,nodes,colors = set(),set(),set(),set()
     points,faces = [],[]
     count = softened = corners = unused = 0
@@ -85,8 +91,8 @@ def inspect(path, contract):
         require(index not in nodes,'duplicate or cyclic node')
         nodes.add(index)
         node = doc['nodes'][index]
-        require(node.get('name','').strip(),'name every node')
-        require(not any(k in node for k in ('matrix','rotation','scale')), 'apply rotation and scale before export')
+        review(node.get('name','').strip(),'name every node')
+        review(not any(k in node for k in ('matrix','rotation','scale')), 'apply rotation and scale before export')
         origin = tuple(a+b for a,b in zip(parent,node.get('translation',[0,0,0])))
         for child in node.get('children',[]): visit(child,origin)
         if 'mesh' not in node: return
@@ -96,7 +102,7 @@ def inspect(path, contract):
             used.add(prim['material'])
             attr = prim['attributes']
             pos = [tuple(a+b for a,b in zip(v,origin)) for v in read(attr['POSITION'])]
-            require(all(math.isfinite(x) for v in pos for x in v),'non-finite position')
+            review(all(math.isfinite(x) for v in pos for x in v),'non-finite position')
             points.extend(pos)
             normals = read(attr['NORMAL'])
             require(len(normals)==len(pos) and all(.97<length(v)<1.03 for v in normals),'missing or invalid normals')
@@ -122,20 +128,21 @@ def inspect(path, contract):
                 if mat.get('alphaMode','OPAQUE')=='OPAQUE' and abs(normal[1])>1e-9:
                     faces.append((a,b,c,normal[1]))
     for i in doc['scenes'][doc.get('scene',0)]['nodes']: visit(i,(0,0,0))
-    require(low<=count<=high, f'{count} non-degenerate triangles, expected {low}–{high}')
-    require(corners and softened/corners>=bevel, 'too few softened corners, check bevels and normals')
-    require(len(colors)>1 or doc.get('textures'),'single flat colour')
-    require(used==set(range(len(mats))) and len(meshes)==len(doc['meshes']) and len(nodes)==len(doc['nodes']),
+    review(low<=count<=high, f'{count} non-degenerate triangles, expected {low}–{high}')
+    review(corners and softened/corners>=bevel, 'too few softened corners, check bevels and normals')
+    review(len(colors)>1 or doc.get('textures'),'single flat colour')
+    review(used==set(range(len(mats))) and len(meshes)==len(doc['meshes']) and len(nodes)==len(doc['nodes']),
             'unused materials, meshes or nodes')
-    require(unused<=len(points)*.02, 'more than 2% unused vertices')
-    require(len(data)<high*275+2_000_000,'excessive file weight')
+    review(unused<=len(points)*.02, 'more than 2% unused vertices')
+    review(len(data)<high*275+2_000_000,'excessive file weight')
     lo,hi = list(map(min,zip(*points))),list(map(max,zip(*points)))
-    require(contract.get('contacts'),'supply contact points')
-    for name,p in contract['contacts'].items():
-        require(name.strip() and len(p)==3 and all(lo[i]-.025<=c<=hi[i]+.025 for i,c in enumerate(p)),
+    review(contract.get('contacts'),'supply contact points')
+    contacts = contract.get('contacts') or {}
+    for name,p in contacts.items():
+        review(name.strip() and len(p)==3 and all(lo[i]-.025<=c<=hi[i]+.025 for i,c in enumerate(p)),
                 f'{name} contact outside bounds')
-    if 'floor' in contract['contacts']:
-        require(abs(lo[1])<.006 and abs(contract['contacts']['floor'][1])<.006,'foot is off the floor')
+    if 'floor' in contacts and len(contacts['floor'])==3:
+        review(abs(lo[1])<.006 and abs(contract['contacts']['floor'][1])<.006,'foot is off the floor')
     # Require outward faces in both directions on occupied columns. Gaps between legs are allowed.
     solid=broken=0
     for ix in range(7):
@@ -152,30 +159,40 @@ def inspect(path, contract):
                 if len(signs)==2: break
             solid+=len(signs)==2
             broken+=len(signs)==1
-    require(solid and broken<=max(1,solid*.1),f'open top or bottom in {broken} sampled columns')
+    review(solid and broken<=max(1,solid*.1),f'open top or bottom in {broken} sampled columns')
     far=contract.get('far')
     if far=='HomeCopies':
         stem=contract.get('stem','')
-        require(stem and (stem.startswith('home/') or '"'+stem+'"' in (ROOT/'game/src/Build/HomeCopies.cs').read_text()),'register the stem in HomeCopies.Has')
-        require(str(path).endswith('/'+stem+'.glb'),'stem does not match model')
+        review(stem and (stem.startswith('home/') or '"'+stem+'"' in (ROOT/'game/src/Build/HomeCopies.cs').read_text()),'register the stem in HomeCopies.Has')
+        review(str(path).endswith('/'+stem+'.glb'),'stem does not match model')
     else:
-        require(far and (ROOT/far).is_file() and str(far).endswith('.cs') and
+        review(far and (ROOT/far).is_file() and str(far).endswith('.cs') and
                 any(k in (ROOT/far).read_text() for k in ('VisibilityRangeEnd','GenerateLods','LodBias','HomeCopies.Add')),
                 'point far at the runtime LOD implementation')
+    require(not faults,'\n'.join(faults))
     return f'{count} triangles, {len(mats)} materials, {softened/corners:.1%} softened corners'
 
 
 def check_all(base=None):
     paths=models()
-    legacy=legacy_names(base)
-    require(not legacy-paths,f'delete retired names from legacy.json: {sorted(legacy-paths)}')
     errors=[]
+    try:
+        legacy=legacy_names(base)
+    except (OSError,ValueError,subprocess.CalledProcessError) as exc:
+        errors.append(f'{LEGACY}: {exc}')
+        legacy=set(json.loads((ROOT/LEGACY).read_text()))
+    errors.extend(f'{LEGACY}: retire deleted {name}' for name in sorted(legacy-paths))
     for name in sorted(paths-legacy):
+        sidecar=(ROOT/name).with_suffix('.model.json')
         try:
-            contract=json.loads((ROOT/name).with_suffix('.model.json').read_text())
-            require((ROOT/contract['source']).is_file(),'source missing')
+            contract=json.loads(sidecar.read_text()) if sidecar.exists() else {}
+            if not sidecar.exists():
+                errors.append(f'{name}: missing {sidecar.name}')
+            if not (ROOT/contract.get('source','')).is_file():
+                errors.append(f'{name}: source missing')
             print(name,inspect(ROOT/name,contract))
-        except (OSError, ValueError, IndexError, KeyError, TypeError, struct.error) as exc:
-            errors.append(f'{name}: {exc}')
-    require(not errors,'\n'.join(errors))
-    print(f'{len(paths)-len(legacy)} reviewed, {len(legacy)} legacy')
+        except (OSError,ValueError,IndexError,KeyError,TypeError,AttributeError,struct.error) as exc:
+            errors.extend(f'{name}: {line}' for line in str(exc).splitlines())
+    if not errors:
+        print(f'{len(paths)-len(legacy)} reviewed, {len(legacy)} legacy')
+    return errors
