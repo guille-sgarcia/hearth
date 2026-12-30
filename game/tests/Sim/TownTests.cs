@@ -112,18 +112,19 @@ public class TownTests
     }
 
     [Fact]
-    public void OnlyNewLanesHaveAClearFirstDayEvenAcrossASave()
+    public void OnlyNewLanesHaveAFairFirstDayEvenAcrossASave()
     {
         var seed = Enumerable.Range(1, 500).First(s => Weathers.WeatherAt(s, 1, 660).Wet && Weathers.WeatherAt(s, 2, 660).Wet);
         var lane = Worlds.CreateLane(seed);
         lane.Clock.Minute = 660;
         var rng = lane.Rng;
-        Assert.Equal("clear", Weathers.WeatherOf(lane).Kind);
+        Assert.Equal("cloudy", Weathers.WeatherOf(lane).Kind);
         var resumed = SaveFormat.LoadWorld(SaveFormat.SaveWorld(lane));
         for (int m = 0; m < 1440; m += 60)
         {
             resumed.Clock.Minute = m;
-            Assert.Equal("clear", Weathers.WeatherOf(resumed).Kind);
+            var original = Weathers.WeatherAt(seed, 1, m);
+            Assert.Equal(original.Kind == "clear" ? "clear" : "cloudy", Weathers.WeatherOf(resumed).Kind);
         }
         Assert.Equal(rng, resumed.Rng);
         resumed.Clock.Day = 2;
