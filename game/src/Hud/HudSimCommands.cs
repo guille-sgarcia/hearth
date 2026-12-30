@@ -58,6 +58,14 @@ public static class HudSimCommands
                 var walked = Actions.QueueWalk(world, agent, walk.X, walk.Z, walk.Story);
                 if (!walked.Ok && walked.Reason != null) notice?.Invoke(walked.Reason);
                 break;
+            // Recheck on the simulation thread. Even if the reply changed, only a fresh press may order it.
+            case HudCommand.AskAgain ask when Find(ask.AgentId) is { } agent:
+            {
+                var card = HudCapture.CardFor(world, agent, ask.Target);
+                var item = card?.Items.Concat(card.Topics).FirstOrDefault(i => i.Id == ask.OfferId);
+                notice?.Invoke(item == null ? ask.Reason : item.Refusal ?? "They’re ready now. Choose it again to ask.");
+                break;
+            }
             case HudCommand.Social social when Find(social.AgentId) is { } agent:
                 Actions.OfferSocial(world, agent, social.TargetId, social.OfferId);
                 break;

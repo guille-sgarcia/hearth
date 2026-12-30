@@ -31,7 +31,7 @@ public partial class Bench : Node
     public sealed record Stop(string Name, Vector3 At, float Yaw, float Pitch, float Distance, float Hour, WeatherKind Weather, Cast People, string Note);
 
     /// <summary>Who the bench stands where: as the sim has them, three close together, or everyone out on the lane.</summary>
-    public enum Cast { Sim, Three, All }
+    public enum Cast { Sim, Three, All, Wardrobe, Kitchen }
 
     public static readonly Stop[] Stops =
     [
@@ -89,7 +89,7 @@ public partial class Bench : Node
         _out = output;
         _shots = shots;
         var wanted = stops?.Split(',');
-        _stops = Stops.Where((s) => wanted == null || wanted.Contains(s.Name)).ToArray();
+        _stops = wanted == null ? Stops : Stops.Concat(LooksStops).Where(s => wanted.Contains(s.Name)).ToArray();
         (_settle, _sample) = frames;
         Name = "Bench";
         // First of all the scripts each frame; the closer is last (see Closer).
@@ -122,11 +122,12 @@ public partial class Bench : Node
     public SimSnapshot People(SimSnapshot sim)
     {
         // (While they are cut everyone is out, so a hidden or sleeping figure is not left unbuilt.)
-        var cast = Now?.People ?? Cast.All;
+        var cast = Now?.People ?? (_stops[0].People is Cast.Wardrobe or Cast.Kitchen ? Cast.Wardrobe : Cast.All);
         if (cast == Cast.Sim) return sim;
         _cast.Agents.Clear();
         _cast.Objects.Clear();
         _cast.Objects.AddRange(sim.Objects);
+        if (cast is Cast.Wardrobe or Cast.Kitchen) return DressRehearsal(sim, cast);
         var rain = Now?.Weather == WeatherKind.Rain;
         for (var i = 0; i < sim.Agents.Count; i++)
         {

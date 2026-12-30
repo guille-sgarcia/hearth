@@ -1,0 +1,341 @@
+"""Sculpts Hearth's own heads over the MakeHuman base (CC0) and writes them as deltas. Run: python3 tools/faces/sculpt.py [--view]"""
+import sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from head import *
+np.seterr(all='ignore')
+MM = 1e-3
+
+def ease(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+
+class Head:
+    """A head being sculpted, in millimetres from the middle between the eyes (x to the person's left, y up, z ahead)."""
+    def __init__(s, a, weights, size=1.089):
+        s.a = a; P, J = a.morph(weights); s.size = size; s.o = (J[a.joints['eyeL']] + J[a.joints['eyeR']]) / 2; s.o[0] = 0
+        s.P0 = (P - s.o) * size / MM; s.J0 = (J - s.o) * size / MM; s.P = s.P0.copy(); s.J = s.J0.copy()
+        s.w = np.clip(a.head * 1.6 - .1, 0, 1)
+        lip = a.lm['lipLoop']; s.mid = s.P[lip].mean(0)
+        ring = np.full(len(P), 99); ring[lip] = 0; front = list(lip); inner = set(a.lm['mouthInterior'])
+        nb = a.neighbours()
+        for d in range(1, 30):
+            nxt = []
+            for v in front:
+                for u in nb.indices[nb.indptr[v]:nb.indptr[v + 1]]:
+                    if ring[u] == 99 and u not in inner: ring[u] = d; nxt.append(u)
+            front = nxt
+        s.ring = ring
+        # which lip a vertex of the mouth goes with (told on the rest shape, where the two hardly touch)
+        s.upper = s.P0[:, 1] > np.interp(np.abs(s.P0[:, 0]), *s.seam())
+    def seam(s):
+        l = s.P0[s.a.lm['lipLoop']]; x = np.abs(l[:, 0]); b = np.linspace(0, x.max(), 9); y = [l[np.abs(x - q) < 3.5, 1].mean() for q in b]; return b, y
+    def joint(s, n): return s.J[s.a.joints[n]]
+    def at(s, x, y, tol=2.0):
+        """The front-most skin point near (x, y)."""
+        i = np.where(s.a.skin & (s.w > .5) & (np.hypot(s.P[:, 0] - x, s.P[:, 1] - y) < tol))[0]; return s.P[i[np.argmax(s.P[i, 2])]] if len(i) else None
+    def look(s, yaw=0, size=420, **k):
+        return clay(s.a, s.P * MM, s.J * MM, yaw, size, at=np.array([0, -.012, -.03]), fov=17, **k)
+    def three(s, size=420, **k): return row([s.look(y, size, **k) for y in (0, .72, 1.57)])
+
+def landmarks(h):
+    a = h.a; P = h.P; m = {}
+    for n in ('eyeL', 'headTop', 'jaw', 'mouth', 'head', 'neck'): m[n] = h.joint(n)
+    m['ballR'] = np.linalg.norm(h.joint('eyeTopL') - h.joint('eyeL'))
+    l = P[a.lm['eyeLoopL']]; m['canthusIn'] = l[l[:, 0].argmin()]; m['canthusOut'] = l[l[:, 0].argmax()]; m['lidTop'] = l[l[:, 1].argmax()]; m['lidLow'] = l[l[:, 1].argmin()]
+    f = a.skin & (h.w > .9) & (np.abs(P[:, 0]) < 1.5)
+    def prof(y0, y1, best=np.argmax): i = np.where(f & (P[:, 1] < y1) & (P[:, 1] > y0))[0]; return P[i[best(P[i, 2])]]
+    m['nasion'] = prof(-14, 12, np.argmin); m['noseTip'] = prof(-60, -20); m['subnasale'] = prof(m['mid'][1] + 8 if 'mid' in m else h.mid[1] + 8, m['noseTip'][1] - 3, np.argmin)
+    m['seam'] = h.mid; m['lipUp'] = prof(h.mid[1] + 1, h.mid[1] + 9); m['lipLow'] = prof(h.mid[1] - 10, h.mid[1] - 1); m['chinFold'] = prof(h.mid[1] - 22, h.mid[1] - 9, np.argmin); m['chin'] = prof(h.mid[1] - 45, h.mid[1] - 18)
+    c = P[a.lm['mouthCorners']]; m['corner'] = c[c[:, 0].argmax()]
+    n = a.skin & (P[:, 2] > m['noseTip'][2] - 26) & (np.abs(P[:, 1] - m['noseTip'][1]) < 9) & (np.abs(P[:, 0]) < 26); i = np.where(n)[0]; m['ala'] = P[i[P[i, 0].argmax()]]
+    b = P[a.lm['browL']]; m['browIn'] = b[b[:, 0].argmin()]; m['browOut'] = b[b[:, 0].argmax()]; m['browMid'] = b.mean(0)
+    for n, y in (('faceW@eye', 0), ('faceW@cheek', -30), ('faceW@mouth', h.mid[1]), ('faceW@chin', h.mid[1] - 22), ('faceW@brow', 25), ('faceW@fore', 55)):
+        i = a.skin & (h.w > .9) & (np.abs(P[:, 1] - y) < 2.5) & (P[:, 2] > h.joint('eyeL')[2] - 55); m[n] = P[i, 0].max()
+    return m
+
+
+# ---------------------------------------------------------------- the tools
+
+def gauss(d): return np.exp(-d * d * 1.6)
+
+class Tools(Head):
+    def brush(s, at, r, move, mask=1, hard=0):
+        """Move the skin round a point (and its mirror): at (x, y, z), r one radius or three, move (outward, up, ahead)."""
+        r = np.broadcast_to(np.array(r, float), 3)
+        for side in (1, -1) if at[0] != 0 else (0,):
+            c = np.array([at[0] * (side or 1), at[1], at[2]]); d = np.sqrt((((s.P - c) / r) ** 2).sum(1)); w = gauss(np.maximum(0, d - hard)) * (d < 2.6 + hard) * s.w * mask
+            s.P += w[:, None] * (np.array(move, float) * [side, 1, 1])
+        return s
+    def front(s, z0=-25, z1=5): return ease(z0, z1, s.P[:, 2])
+    def widen(s, y, ry, k, z0=-60, z1=-10):
+        """Scale the width of the face about a height (k over 1: broader)."""
+        w = gauss((s.P[:, 1] - y) / ry) * s.w; s.P[:, 0] *= 1 + (k - 1) * w * ease(z0, z1, s.P[:, 2]); return s
+    def eyes(s, k, out=0, up=0, back=None):
+        """Bigger eyes, the ball and all: its front stays where it was, so nothing stares out; the skin beyond the lids eases back to its own."""
+        for n in 'LR':
+            c = s.joint('eye' + n).copy(); r = np.linalg.norm(s.joint('eyeTop' + n) - c); sx = np.sign(c[0])
+            to = c + [sx * out, up, -(k - 1) * r * (.92 if back is None else back)]
+            d = np.linalg.norm((s.P - c) * [1, 1.12, .9], axis=1); w = 1 - ease(r * 1.12, r * 2.5, d); w = np.where(s.w > .05, w, 0)
+            s.P += w[:, None] * ((to - c) + (s.P - c) * (k - 1))
+            for j in ('eye' + n, 'eyeTop' + n, 'eyeFront' + n): i = s.a.joints[j]; s.J[i] = to + (s.J[i] - c) * k
+        return s
+    def lids(s, upper=0, lower=0, tilt=0, arch=0):
+        """The lids' edges over the ball: the upper raised at its crown, the lower dropped, the outer corner lifted; a rim stays a rim."""
+        for n in 'LR':
+            c = s.joint('eye' + n); r = np.linalg.norm(s.joint('eyeTop' + n) - c); l = s.P[s.a.lm['eyeLoop' + n]]; sx = np.sign(c[0])
+            q = (s.P - c) * [sx, 1, 1]; e = (l - c) * [sx, 1, 1]; x0, x1 = e[:, 0].min(), e[:, 0].max(); u = np.clip((q[:, 0] - x0) / (x1 - x0), 0, 1); hump = np.sin(np.pi * u ** (1 - arch)) ** .8
+            mid = np.interp(q[:, 0], [x0, x1], [e[e[:, 0].argmin(), 1], e[e[:, 0].argmax(), 1]]); near = (1 - ease(r * 1.05, r * 1.75, np.linalg.norm(q, axis=1))) * (q[:, 2] > 0) * (s.w > .05)
+            top = ease(-.6, 1.2, q[:, 1] - mid); fall_up = 1 - ease(5, 15, q[:, 1] - mid); fall_dn = 1 - ease(4, 13, mid - q[:, 1])
+            s.P[:, 1] += near * hump * (upper * top * fall_up - lower * (1 - top) * fall_dn) + near * tilt * ease(.35, 1, u)
+        return s
+    def fit(s, thick=1.0):
+        """The lids lie on the ball: whatever skin is in it, or too near its face, comes out to a lid's thickness."""
+        for n in 'LR':
+            c = s.joint('eye' + n); r = np.linalg.norm(s.joint('eyeTop' + n) - c); d = s.P - c; l = np.linalg.norm(d, axis=1); hit = s.a.skin & (l < r + thick) & (d[:, 2] > -r * .3) & (s.w > .05)
+            s.P[hit] = c + d[hit] * ((r + thick) / l[hit])[:, None]
+        return s
+    def smooth(s, mask, rounds=3, k=.5, taubin=True):
+        A = s.a.neighbours(); m = (mask * s.w * s.a.skin)[:, None]
+        for _ in range(rounds):
+            s.P += (A @ s.P - s.P) * m * k
+            if taubin: s.P -= (A @ s.P - s.P) * m * (k * 1.04)
+        return s
+    def fair(s, strength, lam=60):
+        """Skin drawn smooth as one sheet: strength 0 to 1 a vertex (0 stays exactly). Lets go of dents that rounds of averaging only soften."""
+        import scipy.sparse as sp; from scipy.sparse.linalg import spsolve
+        A = s.a.neighbours(); i = np.where((strength > .01) & s.a.skin)[0]; n = len(s.P); m = np.full(n, -1); m[i] = np.arange(len(i)); W = strength[i]
+        L = (sp.identity(n) - A).tocsr(); LL = (L @ L).tocsr()[i]; known = np.setdiff1d(np.arange(n), i)
+        M = sp.diags(1 / (lam * W ** 2 + 1e-9)) + LL[:, i]; b = s.P[i] / (lam * W ** 2 + 1e-9)[:, None] - LL[:, known] @ s.P[known]
+        s.P[i] = spsolve(M.tocsc(), b); return s
+    def onto(s, centre, radii, mask):
+        """Lay skin on a round form (an ellipsoid), a share of the way."""
+        c, q = np.array(centre, float), np.array(radii, float); d = s.P - c; k = 1 / np.maximum(1e-6, np.sqrt(((d / q) ** 2).sum(1))); i = mask > 0
+        s.P[i] += (d[i] * (k[i, None] - 1)) * mask[i, None]; return s
+    def form(s, balls, mask, core=(0, -38, -42), k=9):
+        """Lay skin on several round forms run together like clay (centre, radii each), along the way out from the head's core."""
+        i = np.where(mask > .005)[0]; c = np.array(core, float); d = s.P[i] - c; far = np.linalg.norm(d, axis=1); d = d / far[:, None]
+        def f(p):
+            q = []
+            for m, r in balls: e = (p - np.array(m, float)) / np.array(r, float); l = np.sqrt((e ** 2).sum(1)); q.append((l - 1) * np.min(r))
+            q = np.array(q); return -k * np.log(np.exp(-q / k).sum(0)) + 0
+        lo, hi = np.zeros(len(i)), np.full(len(i), 140.)
+        for _ in range(40): t = (lo + hi) / 2; o = f(c + d * t[:, None]) > 0; hi = np.where(o, t, hi); lo = np.where(o, lo, t)
+        s.P[i] += d * ((lo - far) * mask[i])[:, None]; return s
+    def spread(s, known, d, free):
+        """A move given on some of the skin, carried over the free skin beside it like a stretched sheet, to nothing at its far edge."""
+        import scipy.sparse as sp; from scipy.sparse.linalg import spsolve
+        A = s.a.neighbours(); L = (sp.identity(len(s.P)) - A).tocsr(); LL = (L @ L).tocsr(); i = np.where(free & ~known & s.a.skin)[0]; k = np.setdiff1d(np.arange(len(s.P)), i); v = np.where(known[:, None], d, 0)
+        v[i] = spsolve(LL[i][:, i].tocsc(), -(LL[i][:, k] @ v[k])); return v
+    def undereye(s, lam=160, low=-9):
+        """The skin from the lower lid to the cheek as one plane: no bag, no ripple where the eye was made bigger."""
+        x, y = np.abs(s.P[:, 0]), s.P[:, 1]; c = s.joint('eyeL'); r = np.linalg.norm(s.joint('eyeTopL') - c); e = np.minimum(*[np.linalg.norm(s.P - s.joint('eye' + n), axis=1) for n in 'LR'])
+        return s.fair(np.exp(-((x - c[0]) / 17) ** 4 - ((y - c[1] - 1.45 * r) / (r * .75)) ** 4 * 0 - ((y - c[1] + 1.45 * r) / (r * .72)) ** 4) * ease(r + 2.2, r + 4.5, e) * (s.P[:, 2] > -12) * (y < c[1] + low) * .95, lam)
+    def lipw(s, lo=0, hi=9): return ((s.ring <= hi) & (s.ring >= lo)).astype(float)
+
+# ---------------------------------------------------------------- proportions: a smooth warp through named points
+
+# Where the points are on the woman's base, in the front view (x, y); the man's are found by the same share of the way down the face.
+FRONT = dict(hairline=(0, 88), forehead=(0, 55), glabella=(0, 17), nasion=(0, 3), bridge=(0, -14), tip=(0, -35), base=(0, -46), lipUp=(0, -58), lipLow=(0, -73), fold=(0, -82), chin=(0, -93), underchin=(0, -103),
+    foreSide=(40, 55), browIn=(13, 15), browMid=(29, 18), browOut=(46, 12), bridgeSide=(8, -15), ala=(14, -40), infra=(29, -19), apple=(35, -32), fold2=(25, -50), corner=(24, -67), chinSide=(17, -95), jawFront=(33, -88))
+SIDE = dict(temple=(28, -30), orbit=(3, -14), zygoma=(-14, -18), cheek=(-42, -18), jaw=(-70, -25), jawAngle=(-62, -52), parietal=(70, -70))
+PINS = [(0, 113, -83), (0, 60, -170), (60, 40, -130), (0, -30, -165), (45, -110, -120), (0, -135, -60), (45, -125, -70), (72, -5, -78), (70, -35, -75), (0, -118, -30), (30, -112, -45)]
+WY = [150, 17, 0, -35, -46, -66, -82, -93, -150]
+
+from scipy.interpolate import PchipInterpolator
+class Curves(Tools):
+    """Proportions as curves down the face: how wide it is, how its heights are spaced, how its profile runs. Smooth by nature: nothing dents."""
+    def curve(s, pts, y): k = sorted(pts); return PchipInterpolator(k, [pts[q] for q in k])(np.clip(y, k[0], k[-1]))
+    def face(s, wide={}, high={}, ahead={}, half=30, back=(-95, -45)):
+        """wide: {height: factor on the breadth}; high: {height: millimetres up}; ahead: {height: millimetres forward}, fading out half that far to the sides."""
+        y = s.P[:, 1].copy(); f = s.w * ease(*back, s.P[:, 2])
+        dx = (s.curve(wide, y) - 1) * f if wide else 0; dz = s.curve(ahead, y) * f * np.exp(-(s.P[:, 0] / half) ** 2) if ahead else 0; dy = s.curve(high, y) * f if high else 0
+        s.P[:, 0] *= 1 + dx; s.P[:, 1] += dy; s.P[:, 2] += dz
+        for e in 'LR':
+            for q in ('eye', 'eyeTop', 'eyeFront'):
+                i = s.a.joints[q + e]; c = s.J[s.a.joints['eye' + e]]; 
+            c = s.J[s.a.joints['eye' + e]].copy(); mv = np.array([c[0] * ((s.curve(wide, c[1]) - 1) if wide else 0), s.curve(high, c[1]) if high else 0, 0])
+            for q in ('eye', 'eyeTop', 'eyeFront'): s.J[s.a.joints[q + e]] += mv
+        return s
+
+class Warped(Curves):
+    def __init__(s, a, weights, wy=None):
+        super().__init__(a, weights); s.wy = wy or WY; s.pts = {}
+        skin = np.where(a.skin & (s.w > .6))[0]; P = s.P
+        for n, (x, y) in FRONT.items():
+            y = np.interp(-y, [-q for q in WY], [-q for q in s.wy]) * -1; d = np.hypot(P[skin, 0] - x, P[skin, 1] - y); c = skin[d < 3.2]; s.pts[n] = c[np.argmax(P[c, 2] - 3 * np.hypot(P[c, 0] - x, P[c, 1] - y))]
+        for n, (y, z) in SIDE.items():
+            y = -np.interp(-y, [-q for q in WY], [-q for q in s.wy]); d = np.hypot(P[skin, 2] - z, P[skin, 1] - y); c = skin[(d < 5)]; s.pts[n] = c[np.argmax(P[c, 0] - 2 * np.hypot(P[c, 2] - z, P[c, 1] - y))]
+    def warp(s, soft=13, **by):
+        """Move named points by (outward, up, ahead) millimetres; everything between follows, smoothly; what is not named stays put as far as it can."""
+        src, mv = [], []
+        for n, v in s.pts.items():
+            p = s.P[v]; m = np.array(by.get(n, (0, 0, 0)), float); mid = abs(FRONT.get(n, (1, 0))[0]) < 1e-6
+            for sx in ((0,) if mid else (1, -1)): src.append([0, p[1], p[2]] if mid else [abs(p[0]) * sx, p[1], p[2]]); mv.append([0, m[1], m[2]] if mid else [m[0] * sx, m[1], m[2]])
+        bad = set(by) - set(s.pts); assert not bad, bad
+        for x, y, z in PINS:
+            for sx in ((0,) if x == 0 else (1, -1)): src.append([x * sx, y, z]); mv.append([0, 0, 0])
+        src, mv = np.array(src), np.array(mv); phi = lambda A, B: -np.sqrt(((A[:, None] - B[None]) ** 2).sum(-1) + soft ** 2)
+        K = phi(src, src); n = len(src); L = np.block([[K, np.ones((n, 1))], [np.ones((1, n)), np.zeros((1, 1))]]) ; L[:n, :n] -= np.eye(n) * 1.0
+        c = np.linalg.solve(L, np.vstack([mv, np.zeros((1, 3))]))
+        def f(X): return phi(X, src) @ c[:n] + c[n]
+        i = np.where(s.w > 0)[0]; s.P[i] += f(s.P[i]) * s.w[i, None]
+        # the balls go with their sockets, whole
+        for e in 'LR':
+            k = [s.a.joints[q + e] for q in ('eye', 'eyeTop', 'eyeFront')]; s.J[k] += f(s.J[k[:1]])
+        return s
+
+def closed(male=0): return {'expr-jaw': -(0.12 + 0.13 * male)}
+def show(name, heads, size=520, **k):
+    f = os.path.expanduser('~/tower-work/out/people/' + name + '.png'); col([h.three(size, **k) for h in heads]).save(f)
+
+def woman(a):
+    h = Curves(a, {'race-female': 1, **closed()})
+    # Shorter and finer below the nose, drawn in to a small chin; the forehead round.
+    h.face(wide={120: 1, 40: 1, 0: 1.0, -30: .995, -66: .93, -95: .84, -115: .9, -150: 1}, high={120: 0, 10: 0, -20: .5, -46: 2.2, -66: 3.5, -93: 6.5, -110: 6, -150: 0},
+        ahead={120: 0, 75: 1.5, 50: 2, 16: -.6, 0: 0, -46: 0, -82: .5, -95: 1.5, -112: 0}, half=34)
+    h.eyes(1.16, out=.6, up=-.3).lids(upper=-.1, tilt=.7)
+    # the brow at ease: its inner end up and smooth where the base draws it down in a frown
+    h.brush((11, 13, 27), (11, 9, 12), (.6, 4.4, -1.2)).brush((30, 15, 18), (18, 8, 14), (0, 1.4, -.6)).brush((0, 13, 28), (9, 9, 10), (0, 1, -1.2)); h.fair(.75 * np.exp(-(h.P[:, 0] / 22) ** 2 - ((h.P[:, 1] - 20) / 12) ** 2) * (h.P[:, 2] > 5), 60)
+    # the tip of the nose drawn in and turned up, its wings narrower
+    h.brush((0, -32, 42), (11, 10, 13), (0, 1.6, -2.6)).brush((13, -37, 28), (7, 8, 11), (-1.5, .6, 0)).brush((6, -14, 32), (6, 16, 10), (-.8, 0, 0))
+    # apples of the cheeks
+    h.brush((36, -26, 16), (20, 15, 18), (.4, 1.2, 1.8))
+    # the lips' own planes, the corners level
+    up, low = h.lipw(2, 13) * h.upper, h.lipw(2, 13) * ~h.upper
+    h.brush((0, -55, 38), (15, 6, 10), (0, .6, .8), up).brush((0, -69, 34), (13, 6, 10), (0, -.5, 1.4), low).brush((23, -63, 18), (9, 7, 10), (.4, 2.9, .5))
+    h.undereye()
+    h.fit(); return h
+
+def man(a, h=None):
+    h = Curves(a, {'race-male': 1, **closed(1)})
+    # The lower face a little shorter, a square but not a heavy jaw, the brow's shelf drawn back off the eyes, a chin.
+    h.face(wide={120: 1, 40: 1, 0: 1, -40: .985, -78: .95, -105: .93, -125: .95, -150: 1}, high={120: 0, 10: 0, -20: 0, -46: 1.6, -78: 3.4, -110: 6, -125: 5.5, -150: 0},
+        ahead={120: 0, 70: 1, 45: 1, 18: -3, 0: -.6, -46: 0, -92: .5, -108: 2.6, -125: 0}, half=36)
+    h.eyes(1.2, out=.4, up=.4).lids(upper=1.9, lower=.1, tilt=.4)
+    h.brush((30, 15, 18), (18, 7, 14), (0, 2.2, -1.6)); h.brush((11, 12, 27), (10, 8, 12), (.4, 2.2, -.8)); h.fair(.7 * np.exp(-(h.P[:, 0] / 22) ** 2 - ((h.P[:, 1] - 19) / 11) ** 2) * (h.P[:, 2] > 5), 60)
+    h.brush((0, -42, 42), (12, 11, 14), (0, 2, -2.4)).brush((14, -46, 28), (8, 9, 12), (-1.6, .6, 0))
+    h.brush((38, -32, 14), (20, 16, 18), (0, 1, 1.6))
+    up, low = h.lipw(2, 13) * h.upper, h.lipw(2, 13) * ~h.upper
+    h.brush((0, -66, 38), (17, 6, 10), (0, .3, 1.2), up).brush((0, -82, 33), (15, 6, 10), (0, -.6, 1.4), low)
+    # the corners level, and the skin beyond them without the base's pinch
+    h.brush((25, -75, 16), (10, 7, 11), (.6, 8.2, 1.2)); my = h.P[a.lm['lipLoop'], 1].mean(); x = np.abs(h.P[:, 0])
+    h.fair(np.exp(-((x - 33) / 9) ** 2 - ((h.P[:, 1] - my) / 12) ** 2) * (h.ring > 10) * (h.P[:, 2] > -20), 60)
+    # no bag under the eye
+    h.undereye()
+    h.fit(1.1); return h
+
+def child(a):
+    """A small child's head beside the mean of the two grown ones: the brain's part is nearly grown, the face's is not."""
+    w = {'race-female': .5, 'race-male': .5, **closed(.5)}; h = Curves(a, w); f, m = delta(woman(a)), delta(man(a))
+    h.P += (f[0] + m[0]) / 2; h.J += (f[1] + m[1]) / 2; h.P1, h.J1 = h.P.copy(), h.J.copy()
+    # The eyes come down the head and everything below them closes up; full cheeks; a brow that rounds forward.
+    h.face(wide={125: 1.05, 70: 1.09, 30: 1.05, 0: 1.01, -30: 1.03, -55: 1.0, -72: .95, -95: .88, -120: .92, -150: 1}, high={125: 0, 70: -2, 20: -5, 0: -6, -20: -3, -40: 1.5, -58: 5, -72: 8, -98: 14, -118: 15, -150: 5},
+        ahead={120: 0, 80: 4, 50: 6, 18: 3, 0: -2.5, -15: -3.5, -32: -4, -50: -2.5, -72: -2, -95: -3.5, -115: 0}, half=44, back=(-125, -55))
+    h.eyes(1.13, out=.8, up=0).lids(upper=.7, lower=.4)
+    # a button of a nose, wide apart from the eyes
+    h.brush((0, -37, 38), (11, 9, 12), (0, .4, -1.0)).brush((0, -37, 36), (7, 7, 10), (0, 0, 1.6)).brush((13, -39, 25), (7, 7, 10), (-4.2, 1.6, -2.6)).brush((6, -18, 28), (7, 13, 10), (-1, 0, -.8))
+    # round cheeks that sit low, soft into the mouth
+    x, y, z = np.abs(h.P[:, 0]), h.P[:, 1], h.P[:, 2]
+    my = y[a.lm['lipLoop']].mean()
+    h.form([((23, -36, -36), (45, 40, 54)), ((-23, -36, -36), (45, 40, 54)), ((0, -66, -22), (38, 24, 40)), ((0, -40, -40), (62, 46, 58))], .92 * ease(15, 30, x + 3.2 * np.maximum(0, my - 9 - y)) * ease(-4, -36, y) * ease(-103, -84, y) * ease(-75, -48, z) * ease(12, 20, h.ring) * h.w * a.skin)
+    # a small mouth, full in the middle
+    my = h.P[a.lm['lipLoop'], 1].mean(); l = np.exp(-((h.P[:, 1] - my) / 13) ** 2) * ease(-8, 8, h.P[:, 2]) * h.w; h.P[:, 0] *= 1 - .15 * l
+    h.brush((0, my + 7, 32), (10, 5, 9), (0, .4, 1.4), h.lipw(2, 13) * h.upper).brush((0, my - 6, 30), (9, 5, 9), (0, -.2, 1), h.lipw(2, 13) * ~h.upper)
+    # skin like a balloon's: every plane of the cheeks and the jaw runs into the next
+    x, y, z = np.abs(h.P[:, 0]), h.P[:, 1], h.P[:, 2]; soft = ease(10, 26, x) * ease(-4, -20, y + .5 * np.maximum(0, 46 - x) * -1 * 0) * ease(-125, -100, y) * ease(-90, -62, z) * (h.ring > 13) * ~((x < 50) & (y > -17))
+    h.fair(np.maximum(soft * .8, .4 * (np.exp(-((y - 45) / 28) ** 2) * ease(-60, -20, z))), 160)
+    e = np.minimum(*[np.linalg.norm(h.P - h.joint('eye' + n), axis=1) for n in 'LR'])
+    h.fair(.85 * np.exp(-((np.abs(h.P[:, 0]) - 33) / 15) ** 2 - ((h.P[:, 1] + 22) / 7) ** 2) * (h.P[:, 2] > -15) * (e > 19.5), 120)
+    # from the mouth out to the cheek without a crease
+    my = h.P[a.lm['lipLoop'], 1].mean(); x = np.abs(h.P[:, 0]); h.fair(np.exp(-(np.maximum(0, x - 34) / 9) ** 2 - ((h.P[:, 1] - my + 4) / 15) ** 2) * ease(12, 17, h.ring) * (x > 9) * (h.P[:, 2] > -20) * .9, 160)
+    h.undereye(); h.brush((11, 6, 27), (11, 9, 13), (.4, 2.4, .2)).brush((30, 12, 18), (18, 8, 14), (0, 1.6, .4))
+    h.fit(.9); return h
+
+# ---------------------------------------------------------------- the residents: each one's own face over the frame's
+
+def own(base, a, male, f):
+    h = Curves(a, {'race-male' if male else 'race-female': 1, **closed(male)}); d = delta(base(a)); h.P += d[0]; h.J += d[1]; h.P1, h.J1 = h.P.copy(), h.J.copy(); f(h); h.fit(1.05); return h
+
+def lips(h, up=(0, 0, 0), low=(0, 0, 0), wide=1.0):
+    my = h.P[h.a.lm['lipLoop'], 1].mean(); u, l = h.lipw(2, 13) * h.upper, h.lipw(2, 13) * ~h.upper
+    h.brush((0, my + 9, 36), (16, 6, 11), up, u).brush((0, my - 6, 34), (14, 6, 11), low, l)
+    if wide != 1: h.P[:, 0] *= 1 + (wide - 1) * np.exp(-((h.P[:, 1] - my) / 15) ** 2) * ease(-12, 6, h.P[:, 2]) * h.w
+
+def mira(h):
+    # Heart-shaped: broad at the cheeks, a pointed little chin; a short nose that turns up; wide-set, round eyes.
+    h.face(wide={120: 1, 40: 1.01, 0: 1.02, -30: 1.045, -62: 1.0, -88: .93, -110: .96, -150: 1}, high={120: 0, 0: 0, -30: 1.5, -62: 1.5, -88: .5, -115: 0}, ahead={120: 0, 50: 1, 8: -1, -12: -2, -40: 0, -88: .8, -115: 0}, half=22)
+    h.eyes(1.04, out=1.2).lids(upper=.5, lower=.4)
+    h.brush((0, -31, 40), (10, 9, 12), (0, 2.6, -1)).brush((0, -14, 31), (7, 12, 10), (0, 0, -1.8)).brush((37, -28, 16), (18, 13, 17), (.8, .8, 2.4)); lips(h, (0, .5, .3), (0, -.2, .4), .95)
+def jonah(h):
+    # Long and open: a straight strong nose, a wide mouth, a square chin with a break in it, eyes that slope down a little and crinkle.
+    h.face(wide={120: .985, 40: .985, 0: .98, -40: .965, -78: .975, -105: 1.02, -125: 1.0, -150: 1}, high={120: 2, 40: 1, 0: 0, -40: -2, -78: -2, -108: -3, -125: -3, -150: 0}, ahead={120: 0, 20: .8, 0: 1.2, -20: 2, -46: 1, -78: 0, -104: 2, -125: 0}, half=20)
+    h.lids(upper=-.3, tilt=-1.5); h.brush((0, -24, 38), (8, 18, 12), (0, 0, 1.2)); lips(h, (0, 0, -.3), (0, 0, .2), 1.10); h.brush((0, -106, 28), (4, 8, 8), (0, 0, -.8)); h.brush((14, -106, 24), (9, 8, 10), (.6, 0, .8)); h.brush((26, -77, 16), (9, 7, 11), (0, 1.6, .4))
+def nia(h):
+    # High cheekbones and a long oval; almond eyes lifted at the corners; a broad soft nose; full lips.
+    h.face(wide={120: .99, 40: .985, 0: 1, -22: 1.025, -45: .97, -66: .95, -95: .95, -115: .97, -150: 1}, high={120: 2, 30: 1.5, 0: 0, -46: -1, -66: -1.8, -95: -3.5, -115: -3, -150: 0}, ahead={120: 0, 55: 1.5, 8: -.4, -14: -1.8, -50: 1, -66: 1.6, -92: 0, -115: 0}, half=26)
+    h.lids(upper=-.5, lower=-.2, tilt=2.4, arch=-.12); h.brush((47, -18, 4), (15, 9, 16), (2.2, 1.5, 1.6)).brush((13, -36, 27), (8, 9, 12), (3, 0, 1)).brush((0, -33, 40), (11, 9, 12), (0, -.4, -1.2)).brush((44, -52, 0), (16, 14, 20), (-1.4, 0, -1.4)); lips(h, (0, 1.1, 1.5), (0, -1.1, 1.8), 1.04)
+def hugo(h):
+    # Fifty-two and comfortable: a broad heavy jaw going soft, a big nose with a bump in it, small hooded kind eyes under a wide low brow, large ears.
+    h.face(wide={120: 1.01, 40: 1.03, 0: 1.04, -40: 1.07, -78: 1.13, -105: 1.15, -125: 1.14, -150: 1.06}, high={120: -3, 40: -2, 0: 0, -46: -3.5, -78: -2, -108: 0, -125: 1, -150: 0}, ahead={120: 0, 20: 2.5, 0: .6, -14: 4.6, -28: 3, -46: 3.4, -78: -.8, -106: -1.5, -125: 2.5}, half=17)
+    h.eyes(.94).lids(upper=-.9, lower=.2, tilt=-1.8); h.brush((32, 9, 17), (19, 6, 12), (.6, -2, 2)); h.brush((14, -46, 28), (10, 9, 12), (3.6, -.8, 1.2)).brush((0, -46, 43), (12, 10, 13), (0, -2.6, 1.6)); h.brush((38, -74, 6), (16, 14, 19), (2.4, -2.6, 2)); lips(h, (0, -.6, -.8), (0, .2, 0), 1.0)
+def adele(h):
+    # Fine-boned: a narrow face, long straight nose, eyes set a little close and tilted, a composed small mouth.
+    h.face(wide={120: .97, 40: .96, 0: .96, -30: .965, -66: .93, -95: .94, -115: .96, -150: 1}, high={120: 1, 0: 0, -46: -2.6, -66: -2.6, -95: -3, -115: -3, -150: 0}, ahead={120: 0, 0: 1.4, -20: 1.6, -46: 1, -66: .4, -95: 1.2, -115: 0}, half=20)
+    h.eyes(1, out=-.8).lids(upper=-.5, tilt=1.6); h.brush((48, -18, 2), (14, 9, 16), (1.4, 1.2, 1.2)).brush((13, -38, 27), (8, 8, 11), (1.2, 0, .4)); lips(h, (0, .9, .9), (0, -.8, 1.2), .94)
+def ren(h):
+    # Soft and boyish: full cheeks, a low bridge and a small round nose, monolid eyes, a short chin.
+    h.face(wide={120: 1.01, 40: 1.02, 0: 1.04, -40: 1.05, -78: 1.02, -105: .96, -125: .98, -150: 1}, high={120: 0, 0: 0, -46: 3, -78: 4, -108: 6.5, -125: 6, -150: 0}, ahead={120: 0, 18: -1.4, 0: -2.6, -16: -3.2, -46: -.6, -78: .6, -108: -1, -125: 0}, half=20)
+    h.lids(upper=-1.0, tilt=1.5); h.brush((0, -40, 41), (11, 9, 12), (0, 1.4, -2.4)).brush((29, 9, 17), (16, 5, 12), (0, -.6, 1.6)).brush((38, -38, 14), (19, 15, 18), (.6, 0, 2.4)); lips(h, (0, .5, .6), (0, -.3, .6), .94)
+def soren(h):
+    # Weathered and square: a strong brow and jaw, deep-set eyes, a nose once broken, a long upper lip.
+    h.face(wide={120: 1, 40: 1.01, 0: 1.0, -40: 1.0, -78: 1.045, -105: 1.07, -125: 1.05, -150: 1.02}, high={120: 0, 0: 0, -46: -.5, -78: -3, -108: -5, -125: -4.5, -150: 0}, ahead={120: 0, 40: -.5, 18: 2.6, 0: 0, -16: 2, -46: 1, -78: -.4, -106: 1.6, -125: 0}, half=26)
+    h.lids(upper=-.7, tilt=-.4); h.brush((30, 13, 19), (18, 6, 12), (0, -1.2, 2)); h.brush((9, -18, 32), (6, 9, 9), (1.3, 0, 0)); h.brush((46, -20, 2), (15, 9, 16), (1.6, .4, 1.4)); lips(h, (0, -.4, -.5), (0, 0, -.2), 1.05)
+def maren(h):
+    # Open and motherly: a round full face, a broad smile, soft large eyes that turn down at the corners.
+    h.face(wide={120: 1, 40: 1.01, 0: 1.02, -30: 1.035, -66: 1.05, -95: 1.05, -115: 1.03, -150: 1}, high={120: 0, 0: 0, -46: .6, -66: .5, -95: 1.5, -115: 1.5, -150: 0}, ahead={120: 0, 50: 1, 0: 0, -20: .4, -46: .6, -90: -.6, -115: 0}, half=24)
+    h.eyes(1.02).lids(upper=.2, tilt=-1.6); h.brush((36, -36, 14), (20, 17, 18), (1, -.6, 2.8)).brush((0, -36, 41), (11, 9, 12), (0, -.6, 1)); lips(h, (0, .1, .2), (0, -.4, .7), 1.09)
+def tess(h):
+    # Small and bright: a short wide face, a snub nose, big eyes, a dimpled chin.
+    h.face(wide={120: 1.01, 40: 1.02, 0: 1.03, -30: 1.03, -62: .99, -90: .95, -112: .97, -150: 1}, high={120: -2, 0: 0, -30: 2, -46: 3, -66: 4, -95: 6, -115: 5.5, -150: 0}, ahead={120: 0, 50: 1.6, 6: -1.4, -14: -2.4, -46: 0, -66: .8, -92: 0, -115: 0}, half=22)
+    h.eyes(1.06, out=.4).lids(upper=.4, tilt=1.2); h.brush((0, -31, 40), (11, 9, 12), (0, 1.8, -.6)).brush((13, -34, 27), (8, 8, 11), (1.4, .4, .4)).brush((37, -30, 15), (18, 13, 17), (.6, .4, 1.8)); lips(h, (0, .8, .9), (0, -.7, 1), .98)
+
+WOMEN, MEN = dict(mira=mira, nia=nia, adele=adele, maren=maren, tess=tess), dict(jonah=jonah, hugo=hugo, ren=ren, soren=soren)
+def everyone(a): return {**{n: own(woman, a, 0, f) for n, f in WOMEN.items()}, **{n: own(man, a, 1, f) for n, f in MEN.items()}}
+
+def smile(a, h=None):
+    """The smile, on the woman's head: the corners travel out, up and back round the teeth, the cheeks rise in front of them, the lower lids follow."""
+    h = woman(a); h.P1 = h.P.copy(); P = h.P; my = P[a.lm['lipLoop'], 1].mean(); cx = np.abs(P[a.lm['mouthCorners'], 0]).max()
+    x = np.abs(P[:, 0]); u = np.clip(x / cx, 0, 1.2); s = np.sign(P[:, 0]); d = np.zeros_like(P)
+    lips = (h.ring <= 12) | a.inside & (np.hypot(P[:, 0], P[:, 1] - my) < 45) & (P[:, 2] > -25)
+    d[:, 0] = s * 7.4 * u; d[:, 1] = 7.6 * u ** 2.1 - .8 - (P[:, 1] - my) * .10; d[:, 2] = -(3.6 * u ** 2 + .2)
+    d[a.inside] *= np.clip(1 - (6 - P[a.inside, 2]) / 40, 0, 1)[:, None]
+    # the apples and the lower lids, as a few points the sheet has to pass through
+    known = lips.copy()
+    for at, r, mv in (((36, -28, 17), 5, (1.2, 4.6, 3.8)), ((33, -13, 14), 4, (0, 2.0, 1.1)), ((54, -34, -8), 5, (.8, 1.2, .8))):
+        for sx in (1, -1): q = a.skin & (np.linalg.norm(P - np.array(at) * [sx, 1, 1], axis=1) < r); known |= q; d[q] = np.array(mv) * [sx, 1, 1]
+    free = (h.w > .5) & (P[:, 2] > -45) & (P[:, 1] < -8) & (P[:, 1] > my - 34) & ~((x < 15) & (P[:, 1] > -44)) & ~np.isin(np.arange(len(P)), np.r_[a.lm['eyeLoopL'], a.lm['eyeLoopR']])
+    v = h.spread(known, d, free); v[lips & a.inside] = d[lips & a.inside]; h.P = P + v
+    return h
+
+def pack(a, shapes, path=GAME + '/people/heads.bin'):
+    """{name: (dP, dJ)} in millimetres of the drawn head, written in the asset's own metres."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'wb') as f:
+        f.write(b'HEARTHHD' + struct.pack('<ii', len(shapes), len(a.J)))
+        for n, (dP, dJ) in shapes.items():
+            d = dP * MM / 1.089; i = np.where(np.abs(d).max(1) > 1e-6)[0]; k = np.abs(d).max() / 32000 + 1e-12
+            f.write(n.encode().ljust(16, b'\0') + struct.pack('<if', len(i), k) + i.astype('<u2').tobytes() + np.round(d[i] / k).astype('<i2').tobytes() + (dJ * MM / 1.089).astype('<f4').tobytes())
+    print(path, os.path.getsize(path) // 1024, 'KB', list(shapes))
+def delta(h): return h.P - h.P0, h.J - h.J0
+
+if __name__ == '__main__':
+    a = Asset()
+    if '--marks' in sys.argv:
+        for g in ('female', 'male'): print(g); print('\n'.join(f'  {k:12} {np.round(v, 1)}' for k, v in landmarks(Head(a, {f"race-{g}": 1})).items()))
+    if '--woman' in sys.argv: show('w', [Tools(a, {'race-female': 1, **closed()}), woman(a)], 560, iris=.0066)
+    if '--all' in sys.argv: show('w', [woman(a), smile(a), man(a), child(a)], 480, iris=.0069)
+    if '--them' in sys.argv:
+        e = everyone(a); f = os.path.expanduser('~/tower-work/out/people/them.png'); g = list(e.items())
+        col([row([h.look(y, 330, iris=.0069) for n, h in g[i:i + 5]] + [Image.new('RGB', (330, 330))] * (5 - len(g[i:i + 5]))) for i in (0, 5) for y in (0, .72)]).save(f)
+    if '--export' in sys.argv: 
+        c, m = child(a), smile(a); z = np.zeros_like(m.J)
+        pack(a, {'woman': delta(woman(a)), 'man': delta(man(a)), 'child': (c.P - c.P1, c.J - c.J1), 'smile': (m.P - m.P1, z), **{n: (h.P - h.P1, h.J - h.J1) for n, h in everyone(a).items()}})

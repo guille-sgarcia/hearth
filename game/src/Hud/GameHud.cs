@@ -38,6 +38,7 @@ public partial class GameHud : CanvasLayer
 
     /// <summary>Where a person is drawn now (their feet), for talk bubbles that follow the figure between captures; null: the captured spot.</summary>
     public Func<string, Vector3?>? Anchor { get; set; }
+    public Func<string, Vector3?>? FaceAt { get; set; }
 
     /// <summary>Picture settings changed in the panel (already saved to user://picture.json): apply them.</summary>
     public event Action<Hearth.View.PictureSettings>? PictureChanged;
@@ -110,6 +111,7 @@ public partial class GameHud : CanvasLayer
 
     /// <summary>The middle of a drawn piece's top (<c>BedFinder.TopOf</c>), for the label that hangs on it; null: where the sim has it.</summary>
     public Func<string, Vector3?>? TopOf { get; set; }
+    public Func<int>? ViewedFloor { get; set; }
     /// <summary>Does what the use key does, for a press on the label of the thing in reach.</summary>
     public Action? UseReach { get; set; }
 
@@ -149,8 +151,8 @@ public partial class GameHud : CanvasLayer
         old = new Control { Name = "Old", TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps, MouseFilter = Control.MouseFilterEnum.Ignore, Theme = Prefs.Theme() };
         talk = new TalkBubbles(this);
         pops = new PopLines(this);
-        old.AddChild(talk.Root);
-        old.AddChild(pops.Root);
+        frame.AddChild(talk.Root);
+        frame.AddChild(pops.Root);
         frame.AddChild(old);
 
         toasts = Kit.Column(8);
@@ -158,6 +160,8 @@ public partial class GameHud : CanvasLayer
         frame.AddChild(toasts);
         aside = new AsideColumn(this);
         frame.AddChild(aside);
+        frame.AddChild(aside.World);
+        frame.MoveChild(aside.World, 1);
         guide = new GuideLine(this);
         who = new WhoBlock(ToggleFeelings, () => purse.Toggle(!Kit.Shown(purse.Root)),
             (need) => { if (state == null) return; Post(new HudCommand.SeeTo(state.AgentId, need)); leave.Ask(state, need); }, GoTo);
@@ -169,27 +173,29 @@ public partial class GameHud : CanvasLayer
         town = new TownBlock(this);
         frame.AddChild(town);
         frame.AddChild(House = new HouseView(town));
+        town.Resized += () => { if (IsNodeReady()) LayoutFixed(); };
 
         // Over the corner blocks: what opens.
         var over = new Control { Name = "OldPanels", TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps, MouseFilter = Control.MouseFilterEnum.Ignore, Theme = Prefs.Theme() };
         panels = over;
         frame.AddChild(over);
         duty = new DutyPanel(this);
-        over.AddChild(dutyPlace);
+        frame.AddChild(dutyPlace);
         dutyPlace.AddChild(duty.Root);
+        dutyPlace.AddChild(duty.Sign);
         life = new LifePanel(this);
-        over.AddChild(life.Root);
+        frame.AddChild(life.Root);
         card = new ActionCard(this);
-        over.AddChild(queuePlace);
+        frame.AddChild(queuePlace);
         queuePlace.AddChild(card.Queue);
-        over.AddChild(card.Root);
+        frame.AddChild(card.Root);
         menus = new HouseholdMenus(this);
         over.AddChild(menus.People);
         over.AddChild(menus.Homes);
         picture = new PicturePanel(this);
         over.AddChild(picture.Root);
         goals = new GoalsPanel(this);
-        over.AddChild(goals.Root);
+        frame.AddChild(goals.Root);
         purse = new PursePanel(this);
         over.AddChild(purse.Root);
         pages = new JournalPanel(this);
@@ -208,6 +214,7 @@ public partial class GameHud : CanvasLayer
         Week = new WeekSheet(this);
         frame.AddChild(Week);
 
+        popups.Track(duty.Root);
         popups.Register(life.Root, life.Toggle);
         popups.Register(family.Root, (open) => family.Toggle(open));
         popups.Register(work.Root, (open) => work.Toggle(open));
@@ -251,6 +258,7 @@ public partial class GameHud : CanvasLayer
     /// <summary>Where a person's head is, in the old panels' units, or null when they are out of sight or behind the camera.</summary>
     internal Vector2? HeadOf(string agentId)
     {
+        if (FaceAt?.Invoke(agentId) is { } face) return Project?.Invoke(face + Vector3.Up * .34f) / OldScale;
         Vector3? at = Anchor?.Invoke(agentId);
         if (at == null)
         {
@@ -306,13 +314,22 @@ public partial class GameHud : CanvasLayer
         Kit.Theme();
         old.Theme = panels.Theme = Prefs.Theme();
         town.Tips();
+        if (State != null) aside.Paint(State);
         Relayout();
     }
 
     /// <summary>Tab goes round the housemates, the guide line, the name block, the menu and the paces (design section 5).</summary>
     void Ordered()
     {
-        if (Nav.On) Nav.Order([.. mates.Stops, guide.Line, .. who.Stops, .. House.Stops, .. town.Stops]);
+        if (!Nav.On) return;
+        static IEnumerable<Control> Stops(Control parent)
+        {
+            if (!parent.Visible) yield break;
+            if (parent is BaseButton { Disabled: false, FocusMode: Control.FocusModeEnum.All }) yield return parent;
+            foreach (var child in parent.GetChildren().OfType<Control>())
+                foreach (var stop in Stops(child)) yield return stop;
+        }
+        Nav.Order([.. popups.Open().SelectMany(Stops), .. Stops(aside), .. Stops(card.Queue), .. mates.Stops, guide.Line, .. who.Stops, .. House.Stops, .. town.Stops, .. Stops(aside.World)]);
     }
 
     /// <summary>Places what stands in the corners and what opens over it.</summary>
@@ -345,9 +362,9 @@ public partial class GameHud : CanvasLayer
         var room = panels.Size;
         LeftShelf = (size.Y - (mates.Size.X > 0 ? mates.Position.Y : guide.Visible ? guide.Position.Y : who.Position.Y)) * by;
         RightShelf = (size.Y - town.Position.Y) * by;
-        duty.Layout(room, LeftShelf);
-        life.Layout(room, LeftShelf);
-        goals.Layout(room, LeftShelf);
+        duty.Layout(size, LeftShelf / by);
+        life.Layout(size, 148);
+        goals.Layout(size, 148);
         purse.Layout(room, LeftShelf);
         menus.Layout(room, RightShelf);
         picture.Layout(room, RightShelf);
@@ -356,10 +373,11 @@ public partial class GameHud : CanvasLayer
         work.Layout(room, RightShelf);
         // Beside the needs; where there is no room between the corners, over the guide line. More than a row of it folds that line.
         float from = who.Position.X + who.Size.X + 14, to = town.Position.X - 14 - HouseView.Room;
-        if (to - from > 190) card.Layout(from * by, to * by, (size.Y - 28) * by);
-        else card.Layout(34 * by, (aside.Showing ? aside.Position.X - 14 : size.X - 34) * by, (guide.Position.Y - 12) * by);
+        if (to - from > 190) card.Layout(from, to, size.Y - 28);
+        else card.Layout(34, aside.Showing ? aside.Position.X - 14 : size.X - 34, guide.Position.Y - 12);
         guide.Crowded = guide.Position.X + guide.Full + 40 > town.Position.X || to - from > 190 && card.Rows > 1;
         StepAside();
+        Ordered();
     }
 
     /// <summary>
@@ -392,6 +410,7 @@ public partial class GameHud : CanvasLayer
         QueueAside();
         aside.Visible = !open.Any((r) => r.Intersects(aside.GetGlobalRect()));
         guide.Line.Visible = !open.Any((r) => r.Intersects(guide.Line.GetGlobalRect()));
+        guide.Size = guide.Line.Visible ? guide.Line.Size : Vector2.Zero;
         who.Feeling = life.Root.Visible;
     }
 
@@ -409,7 +428,8 @@ public partial class GameHud : CanvasLayer
         var by = AppliedScale / OldScale;
         foreach (var part in new Control[] { who, mates, town, House, guide.Line, aside })
             if (part.IsVisibleInTree() && part.Size.X > 1) yield return new Rect2(part.GetGlobalRect().Position * by, part.GetGlobalRect().Size * by);
-        if (duty.Root.IsVisibleInTree()) yield return new Rect2(duty.Root.Position, duty.Root.Size);
+        if (duty.Sign.IsVisibleInTree()) yield return new Rect2(duty.Sign.Position * by, duty.Sign.Size * by);
+        if (duty.Root.IsVisibleInTree()) yield return new Rect2(duty.Root.Position * by, duty.Root.Size * by);
         if (family.Ask.Visible) yield return new Rect2(family.Ask.Position, family.Ask.Size);
         if (work.Ask.Visible) yield return new Rect2(work.Ask.Position, work.Ask.Size);
         foreach (var p in popups.Open()) if (p != card.Root) yield return new Rect2(p.GetGlobalRect().Position * by, p.GetGlobalRect().Size * by);
@@ -424,6 +444,13 @@ public partial class GameHud : CanvasLayer
         return queuePlace.Visible && card.Rows > 0 && card.Queue.GetGlobalRect().Intersects(at);
     }
 
+    internal void PersonShade(Rect2? hole)
+    {
+        if (hole is { } r) shade.Dim(.19f, r);
+        else shade.Dim(0);
+    }
+
+    internal int LayoutKey => System.HashCode.Combine(laidFor, aside.LayoutKey, FrameSize, card.Queue.GetRect(), duty.Expanded, CardOpen, guide.Line.Visible);
     internal bool CardOpen => card.Root.Visible;
 
     /// <summary>Opens More (a preview's <c>--open=more</c>), or View.</summary>
@@ -434,6 +461,7 @@ public partial class GameHud : CanvasLayer
     internal Control PictureButton => town.More;
     internal Control JournalButton => town.Journal;
     internal Control FamilyButton => town.More;
+    internal void TrackLayer(Control part) => popups.Track(part);
     internal bool AnyPopup => popups.AnyOpen();
 
     /// <summary>main.ts setPace: the pace buttons, Space and 1–3.</summary>
@@ -506,7 +534,14 @@ public partial class GameHud : CanvasLayer
 
     public override void _Process(double delta)
     {
-        if (Cost is not { } cost) { Step(delta); return; }
+        if (Cost is not { } cost)
+        {
+            if (card.Target == null || CardOpen) { Step(delta); return; }
+            var start = Godot.Time.GetTicksUsec();
+            Step(delta);
+            if (CardOpen) GD.Print($"HUD card opened in {(Godot.Time.GetTicksUsec() - start) / 1000.0:0.000} ms");
+            return;
+        }
         var from = Godot.Time.GetTicksUsec();
         Step(delta);
         var took = (Godot.Time.GetTicksUsec() - from) / 1000.0;
@@ -515,7 +550,7 @@ public partial class GameHud : CanvasLayer
 
     void Step(double delta)
     {
-        while (notices.TryDequeue(out var line)) Toast(line);
+        while (notices.TryDequeue(out var line)) if (line != session?.State?.Question?.Line) Toast(line);
         if (toasts.GetChildCount() > 0)
         {
             var now = (double)Godot.Time.GetTicksMsec();
@@ -544,12 +579,15 @@ public partial class GameHud : CanvasLayer
             town.See(HouseInView?.Invoke());
         }
         card.Place();
+        toasts.Visible = !CardOpen;
         if (CardOpen) QueueAside();
         pages.Tick(delta);
+        aside.Follow();
         talk.Place();
         pops.Place(delta);
         reach.Place();
         person.Tick(delta);
+        duty.Follow();
     }
 
     double looked;
@@ -588,16 +626,24 @@ public partial class GameHud : CanvasLayer
         Nav.See(e);
         if (e is InputEventMouse mouse) person.Pointer = mouse.Position;
         // Escape takes the keyboard out of the HUD again.
-        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } && Nav.On && !popups.AnyOpen() && GetViewport().GuiGetFocusOwner() is { } on && frame.IsAncestorOf(on))
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } && Nav.On && !popups.AnyOpen() && !card.Expanded && !duty.Expanded && GetViewport().GuiGetFocusOwner() is { } on && frame.IsAncestorOf(on))
         {
             on.ReleaseFocus();
             Nav.On = false;
             GetViewport().SetInputAsHandled();
             return;
         }
-        if ((e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B }) && popups.AnyOpen())
+        if (aside.AnswerKey(e)) { GetViewport().SetInputAsHandled(); return; }
+        if ((e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B }) && (popups.AnyOpen() || card.Expanded || duty.Expanded))
         {
-            ClosePopups();
+            var top = popups.Latest;
+            if (top == duty.Root) duty.Fold();
+            else if (top == card.Waiting) card.FoldQueue();
+            else if (top == card.Root) { if (!card.Back()) card.Close(); }
+            else if (top == life.Root) { if (!life.Back()) life.Toggle(false); }
+            else if (top == goals.Root) { if (!goals.Back()) goals.Toggle(false); }
+            else if (top != null) popups.Close(top);
+            else ClosePopups();
             GetViewport().SetInputAsHandled();
             return;
         }

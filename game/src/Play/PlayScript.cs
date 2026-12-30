@@ -523,6 +523,13 @@ public partial class PlayScript : Node
             var me = world.Agents.First((a) => a.Role == "player");
             switch (w[0])
             {
+                case "question" when Who(w[1]) is { } caller:
+                    Life.Ensure(world).Question = new PlayerQuestion
+                    {
+                        From = caller.Id, To = me.Id, Kind = "favour", Until = Life.Now(world) + 45,
+                        Line = $"{Life.First(caller)}: “Can you give me a hand with the washing?”",
+                    };
+                    return null;
                 case "need" when Who(w[1]) is { } who:
                     if (w[2] is "fun" or "hygiene" or "comfort")
                     {
@@ -661,6 +668,7 @@ public partial class PlayScript : Node
         if (state == null) return "the HUD has nothing yet";
         switch (w[0])
         {
+            case "question": return state.Question?.From == arg ? null : "no pending question from them";
             case "guide" when arg == "gone": return state.Guide == null ? null : "it is there";
             case "guide":
                 if (state.Guide == null) return "there is no guide";

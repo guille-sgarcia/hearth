@@ -376,10 +376,12 @@ public partial class Main : Node3D
         _hud.Attach(_session);
         _hud.Project = (p) => _camera.IsPositionBehind(p) ? null : _camera.UnprojectPosition(p);
         _hud.Anchor = (id) => _people.DrawnAt(id);
+        _hud.FaceAt = _people.FaceAt;
         _hud.PictureChanged += ApplyPicture;
         _hud.TopOf = _people.Beds.TopOf;
         _hud.PersonAt = _input.PersonAt;
         _hud.HouseInView = HouseInView;
+        _hud.ViewedFloor = () => _state.Player?.Y > 1.8f ? 1 : 0;
         _hud.UseReach = () => _session.Sim.SetControl(0, 0, interact: true);
         _hud.pops.Sounded += (sound) => _sound.Pop(sound);
         _hud.aside.Alerted += () => _sound.Pop("alert");

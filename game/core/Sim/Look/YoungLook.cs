@@ -11,6 +11,10 @@ namespace Hearth.Core.Sim.Look;
 /// </summary>
 public static class YoungLook
 {
+    /// <summary>What childhood does to a face, slider by slider, at its fullest (a sculpted child's head has it already).</summary>
+    public const double FACE_SHARE = 0.95;
+    public static readonly (string Key, double To)[] FACE = { ("cheeks", 0.8), ("jaw", 0.2), ("chin", 0.25), ("noseSize", 0.12), ("noseWidth", 0.42), ("eyeSize", 0.72), ("faceFat", 0.72), ("chinLength", 0.2), ("bridgeProfile", 0.25), ("tipLift", 0.68), ("foreheadHeight", 0.75), ("eyeHeight", 0.36), ("browWeight", 0.3), ("mouthWidth", 0.4), ("cheekHollow", 0.65), ("outlineRound", 0.6), ("outlineSquare", 0), ("outlineLong", 0) };
+
     /// <summary>The render key that carries a young person's whole years. Grown people do not have it.</summary>
     public const string YEARS = "years";
 
@@ -68,8 +72,8 @@ public static class YoungLook
             Toward(look, key, to, small ? 1 : young * 1.6);
         Toward(look, "weight", 0.4, young * 0.5);
         // The face: round cheeks, a small jaw and nose, a high forehead and large eyes.
-        foreach (var (key, to) in new[] { ("cheeks", 0.8), ("jaw", 0.2), ("chin", 0.25), ("noseSize", 0.12), ("noseWidth", 0.42), ("eyeSize", 0.72), ("faceFat", 0.72), ("chinLength", 0.2), ("bridgeProfile", 0.25), ("tipLift", 0.68), ("foreheadHeight", 0.75), ("eyeHeight", 0.36), ("browWeight", 0.3), ("mouthWidth", 0.4), ("cheekHollow", 0.65), ("outlineRound", 0.6), ("outlineSquare", 0), ("outlineLong", 0) })
-            Toward(look, key, to, young * 0.95);
+        foreach (var (key, to) in FACE)
+            Toward(look, key, to, young * FACE_SHARE);
 
         // Clothes for school, play and Sundays.
         Limit(look, "topStyle", ("croptop", "tee"), ("tank", "tee"));
