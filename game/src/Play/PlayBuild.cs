@@ -5,8 +5,9 @@ using Hearth.Build;
 using Hearth.Core.Sim;
 using Hearth.View;
 using Hearth.Hud;
+using Hearth.Hud.Cloth;
 using System.Linq;
-using static Hearth.Hud.HudParts;
+using Control = Godot.Control;
 
 namespace Hearth.Play;
 
@@ -63,86 +64,199 @@ public partial class PlayBuild : Node
         if (command is HudCommand.Homes && !Active) ShowHomes();
     }
 
-    async void ShowHomes()
+    HomesModal? _homesModal;
+
+    void ShowHomes()
     {
-        var popup = new PopupPanel { Name = "Homes", Theme = HudTheme.Get() };
-        AddChild(popup);
-        var list = Column(10);
-        popup.AddChild(list);
-        var header = Row(12);
-        list.AddChild(header);
-        var title = Text("PanelTitle", "Homes on Cinder Lane");
-        title.SizeFlagsHorizontal = Godot.Control.SizeFlags.ExpandFill;
-        header.AddChild(title);
-        header.AddChild(Button("CloseButton", "Close", popup.Hide));
-        var options = Row(8);
-        list.AddChild(options);
-        var buy = new CheckButton { Text = "Buy instead of rent" };
-        var sell = new CheckButton { Text = "Sell purchased furniture" };
-        options.AddChild(buy);
-        options.AddChild(sell);
-        var rows = Column(7);
-        list.AddChild(rows);
-        static HBoxContainer Listing(VBoxContainer parent, string name, string terms, string? reason)
+        if (_homesModal != null && GodotObject.IsInstanceValid(_homesModal))
         {
-            var row = Row(12);
-            row.CustomMinimumSize = new Vector2(0, 32);
-            parent.AddChild(row);
-            var heading = Text("MenuHeading", name);
-            heading.CustomMinimumSize = new Vector2(122, 0);
-            row.AddChild(heading);
-            var description = Text("BodyLabel", terms);
-            description.SizeFlagsHorizontal = Godot.Control.SizeFlags.ExpandFill;
-            row.AddChild(description);
-            if (reason != null) row.AddChild(Text("SectionLabel", reason));
-            return row;
+            _homesModal.QueueFree();
+            _homesModal = null;
         }
-        var request = 0;
+        _homesModal = new HomesModal(_session, OpenLot, () => { _homesModal = null; });
+        AddChild(_homesModal);
+    }
+
+    /// <summary>
+    /// "Homes on Cinder Lane" in The Thread's kit (<see cref="LinenSheet"/> over <see cref="Dimmer"/>):
+    /// buy empty plots, open your plot to build, or move into any available house (buying or renting,
+    /// keeping or selling purchased furniture).
+    /// </summary>
+    sealed partial class HomesModal : CanvasLayer
+    {
+        readonly PlaySession session;
+        readonly Action<string?> openLot;
+        readonly System.Action closed;
+        Control frame = null!;
+        Dimmer dimmer = null!;
+        LinenSheet sheet = null!;
+        CheckRow buy = null!, sell = null!;
+        VBoxContainer rows = null!;
+        ScrollContainer scroll = null!;
+        int request;
+
+        public HomesModal(PlaySession session, Action<string?> openLot, System.Action closed)
+        {
+            this.session = session;
+            this.openLot = openLot;
+            this.closed = closed;
+            Name = "HomesModal";
+            Layer = 25;
+        }
+
+        public override void _Ready()
+        {
+            frame = new Control { Name = "Frame", MouseFilter = Control.MouseFilterEnum.Stop, Theme = Kit.Theme() };
+            AddChild(frame);
+            dimmer = new Dimmer();
+            frame.AddChild(dimmer);
+            dimmer.Dim(0.53f);
+
+            sheet = new LinenSheet(28) { Name = "Homes" };
+            frame.AddChild(sheet);
+            var col = Kit.Column(12);
+            sheet.AddChild(col);
+
+            var header = Kit.Row(12);
+            header.AddChild(Kit.Icon("house-line", 26, Kit.Ink));
+            var title = Kit.Words("Homes on Cinder Lane", 30, 760, Kit.Ink);
+            title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            header.AddChild(title);
+            var close = new MiniButton("x", Kit.Ink) { Name = "Close", Tip = "Close (Esc)" };
+            close.Pressed += Dismiss;
+            header.AddChild(close);
+            col.AddChild(header);
+
+            var options = Kit.Row(20);
+            buy = new CheckRow("Buy instead of rent", false, (on) => { _ = Refresh(); });
+            sell = new CheckRow("Sell purchased furniture", false, (on) => { _ = Refresh(); });
+            options.AddChild(buy);
+            options.AddChild(sell);
+            col.AddChild(options);
+            col.AddChild(LinenSheet.Divider());
+
+            rows = Kit.Column(10);
+            scroll = Fields.Scroll(rows, 360);
+            col.AddChild(scroll);
+
+            GetViewport().SizeChanged += Relayout;
+            Relayout();
+            Kit.Show(sheet, true);
+            _ = Refresh();
+            Nav.Into(sheet);
+        }
+
+        public override void _ExitTree() => GetViewport().SizeChanged -= Relayout;
+
+        void Dismiss()
+        {
+            closed();
+            QueueFree();
+        }
+
+        public override void _Input(InputEvent e)
+        {
+            Nav.See(e);
+            if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B })
+            {
+                Dismiss();
+                GetViewport().SetInputAsHandled();
+            }
+            else if (e is InputEventMouseButton { Pressed: true } click)
+            {
+                var scale = Kit.ScaleFor(GetViewport().GetVisibleRect().Size);
+                if (!sheet.GetGlobalRect().HasPoint(click.Position / scale))
+                {
+                    Dismiss();
+                    GetViewport().SetInputAsHandled();
+                }
+            }
+        }
+
+        void Relayout()
+        {
+            if (frame == null) return;
+            var window = GetViewport().GetVisibleRect().Size;
+            var scale = Kit.ScaleFor(window);
+            Scale = new Vector2(scale, scale);
+            frame.Position = Vector2.Zero;
+            frame.Size = window / scale;
+            dimmer.Size = frame.Size;
+            var w = Mathf.Min(760, frame.Size.X - 68);
+            var maxH = frame.Size.Y - 68;
+            scroll.CustomMinimumSize = Vector2.Zero;
+            sheet.Size = new Vector2(w, 0);
+            var around = sheet.GetCombinedMinimumSize().Y;
+            var scrollH = Mathf.Min(rows.GetCombinedMinimumSize().Y + 10, Mathf.Clamp(maxH - around, 140, 520));
+            scroll.CustomMinimumSize = new Vector2(w - 56, scrollH);
+            sheet.Size = new Vector2(w, sheet.GetCombinedMinimumSize().Y);
+            sheet.Position = ((frame.Size - sheet.Size) / 2).Round();
+        }
+
         async System.Threading.Tasks.Task Refresh()
         {
             var serial = ++request;
-            var buying = buy.ButtonPressed;
-            var selling = sell.ButtonPressed;
-            var (offers, plots) = await _session.Sim.Ask(world =>
+            var buying = buy.On;
+            var selling = sell.On;
+            var (offers, plots) = await session.Sim.Ask((world) =>
             {
-                var id = world.Agents.First(a => a.Role == "player").HouseholdId;
+                var id = world.Agents.First((a) => a.Role == "player").HouseholdId;
                 return (HomeHousing.Homes(world, id, buying, selling), HomePlots.Offers(world, id));
             });
             if (!GodotObject.IsInstanceValid(rows) || serial != request) return;
             foreach (var child in rows.GetChildren()) { rows.RemoveChild(child); child.QueueFree(); }
+
+            void Listing(string name, string terms, string? reason, string? actionLabel, System.Action? press)
+            {
+                var row = Kit.Row(12);
+                row.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                var info = Kit.Column(2);
+                info.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                info.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+                info.AddChild(Kit.Words(name, 21, 720, Kit.Ink));
+                info.AddChild(Kit.Words(terms, 18, 540, Kit.Soft));
+                row.AddChild(info);
+                if (reason != null)
+                {
+                    var why = Kit.Words(reason, 18, 640, Kit.LowInk);
+                    why.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+                    row.AddChild(why);
+                }
+                else if (actionLabel != null && press != null)
+                {
+                    var btn = new WovenLabel(actionLabel, Kit.Butter, 19, 700, figures: true) { High = 44, Pad = 16, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+                    btn.Pressed += press;
+                    row.AddChild(btn);
+                }
+                rows.AddChild(row);
+                rows.AddChild(LinenSheet.Divider());
+            }
+
             foreach (var plot in plots)
             {
-                var terms = plot.Owned ? "Your plot" : plot.Renovation ? "For renovation" : "Empty plot";
-                var row = Listing(rows, plot.Name, $"{terms}   ·   12 × 12 m", plot.Reason);
-                if (plot.Reason != null) continue;
-                var button = Button("PrimaryButton", plot.Owned ? "Build" : $"Buy plot · {plot.Cost}", () =>
+                var p = plot;
+                var terms = p.Owned ? "Your plot · 12 × 12 m" : p.Renovation ? "For renovation · 12 × 12 m" : "Empty plot · 12 × 12 m";
+                Listing(p.Name, terms, p.Reason, p.Owned ? "Build" : $"Buy plot · {p.Cost:0}", () =>
                 {
-                    popup.Hide();
-                    if (plot.Owned) OpenLot(plot.Lot);
-                    else _session.Post(new HudCommand.BuyPlot(plot.Lot));
+                    Dismiss();
+                    if (p.Owned) openLot(p.Lot);
+                    else session.Post(new HudCommand.BuyPlot(p.Lot));
                 });
-                row.AddChild(button);
             }
             foreach (var offer in offers)
             {
-                var terms = plots.Any(p => p.Lot == offer.Lot && p.Owned) ? "Owned" : $"{offer.Rent} rent   ·   {offer.Price} to buy";
-                var beds = offer.Beds == 1 ? "1 bed" : $"{offer.Beds} beds";
-                var row = Listing(rows, offer.Name, $"{beds}   ·   {terms}", offer.Reason);
-                if (offer.Reason != null) continue;
-                var due = offer.Due >= 0 ? $"Pay {offer.Due}" : $"Receive {-offer.Due}";
-                var button = Button("PrimaryButton", $"Move in · {due}", () =>
+                var o = offer;
+                var terms = plots.Any((p) => p.Lot == o.Lot && p.Owned) ? "Owned" : $"{o.Rent:0} rent · {o.Price:0} to buy";
+                var beds = o.Beds == 1 ? "1 bed" : $"{o.Beds} beds";
+                var due = o.Due >= 0 ? $"Pay {o.Due:0}" : $"Receive {-o.Due:0}";
+                Listing(o.Name, $"{beds} · {terms}", o.Reason, $"Move in · {due}", () =>
                 {
-                    popup.Hide();
-                    _session.Post(new HudCommand.MoveHome(offer.Lot, buying, selling));
+                    Dismiss();
+                    session.Post(new HudCommand.MoveHome(o.Lot, buying, selling));
                 });
-                row.AddChild(button);
             }
+            Callable.From(Relayout).CallDeferred();
         }
-        buy.Toggled += async _ => await Refresh();
-        sell.Toggled += async _ => await Refresh();
-        popup.PopupHide += popup.QueueFree;
-        await Refresh();
-        if (GodotObject.IsInstanceValid(popup)) popup.PopupCentered(new Vector2I(660, 0));
     }
 
     bool _dutyAsked;

@@ -327,7 +327,8 @@ public partial class HudPreview : Node
             {
                 case "picture": hud.picture.Toggle(true); break;
                 case "people": hud.menus.TogglePeople(true); break;
-                case "homes": hud.menus.ToggleHomes(true); break;
+                case "homes": hud.homes.Toggle(true); break;
+                case "wardrobe": hud.wardrobe.Toggle(true); break;
                 case "goals": hud.goals.Toggle(true); break;
                 case "work": hud.work.Toggle(true, args.TryGetValue("tab", out var tab) ? tab : null); break;
                 case "purse": hud.purse.Toggle(true); break;

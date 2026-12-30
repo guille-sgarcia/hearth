@@ -80,6 +80,8 @@ public partial class GameHud : CanvasLayer
     internal DutyPanel duty = null!;
     internal LifePanel life = null!;
     internal HouseholdMenus menus = null!;
+    internal HomesSheet homes = null!;
+    internal WardrobeSheet wardrobe = null!;
     internal PicturePanel picture = null!;
     internal ActionCard card = null!;
     internal TalkBubbles talk = null!;
@@ -137,18 +139,15 @@ public partial class GameHud : CanvasLayer
         aside = new AsideColumn(this);
         frame.AddChild(aside);
         guide = new GuideLine(this);
-        who = new WhoBlock(ToggleFeelings, () => purse.Toggle(!purse.Root.Visible || purse.Root.Modulate.A < 1));
+        who = new WhoBlock(ToggleFeelings, () => purse.Toggle(!purse.Open));
         frame.AddChild(who);
         town = new TownBlock(this);
         frame.AddChild(town);
 
-        // Over the corner blocks: what opens.
+        // Over the corner blocks: what opens (old panels still to be replaced stay in OldPanels).
         var over = new Control { Name = "OldPanels", TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps, MouseFilter = Control.MouseFilterEnum.Ignore, Theme = Prefs.Theme() };
         panels = over;
         frame.AddChild(over);
-        duty = new DutyPanel(this);
-        over.AddChild(dutyPlace);
-        dutyPlace.AddChild(duty.Root);
         life = new LifePanel(this);
         over.AddChild(life.Root);
         card = new ActionCard(this);
@@ -157,22 +156,30 @@ public partial class GameHud : CanvasLayer
         over.AddChild(card.Root);
         menus = new HouseholdMenus(this);
         over.AddChild(menus.People);
-        over.AddChild(menus.Homes);
-        picture = new PicturePanel(this);
-        over.AddChild(picture.Root);
         goals = new GoalsPanel(this);
         over.AddChild(goals.Root);
-        purse = new PursePanel(this);
-        over.AddChild(purse.Root);
         pages = new JournalPanel(this);
         over.AddChild(pages.Recap);
         over.AddChild(pages.Root);
         family = new FamilyPanel(this);
         over.AddChild(family.Ask);
         over.AddChild(family.Root);
+
+        // The Thread's own sheets (native 1080p Kit units, directly on frame).
+        duty = new DutyPanel(this);
+        frame.AddChild(dutyPlace);
+        dutyPlace.AddChild(duty.Root);
+        purse = new PursePanel(this);
+        frame.AddChild(purse.Root);
+        homes = new HomesSheet(this);
+        frame.AddChild(homes.Root);
+        wardrobe = new WardrobeSheet(this);
+        frame.AddChild(wardrobe.Root);
+        picture = new PicturePanel(this);
+        frame.AddChild(picture.Root);
         work = new WorkPanel(this);
-        over.AddChild(work.Ask);
-        over.AddChild(work.Root);
+        frame.AddChild(work.Ask);
+        frame.AddChild(work.Root);
         frame.AddChild(guide);
         frame.AddChild(town.ViewList);
         frame.AddChild(town.MoreList);
@@ -184,7 +191,8 @@ public partial class GameHud : CanvasLayer
         popups.Register(work.Root, (open) => work.Toggle(open));
         popups.Register(pages.Root, (open) => pages.Toggle(open));
         popups.Register(menus.People, (open) => menus.TogglePeople(open));
-        popups.Register(menus.Homes, (open) => menus.ToggleHomes(open));
+        popups.Register(homes.Root, (open) => homes.Toggle(open));
+        popups.Register(wardrobe.Root, (open) => wardrobe.Toggle(open));
         popups.Register(picture.Root, (open) => picture.Toggle(open));
         popups.Register(goals.Root, (open) => goals.Toggle(open));
         popups.Register(purse.Root, (open) => purse.Toggle(open));
@@ -288,6 +296,14 @@ public partial class GameHud : CanvasLayer
             list.Position = new Vector2(Mathf.Min(middle - list.Size.X / 2, size.X - 34 - list.Size.X), town.Position.Y - 14 - list.Size.Y).Round();
         }
         Week.Place(size, town.Position.Y - 14);
+        var leftBottom = (guide.Visible ? guide.Position.Y : who.Position.Y) - 14;
+        var rightBottom = town.Position.Y - 14;
+        duty.Place(size, leftBottom);
+        purse.Place(size, leftBottom);
+        homes.Place(size, rightBottom);
+        wardrobe.Place(size, rightBottom);
+        picture.Place(size, rightBottom);
+        work.Place(size, rightBottom);
         // (The evening's card has the corner over the menu while it is there.)
         aside.Place(new Vector2(size.X - 34, town.Position.Y - 14 - pages.RecapTaken * OldScale / AppliedScale));
         var wide = Mathf.Min(700, size.X - 68);
@@ -299,15 +315,11 @@ public partial class GameHud : CanvasLayer
         var room = panels.Size;
         LeftShelf = (size.Y - (guide.Visible ? guide.Position.Y : who.Position.Y)) * by;
         RightShelf = (size.Y - town.Position.Y) * by;
-        duty.Layout(room, LeftShelf);
         life.Layout(room, LeftShelf);
         goals.Layout(room, LeftShelf);
-        purse.Layout(room, LeftShelf);
         menus.Layout(room, RightShelf);
-        picture.Layout(room, RightShelf);
         pages.Layout(room, RightShelf);
         family.Layout(room, RightShelf);
-        work.Layout(room, RightShelf);
         // Beside the needs; where there is no room between the corners, over the guide line. More than a row of it folds that line.
         float from = who.Position.X + who.Size.X + 14, to = town.Position.X - 14;
         if (to - from > 190) card.Layout(from * by, to * by, (size.Y - 28) * by);
@@ -341,9 +353,9 @@ public partial class GameHud : CanvasLayer
         var by = AppliedScale / OldScale;
         foreach (var part in new Control[] { who, town, guide.Line, aside })
             if (part.IsVisibleInTree() && part.Size.X > 1) yield return new Rect2(part.GetGlobalRect().Position * by, part.GetGlobalRect().Size * by);
-        if (duty.Root.IsVisibleInTree()) yield return new Rect2(duty.Root.Position, duty.Root.Size);
+        if (duty.Root.IsVisibleInTree()) yield return new Rect2(duty.Root.GetGlobalRect().Position * by, duty.Root.GetGlobalRect().Size * by);
         if (family.Ask.Visible) yield return new Rect2(family.Ask.Position, family.Ask.Size);
-        if (work.Ask.Visible) yield return new Rect2(work.Ask.Position, work.Ask.Size);
+        if (work.Ask.Visible) yield return new Rect2(work.Ask.GetGlobalRect().Position * by, work.Ask.GetGlobalRect().Size * by);
         foreach (var p in popups.Open()) if (p != card.Root) yield return new Rect2(p.GetGlobalRect().Position * by, p.GetGlobalRect().Size * by);
     }
 
@@ -483,6 +495,8 @@ public partial class GameHud : CanvasLayer
         duty.Paint(s);
         life.Paint(s);
         menus.Refresh(s);
+        homes.Paint(s);
+        wardrobe.Paint(s);
         pages.Paint(s);
         card.Paint(s);
         talk.Paint(s);
@@ -509,6 +523,8 @@ public partial class GameHud : CanvasLayer
         {
             var at = click.Position / AppliedScale;
             menus.ClickedAt(at);
+            homes.ClickedAt(at);
+            wardrobe.ClickedAt(at);
             pages.ClickedAt(at);
             family.ClickedAt(at);
             work.ClickedAt(at);
@@ -548,7 +564,7 @@ public partial class GameHud : CanvasLayer
                 family.Toggle(!family.Root.Visible);
                 break;
             case "work":
-                work.Toggle(!work.Root.Visible);
+                work.Toggle(!work.IsOpen);
                 break;
             case "pause":
                 SetPace((state?.TimeScale ?? 0) <= 0 ? paceMemory : 0);

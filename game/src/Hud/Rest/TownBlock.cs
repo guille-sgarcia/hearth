@@ -68,15 +68,16 @@ public sealed partial class TownBlock : Control
 
         Work = MoreList.Add("briefcase", "Work", Kit.Undyed, () => hud.work.Toggle(true));
         Family = MoreList.Add("tree-structure", "Family", Kit.Undyed, () => hud.family.Toggle(true));
-        Homes = MoreList.Add("house-line", "Homes", Kit.Undyed, () => hud.menus.ToggleHomes(true));
+        Homes = MoreList.Add("house-line", "Homes", Kit.Undyed, () => hud.homes.Toggle(true));
         places = MoreList.Add("storefront", "Workplaces", Kit.Undyed, () => hud.duty.Toggle());
         places.Tip = "What each workplace needs today, and how you attend";
         Homes.Tip = "Play another household, move house or buy a plot";
         money = MoreList.Add("coins", "Track money", Kit.Undyed, () => hud.Post(new HudCommand.Money(hud.State?.MoneyMode == "tracked" ? "simple" : "tracked")));
         money.Tip = "Simple: one purse. Tracked: paid at the workplace";
-        MoreList.Add("t-shirt", "Make over", Kit.Undyed, () => hud.Post(new HudCommand.MakeOver(null))).Tip = "Change how they look";
-        Picture = MoreList.Add("palette", "Picture", Kit.Undyed, () => hud.picture.Toggle(true));
-        Picture.Tip = "Picture settings";
+        MoreList.Add("t-shirt", "Dress", Kit.Undyed, () => hud.wardrobe.Toggle(true)).Tip = "Change outfits or make over any household member";
+        MoreList.Add("palette", "Make over", Kit.Undyed, () => hud.Post(new HudCommand.MakeOver(null))).Tip = "Change how they look";
+        Picture = MoreList.Add("sun", "Picture", Kit.Undyed, () => hud.picture.Toggle(true));
+        Picture.Tip = "Picture and sound settings";
         MoreList.Add("gear-six", "Menu", Kit.Undyed, () => hud.Post(new HudCommand.Menu())).Tip = "Hold the day: save, load, settings, quit (Esc)";
         foreach (var list in new[] { ViewList, MoreList }) list.Chosen += () => Toggle(list, false);
 

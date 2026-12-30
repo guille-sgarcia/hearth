@@ -112,6 +112,8 @@ public sealed class SoundSettings
     public float Master { get; set; } = 0.8f;
     public float Music { get; set; } = 0.4f;
     public float Ambience { get; set; } = 0.6f;
+    public float Voice { get; set; } = 0.75f;
+    public float Activity { get; set; } = 0.65f;
     public float Effects { get; set; } = 0.7f;
     public float Interface { get; set; } = 0.5f;
 
@@ -131,6 +133,8 @@ public sealed class SoundSettings
             s.Master = Ok(s.Master, d.Master);
             s.Music = Ok(s.Music, d.Music);
             s.Ambience = Ok(s.Ambience, d.Ambience);
+            s.Voice = Ok(s.Voice, d.Voice);
+            s.Activity = Ok(s.Activity, d.Activity);
             s.Effects = Ok(s.Effects, d.Effects);
             s.Interface = Ok(s.Interface, d.Interface);
             return s;

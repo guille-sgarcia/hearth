@@ -1,16 +1,16 @@
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
+using Hearth.Hud.Cloth;
 using Control = Godot.Control;
-using static Hearth.Hud.HudParts;
 
 namespace Hearth.Hud;
 
 /// <summary>
-/// The workplace board (hud.ts paintDuty): what the place needs, who is there, and how you attend —
-/// follow the shift, step in, let them work alone, or watch — plus the shift's choices and Skip.
-/// ‹ and › page through the workplaces. It is there while the player is at a workplace, or once More asks for it. It folds to its head by itself when nothing there waits for the player:
-/// it stands open while the shift at their own place still wants doing, or once they open it.
+/// The workplace board (hud.ts paintDuty), built from The Thread's kit (<see cref="LinenSheet"/>):
+/// what the place needs, who is there, how you attend (Follow, Step in, Alone, Watch), shift choices,
+/// and Skip. Shows while at a workplace or opened from More -> Workplaces.
 /// </summary>
 public sealed class DutyPanel
 {
@@ -23,14 +23,17 @@ public sealed class DutyPanel
     };
 
     readonly GameHud hud;
-    public PanelContainer Root { get; }
+    public LinenSheet Root { get; }
     readonly Label title, demand, who, status;
     readonly HFlowContainer modes, choices;
-    readonly Button skip, fold;
+    readonly Dictionary<string, WovenLabel> modeButtons = new();
+    readonly WovenLabel skip;
+    readonly MiniButton fold;
     readonly VBoxContainer body;
-    /// <summary>What the player last chose, until the place next needs them.</summary>
+
     bool? opened;
     bool needed;
+    bool asked;
     string? pick;
     string here = "";
     string shown = "";
@@ -40,55 +43,66 @@ public sealed class DutyPanel
     public DutyPanel(GameHud hud)
     {
         this.hud = hud;
-        Root = Make<PanelContainer>("Card", "Duty");
-        Root.Visible = false;
-        var column = Column(8);
+        Root = new LinenSheet(24) { Name = "Duty", Visible = false };
+        var column = Kit.Column(10);
         Root.AddChild(column);
-        var nav = Row(6);
-        nav.AddChild(Nav("caret-left", -1, "Previous workplace"));
-        title = Text("CardTitle");
+
+        var nav = Kit.Row(6);
+        var prev = new MiniButton("caret-left", Kit.Ink) { Tip = "Previous workplace" };
+        prev.Pressed += () => Page(-1);
+        nav.AddChild(prev);
+
+        title = Kit.Words("", 22, 740, Kit.Ink);
         title.HorizontalAlignment = HorizontalAlignment.Center;
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         nav.AddChild(title);
-        nav.AddChild(Nav("caret-right", 1, "Next workplace"));
-        fold = IconButton("NavButton", "minus", () => { opened = !body!.Visible; if (opened == false) asked = false; if (last != null) Paint(last); hud.LayoutFixed(); }, "Fold or open the workplace");
-        fold.CustomMinimumSize = new Vector2(28, 28);
+
+        var next = new MiniButton("caret-right", Kit.Ink) { Tip = "Next workplace" };
+        next.Pressed += () => Page(1);
+        nav.AddChild(next);
+
+        fold = new MiniButton("minus", Kit.Ink) { Tip = "Fold or open the workplace" };
+        fold.Pressed += () =>
+        {
+            opened = !body!.Visible;
+            if (opened == false) asked = false;
+            if (last != null) Paint(last);
+            hud.LayoutFixed();
+        };
         nav.AddChild(fold);
         column.AddChild(nav);
-        body = Column(8);
+
+        body = Kit.Column(10);
         column.AddChild(body);
-        column = body;
-        demand = Text("BodyLabel", "", wrap: true);
-        who = Text("NoteLabel", "", wrap: true);
-        status = Text("NoteLabel", "", wrap: true);
-        column.AddChild(demand);
-        column.AddChild(who);
-        column.AddChild(status);
+
+        demand = Kit.Words("", 19, 600, Kit.Ink, wrap: true, most: 380);
+        who = Kit.Words("", 18, 540, Kit.Soft, wrap: true, most: 380);
+        status = Kit.Words("", 18, 560, Kit.Soft, wrap: true, most: 380);
+        body.AddChild(demand);
+        body.AddChild(who);
+        body.AddChild(status);
+
         modes = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        modes.AddThemeConstantOverride("h_separation", 6);
-        modes.AddThemeConstantOverride("v_separation", 6);
+        modes.AddThemeConstantOverride("h_separation", 8);
+        modes.AddThemeConstantOverride("v_separation", 8);
         foreach (var mode in Modes)
         {
             var id = mode.Id;
-            var button = Button("DutyButton", mode.Label, () => Order(new DutyOrder("attend", shown, Attendance: id)), mode.Hint, toggle: true);
-            button.SetMeta("mode", id);
-            modes.AddChild(button);
+            var btn = new WovenLabel(mode.Label, Kit.Undyed, 19, 640) { Name = mode.Label, High = 44, Pad = 14, Tip = mode.Hint };
+            btn.Pressed += () => Order(new DutyOrder("attend", shown, Attendance: id));
+            modeButtons[id] = btn;
+            modes.AddChild(btn);
         }
-        column.AddChild(modes);
-        choices = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        choices.AddThemeConstantOverride("h_separation", 6);
-        choices.AddThemeConstantOverride("v_separation", 6);
-        column.AddChild(choices);
-        skip = Button("DutyButton", "Skip", () => Order(new DutyOrder("skip", shown)));
-        skip.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
-        column.AddChild(skip);
-    }
+        body.AddChild(modes);
 
-    Button Nav(string glyph, int step, string tip)
-    {
-        var button = IconButton("NavButton", glyph, () => Page(step), tip);
-        button.CustomMinimumSize = new Vector2(28, 28);
-        return button;
+        choices = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        choices.AddThemeConstantOverride("h_separation", 8);
+        choices.AddThemeConstantOverride("v_separation", 8);
+        body.AddChild(choices);
+
+        skip = new WovenLabel("Skip", Kit.Undyed, 19, 640) { High = 44, Pad = 16, SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
+        skip.Pressed += () => Order(new DutyOrder("skip", shown));
+        body.AddChild(skip);
     }
 
     void Order(DutyOrder order)
@@ -108,7 +122,6 @@ public sealed class DutyPanel
         Paint(last);
     }
 
-    /// <summary>hud.ts shownDutyId: the place you work or stand in, the one you paged to, or the first.</summary>
     string? ShownId(HudState s)
     {
         if (s.DutyHere != here)
@@ -119,9 +132,6 @@ public sealed class DutyPanel
         if (pick != null && s.Duties.Any((d) => d.WorkplaceId == pick)) return pick;
         return here.Length > 0 ? here : s.Duties.FirstOrDefault()?.WorkplaceId;
     }
-
-    /// <summary>Asked for from More, wherever the player is.</summary>
-    bool asked;
 
     public void Toggle()
     {
@@ -141,13 +151,12 @@ public sealed class DutyPanel
         {
             stamp = "";
             shown = "";
-            Show(Root, false);
+            Kit.Show(Root, false);
             return;
         }
         var next = string.Join("|", view.WorkplaceId, view.Demand, view.Attendance, view.RoutineDone, view.Choice ?? "", view.Running, view.Open,
             string.Join(",", view.Faces.Select((f) => f.Name)), view.Laid ?? "", string.Join(",", view.Choices.Select((c) => c.Id)));
         shown = view.WorkplaceId;
-        // (There and only looking on: how to join in is on the card, whether or not the morning's round is done.)
         var need = view.WorkplaceId == s.DutyHere && view.Open && (!view.RoutineDone || view.Attendance == "watch");
         if (need && !needed) opened = null;
         needed = need;
@@ -155,11 +164,12 @@ public sealed class DutyPanel
         if (open != body.Visible || stamp == "")
         {
             body.Visible = open;
-            fold.With(open ? "minus" : "plus");
+            fold.Icon = open ? "minus" : "plus";
         }
-        if (!Root.Visible) Show(Root, true, new Vector2(0, Root.Size.Y));
+        if (!Kit.Shown(Root)) Kit.Show(Root, true);
         if (next == stamp) return;
         stamp = next;
+
         title.Text = view.Name;
         demand.Text = view.Demand;
         who.Text = string.Join(" · ", view.Faces.Select((f) => $"{f.Name}, {f.Role}"));
@@ -172,28 +182,27 @@ public sealed class DutyPanel
             _ => "you are on the shift",
         };
         status.Text = string.Join(" · ", view.Open ? "Open" : "Closed", stance, view.RoutineDone ? $"{view.Routine} is done" : view.Routine);
-        foreach (var button in modes.GetChildren().OfType<Button>())
-        {
-            button.SetPressedNoSignal(button.GetMeta("mode").AsString() == view.Attendance);
-        }
-        Clear(choices);
+        foreach (var (modeId, btn) in modeButtons) btn.On = modeId == view.Attendance;
+
+        HudParts.Clear(choices);
         foreach (var choice in view.Choices)
         {
             var choiceId = choice.Id;
-            var button = Button("DutyButton", choice.Label, () => Order(new DutyOrder("choose", shown, ChoiceId: choiceId)), toggle: true);
-            button.SetPressedNoSignal(view.Choice == choice.Id);
-            choices.AddChild(button);
+            var btn = new WovenLabel(choice.Label, Kit.Undyed, 19, 640) { Name = choice.Label, High = 44, Pad = 14, On = view.Choice == choice.Id };
+            btn.Pressed += () => Order(new DutyOrder("choose", shown, ChoiceId: choiceId));
+            choices.AddChild(btn);
         }
         choices.Visible = view.Choices.Count > 0;
         skip.Visible = !view.RoutineDone;
         skip.Text = $"Skip {view.Routine.ToLowerInvariant()}";
+        Callable.From(hud.LayoutFixed).CallDeferred();
     }
 
-    public void Layout(Vector2 size, float shelf)
+    public void Place(Vector2 frame, float bottom)
     {
-        var width = Mathf.Min(body.Visible ? 340 : 230, size.X - 32);
+        var width = Mathf.Min(body.Visible ? 430 : 300, frame.X - 68);
         Root.Size = new Vector2(width, 0);
         Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(16, size.Y - shelf - 12 - Root.Size.Y);
+        Root.Position = new Vector2(34, bottom - Root.Size.Y).Round();
     }
 }
