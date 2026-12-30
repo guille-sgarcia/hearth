@@ -225,6 +225,7 @@ public sealed class ActionCard
             Root.MoveChild(thread, 0);
             threads.Add((thread, end, sheet));
         }
+        Control? focus = null;
         if (fan)
         {
             for (int i = 0; i < actions.Count; i++)
@@ -253,7 +254,12 @@ public sealed class ActionCard
                 head.Add(Kit.Words($"What {s.Name.Split(' ')[0]} remembers", 18, 620, Kit.Soft, most: 245));
                 head.Pressed += () => { about = !about; Draw(); };
                 rows.AddChild(head);
-                if (about) rows.AddChild(About(c, ""));
+                if (about)
+                {
+                    var details = About(c, "");
+                    rows.AddChild(details);
+                    focus = details;
+                }
             }
             HBoxContainer? pair = null;
             for (int i = 0; i < actions.Count; i++)
@@ -283,7 +289,20 @@ public sealed class ActionCard
                 var pos = CardPlace.Nearest(trial, keeps, bounds);
                 if (!keeps.Any(k => k.Intersects(new Rect2(pos, trial.Size)))) break;
             }
-            paper.AddChild(rows.GetCombinedMinimumSize().Y > limit ? Fields.Scroll(rows, limit) : rows);
+            if (natural > limit)
+            {
+                var scroll = Fields.Scroll(rows, limit);
+                paper.AddChild(scroll);
+                if (refused && no.Count > 0)
+                {
+                    var first = actions[fold + 1];
+                    Callable.From(() =>
+                    {
+                        if (GodotObject.IsInstanceValid(scroll) && scroll.IsInsideTree()) scroll.EnsureControlVisible(first);
+                    }).CallDeferred();
+                }
+            }
+            else paper.AddChild(rows);
             Put(paper, new Vector2(right ? frame.X - sheetWidth - 38 : 38, Math.Max(36, origin.Y - 184)));
             Tie(new Vector2(paper.Position.X > origin.X ? paper.Position.X : paper.GetRect().End.X, paper.Position.Y + 76), true, false);
         }
@@ -298,7 +317,8 @@ public sealed class ActionCard
                 if (i + 1 < enabled.Length) enabled[i].FocusNeighborBottom = enabled[i].GetPathTo(enabled[i + 1]);
             }
         }
-        Nav.Into(enabled.FirstOrDefault(), Root);
+        if (refused && no.Count > 0) focus = actions[fold + 1];
+        Nav.Into(focus, enabled.FirstOrDefault(), Root);
     }
 
     Control About(HudCard c, string relation)

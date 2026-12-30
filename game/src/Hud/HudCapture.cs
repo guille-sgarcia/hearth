@@ -197,9 +197,14 @@ public static class HudCapture
             var memory = m.Source == "memory" ? player.Memory.FirstOrDefault(a => (a.Id ?? a.Text) == m.Id) : null;
             return new HudCause(Moods.Line(m), m.Value, m.Source)
             {
-                Memory = memory == null ? "" : $"Day {memory.Day} · {memory.Text}" + (memory.Heard is { } from ? $" · Heard from {world.Agents.FirstOrDefault(a => a.Id == from)?.Name ?? from}" : ""),
+                Memory = memory == null ? "" : $"Day {memory.Day} · {Time.FormatClock(memory.Minute)} · {memory.Text}",
+                Evidence = memory?.Id is { } id ? ReactionHistory.Explain(world, new ReactionRecord
+                {
+                    ActorId = player.Id, TargetId = memory.About ?? "", Causes = [id],
+                }).Causes.FirstOrDefault() : null,
             };
         }
+        var causes = life.Shown.Where(m => Math.Abs(m.Value) >= 1).OrderByDescending(m => Math.Abs(m.Value)).Take(12).Select(Cause).ToList();
         return new HudLife
         {
             Emotion = name,
@@ -207,8 +212,8 @@ public static class HudCapture
             EmotionLabel = EmotionLabel(name),
             Strength = feeling?.Strength ?? 0,
             Mood = Math.Round(life.Mood),
-            Causes = life.Shown.Where((m) => Math.Abs(m.Value) >= 1).Take(4).Select(Cause).ToList(),
-            AllCauses = life.Shown.Where((m) => Math.Abs(m.Value) >= 1).Take(12).Select(Cause).ToList(),
+            Causes = causes.Take(4).ToList(),
+            AllCauses = causes,
             Wants = life.Wants.Select((w) => new HudWant(w.Id, w.Label, w.Pinned)).ToList(),
             Fears = life.Fears.Select(Life.FearLabel).ToList(),
             Stage = LifeStages.Label(LifeStages.StageOf(player)),

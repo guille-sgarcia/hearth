@@ -27,6 +27,7 @@ public sealed record HudBond(string AgentId, string FirstName, string Word, stri
 public sealed record HudCause(string Label, double Value, string Source)
 {
     public string Memory { get; init; } = "";
+    public MemoryLink? Evidence { get; init; }
 }
 
 /// <summary>A want of the played person; a pinned one is kept and counts double when met.</summary>

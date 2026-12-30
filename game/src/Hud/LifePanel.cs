@@ -12,6 +12,9 @@ public sealed class LifePanel(GameHud hud)
     string page = "", stamp = "";
     HudCause? why;
 
+    /// <summary>The journal can take over the memory path when its full Why view is installed.</summary>
+    public Action<Hearth.Core.Sim.MemoryLink>? Trace { get; set; }
+
     public void Toggle(bool on)
     {
         if (on)
@@ -85,6 +88,13 @@ public sealed class LifePanel(GameHud hud)
                 break;
             case "Why":
                 Line(why!.Memory);
+                for (var link = why.Evidence; link != null; link = link.From)
+                {
+                    if (link.Heard is { } teller)
+                        Line(s.PersonNames.TryGetValue(teller, out var name) ? $"Heard from {name}" : "Heard from someone who has left the lane");
+                    if (link.From is { Text: { } text }) Line(text);
+                    if (link.Journal is { } entry && entry.Text != link.Text) Line(entry.Text);
+                }
                 rows.AddChild(Button("Open journal", "book-open-text", () => hud.pages.Toggle(true, s.AgentId)));
                 break;
             default:
@@ -105,7 +115,11 @@ public sealed class LifePanel(GameHud hud)
                     label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                     row.AddChild(label);
                     if (cause.Memory.Length > 0)
-                        row.AddChild(Button("Why", "arrow-u-up-left", () => { why = cause; Open("Why"); }, Kit.Why));
+                        row.AddChild(Button("Why", "arrow-u-up-left", () =>
+                        {
+                            if (cause.Evidence != null && Trace != null) Trace(cause.Evidence);
+                            else { why = cause; Open("Why"); }
+                        }, Kit.Why));
                     rows.AddChild(row);
                 }
                 if (page == "" && causes.Count > 6) rows.AddChild(Button($"{causes.Count - 6} more", "caret-down", () => Open("Mood")));
