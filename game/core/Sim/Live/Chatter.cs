@@ -393,7 +393,7 @@ public static class Chatter
     public static void Leave(World world, Agent person)
     {
         if (person.Life != null) person.Life.Leaving = null;
-        if (SocialModel.GroupOf(world, person.Id) == null) return;
+        if (SocialModel.GroupOf(world, person.Id) == null && Channels.LiveTalk(person) == null) return;
         Actions.LeaveTalk(world, person);
         person.SocialCooldown = Math.Max(person.SocialCooldown, 10);
         person.ThinkAt = Life.Now(world);

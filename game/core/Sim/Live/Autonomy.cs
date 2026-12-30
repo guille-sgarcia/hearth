@@ -284,7 +284,8 @@ public static class Autonomy
             var reason = urge ?? (feeling!.Name == "angry" ? "Too angry to talk" : "Needs to be alone");
             if (talk != null || group != null)
             {
-                if (agent.Life.Leaving != null) continue;
+                // A dissolved group has no next beat to release a polite speaker.
+                if (agent.Life.Leaving != null && group != null) continue;
                 if (Polite(agent) && group?.Chat != null)
                 {
                     agent.Life.Leaving = reason;

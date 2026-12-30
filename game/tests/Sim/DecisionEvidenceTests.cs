@@ -309,4 +309,31 @@ public class DecisionEvidenceTests
         Assert.StartsWith("Saw: ", owner.Memory.Last().Text);
         Assert.Equal("Jonah told me Nia called Adele a bore.", Reactions.Retell(w, owner, owner.Memory.Last()));
     }
+
+    [Fact]
+    public void DepartedSpeakerCannotSpeakInTwoGroups()
+    {
+        var w = ReactionTests.Calm();
+        var talk = SocialModel.FormGroup(w, new() { "maren", "adele", "hugo" }, "stand", "chat", "maren", "adele", 12);
+        talk.Chat = new ChatState { SpeakerId = "maren", Topic = "weather", Line = "Rain again.", Beats = 2 };
+        SocialModel.DropMember(w, "maren");
+        SocialModel.FormGroup(w, new() { "maren", "tess" }, "stand", "chat", "tess", "maren", 5);
+        Assert.Empty(talk.Chat.Topic);
+        Assert.Equal(2, talk.Chat.Beats);
+    }
+
+    [Fact]
+    public void UrgentHungerCanEndATalkWhoseGroupHasDissolved()
+    {
+        var w = ReactionTests.Calm();
+        var p = P(w, "maren");
+        p.Channels = null;
+        p.Action = new() { Type = "talk", PartnerId = "soren", Remaining = 90 };
+        p.Life!.Leaving = "Talked out";
+        p.Needs.Hunger = 9;
+        Autonomy.Interrupts(w);
+        Assert.Null(Channels.LiveTalk(p));
+        Assert.Null(p.Life.Leaving);
+        Assert.Equal(Life.Now(w), p.ThinkAt);
+    }
 }

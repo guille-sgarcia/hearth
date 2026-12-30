@@ -522,6 +522,10 @@ public static class SocialModel
         var group = GroupOf(world, id);
         if (group == null) return;
         group.MemberIds = group.MemberIds.FindAll((member) => member != id);
+        // The remaining people keep the next beat and the conversation history.
+        // The last speaker may already be starting a different conversation.
+        if (group.Chat is { } chat && chat.SpeakerId == id)
+            chat.Topic = chat.Line = "";
         if (group.LeadId == id) group.LeadId = group.MemberIds.Count > 0 ? group.MemberIds[0] : null;
         if (group.MemberIds.Count < 2)
         {
