@@ -1,17 +1,18 @@
 # Hearth furniture trials
 
-These twelve models are original work in art/fittings. The reference screenshot guided the size and variety of details. No parts or textures were taken from it. Run from the repository root with Python 3, then sync and import as usual.
+These thirteen models are original work in art/fittings. The reference screenshot guided the size and variety of details. No parts or textures were taken from it. Run from the repository root with Python 3, then sync and import as usual.
 
 ```sh
 python3 -B art/fittings/build.py
 python3 -B art/fittings/kitchen.py
 python3 -B art/fittings/bath.py
+python3 -B art/fittings/study.py
 python3 -B art/fittings/check.py --all
 node scripts/home-inventory.mjs > docs/swarm/HOME-INVENTORY.md
 bash game/tools/sync-models.sh
 ```
 
-The Python sources supersede the original Blender exports for these twelve paths only. Run this generator last if rebuilding the older library. The catalog double bed is separate from the single beds baked into cinder-lane.glb. The three Ash bookcases share a model. The bedroom instance is scaled to 70 percent.
+The Python sources supersede the original Blender exports for these thirteen paths only. Run this generator last if rebuilding the older library. The catalog double bed is separate from the single beds baked into cinder-lane.glb. The three Ash bookcases share a model. The bedroom instance is scaled to 70 percent.
 
 ## Work from the silhouette inward
 
@@ -57,3 +58,13 @@ Toilet | 3,348 | 3
 Tub | 4,052 | 3
 
 Use bath.py for the tub after any legacy Blender export. Of 81 vertical probes inside the central 80% of the footprint, the old tub missed 28 and the old shower missed 49. Both now cover all 81. Inspect the inside corners and the join under the taps by eye too.
+
+## Study and room props
+
+The freestanding study/bookshelf is 0.98 × 1.82 × 0.37 m, with shelves at 0.509, 0.939 and 1.369 m. Its case uses walnut by default. The wood and paint finishes only change the case. The flat books have separate cover boards, spines and page blocks. Keep the top ten rows of the 128 × 128 cloth atlas free for the blank cloth and ruled paper samples. The other rows have eight 16-pixel-wide strips. Count 5,386 triangles, one mesh, three materials and 85.3 KiB of RGBA8 with mipmaps. The old file had 28,580 triangles, 627 mesh nodes and 21 materials.
+
+The one-time static merge in art/fittings/join.py consumes the original room set at 36eec74f. The source for the rebuilt study case is separate. For a clean reproduction, start with the 72 input files in study, dining and decor from that revision, then run the merge with the current script. Check the [census](MODEL-COSTS.md) for per-file costs. A change to an original rig needs a fresh review of named pivots before the merge.
+
+## Built-in trim
+
+HouseholdView.Joinery creates the rails, reveals and catches in the existing sash frame and adds hardware to the swinging leaf. The fixed casing belongs to the head above it. Curtain panels share a single fabric mesh on each window. Their closed edges are 8 mm thick, increasing to 14 mm at the hem. The four rings per panel, brackets and turned finials share the original rod mesh. Keep both originals in the wall cutaway group. Stair treads retain the walking height and round down from that height into the nosing. These additions are generated on the existing scene nodes and have no separate GLB.
