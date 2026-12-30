@@ -87,7 +87,8 @@ public static class LiveOffers
     };
 
     /// <summary>Every extra offer there is, whoever may see it.</summary>
-    public static IEnumerable<(string Fixture, ObjectOffer Offer)> EveryOffer => EXTRAS.Select((extra) => (extra.Fixture, extra.Offer)).Concat(Crafts.EveryOffer);
+    public static IEnumerable<(string Fixture, ObjectOffer Offer)> EveryOffer => EXTRAS.Select((extra) => (extra.Fixture, extra.Offer))
+        .Concat(Crafts.EveryOffer).Concat(Disposition.All.Select(d => (d.Fixture, d.Offer)));
 
     /// <summary>The extra offers this person sees on this piece now (none without a life).</summary>
     public static List<ObjectOffer> For(World world, Agent agent, SimObject obj)
@@ -103,6 +104,7 @@ public static class LiveOffers
             list.Add(offer);
         }
         Crafts.For(world, agent, obj, list);
+        foreach (var d in Disposition.Of(agent)) if (d.Fixture == fixture) list.Add(d.Offer);
         return list;
     }
 
@@ -134,6 +136,7 @@ public static class LiveOffers
     {
         if (world.LifeOff || agent.Life == null) return;
         Crafts.Finished(world, agent, clip, obj, label);
+        Disposition.Finished(world, agent, label);
         var offer = ByLabel(label);
         var id = offer?.Id;
         if (clip == "cook") Cooked(world, agent, obj, id ?? "cook");
@@ -349,6 +352,7 @@ public static class LiveOffers
     {
         if (world.LifeOff || agent.Life == null) return;
         Crafts.Offer(world, agent, consider);
+        Disposition.Consider(world, agent, consider);
         var feeling = Feeling(agent);
         var home = world.Households.FirstOrDefault((h) => h.Id == agent.HouseholdId);
         var family = home != null && home.MemberIds.Count >= 2;

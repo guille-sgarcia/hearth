@@ -40,6 +40,7 @@ public static class LifeSave
             return;
         }
         life.Years = Finite(life.Years, Math.Floor(Aging.YearsOf(agent)));
+        life.Traits = life.Traits == null ? Disposition.Classic(agent.Id) : Disposition.Clean(life.Traits);
         life.Stage = LifeStages.ALL.Contains(life.Stage) ? life.Stage : LifeStages.Of(Aging.YearsOf(agent));
         life.Moodlets = (life.Moodlets ?? new()).Where((m) => m != null && !string.IsNullOrEmpty(m.Id) && double.IsFinite(m.Value) && double.IsFinite(m.Until))
             .Select((m) => { m.Value = Math.Max(-30, Math.Min(30, m.Value)); m.Label ??= ""; m.Emotion ??= "content"; m.Source ??= "event"; return m; }).ToList();

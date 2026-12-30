@@ -6,10 +6,13 @@ namespace Hearth.Core.Tests.Sim;
 
 public class FreeWillTests
 {
-    [Fact]
-    public void LeftAloneForAWeekKeepsNeedsUpAndGetsPaid()
+    [Theory]
+    [InlineData(7)]
+    [InlineData(42)]
+    [InlineData(1)]
+    public void LeftAloneForAWeekKeepsNeedsUpAndGetsPaid(int seed)
     {
-        var w = Worlds.CreateLane(7);
+        var w = Worlds.CreateLane(seed);
         Life.Ensure(w);
         var a = w.Agents.Single(p => p.Role == "player");
         Assert.Equal("simple", Needs.NeedSetOf(a));
@@ -36,6 +39,7 @@ public class FreeWillTests
         var w = Worlds.CreateLane();
         var a = w.Agents.Single(p => p.Role == "player");
         Autonomy.Set(w, a, "off");
+        a.SocialCooldown = 100; // No interruptions from an approaching neighbour during the grace period.
         a.Needs.Hunger = 15;
         SimLoop.Simulate(w, 40);
         Assert.Null(a.Action);

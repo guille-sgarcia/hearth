@@ -160,6 +160,8 @@ public static class Autonomy
     /// <summary>"Eat", "Talk to Jonah": what was chosen, said short.</summary>
     public static string What(World world, Intent intent)
     {
+        if (intent.OfferId?.StartsWith("trait:", StringComparison.Ordinal) == true &&
+            Disposition.All.FirstOrDefault(d => d.Id == intent.OfferId[6..]) is { } activity) return activity.Activity;
         var obj = intent.ObjectId != null ? world.Objects.FirstOrDefault((o) => o.Id == intent.ObjectId) : null;
         return intent.Type switch
         {
@@ -188,10 +190,14 @@ public static class Autonomy
     /// </summary>
     public static string Explain(World world, Agent agent, Intent intent, double need, double trait, double emotion, double goal, double life, double other)
     {
+        var named = Disposition.Of(agent).Where(d => d.Bias(intent) > 0).Select(d => d.Name).ToList();
+        var memory = intent.Type == "seek" ? agent.Memory.Where(m => m.About == intent.PartnerId && m.Slant > 0)
+            .OrderByDescending(m => m.Weight * m.Slant).FirstOrDefault() : null;
+        if (memory != null) named.Add(memory.Text);
         var parts = new List<WhyPart>
         {
-            new(NeedWhy(world, agent, intent), need),
-            new(TraitWhy(intent.Type), trait),
+            new(intent.OfferId?.StartsWith("trait:", StringComparison.Ordinal) == true ? What(world, intent) : NeedWhy(world, agent, intent), need),
+            new(TraitWhy(intent.Type), named.Count == 0 ? trait : 0),
             new($"Feeling {agent.Emotion?.Name ?? "content"}", emotion),
             new("A goal", goal),
             new(LifeWhy(agent, intent), life),
@@ -199,7 +205,7 @@ public static class Autonomy
         };
         var top = parts.Where((p) => p.Points > 0.5).OrderByDescending((p) => p.Points).Take(2).Select((p) => p.Label).ToList();
         if (top.Count == 0) top.Add(NeedWhy(world, agent, intent));
-        return string.Join(" · ", top.Distinct());
+        return string.Join(" · ", named.Concat(top.Take(Math.Max(1, 2 - named.Count))).Distinct());
     }
 
     static string LifeWhy(Agent agent, Intent intent)

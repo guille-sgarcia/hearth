@@ -68,6 +68,7 @@ public sealed class AgentLife : JsObject
     // Live mode (core/Sim/Live). All optional: null on old saves and until first set.
     /// <summary>How much a person does on their own: "full" (null), "low" (only pressing needs) or "off".</summary>
     public string? Autonomy { get; set; }
+    public List<string>? Traits { get; set; }
     /// <summary>The current activity (including its walk and followups) belongs to free will, not a player order.</summary>
     public bool? SelfDirected { get; set; }
     public double? IdleSince { get; set; }

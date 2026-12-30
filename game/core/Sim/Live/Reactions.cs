@@ -365,6 +365,7 @@ public static class Reactions
                 var starters = SocialModel.Feelings(world, me.Id, a.Id).Friendship;
                 var slant = theirs >= 50 && theirs > starters + 8 ? -0.55 : starters >= 50 ? -0.2 : -0.4;
                 Keep(world, me, row ? "saw_row" : "saw_breakup", text, a, b, slant, 46);
+                Disposition.SawRow(world, me, a);
                 if (slant <= -0.5) SocialModel.Nudge(world, me.Id, a.Id, ("friendship", -2), ("trust", -3), ("resentment", 4));
                 Gesture(world, me, "stare", a);
                 Journal.Saw(world, me, row ? "row" : "breakup", a.Id, b.Id);

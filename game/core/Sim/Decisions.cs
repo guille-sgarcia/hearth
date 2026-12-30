@@ -230,6 +230,7 @@ public static class Decisions
             return extra;
         }
         var options = new List<ScoredIntent>();
+        var dispositions = world.LifeOff ? Array.Empty<Disposition>() : Disposition.Of(agent).ToArray();
 
         Calendar.MorningLean? lean = Calendar.MorningWindow(world.Clock.Minute) ? Calendar.MorningLeanOf(world.Seed, world.Clock.Day, agent.Id) : null;
         // Live mode keeps the parts of each score, so the HUD can say why a choice was made.
@@ -237,6 +238,7 @@ public static class Decisions
         double Adjust(double score, Intent intent)
         {
             var trait = PersonalityBias(agent, intent.Type, night);
+            foreach (var d in dispositions) trait += d.Bias(intent);
             var feel = EmotionBias(emotion, intent.Type);
             var goal = Goals.GoalBias(agent, intent.Type);
             var total = score + trait + feel;
@@ -431,6 +433,7 @@ public static class Decisions
 
         Happenings.Offer(world, agent, plan, Consider);
         Rhythm.Offer(world, agent, plan, Consider);
+        if (played && Rhythm.On(world)) Makeshift.Offer(world, agent, Consider);
         LiveOffers.Offer(world, agent, plan, Consider);
         if (Family.On(world))
         {

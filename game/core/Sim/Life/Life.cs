@@ -92,6 +92,7 @@ public static partial class Life
         {
             Years = Math.Floor(years),
             Stage = LifeStages.Of(years),
+            Traits = Disposition.Classic(agent.Id),
             Fears = ChooseFears(world, agent),
             WantAt = Now(world) + Hash(world, agent.Id, "want") * 20,
             Step = JobStep(world, agent.Id),
