@@ -12,7 +12,9 @@ public sealed class WindowGlass
 {
     const string Code = @"
 shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_burley, specular_schlick_ggx;
+// Omit direct lamp discs on the panes. Sky and probe reflections still
+// use the smooth glass's SPECULAR and ROUGHNESS below.
+render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_burley, specular_disabled;
 uniform float glow = 0.0;
 uniform float wet = 0.0;
 // The house standing open to the eye (x, z, far x, far z; x > far x for none): its panes are seen from in the room.

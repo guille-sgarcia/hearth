@@ -31,6 +31,7 @@ uniform float grey = 0.0;
 uniform vec3 pal_skin = vec3(0.6, 0.4, 0.3);
 uniform vec3 pal_socket = vec3(0.2, 0.1, 0.06);
 uniform vec3 pal_lip = vec3(0.5, 0.15, 0.15);
+uniform float deep_skin = 0.0;
 // The face's painting: its tone (a multiplier, halved; A how oily), hair and lines about the eyes, and makeup laid over.
 uniform bool face_on = false;
 uniform bool face_has_over = false;

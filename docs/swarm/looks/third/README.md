@@ -1,5 +1,24 @@
 # Ash, after review
 
+[Lamp and shower samples](tones-lamp.jpg) · [Ash and Birch windows](windows.jpg) · [Rain at two distances](near-rain.jpg)
+
+The 6.2 m dark cheek measured **1.79:1 under the lamp and 1.91:1 in the shower**. A fresh `bb396ae4` baseline gave 1.57 and 1.82. The lamp box remained centred at (629,371): cheek luminance rose from .1595 to .1874 while the floor stayed at .0834 → .0828. The rain box followed the moving head from (639,382) to (630,382). Only the face's existing reflection of local lights was strengthened. The rain and dusk differences include live poses and weather; there is no new sky fill or skin colour.
+
+The white disc was a direct specular highlight on the shared window pane. Changing only that shader's direct specular mode removed it. Godot still uses the original roughness and specular value for sky and probe reflections. This also removes direct sun glints on the panes. Lamps, shadows, glass transparency and window glow are unchanged.
+
+| Window | Pixels with all channels ≥ 250, before → after |
+| --- | ---: |
+| Ash 12:00 | 1,592 → 0 |
+| Ash 19:00 | 1,607 → 0 |
+| Ash 21:00 | 1,608 → 0 |
+| Birch 21:00 | 182 → 0 |
+
+Window samples exclude the lampshade: Ash (671,255–792,460), Birch (690,145–760,230). Use `--bench-stops=pane-noon,pane-dusk,pane-night,pane-birch,ash-overhead-rain` with the Medium settings below. The rain check uses classic Ash from the furnished reference camera. Streaks stop growing in apparent size on approach, fade to half opacity at 2 m and vanish at 1.5 m. Rain is live, so the pictures show the effect, not matched drops.
+
+Pixel cost versus `a10f10f2`: the walls changed constants only. The face multiply-add and multiply replace a larger palette dot and smoothstep now calculated once per material. Rain fades in the vertex shader and glass drops the direct highlight. No new texture samples, lights, draws or passes. This is a source comparison, not a new timing run.
+
+## Cream plaster at `094a4221`
+
 [Furnished Ash beside the references](furnished.jpg) · [Cream plaster and the kitchen](plaster.jpg)
 
 `094a4221` changes three reflected-light colours, bare plaster and white enamel. No change to the lights, draw calls, passes, floor materials or people. The furnished pictures use a **temporary** merge with `swarm/furnish` at `95ff288f`. Ash now has Mist paint, curtains, parquet, checks and a relocated fridge. The cool paint is intentional; it takes the same light as cream plaster without inheriting its colour. The evening wall is less golden than the reference, especially by the kitchen windows.

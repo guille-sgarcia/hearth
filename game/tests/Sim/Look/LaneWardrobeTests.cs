@@ -66,8 +66,41 @@ public class LaneWardrobeTests
         Assert.DoesNotContain(lane.Agents.Where(a => a != child), a => a.Appearance.Top == child.Appearance.Top);
     }
 
-    [Fact]
-    public void WarmingUpAndTheEverydayButtonBothResumeCasualRotation()
+    [Theory]
+    [InlineData("everyday", false)]
+    [InlineData("formal", false)]
+    [InlineData("everyday", true)]
+    [InlineData("formal", true)]
+    public void WakingInTheColdKeepsAnOutfitChosenWhileAsleep(string occasion, bool cancel)
+    {
+        var lane = Worlds.CreateLane(7);
+        var mira = lane.Agents[0];
+        lane.Clock.Day = Enumerable.Range(2, 100).First(d => Seasons.TemperatureAt(7, d, lane.Clock.Minute) < 8);
+        mira.Action = new() { Type = "use", ObjectId = "ash-bed", Verb = "sleep", Remaining = 1 };
+        Assert.True(Dress.Redress(lane, mira));
+        Assert.Equal("sleep", mira.Wearing.Occasion);
+        var outfit = mira.Look.Outfits[occasion][0].Id;
+        Assert.True(Dress.ChangeInto(lane, mira, occasion, "player", outfit));
+        var lockedUntil = mira.DressLock;
+
+        if (cancel) Actions.CancelAction(lane, mira);
+        else
+        {
+            Actions.ProgressAction(lane, mira, 0.1, 5);
+            for (int i = 0; i < 100 && mira.Action != null; i++) Actions.ProgressAction(lane, mira, 0.1, 0);
+        }
+
+        Assert.Null(mira.Action);
+        Assert.True(Dress.DressLocked(lane, mira));
+        Assert.Equal(lockedUntil, mira.DressLock);
+        Assert.Equal(occasion, mira.Wearing.Occasion);
+        Assert.Equal(outfit, mira.Wearing.Outfit);
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(0.99)]
+    public void WarmingUpAndTheEverydayButtonBothResumeCasualRotation(double roll)
     {
         var lane = Worlds.CreateLane(7);
         var mira = lane.Agents[0];
@@ -76,21 +109,24 @@ public class LaneWardrobeTests
         var extra = JsJson.Clone(days[0]);
         extra.Id = "second";
         days.Insert(1, extra);
+        // Record an actual casual selection before the coat goes on.
+        Dress.ChangeInto(lane, mira, "sleep", "sleep");
+        Assert.True(Dress.ChangeInto(lane, mira, "everyday", "wake", days[0].Id));
         lane.Clock.Day = Enumerable.Range(2, 100).First(d => Seasons.TemperatureAt(7, d, lane.Clock.Minute) < 8);
         var cold = lane.Clock.Day;
         Assert.True(Dress.Redress(lane, mira));
         Assert.Equal(PlayWardrobe.Cold, mira.Wearing.Outfit);
         Assert.Equal("skinny", mira.Appearance.Get("bottomCut"));
         lane.Clock.Day = Enumerable.Range(2, 100).First(d => Seasons.TemperatureAt(7, d, lane.Clock.Minute) >= 8);
-        Assert.True(Dress.Redress(lane, mira, () => 0.99));
+        Assert.True(Dress.Redress(lane, mira, () => roll));
         Assert.Equal("second", mira.Wearing.Outfit);
         // With cold last in the list, this roll would select it on a warm morning without the filter.
         Dress.ChangeInto(lane, mira, "sleep", "sleep");
-        Assert.True(Dress.ChangeInto(lane, mira, "everyday", "wake", next: () => 0.99));
+        Assert.True(Dress.ChangeInto(lane, mira, "everyday", "wake", next: () => roll));
         Assert.Equal(days[0].Id, mira.Wearing.Outfit);
         lane.Clock.Day = cold;
         Assert.True(Dress.Redress(lane, mira));
-        Assert.True(Dress.ChangeInto(lane, mira, "everyday", "player", next: () => 0.99));
+        Assert.True(Dress.ChangeInto(lane, mira, "everyday", "player", next: () => roll));
         Assert.Equal("second", mira.Wearing.Outfit);
         Assert.True(Dress.DressLocked(lane, mira));
         Assert.False(Dress.Redress(lane, mira));
@@ -149,6 +185,20 @@ public class LaneWardrobeTests
         Assert.NotEqual(first.Appearance.Hair, other.Hair);
         Assert.NotEqual((first.Appearance.TopStyle, first.Appearance.BottomStyle), (other.TopStyle, other.BottomStyle));
         Assert.Empty(LookValidate.ValidateLook(twin, LookData.CATALOGUE).Issues);
+    }
+
+    [Fact]
+    public void ReplacingClashingJeansWithTrousersKeepsTheChosenCut()
+    {
+        var mira = Worlds.CreateLane(7).Agents[0];
+        var twin = JsJson.Clone(mira.Look);
+        var days = twin.Outfits["everyday"];
+        days.RemoveAll(o => o.Id == PlayWardrobe.Cold);
+        Assert.Equal("bottom.jeans", days[0].Wear["bottom"].Id);
+        PlayWardrobe.Arriving([mira], twin, 29, () => 0);
+        Assert.Equal("bottom.trousers", days[0].Wear["bottom"].Id);
+        Assert.Equal("skinny", days[0].Wear["bottom"].V?.Get("cut"));
+        Assert.Equal("skinny", days.Single(o => o.Id == PlayWardrobe.Cold).Wear["bottom"].V?.Get("cut"));
     }
 
     [Fact]

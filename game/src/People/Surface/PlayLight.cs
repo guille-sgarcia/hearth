@@ -45,8 +45,7 @@ static class PlayLight
 	float sky = LIGHT_IS_DIRECTIONAL ? 1.0 : 0.48;
 	lit *= vec3(1.02, 0.96, 0.88) * (1.0 - sky * 0.38 * smoothstep(0.1, 1.0, bdl));
 	lit += vec3(0.105, 0.128, 0.17) * facing_eye * (1.0 - max(0.0, bdl)) * sky;
-	// A broad return from the sky, strongest on low-reflectance skin.
-	float deep = 1.0 - smoothstep(0.015, 0.1, dot(pal_skin, vec3(0.333)));
+	float deep = deep_skin;
 	// Broad reflection from the cheek plane, not another diffuse term
 	// multiplied by skin albedo. Let the actual light shape and limit it.
 	float cheek = deep * play_distance * (1.0 - furry) * facing_eye * smoothstep(-0.72, 0.6, bdl);
@@ -62,6 +61,8 @@ static class PlayLight
 		// Against a warm floor the cheeks disappear first. Wrap some of
 		// the lamp round the near side, still falling off with the light.
 		lit += vec3(0.36, 0.47, 0.61) * deep * play_distance * facing_eye * (1.0 - furry);
+		// Only the painted face gets the stronger reflection, not arms or hands.
+		cheek *= 1.0 + 2.0 * face_w;
 		SPECULAR_LIGHT += vec3(0.060, 0.053, 0.046) * cheek * min(vec3(1.5), ATTENUATION * LIGHT_COLOR / PI);
 	}
 ";

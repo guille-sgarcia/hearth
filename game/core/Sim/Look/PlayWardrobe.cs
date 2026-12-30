@@ -105,6 +105,15 @@ public sealed record PlayWardrobe(string Name, string Top, string Main, string C
         LookApply.SetLook(agent, look);
     }
 
+    // The V1 conversion has no cut axis. Carry the fit across when the
+    // replacement garment supports it.
+    static void KeepCut(OrderedMap<Pick> original, OrderedMap<Pick> replacement)
+    {
+        if (replacement.Get("bottom") is not { Id: "bottom.jeans" or "bottom.trousers" } leg) return;
+        var cut = original.Get("bottom")?.V?.Get("cut");
+        (leg.V ??= new())["cut"] = cut is "skinny" or "wide" ? cut : "straight";
+    }
+
     static void ForCold(LookV2 look)
     {
         var days = look.Outfits["everyday"];
@@ -117,12 +126,7 @@ public sealed record PlayWardrobe(string Name, string Top, string Main, string C
         day.ShoeStyle = "boots";
         day.Shoes = "#56352b";
         var coat = LookMigrate.OutfitFromV1(day, LookData.CATALOGUE, Cold);
-        // V1 has no cut axis. Keep the everyday fit when changing to warm trousers.
-        if (coat.Wear.Get("bottom") is { } trousers)
-            (trousers.V ??= new())["cut"] = days[0].Wear.Get("bottom")?.V?.Get("cut") switch
-            {
-                "skinny" => "skinny", "wide" => "wide", _ => "straight"
-            };
+        KeepCut(days[0].Wear, coat.Wear);
         coat.Name = "Cold days";
         days.Add(coat);
     }
@@ -159,7 +163,9 @@ public sealed record PlayWardrobe(string Name, string Top, string Main, string C
             var fewest = options.Min(Clashes);
             var set = LookDefaults.OneOf(next, options.Where(s => Clashes(s) == fewest).ToArray());
             set.Dress(outfit);
-            first.Wear = LookMigrate.OutfitFromV1(outfit, LookData.CATALOGUE, first.Id).Wear;
+            var replacement = LookMigrate.OutfitFromV1(outfit, LookData.CATALOGUE, first.Id).Wear;
+            KeepCut(first.Wear, replacement);
+            first.Wear = replacement;
         }
         var own = outfit.Top;
         if (used.Contains(own))

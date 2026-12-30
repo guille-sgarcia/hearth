@@ -35,6 +35,11 @@ public partial class Bench
         new("kitchen-talk", new(7, 1.53f, 5.8f), 1.3f, 0.16f, 2.9f, 12, WeatherKind.Clear, Cast.Kitchen, "Ash kitchen"),
         new("lamp", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 21, WeatherKind.Clear, Cast.Kitchen, "Ash after dark"),
         new("lamp-talk", new(7, 1.53f, 5.8f), 1.3f, 0.16f, 2.9f, 21, WeatherKind.Clear, Cast.Kitchen, "Ash after dark"),
+        new("pane-noon", new(12.48f, 1.38f, 3.55f), 0.14f, 0.18f, 3, 12, WeatherKind.Clear, Cast.All, "Ash bedside lamp in the window"),
+        new("pane-dusk", new(12.48f, 1.38f, 3.55f), 0.14f, 0.18f, 3, 19, WeatherKind.Clear, Cast.All, "Ash bedroom at dusk"),
+        new("pane-night", new(12.48f, 1.38f, 3.55f), 0.14f, 0.18f, 3, 21, WeatherKind.Clear, Cast.All, "Ash bedroom at night"),
+        new("pane-birch", new(-13.8f, 1.25f, 11.6f), -2.86f, 0.10f, 2.4f, 21, WeatherKind.Clear, Cast.All, "Birch sitting room at night"),
+        new("ash-overhead-rain", new(10, 1.2f, 8), -2.9f, 1.02f, 16, 11, WeatherKind.Rain, Cast.Sim, "Ash in rain from the reference camera"),
     ];
 
     // Before the session opens. The story generator isn't required to exercise
