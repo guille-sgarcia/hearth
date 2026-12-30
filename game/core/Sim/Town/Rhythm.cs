@@ -112,6 +112,7 @@ public static class Rhythm
     /// </summary>
     public static void AfterIntent(World world, Agent agent, Intent intent)
     {
+        if (intent.OfferId == Actions.WAIT_FOR_KITCHEN) return;
         if (!On(world) || Channels.RunningActivities(agent).Count > 0 || (agent.Queue?.Count ?? 0) > 0) return;
         var key = intent.ObjectId ?? intent.PartnerId ?? intent.EventId ?? intent.HostHouseholdId ?? intent.WorkplaceId;
         if (key != null) Decisions.NoteUsed(world, agent, key);

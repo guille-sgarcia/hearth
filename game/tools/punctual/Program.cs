@@ -72,6 +72,8 @@ foreach (var key in args.Skip(1))
     var player = w.Agents.Single(a => a.Role == "player");
     var worked = new HashSet<double>();
     var groups = new HashSet<string>();
+    // The ledger archives its oldest entries after seven days.
+    var paid = new HashSet<Hearth.Core.Economy.WageEntry>();
     var visits = new HashSet<Visit>();
     int outdoors = 0, morning = 0;
     var dates = w.Life?.Bonds.Sum(b => b.KeptDates ?? 0) ?? 0;
@@ -91,6 +93,7 @@ foreach (var key in args.Skip(1))
         if (day != w.Clock.Day)
         {
             day = w.Clock.Day;
+            paid.UnionWith(w.Economy.Ledger.OfType<Hearth.Core.Economy.WageEntry>().Where(e => e.CharacterId == player.Id));
             foreach (var a in w.Agents)
             {
                 if (tracks.All(t => t.Person != a)) tracks.Add(new Track(a, output));
@@ -113,7 +116,8 @@ foreach (var key in args.Skip(1))
     }
     foreach (var track in tracks) track.End(Life.Now(w), "end");
     foreach (var use in Headway.UsesOf(w)) stalls.WriteLine(use);
-    var wages = w.Economy.Ledger.OfType<Hearth.Core.Economy.WageEntry>().Where(e => e.CharacterId == player.Id).Sum(e => e.Marks);
+    paid.UnionWith(w.Economy.Ledger.OfType<Hearth.Core.Economy.WageEntry>().Where(e => e.CharacterId == player.Id));
+    var wages = paid.Sum(e => e.Marks);
     var kept = w.Life!.Bonds.Sum(b => b.KeptDates ?? 0) - dates;
     var summary = $"{key} {hunger:R} {energy:R} {hygiene:R} {worked.Count} {Headway.UsesOf(w).Count} {wages} {groups.Count} {visits.Count} {kept} {outdoors} {morning}";
     File.WriteAllText(Path.Combine(args[0], key + ".check"), summary + Environment.NewLine);

@@ -93,6 +93,24 @@ public class PunctualTests
     }
 
     [Fact]
+    public void WaitForAHousematesMealInsteadOfSleepingHungry()
+    {
+        var (w, a, _) = Morning();
+        w.Clock.Minute = 22 * 60;
+        a.Needs.Hunger = 12;
+        a.Needs.Energy = 44;
+        var fridge = w.Objects.First(o => o.ChunkId == a.HomeChunkId && o.Kind == "fridge");
+        w.Objects.RemoveAll(o => o != fridge && (o.Kind is "fridge" or "cupboard" || ObjectActions.FixtureOf(o) == "table"));
+        fridge.OccupantId = "jonah";
+        var wait = Decisions.ChooseIntent(w, a);
+        Assert.Equal(Actions.WAIT_FOR_KITCHEN, wait.OfferId);
+        Actions.BeginIntent(w, a, wait);
+        Assert.Equal("jonah", fridge.OccupantId);
+        fridge.OccupantId = null;
+        Assert.Equal(fridge.Id, Decisions.ChooseIntent(w, a).ObjectId);
+    }
+
+    [Fact]
     public void OffShowsTheWalkingDeadlineWithoutSendingAnyone()
     {
         var (w, a, job) = Morning();

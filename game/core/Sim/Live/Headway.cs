@@ -58,6 +58,7 @@ public static class Headway
     static string? KeyOf(World world, Intent intent)
     {
         if (intent.OfferId == Makeshift.FLOOR_ID) return Actions.HOME_TO_SLEEP;
+        if (intent.OfferId == Actions.WAIT_FOR_KITCHEN) return Actions.WAIT_FOR_KITCHEN;
         if (intent.OfferId == "day-walk") return Actions.GREEN_WALK;
         if (intent.Type == "study") return Study.TRAINING_ROOM_OBJECT;
         if (intent.Type == "tend") return LaneShop.LANE_SHOP_ID;

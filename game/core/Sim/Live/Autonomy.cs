@@ -183,6 +183,7 @@ public static class Autonomy
     {
         if (intent.OfferId?.StartsWith("trait:", StringComparison.Ordinal) == true &&
             Disposition.All.FirstOrDefault(d => d.Id == intent.OfferId[6..]) is { } activity) return activity.Activity;
+        if (intent.OfferId == Actions.WAIT_FOR_KITCHEN) return "Wait for the kitchen";
         var obj = intent.ObjectId != null ? world.Objects.FirstOrDefault((o) => o.Id == intent.ObjectId) : null;
         return intent.Type switch
         {

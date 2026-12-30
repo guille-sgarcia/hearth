@@ -429,6 +429,15 @@ public static class Decisions
                 Consider(Urge(motives.Hunger) * 1.35 + 25, Intent.Use("eat", cafe.Id, "cafe-snack"));
         }
 
+        // In a one-fridge household a housemate can reserve supper while
+        // still across town. Don't set out on another errand or sleep through
+        // the night just because the kitchen is busy at this instant.
+        if (played && Rhythm.On(world) && motives.Hunger < 26 && !options.Any(o => o.Intent.Type == "eat") &&
+            world.Objects.Any(o => o.ChunkId == agent.HomeChunkId && o.Kind is "fridge" or "cupboard" &&
+                o.Unreachable != true && !(o.Servings <= 0) && !Headway.Avoids(world, agent, o.Id) &&
+                ObjectActions.ReservedBy(world, o.Id, agent.Id)))
+            Consider(120, new Intent { Type = "eat", OfferId = Actions.WAIT_FOR_KITCHEN });
+
         var rested = agent.Needs.Energy > 88;
         foreach (var obj in rested ? new List<SimObject>() : Usable(world, agent, BED))
         {
@@ -505,6 +514,9 @@ public static class Decisions
                 foreach (var id in home.MemberIds) affinity = Math.Max(affinity, Relationships.AffinityBetween(world, agent.Id, id));
                 if (affinity < 8) continue;
                 var score = VISIT_BASE + Urge(agent.Needs.Social) * 0.6 + affinity * 0.15 - Dist(agent, door.Value.X, door.Value.Z) * 0.2;
+                // Early departures leave little time to call round in the
+                // morning. Once work is done, make some room for company.
+                if (Rhythm.On(world) && agent.Life?.Worked == world.Clock.Day && plan.Social > 0) score += 6;
                 Consider(score, new Intent { Type = "visit", HostHouseholdId = home.Id });
             }
         }

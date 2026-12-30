@@ -19,6 +19,8 @@ def kind(r):
     if goal in ("board", "arrive", "shift"):
         return "return" if r["target"] == "home" else "commute"
     if goal == "idle":
+        if name == "Home for a meal":
+            return "food"
         if name == "Home to sleep":
             return "bed"
         if name == "Walk to the Green":

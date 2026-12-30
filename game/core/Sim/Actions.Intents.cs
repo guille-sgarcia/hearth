@@ -7,11 +7,23 @@ namespace Hearth.Core.Sim;
 
 public static partial class Actions
 {
+    internal const string WAIT_FOR_KITCHEN = "Home for a meal";
     internal const string GREEN_WALK = "Walk to the Green";
     internal const string HOME_TO_SLEEP = "Home to sleep";
 
     public static void BeginIntent(World world, Agent agent, Intent intent)
     {
+        if (intent.OfferId == WAIT_FOR_KITCHEN)
+        {
+            // Reconsider on arrival, or after the normal idle grace at home.
+            // No reservation or claim on the other person's meal.
+            if (!Commute.AtHome(agent))
+            {
+                var door = Commute.HomeDoor(agent);
+                Go(world, agent, door.X, door.Z, Followup.Idle(WAIT_FOR_KITCHEN));
+            }
+            return;
+        }
         if (intent.OfferId == "day-walk")
         {
             var stop = Seasons.SeasonIndex(world.Clock.Day, world.Town!.SeasonDays) == 1 ? Happenings.PICNIC : Happenings.MARKET;
