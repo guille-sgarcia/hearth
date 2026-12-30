@@ -52,6 +52,7 @@ public static class Chatter
         {
             if (!world.Society.Groups.Contains(group)) continue;
             if (group.Tone is "fight" or "breakup") continue;
+            if (Find(world, group.StartedBy) is { } lead && TouchPause.Active(lead)) continue;
             var chat = group.Chat;
             if (chat == null)
             {
@@ -403,6 +404,7 @@ public static class Chatter
             if (!free) continue;
             foreach (var group in world.Society.Groups)
             {
+                if (Find(world, group.StartedBy) is { } lead && TouchPause.Active(lead)) continue;
                 if (group.Tone is "fight" or "breakup" or "fond" or "confide" || group.MemberIds.Count >= 5 || group.Mode == "walk") continue;
                 if (group.Chat == null || group.Chat.Beats < 1) continue;
                 if (Math.Abs(group.Story - (person.Story ?? 0)) > 0.1) continue;

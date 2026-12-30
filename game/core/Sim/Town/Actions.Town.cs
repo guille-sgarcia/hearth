@@ -27,7 +27,8 @@ public static partial class Actions
         }
         var spot = Happenings.SpotFor(world, item, agent);
         var label = item.Title;
-        if (JsMath.Hypot(spot.X - agent.X, spot.Z - agent.Z) > 0.9 || JsMath.Hypot(item.X - agent.X, item.Z - agent.Z) > item.Radius + 0.6)
+        var reach = WeddingReception.Place(world, item, agent) != null ? 0.3 : 0.9;
+        if (JsMath.Hypot(spot.X - agent.X, spot.Z - agent.Z) > reach || JsMath.Hypot(item.X - agent.X, item.Z - agent.Z) > item.Radius + 0.6)
         {
             var walk = Followup.Idle($"To {Happenings.Named(world, item)}");
             // On the way there already: weighed again every three minutes, the walk began afresh each time, at their own door,
@@ -35,6 +36,8 @@ public static partial class Actions
             if (agent.Action is { Type: "go", Next.Type: "idle" } going && going.Next.Label == walk.Label &&
                 going.Waypoints is { Count: > 0 } left && JsMath.Hypot(left[^1].X - spot.X, left[^1].Z - spot.Z) < 0.3) return;
             Go(world, agent, spot.X, spot.Z, walk);
+            if (item.Kind == "wedding" && agent.Action is { Type: "go" } approach && approach.Next == walk)
+                approach.EventId = item.Id;
             return;
         }
         var running = Channels.EnsureChannels(agent).Posture;
@@ -97,6 +100,12 @@ public static partial class Actions
     {
         if (action.Label == Makeshift.FLOOR) { SleepOnFloor(world, agent, action, simMinutes); return; }
         var item = Happenings.EventById(world, action.EventId);
+        if (item?.Kind == "wedding" && (WeddingReception.Urgent(agent) || agent.Queue is { Count: > 0 }))
+        {
+            Commit(world, agent, action, null);
+            PromoteQueue(world, agent);
+            return;
+        }
         var waiting = item is { State: "planned", Kind: "plan_date" or "wedding" or "invite" };
         var on = item != null && item.State == "on";
         if (item != null)
@@ -111,7 +120,7 @@ public static partial class Actions
             if (Channels.LiveTalk(agent) == null)
             {
                 agent.Yaw = JsTrig.Atan2(item.X - agent.X, item.Z - agent.Z);
-                if (on) MaybeTurnToTalk(world, agent, item);
+                if (on && item.Kind != "wedding") MaybeTurnToTalk(world, agent, item);
             }
         }
         if (waiting) return;

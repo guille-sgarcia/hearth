@@ -360,6 +360,7 @@ public static partial class SocialStories
             if (Here(a) && !item.Came.Contains(a.Id)) item.Came.Add(a.Id);
             if (Here(b) && !item.Came.Contains(b.Id)) item.Came.Add(b.Id);
             if (!Here(a) || !Here(b)) continue;
+            if (item.Kind == "wedding" && (WeddingReception.Approaching(a, item) || WeddingReception.Approaching(b, item))) continue;
             var guests = w.Agents.Where(p => p != a && p != b && item.Invited?.Contains(p.Id) == true && Here(p)).ToList();
             var wedding = item.Kind == "wedding";
             if (wedding && guests.Count == 0) continue;
@@ -381,6 +382,8 @@ public static partial class SocialStories
                 else Wants.Fulfil(w, p, want => want.Kind == "date" && want.Target == (p == a ? b : a).Id);
             }
             item.Most = Math.Max(item.Most, guests.Count + 2);
+            if (bond.Union == "married") Works.Note(w, Key(a, b, "evening"));
+            if (wedding) WeddingReception.Begin(w, item, a, b, guests);
         }
     }
 

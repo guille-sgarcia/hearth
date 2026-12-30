@@ -737,7 +737,7 @@ public static partial class Actions
 
     public static void ProgressAction(World world, Agent agent, double realSeconds, double simMinutes)
     {
-        if ((agent.Queue?.Count ?? 0) > 0) PromoteQueue(world, agent, true);
+        if ((agent.Queue?.Count ?? 0) > 0 && !TouchPause.Active(agent)) PromoteQueue(world, agent, true);
         if (agent.Action == null && agent.Channels == null) return;
         Channels.EnsureChannels(agent);
         foreach (var id in CHANNEL_IDS)
@@ -782,7 +782,8 @@ public static partial class Actions
         agent.Needs.Social = Math.Min(100, agent.Needs.Social + 1.6 * simMinutes);
         var partner = FindAgent(world, action.PartnerId);
         if (partner != null) agent.Yaw = JsTrig.Atan2(partner.X - agent.X, partner.Z - agent.Z);
-        action.Remaining = (action.Remaining ?? 0) - simMinutes;
+        action.Remaining = (action.Remaining ?? 0) - (action.Stage == "touch" && world.Clock.TimeScale > 0
+            ? simMinutes / world.Clock.TimeScale : simMinutes);
         if (action.Remaining <= 0)
         {
             var partnerTalking = partner != null && Channels.LiveTalk(partner)?.PartnerId == agent.Id;

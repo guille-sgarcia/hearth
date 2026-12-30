@@ -148,6 +148,8 @@ public static class Live
     /// </summary>
     public static string? Held(World world, Agent agent)
     {
+        if ((TouchPause.Active(agent) || WeddingReception.WithPartner(world, agent)) && !Care.InArms(world, agent))
+            return null;
         var action = agent.Action;
         if (action?.Type == "use")
         {

@@ -18,7 +18,7 @@ public static partial class SocialStories
         return null;
     }
 
-    internal static bool ReservedHour(World w, Agent a) => Appointment(w, a) != null;
+    internal static bool ReservedHour(World w, Agent a) => WeddingReception.WithPartner(w, a) || Appointment(w, a) != null;
 
     internal static TownEvent? Appointment(World w, Agent a)
     {
@@ -28,6 +28,7 @@ public static partial class SocialStories
         {
             if (pair.MeetingId == null || Happenings.EventById(w, pair.MeetingId) is not { State: "planned" or "on" } item) continue;
             var couple = pair.A == a.Id || pair.B == a.Id;
+            if (item.Kind == "wedding" && WeddingReception.Urgent(a)) continue;
             if (!couple && (item.Kind != "wedding" || item.Invited?.Contains(a.Id) != true)) continue;
             if (!couple && (a.Needs.Hunger < 18 || a.Needs.Energy < 15)) continue;
             var distance = Math.Abs(a.X - item.X) + Math.Abs(a.Z - item.Z);

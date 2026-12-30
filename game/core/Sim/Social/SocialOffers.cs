@@ -441,6 +441,8 @@ public static class SocialOffers
         }
 
         var g = group;
+        if (TouchPause.Begin(world, g, actor, target))
+            return new SocialResult(line, actor.Role == "player", false, releaseIds, new());
         if (g.MemberIds.Any((id) => !g.Slots.Any((slot) => slot.Id == id))) SocialModel.PlaceGroup(world, g);
         var moves = new List<SocialMove>();
         foreach (var id in g.MemberIds)
@@ -524,7 +526,7 @@ public static class SocialOffers
             return new SocialResult(reply.Line, actor.Role == "player", true, new List<string>(), new List<SocialMove>());
         }
         var chosen = reply.Kind == "change" ? reply.OfferId! : offerId;
-        if (ordered) Autonomy.Ordered(world, actor);
+        if (ordered && !TouchPause.KeepWalk(actor, target, chosen)) Autonomy.Ordered(world, actor);
         SocialDay.RecordOffer(world, actor.Id, target.Id, offerId, reply.Kind == "change" ? "changed" : "accepted", reply.Kind == "change" ? chosen : null);
         if (chosen == "join") return JoinIn(world, actor, target);
         Life.OnAccepted(world, actor, target, BaseOf(chosen));

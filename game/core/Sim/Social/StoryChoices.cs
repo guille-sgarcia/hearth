@@ -67,6 +67,11 @@ public static partial class SocialStories
             !Works.Did(w, Key(a, b, "called-off"), 10) && toward.Trust >= 55 && toward.Closeness >= 55 && toward.Resentment < 30) return 52;
         if (verb == "plan_date" && bond is { Romance: "dating" or "partners" or "living", Union: null } &&
             (bond.KeptDates ?? 0) < 2 && !Works.Did(w, Key(a, b, "plan_date"), 4) && toward.Attraction >= 40 && toward.Friendship >= 30) return 43;
+        // Spouses still get to ask each other out. Count from the last evening
+        // together as well as the invitation, so there's no rush after the vows.
+        if (verb == "plan_date" && bond is { Union: "married", MeetingId: null } && b.Role != "player" &&
+            !Works.Did(w, Key(a, b, "evening"), 7) && !Works.Did(w, Key(a, b, "plan_date"), 7) &&
+            toward.Attraction >= 40 && toward.Friendship >= 30 && mine.Attraction >= 40) return 43;
         if (Works.Did(w, "stories:lane", 2) || Works.Did(w, "teller:" + a.Id, 4) ||
             Works.Did(w, "stories:" + verb, 5)) return no;
         var romance = bond?.Romance;
