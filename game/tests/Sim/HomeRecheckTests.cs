@@ -154,6 +154,23 @@ public class HomeRecheckTests
     }
 
     [Fact]
+    public void AFinishedButUnoccupiedPlotIncludesPaidContentsWhenSold()
+    {
+        var w = Worlds.CreateLane(7);
+        Assert.True(HomePlots.Buy(w, "ash", Lot).Ok);
+        var empty = Ok(BuildLife.OpenHome(w, Lot));
+        Apply(w, empty, Ok(StarterHome.Build(empty)));
+        var offer = HomePlots.Offers(w, "ash").Single(o => o.Lot == Lot);
+        Assert.True(offer.Ready);
+        Assert.Equal("Move in", offer.NextStep);
+        Assert.Equal(30, offer.SellFor);
+        Assert.True(HomePlots.Sell(w, "ash", Lot).Ok);
+        Assert.Equal(30, Cash(w));
+        Assert.Equal(0, Cost.ChargedTotal(w.Buildings[Lot]));
+        Assert.False(HomePlots.Sell(w, "ash", Lot).Ok);
+    }
+
+    [Fact]
     public void ErasureRefundsEveryYardToolAndCanReduceAnOldEncroachment()
     {
         var w = Worlds.CreateLane(7);
@@ -186,6 +203,7 @@ public class HomeRecheckTests
     [Theory]
     [InlineData("go")]
     [InlineData("board")]
+    [InlineData("home")]
     [InlineData("talk")]
     [InlineData("event")]
     public void MovingLeavesTripsTalkAndClassInProgress(string activity)
@@ -194,14 +212,26 @@ public class HomeRecheckTests
         Life.Relocate(w, w.Agents.First(a => a.Id == "nia"), "birch");
         var person = w.Agents.First(a => a.Id == "jonah");
         person.Channels = null;
-        var type = activity == "board" ? "go" : activity;
-        person.Action = new() { Type = type, Next = type == "go" ? new() { Type = activity == "go" ? "shift" : "board" } : null };
+        var type = activity is "board" or "home" ? "go" : activity;
+        person.Action = new() { Type = type, Next = activity switch
+        {
+            "go" => new() { Type = "shift" },
+            "board" => new() { Type = "board", Aim = CommuteAim.Work(Workplaces.WORK_SITES.First().Id) },
+            "home" => new() { Type = "arrive", Aim = CommuteAim.Home(), By = "walk" },
+            _ => null,
+        } };
         (person.X, person.Z) = activity == "event" ? (130,6.1) : (23,-4);
         var before = (person.X, person.Z);
         Assert.True(HomeHousing.MoveHome(w, "ash", "maple-house").Ok);
         Assert.Equal(before, (person.X, person.Z));
         Assert.Equal(type, person.Action?.Type);
         Assert.Equal("maple-house", person.HomeChunkId);
+        if (activity == "home")
+        {
+            var end = person.Action!.Waypoints!.Last();
+            var door = Commute.HomeDoor(person);
+            Assert.Equal((door.X, door.Z), (end.X, end.Z));
+        }
     }
 
     [Fact]

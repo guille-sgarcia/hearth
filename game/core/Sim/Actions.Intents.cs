@@ -195,6 +195,14 @@ public static partial class Actions
         Take(agent, new Action { Type = "ride", Waypoints = stops.Select(item => new Waypoint(item.X, item.Z)).ToList(), Aim = aim });
     }
 
+    // A walk already has a fixed endpoint. Rides and boarding resolve their last leg on arrival.
+    internal static void RedirectHomeWalk(World world, Agent agent)
+    {
+        if (PostureOf(agent) is not { Type: "go", Next: { Type: "arrive", Aim.Place: "home" } next }) return;
+        var door = Commute.HomeDoor(agent);
+        Go(world, agent, door.X, door.Z, next);
+    }
+
     static void Depart(World world, Agent agent, CommuteAim aim, string mode)
     {
         var goal = Commute.AlightAt(agent, aim);
