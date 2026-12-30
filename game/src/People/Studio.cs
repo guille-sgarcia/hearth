@@ -69,7 +69,7 @@ public partial class Studio : Node3D
                 }
                 break;
             case "hair":
-                string[] styles = ["long", "waves", "bob", "pony", "tie", "curls", "crop", "sidepart", "buzz"];
+                string[] styles = ["long", "waves", "bob", "pony", "tie", "curls", "crop", "sidepart", "buzz", "bald"];
                 for (int i = 0; i < styles.Length; i++)
                 {
                     var l = i >= 6 ? a[1].Clone() : Fem(i);
@@ -366,6 +366,8 @@ public partial class Studio : Node3D
         }
         _views.Enqueue(("talk", [0.3f, 0.16f, 2.9f, 0, 1.15f, 0, 50]));
         _views.Enqueue(("play", [0.4f, MathF.Tan(0.62f), 6.2f * MathF.Cos(0.62f), 0, 1, 0, 50]));
+        if (OS.GetCmdlineUserArgs().Contains("--steep"))
+            _views.Enqueue(("steep", [0.4f, MathF.Tan(Steep), 6.2f * MathF.Cos(Steep), 0, 1, 0, 50]));
     }
 
     /// <summary>--faces-sheet: every figure's face, from the front and at three quarters, at rest and smiling: one still each (n0f, n0q, s0f...).</summary>
@@ -382,6 +384,7 @@ public partial class Studio : Node3D
             }
     }
 
+    const float Steep = 50 * MathF.PI / 180;
     bool _review, _facesSheet, _groom;
     List<Hearth.Anim.PairAct>? _pairs;
     float _apart = 1.1f;
@@ -442,8 +445,8 @@ public partial class Studio : Node3D
             for (int i = 0; i < _people.Count; i++)
             {
                 var p = _people[i].HeadWorld;
-                _views.Enqueue(($"top{i}", [0.74f, MathF.Tan(0.62f), 6.2f * MathF.Cos(0.62f), p.X, p.Y, p.Z - 0.035f, 4.6f]));
-                _views.Enqueue(($"side{i}", [1.32f, MathF.Tan(0.62f), 6.2f * MathF.Cos(0.62f), p.X, p.Y, p.Z - 0.055f, 4.6f]));
+                _views.Enqueue(($"top{i}", [0.74f, MathF.Tan(Steep), 6.2f * MathF.Cos(Steep), p.X, p.Y, p.Z - 0.035f, 4.6f]));
+                _views.Enqueue(($"side{i}", [1.32f, MathF.Tan(Steep), 6.2f * MathF.Cos(Steep), p.X, p.Y, p.Z - 0.055f, 4.6f]));
                 _views.Enqueue(($"near{i}", [0.5f, 0.05f, 1.1f, p.X, p.Y - 0.025f, p.Z - 0.02f, 24]));
             }
         }

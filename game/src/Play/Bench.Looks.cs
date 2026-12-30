@@ -10,18 +10,19 @@ namespace Hearth.Play;
 /// <summary>Opt-in stops only. Snapshots are staged, never written to the world.</summary>
 public partial class Bench
 {
+    const float PlayPitch = 50 * MathF.PI / 180;
     static readonly Stop[] LooksStops =
     [
-        new("twelve", new(22, 1, -6), 0.32f, 0.62f, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve standing, play camera"),
+        new("twelve", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve standing, 50 degrees down"),
         new("day-talk", new(22, 1.15f, -6), 0.32f, 0.16f, 2.9f, 12, WeatherKind.Clear, Cast.Wardrobe, "noon"),
-        new("dusk", new(22, 1, -6), 0.32f, 0.62f, 6.2f, 18.75f, WeatherKind.Clear, Cast.Wardrobe, "evening"),
+        new("dusk", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 18.75f, WeatherKind.Clear, Cast.Wardrobe, "evening"),
         new("dusk-talk", new(22, 1.15f, -6), 0.32f, 0.16f, 2.9f, 18.75f, WeatherKind.Clear, Cast.Wardrobe, "evening"),
-        new("shower", new(22, 1, -6), 0.32f, 0.62f, 6.2f, 15, WeatherKind.Rain, Cast.Wardrobe, "rain"),
+        new("shower", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 15, WeatherKind.Rain, Cast.Wardrobe, "rain"),
         new("shower-talk", new(22, 1.15f, -6), 0.32f, 0.16f, 2.9f, 15, WeatherKind.Rain, Cast.Wardrobe, "rain"),
-        new("kitchen", new(7, 1.25f, 5.8f), -2.9f, 0.62f, 6.2f, 12, WeatherKind.Clear, Cast.Kitchen, "Ash kitchen"),
-        new("kitchen-talk", new(7, 1.53f, 5.8f), -2.9f, 0.16f, 2.9f, 12, WeatherKind.Clear, Cast.Kitchen, "Ash kitchen"),
-        new("lamp", new(7, 1.25f, 5.8f), -2.9f, 0.62f, 6.2f, 21, WeatherKind.Clear, Cast.Kitchen, "Ash after dark"),
-        new("lamp-talk", new(7, 1.53f, 5.8f), -2.9f, 0.16f, 2.9f, 21, WeatherKind.Clear, Cast.Kitchen, "Ash after dark"),
+        new("kitchen", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Kitchen, "Ash kitchen"),
+        new("kitchen-talk", new(7, 1.53f, 5.8f), 1.3f, 0.16f, 2.9f, 12, WeatherKind.Clear, Cast.Kitchen, "Ash kitchen"),
+        new("lamp", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 21, WeatherKind.Clear, Cast.Kitchen, "Ash after dark"),
+        new("lamp-talk", new(7, 1.53f, 5.8f), 1.3f, 0.16f, 2.9f, 21, WeatherKind.Clear, Cast.Kitchen, "Ash after dark"),
     ];
 
     static readonly (string Hair, int Age, string Frame)[] Models =
@@ -37,7 +38,7 @@ public partial class Bench
     {
         if (sim.Agents.Count == 0) return _cast;
         var room = cast == Cast.Kitchen;
-        float turn = room ? -2.9f : 0.32f;
+        float turn = Now?.Yaw ?? 0.32f;
         bool close = Now?.Distance < 4;
         for (int i = 0; i < Models.Length; i++)
         {
@@ -50,8 +51,8 @@ public partial class Bench
                 look.Hair = hair;
                 if (age >= 65) look.HairColor = "#b6aea2";
                 if (i == 3 || i == 11) { look.Skin = "#84482e"; look.HairColor = "#241917"; }
-                if (age < 18) look = YoungLook.Apply(look, age);
                 PlayWardrobe.Collection[i].Dress(look);
+                if (age < 18) look = YoungLook.Apply(look, age);
                 _looks[i] = look;
             }
             double side = (i % 6 - 2.5) * 0.93 + (i < 6 ? -0.17 : 0.17);
@@ -59,8 +60,8 @@ public partial class Bench
             if (close || room)
             {
                 int j = (i + (Now?.Hour > 16 ? 6 : 0)) % 12;
-                side = (j % 3 - 1) * 0.98 + (j < 3 ? -0.13 : 0.18);
-                front = j < 3 ? 0.54 : j < 6 ? -0.62 : -15;
+                side = (j % 3 - 1) * 1.07 + (j < 3 ? -0.2 : 0.31);
+                front = j < 3 ? 0.26 : j < 6 ? -0.65 : -15;
             }
             _cast.Agents.Add(original with
             {
