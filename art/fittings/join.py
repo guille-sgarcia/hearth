@@ -10,6 +10,16 @@ from standard import ROOT, legacy_names, require, section
 SEPARATE = re.compile(r'(^|[._-])(lid|wheel|blade|drum|pendulum|hinge|drawer|door|rotor)([._-]|$)|^place-setting\.plate$')
 
 
+def cabinet_part(name):
+    # The Marlow cabinets export each panel, rail and handle in cabinet space.
+    match = re.match(r'((?:sideboard|hutch)\.(?:base-|glass-)?(?:door-[lr01]|drawer(?:-\d)?))-', name)
+    if match:
+        return match[1]
+    glass = re.fullmatch(r'hutch\.(?:pane|muntin-h|muntin-v)-([01])', name)
+    if glass:
+        return 'hutch.glass-door-'+glass[1]
+
+
 def rotate(v, quaternion):
     x,y,z,w = quaternion
     a,b,c = v
@@ -86,16 +96,17 @@ def join(data):
         if 'mesh' in node:
             node['mesh'] = mesh([node],False)
         if 'children' in node:
-            keep, leaves = [], []
+            keep, groups = [], defaultdict(list)
             for child in node['children']:
                 n = src['nodes'][child]
-                if 'mesh' not in n or SEPARATE.search(n['name']):
+                part = cabinet_part(n['name'])
+                if 'mesh' not in n or (not part and SEPARATE.search(n['name'])):
                     keep.append(visit(child))
                 else:
                     require(set(n)<=set('name translation rotation extras mesh'.split()),'unexpected transform')
-                    leaves.append(n)
-            if leaves:
-                static = dict(name=node['name']+'-fixed',mesh=mesh(leaves,True))
+                    groups[part or node['name']+'-fixed'].append(n)
+            for name,leaves in groups.items():
+                static = dict(name=name,mesh=mesh(leaves,True))
                 if 'extras' in leaves[0]:
                     require(all(n.get('extras')==leaves[0]['extras'] for n in leaves),'different metadata')
                     static['extras'] = leaves[0]['extras']
