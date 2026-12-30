@@ -59,7 +59,7 @@ public partial class ModelAudit
             {
                 var tint = colors.Length == 0 ? Colors.White : colors[i];
                 rgb[i] = RGB(paint * (material.VertexColorIsSrgb ? tint : tint.LinearToSrgb()));
-                p[i] = (transform * p[i] - box.Position) / box.Size.Max(Vector3.One * .001f) * Resolution;
+                p[i] = (transform * p[i] - box.GetCenter()) * ((Resolution - 4) / Mathf.Max(box.Size.X, Mathf.Max(box.Size.Y, box.Size.Z))) + Vector3.One * (Resolution * .5f);
             }
             int Index(int i) => indices.Length == 0 ? i : indices[i];
             for (int k = 0; k + 2 < (indices.Length == 0 ? p.Length : indices.Length); k += 3)
@@ -93,6 +93,13 @@ public partial class ModelAudit
             {
                 var at = y * Resolution + x;
                 if (float.IsNegativeInfinity(source[side].Depth[at])) continue;
+                // At play distance a snapped bevel may move the edge by a pixel.
+                // Only tolerate that displacement at silhouettes, never inside a patch.
+                if (float.IsNegativeInfinity(copy[side].Depth[at]) &&
+                    (float.IsNegativeInfinity(source[side].Depth[at-1]) ||
+                     float.IsNegativeInfinity(source[side].Depth[at+1]) ||
+                     float.IsNegativeInfinity(source[side].Depth[at-Resolution]) ||
+                     float.IsNegativeInfinity(source[side].Depth[at+Resolution]))) continue;
                 delta += (source[side].Paint[at] - copy[side].Paint[at]).Abs();
                 ++count;
             }
