@@ -8,6 +8,43 @@ namespace Hearth.Core.Tests.Sim;
 public class PoliceRoundTests
 {
     [Fact]
+    public void FailedHearingCostsTwoShiftsOfRankProgressAndTheBossTrust()
+    {
+        var w = CrimeSample.Lane();
+        var a = CrimeSample.P(w, "mira");
+        Careers.TakeOn(w, a, Careers.Police);
+        for (int i = 0; i < 3; i++) Careers.StepUp(w, a);
+        var book = a.Life!.Work!;
+        book.Experience = 5;
+        book.Boss = 15;
+        Careers.ReviewArrest(w, a.Id, false);
+        Assert.Equal(3d, book.Experience);
+        Assert.Equal(9d, book.Boss);
+    }
+
+    [Fact]
+    public void ACorroboratedAlibiClearsAnInnocentNeighbourWithAMotive()
+    {
+        var w = CrimeSample.Lane();
+        var item = CrimeSample.Stage(w);
+        const string who = CrimeSample.BYSTANDER;
+        var row = Crime.StateOf(w).Clues.Single(c => c.CaseId == item.Id && c.Kind == "quarrel");
+        row.Points = who;
+        row.Text = "Tess and Hugo quarrelled last week";
+        Assert.Null(Detecting.Ask(w, item.Id, CrimeSample.HEARER, Crime.TOWN, "heard", "calm", 1).Refused);
+        Assert.True(Law.Weigh(w, item.Id, who).Motive > 0);
+        Assert.Null(Detecting.Name(w, item.Id, who, Crime.TOWN));
+        foreach (var person in new[] { who, CrimeSample.HEARER })
+            Assert.Null(Detecting.Ask(w, item.Id, person, Crime.TOWN, "where", "calm", 1).Refused);
+        Assert.NotNull(Detecting.MayClear(w, item.Id, who, Crime.TOWN));
+        Assert.Null(Detecting.Ask(w, item.Id, CrimeSample.HEARER, Crime.TOWN, "about", "calm", 1, who).Refused);
+        Assert.True(Law.Weigh(w, item.Id, who).Vouched);
+        Assert.Null(Detecting.Clear(w, item.Id, who, Crime.TOWN));
+        Assert.Equal("cleared", Crime.File(w, item.Id)!.Suspects.Single(s => s.Who == who).State);
+        Assert.NotNull(Law.MayArrest(w, item.Id, who, Crime.TOWN));
+    }
+
+    [Fact]
     public void Seed705ABlockedCallGivesWayToTheWitnessRound()
     {
         var w = CrimePathTests.Bad("everyone", 705, "grudge-holder", "hot-headed");

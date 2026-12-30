@@ -85,9 +85,10 @@ def atlas():
             chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b''))
 
 
-def print_face(p,tile,x,y,z,w,h,flat=False):
+def print_face(p,tile,x,y,z,w,h,flat=False,reverse=False):
     def vertex(u,v):
-        pos=(x-76+(u-.5)*w,y if flat else y+(.5-v)*h,z+19+((v-.5)*h if flat else 0))
+        sign = -1 if reverse else 1
+        pos=(x-76+sign*(u-.5)*w,y if flat else y+(.5-v)*h,z+19+(sign*(v-.5)*h if flat else 0))
         uv=((tile%4+.015+.97*u)/4,(tile//4+.015+.97*v)/2)
-        return pos, (0,1,0) if flat else (0,0,1), uv, 1
+        return pos, (0,1,0) if flat else (0,0,sign), uv, 1
     p.grid('Stationery','ffffff',[[vertex(u,v) for u in (0,1)] for v in (1,0)])

@@ -138,14 +138,37 @@ public class PoliceMixedTests
             SimLoop.Simulate(w, 1);
             proof?.Measure(w, id);
             if (before is { Type: "shift", PoliceOrder: not null } && a.Action != before) interrupted++;
-            if (a.Action?.Label == "The way is blocked") blocked++;
-            if (a.Action?.Label == "They moved away") moved++;
+            if (previous != null && a.Action?.PoliceOrder == null && a.Action?.Label == "The way is blocked") { blocked++; previous = null; }
+            if (previous is { Misses: > 0, Phone: false } && a.Action?.PoliceOrder == null) { moved++; previous = null; }
         }
         var end = Crime.File(w, id);
         var result = end?.Hearing is { } h ? (h.Who == doer ? "right" : "wrong") + (h.Guilty == true ? "-solved" : h.Guilty == false ? "-acquitted" : "-held") : "open";
         var repeated = tasks.OrderByDescending(p => p.Value).FirstOrDefault();
         var audit = PoliceLoss.Score(w, id, doer);
         return $"{result}:{worked}:{walked}:{orders}:{end?.Clues.Count}|{audit}|{interrupted}|{blocked}|{moved}|{repeated.Key}={repeated.Value}|{charged.Count(c => c != doer)}".Replace(' ', '_');
+    }
+
+    [Fact]
+    public void AConfessionAloneGivesTheHastyOfficerAName()
+    {
+        var w = CrimeSample.Lane();
+        CrimePathTests.MakePlayer(w, "mira");
+        var officer = CrimeSample.P(w, "mira");
+        Careers.TakeOn(w, officer, Careers.Police);
+        for (int i = 0; i < 3; i++) Careers.StepUp(w, officer);
+        w.Clock.Minute = 500;
+        Shift.BeginShift(officer, Station.Id, w);
+        var id = CrimeSample.Stage(w).Id;
+        Assert.True(Crime.Lead(w, id, officer.Id));
+        Assert.True(Aftermath.Confess(w, id, CrimeSample.P(w, CrimeSample.DOER)));
+        var file = Crime.File(w, id)!;
+        Assert.DoesNotContain(file.Clues, c => c.Points == CrimeSample.DOER);
+        Hurry(w, officer, file);
+        Assert.Equal("name", officer.Action!.PoliceOrder?.Task);
+        Investigation.Advance(w, officer, officer.Action, 5);
+        Hurry(w, officer, Crime.File(w, id)!);
+        Assert.Equal("arrest", officer.Action.PoliceOrder?.Task);
+        Assert.Equal(CrimeSample.DOER, officer.Action.PoliceOrder?.Target);
     }
 
     // Same skill and shift. Follow the first plausible account, press for quick
@@ -156,7 +179,8 @@ public class PoliceMixedTests
             Investigation.Start(w, a, f.Id, task, target, topic, task == "ask" ? "firm" : "calm") == null;
         if (f.State != "open") return;
         if (f.Lead != a.Id && Try("take")) return;
-        foreach (var who in f.Clues.Select(c => c.Points).OfType<string>().Distinct())
+        foreach (var who in f.Clues.Select(c => c.Points).OfType<string>()
+                     .Concat(f.Statements.Where(s => s.Topic == "confess").Select(s => s.Who)).Distinct())
             if (who != a.Id && who != f.Victim && !f.Suspects.Any(s => s.Who == who) && Try("name", who)) return;
         foreach (var row in f.Suspects)
             if (row.State == "named" && row.Weight.MayArrest && !row.Weight.Vouched &&

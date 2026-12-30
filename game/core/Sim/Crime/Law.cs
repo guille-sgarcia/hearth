@@ -12,9 +12,9 @@ public static class Law
 {
     /// <summary>
     /// Of 100. An arrest is a suspicion: this much, and something in the file that points at them by name. The hearing is the
-    /// proof. Between the two lies <see cref="SOUND"/>, which an officer who can wait does wait for.
+    /// proof, and an officer who can wait waits until there is enough for that (<see cref="Weight.Holds"/>).
     /// </summary>
-    public const double ARREST = 30, SOUND = 45, PROVED = 60;
+    public const double ARREST = 30, PROVED = 60;
     /// <summary>The hour hearings are held.</summary>
     const double HEARING = 10 * 60;
     public const double PAROLE_DAYS = 10;

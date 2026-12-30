@@ -181,13 +181,20 @@ def lamp(x,y,z):
 
 
 def desk(x,z,w,d,h,c):
+    side = d > w
     for dx in (-1,1):
-        b(c,x+dx*(w/2-.09),h/2-.02,z,.115,h-.04,d-.08,.014)
+        if side:
+            b(c,x,h/2-.02,z+dx*(d/2-.09),w-.08,h-.04,.115,.014)
+        else:
+            b(c,x+dx*(w/2-.09),h/2-.02,z,.115,h-.04,d-.08,.014)
     b(oak,x,h-.04,z,w,.08,d,.014,wood)
-    b(c,x,h*.54,z+d/2-.07,w-.19,h*.67,.09,.015)
+    if side:
+        b(c,x+w/2-.07,h*.54,z,.09,h*.67,d-.19,.015)
+    else:
+        b(c,x,h*.54,z+d/2-.07,w-.19,h*.67,.09,.015)
     for i in range(3):
         b(paper if i!=1 else cream,x+.06*i,h+.006+i*.009,z,.22,.009,.29)
-    lamp(x-w/2+.16,h,z-.16)
+    lamp(x+w/2-.16,h,z-d/2+.16) if side else lamp(x-w/2+.16,h,z-.16)
 
 
 desk(76,-15.45,2.25,.72,1,navy)
@@ -254,7 +261,8 @@ for x in (76,80):
     b(blue,x+.6,.46,-21.16,.68,.065,1.21,.03,cloth)
     for z in (-21.65,-21.58):
         b(cream,x+.6,.496,z,.65,.009,.033,0,cloth)
-    b(pale,x+3,.975,-23.2,2,1.95,.12,.02)
+    b(pale,x+3,.58,-23.2,2,1.16,.12,.012)
+    b(slate,x+3,1.16,-23.2,2,.035,.135,.006)
     b(navy,x+2,1.97,-24.84,1.24,.67,.1)
     b('abcdde',x+2,1.97,-24.78,1.12,.55,.03)
     for j in range(5):
@@ -266,9 +274,12 @@ for x in (76,80):
             b(navy,x+dx+.6,y,-19.5,1.2,.066,.08)
 
 # The counter, desk chairs, lab tools and tea corner share the room mesh.
-def chair(x,z,sgn=1):
+def chair(x,z,sgn=1,side=False):
     b(blue,x,.405,z,.54,.11,.49,.025,cloth)
-    b(blue,x,.695,z+sgn*.215,.51,.44,.063,.021,cloth)
+    if side:
+        b(blue,x+sgn*.215,.695,z,.063,.44,.51,.021,cloth)
+    else:
+        b(blue,x,.695,z+sgn*.215,.51,.44,.063,.021,cloth)
     for dx in (-.19,.19):
         for dz in (-.18,.18):
             b(navy,x+dx,.19,z+dz,.043,.38,.043)
@@ -293,7 +304,7 @@ def picture(x,y,z,w,h,tile):
 
 chair(76,-16.32,-1)
 chair(70.35,-14.69,-1)
-chair(71.39,-15.49,-1)
+chair(71.39,-15.49,-1,side=True)
 # Changing bench, with clear space between the seat and locker doors.
 for x in (75.25,75.39,75.53):
     b(oak,x,.43,-21.9,.127,.066,1.38,.014,wood)
@@ -305,16 +316,22 @@ disc(navy,76.91,1,-15.26,.091,.025,True)
 p.turn(metal,gold,.91,1.025,3.74,[(.082,0),(.074,.038),(.047,.06),(0,.07)],16,True)
 disc(navy,76.91,1.095,-15.26,.016,.025,True)
 b(red,76.5,1.016,-15.32,.38,.032,.28,.009)
-print_face(p,5,76.5,1.034,-15.32,.35,.255,True)
-b(navy,75.59,1.025,-15.55,.29,.05,.2,.009)
-b(navy,75.59,1.17,-15.55,.059,.31,.065)
-b(slate,75.59,1.345,-15.55,.47,.31,.054,.01)
-print_face(p,4,75.59,1.345,-15.52,.435,.28)
+print_face(p,5,76.5,1.034,-15.32,.35,.255,True,reverse=True)
+b(navy,75.59,1.025,-15.41,.29,.05,.2,.009)
+b(navy,75.59,1.17,-15.36,.059,.31,.065)
+b(slate,75.59,1.345,-15.42,.47,.31,.054,.01)
+print_face(p,4,75.59,1.345,-15.45,.435,.28,reverse=True)
+# Leave the receiver at its grip point and put the keys on the near edge.
+b(navy,75.68,1.012,-15.698,.398,.024,.148,.006)
+for row in range(3):
+    for col in range(11):
+        b(pale,75.515+col*.033,1.028,-15.655-row*.029,.029,.009,.024)
+b(pale,75.68,1.028,-15.744,.185,.009,.022)
 b(navy,76.06,1.054,-15.65,.25,.108,.2,.023)
 tube(navy,[(75.95,1.12,-15.65),(75.95,1.17,-15.65),(76.17,1.17,-15.65),(76.17,1.12,-15.65)],.031)
 for i in range(3):
     for j in range(3):
-        b(paper,75.99+i*.053,1.113,-15.59+j*.014,.027,.012,.01)
+        b(paper,76.113-i*.053,1.113,-15.70-j*.014,.027,.012,.01)
 # Files, stacked letter trays, two mugs and a framed seascape.
 
 for i in range(6):
@@ -325,7 +342,8 @@ for j in range(3):
     b(paper,72.27,.822+j*.078,-15.07,.355,.026,.315)
 mug(70.82,.76,-13.91)
 mug(72.36,.76,-15.49)
-picture(70.75,.958,-13.61,.23,.23,2)
+b(navy,70.75,.958,-13.61,.23,.23,.054,.011)
+print_face(p,2,70.75,.958,-13.64,.17,.17,reverse=True)
 b(navy,70.75,.81,-13.61,.053,.1,.06)
 # Sink with an inset bowl, a curved spout, a magnifier and sealed exhibit bags.
 picture(70.86,1.79,-24.81,1.39,.87,5)
@@ -363,6 +381,9 @@ for x in (76,80):
     install(pan,x+2.55,-24.55)
 
 p.hinge('WallArt',(0,0,0))
+# The wash screens rise with the interior walls.
+for x in (76,80):
+    b(pale,x+3,1.555,-23.2,2,.79,.12,.012)
 for x,w in ((69,2),(74.6,5.6),(81.5,5)):
     b('ece1c9',x,1.92,-17.5,w,1.55,.16)
 clock(76,1.72,-17.42)

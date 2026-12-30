@@ -49,7 +49,7 @@ public static class WorkWear
             worn["bottom"] = Of("bottom.trousers", "#14233b");
             wear.Acc.Remove("neck");
             wear.Acc.Remove("hat");
-            if (rung is 1 or 2 or 5) wear.Acc["hat"] = Of("hat.brim", "#15283f");
+            if (rung is 1 or 2 or 5) wear.Acc["hat"] = Of("hat.cap", "#15283f");
             if (rung >= 2) wear.Acc["neck"] = Of("neck.chain", rung switch
             {
                 2 => "#996f4c", 3 => "#849ba9", _ => "#dfb65b"

@@ -14,6 +14,8 @@ public sealed class PoliceOrder : JsObject
     public string Way { get; set; } = "calm";
     public string? About { get; set; }
     public bool Phone { get; set; }
+    public int Misses { get; set; }
+    public string? Address { get; set; }
     public bool Riding { get; set; }
     public double Left { get; set; }
 }
@@ -53,7 +55,7 @@ public static class Investigation
                 foreach (var lead in PoliceLeads.Places(w, file))
                     if (Try("search", lead.Spot.Id)) return true;
                 foreach (var suspect in file.Suspects.OrderByDescending(s => s.Weight.Total))
-                    if (suspect.State == "named" && suspect.Weight.Total >= Law.SOUND && Try("arrest", suspect.Who)) return true;
+                    if (suspect.State == "named" && suspect.Weight.Holds && Try("arrest", suspect.Who)) return true;
                 foreach (var spot in Detecting.Spots(w, file.Id))
                     if (spot.Done < 1 && Try("search", spot.Id)) return true;
             }
@@ -124,7 +126,7 @@ public static class Investigation
         var order = new PoliceOrder { File = id, Task = task, Target = target, Topic = topic, Way = way, About = about };
         if (Check(w, a, order, out var file) is { } why) return why;
         var goal = new Waypoint(a.X, a.Z, a.Story);
-        if (shift.PoliceWait?.Contains(WaitKey(order, file!)) == true) return "That route is blocked. Follow another lead";
+        if (shift.PoliceWait?.Contains(WaitKey(w, order, file!)) == true) return "That route is blocked. Follow another lead";
         order.Left = 5;
         switch (task)
         {
@@ -146,6 +148,7 @@ public static class Investigation
                 if (Life.Find(w, target) is not { } person) return "They have gone";
                 order.Phone = task is "ask" or "statement" && ((person.Story ?? 0) != (a.Story ?? 0) ||
                     double.Hypot(person.X - a.X, person.Z - a.Z) > 2.4);
+                order.Address = Address(person);
                 if (!order.Phone) goal = new(person.X, person.Z, person.Story);
                 order.Left = task == "ask" ? 15 : 5;
                 break;
@@ -161,26 +164,52 @@ public static class Investigation
             shift.Waypoints = path;
             if (shift.Waypoints.Count == 0) shift.Waypoints = null;
         }
+        shift.Stuck = shift.Replans = 0;
         shift.PoliceOrder = order;
         shift.Label = order.Phone ? $"Calling {Family.NameOf(w, target)} · {topic}" : file!.Title;
         return null;
     }
 
-    static string WaitKey(PoliceOrder o, CaseFile file) =>
+    static string WaitKey(World w, PoliceOrder o, CaseFile file) =>
+        o.Task is "arrest" or "word" && Life.Find(w, o.Target) is { } person
+            ? $"{o.File}|{o.Task}|{o.Target}|{Address(person)}" :
         $"{o.File}|{o.Task}|{o.Target}|{file.Clues.Count}|{file.Statements.Count}";
 
     internal static void Blocked(World w, Action shift)
     {
         if (shift.PoliceOrder is { } order && Crime.File(w, order.File) is { } file)
-            (shift.PoliceWait ??= new()).Add(WaitKey(order, file));
+            (shift.PoliceWait ??= new()).Add(WaitKey(w, order, file));
     }
+
+    static string Address(Agent person) => Workplaces.InsideWorkplace(person.X, person.Z)?.Name ??
+        Layout.ChunkContaining(person.X, person.Z)?.Name ?? "Cinder Street";
 
     internal static void Advance(World w, Agent a, Action shift, double minutes)
     {
         if (shift.PoliceOrder is not { } o || shift.Waypoints != null || !(minutes > 0)) return;
         if ((o.Left -= minutes) > 0) return;
-        shift.PoliceOrder = null;
         var why = Check(w, a, o, out var file);
+        if (why == null && !o.Phone && o.Task is ("arrest" or "word" or "ask" or "statement") &&
+            Life.Find(w, o.Target) is { } person && ((person.Story ?? 0) != (a.Story ?? 0) ||
+                double.Hypot(a.X - person.X, a.Z - person.Z) > 2.4 || !PoliceTravel.Clear(a, new(person.X, person.Z))))
+        {
+            var here = Address(person);
+            var news = here == o.Address ? $"Moved within {here}" : $"Left {o.Address}. Seen at {here}";
+            o.Address = here;
+            if (++o.Misses < 2 && (person.Story ?? 0) == (a.Story ?? 0) &&
+                PoliceTravel.Route(a, new(person.X, person.Z, person.Story)) is { Count: > 0 } path)
+            {
+                shift.Label = news;
+                shift.Waypoints = path;
+                shift.Stuck = shift.Replans = 0;
+                o.Left = o.Task == "ask" ? 15 : 5;
+                if (a.Role == "player") Actions.Notify(w, news);
+                return;
+            }
+            Blocked(w, shift);
+            why = $"Could not reach {Family.NameOf(w, o.Target)}. {news}";
+        }
+        shift.PoliceOrder = null;
         if (why == null) why = Complete(w, a, o, file!);
         shift.Label = why ?? "Filed the notes";
         if (a.Role == "player") Actions.Notify(w, shift.Label);

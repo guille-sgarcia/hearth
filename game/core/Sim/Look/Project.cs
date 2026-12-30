@@ -172,6 +172,12 @@ public static class LookProject
         }
         foreach (var slot in LookSlots.ACCESSORY_SLOTS) Put(output, outfit.Acc.Get(slot), cat);
 
+        // Older station uniforms used the wide brim. Keep both saves on the
+        // fitted service cap without changing hats in personal outfits.
+        if (outfit.Id == WorkWear.POST && hatPick?.Id is "hat.cap" or "hat.brim" &&
+            hatPick.C?.Get("primary") == "#15283f")
+            output["hat"] = "police";
+
         var earL = output.Get("earL") as string;
         var earR = output.Get("earR") as string;
         output["earrings"] = earL == earR && earL == "stud" ? "studs" : earL == earR && earL == "hoop" ? "hoops" : "none";

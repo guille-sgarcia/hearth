@@ -62,6 +62,15 @@ public static class PoliceDay
             new() { new(desk.Name, "officer", 76, -16.5) }, choices, post?.Choice, !desk.Night, true, null);
     }
 
+    internal static string ArrestAdvice(World w, Agent a, CaseFile file, SuspectView suspect)
+    {
+        var weight = suspect.Weight;
+        var refusal = Law.MayArrest(w, file.Id, suspect.Who, a.Id);
+        if (weight.Holds) return refusal ?? "Enough for a hearing as it stands";
+        var decision = refusal ?? "You can arrest now, but the evidence won’t hold at a hearing";
+        return $"{decision}. A hearing needs {Law.PROVED}. {string.Join(". ", weight.Lacks)}";
+    }
+
     static IEnumerable<(DutyChoice Choice, string File, string Task, string Target)> CaseChoices(World w, Agent a)
     {
         foreach (var file in Crime.Files(w))
@@ -123,8 +132,7 @@ public static class PoliceDay
                     foreach (var suspect in file.Suspects.Where(s => s.State == "named"))
                         yield return (new($"arrest|{file.Id}|{suspect.Who}",
                             $"Arrest {Family.NameOf(w, suspect.Who)} · {suspect.Weight.Total}/100 · Weakest: {PoliceRound.Thin(suspect.Weight)}")
-                            { Detail = suspect.Weight.Holds ? "Enough for a hearing as it stands" :
-                                $"Below the {Law.PROVED} needed at a hearing. {string.Join(". ", suspect.Weight.Lacks)}" },
+                            { Detail = ArrestAdvice(w, a, file, suspect) },
                             file.Id, "arrest", suspect.Who);
                 }
             }
@@ -304,12 +312,10 @@ public static class PoliceDay
         double x = p.X - a.X, z = p.Z - a.Z;
         var distance = Math.Sqrt(x * x + z * z);
         // Stop beside a person rather than trying to occupy their feet.
-        var reach = path.Count == 1 && shift.PoliceOrder?.Task is ("ask" or "statement" or "arrest") ? 1.45 : .15;
+        const double reach = .15;
         if (distance > reach)
         {
-            var before = (a.X, a.Z);
-            Actions.MoveAgent(w, a, x, z, Math.Min(seconds, distance / Actions.WALK_SPEED));
-            shift.Stuck = before == (a.X, a.Z) ? (shift.Stuck ?? 0) + seconds : 0;
+            Actions.DutyStep(w, a, shift, p, distance, seconds);
             if (shift.Stuck >= 8)
             {
                 shift.Waypoints = null;

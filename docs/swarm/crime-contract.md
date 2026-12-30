@@ -24,7 +24,7 @@ Code: `game/core/Sim/Crime`. Records in `CrimeTypes.cs`; calls in `Crime` (recor
 | Compare | `Detecting.Clashes(world, id)` |
 | Name, clear a suspect | `Detecting.Name(world, id, who, by)` (null: done), `Clear` |
 | How much is against them | `Law.Weigh(world, id, who)` → motive, chance, means 0..1, `Total` 0..100 (found and read clues only) |
-| Arrest | `Law.MayArrest`, `Arrest(world, id, who, by)`: a suspicion. Takes `Total` ≥ 30 and something that points at them by name (`Weight.Named`), the same for everybody; sets the hearing for 10:00 next day. `Law.SOUND` (45) is what an officer who can wait waits for |
+| Arrest | `Law.MayArrest`, `Arrest(world, id, who, by)`: a suspicion. Takes `Total` ≥ 30 and something that points at them by name (`Weight.Named`), the same for everybody; sets the hearing for 10:00 next day. An officer who can wait waits for `Weight.Holds` |
 | Hearing | runs by itself (`Law.Tick`): guilty at ≥ 60. More can be found until then |
 | Let go, put a wrong right | `Law.Release(world, custodyId, by, wrong)`: wrong reopens the case |
 | Who is locked in | `Law.Kept(world, id)`, `Law.CustodyOf(world, id)` |
