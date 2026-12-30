@@ -52,14 +52,16 @@ public class HeadwayTests : IDisposable
             Next = new() { Type = "use", ObjectId = grill.Id, Verb = "work", Clip = "cook", Hold = 8 }
         });
         Channels.Mirror(who);
-        var log = $"Start {Grid.BodyBlocked(who.X, who.Z, .3)}, goal {Grid.BodyBlocked(grill.UseX, grill.UseZ, .3)}";
-        for (int i = 0; i < 18 && who.Action?.Type == "go"; i++)
+        // The direct gap between grill and hedge is too narrow. Walk
+        // around the far end of the hedge before using the grill.
+        var passed = false;
+        for (int i = 0; i < 30 && who.Action?.Type == "go"; i++)
         {
             Actions.ProgressAction(world, who, .3, .45);
-            var goal = who.Action?.Waypoints?.FirstOrDefault();
-            log += $" {i} {who.X:F3},{who.Z:F3} -> {goal?.X:F3},{goal?.Z:F3} {who.Action?.Idle} {who.Action?.Type}";
+            passed |= who.X > 15.5;
         }
-        Assert.True(who.Action?.Clip == "cook", log);
+        Assert.True(passed);
+        Assert.Equal("cook", who.Action?.Clip);
     }
 
     [Fact]

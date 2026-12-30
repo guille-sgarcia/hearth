@@ -398,6 +398,10 @@ public static partial class Actions
         if (blocker.Role == "player" && (posture != null || talking != null)) return;
         var story = StoryOf(blocker);
         var apart = Bodies.BodyClearance(blocker.Appearance, walker.Appearance) + 0.1;
+        // A straight street leg can be tens of metres long. Its midpoint
+        // is not where the neighbour is standing. Step aside locally.
+        if (Rhythm.On(world) && JsMath.Hypot(x - blocker.X, z - blocker.Z) > apart * 2)
+            (x, z) = (blocker.X, blocker.Z);
         for (var ring = 1; ring <= 6; ring += 1)
         {
             var r = apart * (0.8 + ring * 0.2);
@@ -408,6 +412,7 @@ public static partial class Actions
                 var cz = z + JsTrig.Sin(angle) * r;
                 if (Grid.BodyBlocked(cx, cz, Grid.BODY_RADIUS, story)) continue;
                 if (JsMath.Hypot(cx - walker.X, cz - walker.Z) < apart) continue;
+                if (Rhythm.On(world) && JsMath.Hypot(cx - blocker.X, cz - blocker.Z) > 2) continue;
                 if (world.Agents.Any(other => other != blocker && other != walker && StoryOf(other) == story && JsMath.Hypot(other.X - cx, other.Z - cz) < apart)) continue;
                 if (!SegmentClear(blocker.X, blocker.Z, cx, cz, story)) continue;
                 Take(blocker, new Action { Type = "go", Waypoints = new List<Waypoint> { new(cx, cz, story) }, Next = Followup.Idle(), Stuck = 0 }, true);
