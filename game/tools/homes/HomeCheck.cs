@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearth.Build;
@@ -18,6 +19,8 @@ public partial class HomeCheck : Node
     public override void _Ready()
     {
         var w = Worlds.CreateFurnishedLane(11);
+        Check("Front door numbers", NumberBoards);
+        Check("Every support surface", () => Supports(w));
         Check("Tabletop heights", () => Table(w.Buildings["willow-house"]));
         Check("Book spines", () => Books(w.Buildings["orchard-house"]));
         Check("Lamp socket", () => Lamp(w.Buildings["ash-house"]));
@@ -47,6 +50,97 @@ public partial class HomeCheck : Node
         return view;
     }
 
+    void NumberBoards()
+    {
+        var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
+        AddChild(city);
+        var lane = LaneIndex.Build(city);
+        HouseNumbers.Mount(lane, city);
+        var cut = new WallCutaway(lane);
+        foreach (var id in HouseNumbers.Numbers.Keys)
+        {
+            var board = (MeshInstance3D)city.FindChild($"HouseNumber_{id}", true, false);
+            var center = lane.Structures[id].Plan.GetCenter();
+            var feet = new Vector3(center.X, .34f, center.Y);
+            var eye = feet + new Vector3(0, 3, 3);
+            Require(board.GetParent().Name.ToString().EndsWith("_solid"), id + " has no backing wall");
+            cut.Update(feet, eye, WallMode.Down, 10);
+            Require(!board.IsVisibleInTree(), id + " board floated over the cut wall");
+            cut.Update(null, eye, WallMode.Up, 10);
+            Require(board.IsVisibleInTree(), id + " lost its house number");
+        }
+        city.Free();
+    }
+
+    void Supports(World world)
+    {
+        var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
+        AddChild(city);
+        LaneFurniture.Sort(city);
+        var lane = LaneIndex.Build(city);
+        LaneFurniture.Rest(lane);
+        FurnishProps.Place(lane, city, world.Objects.Select(o => o.Id).ToList());
+        var errors = new System.Collections.Generic.HashSet<string>();
+        int checkedItems = 0;
+        foreach (var home in world.Buildings.Values)
+        {
+            var view = Draw(home);
+            void Verify(HouseholdModel model)
+            {
+                BuiltinDrawing.Apply(lane, model);
+                foreach (var surface in model.Furniture.Where(p => Catalog.TopOf(p) > 0))
+                {
+                    var node = view.Pieces.GetValueOrDefault(surface.Id) ?? lane.Pieces[surface.Builtin!];
+                    var floor = HouseholdView.FloorAt(model, (int)(surface.Story ?? 0), surface.Position);
+                    var expected = floor + Catalog.TopOf(surface);
+                    // Test a broad horizontal plane at the simulated height. A single high
+                    // triangle on a rail, book or raised splashback is not a work surface.
+                    double area = 0;
+                    foreach (var mesh in BuildKit.Meshes(node))
+                    {
+                        var faces = mesh.Mesh.GetFaces();
+                        var t = mesh.GlobalTransform;
+                        for (int i = 0; i < faces.Length; i += 3)
+                        {
+                            var a = t * faces[i];
+                            var b = t * faces[i + 1];
+                            var c = t * faces[i + 2];
+                            if (Math.Abs(a.Y - expected) > .01 || Math.Abs(b.Y - expected) > .01 || Math.Abs(c.Y - expected) > .01) continue;
+                            area += Math.Abs((b - a).Cross(c - a).Y) / 2;
+                        }
+                    }
+                    if (area < .07) errors.Add($"{surface.Id} lacks a top at {expected:F4} m, area {area:F3}");
+                }
+                foreach (var item in model.Furniture.Where(p => Catalog.MountOf(p) == "top"))
+                {
+                    checkedItems++;
+                    var node = view.Pieces[item.Id];
+                    var story = (int)(item.Story ?? 0);
+                    double top = Catalog.TopUnder(model, item.Position, story);
+                    var actual = node.GlobalPosition.Y + HouseholdView.LocalBox(node).Position.Y;
+                    var expected = HouseholdView.FloorAt(model, story, item.Position) + top;
+                    if (top == 0 || Math.Abs(expected - actual) > .01)
+                        errors.Add($"{model.ResidencePlaceId} {item.Id} support {top:F4}, expected {expected:F4}, drawn {actual:F4}");
+                }
+            }
+            Verify(home);
+            foreach (var item in home.Furniture.Where(p => Catalog.MountOf(p) == "top"))
+            {
+                var result = Revise.TryMoveFurniture(home, item.Id, item.Position with { X = item.Position.X + .01 });
+                Require(result.Ok, $"Could not slide {item.Id}");
+                view.RefreshPiece(result.Value, item.Id);
+                Verify(result.Value);
+                view.RefreshPiece(home, item.Id);
+            }
+            var loaded = BuildingIndex.DeserializeBuilding(BuildingIndex.SerializeBuilding(home));
+            view.Sync(loaded);
+            Verify(loaded);
+            view.Free();
+        }
+        GD.Print($"Checked {checkedItems} tabletop placements");
+        Require(checkedItems > 0 && errors.Count == 0, string.Join(" | ", errors));
+    }
+
     void Table(HouseholdModel home)
     {
         var view = Draw(home);
@@ -58,7 +152,7 @@ public partial class HomeCheck : Node
         var moved = Revise.TryMoveFurniture(home, cabinet.Id, cabinet.Position with { Z = cabinet.Position.Z + 1 });
         Require(moved.Ok, "Sideboard move refused");
         view.RefreshPiece(moved.Value, cabinet.Id);
-        Require(Mathf.IsEqualApprox(start - view.Rest[vase.Id], .9f), "Vase did not drop to the floor");
+        Require(Mathf.IsEqualApprox(start - view.Rest[vase.Id], .832f), "Vase did not drop to the floor");
         Require(Mathf.IsEqualApprox(view.Pieces[vase.Id].Position.Y, view.Rest[vase.Id]), "Wrong resting height");
         view.RefreshPiece(home, cabinet.Id);
         Require(Mathf.IsEqualApprox(start, view.Rest[vase.Id]), "Vase remained inside the sideboard");

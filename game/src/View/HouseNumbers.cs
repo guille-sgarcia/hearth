@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace Hearth.View;
@@ -38,12 +39,16 @@ public static class HouseNumbers
             var hinge = s.Doors[0].GlobalPosition;
             var south = hinge.Z < s.Plan.GetCenter().Y;
             var outward = south ? -1f : 1f;
-            var plaque = new Node3D { Name = $"HouseNumber_{s.Id}" };
-            parent.AddChild(plaque);
-            plaque.GlobalPosition = new Vector3(hinge.X + 1.78f, 1.36f, hinge.Z + outward * (HalfWall + 0.02f));
+            var at = new Vector3(hinge.X + 1.78f, 1.36f, hinge.Z + outward * (HalfWall + 0.02f));
+            var plaque = new MeshInstance3D { Name = $"HouseNumber_{s.Id}", Mesh = boardMesh };
+            // The face, wood and numerals disappear together with the wall behind them.
+            var wall = s.Walls.FirstOrDefault(w => w.Name.ToString().EndsWith("_solid") &&
+                LaneIndex.WorldBox(w).Grow(.25f).HasPoint(at));
+            (wall ?? parent).AddChild(plaque);
+            plaque.GlobalPosition = at;
+            lane.Dressings.Add(plaque);
             // Local -Z is the street face.
             if (!south) plaque.RotationDegrees = new Vector3(0, 180, 0);
-            plaque.AddChild(new MeshInstance3D { Name = "Board", Mesh = boardMesh });
             plaque.AddChild(new MeshInstance3D { Name = "Face", Mesh = faceMesh, Position = new Vector3(0, 0, -0.016f) });
             plaque.AddChild(new Label3D
             {
