@@ -105,6 +105,8 @@ public static partial class Journal
         if (same != null)
         {
             // It happened again: it matters a little more, and the first telling stands.
+            if (kind == "row" && world.Life?.RecentReactions?.LastOrDefault() is { Kind: "argue" } row && row.EventSource == source)
+                row.EventSource = same.Source;
             same.Weight = Math.Min(100, Math.Max(same.Weight, weight) + 1);
             return same;
         }
@@ -139,6 +141,8 @@ public static partial class Journal
     {
         var entry = world.Life?.Journal?.Today.LastOrDefault((item) => item.Kind == kind && item.Who.Count >= 2 && item.Who.Take(2).Contains(a) && item.Who.Take(2).Contains(b));
         if (entry == null || entry.Who.Contains(witness.Id) || entry.Who.Count > 2) return;
+        entry.Names ??= entry.Who.Select(id => Family.NameOf(world, id)).ToList();
+        entry.Names.Add(witness.Name);
         entry.Who.Add(witness.Id);
         entry.Text = $"{entry.Text} {Life.First(witness)} saw it all.";
         entry.Weight = Math.Min(100, entry.Weight + 3);
@@ -431,6 +435,9 @@ public static partial class Journal
             line.Minute = Finite(line.Minute, 0);
             line.Weight = Math.Max(0, Math.Min(100, Finite(line.Weight, 0)));
             line.Who = (line.Who ?? new()).Where((id) => !string.IsNullOrEmpty(id)).ToList();
+            if (!double.IsFinite(line.X ?? 0) || !double.IsFinite(line.Z ?? 0) || !double.IsFinite(line.Story ?? 0))
+                line.X = line.Z = line.Story = null;
+            line.Names = line.Names?.Take(line.Who.Count).Select(n => string.IsNullOrWhiteSpace(n) ? "someone" : n).ToList();
             line.Of = line.Of?.Where((id) => !string.IsNullOrEmpty(id)).ToList();
             return line;
         }).Take(most).ToList();
@@ -440,6 +447,7 @@ public static partial class Journal
     {
         var state = life.Journal;
         if (state == null) return;
+        state.Revision++;
         state.Today = Clean(state.Today, KEEP_TODAY);
         state.Days = (state.Days ?? new()).Where((page) => page != null && double.IsFinite(page.Day))
             .Select((page) => { page.Household ??= ""; page.Lines = Clean(page.Lines, PAGE); return page; })

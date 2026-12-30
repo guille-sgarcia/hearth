@@ -73,15 +73,16 @@ public static partial class Journal
     /// </summary>
     public static (Agent Holder, string Clause)? Because(World world, Agent a, Agent b, bool pairOnly = false)
     {
-        var recorded = pairOnly ? null : world.Life?.RecentReactions?.LastOrDefault(r =>
-            r.Kind is "away" or "argue" or "refuse" or "door" or "breakup" &&
+        var recorded = world.Life?.RecentReactions?.LastOrDefault(r =>
+            (pairOnly ? r.Kind == "feud" : r.Kind is "away" or "argue" or "refuse" or "door" or "breakup") &&
             Life.Now(world) == r.At &&
             ((r.ActorId == a.Id && r.TargetId == b.Id) || (r.ActorId == b.Id && r.TargetId == a.Id)));
         if (recorded != null)
         {
-            var holder = recorded.ActorId == a.Id ? a : b;
+            if (recorded.MoodLabels is { Count: > 0 } || recorded.Causes.Count != 1) return null;
+            var holder = (recorded.Holders?.FirstOrDefault() ?? recorded.ActorId) == a.Id ? a : b;
             foreach (var id in recorded.Causes)
-                if (holder.Memory.FirstOrDefault(m => m.Id == id) is { } cause &&
+                if ((recorded.Basis == "bond" ? recorded.Evidence?.FirstOrDefault(m => m.Id == id) : holder.Memory.FirstOrDefault(m => m.Id == id)) is { } cause &&
                     cause.About != null && Find(world, cause.About) is { } subject &&
                     Clause(world, holder, subject, cause) is { } clause) return (holder, clause);
             return null;

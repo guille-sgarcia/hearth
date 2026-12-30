@@ -22,8 +22,14 @@ public sealed class OfferPreview
         }
         this.actor = actor;
         this.target = (Agent)target.ShallowCopy();
-        world.Agents = source.Agents.Select(p => p == target ? this.target : p).ToList();
+        world.Agents = source.Agents.Select(p => p.Id == target.Id ? this.target : p).ToList();
         this.target.Motives = (Motives?)target.Motives?.ShallowCopy();
+    }
+
+    internal string? WithFeelings(string offer, DirectedFeelings row)
+    {
+        world.PreviewFeelings = row;
+        return Refusal(offer);
     }
 
     /// <summary>Null for acceptance or a counteroffer. The live answer is evaluated again on arrival.</summary>

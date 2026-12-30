@@ -15,6 +15,7 @@ public static class HudSimCommands
     /// <summary>Apply <paramref name="command"/>. Lines for the player go to <paramref name="notice"/>.</summary>
     public static void Apply(World world, HudCommand command, Action<string>? notice = null)
     {
+        HudCapture.Invalidate(world);
         Agent? Find(string id) => world.Agents.FirstOrDefault((a) => a.Id == id);
         Agent? Player() => world.Agents.FirstOrDefault((a) => a.Role == "player");
         switch (command)
