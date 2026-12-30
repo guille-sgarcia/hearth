@@ -9,8 +9,8 @@ public partial class HouseholdView
     // All leaves hang from the origin. The caller sizes the complete assembly to fit the opening.
     public static Node3D? JoineryMesh(BuildKit kit, string kind, string? style)
     {
-        if (style is null or "glazed" or "sash") return kit.Make(kind);
-        if (style is "plank" or "casement") return kit.Make(kind + "-" + style);
+        if (style is null or "glazed" or "sash") return TrimKit(kit, kind);
+        if (style is "plank" or "casement") return TrimKit(kit, kind + "-" + style);
         if (Joinery.Find(kind, style) is not { } design) return kit.Make(kind);
         var frame = Plain("frame:" + style, Color.FromHtml(design.Color), .63f);
         var trim = Plain("bead:" + style, Color.FromHtml(design.Color).Lightened(.17f), .67f);

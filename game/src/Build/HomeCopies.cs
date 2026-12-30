@@ -72,14 +72,14 @@ public static class HomeCopies
                 {
                     // Keep the frosted band when the clear glass drops away. It casts no solid shadow up close.
                     if (material.ResourceName == "Mist" || material.AlbedoColor.A is >= .9f and < 1f)
-                        (privacy ??= new Gathered()).Add(mesh.Mesh.SurfaceGetArrays(i), at, Colors.White, true);
+                        (privacy ??= new Gathered()).Add(mesh.Mesh.SurfaceGetArrays(i), at, Colors.White, true, !material.VertexColorIsSrgb);
                     continue;
                 }
                 var into = plain;
                 if (material.EmissionEnabled && !lit.TryGetValue(material, out into!)) lit[material] = into = new Gathered();
                 var tint = material.AlbedoColor;
                 if (material.AlbedoTexture is { } texture) tint *= Mean(texture);
-                into.Add(mesh.Mesh.SurfaceGetArrays(i), at, tint, material.VertexColorUseAsAlbedo);
+                into.Add(mesh.Mesh.SurfaceGetArrays(i), at, tint, material.VertexColorUseAsAlbedo, !material.VertexColorIsSrgb);
             }
         }
         var made = new List<(Gathered, Material)>();
@@ -145,7 +145,7 @@ public static class HomeCopies
         public readonly List<Color> Tint = new();
         public readonly List<int> Index = new();
 
-        public void Add(Godot.Collections.Array arrays, Transform3D by, Color tint, bool useColors = false)
+        public void Add(Godot.Collections.Array arrays, Transform3D by, Color tint, bool useColors = false, bool linear = false)
         {
             var at = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
             var normal = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
@@ -157,7 +157,9 @@ public static class HomeCopies
             {
                 At.Add(by * at[i]);
                 Normal.Add((turn * normal[i]).Normalized());
-                Tint.Add(colors.Length == at.Length ? tint * colors[i] : tint);
+                // glTF paints vertices in linear light. The consolidated material expects sRGB.
+                var color = colors.Length == at.Length ? colors[i] : Colors.White;
+                Tint.Add(tint * (linear ? color.LinearToSrgb() : color));
             }
             if (index.Length == 0) for (var i = 0; i < at.Length; i++) Index.Add(first + i);
             else foreach (var i in index) Index.Add(first + i);
