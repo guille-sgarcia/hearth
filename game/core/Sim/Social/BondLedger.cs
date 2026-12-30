@@ -241,8 +241,15 @@ public static class BondLedger
         if (memory == null) return;
         var change = For(w, row, memory);
         if (change == null) return;
-        foreach (var axis in DirectedFeelings.FEELINGS) Move(row, axis, before[axis], row[axis], change);
-        change.Affinity += affinity;
+        // A backstory template sets absolute scores. Resetting an already higher
+        // trust score to the partner preset is not an injury caused by a wedding.
+        var sign = memory.Slant ?? 0;
+        foreach (var axis in DirectedFeelings.FEELINGS)
+        {
+            var effect = (row[axis] - before[axis]) * (axis == "resentment" ? -1 : 1);
+            Move(row, axis, before[axis], row[axis], effect * sign > 0 ? change : null);
+        }
+        if (affinity * sign > 0) change.Affinity += affinity;
         Trim(row);
     }
 
