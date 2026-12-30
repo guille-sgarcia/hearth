@@ -20,6 +20,10 @@ public partial class Bench
     void TrialFrame()
     {
         if (_cuts.Length == 0) return;
+        LaneLights.ListLamps = _frame == _settle;
+        if ((_proof || Variant == "lamp-still") && _frame == _settle - 5)
+            foreach (var person in GetTree().Root.FindChildren("*", "Node3D", true, false).OfType<Hearth.People.Person>())
+                person.SetProcess(false);
         if (Variant == "shadows" && _shadowLights != null)
             foreach (var light in _shadowLights) light.ShadowEnabled = false;
         if (Variant == "m60-reenter" && _frame >= _settle)
@@ -93,9 +97,17 @@ public partial class Bench
             if (features.Contains("outdoor") || features.Contains("reenter"))
                 env.SdfgiEnabled = false;
         }
-        if (_proof)
+        LaneLights.Trial = cut.StartsWith("lamp-", StringComparison.Ordinal) ? cut[5..] : "";
+        if (LaneLights.Trial != "")
+        {
+            PictureSettings.SetScale(view, .6f);
+            view.Msaa3D = Viewport.Msaa.Disabled;
+            view.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Fxaa;
+            _game.Air.Moon.ShadowEnabled = LaneLights.Trial != "moon";
+        }
+        if (_proof || LaneLights.Trial != "")
             foreach (var person in GetTree().Root.FindChildren("*", "Node3D", true, false).OfType<Hearth.People.Person>())
-                person.SetProcess(false);
+                person.SetProcess(_at == 0 || _tourSize > 1 || !_proof);
         _scale = view.Scaling3DScale;
     }
 }

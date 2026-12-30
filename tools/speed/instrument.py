@@ -173,3 +173,24 @@ s = p.read_text().replace('    public void TrialPlant(string group)', '''    pub
 
     public void TrialPlant(string group)''')
 p.write_text(s)
+
+p = Path('src/View/LaneLights.cs')
+s = p.read_text().replace('    sealed class Lamp', '''    public static string Trial = "";
+    public static bool ListLamps;
+    sealed class Lamp''')
+needle = 'lamp.Structure == viewed && energy > 0.2f;'
+assert needle in s
+s = s.replace(needle, needle + '''
+            if (Trial.Length > 0)
+            {
+                if (lamp.Kind == "street") lamp.Light.ShadowEnabled = Trial != "street";
+                if (lamp.Kind is "" or "bed")
+                {
+                    var at = lamp.Light.GlobalPosition;
+                    float d = new Vector2(at.X - 7, at.Z - 5.8f).Length();
+                    if (Trial == "room" || (Trial == "remote" && d > 5f)) lamp.Light.ShadowEnabled = false;
+                }
+                if (ListLamps && lamp.Light.ShadowEnabled && lamp.Light.IsVisibleInTree())
+                    GD.Print($"LAMP {Trial} {lamp.Kind} {lamp.Structure} {lamp.Light.GlobalPosition}");
+            }''')
+p.write_text(s)
