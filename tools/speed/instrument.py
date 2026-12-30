@@ -120,3 +120,30 @@ p.write_text(s)
 code = path.read_text().replace('        _frame++;', '        _frame++;\n        TrialFrame();')
 code = code.replace('(_cuts.Length == 0 || _at == 0 || Variant == "auto")', '(_cuts.Length == 0 || _at == 0 || Variant == "auto" || (_proof && Array.IndexOf(_cuts, Variant) == _at))')
 path.write_text(code)
+
+# Keep the same geometry and wind math when testing leaf rasterization separately.
+p = Path('src/View/Flora/FloraShaders.cs')
+s = p.read_text().replace('varying flat int cell;', '''uniform bool trial_flat = false;
+uniform bool trial_skip = false;
+varying flat int cell;''', 1)
+s = s.replace('float tree = fract(root.x', '''if (trial_skip && out_of_reach) {
+        VERTEX = root;
+    } else {
+    float tree = fract(root.x''', 1)
+s = s.replace('if (gone > 0.5 || out_of_reach) VERTEX = root;', '''if (gone > 0.5 || out_of_reach || (trial_flat && !IN_SHADOW_PASS)) VERTEX = root;
+    }''', 1)
+p.write_text(s)
+p = Path('src/View/Flora/FloraView.cs')
+s = p.read_text().replace('    bool _lighter;', '''    public void TrialPlant(string group)
+    {
+        GetNode<MeshInstance3D>("Afar").Visible = group != "afar";
+        foreach (var (node, shadow, tree) in _plants)
+            node.Visible = shadow ? group != "cast" : group != (tree ? "canopy" : "gardens");
+        foreach (var (node, _, _) in _beds)
+            node.Layers = group == "beds" ? 0u : 1u;
+        _palette!.Leaf.SetShaderParameter("trial_flat", group == "flat");
+        _palette.Leaf.SetShaderParameter("trial_skip", group == "skip");
+    }
+
+    bool _lighter;''')
+p.write_text(s)
