@@ -1,0 +1,41 @@
+name: punctual
+on:
+  push:
+    branches: [swarm/punctual]
+    paths: [.github/workflows/punctual.yml, game/tools/punctual/Program.cs, game/core/**]
+permissions:
+  contents: read
+jobs:
+  journeys:
+    strategy:
+      fail-fast: false
+      matrix:
+        person: [mira, jonah, adele, ren, nia, soren, maren, tess, hugo]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: dotnet build game/tools/punctual -c Release
+      - run: |
+          printf "%s\n" {1..10}-${{ matrix.person }}-{lane,cottage,hut} | xargs -P4 -n 3 dotnet game/tools/punctual/bin/Release/net8.0/punctual.dll data
+          if [ "${{ matrix.person }}" = mira ]; then
+            dotnet game/tools/punctual/bin/Release/net8.0/punctual.dll data 3-mira-week 19-mira-week
+            grep -E 'let go of|ash-desk|ash-grill' data/*week.stalls || true
+          fi
+      - uses: actions/upload-artifact@v4
+        with: { name: "trips-${{ matrix.person }}", path: data, retention-days: 2 }
+  report:
+    needs: journeys
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: data, pattern: "trips-*", merge-multiple: true }
+      - run: |
+          cat data/{1,4,8,10}-adele-lane.check data/{3,6}-tess-lane.check data/8-jonah-lane.check data/4-ren-hut.check
+          awk '!/week/{n++; net+=$6; if ($2*$3*$4==0) {print; zeros++}} END {print n,"runs",net,"net uses",zeros+0,"zeros"}' data/*.check
+          python game/tools/punctual/report.py data | tee report.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: results, path: report.txt, retention-days: 2 }

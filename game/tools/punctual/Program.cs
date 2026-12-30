@@ -69,12 +69,19 @@ foreach (var key in args.Skip(1))
     hours.WriteLine("who\trole\tday\tjob\topen\tclose\twake");
     using var stalls = new StreamWriter(Path.Combine(args[0], key + ".stalls"));
     var tracks = w.Agents.Select(a => new Track(a, output)).ToList();
+    var player = w.Agents.Single(a => a.Role == "player");
+    var worked = new HashSet<double>();
+    double hunger = 100, energy = 100, hygiene = 100;
     var day = -1d;
     var days = kind == "week" ? 5 : 14;
     for (int i = 0; i < days * 1440 / .45; i++)
     {
         SimLoop.Simulate(w, .05);
         var now = Life.Now(w);
+        if (player.Channels?.Posture?.Type == "shift" || player.Action?.Type == "shift") worked.Add(w.Clock.Day);
+        hunger = Math.Min(hunger, player.Needs.Hunger);
+        energy = Math.Min(energy, player.Needs.Energy);
+        hygiene = Math.Min(hygiene, Needs.MotiveLevelsOf(player).Hygiene);
         if (day != w.Clock.Day)
         {
             day = w.Clock.Day;
@@ -90,7 +97,9 @@ foreach (var key in args.Skip(1))
     }
     foreach (var track in tracks) track.End(Life.Now(w), "end");
     foreach (var use in Headway.UsesOf(w)) stalls.WriteLine(use);
-    Console.WriteLine(key);
+    var summary = $"{key} {hunger:R} {energy:R} {hygiene:R} {worked.Count} {Headway.UsesOf(w).Count}";
+    File.WriteAllText(Path.Combine(args[0], key + ".check"), summary + Environment.NewLine);
+    Console.WriteLine(summary);
 }
 
 // Sample existing actions only. Running the planner again would consume random choices.
