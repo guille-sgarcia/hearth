@@ -24,6 +24,9 @@ foreach(var furnished in new[]{false,true}) {
                 shifts[key]=r=new Row {Open=duty.Open,Close=duty.Close,Low=a.Needs.Hunger};
             }
             if(r.Done||t<r.Open-180)continue;
+            var tag=act?.Type+":"+(act?.Clip??act?.Next?.Type??"-");
+            if(tag!=r.LastTag && r.Path.Count<50)r.Path.Add($"{t-r.Open:F0}/{tag}/h{a.Needs.Hunger:F0}/e{a.Needs.Energy:F0}");
+            r.LastTag=tag;
             if(a.Needs.Hunger<r.Last)r.Low=a.Needs.Hunger;
             if(r.Last-r.Low<5 && a.Needs.Hunger-r.Low>=5)r.Meals++;
             r.Last=a.Needs.Hunger;
@@ -35,7 +38,7 @@ foreach(var furnished in new[]{false,true}) {
             r.Done=true;
             var wet=Weathers.WeatherOf(w).Wet;
             var late=t-r.Open;
-            if(late>15)Console.WriteLine($"BEHIND {seed} {furnished} {a.Id} {d} {late:F1} depart={r.Left-r.Open:F0} wet={wet}");
+            if(late>15 || seed==7013 && a.Id=="maren")Console.WriteLine($"BEHIND {seed} {furnished} {a.Id} {d} {late:F1} depart={r.Left-r.Open:F0} wet={wet} {string.Join(" ",r.Path)}");
             void Record(Totals z){
                 z.N++;if(late>6)z.Six++;if(late>15)z.Fifteen++;if(t>=r.Close)z.Miss++;
                 if(wet){z.Wet++;if(late>15)z.WetLate++;}
@@ -49,5 +52,5 @@ foreach(var furnished in new[]{false,true}) {
     }
     foreach(var (name,z) in sums)Console.WriteLine($"RATE {seed} {furnished} {name} n={z.N} six={z.Six} fifteen={z.Fifteen} missed={z.Miss} meals={z.Meals} ate={z.Ate} washed={z.Washed} clean={z.Clean:F1} wait={z.Wait:F1} hobby={z.Hobby:F1} wet={z.Wet} wetLate={z.WetLate} rescue={Stranded.Recoveries(w)} allHobby={totalHobby:F1}");
 }
-class Row { public double Open,Close,Low,Last,Wait,Hobby,Wash;public double? Left;public int Meals;public bool Done; }
+class Row { public double Open,Close,Low,Last,Wait,Hobby,Wash;public double? Left;public int Meals;public bool Done; public string LastTag="";public List<string> Path=new(); }
 class Totals { public int N,Six,Fifteen,Miss,Meals,Ate,Washed,Wet,WetLate;public double Clean,Wait,Hobby; }
