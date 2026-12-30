@@ -41,7 +41,7 @@ public sealed class GoalsPanel(GameHud hud)
         top.AddChild(title);
         top.AddChild(Button("Close", "x", () => Toggle(false)));
         column.AddChild(top);
-        var body = Kit.Column(8);
+        var body = Kit.Column(hud.FrameSize.Y < 950 ? 5 : 8);
         void Line(string text, int size = 19) => body.AddChild(Kit.Words(text, size, size > 19 ? 740 : 560, Kit.Ink, most: 540, wrap: true));
         if (s.Aims.Count > 1)
         {
