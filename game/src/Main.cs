@@ -285,6 +285,7 @@ public partial class Main : Node3D
         // The living street: seasons, snow, cabs, happenings, passers-by and the neighbourhood board.
         _street = new TownLife(_session, _view, _state) { Passers = passers, MaxPassers = maxPassers, ForceCover = snowCover };
         AddChild(_street);
+        if (_hudOff && _street.Board is { } board) board.Visible = false;
 
         _menus = new GameMenus(new GameMenus.Hooks
         {

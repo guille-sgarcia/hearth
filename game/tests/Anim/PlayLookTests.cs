@@ -66,6 +66,28 @@ public sealed class PlayLookTests
         }
     }
 
+    [Fact]
+    public void CloseCoilsTravelAlongTheCrownBeforeTuckingBackIn()
+    {
+        // A round scalp makes it possible to measure the real generator's
+        // tangential reach separately from its raised, rounded shell.
+        static float Scalp(float x, float y, float z) => new Godot.Vector3(x, y - 0.125f, z).Length() - 0.1f;
+        var head = new HairLocks.Head
+        {
+            Style = "coils", Feminine = true, Rx = 0.1f, Ry = 0.1f, Rz = 0.1f, Cy = 0.125f,
+            Under = Scalp, Body = Scalp, Line = (_, y, _) => y - 0.125f
+        };
+        var crown = HairLocks.Plan(head, 7)!.Where(p => p.Coil != null && p.Points[0].Y > 0.19f).ToList();
+        Assert.NotEmpty(crown);
+        var reach = crown.Average(p =>
+        {
+            var d = p.Points[(p.Points.Count - 1) / 3] - p.Points[0];
+            var normal = p.Normals[0];
+            return (d - normal * d.Dot(normal)).Length();
+        });
+        Assert.InRange(reach, 0.0015f, 0.0029f);
+    }
+
     [Theory]
     [InlineData("locs")]
     [InlineData("coils")]
