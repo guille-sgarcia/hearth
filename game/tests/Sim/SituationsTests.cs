@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Hearth.Core.Economy;
 using Hearth.Core.Js;
+using Hearth.Core.Menu;
 using Hearth.Core.Sim;
 using Xunit;
 using Xunit.Abstractions;
@@ -109,63 +110,83 @@ public class SituationsTests
         return id;
     }
 
+    static void Near(World w, string id, double x, double z)
+    {
+        var who = P(w, id);
+        (who.X, who.Z, who.Story, who.Action, who.Channels) = (x, z, 0, null, null);
+    }
+
+    /// <summary>Nobody's hands but their own.</summary>
+    static void Off(World w, string id) => w.Economy = w.Economy with { Households = w.Economy.Households.Select((h) => h with { Employments = h.Employments.Where((job) => job.CharacterId != id).ToList() }).ToList() };
+
+    static string Secret(World w, string holder, string of)
+    {
+        Holds(w, holder, "trusted_with_secret", of, 0.6, 2, $"{of} trusted me with something");
+        return holder;
+    }
+
     /// <summary>The facts each situation is about, and nothing else. Whoever answers is Mira unless it says so.</summary>
     static readonly Dictionary<string, Func<World, string>> FACTS = new()
     {
-        ["confidence"] = (w) => { Holds(w, "mira", "confided", "adele", 0.5, 2); Like(w, "nia", "mira", 45); Like(w, "nia", "adele", 30); return "mira"; },
-        ["same_evening"] = (w) => { Like(w, "mira", "adele", 60); Like(w, "mira", "nia", 60); return "mira"; },
-        ["peacemaker"] = (w) => { Like(w, "mira", "adele", 40); Like(w, "mira", "nia", 40); Bond(w, "adele", "nia").Feud = "rivals"; return "mira"; },
+        ["confidence"] = (w) => { Like(w, "nia", "mira", 45); Like(w, "nia", "adele", 30); return Secret(w, "mira", "adele"); },
+        ["late_lamp"] = (w) => { P(w, "nia").Needs.Social = 12; Like(w, "mira", "nia", 30); Like(w, "nia", "ren", 30); return "mira"; },
+        ["peacemaker"] = (w) => { Like(w, "mira", "adele", 40); Like(w, "mira", "nia", 40); foreach (var (a, b) in new[] { ("adele", "nia"), ("nia", "adele") }) SocialModel.Nudge(w, a, b, ("resentment", 40)); Bond(w, "adele", "nia").Feud = "rivals"; return "mira"; },
         ["loan"] = (w) => { Purse(w, "mira", 100); Purse(w, "nia", 3); Like(w, "mira", "nia", 30); return "mira"; },
         ["found_purse"] = (w) => { Purse(w, "adele", 60); Over(w, null, "market", "mira", "adele"); return "mira"; },
         ["nobody_came"] = (w) => { Over(w, "adele", "supper", "adele"); return "mira"; },
         ["rumour"] = (w) => { var told = Holds(w, "mira", "heard", "adele", -0.4, 1, "Nia says Adele was rude to them"); (told.Heard, told.From, told.Told) = ("nia", "m999", "offended"); return "mira"; },
-        ["storm"] = (w) => { Weather(w, "storm"); foreach (var a in w.Agents) HomeNow(w, a.Id); return "mira"; },
-        ["snow"] = (w) => { Weather(w, "snow"); return "mira"; },
+        ["storm"] = (w) => { Weather(w, "storm"); foreach (var a in w.Agents) HomeNow(w, a.Id); Off(w, "adele"); Near(w, "adele", 12, -4); return "mira"; },
         ["newcomer"] = (w) => { Family.PersonOf(w, "nia")!.Came = w.Clock.Day - 2; foreach (var row in w.Society.Feelings) row.Familiarity = 5; return "mira"; },
-        ["late_lamp"] = (w) => { P(w, "nia").Needs.Social = 12; Like(w, "mira", "nia", 30); return "mira"; },
         ["mend_theirs"] = (w) => { Learn(w, "mira", "handiness", 45); Like(w, "mira", "adele", 30); Like(w, "mira", "ren", 30); (w.Life!.Works ??= new WorksState()).Broken["birch-stereo"] = w.Clock.Day; Purse(w, "adele", 60); return "mira"; },
-        ["pupil"] = (w) => { Learn(w, "mira", "cooking", 62); foreach (var a in w.Agents) if (a.Id != "mira") { Learn(w, a.Id, "cooking", 2); Like(w, "mira", a.Id, 30); Purse(w, a.Id, 40); } return "mira"; },
-        ["pavilion"] = (w) => { w.Town!.Seen.StormDay = w.Clock.Day - 1; Purse(w, "mira", 200); return "mira"; },
-        ["records"] = (_) => "mira",
+        ["pupil"] = (w) => { Learn(w, "mira", "cooking", 62); foreach (var a in w.Agents) if (a.Id != "mira") { Learn(w, a.Id, "cooking", 2); if (a.Id == "nia") Like(w, "mira", a.Id, 30); Purse(w, a.Id, 40); } SocialModel.Nudge(w, "jonah", "mira", ("familiarity", -100)); return "mira"; },
+        ["records"] = (w) =>
+        {
+            w.Clock.Minute = 21 * 60;
+            w.Life!.Minute = Math.Floor(Life.Now(w));
+            HomeNow(w, "mira");
+            var player = w.Objects.First((o) => ObjectActions.FixtureOf(o) is "stereo" or "radio" && w.Agents.Any((a) => a.HomeChunkId == o.ChunkId && a.HouseholdId != "ash"));
+            var them = w.Agents.First((a) => a.HomeChunkId == player.ChunkId);
+            Like(w, "mira", them.Id, 20);
+            Near(w, them.Id, player.UseX, player.UseZ);
+            them.Action = new Hearth.Core.Sim.Action { Type = "use", ObjectId = player.Id, Verb = "sit", Clip = "listen", Remaining = 90, Stage = "hold", StageTime = 0, Label = "Listen" };
+            Channels.EnsureChannels(them);
+            return "mira";
+        },
         ["old_row"] = (w) => { Holds(w, "mira", "argument", "adele", -0.7, 6, "Adele picked a fight with me"); SocialModel.Nudge(w, "mira", "adele", ("resentment", 40)); return "mira"; },
-        ["bad_name"] = (w) => { foreach (var id in new[] { "nia", "adele", "ren" }) Holds(w, id, "snubbed", "mira", -0.5, 1, "Mira looked straight through me"); return "mira"; },
         ["two_cooks"] = (w) => { Learn(w, "mira", "cooking", 50); Learn(w, "nia", "cooking", 50); return "mira"; },
         ["relative"] = (w) => { Purse(w, "mira", 80); return "mira"; },
-        ["illness"] = (w) => { P(w, "mira").Needs.Energy = 20; Like(w, "mira", "nia", 60); return "mira"; },
+        ["illness"] = (w) => { P(w, "mira").Needs.Energy = 18; Like(w, "mira", "nia", 60); Off(w, "nia"); return "mira"; },
         ["keepsake"] = (w) => { w.Life!.Family!.People.Add(new TreePerson { Id = "edie", Name = "Edie Ellison", Frame = "feminine", Died = 4, Aged = 81 }); w.Life.Family.Keepsakes.Add(new Keepsake { From = "edie", Holder = "mira", What = "brass compass", Day = 4 }); return "mira"; },
         ["chores"] = (w) => { w.Life!.Tidy["ash"] = 12; (P(w, "mira").Traits.Neatness, P(w, "jonah").Traits.Neatness) = (0.9, 0.1); return "mira"; },
         ["house_row"] = (w) => { Life.Relocate(w, P(w, "nia"), "ash"); Life.Relocate(w, P(w, "soren"), "ash"); SocialModel.Nudge(w, "nia", "soren", ("resentment", 50)); SocialModel.Nudge(w, "soren", "nia", ("resentment", 50)); return "mira"; },
-        ["rent"] = (w) => { Purse(w, "mira", 0, 14); Purse(w, "nia", 90); Like(w, "mira", "nia", 50); return "mira"; },
-        ["teen_work"] = (w) => { Child(w, "mira", 15, "Wilf"); return "mira"; },
+        ["rent"] = (w) => { Purse(w, "mira", 40, 14); Purse(w, "nia", 90); Like(w, "mira", "nia", 50); (w.Life!.Purse ??= new HomeBook()).Better["ash-fridge"] = 1; foreach (var bed in w.Objects.Where((o) => o.ChunkId == "ash-house" && ObjectActions.FixtureOf(o) == "bed").Take(1)) w.Life.Purse.Better[bed.Id] = 1; return "mira"; },
         ["grief_day"] = (w) =>
         {
             w.Life!.Family!.People.Add(new TreePerson { Id = "edie", Name = "Edie Ellison", Frame = "feminine", Died = 2, Aged = 81 });
             foreach (var id in new[] { "mira", "nia" }) Holds(w, id, "grief", null, -0.9, 9).About = "edie";
+            HomeNow(w, "mira");
+            w.Clock.Minute = 17.2 * 60;
+            w.Life.Minute = Math.Floor(Life.Now(w));
             return "mira";
         },
-        ["promise"] = (w) => { w.Life!.Promises.Add(new Promise { From = "mira", To = "nia", Due = Life.Now(w) + 900 }); return "mira"; },
+        ["promise"] = (w) => { Off(w, "nia"); w.Clock.Minute = 10 * 60; w.Life!.Minute = Math.Floor(Life.Now(w)); while (!Town.WorkDay(Careers.JobNow(w, "mira")!.CareerId, w.Clock.Day)) w.Clock.Day++; w.Life.Minute = Math.Floor(Life.Now(w)); w.Life.Promises.Add(new Promise { From = "mira", To = "nia", Due = Life.Now(w) + 700 }); return "mira"; },
         ["poach"] = (w) => { foreach (var skill in Skills.IDS) Learn(w, "mira", skill, 90); return "mira"; },
-        ["rival_post"] = (w) => { Learn(w, "nia", "writing", 90); return "mira"; },
         ["note"] = (w) => { Romance(w, "mira", "ren", "attracted"); SocialModel.Nudge(w, "ren", "mira", ("attraction", 20)); return "mira"; },
         ["ex"] = (w) => { Romance(w, "nia", "ren", "ex"); Romance(w, "nia", "soren", "partners"); return "nia"; },
-        ["jealous"] = (w) => { Romance(w, "nia", "soren", "partners"); Like(w, "nia", "ren", 60); return "nia"; },
-        ["matchmaker"] = (w) => { foreach (var id in new[] { "nia", "soren" }) Like(w, "adele", id, 50); SocialModel.Nudge(w, "nia", "soren", ("attraction", 40)); SocialModel.Nudge(w, "soren", "nia", ("attraction", 40)); return "adele"; },
-        ["supper_for_two"] = (w) => { Romance(w, "nia", "soren", "dating"); return "nia"; },
-        ["baby_night"] = (w) => { Expect.Give(w, "mira", null, 1, "Dot"); return "mira"; },
+        ["jealous"] = (w) => { Romance(w, "nia", "soren", "partners"); Like(w, "nia", "ren", 60); Hearth.Core.Sim.Relationships.ShiftAffinity(w, "nia", "ren", 5); w.Relationships.First((r) => r.A == "nia" && r.B == "ren" || r.A == "ren" && r.B == "nia").Talks = 9; return "nia"; },
         ["borrowed_arms"] = (w) => { Expect.Give(w, "nia", null, 1, "Dot"); P(w, "nia").Needs.Energy = 20; Like(w, "mira", "nia", 40); return "mira"; },
-        ["orchard"] = (w) => { Child(w, "mira", 9, "Wilf"); return "mira"; },
+        ["orchard"] = (w) => { w.Clock.Day = 13; w.Life!.Minute = Math.Floor(Life.Now(w)); Child(w, "mira", 9, "Wilf"); return "mira"; },
         ["report"] = (w) => { Child(w, "mira", 11, "Wilf"); return "mira"; },
-        ["dare"] = (w) => { Child(w, "nia", 11, "Dot"); return Child(w, "mira", 10, "Wilf"); },
-        ["den"] = (w) => { var dot = Child(w, "nia", 9, "Dot"); var wilf = Child(w, "mira", 10, "Wilf"); Like(w, dot, wilf, 45); return wilf; },
-        ["answers"] = (w) => { Child(w, "nia", 12, "Dot"); return Child(w, "mira", 12, "Wilf"); },
+        ["dare"] = (w) => { w.Clock.Day = 13; w.Life!.Minute = Math.Floor(Life.Now(w)); Child(w, "nia", 11, "Dot"); return Child(w, "mira", 10, "Wilf"); },
+        ["den"] = (w) => { w.Clock.Day = 13; w.Life!.Minute = Math.Floor(Life.Now(w)); var dot = Child(w, "nia", 9, "Dot"); var wilf = Child(w, "mira", 10, "Wilf"); Like(w, dot, wilf, 45); return wilf; },
+        ["answers"] = (w) => { w.Clock.Day = 16; w.Clock.Minute = 15.2 * 60; w.Life!.Minute = Math.Floor(Life.Now(w)); Child(w, "nia", 12, "Dot"); return Child(w, "mira", 12, "Wilf"); },
     };
 
     public static IEnumerable<object[]> Kinds() => Situations.ALL.Select((def) => new object[] { def.Id });
 
     [Fact]
-    public void ThereAreAtLeastThirtyEachWithACauseTwoAnswersAndAResult()
+    public void EachHasACauseTwoAnswersAndMostAreGoneAndDone()
     {
-        Assert.True(Situations.ALL.Length >= 30, $"{Situations.ALL.Length}");
         Assert.Equal(Situations.ALL.Length, Situations.ALL.Select((def) => def.Id).Distinct().Count());
         Assert.Equal(Situations.ALL.Select((def) => def.Id).OrderBy((id) => id), FACTS.Keys.OrderBy((id) => id));
         foreach (var def in Situations.ALL)
@@ -173,7 +194,37 @@ public class SituationsTests
             Assert.True(def.Answers.Length >= 2, def.Id);
             Assert.Equal(def.Answers.Length, def.Answers.Select((answer) => answer.Id).Distinct().Count());
             Assert.All(def.Answers, (answer) => Assert.True(answer.Later != null, $"{def.Id}/{answer.Id} comes to nothing"));
-            Assert.All(def.Answers, (answer) => Assert.True(answer.Days.From >= 1 && answer.Days.To >= answer.Days.From));
+            Assert.All(def.Answers, (answer) => Assert.True(answer.Goes == null || def.Doing(answer.Goes) != null && def.Doing(answer.Ends) != null, $"{def.Id}/{answer.Id} has nowhere to go"));
+        }
+        // Fewer than there were, and played out.
+        var played = Situations.ALL.Count((def) => def.Errands.Length > 0);
+        output.WriteLine($"{Situations.ALL.Length} situations, {played} of them with something to go and do ({Situations.ALL.Sum((def) => def.Errands.Length)} errands in all)");
+        Assert.True(played >= 25, $"{played}");
+    }
+
+    internal static World Set(string kind, out string id)
+    {
+        var w = Lane();
+        var whose = id = FACTS[kind](w);
+        Director.StateOf(w).NextOwn = 1e9;
+        foreach (var agent in w.Agents) agent.Role = agent.Id == whose ? "player" : "resident";
+        // (Somebody grown is played: a child's situation is their household's to answer.)
+        if (!Grown.Is(P(w, whose))) foreach (var agent in w.Agents) agent.Role = agent.HouseholdId == P(w, whose).HouseholdId && Grown.Is(agent) && w.Agents.First((a) => a.HouseholdId == agent.HouseholdId && Grown.Is(a)) == agent ? "player" : "resident";
+        return w;
+    }
+
+    static StoryPast PastOf(World w, string id) => w.Life!.Story!.Past.Last((row) => row.Id == id);
+    static bool Under(World w, string id) => w.Life!.Story!.Errands.Any((row) => row.Id == id);
+
+    /// <summary>Let the lane go on, everybody fed and rested, until this is so or so many days are gone.</summary>
+    internal static void Until(World w, double days, Func<bool> so)
+    {
+        var end = Life.Now(w) + days * 1440;
+        w.Clock.TimeScale = Time.PACE_SCALE[2];
+        while (Life.Now(w) < end && !so())
+        {
+            foreach (var agent in w.Agents) (agent.Needs.Hunger, agent.Needs.Energy) = (Math.Max(agent.Needs.Hunger, 60), Math.Max(agent.Needs.Energy, 55));
+            SimLoop.Simulate(w, 0.5);
         }
     }
 
@@ -183,14 +234,9 @@ public class SituationsTests
     {
         // (Without the facts it does not come up; a few of them are about things the classic lane always has.)
         var bare = Lane();
-        if (kind is not ("records" or "rival_post" or "poach" or "same_evening" or "matchmaker" or "relative" or "late_lamp")) Assert.All(bare.Agents, (a) => Assert.False(Director.Start(Copy(bare), kind, a.Id), $"{kind} came up for {a.Id} with nothing behind it"));
+        if (kind is not ("poach" or "relative" or "late_lamp")) Assert.All(bare.Agents, (a) => Assert.False(Director.Start(Copy(bare), kind, a.Id), $"{kind} came up for {a.Id} with nothing behind it"));
 
-        var w = Lane();
-        var id = FACTS[kind](w);
-        foreach (var agent in w.Agents) agent.Role = agent.Id == id ? "player" : "resident";
-        // (Somebody grown is played: a child's situation is their household's to answer.)
-        if (!Grown.Is(P(w, id))) foreach (var agent in w.Agents) agent.Role = agent.HouseholdId == P(w, id).HouseholdId && Grown.Is(agent) && w.Agents.First((a) => a.HouseholdId == agent.HouseholdId && Grown.Is(a)) == agent ? "player" : "resident";
-        var first = Copy(w);
+        var first = Copy(Set(kind, out var id));
         Assert.True(Director.Start(first, kind, id), $"{kind} does not come up on its own facts");
         var card = Director.Waiting(first)!;
         Assert.Equal((kind, id), (card.Kind, card.Me));
@@ -209,23 +255,33 @@ public class SituationsTests
             Reads(line);
             Assert.Null(world.Life!.Story!.Open.FirstOrDefault());
             Assert.False(Director.Answer(world, ask.Id, choice.Id).Ok);
-            var past = world.Life.Story.Past[^1];
-            Assert.Equal((kind, choice.Id, line), (past.Kind, past.Answer, past.Line));
-            Assert.Contains(world.Life.Journal!.Today, (entry) => entry.Kind == "story");
-            // Days later.
-            var later = Assert.Single(world.Life.Story.Later);
-            Assert.True(later.Due - Life.Now(world) > 600, $"{kind}/{choice.Id} comes back the same day");
+            var past = PastOf(world, ask.Id);
+            Assert.Equal((kind, choice.Id), (past.Kind, past.Answer));
+            var goes = Situations.Def(kind)!.Answer(choice.Id)!.Goes != null;
+            Assert.Equal(goes, Under(world, ask.Id));
             var before = Life.Now(world);
+            // They go and do it, and it is saved half way.
+            Until(world, 0.02, () => false);
             world = Copy(world);
-            (world.Clock.Day, world.Clock.Minute) = (Math.Floor(later.Due / 1440), 12 * 60 - 2);
-            world.Life!.Minute = Math.Floor(Life.Now(world));
-            foreach (var row in world.Life.Story!.Later) row.Due = Math.Min(row.Due, Life.Now(world));
-            for (var i = 0; i < 40 && world.Life.Story.Later.Any((row) => row.Answer == choice.Id); i++) SimLoop.Simulate(world, 10);
-            var came = world.Life.Story.Past.First((row) => row.Id == past.Id).Came;
+            Until(world, 8, () => !Under(world, ask.Id));
+            past = PastOf(world, ask.Id);
+            if (goes) Assert.True(past.Done == true, $"{kind}/{choice.Id} was not done: {past.Line}");
+            Reads(past.Line);
+            Assert.Contains(world.Life!.Journal!.Days.SelectMany((day) => day.Lines).Concat(world.Life.Journal.Today), (entry) => entry.Kind == "story");
+            // Days later.
+            Assert.True(world.Life.Story!.Later.Any((one) => one.Id == ask.Id), $"{kind}/{choice.Id}: nothing to come of \"{past.Line}\"");
+            while (world.Life.Story.Later.FirstOrDefault((one) => one.Id == ask.Id) is { } row)
+            {
+                Assert.True(row.Due - Life.Now(world) > 300, $"{kind}/{choice.Id} comes back the same day");
+                row.Due = Math.Min(row.Due, (Math.Floor(world.Clock.Day) + 1) * 1440 + 11 * 60);
+                Until(world, 5, () => !world.Life!.Story!.Later.Contains(row));
+                Until(world, 8, () => !Under(world, ask.Id));
+            }
+            var came = PastOf(world, ask.Id).Came;
             Assert.False(string.IsNullOrEmpty(came), $"{kind}/{choice.Id} came to nothing");
             Reads(came!);
-            Assert.True(world.Agents.Any((a) => a.Memory.Any((m) => m.Notable && m.Day * 1440 + m.Minute > before + 600)) || kind == "relative", $"nobody remembers {kind}/{choice.Id}");
-            output.WriteLine($"  [{choice.Label}] {line}.\n      {came}.");
+            Assert.True(world.Agents.Any((a) => a.Memory.Any((m) => m.Notable && m.Day * 1440 + m.Minute > before)), $"nobody remembers {kind}/{choice.Id}");
+            output.WriteLine($"  [{choice.Label} | {choice.Hint}] {line}.\n      {past.Line}.\n      {came}.");
             Assert.Equal(0, Grown.Guard(world));
             Assert.Null(Soak.Difference(SaveFormat.SaveWorld(world, "x"), SaveFormat.SaveWorld(Copy(world), "x")));
         }
@@ -243,22 +299,21 @@ public class SituationsTests
     [Fact]
     public void ARelativeWhoIsAskedReallyComes()
     {
-        var w = Lane();
-        var id = FACTS["relative"](w);
+        var w = Set("relative", out var id);
         Assert.True(Director.Start(w, "relative", id));
         var heads = w.Agents.Count;
         Assert.True(Director.Answer(w, Director.Waiting(w)!.Id, "come").Ok);
         var row = w.Life!.Story!.Later[0];
-        (w.Clock.Day, w.Clock.Minute, row.Due) = (w.Clock.Day + 1, 12 * 60 - 2, 1);
-        w.Life.Minute = Math.Floor(Life.Now(w));
-        SimLoop.Simulate(w, 80);
-        Assert.Equal(heads + 1, w.Agents.Count);
+        row.Due = Life.Now(w) + 400;
+        Until(w, 1, () => w.Agents.Count > heads);
         var cousin = w.Agents[^1];
         Assert.Equal((row.What, "ash"), (cousin.Name, cousin.HouseholdId));
         Assert.True(SocialModel.IsKin(w, cousin.Id, id));
         Assert.Equal("ash", w.Economy.Households.Single((home) => home.MemberIds.Contains(cousin.Id)).Id);
-        // And there is more to come of it.
+        // They are on the step, somebody goes to let them in, and there is more to come of it.
+        Assert.Contains(w.Life.Story.Errands, (one) => one.Key == "gate" && one.Who.Contains(cousin.Id));
         Assert.Contains(w.Life.Story.Later, (one) => one.Answer == "settled");
+        Assert.Null(Soak.Difference(SaveFormat.SaveWorld(w, "x"), SaveFormat.SaveWorld(Copy(w), "x")));
     }
 
     [Fact]
@@ -282,51 +337,66 @@ public class SituationsTests
     [Fact]
     public void ThePlayerHasADayAndThenTheyDoAsTheyWould()
     {
-        var w = Lane();
-        var id = FACTS["late_lamp"](w);
-        Assert.True(Director.Start(w, "late_lamp", id));
-        Assert.False(Director.Start(w, "records", id));
-        SimLoop.Simulate(w, 600);
+        var w = Set("relative", out var id);
+        Assert.True(Director.Start(w, "relative", id));
+        Assert.False(Director.Start(w, "late_lamp", id));
+        var card = Director.Waiting(w)!;
+        Assert.Equal(1440, card.Until - Life.Now(w), 1.0);
+        Until(w, 0.9, () => false);
         Assert.NotNull(Director.Waiting(w));
-        w.Life!.Story!.Open[0].Until = Life.Now(w);
-        SimLoop.Simulate(w, 10);
+        Until(w, 0.2, () => false);
         Assert.Null(Director.Waiting(w));
-        Assert.Equal("late_lamp", w.Life.Story.Past[^1].Kind);
-        Assert.False(Director.Answer(w, "s1", "knock").Ok);
+        Assert.Equal("relative", w.Life!.Story!.Past[^1].Kind);
+        Assert.False(Director.Answer(w, card.Id, "come").Ok);
     }
 
-    [Fact]
-    public void QuietDaysAreQuietAndNothingComesRoundAgainSoon()
+    /// <summary>The days between one card and the next for the played household, over so many days, answered as they come.</summary>
+    internal static (List<double> Cards, List<double> Hours, List<StoryPast> Past, int Met, int Missed) Pace(World w, double days, int answer)
     {
-        var days = 0;
-        foreach (var seed in new[] { 2, 9 })
+        w.Clock.TimeScale = Time.PACE_SCALE[3];
+        var from = Life.Now(w);
+        var (cards, hours) = (new List<double> { from }, new List<double>());
+        var past = new Dictionary<string, StoryPast>();
+        var n = 0;
+        while (Life.Now(w) < from + days * 1440)
         {
-            var w = Casts.CreateLane(seed);
-            foreach (var agent in w.Agents) agent.Role = "resident";
-            w.Agents.First((a) => Grown.Is(a)).Role = "player";
-            w.Clock.TimeScale = Time.PACE_SCALE[3];
-            var from = Life.Now(w);
-            while (Life.Now(w) < from + 24 * 1440)
-            {
-                SimLoop.Simulate(w, 20);
-                if (Director.Waiting(w) is { } card) Assert.True(Director.Answer(w, card.Id, card.Choices[^1].Id).Ok);
-            }
-            var past = w.Life!.Story!.Past;
-            output.WriteLine($"seed {seed}: {string.Join(", ", past.Select((row) => $"{row.Day:0} {row.Kind}"))}");
-            Assert.InRange(past.Count, 6, 18);
-            Assert.All(past.GroupBy((row) => row.Day), (day) => Assert.Single(day));
-            Assert.Equal(past.Count, past.Select((row) => row.Kind).Distinct().Count());
-            // At least a third of the days have nothing new in them, and somewhere there are two together.
-            var with = past.Select((row) => row.Day).ToHashSet();
-            var quiet = Enumerable.Range(1, 24).Where((day) => !with.Contains(day)).ToList();
-            Assert.True(quiet.Count >= 8, $"{quiet.Count} quiet days");
-            Assert.Contains(quiet, (day) => quiet.Contains(day + 1));
-            for (var i = 1; i < past.Count; i++) Assert.NotEqual(past[i - 1].Me, past[i].Me);
-            // Most of what was done has already come to something.
-            Assert.True(past.Count((row) => row.Came != null) >= past.Count / 2);
-            days += past.Count((row) => LifeGoals.Played(w, w.Agents.FirstOrDefault((a) => a.Id == row.Me) ?? w.Agents[0]));
+            SimLoop.Simulate(w, 1);
+            // (Somebody of the household is seen to; the lane sees to itself.)
+            if (w.Agents.FirstOrDefault((a) => a.Role == "player") is { } me) (me.Needs.Hunger, me.Needs.Energy) = (Math.Max(me.Needs.Hunger, 45), Math.Max(me.Needs.Energy, 40));
+            foreach (var row in w.Life!.Story!.Past) past[row.Id] = row;
+            if (w.Life.Story.Open.FirstOrDefault() is not { } ask || Director.Waiting(w) is not { } card || card.Kind == "goal") { if (Director.Waiting(w) is { Kind: "goal" } goal) Director.Answer(w, goal.Id, goal.Choices[n++ % goal.Choices.Count].Id); continue; }
+            var whose = P(w, card.Me);
+            if (Life.Now(w) - ask.Since < 4) Assert.False(whose.Action is { Verb: "sleep" } or { Type: "shift" or "ride" }, $"{card.Kind} came to {card.Me} while they were {whose.Action?.Type} {whose.Action?.Verb}");
+            cards.Add(ask.Since);
+            hours.Add(ask.Since % 1440 / 60);
+            Director.Answer(w, card.Id, card.Choices[(answer + n++) % card.Choices.Count].Id);
         }
-        Assert.True(days >= 3, $"{days} for the played household");
+        cards.Add(Life.Now(w));
+        var own = past.Values.ToList();
+        return (cards, hours, own, own.Count((row) => row.Done == true), own.Count((row) => row.Done == false));
+    }
+
+    static double Longest(List<double> cards) => cards.Zip(cards.Skip(1), (a, b) => (b - a) / 1440).Max();
+
+    [Theory]
+    [InlineData(NewGames.CLASSIC, 7)]
+    [InlineData(NewGames.FRESH, 2)]
+    [InlineData(NewGames.FRESH, 9)]
+    public void SomethingComesUpEveryFewDaysAtAnyHourAndNothingTwiceSoon(string lane, double seed)
+    {
+        var w = NewGames.Begin(new NewGame(lane, seed));
+        var (cards, hours, past, met, missed) = Pace(w, 28, 0);
+        output.WriteLine($"{lane} {seed}: {hours.Count} cards, longest wait {Longest(cards):0.0} days, {past.Count} on the lane, errands done {met}, not {missed}; hours {string.Join(" ", hours.Select((h) => $"{h:0.0}"))}; {string.Join(", ", past.Select((row) => $"{row.Day:0} {row.Kind}{(row.Done == false ? "!" : "")}"))}");
+        Assert.InRange(hours.Count, 6, 14);
+        Assert.True(Longest(cards) <= 7.5, $"{Longest(cards):0.0} days without anything");
+        Assert.True(hours.Select((hour) => Math.Floor(hour)).Distinct().Count() >= 4);
+        Assert.InRange(past.Count, 12, 30);
+        foreach (var kind in past.GroupBy((row) => row.Kind))
+        {
+            var at = kind.Select((row) => row.At!.Value).OrderBy((one) => one).ToList();
+            Assert.All(at.Zip(at.Skip(1)), (pair) => Assert.True(pair.Second - pair.First >= 11 * 1440, $"{kind.Key} twice in {(pair.Second - pair.First) / 1440:0.0} days"));
+        }
+        Assert.True(met >= missed * 2, $"{met} done, {missed} not");
     }
 
     [Fact]

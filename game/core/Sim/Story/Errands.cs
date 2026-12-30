@@ -1,0 +1,246 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hearth.Core.Building;
+using Hearth.Core.Js;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>Something a story has somebody go and do: who has to be there, where, how long it takes, and what they carry. It is done when it has been done, and not before.</summary>
+public sealed class StoryErrand : JsObject
+{
+    public string Id { get; set; } = "";
+    public string Kind { get; set; } = "";
+    /// <summary>Which of the situation's errands (<see cref="Situation.Errands"/>).</summary>
+    public string Key { get; set; } = "";
+    public string Me { get; set; } = "";
+    public string? Other { get; set; }
+    public string? Third { get; set; }
+    public string? What { get; set; }
+    public string? Ref { get; set; }
+    /// <summary>When the situation came up, and when this began.</summary>
+    public double Since { get; set; }
+    public List<string> Who { get; set; } = new();
+    /// <summary>"person:id", "home:house", "door:house", "piece:object", "event:id" or "spot".</summary>
+    public string At { get; set; } = "";
+    public double X { get; set; }
+    public double Z { get; set; }
+    /// <summary>What they say they are doing: "Taking a loaf to Nia".</summary>
+    public string Label { get; set; } = "";
+    /// <summary>"talk" (with its <see cref="Tone"/>), "work" (hands on the piece) or "stay".</summary>
+    public string Act { get; set; } = "talk";
+    public string Tone { get; set; } = "chat";
+    public double Minutes { get; set; }
+    public double From { get; set; }
+    public double Until { get; set; }
+    /// <summary>The minute everybody was there.</summary>
+    public double? Met { get; set; }
+    public bool? Carry { get; set; }
+    /// <summary>Not to be done this minute (whoever it is to is at work, or asleep): they get on with their day until it can be.</summary>
+    public bool? Later { get; set; }
+    /// <summary>Whoever it is to has seen them coming, and waits.</summary>
+    public bool? Seen { get; set; }
+    /// <summary>The player's own person has been sent once.</summary>
+    public double? Sent { get; set; }
+}
+
+/// <summary>Where and when an errand is, as a situation asks for it.</summary>
+public sealed record Going(string At, string Label, double Minutes, params Agent[] Who)
+{
+    public string Act { get; init; } = "talk";
+    public string Tone { get; init; } = "chat";
+    /// <summary>Absolute sim minutes; null: now, and for the next four hours.</summary>
+    public double? From { get; init; }
+    public double? Until { get; init; }
+    public bool Carry { get; init; }
+    public Spot? Spot { get; init; }
+}
+
+/// <summary>
+/// What a situation does in the world: <c>Go</c> says where (null: it cannot be done as things are), <c>Then</c> what it
+/// comes to once they have been there together, <c>Missed</c> what is said when it did not happen.
+/// </summary>
+public sealed record StoryDoing(string Key, Func<StoryView, Going?> Go, Func<StoryView, string> Then, Func<StoryView, string> Missed);
+
+/// <summary>
+/// The errands of the lane's stories. Each sim minute whoever is wanted somewhere walks there, unless they are asleep, at
+/// work, starving or at school; when all of them are there they do it, for as long as it takes, and only then has it
+/// happened. Those who are not left to the game's own ways are sent once and may be called off by the player, and what was
+/// not done is said not to have been.
+/// </summary>
+public static class Errands
+{
+    const double NEAR = 1.7, ROOM = 3.2;
+
+    static IEnumerable<StoryErrand> All(World world) => world.Life?.Story?.Errands ?? Enumerable.Empty<StoryErrand>();
+
+    static bool Sleeping(Agent agent) => SocialModel.PostureOf(agent) == "sleep";
+
+    /// <summary>What comes before anybody's errand.</summary>
+    static bool Kept(World world, Agent agent)
+    {
+        if (Sleeping(agent) || agent.Needs.Hunger < Hunger.STARVING || agent.Needs.Energy < 7 || Hunger.Eating(world, agent)) return true;
+        if (Channels.RunningActivities(agent).Any((action) => action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board" or "arrive" || action.Clip is "toilet" or "bathe" or "wash" || Care.LABELS.Contains(action.Label ?? action.Next?.Label ?? ""))) return true;
+        return Upbringing.InClass(world, agent) != null;
+    }
+
+    /// <summary>They are on one, or in the middle of one: nothing else is chosen meanwhile.</summary>
+    internal static bool Holds(World world, Agent agent)
+    {
+        if (world.Life?.Story?.Errands is not { Count: > 0 } list) return false;
+        var now = Life.Now(world);
+        foreach (var errand in list)
+            if (now >= errand.From && errand.Later != true && (errand.Who.Contains(agent.Id) || (errand.Met != null || errand.Seen == true) && errand.At == "person:" + agent.Id)) return !Kept(world, agent);
+        return false;
+    }
+
+    /// <summary>What somebody is about now, for whoever asks why: "Taking a loaf to Nia".</summary>
+    public static string? Of(World world, string id) => All(world).FirstOrDefault((errand) => Life.Now(world) >= errand.From && errand.Who.Contains(id))?.Label;
+
+    /// <summary>Set one going. False when it cannot be as things are.</summary>
+    internal static bool Begin(StoryView view, string key)
+    {
+        if (view.Def.Doing(key) is not { } doing || doing.Go(view) is not { } going) return false;
+        var now = Life.Now(view.World);
+        var from = going.From ?? now;
+        var errand = new StoryErrand
+        {
+            Id = view.Id, Kind = view.Def.Id, Key = key, Me = view.Me.Id, Other = view.Other?.Id, Third = view.Third?.Id, What = view.What, Ref = view.Ref, Since = view.Since,
+            Who = going.Who.Select((agent) => agent.Id).Distinct().ToList(), At = going.At, Label = going.Label, Act = going.Act, Tone = going.Tone, Minutes = going.Minutes,
+            // (After a person, until they are to be had: today, or tomorrow.)
+            From = from, Until = going.Until ?? from + (going.At.StartsWith("person:", StringComparison.Ordinal) ? 1900 : 600), Carry = going.Carry ? true : null,
+        };
+        if (going.Spot is { } spot) (errand.X, errand.Z) = (spot.X, spot.Z);
+        Director.StateOf(view.World).Errands.Add(errand);
+        return true;
+    }
+
+    /// <summary>Each life minute.</summary>
+    internal static void Tick(World world, StoryState state)
+    {
+        if (state.Errands.Count == 0) return;
+        var now = Life.Now(world);
+        foreach (var errand in state.Errands.ToList())
+        {
+            if (now < errand.From) continue;
+            if (Director.See(world, errand) is not { } view || view.Def.Doing(errand.Key) is not { } doing)
+            {
+                state.Errands.Remove(errand);
+                continue;
+            }
+            var people = errand.Who.Select((id) => Director.Find(world, id)).Where((agent) => agent != null).Select((agent) => agent!).ToList();
+            var place = Place(world, errand);
+            if (errand.Met is not { } met)
+            {
+                if (now > errand.Until || people.Count < errand.Who.Count) { End(state, errand, view, doing, false); continue; }
+                errand.Later = place == null || Host(world, errand) is { } busy && !errand.Who.Contains(busy.Id) && Kept(world, busy) ? true : null;
+                if (errand.Later == true || place is not { } to) continue;
+                var there = people.Where((agent) => There(errand, agent, to)).ToList();
+                if (there.Count == people.Count)
+                {
+                    errand.Met = now;
+                    Together(world, errand, people);
+                    continue;
+                }
+                Wait(world, errand, people, to);
+                foreach (var agent in people) if (!there.Contains(agent)) Send(world, errand, agent, to, people.IndexOf(agent), now);
+                continue;
+            }
+            // (Called away before half of it was done, it was not done.)
+            var left = place is { } at && people.Any((agent) => Math.Abs(agent.X - at.X) + Math.Abs(agent.Z - at.Z) > 9);
+            if (left && now - met < errand.Minutes / 2) End(state, errand, view, doing, false);
+            else if (left || now - met >= errand.Minutes) End(state, errand, view, doing, true);
+        }
+    }
+
+    static void End(StoryState state, StoryErrand errand, StoryView view, StoryDoing doing, bool done)
+    {
+        state.Errands.Remove(errand);
+        foreach (var id in errand.Who)
+            if (Director.Find(view.World, id) is { Life: { } life } agent)
+            {
+                if (errand.Carry == true && life.Carry == "groceries") (life.Carry, life.CarryUntil) = (null, null);
+                foreach (var action in Channels.RunningActivities(agent).ToList()) if (action.Label == errand.Label) Actions.StopAction(view.World, agent);
+            }
+        Director.Done(view, errand.Key, done ? doing.Then(view) : doing.Missed(view), done);
+    }
+
+    static Agent? Host(World world, StoryErrand errand) => errand.At.StartsWith("person:", StringComparison.Ordinal) ? Director.Find(world, errand.At[7..]) : null;
+
+    static bool There(StoryErrand errand, Agent agent, (double X, double Z, double Story) to) =>
+        (agent.Story ?? 0) == to.Story && agent.Action?.Type is not ("go" or "ride" or "shift") && JsMath.Hypot(agent.X - to.X, agent.Z - to.Z) <= (errand.At.StartsWith("home:", StringComparison.Ordinal) || errand.At.StartsWith("event:", StringComparison.Ordinal) ? ROOM : NEAR);
+
+    /// <summary>Where it is now: a person is where they are. Null while there is no going there (they are at work, or on the ferry).</summary>
+    static (double X, double Z, double Story)? Place(World world, StoryErrand errand)
+    {
+        var rest = errand.At.Contains(':') ? errand.At[(errand.At.IndexOf(':') + 1)..] : "";
+        switch (errand.At.Split(':')[0])
+        {
+            case "person":
+                if (Director.Find(world, rest) is not { } other || Channels.RunningActivities(other).Any((action) => action.Type is "shift" or "ride") || Upbringing.InClass(world, other) != null) return null;
+                return (other.X, other.Z, other.Story ?? 0);
+            case "home":
+                return Occupy.WalkField().Entries.TryGetValue(rest, out var door) ? (door.Inside.X, door.Inside.Z, 0) : Happenings.Room(rest) is { } room ? (room.X, room.Z, 0) : null;
+            case "door":
+                return Households.DoorStep(rest) is { } step ? (step.X, step.Z, 0) : null;
+            case "piece":
+                return world.Objects.FirstOrDefault((obj) => obj.Id == rest) is { } piece ? (piece.UseX, piece.UseZ, piece.Story ?? 0) : null;
+            case "event":
+                return Happenings.EventById(world, rest) is { State: not "off" } item ? (item.X, item.Z, 0) : null;
+            default:
+                return (errand.X, errand.Z, 0);
+        }
+    }
+
+    /// <summary>Somebody making straight for them, a few steps off: they stop for it, unless they are at something that is not left.</summary>
+    static void Wait(World world, StoryErrand errand, List<Agent> people, (double X, double Z, double Story) to)
+    {
+        if (Host(world, errand) is not { } host || people.Contains(host)) return;
+        var near = people.Any((agent) => (agent.Story ?? 0) == to.Story && agent.Action?.Next?.Label == errand.Label && JsMath.Hypot(agent.X - to.X, agent.Z - to.Z) < 9);
+        errand.Seen = near ? true : null;
+        if (!near || Autonomy.LevelOf(host) == "off" || host.Role == "player" && !Autonomy.PlayingSelf(host)) return;
+        if (host.Action?.Type == "go" && host.Action.Next?.Type is "idle" or "use" or "talk") { Actions.CancelAction(world, host); host.ThinkAt = Life.Now(world) + 2; }
+    }
+
+    static void Send(World world, StoryErrand errand, Agent agent, (double X, double Z, double Story) to, int at, double now)
+    {
+        if (Kept(world, agent)) return;
+        // The player's person goes when told, and again only once they have nothing else on: the player may have changed their mind.
+        var steered = agent.Role == "player" && !Autonomy.PlayingSelf(agent);
+        if (steered && errand.Sent is { } sent && (now - sent < 10 || Channels.RunningActivities(agent).Any((action) => action.Next?.Label != errand.Label) || agent.Queue is { Count: > 0 })) return;
+        var alone = errand.Who.Count == 1;
+        // Beside a person, or round the middle of a room, each a little to their own side.
+        var person = errand.At.StartsWith("person:", StringComparison.Ordinal);
+        var turn = person ? Math.Atan2(agent.X - to.X, agent.Z - to.Z) : at * 2.1;
+        var far = person ? 0.95 : alone ? 0 : 0.75;
+        var spot = Clear(to.X + Math.Sin(turn) * far, to.Z + Math.Cos(turn) * far, to.Story) ?? Clear(to.X, to.Z, to.Story) ?? new Spot(to.X, to.Z);
+        if (agent.Action is { Type: "go", Next.Type: "idle" } going && going.Next.Label == errand.Label && going.Waypoints is { Count: > 0 } way && JsMath.Hypot(way[^1].X - spot.X, way[^1].Z - spot.Z) < 1.2) return;
+        // They are expected: nobody is left on the step.
+        if (Layout.InsideClosedHouse(to.X, to.Z)?.Id is { } house && world.Households.FirstOrDefault((home) => home.HomeChunkId == house) is { } host && host.Id != agent.HouseholdId && !Households.IsGuest(world, agent.Id, host.Id))
+        {
+            Households.LeaveGuest(world, agent.Id);
+            world.Visits.Add(new Visit { GuestId = agent.Id, HostHouseholdId = host.Id, Since = now });
+        }
+        Actions.SendAbout(world, agent, spot.X, spot.Z, to.Story, errand.Label);
+        errand.Sent = now;
+        if (errand.Carry == true && agent.Life is { } life) (life.Carry, life.CarryUntil) = ("groceries", errand.Until + errand.Minutes);
+    }
+
+    static Spot? Clear(double x, double z, double story)
+    {
+        for (var ring = 0; ring < 5; ring++)
+            for (var step = 0; step < (ring == 0 ? 1 : 8); step++)
+            {
+                var (px, pz) = (x + Math.Cos(step * Math.PI / 4) * ring * 0.3, z + Math.Sin(step * Math.PI / 4) * ring * 0.3);
+                if (!Grid.BodyBlocked(px, pz, Grid.BODY_RADIUS, story)) return new Spot(px, pz);
+            }
+        return null;
+    }
+
+    static void Together(World world, StoryErrand errand, List<Agent> people)
+    {
+        var all = Host(world, errand) is { } host && !people.Contains(host) ? people.Append(host).ToList() : people;
+        if (errand.Act == "talk" && all.Count > 1) Actions.TalkTogether(world, all, errand.Tone, errand.Minutes);
+        else if (errand.Act == "work" && errand.At.StartsWith("piece:", StringComparison.Ordinal)) Actions.WorkAt(world, people[0], errand.At[6..], errand.Minutes, errand.Label);
+    }
+}

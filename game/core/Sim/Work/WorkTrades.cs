@@ -50,6 +50,7 @@ public static partial class WorkMoments
         new(label, hint, (w, a, b) =>
         {
             var ok = Roll(w, a, "try-" + label, chance + Skills.Level(a, by ?? Careers.CrewOf(careerId)!.Main) * 0.13);
+            went = ok;
             Take(w, a, b, careerId, ok ? good : bad);
             return Say(ok ? won : lost, careerId, a);
         }) { Later = later };

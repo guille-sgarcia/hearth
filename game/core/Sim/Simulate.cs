@@ -54,6 +54,12 @@ public static class SimLoop
             agent.ThinkAt = NowMinutes(world) + 5;
             return;
         }
+        // Out on something a story has them do: it goes before whatever they might fancy, after what they need.
+        if (Errands.Holds(world, agent))
+        {
+            agent.ThinkAt = NowMinutes(world) + 1;
+            return;
+        }
         var intent = Decisions.ChooseIntent(world, agent);
         if (!Autonomy.Allows(world, agent, intent))
         {

@@ -150,6 +150,8 @@ public static class Happenings
         return $"on {Calendar.WeekdayName(item.Day)}";
     }
 
+    internal static Spot? Room(string houseId) => Layout.StructureById(houseId) is { Kind: "house" } house ? RoomFor(house) : null;
+
     /// <summary>The middle of a house's main room, clear of its furniture.</summary>
     static Spot RoomFor(Structure house)
     {

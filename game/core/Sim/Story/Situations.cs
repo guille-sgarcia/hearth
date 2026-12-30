@@ -10,6 +10,10 @@ public sealed record StoryView(World World, Situation Def, Agent Me, Agent? Othe
     /// <summary>The situation's number and when it came up: only once a result is being told.</summary>
     public string Id { get; init; } = "";
     public double Since { get; init; }
+    /// <summary>The very thing it came of (<see cref="StoryAsk.Ref"/>).</summary>
+    public string? Ref { get; init; }
+    /// <summary>How the first of it went (<see cref="StoryLater.Well"/>), once a result is being told.</summary>
+    public bool? Well { get; init; }
 
     public string M => Life.First(Me);
     public string O => Other != null ? Life.First(Other) : "someone";
@@ -17,16 +21,20 @@ public sealed record StoryView(World World, Situation Def, Agent Me, Agent? Othe
 }
 
 /// <summary>Who and what a situation has found to be about.</summary>
-public sealed record Found(Agent? Other = null, Agent? Third = null, string? What = null);
+public sealed record Found(Agent? Other = null, Agent? Third = null, string? What = null, string? Ref = null);
 
 /// <summary>
 /// One way to answer. <c>Leans</c>: how far this person's nature goes that way (about 0 to 1). <c>Do</c> does it and says
-/// it in a sentence; <c>Later</c>, some days on, does what comes of it and says that ("" when there is nothing to say).
+/// it in a sentence, or, where there is something to go and do (<c>Goes</c>), says that they are going: the rest waits until
+/// it is done. <c>Later</c>, some days on, looks at how things stand, does what comes of it and says that.
 /// </summary>
 public sealed record StoryAnswer(string Id, Func<StoryView, string> Label, string Hint, Func<StoryView, double> Leans, Func<StoryView, string> Do)
 {
     public (double From, double To) Days { get; init; } = (2, 4);
     public Func<StoryView, string>? Later { get; init; }
+    /// <summary>The errand it takes (<see cref="Situation.Errands"/>), and the last of them when one leads to another.</summary>
+    public string? Goes { get; init; }
+    public string? Ends { get; init; }
     /// <summary>Whether it can be done at all as things are (null: always).</summary>
     public Func<StoryView, bool>? If { get; init; }
 }
@@ -40,7 +48,19 @@ public sealed record Situation(string Id, string Title, double Weight, Func<Stor
     /// <summary>For those from eight to seventeen, and only them. Everything else is for grown people only.</summary>
     public bool Young { get; init; }
 
+    /// <summary>Whether what it came of is still so, and what is said when it is not (an answer came too late, or things moved on).</summary>
+    public Func<StoryView, bool> Still { get; init; } = (_) => true;
+    public Func<StoryView, string> Past { get; init; } = (v) => $"By the time {v.M} had made up their mind there was nothing left to decide";
+    /// <summary>What is so from the moment it comes up, whoever answers and however.</summary>
+    public Action<StoryView>? Comes { get; init; }
+    /// <summary>What there is to go and do.</summary>
+    public StoryDoing[] Errands { get; init; } = Array.Empty<StoryDoing>();
+    /// <summary>The hours of the day it can come up, and the minutes there are to answer.</summary>
+    public (double From, double To) Hours { get; init; } = (8.5, 20.5);
+    public double Waits { get; init; } = Director.WAITS;
+
     public StoryAnswer? Answer(string? id) => Answers.FirstOrDefault((answer) => answer.Id == id);
+    public StoryDoing? Doing(string? key) => Errands.FirstOrDefault((doing) => doing.Key == key);
 }
 
 /// <summary>
@@ -56,14 +76,12 @@ public static partial class Situations
 
     public static Situation? Def(string? id) => id != null && BY.TryGetValue(id, out var def) ? def : null;
 
-    /// <summary>Whether what it was about is still so: a debt may be paid, a storm blow over, while an answer is waited for.</summary>
-    internal static bool Holds(StoryView view) => view.Me.Life != null && (view.Other == null || view.World.Agents.Contains(view.Other)) && (view.Third == null || view.World.Agents.Contains(view.Third));
-
     // ---- what the situations are written with
 
     static StoryAnswer A(string id, string label, string hint, Func<StoryView, double> leans, Func<StoryView, string> act) => new(id, (_) => label, hint, leans, act);
     static StoryAnswer A(string id, Func<StoryView, string> label, string hint, Func<StoryView, double> leans, Func<StoryView, string> act) => new(id, label, hint, leans, act);
     static StoryAnswer Then(this StoryAnswer answer, double from, double to, Func<StoryView, string> later) => answer with { Days = (from, to), Later = later };
+    static StoryAnswer Goes(this StoryAnswer answer, string key, string? ends = null) => answer with { Goes = key, Ends = ends ?? key };
     static StoryAnswer When(this StoryAnswer answer, Func<StoryView, bool> can) => answer with { If = can };
 
     static double Axis(double? trait) => Needs.TraitAxis(trait, 0.5);
@@ -98,12 +116,24 @@ public static partial class Situations
 
     static double Purse(StoryView v, Agent who) => v.World.Economy?.Households.FirstOrDefault((home) => home.Id == who.HouseholdId)?.Marks ?? 0;
     static double Arrears(StoryView v, Agent who) => v.World.Economy?.Households.FirstOrDefault((home) => home.Id == who.HouseholdId)?.Arrears ?? 0;
-    static bool Pay(StoryView v, Agent who, double marks) => Link.SpendPurse(v.World, who, marks, who.HomeChunkId, "story");
-    static void Get(StoryView v, Agent who, double marks, string why)
+
+    /// <summary>Marks from one purse into another, and no other way: whoever is said to pay has paid.</summary>
+    static bool Hand(StoryView v, Agent from, Agent to, double marks, string why)
     {
-        Link.DepositWage(v.World, who, marks);
-        Feedback.Money(v.World, who.Id, marks, why);
+        if (from.HouseholdId == to.HouseholdId || !Link.SpendPurse(v.World, from, marks, from.HomeChunkId, "story")) return false;
+        Link.DepositWage(v.World, to, marks);
+        Feedback.Money(v.World, to.Id, marks, why);
+        return true;
     }
+
+    /// <summary>Marks out of the lane altogether: to somebody away, or to the rent agent.</summary>
+    static bool Pay(StoryView v, Agent who, double marks) => Link.SpendPurse(v.World, who, marks, who.HomeChunkId, "story");
+    /// <summary>Marks from the shop, which is always named when it buys.</summary>
+    static void Sold(StoryView v, Agent who, double marks) { Link.DepositWage(v.World, who, marks); Feedback.Money(v.World, who.Id, marks, "Sold to the shop"); }
+
+    static void Owe(StoryView v, Agent who, double arrears) =>
+        v.World.Economy = v.World.Economy with { Households = v.World.Economy.Households.Select((home) => home.Id == who.HouseholdId ? home with { Arrears = Math.Max(0, arrears) } : home).ToList() };
+
     static string HomeName(StoryView v, Agent who) => v.World.Households.FirstOrDefault((home) => home.Id == who.HouseholdId)?.Name ?? "home";
     static bool Alone(StoryView v, Agent who) => v.World.Households.FirstOrDefault((home) => home.Id == who.HouseholdId)?.MemberIds.Count == 1 && !Family.InfantsAt(v.World, who.HouseholdId).Any();
     static string? Career(StoryView v, Agent who) => Careers.JobOf(v.World, who.Id)?.CareerId;
@@ -121,4 +151,52 @@ public static partial class Situations
     static string Word(double marks) => marks == 1 ? "1 mark" : $"{marks:0} marks";
     /// <summary>Something more will come of it, by an answer nobody is offered.</summary>
     static void Next(StoryView v, string answer, double from, double to) => Director.Follow(v, answer, from, to);
+
+    // ---- going and doing
+
+    static StoryDoing D(string key, Func<StoryView, Going?> go, Func<StoryView, string> then, Func<StoryView, string> missed) => new(key, go, then, missed);
+    /// <summary>One errand leads to the next, and is told when that is done; or this is said instead.</summary>
+    static string On(StoryView v, string key) => Errands.Begin(v, key) ? "" : v.Def.Doing(key)!.Missed(v);
+
+    /// <summary>Walk to where somebody is, and have it out, or hand it over.</summary>
+    static Going To(Agent who, Agent to, string label, double minutes = 12, string tone = "chat", bool carry = false) => new("person:" + to.Id, label, minutes, who) { Tone = tone, Carry = carry };
+    /// <summary>At somebody's house, this evening, or tomorrow's if it is late for it.</summary>
+    static Going Round(StoryView v, Agent host, string label, double minutes, string tone, params Agent[] who) => new("home:" + host.HomeChunkId, label, minutes, who) { Tone = tone, From = Evening(v), Until = Evening(v) + 200 };
+    static Going At(SimObject piece, string label, double minutes, params Agent[] who) => new("piece:" + piece.Id, label, minutes, who) { Act = "work" };
+
+    static double Now(StoryView v) => Life.Now(v.World);
+    static double Evening(StoryView v) => (Today(v) + (v.World.Clock.Minute < 17.6 * 60 ? 0 : 1)) * 1440 + 18.2 * 60;
+    static string EveningWord(StoryView v) => v.World.Clock.Minute < 17.6 * 60 ? "this evening" : "tomorrow evening";
+    static string Ago(StoryView v, double day) => (Today(v) - Math.Floor(day)) switch { <= 0 => "today", 1 => "yesterday", 2 => "the day before yesterday", var n => $"{Tens(n)} days ago" };
+    static string Tens(double n) => n switch { 1 => "one", 2 => "two", 3 => "three", 4 => "four", 5 => "five", 6 => "six", 7 => "seven", 8 => "eight", 9 => "nine", 10 => "ten", _ => $"{n:0}" };
+
+    static SimObject? Piece(StoryView v, string house, params string[] fixtures) => v.World.Objects.FirstOrDefault((obj) => obj.ChunkId == house && obj.Unreachable != true && fixtures.Contains(ObjectActions.FixtureOf(obj)));
+    static bool Food(SimObject obj) => obj.Kind is "fridge" or "cupboard" && obj.Fixture != "bookcase" && obj.Servings != null;
+    /// <summary>A meal's worth out of somebody's larder; false when there is none in it.</summary>
+    static bool TakeFood(StoryView v, Agent of)
+    {
+        if (v.World.Objects.FirstOrDefault((obj) => obj.ChunkId == of.HomeChunkId && Food(obj) && obj.Servings >= 1) is not { } larder) return false;
+        larder.Servings -= 1;
+        return true;
+    }
+    static bool HasFood(StoryView v, Agent of) => v.World.Objects.Any((obj) => obj.ChunkId == of.HomeChunkId && Food(obj) && obj.Servings >= 1);
+    static void Feed(Agent who, double by) => who.Needs.Hunger = Needs.ClampNeed(who.Needs.Hunger + by);
+    static void Company(Agent who, double by) => who.Needs.Social = Needs.ClampNeed(who.Needs.Social + by);
+
+    /// <summary>Which of them were not there, in a sentence's subject: "Nia", "Nia and Ren".</summary>
+    static string Absent(string house, params Agent[] who)
+    {
+        var out_ = who.Where((agent) => Layout.InsideClosedHouse(agent.X, agent.Z)?.Id != house).ToList();
+        return Journal.And((out_.Count > 0 ? out_ : who.Take(1).ToList()).Select(Life.First).ToList());
+    }
+
+    /// <summary>At work now, on the way there, or due to set out.</summary>
+    static bool Working(StoryView v, Agent a) => Commute.Schedule(v.World, a) is { } job && Town.WorkDay(job.Site.CareerId, Today(v)) && a.Life?.OffDay != Today(v) && v.World.Clock.Minute > job.Start - 100 && v.World.Clock.Minute < job.End + 20;
+
+    static string Say(Agent? who, string plain, params (string, string)[] lines) => Voice.Say(who, plain, lines);
+    static void Sore(StoryView v, Agent a, Agent b)
+    {
+        // (What is made up between two of them is made up: the row itself goes, and not only how they feel.)
+        if (Life.BondOf(v.World, a.Id, b.Id) is { Feud: not "" } bond) bond.Feud = "";
+    }
 }
