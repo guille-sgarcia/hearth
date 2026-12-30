@@ -361,7 +361,12 @@ public sealed class PlaySession : IHudSession, IDisposable
     Task _saving = Task.CompletedTask;
 
     /// <summary>Write the day into a slot, with its name and picture. Null once it is on the disk, else what went wrong.</summary>
-    public Task<string?> SaveTo(string id, string title, byte[]? picture)
+    public Task<string?> SaveTo(string id, string title, byte[]? picture) => Keep(id, title, picture);
+
+    /// <summary>Write the day into this game's own next autosave.</summary>
+    public Task<string?> Autosave(byte[]? picture) => Keep(null, "", picture);
+
+    Task<string?> Keep(string? id, string title, byte[]? picture)
     {
         // (A day that broke half way through a step must not take the good save's place.)
         if (Sim.Failure != null) return Task.FromResult<string?>("the day has stopped. Load your last save to go on");
@@ -371,15 +376,15 @@ public sealed class PlaySession : IHudSession, IDisposable
         return work;
     }
 
-    async Task<string?> SaveAfter(Task before, string id, string title, byte[]? picture)
+    async Task<string?> SaveAfter(Task before, string? id, string title, byte[]? picture)
     {
         try
         {
             // (Nothing here waits for Godot's thread, so closing the game can wait for it: Dispose.)
-            var asked = Sim.Ask((world) => (Text: SaveFormat.SaveWorld(world, DateTime.UtcNow.ToString("o")), Card: SaveSlots.Describe(world)));
+            var asked = Sim.Ask((world) => (Game: SaveSlots.GameOf(world), Text: SaveFormat.SaveWorld(world, DateTime.UtcNow.ToString("o")), Card: SaveSlots.Describe(world)));
             await before.ConfigureAwait(false);
-            var (text, card) = await asked.ConfigureAwait(false);
-            await Task.Run(() => Slots.Write(id, text, card with { Title = title }, picture)).ConfigureAwait(false);
+            var (game, text, card) = await asked.ConfigureAwait(false);
+            await Task.Run(() => Slots.Write(id ?? Slots.NextAuto(game), text, card with { Title = title }, picture)).ConfigureAwait(false);
             return null;
         }
         catch (Exception error)

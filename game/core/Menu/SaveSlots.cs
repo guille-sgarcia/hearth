@@ -43,7 +43,8 @@ public sealed record SaveSlot(string Id, SaveKind Kind, SaveCard Card, bool Dama
 }
 
 /// <summary>
-/// The saved games. Named ones and the autosaves are files in <c>saves/</c>; the quick save is the one
+/// The saved games. Each game has autosaves of its own (<see cref="World.Game"/>, <c>auto-GAME-1</c>..<c>3</c>; those from
+/// before were <c>auto-1</c>..<c>3</c>, for all of them together, and are left as they are). Named ones and the autosaves are files in <c>saves/</c>; the quick save is the one
 /// <c>save.json</c> the game has always kept (<see cref="AppSave"/>), so a save from before there were slots
 /// is simply there. All of them are written and opened by <see cref="AppSave"/>: a temporary file first, the save it
 /// replaces kept, and a damaged or half-written one put aside for the one before.
@@ -190,11 +191,17 @@ public sealed class SaveSlots
         }
     }
 
-    /// <summary>The autosave to write next: an unused one, else a damaged one, else the oldest.</summary>
-    public string NextAuto()
+    /// <summary>A name for a game, of the letters a slot's id may have. No two are alike.</summary>
+    public static string NewGame() => Guid.NewGuid().ToString("N")[..12];
+
+    /// <summary>The world's own name for its autosaves; it is given one when it has none that would do.</summary>
+    public static string GameOf(World world) => world.Game is { Length: >= 4 and <= 40 } game && Ours(game) ? game : world.Game = NewGame();
+
+    /// <summary>The autosave this game writes next: an unused one, else a damaged one, else its oldest. Never another game's.</summary>
+    public string NextAuto(string game)
     {
         var used = List().Where((slot) => slot.Kind == SaveKind.Auto).ToDictionary((slot) => slot.Id);
-        var ids = Enumerable.Range(1, AUTOSAVES).Select((n) => $"{AUTO}{n}").ToList();
+        var ids = Enumerable.Range(1, AUTOSAVES).Select((n) => $"{AUTO}{game}-{n}").ToList();
         return ids.FirstOrDefault((id) => !used.ContainsKey(id)) ?? ids.OrderBy((id) => used[id].Damaged ? 0 : 1).ThenBy((id) => used[id].SavedAt).First();
     }
 

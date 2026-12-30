@@ -168,13 +168,43 @@ public sealed class SaveSlotsTests : IDisposable
     public void AutosavesGoRoundAndNeverTouchTheNamedOnes()
     {
         Put("save-1", Lane(1), 0);
-        for (var n = 1; n <= 5; n++) Put(slots.NextAuto(), Lane(n + 1), n * 10);
+        for (var n = 1; n <= 5; n++) Put(slots.NextAuto("ash1"), Lane(n + 1), n * 10);
         var autos = slots.List().Where((s) => s.Kind == SaveKind.Auto).ToList();
         Assert.Equal(new double[] { 6, 5, 4 }, autos.Select((s) => s.Card.Day));
         Assert.Equal(1, slots.Find("save-1")!.Card.Day);
         File.WriteAllText(PathOf(autos[0].Id), "");
         File.Delete(PathOf(autos[0].Id).Replace(".json", ".previous.json"));
-        Assert.Equal(autos[0].Id, slots.NextAuto());
+        Assert.Equal(autos[0].Id, slots.NextAuto("ash1"));
+    }
+
+    [Fact]
+    public void EachGameKeepsAutosavesOfItsOwn()
+    {
+        // (One from before games had names, too.)
+        Put("auto-1", Lane(9), 0);
+        var (first, second) = (Lane(), Lane());
+        Assert.NotEqual(SaveSlots.GameOf(first), SaveSlots.GameOf(second));
+        void Auto(World world, double day, int at) { world.Clock.Day = day; Put(slots.NextAuto(SaveSlots.GameOf(world)), world, at); }
+        for (var n = 1; n <= 2; n++) Auto(first, n, n);
+        for (var n = 1; n <= 6; n++) Auto(second, 20 + n, 10 + n);
+        Assert.Equal(new double[] { 26, 25, 24, 2, 1, 9 }, slots.List().Select((s) => s.Card.Day));
+        Assert.All(slots.List(), (s) => Assert.Equal(SaveKind.Auto, s.Kind));
+        // Taken up again from its save, it is the same game still.
+        var again = slots.Open(slots.List().First((s) => s.Card.Day == 2).Id)!;
+        Assert.Equal(first.Game, again.Game);
+        Auto(again, 3, 30);
+        Assert.Equal(new double[] { 3, 26, 25, 24, 2, 1, 9 }, slots.List().Select((s) => s.Card.Day));
+    }
+
+    [Theory]
+    [InlineData("../../save"), InlineData("A B"), InlineData(""), InlineData("x")]
+    public void AGameNamedOddlyIsNamedAgain(string name)
+    {
+        var world = Lane();
+        world.Game = name;
+        world = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world));
+        Assert.NotEqual(name, SaveSlots.GameOf(world));
+        Assert.StartsWith("auto-", slots.NextAuto(SaveSlots.GameOf(world)));
     }
 
     [Fact]

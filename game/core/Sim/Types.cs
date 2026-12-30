@@ -510,6 +510,11 @@ public sealed class World : JsObject
     public TownState? Town { get; set; }
     /// <summary>The creator's saved looks (the library's JSON text), kept in the save slot as well as on disk. Null on a save from before it.</summary>
     public string? Looks { get; set; }
+    /// <summary>
+    /// Which game this is, so its autosaves take only each other's places (<see cref="Hearth.Core.Menu.SaveSlots.NextAuto"/>).
+    /// Given at a game's first save; null until then, and on a save from before it.
+    /// </summary>
+    public string? Game { get; set; }
     /// <summary>Camera on the ground plane. Not stored.</summary>
     [JsonIgnore]
     public Watch? Watch { get; set; }

@@ -213,7 +213,7 @@ public sealed partial class GameMenus : Node, IMenuHost
 
     public async Task<string?> Leave(bool quit, bool save)
     {
-        if (save && !onTitle && await Session.SaveTo(Slots.NextAuto(), "", picture) is { } wrong) return wrong;
+        if (save && !onTitle && await Session.Autosave(picture) is { } wrong) return wrong;
         if (quit)
         {
             leaving = true;
@@ -237,7 +237,7 @@ public sealed partial class GameMenus : Node, IMenuHost
 
     async void Autosave()
     {
-        var wrong = await Session.SaveTo(Slots.NextAuto(), "", Thumb());
+        var wrong = await Session.Autosave(Thumb());
         Session.Say(wrong == null ? "Autosaved" : $"The autosave failed: {wrong}");
     }
 
@@ -246,7 +246,7 @@ public sealed partial class GameMenus : Node, IMenuHost
     {
         if (what != NotificationWMCloseRequest || on == null || leaving || onTitle || Every <= 0) return;
         leaving = true;
-        _ = Session.SaveTo(Slots.NextAuto(), "", Thumb());
+        _ = Session.Autosave(Thumb());
     }
 
     /// <summary>The middle of the picture on screen, small, as a PNG; null without a screen.</summary>
