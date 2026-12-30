@@ -47,7 +47,7 @@ public static partial class SocialStories
     }
 
     static bool Betrayed(World w, Agent a, Agent b) => a.Memory.Any(m =>
-        m.About == b.Id && Life.Settles(m) && (m.Told ?? m.Kind) == "betrayed_secret" && Life.Now(w) - (m.Day * 1440 + m.Minute) < 3 * 1440);
+        m.About == b.Id && Life.Settles(m) && m.Kind == "betrayed_secret" && m.Participants is { Count: 2 } && Life.Now(w) - (m.Day * 1440 + m.Minute) < 3 * 1440);
 
     internal static IEnumerable<SocialOffer> Offers(World w, Agent a, Agent b) =>
         Available(w, a, b).Where(o => !Works.Did(w, Key(a, b, o.Id)));
@@ -114,7 +114,7 @@ public static partial class SocialStories
             "propose" when toward.Trust < 55 || toward.Closeness < 55 || toward.Resentment >= 30 => SocialReply.Refuse($"{name} isn't ready to marry.") with { FromBond = true, Note = toward.Trust < 55 ? "There isn’t enough trust yet." : toward.Closeness < 55 ? "They aren’t close enough yet." : "There’s still too much resentment." },
             "favour" when toward.Friendship < 30 || toward.Trust < 25 || toward.Resentment > 35 => SocialReply.Refuse($"{name} won't do {Life.First(a)} a favor just now.") with { FromBond = true, Note = toward.Friendship < 30 ? "They aren’t close enough yet." : toward.Trust < 25 ? "There isn’t enough trust yet." : "There’s still too much resentment." },
             "tell_secret" when toward.Trust < 30 => SocialReply.Refuse($"{name} would rather not know.") with { FromBond = true, Note = "There isn’t enough trust yet." },
-            "lie" when Latest(b, a.Id, "caught_lie") is { Repaired: not true } => SocialReply.Refuse($"{name}: “That story wasn't true last time either.”") with { FromBond = true },
+            "lie" when Latest(b, a.Id, "caught_lie") is { } lie && Life.Settles(lie) => SocialReply.Refuse($"{name}: “That story wasn't true last time either.”") with { FromBond = true },
             _ => SocialReply.Accept($"{name}: “{Words(w, a, b, id).Reply}”")
         };
     }
@@ -198,7 +198,8 @@ public static partial class SocialStories
             case "betray_secret":
                 var leak = $"{names.A} told {names.B} a secret belonging to {Life.First(third!)}";
                 Record(w, a, b, "betrayed_secret", leak, -0.65, trigger: Latest(a, third!.Id, "trusted_with_secret"));
-                Latest(b, a.Id, "betrayed_secret")!.Participants!.Add(third!.Id);
+                Latest(a, b.Id, "betrayed_secret")!.Participants!.Add(third!.Id);
+                Latest(b, a.Id, "betrayed_secret")!.Participants!.Add(third.Id);
                 Life.Remember(w, a, "betrayed_secret", leak, third!.Id, -0.5, 65, participants: new() { a.Id, third.Id });
                 if (Sight.Between(third, a, 3) && SocialModel.PostureOf(third) != "sleep") DiscoverLeak(w, third, a, leak);
                 break;
@@ -287,37 +288,66 @@ public static partial class SocialStories
         ReactionHistory.Result(w, actor, target, kind, result);
         var receivedMemory = Life.Remember(w, b, received ?? kind, text, a.Id, value, weight);
         receivedMemory.Participants = new() { a.Id, b.Id };
-        if (kind != "lie") SocialModel.NudgeFrom(w, b.Id, a.Id, receivedMemory, ("trust", TrustFor(w, a, b, kind, value)), ("resentment", -value * 20));
-        Reactions.Stage(w, kind, a, b);
+        if (kind is not ("lie" or "mutual_miss")) SocialModel.NudgeFrom(w, b.Id, a.Id, receivedMemory, ("trust", TrustFor(w, a, b, kind, value)), ("resentment", -value * 20));
+        if (kind != "mutual_miss") Reactions.Stage(w, kind, a, b);
         if (kind is "married" or "propose")
             Life.Tell(w, text, new() { a.Id, b.Id }, true, kind, 85, source: result.Id);
     }
 
     internal static void Witness(World w, Agent viewer, Agent a, Agent b, string kind)
     {
-        var fact = kind == "caught_lie" ? Latest(b, a.Id, kind) : Latest(a, b.Id, kind);
+        var fact = kind switch
+        {
+            "caught_lie" => Latest(b, a.Id, kind),
+            "betrayed_secret" => a.Memory.LastOrDefault(m => m.Kind == kind && m.About == b.Id &&
+                m.Participants is { Count: 3 } ids && ids[0] == a.Id),
+            _ => Latest(a, b.Id, kind)
+        };
         if (fact == null || viewer.Memory.Any(m => m.Kind == kind && m.Text == "Saw: " + fact.Text && m.Day == w.Clock.Day)) return;
+        var participants = new List<string> { viewer.Id, a.Id, b.Id };
+        if (kind == "betrayed_secret")
+        {
+            if (fact.Participants is not { } ids || ids[2] == viewer.Id) return;
+            participants = new() { viewer.Id, b.Id, a.Id, ids[2] };
+        }
         var seen = Life.Remember(w, viewer, kind, "Saw: " + fact.Text, a.Id, kind is "plan_date" or "wedding" or "married" or "propose" ? 0 : (fact.Slant ?? 0) * 0.85, 68,
-            participants: new() { viewer.Id, a.Id, b.Id });
+            participants: participants);
         ReactionHistory.Record(w, viewer, a, "witness", line: seen.Text, trigger: seen);
         if (kind is "insult" or "caught_lie" or "betrayed_secret") Disposition.SawRow(w, viewer, a);
     }
 
-    static void DiscoverLeak(World w, Agent owner, Agent teller, string text, Agent? via = null, Memory? source = null)
+    static void DiscoverLeak(World w, Agent owner, Agent teller, string text, Agent? via = null, Memory? source = null, string? from = null)
     {
-        if (owner.Memory.Any(m => m.Kind == "betrayed_secret" && m.Text == text)) return;
-        var receivedMemory = Life.Remember(w, owner, "betrayed_secret", text, teller.Id, -0.9, 85, heard: via?.Id, from: source?.Id);
-        if (source != null) (receivedMemory.Day, receivedMemory.Minute, receivedMemory.Place) = (source.Day, source.Minute, source.Place);
-        receivedMemory.Participants = new() { teller.Id, owner.Id };
+        if (owner.Memory.Any(m => m.Kind == "betrayed_secret" && m.About == teller.Id && m.Text == text && m.Day == (source?.Day ?? w.Clock.Day))) return;
+        var receivedMemory = Life.Remember(w, owner, "betrayed_secret", text, teller.Id, -0.9, 85, heard: via?.Id, from: from, participants: new() { teller.Id, owner.Id });
+        if (source != null)
+        {
+            receivedMemory.Told = "betrayed_secret";
+            (receivedMemory.Day, receivedMemory.Minute, receivedMemory.Place) = (source.Day, source.Minute, source.Place);
+        }
         SocialModel.NudgeFrom(w, owner.Id, teller.Id, receivedMemory, ("trust", -28), ("resentment", 22));
         NewBetrayal(w, owner, teller, receivedMemory);
     }
 
-    internal static void HeardLeak(World w, Agent listener, Agent via, Memory told)
+    // Resolve a report before adding generic gossip. Someone hearing of their
+    // own hurt must only get one account, even through a chain of tellers.
+    internal static bool PersonalReport(World w, Agent listener, Agent via, Memory told)
     {
-        if (told.Kind != "betrayed_secret" || told.Participants is not { Count: 3 } ||
-            Parties(told) is not { } parties || parties.Hurt != listener.Id) return;
-        if (w.Agents.FirstOrDefault(p => p.Id == parties.Actor) is { } teller) DiscoverLeak(w, listener, teller, told.Text, via, told);
+        if ((told.Told ?? told.Kind) is not { } kind || !ActorFirst(kind)) return false;
+        var fact = told;
+        for (var depth = 0; depth < 8 && fact.Kind == "heard"; depth++)
+        {
+            var source = w.Agents.Find(a => a.Id == fact.Heard)?.Memory.Find(m => m.Id == fact.From);
+            if (source == null) return false;
+            fact = source;
+        }
+        if (Parties(fact) is not { } parties) return false;
+        if (parties.Actor == listener.Id) return true;
+        if (kind == "betrayed_secret" && fact.Participants is { Count: >= 3 } ids && ids[1] == listener.Id) return true;
+        if (parties.Hurt != listener.Id) return false;
+        if (kind == "betrayed_secret" && w.Agents.Find(p => p.Id == parties.Actor) is { } actor)
+            DiscoverLeak(w, listener, actor, fact.Text.Replace("Saw: ", ""), via, fact, told.Id);
+        return true;
     }
 
     static double Force(Memory m) => (m.Slant ?? 0) * (m.Weight ?? 0) *
@@ -368,7 +398,8 @@ public static partial class SocialStories
                 var hurt = item.Kind == "wedding" ? -0.95 : -0.65;
                 if (noGuests)
                     Record(w, a, b, "no_guests", $"{Life.First(a)} and {Life.First(b)} came for their vows but no guests arrived", 0);
-                else Record(w, absent, waiting, "missed_meeting", missed, stoodUp ? hurt : -0.4);
+                else if (stoodUp) Record(w, absent, waiting, "missed_meeting", missed, hurt);
+                else Record(w, a, b, "mutual_miss", missed, -0.15);
                 if (stoodUp)
                 {
                     Latest(absent, waiting.Id, "missed_meeting")!.Slant = -0.25;

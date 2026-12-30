@@ -345,6 +345,7 @@ public static class Chatter
         var told = speaker.Memory.FirstOrDefault((m) => m.Id == topic.MemoryId);
         if (!Life.CanHear(listener, speaker) || told?.Repaired == true || told?.About == null || told.Id == null || told.About == listener.Id) return;
         if (listener.Memory.Any((m) => m.From == told.Id)) return;
+        if (SocialStories.PersonalReport(world, listener, speaker, told)) return;
         var aboutName = Life.NameOf(world, told.About);
         var slant = (told.Slant ?? 0) * 0.6;
         var subject = Life.HeardSubject(world, listener, told, ref slant);

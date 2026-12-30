@@ -304,7 +304,7 @@ public class DecisionEvidenceTests
         Assert.Equal("Adele gave Jonah a long-awaited gift",
             ReactionThread.Account("Jonah", "Adele gave me something I had wanted for years"));
         Assert.Equal("Adele and Jonah had a terrible row", ReactionThread.Account("Jonah", "Adele and I had a terrible row"));
-        Life.Remember(w, other, "insult", "Nia called Adele a bore", third.Id, -1, 70);
+        Life.Remember(w, other, "insult", "Nia called Adele a bore", third.Id, -1, 70, participants: new() { other.Id, third.Id });
         SocialStories.Witness(w, owner, other, third, "insult");
         Assert.StartsWith("Saw: ", owner.Memory.Last().Text);
         Assert.Equal("Jonah told me Nia called Adele a bore.", Reactions.Retell(w, owner, owner.Memory.Last()));

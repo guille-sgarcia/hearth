@@ -514,14 +514,14 @@ public static class Reactions
 
     /// <summary>The others in a memory, besides its holder: a tale is not told to someone who is in it.</summary>
     public static bool In(Memory memory, string id) =>
-        !(memory.Kind == "betrayed_secret" && memory.Participants is { Count: 3 } people && people[2] == id) &&
+        !(memory.Kind == "betrayed_secret" && memory.Participants is { Count: >= 3 } people && people[^1] == id) &&
         (SocialStories.Known(memory.Kind) || memory.Kind is "saw_row" or "saw_breakup" or "saw_couple" or "heartache" or "jealous")
         && memory.Participants?.Contains(id) == true;
 
     /// <summary>Someone was told: if it was about their own partner, it stings second-hand.</summary>
     public static void OnHeard(World world, Agent listener, Agent teller, Memory told)
     {
-        SocialStories.HeardLeak(world, listener, teller, told);
+        if (SocialStories.PersonalReport(world, listener, teller, told)) return;
         if (told.Kind != "saw_couple" || told.Participants == null) return;
         foreach (var id in told.Participants)
         {

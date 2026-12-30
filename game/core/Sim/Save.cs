@@ -212,6 +212,7 @@ public static class SaveFormat
     static World Repair(World world)
     {
         foreach (var agent in world.Agents) RepairAgent(agent, world);
+        SocialStories.RestoreRoles(world);
         world.Objects = RefreshFurniture(world.Objects);
         world.SchemaVersion = SimSchema.SCHEMA_VERSION;
         world.Control = new Control();

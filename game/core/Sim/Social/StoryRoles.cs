@@ -14,6 +14,7 @@ public static partial class SocialStories
         ["insult"] = new(Roles.ActorFirst, "the insult", true, Remorse: true),
         ["caught_lie"] = new(Roles.ActorFirst, "lying", true),
         ["betrayed_secret"] = new(Roles.ActorFirst, "telling the secret", true),
+        ["mutual_miss"] = new(Roles.Outcome),
         ["missed_meeting"] = new(Roles.ActorFirst, Rift: true),
         ["argument"] = new(Roles.Shared, "the row", true, false),
         ["broken_promise"] = new(Roles.AboutDidIt, "breaking a promise", true, false),
@@ -61,17 +62,20 @@ public static partial class SocialStories
     {
         if (m.Kind == null || m.Participants is not { Count: >= 2 } ids || !Stories.TryGetValue(m.Kind, out var story)) return null;
         if (story.Roles == Roles.AboutDidIt && m.About is { } actor)
-            return (actor, ids[0] == actor ? ids[1] : ids[0]);
+            return (actor, ids.Count > 2 ? ids[^1] : ids[0] == actor ? ids[1] : ids[0]);
         if (story.Roles != Roles.ActorFirst) return null;
-        // The confidant records [teller, listener, owner]. A bystander
-        // records [witness, actor, victim].
-        if (ids.Count == 3 && m.Kind == "betrayed_secret" && m.About == ids[0]) return (ids[0], ids[2]);
+        // Both parties record [teller, listener, owner]. A bystander
+        // adds their own id first and keeps the actor and victim last.
+        if (ids.Count == 3 && m.Kind == "betrayed_secret") return (ids[0], ids[2]);
         return (ids[^2], ids[^1]);
     }
 
-    internal static bool OwnAct(Memory m) => Parties(m) is { } pair && pair.Hurt == m.About;
+    internal static bool OwnAct(Memory m) => Parties(m) is { } pair && pair.Actor != m.About;
 
-    internal static bool Settles(Memory m) => m.Kind != null && m.Repaired != true &&
+    internal static bool Unattributed(Memory m) =>
+        m.Kind != null && ActorFirst(m.Kind) && m.Participants is not { Count: >= 2 };
+
+    internal static bool Settles(Memory m) => m.Kind != null && m.Repaired != true && !Unattributed(m) &&
         (!Stories.TryGetValue(m.Kind, out var story) || story.Roles != Roles.Outcome) && !OwnAct(m) &&
         !(m.Participants is { Count: >= 3 } && m.Kind is "plan_date" or "propose" or "wedding" or "married");
 }

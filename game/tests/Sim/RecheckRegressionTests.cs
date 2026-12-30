@@ -86,6 +86,16 @@ public class RecheckRegressionTests
         var tessDiscovered = tess.Memory.LastOrDefault(m => m.Kind == "betrayed_secret");
 
         Assert.NotNull(tessDiscovered);
+        Assert.Single(tess.Memory, m => m.From == renLeak.Id);
+        (jonah.X, jonah.Z) = (20, 0);
+        var row = SocialModel.Feelings(w, tess.Id, jonah.Id);
+        (row.Trust, row.Friendship, row.Resentment) = (80, 80, 0);
+        var refusal = SocialOffers.AnswerOffer(w, jonah, tess, "favour");
+        Assert.Equal(tessDiscovered, Assert.Single(RefusalEvidence.Causes(w, jonah, tess, "favour", refusal)));
+        w.Clock.Day++;
+        Assert.False(SocialOffers.PerformSocial(w, jonah, tess, "apology_for:betrayed_secret").Refused);
+        Assert.True(tessDiscovered.Repaired);
+        Assert.Equal("accept", SocialOffers.AnswerOffer(w, jonah, tess, "favour").Kind);
         Assert.Equal(ren.Id, tessDiscovered.Heard);
         Assert.Equal(renLeak.Id, tessDiscovered.From);
         Assert.Equal((renLeak.Day, renLeak.Minute), (tessDiscovered.Day, tessDiscovered.Minute));
@@ -205,5 +215,106 @@ public class RecheckRegressionTests
         var reaction = new ReactionRecord { Causes = new() { "first", "second" } };
         SocialStories.FeudChanged(w, new PairBond { Feud = "" }, a, b, "", true, reaction);
         Assert.Equal("Adele and Mira made peace", reaction.Line);
+    }
+
+    [Fact]
+    public void MissingTheSameDateIsNotStandingSomeoneUp()
+    {
+        var w = Worlds.CreateLane(313);
+        Life.Ensure(w);
+        w.Clock.Day = 5; w.Clock.Minute = 1270;
+        var a = P(w, "adele"); var b = P(w, "maren");
+        Life.Couple(w, a, b, "partners");
+        var pair = Life.BondOf(w, a.Id, b.Id)!;
+        var ev = Happenings.HostGathering(w, a.Id, "plan_date", "Date", 5, 1080, 1260, "cinder-green", new[] { b.Id })!;
+        ev.State = "done";
+        ev.Came.Clear();
+        pair.MeetingId = ev.Id;
+        SocialStories.Meetings(w);
+        foreach (var person in new[] { a, b })
+        {
+            var regret = Assert.Single(person.Memory, m => m.Kind == "mutual_miss");
+            Assert.False(Life.Settles(regret));
+            Assert.Null(SocialStories.Parties(regret));
+        }
+    }
+
+    [Fact]
+    public void AFormerSaveWithoutParticipantsRecoversTheInjuredPerson()
+    {
+        var w = ReactionTests.Calm(317);
+        var a = P(w, "jonah"); // perpetrator
+        var b = P(w, "tess");  // victim
+        var c = P(w, "nia");   // third party
+        foreach (var p in new[] { a, b, c }) (p.X, p.Z, p.Story) = (10, 0, 0);
+
+        // Inject old-save memories with Participants = null (as in pre-Participants saves), then round-trip through SaveFormat!
+        var oldInsultPerp = new Memory { Id = "old1", Day = 1, Minute = 500, Kind = "insult", Text = "Jonah called Tess a bore", About = b.Id, Slant = -0.75, Weight = 68, Participants = null };
+        var oldBetrayPerp = new Memory { Id = "old2", Day = 1, Minute = 510, Kind = "betrayed_secret", Text = "Jonah told Nia a secret belonging to Tess", About = b.Id, Slant = -0.5, Weight = 65, Participants = null };
+        var oldCaughtPerp = new Memory { Id = "old3", Day = 1, Minute = 520, Kind = "caught_lie", Text = "Tess caught Jonah lying about a parcel", About = b.Id, Slant = -0.85, Weight = 68, Participants = null };
+        var oldMissPerp   = new Memory { Id = "old4", Day = 1, Minute = 530, Kind = "missed_meeting", Text = "Jonah left Tess waiting at their date", About = b.Id, Slant = -0.25, Weight = 68, Participants = null };
+        a.Memory.AddRange(new[] { oldInsultPerp, oldBetrayPerp, oldCaughtPerp, oldMissPerp });
+
+        var oldInsultVic  = new Memory { Id = "old5", Day = 1, Minute = 500, Kind = "insult", Text = "Jonah called Tess a bore", About = a.Id, Slant = -0.75, Weight = 68, Participants = null };
+        var oldBetrayVic  = new Memory { Id = "old6", Day = 1, Minute = 510, Kind = "betrayed_secret", Text = "Jonah told Nia a secret belonging to Tess", About = a.Id, Slant = -0.9, Weight = 85, Participants = null };
+        var oldPromiseVic = new Memory { Id = "old7", Day = 1, Minute = 540, Kind = "broken_promise", Text = "Jonah never came by like they said", About = a.Id, Slant = -0.6, Weight = 55, Participants = null };
+        b.Memory.AddRange(new[] { oldInsultVic, oldBetrayVic, oldPromiseVic });
+
+        var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "fixed"));
+        var la = P(loaded, "jonah"); var lb = P(loaded, "tess"); var lc = P(loaded, "nia");
+        Assert.DoesNotContain(la.Memory.Where(m => m.Id!.StartsWith("old")), Life.Settles);
+        Assert.Contains(la.Memory, m => m.Kind == "admitted_lie");
+        Assert.All(lb.Memory.Where(m => m.Id!.StartsWith("old")), m => Assert.True(Life.Settles(m)));
+        Assert.DoesNotContain(SocialOffers.SocialMenuOf(loaded, la, lc).Offers, o => o.Id == "warn:tess");
+    }
+
+    [Fact]
+    public void ActorCannotAccidentallyWriteAVictimAccount()
+    {
+        var w = ReactionTests.Calm(317);
+        Assert.Throws<System.ArgumentException>(() => Life.Remember(w, P(w, "jonah"), "insult",
+            "Jonah called Tess a bore", "tess", -0.7, 65));
+    }
+
+    [Theory]
+    [InlineData("caught_lie")]
+    [InlineData("insult")]
+    [InlineData("missed_meeting")]
+    public void WitnessCannotGiveTheVictimADuplicateHurt(string kind)
+    {
+        var w = ReactionTests.Calm(307);
+        var nia = P(w, "nia");
+        var tess = P(w, "tess");
+        (nia.X, nia.Z, tess.X, tess.Z) = (10, 0, 11, 0);
+        var hurt = Life.Remember(w, tess, kind, "An incident", "jonah", -0.7, 70,
+            participants: new() { "jonah", "tess" });
+        var seen = Life.Remember(w, nia, kind, "Saw: An incident", "jonah", -0.6, 68,
+            participants: new() { "nia", "jonah", "tess" });
+        Chatter.Apply(w, nia, tess, new("gossip", "Gossip", 1, "jonah", seen.Id), "lands", true);
+        Assert.Contains(hurt, tess.Memory);
+        Assert.DoesNotContain(tess.Memory, m => m.From == seen.Id);
+    }
+
+    [Fact]
+    public void MissingRolesUseTheOtherAccountOrStayUnattributed()
+    {
+        var w = ReactionTests.Calm(317);
+        var actor = P(w, "jonah");
+        var victim = P(w, "tess");
+        var witness = P(w, "nia");
+        foreach (var person in new[] { actor, victim, witness }) (person.X, person.Z) = (10, 0);
+        Life.Remember(w, actor, "insult", "An insult", victim.Id, -0.7, 60,
+            participants: new() { actor.Id, victim.Id });
+        victim.Memory.Add(new Memory { Id = "unknown", Day = w.Clock.Day, Kind = "betrayed_secret",
+            About = actor.Id, Slant = -0.8, Weight = 65, Text = "An old confidence" });
+        victim.Memory.Add(new Memory { Id = "copy", Day = w.Clock.Day, Kind = "insult",
+            About = actor.Id, Slant = -0.7, Weight = 60, Text = "An insult" });
+        var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w));
+        var tess = P(loaded, "tess");
+        Assert.Equal(("jonah", "tess"), SocialStories.Parties(tess.Memory.Single(m => m.Id == "copy"))!.Value);
+        var unknown = tess.Memory.Single(m => m.Id == "unknown");
+        Assert.Equal("An old confidence", unknown.Text);
+        Assert.False(Life.Settles(unknown));
+        Assert.DoesNotContain("secret", SocialOffers.AnswerOffer(loaded, P(loaded, "jonah"), tess, "favour").Line);
     }
 }

@@ -325,4 +325,48 @@ public class CauseObserverTests(ITestOutputHelper output)
         }
         Assert.True(errors.Count == 0, string.Join("\n", errors));
     }
+
+    [Fact]
+    public void WitnessIdentifiesTheOwnerRatherThanTheListener()
+    {
+        var w = Worlds.CreateLane(307);
+        static Agent P(World world, string id) => world.Agents.Single(a => a.Id == id);
+        Life.Ensure(w);
+        w.Clock.Day = 12; w.Clock.Minute = 1140;
+        foreach (var ag in w.Agents) { Actions.CancelAction(w, ag); ag.Needs.Hunger = ag.Needs.Energy = 80; ag.Needs.Social = 50; }
+        var jonah = P(w, "jonah"); // betrayer
+        var ren = P(w, "ren");     // confidant / listener (AND partner of Jonah in repair window!)
+        var tess = P(w, "tess");   // secret owner (far away)
+        var nia = P(w, "nia");     // 4th person BYSTANDER who witnesses the betrayal!
+        (jonah.X, jonah.Z, ren.X, ren.Z, nia.X, nia.Z) = (10, 0, 11, 0, 11.5, 0.5);
+        (tess.X, tess.Z) = (10.5, 0);
+        SocialModel.Feelings(w, jonah.Id, tess.Id).Trust = 80;
+        SocialModel.Feelings(w, ren.Id, jonah.Id).Trust = 70;
+        SocialOffers.PerformSocial(w, tess, jonah, "tell_secret");
+        (tess.X, tess.Z) = (30, 0); // Tess walks away
+
+        // Make Jonah & Ren partners in a SecondChance window to see if witness gossip wrongly triggers NewBetrayal on Ren!
+        Life.Couple(w, ren, jonah, "partners");
+        var rjPair = Life.BondOf(w, ren.Id, jonah.Id)!;
+        rjPair.RomanceSince = Life.Now(w) - 10 * 1440; rjPair.PartnersSince = rjPair.RomanceSince;
+        var dummyHurt = Life.Remember(w, ren, "broken_promise", "Jonah never came by like they said", jonah.Id, -0.7, 70);
+        rjPair.Partnership = new Partnership { Hurt = ren.Id, LastIssue = Life.Now(w) - 2000, ReasonId = dummyHurt.Id, SecondChanceAt = Life.Now(w) - 60 };
+
+        // Jonah betrays TESS's secret to REN while NIA stands 1.5m away!
+        SocialOffers.PerformSocial(w, jonah, ren, "betray_secret:" + tess.Id);
+        Reactions.Tick(w); // Nia witnesses betrayed_secret!
+        var niaSeen = nia.Memory.LastOrDefault(m => m.Kind == "betrayed_secret");
+        Assert.NotNull(niaSeen);
+        Assert.Equal(tess.Id, niaSeen.Participants![^1]);
+        Assert.True(Reactions.In(niaSeen, ren.Id));
+        Assert.False(Reactions.In(niaSeen, tess.Id));
+        Chatter.Apply(w, nia, ren, new("gossip", "Gossip", 1, jonah.Id, niaSeen.Id), "lands", true);
+        Assert.Equal("partners", rjPair.Romance);
+        Assert.DoesNotContain(ren.Memory, m => m.From == niaSeen.Id);
+        (tess.X, tess.Z) = (12, 0);
+        Chatter.Apply(w, nia, tess, new("gossip", "Gossip", 1, jonah.Id, niaSeen.Id), "lands", true);
+        var hurt = Assert.Single(tess.Memory, m => m.From == niaSeen.Id);
+        Assert.Equal("betrayed_secret", hurt.Kind);
+        Assert.Equal(jonah.Id, hurt.About);
+    }
 }

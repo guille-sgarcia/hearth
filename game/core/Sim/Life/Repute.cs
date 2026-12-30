@@ -97,7 +97,7 @@ public static class Repute
             if (agent.Id == id || agent.Life == null) continue;
             foreach (var memory in agent.Memory)
             {
-                if (memory.Repaired == true || SocialStories.OwnAct(memory) || memory.About != id || memory.Kind == null || (memory.Weight ?? 0) < FAINT) continue;
+                if (memory.Repaired == true || SocialStories.OwnAct(memory) || SocialStories.Unattributed(memory) || memory.About != id || memory.Kind == null || (memory.Weight ?? 0) < FAINT) continue;
                 var says = Says(memory);
                 if (says == null) continue;
                 if (!votes.TryGetValue(says, out var held)) votes[says] = held = new();

@@ -310,7 +310,7 @@ public static partial class Life
                 if (listener?.Life == null || !CanHear(listener, speaker)) continue;
                 if (listener.Memory.Any((item) => item.From == told.Id)) continue;
                 var trust = SocialModel.Feelings(world, listener.Id, speaker.Id).Trust;
-                if (trust < 28) continue;
+                if (trust < 28 || SocialStories.PersonalReport(world, listener, speaker, told)) continue;
                 var belief = 0.45 + Math.Min(0.35, (trust - 28) / 100);
                 var slant = (told.Slant ?? 0) * belief;
                 var subject = HeardSubject(world, listener, told, ref slant);

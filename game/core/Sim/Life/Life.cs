@@ -164,6 +164,8 @@ public static partial class Life
     /// </summary>
     public static Memory Remember(World world, Agent agent, string kind, string text, string? about, double slant, double weight, double? fade = null, string? heard = null, string? from = null, List<string>? participants = null)
     {
+        if (participants == null && SocialStories.ActorFirst(kind) && SocialStories.NamedActor(kind, text, agent))
+            throw new ArgumentException("An actor’s own account requires explicit participants.", nameof(participants));
         var now = Now(world);
         if (heard == null && participants == null)
         {

@@ -176,6 +176,7 @@ public static class Moods
         {
             if (memory.Kind == null || memory.Repaired == true || memory.Kind == "feud") continue;
             // Remorse can affect the speaker’s mood without being a grievance against the listener.
+            if (SocialStories.Unattributed(memory)) continue;
             if (SocialStories.OwnAct(memory) && !SocialStories.Stories[memory.Kind].Remorse) continue;
             var value = (memory.Slant ?? 0) * (memory.Weight ?? 0) * 0.2 * (memory.Heard != null ? 0.5 : 1);
             if (Math.Abs(value) < 2) continue;
