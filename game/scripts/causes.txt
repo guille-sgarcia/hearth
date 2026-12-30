@@ -1,0 +1,251 @@
+# Run with --new --hour=11 --picture=low --max-people=6 --faces=jonah,adele --passers=off
+# Keep the clock still so hunger and energy cannot change underneath the drawer.
+key Space
+given still mira
+given at mira 10.6,5.4
+see 10,5,0.6,0.85,7
+wait 20
+given still jonah
+given at jonah 9.4,4.6
+wait 9
+see person jonah
+wait 10
+see person jonah
+wait 8
+given need jonah energy 10
+wait 9
+inspect jonah
+wait 9
+shot 01-jonah-energy.png
+inspect bottom
+shot 21-jonah-scrolled.png
+inspect close
+given need jonah energy 80
+wait 9
+given need jonah hunger 9
+wait 9
+inspect jonah
+wait 9
+shot 02-jonah-hunger.png
+inspect close
+given need jonah hunger 80
+wait 9
+given at jonah 15,7
+given still adele
+given at adele 9.4,4.6
+wait 9
+see person adele
+wait 10
+see person adele
+wait 8
+given need adele energy 10
+wait 9
+inspect adele
+wait 9
+shot 04-adele-energy.png
+inspect close
+given need adele energy 80
+wait 9
+given need adele hunger 9
+wait 9
+inspect adele
+wait 9
+shot 05-adele-hunger.png
+inspect close
+given need adele hunger 80
+wait 9
+given need adele social 98
+wait 9
+inspect adele
+wait 9
+shot 06-adele-social.png
+inspect close
+given need adele social 80
+wait 9
+given at adele 15,7
+given still ren
+given at ren 9.4,4.6
+wait 9
+see person ren
+wait 10
+see person ren
+wait 8
+given need ren energy 10
+wait 9
+inspect ren
+wait 9
+shot 07-ren-energy.png
+inspect close
+given need ren energy 80
+wait 9
+given need ren hunger 9
+wait 9
+inspect ren
+wait 9
+shot 08-ren-hunger.png
+inspect close
+given need ren hunger 80
+wait 9
+given need ren social 98
+wait 9
+inspect ren
+wait 9
+shot 09-ren-social.png
+inspect close
+given need ren social 80
+wait 9
+given at ren 15,7
+given still nia
+given at nia 9.4,4.6
+wait 9
+see person nia
+wait 10
+see person nia
+wait 8
+given need nia energy 10
+wait 9
+inspect nia
+wait 9
+shot 10-nia-energy.png
+inspect close
+given need nia energy 80
+wait 9
+given need nia hunger 9
+wait 9
+inspect nia
+wait 9
+shot 03-nia-hunger.png
+inspect close
+given need nia hunger 80
+wait 9
+given at nia 15,7
+given at jonah 9.4,4.6
+wait 9
+see person jonah
+wait 10
+see person jonah
+wait 8
+wait 14
+given beat jonah deep lands
+expect pop jonah
+wait 4
+shot 11-jonah-deep.png
+wait 9
+given at jonah 15,7
+given at adele 9.4,4.6
+wait 9
+see person adele
+wait 10
+see person adele
+wait 8
+wait 14
+given beat adele deep lands
+expect pop adele
+wait 4
+shot 12-adele-deep.png
+wait 9
+given at adele 15,7
+given at ren 9.4,4.6
+wait 9
+see person ren
+wait 10
+see person ren
+wait 8
+wait 14
+given beat ren tease offends
+expect pop ren
+wait 4
+shot 13-ren-tease.png
+wait 9
+given at ren 15,7
+given at nia 9.4,4.6
+wait 9
+see person nia
+wait 10
+see person nia
+wait 8
+wait 14
+given beat nia complain offends
+expect pop nia
+wait 4
+shot 14-nia-complain.png
+wait 9
+given at nia 15,7
+given at jonah 9.4,4.6
+wait 9
+see person jonah
+wait 10
+see person jonah
+wait 8
+wait 14
+given beat jonah memory lands
+expect pop jonah
+wait 4
+shot 15-jonah-memory.png
+wait 9
+given at jonah 15,7
+given at adele 9.4,4.6
+wait 9
+see person adele
+wait 10
+see person adele
+wait 8
+wait 14
+given beat adele joke offends
+expect pop adele
+wait 4
+shot 16-adele-joke.png
+wait 9
+given at adele 15,7
+given at ren 9.4,4.6
+wait 9
+see person ren
+wait 10
+see person ren
+wait 8
+wait 14
+given beat ren deep offends
+expect pop ren
+wait 4
+shot 17-ren-deep.png
+wait 9
+given at ren 15,7
+given at nia 9.4,4.6
+wait 9
+see person nia
+wait 10
+see person nia
+wait 8
+wait 14
+given beat nia deep lands
+expect pop nia
+wait 4
+shot 18-nia-deep.png
+wait 9
+given at nia 15,7
+given at jonah 9.4,4.6
+wait 9
+see person jonah
+wait 10
+see person jonah
+wait 8
+wait 14
+given beat jonah deep offends
+expect pop jonah
+wait 4
+shot 19-jonah-deep.png
+wait 9
+given at jonah 15,7
+given at adele 9.4,4.6
+wait 9
+see person adele
+wait 10
+see person adele
+wait 8
+wait 14
+given beat adele memory lands
+expect pop adele
+wait 4
+shot 20-adele-memory.png
+wait 9
+given at adele 15,7

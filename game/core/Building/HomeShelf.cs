@@ -91,6 +91,8 @@ public static class HomeShelf
     /// <summary>The kit's and the older pieces' tops, by shelf id (metres): what a small thing can stand on.</summary>
     public static readonly IReadOnlyDictionary<string, double> TOPS = new Dictionary<string, double>
     {
-        ["table"] = 0.76, ["city-desk"] = 0.77, ["city-counter"] = 0.9, ["side-table"] = 0.55, ["coffee-table"] = 0.5, ["nightstand"] = 0.59, ["dresser"] = 0.88,
+        ["table"] = .765, ["city-desk"] = .74, ["city-counter"] = .9, ["city-cupboard"] = 1.1015,
+        ["side-table"] = .5478, ["coffee-table"] = .46, ["nightstand"] = .586, ["dresser"] = .875,
+        ["bookshelf"] = 1.8, ["desk-plain"] = .75, ["desk-good"] = .752, ["desk-fine"] = .7595,
     };
 }
