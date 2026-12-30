@@ -21,6 +21,24 @@ public partial class HouseholdView
     // frame so cutaways, batching, rotation and the original window glass survive.
     public static void DressOpenings(LaneIndex lane)
     {
+        DressCurtains(lane);
+        foreach (var (head, _) in lane.Meshes)
+        {
+            if (head.Name != "ash-house_door_head") continue;
+            var casing = new Shapes();
+            var trim = Moulding(head, .06f);
+            foreach (float face in new[] { -1f, 1f })
+            {
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    Bar(casing,new(.566f*side,-1.18f,.12f*face),new(.082f,2.10f,.038f),true,trim);
+                    Bar(casing,new(.591f*side,-1.18f,.143f*face),new(.014f,2.10f,.016f),true,trim);
+                }
+                Bar(casing,new(0,-.085f,.12f*face),new(1.214f,.096f,.04f),true,trim);
+                Bar(casing,new(0,-.033f,.13f*face),new(1.25f,.022f,.058f),true,trim);
+            }
+            Append(head, casing);
+        }
         foreach (var pane in lane.Glass)
         {
             var name = pane.Name.ToString();
@@ -63,6 +81,8 @@ public partial class HouseholdView
                 Border(shapes, new(0, .252f, z + face*.009f), .416f, .736f, .018f, .018f, true, paint);
                 Bar(shapes, new(w/2-.16f, bottom+.945f,z), new(.074f,.186f,.015f), true, Catch);
                 Bar(shapes, new(w/2-.16f, bottom+.901f,z+face*.01f), new(.013f,.026f,.009f), true, Reveal);
+                Bar(shapes, new(w/2-.16f,bottom+.97f,z+face*.033f), new(.032f,.032f,.066f), true, Catch);
+                Bar(shapes, new(w/2-.209f,bottom+.97f,z+face*.068f), new(.134f,.027f,.03f), true, Catch);
                 foreach (float y in new[] { .24f, 1.04f, 1.84f })
                     Bar(shapes, new(-w/2+.023f, bottom+y,z), new(.046f,.116f,.018f), true, Catch);
             }
