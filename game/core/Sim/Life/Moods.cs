@@ -154,6 +154,22 @@ public static class Moods
             list.Add(new Moodlet { Id = "fear-alone", Label = "Afraid of being alone", Value = -6, Emotion = "tense", Source = "fear" });
         }
 
+        AddRemembered(list, agent);
+
+        if (life != null)
+        {
+            foreach (var d in Disposition.Of(agent))
+                if (d.When(agent)) list.Add(new Moodlet { Id = "nature:" + d.Id, Label = $"{d.Name}: {d.Mood}",
+                    Value = d.Feeling is "happy" or "content" ? 3 : -4, Emotion = d.Feeling, Source = "trait" });
+            foreach (var moodlet in life.Moodlets) list.Add(moodlet);
+            if (Perks.Has(agent, "light_heart")) list.Add(new Moodlet { Id = "light-heart", Label = "Light heart", Value = Perks.HEART, Emotion = "happy", Source = "event" });
+        }
+        JsMathSort(list);
+        return list;
+    }
+
+    internal static void AddRemembered(List<Moodlet> list, Agent agent)
+    {
         // The strongest notable memories.
         var remembered = new List<Moodlet>();
         foreach (var memory in agent.Memory)
@@ -167,17 +183,6 @@ public static class Moods
         // The same thing remembered twice ("Laughed with Jonah" on two evenings) counts once, at its strongest.
         var labels = new HashSet<string>();
         list.AddRange(remembered.Where((m) => labels.Add(m.Label)).Take(4));
-
-        if (life != null)
-        {
-            foreach (var d in Disposition.Of(agent))
-                if (d.When(agent)) list.Add(new Moodlet { Id = "nature:" + d.Id, Label = $"{d.Name}: {d.Mood}",
-                    Value = d.Feeling is "happy" or "content" ? 3 : -4, Emotion = d.Feeling, Source = "trait" });
-            foreach (var moodlet in life.Moodlets) list.Add(moodlet);
-            if (Perks.Has(agent, "light_heart")) list.Add(new Moodlet { Id = "light-heart", Label = "Light heart", Value = Perks.HEART, Emotion = "happy", Source = "event" });
-        }
-        JsMathSort(list);
-        return list;
     }
 
     /// <summary>Strongest first; ties keep their order.</summary>

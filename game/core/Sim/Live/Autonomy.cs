@@ -144,7 +144,7 @@ public static class Autonomy
             "fun" => Level(motives.Fun, "Bored stiff", "Bored"),
             "wash" => Level(motives.Hygiene, "Feels grubby", "Wants to freshen up"),
             "comfort" => "Wants comfort",
-            "seek" => $"{(agent.Needs.Social < 30 ? "Lonely" : "Fancies a chat")} · {Life.NameOf(world, intent.PartnerId)}",
+            "seek" => agent.Needs.Social < 30 ? "Lonely" : "Fancies a chat",
             "social" => agent.Needs.Social < 30 ? "Lonely" : "Wants company",
             "visit" => "Wants to visit",
             "event" => Happenings.EventById(world, intent.EventId)?.Title ?? "Something on in town",
@@ -190,7 +190,13 @@ public static class Autonomy
     /// </summary>
     public static string Explain(World world, Agent agent, Intent intent, double need, double trait, double emotion, double goal, double life, double other)
     {
-        var named = Disposition.Of(agent).Where(d => d.Bias(intent) > 0).Select(d => d.Name).ToList();
+        var piece = intent.ObjectId == null ? null : world.Objects.FirstOrDefault(o => o.Id == intent.ObjectId);
+        var person = intent.PartnerId == null ? null : world.Agents.FirstOrDefault(p => p.Id == intent.PartnerId);
+        var influences = Disposition.Of(agent).Where(d => d.Preference(world, agent, intent, piece, person) > 0).ToList();
+        var named = new List<string>();
+        if (influences.Count > 0) named.Add(string.Join(", ", influences.Select(d => d.Name)));
+        if (intent.OfferId?.StartsWith("trait:", StringComparison.Ordinal) == true && influences.Count > 0)
+            return $"{influences[0].Name} · {influences[0].Motive}";
         var memory = intent.Type == "seek" && intent.PartnerId is { } partner
             ? SocialStories.Reason(agent, partner) ?? agent.Memory.Where(m => m.About == partner && m.Slant > 0)
                 .OrderByDescending(m => m.Weight * m.Slant).FirstOrDefault() : null;
@@ -208,7 +214,7 @@ public static class Autonomy
         };
         var top = parts.Where((p) => p.Points > 0.5).OrderByDescending((p) => p.Points).Take(2).Select((p) => p.Label).ToList();
         if (top.Count == 0) top.Add(NeedWhy(world, agent, intent));
-        return string.Join(" · ", named.Concat(top.Take(Math.Max(1, 2 - named.Count))).Distinct());
+        return string.Join(" · ", named.Concat(top.Take(Math.Max(0, 2 - named.Count))).Distinct());
     }
 
     static string LifeWhy(Agent agent, Intent intent)

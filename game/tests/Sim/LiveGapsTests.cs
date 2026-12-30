@@ -340,6 +340,8 @@ public class LiveGapsTests
     public void GrudgesEaseDayByDay()
     {
         var w = Calm();
+        // Measure decay without fresh insults, lies or hearsay during the three days.
+        foreach (var agent in w.Agents) Autonomy.Set(w, agent, "off");
         var row = SocialModel.Feelings(w, "nia", "hugo");
         row.Resentment = 40;
         var start = w.Clock.Day;

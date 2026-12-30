@@ -164,14 +164,22 @@ public static partial class Life
     public static Memory Remember(World world, Agent agent, string kind, string text, string? about, double slant, double weight, double? fade = null, string? heard = null, string? from = null)
     {
         var now = Now(world);
-        // A second lie after being caught (or a second secret after keeping one) opens a
-        // new choice. Coalescing it into the old entry would put it before its resolution.
-        if (heard == null && !SocialStories.Known(kind))
+        if (heard == null)
         {
             for (var i = agent.Memory.Count - 1; i >= 0; i--)
             {
                 var old = agent.Memory[i];
                 if (old.Kind != kind || old.About != about || old.Heard != null) continue;
+                if (Memories.Milestone(old) && old.Text != text) break;
+                if (SocialStories.Known(kind))
+                {
+                    if (old.Text != text || old.Participants is { Count: > 2 }) break;
+                    // Refresh in chronological order: a new confidence comes after yesterday's promise.
+                    agent.Memory.RemoveAt(i);
+                    agent.Memory.Add(old);
+                    (old.Day, old.Minute, old.Slant, old.Weight) = (world.Clock.Day, world.Clock.Minute, slant, weight);
+                    return old;
+                }
                 if (now - (old.Day * 1440 + old.Minute) > 720) break;
                 old.Weight = Memories.ClampWeight(Math.Max(old.Weight ?? 0, weight) + weight * 0.25);
                 old.Slant = Memories.ClampSlant(((old.Slant ?? 0) + slant) / 2 + Math.Sign(slant) * 0.05);
@@ -257,8 +265,8 @@ public static partial class Life
             {
                 if (Find(world, otherId) == null || Math.Abs(total) < 0.75) continue;
                 var delta = Math.Max(-8, Math.Min(8, total));
-                if (delta > 0) SocialModel.Nudge(world, agent.Id, otherId, ("friendship", delta), ("trust", delta * 0.6), ("resentment", -delta * 0.5));
-                else SocialModel.Nudge(world, agent.Id, otherId, ("friendship", delta * 0.7), ("trust", delta * 0.8), ("resentment", -delta));
+                if (delta > 0) BondLedger.Drift(world, agent, otherId, total, ("friendship", delta), ("trust", delta * 0.6), ("resentment", -delta * 0.5));
+                else BondLedger.Drift(world, agent, otherId, total, ("friendship", delta * 0.7), ("trust", delta * 0.8), ("resentment", -delta));
             }
         }
     }
@@ -283,6 +291,7 @@ public static partial class Life
             var ease = FORGIVE_PER_DAY + Needs.TraitAxis(me.Traits.Sociability, 0.5) * 1.5;
             if (me.HouseholdId == other.HouseholdId || SocialModel.IsKin(world, me.Id, other.Id)) ease += 1.5;
             if (Perks.Has(me, "peacemaker") || Perks.Has(other, "peacemaker")) ease += Perks.PEACE_PER_DAY;
+            BondLedger.Move(row, "resentment", row.Resentment, Math.Max(0, row.Resentment - ease), null);
             row.Resentment = Math.Max(0, row.Resentment - ease);
         }
     }

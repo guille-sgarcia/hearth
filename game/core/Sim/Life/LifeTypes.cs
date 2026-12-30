@@ -136,6 +136,14 @@ public sealed class PairBond : JsObject
     public string? Union { get; set; }
     /// <summary>Town event at which this pair agreed to meet: date or wedding.</summary>
     public string? MeetingId { get; set; }
+    public int? KeptDates { get; set; }
+    public double? PartnersSince { get; set; }
+    public double? BrokenPromiseAt { get; set; }
+    public bool? Rebooked { get; set; }
+    public bool? Met { get; set; }
+    public double? SpaceUntil { get; set; }
+    public int? Refusals { get; set; }
+    public Dictionary<string, int>? TrustEarned { get; set; }
     /// <summary>"", "rivals" or "enemies".</summary>
     public string Feud { get; set; } = "";
     public double Since { get; set; }
@@ -164,6 +172,7 @@ public sealed class LifeEvent : JsObject
 
 public sealed class LifeState : JsObject
 {
+    public PlayerQuestion? Question { get; set; }
     public List<PairBond> Bonds { get; set; } = new();
     public List<Promise> Promises { get; set; } = new();
     /// <summary>Household id → how tidy the home is, 0..100.</summary>

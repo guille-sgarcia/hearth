@@ -1,5 +1,34 @@
 # The shape of people
 
+## How far from life (`People/Style.cs`)
+
+One setting with three steps: 0 the life-size realists described below, **1 mildly stylised (the default)**, 2 strongly.
+`--style=0|1|2` for a run, or a digit in `user://people-style.txt`. It is read before the first figure is cut, and the
+figure cache keeps each step apart. Every number that differs is in `Style.cs` or asks `Style.Of(life, mild, strong)`.
+Pictures of the same four residents at each step are in `docs/swarm/people/look-*.jpg`.
+
+| | 0 | 1 | 2 |
+|---|---|---|---|
+| Head over life's | 1 | 1.145 | 1.26 |
+| Eye openings, women / men | 1 / 1 | 1.36 / 1.28 | 1.6 / 1.52 |
+| Iris | 1 | 1.36 | 1.66 |
+| Skin folds, bones and veins | all | about 0.4 | about 0.15 |
+| Rumples in cloth | all | 0.4 | 0.2 |
+
+Step 1 also opens the eyes a little, clears the brow off them, softens nose and jaw, sets the mouth back and turns it up,
+darkens brows and the lash line, reddens lips, warms the skin, sets the arms in from their square A-pose shoulders,
+stands short hair up off the forehead, and cuts trousers loose with a few broad folds. A face at rest smiles a little
+(`Person.Face`) unless the mood frowns. `Style.Childlike` gives anyone under eighteen a child's features by their years.
+
+Cost, four residents cut in the Studio: 782,157 triangles at step 0 and 812,516 at step 1 (3.9% more); build time is the
+same within the noise (320 to 430 ms each once warm on an M4). In the bench's close stop on Medium (M4, 1080p, two
+runs each, taken in turn) a frame took 22.1 ms before and 22.8 after; the other stops were level.
+
+To compare: `godot --path game res://scenes/Studio.tscn -- --shot=out.png --who=mira,jonah,nia,hugo --style=1 --review
+--light=sun` saves a portrait of each (`out-p0.png`...), `out-talk.png` and `out-play.png`. `--who=ID@YEARS` draws a resident at that age.
+
+**The rest of this page describes step 0.**
+
 People are built from `public/models/human.bin` (MakeHuman, CC0) and code. `person.glb` is not used and
 not touched. Nothing else was brought in.
 

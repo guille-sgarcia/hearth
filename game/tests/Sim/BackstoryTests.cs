@@ -311,7 +311,7 @@ public class BackstoryTests
         session.Dispatch(new Op.Story(Backstory.EMPTY.WithTrait("playful", true)));
         Assert.Equal(1, Undos(session));
         session.Undo();
-        Assert.Null(session.Draft().Members[0].Story);
+        Assert.Equal(members[0].Story!.Traits, session.Draft().Members[0].Story!.Traits);
     }
 
     static int Undos(CreatorSession s)

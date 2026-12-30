@@ -200,7 +200,8 @@ public static partial class Family
     /// <summary>The oldest memory makes room for a new one, but never what a family is made of.</summary>
     internal static void Forget(Agent agent)
     {
-        var at = agent.Memory.FindIndex((memory) => memory.Kind is not ("grief" or "fond" or "child" or "childhood" or "keepsake" or "taken_in" or "expecting" or "own_home"));
+        var at = agent.Memory.FindIndex((memory) => !Memories.Milestone(memory) &&
+            memory.Kind is not ("childhood" or "keepsake" or "taken_in" or "expecting" or "own_home"));
         if (at >= 0) agent.Memory.RemoveAt(at);
     }
 

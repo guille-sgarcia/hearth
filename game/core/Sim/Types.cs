@@ -517,6 +517,7 @@ public sealed class World : JsObject
     public double? ShopBank { get; set; }
     /// <summary>Bond stages, promises, house tidiness and the lane's story log (core/Sim/Life). Missing on old saves.</summary>
     public LifeState? Life { get; set; }
+    internal DirectedFeelings? PreviewFeelings;
     internal bool PreviewingOffer;
     internal SocialMenu? PreviewMenu;
     /// <summary>
@@ -532,12 +533,19 @@ public sealed class World : JsObject
     /// <summary>Camera on the ground plane. Not stored.</summary>
     [JsonIgnore]
     public Watch? Watch { get; set; }
+    /// <summary>Recent knocks when visitors call at a house door (for spatial knock sound). Not stored.</summary>
+    [JsonIgnore]
+    public List<DoorKnock> DoorKnocks { get; } = new();
 }
+
+/// <summary>One visitor calling at a house door (transient view audio cue; never serialized).</summary>
+public readonly record struct DoorKnock(string AgentId, double X, double Z, double Story, double Stamp);
 
 // ---- social/types.ts
 
 public sealed class DirectedFeelings : JsObject
 {
+    public List<BondChange>? Contributions { get; set; }
     public string From { get; set; } = "";
     public string To { get; set; } = "";
     public double Friendship { get; set; }
@@ -619,6 +627,7 @@ public sealed class Point2 : JsObject
 
 public sealed class Conversation : JsObject
 {
+    public List<BondChange>? PendingFeelings { get; set; }
     public string Id { get; set; } = "";
     public List<string> MemberIds { get; set; } = new();
     public Point2 Center { get; set; } = new();

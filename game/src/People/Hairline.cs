@@ -33,7 +33,8 @@ public readonly struct Hairline
         }
         Cz = front > back ? (front + back) / 2 - Pivot.Z : -0.03f;
         float eyeY = 0.1f;
-        Front = eyeY + (fem ? 0.056f : 0.059f);
+        float big = Style.Head;
+        Front = eyeY + (fem ? 0.056f : 0.059f) * big + Style.Of(0, 0.003f, 0.004f);
         Recess = fem ? 0.004f : 0.011f;
         Side = eyeY + (fem ? 0.010f : -0.014f);
         Over = eyeY + 0.008f;
