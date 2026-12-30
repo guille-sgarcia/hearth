@@ -1,0 +1,46 @@
+# Ash, after review
+
+[Four hours at 6.2 m](ash.jpg) · [The same at 2.9 m](ash-talk.jpg) · [Kitchen at noon](kitchen.jpg) · [Lane](lane.jpg) · [Rain](rain.jpg) · [Lamplight](lamplight.jpg) · [Trouser cuts](cuts.jpg)
+
+Left: the presentation from `d9810e20`. Right: `c49569f2`. The cuts sheet runs top to bottom. Same people, cameras, times and weather in each pair. The baseline includes the new camera stops and `--hud=off` fix: the town board used to sit outside the HUD. Poses, gaze and precipitation run live. Medium on `swarm/looks`, 1440 × 810, not the merged renderer or a speed comparison.
+
+## Room
+
+The window fill falls as cloud builds. In twilight the existing probes give a much smaller, warmer return, leaving the lamp pools and cool light at windows visible. Interior plaster is warmer and darker than white enamel. Opening the cutaway shortens the radius and increases the detail and strength of the existing occlusion pass. Closing it restores the outdoor settings. No additional lights, shadow maps or rendering passes.
+
+| Play camera | Back wall mean RGB, before → after | Room mean linear luminance, before → after |
+| --- | --- | --- |
+| Rain 11:00 | 168,170,170 → 132,127,120 | .312 → .259 |
+| Sun 11:00 | 181,174,168 → 153,144,135 | .426 → .410 |
+| Dusk 19:00 | 165,158,174 → 121,108,114 | .248 → .172 |
+| Night 23:00 | 130,108,101 → 99,75,60 | .174 → .157 |
+
+The refrigerator door against plaster went from **1.27 to 1.95** in rain and **1.04 to 1.59** in sun. The washer top went from **1.24 to 1.95** and **1.55 to 2.25**. The 19:00 floor pool against the dimmer floor within the same room went from **1.61 to 1.81**. These are local measurements, not claims about every surface or the critic's exact sample locations.
+
+Measured on the original PNGs, before resizing. Boxes in pixels from top left, right and bottom excluded: room (200,130–1240,660), plaster (360,105–433,182), fridge (836,241–874,286), washer (666,183–704,210), lamp pool (1002,526–1056,576), dim floor (465,607–519,657). Contrast = (lighter mean linear sRGB luminance + .05) / (darker + .05).
+
+## People
+
+[Facial samples at 6.2 m](tones.jpg). Same face, clothes and hair, `#3a2418` and `#f6d7c3`. Each 16 × 10 box follows the upper cheeks as the head moves. Background is the average of equal boxes 45 pixels either side. Live idles change the readings a little between runs.
+
+| Face to background | Darkest, before → after | Lightest, before → after |
+| --- | --- | --- |
+| Evening | 2.52 → 2.83 | 3.64 → 3.65 |
+| Lamplight | 1.46 → 1.70 | 2.54 → 2.58 |
+| Rain | 1.56 → 1.89 | 3.08 → 3.23 |
+
+A broad reflected highlight follows the light and cheek plane without being multiplied by the skin colour. The play rim takes its tint from the surface and fades away at portrait distance. Dark skin still has less contrast against the floor and road. No hair generator or hair shader edits. The trouser silhouette now bridges the hollow at the knee and drops from the shin axis instead of tracking the foot. The three cuts still share the same cloth and skinning system.
+
+[First morning, draw 21](draw21.jpg) · [Draw 42](draw42.jpg). As in [round two](../second/README.md), only the looks are generated; the names, ages, households and activities are the classic lane's. Admission considers projected hair and garment shapes as well as palette, not just the primary shirt colour. Prints and pieces may recur, and a full lane can exhaust the available cuts. Native random looks favour natural shades. Newcomers now use separate streams for appearance and biography.
+
+Cold trousers inherit the everyday cut, defaulting to straight. A coat no longer replaces the last ordinary outfit in rotation. The Everyday button removes it even in the cold and honours the player's lock. Commute and snow history use the lane's fair-start rule, including fractional day one. The actual trip decision was already using world weather. No golden files or save format changes.
+
+## Repeat
+
+Use the [original command](../README.md#reproduce) with `--hud=off --bench-frames=60,12` and separate output directories. Stops:
+
+- `ash-rain,ash-sun,ash-dusk,ash-night,ash-rain-talk,ash-sun-talk,ash-dusk-talk,ash-night-talk,kitchen,kitchen-talk,twelve,day-talk,shower,shower-talk,lamp,lamp-talk`
+- `dusk,shower,lamp` with `--bench-tones`
+- `morning` with `--bench-cast=21` or `--bench-cast=42`
+
+For the legs use `res://scenes/Studio.tscn` at 1920 × 960, `--faces=sculpt --row=cuts --view=front --light=sun --spacing=0.8 --frames=6 --shot=PATH`. One discarded Studio trial stalled after saving; the final one exited normally. Both game builds logged the existing light-unpairing and texture warnings on shutdown.
