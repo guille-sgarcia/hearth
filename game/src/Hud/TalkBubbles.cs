@@ -91,13 +91,13 @@ public sealed class TalkBubbles
             if (!IsInstanceValid(panel)) continue;
             var head = new Vector3((float)talk.X, (float)talk.Y, (float)talk.Z);
             if (hud.Anchor?.Invoke(talk.AgentId) is { } drawn) head = new Vector3(drawn.X, (float)talk.Y, drawn.Z);
-            var spot = hud.Project?.Invoke(head);
+            var spot = hud.HeadOf(talk.AgentId) * hud.OldScale ?? hud.Project?.Invoke(head);
             if (spot is not { } p) { panel.Visible = false; continue; }
             panel.Visible = true;
             p /= scale;
             var size = panel.GetCombinedMinimumSize();
             panel.Size = size;
-            panel.Position = new Vector2(Mathf.Clamp(p.X - size.X / 2, 24, hud.FrameSize.X - size.X - 24), p.Y - size.Y - 6);
+            panel.Position = new Vector2(Mathf.Clamp(p.X - size.X / 2, 24, hud.FrameSize.X - size.X - 24), p.Y - size.Y - 6 - hud.aside.Headroom(talk.AgentId));
             panel.Visible = !hud.CardOpen && panel.Position.Y >= 12 && !hud.Covered(panel.GetRect());
             var fade = Fade(talk.Age + since * pace);
             panel.SelfModulate = new Color(1, 1, 1, (float)fade);

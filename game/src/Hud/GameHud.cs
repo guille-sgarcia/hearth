@@ -38,6 +38,7 @@ public partial class GameHud : CanvasLayer
 
     /// <summary>Where a person is drawn now (their feet), for talk bubbles that follow the figure between captures; null: the captured spot.</summary>
     public Func<string, Vector3?>? Anchor { get; set; }
+    public Func<string, Vector3?>? FaceAt { get; set; }
 
     /// <summary>Picture settings changed in the panel (already saved to user://picture.json): apply them.</summary>
     public event Action<Hearth.View.PictureSettings>? PictureChanged;
@@ -213,6 +214,7 @@ public partial class GameHud : CanvasLayer
     /// <summary>Where a person's head is, in the old panels' units, or null when they are out of sight or behind the camera.</summary>
     internal Vector2? HeadOf(string agentId)
     {
+        if (FaceAt?.Invoke(agentId) is { } face) return Project?.Invoke(face + Vector3.Up * .34f) / OldScale;
         Vector3? at = Anchor?.Invoke(agentId);
         if (at == null)
         {
@@ -336,6 +338,7 @@ public partial class GameHud : CanvasLayer
         QueueAside();
         aside.Visible = !open.Any((r) => r.Intersects(aside.GetGlobalRect()));
         guide.Line.Visible = !open.Any((r) => r.Intersects(guide.Line.GetGlobalRect()));
+        guide.Size = guide.Line.Visible ? guide.Line.Size : Vector2.Zero;
         who.Feeling = life.Root.Visible;
     }
 

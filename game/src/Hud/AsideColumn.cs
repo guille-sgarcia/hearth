@@ -24,6 +24,7 @@ public sealed partial class AsideColumn : VBoxContainer
     readonly List<TextureRect> arrows = new();
     string stamp = "", passed = "";
     public event System.Action? Alerted;
+    public float Headroom(string id) => id == hud.State?.AgentId && hud.State.Life?.Mood < -25 && !Kit.Still ? 90 : 0;
     public bool Showing => GetChildCount() > 0;
 
     static TextureRect Picture(string name, float w, float h, Color tint) => new()

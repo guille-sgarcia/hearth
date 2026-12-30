@@ -131,7 +131,30 @@ public partial class HudPreview : Node
         if (args.ContainsKey("alerts")) Alerts(world);
         if (args.ContainsKey("work")) WorkOf(world, args["work"] == "ask");
         if (args.ContainsKey("family")) FamilyOf(world, args["family"] == "ask");
-        if (args.TryGetValue("trouble", out _))
+        if (args.TryGetValue("card", out var example) && example is "created" or "child")
+        {
+            var owner = world.Agents.First(a => a.Role == "player");
+            Town.Ensure(world).Rhythm = true;
+            Life.Ensure(world);
+            Family.Ensure(world);
+            string? id;
+            if (example == "created")
+            {
+                var member = Hearth.Core.Creator.CreatorDraft.MemberOf(owner) with
+                {
+                    First = "Alexandria-Clementine", Family = "Vale",
+                    Look = Hearth.Core.Creator.CreatorDraft.FreshLook("feminine", 412),
+                };
+                id = Hearth.Core.Creator.CreatorDraft.AddAgent(world, owner.HouseholdId!, member)?.Id;
+            }
+            else id = Expect.Give(world, owner.Id, null, 8, "Pia", "feminine");
+            if (world.Agents.FirstOrDefault(a => a.Id == id) is { } examplePerson)
+            {
+                (owner.X, owner.Z, examplePerson.X, examplePerson.Z) = (7, 5, 8, 5);
+                args["card"] = SocialOffers.PERSON_TARGET + id;
+            }
+        }
+        if (args.ContainsKey("trouble"))
         {
             Life.Ensure(world);
             var owner = world.Agents.First(a => a.Role == "player");

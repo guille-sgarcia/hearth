@@ -137,6 +137,6 @@ public sealed partial class GuideLine : Control
         if (!Folded) Full = line.Size.X;
         sheet.Size = sheet.GetCombinedMinimumSize();
         sheet.Position = new Vector2(0, -12 - sheet.Size.Y);
-        Size = line.Size;
+        Size = line.Visible ? line.Size : Vector2.Zero;
     }
 }

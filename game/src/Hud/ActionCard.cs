@@ -103,6 +103,15 @@ public sealed class ActionCard
         hud.PersonShade(new Rect2((origin + player) / 2 - radius, radius * 2));
     }
 
+    Rect2 Protect(string id, Vector2 fallback)
+    {
+        if (hud.FaceAt?.Invoke(id) is not { } face || hud.Project?.Invoke(face) is not { } p ||
+            hud.Project?.Invoke(face + Vector3.Up * .32f) is not { } top)
+            return new Rect2(fallback.X - 73, fallback.Y - 38, 146, 165);
+        var radius = Mathf.Max(48, p.DistanceTo(top) / hud.AppliedScale + 24);
+        return new Rect2(p / hud.AppliedScale - Vector2.One * radius, Vector2.One * radius * 2);
+    }
+
     void Draw()
     {
         if (shown is not { } c || hud.State is not { } s) return;
@@ -114,7 +123,8 @@ public sealed class ActionCard
         var scale = hud.OldScale / hud.AppliedScale;
         foreach (var k in hud.Standing()) keeps.Add(new Rect2(k.Position * scale, k.Size * scale).Grow(10));
         if (Rows > 0) keeps.Add(Queue.GetRect().Grow(10));
-        foreach (var p in new[] { player, origin }) keeps.Add(new Rect2(p.X - 73, p.Y - 38, 146, 165));
+        keeps.Add(Protect(s.AgentId, player));
+        if (Person.Length > 0) keeps.Add(Protect(Person, origin));
         var bounds = new Rect2(34, 24, frame.X - 68, frame.Y - 48);
         var narrow = Kit.Narrow(frame);
         var wool = s.People.GetValueOrDefault(Person)?.Wool;
@@ -125,6 +135,9 @@ public sealed class ActionCard
             ? player.X < origin.X : origin.X < frame.X / 2;
         var side = right ? 1 : -1;
         var middle = (origin + player) / 2;
+        var room = right ? frame.X - Math.Max(origin.X, player.X) : Math.Min(origin.X, player.X);
+        var sheetWidth = Mathf.Clamp(room - 117, 586, 694);
+        var cellWidth = (sheetWidth - 80) / 2;
 
         void Put(Control part, Vector2 pos)
         {
@@ -147,7 +160,11 @@ public sealed class ActionCard
                 stop.Pressed += () => hud.Post(new HudCommand.Stop(doing.AgentId));
                 strip.AddChild(stop);
             }
-            Put(strip, new Vector2(middle.X - strip.GetCombinedMinimumSize().X / 2, Math.Min(origin.Y, player.Y) - 110));
+            var stripWidth = strip.GetCombinedMinimumSize().X;
+            var left = middle.X - stripWidth / 2;
+            if (narrow && c.Kind == "person")
+                left = right ? Math.Min(left, frame.X - sheetWidth - stripWidth - 54) : Math.Max(left, 54 + sheetWidth);
+            Put(strip, new Vector2(left, Math.Min(origin.Y, player.Y) - 110));
         }
 
         var actions = new List<WovenLabel>();
@@ -172,7 +189,7 @@ public sealed class ActionCard
                 button.Note = item.Label[(cut + 3)..];
             }
             if (item.Disabled) button.Refuse(item.Hint.Length > 0 ? item.Hint : c.Note);
-            if (refusal) button.Add(Kit.Words(item.Refusal!, 18, 560, Kit.Refusal, most: 350));
+            if (refusal) button.Add(Kit.Words(item.Refusal!, 18, 560, Kit.Refusal, most: sheetWidth - 352));
         }
         foreach (var item in items.Except(no))
         {
@@ -185,7 +202,7 @@ public sealed class ActionCard
         if (no.Count > 0)
         {
             var line = Add($"Not now  {no.Count}", refused ? "caret-up" : "caret-down", () => { refused = !refused; Draw(); }, Kit.Night);
-            if (!refused) line.Add(Kit.Words($"{no[0].Label} · {no[0].Refusal}", 18, 560, Kit.Refusal, most: 365));
+            if (!refused) line.Add(Kit.Words($"{no[0].Label} · {no[0].Refusal}", 18, 560, Kit.Refusal, most: Math.Min(365, sheetWidth - 302)));
             else foreach (var item in no) Offer(item, true);
         }
         var hasAbout = Person.Length > 0 && (c.Memo.Count + c.Standing.Count > 0 || c.Autonomy.Length > 0 || relation.Length > 0);
@@ -227,12 +244,12 @@ public sealed class ActionCard
         }
         else
         {
-            var paper = new LinenSheet(24) { CustomMinimumSize = new Vector2(694, 0) };
+            var paper = new LinenSheet(24) { CustomMinimumSize = new Vector2(sheetWidth, 0) };
             var rows = Kit.Column(8);
             rows.Theme = Kit.Theme();
             if (hasAbout)
             {
-                var head = new WovenLabel(relation.Length > 0 ? relation : c.Title, Kit.Linen, 21, 720) { Most = 280, Icon = about ? "caret-up" : "caret-down" };
+                var head = new WovenLabel(relation.Length > 0 ? relation : c.Title, Kit.Linen, 21, 720) { Most = sheetWidth - 425, Icon = about ? "caret-up" : "caret-down" };
                 head.Add(Kit.Words($"What {s.Name.Split(' ')[0]} remembers", 18, 620, Kit.Soft, most: 245));
                 head.Pressed += () => { about = !about; Draw(); };
                 rows.AddChild(head);
@@ -242,7 +259,7 @@ public sealed class ActionCard
             for (int i = 0; i < actions.Count; i++)
             {
                 var b = actions[i];
-                if (i >= fold) { b.Most = 160; rows.AddChild(b); continue; }
+                if (i >= fold) { b.Most = i == fold ? 135 : 166; rows.AddChild(b); continue; }
                 if (i % 2 == 0) { pair = Kit.Row(12); rows.AddChild(pair); }
                 if (b.Note.EndsWith(" marks"))
                 {
@@ -250,24 +267,24 @@ public sealed class ActionCard
                     b.Note = "";
                     b.Add(Kit.Icon("coins", 18, b.Words));
                     b.Add(Kit.Words(price, 18, 640, b.Words));
-                    b.Most = 166;
+                    b.Most = cellWidth - 141;
                 }
-                else b.Most = 228;
-                b.CustomMinimumSize = new Vector2(307, 44);
+                else b.Most = cellWidth - 76;
+                b.CustomMinimumSize = new Vector2(cellWidth, 44);
                 pair!.AddChild(b);
             }
             var limit = Math.Min(522, frame.Y - 304);
             // When the two heads divide a narrow window, fit the grid above or below them.
             var natural = rows.GetCombinedMinimumSize().Y;
-            var trial = new Rect2(new Vector2(right ? frame.X - 740 : 46, 36), new Vector2(694, Math.Min(natural, limit) + 48));
+            var trial = new Rect2(new Vector2(right ? frame.X - sheetWidth - 38 : 38, 36), new Vector2(sheetWidth, Math.Min(natural, limit) + 48));
             for (; limit > 150; limit -= 52)
             {
-                trial.Size = new Vector2(694, Math.Min(natural, limit) + 48);
+                trial.Size = new Vector2(sheetWidth, Math.Min(natural, limit) + 48);
                 var pos = CardPlace.Nearest(trial, keeps, bounds);
                 if (!keeps.Any(k => k.Intersects(new Rect2(pos, trial.Size)))) break;
             }
             paper.AddChild(rows.GetCombinedMinimumSize().Y > limit ? Fields.Scroll(rows, limit) : rows);
-            Put(paper, new Vector2(right ? frame.X - 740 : 46, Math.Max(36, origin.Y - 184)));
+            Put(paper, new Vector2(right ? frame.X - sheetWidth - 38 : 38, Math.Max(36, origin.Y - 184)));
             Tie(new Vector2(paper.Position.X > origin.X ? paper.Position.X : paper.GetRect().End.X, paper.Position.Y + 76), true, false);
         }
         Place();

@@ -376,6 +376,7 @@ public partial class Main : Node3D
         _hud.Attach(_session);
         _hud.Project = (p) => _camera.IsPositionBehind(p) ? null : _camera.UnprojectPosition(p);
         _hud.Anchor = (id) => _people.DrawnAt(id);
+        _hud.FaceAt = _people.FaceAt;
         _hud.PictureChanged += ApplyPicture;
         _hud.TopOf = _people.Beds.TopOf;
         _hud.ViewedFloor = () => _state.Player?.Y > 1.8f ? 1 : 0;
