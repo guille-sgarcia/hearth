@@ -51,7 +51,7 @@ Extend clinic first if home visits gain a roster (fourth, rounds lead pairs staf
 
 ## Police progression
 
-Each rank retains earlier duties. Shift credit alone cannot advance a police officer. The usual review, standing and raise request rules apply. Base days precede individual review offsets. Fitness 1 from Constable onward, earned through exercise or patrol once implemented.
+Each rank retains earlier duties. Shift credit alone cannot advance a police officer. The usual review, standing and raise request rules apply. Base days precede individual review offsets. Fitness 1 from Constable onward, earned through exercise or patrol on a police shift.
 
 | Rank | Marks/hour | Logic / charisma | Boss / base days | New duties |
 |---|---|---|---|---|
@@ -91,7 +91,13 @@ The crime branch at a67d0883 is integrated. For a live station use Station.Cells
 
 [Hosted check](https://github.com/guille-sgarcia/hearth/actions/runs/52830250081) passed 30 tests and built Godot. On 60 matched staged cases (seeds 101–160), interviewing five neighbours solved 43 (71.7%), interviewing four solved 26 (43.3%). Both officers searched the same ground, read the sample at the lab, named the person indicated by the reading and asked the same two questions in a seeded order. The fifth visit costs 30 minutes. Each trial used the actual hearing result. The harness moved the officer between contacts and excluded travel and meals. This measures the benefit of checking one more neighbour on CrimeSample.Stage. Natural cases, common witnesses, travel and interrupted shifts may produce different rates.
 
-The source check scans the station, police and investigation files under Sim/Work for the nine private fields and direct record access. The latest handoff still uses stand-ins. The night relief is a duty face. The detailed glass case panel, finished art, escort animation and long simulation and rendering budgets are separate verification steps.
+The source check scans the station, police and investigation files under Sim/Work for the nine private fields and direct record access. The night relief is a duty face. The detailed glass case panel, escort animation and long simulation and rendering budgets are separate verification steps.
+
+## Station model and checks
+
+Rebuild with `python3 -B art/fittings/station.py`, sync with `bash game/tools/sync-models.sh` and reimport in Godot. Local origin is (76, 0, −19) in world X, Y, Z. The Yard mesh stays outside the cutaway. Facade includes the roof, clock and porch. Rooms and the single batch of partitions appear only when the focus enters the station and the camera is within 34 m. The blue lamps and desk shades use emissive surfaces. Godot imports mesh LODs and keeps the same material groups at distance. The [model check and full suite](https://github.com/guille-sgarcia/hearth/actions/runs/52832237570) passed all 1,632 tests. The [finished porch model](https://github.com/guille-sgarcia/hearth/actions/runs/52840239795) has 34,508 non-degenerate triangles, five materials and 62.9% softened corners. The exterior door disappears with the facade when the player enters. It has no separate swing animation.
+
+The [shutdown comparison](https://github.com/guille-sgarcia/hearth/actions/runs/52835020135) reproduced the same unpaired light errors without StationShell, with it and after hiding the scene for a frame. [Godot 4.7.2](https://github.com/godotengine/godot/blob/4.7.2-stable/servers/rendering/renderer_scene_cull.cpp#L288-L294) tests the current mask when removing a light pair. LaneLayers now makes a rendering instance invisible under its old mask before changing the mask, preserving the node visibility that the cutaway watches. [Both software Vulkan checks](https://github.com/guille-sgarcia/hearth/actions/runs/52836218092) entered and left the cutaway and closed without renderer errors at 13 and 22 hours. These runs do not measure graphics card performance.
 
 ## Glass case panel handoff
 
