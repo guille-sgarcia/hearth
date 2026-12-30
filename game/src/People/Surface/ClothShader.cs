@@ -38,7 +38,7 @@ uniform vec3 pal_accent = vec3(0.8);
 varying vec3 rest;
 varying vec3 ink;
 varying float nap;
-" + ShaderParts.Noise + ShaderParts.Relief + ShaderParts.Gloss + @"
+" + ShaderParts.Noise + ShaderParts.Relief + ShaderParts.Gloss + Fabric.Uniforms + @"
 void vertex() {
 	rest = CUSTOM0.xyz;
 	ink = CUSTOM1.xyz;
@@ -96,6 +96,7 @@ void fragment() {
 			c = mix(c, yarn, max(hem_stitch, side_stitch * step(0.01, cross_threads)) * clear_ * 0.85);
 		}
 	}
+" + Fabric.Pattern + @"
 	ALBEDO = clamp(c, 0.0, 1.0);
 	NORMAL = hearth_bend(NORMAL, slope, px, py, rx, ry);
 	ROUGHNESS = rough;
@@ -105,6 +106,7 @@ void fragment() {
 }
 void light() {
 	float ndl = dot(NORMAL, LIGHT), ndv = clamp(dot(NORMAL, VIEW), 0.001, 1.0), lambert = max(ndl, 0.0);
+" + PlayLight.Edge + @"
 	float soft = 0.3 * nap, wrapped = clamp((ndl + soft) / (1.0 + soft), 0.0, 1.0);
 	vec3 light = ATTENUATION * LIGHT_COLOR;
 	DIFFUSE_LIGHT += mix(lambert, wrapped, step(0.01, nap)) * light / PI;
