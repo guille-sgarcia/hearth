@@ -124,11 +124,20 @@ public partial class PlayBuild : Node
                     (plot.Renovation && !plot.Owned ? $" · {plot.Cost} marks" : ""), plot.Reason);
                 if (plot.Owned)
                 {
-                    row.AddChild(Button("CloseButton", $"Sell plot & contents · {plot.SellFor}", () =>
+                    var sale = Button("CloseButton", $"Sell plot & contents · {plot.SellFor}");
+                    var confirm = false;
+                    sale.Pressed += () =>
                     {
+                        if (!confirm)
+                        {
+                            confirm = true;
+                            sale.Text = $"Confirm sale of {plot.Name} & contents · {plot.SellFor}";
+                            return;
+                        }
                         popup.Hide();
                         _session.Post(new HudCommand.SellPlot(plot.Lot));
-                    }));
+                    };
+                    row.AddChild(sale);
                 }
                 if (plot.Reason != null) continue;
                 var button = Button("PrimaryButton", plot.Owned ? "Build" : $"Buy plot · {plot.Cost}", () =>

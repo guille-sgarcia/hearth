@@ -167,17 +167,31 @@ public static class HomePlots
 
     public static string? Missing(HouseholdModel model) => Check(model).Missing;
 
-    public static string? ExitRefusal(World world, HouseholdModel model)
+    // A lane house can predate plumbing, have an open gap for a front door or keep
+    // a bed in the loft. Preserve what was usable when this editing session began.
+    static HashSet<string?> ReachableFixtures(HouseholdModel model)
     {
-        if (!world.Households.Any(h => h.HomeChunkId == model.ResidencePlaceId && h.MemberIds.Count > 0)) return null;
+        var floors = Reach.Every(model);
+        return model.Furniture.Where(p => floors != null &&
+            floors.TryGetValue(Stories.StoryOf(p.Story), out var map) && Reach.Usable(map, p))
+            .Select(BuildLife.FixtureOfPiece).ToHashSet();
+    }
+
+    public static string? ExitRefusal(World world, HouseholdModel model, HouseholdModel? entry = null)
+    {
+        var home = world.Households.FirstOrDefault(h => h.HomeChunkId == model.ResidencePlaceId && h.MemberIds.Count > 0);
+        if (home == null) return null;
         if (Find(model.AdoptedStructureId) != null) return Missing(model);
         if (!model.Walls.Any(w => (w.Story ?? 0) == 0)) return "Keep a room and an outside door";
-        // Before editable joinery, a gap between the two front walls served as the entrance.
-        if (model.AdoptedWindows != true && Layout.StructureById(model.ResidencePlaceId) is { DoorX: double x } original)
-        {
-            var z = original.MinZ >= 0 ? original.MinZ : original.MaxZ;
-            if (Reach.Of(model)?.ReachedAt(x, z) == true) return null;
-        }
-        return Check(model).Door ? null : "Keep a clear outside door";
+        var gap = model.AdoptedWindows != true && Layout.StructureById(model.ResidencePlaceId) is { DoorX: double x } original &&
+            Reach.Of(model)?.ReachedAt(x, original.MinZ >= 0 ? original.MinZ : original.MaxZ) == true;
+        if (!gap && !Check(model).Door) return "Keep a clear outside door";
+        var before = ReachableFixtures(entry ?? BuildLife.ShellFor(world, home.Id, home.HomeChunkId));
+        var after = ReachableFixtures(model);
+        if (before.Contains("bed") && !after.Contains("bed")) return "Keep a reachable bed";
+        if ((before.Contains("larder") || before.Contains("cupboard")) && !after.Contains("larder") && !after.Contains("cupboard"))
+            return "Keep a reachable fridge or food cupboard";
+        if (before.Contains("toilet") && !after.Contains("toilet")) return "Keep a reachable toilet";
+        return null;
     }
 }

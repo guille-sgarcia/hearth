@@ -294,6 +294,10 @@ public static class Furnish
     internal static HouseholdModel? FindSpace(HouseholdModel model, FurniturePiece item)
     {
         var (width, depth) = (item.Footprint.Width, item.Footprint.Depth);
+        // Keep looking if this position would block the actual entrance of a plot.
+        // The general reach test can see a different route in from the yard.
+        var ready = HomePlots.Find(model.ResidencePlaceId) != null && HomePlots.Missing(model) == null;
+        bool Fits(HouseholdModel next) => !ready || HomePlots.Missing(next) == null;
         FurniturePiece At(double x, double z, double rotation, double story) =>
             item with { Rotation = rotation, Story = story, Position = new Vec2(x, z) };
         for (var story = 0; story <= Stories.MAX_STORY; story++)
@@ -315,7 +319,7 @@ public static class Furnish
                     for (var along = width / 2 + 0.2; along <= length - width / 2 - 0.2; along += 0.25)
                     {
                         var tried = At(a.X + ux * along + nx * out_, a.Z + uz * along + nz * out_, Math.Atan2(nx, nz), story);
-                        if (Validate.TryAddFurniture(model, tried) is { Ok: true, Value: { } next }) return next;
+                        if (Validate.TryAddFurniture(model, tried) is { Ok: true, Value: { } next } && Fits(next)) return next;
                     }
                 }
             }
@@ -325,7 +329,7 @@ public static class Furnish
                 {
                     if (!Geom.PointInPolygon(new Vec2(x, z), room.Polygon)) continue;
                     foreach (var turned in new[] { 0, Math.PI / 2 })
-                        if (Validate.TryAddFurniture(model, At(x, z, turned, story)) is { Ok: true, Value: { } next }) return next;
+                        if (Validate.TryAddFurniture(model, At(x, z, turned, story)) is { Ok: true, Value: { } next } && Fits(next)) return next;
                 }
         }
         return null;
