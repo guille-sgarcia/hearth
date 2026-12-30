@@ -36,8 +36,29 @@ public static class Skills
     /// <summary>0..5.</summary>
     public static int Level(Agent agent, string id) => (int)Math.Min(5, Math.Floor(Points(agent, id) / 20));
 
+    // Cap actual points after furniture, perks and expertise. A constant repeat discount alone
+    // still rewards filling a day with the shortest recipe, or alternating recipes and books.
+    internal const double DailyLimit = 9;
+
+    internal static bool HomePractice(World world, Agent agent, string id, double amount)
+    {
+        if (agent.Life is not { } life) return false;
+        if (life.PracticeDay != Works.Today(world))
+        {
+            life.PracticeDay = Works.Today(world);
+            life.PracticeGains = null;
+        }
+        var gains = life.PracticeGains ??= new();
+        var today = gains.GetValueOrDefault(id);
+        if (today >= DailyLimit) return false;
+        var before = Points(agent, id);
+        var up = Practice(agent, id, amount, DailyLimit - today);
+        gains[id] = Math.Min(DailyLimit, today + (Points(agent, id) - before));
+        return up;
+    }
+
     /// <summary>Practice: points come slower the better one is. Returns true when a level was gained.</summary>
-    public static bool Practice(Agent agent, string id, double amount)
+    public static bool Practice(Agent agent, string id, double amount, double limit = 100)
     {
         if (!Known(id) || !(amount > 0)) return false;
         var skill = agent.Skills?.FirstOrDefault((s) => s.Id == id && s.Part == PART);
@@ -48,7 +69,7 @@ public static class Skills
         }
         if (Perks.Has(agent, "quick_study")) amount *= Perks.STUDY_RATE;
         var before = Level(agent, id);
-        skill.Tick = Math.Min(100, skill.Tick + amount * (1.1 - skill.Tick / 125));
+        skill.Tick = Math.Min(100, skill.Tick + Math.Min(limit, amount * (1.1 - skill.Tick / 125)));
         return Level(agent, id) > before;
     }
 }

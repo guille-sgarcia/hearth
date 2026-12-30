@@ -31,7 +31,9 @@ public sealed record FieldAddress(string Id, string Name, double X, double Z);
 
 public sealed record WalkField
 {
-    public string? OmitStructureId { get; init; }
+    public HashSet<string> OmitStructures { get; init; } = new();
+    public Dictionary<string, Hearth.Core.Sim.PlotDoor> Entries { get; } = new();
+    public List<WalkField>? Lots { get; init; }
     /// <summary>The layout pieces the shell carries itself (<see cref="HouseholdModel.Builtins"/>), whose baked footprints go.</summary>
     public HashSet<string>? OmitPieces { get; init; }
     public List<SolidSpan> Solids { get; init; } = new();
@@ -116,7 +118,7 @@ public static class Occupy
 
     public static WalkField WalkField() => field;
 
-    public static string? OmittedStructure() => field.OmitStructureId;
+    public static HashSet<string> OmittedStructures() => field.OmitStructures;
 
     public static IReadOnlyCollection<string>? OmittedPieces() => field.OmitPieces;
 
@@ -127,7 +129,7 @@ public static class Occupy
     public const double PIECE_CLEARANCE = 0.06;
 
     /// <summary>Whether a piece stands in the way of a walker: everything on the floor, not rugs, what hangs on a wall or what stands on a table.</summary>
-    public static bool Blocks(FurniturePiece piece) => Catalog.MountOf(piece) is not ("flat" or "wall" or "top");
+    public static bool Blocks(FurniturePiece piece) => Catalog.MountOf(piece) is not ("flat" or "wall" or "top" or "ceiling");
 
     /// <summary>A piece's footprint as a solid span (a capsule along its long side), shrunk by the clearance, in house-local metres.</summary>
     public static (Vec2 A, Vec2 B, double Thickness) PieceSpan(FurniturePiece piece, double clearance = PIECE_CLEARANCE)
@@ -266,7 +268,7 @@ public static class Occupy
         }
         return new WalkField
         {
-            OmitStructureId = model.AdoptedStructureId,
+            OmitStructures = model.AdoptedStructureId is { } id ? new() { id } : new(),
             OmitPieces = model.AdoptedStructureId != null && model.Builtins is { Count: > 0 } taken ? new HashSet<string>(taken) : null,
             Solids = solids,
             Walls = walls,
@@ -278,11 +280,30 @@ public static class Occupy
         };
     }
 
-    public static void PublishModel(HouseholdModel? model, bool ashBath = false, bool openLawn = false)
+    public static bool Placed(HouseholdModel model) => model.AdoptedStructureId != null ||
+        model.Walls.Count + (model.Terrain?.Count ?? 0) + (model.Addresses?.Count ?? 0) + (model.Floors?.Count ?? 0) + model.Stairs.Count > 0;
+
+    public static void PublishModel(HouseholdModel? model, bool ashBath = false, bool openLawn = false) =>
+        PublishModels(model != null && Placed(model) ? new[] { model } : Array.Empty<HouseholdModel>(), ashBath, openLawn);
+
+    public static void PublishModels(IEnumerable<HouseholdModel> models, bool ashBath, bool openLawn)
     {
-        var placed = model != null &&
-            model.Walls.Count + (model.Terrain?.Count ?? 0) + (model.Addresses?.Count ?? 0) + (model.Floors?.Count ?? 0) + model.Stairs.Count > 0;
-        var next = placed && model != null ? FieldFromModel(model) : new WalkField();
+        var placed = models.ToList();
+        var lots = placed.Select(FieldFromModel).ToList();
+        var next = lots.Count == 1 ? lots[0] : new WalkField
+        {
+            Lots = lots,
+            OmitStructures = lots.SelectMany(l => l.OmitStructures).ToHashSet(),
+            OmitPieces = lots.Where(l => l.OmitPieces != null).SelectMany(l => l.OmitPieces!).ToHashSet(),
+            Solids = lots.SelectMany(l => l.Solids).ToList(),
+            Walls = lots.SelectMany(l => l.Walls).ToList(),
+            Floors = lots.SelectMany(l => l.Floors).ToList(),
+            Stairs = lots.SelectMany(l => l.Stairs).ToList(),
+            Terrain = lots.SelectMany(l => l.Terrain).ToList(),
+            Addresses = lots.SelectMany(l => l.Addresses).ToList(),
+        };
+        foreach (var shell in placed)
+            if (Hearth.Core.Sim.HomePlots.Entrance(shell) is { } entry) next.Entries[shell.ResidencePlaceId] = entry;
         if (openLawn) next = next with { OmitPieces = new HashSet<string>(next.OmitPieces ?? new HashSet<string>()) { Hearth.Core.Sim.Layout.UNDRAWN } };
         SetWalkField(ashBath ? AshBath.Close(next) : next);
     }
@@ -355,6 +376,14 @@ public static class Occupy
         Math.Abs(TerrainHeight(to.X, to.Z) - TerrainHeight(from.X, from.Z)) > STEP_HEIGHT;
 
     public static double FoundationAt(double x, double z)
+    {
+        if (field.Lots == null) return FoundationAt(field, x, z);
+        foreach (var lot in field.Lots)
+            if (FoundationAt(lot, x, z) is > 0 and var height) return height;
+        return 0;
+    }
+
+    static double FoundationAt(WalkField field, double x, double z)
     {
         if (field.Foundation <= 0) return 0;
         var home = field.Floors.FirstOrDefault((plate) => plate.Story == 1);

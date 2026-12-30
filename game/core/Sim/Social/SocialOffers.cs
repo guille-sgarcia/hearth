@@ -12,6 +12,8 @@ public sealed record SocialMenu(string Name, string Note, List<SocialOffer> Offe
 /// <summary>Kind is "accept", "refuse" or "change".</summary>
 public sealed record SocialReply(string Kind, string Line, bool Snub = false, string? OfferId = null)
 {
+    public bool FromMood { get; init; }
+    public bool FromBond { get; init; }
     public static SocialReply Accept(string line) => new("accept", line);
     public static SocialReply Refuse(string line, bool snub = false) => new("refuse", line, snub);
     public static SocialReply Change(string offerId, string line) => new("change", line, false, offerId);
@@ -102,7 +104,7 @@ public static class SocialOffers
         {
             return toward.Friendship > 48
                 ? SocialReply.Change("chat", $"{name} would rather keep it light.")
-                : SocialReply.Refuse($"{name} doesn't know you well enough for that.", true);
+                : SocialReply.Refuse($"{name} doesn't know you well enough for that.", true) with { FromBond = true };
         }
         if (b == "confide" && !AtHome(target) && toward.Closeness < 70) return SocialReply.Change("chat", $"{name} glances around: \"Not out here.\"");
         if (b == "fond" && toward.Attraction < 42)
@@ -119,7 +121,7 @@ public static class SocialOffers
         }
         if (b == "opening")
         {
-            if (toward.Trust < 32 && !SocialModel.IsKin(world, actor.Id, target.Id)) return SocialReply.Refuse($"{name} would rather hear that from someone closer.", true);
+            if (toward.Trust < 32 && !SocialModel.IsKin(world, actor.Id, target.Id)) return SocialReply.Refuse($"{name} would rather hear that from someone closer.", true) with { FromBond = true };
             if (pose == "eat") return SocialReply.Change(offerId, $"{name} listens between bites.");
             return SocialReply.Accept($"{name} listens.");
         }
@@ -129,13 +131,13 @@ public static class SocialOffers
                 ? SocialReply.Accept($"{name} hears you out.")
                 : SocialReply.Change("chat", $"{name} shrugs: \"There's nothing to apologize for.\"");
         }
-        if (b == "joke" && target.Traits.Sociability < 0.4 && toward.Friendship < 50) return SocialReply.Refuse($"{name} is not in the mood.", true);
+        if (b == "joke" && target.Traits.Sociability < 0.4 && toward.Friendship < 50) return SocialReply.Refuse($"{name} is not in the mood.", true) with { FromBond = true };
         if (b is "chat" or "joke" or "meal" or "sit" or "walk" or "kind" && !Willing(world, actor, target))
         {
             if (pose == "walk") return SocialReply.Change("walk", $"{name} doesn't stop, but you can walk along.");
             // (With lives: a near stranger saying "not now" is no snub; from someone who knows you, or holds a grudge, it is.)
             var snub = world.LifeOff || toward.Familiarity >= 40 || toward.Resentment >= 30;
-            return SocialReply.Refuse($"{name} keeps their distance.", snub);
+            return SocialReply.Refuse($"{name} keeps their distance.", snub) with { FromBond = target.Needs.Energy >= 18 && target.Needs.Hunger >= 16 };
         }
         if (b == "meal" && pose != "eat" && mood != "Hungry") return SocialReply.Change("chat", $"{name} isn't eating. \"We can just talk.\"");
         return SocialReply.Accept($"{name} is in.");
@@ -472,6 +474,7 @@ public static class SocialOffers
         var reply = AnswerOffer(world, actor, target, offerId);
         if (reply.Kind == "refuse")
         {
+            ReactionHistory.Record(world, target, actor, "refuse", reply.FromBond ? -1 : 0, reply.Line, fromMood: reply.FromMood);
             if (reply.Snub)
             {
                 SocialModel.Nudge(world, target.Id, actor.Id, ("friendship", -8), ("closeness", -6), ("resentment", 10), ("familiarity", 2));

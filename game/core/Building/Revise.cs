@@ -9,12 +9,6 @@ namespace Hearth.Core.Building;
 /// <summary>revise.ts</summary>
 public static class Revise
 {
-    private static readonly HashSet<string> INTERIORS = new(StringComparer.Ordinal)
-    {
-        "plaster", "limewash", "paper", "board", "clay", "sage", "milk", "soot", "ochre",
-    };
-
-
     private static bool SameYaw(double left, double right)
     {
         var turn = Math.Atan2(Math.Sin(left - right), Math.Cos(left - right));
@@ -105,7 +99,7 @@ public static class Revise
 
     public static BuildingResult<HouseholdModel> TrySetInterior(HouseholdModel model, string wallId, string interior)
     {
-        if (!INTERIORS.Contains(interior)) return Fail("wall-interior", "That paint is not in the Hearth wall set");
+        if (!WallMaterials.INTERIOR_COLOR.ContainsKey(interior)) return Fail("wall-interior", "That paint is not in the Hearth wall set");
         if (!model.Walls.Any((wall) => wall.Id == wallId)) return Fail("not-found", $"No wall {wallId}");
         var next = CloneModel(model);
         var wall = next.Walls.FirstOrDefault((item) => item.Id == wallId);

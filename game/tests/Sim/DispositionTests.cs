@@ -1,0 +1,103 @@
+using System.Collections.Generic;
+using System.Linq;
+using Hearth.Core.Sim;
+using Xunit;
+
+namespace Hearth.Core.Tests.Sim;
+
+public class DispositionTests
+{
+    public static IEnumerable<object[]> Traits => Disposition.All.Select(d => new object[] { d.Id });
+
+    [Fact]
+    public void CastAndStoryKeepThreeDistinctNamedTraitsAlongsideTheAxes()
+    {
+        var w = Worlds.CreateLane();
+        Life.Ensure(w);
+        Assert.Equal(16, Disposition.All.Length);
+        Assert.All(w.Agents, a => Assert.InRange(a.Life!.Traits!.Count, 1, 3));
+        Assert.Equal(16, w.Agents.SelectMany(a => a.Life!.Traits!).Distinct().Count());
+        var story = Backstory.EMPTY.WithTrait("neat", true).WithTrait("ambitious", true)
+            .WithTrait("romantic", true).WithTrait("anxious", true).WithTrait("loner", true);
+        Life.SeedBackstory(w, "mira", story);
+        var back = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "2026-01-01T00:00:00.000Z"));
+        var a = back.Agents.Single(p => p.Id == "mira");
+        Assert.Equal(new[] { "romantic", "anxious", "loner" }, a.Life!.Traits);
+        Assert.Equal(0.85, a.Traits.Neatness);
+    }
+
+    [Theory, MemberData(nameof(Traits))]
+    public void ActivityAvoidanceWitnessMoodAndVoice(string id)
+    {
+        var w = Worlds.CreateLane();
+        Life.Ensure(w);
+        var a = w.Agents[0];
+        a.Life!.Traits = new() { id };
+        var d = Disposition.Of(a).Single();
+        var obj = w.Objects.First(o => ObjectActions.FixtureOf(o) == d.Fixture);
+        Assert.Contains(d.Offer, LiveOffers.For(w, a, obj));
+        LiveOffers.OnFinished(w, a, d.Offer.Verb, d.Clip, obj, d.Activity);
+        Assert.Contains(a.Life.Moodlets, m => m.Id == "trait:" + id);
+        Assert.True(d.Bias(new Intent { Type = d.Avoids }) < 0);
+        var b = w.Agents[1];
+        var c = w.Agents[2];
+        (a.X, b.X, c.X) = (10, 11, 12);
+        a.Z = b.Z = c.Z = 0;
+        Reactions.Stage(w, "row", b, c);
+        Reactions.Tick(w);
+        Assert.Contains(a.Life.Moodlets, m => m.Id == "row:" + id && m.Label.Contains(d.Reaction));
+        var lines = Enumerable.Range(0, 500).Select(i => Lines.Say(w, a, b, new TopicOption("small_talk", "Chat", 1), i).Line).ToList();
+        Assert.Contains(d.Line, lines);
+        Assert.Contains(d.Aside, lines);
+        Life.Remember(w, a, "argument", "A row", b.Id, -0.8, 50);
+        a.Action = new Hearth.Core.Sim.Action { Type = "use", Clip = "read" };
+        if (id == "family-minded") (a.X, a.Z) = (12.9, 6.45);
+        a.Needs.Social = id == "romantic" ? 90 : 20;
+        a.Needs.Hunger = id == "generous" ? 90 : 20;
+        a.Needs.Energy = id == "lazy" ? 95 : 20;
+        a.Needs.Purpose = 20;
+        a.Motives!.Fun = 90;
+        a.Motives.Hygiene = 20;
+        Assert.Contains(Moods.Compute(w, a), m => m.Id == "nature:" + id && m.Label.Contains(d.Name));
+    }
+
+    [Fact]
+    public void ChangesAtLeastThirtyPercentOfPairedEveningChoicesOverAFortnight()
+    {
+        // Run the lane continuously. Sample the same free evening at home in a copy, so a
+        // counterfactual choice never changes the neighbours, memories or next day's RNG.
+        var changed = Disposition.All.ToDictionary(d => d.Id, _ => 0);
+        var total = 0;
+        foreach (var seed in new[] { 7, 42 })
+        {
+            var lane = Worlds.CreateLane(seed);
+            Life.Ensure(lane);
+            lane.Agents[0].Life!.Traits = new();
+            lane.Clock.TimeScale = 9;
+            for (var day = 0; day < 14; day++)
+            {
+                SimLoop.Simulate(lane, ((day + 1) * 1440 + 1080 - Life.Now(lane)) / lane.Clock.TimeScale);
+                var w = SaveFormat.LoadWorld(SaveFormat.SaveWorld(lane, "2026-01-01T00:00:00.000Z"));
+                var a = w.Agents[0];
+                Actions.CancelAction(w, a);
+                (a.X, a.Z, a.Story) = (12.9, 6.45, 0);
+                a.Needs = SimulateTests.N(80, 80, 80, 80);
+                a.Motives = Needs.StartingMotives(a.Needs);
+                var rng = w.Rng;
+                var control = Decisions.ChooseIntent(w, a);
+                foreach (var d in Disposition.All)
+                {
+                    w.Rng = rng;
+                    a.Life!.Traits = new() { d.Id };
+                    var treated = Decisions.ChooseIntent(w, a);
+                    if ((control.Type, control.OfferId, control.ObjectId, control.PartnerId) ==
+                        (treated.Type, treated.OfferId, treated.ObjectId, treated.PartnerId)) continue;
+                    if (d.Bias(treated) > 0) Assert.Contains(d.Name, a.Life.Why);
+                    changed[d.Id]++;
+                }
+                total++;
+            }
+        }
+        Assert.All(changed, pair => Assert.True(pair.Value >= total * 0.3, $"{pair.Key}: {pair.Value}/{total} choices changed"));
+    }
+}

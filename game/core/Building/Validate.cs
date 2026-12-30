@@ -124,16 +124,16 @@ public static class Validate
             {
                 return One("opening-fit", $"{opening.Id} does not fit the height of {wall.Id}");
             }
-            if (opening.Style != null && opening.Style != "glazed" && opening.Style != "plank")
+            if (opening.Style != null && Joinery.Find("door", opening.Style) == null)
             {
-                return One("opening-kind", $"{opening.Id} is not a glazed or a plank door");
+                return One("opening-kind", $"{opening.Id} is not a door style");
             }
         }
         else if (opening.Kind == "window")
         {
-            if (opening.Style != null && opening.Style != "sash" && opening.Style != "casement")
+            if (opening.Style != null && Joinery.Find("window", opening.Style) == null)
             {
-                return One("opening-kind", $"{opening.Id} is not a sash or a casement");
+                return One("opening-kind", $"{opening.Id} is not a window style");
             }
             if (opening.Sill < LIMITS.windowMinSill) return One("opening-fit", $"{opening.Id} sill is too low");
             if (opening.Width < 0.4 || opening.Height < 0.4) return One("opening-fit", $"{opening.Id} is too small");
@@ -349,6 +349,7 @@ public static class Validate
         var a = Catalog.MountOf(left);
         var b = Catalog.MountOf(right);
         // Two rugs do clash: one would lie on the other.
+        if (a == "ceiling" || b == "ceiling") return a != b;
         if (a == "flat" && b == "flat") return false;
         if (a == "flat" || b == "flat") return true;
         return (a == "wall") != (b == "wall") || (a == "top") != (b == "top");
@@ -401,11 +402,16 @@ public static class Validate
         return Ok(next);
     }
 
-    private static readonly HashSet<string> FLOOR_FINISHES = new(StringComparer.Ordinal) { "oak", "tile", "painted", "brick" };
+    public static readonly IReadOnlyDictionary<string, string> FloorFinishes = new Dictionary<string, string>
+    {
+        ["oak"] = "Oak", ["tile"] = "Tile", ["painted"] = "Paint", ["brick"] = "Brick",
+        ["ash"] = "Pale ash", ["walnut"] = "Walnut", ["parquet"] = "Parquet", ["slate"] = "Slate",
+        ["checker"] = "Checkerboard", ["terracotta"] = "Terracotta", ["sea"] = "Sea glass", ["diamond"] = "Diamonds",
+    };
 
     public static BuildingResult<HouseholdModel> TrySetFloor(HouseholdModel model, string roomId, string finish)
     {
-        if (!FLOOR_FINISHES.Contains(finish)) return Fail("floor-finish", $"{finish} is not a floor finish");
+        if (!FloorFinishes.ContainsKey(finish)) return Fail("floor-finish", $"{finish} is not a floor finish");
         var room = Rooms.RoomById(model, roomId);
         if (room == null) return Fail("floor-room", $"No room {roomId}");
         var next = CloneModel(model);

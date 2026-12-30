@@ -122,8 +122,8 @@ public static class Grid
         var center = CellCenter(ix, iz);
         if (Occupy.LiveBlocked(center, story)) return true;
         if (story != 0) return false;
-        var omit = Occupy.OmittedStructure();
-        if (!string.IsNullOrEmpty(omit)) return Layout.PointBlockedExcept(center.X, center.Z, omit, Occupy.OmittedPieces());
+        var omit = Occupy.OmittedStructures();
+        if (omit.Count > 0) return Layout.PointBlockedExcept(center.X, center.Z, null, Occupy.OmittedPieces(), omit);
         return GRID[Index(ix, iz)] == 1;
     }
 
@@ -171,7 +171,7 @@ public static class Grid
         }
         if (!fieldCaches.TryGetValue(story, out var cache))
         {
-            cache = new FieldCache { ByCentres = story != 0 || !string.IsNullOrEmpty(Occupy.OmittedStructure()) || current.Solids.Any((span) => span.Story == story) };
+            cache = new FieldCache { ByCentres = story != 0 || Occupy.OmittedStructures().Count > 0 || current.Solids.Any((span) => span.Story == story) };
             fieldCaches[story] = cache;
         }
         return cache;
@@ -303,10 +303,10 @@ public static class Grid
         var room = 0;
         if (story == 0)
         {
-            var omit = Occupy.OmittedStructure();
+            var omit = Occupy.OmittedStructures();
             var skip = Occupy.OmittedPieces();
-            room = !Layout.CircleBlocked(center.X, center.Z, BODY_RADIUS + 0.02, omit, skip) ? 0
-                : !Layout.CircleBlocked(center.X, center.Z, PINCH_RADIUS, omit, skip) ? 1 : 2;
+            room = !Layout.CircleBlocked(center.X, center.Z, BODY_RADIUS + 0.02, null, skip, omit) ? 0
+                : !Layout.CircleBlocked(center.X, center.Z, PINCH_RADIUS, null, skip, omit) ? 1 : 2;
         }
         if (room < 2 && Occupy.LiveBlocked(center, story, room == 0 ? BODY_RADIUS + 0.02 : PINCH_RADIUS))
         {
@@ -318,7 +318,7 @@ public static class Grid
     static readonly (int Dx, int Dz)[] DIRS = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
     static bool EndBlocked(double x, double z, double story) =>
-        story == 0 ? Layout.PointBlockedExcept(x, z, Occupy.OmittedStructure(), Occupy.OmittedPieces()) || Occupy.LiveBlocked(new Vec2(x, z), 0, 0) : Occupy.LiveBlocked(new Vec2(x, z), story, 0);
+        story == 0 ? Layout.PointBlockedExcept(x, z, null, Occupy.OmittedPieces(), Occupy.OmittedStructures()) || Occupy.LiveBlocked(new Vec2(x, z), 0, 0) : Occupy.LiveBlocked(new Vec2(x, z), story, 0);
 
     [ThreadStatic] static int[]? cameBuffer;
     [ThreadStatic] static float[]? gBuffer;
@@ -466,6 +466,6 @@ public static class Grid
     {
         if (Occupy.LiveBlocked(new Vec2(x, z), story, radius)) return true;
         if (story != 0) return false;
-        return Layout.CircleBlocked(x, z, radius, Occupy.OmittedStructure(), Occupy.OmittedPieces());
+        return Layout.CircleBlocked(x, z, radius, null, Occupy.OmittedPieces(), Occupy.OmittedStructures());
     }
 }

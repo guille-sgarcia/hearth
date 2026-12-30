@@ -52,17 +52,14 @@ public static class Commute
 
     static Structure? HouseOf(Agent agent)
     {
-        foreach (var item in Layout.STRUCTURES)
-        {
-            if (item.Id == agent.HomeChunkId && item.Kind == "house" && item.DoorX != null) return item;
-        }
-        return null;
+        return Layout.StructureById(agent.HomeChunkId) is { Kind: "house", DoorX: not null } home ? home : null;
     }
 
     /// <summary>Just inside the front door.</summary>
     public static Spot HomeDoor(Agent agent)
     {
         var home = HouseOf(agent);
+        if (Hearth.Core.Building.Occupy.WalkField().Entries.TryGetValue(agent.HomeChunkId, out var entry)) return entry.Inside;
         if (home == null || home.DoorX == null) return new Spot(agent.X, agent.Z);
         var south = home.MinZ >= 0;
         return new Spot(home.DoorX.Value, south ? home.MinZ + 0.75 : home.MaxZ - 0.75);
@@ -72,6 +69,7 @@ public static class Commute
     {
         var home = HouseOf(agent);
         if (home == null) return false;
+        if (HomePlots.Find(home.Id) != null) return Layout.InsideClosedHouse(agent.X, agent.Z)?.Id == home.Id;
         return agent.X > home.MinX && agent.X < home.MaxX && agent.Z > home.MinZ && agent.Z < home.MaxZ;
     }
 

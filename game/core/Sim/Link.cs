@@ -205,7 +205,7 @@ public static class Link
     /// <summary>Call the building tools without leaving the street (the scripted path the link tests drive).</summary>
     public static string CallStreetTool(World world)
     {
-        var session = new BuildingSession("cinder-lane", world.Building);
+        var session = new BuildingSession("cinder-lane", world.Buildings.GetValueOrDefault("cinder-green") ?? EmptyLot());
         string message;
         if (session.Model.Walls.Count == 0)
         {
@@ -409,7 +409,7 @@ public static class Link
         return city;
     }
 
-    static HouseholdModel EmptyLot()
+    internal static HouseholdModel EmptyLot()
     {
         var model = Sample.CreateHousehold("lane-tools", "cinder-green");
         model.CityAnchor = LotAnchor();

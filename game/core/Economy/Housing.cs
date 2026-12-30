@@ -105,6 +105,17 @@ public static class Housing
         };
     }
 
+    /// <summary>The lane has already checked occupancy, furniture and the sale of the old home.</summary>
+    internal static EconomyState MoveOnLane(EconomyState state, Household household, CityPlace place, double rent, double cost)
+    {
+        // Only active leases are in the lane economy. Otherwise arrears could move a purse without its residents.
+        var city = state.City;
+        if (city.Places.All(p => p.Id != place.Id)) city = city with { Places = city.Places.Append(place).ToList() };
+        var leases = state.Leases.Where(l => l.PlaceId != household.ResidencePlaceId && l.PlaceId != place.Id)
+            .Append(new ResidenceLease { PlaceId = place.Id, WeeklyRentMarks = rent }).ToList();
+        return CommitMove(state with { City = city, Leases = leases }, household, place.Id, state.ClockSimSeconds, "choice", cost);
+    }
+
     /// <summary>
     /// Leave a home the jobs can no longer carry, or a home the purse just failed to pay.
     /// The next home is the dearest vacant place that is cheaper than the old one and

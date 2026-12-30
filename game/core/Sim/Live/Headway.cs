@@ -72,8 +72,7 @@ public static class Headway
         foreach (var agent in world.Agents)
         {
             if (agent.Life is not { } life) continue;
-            // (The player's person turns and slows as they walk, and nobody but the player sends them there again.)
-            if (agent.Role == "player")
+            if (agent.Role == "player" && !Autonomy.PlayingSelf(agent))
             {
                 life.Walk = null;
                 continue;
