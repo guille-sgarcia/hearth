@@ -85,6 +85,8 @@ public abstract partial class KitButton : TextureButton
         Face.QueueRedraw();
     }
 
+    public override void _Pressed() => Kit.Pressed(this);
+
     public override void _EnterTree() => Nav.Changed += Ringed;
     public override void _ExitTree() => Nav.Changed -= Ringed;
     void Ringed() { if (HasFocus()) QueueRedraw(); }

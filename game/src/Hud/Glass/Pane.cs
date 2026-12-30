@@ -40,8 +40,9 @@ public readonly record struct Glaze(Color Top, Color Foot, bool Lit = false, flo
 
 /// <summary>
 /// The glass itself: one shader that draws a piece with its shadow, its rim, the bend of the picture at its edge and the picture
-/// blurred behind it. Everything shares one material. Only what lies behind a piece is copied and blurred (<see cref="Behind"/>), and
-/// nothing for a piece that lies on another (<see cref="IGround"/>).
+/// blurred behind it. Everything shares one material and one blurred picture of the world (<see cref="Haze"/>). Where there is none (a
+/// title, a gallery, a screen with a picture of its own), what lies behind each piece is copied and blurred (<see cref="Behind"/>).
+/// Nothing is for a piece that lies on another (<see cref="IGround"/>).
 /// <para><c>See-through panels</c> (<see cref="See"/>): Full, Less (hardly any of the picture), Off (solid: no copy is made at all).</para>
 /// </summary>
 public static partial class Pane
@@ -49,45 +50,57 @@ public static partial class Pane
     public const string FULL = "full", LESS = "less", OFF = "off";
 
     static readonly StringName Shape = "shape", Top = "top_tint", Foot = "foot_tint", Make = "make";
-    static ShaderMaterial? material;
-    static Shader? clear, solid;
+    static ShaderMaterial? material, copying;
+    static Shader? shared, clear, solid;
 
     /// <summary>What is asked for now: the player's choice, or by the picture's setting (solid on low).</summary>
     public static string See => Prefs.Now.Glass is FULL or LESS or OFF ? Prefs.Now.Glass : PictureSettings.Applied == PictureQuality.Low ? OFF : FULL;
 
-    /// <summary>The material of everything that is glass.</summary>
-    public static ShaderMaterial Material
-    {
-        get
-        {
-            if (material == null) { material = new ShaderMaterial(); Follow(); }
-            return material;
-        }
-    }
+    /// <summary>The material of everything that is glass over the world.</summary>
+    public static ShaderMaterial Material { get { if (material == null) { material = new ShaderMaterial(); Follow(); } return material; } }
 
-    /// <summary>Takes up the setting and the picture's quality again; cheap when neither changed.</summary>
+    /// <summary>The same for glass over a picture of a screen's own (<see cref="IPicture"/>): each piece copies what lies behind it.</summary>
+    static ShaderMaterial Copying { get { if (copying == null) { copying = new ShaderMaterial(); Follow(); } return copying; } }
+
+    /// <summary>Takes up the setting, the picture's quality and the blurred picture (<see cref="Haze"/>) again; cheap when none changed.</summary>
     public static void Follow()
     {
-        if (material == null) return;
         var see = See;
-        var wanted = see == OFF ? solid ??= new Shader { Code = Head + Solid + Body } : clear ??= new Shader { Code = Head + Clear + Body };
-        if (material.Shader != wanted) material.Shader = wanted;
-        if (see != OFF) material.SetShaderParameter("least", see == LESS ? 0.93f : 0f);
-        if (clearly == (see != OFF)) return;
-        clearly = see != OFF;
+        Haze.Follow();
+        var haze = see == OFF ? null : Haze.Now;
+        Shader Solid_() => solid ??= new Shader { Code = Head + Solid + Body };
+        Shader Clear_() => clear ??= new Shader { Code = Head + Copied + Clear + Body };
+        Wear(material, see == OFF ? Solid_() : haze != null ? shared ??= new Shader { Code = Head + Shared + Clear + Body } : Clear_());
+        Wear(copying, see == OFF ? Solid_() : Clear_());
+        if (haze != null && material != null)
+        {
+            material.SetShaderParameter("sharp_view", haze.Near);
+            material.SetShaderParameter("soft_view", haze.Far);
+        }
+        void Wear(ShaderMaterial? on, Shader wanted)
+        {
+            if (on == null) return;
+            if (on.Shader != wanted) on.Shader = wanted;
+            if (see != OFF) on.SetShaderParameter("least", see == LESS ? 0.93f : 0f);
+        }
+        if ((clearly, hazed) == (see != OFF, haze != null)) return;
+        (clearly, hazed) = (see != OFF, haze != null);
         Changed?.Invoke();
     }
 
-    static bool clearly = true;
+    static bool clearly = true, hazed;
     static event System.Action? Changed;
+
+    /// <summary>A screen with a picture of its own over the world (a mirror, a stage): glass on it shows that, not the world behind.</summary>
+    public interface IPicture { }
 
     /// <summary>What other glass lies on: that is then drawn as lying on white, and needs no copy of the picture.</summary>
     public interface IGround { }
 
-    static bool Lies(Node on)
+    static bool Within<T>(Node on)
     {
         for (var up = on.GetParent(); up is CanvasItem; up = up.GetParent())
-            if (up is IGround) return true;
+            if (up is T) return true;
         return false;
     }
 
@@ -100,6 +113,7 @@ public static partial class Pane
     {
         Vector2 size;
         Rect2 asked;
+        bool copies;
 
         public Behind()
         {
@@ -107,7 +121,8 @@ public static partial class Pane
             SetNotifyTransform(true);
         }
 
-        public void For(Vector2 of) { size = of; Ask(); }
+        /// <param name="own">It lies over a picture of a screen's own, so the world's blurred one is no use to it.</param>
+        public void For(Vector2 of, bool own) { (size, copies) = (of, own); Ask(); }
 
         public override void _EnterTree() { Changed += Ask; asked = default; Ask(); }
         public override void _ExitTree() => Changed -= Ask;
@@ -120,22 +135,25 @@ public static partial class Pane
             var at = GetViewportTransform() * GetGlobalTransform() * new Rect2(Vector2.Zero, size);
             // (On whole steps of the smallest copy, or the blur would crawl while a piece moves.)
             var from = ((at.Position - Vector2.One * more) / grain).Floor() * grain;
-            var to = clearly ? new Rect2(from, ((at.End + Vector2.One * more) / grain).Ceil() * grain - from) : default;
+            var asks = clearly && (copies || !hazed);
+            var to = asks ? new Rect2(from, ((at.End + Vector2.One * more) / grain).Ceil() * grain - from) : default;
             if (to == asked) return;
             asked = to;
-            RenderingServer.CanvasItemSetCopyToBackbuffer(GetCanvasItem(), clearly, to);
+            RenderingServer.CanvasItemSetCopyToBackbuffer(GetCanvasItem(), asks, to);
         }
     }
 
     /// <summary>Makes a part glass: call it when its size or its look changes, and <see cref="Draw"/> from its <c>_Draw</c>.</summary>
     public static void Dress(CanvasItem on, Vector2 size, Glaze skin)
     {
-        if (on.Material != Material) on.Material = Material;
         on.SetInstanceShaderParameter(Shape, new Vector4(size.X, size.Y, Mathf.Min(skin.Radius, Mathf.Min(size.X, size.Y) / 2), skin.Reach));
         on.SetInstanceShaderParameter(Top, Plain(skin.Top));
         on.SetInstanceShaderParameter(Foot, Plain(skin.Foot));
         var inside = on.IsInsideTree();
-        var lies = inside && Lies(on);
+        var lies = inside && Within<IGround>(on);
+        var own = inside && Within<IPicture>(on);
+        var made = own ? Copying : Material;
+        if (on.Material != made) on.Material = made;
         on.SetInstanceShaderParameter(Make, new Vector4(skin.Lit ? 1 : 0, skin.Shadow, skin.Rim, lies ? 1 : 0));
         if (!inside) return;
         var behind = on.GetNodeOrNull<Behind>("Behind");
@@ -147,7 +165,7 @@ public static partial class Pane
             return;
         }
         if (behind == null) on.AddChild(behind = new Behind { Name = "Behind" }, false, Node.InternalMode.Front);
-        behind.For(size);
+        behind.For(size, own);
     }
 
     // (Given as a colour, the engine would turn it into light, and every tint came out darker than it is written.)
@@ -179,12 +197,24 @@ public static partial class Pane
 
         """;
 
-    // (The blurred copy: the picture's own smaller copies, four looks to hide their grain.)
-    const string Clear = """
-        uniform sampler2D picture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
-        uniform float least = 0.0;
+    // (The world's picture, blurred once for everything.)
+    const string Shared = """
+        uniform sampler2D sharp_view : repeat_disable, filter_linear;
+        uniform sampler2D soft_view : repeat_disable, filter_linear;
 
-        vec3 behind(vec2 uv, float small, vec2 pixel) {
+        vec3 behind(vec2 uv, float edge, float unit, vec2 pixel) {
+            vec3 soft = textureLod(soft_view, uv, 0.0).rgb;
+            return edge > 0.0 ? mix(soft, textureLod(sharp_view, uv, 0.0).rgb, smoothstep(0.0, 0.8, edge)) : soft;
+        }
+
+        """;
+
+    // (A blurred copy of its own: the picture's smaller copies, four looks to hide their grain.)
+    const string Copied = """
+        uniform sampler2D picture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+
+        vec3 behind(vec2 uv, float edge, float unit, vec2 pixel) {
+            float small = max(mix(4.4, 2.0, edge) - log2(max(unit, 0.25)), 0.0);
             vec2 step_ = pixel * exp2(small) * 0.6;
             vec3 sum = textureLod(picture, uv + step_ * vec2(1.0, 0.35), small).rgb;
             sum += textureLod(picture, uv + step_ * vec2(-0.35, 1.0), small).rgb;
@@ -193,14 +223,18 @@ public static partial class Pane
             return sum * 0.25;
         }
 
+        """;
+
+    const string Clear = """
+        uniform float least = 0.0;
+
         vec4 over(vec4 tint, vec2 uv, vec2 pixel, float unit, vec2 out_, float edge) {
             if (tint.a > 0.995) return tint;
             // (On other glass: a white film over it, and what is under that shows through both.)
             if (make.w > 0.5) return tint;
             // The edge bends the picture inward and is a little clearer than the middle.
             float bend = edge * edge * 6.0 / unit;
-            float small = mix(4.4, 2.0, edge) - log2(max(unit, 0.25)) ;
-            vec3 back = behind(uv - out_ * bend * pixel, max(small, 0.0), pixel);
+            vec3 back = behind(uv - out_ * bend * pixel, edge, unit, pixel);
             float grey = dot(back, vec3(0.299, 0.587, 0.114));
             back = clamp(mix(vec3(grey), back, 1.25) * 1.12, 0.0, 1.0);
             grey = dot(back, vec3(0.299, 0.587, 0.114));

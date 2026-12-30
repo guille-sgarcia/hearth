@@ -220,6 +220,7 @@ public partial class PlayScript : Node
         {
             var with = round % 2 == 0 ? 0 : 1;
             _hud.Visible = with == 0;
+            Hearth.Hud.Glass.Haze.Shows(with == 0);
             await Frames(20);
             if (round == 0) drawn.Clear();
             _hud.Cost = (0, 0, 0);
@@ -238,6 +239,7 @@ public partial class PlayScript : Node
         }
         RenderingServer.FramePreDraw -= Drawn;
         _hud.Visible = true;
+        Hearth.Hud.Glass.Haze.Shows(true);
         RenderingServer.ViewportSetMeasureRenderTime(view, false);
         double Each(int with, int what) => sums[with, what] / (4.0 * frames);
         string[] names = ["render CPU ms", "render GPU ms", "draw calls", "whole process ms"];
