@@ -14,4 +14,4 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with: {dotnet-version: '8.0.x'}
-      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~Crime|FullyQualifiedName~SaveDamageTests|FullyQualifiedName~FamilyTests'
+      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~Crime|FullyQualifiedName~SaveDamageTests|FullyQualifiedName~FamilyTests|FullyQualifiedName~NewGamesTests|FullyQualifiedName~SaveTests'

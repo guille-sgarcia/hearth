@@ -26,6 +26,7 @@ public class NewGamesTests
     {
         var plain = Worlds.CreateLane(7);
         Guide.Begin(plain);
+        Crime.Begin(plain);
         Assert.Equal(SaveFormat.SaveWorld(plain, "x"), SaveFormat.SaveWorld(NewGames.Begin(7, null), "x"));
         // Someone from another house, or nobody at all, is not put in.
         var first = plain.Households[0].Id;
