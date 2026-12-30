@@ -753,6 +753,8 @@ public partial class BuildMode
     {
         if (DrawnBy(pieceId).Count == 0) return;
         _settles[pieceId] = (height, 0);
+        if (_session.Model.Furniture.FirstOrDefault(p => p.Id == pieceId) is { } surface)
+            foreach (var item in Catalog.CarriedBy(_session.Model, surface)) _settles[item.Id] = (height, 0);
         ResumeSettles();
     }
 

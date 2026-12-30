@@ -182,17 +182,31 @@ public static class Catalog
     /// How high the top is that a small thing at <paramref name="at"/> stands on, above the story's floor: the table or
     /// desk there, or 0 for the floor itself.
     /// </summary>
-    public static double TopUnder(HouseholdModel model, Vec2 at, double story)
+    public static double TopUnder(HouseholdModel model, Vec2 at, double story) => Support(model, at, story).Height;
+
+    static (FurniturePiece? Piece, double Height) Support(HouseholdModel model, Vec2 at, double story)
     {
+        FurniturePiece? support = null;
         double top = 0;
         foreach (var piece in model.Furniture)
         {
             if (Stories.StoryOf(piece.Story) != story) continue;
             var height = TopOf(piece);
             if (height <= top) continue;
-            if (Edit.InFootprint(at, piece.Position, piece.Rotation, piece.Footprint.Width, piece.Footprint.Depth)) top = height;
+            if (!Edit.InFootprint(at, piece.Position, piece.Rotation, piece.Footprint.Width, piece.Footprint.Depth)) continue;
+            support = piece;
+            top = height;
         }
-        return top;
+        return (support, top);
+    }
+
+    /// <summary>Use the same support as the drawing so that a piece on the floor or another story stays put.</summary>
+    public static IEnumerable<FurniturePiece> CarriedBy(HouseholdModel model, FurniturePiece surface)
+    {
+        if (TopOf(surface) <= 0) yield break;
+        foreach (var item in model.Furniture)
+            if (MountOf(item) == "top" && Support(model, item.Position, Stories.StoryOf(item.Story)).Piece?.Id == surface.Id)
+                yield return item;
     }
 
     /// <summary>"flat", "wall", "top" or null (on the floor).</summary>

@@ -311,8 +311,7 @@ void fragment() {
         AddChild(PlaceYard(model));
     }
 
-    /// <summary>The editor replaces the model on each move. A vase stays at its own
-    /// coordinates when the table moves, but may gain or lose a support there.</summary>
+    /// <summary>Refresh the dragged piece and any small objects it carries, picks up or drops.</summary>
     public void RefreshPiece(HouseholdModel model, string id)
     {
         if (_drawn is { } before)
@@ -321,6 +320,15 @@ void fragment() {
             {
                 if (prop.Id == id || Catalog.MountOf(prop) != "top" || !Pieces.TryGetValue(prop.Id, out var mounted)) continue;
                 var level = Stories.StoryOf(prop.Story);
+                var previous = before.Furniture.FirstOrDefault(p => p.Id == prop.Id);
+                if (previous?.Position != prop.Position || previous.Rotation != prop.Rotation)
+                {
+                    mounted.Rotation = new Vector3(0, (float)prop.Rotation, 0);
+                    mounted.Position = RestOf(mounted, prop.Kind, prop.Catalog, prop.Footprint.Depth, prop.Rotation,
+                        prop.Position.X, prop.Position.Z, (int)level, model);
+                    Rest[prop.Id] = mounted.Position.Y;
+                    continue;
+                }
                 var delta = Catalog.TopUnder(model, prop.Position, level) - Catalog.TopUnder(before, prop.Position, level);
                 if (delta == 0) continue;
                 Rest[prop.Id] += (float)delta;

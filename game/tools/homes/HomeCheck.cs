@@ -152,6 +152,10 @@ public partial class HomeCheck : Node
         var moved = Revise.TryMoveFurniture(home, cabinet.Id, cabinet.Position with { Z = cabinet.Position.Z + 1 });
         Require(moved.Ok, "Sideboard move refused");
         view.RefreshPiece(moved.Value, cabinet.Id);
+        Require(Mathf.IsEqualApprox(start, view.Rest[vase.Id]) &&
+            Mathf.IsEqualApprox(view.Pieces[vase.Id].Position.Z, (float)vase.Position.Z + 1), "Vase did not follow its sideboard");
+        var deleted = Validate.TryRemoveFurniture(moved.Value, cabinet.Id);
+        view.RefreshPiece(deleted.Value, cabinet.Id);
         Require(Mathf.IsEqualApprox(start - view.Rest[vase.Id], .832f), "Vase did not drop to the floor");
         Require(Mathf.IsEqualApprox(view.Pieces[vase.Id].Position.Y, view.Rest[vase.Id]), "Wrong resting height");
         view.RefreshPiece(home, cabinet.Id);

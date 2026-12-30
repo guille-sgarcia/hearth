@@ -77,4 +77,47 @@ public class SupportTests : IDisposable
         }
         Assert.True(errors.Count == 0, string.Join(" | ", errors));
     }
+
+    [Fact]
+    public void DraggingAndTurningTheSurfaceIsOneUndoableEdit()
+    {
+        var home = Sample.CreateHousehold("test", "lane");
+        FurniturePiece Put(string id, double x) => new()
+        {
+            Id = id, Kind = "prop", Catalog = "home/" + id, Position = new(x, 0),
+            Footprint = Catalog.ShelfEntry(id)!.Footprint!,
+        };
+        var table = Put("table-plain", 0);
+        var books = Put("books-stack", -.3);
+        var vase = Put("vase-flowers", .3);
+        home.Furniture.AddRange(new[] { table, books, vase });
+        var session = new BuildingSession("lane", home);
+        var move = Revise.TryMoveFurniture(home, table.Id, new Vec2(2, 3), Math.PI / 2);
+        Assert.True(move.Ok, move.Issues.FirstOrDefault()?.Message);
+        var purse = new PursePort(_ => false, _ => throw new Exception("Unexpected refund"));
+        Assert.True(Hearth.Core.Building.Play.ApplyEdit(session, move, purse).Ok);
+        FurniturePiece Find(string id) => session.Model.Furniture.Single(p => p.Id == id);
+        Assert.Equal(3.3, Find(books.Id).Position.Z, 6);
+        Assert.Equal(2.7, Find(vase.Id).Position.Z, 6);
+        Assert.Equal(Math.PI / 2, Find(vase.Id).Rotation);
+        Assert.True(session.Undo());
+        Assert.False(session.CanUndo());
+        Assert.Equal(books.Position, Find(books.Id).Position);
+        Assert.True(session.Redo());
+        Assert.Equal(3.3, Find(books.Id).Position.Z, 6);
+        var removed = Validate.TryRemoveFurniture(session.Model, table.Id).Value;
+        Assert.Equal(0, Catalog.TopUnder(removed, Find(books.Id).Position, 0));
+        Assert.Equal(Find(books.Id).Position, removed.Furniture.Single(p => p.Id == books.Id).Position);
+        var alone = Revise.TryMoveFurniture(home, vase.Id, new(2, 2)).Value;
+        Assert.Equal(table.Position, alone.Furniture.Single(p => p.Id == table.Id).Position);
+        Assert.Equal(books.Position, alone.Furniture.Single(p => p.Id == books.Id).Position);
+
+        // A clear tabletop can move here alone, but its books would hit another small object.
+        home.Furniture.Add(vase with { Id = "other", Position = new(1.7, 0) });
+        var blocked = Revise.TryMoveFurniture(home, table.Id, new(2, 0));
+        Assert.False(blocked.Ok);
+        Assert.Equal("furniture-overlap", blocked.Issues.First().Code);
+        Assert.Equal(new Vec2(-.3, 0), books.Position);
+        Assert.Equal(new Vec2(0, 0), table.Position);
+    }
 }
