@@ -473,6 +473,8 @@ public static class SocialModel
         var people = Members(world, group);
         // A newcomer can arrive between beats, while the last line is still on screen.
         if (group.Chat?.Topic == "flirt" && people.Any(p => !Grown.Is(p))) group.Chat = null;
+        if (group.Chat is { Topic: "gossip", About: { } subject } chat && group.MemberIds.Contains(subject))
+            chat.Topic = chat.Line = "";
         var seated = people.Where((agent) => PostureOf(agent) == "sit" || PostureOf(agent) == "eat").ToList();
         var basis = seated.Count > 0 ? seated : people;
         if (center == null)

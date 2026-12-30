@@ -565,7 +565,10 @@ public static class Decisions
         }
 
         var picked = PickIntent(world, options);
-        if (played && Rhythm.On(world)) picked = BeforeAnOuting(world, agent, motives, options, picked);
+        // Someone too hungry to accept a chat shouldn't start one either:
+        // the walk home for food can take most of an hour.
+        if ((played || picked.Type == "seek" && motives.Hunger < 16) && Rhythm.On(world))
+            picked = BeforeAnOuting(world, agent, motives, options, picked);
         if (why != null)
         {
             var at = options.FindIndex((option) => ReferenceEquals(option.Intent, picked));
