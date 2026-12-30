@@ -31,6 +31,18 @@ public class DailyTests
     }
 
     [Fact]
+    public void APlainNewsLineStillHasItsIdentityAfterReload()
+    {
+        var (w, p, _) = Morning(19, "mira");
+        p.Memory.Add(new Memory { Day = w.Clock.Day, Minute = w.Clock.Minute,
+            Text = "Nia and Jonah had it out at Maple House.", Id = "news-20/mira", Weight = 30 });
+        var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "news"));
+        var line = copy.Agents.Single(a => a.Id == p.Id).Memory.Last();
+        Assert.False(line.Notable);
+        Assert.Equal("news-20/mira", line.Id);
+    }
+
+    [Fact]
     public void AHungryVisitorCanLeaveTheFrontOfAshHouse()
     {
         var (w, _, _) = Morning(9303, "mira");

@@ -606,7 +606,10 @@ public static class Decisions
         var tend = LaneShop.TendOffer(world, agent);
         if (tend != null) Consider(tend.Value, new Intent { Type = "tend" });
 
-        if (full && agent.SocialCooldown <= 0)
+        // A formerly played resident keeps the compact needs display. It
+        // mustn't prevent them from acting on a specific wish for company.
+        if (agent.SocialCooldown <= 0 && (full || !world.LifeOff &&
+            agent.Life?.Wants.Any(w => w.Kind is "meet_new" or "talk") == true))
         {
             foreach (var other in world.Agents)
             {
