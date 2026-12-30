@@ -83,11 +83,12 @@ public static partial class SocialStories
             "apology_for" or "apologized" => " after an apology",
             "kept_promise" => " after a promise was kept",
             "kind" or "favour" => " after a kindness",
-            "good_talk" => " after talking it through",
+            "good_talk" => " after a good talk",
+            _ when reaction?.Causes.Count > 0 => "",
             _ => " once the hurt had time to fade"
         });
-        else if (story.Length == 0) story = $"{names} are still rivals, but the anger has eased";
-        else if (!explained) story += cause == null ? " as resentment built up" : $". What still stung: {cause.Text}";
+        else if (story.Length == 0) story = $"{names} are still rivals, but things have improved";
+        else if (!explained) story += " as resentment built up";
         if (reaction != null) reaction.Line = story;
         Life.Tell(w, story, new() { a.Id, b.Id }, !peace, kind, peace ? 58 : pair.Feud == "enemies" ? 80 : 70, story, reaction?.ResultId ?? reaction?.EventSource);
     }
@@ -120,11 +121,11 @@ public static partial class SocialStories
         if ((bond.KeptDates ?? 0) < 2) return bond.KeptDates == 1 ? "One more date together first." : "Two dates first.";
         var now = Life.Now(w);
         if (a.Role != "player" && now - (bond.PartnersSince ?? bond.RomanceSince) < Courtship(a) * 1440)
-            return "It's early days. Give it a little longer.";
-        bool Broken(Agent who, Agent other) => who.Memory.Any(m => m.About == other.Id && m.Kind == "broken_promise" &&
+            return "Give it a little longer.";
+        bool Broken(Agent who, Agent other) => who.Memory.Any(m => m.About == other.Id && m.Kind == "broken_promise" && m.Repaired != true &&
             now - (m.Day * 1440 + m.Minute) < 7 * 1440);
         return now - bond.BrokenPromiseAt < 7 * 1440 || Broken(a, b) || Broken(b, a)
-            ? "A broken promise still stings. Give it a week." : null;
+            ? "Give it a week after a broken promise." : null;
     }
 
     // A stable choice for the pair, not a fresh chance on every conversation.

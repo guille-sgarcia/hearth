@@ -97,7 +97,7 @@ public sealed class ActionCard
         var fresh = shown == null;
         shown = c;
         person = c.Kind == "person" ? c.Target[SocialOffers.PERSON_TARGET.Length..] : "";
-        var next = $"{c.Title}|{c.Note}|{string.Join("/", c.Items.Concat(c.Topics))}|{string.Join("/", c.Memories)}|{c.Kin}|{c.Stage}|{c.Feeling}|{string.Join("/", c.Traits)}|{string.Join("/", c.Standing)}|{c.Autonomy}|{c.Doing}";
+        var next = $"{c.Title}|{c.Note}|{string.Join("/", c.Items.Concat(c.Topics))}|{string.Join("/", c.Memories)}|{c.Kin}|{c.Stage}|{c.Feeling}|{string.Join("/", c.Traits)}|{string.Join("/", c.Standing)}|{c.Autonomy}|{c.Doing}|{c.LatestDecision?.At}|{c.LatestDecision?.Kind}|{c.LatestDecision?.Note}";
         if (!fresh && next == key) return;
         key = next;
         if (fresh) { anchor = new((float)c.X, (float)c.Y, (float)c.Z); lost = 0; Freeze(); }
@@ -236,6 +236,7 @@ public sealed class ActionCard
         if (no.Count > 0)
         {
             var line = Add($"Not now  {no.Count}", refused ? "caret-up" : "caret-down", () => { refused = !refused; Draw(); }, Kit.Night);
+            line.Name = "Refusals";
             line.Tip = $"{no[0].Label} · {no[0].Refusal}";
             if (!narrow && !refused && line.Tip.Length <= 26) line.Add(Kit.Words(line.Tip, 18, 560, Kit.Refusal, most: 218));
         }
@@ -274,19 +275,64 @@ public sealed class ActionCard
             var block = Kit.Column(0);
             block.AddChild(header);
             var drawer = Kit.Column(0);
-            foreach (var item in no)
+            var pinned = new List<(Control Section, Control Heading)>();
+            foreach (var choices in no.GroupBy(item => item.Refusal!))
             {
-                var row = new WovenLabel("", Kit.Night) { Name = "AskAgain", Tip = item.Refusal!, High = 54, Pad = 12 };
-                row.Add(Kit.Words($"{item.Label} · {item.Refusal}", 18, 600, Kit.Refusal, most: 352, wrap: true));
-                row.Pressed += () =>
+                var shared = choices.Count() > 1;
+                var options = drawer;
+                if (shared)
                 {
-                    hud.Post(new HudCommand.AskAgain(s.AgentId, c.Target, item.Id, item.Refusal!));
-                    Close();
-                };
-                drawer.AddChild(row);
-                focus ??= row;
+                    // Reserve a row and draw the heading above it. Added last, it
+                    // also shields covered choices from a click while scrolling.
+                    var section = new MarginContainer();
+                    drawer.AddChild(section);
+                    options = Kit.Column(0);
+                    section.AddChild(options);
+                    var reason = new WovenLabel("", Kit.Night) { Pad = 12, High = 54 }.Plain();
+                    reason.Add(Kit.Words(choices.Key, 18, 660, Kit.Refusal, most: 352, wrap: true));
+                    reason.Name = "RefusalReason";
+                    reason.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
+                    reason.MouseFilter = Control.MouseFilterEnum.Stop;
+                    section.AddChild(reason);
+                    var space = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+                    options.AddChild(space);
+                    void Reserve() => space.CustomMinimumSize = new Vector2(0, Math.Max(54, reason.Size.Y));
+                    Reserve();
+                    reason.Resized += Reserve;
+                    pinned.Add((section, reason));
+                }
+                foreach (var item in choices)
+                {
+                    var row = new WovenLabel("", Kit.Night) { Name = "AskAgain", Tip = choices.Key, High = 54, Pad = 12 };
+                    var label = shared ? item.Label : $"{item.Label} · {choices.Key}";
+                    row.Add(Kit.Words(label, 18, 600, shared ? row.Words : Kit.Refusal, most: 352, wrap: true));
+                    row.Pressed += () =>
+                    {
+                        hud.Post(new HudCommand.AskAgain(s.AgentId, c.Target, item.Id, choices.Key));
+                        Close();
+                    };
+                    options.AddChild(row);
+                    focus ??= row;
+                }
             }
-            block.AddChild(no.Count <= 3 ? drawer : Fields.Scroll(drawer, 162));
+            if (no.Count + pinned.Count <= 3) block.AddChild(drawer);
+            else
+            {
+                var scroll = Fields.Scroll(drawer, 162);
+                scroll.Name = "RefusalChoices";
+                block.AddChild(scroll);
+                void Pin(double top)
+                {
+                    foreach (var (section, heading) in pinned)
+                    {
+                        var offset = Math.Clamp((float)top - section.Position.Y, 0, Math.Max(0, section.Size.Y - heading.Size.Y));
+                        heading.Position = new Vector2(0, offset);
+                    }
+                }
+                scroll.GetVScrollBar().ValueChanged += Pin;
+                foreach (var (section, _) in pinned)
+                    ((MarginContainer)section).SortChildren += () => Pin(scroll.ScrollVertical);
+            }
             return block;
         }
         if (fan)
@@ -405,8 +451,21 @@ public sealed class ActionCard
             var line = Kit.Row(7);
             if (signed)
                 line.AddChild(LifePanel.Sign(text.StartsWith('+')));
-            line.AddChild(Kit.Words(signed ? text[1..].TrimStart() : text, 18, 600, Kit.Ink, most: signed ? 292 : 320));
+            line.AddChild(Kit.Words(signed ? text[1..].TrimStart() : text, 18, 600, Kit.Ink, most: signed ? 292 : 320, wrap: true));
             rows.AddChild(line);
+        }
+        // Use captured evidence, including the original teller after a memory fades.
+        if (hud.State is { } state && c.LatestDecision is { } reaction &&
+            (reaction.Causes.Count > 0 || !string.IsNullOrWhiteSpace(reaction.Note)))
+        {
+            var actor = state.DecisionName(reaction.ActorId);
+            var target = state.DecisionName(reaction.TargetId);
+            var facts = reaction.Reasons(state.DecisionName);
+            var detail = Kit.Words(string.Join("\n", facts), 18, 560, Kit.Ink, most: 320, wrap: true);
+            detail.Visible = false;
+            var why = LifePanel.Button(reaction.Title(actor, target), "chats", () => detail.Visible = !detail.Visible);
+            rows.AddChild(why);
+            rows.AddChild(detail);
         }
         if (c.Autonomy.Length > 0)
         {

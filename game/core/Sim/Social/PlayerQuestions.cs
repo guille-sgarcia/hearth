@@ -52,7 +52,7 @@ public static partial class SocialStories
         };
         var voice = Disposition.Of(a).FirstOrDefault()?.Id ?? a.Id;
         var i = (int)(Life.Hash(w, a.Id + voice, kind + me.Id, w.Clock.Day) * choices.Length) % choices.Length;
-        var start = kind == "invite" && home ? "Let's get out for a bit. " : familiar ? $"{Life.First(me)}, " : "";
+        var start = kind == "invite" && home ? "Let's get out for a bit. " : familiar ? $"{Life.First(me)}! " : "";
         return $"{Life.First(a)}: “{start}{choices[i]}”";
     }
 

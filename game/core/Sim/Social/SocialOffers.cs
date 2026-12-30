@@ -14,6 +14,10 @@ public sealed record SocialReply(string Kind, string Line, bool Snub = false, st
 {
     public bool Busy { get; init; }
     public string? Note { get; init; }
+    public string? ReasonKind { get; init; }
+    internal List<BondChange>? ChatHurt { get; init; }
+    internal bool PreviousRefusal { get; init; }
+    internal int? QuietLine { get; init; }
     public bool FromMood { get; init; }
     public bool FromBond { get; init; }
     /// <summary>About the two of them, though no memory explains it (no attraction): asking again today is pointless.</summary>
@@ -85,10 +89,10 @@ public static class SocialOffers
         if (!world.LifeOff && target.Role == "player" && actor.Role != "player" && SocialStories.Commitment(b))
             return SocialReply.Refuse($"{name} wants to decide that in person.");
         if (pose == "sleep") return SocialReply.Refuse($"{name} is asleep.") with { Busy = true };
-        if (pose == "wash") return SocialReply.Refuse($"{name} is not free.") with { Busy = true };
+        if (pose == "wash") return SocialReply.Refuse($"{name} is not free.") with { Busy = true, Note = "They’re washing." };
         if (SocialDay.RefusedYesterdayOffer(world, actor.Id, target.Id, b))
         {
-            if (b is "chat" or "leave" or "join" or "apology") return SocialReply.Refuse($"{name} still wants some space.");
+            if (b is "chat" or "leave" or "join" or "apology") return SocialReply.Refuse($"{name} still wants some space.") with { PreviousRefusal = true, ReasonKind = "time", Note = "They said no yesterday and still want space." };
             return SocialReply.Change("chat", $"{name} remembers yesterday: \"Not that again. A short word.\"");
         }
         if (target.Role == "player" && Steering(world)) return SocialReply.Refuse($"{name} is on the way somewhere.") with { Busy = true };
@@ -97,7 +101,7 @@ public static class SocialOffers
         {
             return b is "walk" or "meal" or "sit"
                 ? SocialReply.Change("chat", $"{name} is worn out: \"Just a short word.\"")
-                : SocialReply.Refuse($"{name} is too tired for that.") with { Busy = true };
+                : SocialReply.Refuse($"{name}: “I can barely keep my eyes open.”") with { Busy = true, ReasonKind = "need" };
         }
         if (pose == "work" && b != "chat" && b != "opening") return SocialReply.Change("chat", $"{name} is at the desk: \"Only a quick word.\"");
         if ((b == "walk" || b == "sit") && pose == "eat") return SocialReply.Change("meal", $"{name} is eating: \"Stay and talk.\"");
@@ -115,14 +119,14 @@ public static class SocialOffers
         {
             return toward.Friendship > 48
                 ? SocialReply.Change("chat", $"{name} would rather keep it light.")
-                : SocialReply.Refuse($"{name} doesn't know you well enough for that.", true) with { FromBond = true };
+                : SocialReply.Refuse($"{name} doesn't know {First(actor)} well enough for that.", true) with { FromBond = true };
         }
         if (b == "confide" && !AtHome(target) && toward.Closeness < 70) return SocialReply.Change("chat", $"{name} glances around: \"Not out here.\"");
         if (b == "fond" && toward.Attraction < 42)
         {
             return toward.Friendship > 36
                 ? SocialReply.Change("joke", $"{name} smiles it off: \"A joke would land better.\"")
-                : SocialReply.Refuse($"{name} lets that pass.", true) with { FromBond = true };
+                : SocialReply.Refuse($"{name} lets that pass.", true) with { FromBond = true, Note = "They don’t feel that attraction." };
         }
         if (b == "argue")
         {
@@ -142,18 +146,25 @@ public static class SocialOffers
                 ? SocialReply.Accept($"{name} hears you out.")
                 : SocialReply.Change("chat", $"{name} shrugs: \"There's nothing to apologize for.\"");
         }
-        if (b == "joke" && target.Traits.Sociability < 0.4 && toward.Friendship < 50) return SocialReply.Refuse($"{name} is not in the mood.", true) with { FromBond = true, Note = "They prefer joking with close friends." };
+        if (b == "joke" && target.Traits.Sociability < 0.4 && toward.Friendship < 50) return SocialReply.Refuse($"{name} is not in the mood.", true) with { FromBond = true, ReasonKind = "trait", Note = $"{name} prefers joking with close friends." };
         if (b is "chat" or "joke" or "meal" or "sit" or "walk" or "kind" && !Willing(world, actor, target))
         {
             if (pose == "walk") return SocialReply.Change("walk", $"{name} doesn't stop, but you can walk along.");
             // (With lives: a near stranger saying "not now" is no snub; from someone who knows you, or holds a grudge, it is.)
-            var snub = world.LifeOff || toward.Familiarity >= 40 || toward.Resentment >= 30;
-            return SocialReply.Refuse(SocialStories.NotNow(world, target, actor), snub) with
+            var snub = world.LifeOff || (target.Life == null || target.Needs.Social < 70) && (toward.Familiarity >= 40 || toward.Resentment >= 30);
+            var hurt = SocialStories.ChatHurt(world, target, actor);
+            int? quiet = hurt == null && target.Needs.Social >= 70 && target.Needs.Energy >= 18 && target.Needs.Hunger >= 16
+                ? SocialStories.QuietLine(world, target, actor, toward) : null;
+            var line = SocialStories.NotNow(world, target, actor, quiet, hurt);
+            return SocialReply.Refuse(line, snub) with
             {
+                ChatHurt = hurt,
+                QuietLine = quiet,
+                ReasonKind = hurt == null && (target.Needs.Energy < 18 || target.Needs.Hunger < 16 || target.Needs.Social >= 70) ? "need" : "bond",
                 FromBond = target.Needs.Social < 70,
                 Busy = target.Needs.Energy < 18 || target.Needs.Hunger < 16,
                 Note = target.Needs.Energy < 18 ? "Too tired to talk." : target.Needs.Hunger < 16 ? "Too hungry to talk." :
-                    target.Needs.Social >= 70 ? "They have had enough company for now." : "They barely know you."
+                    line
             };
         }
         if (b == "meal" && pose != "eat" && mood != "Hungry") return SocialReply.Change("chat", $"{name} isn't eating. \"We can just talk.\"");
@@ -334,6 +345,16 @@ public static class SocialOffers
             BondLedger.Pending(world, pending, target.Id, actor.Id, ("resentment", 14), ("friendship", -10), ("trust", -8), ("closeness", -6));
             BondLedger.Pending(world, pending, actor.Id, target.Id, ("resentment", 6), ("friendship", -6), ("trust", -3));
             BondLedger.PendingAffinity(world, pending, actor.Id, target.Id, -8);
+            if (!world.LifeOff && actor.Life != null && target.Life != null)
+            {
+                // A feud can start before the conversation closes.
+                var first = Life.Remember(world, actor, "argument", $"Had it out with {First(target)}", target.Id, -0.6, 60);
+                var second = Life.Remember(world, target, "argument", $"{First(actor)} picked a fight with me", actor.Id, -0.75, 66);
+                BondLedger.Commit(world, actor.Id, target.Id, first, pending);
+                BondLedger.Commit(world, target.Id, actor.Id, second, pending);
+                BondLedger.LinkAccounts(world, actor, target, first, second);
+                pending.Clear();
+            }
             var place = Layout.ChunkContaining(actor.X, actor.Z)?.Name ?? "the lane";
             SocialModel.SpreadNews(world, new NewsInput
             {
@@ -500,10 +521,21 @@ public static class SocialOffers
         if (reply.Kind == "refuse")
         {
             var refusal = ReactionHistory.Record(world, target, actor, "refuse", reply.FromBond ? -1 : 0, reply.Line, fromMood: reply.FromMood, busy: reply.Busy, triggers: RefusalEvidence.Causes(world, actor, target, offerId, reply));
-            BondLedger.Refusal(world, actor, target, offerId, refusal);
+            if (reply.ChatHurt != null) BondLedger.Attach(world, refusal, reply.ChatHurt, reply.Line);
+            else if (reply.QuietLine == null) BondLedger.Refusal(world, actor, target, offerId, refusal);
             if (offerId == "propose" && reply.Busy) RefusalEvidence.Promise(world, actor, target, refusal);
+            if (reply.QuietLine is int spoken && target.Life != null)
+            {
+                target.Life.LastQuietLine = spoken;
+                if (refusal != null) refusal.QuietLine = spoken;
+            }
             SocialStories.Response(world, actor, target, reply);
-            if (refusal != null && refusal.Basis != "bond" && reply.Note != null) refusal.Note = reply.Note;
+            if (refusal != null && refusal.Causes.Count == 0)
+            {
+                refusal.ReasonKind = reply.ReasonKind ?? (reply.FromMood ? "mood" : reply.FromBond || reply.Personal ? "bond" : "rule");
+                refusal.Note = reply.Note ?? (reply.FromMood && target.Life?.Feeling is { } mood
+                    ? $"{First(target)} felt {mood.Name}." : reply.Line);
+            }
             if (SocialStories.Command(offerId))
             {
                 SocialStories.Refused(world, actor, target, offerId, reply);
@@ -516,6 +548,11 @@ public static class SocialOffers
                 BondLedger.Pending(world, rejected, actor.Id, target.Id, ("friendship", -3), ("resentment", 4), ("familiarity", 1));
                 BondLedger.PendingAffinity(world, rejected, target.Id, actor.Id, -4);
                 SocialDay.RecordOffer(world, actor.Id, target.Id, offerId, "refused");
+                if (!world.LifeOff && target.Life != null)
+                {
+                    var decision = Life.Remember(world, target, "said_no", $"Asked {First(actor)} for space", actor.Id, 0, 32);
+                    world.Society.Marks[^1].MemoryId = decision.Id;
+                }
             }
             else
             {

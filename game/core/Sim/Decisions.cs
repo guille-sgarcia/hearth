@@ -85,6 +85,20 @@ public static class Decisions
 
     static bool MayUse(World world, Agent agent, SimObject obj) => Households.MayEnter(world, agent, obj);
 
+    internal static bool FoodAvailable(World world, Agent agent)
+    {
+        if (agent.Carried?.Kind == "food") return true;
+        var meal = LiveOffers.MealFor(world, agent.HouseholdId);
+        foreach (var obj in world.Objects)
+        {
+            var store = Array.IndexOf(FOOD, obj.Kind) >= 0 && obj.Fixture != "bookcase";
+            if (!store && !(meal != null && !meal.Ate.Contains(agent.Id) &&
+                obj.ChunkId == agent.HomeChunkId && ObjectActions.FixtureOf(obj) == "table")) continue;
+            if (MayUse(world, agent, obj) && Free(world, agent, obj) && !Headway.Avoids(world, agent, obj.Id)) return true;
+        }
+        return false;
+    }
+
     static List<SimObject> Usable(World world, Agent agent, string[] kind) =>
         world.Objects.Where((obj) => Array.IndexOf(kind, obj.Kind) >= 0 && MayUse(world, agent, obj) && Free(world, agent, obj)).ToList();
 

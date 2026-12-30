@@ -202,7 +202,7 @@ public static class Autonomy
             "comfort" => obj != null ? $"Rest · {obj.Label}" : "Rest",
             "seek" => $"Talk to {Life.NameOf(world, intent.PartnerId)}",
             "social" => "Find company",
-            "visit" => $"Visit {Households.HouseholdById(world, intent.HostHouseholdId ?? "")?.Name ?? "a neighbour"}",
+            "visit" => $"Visit {Households.HouseholdById(world, intent.HostHouseholdId ?? "")?.Name ?? "a neighbor"}",
             "event" => "Go out",
             "job" => "Go to work",
             "care" => Care.LabelOf(intent.OfferId ?? ""),
@@ -304,7 +304,7 @@ public static class Autonomy
             if (urge == "Starving" && Rhythm.On(world) && agent.Needs.Energy >= 80 &&
                 agent.Action is { Verb: "sleep", UntilRested: false, Type: "use" or "linger" } sleep)
             {
-                sleep.Remaining = 0;
+                if (Decisions.FoodAvailable(world, agent)) sleep.Remaining = 0;
                 continue;
             }
             var reason = urge ?? (feeling!.Name == "angry" ? "Too angry to talk" : "Needs to be alone");
@@ -319,7 +319,8 @@ public static class Autonomy
                         Actions.StopAction(world, agent);
                     continue;
                 }
-                if (agent.Life.Leaving != null) continue;
+                // A dissolved group has no next beat to release a polite speaker.
+                if (agent.Life.Leaving != null && group != null) continue;
                 if (Polite(agent) && group?.Chat != null)
                 {
                     agent.Life.Leaving = reason;

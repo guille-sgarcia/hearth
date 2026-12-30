@@ -342,7 +342,9 @@ public static class HudCapture
         foreach (var memory in notable)
         {
             var mark = (memory.Slant ?? 0) > 0.05 ? "+" : (memory.Slant ?? 0) < -0.05 ? "−" : "·";
-            lines.Add($"{mark} {memory.Text}");
+            var source = memory.Heard is { } teller && !memory.Text.Contains(Life.NameOf(world, teller), StringComparison.Ordinal)
+                ? $"{Life.NameOf(world, teller)} told me · " : "";
+            lines.Add($"{mark} {source}{memory.Text}");
         }
         return lines;
     }
@@ -619,6 +621,8 @@ public static class HudCapture
             return new HudCard(target, "person", menu.Name, menu.Note, menu.Offers.Select((o) => Item(o.Id, o.Label)).ToList(),
                 person.X, y, person.Z, 0, 0, 0)
             {
+                LatestDecision = ReactionHistory.Recent(world, person.Id).FirstOrDefault(r =>
+                    r.Kind is "away" or "refuse" or "door" or "argue" or "feud" or "breakup" or "rift" or "second_chance" or "reconcile" or "peace" or "triangle" or "jealous"),
                 Kin = Relationship(world, player, person),
                 Stage = Life.PairLabel(world, player.Id, person.Id),
                 Feeling = person.Life?.Feeling?.Name ?? "",
