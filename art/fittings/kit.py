@@ -55,6 +55,7 @@ class Piece:
         self.pivots = {name: (0,0,0)}
         self.materials = {}
         self.base_colors = {}
+        self.atlases = {}
         self.group = self.groups[name]
 
     def material(self, name, roughness, metal=0, opacity=1, relief=None, base=None):
@@ -184,6 +185,12 @@ class Piece:
                 textures[paint] = index
                 g['images'].append(dict(bufferView=view(tile(paint)),mimeType='image/png',name=paint))
                 g['textures'].append(dict(source=index))
+                mat['pbrMetallicRoughness']['baseColorTexture'] = dict(index=index)
+            if name in self.atlases:
+                index = len(textures)
+                textures[name] = index
+                g.setdefault('images', []).append(dict(bufferView=view(self.atlases[name]),mimeType='image/png',name=name))
+                g.setdefault('textures', []).append(dict(source=index))
                 mat['pbrMetallicRoughness']['baseColorTexture'] = dict(index=index)
             g['materials'].append(mat)
         def orient(p):
