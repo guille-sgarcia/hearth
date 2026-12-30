@@ -146,12 +146,19 @@ public static class Headway
         agent.ThinkAt = Life.Now(world);
     }
 
-    static void Avoid(World world, Agent agent, Followup next, string key)
+    internal static void BusyApproach(World world, Agent agent, Followup next)
+    {
+        if (agent.Life == null || next.ObjectId == null) return;
+        Avoid(world, agent, next, next.ObjectId, AVOID_SHORT);
+        agent.ThinkAt = Life.Now(world);
+    }
+
+    static void Avoid(World world, Agent agent, Followup next, string key, double? minutes = null)
     {
         var now = Life.Now(world);
         var avoid = agent.Life!.Avoid ??= new Dictionary<string, double>();
         foreach (var old in avoid.Where((row) => row.Value <= now).Select((row) => row.Key).ToList()) avoid.Remove(old);
-        avoid[key] = now + (next.ObjectId != null || next.HostHouseholdId != null || next.Type == "idle" ? AVOID : AVOID_SHORT);
+        avoid[key] = now + (minutes ?? (next.ObjectId != null || next.HostHouseholdId != null || next.Type == "idle" ? AVOID : AVOID_SHORT));
         agent.Life.Walk = null;
         // (What is listed there would only send them off again.)
         agent.Queue?.RemoveAll((item) => item.ObjectId == key);

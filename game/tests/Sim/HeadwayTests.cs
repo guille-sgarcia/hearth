@@ -39,6 +39,48 @@ public class HeadwayTests : IDisposable
         return (world, who, world.Objects.First((o) => o.ChunkId == who.HomeChunkId && ObjectActions.FixtureOf(o) == "sink"));
     }
 
+    [Fact]
+    public void LastStepCanTurnAroundTheGrill()
+    {
+        var (world, who, _) = Lane();
+        (who.X, who.Z) = (13.950, 2.481);
+        var grill = world.Objects.Single(o => o.Id == "ash-grill");
+        grill.OccupantId = who.Id;
+        Channels.Place(Channels.EnsureChannels(who), new Hearth.Core.Sim.Action
+        {
+            Type = "go", Waypoints = new() { new(grill.UseX, grill.UseZ) },
+            Next = new() { Type = "use", ObjectId = grill.Id, Verb = "work", Clip = "cook", Hold = 8 }
+        });
+        Channels.Mirror(who);
+        for (int i = 0; i < 18 && who.Action?.Type == "go"; i++) Actions.ProgressAction(world, who, .3, .45);
+        Assert.Equal("cook", who.Action?.Clip);
+    }
+
+    [Fact]
+    public void ABlockedDeskIsReleasedWithoutMovingTheSleeper()
+    {
+        var (world, who, _) = Lane();
+        (who.X, who.Z) = (13.963, 6.6);
+        var other = world.Agents.Single(a => a.Role == "player");
+        (other.X, other.Z) = (13.55, 6.35);
+        Channels.Place(Channels.EnsureChannels(other), new Hearth.Core.Sim.Action
+            { Type = "use", ObjectId = "ash-bed", Verb = "sleep", Clip = "sleep", Remaining = 120 });
+        Channels.Mirror(other);
+        var desk = world.Objects.Single(o => o.Id == "ash-desk");
+        desk.OccupantId = who.Id;
+        Channels.Place(Channels.EnsureChannels(who), new Hearth.Core.Sim.Action
+        {
+            Type = "go", Waypoints = new() { new(13.827, 5.935), new(desk.UseX, desk.UseZ) },
+            Next = new() { Type = "use", ObjectId = desk.Id, Verb = "work", Clip = "work" }
+        });
+        Channels.Mirror(who);
+        for (int i = 0; i < 7 && who.Action?.Type == "go"; i++) Actions.ProgressAction(world, who, .3, .45);
+        Assert.Null(desk.OccupantId);
+        Assert.True(Headway.Avoids(world, who, desk.Id));
+        Assert.Equal((13.55, 6.35), (other.X, other.Z));
+        Assert.Equal("sleep", other.Action?.Verb);
+    }
+
     static Intent To(SimObject obj) => Intent.Use("wash", obj.Id);
 
     /// <summary>One sim minute after another of being sent to the same place, by a new route each time it was given up.</summary>

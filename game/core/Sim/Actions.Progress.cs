@@ -233,6 +233,32 @@ public static partial class Actions
         }
     }
 
+    // Two nearby points can share a grid cell on opposite sides of a
+    // furniture corner. Try a short, walkable bend instead of asking the
+    // grid for the same straight last leg. Normal movement still takes it.
+    static bool RoundCorner(World world, Agent agent, Action action, Waypoint goal)
+    {
+        var story = StoryOf(agent);
+        if ((goal.Story ?? story) != story || !GapFits(goal.X, goal.Z, story)) return false;
+        for (var ring = 1; ring <= 3; ring++)
+        {
+            for (var k = 0; k < 16; k++)
+            {
+                var angle = k * Math.PI / 8;
+                var x = agent.X + .4 * ring * JsTrig.Cos(angle);
+                var z = agent.Z + .4 * ring * JsTrig.Sin(angle);
+                if (!GapFits(x, z, story) || HitsBody(world, agent, x, z) ||
+                    !SegmentClear(agent.X, agent.Z, x, z, story, Grid.PINCH_RADIUS) ||
+                    !SegmentClear(x, z, goal.X, goal.Z, story, Grid.PINCH_RADIUS)) continue;
+                action.Waypoints!.Insert(0, new Waypoint(x, z, story));
+                action.Replans = (action.Replans ?? 0) + 1;
+                action.Stuck = 0;
+                return true;
+            }
+        }
+        return false;
+    }
+
     static bool ReplanAround(World world, Agent agent, Action action)
     {
         var story = StoryOf(agent);
@@ -881,6 +907,22 @@ public static partial class Actions
                 StartFollowup(world, agent, action.Next, action);
                 return;
             }
+        }
+        if (Rhythm.On(world) && action.Next.Type == "use" && !closer && action.Idle >= 2 / Time.DEFAULT_TIMESCALE)
+        {
+            var blocked = world.Agents.FirstOrDefault(other => other != agent && StoryOf(other) == StoryOf(agent) &&
+                PostureOf(other)?.Type is "use" or "shift" &&
+                JsMath.Hypot(other.X - agent.X, other.Z - agent.Z) < Bodies.BodyClearance(agent.Appearance, other.Appearance) + 0.2);
+            if (blocked != null)
+            {
+                // Someone using a bed or chair cannot step aside. Release
+                // the reservation and let this walker choose again.
+                if (agent.Role != "player" || Autonomy.PlayingSelf(agent)) Headway.BusyApproach(world, agent, action.Next);
+                GiveUp(world, agent, action, blocked);
+                return;
+            }
+            if (!occupied && waypoints.Count == 1 && remains < 1.5 && (action.Replans ?? 0) < MAX_REPLANS &&
+                RoundCorner(world, agent, action, target)) return;
         }
         if (occupied && action.Waypoints!.Count == 1 && action.Next.Type == "use")
         {
