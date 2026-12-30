@@ -1,0 +1,38 @@
+# The resting HUD with the awkward ones: a child and a long name, two people close, someone at the picture's edge, an evening and snow.
+# godot --path game -- --script=game/scripts/hud-edges.txt --new --hour=17 --max-people=8 --faces=mira,soren,jonah --snow=0.9 --passers=off
+given couple mira soren
+given child mira soren 8 wilhelmina-rosalind girl
+given still mira
+given still jonah
+given at mira 24,2.6
+given at jonah 24.8,2.6
+see 24.4,2.6,0.6,0.35,5
+wait 90
+hover person jonah
+wait 40
+shot edge-1-close.png
+see 27.4,2.6,0.6,0.35,5
+wait 90
+hover person jonah
+wait 40
+shot edge-2-side.png
+see 21.6,2.6,0.6,0.35,5
+wait 90
+hover person jonah
+wait 40
+shot edge-3-side.png
+given at mira 10.6,5.4
+given at jonah 9.6,5.0
+see person mira
+wait 90
+hover person jonah
+wait 40
+shot edge-4-home.png
+click hud People
+wait 120
+shot edge-5-people.png
+key Escape
+given hour 21
+see 24,3,0.6,0.6,14
+wait 90
+shot edge-6-night.png
