@@ -108,6 +108,12 @@ public partial class Bench
             PictureSettings.SetScale(view, .6f);
             view.Msaa3D = Viewport.Msaa.Disabled;
             view.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Fxaa;
+            RenderingServer.EnvironmentSetSdfgiRayCount(LaneLights.Trial switch
+            {
+                "guard4" => RenderingServer.EnvironmentSdfgiRayCount.Count4,
+                "guard8" => RenderingServer.EnvironmentSdfgiRayCount.Count8,
+                _ => RenderingServer.EnvironmentSdfgiRayCount.Count16,
+            });
             _game.Air.Moon.ShadowEnabled = LaneLights.Trial != "moon";
             _game.Air.Moon.DirectionalShadowMaxDistance = LaneLights.Trial.Contains("single") ? 24f : 40f;
         }
