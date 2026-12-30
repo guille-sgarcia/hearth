@@ -152,9 +152,9 @@ public partial class GameHud : CanvasLayer
         life = new LifePanel(this);
         over.AddChild(life.Root);
         card = new ActionCard(this);
-        over.AddChild(queuePlace);
+        frame.AddChild(queuePlace);
         queuePlace.AddChild(card.Queue);
-        over.AddChild(card.Root);
+        frame.AddChild(card.Root);
         menus = new HouseholdMenus(this);
         over.AddChild(menus.People);
         over.AddChild(menus.Homes);
@@ -310,8 +310,8 @@ public partial class GameHud : CanvasLayer
         work.Layout(room, RightShelf);
         // Beside the needs; where there is no room between the corners, over the guide line. More than a row of it folds that line.
         float from = who.Position.X + who.Size.X + 14, to = town.Position.X - 14;
-        if (to - from > 190) card.Layout(from * by, to * by, (size.Y - 28) * by);
-        else card.Layout(34 * by, (aside.Showing ? aside.Position.X - 14 : size.X - 34) * by, (guide.Position.Y - 12) * by);
+        if (to - from > 190) card.Layout(from, to, size.Y - 28);
+        else card.Layout(34, aside.Showing ? aside.Position.X - 14 : size.X - 34, guide.Position.Y - 12);
         guide.Crowded = guide.Position.X + guide.Full + 40 > town.Position.X || to - from > 190 && card.Rows > 1;
         StepAside();
     }
@@ -354,6 +354,12 @@ public partial class GameHud : CanvasLayer
         var there = new Rect2(at.Position * by, at.Size * by);
         foreach (var r in Standing()) if (r.Intersects(there)) return true;
         return queuePlace.Visible && card.Rows > 0 && card.Queue.GetGlobalRect().Intersects(at);
+    }
+
+    internal void PersonShade(Rect2? hole)
+    {
+        if (hole is { } r) shade.Dim(.34f, r);
+        else shade.Dim(0);
     }
 
     internal bool CardOpen => card.Root.Visible;
@@ -501,7 +507,7 @@ public partial class GameHud : CanvasLayer
         Nav.See(e);
         if ((e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B }) && popups.AnyOpen())
         {
-            ClosePopups();
+            if (!card.Back()) ClosePopups();
             GetViewport().SetInputAsHandled();
             return;
         }

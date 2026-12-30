@@ -72,6 +72,7 @@ public sealed record HudQueueItem(string Kind, string AgentId, int Index, string
 {
     /// <summary>A waiting use that can move up one place on the list.</summary>
     public bool Raisable { get; init; }
+    public double Remaining { get; init; }
 }
 
 /// <summary>
