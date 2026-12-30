@@ -135,7 +135,7 @@ public static class RoomShelf
         Item("study/abacus", "Abacus", 3, 0.4, 0.4, null, "top"),
         Item("study/book-stack", "Book stack", 3, 0.4, 0.4, null, "top"),
         Item("study/bookends", "Bookends", 3, 0.4, 0.4, null, "top"),
-        Item("study/bookshelf", "Bookshelf", 8, 0.98, 0.4, "bookcase", null),
+        Item("study/bookshelf", "Bookshelf", 8, 0.98, 0.4, "bookcase", null) with { Swatches = "wood+paint" },
         Item("study/computer", "Computer", 3, 0.4, 0.46, null, "top"),
         Item("study/desk-clock", "Desk clock", 3, 0.4, 0.4, null, "top"),
         Item("study/desk-fan", "Desk fan", 3, 0.4, 0.4, null, "top"),
