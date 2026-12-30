@@ -77,6 +77,7 @@ public static class Topics
         TownEvent? best = null;
         foreach (var item in world.Town.Events)
         {
+            if (Happenings.Private(item)) continue;
             if (item.State == "on") return item;
             if (item.State == "planned" && item.Day == world.Clock.Day && item.Start > world.Clock.Minute && (best == null || item.Start < best.Start)) best = item;
         }
@@ -90,9 +91,10 @@ public static class Topics
         double strongest = 7;
         foreach (var memory in speaker.Memory)
         {
-            if (memory.Kind == null || memory.About == null || memory.Id == null) continue;
+            if (memory.Repaired == true || memory.Kind == null || memory.About == null || memory.Id == null) continue;
             if (memory.About == speaker.Id || present.Contains(memory.About)) continue;
             if (memory.Kind is "want" or "news" or "birthday") continue;
+            if (SocialStories.PrivateMemory(memory)) continue;
             if (present.Any((id) => id != speaker.Id && Reactions.In(memory, id))) continue;
             if (!world.Agents.Any((a) => a.Id == memory.About)) continue;
             if (Family.On(world) && Family.Private(world, speaker, memory, present)) continue;
@@ -169,7 +171,8 @@ public static class Topics
 
         var romance = Life.RomanceOf(world, speaker.Id, listener.Id);
         var fits = LifeStages.RomanceFits(world, speaker, listener) && !Life.Taken(world, speaker.Id, listener.Id);
-        if (fits && (mine.Attraction >= 34 || romance is "flirting" or "dating" or "partners" or "living"))
+        if (fits && (mine.Attraction >= 34 || romance is "flirting" or "dating" or "partners" or "living") &&
+            !world.Agents.Any(a => present.Contains(a.Id) && !Grown.Is(a)))
             list.Add(new("flirt", "Flirt", Math.Max(0.5, (mine.Attraction - 30) * 0.12) + (feeling == "flirty" ? 4 : 0) + (romance.Length > 0 && romance != "ex" ? 2 : 0)));
 
         if (mine.Trust >= 38 || stage >= 3)

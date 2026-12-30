@@ -38,16 +38,9 @@ public static partial class Situations
                 Mood(v, v.Me, $"{v.O} knows who can be trusted", 6, "happy", 24);
                 return $"{v.O} has heard that {v.M} was asked, and said nothing. {v.O} trusts {v.M} more for it";
             }),
-            A("nod", (v) => $"Tell {v.T}", "It brings you closer, until it gets back", (v) => 0.15 + Soc(v) * 0.45 + Fond(v, v.Third) * 0.25 - Fond(v, v.Other) * 0.4, (v) =>
+            A("nod", (v) => $"Tell {v.T}", "It brings you closer, until it gets back", (v) => 0.15 + Soc(v) * 0.45 + Fond(v, v.Third) * 0.25 - Fond(v, v.Other) * 0.4, (v) => $"{v.M} is going to tell {v.T} what {v.O} said").Goes("tell").Then(2, 5, (v) =>
             {
-                Both(v, v.Me, v.Third!, ("closeness", 10), ("friendship", 7));
-                Company(v.Me, 14);
-                Life.Remember(v.World, v.Third!, "heard", $"{v.M} let me in on something of {v.O}'s", v.Other!.Id, -0.15, 40);
-                return $"{v.M} told {v.T} what {v.O} had said in confidence";
-            }).Then(2, 5, (v) =>
-            {
-                Feel(v, v.Other!, v.Me, ("trust", -26), ("friendship", -12), ("resentment", 20));
-                Recall(v, v.Other!, "let_down", $"{v.M} told {v.T} what I said in confidence", v.Me, -0.8, 72);
+                if (!SocialStories.FoundOut(v.World, v.Me, v.Third!, v.Other!)) return $"{v.O} never found out that {v.M} told {v.T} the secret";
                 Mood(v, v.Other!, "My secret was told", -8, "angry", 30);
                 Recall(v, v.Me, "story", $"{v.O} knows it was me who told", v.Other, -0.5, 52);
                 return $"{v.O} has found out that {v.M} told {v.T} the secret, and is angry";
@@ -63,7 +56,13 @@ public static partial class Situations
             // (What was said was said: it slipping their mind, with so much else to remember, does not take it back.)
             Still = (_) => true,
             Past = (v) => $"Nobody is asking {v.M} about {v.O}'s secret any more",
-            Errands = new[] { D("warn", (v) => To(v.Me, v.Other!, $"Gone to warn {v.O}", 12, "confide"), (v) =>
+            Errands = new[] { D("tell", (v) => To(v.Me, v.Third!, $"To tell {v.T} a secret", 12, "confide"), (v) =>
+            {
+                Both(v, v.Me, v.Third!, ("closeness", 10), ("friendship", 7));
+                Company(v.Me, 14);
+                SocialStories.Leak(v.World, v.Me, v.Third!, v.Other!);
+                return $"{v.M} told {v.T} what {v.O} had said in confidence";
+            }, (v) => $"{v.M} did not get to tell {v.T}, and the secret is still safe"), D("warn", (v) => To(v.Me, v.Other!, $"Gone to warn {v.O}", 12, "confide"), (v) =>
             {
                 Feel(v, v.Other!, v.Me, ("trust", 8), ("respect", 6));
                 Mood(v, v.Other!, "Somebody is asking", -4, "tense", 24);
@@ -116,7 +115,7 @@ public static partial class Situations
                 Company(v.Other!, 26); Company(v.Me, 16);
                 Both(v, v.Me, v.Other!, ("closeness", 8), ("friendship", 7), ("familiarity", 8));
                 return $"{v.M} spent the evening with {v.O}, and both of them enjoyed it";
-            }, (v) => $"{v.M} and {v.O} did not meet that evening after all") },
+            }, (v) => $"{v.M} and {v.O} did not meet that evening after all") with { Anyway = true } },
         },
 
         new("peacemaker", "Two friends who have fallen out", 5, (v) =>
@@ -516,7 +515,7 @@ public static partial class Situations
                 Both(v, v.Me, v.Other!, ("familiarity", 18), ("friendship", 10), ("trust", 6));
                 Company(v.Me, 14); Company(v.Other!, 18);
                 return $"{v.M} took {v.O} a loaf of bread, and they got to know each other";
-            }, (v) => $"{v.M} never got to {v.O} with the loaf") },
+            }, (v) => $"{v.M} never got to {v.O} with the loaf") with { Anyway = true } },
         },
 
         new("mend_theirs", "Something broken next door", 0.5, (v) =>

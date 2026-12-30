@@ -188,6 +188,9 @@ public static class Moods
             if (memory.Kind == null) continue;
             var value = (memory.Slant ?? 0) * (memory.Weight ?? 0) * 0.2 * (memory.Heard != null ? 0.5 : 1);
             if (!(Math.Abs(value) >= 2)) continue;
+            if (memory.Repaired == true || memory.Kind == "feud") continue;
+            // Remorse can affect the speaker’s mood without being a grievance against the listener.
+            if (SocialStories.Unattributed(memory) || SocialStories.OwnAct(memory) && !SocialStories.Stories[memory.Kind].Remorse) continue;
             // (Math.Round to one place, spelled out.)
             values[i] = Math.Round(Math.Max(-14, Math.Min(14, value)) * 10) / 10;
             any = true;

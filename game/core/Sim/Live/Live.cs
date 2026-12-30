@@ -14,8 +14,10 @@ public static class Live
     {
         Chatter.Tick(world);
         SocialStories.Meetings(world);
+        SocialStories.RelationshipsTick(world);
         SocialStories.Questions(world);
         Reactions.Tick(world);
+        Moments.Tick(world);
         Stamina(world);
         Autonomy.Interrupts(world);
         Hunger.Tick(world);
@@ -149,6 +151,9 @@ public static class Live
     /// </summary>
     public static string? Held(World world, Agent agent)
     {
+        if ((TouchPause.Active(agent) || WeddingReception.WithPartner(world, agent)) && !Care.InArms(world, agent))
+            return null;
+        if (agent.Channels?.Hands is { Verb: "eat", From.Kind: "food" }) return "plate";
         var action = agent.Action;
         if (action?.Type == "use")
         {

@@ -40,8 +40,10 @@ public static class SimLoop
             previous.IdleSince = null;
         }
         if (played ? !Autonomy.Ready(world, agent) : agent.Role != "resident") return;
+        if (Moments.Speaking(world, agent)) return;
         var (running, only) = Channels.Running(agent);
-        var stroll = running == 1 && only!.Type == "go" && only.Next!.Type == "idle" ? only : null;
+        var stroll = running == 1 && only!.Type == "go" && only.Next!.Type == "idle" &&
+            (only.Next.Label != "Go here" || !Rhythm.On(world)) ? only : null;
         var due = NowMinutes(world) >= agent.ThinkAt;
         var pulledAt = PULLED_AT.GetValue(world, _ => new Dictionary<string, double>());
         var last = pulledAt.TryGetValue(agent.Id, out var at) ? at : double.NegativeInfinity;
@@ -125,6 +127,7 @@ public static class SimLoop
         Goals.MaintainGoals(world);
         Households.EndVisits(world);
         Restock(world, before);
+        if ((int)(before / 10) != (int)(NowMinutes(world) / 10)) Stranded.Check(world);
         Town.Tick(world, simMinutes, before, newDay);
         SocialModel.MarkSpeaking(world);
         Agent? player = null;
@@ -139,8 +142,12 @@ public static class SimLoop
         {
             if (agent.SocialCooldown > 0) agent.SocialCooldown = Math.Max(0, agent.SocialCooldown - simMinutes);
             var seen = Away.InCameraRange(world, agent);
+            if (agent.Role == "player") Actions.NoteLateOrder(world, agent, simMinutes);
             MaybeDecide(world, agent);
-            var step = agent.Role == "player" && !Autonomy.PlayingSelf(agent) ? realSeconds : residentMotion;
+            // A booked commute follows the timetable, including a manual
+            // Follow order. Direct steering still runs in real time.
+            var step = agent.Role == "player" && !Autonomy.PlayingSelf(agent) &&
+                !(Rhythm.On(world) && Commute.WorkTrip(agent.Action)) ? realSeconds : residentMotion;
             if (seen)
             {
                 // (With nothing in hand, what is listed still has to be looked at: a bed that was taken when they came to it,

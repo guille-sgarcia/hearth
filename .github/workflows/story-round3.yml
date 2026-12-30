@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         lane: [fresh, own, classic, house]
-        seed: [201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212]
+        seed: [221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -36,7 +36,7 @@ jobs:
   pace:
     strategy:
       fail-fast: false
-      matrix: { seeds: [501-502, 503-504, 505-506, 507-508, 509-510, 511-512] }
+      matrix: { seeds: [521-522, 523-524, 525-526, 527-528, 529-530, 531-532] }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -48,14 +48,14 @@ jobs:
   speed:
     strategy:
       fail-fast: false
-      matrix: { seeds: ["900,931,932,933,934", "900,935,936,937,938", "900,939,940,941,942"] }
+      matrix: { seeds: ["900,951,952,953,954", "900,955,956,957,958", "900,959,960,961,962"] }
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with: { path: story }
       - uses: actions/checkout@v4
-        with: { path: base, ref: 771f1aa28773860c2e2e0a3dfaad799f3c328717 }
+        with: { path: base, ref: 692061bc870f63254fc92847653d4e462f4b7441 }
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: "8.0.x" }
       - run: |

@@ -26,8 +26,6 @@ public sealed partial class GameMenus : Node, IMenuHost
         public required PlayBuild Build { get; init; }
         public required PlayInput Input { get; init; }
         public required OrbitCamera Camera { get; init; }
-        /// <summary>The neighbourhood board, once there is one.</summary>
-        public required Func<CanvasLayer?> Board { get; init; }
         /// <summary>Look at a place; null follows the played person.</summary>
         public required Action<Vector3?> Look { get; init; }
         public required Action<PictureSettings> Picture { get; init; }
@@ -141,14 +139,14 @@ public sealed partial class GameMenus : Node, IMenuHost
         clock.Restart();
     }
 
-    /// <summary>Play's input, HUD and board stop and hide while a menu is up.</summary>
+    /// <summary>Play's input, HUD stop and hide while a menu is up.</summary>
     void Rest(bool rest)
     {
         if (rest == resting.Count > 0) return;
         on.Hud.Muted = rest;
         if (rest)
         {
-            foreach (var node in new Node?[] { on.Input, on.Hud, on.Board(), on.Build })
+            foreach (var node in new Node?[] { on.Input, on.Hud, on.Build })
             {
                 if (node == null) continue;
                 resting.Add((node, node.ProcessMode, node is not CanvasLayer layer || layer.Visible));

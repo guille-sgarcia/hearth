@@ -38,7 +38,7 @@ uniform vec3 pal_accent = vec3(0.8);
 varying vec3 rest;
 varying vec3 ink;
 varying float nap;
-" + ShaderParts.Noise + ShaderParts.Relief + ShaderParts.Gloss + @"
+" + ShaderParts.Noise + ShaderParts.Relief + ShaderParts.Gloss + Fabric.Uniforms + @"
 void vertex() {
 	rest = CUSTOM0.xyz;
 	ink = CUSTOM1.xyz;
@@ -54,14 +54,30 @@ void fragment() {
 	float layer = leather ? 3.0 : float(weave), size = leather ? 50.0 : tile;
 	// (A little softer than the sharpest the screen holds: threads two pixels wide beat against the pixels in rings.)
 	const float soften = 0.8;
-	vec4 sx = texture(weave_map, vec3(rest.zy * size, layer), soften), sy = texture(weave_map, vec3(rest.xz * size, layer), soften), sz = texture(weave_map, vec3(rest.xy * size, layer), soften);
-	vec4 thread = sx * side.x + sy * side.y + sz * side.z;
-	vec3 slope = vec3(0.0, sx.g - 0.5, sx.r - 0.5) * side.x + vec3(sy.r - 0.5, 0.0, sy.g - 0.5) * side.y + vec3(sz.rg - 0.5, 0.0) * side.z;
-	slope *= 2.0 * relief;
-	// Rumples: broad ones, and creases that run across the body where cloth gathers.
-	vec4 soft = hearth_rise(rest * vec3(17.0, 26.0, 17.0)), crease = hearth_rise(rest * vec3(38.0, 74.0, 38.0) + 5.0);
-	if (!band) slope += (soft.xyz * vec3(0.7, 1.0, 0.7) + crease.xyz * vec3(0.35, 0.7, 0.35)) * rumple;
-	float worn = (soft.w - 0.5) * 0.6 + (crease.w - 0.5) * 0.4;
+	// Once several threads share a pixel, their mean is the last mip.
+	// Keep the larger printed shapes and folds at every distance.
+	float detail = " + (PlayLook.On ? "1.0 - smoothstep(0.002, 0.0045, min(length(rx), length(ry)))" : "1.0") + @";
+	vec4 thread = vec4(0.0);
+	vec3 slope = vec3(0.0);
+	float worn = 0.0;
+	if (detail > 0.0) {
+" + (PlayLook.On ? @"
+		float freq = size * exp2(soften);
+		vec4 sx = textureGrad(weave_map, vec3(rest.zy * size, layer), rx.zy * freq, ry.zy * freq);
+		vec4 sy = textureGrad(weave_map, vec3(rest.xz * size, layer), rx.xz * freq, ry.xz * freq);
+		vec4 sz = textureGrad(weave_map, vec3(rest.xy * size, layer), rx.xy * freq, ry.xy * freq);
+" : @"
+		vec4 sx = texture(weave_map, vec3(rest.zy * size, layer), soften), sy = texture(weave_map, vec3(rest.xz * size, layer), soften), sz = texture(weave_map, vec3(rest.xy * size, layer), soften);
+") + @"
+		thread = sx * side.x + sy * side.y + sz * side.z;
+		slope = vec3(0.0, sx.g - 0.5, sx.r - 0.5) * side.x + vec3(sy.r - 0.5, 0.0, sy.g - 0.5) * side.y + vec3(sz.rg - 0.5, 0.0) * side.z;
+		slope *= 2.0 * relief;
+		vec4 soft = hearth_rise(rest * vec3(17.0, 26.0, 17.0)), crease = hearth_rise(rest * vec3(38.0, 74.0, 38.0) + 5.0);
+		if (!band) slope += (soft.xyz * vec3(0.7, 1.0, 0.7) + crease.xyz * vec3(0.35, 0.7, 0.35)) * rumple;
+		slope *= detail;
+		worn = ((soft.w - 0.5) * 0.6 + (crease.w - 0.5) * 0.4) * detail;
+	}
+	if (detail < 1.0) thread = mix(textureLod(weave_map, vec3(0.0, 0.0, layer), 8.0), thread, detail);
 	vec3 c = paint;
 	float rough = roughness_base;
 	nap = fuzz;
@@ -96,6 +112,7 @@ void fragment() {
 			c = mix(c, yarn, max(hem_stitch, side_stitch * step(0.01, cross_threads)) * clear_ * 0.85);
 		}
 	}
+" + Fabric.Pattern + @"
 	ALBEDO = clamp(c, 0.0, 1.0);
 	NORMAL = hearth_bend(NORMAL, slope, px, py, rx, ry);
 	ROUGHNESS = rough;
@@ -105,6 +122,7 @@ void fragment() {
 }
 void light() {
 	float ndl = dot(NORMAL, LIGHT), ndv = clamp(dot(NORMAL, VIEW), 0.001, 1.0), lambert = max(ndl, 0.0);
+" + PlayLight.Edge + @"
 	float soft = 0.3 * nap, wrapped = clamp((ndl + soft) / (1.0 + soft), 0.0, 1.0);
 	vec3 light = ATTENUATION * LIGHT_COLOR;
 	DIFFUSE_LIGHT += mix(lambert, wrapped, step(0.01, nap)) * light / PI;

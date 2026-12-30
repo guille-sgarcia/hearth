@@ -15,9 +15,10 @@ public sealed record StoryView(World World, Situation Def, Agent Me, Agent? Othe
     /// <summary>How the first of it went (<see cref="StoryLater.Well"/>), once a result is being told.</summary>
     public bool? Well { get; init; }
 
-    public string M => Life.First(Me);
-    public string O => Other != null ? Life.First(Other) : "someone";
-    public string T => Third != null ? Life.First(Third) : "someone";
+    // (By their first name, or the whole of it where two on the lane share the first.)
+    public string M => SocialStories.StoryName(World, Me);
+    public string O => Other != null ? SocialStories.StoryName(World, Other) : "someone";
+    public string T => Third != null ? SocialStories.StoryName(World, Third) : "someone";
 }
 
 /// <summary>Who and what a situation has found to be about.</summary>

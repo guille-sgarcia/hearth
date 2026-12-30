@@ -67,7 +67,23 @@ public static class Occupy
     /// <summary>Treads in the straight and return kits. The walker uses the same count the mesh draws.</summary>
     public const double FLIGHT_TREADS = 8;
 
-    private static WalkField field = new();
+    static WalkField published = new();
+    [ThreadStatic] static WalkField? preview;
+    static WalkField field => preview ?? published;
+
+    // Build checks and the moving van try layouts that must never appear in
+    // the renderer, another thread's routes, or the next simulation step.
+    internal static T Preview<T>(HouseholdModel model, Func<T> inspect)
+    {
+        var previous = preview;
+        var next = FieldFromModel(model);
+        next = next with { OmitPieces = next.OmitPieces ?? new HashSet<string>() };
+        next.OmitPieces.Add(Hearth.Core.Sim.Layout.UNDRAWN);
+        if (Hearth.Core.Sim.HomePlots.Entrance(model) is { } entry) next.Entries[model.ResidencePlaceId] = entry;
+        preview = WithAshLoft(next);
+        try { return Hearth.Core.Sim.Grid.InPreview(inspect); }
+        finally { preview = previous; }
+    }
 
     static Occupy()
     {
@@ -114,7 +130,7 @@ public static class Occupy
         };
     }
 
-    public static void SetWalkField(WalkField? next) => field = WithAshLoft(next ?? new WalkField());
+    public static void SetWalkField(WalkField? next) => published = WithAshLoft(next ?? new WalkField());
 
     public static WalkField WalkField() => field;
 

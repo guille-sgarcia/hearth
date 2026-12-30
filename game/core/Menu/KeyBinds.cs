@@ -19,13 +19,14 @@ public sealed class KeyBinds
 
     public static readonly IReadOnlyList<KeyAction> ACTIONS = new KeyAction[]
     {
-        new("pause", "The day", "Hold or go on", "Space", "P"),
+        new("pause", "The day", "Hold or go on", "Space"),
         new("pace1", "The day", "Day pace", "1"),
         new("pace2", "The day", "Hurry", "2"),
         new("pace3", "The day", "Rush", "3"),
         new("use", "People", "Use what is at hand", "E"),
         new("next", "People", "Play the next person", "Tab"),
         new("journal", "Pages", "Journal", "J"),
+        new("people", "Pages", "People", "P"),
         new("family", "Pages", "Family", "F"),
         new("work", "Pages", "Work and skills", "K"),
         new("news", "Pages", "The lane's week and news", "N"),

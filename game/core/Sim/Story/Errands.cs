@@ -67,6 +67,8 @@ public sealed record StoryDoing(string Key, Func<StoryView, Going?> Go, Func<Sto
     /// <summary>What has to be so all the while for there to be anything to do (the first errand of an answer also needs what the situation came of, until they are there), and what is said when it is not.</summary>
     public Func<StoryView, bool>? While { get; init; }
     public Func<StoryView, string>? Moot { get; init; }
+    /// <summary>Gone to all the same when what it came of has eased (a call on somebody lonely who has had company since is still a call).</summary>
+    public bool Anyway { get; init; }
     /// <summary>The hours it can be done in, where it cannot be done at any.</summary>
     public Func<StoryView, bool>? Open { get; init; }
 }
@@ -158,7 +160,7 @@ public static class Errands
                 continue;
             }
             // (Mended by somebody else, say, or paid, or made up meanwhile: there is nothing left to go for, and it is said why.)
-            if (doing.While?.Invoke(view) == false || now >= errand.From && errand.Met == null && view.Def.Answers.Any((answer) => answer.Goes == errand.Key) && !view.Def.Still(view))
+            if (doing.While?.Invoke(view) == false || now >= errand.From && errand.Met == null && !doing.Anyway && view.Def.Answers.Any((answer) => answer.Goes == errand.Key) && !view.Def.Still(view))
             {
                 End(state, errand, view, new Told((doing.Moot ?? view.Def.Past)(view), false, false));
                 continue;

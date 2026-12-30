@@ -122,7 +122,9 @@ public static class Care
                 infant.Rest = Clamp(infant.Rest - 0.32 * tot * crossed);
                 if (infant.Crying == null && (night ? infant.Rest < 82 : infant.Rest < 24) && infant.Fed > 40 && infant.Comfort > 40) infant.Asleep = true;
                 // Worn out, they drop off by themselves in the end.
-                if (infant.Rest < 3) infant.Asleep = true;
+                // A hungry baby wakes again immediately. Toggling asleep
+                // every other minute reset the cry before help could arrive.
+                if (infant.Rest < 3 && infant.Fed >= 26 && infant.Clean >= 16) infant.Asleep = true;
             }
             if (infant.Asleep) infant.Crying = null;
             else if (infant.Crying == null && (Lowest(infant) < CRIES || infant.Rest < 8)) infant.Crying = now;
@@ -172,8 +174,8 @@ public static class Care
         foreach (var agent in home)
             if (infant.Crying != null && agent.Life != null && !AsleepNow(agent)) Life.AddMoodlet(world, agent, "crying", $"{first} is crying", -4, "tense", 12);
         var grown = home.Where((agent) => Grown.Is(agent)).ToList();
-        // Too far gone to wait, whoever is at the cot with another of them.
-        if (Lowest(infant) < DIRE && crying >= HELP && infant.Held == null)
+        // Too far gone to wait, whoever is at the cot with another of them, or on the way to it and held up.
+        if (Lowest(infant) < DIRE && crying >= HELP && infant.Held == null || infant.Fed < 6 && crying >= WAKES)
         {
             SeenTo(world, infant, Helper(world, infant));
             return;
@@ -195,7 +197,8 @@ public static class Care
                 Rouse(world, able, first);
                 return;
             }
-            if (played != null && AsleepNow(played) && crying >= WAKES * 3) Rouse(world, played, first);
+            if (played != null && Autonomy.PlayingSelf(played) && played.Needs.Energy > 18 &&
+                AsleepNow(played) && crying >= WAKES * 3) Rouse(world, played, first);
         }
         // Someone awake at home is trusted to come (the player too), for a good while.
         var patience = grown.Any((agent) => !AsleepNow(agent)) ? 50 : 0;
@@ -338,6 +341,7 @@ public static class Care
     internal static void Offer(World world, Agent agent, Action<double, Intent> consider)
     {
         if (world.Life?.Family is not { Infants.Count: > 0 } || LifeStages.StageOf(agent) == "child") return;
+        if (agent.Needs.Energy <= 18 || agent.Needs.Hunger <= 12) return;
         var infant = Neediest(world, agent.HouseholdId);
         if (infant == null || infant.Held != null && infant.Held != agent.Id) return;
         var cot = CotOf(world, agent.HouseholdId);

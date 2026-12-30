@@ -35,7 +35,7 @@ public readonly struct Hairline
         float eyeY = 0.1f;
         float big = Style.Head;
         Front = eyeY + (fem ? 0.056f : 0.059f) * big + Style.Of(0, 0.003f, 0.004f);
-        Recess = fem ? 0.004f : 0.011f;
+        Recess = Sculpt.On ? fem ? 0.002f : 0.009f : fem ? 0.004f : 0.011f;
         Side = eyeY + (fem ? 0.010f : -0.014f);
         Over = eyeY + 0.008f;
         Nape = eyeY - 0.078f;
@@ -52,7 +52,8 @@ public readonly struct Hairline
     {
         float bump = (a - 0.62f) / 0.2f;
         float h = Front - 0.004f * a * a + Recess * MathF.Exp(-bump * bump);
-        h += (Side - h) * Ease(0.82f, 1.12f, a);
+        // (Round the forehead's corner on a sculpted head: a quick step there was the edge of a helmet.)
+        h += (Side - h) * Ease(Sculpt.On ? 0.52f : 0.82f, Sculpt.On ? 1.16f : 1.12f, a);
         h += (Over - h) * Ease(1.36f, 1.5f, a);
         return h + (Nape - h) * Ease(1.68f, 2.06f, a);
     }
@@ -72,10 +73,12 @@ public readonly struct Hairline
     public const string Shader = @"
 uniform vec4 line_a = vec4(1.5, 0.0, 0.156, 0.004);
 uniform vec4 line_b = vec4(0.09, 0.12, 0.02, 0.0);
+// Between which angles the line comes down from the forehead to the temple.
+uniform vec2 line_turn = vec2(0.82, 1.12);
 float hairline_height(float a) {
 	float bump = (a - 0.62) / 0.2;
 	float h = line_a.z - 0.004 * a * a + line_a.w * exp(-bump * bump);
-	h = mix(h, line_b.x, smoothstep(0.82, 1.12, a));
+	h = mix(h, line_b.x, smoothstep(line_turn.x, line_turn.y, a));
 	h = mix(h, line_b.y, smoothstep(1.36, 1.5, a));
 	return mix(h, line_b.z, smoothstep(1.68, 2.06, a));
 }

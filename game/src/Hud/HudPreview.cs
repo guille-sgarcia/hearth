@@ -12,7 +12,7 @@ namespace Hearth.Hud;
 /// <see cref="FakeHudSession"/>, like the web Studio for figures. Command line (after <c>--</c>):
 /// <list type="bullet">
 /// <item><c>--shot=PATH</c> settle, save a PNG and quit; <c>--frames=N</c> frames first (default 40).</item>
-/// <item><c>--open=picture|people|homes|more|card|journal|recap|family</c> open a pop-up (card: the first object with uses, or <c>--card=ID</c>, or <c>--card=standing</c> for someone with a name on the lane).</item>
+/// <item><c>--open=picture|people|homes|more|view|mood|week|card|journal|recap|family</c> open a pop-up (card: the first object with uses, or <c>--card=ID</c>, or <c>--card=standing</c> for someone with a name on the lane).</item>
 /// <item><c>--hour=H</c> set the clock; <c>--advance=S</c> run the sim S real seconds first (<c>--lived</c>: the played person lives it as a resident); <c>--pace=0..3</c>.</item>
 /// <item><c>--toast=TEXT</c> show a notice; <c>--queue[=N]</c> give the person N uses to do (3); <c>--scale=F</c> the HUD's scale.</item>
 /// <item><c>--keys=Escape@12,Tab@14</c> press keys at those frames (to check focus and Escape).</item>
@@ -132,6 +132,116 @@ public partial class HudPreview : Node
         if (args.ContainsKey("work")) WorkOf(world, args["work"] == "ask");
         if (args.TryGetValue("story", out var told)) StoryOf(world, told);
         if (args.ContainsKey("family")) FamilyOf(world, args["family"] == "ask");
+        if (args.TryGetValue("card", out var example) && example is "created" or "child")
+        {
+            var owner = world.Agents.First(a => a.Role == "player");
+            Town.Ensure(world).Rhythm = true;
+            Life.Ensure(world);
+            Family.Ensure(world);
+            string? id;
+            if (example == "created")
+            {
+                var member = Hearth.Core.Creator.CreatorDraft.MemberOf(owner) with
+                {
+                    First = "Alexandria-Clementine", Family = "Vale",
+                    Look = Hearth.Core.Creator.CreatorDraft.FreshLook("feminine", 412),
+                };
+                id = Hearth.Core.Creator.CreatorDraft.AddAgent(world, owner.HouseholdId!, member)?.Id;
+            }
+            else id = Expect.Give(world, owner.Id, null, 8, "Pia", "feminine");
+            if (world.Agents.FirstOrDefault(a => a.Id == id) is { } examplePerson)
+            {
+                (owner.X, owner.Z, examplePerson.X, examplePerson.Z) = (7, 5, 8, 5);
+                args["card"] = SocialOffers.PERSON_TARGET + id;
+            }
+        }
+        if (args.ContainsKey("invitation"))
+        {
+            var owner = world.Agents.First(a => a.Role == "player");
+            Life.Ensure(world).Question = new PlayerQuestion
+            {
+                From = "jonah", To = owner.Id, Kind = "invite", Until = Life.Now(world) + 45,
+                Line = "Jonah: “Fancy a walk on the Green tomorrow at six?”",
+            };
+        }
+        if (args.ContainsKey("trouble"))
+        {
+            Life.Ensure(world);
+            var owner = world.Agents.First(a => a.Role == "player");
+            owner.Needs.Energy = 12;
+            owner.Needs.Hunger = 16;
+            session.Preview = s => s with
+            {
+                Life = (s.Life ?? new HudLife()) with
+                {
+                    Mood = -31, Emotion = "tired", EmotionLabel = "Tired",
+                    AllCauses = [new("−14 Tired", -14, "need"), new("−11 Hungry", -11, "need"),
+                        new("−7 Ren looked straight through me", -7, "memory") { Memory = "Day 1 · Ren looked straight through me" },
+                        new("−4 Messy home", -4, "place"), new("+5 Laughed with Jonah", 5, "memory")],
+                },
+                Alerts = [new("rent", "Rent of 70 is due tonight", s.AgentId, 0, 0, 0, true)],
+                Town = new TownView { Events = [new("music", "music", "Music under the pavilion", "Pavilion", s.Day,
+                    s.Minute + 10, s.Minute + 100, "planned", true, false, 0, 0, 5, null, 0, "In ten minutes")] },
+            };
+        }
+        if (args.TryGetValue("edge", out var edge))
+        {
+            Life.Ensure(world);
+            var person = world.Agents.First(a => a.Id == "jonah");
+            var player = world.Agents.First(a => a.Role == "player");
+            (person.X, person.Z) = edge switch { "left" => (-6, 5), "right" => (22, 5), "top" => (8, -4), _ => (8, 16) };
+            (player.X, player.Z) = (person.X + .35, person.Z + .2);
+            session.Preview = s => s.Card is { } c ? s with
+            {
+                Card = c with { Title = "Jonah Bartholomew Longfellow",
+                    Items = [.. c.Items, .. Enumerable.Range(1, 14).Select(i => new HudCardItem($"opening:{i}", $"Mention the reading room {i}", false, "")),
+                        new HudCardItem("argue", "Have it out", false, "") { Refusal = "There’s nothing to fight about." }] },
+            } : s;
+        }
+        if (args.ContainsKey("partner"))
+        {
+            Town.Ensure(world).Rhythm = true;
+            Life.Ensure(world);
+            Family.Ensure(world);
+            var owner = world.Agents.First(a => a.Role == "player");
+            var partner = world.Agents.First(a => a.Id == "soren");
+            Life.Couple(world, owner, partner, "partners");
+            SocialModel.Nudge(world, owner.Id, partner.Id, ("friendship", 80), ("attraction", 70), ("trust", 70));
+            (owner.X, owner.Z, partner.X, partner.Z) = (7, 5, 9, 5);
+            session.Preview = s => s.Card is { } c ? s with { Card = c with
+            {
+                Items = [.. c.Items.Where(i => i.Id != "argue"), new HudCardItem("argue", "Have it out", false, "") { Refusal = "There’s nothing to fight about." }]
+            } } : s;
+        }
+        if (args.ContainsKey("refusals"))
+        {
+            Life.Ensure(world);
+            var owner = world.Agents.First(a => a.Role == "player");
+            var other = world.Agents.First(a => a.Id == "jonah");
+            (owner.X, owner.Z, other.X, other.Z) = (7, 5, 9, 5);
+            session.Preview = s => s.Card is { } c ? s with { Card = c with
+            {
+                Items = [.. c.Items, new HudCardItem("argue", "Have it out", false, "") { Refusal = "There’s nothing to fight about." },
+                    new HudCardItem("date", "Ask on a date", false, "") { Refusal = "He’s your brother." }]
+            } } : s;
+        }
+        if (args.TryGetValue("social", out var notice))
+        {
+            var life = Life.Ensure(world);
+            var me = world.Agents.First(a => a.Role == "player");
+            var other = world.Agents.First(a => LifeStages.RomanceFits(world, a, me));
+            if (notice == "reminder")
+            {
+                world.Clock.Minute = 1035;
+                Autonomy.Set(world, me, "low");
+                Life.Couple(world, me, other, "dating");
+                Life.BondOf(world, me.Id, other.Id)!.MeetingId = Happenings.HostGathering(world, other.Id, "plan_date",
+                    $"Date with {Life.First(other)}", world.Clock.Day, 1080, 1260, "cinder-green", new[] { me.Id })!.Id;
+            }
+            else life.Question = new PlayerQuestion { From = other.Id, To = me.Id, Kind = "invite", Until = Life.Now(world) + 45,
+                Line = $"{Life.First(other)}: “Can we catch up on the Green tomorrow at six?”" };
+        }
+        HudCapture.Invalidate(world);
         session.Capture();
         AddChild(session);
 
@@ -141,13 +251,13 @@ public partial class HudPreview : Node
         hud.Project = (p) =>
         {
             var size = GetViewport().GetVisibleRect().Size;
-            return new Vector2(size.X * 0.5f + (p.X - 8f) * size.Y * 0.06f, size.Y * 0.55f + (p.Z - 5f) * size.Y * 0.045f - p.Y * size.Y * 0.05f);
+            var pan = args.ContainsKey("pan") ? Mathf.Clamp(frame - 16, 0, 22) * 3f : 0f;
+            if (args.ContainsKey("distant") && p.Y < 1.5f) return new Vector2(size.X * 1.2f + pan, size.Y / 2);
+            return new Vector2(size.X * 0.5f + pan + (p.X - 8f) * size.Y * 0.06f, size.Y * 0.55f + (p.Z - 5f) * size.Y * 0.045f - p.Y * size.Y * 0.05f);
         };
         hud.PictureChanged += (settings) => GD.Print($"[hud] picture {settings.Quality} scale {settings.Scale}");
         hud.Spots = (id) => world.Agents.FirstOrDefault((a) => a.Id == id) is { } who ? new Vector3((float)who.X, 0, (float)who.Z) : null;
         AddChild(hud);
-        // (Only once it is in the tree: its parts are made then.)
-        hud.aside.Under = args.TryGetValue("under", out var board) ? () => float.Parse(board, CultureInfo.InvariantCulture) : null;
         hud.Attach(session);
         AddChild(hints = new Menu.Hints());
         if (args.ContainsKey("menu"))
@@ -312,6 +422,10 @@ public partial class HudPreview : Node
     {
         frame++;
         if (frame == 3) Open();
+
+        if (frame == 14 && args.ContainsKey("refusals")) hud.card.ShowRefusals();
+        if (frame == 14 && args.ContainsKey("unfold")) hud.card.UnfoldQueue();
+        if (frame == 32 && args.ContainsKey("check-press")) CheckPress();
         if (frame == 3 && menu != null) menu.Preview(args["menu"], args.ContainsKey("ask"));
         if (frame == frames - 25 && args.ContainsKey("pops")) Pops();
         if (frame == 4 && args.TryGetValue("toast", out var toast)) hud.Toast(toast);
@@ -339,6 +453,29 @@ public partial class HudPreview : Node
         }
     }
 
+    void CheckPress()
+    {
+        bool Press(Control root, string pattern)
+        {
+            if (root.FindChild(pattern, true, false) is not BaseButton b || !b.IsVisibleInTree()) return false;
+            b.EmitSignal(BaseButton.SignalName.Pressed);
+            return true;
+        }
+        bool passed;
+        if (args.ContainsKey("distant"))
+            passed = Press(hud.aside.World, "Need_*") && session.LastCommand is HudCommand.Look;
+        else if (args.ContainsKey("refusals"))
+            passed = Press(hud.card.Root, "AskAgain") && session.LastCommand is HudCommand.AskAgain;
+        else
+        {
+            passed = Press(hud.aside, "OtherNotice");
+            hud.aside.Paint(session.State! with { Help = [] });
+            passed &= hud.aside.FindChild("OtherNotice", true, false) is Hearth.Hud.Cloth.WovenLabel { Text: "+1  Question" }
+                && hud.aside.GetChildren().OfType<Control>().Any(c => c.Visible && c.CustomMinimumSize.Y > 200);
+        }
+        GD.Print($"PRESS {(passed ? "PASS" : "FAIL")} {shot}");
+    }
+
     void Open()
     {
         if (!args.TryGetValue("open", out var open)) return;
@@ -353,8 +490,10 @@ public partial class HudPreview : Node
                 case "work": hud.work.Toggle(true, args.TryGetValue("tab", out var tab) ? tab : null); break;
                 case "purse": hud.purse.Toggle(true); break;
                 case "more": hud.OpenMore(); break;
+                case "view": hud.OpenMore(view: true); break;
+                case "mood": hud.ToggleFeelings(); break;
+                case "week": hud.Week.Toggle(true); break;
                 case "journal": hud.pages.Toggle(true, args.TryGetValue("person", out var person) ? person : null); break;
-                // (--under=PX: as if the town board came down that far.)
                 case "family": hud.family.Toggle(true, args.TryGetValue("person", out var kin) ? kin : null); break;
                 case "recap": hud.pages.Offer(session.State?.Journal, args.ContainsKey("read")); break;
                 case "card":

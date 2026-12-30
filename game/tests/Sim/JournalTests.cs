@@ -105,14 +105,15 @@ public class JournalTests
     {
         var w = Fresh();
         var (maren, soren) = (P(w, "maren"), P(w, "soren"));
-        Life.Remember(w, maren, "broken_promise", "Soren never came by like they said", soren.Id, -0.6, 55);
+        var promise = Life.Remember(w, maren, "broken_promise", "Soren never came by like they said", soren.Id, -0.6, 55);
         w.Life!.Bonds.RemoveAll((b) => b.A == "maren" && b.B == "soren");
         w.Life.Bonds.Add(new PairBond { A = "maren", B = "soren", Stage = "acquaintance" });
         foreach (var (a, b) in new[] { ("maren", "soren"), ("soren", "maren") })
         {
             var row = SocialModel.Feelings(w, a, b);
-            (row.Resentment, row.Friendship) = (55, 25);
+            (row.Resentment, row.Friendship) = (42, 25);
         }
+        SocialModel.NudgeFrom(w, maren.Id, soren.Id, promise, ("resentment", 5));
         w.Clock.Minute = 629.9;
         w.Life.Minute = 10 + Math.Floor(Life.Now(w)) - 11;
         w.Clock.Minute = 630;

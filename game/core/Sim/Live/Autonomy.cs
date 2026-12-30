@@ -51,7 +51,8 @@ public static class Autonomy
     {
         if (agent.Role != "player" || agent.Life is not { } life) return;
         life.IdleSince = null;
-        if (!PlayingSelf(agent)) return;
+        if (!PlayingSelf(agent) && !WeddingReception.Here(world, agent) && !TouchPause.Active(agent) &&
+            agent.Action is not { Type: "go", EventId: not null }) return;
         life.SelfDirected = null;
         life.Why = life.WhyWhat = "";
         SocialModel.DropMember(world, agent.Id);
@@ -78,19 +79,45 @@ public static class Autonomy
     }
 
     // Played shifts are paid by Shift.AccrueShift, not by a resident's commute/arrival record.
-    internal static void OfferWork(World world, Agent agent, Action<double, Intent> consider)
+    internal static string? OfferWork(World world, Agent agent, Action<double, Intent> consider, out double? leaveIn)
     {
+        leaveIn = null;
         if (agent.Role != "player" || !Grown.Is(agent) || agent.Life?.OffDay == world.Clock.Day ||
             Jobs.LettingShiftRun(world, agent.Id) || Careers.JobNow(world, agent.Id) is not { } job ||
-            !Town.WorkDay(job.CareerId, world.Clock.Day) || !Shift.CareerWindowOpen(world.Clock.Minute, job.CareerId)) return;
+            !Town.WorkDay(job.CareerId, world.Clock.Day)) return null;
+        if (!Shift.CareerWindowOpen(world.Clock.Minute, job.CareerId))
+        {
+            if (Commute.Today(world, agent) is not { } duty || world.Clock.Minute >= duty.Start ||
+                world.Clock.Minute < duty.Start - 150) return null;
+            leaveIn = Commute.Plan(world, agent, duty).LeaveBy - world.Clock.Minute;
+            if (leaveIn > 0)
+            {
+                // When nothing useful fits before departure, head out a
+                // little early instead of starting an unbounded stroll.
+                if (leaveIn <= Commute.COMMUTE_LEAD_MINUTES)
+                    consider(12, new Intent { Type = "job", WorkplaceId = job.WorkplaceId });
+                return null;
+            }
+        }
+        // A fresh shift starts with an empty wage block. A trip that cannot earn
+        // even one block before closing is not a useful commute.
+        if (Rhythm.On(world) && Workplaces.WorkSiteById(job.WorkplaceId) is { } site &&
+            Duties.DutyWindow(job.WorkplaceId, false) is { } hours)
+        {
+            var career = Economy.Catalog.CAREERS.First(c => c.Id == job.CareerId);
+            var block = Life.PaidStep(world, agent.Id, career)!.BlockSimSeconds / Shift.ECONOMY_SECONDS_PER_SIM_MINUTE;
+            var travel = Commute.Today(world, agent) is { } today ? Commute.Plan(world, agent, today).Minutes
+                : Decisions.WalkMinutes(agent, site.UseX, site.UseZ);
+            var arrival = Commute.MinuteOfDay(world.Clock.Minute) + travel;
+            if (arrival + block > hours.Close) return $"Too late to earn an hour's pay at {site.Name} after the trip";
+        }
         consider(155, new Intent { Type = "job", WorkplaceId = job.WorkplaceId });
+        return null;
     }
 
-    internal static bool NeedsBreak(Agent agent)
-    {
-        var m = Needs.MotiveLevelsOf(agent);
-        return m.Energy < 26 || m.Fun < 18 || m.Hygiene < 18;
-    }
+    // Lived shifts have wash breaks. Exhaustion still means going home.
+    internal static bool NeedsBreak(World world, Agent agent) =>
+        agent.Needs.Energy < 26 || !Rhythm.On(world) && Needs.MotiveLevelsOf(agent).Hygiene < 18;
 
     /// <summary>May this resident think about what to do next now?</summary>
     public static bool MayThink(World world, Agent agent) => world.LifeOff || Acts(agent);
@@ -162,6 +189,8 @@ public static class Autonomy
     {
         if (intent.OfferId?.StartsWith("trait:", StringComparison.Ordinal) == true &&
             Disposition.All.FirstOrDefault(d => d.Id == intent.OfferId[6..]) is { } activity) return activity.Activity;
+        if (intent.OfferId == Actions.WAIT_FOR_KITCHEN) return "Wait for the kitchen";
+        if (intent.OfferId == Actions.WAIT_FOR_SHOWER) return Actions.WAIT_FOR_SHOWER;
         var obj = intent.ObjectId != null ? world.Objects.FirstOrDefault((o) => o.Id == intent.ObjectId) : null;
         return intent.Type switch
         {
@@ -173,7 +202,7 @@ public static class Autonomy
             "comfort" => obj != null ? $"Rest · {obj.Label}" : "Rest",
             "seek" => $"Talk to {Life.NameOf(world, intent.PartnerId)}",
             "social" => "Find company",
-            "visit" => $"Visit {Households.HouseholdById(world, intent.HostHouseholdId ?? "")?.Name ?? "a neighbour"}",
+            "visit" => $"Visit {Households.HouseholdById(world, intent.HostHouseholdId ?? "")?.Name ?? "a neighbor"}",
             "event" => "Go out",
             "job" => "Go to work",
             "care" => Care.LabelOf(intent.OfferId ?? ""),
@@ -192,6 +221,14 @@ public static class Autonomy
     {
         var piece = intent.ObjectId == null ? null : world.Objects.FirstOrDefault(o => o.Id == intent.ObjectId);
         var person = intent.PartnerId == null ? null : world.Agents.FirstOrDefault(p => p.Id == intent.PartnerId);
+        if (person != null && Life.BondOf(world, agent.Id, person.Id)?.Partnership is { } history)
+        {
+            if (history.Hurt != null)
+                return agent.Memory.LastOrDefault(m => m.Id == history.ReasonId || m.Kind == "rift" && m.About == person.Id)?.Text
+                    ?? $"Time to talk after taking space from {Life.First(person)}";
+            if (history.Admirer != null && history.Approached == agent.Id)
+                return $"Wants to be honest about {Life.NameOf(world, history.Admirer)}'s feelings";
+        }
         var influences = Disposition.Of(agent).Where(d => d.Preference(world, agent, intent, piece, person) > 0).ToList();
         var named = new List<string>();
         if (influences.Count > 0) named.Add(string.Join(", ", influences.Select(d => d.Name)));
@@ -263,10 +300,28 @@ public static class Autonomy
             if (urge == null && agent.Life.Urged != null) agent.Life.Urged = null;
             if (urge == null && !stormy) continue;
             if (!Acts(agent)) continue;
+            // Someone who went to bed before the shared kitchen was free
+            // can wake for food once rested. Finish the get-up normally.
+            if (urge == "Starving" && Rhythm.On(world) && agent.Needs.Energy >= 80 &&
+                agent.Action is { Verb: "sleep", UntilRested: false, Type: "use" or "linger" } sleep)
+            {
+                if (Decisions.FoodAvailable(world, agent)) sleep.Remaining = 0;
+                continue;
+            }
             var reason = urge ?? (feeling!.Name == "angry" ? "Too angry to talk" : "Needs to be alone");
             if (talk != null || group != null)
             {
-                if (agent.Life.Leaving != null) continue;
+                if (urge != null && talk?.Stage is "touch" or "greeting")
+                {
+                    Chatter.Leave(world, agent);
+                    var next = agent.Action?.Next;
+                    if (next != null && next.Verb != (urge == "Starving" ? "eat" : "sleep") &&
+                        next.Clip != "cook" && !Commute.WorkTrip(agent.Action))
+                        Actions.StopAction(world, agent);
+                    continue;
+                }
+                // A dissolved group has no next beat to release a polite speaker.
+                if (agent.Life.Leaving != null && group != null) continue;
                 if (Polite(agent) && group?.Chat != null)
                 {
                     agent.Life.Leaving = reason;

@@ -46,13 +46,8 @@ public static class Hunger
         return agent.Needs.Hunger < BEFORE_OUT && Leaving(world, agent) ? BEFORE_OUT : due;
     }
 
-    /// <summary>Off to work or school within a couple of hours.</summary>
-    static bool Leaving(World world, Agent agent)
-    {
-        var minute = world.Clock.Minute;
-        if (Upbringing.Pupil(world, agent)) return minute is >= 5.5 * 60 and < Upbringing.SCHOOL_START - 45;
-        return Post(world, agent) is { } job && minute >= job.Start - 150 && minute < job.Start - 15;
-    }
+    /// <summary>Off to school within a couple of hours. (Whoever goes to work has breakfast planned round when they have to leave: Decisions.ChooseIntent, Workday.Fits.)</summary>
+    static bool Leaving(World world, Agent agent) => world.Clock.Minute is >= 5.5 * 60 and < Upbringing.SCHOOL_START - 45 && Upbringing.Pupil(world, agent);
 
     static CommuteJob? Post(World world, Agent agent) => Commute.Schedule(world, agent) is { } job && Town.WorkDay(job.Site.CareerId, world.Clock.Day) && agent.Life?.OffDay != world.Clock.Day ? job : null;
 

@@ -101,6 +101,9 @@ public sealed class Memory : JsObject
     public string? From { get; set; }
     /// <summary>Second-hand: the kind the teller's own memory had ("saw_row"), so what the lane says of someone can be read back (null on old saves).</summary>
     public string? Told { get; set; }
+    public string? StoryId { get; set; }
+    /// <summary>The person responsible has already made amends for this specific hurt.</summary>
+    public bool? Repaired { get; set; }
     /// <summary>Weight lost per sim minute; notable memories fade slower than the journal's 0.035.</summary>
     public double? Fade { get; set; }
 
@@ -309,6 +312,7 @@ public sealed class Carried : JsObject
 
 public sealed class Agent : JsObject
 {
+    internal (Commute.DepartureKey Key, double LeaveBy)? EarlyDeparture;
     // Optional keys note themselves when first set, so a save lists them in the order the
     // TypeScript object gained them (see JsJson.NoteKey).
     public string Id { get; set; } = "";
@@ -368,6 +372,9 @@ public sealed class Agent : JsObject
     /// <summary>Moodlets, wants, fears and standing (core/Sim/Life). Missing on old saves; made on the first life tick.</summary>
     public AgentLife? Life { get => _life; set { if (value != null) JsJson.NoteKey(this, "life"); _life = value; } }
     AgentLife? _life;
+    /// <summary>The name of their wool in the interface (<see cref="Look.Wools"/>). Missing on old saves; chosen when the interface first shows them.</summary>
+    public string? Wool { get => _wool; set { if (value != null) JsJson.NoteKey(this, "wool"); _wool = value; } }
+    string? _wool;
 }
 
 public sealed class Block : JsObject
@@ -473,6 +480,7 @@ public sealed class Watch : JsObject
 
 public sealed class World : JsObject
 {
+    internal readonly Dictionary<(double From, double To), double> RideDistances = new();
     public double SchemaVersion { get; set; } = SimSchema.SCHEMA_VERSION;
     public double Seed { get; set; }
     public double Rng { get; set; }
@@ -514,6 +522,7 @@ public sealed class World : JsObject
     public double? ShopBank { get; set; }
     /// <summary>Bond stages, promises, house tidiness and the lane's story log (core/Sim/Life). Missing on old saves.</summary>
     public LifeState? Life { get; set; }
+    internal DirectedFeelings? PreviewFeelings;
     internal bool PreviewingOffer;
     internal SocialMenu? PreviewMenu;
     /// <summary>
@@ -541,6 +550,9 @@ public readonly record struct DoorKnock(string AgentId, double X, double Z, doub
 
 public sealed class DirectedFeelings : JsObject
 {
+    public List<BondChange>? Contributions { get; set; }
+    // Daily easing since the current feud started, in remaining resentment points.
+    public double? TimeRelief { get; set; }
     public string From { get; set; } = "";
     public string To { get; set; } = "";
     public double Friendship { get; set; }
@@ -622,6 +634,7 @@ public sealed class Point2 : JsObject
 
 public sealed class Conversation : JsObject
 {
+    public List<BondChange>? PendingFeelings { get; set; }
     public string Id { get; set; } = "";
     public List<string> MemberIds { get; set; } = new();
     public Point2 Center { get; set; } = new();
@@ -647,6 +660,7 @@ public sealed class SocialMark : JsObject
     public string OfferId { get; set; } = "";
     public string Result { get; set; } = "";
     public string? Instead { get; set; }
+    public string? MemoryId { get; set; }
 }
 
 public sealed class GatheringMark : JsObject

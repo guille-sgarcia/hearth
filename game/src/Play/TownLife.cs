@@ -13,7 +13,7 @@ namespace Hearth.Play;
 /// (<see cref="SeasonLook"/>), snow falling (<see cref="Snowfall"/>), the cab under each rider
 /// (<see cref="StreetRides"/>), what a happening puts on the Green (<see cref="HappeningProps"/>), the
 /// houses' front steps, people passing through (<see cref="Townsfolk"/>, through a second
-/// <see cref="PeopleView"/> with a fixed pool of figures), and the neighbourhood board.
+/// <see cref="PeopleView"/> with a fixed pool of figures).
 /// It only draws; the sim decides.
 /// </summary>
 public partial class TownLife : Node3D
@@ -52,9 +52,6 @@ public partial class TownLife : Node3D
         Name = "TownLife";
     }
 
-    /// <summary>The lane's board, top right (the HUD keeps out from under it).</summary>
-    public TownBoard? Board { get; private set; }
-
     public override void _Ready()
     {
         _season = new SeasonLook(_view.Materials);
@@ -71,8 +68,6 @@ public partial class TownLife : Node3D
         _passers = new PeopleView { MaxFigures = _slots.Length, KeepsShapes = false };
         _passers.Name = "Passers";
         AddChild(_passers);
-        Board = new TownBoard(() => _session.Snapshot);
-        GetTree().Root.CallDeferred(Node.MethodName.AddChild, Board);
     }
 
     /// <summary>The snapshot's pieces when the furnishings were last stood: how many, and of which world.</summary>

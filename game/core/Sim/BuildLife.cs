@@ -13,7 +13,7 @@ namespace Hearth.Core.Sim;
 /// <summary>The ground-story cells a walk from the house's door reaches, round one house.</summary>
 public interface IReach
 {
-    bool Has(double x, double z);
+    bool Has(double x, double z, double story = 0);
 }
 
 /// <summary>build-life.ts: the edited house becomes the walls, walk field and pieces the sim uses.</summary>
@@ -125,6 +125,7 @@ public static class BuildLife
         var halfD = piece.Footprint.Depth / 2;
         var halfW = piece.Footprint.Width / 2;
         var open = OpenSide(piece);
+        var sink = FixtureOfPiece(piece) == "sink";
         var sides = new[]
         {
             (sin * open, cos * open, halfD),
@@ -142,7 +143,11 @@ public static class BuildLife
                     var local = new Vec2(piece.Position.X + dx * reach - dz * slide, piece.Position.Z + dz * reach + dx * slide);
                     var city = Geom.LocalToCity(model.CityAnchor, local);
                     if (Grid.BodyBlocked(city.X, city.Z, Grid.BODY_RADIUS, story)) continue;
-                    if (walkable != null && story == 0 && !walkable.Has(city.X, city.Z)) continue;
+                    if (walkable != null && !walkable.Has(city.X, city.Z, story)) continue;
+                    // The yard may be reachable through the door. That
+                    // doesn't make it possible to wash through a wall.
+                    if (sink && model.Walls.Any(w => (w.Story ?? 0) == story &&
+                        Geom.SegmentsCross(w.A, w.B, piece.Position, local))) continue;
                     return local;
                 }
             }
@@ -155,60 +160,83 @@ public static class BuildLife
     sealed class FloodReach : IReach
     {
         public int LoIx, LoIz, HiIx, HiIz, Cols;
-        public byte[] Seen = Array.Empty<byte>();
+        readonly Dictionary<double, bool[]> seen = new();
 
-        public int Key(int ix, int iz) => ix < LoIx || ix > HiIx || iz < LoIz || iz > HiIz ? -1 : (iz - LoIz) * Cols + (ix - LoIx);
+        int Key(int ix, int iz) => ix < LoIx || ix > HiIx || iz < LoIz || iz > HiIz ? -1 : (iz - LoIz) * Cols + (ix - LoIx);
 
-        public bool Has(double x, double z)
+        public bool Has(double x, double z, double story = 0)
         {
             var cell = Grid.CellOf(x, z);
             var at = Key(cell.Ix, cell.Iz);
-            return at < 0 || Seen[at] == 1;
+            return at < 0 ? story == 0 : seen.TryGetValue(story, out var floor) && floor[at];
+        }
+
+        public bool Fill(Spot start, double story)
+        {
+            if (!seen.TryGetValue(story, out var floor))
+                seen[story] = floor = new bool[Cols * (HiIz - LoIz + 1)];
+            bool Visited(int x, int z)
+            {
+                var key = Key(x, z);
+                return key < 0 || floor[key];
+            }
+            var grew = false;
+            Grid.Flood(start, story, Visited, (x, z) => floor[Key(x, z)] = grew = true);
+            return grew;
         }
     }
 
-    /// <summary>Flood the walk grid from just inside the adopted house's front door, over the house and its yard.</summary>
+    /// <summary>Walk from the street through the actual door and up each connected flight.</summary>
     public static IReach? HouseReach(HouseholdModel model)
     {
         var structure = Layout.StructureById(model.ResidencePlaceId);
-        if (structure == null || structure.DoorX == null) return null;
-        var north = Steps.DoorFacesNorth(structure);
-        var start = Occupy.WalkField().Entries.TryGetValue(structure.Id, out var entrance)
-            ? Grid.CellOf(entrance.Inside.X, entrance.Inside.Z)
-            : Grid.CellOf(structure.DoorX.Value, north ? structure.MaxZ - 0.8 : structure.MinZ + 0.8);
+        if (structure == null || Households.DoorStep(structure.Id) is not { } start) return null;
         var lo = Grid.CellOf(structure.MinX - REACH_YARD, structure.MinZ - REACH_YARD);
         var hi = Grid.CellOf(structure.MaxX + REACH_YARD, structure.MaxZ + REACH_YARD);
         var reach = new FloodReach { LoIx = lo.Ix, LoIz = lo.Iz, HiIx = hi.Ix, HiIz = hi.Iz, Cols = hi.Ix - lo.Ix + 1 };
-        var rows = hi.Iz - lo.Iz + 1;
-        reach.Seen = new byte[Math.Max(0, reach.Cols * rows)];
-        var stack = new Stack<(int, int)>();
-        bool Shut(int ix, int iz)
+        reach.Fill(start, 0);
+        if (model.Stairs.Count == 0) return reach;
+        bool Climb(StairPortal stair, Vec2 from, double story, Vec2 to, double next)
         {
-            if (Grid.CellBlocked(ix, iz)) return true;
-            var center = Grid.CellCenter(ix, iz);
-            return Grid.BodyBlocked(center.X, center.Z, Layout.CELL / 2, 0);
+            var foot = Actions.StairEnd(stair, from, story);
+            var land = Actions.StairEnd(stair, to, next);
+            return reach.Has(foot.X, foot.Z, story) && !Grid.BodyBlocked(land.X, land.Z, Grid.PINCH_RADIUS, next)
+                && reach.Fill(land, next);
         }
-        if (!Shut(start.Ix, start.Iz))
+        for (var grew = true; grew;)
         {
-            reach.Seen[reach.Key(start.Ix, start.Iz)] = 1;
-            stack.Push((start.Ix, start.Iz));
-        }
-        var dirs = new[] { (1, 0), (-1, 0), (0, 1), (0, -1) };
-        while (stack.Count > 0)
-        {
-            var (cx, cz) = stack.Pop();
-            foreach (var (dx, dz) in dirs)
+            grew = false;
+            foreach (var stair in Occupy.WalkField().Stairs)
             {
-                var nx = cx + dx;
-                var nz = cz + dz;
-                var at = reach.Key(nx, nz);
-                if (at < 0 || reach.Seen[at] != 0 || Shut(nx, nz)) continue;
-                if (Occupy.HeightStepBlocked(Grid.CellCenter(cx, cz), Grid.CellCenter(nx, nz))) continue;
-                reach.Seen[at] = 1;
-                stack.Push((nx, nz));
+                if (!model.Stairs.Any(s => s.Id == stair.Id)) continue;
+                grew |= Climb(stair, stair.Foot, stair.FromStory, stair.Land, stair.ToStory)
+                    | Climb(stair, stair.Land, stair.ToStory, stair.Foot, stair.FromStory);
             }
         }
         return reach;
+    }
+
+    internal static bool Usable(HouseholdModel model, FurniturePiece piece, IReach? reach, HashSet<Vec2>? keepClear)
+    {
+        bool Reached(double x, double z)
+        {
+            if (reach?.Has(x, z, piece.Story ?? 0) == false) return false;
+            if ((piece.Story ?? 0) != 0 || Households.DoorStep(model.ResidencePlaceId) is not { } step) return true;
+            var walk = Grid.FindPath(step.X, step.Z, x, z, lived: true);
+            if (walk == null) return false;
+            if (keepClear != null)
+                foreach (var point in walk) keepClear.Add(Geom.CityToLocal(model.CityAnchor, new(point.X, point.Z)));
+            return true;
+        }
+        if (Builtins.ById(piece.Builtin) is { ObjectId: { } id } def && Baked(id, model.Walls.Any(w => w.Id == AshBath.WALL_ID)) is { } baked)
+        {
+            var (turn, x, z) = Builtins.Pose(model, piece);
+            var at = Builtins.Carry(def, turn, x, z, baked.UseX, baked.UseZ);
+            return !Grid.BodyBlocked(at.X, at.Z, .02, piece.Story ?? 0) && Reached(at.X, at.Z);
+        }
+        if (UseSpot(model, piece, reach) is not { } local) return false;
+        var city = Geom.LocalToCity(model.CityAnchor, local);
+        return Reached(city.X, city.Z);
     }
 
     /// <summary>The carriageway. Yard paths and rails stay off it. The verge can still be claimed.</summary>
@@ -229,12 +257,51 @@ public static class BuildLife
 
     public static Vec2 ToCity(HouseholdModel model, Vec2 point) => Geom.LocalToCity(model.CityAnchor, point);
 
-    public static bool OutsideLot(HouseholdModel model)
+    /// <summary>Keep existing encroachments editable. A removal or repaint introduces no new footprint.</summary>
+    public static bool OutsideLot(HouseholdModel model, HouseholdModel? before = null)
     {
         if (model.AdoptedStructureId is not { } id || Layout.ChunkById(id)?.Bounds is not { } b) return false;
-        bool Out(Vec2 at) => at.X < b.MinX || at.X > b.MaxX || at.Z < b.MinZ || at.Z > b.MaxZ;
-        return model.Walls.Any(w => Out(w.A) || Out(w.B)) || model.Furniture.Any(p => p.Builtin == null && Out(p.Position)) ||
-            model.Stairs.Any(s => Out(s.Position)) || model.Floors?.Any(f => Out(f.A) || Out(f.B)) == true;
+        double Excess(Vec2 at, double pad) =>
+            Math.Max(0, b.MinX - at.X + pad) + Math.Max(0, at.X + pad - b.MaxX) +
+            Math.Max(0, b.MinZ - at.Z + pad) + Math.Max(0, at.Z + pad - b.MaxZ);
+        IEnumerable<(string, string, Vec2, Vec2, double)> Spans(HouseholdModel m)
+        {
+            foreach (var w in m.Walls) yield return ("wall", w.Id, w.A, w.B, 0);
+            foreach (var f in m.Floors ?? new()) yield return ("floor", f.Id, f.A, f.B, 0);
+            foreach (var p in m.Furniture.Concat(m.Stairs.Select(Validate.StairPiece)))
+            {
+                var corners = Validate.CornersOf(p);
+                yield return ("piece", p.Id, corners[0], corners[2], 0);
+                yield return ("piece", p.Id, corners[1], corners[3], 0);
+            }
+            foreach (var r in m.Roofs)
+            {
+                var scale = r.Depth / (2 * Math.Max(.001, Geom.Dist(r.A, r.B)));
+                var x = (r.B.Z - r.A.Z) * scale;
+                var z = (r.A.X - r.B.X) * scale;
+                foreach (var sign in new[] { -1, 1 })
+                    yield return ("roof", r.Id, new(r.A.X + sign * x, r.A.Z + sign * z),
+                        new(r.B.X + sign * x, r.B.Z + sign * z), 0);
+            }
+            foreach (var patch in m.Terrain ?? new())
+                yield return ("ground", patch.Id, new(patch.X, patch.Z), new(patch.X, patch.Z), patch.Radius);
+            if (m.Yard is not { } yard) yield break;
+            foreach (var p in yard.Paths) yield return ("path", p.Id, p.A, p.B, p.Width / 2);
+            foreach (var f in yard.Fences ?? new()) yield return ("fence", f.Id, f.A, f.B, 0);
+            foreach (var r in yard.Rails) yield return ("rail", r.Id, r.A, r.B, 0);
+            foreach (var h in yard.Hedges ?? new()) yield return ("hedge", h.Id, h.A, h.B, 0);
+        }
+        foreach (var span in Spans(model))
+        {
+            var (kind, key, a, end, pad) = span;
+            if (Excess(a, pad) + Excess(end, pad) <= .00001) continue;
+            if (before == null || before.AdoptedStructureId != id) return true;
+            if (kind == "wall" && before.Walls.FirstOrDefault(w => w.Id == key) is { } old &&
+                ((a == old.A && Excess(end, 0) < Excess(old.B, 0)) ||
+                 (end == old.B && Excess(a, 0) < Excess(old.A, 0)))) continue;
+            if (!Spans(before).Contains(span)) return true;
+        }
+        return false;
     }
 
     public static BuildingResult<HouseholdModel> OpenHome(World world, string? lot = null)
@@ -242,6 +309,8 @@ public static class BuildLife
         var player = world.Agents.FirstOrDefault(a => a.Role == "player");
         var home = world.Households.FirstOrDefault(h => h.Id == player?.HouseholdId);
         if (home == null || PurseHousehold(world) == null) return Model.Fail("household", "Choose a household first");
+        if (lot == "cinder-green" && world.Buildings.TryGetValue(lot, out var green))
+            return Model.Ok(Model.CloneModel(green));
         lot ??= home.HomeChunkId;
         if (lot != home.HomeChunkId && !HomePlots.Owned(world, lot, home.Id)) return Model.Fail("permission", $"You can only edit your own home, {home.Name}");
         return Model.Ok(ShellFor(world, home.Id, lot));
@@ -282,10 +351,11 @@ public static class BuildLife
         return true;
     }
 
-    public static void RefundPurse(World world, double marks)
+    public static void RefundPurse(World world, double marks, string? householdId = null)
     {
         if (marks <= 0) return;
-        var household = PurseHousehold(world);
+        var household = householdId == null ? PurseHousehold(world) :
+            world.Economy.Households.FirstOrDefault(item => item.Id == householdId);
         if (household == null) return;
         var next = Money.CreditMarks(household, marks);
         world.Economy = world.Economy with
@@ -691,6 +761,24 @@ public static class BuildLife
         // The house's own furnishings come into the shell too, so they can be moved, finished or cleared.
         if (structureId == "ash-house") return Builtins.Adopt(AshLoft.AddAshLoft(covered));
         return Builtins.Adopt(covered);
+    }
+
+    /// <summary>Which original lane meshes can still be used in play. Prices and save key order
+    /// have no bearing on the drawing. A window change leaves the original roof in place.</summary>
+    public static (bool Walls, bool Roof) OriginalShell(HouseholdModel model, bool ashBath)
+    {
+        if (model.AdoptedStructureId is not { } lot || HomePlots.Find(lot) != null ||
+            Layout.StructureById(lot) == null || model.Foundation?.Height > 0) return (false, false);
+        var original = AdoptStructure(Sample.CreateHousehold("lane", lot), lot, ashBath, model.AdoptedWindows == true);
+        var sameShape = model.Walls.Select(w => (w.Id, w.A, w.B, w.Height, w.Thickness, w.Story ?? 0))
+            .SequenceEqual(original.Walls.Select(w => (w.Id, w.A, w.B, w.Height, w.Thickness, w.Story ?? 0)));
+        var walls = sameShape && model.Walls.Select(w => w.Exterior)
+            .SequenceEqual(original.Walls.Select(w => w.Exterior)) &&
+            model.Openings.Select(o => (o.Id, o.WallId, o.Along, o.Width, o.Height, o.Kind, o.Style, o.Sill))
+            .SequenceEqual(original.Openings.Select(o => (o.Id, o.WallId, o.Along, o.Width, o.Height, o.Kind, o.Style, o.Sill)));
+        var roof = sameShape && model.Roofs.Select(r => (r.A, r.B, r.Depth, r.Eave, r.Rise, r.Covering, r.Color, r.Form, r.Chimney, r.Dormer, r.Story ?? 0))
+            .SequenceEqual(original.Roofs.Select(r => (r.A, r.B, r.Depth, r.Eave, r.Rise, r.Covering, r.Color, r.Form, r.Chimney, r.Dormer, r.Story ?? 0)));
+        return (walls, roof);
     }
 
     public static WalkField FieldFromModel(HouseholdModel model) => Occupy.FieldFromModel(model);

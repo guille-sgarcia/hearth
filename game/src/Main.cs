@@ -49,7 +49,7 @@ public partial class Main : Node3D
     DebugOverlay _overlay = null!;
     PlaySession _session = null!;
     GameHud _hud = null!;
-    PortraitView _portrait = null!;
+    FaceStudio _faces = null!;
     PlayBuild _build = null!;
     PlayInput _input = null!;
     Soundscape _sound = null!;
@@ -186,7 +186,7 @@ public partial class Main : Node3D
         // The bench looks at the same world, people and picture every time.
         if (bench != null)
         {
-            (fresh, saved, seed, hour) = (true, false, 7, 12);
+            (fresh, seed, hour) = (!saved, 7, 12);
             Person.Seed = 7;
             if (!pictureChanged) picture.Quality = PictureQuality.High;
             pictureChanged = false;
@@ -268,9 +268,10 @@ public partial class Main : Node3D
             LookAt(new Vector3(Mathf.Clamp(to.X, -70, 70), to.Y, Mathf.Clamp(to.Z, -45, 45)));
         };
         _input.Followed += () => LookAt((Vector3?)null);
-        _portrait = new PortraitView(_people, _air.Env);
-        _portrait.Watch(GetTree(), _people);
-        AddChild(_portrait);
+        // The pictures in the HUD's hoops.
+        _faces = new FaceStudio(Sitter, () => _people.BuildQueue > 0) { Name = "Faces" };
+        AddChild(_faces);
+        Hearth.Hud.Cloth.Faces.Source = _faces;
         AddHud(picture);
         if (_hudOff) _hud.Visible = false;
         // Build mode (B, or the HUD's Build): the sim holds and play's input, HUD and camera rest.
@@ -278,13 +279,13 @@ public partial class Main : Node3D
         AddChild(_build);
         // The household's house as build mode left it, drawn over the lane's.
         AddChild(new PlayHouse(_session, _view, _build, _state));
-        // The living street: seasons, snow, cabs, happenings, passers-by and the neighbourhood board.
+        // The living street: seasons, snow, cabs, happenings, passers-by.
         _street = new TownLife(_session, _view, _state) { Passers = passers, MaxPassers = maxPassers, ForceCover = snowCover };
         AddChild(_street);
 
         _menus = new GameMenus(new GameMenus.Hooks
         {
-            Session = _session, Hud = _hud, Build = _build, Input = _input, Camera = _camera, Board = () => _street?.Board, Look = LookAt, Picture = ApplyPicture, Seed = seed,
+            Session = _session, Hud = _hud, Build = _build, Input = _input, Camera = _camera, Look = LookAt, Picture = ApplyPicture, Seed = seed,
             AutosaveSeconds = autosave ?? (_script != null || _shot != null || bench != null ? 0 : null),
         });
         AddChild(_menus);
@@ -304,8 +305,6 @@ public partial class Main : Node3D
         picture.Apply(GetViewport(), _air.Env, _air.Sun);
         // (A still and the bench want the same picture every time.)
         if (_shot == null && bench == null) AddChild(new FrameKeeper());
-        // The portrait draws at the main view's sample count, so the figures' pipelines serve both.
-        _portrait.Msaa3D = GetViewport().Msaa3D;
         // A still's --picture is for that still: it does not change the player's saved choice.
         if (pictureChanged && _shot == null) picture.Save();
 
@@ -347,10 +346,12 @@ public partial class Main : Node3D
         _lookAt = at;
     }
 
+    /// <summary>What someone's picture is made from: as they are drawn on the lane.</summary>
+    FaceStudio.Sitter? Sitter(string id) => _session.Agent(id) is { } agent ? new(agent.Appearance, agent.Stage, agent.Emotion) : null;
+
     void ApplyPicture(PictureSettings settings)
     {
         settings.Apply(GetViewport(), _air.Env, _air.Sun);
-        _portrait.Msaa3D = GetViewport().Msaa3D;
     }
 
     Bench? _bench;
@@ -367,7 +368,7 @@ public partial class Main : Node3D
         if (_census) GetTree().Quit();
     }
 
-    /// <summary>The play HUD on the session: cards from clicks, the view's commands, the live portrait.</summary>
+    /// <summary>The play HUD on the session: cards from clicks, the view's commands.</summary>
     void AddHud(PictureSettings picture)
     {
         _hud = new GameHud { Name = "Hud" };
@@ -375,10 +376,12 @@ public partial class Main : Node3D
         _hud.Attach(_session);
         _hud.Project = (p) => _camera.IsPositionBehind(p) ? null : _camera.UnprojectPosition(p);
         _hud.Anchor = (id) => _people.DrawnAt(id);
+        _hud.FaceAt = _people.FaceAt;
         _hud.PictureChanged += ApplyPicture;
-        _hud.PortraitTexture = _portrait.Texture;
+        _hud.TopOf = _people.Beds.TopOf;
+        _hud.ViewedFloor = () => _state.Player?.Y > 1.8f ? 1 : 0;
+        _hud.UseReach = () => _session.Sim.SetControl(0, 0, interact: true);
         _hud.pops.Sounded += (sound) => _sound.Pop(sound);
-        _hud.aside.Under = () => _street?.Board?.Bottom ?? 0;
         _hud.aside.Alerted += () => _sound.Pop("alert");
         // main.ts: a click on a piece, a person or the floor opens its card; on nothing, closes it.
         _session.Click += (click) =>
@@ -493,7 +496,6 @@ public partial class Main : Node3D
         var near = _lookAt ?? _state.Player ?? Vector3.Zero;
         _people.Sync(Drawn, _session.ControlledId, near, _state);
         _little.Sync(_session.Snapshot, near);
-        _portrait.Follow(_session.ControlledId, delta);
         Listen(delta);
         FrameTalk();
         WatchLook();
@@ -538,7 +540,6 @@ public partial class Main : Node3D
                 GD.Print($"  {agent.Id} {agent.Role} at {agent.X:0.0},{agent.Z:0.0} s{agent.Story} {agent.Action}/{agent.Clip ?? agent.Verb}/{agent.ObjectId} {agent.Stage} partner={agent.PartnerId} talk={agent.Attention ?? ""}{(agent.Speaking ? "+" : "")} mood={agent.Mood}{(agent.TalkTopic is { Length: > 0 } topic ? $" topic={topic} \"{agent.TalkLine}\" {agent.TalkReaction}" : "")}");
             if (_pick != null) PickCheck();
             if (_memory is { Every: > 0 } probe) GD.Print($"Mem: at the shot  {probe.Line()}\nMem: census {MemoryProbe.Census(this)}");
-            _portrait.GetTexture()?.GetImage()?.SavePng(_shot.Replace(".png", "-portrait.png"));
             Snap(_shot);
             NextView();
         }
