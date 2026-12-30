@@ -4,7 +4,7 @@ using Godot;
 namespace Hearth.Hud.Glass;
 
 /// <summary>Grounds that hold other parts. Give them one child, a column or a row; they are as large as it needs.</summary>
-public abstract partial class Surface : MarginContainer
+public abstract partial class Surface : MarginContainer, Pane.IGround
 {
     protected Surface(float x, float y)
     {
@@ -30,7 +30,7 @@ public abstract partial class Surface : MarginContainer
 
     public override void _Notification(int what)
     {
-        if (what is (int)NotificationResized or (int)NotificationReady) Again();
+        if (what is (int)NotificationResized or (int)NotificationEnterTree) Again();
     }
 
     public override void _Draw() => Pane.Draw(this, Size, Look);

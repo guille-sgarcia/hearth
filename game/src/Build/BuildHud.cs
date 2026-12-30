@@ -1163,7 +1163,7 @@ public partial class BuildHud : CanvasLayer
 
     // ---- Custom shelf parts (all drawn with Kit) ---------------------------------------------
 
-    sealed partial class ShelfSurface : Control
+    sealed partial class ShelfSurface : Control, Pane.IGround
     {
         public float DividerX { get; set; } = 622;
 
@@ -1171,8 +1171,11 @@ public partial class BuildHud : CanvasLayer
         {
             MouseFilter = MouseFilterEnum.Stop;
             Material = Pane.Material;
-            Resized += () => { Pane.Dress(this, Size, Glaze.Panel); QueueRedraw(); };
+            Resized += Dress;
+            TreeEntered += Dress;
         }
+
+        void Dress() { Pane.Dress(this, Size, Glaze.Panel); QueueRedraw(); }
 
         public override void _Draw()
         {
