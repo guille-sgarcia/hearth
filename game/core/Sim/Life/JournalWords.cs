@@ -79,10 +79,11 @@ public static partial class Journal
             ((r.ActorId == a.Id && r.TargetId == b.Id) || (r.ActorId == b.Id && r.TargetId == a.Id)));
         if (recorded != null)
         {
-            var (holder, other) = recorded.ActorId == a.Id ? (a, b) : (b, a);
+            var holder = recorded.ActorId == a.Id ? a : b;
             foreach (var id in recorded.Causes)
                 if (holder.Memory.FirstOrDefault(m => m.Id == id) is { } cause &&
-                    Clause(world, holder, other, cause) is { } clause) return (holder, clause);
+                    cause.About != null && Find(world, cause.About) is { } subject &&
+                    Clause(world, holder, subject, cause) is { } clause) return (holder, clause);
             return null;
         }
         (Agent, Agent, Memory)? worst = null;

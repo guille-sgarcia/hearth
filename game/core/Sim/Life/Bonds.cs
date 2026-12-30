@@ -465,16 +465,16 @@ public static partial class Life
             case "child" or "adopt":
                 return Expect.Answer(world, actor, target, b, emotion);
             case "play":
-                return emotion is "angry" or "sad" || target.Needs.Energy < 15 ? SocialReply.Refuse($"{name} doesn't feel like playing.") : SocialReply.Accept($"{name} is up for it.");
+                return emotion is "angry" or "sad" || target.Needs.Energy < 15 ? SocialReply.Refuse($"{name} doesn't feel like playing.") with { FromMood = emotion is "angry" or "sad" } : SocialReply.Accept($"{name} is up for it.");
             case "gift" or "present":
-                return emotion == "angry" ? SocialReply.Refuse($"{name} won't take it.") : SocialReply.Accept($"{name} is touched.");
+                return emotion == "angry" ? SocialReply.Refuse($"{name} won't take it.") with { FromMood = true } : SocialReply.Accept($"{name} is touched.");
             case "fond" when !LifeStages.RomanceFits(world, actor, target) || Taken(world, target.Id, actor.Id):
                 return SocialReply.Change("kind", $"{name} smiles: \"Let's keep it friendly.\"");
             case "fond" when emotion == "flirty" && toward.Attraction >= 30:
                 return SocialReply.Accept($"{name} blushes.");
             case "kiss":
                 if (Taken(world, target.Id, actor.Id)) return SocialReply.Refuse($"{name} is spoken for.");
-                if (emotion is "angry" or "sad") return SocialReply.Refuse($"{name} isn't in the mood.");
+                if (emotion is "angry" or "sad") return SocialReply.Refuse($"{name} isn't in the mood.") with { FromMood = true };
                 if (toward.Attraction >= 50 && toward.Friendship >= 35) return SocialReply.Accept($"{name} kisses you back.");
                 return SocialReply.Refuse($"{name} pulls back: \"Not yet.\"", true);
             case "partner":
@@ -487,7 +487,7 @@ public static partial class Life
         if (emotion == "angry")
         {
             if (b == "apology") return SocialReply.Accept($"{name} hears you out, still cross.");
-            if (b is "chat" or "joke" or "kind" or "fond" or "walk" or "sit" or "meal" or "confide") return SocialReply.Refuse($"{name} snaps: \"Not now.\"", b is "fond" or "joke");
+            if (b is "chat" or "joke" or "kind" or "fond" or "walk" or "sit" or "meal" or "confide") return SocialReply.Refuse($"{name} snaps: \"Not now.\"", b is "fond" or "joke") with { FromMood = true };
         }
         if (emotion == "sad")
         {

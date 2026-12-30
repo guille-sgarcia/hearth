@@ -145,6 +145,7 @@ public static class LifeSave
             if (state.Meals.Count == 0) state.Meals = null;
         }
         Journal.Repair(state);
+        ReactionHistory.Repair(state);
         FamilySave.Clean(world, state);
         if (state.Scenes != null)
         {

@@ -1,4 +1,4 @@
-using Hearth.Core.Js;
+using System.Linq;
 
 namespace Hearth.Core.Sim;
 
@@ -12,11 +12,19 @@ public sealed class OfferPreview
     public OfferPreview(World source, Agent actor, Agent target)
     {
         world = (World)source.ShallowCopy();
-        world.Society = JsJson.Clone(source.Society);
+        // EnsureSociety rewrites these rows and lists even on a read. Leave news and marks shared.
+        if (source.Society is { } society)
+        {
+            world.Society = (Society)society.ShallowCopy();
+            world.Society.Feelings = society.Feelings.Select(row => (DirectedFeelings)row.ShallowCopy()).ToList();
+            world.Society.Kin = society.Kin.ToList();
+            world.Society.Openings = society.Openings.Select(o => (SocialOpening)o.ShallowCopy()).ToList();
+            world.Society.Groups = society.Groups.Select(g => (Conversation)g.ShallowCopy()).ToList();
+        }
         if (source.Life != null)
         {
             world.Life = (LifeState)source.Life.ShallowCopy();
-            if (source.Life.Family != null) world.Life.Family = JsJson.Clone(source.Life.Family);
+            if (source.Life.Family != null) world.Life.Family = (FamilyState)source.Life.Family.ShallowCopy();
         }
         this.actor = actor;
         this.target = (Agent)target.ShallowCopy();
@@ -34,7 +42,10 @@ public sealed class OfferPreview
             if (SocialModel.SharedGroup(world, actor.Id, target.Id) != null) return null;
             offerId = "chat";
         }
+        // A pending question belongs only to this hypothetical answer.
+        var previous = world.Life?.Family?.Ask;
         var answer = SocialOffers.AnswerOffer(world, actor, target, offerId);
+        if (world.Life?.Family != null) world.Life.Family.Ask = previous;
         return answer.Kind == "refuse" ? answer.Line : null;
     }
 }

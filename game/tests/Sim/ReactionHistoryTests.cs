@@ -69,6 +69,34 @@ public class ReactionHistoryTests
         Assert.Empty(ReactionHistory.Recent(SaveFormat.LoadWorld(raw), a.Id));
     }
 
+    [Fact]
+    public void RefusalFollowsTheActualMoodEvenWithAStrongerGrievance()
+    {
+        var (w, a, b) = Pair();
+        var cause = Life.Remember(w, a, "broken_promise", "Never came by", "mira", -0.7, 60);
+        Life.Remember(w, a, "turned_away", "A rejection", b.Id, -1, 100);
+        a.Life!.Feeling = new Emotion { Name = "angry", Strength = 0.8 };
+        a.Life.Shown = Moods.Compute(w, a);
+        var line = new OfferPreview(w, b, a).Refusal("chat");
+        var answer = SocialOffers.PerformSocial(w, b, a, "chat");
+        Assert.True(answer.Refused);
+        Assert.Equal(line, answer.Line);
+        var thread = ReactionHistory.Recent(w, a.Id).Single();
+        Assert.Equal(cause.Id, Assert.Single(thread.Causes).Id);
+        Assert.Contains(Life.First(w.Agents.Single(p => p.Id == "mira")), Journal.Because(w, a, b)!.Value.Clause);
+    }
+
+    [Fact]
+    public void TiredRefusalDoesNotBlameAnUnrelatedArgument()
+    {
+        var (w, a, b) = Pair();
+        Life.Remember(w, a, "argument", "A row", b.Id, -1, 100);
+        a.Needs.Energy = 10;
+        Assert.True(SocialOffers.PerformSocial(w, b, a, "chat").Refused);
+        Assert.Empty(ReactionHistory.Recent(w, a.Id).Single().Causes);
+        Assert.Null(Journal.Because(w, a, b));
+    }
+
     [Theory]
     [InlineData("chat")]
     [InlineData("confide")]

@@ -12,6 +12,7 @@ public sealed record SocialMenu(string Name, string Note, List<SocialOffer> Offe
 /// <summary>Kind is "accept", "refuse" or "change".</summary>
 public sealed record SocialReply(string Kind, string Line, bool Snub = false, string? OfferId = null)
 {
+    public bool FromMood { get; init; }
     public bool FromBond { get; init; }
     public static SocialReply Accept(string line) => new("accept", line);
     public static SocialReply Refuse(string line, bool snub = false) => new("refuse", line, snub);
@@ -136,7 +137,7 @@ public static class SocialOffers
             if (pose == "walk") return SocialReply.Change("walk", $"{name} doesn't stop, but you can walk along.");
             // (With lives: a near stranger saying "not now" is no snub; from someone who knows you, or holds a grudge, it is.)
             var snub = world.LifeOff || toward.Familiarity >= 40 || toward.Resentment >= 30;
-            return SocialReply.Refuse($"{name} keeps their distance.", snub) with { FromBond = true };
+            return SocialReply.Refuse($"{name} keeps their distance.", snub) with { FromBond = target.Needs.Energy >= 18 && target.Needs.Hunger >= 16 };
         }
         if (b == "meal" && pose != "eat" && mood != "Hungry") return SocialReply.Change("chat", $"{name} isn't eating. \"We can just talk.\"");
         return SocialReply.Accept($"{name} is in.");
@@ -473,7 +474,7 @@ public static class SocialOffers
         var reply = AnswerOffer(world, actor, target, offerId);
         if (reply.Kind == "refuse")
         {
-            ReactionHistory.Record(world, target, actor, "refuse", reply.FromBond ? -1 : 0, reply.Line);
+            ReactionHistory.Record(world, target, actor, "refuse", reply.FromBond ? -1 : 0, reply.Line, fromMood: reply.FromMood);
             if (reply.Snub)
             {
                 SocialModel.Nudge(world, target.Id, actor.Id, ("friendship", -8), ("closeness", -6), ("resentment", 10), ("familiarity", 2));

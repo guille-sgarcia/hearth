@@ -29,6 +29,15 @@ public sealed record RememberedLines(string? Good, string? Bad);
 
 public static class ReactionHistory
 {
+    internal static void Repair(LifeState state)
+    {
+        if (state.RecentReactions is not { } records) return;
+        records.RemoveAll(r => r == null || string.IsNullOrEmpty(r.ActorId) || string.IsNullOrEmpty(r.TargetId) ||
+            string.IsNullOrEmpty(r.Kind) || !double.IsFinite(r.At));
+        if (records.Count > 64) records.RemoveRange(0, records.Count - 64);
+        foreach (var r in records) (r.Causes ??= new()).RemoveAll(string.IsNullOrEmpty);
+    }
+
     static double Force(Memory m) => (m.Slant ?? 0) * (m.Weight ?? 0) * (m.Heard == null ? 1 : 0.5);
 
     static IEnumerable<Memory> Ranked(Agent actor, string target, int sign) =>
@@ -39,13 +48,16 @@ public static class ReactionHistory
         new(Ranked(actor, target, 1).FirstOrDefault()?.Text, Ranked(actor, target, -1).FirstOrDefault()?.Text);
 
     internal static void Record(World world, Agent actor, Agent target, string kind, int sign = 0,
-        string? line = null, Memory? trigger = null)
+        string? line = null, Memory? trigger = null, bool fromMood = false)
     {
         if (world.LifeOff || world.Life == null) return;
         var records = world.Life.RecentReactions ??= new();
         var record = new ReactionRecord { ActorId = actor.Id, TargetId = target.Id, Kind = kind,
             At = Life.Now(world), X = actor.X, Z = actor.Z, Story = actor.Story ?? 0, Line = line };
         if (trigger?.Id is string id) record.Causes.Add(id);
+        else if (fromMood && actor.Life is { } life)
+            record.Causes.AddRange(life.Shown.Where(m => m.Source == "memory" &&
+                m.Emotion == life.Feeling?.Name && m.Value < 0).OrderBy(m => m.Value).Select(m => m.Id));
         else if (sign != 0)
             record.Causes.AddRange(Ranked(actor, target.Id, sign).Where(m => m.Id != null).Select(m => m.Id!));
         records.Add(record);
