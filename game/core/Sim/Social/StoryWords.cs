@@ -5,6 +5,64 @@ namespace Hearth.Core.Sim;
 
 public static partial class SocialStories
 {
+    internal static string NotNow(World w, Agent speaker, Agent listener)
+    {
+        var name = Life.First(speaker);
+        var other = Life.First(listener);
+        var shared = speaker.Memory.LastOrDefault(m => m.About == listener.Id && m.Heard == null && m.Repaired != true);
+        var line = shared?.Kind switch
+        {
+            "betrayed_secret" => "I'd rather not risk telling you anything else.",
+            "caught_lie" => "I'd need to know you meant it this time.",
+            "insult" or "offended" => "That last remark still stings.",
+            "argument" or "feud" => "I'm not up for another row.",
+            "broken_promise" => "I waited long enough last time.",
+            _ when speaker.Needs.Hunger < 16 => "Let me eat first.",
+            _ when speaker.Needs.Energy < 18 => "I can barely keep my eyes open.",
+            _ when Disposition.Has(speaker, "loner") => "I need a little quiet.",
+            _ when Disposition.Has(speaker, "anxious") => $"Not now, {other}. There's too much going on.",
+            _ when Disposition.Has(speaker, "hot-headed") => "Give me a minute to cool off.",
+            _ when Disposition.Has(speaker, "bookish") => "I'd sooner have a quiet read.",
+            _ when Life.Together(w, speaker.Id, listener.Id) => "Can we talk at home later?",
+            _ => ((int)(Life.Hash(w, name, other, w.Clock.Day) * 4)) switch
+            {
+                0 => $"Later, {other}?",
+                1 => "I'm all talked out.",
+                2 => "I'd like a moment to myself.",
+                _ => "Another time, if that's all right."
+            }
+        };
+        return $"{name}: “{line}”";
+    }
+
+    internal static string Confided(World w, Agent me, string id, string other)
+    {
+        var who = Life.First(me);
+        if (me.Memory.Any(m => m.About == id && m.Kind == "reconcile")) return $"{who} opened up to {other} again after they made up";
+        if (Disposition.Has(me, "loner")) return $"{who} let {other} in a little";
+        if (Disposition.Has(me, "anxious")) return $"{who} found the words to tell {other} what was on their mind";
+        return ((int)(Life.Hash(w, me.Id, id, w.Clock.Day) * 4)) switch
+        {
+            0 => $"{other} heard {who} out",
+            1 => $"{who} spoke frankly with {other}",
+            2 => $"{who} and {other} got past small talk",
+            _ => $"{who} took {other} into their confidence"
+        };
+    }
+
+    static (string Said, string Memory) Insult(World w, Agent a, Agent b)
+    {
+        var first = Life.First(a);
+        var other = Life.First(b);
+        if (a.Memory.Any(m => m.About == b.Id && m.Kind == "broken_promise" && m.Repaired != true))
+            return ("Your word isn't worth much.", $"{first} called {other} unreliable");
+        if (Disposition.Has(a, "vain")) return ("Did you get dressed in the dark?", $"{first} mocked how {other} dressed");
+        if (Disposition.Has(a, "hot-headed")) return ("You could bore the paint off a door.", $"{first} called {other} a bore");
+        return Life.Hash(w, a.Id, "insult:" + b.Id, w.Clock.Day) < 0.5
+            ? ("Do you ever let anyone else finish a sentence?", $"{first} accused {other} of talking over everyone")
+            : ("You think rather a lot of yourself.", $"{first} called {other} conceited");
+    }
+
     internal static bool PrivateMemory(Memory m) => (m.Told ?? m.Kind) is "plan_date" or "date_kept" or "invite" or "walk_kept"
         && m.Participants is not { Count: > 2 };
 
@@ -76,7 +134,7 @@ public static partial class SocialStories
             "lie" => (Fib(w, a, b).Ask, Fib(w, a, b).Reply),
             "challenge_lie" => (Fib(w, b, a).Challenge,
                 familiar ? "I wanted you to be proud of me." : "I made it up. Sorry."),
-            "insult" => (frank ? "You could bore the paint off a door." : "Do you ever let anyone else finish a sentence?",
+            "insult" => (Insult(w, a, b).Said,
                 Disposition.Has(b, "hot-headed") ? "Say that again. Go on." : familiar ? "From you, that hurts." : "That was uncalled for."),
             "apology_for" => (parts[1] == "broken_promise" ? "I said I'd come, and I didn't. I'm sorry." :
                 $"I'm sorry about {Reasons[parts[1]]}. {(frank ? "I was wrong." : "Can we try again?")}",

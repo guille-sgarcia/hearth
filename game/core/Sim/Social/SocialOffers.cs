@@ -147,7 +147,7 @@ public static class SocialOffers
             if (pose == "walk") return SocialReply.Change("walk", $"{name} doesn't stop, but you can walk along.");
             // (With lives: a near stranger saying "not now" is no snub; from someone who knows you, or holds a grudge, it is.)
             var snub = world.LifeOff || toward.Familiarity >= 40 || toward.Resentment >= 30;
-            return SocialReply.Refuse($"{name} keeps their distance.", snub) with { Busy = target.Needs.Energy < 18 || target.Needs.Hunger < 16, FromBond = target.Needs.Energy >= 18 && target.Needs.Hunger >= 16 && target.Needs.Social < 70 };
+            return SocialReply.Refuse(SocialStories.NotNow(world, target, actor), snub) with { Busy = target.Needs.Energy < 18 || target.Needs.Hunger < 16, FromBond = target.Needs.Energy >= 18 && target.Needs.Hunger >= 16 && target.Needs.Social < 70 };
         }
         if (b == "meal" && pose != "eat" && mood != "Hungry") return SocialReply.Change("chat", $"{name} isn't eating. \"We can just talk.\"");
         return SocialReply.Accept($"{name} is in.");

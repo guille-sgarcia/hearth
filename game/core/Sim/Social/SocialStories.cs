@@ -187,6 +187,7 @@ public static partial class SocialStories
                 break;
             case "propose":
                 bond.Union = "engaged";
+                Moments.Start(w, a, b, "propose");
                 Record(w, a, b, kind, $"{names.A} proposed and {names.B} said yes", 0.9);
                 break;
             case "favour":
@@ -213,7 +214,7 @@ public static partial class SocialStories
                 Record(w, b, a, "caught_lie", $"{names.A} caught {names.B} lying about {Fib(w, b, a).Claim}", -0.85);
                 break;
             case "insult":
-                Record(w, a, b, kind, $"{names.A} called {names.B} a bore", -0.75);
+                Record(w, a, b, kind, Insult(w, a, b).Memory, -0.75);
                 // It's the insult, not a busy neighbour turning down a chat, that can
                 // start a row. Friends give each other the benefit of the doubt.
                 if (Grown.Is(a) && Grown.Is(b) && SocialModel.Feelings(w, b.Id, a.Id).Friendship < 40)
@@ -368,14 +369,23 @@ public static partial class SocialStories
             var guests = w.Agents.Where(p => p != a && p != b && item.Invited?.Contains(p.Id) == true && Here(p)).ToList();
             var wedding = item.Kind == "wedding";
             if (wedding && guests.Count == 0) continue;
+            if (wedding && Moments.ExchangingVows(w, item, a, b, guests)) continue;
             bond.MeetingId = null;
             if (item.Kind == "invite")
             {
                 Record(w, a, b, "walk_kept", $"{Life.First(a)} and {Life.First(b)} took a walk {Location(item)}", 0.55);
                 continue;
             }
-            if (wedding) bond.Union = "married";
-            else bond.KeptDates = (bond.KeptDates ?? 0) + 1;
+            if (wedding)
+            {
+                bond.Union = "married";
+                (bond.Partnership ??= new()).LastDate = Life.Now(w);
+            }
+            else
+            {
+                bond.KeptDates = (bond.KeptDates ?? 0) + 1;
+                if (Life.Together(w, a.Id, b.Id)) (bond.Partnership ??= new()).LastDate = Life.Now(w);
+            }
             var text = $"{Life.First(a)} and {Life.First(b)} {(wedding ? "married" : "met for a date")} {Location(item)}";
             var kind = wedding ? "married" : "date_kept";
             Record(w, a, b, kind, text, 0.95);

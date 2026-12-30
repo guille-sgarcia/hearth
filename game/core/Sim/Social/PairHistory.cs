@@ -17,6 +17,7 @@ public static partial class SocialStories
 
     internal static void Repair(PairBond bond, double now)
     {
+        RepairPartnership(bond, now);
         if (bond.KeptDates is < 0) bond.KeptDates = null;
         if (bond.PartnersSince is double since && (!double.IsFinite(since) || since > now)) bond.PartnersSince = null;
         if (bond.BrokenPromiseAt is double at && (!double.IsFinite(at) || at > now)) bond.BrokenPromiseAt = null;
@@ -89,6 +90,7 @@ public static partial class SocialStories
             "good_talk" => " after talking it through",
             _ => " once the hurt had time to fade"
         });
+        else if (story.Length == 0) story = $"{names} are still rivals, but the anger has eased";
         else if (!explained) story += cause == null ? " as resentment built up" : $". What still stung: {cause.Text}";
         var reaction = ReactionHistory.Record(w, a, b, kind, line: story, trigger: cause);
         Life.Tell(w, story, new() { a.Id, b.Id }, !peace, kind, peace ? 58 : pair.Feud == "enemies" ? 80 : 70, story, reaction?.EventSource);

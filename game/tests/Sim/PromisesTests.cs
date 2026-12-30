@@ -265,6 +265,8 @@ public class PromisesTests(Xunit.Abstractions.ITestOutputHelper output)
         Happenings.Advance(w);
         foreach (var p in new[] { a, b, guest }) (p.X, p.Z) = (item.X, item.Z);
         Live.Tick(w);
+        w.Clock.Minute += 6;
+        Live.Tick(w);
         Assert.Contains(a.Memory, m => m.Kind == "married" && m.Text.Contains("pavilion"));
     }
 

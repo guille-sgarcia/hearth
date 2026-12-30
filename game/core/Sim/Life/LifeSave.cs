@@ -91,6 +91,7 @@ public static class LifeSave
         var state = world.Life;
         if (state == null) return;
         SocialStories.CleanQuestion(world);
+        Moments.Clean(world);
         var ids = new HashSet<string>(world.Agents.Select((agent) => agent.Id));
         var homes = new HashSet<string>(world.Households.Select((home) => home.Id));
         state.Bonds = (state.Bonds ?? new()).Where((b) => b != null && b.A != null && b.B != null && ids.Contains(b.A) && ids.Contains(b.B) && b.A != b.B)

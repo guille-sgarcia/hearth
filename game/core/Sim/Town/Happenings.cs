@@ -174,7 +174,8 @@ public static class Happenings
     static List<string> FriendsOf(World world, Agent host, int most) =>
         world.Agents
             .Where((agent) => agent.Id != host.Id && agent.HouseholdId != host.HouseholdId)
-            .Select((agent) => (agent.Id, Affinity: Relationships.AffinityBetween(world, host.Id, agent.Id) + Repute.Draw(world, agent.Id) * 0.6))
+            .Select((agent) => (agent.Id, Affinity: Math.Max(Relationships.AffinityBetween(world, host.Id, agent.Id),
+                SocialModel.Feelings(world, agent.Id, host.Id).Friendship - 15) + Repute.Draw(world, agent.Id) * 0.6))
             .Where((pair) => pair.Affinity >= 10)
             .OrderByDescending((pair) => pair.Affinity)
             .ThenBy((pair) => pair.Id, StringComparer.Ordinal)
@@ -204,6 +205,9 @@ public static class Happenings
             if (agent.Needs.Energy < 35 || agent.Needs.Hunger < 25) continue;
             var friends = FriendsOf(world, agent, 5).Count;
             if (friends < 2) continue;
+            if (!world.Agents.Any(p => p.Id != agent.Id && p.HouseholdId != agent.HouseholdId &&
+                Autonomy.Full(p) && SocialModel.Feelings(world, p.Id, agent.Id).Friendship >= 36 &&
+                !SocialStories.NeedsSpace(world, p, agent))) continue;
             var score = agent.Traits.Sociability * 40 + (100 - agent.Needs.Social) * 0.3 + friends * 3 + Weathers.Hash(world.Seed, today, 31 + i) % 100 / 10.0;
             if (LifeGoals.WantsToHost(agent)) score += 40;
             if (score > bestScore)
@@ -379,6 +383,12 @@ public static class Happenings
             if (item.Kind is "birthday" or "farewell") score += Family.Calls(world, item, agent);
             // Whose door it is matters: a good name fills a room, a bad one empties it.
             if (item.HostId != null && !host && !household) score += Repute.Draw(world, item.HostId) + Repute.Lean(agent, item.HostId) * 8;
+            if (item.Kind is "party" or "supper" && item.HostId != null && !item.Came.Contains(agent.Id) &&
+                agent.Needs.Hunger > 28 && agent.Needs.Energy > 25)
+            {
+                var friend = host ? 0 : SocialModel.Feelings(world, agent.Id, item.HostId).Friendship;
+                if (host || friend >= 36) score += host ? 65 : Math.Min(130, 65 + friend);
+            }
             if (item.Kind == "market" && agent.Needs.Hunger < 70) score += Urge(agent.Needs.Hunger) * 0.2;
             var stayed = item.Came.Contains(agent.Id) ? Stayed(item, agent.Id) : 0;
             score -= Math.Min(60, stayed * (host ? 0.05 : 0.22));

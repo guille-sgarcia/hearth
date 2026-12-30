@@ -464,6 +464,7 @@ public static class Chatter
 
     public static TalkView? ViewOf(World world, Agent agent)
     {
+        if (Moments.View(world, agent) is { } moment) return moment;
         var group = SocialModel.GroupOf(world, agent.Id);
         var chat = group?.Chat;
         if (chat == null || chat.Topic.Length == 0) return null;
