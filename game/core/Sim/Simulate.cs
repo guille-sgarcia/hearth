@@ -33,6 +33,12 @@ public static class SimLoop
     static void MaybeDecide(World world, Agent agent)
     {
         var played = agent.Role == "player";
+        if (!played && agent.Life is { } previous)
+        {
+            // Control can change in the HUD, in a script or by moving house.
+            previous.SelfDirected = null;
+            previous.IdleSince = null;
+        }
         if (played ? !Autonomy.Ready(world, agent) : agent.Role != "resident") return;
         var (running, only) = Channels.Running(agent);
         var stroll = running == 1 && only!.Type == "go" && only.Next!.Type == "idle" ? only : null;
@@ -65,6 +71,10 @@ public static class SimLoop
             agent.Life!.SelfDirected = true;
             agent.Life.IdleSince = null;
         }
+        // Even a failed approach spends this discretionary outing. A blocked chair shouldn't
+        // send someone back to pack a lunch at the same table for hours.
+        if (intent.OfferId?.StartsWith("trait:", StringComparison.Ordinal) == true)
+            Works.Note(world, $"{intent.OfferId}:{agent.Id}");
         Actions.BeginIntent(world, agent, intent);
         if (!played || Autonomy.Full(agent)) Rhythm.AfterIntent(world, agent, intent);
         Decisions.NoteDawn(world, agent, intent);
@@ -115,7 +125,6 @@ public static class SimLoop
         if (player != null && world.Control != null && world.Control.Interact)
         {
             world.Control.Interact = false;
-            Autonomy.Ordered(world, player);
             Actions.StartPlayerUse(world);
         }
         Actions.UpdateCommutes(world);

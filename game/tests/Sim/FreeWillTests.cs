@@ -19,7 +19,7 @@ public class FreeWillTests
         var needs = new[] { "hunger", "energy", "fun", "hygiene", "social", "purpose", "comfort" };
         var below = new int[needs.Length];
         var worked = new System.Collections.Generic.HashSet<double>();
-        w.Clock.TimeScale = 9;
+        w.Clock.TimeScale = seed == 7 ? Time.DEFAULT_TIMESCALE : 9;
         for (int i = 0; i < 7 * 1440; i++)
         {
             SimLoop.Simulate(w, 1 / w.Clock.TimeScale);
@@ -31,6 +31,41 @@ public class FreeWillTests
             }
         }
         Assert.True(worked.Count >= 5, $"Paid on days {string.Join(',', worked)}");
+    }
+
+    [Fact]
+    public void NoAutomaticCommitmentsOrSpendingEvenWithAWant()
+    {
+        var w = Worlds.CreateLane();
+        Life.Ensure(w);
+        var a = w.Agents[0];
+        var b = w.Agents.First(p => LifeStages.RomanceFits(w, a, p));
+        Life.SeedBackstory(w, a.Id, new Backstory { Ties = new[] { new BackstoryTie(b.Id, "partners") } });
+        a.Life!.SelfDirected = true;
+        SocialModel.Nudge(w, a.Id, b.Id, ("resentment", 80));
+        foreach (var kind in new[] { "child", "gift", "movein", "partner", "kiss" })
+        {
+            Wants.Offer(w, a, kind, b.Id, kind, true);
+            Assert.DoesNotContain(Life.OfferFor(w, a, b), new[] { "breakup", "child", "adopt", "gift", "present", "movein", "partner", "kiss", "propose", "wedding" });
+        }
+    }
+
+    [Fact]
+    public void AnOrderAfterReloadReplacesTheAutomaticShiftAndKeepsLaterOrders()
+    {
+        var w = Worlds.CreateLane(7);
+        Life.Ensure(w);
+        var a = w.Agents[0];
+        a.Life!.SelfDirected = true;
+        Shift.BeginShift(a, "harbor", w);
+        w = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "2026-01-01T00:00:00.000Z"));
+        a = w.Agents[0];
+        Assert.True(Autonomy.PlayingSelf(a));
+        var bed = w.Objects.First(o => o.ChunkId == a.HomeChunkId && o.Kind == "bed");
+        Assert.Equal(Outcome.Done, Actions.QueueUse(w, a, bed.Id, "nap"));
+        SimLoop.Simulate(w, 1 / Time.DEFAULT_TIMESCALE);
+        Assert.Equal("nap", a.Action?.Next?.Clip ?? a.Action?.Clip);
+        Assert.False(Autonomy.PlayingSelf(a));
     }
 
     [Fact]

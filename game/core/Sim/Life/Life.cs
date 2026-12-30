@@ -164,7 +164,9 @@ public static partial class Life
     public static Memory Remember(World world, Agent agent, string kind, string text, string? about, double slant, double weight, double? fade = null, string? heard = null, string? from = null)
     {
         var now = Now(world);
-        if (heard == null)
+        // A second lie after being caught (or a second secret after keeping one) opens a
+        // new choice. Coalescing it into the old entry would put it before its resolution.
+        if (heard == null && !SocialStories.Known(kind))
         {
             for (var i = agent.Memory.Count - 1; i >= 0; i--)
             {

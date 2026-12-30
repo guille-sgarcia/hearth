@@ -1049,6 +1049,11 @@ public static partial class Actions
             if (onThis || walkingThere) CancelAction(world, agent);
             return;
         }
+        if (Autonomy.PlayingSelf(agent))
+        {
+            Autonomy.Ordered(world, agent);
+            walkingThere = false;
+        }
         var near = JsMath.Hypot(agent.X - site.UseX, agent.Z - site.UseZ) <= Workplaces.WORK_REACH;
         if (near)
         {
@@ -1079,6 +1084,7 @@ public static partial class Actions
     {
         var player = world.Agents.FirstOrDefault(agent => agent.Role == "player");
         if (player == null) return;
+        Autonomy.Ordered(world, player);
         var bestDist = Workplaces.WORK_REACH;
         (string Kind, string Id)? best = null;
         var ownJob = Careers.JobNow(world, player.Id);

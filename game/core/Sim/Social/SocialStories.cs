@@ -13,6 +13,7 @@ public static class SocialStories
         ["insult"] = "the insult", ["caught_lie"] = "lying", ["betrayed_secret"] = "telling the secret",
         ["argument"] = "the row", ["broken_promise"] = "breaking a promise", ["offended"] = "what I said"
     };
+    static readonly string[] Repairable = Reasons.Keys.Append("apology_for").ToArray();
 
     static readonly HashSet<string> Stories = new()
     {
@@ -28,7 +29,7 @@ public static class SocialStories
         "apology_for" or "warn" or "introduce";
 
     static Memory? Latest(Agent a, string other, params string[] kinds) =>
-        a.Memory.LastOrDefault(m => m.About == other && m.Heard == null && kinds.Contains(m.Kind));
+        a.Memory.LastOrDefault(m => m.About == other && m.Heard == null && m.Participants is not { Count: > 2 } && kinds.Contains(m.Kind));
 
     static bool Holds(Agent holder, string owner) =>
         Latest(holder, owner, "trusted_with_secret", "kept_secret", "betrayed_secret")?.Kind == "trusted_with_secret";
@@ -53,8 +54,9 @@ public static class SocialStories
         if (Latest(a, b.Id, "believed_lie", "caught_lie")?.Kind == "believed_lie")
             yield return new("challenge_lie", "Check the prize list and confront them");
         if (Grown.Is(a) == Grown.Is(b)) yield return new("insult", "Insult their manners");
-        var hurt = Latest(b, a.Id, Reasons.Keys.Append("apology_for").ToArray());
-        if (hurt?.Kind is { } kind && Reasons.TryGetValue(kind, out var reason))
+        var hurt = Latest(b, a.Id, Repairable);
+        if (hurt?.Kind is { } kind && Reasons.TryGetValue(kind, out var reason) &&
+            (!Known(kind) || hurt.Participants?.FirstOrDefault() == a.Id))
             yield return new($"apology_for:{kind}", $"Apologise for {reason}");
         foreach (var third in w.Agents)
         {
@@ -128,7 +130,7 @@ public static class SocialStories
             case "betray_secret":
                 var leak = $"{names.A} told {names.B} a secret belonging to {Life.First(third!)}";
                 Record(w, a, b, "betrayed_secret", leak, -0.65);
-                Life.Remember(w, third!, "betrayed_secret", leak, a.Id, -0.9, 85);
+                Life.Remember(w, third!, "betrayed_secret", leak, a.Id, -0.9, 85).Participants = new() { a.Id, third!.Id };
                 Life.Remember(w, a, "betrayed_secret", leak, third!.Id, -0.5, 65);
                 SocialModel.Nudge(w, third.Id, a.Id, ("trust", -28), ("resentment", 22));
                 break;
@@ -166,7 +168,7 @@ public static class SocialStories
     static void Record(World w, Agent a, Agent b, string kind, string text, double value, string? received = null)
     {
         Life.Remember(w, a, kind, text, b.Id, value, 70);
-        Life.Remember(w, b, received ?? kind, text, a.Id, value, 70);
+        Life.Remember(w, b, received ?? kind, text, a.Id, value, 70).Participants = new() { a.Id, b.Id };
         SocialModel.Nudge(w, b.Id, a.Id, ("trust", value * 12), ("resentment", -value * 20));
         Reactions.Stage(w, kind, a, b);
         if (kind is "married" or "propose" or "date_kept")
@@ -175,7 +177,7 @@ public static class SocialStories
 
     internal static void Witness(World w, Agent viewer, Agent a, Agent b, string kind)
     {
-        if (Latest(a, b.Id, kind) is not { } fact) return;
+        if (Latest(a, b.Id, kind) is not { } fact || viewer.Memory.Any(m => m.Kind == kind && m.Text == $"Saw: {fact.Text}" && m.Day == w.Clock.Day)) return;
         var seen = Life.Remember(w, viewer, kind, $"Saw: {fact.Text}", a.Id, (fact.Slant ?? 0) * 0.85, 68);
         seen.Participants = new() { viewer.Id, a.Id, b.Id };
         if (kind is "insult" or "caught_lie" or "betrayed_secret") Disposition.SawRow(w, viewer, a);

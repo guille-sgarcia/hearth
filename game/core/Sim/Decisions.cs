@@ -449,7 +449,28 @@ public static class Decisions
             if (at >= 0)
             {
                 var part = why[at];
-                Autonomy.Note(world, agent, picked, Autonomy.Explain(world, agent, picked, part.Need, part.Trait, part.Emotion, part.Goal, part.Life, part.Other));
+                var explanation = Autonomy.Explain(world, agent, picked, part.Need, part.Trait, part.Emotion, part.Goal, part.Life, part.Other);
+                // A reluctance is invisible on the winning score. Name it when removing the
+                // penalty would have put a different activity ahead.
+                foreach (var option in options)
+                {
+                    if (option.Intent == picked || option.Score > options[at].Score) continue;
+                    var gap = options[at].Score - option.Score;
+                    if (gap >= 32) continue;
+                    var avoided = dispositions.FirstOrDefault(d => -d.Bias(option.Intent) > gap);
+                    if (avoided != null && avoided.Bias(picked) == 0)
+                    {
+                        explanation += $" · {avoided.Name}: avoiding {Autonomy.What(world, option.Intent)}";
+                        break;
+                    }
+                    if (option.Intent.Type == "seek" && option.Intent.PartnerId is { } id &&
+                        -SocialStories.Pull(agent, id) > gap && SocialStories.Reason(agent, id) is { } memory)
+                    {
+                        explanation += $" · Keeping away: {memory.Text}";
+                        break;
+                    }
+                }
+                Autonomy.Note(world, agent, picked, explanation);
             }
             else Autonomy.Note(world, agent, picked, "Nothing pressing");
         }
