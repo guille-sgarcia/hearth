@@ -43,6 +43,9 @@ public partial class Figure : Node3D
     /// <summary>The bones they turn.</summary>
     public ExtraPose? Extra;
     MeshInstance3D? _teeth, _lowerTeeth, _tongue;
+    /// <summary>How far back the teeth are set: from farther off the lips are cut coarser, and teeth stood as close behind them came through.</summary>
+    public float TeethBack;
+    float _young;
     Vector3 _teethRest, _lowerRest, _tongueRest, _jawDrop;
     readonly float[] _face = new float[7], _sent = [float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN];
     /// <summary>How long each stage of the last build took (ms).</summary>
@@ -354,6 +357,7 @@ public partial class Figure : Node3D
 
     void BuildTeeth(float[] jawMove)
     {
+        _young = (float)Growth.Youth(Look);
         var person = Person; var human = person.Human; var asset = human.Asset; var P = human.Positions;
         var headAt = Plan.Joints[Bone.Head];
         var teethAt = human.Joint("teethUpper"); var teethFront = human.Joint("teethUpperFront");
@@ -415,7 +419,8 @@ public partial class Figure : Node3D
         if (_teeth is not null)
         {
             // (A smile draws the lips up off them: they are let down a little, so that they fill it from side to side.)
-            _teeth.Position = _teethRest + new Vector3(0, 0.0025f, -0.007f) * pucker + new Vector3(0, -0.0042f, 0.0004f) * Math.Clamp(_face[(int)HumanMove.Smile], 0, 1);
+            _teeth.Position = _teethRest + new Vector3(0, 0.0025f, -0.007f) * pucker + new Vector3(0, -0.0042f, 0.0004f) * Math.Clamp(_face[(int)HumanMove.Smile], 0, 1) * Math.Clamp(jaw / 0.16f, 0, 1) * (1 - 0.45f * _young) + new Vector3(0, 0, -TeethBack);
+            _teeth.Scale = new Vector3(1 + 0.16f * Math.Clamp(_face[(int)HumanMove.Smile], 0, 1.1f), 1, 1);
             _teeth.Visible = jaw > 0.06f && !pursed;
             _lowerTeeth!.Position = _lowerRest + _jawDrop * jaw + new Vector3(0, -0.001f, -0.006f) * pucker;
             _lowerTeeth.Visible = jaw > 0.2f && !pursed;

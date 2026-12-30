@@ -85,12 +85,13 @@ public static class Sculpt
     {
         double male = Growth.Frame(look, HumanLook.FrameGender(look.Frame)), young = Growth.Youth(look);
         Add("woman", 1 - male, positions, joints); Add("man", male, positions, joints);
-        Add("child", young, positions, joints);
+        // (And at thirteen not all of it is gone.)
+        Add("child", young + (1 - young) * Growth.Teen(look), positions, joints);
         // (Whose face, whose eyes, nose, mouth and jaw: one name for all of them, or five.)
         if (look.Text(Hearth.Core.Sim.Look.Heads.KEY) is not { Length: > 0 } own) return;
         var from = own.Split('.'); double much = 1 - 0.55 * young;
         if (from.Length == 1) Add(own, much, positions, joints);
-        else for (int i = 0; i < Parts.Length && i < from.Length; i++) AddPart(from[i], i, much, positions, joints);
+        else for (int i = 0; i < Parts.Length && i < from.Length; i++) AddPart(from[i], i, Parts[i] == "mouth" ? 1 - 0.8 * young : much, positions, joints);
     }
 
     /// <summary>

@@ -197,7 +197,10 @@ public static class HumanLook
             // (The sculpted nose is a small one already: taken all the way down, nothing of its tip was left.)
             if (key == "noseSize" && v < 0) v *= 0.4;
             // (Nor does a mouth at rest droop all the way, or a chin hang: the dice like those as well as anything.)
+            else if (key is "lips" or "upperLip" or "lowerLip" && v > 0) v *= 1 - 0.7 * Growth.Youth(look);
+            else if (key is "jaw" or "jawAngle" or "chinWidth" or "outlineSquare" && v > 0) v *= 0.65;
             else if (key == "smile" && v < 0) v *= 0.45;
+            else if (key == "browDepth" && v > 0) v *= 0.55; // (all the way out it was a ridge like a cap's peak)
             else if (key is "chin" or "chinLength" or "jawLine" or "outlineLong" && v > 0) v *= 0.7;
             double k = FeminineOnly.Contains(key) ? female : 1;
             foreach (var d in drives)

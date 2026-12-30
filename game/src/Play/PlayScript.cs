@@ -149,7 +149,8 @@ public partial class PlayScript : Node
             {
                 ulong end = Godot.Time.GetTicksMsec() + (ulong)(Num(kind) * 1000), was = Godot.Time.GetTicksUsec(); double worst = 0;
                 var over = 0;
-                while (Godot.Time.GetTicksMsec() < end) { await Frames(1); var now = Godot.Time.GetTicksUsec(); var ms = (now - was) / 1000.0; worst = Math.Max(worst, ms); if (ms > Num(rest)) over++; was = now; }
+                var stopped = GC.GetTotalPauseDuration();
+                while (Godot.Time.GetTicksMsec() < end) { await Frames(1); var now = Godot.Time.GetTicksUsec(); var ms = (now - was) / 1000.0; worst = Math.Max(worst, ms); if (ms > Num(rest)) { over++; GD.Print($"Smooth: {ms:0} ms, the collector's {(GC.GetTotalPauseDuration() - stopped).TotalMilliseconds:0}"); } stopped = GC.GetTotalPauseDuration(); was = now; }
                 GD.Print($"Smooth: the longest frame of {kind} s took {worst:0} ms; {over} over {rest} ms");
                 return worst <= Num(rest) ? null : $"a frame took {worst:0} ms";
             }

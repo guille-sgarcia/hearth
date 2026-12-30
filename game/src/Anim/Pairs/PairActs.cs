@@ -137,9 +137,9 @@ public static class PairActs
             // (One comes in with the eyes shut already; the other's fall shut as the lips meet, and are the first to open.)
             new("kiss", 0.95f, 2.6f, 0.8f, 0.03f,
                 new("bliss", new PairHand(-1, On.Waist, V(0, 0.02f, 0), V(0.5f, 0.1f, -0.85f), V(1, 0, 0), V(0.9f, -0.5f, 0.1f), -0.25f, 2.5f),
-                    new PairHand(1, On.Shoulder, V(0.07f, 0.006f, -0.015f), V(0.45f, 0.15f, -0.88f), V(0.1f, -1, 0), V(0.9f, -0.45f, 0.2f), -0.1f, 2.4f)) { Tilt = 0.24f, Lean = 0.05f, Before = "flirt", After = "flirt", Beats = [new(-0.3f, "bliss", Gaze.None), new(2.35f, "tender", Gaze.Them)] },
+                    new PairHand(1, On.Shoulder, V(0.07f, 0.006f, -0.015f), V(0.45f, 0.15f, -0.88f), V(0.1f, -1, 0), V(0.9f, -0.45f, 0.2f), -0.1f, 2.4f)) { Tilt = 0.32f, Lean = 0.05f, Before = "flirt", After = "flirt", Beats = [new(-0.3f, "bliss", Gaze.None), new(2.35f, "tender", Gaze.Them)] },
                 new("savour", new PairHand(1, On.Shoulder, V(0.02f, 0, -0.02f), V(0.35f, 0.1f, -0.93f), V(0, -1, 0), V(0.9f, -0.35f, 0.2f), 0.05f, 2.5f),
-                    new PairHand(-1, On.UpperArm, V(0.0f, 0, 0), V(0.15f, 0.5f, -0.85f), V(1, 0, 0), V(0.9f, -0.6f, 0.2f), -0.15f, 2.3f)) { Tilt = 0.17f, Lean = 0.03f, Late = 0.14f, Before = "tender", After = "smile", Beats = [new(-0.2f, "tender", Gaze.None), new(0.2f, "savour", Gaze.None), new(0.8f, "bliss", Gaze.None), new(1.9f, "smile", Gaze.None)] })
+                    new PairHand(-1, On.UpperArm, V(0.0f, 0, 0), V(0.15f, 0.5f, -0.85f), V(1, 0, 0), V(0.9f, -0.6f, 0.2f), -0.15f, 2.3f)) { Tilt = 0.27f, Lean = 0.03f, Late = 0.14f, Before = "tender", After = "smile", Beats = [new(-0.2f, "tender", Gaze.None), new(0.2f, "savour", Gaze.None), new(0.8f, "bliss", Gaze.None), new(1.9f, "smile", Gaze.None)] })
                 { Level = 0.8f, Let = 0.02f, Lips = true, Near = true },
             // (The one who is low looks at the ground, and up once at whoever came.)
             new("comfort", 0.7f, 3.8f, 0.6f, 0.26f,

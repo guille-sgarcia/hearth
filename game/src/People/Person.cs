@@ -145,6 +145,7 @@ public partial class Person : Node3D
     public int DrawnAs = Style.Step;
     public Animator Anim { get; private set; } = null!;
     public Appearance Look { get; private set; } = null!;
+    float _beam = 1;
     /// <summary>The body in motion, without its nodes.</summary>
     public readonly Puppet Puppet = new();
     public Motion Motion => Puppet.Motion;
@@ -210,6 +211,9 @@ public partial class Person : Node3D
     {
         Look = look.Clone();
         _youth = (float)Growth.Youth(Look);
+        // (How wide they beam: by their face alone, so always the same.)
+        uint h = 2166136261; foreach (char c in Look.Text(Hearth.Core.Sim.Look.Heads.KEY, "")) h = (h ^ c) * 16777619;
+        _beam = 0.35f + 0.9f * ((h >> 9) % 100) / 100f;
         if (Figure is not null) { RemoveChild(Figure); Figure.QueueFree(); }
         Figure = Figure.Build(Look);
         AddChild(Figure);
@@ -457,8 +461,10 @@ public partial class Person : Node3D
         want[6] = 0;
         want[1] = face.Smile; want[2] = face.Frown; want[3] = face.BrowUp; want[4] = face.BrowDown; want[5] = face.Pucker;
         want[0] = Figure.RestJaw + face.Jaw * 0.5f;
-        // (A real smile parts the lips.)
-        if (!asleep) want[0] += (Figure.Plan.Marks.Feminine ? 0.17f : 0.23f) * Mixer<int>.Smooth((face.Smile - 0.42f) / 0.4f);
+        // (At rest a face is a friendly one, unless something is the matter: a mouth only as it is made reads as a sulk from the camera's height.)
+        if (!asleep) want[1] += (0.20f + 0.08f * Afar) * Math.Clamp(1 - (face.Frown + face.BrowDown) * 4, 0, 1) * (1 - face.Smile);
+        // (A real smile parts the lips: some people's more than others'.)
+        if (!asleep) want[0] += (Figure.Plan.Marks.Feminine ? 0.20f : 0.28f) * _beam * Mixer<int>.Smooth((face.Smile - 0.42f) / 0.4f);
         if (asleep) want[0] = Figure.RestJaw + 0.07f;
         else if (((Talking && Speaking) || _babble.HasDrive) && !Frozen)
         {
@@ -482,7 +488,7 @@ public partial class Person : Node3D
             want[5] = MathF.Max(want[5], 0.12f);
         }
         // (Six metres off a smile is three pixels: what the face does is done more.)
-        if (Style.Step > 0) { float more = 1 + 0.75f * Afar; for (int i = 1; i < 6; i++) want[i] = i == 5 ? want[i] : MathF.Min(1.25f, want[i] * more); }
+        if (Style.Step > 0) { float more = 1 + 0.75f * Afar; for (int i = 1; i < 6; i++) want[i] = i == 5 ? want[i] : MathF.Min(i == 1 ? 1.08f : 1.25f, want[i] * more); }
         for (int i = 0; i < 6; i++) if (_manual[i] > float.NegativeInfinity && _manual[i] != 0) want[i] = MathF.Max(want[i], _manual[i]);
         if (_manual[0] > float.NegativeInfinity) want[0] = MathF.Max(want[0], _manual[0]);
         float ease = dt <= 0 ? 1 : MathF.Min(1, dt * 14);

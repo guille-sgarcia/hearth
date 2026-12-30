@@ -1,33 +1,34 @@
 # The shape of people
 
+## Faces are sculpted (`People/Form/Sculpt.cs`, `tools/faces/sculpt.py`)
+
+Every head is shaped by hand over MakeHuman's base (CC0) and kept in `game/people/heads.bin` as how far each vertex moves: a
+woman, a man, a small child, the smile, and seventeen characters (the nine first residents and eight more). Order, weights and
+UVs are the base's, and every slider still adds its own target on top. `python3 game/tools/faces/sculpt.py --export` writes it.
+
+**Whose face** (`core/Sim/Look/Heads.cs`): a face is put together from five parts (face, eyes, nose, mouth, jaw), each from one
+of the characters, along soft borders kept in the same file. It is written as a name (`mira`) or five (`nia.f2.adele.f1.f4`).
+- A first resident has their own.
+- Someone made in the creator, moved in or passing by is given one from their seed, kept in their saved look (`PersonLook.Head`,
+  optional). Shuffling the face gives another; the face and eye locks, reset, undo and saved people all carry it.
+- A child has each part from one parent or the other, something from both, and about one time in three a feature of their own.
+- In a save from before this, it is worked out once on load from the world's seed, the id and the family tree.
+
+The blink is worked out on each person's own lids. Teeth are lit by whatever falls on the face (`Parts.Enamel`).
+
 ## How far from life (`People/Style.cs`)
 
-One setting with three steps: 0 the life-size realists described below, **1 mildly stylised (the default)**, 2 strongly.
-`--style=0|1|2` for a run, or a digit in `user://people-style.txt`. It is read before the first figure is cut, and the
-figure cache keeps each step apart. Every number that differs is in `Style.cs` or asks `Style.Of(life, mild, strong)`.
-Pictures of the same four residents at each step are in `docs/swarm/people/look-*.jpg`.
-
-| | 0 | 1 | 2 |
-|---|---|---|---|
-| Head over life's | 1 | 1.145 | 1.26 |
-| Eye openings, women / men | 1 / 1 | 1.36 / 1.28 | 1.6 / 1.52 |
-| Iris | 1 | 1.36 | 1.66 |
-| Skin folds, bones and veins | all | about 0.4 | about 0.15 |
-| Rumples in cloth | all | 0.4 | 0.2 |
-
-Step 1 also opens the eyes a little, clears the brow off them, softens nose and jaw, sets the mouth back and turns it up,
-darkens brows and the lash line, reddens lips, warms the skin, sets the arms in from their square A-pose shoulders,
-stands short hair up off the forehead, and cuts trousers loose with a few broad folds. A face at rest smiles a little
-(`Person.Face`) unless the mood frowns. `Style.Childlike` gives anyone under eighteen a child's features by their years.
-
-Cost, four residents cut in the Studio: 782,157 triangles at step 0 and 812,516 at step 1 (3.9% more); build time is the
-same within the noise (320 to 430 ms each once warm on an M4). In the bench's close stop on Medium (M4, 1080p, two
-runs each, taken in turn) a frame took 22.1 ms before and 22.8 after; the other stops were level.
+One setting with three steps for the body, the head's size and the finish: 0 near to life, **1 mildly stylised (the default)**, 2
+strongly. `--style=0|1|2` for a run, a digit in `user://people-style.txt`, or changed in play: `PeopleView` then has everyone
+drawn anew, the played person first, each keeping the old figure until the new one is ready. The step is part of a figure's
+identity (`BodyFields.ShapeKey`, `FigureCache`, the portraits, the creator's tiles); a cut under way keeps to the step it began
+at (`Style.For`). Every number that differs asks `Style.Of(life, mild, strong)`.
 
 To compare: `godot --path game res://scenes/Studio.tscn -- --shot=out.png --who=mira,jonah,nia,hugo --style=1 --review
---light=sun` saves a portrait of each (`out-p0.png`...), `out-talk.png` and `out-play.png`. `--who=ID@YEARS` draws a resident at that age.
+--light=sun`. `--who=ID@YEARS` draws a resident at that age, `--made=N[@FROM]` people as the dice make them, `--family=N` two
+parents and two of their children, `--faces-sheet` a still of each face from the front and at three quarters, at rest and smiling.
 
-**The rest of this page describes step 0.**
+**The rest of this page describes step 0, and the generated faces that came before the sculpted ones.**
 
 People are built from `public/models/human.bin` (MakeHuman, CC0) and code. `person.glb` is not used and
 not touched. Nothing else was brought in.

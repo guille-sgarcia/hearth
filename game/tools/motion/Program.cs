@@ -521,6 +521,40 @@ switch (args.FirstOrDefault())
         Raster.Png(Get("out", "heads.png"), sheet, yaws.Length * w, styles.Length * h);
         break;
     }
+    case "faces":
+    {
+        // Bare heads in clay, one a tile: "sliders" (every face slider at both its ends, on a man and a woman), "ages", "mixed" (made-up faces).
+        var tiles = new List<(string Name, string Json)>(); string kind = Get("of", "sliders");
+        string Head(string frame, string head, string more = "") => $"{{\"frame\":\"{frame}\",\"head\":\"{head}\"{more}}}";
+        if (kind == "sliders") foreach (var key in Hearth.Core.Sim.Look.ShapeKeys.FACE_KEYS) foreach (var end in new[] { "0", "1" }) { tiles.Add((key + end, Head("feminine", "nia", $",\"{key}\":{end}"))); tiles.Add((key + end, Head("masculine", "jonah", $",\"{key}\":{end}"))); }
+        if (kind == "ages") foreach (var (frame, head) in new[] { ("feminine", "mira"), ("masculine", "hugo"), ("feminine", "tess.f4.nia.f2.f1") }) foreach (var years in new[] { "2", "4", "7", "10", "13", "16" }) tiles.Add((years, Head(frame, head, $",\"years\":{years}")));
+        if (kind == "ages") foreach (var (frame, head) in new[] { ("feminine", "mira"), ("masculine", "hugo"), ("feminine", "tess.f4.nia.f2.f1") }) foreach (var aged in new[] { "0", "0.22", "0.5", "0.8", "1", "1" }) tiles.Add((aged, Head(frame, head, $",\"aged\":{aged}")));
+        if (kind == "mixed") for (int i = 0; i < (int)Val("n", 48); i++) { var frame = i % 2 == 0 ? "feminine" : "masculine"; tiles.Add(($"{i}", Head(frame, Hearth.Core.Sim.Look.Heads.Of($"clay-{i}", frame)))); }
+        int w = (int)Val("w", 150), h = (int)Val("h", 170), cols = (int)Val("cols", kind == "ages" ? 6 : 16), rows = (tiles.Count + cols - 1) / cols;
+        var sheet = new byte[cols * w * rows * h * 3]; var raster = new Raster(w, h);
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            var person = PersonShape.Shape(Appearance.FromJson(tiles[i].Json), 0); var human = person.Human; var asset = human.Asset; int n = asset.Welded;
+            var at = new Vector3[n]; var normal = new Vector3[n];
+            for (int v = 0; v < n; v++) { at[v] = new(human.Positions[v * 3], human.Positions[v * 3 + 1], human.Positions[v * 3 + 2]); normal[v] = new(human.Normals[v * 3], human.Normals[v * 3 + 1], human.Normals[v * 3 + 2]); }
+            var index = asset.Index.Select(r => (int)asset.Remap[r]).ToArray();
+            for (int k = 0; k < index.Length; k += 3) (index[k + 1], index[k + 2]) = (index[k + 2], index[k + 1]);
+            var eye = (person.EyeL + person.EyeR) / 2 + new Vector3(0, -0.02f, 0);
+            float yaw = Val("yaw", 0.3f);
+            raster.Look(eye + new Vector3(MathF.Sin(yaw), 0.05f, MathF.Cos(yaw)) * 1.5f, eye, Val("fov", 11));
+            raster.Draw(at, normal, index, _ => new Rgb(0.80f, 0.62f, 0.52f), false);
+            foreach (var c in new[] { person.EyeL, person.EyeR })
+            {
+                var ball = new List<Vector3>(); var out_ = new List<Vector3>(); var tri = new List<int>(); const int N = 28;
+                for (int a = 0; a <= N; a++) for (int b = 0; b <= N; b++) { float t = MathF.PI * a / N, u = MathF.Tau * b / N; var d = new Vector3(MathF.Sin(t) * MathF.Cos(u), MathF.Sin(t) * MathF.Sin(u), MathF.Cos(t)); ball.Add(c + d * person.EyeRadius); out_.Add(d); if (a < N && b < N) { int k = a * (N + 1) + b; tri.AddRange([k, k + N + 1, k + 1, k + 1, k + N + 1, k + N + 2]); } }
+                raster.Draw(ball.ToArray(), out_.ToArray(), tri.ToArray(), v => { float r = new Vector2(out_[v].X, out_[v].Y).Length(); return out_[v].Z > 0 && r < 0.2f ? new Rgb(0.03f, 0.03f, 0.03f) : out_[v].Z > 0 && r < 0.5f ? new Rgb(0.25f, 0.36f, 0.3f) : new Rgb(0.86f, 0.84f, 0.82f); }, true);
+            }
+            raster.Into(sheet, cols * w, i % cols * w, i / cols * h);
+        }
+        Raster.Png(Get("out", "faces.png"), sheet, cols * w, rows * h);
+        for (int i = 0; i < tiles.Count; i += cols) Console.WriteLine($"{i / cols}: {string.Join(" ", tiles.Skip(i).Take(cols).Select(t => t.Name))}");
+        break;
+    }
     case "sheet":
     {
         var scripts = Scripts();

@@ -10,6 +10,8 @@ namespace Hearth.People.Surfaces;
 /// </summary>
 static class SkinShader
 {
+    // (Less of it than on cloth and hair, or it draws a white line down the side of a nose; and none in the dark of a mouth.)
+    static string Edge => PlayLight.Edge.Replace("* edge_light * edge_light\n", "* edge_light * edge_light * 0.45 * smoothstep(0.02, 0.05, dot(ALBEDO, vec3(0.333)))\n");
     public static string Code => @"shader_type spatial;
 render_mode skip_vertex_transform;
 uniform float roughness_base = 0.52;
@@ -204,7 +206,7 @@ void light() {
 	reach += vec3(0.30, 0.20, 0.16) * drawn;
 	vec3 facing = mix(vec3(ndl), vec3(bdl), vec3(0.8, 0.45, 0.3));
 	vec3 lit = pow(clamp((facing + reach) / (1.0 + reach), 0.0, 1.0), vec3(1.0) + reach);
-" + PlayLight.Key + PlayLight.Edge + @"
+" + PlayLight.Key + Edge + @"
 	// A shadow's edge is soft the same way: red reaches a little into it.
 	vec3 through = LIGHT_IS_DIRECTIONAL ? pow(vec3(ATTENUATION), vec3(0.72, 1.0, 1.12)) : vec3(ATTENUATION);
 	DIFFUSE_LIGHT += lit * through * LIGHT_COLOR / PI;

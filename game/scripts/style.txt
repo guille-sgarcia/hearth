@@ -8,8 +8,9 @@ wait 900
 expect drawn mira 1
 expect drawn tess 1
 shot style-1.png
+smooth 4 400
 given style 2
-smooth 12 120
+smooth 14 400
 expect drawn mira 2
 expect drawn jonah 2
 expect drawn tess 2
@@ -22,7 +23,7 @@ expect drawn jonah 0
 wait 60
 shot style-0.png
 given style 1
-smooth 4 120
+smooth 5 400
 expect drawn mira 1 read
 expect drawn jonah 1 read
 expect drawn tess 1 read

@@ -71,7 +71,7 @@ public partial class PeopleView : Node3D
 
     readonly Dictionary<string, Rig> _rigs = new();
     readonly Dictionary<string, ObjectSnapshot> _objects = new();
-    readonly BlockingCollection<(string Id, People.LookData.Appearance Look, string Key, int Style)> _jobs = new();
+    readonly BlockingCollection<(string Id, People.LookData.Appearance Look, string Key, int Style, bool Gently)> _jobs = new();
     readonly ConcurrentQueue<(string Id, Person? Person, string Key)> _done = new();
     /// <summary>The render map of each look queued, by its key (what a figure built from it shows).</summary>
     readonly Dictionary<string, Dictionary<string, string>> _flats = new();
@@ -174,6 +174,7 @@ public partial class PeopleView : Node3D
             }
             try
             {
+                Quiet.Gentle = job.Gently;
                 Quiet.Pool();
                 var allocated = GC.GetTotalAllocatedBytes();
                 var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -185,7 +186,7 @@ public partial class PeopleView : Node3D
                 _done.Enqueue((job.Id, person, job.Key));
                 // (One read back from disk leaves little behind: not worth stopping for each time.)
                 _loose += GC.GetTotalAllocatedBytes() - allocated;
-                if (_jobs.Count == 0 || _loose > 400L << 20) { _loose = 0; Tidy(_jobs.Count == 0); }
+                if (_jobs.Count == 0 || _loose > 400L << 20) { _loose = 0; Tidy(_jobs.Count == 0 && !job.Gently); }
             }
             catch (Exception error)
             {
@@ -388,7 +389,7 @@ public partial class PeopleView : Node3D
         Interlocked.Increment(ref _allPending);
         var drawn = LookBridge.ToDrawn(look, rig.Id, rig.Stage);
         _flats[rig.WantKey] = LookPalette.Flat(look.ToRender());
-        if (_threaded) _jobs.Add((rig.Id, drawn, rig.WantKey, _style));
+        if (_threaded) _jobs.Add((rig.Id, drawn, rig.WantKey, _style, rig.Person != null));
         else _sync.Enqueue((rig.Id, drawn, rig.WantKey, _style));
     }
     readonly Queue<(string Id, People.LookData.Appearance Look, string Key, int Style)> _sync = new();
@@ -478,6 +479,7 @@ public partial class PeopleView : Node3D
         // (A hair under the step, so it lands on every second or fourth frame at 60, not every third or fifth.)
         person.Every = !seen ? 0.095f : away > 45 ? 0.062f : away > 22 ? 0.03f : 0;
         person.Afar = Math.Clamp((away - 2.8f) / 5.5f, 0, 1);
+        if (person.Figure is { } figure) figure.TeethBack = 0.0042f * Math.Clamp((away - 1.6f) / 1.2f, 0, 1);
         person.FaceHidden = away > Figure.FaceReach || !seen;
     }
 

@@ -131,13 +131,14 @@ void light() {
             var d = new Vector3(MathF.Sin(t), 0, MathF.Cos(t));
             // Each tooth a soft ivory with a shaded gap either side, darker toward the back.
             float tooth = MathF.Abs(MathF.Sin(t / (2 * wrap) * MathF.PI * 8));
-            var ivory = new Color(0.97f, 0.89f, 0.75f) * (0.92f + 0.08f * MathF.Pow(tooth, 0.3f)) * (1 - 0.5f * MathF.Pow(MathF.Abs(t) / wrap, 2.4f)); ivory.A = 1;
+            var ivory = new Color(0.93f, 0.83f, 0.67f) * (0.92f + 0.08f * MathF.Pow(tooth, 0.3f)) * (1 - 0.5f * MathF.Pow(MathF.Abs(t) / wrap, 2.4f)); ivory.A = 1;
             // (Turned a little to the sky, or lips keep all light off them and they are slate.)
             var up = lower ? d : (d + new Vector3(0, 0.75f, 0)).Normalized();
             var gum = new Color(0.55f, 0.22f, 0.22f);
-            float top = lower ? -h / 2 : h / 2, bottom = lower ? h / 2 : -h / 2;
+            // (Their edge is an arc, as the lower lip is in a smile; and the lip's shade lies on them.)
+            float arc = lower ? 0 : 0.0032f * (t / wrap) * (t / wrap), top = lower ? -h / 2 : h / 2, bottom = lower ? h / 2 : -h / 2 + arc;
             v.Add(d * arch + new Vector3(0, top, 0)); n.Add(up); c.Add(gum);
-            v.Add(d * arch + new Vector3(0, top * 0.5f, 0)); n.Add(up); c.Add(ivory);
+            v.Add(d * arch + new Vector3(0, top * 0.5f, 0)); n.Add(up); c.Add(ivory * (lower ? 1 : 0.80f));
             v.Add(d * arch + new Vector3(0, bottom, 0)); n.Add(up); c.Add(ivory);
         }
         for (int i = 0; i < around; i++)

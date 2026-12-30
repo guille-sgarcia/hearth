@@ -11,8 +11,8 @@ static class PlayLight
 	if (small_face > 0.0) {
 		vec2 cheek = vec2(abs(rest.x) - 0.041, rest.y - line_a.x - 0.073);
 		float blush = 1.0 - smoothstep(0.004, 0.033, length(cheek * vec2(1.0, 1.55)));
-		c *= 1.0 + vec3(0.09, -0.27, -0.24) * blush * small_face;
-		c *= 1.0 - vec3(0.27, 0.65, 0.55) * small_face * smoothstep(0.04, 0.68, lip);
+		c *= 1.0 + vec3(0.05, -0.17, -0.15) * blush * small_face;
+		c *= 1.0 - vec3(0.12, 0.34, 0.27) * small_face * smoothstep(0.04, 0.68, lip);
 	}
 ";
 
@@ -45,8 +45,7 @@ static class PlayLight
 	// Saturate the return in daylight; zero incident light gives zero fill.
 	float return_ = LIGHT_IS_DIRECTIONAL ? smoothstep(0.0, 0.16, dot(LIGHT_COLOR, vec3(0.333))) : 0.0;
 	DIFFUSE_LIGHT += vec3(0.044, 0.047, 0.064) * return_ * (1.0 - edge_light);
-	// (None in the dark of a mouth.)
-	SPECULAR_LIGHT += vec3(0.052, 0.064, 0.084) * edge_light * edge_light * smoothstep(0.02, 0.05, dot(ALBEDO, vec3(0.333)))
+	SPECULAR_LIGHT += vec3(0.052, 0.064, 0.084) * edge_light * edge_light
 		* (0.13 * return_ + (0.4 + 0.6 * max(dot(NORMAL, LIGHT), 0.0)) * ATTENUATION * LIGHT_COLOR / PI);
 ";
 }
