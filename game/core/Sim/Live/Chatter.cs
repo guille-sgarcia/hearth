@@ -360,7 +360,7 @@ public static class Chatter
         {
             var person = Find(world, id);
             var talk = person != null ? Channels.LiveTalk(person) : null;
-            if (talk != null) talk.Remaining = Math.Max(0.5, (talk.Remaining ?? 0) + minutes);
+            if (talk != null && talk.Stage != "greeting") talk.Remaining = Math.Max(0.5, (talk.Remaining ?? 0) + minutes);
         }
     }
 

@@ -149,7 +149,7 @@ public static partial class Actions
             if (waiting || on) BeginEvent(world, agent, new Intent { Type = "event", EventId = item.Id });
             return;
         }
-        if (waiting) return;
+        if (waiting || on && item!.Kind == "wedding" && world.Life?.Bonds.Any(b => b.MeetingId == item.Id) == true) return;
         action.Remaining = (action.Remaining ?? 0) - simMinutes;
         if (action.Remaining <= 0 || !on)
         {

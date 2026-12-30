@@ -92,6 +92,8 @@ public static class Commute
             minutes = Time.DEFAULT_TIMESCALE * (walk / Actions.WALK_SPEED + ride / Actions.RIDE_SPEED);
         }
         var margin = agent.Role != "player" ? 4 + 12 * Needs.TraitAxis(agent.Traits.Diligence, .5) : onFoot ? 10 : 18;
+        if (mode == "ride" && agent.Role == "resident" && Autonomy.Full(agent) &&
+            agent.Needs.Hunger >= 29 && !Weathers.WeatherOf(world).Wet) margin += 15;
         var lead = Math.Max(COMMUTE_LEAD_MINUTES, 5 * Math.Ceiling((minutes + margin) / 5));
         return new WorkJourney(job, mode, minutes, job.Start - lead);
     }

@@ -31,6 +31,11 @@ public class CeremonyDailyTests
     {
         var a = w.Agents.First(p => (p.Role == "player") == played && Life.PartnerOf(w, p.Id) == null);
         var b = w.Agents.First(p => p != a && p.Role != "player" && Life.PartnerOf(w, p.Id) == null && LifeStages.RomanceFits(w, a, p));
+        foreach (var f in new[] { SocialModel.Feelings(w, a.Id, b.Id), SocialModel.Feelings(w, b.Id, a.Id) })
+        {
+            f.Friendship = f.Trust = f.Attraction = f.Closeness = 85;
+            f.Resentment = 0;
+        }
         Life.Couple(w, a, b, "partners");
         var pair = Life.BondOf(w, a.Id, b.Id)!;
         pair.Union = "engaged";
@@ -42,7 +47,8 @@ public class CeremonyDailyTests
 
     static void Together(World w, Agent a, Agent b, TownEvent e)
     {
-        Assert.Equal("married", Life.BondOf(w, a.Id, b.Id)!.Union);
+        Assert.True(Life.BondOf(w, a.Id, b.Id)!.Union == "married",
+            $"{a.Id}/{b.Id} {e.State} {e.Place}: {a.Action?.Type} {a.Action?.EventId} ({a.X:F1},{a.Z:F1}) / {b.Action?.Type} {b.Action?.EventId} ({b.X:F1},{b.Z:F1})");
         Assert.Equal(e.Id, a.Action?.EventId);
         Assert.Equal(e.Id, b.Action?.EventId);
         Assert.Equal("linger", a.Action?.Type);

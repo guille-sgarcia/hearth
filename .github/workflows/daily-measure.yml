@@ -2,7 +2,7 @@ name: daily-measure
 on:
   push:
     branches: [swarm/daily]
-    paths: [.github/workflows/daily-measure.yml]
+    paths: [.github/workflows/daily-measure.yml, game/core/Sim/Work/Workday.cs]
 permissions:
   contents: read
 jobs:

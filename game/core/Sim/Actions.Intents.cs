@@ -230,6 +230,7 @@ public static partial class Actions
             return;
         }
         var stops = Commute.RideStops(agent.X, stop.Value.X);
+        Workday.LastStop(world, agent, aim, stops);
         Spot? only = stops.Count == 1 ? stops[0] : null;
         var already = only != null && JsMath.Hypot(only.Value.X - agent.X, only.Value.Z - agent.Z) < 0.7 && Math.Abs(agent.Z - StreetMap.LANE_Z) < 1.3;
         if (stops.Count == 0 || already)
@@ -401,7 +402,8 @@ public static partial class Actions
         }
         if (next.Type == "idle")
         {
-            if (replacing?.EventId is { } attending && Happenings.EventById(world, attending) is { State: "planned" or "on" })
+            var destination = replacing?.EventId ?? (next.Label == "Go here" ? WeddingReception.WalkedIn(world, agent)?.Id : null);
+            if (destination is { } attending && Happenings.EventById(world, attending) is { State: "planned" or "on" })
             {
                 Commit(world, agent, replacing, null);
                 BeginEvent(world, agent, new Intent { Type = "event", EventId = attending });
