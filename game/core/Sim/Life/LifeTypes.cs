@@ -70,6 +70,8 @@ public sealed class AgentLife : JsObject
     public string? Autonomy { get; set; }
     /// <summary>Leaving a conversation once the line in progress ends (a polite interrupt): why, or null.</summary>
     public string? Leaving { get; set; }
+    /// <summary>The urgent need they have already been stopped for, while it lasts; or null.</summary>
+    public string? Urged { get; set; }
     /// <summary>Something carried for a while (groceries from the market), and the sim minute it is put away.</summary>
     public string? Carry { get; set; }
     /// <summary>Minutes of conversation lately (rises while talking, ebbs after); "talked out" past a while.</summary>

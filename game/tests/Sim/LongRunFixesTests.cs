@@ -78,19 +78,42 @@ public class LongRunFixesTests
     }
 
     /// <summary>Hungry, dirty, nothing in the house and the café shut: they get their wash, not a minute of it over and over.</summary>
-    [Theory]
-    [InlineData(2, true)]
-    [InlineData(9.5, false)]
-    public void AnUrgeStopsWhatTheyAreAtOnlyAsItComesOn(double hunger, bool goesOn)
+    [Fact]
+    public void AnUrgeStopsWhatTheyAreAtOnceAndThenLetsThemBe()
     {
         var w = Lane();
         var nia = P(w, "nia");
-        var use = new Action { Type = "use", ObjectId = "moss-sink", Verb = "wash", Clip = "rinse", Remaining = 20, Stage = "hold", StageTime = 0, Label = "Wash" };
-        (nia.Channels, nia.Action) = (null, use);
-        Channels.EnsureChannels(nia);
-        nia.Needs.Hunger = hunger;
-        Autonomy.Interrupts(w);
-        Assert.Equal(goesOn ? "hold" : "exit", use.Stage);
+        Action Wash()
+        {
+            var use = new Action { Type = "use", ObjectId = "moss-sink", Verb = "wash", Clip = "rinse", Remaining = 20, Stage = "hold", StageTime = 0, Label = "Wash" };
+            (nia.Channels, nia.Action) = (null, use);
+            Channels.EnsureChannels(nia);
+            Autonomy.Interrupts(w);
+            return use;
+        }
+        nia.Needs.Hunger = 4;
+        Assert.Equal("exit", Wash().Stage);
+        Assert.Equal("hold", Wash().Stage);
+        // Fed, and hungry again another day: it is new.
+        nia.Needs.Hunger = 60;
+        Wash();
+        nia.Needs.Hunger = 4;
+        Assert.Equal("exit", Wash().Stage);
+    }
+
+    [Fact]
+    public void WhatIsListedForSomebodyOutOfSightIsLookedAtToo()
+    {
+        var w = Lane();
+        var nia = P(w, "nia");
+        w.Watch = new Watch { X = nia.X + 5000, Z = 0 };
+        (nia.Channels, nia.Action, nia.Queue) = (null, null, new());
+        nia.Life!.Autonomy = "off";
+        nia.Queue.Add(new QueuedUse { ObjectId = "moss-sink", Verb = "work", Clip = "rinse", Label = "Wash", Hold = 5 });
+        SimLoop.Simulate(w, 1);
+        Assert.False(Away.InCameraRange(w, nia));
+        Assert.Empty(nia.Queue);
+        Assert.Equal("moss-sink", nia.Action?.ObjectId ?? nia.Action?.Next?.ObjectId);
     }
 
     [Theory]

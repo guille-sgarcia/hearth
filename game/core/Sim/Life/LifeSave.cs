@@ -58,6 +58,7 @@ public static class LifeSave
         // Live mode (all optional).
         if (life.Autonomy != null && life.Autonomy is not ("low" or "off")) life.Autonomy = null;
         if (life.Carry != null && (life.Carry is not ("groceries" or "baby") || life.CarryUntil is not double until || !double.IsFinite(until))) { life.Carry = null; life.CarryUntil = null; }
+        if (life.Urged != null && life.Urged is not ("Starving" or "Exhausted")) life.Urged = null;
         if (life.Carry == null) life.CarryUntil = null;
         if (life.Talked is double talked && (!double.IsFinite(talked) || talked <= 0)) life.Talked = null;
         if (life.Chased is double chased && (!double.IsFinite(chased) || chased <= 0)) life.Chased = null;
