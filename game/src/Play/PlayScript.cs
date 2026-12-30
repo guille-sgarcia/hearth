@@ -16,7 +16,7 @@ namespace Hearth.Play;
 /// A scripted player for the running game (<c>--script=FILE</c>, or the steps themselves between semicolons): it
 /// moves the mouse, clicks and presses keys through Godot's own input queue (<see cref="Input.ParseInputEvent"/>),
 /// so a step passes only if the real thing would: the pointer must be able to reach the control, the world click must
-/// go through the HUD and the picker. Each step prints PASS or FAIL and the run ends with a count; the exit code is 1
+/// go through the HUD and the picker. Each step prints PASS or FAIL (SKIP for a picture when there is no screen) and the run ends with a count; the exit code is 1
 /// when a step failed. One step a line, <c>#</c> for a note:
 /// <code>
 /// click hud NAME        a button by its text, tooltip or node name; "Guide/Skip" looks inside the node named Guide
@@ -49,7 +49,10 @@ public partial class PlayScript : Node
     readonly Action<Vector3?> _look;
     readonly Action<string> _snap;
     readonly List<string> _steps;
-    int _passed, _failed;
+    int _passed, _failed, _skipped;
+    /// <summary>What a step says that could not be done here and is neither right nor wrong.</summary>
+    const string SKIP = "skipped: no picture without a screen";
+    static bool Blind => DisplayServer.GetName() == "headless";
     Vector2 _mouse;
 
     /// <param name="look">Point the camera at a place (null: follow the played person again).</param>
@@ -95,11 +98,12 @@ public partial class PlayScript : Node
             try { wrong = await Do(_steps[i]); }
             catch (Exception error) { wrong = $"{error.GetType().Name}: {error.Message}"; }
             if (!IsInsideTree()) return;
+            if (wrong == SKIP) { _skipped++; GD.Print($"SKIP {i + 1} {_steps[i]}  ({wrong})"); continue; }
             if (wrong == null) _passed++;
             else _failed++;
             GD.Print($"{(wrong == null ? "PASS" : "FAIL")} {i + 1} {_steps[i]}{(wrong == null ? "" : $"  ({wrong})")}");
         }
-        GD.Print($"Script: {_passed} passed, {_failed} failed");
+        GD.Print($"Script: {_passed} passed, {_failed} failed{(_skipped > 0 ? $", {_skipped} skipped (pictures, without a screen)" : "")}");
         var code = _failed > 0 ? 1 : 0;
         GetTree().Quit(code);
         // (Software Vulkan sometimes hangs on the way out.)
@@ -152,12 +156,16 @@ public partial class PlayScript : Node
             case "shot":
             {
                 await Frames(2);
+                if (Blind) return SKIP;
                 // (A bare name goes to HEARTH_SHOTS, or beside the saves.)
                 var folder = System.Environment.GetEnvironmentVariable("HEARTH_SHOTS") ?? ProjectSettings.GlobalizePath("user://");
-                _snap(System.IO.Path.Combine(folder, kind));
-                return null;
+                var file = System.IO.Path.Combine(folder, kind);
+                System.IO.File.Delete(file);
+                _snap(file);
+                return System.IO.File.Exists(file) ? null : "no picture was made";
             }
             case "turn":
+                if (Blind) return SKIP;
                 var name = rest.Length > 0 ? rest : "turn";
                 for (var i = 1; i <= (int)Num(kind); i++)
                 {
