@@ -26,7 +26,7 @@ public static class Channels
 
     public static string[] BlocksOf(Action action)
     {
-        if (action is { Type: "talk", Stage: "touch" }) return POSTURE;
+        if (action is { Type: "talk", Stage: "touch" or "greeting" }) return POSTURE;
         if (action.Type == "use" && action.Verb == "sleep") return HANDS_ATTENTION;
         if (action.Type == "go" && action.Next!.Type == "use" && action.Next.Verb == "sleep") return HANDS_ATTENTION;
         return NONE;

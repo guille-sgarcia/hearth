@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [011c1b5d0af9f1fb87edfd9f5b498e4a4d5510da, 449dddf1a09d741112c33254ef61dbfbc5874ffd]
+        ref: ['${{ github.sha }}']
         part: [0, 1, 2, 3, 4, 5]
     runs-on: ubuntu-latest
     timeout-minutes: 20

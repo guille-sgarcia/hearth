@@ -296,11 +296,13 @@ public static partial class Actions
             if (!Town.WorkDay(job.Site.CareerId, world.Clock.Day)) continue;
             var minute = Commute.MinuteOfDay(world.Clock.Minute);
             var phase = Commute.ShiftPhase(minute, job.Start, job.End);
+            var walkToWork = false;
             if (phase == "early")
             {
                 if (!self || !Rhythm.On(world) || world.LifeOff || minute < job.Start - 120 ||
-                    GoingTo(agent, CommuteAim.Work(job.Site.Id)) || !CanLeaveForWork(world, agent) ||
-                    minute < Commute.Plan(world, agent, job).LeaveBy) continue;
+                    GoingTo(agent, CommuteAim.Work(job.Site.Id)) || !CanLeaveForWork(world, agent)) continue;
+                walkToWork = Workday.TimeToWalk(world, agent, job);
+                if (!walkToWork && minute < Commute.Plan(world, agent, job).LeaveBy) continue;
                 phase = "soon";
             }
             var toWork = CommuteAim.Work(job.Site.Id);
@@ -342,7 +344,7 @@ public static partial class Actions
             if (!CanLeaveForWork(world, agent)) continue;
             if (PostureOf(agent) != null) CancelAction(world, agent);
             var late = phase == "open" && Commute.RunningLate(minute, job.Start, false);
-            var mode = TripChoice(world, agent, toWork, late);
+            var mode = walkToWork ? "walk" : TripChoice(world, agent, toWork, late);
             Commute.MarkGoing(agent, world.Clock.Day, job.Site.Id, mode);
             Depart(world, agent, toWork, mode);
         }

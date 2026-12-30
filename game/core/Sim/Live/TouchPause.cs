@@ -25,8 +25,8 @@ internal static class TouchPause
             a.Action?.Type == "ride" || b.Action?.Type == "ride" ||
             !Sight.Between(a, b, 1.85) || Touches.Of(w, a) is not { } touch) return false;
 
-        // PairActs runs in real seconds: step in, hold, step back and a little
-        // time for the view to settle from a walk before the paired clip starts.
+        // Allow the whole clip at normal speed. Fast-forward shortens the
+        // picture, never the rest of the person's day.
         var seconds = touch.Kind switch
         {
             Touches.KISS => 5, Touches.HUG => 4, Touches.LONG_HUG => 7,
@@ -42,11 +42,9 @@ internal static class TouchPause
             talk.Stage = "touch";
             talk.StageTime = touch.Stamp;
             talk.Label = touch.Kind;
-            talk.Remaining = seconds;
+            talk.Remaining = seconds * Time.DEFAULT_TIMESCALE;
             Channels.Place(channels, talk);
             Channels.Mirror(who);
-            // Give them time to get on their way before another greeting.
-            who.SocialCooldown = Math.Max(who.SocialCooldown, seconds * w.Clock.TimeScale + 30);
             who.Yaw = Math.Atan2(other.X - who.X, other.Z - who.Z);
         }
         Stop(a, b);

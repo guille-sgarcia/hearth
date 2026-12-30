@@ -116,6 +116,7 @@ public static partial class Life
             var life = agent.Life!;
             life.Moodlets.RemoveAll((m) => m.Until <= minute);
             Birthdays(world, agent);
+            Workday.Minute(world, agent, minute);
             // A long shift has a lunch in it: nobody starves at the counter.
             if (agent.Action?.Type == "shift" && agent.Needs.Hunger < 25 && life.Lunch != world.Clock.Day)
             {

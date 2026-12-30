@@ -2,7 +2,7 @@ name: daily-check
 on:
   push:
     branches: [swarm/daily]
-    paths: ['game/tests/Sim/*Tests.cs', '.github/workflows/daily-check.yml']
+    paths: ['game/tests/Sim/*Tests.cs', '.github/workflows/daily-check.yml', 'game/core/Sim/**']
 permissions:
   contents: read
 jobs:
