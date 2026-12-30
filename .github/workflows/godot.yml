@@ -1,11 +1,27 @@
 name: godot
 
 on:
+  push:
   workflow_dispatch:
   pull_request:
 
 jobs:
+  models:
+    name: Model standard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check new models and prevent legacy additions
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+        run: |
+          if [[ "$BASE" =~ ^0+$ ]]; then BASE=HEAD^; fi
+          python3 -B art/fittings/test_standard.py
+          python3 -B art/fittings/check.py --all --base "$BASE"
   game:
+    if: github.event_name != 'push'
     name: Hearth.Core tests and the Godot project
     runs-on: ubuntu-latest
     steps:

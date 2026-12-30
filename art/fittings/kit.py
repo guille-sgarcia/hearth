@@ -143,7 +143,7 @@ class Piece:
             rows.append(row)
         self.grid(m,color,rows)
 
-    def save(self, path, extras):
+    def save(self, path, extras, model_class="furniture"):
         data = bytearray()
         g = dict(asset=dict(version='2.0',generator='Hearth fittings'),scene=0,
                  scenes=[dict(nodes=[])],nodes=[],meshes=[],materials=[],accessors=[],bufferViews=[])
@@ -199,7 +199,10 @@ class Piece:
             g['scenes'][0]['nodes'].append(len(g['nodes']))
             g['nodes'].append(dict(name=name,mesh=len(g['meshes']),translation=pivot,extras=extras if name==self.name else {}))
             g['meshes'].append(dict(primitives=primitives))
-        assert 3000<=total<=12000 and len(self.materials)<=6, (path,total)
+        from standard import LIMITS
+        minimum,maximum,cap,_ = LIMITS[model_class]
+        if not minimum<=total<=maximum or len(self.materials)>cap:
+            raise ValueError((path,total,len(self.materials)))
         g['buffers'] = [dict(byteLength=len(data))]
         meta = json.dumps(g,separators=(',',':')).encode()
         meta += b' '*(-len(meta)%4)

@@ -67,6 +67,14 @@ def check(path,width,depth):
 
 
 if __name__ == '__main__':
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--all", action="store_true")
+    parser.add_argument("--base")
+    args = parser.parse_args()
+    if args.all:
+        from standard import check_all
+        check_all(args.base)
     check('src/building/assets/tub.glb',1.7,.82)
     check('src/building/assets/shower.glb',1,.92)
     check('src/building/assets/washer.glb',.68,.64)
