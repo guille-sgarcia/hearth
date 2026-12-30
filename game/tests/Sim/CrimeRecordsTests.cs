@@ -245,11 +245,37 @@ public class CrimeRecordsTests
         Assert.Empty(Detecting.Clashes(world, item.Id));
         Detecting.Ask(world, item.Id, CrimeSample.NEIGHBOUR, TOWN, "saw", "calm", 1);
         Assert.Equal(where.Id, Assert.Single(Detecting.Clashes(world, item.Id)).StatementId);
-        // Those who were together vouch for each other.
+        // Naming the same place is no alibi yet: it takes somebody to say that they were together.
         Assert.Equal("cinder-green", Detecting.Ask(world, item.Id, CrimeSample.BYSTANDER, TOWN, "where", "calm", 0).Statement!.Claims);
         Detecting.Ask(world, item.Id, CrimeSample.HEARER, TOWN, "where", "calm", 0);
+        Assert.False(Law.Weigh(world, item.Id, CrimeSample.BYSTANDER).Vouched);
+        Detecting.Ask(world, item.Id, CrimeSample.HEARER, TOWN, "about", "calm", 0, CrimeSample.BYSTANDER);
         Assert.True(Law.Weigh(world, item.Id, CrimeSample.BYSTANDER).Vouched);
         Assert.False(Law.Weigh(world, item.Id, DOER).Vouched);
+    }
+
+    /// <summary>She says she was at home. Somebody who was there says no; somebody who loves her may say yes.</summary>
+    [Fact]
+    public void WhoWasThereSaysWhetherTheyWereToo()
+    {
+        var (no, quiet, yes) = (0, 0, 0);
+        for (var seed = 1; seed <= 24; seed++)
+        {
+            var world = CrimeSample.Lane(seed);
+            var item = CrimeSample.Stage(world);
+            item.Stays.RemoveAll((stay) => stay.Who == "ren");
+            item.Stays.Add(new Stay { Who = "ren", Place = "willow-house", From = item.At - 60, Until = item.At + 60 });
+            Detecting.Ask(world, item.Id, DOER, TOWN, "where", "calm", 0);
+            var row = SocialModel.Feelings(world, "ren", DOER);
+            var loves = seed % 2 == 0;
+            (row.Friendship, row.Closeness, row.Resentment) = loves ? (100, 100, 0) : (20, 10, 10);
+            var said = Detecting.Ask(world, item.Id, "ren", TOWN, "about", "calm", 0.5, DOER).Statement!;
+            var truth = item.Statements[^1];
+            if (!loves) { no++; Assert.Equal(DOER, truth.Denies); Assert.Contains("was not", said.Text); Assert.NotEmpty(Detecting.Clashes(world, item.Id)); }
+            else if (truth.Backs == DOER) { yes++; Assert.True(truth.False); Assert.True(Law.Weigh(world, item.Id, DOER).Vouched); }
+            else { quiet++; Assert.True(truth.Kept); Assert.Null(truth.Denies); }
+        }
+        Assert.True(no == 12 && quiet > 0 && yes > 0, $"{no} {quiet} {yes}");
     }
 
     // ---- the law
@@ -312,6 +338,8 @@ public class CrimeRecordsTests
         Detecting.Ask(world, item.Id, CrimeSample.BYSTANDER, TOWN, "where", "calm", 0);
         Assert.Contains("borne out", Detecting.Clear(world, item.Id, CrimeSample.BYSTANDER, TOWN));
         Detecting.Ask(world, item.Id, CrimeSample.HEARER, TOWN, "where", "calm", 0);
+        Assert.Contains("borne out", Detecting.Clear(world, item.Id, CrimeSample.BYSTANDER, TOWN));
+        Detecting.Ask(world, item.Id, CrimeSample.HEARER, TOWN, "about", "calm", 0, CrimeSample.BYSTANDER);
         Assert.Null(Detecting.Clear(world, item.Id, CrimeSample.BYSTANDER, TOWN));
         Assert.Equal("cleared", item.Suspects.Single((row) => row.Who == CrimeSample.BYSTANDER).State);
         // Her own word stands against what was seen.

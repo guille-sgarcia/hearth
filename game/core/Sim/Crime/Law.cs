@@ -37,12 +37,13 @@ public static class Law
         }
         var by = item.Statements.Where((said) => said.Who == who).Select((said) => said.Id).ToHashSet();
         // (One contradiction may be a mistake; two are hardly that.)
-        if (by.Count > 0)
-            for (var against = Math.Min(2, Detecting.Clashes(world, item).Where((clash) => by.Contains(clash.StatementId)).Select((clash) => clash.ClueId).Distinct().Count()); against > 0; against--) chance *= 0.55;
+        var against = by.Count == 0 ? 0 : Math.Min(2, Detecting.Clashes(world, item).Where((clash) => by.Contains(clash.StatementId)).Select((clash) => clash.ClueId).Distinct().Count());
+        for (var n = 0; n < against; n++) chance *= 0.55;
         // They have said themselves that it was them.
         if (item.Statements.Exists((said) => said.Who == who && said.Topic == "confess")) (motive, chance, means) = (motive * 0.25, chance * 0.25, means * 0.25);
         var vouched = Detecting.Vouched(item, who);
-        var there = (1 - chance) * (vouched ? 0.4 : 1);
+        // Somebody's word for them weighs a good deal; much less against people who saw them elsewhere.
+        var there = (1 - chance) * (vouched ? against > 0 ? 0.8 : 0.4 : 1);
         var weight = new Weight(1 - motive, there, 1 - means, Math.Round(100 * (0.3 * (1 - motive) + 0.4 * there + 0.3 * (1 - means))), clues, vouched);
         return weight.Holds ? weight : weight with { Lacks = Lacks(world, item, who, weight) };
     }

@@ -57,6 +57,18 @@ jobs:
           i=${{ matrix.part }}
           for n in 0 1 2 3 4 5 6 7; do echo "natural $((64001 + i * 8 + n)) 8"; done |
             xargs -P4 -I{} sh -c 'HEARTH_TRIAL_WHY=1 HEARTH_TRIAL="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~InvestigationTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth.Core" '
+  pair:
+    if: contains(github.event.head_commit.message, '[pair]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: |
+          for s in 709,817,952,955 1713,1714,1715,1752 1807,1809,1861,1909 1915,1966,1968,1969; do echo "$s"; done |
+            xargs -P4 -I{} sh -c 'HEARTH_TRIAL_WHY=1 HEARTH_TRIAL="pair {}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~InvestigationTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth.Core" '
   stress:
     if: contains(github.event.head_commit.message, '[stress]')
     runs-on: ubuntu-latest
