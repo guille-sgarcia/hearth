@@ -241,14 +241,29 @@ public partial class Bench : Node
         // The counts and the still are at the picture's own scale (what is drawn follows the size on screen), after a few frames at it.
         if (_frame == _settle + _sample + 1) GetViewport().Scaling3DScale = _scale;
         if (_frame <= _settle + _sample + 4) return;
+        if (_moved > 0) { Move(); return; }
         Row(view);
         if (_shots != null)
         {
             var folder = Path.Combine(_shots, _try);
             Directory.CreateDirectory(folder);
             GetViewport().GetTexture()?.GetImage()?.SavePng(Path.Combine(folder, $"{_stops[_at].Name}.png"));
+            if (Moves > 0) { Move(); return; }
         }
         Next();
+    }
+
+    /// <summary>After each stop's still, so many more a frame apart with the camera turning slowly (<c>--bench-moves=N</c>): what shimmers shows only in motion. With the engine's <c>--fixed-fps 60</c> a frame is a sixtieth of a second however long the stills take to write.</summary>
+    public int Moves { get; init; }
+    int _moved;
+
+    void Move()
+    {
+        if (_moved > 0) GetViewport().GetTexture()?.GetImage()?.SavePng(Path.Combine(_shots!, _try, $"{_stops[_at].Name}-{_moved:000}.png"));
+        if (_moved++ == Moves) { _moved = 0; Next(); return; }
+        // (Six degrees a second: a pixel or two a frame, where edges crawl most.)
+        _game.Camera.Yaw += Mathf.DegToRad(0.1f);
+        _game.Camera.Snap();
     }
 
     void Next()

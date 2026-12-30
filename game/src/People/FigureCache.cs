@@ -95,6 +95,8 @@ public static class FigureCache
     /// <summary>One that came with the game is put with the rest, where it is read a piece at a time: true once it is there.</summary>
     static bool Unship(string path, string near)
     {
+        // (What is baked to be shipped is cut, not copied from what was shipped before.)
+        if (Elsewhere != null) return false;
         try
         {
             // (The .figure last: with it there, both are.)

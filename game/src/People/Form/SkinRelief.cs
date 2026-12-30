@@ -82,7 +82,7 @@ vec2 relief_at(vec2 uv) {
     {
         string path = "user://" + Kept;
         int fineBytes = Bytes(FineSize, 4), broadBytes = Bytes(BroadSize, 8);
-        foreach (var from in new[] { path, FigureCache.Shipped + Kept }) try
+        foreach (var from in FigureCache.Elsewhere == null ? new[] { path, FigureCache.Shipped + Kept } : []) try
         {
             if (!FileAccess.FileExists(from)) continue;
             using var read = FileAccess.OpenCompressed(from, FileAccess.ModeFlags.Read, FileAccess.CompressionMode.Zstd);

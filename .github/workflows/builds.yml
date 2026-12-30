@@ -88,6 +88,24 @@ jobs:
           SHA: ${{ github.sha }}
         run: HEARTH_BUILD="${SHA:0:8}" game/tools/export.sh "$RUNNER_TEMP/out" windows macos
 
+      # The people who ship ready-cut must be the people the game would cut itself: once more from nothing, and beside those the
+      # last run cut (a file is named after the code it comes from: the same name with other contents is a stale figure to come).
+      - name: The figures the last run cut
+        uses: actions/cache@v4
+        with:
+          path: ~/figures-kept
+          key: figures-${{ env.GODOT_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: figures-${{ env.GODOT_VERSION }}-
+      - name: The shipped figures are what cutting them gives
+        run: |
+          set -euo pipefail
+          again="$RUNNER_TEMP/figures-again"
+          mkdir -p "$again" ~/figures-kept
+          XDG_DATA_HOME="$RUNNER_TEMP/nothing-kept" "$GODOT" --headless --path game res://scenes/BakeFigures.tscn -- --to="$again"
+          game/tools/same-figures.sh "$again" game/figures --all
+          game/tools/same-figures.sh game/figures ~/figures-kept
+          rm -rf ~/figures-kept && cp -r game/figures ~/figures-kept
+
       - name: Keep the Windows build
         uses: actions/upload-artifact@v4
         with:

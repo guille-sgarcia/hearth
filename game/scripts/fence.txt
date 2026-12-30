@@ -1,0 +1,18 @@
+# A picket fence across the lawn, looked at close and from further off with the camera turning: does it shimmer?
+# HEARTH_SHOTS=DIR godot --path game --fixed-fps 60 --resolution 1920x1080 -- --script=game/scripts/fence.txt --new --hour=11 --picture=medium --max-people=2 --passers=off
+given still mira
+given purse 900
+click hud Build
+expect build on
+click hud Yard
+click hud Picket fence
+click ground 4,1
+click ground 10,1
+click hud Done
+expect build off
+see 7,1,0.3,0.25,6
+wait 60
+turn 40 fence-near
+see 7,1,0.3,0.3,18
+wait 60
+turn 40 fence-far

@@ -31,6 +31,7 @@ namespace Hearth.Play;
 /// see x,z[,yaw[,pitch[,distance]]]   set the camera (not input: to bring something on screen); see person ID; see follow
 /// given ...             set the world up (not input): see <see cref="Given"/>
 /// expect ...            wait for something to be so, up to 40 seconds: see <see cref="Holds"/>; "expect not ..." too
+/// turn N NAME           the camera turns slowly, and each of N frames is saved: what shimmers shows only in motion (with --fixed-fps 60)
 /// shot NAME.png         save the picture (in the folder HEARTH_SHOTS names, else with the saves)
 /// </code>
 /// </summary>
@@ -155,6 +156,17 @@ public partial class PlayScript : Node
                 _snap(System.IO.Path.Combine(folder, kind));
                 return null;
             }
+            case "turn":
+                var name = rest.Length > 0 ? rest : "turn";
+                for (var i = 1; i <= (int)Num(kind); i++)
+                {
+                    _camera.Yaw += Mathf.DegToRad(0.1f);
+                    _camera.Snap();
+                    await Frames(1);
+                    var to = System.Environment.GetEnvironmentVariable("HEARTH_SHOTS") ?? ProjectSettings.GlobalizePath("user://");
+                    GetViewport().GetTexture()?.GetImage()?.SavePng(System.IO.Path.Combine(to, $"{name}-{i:000}.png"));
+                }
+                return null;
         }
         return "no such step";
     }

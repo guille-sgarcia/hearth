@@ -110,7 +110,7 @@ public partial class Main : Node3D
         double memEvery = 0;
         var benchEffects = false;
         string? bench = null, benchShots = null, benchStops = null;
-        var benchTries = "";
+        var (benchTries, benchMoves) = ("", 0);
         var benchFrames = (Settle: 90, Sample: 300);
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
@@ -148,6 +148,7 @@ public partial class Main : Node3D
                 case "--bench-effects": benchEffects = true; break;
                 case "--bench-shots": benchShots = value; break;
                 case "--bench-stops": benchStops = value; break;
+                case "--bench-moves": int.TryParse(value, out benchMoves); break;
                 case "--bench-tries": benchTries = value; break;
                 case "--bench-frames" when value.Split(',') is [var bf, var bs] && int.TryParse(bf, out var settleFor) && int.TryParse(bs, out var sampleFor): benchFrames = (settleFor, sampleFor); break;
                 case "--figure-cache" when value == "off": FigureCache.Off = true; break;
@@ -301,7 +302,7 @@ public partial class Main : Node3D
 
         if (bench != null)
         {
-            _bench = new Bench(new Bench.Hooks { Session = _session, People = _people, Camera = _camera, View = _view, Air = _air, Look = (at) => _lookAt = at }, bench, benchShots, benchStops, benchFrames) { EffectCosts = benchEffects, Tries = benchTries };
+            _bench = new Bench(new Bench.Hooks { Session = _session, People = _people, Camera = _camera, View = _view, Air = _air, Look = (at) => _lookAt = at }, bench, benchShots, benchStops, benchFrames) { EffectCosts = benchEffects, Tries = benchTries, Moves = benchMoves };
             AddChild(_bench);
         }
         picture.Apply(GetViewport(), _air.Env, _air.Sun);
