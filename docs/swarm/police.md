@@ -1,0 +1,63 @@
+# Police handoff
+
+## Station options awaiting the lane plan
+
+Prefer A, across from the ferry and dye works, nearer the homes. B leaves that frontage for the club. World metres, both on the south walk, within the current grid and paved length. Neither touches Alder or Hazel (Hazel ends at x 64).
+
+| Site | Shell X | Shell Z | Door | Approach | Outside board |
+|---|---|---|---|---|---|
+| A | 68…84 | −25…−13 | (76, −13) | (76, −10) | (79, −12.4) |
+| B | 98…114 | −25…−13 | (106, −13) | (106, −10) | (109, −12.4) |
+
+Use the **max Z** door here. Mirror the usual workplace opening and approach. Join the door to the street graph at the same X on z −4.2. Keep the walk clear. Check club reservations before building.
+
+Local coordinates from the front left, increasing X and depth toward negative Z. Front strip 4.5 m deep has office with two desks and case board (x 0–5), public lobby with bench and staffed counter (5–11), interview room (11–16). Staff passage at depth 4.5–6.5 connects all rooms. Rear strip has evidence and lab (0–5), lockers (5–8), then two separate 4 × 5.5 cells with individual wash corners. Separate cell doors off the passage. Public visitors enter interviews from the lobby.
+
+## Clips for the action maker
+
+Metres from floor, adult reference rig. Scale body targets to the actor, keep furniture targets fixed. Feet planted except on walks. Paired clips share start and release cues. All contacts gentle.
+
+| Clip | Contact and timing cue |
+|---|---|
+| Write notes | Left hand holds pad 0.30 forward at 1.15 high. Right pen tip meets page during looping strokes. |
+| Take prints | Standing at 0.90 high lab bench, 0.35 from edge. Left steadies card, right dabs sample 0.15 beyond edge, lifts clear. |
+| Photograph | Right grip, left under lens, viewfinder at right eye. Pause at shutter, lower. Include crouch for low targets. |
+| Cuff and receive | Adults facing 0.85 apart. Recipient offers wrists together in front at waist. Officer hands meet wrist sockets on close cue and withdraw. No struggle. |
+| Escort and follow | Walk in sync 0.75 apart, officer on left, half a step behind. Right palm near other adult’s left elbow, release on turns. |
+| Cell sit | Bench 0.46 high, hips 0.22 behind edge, feet flat, hands on thighs. Sit, idle, rise. |
+| Interview and listen | Opposite seats 0.46 high, centres 1.55 apart, tabletop 0.76 high and 0.80 deep. Forearms on near edge. Open palm, nod, pause for reply. |
+| Salute | Right fingertips to own temple, hold one beat, return to side. |
+| Board review | Stand 0.55 off board, right fingertip touches card 1.45 high, trace sideways 0.20, lower. |
+| Patrol | Reuse walk with brief left and right glances. Reuse notes on stops. |
+
+## Career audit for decision
+
+Today the first rung gives the workplace task and choices below, practice and shift styles. The second gives work colours when an outfit slot is free and allows showing a new hand around even below 10 crew approval. The third adds dark trousers and a hat for active sites or chain elsewhere, and raises the attendance allowance from 8% to 20% before the day score falls. These two promotion benefits are shared across all ten places. Current board choices remain available from entry.
+
+| Workplace | First rung today, keep | Second rung, proposed addition | Third rung, proposed addition |
+|---|---|---|---|
+| Harbor | Slip runner clears slips or waits for a boat | Desk clerk corrects a manifest | Tide officer changes departure order |
+| Print shop | Apprentice prints notices or tides | Compositor lays out a page | Press foreman selects tomorrow’s run |
+| Stall | Keeper serves or delegates | Stall buyer orders stock | Stall partner sets prices |
+| Bakery | Oven hand chooses whom to serve | Loaf baker chooses a batch | Master baker accepts catering orders |
+| Ferry | Pole hand takes a passenger or waits | Coxswain organises boarding | Ferry pilot adds a crossing |
+| Dye works | Vat hand chooses a vat | Colorist mixes a custom shade | Master dyer approves a commission |
+| Orchard | Picker routes fruit | Row keeper assigns rows | Orchard steward plans replanting |
+| Kiln | Kiln hand sets out or refires a piece | Glazer chooses a finish | Kiln master books the kiln for others |
+| Clinic | Visitor handles a visit | Ward keeper organises rounds | Clinic steward schedules home visits |
+| Reading room | Reader chooses a lesson | Cataloguer orders books | Head reader starts a class series |
+
+Extend clinic first if home visits gain a roster (fourth, rounds lead pairs staff, fifth, director opens evening hours). Stall merits two more with shared trade (fourth, market organiser allocates stalls, fifth, market chair schedules fairs). Keep the other eight at three until they have distinct responsibilities.
+
+## Police progression
+
+Each rank retains earlier duties. Shift credit alone cannot advance a police officer. The usual review, standing and raise request rules apply. Base days precede individual review offsets. Fitness 1 from Constable onward, earned through exercise or patrol once implemented.
+
+| Rank | Marks/hour | Logic / charisma | Boss / base days | New duties |
+|---|---|---|---|---|
+| Cadet | 5 | — | — | Desk, patrol, lost property |
+| Constable | 7 | 1 / 1 | 6 / 5 | Calls, fines, statements |
+| Sergeant | 9 | 2 / 1 | 18 / 7 | Lead a pair, plan shifts |
+| Detective | 11 | 3 / 2 | 32 / 9 | Search, lab, interview, compare suspects, arrest subject to law |
+| Inspector | 13 | 4 / 3 | 45 / 11 | Run cases and assign officers |
+| Chief | 15 | 5 / 4 | 60 / 14 | Set priorities and review station standing |

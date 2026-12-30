@@ -18,13 +18,12 @@ public sealed record WorkWay(string Id, string Label, string Effect);
 /// <summary>
 /// Working lives. Each paid minute at one's own job counts toward how the day went: rested, fed, in good heart
 /// and good at the thing it is about makes a good day, and so does choosing how to go about it. At closing the day
-/// is settled: standing, the boss's view and the crew's move by it. Good weeks lead up the ladder (every
-/// workplace has three rungs here, the catalogue's own and the ones added below), bad ones to a warning, a last
+/// is settled: standing, the boss's view and the crew's move by it. Good weeks lead up the ladder, bad ones to a warning, a last
 /// warning and the door. Whoever is out of work, or tired of theirs, can ask at the places that are hiring; the
 /// stall always has room, so nobody is ever without a way back.
 /// <para>Only in a game with the day's costs (<see cref="On"/>). Children and teens never work.</para>
 /// </summary>
-public static class Careers
+public static partial class Careers
 {
     public static bool On(World world) => HomePurse.Costs(world);
 
@@ -33,6 +32,7 @@ public static class Careers
 
     static readonly Dictionary<string, Crew> CREWS = new()
     {
+        [Police] = new("Nell", "Kit", "logic", "charisma"),
         ["harbor-clerk"] = new("Berrin", "Cal", "writing", "charisma"),
         ["print-shop"] = new("Lorne", "Wes", "writing", "handiness"),
         ["stall-keeper"] = new("Bram", "Moll", "charisma", "cooking"),
@@ -74,6 +74,7 @@ public static class Careers
 
     static Career? CareerOf(string careerId)
     {
+        if (careerId == Police) return PoliceCareer;
         foreach (var career in Catalog.CAREERS) if (career.Id == careerId) return career;
         return null;
     }
@@ -151,7 +152,7 @@ public static class Careers
         var effort = 0.5 + (agent.Needs.Energy - 50) / 100 * 0.3 + Math.Clamp(life.Mood, -50, 50) / 50 * 0.12 + (Needs.TraitAxis(agent.Traits.Diligence, 0.5) - 0.5) * 0.2;
         if (agent.Needs.Hunger < 25) effort -= 0.1;
         if (crew != null) effort += Skills.Level(agent, crew.Main) * 0.06 + Skills.Level(agent, crew.Second) * 0.025;
-        effort -= Math.Max(0, rung) * 0.07;
+        effort -= Math.Max(0, rung) * (careerId == Police ? 0.035 : 0.07);
         effort += (life.Work?.Crew ?? 0) / 100 * 0.05;
         effort += life.Work?.Way switch { "push" => 0.14, "easy" => -0.14, "help" => -0.04, "learn" => -0.04, _ => 0 };
         return Math.Clamp(effort, 0, 1);
@@ -310,13 +311,19 @@ public static class Careers
         if (!On(world) || agent.Life == null || JobOf(world, agent.Id) is not { } job || CrewOf(job.CareerId) is not { } crew) return list;
         var next = Life.JobStep(world, agent.Id) + 1;
         if (next >= Rungs(job.CareerId)) return list;
-        var (skill, boss, days) = Asks(next);
+        var (skill, boss, days) = job.CareerId == Police ? PoliceAsks(next) : Asks(next);
         // Posts come up for review at different times. Show the actual wait in
         // NextNeeds so the date on the card and the automatic decision agree.
         var review = Life.Hash(world, agent.Id, job.CareerId + ":review", next);
         days += Math.Floor(review * 9) + (Disposition.Has(agent, "lazy") ? 1 : Disposition.Has(agent, "ambitious") ? -1 : 0);
         var life = agent.Life;
         list.Add(new($"{Skills.Label(crew.Main)} level {skill}", Skills.Level(agent, crew.Main) >= skill));
+        if (job.CareerId == Police)
+        {
+            var talk = Math.Max(1, (int)next - 1);
+            list.Add(new($"Charisma level {talk}", Skills.Level(agent, "charisma") >= talk));
+            list.Add(new("Fitness level 1", Skills.Level(agent, "fitness") >= 1));
+        }
         list.Add(new($"{crew.Boss} thinks well of them", (life.Work?.Boss ?? 0) >= boss));
         list.Add(new("Good standing", life.Standing >= 6));
         var been = (Life.Now(world) - life.PromotedAt) / 1440;
@@ -430,7 +437,7 @@ public static class Careers
     }
 
     static double StartRung(Agent agent, string careerId, int level) =>
-        Math.Min(Rungs(careerId) - 2, Math.Max(level >= 3 ? 1 : 0, agent.Life?.Work?.Been is { } been && been.TryGetValue(careerId, out var best) ? best - 1 : 0));
+        Math.Min(Rungs(careerId) - 2, Math.Max(careerId != Police && level >= 3 ? 1 : 0, agent.Life?.Work?.Been is { } been && been.TryGetValue(careerId, out var best) ? best - 1 : 0));
 
     /// <summary>Ask for a job somewhere else. A yes is theirs from the next shift.</summary>
     public static (bool Ok, string Line) Apply(World world, Agent agent, string careerId)
