@@ -151,7 +151,7 @@ public static class Duties
         };
     }
 
-    public static DutyPost? DutyPostOf(World world, string workplaceId) => world.Duties?.Posts.FirstOrDefault((post) => post.WorkplaceId == workplaceId);
+    public static DutyPost? DutyPostOf(World world, string workplaceId) => workplaceId == Station.Id ? world.Life?.Police?.Post : world.Duties?.Posts.FirstOrDefault((post) => post.WorkplaceId == workplaceId);
 
     static Board? BoardOf(string workplaceId) => BOARDS.TryGetValue(workplaceId, out var board) ? board : null;
 
@@ -180,6 +180,7 @@ public static class Duties
 
     public static DutyView? DutyViewOf(World world, string workplaceId)
     {
+        if (workplaceId == Station.Id) return PoliceDay.View(world);
         var site = Workplaces.WorkSiteById(workplaceId);
         var board = BoardOf(workplaceId);
         var post = DutyPostOf(world, workplaceId);
@@ -247,6 +248,7 @@ public static class Duties
 
     public static void ChooseDuty(World world, string workplaceId, string choiceId)
     {
+        if (workplaceId == Station.Id) { PoliceDay.Order(world, choiceId); return; }
         var post = DutyPostOf(world, workplaceId);
         if (post == null) return;
         ApplyChoice(world, post, choiceId);

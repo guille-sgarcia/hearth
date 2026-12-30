@@ -11,6 +11,7 @@ public sealed class PoliceBook : JsObject
     public double Standing { get; set; }
     public double LastRound { get; set; } = -1;
     public double LastInventory { get; set; } = -1;
+    public DutyPost Post { get; set; } = Duties.BlankPost(Station.Id);
     public string? Partner { get; set; }
 }
 
@@ -32,9 +33,42 @@ public static class PoliceDay
             book?.Standing ?? 0, Math.Max(2, staff.Count));
     }
 
+    static readonly (PoliceDuty Duty, string Label)[] Options =
+    {
+        (PoliceDuty.Desk, "Take the desk"), (PoliceDuty.Patrol, "Walk the lane"),
+        (PoliceDuty.LostProperty, "Check lost property"), (PoliceDuty.LeadPair, "Lead a pair"),
+        (PoliceDuty.PlanShift, "Switch between steady work and helping"),
+        (PoliceDuty.SetPriorities, "Switch between patrol and desk"),
+        (PoliceDuty.ReviewStanding, "Review station standing")
+    };
+
+    internal static DutyView? View(World w)
+    {
+        if (!Careers.On(w)) return null;
+        var player = w.Agents.FirstOrDefault(a => a.Role == "player");
+        var desk = Board(w);
+        var post = w.Life?.Police?.Post;
+        var choices = new List<DutyChoice>();
+        if (player != null)
+            foreach (var option in Options)
+                if (Careers.HasPoliceRank(w, player, option.Duty)) choices.Add(new(option.Duty.ToString(), option.Label));
+        return new(Station.Id, Station.Site.Name, "desk", post?.Attendance ?? "watch",
+            "Read the notice board", true, $"{desk.Name} has the {(desk.Night ? "night" : "day")} desk. Today’s priority is {desk.Priority}.",
+            new() { new(desk.Name, "officer", 76, -16.5) }, choices, post?.Choice, !desk.Night, true, null);
+    }
+
+    internal static void Order(World w, string id)
+    {
+        var player = w.Agents.FirstOrDefault(a => a.Role == "player");
+        foreach (var option in Options)
+            if (player != null && option.Duty.ToString() == id && Choose(w, player, option.Duty))
+                w.Life!.Police!.Post.Choice = id;
+    }
+
     internal static void Recruit(World w)
     {
         if (!Careers.On(w) || w.Life == null) return;
+        if (w.Life.Police is { } police) police.Post.Choice = null;
         int count = Officers(w).Count();
         if (count >= 2) return;
         foreach (var a in w.Agents)
@@ -48,6 +82,11 @@ public static class PoliceDay
 
     internal static void Register(World w)
     {
+        if (w.Life != null && w.Life.Police == null)
+        {
+            w.Life.Police = new();
+            Crime.SetPetty(w, true);
+        }
         var e = w.Economy;
         if (!e.Careers.Any(c => c.Id == Careers.Police)) e.Careers = e.Careers.Append(Careers.PoliceCareer).ToList();
         if (!e.City.Places.Any(p => p.Id == Station.Id)) e.City.Places = e.City.Places.Append(LaneJobs.WorkplacePlace(Station.Site)).ToList();
