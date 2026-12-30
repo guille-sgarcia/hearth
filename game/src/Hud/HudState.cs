@@ -27,6 +27,7 @@ public sealed record HudWant(string Id, string Label, bool Pinned);
 /// </summary>
 public sealed record HudLife
 {
+    public List<string> NamedTraits { get; init; } = new();
     /// <summary>The emotion's id (<c>Moods.EMOTIONS</c>) and its label ("Cheerful").</summary>
     public string Emotion { get; init; } = "content";
     public string EmotionLabel { get; init; } = "Content";

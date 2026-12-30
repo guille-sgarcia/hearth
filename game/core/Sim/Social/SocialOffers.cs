@@ -73,6 +73,8 @@ public static class SocialOffers
         var pose = SocialModel.PostureOf(target);
         var mood = Needs.MoodLabel(target);
         var b = BaseOf(offerId);
+        if (!world.LifeOff && target.Role == "player" && actor.Role != "player" && SocialStories.Commitment(b))
+            return SocialReply.Refuse($"{name} wants to decide that in person.");
         if (pose == "sleep") return SocialReply.Refuse($"{name} is asleep.");
         if (pose == "wash") return SocialReply.Refuse($"{name} is not free.");
         if (SocialDay.RefusedYesterdayOffer(world, actor.Id, target.Id, b))
@@ -479,6 +481,11 @@ public static class SocialOffers
         if (reply.Kind == "refuse")
         {
             ReactionHistory.Record(world, target, actor, "refuse", reply.FromBond ? -1 : 0, reply.Line, fromMood: reply.FromMood);
+            if (SocialStories.Command(offerId))
+            {
+                SocialStories.Refused(world, actor, target, offerId, reply);
+                return new SocialResult(reply.Line, actor.Role == "player", true, new(), new());
+            }
             if (reply.Snub)
             {
                 SocialModel.Nudge(world, target.Id, actor.Id, ("friendship", -8), ("closeness", -6), ("resentment", 10), ("familiarity", 2));
@@ -500,6 +507,8 @@ public static class SocialOffers
         SocialDay.RecordOffer(world, actor.Id, target.Id, offerId, reply.Kind == "change" ? "changed" : "accepted", reply.Kind == "change" ? chosen : null);
         if (chosen == "join") return JoinIn(world, actor, target);
         Life.OnAccepted(world, actor, target, BaseOf(chosen));
-        return Enact(world, actor, target, chosen, reply.Line);
+        var result = Enact(world, actor, target, chosen, reply.Line);
+        if (SocialStories.Command(chosen)) SocialStories.Speak(world, actor, target, chosen, reply.Line);
+        return result;
     }
 }

@@ -146,6 +146,7 @@ public static class HudCapture
         }
         return new HudLife
         {
+            NamedTraits = Disposition.Of(player).Select(d => d.Name).ToList(),
             Emotion = name,
             EmotionLabel = EmotionLabel(name),
             Strength = feeling?.Strength ?? 0,
@@ -204,8 +205,10 @@ public static class HudCapture
         if (stage.Length > 0) head.Add(stage);
         if (feeling != null) head.Add($"seems {feeling}");
         if (head.Count > 0) lines.Add(string.Join(" · ", head));
+        var traits = Disposition.Of(person).Select(d => d.Name).ToList();
+        if (traits.Count > 0) lines.Add(string.Join(" · ", traits));
         // Live mode: what they chose to do last, and the two reasons that weighed most.
-        if (person.Role != "player" && !string.IsNullOrEmpty(person.Life?.WhyWhat) && !string.IsNullOrEmpty(person.Life.Why))
+        if (!string.IsNullOrEmpty(person.Life?.WhyWhat) && !string.IsNullOrEmpty(person.Life.Why))
             lines.Add($"{person.Life.WhyWhat} — {person.Life.Why}");
         var notable = player.Memory
             .Where((m) => m.Notable && m.About == person.Id && (m.Weight ?? 0) > 0.05)

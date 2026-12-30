@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Hearth.Core.Tests.Sim;
 
-public class DispositionTests
+public class DispositionTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     public static IEnumerable<object[]> Traits => Disposition.All.Select(d => new object[] { d.Id });
 
@@ -67,6 +67,10 @@ public class DispositionTests
         // Run the lane continuously. Sample the same free evening at home in a copy, so a
         // counterfactual choice never changes the neighbours, memories or next day's RNG.
         var changed = Disposition.All.ToDictionary(d => d.Id, _ => 0);
+        var seedOnly = 0;
+        static bool Different(Intent left, Intent right) =>
+            (left.Type, left.OfferId, left.ObjectId, left.PartnerId, left.HostHouseholdId) !=
+            (right.Type, right.OfferId, right.ObjectId, right.PartnerId, right.HostHouseholdId);
         var total = 0;
         foreach (var seed in new[] { 7, 42 })
         {
@@ -83,21 +87,28 @@ public class DispositionTests
                 (a.X, a.Z, a.Story) = (12.9, 6.45, 0);
                 a.Needs = SimulateTests.N(80, 80, 80, 80);
                 a.Motives = Needs.StartingMotives(a.Needs);
+                // Remove every signature pastime from every arm, not just the one being tested.
+                w.Life!.Works ??= new();
+                foreach (var d in Disposition.All) w.Life.Works.Did[$"trait:{d.Id}:{a.Id}"] = w.Clock.Day;
                 var rng = w.Rng;
                 var control = Decisions.ChooseIntent(w, a);
+                w.Seed = seed == 7 ? 42 : 7;
+                w.Rng = Worlds.CreateWorld(w.Seed).Rng;
+                if (Different(control, Decisions.ChooseIntent(w, a))) seedOnly++;
+                w.Seed = seed;
                 foreach (var d in Disposition.All)
                 {
                     w.Rng = rng;
                     a.Life!.Traits = new() { d.Id };
                     var treated = Decisions.ChooseIntent(w, a);
-                    if ((control.Type, control.OfferId, control.ObjectId, control.PartnerId) ==
-                        (treated.Type, treated.OfferId, treated.ObjectId, treated.PartnerId)) continue;
-                    if (d.Bias(treated) > 0) Assert.Contains(d.Name, a.Life.Why);
+                    Assert.False(treated.OfferId?.StartsWith("trait:") == true);
+                    if (!Different(control, treated)) continue;
                     changed[d.Id]++;
                 }
                 total++;
             }
         }
-        Assert.All(changed, pair => Assert.True(pair.Value >= total * 0.3, $"{pair.Key}: {pair.Value}/{total} choices changed"));
+        output.WriteLine($"Paired out of {total}; seed-only {seedOnly}; " + string.Join(", ", changed.Select(p => $"{p.Key} {p.Value}")));
+        Assert.All(changed, pair => Assert.True(pair.Value >= total * 0.3 && pair.Value > seedOnly, $"{pair.Key}: {pair.Value}/{total} choices changed"));
     }
 }

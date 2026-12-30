@@ -37,6 +37,22 @@ public class CreatorStoryTests
     static Backstory StoryOf(ISession s, int i = 0) => s.Draft().Members[i].Story ?? Backstory.EMPTY;
 
     [Fact]
+    public void ThePickerKeepsThreeNamesIndependentlyOfTheSliders()
+    {
+        var s = Household();
+        var self = Story(s, "self");
+        Vm.Run(s, Vm.Find<Section.Segmented>(self, "trait:playfulness").Choose("serious"));
+        foreach (var id in new[] { "loner", "bookish", "gossip", "playful" })
+        {
+            var picker = Vm.Find<Section.Segmented>(Story(s, "self"), "story:traits");
+            Assert.Equal(16, picker.Options.Count);
+            Vm.Run(s, picker.Choose(id));
+        }
+        Assert.Equal(new[] { "serious", "bookish", "gossip", "playful" }, StoryOf(s).Traits);
+        Assert.Equal(3, Vm.Find<Section.Segmented>(Story(s, "self"), "story:traits").Options.Count(o => o.Selected));
+    }
+
+    [Fact]
     public void TheStoryZoneHasThreeTabsAndOffersEveryoneTheyCouldKnow()
     {
         var s = Household();

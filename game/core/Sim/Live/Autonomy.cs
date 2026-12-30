@@ -190,7 +190,12 @@ public static class Autonomy
     /// </summary>
     public static string Explain(World world, Agent agent, Intent intent, double need, double trait, double emotion, double goal, double life, double other)
     {
-        var named = Disposition.Of(agent).Where(d => d.Bias(intent) > 0).Select(d => d.Name).ToList();
+        var piece = intent.ObjectId == null ? null : world.Objects.FirstOrDefault(o => o.Id == intent.ObjectId);
+        var person = intent.PartnerId == null ? null : world.Agents.FirstOrDefault(p => p.Id == intent.PartnerId);
+        var influences = Disposition.Of(agent).Where(d => d.Preference(world, agent, intent, piece, person) > 0).ToList();
+        var named = influences.Select(d => d.Name).ToList();
+        if (intent.OfferId?.StartsWith("trait:", StringComparison.Ordinal) == true && influences.Count > 0)
+            return $"{influences[0].Name} · {influences[0].Motive}";
         var memory = intent.Type == "seek" && intent.PartnerId is { } partner
             ? SocialStories.Reason(agent, partner) ?? agent.Memory.Where(m => m.About == partner && m.Slant > 0)
                 .OrderByDescending(m => m.Weight * m.Slant).FirstOrDefault() : null;

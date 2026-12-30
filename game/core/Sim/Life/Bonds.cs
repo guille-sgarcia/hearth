@@ -210,7 +210,8 @@ public static partial class Life
                 else if (Committed(bond.Romance) && (resentment >= 64 || friendship < 16))
                 {
                     var initiator = ab.Resentment >= ba.Resentment ? a : b;
-                    if (initiator.Role != "player") Breakup(world, initiator, initiator == a ? b : a);
+                    if (a.Role != "player" && b.Role != "player" && Autonomy.Full(initiator))
+                        Breakup(world, initiator, initiator == a ? b : a);
                 }
             }
         }
@@ -272,7 +273,7 @@ public static partial class Life
                 var force = Math.Abs((memory.Slant ?? 0) * (memory.Weight ?? 0));
                 if (force <= strongest) continue;
                 // Not everything is shared: the more open the teller, the more they say.
-                if (Hash(world, speaker.Id, memory.Id, Now(world)) > 0.35 + Needs.TraitAxis(speaker.Traits.Sociability, 0.5) * 0.5) continue;
+                if (!Disposition.Has(speaker, "gossip") && Hash(world, speaker.Id, memory.Id, Now(world)) > 0.35 + Needs.TraitAxis(speaker.Traits.Sociability, 0.5) * 0.5) continue;
                 strongest = force;
                 told = memory;
             }
@@ -415,10 +416,13 @@ public static partial class Life
         var about = FeelingAbout(actor, target.Id);
         var best = "chat";
         var bestScore = double.NegativeInfinity;
+        var traits = Disposition.Of(actor).ToArray();
         foreach (var offer in menu.Offers)
         {
             var id = offer.Id;
-            if (actor.Role == "player" && id is "child" or "adopt" or "breakup" or "gift" or "present" or "partner" or "movein" or "kiss" or "fond") continue;
+            if ((actor.Role == "player" || target.Role == "player" || !Autonomy.Full(actor) || !Autonomy.Acts(target)) &&
+                (SocialStories.Commitment(id) || id is "child" or "adopt" or "fond")) continue;
+            if (actor.Role == "player" && id is "gift" or "present") continue;
             double score = id switch
             {
                 "chat" => 10,
@@ -438,11 +442,11 @@ public static partial class Life
                 "child" or "adopt" => Expect.OfferScore(world, actor, target, id, Wants("child")),
                 "play" => 8 + playful * 10 + (actor.Motives is { } motives ? (100 - motives.Fun) * 0.12 : 0) + (LifeStages.StageOf(actor) == "child" ? 8 : 0),
                 "breakup" => mine.Resentment >= 55 || about <= -45 ? 40 : double.NegativeInfinity,
-                "challenge_lie" => 32,
-                _ when id.StartsWith("apology_for:", StringComparison.Ordinal) => 25,
                 _ when id.StartsWith("opening:", StringComparison.Ordinal) => 12,
-                _ => double.NegativeInfinity,
+                _ => SocialStories.Score(world, actor, target, id, mine, toward),
             };
+            if (!double.IsFinite(score)) continue;
+            foreach (var d in traits) score += d.SocialBias(world, actor, target, id);
             if (Wants("make_up") && id is "kind" or "gift") score += 12;
             score += Hash(world, actor.Id, target.Id + id, Now(world)) * 3;
             if (score > bestScore)
@@ -454,6 +458,8 @@ public static partial class Life
         if ((best == "challenge_lie" ? SocialStories.Reason(actor, target.Id) :
             best.StartsWith("apology_for:", StringComparison.Ordinal) ? SocialStories.Reason(target, actor.Id) : null) is { } cause)
             actor.Life.Why = cause.Text;
+        else if (traits.FirstOrDefault(d => d.SocialBias(world, actor, target, best) > 0) is { } trait)
+            actor.Life.Why = $"{trait.Name} · {trait.Motive}";
         return best;
     }
 
@@ -618,6 +624,7 @@ public static partial class Life
                 Wants.Fulfil(world, target, (want) => want.Kind == "movein" && want.Target == actor.Id);
                 break;
             case "gift":
+                Works.Note(world, "gift:" + actor.Id);
                 // A child draws a picture; a grown-up buys something small.
                 var drawn = Family.On(world) && LifeStages.StageOf(actor) == "child";
                 if (!drawn)
