@@ -1,19 +1,160 @@
 name: godot
-
+run-name: World swap replay
 on:
   workflow_dispatch:
-  pull_request:
-
+permissions:
+  contents: read
 jobs:
-  game:
-    name: Hearth.Core tests and the Godot project
+  prepare:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
-      - name: Test the simulation and the rest of Hearth.Core
-        run: dotnet test game/tests --configuration Release
-      - name: Build the Godot project
-        run: dotnet build game/Hearth.csproj --configuration Release
+      - run: |
+          mkdir -p "$RUNNER_TEMP/fixture" "$RUNNER_TEMP/generate"
+          cd "$RUNNER_TEMP/generate"
+          cat > Generate.csproj <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+          <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>
+          <ItemGroup><ProjectReference Include="$GITHUB_WORKSPACE/game/core/Hearth.Core.csproj" /></ItemGroup>
+          </Project>
+          EOF
+          cat > Program.cs <<'EOF'
+          using System.IO;
+          using Hearth.Core.Sim;
+          File.WriteAllText("../fixture/a.json",SaveFormat.SaveWorld(Worlds.CreateFurnishedLane(7)));
+          File.WriteAllText("../fixture/b.json",SaveFormat.SaveWorld(Worlds.CreateLane(7)));
+          EOF
+          dotnet run --project Generate.csproj -c Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fixture
+          path: ${{ runner.temp }}/fixture
+          retention-days: 2
+
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: base
+            sha: ee3fb2c7a3cd0ec385752409ab25d126c91cc99a
+          - label: candidate
+            sha: 498177aeeb4386ec56ed2062a677e80eee7605d4
+    env:
+      GODOT_VERSION: 4.7.2-stable
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.sha }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Godot and its export templates, from the last run
+        id: godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: speed-linux-${{ env.GODOT_VERSION }}-1
+      - name: Fetch Godot and its export templates
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/godot/templates "$RUNNER_TEMP/dl"
+          cd "$RUNNER_TEMP/dl"
+          from="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION"
+          editor="Godot_v${GODOT_VERSION}_mono_linux_x86_64.zip"
+          templates="Godot_v${GODOT_VERSION}_mono_export_templates.tpz"
+          for file in SHA512-SUMS.txt "$editor" "$templates"; do curl -fsSL --retry 5 -O "$from/$file"; done
+          grep -F -e "  $editor" -e "  $templates" SHA512-SUMS.txt > wanted.txt
+          test "$(wc -l < wanted.txt)" = 2
+          sha512sum -c wanted.txt
+          unzip -q "$editor" -d ~/godot
+          mv ~/godot/Godot_v*_mono_linux_x86_64 ~/godot/editor
+          unzip -q -j "$templates" templates/version.txt templates/linux_release.x86_64 templates/icudt_godot.dat -d ~/godot/templates
+          rm -rf "$RUNNER_TEMP/dl"
+      - name: Put them where Godot looks
+        run: |
+          set -euo pipefail
+          echo "GODOT=$(ls ~/godot/editor/Godot_v*.x86_64)" >> "$GITHUB_ENV"
+          at="$HOME/.local/share/godot/export_templates"
+          mkdir -p "$at"
+          ln -s ~/godot/templates "$at/$(cat ~/godot/templates/version.txt)"
+
+      - name: Export the furnished lane
+        run: |
+          set -eu
+          bash game/tools/sync-models.sh
+          cd game
+          python3 - <<'PYTHON'
+          import base64,pathlib
+          p=pathlib.Path('src/Play/Bench.cs')
+          trial=base64.b64decode("ICAgIGludCBfcm91bmQsIF9waGFzZSwgX2FnZTsKICAgIGxvbmcgX2JlZm9yZTsKICAgIFN5c3RlbS5UaHJlYWRpbmcuVGFza3MuVGFzaz8gX29wZXJhdGlvbjsKICAgIHN0YXRpYyByZWFkb25seSBzdHJpbmcgUmVwbGF5ID0gU3lzdGVtLkVudmlyb25tZW50LkdldEVudmlyb25tZW50VmFyaWFibGUoIlJFUExBWSIpITsKICAgIHN0YXRpYyByZWFkb25seSBpbnQgQ291bnQgPSBpbnQuUGFyc2UoU3lzdGVtLkVudmlyb25tZW50LkdldEVudmlyb25tZW50VmFyaWFibGUoIkNPVU5UIikgPz8gIjYwIik7CiAgICB2b2lkIExvZyhzdHJpbmcgdGV4dCkKICAgIHsKICAgICAgICB2YXIgcyA9ICQie0dvZG90LlRpbWUuR2V0VGlja3NNc2VjKCl9IHJvdW5kIHtfcm91bmQrMX0ge3RleHR9IjsKICAgICAgICBGaWxlLkFwcGVuZEFsbFRleHQoUmVwbGF5LCBzKyJcbiIpOwogICAgICAgIEdELlByaW50KHMpOwogICAgfQoKICAgIGFzeW5jIFN5c3RlbS5UaHJlYWRpbmcuVGFza3MuVGFzayBDaGFuZ2UoKQogICAgewogICAgICAgIHZhciBzZXNzaW9uID0gX2dhbWUuU2Vzc2lvbjsKICAgICAgICBpZiAoX3JvdW5kID09IDApCiAgICAgICAgewogICAgICAgICAgICB2YXIgZm9sZGVyID0gU3lzdGVtLkVudmlyb25tZW50LkdldEVudmlyb25tZW50VmFyaWFibGUoIkZJWFRVUkUiKSE7CiAgICAgICAgICAgIGZvcmVhY2ggKHZhciBpZCBpbiBuZXdbXXsiYSIsICJiIn0pCiAgICAgICAgICAgIHsKICAgICAgICAgICAgICAgIHZhciByYXcgPSBGaWxlLlJlYWRBbGxUZXh0KFBhdGguQ29tYmluZShmb2xkZXIsaWQrIi5qc29uIikpOwogICAgICAgICAgICAgICAgc2Vzc2lvbi5TbG90cy5Xcml0ZShpZCwgcmF3LCBIZWFydGguQ29yZS5NZW51LlNhdmVTbG90cy5EZXNjcmliZShyYXcpISk7CiAgICAgICAgICAgIH0KICAgICAgICB9CiAgICAgICAgdmFyIHNsb3QgPSBuZXdbXXsibmV3IiwiYSIsImIifVtfcm91bmQlM107CiAgICAgICAgdmFyIG5vcm1hbCA9IChfcm91bmQvMyklMiA9PSAwOwogICAgICAgIExvZygobm9ybWFsPyJub3JtYWwgIjoiYmVuY2ggIikrc2xvdCk7CiAgICAgICAgaWYgKHNsb3Q9PSJuZXciKQogICAgICAgIHsKICAgICAgICAgICAgdmFyIHdvcmxkID0gUGxheVNlc3Npb24uT3BlbldvcmxkKHNlc3Npb24uU2F2ZURpcmVjdG9yeSw3LHRydWUpOwogICAgICAgICAgICB3b3JsZC5DbG9jay5NaW51dGUgPSA3MjA7CiAgICAgICAgICAgIGlmIChub3JtYWwpIGF3YWl0IHNlc3Npb24uUmVwbGFjZSh3b3JsZCk7IGVsc2Ugc2Vzc2lvbi5TaW0uUmVwbGFjZVdvcmxkKHdvcmxkKTsKICAgICAgICB9CiAgICAgICAgZWxzZSBpZiAobm9ybWFsKQogICAgICAgIHsKICAgICAgICAgICAgdmFyIGVycm9yID0gYXdhaXQgc2Vzc2lvbi5PcGVuU2xvdChzbG90KTsKICAgICAgICAgICAgaWYgKGVycm9yICE9IG51bGwpIHRocm93IG5ldyBFeGNlcHRpb24oZXJyb3IpOwogICAgICAgIH0KICAgICAgICBlbHNlIHNlc3Npb24uU2ltLlJlcGxhY2VXb3JsZChzZXNzaW9uLlNsb3RzLk9wZW4oc2xvdCkgPz8gdGhyb3cgbmV3IEV4Y2VwdGlvbigiTWlzc2luZyBzbG90ICIrc2xvdCkpOwogICAgfQogICAgdm9pZCBUcmlhbCgpCiAgICB7CiAgICAgICAgdHJ5CiAgICAgICAgewogICAgICAgICAgICBpZiAoKytfYWdlID4gMzAwKSB0aHJvdyBuZXcgRXhjZXB0aW9uKCJUaW1lZCBvdXQgYXQgcGhhc2UgIitfcGhhc2UpOwogICAgICAgICAgICBzd2l0Y2ggKF9waGFzZSkKICAgICAgICAgICAgewogICAgICAgICAgICAgICAgY2FzZSAwOgogICAgICAgICAgICAgICAgICAgIEdvKDApOwogICAgICAgICAgICAgICAgICAgIF9iZWZvcmU9X2dhbWUuU2Vzc2lvbi5TbmFwc2hvdC5Xb3JsZFZlcnNpb247CiAgICAgICAgICAgICAgICAgICAgX29wZXJhdGlvbj1DaGFuZ2UoKTsKICAgICAgICAgICAgICAgICAgICBfcGhhc2UrKzsKICAgICAgICAgICAgICAgICAgICBicmVhazsKICAgICAgICAgICAgICAgIGNhc2UgMToKICAgICAgICAgICAgICAgICAgICBpZiAoIV9vcGVyYXRpb24hLklzQ29tcGxldGVkKSByZXR1cm47CiAgICAgICAgICAgICAgICAgICAgX29wZXJhdGlvbi5HZXRBd2FpdGVyKCkuR2V0UmVzdWx0KCk7CiAgICAgICAgICAgICAgICAgICAgaWYgKF9nYW1lLlNlc3Npb24uU25hcHNob3QuV29ybGRWZXJzaW9uID09IF9iZWZvcmUpIHJldHVybjsKICAgICAgICAgICAgICAgICAgICBMb2coIndvcmxkIHJlYWR5ICIrX2dhbWUuU2Vzc2lvbi5TbmFwc2hvdC5Xb3JsZFZlcnNpb24pOwogICAgICAgICAgICAgICAgICAgIF9waGFzZSsrOwogICAgICAgICAgICAgICAgICAgIGJyZWFrOwogICAgICAgICAgICAgICAgY2FzZSA1OgogICAgICAgICAgICAgICAgICAgIExvZygib3BlbiBBc2giKTsKICAgICAgICAgICAgICAgICAgICBHbygxKTsKICAgICAgICAgICAgICAgICAgICBfcGhhc2UrKzsKICAgICAgICAgICAgICAgICAgICBicmVhazsKICAgICAgICAgICAgICAgIGNhc2UgMTE6CiAgICAgICAgICAgICAgICAgICAgTG9nKCJjb21wbGV0ZSIpOwogICAgICAgICAgICAgICAgICAgIGlmICgrK19yb3VuZCA9PSBDb3VudCkKICAgICAgICAgICAgICAgICAgICB7CiAgICAgICAgICAgICAgICAgICAgICAgIEZpbGUuQXBwZW5kQWxsVGV4dChSZXBsYXksJCJQQVNTIHtDb3VudH0gcm91bmRzXG4iKTsKICAgICAgICAgICAgICAgICAgICAgICAgX2RvbmU9dHJ1ZTsKICAgICAgICAgICAgICAgICAgICAgICAgR2V0VHJlZSgpLlF1aXQoKTsKICAgICAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICAgICAgZWxzZSB7IF9waGFzZT0wOyBfYWdlPTA7IH0KICAgICAgICAgICAgICAgICAgICBicmVhazsKICAgICAgICAgICAgICAgIGRlZmF1bHQ6CiAgICAgICAgICAgICAgICAgICAgX3BoYXNlKys7CiAgICAgICAgICAgICAgICAgICAgYnJlYWs7CiAgICAgICAgICAgIH0KICAgICAgICB9CiAgICAgICAgY2F0Y2goRXhjZXB0aW9uIGUpCiAgICAgICAgewogICAgICAgICAgICBMb2coIkZBSUxFRCAiK2UpOwogICAgICAgICAgICBfZG9uZT10cnVlOwogICAgICAgICAgICBHZXRUcmVlKCkuUXVpdCgyKTsKICAgICAgICB9CiAgICB9Cg==").decode()
+          s=p.read_text().replace('    void Tick(double wall)',trial+'    void Tick(double wall)').replace('        if (!_done) Tick(wall);','        if (!_done) { if (_at < 0) Tick(wall); else Trial(); }')
+          p.write_text(s)
+          PYTHON
+          dotnet build Hearth.csproj
+          "$GODOT" --headless --import
+          mkdir -p "$RUNNER_TEMP/out"
+          "$GODOT" --headless --export-release Linux "$RUNNER_TEMP/out/Hearth.x86_64"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.label }}
+          path: ${{ runner.temp }}/out
+          retention-days: 2
+          if-no-files-found: error
+  swap:
+    runs-on: ubuntu-latest
+    needs: [prepare, export]
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [base, candidate]
+        binding: [raw, kept]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-${{ matrix.label }}
+          path: game
+      - uses: actions/download-artifact@v4
+        with:
+          name: fixture
+          path: fixture
+      - uses: actions/checkout@v4
+        if: matrix.binding == 'kept'
+        with:
+          ref: b894de7ff372e83c11f53dd79ce23c15fba66147
+          sparse-checkout: game/tools/keep-alive
+          path: repair
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        if: matrix.binding == 'kept'
+        with:
+          dotnet-version: "8.0.x"
+      - if: matrix.binding == 'kept'
+        run: dotnet run --project repair/game/tools/keep-alive/KeepAlive.csproj -c Release -- "$PWD/game/data_Hearth_linuxbsd_x86_64/GodotSharp.dll"
+      - name: Alternate sixty world swaps
+        run: |
+          set -euo pipefail
+          mkdir proof
+          export FIXTURE="$PWD/fixture" REPLAY="$PWD/proof/rounds.txt" LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe LP_NUM_THREADS=4
+          sha256sum game/data*/GodotSharp.dll > proof/binding.txt
+          command -v Xvfb || (sudo apt-get update -qq && sudo apt-get install -y xvfb xauth)
+          ulimit -c unlimited
+          chmod +x game/Hearth.x86_64
+          timeout 2100 xvfb-run -a game/Hearth.x86_64 --rendering-method gl_compatibility --rendering-driver opengl3 --resolution 640x360 --audio-driver Dummy -- --bench="$RUNNER_TEMP/out.json" --bench-stops=street,ash --picture=low --hud=off --passers=off 2>&1 | tee proof/game.log
+          grep 'PASS 60 rounds' proof/rounds.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proof-${{ matrix.label }}-${{ matrix.binding }}
+          path: proof
+          retention-days: 2
