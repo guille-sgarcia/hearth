@@ -6,6 +6,7 @@ the ground floor. The roof and front share a cutaway, including the porch.
 import json
 from math import pi, sin, cos
 from kit import Piece, ROOT
+from station_atlas import atlas, print_face
 
 p = Piece('Yard')
 stone = p.material('Limestone', .87)
@@ -13,6 +14,9 @@ metal = p.material('Enamel', .38, .32)
 wood = p.material('Timber', .64, relief='oak')
 cloth = p.material('Wool', .89, relief='linen')
 light = p.material('Opal', .23)
+ink = p.material('Stationery', .75)
+p.atlases[ink] = atlas()
+glass = p.material('Paned', .33)
 navy, slate, gold = '203d52', '445964', 'e1b969'
 cream, pale, paper = 'e4cda6', 'c1d4ce', 'fff1cf'
 oak, blue, red = 'a36945', '407780', 'ab5140'
@@ -40,26 +44,24 @@ def board(x,z,side=False):
     layer('a6764a',0,1.18,.065,1.69,1.23,.025)
     for u in (-.73,.73):
         layer(navy,u,.29,0,.09,.58,.08)
-    points = []
+    if side:
+        return  # Cards and strings come from the selected public file.
     for i,(u,y) in enumerate([(-.6,1.45),(-.27,1.04),(.05,1.45),(.34,.98),(.61,1.45)]):
         layer([paper,cream,pale][i%3],u,y,.09,.29,.35,.014)
         layer(red,u,y+.13,.106,.04,.04,.02)
         for j in range(3):
             layer(slate,u,y+.055-j*.065,.101,.21-j*.025,.018,.006)
-        points.append((x+.13,y+.13,z+u))
-    if side:
-        tube(red,points,.011)
+
 
 
 # Paving, planting and street fittings remain visible during cutaway.
 b('c4b6a2',76,.012,-19,16.25,.024,12.25)
 for i in range(5):
     b('c4b6a2',76,.016+i*.006,-10.33-i*.56,2.16,.032+i*.012,.545,.01)
+p.hinge('Frontage',(0,0,0))
 board(79,-12.5)
 for x in (69,70,71,82,83):
     b('625f50',x,.14,-12.27,.98,.28,.57,.025)
-    for j in range(3):
-        b(['506845','60794c','647f55'][j],x+(j-1)*.32,.46,-12.27,.43,.46+.08*cos(x+j),.56,.09)
 for x in (72,72.58,73.16):
     tube(navy,[(x,0,-12.5),(x,.66,-12.5),(x,.76,-12.4),(x,.76,-11.87),(x,.66,-11.77),(x,0,-11.77)],.037)
 for x in (80.24,81.25):
@@ -70,7 +72,7 @@ for i in range(5):
 disc(navy,83.7,0,-11.72,.17,.24,True)
 disc(gold,83.7,.24,-11.72,.045,4.2,True)
 for j in range(9):
-    b(navy if j!=3 else gold,83.62-j*.115,4.02,-11.72+.08*sin(j),.12,.64,.045,0,cloth)
+    b(navy if j!=3 else gold,83.6-j*.115,4.02,-11.72+.02*sin(j),.12,.64,.05,0,cloth)
 
 p.hinge('Facade',(0,0,0))
 for x in (68,84):
@@ -98,6 +100,8 @@ for x in (71.45,80.55):
 for x in (69.45,71.97,81.15,83):
     b(navy,x,1.66,-12.81,1.55,1.7,.14,.026)
     b('79a0b2',x,1.66,-12.73,1.34,1.5,.035)
+    if x in (71.97,81.15):
+        b('ffffff',x,1.66,-12.704,1.34,1.5,.012,0,glass)
     for dx in (-.72,0,.72):
         b(cream,x+dx,1.66,-12.65,.084,1.62,.16,.012)
     for y in (.84,1.9,2.48):
@@ -108,7 +112,7 @@ for sign in (-1,1):
     b(navy,x,1.19,-13,1.074,2.36,.13,.015)
     b(oak,x,1.16,-12.925,.96,2.17,.066,.014,wood)
     b(navy,x,1.61,-12.875,.8,1.11,.062,.012)
-    b('63869b',x,1.61,-12.838,.69,1.01,.025)
+    b('ffffff',x,1.61,-12.838,.69,1.01,.025,0,glass)
     for y in (1.43,1.8):
         b(cream,x,y,-12.81,.71,.037,.04)
     b(cream,x,1.62,-12.81,.033,1.02,.04)
@@ -257,11 +261,122 @@ for x in (76,80):
     b('abcdde',x+2,1.97,-24.78,1.12,.55,.03)
     for j in range(5):
         b(slate,x+1.58+j*.21,1.97,-24.73,.042,.6,.04)
-    for dx in (0,3.1):
-        for j in range(6):
-            b(navy,x+dx+.05+j*.16,1.04,-19.5,.044,2.08,.05,0,metal)
+    for dx in (-.1,2.9):
+        for j in range(7):
+            b(navy,x+dx+.05+j*.18,1.04,-19.5,.044,2.08,.05,0,metal)
         for y in (.15,1.04,2.08):
-            b(navy,x+dx+.45,y,-19.5,.94,.066,.08)
+            b(navy,x+dx+.6,y,-19.5,1.2,.066,.08)
+
+# The counter, desk chairs, lab tools and tea corner share the room mesh.
+def chair(x,z,sgn=1):
+    b(blue,x,.405,z,.54,.11,.49,.025,cloth)
+    b(blue,x,.695,z+sgn*.215,.51,.44,.063,.021,cloth)
+    for dx in (-.19,.19):
+        for dz in (-.18,.18):
+            b(navy,x+dx,.19,z+dz,.043,.38,.043)
+
+
+def mug(x,y,z):
+    disc(cream,x,y,z,.053,.105,True)
+    disc('493323',x,y+.106,z,.044,.003,True)
+    tube(gold,[(x+.04,y+.02,z),(x+.087,y+.02,z),(x+.087,y+.083,z),(x+.04,y+.083,z)],.009)
+
+
+def clock(x,y,z):
+    disc(navy,x,y,z,.24,.047)
+    disc(paper,x,y,z+.047,.218,.016)
+    print_face(p,3,x,y,z+.065,.34,.34)
+
+
+def picture(x,y,z,w,h,tile):
+    b(navy,x,y,z,w,h,.054,.011)
+    print_face(p,tile,x,y,z+.03,w-.06,h-.06)
+
+
+chair(76,-16.32,-1)
+chair(70.35,-14.69,-1)
+chair(71.39,-15.49,-1)
+chair(74.96,-21.88,-1)
+print_face(p,7,76,.043,-14.07,2.13,1.36,True)
+# Bell with striker, cloth-bound register, call screen and telephone.
+disc(navy,76.91,1,-15.26,.091,.025,True)
+p.turn(metal,gold,.91,1.025,3.74,[(.082,0),(.074,.038),(.047,.06),(0,.07)],16,True)
+disc(navy,76.91,1.095,-15.26,.016,.025,True)
+b(red,76.5,1.016,-15.32,.38,.032,.28,.009)
+print_face(p,5,76.5,1.034,-15.32,.35,.255,True)
+b(navy,75.59,1.025,-15.55,.29,.05,.2,.009)
+b(navy,75.59,1.17,-15.55,.059,.31,.065)
+b(slate,75.59,1.345,-15.55,.47,.31,.054,.01)
+print_face(p,4,75.59,1.345,-15.52,.435,.28)
+b(navy,76.06,1.054,-15.65,.25,.108,.2,.023)
+tube(navy,[(75.95,1.12,-15.65),(75.95,1.17,-15.65),(76.17,1.17,-15.65),(76.17,1.12,-15.65)],.031)
+for i in range(3):
+    for j in range(3):
+        b(paper,75.99+i*.053,1.113,-15.59+j*.014,.027,.012,.01)
+clock(76,1.72,-17.42)
+b(cream,76,1.47,-17.5,.68,.76,.1)
+picture(74.4,1.45,-17.42,1.62,.88,0)
+b(oak,77,1.39,-17.41,.67,.41,.05,.012,wood)
+for i in range(5):
+    x=76.76+i*.12
+    disc(gold,x,1.47,-17.38,.028,.035)
+    b(gold,x,1.39,-17.33,.021,.15,.017)
+    b(gold,x+.013,1.33,-17.33,.045,.029,.02)
+# Files, stacked letter trays, two mugs and a framed seascape.
+picture(69.1,1.44,-17.39,1.23,.78,2)
+for i in range(6):
+    b([navy,red,blue][i%3],69.99+i*.091,.95,-13.61,.079,.38,.24)
+    b(cream,69.99+i*.091,1,-13.486,.055,.12,.014)
+for j in range(3):
+    b(slate,72.27,.794+j*.078,-15.07,.41,.034,.36,.009)
+    b(paper,72.27,.822+j*.078,-15.07,.355,.026,.315)
+mug(70.82,.76,-13.91)
+mug(72.36,.76,-15.49)
+picture(70.75,.958,-13.61,.23,.23,2)
+b(navy,70.75,.81,-13.61,.053,.1,.06)
+# Sink with an inset bowl, a curved spout, a magnifier and sealed exhibit bags.
+b(pale,69.25,.45,-24.36,1.18,.9,.79,.015)
+b(slate,69.25,.906,-24.36,.99,.022,.62,.01)
+b('9cb6bd',69.25,.92,-24.36,.82,.012,.46)
+disc(navy,69.25,.93,-24.36,.054,.008,True)
+tube(slate,[(69.25,.92,-24.69),(69.25,1.17,-24.69),(69.25,1.2,-24.45),(69.25,1.13,-24.45)],.023)
+for x in (69.04,69.46):
+    disc(gold,x,.93,-24.68,.053,.061,True)
+picture(70.86,1.79,-24.81,1.39,.87,5)
+print_face(p,6,70.63,.914,-24.12,.28,.28,True)
+tube(navy,[(70.63+.102*cos(i*pi/10),.953,-24.12+.102*sin(i*pi/10)) for i in range(21)],.012)
+tube(oak,[(70.73,.953,-24.12),(70.95,.953,-24.09)],.021)
+for i in range(3):
+    b('d1e3db',71.14,1.08,-24.56+i*.04,.24,.32,.032,.009)
+    b(red,71.14,1.202,-24.54+i*.04,.23,.024,.014)
+# Interview room, daily rota, locker seat and screened wash areas.
+clock(82.5,1.67,-17.41)
+b(cream,82.5,1.45,-17.5,.66,.74,.1)
+picture(80.72,1.48,-17.41,1.21,.77,2)
+picture(74.84,1.68,-24.8,1.26,.85,1)
+b(navy,81.5,.8,-15.06,.28,.08,.16,.012)
+disc(red,81.57,.844,-15.06,.025,.008,True)
+for x in (81.42,81.49):
+    disc(pale,x,.844,-15.06,.026,.008,True)
+for x in (81.26,81.74):
+    disc('83afc1',x,.76,-14.79,.061,.139,True)
+    disc('c3e2df',x,.9,-14.79,.053,.004,True)
+for x in (76,80):
+    tube(slate,[(x+3.35,.86,-24.65),(x+3.35,1.08,-24.65),(x+3.35,1.08,-24.43)],.02)
+    b(blue,x+3.35,1.51,-24.82,.66,.67,.053,.012)
+    b('aec6ce',x+3.35,1.51,-24.78,.56,.56,.036)
+    b(cream,x+2.55,.27,-24.51,.46,.53,.66,.072)
+    b(paper,x+2.55,.72,-24.71,.48,.44,.21,.046)
+    b(slate,x+2.55,.55,-24.39,.34,.025,.38,.012)
+    b(pale,x+2.55,.566,-24.39,.25,.013,.3)
+# A single sliding grille is instanced at both cells.
+p.hinge('Grille',(0,0,0))
+for i in range(11):
+    b(navy,75.15+i*.17,1.08,-19,.045,2.12,.055,0,metal)
+for y in (.11,1.01,2.1):
+    b(navy,76,y,-19,1.81,.086,.09,.012,metal)
+b(gold,76.74,1.08,-18.95,.16,.24,.046,.01,metal)
+disc(navy,76.74,1.09,-18.922,.032,.02)
 
 path = 'public/models/shells/police-station.glb'
 meta = {'class':'building','source':'art/fittings/station.py','far':'game/src/View/StationShell.cs',

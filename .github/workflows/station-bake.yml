@@ -2,7 +2,7 @@ name: station-bake
 on:
   push:
     branches: [swarm/police]
-    paths: [art/fittings/station.py, .github/workflows/station-bake.yml]
+    paths: [art/fittings/station.py, art/fittings/station_atlas.py, .github/workflows/station-bake.yml]
 permissions:
   contents: read
 jobs:

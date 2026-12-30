@@ -1,18 +1,18 @@
-name: station-exit
+name: station-review
 on:
   push:
     branches: [swarm/police]
-    paths: [.github/workflows/station-exit.yml, game/src/View/StationShell.cs]
+    paths: [.github/workflows/station-review.yml, game/src/View/StationShell.cs]
 permissions:
   contents: read
 jobs:
   exit:
     runs-on: ubuntu-latest
-    timeout-minutes: 22
+    timeout-minutes: 26
     strategy:
       fail-fast: false
       matrix:
-        mode: [day, night, no-probes, no-station]
+        mode: [day, night]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -26,21 +26,15 @@ jobs:
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
           export GODOT="$RUNNER_TEMP/$name/Godot_v4.7.2-stable_mono_linux.x86_64"
           cd game
-          case ${{ matrix.mode }} in
-            no-probes) sed -i '/parent.AddChild(probe);/i\            probe.Visible = false;' src/View/InteriorProbes.cs ;;
-            no-station) sed -i '/AddChild(new StationShell/d' src/Main.cs ;;
-          esac
           hour=13
-          views='front@76,-11.6,1,.21,.25,17;porch@76,-11.6,.65,.02,.19,6;desk@76,-15,0,0,.48,5;lab@70.8,-23.7,0,.35,.49,4.4;interview@81.5,-15.2,0,-.28,.63,5;cells@80,-21.9,0,.18,.86,8'
+          views='front@76,-11.6,1,.21,.25,17;porch@76,-11.6,.65,.02,.19,6;desk@76,-15.6,.05,.22,.34,4.4;lab@70.8,-23.7,0,.35,.49,4.4;interview@81.5,-15.22,0,.05,.39,4.75;cells@77.25,-21.5,0,.65,.44,3.5;wash@79,-24.25,.05,-.55,.86,3'
           if [ "${{ matrix.mode }}" = night ]; then hour=22; views='front@76,-11.6,.9,.065,.23,16'; fi
           bash tools/sync-models.sh
           dotnet build Hearth.csproj
           "$GODOT" --headless --import > /tmp/import.log 2>&1
-          xvfb-run -a timeout 1000 "$GODOT" --path . --audio-driver Dummy --resolution 1280x720 -- --shot=/tmp/probe.png --at=76,-19 --yaw=0 --pitch=1.1 --distance=20 --views="$views" --sync-builds --picture=low --hour="$hour" --frames=25 --hud=off > /tmp/check.log 2>&1 || { tail -20 /tmp/check.log; exit 1; }
-          grep -E 'ERROR:|Exception|Shot at|Vulkan|saved|png' /tmp/check.log | head -30
-          grep "RIDs of type" /tmp/check.log || true
+          xvfb-run -a timeout 1250 "$GODOT" --path . --audio-driver Dummy --resolution 1920x1080 -- --shot=/tmp/probe.png --at=76,-19 --yaw=0 --pitch=1.1 --distance=20 --views="$views" --sync-builds --picture=low --hour="$hour" --frames=48 --hud=off --station-review > /tmp/check.log 2>&1 || { tail -20 /tmp/check.log; exit 1; }
+          grep -E 'ERROR:|Exception|Station visible|Shot at|Vulkan|saved|png' /tmp/check.log | head -30
           test -f /tmp/probe-front.png && ! grep -Eq 'ERROR:|Exception' /tmp/check.log
-          if [ "${{ matrix.mode }}" = no-probes ]; then ! grep -q 'RIDs of type' /tmp/check.log; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

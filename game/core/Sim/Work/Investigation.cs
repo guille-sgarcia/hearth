@@ -37,14 +37,22 @@ public static class Investigation
                 if (file.Lead != a.Id && Try("answer")) return true;
                 foreach (var clue in file.Clues)
                     if (clue.NeedsLab && Try("lab", clue.Id)) return true;
+                foreach (var statement in file.Statements)
+                    if (statement.Topic == "confess" && statement.Who != a.Id &&
+                        !file.Suspects.Any(s => s.Who == statement.Who) && Try("name", statement.Who)) return true;
                 foreach (var clue in file.Clues)
                     if (clue.Points is { } who && who != a.Id && who != file.Victim &&
                         !file.Suspects.Any(s => s.Who == who) && Try("name", who)) return true;
+                foreach (var lead in PoliceLeads.Places(w, file))
+                    if (Try("search", lead.Spot.Id)) return true;
                 foreach (var suspect in file.Suspects.OrderByDescending(s => s.Weight.Total))
                     if (suspect.State == "named" && suspect.Weight.MayArrest && Try("arrest", suspect.Who)) return true;
                 foreach (var spot in Detecting.Spots(w, file.Id))
                     if (spot.Done < 1 && Try("search", spot.Id)) return true;
             }
+            if (file.Kind == "threat")
+                foreach (var clue in file.Clues)
+                    if (clue.Points is { } warned && Try("word", warned)) return true;
             foreach (var witness in w.Agents)
                 if (witness != a && Grown.Is(witness) && !file.Statements.Any(s => s.Who == witness.Id) &&
                     Try("statement", witness.Id)) return true;
@@ -54,7 +62,7 @@ public static class Investigation
 
     static PoliceDuty? Required(string task) => task switch
     {
-        "answer" => PoliceDuty.Calls, "statement" => PoliceDuty.Statements,
+        "answer" or "word" => PoliceDuty.Calls, "statement" => PoliceDuty.Statements,
         "search" => PoliceDuty.SearchScene, "lab" => PoliceDuty.Lab, "ask" => PoliceDuty.Interview,
         "name" or "clear" or "reopen" => PoliceDuty.CompareSuspects,
         "arrest" or "release" => PoliceDuty.Arrest, "close" => PoliceDuty.RunCase,
@@ -77,6 +85,13 @@ public static class Investigation
             if (order.Task == "statement" && (order.Way != "calm" || order.Topic is not ("saw" or "heard")))
                 return "Take a calm statement about what they saw or heard";
             return Detecting.MayAsk(w, file.Id, order.Target, order.Topic, order.Way, order.About);
+        }
+        if (order.Task == "word")
+        {
+            if (file.Kind != "threat" || file.State != "open" || order.Target == a.Id ||
+                !file.Clues.Any(c => c.Points == order.Target) || Life.Find(w, order.Target) is not { } named || !Grown.Is(named))
+                return "Take a statement identifying someone first";
+            if (w.Life?.Police?.Warnings?.Contains(order.File + "|" + order.Target) == true) return "Already spoken to";
         }
         if (order.Task == "arrest") return Law.MayArrest(w, file.Id, order.Target, a.Id);
         if (order.Task == "lab" && !file.Clues.Any(c => c.Id == order.Target && c.NeedsLab))
@@ -103,7 +118,7 @@ public static class Investigation
         switch (task)
         {
             case "search":
-                var spot = Detecting.Spots(w, id).FirstOrDefault(s => s.Id == target);
+                var spot = PoliceLeads.Find(w, file!, target);
                 if (spot == null) return "Choose a search spot";
                 if (Detecting.MaySearch(w, id, spot.Place) is { } reason) return reason;
                 goal = new(spot.X, spot.Z, spot.Story);
@@ -113,6 +128,7 @@ public static class Investigation
                 goal = Station.Lab(w);
                 order.Left = 30 - Skills.Level(a, "logic") * 3;
                 break;
+            case "word":
             case "ask":
             case "statement":
             case "arrest":
@@ -153,14 +169,19 @@ public static class Investigation
         var id = file.Id;
         var who = o.Target;
         var skill = (Skills.Level(a, "logic") * 2 + Skills.Level(a, "charisma")) / 15.0;
-        if (o.Task is "ask" or "statement" or "arrest" &&
+        if (o.Task is "ask" or "statement" or "arrest" or "word" &&
             (Life.Find(w, who) is not { } person || (a.Story ?? 0) != (person.Story ?? 0) || double.Hypot(a.X - person.X, a.Z - person.Z) > 2.4))
             return "They moved away";
         switch (o.Task)
         {
+            case "word":
+                var book = w.Life!.Police ??= new();
+                (book.Warnings ??= new()).Add(id + "|" + who);
+                Danger.Word(w, id, who, a.Id);
+                return null;
             case "answer": return Crime.Lead(w, id, a.Id) ? null : "Someone else must take this call";
             case "search":
-                var spot = Detecting.Spots(w, id).FirstOrDefault(s => s.Id == who);
+                var spot = PoliceLeads.Find(w, file, who);
                 if (spot == null || (a.Story ?? 0) != spot.Story || double.Hypot(a.X - spot.X, a.Z - spot.Z) > 2) return "Move closer to the spot";
                 return Detecting.Search(w, id, who, a.Id, 25, skill).Refused;
             case "lab":

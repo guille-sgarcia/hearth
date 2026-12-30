@@ -24,6 +24,7 @@ public sealed partial class FloraView : Node3D
         public required Image Leaves, Ground;
         public required Dictionary<(int Kind, int Variant), PlantShape> Trees;
         public required List<Garden> Gardens;
+        public required FoliageMesh StationHedge;
         /// <summary>Every plant's lighter copies and the trees out in the fields, in one mesh and one draw.</summary>
         public required FoliageMesh Afar;
         public required List<(Climber Spec, FoliageMesh Mesh)> Climbers;
@@ -72,6 +73,7 @@ public sealed partial class FloraView : Node3D
     (float Year, float Snow) _shown = (-1, -1);
 
     /// <summary>All of it stands.</summary>
+    public Node3D? StationFrontage { get; set; }
     public bool Done => Off || (_palette != null && _planting.Count == 0);
 
     public FloraView(LaneIndex lane)
@@ -119,6 +121,19 @@ public sealed partial class FloraView : Node3D
         }
         var bushes = Enum.GetValues<ShrubKind>().Select((k) => TreeMaker.Shrub(k, 3)).ToArray();
         var hedge = TreeMaker.Hedge(3);
+        var station = new Garden { At = new Vector3(76, 0, -19) };
+        foreach (var part in Hearth.Core.Sim.Station.Pieces.Where(p => p.Name == "Hedge"))
+        {
+            var box = part.Bounds;
+            int count = Mathf.CeilToInt((float)box.Sx / TreeMaker.HedgePiece);
+            float width = (float)box.Sx / count;
+            for (int i = 0; i < count; i++)
+            {
+                var scale = new Vector3(width / TreeMaker.HedgePiece, .75f, 1);
+                var at = new Vector3((float)(box.X - box.Sx / 2) + width * (i + .5f), .19f, (float)box.Z);
+                station.Add(hedge, new Transform3D(new Basis(Vector3.Up, i * Mathf.Pi) * Basis.FromScale(scale), at), .5f);
+            }
+        }
         var gardens = new Dictionary<int, Garden>();
         Garden By(double x, double z)
         {
@@ -160,7 +175,7 @@ public sealed partial class FloraView : Node3D
         {
             Plan = plan,
             Trees = trees,
-            Gardens = gardens.Values.ToList(),
+            Gardens = gardens.Values.ToList(), StationHedge = station.Shape.Leaves,
             Afar = afar,
             Climbers = climbers.Select((c) => (c, Climb(c))).ToList(),
             Leaves = leaves.Result,
@@ -267,6 +282,12 @@ public sealed partial class FloraView : Node3D
             });
         }
         _planting.Enqueue(() => AddChild(new MeshInstance3D { Name = "Afar", Mesh = FoliageMesh.Join((grown.Afar, palette.Leaf)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Dynamic }));
+        if (StationFrontage is { } frontage)
+            _planting.Enqueue(() => frontage.AddChild(new MeshInstance3D
+            {
+                Name = "Hedge", Mesh = FoliageMesh.Join((grown.StationHedge, palette.Leaf)),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 52
+            }));
         foreach (var garden in grown.Gardens)
             _planting.Enqueue(() => Stand("Garden", new Transform3D(Basis.Identity, garden.At), (FoliageMesh.Join((garden.Shape.Leaves, palette.Leaf)), FoliageMesh.Join((garden.Shape.Far, palette.Leaf))), false));
         foreach (var (spec, mesh) in grown.Climbers)

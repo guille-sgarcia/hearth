@@ -1,0 +1,22 @@
+name: police-mixed
+on:
+  push:
+    branches: [swarm/police]
+    paths: ['.github/workflows/police-mixed.yml','game/tests/Sim/PoliceMixedTests.cs']
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [701, 751, 801, 851, 901, 951]
+    env:
+      POLICE_MIXED: '${{ matrix.first }},50,10'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --filter "FullyQualifiedName~Police" --logger "console;verbosity=detailed"
