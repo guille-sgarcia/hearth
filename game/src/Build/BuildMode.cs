@@ -277,6 +277,8 @@ public partial class BuildMode : Node3D
 
     void Sync(string? message = null, string? pieceId = null)
     {
+        var probeTime = System.Diagnostics.Stopwatch.StartNew();
+
         _world.Building = _session.Model;
         var player = _world.Agents.FirstOrDefault(a => a.Role == "player");
         var residents = _world.Households.FirstOrDefault(h => h.Id == player?.HouseholdId)?.MemberIds.Count ?? 1;
@@ -284,6 +286,7 @@ public partial class BuildMode : Node3D
         _world.BuildRevision += 1;
         // The sim is paused and still owns the live walk field. Publishing previews
         // would recompute reachability from every doorstep on each mouse movement.
+        if (System.Environment.GetEnvironmentVariable("EARLIER") == "1") { BuildLife.PublishHousehold(_world); pieceId = null; }
         if (pieceId != null)
         {
             Household.RefreshPiece(_session.Model, pieceId);
@@ -314,6 +317,7 @@ public partial class BuildMode : Node3D
         FinishSync(message);
         // The lane is paused. Retire any batch containing a wall the editor just hid.
         _lane?.Batches.Update(Camera.GlobalPosition, _session.Model.AdoptedStructureId, null);
+        GD.Print($"TIMER game/src/Build/BuildMode.cs {probeTime.Elapsed.TotalMilliseconds:F2} ms");
     }
 
     void FinishSync(string? message)
