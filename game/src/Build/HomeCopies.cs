@@ -12,6 +12,26 @@ namespace Hearth.Build;
 /// </summary>
 public static class HomeCopies
 {
+    static bool HasDistanceMesh(List<MeshInstance3D> meshes) =>
+        meshes.Any(m => m.VisibilityRangeBegin > 0 || m.VisibilityRangeEnd > 0);
+
+    // Extra shop models can also use a vertex-coloured distance copy, provided
+    // it can represent every material. Keep detailed texture maps on the originals.
+    public static void AddIfComplex(Node3D root, string stem, string? finish)
+    {
+        if (Has(stem) || stem is "washer" or "dryer" or "fridge") return;
+        var meshes = BuildKit.Meshes(root).Where(m => m.Mesh != null).ToList();
+        if (meshes.Sum(m => m.Mesh.GetSurfaceCount()) < 3 ||
+            HasDistanceMesh(meshes) || meshes.Any(m => m.Skin != null || !m.Visible) ||
+            root.FindChildren("*", "AnimationPlayer", true, false).Count != 0) return;
+        var materials = meshes.SelectMany(m => Enumerable.Range(0, m.Mesh.GetSurfaceCount())
+            .Select(i => m.GetSurfaceOverrideMaterial(i) ?? m.Mesh.SurfaceGetMaterial(i))).ToList();
+        if (materials.Any(m => m is not BaseMaterial3D { Transparency: BaseMaterial3D.TransparencyEnum.Disabled })) return;
+        if (materials.All(m => m is BaseMaterial3D { AlbedoTexture: null, VertexColorUseAsAlbedo: false, NormalEnabled: false }))
+            Add(root, stem, finish);
+        else Hearth.View.LaneBatches.ShadowOf(root, stem, meshes);
+    }
+
     /// <summary>Metres from the camera at which the copy takes over.</summary>
     public const float Far = 12f;
     const float Margin = 0.6f;
@@ -26,13 +46,14 @@ public static class HomeCopies
 
     static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
 
-    public static bool Has(string stem) => stem.StartsWith("home/") || (System.Environment.GetEnvironmentVariable("HEARTH_BASELINE") == null && stem is ("washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
-        or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub"));
+    public static bool Has(string stem) => stem.StartsWith("home/") || stem is "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
+        or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish)
     {
         var meshes = BuildKit.Meshes(node).Where((m) => m.Mesh != null).ToList();
+        if (HasDistanceMesh(meshes)) return;
         var key = $"{stem}|{finish}";
         if (!Made.TryGetValue(key, out var copy)) Made[key] = copy = Join(node, meshes, stem);
         if (copy is not { } made) return;

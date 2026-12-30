@@ -47,7 +47,7 @@ public static class Revise
             B = end == "b" ? point : wall.B,
         };
         // A longer wall costs more, a shorter one is refunded: the price follows the new length.
-        if (wall.Paid != null) moved.Paid = Cost.WallPrice(moved);
+        Cost.Reprice(moved, Cost.WallPrice(moved) - Cost.WallPrice(wall));
         return Validate.TryAddWall(next, moved);
     }
 
@@ -66,11 +66,30 @@ public static class Revise
         if (piece == null) return Fail("not-found", $"No furnishing {furnitureId}");
         var removed = Validate.TryRemoveFurniture(model, furnitureId);
         if (!removed.Ok) return removed;
-        return Validate.TryAddFurniture(removed.Value, piece.DeepCopy() with
+        // Pick up the whole group before placing any of it. A rotation can exchange
+        // the positions of two objects. Validate the final positions as one edit.
+        var carried = Catalog.CarriedBy(model, piece).ToArray();
+        if (carried.Length > 0)
+            removed.Value.Furniture.RemoveAll(p => carried.Any(item => item.Id == p.Id));
+        var placed = Validate.TryAddFurniture(removed.Value, piece.DeepCopy() with
         {
             Position = position,
             Rotation = rotation ?? piece.Rotation,
         }, model);
+        var turn = (rotation ?? piece.Rotation) - piece.Rotation;
+        foreach (var item in carried)
+        {
+            if (!placed.Ok) return placed;
+            var dx = item.Position.X - piece.Position.X;
+            var dz = item.Position.Z - piece.Position.Z;
+            placed = Validate.TryAddFurniture(placed.Value, item.DeepCopy() with
+            {
+                Position = new Vec2(position.X + dx * Math.Cos(turn) + dz * Math.Sin(turn),
+                                    position.Z - dx * Math.Sin(turn) + dz * Math.Cos(turn)),
+                Rotation = item.Rotation + turn,
+            }, model);
+        }
+        return placed;
     }
 
     public static BuildingResult<HouseholdModel> TryTurnFurniture(HouseholdModel model, string furnitureId, double rotation)
@@ -134,7 +153,7 @@ public static class Revise
         var next = CloneModel(model);
         if (next.Foundation == null) JsJson.AddKey(next, "foundation");
         if (height == null) next.Foundation = Foundation.Cleared;
-        else next.Foundation = new Foundation { Height = height.Value, Paid = next.Foundation?.Paid ?? 0 };
+        else next.Foundation = new Foundation { Height = height.Value, Paid = next.Foundation?.Paid ?? 0, Transferred = next.Foundation?.Transferred };
         return Ok(next);
     }
 
@@ -229,6 +248,7 @@ public static class Revise
             yard.Plant = null;
             JsJson.AddKey(yard, "plantPaid");
             yard.PlantPaid = 0;
+            yard.PlantTransferred = null;
         }
         else
         {
@@ -239,6 +259,36 @@ public static class Revise
         }
         next.Yard = yard;
         return Ok(next);
+    }
+
+    public static Vec2 PlantCenter(HouseholdModel model)
+    {
+        var lot = model.AdoptedStructureId is { } id ? Sim.HomePlots.Find(id) ?? Sim.Layout.StructureById(id) : null;
+        return lot == null ? new(0, 0) : new((lot.MinX + lot.MaxX) / 2, (lot.MinZ + lot.MaxZ) / 2);
+    }
+
+    /// <summary>Remove one yard feature under the pointer, preferring a narrow edge over a broad patch.</summary>
+    public static BuildingResult<HouseholdModel> TryEraseYard(HouseholdModel model, Vec2 point)
+    {
+        var next = CloneModel(model);
+        bool Hit(Vec2 a, Vec2 b, double reach = .24) => Geom.DistToSegment(a, b, point) <= reach;
+        if (next.Yard is { } yard)
+        {
+            if (yard.Fences?.FindLast(f => Hit(f.A, f.B)) is { } fence) yard.Fences.Remove(fence);
+            else if (yard.Rails.FindLast(r => Hit(r.A, r.B)) is { } rail) yard.Rails.Remove(rail);
+            else if (yard.Hedges?.FindLast(h => Hit(h.A, h.B)) is { } hedge) yard.Hedges.Remove(hedge);
+            else if (yard.Paths.FindLast(p => Hit(p.A, p.B, p.Width / 2)) is { } path) yard.Paths.Remove(path);
+            else if (yard.Plant != null && Math.Abs(point.X - PlantCenter(model).X) <= 3 && Math.Abs(point.Z - PlantCenter(model).Z) <= 3) return TrySetPlant(next, null);
+            else yard = null;
+            if (yard != null) return Ok(next);
+        }
+        var city = Geom.LocalToCity(model.CityAnchor, point);
+        if (next.Terrain?.FindLast(t => Geom.Dist(new(t.X, t.Z), city) <= t.Radius) is { } patch)
+        {
+            next.Terrain.Remove(patch);
+            return Ok(next);
+        }
+        return Fail("yard", "Nothing to clear here");
     }
 
     public static BuildingResult<HouseholdModel> TryAddTerrain(HouseholdModel model, TerrainPatch patch)
@@ -340,7 +390,9 @@ public static class Revise
             if (JsMath.Hypot(piece.Position.X - center.X, piece.Position.Z - center.Z) > Math.Max(4, shift)) continue;
             if (piece.Position.X < minX - 0.2 || piece.Position.X > maxX + 0.2) continue;
             if (piece.Position.Z < minZ - 0.2 || piece.Position.Z > maxZ + 0.2) continue;
-            var copy = Cost.WithPaid(piece.DeepCopy() with { Id = $"{stamp}-{piece.Id}" }, Cost.FurniturePrice(piece.Kind));
+            var price = Catalog.EntryOf(piece)?.Price ?? Cost.FurniturePrice(piece.Kind);
+            var copy = Cost.WithPaid(piece.DeepCopy() with { Id = $"{stamp}-{piece.Id}", Builtin = null }, price);
+            JsJson.DeleteKey(copy, "builtin");
             copy.Position = new Vec2(piece.Position.X + shift, piece.Position.Z);
             var added = Validate.TryAddFurniture(next, copy);
             if (!added.Ok) return added;
@@ -391,9 +443,10 @@ public static class Revise
         var next = CloneModel(model);
         var roof = next.Roofs.FirstOrDefault((item) => item.Id == roofId);
         if (roof == null) return Fail("not-found", $"No roof {roofId}");
+        var before = Cost.RoofPrice(roof);
         JsJson.AddKey(roof, "dormer");
         roof.Dormer = dormer;
-        if (roof.Paid != null) roof.Paid = Cost.RoofPrice(roof);
+        Cost.Reprice(roof, Cost.RoofPrice(roof) - before);
         return Ok(next);
     }
 
@@ -403,9 +456,10 @@ public static class Revise
         var next = CloneModel(model);
         var roof = next.Roofs.FirstOrDefault((item) => item.Id == roofId);
         if (roof == null) return Fail("not-found", $"No roof {roofId}");
+        var before = Cost.RoofPrice(roof);
         JsJson.AddKey(roof, "chimney");
         roof.Chimney = chimney;
-        if (roof.Paid != null) roof.Paid = Cost.RoofPrice(roof);
+        Cost.Reprice(roof, Cost.RoofPrice(roof) - before);
         return Ok(next);
     }
 }

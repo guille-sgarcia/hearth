@@ -58,7 +58,7 @@ public partial class Bench : Node
     readonly string _out;
     readonly string? _shots;
     readonly Stop[] _stops;
-    int _settle, _sample;
+    readonly int _settle, _sample;
     readonly SimSnapshot _cast = new();
     readonly JsonObject _report = new();
     readonly JsonArray _rows = new();
@@ -77,19 +77,6 @@ public partial class Bench : Node
 
     // This stop's samples.
     readonly List<double> _wall = new(), _script = new(), _physics = new(), _setup = new(), _render = new(), _gpu = new();
-    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-    struct NativeTime { public long Sec, Ns; }
-    [System.Runtime.InteropServices.DllImport("libc")]
-    static extern int clock_gettime(int clock, out NativeTime stamp);
-    [System.Runtime.InteropServices.DllImport("libc")]
-    static extern int gettid();
-    static long Stamp()
-    {
-        if (clock_gettime(3, out var stamp) != 0) throw new InvalidOperationException();
-        return stamp.Sec * 1000000000 + stamp.Ns;
-    }
-    long mainStart, renderStart, mainElapsed, renderElapsed;
-    int mainThread, renderThread;
     long _allocated;
     long _begin, _beginBytes;
 
@@ -233,18 +220,6 @@ public partial class Bench : Node
         _frame++;
         if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(wall); return; }
         var view = GetViewport().GetViewportRid();
-        if (_frame == _settle + 1)
-        {
-            mainThread = gettid();
-            mainStart = Stamp();
-            renderElapsed = mainElapsed = 0;
-            RenderingServer.CallOnRenderThread(Callable.From(() => { renderThread = gettid(); renderStart = Stamp(); }));
-        }
-        if (_frame == _settle + _sample + 1)
-        {
-            mainElapsed = Stamp() - mainStart;
-            RenderingServer.CallOnRenderThread(Callable.From(() => { renderElapsed = Stamp() - renderStart; }));
-        }
         if (_frame > _settle + 1 && _frame <= _settle + _sample + 1)
         {
             // (This frame's delta is the last one's cost.)
@@ -262,6 +237,14 @@ public partial class Bench : Node
         if (_shots != null)
         {
             Directory.CreateDirectory(_shots);
+            foreach (var m in GetTree().Root.FindChildren("*","MeshInstance3D",true,false).OfType<MeshInstance3D>())
+            {
+                string name=m.Name.ToString();
+                if (name.StartsWith("ash_curtain") || name=="HouseNumber_ash-house" || name=="ash-house_door_head")
+                    GD.Print("JOIN ",_stops[_at].Name," ",name," ",m.IsVisibleInTree()," ",m.GetParent().Name," ",LaneIndex.WorldBox(m));
+                if (name=="Far" && m.GetParent().FindChildren("Far","MeshInstance3D",true,false).Count>1)
+                    throw new Exception("duplicate copies "+m.GetPath());
+            }
             GetViewport().GetTexture()?.GetImage()?.SavePng(Path.Combine(_shots, $"{_stops[_at].Name}.png"));
         }
         Next();
@@ -333,18 +316,6 @@ public partial class Bench : Node
         _allocated = 0;
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
-        if (s.Name.Contains("-")) { _settle = 13; _sample = 5; }
-        if (s.Name == "case-source")
-        {
-            var holder = (Node3D)GetTree().Root.FindChild("ash-bookcase",true,false);
-            holder.GetChild<Node3D>(0).Hide();
-            var kit = Hearth.View.LaneFixtures.Make(new Hearth.Core.Sim.Builtins.KitDraw("bookcase",-System.Math.PI/2))!;
-            Hearth.Build.HomeCopies.Add(kit.GetChild<Node3D>(0),"bookcase",null);
-            holder.AddChild(kit);
-        }
-        if (s.Name.EndsWith("-source") || s.Name.EndsWith("-copy"))
-            foreach (var m in GetTree().Root.FindChildren("Far","MeshInstance3D",true,false).OfType<MeshInstance3D>())
-                m.VisibilityRangeBegin = s.Name.EndsWith("-source") ? 50f : 2f;
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;
@@ -376,11 +347,7 @@ public partial class Bench : Node
             ["stop"] = _stops[_at].Name,
             ["note"] = _stops[_at].Note,
             ["frames"] = _wall.Count,
-            ["main_tid"] = mainThread, ["render_tid"] = renderThread,
-            ["main_thread_cpu_ms"] = R(mainElapsed / (1000000.0 * _sample), 4),
-            ["render_thread_cpu_ms"] = R(renderElapsed / (1000000.0 * _sample), 4),
             ["frame_ms_p50"] = R(At(_wall, 0.5)),
-            ["frame_ms_p95"] = R(At(_wall, 0.95)),
             ["frame_ms_p99"] = R(At(_wall, 0.99)),
             ["fps_p50"] = R(1000 / Math.Max(0.001, At(_wall, 0.5)), 1),
             ["fps_p99"] = R(1000 / Math.Max(0.001, At(_wall, 0.99)), 1),
@@ -448,13 +415,13 @@ public partial class Bench : Node
         GetTree().Quit();
         // (Software Vulkan sometimes hangs on the way out: the numbers are written, so end it.)
         var pid = OS.GetProcessId();
-        _ = System.Threading.Tasks.Task.Delay(1000).ContinueWith(_ => OS.Kill(pid));
+        _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
     }
 
     /// <summary>The same world's sim by itself on this thread: a minute of play at the default pace, after a warm-up.</summary>
     static double SimCost()
     {
-        var world = Worlds.CreateLane(7);
+        var world = Worlds.CreateFurnishedLane(7);
         for (var i = 0; i < 1200; i++) SimLoop.Simulate(world, SimThread.SUBSTEP);
         var clock = Stopwatch.StartNew();
         for (var i = 0; i < 6000; i++) SimLoop.Simulate(world, SimThread.SUBSTEP);

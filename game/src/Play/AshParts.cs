@@ -27,11 +27,11 @@ public static class AshParts
     /// Finish the bathroom's wall as the lane finishes the walls it meets: the house's own paint, and its skirting board
     /// along both faces either side of the door.
     /// </summary>
-    public static void Match(HouseholdView parts, Node city, bool bath)
+    public static void Match(HouseholdView parts, Node city, bool bath, bool painted = false)
     {
         if (!bath) return;
         Material? Of(string name) => city.FindChild(name, true, false) is MeshInstance3D { Mesh: { } mesh } ? mesh.SurfaceGetMaterial(0) : null;
-        if (Of("ash-house_wall_n_7") is { } paint && parts.GetNodeOrNull($"Wall_{AshBath.WALL_ID}") is Node3D wall)
+        if (!painted && Of("ash-house_wall_n_7") is { } paint && parts.GetNodeOrNull($"Wall_{AshBath.WALL_ID}") is Node3D wall)
         {
             foreach (var part in BuildKit.Meshes(wall))
                 for (var i = 0; part.Mesh != null && i < part.Mesh.GetSurfaceCount(); i++) part.SetSurfaceOverrideMaterial(i, paint);

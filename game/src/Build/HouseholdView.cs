@@ -26,7 +26,71 @@ public partial class HouseholdView : Node3D
     /// <summary>The authored ground floor of an adopted house is still showing: do not lay a second one over it.</summary>
     public bool SkipGroundFloors { get; set; }
     /// <summary>Only these walls, openings, pieces, stairs and roofs are drawn, by id (null: all of them).</summary>
-    public Func<string, bool>? Draws { get; init; }
+    public Func<string, bool>? Draws { get; set; }
+
+    /// <summary>Share the lane's unedited walls, joinery, finishes and roof between play and Build.</summary>
+    public void UseOriginal(LaneView view, HouseholdModel model, bool walls, bool roof, Action<MeshInstance3D> add)
+    {
+        var original = new HashSet<string>();
+        if (walls)
+        {
+            foreach (var wall in model.Walls)
+                if ((wall.Story ?? 0) == 0 && wall.Id != AshBath.WALL_ID && !Hearth.Core.Sim.BuildLife.InteriorPartition(wall.Id)) original.Add(wall.Id);
+            PaintOriginal(view, model, original, add);
+            foreach (var opening in model.Openings)
+                if (original.Contains(opening.WallId)) original.Add(opening.Id);
+        }
+        if (roof) foreach (var span in model.Roofs) original.Add(span.Id);
+        Draws = id => !original.Contains(id);
+    }
+
+    // The lane's windows and door surrounds are cut into its own meshes. Reuse their
+    // exact triangles, including window holes, and inherit the parent's cutaway.
+    static void PaintOriginal(LaneView view, HouseholdModel model, HashSet<string> original, Action<MeshInstance3D> add)
+    {
+        var painted = model.Walls.Where(w => original.Contains(w.Id) && w.Interior is not (null or "plaster")).ToArray();
+        if (painted.Length == 0 || !view.Lane.Structures.TryGetValue(model.ResidencePlaceId, out var lane) ||
+            Hearth.Core.Sim.Layout.StructureById(model.ResidencePlaceId) is not { } lot) return;
+        var center = new Vector3((float)(lot.MinX + lot.MaxX) / 2, 0, (float)(lot.MinZ + lot.MaxZ) / 2);
+        foreach (var mesh in lane.Walls)
+        {
+            // The lane indexes glass, sash, crown mouldings and siding as walls too.
+            // Exterior walls have a separate lining. Partitions are single numbered meshes.
+            var name = mesh.Name.ToString();
+            if (!name.EndsWith("_inside") && !(name.Contains("_wall_") && char.IsDigit(name[^1]))) continue;
+            var shapes = new Shapes();
+            var transform = mesh.GlobalTransform;
+            var local = transform.AffineInverse();
+            var faces = mesh.Mesh.GetFaces();
+            for (int i = 0; i < faces.Length; i += 3)
+            {
+                var a = transform * faces[i];
+                var b = transform * faces[i + 1];
+                var c = transform * faces[i + 2];
+                var normal = (c - a).Cross(b - a).Normalized();
+                if (Mathf.Abs(normal.Y) > .01f) continue;
+                var mid = (a + b + c) / 3;
+                foreach (var wall in painted)
+                {
+                    var alongX = wall.A.Z == wall.B.Z;
+                    if (Mathf.Abs(alongX ? normal.Z : normal.X) < .99f ||
+                        Geom.DistToSegment(wall.A, wall.B, new(mid.X, mid.Z)) > wall.Thickness / 2 + .04 ||
+                        wall.Exterior != null && normal.Dot(center - mid) < 0) continue;
+                    var lift = normal * .003f;
+                    Vector2 Uv(Vector3 p) => new(alongX ? p.X : p.Z, p.Y);
+                    Shapes.Tri(shapes.On(HouseholdView.Inside(wall.Interior)),
+                        local * (a + lift), local * (b + lift), local * (c + lift),
+                        (transform.Basis.Transposed() * normal).Normalized(), Uv(a), Uv(b), Uv(c));
+                    break;
+                }
+            }
+            if (shapes.Empty) continue;
+            var paint = new MeshInstance3D { Mesh = shapes.Commit(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            mesh.AddChild(paint);
+            add(paint);
+        }
+    }
+
 
     /// <summary>The placed pieces by furniture id, after the last <see cref="Sync"/>.</summary>
     public Dictionary<string, Node3D> Pieces { get; } = new();
@@ -76,9 +140,9 @@ public partial class HouseholdView : Node3D
     /// shadow lines, coursed stone, timber framing over render, or running-bond brick. The kit's
     /// own colours (Siding, Stone, Timber, Brick and Mortar), not a copied texture.
     /// </summary>
-    public static Material Skin(string? exterior)
+    public static Material Skin(string? exterior, string? plaster = null)
     {
-        var key = "skin:" + (exterior ?? "clapboard");
+        var key = "skin:" + (exterior ?? "clapboard") + plaster;
         if (Made.TryGetValue(key, out var found)) return found;
         _skinShader ??= new Shader { Code = SkinCode };
         var material = new ShaderMaterial { Shader = _skinShader };
@@ -90,8 +154,8 @@ public partial class HouseholdView : Node3D
             _ => (0, "#ede0c7", "#c9b89a"),
         };
         material.SetShaderParameter("pattern", pattern);
-        material.SetShaderParameter("base_color", Color.FromHtml(a));
-        material.SetShaderParameter("line_color", Color.FromHtml(b));
+        material.SetShaderParameter("base_color", Color.FromHtml(plaster ?? a));
+        material.SetShaderParameter("line_color", plaster == null ? Color.FromHtml(b) : Color.FromHtml(plaster).Darkened(.15f));
         Made[key] = material;
         return material;
     }
@@ -154,14 +218,19 @@ void fragment() {
 
     // ---- Sync --------------------------------------------------------------------------------
 
+    HouseholdModel? _drawn;
+
     /// <summary>Rebuild the household from the model. The node moves to the model's city anchor.</summary>
-    public void Sync(HouseholdModel model)
+    public void Sync(HouseholdModel model, HashSet<Node>? keep = null)
     {
+        _drawn = model;
         foreach (var child in GetChildren())
         {
+            if (keep?.Contains(child) == true) continue;
             RemoveChild(child);
             child.QueueFree();
         }
+        var saved = keep == null ? null : Pieces.Where(p => keep.Contains(p.Value)).ToDictionary();
         Pieces.Clear();
         Rest.Clear();
         Position = new Vector3((float)model.CityAnchor.X, (float)(model.Foundation?.Height ?? 0), (float)model.CityAnchor.Z);
@@ -196,6 +265,12 @@ void fragment() {
         foreach (var piece in model.Furniture)
         {
             if (Draws?.Invoke(piece.Id) == false) continue;
+            if (saved != null && saved.TryGetValue(piece.Id, out var previous))
+            {
+                Pieces[piece.Id] = previous;
+                Rest[piece.Id] = previous.Position.Y;
+                continue;
+            }
             if (PlaceFurniture(model, piece, groundTop) is { } node)
             {
                 AddChild(node);
@@ -236,6 +311,44 @@ void fragment() {
         AddChild(PlaceYard(model));
     }
 
+    /// <summary>Refresh the dragged piece and any small objects it carries, picks up or drops.</summary>
+    public void RefreshPiece(HouseholdModel model, string id)
+    {
+        if (_drawn is { } before)
+        {
+            foreach (var prop in model.Furniture)
+            {
+                if (prop.Id == id || Catalog.MountOf(prop) != "top" || !Pieces.TryGetValue(prop.Id, out var mounted)) continue;
+                var level = Stories.StoryOf(prop.Story);
+                var previous = before.Furniture.FirstOrDefault(p => p.Id == prop.Id);
+                if (previous?.Position != prop.Position || previous.Rotation != prop.Rotation)
+                {
+                    mounted.Rotation = new Vector3(0, (float)prop.Rotation, 0);
+                    mounted.Position = RestOf(mounted, prop.Kind, prop.Catalog, prop.Footprint.Depth, prop.Rotation,
+                        prop.Position.X, prop.Position.Z, (int)level, model);
+                    Rest[prop.Id] = mounted.Position.Y;
+                    continue;
+                }
+                var delta = Catalog.TopUnder(model, prop.Position, level) - Catalog.TopUnder(before, prop.Position, level);
+                if (delta == 0) continue;
+                Rest[prop.Id] += (float)delta;
+                mounted.Position = mounted.Position with { Y = Rest[prop.Id] };
+            }
+        }
+        _drawn = model;
+        if (Pieces.Remove(id, out var old))
+        {
+            Rest.Remove(id);
+            RemoveChild(old);
+            old.QueueFree();
+        }
+        var piece = model.Furniture.FirstOrDefault(p => p.Id == id);
+        if (piece == null || PlaceFurniture(model, piece, (float)Stories.GroundWallTop(model)) is not { } node) return;
+        AddChild(node);
+        Pieces[id] = node;
+        Rest[id] = node.Position.Y;
+    }
+
     static long Key(double v) => (long)Math.Round(v * 100);
 
     public static void Tag(Node node, string kind, double story, string? id = null)
@@ -269,7 +382,8 @@ void fragment() {
         bool InRoom(double side) => rooms.Any((room) => Geom.PointInPolygon(new Vec2(mid.X + normal.X * side, mid.Z + normal.Y * side), room.Polygon));
         var plus = InRoom(0.3);
         var minus = InRoom(-0.3);
-        var skin = Skin(wall.Exterior);
+        var original = wall.Exterior == "clapboard" && (wall.Id.StartsWith("kept-") || wall.Id.StartsWith("entry-"));
+        var skin = Skin(wall.Exterior, original && model.AdoptedStructureId is { } lot ? Hearth.Core.Sim.Layout.StructureById(lot)?.Plaster : null);
         var paint = Inside(wall.Interior);
         var plusMat = plus && !minus ? paint : plus ? paint : skin;
         var minusMat = plus && !minus ? skin : paint;
@@ -511,6 +625,8 @@ void fragment() {
             var stored = model.Storage.TryGetValue(piece.Id, out var bin) ? bin.Items.Sum((item) => item.Portions) : 0;
             foreach (var food in BuildKit.Walk(node).OfType<Node3D>().Where((n) => n.Name.ToString().StartsWith("Food_")).ToList()) food.Visible = stored > 0;
         }
+        if (draw == null && !HomeCopies.Has(stem) && piece.Kind != "food_storage")
+            HomeCopies.AddIfComplex(node, stem, piece.Finish);
         if (piece.Join != null)
         {
             var plank = new MeshInstance3D
@@ -673,19 +789,91 @@ void fragment() {
         var hip = roof.Form == "hip" && Kit.Has("hip");
         var shed = roof.Form == "shed";
         var stem = hip ? "hip" : shed ? "roof-shed" : "roof";
-        var node = Kit.Make(stem) ?? new Node3D();
+        var slate = roof.Form is null or "gable" && roof.Covering == "slate" && roof.Color == "slate-dark";
+        var node = slate ? new Node3D() : Kit.Make(stem) ?? new Node3D();
         node.Name = $"Roof_{roof.Id}";
         node.Position = new Vector3((float)roof.A.X, (float)roof.Eave, (float)roof.A.Z);
         node.Rotation = new Vector3(0, Mathf.Atan2(-dz, dx), 0);
         var rise = roof.Form == "flat" ? Mathf.Min((float)roof.Rise, 0.22f) : (float)roof.Rise;
         node.Scale = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
         Tag(node, "roof", Stories.StoryOf(roof.Story), roof.Id);
-        DressRoof(node, roof);
-        if (!hip) TileSlope(node, length);
+        if (slate) SlateGable(node, length, (float)roof.Depth, rise);
+        else
+        {
+            DressRoof(node, roof);
+            if (!hip && !shed) Underlay(node);
+            if (!hip) TileSlope(node, length);
+        }
         var parent = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
         if (roof.Dormer == true) node.AddChild(Ornament("dormer", roof, length, parent, "#efe6d8"));
         if (roof.Chimney == true) node.AddChild(Ornament("chimney", roof, length, parent, "#6e5a52"));
         return node;
+    }
+
+    // Lay slates in metres, so neither the courses nor the bargeboards stretch with the ridge.
+    static void SlateGable(Node3D roof, float length, float depth, float rise)
+    {
+        var shapes = new Shapes();
+        var trim = Plain("barge", Color.FromHtml("#765344"));
+        var gable = Plain("gable", Color.FromHtml("#efddb7"));
+        var bed = Plain("felt", Color.FromHtml("#344353"));
+        var stones = new[] { "#54657a", "#48596a", "#516075", "#586979", "#505d6b" }
+            .Select(color => shapes.On(Plain(color, Color.FromHtml(color)))).ToArray();
+        // Depth is measured between the wall centres. Clear both wall caps at the eaves.
+        var half = depth / 2 + .15f;
+        var run = half + .16f;
+        const float left = -.23f;
+        var right = length - left;
+        foreach (int sign in new[] { -1, 1 })
+        {
+            var x = sign == -1 ? -.09f : length + .09f;
+            Shapes.Tri(shapes.On(gable), new(x, -.04f, -half), new(x, rise, 0), new(x, -.04f, half),
+                Vector3.Right * sign, Vector2.Zero, Vector2.Up, Vector2.Right);
+            var normal = new Vector3(0, half, sign * rise).Normalized();
+            Vector3 At(float u, float v) => new(u, rise * (1 - v / half), sign * v);
+            Shapes.Quad(shapes.On(bed), At(left, 0), At(right, 0), At(right, run), At(left, run), normal);
+            var rows = Mathf.CeilToInt(run / .32f);
+            for (int row = 0; row < rows; row++)
+            {
+                var top = run * row / rows;
+                var end = run * (row + 1) / rows - .008f;
+                for (int j = 0; ; j++)
+                {
+                    var start = left + j * .44f - row % 2 * .22f;
+                    if (start >= right) break;
+                    var a = Mathf.Max(start, left);
+                    var b = Mathf.Min(start + .432f, right);
+                    if (b <= a) continue;
+                    var lift = normal * .023f;
+                    Shapes.Quad(stones[(row * 3 + j * 7 + j * row) % stones.Length], At(a, top), At(b, top),
+                        At(b, end) + lift, At(a, end) + lift, normal);
+                }
+            }
+            var eave = At(0, run);
+            shapes.Box(new(left, eave.Y - .095f, eave.Z - .034f), new(right, eave.Y, eave.Z + .034f), _ => trim);
+            foreach (float edge in new[] { left, right })
+                Shapes.Quad(shapes.On(trim), At(edge, 0), At(edge, run), At(edge, run) + Vector3.Down * .1f,
+                    At(edge, 0) + Vector3.Down * .1f, edge == left ? Vector3.Left : Vector3.Right);
+        }
+        shapes.Box(new(left, rise - .045f, -.107f), new(right, rise + .061f, .107f), _ => bed);
+        roof.AddChild(new MeshInstance3D { Mesh = shapes.Commit(), Scale = Vector3.One / roof.Scale });
+    }
+
+    // The kit contains slates with open joints, fascia and gutters but no deck. The deck
+    // follows the kit's two pitches, just under the tabs, so rooms cannot show through.
+    static void Underlay(Node3D roof)
+    {
+        var shapes = new Shapes();
+        var surface = shapes.On(Plain("underlay", Color.FromHtml("#35383c")));
+        var run = Vector3.Right * BuildKit.RoofLength;
+        var ridge = Vector3.Up * (BuildKit.RoofRise - .055f);
+        foreach (var side in new[] { -1f, 1f })
+        {
+            var eave = new Vector3(0, -.055f, side * BuildKit.RoofDepth / 2);
+            var normal = new Vector3(0, BuildKit.RoofDepth / 2, side * BuildKit.RoofRise).Normalized();
+            Shapes.Quad(surface, ridge, ridge + run, eave + run, eave, normal);
+        }
+        roof.AddChild(new MeshInstance3D { Name = "Underlay", Mesh = shapes.Commit() });
     }
 
     void DressRoof(Node3D node, RoofSpan roof)
@@ -697,7 +885,8 @@ void fragment() {
         if (slate != null) slate.Visible = useSlate;
         var color = roof.Color ?? (roof.Covering == "tile" ? "tile" : null);
         if (color == null || !RoofMaterial.TryGetValue(color, out var source)) return;
-        var material = Kit.MaterialNamed(source.Stem, source.Material);
+        var material = color == "slate-dark" ? Plain("slate-dark", Color.FromHtml("#566174")) :
+            Kit.MaterialNamed(source.Stem, source.Material);
         var slope = useSlate && slate != null ? slate : shingle;
         if (material == null) return;
         if (slope is MeshInstance3D mesh) mesh.MaterialOverride = material;
@@ -861,6 +1050,8 @@ void fragment() {
     {
         var yard = new Node3D { Name = "Yard" };
         Tag(yard, "yard", 0);
+        if (HomePlots.Find(model.AdoptedStructureId) is { } lot && HomePlots.Entrance(model) is { } door)
+            AddFrontWalk(yard, model, lot, door);
         var pad = model.Foundation;
         if (pad is { IsCleared: false, Height: > 0 } && model.Walls.Count > 0)
         {
@@ -896,7 +1087,8 @@ void fragment() {
         }
         if (model.Yard?.Plant is { } plant)
         {
-            var node = new MeshInstance3D { Name = $"Plant_{plant}", Mesh = new BoxMesh { Size = new Vector3(6, 0.05f, 6) }, MaterialOverride = Plain("plant:" + plant, Color.FromHtml(plant == "herb" ? "#3f6b45" : "#6f8f4e"), 0.95f), Position = new Vector3(0, 0.02f, 0) };
+            var center = Revise.PlantCenter(model);
+            var node = new MeshInstance3D { Name = $"Plant_{plant}", Mesh = new BoxMesh { Size = new Vector3(6, 0.05f, 6) }, MaterialOverride = Plain("plant:" + plant, Color.FromHtml(plant == "herb" ? "#3f6b45" : "#6f8f4e"), 0.95f), Position = new Vector3((float)center.X, 0.02f, (float)center.Z) };
             yard.AddChild(node);
         }
         foreach (var patch in model.Terrain ?? new List<TerrainPatch>())
@@ -955,7 +1147,7 @@ void fragment() {
     /// The authored floor goes only when <paramref name="floors"/> (a finish has been chosen).
     /// Furniture, lawns and the base trim stay. Returns the nodes it changed so they can be restored.
     /// </summary>
-    public static List<(Node3D Node, bool Was)> HideAdopted(Node city, string structureId, bool floors)
+    public static List<(Node3D Node, bool Was)> HideAdopted(Node city, string structureId, bool floors, bool keepWalls = false, bool keepRoof = false)
     {
         var changed = new List<(Node3D, bool)>();
         foreach (var node in BuildKit.Walk(city))
@@ -967,7 +1159,9 @@ void fragment() {
             var name = n3.Name.ToString();
             var ours = structure == structureId || (structureId == "ash-house" && name.StartsWith("ash_") && (name.Contains("curtain") || name.Contains("jamb") || name.Contains("door_head")));
             if (!ours) continue;
-            var hide = kind is "wall" or "roof" or "ceiling" or "door" or "door_panel" || (kind == "floor" && floors)
+            var roof = kind is "roof" or "ceiling" || name.Contains("chimney") || name.Contains("downspout");
+            if (roof ? keepRoof : keepWalls && kind != "floor") continue;
+            var hide = roof || kind is "wall" or "door" or "door_panel" || (kind == "floor" && floors)
                 || name.Contains("curtain") || name.Contains("jamb") || name.Contains("door_head") || name.Contains("_frame_") || name.Contains("corner") || name.Contains("downspout");
             if (!hide) continue;
             changed.Add((n3, n3.Visible));

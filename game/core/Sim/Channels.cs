@@ -13,6 +13,7 @@ public static class Channels
     static readonly string[] IDS = { "posture", "hands", "attention" };
     static readonly string[] NONE = Array.Empty<string>();
     static readonly string[] HANDS_ATTENTION = { "hands", "attention" };
+    static readonly string[] POSTURE = { "posture" };
 
     public static BodyChannels EmptyChannels() => new() { Posture = null, Hands = null, Attention = null, Paused = new List<PausedActivity>() };
 
@@ -25,6 +26,7 @@ public static class Channels
 
     public static string[] BlocksOf(Action action)
     {
+        if (action is { Type: "talk", Stage: "touch" or "greeting" }) return POSTURE;
         if (action.Type == "use" && action.Verb == "sleep") return HANDS_ATTENTION;
         if (action.Type == "go" && action.Next!.Type == "use" && action.Next.Verb == "sleep") return HANDS_ATTENTION;
         return NONE;

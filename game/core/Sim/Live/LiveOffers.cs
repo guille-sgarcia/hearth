@@ -56,11 +56,15 @@ public static class LiveOffers
 
     static readonly Extra[] EXTRAS =
     {
+        new("counter", new("cafe-snack", "Have a bite at the café", "eat", "eat", 6),
+            (w, a, o) => o.Id == "green-counter" && Calendar.PlaceOpen(o.ChunkId, w.Clock.Day, w.Clock.Minute)),
         new("bench", new("lane-supper", "Eat a packed supper on the Green", "eat", "eat", 9), NeedsSupper),
         new("larder", new("cook-quick", COOK_QUICK, "work", "cook", 5), Always),
         new("larder", new("cook-meal", COOK_MEAL, "work", "cook", 12), Always),
         new("larder", new("cook-family", COOK_FAMILY, "work", "cook", 16), Family),
         new("larder", new("cook-angry", COOK_ANGRY, "work", "cook", 6), Angry),
+        new("counter", new("wash-dishes", "Wash the dishes", "work", "rinse", 5),
+            (w, a, o) => a.Carried?.Kind == "dish" && o.ChunkId == a.HomeChunkId && w.Buildings.ContainsKey(o.ChunkId)),
         new("counter", new("cook-meal", COOK_MEAL, "work", "cook", 12), Always),
         new("counter", new("cook-family", COOK_FAMILY, "work", "cook", 16), Family),
         new("counter", new("cook-angry", COOK_ANGRY, "work", "cook", 6), Angry),
@@ -139,14 +143,14 @@ public static class LiveOffers
     // ---- a use finished
 
     /// <summary>The extra offer's effect, and the meal and skill side of any cooking. Called from the finish of a use.</summary>
-    public static void OnFinished(World world, Agent agent, string verb, string clip, SimObject? obj, string? label)
+    public static void OnFinished(World world, Agent agent, string verb, string clip, SimObject? obj, string? label, string? pantryId = null)
     {
         if (world.LifeOff || agent.Life == null) return;
         Crafts.Finished(world, agent, clip, obj, label);
         Disposition.Finished(world, agent, label);
         var offer = ByLabel(label);
         var id = offer?.Id;
-        if (clip == "cook") Cooked(world, agent, obj, id ?? "cook");
+        if (clip == "cook") Cooked(world, agent, obj, id ?? "cook", pantryId);
         if (verb == "eat" && clip is "eat" or "dish" or "snack" && obj != null) AteAtHome(world, agent, obj);
         if (clip == "water" && obj != null) Plants.Watered(world, agent, obj);
         switch (id)
@@ -227,13 +231,16 @@ public static class LiveOffers
         _ => "superb",
     };
 
-    static void Cooked(World world, Agent agent, SimObject? obj, string offerId)
+    static void Cooked(World world, Agent agent, SimObject? obj, string offerId, string? pantryId)
     {
         var quality = Quality(world, agent, offerId, obj);
         LifeGoals.NoteCooked(world, agent);
         var practice = offerId switch { "cook-quick" => 2, "cook-meal" => 5, "cook-family" => 6, "cook-angry" => 2, _ => 3 };
         Crafts.Learn(world, agent, "cooking", practice);
-        if (obj != null && obj.Servings is > 0 && offerId is "cook-meal" or "cook-family" or "cook-quick") obj.Servings = Math.Max(0, obj.Servings.Value - (offerId == "cook-family" ? 2 : 1));
+        // A fridge or cupboard supplies the meal even when the cook works at a stove.
+        var pantry = pantryId == null ? obj : world.Objects.FirstOrDefault(o => o.Id == pantryId && o.ChunkId == obj?.ChunkId);
+        if (pantry?.Servings is > 0 && offerId is "cook-meal" or "cook-family" or "cook-quick")
+            pantry.Servings = Math.Max(0, pantry.Servings.Value - (offerId == "cook-family" ? 2 : 1));
         if (offerId == "cook-angry")
         {
             Life.AddMoodlet(world, agent, "vent-cook", "Took it out on the onions", 5, "content", 180);

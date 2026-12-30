@@ -68,6 +68,7 @@ public abstract record HudCommand(string Kind)
     public sealed record Dress(string AgentId, string Occasion) : HudCommand("dress");
     public sealed record Duty(DutyOrder Order) : HudCommand("duty");
     /// <summary>Buy the played home, or go back to renting it.</summary>
+    public sealed record SellPlot(string Lot) : HudCommand("sellPlot");
     public sealed record BuyPlot(string Lot) : HudCommand("buyPlot");
     public sealed record Homes() : HudCommand("homes");
     public sealed record MoveHome(string Lot, bool Purchase, bool Sell) : HudCommand("moveHome");
@@ -107,6 +108,7 @@ public abstract record HudCommand(string Kind)
     /// <summary>Answer a partner who would like a child: "pregnancy", "adoption", "later" or "no" (core/Sim/Family/Expect).</summary>
     public sealed record ChildReply(string Answer) : HudCommand("childReply");
     public sealed record SocialReply(double Until, bool Yes) : HudCommand("socialReply");
+    public sealed record GoToMeeting(string EventId) : HudCommand("goToMeeting");
     /// <summary>Give a child of the household another first name.</summary>
     public sealed record NameChild(string ChildId, string Name) : HudCommand("nameChild");
     /// <summary>How long a life is: "short", "normal", "long" or "off".</summary>
