@@ -174,7 +174,7 @@ public static class HudCapture
             RentNote = due,
             Owned = owned,
             Rent = owned ? 0 : billed,
-            TenureLabel = owned ? HomePurse.Costs(world) ? $"Sell · {Num(HomeHousing.SaleOf(world, home!.HomeChunkId))}" : $"Rent · {Num(rent)} {cadence}" : $"Buy · {Num(price)}",
+            TenureLabel = owned ? HomeHousing.SaleOf(world, home!.HomeChunkId) > 0 ? $"Sell · {Num(HomeHousing.SaleOf(world, home!.HomeChunkId))}" : $"Rent · {Num(rent)} {cadence}" : $"Buy · {Num(price)}",
             SwitchLabel = other != null ? $"Play {StripHouse(other.Name)}" : "",
             SwitchHomeId = other?.Id,
             MoneyMode = Jobs.MoneyModeOf(world),
@@ -189,6 +189,7 @@ public static class HudCapture
             Life = LifeOf(world, player),
             Question = SocialStories.Pending(world),
             Aims = AimsOf(world, player, memberIds, cardTarget == null),
+            Reminder = SocialStories.Reminder(world),
             Hosting = LifeGoals.Hosting(world, player) is { } party ? $"{party.Title} · {(party.State == "on" ? "on now" : Happenings.When(world, party))}" : "",
             HostCost = LifeGoals.HostCost(world),
             Alerts = Attention.For(world),
@@ -339,7 +340,9 @@ public static class HudCapture
         foreach (var memory in notable)
         {
             var mark = (memory.Slant ?? 0) > 0.05 ? "+" : (memory.Slant ?? 0) < -0.05 ? "−" : "·";
-            lines.Add($"{mark} {memory.Text}");
+            var source = memory.Heard is { } teller && !memory.Text.Contains(Life.NameOf(world, teller), StringComparison.Ordinal)
+                ? $"{Life.NameOf(world, teller)} told me · " : "";
+            lines.Add($"{mark} {source}{memory.Text}");
         }
         return lines;
     }
@@ -354,6 +357,11 @@ public static class HudCapture
         var talks = new List<HudTalk>();
         if (world.LifeOff || world.Society == null) return talks;
         var now = Life.Now(world);
+        if (world.Life?.Moments != null)
+            foreach (var p in world.Agents)
+                if (Moments.View(world, p) is { } beat)
+                    talks.Add(new HudTalk(p.Id, p.X, (p.Story ?? 0) > 0 ? 4.85 : 2.05, p.Z,
+                        beat.Topic, beat.Label, beat.Line, "", true, now - beat.Stamp));
         var groups = world.Society.Groups
             .Where((g) => g.Chat is { } c && c.Topic.Length > 0 && now - c.At <= TALK_SHOWN)
             .Select((g) =>
@@ -369,6 +377,7 @@ public static class HudCapture
         {
             foreach (var id in group.MemberIds)
             {
+                if (world.Life?.Moments?.Any(m => m.A == id || m.B == id || m.Guest == id) == true) continue;
                 var agent = world.Agents.FirstOrDefault((a) => a.Id == id);
                 if (agent == null) continue;
                 if (Chatter.ViewOf(world, agent) is not { } view) continue;
@@ -610,6 +619,8 @@ public static class HudCapture
             return new HudCard(target, "person", menu.Name, menu.Note, menu.Offers.Select((o) => Item(o.Id, o.Label)).ToList(),
                 person.X, y, person.Z, 0, 0, 0)
             {
+                LatestDecision = ReactionHistory.Recent(world, person.Id).FirstOrDefault(r =>
+                    r.Kind is "away" or "refuse" or "door" or "argue" or "feud" or "breakup" or "rift" or "second_chance" or "reconcile" or "peace" or "triangle" or "jealous"),
                 Kin = Relationship(world, player, person),
                 Stage = Life.PairLabel(world, player.Id, person.Id),
                 Feeling = person.Life?.Feeling?.Name ?? "",

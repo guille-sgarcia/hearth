@@ -132,7 +132,7 @@ public partial class BuildMode
     {
         var (now, entry) = HomeScore;
         var was = double.IsNaN(entry) || Math.Abs(now - entry) < 0.05 ? "" : $" (was {Signed(entry)})";
-        return $"Rooms {Signed(now)}{was}";
+        return $"Room score {Signed(now)}{was}";
     }
 
     // ---- The selected piece's swatches ---------------------------------------------------------

@@ -49,7 +49,7 @@ public sealed class TownView
             SeasonDays = Seasons.SeasonDaysOf(world),
             FairStart = town.FairStart == true,
             Events = town.Events
-                .Where((item) => item.State is "on" or "planned")
+                .Where((item) => item.State is "on" or "planned" && !Happenings.Private(item))
                 .OrderBy((item) => item.State == "on" ? 0 : 1).ThenBy((item) => item.StartsAt).ThenBy((item) => item.Id, StringComparer.Ordinal)
                 .Select((item) => new TownEventView(item.Id, item.Kind, item.Title, item.Place, item.Day, item.Start, item.End, item.State,
                     item.Covered, item.Indoors, item.X, item.Z, item.Radius, item.HostId, item.Came.Count, Happenings.When(world, item)))

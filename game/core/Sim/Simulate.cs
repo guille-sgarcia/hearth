@@ -40,6 +40,7 @@ public static class SimLoop
             previous.IdleSince = null;
         }
         if (played ? !Autonomy.Ready(world, agent) : agent.Role != "resident") return;
+        if (Moments.Speaking(world, agent)) return;
         var (running, only) = Channels.Running(agent);
         var stroll = running == 1 && only!.Type == "go" && only.Next!.Type == "idle" ? only : null;
         var due = NowMinutes(world) >= agent.ThinkAt;

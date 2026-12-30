@@ -56,6 +56,8 @@ public static class LiveOffers
 
     static readonly Extra[] EXTRAS =
     {
+        new("counter", new("cafe-snack", "Have a bite at the café", "eat", "eat", 6),
+            (w, a, o) => o.Id == "green-counter" && Calendar.PlaceOpen(o.ChunkId, w.Clock.Day, w.Clock.Minute)),
         new("bench", new("lane-supper", "Eat a packed supper on the Green", "eat", "eat", 9), NeedsSupper),
         new("larder", new("cook-quick", COOK_QUICK, "work", "cook", 5), Always),
         new("larder", new("cook-meal", COOK_MEAL, "work", "cook", 12), Always),

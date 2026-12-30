@@ -3,13 +3,55 @@ using System.Linq;
 
 namespace Hearth.Core.Sim;
 
+public sealed record MeetingReminder(string EventId, string Line);
+
 public static partial class SocialStories
 {
+    static string Location(TownEvent item) => item.Covered ? "under the pavilion" : "on the Green";
+
+    internal static void Cover(World w, TownEvent item)
+    {
+        if (item.Covered && item.Place == "the pavilion") return;
+        item.Covered = true;
+        item.Place = "the pavilion";
+        (item.X, item.Z, item.Radius) = (Happenings.PAVILION.X, Happenings.PAVILION.Z, 3.6);
+        w.Town!.Revision++;
+        if (w.Agents.Any(a => a.Role == "player" && (a.Id == item.HostId || item.Invited?.Contains(a.Id) == true)))
+            Actions.Notify(w, $"{item.Title} has moved under the pavilion.");
+    }
+
+    public static MeetingReminder? Reminder(World w)
+    {
+        if (w.Life == null || w.LifeOff || w.Clock.Minute is < 1035 or >= 1260) return null;
+        var me = w.Agents.FirstOrDefault(a => a.Role == "player");
+        if (me == null || Autonomy.Full(me)) return null;
+        foreach (var pair in w.Life.Bonds)
+        {
+            if (pair.A != me.Id && pair.B != me.Id || pair.MeetingId == null ||
+                Happenings.EventById(w, pair.MeetingId) is not { State: "on" or "planned" } item ||
+                item.Day != w.Clock.Day || me.Action?.EventId == item.Id) continue;
+            return new(item.Id, $"{item.Title} · {Time.FormatClock(item.Start)} · {item.Place}");
+        }
+        return null;
+    }
+
+    public static bool GoToIt(World w, string eventId)
+    {
+        if (Reminder(w)?.EventId != eventId || Happenings.EventById(w, eventId) is not { } item) return false;
+        var me = w.Agents.First(a => a.Role == "player");
+        SocialModel.DropMember(w, me.Id);
+        Actions.CancelAction(w, me);
+        Actions.BeginEvent(w, me, new Intent { Type = "event", EventId = item.Id });
+        if (me.Action is { Type: "go" } walk) walk.EventId = item.Id;
+        return me.Action?.EventId == item.Id;
+    }
+
     static double? MeetingDay(World w, Agent a, Agent b, string kind)
     {
-        var wedding = kind == "wedding";
-        int first = wedding ? 3 + (int)(Life.Hash(w, a.Id, b.Id + "ceremony", w.Clock.Day) * 3) : 1;
-        for (int n = 0; n < (wedding ? 3 : 1); n++)
+        var wedding = Verb(kind) == "wedding";
+        var chosen = kind is "wedding:3" or "wedding:4" or "wedding:5";
+        int first = chosen ? kind[^1] - '0' : wedding ? 3 + (int)(Life.Hash(w, a.Id, b.Id + "ceremony", w.Clock.Day) * 3) : 1;
+        for (int n = 0; n < (wedding && !chosen ? 3 : 1); n++)
         {
             var day = w.Clock.Day + (wedding ? 3 + (first - 3 + n) % 3 : 1);
             if (w.Town?.Events.Any(e => (e.HostId == a.Id || e.HostId == b.Id) &&
@@ -46,9 +88,7 @@ public static partial class SocialStories
             (Weathers.WeatherAt(w.Seed, item.Day, item.Start, season, fairStart) is { Wet: true } or { Kind: "snow" } ||
              Seasons.TemperatureAt(w.Seed, item.Day, item.Start, season, fairStart) < -4))
         {
-            item.Covered = true;
-            (item.X, item.Z, item.Radius) = (Happenings.PAVILION.X, Happenings.PAVILION.Z, 3.6);
-            w.Town!.Revision++;
+            Cover(w, item);
         }
         foreach (var p in w.Agents)
         {
@@ -66,6 +106,13 @@ public static partial class SocialStories
     static void AfterMiss(World w, PairBond pair, Agent a, Agent b, bool noGuests)
     {
         var names = $"{Life.First(a)} and {Life.First(b)}";
+        if (a.Role == "player" || b.Role == "player")
+        {
+            pair.Rebooked = true;
+            var why = noGuests ? "No guests came to the wedding." : "You missed each other at the wedding.";
+            Life.Tell(w, $"{why} You're still engaged. Choose another day together.", new() { a.Id, b.Id }, true, "wedding_postponed", 75);
+            return;
+        }
         if (pair.Rebooked != true && a.Role != "player" && b.Role != "player" && Autonomy.Full(a) && Autonomy.Full(b) &&
             MeetingDay(w, a, b, "wedding") is double day &&
             Happenings.HostGathering(w, a.Id, "wedding", $"{names}'s wedding", day, 1080, 1260,

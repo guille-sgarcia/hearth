@@ -54,11 +54,8 @@ public partial class HouseholdView
                 Bar(rail + (1 - 2 * rail) * i / design.Columns - .014f, baseY, .028f, clear, .066f, frame);
             for (var j = 1; j < design.Rows; j++)
                 Bar(rail, baseY + clear * j / design.Rows - .013f, 1 - 2 * rail, .026f, .059f, frame);
-            var glass = new StandardMaterial3D
-            {
-                AlbedoColor = new Color(.54f, .77f, .84f, .36f), Roughness = .14f,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            };
+            var glass = Plain("glass", new Color(.54f, .77f, .84f, .36f), .14f);
+            glass.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
             holder.AddChild(new MeshInstance3D
             {
                 Name = "glass", Position = new(.5f, baseY + clear / 2, 0),

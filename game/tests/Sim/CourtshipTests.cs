@@ -6,9 +6,9 @@ namespace Hearth.Core.Tests.Sim;
 
 public class CourtshipTests
 {
-    static (World W, Agent Me, Agent Other) Lane()
+    static (World W, Agent Me, Agent Other) Lane(int seed = 12)
     {
-        var w = Worlds.CreateLane(12);
+        var w = Worlds.CreateLane(seed);
         Life.Ensure(w);
         w.Clock.Minute = 600;
         var me = w.Agents[0];
@@ -25,6 +25,31 @@ public class CourtshipTests
             row.Resentment = 0;
         }
         return (w, me, other);
+    }
+
+    [Fact]
+    public void ProposalNamesOnlyTheReasonThatChangesTheAnswer()
+    {
+        for (int seed = 1; seed <= 300; seed++)
+        {
+            var (w, a, b) = Lane(seed);
+            Life.Couple(w, a, b, "partners");
+            var pair = Life.BondOf(w, a.Id, b.Id)!;
+            pair.KeptDates = 2;
+            var row = SocialModel.Feelings(w, b.Id, a.Id);
+            row.Contributions = null;
+            Assert.Null(new OfferPreview(w, a, b).Refusal("propose"));
+            var cause = Life.Remember(w, b, seed % 2 == 0 ? "broken_promise" : "caught_lie", "A hurt", a.Id, -0.7, 60);
+            if (seed % 2 != 0) SocialModel.NudgeFrom(w, b.Id, a.Id, cause, ("trust", -30));
+            Life.Remember(w, b, "insult", "Unrelated", a.Id, -1, 95);
+            var preview = new OfferPreview(w, a, b).Refusal("propose");
+            var answer = SocialOffers.PerformSocial(w, a, b, "propose");
+            Assert.True(answer.Refused);
+            Assert.Equal(preview, answer.Line);
+            var refusal = Assert.Single(w.Life!.RecentReactions!, r => r.Kind == "refuse");
+            Assert.Equal(cause.Id, Assert.Single(refusal.Causes));
+            Assert.Equal(answer.Line, refusal.Line);
+        }
     }
 
     [Fact]
@@ -73,8 +98,13 @@ public class CourtshipTests
         Life.Couple(w, a, b, "partners");
         var pair = Life.BondOf(w, a.Id, b.Id)!;
         pair.PartnersSince = Life.Now(w);
+        Assert.Contains(SocialOffers.SocialMenuOf(w, a, b).Offers, o => o.Id == "propose");
+        Assert.Equal("Two dates first.", new OfferPreview(w, a, b).Refusal("propose"));
         Assert.False(SocialStories.ReadyToPropose(w, a, b));
         pair.KeptDates = 2;
+        Assert.Null(new OfferPreview(w, a, b).Refusal("propose"));
+        Assert.True(SocialStories.ReadyToPropose(w, a, b));
+        a.Role = "resident";
         Assert.False(SocialStories.ReadyToPropose(w, a, b));
         w.Clock.Day += 10;
         a.Life!.Traits = new() { "anxious" };
@@ -130,7 +160,7 @@ public class CourtshipTests
     {
         var (w, me, other) = Lane();
         var row = SocialModel.Feelings(w, other.Id, me.Id);
-        row.Friendship = kind == "invite" ? 10 : 70;
+        row.Friendship = kind == "invite" ? 27 : 70;
         row.Attraction = kind == "fond" ? 40 : kind == "plan_date" ? 70 : 0;
         other.Needs.Purpose = 30;
         Live.Tick(w);

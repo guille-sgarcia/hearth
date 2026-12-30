@@ -26,6 +26,7 @@ public static partial class Worlds
         town.FairStart = true;
         BuildLife.SettleBath(world);
         Furnish.Settle(world, "ash");
+        SocialStories.FirstImpressions(world);
         return world;
     }
 
