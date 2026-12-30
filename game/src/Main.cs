@@ -774,6 +774,6 @@ public partial class Main : Node3D
         var weather = _state.Weather.ToString().ToLowerInvariant();
         var (trouble, tenderness) = ActivityRules.SceneMood(Drawn.Agents, Drawn.Infants, _session.ControlledId, weather, focus.X, focus.Z);
         _sound.Listen(_state.Hour, weather, Hearth.View.Wind.Now.Length(), _indoors, focus, (float)delta, trouble, tenderness);
-        _sound.Sync(Drawn, _people, _session.ControlledId, focus, (float)delta);
+        _sound.Sync(Drawn, _people, _session.ControlledId, focus, (float)delta, _session.Sim.Pace);
     }
 }

@@ -191,4 +191,45 @@ public class SoundRulesTests
         Assert.Equal(SoundRules.PlaybackPace.Skip, SoundRules.ClassifyPace(1.5, 1, -2.0));
         Assert.True(SoundRules.CrowdDuckDb(4) < SoundRules.CrowdDuckDb(1));
     }
+
+    [Fact]
+    public void SimThreadPublishesSnapshotImmediatelyWhenPaceDropsToZero()
+    {
+        using var sim = new Hearth.Core.Sim.SimThread(Hearth.Core.Sim.Worlds.CreateLane(7));
+        Assert.Equal(1.0, sim.Latest().Pace, 4);
+        sim.Pace = 0;
+        // Advance with NO queued commands: Pace=0 must still publish so Soundscape pauses immediately.
+        sim.Advance(0.05);
+        Assert.Equal(0.0, sim.Latest().Pace, 4);
+        sim.Pace = 1;
+        sim.Advance(0.05);
+        Assert.Equal(1.0, sim.Latest().Pace, 4);
+    }
+
+    [Fact]
+    public void MusicDriftServoCorrectsSmallDriftAcrossWraparoundAndSeeksOnLargeDrift()
+    {
+        double len = 67.2;
+        // Inside 12 ms deadband -> exact unity pitch, no seek.
+        float p0 = SoundRules.MusicDriftPitchScale(10.005, 10.000, len, out bool seek0);
+        Assert.False(seek0);
+        Assert.Equal(1.0f, p0, 5);
+
+        // Ahead by +60 ms -> gently slow down (< 1.0, within 0.995..1.005).
+        float pAhead = SoundRules.MusicDriftPitchScale(10.060, 10.000, len, out bool seekAhead);
+        Assert.False(seekAhead);
+        Assert.InRange(pAhead, 0.995f, 0.9995f);
+
+        // Behind across loop wraparound (actual=67.16 vs target=0.02 -> err=-0.06s) -> gently speed up (> 1.0).
+        double wrapErr = SoundRules.MusicPhaseError(67.16, 0.02, len);
+        Assert.InRange(wrapErr, -0.061, -0.059);
+        float pBehind = SoundRules.MusicDriftPitchScale(67.16, 0.02, len, out bool seekBehind);
+        Assert.False(seekBehind);
+        Assert.InRange(pBehind, 1.0005f, 1.005f);
+
+        // Large drift (> 220 ms) -> snap seek, unity pitch.
+        float pBig = SoundRules.MusicDriftPitchScale(10.40, 10.00, len, out bool seekBig);
+        Assert.True(seekBig);
+        Assert.Equal(1.0f, pBig, 5);
+    }
 }

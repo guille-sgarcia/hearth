@@ -20,7 +20,27 @@ public readonly record struct VoiceCandidate(
     bool IsControlled,
     bool IsSpeaking,
     bool IsReaction,
-    bool IsBaby);
+    bool IsBaby,
+    string? PartnerId = null,
+    bool IsBackchannel = false,
+    bool IsPartnerOfControlled = false);
+
+/// <summary>Snapshot of an occupied voice slot for deterministic preemption decisions.</summary>
+public readonly record struct ActiveVoiceSlotInfo(
+    bool Active,
+    bool FadingOut,
+    float FadeGain,
+    float Priority,
+    bool IsVip);
+
+/// <summary>Snapshot of an occupied one-shot activity slot for ownership &amp; proximity decisions.</summary>
+public readonly record struct ActiveOneShotInfo(
+    bool Active,
+    string? AgentId,
+    string? Sound,
+    float BaseDb,
+    float Elapsed,
+    float Duration);
 
 /// <summary>A candidate requesting one of the limited simultaneous ongoing activity slots.</summary>
 public readonly record struct ActivityCandidate(
@@ -405,32 +425,172 @@ public static class ActivityRules
     }
 
     /// <summary>
+    /// Verify whether a speech or reaction job/slot is still valid for playback against the current
+    /// snapshot (never skipped when a 3D <c>Person</c> figure is missing). Rejects stale speech if the
+    /// agent left, fell asleep, stopped talking, moved out of range, or switched conversation partners.
+    /// </summary>
+    public static bool IsVoiceStillValid(
+        bool presentInSnapshot,
+        bool asleep,
+        bool isReaction,
+        bool talkingNow,
+        string? currentPartnerId,
+        string? jobPartnerId,
+        float voiceGain)
+    {
+        if (!presentInSnapshot || asleep || voiceGain <= 0.01f) return false;
+        if (!isReaction)
+        {
+            if (!talkingNow) return false;
+            if (!string.IsNullOrEmpty(jobPartnerId) && !string.Equals(currentPartnerId, jobPartnerId, StringComparison.Ordinal))
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Choose a voice slot index for a newly ready phrase:
+    /// 1) any empty slot, 2) the quietest already-fading slot (so admitted synthesis is never dropped
+    /// because slots were fading out), 3) if the incoming phrase is VIP (played person or their partner),
+    /// steal the least-important non-VIP slot. Returns -1 if no slot can be claimed.
+    /// </summary>
+    public static int PickVoiceSlot(IReadOnlyList<ActiveVoiceSlotInfo> slots, float incomingPriority, bool incomingIsVip)
+    {
+        for (int i = 0; i < slots.Count; i++)
+            if (!slots[i].Active) return i;
+
+        int bestFade = -1;
+        float lowestFade = float.PositiveInfinity;
+        for (int i = 0; i < slots.Count; i++)
+        {
+            if (slots[i].FadingOut && slots[i].FadeGain < lowestFade)
+            {
+                lowestFade = slots[i].FadeGain;
+                bestFade = i;
+            }
+        }
+        if (bestFade >= 0) return bestFade;
+
+        if (!incomingIsVip) return -1;
+
+        int worstNonVip = -1;
+        float lowestPri = float.PositiveInfinity;
+        for (int i = 0; i < slots.Count; i++)
+        {
+            if (!slots[i].IsVip && slots[i].Priority < lowestPri)
+            {
+                lowestPri = slots[i].Priority;
+                worstNonVip = i;
+            }
+        }
+        return worstNonVip >= 0 && incomingPriority > lowestPri ? worstNonVip : -1;
+    }
+
+    /// <summary>
+    /// Pick the nearest audible fresh door knock strictly newer than <paramref name="lastStamp"/> so two
+    /// knocks at the same sim minute never lose the nearer one to a distant knock listed first.
+    /// </summary>
+    public static DoorKnock? PickNearestFreshKnock(
+        IReadOnlyList<DoorKnock> knocks,
+        double lastStamp,
+        float listenerX,
+        float listenerZ,
+        out double newLastStamp)
+    {
+        newLastStamp = lastStamp;
+        DoorKnock? best = null;
+        float bestDist = float.PositiveInfinity;
+        for (int i = 0; i < knocks.Count; i++)
+        {
+            var k = knocks[i];
+            if (k.Stamp <= lastStamp) continue;
+            if (k.Stamp > newLastStamp) newLastStamp = k.Stamp;
+            float dx = (float)k.X - listenerX;
+            float dz = (float)k.Z - listenerZ;
+            float dist = MathF.Sqrt(dx * dx + dz * dz);
+            if (SoundRules.ActivityGain(dist) <= 0.01f) continue;
+            if (dist < bestDist)
+            {
+                bestDist = dist;
+                best = k;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// Choose a one-shot activity slot respecting ownership and proximity:
+    /// 1) reuse the exact slot if the same <c>(agentId, sound)</c> is already playing (prevents quick chair
+    ///    in/out self-overlap), 2) take any empty slot, 3) replace the weakest slot only if the incoming
+    ///    one-shot is louder/nearer or the existing slot is nearly done (&gt;= 70% elapsed). Returns -1 if dropped.
+    /// </summary>
+    public static int PickOneShotSlot(IReadOnlyList<ActiveOneShotInfo> slots, string? agentId, string sound, float incomingDb)
+    {
+        if (!string.IsNullOrEmpty(agentId))
+        {
+            for (int i = 0; i < slots.Count; i++)
+                if (slots[i].Active && slots[i].AgentId == agentId && slots[i].Sound == sound)
+                    return i;
+        }
+        for (int i = 0; i < slots.Count; i++)
+            if (!slots[i].Active) return i;
+
+        int bestIdx = -1;
+        float worstDb = float.PositiveInfinity;
+        for (int i = 0; i < slots.Count; i++)
+        {
+            bool nearlyDone = slots[i].Duration > 0.05f && slots[i].Elapsed >= slots[i].Duration * 0.70f;
+            if ((incomingDb > slots[i].BaseDb || nearlyDone) && slots[i].BaseDb < worstDb)
+            {
+                worstDb = slots[i].BaseDb;
+                bestIdx = i;
+            }
+        }
+        return bestIdx;
+    }
+
+    /// <summary>
     /// Select up to <paramref name="maxVoices"/> DISTINCT candidates allowed to vocalize simultaneously,
-    /// deduplicating by <c>AgentId</c> (keeping each person's highest-priority request) and prioritizing
-    /// the controlled person, active speakers, closer distance, and babies.
+    /// deduplicating by <c>AgentId</c>, prioritizing the played person and their conversation partner,
+    /// and preventing two partners proposed in the same frame from talking over each other.
     /// </summary>
     public static List<string> SelectActiveVoices(IReadOnlyList<VoiceCandidate> candidates, int maxVoices = SoundRules.MaxSimultaneousVoices)
     {
         if (maxVoices <= 0 || candidates.Count == 0) return new List<string>();
-        var bestByAgent = new Dictionary<string, float>(candidates.Count);
+        var bestByAgent = new Dictionary<string, (float Score, VoiceCandidate Candidate)>(candidates.Count);
         foreach (var c in candidates)
         {
             float gain = SoundRules.VoiceGain(c.Distance, c.IsControlled);
             if (gain <= 0.01f) continue;
             float score = gain;
             if (c.IsControlled) score += 1.5f;
+            else if (c.IsPartnerOfControlled) score += 1.15f;
             if (c.IsSpeaking) score += 0.6f;
             if (c.IsReaction) score += 0.35f;
             if (c.IsBaby) score += 0.25f;
-            if (!bestByAgent.TryGetValue(c.AgentId, out var prev) || score > prev)
-                bestByAgent[c.AgentId] = score;
+            if (!bestByAgent.TryGetValue(c.AgentId, out var prev) || score > prev.Score)
+                bestByAgent[c.AgentId] = (score, c);
         }
-        var eligible = new List<(string Id, float Score)>(bestByAgent.Count);
-        foreach (var kv in bestByAgent) eligible.Add((kv.Key, kv.Value));
+        var eligible = new List<(string Id, float Score, VoiceCandidate Candidate)>(bestByAgent.Count);
+        foreach (var kv in bestByAgent) eligible.Add((kv.Key, kv.Value.Score, kv.Value.Candidate));
         eligible.Sort((a, b) => b.Score.CompareTo(a.Score));
-        int take = Math.Min(maxVoices, eligible.Count);
-        var result = new List<string>(take);
-        for (int i = 0; i < take; i++) result.Add(eligible[i].Id);
+
+        var result = new List<string>(Math.Min(maxVoices, eligible.Count));
+        var claimedPartners = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < eligible.Count && result.Count < maxVoices; i++)
+        {
+            var (id, _, cand) = eligible[i];
+            // Same-frame mutual exclusion: if our conversation partner was already admitted this frame
+            // (as a full speaker), skip starting a colliding turn for us in the same frame.
+            if (!cand.IsBackchannel && !string.IsNullOrEmpty(cand.PartnerId) && claimedPartners.Contains(id))
+                continue;
+            result.Add(id);
+            if (!cand.IsBackchannel && !string.IsNullOrEmpty(cand.PartnerId))
+            {
+                claimedPartners.Add(cand.PartnerId!);
+                claimedPartners.Add(id);
+            }
+        }
         return result;
     }
 
