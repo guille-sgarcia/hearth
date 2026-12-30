@@ -437,7 +437,8 @@ public static class Happenings
             var x = item.X + Math.Cos(angle) * r;
             var z = item.Z + Math.Sin(angle) * r;
             if (Grid.BodyBlocked(x, z, 0.32, 0)) continue;
-            if (item.Venue == "cinder-green" && !item.Covered && Layout.InsidePavilion(x, z) != null) continue;
+            // Indoor music starts under the roof. Covered means weather moved an outdoor event there.
+            if (item.Venue == "cinder-green" && !item.Indoors && !item.Covered && Layout.InsidePavilion(x, z) != null) continue;
             var crowded = world.Agents.Any((other) => other.Id != agent.Id && JsMath.Hypot(other.X - x, other.Z - z) < 0.75);
             if (crowded) continue;
             return new Spot(x, z);

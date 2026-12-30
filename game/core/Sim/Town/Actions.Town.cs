@@ -25,14 +25,17 @@ public static partial class Actions
             BeginIntent(world, agent, new Intent { Type = "visit", HostHouseholdId = host.Id });
             return;
         }
-        var spot = Happenings.SpotFor(world, item, agent);
+        // PlanWalk fits the destination around people already there or on their way.
+        // Compare with that same place on reconsideration, or a claimed spot sends
+        // someone still near their house back to its curb every three minutes.
+        var preferred = Happenings.SpotFor(world, item, agent);
+        var spot = ClearSpot(world, agent, preferred.X, preferred.Z, 0);
+        if (spot == null) return;
         var label = item.Title;
         if (JsMath.Hypot(spot.X - agent.X, spot.Z - agent.Z) > 0.9 || JsMath.Hypot(item.X - agent.X, item.Z - agent.Z) > item.Radius + 0.6)
         {
             var walk = Followup.Idle($"To {Happenings.Named(world, item)}");
-            // On the way there already: weighed again every three minutes, the walk began afresh each time, at their own door,
-            // and someone still near it went to and fro until the happening was over.
-            if (agent.Action is { Type: "go", Next.Type: "idle" } going && going.Next.Label == walk.Label &&
+            if (PostureOf(agent) is { Type: "go", Next.Type: "idle" } going && going.Next.Label == walk.Label &&
                 going.Waypoints is { Count: > 0 } left && JsMath.Hypot(left[^1].X - spot.X, left[^1].Z - spot.Z) < 0.3) return;
             Go(world, agent, spot.X, spot.Z, walk);
             return;

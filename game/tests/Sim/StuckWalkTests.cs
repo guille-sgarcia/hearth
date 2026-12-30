@@ -184,6 +184,55 @@ public class StuckWalkTests : IDisposable
         Assert.True(hugo.Action?.Type == "linger", $"got to {hugo.X:0.00},{hugo.Z:0.00}");
     }
 
+    [Fact]
+    public void MusicUnderThePavilionUsesTheIndoorStandingSpots()
+    {
+        var world = Worlds.CreateLane(5);
+        BuildLife.PublishHousehold(world);
+        var music = Happenings.PublicFor(3, 7).Single(e => e.Kind == "music");
+        music.Id = "music";
+        var hugo = world.Agents.Single(a => a.Id == "hugo");
+        var nia = world.Agents.Single(a => a.Id == "nia");
+        // The shared fallback used when all sixteen candidates were rejected.
+        (nia.X, nia.Z) = (music.X + .9, music.Z);
+        var spot = Happenings.SpotFor(world, music, hugo);
+        Assert.NotNull(Layout.InsidePavilion(spot.X, spot.Z));
+        Assert.True(JsMath.Hypot(spot.X - nia.X, spot.Z - nia.Z) >= .75);
+    }
+
+    [Fact]
+    public void AClaimAtThePavilionDoesNotTurnAWalkerBackAtOrchardCurb()
+    {
+        var world = Worlds.CreateLane(5);
+        BuildLife.PublishHousehold(world);
+        var music = Happenings.PublicFor(3, 7).Single(e => e.Kind == "music");
+        music.Id = "music";
+        music.State = "on";
+        world.Town!.Events.Add(music);
+        var hugo = world.Agents.Single(a => a.Id == "hugo");
+        foreach (var other in world.Agents.Where(a => a != hugo)) (other.X, other.Z) = (60, 0);
+        Actions.CancelAction(world, hugo);
+        (hugo.X, hugo.Z, hugo.Story) = (26.06, -8.62, 0);
+        var preferred = Happenings.SpotFor(world, music, hugo);
+        var nia = world.Agents.Single(a => a.Id == "nia");
+        nia.Queue = new() { new() { To = new() { X = preferred.X, Z = preferred.Z } } };
+        var intent = new Intent { Type = "event", EventId = music.Id };
+        Actions.BeginEvent(world, hugo, intent);
+        var walk = hugo.Action!;
+        var aim = walk.Waypoints!.Last();
+        Assert.True(JsMath.Hypot(aim.X - preferred.X, aim.Z - preferred.Z) > .3);
+        for (var i = 0; i < 7; i++) Actions.ProgressAction(world, hugo, .3, .45);
+        Actions.BeginEvent(world, hugo, intent);
+        Assert.Same(walk, hugo.Action);
+        for (var weighed = 0; weighed < 12 && hugo.Action?.Type == "go"; weighed++)
+        {
+            for (var i = 0; i < 7 && hugo.Action?.Type == "go"; i++) Actions.ProgressAction(world, hugo, .3, .45);
+            Actions.BeginEvent(world, hugo, intent);
+        }
+        Assert.Equal("linger", hugo.Action?.Type);
+        Assert.Contains(hugo.Id, music.Came);
+    }
+
     /// <summary>
     /// Pushed off their line by someone passing and up against the corner of a thing, a walker slid along it a hand's breadth
     /// in twenty minutes. Any gain at all counted as getting nearer, so no way round was looked for.
