@@ -87,8 +87,8 @@ public static class Errands
         return Upbringing.InClass(world, agent) != null || SocialStories.Appointment(world, agent) != null || Director.Engaged(world, agent);
     }
 
-    /// <summary>Not to be had for hours.</summary>
-    static bool Away(World world, Agent agent) => Sleeping(agent) || Upbringing.InClass(world, agent) != null || Channels.RunningActivities(agent).Any((action) => action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board");
+    /// <summary>Not to be had for hours, or till the player lets them do as they like again.</summary>
+    static bool Away(World world, Agent agent) => Sleeping(agent) || agent.Role != "player" && !Autonomy.Acts(agent) || Upbringing.InClass(world, agent) != null || Channels.RunningActivities(agent).Any((action) => action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board");
 
     static double Meal(Agent agent) => agent.Role == "player" && Autonomy.Acts(agent) ? 28 : Hunger.STARVING;
 

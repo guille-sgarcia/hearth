@@ -122,6 +122,7 @@ public static class Hunger
     public static void Tick(World world)
     {
         if (!Rhythm.On(world) || world.LifeOff) return;
+        foreach (var agent in world.Agents) LetGo(world, agent);
         foreach (var agent in world.Agents)
         {
             if (agent.Role == "player" || agent.Needs.Hunger >= STARVING + FAR || !Applies(world, agent) || Eating(world, agent)) continue;
@@ -141,13 +142,29 @@ public static class Hunger
             }
             else if (Homeward(world, agent) is { } piece)
             {
-                if (asleep || running.Any((action) => action.Next?.Label == HOME)) continue;
+                // (On their way there already, to bed or whatever else, is on their way there.)
+                if (asleep || running.Any((action) => action.Type == "go" && action.Waypoints is { Count: > 0 } ahead && Math.Abs(ahead[^1].X - piece.UseX) + Math.Abs(ahead[^1].Z - piece.UseZ) < 14)) continue;
                 var way = Math.Abs(piece.UseX - agent.X) + Math.Abs(piece.UseZ - agent.Z);
                 if (Channels.LiveTalk(agent) != null && agent.Needs.Hunger >= Leaves(way)) continue;
                 Actions.SendAbout(world, agent, piece.UseX, piece.UseZ, piece.Story ?? 0, HOME);
                 agent.ThinkAt = Life.Now(world) + way;
             }
             else if (agent.Needs.Hunger < WAKES) Ask(world, agent);
+        }
+    }
+
+    /// <summary>
+    /// Asleep, nobody is still at the cupboard. (Gone to bed with the last of a meal in hand, it was only put by till the morning,
+    /// and the cupboard with it: nobody else of the house could eat all night.)
+    /// </summary>
+    static void LetGo(World world, Agent agent)
+    {
+        if (agent.Channels?.Paused is not { Count: > 0 } paused || SocialModel.PostureOf(agent) != "sleep") return;
+        foreach (var row in paused.Where((row) => row.Action.Type == "use").ToList())
+        {
+            if (world.Objects.FirstOrDefault((obj) => obj.Id == row.Action.ObjectId) is not { } piece || !Food(piece)) continue;
+            paused.Remove(row);
+            if (piece.OccupantId == agent.Id) piece.OccupantId = null;
         }
     }
 

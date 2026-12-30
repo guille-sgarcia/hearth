@@ -397,4 +397,48 @@ public class RoundTwoTests
         for (var i = 0; i < 10 && agent.Action?.Next?.Label != "Home for something to eat"; i++) SimLoop.Simulate(world, 0.5);
         Assert.True(agent.Action?.Next?.Label == "Home for something to eat", $"{agent.Id} of {agent.HomeChunkId} at {agent.X:0.0},{agent.Z:0.0} hunger {agent.Needs.Hunger:0} {agent.Action?.Type} {agent.Action?.Next?.Label} {agent.Action?.Next?.Verb} food {string.Join(" ", world.Objects.Where((p) => p.ChunkId == agent.HomeChunkId).Select((p) => p.Kind + p.UseX.ToString("0") + ":" + p.Servings + p.OccupantId))} clock {world.Clock.Minute:0} think {agent.ThinkAt - Life.Now(world):0} level {agent.Life?.Autonomy}");
     }
+
+    [Fact]
+    public void SomebodyAsleepIsNotStillAtTheCupboard()
+    {
+        // (Own lane 124: a boy of nine went to bed on the last bite, and the cupboard was his till the morning.)
+        var (world, agent, larder) = FarOff();
+        var bed = world.Objects.First((piece) => piece.Kind == "bed" && piece.ChunkId == agent.HomeChunkId);
+        (agent.X, agent.Z, agent.Needs.Hunger, larder.OccupantId, bed.OccupantId) = (bed.UseX, bed.UseZ, 90, agent.Id, agent.Id);
+        agent.Action = new SimAction { Type = "use", ObjectId = bed.Id, Verb = "sleep", Clip = "sleep", Remaining = 400, Stage = "hold", UntilRested = false };
+        Channels.EnsureChannels(agent).Paused.Add(new PausedActivity { Channel = "hands", Action = new SimAction { Type = "use", ObjectId = larder.Id, Verb = "eat", Clip = "dish", Remaining = 0, Stage = "exit" } });
+        for (var i = 0; i < 8; i++) SimLoop.Simulate(world, 0.5);
+        Assert.Equal("sleep", SocialModel.PostureOf(agent));
+        Assert.NotEqual(agent.Id, larder.OccupantId);
+        Assert.False(ObjectActions.ReservedBy(world, larder.Id, "somebody"));
+    }
+
+    [Fact]
+    public void BetweenTwoAtTheirWorkThereIsAWayThrough()
+    {
+        // (Own lane 136: at the school, one on each side and neither to step aside, he stood till the shift was over.)
+        var world = Casts.CreateLane(136);
+        world.Clock.Day = 14;
+        world.Clock.Minute = 10 * 60;
+        world.Life!.Minute = Math.Floor(Life.Now(world));
+        var grown = world.Agents.Where((one) => Grown.Is(one)).Take(4).ToList();
+        foreach (var one in world.Agents) one.Role = one == grown[0] ? "player" : "resident";
+        (grown[0].X, grown[0].Z, grown[0].Story, grown[0].Action, grown[0].Channels) = (20, -4.2, 0, null, null);
+        if (grown[0].Life is { } life) life.Autonomy = "off";
+        var spots = new[] { (20.55, -4.2), (20.1, -3.7), (20.1, -4.7) };
+        void Hold()
+        {
+            for (var i = 0; i < 3; i++)
+                (grown[i + 1].X, grown[i + 1].Z, grown[i + 1].Story, grown[i + 1].Channels, grown[i + 1].Needs.Hunger, grown[i + 1].Action) = (spots[i].Item1, spots[i].Item2, 0, null, 80, new SimAction { Type = "shift", WorkplaceId = "school", Label = "Shift" });
+        }
+        Hold();
+        var walk = new SimAction { Type = "go", Waypoints = new() { new Waypoint(24, -4.2) }, Next = Followup.Idle("Go here") };
+        for (var i = 0; i < 25; i++)
+        {
+            Hold();
+            (grown[0].Action, grown[0].Channels) = (walk, null);
+            Headway.Tick(world);
+        }
+        Assert.True(grown[0].X > 20.8, $"{grown[0].X:0.0},{grown[0].Z:0.0}");
+    }
 }

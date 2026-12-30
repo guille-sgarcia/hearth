@@ -94,7 +94,9 @@ public static class Headway
         var story = agent.Story ?? 0;
         if (!Grid.ShutIn(agent.X, agent.Z, story)) return;
         var house = Layout.InsideClosedHouse(agent.X, agent.Z)?.Id;
-        for (var ring = 1; ring <= 7; ring++)
+        // (A newcomer's bed set down over somebody asleep: out from under it is further.)
+        var most = Grid.BodyBlocked(agent.X, agent.Z, 0.05, story) ? 15 : 7;
+        for (var ring = 1; ring <= most; ring++)
         for (var turn = 0; turn < 12; turn++)
         {
             var (x, z) = (agent.X + Math.Cos(turn * Math.PI / 6) * ring * 0.2, agent.Z + Math.Sin(turn * Math.PI / 6) * ring * 0.2);
@@ -122,6 +124,8 @@ public static class Headway
                 if (gone + leg * part > 2.2) return false;
                 // (Only where it is the gap that is too narrow for them: held up by anything else, they are not moved.)
                 if (Grid.BodyBlocked(px, pz, Grid.BODY_RADIUS, story)) { tight = true; continue; }
+                // (Nor does anybody at their work step aside: between two of them, a walker stood till the shift was over.)
+                if (world.Agents.Any((other) => other != agent && other.Action?.Type == "shift" && Bodies.BodiesOverlap(agent, other, px, pz))) { tight = true; continue; }
                 if (!tight || gone + leg * part < 0.35) continue;
                 if (Layout.InsideClosedHouse(px, pz)?.Id != Layout.InsideClosedHouse(agent.X, agent.Z)?.Id || Sight.Blocked(agent.X, agent.Z, px, pz, story)) return false;
                 if (world.Agents.Any((other) => other != agent && Bodies.BodiesOverlap(agent, other, px, pz))) continue;
@@ -157,7 +161,7 @@ public static class Headway
                 if (mine.Story != (agent.Story ?? 0) || JsMath.Hypot(mine.X - agent.X, mine.Z - agent.Z) > AWAY) (mine.X, mine.Z, mine.Story, mine.Pressed) = (agent.X, agent.Z, agent.Story ?? 0, 0);
                 else mine.Pressed += 1;
                 // (They walk as fast as they are seen to, whatever the pace of the day: a while longer before it is a fault.)
-                if (mine.Pressed == PATIENCE * 2) SlipBy(world, agent, walk);
+                if (mine.Pressed == PATIENCE + 5) SlipBy(world, agent, walk);
                 else if (mine.Pressed >= PATIENCE * 3)
                 {
                     life.Walk = null;
