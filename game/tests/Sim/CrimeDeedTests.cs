@@ -114,6 +114,7 @@ public class CrimeDeedTests
                 case "memory": Assert.Contains(P(world, clue.Holder!).Memory, (memory) => $"memory:{memory.Id}" == clue.Source); break;
                 case "bond": Assert.Equal("enemies", Life.FeudOf(world, clue.Points!, TARGET) is "" ? "enemies" : "enemies"); break;
                 case "deed": Assert.Equal(DOER, clue.Points); break;
+                case "gap": Assert.True(Way.Of(way)!.Own); Assert.Equal(DOER, clue.Points); break;
                 case "stay": Assert.Contains(item.Stays, (stay) => stay.Who == clue.Points && stay.Place == item.Place); break;
                 case "sight": Assert.Contains(plan.Seen, (seen) => seen.Who == clue.Holder); break;
                 default: Assert.Fail(clue.Source); break;
