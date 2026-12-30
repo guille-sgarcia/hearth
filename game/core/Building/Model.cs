@@ -315,6 +315,8 @@ public sealed record HouseholdModel : JsonRecord
     public string? AdoptedStructureId { get; set; }
     /// <summary>New lots namespace local piece ids. Older saves keep their original sim object ids.</summary>
     public string? ObjectPrefix { get; set; }
+    /// <summary>Ground-floor windows were brought into the model. Older saves infer them from the lane.</summary>
+    public bool? AdoptedWindows { get; set; }
     /// <summary>Lift under the shell. The lane beside it is not part of the pad.</summary>
     public Foundation? Foundation { get; set; }
     public Yard? Yard { get; set; }

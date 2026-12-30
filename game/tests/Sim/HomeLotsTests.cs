@@ -46,6 +46,8 @@ public class HomeLotsTests
         {
             Assert.Contains(lot, Occupy.OmittedStructures());
             var model = loaded.Buildings[lot];
+            Assert.Contains(model.Openings, o => o.Kind == "door" && o.Paid == 0);
+            Assert.Contains(model.Openings, o => o.Kind == "window" && o.Paid == 0);
             var piece = Assert.Single(model.Furniture, p => p.Id == "garden-1");
             var obj = Assert.Single(loaded.Objects, o => o.Id == Builtins.SimId(piece, model));
             Assert.Equal(lot, obj.ChunkId);

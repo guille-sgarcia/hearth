@@ -145,8 +145,10 @@ public static class HomeRooms
     /// </summary>
     static IEnumerable<RoomWindow> BakedWindows(HouseholdModel model, string structureId)
     {
+        // Once adopted, use the real windows so removing or replacing one changes the score.
         foreach (var wall in Layout.WALLS)
         {
+            if (model.AdoptedWindows == true) break;
             if (wall.StructureId != structureId || !wall.Window || !wall.Exterior) continue;
             var alongX = wall.Sx >= wall.Sz;
             var length = alongX ? wall.Sx : wall.Sz;

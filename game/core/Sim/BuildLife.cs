@@ -76,6 +76,8 @@ public static class BuildLife
         ["larder"] = ("fridge", "larder", 8),
         ["sink"] = ("sink", "sink", null),
         ["tub"] = ("tub", "tub", null),
+        ["toilet"] = ("toilet", "toilet", null),
+        ["shower"] = ("shower", "shower", null),
         ["television"] = ("television", "television", null),
         ["bench"] = ("bench", "bench", null),
         ["grill"] = ("grill", "grill", null),
@@ -249,7 +251,7 @@ public static class BuildLife
     {
         if (!world.Buildings.TryGetValue(lot, out var shell))
         {
-            shell = AdoptStructure(Sample.CreateHousehold(householdId, lot), lot, AshBathOn(world));
+            shell = AdoptStructure(Sample.CreateHousehold(householdId, lot), lot, AshBathOn(world), joinery: true);
             // A migrated house can already own the original unqualified object ids.
             if (lot != AshBath.HOUSE || world.Buildings.Values.Any(m => m.AdoptedStructureId != null && m.ObjectPrefix == null))
                 shell.ObjectPrefix = lot + "/";
@@ -611,7 +613,7 @@ public static class BuildLife
     /// The baked house the player is standing in becomes the shell they edit. <paramref name="ashBath"/>: Ash House has its
     /// bathroom walled in (<see cref="AshBathOn"/>), so that wall and its door come too, in place of the layout's stubs.
     /// </summary>
-    public static HouseholdModel AdoptStructure(HouseholdModel model, string structureId, bool ashBath = false)
+    public static HouseholdModel AdoptStructure(HouseholdModel model, string structureId, bool ashBath = false, bool joinery = false)
     {
         var bath = ashBath && structureId == AshBath.HOUSE;
         var next = Model.CloneModel(model);
@@ -620,6 +622,7 @@ public static class BuildLife
         next.Walls = new List<WallSegment>();
         next.Openings = new List<Opening>();
         next.AdoptedStructureId = structureId;
+        if (joinery) next.AdoptedWindows = true;
         foreach (var wall in AdoptWalls(structureId))
         {
             if (bath && AshBath.Stub(wall.X, wall.Z, wall.Sx, wall.Sz)) continue;
@@ -641,7 +644,36 @@ public static class BuildLife
                 Paid = 0,
             };
             var added = Validate.TryAddWall(next, segment);
-            if (added.Ok) next = added.Value;
+            if (!added.Ok) continue;
+            next = added.Value;
+            if (!joinery || !wall.Exterior || !wall.Window) continue;
+            var pane = Joinery.Card("window-porch");
+            var count = Math.Max(1, (int)JsMath.Round(length / 3.2));
+            for (var i = 0; i < count; i++)
+            {
+                var opening = pane.Make($"{segment.Id}-light-{i}", segment.Id, (i + 0.5) * length / count);
+                var glazed = Validate.TryAddOpening(next, opening with { Paid = 0 });
+                if (glazed.Ok) next = glazed.Value;
+            }
+        }
+        // The lane mesh fills a gap between wall ends. Give the player an editable door there.
+        if (joinery && Layout.StructureById(structureId) is { DoorX: double doorX } house)
+        {
+            var z = house.MinZ >= 0 ? house.MinZ : house.MaxZ;
+            var front = next.Walls.Where(w => w.A.Z == z && w.B.Z == z);
+            var left = front.Where(w => w.B.X < doorX).MaxBy(w => w.B.X);
+            var right = front.Where(w => w.A.X > doorX).MinBy(w => w.A.X);
+            if (left != null && right != null)
+            {
+                var lintel = left with { Id = $"entry-{structureId}", A = left.B, B = right.A };
+                var span = Validate.TryAddWall(next, lintel);
+                if (span.Ok)
+                {
+                    var door = Joinery.Card("door-orchard").Make($"front-{structureId}", lintel.Id, doorX - left.B.X);
+                    var fitted = Validate.TryAddOpening(span.Value, door with { Paid = 0 });
+                    if (fitted.Ok) next = fitted.Value;
+                }
+            }
         }
         if (bath)
         {

@@ -50,8 +50,6 @@ public static class Catalog
         S("wall", "Wall", "wall", M.wallPerMeter),
         S("slab", "Floor", "slab", M.floorPerSquare),
         S("room", "Room", "room", M.wallPerMeter * 4),
-        S("door", "Door", "door", M.door),
-        S("window", "Window", "window", M.window),
         S("stairs", "Stair", "stairs", M.stair),
         S("roof", "Roof", "roof", M.roofPerMeter),
         S("foundation", "Foundation", "foundation", M.foundation),
@@ -69,7 +67,7 @@ public static class Catalog
         S("interior", "Inside", "interior", 0),
         S("cloth", "Piece", "cloth", 0),
         S("erase", "Erase", "erase", 0),
-    };
+    }.Concat(Joinery.All.Select(d => S(d.Id, d.Label, d.Kind, Cost.OpeningPrice(d.Kind)))).ToList();
 
     const string ANY = "wood+fabric+paint";
 
@@ -137,7 +135,7 @@ public static class Catalog
         F("dresser", "Dresser", 9, "bedroom/dresser", 1.28, 0.55, 1, null, "wood+paint"),
         F("cot", "Cot", 8, "bedroom/cot", 1.26, 0.74, 1, "cot", "wood"),
         F("wardrobe", "Wardrobe", 11, "bedroom/wardrobe", 1.16, 0.67, 0.5, null, "wood+paint"),
-    }.Concat(HomeShelf.GRADED).Concat(HomeShelf.DECOR).ToList();
+    }.Concat(HomeShelf.GRADED).Concat(HomeShelf.DECOR).Concat(RoomShelf.All).ToList();
 
     /// <summary>The shelf entry a placed piece came from (by kind and catalog), or null for a piece off no shelf.</summary>
     public static ShelfEntry? EntryOf(FurniturePiece piece) => EntryOf(piece.Kind, piece.Catalog);
@@ -191,6 +189,18 @@ public static class Catalog
 
     public static List<ShelfEntry> BuildShelf(IEnumerable<string> propStems) =>
         STRUCTURE_SHELF.Concat(KIT_SHELF).Concat(CITY_SHELF).Concat(FURNISH_SHELF).Concat(PropsOnShelf(propStems)).ToList();
+
+    /// <summary>Case-insensitive words, including room and fixture, with inclusive price limits.</summary>
+    public static IEnumerable<ShelfEntry> Search(IEnumerable<ShelfEntry> shelf, string? text, double min = 0, double max = double.PositiveInfinity)
+    {
+        var words = (text ?? "").Split(' ', System.StringSplitOptions.RemoveEmptyEntries);
+        foreach (var entry in shelf)
+        {
+            if (entry.Price < min || entry.Price > max) continue;
+            var term = $"{entry.Label} {entry.Id} {entry.Catalog} {entry.Use} {entry.Tool}";
+            if (words.All(w => term.Contains(w, System.StringComparison.OrdinalIgnoreCase))) yield return entry;
+        }
+    }
 
     public static ShelfEntry? ShelfEntry(string id, IEnumerable<string>? propStems = null) =>
         BuildShelf(propStems ?? new List<string>()).FirstOrDefault((entry) => entry.Id == id);

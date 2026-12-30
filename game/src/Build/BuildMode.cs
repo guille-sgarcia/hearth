@@ -432,7 +432,8 @@ public partial class BuildMode : Node3D
         switch (key)
         {
             case Godot.Key.Z:
-                Undo();
+                if (e.ShiftPressed && (e.CtrlPressed || e.MetaPressed)) Redo();
+                else Undo();
                 return true;
             case Godot.Key.Y:
                 Redo();
@@ -551,6 +552,22 @@ public partial class BuildMode : Node3D
         Camera.TopDown = !Camera.TopDown;
         if (Camera.TopDown) Camera.Distance = Mathf.Max(Camera.Distance, 16f);
         _hud.Paint();
+    }
+
+    /// <summary>Absolute free rotation, in degrees, for a selected piece or the placement ghost.</summary>
+    public void Aim(double degrees)
+    {
+        if (!double.IsFinite(degrees)) return;
+        var angle = (degrees % 360) * Math.PI / 180;
+        if (_hand == "move" && SelectedPiece is { } piece)
+        {
+            if (Commit(Revise.TryTurnFurniture(_session.Model, piece.Id, angle), "Turned")) Settle(piece.Id, 0.12f);
+        }
+        else
+        {
+            _yaw = angle;
+            PointerMove();
+        }
     }
 
     void Rotate()

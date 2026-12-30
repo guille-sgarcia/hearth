@@ -53,7 +53,7 @@ public partial class HouseholdView : Node3D
 
     /// <summary>The room-side paint.</summary>
     public static Material Inside(string? paint) =>
-        Plain("in:" + (paint ?? "plaster"), Color.FromHtml(WallMaterials.INTERIOR_COLOR.GetValueOrDefault(paint ?? "plaster", "#efe6d8")), 0.92f);
+        Pattern(paint) ?? Plain("in:" + (paint ?? "plaster"), Color.FromHtml(WallMaterials.INTERIOR_COLOR.GetValueOrDefault(paint ?? "plaster", "#efe6d8")), 0.92f);
 
     /// <summary>Wall tops, ends and the reveals of openings.</summary>
     public static Material Trim => Plain("trim", Color.FromHtml("#e9dfcf"), 0.85f);
@@ -221,6 +221,7 @@ void fragment() {
                     var slab = Slab($"Slab_{room.Id}", room.Polygon, holes, top - (float)Stories.SLAB_THICKNESS, top, SlabColor.GetValueOrDefault(finish, "#c4a574"));
                     if (slab != null)
                     {
+                        if (Pattern(finish) is { } surface) slab.MaterialOverride = surface;
                         Tag(slab, "floor", story);
                         AddChild(slab);
                     }
@@ -334,10 +335,7 @@ void fragment() {
     Node3D? PlaceOpening(Opening opening, WallSegment wall, float groundTop)
     {
         var door = opening.Kind == "door";
-        var plank = door && opening.Style == "plank";
-        var casement = !door && opening.Style == "casement";
-        var stem = plank ? "door-plank" : casement ? "window-casement" : door ? "door" : "window";
-        var piece = Kit.Make(stem);
+        var piece = JoineryMesh(Kit, opening.Kind, opening.Style);
         if (piece == null) return null;
         var dx = wall.B.X - wall.A.X;
         var dz = wall.B.Z - wall.A.Z;
@@ -461,6 +459,7 @@ void fragment() {
         }
         // A rug lies a hair above the boards (and above any rug the lane was dressed with) so it never flickers.
         var mount = kind == "prop" ? Catalog.EntryOf(kind, catalog)?.Mount : null;
+        if (mount == "ceiling") return new Vector3((float)x, floor + (float)Stories.GroundWallTop(model) - box.End.Y - 0.08f, (float)z);
         var lift = mount == "flat" ? 0.012f : mount == "top" ? (float)Catalog.TopUnder(model, new Vec2(x, z), story) : 0f;
         return new Vector3((float)x, floor - box.Position.Y + lift, (float)z);
     }
@@ -788,6 +787,13 @@ void fragment() {
         var minZ = room.Polygon.Min((p) => p.Z);
         var maxZ = room.Polygon.Max((p) => p.Z);
         var top = (float)Stories.FINISHED_FLOOR;
+        if (Pattern(finish) is { } surface)
+        {
+            var shapes = new Shapes();
+            shapes.Slab(room.Polygon, Array.Empty<IReadOnlyList<Vec2>>(), top - .03f, top, surface);
+            if (!shapes.Empty) holder.AddChild(new MeshInstance3D { Name = "Boards", Mesh = shapes.Commit() });
+            return holder;
+        }
         var spots = new List<Vector3>();
         var m = BuildKit.FloorModule;
         for (var x = Math.Floor(minX / m) * m; x < maxX; x += m)
@@ -959,8 +965,8 @@ void fragment() {
             var ours = structure == structureId || (structureId == "ash-house" && name.StartsWith("ash_") && (name.Contains("curtain") || name.Contains("jamb") || name.Contains("door_head")));
             if (!ours) continue;
             var hide = kind is "wall" or "roof" or "ceiling" or "door" or "door_panel" || (kind == "floor" && floors)
-                || name.Contains("curtain") || name.Contains("jamb") || name.Contains("door_head") || name.Contains("corner") || name.Contains("downspout");
-            if (!hide || !n3.Visible) continue;
+                || name.Contains("curtain") || name.Contains("jamb") || name.Contains("door_head") || name.Contains("_frame_") || name.Contains("corner") || name.Contains("downspout");
+            if (!hide) continue;
             changed.Add((n3, n3.Visible));
             n3.Visible = false;
         }
