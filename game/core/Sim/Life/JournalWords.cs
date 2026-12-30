@@ -184,7 +184,7 @@ public static partial class Journal
     {
         if (!Life.On(world) || world.Life == null) return;
         var title = Happenings.Named(world, item);
-        if (item.Kind != "birthday" && item.HostId is { } whose && Find(world, whose) is { } named && !title.StartsWith(Life.First(named) + "'s ", StringComparison.Ordinal) &&
+        if (item.Kind is not ("birthday" or "wedding") && item.HostId is { } whose && Find(world, whose) is { } named && !title.StartsWith(Life.First(named) + "'s ", StringComparison.Ordinal) &&
             !title.StartsWith(Life.First(named) + " and ", StringComparison.Ordinal)) title = $"{Life.First(named)}'s {title}";
         var home = Played(world)?.MemberIds ?? new List<string>();
         // The household's own first, then the order they came.
