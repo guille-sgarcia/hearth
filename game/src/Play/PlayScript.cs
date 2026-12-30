@@ -30,6 +30,7 @@ namespace Hearth.Play;
 /// see x,z[,yaw[,pitch[,distance]]]   set the camera (not input: to bring something on screen); see person ID; see follow
 /// given ...             set the world up (not input): see <see cref="Given"/>
 /// expect ...            wait for something to be so, up to 40 seconds: see <see cref="Holds"/>; "expect not ..." too
+/// inspect ID            open this person's live refusal drawer; inspect close to dismiss
 /// shot NAME.png         save the picture (in the folder HEARTH_SHOTS names, else with the saves)
 /// </code>
 /// </summary>
@@ -119,6 +120,12 @@ public partial class PlayScript : Node
         switch (verb)
         {
             case "click" or "hover": return await Click(kind, rest, verb == "click");
+            case "inspect":
+                if (kind == "close") { _hud.CloseCard(); return null; }
+                _hud.OpenCard(SocialOffers.PERSON_TARGET + kind);
+                var missing = await Until(() => Find("ActionCard/Refusals") == null ? "no refusals" : null, 4);
+                if (missing == null) _hud.card.ShowRefusals();
+                return missing;
             case "key": return await Press(kind);
             case "drag": return await Drag(kind == "right" ? MouseButton.Right : kind == "middle" ? MouseButton.Middle : MouseButton.Left, rest.Split(',').Select((n) => (float)Num(n)).ToArray());
             case "wheel":
