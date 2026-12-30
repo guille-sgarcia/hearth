@@ -376,6 +376,24 @@ public class SituationsTests
         return (cards, hours, own, own.Count((row) => row.Done == true), own.Count((row) => row.Done == false));
     }
 
+    /// <summary>Asked for with HEARTH_PACE=days:seed-seed (it is long): the pace of a played household, and crowded houses left alone for a week, in figures.</summary>
+    [Fact]
+    public void ThePaceInFigures()
+    {
+        if (Environment.GetEnvironmentVariable("HEARTH_PACE") is not { Length: > 0 } asked) return;
+        var parts = asked.Split(':', '-').Select(int.Parse).ToArray();
+        for (var seed = parts[1]; seed <= parts[2]; seed++)
+        {
+            var random = new Random(seed);
+            var ages = Enumerable.Range(0, random.Next(4, 9)).Select((i) => i == 0 ? random.Next(20, 60) : (double)random.Next(0, 75)).ToArray();
+            var house = NewGames.Begin(new NewGame(seed % 2 == 0 ? NewGames.CLASSIC : NewGames.FRESH, seed) { Own = WantTests.House(seed, random.Next(0, 80), null, ages) });
+            output.WriteLine($"HUNGER {seed} [{string.Join(",", ages)}] {WantTests.Live(house, 7)}");
+            var (cards, hours, past, met, missed) = Pace(NewGames.Begin(new NewGame(seed % 4 == 0 ? NewGames.CLASSIC : NewGames.FRESH, seed)), parts[0], seed);
+            var gaps = cards.Zip(cards.Skip(1), (a, b) => (b - a) / 1440).ToList();
+            output.WriteLine($"PACE {seed}: {hours.Count} cards in {parts[0]} days, {gaps.Average():0.0} apart, longest {gaps.Max():0.0}, {past.Count} on the lane of {past.Select((row) => row.Kind).Distinct().Count()} kinds, done {met}, not done {missed}, before nine {hours.Count((hour) => hour < 9)}");
+        }
+    }
+
     static double Longest(List<double> cards) => cards.Zip(cards.Skip(1), (a, b) => (b - a) / 1440).Max();
 
     [Theory]

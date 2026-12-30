@@ -1,0 +1,21 @@
+# Temporary: how often something comes up, and who goes hungry, on lanes nobody has looked at. Gone before swarm/story is merged.
+name: story-measure
+on:
+  push:
+    branches: [swarm/story]
+    paths: [".github/workflows/story-measure.yml"]
+permissions:
+  contents: read
+jobs:
+  pace:
+    strategy:
+      fail-fast: false
+      matrix: { seeds: [401-402, 403-404, 405-406, 407-408, 409-410, 411-412] }
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - env: { HEARTH_PACE: "84:${{ matrix.seeds }}" }
+        run: dotnet test game/tests --configuration Release --filter "FullyQualifiedName~ThePaceInFigures" --logger "console;verbosity=detailed" | grep -E "error|HUNGER|PACE|Passed|Failed"
