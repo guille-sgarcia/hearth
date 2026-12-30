@@ -7,6 +7,17 @@ namespace Hearth.Audio;
 public readonly record struct AmbienceMix(float Birds, float Crickets, float Wind, float Rain, float Room, float MusicDay, float MusicNight, float MuffleHz);
 
 /// <summary>
+/// Layered day-and-mood music mix (linear gains 0..1): morning, evening, and night each split into
+/// a harmonic bed and a sparse melody layer that breathes in and out, plus trouble and tenderness
+/// mood overlays that crossfade with what is happening on the lane.
+/// </summary>
+public readonly record struct MusicMix(
+    float MorningBed, float MorningMelody,
+    float EveningBed, float EveningMelody,
+    float NightBed, float NightMelody,
+    float Trouble, float Tenderness);
+
+/// <summary>
 /// The soundscape's rules, Godot-free so they are tested: birds at dawn and through the day, crickets
 /// at night, wind with the wind's strength, rain with the rain, a room's hush indoors where the outside
 /// is heard through the walls, and the music turning from its day tune to its night tune with the light.
@@ -104,6 +115,79 @@ public static class SoundRules
         float edge = 1 - Smooth(far * 0.7f, far, distance);
         return (own ? 0.9f : 0.6f) * fall * edge;
     }
+
+    /// <summary>Hard cap on simultaneous speaking/reacting voices so crowded rooms stay warm and legible.</summary>
+    public const int MaxSimultaneousVoices = 3;
+
+    /// <summary>
+    /// How loud a person's voice or vocal reaction is at <paramref name="distance"/> metres from the listener:
+    /// clear near the camera, tapering smoothly across the house/street, silent past <paramref name="far"/>.
+    /// </summary>
+    public static float VoiceGain(float distance, bool own = false, float far = 18f)
+    {
+        if (distance >= far) return 0;
+        float d = MathF.Max(0, distance);
+        float fall = 1f / (1f + MathF.Max(0, d - 2.2f) * 0.28f);
+        float edge = 1f - Smooth(far * 0.68f, far, d);
+        return Math.Clamp((own ? 1.0f : 0.88f) * fall * edge, 0f, 1f);
+    }
+
+    /// <summary>
+    /// How loud an activity sound (cooking, guitar, shower, knock, etc.) is at <paramref name="distance"/> metres.
+    /// </summary>
+    public static float ActivityGain(float distance, float far = 18f)
+    {
+        if (distance >= far) return 0;
+        float d = MathF.Max(0, distance);
+        float fall = 1f / (1f + MathF.Max(0, d - 1.8f) * 0.34f);
+        float edge = 1f - Smooth(far * 0.65f, far, d);
+        return Math.Clamp(fall * edge, 0f, 1f);
+    }
+
+    /// <summary>
+    /// Time-of-day and mood crossfade weights for the layered score:
+    /// Morning (5:00-17:30), Evening (15:30-22:30), Night (21:00-7:00), normalized so the three
+    /// base beds always sum to 1 across the 24-hour boundary, plus <paramref name="trouble"/> (0..1)
+    /// and <paramref name="tenderness"/> (0..1) overlays and a slow <paramref name="breathSeconds"/>
+    /// melodic rest cycle so the score feels sparse and never repetitive.
+    /// </summary>
+    public static MusicMix MusicLayers(float hour, float trouble, float tenderness, double breathSeconds = 0)
+    {
+        hour = ((hour % 24) + 24) % 24;
+        trouble = Math.Clamp(trouble, 0, 1);
+        tenderness = Math.Clamp(tenderness, 0, 1);
+
+        // Smooth partition of the 24-hour day into Morning, Evening, Night (always sums to 1).
+        float dawn = Smooth(5.0f, 7.0f, hour);          // 0 -> 1 between 5 and 7
+        float toEvening = Smooth(15.5f, 18.0f, hour);   // 0 -> 1 between 15:30 and 18:00
+        float toNight = Smooth(20.5f, 22.5f, hour);     // 0 -> 1 between 20:30 and 22:30
+
+        float morning = dawn * (1f - toEvening);
+        float evening = dawn * toEvening * (1f - toNight);
+        float night = Math.Clamp(1f - morning - evening, 0f, 1f);
+
+        // Trouble takes harmonic precedence over tenderness so contrasting mood layers don't clash.
+        float tender = tenderness * (1f - trouble * 0.85f);
+
+        // Slow multi-minute breathing on melody layers (never drops completely dead, gently swells & rests).
+        float breathM = 0.62f + 0.38f * MathF.Sin((float)(breathSeconds * 2 * Math.PI / 137.0) + 0.4f);
+        float breathE = 0.60f + 0.40f * MathF.Sin((float)(breathSeconds * 2 * Math.PI / 163.0) + 1.9f);
+        float breathN = 0.55f + 0.45f * MathF.Sin((float)(breathSeconds * 2 * Math.PI / 191.0) + 3.1f);
+
+        // When trouble rises, duck bright day/evening melodies so the dark layer speaks cleanly.
+        float moodDuck = 1f - 0.55f * trouble - 0.25f * tender;
+        float bedDuck = 1f - 0.28f * trouble - 0.15f * tender;
+
+        return new MusicMix(
+            MorningBed: Math.Clamp(morning * bedDuck, 0, 1),
+            MorningMelody: Math.Clamp(morning * breathM * moodDuck, 0, 1),
+            EveningBed: Math.Clamp(evening * bedDuck, 0, 1),
+            EveningMelody: Math.Clamp(evening * breathE * moodDuck, 0, 1),
+            NightBed: Math.Clamp(night * bedDuck, 0, 1),
+            NightMelody: Math.Clamp(night * breathN * moodDuck, 0, 1),
+            Trouble: Math.Clamp(trouble * 0.85f, 0, 1),
+            Tenderness: Math.Clamp(tender * 0.80f, 0, 1));
+    }
 }
 
 /// <summary>The player's volumes, 0..1 each, kept in <c>user://sound.json</c>. Quiet by default.</summary>
@@ -112,6 +196,8 @@ public sealed class SoundSettings
     public float Master { get; set; } = 0.8f;
     public float Music { get; set; } = 0.4f;
     public float Ambience { get; set; } = 0.6f;
+    public float Voice { get; set; } = 0.75f;
+    public float Activity { get; set; } = 0.65f;
     public float Effects { get; set; } = 0.7f;
     public float Interface { get; set; } = 0.5f;
 
@@ -119,7 +205,7 @@ public sealed class SoundSettings
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
-    /// <summary>Read settings; anything missing or out of range falls back to the default.</summary>
+    /// <summary>Read settings; anything missing or out of range falls back to the default (old saves load cleanly).</summary>
     public static SoundSettings FromJson(string? text)
     {
         var d = new SoundSettings();
@@ -131,6 +217,8 @@ public sealed class SoundSettings
             s.Master = Ok(s.Master, d.Master);
             s.Music = Ok(s.Music, d.Music);
             s.Ambience = Ok(s.Ambience, d.Ambience);
+            s.Voice = Ok(s.Voice, d.Voice);
+            s.Activity = Ok(s.Activity, d.Activity);
             s.Effects = Ok(s.Effects, d.Effects);
             s.Interface = Ok(s.Interface, d.Interface);
             return s;
