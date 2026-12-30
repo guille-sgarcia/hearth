@@ -116,6 +116,7 @@ static class Traces
         if (way.Struggle && Dice(world, plan, "cloth") > 0.2 + care * 0.45)
             Here(Clue("cloth", "means", 0.62, who.Id, who.Id, "deed", "A torn bit of cloth, caught on something", item.Place, item.X, item.Z, item.Story, At(item.X + 0.6, item.Z, item.Story)), $"It is from something of {name}'s", true);
         if (way.Struggle) Torn(world, plan, item, who, care);
+        if (way.Id == "stairs") Light(world, plan, item, who, care);
         if (way.Thing != null)
         {
             // Left behind in a hurry, or got rid of on the way.
@@ -182,6 +183,19 @@ static class Traces
         var coat = Clue("cloth", "means", 0.5, who.Id, who.Id, "deed", "A coat with a torn sleeve, pushed to the back of the wardrobe", who.HomeChunkId, who.X, who.Z, 0, $"{who.HomeChunkId}/ground");
         coat.CaseId = item.Id;
         Crime.Leave(world, coat);
+    }
+
+    /// <summary>A fall wants the dark: whoever has thought about it puts the lamp out first. It is truly out then, and a hand has been on it.</summary>
+    static void Light(World world, Plan plan, Case item, Agent who, double care)
+    {
+        if (care < 0.4) return;
+        var lamp = world.Objects.Where((obj) => obj.Kind == "lamp" && obj.ChunkId == item.Place && obj.Lit != false).OrderBy((obj) => Math.Abs(obj.X - item.X) + Math.Abs(obj.Z - item.Z) + Math.Abs((obj.Story ?? 0) - item.Story) * 9).ThenBy((obj) => obj.Id, StringComparer.Ordinal).FirstOrDefault();
+        if (lamp == null) return;
+        lamp.Lit = false;
+        if (Dice(world, plan, "lamp") < care * 0.55) return;
+        var clue = Clue("print", "means", 0.55, who.Id, who.Id, "deed", "The lamp was put out, and not by the one who lived here", item.Place, lamp.X, lamp.Z, lamp.Story ?? 0, Detecting.SpotFor(world, item, item.Place, lamp.UseX, lamp.UseZ, lamp.Story ?? 0));
+        (clue.CaseId, clue.Lab, clue.Reading) = (item.Id, true, $"The fingers on it are {Life.First(who)}'s");
+        Crime.Leave(world, clue);
     }
 
     /// <summary>In the days after it, somebody who truly stands before them in daylight sees what the night has done to their clothes.</summary>

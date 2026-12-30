@@ -185,14 +185,27 @@ public static class Detecting
                 said.Clues.Add(clue.Id);
                 lines.Add(clue.Text);
             }
-            if (topic == "about" && Elsewhere(item, me, about!) is { } place)
+            if (topic == "about" && item.Statements.FindLast((row) => row.Who == about && row.Claims != null)?.Claims is { } claim && claim != "cinder-street" && There(item, who, claim))
             {
-                if (open + Side(world, me, about) < 0.45) said.Kept = true;
-                else
+                var place = claim == me.HomeChunkId ? "at home" : At(claim);
+                var name = Family.NameOf(world, about);
+                if (There(item, about!, claim))
+                {
+                    said.Backs = about;
+                    lines.Add($"{name} was {place} with me then. I can swear to that");
+                }
+                else if (open + Side(world, me, about) >= 0.45)
                 {
                     said.Denies = about;
-                    lines.Add($"I was {(place == me.HomeChunkId ? "at home" : At(place))} then, and {Family.NameOf(world, about)} was not");
+                    lines.Add($"I was {place} then, and {name} was not");
                 }
+                // Those who love them may do more than keep quiet.
+                else if (Family.Fondness(world, me, about!) >= 80 && Life.Hash(world, item.Id + who, "cover" + about) < 0.4)
+                {
+                    (said.Backs, said.False) = (about, true);
+                    lines.Add($"{name} was {place} with me. All evening");
+                }
+                else said.Kept = true;
             }
             said.Text = lines.Count > 0 ? string.Join(". ", lines) : topic switch
             {
@@ -207,13 +220,8 @@ public static class Detecting
         return new(Crime.View(said), null);
     }
 
-    /// <summary>The place they say they were at, where this one truly was at that hour and they truly were not.</summary>
-    static string? Elsewhere(Case item, Agent me, string about)
-    {
-        bool There(string who, string place) => item.Stays.Exists((stay) => stay.Who == who && stay.Place == place && stay.From <= item.At && stay.Until >= item.At - 1);
-        var claim = item.Statements.FindLast((said) => said.Who == about && said.Claims != null)?.Claims;
-        return claim != null && claim != "cinder-street" && There(me.Id, claim) && !There(about, claim) ? claim : null;
-    }
+    /// <summary>TRUTH: they were at the place at that hour, by the lane's own record.</summary>
+    static bool There(Case item, string who, string place) => item.Stays.Exists((stay) => stay.Who == who && stay.Place == place && stay.From <= item.At && stay.Until >= item.At - 1);
 
     static bool On(Clue clue, string topic, string? about) => topic switch { "saw" => clue.Kind == "seen", "heard" => clue.Kind != "seen", _ => clue.Points == about };
 
@@ -289,16 +297,8 @@ public static class Detecting
         return list;
     }
 
-    /// <summary>Somebody else says they were in the same house or on the same premises then. (The two may be lying together.)</summary>
-    internal static bool Vouched(Case item, string who)
-    {
-        foreach (var mine in item.Statements)
-        {
-            if (mine.Who != who || mine.Claims == null || mine.Claims == item.Place || mine.Claims == "cinder-street") continue;
-            if (item.Statements.Exists((other) => other.Who != who && other.Claims == mine.Claims)) return true;
-        }
-        return false;
-    }
+    /// <summary>Somebody has said that they were with them then: asked about them, not merely named the same place. (It may be out of love.)</summary>
+    internal static bool Vouched(Case item, string who) => item.Statements.Exists((said) => said.Backs == who && said.Who != who);
 
     /// <summary>Put a name on the board. The reason why not, or null.</summary>
     public static string? Name(World world, string caseId, string who, string by)

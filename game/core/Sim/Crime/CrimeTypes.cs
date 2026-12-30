@@ -143,6 +143,8 @@ public sealed class Statement : JsObject
     public string? Claims { get; set; }
     /// <summary>Who, by this, was not where they say they were: this one was there, and they were not.</summary>
     public string? Denies { get; set; }
+    /// <summary>For whom this is an alibi: they say they were together then. (Somebody who loves them may say so when it is not so.)</summary>
+    public string? Backs { get; set; }
     /// <summary>The clues this brought out.</summary>
     public List<string> Clues { get; set; } = new();
     /// <summary>The officer had the feeling that there was more. Nerves look the same as a secret.</summary>
