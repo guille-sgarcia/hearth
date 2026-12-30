@@ -364,16 +364,19 @@ public static class BondLedger
             sources = pivotal;
         else if (sources.Length > 1)
         {
-            // Overlapping causes. Restore the smallest inputs while the replay
-            // still produces exactly the same rounded result as removing all.
-            var residual = total - sources.Sum(Force);
-            var baseline = Replay(residual);
-            var kept = new List<Memory>();
-            foreach (var source in sources.OrderBy(m => Math.Abs(Force(m))))
-                if (Replay(residual + Force(source)) == baseline) residual += Force(source);
-                else kept.Add(source);
-            if (kept.Count == 0) return;
-            sources = kept.ToArray();
+            // No single removal changes the rounded result. Remove the strongest
+            // inputs first and stop at the first change. Every smaller subset
+            // leaves at least as much same-sign force and cannot change it.
+            var left = total;
+            var ordered = sources.OrderByDescending(m => Math.Abs(Force(m))).ToArray();
+            var count = 0;
+            foreach (var source in ordered)
+            {
+                left -= Force(source);
+                count++;
+                if (Replay(left) != (row.Friendship, row.Trust, row.Resentment)) break;
+            }
+            sources = ordered[..count];
         }
         var remaining = total - sources.Sum(Force);
         var d = Math.Abs(remaining) < 0.75 ? 0 : Math.Clamp(remaining, -8, 8);

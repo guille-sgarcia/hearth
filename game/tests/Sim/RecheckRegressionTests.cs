@@ -117,8 +117,10 @@ public class RecheckRegressionTests
         Assert.Equal("nothing", bRec.ReasonKind);
     }
 
-    [Fact]
-    public void SaturatedGroupOmitsTheTinySlight()
+    [Theory]
+    [InlineData(0.1)]
+    [InlineData(1.0)]
+    public void SaturatedGroupOmitsTheSmallestSlight(double slant)
     {
         var w = ReactionTests.Calm(257);
         var a = P(w, "tess");
@@ -128,8 +130,8 @@ public class RecheckRegressionTests
         SocialModel.Feelings(w, b.Id, a.Id).Resentment = 0;
         var m1 = Life.Remember(w, a, "argument", "Huge fight 1", b.Id, -1.0, 100);      // Force = -8.0 (saturated alone)
         var m2 = Life.Remember(w, a, "caught_lie", "Huge lie 2", b.Id, -1.0, 100);       // Force = -8.0 (saturated alone)
-        var m3 = Life.Remember(w, a, "turned_away", "Tiny slight 3", b.Id, -0.1, 10);    // Force = -0.08 (0.5% of total, ZERO impact even if m1 or m2 removed!)
-        var total = -8.0 - 8.0 - 0.08;
+        var m3 = Life.Remember(w, a, "turned_away", "Tiny slight 3", b.Id, -slant, 10);
+        var total = -8.0 - 8.0 - slant * 0.8;
         BondLedger.Drift(w, a, b.Id, total, ("friendship", -8 * 0.7), ("trust", -8 * 0.8), ("resentment", 8));
         var rec = ReactionHistory.Record(w, a, b, "argue", -1)!;
 
