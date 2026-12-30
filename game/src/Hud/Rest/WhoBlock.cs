@@ -12,13 +12,13 @@ namespace Hearth.Hud.Rest;
 /// the name, the household's marks and the others' heads. Over it the causes of the mood, a tile each. The portrait opens the mood, a
 /// tile its cause, the marks the purse, a head plays that person.
 /// </summary>
-public sealed partial class WhoBlock : Control
+public sealed partial class WhoBlock : Control, Pane.IGround
 {
     /// <summary>The panel's size, and how far they and the tiles rise over it.</summary>
     const float Wide = 476, High = 172, Rise = 72;
     const int Tiles = 4;
 
-    readonly GlassPart panel = new(Glaze.Panel);
+    readonly GlassPart panel = new(Glaze.Panel) { Ground = true };
     readonly Portrait portrait = new() { Name = "Portrait" };
     readonly Label person = Kit.Words("", 27, 760);
     readonly PurseTag purse = new() { Name = "Purse", Tip = "The purse: costs and wishes" };
@@ -179,8 +179,10 @@ public sealed partial class MoodTile : KitButton
     public void Paint(HudCause? cause)
     {
         if (Visible != (cause != null)) Visible = cause != null;
-        if (cause == null || cause == Cause) { Cause = cause; return; }
+        // (How much it weighs changes by the minute and is not on the tile.)
+        var same = cause != null && Cause is { } had && had.Label == cause.Label && had.Memory == cause.Memory && had.Value < 0 == cause.Value < 0;
         Cause = cause;
+        if (cause == null || same) return;
         icon.Texture = HudIcons.Get(HudIcons.Cause(cause));
         Tip = $"{cause.Label}{(cause.Memory.Length > 0 ? " · press for why" : "")}";
         Again();

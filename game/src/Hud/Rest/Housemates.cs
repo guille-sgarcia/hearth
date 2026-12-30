@@ -22,9 +22,11 @@ public sealed partial class Housemates : Control
     readonly GameHud hud;
     readonly Dictionary<string, HeadRound> hoops = new();
     readonly Pill more = new("", Kit.Clear) { Name = "MoreHousemates", Tip = "Everyone in the household" };
+    readonly RoundButton phone = new("phone", 58, "Telephone") { Name = "TelephoneButton", Visible = false };
     List<string> order = new();
     string played = "";
     ulong pressed;
+    string refused = "";
 
     public Housemates(GameHud hud)
     {
@@ -33,13 +35,16 @@ public sealed partial class Housemates : Control
         MouseFilter = MouseFilterEnum.Ignore;
         AddChild(more);
         more.Visible = false;
+        AddChild(phone);
+        phone.Size = new Vector2(58, 58);
+        phone.Pressed += () => { if (hud.State is { Phone: { } line } s) hud.Post(new HudCommand.Use(s.AgentId, line.ObjectId, line.Offer)); };
         more.Pressed += () => hud.menus.TogglePeople(true);
     }
 
     public Housemates() : this(null!) { }
 
     /// <summary>The parts the keyboard goes through.</summary>
-    public IEnumerable<Control> Stops => order.Where(hoops.ContainsKey).Select((id) => (Control)hoops[id]).Append(more);
+    public IEnumerable<Control> Stops => order.Where(hoops.ContainsKey).Select((id) => (Control)hoops[id]).Append(more).Append(phone);
 
     public void Paint(HudState s)
     {
@@ -87,7 +92,17 @@ public sealed partial class Housemates : Control
             more.Size = more.GetCombinedMinimumSize();
             wide = more.Position.X + more.Size.X;
         }
-        var size = new Vector2(Math.Max(0, wide), order.Count > 0 ? High : 0);
+        // The telephone of the house ends the row.
+        if (phone.Visible != (s.Phone != null)) phone.Visible = s.Phone != null;
+        if (s.Phone is { } line)
+        {
+            var at = new Vector2(wide > 0 ? wide + Apart : 0, 3);
+            if (phone.Position != at) phone.Position = at;
+            wide = at.X + 58;
+            if (line.Refusal != refused) phone.Refuse((refused = line.Refusal).Length > 0 ? refused : null);
+            if (refused.Length == 0 && phone.Tip != "Telephone · press for a chat") phone.Tip = "Telephone · press for a chat";
+        }
+        var size = new Vector2(Math.Max(0, wide), order.Count > 0 || s.Phone != null ? High : 0);
         if (size != Size) Size = size;
     }
 

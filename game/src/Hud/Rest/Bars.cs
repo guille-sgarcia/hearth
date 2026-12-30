@@ -10,11 +10,11 @@ using SimTime = Hearth.Core.Sim.Time;
 namespace Hearth.Hud.Rest;
 
 /// <summary>Bottom centre: pause, play, fast, skip; under them the weather, the day and the hour, which open the week. Held, it says so in words over it.</summary>
-public sealed partial class DayClock : Control
+public sealed partial class DayClock : Control, Pane.IGround
 {
     const float Wide = 400, High = 132;
     readonly GameHud hud;
-    readonly GlassPart panel = new(Glaze.Panel with { Radius = 38 });
+    readonly GlassPart panel = new(Glaze.Panel with { Radius = 38 }) { Ground = true };
     readonly RoundButton[] paces = new RoundButton[4];
     readonly Pill clock = new("", Kit.Clear, 25, 720, figures: true) { Name = "Clock", High = 46, Bare = true, Pad = 14, IconSize = 26 };
     readonly Pill held = new("Paused", Kit.Green, 21, 720) { Name = "PausedSign", Icon = "pause", High = 42 };

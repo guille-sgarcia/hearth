@@ -35,7 +35,7 @@ given at jonah 9.6,5.0
 see 10.1,5.2,0.6,0.7,5
 wait 90
 shot edge-4-home.png
-click hud People
+click hud PeopleButton
 wait 120
 shot edge-5-people.png
 key Escape

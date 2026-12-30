@@ -85,6 +85,8 @@ public abstract partial class KitButton : TextureButton
         Face.QueueRedraw();
     }
 
+    public override void _Pressed() => Kit.Pressed(this);
+
     public override void _EnterTree() => Nav.Changed += Ringed;
     public override void _ExitTree() => Nav.Changed -= Ringed;
     void Ringed() { if (HasFocus()) QueueRedraw(); }
@@ -191,6 +193,9 @@ public sealed partial class GlassPart : Control
     }
 
     public GlassPart() : this(Glaze.Panel) { }
+
+    /// <summary>It is what the rest of its part lies on (<see cref="Pane.IGround"/>), not a piece that lies there.</summary>
+    public bool Ground { get; init; }
 
     public Glaze Glaze
     {

@@ -37,11 +37,12 @@ click hud Goals/Close
 expect not open Goals
 
 # Every step, from the line over the portrait.
-click hud GuideLine
 expect open GuideSteps
 shot script-2b-steps.png
 click hud GuideLine
 expect not open GuideSteps
+click hud GuideLine
+expect open GuideSteps
 
 # Something from a piece's own card.
 given still mira
@@ -67,14 +68,13 @@ click hud ActionCard/Small talk
 expect guide talk
 
 # Homes and plots on the lane.
-click hud More
-click hud Homes
+click hud HomesButton
 click hud HomesMenu/MoveHouse
 expect guide homes
 key Escape
 
 # Build mode, there and back.
-click hud Build
+click hud BuildButton
 expect build on
 expect not open Guide
 key B
