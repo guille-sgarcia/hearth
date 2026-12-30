@@ -277,6 +277,9 @@ public static partial class Life
             if (def.Kin != null && !SocialModel.IsKin(world, agent.Id, other.Id)) world.Society.Kin.Add(new KinLink { A = agent.Id, B = other.Id, Kind = def.Kin });
             var mine = SocialModel.Feelings(world, agent.Id, other.Id);
             var theirs = SocialModel.Feelings(world, other.Id, agent.Id);
+            var oldMine = (DirectedFeelings)mine.ShallowCopy();
+            var oldTheirs = (DirectedFeelings)theirs.ShallowCopy();
+            var affinity = Relationships.AffinityBetween(world, agent.Id, other.Id);
             SetAxes(mine, def.Mine);
             SetAxes(theirs, def.Theirs ?? def.Mine);
             Relationships.ShiftAffinity(world, agent.Id, other.Id, def.Affinity - Relationships.AffinityBetween(world, agent.Id, other.Id));
@@ -297,9 +300,10 @@ public static partial class Life
             }
             if (def.MemoryKind != null && def.MemoryText != null)
             {
-                Seeded(world, agent, def.MemoryKind, string.Format(def.MemoryText, StoryName(world, other.Id)), other.Id, def.Slant, def.Weight, 14);
+                var memory = Seeded(world, agent, def.MemoryKind, string.Format(def.MemoryText, StoryName(world, other.Id)), other.Id, def.Slant, def.Weight, 14);
+                BondLedger.Seed(world, mine, oldMine, memory, def.Affinity - affinity);
                 // The other side remembers it too, unless it is a secret.
-                if (def.Theirs == null) Seeded(world, other, def.MemoryKind, string.Format(def.MemoryText, StoryName(world, agent.Id)), agent.Id, def.Slant, def.Weight * 0.85, 14);
+                if (def.Theirs == null) BondLedger.Seed(world, theirs, oldTheirs, Seeded(world, other, def.MemoryKind, string.Format(def.MemoryText, StoryName(world, agent.Id)), agent.Id, def.Slant, def.Weight * 0.85, 14), 0);
             }
         }
 
@@ -333,9 +337,9 @@ public static partial class Life
     }
 
     /// <summary>Keep a seeded memory, dated <paramref name="daysAgo"/> back; the same line twice is kept once.</summary>
-    static void Seeded(World world, Agent agent, string kind, string text, string? about, double slant, double weight, double daysAgo)
+    static Memory? Seeded(World world, Agent agent, string kind, string text, string? about, double slant, double weight, double daysAgo)
     {
-        if (agent.Memory.Any((m) => m.Kind == kind && m.Text == text && m.About == about)) return;
+        if (agent.Memory.Any((m) => m.Kind == kind && m.Text == text && m.About == about)) return null;
         var state = world.Life;
         string? id = null;
         if (state != null)
@@ -344,7 +348,7 @@ public static partial class Life
             state.NextId += 1;
         }
         var at = Math.Max(0, Now(world) - daysAgo * 1440);
-        Memories.Keep(agent, new Memory
+        var seeded = new Memory
         {
             Day = Math.Floor(at / 1440),
             Minute = at - Math.Floor(at / 1440) * 1440,
@@ -357,7 +361,9 @@ public static partial class Life
             Kind = kind,
             About = about,
             Fade = STORY_FADE,
-        });
+        };
+        Memories.Keep(agent, seeded);
+        return seeded;
     }
 
     // ---- suggestions

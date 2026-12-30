@@ -517,6 +517,7 @@ public sealed class World : JsObject
     public double? ShopBank { get; set; }
     /// <summary>Bond stages, promises, house tidiness and the lane's story log (core/Sim/Life). Missing on old saves.</summary>
     public LifeState? Life { get; set; }
+    internal DirectedFeelings? PreviewFeelings;
     internal bool PreviewingOffer;
     internal SocialMenu? PreviewMenu;
     /// <summary>
@@ -544,6 +545,7 @@ public readonly record struct DoorKnock(string AgentId, double X, double Z, doub
 
 public sealed class DirectedFeelings : JsObject
 {
+    public List<BondChange>? Contributions { get; set; }
     public string From { get; set; } = "";
     public string To { get; set; } = "";
     public double Friendship { get; set; }
@@ -625,6 +627,7 @@ public sealed class Point2 : JsObject
 
 public sealed class Conversation : JsObject
 {
+    public List<BondChange>? PendingFeelings { get; set; }
     public string Id { get; set; } = "";
     public List<string> MemberIds { get; set; } = new();
     public Point2 Center { get; set; } = new();
