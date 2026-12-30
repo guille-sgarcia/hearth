@@ -45,7 +45,7 @@ def legacy_names(base=None):
 def section(data,doc,offset,index):
     a = doc['accessors'][index]
     v = doc['bufferViews'][a['bufferView']]
-    fmt = '<'+{'VEC3':'3','VEC4':'4','SCALAR':'1'}[a['type']]+{
+    fmt = '<'+{'VEC2':'2','VEC3':'3','VEC4':'4','SCALAR':'1'}[a['type']]+{
         5126:'f',5125:'I',5123:'H',5121:'B',5120:'b',5122:'h'}[a['componentType']]
     at = offset+v.get('byteOffset',0)+a.get('byteOffset',0)
     step = v.get('byteStride',struct.calcsize(fmt))
@@ -60,6 +60,26 @@ def sub(a,b):
 
 def length(v):
     return math.sqrt(sum(x*x for x in v))
+
+
+def mesh_budget(doc, contract, materials):
+    """Count placements, including instances sharing the same glTF mesh."""
+    nodes = doc['nodes']
+    moving = contract.get('moving_parts', [])
+    require(isinstance(moving, list) and all(isinstance(n, str) and n.strip() for n in moving),
+            'moving_parts must list named pivots')
+    require(len(moving) == len(set(moving)), 'duplicate moving part')
+    def has_mesh(i):
+        return 'mesh' in nodes[i] or any(has_mesh(c) for c in nodes[i].get('children', []))
+    pivots = {c['target']['node'] for a in doc.get('animations', []) for c in a['channels']
+              if 'node' in c['target'] and has_mesh(c['target']['node'])}
+    for name in moving:
+        ids = [i for i,n in enumerate(nodes) if n.get('name') == name]
+        require(len(ids) == 1 and has_mesh(ids[0]), f'unknown or ambiguous moving part {name}')
+        pivots.add(ids[0])
+    instances = sum('mesh' in n for n in nodes)
+    require(instances <= materials + len(pivots),
+            f'{instances} mesh nodes exceed {materials} materials + {len(pivots)} moving parts')
 
 
 def inspect(path, contract):
@@ -128,6 +148,7 @@ def inspect(path, contract):
                 if mat.get('alphaMode','OPAQUE')=='OPAQUE' and abs(normal[1])>1e-9:
                     faces.append((a,b,c,normal[1]))
     for i in doc['scenes'][doc.get('scene',0)]['nodes']: visit(i,(0,0,0))
+    mesh_budget(doc, contract, len(used))
     review(low<=count<=high, f'{count} non-degenerate triangles, expected {low}–{high}')
     review(corners and softened/corners>=bevel, 'too few softened corners, check bevels and normals')
     review(len(colors)>1 or doc.get('textures'),'single flat colour')
