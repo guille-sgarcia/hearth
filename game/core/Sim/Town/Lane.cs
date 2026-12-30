@@ -10,7 +10,15 @@ namespace Hearth.Core.Sim;
 /// </summary>
 public static partial class Worlds
 {
-    /// <summary>createWorld(seed) as the game plays it: the town's rhythm on and every house furnished. Deterministic per seed.</summary>
+    /// <summary>Start a new game. Saves already contain their own layouts.</summary>
+    public static World CreateFurnishedLane(double seed = 1)
+    {
+        var world = CreateLane(seed);
+        LaneInteriors.Arrange(world);
+        return world;
+    }
+
+    /// <summary>The original lane before fitting out the houses, also used to replay older scenarios.</summary>
     public static World CreateLane(double seed = 1)
     {
         var world = CreateWorld(seed);

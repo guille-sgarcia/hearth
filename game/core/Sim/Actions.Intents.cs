@@ -136,6 +136,9 @@ public static partial class Actions
         var verb = intent.Type == "eat" ? "eat" : intent.Type == "sleep" ? "sleep" : intent.Type == "work" ? "work" : "sit";
         var offers = ObjectActions.OffersFor(obj).Where(offer => offer.Light == null).ToList();
         var chosen = offers.FirstOrDefault(item => item.Id == intent.OfferId) ?? LiveOffers.Find(world, agent, obj, intent.OfferId) ?? offers.FirstOrDefault(item => item.Verb == verb) ?? offers.FirstOrDefault();
+        var station = Kitchen.Station(world, agent, obj, chosen);
+        if (station != obj && ObjectActions.ReservedBy(world, station.Id, agent.Id)) return;
+        obj = station;
         var next = chosen != null
             ? new Followup { Type = "use", ObjectId = obj.Id, Verb = chosen.Verb, Clip = chosen.Clip, Hold = Disposition.Stay(world, agent, chosen), UntilRested = chosen.UntilRested, Label = chosen.Label }
             : new Followup { Type = "use", ObjectId = obj.Id, Verb = verb, Clip = ObjectActions.ClipFor(verb) };

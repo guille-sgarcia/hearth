@@ -770,11 +770,14 @@ public static class BuildLife
         if (model.AdoptedStructureId is not { } lot || HomePlots.Find(lot) != null ||
             Layout.StructureById(lot) == null || model.Foundation?.Height > 0) return (false, false);
         var original = AdoptStructure(Sample.CreateHousehold("lane", lot), lot, ashBath, model.AdoptedWindows == true);
-        var sameShape = model.Walls.Select(w => (w.Id, w.A, w.B, w.Height, w.Thickness, w.Story ?? 0))
+        // Freestanding interior partitions are drawn over the original shell.
+        // Keep its window frames and roof until the shell itself changes.
+        var shell = model.Walls.Where(w => !w.Id.StartsWith("interior-", StringComparison.Ordinal)).ToArray();
+        var sameShape = shell.Select(w => (w.Id, w.A, w.B, w.Height, w.Thickness, w.Story ?? 0))
             .SequenceEqual(original.Walls.Select(w => (w.Id, w.A, w.B, w.Height, w.Thickness, w.Story ?? 0)));
-        var walls = sameShape && model.Walls.Select(w => w.Exterior)
+        var walls = sameShape && shell.Select(w => w.Exterior)
             .SequenceEqual(original.Walls.Select(w => w.Exterior)) &&
-            model.Openings.Select(o => (o.Id, o.WallId, o.Along, o.Width, o.Height, o.Kind, o.Style, o.Sill))
+            model.Openings.Where(o => !o.WallId.StartsWith("interior-", StringComparison.Ordinal)).Select(o => (o.Id, o.WallId, o.Along, o.Width, o.Height, o.Kind, o.Style, o.Sill))
             .SequenceEqual(original.Openings.Select(o => (o.Id, o.WallId, o.Along, o.Width, o.Height, o.Kind, o.Style, o.Sill)));
         var roof = sameShape && model.Roofs.Select(r => (r.A, r.B, r.Depth, r.Eave, r.Rise, r.Covering, r.Color, r.Form, r.Chimney, r.Dormer, r.Story ?? 0))
             .SequenceEqual(original.Roofs.Select(r => (r.A, r.B, r.Depth, r.Eave, r.Rise, r.Covering, r.Color, r.Form, r.Chimney, r.Dormer, r.Story ?? 0)));

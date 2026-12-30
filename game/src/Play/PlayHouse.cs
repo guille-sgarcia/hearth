@@ -182,7 +182,7 @@ public partial class PlayHouse : Node3D
             if (walls)
             {
                 foreach (var wall in model.Walls)
-                    if ((wall.Story ?? 0) == 0 && wall.Id != AshBath.WALL_ID) original.Add(wall.Id);
+                    if ((wall.Story ?? 0) == 0 && wall.Id != AshBath.WALL_ID && !wall.Id.StartsWith("interior-", StringComparison.Ordinal)) original.Add(wall.Id);
                 PaintOriginal(model, original);
                 foreach (var opening in model.Openings)
                     if (original.Contains(opening.WallId)) original.Add(opening.Id);

@@ -63,6 +63,8 @@ public static class LiveOffers
         new("larder", new("cook-meal", COOK_MEAL, "work", "cook", 12), Always),
         new("larder", new("cook-family", COOK_FAMILY, "work", "cook", 16), Family),
         new("larder", new("cook-angry", COOK_ANGRY, "work", "cook", 6), Angry),
+        new("counter", new("wash-dishes", "Wash the dishes", "work", "rinse", 5),
+            (w, a, o) => a.Carried?.Kind == "dish" && o.ChunkId == a.HomeChunkId && w.Buildings.ContainsKey(o.ChunkId)),
         new("counter", new("cook-meal", COOK_MEAL, "work", "cook", 12), Always),
         new("counter", new("cook-family", COOK_FAMILY, "work", "cook", 16), Family),
         new("counter", new("cook-angry", COOK_ANGRY, "work", "cook", 6), Angry),
