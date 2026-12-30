@@ -14,12 +14,6 @@ public partial class Bench
     static readonly Stop[] LooksStops =
     [
         new("threshold", new(10.34f,1.48f,3.02f), 3.05f, 0.21f, 3.75f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
-        new("jamb", new(10.0f,1.37f,3.73f), 0.24f, 0.42f, 3.43f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
-        new("drapes", new(13.85f,1.26f,4.74f), -0.74f, 0.62f, 5.3f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
-        new("bedwall", new(13.18f,1.15f,4.11f), 0.23f, 0.52f, 4.5f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
-        new("deskcheck", new(14.84f,1.17f,5.89f), -1.69f, 0.55f, 4.9f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
-        new("countercheck", new(6.77f,1.14f,7.53f), 2.94f, 0.49f, 4.2f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
-        new("wholecheck", new(10f,1.21f,7.6f), 0.31f, 0.86f, 12.4f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
         new("streetdoor", new(10.32f,1.5f,2.5f), 3.05f, 0.23f, 6.0f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
         new("twelve", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve standing, 50 degrees down"),
         new("day-talk", new(22, 1.15f, -6), 0.32f, 0.16f, 2.9f, 12, WeatherKind.Clear, Cast.Wardrobe, "noon"),
