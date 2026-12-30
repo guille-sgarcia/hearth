@@ -1,7 +1,7 @@
 """Regenerate the four Hearth trials with python3 -B art/fittings/build.py."""
 from math import cos, sin, tau
 from random import Random
-from kit import Piece, unit
+from kit import Piece, cross, unit
 
 STEEL = 'bdcace'
 INK = '293841'
@@ -20,7 +20,7 @@ def washer():
     glass = p.material('Porthole',.11,.22,.32)
     fabric = p.material('Laundry',.89,relief='linen')
     b(shell,'d9e2df',0,.463,-.024,.632,.816,.571,.023)
-    b(seal,INK,0,.875,-.014,.618,.01,.573)
+    b(seal,INK,0,.875,-.014,.618,.014,.573)
     b(shell,WHITE,0,.905,-.016,.64,.05,.594,.012)
     for x in [-.249,.249]:
         for z in [-.225,.22]:
@@ -95,7 +95,11 @@ def shower():
         b(china,WHITE,.473*sign,.085,0,.054,.092,.91,.012)
         b(china,WHITE,0,.085,.433*sign,.944,.092,.054,.012)
         for i in range(9):
-            b(china,'e2eae4',sign*.247,.079,.075*(i-4),.31,.013,.016,.005)
+            z = .075*(i-4)
+            for n in range(3):
+                x = .137+.104*n
+                top = .065+.026*(max(x/.46,abs(z)/.42)-.07)/.93
+                b(china,'e2eae4',sign*x,top,z,.092,.008,.016)
     c(rubber,INK,0,.065,0,.048,.004,24,True)
     c(metal,STEEL,0,.069,0,.041,.004,24,True)
     for i in range(8):
@@ -115,19 +119,19 @@ def shower():
         for y in [.57,1.44]:
             b(panel,'a9cfc7',s*.456,y,0,.012,.025,.79)
     # Sliding handset, hose, thermostatic mixer and wall brackets.
-    c(metal,STEEL,0,.993,-.334,.014,.882,16,True)
+    c(metal,STEEL,0,.993,-.334,.014,.926,16,True)
     for y in [.996,1.79]:
         c(metal,STEEL,0,y,-.395,.032,.077)
     b(metal,STEEL,0,.947,-.32,.342,.059,.083,.018)
     for s in [-1,1]:
         c(metal,STEEL,s*.129,.947,-.322,.034,.076)
         c(panel,'bd6551' if s>0 else '407799',s*.129,.947,-.245,.021,.004)
-    p.tube(metal,STEEL,[(.09,.924,-.316),(.12,.52,-.284),(.104,.444,-.264),(.064,.41,-.256),(-.04,.41,-.256),(-.089,.46,-.256),(-.099,.61,-.255),(-.034,1.58,-.252),(0,1.79,-.222),(0,1.824,-.146)],.011)
-    c(metal,STEEL,0,1.798,-.15,.098,.042,32,True)
-    c(rubber,INK,0,1.794,-.15,.088,.007,28,True)
+    p.tube(metal,STEEL,[(.09,.924,-.316),(.12,.52,-.284),(.104,.444,-.264),(.064,.41,-.256),(-.04,.41,-.256),(-.089,.46,-.256),(-.099,.61,-.255),(-.034,1.58,-.252),(0,1.862,-.30),(0,1.987,-.30),(0,2.042,-.253),(0,2.042,-.146)],.011)
+    c(metal,STEEL,0,2.014,-.15,.098,.042,32,True)
+    c(rubber,INK,0,2.01,-.15,.088,.007,28,True)
     for j in range(16):
         a = tau*j/16
-        c(china,WHITE,.064*cos(a),1.79,-.15+.064*sin(a),.004,.006,6,True)
+        c(china,WHITE,.064*cos(a),2.006,-.15+.064*sin(a),.004,.006,6,True)
     b(metal,STEEL,.294,1.177,-.309,.253,.021,.158,.008)
     for i,col in enumerate(['cc8546','f5eee0','417b78']):
         x = .214+.077*i
@@ -135,6 +139,7 @@ def shower():
         c(panel,col,x,1.188,-.304,.032,h,12,True)
         c(rubber,INK,x,1.188+h,-.304,.02,.025,12,True)
         b(china,WHITE,x,1.188+h*.51,-.272,.037,.05,.004)
+    c(metal,STEEL,0,1.86,-.354,.027,.085)
     for y in [.38,1.67]:
         c(metal,STEEL,-.431,y,.428,.021,.115,16,True)
     p.hinge('ShowerDoor',(-.431,.14,.428))
@@ -146,8 +151,8 @@ def shower():
     for i in range(5):
         b(frost,'e0eee9',0,.823+i*.092,.429,.808,.059,.002)
     for y in [.81,1.19]:
-        c(metal,STEEL,.344,y,.412,.022,.051)
-    c(metal,STEEL,.344,.798,.461,.016,.408,14,True)
+        c(metal,STEEL,.344,y,.404,.022,.04)
+    c(metal,STEEL,.344,.798,.444,.016,.408,14,True)
     p.save('src/building/assets/shower.glb',{'hearth_kind':'prop'})
 
 
@@ -159,6 +164,7 @@ def bookcase():
     metal = p.material('Brass',.29,.69)
     # Recesses and the projecting shadow lines of the cornice.
     b(oak,DARK,0,.883,-.162,.839,1.57,.036)
+    b(oak,DARK,0,.272,0,.765,.291,.266)
     for y,w,h,d,col in [(.064,.9,.066,.336,DARK),(.116,.9,.04,.35,WALNUT),
                         (.433,.873,.043,.338,WALNUT),(1.62,.87,.048,.31,DARK),
                         (1.657,.896,.033,.334,'b07247'),(1.696,.92,.048,.36,WALNUT)]:
@@ -264,7 +270,6 @@ def bed():
         channel = (.5+.5*cos(10*tau*a))**4
         y = .765+folds-.017*channel-.135*side**2-.075*foot**2
         return (x*(1-.032*side**3)+folds*side,y,z-.027*foot**3)
-    from kit import cross
     def sample(i,j):
         a,t = i/30-1,j/40
         def delta(u,v):

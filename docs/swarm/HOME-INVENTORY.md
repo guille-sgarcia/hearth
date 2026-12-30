@@ -1,6 +1,10 @@
 # Seven lane homes
 
-Fresh layout including comforts and loft. Counts are instances, not time on screen. Lane rows count named assemblies or loose parts of cinder-lane.glb, grouped by cost. For example each wall glass is one window pane. Kit comes from src/building/assets, props from public/models/props. Costs precede batching and LOD. Catalog alternatives are candidates for inspection, with no placement implied.
+Fresh layout including comforts and loft. One optional bath door is included. Each of seven households can add a cot and the spare beds use bedroom/single-bed (up to two at Ash and three per neighbour). Counts are instances, not time on screen. Lane rows count named assemblies or loose parts of cinder-lane.glb, grouped by cost. For example each wall glass is one window pane. Kit comes from src/building/assets, props from public/models/props. Costs precede batching and LOD. Catalog alternatives are candidates for inspection, with no placement implied.
+
+**Urgent** — kit/tub has visible gaps around its inner basin. Of 81 vertical probe rays on a 9 × 9 grid inside the central 80% of the envelope, 28 went through, including two complete rows. The original shower missed 49 and the new tray misses zero. The sink and toilet miss only at rounded corners. Table, counter, desk, yard bench, grill, washer, dryer, bookcase, fridge and sofa have continuous overhead coverage on this test. This check cannot establish attachment or see every missing side. The original loose dining chair without legs and submerged plant are already replaced in LaneFurniture.Sort.
+
+The six beds in the lane and its six cupboards deserve attention first by frequency. The graded home furniture is available separately. Inspect bed-good, sofa-good and fridge-good before remodelling, keeping their different sizes and use points in mind. The living bookshelf is already used in three houses. The study bookshelf is over budget. No separate laundry washer was found.
 
 Source | Triangles | Materials | Count | Locations
 ---|---:|---:|---:|---
@@ -57,11 +61,14 @@ lane/wall_s_trim | 816 | 1 | 4 | maple, willow, moss, orchard
 lane/wall_w_solid | 84 | 1 | 4 | maple, willow, moss, orchard
 props/bathroom/pedestal-sink | 2624 | 3 | 4 | cedar, willow, moss, orchard
 props/bedroom/desk | 2740 | 7 | 4 | birch, willow, moss, orchard
+props/bedroom/desk-chair | 2560 | 2 | 4 | birch, willow, moss, orchard
+props/home/stair-rail | 1852 | 2 | 4 | ash × 4
 props/living/armchair | 3188 | 4 | 4 | maple, cedar, moss, orchard
-kit/bookcase | 288 | 17 | 3 | ash × 3
+kit/bookcase | 6684 | 3 | 3 | ash × 3
 kit/television | 4546 | 4 | 3 | ash, maple, moss
 lane/ridge | 12 | 1 | 3 | ash, maple, moss
 lane/step | 12 | 1 | 3 | ash, birch, cedar
+props/home/stair-post | 570 | 1 | 3 | ash × 3
 props/living/bookshelf | 2744 | 13 | 3 | birch, willow, orchard
 lane/curtain_e | 72 | 1 | 2 | ash × 2
 lane/curtain_e_rod | 36 | 1 | 2 | ash × 2
@@ -94,16 +101,16 @@ props/bathroom/basin-vanity | 3480 | 7 | 2 | maple, birch
 props/bedroom/single-bed | 6360 | 3 | 2 | cedar, birch
 kit/bath-sink | 812 | 2 | 1 | ash
 kit/counter | 516 | 3 | 1 | ash
-kit/door | 260 | 3 | — | ash (bath)
+kit/door | 260 | 3 | 1 | ash
 kit/dryer | 436 | 5 | 1 | ash
 kit/grill | 108 | 1 | 1 | ash
 kit/phone | 60 | 2 | 1 | ash
-kit/shower | 364 | 4 | 1 | ash
+kit/shower | 6700 | 5 | 1 | ash
 kit/sofa | 544 | 3 | 1 | ash
 kit/table | 956 | 2 | 1 | ash
 kit/toilet | 508 | 2 | 1 | ash
 kit/tub | 448 | 3 | 1 | ash
-kit/washer | 436 | 5 | 1 | ash
+kit/washer | 6872 | 5 | 1 | ash
 kit/yard-bench | 108 | 1 | 1 | ash
 lane/bench | 392 | 2 | 1 | cedar
 lane/chimney | 12 | 1 | 1 | ash
@@ -139,16 +146,17 @@ lane/wall_n_inside | 84 | 1 | 1 | ash
 lane/wall_n_solid | 1824 | 1 | 1 | ash
 lane/wall_n_trim | 816 | 1 | 1 | ash
 lane/wall_w_solid | 1680 | 1 | 1 | ash
+props/bathroom/shower-stall | 1736 | 5 | — | catalog only
+props/bathroom/soaking-tub | 2254 | 3 | — | catalog only
 props/bedroom/bookcase | 3480 | 11 | — | catalog only
-props/bedroom/double-bed | 16092 | 8 | — | catalog only
+props/bedroom/cot | 3844 | 9 | — | catalog only
+props/bedroom/double-bed | 11100 | 4 | — | catalog only
 props/dining/dining-chair | 2816 | 2 | 1 | ash
 props/home/bath-good | 3570 | 7 | — | catalog only
 props/home/bed-good | 3530 | 5 | — | catalog only
 props/home/desk-good | 2566 | 7 | — | catalog only
 props/home/fridge-good | 2466 | 7 | — | catalog only
 props/home/sofa-good | 3570 | 5 | — | catalog only
-props/home/stair-post | 570 | 1 | — | ash (per module)
-props/home/stair-rail | 1852 | 2 | — | ash (per module)
 props/kitchen/dishwasher | 1416 | 3 | — | catalog only
 props/living/plant | 5304 | 5 | 1 | ash
 props/study/bookshelf | 28580 | 21 | — | catalog only
