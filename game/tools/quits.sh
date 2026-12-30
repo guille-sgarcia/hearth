@@ -4,11 +4,13 @@
 # button, soon after the start, while plants and people are still being made. Fails on any exit code but 0, on a step that failed, and when
 # the next start would say that the game stopped without closing. QUITS_FLAGS: more flags for the game.
 # QUITS_LIMIT: seconds one may take. QUITS_DRAW: how it draws, instead of --headless. Only a real renderer says anything about a player's game: the one headless runs have keeps its
-# lists of meshes without a lock (the real ones lock theirs), and falls over now and then as it closes because figures are made on several threads.
+# lists of meshes without a lock (the real ones lock theirs), and falls over now and then as it closes because figures are made on several threads. It also hands one mesh's number out twice now and then
+# ("Initializing already initialized RID", then "Parameter "m" is null" in servers/rendering/dummy): said at the end, and a failure only with a real renderer.
 set -uo pipefail
 times="${1:?how often}"; shift
 logs="$(mktemp -d)"
-bad=0
+bad=0; odd=0
+broken='already initialized RID|uninitialized RID|wrong RID|Parameter "(m|mesh)" is null'
 kept() { for at in "$HOME/Library/Application Support" "${XDG_DATA_HOME:-$HOME/.local/share}" "${APPDATA:-}"; do
   [ -z "$at" ] || [ ! -d "$at" ] || find "$at" -name 'running*.txt' -path '*earth*' 2> /dev/null; done; }
 for n in $(seq "$times"); do
@@ -22,13 +24,15 @@ for n in $(seq "$times"); do
   wait "$pid" 2> /dev/null || code=$?
   kill "$guard" 2> /dev/null; wait "$guard" 2> /dev/null
   marks="$(kept)"
-  if [ "$code" != 0 ] || [ -n "$marks" ] || grep -q '^FAIL' "$logs/$n"; then
+  mesh=""; if grep -qaE "$broken" "$logs/$n"; then odd=$((odd + 1)); [ -z "${QUITS_DRAW:-}" ] || mesh=yes; fi
+  if [ "$code" != 0 ] || [ -n "$marks" ] || [ -n "$mesh" ] || grep -q '^FAIL' "$logs/$n"; then
     bad=$((bad + 1))
     echo "$n (${how[0]}, $wait frames): exit $code after $((SECONDS - began)) s${marks:+, left $marks}"
     grep -nE '^FAIL|Fatal|Exception|^ +at |handle_crash|Thread object|Way out' "$logs/$n" | head -40
+    [ -z "$mesh" ] || grep -aE -m3 -A12 "$broken" "$logs/$n" | cut -c1-200
     grep -a -m1 -B8 'Fatal error' "$logs/$n" | cut -c1-120
     [ -z "$marks" ] || printf '%s\n' "$marks" | while IFS= read -r one; do rm -f "$one"; done
   fi
 done
-echo "Ended badly: $bad of $times"
+echo "Ended badly: $bad of $times (mesh errors in $odd, logs in $logs)"
 [ "$bad" = 0 ]

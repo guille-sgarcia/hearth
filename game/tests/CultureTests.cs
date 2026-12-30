@@ -46,6 +46,16 @@ public sealed class CultureTests
     }
     static string Named(string type) => type switch { "int" => "Int32", "uint" => "UInt32", "long" => "Int64", "ulong" => "UInt64", "short" => "Int16", "ushort" => "UInt16", "byte" => "Byte", _ => "SByte" };
 
+    [Fact]
+    public void ThePeopleTheClothesAreTriedOnAreTheSameInEveryLanguage()
+    {
+        // ("weight:0.95" was read as 95 where a comma parts the fraction.)
+        static string All() => string.Join("\n", Hearth.MotionTool.Wardrobes.All().Select((one) => $"{one.Name} {one.Look.Weight.ToString("R", CultureInfo.InvariantCulture)} {one.Look.Height.ToString("R", CultureInfo.InvariantCulture)}"));
+        var plain = In("", All);
+        Assert.Contains("dress-heavy 0.95 ", plain);
+        foreach (var language in new[] { "es-ES", "de-DE", "tr-TR" }) Assert.Equal(plain, In(language, All));
+    }
+
     [Theory]
     [InlineData("es-ES")]
     [InlineData("de-DE")]
