@@ -22,15 +22,18 @@ public static partial class ActClips
         c.Keys(Rig.Head, Ch.RY, (0, 0.05f), (0.5f, -0.05f));
         if (!held) return c.Set(Rig.Chest, Ch.RX, -0.02f);
         // (Leaning on the bar, eyes on the belt.)
-        return c.Set(Rig.Hips, Ch.PZ, 0.12f).Set(Rig.Spine, Ch.RX, 0.14f).Set(Rig.Neck, Ch.RX, 0.08f).Keys(Rig.Head, Ch.RX, (0, 0.14f), (0.5f, 0.06f))
-            .Hand(L, Space.Floor, With(0, default, 0.30f, 0.9f, 0.5f, OnRail)).Hand(R, Space.Floor, With(0, default, 0.30f, 0.9f, 0.5f, OnRail));
+        return c.Set(Rig.Hips, Ch.PZ, 0.03f).Set(Rig.Spine, Ch.RX, 0.16f).Set(Rig.Neck, Ch.RX, 0.08f).Keys(Rig.Head, Ch.RX, (0, 0.14f), (0.5f, 0.06f))
+            .Hand(L, Space.Floor, With(0, default, 0.30f, 0.9f, 0.34f, OnRail)).Hand(R, Space.Floor, With(0, default, 0.30f, 0.9f, 0.34f, OnRail));
     }
 
     static Clip TreadmillRun(string name, bool beginner)
     {
-        var c = Loop(name, 3); c.Belt = beginner ? 2.1f : 3.0f;
+        var c = Loop(name, 3); c.Belt = beginner ? 3.0f : 3.2f;
         // (Unused to it: heavy, rolling from side to side, the head going back for air.)
-        if (!beginner) return c.Set(Rig.Chest, Ch.RX, -0.03f).Keys(Rig.Head, Ch.RX, (0, 0), (0.5f, 0.03f));
+        // (On the spot the gait has nothing to lean into: a little from the ankles up, and the elbows shut to a right angle.)
+        float shut = beginner ? -0.6f : -0.25f;
+        c.Set(Rig.ForeL, Ch.RX, shut).Set(Rig.ForeR, Ch.RX, shut);
+        if (!beginner) return c.Set(Rig.Spine, Ch.RX, 0.07f).Set(Rig.Neck, Ch.RX, -0.05f).Keys(Rig.Head, Ch.RX, (0, 0), (0.5f, 0.03f));
         return c.Set(Rig.Spine, Ch.RX, 0.1f).Keys(Rig.Head, Ch.RX, (0, 0.08f), (0.5f, -0.16f)).Keys(Rig.Head, Ch.RZ, (0, 0.08f), (0.5f, -0.08f)).Keys(Rig.Spine, Ch.RZ, (0, 0.05f), (0.5f, -0.05f));
     }
 
@@ -57,7 +60,7 @@ public static partial class ActClips
     {
         // (Lying the body's front is up: the bar goes from over the shoulders to the breastbone and back in a slight curve.)
         Stop At(float t, float y, float z, float x = 0.40f) => With(t, default, x, y, z, Pressed);
-        const float top = 0.945f; float mid = (top + down) / 2;
+        const float top = 0.895f; float mid = (top + down) / 2;
         Stop[] Bar(float off) => shakes
             ? [At(0, top, -0.45f), At(0.10f, top, -0.45f), At(0.38f, down, -0.36f), At(0.46f, down, -0.36f), At(0.58f, mid - 0.04f + off, -0.42f), At(0.66f, mid - 0.02f - off, -0.43f), At(0.76f, mid + 0.06f + off, -0.45f), At(0.92f, top, -0.45f)]
             : [At(0, top, -0.45f), At(0.08f, top, -0.45f), At(0.42f, down, -0.36f), At(0.5f, down, -0.36f), At(0.84f, top, -0.45f)];
@@ -76,7 +79,10 @@ public static partial class ActClips
         Stop[] Curl(float o) => new Stop[] { S(0 + o, 0.05f, -0.43f, 0.06f, Hammer), S(0.13f + o, 0.05f, -0.27f, 0.25f, Halfway), S(0.24f + o, 0.02f, -0.08f, 0.2f, Curled), S(0.30f + o, 0.02f, -0.08f, 0.2f, Curled), S(0.42f + o, 0.05f, -0.28f, 0.25f, Halfway), S(0.54f + o, 0.05f, -0.43f, 0.06f, Hammer), S(0.78f + o, 0.05f, -0.435f, 0.055f, Hammer) }.Select(s => s with { T = s.T % 1 }).ToArray();
         return Loop(name, seconds)
             .Hand(L, Space.Chest, Curl(0)).Hand(R, Space.Chest, Curl(0.5f))
-            .Keys(Rig.Hips, Ch.PX, (0.2f, 0.016f), (0.7f, -0.016f)).Set(Rig.Hips, Ch.PY, -0.02f)
+            // (Onto the foot under the weight as it goes up, the knees giving as it comes down; in on the way down, out on the way up.)
+            .Keys(Rig.Hips, Ch.PX, (0.02f, -0.02f), (0.22f, 0.038f), (0.52f, 0.02f), (0.72f, -0.038f)).Keys(Rig.Hips, Ch.PY, (0.04f, -0.045f), (0.24f, -0.014f), (0.42f, -0.024f), (0.54f, -0.045f), (0.74f, -0.014f), (0.92f, -0.024f))
+            .Keys(Rig.Hips, Ch.RZ, (0.22f, 0.035f), (0.72f, -0.035f)).Keys(Rig.Spine, Ch.RZ, (0.22f, -0.075f), (0.72f, 0.075f)).Keys(Rig.Hips, Ch.RY, (0.2f, 0.05f), (0.7f, -0.05f))
+            .Keys(Rig.Chest, Ch.RX, (0.02f, -0.06f), (0.24f, 0.015f), (0.52f, -0.06f), (0.74f, 0.015f))
             .Keys(Rig.Spine, Ch.RX, (0, 0.02f + swing * 0.5f), (0.2f, -swing), (0.5f, 0.02f + swing * 0.5f), (0.7f, -swing)).Keys(Rig.Chest, Ch.RY, (0.2f, -0.05f - swing * 0.4f), (0.7f, 0.05f + swing * 0.4f))
             .Keys(Rig.Head, Ch.RY, (0.2f, 0.14f), (0.7f, -0.14f)).Set(Rig.Head, Ch.RX, 0.06f);
     }
@@ -96,20 +102,26 @@ public static partial class ActClips
     }
 
     static readonly Hold Guard = Stick(V(-0.35f, 0.25f, -0.9f), V(-0.45f, 0.85f, 0.3f), V(0.35f, -1, 0)), Struck = Stick(V(-1, 0.05f, 0), V(0, 0, 1), V(0.7f, -0.6f, -0.2f)), Low = Stick(V(-0.5f, 0.85f, 0), V(-0.2f, -0.1f, 1), V(0.4f, -0.9f, -0.4f));
+    /// <summary>When a blow of the punch bag's round lands (0..1), and how hard it sets the bag going (rad/s).</summary>
+    public static readonly (float At, float Hard)[] BLOWS = [(0.1f, 0.35f), (0.3f, 0.35f), (0.44f, 0.75f), (0.7f, 0.5f)];
     /// <summary>Two with the left, one with the right behind it, one low; up on the toes between, the hips behind every blow.</summary>
     static Clip PunchBag(string name, float seconds, float late)
     {
-        const float hit = 0.335f; // (the wrist when the knuckles are on the leather)
+        const float hit = 0.515f; // (the wrist when the knuckles are on the leather)
         return Loop(name, seconds)
-            .Foot(L, true, new Put(0, 0.12f, 0, 0.22f), new Put(0.22f, 0.12f, 0, 0.24f), new Put(0.5f, 0.12f, 0, 0.25f), new Put(0.75f, 0.12f, 0, 0.21f)).Foot(R, true, new Put(0, 0.17f, 0, -0.24f, 0.35f), new Put(0.42f, 0.14f, 0, -0.19f, 0.7f), new Put(0.6f, 0.17f, 0, -0.24f, 0.35f))
-            .Keys(Rig.Hips, Ch.PY, (0, -0.075f), (0.1f, -0.09f), (0.2f, -0.06f), (0.3f, -0.09f), (0.44f, -0.075f), (0.55f, -0.055f), (0.7f, -0.17f), (0.85f, -0.06f))
-            .Keys(Rig.Hips, Ch.PZ, (0, -0.02f), (0.1f, 0.05f), (0.2f, -0.02f), (0.3f, 0.055f), (0.44f, 0.08f), (0.58f, -0.01f), (0.7f, 0.06f), (0.85f, -0.03f))
-            .Keys(Rig.Hips, Ch.RY, (0, -0.32f), (0.1f, -0.42f), (0.2f, -0.3f), (0.3f, -0.42f), (0.44f, 0.3f), (0.58f, -0.28f), (0.7f, -0.46f), (0.85f, -0.3f))
-            .Keys(Rig.Chest, Ch.RY, (0, -0.12f), (0.1f, -0.3f), (0.2f, -0.08f), (0.3f, -0.3f), (0.44f, 0.36f), (0.58f, -0.1f), (0.7f, -0.3f), (0.85f, -0.1f))
-            .Keys(Rig.Head, Ch.RY, (0, 0.4f), (0.1f, 0.6f), (0.2f, 0.36f), (0.3f, 0.6f), (0.44f, -0.55f), (0.58f, 0.36f), (0.7f, 0.65f), (0.85f, 0.38f))
-            .Set(Rig.Spine, Ch.RX, 0.08f).Set(Rig.Head, Ch.RX, 0.1f)
-            .Hand(L, Space.Floor, S(0, 0.09f, 1.33f, 0.20f, Guard), S(0.1f, 0.03f, 1.29f, hit, Struck), S(0.2f, 0.09f, 1.32f, 0.17f, Guard), S(0.3f, 0.03f, 1.29f, hit, Struck), S(0.41f, 0.10f, 1.34f, 0.15f, Guard), S(0.57f, 0.12f, 1.24f, 0.13f, Guard), S(0.7f, 0.06f, 0.95f, hit - 0.02f, Low), S(0.86f, 0.10f, 1.30f, 0.18f, Guard))
-            .Hand(R, Space.Floor, S(0, 0.10f, 1.32f, 0.10f + late, Guard), S(0.31f, 0.11f, 1.31f, 0.08f, Guard), S(0.44f, 0.02f, 1.30f, hit, Struck), S(0.58f, 0.10f, 1.33f, 0.12f, Guard), S(0.8f, 0.10f, 1.33f, 0.11f, Guard));
+            .Foot(L, true, new Put(0, 0.13f, 0, 0.29f), new Put(0.1f, 0.13f, 0, 0.33f), new Put(0.22f, 0.13f, 0, 0.30f), new Put(0.5f, 0.13f, 0, 0.33f), new Put(0.75f, 0.13f, 0, 0.29f)).Foot(R, true, new Put(0, 0.18f, 0, -0.27f, 0.3f), new Put(0.32f, 0.18f, 0, -0.26f, 0.3f), new Put(0.44f, 0.15f, 0, -0.20f, 0.75f), new Put(0.62f, 0.18f, 0, -0.27f, 0.3f))
+            // (Low in the knees all through, lower as a blow is loaded, and up into it.)
+            .Keys(Rig.Hips, Ch.PY, (0, -0.125f), (0.1f, -0.10f), (0.2f, -0.13f), (0.3f, -0.10f), (0.36f, -0.15f), (0.44f, -0.09f), (0.57f, -0.13f), (0.7f, -0.215f), (0.85f, -0.12f))
+            .Keys(Rig.Hips, Ch.PZ, (0, -0.04f), (0.1f, 0.03f), (0.2f, -0.03f), (0.3f, 0.03f), (0.36f, -0.03f), (0.44f, 0.09f), (0.58f, -0.02f), (0.7f, 0.08f), (0.85f, -0.04f))
+            .Keys(Rig.Hips, Ch.PX, (0, -0.025f), (0.1f, 0.02f), (0.2f, -0.02f), (0.3f, 0.02f), (0.36f, -0.035f), (0.44f, 0.03f), (0.6f, 0.0f), (0.7f, 0.03f), (0.85f, -0.03f))
+            .Keys(Rig.Hips, Ch.RY, (0, -0.28f), (0.1f, -0.50f), (0.2f, -0.28f), (0.3f, -0.50f), (0.37f, -0.45f), (0.44f, 0.42f), (0.58f, -0.12f), (0.7f, -0.55f), (0.85f, -0.3f))
+            .Keys(Rig.Spine, Ch.RY, (0, 0), (0.1f, -0.14f), (0.2f, 0.02f), (0.3f, -0.14f), (0.44f, 0.18f), (0.6f, 0.06f), (0.7f, -0.12f), (0.85f, 0))
+            .Keys(Rig.Chest, Ch.RY, (0, -0.06f), (0.1f, -0.34f), (0.2f, -0.02f), (0.3f, -0.34f), (0.44f, 0.42f), (0.6f, 0.04f), (0.7f, -0.34f), (0.85f, -0.04f))
+            .Keys(Rig.Head, Ch.RY, (0, 0.34f), (0.1f, 0.88f), (0.2f, 0.28f), (0.3f, 0.88f), (0.44f, -0.92f), (0.58f, 0.04f), (0.7f, 0.92f), (0.85f, 0.34f))
+            .Keys(Rig.Spine, Ch.RX, (0, 0.13f), (0.1f, 0.19f), (0.2f, 0.12f), (0.3f, 0.19f), (0.44f, 0.22f), (0.58f, 0.16f), (0.7f, 0.26f), (0.85f, 0.12f))
+            .Keys(Rig.Spine, Ch.RZ, (0, 0), (0.44f, -0.06f), (0.62f, 0.02f), (0.7f, 0.12f), (0.85f, 0)).Set(Rig.Chest, Ch.RX, 0.08f).Set(Rig.Neck, Ch.RX, -0.04f).Set(Rig.Head, Ch.RX, 0.04f)
+            .Hand(L, Space.Floor, S(0, 0.09f, 1.33f, 0.20f, Guard), S(0.1f, 0.03f, 1.29f, hit, Struck), S(0.2f, 0.09f, 1.32f, 0.17f, Guard), S(0.3f, 0.03f, 1.29f, hit, Struck), S(0.41f, 0.10f, 1.28f, 0.26f, Guard), S(0.57f, 0.12f, 1.20f, 0.20f, Guard), S(0.7f, 0.06f, 0.95f, hit - 0.02f, Low), S(0.86f, 0.10f, 1.30f, 0.18f, Guard))
+            .Hand(R, Space.Floor, S(0, 0.10f, 1.32f, 0.10f + late, Guard), S(0.31f, 0.10f, 1.28f, 0.17f, Guard), S(0.44f, 0.02f, 1.30f, hit, Struck), S(0.58f, 0.10f, 1.33f, 0.12f, Guard), S(0.8f, 0.10f, 1.27f, 0.18f, Guard));
     }
 
     static readonly Hold ToSky = new(V(-0.12f, 0.98f, 0), V(-0.97f, -0.1f, 0), V(0.9f, 0, 0.2f), Fist.Flat);

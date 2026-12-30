@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Numerics;
 
 namespace Hearth.Anim;
@@ -72,6 +73,16 @@ public static partial class ActClips
     static Clip TuckTowel() => Once("tuck towel", 1.2f).To(Rig.Head, Ch.RX, 0.18f).To(Rig.Neck, Ch.RX, 0.06f).Keys(Rig.Chest, Ch.RY, (0, 0), (0.3f, 0.1f), (0.65f, -0.04f), (1, 0))
         .Reach(R, Space.Chest, 0.3f, 0.74f, S(0.1f, 0.04f, -0.13f, 0.17f, Tuck), S(0.55f, -0.2f, -0.12f, 0.19f, Tuck), S(0.75f, -0.21f, -0.135f, 0.18f, Tuck))
         .Reach(L, Space.Chest, 0.3f, 0.74f, S(0.1f, -0.06f, -0.14f, 0.18f, Tuck), S(0.75f, -0.1f, -0.15f, 0.185f, Tuck));
+    /// <summary>Head bent and to one side, both hands rubbing the wet hair quickly, over to the other side and shaken out.</summary>
+    static Clip RubHairDry()
+    {
+        Stop[] Rub(float o) => Enumerable.Range(0, 7).Select(i => S(0.16f + i * 0.1f, 0.125f + 0.022f * ((i + o) % 2), 0.10f + 0.055f * ((i + o) % 2), -0.02f - 0.07f * ((i + o) % 2), OnHair)).ToArray();
+        return Once("rub hair dry", 1.9f)
+            .Keys(Rig.Neck, Ch.RX, (0, 0), (0.18f, 0.22f), (0.7f, 0.18f), (0.85f, -0.06f), (1, 0)).Keys(Rig.Head, Ch.RX, (0, 0), (0.18f, 0.20f), (0.7f, 0.16f), (0.85f, -0.12f), (1, 0))
+            .Keys(Rig.Head, Ch.RZ, (0, 0), (0.22f, 0.22f), (0.42f, 0.2f), (0.62f, -0.22f), (0.76f, -0.1f), (1, 0)).Keys(Rig.Head, Ch.RY, (0, 0), (0.7f, 0), (0.79f, 0.14f), (0.88f, -0.12f), (1, 0))
+            .Keys(Rig.Spine, Ch.RX, (0, 0), (0.2f, 0.10f), (0.7f, 0.08f), (1, 0)).Keys(Rig.Hips, Ch.PX, (0, 0), (0.3f, 0.022f), (0.62f, -0.022f), (1, 0))
+            .Reach(L, Space.Lips, 0.18f, 0.74f, Rub(0)).Reach(R, Space.Lips, 0.18f, 0.74f, Rub(1));
+    }
     /// <summary>Arms drawn in and up for a quick turn on the spot: clothes changed.</summary>
     static Clip Whirl() => Once("whirl", 0.8f).Keys(Rig.Hips, Ch.PY, (0, 0), (0.2f, -0.05f), (0.5f, 0.0f), (0.8f, -0.03f), (1, 0)).To(Rig.Head, Ch.RX, -0.06f, 0.3f, 0.6f)
         .Reach(L, Space.Chest, 0.34f, 0.6f, S(0, -0.14f, -0.12f, 0.2f, Hold.Across)).Reach(R, Space.Chest, 0.34f, 0.6f, S(0, -0.12f, -0.16f, 0.18f, Hold.Across));

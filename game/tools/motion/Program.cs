@@ -102,6 +102,15 @@ switch (args.FirstOrDefault())
         }
         break;
     }
+    case "stops":
+        // Each hand at each stop of a loop, at the moment it is due there (mm).
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            foreach (var move in names.Split(';'))
+                Console.WriteLine($"{name,-12} {move,-20} " + string.Join("  ", Contact.Stops(parts, MotionScript.Find("do " + move), move).Select(s => $"{(s.Side > 0 ? "L" : "R")}{s.T:0.00}:{s.Off * 1000:0}")));
+        }
+        break;
     case "holes":
     {
         // Leg seen through a skirt or a dress, from eight sides: the worst side of each frame.

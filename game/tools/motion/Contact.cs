@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Hearth.Anim;
 using Hearth.People;
@@ -28,6 +30,34 @@ public static class Contact
             }
         }
         return worst;
+    }
+
+    /// <summary>How far each hand is from each stop of a loop at the very moment the loop has it there (metres; the worst of the rounds after the first).</summary>
+    public static IEnumerable<(int Side, float T, float Off)> Stops(FigureParts parts, MotionScript script, string move)
+    {
+        var m = new Mannequin(parts); var p = m.Puppet; var d = new PoseDelta();
+        var clip = ActClips.For(move.Replace(", new", ""), move.EndsWith(", new") ? 0 : 1);
+        var worst = clip.Hands.Select(h => new float[h.Stops.Length]).ToArray();
+        float was = 0;
+        for (int f = 0; f < (int)(script.Seconds * 60); f++)
+        {
+            m.StepBody(script, f / 60f, 1 / 60f);
+            float now = p.Anim.Acts.Round;
+            if (f > 90)
+            {
+                d.Clear(); p.Anim.Shots.Sample(d); var g = p.Posing.Frames();
+                for (int h = 0; h < clip.Hands.Count; h++) for (int s = 0; s < worst[h].Length; s++)
+                {
+                    float t = clip.Hands[h].Stops[s].T;
+                    if (was <= now ? t < was || t >= now : t < was && t >= now) continue;
+                    foreach (var aim in d.Aims)
+                        if (aim.Side == clip.Hands[h].Side && aim.W > 0.99f)
+                            worst[h][s] = MathF.Max(worst[h][s], (g[aim.Side > 0 ? Bone.HandL : Bone.HandR].Origin - p.Posing.Spot(g, aim)).Length() * p.Plan.Marks.Scale);
+                }
+            }
+            was = now;
+        }
+        for (int h = 0; h < clip.Hands.Count; h++) for (int s = 0; s < worst[h].Length; s++) yield return (clip.Hands[h].Side, clip.Hands[h].Stops[s].T, worst[h][s]);
     }
 
     /// <summary>The working end of a thing held in the fist (its own space).</summary>

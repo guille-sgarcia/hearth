@@ -37,11 +37,17 @@ public partial class PeopleView
         if (clip != "exercise" && !Acts.Trains(clip)) return;
         // (The same roll as the act has: which of two ways it is done.)
         if (rig.Using != id + " " + clip) { rig.Using = id + " " + clip; rig.Roll = FilmRoll ?? _random.NextDouble(); rig.Top = null; rig.Workout = agent.HoldLeft; }
-        if (Station.Of((FilmAct ?? Acts.ForUse(clip, piece.Fixture, agent.UseLabel, rig.Roll).Id)) is not { } station) return;
+        if (Station.Of((FilmAct ?? Acts.ForUse(clip, piece.Fixture, agent.UseLabel, rig.Roll).Id), rig.Person.Anim.Acts.Fit) is not { } station) return;
         var ahead = new Vector2((float)(piece.X - piece.UseX), (float)(piece.Z - piece.UseZ));
         if (ahead.LengthSquared() < 1e-4f) return;
         rig.Training = (new Vector2((float)piece.X, (float)piece.Z), ahead.Normalized(), station);
         if (rig.Workout > 0) rig.Person.Anim.Acts.Worn = (float)Math.Clamp((1 - agent.HoldLeft / rig.Workout - 0.4) / 0.6, 0, 1);
+        var acts = rig.Person.Anim.Acts;
+        if (agent.Stage is null or "hold" && Beds is { } drawn)
+        {
+            _fittings ??= new Fittings(drawn.Drawn, this);
+            (_fittings.Had<MachineFitting>(id) ?? NewMachine(id, new Vector3(ahead.X, 0, ahead.Y).Normalized()))?.Drive(acts.Move, acts.Round, acts.Belt, Array.IndexOf(acts.With, "barbell") >= 0);
+        }
         // Something to train in: changed into in a turn on the spot before they get on, unless the sim has them in it.
         if (agent.Wearing == "active") return;
         Ready(rig, agent.Appearance, Costume.Sport);
@@ -51,6 +57,8 @@ public partial class PeopleView
         if (rig.Whirl is > 0.45f and < 1) Change(rig, Costume.Sport);
         rig.ComeOut = 0;
     }
+
+    MachineFitting? NewMachine(string id, Vector3 way) => _fittings!.Of(id, node => new MachineFitting(node, way));
 
     /// <summary>Where the piece has them this frame.</summary>
     static void AtStation(Rig rig, in AgentSnapshot agent, ref Placement place)

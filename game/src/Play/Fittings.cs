@@ -27,6 +27,9 @@ public sealed class Fittings(Func<string, Node3D?> find, Node3D under)
         return made;
     }
 
+    /// <summary>The one it has (null: none yet). Asked every frame, so that a way of making one is only made up when one is.</summary>
+    public T? Had<T>(string id) where T : Fitting => _all.TryGetValue(id, out var had) && had.Holds ? had as T : null;
+
     public Dictionary<string, Fitting>.ValueCollection All => _all.Values;
 
     public void Step(float dt)

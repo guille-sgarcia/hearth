@@ -48,6 +48,13 @@ public partial class Person
     Figure? _toolsOf;
     float _givenBack = 1;
 
+    /// <summary>A thing in hand is not drawn from where nobody could tell what it is: the further, the longer it is.</summary>
+    static void OnlyNear(Node node)
+    {
+        if (node is MeshInstance3D { Mesh: { } mesh } shown) shown.VisibilityRangeEnd = 30 + 40 * mesh.GetAabb().GetLongestAxisSize();
+        foreach (var child in node.GetChildren()) OnlyNear(child);
+    }
+
     /// <summary>Put what the act is done with where the hands and the top have it, after each pose.</summary>
     void ShowTools(float dt)
     {
@@ -63,7 +70,7 @@ public partial class Person
             {
                 if (!_tools.TryGetValue(name, out var node))
                 {
-                    if (HeldScene(Tools.For(name).Model) is { } scene) { node = scene.Instantiate<Node3D>(); node.Transform = Transform3D.Identity; var holder = new Node3D { Name = "Tool " + name }; holder.AddChild(node); Figure.Skeleton.AddChild(holder); node = holder; }
+                    if (HeldScene(Tools.For(name).Model) is { } scene) { node = scene.Instantiate<Node3D>(); node.Transform = Transform3D.Identity; var holder = new Node3D { Name = "Tool " + name }; holder.AddChild(node); OnlyNear(node); Figure.Skeleton.AddChild(holder); node = holder; }
                     _tools[name] = node;
                 }
                 if (node is not null) node.Visible = true;

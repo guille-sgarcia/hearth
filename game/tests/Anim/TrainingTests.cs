@@ -14,6 +14,10 @@ public class TrainingTests
 {
     static readonly string[] Moves = ["treadmill walk", "treadmill run", "bike", "bench press", "dumbbells", "pull ups", "punch bag", "yoga", "stretch down"];
 
+    static readonly System.Collections.Generic.Dictionary<string, FigureParts> Bodies = new();
+    /// <summary>A body only these tests move: the ones the classes share are posed by others at the same time.</summary>
+    static FigureParts Own(string look) => Bodies.TryGetValue(look, out var body) ? body : Bodies[look] = FigureParts.Of(BodiesInMotionTests.Person(look).Person.Look).Dress();
+
     [Fact]
     public void EveryWayOfTrainingHasItsClipAStationAndABeginnerWhereItMatters()
     {
@@ -30,7 +34,7 @@ public class TrainingTests
 
     static Mannequin Playing(string look, string script, float seconds)
     {
-        var m = new Mannequin(BodiesInMotionTests.Person(look)); var made = MotionScript.Find("do " + script);
+        var m = new Mannequin(Own(look)); var made = MotionScript.Find("do " + script);
         for (int f = 0; f < seconds * 60; f++) m.StepBody(made, f / 60f, 1 / 60f);
         return m;
     }
@@ -42,7 +46,7 @@ public class TrainingTests
     [InlineData("jeans", "treadmill run")]
     public void AFootOnTheBeltGoesWithIt(string look, string move)
     {
-        var m = new Mannequin(BodiesInMotionTests.Person(look)); var p = m.Puppet; var script = MotionScript.At(Acts.ById(move), move, 9);
+        var m = new Mannequin(Own(look)); var p = m.Puppet; var script = MotionScript.At(Acts.ById(move), move, 9);
         float worst = 0; int down = 0; var was = new Vector3[2];
         for (int f = 0; f < 9 * 60; f++)
         {
@@ -80,5 +84,20 @@ public class TrainingTests
         float hips = (world * g[Bone.Hips].Origin).Y, chest = (world * g[Bone.Chest].Origin).Y;
         Assert.InRange(hips, 0.48f, 0.66f); Assert.InRange(chest, 0.46f, 0.68f);
         foreach (var foot in new[] { Bone.FootL, Bone.FootR }) Assert.InRange((world * g[foot].Origin).Y, 0.04f, 0.13f);
+    }
+
+    /// <summary>At the moment a blow lands the wrist is where the leather is, on anyone; the guard between is only about there.</summary>
+    [Theory]
+    [InlineData("jeans")]
+    [InlineData("shirt")]
+    [InlineData("skirt-heavy")]
+    [InlineData("dress-slim")]
+    public void EveryBlowLandsOnTheBagAndEveryBarIsHeld(string look)
+    {
+        var parts = Own(look);
+        var blows = Contact.Stops(parts, MotionScript.Find("do punch bag"), "punch bag").Where(s => ActClips.BLOWS.Any(b => MathF.Abs(b.At - s.T) < 0.001f)).ToArray();
+        Assert.Equal(4, blows.Length);
+        Assert.All(blows, b => Assert.True(b.Off < 0.02f, $"{look}: a blow at {b.T:0.00} is {b.Off * 1000:0} mm off"));
+        Assert.All(Contact.Stops(parts, MotionScript.Find("do bench press"), "bench press"), b => Assert.True(b.Off < 0.02f, $"{look}: the bar at {b.T:0.00} is {b.Off * 1000:0} mm off"));
     }
 }

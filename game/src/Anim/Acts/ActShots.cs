@@ -188,7 +188,7 @@ public static partial class ActClips
             Gasp(), Yawn(), PointAtScreen(), PhoneHand(), SnapFingers(), RubPalms(), ChinOnce(), Sip(),
             LookAtSky(), CountOff(), ShowSize(), PointAside(), Whisper(), LookBack(), HairFlick(), Joke(), Nudge(), Bashful(), SlowNod(), FidgetHands(), Recoil(), BigWave(), Sink(), JabFinger(), HeadShake(),
             PatBelly(), SniffSelf(), FanSelf(), StraightenClothes(), HugSelf(), ComfortThem(),
-            PullDoor(), DrawDoorTo(), TurnTap(), TuckTowel(), Whirl(),
+            PullDoor(), DrawDoorTo(), TurnTap(), TuckTowel(), RubHairDry(), Whirl(),
         };
         var named = new Dictionary<string, Clip>();
         foreach (var c in all) named.Add(c.Name, c);

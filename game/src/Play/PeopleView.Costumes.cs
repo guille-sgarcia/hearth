@@ -39,6 +39,8 @@ public partial class PeopleView
         public (Vector2 At, Vector2 Way)? Tray;
         /// <summary>Seconds since they came out in a towel; and how far round they are in changing out of it (1: not).</summary>
         public float ComeOut, Whirl = 1;
+        /// <summary>When after that they began to rub their hair dry (0: not yet).</summary>
+        public float Dried;
         /// <summary>How wet the hair is, 0..1.</summary>
         public float Wet, WetShown;
 
@@ -72,7 +74,7 @@ public partial class PeopleView
 
     static readonly (string Cloth, string Border)[] TOWELS =
     {
-        ("#e59f86", "#c98d78"), ("#8fc0d6", "#5e8ea3"), ("#f0c565", "#c08a3a"), ("#a9cc8c", "#7f9a62"), ("#f7f1e4", "#a9977b"), ("#dd9db4", "#a0637a"),
+        ("#3f86c9", "#2b6399"), ("#f4f8fb", "#7fa3c0"), ("#5a9fdc", "#35719f"),
     };
 
     static readonly (string Top, string Bottom)[] SPORT = { ("#e4572e", "#26323d"), ("#2a9d8f", "#22303a"), ("#f2c14e", "#33415c"), ("#d1495b", "#2b2d42"), ("#7bb661", "#2f3e46"), ("#5b8fd6", "#1f2a3c") };
@@ -84,7 +86,9 @@ public partial class PeopleView
         (l.ShoeStyle, l.Belt, l.Necklace, l.Print) = ("barefoot", "none", "none", "none");
         l.SetExtra("hat", "none"); l.SetExtra("glasses", "none");
         uint seed = 7; foreach (var c in id) seed = seed * 31 + c;
+        // (Blue, or white on a skin it stands out from: never a colour that could be taken for skin from afar.)
         var (cloth, border) = TOWELS[seed % TOWELS.Length];
+        if (cloth == TOWELS[1].Cloth && new Color(look.Skin).Luminance > 0.45f) (cloth, border) = TOWELS[0];
         if (costume == Costume.Sport)
         {
             var (top, bottom) = SPORT[seed % SPORT.Length];
@@ -172,7 +176,7 @@ public partial class PeopleView
         var way = new Vector2((float)(piece.UseX - piece.X), (float)(piece.UseZ - piece.Z)).Normalized();
         var middle = new Vector2((float)piece.X, (float)piece.Z);
         rig.Tray = (middle, way);
-        rig.ComeOut = 0; rig.Whirl = 1;
+        rig.ComeOut = rig.Dried = 0; rig.Whirl = 1;
         var stage = agent.Stage ?? "hold";
         if (stage == "hold" && rig.Stage0 != "hold") rig.Whole = agent.HoldLeft + (rig.Stage0 == "" ? 8 : 0);
         if (stage == "exit" && rig.Stage0 != "exit") (rig.LeftFrom, rig.LeftAt) = (rig.Local, (float)agent.StageTime);
@@ -199,10 +203,10 @@ public partial class PeopleView
         rig.Shower = m;
         if (Beds is not { } drawn) return;
         _fittings ??= new Fittings(drawn.Drawn, this);
-        var floor = rig.Floor;
-        var fitting = _fittings.Of(piece.Id, (node) => new ShowerFitting(node, new Vector3(middle.X, floor, middle.Y), MathF.Atan2(way.X, way.Y)));
-        fitting?.Want(m.Door, m.Water);
+        (_fittings.Had<ShowerFitting>(piece.Id) ?? NewShower(piece.Id, new Vector3(middle.X, rig.Floor, middle.Y), MathF.Atan2(way.X, way.Y)))?.Want(m.Door, m.Water);
     }
+
+    ShowerFitting? NewShower(string id, Vector3 at, float yaw) => _fittings!.Of(id, node => new ShowerFitting(node, at, yaw));
 
     /// <summary>Out of the shower in a towel: they walk off in it, and change where they next stand still (at the latest before anything else is begun).</summary>
     void Redress(Rig rig, in AgentSnapshot agent)
@@ -210,10 +214,12 @@ public partial class PeopleView
         rig.ComeOut += (float)_dt;
         var person = rig.Person!;
         bool stood = person.Kind == PoseKind.Idle && person.Motion.Speed < 0.06f && person.Puppet.Touch == null;
+        // (Stood out on the mat: the hair rubbed dry, and round into the clothes at the end of it.)
+        if (stood && rig.Dried == 0 && rig.ComeOut > 0.06f) { rig.Dried = rig.ComeOut; person.Anim.Gesture(ActClips.For("rub hair dry")); }
         bool now = agent.Action is "use" or "shift" or "talk" || rig.ComeOut > 12 || !Weathers.IsSheltered(agent.X, agent.Z) && agent.Story <= 0;
         if (rig.Whirl >= 1 && !now)
         {
-            if (stood && rig.ComeOut > 0.9f) { rig.Whirl = 0; person.Anim.Gesture(ActClips.For("whirl")); }
+            if (stood && rig.Dried > 0 && rig.ComeOut > rig.Dried + ActClips.For("rub hair dry").Seconds * 0.8f) { rig.Whirl = 0; person.Anim.Gesture(ActClips.For("whirl")); }
             return;
         }
         rig.Whirl = MathF.Min(1, rig.Whirl + (float)_dt / 0.58f);

@@ -99,11 +99,14 @@ public readonly record struct Station(float Ahead, float Up = 0, bool Turned = f
 {
     static readonly Dictionary<string, Station> OF = new()
     {
-        ["treadmill walk"] = new(-0.10f, 0.18f), ["treadmill run"] = new(-0.10f, 0.18f),
+        ["treadmill walk"] = new(-0.10f, 0.18f), ["treadmill walk, new"] = new(0.08f, 0.18f), ["treadmill run"] = new(-0.10f, 0.18f),
         ["bike"] = new(-0.22f), ["bench press"] = new(-0.18f, Turned: true), ["dumbbells"] = new(-0.95f),
-        ["pull ups"] = new(0), ["punch bag"] = new(-0.62f), ["yoga"] = new(0), ["stretch down"] = new(0),
+        ["pull ups"] = new(0), ["punch bag"] = new(-0.80f), ["yoga"] = new(0), ["stretch down"] = new(0),
     };
 
     /// <summary>The station of an act (null: it is done where people come to the piece).</summary>
     public static Station? Of(string act) => OF.TryGetValue(act, out var at) ? at : null;
+
+    /// <summary>The same for someone this fit: a beginner may stand elsewhere (up at the rail they hold).</summary>
+    public static Station? Of(string act, float fit) => fit < ActClips.Beginner && OF.TryGetValue(act + ", new", out var at) ? at : Of(act);
 }

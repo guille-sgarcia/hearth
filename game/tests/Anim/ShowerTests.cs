@@ -25,6 +25,8 @@ public class ShowerTests
     [Theory]
     [InlineData(1.8f)]
     [InlineData(5.3f)]
+    [InlineData(6f)]
+    [InlineData(10.7f)]
     [InlineData(14f)]
     public void NobodyIsUnderTheWaterInTheirClothesOrOutsideInSwimwear(float hold)
     {
@@ -40,6 +42,8 @@ public class ShowerTests
 
     [Theory]
     [InlineData(5.3f)]
+    [InlineData(6f)]
+    [InlineData(10.7f)]
     [InlineData(14f)]
     public void TheWayInAndOutIsWalkedAndNotJumped(float hold)
     {
