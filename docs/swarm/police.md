@@ -1,15 +1,15 @@
 # Police handoff
 
-## Station options awaiting the lane plan
+## Station options and approved site A
 
-Prefer A, across from the ferry and dye works, nearer the homes. B leaves that frontage for the club. World metres, both on the south walk, within the current grid and paved length. Neither touches Alder or Hazel (Hazel ends at x 64).
+Approved A stands across from the ferry and dye works, nearer the homes. B leaves that frontage for the club. World metres, both on the south walk, within the current grid and paved length. Neither touches Alder or Hazel (Hazel ends at x 64).
 
 | Site | Shell X | Shell Z | Door | Approach | Outside board |
 |---|---|---|---|---|---|
 | A | 68…84 | −25…−13 | (76, −13) | (76, −10) | (79, −12.4) |
 | B | 98…114 | −25…−13 | (106, −13) | (106, −10) | (109, −12.4) |
 
-Use the **max Z** door here. Mirror the usual workplace opening and approach. Join the door to the street graph at the same X on z −4.2. Keep the walk clear. Check club reservations before building.
+Use the **max Z** door here. Mirror the usual workplace opening and approach. Join the door to the street graph at the same X on z −4.2. Keep the walk clear. The approved club is across the street at X 41–49.
 
 Local coordinates from the front left, increasing X and depth toward negative Z. Front strip 4.5 m deep has office with two desks and case board (x 0–5), public lobby with bench and staffed counter (5–11), interview room (11–16). Staff passage at depth 4.5–6.5 connects all rooms. Rear strip has evidence and lab (0–5), lockers (5–8), then two separate 4 × 5.5 cells with individual wash corners. Separate cell doors off the passage. Public visitors enter interviews from the lobby.
 
@@ -30,7 +30,7 @@ Metres from floor, adult reference rig. Scale body targets to the actor, keep fu
 | Board review | Stand 0.55 off board, right fingertip touches card 1.45 high, trace sideways 0.20, lower. |
 | Patrol | Reuse walk with brief left and right glances. Reuse notes on stops. |
 
-## Career audit for decision
+## Approved career audit
 
 Today the first rung gives the workplace task and choices below, practice and shift styles. The second gives work colours when an outfit slot is free and allows showing a new hand around even below 10 crew approval. The third adds dark trousers and a hat for active sites or chain elsewhere, and raises the attendance allowance from 8% to 20% before the day score falls. These two promotion benefits are shared across all ten places. Current board choices remain available from entry.
 
@@ -61,3 +61,21 @@ Each rank retains earlier duties. Shift credit alone cannot advance a police off
 | Detective | 11 | 3 / 2 | 32 / 9 | Search, lab, interview, compare suspects, arrest subject to law |
 | Inspector | 13 | 4 / 3 | 45 / 11 | Run cases and assign officers |
 | Chief | 15 | 5 / 4 | 60 / 14 | Set priorities and review station standing |
+
+## Implementation checkpoint
+
+Site A uses the approved shell. The site is a public service in Workplaces.AllSites. The original WORK_SITES list still determines retail footfall. The route to every pre-existing workplace stays on its old graph. Station.Pieces supplies the solids, furniture and use points. Station.Cells(world) returns two walking targets at (77.55, −21.5, 0) and (81.55, −21.5, 0) in X, Z, story order. Station.Bench, Station.Interview and Station.Lab return one Waypoint each. The cells have screened wash corners. The interview door opens directly off the lobby.
+
+On a new lane with petty cases enabled, recruitment runs at the day change. Eligible adults without jobs are hired first. If there are vacancies on opening, visiting officers lodge only where there is an unused bed in an unplayed, single-adult home. There are no further automatic lodgers. Existing staff keep their workplaces. Kit and Nell are relief desk faces when no local officer covers the counter. The paid local shift is 08:00–16:00. The relief desk uses the workplace face mechanism.
+
+| Controlled trial, seed 1 | Cadet | Constable | Sergeant | Detective | Inspector | Chief |
+|---|---:|---:|---:|---:|---:|---:|
+| Keen | 0 | 12 | 20 | 28 | 43 | 63 |
+| Normal | 0 | 12 | 22 | 33 | 50 | 75 |
+| Lazy | 0 | 12 | 22 | 33 | 51 | 75 |
+
+These are elapsed calendar days from the PoliceCareerTrialTests shift harness. Each profile starts without practice, works scheduled weekdays with identical rest and meals, and relies on regular reviews with no vacancies blocked. Normal lifespan allows 28 + 84 days from age 18 to 65. This checks attainability under steady attendance. It does not estimate the distribution across autonomous lives. A full senior post blocks the review, direct promotion and asking the boss.
+
+For the panel, ask Duties.DutyViewOf(world, Station.Id) for the desk and available non-case choices. Send the chosen id through Actions.PerformDuty. Use Crime.Files and Crime.File for the board and Detecting.Spots for search locations. Investigation.Start takes the file id, task, target and optional question details and returns a refusal or null. Tasks are answer, search (spot id), lab (found clue id), statement, ask (person id, topic, way and optional subject), name, clear, arrest, release (person id), assign (officer id), close and reopen. The order belongs to the shift and time only counts down after the walk. All legal decisions go through Law.
+
+The other workplaces keep their entry choices. Once promoted, a played worker on shift may spend one additional decision each day on any unlocked responsibility. The pair of options per promotion appears through DutyView. The daily limit, goods, shift effects and market decisions use the existing save records.
