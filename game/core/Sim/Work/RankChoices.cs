@@ -37,6 +37,19 @@ public static class RankChoices
                 new("press-3", "Run a free bulletin", "charisma", 3, 5, -1, (w, a) => Town.Post(w, "work", "A free bulletin is ready at the print shop")),
             },
         },
+        ["bakery"] = new Option[][]
+        {
+            new Option[]
+            {
+                new("bakery-0", "Prepare the early batch", "fitness", 6, -1, 4),
+                new("bakery-1", "Bake lunch for the crew", "cooking", 3, 5, -1, (w, a) => a.Needs.Hunger = Needs.ClampNeed(a.Needs.Hunger + 15)),
+            },
+            new Option[]
+            {
+                new("bakery-2", "Take a party order for a bonus", "cooking", 6, -1, 4, (w, a) => Link.DepositWage(w, a, 4)),
+                new("bakery-3", "Cater a community supper", "charisma", 3, 5, -1, (w, a) => Town.Post(w, "work", "The bakery is taking supper orders")),
+            },
+        },
     };
 
     static Agent? Worker(World w, string site)
