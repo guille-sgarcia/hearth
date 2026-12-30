@@ -10,6 +10,7 @@ if [[ ${STAGES:-} == 1 ]]; then
   cp "$(dirname "$0")/SpeedRoot.tscn" scenes/
   sed -i "s@res://scenes/Main.tscn@res://scenes/SpeedRoot.tscn@" project.godot
 fi
+cp "$(dirname "$0")/Bench.Cuts.cs" src/Play/
 python3 "$(dirname "$0")/instrument.py"
 sed -i 's/EffectCosts && _stops\[_at\].Name == "people"/EffectCosts \&\& (_stops.Length == 1 || _stops[_at].Name == "people")/' src/Play/Bench.cs
 cp "$(dirname "$0")/PlayTrace.cs" src/Play/

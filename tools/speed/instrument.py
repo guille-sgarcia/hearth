@@ -88,3 +88,15 @@ if Path('src/StageTrace.cs').exists():
     patch(file, '        StageTrace.Finish(_out);', '        StageTrace.Finish(_out);')
     patch(file, '            _wall.Add(wall);', '''            StageTrace.Resources();
             _wall.Add(wall);''')
+
+code = path.read_text().replace('        var s = _stops[stop];', '''        ConfigureCut();
+        var s = _stops[stop];''')
+code = code.replace('if (_frame == _settle + _sample + 1) GetViewport()', 'if (Variant != "auto" && _frame == _settle + _sample + 1) GetViewport()')
+code = code.replace('row["scale"] = _scales.Last();', '''row["scale"] = _scales.Last();
+            row["variant"] = Variant;
+            row["min_scale"] = _scales.Min();
+            row["max_scale"] = _scales.Max();''')
+code = code.replace('if (_shots != null)', 'if (_shots != null && (_cuts.Length == 0 || _at == 0 || Variant == "auto"))')
+code = code.replace('$"{_stops[_at].Name}.png"', '$"{_stops[_at].Name}{Variant}.png"')
+code = code.replace('$"{_out}.{_tour[_at / _tourSize]}.{_stops[_at].Name}.csv"', '$"{_out}.{_tour[_at / _tourSize]}.{_stops[_at].Name}{(_cuts.Length == 0 ? "" : "." + _at)}.csv"')
+path.write_text(code)
