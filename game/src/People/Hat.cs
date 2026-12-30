@@ -36,7 +36,7 @@ public sealed class Hat
         // (Hair takes room: a thumb's width of it under a full head, next to nothing under a crop.)
         float room = hair switch { "bald" => 0.0025f, "buzz" => 0.004f, "crop" => 0.0065f, _ => 0.009f };
         float fore = eye + (_style == "knit" ? 0.040f : 0.046f), back = eye + (_style == "knit" ? -0.022f : 0.004f), deep = 0.09f;
-        if (_style == "police") (fore, back) = (eye + .061f, eye + .017f);
+        if (_style == "police") (fore, back) = (eye + .069f, eye + .032f);
         _tilt = (fore - back) / (2 * deep); _band = (fore + back) / 2;
         for (int i = 0; i < Around; i++)
             for (int j = 0; j <= Up; j++)
@@ -148,8 +148,13 @@ public sealed class Hat
         for (int v = 0; v < n; v++) { bones[v * 4] = Bone.Head; weights[v * 4] = 1; }
         bool wool = hat._style == "knit";
         var verts = s.P.ToArray(); var normals = s.N.ToArray(); var index = s.I.ToArray();
+        var cuts = HairFar.Volume(verts, normals, index, hat._c);
+        // The cloth, cord and badge are only millimetres apart. Merging them
+        // into the same hair voxels breaks the badge into flecks at desk range.
+        if (hat._style == "police")
+            for (int i = 0; i < cuts.Length - 1; i++) cuts[i] = (cuts[i].Error, index);
         d.Add(new SkinnedPiece("hat", new MeshData { Verts = verts, Normals = normals, Index = index, Bones = bones, Weights = weights, Colors = colors, Inks = inks,
-                Lods = HairFar.Volume(verts, normals, index, hat._c), LodSizes = HairFar.Sizes },
+                Lods = cuts, LodSizes = HairFar.Sizes },
             () => Materials.Cloth(wool ? 0.95f : 0.82f, wool ? "knit" : "plain", true, palette: Palette(look)))
         { Recolour = (m, l) => Materials.SetCloth((ShaderMaterial)m, Palette(l)) });
     }
@@ -202,11 +207,11 @@ public sealed class Hat
             var down = BandAt(a);
             return _c + Dir(a, down) * (Inside(a, down) + .005f);
         }
-        float top = _c.Y + Inside(0, 0) + .011f;
+        float top = _c.Y + Inside(0, 0) + .005f;
         Vector3 Edge(float a)
         {
             var p = Band(a);
-            return new(p.X * 1.13f, top + .009f * MathF.Cos(a), _c.Z + (p.Z - _c.Z) * 1.14f);
+            return new(p.X * 1.18f, top + .005f * MathF.Cos(a), _c.Z + (p.Z - _c.Z) * 1.19f);
         }
         s.Add(5, 64, true, (r, u) =>
         {
@@ -227,7 +232,7 @@ public sealed class Hat
         }, leather);
         s.Add(5, 32, false, (r, u) =>
         {
-            float side = 2 * u - 1, run = .041f * MathF.Sqrt(1 - side * side) * r / 4;
+            float side = 2 * u - 1, run = .048f * MathF.Sqrt(1 - side * side) * r / 4;
             return Band(side * .97f) + new Vector3(0, .003f - run * .14f, run);
         }, leather);
         // Shield and narrow gold cord share the existing cloth palette.
@@ -236,7 +241,7 @@ public sealed class Hat
         {
             var p = Band(0);
             float x = (2 * u - 1) * (r == 3 ? .002f : .014f);
-            return p + new Vector3(x, .040f - r * .010f, .012f - .2f * MathF.Abs(x) - .002f * r);
+            return p + new Vector3(x, .040f - r * .010f, .017f - .2f * MathF.Abs(x) - .003f * r);
         }, brass);
     }
 
