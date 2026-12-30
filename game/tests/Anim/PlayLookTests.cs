@@ -66,6 +66,40 @@ public sealed class PlayLookTests
         }
     }
 
+    [Theory]
+    [InlineData("locs")]
+    [InlineData("coils")]
+    public void TexturedLocksKeepTheirLengthAtEveryDistance(string style)
+    {
+        var head = new HairLocks.Head
+        {
+            Style = style, Feminine = true, Rx = 0.085f, Ry = 0.112f, Rz = 0.105f, Cy = 0.13f,
+            Under = (_, _, _) => 0, Body = (_, _, _) => 0, Line = (_, _, _) => 0,
+        };
+        var paths = new List<HairLocks.Lock>();
+        float length = style == "locs" ? 0.26f : 0.035f;
+        for (int i = 0; i < 20; i++)
+        {
+            var path = new HairLocks.Lock { Points = [], Normals = [], Seed = i / 20f };
+            if (style == "coils") path.Coil = (0.004f, 2.5f, 0.002f);
+            for (int j = 0; j <= 32; j++)
+            {
+                path.Points.Add(new Godot.Vector3(0.09f, 0.18f - length * j / 32, 0.004f * i));
+                path.Normals.Add(Godot.Vector3.Right);
+            }
+            paths.Add(path);
+        }
+        var locks = style == "locs" ? Groom.Locs(paths) : paths;
+        var mesh = HairLocks.Mesh(head, locks);
+        foreach (var indices in mesh.Far.Prepend(mesh.Indices))
+        {
+            Assert.NotEmpty(indices);
+            var points = indices.Select(i => mesh.Positions[i]).ToArray();
+            Assert.All(points, p => Assert.True(p.IsFinite()));
+            Assert.True(points.Max(p => p.Y) - points.Min(p => p.Y) >= 0.95f * length);
+        }
+    }
+
     [Fact]
     public void EarlierSaveStillDressesOnTheSculpt()
     {

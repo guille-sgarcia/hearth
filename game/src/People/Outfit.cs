@@ -566,11 +566,32 @@ public static class Outfit
 
         void MakeLegs(string name, float hem, Func<float, float> thick, Paint paint, float roughness, string weave, (Shape, float, bool)[] extras)
         {
+            bool tailored = styled && name is "trousers" or "jeans";
+            string cut = look.Text("bottomCut");
+            bool slim = cut == "skinny", wide = cut == "wide";
+            if (tailored) hem = ankle + (look.ShoeStyle == "boots" && slim ? 0.052f : wide ? -0.008f : slim ? 0.009f : -0.005f);
             float Outline(float x, float y, float z) => MathF.Max(MathF.Max(y - waistTop, hem - y), MathF.Max(NoHands(x), -ArmZone(x, y, z)));
             Func<float, float> closeIn = hem > knee ? _ => 1 : y => 0.6f + 0.4f * Step(hem, hem + 0.012f, y);
             float kneeZ = m.Knee.Z;
             float Folds(float x, float y, float z)
             {
+                if (tailored)
+                {
+                    float ax = MathF.Abs(x);
+                    float below = Step(m.HipY - 0.08f, knee, y);
+                    float shin = Step(knee - 0.07f, ankle, y);
+                    float ease = (slim ? 0.004f : 0.006f) + below * (slim ? 0.002f : wide ? 0.023f : 0.009f);
+                    ease += shin * (slim ? 0.006f : wide ? 0.021f : 0.013f);
+                    if (!slim) ease += 0.007f * Step(0.115f, 0, MathF.Abs(y - knee));
+                    float waistband = 0.003f * Step(waistTop - 0.04f, waistTop - 0.031f, y);
+                    float hip = Step(0.10f, 0, MathF.Abs(y - m.CrotchY - 0.038f)) * Step(0, 0.07f, z);
+                    float bent = Step(0.085f, 0, MathF.Abs(y - knee)) * Step(kneeZ, kneeZ - 0.036f, z);
+                    float breakAt = Step(0.063f, 0, MathF.Abs(y - hem - 0.054f));
+                    float fold = 0.0028f * hip * MathF.Sin((y - ax * 0.42f) * 91 + 8 * z)
+                        + 0.006f * bent * MathF.Cos((y - knee) * 114 + 31 * ax)
+                        + 0.0055f * breakAt * MathF.Sin((y - hem) * 78 + 18 * ax - z * 24);
+                    return MathF.Max(0.0035f, ease + waistband + fold);
+                }
                 float b = thick(y) * closeIn(y);
                 if (b < 0.005f) return b;
                 float atKnee = MathF.Exp(-MathF.Pow(y - knee, 2) / (2 * 0.045f * 0.045f)) * Step(kneeZ + 0.01f, kneeZ - 0.04f, z);
@@ -600,6 +621,7 @@ public static class Outfit
             Paint withPad = !buckled ? paint : (x, y, z) =>
                 y >= beltLow && y <= beltTop && z > buckleZ - 0.004f && MathF.Abs(x) < 0.0185f && MathF.Abs(y - beltMid) < 0.015f ? doubled : paint(x, y, z);
             Materials.Band? band = belted ? new Materials.Band(beltLow, beltTop, leatherC, buckled ? 0.0185f : 0, look.Belt == "black" ? 0.4f : 0.55f) : null;
+            if (tailored && !belted) band = new Materials.Band(beltLow, waistTop, Hex.Linear(look.Bottom), 0, roughness, LookPalette.BOTTOM);
             Garment(name, field, withPad, roughness, weave, null, band);
             Cover(Outline);
         }

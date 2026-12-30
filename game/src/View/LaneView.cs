@@ -149,6 +149,7 @@ public partial class LaneView : Node3D
 
         Doors.Update(State.Bodies, inside, eye, dt);
         Lights.Update(State, dark, viewed ?? inside);
+        Probes.WindowLight((float)Core.Sim.Time.SunAltitude(State.Hour * 60), Air.CloudCover);
         Materials.SetWindowGlow(dark);
 
         // The street wets through over half a minute of rain and dries more slowly.

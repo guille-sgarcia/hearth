@@ -16,6 +16,7 @@ public readonly struct Hairline
     public readonly float Cz;
     /// <summary>Heights over the pivot: the forehead's, how much further back the temples go, the sideburn's end, over the ear, the nape.</summary>
     public readonly float Front, Recess, Side, Over, Nape;
+    readonly bool _fade;
 
     public Hairline(ShapedPerson person)
     {
@@ -36,7 +37,10 @@ public readonly struct Hairline
         float big = Style.Head;
         Front = eyeY + (fem ? 0.056f : 0.059f) * big + Style.Of(0, 0.003f, 0.004f);
         Recess = Sculpt.On ? fem ? 0.002f : 0.009f : fem ? 0.004f : 0.011f;
+        _fade = PlayLook.On && look.Hair == "buzz";
+        if (PlayLook.On) Recess = look.Hair switch { "buzz" => 0.004f, "sidepart" => 0.005f, "crop" => 0.003f, _ => Recess };
         Side = eyeY + (fem ? 0.010f : -0.014f);
+        if (_fade) Side = eyeY + 0.003f;
         Over = eyeY + 0.008f;
         Nape = eyeY - 0.078f;
     }
@@ -52,8 +56,13 @@ public readonly struct Hairline
     {
         float bump = (a - 0.62f) / 0.2f;
         float h = Front - 0.004f * a * a + Recess * MathF.Exp(-bump * bump);
+        if (PlayLook.On)
+        {
+            float peak = MathF.Max(0, 1 - a / 0.32f);
+            h -= (0.003f + Recess) * peak * peak + 0.0015f * MathF.Sin(12 * a) * (1 - Ease(0.35f, 0.7f, a));
+        }
         // (Round the forehead's corner on a sculpted head: a quick step there was the edge of a helmet.)
-        h += (Side - h) * Ease(Sculpt.On ? 0.52f : 0.82f, Sculpt.On ? 1.16f : 1.12f, a);
+        h += (Side - h) * (_fade ? Ease(0.27f, 1.35f, a) : Ease(Sculpt.On ? 0.52f : 0.82f, Sculpt.On ? 1.16f : 1.12f, a));
         h += (Over - h) * Ease(1.36f, 1.5f, a);
         return h + (Nape - h) * Ease(1.68f, 2.06f, a);
     }
@@ -70,7 +79,7 @@ public readonly struct Hairline
     public (Vector4 A, Vector4 B) Packed(float much) => (new Vector4(Pivot.Y, Pivot.Z + Cz, Front, Recess), new Vector4(Side, Over, Nape, much));
 
     /// <summary>The same line in shader code: <c>hairline(rest)</c> is <see cref="Inside"/> at a body position.</summary>
-    public const string Shader = @"
+    public static string Shader => @"
 uniform vec4 line_a = vec4(1.5, 0.0, 0.156, 0.004);
 uniform vec4 line_b = vec4(0.09, 0.12, 0.02, 0.0);
 // Between which angles the line comes down from the forehead to the temple.
@@ -78,7 +87,13 @@ uniform vec2 line_turn = vec2(0.82, 1.12);
 float hairline_height(float a) {
 	float bump = (a - 0.62) / 0.2;
 	float h = line_a.z - 0.004 * a * a + line_a.w * exp(-bump * bump);
-	h = mix(h, line_b.x, smoothstep(line_turn.x, line_turn.y, a));
+	vec2 turn = line_turn;
+" + (!PlayLook.On ? "" : @"
+	float peak = max(0.0, 1.0 - a / 0.32);
+	h -= (0.003 + line_a.w) * peak * peak + 0.0015 * sin(12.0 * a) * (1.0 - smoothstep(0.35, 0.7, a));
+	if (line_b.w > 0.85) turn = vec2(0.27, 1.35);
+") + @"
+	h = mix(h, line_b.x, smoothstep(turn.x, turn.y, a));
 	h = mix(h, line_b.y, smoothstep(1.36, 1.5, a));
 	return mix(h, line_b.z, smoothstep(1.68, 2.06, a));
 }

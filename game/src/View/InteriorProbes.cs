@@ -23,25 +23,52 @@ public sealed class InteriorProbes
             var probe = new ReflectionProbe
             {
                 Name = $"Probe_{s.Id}",
-                Size = new Vector3(s.Plan.Size.X, height, s.Plan.Size.Y),
+                // Centre the short fade on the wall, rather than fading out
+                // before the fill reaches the plaster. Include the floor too.
+                Size = new Vector3(s.Plan.Size.X + 0.16f, height + 0.24f, s.Plan.Size.Y + 0.16f),
                 BoxProjection = true,
                 Interior = true,
-                // (Reflections only. Asked for its light too, a probe drawn with the roof cut away lit every table top, tub and
-                // counter with bare blue sky, in place of the light that bounces round the room.)
-                AmbientMode = ReflectionProbe.AmbientModeEnum.Disabled,
+                // Use the windows, not the sky the probe sees through a cut-away roof.
+                AmbientMode = ReflectionProbe.AmbientModeEnum.Color,
                 UpdateMode = ReflectionProbe.UpdateModeEnum.Once,
                 MaxDistance = Mathf.Max(s.Plan.Size.X, s.Plan.Size.Y) + 2f,
-                // A little in from the walls, so the plaster's inside face is in the box.
                 OriginOffset = new Vector3(0, 0.2f, 0),
-                BlendDistance = 0.4f,
+                BlendDistance = 0.12f,
                 Intensity = 0.8f,
                 EnableShadows = true,
                 CullMask = 0xFFFFF,
             };
             parent.AddChild(probe);
             probe.GlobalPosition = centre;
+            float glazing = 0;
+            foreach (var pane in s.Glass)
+            {
+                var size = LaneIndex.WorldBox(pane).Size;
+                glazing += size.Y * Mathf.Max(size.X, size.Z);
+            }
+            float windows = Mathf.SmoothStep(0, 0.13f, glazing / s.Plan.Area);
+            probe.AmbientColorEnergy = Mathf.Lerp(0.34f, 1f, windows);
             _probes.Add(probe);
         }
+    }
+
+    Color _last;
+
+    // The sun still casts the window shapes. Supply the diffuse sky that reaches
+    // the rest of the room, without a light or shadow map per window.
+    public void WindowLight(float altitude, float cover)
+    {
+        float day = Mathf.SmoothStep(-0.08f, 0.46f, altitude);
+        float twilight = Mathf.SmoothStep(-0.52f, -0.15f, altitude);
+        var night = new Color(0.032f, 0.038f, 0.067f);
+        var dusk = new Color(0.27f, 0.24f, 0.42f);
+        var noon = new Color(0.52f, 0.56f, 0.69f).Lerp(new Color(0.67f, 0.77f, 0.90f), cover);
+        var bounce = night.Lerp(dusk, twilight).Lerp(noon, day);
+        var change = bounce - _last;
+        if (new Vector3(change.R, change.G, change.B).LengthSquared() < 0.000009f) return;
+        _last = bounce;
+        var colour = bounce.LinearToSrgb();
+        foreach (var probe in _probes) probe.AmbientColor = colour;
     }
 
     /// <summary>Redraw every probe (each is drawn over a few frames).</summary>

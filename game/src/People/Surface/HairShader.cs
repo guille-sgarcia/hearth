@@ -54,6 +54,11 @@ void fragment() {
 	float wisp = clamp((s.g - 0.22) * 1.8, 0.0, 1.0);
 	ALPHA = mix(hair_, smoothstep(gone - 0.16, gone + 0.16, wisp * 0.92 + 0.08), smoothstep(0.55, 1.5, grain));
 " : @"	ALPHA = clamp((COLOR.b * 1.6 - 0.75 + (s.b - 0.5) * 0.9 + (s.r - 0.5) * 0.4 + (s.g - 0.5) * 1.3) * 2.0 + 0.5, 0.0, 1.0);
+" + (PlayLook.On ? @"
+	// Buzz: the scalp underneath carries the fade. End the geometric
+	// layer well inside it without turning the strand map into teeth.
+	if (gloss < 0.3) ALPHA = smoothstep(0.58, 0.89, COLOR.b + (s.r - 0.5) * 0.07);
+" : "") + @"
 ") + @"	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ALPHA_ANTIALIASING_EDGE = 0.35;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(256.0, 128.0);

@@ -31,6 +31,7 @@ public partial class Atmosphere : Node3D
     public Vector3 WindNow { get; set; }
 
     float _grey = -1;
+    public float CloudCover => _cover.Grey;
     SkyLight.Cover _cover;
     float _fogNear, _fogFar, _mist;
 
