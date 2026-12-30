@@ -279,7 +279,7 @@ public partial class Bench : Node
         ];
     }
 
-    (string Name, Func<Action> Off)[]? _effects;
+    (string Name, System.Func<System.Action> Off)[]? _effects;
 
     void Effect()
     {
