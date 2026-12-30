@@ -29,6 +29,7 @@ public sealed class DutyPanel
     readonly Label title, demand, who, status;
     public WovenLabel Sign { get; } = new("", Kit.Town) { Icon = "briefcase", Visible = false, High = 46 };
     readonly HFlowContainer modes, choices;
+    readonly ScrollContainer caseScroll;
     readonly WovenLabel skip;
     readonly MiniButton fold;
     readonly VBoxContainer body;
@@ -91,6 +92,9 @@ public sealed class DutyPanel
         choices.AddThemeConstantOverride("h_separation", 6);
         choices.AddThemeConstantOverride("v_separation", 6);
         column.AddChild(choices);
+        caseScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            CustomMinimumSize = new Vector2(0, 190), Visible = false };
+        column.AddChild(caseScroll);
         skip = Button("Skip", "skip-forward", () => Order(new DutyOrder("skip", shown)));
         skip.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
         column.AddChild(skip);
@@ -167,7 +171,7 @@ public sealed class DutyPanel
             return;
         }
         var next = string.Join("|", view.WorkplaceId, view.Demand, view.Attendance, view.RoutineDone, view.Choice ?? "", view.Running, view.Open,
-            string.Join(",", view.Faces.Select((f) => f.Name)), view.Laid ?? "", string.Join(",", view.Choices.Select((c) => c.Id)));
+            string.Join(",", view.Faces.Select((f) => f.Name)), view.Laid ?? "", string.Join(",", view.Choices.Select((c) => view.WorkplaceId == Station.Id ? c.Id + c.Label : c.Id)));
         shown = view.WorkplaceId;
         // (There and only looking on: how to join in is on the card, whether or not the morning's round is done.)
         var need = view.WorkplaceId == s.DutyHere && view.Open && (!view.RoutineDone || view.Attendance == "watch");
@@ -199,6 +203,14 @@ public sealed class DutyPanel
         foreach (var button in modes.GetChildren().OfType<WovenLabel>())
         {
             button.On = button.GetMeta("mode").AsString() == view.Attendance;
+        }
+        bool scrolling = shown == Station.Id && view.Choices.Count > 4;
+        if (scrolling != caseScroll.Visible)
+        {
+            choices.Reparent(scrolling ? caseScroll : body, false);
+            if (!scrolling) body.MoveChild(choices, caseScroll.GetIndex());
+            choices.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            caseScroll.Visible = scrolling;
         }
         foreach (Node child in choices.GetChildren()) { choices.RemoveChild(child); child.QueueFree(); }
         foreach (var choice in view.Choices)
