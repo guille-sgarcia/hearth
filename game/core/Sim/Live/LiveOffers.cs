@@ -160,13 +160,13 @@ public static class LiveOffers
                 Life.Remember(world, agent, "cried", "Cried it out", null, 0.1, 22);
                 break;
             case "study":
-                if (Skills.Practice(agent, "logic", 4 * HomePurse.Practice(world, obj))) LevelUp(world, agent, "logic");
+                Crafts.Learn(world, agent, "logic", 4 * HomePurse.Practice(world, obj));
                 Wants.Fulfil(world, agent, (want) => want.Kind == "study");
                 LifeGoals.NoteStudied(world, agent);
                 agent.Needs.Purpose = Needs.ClampNeed(agent.Needs.Purpose + 6);
                 break;
             case "write":
-                if (Skills.Practice(agent, "writing", 4 * HomePurse.Practice(world, obj))) LevelUp(world, agent, "writing");
+                Crafts.Learn(world, agent, "writing", 4 * HomePurse.Practice(world, obj));
                 Wants.Fulfil(world, agent, (want) => want.Kind == "write");
                 LifeGoals.NoteWrote(world, agent);
                 var level = Skills.Level(agent, "writing");
@@ -180,7 +180,7 @@ public static class LiveOffers
                 Life.AddMoodlet(world, agent, "browsed", "Found a good book", 2, "happy", 120);
                 break;
             case "cookbook":
-                if (Skills.Practice(agent, "cooking", 3)) LevelUp(world, agent, "cooking");
+                Crafts.Learn(world, agent, "cooking", 3);
                 break;
             case "poetry":
                 Life.AddMoodlet(world, agent, "poetry", "Lost in a poem", 4, "happy", 180);
@@ -222,7 +222,7 @@ public static class LiveOffers
         var quality = Quality(world, agent, offerId, obj);
         LifeGoals.NoteCooked(world, agent);
         var practice = offerId switch { "cook-quick" => 2, "cook-meal" => 5, "cook-family" => 6, "cook-angry" => 2, _ => 3 };
-        if (Skills.Practice(agent, "cooking", practice)) LevelUp(world, agent, "cooking");
+        Crafts.Learn(world, agent, "cooking", practice);
         if (obj != null && obj.Servings is > 0 && offerId is "cook-meal" or "cook-family" or "cook-quick") obj.Servings = Math.Max(0, obj.Servings.Value - (offerId == "cook-family" ? 2 : 1));
         if (offerId == "cook-angry")
         {

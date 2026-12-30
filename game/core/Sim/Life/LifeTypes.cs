@@ -71,6 +71,8 @@ public sealed class AgentLife : JsObject
     /// <summary>The current activity (including its walk and followups) belongs to free will, not a player order.</summary>
     public bool? SelfDirected { get; set; }
     public double? IdleSince { get; set; }
+    public double? PracticeDay { get; set; }
+    public Dictionary<string, double>? PracticeGains { get; set; }
     /// <summary>Leaving a conversation once the line in progress ends (a polite interrupt): why, or null.</summary>
     public string? Leaving { get; set; }
     /// <summary>Something carried for a while (groceries from the market), and the sim minute it is put away.</summary>
