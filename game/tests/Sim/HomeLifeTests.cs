@@ -105,6 +105,38 @@ public class HomeLifeTests : IDisposable
     }
 
     [Fact]
+    public void AFullVanLeavesTheDoorAndEssentialFixturesUsable()
+    {
+        var w = Cottage("ash", move: false);
+        var old = BuildLife.OpenHome(w).Value;
+        var cards = new[] { "planter", "bed", "room-dining-bench", "city-larder",
+            "room-kitchen-fridge", "sink-good", "bath-plain", "armchair" };
+        double paid = 0;
+        for (int i = 0; i < 24; i++)
+        {
+            var card = Catalog.ShelfEntry(cards[i % cards.Length])!;
+            old.Furniture.Add(new FurniturePiece
+            {
+                Id = $"van-{i}", Kind = card.Kind!, Catalog = card.Catalog, Footprint = card.Footprint!,
+                Position = new(5 + 2 * (i % 6), 5 + 2 * (i / 6)), Paid = card.Price,
+            });
+            paid += card.Price;
+        }
+        w.Buildings[old.ResidencePlaceId] = old;
+        var before = w.Economy.Households.Single(h => h.Id == "ash").Marks;
+        var due = HomeHousing.Homes(w, "ash").Single(h => h.Lot == Lot).Due;
+        var moved = HomeHousing.MoveHome(w, "ash", Lot);
+        Assert.True(moved.Ok, moved.Reason);
+        var packed = w.Buildings[Lot];
+        var check = HomePlots.Check(packed);
+        Assert.True(check.Ready && check.Wash, check.Missing);
+        var kept = packed.Furniture.Where(p => p.Id.StartsWith("van-", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(kept);
+        var credited = w.Economy.Households.Single(h => h.Id == "ash").Marks - before + due;
+        Assert.Equal(paid, kept.Sum(p => p.Paid ?? 0) + credited);
+    }
+
+    [Fact]
     public void CopiesBuyTheActualShelfPiecesAndDoNotInheritTheHouseIdentity()
     {
         var m = V.TryAddRoom(Sample.CreateHousehold("ash", Lot), "hall", new(36.5,-21), new(41.5,-15)).Value;

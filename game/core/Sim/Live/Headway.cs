@@ -55,15 +55,28 @@ public static class Headway
     static string? KeyOf(Followup next) =>
         next.ObjectId ?? next.PartnerId ?? next.HostHouseholdId ?? next.WorkplaceId ?? (next.Aim is { } aim ? aim.WorkplaceId ?? aim.Place : null) ?? next.Label;
 
-    static string? KeyOf(World world, Intent intent) =>
-        intent.ObjectId ?? intent.PartnerId ?? intent.HostHouseholdId ?? intent.WorkplaceId ??
-        (intent.EventId is { } id && Happenings.EventById(world, id) is { } item ? $"To {Happenings.Named(world, item)}" : null);
+    static string? KeyOf(World world, Intent intent)
+    {
+        if (intent.OfferId == Makeshift.FLOOR_ID) return Actions.HOME_TO_SLEEP;
+        if (intent.OfferId == "day-walk") return Actions.GREEN_WALK;
+        if (intent.Type == "study") return Study.TRAINING_ROOM_OBJECT;
+        if (intent.Type == "tend") return LaneShop.LANE_SHOP_ID;
+        return intent.ObjectId ?? intent.PartnerId ?? intent.HostHouseholdId ?? intent.WorkplaceId ??
+            (intent.EventId is { } id && Happenings.EventById(world, id) is { } item ? $"To {Happenings.Named(world, item)}" : null);
+    }
 
     /// <summary>Let go of lately for getting nowhere.</summary>
     public static bool Avoids(World world, Agent agent, string? key) =>
         key != null && agent.Life?.Avoid is { } avoid && avoid.TryGetValue(key, out var until) && Life.Now(world) < until;
 
-    public static bool Avoids(World world, Agent agent, Intent intent) => agent.Life?.Avoid != null && Avoids(world, agent, KeyOf(world, intent));
+    public static bool Avoids(World world, Agent agent, Intent intent)
+    {
+        if (agent.Life?.Avoid == null) return false;
+        if (Avoids(world, agent, KeyOf(world, intent))) return true;
+        // A house party can start with a failed walk to the host's front door.
+        return intent.EventId is { } id && Happenings.EventById(world, id) is { } item &&
+            world.Households.Any(h => h.HomeChunkId == item.Venue && h.Id != agent.HouseholdId && Avoids(world, agent, h.Id));
+    }
 
     /// <summary>Once a sim minute.</summary>
     public static void Tick(World world)

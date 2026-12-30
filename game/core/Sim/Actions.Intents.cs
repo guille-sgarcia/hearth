@@ -7,12 +7,15 @@ namespace Hearth.Core.Sim;
 
 public static partial class Actions
 {
+    internal const string GREEN_WALK = "Walk to the Green";
+    internal const string HOME_TO_SLEEP = "Home to sleep";
+
     public static void BeginIntent(World world, Agent agent, Intent intent)
     {
         if (intent.OfferId == "day-walk")
         {
             var stop = Seasons.SeasonIndex(world.Clock.Day, world.Town!.SeasonDays) == 1 ? Happenings.PICNIC : Happenings.MARKET;
-            Go(world, agent, stop.X, stop.Z, Followup.Idle("Walk to the Green"));
+            Go(world, agent, stop.X, stop.Z, Followup.Idle(GREEN_WALK));
             return;
         }
         if (intent.Type == "wander")
@@ -94,7 +97,7 @@ public static partial class Actions
         {
             var site = Workplaces.WorkSiteById(LaneShop.LANE_SHOP_ID);
             if (site == null) return;
-            Go(world, agent, site.UseX, site.UseZ, Followup.Idle());
+            Go(world, agent, site.UseX, site.UseZ, new Followup { Type = "idle", WorkplaceId = site.Id });
             return;
         }
         if (intent.Type == "study")

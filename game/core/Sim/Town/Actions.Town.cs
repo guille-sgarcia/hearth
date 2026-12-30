@@ -30,7 +30,11 @@ public static partial class Actions
         // someone still near their house back to its curb every three minutes.
         var preferred = Happenings.SpotFor(world, item, agent);
         var spot = ClearSpot(world, agent, preferred.X, preferred.Z, 0);
-        if (spot == null) return;
+        if (spot == null)
+        {
+            Headway.NoRoute(world, agent, Followup.Idle($"To {Happenings.Named(world, item)}"));
+            return;
+        }
         var label = item.Title;
         if (JsMath.Hypot(spot.X - agent.X, spot.Z - agent.Z) > 0.9 || JsMath.Hypot(item.X - agent.X, item.Z - agent.Z) > item.Radius + 0.6)
         {
@@ -63,12 +67,11 @@ public static partial class Actions
     /// <summary>No bed, no sofa, no chair: home, to a spot by the wall, and down (<see cref="Makeshift"/>).</summary>
     static void LieOnFloor(World world, Agent agent)
     {
-        const string HOME = "Home to sleep";
         var spot = Makeshift.FloorSpot(world, agent);
         if (spot != null && (JsMath.Hypot(spot.UseX - agent.X, spot.UseZ - agent.Z) > 1.2 || StoryOf(spot) != StoryOf(agent)))
         {
-            if (agent.Action is { Type: "go", Next: { Type: "idle", Label: HOME } }) return;
-            Go(world, agent, spot.UseX, spot.UseZ, Followup.Idle(HOME), null, StoryOf(spot));
+            if (agent.Action is { Type: "go", Next: { Type: "idle", Label: HOME_TO_SLEEP } }) return;
+            Go(world, agent, spot.UseX, spot.UseZ, Followup.Idle(HOME_TO_SLEEP), null, StoryOf(spot));
             // (No way there: where they are, if that is indoors.)
             if (Channels.EnsureChannels(agent).Posture?.Type == "go" || Layout.InsideClosedHouse(agent.X, agent.Z)?.Id != agent.HomeChunkId) return;
         }

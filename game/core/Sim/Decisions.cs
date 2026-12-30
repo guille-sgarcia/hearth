@@ -211,10 +211,13 @@ public static class Decisions
         if (SocialStories.Appointment(world, agent) is { } appointment)
         {
             var going = new Intent { Type = "event", EventId = appointment.Id };
-            Autonomy.Note(world, agent, going, $"Promised to be there · {appointment.Title}");
-            return going;
+            if (!Headway.Avoids(world, agent, going))
+            {
+                Autonomy.Note(world, agent, going, $"Promised to be there · {appointment.Title}");
+                return going;
+            }
         }
-        if (Upbringing.InClass(world, agent) is { } lesson) return lesson;
+        if (Upbringing.InClass(world, agent) is { } lesson && !Headway.Avoids(world, agent, lesson)) return lesson;
         var plan = Calendar.DayPlanOf(world.Clock.Day, world.Clock.Minute);
         var weather = Weathers.WeatherOf(world);
         var night = Time.IsNight(world.Clock.Minute);
@@ -296,7 +299,7 @@ public static class Decisions
         }
 
         Autonomy.OfferWork(world, agent, Consider);
-        dueAtWork = options.Count > 0;
+        dueAtWork = options.Any(option => option.Intent.Type == "job");
         Consider(9, Intent.Wander());
 
         foreach (var obj in Usable(world, agent, FOOD))
