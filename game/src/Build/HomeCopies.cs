@@ -26,8 +26,8 @@ public static class HomeCopies
 
     static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
 
-    public static bool Has(string stem) => stem.StartsWith("home/") || (System.Environment.GetEnvironmentVariable("HEARTH_BASELINE") == null && stem is ("washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
-        or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub"));
+    public static bool Has(string stem) => stem.StartsWith("home/") || stem is "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
+        or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish)
@@ -64,6 +64,10 @@ public static class HomeCopies
     /// </summary>
     static (ArrayMesh Whole, ArrayMesh Few)? Join(Node3D root, List<MeshInstance3D> meshes, string stem)
     {
+        bool matching = stem is "washer" or "dryer" or "fridge" or "bookcase" or "study/bookshelf";
+        // Compatibility multiplies the sampled diffuse tile by the raw vertex
+        // channel in display space. Only the original vertex paint is linear.
+        bool display = matching && RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";
         var plain = new Gathered();
         var lit = new Dictionary<Material, Gathered>();
         Gathered? privacy = null;
@@ -84,6 +88,7 @@ public static class HomeCopies
                 if (material.EmissionEnabled && !lit.TryGetValue(material, out into!)) lit[material] = into = new Gathered();
                 var tint = material.AlbedoColor;
                 if (material.AlbedoTexture is { } texture) tint *= Mean(texture);
+                if (display) tint = tint.LinearToSrgb();
                 into.Add(mesh.Mesh.SurfaceGetArrays(i), at, tint, material.VertexColorUseAsAlbedo, !material.VertexColorIsSrgb);
             }
         }
@@ -108,14 +113,20 @@ public static class HomeCopies
             }
         }
         var details = FrontDetails(stem);
-        if ((details != null || stem is "bookcase" or "study/bookshelf") && far.Count == 1)
+        if (matching && far.Count == 1)
         {
             // Use the same linear vertex format as the glTF originals. Compatibility
             // and Forward+ otherwise disagree on the transfer curve of dark cloth.
             var part = far[0].Item1;
             for (int i = 0; i < part.Tint.Count; i++) part.Tint[i] = part.Tint[i].SrgbToLinear();
             if (details != null)
-                for (int i = 0; i < details.Tint.Count; i++) details.Tint[i] = details.Tint[i].SrgbToLinear();
+                for (int i = 0; i < details.Tint.Count; i++)
+                {
+                    var paint = details.Tint[i];
+                    var linear = paint.SrgbToLinear();
+                    // The opaque inset replaces both metal and reflected glass.
+                    details.Tint[i] = display ? linear.Lerp(paint, stem == "washer" ? .82f : .3f) : linear;
+                }
             far[0] = (part, LinearPaint);
         }
         return (whole, Lighter(far, details));
