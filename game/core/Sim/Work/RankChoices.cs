@@ -102,6 +102,19 @@ public static class RankChoices
                 new("kiln-market-3", "Offer neighbours a free firing", "charisma", 3, 5, -1, (w, a) => Town.Post(w, "work", "The kiln is taking neighbours’ pieces today")),
             },
         },
+        ["reading-room"] = new Option[][]
+        {
+            new Option[]
+            {
+                new("reading-room-0", "Order atlases", "logic", 6, -1, 4),
+                new("reading-room-1", "Order practical manuals", "handiness", 3, 5, -1),
+            },
+            new Option[]
+            {
+                new("reading-room-2", "Run a writing circle", "writing", 6, -1, 4, (w, a) => Selling.Make(w, a, "story", "Class anthology", Crafts.Quality(w, a, "writing"))),
+                new("reading-room-3", "Start a reading group", "charisma", 3, 5, -1, (w, a) => Town.Post(w, "work", "A reading group has started at the reading room")),
+            },
+        },
     };
 
     static Agent? Worker(World w, string site)
