@@ -1,0 +1,45 @@
+using Hearth.Core.Sim;
+using Hearth.Core.Building;
+using System.Diagnostics;
+var mode=args[0];
+World Begin(int seed, bool rich) {
+ BuildLife.ResetPublished();Occupy.SetWalkField(null);
+ var w=rich?Worlds.CreateFurnishedLane(seed):Worlds.CreateLane(seed);
+ BuildLife.PublishHousehold(w);return w;
+}
+if(mode=="walk"){
+ foreach(var id in new[]{"mira","jonah","ren","adele","soren","nia","maren","tess","hugo"})
+ foreach(bool furnished in new[]{false,true}){
+  var w=Begin(701,furnished);var a=w.Agents.First(a=>a.Id==id);
+  HomeHousing.SwitchHousehold(w,a.HouseholdId!);
+  foreach(var p in w.Agents){p.Role=p==a?"player":"resident"; Actions.CancelAction(w,p); if(p!=a)(p.X,p.Z)=(28,21);}
+  Autonomy.Set(w,a,"off");
+  w.Clock.Day=3;w.Clock.Minute=120;w.Clock.TimeScale=9;
+  var beds=w.Objects.Where(o=>o.ChunkId==a.HomeChunkId&&o.Kind=="bed").ToList();
+  var b=(id is "jonah" or "ren")? beds.Last():beds.First();
+  (a.X,a.Z,a.Story)=(b.UseX,b.UseZ,b.Story??0);
+  var site=Workplaces.WorkSiteById(Jobs.JobFor(id)!.WorkplaceId)!;
+  Actions.AttendWork(w,a,site.Id,"follow");
+  for(int i=0;i<1500&&!Commute.AtWorkplace(a,site);i++)SimLoop.Simulate(w,.05);
+  Console.WriteLine($"TRAVEL {id} {furnished} {b.Id} {b.UseX:F2},{b.UseZ:F2} {(w.Clock.Minute-120):F1} mins {a.X:F2},{a.Z:F2} arrived={Commute.AtWorkplace(a,site)} action={a.Action?.Type}");
+ }
+ return;
+}
+foreach(bool furnished in new[]{false,true}){
+ var w=Begin(int.Parse(mode),furnished);w.Clock.TimeScale=9;
+ var shifts=new Dictionary<(string,double),double>();
+ double hungry=0, tired=0,low=100,days=6;
+ int total=0,late=0; var tm=Stopwatch.StartNew();
+ while(w.Clock.Day<=days) {
+  var d=w.Clock.Day;var t=w.Clock.Minute;
+  SimLoop.Simulate(w,.05);
+  foreach(var a in w.Agents){
+   if(a.Needs.Hunger<=.01)hungry+=.45;if(a.Needs.Energy<=.01)tired+=.45;low=Math.Min(low,a.Needs.Hunger);
+   if(d<2||shifts.ContainsKey((a.Id,d))||a.Life?.OffDay==d)continue;
+   if(Careers.JobNow(w,a.Id) is not {} job||Duties.DutyWindow(job.WorkplaceId,false) is not {} duty||!Town.WorkDay(job.CareerId,d))continue;
+   if(t<duty.Open||t<duty.Close&&a.Action?.Type!="shift")continue;
+   shifts[(a.Id,d)]=t-duty.Open;total++;if(t-duty.Open>15){late++;Console.WriteLine($"LATE {furnished} {a.Id} {d} {t-duty.Open:F1}");}
+  }
+ }
+ Console.WriteLine($"LIVES {mode} {furnished} shifts={total} late={late} hungry={hungry:F1} tired={tired:F1} lowest={low:F1} rescues={Stranded.Recoveries(w)} time={tm.Elapsed.TotalSeconds:F1}");
+}

@@ -5,6 +5,7 @@ using Xunit;
 
 namespace Hearth.Core.Tests.Menu;
 
+[Collection("Walk field")]
 public class NewGamesTests
 {
     [Fact]
