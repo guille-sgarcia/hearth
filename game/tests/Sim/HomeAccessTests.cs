@@ -143,6 +143,19 @@ public class HomeAccessTests : IDisposable
             w.Objects.First(o => o.ChunkId == Lot && o.Unreachable != true && ObjectActions.FixtureOf(o) == f).Id).ToArray());
     }
 
+    [Theory]
+    [InlineData(9335)]
+    [InlineData(9364)]
+    public void ComingBackWithTheCottageFurnitureLeavesRoomToWalk(int seed)
+    {
+        var w = WithCottage(seed);
+        var away = HomeHousing.MoveHome(w, "ash", Lot);
+        Assert.True(away.Ok, away.Reason);
+        var back = HomeHousing.MoveHome(w, "ash", "ash-house");
+        Assert.True(back.Ok, back.Reason);
+        WalkInside(w, "ash-house", "ash-bed", "ash-fridge", "ash-toilet");
+    }
+
     [Fact]
     public void PassingTheStairsOnAnOrdinaryWalkCannotPutSomebodyInTheLoft()
     {
