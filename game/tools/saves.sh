@@ -19,7 +19,9 @@ apart "$work/continue"; play saves-made --new "$@"; play saves-continue --title 
 apart "$work/shut"; play saves-made --new "$@"
 folder="$(find "$work/shut" -type d -path '*scripted/saves' | head -1)"
 [ -n "$folder" ] || { echo "No folder with saves"; exit 1; }
-if command -v icacls > /dev/null; then shut() { MSYS2_ARG_CONV_EXCL='*' icacls "$(cygpath -w "$folder")" /deny '*S-1-1-0:(RD)' > /dev/null; }; free() { MSYS2_ARG_CONV_EXCL='*' icacls "$(cygpath -w "$folder")" /remove:d '*S-1-1-0' > /dev/null; }
+if command -v cygpath > /dev/null; then
+  acl() { powershell -NoProfile -Command "icacls '$(cygpath -w "$folder")' $1; exit \$LASTEXITCODE"; }
+  shut() { acl "/deny '*S-1-1-0:(RD)'"; }; free() { acl "/remove:d '*S-1-1-0'"; }
 else shut() { chmod 300 "$folder"; }; free() { chmod 700 "$folder"; }; fi
 shut
 # (On Windows asked as a program asks: `ls` there goes by an administrator's right to back everything up.)

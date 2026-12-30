@@ -1,0 +1,17 @@
+name: ship-tmp
+on: { push: { branches: [swarm/ship] } }
+permissions: { contents: read }
+jobs:
+  acl:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: |
+          set +e
+          folder="$(mktemp -d)/a/saves"; mkdir -p "$folder"; echo x > "$folder/x"
+          seen() { powershell -NoProfile -Command "try { [IO.Directory]::GetFiles('$(cygpath -w "$folder")') | Out-Null; exit 0 } catch { exit 1 }"; echo "seen: $?"; }
+          MSYS2_ARG_CONV_EXCL='*' icacls "$(cygpath -w "$folder")" /deny '*S-1-1-0:(RD)'; seen; icacls "$(cygpath -w "$folder")" | cat
+          MSYS2_ARG_CONV_EXCL='*' icacls "$(cygpath -w "$folder")" /remove:d '*S-1-1-0'; seen
+          acl() { powershell -NoProfile -Command "icacls '$(cygpath -w "$folder")' $1; exit \$LASTEXITCODE"; }
+          acl "/deny '*S-1-1-0:(RD)'"; seen; acl ""; acl "/remove:d '*S-1-1-0'"; seen
