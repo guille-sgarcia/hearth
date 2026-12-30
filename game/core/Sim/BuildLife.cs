@@ -216,13 +216,17 @@ public static class BuildLife
         return reach;
     }
 
-    internal static bool Usable(HouseholdModel model, FurniturePiece piece, IReach? reach)
+    internal static bool Usable(HouseholdModel model, FurniturePiece piece, IReach? reach, HashSet<Vec2>? keepClear)
     {
         bool Reached(double x, double z)
         {
             if (reach?.Has(x, z, piece.Story ?? 0) == false) return false;
             if ((piece.Story ?? 0) != 0 || Households.DoorStep(model.ResidencePlaceId) is not { } step) return true;
-            return Grid.FindPath(step.X, step.Z, x, z, lived: true) != null;
+            var walk = Grid.FindPath(step.X, step.Z, x, z, lived: true);
+            if (walk == null) return false;
+            if (keepClear != null)
+                foreach (var point in walk) keepClear.Add(Geom.CityToLocal(model.CityAnchor, new(point.X, point.Z)));
+            return true;
         }
         if (Builtins.ById(piece.Builtin) is { ObjectId: { } id } def && Baked(id, model.Walls.Any(w => w.Id == AshBath.WALL_ID)) is { } baked)
         {

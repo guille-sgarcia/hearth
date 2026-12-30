@@ -83,10 +83,7 @@ public static partial class HomeHousing
             if (target == null) return false;
         }
         var carried = new Dictionary<string, string>();
-        // An unsuccessful scan tried every position. More boxes can only
-        // take away floor space, so don't repeat it for each identical item.
-        var scanned = new Dictionary<(string Kind, string? Catalog, double Width, double Depth),
-            HashSet<(double X, double Z, double Rotation, double Story)>>();
+        var plan = take && target != null ? new Furnish.Unloading(target) : null;
         for (int i = 0; i < items.Count; ++i)
         {
             var piece = items[i];
@@ -97,9 +94,7 @@ public static partial class HomeHousing
                 for (var n = 2; target.Furniture.Any(p => p.Id == id); n++) id = $"{piece.Id}-{n}";
                 var packed = piece.DeepCopy() with { Id = id, Builtin = null };
                 Hearth.Core.Js.JsJson.DeleteKey(packed, "builtin");
-                var shape = (piece.Kind, piece.Catalog, piece.Footprint.Width, piece.Footprint.Depth);
-                if (!scanned.TryGetValue(shape, out var tried)) scanned[shape] = tried = new();
-                if (Furnish.FindSpace(target, packed, tried) is { } next)
+                if (Furnish.FindSpace(target, packed, plan) is { } next)
                 {
                     target = next;
                     if (source!.Storage.TryGetValue(piece.Id, out var storage)) target.Storage[id] = storage;

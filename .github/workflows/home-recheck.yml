@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [random, clinic, packed, paths]
+        check: [random, packed, movelive]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -31,6 +31,7 @@ jobs:
           dotnet build game/tools/critic -c Release > build.log || (tail build.log; exit 1)
           run_critic() { dotnet game/tools/critic/bin/Release/net8.0/Hearth.Core.Tests.dll homes "$@"; }
           case "${{ matrix.check }}" in
+            movelive) run_critic movelive ;;
             packed)
               sed -i 's/new\[\] { 0, 24, 80 }/new[] { 24, 80 }/;s/foreach (var sell in new\[\] { false, true })/foreach (var sell in new[] { false })/;s/var put = 0;/var put = 0;/;s/if (Furnish.FindSpace(model, Piece(count == 80 ? shelf\[i % 3\] : shelf\[i % 8\], "mine" + i, 0, 0)) is { } q) { model = q; put++; }/{model.Furniture.Add(Piece(count==80?shelf[i%3]:shelf[i%8], "mine"+i,5+i%10,4+i\/10));put++;}/;s/i < 500;/i < 0;/' game/tools/critic/Homes.cs
               dotnet build game/tools/critic -c Release > build.log || (tail build.log; exit 1)

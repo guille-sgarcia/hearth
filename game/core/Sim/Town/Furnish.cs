@@ -291,7 +291,39 @@ public static class Furnish
         });
     }
 
-    internal static HouseholdModel? FindSpace(HouseholdModel model, FurniturePiece item, HashSet<(double X, double Z, double Rotation, double Story)>? triedSpots = null)
+    // Keep the original walks to the beds, kitchen and bathroom free. In a
+    // crowded move the return walk matters too: a second person must be
+    // able to pass the first without squeezing into the new furniture.
+    internal sealed class Unloading
+    {
+        internal readonly Vec2[] Aisles;
+        readonly Dictionary<(string Kind, string? Catalog, double Width, double Depth),
+            HashSet<(double X, double Z, double Rotation, double Story)>> scanned = new();
+
+        internal Unloading(HouseholdModel target)
+        {
+            var clear = HomePlots.Approach(target).ToHashSet();
+            HomePlots.Inspect(target, clear);
+            foreach (var stair in target.Stairs)
+            {
+                var (foot, land) = Stories.StairEnds(stair);
+                if ((stair.Story ?? 0) == 0) clear.Add(foot);
+                if (Stories.DestinationStory(stair) == 0) clear.Add(land);
+            }
+            Aisles = clear.ToArray();
+        }
+
+        // Adding boxes only takes space away. Don't scan the same positions
+        // all over again for the next identical piece.
+        internal HashSet<(double X, double Z, double Rotation, double Story)> Tried(FurniturePiece piece)
+        {
+            var shape = (piece.Kind, piece.Catalog, piece.Footprint.Width, piece.Footprint.Depth);
+            if (!scanned.TryGetValue(shape, out var tried)) scanned[shape] = tried = new();
+            return tried;
+        }
+    }
+
+    internal static HouseholdModel? FindSpace(HouseholdModel model, FurniturePiece item, Unloading? plan = null)
     {
         var (width, depth) = (item.Footprint.Width, item.Footprint.Depth);
         var fixture = BuildLife.FixtureOfPiece(item);
@@ -299,7 +331,8 @@ public static class Furnish
         HashSet<string>? existing = null;
         var plot = HomePlots.Find(model.ResidencePlaceId) != null;
         bool? ready = null;
-        var approach = HomePlots.Approach(model).ToArray();
+        var approach = plan?.Aisles ?? HomePlots.Approach(model).ToArray();
+        var triedSpots = plan?.Tried(item);
         bool InEntry(FurniturePiece p)
         {
             if ((p.Story ?? 0) != 0 || !Occupy.Blocks(p)) return false;

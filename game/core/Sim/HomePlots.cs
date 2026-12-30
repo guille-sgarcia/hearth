@@ -195,12 +195,12 @@ public static class HomePlots
 
     // Share the sim's flood and use positions. A geometrically clear side of
     // a bed is not enough if the game has no walk to its actual use position.
-    internal static Access Inspect(HouseholdModel model) => Occupy.Preview(model, () =>
+    internal static Access Inspect(HouseholdModel model, HashSet<Vec2>? keepClear = null) => Occupy.Preview(model, () =>
     {
         var routes = BuildLife.HouseReach(model);
         var usable = model.Furniture.Where(p => BuildLife.FixtureOfPiece(p) is
                 "bed" or "larder" or "cupboard" or "toilet" or "sink" or "tub" or "shower" or "cot" or "table")
-            .Where(p => BuildLife.Usable(model, p, routes)).Select(p => p.Id).ToHashSet();
+            .Where(p => BuildLife.Usable(model, p, routes, keepClear)).Select(p => p.Id).ToHashSet();
         return new Access(routes, usable, Approach(model).All(p => !Grid.BodyBlocked(p.X, p.Z)));
     });
 
