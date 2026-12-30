@@ -530,7 +530,7 @@ void fragment() {
         node.SetMeta("hearth_use", Builtins.SimId(piece, model));
         if (!custom) TintPiece(node, piece.Finish);
         else TintProp(node, piece.Finish);
-        if (draw == null && HomeCopies.Has(stem)) HomeCopies.Add(node, stem, piece.Finish);
+        if (HomeCopies.Has(stem)) HomeCopies.Add(draw == null ? node : node.GetChild<Node3D>(0), stem, piece.Finish);
         if (piece.Kind == "food_storage")
         {
             var stored = model.Storage.TryGetValue(piece.Id, out var bin) ? bin.Items.Sum((item) => item.Portions) : 0;
@@ -562,6 +562,7 @@ void fragment() {
         foreach (var piece in AshLoft.ASH_LOFT_PIECES)
         {
             if (Builtins.Governed(model, piece.Id) || Builtins.ById(piece.Id)?.Kit is not { } draw || LaneFixtures.Make(draw) is not { } node) continue;
+            if (HomeCopies.Has(draw.Stem)) HomeCopies.Add(node.GetChild<Node3D>(0), draw.Stem, null);
             node.Name = $"Loft_{piece.Id}";
             var box = LocalBox(node);
             node.Position = new Vector3((float)piece.X, (float)Stories.FinishedFloorY(1, AshLoft.ASH_WALL_TOP) - box.Position.Y, (float)piece.Z);
@@ -653,7 +654,7 @@ void fragment() {
             var top = (i + 1) * riser;
             var x = -(float)stair.Run / 2 + depth * i;
             shapes.Box(new Vector3(x + 0.006f, 0, -(width - 0.04f) / 2), new Vector3(x + depth - 0.006f, top - 0.04f, (width - 0.04f) / 2), (_) => Riser);
-            shapes.Box(new Vector3(x - 0.004f, top - 0.04f, -width / 2), new Vector3(x + depth + 0.004f, top, width / 2), (_) => Tread);
+            StepDetail(shapes, x - .004f, top, depth + .008f, width, riser);
         }
         group.AddChild(new MeshInstance3D { Name = "Steps", Mesh = shapes.Commit() });
         return group;

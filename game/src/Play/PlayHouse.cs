@@ -164,6 +164,8 @@ public partial class PlayHouse : Node3D
 
     void Show(List<HouseholdModel> models, bool ashBath)
     {
+        var probeTime = System.Diagnostics.Stopwatch.StartNew();
+
         _view.Unretire();
         _detached = false;
         BuiltinDrawing.ApplyAll(_view.Lane, models);
@@ -229,6 +231,7 @@ public partial class PlayHouse : Node3D
             _view.Retire(shell.Retired);
         }
         ShowAsh(!models.Any(m => m.AdoptedStructureId == AshBath.HOUSE), ashBath);
+        GD.Print($"TIMER game/src/Play/PlayHouse.cs {probeTime.Elapsed.TotalMilliseconds:F2} ms");
     }
 
     void ShowAsh(bool standing, bool bath)

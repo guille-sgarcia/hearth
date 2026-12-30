@@ -624,7 +624,7 @@ public partial class BuildMode
         var (had, last) = _dragMoves.Take();
         if (had) ApplyDragPoint(last);
         var piece = _drag.PieceId;
-        if (!_drag.Previewed)
+        if (!_drag.Previewed && System.Environment.GetEnvironmentVariable("EARLIER") != "1")
         {
             // A click changes only the selection. No geometry, money or paths changed.
             DropDrag();
