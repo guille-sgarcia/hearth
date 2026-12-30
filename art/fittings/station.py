@@ -54,7 +54,7 @@ def board(x,z,side=False):
 # Paving, planting and street fittings remain visible during cutaway.
 b('c4b6a2',76,.012,-19,16.25,.024,12.25)
 for i in range(5):
-    b('c4b6a2',76,.012,-10.33-i*.56,2.16,.032+i*.012,.545,.01)
+    b('c4b6a2',76,.016+i*.006,-10.33-i*.56,2.16,.032+i*.012,.545,.01)
 board(79,-12.5)
 for x in (69,70,71,82,83):
     b('625f50',x,.14,-12.27,.98,.28,.57,.025)
