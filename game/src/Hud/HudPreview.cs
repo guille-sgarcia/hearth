@@ -224,6 +224,22 @@ public partial class HudPreview : Node
                     new HudCardItem("date", "Ask on a date", false, "") { Refusal = "He’s your brother." }]
             } } : s;
         }
+        if (args.TryGetValue("social", out var notice))
+        {
+            var life = Life.Ensure(world);
+            var me = world.Agents.First(a => a.Role == "player");
+            var other = world.Agents.First(a => LifeStages.RomanceFits(world, a, me));
+            if (notice == "reminder")
+            {
+                world.Clock.Minute = 1035;
+                Autonomy.Set(world, me, "low");
+                Life.Couple(world, me, other, "dating");
+                Life.BondOf(world, me.Id, other.Id)!.MeetingId = Happenings.HostGathering(world, other.Id, "plan_date",
+                    $"Date with {Life.First(other)}", world.Clock.Day, 1080, 1260, "cinder-green", new[] { me.Id })!.Id;
+            }
+            else life.Question = new PlayerQuestion { From = other.Id, To = me.Id, Kind = "invite", Until = Life.Now(world) + 45,
+                Line = $"{Life.First(other)}: “Can we catch up on the Green tomorrow at six?”" };
+        }
         HudCapture.Invalidate(world);
         session.Capture();
         AddChild(session);

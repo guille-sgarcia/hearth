@@ -65,6 +65,7 @@ public sealed partial class AsideColumn : VBoxContainer
 
     // Invites have their own lifetime. A camera move or a new alert must not replace a focused answer.
     QuestionView? pending;
+    MeetingReminder? reminder;
     bool showRent;
     Control? rent;
     WovenLabel? switcher;
@@ -79,18 +80,27 @@ public sealed partial class AsideColumn : VBoxContainer
     {
         var now = s.Day * 1440 + s.Minute;
         var keys = s.Question == null ? default : (Hearth.Menu.Prefs.Keys.ActionOf("Y") == null, Hearth.Menu.Prefs.Keys.ActionOf("X") == null);
-        if (s.Question != pending || keys != bindings)
+        if (s.Question != pending || keys != bindings || s.Reminder != reminder)
         {
             if (pending is { } prior && prior.To == s.AgentId && prior.Until <= now && answered != prior.Until)
                 hud.Toast($"{sender}’s question has passed without an answer.");
             bindings = keys;
             if (pending != s.Question) showRent = false;
             pending = s.Question;
+            reminder = s.Reminder;
             answered = null;
             Clear(question);
             countdown = null;
             minutes = -1;
             question.Visible = pending != null;
+            if (pending == null && reminder is { } meeting)
+            {
+                var details = Kit.Column(9);
+                details.AddChild(Kit.Words(meeting.Line, 20, 620, Kit.Ink, most: 330, wrap: true));
+                details.AddChild(LifePanel.Button("Go to it", "check-circle", () => hud.Post(new HudCommand.GoToMeeting(meeting.EventId)), Kit.Butter));
+                question.AddChild(details);
+                question.Visible = true;
+            }
             if (pending is not { } q) return;
             var who = s.People.GetValueOrDefault(q.From);
             sender = who?.First ?? q.Line.Split(':')[0];

@@ -192,6 +192,14 @@ public static class Autonomy
     {
         var piece = intent.ObjectId == null ? null : world.Objects.FirstOrDefault(o => o.Id == intent.ObjectId);
         var person = intent.PartnerId == null ? null : world.Agents.FirstOrDefault(p => p.Id == intent.PartnerId);
+        if (person != null && Life.BondOf(world, agent.Id, person.Id)?.Partnership is { } history)
+        {
+            if (history.Hurt != null)
+                return agent.Memory.LastOrDefault(m => m.Id == history.ReasonId || m.Kind == "rift" && m.About == person.Id)?.Text
+                    ?? $"Time to talk after taking space from {Life.First(person)}";
+            if (history.Admirer != null && history.Approached == agent.Id)
+                return $"Wants to be honest about {Life.NameOf(world, history.Admirer)}'s feelings";
+        }
         var influences = Disposition.Of(agent).Where(d => d.Preference(world, agent, intent, piece, person) > 0).ToList();
         var named = new List<string>();
         if (influences.Count > 0) named.Add(string.Join(", ", influences.Select(d => d.Name)));

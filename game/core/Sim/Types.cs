@@ -101,6 +101,8 @@ public sealed class Memory : JsObject
     public string? From { get; set; }
     /// <summary>Second-hand: the kind the teller's own memory had ("saw_row"), so what the lane says of someone can be read back (null on old saves).</summary>
     public string? Told { get; set; }
+    /// <summary>The person responsible has already made amends for this specific hurt.</summary>
+    public bool? Repaired { get; set; }
     /// <summary>Weight lost per sim minute; notable memories fade slower than the journal's 0.035.</summary>
     public double? Fade { get; set; }
 

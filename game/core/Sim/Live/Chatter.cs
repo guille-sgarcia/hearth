@@ -309,10 +309,11 @@ public static class Chatter
                 if (!addressed) break;
                 if (Grown.Is(listener) && Grown.Is(speaker) && !Disposition.Has(listener, "forgiving") &&
                     SocialModel.Feelings(world, listener.Id, speaker.Id).Friendship < 40 &&
-                    listener.Memory.Any(m => m.About == speaker.Id && m.Kind is "offended" or "insult" or "snubbed"))
+                    !(Life.Now(world) - Life.BondOf(world, speaker.Id, listener.Id)?.PeaceAt < 5 * 1440) &&
+                    listener.Memory.Any(m => m.About == speaker.Id && m.Repaired != true && m.Kind is "offended" or "insult" or "snubbed"))
                 {
                     BondLedger.Pending(world, pending, listener.Id, speaker.Id, ("resentment", 23), ("friendship", -8));
-                    SocialModel.Nudge(world, speaker.Id, listener.Id, ("resentment", 17), ("friendship", -5));
+                    BondLedger.Pending(world, pending, speaker.Id, listener.Id, ("resentment", 17), ("friendship", -5));
                     Life.AddMoodlet(world, listener, $"again:{speaker.Id}", $"{s} crossed the line again", -6, "angry", 240);
                 }
                 var what = topic.Id switch
@@ -329,6 +330,7 @@ public static class Chatter
                 break;
         }
         BondLedger.Commit(world, listener.Id, speaker.Id, eventMemory, pending);
+        BondLedger.Commit(world, speaker.Id, listener.Id, eventMemory, pending, listener.Id);
     }
 
     /// <summary>Gossip that lands: the listener takes in the speaker's memory, second-hand and weaker.</summary>
@@ -467,6 +469,7 @@ public static class Chatter
 
     public static TalkView? ViewOf(World world, Agent agent)
     {
+        if (Moments.View(world, agent) is { } moment) return moment;
         var group = SocialModel.GroupOf(world, agent.Id);
         var chat = group?.Chat;
         if (chat == null || chat.Topic.Length == 0) return null;

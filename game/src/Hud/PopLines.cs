@@ -83,6 +83,14 @@ public sealed class PopLines
             var line = lines[i];
             line.Age += delta;
             if (line.Age >= line.Life) { Drop(line); continue; }
+            // A guest's reaction can otherwise land directly over the couple's vows.
+            if (hud.HeadOf(line.Pop.AgentId) is { } head && hud.State?.Talks.Any(t =>
+                t.Label is "Wedding vows" or "Wedding party" && hud.HeadOf(t.AgentId) is { } speaker &&
+                Math.Abs(speaker.X - head.X) < 210 && Math.Abs(speaker.Y - head.Y) < 110) == true)
+            {
+                line.Panel.Visible = false;
+                continue;
+            }
             var spot = hud.HeadOf(line.Pop.AgentId) * (hud.OldScale / hud.AppliedScale);
             if (spot is not { } p) { line.Panel.Visible = false; continue; }
             line.Panel.Visible = true;
