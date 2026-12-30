@@ -143,6 +143,25 @@ public class LongLifeTests(ITestOutputHelper output)
         Assert.Contains(w.Life.RecentReactions!, r => r.Kind == "breakup" && r.Background!.Contains("Tess never came"));
     }
 
+    [Fact]
+    public void SecondChanceRemembersTheOpenIssueAfterMemoryEviction()
+    {
+        var (w, a, b) = Partners(5324);
+        var wound = Life.Remember(w, a, "broken_promise", "Tess never came", b.Id, -0.7, 65);
+        Live.Tick(w);
+        var pair = Life.BondOf(w, a.Id, b.Id)!;
+        Assert.Equal(wound.Id, pair.Partnership!.OpenHurt!.Id);
+        a.Memory.Remove(wound);
+        var row = SocialModel.Feelings(w, a.Id, b.Id);
+        row.Trust = row.Closeness = 90;
+        w.Clock.Day += 4;
+        SocialStories.RelationshipsTick(w);
+        Assert.NotNull(pair.Partnership.SecondChanceAt);
+        w.Clock.Day += 2;
+        SocialStories.RelationshipsTick(w);
+        Assert.Contains(w.Life!.RecentReactions!, r => r.Kind == "breakup" && r.Background!.Contains(wound.Text));
+    }
+
     [Theory]
     [InlineData("make_amends")]
     [InlineData("breakup")]

@@ -13,6 +13,8 @@ public sealed class Partnership : JsObject
     public string? Hurt { get; set; }
     public string? RepairId { get; set; }
     public string? ReasonId { get; set; }
+    // An open issue can outlive the resident's capped memory list.
+    public Memory? OpenHurt { get; set; }
     public string? Admirer { get; set; }
     public string? AdmissionId { get; set; }
     public string? Approached { get; set; }
@@ -31,6 +33,8 @@ public static partial class SocialStories
         if (p.LastIssue is double at && (!double.IsFinite(at) || at > now)) p.LastIssue = null;
         if (p.ConfidedAt is double told && (!double.IsFinite(told) || told > now)) p.ConfidedAt = null;
         if (p.LastIssue == null || p.Hurt != pair.A && p.Hurt != pair.B) p.Hurt = p.ReasonId = null;
+        if (p.Hurt == null || p.OpenHurt?.Id != p.ReasonId ||
+            p.OpenHurt?.About != (p.Hurt == pair.A ? pair.B : pair.A)) p.OpenHurt = null;
         if (p.Hurt == null || p.SecondChanceAt is double start &&
             (!double.IsFinite(start) || start < p.LastIssue || start > now)) p.SecondChanceAt = null;
         p.Repairs = Math.Clamp(p.Repairs, 0, 100);
@@ -179,6 +183,7 @@ public static partial class SocialStories
         var now = Life.Now(w);
         p.SecondChanceAt = null;
         p.RepairId = null;
+        p.OpenHurt = (Memory)hurt.ShallowCopy();
         (p.Hurt, p.LastIssue, p.ReasonId) = (me.Id, now, hurt.Id);
         pair.SpaceUntil = now + (Disposition.Has(me, "grudge-holder") ? 3 : 1) * 1440;
         Works.Note(w, "lane:rift");
@@ -196,7 +201,7 @@ public static partial class SocialStories
 
     static void Resolve(World w, PairBond pair, Partnership p, Agent me, Agent other)
     {
-        var hurt = me.Memory.FirstOrDefault(m => m.Id == p.ReasonId);
+        var hurt = me.Memory.FirstOrDefault(m => m.Id == p.ReasonId) ?? p.OpenHurt;
         var row = SocialModel.Feelings(w, me.Id, other.Id);
         var second = p.SecondChanceAt != null;
         var draw = Life.Hash(w, me.Id, (second ? "second-chance:" : "try-again:") + other.Id, p.Repairs);
@@ -205,12 +210,12 @@ public static partial class SocialStories
             Math.Clamp((f.Trust + f.Closeness - (withHurt ? f.Resentment : 0)) / 240 +
                 (withTrait ? trait : 0) + (repaired ? 0.3 : 0) - (withHistory ? p.Repairs * 0.20 : 0), 0.12, 0.92);
         bool Willing(DirectedFeelings f, bool fixedHurt) => draw < Chance(f, fixedHurt);
-        var repaired = hurt?.Repaired == true;
+        var repaired = hurt?.Repaired == true || p.RepairId != null;
         var willing = Willing(row, repaired);
         var closed = second && (hurt == null || repaired || p.RepairId != null);
         if (!willing && !second && StrongBond(row))
         {
-            if (hurt is { Repaired: not true })
+            if (!repaired && hurt != null)
             {
                 ExtendRift(w, p, me, other, hurt);
                 return;
@@ -259,7 +264,7 @@ public static partial class SocialStories
                     $"{Life.First(me)} decided to end the relationship after some time apart.";
                 record.ReasonKind = "nothing";
             }
-            if (hurt is { Repaired: not true } && hurt.About == other.Id)
+            if (!repaired && hurt?.About == other.Id)
                 record.Background = $"What still hurt\n{Life.First(me)} · Day {hurt.Day:0} · {hurt.Text}";
             if (!closed && row.Contributions != null)
                 BondLedger.Attach(record, BondLedger.Select(BondLedger.Current(w, row, willing ? 1 : -1).Where(c =>
@@ -284,6 +289,7 @@ public static partial class SocialStories
             Life.AddMoodlet(w, one, "trying", $"A fresh start with {Life.First(two)}", 7, "happy", 720);
         }
         p.SecondChanceAt = null;
+        p.OpenHurt = null;
         p.Hurt = p.ReasonId = p.RepairId = null;
         p.LastIssue = Life.Now(w);
         p.Repairs++;
