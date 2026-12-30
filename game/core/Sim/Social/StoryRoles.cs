@@ -8,10 +8,10 @@ public static partial class SocialStories
     // Direct stories have a shared participant order. Other memories are written
     // from the holder's perspective. A witness's About already names the actor.
     internal enum Roles { Shared, ActorFirst, AboutDidIt, Outcome }
-    internal sealed record Story(Roles Roles, string? Apology = null, bool Rift = false, bool Social = true);
+    internal sealed record Story(Roles Roles, string? Apology = null, bool Rift = false, bool Social = true, bool Remorse = false);
     internal static readonly IReadOnlyDictionary<string, Story> Stories = new Dictionary<string, Story>
     {
-        ["insult"] = new(Roles.ActorFirst, "the insult", true),
+        ["insult"] = new(Roles.ActorFirst, "the insult", true, Remorse: true),
         ["caught_lie"] = new(Roles.ActorFirst, "lying", true),
         ["betrayed_secret"] = new(Roles.ActorFirst, "telling the secret", true),
         ["missed_meeting"] = new(Roles.ActorFirst, Rift: true),
