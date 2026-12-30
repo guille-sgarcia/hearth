@@ -471,6 +471,8 @@ public static class SocialModel
     public static void PlaceGroup(World world, Conversation group, Point2? center = null)
     {
         var people = Members(world, group);
+        // A newcomer can arrive between beats, while the last line is still on screen.
+        if (group.Chat?.Topic == "flirt" && people.Any(p => !Grown.Is(p))) group.Chat = null;
         var seated = people.Where((agent) => PostureOf(agent) == "sit" || PostureOf(agent) == "eat").ToList();
         var basis = seated.Count > 0 ? seated : people;
         if (center == null)
