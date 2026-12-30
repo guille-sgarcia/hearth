@@ -138,6 +138,29 @@ public static class RankChoices
                 new("clinic-7", "Keep regular clinic hours", "logic", 3, 5, -1, (w, a) => Duties.DutyPostOf(w, "clinic")!.Late = false),
             },
         },
+        ["ellison-stall"] = new Option[][]
+        {
+            new Option[]
+            {
+                new("ellison-stall-0", "Order preserves", "cooking", 6, -1, 4, (w, a) => Selling.Make(w, a, "preserve", "Stall preserves", .5)),
+                new("ellison-stall-1", "Order seasonal fruit", "gardening", 3, 5, -1, (w, a) => Selling.Make(w, a, "basket", "Fruit basket", .45)),
+            },
+            new Option[]
+            {
+                new("ellison-stall-2", "Raise market prices by 15% today", "logic", 6, -1, 4, (w, a) => Works.Note(w, "stall:premium")),
+                new("ellison-stall-3", "Cut market prices by 10% today", "charisma", 3, 5, -1, (w, a) => Works.Note(w, "stall:discount")),
+            },
+            new Option[]
+            {
+                new("ellison-stall-4", "Give paintings the front stall", "painting", 6, -1, 4, (w, a) => Works.Note(w, "stall:painting")),
+                new("ellison-stall-5", "Give carvings the front stall", "handiness", 3, 5, -1, (w, a) => Works.Note(w, "stall:carving")),
+            },
+            new Option[]
+            {
+                new("ellison-stall-6", "Book a fair tomorrow morning", "logic", 6, -1, 4, (w, a) => Happenings.HostGathering(w, a.Id, "market", "Morning fair", Works.Today(w) + 1, 540, 720, "cinder-green")),
+                new("ellison-stall-7", "Book a fair tomorrow evening", "charisma", 3, 5, -1, (w, a) => Happenings.HostGathering(w, a.Id, "market", "Evening fair", Works.Today(w) + 1, 1020, 1200, "cinder-green")),
+            },
+        },
     };
 
     static Agent? Worker(World w, string site)

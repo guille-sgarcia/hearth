@@ -112,7 +112,7 @@ public class CareersTests
     {
         foreach (var site in Workplaces.WORK_SITES)
         {
-            var count = site.CareerId == "clinic" ? 5 : 3;
+            var count = site.CareerId is "clinic" or "stall-keeper" ? 5 : 3;
             Assert.Equal(count, Careers.Rungs(site.CareerId));
             for (int i = 1; i < count; i++) Assert.True(Careers.StepAt(site.CareerId, i)!.Marks > Careers.StepAt(site.CareerId, i - 1)!.Marks);
             Assert.All(new[] { Careers.CrewOf(site.CareerId)!.Main, Careers.CrewOf(site.CareerId)!.Second }, (skill) => Assert.True(Skills.Known(skill)));

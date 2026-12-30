@@ -51,7 +51,7 @@ public static partial class Careers
     static readonly Dictionary<string, CareerStep[]> MORE = new()
     {
         ["print-shop"] = new[] { Rung("press-foreman", "Press foreman", 10) },
-        ["stall-keeper"] = new[] { Rung("stall-buyer", "Stall buyer", 5), Rung("stall-partner", "Stall partner", 8) },
+        ["stall-keeper"] = new[] { Rung("stall-buyer", "Stall buyer", 5), Rung("stall-partner", "Stall partner", 8), Rung("organiser", "Market organiser", 10), Rung("chair", "Market chair", 13) },
         ["orchard"] = new[] { Rung("row-keeper", "Row keeper", 7), Rung("orchard-steward", "Orchard steward", 10) },
         ["kiln-tender"] = new[] { Rung("glazer", "Glazer", 9), Rung("kiln-master", "Kiln master", 12) },
         ["clinic"] = new[] { Rung("ward-keeper", "Ward keeper", 10), Rung("clinic-steward", "Clinic steward", 13), Rung("rounds-lead", "Rounds lead", 15), Rung("clinic-director", "Clinic director", 17) },
@@ -152,7 +152,7 @@ public static partial class Careers
         var effort = 0.5 + (agent.Needs.Energy - 50) / 100 * 0.3 + Math.Clamp(life.Mood, -50, 50) / 50 * 0.12 + (Needs.TraitAxis(agent.Traits.Diligence, 0.5) - 0.5) * 0.2;
         if (agent.Needs.Hunger < 25) effort -= 0.1;
         if (crew != null) effort += Skills.Level(agent, crew.Main) * 0.06 + Skills.Level(agent, crew.Second) * 0.025;
-        effort -= Math.Max(0, rung) * (careerId == Police ? 0.035 : careerId == "clinic" ? 0.045 : 0.07);
+        effort -= Math.Max(0, rung) * (careerId == Police ? 0.035 : careerId is "clinic" or "stall-keeper" ? 0.045 : 0.07);
         effort += (life.Work?.Crew ?? 0) / 100 * 0.05;
         effort += life.Work?.Way switch { "push" => 0.14, "easy" => -0.14, "help" => -0.04, "learn" => -0.04, _ => 0 };
         return Math.Clamp(effort, 0, 1);

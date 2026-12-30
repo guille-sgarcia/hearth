@@ -31,7 +31,9 @@ public static class Selling
     public static double Price(World world, Agent seller, Made made)
     {
         var glut = world.Life?.Works is { } works && works.Sold.TryGetValue(made.Kind, out var sold) ? sold : 0;
-        return Math.Max(1, Math.Round(Worth(made.Kind, made.Quality) * (1 + 0.05 * Skills.Level(seller, "charisma")) / (1 + 0.25 * glut)));
+        var rate = Works.Did(world, "stall:premium") ? 1.15 : Works.Did(world, "stall:discount") ? .9 : 1;
+        if (Works.Did(world, "stall:" + made.Kind)) rate *= 1.1;
+        return Math.Max(1, Math.Round(rate * Worth(made.Kind, made.Quality) * (1 + 0.05 * Skills.Level(seller, "charisma")) / (1 + 0.25 * glut)));
     }
 
     public static double DealerPrice(World world, Agent seller, Made made) => Math.Max(1, Math.Floor(Price(world, seller, made) * DEALER));
