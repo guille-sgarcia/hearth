@@ -164,10 +164,26 @@ public class CauseIntegrityTests
     }
 
     [Fact]
+    public void OnlyNearbyListenersLearnWhoKeptASecret()
+    {
+        var (w, a, b, _) = Pair();
+        var listener = w.Agents.Single(p => p.Id == "mira");
+        var confidence = Life.Remember(w, a, "kept_secret", "Jonah kept Nia's secret", b.Id, 0.8, 68);
+        void Tell() => Chatter.Apply(w, a, listener, new("gossip", "Pass it on", 1, b.Id, confidence.Id), "lands", true);
+        (listener.X, listener.Z) = (60, 0);
+        Tell();
+        Assert.DoesNotContain(listener.Memory, m => m.From == confidence.Id);
+        listener.X = 8;
+        Tell();
+        Assert.Equal(a.Id, Assert.Single(listener.Memory, m => m.From == confidence.Id).About);
+    }
+
+    [Fact]
     public void TheInsultTravelsWithThePersonWhoSaidIt()
     {
         var (w, a, b, _) = Pair();
         var listener = w.Agents.Single(p => p.Id == "mira");
+        (listener.X, listener.Z) = (8, 0);
         var victim = SocialModel.Feelings(w, listener.Id, b.Id);
         var before = victim.Resentment;
         var insult = Life.Remember(w, a, "insult", "Jonah called Nia a bore", b.Id, -0.75, 68);

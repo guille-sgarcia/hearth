@@ -131,6 +131,7 @@ public class SocialStoriesTests
         var bystander = verb is "plan_date" or "propose" or "wedding";
         if (!bystander) Assert.NotNull(Topics.GossipMemory(w, c, new[] { c.Id, d.Id }));
         var before = Life.SeekBias(w, d, seen.About!);
+        (d.X, d.Z) = (c.X + 1, c.Z);
         Chatter.Apply(w, c, d, new("gossip", "Pass it on", 1, seen.About, seen.Id), "lands", true);
         var heard = Assert.Single(d.Memory, m => m.From == seen.Id);
         Assert.Equal(kind, heard.Told);

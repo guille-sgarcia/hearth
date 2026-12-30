@@ -492,6 +492,8 @@ public static class Reactions
         var t = Life.First(teller);
         if (memory.Kind == "insult" && memory.Participants is { Count: 2 } people && people[0] == teller.Id)
             return $"{t} admitted insulting {Life.NameOf(world, people[1])}.";
+        if (memory.Kind == "kept_secret" && memory.Participants is { Count: 2 } kept && kept[0] == teller.Id)
+            return $"{t} told me they kept {Life.NameOf(world, kept[1])}'s secret.";
         if (SocialStories.Known(memory.Kind)) return $"{t} told me {memory.Text.Replace("Saw: ", "", StringComparison.Ordinal)}.";
         var about = Life.NameOf(world, memory.About);
         return memory.Kind switch

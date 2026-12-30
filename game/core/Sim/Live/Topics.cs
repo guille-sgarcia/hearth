@@ -91,7 +91,7 @@ public static class Topics
         double strongest = 7;
         foreach (var memory in speaker.Memory)
         {
-            if (memory.Kind == null || memory.About == null || memory.Id == null) continue;
+            if (memory.Repaired == true || memory.Kind == null || memory.About == null || memory.Id == null) continue;
             if (memory.About == speaker.Id || present.Contains(memory.About)) continue;
             if (memory.Kind is "want" or "news" or "birthday") continue;
             if (SocialStories.PrivateMemory(memory)) continue;

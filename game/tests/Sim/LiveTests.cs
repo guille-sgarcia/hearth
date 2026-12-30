@@ -149,6 +149,7 @@ public class LiveTests
         Assert.Equal(known.Id, gossip.MemoryId);
         // Nobody gossips about someone standing there.
         Assert.DoesNotContain(Topics.Offered(w, jonah, ren, new List<string> { "jonah", "ren", "adele" }), (t) => t.Id == "gossip");
+        (jonah.X, jonah.Z, ren.X, ren.Z) = (0, 0, 1, 0);
         Chatter.Apply(w, jonah, ren, gossip, "lands", true);
         var heard = ren.Memory.Single((m) => m.From == known.Id);
         Assert.Equal("adele", heard.About);

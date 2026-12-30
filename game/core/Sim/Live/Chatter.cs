@@ -343,7 +343,7 @@ public static class Chatter
     static void Pass(World world, Agent speaker, Agent listener, TopicOption topic)
     {
         var told = speaker.Memory.FirstOrDefault((m) => m.Id == topic.MemoryId);
-        if (told?.About == null || told.Id == null || told.About == listener.Id) return;
+        if (!Life.CanHear(listener, speaker) || told?.Repaired == true || told?.About == null || told.Id == null || told.About == listener.Id) return;
         if (listener.Memory.Any((m) => m.From == told.Id)) return;
         var aboutName = Life.NameOf(world, told.About);
         var slant = (told.Slant ?? 0) * 0.6;

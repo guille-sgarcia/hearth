@@ -259,9 +259,14 @@ public static partial class Life
         _ => slant >= 0 ? $"{teller} speaks well of {about}" : $"{teller} has a grudge against {about}",
     };
 
-    /// <summary>A strong memory about someone not in the talk passes on, weaker, to listeners who trust the teller.</summary>
+    // A closing group can still include someone who has walked away.
+    internal static bool CanHear(Agent listener, Agent speaker) =>
+        SocialModel.PostureOf(listener) is not ("sleep" or "wash") &&
+        SocialModel.PostureOf(speaker) is not ("sleep" or "wash") && Sight.Between(listener, speaker);
+
     internal static string HeardSubject(World w, Agent listener, Memory fact, ref double slant)
     {
+        if (fact.Kind == "kept_secret" && fact.Participants is { Count: >= 2 } kept) return kept[^2];
         if (fact.Kind != "insult" || fact.Participants is not { Count: >= 2 } people) return fact.About!;
         // Witnesses precede the person speaking and the person insulted.
         var speaker = people[^2];
@@ -301,7 +306,7 @@ public static partial class Life
             {
                 if (listenerId == speaker.Id) continue;
                 var listener = Find(world, listenerId);
-                if (listener?.Life == null) continue;
+                if (listener?.Life == null || !CanHear(listener, speaker)) continue;
                 if (listener.Memory.Any((item) => item.From == told.Id)) continue;
                 var trust = SocialModel.Feelings(world, listener.Id, speaker.Id).Trust;
                 if (trust < 28) continue;

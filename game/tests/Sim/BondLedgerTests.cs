@@ -139,7 +139,10 @@ public class BondLedgerTests(ITestOutputHelper log)
         var reverse = SocialModel.Feelings(w, b.Id, a.Id);
         (reverse.Familiarity, reverse.Resentment) = (50, 0);
         var original = Life.Remember(w, teller, "turned_away", "Nia didn't ask me in", b.Id, -0.35, 34);
+        var position = (teller.X, teller.Z);
+        (a.X, a.Z, teller.X, teller.Z) = (0, 0, -1, 0);
         Chatter.Apply(w, teller, a, new("gossip", "Pass it on", 1, b.Id, original.Id), "lands", true);
+        (teller.X, teller.Z) = position;
         ReactionTests.Stand(a, 0, 0);
         ReactionTests.Stand(b, 4, 0, a);
         a.Yaw = Math.PI / 2;
