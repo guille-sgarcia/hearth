@@ -1,0 +1,217 @@
+"""Ash appliances and fitted cabinets. Run with python3 -B art/fittings/kitchen.py."""
+from math import sin, cos, tau
+from build import Piece, ENAMEL, WHITE, STEEL, INK, WALNUT, BRASS, DARK
+
+
+class Fitting(Piece):
+    def __init__(self,name,sideways=False):
+        super().__init__(name,sideways)
+        self.paint = self.material('Porcelain',.36,.015)
+        self.steel = self.material('Nickel',.23,.76)
+        self.dark = self.material('Gasket',.67)
+
+    def pull(self,x,y,z,length,vertical=False,col=STEEL):
+        # Curled ends with mounting collars.
+        path = []
+        for a,h in [(-.5,0),(-.5,.029),(-.45,.039),(.45,.039),(.5,.029),(.5,0)]:
+            path.append((x+(0 if vertical else a*length),y+(a*length if vertical else 0),z+h))
+        self.tube(self.steel,col,path,.012,10)
+        for a in [-.5,.5]:
+            self.disc(self.steel,col,x+(0 if vertical else a*length),y+(a*length if vertical else 0),z-.006,.021,.014,12)
+
+    def control(self,x,y,z,r=.026,angle=0):
+        self.disc(self.dark,INK,x,y,z,r+.004,.009,20)
+        self.disc(self.steel,STEEL,x,y,z+.008,r,.022,20)
+        self.disc(self.paint,ENAMEL,x,y,z+.029,r-.004,.004,20)
+        self.box(self.dark,INK,x-r*.5*sin(angle),y+r*.5*cos(angle),z+.034,.004,r*.7,.003,0,angle)
+
+    def feet(self,x,z):
+        for i in [-1,1]:
+            for j in [-1,1]:
+                self.disc(self.dark,INK,i*x,0,j*z,.031,.083,12,True)
+
+    def write(self,stem):
+        self.save('src/building/assets/'+stem+'.glb',dict(hearth_kind='prop'))
+
+
+def dryer():
+    p = Fitting('Dryer.kit',True)
+    b,c,t = p.box,p.disc,p.turn
+    a,s,r = p.paint,p.steel,p.dark
+    p.feet(.254,.218)
+    b(a,ENAMEL,0,.469,-.024,.634,.81,.612,.021)
+    b(r,INK,0,.876,-.015,.617,.012,.594)
+    b(a,ENAMEL,0,.906,-.015,.64,.048,.613,.011)
+    b(r,'7d8688',0,.468,.279,.61,.793,.012)
+    b(a,ENAMEL,0,.436,.285,.615,.562,.025,.009)
+    b(a,'e1e5e6',0,.108,.284,.613,.085,.027,.009)
+    for j in range(4):
+        for x in [-.169,0,.169]:
+            b(r,'657076',x,.086+j*.014,.298,.145,.007,.003)
+    b(a,ENAMEL,0,.793,.283,.62,.137,.03,.008)
+    for i in range(2):
+        x = -.206+.159*i
+        p.control(x,.797,.299,.041,.38-i*.52)
+        for j in range(11):
+            angle = -.41+j*.395
+            b(r,INK,x+.054*cos(angle),.797+.054*sin(angle),.3,.009,.004,.003,0,angle)
+    for i in range(3):
+        x = .103+.066*i
+        c(r,'4b585d',x,.786,.297,.019,.009,16)
+        c(a,'e4ac5d' if i==1 else '8ba99d',x,.836,.297,.007,.004,10)
+    # A deep cream port, darker perforated drum and a lint hatch below.
+    for m,col,profile in [
+        (a,ENAMEL,[(.236,.293),(.239,.318),(.23,.338),(.195,.342),(.187,.331)]),
+        (s,STEEL,[(.19,.33),(.18,.339),(.167,.334)]),
+        (r,INK,[(.168,.335),(.143,.309),(0,.308)]),
+        (s,'829395',[(.14,.311),(.12,.314),(0,.313)])]:
+        t(m,col,0,.44,0,profile,40)
+    for j in range(24):
+        angle = tau*j/24
+        c(r,'27383d',.111*cos(angle),.44+.111*sin(angle),.315,.007,.002,6)
+    for i in range(3):
+        angle = tau*i/3
+        b(r,INK,.071*cos(angle),.44+.071*sin(angle),.316,.063,.019,.008,.003,angle)
+    glass = p.material('Smoked port',.19,.09,.59)
+    t(glass,'304757',0,.44,0,[(.167,.334),(.144,.34),(.084,.347),(0,.349)],40)
+    b(r,INK,-.212,.44,.337,.026,.112,.018,.009)
+    b(s,STEEL,.222,.44,.318,.037,.086,.03,.005)
+    p.write('dryer')
+
+
+def fridge():
+    p = Fitting('Fridge.kit')
+    b,c = p.box,p.disc
+    a,s,r = p.paint,p.steel,p.dark
+    p.feet(.275,.25)
+    b(a,ENAMEL,0,.907,-.044,.698,1.706,.562,.033)
+    b(r,INK,0,.917,.238,.663,1.631,.023,.008)
+    b(s,STEEL,0,.082,.237,.635,.073,.03,.006)
+    for i in range(19):
+        b(r,INK,(i-9)*.03,.081,.254,.015,.043,.004)
+    for y,h,grip in [(.661,1.086,1.01),(1.476,.523,1.33)]:
+        b(a,ENAMEL,0,y,.271,.694,h,.054,.023)
+        p.pull(-.262,grip,.296,.282,True)
+        for level in [y-h*.41,y+h*.41]:
+            b(s,STEEL,.332,level,.249,.032,.066,.049,.006)
+    # An enamel badge, postcard and a grocery list under a pair of button magnets.
+    b(s,STEEL,.189,1.623,.3,.183,.04,.006,.003)
+    b(a,'436466',.189,1.623,.305,.146,.016,.004)
+    b(a,'f3e8c9',.105,1.018,.3,.15,.19,.003,0,-.11)
+    for j in range(5):
+        b(r,'6b7470',.092,1.051-j*.021,.303,.085-.008*(j%3),.004,.002,0,-.11)
+    b(a,WHITE,-.071,1.434,.3,.177,.127,.003,0,.13)
+    b(a,'558489',-.071,1.434,.303,.154,.098,.003,0,.13)
+    c(a,'f5cb76',-.043,1.456,.305,.019,.003)
+    for x,y,col in [(.1,1.102,'cf6946'),(-.105,1.486,'d9a455'),(.215,1.333,'417677')]:
+        c(r,INK,x,y,.299,.02,.009)
+        c(a,col,x,y,.307,.018,.007)
+    for x in [-.271,.271]:
+        b(s,STEEL,x,1.747,.231,.063,.02,.086,.007)
+    # Exposed condenser lines on the rear service panel.
+    for i in range(8):
+        y = .38+.103*i
+        p.tube(r,INK,[(-.24,y,-.323),(-.24,y+.02,-.329),(.24,y+.02,-.329),(.24,y+.06,-.329)],.006,8)
+    p.write('fridge')
+
+
+def stove():
+    p = Fitting('Range.kit')
+    b,c = p.box,p.disc
+    a,s,r = p.paint,p.steel,p.dark
+    p.feet(.302,.233)
+    b(a,ENAMEL,0,.479,-.02,.741,.835,.58,.023)
+    b(r,INK,0,.883,-.01,.752,.035,.6,.011)
+    b(a,ENAMEL,0,.956,-.268,.76,.226,.077,.017)
+    b(r,INK,0,.989,-.227,.172,.063,.009,.004)
+    for j in range(4):
+        b(a,'91edcf',(j-1.5)*.028,.99,-.22,.012,.027,.003)
+    b(r,INK,0,.444,.274,.718,.674,.012)
+    b(a,ENAMEL,0,.166,.284,.704,.122,.042,.013)
+    b(a,ENAMEL,0,.489,.286,.706,.506,.04,.012)
+    b(s,STEEL,0,.457,.309,.59,.319,.015,.007)
+    b(r,'1d3038',0,.457,.318,.568,.295,.008,.004)
+    for y in [.353,.446,.537]:
+        b(s,'606e6d',0,y,.323,.509,.009,.002)
+    p.pull(0,.685,.307,.56)
+    p.pull(0,.177,.306,.27)
+    b(a,ENAMEL,0,.817,.285,.735,.108,.05,.012)
+    for i in range(5):
+        p.control((i-2)*.139,.816,.309,.031,[0,.46,0,-.51,0][i])
+    for i in [-1,1]:
+        for j in [-1,1]:
+            x,z = i*.176,j*.126+.02
+            radius = .092 if i==j else .074
+            c(s,STEEL,x,.9,z,radius,.009,24,True)
+            c(r,INK,x,.908,z,radius*.75,.019,24,True)
+            for k in range(4):
+                u,v = cos(tau*k/4),sin(tau*k/4)
+                b(r,'455359',x+.096*u,.925,z+.096*v,.019+.072*abs(u),.05,.019+.072*abs(v),.005)
+    p.write('range')
+
+
+def tap(p,x,y,z):
+    for side in [-1,1]:
+        p.disc(p.steel,STEEL,x+side*.087,y,z,.026,.055,16,True)
+        p.box(p.steel,STEEL,x+side*.113,y+.061,z,.083,.018,.025,.008)
+        p.disc(p.paint,'b85645' if side<0 else '4e879f',x+side*.087,y+.07,z,.009,.003,10,True)
+    p.disc(p.steel,STEEL,x,y,z,.033,.021,18,True)
+    p.tube(p.steel,STEEL,[(x,y,z),(x,y+.15,z),(x,y+.182,z+.015),(x,y+.194,z+.05),
+                          (x,y+.194,z+.121),(x,y+.179,z+.154),(x,y+.129,z+.154)],.015,12)
+    p.disc(p.steel,STEEL,x,y+.115,z+.154,.02,.028,16,True)
+
+
+def cabinet(sink):
+    p = Fitting('Sink.kit' if sink else 'Counter.kit')
+    b,c = p.box,p.disc
+    a,s,r = p.paint,p.steel,p.dark
+    oak = p.material('SinkWood' if sink else 'CounterWood',.5,relief='oak')
+    width,depth = (1.3,.56) if sink else (1.51,.66)
+    front = depth/2-.071
+    b(oak,DARK,0,.068,-.029,width-.118,.136,depth-.122,.008)
+    b(oak,WALNUT,0,.475,-.028,width-.036,.75,depth-.092,.012)
+    b(r,'482f24',0,.469,front,width-.071,.722,.014)
+    for i in range(3):
+        w = (width-.086)/3
+        x = (i-1)*w
+        for y,h in ([(.23,.22),(.469,.227),(.712,.237)] if i==2 else [(.39,.547),(.754,.143)]):
+            b(oak,'a37145',x,y,front+.02,w-.009,h,.035,.006)
+            b(oak,'80533c',x,y,front+.039,w-.067,h-.06,.01,.004)
+            if h>.5:
+                p.pull(x+(.14 if i==0 else -.14),.553,front+.044,.124,True,BRASS)
+            else:
+                p.pull(x,y,front+.044,.132,False,BRASS)
+    if not sink:
+        b(a,'d7cebd',0,.868,.015,width,.064,.69,.014)
+        for i in range(2):
+            b(oak,DARK,0,.824-i*.022,.3,width-.02,.015,.041,.004)
+        # Carry the edge detail round both exposed ends, leaving the worktop clear.
+        for sign in [-1,1]:
+            for z in [-.232,.196]:
+                b(oak,'ad7047',sign*(width/2-.015),.48,z,.022,.681,.053,.006)
+        p.write('counter')
+        return
+    # Split slab around the basin. A closed pan stands below the bevelled rim.
+    for sign in [-1,1]:
+        b(a,'dad6c7',sign*.461,.873,0,.378,.054,.56,.009)
+    for z,d in [(-.213,.134),(.239,.082)]:
+        b(a,'dad6c7',0,.873,z,.549,.054,d,.007)
+    b(s,'879da2',0,.849,.026,.552,.013,.351)
+    for x in [-.268,.268]:
+        b(s,STEEL,x,.878,.026,.017,.063,.353,.006)
+    for z in [-.14,.192]:
+        b(s,STEEL,0,.878,z,.53,.062,.016,.006)
+    for i in range(7):
+        b(s,STEEL,.318+i*.042,.901,.021,.009,.005,.312,.002)
+    c(r,INK,0,.856,.026,.041,.004,24,True)
+    c(s,STEEL,0,.86,.026,.029,.003,20,True)
+    tap(p,0,.9,-.217)
+    p.write('sink')
+
+
+if __name__ == '__main__':
+    dryer()
+    fridge()
+    stove()
+    cabinet(False)
+    cabinet(True)

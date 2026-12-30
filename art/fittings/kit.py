@@ -24,6 +24,10 @@ def tile(kind):
 
     def pixel(x, y):
         u, v = tau*x/128, tau*y/128
+        if kind == 'heartwood':
+            grain = 32*v+1.8*sin(u+2*sin(v))+.7*cos(3*u+7*v)
+            light = int(8*cos(grain)+6*sin(8*v+sin(u))+3*sin(51*v))
+            return bytes((163+light,102+light,65+light))
         if kind == 'quilt':
             # The same UVs travel over the sleeper in DuvetView.
             col = 'ba5e46'
@@ -63,6 +67,9 @@ class Piece:
     def grid(self, mat, color, rows, reverse=False):
         vertices, indices = self.group.setdefault(mat, ([],[]))
         rgb = tuple((v/255)**2.2 for v in bytes.fromhex(color))
+        # Put the mid-tone in the diffuse tile. Preserve the dark reveals in vertex paint.
+        if self.materials[mat][-1] == 'oak':
+            rgb = tuple(min(1.,(v/163)**2.2) for v in [bytes.fromhex(color)[0]]*3)
         start = len(vertices)
         for j,row in enumerate(rows):
             width = len(row)
@@ -136,7 +143,7 @@ class Piece:
             rows.append(row)
         self.grid(m,color,rows)
 
-    def save(self, path, extras):
+    def save(self, path, extras, model_class="furniture"):
         data = bytearray()
         g = dict(asset=dict(version='2.0',generator='Hearth fittings'),scene=0,
                  scenes=[dict(nodes=[])],nodes=[],meshes=[],materials=[],accessors=[],bufferViews=[])
@@ -167,10 +174,11 @@ class Piece:
                     g.setdefault('images',[]).append(dict(bufferView=view(tile(kind)),mimeType='image/png',name=kind))
                     g.setdefault('textures',[]).append(dict(source=textures[kind]))
                 mat['normalTexture'] = dict(index=textures[kind])
-            if name == 'clay':
+            if name == 'clay' or kind == 'oak':
+                paint = 'quilt' if name == 'clay' else 'heartwood'
                 index = len(textures)
-                textures['quilt'] = index
-                g['images'].append(dict(bufferView=view(tile('quilt')),mimeType='image/png',name='quilt'))
+                textures[paint] = index
+                g['images'].append(dict(bufferView=view(tile(paint)),mimeType='image/png',name=paint))
                 g['textures'].append(dict(source=index))
                 mat['pbrMetallicRoughness']['baseColorTexture'] = dict(index=index)
             g['materials'].append(mat)
@@ -191,7 +199,10 @@ class Piece:
             g['scenes'][0]['nodes'].append(len(g['nodes']))
             g['nodes'].append(dict(name=name,mesh=len(g['meshes']),translation=pivot,extras=extras if name==self.name else {}))
             g['meshes'].append(dict(primitives=primitives))
-        assert 3000<=total<=12000 and len(self.materials)<=6, (path,total)
+        from standard import LIMITS
+        minimum,maximum,cap,_ = LIMITS[model_class]
+        if not minimum<=total<=maximum or len(self.materials)>cap:
+            raise ValueError((path,total,len(self.materials)))
         g['buffers'] = [dict(byteLength=len(data))]
         meta = json.dumps(g,separators=(',',':')).encode()
         meta += b' '*(-len(meta)%4)

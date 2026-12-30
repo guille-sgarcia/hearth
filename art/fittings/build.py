@@ -5,7 +5,8 @@ from kit import Piece, cross, unit
 
 STEEL = 'bdcace'
 INK = '293841'
-WHITE = 'f5f3e8'
+WHITE = 'fbfaf7'
+ENAMEL = 'fcfbf9'
 BRASS = 'dfae64'
 WALNUT = '875137'
 DARK = '573325'
@@ -14,12 +15,12 @@ DARK = '573325'
 def washer():
     p = Piece('Washer.kit',True)
     b,t,c = p.box,p.turn,p.disc
-    shell = p.material('Porcelain',.27,.12)
+    shell = p.material('Porcelain',.36,.015)
     steel = p.material('Nickel',.23,.75)
     seal = p.material('Gasket',.72)
     glass = p.material('Porthole',.11,.22,.32)
     fabric = p.material('Laundry',.89,relief='linen')
-    b(shell,'d9e2df',0,.463,-.024,.632,.816,.571,.023)
+    b(shell,ENAMEL,0,.463,-.024,.632,.816,.571,.023)
     b(seal,INK,0,.875,-.014,.618,.014,.573)
     b(shell,WHITE,0,.905,-.016,.64,.05,.594,.012)
     for x in [-.249,.249]:
@@ -27,7 +28,7 @@ def washer():
             c(seal,INK,x,0,z,.035,.061,12,True)
         b(shell,'c2cfcc',x,.44,-.306,.04,.69,.026,.009)
     b(seal,'697579',0,.464,.259,.613,.802,.014)
-    b(shell,'e9eeeb',0,.431,.267,.615,.605,.036,.011)
+    b(shell,ENAMEL,0,.431,.267,.615,.605,.036,.011)
     b(shell,'d1dad9',0,.096,.263,.606,.057,.026,.009)
     for i in range(12):
         b(seal,'495659',-.252+.022*i,.096,.277,.011,.031,.003)
@@ -48,11 +49,14 @@ def washer():
         a = tau*i/3
         b(steel,STEEL,.115*cos(a),.441+.115*sin(a),.303,.057,.023,.013,.006,a)
     for x,y,w,h,col,angle in [(-.05,.402,.147,.078,'a66454',-.4),(.056,.433,.117,.081,'4d8898',.6),(.01,.369,.16,.052,'efd5a3',.22)]:
-        b(fabric,col,x,y,.314,w,h,.025,.012,angle)
+        def rumple(u,v,d):
+            fold = sin(81*u+43*v)
+            return (u+.005*sin(119*v),v+.009*fold,d+.005*fold),.85+.15*fold
+        b(fabric,col,x,y,.314,w,h,.025,.012,angle,rumple)
     b(steel,STEEL,-.223,.441,.308,.033,.112,.035,.007)
     b(seal,INK,.205,.441,.329,.029,.106,.029,.01)
     b(steel,STEEL,.207,.441,.342,.022,.094,.014,.006)
-    b(shell,'eff2ed',0,.806,.264,.619,.128,.044,.009)
+    b(shell,ENAMEL,0,.806,.264,.619,.128,.044,.009)
     b(seal,'829192',-.194,.807,.287,.199,.096,.009)
     b(shell,WHITE,-.194,.809,.293,.191,.086,.014,.005)
     b(seal,'526469',-.194,.818,.301,.136,.018,.004)
@@ -64,10 +68,13 @@ def washer():
     c(shell,WHITE,0,.806,.311,.036,.005,28)
     b(seal,INK,0,.83,.317,.005,.017,.003)
     b(seal,INK,.18,.822,.288,.192,.056,.006,.003)
-    for x in [.136,.154,.18,.198]:
-        for y in [.809,.822,.835]:
-            b(shell,'89efda',x,y,.292,.013,.003,.006)
-        b(shell,'89efda',x+.006,.822,.292,.003,.028,.006)
+    # Seven segment timer, 1:24.
+    for x,segments in [(.141,'bc'),(.18,'abdeg'),(.205,'bcfg')]:
+        for seg,dx,dy in [('a',0,2),('b',1,1),('c',1,-1),('d',0,-2),('e',-1,-1),('f',-1,1),('g',0,0)]:
+            if seg in segments:
+                b(shell,'9bf9e6',x+dx*.007,.822+dy*.008,.294,.003 if dx else .014,.014 if dx else .003,.003)
+    for y in [.815,.829]:
+        b(shell,'9bf9e6',.159,y,.294,.004,.004,.003)
     for i in range(4):
         c(steel,STEEL,.116+i*.042,.775,.286,.012,.009,12)
     p.tube(seal,'495758',[(.18,.74,-.317),(.14,.23,-.317),(.08,.17,-.317),(-.08,.17,-.317),(-.17,.32,-.317),(-.17,.8,-.317)],.012)
@@ -82,7 +89,17 @@ def shower():
     metal = p.material('BathChrome',.24,.73)
     panel = p.material('BathTile',.41)
     rubber = p.material('Seal',.74)
-    frost = p.material('Mist',.55,.04,.52)
+    frost = p.material('Mist',.67,.025,.94)
+    clear = p.material('Crystal',.16,.025,.17)
+
+    def pane(x, z, width, side=False):
+        # One thin sheet per zone, drawn on either face. No overlapping transparent boxes.
+        for lo,hi,mat,col in [(.15,.56,clear,'d5edea'),(.56,1.64,frost,'b7d7d4'),(1.64,2.065,clear,'d5edea')]:
+            def corner(offset,y):
+                point = (x,y,z+offset) if side else (x+offset,y,z)
+                return point,(1,0,0) if side else (0,0,1),(offset,y),.86+.13*(y-lo)/(hi-lo)
+            p.grid(mat,col,[[corner(a,y) for a in [-width/2,width/2]] for y in [lo,hi]],side)
+
     b(china,'d5e1dc',0,.032,0,1,.064,.92,.014)
     # Four falls meet at a recessed central drain. One continuous opaque base below.
     for i in range(4):
@@ -105,18 +122,18 @@ def shower():
     for i in range(8):
         a = tau*i/8
         c(rubber,INK,.028*cos(a),.073,.028*sin(a),.005,.001,6,True)
-    b(panel,'7d9898',0,1.029,-.424,.928,1.824,.043,.012)
-    for j in range(9):
+    b(panel,'7d9898',0,1.108,-.424,.928,1.984,.043,.012)
+    for j in range(10):
         for i in range(5):
             b(panel,['b4d1c8','aec8bf','bad3c8'][(i+j*2)%3] if j!=5 else '528884',
-              (i-2)*.178,.235+j*.199,-.397,.174,.195,.014)
+              (i-2)*.178,.231+j*.196,-.397,.174,.192,.014)
     for s in [-1,1]:
         for z in [-.403,.414]:
-            b(metal,STEEL,s*.456,1.03,z,.033,1.825,.038,.008)
-        for y in [.149,1.92]:
+            b(metal,STEEL,s*.456,1.11,z,.033,1.98,.038,.008)
+        for y in [.149,2.08]:
             b(metal,STEEL,s*.456,y,.006,.031,.035,.84,.006)
-        b(frost,'a3c8c8',s*.456,1.032,0,.009,1.738,.79)
-        for y in [.57,1.44]:
+        pane(s*.456,.006,.81,True)
+        for y in [.57,1.63]:
             b(panel,'a9cfc7',s*.456,y,0,.012,.025,.79)
     # Sliding handset, hose, thermostatic mixer and wall brackets.
     c(metal,STEEL,0,.993,-.334,.014,.926,16,True)
@@ -144,12 +161,12 @@ def shower():
         c(metal,STEEL,-.431,y,.428,.021,.115,16,True)
     p.hinge('ShowerDoor',(-.431,.14,.428))
     for x in [-.416,.416]:
-        b(metal,STEEL,x,1.029,.423,.029,1.776,.03,.006)
-    for y in [.157,1.904]:
+        b(metal,STEEL,x,1.11,.423,.029,1.936,.03,.006)
+    for y in [.157,2.064]:
         b(rubber,INK,0,y,.423,.814,.022,.025)
-    b(frost,'b1d2d2',0,1.029,.423,.81,1.731,.008)
-    for i in range(5):
-        b(frost,'e0eee9',0,.823+i*.092,.429,.808,.059,.002)
+    pane(0,.423,.81)
+    for y in [.57,.602,1.598,1.63]:
+        b(metal,STEEL,0,y,.424,.815,.008,.005)
     for y in [.81,1.19]:
         c(metal,STEEL,.344,y,.404,.022,.04)
     c(metal,STEEL,.344,.798,.444,.016,.408,14,True)
@@ -267,16 +284,16 @@ def bed():
         side = max(0,(abs(a)-.89)/.11)
         foot = max(0,(t-.938)/.062)
         folds = .009*sin(17*x+3*z)+.006*sin(28*z+5*x)+.003*cos(41*x-13*z)
-        channel = (.5+.5*cos(10*tau*a))**4
-        y = .765+folds-.017*channel-.135*side**2-.075*foot**2
+        channel = (.5+.5*cos(9*tau*a+2.3*sin(11*a)+.41*sin(6*z+17*a)))**4
+        y = .765+folds-(.012+.007*cos(19*x))*channel-.135*side**2-.075*foot**2
         return (x*(1-.032*side**3)+folds*side,y,z-.027*foot**3)
     def sample(i,j):
         a,t = i/30-1,j/40
         def delta(u,v):
             return [b-c for b,c in zip(surface(a+u,t+v),surface(a-u,t-v))]
         n = unit(cross(delta(0,.001),delta(.001,0)))
-        shade = .98-.21*(.5+.5*cos(10*tau*a))**4-.19*max(0,abs(a)-.85)*6
-        return surface(a,t),n,(a*1.68,t),shade
+        shade = .98-.15*(.5+.5*cos(9*tau*a+2.3*sin(11*a)))**4-.19*max(0,abs(a)-.85)*6
+        return surface(a,t),n,(a*1.68+.24*max(0,(abs(a)-.89)/.11)**2*(1 if a>0 else -1),t),shade
     p.grid(quilt,'ffffff',[[sample(i,j) for i in range(61)] for j in range(41)],True)
     for s in [-1,1]:
         p.tube(quilt,'ffffff',[surface(s,i/40) for i in range(41)],.009,6)

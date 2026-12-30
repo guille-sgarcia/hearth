@@ -67,7 +67,27 @@ def check(path,width,depth):
 
 
 if __name__ == '__main__':
-    check('src/building/assets/shower.glb',1,.92)
-    check('src/building/assets/washer.glb',.68,.64)
-    check('src/building/assets/bookcase.glb',.36,.92)
-    check('public/models/props/bedroom/double-bed.glb',1.74,2.17)
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--all", action="store_true")
+    parser.add_argument("--base")
+    parser.add_argument("--runtime", action="store_true", help="also compare near and far meshes in Godot")
+    args = parser.parse_args()
+    errors = []
+    if args.all:
+        from standard import check_all
+        errors.extend(check_all(args.base))
+    for path,w,d in [('src/building/assets/tub.glb',1.7,.82),
+                     ('src/building/assets/shower.glb',1,.92),
+                     ('src/building/assets/washer.glb',.68,.64),
+                     ('src/building/assets/bookcase.glb',.36,.92),
+                     ('public/models/props/bedroom/double-bed.glb',1.74,2.17)]:
+        try:
+            check(path,w,d)
+        except (AssertionError,OSError,ValueError,IndexError,KeyError,TypeError,struct.error) as exc:
+            errors.append(f'{path}: geometry check failed {exc}')
+    if args.runtime:
+        from audit import audit
+        audit()
+    if errors:
+        raise SystemExit('\n'.join(errors))
