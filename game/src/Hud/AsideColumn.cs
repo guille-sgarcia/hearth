@@ -62,7 +62,7 @@ public sealed partial class AsideColumn : VBoxContainer
         var ids = s.Alerts.Select(a => a.Id).ToHashSet();
         put.RemoveWhere(id => !ids.Contains(id));
         told.RemoveWhere(id => !ids.Contains(id));
-        var live = s.Alerts.Where(a => !put.Contains(a.Id) && !(a.AgentId == s.AgentId && s.Help.Any(h => a.Id.StartsWith(h.Need.Id + ":"))))
+        var live = s.Alerts.Where(a => !put.Contains(a.Id))
             .OrderByDescending(a => a.Urgent).Take(3).ToList();
         if (live.Count(a => told.Add(a.Id)) > 0) Alerted?.Invoke();
         var item = s.Town.Events.FirstOrDefault(e => e.State == "planned" && e.Id != passed &&

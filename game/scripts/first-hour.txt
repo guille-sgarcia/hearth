@@ -27,6 +27,7 @@ given still jonah
 wait 3
 click person jonah
 expect card Jonah
+click hud ActionCard/Talk
 click hud ActionCard/Small talk
 expect guide talk
 shot script-31-talk.png

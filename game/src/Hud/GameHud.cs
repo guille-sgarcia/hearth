@@ -520,7 +520,7 @@ public partial class GameHud : CanvasLayer
     public override void _Input(InputEvent e)
     {
         Nav.See(e);
-        if ((e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B }) && popups.AnyOpen())
+        if ((e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B }) && (popups.AnyOpen() || card.Expanded))
         {
             if (!card.Back() && !life.Back()) ClosePopups();
             GetViewport().SetInputAsHandled();

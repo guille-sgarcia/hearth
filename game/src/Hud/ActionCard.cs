@@ -23,6 +23,9 @@ public sealed class ActionCard
     readonly List<Rect2> keeps = new();
     readonly List<WovenLabel> pills = new();
     WovenLabel? overflow;
+    ScrollContainer? waiting;
+    VBoxContainer? stack;
+    public bool Expanded => more && waiting is { Visible: true };
     public int Rows { get; private set; }
     public ActionCard(GameHud hud) => this.hud = hud;
 
@@ -46,6 +49,13 @@ public sealed class ActionCard
 
     public bool Back()
     {
+        if (more)
+        {
+            more = false;
+            hud.LayoutFixed();
+            Nav.Into(overflow);
+            return true;
+        }
         if (!Root.Visible || !(topics || refused || about)) return false;
         if (about) about = false;
         else if (refused) refused = false;
@@ -338,6 +348,10 @@ public sealed class ActionCard
             pills.Clear();
             running.Clear();
             more = false;
+            stack = Kit.Column(9);
+            waiting = Fields.Scroll(stack, 0);
+            waiting.Visible = false;
+            Queue.AddChild(waiting);
             foreach (var q in s.Queue)
             {
                 var stop = q.Kind == "stop";
@@ -359,7 +373,7 @@ public sealed class ActionCard
                 pills.Add(b);
             }
             overflow = new WovenLabel("", Kit.WoolQueued(s.Wool)) { High = 58, Pad = 12 };
-            overflow.Pressed += () => { more = !more; hud.LayoutFixed(); Nav.Into(more ? pills.LastOrDefault() : overflow, overflow); };
+            overflow.Pressed += () => { more = !more; hud.LayoutFixed(); Nav.Into(more ? stack : overflow, overflow); };
             Queue.AddChild(overflow);
             Queue.Visible = pills.Count > 0;
         }
@@ -373,14 +387,14 @@ public sealed class ActionCard
     public void Layout(float left, float right, float bottom)
     {
         Rows = 0;
-        if (overflow == null || pills.Count == 0) { Queue.Size = Vector2.Zero; return; }
+        if (overflow == null || waiting == null || stack == null || pills.Count == 0) { Queue.Size = Vector2.Zero; return; }
         float width = 0, high = 68;
         int count = 0;
         foreach (var b in pills)
         {
-            b.Size = b.GetCombinedMinimumSize();
-            if (count > 0 && (Kit.Narrow(hud.FrameSize) || width + b.Size.X + (count + 1 < pills.Count ? 109 : 0) > right - left)) break;
-            width += b.Size.X + 9;
+            var measured = b.GetCombinedMinimumSize();
+            if (count > 0 && (Kit.Narrow(hud.FrameSize) || width + measured.X + (count + 1 < pills.Count ? 109 : 0) > right - left)) break;
+            width += measured.X + 9;
             count++;
         }
         overflow.Visible = count < pills.Count;
@@ -390,20 +404,34 @@ public sealed class ActionCard
             overflow.Icon = more ? "caret-down" : "caret-up";
             overflow.Size = overflow.GetCombinedMinimumSize();
             width += overflow.Size.X + 9;
-            if (more) high += pills.Skip(count).Sum(b => b.Size.Y + 9);
         }
-        float x = 0, y = high - 68;
+        waiting.Visible = more && overflow.Visible;
+        float x = 0;
         for (int i = 0; i < pills.Count; i++)
         {
             var b = pills[i];
-            b.Visible = i < count || more;
-            if (i < count) { b.Position = new Vector2(x, high - b.Size.Y); x += b.Size.X + 9; }
-            else if (b.Visible)
+            Control parent = i < count ? Queue : stack;
+            if (b.GetParent() != parent)
             {
-                y -= b.Size.Y + 9;
-                b.Position = new Vector2(Math.Max(0, width - b.Size.X - 9), y);
-                width = Math.Max(width, b.Size.X + 9);
+                b.Reparent(parent, false);
+                if (parent == stack) stack.MoveChild(b, i - count);
             }
+        }
+        if (waiting.Visible)
+        {
+            var extent = stack.GetCombinedMinimumSize();
+            var height = Math.Min(extent.Y, bottom - 112);
+            waiting.Size = new Vector2(extent.X + 22, height);
+            width = Math.Max(width, waiting.Size.X + 9);
+            waiting.Position = new Vector2(width - 9 - waiting.Size.X, 0);
+            high += height + 9;
+        }
+        for (int i = 0; i < count; i++)
+        {
+            var b = pills[i];
+            b.Size = b.GetCombinedMinimumSize();
+            b.Position = new Vector2(x, high - b.Size.Y);
+            x += b.Size.X + 9;
         }
         overflow.Position = new Vector2(x, high - 58);
         Queue.Size = new Vector2(width - 9, high);

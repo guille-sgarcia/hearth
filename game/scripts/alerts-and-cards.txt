@@ -21,7 +21,8 @@ given need jonah hunger 4
 click hud Jonah is starving
 expect near jonah
 expect card Jonah
-click hud Put it away
+key Escape
+click hud Dismiss
 given need jonah hunger 90
 expect not alert hunger:jonah
 key Space
@@ -35,7 +36,7 @@ given need mira energy 90
 
 given arrears 6
 expect alert rent
-click hud marks of rent unpaid
+click hud Open the purse
 expect open PursePanel
 key Escape
 expect not open PursePanel
@@ -73,7 +74,7 @@ expect doing jonah ash-television
 see person jonah
 click person jonah
 expect card Jonah
-expect text NOW
+expect text Stop
 shot script-9-now.png
 click hud ActionCard/Stop
 expect not doing jonah ash-television
