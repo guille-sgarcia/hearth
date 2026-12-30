@@ -61,7 +61,7 @@ public sealed class HouseholdMenus
     /// <summary>Keyboard users land on the menu's first button.</summary>
     static void Focus(Control menu) { if (KeyboardNav) Callable.From(() => FirstFocus(menu)?.GrabFocus()).CallDeferred(); }
 
-    static void Return(Control menu, Button opener)
+    static void Return(Control menu, Control opener)
     {
         var owner = menu.GetViewport()?.GuiGetFocusOwner();
         if (owner != null && menu.IsAncestorOf(owner)) opener.GrabFocus();
@@ -74,7 +74,7 @@ public sealed class HouseholdMenus
         if (Homes.Visible && HomesKeyOf(s) != homesKey) DrawHomes(s);
     }
 
-    static string Key(HudState s) => string.Join("|", s.Members.Select((m) => $"{m.Id}:{m.Name}:{m.Occasion}"));
+    static string Key(HudState s) => string.Join("|", s.Members.Select((m) => $"{m.Id}:{m.Name}:{m.Occasion}")) + string.Join("|", s.Bonds.Select((b) => $"{b.AgentId}:{b.Word}:{b.Stage}"));
     static string HomesKeyOf(HudState s) => string.Join("|", s.Homes.Select((h) => $"{h.Id}:{h.Played}"));
 
     void DrawPeople(HudState s)
@@ -112,6 +112,18 @@ public sealed class HouseholdMenus
             section.AddChild(into);
             peopleList.AddChild(section);
         }
+        if (s.Bonds.Count == 0) return;
+        // (Who is what to the played person, which the shelf used to say.)
+        var known = Column(4);
+        known.AddChild(Text("MenuHeading", "Friends and neighbours"));
+        foreach (var bond in s.Bonds)
+        {
+            var id = bond.AgentId;
+            var button = Button("MenuPill", $"{bond.FirstName} · {(bond.Stage.Length > 0 ? bond.Stage : bond.Word)}", () => { TogglePeople(false); hud.Post(new HudCommand.Focus(id)); }, bond.Title.Length > 0 ? bond.Title : "Look at them");
+            button.Alignment = HorizontalAlignment.Left;
+            known.AddChild(button);
+        }
+        peopleList.AddChild(known);
     }
 
     void DrawHomes(HudState s)
@@ -130,6 +142,7 @@ public sealed class HouseholdMenus
             button.With("house-line").Alignment = HorizontalAlignment.Left;
             homesList.AddChild(button);
         }
+        homesList.AddChild(Button("PillButton", "Move house or buy a plot", () => { ToggleHomes(false); hud.Post(new HudCommand.Homes()); }));
     }
 
     /// <summary>A click outside an open menu (and its button) closes it, as the page's click did.</summary>

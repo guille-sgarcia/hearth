@@ -26,6 +26,30 @@ public sealed class BedFinder(LaneIndex lane, Node root)
         return made;
     }
 
+    readonly Dictionary<string, (Node3D? Node, Vector3? Top, ulong When)> _tops = new();
+
+    /// <summary>The middle of a drawn piece's top, for a label to hang over it; null when it is not drawn. (Looked up again after two seconds.)</summary>
+    public Vector3? TopOf(string id)
+    {
+        ulong now = Time.GetTicksMsec();
+        if (_tops.TryGetValue(id, out var had) && now - had.When < 2000) return had.Top;
+        var node = Find(id);
+        Aabb? box = null;
+        void Grow(Node at)
+        {
+            if (at is MeshInstance3D { Visible: true, Mesh: not null } mesh)
+            {
+                var part = mesh.GlobalTransform * mesh.GetAabb();
+                box = box is { } b ? b.Merge(part) : part;
+            }
+            foreach (var child in at.GetChildren()) Grow(child);
+        }
+        if (node is not null) Grow(node);
+        Vector3? top = box is { } whole ? new Vector3(whole.GetCenter().X, whole.End.Y, whole.GetCenter().Z) : null;
+        _tops[id] = (node, top, now);
+        return top;
+    }
+
     Node3D? Find(string id)
     {
         // (A house of the player's own puts away the lane's drawing of what it draws itself.)

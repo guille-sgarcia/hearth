@@ -30,6 +30,8 @@ public sealed class GameSettings
     public double PanSpeed { get; set; } = 1;
     /// <summary>Real minutes of play between autosaves; 0 for none.</summary>
     public double AutosaveMinutes { get; set; } = 10;
+    /// <summary>The line over the portrait (the guide, a pinned want) is folded to its icon and count.</summary>
+    public bool GuideFolded { get; set; }
     /// <summary>The keys that are not the defaults (<see cref="KeyBinds.Changed"/>).</summary>
     public Dictionary<string, string>? Keys { get; set; }
 

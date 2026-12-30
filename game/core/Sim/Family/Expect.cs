@@ -322,7 +322,7 @@ public static class Expect
             Life.Remember(world, other, "child", $"I have a {(frame == "feminine" ? relation is "aunt" or "uncle" ? "niece" : relation is "sister" or "brother" ? "sister" : relation is "cousin" ? "cousin" : "granddaughter" : relation is "aunt" or "uncle" ? "nephew" : relation is "sister" or "brother" ? "brother" : relation is "cousin" ? "cousin" : "grandson")}, {first}", null, 0.8, 72);
             Life.AddMoodlet(world, other, "new-child", $"{first} is in the family", 8, "happy", 1440);
         }
-        Life.Tell(world, adopted ? $"{first} has come home to {names}" : $"{names} have a {word}, {first}", parents, true, "born", 98,
+        Life.Tell(world, adopted ? $"{first} has come home to {names}" : $"{names} {(b == null ? "has" : "have")} a {word}, {first}", parents, true, "born", 98,
             adopted ? $"{names} brought home {first}, {Age(infant.Years)}, their {word}" : $"{first} was born to {names}: a {word}");
         LifeGoals.Touch(a);
         if (b != null) LifeGoals.Touch(b);

@@ -341,6 +341,11 @@ public static class SaveFormat
         Aging.CleanAgentLife(agent);
         LifeSave.CleanAgent(agent);
         CleanDoing(agent);
+        if (Wools.Of(agent.Wool) == null)
+        {
+            agent.Wool = null;
+            Delete(agent, "wool");
+        }
     }
 
     /// <summary>What they were in the middle of: anything half there is let go of, and they choose again.</summary>

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Control = Godot.Control;
-using static Hearth.Hud.HudParts;
+using Hearth.Hud.Cloth;
 
 namespace Hearth.Hud;
 
@@ -18,10 +18,12 @@ public sealed class TalkBubbles
 {
     readonly GameHud hud;
     public Control Root { get; }
-    readonly Dictionary<string, (PanelContainer Panel, HudTalk Talk, string Key)> shown = new();
+    readonly Dictionary<string, (WovenLabel Panel, HudTalk Talk, string Key)> shown = new();
     /// <summary>When the state in hand was painted (ms ticks), and the sim minutes per real second it ran at.</summary>
     ulong paintedAt;
     double pace;
+    int? last;
+    readonly Dictionary<string, Rect2> bodies = new();
 
     public TalkBubbles(GameHud hud)
     {
@@ -32,6 +34,7 @@ public sealed class TalkBubbles
 
     public void Paint(HudState s)
     {
+        last = null;
         paintedAt = Godot.Time.GetTicksMsec();
         pace = s.TimeScale;
         var seen = new HashSet<string>();
@@ -45,8 +48,9 @@ public sealed class TalkBubbles
                 continue;
             }
             old.Panel?.QueueFree();
-            var panel = Build(talk);
+            var panel = Build(talk, s.People.GetValueOrDefault(talk.AgentId)?.Wool);
             Root.AddChild(panel);
+            panel.Size = panel.GetCombinedMinimumSize();
             panel.Modulate = new Color(1, 1, 1, 0);
             panel.CreateTween().TweenProperty(panel, "modulate:a", 1f, 0.18f);
             shown[talk.AgentId] = (panel, talk, key);
@@ -64,26 +68,21 @@ public sealed class TalkBubbles
     /// <summary>How tall the bubble over this person is now, for a line that goes above it.</summary>
     public float HeightOver(string agentId) => shown.TryGetValue(agentId, out var held) && IsInstanceValid(held.Panel) && held.Panel.Visible ? held.Panel.Size.Y + 6 : 0;
 
-    static PanelContainer Build(HudTalk talk)
+    static WovenLabel Build(HudTalk talk, string? wool)
     {
-        var panel = Make<PanelContainer>("TalkBubble");
-        panel.MouseFilter = Control.MouseFilterEnum.Ignore;
-        var column = Column(0);
-        if (talk.Speaker)
+        var text = talk.Speaker ? $"{talk.Label} · {talk.Line}" : talk.Say.Length > 0 ? talk.Say : Word(talk.Reaction);
+        var bubble = new WovenLabel("", Kit.Wool(wool)) { Icon = talk.Speaker ? "chats" : "" }.Plain();
+        var words = Kit.Words(text, 18, 620, bubble.Words);
+        var wraps = Kit.WidthOf(words) > 420;
+        if (wraps)
         {
-            column.AddChild(Text("TalkTopic", talk.Label));
-            var line = Text("TalkLine", talk.Line, wrap: true);
-            line.CustomMinimumSize = new Vector2(Math.Min(210, 24 + talk.Line.Length * 5.6f), 0);
-            column.AddChild(line);
+            words.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            words.CustomMinimumSize = new Vector2(420, 0);
         }
-        else
-        {
-            var word = Text("TalkReaction", talk.Say.Length > 0 ? talk.Say : Word(talk.Reaction));
-            word.AddThemeColorOverride("font_color", Tone(talk.Reaction));
-            column.AddChild(word);
-        }
-        panel.AddChild(column);
-        return panel;
+        words.MaxLinesVisible = 2;
+        bubble.High = wraps ? 62 : 44;
+        bubble.Add(words);
+        return bubble;
     }
 
     /// <summary>A listener's reaction as one word over their head.</summary>
@@ -96,32 +95,45 @@ public sealed class TalkBubbles
         _ => "…",
     };
 
-    static Color Tone(string reaction) => reaction switch
-    {
-        "lands" => HudTheme.DutyGreen,
-        "awkward" => HudTheme.InkA(0.6f),
-        "offends" => HudTheme.RentRed,
-        _ => HudTheme.InkA(0.72f),
-    };
-
     /// <summary>Keep each bubble over its head (every frame), fading it as the line ages.</summary>
     public void Place()
     {
         if (shown.Count == 0) return;
         var scale = hud.AppliedScale;
+        var signature = new HashCode();
+        signature.Add(hud.LayoutKey);
+        bodies.Clear();
+        if (hud.State is { } state)
+            foreach (var id in state.People.Keys)
+            {
+                if (hud.HeadOf(id) * (hud.OldScale / scale) is not { } top) continue;
+                signature.Add(top.Round());
+                var feet = hud.Anchor?.Invoke(id) is { } pos ? hud.Project?.Invoke(pos) / scale : null;
+                signature.Add(feet?.Round());
+                bodies[id] = new Rect2(top.X - 56, top.Y, 112, Mathf.Max(135, (feet?.Y ?? top.Y) - top.Y));
+            }
+        var key = signature.ToHashCode();
+        if (pace == 0 && last == key) return;
+        last = key;
         var since = (Godot.Time.GetTicksMsec() - paintedAt) / 1000.0;
         foreach (var (panel, talk, _) in shown.Values)
         {
             if (!IsInstanceValid(panel)) continue;
             var head = new Vector3((float)talk.X, (float)talk.Y, (float)talk.Z);
             if (hud.Anchor?.Invoke(talk.AgentId) is { } drawn) head = new Vector3(drawn.X, (float)talk.Y, drawn.Z);
-            var spot = hud.Project?.Invoke(head);
+            var spot = hud.HeadOf(talk.AgentId) * hud.OldScale ?? hud.Project?.Invoke(head);
             if (spot is not { } p) { panel.Visible = false; continue; }
-            panel.Visible = true;
             p /= scale;
-            var size = panel.GetCombinedMinimumSize();
-            panel.Size = size;
-            panel.Position = hud.OffBoard(new Vector2(p.X - size.X / 2, p.Y - size.Y - 6), size);
+            var size = panel.Size;
+            panel.Position = new Vector2(Mathf.Clamp(p.X - size.X / 2, 24, hud.FrameSize.X - size.X - 24), p.Y - size.Y - 6 - hud.aside.Headroom(talk.AgentId));
+            foreach (var (other, body) in bodies)
+            {
+                if (other == talk.AgentId || !panel.GetRect().Intersects(body)) continue;
+                var x = p.X > body.GetCenter().X ? body.End.X + 8 : body.Position.X - size.X - 8;
+                panel.Position = x >= 20 && x + size.X <= hud.FrameSize.X - 20
+                    ? new Vector2(x, panel.Position.Y) : new Vector2(panel.Position.X, body.Position.Y - size.Y - 8);
+            }
+            panel.Visible = !hud.CardOpen && panel.Position.Y >= 12 && !hud.Covered(panel.GetRect());
             var fade = Fade(talk.Age + since * pace);
             panel.SelfModulate = new Color(1, 1, 1, (float)fade);
         }

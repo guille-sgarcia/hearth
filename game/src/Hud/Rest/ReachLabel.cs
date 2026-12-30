@@ -1,0 +1,83 @@
+using System;
+using Godot;
+using Hearth.Hud.Cloth;
+using Control = Godot.Control;
+
+namespace Hearth.Hud.Rest;
+
+/// <summary>
+/// The label on the thing in reach: its key, what it does and what it is, hanging on undyed yarn from the thing itself.
+/// Pressing it does the same as the key.
+/// </summary>
+public sealed partial class ReachLabel : Control
+{
+    const float Rope = 46;
+    readonly GameHud hud;
+    readonly WovenLabel label = new("", Kit.Undyed, 20, 720) { Name = "ReachLabel" };
+    readonly KeyCap key = new("E", Kit.Ink);
+    readonly Yarn yarn = new(Kit.UndyedYarn);
+    HudReach? reach;
+    Vector2 at = new(float.NaN, 0);
+
+    public ReachLabel(GameHud hud)
+    {
+        this.hud = hud;
+        Name = "Reach";
+        MouseFilter = MouseFilterEnum.Ignore;
+        Visible = false;
+        AddChild(label);
+        AddChild(yarn);
+        label.Add(key, first: true);
+        label.Pressed += () => hud.UseReach?.Invoke();
+        // (Tab goes through what is on the screen to stay; this comes and goes as they walk, and has its key.)
+        label.FocusMode = FocusModeEnum.None;
+    }
+
+    public ReachLabel() : this(null!) { }
+
+    public void Paint(HudState s)
+    {
+        if (s.Reach == reach) return;
+        previous = null;
+        layout = -1;
+        var fresh = reach == null || s.Reach == null || s.Reach.Id != reach.Id;
+        reach = s.Reach;
+        if (reach == null) { Visible = false; return; }
+        key.Key = Menu.Prefs.Keys.KeyOf("use");
+        key.Visible = reach.Verb.Length > 0;
+        label.Text = reach.Verb;
+        label.Note = reach.Name;
+        label.MouseFilter = reach.Verb.Length > 0 && hud.UseReach != null ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
+        label.Size = label.GetCombinedMinimumSize();
+        if (!fresh) return;
+        at = new Vector2(float.NaN, 0);
+        yarn.DrawOn();
+        label.Modulate = new Color(1, 1, 1, 0);
+        label.CreateTween().TweenProperty(label, "modulate:a", 1f, 0.12);
+    }
+
+    /// <summary>Every frame: it stays on its thing as the camera moves. Away while that is out of the picture or under something else.</summary>
+    int layout;
+    Vector2? previous;
+    public void Place()
+    {
+        if (reach == null) return;
+        var spot = (reach.Kind == "object" ? hud.TopOf?.Invoke(reach.Id) : reach.Kind == "person" && hud.Anchor?.Invoke(reach.Id) is { } feet ? feet + new Vector3(0, 1.35f, 0) : null)
+            ?? new Vector3((float)reach.X, (float)reach.Y, (float)reach.Z);
+        Vector2? shown = hud.CardOpen ? null : hud.Project?.Invoke(spot) / hud.AppliedScale;
+        var signature = hud.LayoutKey;
+        if (layout == signature && previous == shown?.Round()) return;
+        (layout, previous) = (signature, shown?.Round());
+        var size = label.Size;
+        var box = shown is { } s ? new Rect2(s.X - size.X / 2, s.Y + Rope, size) : new Rect2();
+        var seen = shown != null && new Rect2(12, 12, hud.FrameSize.X - 24, hud.FrameSize.Y - 24).Encloses(box) && !hud.Covered(box) && !hud.aside.Covers(box);
+        if (Visible != seen) Visible = seen;
+        if (!seen || shown is not { } to) return;
+        // (Less than half a unit is not worth drawing again.)
+        if (!float.IsNaN(at.X) && at.DistanceTo(to) < 0.5f) return;
+        at = to;
+        Position = at.Round();
+        label.Position = new Vector2(-Mathf.Round(size.X / 2), Rope);
+        yarn.Points = Yarn.Bezier(new Vector2(0, 0), new Vector2(3, Rope * 0.33f), new Vector2(-3, Rope * 0.66f), new Vector2(0, Rope + 2), 8);
+    }
+}

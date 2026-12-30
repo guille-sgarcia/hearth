@@ -5,13 +5,33 @@ using Godot;
 namespace Hearth.Hud;
 
 /// <summary>
-/// The HUD's pop-ups (hud.ts <c>popups</c>): opening one closes the others, Escape closes them all.
+/// The HUD's pop-ups (hud.ts <c>popups</c>): Escape unwinds the most recent visible layer.
 /// </summary>
 public sealed class HudPopups
 {
     readonly List<(Control Root, Action<bool> Toggle)> popups = new();
 
-    public void Register(Control root, Action<bool> toggle) => popups.Add((root, toggle));
+    readonly List<Control> order = new();
+    public void Track(Control root)
+    {
+        root.VisibilityChanged += () =>
+        {
+            order.Remove(root);
+            if (root.IsVisibleInTree()) order.Add(root);
+        };
+        root.TreeExiting += () => order.Remove(root);
+    }
+
+    public Control? Latest => order.Count == 0 ? null : order[^1];
+
+    public void Register(Control root, Action<bool> toggle)
+    {
+        popups.Add((root, toggle));
+        Track(root);
+    }
+
+    /// <summary>Closes this one.</summary>
+    public void Close(Control root) { foreach (var (r, toggle) in popups) if (r == root) toggle(false); }
 
     public void CloseAll(Control? except = null)
     {
@@ -42,7 +62,7 @@ public static class HudParts
 {
     public const float Quick = 0.14f;
     /// <summary>True while the player moves through the HUD with the keyboard: focus rings show only then.</summary>
-    public static bool KeyboardNav;
+    public static bool KeyboardNav { get => Cloth.Nav.On; set => Cloth.Nav.On = value; }
     public const float Ease = 0.22f;
 
     public static T Make<T>(string? variation = null, string? name = null) where T : Control, new()

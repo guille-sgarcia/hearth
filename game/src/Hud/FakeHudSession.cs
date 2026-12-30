@@ -53,7 +53,13 @@ public partial class FakeHudSession : Node, IHudSession
         Capture();
     }
 
-    public void Capture() => State = HudCapture.Capture(World, null, CardTarget);
+    public Func<HudState, HudState>? Preview { get; set; }
+
+    public void Capture()
+    {
+        State = HudCapture.Capture(World, null, CardTarget);
+        if (State != null && Preview != null) State = Preview(State);
+    }
 
     public override void _Process(double delta)
     {
@@ -69,8 +75,11 @@ public partial class FakeHudSession : Node, IHudSession
         }
     }
 
+    public HudCommand? LastCommand { get; private set; }
+
     public void Post(HudCommand command)
     {
+        LastCommand = command;
         if (command.IsSim)
         {
             HudSimCommands.Apply(World, command, (line) => Notice?.Invoke(line));
