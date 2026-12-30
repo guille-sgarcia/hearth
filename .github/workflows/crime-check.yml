@@ -15,3 +15,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: {dotnet-version: '8.0.x'}
       - run: dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~Crime|FullyQualifiedName~SaveDamageTests|FullyQualifiedName~FamilyTests|FullyQualifiedName~NewGamesTests|FullyQualifiedName~SaveTests'
+      - run: dotnet build game/Hearth.csproj -c Release -p:WarningLevel=0
+  base:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: bf50c4444833b82b4e81c6f91be6d27fba8d35b9}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~TwoDaysWithLivesMatchTheGoldenTrace|FullyQualifiedName~AThirstyPlantGetsWateredOnItsOwn|FullyQualifiedName~AnythingThePlayerDoesLeavesTheLaneSound'
