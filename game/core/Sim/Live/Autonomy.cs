@@ -299,6 +299,14 @@ public static class Autonomy
             }
             if (urge == null && !stormy) continue;
             if (!Acts(agent)) continue;
+            // Someone who went to bed before the shared kitchen was free
+            // can wake for food once rested. Finish the get-up normally.
+            if (urge == "Starving" && Rhythm.On(world) && agent.Needs.Energy >= 80 &&
+                agent.Action is { Verb: "sleep", UntilRested: false, Type: "use" or "linger" } sleep)
+            {
+                sleep.Remaining = 0;
+                continue;
+            }
             var reason = urge ?? (feeling!.Name == "angry" ? "Too angry to talk" : "Needs to be alone");
             if (talk != null || group != null)
             {

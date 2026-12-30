@@ -88,15 +88,8 @@ internal static class Workday
             // wage block nor claims a fridge across town.
             if (a.Needs.Hunger < 39 && a.Channels?.Hands == null && a.Queue is not { Count: > 0 })
             {
-                var lunch = new SimObject { Id = "lunch:" + a.Id, Kind = "food", Label = Lunch,
-                    ChunkId = a.Action.WorkplaceId!, X = a.X, Z = a.Z, UseX = a.X, UseZ = a.Z, Servings = 1 };
-                Channels.Place(Channels.EnsureChannels(a), new Action
-                {
-                    Type = "use", ObjectId = lunch.Id, From = lunch, Verb = "eat", Clip = "eat",
-                    Label = Lunch, Stage = "hold", Remaining = 3.5
-                });
+                Actions.TakePlate(a, Lunch, a.Action.WorkplaceId!);
                 a.Life!.Lunch = w.Clock.Day;
-                Actions.SyncHands(a);
             }
             // A ten-minute paid break every two hours. Wash up and catch up
             // with colleagues; leave the real evening outing for after work.
