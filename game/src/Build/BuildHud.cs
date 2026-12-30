@@ -140,6 +140,7 @@ public partial class BuildHud : CanvasLayer
         Paint();
         if (_shelf != null)
         {
+            if (_shelf.HasMeta("kit_shown")) _shelf.RemoveMeta("kit_shown");
             _shelf.Visible = false;
             Kit.Show(_shelf, true, new Vector2(0, 80), 0.22f);
         }
@@ -166,6 +167,16 @@ public partial class BuildHud : CanvasLayer
         if (_slipBox == null || !_slipBox.Visible) return false;
         var at = screen / _scale;
         return _slipBox.GetGlobalRect().Grow(6).HasPoint(at);
+    }
+
+    /// <summary>Whether a screen-space pointer point lies over the bottom shelf or top bars (so picking a tile does not drop a slip over the floor).</summary>
+    public bool PointerOnShelf(Vector2 screen)
+    {
+        var at = screen / _scale;
+        if (_shelf != null && _shelf.Visible && _shelf.GetGlobalRect().HasPoint(at)) return true;
+        if (_tools != null && _tools.Visible && _tools.GetGlobalRect().HasPoint(at)) return true;
+        if (_topRight != null && _topRight.Visible && _topRight.GetGlobalRect().HasPoint(at)) return true;
+        return false;
     }
 
     /// <summary>Fit-check for the build HUD frame (<see cref="HudFit"/>).</summary>
@@ -221,6 +232,7 @@ public partial class BuildHud : CanvasLayer
         _done = new WovenLabel("Done", Kit.Butter, 20, 720) { Name = "Done", High = 46, Tip = "Keep the changes" };
         _done.Pressed += _mode.Done;
         _topRight.AddChild(_done);
+        _topRight.MinimumSizeChanged += LayoutTop;
     }
 
     // ---- Optional plot checklist (shown when building on an empty plot / swarm/homes data) ---
@@ -228,6 +240,7 @@ public partial class BuildHud : CanvasLayer
     void BuildChecklist()
     {
         _checklist = new Caption(16, 10) { Name = "HomeChecklist", Visible = false };
+        _checklist.MinimumSizeChanged += LayoutTop;
         _checklistRow = Kit.Row(14);
         _checklist.AddChild(_checklistRow);
         _frame.AddChild(_checklist);
@@ -305,8 +318,9 @@ public partial class BuildHud : CanvasLayer
         mag.Position = new Vector2(12, 13);
         mag.Size = new Vector2(18, 18);
         _search.AddChild(mag);
+        var kitTheme = Kit.Theme();
         foreach (var state in new[] { "normal", "focus", "read_only" })
-            if (_search.GetThemeStylebox(state, "LineEdit") is StyleBoxFlat orig)
+            if (kitTheme.GetStylebox(state, "LineEdit") is StyleBoxFlat orig)
             {
                 var copy = (StyleBoxFlat)orig.Duplicate();
                 copy.ContentMarginLeft = 36;
@@ -828,7 +842,12 @@ public partial class BuildHud : CanvasLayer
         panel.AddChild(label);
         panel.Visible = false;
         _toasts.AddChild(panel);
-        while (_toasts.GetChildCount() > 3) _toasts.GetChild(0).QueueFree();
+        while (_toasts.GetChildCount() > 3)
+        {
+            var old = _toasts.GetChild(0);
+            _toasts.RemoveChild(old);
+            old.QueueFree();
+        }
         Kit.Show(panel, true, new Vector2(0, -12));
         if (!panel.IsInsideTree()) return;
         var timer = panel.GetTree().CreateTimer(2.4);

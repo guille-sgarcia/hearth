@@ -89,9 +89,17 @@ public static class Cards
 
     static IEnumerable<string> PropStems()
     {
+#if HEARTH_NO_ENGINE
+        var dir = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "../../../../models/props"));
+        if (!System.IO.Directory.Exists(dir)) return Enumerable.Empty<string>();
+        return System.IO.Directory.GetFiles(dir, "*.glb")
+            .Select((f) => System.IO.Path.GetFileNameWithoutExtension(f))
+            .ToList();
+#else
         var dir = DirAccess.Open("res://models/props");
         if (dir == null) return Enumerable.Empty<string>();
         return dir.GetFiles().Where((f) => f.EndsWith(".glb")).Select((f) => f[..^4]).ToList();
+#endif
     }
 
     public static readonly Card[] WallHeights =
@@ -133,7 +141,7 @@ public static class Cards
         var seen = new HashSet<string>();
         foreach (var c in Shelf.Concat(Floors).Concat(WallSkins).Concat(WallHeights).Concat(Roofs))
         {
-            if (c.Tool is "erase" or "floor" or "exterior" or "interior") continue;
+            if (c.Tool is "erase") continue;
             if (seen.Add(c.Id)) yield return c;
         }
     }

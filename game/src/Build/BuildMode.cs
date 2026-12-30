@@ -548,7 +548,6 @@ public partial class BuildMode : Node3D
         _drawing = false;
         ClearGhost();
         _hud.Paint();
-        PointerMove();
     }
 
     /// <summary>Pick a finish swatch either for the piece being placed or the selected placed piece.</summary>

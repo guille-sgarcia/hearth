@@ -91,6 +91,7 @@ public partial class BuildMode
     {
         if (!Active) return;
         if (_hud.PointerOnSlip(_mouse)) return;
+        if (_hud.PointerOnShelf(_mouse)) { ClearGhost(); return; }
         var ray = RayAt(_mouse);
         if (_drag != null)
         {

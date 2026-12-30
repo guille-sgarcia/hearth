@@ -4,6 +4,7 @@
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <LangVersion>latest</LangVersion>
+    <DefineConstants>$(DefineConstants);HEARTH_NO_ENGINE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
@@ -23,6 +24,7 @@
     <!-- The view's Godot-free logic (clips, blending, faces, sound rules) is compiled in and tested here. -->
     <Compile Include="../src/Anim/**/*.cs" Link="ViewLogic/Anim/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../src/Audio/SoundRules.cs" Link="ViewLogic/Audio/SoundRules.cs" />
+    <Compile Include="../src/Build/Cards.cs" Link="ViewLogic/Build/Cards.cs" />
     <Compile Include="../src/Hud/CardPlace.cs" Link="ViewLogic/Hud/CardPlace.cs" />
     <Compile Include="../src/Hud/Kit/KitRules.cs" Link="ViewLogic/Hud/KitRules.cs" />
   </ItemGroup>
