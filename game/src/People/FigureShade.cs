@@ -17,7 +17,9 @@ public static class FigureShade
     public static bool Off;
 
     /// <summary>How far the shape may be out, in body metres, close by (the shadow of a nose or a chin is looked at) and from the first swap on.</summary>
-    static readonly float[] Errors = [0.0025f, 0.011f];
+    // The second caster is only seen through the shadow filter. A 15 mm
+    // tolerance there also sheds cloth folds that survive the 11 mm cut.
+    static readonly float[] Errors = [0.0025f, PlayLook.On ? 0.015f : 0.011f];
     /// <summary>
     /// And the coarser cuts the first steps down to, taken from the pieces' own. The far one has its own made, once, at the
     /// cut: the pieces' stop too soon for it, and it is small.
@@ -101,7 +103,8 @@ public partial class Figure
             mi.Skeleton = mi.GetPathTo(Skeleton);
             _shades.Add(mi);
         }
-        _shades[1].VisibilityRangeBegin = Reach(1);
+        _shades[1].VisibilityRangeBegin = PieceReach(1);
+        _shades[1].LodBias = PieceBias;
         _shades[0].VisibilityParent = _shades[0].GetPathTo(_shades[1]);
         Cast(GeometryInstance3D.ShadowCastingSetting.Off);
     }

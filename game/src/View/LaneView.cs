@@ -149,12 +149,14 @@ public partial class LaneView : Node3D
 
         Doors.Update(State.Bodies, inside, eye, dt);
         Lights.Update(State, dark, viewed ?? inside);
+        Probes.WindowLight((float)Core.Sim.Time.SunAltitude(State.Hour * 60), Air.CloudCover);
         Materials.SetWindowGlow(dark);
 
         // The street wets through over half a minute of rain and dries more slowly.
         var wantWet = look.Wet ? 1f : 0f;
         _wet = _wet < 0 ? wantWet : _wet + (wantWet - _wet) * Mathf.Min(1f, dt * (look.Wet ? 0.05f : 0.02f));
         Materials.SetWetness(_wet);
+        if ((Opened == null) != (viewed == null)) Air.RoomContacts(viewed != null);
         Opened = viewed;
         Rain.Open(viewed);
         Materials.Glass.Open(viewed != null && Lane.Structures.TryGetValue(viewed, out var opened) ? opened.Plan : null);

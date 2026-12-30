@@ -37,16 +37,25 @@ public static class Dress
     public static bool ChangeInto(World world, Agent agent, string occasion, string reason, string? outfitId = null, Func<double>? next = null)
     {
         if (reason == "sleep") { agent.DressLock = null; JsJson.DeleteKey(agent, "dressLock"); }
-        if (reason == "player") agent.DressLock = Now(world) + PLAYER_LOCK_MINUTES;
         if (!agent.Look.Outfits.TryGetValue(occasion, out var list) || list.Count == 0) return false;
+        if (reason == "player") agent.DressLock = Now(world) + PLAYER_LOCK_MINUTES;
+        var hasCoat = occasion == "everyday" && list.Any(o => o.Id == PlayWardrobe.Cold);
+        if (hasCoat && outfitId == null && reason != "player" && Seasons.TemperatureOf(world) < 8)
+            outfitId = PlayWardrobe.Cold;
         var named = outfitId == null ? null : list.FirstOrDefault((o) => o.Id == outfitId);
-        if (agent.Wearing.Occasion == occasion && (named == null || named.Id == agent.Wearing.Outfit))
-        {
-            if (list.Any((o) => o.Id == agent.Wearing.Outfit) && (agent.Wearing.Outfit != WorkWear.POST || occasion != "everyday")) return false;
-        }
+        var current = agent.Wearing.Outfit;
+        bool special = occasion == "everyday" && current is WorkWear.POST or PlayWardrobe.Cold;
+        if (agent.Wearing.Occasion == occasion &&
+            (named != null ? named.Id == current : !special && list.Any(o => o.Id == current))) return false;
         var chosen = named;
         if (chosen == null)
         {
+            // Everyday takes off the coat and uses the normal waking rotation.
+            if (hasCoat)
+            {
+                var casual = list.Where(o => o.Id is not (PlayWardrobe.Cold or WorkWear.POST)).ToList();
+                if (casual.Count > 0) list = casual;
+            }
             if (agent.Look.Rotate == "first" || list.Count == 1) chosen = list[0];
             else
             {
@@ -64,9 +73,12 @@ public static class Dress
                 chosen = from[(int)(Math.Floor(roll * from.Count) % from.Count)];
             }
         }
-        var worn = agent.LastWorn != null ? agent.LastWorn.Clone((id) => id) : new OrderedMap<string>();
-        worn[occasion] = chosen.Id;
-        agent.LastWorn = worn;
+        if (chosen.Id != PlayWardrobe.Cold)
+        {
+            var worn = agent.LastWorn != null ? agent.LastWorn.Clone((id) => id) : new OrderedMap<string>();
+            worn[occasion] = chosen.Id;
+            agent.LastWorn = worn;
+        }
         LookApply.SetWearing(agent, new Wearing { Occasion = occasion, Outfit = chosen.Id });
         return true;
     }
