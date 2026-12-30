@@ -206,6 +206,12 @@ public class HomeAccessTests : IDisposable
         Assert.True(HomeHousing.MoveHome(w, leaving, Lot, sell: true).Ok);
         Assert.False(FromOutside(w, lot, "larder", "cupboard"));
         var incoming = leaving == "ash" ? "birch" : "ash";
+        var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w));
+        BuildLife.PublishHousehold(copy);
+        var newcomer = copy.Agents.First(a => a.HouseholdId == incoming);
+        Assert.NotNull(Lodging.Settle(copy, newcomer, lot, false));
+        Assert.True(FromOutside(copy, lot, "larder", "cupboard"));
+        BuildLife.PublishHousehold(w);
         Assert.True(HomeHousing.SwitchHousehold(w, incoming).Ok);
         BuildLife.RefundPurse(w, 500);
         var move = HomeHousing.MoveHome(w, incoming, lot);
@@ -233,5 +239,36 @@ public class HomeAccessTests : IDisposable
         Assert.Equal(minute, sim.Latest().Minute);
         Assert.Equal(Lot, copy.Households.Single(h => h.Id == "ash").HomeChunkId);
         Assert.All(copy.Agents.Where(a => a.HouseholdId == "ash"), a => Assert.Equal(Lot, a.HomeChunkId));
+    }
+
+    [Fact]
+    public void NobodyCanLoseTheStairsWhileStandingInTheLoft()
+    {
+        var w = Worlds.CreateLane(9354);
+        var mira = w.Agents.Single(a => a.Id == "mira");
+        (mira.X, mira.Z, mira.Story) = (7.2, 10.8, 1);
+        var entry = Check(BuildLife.OpenHome(w));
+        var cut = Model.CloneModel(entry);
+        cut.Stairs.Clear();
+        Assert.NotNull(HomePlots.ExitRefusal(w, cut, entry));
+    }
+
+    [Fact]
+    public void AStrandedPersonInAnOldSaveGetsOutAfterRepeatedFailedWalks()
+    {
+        var w = Worlds.CreateLane(7005);
+        Assert.True(HomeHousing.SwitchHousehold(w, "cedar").Ok);
+        var entry = Check(BuildLife.OpenHome(w));
+        var room = Check(V.TryAddRoom(entry, "box", new(-27.25, 7.75), new(-25.25, 9.75)));
+        BuildPlayTests.Commit(w, new BuildingSession("lane", room));
+        var soren = w.Agents.Single(a => a.Id == "soren");
+        (soren.X, soren.Z) = (-26.25, 8.75);
+        var step = Households.DoorStep("cedar-house")!.Value;
+        bool Trapped() => Grid.FindPath(soren.X, soren.Z, step.X, step.Z, lived: true) == null;
+        Assert.True(Trapped());
+        w.Clock.TimeScale = Time.PACE_SCALE[3];
+        var end = Life.Now(w) + 180;
+        while (Life.Now(w) < end) SimLoop.Simulate(w, .05);
+        Assert.False(Trapped());
     }
 }
