@@ -166,6 +166,9 @@ public partial class ModelAudit : Node
             var material = (BaseMaterial3D)mesh.Mesh.SurfaceGetMaterial(s);
             if (material.Transparency != BaseMaterial3D.TransparencyEnum.Disabled && material.AlbedoColor.A < .9f) continue;
             var paint = Diffuse(material);
+            if (far.Mesh.SurfaceGetMaterial(0)?.ResourceName == "fitting_copy" &&
+                RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility")
+                paint = paint.LinearToSrgb();
             var at = HomeCopies.Under(mesh, root);
             var arrays = mesh.Mesh.SurfaceGetArrays(s);
             var positions = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
