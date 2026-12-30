@@ -30,9 +30,12 @@ public static class Commute
 
     public static bool LaneIsWet(double seed, double day, double minute) => Weathers.WeatherAt(seed, day, minute).Wet;
 
-    public static CommuteJob? LaneJob(World world, Agent agent)
+    public static CommuteJob? LaneJob(World world, Agent agent) =>
+        agent.Role == "player" ? null : Schedule(world, agent);
+
+    // Everyone keeps the same hours, but only residents use the automatic commute.
+    internal static CommuteJob? Schedule(World world, Agent agent)
     {
-        if (agent.Role == "player") return null;
         if (agent.Life != null && LifeStages.Young(agent.Life.Stage)) return null;
         if (world.Economy?.Households is not { } households) return null;
         foreach (var household in households)

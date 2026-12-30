@@ -266,6 +266,9 @@ public static class Decisions
                     _ => 100
                 };
                 if (level < 30) score += 145;
+                if (intent.Type == "sleep" && Rhythm.On(world) && Rhythm.NightHours(world.Clock.Minute) &&
+                    (world.Clock.Minute >= 22 * 60 || world.Clock.Minute < 270) && motives.Hunger > 28 && motives.Hygiene > 24)
+                    score += 125;
             }
             var stop = MorningStop(intent);
             var next = !string.IsNullOrEmpty(stop) ? score - RepeatedMorning(world, agent, intent.Type, stop) : score;
@@ -439,7 +442,6 @@ public static class Decisions
         Happenings.Offer(world, agent, plan, Consider);
         SocialStories.Invite(world, agent, Consider);
         Rhythm.Offer(world, agent, plan, Consider);
-        if (played && Rhythm.On(world)) Makeshift.Offer(world, agent, Consider);
         LiveOffers.Offer(world, agent, plan, Consider);
         if (Family.On(world))
         {

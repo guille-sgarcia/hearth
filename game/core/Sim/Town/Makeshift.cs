@@ -39,12 +39,13 @@ public static class Makeshift
 
     /// <summary>Whether the sofa or the chair is offered as a bed.</summary>
     public static bool Shows(World world, Agent agent, SimObject obj) =>
-        agent.Needs.Energy < WEARY && obj.ChunkId == agent.HomeChunkId && NoBed(world, agent);
+        (agent.Needs.Energy < WEARY || agent.Role == "player" && Rhythm.NightHours(world.Clock.Minute)) &&
+        obj.ChunkId == agent.HomeChunkId && NoBed(world, agent);
 
     public static void Offer(World world, Agent agent, System.Action<double, Intent> consider)
     {
         var energy = agent.Needs.Energy;
-        if (energy >= WEARY) return;
+        if (energy >= WEARY && agent.Role != "player") return;
         var minute = world.Clock.Minute;
         var late = (minute < 12 * 60 ? minute + 1440 : minute) >= Rhythm.BedMinute(world, agent) && (minute >= 12 * 60 || minute < 4.5 * 60);
         if (energy >= SPENT && !late) return;

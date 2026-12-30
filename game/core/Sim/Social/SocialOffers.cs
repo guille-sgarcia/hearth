@@ -461,14 +461,18 @@ public static class SocialOffers
     }
 
     /// <summary>Ask, and let the other person accept, refuse, or change it.</summary>
-    public static SocialResult PerformSocial(World world, Agent actor, Agent target, string offerId)
+    public static SocialResult PerformSocial(World world, Agent actor, Agent target, string offerId, bool ordered = false)
     {
         if (offerId == "leave")
         {
             Actions.LeaveTalk(world, actor);
             return new SocialResult($"You step away from {First(target)}.", true, false, new List<string>(), new List<SocialMove>());
         }
-        if (offerId == "join") return JoinIn(world, actor, target);
+        if (offerId == "join")
+        {
+            if (ordered) Autonomy.Ordered(world, actor);
+            return JoinIn(world, actor, target);
+        }
         if (!Grown.Allows(actor, target, BaseOf(offerId))) return new SocialResult($"{First(target)} and you are friends, and that is all.", actor.Role == "player", true, new List<string>(), new List<SocialMove>());
         if (Chatter.IsTopic(offerId)) return Chatter.Raise(world, actor, target, offerId);
         var reply = AnswerOffer(world, actor, target, offerId);
@@ -492,6 +496,7 @@ public static class SocialOffers
             return new SocialResult(reply.Line, actor.Role == "player", true, new List<string>(), new List<SocialMove>());
         }
         var chosen = reply.Kind == "change" ? reply.OfferId! : offerId;
+        if (ordered) Autonomy.Ordered(world, actor);
         SocialDay.RecordOffer(world, actor.Id, target.Id, offerId, reply.Kind == "change" ? "changed" : "accepted", reply.Kind == "change" ? chosen : null);
         if (chosen == "join") return JoinIn(world, actor, target);
         Life.OnAccepted(world, actor, target, BaseOf(chosen));

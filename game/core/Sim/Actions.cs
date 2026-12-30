@@ -365,7 +365,8 @@ public static partial class Actions
     public static bool TakeStairs(World world, Agent agent, string stairId)
     {
         var way = StairWay(agent, stairId);
-        if (way == null || agent.Action?.Type == "use" || agent.Action?.Type == "shift") return false;
+        if (way == null || !Autonomy.PlayingSelf(agent) && agent.Action?.Type is "use" or "shift") return false;
+        Autonomy.Ordered(world, agent);
         CancelAction(world, agent);
         Go(world, agent, way.Value.X, way.Value.Z, Followup.Idle(), null, way.Value.Story);
         if (agent.Action == null) Notify(world, "Can't find a way to the stairs");
@@ -1057,17 +1058,17 @@ public static partial class Actions
         if (CafeShut(world, obj))
         {
             var atCounter = JsMath.Hypot(agent.X - obj.UseX, agent.Z - obj.UseZ) < 2.4;
-            if (atCounter) TurnFromCounter(world, agent, null, obj.UseX, obj.UseZ - 2, "cinder-green");
+            if (atCounter && !Autonomy.PlayingSelf(agent)) TurnFromCounter(world, agent, null, obj.UseX, obj.UseZ - 2, "cinder-green");
             else Remember(world, agent, "The counter is closed", place: "cinder-green", weight: 24, slant: -0.25);
             return Outcome.Fail("The counter is closed");
         }
-        Autonomy.Ordered(world, agent);
-        if (AlreadyListed(world, agent, obj.Id)) return Outcome.Fail("Already on your list");
+        if (!Autonomy.PlayingSelf(agent) && AlreadyListed(world, agent, obj.Id)) return Outcome.Fail("Already on your list");
         if (ObjectActions.ReservedBy(world, obj.Id, agent.Id))
         {
             var holder = ObjectActions.UsedBy(world, obj.Id, agent.Id);
             return Outcome.Fail(holder != null ? $"{holder.Name.Split(' ')[0]} is using the {obj.Label.ToLowerInvariant()}" : "Someone is already using that");
         }
+        Autonomy.Ordered(world, agent);
         agent.Queue = new List<QueuedUse>(agent.Queue ?? new List<QueuedUse>()) { ObjectActions.ToQueued(obj, offer) };
         if (agent.Role == "player" && Channels.LiveTalk(agent) != null) LeaveTalk(world, agent);
         PromoteQueue(world, agent, true);

@@ -5,7 +5,7 @@ using System.Linq;
 namespace Hearth.Core.Sim;
 
 /// <summary>
-/// A believable day for everyone not being played (<see cref="TownState.Rhythm"/>). The sim's needs
+/// A believable day for everyone acting independently (<see cref="TownState.Rhythm"/>). The sim's needs
 /// were tuned for a compressed day of short sleeps; with this on, a resident:
 /// <list type="bullet">
 /// <item>sleeps through the night once in bed after nine, until a wake time set by their work,
@@ -50,7 +50,7 @@ public static class Rhythm
     {
         if (Upbringing.Waking(world, agent, day) is { } up) return up;
         var lean = HashOf(agent.Id) % 45;
-        var job = Commute.LaneJob(world, agent);
+        var job = Commute.Schedule(world, agent);
         if (job != null && Town.WorkDay(job.Site.CareerId, day)) return Math.Max(3.5 * 60, job.Start - 100 - lean / 2);
         var weekend = Calendar.WeekdayIndex(day) >= 5;
         return 6.5 * 60 + lean + (weekend ? 60 : 0) + (agent.Traits.NightOwl ? 80 : 0);
@@ -75,8 +75,9 @@ public static class Rhythm
         var minute = Wrap(world.Clock.Minute);
         foreach (var agent in world.Agents)
         {
-            if (agent.Role == "player") continue;
             var posture = agent.Channels?.Posture ?? agent.Action;
+            if (agent.Role == "player" && (world.LifeOff || !Autonomy.Acts(agent) ||
+                !Autonomy.PlayingSelf(agent) && posture?.Type != "shift")) continue;
             if (Asleep(posture))
             {
                 // A night's sleep: held to the wake time instead of ending once rested.
@@ -161,12 +162,12 @@ public static class Rhythm
     /// </summary>
     public static void Offer(World world, Agent agent, Calendar.DayPlan plan, System.Action<double, Intent> consider)
     {
-        if (!On(world) || agent.Role == "player") return;
+        if (!On(world) || agent.Role == "player" && (world.LifeOff || !Autonomy.Acts(agent))) return;
         var minute = Wrap(world.Clock.Minute);
         OfferBed(world, agent, minute, consider);
         if (agent.Life != null && !world.LifeOff) Makeshift.Offer(world, agent, consider);
         if (agent.Needs.Hunger > 78) return;
-        var job = Commute.LaneJob(world, agent);
+        var job = Commute.Schedule(world, agent);
         var working = job != null && Town.WorkDay(job.Site.CareerId, world.Clock.Day);
         var breakfast = working ? minute >= job!.Start - 120 && minute < job.Start - 20 : minute >= 6.5 * 60 && minute < 10 * 60;
         var supper = minute >= 17.5 * 60 && minute < 21.5 * 60;
