@@ -29,15 +29,15 @@ Put your panel in `GameHud`'s `frame`. It has the theme and the scale. One unit 
 | `MiniButton` | an icon in 44 x 44, on a sheet |
 | `LinenSheet` | a ground with one child. `Tint = Kit.Board` for the board. `LinenSheet.Divider()` |
 | `Caption` | night ground for words over the world. `Caption.Of(kicker, title, line)` |
-| `Hoop` | `new Hoop(86).Of(id, name, wool)`. It asks for the portrait itself and shows the letter until it is there. `On` is the butter ring; `.Plain()` is only seen; `.Badge(icon, warned)` puts a small patch at its lower right; `Twice` is a double click (`Pressed` comes both times too) |
+| `Hoop` | `new Hoop(86).Of(id, name, wool)`. The wood is bound in their wool. It asks for the portrait itself and shows the letter until it is there. `On` is the butter ring; `.Plain()` is only seen; `.Badge(icon, warned)` puts a small patch at its lower right; `Twice` is a double click (`Pressed` comes both times too) |
 | `Yarn` | `new Yarn(Kit.WoolYarn(wool))`, then `Hang(from, to)`, `Drop(from, to)` or `Points`, then `DrawOn()`. `Strand`: Yarn, Stitch, Basting, Dots, Twist (give the second colour). `Knot`, `Fray`, `Along(share)` |
-| `NeedMark`, `NeedsTape`, `PurseTag` | needs and marks; `tape.Pressed` gives the need that was pressed |
+| `NeedMark`, `NeedsTape`, `PurseTag` | needs and marks; `tape.Pressed` gives the need that was pressed. Brown is well, ochre and hatched is under 40, the orange block with its number is under 25 |
 | `TextField`, `CheckRow`, `Segments`, `Fields.Scroll(inside, high)` | input. `Fields.Scroll` keeps the bar's 12 units and shows it whenever there is more |
 | `Dimmer` | `Dim(0.53f, holes)`; one is already under everything in `GameHud` (`shade`) |
 | `Kit.Words(text, size, weight, colour)` | every text. `most` cuts to one line, `wrap: true` breaks lines. Only sizes and weights in `Kit.Styles`: add yours to that list. One that is not there still works, but its first use has the whole HUD measured again, and a debug build prints a line about it |
 | `Kit.Icon`, `Kit.Draw`, `Kit.Picture` | icons and the textures of `game/ui/kit` |
 
-A tooltip is the `Tip` of a part (or `TooltipText` of any control). `Menu/Hints.cs` draws it.
+A tooltip is the `Tip` of a part (or `TooltipText` of any control). `Menu/Hints.cs` draws it. In a part that stands with others in a corner, `Kit.Block(part, "left")` puts its hints above the whole block, on a thread to their owner; the hints of a `LabelColumn` come beside it. Keep them short: what it is, then what a press does ("Walls: cut · press to hide").
 
 **States** come by themselves. `part.Refuse("Mira is too tired")` greys it out and makes that the tooltip; `Refuse(null)` lifts it. `part.On = true` is butter.
 

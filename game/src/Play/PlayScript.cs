@@ -405,6 +405,9 @@ public partial class PlayScript : Node
     (Vector2?, string) OnControl(string name)
     {
         if (Find(name) is not { } control) return (null, "no such control on screen");
+        // (Scrolled to, as a hand would.)
+        for (var up = control.GetParent(); up != null; up = up.GetParent())
+            if (up is ScrollContainer list && !list.GetGlobalRect().Encloses(control.GetGlobalRect())) list.EnsureControlVisible(control);
         var at = control.GetGlobalTransformWithCanvas() * (control.Size / 2);
         return OnScreen(at) ? (at, "") : (null, $"it is off screen at {at.X:0},{at.Y:0}");
     }
@@ -704,6 +707,7 @@ public partial class PlayScript : Node
             }
             case "listed": return state.Queue.Exists((q) => q.Label.Contains(arg, StringComparison.OrdinalIgnoreCase) || q.Place.Contains(arg, StringComparison.OrdinalIgnoreCase)) ? null : $"list: {string.Join(", ", state.Queue.Select((q) => q.Label))}";
             case "named": return _hud.Named == arg ? null : $"the pointer names {(_hud.Named.Length > 0 ? _hud.Named : "nobody")}";
+            case "bound": return state.Bound == arg ? null : $"they are bound by \"{state.Bound}\"";
             case "held": return _hud.Held ? null : "time runs";
             case "warm": return _hud.Warmed ? null : "the letters are still being cut";
             case "camera": return _camera.TargetDistance <= Num(arg) ? null : $"it is {_camera.TargetDistance:0.0} off";

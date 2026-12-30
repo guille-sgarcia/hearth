@@ -65,15 +65,18 @@ public partial class OrbitCamera : Camera3D
     const float ClosePitch = 0.17f;
     /// <summary>The height (and the way off) it came down from, for the wheel to go back to; no number: it did not.</summary>
     float _fromPitch = float.NaN, _fromFar;
+    float _low = ClosePitch;
     float _toPitch = float.NaN, _toYaw = float.NaN;
 
-    /// <summary>Down to someone's face: near, low, and in front of them (<paramref name="facing"/>, their yaw) where no wall is in the way.</summary>
-    public void Approach(float facing)
+    /// <summary>Down to someone's face: near, low, and in front of them (<paramref name="facing"/>, their yaw) where no wall is in the way. In bed they are looked at from above the foot of it.</summary>
+    public void Approach(float facing, bool lying = false)
     {
+        _low = lying ? 0.75f : ClosePitch;
+        if (lying) facing += Mathf.Pi;
         Cinematic = false;
         if (float.IsNaN(_fromPitch)) (_fromPitch, _fromFar) = (Mathf.Max(Pitch, 0.45f), Mathf.Clamp(TargetDistance, 7.5f, 14f));
         TargetDistance = CloseUp;
-        _toPitch = ClosePitch;
+        _toPitch = _low;
         _toYaw = Yaw + Mathf.AngleDifference(Yaw, Front(facing));
         if (!Menu.Prefs.Now.ReducedMotion) return;
         (Pitch, Yaw) = (_toPitch, _toYaw);
@@ -91,7 +94,7 @@ public partial class OrbitCamera : Camera3D
         {
             var yaw = facing + by * side;
             _sight.Transform = new Transform3D(Basis.Identity, Focus);
-            _sight.Motion = new Vector3(Mathf.Sin(yaw) * Mathf.Cos(ClosePitch), Mathf.Sin(ClosePitch), Mathf.Cos(yaw) * Mathf.Cos(ClosePitch)) * CloseUp;
+            _sight.Motion = new Vector3(Mathf.Sin(yaw) * Mathf.Cos(_low), Mathf.Sin(_low), Mathf.Cos(yaw) * Mathf.Cos(_low)) * CloseUp;
             _sight.CollisionMask = SightMask;
             _sight.Exclude = _sightIgnore = Ignore;
             var hit = space.CastMotion(_sight);
@@ -107,7 +110,7 @@ public partial class OrbitCamera : Camera3D
     {
         if (float.IsNaN(_fromPitch)) return;
         var back = Mathf.Clamp((TargetDistance - CloseUp) / (_fromFar - CloseUp), 0, 1);
-        _toPitch = Mathf.Lerp(ClosePitch, _fromPitch, Mathf.SmoothStep(0, 1, back));
+        _toPitch = Mathf.Lerp(_low, Mathf.Max(_low, _fromPitch), Mathf.SmoothStep(0, 1, back));
         if (back >= 1) _fromPitch = float.NaN;
     }
 

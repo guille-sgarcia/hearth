@@ -39,7 +39,10 @@ public class KitRulesTests
     [Theory]
     [InlineData("brother", "Close friend", "Eating", "brother · eating")]
     [InlineData("", "Close friend", "Free", "close friend")]
-    [InlineData("", "", "Watch TV", "not met yet · watch TV")]
+    [InlineData("", "", "Watch TV", "not met yet · watching TV")]
+    [InlineData("", "", "Get a snack", "not met yet · getting a snack")]
+    [InlineData("", "", "Ride home", "not met yet · riding home")]
+    [InlineData("", "", "At school", "not met yet · at school")]
     [InlineData("", "Rivals", "TV with Ren", "rivals · TV with Ren")]
     public void WhoIsUnderThePointerInAFewWords(string kin, string stage, string doing, string said) => Assert.Equal(said, KitRules.About(kin, stage, doing));
 

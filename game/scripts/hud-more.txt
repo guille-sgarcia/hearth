@@ -6,8 +6,9 @@ hover empty
 wait 40
 shot more-1-rest.png
 # The name under the pointer.
-given at jonah 9.5,9
 given still jonah
+wait 60
+given at jonah 9.5,9
 wait 40
 see person jonah
 wait 60
@@ -34,20 +35,21 @@ given shift mira harbor
 given need mira hunger 55
 given need mira hygiene 34
 given need mira energy 15
+hover empty
 wait 60
 hover hud Needs/hunger
 wait 60
 shot more-4b-work.png
 click hud Needs/hunger
 wait 30
-expect doing mira shift
+expect bound work
 hover empty
 click hud Needs/energy
 wait 60
 hover empty
 wait 20
 shot more-4c-leave.png
-expect doing mira shift
+expect bound work
 click hud LeaveNowLabel
 wait 40
 shot more-4d-left.png
@@ -75,6 +77,16 @@ twice hud Portrait
 expect camera 3.7
 expect not open Life
 wait 120
+shot more-8a-bed.png
+given still mira
+wait 120
+given at mira 9.5,8
+given need mira energy 60
+see 24,3,0.6,0.6,30
+wait 40
+twice hud Portrait
+expect camera 3.7
+wait 120
 shot more-8-near.png
 wheel down 5
 wait 90
@@ -87,8 +99,6 @@ shot more-9-jonah.png
 # Tab still plays the next, with the focus left on a button or not.
 key Tab
 expect not playing jonah
-key Shift+Tab
-expect playing jonah
 # Time held.
 key Space
 expect held

@@ -55,7 +55,18 @@ public static class KitRules
     {
         static string Low(string word) => word.Length > 1 && char.IsLower(word[1]) ? char.ToLowerInvariant(word[0]) + word[1..] : word;
         var bond = kin.Length > 0 ? kin : stage.Length > 0 ? Low(stage) : "not met yet";
-        return doing.Length == 0 || doing == "Free" ? bond : $"{bond} · {Low(doing)}";
+        return doing.Length == 0 || doing == "Free" ? bond : $"{bond} · {Low(Now(doing))}";
+    }
+
+    static readonly HashSet<string> Deeds = new("Admire Chat Cook Dance Dry Eat Get Grab Listen Prepare Read Shake Use Wash Watch Water Sleep Nap Sit Rest Talk Play Walk Ride Study Exercise Look Take".Split(' '));
+
+    /// <summary>What someone is at now, from what the list calls it: "Eat" is "Eating", "Get a snack" "Getting a snack". What is no such deed stays.</summary>
+    public static string Now(string doing)
+    {
+        var word = doing.Split(' ')[0];
+        if (!Deeds.Contains(word)) return doing;
+        var stem = word.EndsWith('e') ? word[..^1] : word is "Chat" or "Get" or "Grab" or "Nap" or "Sit" ? word + word[^1] : word;
+        return stem + "ing" + doing[word.Length..];
     }
 
     static int Place(string id) => Array.IndexOf(ORDER, id) is >= 0 and var at ? at : ORDER.Length;

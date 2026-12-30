@@ -37,7 +37,10 @@ public sealed partial class Hints : CanvasLayer
         words = Kit.Words("", 18, 560, Kit.Cream);
         panel.AddChild(words);
         panel.Visible = false;
-        AddChild(thread = new Yarn(Kit.UndyedYarn, 3.5f) { Visible = false });
+        // (On a layer under the HUD's: a thread over the labels would strike out their words.)
+        var under = new CanvasLayer { Name = "Threads", Layer = 9 };
+        AddChild(under);
+        under.AddChild(thread = new Yarn(Kit.UndyedYarn, 3.5f) { Visible = false });
         AddChild(panel);
     }
 
@@ -65,7 +68,7 @@ public sealed partial class Hints : CanvasLayer
         if (at == null || said.Length == 0 || panel.Visible && waited >= Delay) return;
         waited += delta;
         panel.Visible = waited >= Delay;
-        if (!panel.Visible) return;
+        if (!panel.Visible) { thread.Visible = false; return; }
         fresh = true;
         Place(view.GetVisibleRect().Size, focus != null);
     }
@@ -80,10 +83,11 @@ public sealed partial class Hints : CanvasLayer
         return (null, "");
     }
 
+    static Rect2 On(Control c) => c.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, c.Size);
+
     /// <summary>The block that what is pointed at stands in (<see cref="Kit.Block"/>): the whole of it on the screen, and whether a hint goes beside it (a list) or over it.</summary>
     (Rect2 At, bool Beside)? Block()
     {
-        static Rect2 On(Control c) => c.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, c.Size);
         for (var c = over; c != null; c = c.GetParent() as Control)
         {
             if (c is LabelColumn) return (On(c), true);
@@ -125,6 +129,8 @@ public sealed partial class Hints : CanvasLayer
             var middle = box.GetCenter();
             var spot = block.Beside && block.At.Position.X - size.X - 24 * scale > 6 ? new Vector2(block.At.Position.X - 24 * scale - size.X, middle.Y - size.Y / 2)
                 : new Vector2(middle.X - Mathf.Min(size.X / 2, 70 * scale), block.At.Position.Y - 16 * scale - size.Y);
+            foreach (var node in GetTree().GetNodesInGroup(Kit.KeepOff))
+                if (node is Control stands && stands.IsVisibleInTree() && On(stands) is var there && there.Intersects(new Rect2(spot, size))) spot.X = there.End.X + 10 * scale;
             panel.Position = new Vector2(Mathf.Clamp(spot.X, 6, Mathf.Max(6, window.X - size.X - 6)), Mathf.Clamp(spot.Y, 6, Mathf.Max(6, window.Y - size.Y - 6))).Round();
             var held = new Rect2(panel.Position, size);
             thread.Scale = panel.Scale;

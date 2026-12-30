@@ -13,6 +13,7 @@ public sealed partial class ClothButton : KitButton
     readonly Label? caption;
     readonly float size;
     Label? number;
+    Patch? patch;
 
     public ClothButton(string icon, float size, string tip, Action? pressed = null, string? caption = null)
     {
@@ -41,24 +42,24 @@ public sealed partial class ClothButton : KitButton
             if (number == null)
             {
                 if (value.Length == 0) return;
-                Face.AddChild(number = Kit.Words("", 18, 700, Kit.Ink, figures: true));
+                Face.AddChild(patch = new Patch { MouseFilter = MouseFilterEnum.Ignore, Size = new Vector2(24, 24), Position = new Vector2(size - 19, size - 21) });
+                patch.AddChild(number = Kit.Words("", 18, 700, Kit.Ink, figures: true));
                 number.HorizontalAlignment = HorizontalAlignment.Center;
                 number.VerticalAlignment = VerticalAlignment.Center;
-                number.Draw += Patch;
                 number.Size = new Vector2(24, 24);
-                number.Position = new Vector2(size - 19, size - 21);
             }
             number.Text = value;
-            number.Visible = value.Length > 0;
+            patch!.Visible = value.Length > 0;
         }
     }
 
-    // (Under the figure: a label draws its letters after what is connected here.)
-    void Patch()
+    sealed partial class Patch : Control
     {
-        var middle = number!.Size / 2;
-        number.DrawCircle(middle, 13, Kit.Ink, true, -1, true);
-        number.DrawCircle(middle, 11.5f, Kit.Linen, true, -1, true);
+        public override void _Draw()
+        {
+            DrawCircle(Size / 2, 13, Kit.Ink, true, -1, true);
+            DrawCircle(Size / 2, 11.5f, Kit.Linen, true, -1, true);
+        }
     }
 
     public string Caption { get => caption?.Text ?? ""; set { if (caption != null) caption.Text = value; } }

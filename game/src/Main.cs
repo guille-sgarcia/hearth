@@ -400,7 +400,7 @@ public partial class Main : Node3D
                     _follow = follow.On;
                     _watch = null;
                     _lookAt = follow.On ? null : _state.Player;
-                    if (follow.Near && _session.Controlled is { } near) _camera.Approach((float)near.Yaw);
+                    if (follow.Near && _session.Controlled is { } near) _camera.Approach((float)near.Yaw, near.Verb == "sleep" && near.Action == "use");
                     break;
                 case HudCommand.Focus focus:
                     // A journal entry pressed: watch that person until told otherwise.

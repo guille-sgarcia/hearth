@@ -161,6 +161,9 @@ public partial class GameHud : CanvasLayer
         guide = new GuideLine(this);
         who = new WhoBlock(ToggleFeelings, () => purse.Toggle(!Kit.Shown(purse.Root)),
             (need) => { if (state == null) return; Post(new HudCommand.SeeTo(state.AgentId, need)); leave.Ask(state, need); }, GoTo);
+        leave = new LeaveNow(this, who);
+        // (Behind the labels: a thread that ran over them would strike out their words.)
+        frame.AddChild(leave.Thread);
         frame.AddChild(who);
         frame.AddChild(mates = new Housemates(this));
         town = new TownBlock(this);
@@ -199,7 +202,7 @@ public partial class GameHud : CanvasLayer
         over.AddChild(work.Ask);
         over.AddChild(work.Root);
         frame.AddChild(guide);
-        frame.AddChild(leave = new LeaveNow(this, who));
+        frame.AddChild(leave);
         frame.AddChild(town.ViewList);
         frame.AddChild(town.MoreList);
         Week = new WeekSheet(this);
@@ -221,7 +224,8 @@ public partial class GameHud : CanvasLayer
         popups.Register(Week, Week.Toggle);
         popups.Register(leave, leave.Toggle);
         foreach (var part in new Control[] { who, mates, guide.Line, leave }) Kit.Block(part, "left");
-        foreach (var part in new Control[] { town, House }) Kit.Block(part, "right");
+        foreach (var part in new Control[] { town, House, aside }) Kit.Block(part, "right");
+        duty.Root.AddToGroup(Kit.KeepOff);
         town.Tips();
         standing = [who, mates, town, guide, aside, duty.Root, card.Queue, family.Ask, work.Ask, pages.Recap];
 
@@ -371,7 +375,7 @@ public partial class GameHud : CanvasLayer
             if (part.Visible) { shape.Add(part.Size); shape.Add(part.GetCombinedMinimumSize()); }
         }
         foreach (var part in standing) Of(part);
-        foreach (var p in popups.Open()) { shape.Add(p.GetInstanceId()); Of(p); }
+        foreach (var p in popups.Open()) { shape.Add(p.GetInstanceId()); shape.Add(p.Position); Of(p); }
         shape.Add(pages.RecapTaken);
         shape.Add(card.Rows);
         shape.Add(guide.Full);

@@ -272,6 +272,8 @@ public static class Kit
     /// </summary>
     public static void Block(Control part, string side) => part.AddToGroup(BlockOf + side);
     internal const string BlockOf = "hint_block_";
+    /// <summary>The group of what stands over a block and may be read at the same time: hints go beside it.</summary>
+    internal const string KeepOff = "hint_keep_off";
 
     /// <summary>
     /// Brings a part in (160 ms: it fades and comes <paramref name="from"/> its place) or takes it out (120 ms, then hidden). Its

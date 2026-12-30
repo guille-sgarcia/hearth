@@ -17,7 +17,8 @@ public sealed partial class LeaveNow : Control
     readonly GameHud hud;
     readonly WhoBlock who;
     readonly WovenLabel label = new("", Kit.Butter, 20, 720) { Name = "LeaveNowLabel", Icon = "sign-out" };
-    readonly Yarn yarn = new(Kit.UndyedYarn);
+    /// <summary>What it hangs on: a sibling, under the labels it passes.</summary>
+    public readonly Yarn Thread = new(Kit.UndyedYarn) { Visible = false };
     string need = "";
 
     public LeaveNow(GameHud hud, WhoBlock who)
@@ -26,7 +27,6 @@ public sealed partial class LeaveNow : Control
         Name = "LeaveNow";
         MouseFilter = MouseFilterEnum.Ignore;
         Visible = false;
-        AddChild(yarn);
         AddChild(label);
         label.Pressed += () =>
         {
@@ -49,12 +49,16 @@ public sealed partial class LeaveNow : Control
         label.Text = KitRules.LeaveNow(need, s.Bound);
         label.Tip = s.Bound == "work" ? "The rest of today's pay is lost" : s.Bound == "school" ? "The rest of the school day is lost" : "";
         Toggle(true);
-        yarn.DrawOn();
+        Thread.DrawOn();
     }
 
     public void Paint(HudState s) { if (Kit.Shown(this) && !Offered(s, need)) Toggle(false); }
 
-    public void Toggle(bool open) => Kit.Show(this, open);
+    public void Toggle(bool open)
+    {
+        Kit.Show(this, open);
+        Thread.Visible = open;
+    }
 
     /// <summary>Over the whole block, whose top is at <paramref name="top"/>, on a thread to its need.</summary>
     public void Place(float top)
@@ -65,6 +69,6 @@ public sealed partial class LeaveNow : Control
         label.Size = label.GetCombinedMinimumSize();
         Size = new Vector2(label.Size.X, label.Size.Y);
         Position = new Vector2(Mathf.Max(34, middle - 60), top - 16 - label.Size.Y).Round();
-        yarn.Drop(new Vector2(middle, Position.Y + label.Size.Y - 2) - Position, new Vector2(middle, on.Position.Y + 2) - Position);
+        Thread.Drop(new Vector2(middle, Position.Y + label.Size.Y - 2), new Vector2(middle, on.Position.Y + 2));
     }
 }

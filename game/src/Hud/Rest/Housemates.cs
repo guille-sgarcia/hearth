@@ -69,7 +69,7 @@ public sealed partial class Housemates : Control
             hoop.Of(mate.Id, first, s.People.TryGetValue(mate.Id, out var person) ? person.Wool : null);
             hoop.Badge(mate.Low.Length > 0 ? "warning" : HudIcons.Emotion(mate.Emotion), mate.Low.Length > 0);
             var low = mate.Low.Length > 0 ? $" · {HudCapture.NeedLabel(mate.Low)} low" : "";
-            var tip = $"Play {first} · {HudCapture.EmotionLabel(mate.Emotion)}{low}{(mate.Doing.Length > 0 ? $" · {mate.Doing}" : "")}";
+            var tip = $"Play {first} · {HudCapture.EmotionLabel(mate.Emotion)}{low}{(mate.Doing.Length > 0 ? $" · {KitRules.Now(mate.Doing)}" : "")}";
             if (hoop.Tip != tip) hoop.Tip = tip;
         }
         var rest = order.Count - Most;
