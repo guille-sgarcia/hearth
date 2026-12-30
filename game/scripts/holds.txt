@@ -1,0 +1,34 @@
+# godot --path game -- --script=game/scripts/holds.txt --new --day=7 --hour=11 --picture=low --max-people=4 --faces=mira,soren,jonah,tess --passers=off --hud=off
+# The shared holds, filmed close to (film-*.png). First from the sim: hands held, and a kiss asked for in the middle of it. Then two stood there and put to each.
+given couple mira soren
+given still mira
+given at mira 22,-6
+wait 60
+given still mira
+given at mira 22,-6
+given still soren
+given at soren 23.2,-6
+given fond soren mira hold hands
+expect touch mira hold hands
+see 22.6,-6,0.1,0.02,3.0
+wait 90
+given offer mira soren kiss
+film change 10 420
+given still mira
+given post mira 22,-6,1.57
+given post soren 23.2,-6,-1.57
+wait 260
+given touch soren mira hug
+film hug 12 300
+wait 200
+given touch soren mira kiss
+film kiss 12 340
+wait 200
+given touch soren mira high five
+film five 10 130
+wait 200
+given touch soren mira shove
+film shove 10 130
+wait 200
+given touch soren mira comfort
+film comfort 6 700

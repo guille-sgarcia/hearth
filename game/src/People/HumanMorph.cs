@@ -607,4 +607,37 @@ public static class HumanMorph
         if (asset.TargetByName.TryGetValue($"hand-{shape}{side}", out var t)) AddTarget(asset, t, 1, d);
         return d;
     }
+
+    /// <summary>
+    /// The baked "flat" hand still has its fingers bent forward by half a right angle past the first knuckle: a palm held up looked like a
+    /// hook. This lays that bend out along the hand (all but a tenth of it: no hand is a board). <paramref name="d"/>: the shape's own deltas.
+    /// </summary>
+    public static void Straighten(ShapedPerson person, float[] d, int side)
+    {
+        const float From = 0.094f, Turn = 0.028f, Slope = 0.95f, Rest = 0.017f;
+        int bone = side > 0 ? Bone.HandL : Bone.HandR; var P = person.Human.Positions; var j = person.Plan.Joints;
+        Godot.Vector3 wrist = j[bone], along = (wrist - j[bone - 1]).Normalized(), palm = new(-side, -0.17f, 0.06f);
+        palm = (palm - along * palm.Dot(along)).Normalized();
+        var across = palm.Cross(along) * side;
+        // How far the middle of the fingers has gone toward the palm at t past the knuckle, how steeply, and how long they are to there.
+        static float Bent(float t) { float u = Math.Clamp(t / Turn, 0, 1); return Slope * (Turn * (u * u * u - u * u * u * u / 2) + MathF.Max(0, t - Turn)); }
+        static float Steep(float t) { float u = Math.Clamp(t / Turn, 0, 1); return Slope * u * u * (3 - 2 * u); }
+        for (int v = 0; v < person.Human.Asset.Welded; v++)
+        {
+            if (person.Major[v] != bone) continue;
+            var p = new Godot.Vector3(P[v * 3] + d[v * 3], P[v * 3 + 1] + d[v * 3 + 1], P[v * 3 + 2] + d[v * 3 + 2]) - wrist;
+            float a = p.Dot(along), b = p.Dot(palm), c = p.Dot(across);
+            // (The little finger's knuckle is nearer the wrist.)
+            float from = From - 0.010f * Math.Clamp((-c - 0.015f) / 0.02f, 0, 1);
+            if (a < from - 0.02f) continue;
+            float at = a - from;
+            for (int i = 0; i < 8; i++) { float k = Steep(at); at += ((a - from - at) + (b - Rest - Bent(at)) * k) / (1 + k * k); }
+            if (at <= 0) continue;
+            float s = Steep(at), run = 0, one = MathF.Sqrt(1 + s * s);
+            for (int i = 0; i < 12; i++) { float k = Steep(at * (i + 0.5f) / 12); run += MathF.Sqrt(1 + k * k) * at / 12; }
+            float off = ((b - Rest - Bent(at)) - (a - from - at) * s) / one;
+            var move = (along * (from + run - a) + palm * (Rest + off - b)) * 0.9f;
+            d[v * 3] += move.X; d[v * 3 + 1] += move.Y; d[v * 3 + 2] += move.Z;
+        }
+    }
 }

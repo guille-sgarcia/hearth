@@ -173,6 +173,7 @@ public sealed class Animator
         Transitions(_layer, Hold ? 0 : dt);
         bool lying = _kind is PoseKind.Sleep or PoseKind.Lie;
         if (!lying || Shots.Busy) Shots.Sample(_layer);
+        if (!Hold) _nod += dt;
         if (!Hold) _breath += dt * (lying ? 0.2f : 0.24f + 0.3f * _exertion);
         Clips.Breathe(_layer, _breath, lying ? 1.8f : (Speaking ? 0.7f : 1) * (1 + 1.6f * _exertion));
         if (!lying) Posture(_layer);
@@ -273,6 +274,10 @@ public sealed class Animator
     /// <summary>How angry the face is, for the body to be it too.</summary>
     float Cross => Math.Clamp((Mood.BrowDown - 0.45f) * 2.5f, 0, 1);
 
+    /// <summary>How worn out, by the lids: a different thing from sorrow. Sorrow folds in on itself; this hangs loose, sways and nods.</summary>
+    float Weary => Style.Step == 0 ? 0 : Math.Clamp((Mood.Lids - 0.2f) * 5, 0, 1) * Math.Clamp(Mood.Slump * 2, 0, 1);
+    float _nod;
+
     /// <summary>The walk by the mood and the years: a trudge with the arms hanging, a spring in the step, a stamp; a child's skip.</summary>
     void Gaits(PoseDelta d, float speed)
     {
@@ -289,6 +294,15 @@ public sealed class Animator
             // (Stamped, the knee comes higher; trudged, hardly up.)
             d[leg + 1, 0] *= 1 + (0.22f * cross + 0.25f * up - 0.18f * low) * w; d[leg, 0] *= 1 + (0.10f * cross + 0.10f * up) * w;
         }
+        // Worn out they tip forward over their own feet and reel from side to side, the arms hanging straight down from the shoulders and
+        // swinging as they will, the head rolling. Sorrow walks upright and small: the arms still and close, the head bowed.
+        float weary = MathF.Min(1, Weary * w), sorry = low * (1 - weary), roll = MathF.Sin(cycle); low *= 1 - 0.75f * weary;
+        d[Rig.Spine, 0] += 0.20f * weary; d[Rig.Chest, 0] += 0.10f * weary; d[Rig.Neck, 0] -= 0.12f * weary;
+        d[Rig.ArmL, 0] = d[Rig.ArmL, 0] * (1 + 0.9f * weary) - 0.34f * weary; d[Rig.ArmR, 0] = d[Rig.ArmR, 0] * (1 + 0.9f * weary) - 0.34f * weary;
+        d[Rig.ForeL, 0] *= 1 - 0.8f * weary; d[Rig.ForeR, 0] *= 1 - 0.8f * weary; d[Rig.ShinL, 0] *= 1 - 0.15f * weary; d[Rig.ShinR, 0] *= 1 - 0.15f * weary;
+        d[Rig.Spine, 2] += 0.11f * roll * weary; d[Rig.Head, 2] += (0.10f + 0.12f * MathF.Sin(cycle - 0.9f)) * weary; d.Hx += 0.03f * roll * weary;
+        d[Rig.ArmL, 0] = d[Rig.ArmL, 0] * (1 - 0.5f * sorry) - 0.04f * sorry; d[Rig.ArmR, 0] = d[Rig.ArmR, 0] * (1 - 0.5f * sorry) - 0.04f * sorry;
+        d[Rig.ForeL, 0] -= 0.12f * sorry; d[Rig.ForeR, 0] -= 0.12f * sorry; d[Rig.Neck, 0] += 0.10f * sorry; d[Rig.Head, 0] += 0.14f * sorry;
         d[Rig.Spine, 0] += (0.07f * low + 0.07f * cross - 0.03f * up) * w;
         d[Rig.Head, 0] += (0.06f * low - 0.03f * up + 0.03f * up * beat) * w; d[Rig.Head, 2] += 0.05f * young * MathF.Sin(cycle) * w;
         d[Rig.Chest, 1] *= 1 + (0.6f * up - 0.4f * low) * w; d[Rig.Spine, 2] += (0.03f * low + 0.035f * up) * MathF.Sin(cycle) * w;
@@ -304,6 +318,17 @@ public sealed class Animator
         float s = Mood.Slump * loud, d = Mood.Droop * MathF.Min(2.2f, loud), cross = Cross * (loud - 1);
         if (_kind == PoseKind.Work) { s *= 0.4f; d *= 0.3f; cross *= 0.4f; }
         if (Together is not null) { s *= 0.3f; d *= 0.2f; cross *= 0.3f; }
+        float weary = Weary * MathF.Min(1.3f, loud - 1) * (_kind == PoseKind.Work ? 0.4f : Together is not null ? 0.25f : 1);
+        if (weary > 0)
+        {
+            // Hung from the shoulders, the belly forward and the head to one side; it sinks as they stand there, and comes up with a start.
+            s *= 1 - 0.7f * MathF.Min(1, weary); d *= 1 - 0.7f * MathF.Min(1, weary);
+            float u = _nod / 5.5f - MathF.Floor(_nod / 5.5f), sunk = u < 0.8f ? Mixer<State>.Smooth(u / 0.8f) : 1 - Mixer<State>.Smooth((u - 0.8f) / 0.07f), sway = MathF.Sin(_nod * 0.9f);
+            into[Rig.Spine, 0] -= 0.05f * weary; into[Rig.Chest, 0] += 0.11f * weary;
+            into[Rig.Neck, 0] += (0.04f + 0.12f * sunk) * weary; into[Rig.Head, 0] += (0.02f + 0.16f * sunk) * weary;
+            into[Rig.Neck, 2] += 0.05f * weary; into[Rig.Head, 2] += (0.08f + 0.05f * sunk) * weary;
+            if (_kind is PoseKind.Idle or PoseKind.Talk) { into.Hx += 0.014f * sway * weary; into[Rig.Spine, 2] += 0.03f * sway * weary; into.Hy -= 0.012f * weary; }
+        }
         // Angry: chest out over a lowered chin, the shoulders up and the elbows off the sides.
         into[Rig.Spine, 0] += 0.05f * cross; into[Rig.Chest, 0] -= 0.05f * cross; into[Rig.Neck, 0] += 0.09f * cross; into[Rig.Head, 0] += 0.02f * cross;
         if (_kind is PoseKind.Idle or PoseKind.Walk) { into[Rig.ArmL, 2] += 0.13f * cross; into[Rig.ArmR, 2] -= 0.13f * cross; into[Rig.ForeL, 0] -= 0.2f * cross; into[Rig.ForeR, 0] -= 0.2f * cross; }

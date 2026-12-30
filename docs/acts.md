@@ -86,13 +86,31 @@ knife, pen, fork, brush and cup go. In the Studio `--emotions=act-focus,act-laug
 lands between friends is now and then a high five; a row now and then a shove; "Cuddle with ..." a cuddle on the bed.
 Romance goes through `LifeStages.RomanceFits` (so `Grown`) a second time here, and no grown person shoves a child.
 
+At their own wedding a couple stood together are hand in hand until they are married, then kiss, then dance
+(`Touches.AtTheirWedding`: both lingering at the same "wedding" happening, and in no talk).
+
 The two step in to a distance worked out from both bodies' fronts, a little to one side so heads and feet pass; the taller
-bends at the knees and hips for the shorter. A place such as "the back at the shoulder blades" is found on the other's own
+bends at the knees and hips for the shorter. For a kiss the taller bends the back and the neck instead, and the shorter comes
+up on their toes: nobody squats. A place such as "the back at the shoulder blades" is found on the other's own
 body as it is posed this frame, and `Posing.ReachTo` brings the wrist there. For a kiss the gap between the lips is
-measured each frame and closed. A held touch lasts as long as the sim has them at it.
+measured each frame and closed. A held touch lasts as long as the sim has them at that very touch: another kind, a new stamp
+or another person ends it (`Touch.Wanted`), and the next begins from where they stand, the old one's arms going as the new come.
+
+Each role runs a little behind the other (`Late`) and has its own faces and eyes as it goes on (`Beats`, `Gaze`): one shuts
+their eyes first, the other opens theirs first, one looks up while the other looks down.
+
+Feet (`Puppet.Tread`): from the moment a touch begins until they walk off, each foot stays on the spot it was set down on and
+turned as it was; when the body has gone too far from it, it is lifted and set down where it belongs, one at a time. In the
+near ones (`Near`) both pairs of feet are set in the gaps between the other's, so no shoe is in another. A dance is the same
+thing over a line that turns.
+
+Whoever stands too near two at a touch steps back for them (`Touch.Room`) and watches them (`PeopleView.LookFor`).
+
+The "flat" hand of the baked shapes had its fingers bent over at the knuckle; `HumanMorph.Straighten` lays them out.
 
     godot --path . res://scenes/Studio.tscn -- --shot=out.png --who=jonah,mira --view=talk --yaw=0 --cols=8 "--pair=hug,kiss,shove"
     godot --path game -- --script=game/scripts/touch.txt --new --day=7 --hour=11 --picture=low --max-people=4 --faces=mira,soren,jonah,tess --passers=off
+    ... --script=game/scripts/holds.txt (each hold, filmed) · moods.txt (sad beside tired) · wedding.txt (two with six round them)
 
 ## Small children
 
@@ -105,7 +123,9 @@ up" touch). A resident child with nothing on hops and plays aeroplanes (`at play
 
 ## Mood at play distance
 
-Posture and walk come first (`Animator.Posture`, `Animator.Gaits`): low people trudge with their arms hanging, cheerful ones
+Posture and walk come first (`Animator.Posture`, `Animator.Gaits`): sorrow is folded in, the head bowed over clasped hands,
+the arms kept near; the tired (`Weary`, by the lids) hang loose, the head sinks to one side and starts up, and they walk tipped
+forward, reeling, the arms dangling; cheerful ones
 spring, angry ones lead with the forehead. `Person.Afar` (0 at a talk's distance, 1 where a face is last drawn) turns the
 face and the posture up with distance.
 

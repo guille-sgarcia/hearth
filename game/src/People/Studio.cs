@@ -400,7 +400,7 @@ public partial class Studio : Node3D
                 (at, turn) = on.Place(p.Puppet, home, yaw, other);
                 var (r, sat, seat) = on.Carried(p.Puppet);
                 rise = r; if (sat) { pose = PoseKind.Sit; p.SeatHeight = seat; }
-                p.LookTarget = on.Mien(p.Puppet).Watches ? on.Partner(p.Puppet).Head : null;
+                p.LookTarget = on.Mien(p.Puppet).Look;
             }
             else p.LookTarget = null;
             float floor = rise;

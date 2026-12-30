@@ -90,6 +90,7 @@ public static class BodyMesh
             var name = HandShapes[i - faces];
             d = HumanMorph.HandDeltas(asset, name[..^1], name[^1..]);
             for (int k = 0; k < d.Length; k++) d[k] *= person.Gain[k / 3];
+            if (name[..^1] == "flat") HumanMorph.Straighten(person, d, name[^1..] == "L" ? 1 : -1);
             var movedH = new float[P.Length];
             for (int k = 0; k < movedH.Length; k++) movedH[k] = P[k] + d[k];
             var hn = HumanMorph.WeldedNormals(asset, movedH);

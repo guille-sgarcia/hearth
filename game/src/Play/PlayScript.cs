@@ -144,6 +144,24 @@ public partial class PlayScript : Node
                     return not ? wrong == null ? "it is so" : null : wrong;
                 }, !not && kind is "doing" or "reaction" or "upstairs" || what == "open Recap" ? DOING : PATIENCE);
             }
+            // film NAME COUNT MS: that many pictures, so far apart, into NAME-00.png and on (a strip of a movement)
+            case "film":
+            {
+                var ask = rest.Split(' ');
+                int count = (int)Num(ask[0]), every = (int)Num(ask[1]);
+                var folder = System.Environment.GetEnvironmentVariable("HEARTH_SHOTS") ?? ProjectSettings.GlobalizePath("user://");
+                var taken = new List<Image>();
+                var next = Godot.Time.GetTicksMsec();
+                while (taken.Count < count)
+                {
+                    await Frames(1);
+                    if (Godot.Time.GetTicksMsec() < next) continue;
+                    next += (ulong)every;
+                    taken.Add(GetViewport().GetTexture().GetImage());
+                }
+                for (var i = 0; i < taken.Count; i++) taken[i].SavePng(System.IO.Path.Combine(folder, $"{kind}-{i:00}.png"));
+                return null;
+            }
             case "shot":
             {
                 await Frames(2);
@@ -418,11 +436,26 @@ public partial class PlayScript : Node
     /// <c>given need ID NAME VALUE</c> (hunger, energy, social, purpose, fun, hygiene) · <c>given purse MARKS</c> of the
     /// played household · <c>given arrears MARKS</c> · <c>given at ID x,z</c> · <c>given use ID OBJECT OFFER</c> · <c>given
     /// guest ID</c>, come to the played person's door · <c>given bond ID AMOUNT</c>, friendship with the played person ·
+    /// <c>given touch ID ID KIND</c>, two bodies put to a touch · <c>given post ID x,z[,yaw] [x,z]</c>, stood there (and walking to there), whatever the
+    /// sim has them at · <c>given face ID EMOTION</c> · <c>given fond ID ID KIND</c>, a fond talk that goes with that touch ·
     /// <c>given hour H</c> · <c>given still ID</c>, nothing to do and nothing decided for the next while.
     /// </summary>
     async Task<string?> Given(string what)
     {
         var w = what.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        // given touch jonah mira high five: the two bodies at it now, whatever the sim has them at
+        if (w[0] == "touch") return _people.Stage(w[1], w[2], string.Join(' ', w[3..])) ? null : "one of them is not there, or there is no such touch";
+        // given face mira sad: how they feel, held for the look of it
+        if (w[0] == "face") { _people.Felt[w[1]] = w[2]; return null; }
+        // given post mira 22,-6,1.57 (stood there, turned that way); given post mira 22,-6,0 21,-14 (and walking to there); given post mira (free again)
+        if (w[0] == "post")
+        {
+            if (w.Length < 3) { _people.Posted.Remove(w[1]); return null; }
+            Vector2 Spot(string s) { var n = s.Split(','); return new Vector2((float)Num(n[0]), (float)Num(n[1])); }
+            var turned = w[2].Split(',');
+            _people.Posted[w[1]] = (Spot(w[2]), turned.Length > 2 ? (float)Num(turned[2]) : 0, Spot(w[^1]));
+            return null;
+        }
         var wrong = await _session.Sim.Ask<string?>((world) =>
         {
             Agent? Who(string id) => world.Agents.FirstOrDefault((a) => a.Id == id);
@@ -452,6 +485,13 @@ public partial class PlayScript : Node
                     (who.X, who.Z, who.Story) = (Num(spot[0]), Num(spot[1]), 0);
                     return null;
                 }
+                case "walk" when Who(w[1]) is { } who:
+                {
+                    var to = w[2].Split(',');
+                    Actions.StopAction(world, who);
+                    var went = Actions.QueueWalk(world, who, Num(to[0]), Num(to[1]));
+                    return went.Ok ? null : went.Reason;
+                }
                 case "still" when Who(w[1]) is { } who:
                     Actions.StopAction(world, who);
                     who.Queue = new List<QueuedUse>();
@@ -471,6 +511,16 @@ public partial class PlayScript : Node
                     world.Visits.Add(new Visit { GuestId = who.Id, HostHouseholdId = me.HouseholdId, Since = Life.Now(world) });
                     return null;
                 }
+                // given fond mira soren hold hands: asked to a fond talk till it is one that goes with that touch (which one is a throw of the dice)
+                case "fond" when Who(w[1]) is { } who:
+                    for (var i = 0; i < 24; i++)
+                    {
+                        world.Society.Groups.RemoveAll((g) => g.MemberIds.Contains(w[1]) || g.MemberIds.Contains(w[2]));
+                        var said = Actions.OfferSocial(world, who, w[2], "fond");
+                        if (SocialModel.SharedGroup(world, w[1], w[2]) == null) return said;
+                        if (Touches.Of(world, who)?.Kind == string.Join(' ', w[3..])) return null;
+                    }
+                    return "it never came to that";
                 // given offer jonah mira kind: the one makes the other that offer, free of anyone else
                 case "offer" when Who(w[1]) is { } who:
                     foreach (var id in new[] { w[1], w[2] })
@@ -490,6 +540,34 @@ public partial class PlayScript : Node
                     Family.Pair(world, w[1], w[2]);
                     return null;
                 }
+                // given vows mira soren ellis,wren,...: those two at their wedding here and now, the others stood round them; then: given wed mira soren
+                case "vows" when Who(w[1]) is { } one && Who(w[2]) is { } two:
+                {
+                    if (!LifeStages.RomanceFits(world, one, two)) return "those two are no couple";
+                    var guests = w[3].Split(',').Select(Who).OfType<Agent>().ToList();
+                    if (Happenings.HostGathering(world, one.Id, "wedding", "Wedding", world.Clock.Day, Math.Floor(world.Clock.Minute), world.Clock.Minute + 120, "cinder-green", guests.Select((g) => g.Id).Append(two.Id)) is not { } party) return "already hosting";
+                    Life.Couple(world, one, two, "partners");
+                    var bond = Life.BondOf(world, one.Id, two.Id)!;
+                    (bond.Union, bond.MeetingId) = ("engaged", party.Id);
+                    Happenings.Advance(world);
+                    var all = new[] { one, two }.Concat(guests).ToList();
+                    for (var i = 0; i < all.Count; i++)
+                    {
+                        var (who, turn) = (all[i], (i - 2) * Math.PI / Math.Max(1, guests.Count - 1) + Math.PI);
+                        Actions.CancelAction(world, who);
+                        who.Queue = new List<QueuedUse>();
+                        world.Society.Groups.RemoveAll((g) => g.MemberIds.Contains(who.Id));
+                        (who.X, who.Z, who.Story) = i < 2 ? (party.X + (i == 0 ? -0.55 : 0.55), party.Z, 0) : (party.X + 1.7 * Math.Cos(turn), party.Z + 1.7 * Math.Sin(turn), 0);
+                        Channels.Place(Channels.EnsureChannels(who), new Hearth.Core.Sim.Action { Type = "linger", EventId = party.Id, Remaining = 90, Label = party.Title });
+                        Channels.Mirror(who);
+                        (who.ThinkAt, who.SocialCooldown) = (Life.Now(world) + 240, 240);
+                    }
+                    return null;
+                }
+                case "wed":
+                    Life.BondOf(world, w[1], w[2])!.Union = "married";
+                    Reactions.Stage(world, "married", world.Agents.First((a) => a.Id == w[1]), world.Agents.First((a) => a.Id == w[2]));
+                    return null;
                 case "child": return Expect.Give(world, w[1], w[2], Num(w[3]), w.Length > 4 ? char.ToUpperInvariant(w[4][0]) + w[4][1..] : null, w.Length > 5 ? w[5] == "girl" ? "feminine" : "masculine" : null) != null ? null : "no child came";
                 // given hungry otto: awake and ready for a feed, the other little ones content
                 case "hungry":
