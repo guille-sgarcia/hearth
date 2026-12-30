@@ -1,0 +1,18 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/build.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "stand": [
+      0,
+      0.073,
+      0
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "shower"
+}

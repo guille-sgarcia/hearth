@@ -23,7 +23,7 @@ sealed class RoomFurniture
     public void Sync(HouseholdView house, HouseholdModel model, IEnumerable<Room> rooms)
     {
         var groups = new Dictionary<string, List<Node3D>>();
-        if (!LaneBatches.Off)
+        if (!LaneBatches.Off && System.Environment.GetEnvironmentVariable("EARLIER") == "0")
         foreach (var item in model.Furniture)
         {
             if (!house.Pieces.TryGetValue(item.Id, out var node) || Catalog.MountOf(item) == "wall") continue;
@@ -129,6 +129,8 @@ sealed class RoomFurniture
 
         public Batch(HouseholdView house, List<Node3D> nodes)
         {
+            var probeTime = System.Diagnostics.Stopwatch.StartNew();
+
             Nodes = nodes;
             Story = nodes[0].GetMeta("hearth_story").AsDouble();
             var parts = new Dictionary<Material, Surface>();
@@ -163,6 +165,7 @@ sealed class RoomFurniture
             Draw = new MeshInstance3D { Mesh = _mesh, GIMode = GeometryInstance3D.GIModeEnum.Dynamic };
             house.AddChild(Draw);
             foreach (var member in _members) member.ShowOriginal(false);
+            GD.Print($"TIMER game/src/Play/RoomFurniture.cs {probeTime.Elapsed.TotalMilliseconds:F2} ms");
         }
 
         public void Step(bool hidden, HashSet<string> active)
