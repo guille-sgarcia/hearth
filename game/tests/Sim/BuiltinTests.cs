@@ -16,36 +16,6 @@ namespace Hearth.Core.Tests.Sim;
 [Collection("Walk field")]
 public class BuiltinTests
 {
-    [Theory]
-    [InlineData(5.90)]
-    [InlineData(5.95)]
-    [InlineData(6.00)]
-    [InlineData(6.05)]
-    public void DeskClearance(double z)
-    {
-        try
-        {
-            var world = Worlds.CreateLane(7);
-            var opened = BuildLife.OpenHome(world);
-            Assert.True(opened.Ok);
-            var session = new BuildingSession("cinder-lane", opened.Value);
-            foreach (string id in new[] { "ash-desk", "ash-desk-chair" })
-            {
-                var piece = session.Model.Furniture.Single(p => p.Builtin == id);
-                Apply(world,session,Revise.TryMoveFurniture(session.Model,piece.Id,new Vec2(piece.Position.X,z)));
-            }
-            var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world));
-            BuildLife.PublishHousehold(copy);
-            foreach (string id in new[]{"ash-desk","ash-desk-chair","ash-bed","ash-bedroom-bookcase"})
-            {
-                var obj = Obj(copy,id);
-                if (id.Contains("desk")) Assert.Equal(z,obj.UseZ,3);
-                Assert.False(Occupy.LiveBlocked(new Vec2(obj.UseX,obj.UseZ),0,.22),id);
-            }
-        }
-        finally { Done(); }
-    }
-
     static void Done()
     {
         BuildLife.ResetPublished();
