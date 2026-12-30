@@ -244,6 +244,8 @@ public sealed class Action : JsObject
     // shift
     public PoliceOrder? PoliceOrder { get => _policeOrder; set { if (value != null) JsJson.NoteKey(this, "policeOrder"); _policeOrder = value; } }
     PoliceOrder? _policeOrder;
+    public List<string>? PoliceWait { get => _policeWait; set { if (value != null) JsJson.NoteKey(this, "policeWait"); _policeWait = value; } }
+    List<string>? _policeWait;
     public string? WorkplaceId { get => _workplaceId; set { if (value != null) JsJson.NoteKey(this, "workplaceId"); _workplaceId = value; } }
     string? _workplaceId;
     public double? Banked { get => _banked; set { if (value != null) JsJson.NoteKey(this, "banked"); _banked = value; } }

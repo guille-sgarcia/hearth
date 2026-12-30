@@ -5,6 +5,7 @@ the ground floor. The roof and front share a cutaway, including the porch.
 """
 import json
 from math import pi, sin, cos
+from bath import basin_model, toilet_model
 from kit import Piece, ROOT
 from station_atlas import atlas, print_face
 
@@ -254,9 +255,6 @@ for x in (76,80):
     for z in (-21.65,-21.58):
         b(cream,x+.6,.496,z,.65,.009,.033,0,cloth)
     b(pale,x+3,.975,-23.2,2,1.95,.12,.02)
-    b(cream,x+3.35,.41,-24.35,.53,.8,.57,.033)
-    b(paper,x+3.35,.8,-24.35,.75,.1,.75,.038)
-    b(blue,x+3.35,.852,-24.35,.54,.012,.46,.005)
     b(navy,x+2,1.97,-24.84,1.24,.67,.1)
     b('abcdde',x+2,1.97,-24.78,1.12,.55,.03)
     for j in range(5):
@@ -296,7 +294,11 @@ def picture(x,y,z,w,h,tile):
 chair(76,-16.32,-1)
 chair(70.35,-14.69,-1)
 chair(71.39,-15.49,-1)
-chair(74.96,-21.88,-1)
+# Changing bench, with clear space between the seat and locker doors.
+for x in (75.25,75.39,75.53):
+    b(oak,x,.43,-21.9,.127,.066,1.38,.014,wood)
+for z in (-22.41,-21.39):
+    b(navy,75.39,.2,z,.34,.4,.06,.014,metal)
 print_face(p,7,76,.043,-14.07,2.13,1.36,True)
 # Bell with striker, cloth-bound register, call screen and telephone.
 disc(navy,76.91,1,-15.26,.091,.025,True)
@@ -313,17 +315,8 @@ tube(navy,[(75.95,1.12,-15.65),(75.95,1.17,-15.65),(76.17,1.17,-15.65),(76.17,1.
 for i in range(3):
     for j in range(3):
         b(paper,75.99+i*.053,1.113,-15.59+j*.014,.027,.012,.01)
-clock(76,1.72,-17.42)
-b(cream,76,1.47,-17.5,.68,.76,.1)
-picture(74.4,1.45,-17.42,1.62,.88,0)
-b(oak,77,1.39,-17.41,.67,.41,.05,.012,wood)
-for i in range(5):
-    x=76.76+i*.12
-    disc(gold,x,1.47,-17.38,.028,.035)
-    b(gold,x,1.39,-17.33,.021,.15,.017)
-    b(gold,x+.013,1.33,-17.33,.045,.029,.02)
 # Files, stacked letter trays, two mugs and a framed seascape.
-picture(69.1,1.44,-17.39,1.23,.78,2)
+
 for i in range(6):
     b([navy,red,blue][i%3],69.99+i*.091,.95,-13.61,.079,.38,.24)
     b(cream,69.99+i*.091,1,-13.486,.055,.12,.014)
@@ -335,13 +328,6 @@ mug(72.36,.76,-15.49)
 picture(70.75,.958,-13.61,.23,.23,2)
 b(navy,70.75,.81,-13.61,.053,.1,.06)
 # Sink with an inset bowl, a curved spout, a magnifier and sealed exhibit bags.
-b(pale,69.25,.45,-24.36,1.18,.9,.79,.015)
-b(slate,69.25,.906,-24.36,.99,.022,.62,.01)
-b('9cb6bd',69.25,.92,-24.36,.82,.012,.46)
-disc(navy,69.25,.93,-24.36,.054,.008,True)
-tube(slate,[(69.25,.92,-24.69),(69.25,1.17,-24.69),(69.25,1.2,-24.45),(69.25,1.13,-24.45)],.023)
-for x in (69.04,69.46):
-    disc(gold,x,.93,-24.68,.053,.061,True)
 picture(70.86,1.79,-24.81,1.39,.87,5)
 print_face(p,6,70.63,.914,-24.12,.28,.28,True)
 tube(navy,[(70.63+.102*cos(i*pi/10),.953,-24.12+.102*sin(i*pi/10)) for i in range(21)],.012)
@@ -350,9 +336,6 @@ for i in range(3):
     b('d1e3db',71.14,1.08,-24.56+i*.04,.24,.32,.032,.009)
     b(red,71.14,1.202,-24.54+i*.04,.23,.024,.014)
 # Interview room, daily rota, locker seat and screened wash areas.
-clock(82.5,1.67,-17.41)
-b(cream,82.5,1.45,-17.5,.66,.74,.1)
-picture(80.72,1.48,-17.41,1.21,.77,2)
 picture(74.84,1.68,-24.8,1.26,.85,1)
 b(navy,81.5,.8,-15.06,.28,.08,.16,.012)
 disc(red,81.57,.844,-15.06,.025,.008,True)
@@ -362,13 +345,37 @@ for x in (81.26,81.74):
     disc('83afc1',x,.76,-14.79,.061,.139,True)
     disc('c3e2df',x,.9,-14.79,.053,.004,True)
 for x in (76,80):
-    tube(slate,[(x+3.35,.86,-24.65),(x+3.35,1.08,-24.65),(x+3.35,1.08,-24.43)],.02)
     b(blue,x+3.35,1.51,-24.82,.66,.67,.053,.012)
     b('aec6ce',x+3.35,1.51,-24.78,.56,.56,.036)
-    b(cream,x+2.55,.27,-24.51,.46,.53,.66,.072)
-    b(paper,x+2.55,.72,-24.71,.48,.44,.21,.046)
-    b(slate,x+2.55,.55,-24.39,.34,.025,.38,.012)
-    b(pale,x+2.55,.566,-24.39,.25,.013,.3)
+# Reuse the same geometry as bath-sink.glb and toilet.glb. Merge by finish.
+def install(fixture,x,z):
+    for material,(vertices,indices) in fixture.group.items():
+        dest,faces=p.group.setdefault(metal if material==fixture.steel else stone,([],[]))
+        start=len(dest)
+        dest.extend(((x+u-76,y,z+v+19),normal,uv,color) for (u,y,v),normal,uv,color in vertices)
+        faces.extend(start+i for i in indices)
+
+
+sink,pan=basin_model(),toilet_model()
+install(sink,69.25,-24.65)
+for x in (76,80):
+    install(sink,x+3.35,-24.65)
+    install(pan,x+2.55,-24.55)
+
+p.hinge('WallArt',(0,0,0))
+for x,w in ((69,2),(74.6,5.6),(81.5,5)):
+    b('ece1c9',x,1.92,-17.5,w,1.55,.16)
+clock(76,1.72,-17.42)
+picture(74.4,1.45,-17.42,1.62,.88,0)
+b(oak,77,1.39,-17.41,.67,.41,.05,.012,wood)
+for i in range(5):
+    x=76.76+i*.12
+    disc(gold,x,1.47,-17.38,.028,.035)
+    b(gold,x,1.39,-17.33,.021,.15,.017)
+    b(gold,x+.013,1.33,-17.33,.045,.029,.02)
+picture(69.1,1.44,-17.39,1.23,.78,2)
+clock(82.5,1.67,-17.41)
+picture(80.72,1.48,-17.41,1.21,.77,2)
 # A single sliding grille is instanced at both cells.
 p.hinge('Grille',(0,0,0))
 for i in range(11):

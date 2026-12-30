@@ -13,6 +13,8 @@ public sealed class PoliceOrder : JsObject
     public string Topic { get; set; } = "saw";
     public string Way { get; set; } = "calm";
     public string? About { get; set; }
+    public bool Phone { get; set; }
+    public bool Riding { get; set; }
     public double Left { get; set; }
 }
 
@@ -30,6 +32,11 @@ public static class Investigation
         {
             if (file.State != "open" || file.Lead != null && file.Lead != a.Id && file.Lead != Crime.TOWN ||
                 Crime.MayLead(w, file.Id, a.Id) != null) continue;
+            if (file.Kind is "attempt" or "killing")
+            {
+                if (PoliceRound.Next(w, a, file, false)) return true;
+                continue;
+            }
             bool Try(string task, string target = "", string topic = "saw") =>
                 Start(w, a, file.Id, task, target, topic) == null;
             if (detective)
@@ -62,7 +69,7 @@ public static class Investigation
 
     static PoliceDuty? Required(string task) => task switch
     {
-        "answer" or "word" => PoliceDuty.Calls, "statement" => PoliceDuty.Statements,
+        "take" or "answer" or "word" => PoliceDuty.Calls, "statement" => PoliceDuty.Statements,
         "search" => PoliceDuty.SearchScene, "lab" => PoliceDuty.Lab, "ask" => PoliceDuty.Interview,
         "name" or "clear" or "reopen" => PoliceDuty.CompareSuspects,
         "arrest" or "release" => PoliceDuty.Arrest, "close" => PoliceDuty.RunCase,
@@ -79,8 +86,11 @@ public static class Investigation
         if (order.Task == "reopen") return file.State == "cold" ? null : "That case is not cold";
         if (order.Task == "release" && file.State == "solved") return null;
         if (file.State is not ("open" or "charged")) return "The case is closed";
+        if (order.Task == "take" && file.Lead == a.Id) return "Already assigned";
         if (order.Task is "ask" or "statement")
         {
+            if (file.Statements.Any(s => s.Who == order.Target && s.Topic == order.Topic && s.Way == order.Way && s.About == order.About))
+                return "That question is already in the file";
             if (a.Id == order.Target) return "Ask somebody else";
             if (order.Task == "statement" && (order.Way != "calm" || order.Topic is not ("saw" or "heard")))
                 return "Take a calm statement about what they saw or heard";
@@ -113,13 +123,14 @@ public static class Investigation
             !Shift.CareerWindowOpen(w.Clock.Minute, Careers.Police)) return "Start a free shift first";
         var order = new PoliceOrder { File = id, Task = task, Target = target, Topic = topic, Way = way, About = about };
         if (Check(w, a, order, out var file) is { } why) return why;
-        var goal = new Waypoint(69.1, -15.2, 0);
+        var goal = new Waypoint(a.X, a.Z, a.Story);
+        if (shift.PoliceWait?.Contains(WaitKey(order, file!)) == true) return "That route is blocked. Follow another lead";
         order.Left = 5;
         switch (task)
         {
             case "search":
                 var spot = PoliceLeads.Find(w, file!, target);
-                if (spot == null) return "Choose a search spot";
+                if (spot == null || spot.Done >= 1) return "Choose an unfinished search spot";
                 if (Detecting.MaySearch(w, id, spot.Place) is { } reason) return reason;
                 goal = new(spot.X, spot.Z, spot.Story);
                 order.Left = 25;
@@ -133,7 +144,9 @@ public static class Investigation
             case "statement":
             case "arrest":
                 if (Life.Find(w, target) is not { } person) return "They have gone";
-                goal = new(person.X, person.Z, person.Story);
+                order.Phone = task is "ask" or "statement" && ((person.Story ?? 0) != (a.Story ?? 0) ||
+                    double.Hypot(person.X - a.X, person.Z - a.Z) > 2.4);
+                if (!order.Phone) goal = new(person.X, person.Z, person.Story);
                 order.Left = task == "ask" ? 15 : 5;
                 break;
             case "answer":
@@ -143,14 +156,23 @@ public static class Investigation
         if ((goal.Story ?? 0) != (a.Story ?? 0)) return "Go to the same floor first";
         if (double.Hypot(goal.X - a.X, goal.Z - a.Z) > 1.6)
         {
-            var path = Grid.FindPath(a.X, a.Z, goal.X, goal.Z, a.Story ?? 0, lived: true);
+            var path = PoliceTravel.Route(a, goal);
             if (path == null) return "There is no clear way there";
-            shift.Waypoints = path.Select(p => new Waypoint(p.X, p.Z)).ToList();
+            shift.Waypoints = path;
             if (shift.Waypoints.Count == 0) shift.Waypoints = null;
         }
         shift.PoliceOrder = order;
-        shift.Label = file!.Title;
+        shift.Label = order.Phone ? $"Calling {Family.NameOf(w, target)} · {topic}" : file!.Title;
         return null;
+    }
+
+    static string WaitKey(PoliceOrder o, CaseFile file) =>
+        $"{o.File}|{o.Task}|{o.Target}|{file.Clues.Count}|{file.Statements.Count}";
+
+    internal static void Blocked(World w, Action shift)
+    {
+        if (shift.PoliceOrder is { } order && Crime.File(w, order.File) is { } file)
+            (shift.PoliceWait ??= new()).Add(WaitKey(order, file));
     }
 
     internal static void Advance(World w, Agent a, Action shift, double minutes)
@@ -169,7 +191,7 @@ public static class Investigation
         var id = file.Id;
         var who = o.Target;
         var skill = (Skills.Level(a, "logic") * 2 + Skills.Level(a, "charisma")) / 15.0;
-        if (o.Task is "ask" or "statement" or "arrest" or "word" &&
+        if (!o.Phone && o.Task is ("ask" or "statement" or "arrest" or "word") &&
             (Life.Find(w, who) is not { } person || (a.Story ?? 0) != (person.Story ?? 0) || double.Hypot(a.X - person.X, a.Z - person.Z) > 2.4))
             return "They moved away";
         switch (o.Task)
@@ -179,6 +201,7 @@ public static class Investigation
                 (book.Warnings ??= new()).Add(id + "|" + who);
                 Danger.Word(w, id, who, a.Id);
                 return null;
+            case "take":
             case "answer": return Crime.Lead(w, id, a.Id) ? null : "Someone else must take this call";
             case "search":
                 var spot = PoliceLeads.Find(w, file, who);

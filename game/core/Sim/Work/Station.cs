@@ -80,11 +80,14 @@ public static class Station
         Fit("Office desk", 72.25, -15.5, .75, 1.45, .76, 71.25, -15.5);
         Fit("Evidence", 68.55, -22, .7, 2, 1.9, 69.5, -22);
         Fit("Lab", 71, -24.25, 2.1, .85, .9, 71, -23.2);
+        Solid("Lab sink", 69.25, -24.65, .54, .45, .86);
+        Solid("Changing bench", 75.39, -21.9, .42, 1.38, .46);
         Fit("Lockers", 73.55, -22.5, .65, 3, 1.9, 74.6, -22.5);
         foreach (var x in new[] { 76, 80 })
         {
             Fit("Cell bench", x + .6, -21.5, .65, 1.9, .46, x + 1.55, -21.5);
-            Fit("Wash", x + 3.35, -24.35, .75, .75, .85, x + 2.45, -24.2);
+            Solid("Toilet", x + 2.55, -24.55, .4, .6, .81);
+            Fit("Wash", x + 3.35, -24.65, .54, .45, .86, x + 3.35, -23.91);
             parts.Add(new("Screen", new(x + 3, -23.2, 2, .12), 1.95));
         }
         return parts.ToArray();

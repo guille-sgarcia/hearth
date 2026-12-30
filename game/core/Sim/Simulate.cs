@@ -141,9 +141,9 @@ public static class SimLoop
             if (agent.Role == "player") Actions.NoteLateOrder(world, agent, simMinutes);
             MaybeDecide(world, agent);
             // A booked commute follows the timetable, including a manual
-            // Follow order and a routed police duty. Direct steering still runs in real time.
+            // Follow order and a routed shift duty. Direct steering still runs in real time.
             var step = agent.Role == "player" && !Autonomy.PlayingSelf(agent) &&
-                agent.Action is not { Type: "shift", WorkplaceId: Station.Id, Waypoints: not null } &&
+                agent.Action is not { Type: "shift", Waypoints: not null } &&
                 !(Rhythm.On(world) && Commute.WorkTrip(agent.Action)) ? realSeconds : residentMotion;
             if (seen)
             {

@@ -196,7 +196,7 @@ public sealed class SimSnapshot
                 Verb = action?.Verb,
                 Stage = action?.Stage,
                 StageTime = action?.StageTime ?? 0,
-                Posture = body.Posture?.Type,
+                Posture = action?.PoliceOrder?.Riding == true ? "ride" : body.Posture?.Type,
                 Attention = body.Attention?.Type,
                 Speaking = SocialModel.IsSpeaking(agent),
                 Mood = Needs.MoodLabel(agent),
