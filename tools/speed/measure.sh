@@ -78,6 +78,17 @@ for run in "$@"; do
       export SPEED_STAGES=1 SPEED_PRESETS=medium SPEED_NATIVE=1 EARLIER=0
       if [[ $index == home-tiny* ]]; then export SPEED_TINY=1; size=160x90; fi
       args+=(--bench-stops=ash-home --bench-frames=51,480 --passers=off --walls=cut --hud=off);;
+    lamps-*)
+      export SPEED_TINY=1 SPEED_STAGES=1
+      size=160x90
+      variants=()
+      for cut in street room remote moon still; do
+        variants+=(lamp-none "lamp-$cut" "lamp-$cut" lamp-none)
+      done
+      SPEED_CUTS=$(IFS=,; echo "${variants[*]}")
+      SPEED_PRESETS=$(printf 'medium,%.0s' "${variants[@]}")
+      export SPEED_CUTS SPEED_PRESETS
+      args+=("--bench-stops=${index#lamps-}" --bench-frames=65,90 --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
     leaves-*)
       export SPEED_TINY=1 SPEED_STAGES=1
       size=160x90
