@@ -71,6 +71,22 @@ public static class PoliceDay
                 foreach (string who in file.Clues.Select(c => c.Points).OfType<string>().Distinct())
                     if (who != a.Id && w.Life?.Police?.Warnings?.Contains(file.Id + "|" + who) != true)
                         yield return (new($"word|{file.Id}|{who}", $"Have a word with {Family.NameOf(w, who)}"), file.Id, "word", who);
+            if (file.Kind is "killing" or "attempt" && file.State == "open")
+            {
+                foreach (var contact in PoliceRound.Contacts(w, a, file))
+                    foreach (var topic in new[] { "saw", "heard" })
+                    {
+                        if (file.Statements.Any(s => s.Who == contact.Who && s.Topic == topic)) continue;
+                        var verb = contact.Phone ? "Call" : "Ask";
+                        yield return (new($"statement|{file.Id}|{contact.Who}|{topic}",
+                            $"{verb} {Family.NameOf(w, contact.Who)} · {contact.Reason} · What they {topic}"), file.Id, "statement", contact.Who);
+                    }
+                if (Careers.HasPoliceRank(w, a, PoliceDuty.Arrest))
+                    foreach (var suspect in file.Suspects.Where(s => s.State == "named"))
+                        yield return (new($"arrest|{file.Id}|{suspect.Who}",
+                            $"Arrest {Family.NameOf(w, suspect.Who)} · {suspect.Weight.Total}/100 · Weakest: {PoliceRound.Thin(suspect.Weight)}"),
+                            file.Id, "arrest", suspect.Who);
+            }
             if (!Careers.HasPoliceRank(w, a, PoliceDuty.SearchScene)) continue;
             foreach (var lead in PoliceLeads.Places(w, file))
                 yield return (new(lead.Choice, $"{file.Title} · {lead.Reason}"), file.Id, "search", lead.Spot.Id);
@@ -85,7 +101,7 @@ public static class PoliceDay
             foreach (var pick in CaseChoices(w, player))
                 if (pick.Choice.Id == id)
                 {
-                    if (Investigation.Start(w, player, pick.File, pick.Task, pick.Target) is { } why) Actions.Notify(w, why);
+                    if (Investigation.Start(w, player, pick.File, pick.Task, pick.Target, pick.Task == "statement" ? id.Split('|')[3] : "saw") is { } why) Actions.Notify(w, why);
                     return;
                 }
             return;
@@ -227,6 +243,14 @@ public static class PoliceDay
     {
         if (shift.Waypoints is not { Count: > 0 } path) return;
         var p = path[0];
+        if (PoliceTravel.Drive(w, a, shift, p, seconds)) return;
+        if (shift.PoliceOrder is { } order && double.Hypot(path[^1].X - a.X, path[^1].Z - a.Z) <= 1.45 &&
+            PoliceTravel.Clear(a, path[^1]))
+        {
+            shift.Waypoints = null;
+            shift.Stuck = 0;
+            return;
+        }
         double x = p.X - a.X, z = p.Z - a.Z;
         var distance = Math.Sqrt(x * x + z * z);
         // Stop beside a person rather than trying to occupy their feet.
@@ -239,6 +263,7 @@ public static class PoliceDay
             if (shift.Stuck >= 8)
             {
                 shift.Waypoints = null;
+                Investigation.Blocked(w, shift);
                 shift.PoliceOrder = null;
                 shift.Label = "The way is blocked";
                 shift.Stuck = 0;

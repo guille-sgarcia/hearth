@@ -72,7 +72,7 @@ public class PoliceMixedTests
                 if (shift.Waypoints != null) walked++;
                 if (careful && now >= next && shift is { Waypoints: null, PoliceOrder: null })
                 {
-                    Choose(w, a, file);
+                    PoliceRound.Next(w, a, file, true);
                     next = now + 5;
                 }
             }
@@ -95,25 +95,5 @@ public class PoliceMixedTests
         var repeated = tasks.OrderByDescending(p => p.Value).FirstOrDefault();
         var audit = PoliceLoss.Score(w, id, CrimePathTests.DOER);
         return $"{result}:{worked}:{walked}:{orders}:{end?.Clues.Count}|{audit}|{interrupted}|{blocked}|{moved}|{repeated.Key}={repeated.Value}".Replace(' ', '_');
-    }
-
-    static void Choose(World w, Agent a, CaseFile file)
-    {
-        bool Try(string task, string target = "", string topic = "saw") =>
-            Investigation.Start(w, a, file.Id, task, target, topic) == null;
-        if (file.Lead != a.Id && Try("answer")) return;
-        foreach (var spot in Detecting.Spots(w, file.Id).OrderByDescending(s => s.Id.EndsWith("/way")))
-            if (spot.Done < 1 && Try("search", spot.Id)) return;
-        foreach (var lead in PoliceLeads.Places(w, file)) if (Try("search", lead.Spot.Id)) return;
-        foreach (var c in file.Clues) if (c.NeedsLab && Try("lab", c.Id)) return;
-        foreach (var who in file.Clues.Select(c => c.Points).OfType<string>().Concat(file.Statements.Where(s => s.Topic == "confess").Select(s => s.Who)))
-            if (who != a.Id && who != file.Victim && !file.Suspects.Any(s => s.Who == who) && Try("name", who)) return;
-        foreach (var s in file.Suspects.OrderByDescending(s => s.Weight.Total))
-            if (s.Weight.Total >= Law.PROVED && Try("arrest", s.Who)) return;
-        foreach (var b in w.Agents.Where(b => b != a && Grown.Is(b)).OrderByDescending(b => b.Id == file.Victim).ThenBy(b => double.Hypot(b.X-a.X,b.Z-a.Z)))
-            foreach (var topic in new[] { "saw", "heard", "where" })
-                if (!file.Statements.Any(s => s.Who == b.Id && s.Topic == topic) && Try("ask", b.Id, topic)) return;
-        foreach (var s in file.Suspects.OrderByDescending(s => s.Weight.Total))
-            if (s.Weight.MayArrest && Try("arrest", s.Who)) return;
     }
 }
