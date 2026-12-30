@@ -263,6 +263,8 @@ public partial class Person : Node3D
         (_blink, _blinkHold, _blinkLen, _glance, _look) = (other._blink, other._blinkHold, other._blinkLen, other._glance, other._look);
         (Talking, Speaking, Eating, Shelter, Every, FaceHidden, Afar) = (other.Talking, other.Speaking, other.Eating, other.Shelter, other.Every, other.FaceHidden, other.Afar);
         Transform = other.Transform;
+        // (What hangs from it was last moved somewhere else, or never.)
+        foreach (var swing in Figure.Swings) swing.Restart();
     }
 
     /// <summary>

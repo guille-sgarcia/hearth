@@ -716,7 +716,7 @@ public partial class PeopleView : Node3D
         {
             var clip = agent.Clip ?? ObjectActions.ClipFor(agent.Verb ?? "sit");
             var use = id + " " + clip;
-            if (use != rig.Using) { rig.Using = use; rig.Roll = _random.NextDouble(); rig.Top = null; }
+            if (use != rig.Using) { rig.Using = use; rig.Roll = FilmRoll ?? _random.NextDouble(); rig.Top = null; }
             if (agent.Stage is not (null or "hold") || rig.Shower is { Washing: false }) return null;
             rig.Top ??= TopAhead(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
             var act = Acts.ForUse(clip, obj.Fixture, agent.UseLabel, rig.Roll);

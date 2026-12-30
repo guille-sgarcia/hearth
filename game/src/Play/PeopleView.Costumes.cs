@@ -53,13 +53,16 @@ public partial class PeopleView
         }
     }
 
+    /// <summary>Which of an offer's ways is taken, for a film of that one (null: as it falls).</summary>
+    public double? FilmRoll;
+
     const string CostumeKey = "costume|";
     Fittings? _fittings;
     double _minutesASecond = Hearth.Core.Sim.Time.DEFAULT_TIMESCALE;
 
     static readonly (string Cloth, string Border)[] TOWELS =
     {
-        ("#e9d3c2", "#c98d78"), ("#bcd3dd", "#5e8ea3"), ("#e8cf8b", "#c08a3a"), ("#c9d8b8", "#7f9a62"), ("#f0e9dc", "#a9977b"), ("#d9b8c4", "#a0637a"),
+        ("#e59f86", "#c98d78"), ("#8fc0d6", "#5e8ea3"), ("#f0c565", "#c08a3a"), ("#a9cc8c", "#7f9a62"), ("#f7f1e4", "#a9977b"), ("#dd9db4", "#a0637a"),
     };
 
     /// <summary>Their own look with a towel round them, or in plain swimwear that covers them.</summary>

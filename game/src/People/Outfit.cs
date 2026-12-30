@@ -729,12 +729,12 @@ public static class Outfit
             f.Apply(bell, "add", 0.012f);
             cuts[f] = new CutOf { Shell = f.Clone(), Outline = Outline };
             f.Map((dd, x, y, z) => Field.Smax(dd, Outline(x, y, z), 0.006f), 0.06f);
-            var shade = Shade(topC, 0.8f);
-            Garment(TOWEL, f, (x, y, z) =>
-                y > Edge(x) - 0.034f && y < Edge(x) - 0.029f || z > 0 && MathF.Abs(x - Lap(y)) < 0.0035f && y < Edge(x) - 0.03f ? shade
-                : y > hem + 0.045f && y < hem + 0.075f ? PaintInk.Slot(LookPalette.ACCENT) : topC, 0.97f, "knit",
+            // (Woven in one colour, the border and the lap a tone deeper with soft sides: a hard line in the paint tears when the mesh is made coarser.)
+            float Tone(float x, float y, float z) => 1 - 0.2f * Step(hem + 0.03f, hem + 0.05f, y) * Step(hem + 0.1f, hem + 0.08f, y)
+                - (z > 0 ? 0.16f * Step(0.014f, 0.002f, MathF.Abs(x - Lap(y))) * Step(Edge(x), Edge(x) - 0.03f, y) : 0);
+            Garment(TOWEL, f, (x, y, z) => Shade(topC, Tone(x, y, z)), 0.97f, "knit",
                 Hang("dress", f, m.SeatHalf + 0.012f, deep, hem), null, hem);
-            Cover((x, y, z) => MathF.Max(MathF.Max(Bare(hem) - y, Arms(x, y, z)), y - Edge(x) + 0.01f));
+            Cover((x, y, z) => MathF.Max(MathF.Max(Bare(hem) - y, Arms(x, y, z)), y - Edge(x) + 0.022f));
         }
 
         void Bottoms()

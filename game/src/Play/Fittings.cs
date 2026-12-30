@@ -51,18 +51,23 @@ public abstract partial class Fitting : Node3D
 public sealed partial class ShowerFitting : Fitting
 {
     // (Water, splash and steam are three draws, one shader each, moved by the clock alone: nothing is sent to the card but how much there is.)
+    // Each stream is a line down the middle of nothing, opened toward the eye: thin from every side, and broken into drops that fall quicker the lower.
     const string WaterCode = @"shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform float amount = 0.0;
+varying float id;
+void vertex() {
+	id = floor(UV2.x * 97.0);
+	vec4 eye = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	eye.x += (UV.x - 0.5) * 0.013;
+	POSITION = PROJECTION_MATRIX * eye;
+}
 void fragment() {
-	float strand = UV.x * 7.0, id = floor(strand) + floor(UV2.x * 97.0);
 	float way = fract(sin(id * 12.99) * 43758.5);
-	float across = abs(fract(strand) - 0.5) * 2.0;
-	float run = fract(UV.y * (1.6 + way) - TIME * (3.4 + way) + way * 7.0);
-	float drop = smoothstep(0.0, 0.25, run) * smoothstep(1.0, 0.45, run);
-	float ends = smoothstep(0.0, 0.03, UV.y);
-	ALBEDO = vec3(0.86, 0.94, 1.0);
-	ALPHA = clamp((0.18 + 0.62 * drop) * smoothstep(0.55, 0.05, across) * ends * amount * step(UV.y, amount * 1.05), 0.0, 1.0);
+	float run = fract(sqrt(UV.y + 0.02) * (5.0 + 2.0 * way) - TIME * (4.6 + 1.5 * way) + way * 7.0);
+	float drop = smoothstep(0.0, 0.2, run) * smoothstep(1.0, 0.5, run);
+	ALBEDO = vec3(0.90, 0.96, 1.0);
+	ALPHA = (0.14 + 0.6 * drop) * smoothstep(1.0, 0.2, abs(UV.x - 0.5) * 2.0) * step(UV.y, amount * 1.05);
 }";
     const string SplashCode = @"shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
@@ -74,13 +79,13 @@ void vertex() {
 	float far = 0.03 + 0.11 * fract(id * 3.17), high = 0.05 + 0.11 * fract(id * 5.31);
 	vec3 at = VERTEX + vec3(cos(turn) * far * t, high * 4.0 * t * (1.0 - t), sin(turn) * far * t);
 	vec4 eye = MODELVIEW_MATRIX * vec4(at, 1.0);
-	eye.xy += (UV - 0.5) * 0.016 * (1.0 - 0.5 * t);
+	eye.xy += (UV - 0.5) * 0.022 * (1.0 - 0.5 * t);
 	POSITION = PROJECTION_MATRIX * eye;
 	seen = (1.0 - t) * amount;
 }
 void fragment() {
 	ALBEDO = vec3(0.92, 0.97, 1.0);
-	ALPHA = 0.75 * seen * smoothstep(1.0, 0.3, length(UV - 0.5) * 2.0);
+	ALPHA = 0.9 * seen * smoothstep(1.0, 0.3, length(UV - 0.5) * 2.0);
 }";
     const string SteamCode = @"shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
@@ -102,11 +107,12 @@ void fragment() {
 	ALBEDO = vec3(0.97, 0.98, 1.0);
 	ALPHA = 0.26 * seen * wisps * smoothstep(0.5, 0.05, length(p));
 }";
-    // Frosted while the water runs: thickest from the knees to the shoulders, thinner where a head is, runnels wiped through it
-    // by drops. It clears by itself after. (Blended, not a picture of the screen looked up again: that copy costs every pixel.)
+    // The clear glass above and below the frosted band mists over while the water runs, runnels wiped through it by drops. A
+    // stall without such a band (veil) is frosted from the knees to the shoulders instead. It clears by itself after. (Blended, not a picture of the screen looked up again: that copy costs every pixel.)
     const string MistCode = @"shader_type spatial;
 render_mode cull_disabled, depth_draw_never, shadows_disabled;
 uniform float amount = 0.0;
+uniform float veil = 0.0;
 varying vec3 at;
 void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz; }
 float grain(vec2 p) { return fract(sin(dot(floor(p), vec2(12.98, 78.23))) * 43758.5); }
@@ -119,7 +125,7 @@ void fragment() {
 	float lane = grain(vec2(q.x * 38.0, 3.0));
 	float run = step(0.84, lane) * smoothstep(0.0, 0.02, fract(q.y * 0.6 + TIME * 0.09 + lane * 9.0) - 0.45);
 	float body = smoothstep(0.25, 0.25 + 0.35, q.y) * smoothstep(1.42 + 0.12, 1.42 - 0.15, q.y);
-	float fog = amount * (mix(0.50, 0.80, body) + 0.10 * (cloud(q * 7.0) - 0.5)) * (1.0 - 0.22 * run);
+	float fog = amount * (mix(0.42, 0.88, body * veil) + 0.22 * (cloud(q * 7.0) - 0.5)) * (1.0 - 0.22 * run);
 	ALBEDO = mix(vec3(0.72, 0.80, 0.82), vec3(0.90, 0.94, 0.95), fog);
 	ROUGHNESS = mix(0.06, 0.55, fog);
 	SPECULAR = 0.5;
@@ -134,7 +140,7 @@ void fragment() {
     readonly Node3D? _door;
     readonly List<(MeshInstance3D Mesh, int Surface, Material? Was)> _panes = new();
     float _swing, _going, _wet, _fog, _doorWant;
-    bool _waterWant, _misted;
+    bool _waterWant, _misted, _band;
     float _idle;
     /// <summary>Someone is in the door's way: it waits.</summary>
     public bool Blocked;
@@ -154,6 +160,7 @@ void fragment() {
         _steamIs.RenderPriority = 2; _waterIs.RenderPriority = -1; _splashIs.RenderPriority = -1;
         _door = piece.FindChild("ShowerDoor", true, false) as Node3D;
         Panes(piece);
+        _mistIs.SetShaderParameter("veil", _band ? 0f : 1f);
         _swing = _door is null ? 0 : Math.Clamp(-_door.Rotation.Y / (MathF.PI / 2), 0, 1);
     }
 
@@ -163,26 +170,29 @@ void fragment() {
     {
         if (node is MeshInstance3D { Mesh: { } mesh } shown)
             for (var i = 0; i < mesh.GetSurfaceCount(); i++)
-                if ((shown.GetSurfaceOverrideMaterial(i) ?? mesh.SurfaceGetMaterial(i)) is BaseMaterial3D { Transparency: not BaseMaterial3D.TransparencyEnum.Disabled })
-                    _panes.Add((shown, i, shown.GetSurfaceOverrideMaterial(i)));
+                if ((shown.GetSurfaceOverrideMaterial(i) ?? mesh.SurfaceGetMaterial(i)) is BaseMaterial3D { Transparency: not BaseMaterial3D.TransparencyEnum.Disabled } glass)
+                {
+                    // (The frosted band hides whoever is behind it as it is.)
+                    if (glass.AlbedoColor.A >= 0.9f) _band = true;
+                    else _panes.Add((shown, i, shown.GetSurfaceOverrideMaterial(i)));
+                }
         foreach (var child in node.GetChildren()) Panes(child);
     }
 
-    /// <summary>Upright strips fanned out under the head, a little wider at the foot; the second coordinate says which strip it is.</summary>
+    /// <summary>Streams from the head's holes, spreading a little on the way down; the second coordinate says which one it is.</summary>
     static ArrayMesh Curtain()
     {
-        const int strips = 7; const float top = 2.0f, low = ShowerWay.Tray + 0.01f;
+        const int streams = 26; const float top = 2.0f, low = ShowerWay.Tray + 0.01f;
         var at = new List<Vector3>(); var uv = new List<Vector2>(); var id = new List<Vector2>(); var index = new List<int>();
-        for (var i = 0; i < strips; i++)
+        for (var i = 0; i < streams; i++)
         {
-            float turn = MathF.PI * i / strips; var way = new Vector3(MathF.Cos(turn), 0, MathF.Sin(turn));
-            var middle = new Vector3(0, 0, -0.15f) + new Vector3(-way.Z, 0, way.X) * (0.02f * (i % 3 - 1));
-            int o = at.Count;
-            foreach (var (y, half, v) in new[] { (top, 0.075f, 0f), (low, 0.17f, 1f) })
-                foreach (var side in new[] { -1f, 1f }) { at.Add(middle + way * (half * side) + Vector3.Up * y); uv.Add(new Vector2(side * 0.5f + 0.5f, v)); id.Add(new Vector2((i + 0.5f) / strips, 0)); }
+            // (The seeds of a sunflower: even over the round head.)
+            float far = MathF.Sqrt((i + 0.5f) / streams), turn = i * 2.39996f; int o = at.Count;
+            foreach (var (y, wide, v) in new[] { (top, 0.075f, 0f), (low, 0.23f, 1f) })
+                foreach (var side in new[] { 0f, 1f }) { at.Add(new Vector3(MathF.Cos(turn) * far * wide, y, -0.15f + 0.07f * v + MathF.Sin(turn) * far * wide)); uv.Add(new Vector2(side, v)); id.Add(new Vector2((i + 0.5f) / streams, 0)); }
             index.AddRange([o, o + 1, o + 2, o + 1, o + 3, o + 2]);
         }
-        return Made(at, uv, id, index, new Aabb(new Vector3(-0.3f, 0, -0.45f), new Vector3(0.6f, 2.1f, 0.6f)));
+        return Made(at, uv, id, index, new Aabb(new Vector3(-0.3f, 0, -0.45f), new Vector3(0.6f, 2.1f, 0.7f)));
     }
 
     /// <summary>Little squares, each at its own place: all four corners there, opened toward the eye by the shader.</summary>
