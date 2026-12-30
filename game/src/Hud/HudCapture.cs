@@ -340,7 +340,9 @@ public static class HudCapture
         foreach (var memory in notable)
         {
             var mark = (memory.Slant ?? 0) > 0.05 ? "+" : (memory.Slant ?? 0) < -0.05 ? "−" : "·";
-            lines.Add($"{mark} {memory.Text}");
+            var source = memory.Heard is { } teller && !memory.Text.Contains(Life.NameOf(world, teller), StringComparison.Ordinal)
+                ? $"{Life.NameOf(world, teller)} told me · " : "";
+            lines.Add($"{mark} {source}{memory.Text}");
         }
         return lines;
     }

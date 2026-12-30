@@ -484,6 +484,10 @@ public partial class PlayScript : Node
             var me = world.Agents.First((a) => a.Role == "player");
             switch (w[0])
             {
+                // Run a conversation beat through live memory, bond and feedback rules.
+                case "beat" when Who(w[1]) is { } listener:
+                    Chatter.Apply(world, me, listener, new TopicOption(w[2], w[2], 1), w[3], true);
+                    return null;
                 case "question" when Who(w[1]) is { } caller:
                     Life.Ensure(world).Question = new PlayerQuestion
                     {

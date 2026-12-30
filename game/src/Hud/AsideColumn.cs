@@ -46,6 +46,16 @@ public sealed partial class AsideColumn : VBoxContainer
         AddChild(question);
         World.AddChild(tangle);
         tangle.Visible = false;
+        tangle.MouseFilter = MouseFilterEnum.Stop;
+        tangle.MouseDefaultCursorShape = CursorShape.PointingHand;
+        tangle.GuiInput += e =>
+        {
+            if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+            {
+                tangle.AcceptEvent();
+                hud.ToggleFeelings();
+            }
+        };
         tangle.PivotOffset = tangle.Size / 2;
     }
 
@@ -85,7 +95,7 @@ public sealed partial class AsideColumn : VBoxContainer
             if (pending is { } prior && prior.To == s.AgentId && prior.Until <= now && answered != prior.Until)
                 hud.Toast($"{sender}’s question has passed without an answer.");
             bindings = keys;
-            if (pending != s.Question) showRent = false;
+            if (pending != s.Question || reminder != s.Reminder) showRent = false;
             pending = s.Question;
             reminder = s.Reminder;
             answered = null;
@@ -157,6 +167,8 @@ public sealed partial class AsideColumn : VBoxContainer
     public void Paint(HudState s)
     {
         Ask(s);
+        var low = s.Life?.AllCauses.FirstOrDefault(c => c.Value < 0);
+        tangle.TooltipText = low?.Evidence?.Text ?? low?.Label ?? "See how they feel";
         var ids = s.Alerts.Select(a => a.Id).ToHashSet();
         put.RemoveWhere(id => !ids.Contains(id));
         told.RemoveWhere(id => !ids.Contains(id));
@@ -165,7 +177,7 @@ public sealed partial class AsideColumn : VBoxContainer
         if (live.Count(a => told.Add(a.Id)) > 0) Alerted?.Invoke();
         var item = s.Town.Events.FirstOrDefault(e => e.State == "planned" && e.Id != passed &&
             (e.Day - s.Day) * 1440 + e.Start - s.Minute is > 0 and <= 30);
-        var next = $"{s.AgentId}|{item?.Id}|{s.Question}|{string.Join("/", live.Select(a => a.Id + a.Text))}|{string.Join("/", s.Help.Select(h => h.ObjectId + h.Offer + h.Need.Id))}";
+        var next = $"{s.AgentId}|{item?.Id}|{s.Question}|{s.Reminder}|{string.Join("/", live.Select(a => a.Id + a.Text))}|{string.Join("/", s.Help.Select(h => h.ObjectId + h.Offer + h.Need.Id))}";
         if (next == stamp)
         {
             for (int i = 0; i < values.Count; i++)
@@ -331,14 +343,14 @@ public sealed partial class AsideColumn : VBoxContainer
 
     public void Place(Vector2 corner)
     {
-        var asking = pending != null && !answered.HasValue;
+        var asking = (pending != null || reminder != null) && !answered.HasValue;
         var compact = asking && rent != null && Kit.Narrow(hud.FrameSize);
         question.Visible = asking && !(compact && showRent);
         if (rent != null && switcher != null)
         {
             rent.Visible = !compact || showRent;
             switcher.Visible = compact;
-            switcher.Text = showRent ? "+1  Question" : "+1  Rent";
+            switcher.Text = showRent ? (pending == null ? "+1  Meeting" : "+1  Question") : "+1  Rent";
         }
         Size = GetCombinedMinimumSize();
         Position = corner - Size;

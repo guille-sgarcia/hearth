@@ -236,6 +236,7 @@ public sealed class ActionCard
         if (no.Count > 0)
         {
             var line = Add($"Not now  {no.Count}", refused ? "caret-up" : "caret-down", () => { refused = !refused; Draw(); }, Kit.Night);
+            line.Name = "Refusals";
             line.Tip = $"{no[0].Label} · {no[0].Refusal}";
             if (!narrow && !refused && line.Tip.Length <= 26) line.Add(Kit.Words(line.Tip, 18, 560, Kit.Refusal, most: 218));
         }
@@ -405,8 +406,31 @@ public sealed class ActionCard
             var line = Kit.Row(7);
             if (signed)
                 line.AddChild(LifePanel.Sign(text.StartsWith('+')));
-            line.AddChild(Kit.Words(signed ? text[1..].TrimStart() : text, 18, 600, Kit.Ink, most: signed ? 292 : 320));
+            line.AddChild(Kit.Words(signed ? text[1..].TrimStart() : text, 18, 600, Kit.Ink, most: signed ? 292 : 320, wrap: true));
             rows.AddChild(line);
+        }
+        // Use captured evidence, including the original teller after a memory fades.
+        if (hud.State is { } state && state.RecentReactions.FirstOrDefault(r =>
+            (r.ActorId == Person || r.TargetId == Person) && r.Causes.Count > 0 &&
+            r.Kind is "away" or "refuse" or "door" or "argue" or "feud" or "breakup" or "rift" or "reconcile") is { } reaction)
+        {
+            var actor = state.People.GetValueOrDefault(reaction.ActorId)?.First ?? reaction.ActorId;
+            var verb = reaction.Kind switch
+            {
+                "away" => "looked away", "refuse" => "said no", "door" => "kept the door closed",
+                "argue" => "argued", "feud" => "fell out", "rift" => "asked for space",
+                "reconcile" => "tried again", _ => "broke up"
+            };
+            var why = LifePanel.Button($"Why {actor} {verb}", "chats", () => { });
+            var facts = new List<string> { reaction.Heading };
+            foreach (var cause in reaction.Causes)
+                for (var m = cause; m != null; m = m.From)
+                    facts.Add($"{state.People.GetValueOrDefault(m.HolderId)?.First ?? m.HolderId} · {m.Text ?? "Memory faded"}");
+            var detail = Kit.Words(string.Join("\n", facts), 18, 560, Kit.Ink, most: 320, wrap: true);
+            detail.Visible = false;
+            why.Pressed += () => detail.Visible = !detail.Visible;
+            rows.AddChild(why);
+            rows.AddChild(detail);
         }
         if (c.Autonomy.Length > 0)
         {

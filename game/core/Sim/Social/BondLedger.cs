@@ -324,6 +324,9 @@ public static class BondLedger
             if (delta.Holder != from || delta.Partner != to) continue;
             var row = w.Society.Feelings.Find(f => f.From == from && f.To == to);
             if (row == null || For(w, row, memory, holder) is not { } entry) continue;
+            // Feedback can still hold this pending change until its pop is drawn.
+            delta.Chain = entry.Chain;
+            delta.Holder = entry.Holder;
             entry.Friendship += delta.Friendship;
             entry.Trust += delta.Trust;
             entry.Closeness += delta.Closeness;

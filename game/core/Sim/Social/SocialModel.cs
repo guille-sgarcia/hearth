@@ -353,7 +353,7 @@ public static class SocialModel
             }
         }
         BondLedger.Trim(row);
-        Feedback.Bond(world, from, to, delta);
+        Feedback.Bond(world, from, to, delta, entry);
     }
 
     public static string BondWord(DirectedFeelings row)

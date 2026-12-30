@@ -47,7 +47,7 @@ public sealed class PopLines
         foreach (var old in lines.Where((line) => line.Pop.AgentId == pop.AgentId).ToList()) Drop(old);
         var wool = hud.State?.People.GetValueOrDefault(pop.AgentId)?.Wool;
         var panel = new WovenLabel(pop.Text, Kit.Wool(wool), 18, 660) { Icon = Mark(pop), Most = 335 }.Plain();
-        if (pop.Note.Length > 0) panel.Add(Kit.Words(pop.Note, 18, 540, panel.Words, most: 305));
+        if (pop.Note.Length > 0) panel.Add(Kit.Words(pop.Note, 18, 540, panel.Words, most: 305, wrap: true));
         panel.Modulate = new Color(1, 1, 1, 0);
         Root.AddChild(panel);
         lines.Add(new Line(panel, pop, pop.Kind is "goal" ? 4.2 : 2.8));
