@@ -458,18 +458,12 @@ public sealed class ActionCard
         if (hud.State is { } state && c.LatestDecision is { } reaction &&
             (reaction.Causes.Count > 0 || !string.IsNullOrWhiteSpace(reaction.Note)))
         {
-            var actor = state.People.GetValueOrDefault(reaction.ActorId)?.First ?? reaction.ActorId;
-            var verb = reaction.Kind switch
-            {
-                "away" => "looked away", "refuse" => "said no", "door" => "kept the door closed",
-                "argue" => "argued", "feud" => "fell out", "rift" => "asked for space",
-                "peace" => "made peace", "triangle" => "spoke up", "jealous" => "felt jealous",
-                "reconcile" => "tried again", _ => "broke up"
-            };
-            var facts = reaction.Reasons(id => state.People.GetValueOrDefault(id)?.First ?? id);
+            var actor = state.People.GetValueOrDefault(reaction.ActorId)?.First ?? "someone";
+            var target = state.People.GetValueOrDefault(reaction.TargetId)?.First ?? "someone";
+            var facts = reaction.Reasons(id => state.People.GetValueOrDefault(id)?.First ?? "someone");
             var detail = Kit.Words(string.Join("\n", facts), 18, 560, Kit.Ink, most: 320, wrap: true);
             detail.Visible = false;
-            var why = LifePanel.Button($"Why {actor} {verb}", "chats", () => detail.Visible = !detail.Visible);
+            var why = LifePanel.Button(reaction.Title(actor, target), "chats", () => detail.Visible = !detail.Visible);
             rows.AddChild(why);
             rows.AddChild(detail);
         }

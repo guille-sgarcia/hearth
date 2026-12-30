@@ -83,10 +83,10 @@ public static partial class SocialStories
             "apology_for" or "apologized" => " after an apology",
             "kept_promise" => " after a promise was kept",
             "kind" or "favour" => " after a kindness",
-            "good_talk" => " after talking it through",
+            "good_talk" => " after a good talk",
             _ => " once the hurt had time to fade"
         });
-        else if (story.Length == 0) story = $"{names} are still rivals, but the anger has eased";
+        else if (story.Length == 0) story = $"{names} are still rivals, but things have improved";
         else if (!explained) story += " as resentment built up";
         if (reaction != null) reaction.Line = story;
         Life.Tell(w, story, new() { a.Id, b.Id }, !peace, kind, peace ? 58 : pair.Feud == "enemies" ? 80 : 70, story, reaction?.ResultId ?? reaction?.EventSource);

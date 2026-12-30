@@ -42,7 +42,7 @@ public static class RefusalEvidence
             }
             return AcceptedWithout(trial, Without(a), Without(b), "propose", removed.Select(c => c.Chain[0].Id));
         });
-        if (changed != null) BondLedger.Attach(r, changed, "A promise was broken recently.");
+        if (changed != null) BondLedger.Attach(w, r, changed, "A promise was broken recently.");
     }
 
     public static IReadOnlyList<Memory> Causes(World world, Agent asker, Agent responder, string offer, SocialReply reply)
@@ -53,7 +53,7 @@ public static class RefusalEvidence
             responder.Memory.Find(m => m.Id == id && m.Kind == "said_no") is { } prior) return new[] { prior };
         // Undo both the memory and its numeric effects in the same trial.
         if (!reply.FromMood && offer is not ("lie" or "favour")) return Array.Empty<Memory>();
-        var candidates = responder.Memory.Where(m => m.Id != null && m.Repaired != true && (reply.FromMood
+        var candidates = responder.Memory.Where(m => m.Id != null && m.Repaired != true && m.Kind != "feud" && (reply.FromMood
             ? responder.Life.Shown.Any(x => x.Source == "memory" && x.Id == m.Id && x.Value < 0)
             : m.About == asker.Id && (m.Told ?? m.Kind) is "caught_lie" or "betrayed_secret"))
             .OrderByDescending(m => Math.Abs((m.Weight ?? 0) * (m.Slant ?? 0)) * (m.Heard == null ? 1 : 0.5))

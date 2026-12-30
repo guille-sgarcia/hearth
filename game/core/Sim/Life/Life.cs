@@ -57,7 +57,7 @@ public static partial class Life
 
     internal static Agent? Find(World world, string? id) => id == null ? null : world.Agents.FirstOrDefault((agent) => agent.Id == id);
 
-    public static string NameOf(World world, string? id) => Find(world, id) is { } agent ? First(agent) : "someone";
+    public static string NameOf(World world, string? id) => Family.NameOf(world, id);
 
     // ---- state
 
@@ -209,7 +209,9 @@ public static partial class Life
             From = from,
             Fade = fade ?? (heard != null ? HEARD_FADE : NOTABLE_FADE),
         };
-        Memories.Keep(agent, memory);
+        // A reply and its evidence must coexist at least through this exchange.
+        var reaction = kind is "warn" or "apology_for" ? world.Life?.RecentReactions?.LastOrDefault() : null;
+        Memories.Keep(agent, memory, reaction?.Kind == kind && reaction.At == now ? reaction.Causes : null);
         Journal.FromMemory(world, agent, memory);
         return memory;
     }

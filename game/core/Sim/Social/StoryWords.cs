@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 
 namespace Hearth.Core.Sim;
 
@@ -41,21 +42,24 @@ public static partial class SocialStories
         return options[(int)(roll * count) % count];
     }
 
-    internal static string NotNow(World w, Agent speaker, Agent listener, int? quiet = null)
+    internal static List<BondChange>? ChatHurt(World w, Agent speaker, Agent listener)
+    {
+        if (speaker.Needs.Hunger < 16 || speaker.Needs.Energy < 18 || w.LifeOff) return null;
+        var row = SocialModel.Feelings(w, speaker.Id, listener.Id);
+        if (row.Contributions == null || SocialOffers.Willing(w, listener, speaker, row)) return null;
+        return BondLedger.Select(BondLedger.Current(w, row, -1).Where(c => c.Friendship < 0),
+            set => SocialOffers.Willing(w, listener, speaker, BondLedger.Without(row, set)));
+    }
+
+    internal static string NotNow(World w, Agent speaker, Agent listener) =>
+        NotNow(w, speaker, listener, null, ChatHurt(w, speaker, listener));
+
+    internal static string NotNow(World w, Agent speaker, Agent listener, int? quiet, List<BondChange>? hurt)
     {
         var name = Life.First(speaker);
         var other = Life.First(listener);
         var row = SocialModel.Feelings(w, speaker.Id, listener.Id);
-        // This branch of Willing is personal only below the company limit.
-        Memory? shared = null;
-        if (speaker.Needs.Hunger >= 16 && speaker.Needs.Energy >= 18 && speaker.Needs.Social < 70 &&
-            row.Contributions != null && !w.LifeOff)
-        {
-            var reason = BondLedger.Select(BondLedger.Current(w, row, -1).Where(c => c.Friendship < 0),
-                set => SocialOffers.Willing(w, listener, speaker, BondLedger.Without(row, set)));
-            if (reason is { Count: 1 } && reason[0].Together == null && reason[0].Holder == speaker.Id)
-                shared = reason[0].Chain[0];
-        }
+        var shared = hurt is { Count: 1 } && hurt[0].Together == null ? hurt[0].Chain[0] : null;
         var line = shared?.Kind switch
         {
             "betrayed_secret" => "I'd rather not risk telling you anything else.",
@@ -63,6 +67,7 @@ public static partial class SocialStories
             "insult" or "offended" => "That remark still stings.",
             "argument" or "feud" => "I'm not up for another row.",
             "broken_promise" => "I waited long enough last time.",
+            _ when hurt != null => "I’m still upset about what happened between us.",
             _ when speaker.Needs.Energy < 18 => "I can barely keep my eyes open.",
             _ when speaker.Needs.Hunger < 16 => "Let me eat first.",
             _ when speaker.Needs.Social >= 70 => QuietLines[quiet ?? QuietLine(w, speaker, listener, row)],

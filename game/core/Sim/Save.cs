@@ -503,6 +503,14 @@ public static class SaveFormat
             if (item.Weight is double weight) memory.Weight = Memories.ClampWeight(weight);
             if (item.Slant is double slant) memory.Slant = Memories.ClampSlant(slant);
             LifeSave.CleanMemory(item, memory);
+            // In older saves both parties received caught_lie. The first participant
+            // told the lie. Only the second participant should distrust someone.
+            if (memory.Kind == "caught_lie" && memory.Heard == null &&
+                memory.Participants is { Count: 2 } pair && pair[0] == agent.Id && pair[1] == memory.About)
+            {
+                memory.Kind = "admitted_lie";
+                memory.About = null;
+            }
             next.Add(memory);
         }
         agent.Memory = next;

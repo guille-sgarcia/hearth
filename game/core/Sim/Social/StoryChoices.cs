@@ -15,13 +15,13 @@ public static partial class SocialStories
         var memory = verb switch
         {
             "betray_secret" => Latest(a, third, "trusted_with_secret"),
-            "warn" => a.Memory.LastOrDefault(m => m.About == third && m.Slant < -0.25),
+            "warn" => a.Memory.LastOrDefault(m => CanWarn(m, third)),
             "apology_for" => Latest(b, a.Id, Repairable),
             "keep_secret" => Latest(a, b.Id, "trusted_with_secret"),
             "challenge_lie" => Latest(a, b.Id, "believed_lie"),
             "wedding" => Latest(a, b.Id, "propose"),
             "propose" or "plan_date" => Latest(a, b.Id, "date_kept", "together", "first_kiss", "flirt"),
-            "insult" => a.Memory.LastOrDefault(m => m.About == b.Id && m.Slant < 0),
+            "insult" => a.Memory.LastOrDefault(m => m.About == b.Id && m.Slant < 0 && Life.Settles(m)),
             _ => null
         };
         var trait = Disposition.Of(a).FirstOrDefault(d => verb switch
@@ -83,7 +83,7 @@ public static partial class SocialStories
                 (a.Needs.Purpose < 65 || a.Needs.Energy < 62 || Has("lazy")) => Has("lazy") ? 35 : 25,
             "tell_secret" when trust >= 30 && mine.Trust >= 35 && !Betrayed(w, a, b) &&
                 Latest(a, b.Id, "tell_secret") == null => Has("anxious") || Has("gossip") ? 32 : 22,
-            "lie" when (Has("vain") || Has("ambitious") || Has("playful")) && Latest(b, a.Id, "caught_lie") == null => 23,
+            "lie" when (Has("vain") || Has("ambitious") || Has("playful")) && Latest(b, a.Id, "caught_lie") is not { Repaired: not true } => 23,
             "insult" when mine.Resentment >= 20 || Has("hot-headed") && mine.Friendship < 40 ||
                 Has("grudge-holder") && Life.FeelingAbout(a, b.Id) < -8 => 36,
             _ => no

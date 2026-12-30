@@ -9,13 +9,51 @@ using Xunit.Abstractions;
 namespace Hearth.Core.Tests.Sim;
 
 /// <summary>Reduced version of the independent critic's observer. Capture what people learn
-/// before checking the explanation. No access to contributions, including in the long run.
+/// before checking the explanation. Strength is measured from evidence at the decision.
 /// HEARTH_CAUSE_AUDIT=all runs the two original six-seed cohorts for four weeks.
 /// Set it to one seed to run a single slice on a shared machine.</summary>
 [Collection("Walk field")]
 public class CauseObserverTests(ITestOutputHelper output)
 {
     sealed record Seen(string Text, double Day, string? About, double Sign, bool Contact);
+    [Theory]
+    [InlineData(65, 5)]
+    [InlineData(65, 55)]
+    [InlineData(100, 100)]
+    public void ReplayEachDailyInfluence(int strong, int weak)
+    {
+        // The saturated case requires both memories to be removed. A passenger
+        // alongside a memory which matters on its own must never be named.
+        (double Friendship, double Trust, double Resentment, string[] Causes) Replay(bool first, bool second)
+        {
+            var w = ReactionTests.Calm(37);
+            var owner = w.Agents.Single(a => a.Id == "jonah");
+            var other = w.Agents.Single(a => a.Id == "nia");
+            var row = SocialModel.Feelings(w, owner.Id, other.Id);
+            (row.Friendship, row.Trust, row.Resentment, row.Contributions) = (25, 25, 36, null);
+            SocialModel.Feelings(w, other.Id, owner.Id).Resentment = 0;
+            if (first) Life.Remember(w, owner, "argument", "A fight", other.Id, strong == 100 ? -1 : -0.8, strong);
+            if (second) Life.Remember(w, owner, "broken_promise", "A promise", other.Id, weak == 100 ? -1 : -0.2, weak);
+            var total = owner.Memory.Sum(m => (m.Slant ?? 0) * (m.Weight ?? 0) * 0.08);
+            var delta = Math.Max(-8, total);
+            if (delta <= -0.75)
+                BondLedger.Drift(w, owner, other.Id, total, ("friendship", delta * 0.7), ("trust", delta * 0.8), ("resentment", -delta));
+            var r = ReactionHistory.Record(w, owner, other, "argue", -1)!;
+            return (row.Friendship, row.Trust, row.Resentment, owner.Memory.Where(m => r.Causes.Contains(m.Id!)).Select(m => m.Text).ToArray());
+        }
+
+        var both = Replay(true, true);
+        bool Changes(bool a, bool b)
+        {
+            var trial = Replay(a, b);
+            return (trial.Friendship, trial.Trust, trial.Resentment) != (both.Friendship, both.Trust, both.Resentment);
+        }
+        var fight = Changes(false, true);
+        var promise = Changes(true, false);
+        Assert.True(Changes(false, false));
+        Assert.Equal(fight || !promise, both.Causes.Contains("A fight"));
+        Assert.Equal(promise || !fight, both.Causes.Contains("A promise"));
+    }
     static bool FirstPerson(string text) => new[] { " I ", " my ", " me.", " me,", " me " }.Any(text.Contains);
 
     [Fact]
@@ -38,6 +76,8 @@ public class CauseObserverTests(ITestOutputHelper output)
             var reasons = new Dictionary<string, int>();
             var busy = new Dictionary<string, int>();
             int groups = 0;
+            var visits = new HashSet<(string, string, double?)>();
+            var conversations = new HashSet<string>();
             var pairs = new Dictionary<(string, string), int>();
             int previews = 0, kisses = 0, dates = 0;
             long socialSum = 0, awakeSum = 0, freeSum = 0;
@@ -119,6 +159,8 @@ public class CauseObserverTests(ITestOutputHelper output)
 
             void Read()
             {
+                foreach (var v in w.Visits) visits.Add((v.GuestId, v.HostHouseholdId, v.Since));
+                foreach (var g in w.Society.Groups) conversations.Add(g.Id);
                 foreach (var entry in w.Life!.Journal?.Today ?? new())
                 {
                     if (!journal.Add(entry.Id)) continue;
@@ -130,6 +172,37 @@ public class CauseObserverTests(ITestOutputHelper output)
                 {
                     if (!seen.Add(r)) continue;
                     if (r.Kind == "date_kept") dates++;
+                    if (r.Causes.Count > 0)
+                    {
+                        var evidence = r.Causes.Select(id => r.Evidence?.FirstOrDefault(m => m.Id == id)).ToArray();
+                        var strength = evidence.Select(m => m == null ? 0 : Math.Abs((m.Slant ?? 0) * (m.Weight ?? 0)) *
+                            (m.Heard == null ? 1 : 0.5)).ToArray();
+                        var label = $"{r.Kind} {r.ActorId} → {r.TargetId}";
+                        Check(strength.SequenceEqual(strength.OrderDescending()), "strength order " + label);
+                        Check(r.Causes.Distinct().Count() == r.Causes.Count, "duplicate evidence " + label);
+                        if (r.Kind == "refuse")
+                        {
+                            Check(r.QuietLine == null && r.Line?.Contains("all talked out") != true, "quiet reply blamed a hurt " + label);
+                            Check(evidence.All(m => m?.Kind != "feud"), "milestone refusal " + label);
+                            if (r.Basis == "mood") Check(r.Note?.Contains(" felt ") == true, "missing mood " + label);
+                        }
+                        if (r.Kind == "caught_lie")
+                            Check(evidence.All(m => m?.Kind == "believed_lie" && m.About == r.TargetId), "wrong liar " + label);
+                        if (r.Kind is "warn" or "apology_for")
+                        {
+                            var owner = w.Agents.Single(p => p.Id == (r.Kind == "warn" ? r.ActorId : r.TargetId));
+                            foreach (var id in r.Causes)
+                            {
+                                var fact = owner.Memory.Find(m => m.Id == id);
+                                Check(fact != null && (r.Kind == "warn" ? Life.Settles(fact) && fact.Slant < -0.25 :
+                                    fact.Repaired == true && fact.About == r.ActorId), "wrong or evicted source " + label);
+                            }
+                        }
+                        foreach (var root in ReactionHistory.Explain(w, r).Causes)
+                            for (var link = root; link != null; link = link.From)
+                                if (link.TellerMissing && link.Heard != null && Family.PersonOf(w, link.Heard) is { } person)
+                                    Check(link.From?.HolderName == person.Name.Split(' ')[0], "missing teller " + label);
+                    }
                     if (r.QuietLine is int index)
                     {
                         Check(!lastQuiet.TryGetValue(r.ActorId, out int last) || index != last, $"repeat from {r.ActorId}");
@@ -171,7 +244,7 @@ public class CauseObserverTests(ITestOutputHelper output)
                     if (r.Kind is not ("away" or "argue" or "refuse" or "feud" or "peace" or "rift" or "breakup" or
                         "door" or "wave" or "warm" or "comfort" or "triangle" or "reconcile")) continue;
                     var positive = r.Kind is "warm" or "wave" or "comfort" or "peace" or "reconcile" or "triangle" ||
-                        r.Kind == "feud" && r.Line?.Contains("anger has eased") == true ||
+                        r.Kind == "feud" && r.Line?.Contains("things have improved") == true ||
                         r.Kind == "refuse" && r.Line?.Contains("nothing to fight about") == true;
                     foreach (var link in ReactionHistory.Explain(w, r).Causes)
                     {
@@ -239,7 +312,7 @@ public class CauseObserverTests(ITestOutputHelper output)
             output.WriteLine($"BUSY {seed} " + string.Join(" ", busy.Select(k => $"{k.Key}={k.Value}")));
             output.WriteLine($"GROUPS {seed} {groups}");
             output.WriteLine($"REASONS {seed} " + string.Join(" ", reasons.Select(k => $"{k.Key}={k.Value}")));
-            output.WriteLine($"AUDIT {seed} previews={previews} kisses={kisses} dates={dates} maxAway={pairs.Values.DefaultIfEmpty().Max()} " +
+            output.WriteLine($"AUDIT {seed} visits={visits.Count} conversations={conversations.Count} previews={previews} kisses={kisses} dates={dates} maxAway={pairs.Values.DefaultIfEmpty().Max()} " +
                 string.Join(" ", counts.Select(k => $"{k.Key}={k.Value.Named}/{k.Value.Total}")));
         }
         Assert.True(errors.Count == 0, string.Join("\n", errors));

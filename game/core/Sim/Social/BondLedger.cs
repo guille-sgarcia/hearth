@@ -42,7 +42,7 @@ public static class BondLedger
     static BondChange Snapshot(World w, Memory memory, string holder)
     {
         var change = new BondChange { Holder = holder };
-        for (var m = memory; m != null && change.Chain.Count < 3;)
+        for (var m = memory; m != null && change.Chain.Count < 8;)
         {
             change.Chain.Add(new Memory { Id = m.Id, Text = m.Text, Kind = m.Kind, Heard = m.Heard, From = m.From,
                 About = m.About, Day = m.Day, Minute = m.Minute, Place = m.Place, Weight = m.Weight, Slant = m.Slant });
@@ -64,9 +64,9 @@ public static class BondLedger
     {
         foreach (var row in w.Society.Feelings)
         {
-            row.Contributions?.RemoveAll(c => c == null || !double.IsFinite(c.Size) || c.Chain is not { Count: > 0 and <= 3 } ||
+            row.Contributions?.RemoveAll(c => c == null || !double.IsFinite(c.Size) || c.Chain is not { Count: > 0 and <= 8 } ||
                 c.Together is { } joint && (joint.Count is 0 or > 11 || joint.Any(chain =>
-                    chain is not { Count: > 0 and <= 3 } || chain.Any(m => m == null || string.IsNullOrEmpty(m.Id)))) ||
+                    chain is not { Count: > 0 and <= 8 } || chain.Any(m => m == null || string.IsNullOrEmpty(m.Id)))) ||
                 c.Chain.Any(m => m == null || string.IsNullOrEmpty(m.Id) || string.IsNullOrEmpty(m.Text)));
             Trim(row);
         }
@@ -147,7 +147,7 @@ public static class BondLedger
     }
 
     static string Event(BondChange c) => c.Together == null ? c.SharedEvent ?? c.Chain[0].Id! :
-        string.Join("/", c.Together.Prepend(c.Chain).Select(chain => chain[0].Id));
+        string.Join("/", c.Together.Prepend(c.Chain).Select(chain => chain[0].Id).Order(StringComparer.Ordinal));
 
     // Keep a minimal set, strongest first. Each remaining member must be necessary.
     internal static List<BondChange>? Select(IEnumerable<BondChange> source, Func<List<BondChange>, bool> changes)
@@ -171,14 +171,27 @@ public static class BondLedger
         return all;
     }
 
-    internal static void Attach(ReactionRecord? r, List<BondChange>? changes, string note)
+    internal static void Attach(ReactionRecord? r, List<BondChange>? changes, string note) =>
+        Attach(null, r, changes, note);
+
+    internal static void Attach(World? w, ReactionRecord? r, List<BondChange>? changes, string note)
     {
         if (r == null || r.Causes.Count != 0) return;
         r.Note = note;
         if (changes == null) return;
+        // Rank the accounts by strength at the decision, not by points moved long ago.
+        List<Memory> Evidence(string owner, List<Memory> chain)
+        {
+            var live = w?.Agents.Find(a => a.Id == owner)?.Memory.Find(m => m.Id == chain[0].Id);
+            if (live == null) return chain;
+            var copy = (Memory)chain[0].ShallowCopy();
+            (copy.Weight, copy.Slant) = (live.Weight, live.Slant);
+            return chain.Skip(1).Prepend(copy).ToList();
+        }
         var accounts = changes.DistinctBy(Event)
-            .SelectMany(c => (c.Together ?? new()).Prepend(c.Chain).Select(chain => (c.Holder, Chain: chain)))
-            .DistinctBy(item => item.Chain[0].Id).ToList();
+            .SelectMany(c => (c.Together ?? new()).Prepend(c.Chain).Select(chain => (c.Holder, Chain: Evidence(c.Holder, chain))))
+            .DistinctBy(item => item.Chain[0].Id)
+            .OrderByDescending(item => ReactionHistory.Strength(item.Chain[0])).ToList();
         if (accounts.Count is 0 or > 12) return;
         r.Basis = "bond";
         r.Evidence = new();
@@ -214,7 +227,7 @@ public static class BondLedger
             var account = c.Chain[0];
             if (!shown.Add(account.Id!)) continue;
             var group = c.Together == null ? "" : c.Together.Count == 1 ? " (+1 other memory)" : $" (+{c.Together.Count} other memories)";
-            lines.Add($"{Life.NameOf(w, c.Holder)} · Day {account.Day:0} · {account.Text}{group}");
+            lines.Add($"{Life.NameOf(w, c.Holder)} · Day {account.Day:0} · {ReactionThread.Account(Life.NameOf(w, c.Holder), account.Text)}{group}");
         }
         if (time > 0 && lines.Count < 2) lines.Add("The grudge faded with time.");
         return lines.Count == 0 ? null : title + "\n" + string.Join("\n", lines);
@@ -241,7 +254,7 @@ public static class BondLedger
                     reverse.Resentment >= 40 ? $"{Life.First(target)} still resented {Life.First(actor)}." : "";
                 return;
             }
-            Attach(r, Select(Current(w, row, -1).Where(c => c.Resentment > 0),
+            Attach(w, r, Select(Current(w, row, -1).Where(c => c.Resentment > 0),
                 set => row.Resentment - set.Sum(c => c.Resentment) < 40), "Resentment has built up.");
             return;
         }
@@ -257,7 +270,7 @@ public static class BondLedger
         if (!Acts(row)) return;
         var negative = r.Kind is "away" or "argue";
         var items = Current(w, row, negative ? -1 : 1).Where(c => negative ? c.Resentment > 0 || c.Friendship < 0 : c.Friendship > 0 || c.Resentment < 0);
-        Attach(r, Select(items, set => !Acts(Without(row, set))), negative ? "Resentment has built up." : "They have grown close.");
+        Attach(w, r, Select(items, set => !Acts(Without(row, set))), negative ? "Resentment has built up." : "They have grown close.");
     }
 
     internal static void Refusal(World w, Agent asker, Agent target, string offer, ReactionRecord? r)
@@ -269,7 +282,7 @@ public static class BondLedger
         var result = Select(Current(w, row, offer == "argue" ? 1 : -1).Where(c => offer == "argue" ? c.Resentment < 0 :
             c.Trust < 0 || c.Friendship < 0 || c.Attraction < 0 || c.Resentment > 0 || c.Closeness < 0),
             set => preview.WithFeelings(offer, Without(row, set)) == null);
-        if (result != null) Attach(r, result, r.Line ?? "They are keeping their distance.");
+        if (result != null) Attach(w, r, result, r.Line ?? "They are keeping their distance.");
     }
 
     internal static ReactionRecord? Feud(World w, Agent a, Agent b, DirectedFeelings ab, DirectedFeelings ba, string feud, bool easing = false)
@@ -284,19 +297,22 @@ public static class BondLedger
         if (easing)
         {
             var relief = Current(w, ab, 1).Concat(Current(w, ba, 1)).Where(c => c.Resentment < 0 || c.Friendship > 0);
-            Attach(r, Select(relief, set =>
+            Attach(w, r, Select(relief, set =>
             {
-                var resentment = (ab.Resentment + ba.Resentment - set.Sum(c => c.Resentment)) / 2;
-                var friendship = (ab.Friendship + ba.Friendship - set.Sum(c => c.Friendship)) / 2;
+                var left = Without(ab, set.Where(c => c.Holder == a.Id));
+                var right = Without(ba, set.Where(c => c.Holder == b.Id));
+                var resentment = (left.Resentment + right.Resentment) / 2;
+                var friendship = (left.Friendship + right.Friendship) / 2;
                 return feud == "" ? resentment >= 28 : resentment >= 62 && friendship < 24;
-            }), feud == "" ? "The resentment between them had eased." : "The anger between them had eased.");
+            }), feud == "" ? "The resentment between them had eased." :
+                (ab.Resentment + ba.Resentment) / 2 >= 62 ? "Their friendship had improved." : "The anger between them had eased.");
             if (r != null && r.Causes.Count == 0)
                 r.Background = Background(w, relief, c => -c.Resentment, "What helped",
                     (ab.TimeRelief ?? 0) + (ba.TimeRelief ?? 0));
             return r;
         }
         var changes = Current(w, ab, -1).Concat(Current(w, ba, -1)).Where(c => c.Resentment > 0 || c.Friendship < 0);
-        Attach(r, Select(changes, set =>
+        Attach(w, r, Select(changes, set =>
         {
             var x = Without(ab, set.Where(c => ab.Contributions?.Contains(c) == true));
             var y = Without(ba, set.Where(c => ba.Contributions?.Contains(c) == true));
@@ -316,7 +332,7 @@ public static class BondLedger
             record.ReasonKind = "bond";
         }
         var changes = Current(w, ab, -1).Concat(Current(w, ba, -1)).Where(c => c.Resentment > 0 || c.Friendship < 0);
-        Attach(record, Select(changes, set =>
+        Attach(w, record, Select(changes, set =>
             ab.Resentment + ba.Resentment - set.Sum(c => c.Resentment) < 128 &&
             ab.Friendship + ba.Friendship - set.Sum(c => c.Friendship) >= 32), ab.Resentment + ba.Resentment >= 128 ? "There was too much resentment between them." : "There was little friendship left between them.");
     }
@@ -333,16 +349,30 @@ public static class BondLedger
         // the very same threshold, cap, perk and rounding as the daily rule.
         if (sources.Length > 12) return;
         double Force(Memory m) => (m.Slant ?? 0) * (m.Weight ?? 0) * (m.Heard == null ? 0.08 : 0.04);
+        // Compare actual rounded values, including thresholds and perks. If none
+        // changes alone the evidence overlaps (e.g. two independently capped hurts).
+        bool Matters(Memory m)
+        {
+            var left = total - Force(m);
+            if (Math.Abs(left) < 0.75) return row.Friendship != before.Friendship ||
+                row.Trust != before.Trust || row.Resentment != before.Resentment;
+            var x = Math.Clamp(left, -8, 8);
+            return SocialModel.AfterNudge(w, before, "friendship", x > 0 ? x : x * 0.7) != row.Friendship ||
+                SocialModel.AfterNudge(w, before, "trust", x > 0 ? x * 0.6 : x * 0.8) != row.Trust ||
+                SocialModel.AfterNudge(w, before, "resentment", x > 0 ? -x * 0.5 : -x) != row.Resentment;
+        }
+        if (sources.Length > 1 && sources.Where(Matters).ToArray() is { Length: > 0 } pivotal)
+            sources = pivotal;
         var remaining = total - sources.Sum(Force);
         var d = Math.Abs(remaining) < 0.75 ? 0 : Math.Clamp(remaining, -8, 8);
         BondChange? c;
         if (sources.Length == 1) c = For(w, row, sources[0]);
         else
         {
-            var ordered = sources.OrderByDescending(m => Math.Abs(Force(m))).ToArray();
+            var ordered = sources.OrderBy(m => m.Id, StringComparer.Ordinal).ToArray();
             var entries = row.Contributions ??= new();
-            c = entries.Find(item => item.Together != null && item.Chain[0].Id == ordered[0].Id &&
-                item.Together.Select(chain => chain[0].Id).SequenceEqual(ordered.Skip(1).Select(m => m.Id)));
+            var key = string.Join("/", ordered.Select(m => m.Id));
+            c = entries.Find(item => item.Together != null && Event(item) == key);
             if (c == null)
             {
                 c = Snapshot(w, ordered[0], row.From);
@@ -387,7 +417,7 @@ public static class BondLedger
             var entries = Current(w, SocialModel.Feelings(w, id, guest.Id), -1).Where(c => c.Affinity < 0);
             var decisive = Select(entries, set => affinity - set.Sum(c => c.Affinity) >= Households.WELCOME_AFFINITY);
             if (decisive == null) continue;
-            Attach(ReactionHistory.Record(w, member, guest, "door"), decisive, $"{Life.First(member)} did not feel close enough to invite them in.");
+            Attach(w, ReactionHistory.Record(w, member, guest, "door"), decisive, $"{Life.First(member)} did not feel close enough to invite them in.");
             return member;
         }
         var reaction = ReactionHistory.Record(w, host, guest, "door");

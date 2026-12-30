@@ -96,7 +96,7 @@ public static partial class SocialStories
             {
                 var pivotal = BondLedger.Select(BondLedger.Current(w, feelings, 1).Where(c => c.Friendship > 0 || c.Attraction > 0),
                     set => BondLedger.Without(feelings, set) is { Friendship: < 28 } or { Attraction: < 34 });
-                BondLedger.Attach(confession, pivotal, pivotal == null ? confession?.Note ?? "" :
+                BondLedger.Attach(w, confession, pivotal, pivotal == null ? confession?.Note ?? "" :
                     BondLedger.Without(feelings, pivotal).Attraction < 34 ? "Their attraction has grown." : "Their friendship has grown.");
             }
             Moments.Start(w, third, me, "triangle");
@@ -246,12 +246,17 @@ public static partial class SocialStories
                 record.Note = $"{Life.First(me)} finds it easy to forgive.";
                 record.ReasonKind = "trait";
             }
+            else if (!willing && trait < 0 && draw < Chance(row, repaired, withTrait: false))
+            {
+                record.Note = $"{Life.First(me)} has a hard time letting go of a grudge.";
+                record.ReasonKind = "trait";
+            }
             else if (!willing && draw < Chance(row, repaired, withHistory: false))
             {
                 record.Note = "They had tried to mend things before.";
                 record.ReasonKind = "rule";
             }
-            else if (willing && score > 0) record.Note = "Trust and closeness still outweighed the hurt.";
+            else if (willing && draw >= 0.12 && score / 240 > 0.12) record.Note = "Trust and closeness still outweighed the hurt.";
             else if (!willing && draw < Chance(row, repaired, withHurt: false))
                 record.Note = "There was still too much resentment to try again.";
             else if (!willing && score / 240 <= 0.12 && Chance(row, repaired) == 0.12)
@@ -265,9 +270,9 @@ public static partial class SocialStories
                 record.ReasonKind = "nothing";
             }
             if (!repaired && hurt?.About == other.Id)
-                record.Background = $"What still hurt\n{Life.First(me)} · Day {hurt.Day:0} · {hurt.Text}";
+                record.Background = $"What still hurt\n{Life.First(me)} · Day {hurt.Day:0} · {ReactionThread.Account(Life.First(me), hurt.Text)}";
             if (!closed && row.Contributions != null)
-                BondLedger.Attach(record, BondLedger.Select(BondLedger.Current(w, row, willing ? 1 : -1).Where(c =>
+                BondLedger.Attach(w, record, BondLedger.Select(BondLedger.Current(w, row, willing ? 1 : -1).Where(c =>
                     (c.Trust + c.Closeness - c.Resentment) * (willing ? 1 : -1) > 0),
                     set => Willing(BondLedger.Without(row, set),
                         repaired && !set.Any(c => c.Chain[0].Id == p.RepairId)) != willing), record.Note);

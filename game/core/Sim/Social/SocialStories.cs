@@ -32,6 +32,10 @@ public static partial class SocialStories
     static Memory? Latest(Agent a, string other, params string[] kinds) =>
         a.Memory.LastOrDefault(m => m.About == other && m.Heard == null && m.Participants is not { Count: > 2 } && kinds.Contains(m.Kind));
 
+    static bool CanWarn(Memory m, string about) =>
+        m.About == about && m.Slant < -0.25 && Life.Settles(m) &&
+        !(m.Kind == "argument" && m.Text.StartsWith("Had a row with ", StringComparison.Ordinal));
+
     static bool Holds(Agent holder, string owner) =>
         Latest(holder, owner, "trusted_with_secret", "kept_secret", "betrayed_secret")?.Kind == "trusted_with_secret";
 
@@ -91,7 +95,7 @@ public static partial class SocialStories
         if (!Holds(b, a.Id)) yield return new("tell_secret", "Tell a secret");
         if (Holds(a, b.Id)) yield return new("keep_secret", "Promise to keep their secret");
         yield return new("lie", $"Lie about {Fib(w, a, b).Claim}");
-        if (Latest(a, b.Id, "believed_lie", "caught_lie")?.Kind == "believed_lie")
+        if (Latest(a, b.Id, "believed_lie", "caught_lie") is { Kind: "believed_lie", Repaired: not true })
             yield return new("challenge_lie", $"Question the story about {Fib(w, b, a).Claim}");
         if (Grown.Is(a) == Grown.Is(b)) yield return new("insult", "Insult their manners");
         if (SpecificApology(a, b) is { } apology) yield return apology;
@@ -100,7 +104,7 @@ public static partial class SocialStories
             if (third == a || third == b || third.Life == null) continue;
             var name = Life.First(third);
             if (Holds(a, third.Id)) yield return new("betray_secret:" + third.Id, $"Betray {name}'s secret");
-            if (a.Memory.Any(m => m.About == third.Id && m.Slant < -0.25))
+            if (a.Memory.Any(m => CanWarn(m, third.Id)))
                 yield return new("warn:" + third.Id, $"Warn about {name}");
             if (Sight.Between(a, third, 5) && Sight.Between(b, third, 5) && SocialModel.PostureOf(third) is not ("sleep" or "wash")
                 && CanIntroduce(w, a, b, third))
@@ -127,7 +131,7 @@ public static partial class SocialStories
             "propose" when toward.Trust < 55 || toward.Closeness < 55 || toward.Resentment >= 30 => SocialReply.Refuse($"{name} isn't ready to marry.") with { FromBond = true, Note = toward.Trust < 55 ? "There isn’t enough trust yet." : toward.Closeness < 55 ? "They aren’t close enough yet." : "There’s still too much resentment." },
             "favour" when toward.Friendship < 30 || toward.Trust < 25 || toward.Resentment > 35 => SocialReply.Refuse($"{name} won't do you a favor just now.") with { FromBond = true, Note = toward.Friendship < 30 ? "They aren’t close enough yet." : toward.Trust < 25 ? "There isn’t enough trust yet." : "There’s still too much resentment." },
             "tell_secret" when toward.Trust < 30 => SocialReply.Refuse($"{name} would rather not know.") with { FromBond = true, Note = "There isn’t enough trust yet." },
-            "lie" when Latest(b, a.Id, "caught_lie") != null => SocialReply.Refuse($"{name}: “That story wasn't true last time either.”") with { FromBond = true },
+            "lie" when Latest(b, a.Id, "caught_lie") is { Repaired: not true } => SocialReply.Refuse($"{name}: “That story wasn't true last time either.”") with { FromBond = true },
             _ => SocialReply.Accept($"{name}: “{Words(w, a, b, id).Reply}”")
         };
     }
@@ -245,6 +249,8 @@ public static partial class SocialStories
                 {
                     if (bond.Partnership is { } partnership && partnership.ReasonId == hurt.Id && hurt.Repaired != true)
                         partnership.RepairId = Latest(b, a.Id, kind)?.Id;
+                    if (hurt.Id != null && hurt.Id == bond.BrokenPromiseId)
+                        (bond.BrokenPromiseId, bond.BrokenPromiseAt) = (null, null);
                     hurt.Repaired = true;
                     hurt.Slant *= 0.3;
                 }
@@ -252,7 +258,7 @@ public static partial class SocialStories
                 break;
             case "warn":
                 var warning = $"{names.A} warned {names.B} about {Life.First(third!)}";
-                Record(w, a, b, kind, warning, 0.45, triggers: a.Memory.Where(m => m.About == third!.Id && m.Slant < -0.25));
+                Record(w, a, b, kind, warning, 0.45, triggers: a.Memory.Where(m => CanWarn(m, third!.Id)));
                 var receivedMemory = Life.Remember(w, b, kind, warning, third!.Id, -0.7, 70);
                 SocialModel.NudgeFrom(w, b.Id, third.Id, receivedMemory, ("trust", -12));
                 break;
@@ -288,7 +294,11 @@ public static partial class SocialStories
         ReactionHistory.Record(w, actor, target, kind, line: text, trigger: trigger,
             holder: kind == "apology_for" ? b : null, triggers: triggers);
         var weight = kind is "propose" or "married" ? 95 : 68;
-        var result = Life.Remember(w, a, kind, text, b.Id, value, weight);
+        // Only the challenger learned that the other person lied.
+        if (kind == "caught_lie" && trigger != null) trigger.Repaired = true;
+        var result = kind == "caught_lie"
+            ? Life.Remember(w, a, "admitted_lie", text, null, -0.4, weight)
+            : Life.Remember(w, a, kind, text, b.Id, value, weight);
         ReactionHistory.Result(w, actor, target, kind, result);
         var receivedMemory = Life.Remember(w, b, received ?? kind, text, a.Id, value, weight);
         receivedMemory.Participants = new() { a.Id, b.Id };
@@ -300,8 +310,9 @@ public static partial class SocialStories
 
     internal static void Witness(World w, Agent viewer, Agent a, Agent b, string kind)
     {
-        if (Latest(a, b.Id, kind) is not { } fact || viewer.Memory.Any(m => m.Kind == kind && m.Text == fact.Text && m.Day == w.Clock.Day)) return;
-        var seen = Life.Remember(w, viewer, kind, fact.Text, a.Id, kind is "plan_date" or "wedding" or "married" or "propose" ? 0 : (fact.Slant ?? 0) * 0.85, 68,
+        var fact = kind == "caught_lie" ? Latest(b, a.Id, kind) : Latest(a, b.Id, kind);
+        if (fact == null || viewer.Memory.Any(m => m.Kind == kind && m.Text == "Saw " + fact.Text && m.Day == w.Clock.Day)) return;
+        var seen = Life.Remember(w, viewer, kind, "Saw " + fact.Text, a.Id, kind is "plan_date" or "wedding" or "married" or "propose" ? 0 : (fact.Slant ?? 0) * 0.85, 68,
             participants: new() { viewer.Id, a.Id, b.Id });
         ReactionHistory.Record(w, viewer, a, "witness", line: seen.Text, trigger: seen);
         if (kind is "insult" or "caught_lie" or "betrayed_secret") Disposition.SawRow(w, viewer, a);
