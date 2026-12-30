@@ -1,0 +1,165 @@
+# --new --hour=12 --max-people=9 --passers=off --script=scripts/glass-panels.txt
+expect warm
+given still mira
+given still jonah
+given at mira 10.6,5.4
+given at jonah 9.6,5.0
+given bond jonah 35
+given need mira energy 36
+given need mira hunger 74
+given need mira fun 21
+see 10.1,5.2,0.6,0.65,8
+see follow
+wait 60
+given question none
+first wait 1
+first click hud People
+expect open PeopleMenu
+hover empty
+expect picture adele
+expect picture ren
+expect picture nia
+wait 35
+shot noon-people.png
+first click hud Person_jonah
+expect text Closeness
+expect text Brother
+hover empty
+wait 30
+shot noon-person.png
+click hud PeopleMenu/Change look
+expect text Change into
+expect not text Closeness
+hover empty
+wait 20
+shot noon-outfits.png
+key Escape
+expect not text Change into
+expect text Closeness
+key Escape
+expect open SearchPeople
+click hud PeopleMenu/Home
+expect open Person_mira
+click hud PeopleMenu/Friends
+expect not open Person_mira
+expect open Person_jonah
+click hud PeopleMenu/Everyone
+click hud PeopleMenu/Close
+expect not open PeopleMenu
+first click hud MoodButton
+expect open Life
+hover empty
+wait 30
+shot noon-mood.png
+first click hud NeedsButton
+expect open NeedsPanel
+expect not open Life
+hover empty
+wait 30
+shot noon-needs.png
+first click hud GoalsButton
+expect open Goals
+hover empty
+wait 20
+shot noon-goals.png
+click hud Goals/Close
+expect not open Goals
+given hour 22
+given need mira hunger 18
+given need mira energy 31
+given need mira fun 75
+wait 60
+given question none
+click hud People
+hover empty
+wait 40
+shot night-people.png
+click hud Person_jonah
+expect text Closeness
+expect text Brother
+hover empty
+wait 30
+shot night-person.png
+click hud PeopleMenu/Back
+expect open SearchPeople
+click hud People
+expect not open PeopleMenu
+click hud Portrait
+hover empty
+wait 45
+shot night-mood.png
+click hud NeedsButton
+hover empty
+wait 45
+shot night-needs.png
+given need mira hunger 70
+wait 24
+click hud GoalsButton
+hover empty
+wait 30
+shot night-goals.png
+click hud Goals/First:
+expect goal any
+click hud Goals/Put it down
+expect goal none
+click hud MoodButton
+click hud Life/Needs
+key Escape
+expect open Life
+click hud Life/Close
+key Space
+expect held
+# Largest text: the same tray and the same panel widths.
+given hour 12
+given need mira energy 56
+wait 50
+click hud MoreButton
+click hud MoreMenu/Menu
+expect open Choices
+click hud Settings
+click hud Tab-interface
+wait 30
+hover hud Page/Largest
+wait 20
+click hud Page/Largest
+wait 24
+key Escape
+key Escape
+expect not open Choices
+wait 30
+click hud PeopleButton
+hover empty
+wait 24
+shot large-people.png
+click hud Person_jonah
+hover empty
+wait 24
+shot large-person.png
+click hud GoalsButton
+hover empty
+wait 24
+shot large-goals.png
+click hud NeedsButton
+hover empty
+wait 24
+shot large-needs.png
+click hud MoodButton
+hover empty
+wait 24
+shot large-mood.png
+click hud NeedsButton
+given hour 11
+given still mira
+given need mira hunger 70
+given shift mira harbor
+given need mira energy 15
+wait 30
+expect bound work
+click hud Needs/energy
+expect bound work
+click hud LeaveNowLabel
+expect not bound work
+click hud NeedsPanel/Close
+expect not open NeedsPanel
+key Space
+expect not held

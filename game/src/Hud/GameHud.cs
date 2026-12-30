@@ -192,7 +192,7 @@ public partial class GameHud : CanvasLayer
         card = new ActionCard(this);
         frame.AddChild(card.Root);
         menus = new HouseholdMenus(this);
-        over.AddChild(menus.People);
+        frame.AddChild(menus.People);
         goals = new GoalsPanel(this);
         frame.AddChild(goals.Root);
         pages = new JournalPanel(this);
@@ -339,7 +339,7 @@ public partial class GameHud : CanvasLayer
         static IEnumerable<Control> Stops(Control parent)
         {
             if (!parent.Visible) yield break;
-            if (parent is BaseButton { Disabled: false, FocusMode: Control.FocusModeEnum.All }) yield return parent;
+            if (parent is BaseButton { Disabled: false, FocusMode: Control.FocusModeEnum.All } or TextField) yield return parent;
             foreach (var child in parent.GetChildren().OfType<Control>())
                 foreach (var stop in Stops(child)) yield return stop;
         }
@@ -348,6 +348,7 @@ public partial class GameHud : CanvasLayer
 
     /// <summary>Where the lower right corner of a panel goes: over the row that opens it.</summary>
     internal Vector2 PanelCorner => new(frame.Size.X - Edge, bar.Position.Y - 16);
+    internal float PanelRoom => PanelCorner.Y - top.Position.Y - top.Size.Y - 14;
 
     /// <summary>The air between the screen's edge and what stands at its sides, and at its top and foot.</summary>
     const float Edge = 22, Foot = 20;
@@ -373,7 +374,10 @@ public partial class GameHud : CanvasLayer
         purse.Place(size, leftBottom);
         queue.Waits.Fit(new Vector2(Edge + queue.Waits.Size.X, leftBottom), leftBottom - 24);
         foreach (var place in new Action<Vector2, float>[] { homes.Place, wardrobe.Place, picture.Place, work.Place }) place(size, corner.Y);
-        needs.Root.Fit(corner, corner.Y - 24);
+        needs.Fit();
+        life.Fit();
+        menus.Fit();
+        goals.Fit();
         var wide = Mathf.Min(620, size.X - 2 * (Edge + 440));
         toasts.Size = new Vector2(wide, 0);
         toasts.Position = new Vector2((size.X - wide) / 2, 24);
@@ -384,9 +388,6 @@ public partial class GameHud : CanvasLayer
         LeftShelf = (size.Y - leftBottom) * by;
         RightShelf = (size.Y - bar.Position.Y) * by;
         duty.Layout(size, size.Y - leftBottom - 12);
-        life.Layout(size, size.Y - corner.Y);
-        goals.Layout(size, size.Y - corner.Y);
-        menus.Layout(room, RightShelf);
         pages.Layout(room, RightShelf);
         family.Layout(room, RightShelf);
 
@@ -480,6 +481,9 @@ public partial class GameHud : CanvasLayer
 
     internal Control HomesButton => top.Homes;
     internal Control PeopleButton => bar.People;
+    internal Control GoalsButton => bar.Goals;
+    internal Control MoodButton => bar.Mood;
+    internal Control NeedsButton => bar.Needs;
     internal Control JournalButton => bar.Journal;
     internal Control FamilyButton => top.More;
     internal void TrackLayer(Control part) => popups.Track(part);
@@ -627,7 +631,7 @@ public partial class GameHud : CanvasLayer
         reach.Paint(s);
         duty.Paint(s);
         life.Paint(s);
-        menus.Refresh(s);
+        menus.Paint(s);
         homes.Paint(s);
         wardrobe.Paint(s);
         pages.Paint(s);
@@ -671,6 +675,8 @@ public partial class GameHud : CanvasLayer
             if (last == duty.Root) duty.Fold();
             else if (last == card.Root) { if (!card.Back()) card.Close(); }
             else if (last == life.Root) { if (!life.Back()) life.Toggle(false); }
+            else if (last == menus.People) { if (!menus.Back()) menus.TogglePeople(false); }
+            else if (last == needs.Root) { if (!needs.Back()) needs.Toggle(false); }
             else if (last == goals.Root) { if (!goals.Back()) goals.Toggle(false); }
             else if (last != null) popups.Close(last);
             else ClosePopups();

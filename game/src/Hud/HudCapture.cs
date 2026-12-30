@@ -127,11 +127,15 @@ public static class HudCapture
         {
             var (word, title) = SocialModel.DescribeBond(world, player.Id, row.Other.Id);
             var person = row.Other;
+            var mine = SocialModel.Feelings(world, player.Id, person.Id);
+            var theirs = SocialModel.Feelings(world, person.Id, player.Id);
             var activity = person.Channels is { } channels ? channels.Posture ?? channels.Hands ?? channels.Attention : person.Action;
             var run = activity == null ? null : DescribeRunning(world, person, activity,
                 id => world.Objects.FirstOrDefault(o => o.Id == id)?.Label ?? "");
             return new HudBond(row.Other.Id, FirstName(row.Other.Name), word, title, Life.PairLabel(world, player.Id, row.Other.Id))
                 {
+                    Closeness = (mine.Closeness, theirs.Closeness, SocialModel.BondWord(theirs)),
+                    Friend = Life.BondOf(world, player.Id, person.Id)?.Stage is "friend" or "good_friend" or "close_friend",
                     FullName = person.Name, Activity = run?.Label ?? SocialModel.PostureOf(person) switch
                     {
                         "sleep" => "Asleep", "wash" => "Washing", "eat" => "Eating", "sit" => "Sitting",
@@ -167,7 +171,11 @@ public static class HudCapture
         var here = onShift ?? Workplaces.InsideWorkplace(player.X, player.Z)?.Id ?? "";
 
         var people = new Dictionary<string, HudPerson>();
-        foreach (var agent in world.Agents) people[agent.Id] = new HudPerson(FirstName(agent.Name), Hearth.Core.Sim.Look.Wools.For(world, agent).Name);
+        foreach (var agent in world.Agents)
+            people[agent.Id] = new HudPerson(FirstName(agent.Name), Hearth.Core.Sim.Look.Wools.For(world, agent).Name)
+            {
+                Portrait = (agent.Appearance, agent.LifeStage, agent.Emotion?.Name ?? "content")
+            };
 
         return new HudState
         {

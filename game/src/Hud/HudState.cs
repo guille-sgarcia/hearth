@@ -17,6 +17,9 @@ public sealed record HudHelp(HudNeed Need, string ObjectId, string Place, string
 /// </summary>
 public sealed record HudBond(string AgentId, string FirstName, string Word, string Title, string Stage = "")
 {
+    /// <summary>Two independent senses of closeness, never inferred from the pair's label.</summary>
+    public (double Mine, double Theirs, string TheirWord)? Closeness { get; init; }
+    public bool Friend { get; init; }
     public string FullName { get; init; } = "";
     public string Style => Word switch { "Sore" => "knotted", "Guarded" => "frayed", "New" => "dotted",
         "Known" or "Distant" => "single", _ => "twisted" };
@@ -116,7 +119,10 @@ public sealed record HudGuide(List<(GuideStep Step, bool Done)> Steps);
 public sealed record HudPurse(double Earned, List<HomeCost> Costs, List<HomeBuy> Better, List<HomeBuy> Extras);
 
 /// <summary>Anyone, as the interface names them.</summary>
-public sealed record HudPerson(string First, string Wool);
+public sealed record HudPerson(string First, string Wool)
+{
+    public (Appearance Look, string Stage, string Emotion) Portrait { get; init; }
+}
 
 /// <summary>What the played person could use from where they stand. <see cref="Verb"/> is empty when it cannot be used now, and <see cref="Name"/> says why.</summary>
 /// <param name="Kind">"object", "person", "door" or "work".</param>

@@ -23,6 +23,8 @@ see follow
 wait 60
 # A need, pressed before it is a crisis.
 given need mira hunger 55
+click hud NeedsButton
+expect open NeedsPanel
 wait 40
 hover hud Needs/hunger
 wait 60
