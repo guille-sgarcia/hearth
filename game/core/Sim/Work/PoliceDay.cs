@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Hearth.Core.Js;
+using Hearth.Core.Sim.Look;
 
 namespace Hearth.Core.Sim;
 
 public sealed class PoliceBook : JsObject
 {
+    public bool Staffed { get; set; }
     public string Priority { get; set; } = "patrol";
     public double Standing { get; set; }
     public double LastRound { get; set; } = -1;
@@ -30,7 +32,7 @@ public static class PoliceDay
             Commute.AtWorkplace(a, Station.Site));
         var book = w.Life?.Police;
         return new(at?.Name ?? (night ? "Kit" : "Nell"), night, book?.Priority ?? "patrol",
-            book?.Standing ?? 0, Math.Max(2, staff.Count));
+            book?.Standing ?? 0, staff.Count);
     }
 
     static readonly (PoliceDuty Duty, string Label)[] Options =
@@ -67,15 +69,47 @@ public static class PoliceDay
 
     internal static void Recruit(World w)
     {
-        if (!Careers.On(w) || w.Life == null) return;
+        if (!Careers.On(w) || w.Life == null || !Crime.Petty(w) && w.Life.Police == null) return;
         if (w.Life.Police is { } police) police.Post.Choice = null;
         int count = Officers(w).Count();
         if (count >= 2) return;
+        Register(w);
         foreach (var a in w.Agents)
         {
             if (a.Role != "resident" || a.Life is not { Stage: "young" or "adult", LostCareer: null } ||
                 Careers.JobOf(w, a.Id) != null || Family.InfantsAt(w, a.HouseholdId).Any()) continue;
             Careers.TakeOn(w, a, Careers.Police);
+            if (++count >= 2) return;
+        }
+        // Only at opening. Later vacancies wait for local applicants. Use a
+        // spare bed in an unplayed adult household, never displace a resident.
+        var book = w.Life.Police!;
+        if (book.Staffed) return;
+        book.Staffed = true;
+        foreach (var home in w.Households)
+        {
+            if (Family.Played(w, home.Id) || home.MemberIds.Count != 1 || Family.GrownAt(w, home.Id).Count != 1 ||
+                Lodging.BedRoom(w, home.HomeChunkId) < 1 || Family.InfantsAt(w, home.Id).Any()) continue;
+            var next = new RngStream((uint)(Life.Hash(w, home.Id, "station") * uint.MaxValue)).Next;
+            var frame = next() < .5 ? "masculine" : "feminine";
+            var first = Family.FreshName(w, frame, "police-" + home.Id);
+            var family = Family.SURNAMES[(int)(next() * Family.SURNAMES.Length)];
+            var look = LookRandom.RandomLook(LookData.CATALOGUE, next, frame);
+            var agent = Lodging.NewPerson(w, home, Family.FreshId(w, first), first + " " + family, look,
+                count == 0 ? 35 : 23, new Traits { Diligence = .7, Sociability = .65, Neatness = .6, Playfulness = .4 });
+            Family.Ensure(w);
+            Life.EnsureAgent(w, agent);
+            Family.Count(w, "came");
+            Careers.TakeOn(w, agent, Careers.Police);
+            if (count == 0)
+            {
+                // A transfer brings experience. The second hire starts as a cadet.
+                Skills.Practice(agent, "logic", 60);
+                Skills.Practice(agent, "charisma", 45);
+                Skills.Practice(agent, "fitness", 30);
+                for (int i = 0; i < 3; i++) Careers.StepUp(w, agent);
+                agent.Life!.Step = Life.JobStep(w, agent.Id);
+            }
             if (++count >= 2) break;
         }
     }

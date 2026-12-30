@@ -7,6 +7,22 @@ namespace Hearth.Core.Tests.Sim;
 public class PoliceDayTests
 {
     [Fact]
+    public void OpeningDoesNotPoachWorkersOrPutLodgersInThePlayedHome()
+    {
+        var w = Hearth.Core.Menu.NewGames.Begin(7, null);
+        Life.Ensure(w);
+        var jobs = w.Agents.ToDictionary(a => a.Id, a => Careers.JobOf(w, a.Id)?.CareerId);
+        var home = w.Agents.First(a => a.Role == "player").HouseholdId;
+        PoliceDay.Recruit(w);
+        PoliceDay.Recruit(w);
+        Assert.Equal(2, PoliceDay.Board(w).Officers);
+        foreach (var (id, career) in jobs) Assert.Equal(career, Careers.JobOf(w, id)?.CareerId);
+        Assert.DoesNotContain(w.Agents, a => a.HouseholdId == home && !jobs.ContainsKey(a.Id));
+        var back = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "officers"));
+        Assert.Equal(2, PoliceDay.Board(back).Officers);
+    }
+
+    [Fact]
     public void AllUsePointsReachableAndInterviewsStayInFront()
     {
         foreach (var item in Station.Pieces)
