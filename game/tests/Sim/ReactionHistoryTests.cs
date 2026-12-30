@@ -49,7 +49,8 @@ public class ReactionHistoryTests
         var source = Life.Remember(w, teller, "broken_promise", "Never came by", b.Id, -0.6, 55);
         var relay = w.Agents.First(p => p != a && p != b && p != teller);
         var middle = Life.Remember(w, relay, "heard", "A promise", b.Id, -0.6, 55, heard: teller.Id, from: source.Id);
-        var heard = Life.Remember(w, a, "heard", "Heard about a promise", b.Id, -0.4, 24, heard: relay.Id, from: middle.Id);
+        var heard = Life.Remember(w, a, "betrayed_secret", "Heard about a promise", b.Id, -0.4, 24,
+            heard: relay.Id, from: middle.Id, participants: new() { b.Id, a.Id });
         heard.Told = "betrayed_secret";
         b.X = 1;
         SocialModel.Feelings(w, a.Id, b.Id).Friendship = 80;
