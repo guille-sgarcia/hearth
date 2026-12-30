@@ -123,7 +123,9 @@ public static class Errands
     {
         if (state.Errands.Count == 0) return;
         var now = Life.Now(world);
-        foreach (var errand in state.Errands.ToList())
+        // One errand at a time each, the one begun first: called to two places at once, somebody stood between them till dark.
+        var taken = new HashSet<string>();
+        foreach (var errand in state.Errands.OrderBy((item) => item.Met == null).ToList())
         {
             if (now < errand.From) continue;
             if (Director.See(world, errand) is not { } view || view.Def.Doing(errand.Key) is not { } doing)
@@ -137,7 +139,9 @@ public static class Errands
             {
                 if (now > errand.Until || people.Count < errand.Who.Count) { End(state, errand, view, doing, false); continue; }
                 errand.Later = place == null || Host(world, errand) is { } busy && !errand.Who.Contains(busy.Id) && Kept(world, busy) ? true : null;
+                if (people.Any((agent) => taken.Contains(agent.Id)) || Host(world, errand) is { } wanted && taken.Contains(wanted.Id)) errand.Later = true;
                 if (errand.Later == true || place is not { } to) continue;
+                Take(errand);
                 var there = people.Where((agent) => There(errand, agent, to)).ToList();
                 if (there.Count == people.Count)
                 {
@@ -152,10 +156,17 @@ public static class Errands
                 foreach (var agent in people) if (!there.Contains(agent)) Send(world, errand, agent, to, people.IndexOf(agent), now);
                 continue;
             }
+            Take(errand);
             // (Called away before half of it was done, it was not done.)
             var left = place is { } at && people.Any((agent) => Math.Abs(agent.X - at.X) + Math.Abs(agent.Z - at.Z) > 9);
             if (left && now - met < errand.Minutes / 2) End(state, errand, view, doing, false);
             else if (left || now - met >= errand.Minutes) End(state, errand, view, doing, true);
+        }
+
+        void Take(StoryErrand errand)
+        {
+            taken.UnionWith(errand.Who);
+            if (Host(world, errand) is { } host) taken.Add(host.Id);
         }
     }
 

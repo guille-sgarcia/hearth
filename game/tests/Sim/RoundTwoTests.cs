@@ -226,4 +226,49 @@ public class RoundTwoTests
             }
         }
     }
+
+    [Fact]
+    public void WantedInTwoPlacesTheyGoToOneAndThenTheOther()
+    {
+        // (Classic lane 75: a lesson and a promise on the Green, each calling her back from the other every minute till dark.)
+        var world = SituationsTests.Set("late_lamp", out var me);
+        Assert.True(Director.Start(world, "late_lamp", me));
+        var going = Situations.Def("late_lamp")!.Answers.First((answer) => answer.Goes != null);
+        Assert.True(Director.Answer(world, Director.Waiting(world)!.Id, going.Id).Ok);
+        var state = Director.StateOf(world);
+        var first = state.Errands.Single();
+        StoryErrand At(string label, double x) => new()
+        {
+            Id = first.Id, Kind = first.Kind, Key = first.Key, Me = first.Me, Other = first.Other, Third = first.Third, What = first.What, Ref = first.Ref, Since = first.Since,
+            Who = new() { me }, At = "spot", X = x, Z = -4.2, Label = label, Act = "stay", Minutes = 10, From = Life.Now(world), Until = Life.Now(world) + 600,
+        };
+        state.Errands.Clear();
+        state.Errands.AddRange(new[] { At("To the one end", -14), At("To the other end", 24) });
+        var goer = world.Agents.Single((agent) => agent.Id == me);
+        goer.Role = "resident";
+        var met = new HashSet<string>();
+        SituationsTests.Until(world, 0.4, () =>
+        {
+            foreach (var errand in state.Errands) if (errand.Met != null) met.Add(errand.Label);
+            return state.Errands.Count == 0;
+        });
+        Assert.Equal(2, met.Count);
+    }
+
+    [Fact]
+    public void WhoeverRidesToWorkHasLeftTheConversation()
+    {
+        // (Own lane 53: the ring called him back at every step, and he rode on the spot all morning.)
+        var world = Casts.CreateLane(53);
+        world.Clock.Minute = 10 * 60;
+        var three = world.Agents.Where((agent) => Grown.Is(agent)).Take(3).ToList();
+        for (var i = 0; i < 3; i++) (three[i].X, three[i].Z, three[i].Story, three[i].Action, three[i].Channels) = (-12 + i * 1.2, -4.2 - i % 2, 0, null, null);
+        foreach (var agent in three) agent.Role = "resident";
+        SocialModel.FormGroup(world, three.Select((agent) => agent.Id).ToList(), "stand", "chat", three[0].Id, three[1].Id, 60);
+        var rider = three[2];
+        rider.Action = new SimAction { Type = "ride", Waypoints = new() { new Waypoint(60, -4.2) }, Aim = new CommuteAim { Place = "work", WorkplaceId = "reading-room" } };
+        for (var i = 0; i < 16; i++) SimLoop.Simulate(world, 0.5);
+        Assert.Null(SocialModel.GroupOf(world, rider.Id));
+        Assert.True(rider.X > 10, $"got as far as {rider.X:0.0}");
+    }
 }

@@ -14,7 +14,7 @@ The rule under all of it: **what a story says has happened has happened in the w
 
 ## What comes up
 
-`Director` runs on the life minute. It looks for a situation (`Situations`, 32 of them) whose facts hold for somebody now. The played household has a clock of its own, 1.8 to 4 days between one and the next; the rest of the lane has another. None comes twice in 24 days (11 when the played household has gone four days without). Nothing comes to somebody asleep, at work, on the ferry or at a wedding, to a house with a child two days old, or for two days after a death. Residents answer by their nature at once; the played household is asked, and has a day (less for a storm or a loud neighbour).
+`Director` runs on the life minute. It looks for a situation (`Situations`, 32 of them) whose facts hold for somebody now. The played household has a clock of its own, 1.8 to 4 days between one and the next; the rest of the lane has another. None comes twice in 24 days (11 when the played household has gone four days without, 7 after five and a half). Nothing comes to somebody asleep, at work, on the ferry or at a wedding, to a house with a child two days old, or for two days after a death. Residents answer by their nature at once; the played household is asked, and has a day (less for a storm or a loud neighbour).
 
 **Causes.** An open card knows the very thing it came of (`StoryAsk.Ref`: a memory, a promise's hour, a broken piece). `Situation.Still` asks after it every minute, when the answer comes, and results look at the world again on their day. A card whose cause has gone closes by itself with a line (`Past`, with an empty `Answer`), and an answer to it returns `Ok: false` with that line. Somebody who dies or leaves ends it with a line, too.
 

@@ -42,6 +42,8 @@ public static class Director
     const double OWN_GAP = 1.8, OWN_SPREAD = 2.2, OWN_LET_BE = 2.5;
     /// <summary>Days without anything for the played household after which it need not be so new, nor they so rested.</summary>
     const double DRY = 4, DRY_REST = 11, DRY_LET_BE = 1.2;
+    /// <summary>And after this many, anything that is so, if it was not so last week.</summary>
+    const double PARCHED = 5.5, PARCHED_REST = 7, PARCHED_LET_BE = 0.4;
     /// <summary>How long the player has.</summary>
     public const double WAITS = 1440;
 
@@ -182,8 +184,9 @@ public static class Director
         if (own && (player == null || world.Life!.Family!.People.Any((person) => person.Born is { } born && now - born * 1440 < 2.5 * 1440 && (person.Parents.Any((id) => Find(world, id)?.HouseholdId == player.HouseholdId))))) return false;
         var mine = state.Past.Where((row) => Find(world, row.Me) is { } who && LifeGoals.Played(world, who)).Select((row) => At(row.Day, row.At)).DefaultIfEmpty(-1e9).Max();
         var dry = own && now - Math.Max(mine, 0) > DRY * 1440;
-        var lately = state.Past.Where((row) => now - At(row.Day, row.At) < (dry ? DRY_REST : REST) * 1440).Select((row) => row.Kind).Concat(state.Open.Select((row) => row.Kind)).ToHashSet();
-        var busy = state.Past.Where((row) => now - At(row.Day, row.At) < (dry ? DRY_LET_BE : own ? OWN_LET_BE : LET_BE) * 1440).SelectMany((row) => new[] { row.Me, row.Other, row.Third })
+        var parched = own && now - Math.Max(mine, 0) > PARCHED * 1440;
+        var lately = state.Past.Where((row) => now - At(row.Day, row.At) < (parched ? PARCHED_REST : dry ? DRY_REST : REST) * 1440).Select((row) => row.Kind).Concat(state.Open.Select((row) => row.Kind)).ToHashSet();
+        var busy = state.Past.Where((row) => now - At(row.Day, row.At) < (parched ? PARCHED_LET_BE : dry ? DRY_LET_BE : own ? OWN_LET_BE : LET_BE) * 1440).SelectMany((row) => new[] { row.Me, row.Other, row.Third })
             .Concat(state.Open.SelectMany((row) => new[] { row.Me, row.Other, row.Third })).Concat(state.Errands.SelectMany((row) => row.Who.Append(row.Other))).Where((id) => id != null).ToHashSet();
         var had = state.Past.Where((row) => Find(world, row.Me) is { } who && LifeGoals.Played(world, who) == own).Select((row) => row.Kind).ToHashSet();
         var last = state.Past.LastOrDefault()?.Me;

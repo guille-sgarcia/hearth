@@ -584,6 +584,12 @@ public static partial class Actions
         {
             var agent = FindAgent(world, move.AgentId);
             if (agent == null || move.Hold || agent.Role == "player") continue;
+            // (Off to work or home, they have taken their leave: called back into the ring at every step, somebody rode on the spot all morning.)
+            if (agent.Action?.Type == "ride" || agent.Action?.Next?.Type is "board" or "arrive" or "shift")
+            {
+                SocialModel.DropMember(world, agent.Id);
+                continue;
+            }
             if (agent.Action?.Type == "use" || agent.Action?.Type == "shift") continue;
             if (agent.Action?.Type == "go" && agent.Action.Next!.Type == "use") continue;
             var partner = FindAgent(world, move.PartnerId);

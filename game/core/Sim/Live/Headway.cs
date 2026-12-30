@@ -106,19 +106,32 @@ public static class Headway
         }
     }
 
-    /// <summary>One step on to the next turn of the way, where that is near and there is room to stand. Never through a wall, nor through anybody.</summary>
+    /// <summary>On along their way to the first place there is room to stand, a couple of steps at the most. Never through a wall, nor into anybody.</summary>
     static bool SlipBy(World world, Agent agent, Action walk)
     {
         var story = agent.Story ?? 0;
-        var next = walk.Waypoints!.FirstOrDefault((point) => JsMath.Hypot(point.X - agent.X, point.Z - agent.Z) > 0.1);
-        if (next == null || (next.Story ?? 0) != story || JsMath.Hypot(next.X - agent.X, next.Z - agent.Z) > 1.6) return false;
-        if (Grid.BodyBlocked(next.X, next.Z, 0.05, story) || Sight.Blocked(agent.X, agent.Z, next.X, next.Z, story)) return false;
-        if (world.Agents.Any((other) => other != agent && Bodies.BodiesOverlap(agent, other, next.X, next.Z))) return false;
-        // (Only where it is the gap that is too narrow for them: held up by anything else, they are not moved.)
-        if (Actions.SegmentClear(agent.X, agent.Z, next.X, next.Z, story, Grid.BODY_RADIUS)) return false;
-        Note(world, agent, KeyOf(walk.Next!) ?? "a walk", $"squeezed past {JsMath.Hypot(next.X - agent.X, next.Z - agent.Z):0.0} m");
-        (agent.X, agent.Z) = (next.X, next.Z);
-        return true;
+        var (x, z, gone, tight) = (agent.X, agent.Z, 0.0, false);
+        foreach (var point in walk.Waypoints!)
+        {
+            if ((point.Story ?? story) != story) return false;
+            var leg = JsMath.Hypot(point.X - x, point.Z - z);
+            for (var step = 0.2; step <= leg + 0.19; step += 0.2)
+            {
+                var part = leg < 1e-6 ? 1 : Math.Min(1, step / leg);
+                var (px, pz) = (x + (point.X - x) * part, z + (point.Z - z) * part);
+                if (gone + leg * part > 2.2) return false;
+                // (Only where it is the gap that is too narrow for them: held up by anything else, they are not moved.)
+                if (Grid.BodyBlocked(px, pz, Grid.BODY_RADIUS, story)) { tight = true; continue; }
+                if (!tight || gone + leg * part < 0.35) continue;
+                if (Layout.InsideClosedHouse(px, pz)?.Id != Layout.InsideClosedHouse(agent.X, agent.Z)?.Id || Sight.Blocked(agent.X, agent.Z, px, pz, story)) return false;
+                if (world.Agents.Any((other) => other != agent && Bodies.BodiesOverlap(agent, other, px, pz))) continue;
+                Note(world, agent, KeyOf(walk.Next!) ?? "a walk", $"squeezed past {gone + leg * part:0.0} m");
+                (agent.X, agent.Z) = (px, pz);
+                return true;
+            }
+            (x, z, gone) = (point.X, point.Z, gone + leg);
+        }
+        return false;
     }
 
     static void Note(World world, Agent agent, string key, string why)
@@ -144,7 +157,14 @@ public static class Headway
                 if (mine.Story != (agent.Story ?? 0) || JsMath.Hypot(mine.X - agent.X, mine.Z - agent.Z) > AWAY) (mine.X, mine.Z, mine.Story, mine.Pressed) = (agent.X, agent.Z, agent.Story ?? 0, 0);
                 else mine.Pressed += 1;
                 // (They walk as fast as they are seen to, whatever the pace of the day: a while longer before it is a fault.)
-                if (mine.Pressed >= PATIENCE * 2) { mine.Pressed = 0; SlipBy(world, agent, walk); }
+                if (mine.Pressed == PATIENCE * 2) SlipBy(world, agent, walk);
+                else if (mine.Pressed >= PATIENCE * 3)
+                {
+                    life.Walk = null;
+                    Note(world, agent, KeyOf(walk.Next!) ?? "a walk", "no way through, and told so");
+                    Actions.LetGo(world, agent, walk);
+                    Actions.Notify(world, $"{Life.First(agent)} cannot get through there");
+                }
                 continue;
             }
             if (walk?.Type != "go")

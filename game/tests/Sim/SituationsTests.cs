@@ -412,7 +412,7 @@ public class SituationsTests
         foreach (var kind in past.GroupBy((row) => row.Kind))
         {
             var at = kind.Select((row) => row.At!.Value).OrderBy((one) => one).ToList();
-            Assert.All(at.Zip(at.Skip(1)), (pair) => Assert.True(pair.Second - pair.First >= 11 * 1440, $"{kind.Key} twice in {(pair.Second - pair.First) / 1440:0.0} days"));
+            Assert.All(at.Zip(at.Skip(1)), (pair) => Assert.True(pair.Second - pair.First >= 7 * 1440, $"{kind.Key} twice in {(pair.Second - pair.First) / 1440:0.0} days"));
         }
         Assert.True(met >= missed * 2, $"{met} done, {missed} not");
     }
