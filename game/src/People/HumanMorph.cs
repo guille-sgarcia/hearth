@@ -118,6 +118,7 @@ public static class HumanMorph
             AddTarget(asset, t, w, positions, joints);
         }
         Individual.Uneven(look, asset, positions, joints);
+        if (Style.Sculpt) FaceSculpt.Shape(look, positions, (float)weights.GetValueOrDefault("race-male"));
         bool fem = look.Feminine;
         var faceMask = SmoothFace(asset, positions, joints, fem ? FaceSmooth.Feminine : 1);
         float sole = float.PositiveInfinity, crown = float.NegativeInfinity;
@@ -529,6 +530,11 @@ public static class HumanMorph
     public static float[] MoveDeltas(HumanMove move, HumanAsset asset, Dictionary<string, double>? weights)
     {
         var out_ = new float[asset.Positions.Length];
+        if (Style.Sculpt && move == HumanMove.Smile)
+        {
+            FaceSculpt.Smile(out_);
+            return out_;
+        }
         foreach (var (name, k) in Style.Step > 0 && move == HumanMove.Smile ? DrawnSmile : MoveUnits[(int)move]) AddTarget(asset, asset.TargetByName[name], k, out_);
         double W(string name) => weights is not null && weights.TryGetValue(name, out var w) ? w : 0;
         double opened = move == HumanMove.Blink ? W("eye-height2-incr") : 0;

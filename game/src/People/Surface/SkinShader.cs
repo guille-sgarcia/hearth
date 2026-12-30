@@ -21,6 +21,7 @@ uniform float regions = 1.0;
 uniform float sheen = 1.0;
 // How far from life it is drawn (Style): 0 as skin is, 1 strongly.
 uniform float drawn = 0.0;
+uniform bool sculpt = false;
 // 0 a young adult's skin, 1 an old person's.
 uniform float age = 0.0;
 // How grey the brows have gone, with the hair.
@@ -78,6 +79,7 @@ void fragment() {
 	// Blood and pigment, in patches from the size of a hand down to a freckle: what holds more blood is redder, not only darker.
 	float broad = hearth_noise(rest * 23.0) * 0.6 + hearth_noise(rest * 61.0) * 0.4;
 	float patch_ = (broad - 0.5) * 0.7 + (pores.a - 0.5) * 0.9;
+	if (sculpt) patch_ *= 0.16;
 	c *= vec3(1.0) + patch_ * mix(vec3(0.07, 0.21, 0.22), vec3(0.20, 0.24, 0.26), depth) * (1.0 - lip) * (1.0 - 0.7 * drawn);
 	c *= mix(1.0, pores.b, 0.2 * (1.0 - drawn));
 
@@ -183,13 +185,19 @@ void fragment() {
 	}
 
 	// ---- folds, lines and the shape of what is under the skin (SkinRelief)
-" + SkinRelief.Fragment + @"	ALBEDO = c;
+" + SkinRelief.Fragment + @"
+	if (sculpt) {
+		pore_deep *= 0.24;
+		c *= mix(vec3(1.0), vec3(0.95, 0.78, 0.81), smoothstep(0.1, 1.0, lip));
+	}
+	ALBEDO = c;
 	broad_n = NORMAL;
 	NORMAL = hearth_bend(NORMAL, tilt * pore_deep * (1.0 - hair * 0.7), along_x, along_y, rx, ry);
 	thin = ink.w;
 	furry = hair;
 	ROUGHNESS = clamp(mix(roughness_base - 0.06 + region * regions + (1.0 - pores.b) * 0.1 + 0.06 * age, 0.41, lip * 0.8) + hair * 0.12, 0.2, 1.0);
 	SPECULAR = specular_amount * mix(1.0, 0.75, hair);
+	if (sculpt) SPECULAR *= 0.58;
 	// (What faces the ground sees little of the sky: without this a face in the shade has no form at all.)
 	AO = mix(1.0, pores.b, 0.3) * mix(0.42, 1.0, smoothstep(-1.0, 0.45, dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
 	AO_LIGHT_AFFECT = 0.2;

@@ -108,6 +108,7 @@ public static class Materials
         m.SetShaderParameter("regions", p.Regions);
         m.SetShaderParameter("sheen", p.Sheen);
         m.SetShaderParameter("drawn", Style.Of(0, 0.5f, 1));
+        m.SetShaderParameter("sculpt", Style.Sculpt);
     }
 
     /// <summary>The cloth's palette: top, bottom, accent (<see cref="LookPalette.Cloth(string, string, string)"/>).</summary>

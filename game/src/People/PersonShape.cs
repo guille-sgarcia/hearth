@@ -287,6 +287,9 @@ public static class PersonShape
         var head = m.Joint("head"); var eyeL = m.Joint("eyeL"); var eyeR = m.Joint("eyeR"); var top = m.Joint("eyeTopL");
         float r = (top - eyeL).Length();
         float H = HouseHead * Proportion.Head(feminine) * grown, E = (feminine ? HouseFeminineEyes : HouseEyes) * eyed;
+        // Grow into the socket, not out of the face. Move the rim, globe and
+        // rotation pivot together; taper the displacement off across the orbit.
+        float seat = Style.Sculpt ? (E - 1) * r * 0.82f : 0;
         // (A child's head is already large beside its body: drawn, it grows by less.)
         H *= 1 + (1.03f / Style.Head - 1) * Math.Clamp((eyed - 1) / 0.14f, 0, 1) * (Style.Step == 0 ? 0 : 1);
         Vector3[] eyes = [eyeL, eyeR];
@@ -302,6 +305,7 @@ public static class PersonShape
                 if (w <= 0) continue;
                 float kk = 1 + (E - 1) * w;
                 x = c.X + (x - c.X) * kk; y = c.Y + (y - c.Y) * kk; z = c.Z + (z - c.Z) * kk;
+                z -= seat * w;
                 g *= kk;
             }
             float k = 1 + (H - 1) * asset.BoneWeight(v, Bone.Head);
@@ -314,7 +318,7 @@ public static class PersonShape
             if (name.StartsWith("eye"))
             {
                 var c = name.EndsWith('L') ? eyeL : eyeR;
-                Jt[i] = c.X + (Jt[i] - c.X) * E; Jt[i + 1] = c.Y + (Jt[i + 1] - c.Y) * E; Jt[i + 2] = c.Z + (Jt[i + 2] - c.Z) * E;
+                Jt[i] = c.X + (Jt[i] - c.X) * E; Jt[i + 1] = c.Y + (Jt[i + 1] - c.Y) * E; Jt[i + 2] = c.Z + (Jt[i + 2] - c.Z) * E - seat;
             }
             Jt[i] = head.X + (Jt[i] - head.X) * H; Jt[i + 1] = head.Y + (Jt[i + 1] - head.Y) * H; Jt[i + 2] = head.Z + (Jt[i + 2] - head.Z) * H;
         }

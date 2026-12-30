@@ -13,6 +13,9 @@ namespace Hearth.People;
 public static class Style
 {
     static int? _step;
+    /// <summary>Opt-in art experiment. Like Step, fixed before cutting the first figure; never serialized.</summary>
+    public static bool Sculpt { get; internal set; } = typeof(Style).Assembly.GetName().Name == "Hearth"
+        && Array.Exists(Godot.OS.GetCmdlineUserArgs(), arg => arg == "--faces=sculpt");
 
     /// <summary>0, 1 or 2.</summary>
     public static int Step
@@ -28,9 +31,10 @@ public static class Style
     /// <summary>The head beside life's: a little larger, so a face reads from across a room.</summary>
     public static float Head => Of(1f, 1.145f, 1.26f);
     /// <summary>The eyes' openings beside life's.</summary>
-    public static float Eyes(bool feminine) => feminine ? Of(1f, 1.36f, 1.6f) : Of(1f, 1.28f, 1.52f);
+    public static float Eyes(bool feminine) => Sculpt ? Of(1f, feminine ? 1.16f : 1.12f, 1.25f)
+        : feminine ? Of(1f, 1.36f, 1.6f) : Of(1f, 1.28f, 1.52f);
     /// <summary>The coloured ring beside life's 11.8 mm.</summary>
-    public static float Iris => Of(1f, 1.36f, 1.66f);
+    public static float Iris => Sculpt ? Of(1.14f, 1.53f, 1.78f) : Of(1f, 1.36f, 1.66f);
 
     /// <summary>What each step adds to a face and a body, as targets: (mild, strong), on top of the slight house face.</summary>
     static readonly (string Target, double Mild, double Strong)[] Both =
@@ -58,6 +62,7 @@ public static class Style
 
     /// <summary>A small child's features, at full childhood: little of a nose or a chin, round cheeks, a high round brow.</summary>
     public static (string Target, double Much)[] Childlike => Step == 0 ? [] :
+        Sculpt ? [("neck-circ-decr", 0.4), ("ear-scale-decr", 0.2)] :
     [
         ("nose-scale-horiz-decr", 0.2), ("nose-scale-depth-decr", 0.2), ("nose-point-up", 0.25), ("nose-hump-decr", 0.3),
         ("chin-height-decr", 0.45), ("chin-prominent-decr", 0.35), ("chin-width-decr", 0.45), ("chin-bones-decr", 0.6), ("cheek-volume-incr", 0.55), ("cheek-bones-decr", 0.5), ("head-round", 0.5),
@@ -68,6 +73,15 @@ public static class Style
     public static System.Collections.Generic.IEnumerable<(string Target, double Much)> Targets(double male)
     {
         if (Step == 0) yield break;
+        if (Sculpt)
+        {
+            yield return ("shoulder-dist-decr", Of(0, 0.1, 0.2) * (1 - male));
+            yield return ("upperarm-shoulder-muscle-decr", 0.45 * male);
+            yield return ("eye-bag-decr", 0.45);
+            yield return ("eyebrows-trans-backward", 0.42 * male);
+            yield return ("eye-corner2-up", 0.22 * (1 - male));
+            yield break;
+        }
         foreach (var (t, mild, strong) in Both) yield return (t, Of(0, mild, strong));
         foreach (var (t, mild, strong) in Feminine) yield return (t, Of(0, mild, strong) * (1 - male));
         foreach (var (t, mild, strong) in Masculine) yield return (t, Of(0, mild, strong) * male);

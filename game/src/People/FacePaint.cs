@@ -379,6 +379,15 @@ public static class FacePaint
         f.BrowInner = new Vector2(ex - (fem ? 0.0185f : 0.0198f), fem ? lidTop + 0.0123f : ey + 0.0128f);
         f.BrowPeak = new Vector2(ex + (fem ? 0.008f : 0.002f), (fem ? lidTop + 0.0178f : ey + 0.0155f) + arch * 0.7f);
         f.BrowTail = new Vector2(tailX, (fem ? lidTop + 0.0122f : ey + 0.0132f) + arch * 0.3f);
+        if (Style.Sculpt)
+        {
+            float height = ey + (fem ? 0.019f : 0.016f) + 0.009f * (float)((look.Slider("browHeight") ?? 0.5) - 0.5);
+            float span = f.A * 1.38f;
+            f.BrowRadius *= (fem ? 0.64f : 0.74f) * (1 - 0.2f * (float)Growth.Youth(look));
+            f.BrowInner = new Vector2(ex - span * 0.88f, height);
+            f.BrowPeak = new Vector2(ex + span * 0.46f, height + (fem ? 0.007f : 0.004f) + arch);
+            f.BrowTail = new Vector2(ex + span, height - 0.002f);
+        }
         return f;
     }
 
@@ -449,7 +458,7 @@ public static class FacePaint
         Spot(0, noseY + 0.006f, 0.013f, 0.014f, Mult(1.05f, 0.88f, 0.87f, 0.6f * blood));
         Spot(0, mouthY - 0.028f, 0.017f, 0.012f, Mult(1.04f, 0.93f, 0.92f, 0.5f * blood));
         Spot(0, (noseY + mouthY) / 2, 0.012f, 0.008f, Mult(1.03f, 0.95f, 0.94f, 0.4f * blood));
-        if (!fem && grown == "none")
+        if (!fem && grown == "none" && (!Style.Sculpt || Growth.Youth(look) == 0))
         {
             // Shaved, the roots still show through as a cool shadow; dark hair's the most.
             var root = Hex.Linear(look.HairColor);
@@ -465,16 +474,17 @@ public static class FacePaint
         {
             Spot(s * (eyeX - a * 1.05f), openY + 0.0025f, 0.006f, 0.008f, Mult(0.80f, 0.70f, 0.68f, 0.38f * ring));
             Spot(s * (eyeX + 0.001f), openY + 0.0095f, 0.017f, 0.0055f, Mult(0.84f, 0.75f, 0.73f, 0.35f * ring), s * -0.08f);
+            if (Style.Sculpt) continue;
             Spot(s * 0.0142f, noseY + 0.0005f, 0.0035f, 0.007f, Mult(0.84f, 0.72f, 0.69f, 0.4f), s * 0.35f);
             Spot(s * 0.0068f, noseY - 0.0045f, 0.0045f, 0.0026f, Mult(0.72f, 0.56f, 0.52f, 0.5f), s * 0.25f);
         }
-        Spot(0, face.LipLow - 0.0015f, 0.013f, 0.005f, Mult(0.87f, 0.78f, 0.76f, 0.35f));
+        if (!Style.Sculpt) Spot(0, face.LipLow - 0.0015f, 0.013f, 0.005f, Mult(0.87f, 0.78f, 0.76f, 0.35f));
 
         // The forehead has more yellow in it than the middle of the face; the skin round the eyes is thin and shows violet.
         Spot(0, eyeY + 0.045f, 0.05f, 0.028f, Mult(1.01f, 1.0f, 0.94f, 0.5f));
         foreach (float s in new[] { 1f, -1f }) Spot(s * (eyeX - 0.003f), openY - 0.0125f, 0.0135f, 0.005f, dark ? Mult(0.88f, 0.84f, 0.88f, 0.42f) : Mult(0.91f, 0.87f, 0.94f, 0.42f), s * 0.15f);
         // Wings of the nose, where fine vessels show.
-        foreach (float s in new[] { 1f, -1f }) Spot(s * 0.0135f, noseY + 0.002f, 0.0055f, 0.006f, Mult(1.05f, 0.86f, 0.86f, 0.5f));
+        if (!Style.Sculpt) foreach (float s in new[] { 1f, -1f }) Spot(s * 0.0135f, noseY + 0.002f, 0.0055f, 0.006f, Mult(1.05f, 0.86f, 0.86f, 0.5f));
         // ---- Where the skin is oily: the forehead's middle, the nose, the chin; and where it is dry: the cheeks.
         cv.Gloss(0, eyeY + 0.036f, 0.03f, 0.02f, 0.45f);
         cv.Gloss(0, noseY + 0.012f, 0.0085f, 0.02f, 0.75f);
@@ -680,7 +690,10 @@ public static class FacePaint
                 for (int i = 0; i <= 24; i++) { float t = i / 24f; var p = Point(t); shape.Add(new Vector2(s * p.X, p.Y + Thick(t) / 2)); }
                 for (int i = 24; i >= 0; i--) { float t = i / 24f; var p = Point(t); shape.Add(new Vector2(s * p.X, p.Y - Thick(t) / 2)); }
                 // Under the hairs, the shade they throw on the skin: lighter at the inner end, where they are sparse.
-                strip.Fill(shape, strip.Across(new Vector2(s * inner.X, 0), new Vector2(s * tail.X, 0), (0, Cover(Style.Of(0.16f, 0.4f, 0.75f))), (0.3f, Cover(Style.Of(0.52f, 0.78f, 0.92f))), (1, Cover(Style.Of(0.46f, 0.7f, 0.9f)))), softOf(strip, fem ? 4 : 5.5f));
+                var shade = Style.Sculpt
+                    ? strip.Across(new Vector2(s * inner.X, 0), new Vector2(s * tail.X, 0), (0, Cover(0.06f)), (0.45f, Cover(0.48f)), (1, Cover(0.18f)))
+                    : strip.Across(new Vector2(s * inner.X, 0), new Vector2(s * tail.X, 0), (0, Cover(Style.Of(0.16f, 0.4f, 0.75f))), (0.3f, Cover(Style.Of(0.52f, 0.78f, 0.92f))), (1, Cover(Style.Of(0.46f, 0.7f, 0.9f))));
+                strip.Fill(shape, shade, softOf(strip, fem ? 4 : 5.5f));
                 int hairs = (int)MathF.Round((fem ? 230 : 290) * MathF.Sqrt(fullness));
                 for (int i = 0; i < hairs; i++)
                 {

@@ -203,8 +203,16 @@ public static class HumanLook
         for (int m = 0; m < 3; m++)
             for (int w = 0; w < 3; w++)
                 for (int c = 0; c < 2; c++) Put($"breast-{Lvl[m]}muscle-{Lvl[w]}weight-{cn[c]}cup", female * mu[m] * we[w] * cu[c]);
-        foreach (var (k, v) in HouseFaceFeminine) Put(k, female * v);
-        foreach (var (k, v) in HouseFaceMasculine) Put(k, male * v);
+        if (Style.Sculpt)
+        {
+            Put("head-scale-depth-decr", 0.35 * female + 0.7 * male);
+            Put("eye-trans-in", 0.25 * male);
+        }
+        else
+        {
+            foreach (var (k, v) in HouseFaceFeminine) Put(k, female * v);
+            foreach (var (k, v) in HouseFaceMasculine) Put(k, male * v);
+        }
         foreach (var (k, v) in HouseBodyFeminine) Put(k, female * v);
         foreach (var (k, v) in HouseBodyMasculine) Put(k, male * v);
         foreach (var (k, v) in Style.Targets(male)) Put(k, v);
