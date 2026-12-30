@@ -20,7 +20,11 @@ public static class Station
         Tools = Pieces.Where(p => !p.Shell).Select(p => new WorkTool(p.Bounds.X, p.Bounds.Z, p.Bounds.Sx, p.Bounds.Sz)).ToList()
     };
 
-    public static IReadOnlyList<Waypoint> Cells(World world) => Points("Cell bench");
+    public static IReadOnlyList<Waypoint> Cells(World world) => Places(world, "Cell bench");
+    public static IReadOnlyList<Waypoint> Benches(World world) => Places(world, "Bench");
+    public static IReadOnlyList<Waypoint> InterviewChairs(World world) => Places(world, "Visitor seat", "Officer seat");
+    static IReadOnlyList<Waypoint> Places(World world, params string[] names) =>
+        Careers.On(world) ? names.SelectMany(Points).ToArray() : System.Array.Empty<Waypoint>();
     public static Waypoint Bench(World world) => Points("Bench")[0];
     public static Waypoint Interview(World world) => Points("Visitor seat")[0];
     public static Waypoint Lab(World world) => Points("Lab")[0];
