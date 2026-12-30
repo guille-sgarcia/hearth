@@ -57,6 +57,8 @@ public static class LifeSave
         life.Lunch = Finite(life.Lunch, 0);
         // Live mode (all optional).
         if (life.Autonomy != null && life.Autonomy is not ("low" or "off")) life.Autonomy = null;
+        if (life.IdleSince is double idle && (!double.IsFinite(idle) || idle < 0)) life.IdleSince = null;
+        if (agent.Role != "player" || life.Autonomy == "off") { life.SelfDirected = null; life.IdleSince = null; }
         if (life.Carry != null && (life.Carry is not ("groceries" or "baby") || life.CarryUntil is not double until || !double.IsFinite(until))) { life.Carry = null; life.CarryUntil = null; }
         if (life.Carry == null) life.CarryUntil = null;
         if (life.Talked is double talked && (!double.IsFinite(talked) || talked <= 0)) life.Talked = null;

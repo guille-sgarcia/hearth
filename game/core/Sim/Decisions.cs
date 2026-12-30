@@ -206,13 +206,15 @@ public static class Decisions
 
     public static Intent ChooseIntent(World world, Agent agent)
     {
-        if (agent.Role == "player") return Intent.Wander();
+        var played = agent.Role == "player";
+        if (played && (world.LifeOff || !Autonomy.Acts(agent))) return Intent.Wander();
         if (Upbringing.InClass(world, agent) is { } lesson) return lesson;
         var plan = Calendar.DayPlanOf(world.Clock.Day, world.Clock.Minute);
         var weather = Weathers.WeatherOf(world);
         var night = Time.IsNight(world.Clock.Minute);
         var workHours = !plan.Weekend && Time.IsDayWork(world.Clock.Minute);
-        var full = Needs.NeedSetOf(agent) == "wellbeing";
+        // The compact HUD hides social, purpose and comfort; they still decay.
+        var full = played || Needs.NeedSetOf(agent) == "wellbeing";
         var emotion = Needs.ReadEmotion(agent);
         agent.Emotion = emotion;
         var motives = Needs.MotiveLevelsOf(agent);
@@ -251,11 +253,24 @@ public static class Decisions
         void Consider(double score, Intent intent)
         {
             if (!Upbringing.Allows(world, agent, intent) || Headway.Avoids(world, agent, intent)) return;
+            if (played)
+            {
+                if (!Autonomy.Allows(world, agent, intent)) return;
+                var level = intent.Type switch
+                {
+                    "eat" => motives.Hunger, "sleep" => motives.Energy, "wash" => motives.Hygiene,
+                    "fun" => motives.Fun, "comfort" => motives.Comfort,
+                    "social" or "seek" => agent.Needs.Social, "work" => agent.Needs.Purpose,
+                    _ => 100
+                };
+                if (level < 30) score += 145;
+            }
             var stop = MorningStop(intent);
             var next = !string.IsNullOrEmpty(stop) ? score - RepeatedMorning(world, agent, intent.Type, stop) : score;
             options.Add(new ScoredIntent(Adjust(next, intent), intent));
         }
 
+        Autonomy.OfferWork(world, agent, Consider);
         Consider(9, Intent.Wander());
 
         foreach (var obj in Usable(world, agent, FOOD))

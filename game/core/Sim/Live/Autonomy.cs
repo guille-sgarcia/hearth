@@ -11,7 +11,7 @@ public readonly record struct WhyPart(string Label, double Points);
 /// How much a person does on their own (Live mode), when something urgent breaks into what they are
 /// doing, and why they chose what they chose. Per person, saved in <see cref="AgentLife.Autonomy"/>:
 /// "full" (the default), "low" (only pressing needs) or "off" (nothing self-started: they answer when
-/// spoken to and keep to the job's hours, but choose nothing else). All local scoring; no calls out.
+/// spoken to, but choose nothing else). All local scoring; no calls out.
 /// </summary>
 public static class Autonomy
 {
@@ -31,6 +31,7 @@ public static class Autonomy
         if (Array.IndexOf(LEVELS, level) < 0) return false;
         Life.Ensure(world);
         if (agent.Life == null) return false;
+        if (level != LevelOf(agent)) Ordered(world, agent);
         agent.Life.Autonomy = level == "full" ? null : level;
         if (level == "off") agent.Life.Why = "";
         return true;
@@ -40,6 +41,56 @@ public static class Autonomy
     public static string Next(string level) => level switch { "full" => "low", "low" => "off", _ => "full" };
 
     // ---- the decision gate (SimLoop.MaybeDecide)
+
+    public const double GRACE = 3;
+
+    public static bool PlayingSelf(Agent agent) => agent.Role == "player" && agent.Life?.SelfDirected == true;
+
+    // Only discard an automatic chain. A second click after this one still appends to the player's list.
+    internal static void Ordered(World world, Agent agent)
+    {
+        if (agent.Role != "player" || agent.Life is not { } life) return;
+        life.IdleSince = null;
+        if (!PlayingSelf(agent)) return;
+        life.SelfDirected = null;
+        life.Why = life.WhyWhat = "";
+        SocialModel.DropMember(world, agent.Id);
+        Actions.CancelAction(world, agent);
+    }
+
+    internal static bool Ready(World world, Agent agent)
+    {
+        if (world.LifeOff || agent.Life is not { } life || !Acts(agent)) return false;
+        if (world.Control is { } input && Math.Abs(input.WishX) + Math.Abs(input.WishZ) > 0.2)
+        {
+            Ordered(world, agent);
+            return false;
+        }
+        if (agent.Action != null || agent.Queue is { Count: > 0 } || SocialModel.GroupOf(world, agent.Id) != null)
+        {
+            life.IdleSince = null;
+            return false;
+        }
+        life.SelfDirected = null;
+        var now = Life.Now(world);
+        if (life.IdleSince == null || life.IdleSince > now) life.IdleSince = now;
+        return now - life.IdleSince >= GRACE;
+    }
+
+    // Played shifts are paid by Shift.AccrueShift, not by a resident's commute/arrival record.
+    internal static void OfferWork(World world, Agent agent, Action<double, Intent> consider)
+    {
+        if (agent.Role != "player" || !Grown.Is(agent) || agent.Life?.OffDay == world.Clock.Day ||
+            Jobs.LettingShiftRun(world, agent.Id) || Careers.JobNow(world, agent.Id) is not { } job ||
+            !Town.WorkDay(job.CareerId, world.Clock.Day) || !Shift.CareerWindowOpen(world.Clock.Minute, job.CareerId)) return;
+        consider(155, new Intent { Type = "job", WorkplaceId = job.WorkplaceId });
+    }
+
+    internal static bool NeedsBreak(Agent agent)
+    {
+        var m = Needs.MotiveLevelsOf(agent);
+        return m.Energy < 26 || m.Fun < 18 || m.Hygiene < 18;
+    }
 
     /// <summary>May this resident think about what to do next now?</summary>
     public static bool MayThink(World world, Agent agent) => world.LifeOff || Acts(agent);
