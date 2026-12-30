@@ -133,6 +133,23 @@ public sealed class MotionScript
             return At(Everyone().Find(a => Array.Exists(a.Moves, m => m.Clip == loop)) ?? throw new ArgumentException($"no act with {loop}"), loop, 1.8f + ActClips.For(over).Seconds, over);
         }
         if (name.StartsWith("do ")) return At(Everyone().Find(a => Array.Exists(a.Moves, m => m.Clip == name[3..])) ?? throw new ArgumentException($"no act with {name[3..]}"), name[3..], 5);
+        // ("little toddle": how a small child moves; walking at their pace where it is a way of getting about.)
+        if (name.StartsWith("little "))
+        {
+            var what = Enum.Parse<Doing>(name[7..], true); float pace = what == Doing.Toddle ? 0.55f : what == Doing.Crawl ? 0.35f : 0;
+            return new MotionScript
+            {
+                Name = name, Seconds = 4.4f, From = pace > 0 ? 1.6f : 0.5f, To = 4.2f, Seat = null,
+                Drive = (p, t) =>
+                {
+                    if (t <= 0) { p.Little = new Little(); p.SetPose(PoseKind.Idle, 0); }
+                    p.SeatHeight = Little.FloorSeat;
+                    if (t >= 0.5f || pace > 0) p.Little!.Do(what);
+                    if (p.Kind is not PoseKind.Walk || p.Little!.Under == PoseKind.Sit) p.SetPose(p.Little!.Under, what == Doing.Tumble ? 0.22f : 0.4f);
+                    p.MoveTo(0, pace * t, 0);
+                },
+            };
+        }
         if (!name.StartsWith("shot ")) throw new ArgumentException($"no motion {name}");
         bool seated = name.EndsWith(", seated");
         return Gesture(name, ActClips.For(name[5..^(seated ? 8 : 0)]), seated ? PoseKind.Sit : PoseKind.Talk, seated ? 0.46f : null);

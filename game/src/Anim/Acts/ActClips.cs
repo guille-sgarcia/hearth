@@ -371,6 +371,23 @@ public static partial class ActClips
         .Keys(Rig.FootL, Ch.PY, (0, 0.018f), (0.5f, 0)).Keys(Rig.FootR, Ch.PY, (0, 0.018f), (0.5f, 0))
         .Set(Rig.Spine, Ch.RX, -0.04f).Keys(Rig.ArmL, Ch.RX, (0.1f, -0.06f), (0.6f, 0.05f)).Keys(Rig.ArmR, Ch.RX, (0.1f, 0.05f), (0.6f, -0.06f)).Keys(Rig.Head, Ch.RZ, (0, 0.04f), (0.5f, -0.02f));
 
+    // A child with nothing on is never still: from foot to foot along a line only they can see, and off the runway.
+    static Clip Hopscotch() => Loop("hopscotch", 1.5f)
+        .Keys(Rig.Hips, Ch.PX, (0, 0.05f), (0.5f, -0.05f)).Keys(Rig.Hips, Ch.PY, (0, 0.02f), (0.25f, -0.045f), (0.5f, 0.02f), (0.75f, -0.045f))
+        .Keys(Rig.FootR, Ch.PY, (0, 0.20f), (0.2f, 0), (0.3f, 0), (0.8f, 0)).Keys(Rig.FootL, Ch.PY, (0.3f, 0), (0.5f, 0.20f), (0.7f, 0), (0.8f, 0))
+        .Keys(Rig.FootR, Ch.PZ, (0, -0.06f), (0.2f, 0), (0.8f, 0)).Keys(Rig.FootL, Ch.PZ, (0.3f, 0), (0.5f, -0.06f), (0.7f, 0))
+        .Keys(Rig.FootR, Ch.RX, (0, 0.5f), (0.2f, 0), (0.8f, 0)).Keys(Rig.FootL, Ch.RX, (0.3f, 0), (0.5f, 0.5f), (0.7f, 0))
+        .Keys(Rig.Spine, Ch.RZ, (0, -0.10f), (0.5f, 0.10f)).Keys(Rig.Head, Ch.RZ, (0, 0.10f), (0.5f, -0.10f)).Keys(Rig.Head, Ch.RX, (0, -0.04f), (0.25f, 0.08f), (0.5f, -0.04f), (0.75f, 0.08f))
+        .Hand(L, Space.Chest, S(0, 0.30f, -0.08f, 0.10f, Loose), S(0.5f, 0.24f, -0.20f, 0.16f, Loose))
+        .Hand(R, Space.Chest, S(0, 0.24f, -0.20f, 0.16f, Loose), S(0.5f, 0.30f, -0.08f, 0.10f, Loose));
+
+    static readonly Hold Wing = new(V(0.97f, 0.05f, -0.2f), V(0, -1, 0), V(0.1f, -0.7f, -0.7f), Fist.Flat);
+    static Clip Plane() => Loop("aeroplane", 3.6f)
+        .Keys(Rig.Hips, Ch.PX, (0, 0.05f), (0.5f, -0.05f)).Keys(Rig.Hips, Ch.PY, (0, -0.05f), (0.25f, -0.01f), (0.5f, -0.05f), (0.75f, -0.01f)).Keys(Rig.Hips, Ch.RY, (0.1f, 0.3f), (0.6f, -0.3f))
+        .Keys(Rig.Spine, Ch.RZ, (0, 0.24f), (0.5f, -0.24f)).Set(Rig.Spine, Ch.RX, 0.18f).Set(Rig.Head, Ch.RX, -0.16f).Keys(Rig.Head, Ch.RZ, (0, -0.1f), (0.5f, 0.1f)).Keys(Rig.Head, Ch.RY, (0.1f, 0.2f), (0.6f, -0.2f))
+        .Hand(L, Space.Chest, S(0, 0.43f, -0.02f, -0.02f, Wing), S(0.5f, 0.43f, 0.05f, 0.0f, Wing))
+        .Hand(R, Space.Chest, S(0, 0.43f, 0.05f, 0.0f, Wing), S(0.5f, 0.43f, -0.02f, -0.02f, Wing));
+
     static Clip Fidget() => Loop("fidget", 2.6f)
         .Hand(L, Space.Chest, S(0, -0.12f, -0.26f, 0.21f, Hold.Across), S(0.5f, -0.12f, -0.255f, 0.215f, Hold.Across))
         .Hand(R, Space.Other, S(0, 0.03f, 0.035f, 0.035f, Along), S(0.25f, 0.0f, 0.045f, 0.03f, Along), S(0.5f, 0.045f, 0.03f, 0.035f, Along), S(0.75f, 0.01f, 0.045f, 0.03f, Along))
