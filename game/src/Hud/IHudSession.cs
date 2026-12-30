@@ -68,6 +68,7 @@ public abstract record HudCommand(string Kind)
     public sealed record Dress(string AgentId, string Occasion) : HudCommand("dress");
     public sealed record Duty(DutyOrder Order) : HudCommand("duty");
     /// <summary>Buy the played home, or go back to renting it.</summary>
+    public sealed record SellPlot(string Lot) : HudCommand("sellPlot");
     public sealed record BuyPlot(string Lot) : HudCommand("buyPlot");
     public sealed record Homes() : HudCommand("homes");
     public sealed record MoveHome(string Lot, bool Purchase, bool Sell) : HudCommand("moveHome");

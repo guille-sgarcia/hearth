@@ -214,7 +214,18 @@ public partial class BuildMode : Node3D
         System.Text.Json.JsonSerializer.Serialize(a, Hearth.Core.Js.JsJson.Options) == System.Text.Json.JsonSerializer.Serialize(b, Hearth.Core.Js.JsJson.Options);
 
     /// <summary>Done: <see cref="Closed"/>(true). The listener calls <c>Exit(true)</c>; with none, build mode exits itself.</summary>
-    public void Done() => Close(true);
+    public void Done()
+    {
+        if (HomePlots.ExitRefusal(_world, _session.Model) is { } why)
+        {
+            Toast($"{why} before leaving your home");
+            return;
+        }
+        Close(true);
+    }
+
+    public HomeChecklist? Checklist { get; private set; }
+    public void BuildStarter() => Commit(StarterHome.Build(_session.Model), "Starter cottage built");
 
     /// <summary>Cancel: <see cref="Closed"/>(false). The listener calls <c>Exit(false)</c>; with none, build mode exits itself.</summary>
     public void Cancel() => Close(false);
@@ -265,6 +276,9 @@ public partial class BuildMode : Node3D
     void Sync(string? message = null)
     {
         _world.Building = _session.Model;
+        var player = _world.Agents.FirstOrDefault(a => a.Role == "player");
+        var residents = _world.Households.FirstOrDefault(h => h.Id == player?.HouseholdId)?.MemberIds.Count ?? 1;
+        Checklist = HomePlots.Find(_session.Model.AdoptedStructureId) != null ? HomePlots.Check(_session.Model, residents) : null;
         _world.BuildRevision += 1;
         BuildLife.PublishHousehold(_world);
         var covered = _session.Model.FloorFinishes.Count > 0;

@@ -28,6 +28,7 @@ public static class Guide
         new("pace", "Change the pace", "Use the buttons by the clock"),
         new("needs", "See how they feel", "Click the portrait"),
         new("goal", "Pick a goal", "Click the portrait, then Goal"),
+        new("homes", "Look at homes", "Open Move to see plots and homes"),
         new("build", "Try build mode", "Press B, or Build"),
     };
 
