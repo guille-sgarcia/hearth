@@ -15,9 +15,9 @@ public sealed record Touching(string Kind, string With, bool Leads, double Stamp
 /// </summary>
 public static class Touches
 {
-    public const string HUG = "hug", LONG_HUG = "long hug", KISS = "kiss", COMFORT = "comfort", HOLD_HANDS = "hold hands", CUDDLE = "cuddle", HIGH_FIVE = "high five", PICK_UP = "pick up", SHOVE = "shove", DANCE = "dance";
+    public const string HUG = "hug", LONG_HUG = "long hug", KISS = "kiss", COMFORT = "comfort", HOLD_HANDS = "hold hands", CUDDLE = "cuddle", HIGH_FIVE = "high five", PICK_UP = "pick up", SHOVE = "shove", CUFF = "cuff", DANCE = "dance";
 
-    public static readonly string[] ALL = { HUG, LONG_HUG, KISS, COMFORT, HOLD_HANDS, CUDDLE, HIGH_FIVE, PICK_UP, SHOVE, DANCE };
+    public static readonly string[] ALL = { HUG, LONG_HUG, KISS, COMFORT, HOLD_HANDS, CUDDLE, HIGH_FIVE, PICK_UP, SHOVE, DANCE, CUFF };
     /// <summary>Between two grown people who may be more than friends, or not at all.</summary>
     static readonly HashSet<string> ROMANTIC = new() { KISS, HOLD_HANDS, CUDDLE, DANCE };
 
@@ -27,6 +27,8 @@ public static class Touches
     public static bool Allows(World world, Agent a, Agent b, string kind)
     {
         if (IsRomantic(kind)) return LifeStages.RomanceFits(world, a, b);
+        // (An arrest, played as an offer of the wrists: the station asks for it, no talk ever does.)
+        if (kind == CUFF) return Grown.Is(a) && Grown.Is(b);
         if (kind == SHOVE) return Grown.Is(a) == Grown.Is(b);
         if (kind == PICK_UP) return Grown.Is(a) && Aging.YearsOf(b) < 8;
         return true;

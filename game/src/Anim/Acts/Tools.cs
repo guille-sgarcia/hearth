@@ -67,6 +67,20 @@ public static class Tools
         Add(new("lap towel", acts + "lap-towel.glb", Kept.Lap));
         Add(new("lowered trousers", acts + "lowered-trousers.glb", Kept.Feet) { Dyed = true });
 
+        Add(new("sprigs", acts + "sprigs.glb", Kept.Left));
+        Add(new("paddle", acts + "paddle.glb", Kept.Right));
+        Add(new("apple", acts + "apple.glb", Kept.Right, X: 0.036f, Z: 0.05f));
+        Add(new("griddle", acts + "griddle.glb", Kept.Down, Z: 0.56f));
+        Add(new("dough", acts + "dough.glb", Kept.Down, Z: 0.42f));
+        Add(new("pot", acts + "pot.glb", Kept.Down, Z: 0.40f));
+
+        Add(new("notepad", acts + "notepad.glb", Kept.Palm));
+        Add(new("camera", acts + "camera.glb", Kept.Right));
+        Add(new("swab", acts + "swab.glb", Kept.Right));
+        Add(new("sample card", acts + "sample-card.glb", Kept.Down, Z: 0.50f));
+        // (Round the wrists: behind the palms.)
+        Add(new("handcuffs", acts + "handcuffs.glb", Kept.Between, Z: -0.075f));
+
         Add(new("dumbbell", acts + "dumbbell.glb", Kept.Right));
         Add(new("other dumbbell", acts + "dumbbell.glb", Kept.Left));
         Add(new("barbell", acts + "barbell.glb", Kept.Between));

@@ -200,7 +200,7 @@ void fragment() {
     }
 
     /// <summary>Little squares, each at its own place: all four corners there, opened toward the eye by the shader.</summary>
-    static ArrayMesh Dots(int count, int seed, Func<Random, Vector3> place)
+    internal static ArrayMesh Dots(int count, int seed, Func<Random, Vector3> place)
     {
         var random = new Random(seed);
         var at = new List<Vector3>(); var uv = new List<Vector2>(); var id = new List<Vector2>(); var index = new List<int>();

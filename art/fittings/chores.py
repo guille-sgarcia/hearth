@@ -66,9 +66,132 @@ def chessman():
     p.turn(wood,'efe2c4',0,-.052,0,[(.001,0),(.016,0),(.017,.004),(.015,.009),(.009,.014),(.0065,.03),(.0105,.036),(.0075,.04),(.0105,.05),(.009,.06),(.003,.068),(.001,.07)],20,True)
     return p
 
+def sprigs():
+    """Herbs just picked, in the left fist: the stems down through it, the leaves over the thumb."""
+    p = Piece('Sprigs.kit')
+    leaf = p.material('Leaf',.8)
+    for i in range(7):
+        a,r = tau*i/7+.4,.010 if i<6 else 0
+        tip = (cos(a)*(.030+.008*(i%3)),.125+.014*(i%4),sin(a)*(.030+.006*(i%2)))
+        p.tube(leaf,'6f8f4c',[(cos(a)*r*.6,-.075,sin(a)*r*.6),(cos(a)*r*.6,.03,sin(a)*r*.6),tip],.0022,5)
+        for k,(t,w) in enumerate(((.55,.030),(.75,.028),(1,.026))):
+            x,y,z = cos(a)*r*.6+(tip[0]-cos(a)*r*.6)*t,.03+(tip[1]-.03)*t,sin(a)*r*.6+(tip[2]-sin(a)*r*.6)*t
+            p.box(leaf,('4f7f3e','5c8f48','6a9d52')[k],x+cos(a+k*2.1)*.010,y,z+sin(a+k*2.1)*.010,w,.004,.017,0,a+k*2.1)
+    return p
+
+
+def griddle():
+    """A plate of iron on the grill with the dinner on it: four rounds of meat, two of corn. Its underside at Y 0."""
+    p = Piece('Griddle.kit')
+    iron,food = p.material('Iron',.55,.3),p.material('Food',.7)
+    p.box(iron,'2b2c2e',0,.007,0,.40,.014,.28,.006)
+    for z in (-.137,.137): p.box(iron,'2b2c2e',0,.017,z,.40,.012,.007,.003)
+    for x in (-.197,.197): p.box(iron,'2b2c2e',x,.017,0,.007,.012,.28,.003)
+    for i,(x,z) in enumerate(((-.045,-.06),(.055,-.065),(-.05,.05),(.05,.045))):
+        p.turn(food,('7a4128','8a4a2c','6d3922','844629')[i],x,.014,z,[(.001,0),(.040,0),(.045,.008),(.042,.017),(.030,.020),(.001,.021)],18,True)
+    for x in (-.14,.145): p.tube(food,'e3b23c',[(x,.031,-.08),(x+.002,.032,0),(x,.031,.075)],.017,9)
+    return p
+
+
+def dough():
+    """A lump of dough on a floured board; the underside at Y 0."""
+    p = Piece('Dough.kit')
+    board,soft = p.material('Beech',.7),p.material('Dough',.9)
+    p.box(board,'c79a63',0,.009,0,.42,.018,.28,.006)
+    p.turn(soft,'ecdcb8',0,.018,0,[(.001,0),(.085,0),(.105,.014),(.100,.036),(.070,.054),(.030,.060),(.001,.061)],24,True)
+    p.box(soft,'f3ece0',.12,.0195,.07,.10,.002,.07,.001,.3)
+    return p
+
+
+def paddle():
+    """The pole a vat is stirred with: held at 0, its blade 0.8 m under the fist."""
+    p = Piece('Paddle.kit')
+    wood = p.material('Ash',.75)
+    p.tube(wood,'a97a4b',[(0,.16,0),(0,-.62,0)],.014,10)
+    p.box(wood,'6d5f8f',0,-.76,0,.11,.30,.018,.008)
+    return p
+
+
+def pot():
+    """A bowl on the wheel-head, still wet; the underside at Y 0."""
+    p = Piece('Pot.kit')
+    clay = p.material('Clay',.45)
+    p.turn(clay,'8a6a52',0,0,0,[(.001,0),(.13,0),(.13,.014),(.001,.015)],24,True)
+    p.turn(clay,'b5714b',0,.015,0,[(.001,0),(.045,0),(.066,.03),(.074,.07),(.066,.115),(.060,.145),(.054,.146),(.058,.115),(.064,.07),(.055,.03),(.001,.014)],28,True)
+    return p
+
+
+def apple():
+    """One apple, lying in the fingers."""
+    p = Piece('Apple.kit')
+    skin = p.material('Apple',.4)
+    p.turn(skin,'b8372c',0,-.034,0,[(.001,.004),(.014,0),(.030,.014),(.037,.036),(.033,.056),(.018,.066),(.006,.060),(.001,.057)],20,True)
+    p.tube(skin,'5b4026',[(0,.024,0),(.003,.041,0)],.0018,5)
+    return p
+
+
+
+def notepad():
+    """An officer's pad open on the palm: the page up, its spine away, the underside at Y 0."""
+    p = Piece('Notepad.kit')
+    paper = p.material('Paper',.85)
+    p.box(paper,'26313d',0,.003,0,.096,.006,.146,.002)
+    p.box(paper,'f6f1e2',0,.009,.002,.088,.007,.136,.001)
+    for i in range(6): p.box(paper,'9fb0c0',0,.0128,-.045+.017*i,.070,.0006,.0011)
+    for x in (-.030,-.010,.010,.030): p.box(paper,'aeb4ba',x,.012,.072,.004,.012,.006,.001)
+    return p
+
+
+def camera():
+    """A camera in the right fist: the grip at 0, the lens ahead (Z), the back toward the eye."""
+    p = Piece('Camera.kit')
+    body,glass = p.material('Body',.55),p.material('Lens',.12,.2)
+    p.box(body,'24272b',0,0,.012,.034,.086,.052,.008)
+    p.box(body,'2d3136',.070,.004,.006,.112,.084,.044,.007)
+    p.box(body,'24272b',.070,.054,.004,.048,.026,.040,.006)
+    p.box(body,'c8392f',.0,.047,.016,.010,.006,.010,.002)
+    path = [(.070,.002,.026),(.070,.002,.082)]
+    p.tube(body,'1c1e21',path,.031,20)
+    p.tube(body,'3b4046',[(.070,.002,.080),(.070,.002,.092)],.034,20)
+    p.tube(glass,'41607c',[(.070,.002,.0915),(.070,.002,.0935)],.026,20)
+    return p
+
+
+def swab():
+    """A cotton bud in the fingers: along Z, its tip 0.10 ahead of the grip."""
+    p = Piece('Swab.kit')
+    stick = p.material('Bud',.8)
+    p.tube(stick,'e9e4d8',[(0,0,-.03),(0,0,.092)],.0018,12)
+    p.tube(stick,'ffffff',[(0,0,.088),(0,0,.092),(0,0,.096),(0,0,.100),(0,0,.103)],.0045,16)
+    return p
+
+
+def sample_card():
+    """A card with a print on it, on the bench, the underside at Y 0."""
+    p = Piece('SampleCard.kit')
+    card = p.material('Card',.85)
+    p.box(card,'f4f1e8',0,.0015,0,.13,.003,.18,.001)
+    p.box(card,'2f4a66',0,.0033,.075,.12,.0008,.016)
+    for i in range(4): p.turn(card,'4a4f58',0,.0032,-.005,[(.006+.007*i,0),(.0078+.007*i,.0006),(.0086+.007*i,0)],20,True)
+    return p
+
+
+def handcuffs():
+    """Two steel rings and the links between: X from wrist to wrist, 0.10 apart, at 0."""
+    p = Piece('Handcuffs.kit')
+    steel = p.material('Steel',.3,.9)
+    for sign in (-1,1):
+        p.tube(steel,'c9cdd2',[(sign*.052,.034*sin(tau*k/20),.034*cos(tau*k/20)) for k in range(21)],.0052,6)
+        p.box(steel,'aeb3ba',sign*.044,-.036,0,.020,.018,.022,.003)
+    p.tube(steel,'c9cdd2',[(-.036,-.042,0),(0,-.050,0),(.036,-.042,0)],.0036,6)
+    return p
+
 
 if __name__ == '__main__':
     chessman().save('public/models/props/acts/chessman.glb',{'hearth_kind':'prop'},'accessory')
     lap_towel().save('public/models/props/acts/lap-towel.glb',{'hearth_kind':'prop'},'accessory')
     lowered_trousers().save('public/models/props/acts/lowered-trousers.glb',{'hearth_kind':'prop'},'accessory')
     laundry().save('public/models/props/acts/laundry.glb',{'hearth_kind':'prop'},'accessory')
+    for name,made in (('sprigs',sprigs),('griddle',griddle),('dough',dough),('paddle',paddle),('pot',pot),('apple',apple),
+                      ('notepad',notepad),('camera',camera),('swab',swab),('sample-card',sample_card),('handcuffs',handcuffs)):
+        made().save(f'public/models/props/acts/{name}.glb',{'hearth_kind':'prop'},'accessory')

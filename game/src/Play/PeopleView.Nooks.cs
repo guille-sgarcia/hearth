@@ -32,6 +32,10 @@ public partial class PeopleView
         public bool Back;
         public bool Settled => There > 0.35f && !Back;
         public string Down => Act.Moves[0].Clip;
+        /// <summary>The height worked at.</summary>
+        public float Top = Soil;
+        /// <summary>Stood at, as a bench at work is: nothing to get down on or up from.</summary>
+        public bool Bench;
     }
 
     sealed partial class Rig
@@ -49,6 +53,14 @@ public partial class PeopleView
         if (rig.Person is not { Visible: true } person) { rig.Nook = null; return; }
         var sim = new Vector2((float)agent.X, (float)agent.Z);
         bool wanted = agent.LingerAt is "picnic" or "planting" && agent.LifeStage is not ("infant" or "toddler") && !Posted.ContainsKey(agent.Id) && person.Puppet.Touch == null;
+        bool works = agent.Action == "shift" && !agent.Speaking && !Posted.ContainsKey(agent.Id) && person.Puppet.Touch == null;
+        if (rig.Nook == null && works)
+        {
+            if (person.Motion.Speed > 0.15f || FreeBench(rig, sim) is not { } bench) return;
+            bench.Heading = person.Rotation.Y;
+            rig.Nook = bench;
+        }
+        wanted |= works && rig.Nook is { Bench: true };
         if (rig.Nook is not { } nook)
         {
             if (!wanted || person.Motion.Speed > 0.15f || FreePlace(agent.LingerAt!, sim, snap) is not { } free) return;
@@ -60,7 +72,7 @@ public partial class PeopleView
         if (nook.At.DistanceTo(sim) > 9) { Leave(rig, person); return; }
         if (!wanted && !nook.Back)
         {
-            if (nook.There < 0.35f) nook.Back = true;
+            if (nook.There < 0.35f || nook.Bench) nook.Back = true;
             else if (nook.Up < 0) nook.Up = 0;
         }
         var move = ActClips.For(nook.Down);
@@ -83,7 +95,7 @@ public partial class PeopleView
         }
         nook.Heading = nook.Yaw;
         nook.There += dt;
-        if (!nook.Settled) return;
+        if (!nook.Settled || nook.Bench) return;
         person.Puppet.Carried = true;
         if (nook.Up >= 0)
         {

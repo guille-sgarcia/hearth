@@ -41,7 +41,7 @@ public partial class PeopleView
         // (Work at a piece with doors is stood at as a machine is, in whatever they have on.)
         bool chore = clip is "snack" or "wash" or "dry";
         // (A dance and a game of chess: only where they stand is the view's.)
-        bool beside = clip == "dance" || clip == "admire" && piece.Fixture == "chess";
+        bool beside = clip is "dance" or "rinse" || clip == "cook" && piece.Fixture == "grill" || clip == "admire" && piece.Fixture == "chess";
         if (clip != "exercise" && !Acts.Trains(clip) && !chore && !beside) return;
         // (The same roll as the act has: which of two ways it is done.)
         if (rig.Using != id + " " + clip) { rig.Using = id + " " + clip; rig.Roll = FilmRoll ?? _random.NextDouble(); rig.Top = null; rig.Workout = agent.HoldLeft; }

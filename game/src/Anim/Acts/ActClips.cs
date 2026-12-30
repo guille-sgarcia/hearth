@@ -91,9 +91,9 @@ public static partial class ActClips
     // ---- Washing ---------------------------------------------------------------------------------
 
     static readonly Hold Rub = new(V(-0.4f, -0.25f, 0.88f), V(-0.88f, -0.3f, -0.36f), V(0.7f, -0.6f, -0.3f), Fist.Flat);
-    static Clip RubHands() => Loop("rub hands", 1.3f).Bent(0.26f)
-        .Hand(L, Space.Top, S(0, 0.055f, 0.14f, 0.24f, Rub), S(0.5f, 0.05f, 0.155f, 0.275f, Rub))
-        .Hand(R, Space.Top, S(0, 0.05f, 0.155f, 0.275f, Rub), S(0.5f, 0.055f, 0.14f, 0.24f, Rub))
+    static Clip RubHands() => Loop("rub hands", 1.3f).Bent(0.34f).Set(Rig.Hips, Ch.PZ, -0.03f)
+        .Hand(L, Space.Top, S(0, 0.055f, 0.14f, 0.335f, Rub), S(0.5f, 0.05f, 0.155f, 0.37f, Rub))
+        .Hand(R, Space.Top, S(0, 0.05f, 0.155f, 0.37f, Rub), S(0.5f, 0.055f, 0.14f, 0.335f, Rub))
         .Set(Rig.Head, Ch.RX, 0.08f);
 
     static readonly Hold ToMouth = Stick(V(0.35f, 0.75f, 0.5f), V(-0.8f, 0.42f, -0.42f), V(0.8f, -0.6f, 0.1f));

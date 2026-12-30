@@ -306,6 +306,7 @@ public partial class PeopleView : Node3D
             Washroom(rig, agent);
             Settle(rig, agent, snap);
             Reach(rig, agent);
+            Runs(rig, agent);
             Bathe(rig, agent);
             if (rig.Person is not { } person)
             {
@@ -729,7 +730,7 @@ public partial class PeopleView : Node3D
             bool early = agent.Stage == "enter" && rig.Training != null && (clip is "snack" or "wash" or "dry") && agent.StageTime > Begun * ObjectActions.ENTER_SECONDS[clip];
             if (rig.Bath is { } bath) { if (bath.Move == "") return null; }
             else if (agent.Stage is not (null or "hold") && !early || rig.Shower is { Washing: false } || rig.Toilet is { Stands: true }) return null;
-            rig.Top ??= obj.Fixture == "chess" ? 0.73f : TopAhead(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
+            rig.Top ??= obj.Fixture == "chess" ? 0.73f : clip == "rinse" && rig.Roll >= 0.5 && TapOf(obj) is { } tap ? tap.Tip.Y - rig.Floor - 0.22f : TopAhead(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
             var act = FilmAct != null && rig.Training != null ? Acts.ById(FilmAct) : Acts.ForUse(clip, obj.Fixture, agent.UseLabel, rig.Roll);
             if (act.Id == "toilet" && rig.Wears == Costume.Lowered) return Acts.ById("toilet, undone");
             // (Free hands on a seat go by the mood.)
@@ -742,8 +743,9 @@ public partial class PeopleView : Node3D
             if (person.Kind != PoseKind.Talk) return null;
             return Acts.ForTone(agent.TalkTone, person.Speaking);
         }
-        if (rig.Nook is { } nook) { rig.Top = Nook.Soil; return nook.Settled ? nook.Act : null; }
-        if (agent.Action == "shift") { rig.Top = Placing.TopOf("cook", ""); return Acts.ForAction("shift"); }
+        if (rig.Nook is { } nook) { rig.Top = nook.Top; return nook.Settled ? nook.Act : null; }
+        // (At work with no bench of their own free: they stand by.)
+        if (agent.Action == "shift") return IdleOf(person, agent, snap);
         if (agent.LingerAt is { } at) { rig.Top = at == "planting" ? 0 : 0.8f; return Acts.ForAction("linger", at); }
         if (agent.Posture is "go" or "ride" || agent.Held != null) return null;
         return IdleOf(person, agent, snap);

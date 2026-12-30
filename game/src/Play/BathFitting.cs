@@ -49,6 +49,10 @@ void fragment() {
     static CylinderMesh? _rod;
     static readonly StringName Amount = "amount";
 
+    /// <summary>Running water: the look of it, and the rod it is drawn on (a metre long, stretched to its fall).</summary>
+    internal static Shader Stream => _stream ??= new Shader { Code = StreamCode };
+    internal static CylinderMesh Rod => _rod ??= new CylinderMesh { TopRadius = 0.011f, BottomRadius = 0.014f, Height = 1, RadialSegments = 8, Rings = 1, CapTop = false, CapBottom = false };
+
     readonly MeshInstance3D _water, _tap;
     readonly ShaderMaterial _foamIs;
     float _level, _pour, _idle, _shown = -1;
@@ -63,9 +67,8 @@ void fragment() {
         _foamIs = new ShaderMaterial { Shader = _foam ??= new Shader { Code = FoamCode } };
         _foamIs.SetShaderParameter("half_size", half);
         _sheet ??= new PlaneMesh { Size = new Vector2(2, 2), SubdivideWidth = 63, SubdivideDepth = 27, CustomAabb = new Aabb(new Vector3(-1, -0.1f, -1), new Vector3(2, 0.3f, 2)) };
-        _rod ??= new CylinderMesh { TopRadius = 0.011f, BottomRadius = 0.014f, Height = 1, RadialSegments = 8, Rings = 1, CapTop = false, CapBottom = false };
         AddChild(_water = Part("Foam", _sheet, _foamIs));
-        AddChild(_tap = Part("Tap water", _rod, new ShaderMaterial { Shader = _stream ??= new Shader { Code = StreamCode } }));
+        AddChild(_tap = Part("Tap water", Rod, new ShaderMaterial { Shader = Stream }));
         _tap.Position = new Vector3(half.X - 0.115f, 0.4f, 0);
     }
 

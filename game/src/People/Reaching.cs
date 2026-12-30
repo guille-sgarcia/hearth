@@ -169,7 +169,7 @@ public sealed partial class Posing
         if (tool.Kept == Kept.Between)
         {
             Vector3 l = Palm(1), r = Palm(-1), along = (l - r).Normalized(), ahead = along.Cross(Vector3.Up).Normalized();
-            return new Transform3D((new Basis(along, ahead.Cross(along), ahead) * turn).Scaled(Vector3.One * size), (l + r) / 2);
+            return new Transform3D((new Basis(along, ahead.Cross(along), ahead) * turn).Scaled(Vector3.One * size), (l + r) / 2 + (along * tool.X + ahead.Cross(along) * tool.Y + ahead * tool.Z) / _m.Scale);
         }
         if (tool.Kept == Kept.Lap)
         {
