@@ -169,7 +169,7 @@ public static class HudCapture
             RentNote = due,
             Owned = owned,
             Rent = owned ? 0 : billed,
-            TenureLabel = owned ? HomePurse.Costs(world) ? $"Sell · {Num(HomeHousing.SaleOf(world, home!.HomeChunkId))}" : $"Rent · {Num(rent)} {cadence}" : $"Buy · {Num(price)}",
+            TenureLabel = owned ? HomeHousing.SaleOf(world, home!.HomeChunkId) > 0 ? $"Sell · {Num(HomeHousing.SaleOf(world, home!.HomeChunkId))}" : $"Rent · {Num(rent)} {cadence}" : $"Buy · {Num(price)}",
             SwitchLabel = other != null ? $"Play {StripHouse(other.Name)}" : "",
             SwitchHomeId = other?.Id,
             MoneyMode = Jobs.MoneyModeOf(world),

@@ -85,9 +85,6 @@ public partial class BuildMode : Node3D
     bool _shift;
     string? _previewFinish;
 
-    /// <summary>Checklist for building a new home on a purchased plot (filled when editing a plot).</summary>
-    public sealed record BuildChecklist(bool Door, bool Bed, bool Food, bool Toilet, bool Wash, double Total);
-
     /// <summary>The slip shown beside a piece being placed or selected (design section 12; passive information only).</summary>
     public sealed record BuildSlip(
         string Title,
@@ -110,7 +107,6 @@ public partial class BuildMode : Node3D
     Vec2? _cursor;
     double _stickCooldown;
 
-    public BuildChecklist? Checklist { get; private set; }
     public BuildSlip? Slip { get; private set; }
     public string? PreviewFinish => _previewFinish;
     public bool HasUnsavedEdits => Active && (CanUndo || Math.Abs(Spent) > 0.5);
@@ -253,7 +249,18 @@ public partial class BuildMode : Node3D
         System.Text.Json.JsonSerializer.Serialize(a, Hearth.Core.Js.JsJson.Options) == System.Text.Json.JsonSerializer.Serialize(b, Hearth.Core.Js.JsJson.Options);
 
     /// <summary>Done: <see cref="Closed"/>(true). The listener calls <c>Exit(true)</c>; with none, build mode exits itself.</summary>
-    public void Done() => Close(true);
+    public void Done()
+    {
+        if (HomePlots.ExitRefusal(_world, _session.Model) is { } why)
+        {
+            Toast($"{why} before leaving your home");
+            return;
+        }
+        Close(true);
+    }
+
+    public HomeChecklist? Checklist { get; private set; }
+    public void BuildStarter() => Commit(StarterHome.Build(_session.Model), "Starter cottage built");
 
     /// <summary>Cancel: <see cref="Closed"/>(false). The listener calls <c>Exit(false)</c>; with none, build mode exits itself.</summary>
     public void Cancel() => Close(false);
@@ -316,7 +323,9 @@ public partial class BuildMode : Node3D
     void Sync(string? message = null, bool publish = true)
     {
         _world.Building = _session.Model;
-        Checklist = ComputeChecklist(_session.Model);
+        var player = _world.Agents.FirstOrDefault((a) => a.Role == "player");
+        var residents = _world.Households.FirstOrDefault((h) => h.Id == player?.HouseholdId)?.MemberIds.Count ?? 1;
+        Checklist = HomePlots.Find(_session.Model.AdoptedStructureId) != null ? HomePlots.Check(_session.Model, residents) : null;
         if (publish)
         {
             _world.BuildRevision += 1;
@@ -381,21 +390,6 @@ public partial class BuildMode : Node3D
         UpdateSelectedSlip();
         _hud.Track(_mouse);
         PlaceTags();
-    }
-
-    static BuildChecklist? ComputeChecklist(HouseholdModel model)
-    {
-        if (HomePlots.Find(model.AdoptedStructureId) == null) return null;
-        var rooms = Rooms.DeriveRooms(model);
-        var door = HomePlots.Entrance(model);
-        var map = Reach.Of(model);
-        var doorOk = door != null && map != null && map.ReachedAt(door.Inside.X, door.Inside.Z) && map.ReachedAt(door.Outside.X, door.Outside.Z);
-        var fixtures = map == null ? new HashSet<string>() : model.Furniture
-            .Where((p) => (p.Story ?? 0) == 0 && rooms.Any((r) => Geom.PointInPolygon(p.Position, r.Polygon)) && Reach.Usable(map, p))
-            .Select(BuildLife.FixtureOfPiece)
-            .ToHashSet();
-        var wash = fixtures.Contains("sink") || fixtures.Contains("tub") || fixtures.Contains("shower");
-        return new BuildChecklist(doorOk, fixtures.Contains("bed"), fixtures.Contains("larder"), fixtures.Contains("toilet"), wash, Cost.ChargedTotal(model) + HomePlots.Price);
     }
 
     readonly record struct CutNode(Node3D Node, string Kind, double Story, string WallId, float HalfLen, float Height);

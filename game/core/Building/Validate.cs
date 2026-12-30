@@ -260,7 +260,7 @@ public static class Validate
         return null;
     }
 
-    private static List<Vec2> CornersOf(FurniturePiece piece)
+    internal static List<Vec2> CornersOf(FurniturePiece piece)
     {
         var hx = piece.Footprint.Width / 2;
         var hz = piece.Footprint.Depth / 2;
@@ -421,7 +421,7 @@ public static class Validate
         return Ok(next);
     }
 
-    private static FurniturePiece StairPiece(StairRun stair) => new()
+    internal static FurniturePiece StairPiece(StairRun stair) => new()
     {
         Id = stair.Id,
         Kind = "seat",
@@ -890,11 +890,13 @@ public static class Validate
         var next = CloneModel(model);
         var roof = next.Roofs.FirstOrDefault((item) => item.Id == roofId);
         if (roof == null) return Fail("not-found", $"No roof {roofId}");
+        var before = Cost.RoofPrice(roof);
         var wasFlat = roof.Form == "flat";
         JsJson.AddKey(roof, "form");
         roof.Form = form;
         if (form == "flat") roof.Rise = 0.16;
         else if (wasFlat) roof.Rise = 1.2;
+        Cost.Reprice(roof, Cost.RoofPrice(roof) - before);
         return Ok(next);
     }
 

@@ -34,6 +34,7 @@ public partial class BuildHud : CanvasLayer
     WovenLabel _story = null!, _walls = null!, _plan = null!, _purse = null!, _cancel = null!, _done = null!;
     Caption _checklist = null!;
     HBoxContainer _checklistRow = null!;
+    WovenLabel _starter = null!;
 
     ShelfSurface _shelf = null!;
     Label _houseHeading = null!;
@@ -186,6 +187,7 @@ public partial class BuildHud : CanvasLayer
         if (_tray != null && _tray.Visible && _tray.GetGlobalRect().HasPoint(at)) return true;
         if (_tools != null && _tools.Visible && _tools.GetGlobalRect().HasPoint(at)) return true;
         if (_topRight != null && _topRight.Visible && _topRight.GetGlobalRect().HasPoint(at)) return true;
+        if (_starter != null && _starter.Visible && _starter.GetGlobalRect().HasPoint(at)) return true;
         return false;
     }
 
@@ -306,9 +308,21 @@ public partial class BuildHud : CanvasLayer
     {
         _checklist = new Caption(16, 10) { Name = "HomeChecklist", Visible = false };
         _checklist.MinimumSizeChanged += LayoutTop;
-        _checklistRow = Kit.Row(14);
+        _checklistRow = Kit.Row(12);
         _checklist.AddChild(_checklistRow);
         _frame.AddChild(_checklist);
+
+        _starter = new WovenLabel($"Starter cottage · {Hearth.Core.Sim.StarterHome.Price:0}", Kit.Butter, 19, 720, figures: true)
+        {
+            Name = "StarterCottage",
+            Icon = "house-line",
+            High = 44,
+            Pad = 14,
+            Visible = false,
+            Tip = "Build a two-bed cottage with a bathroom and fridge on this clear plot",
+        };
+        _starter.Pressed += _mode.BuildStarter;
+        _frame.AddChild(_starter);
     }
 
     void PaintChecklist()
@@ -317,10 +331,12 @@ public partial class BuildHud : CanvasLayer
         if (check == null)
         {
             _checklist.Visible = false;
+            _starter.Visible = false;
             _checklistKey = "";
             return;
         }
-        var key = $"{check.Door}{check.Bed}{check.Food}{check.Toilet}{check.Wash}{check.Total:0}";
+        _starter.Visible = Hearth.Core.Sim.StarterHome.Available(_mode.Session.Model);
+        var key = $"{check.Door}{check.Bed}{check.Beds}{check.Residents}{check.Food}{check.Dining}{check.Toilet}{check.Wash}{check.Ready}{check.Total:0}";
         _checklist.Visible = true;
         if (key == _checklistKey) return;
         _checklistKey = key;
@@ -333,8 +349,9 @@ public partial class BuildHud : CanvasLayer
             _checklistRow.AddChild(item);
         }
         AddItem(check.Door, "Door");
-        AddItem(check.Bed, "Bed");
+        AddItem(check.Beds >= check.Residents && check.Bed, check.BedLabel);
         AddItem(check.Food, "Food");
+        AddItem(check.Dining, "Eat");
         AddItem(check.Toilet, "Toilet");
         AddItem(check.Wash, "Wash");
         _checklistRow.AddChild(Kit.Words($"· {check.Total:0} incl. land", 18, 660, Kit.Cream, figures: true));
@@ -818,6 +835,7 @@ public partial class BuildHud : CanvasLayer
         var box = new Rect2(34, topClear, frame.X - 68, Math.Max(120, shelfTop - topClear));
         var keeps = new List<Rect2>(4) { anchor };
         if (_checklist != null && _checklist.Visible) keeps.Add(_checklist.GetRect().Grow(8));
+        if (_starter != null && _starter.Visible) keeps.Add(_starter.GetRect().Grow(8));
         if (_tray != null && _tray.Visible) keeps.Add(_tray.GetRect().Grow(8));
         if (_toasts != null && _toasts.GetChildCount() > 0) keeps.Add(new Rect2(_toasts.Position, _toasts.Size).Grow(6));
         var wanted = new Rect2(anchor.End.X + 22, screen.Y - _slipBox.Size.Y * 0.55f, _slipBox.Size.X, _slipBox.Size.Y);
@@ -921,7 +939,6 @@ public partial class BuildHud : CanvasLayer
             _purse.Tip = $"{_mode.Money:0} marks · {_mode.HomeLine()}";
             if (_onlyAffordable) RebuildListIfBudgetChanged(money);
         }
-
         PaintChecklist();
         PaintTray();
         PaintSlip();
@@ -972,6 +989,12 @@ public partial class BuildHud : CanvasLayer
         {
             _checklist.Size = _checklist.GetCombinedMinimumSize();
             _checklist.Position = new Vector2(_frame.Size.X - 34 - _checklist.Size.X, 78).Round();
+        }
+        if (_starter != null && _starter.Visible)
+        {
+            _starter.Size = _starter.GetCombinedMinimumSize();
+            var sy = _checklist != null && _checklist.Visible ? _checklist.Position.Y + _checklist.Size.Y + 8 : 78;
+            _starter.Position = new Vector2(_frame.Size.X - 34 - _starter.Size.X, sy).Round();
         }
     }
 

@@ -146,7 +146,7 @@ public partial class BuildMode
 
     bool Commit(BuildingResult<HouseholdModel> result, string message)
     {
-        if (result.Ok && BuildLife.OutsideLot(result.Value)) { Toast("Stay within your own lot"); return false; }
+        if (result.Ok && BuildLife.OutsideLot(result.Value, _session.Model)) { Toast("Stay within your own lot"); return false; }
         var applied = Hearth.Core.Building.Play.ApplyEdit(_session, result, Purse());
         if (!applied.Ok)
         {
@@ -349,6 +349,7 @@ public partial class BuildMode
                 next.Openings.RemoveAll(o => o.Id == existing.Id);
                 var changed = design.Make(existing.Id, existing.WallId, existing.Along + existing.Width / 2);
                 changed.Paid = existing.Paid;
+                changed.Transferred = existing.Transferred;
                 Commit(Validate.TryAddOpening(next, changed), "Opening changed");
                 return;
             }
@@ -366,8 +367,6 @@ public partial class BuildMode
                 if (card.Form != null)
                 {
                     var formed = Validate.TrySetStoryRoofForm(model, _level, card.Form);
-                    if (formed.Ok)
-                        foreach (var roof in formed.Value.Roofs.Where((roof) => Stories.StoryOf(roof.Story) == _level)) roof.Paid = Cost.RoofPrice(roof);
                     Commit(formed, $"Roof is {card.Form}");
                     return;
                 }
@@ -385,8 +384,6 @@ public partial class BuildMode
                 var form = forms[(Array.IndexOf(forms, onStory.Form ?? "gable") + 1) % forms.Length];
                 var formed = Validate.TrySetRoofForm(model, onStory.Id, form);
                 if (!formed.Ok) return;
-                var changed = formed.Value.Roofs.FirstOrDefault((item) => item.Id == onStory.Id);
-                if (changed != null) changed.Paid = Cost.RoofPrice(changed);
                 Commit(formed, $"Roof is a {form}");
                 return;
             }
@@ -458,14 +455,14 @@ public partial class BuildMode
             {
                 double? height = model.Foundation is { IsCleared: false, Height: > 0 } ? null : 0.4;
                 var result = Revise.TrySetFoundation(model, height);
-                if (result.Ok && result.Value.Foundation is { IsCleared: false } pad) pad.Paid = Cost.MARKS.foundation;
+                if (result.Ok && result.Value.Foundation is { IsCleared: false } pad && model.Foundation is not { IsCleared: false }) pad.Paid = Cost.MARKS.foundation;
                 Commit(result, height != null ? "House lifted" : "Foundation removed");
                 return;
             }
             case "plant":
             {
                 var result = Revise.TrySetPlant(model, model.Yard?.Plant == "lawn" ? "herb" : "lawn");
-                if (result.Ok && result.Value.Yard != null) result.Value.Yard.PlantPaid = Cost.MARKS.plant;
+                if (result.Ok && result.Value.Yard != null && model.Yard?.Plant == null) result.Value.Yard.PlantPaid = Cost.MARKS.plant;
                 Commit(result, "Yard planted");
                 return;
             }
@@ -525,7 +522,9 @@ public partial class BuildMode
                 return;
             }
             Commit(Validate.TryRemoveWall(model, wallHit.WallId), "Wall removed");
+            return;
         }
+        if (_level == 0) Commit(Revise.TryEraseYard(model, point), "Ground cleared");
     }
 
     void Turn(Vec2 point)
@@ -614,7 +613,7 @@ public partial class BuildMode
     {
         if (_drag == null) return false;
         var moved = _drag.Apply(point);
-        if (moved.Ok && BuildLife.OutsideLot(moved.Value)) moved = Model.Fail("lot", "Stay within your own lot");
+        if (moved.Ok && BuildLife.OutsideLot(moved.Value, _drag.Origin)) moved = Model.Fail("lot", "Stay within your own lot");
         if (!moved.Ok)
         {
             _drag.Refusal = Cards.PlainReasons(moved.Issues, _drag.Origin, _drag.PieceId);

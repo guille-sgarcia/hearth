@@ -159,6 +159,7 @@ public static class Passing
                 world.Economy = world.Economy with { Households = homes, Leases = leases };
             }
         }
+        if (last) HomePlots.Release(world, home!);
         if (last && home!.Id != "ash")
         {
             world.Households.Remove(home);
