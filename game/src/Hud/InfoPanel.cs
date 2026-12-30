@@ -15,7 +15,10 @@ public abstract class InfoPanel
     protected InfoPanel(GameHud hud, string title, string name)
     {
         this.hud = hud;
-        Root = new GlassPanel(title) { Name = name, Visible = false };
+        Root = new GlassPanel(title) { Name = name };
+        // Initialise the same visibility state the first press will use. Before
+        // entering the tree Kit.Show does this synchronously, without a tween.
+        Kit.Show(Root, false);
         Root.Closed += () => Toggle(false);
         Root.WentBack += () => Back();
         Root.Body.MinimumSizeChanged += Fit;
@@ -62,7 +65,7 @@ public abstract class InfoPanel
             if (!Open) return;
             Kit.Show(Root, true);
             Fit();
-            Nav.Into(First, Root);
+            if (Nav.On) Nav.Into(First, Root);
         }
         else
         {
