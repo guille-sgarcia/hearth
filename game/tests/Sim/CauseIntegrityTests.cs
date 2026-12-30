@@ -92,6 +92,7 @@ public class CauseIntegrityTests
     {
         var (w, a, b, row) = Pair();
         a.Memory.Clear();
+        SocialModel.Feelings(w, b.Id, a.Id).Resentment = 0;
         Life.Remember(w, a, "argument", "A row", b.Id, -1, 100);
         Life.Remember(w, a, "broken_promise", "A promise", b.Id, -1, 100);
         BondLedger.Drift(w, a, b.Id, -16, ("friendship", -5.6), ("trust", -6.4), ("resentment", 8));
@@ -106,6 +107,30 @@ public class CauseIntegrityTests
         row.Resentment = 43;
         a.Memory[1].Repaired = true;
         Assert.Empty(ReactionHistory.Record(w, a, b, "argue", -1)!.Causes);
+    }
+
+    [Fact]
+    public void ReplayingTheDayWithoutTheGroupChangesTheActualMenu()
+    {
+        (bool Offered, int Named) Play(bool row, bool promise, bool reverse = false)
+        {
+            var (w, a, b, feelings) = Pair();
+            feelings.Resentment = 38;
+            SocialModel.Feelings(w, b.Id, a.Id).Resentment = reverse ? 55 : 0;
+            if (row) Life.Remember(w, a, "argument", "A row", b.Id, -1, 100);
+            if (promise) Life.Remember(w, a, "broken_promise", "A promise", b.Id, -1, 100);
+            w.Clock.Day++;
+            w.Clock.Minute = 0;
+            w.Life!.Minute = Life.Now(w) - 1;
+            Life.Tick(w, 1);
+            var offered = SocialOffers.SocialMenuOf(w, a, b).Offers.Any(o => o.Id == "argue");
+            return (offered, ReactionHistory.Record(w, a, b, "argue", -1)!.Causes.Count);
+        }
+        Assert.Equal((true, 2), Play(true, true));
+        Assert.True(Play(false, true).Offered);
+        Assert.True(Play(true, false).Offered);
+        Assert.Equal((false, 0), Play(false, false));
+        Assert.Equal((true, 0), Play(true, true, reverse: true));
     }
 
     [Fact]

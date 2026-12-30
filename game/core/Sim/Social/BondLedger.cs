@@ -130,10 +130,7 @@ public static class BondLedger
             bool Live(Memory fact) => owner.Memory.Exists(m => m.Id == fact.Id && m.About == row.To &&
                 Life.Settles(m) && m.Text == fact.Text && m.Day == fact.Day && (m.Slant ?? 0) * sign > 0 && m.Weight > 0);
             if (c.Together != null && !c.Together.All(chain => Live(chain[0]))) continue;
-            var snapshot = c.Chain[0];
-            var m = owner.Memory.Find(m => m.Id == snapshot.Id);
-            if (m == null || m.About != row.To || !Life.Settles(m) || m.Text != snapshot.Text ||
-                m.Day != snapshot.Day || (m.Slant ?? 0) * sign <= 0 || m.Weight <= 0) continue;
+            if (!Live(c.Chain[0])) continue;
             yield return c;
         }
     }
@@ -202,9 +199,12 @@ public static class BondLedger
             var reverse = SocialModel.Feelings(w, target.Id, actor.Id);
             r.RuleInputs = $"resentment {row.Resentment:F1}/{reverse.Resentment:F1}, either >=40 to offer, mood {actor.Life?.Feeling?.Name}, feud {Life.BondOf(w, actor.Id, target.Id)?.Feud ?? ""}";
             r.ReasonKind = "bond";
-            if (row.Resentment < 40)
+            // Either direction unlocks this offer. A hurt on one side cannot
+            // explain the offer if the other side would still unlock it alone.
+            if (reverse.Resentment >= 40 || row.Resentment < 40)
             {
-                r.Note = reverse.Resentment >= 40 ? $"{Life.First(target)} still resented {Life.First(actor)}." : "";
+                r.Note = row.Resentment >= 40 ? "They were both still angry with each other." :
+                    reverse.Resentment >= 40 ? $"{Life.First(target)} still resented {Life.First(actor)}." : "";
                 return;
             }
             Attach(r, Select(Current(w, row, -1).Where(c => c.Resentment > 0),
