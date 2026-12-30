@@ -188,7 +188,7 @@ public static class Duties
         return new DutyView(
             workplaceId, site.Name, DutyKind(workplaceId), post.Attendance, board.Routine, post.RoutineDone,
             board.Text(post.Carried, post.Laid), DayFaces(site, board, post.Carried),
-            DayChoices(post.WorkplaceId, board, !string.IsNullOrEmpty(post.Choice) ? null : post.Carried),
+            RankChoices.Add(world, workplaceId, DayChoices(post.WorkplaceId, board, !string.IsNullOrEmpty(post.Choice) ? null : post.Carried)),
             post.Choice, post.Running, DutyOpen(world, workplaceId, post.Late), post.Laid);
     }
 
@@ -249,6 +249,7 @@ public static class Duties
     public static void ChooseDuty(World world, string workplaceId, string choiceId)
     {
         if (workplaceId == Station.Id) { PoliceDay.Order(world, choiceId); return; }
+        if (choiceId?.StartsWith("rank-", StringComparison.Ordinal) == true) { RankChoices.Choose(world, workplaceId, choiceId); return; }
         var post = DutyPostOf(world, workplaceId);
         if (post == null) return;
         ApplyChoice(world, post, choiceId);

@@ -1,0 +1,64 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>One extra responsibility per shift. These choices leave the entry-level board intact.</summary>
+public static class RankChoices
+{
+    sealed record Option(string Id, string Label, string Skill, int Energy, int Crew, int Boss,
+        System.Action<World, Agent>? Do = null);
+    static readonly Dictionary<string, Option[][]> Rights = new()
+    {
+        ["harbor"] = new Option[][]
+        {
+            new Option[]
+            {
+                new("manifest", "Correct the manifest yourself", "writing", 5, 0, 4),
+                new("readback", "Read the cargo list back with Cal", "charisma", 3, 5, -1)
+            },
+            new Option[]
+            {
+                new("late-boat", "Let the late boat unload first and stay late", "logic", 4, -2, 6, (w, a) => Duties.DutyPostOf(w, "harbor")!.Late = true),
+                new("on-time", "Keep the original departure order", "charisma", 1, 4, 0, (w, a) => Duties.DutyPostOf(w, "harbor")!.Late = false)
+            }
+        },
+    };
+
+    static Agent? Worker(World w, string site)
+    {
+        if (!Careers.On(w) || !Rights.ContainsKey(site)) return null;
+        var a = w.Agents.FirstOrDefault(p => p.Role == "player");
+        if (a?.Action is not { Type: "shift" } shift || shift.WorkplaceId != site ||
+            LifeStages.Young(LifeStages.StageOf(a)) || !Duties.DutyOpen(w, site) ||
+            Careers.JobNow(w, a.Id)?.WorkplaceId != site || Works.Did(w, "responsibility:" + a.Id)) return null;
+        return a;
+    }
+
+    static IEnumerable<Option> Available(World w, Agent a, string site) =>
+        Rights[site].Take((int)Life.JobStep(w, a.Id)).SelectMany(pair => pair);
+
+    internal static List<DutyChoice> Add(World w, string site, List<DutyChoice> choices)
+    {
+        if (Worker(w, site) is { } a)
+            foreach (var opt in Available(w, a, site))
+                choices.Add(new("rank-" + opt.Id, opt.Label));
+        return choices;
+    }
+
+    internal static bool Choose(World w, string site, string id)
+    {
+        if (Worker(w, site) is not { } a || Available(w, a, site).FirstOrDefault(o => "rank-" + o.Id == id) is not { } opt)
+            return false;
+        Works.Note(w, "responsibility:" + a.Id);
+        var book = a.Life!.Work ??= new WorkBook { Since = Works.Today(w) };
+        book.Crew = Math.Clamp(book.Crew + opt.Crew, -100, 100);
+        book.Boss = Math.Clamp(book.Boss + opt.Boss, -100, 100);
+        a.Needs.Energy = Needs.ClampNeed(a.Needs.Energy - opt.Energy);
+        if (Skills.Practice(a, opt.Skill, 2)) LiveOffers.LevelUp(w, a, opt.Skill);
+        opt.Do?.Invoke(w, a);
+        Life.Remember(w, a, "work", opt.Label, null, .35, 30);
+        return true;
+    }
+}
