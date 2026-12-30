@@ -108,7 +108,7 @@ public sealed class TalkBubbles
     public void Place()
     {
         if (shown.Count == 0) return;
-        var scale = hud.AppliedScale;
+        var scale = hud.OldScale;
         var since = (Godot.Time.GetTicksMsec() - paintedAt) / 1000.0;
         foreach (var (panel, talk, _) in shown.Values)
         {
@@ -121,7 +121,7 @@ public sealed class TalkBubbles
             p /= scale;
             var size = panel.GetCombinedMinimumSize();
             panel.Size = size;
-            panel.Position = hud.OffBoard(new Vector2(p.X - size.X / 2, p.Y - size.Y - 6), size);
+            panel.Position = new Vector2(p.X - size.X / 2, p.Y - size.Y - 6);
             var fade = Fade(talk.Age + since * pace);
             panel.SelfModulate = new Color(1, 1, 1, (float)fade);
         }

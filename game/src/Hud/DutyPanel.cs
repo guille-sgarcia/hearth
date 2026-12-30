@@ -185,6 +185,6 @@ public sealed class DutyPanel
         var width = Mathf.Min(body.Visible ? 340 : 230, size.X - 32);
         Root.Size = new Vector2(width, 0);
         Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(16, size.Y - shelf - 16 - Root.Size.Y - 18);
+        Root.Position = new Vector2(16, size.Y - shelf - 12 - Root.Size.Y);
     }
 }

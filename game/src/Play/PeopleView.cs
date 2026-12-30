@@ -288,7 +288,6 @@ public partial class PeopleView : Node3D
 
         state.Bodies.Clear();
         Look();
-        _whole = controlledId;
         var built = 0;
         foreach (var agent in snap.Agents)
         {
@@ -460,14 +459,11 @@ public partial class PeopleView : Node3D
         person.FaceHidden = away > Figure.FaceReach || !seen;
     }
 
-    /// <summary>Whose portrait the HUD draws: always wanted whole.</summary>
-    string? _whole;
-
     /// <summary>The full meshes only for those the camera is near (<see cref="Figure.KeepNear"/>).</summary>
     void KeepNear(Rig rig, Person person)
     {
         if (person.Figure is not { } figure) return;
-        var away = rig.Id == _whole || _camera == null ? 0 : person.Visible ? person.Position.DistanceTo(_eye) : float.PositiveInfinity;
+        var away = _camera == null ? 0 : person.Visible ? person.Position.DistanceTo(_eye) : float.PositiveInfinity;
         figure.KeepNear(away);
         // (Their file is gone or spoilt: a new cut makes it again.)
         if (figure.NearLost && !rig.Queued && !rig.Failed && rig.LookRef != null) Queue(rig, rig.LookRef);

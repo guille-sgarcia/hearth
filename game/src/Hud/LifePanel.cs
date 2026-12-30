@@ -6,21 +6,19 @@ using static Hearth.Hud.HudParts;
 namespace Hearth.Hud;
 
 /// <summary>
-/// The played person's inner life (core/Sim/Life), top left: the emotion and its top causes, life
-/// stage and age, the rolling wants (press one to pin it) and the fears. The header folds it to one line.
+/// The played person's inner life (core/Sim/Life), opened from the portrait and standing over it: the emotion and its top causes, life
+/// stage and age, the rolling wants (press one to pin it) and the fears.
 /// </summary>
 public sealed class LifePanel
 {
     readonly GameHud hud;
     public PanelContainer Root { get; }
     readonly Label emotion, mood, meta, wantsHead, fearsHead, fears, goalHead;
-    readonly Button fold;
     readonly TextureRect face;
     readonly VBoxContainer causes, wants, body, goal, known;
     readonly Button open;
     bool all;
     string stamp = "";
-    bool folded;
 
     public LifePanel(GameHud hud)
     {
@@ -35,7 +33,6 @@ public sealed class LifePanel
         open = IconButton("NavButton", "caret-down", () =>
         {
             all = !all;
-            if (all) hud.Post(new HudCommand.Tried("needs"));
             stamp = "";
             if (hud.State != null) Paint(hud.State);
         }, "Everything behind this mood");
@@ -43,13 +40,11 @@ public sealed class LifePanel
         mood = Text("FaintLabel");
         mood.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         mood.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        fold = IconButton("NavButton", "minus", () => { folded = !folded; stamp = ""; if (hud.State != null) Paint(hud.State); }, "Fold or open");
         face = HudIcons.Icon("smiley", 26, HudTheme.Green);
         head.AddChild(face);
         head.AddChild(emotion);
         head.AddChild(mood);
         head.AddChild(open);
-        head.AddChild(fold);
         column.AddChild(head);
 
         causes = Column(1);
@@ -95,6 +90,22 @@ public sealed class LifePanel
 
     string goalStamp = "-", wantStamp = "-";
 
+    /// <summary>Opened from the portrait, the name or the mood; for the first day's guide, that is seeing how they feel.</summary>
+    public void Toggle(bool on)
+    {
+        if (on && hud.State?.Life == null) return;
+        if (on)
+        {
+            hud.ClosePopups(Root);
+            hud.Post(new HudCommand.Tried("needs"));
+        }
+        Show(Root, on, new Vector2(0, Root.Size.Y));
+        if (!on) return;
+        stamp = "";
+        Paint(hud.State!);
+        if (KeyboardNav) Callable.From(() => FirstFocus(Root)?.GrabFocus()).CallDeferred();
+    }
+
     public void Paint(HudState s)
     {
         var life = s.Life;
@@ -106,10 +117,10 @@ public sealed class LifePanel
         }
         var aim = s.Aims.FirstOrDefault((a) => a.AgentId == s.AgentId);
         var step = aim?.Steps.FirstOrDefault((t) => !t.Done);
-        var next = string.Join("|", folded, all, aim?.Key, aim?.Steps.Count((t) => t.Done), step?.Label, step != null ? System.Math.Floor(step.Have) : 0, life.Emotion, life.Mood, life.Stage, life.Age,
+        var next = string.Join("|", all, aim?.Key, aim?.Steps.Count((t) => t.Done), step?.Label, step != null ? System.Math.Floor(step.Have) : 0, life.Emotion, life.Mood, life.Stage, life.Age,
             string.Join(",", (all ? life.AllCauses : life.Causes).Select((c) => c.Label)), string.Join(",", life.Wants.Select((w) => $"{w.Id}:{w.Label}:{w.Pinned}")),
             string.Join(",", life.Fears), string.Join(",", life.Standing.Select((r) => r.Label + r.Reason)));
-        if (!Root.Visible) Show(Root, true, Vector2.Zero);
+        if (!Root.Visible) return;
         if (next == stamp) return;
         stamp = next;
 
@@ -117,11 +128,10 @@ public sealed class LifePanel
         emotion.Text = strength.Length > 0 && life.Emotion is not "content" ? $"{strength}{life.Emotion}" : life.EmotionLabel;
         emotion.AddThemeColorOverride("font_color", Tone(life.Emotion));
         mood.Text = $"mood {(life.Mood >= 0 ? "+" : "−")}{System.Math.Abs(life.Mood)}";
-        fold.With(folded ? "plus" : "minus");
         (face.Texture, face.SelfModulate) = (HudIcons.Get(HudIcons.Emotion(life.Emotion)), Tone(life.Emotion));
 
         Clear(causes);
-        foreach (var cause in (all ? life.AllCauses : life.Causes).Take(folded ? 1 : all ? 12 : 3))
+        foreach (var cause in (all ? life.AllCauses : life.Causes).Take(all ? 12 : 3))
         {
             var line = Text("NoteLabel", cause.Label);
             line.AddThemeColorOverride("font_color", cause.Value >= 0 ? HudTheme.DutyGreen : HudTheme.RentRed);
@@ -138,7 +148,6 @@ public sealed class LifePanel
         }
         causes.Visible = life.Causes.Count > 0;
 
-        body.Visible = !folded;
         meta.Text = $"{life.Stage} · {life.Age}" + (life.Met > 0 ? $" · {life.Met} wants met" : "");
         Clear(known);
         known.Visible = life.Standing.Count > 0;
@@ -166,7 +175,7 @@ public sealed class LifePanel
         wantsHead.Visible = wants.Visible = life.Wants.Count > 0;
         fears.Text = string.Join(" · ", life.Fears);
         fearsHead.Visible = fears.Visible = life.Fears.Count > 0;
-        Callable.From(() => Layout(Root.GetParent<Control>().Size, 92)).CallDeferred();
+        Callable.From(() => Layout(Root.GetParent<Control>().Size, hud.LeftShelf)).CallDeferred();
     }
 
     /// <summary>
@@ -225,9 +234,9 @@ public sealed class LifePanel
     {
         var width = Mathf.Min(268, size.X - 32);
         Root.Size = new Vector2(width, 0);
-        // It ends above the duty board (or the shelf): what matters least goes first when there is no room.
+        // It ends over the portrait: what matters least goes first when there is no room.
         // (Added up here: a container's own minimum follows a hidden child a frame late, which would flicker.)
-        var room = (hud.duty.Root.Visible ? hud.duty.Root.Position.Y - 4 : size.Y - shelf - 16) - 16;
+        var room = size.Y - shelf - 12 - 16;
         var frame = Root.GetThemeStylebox("panel").GetMinimumSize().Y;
         float Tall(params Control[] parts) => parts.Sum((part) => HeightAt(part, width - 22) + 6);
         var need = frame + Tall((Control)emotion.GetParent(), causes);
@@ -242,6 +251,6 @@ public sealed class LifePanel
         Part(true, meta);
         Part(fears.Text.Length > 0, fearsHead, fears);
         Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(16, 16);
+        Root.Position = new Vector2(16, size.Y - shelf - 12 - Root.Size.Y);
     }
 }

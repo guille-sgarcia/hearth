@@ -1,6 +1,8 @@
 using Godot;
 using Hearth.Hud;
-using static Hearth.Hud.HudParts;
+using Hearth.Hud.Cloth;
+using Caption = Hearth.Hud.Cloth.Caption;
+using Control = Godot.Control;
 
 namespace Hearth.Menu;
 
@@ -11,8 +13,8 @@ namespace Hearth.Menu;
 public sealed partial class Hints : CanvasLayer
 {
     const double Delay = 0.4;
-    const float Widest = 300;
-    PanelContainer panel = null!;
+    const float Widest = 360;
+    Caption panel = null!;
     Label words = null!;
     Control? over;
     string text = "";
@@ -28,9 +30,8 @@ public sealed partial class Hints : CanvasLayer
 
     public override void _Ready()
     {
-        panel = Make<PanelContainer>("TooltipPanel", "Hint");
-        panel.MouseFilter = Control.MouseFilterEnum.Ignore;
-        words = Text("TooltipLabel");
+        panel = new Caption(14, 9) { Name = "Hint", Theme = Kit.Theme() };
+        words = Kit.Words("", 18, 560, Kit.Cream);
         panel.AddChild(words);
         panel.Visible = false;
         AddChild(panel);
@@ -46,7 +47,7 @@ public sealed partial class Hints : CanvasLayer
     public override void _Process(double delta)
     {
         var view = GetViewport();
-        var focus = KeyboardNav ? view.GuiGetFocusOwner() : null;
+        var focus = Nav.On ? view.GuiGetFocusOwner() : null;
         var (at, said) = Said(focus ?? view.GuiGetHoveredControl());
         if (at != over || said != text)
         {
@@ -71,12 +72,13 @@ public sealed partial class Hints : CanvasLayer
 
     void Place(Vector2 window, bool byKeys)
     {
-        var scale = Prefs.ScaleFor(window);
-        panel.Theme = Prefs.Theme();
+        var scale = Kit.ScaleFor(window);
+        Kit.Theme();
         panel.Scale = new Vector2(scale, scale);
         words.AutowrapMode = TextServer.AutowrapMode.Off;
         words.CustomMinimumSize = Vector2.Zero;
         words.Text = text;
+        words.Size = Vector2.Zero;
         if (words.GetMinimumSize().X > Widest)
         {
             words.AutowrapMode = TextServer.AutowrapMode.WordSmart;

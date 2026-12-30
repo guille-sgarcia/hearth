@@ -24,5 +24,6 @@
     <Compile Include="../src/Anim/**/*.cs" Link="ViewLogic/Anim/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../src/Audio/SoundRules.cs" Link="ViewLogic/Audio/SoundRules.cs" />
     <Compile Include="../src/Hud/CardPlace.cs" Link="ViewLogic/Hud/CardPlace.cs" />
+    <Compile Include="../src/Hud/Kit/KitRules.cs" Link="ViewLogic/Hud/KitRules.cs" />
   </ItemGroup>
 </Project>

@@ -13,6 +13,9 @@ public sealed class HudPopups
 
     public void Register(Control root, Action<bool> toggle) => popups.Add((root, toggle));
 
+    /// <summary>Closes this one.</summary>
+    public void Close(Control root) { foreach (var (r, toggle) in popups) if (r == root) toggle(false); }
+
     public void CloseAll(Control? except = null)
     {
         foreach (var (root, toggle) in popups)
@@ -42,7 +45,7 @@ public static class HudParts
 {
     public const float Quick = 0.14f;
     /// <summary>True while the player moves through the HUD with the keyboard: focus rings show only then.</summary>
-    public static bool KeyboardNav;
+    public static bool KeyboardNav { get => Cloth.Nav.On; set => Cloth.Nav.On = value; }
     public const float Ease = 0.22f;
 
     public static T Make<T>(string? variation = null, string? name = null) where T : Control, new()

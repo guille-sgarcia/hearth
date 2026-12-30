@@ -87,6 +87,13 @@ public sealed record HudGuide(List<(GuideStep Step, bool Done)> Steps);
 /// <summary>The household's wages over the last day, the coming morning's costs, the better pieces to be had and the day's extras.</summary>
 public sealed record HudPurse(double Earned, List<HomeCost> Costs, List<HomeBuy> Better, List<HomeBuy> Extras);
 
+/// <summary>Anyone, as the interface names them.</summary>
+public sealed record HudPerson(string First, string Wool);
+
+/// <summary>What the played person could use from where they stand. <see cref="Verb"/> is empty when it cannot be used now, and <see cref="Name"/> says why.</summary>
+/// <param name="Kind">"object", "person", "door" or "work".</param>
+public sealed record HudReach(string Kind, string Id, string Verb, string Name, double X, double Y, double Z);
+
 /// <summary>One line of an action card.</summary>
 public sealed record HudCardItem(string Id, string Label, bool Disabled, string Hint)
 {
@@ -173,6 +180,19 @@ public sealed record HudState
 
     /// <summary>What E does from where the person stands (<c>promptFor</c>).</summary>
     public string Prompt { get; init; } = "";
+    /// <summary>The same, in its parts and with where it is, for the label that hangs on it; null for nothing.</summary>
+    public HudReach? Reach { get; init; }
+
+    /// <summary>The played person's wool (<see cref="Hearth.Core.Sim.Look.Wools"/>).</summary>
+    public string Wool { get; init; } = "";
+    /// <summary>Everyone in the world by id: the first name and the wool, for labels and hoops.</summary>
+    public IReadOnlyDictionary<string, HudPerson> People { get; init; } = new Dictionary<string, HudPerson>();
+    /// <summary>The town's date, events and news.</summary>
+    public TownView Town { get; init; } = TownView.Empty;
+    /// <summary>"Rain" and the air's degrees.</summary>
+    public string Sky { get; init; } = "";
+    public double Celsius { get; init; }
+    public string Weekday { get; init; } = "";
 
     /// <summary>Every workplace's board (<c>dutyView</c>), in <c>WORK_SITES</c> order.</summary>
     public List<DutyView> Duties { get; init; } = new();

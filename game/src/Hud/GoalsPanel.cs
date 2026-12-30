@@ -184,8 +184,8 @@ public sealed class GoalsPanel
 
     public void Layout(Vector2 size, float shelf)
     {
-        // Beside the life panel, down to the shelf at most; the middle scrolls.
-        var x = hud.life.Root.Visible ? 16 + hud.life.Root.Size.X + 12 : 16;
+        // Over the portrait; the middle scrolls.
+        const float x = 16;
         var width = Mathf.Min(Width, size.X - x - 16);
         var most = size.Y - shelf - 16 - 16;
         scroll.CustomMinimumSize = Vector2.Zero;
@@ -193,6 +193,6 @@ public sealed class GoalsPanel
         scroll.CustomMinimumSize = new Vector2(0, Mathf.Clamp(body.GetCombinedMinimumSize().Y, 0, Mathf.Max(0, most - around)));
         Root.Size = new Vector2(width, 0);
         Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(x, 16);
+        Root.Position = new Vector2(x, size.Y - shelf - 12 - Root.Size.Y);
     }
 }

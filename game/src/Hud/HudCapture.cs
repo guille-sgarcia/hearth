@@ -78,6 +78,9 @@ public static class HudCapture
         var onShift = player.Action?.Type == "shift" ? player.Action.WorkplaceId : null;
         var here = onShift ?? Workplaces.InsideWorkplace(player.X, player.Z)?.Id ?? "";
 
+        var people = new Dictionary<string, HudPerson>();
+        foreach (var agent in world.Agents) people[agent.Id] = new HudPerson(FirstName(agent.Name), Hearth.Core.Sim.Look.Wools.For(world, agent).Name);
+
         return new HudState
         {
             Stamp = System.Threading.Interlocked.Increment(ref stamps),
@@ -115,7 +118,14 @@ public static class HudCapture
             Purse = world.LifeOff ? null : new HudPurse(HomePurse.EarnedToday(world, player.HouseholdId), HomePurse.CostsOf(world, player.HouseholdId), HomePurse.Offers(world, player), HomePurse.Extras(world, player)),
             Members = members,
             Homes = homes,
-            Prompt = PromptFor(world, player),
+            Prompt = PromptFor(world, player, out var reach),
+            Reach = reach,
+            Wool = people[player.Id].Wool,
+            People = people,
+            Town = world.Town != null ? TownView.Of(world) : TownView.Empty,
+            Sky = sky.Label,
+            Celsius = world.Town != null ? Seasons.TemperatureOf(world) : double.NaN,
+            Weekday = Calendar.WeekdayName(world.Clock.Day),
             Duties = duties,
             DutyHere = here,
             Queue = QueueOf(world, player),
@@ -296,8 +306,12 @@ public static class HudCapture
     }
 
     /// <summary>hud.ts promptFor: what E does from where the person stands. Quiet while busy.</summary>
-    public static string PromptFor(World world, Agent player)
+    public static string PromptFor(World world, Agent player) => PromptFor(world, player, out _);
+
+    static string PromptFor(World world, Agent player, out HudReach? reach)
     {
+        reach = null;
+        var floor = (player.Story ?? 0) > 0 ? 2.8 : 0;
         double x = player.X, z = player.Z;
         var ownJob = Careers.JobNow(world, player.Id);
         if (player.Action?.Type == "shift" && player.Action.WorkplaceId != null)
@@ -318,6 +332,7 @@ public static class HudCapture
         {
             best = Hypot(site.UseX - x, site.UseZ - z);
             text = $"E · {site.Verb} · {site.Name}";
+            reach = new HudReach("work", site.Id, site.Verb, site.Name, site.UseX, floor + 1.2, site.UseZ);
         }
         var door = Households.NearestHostDoor(world, player, Workplaces.WORK_REACH);
         if (door != null)
@@ -327,6 +342,7 @@ public static class HudCapture
             {
                 best = d;
                 text = $"E · Visit {door.Name}";
+                reach = new HudReach("door", door.Name, "Visit", door.Name, door.X, floor + 2.1, door.Z);
             }
         }
         foreach (var obj in world.Objects)
@@ -339,6 +355,7 @@ public static class HudCapture
             best = d;
             var taken = ObjectActions.ReservedBy(world, obj.Id, player.Id);
             text = taken ? $"{obj.Label} is in use" : obj.Servings == 0 ? $"{obj.Label} is empty" : $"E · {offers[0].Label} · {obj.Label}";
+            reach = taken || obj.Servings == 0 ? new HudReach("object", obj.Id, "", text, obj.X, floor + 1.1, obj.Z) : new HudReach("object", obj.Id, offers[0].Label, obj.Label, obj.X, floor + 1.1, obj.Z);
         }
         foreach (var agent in world.Agents)
         {
@@ -348,6 +365,7 @@ public static class HudCapture
             {
                 best = d;
                 text = $"E · Talk with {FirstName(agent.Name)}";
+                reach = new HudReach("person", agent.Id, "Talk", FirstName(agent.Name), agent.X, floor + 2.0, agent.Z);
             }
         }
         return text;

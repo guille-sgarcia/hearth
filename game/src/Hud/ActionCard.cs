@@ -32,7 +32,7 @@ public sealed class ActionCard
         Root.Visible = false;
         column = Column(1);
         Root.AddChild(column);
-        Queue = new HFlowContainer { Name = "ActionQueue", Alignment = FlowContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        Queue = new HFlowContainer { Name = "ActionQueue", MouseFilter = Control.MouseFilterEnum.Ignore };
         Queue.AddThemeConstantOverride("h_separation", Gap);
         Queue.AddThemeConstantOverride("v_separation", Gap);
     }
@@ -220,7 +220,7 @@ public sealed class ActionCard
     {
         if (shown == null || !Root.Visible) return;
         var size = Root.GetParent<Control>().Size;
-        var scale = hud.AppliedScale;
+        var scale = hud.OldScale;
         Vector2? Spot(double x, double y, double z) => hud.Project?.Invoke(new Vector3((float)x, (float)y, (float)z)) / scale;
         float left, right, top;
         var card = shown;
@@ -318,51 +318,23 @@ public sealed class ActionCard
 
     const int Gap = 6;
 
-    /// <summary>
-    /// Centres the queue over the prompt. When it would run into the duty board (six household pills at
-    /// 1280 px did), it keeps to the room right of the board and wraps onto more rows.
-    /// </summary>
-    public void Layout(Vector2 size, float shelf, float prompt)
+    /// <summary>The queue stands beside the player's needs, on its foot, and wraps upward where the town block leaves it no room.</summary>
+    /// <param name="left">Where it may begin and must end, and its foot, in the old panels' units.</param>
+    public void Layout(float left, float right, float bottom)
     {
-        var widths = new System.Collections.Generic.List<float>();
-        float rowHeight = 0;
-        foreach (var child in Queue.GetChildren())
-            if (child is Control c && c.Visible)
-            {
-                var m = c.GetCombinedMinimumSize();
-                widths.Add(m.X);
-                rowHeight = Mathf.Max(rowHeight, m.Y);
-            }
-        // The row over the shelf between what stands in it: the board on the left, the alerts or a pop-up on the right.
-        float left = 16, right = size.X - 16;
-        var bottom = size.Y - shelf - 14 - prompt - 10;
-        var band = new Rect2(0, bottom - rowHeight * 2 - Gap, size.X, rowHeight * 2 + Gap);
-        foreach (var r in hud.Standing())
-        {
-            if (!r.Intersects(band)) continue;
-            if (r.GetCenter().X < size.X / 2) left = Mathf.Max(left, r.End.X + 12);
-            else right = Mathf.Min(right, r.Position.X - 12);
-        }
         var room = Mathf.Max(80, right - left);
+        int rows = 0;
+        float line = 0, widest = 0, high = 0;
         // Greedy rows, as the flow container lays them out.
-        int rows = widths.Count > 0 ? 1 : 0;
-        float line = 0, widest = 0;
-        foreach (var w in widths)
+        foreach (var child in Queue.GetChildren().OfType<Control>().Where((c) => c.Visible))
         {
-            var next = line == 0 ? w : line + Gap + w;
-            if (next > room && line > 0)
-            {
-                rows++;
-                widest = Mathf.Max(widest, line);
-                line = w;
-            }
-            else line = next;
+            var size = child.GetCombinedMinimumSize();
+            high = Mathf.Max(high, size.Y);
+            if (rows == 0 || line + Gap + size.X > room) (rows, line) = (rows + 1, size.X);
+            else line += Gap + size.X;
+            widest = Mathf.Max(widest, line);
         }
-        widest = Mathf.Max(widest, line);
-        var height = rows * rowHeight + Gap * Mathf.Max(0, rows - 1);
-        Queue.Size = new Vector2(widest + 1, height);
-        // (In the middle of the screen if that is free, else as near it as the row allows.)
-        var x = Mathf.Clamp((size.X - widest) / 2, left, Mathf.Max(left, right - widest));
-        Queue.Position = new Vector2(x, size.Y - shelf - 14 - prompt - 10 - height);
+        Queue.Size = new Vector2(widest + 1, rows * high + Gap * Mathf.Max(0, rows - 1));
+        Queue.Position = new Vector2(left, bottom - Queue.Size.Y);
     }
 }
