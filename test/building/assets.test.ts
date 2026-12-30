@@ -35,6 +35,8 @@ describe('Blender household assets', () => {
       if (file === 'shower.glb') {
         assert.equal(document.asset?.generator, 'Hearth fittings');
         assert.ok(document.nodes?.some((item) => item.name === 'ShowerDoor'));
+      } else if (file === 'tub.glb' || file === 'toilet.glb') {
+        assert.equal(document.asset?.generator, 'Hearth fittings');
       } else assert.match(document.asset?.generator ?? '', /Blender/, file);
       assert.equal((document.nodes ?? []).some((item) => item.name === node), true, node);
     }

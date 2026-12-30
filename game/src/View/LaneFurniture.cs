@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
+using Hearth.Build;
 using Aabb = Godot.Aabb;
 
 namespace Hearth.View;
@@ -32,6 +33,18 @@ public static class LaneFurniture
             if (city.FindChild(name, true, false) is not { } node) continue;
             node.GetParent().RemoveChild(node);
             node.Free();
+        }
+        // Keep the baked root's id, rotation and transform. BuiltinDrawing still moves, hides
+        // and restores this exact node, including the near and far fridge meshes.
+        if (System.Environment.GetEnvironmentVariable("HEARTH_BASELINE") == null && city.FindChild("ash-fridge", true, false) is Node3D fridge && BuildKit.Shared.Make("fridge") is { } model)
+        {
+            foreach (var old in fridge.GetChildren().OfType<MeshInstance3D>().Where(m => m.Name.ToString().StartsWith("fridge_")).ToList())
+            {
+                fridge.RemoveChild(old);
+                old.Free();
+            }
+            fridge.AddChild(model);
+            HomeCopies.Add(model, "fridge", null);
         }
         if (city.FindChild("ash-desk", true, false) is not Node3D desk) return;
         var parts = desk.GetChildren().OfType<Node3D>().Where((part) => part.Name.ToString().StartsWith("chair_")).ToList();

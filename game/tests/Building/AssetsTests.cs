@@ -83,6 +83,7 @@ public class AssetsTests
                 var hinge = Gltf.Array(document, "nodes").Single(n => n.GetProperty("name").GetString() == "ShowerDoor");
                 Assert.Equal(new[] { -0.431, 0.14, 0.428 }, Gltf.Array(hinge, "translation").Select(v => v.GetDouble()).ToArray());
             }
+            else if (file is "tub.glb" or "toilet.glb") Assert.Equal("Hearth fittings", Gltf.Generator(document));
             else Assert.True(Gltf.Generator(document).Contains("Blender"), file);
             Assert.True(Gltf.NodeNames(document).Contains(node), node);
         }

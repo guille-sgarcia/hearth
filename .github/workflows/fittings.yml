@@ -28,14 +28,16 @@ jobs:
       - name: Verify fitting geometry and export matched cameras
         run: |
           python3 -B art/fittings/build.py
+          python3 -B art/fittings/kitchen.py
+          python3 -B art/fittings/bath.py
           python3 -B art/fittings/check.py
           git fetch --depth=1 origin 1ebc3b64043f98dbd1adf031838959f545a8d17f
           bash game/tools/sync-models.sh
           dotnet build game/Hearth.csproj
           cd game
-          for version in after; do
+          for version in after before; do
             if [ "$version" = before ]; then
-              for asset in washer shower bookcase; do
+              for asset in washer shower bookcase dryer counter sink range fridge bath-sink toilet tub; do
                 git show FETCH_HEAD:src/building/assets/$asset.glb > models/building/$asset.glb
               done
               git show FETCH_HEAD:public/models/props/bedroom/double-bed.glb > models/props/bedroom/double-bed.glb

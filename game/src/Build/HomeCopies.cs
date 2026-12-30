@@ -21,7 +21,8 @@ public static class HomeCopies
 
     static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
 
-    public static bool Has(string stem) => stem.StartsWith("home/") || (System.Environment.GetEnvironmentVariable("HEARTH_BASELINE") == null && stem is ("washer" or "shower" or "bookcase" or "bedroom/double-bed"));
+    public static bool Has(string stem) => stem.StartsWith("home/") || (System.Environment.GetEnvironmentVariable("HEARTH_BASELINE") == null && stem is ("washer" or "shower" or "bookcase" or "bedroom/double-bed"
+        or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub"));
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish)
