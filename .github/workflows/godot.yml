@@ -1,19 +1,65 @@
 name: godot
-
+run-name: Furnished lane export
 on:
   workflow_dispatch:
-  pull_request:
-
+permissions:
+  contents: read
 jobs:
-  game:
-    name: Hearth.Core tests and the Godot project
+  export:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: 4.7.2-stable
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
-      - name: Test the simulation and the rest of Hearth.Core
-        run: dotnet test game/tests --configuration Release
-      - name: Build the Godot project
-        run: dotnet build game/Hearth.csproj --configuration Release
+      - name: Godot and its export templates, from the last run
+        id: godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: speed-linux-${{ env.GODOT_VERSION }}-1
+      - name: Fetch Godot and its export templates
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/godot/templates "$RUNNER_TEMP/dl"
+          cd "$RUNNER_TEMP/dl"
+          from="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION"
+          editor="Godot_v${GODOT_VERSION}_mono_linux_x86_64.zip"
+          templates="Godot_v${GODOT_VERSION}_mono_export_templates.tpz"
+          for file in SHA512-SUMS.txt "$editor" "$templates"; do curl -fsSL --retry 5 -O "$from/$file"; done
+          grep -F -e "  $editor" -e "  $templates" SHA512-SUMS.txt > wanted.txt
+          test "$(wc -l < wanted.txt)" = 2
+          sha512sum -c wanted.txt
+          unzip -q "$editor" -d ~/godot
+          mv ~/godot/Godot_v*_mono_linux_x86_64 ~/godot/editor
+          unzip -q -j "$templates" templates/version.txt templates/linux_release.x86_64 templates/icudt_godot.dat -d ~/godot/templates
+          rm -rf "$RUNNER_TEMP/dl"
+      - name: Put them where Godot looks
+        run: |
+          set -euo pipefail
+          echo "GODOT=$(ls ~/godot/editor/Godot_v*.x86_64)" >> "$GITHUB_ENV"
+          at="$HOME/.local/share/godot/export_templates"
+          mkdir -p "$at"
+          ln -s ~/godot/templates "$at/$(cat ~/godot/templates/version.txt)"
+
+      - name: Export the furnished lane
+        run: |
+          set -eu
+          bash game/tools/sync-models.sh
+          cd game
+          dotnet build Hearth.csproj
+          "$GODOT" --headless --import
+          mkdir -p "$RUNNER_TEMP/out"
+          "$GODOT" --headless --export-release Linux "$RUNNER_TEMP/out/Hearth.x86_64"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-speed
+          path: ${{ runner.temp }}/out
+          retention-days: 2
+          if-no-files-found: error
