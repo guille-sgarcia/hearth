@@ -72,9 +72,48 @@ knife, pen, fork, brush and cup go. In the Studio `--emotions=act-focus,act-laug
 - The feet of anyone standing stay put under the idle's sway (`Posing.Over`); before, both slid with the hips by up to 18 mm.
 - The faces set the eyelids and how restless the gaze is (`Lids`, `Saccades`), over the mood's.
 
+## Touch: two bodies on one clock
+
+| Piece | Where |
+|---|---|
+| Which touch goes with what two people are at, and who may | `game/core/Sim/Live/Touches.cs` |
+| The touches: two roles, times, distance, hands and the places they go to | `game/src/Anim/Pairs/PairActs.cs` |
+| Playing one on two bodies: where each stands, how it bends, each hand to a place on the other | `game/src/People/Touch.cs` |
+| Beginning and ending them in play | `PeopleView.Meet` |
+
+`Touches.Of` only reads the sim: a kiss is the scene the sim stages when one is accepted; "fond" is a long hug or hands held;
+"kind" a hug, or a comforting hand for someone low who is not close; "apology" a hug; a joke, a hobby or an event that
+lands between friends is now and then a high five; a row now and then a shove; "Cuddle with ..." a cuddle on the bed.
+Romance goes through `LifeStages.RomanceFits` (so `Grown`) a second time here, and no grown person shoves a child.
+
+The two step in to a distance worked out from both bodies' fronts, a little to one side so heads and feet pass; the taller
+bends at the knees and hips for the shorter. A place such as "the back at the shoulder blades" is found on the other's own
+body as it is posed this frame, and `Posing.ReachTo` brings the wrist there. For a kiss the gap between the lips is
+measured each frame and closed. A held touch lasts as long as the sim has them at it.
+
+    godot --path . res://scenes/Studio.tscn -- --shot=out.png --who=jonah,mira --view=talk --yaw=0 --cols=8 "--pair=hug,kiss,shove"
+    godot --path game -- --script=game/scripts/touch.txt --new --day=7 --hour=11 --picture=low --max-people=4 --faces=mira,soren,jonah,tess --passers=off
+
+## Small children
+
+`People/Little.cs` is how a two- to four-year-old moves: a wide rolling walk, hands and knees, a fall, sat with blocks, arms
+up, a tantrum. `LittleOnes` decides which, within a few steps of the cot, over ground a ray finds clear; the sim still has
+them by the cot. Crying starts the tantrum; whoever is near is reached up to; whoever has them carries them (the "pick
+up" touch). A resident child with nothing on hops and plays aeroplanes (`at play` in the table), and walks with a bounce.
+
+    godot --path . res://scenes/Studio.tscn -- --shot=out.png --who=ren@2 --view=talk --cols=9 "--motion=little toddle,little crawl,little tantrum"
+
+## Mood at play distance
+
+Posture and walk come first (`Animator.Posture`, `Animator.Gaits`): low people trudge with their arms hanging, cheerful ones
+spring, angry ones lead with the forehead. `Person.Afar` (0 at a talk's distance, 1 where a face is last drawn) turns the
+face and the posture up with distance.
+
 ## Known faults
 
-- Nobody touches anybody: a hand held out to comfort stops in the air, and there is no hug. The two would have to be moved to fit.
-- Focus and a small smile hardly show at play distance; the body has to say it.
+- The sim offers no hug, high five or cuddle of its own to choose: they come out of the offers there are.
+- A touch does not look for walls or furniture between or behind the two.
+- Couples do not hold hands as they walk.
+- Bodies in a hug press into each other's clothes by a centimetre or two; cloth and long hair do not feel the other body.
 - The CPU mannequin draws open hands; only the engine closes them round things.
 - Children do the grown acts at a grown counter, on tiptoe in all but name: there is no step for them.

@@ -1,0 +1,29 @@
+# godot --path game -- --script=game/scripts/touch.txt --new --day=7 --hour=11 --picture=low --max-people=4 --faces=mira,soren,jonah,tess --passers=off
+# People touching: a kiss for a couple, a hug for a brother; on a Sunday, or they are off to work.
+given couple mira soren
+given still mira
+given at mira 22,-6
+see 22.6,-6,0.35,0.15,3.4
+wait 60
+given still mira
+given at mira 22,-6
+given still soren
+given at soren 23.2,-6
+given offer soren mira kiss
+expect touch mira kiss
+wait 230
+shot touch-kiss.png
+expect not touch mira kiss
+
+given still soren
+given at soren 30,-6
+given bond jonah 60
+given still mira
+given at mira 22,-6
+given still jonah
+given at jonah 23.2,-6
+given offer jonah mira kind
+expect touch jonah hug
+wait 230
+shot touch-hug.png
+expect not touch jonah hug

@@ -100,11 +100,12 @@ public static class HairBuilder
         var dome = Field.Ellipsoid(new Vector3(0, cy, cz), new Vector3(rx * 0.985f, ry - 0.001f, rz * 0.985f));
         float eyeY = (person.EyeL.Y + person.EyeR.Y) / 2 - pivot.Y;
         float faceHalf = MathF.Abs(person.EyeL.X - person.EyeR.X) / 2 + (fem ? 0.03f : 0.034f);
-        float chinY = eyeY - (fem ? 0.105f : 0.115f);
+        float chinY = eyeY - (fem ? 0.105f : 0.115f) * Style.Head;
         float shoulderY = m.ShoulderY - pivot.Y;
 
         // (A buzz is a close, even cap: thick enough to be a solid shell at the field's 4 mm cells, never shredded.)
         float thick = kind switch { "long" => 0.014f, "bob" => style == "curls" ? 0.022f : 0.017f, _ => style == "buzz" ? 0.0085f : 0.011f };
+        thick += kind switch { "long" => Style.Of(0, 0.005f, 0.009f), "bob" => Style.Of(0, 0.005f, 0.009f), _ => style == "buzz" ? 0 : Style.Of(0, 0.007f, 0.012f) };
         float fringeY = kind == "bob" && style != "curls" ? eyeY + 0.03f : eyeY + (fem ? 0.058f : 0.064f);
         float part = style == "sidepart" ? -0.028f : kind == "long" ? 0.016f : 0;
         float bottom = kind switch { "long" => shoulderY - (style == "waves" ? 0.14f : 0.17f), "bob" => chinY - 0.012f, _ => 0 };
@@ -117,7 +118,9 @@ public static class HairBuilder
         float Dist(float x, float y, float z, float skin)
         {
             // The dome, grown by the hair's depth: fuller on top, close over the sides of a short cut.
-            float dd = dome.Dist(x, y, z) - thick * (style == "buzz" ? 1 : kind == "short" ? 0.35f + 0.65f * Smooth(0.1f, 0.18f, y) : 1);
+            float dd = dome.Dist(x, y, z) - thick * (style == "buzz" ? 1 : kind == "short" ? Style.Of(0.35f, 0.5f, 0.55f) + Style.Of(0.65f, 0.5f, 0.45f) * Smooth(0.1f, 0.18f, y) : 1);
+            // Drawn hair has a shape of its own: a short cut stands up off the forehead, hanging hair lifts from the part.
+            if (Style.Step > 0 && style is not ("buzz" or "pony" or "tie")) dd -= Style.Of(0, kind == "short" ? 0.011f : 0.006f, kind == "short" ? 0.016f : 0.010f) * Smooth(cy + 0.02f, cy + ry * 0.85f, y) * (kind == "short" ? 0.35f + 0.65f * Smooth(-0.3f, 0.6f, (z - cz) / rz) : 1);
             if (kind != "short")
             {
                 // The fall: from the crown down to the ends, a little fuller toward them; long hair
@@ -165,10 +168,13 @@ public static class HairBuilder
         }
 
         float low = kind == "short" ? eyeY - 0.09f : bottom - 0.02f;
-        var min = pivot + new Vector3(-0.16f, low, -0.24f);
-        var max = pivot + new Vector3(0.16f, cy + ry + 0.04f, 0.16f);
+        // (Room for a large head, or the hair would end at the box's sides: a child's is a good deal larger beside its body.)
+        float wide = MathF.Max(0.16f, rx + thick + 0.034f), ahead = MathF.Max(0.16f, cz + rz + thick + 0.034f), behind = MathF.Max(0.24f, rz - cz + thick + 0.09f);
+        var min = pivot + new Vector3(-wide, low, -behind);
+        var max = pivot + new Vector3(wide, cy + ry + 0.04f + Style.Of(0, 0.012f, 0.018f), ahead);
         // (Hanging hair's volume is all but covered by its locks: a coarser one does.)
-        float cell = kind == "short" ? Cell : 0.0056f;
+        // (A drawn head and its hair are larger by about this much: the same number of cells round it.)
+        float cell = (kind == "short" ? Cell : 0.0056f) * Style.Of(1, 1.17f, 1.25f);
         var f = Field.Create(min, max, cell);
         float over = Outfit.Worn(look);
         // Over the shoulders, the chest and the back it is groomed onto what is worn there.

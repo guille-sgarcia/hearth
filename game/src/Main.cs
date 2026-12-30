@@ -248,7 +248,7 @@ public partial class Main : Node3D
         _people.Faces.UnionWith(faces);
         _people.Beds = new BedFinder(_view.Lane, GetTree().Root);
         AddChild(_people);
-        AddChild(_little = new LittleOnes());
+        AddChild(_little = new LittleOnes { Grown = _people });
         _sound = new Soundscape { Name = "Sound" };
         AddChild(_sound);
         _people.Footfall += (id, at) => _sound.Step(at, SurfaceAt(at), id == _session.ControlledId);
