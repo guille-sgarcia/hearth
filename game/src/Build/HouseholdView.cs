@@ -671,20 +671,74 @@ void fragment() {
         var hip = roof.Form == "hip" && Kit.Has("hip");
         var shed = roof.Form == "shed";
         var stem = hip ? "hip" : shed ? "roof-shed" : "roof";
-        var node = Kit.Make(stem) ?? new Node3D();
+        var slate = roof.Form is null or "gable" && roof.Covering == "slate" && roof.Color == "slate-dark";
+        var node = slate ? new Node3D() : Kit.Make(stem) ?? new Node3D();
         node.Name = $"Roof_{roof.Id}";
         node.Position = new Vector3((float)roof.A.X, (float)roof.Eave, (float)roof.A.Z);
         node.Rotation = new Vector3(0, Mathf.Atan2(-dz, dx), 0);
         var rise = roof.Form == "flat" ? Mathf.Min((float)roof.Rise, 0.22f) : (float)roof.Rise;
         node.Scale = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
         Tag(node, "roof", Stories.StoryOf(roof.Story), roof.Id);
-        DressRoof(node, roof);
-        if (!hip && !shed) Underlay(node);
-        if (!hip) TileSlope(node, length);
+        if (slate) SlateGable(node, length, (float)roof.Depth, rise);
+        else
+        {
+            DressRoof(node, roof);
+            if (!hip && !shed) Underlay(node);
+            if (!hip) TileSlope(node, length);
+        }
         var parent = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
         if (roof.Dormer == true) node.AddChild(Ornament("dormer", roof, length, parent, "#efe6d8"));
         if (roof.Chimney == true) node.AddChild(Ornament("chimney", roof, length, parent, "#6e5a52"));
         return node;
+    }
+
+    // Lay slates in metres, so neither the courses nor the bargeboards stretch with the ridge.
+    static void SlateGable(Node3D roof, float length, float depth, float rise)
+    {
+        var shapes = new Shapes();
+        var trim = Plain("barge", Color.FromHtml("#765344"));
+        var gable = Plain("gable", Color.FromHtml("#efddb7"));
+        var bed = Plain("felt", Color.FromHtml("#344353"));
+        var stones = new[] { "#54657a", "#48596a", "#516075", "#586979", "#505d6b" }
+            .Select(color => shapes.On(Plain(color, Color.FromHtml(color)))).ToArray();
+        // Depth is measured between the wall centres. Clear both wall caps at the eaves.
+        var half = depth / 2 + .15f;
+        var run = half + .16f;
+        const float left = -.23f;
+        var right = length - left;
+        foreach (int sign in new[] { -1, 1 })
+        {
+            var x = sign == -1 ? -.09f : length + .09f;
+            Shapes.Tri(shapes.On(gable), new(x, -.04f, -half), new(x, rise, 0), new(x, -.04f, half),
+                Vector3.Right * sign, Vector2.Zero, Vector2.Up, Vector2.Right);
+            var normal = new Vector3(0, half, sign * rise).Normalized();
+            Vector3 At(float u, float v) => new(u, rise * (1 - v / half), sign * v);
+            Shapes.Quad(shapes.On(bed), At(left, 0), At(right, 0), At(right, run), At(left, run), normal);
+            var rows = Mathf.CeilToInt(run / .32f);
+            for (int row = 0; row < rows; row++)
+            {
+                var top = run * row / rows;
+                var end = run * (row + 1) / rows - .008f;
+                for (int j = 0; ; j++)
+                {
+                    var start = left + j * .44f - row % 2 * .22f;
+                    if (start >= right) break;
+                    var a = Mathf.Max(start, left);
+                    var b = Mathf.Min(start + .432f, right);
+                    if (b <= a) continue;
+                    var lift = normal * .023f;
+                    Shapes.Quad(stones[(row * 3 + j * 7 + j * row) % stones.Length], At(a, top), At(b, top),
+                        At(b, end) + lift, At(a, end) + lift, normal);
+                }
+            }
+            var eave = At(0, run);
+            shapes.Box(new(left, eave.Y - .095f, eave.Z - .034f), new(right, eave.Y, eave.Z + .034f), _ => trim);
+            foreach (float edge in new[] { left, right })
+                Shapes.Quad(shapes.On(trim), At(edge, 0), At(edge, run), At(edge, run) + Vector3.Down * .1f,
+                    At(edge, 0) + Vector3.Down * .1f, edge == left ? Vector3.Left : Vector3.Right);
+        }
+        shapes.Box(new(left, rise - .045f, -.107f), new(right, rise + .061f, .107f), _ => bed);
+        roof.AddChild(new MeshInstance3D { Mesh = shapes.Commit(), Scale = Vector3.One / roof.Scale });
     }
 
     // The kit contains slates with open joints, fascia and gutters but no deck. The deck
@@ -915,7 +969,8 @@ void fragment() {
         }
         if (model.Yard?.Plant is { } plant)
         {
-            var node = new MeshInstance3D { Name = $"Plant_{plant}", Mesh = new BoxMesh { Size = new Vector3(6, 0.05f, 6) }, MaterialOverride = Plain("plant:" + plant, Color.FromHtml(plant == "herb" ? "#3f6b45" : "#6f8f4e"), 0.95f), Position = new Vector3(0, 0.02f, 0) };
+            var center = Revise.PlantCenter(model);
+            var node = new MeshInstance3D { Name = $"Plant_{plant}", Mesh = new BoxMesh { Size = new Vector3(6, 0.05f, 6) }, MaterialOverride = Plain("plant:" + plant, Color.FromHtml(plant == "herb" ? "#3f6b45" : "#6f8f4e"), 0.95f), Position = new Vector3((float)center.X, 0.02f, (float)center.Z) };
             yard.AddChild(node);
         }
         foreach (var patch in model.Terrain ?? new List<TerrainPatch>())

@@ -55,6 +55,38 @@ public partial class HouseholdView
             }
             Pave(new Vector3(start.X, 0, -10.8f));
         }
+        if (model.Yard?.Hedges?.Count is not > 0 && model.Yard?.Fences?.Count is not > 0 && outward.Z > .9f &&
+            model.Yard?.Paths.Count is not > 0 && model.Yard?.Plant == null)
+        {
+            // Leave the walk clear. An irregular bank of foliage at each corner
+            // gives the planters a backdrop and yields to the owner's landscaping.
+            var leaf = Plain("laurel", Color.FromHtml("#486438"));
+            var tips = Plain("laurel-tips", Color.FromHtml("#708b46"));
+            var bloom = Plain("rose", Color.FromHtml("#df9485"));
+            void Bush(Vector3 root, float radius, Material material)
+            {
+                var top = root + Vector3.Up * radius;
+                Vector3 Rim(int i) => root + radius * new Vector3(Mathf.Cos(i * Mathf.Pi / 4), .46f, Mathf.Sin(i * Mathf.Pi / 4));
+                for (int i = 0; i < 8; i++)
+                {
+                    var a = Rim(i);
+                    var b = Rim(i + 1);
+                    var normal = (b - top).Cross(a - top).Normalized();
+                    Shapes.Tri(shapes.On(material), top, a, b, normal, Vector2.Up, Vector2.Zero, Vector2.Right);
+                    Shapes.Tri(shapes.On(material), root, a, b, (a + b - root * 2).Normalized(), Vector2.Up, Vector2.Zero, Vector2.Right);
+                }
+            }
+            foreach (int sign in new[] { -1, 1 })
+            {
+                var corner = sill + side * (3.57f * sign) + outward * .39f + Vector3.Up * bottom;
+                if (corner.X < lot.MinX + 1.5 || corner.X > lot.MaxX - 1.5 || corner.Z > lot.MaxZ - 1.6) continue;
+                Bush(corner, .86f, leaf);
+                Bush(corner + side * (sign * .8f), .64f, tips);
+                Bush(corner + outward * .63f, .47f, tips);
+                for (int i = 0; i < 7; i++)
+                    Bush(corner + new Vector3(.16f * i - .48f, .53f + .09f * (i % 3), .58f - .11f * (i % 3)), .09f, bloom);
+            }
+        }
         yard.AddChild(new MeshInstance3D { Name = "Doorstep", Mesh = shapes.Commit() });
         if (model.Yard?.Hedges?.Count > 0) return;
         foreach (var sign in new[] { -1, 1 })
