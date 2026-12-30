@@ -22,7 +22,7 @@ public static class PoliceRound
                 file.Victim is { } victim && Friendly(victim) ? "Friend" : "Neighbour";
             return new(b.Id, reason, distance, distance > 2.4 || (b.Story ?? 0) != (officer.Story ?? 0));
         }
-        return w.Agents.Where(b => b != officer && Grown.Is(b) && !Law.Kept(w, b.Id))
+        return w.Agents.Where(b => b != officer && Grown.Is(b) && Law.CustodyOf(w, b.Id)?.State is not ("held" or "jail"))
             .Select(Contact).OrderBy(c => c.Reason switch { "Survivor" => 0, "Reported it" => 1, "Neighbour" => 3, _ => 2 })
             .ThenBy(c => c.Distance).ThenBy(c => c.Who, StringComparer.Ordinal);
     }
