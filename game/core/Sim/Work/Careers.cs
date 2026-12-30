@@ -456,6 +456,14 @@ public static class Careers
         var book = Book(world, agent);
         var site = SiteOf(careerId)!;
         var from = JobOf(world, agent.Id)?.CareerId;
+        if (from != null && from != careerId && Rhythm.On(world) &&
+            (Commute.WorkTrip(agent.Action) || agent.Action?.Next?.Type == "shift" ||
+             agent.Action is { Type: "linger" or "shift", WorkplaceId: not null }))
+        {
+            Actions.CancelAction(world, agent);
+            agent.Commute = null;
+            agent.ThinkAt = Life.Now(world);
+        }
         var rung = StartRung(agent, careerId, Skills.Level(agent, CrewOf(careerId)!.Main));
         var top = CareerOf(careerId)!.Steps.Count - 1;
         Life.SetEmployment(world, agent.Id, (_, home) => (new Employment

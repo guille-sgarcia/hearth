@@ -57,7 +57,7 @@ public static class Decisions
     }
 
     /// <summary>Used (or, by its household, called at) within the last couple of hours.</summary>
-    static bool Lately(World world, Agent agent, string id) =>
+    internal static bool Lately(World world, Agent agent, string id) =>
         RecentOf(agent) is { } map && map.TryGetValue(id, out var at) && world.Clock.Day * 1440 + world.Clock.Minute - at < STALE_MINUTES;
 
     /// <summary>Forget who used what (the TypeScript's module state starts empty in each process).</summary>
@@ -102,6 +102,9 @@ public static class Decisions
             {
                 if (offer.Light != null) continue;
                 var gain = Needs.UseGain(offer.Verb, offer.Clip).Of(motive);
+                // Compare a full shower's cleaning on the same eight-minute
+                // scale as the bath. The animation is longer, not less useful.
+                if (motive == "hygiene" && offer.Clip == "bathe") gain *= offer.Hold / 8;
                 if (gain >= bestGain)
                 {
                     best = offer;
@@ -211,6 +214,11 @@ public static class Decisions
 
     static double WalkMinutes(World w, Agent a, Intent choice)
     {
+        if (choice.OfferId == "day-walk" && w.Town != null)
+        {
+            var green = Seasons.SeasonIndex(w.Clock.Day, w.Town.SeasonDays) == 1 ? Happenings.PICNIC : Happenings.MARKET;
+            return WalkMinutes(a, green.X, green.Z);
+        }
         if (choice.ObjectId != null && w.Objects.FirstOrDefault(o => o.Id == choice.ObjectId) is { } obj)
             return WalkMinutes(a, obj.UseX, obj.UseZ);
         if (choice.WorkplaceId != null && Workplaces.WorkSiteById(choice.WorkplaceId) is { } work)
@@ -268,6 +276,59 @@ public static class Decisions
         Check("eat", levels.Hunger, HungerRate(agent));
         Check("sleep", levels.Energy, Needs.ENERGY_DECAY * LifeStages.Rate(agent, "energy") - Rhythm.AWAKE_ENERGY);
         Check("wash", levels.Hygiene, Needs.HYGIENE_DECAY);
+        return best;
+    }
+
+    // Before a discretionary outing, allow for the return leg and the time
+    // spent there. A promised meeting may keep the person out even longer.
+    // Do something useful here first only when the round trip would be long
+    // and the need is likely to send them straight back.
+    internal static Intent ErrandsFirst(World world, Agent agent, MotiveLevels levels,
+        List<ScoredIntent> options, Intent outing)
+    {
+        if (outing.Type is not ("seek" or "social" or "visit" or "comfort" or "fun" or "work" or "wander" or "walk")) return outing;
+        // An urgent need is no longer a discretionary trip. The safety
+        // check in BeforeAnOuting has already weighed more pressing needs.
+        if (outing.Type == "fun" && levels.Fun < 30 || outing.Type == "comfort" && levels.Comfort < 30 ||
+            outing.Type is "seek" or "social" or "visit" && agent.Needs.Social < 30) return outing;
+        var trip = WalkMinutes(world, agent, outing);
+        if (trip < 12) return outing;
+        var away = 2 * trip + (outing.Type is "seek" or "visit" ? 45 : 25);
+        var appointment = false;
+        if (world.Life != null)
+        {
+            foreach (var bond in world.Life.Bonds)
+            {
+                if (bond.A != agent.Id && bond.B != agent.Id || bond.MeetingId == null ||
+                    Happenings.EventById(world, bond.MeetingId) is not { State: "planned" } meeting) continue;
+                var until = meeting.StartsAt - Life.Now(world);
+                if (until <= 0 || until > away + 60) continue;
+                appointment = true;
+                away = Math.Max(away, meeting.EndsAt - Life.Now(world));
+            }
+        }
+        var best = outing;
+        var pressure = 0.0;
+        var bedtime = Rhythm.BedMinute(world, agent);
+        var nearBed = world.Clock.Minute >= 18 * 60 && world.Clock.Minute + away >= bedtime - 30;
+        foreach (var option in options)
+        {
+            var candidate = option.Intent;
+            var need = candidate.Type switch
+            {
+                "eat" => 48 - (levels.Hunger - HungerRate(agent) * away),
+                "wash" => 54 - (levels.Hygiene - Needs.HYGIENE_DECAY * away),
+                "sleep" when !appointment && (nearBed || levels.Energy < 35) =>
+                    (nearBed ? 78 : 30) - (levels.Energy - (Needs.ENERGY_DECAY - Rhythm.AWAKE_ENERGY) * away),
+                _ => 0
+            };
+            if (need <= 0 || candidate.ObjectId == null) continue;
+            var detour = WalkMinutes(world, agent, candidate);
+            if (detour > Math.Min(18, trip * 0.75) || Lately(world, agent, candidate.ObjectId)) continue;
+            if (need - detour * .3 <= pressure) continue;
+            pressure = need - detour * .3;
+            best = candidate;
+        }
         return best;
     }
 
@@ -336,10 +397,26 @@ public static class Decisions
             return total;
         }
         var dueAtWork = false;
+        double? leaveIn = null;
+        CommuteJob? morning = null;
         var hungerBeforeWork = 25.0;
         void Consider(double score, Intent intent)
         {
             if (!Upbringing.Allows(world, agent, intent) || Headway.Avoids(world, agent, intent) || Leisure.Spent(world, agent, intent)) return;
+            // Keep the morning free of errands that would run past departure.
+            // Care and pressing needs can still make someone late.
+            if (morning != null && intent.Type is not ("care" or "wander") &&
+                leaveIn <= 0 && !(intent.Type == "eat" && motives.Hunger < 20)) return;
+            if (morning != null && intent.ObjectId != null && intent.Type != "care" &&
+                !(intent.Type == "eat" && motives.Hunger < 20 || intent.Type == "sleep" && motives.Energy < 16))
+            {
+                if (!Workday.Fits(world, agent, morning, intent)) return;
+                if (intent.Type == "eat" && motives.Hunger < 77 && Commute.AtHome(agent)) score += 45;
+            }
+            else if (leaveIn > 0 && intent.Type is not ("job" or "care" or "wander") &&
+                !(intent.Type == "eat" && motives.Hunger < 40 || intent.Type == "sleep" && motives.Energy < 30 ||
+                  intent.Type == "wash" && motives.Hygiene < 30) &&
+                2 * WalkMinutes(world, agent, intent) + 15 > leaveIn) return;
             if (played)
             {
                 if (!Autonomy.Allows(world, agent, intent)) return;
@@ -366,10 +443,16 @@ public static class Decisions
             options.Add(new ScoredIntent(Adjust(next, intent), intent));
         }
 
-        var lateForWork = Autonomy.OfferWork(world, agent, Consider);
+        var lateForWork = Autonomy.OfferWork(world, agent, Consider, out leaveIn);
+        if (!played && Commute.Today(world, agent) is { } duty && world.Clock.Minute < duty.Start &&
+            world.Clock.Minute >= duty.Start - 150)
+        {
+            morning = duty;
+            leaveIn = Commute.Plan(world, agent, duty).LeaveBy - world.Clock.Minute;
+        }
         if (options.FirstOrDefault(option => option.Intent.Type == "job").Intent is { } job)
         {
-            dueAtWork = true;
+            dueAtWork = !(leaveIn > 0);
             // At the workplace they can take their packed lunch. Make sure
             // they can get there without running out on the way.
             hungerBeforeWork = Math.Max(hungerBeforeWork, Shift.LUNCH_BELOW + WalkMinutes(world, agent, job) * HungerRate(agent));
@@ -418,6 +501,15 @@ public static class Decisions
                 !options.Any(o => o.Intent.Type == "eat" && WalkMinutes(world, agent, o.Intent) <= walk + 12))
                 Consider(Urge(motives.Hunger) * 1.35 + 25, Intent.Use("eat", cafe.Id, "cafe-snack"));
         }
+
+        // In a one-fridge household a housemate can reserve supper while
+        // still across town. Don't set out on another errand or sleep through
+        // the night just because the kitchen is busy at this instant.
+        if (played && Rhythm.On(world) && motives.Hunger < 26 && !options.Any(o => o.Intent.Type == "eat") &&
+            world.Objects.Any(o => o.ChunkId == agent.HomeChunkId && o.Kind is "fridge" or "cupboard" &&
+                o.Unreachable != true && !(o.Servings <= 0) && !Headway.Avoids(world, agent, o.Id) &&
+                ObjectActions.ReservedBy(world, o.Id, agent.Id)))
+            Consider(120, new Intent { Type = "eat", OfferId = Actions.WAIT_FOR_KITCHEN });
 
         var rested = agent.Needs.Energy > 88;
         foreach (var obj in rested ? new List<SimObject>() : Usable(world, agent, BED))
@@ -474,8 +566,16 @@ public static class Decisions
             score += PlaceAdjust(obj.UseX, obj.UseZ, obj.ChunkId == agent.HomeChunkId);
             Consider(score, Intent.Use("wash", obj.Id, offer.Id));
         }
+        if (leaveIn > 15 && motives.Hygiene < 26 && motives.Hunger > 35 && motives.Energy > 35 &&
+            Commute.AtHome(agent) && !options.Any(o => o.Intent.Type == "wash") &&
+            world.Objects.Any(o => o.ChunkId == agent.HomeChunkId && o.Kind == "shower" && o.Unreachable != true &&
+                ObjectActions.ReservedBy(world, o.Id, agent.Id)))
+            Consider(145, new Intent { Type = "wash", OfferId = Actions.WAIT_FOR_SHOWER });
 
-        if (agent.SocialCooldown <= 0 && agent.Needs.Social < 70 && Households.VisitingHours(world.Clock.Minute))
+        var afterWork = Rhythm.On(world) && !world.LifeOff && world.Clock.Minute < 22 * 60 &&
+            (agent.Life?.Worked == world.Clock.Day ||
+                agent.Commute is { Status: "arrived" } trip && trip.Day == world.Clock.Day);
+        if (agent.SocialCooldown <= 0 && agent.Needs.Social < (afterWork ? 75 : 70) && Households.VisitingHours(world.Clock.Minute))
         {
             foreach (var home in world.Households)
             {
@@ -495,6 +595,9 @@ public static class Decisions
                 foreach (var id in home.MemberIds) affinity = Math.Max(affinity, Relationships.AffinityBetween(world, agent.Id, id));
                 if (affinity < 8) continue;
                 var score = VISIT_BASE + Urge(agent.Needs.Social) * 0.6 + affinity * 0.15 - Dist(agent, door.Value.X, door.Value.Z) * 0.2;
+                // Early departures leave little time to call round in the
+                // morning. Once work is done, make some room for company.
+                if (afterWork) score += 12;
                 Consider(score, new Intent { Type = "visit", HostHouseholdId = home.Id });
             }
         }
@@ -515,7 +618,10 @@ public static class Decisions
         var tend = LaneShop.TendOffer(world, agent);
         if (tend != null) Consider(tend.Value, new Intent { Type = "tend" });
 
-        if (full && agent.SocialCooldown <= 0)
+        // A formerly played resident keeps the compact needs display. It
+        // mustn't prevent them from acting on a specific wish for company.
+        if (agent.SocialCooldown <= 0 && (full || !world.LifeOff &&
+            agent.Life?.Wants.Any(w => w.Kind is "meet_new" or "talk") == true))
         {
             foreach (var other in world.Agents)
             {
@@ -532,6 +638,7 @@ public static class Decisions
                 if (agent.Life != null && !world.LifeOff)
                     score += SocialStories.Company(world, agent, other);
                 score += plan.Social;
+                if (afterWork) score += Weathers.IsSheltered(agent.X, agent.Z) ? 4 : 8;
                 var soaked = WetCost(weather.Kind);
                 if (soaked > 0 && !Weathers.IsSheltered(other.X, other.Z) && Dist(agent, other.X, other.Z) > 2) score -= soaked;
                 Consider(score, new Intent { Type = "seek", PartnerId = other.Id });
@@ -565,7 +672,11 @@ public static class Decisions
         }
 
         var picked = PickIntent(world, options);
-        if (played && Rhythm.On(world)) picked = BeforeAnOuting(world, agent, motives, options, picked);
+        if ((played || motives.Hunger < 26 || motives.Energy < 16) && Rhythm.On(world))
+        {
+            picked = BeforeAnOuting(world, agent, motives, options, picked);
+            if (played) picked = ErrandsFirst(world, agent, motives, options, picked);
+        }
         if (why != null)
         {
             var at = options.FindIndex((option) => ReferenceEquals(option.Intent, picked));

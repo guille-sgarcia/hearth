@@ -505,6 +505,8 @@ public static class SaveFormat
             if (!string.IsNullOrEmpty(item.Place)) memory.Place = item.Place;
             if (item.Weight is double weight) memory.Weight = Memories.ClampWeight(weight);
             if (item.Slant is double slant) memory.Slant = Memories.ClampSlant(slant);
+            // Plain news can have an identity even though it isn't notable.
+            if (item.Kind == null && !string.IsNullOrEmpty(item.Id)) memory.Id = item.Id;
             LifeSave.CleanMemory(item, memory);
             next.Add(memory);
         }

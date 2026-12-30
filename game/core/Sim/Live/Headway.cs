@@ -58,6 +58,7 @@ public static class Headway
     static string? KeyOf(World world, Intent intent)
     {
         if (intent.OfferId == Makeshift.FLOOR_ID) return Actions.HOME_TO_SLEEP;
+        if (intent.OfferId == Actions.WAIT_FOR_KITCHEN) return Actions.WAIT_FOR_KITCHEN;
         if (intent.OfferId == "day-walk") return Actions.GREEN_WALK;
         if (intent.Type == "study") return Study.TRAINING_ROOM_OBJECT;
         if (intent.Type == "tend") return LaneShop.LANE_SHOP_ID;
@@ -145,12 +146,19 @@ public static class Headway
         agent.ThinkAt = Life.Now(world);
     }
 
-    static void Avoid(World world, Agent agent, Followup next, string key)
+    internal static void BusyApproach(World world, Agent agent, Followup next)
+    {
+        if (agent.Life == null || next.ObjectId == null) return;
+        Avoid(world, agent, next, next.ObjectId, AVOID_SHORT);
+        agent.ThinkAt = Life.Now(world);
+    }
+
+    static void Avoid(World world, Agent agent, Followup next, string key, double? minutes = null)
     {
         var now = Life.Now(world);
         var avoid = agent.Life!.Avoid ??= new Dictionary<string, double>();
         foreach (var old in avoid.Where((row) => row.Value <= now).Select((row) => row.Key).ToList()) avoid.Remove(old);
-        avoid[key] = now + (next.ObjectId != null || next.HostHouseholdId != null || next.Type == "idle" ? AVOID : AVOID_SHORT);
+        avoid[key] = now + (minutes ?? (next.ObjectId != null || next.HostHouseholdId != null || next.Type == "idle" ? AVOID : AVOID_SHORT));
         agent.Life.Walk = null;
         // (What is listed there would only send them off again.)
         agent.Queue?.RemoveAll((item) => item.ObjectId == key);
