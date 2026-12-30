@@ -554,6 +554,10 @@ public partial class PlayScript : Node
             var me = world.Agents.First((a) => a.Role == "player");
             switch (w[0])
             {
+                // given question none: nobody is asking the played person anything (a housemate may, whenever they like).
+                case "question" when w[1] == "none":
+                    Life.Ensure(world).Question = null;
+                    return null;
                 case "question" when Who(w[1]) is { } caller:
                     Life.Ensure(world).Question = new PlayerQuestion
                     {

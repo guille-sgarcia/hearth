@@ -34,6 +34,8 @@ click hud Mira can hardly stand
 expect near mira
 given need mira energy 90
 
+# (A question waiting beside it would fold the letter away at this size.)
+given question none
 given arrears 6
 expect alert rent
 click hud Open the purse

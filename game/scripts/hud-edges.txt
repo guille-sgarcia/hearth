@@ -8,6 +8,7 @@ given at mira 24,2.6
 given at jonah 24.8,2.6
 see 24.4,2.6,0.6,0.35,5
 wait 90
+given question none
 hover empty
 wait 20
 hover person jonah
@@ -15,6 +16,7 @@ wait 40
 shot edge-1-close.png
 see 27.4,2.6,0.6,0.35,5
 wait 90
+given question none
 hover empty
 wait 20
 hover person jonah
@@ -22,6 +24,7 @@ wait 40
 shot edge-2-side.png
 see 21.6,2.6,0.6,0.35,5
 wait 90
+given question none
 hover empty
 wait 20
 hover person jonah
