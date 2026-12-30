@@ -28,6 +28,22 @@ public sealed partial record Disposition
     public static bool Has(Agent a, string trait) => a.Life?.Traits?.Contains(trait) == true &&
         (trait != "romantic" || Grown.Is(a));
 
+    // A lingering bath, a long call or a letter rewritten three times. This is
+    // decided on the way there, so a saved walk keeps its intended duration.
+    internal static double Stay(World w, Agent a, ObjectOffer offer)
+    {
+        if (!Rhythm.On(w) || w.Clock.Minute is < 1020 or >= 1275 || a.Needs.Hunger < 40 || a.Needs.Energy < 30 ||
+            !Autonomy.Full(a) || a.Role == "player" && !Autonomy.PlayingSelf(a)) return offer.Hold;
+        return offer.Clip switch
+        {
+            "call" when Has(a, "jealous") => 32,
+            "call" when Has(a, "forgiving") => 24,
+            "bathe" or "soak" when Has(a, "vain") => 30,
+            "work" when offer.Id == "trait:forgiving" => 32,
+            _ => offer.Hold
+        };
+    }
+
     // A free evening changes where people go and whom they make time for, even if
     // their personal activity is spent. These are ordinary offers anyone can order.
     void Evening(World w, Agent a, Action<double, Intent> consider)

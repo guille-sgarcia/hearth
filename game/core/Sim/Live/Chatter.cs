@@ -140,7 +140,11 @@ public static class Chatter
         chat.Dull = landed ? 0 : chat.Dull + 1;
         if (Skills.Practice(speaker, "charisma", landed ? 0.35 : 0.15)) LiveOffers.LevelUp(world, speaker, "charisma");
         // A talk that goes well runs on; one that sours ends sooner.
-        if (landed) Extend(world, group, chat.Beats <= 5 && Disposition.Has(speaker, "gossip") ? 4 : 1.5);
+        if (landed)
+        {
+            var news = chat.Beats <= 5 && (Disposition.Has(speaker, "gossip") || Disposition.Has(listener, "gossip"));
+            Extend(world, group, news ? 5 : 1.5);
+        }
         if (sour && chat.Reactions.Any((r) => r.Kind == "offends")) Extend(world, group, -3);
         Drift(world, group, chat, present);
     }

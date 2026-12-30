@@ -40,8 +40,10 @@ public static partial class SocialStories
     static void Prepare(World w, TownEvent item, Agent first, Agent second)
     {
         if (item.StartsAt - Life.Now(w) > 120) return;
+        var season = Seasons.SeasonDaysOf(w);
         if (item.State == "planned" && !item.Covered &&
-            (Weathers.WeatherAt(w.Seed, item.Day, item.Start).Wet || Seasons.TemperatureOf(w) < -4))
+            (Weathers.WeatherAt(w.Seed, item.Day, item.Start, season) is { Wet: true } or { Kind: "snow" } ||
+             Seasons.TemperatureAt(w.Seed, item.Day, item.Start, season) < -4))
         {
             item.Covered = true;
             (item.X, item.Z, item.Radius) = (Happenings.PAVILION.X, Happenings.PAVILION.Z, 3.6);

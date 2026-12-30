@@ -28,6 +28,36 @@ public class CourtshipTests
     }
 
     [Fact]
+    public void IntroductionsRequireACommonFriendNotAPreviousRebuff()
+    {
+        var (w, a, b) = Lane();
+        var c = w.Agents.First(p => p.Id == "hugo");
+        c.X = 11;
+        var id = $"introduce:{c.Id}";
+        bool Offered() => SocialOffers.SocialMenuOf(w, a, b).Offers.Any(o => o.Id == id);
+        Assert.False(Offered());
+        SocialModel.Nudge(w, a.Id, c.Id, ("familiarity", 50));
+        Assert.True(Offered());
+        SocialModel.Feelings(w, c.Id, b.Id).Trust = 0;
+        Assert.True(SocialOffers.PerformSocial(w, b, c, "tell_secret").Refused);
+        Assert.False(Offered());
+        w.Clock.Day += 4;
+        Assert.True(SocialOffers.PerformSocial(w, a, b, id).Refused);
+    }
+
+    [Fact]
+    public void ACombinationOfAgeAndEverydayMemoriesCannotEraseACaughtLie()
+    {
+        var (w, a, b) = Lane();
+        Assert.False(SocialOffers.PerformSocial(w, a, b, "lie").Refused);
+        Assert.False(SocialOffers.PerformSocial(w, b, a, "challenge_lie").Refused);
+        for (int i = 0; i < 25; i++) Life.Remember(w, b, $"news-{i}", "News", null, 0.5, 70);
+        w.Clock.Day += 45;
+        Memories.FadeMemories(b, 45 * 1440);
+        Assert.True(SocialOffers.PerformSocial(w, a, b, "lie").Refused);
+    }
+
+    [Fact]
     public void AnOrderCannotKissAcrossTheLane()
     {
         var (w, a, b) = Lane();
@@ -122,6 +152,35 @@ public class CourtshipTests
         if (kind is "invite" or "plan_date") Assert.NotNull(pair.MeetingId);
         if (kind == "fond") Assert.Equal("flirting", pair.Romance);
         if (kind == "favour") Assert.Contains(w.Agents[0].Memory, m => m.Kind == "favour");
+    }
+
+    [Fact]
+    public void BothPartnersLeaveOptionalActivitiesBeforeTheCeremonyEvenInSnow()
+    {
+        var (w, a, b) = Lane();
+        a.Role = "resident";
+        Life.Couple(w, a, b, "partners");
+        var pair = Life.BondOf(w, a.Id, b.Id)!;
+        pair.Union = "engaged";
+        var day = Enumerable.Range(1, 365).First(i =>
+            Weathers.WeatherAt(w.Seed, i, 1080, Seasons.SeasonDaysOf(w)).Kind == "snow");
+        var ceremony = Happenings.HostGathering(w, a.Id, "wedding", "Winter wedding", day, 1080, 1260,
+            "cinder-green", w.Agents.Select(p => p.Id))!;
+        pair.MeetingId = ceremony.Id;
+        w.Clock.Day = day;
+        w.Clock.Minute = 1020;
+        foreach (var p in new[] { a, b })
+        {
+            p.Action = new Hearth.Core.Sim.Action { Type = "use", Verb = "sit", Clip = "watch", Remaining = 200 };
+            Channels.EnsureChannels(p);
+        }
+        Live.Tick(w);
+        Assert.True(ceremony.Covered);
+        foreach (var p in new[] { a, b })
+        {
+            Assert.Null(p.Action);
+            Assert.Equal(ceremony.Id, Decisions.ChooseIntent(w, p).EventId);
+        }
     }
 
     [Fact]

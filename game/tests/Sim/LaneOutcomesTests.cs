@@ -25,12 +25,22 @@ public class LaneOutcomesTests(ITestOutputHelper output)
             var weekend = new HashSet<string>();
             var feuds = new HashSet<string>();
             int engagements = 0, weddings = 0, prompt = 0, dates = 0, promptDates = 0, refused = 0, missed = 0;
+            int meals = 0, mostMeals = 0;
+            double day = 0;
+            Hearth.Core.Sim.Action? lastCook = null;
+            var ceremonies = new List<string>();
             var seen = new HashSet<ReactionRecord>();
             var start = Life.Now(w);
             for (var minute = 0; minute < 28 * 1440; minute++)
             {
                 SimLoop.Simulate(w, 1 / w.Clock.TimeScale);
                 var clock = w.Clock.Minute;
+                if (day != w.Clock.Day) (day, meals) = (w.Clock.Day, 0);
+                if (me.Action is { Type: "use", Clip: "cook" } cook && lastCook != cook)
+                {
+                    lastCook = cook;
+                    mostMeals = Math.Max(mostMeals, ++meals);
+                }
                 if (clock >= 120 && clock < 121 && me.Action is { Verb: "sleep", ObjectId: { } id } &&
                     w.Objects.Any(o => o.Id == id && o.Kind == "bed")) beds.Add(w.Clock.Day);
                 if (Calendar.WeekdayIndex(w.Clock.Day) >= 5 && me.Action is { } act)
@@ -48,8 +58,13 @@ public class LaneOutcomesTests(ITestOutputHelper output)
                 {
                     if (r.At < start || !seen.Add(r)) continue;
                     if (r.Kind == "propose") engagements++;
-                    if (r.Kind == "married") { weddings++; if (r.At % 1440 <= 1095) prompt++; }
-                    if (r.Kind == "date_kept") { dates++; if (r.At % 1440 <= 1095) promptDates++; }
+                    if (r.Kind == "married")
+                    {
+                        ceremonies.Add($"{r.ActorId}/{r.TargetId}@{Time.FormatClock(r.At % 1440)}");
+                        weddings++;
+                        if (r.At % 1440 < 1081) prompt++;
+                    }
+                    if (r.Kind == "date_kept") { dates++; if (r.At % 1440 < 1081) promptDates++; }
                     if (r.Kind == "missed_meeting") missed++;
                     if (r.ActorId is "adele" or "nia" && r.TargetId is "adele" or "nia")
                     {
@@ -57,7 +72,7 @@ public class LaneOutcomesTests(ITestOutputHelper output)
                     }
                 }
             }
-            output.WriteLine($"TRIAL {seed} engaged={engagements} weddings={prompt}/{weddings} dates={promptDates}/{dates} missed={missed} refusals={refused} feuds={string.Join(',', feuds)} bed={beds.Count} weekend={weekend.Count} {string.Join(',',weekend)}");
+            output.WriteLine($"TRIAL {seed} engaged={engagements} weddings={prompt}/{weddings} {string.Join(',', ceremonies)} dates={promptDates}/{dates} missed={missed} refusals={refused} feuds={string.Join(',', feuds)} bed={beds.Count} cooks={mostMeals} weekend={weekend.Count} {string.Join(',',weekend)}");
         }
     }
 }
