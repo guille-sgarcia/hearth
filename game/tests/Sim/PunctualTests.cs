@@ -111,6 +111,26 @@ public class PunctualTests
     }
 
     [Fact]
+    public void HaveSupperHereBeforeCrossingTownButKeepAPromise()
+    {
+        var (w, a, _) = Morning();
+        w.Clock.Minute = 18 * 60;
+        var fridge = w.Objects.First(o => o.ChunkId == a.HomeChunkId && o.Kind == "fridge");
+        (a.X, a.Z) = (fridge.UseX, fridge.UseZ);
+        var other = w.Agents.Single(o => o.Id == "jonah");
+        (other.X, other.Z) = (a.X + 45, a.Z);
+        var meal = Intent.Use("eat", fridge.Id);
+        var company = new Intent { Type = "seek", PartnerId = other.Id };
+        var options = new System.Collections.Generic.List<ScoredIntent> { new(50, meal), new(75, company) };
+        var levels = Needs.MotiveLevelsOf(a) with { Hunger = 49 };
+        Assert.Same(meal, Decisions.ErrandsFirst(w, a, levels, options, company));
+        var promise = new Intent { Type = "event", EventId = "date" };
+        Assert.Same(promise, Decisions.ErrandsFirst(w, a, levels, options, promise));
+        other.X = a.X + 5;
+        Assert.Same(company, Decisions.ErrandsFirst(w, a, levels, options, company));
+    }
+
+    [Fact]
     public void OffShowsTheWalkingDeadlineWithoutSendingAnyone()
     {
         var (w, a, job) = Morning();

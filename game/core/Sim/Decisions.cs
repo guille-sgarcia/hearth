@@ -271,6 +271,55 @@ public static class Decisions
         return best;
     }
 
+    // Before a discretionary outing, allow for the return leg and the time
+    // spent there. A promised meeting may keep the person out even longer.
+    // Do something useful here first only when the round trip would be long
+    // and the need is likely to send them straight back.
+    internal static Intent ErrandsFirst(World world, Agent agent, MotiveLevels levels,
+        List<ScoredIntent> options, Intent outing)
+    {
+        if (outing.Type is not ("seek" or "social" or "visit" or "comfort" or "fun" or "work" or "wander")) return outing;
+        var trip = WalkMinutes(world, agent, outing);
+        if (trip < 12) return outing;
+        var away = 2 * trip + 20;
+        var appointment = false;
+        if (world.Life != null)
+        {
+            foreach (var bond in world.Life.Bonds)
+            {
+                if (bond.A != agent.Id && bond.B != agent.Id || bond.MeetingId == null ||
+                    Happenings.EventById(world, bond.MeetingId) is not { State: "planned" } meeting) continue;
+                var until = meeting.StartsAt - Life.Now(world);
+                if (until <= 0 || until > away + 60) continue;
+                appointment = true;
+                away = Math.Max(away, meeting.EndsAt - Life.Now(world));
+            }
+        }
+        var best = outing;
+        var pressure = 0.0;
+        var bedtime = Rhythm.BedMinute(world, agent);
+        var nearBed = world.Clock.Minute >= 18 * 60 && world.Clock.Minute + away >= bedtime;
+        foreach (var option in options)
+        {
+            var candidate = option.Intent;
+            var need = candidate.Type switch
+            {
+                "eat" => 43 - (levels.Hunger - HungerRate(agent) * away),
+                "wash" => 45 - (levels.Hygiene - Needs.HYGIENE_DECAY * away),
+                "sleep" when !appointment && (nearBed || levels.Energy < 35) =>
+                    (nearBed ? 67 : 30) - (levels.Energy - (Needs.ENERGY_DECAY - Rhythm.AWAKE_ENERGY) * away),
+                _ => 0
+            };
+            if (need <= 0 || candidate.ObjectId == null) continue;
+            var detour = WalkMinutes(world, agent, candidate);
+            if (detour > Math.Min(14, trip * 0.7) || Lately(world, agent, candidate.ObjectId)) continue;
+            if (need - detour * .3 <= pressure) continue;
+            pressure = need - detour * .3;
+            best = candidate;
+        }
+        return best;
+    }
+
     public static Intent ChooseIntent(World world, Agent agent)
     {
         var played = agent.Role == "player";
@@ -587,7 +636,11 @@ public static class Decisions
         }
 
         var picked = PickIntent(world, options);
-        if (played && Rhythm.On(world)) picked = BeforeAnOuting(world, agent, motives, options, picked);
+        if (played && Rhythm.On(world))
+        {
+            picked = BeforeAnOuting(world, agent, motives, options, picked);
+            picked = ErrandsFirst(world, agent, motives, options, picked);
+        }
         if (why != null)
         {
             var at = options.FindIndex((option) => ReferenceEquals(option.Intent, picked));
