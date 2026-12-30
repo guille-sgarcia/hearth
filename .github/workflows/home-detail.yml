@@ -1,0 +1,25 @@
+name: home-detail
+on:
+  push:
+    branches: [swarm/punctual]
+    paths: [.github/workflows/home-detail.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: 1ebe7011d9bf18df9cfb4e696ad8dbe89bc0d01f, path: reviewer, sparse-checkout: game/tools/critic }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: |
+          cp -R reviewer/game/tools/critic game/tools/
+          sed -i '/if (Environment.GetEnvironmentVariable("DIAG")/i\        if(seed==9271) { var m=w.Buildings["ash-house"];foreach (var q in m.Walls) if((q.Story??0)==0) Console.WriteLine($"WALL {q.Id} {q.A} {q.B}"); foreach(var q in m.Furniture) if((q.Story??0)==0) Console.WriteLine($"PIECE {q.Id} {q.Catalog} {q.Position} {q.Rotation}");return;}' game/tools/critic/Homes.cs
+          cp -r game/tools/critic reviewer/game/tools/base
+          cp -r game/core reviewer/game/core
+          git fetch --depth=1 origin 011c1b5d0af9f1fb87edfd9f5b498e4a4d5510da
+          git restore --source=FETCH_HEAD -- game/core
+          dotnet build game/tools/critic -c Release > build.log || (tail build.log; exit 1)
+          STOP=16 dotnet game/tools/critic/bin/Release/net8.0/Hearth.Core.Tests.dll homes random 9271 9271
