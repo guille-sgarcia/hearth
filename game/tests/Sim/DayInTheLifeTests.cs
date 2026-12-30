@@ -89,6 +89,23 @@ public class DayInTheLifeTests(ITestOutputHelper output)
         Assert.True(me.Needs.Energy > 30);
     }
 
+    [Fact]
+    public void AnEmptyKitchenDoesNotTrapAStarvingWorkerAtTheirDesk()
+    {
+        var w = Worlds.CreateLane(4);
+        Life.Ensure(w);
+        var a = w.Agents.Single(p => p.Id == "hugo");
+        w.Objects.RemoveAll(o => o.ChunkId == a.HomeChunkId &&
+            ObjectActions.FixtureOf(o) is "larder" or "cupboard" or "table");
+        Actions.CancelAction(w, a);
+        a.Needs.Hunger = a.Needs.Purpose = 0;
+        a.Life!.OffDay = w.Clock.Day;
+        w.Clock.TimeScale = 9;
+        Assert.Equal("lane-supper", Decisions.ChooseIntent(w, a).OfferId);
+        SimLoop.Simulate(w, 15);
+        Assert.True(a.Needs.Hunger > 20, a.Life.Why);
+    }
+
     [Theory]
     [InlineData("use", "sleep")]
     [InlineData("use", "sit")]
