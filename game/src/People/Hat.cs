@@ -36,7 +36,7 @@ public sealed class Hat
         // (Hair takes room: a thumb's width of it under a full head, next to nothing under a crop.)
         float room = hair switch { "bald" => 0.0025f, "buzz" => 0.004f, "crop" => 0.0065f, _ => 0.009f };
         float fore = eye + (_style == "knit" ? 0.040f : 0.046f), back = eye + (_style == "knit" ? -0.022f : 0.004f), deep = 0.09f;
-        if (_style == "police") (fore, back) = (eye + .069f, eye + .032f);
+        if (_style == "police") (fore, back) = (eye + .077f, eye + .048f);
         _tilt = (fore - back) / (2 * deep); _band = (fore + back) / 2;
         for (int i = 0; i < Around; i++)
             for (int j = 0; j <= Up; j++)
@@ -75,6 +75,7 @@ public sealed class Hat
     /// <summary>Hair (body metres) brought in under the hat: held inside the crown above its band, opening out again below it.</summary>
     public Vector3 Press(Vector3 p)
     {
+        if (_style == "police") p.Y = MathF.Min(p.Y, _c.Y + Inside(0, 0) - .009f);
         var way = p - _c; float r = way.Length();
         if (r < 1e-4f) return p;
         float over = Over(p), most = Inside(MathF.Atan2(way.X, way.Z), MathF.Acos(Math.Clamp(way.Y / r, -1, 1))) - 0.001f;
@@ -207,21 +208,24 @@ public sealed class Hat
             var down = BandAt(a);
             return _c + Dir(a, down) * (Inside(a, down) + .005f);
         }
-        float top = _c.Y + Inside(0, 0) + .005f;
+        float top = _c.Y + Inside(0, 0) - .007f;
         Vector3 Edge(float a)
         {
             var p = Band(a);
-            return new(p.X * 1.18f, top + .005f * MathF.Cos(a), _c.Z + (p.Z - _c.Z) * 1.19f);
+            float rise = .012f * Ease(-.4f, 1, MathF.Cos(a));
+            return new(p.X * 1.14f, MathF.Max(top + rise, p.Y + .045f), _c.Z + (p.Z - _c.Z) * 1.15f);
         }
-        s.Add(5, 64, true, (r, u) =>
+        s.Add(7, 64, true, (r, u) =>
         {
             var edge = Edge(u * MathF.Tau);
             return r switch
             {
                 0 => new(0, top + .003f, _c.Z),
-                1 => edge.Lerp(new(0, top, _c.Z), .035f),
+                1 => edge.Lerp(new(0, top, _c.Z), .12f) + Vector3.Up * .002f,
                 2 => edge + Vector3.Down * .003f,
-                3 => Band(u * MathF.Tau) + Vector3.Up * .024f,
+                3 => edge + Vector3.Down * .009f,
+                4 => edge.Lerp(Band(u * MathF.Tau), .24f) + Vector3.Down * .004f,
+                5 => Band(u * MathF.Tau) + Vector3.Up * .024f,
                 _ => Band(u * MathF.Tau)
             };
         }, main);
