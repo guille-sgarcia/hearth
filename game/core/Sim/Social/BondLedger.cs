@@ -111,12 +111,18 @@ public static class BondLedger
     internal static List<BondChange>? Select(IEnumerable<BondChange> source, Func<List<BondChange>, bool> changes)
     {
         var all = source.OrderByDescending(c => c.Size).ToList();
-        foreach (var c in all) if (changes(new() { c })) return new() { c };
-        if (all.Count < 2 || !changes(all)) return null;
-        for (var i = all.Count - 1; i >= 0; i--)
+        // One refused offer can move both directions. Remove both effects of its
+        // memory together when replaying an argument or a feud.
+        var groups = all.GroupBy(c => c.Chain[0].Id).ToArray();
+        foreach (var group in groups)
         {
-            var trial = all.ToList();
-            trial.RemoveAt(i);
+            var single = group.ToList();
+            if (changes(single)) return single;
+        }
+        if (groups.Length < 2 || !changes(all)) return null;
+        for (var i = groups.Length - 1; i >= 0; i--)
+        {
+            var trial = all.Except(groups[i]).ToList();
             if (changes(trial)) all = trial;
         }
         return all;
@@ -126,7 +132,7 @@ public static class BondLedger
     {
         if (r == null || r.Causes.Count != 0) return;
         r.Note = note;
-        if (changes == null || changes.Count > 12) return;
+        if (changes == null || changes.Select(c => c.Chain[0].Id).Distinct().Count() > 12) return;
         r.Basis = "bond";
         r.Note = note.TrimEnd('.') + " · and small things over time";
         r.Evidence = new();
@@ -187,7 +193,8 @@ public static class BondLedger
         var row = w.Society.Feelings.Find(f => f.From == target.Id && f.To == asker.Id);
         if (row?.Contributions == null) return;
         var preview = new OfferPreview(w, asker, target);
-        var result = Select(row.Contributions.Where(c => c.Trust < 0 || c.Friendship < 0 || c.Attraction < 0 || c.Resentment > 0 || c.Closeness < 0),
+        var result = Select(row.Contributions.Where(c => offer == "argue" ? c.Resentment < 0 :
+            c.Trust < 0 || c.Friendship < 0 || c.Attraction < 0 || c.Resentment > 0 || c.Closeness < 0),
             set => preview.WithFeelings(offer, Without(row, set)) == null);
         if (result != null) Attach(r, result, r.Line ?? "They are keeping their distance.");
     }

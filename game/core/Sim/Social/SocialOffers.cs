@@ -121,12 +121,12 @@ public static class SocialOffers
         {
             return toward.Friendship > 36
                 ? SocialReply.Change("joke", $"{name} smiles it off: \"A joke would land better.\"")
-                : SocialReply.Refuse($"{name} lets that pass.", true);
+                : SocialReply.Refuse($"{name} lets that pass.", true) with { FromBond = true };
         }
         if (b == "argue")
         {
             if (toward.Resentment < 22 && toward.Closeness > 55) return SocialReply.Change("confide", $"{name} would rather talk than fight.");
-            if (mood == "Content" && toward.Resentment < 36) return SocialReply.Refuse($"{name} has nothing to fight about.", true);
+            if (mood == "Content" && toward.Resentment < 36) return SocialReply.Refuse($"{name} has nothing to fight about.", true) with { FromBond = true };
             return SocialReply.Accept($"{name} squares up.");
         }
         if (b == "opening")
@@ -141,7 +141,7 @@ public static class SocialOffers
                 ? SocialReply.Accept($"{name} hears you out.")
                 : SocialReply.Change("chat", $"{name} shrugs: \"There's nothing to apologize for.\"");
         }
-        if (b == "joke" && target.Traits.Sociability < 0.4 && toward.Friendship < 50) return SocialReply.Refuse($"{name} is not in the mood.", true) with { Note = "They prefer joking with close friends." };
+        if (b == "joke" && target.Traits.Sociability < 0.4 && toward.Friendship < 50) return SocialReply.Refuse($"{name} is not in the mood.", true) with { FromBond = true, Note = "They prefer joking with close friends." };
         if (b is "chat" or "joke" or "meal" or "sit" or "walk" or "kind" && !Willing(world, actor, target))
         {
             if (pose == "walk") return SocialReply.Change("walk", $"{name} doesn't stop, but you can walk along.");
@@ -149,6 +149,7 @@ public static class SocialOffers
             var snub = world.LifeOff || toward.Familiarity >= 40 || toward.Resentment >= 30;
             return SocialReply.Refuse($"{name} keeps their distance.", snub) with
             {
+                FromBond = target.Needs.Social < 70,
                 Busy = target.Needs.Energy < 18 || target.Needs.Hunger < 16,
                 Note = target.Needs.Energy < 18 ? "Too tired to talk." : target.Needs.Hunger < 16 ? "Too hungry to talk." :
                     target.Needs.Social >= 70 ? "They have had enough company for now." : "They barely know you."

@@ -207,7 +207,7 @@ public class ReactionHistoryTests
     [Fact]
     public void CounterfactualRefusalsAcrossThreeHundredSeeds()
     {
-        int checkedOffers = 0, refused = 0, named = 0, joint = 0;
+        int checkedOffers = 0, refused = 0, named = 0, joint = 0, bonds = 0;
         for (var seed = 1; seed <= 300; seed++)
         {
             var w = ReactionTests.Calm(seed);
@@ -218,6 +218,12 @@ public class ReactionHistoryTests
             var row = SocialModel.Feelings(w, b.Id, a.Id);
             row.Trust = random.Next(100);
             row.Friendship = random.Next(100);
+            foreach (var kind in new[] { "argument", "offended" })
+            {
+                var eventMemory = Life.Remember(w, b, kind, kind, a.Id, -0.6, 50);
+                SocialModel.NudgeFrom(w, b.Id, a.Id, eventMemory, ("trust", -random.Next(2, 15)),
+                    ("friendship", -random.Next(3, 18)), ("resentment", random.Next(1, 14)));
+            }
             b.Needs.Social = random.Next(100);
             b.Needs.Energy = random.Next(10, 100);
             b.Traits.Sociability = random.NextDouble();
@@ -242,7 +248,26 @@ public class ReactionHistoryTests
                     if (reply.Kind != "refuse") continue;
                     refused++;
                     var causes = RefusalEvidence.Causes(w, a, b, id, reply);
-                    if (causes.Count == 0) continue;
+                    if (causes.Count == 0)
+                    {
+                        var record = new ReactionRecord { Basis = reply.Busy ? "busy" : "accumulated" };
+                        BondLedger.Refusal(w, a, b, id, record);
+                        if (record.Causes.Count == 0) continue;
+                        bonds++;
+                        var removed = row.Contributions!.Where(c => record.Causes.Contains(c.Chain[0].Id!)).ToArray();
+                        var live = (DirectedFeelings)row.ShallowCopy();
+                        bool RefusesWithout(System.Collections.Generic.IEnumerable<BondChange> set)
+                        {
+                            var test = BondLedger.Without(live, set);
+                            foreach (var axis in DirectedFeelings.FEELINGS) row[axis] = test[axis];
+                            var result = SocialOffers.AnswerOffer(w, a, b, id);
+                            foreach (var axis in DirectedFeelings.FEELINGS) row[axis] = live[axis];
+                            return result.Kind == "refuse";
+                        }
+                        Assert.False(RefusesWithout(removed), $"seed {seed}, {kind}, {id}");
+                        foreach (var c in removed) Assert.True(RefusesWithout(removed.Where(x => x != c)));
+                        continue;
+                    }
                     named++;
                     var original = b.Memory;
                     bool StillRefuses(System.Collections.Generic.IEnumerable<Memory> remove)
@@ -263,7 +288,8 @@ public class ReactionHistoryTests
                 }
             }
         }
-        Console.WriteLine($"300 seeds, {checkedOffers} answers, {refused} refusals, {named} named, {joint} joint");
+        Assert.True(bonds > 0);
+        Console.WriteLine($"300 seeds, {checkedOffers} answers, {refused} refusals, {named} direct or mood, {joint} joint, {bonds} bond");
         Assert.True(named > 0 && joint > 0);
     }
 }

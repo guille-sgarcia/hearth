@@ -495,13 +495,13 @@ public static partial class Life
                 if (Taken(world, target.Id, actor.Id)) return SocialReply.Refuse($"{name} is spoken for.");
                 if (emotion is "angry" or "sad") return SocialReply.Refuse($"{name} isn't in the mood.") with { FromMood = true };
                 if (toward.Attraction >= 50 && toward.Friendship >= 35) return SocialReply.Accept($"{name} kisses you back.");
-                return SocialReply.Refuse($"{name} pulls back: \"Not yet.\"", true);
+                return SocialReply.Refuse($"{name} pulls back: \"Not yet.\"", true) with { FromBond = true };
             case "partner":
                 if (romance == "dating" && toward.Closeness >= 42 && toward.Attraction >= 45) return SocialReply.Accept($"{name} says yes.");
-                return SocialReply.Refuse($"{name} wants to take it slow.", true);
+                return SocialReply.Refuse($"{name} wants to take it slow.", true) with { FromBond = romance == "dating" };
             case "movein":
                 if (romance == "partners" && toward.Closeness >= 50 && !LifeStages.Young(LifeStages.StageOf(target))) return SocialReply.Accept($"{name} says yes: \"Let's share a home.\"");
-                return SocialReply.Refuse($"{name} isn't ready to share a home.");
+                return SocialReply.Refuse($"{name} isn't ready to share a home.") with { FromBond = romance == "partners" && !LifeStages.Young(LifeStages.StageOf(target)) };
         }
         if (emotion == "angry")
         {

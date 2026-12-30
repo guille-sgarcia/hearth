@@ -163,6 +163,11 @@ public class BondLedgerTests(ITestOutputHelper log)
                     covered++;
                     var t = ReactionHistory.Explain(w, r);
                     var via = t.Causes.Any(c => c.Heard != null && c.From?.Text != null);
+                    foreach (var link in t.Causes.Where(c => c.Heard != null))
+                    {
+                        Assert.Equal(link.Heard, link.From?.HolderId);
+                        Assert.False(string.IsNullOrWhiteSpace(link.From?.Text));
+                    }
                     if (via) heard++;
                     if (covered <= 3 || via && heard <= 2)
                     {
@@ -179,6 +184,7 @@ public class BondLedgerTests(ITestOutputHelper log)
             gossip += heard;
         }
         log.WriteLine($"Four weeks: {named}/{total}, hearsay {gossip}");
-        Assert.True(total > 0);
+        Assert.True(total > 0 && 5 * named >= 4 * total, $"Only {named}/{total} decisions named memories");
+        Assert.True(gossip > 0);
     }
 }
