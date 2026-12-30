@@ -54,6 +54,8 @@ public static class LaneFixtures
             var floor = lane.Inside((float)def.X, (float)def.Z) is { Kind: StructureKind.House } house ? house.FloorTop : 0f;
             node.GlobalPosition = new Vector3((float)def.X, floor, (float)def.Z);
             Collide(node);
+            // Keep the cached mesh in model space. Ash also uses a smaller, turned bookcase.
+            if (HomeCopies.Has(def.Kit.Stem)) HomeCopies.Add(node.GetChild<Node3D>(0), def.Kit.Stem, null);
             lane.Pieces[def.Id] = node;
         }
     }
