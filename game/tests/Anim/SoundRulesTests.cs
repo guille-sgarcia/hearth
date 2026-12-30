@@ -103,5 +103,92 @@ public class SoundRulesTests
         Assert.Equal(-80, SoundSettings.BusDb(0));
         Assert.Equal(0, SoundSettings.BusDb(1), 4);
         Assert.True(SoundSettings.BusDb(0.5f) < -10);
+        // New Voice & Activity controls default cleanly and survive round-trip / old JSON without them.
+        Assert.InRange(d.Voice, 0.5f, 1.0f);
+        Assert.InRange(d.Activity, 0.4f, 1.0f);
+        var custom = SoundSettings.FromJson(new SoundSettings { Voice = 0.35f, Activity = 0.45f }.ToJson());
+        Assert.Equal(0.35f, custom.Voice);
+        Assert.Equal(0.45f, custom.Activity);
+        var oldSave = SoundSettings.FromJson("{\"master\":0.7,\"music\":0.3,\"ambience\":0.5,\"effects\":0.6,\"interface\":0.4}");
+        Assert.Equal(d.Voice, oldSave.Voice);
+        Assert.Equal(d.Activity, oldSave.Activity);
+    }
+
+    [Fact]
+    public void VoiceAndActivityFadeWithDistance()
+    {
+        Assert.True(SoundRules.VoiceGain(1, true) > SoundRules.VoiceGain(1, false));
+        Assert.True(SoundRules.VoiceGain(2, false) > SoundRules.VoiceGain(10, false));
+        Assert.Equal(0, SoundRules.VoiceGain(18, false));
+        Assert.True(SoundRules.ActivityGain(1) > SoundRules.ActivityGain(9));
+        Assert.Equal(0, SoundRules.ActivityGain(18));
+    }
+
+    [Fact]
+    public void MusicLayersFollowDayAndMoodWithoutClipping()
+    {
+        var morn = SoundRules.MusicLayers(9f, 0f, 0f);
+        var eve = SoundRules.MusicLayers(19f, 0f, 0f);
+        var night = SoundRules.MusicLayers(2f, 0f, 0f);
+        Assert.True(morn.MorningBed > 0.9f && morn.EveningBed < 0.05f && morn.NightBed < 0.05f);
+        Assert.True(eve.EveningBed > 0.9f && eve.MorningBed < 0.05f && eve.NightBed < 0.05f);
+        Assert.True(night.NightBed > 0.9f && night.MorningBed < 0.05f && night.EveningBed < 0.05f);
+
+        // Continuous across midnight and all gains stay in [0, 1].
+        var beforeMid = SoundRules.MusicLayers(23.9f, 0f, 0f);
+        var afterMid = SoundRules.MusicLayers(0.1f, 0f, 0f);
+        Assert.Equal(beforeMid.NightBed, afterMid.NightBed, 3);
+
+        // Trouble swells trouble layer and ducks bright melody; tenderness swells tenderness layer.
+        var trouble = SoundRules.MusicLayers(10f, 0.9f, 0f);
+        var tender = SoundRules.MusicLayers(19f, 0f, 0.9f);
+        Assert.True(trouble.Trouble > 0.7f && trouble.MorningMelody < morn.MorningMelody);
+        Assert.True(tender.Tenderness > 0.65f);
+
+        // When both trouble and tenderness are high, trouble takes precedence so harmonies don't clash.
+        var both = SoundRules.MusicLayers(19f, 1.0f, 1.0f);
+        Assert.True(both.Trouble > both.Tenderness * 3f);
+
+        for (float h = 0; h < 24; h += 0.5f)
+        {
+            var m = SoundRules.MusicLayers(h, 0f, 0f);
+            Assert.Equal(1f, m.MorningBed + m.EveningBed + m.NightBed, 4);
+            foreach (var g in new[] { m.MorningBed, m.MorningMelody, m.EveningBed, m.EveningMelody, m.NightBed, m.NightMelody, m.Trouble, m.Tenderness })
+                Assert.InRange(g, 0f, 1f);
+        }
+    }
+
+    [Fact]
+    public void SharedMusicOffsetLocksPairedLayersOnExactBeat()
+    {
+        // Morning (75 BPM, bar = 3.2s): 21-bar bed (67.2s) & 26-bar melody (83.2s)
+        double bar = 3.2;
+        double bedLen = 21 * bar;
+        double melLen = 26 * bar;
+        foreach (double t in new[] { 0.0, 4.75, 67.2, 123.45, 999.9, 3600.125 })
+        {
+            double bOff = SoundRules.SharedMusicOffset(t, bedLen);
+            double mOff = SoundRules.SharedMusicOffset(t, melLen);
+            Assert.InRange(bOff, 0, bedLen);
+            Assert.InRange(mOff, 0, melLen);
+            double pb = bOff % bar;
+            double pm = mOff % bar;
+            double diff = Math.Abs(pb - pm);
+            diff = Math.Min(diff, bar - diff);
+            Assert.True(diff < 1e-3, $"Phase mismatch at t={t}: bed={pb}, mel={pm}");
+        }
+    }
+
+    [Fact]
+    public void ClassifyPaceHandlesPauseNormalFastAndSkip()
+    {
+        Assert.Equal(SoundRules.PlaybackPace.Paused, SoundRules.ClassifyPace(0, 1, 0));
+        Assert.Equal(SoundRules.PlaybackPace.Paused, SoundRules.ClassifyPace(1.5, 0, 0));
+        Assert.Equal(SoundRules.PlaybackPace.Normal, SoundRules.ClassifyPace(1.5, 1, 0.05));
+        Assert.Equal(SoundRules.PlaybackPace.Fast, SoundRules.ClassifyPace(4.5, 1, 0.15));
+        Assert.Equal(SoundRules.PlaybackPace.Fast, SoundRules.ClassifyPace(9.0, 1, 0.30));
+        Assert.Equal(SoundRules.PlaybackPace.Skip, SoundRules.ClassifyPace(1.5, 1, 15.0));
+        Assert.Equal(SoundRules.PlaybackPace.Skip, SoundRules.ClassifyPace(1.5, 1, -2.0));
+        Assert.True(SoundRules.CrowdDuckDb(4) < SoundRules.CrowdDuckDb(1));
     }
 }

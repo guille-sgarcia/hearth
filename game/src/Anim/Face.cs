@@ -113,8 +113,8 @@ public static class FaceMap
 }
 
 /// <summary>
-/// Lip flap for talk without words: syllables of a few vowel shapes (open, round, wide) in phrases with
-/// pauses between them. The view's own randomness, seeded per person, steps it.
+/// Lip movement for talk and voice reactions: follows the sound's live loudness and vowel shape when
+/// driven by <see cref="Drive"/>, and falls back to seeded syllable phrases when silent or unlinked.
 /// </summary>
 public sealed class Babble
 {
@@ -123,12 +123,35 @@ public sealed class Babble
     (float Jaw, float Round, float Wide) _from, _to;
     float _len = 0.18f;
 
+    // Live audio-driven mouth input (from VoiceSynth's 50 Hz loudness & vowel envelope).
+    float _driveHold;
+    float _driveLoud, _driveRound, _driveWide;
+    float _smoothJaw, _smoothRound, _smoothWide;
+
     public Babble(int seed)
     {
         _rng = new Random(seed);
         _phraseLeft = 3 + _rng.Next(6);
         Next();
     }
+
+    /// <summary>
+    /// Feed the current voice audio loudness (0..1) and optional vowel lip shape (round 0..1, wide 0..1;
+    /// pass negative to reuse the current syllable's shape). Holds briefly so brief frame jitter never flickers.
+    /// </summary>
+    public void Drive(float loudness, float round = -1f, float wide = -1f, float holdSec = 0.12f)
+    {
+        _driveLoud = Math.Clamp(loudness, 0f, 1f);
+        if (round >= 0f) _driveRound = Math.Clamp(round, 0f, 1f);
+        if (wide >= 0f) _driveWide = Math.Clamp(wide, 0f, 1f);
+        _driveHold = MathF.Max(0f, holdSec);
+    }
+
+    /// <summary>True while live voice audio is driving this mouth.</summary>
+    public bool HasDrive => _driveHold > 0f;
+
+    /// <summary>Current audio-driven loudness (0 when not driven).</summary>
+    public float DrivenLoudness => _driveHold > 0f ? _driveLoud : 0f;
 
     static readonly (float Jaw, float Round, float Wide)[] Vowels =
     [
@@ -165,6 +188,19 @@ public sealed class Babble
     /// <summary>The mouth now: jaw open 0..1, lips rounded 0..1, lips wide 0..1.</summary>
     public (float Jaw, float Round, float Wide) Step(float dt)
     {
+        if (_driveHold > 0f)
+        {
+            _driveHold = MathF.Max(0f, _driveHold - MathF.Max(0f, dt));
+            float targetJaw = Math.Clamp(_driveLoud * 0.82f, 0f, 1f);
+            float targetRound = _driveRound * MathF.Min(1f, _driveLoud * 1.4f);
+            float targetWide = _driveWide * MathF.Min(1f, _driveLoud * 1.4f);
+            float k = dt <= 0f ? 1f : 1f - MathF.Exp(-dt * 26f);
+            _smoothJaw += (targetJaw - _smoothJaw) * k;
+            _smoothRound += (targetRound - _smoothRound) * k;
+            _smoothWide += (targetWide - _smoothWide) * k;
+            return (Math.Clamp(_smoothJaw, 0f, 1f), Math.Clamp(_smoothRound, 0f, 1f), Math.Clamp(_smoothWide, 0f, 1f));
+        }
+
         _left -= dt;
         int guard = 0;
         while (_left <= 0 && guard++ < 64) { float over = -_left; Next(); _left -= over; }
@@ -177,7 +213,7 @@ public sealed class Babble
         return (Math.Clamp(shape.Jaw, 0, 1), Math.Clamp(shape.Round, 0, 1), Math.Clamp(shape.Wide, 0, 1));
     }
 
-    public bool Pausing => _pause > 0;
+    public bool Pausing => _driveHold > 0f ? _driveLoud < 0.08f : _pause > 0;
 }
 
 /// <summary>
