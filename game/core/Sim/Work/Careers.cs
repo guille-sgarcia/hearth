@@ -563,7 +563,6 @@ public static partial class Careers
         book.Above = Math.Clamp(Math.Floor(F(book.Above)), 0, 2);
         book.Warned = Math.Clamp(Math.Floor(F(book.Warned)), 0, 2);
         if (book.Way == "steady" || WAYS.All((item) => item.Id != book.Way)) book.Way = null;
-        if (job.CareerId == Police && PolicePostTaken(world, job.StepIndex + 1)) return (false, $"The {StepAt(Police, job.StepIndex + 1)!.Title} post is filled");
         if (book.Asked is double asked && !double.IsFinite(asked)) book.Asked = null;
         if (book.DayOff is double off && !double.IsFinite(off)) book.DayOff = null;
         if (book.Applied is double applied && !double.IsFinite(applied)) book.Applied = null;
