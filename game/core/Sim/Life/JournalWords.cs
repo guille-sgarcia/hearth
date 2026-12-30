@@ -110,6 +110,9 @@ public static partial class Journal
         var text = memory.Text;
         return memory.Kind switch
         {
+            "insult" => "after an insult",
+            "caught_lie" => "after a lie came out",
+            "betrayed_secret" => "after a secret was betrayed",
             "argument" when Has(text, "picked a fight") => $"after {them} picked a fight",
             "argument" => "after a row",
             "broken_promise" => $"after {them} broke a promise to {me}",

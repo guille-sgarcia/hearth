@@ -39,6 +39,28 @@ public class SocialStoriesTests
 
     [Theory]
     [InlineData("tell_secret")]
+    [InlineData("favour")]
+    [InlineData("plan_date")]
+    [InlineData("propose")]
+    public void RefusedStoryUsesTheSameRuleInPreview(string id)
+    {
+        var (w, a, b, _, _) = Scene();
+        Life.SeedBackstory(w, a.Id, new Backstory { Ties = new[] { new BackstoryTie(b.Id, "partners") } });
+        var row = SocialModel.Feelings(w, b.Id, a.Id);
+        row.Trust = row.Friendship = row.Attraction = 5;
+        var hurt = Life.Remember(w, b, "insult", "An insult", a.Id, -0.75, 70);
+        var before = SaveFormat.SaveWorld(w, "fixed");
+        var preview = new OfferPreview(w, a, b).Refusal(id);
+        Assert.Equal(before, SaveFormat.SaveWorld(w, "fixed"));
+        var answer = SocialOffers.PerformSocial(w, a, b, id);
+        Assert.True(answer.Refused);
+        Assert.Equal(answer.Line, preview);
+        var refusal = ReactionHistory.Recent(w, a.Id).First(r => r.Kind == "refuse");
+        Assert.Contains(refusal.Causes, c => c.Id == hurt.Id);
+    }
+
+    [Theory]
+    [InlineData("tell_secret")]
     [InlineData("lie")]
     [InlineData("favour")]
     [InlineData("insult")]
