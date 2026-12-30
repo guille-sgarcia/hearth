@@ -332,7 +332,7 @@ internal sealed class LaneInteriors
         Put("vase-flowers", 2.68, 5.45);
         Put("picture-stones", 9.22, 8.6);
         Put("room-study-desk-lamp", 8.19, 11.5);
-        Put("lamp-plain", 3.53, 8.65);
+        Put("lamp-plain", 2.22, 8.80);
         Put("room-kitchen-pendant", 3.85, 2.44);
     }
 
@@ -368,7 +368,7 @@ internal sealed class LaneInteriors
         Put("chess-table", 3.21, 8.68);
         Put("room-decor-photo-frame", 1.74, 7.51);
         Put("books-stack", 7.68, 10.48);
-        Put("exercise-mat", 2.75, 5.85);
+        Put("exercise-mat", 0.90, 5.85);
         Put("plant-snake", 0.62, 9.96);
         Put("room-study-desk-lamp", 8.4, 10.48);
         Put("lamp-plain", 0.62, 7.53);
