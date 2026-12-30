@@ -107,6 +107,7 @@ public partial class Main : Node3D
         var maxPassers = Townsfolk.CAP;
         double memEvery = 0;
         var benchEffects = false;
+        var benchAuto = false;
         string? bench = null, benchShots = null, benchStops = null;
         var benchFrames = (Settle: 90, Sample: 300);
         foreach (var arg in OS.GetCmdlineUserArgs())
@@ -142,6 +143,7 @@ public partial class Main : Node3D
                 case "--debug": debug = true; break;
                 case "--census": _census = true; break;
                 case "--bench": bench = value; break;
+                case "--bench-auto": benchAuto = true; break;
                 case "--bench-effects": benchEffects = true; break;
                 case "--bench-shots": benchShots = value; break;
                 case "--bench-stops": benchStops = value; break;
@@ -299,12 +301,12 @@ public partial class Main : Node3D
 
         if (bench != null)
         {
-            _bench = new Bench(new Bench.Hooks { Session = _session, People = _people, Camera = _camera, View = _view, Air = _air, Look = (at) => _lookAt = at }, bench, benchShots, benchStops, benchFrames) { EffectCosts = benchEffects };
+            _bench = new Bench(new Bench.Hooks { Session = _session, People = _people, Camera = _camera, View = _view, Air = _air, Look = (at) => _lookAt = at }, bench, benchShots, benchStops, benchFrames) { EffectCosts = benchEffects, AutoResolution = benchAuto && !benchEffects };
             AddChild(_bench);
         }
         picture.Apply(GetViewport(), _air.Env, _air.Sun);
         // (A still and the bench want the same picture every time.)
-        if (_shot == null && bench == null) AddChild(new FrameKeeper());
+        if (_shot == null && (bench == null || _bench is { AutoResolution: true })) AddChild(new FrameKeeper());
         // A still's --picture is for that still: it does not change the player's saved choice.
         if (pictureChanged && _shot == null) picture.Save();
 

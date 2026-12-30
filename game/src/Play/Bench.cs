@@ -223,6 +223,12 @@ public partial class Bench : Node
         if (_frame > _settle + 1 && _frame <= _settle + _sample + 1)
         {
             // (This frame's delta is the last one's cost.)
+            if (AutoResolution)
+            {
+                float current = GetViewport().Scaling3DScale;
+                _minScale = Math.Min(_minScale, current);
+                _maxScale = Math.Max(_maxScale, current);
+            }
             _wall.Add(wall);
             _physics.Add(Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000);
             _setup.Add(RenderingServer.GetFrameSetupTimeCpu());
@@ -231,7 +237,7 @@ public partial class Bench : Node
         }
         if (_frame <= _settle + _sample) return;
         // The counts and the still are at the picture's own scale (what is drawn follows the size on screen), after a few frames at it.
-        if (_frame == _settle + _sample + 1) GetViewport().Scaling3DScale = _scale;
+        if (!AutoResolution && _frame == _settle + _sample + 1) GetViewport().Scaling3DScale = _scale;
         if (_frame <= _settle + _sample + 4) return;
         Row(view);
         if (_shots != null)
@@ -254,6 +260,8 @@ public partial class Bench : Node
 
     /// <summary>Set by <c>--bench-effects</c>: at the sole selected stop or the close stop, turn each effect off in turn and time the card.</summary>
     public bool EffectCosts;
+    public bool AutoResolution;
+    float _minScale, _maxScale;
     int _effect = -1, _effectFrame;
     readonly JsonObject _costs = new();
     double _whole;
@@ -316,7 +324,9 @@ public partial class Bench : Node
         _game.Camera.TargetDistance = s.Distance;
         _game.Camera.Snap();
         if (stop == 0) _scale = GetViewport().Scaling3DScale;
-        GetViewport().Scaling3DScale = Software ? 0.5f * _scale : _scale;
+        _minScale = float.MaxValue;
+        _maxScale = 0;
+        if (!AutoResolution) GetViewport().Scaling3DScale = Software ? 0.5f * _scale : _scale;
         _game.View.Settle();
         _game.Air.Settle();
     }
@@ -362,6 +372,12 @@ public partial class Bench : Node
             ["buffer_mb"] = mb(Performance.Monitor.RenderBufferMemUsed),
             ["script_kb_per_frame"] = R(_allocated / 1024.0 / Math.Max(1, _script.Count), 1),
         };
+        if (AutoResolution && _wall.Count > 0)
+        {
+            row["scale_min"] = R(_minScale);
+            row["scale_max"] = R(_maxScale);
+            row["scale_end"] = R(GetViewport().Scaling3DScale);
+        }
         _rows.Add(row);
         if (_out != "") File.WriteAllText(_out + ".part", _rows.ToJsonString());
         Print(string.Join("  ", row.Where((p) => p.Key != "note").Select((p) => $"{p.Key} {p.Value}")));
