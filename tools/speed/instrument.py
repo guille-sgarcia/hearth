@@ -208,7 +208,8 @@ p.write_text(s)
 
 p = Path('src/Play/Bench.Looks.cs')
 s = p.read_text().replace('bool moving = Now?.Name == "walking";', '''bool moving = Now?.Name == "walking" || (room && LaneLights.Trial.StartsWith("walk"));''')
-s = s.replace('front = j < 3 ? 0.26 : j < 6 ? -0.65 : -15;', '''front = j < 3 ? 0.26 : j < 6 ? -0.65 : -15;
+if 'bool moving =' in s:
+    s = s.replace('front = j < 3 ? 0.26 : j < 6 ? -0.65 : -15;', '''front = j < 3 ? 0.26 : j < 6 ? -0.65 : -15;
                 if (moving && j < 6)
                 {
                     double t = _frame * .035 + i;
