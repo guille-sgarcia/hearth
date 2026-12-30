@@ -5,10 +5,19 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from standard import check_all, inspect, legacy_names
+from standard import check_all, inspect, legacy_names, mesh_budget
 
 
 class Standard(unittest.TestCase):
+    def test_mesh_instances_and_named_motion(self):
+        doc = dict(nodes=[dict(name='case', mesh=0), dict(name='lid', mesh=0)])
+        with self.assertRaisesRegex(ValueError, '2 mesh nodes'):
+            mesh_budget(doc, {}, 1)
+        mesh_budget(doc, dict(moving_parts=['lid']), 1)
+        for parts in [['lid', 'lid'], ['missing']]:
+            with self.assertRaises(ValueError):
+                mesh_budget(doc, dict(moving_parts=parts), 1)
+
     def test_plain_box(self):
         vertices=[]
         for axis in range(3):

@@ -70,7 +70,7 @@ public static class LaneFixtures
     public static void Place(LaneIndex lane, Node3D parent)
     {
         PlaceKit(lane, parent);
-        if (System.Environment.GetEnvironmentVariable("HEARTH_OLD") == null) HouseholdView.DressOpenings(lane);
+        HouseholdView.DressOpenings(lane);
         if (!ResourceLoader.Exists(Vanity)) return;
         var scene = GD.Load<PackedScene>(Vanity);
         foreach (var (id, structureId, wallX, z, facing) in Sinks)
