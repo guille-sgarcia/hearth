@@ -48,6 +48,15 @@ public static class LaneFixtures
         foreach (var def in Builtins.Of("ash-house"))
         {
             if (def.Kit == null || def.Story > 0 || lane.Pieces.ContainsKey(def.Id) || Make(def.Kit) is not { } node) continue;
+            if (def.Id == "ash-bookcase")
+            {
+                node.Free();
+                node = new Node3D();
+                var study = BuildKit.Shared.Make("study/bookshelf")!;
+                node.AddChild(study);
+                if (System.Environment.GetEnvironmentVariable("FITTING_PHASE") != "A")
+                    HomeCopies.Add(study,"study/bookshelf",null);
+            }
             node.Name = def.Id;
             node.SetMeta("extras", new Godot.Collections.Dictionary { ["hearth_id"] = def.Id, ["hearth_kind"] = "prop", ["hearth_structure"] = def.Structure });
             parent.AddChild(node);
@@ -55,7 +64,7 @@ public static class LaneFixtures
             node.GlobalPosition = new Vector3((float)def.X, floor, (float)def.Z);
             Collide(node);
             // Keep the cached mesh in model space. Ash also uses a smaller, turned bookcase.
-            if (HomeCopies.Has(def.Kit.Stem)) HomeCopies.Add(node.GetChild<Node3D>(0), def.Kit.Stem, null);
+            if (def.Id != "ash-bookcase" && HomeCopies.Has(def.Kit.Stem)) HomeCopies.Add(node.GetChild<Node3D>(0), def.Kit.Stem, null);
             lane.Pieces[def.Id] = node;
         }
     }
@@ -70,6 +79,19 @@ public static class LaneFixtures
     public static void Place(LaneIndex lane, Node3D parent)
     {
         PlaceKit(lane, parent);
+        foreach (var (key,x,y,z) in new[] { ("study/writing-desk",6.55f,.34f,8.71f), ("study/abacus",6.19f,1.12f,8.71f), ("study/typewriter",6.77f,1.12f,8.71f), ("study/office-chair",6.6f,.34f,9.45f) })
+        {
+            var piece = BuildKit.Shared.Make(key)!;
+            parent.AddChild(piece);
+            piece.GlobalPosition = new Vector3(x,y,z);
+        }
+        foreach (var (stem,x) in new[] { ("range",7.94f), ("sink",9.03f) })
+        {
+            var staged = BuildKit.Shared.Make(stem)!;
+            if (HomeCopies.Has(stem)) HomeCopies.Add(staged, stem, null);
+            parent.AddChild(staged);
+            staged.GlobalPosition = new Vector3(x,.34f,3.61f);
+        }
         HouseholdView.DressOpenings(lane);
         if (!ResourceLoader.Exists(Vanity)) return;
         var scene = GD.Load<PackedScene>(Vanity);
