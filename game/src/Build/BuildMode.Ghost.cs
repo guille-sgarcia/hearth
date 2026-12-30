@@ -11,15 +11,30 @@ namespace Hearth.Build;
 public partial class BuildMode
 {
     Node3D? _ghost;
-    Node3D? _footprintGuide;
     string _ghostKey = "";
     bool _ghostOk = true;
     Vec2? _ghostPoint;
     BuildRay? _ghostRay;
     Vector2 _ghostScreen;
 
+    // Pooled footprint guide (4 stitched borders + 1 hatch quad) — reused in place so moving the ghost allocates 0 bytes.
+    Node3D? _footprintGuide;
+    readonly MeshInstance3D[] _guideBorders = new MeshInstance3D[4];
+    readonly QuadMesh[] _guideBorderMeshes = new QuadMesh[4];
+    readonly StandardMaterial3D[] _guideBorderMats = new StandardMaterial3D[4];
+    MeshInstance3D? _guideHatch;
+    QuadMesh? _guideHatchMesh;
+    StandardMaterial3D? _guideHatchMat;
+    (double W, double D, bool Ok)? _guideState;
+
+    // Pooled run bars for two-point drags (wall, room, slab, path, fence).
+    readonly List<MeshInstance3D> _runBars = new();
+    Node3D? _runRoot;
+
+    // Cache key for Check() so mouse motion within the same snapped 0.25 m cell does zero validation or room scoring.
+    string _checkCacheKey = "";
+
     static StandardMaterial3D? _okRunMaterial, _badGhostMaterial;
-    static StandardMaterial3D? _stitchOk, _stitchBad, _hatchBad;
 
     static StandardMaterial3D OkRunMaterial() => _okRunMaterial ??= new()
     {
@@ -40,22 +55,18 @@ public partial class BuildMode
         RenderPriority = 1,
     };
 
-    static StandardMaterial3D StitchMaterial(bool ok)
+    static StandardMaterial3D MakeStitchMaterial() => new()
     {
-        StandardMaterial3D Make(Color tint) => new()
-        {
-            AlbedoTexture = Kit.Picture("thread/stitch"),
-            AlbedoColor = tint,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps,
-            RenderPriority = 2,
-        };
-        return ok ? _stitchOk ??= Make(Kit.BarPaper) : _stitchBad ??= Make(Kit.Low);
-    }
+        AlbedoTexture = Kit.Picture("thread/stitch"),
+        AlbedoColor = Kit.BarPaper,
+        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps,
+        RenderPriority = 2,
+    };
 
-    static StandardMaterial3D HatchMaterial() => _hatchBad ??= new()
+    static StandardMaterial3D MakeHatchMaterial() => new()
     {
         AlbedoTexture = Kit.Picture("marks/hatch"),
         AlbedoColor = new Color(Kit.Low, 0.55f),
@@ -70,40 +81,77 @@ public partial class BuildMode
     {
         if (_ghost != null && GodotObject.IsInstanceValid(_ghost))
         {
-            _ghostRoot.RemoveChild(_ghost);
-            _ghost.QueueFree();
+            if (_ghost == _runRoot) _ghost.Visible = false;
+            else
+            {
+                _ghostRoot.RemoveChild(_ghost);
+                _ghost.QueueFree();
+            }
         }
-        ClearFootprintGuide();
+        HideFootprintGuide();
         _ghost = null;
         _ghostKey = "";
         _ghostPoint = null;
         _ghostRay = null;
+        _checkCacheKey = "";
         _checks?.Cancel();
         if (_hand == "place") Slip = null;
         _hud?.Tip(null, true);
     }
 
-    void ClearFootprintGuide()
+    void HideFootprintGuide()
     {
         if (_footprintGuide != null && GodotObject.IsInstanceValid(_footprintGuide))
+            _footprintGuide.Visible = false;
+    }
+
+    void EnsureFootprintGuide()
+    {
+        if (_footprintGuide != null && GodotObject.IsInstanceValid(_footprintGuide)) return;
+        _footprintGuide = new Node3D { Name = "FootprintGuide", Visible = false };
+        for (var i = 0; i < 4; i++)
         {
-            _ghostRoot.RemoveChild(_footprintGuide);
-            _footprintGuide.QueueFree();
+            _guideBorderMeshes[i] = new QuadMesh { Orientation = PlaneMesh.OrientationEnum.Y };
+            _guideBorderMats[i] = MakeStitchMaterial();
+            _guideBorders[i] = new MeshInstance3D
+            {
+                Mesh = _guideBorderMeshes[i],
+                MaterialOverride = _guideBorderMats[i],
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            _footprintGuide.AddChild(_guideBorders[i]);
         }
-        _footprintGuide = null;
+        _guideHatchMesh = new QuadMesh { Orientation = PlaneMesh.OrientationEnum.Y };
+        _guideHatchMat = MakeHatchMaterial();
+        _guideHatch = new MeshInstance3D
+        {
+            Mesh = _guideHatchMesh,
+            MaterialOverride = _guideHatchMat,
+            Position = new Vector3(0, -0.004f, 0),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Visible = false,
+        };
+        _footprintGuide.AddChild(_guideHatch);
+        _ghostRoot.AddChild(_footprintGuide);
+        _guideState = null;
     }
 
     /// <summary>Use <paramref name="key"/>'s ghost, making it with <paramref name="make"/> when the key changes.</summary>
     Node3D? Ghost(string key, Func<Node3D?> make)
     {
-        if (_ghost != null && _ghostKey == key) return _ghost;
+        if (_ghost != null && _ghostKey == key)
+        {
+            _ghost.Visible = true;
+            return _ghost;
+        }
         ClearGhost();
         var node = make();
         if (node == null) return null;
         node.Name = "Ghost";
         _ghost = node;
         _ghostKey = key;
-        _ghostRoot.AddChild(node);
+        if (node.GetParent() != _ghostRoot) _ghostRoot.AddChild(node);
+        node.Visible = true;
         ApplyGhostLook();
         return node;
     }
@@ -111,7 +159,6 @@ public partial class BuildMode
     void ApplyGhostFinish()
     {
         if (_tool?.Kind == null || _ghost == null) return;
-        // Rebuild the piece ghost cleanly so surface overrides match the new finish.
         var pos = _ghost.Position;
         var rot = _ghost.Rotation;
         var stem = HouseholdView.StemOf(_tool.Kind, _tool.Catalog);
@@ -122,6 +169,7 @@ public partial class BuildMode
         _ghost.Name = "Ghost";
         _ghost.Position = pos;
         _ghost.Rotation = rot;
+        _ghostKey = $"piece:{stem}:{_previewFinish ?? "orig"}";
         _ghostRoot.AddChild(_ghost);
         ApplyGhostLook();
     }
@@ -151,59 +199,92 @@ public partial class BuildMode
 
     void UpdateFootprintGuide(Vec2 center, double width, double depth, double yaw, bool ok)
     {
-        ClearFootprintGuide();
-        var guide = new Node3D { Name = "FootprintGuide" };
+        EnsureFootprintGuide();
+        var guide = _footprintGuide!;
         var floorY = (float)Stories.FinishedFloorY(_level, Stories.GroundWallTop(_session.Model)) + 0.018f;
         guide.Position = new Vector3((float)center.X, floorY, (float)center.Z);
         guide.Rotation = new Vector3(0, (float)yaw, 0);
+        guide.Visible = true;
 
-        float pad = 0.14f;
+        var state = (Math.Round(width, 3), Math.Round(depth, 3), ok);
+        if (_guideState == state) return;
+        _guideState = state;
+
+        const float pad = 0.14f, border = 0.045f;
         float w = (float)width + pad * 2;
         float d = (float)depth + pad * 2;
-        float border = 0.045f;
-        var stitchMat = StitchMaterial(ok);
+        var tint = ok ? Kit.BarPaper : Kit.Low;
 
-        void Strip(float px, float pz, float sx, float sz, bool alongX)
+        void SetStrip(int idx, float px, float pz, float sx, float sz, bool alongX)
         {
-            var mesh = new QuadMesh { Size = new Vector2(sx, sz), Orientation = PlaneMesh.OrientationEnum.Y };
-            var mat = (StandardMaterial3D)stitchMat.Duplicate();
-            mat.Uv1Scale = alongX ? new Vector3(Mathf.Max(1f, sx * 3.5f), 1f, 1f) : new Vector3(1f, Mathf.Max(1f, sz * 3.5f), 1f);
-            guide.AddChild(new MeshInstance3D
-            {
-                Mesh = mesh,
-                MaterialOverride = mat,
-                Position = new Vector3(px, 0, pz),
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            });
+            _guideBorderMeshes[idx].Size = new Vector2(sx, sz);
+            _guideBorderMats[idx].AlbedoColor = tint;
+            _guideBorderMats[idx].Uv1Scale = alongX
+                ? new Vector3(Mathf.Max(1f, sx * 3.5f), 1f, 1f)
+                : new Vector3(1f, Mathf.Max(1f, sz * 3.5f), 1f);
+            _guideBorders[idx].Position = new Vector3(px, 0, pz);
         }
 
-        Strip(0, -d / 2, w, border, true);
-        Strip(0, d / 2, w, border, true);
-        Strip(-w / 2, 0, border, d, false);
-        Strip(w / 2, 0, border, d, false);
+        SetStrip(0, 0, -d / 2, w, border, true);
+        SetStrip(1, 0, d / 2, w, border, true);
+        SetStrip(2, -w / 2, 0, border, d, false);
+        SetStrip(3, w / 2, 0, border, d, false);
 
+        _guideHatch!.Visible = !ok;
         if (!ok)
         {
-            var hatch = (StandardMaterial3D)HatchMaterial().Duplicate();
-            hatch.Uv1Scale = new Vector3(Mathf.Max(1f, w * 2.2f), Mathf.Max(1f, d * 2.2f), 1f);
-            guide.AddChild(new MeshInstance3D
-            {
-                Mesh = new QuadMesh { Size = new Vector2(w, d), Orientation = PlaneMesh.OrientationEnum.Y },
-                MaterialOverride = hatch,
-                Position = new Vector3(0, -0.004f, 0),
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            });
+            _guideHatchMesh!.Size = new Vector2(w, d);
+            _guideHatchMat!.Uv1Scale = new Vector3(Mathf.Max(1f, w * 2.2f), Mathf.Max(1f, d * 2.2f), 1f);
         }
-
-        _footprintGuide = guide;
-        _ghostRoot.AddChild(guide);
     }
 
     float Lift(int level) => (float)Stories.StoryBaseY(level, Stories.GroundWallTop(_session.Model));
 
+    Node3D EnsureRunRoot()
+    {
+        if (_runRoot != null && GodotObject.IsInstanceValid(_runRoot)) return _runRoot;
+        _runRoot = new Node3D { Name = "RunGhost" };
+        _runBars.Clear();
+        for (var i = 0; i < 4; i++)
+        {
+            var bar = new MeshInstance3D
+            {
+                Mesh = new BoxMesh(),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Visible = false,
+            };
+            _runRoot.AddChild(bar);
+            _runBars.Add(bar);
+        }
+        return _runRoot;
+    }
+
+    void SetBar(int idx, Vec2 a, Vec2 b, float y, float height, float thickness)
+    {
+        var bar = _runBars[idx];
+        var box = (BoxMesh)bar.Mesh;
+        var length = Mathf.Max(0.05f, (float)Geom.Dist(a, b));
+        box.Size = new Vector3(length, height, thickness);
+        bar.Position = new Vector3((float)(a.X + b.X) / 2, y + height / 2, (float)(a.Z + b.Z) / 2);
+        bar.Rotation = new Vector3(0, HouseholdView.WallYaw(a, b), 0);
+        bar.MaterialOverride = _ghostOk ? OkRunMaterial() : BadGhostMaterial();
+        bar.Visible = true;
+    }
+
+    void SetPlate(int idx, Vec2 a, Vec2 b, float bottom, float top)
+    {
+        var bar = _runBars[idx];
+        var box = (BoxMesh)bar.Mesh;
+        box.Size = new Vector3(Mathf.Max(0.05f, (float)Math.Abs(b.X - a.X)), top - bottom, Mathf.Max(0.05f, (float)Math.Abs(b.Z - a.Z)));
+        bar.Position = new Vector3((float)(a.X + b.X) / 2, (bottom + top) / 2, (float)(a.Z + b.Z) / 2);
+        bar.Rotation = Vector3.Zero;
+        bar.MaterialOverride = _ghostOk ? OkRunMaterial() : BadGhostMaterial();
+        bar.Visible = true;
+    }
+
     /// <summary>
-    /// Move the ghost under the pointer at once, and queue the core's check of the spot (at most every
-    /// <see cref="DragSyncMs"/>): the ghost shows natural look or desaturated 78% + hatch, and the slip updates.
+    /// Move the ghost under the pointer at once, and queue the core's check only when snapped geometry changes:
+    /// zero per-frame mesh/material churn and zero work when stationary inside one 0.25 m grid cell.
     /// </summary>
     void UpdateGhost(BuildRay? ray)
     {
@@ -241,7 +322,7 @@ public partial class BuildMode
         }
         else if (card.Tool is "door" or "window")
         {
-            ClearFootprintGuide();
+            HideFootprintGuide();
             if (Edit.HitWall(model, r, _level) is not { } hit || model.Walls.FirstOrDefault((w) => w.Id == hit.WallId) is not { } wall)
             {
                 ClearGhost();
@@ -260,48 +341,38 @@ public partial class BuildMode
         }
         else if (Drawing(card))
         {
-            ClearFootprintGuide();
+            HideFootprintGuide();
             var end = _draft != null ? DrawEnd(r, point) : point;
             var start = _draft ?? point;
-            var node = Ghost("run:" + card.Tool, () => new Node3D());
+            var node = Ghost("run:" + card.Tool, EnsureRunRoot);
             if (node == null) return;
-            foreach (var child in node.GetChildren())
-            {
-                node.RemoveChild(child);
-                child.QueueFree();
-            }
+            foreach (var bar in _runBars) bar.Visible = false;
             var floor = _level > 0 ? (float)Stories.CanonicalFloorY(_level) : 0f;
             switch (card.Tool)
             {
                 case "wall":
-                    node.AddChild(Bar(start, end, Lift(_level), (float)_runHeight, 0.22f));
+                    SetBar(0, start, end, Lift(_level), (float)_runHeight, 0.22f);
                     break;
                 case "room":
                     var b = new Vec2(end.X, start.Z);
                     var d = new Vec2(start.X, end.Z);
-                    foreach (var (a, c) in new[] { (start, b), (b, end), (end, d), (d, start) }) node.AddChild(Bar(a, c, Lift(_level), (float)_runHeight, 0.22f));
+                    SetBar(0, start, b, Lift(_level), (float)_runHeight, 0.22f);
+                    SetBar(1, b, end, Lift(_level), (float)_runHeight, 0.22f);
+                    SetBar(2, end, d, Lift(_level), (float)_runHeight, 0.22f);
+                    SetBar(3, d, start, Lift(_level), (float)_runHeight, 0.22f);
                     break;
                 case "slab":
-                    node.AddChild(Plate(start, end, floor - 0.18f, floor + 0.02f));
+                    SetPlate(0, start, end, floor - 0.18f, floor + 0.02f);
                     break;
                 case "roof":
-                    if (Geom.Dist(start, end) > 0.3)
-                    {
-                        var roof = BuildKit.Shared.Make("roof") ?? new Node3D();
-                        var length = (float)Geom.Dist(start, end);
-                        roof.Position = new Vector3((float)start.X, (float)((Math.Max(0, _level) + 1) * 2.4), (float)start.Z);
-                        roof.Rotation = new Vector3(0, HouseholdView.WallYaw(start, end), 0);
-                        roof.Scale = new Vector3(length, 1, 1);
-                        node.AddChild(roof);
-                    }
-                    else node.AddChild(Bar(start, new Vec2(start.X + 0.05, start.Z), 0, 2.4f, 0.1f));
+                    var eave = (float)((Math.Max(0, _level) + 1) * 2.4);
+                    SetBar(0, start, Geom.Dist(start, end) > 0.3 ? end : new Vec2(start.X + 0.3, start.Z), eave, 1.2f, 4f);
                     break;
                 default:
                     var height = card.Tool switch { "path" => 0.05f, "hedge" => 0.78f, "rail" => 0.55f, _ => 0.9f };
-                    node.AddChild(Bar(start, end, 0, height, card.Tool == "path" ? 0.9f : 0.12f));
+                    SetBar(0, start, end, 0, height, card.Tool == "path" ? 0.9f : 0.12f);
                     break;
             }
-            ApplyGhostLook();
         }
         else
         {
@@ -310,31 +381,6 @@ public partial class BuildMode
             return;
         }
         _checks.Push(_mouse);
-    }
-
-    /// <summary>A box from a to b (a wall or run being drawn), standing on <paramref name="y"/>.</summary>
-    static MeshInstance3D Bar(Vec2 a, Vec2 b, float y, float height, float thickness)
-    {
-        var length = Mathf.Max(0.05f, (float)Geom.Dist(a, b));
-        return new MeshInstance3D
-        {
-            Mesh = new BoxMesh { Size = new Vector3(length, height, thickness) },
-            Position = new Vector3((float)(a.X + b.X) / 2, y + height / 2, (float)(a.Z + b.Z) / 2),
-            Rotation = new Vector3(0, HouseholdView.WallYaw(a, b), 0),
-        };
-    }
-
-    static MeshInstance3D Plate(Vec2 a, Vec2 b, float bottom, float top) => new()
-    {
-        Mesh = new BoxMesh { Size = new Vector3(Mathf.Max(0.05f, (float)Math.Abs(b.X - a.X)), top - bottom, Mathf.Max(0.05f, (float)Math.Abs(b.Z - a.Z))) },
-        Position = new Vector3((float)(a.X + b.X) / 2, (bottom + top) / 2, (float)(a.Z + b.Z) / 2),
-    };
-
-    /// <summary>Place the ghost at its last aimed spot (called by the slip's Place button or Enter).</summary>
-    public void PlaceFromSlip()
-    {
-        if (!Active || _hand != "place" || _tool == null || _ghostPoint is not { } p || _ghostRay is not { } r) return;
-        Place(_tool, p, r);
     }
 
     /// <summary>Swatches a shelf card can wear before it is placed.</summary>
@@ -347,10 +393,14 @@ public partial class BuildMode
 
     void RefreshGhostSlip()
     {
+        _checkCacheKey = "";
         if (_ghostPoint != null && _ghostRay != null) Check(_ghostScreen);
     }
 
-    /// <summary>The throttled check: ask the core whether the ghost's edit would land, update ghost look and the slip.</summary>
+    /// <summary>
+    /// Cached validation check: skips Propose and room scoring whenever (revision, tool, story, snapped point,
+    /// yaw, finish, draft, wall height, purse) is unchanged.
+    /// </summary>
     void Check(Vector2 screen)
     {
         if (!Active || _tool == null || _hand != "place") return;
@@ -359,11 +409,28 @@ public partial class BuildMode
         _ghostPoint = point;
         _ghostRay = r;
         var at = _draft != null && Drawing(_tool) ? DrawEnd(r, point) : point;
+
+        // Openings depend on wall hit along-coordinate, not only floor snap.
+        string hitPart = "";
+        if (_tool.Tool is "door" or "window")
+        {
+            var hit = Edit.HitWall(_session.Model, r, _level);
+            hitPart = hit != null ? $"{hit.WallId}@{Math.Round(hit.Along, 2)}" : "none";
+        }
+        var cacheKey = $"{_world.BuildRevision}|{_tool.Id}|{_level}|{at.X:0.##},{at.Z:0.##}|{_yaw:0.###}|{_previewFinish ?? ""}|{_draft?.X:0.##},{_draft?.Z:0.##}|{_runHeight:0.##}|{Math.Round(Money)}|{hitPart}";
+        if (cacheKey == _checkCacheKey && Slip != null)
+        {
+            _hud.PlaceSlipOnly();
+            return;
+        }
+        _checkCacheKey = cacheKey;
+
         if (Propose(_tool, at, r, peek: true) is not { } proposal)
         {
             Slip = null;
             var perMetre = _tool.Tool == "wall" ? $" · {Cost.MARKS.wallPerMeter:0} marks a metre" : "";
             _hud.Tip(_draft == null && Drawing(_tool) ? $"{_tool.Label}: press and drag{perMetre}" : Hint(_tool), true);
+            _hud.PaintSlip();
             return;
         }
         var fits = proposal.Result.Ok;
@@ -372,11 +439,7 @@ public partial class BuildMode
         var canPay = price <= 0 || price <= have;
         var ok = fits && canPay;
         string line;
-        if (!fits)
-        {
-            var first = proposal.Result.Issues?.FirstOrDefault();
-            line = first != null ? Cards.PlainReason(first, _session.Model, proposal.NewPieceId) : "It can't go here.";
-        }
+        if (!fits) line = Cards.PlainReasons(proposal.Result.Issues, _session.Model, proposal.NewPieceId);
         else if (!canPay) line = $"You need {Math.Ceiling(price - have):0} more marks for this.";
         else if (_tool.Kind != null) line = RoomGainLine(proposal.Result.Value, at, _level, _tool);
         else line = proposal.Label;
@@ -399,6 +462,7 @@ public partial class BuildMode
             Cost: price,
             Have: have,
             Left: have - price,
+            Breakdown: proposal.Breakdown,
             Line: line,
             WorldPos: worldPos,
             Dimension: dim,
@@ -407,21 +471,29 @@ public partial class BuildMode
             ActiveFinish: _previewFinish,
             HasOriginal: _tool.Kind == "prop");
 
-        // Keep TipText updated for BuildScript's `print` check without showing an extra floating box over the slip.
         _hud.SetTipSummary(fits && canPay ? $"{proposal.Label}{(price > 0 ? $" · {price:0.#} marks" : "")}" : line, ok);
         _hud.PaintSlip();
     }
 
-    /// <summary>When a placed piece is selected in Move/Turn mode, show its slip with finishes and controls.</summary>
+    string _selectedSlipKey = "";
+
+    /// <summary>When a placed piece is selected in Move/Turn mode, show its passive slip (dirty-checked so stationary frames do 0 work).</summary>
     void UpdateSelectedSlip()
     {
         if (_hand == "place") return;
         var piece = SelectedPiece;
         if (piece == null)
         {
-            if (Slip != null) { Slip = null; _hud.PaintSlip(); }
+            if (Slip != null) { Slip = null; _selectedSlipKey = ""; _hud.PaintSlip(); }
             return;
         }
+        var key = $"{piece.Id}|{_world.BuildRevision}|{piece.Finish ?? ""}|{Math.Round(Money)}";
+        if (key == _selectedSlipKey && Slip != null)
+        {
+            _hud.PlaceSlipOnly();
+            return;
+        }
+        _selectedSlipKey = key;
         var entry = Catalog.EntryOf(piece);
         var title = Hearth.Core.Sim.Builtins.ById(piece.Builtin)?.Label ?? entry?.Label ?? piece.Kind;
         var swatches = PieceSwatches(piece);
@@ -438,6 +510,7 @@ public partial class BuildMode
             Cost: 0,
             Have: Money,
             Left: Money,
+            Breakdown: "",
             Line: line,
             WorldPos: worldPos,
             Dimension: dim,

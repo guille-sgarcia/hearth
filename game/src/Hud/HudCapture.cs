@@ -138,7 +138,13 @@ public static class HudCapture
             .Where((a) => a != null)
             .Select((a) => new HudMember(a!.Id, a.Name, string.IsNullOrEmpty(a.Wearing?.Occasion) ? null : a.Wearing.Occasion))
             .ToList();
-        var homes = world.Households.Select((h) => new HudHome(h.Id, h.Name, h.Id == player.HouseholdId)).ToList();
+        var homes = world.Households.Select((h) => new HudHome(
+            h.Id,
+            h.Name,
+            h.Id == player.HouseholdId,
+            world.Agents.Where((a) => a.HouseholdId == h.Id)
+                .Select((a) => new HudMember(a.Id, a.Name, a.Id == player.Id, a.Look?.Occasion))
+                .ToList())).ToList();
 
         var duties = Workplaces.WORK_SITES.Select((site) => Duties.DutyViewOf(world, site.Id)).Where((v) => v != null).Select((v) => v!).ToList();
         var onShift = player.Action?.Type == "shift" ? player.Action.WorkplaceId : null;

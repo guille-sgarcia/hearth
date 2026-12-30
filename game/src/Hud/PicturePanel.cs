@@ -79,18 +79,17 @@ public sealed class PicturePanel
         Paint();
     }
 
-    public static int ReadPeopleLook()
-    {
-        if (FileAccess.FileExists(PeopleLookPath) && int.TryParse(FileAccess.GetFileAsString(PeopleLookPath).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n))
-            return Math.Clamp(n, 0, 2);
-        return 1;
-    }
+    public static event Action<int>? PeopleLookChanged;
+
+    public static int ReadPeopleLook() => Hearth.People.Style.Step;
 
     public static void WritePeopleLook(int step)
     {
         step = Math.Clamp(step, 0, 2);
+        Hearth.People.Style.Step = step;
         using var file = FileAccess.Open(PeopleLookPath, FileAccess.ModeFlags.Write);
         file?.StoreString(step.ToString(CultureInfo.InvariantCulture));
+        PeopleLookChanged?.Invoke(step);
     }
 
     void SoundSection(float innerW)

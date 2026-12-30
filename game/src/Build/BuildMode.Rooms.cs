@@ -21,9 +21,23 @@ public partial class BuildMode
     readonly List<(Control Chip, Vector3 At)> _tagSpots = new();
     Dictionary<string, RoomScore> _lastRooms = new();
     double _entryHome = double.NaN;
+    long _roomsCacheRev = -1;
+    List<RoomScore>? _roomsCache;
+    long _beforeScoreRev = -1;
+    List<RoomScore>? _beforeScoreCache;
+    Transform3D _lastTagCam;
+    bool _lastTagHide;
 
-    /// <summary>The household's scored rooms now (every story).</summary>
-    public List<RoomScore> RoomScoresNow => HomeRooms.OfBuilding(_world);
+    /// <summary>The household's scored rooms now (every story), cached per build revision.</summary>
+    public List<RoomScore> RoomScoresNow
+    {
+        get
+        {
+            if (_roomsCache != null && _roomsCacheRev == _world.BuildRevision) return _roomsCache;
+            _roomsCacheRev = _world.BuildRevision;
+            return _roomsCache = HomeRooms.OfBuilding(_world);
+        }
+    }
 
     /// <summary>The house's score now, and when build mode opened.</summary>
     public (double Now, double Entry) HomeScore => (RoomScores.HouseScore(RoomScoresNow), _entryHome);
@@ -56,7 +70,7 @@ public partial class BuildMode
             _roomTags.AddChild(chip);
             _tagSpots.Add((chip, Household.ToGlobal(local)));
         }
-        PlaceTags();
+        PlaceTags(force: true);
     }
 
     /// <summary>Room tags use the kit's night caption (never bare text on the world, no third visual language).</summary>
@@ -70,13 +84,18 @@ public partial class BuildMode
         return panel;
     }
 
-    /// <summary>Keep each tag over its room as the camera moves; hide while a piece slip is on show so the floor stays clear.</summary>
-    void PlaceTags()
+    /// <summary>Keep each tag over its room as the camera moves; skip when camera and slip visibility are unchanged.</summary>
+    void PlaceTags(bool force = false)
     {
         if (_roomTags == null || Camera == null) return;
+        var hide = Slip != null;
+        var cam = Camera.GlobalTransform;
+        if (!force && hide == _lastTagHide && cam.Origin.DistanceSquaredTo(_lastTagCam.Origin) < 1e-6f && cam.Basis.Z.Dot(_lastTagCam.Basis.Z) > 0.999999f)
+            return;
+        _lastTagCam = cam;
+        _lastTagHide = hide;
         var scale = Kit.ScaleFor(GetViewport().GetVisibleRect().Size);
         _roomTags.Scale = new Vector2(scale, scale);
-        var hide = Slip != null;
         foreach (var (chip, at) in _tagSpots)
         {
             if (!GodotObject.IsInstanceValid(chip)) continue;
@@ -109,7 +128,12 @@ public partial class BuildMode
     {
         static List<RoomScore> Score(HouseholdModel model) =>
             RoomScores.Score(model, RoomScores.ThingsOf(model, BuildLife.FixtureOfPiece, (_) => 0), RoomScores.WindowsOf(model));
-        var roomsBefore = Score(_session.Model);
+        if (_beforeScoreCache == null || _beforeScoreRev != _world.BuildRevision)
+        {
+            _beforeScoreRev = _world.BuildRevision;
+            _beforeScoreCache = Score(_session.Model);
+        }
+        var roomsBefore = _beforeScoreCache;
         var roomsAfter = Score(after);
         var before = roomsBefore.FirstOrDefault((r) => r.Story == story && Geom.PointInPolygon(at, r.Polygon));
         var next = roomsAfter.FirstOrDefault((r) => r.Story == story && Geom.PointInPolygon(at, r.Polygon));

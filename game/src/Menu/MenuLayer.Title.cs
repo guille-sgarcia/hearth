@@ -48,6 +48,8 @@ public sealed partial class MenuLayer
         choices.AddChild(Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings"));
         choices.AddChild(LinenSheet.Divider());
         choices.AddChild(Choice("Quit", "sign-out", "", () => Do("", () => host.Leave(true, false)), plum: true));
+        // Preload households while the title is visible so New Game never opens on an empty sheet.
+        if (homes == null) LookUp();
     }
 
     void PauseChoices()
@@ -182,9 +184,9 @@ public sealed partial class MenuLayer
     ClothCard PersonCard(StartHome home, StartPerson person, bool chosen)
     {
         var face = Kit.Row(10);
-        var picture = new Portrait { CustomMinimumSize = new Vector2(44, 56), MouseFilter = Control.MouseFilterEnum.Ignore };
-        picture.SetLook(person.Look);
-        face.AddChild(picture);
+        // Use the game's rendered portrait hoops instead of unrelated drawn busts.
+        var hoop = new Hoop(52).Of(person.Id, person.Name, "").Plain();
+        face.AddChild(hoop);
         var words = Kit.Column(2);
         words.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         words.AddChild(Kit.Words(person.Name, 20, 700, Kit.Ink));

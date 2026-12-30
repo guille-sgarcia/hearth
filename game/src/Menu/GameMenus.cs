@@ -35,9 +35,9 @@ public sealed partial class GameMenus : Node, IMenuHost
         public double? AutosaveSeconds { get; init; }
     }
 
-    // Down the lane from its open end, over the roofs.
-    static readonly Vector3 TITLE_AT = new(4, 1.5f, 3);
-    const float TitleYaw = -0.75f, TitlePitch = 0.3f, TitleDistance = 27;
+    // Along Cinder Lane at street level so residents and houses fill the right two-thirds beside the title sheet.
+    static readonly Vector3 TITLE_AT = new(5.5f, 1.3f, 1.8f);
+    const float TitleYaw = -0.52f, TitlePitch = 0.24f, TitleDistance = 15.5f;
     const int ThumbWide = 320, ThumbHigh = 180;
 
     readonly Hooks on = null!;

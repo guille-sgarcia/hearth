@@ -111,12 +111,24 @@ public sealed class PursePanel
         if (s.TenureLabel.Length > 0)
         {
             ledger.AddChild(LinenSheet.Divider());
-            var tenure = new WovenLabel(s.TenureLabel, Kit.Town, 19, 660)
+            double buyCost = 0;
+            if (s.TenureLabel.StartsWith("Buy") && s.TenureLabel.Split('·') is { Length: >= 2 } parts)
+                double.TryParse(parts[^1].Trim(), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out buyCost);
+            var cantAfford = buyCost > 0 && s.Marks < buyCost;
+            if (s.Marks <= 0.5)
+                ledger.AddChild(Kit.Words("The purse is empty. Earn wages at work or sell a piece in build mode.", 18, 600, Kit.LowInk, wrap: true, most: LeftWidth));
+            else if (cantAfford)
+                ledger.AddChild(Kit.Words($"Need {Math.Ceiling(buyCost - s.Marks):0} more marks to buy this home.", 18, 560, Kit.Soft, wrap: true, most: LeftWidth));
+
+            var tenure = new WovenLabel(s.TenureLabel, cantAfford ? Kit.Undyed : Kit.Town, 19, 660)
             {
                 Icon = "house-line",
                 High = 44,
-                Tip = "Buy the home (it ends the rent; a house wants a little upkeep), or sell it and rent again",
+                Tip = cantAfford
+                    ? $"Need {Math.Ceiling(buyCost - s.Marks):0} more marks to buy the home"
+                    : "Buy the home (it ends the rent; a house wants a little upkeep), or sell it and rent again",
             };
+            tenure.Refuse(cantAfford ? $"Need {Math.Ceiling(buyCost - s.Marks):0} more marks" : null);
             tenure.Pressed += () => hud.Post(new HudCommand.Tenure());
             ledger.AddChild(tenure);
         }

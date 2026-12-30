@@ -513,6 +513,13 @@ public partial class GameHud : CanvasLayer
     public override void _Input(InputEvent e)
     {
         Nav.See(e);
+        if (e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.DpadUp or JoyButton.DpadDown or JoyButton.DpadLeft or JoyButton.DpadRight }
+            && !Muted && !popups.AnyOpen() && GetViewport().GuiGetFocusOwner() == null)
+        {
+            Nav.Into(town.Build);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if ((e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B }) && popups.AnyOpen())
         {
             ClosePopups();

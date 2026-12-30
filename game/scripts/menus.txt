@@ -46,10 +46,10 @@ key Escape
 key Escape
 expect not open Choices
 key K
-expect open Journal
+expect open JournalSheet
 shot menu-06-journal.png
 key Escape
-expect not open Journal
+expect not open JournalSheet
 # The clock saves by itself.
 expect text Autosaved
 # Out to the title and back, by the keys alone.

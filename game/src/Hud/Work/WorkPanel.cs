@@ -175,7 +175,8 @@ public sealed partial class WorkPanel
     {
         foreach (var (id, btn) in tabs) btn.Ground = id == tab ? Kit.Plum : Kit.Undyed;
         var work = s.Work;
-        var next = work == null ? "none" : string.Join("|", tab, s.AgentId, tab switch
+        var duty = s.Duties.FirstOrDefault((d) => d.WorkplaceId == s.DutyHere) ?? s.Duties.FirstOrDefault((d) => d.Running);
+        var next = work == null ? "none" : string.Join("|", tab, s.AgentId, duty?.WorkplaceId, duty?.Attendance, duty?.RoutineDone, duty?.Choice, duty?.Demand, tab switch
         {
             "work" => string.Join("|", work.Title, work.Place, work.Hours, work.Rung, work.Standing, work.Boss, work.Crew, work.Today, work.Way, string.Join(",", work.Needs), string.Join(",", work.Openings)),
             "skills" => string.Join(",", work.Skills.Select((skill) => $"{skill.Id}{skill.Level}{Math.Floor(skill.Part * 20)}{skill.Why}")),
@@ -186,15 +187,69 @@ public sealed partial class WorkPanel
         drawn = next;
         HudParts.Clear(body);
         if (work == null) Say("Work is for grown people, in a game with the day's costs.");
-        else if (tab == "work") FillWork(work);
+        else if (tab == "work") FillWork(work, duty);
         else if (tab == "skills") FillSkills(work);
         else if (tab == "trade") FillTrade(work);
         else FillHome(work);
         Callable.From(hud.LayoutFixed).CallDeferred();
     }
 
-    void FillWork(HudWork work)
+    void FillWork(HudWork work, DutyView? duty)
     {
+        if (duty != null)
+        {
+            var card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+            var box = new StyleBoxFlat
+            {
+                BgColor = Kit.BarPaper, BorderColor = new Color(Kit.Seam, 0.85f),
+                ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 10, ContentMarginBottom = 12,
+                AntiAliasingSize = 0.7f,
+            };
+            box.SetBorderWidthAll(2);
+            box.SetCornerRadiusAll(5);
+            card.AddThemeStyleboxOverride("panel", box);
+            var col = Kit.Column(6);
+            var headRow = Kit.Row(8);
+            var place = Kit.Words($"On duty · {duty.Name}", 20, 740, Kit.Ink);
+            place.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            headRow.AddChild(place);
+            headRow.AddChild(Kit.Words(duty.RoutineDone ? "Routine done" : duty.Running ? "In progress" : "Open", 18, 660, duty.RoutineDone ? Kit.Plus : Kit.Soft));
+            col.AddChild(headRow);
+            if (duty.Demand.Length > 0) col.AddChild(Kit.Words(duty.Demand, 18, 560, Kit.Ink, wrap: true, most: Width - 96));
+
+            var modes = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+            modes.AddThemeConstantOverride("h_separation", 6);
+            modes.AddThemeConstantOverride("v_separation", 6);
+            foreach (var (mid, mlabel) in new[] { ("follow", "Follow"), ("assign", "Step in"), ("alone", "Alone"), ("watch", "Watch") })
+            {
+                var modeId = mid;
+                var wid = duty.WorkplaceId;
+                var btn = new WovenLabel(mlabel, Kit.Undyed, 18, 640) { High = 40, Pad = 12, On = duty.Attendance == modeId };
+                btn.Pressed += () => hud.Post(new HudCommand.Duty(new DutyOrder("attend", wid, Attendance: modeId)));
+                modes.AddChild(btn);
+            }
+            col.AddChild(modes);
+
+            if (duty.Choices.Count > 0)
+            {
+                var choices = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+                choices.AddThemeConstantOverride("h_separation", 6);
+                choices.AddThemeConstantOverride("v_separation", 6);
+                foreach (var ch in duty.Choices)
+                {
+                    var cid = ch.Id;
+                    var wid = duty.WorkplaceId;
+                    var btn = new WovenLabel(ch.Label, Kit.Undyed, 18, 640) { High = 40, Pad = 12, On = duty.Choice == cid };
+                    btn.Pressed += () => hud.Post(new HudCommand.Duty(new DutyOrder("choose", wid, ChoiceId: cid)));
+                    choices.AddChild(btn);
+                }
+                col.AddChild(choices);
+            }
+            card.AddChild(col);
+            body.AddChild(card);
+            body.AddChild(LinenSheet.Divider());
+        }
+
         body.AddChild(Kit.Words(work.Title, 24, 750, Kit.Ink));
         if (work.Rungs > 0)
         {
@@ -375,7 +430,28 @@ public sealed partial class WorkPanel
         var askW = Mathf.Min(AskWidth, frame.X - 68);
         Ask.Size = new Vector2(askW, 0);
         Ask.Size = new Vector2(askW, Ask.GetCombinedMinimumSize().Y);
-        Ask.Position = new Vector2((frame.X - Ask.Size.X) / 2, 84).Round();
+        var askShown = Kit.Shown(Ask);
+        var workShown = Kit.Shown(Root);
+        if (askShown && workShown)
+        {
+            if (Root.Size.X + Ask.Size.X + 96 <= frame.X)
+            {
+                Root.Visible = true;
+                var askX = Mathf.Min((frame.X - Ask.Size.X) / 2, Root.Position.X - 24 - Ask.Size.X);
+                Ask.Position = new Vector2(Mathf.Max(34, askX), 84).Round();
+            }
+            else
+            {
+                // Pending shift decision takes priority when the viewport cannot fit both side by side.
+                Root.Visible = false;
+                Ask.Position = new Vector2((frame.X - Ask.Size.X) / 2, 84).Round();
+            }
+        }
+        else
+        {
+            if (workShown && !Root.Visible) Root.Visible = true;
+            Ask.Position = new Vector2((frame.X - Ask.Size.X) / 2, 84).Round();
+        }
     }
 
     /// <summary>Stitched progress bar in the kit's paper and line (matching <see cref="NeedMark"/>).</summary>

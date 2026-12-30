@@ -29,6 +29,7 @@
     <Compile Include="../src/Audio/VoiceSynth.cs" Link="ViewLogic/Audio/VoiceSynth.cs" />
     <Compile Include="../src/Audio/VoiceWorker.cs" Link="ViewLogic/Audio/VoiceWorker.cs" />
     <Compile Include="../src/Audio/ActivityRules.cs" Link="ViewLogic/Audio/ActivityRules.cs" />
+    <Compile Include="../src/Build/BuildQuote.cs" Link="ViewLogic/Build/BuildQuote.cs" />
     <Compile Include="../src/Build/Cards.cs" Link="ViewLogic/Build/Cards.cs" />
     <Compile Include="../src/Hud/HudCapture.cs;../src/Hud/HudState.cs;../src/Hud/JournalCapture.cs;../src/Hud/FamilyCapture.cs;../src/Hud/Work/WorkCapture.cs" Link="ViewLogic/Hud/%(Filename)%(Extension)" />
     <Compile Include="../src/Hud/CardPlace.cs" Link="ViewLogic/Hud/CardPlace.cs" />

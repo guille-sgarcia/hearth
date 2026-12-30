@@ -198,15 +198,45 @@ public partial class PlayBuild : Node
             var serial = ++request;
             var buying = buy.On;
             var selling = sell.On;
-            var (offers, plots) = await session.Sim.Ask((world) =>
+            var (offers, plots, purseMarks, saleCredit, plotLacks) = await session.Sim.Ask((world) =>
             {
-                var id = world.Agents.First((a) => a.Role == "player").HouseholdId;
-                return (HomeHousing.Homes(world, id, buying, selling), HomePlots.Offers(world, id));
+                var player = world.Agents.First((a) => a.Role == "player");
+                var id = player.HouseholdId;
+                var home = world.Households.First((h) => h.Id == id);
+                var purse = world.Economy.Purse(id);
+                var plotOffers = HomePlots.Offers(world, id);
+                var lacks = new Dictionary<string, string>();
+                foreach (var pl in plotOffers.Where((p) => p.Owned))
+                {
+                    if (!world.Buildings.TryGetValue(pl.Lot, out var b))
+                        lacks[pl.Lot] = "Still lacks: room, door, bed, food, toilet, wash";
+                    else
+                    {
+                        var rooms = Hearth.Core.Building.Rooms.DeriveRooms(b);
+                        var door = HomePlots.Entrance(b);
+                        var map = Hearth.Core.Building.Reach.Of(b);
+                        var missing = new List<string>();
+                        if (door == null || map == null || !map.ReachedAt(door.Inside.X, door.Inside.Z) || !map.ReachedAt(door.Outside.X, door.Outside.Z))
+                            missing.Add("door");
+                        var fx = map == null ? new HashSet<string>() : b.Furniture
+                            .Where((p) => (p.Story ?? 0) == 0 && rooms.Any((r) => Hearth.Core.Building.Geom.PointInPolygon(p.Position, r.Polygon)) && Hearth.Core.Building.Reach.Usable(map, p))
+                            .Select(BuildLife.FixtureOfPiece).ToHashSet();
+                        if (!fx.Contains("bed")) missing.Add("bed");
+                        if (!fx.Contains("larder")) missing.Add("food");
+                        if (!fx.Contains("toilet")) missing.Add("toilet");
+                        if (!fx.Contains("sink") && !fx.Contains("tub") && !fx.Contains("shower")) missing.Add("wash");
+                        lacks[pl.Lot] = missing.Count == 0 ? "Ready to move in" : $"Still lacks: {string.Join(", ", missing)}";
+                    }
+                }
+                double credit = 0;
+                if (home.Owned && world.Buildings.TryGetValue(home.HomeChunkId, out var curB))
+                    credit = Hearth.Core.Building.Cost.ChargedTotal(curB);
+                return (HomeHousing.Homes(world, id, buying, selling), plotOffers, purse.Marks, credit, lacks);
             });
             if (!GodotObject.IsInstanceValid(rows) || serial != request) return;
             foreach (var child in rows.GetChildren()) { rows.RemoveChild(child); child.QueueFree(); }
 
-            void Listing(string name, string terms, string? reason, string? actionLabel, System.Action? press)
+            void Listing(string name, IEnumerable<(string Text, Color Colour)> lines, string? reason, string? actionLabel, System.Action? press)
             {
                 var row = Kit.Row(12);
                 row.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -214,7 +244,8 @@ public partial class PlayBuild : Node
                 info.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                 info.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
                 info.AddChild(Kit.Words(name, 21, 720, Kit.Ink));
-                info.AddChild(Kit.Words(terms, 18, 540, Kit.Soft));
+                foreach (var (text, colour) in lines)
+                    info.AddChild(Kit.Words(text, 18, 560, colour, wrap: true, most: 470, figures: true));
                 row.AddChild(info);
                 if (reason != null)
                 {
@@ -235,21 +266,51 @@ public partial class PlayBuild : Node
             foreach (var plot in plots)
             {
                 var p = plot;
-                var terms = p.Owned ? "Your plot · 12 × 12 m" : p.Renovation ? "For renovation · 12 × 12 m" : "Empty plot · 12 × 12 m";
-                Listing(p.Name, terms, p.Reason, p.Owned ? "Build" : $"Buy plot · {p.Cost:0}", () =>
+                var lines = new List<(string, Color)>
                 {
-                    Dismiss();
-                    if (p.Owned) openLot(p.Lot);
-                    else session.Post(new HudCommand.BuyPlot(p.Lot));
+                    (p.Owned ? "Your plot · 12 × 12 m" : p.Renovation ? "For renovation · 12 × 12 m" : "Empty plot · 12 × 12 m", Kit.Soft),
+                };
+                if (p.Owned && plotLacks.TryGetValue(p.Lot, out var lack))
+                    lines.Add((lack, lack.StartsWith("Ready") ? Kit.Plus : Kit.LowInk));
+                else if (!p.Owned)
+                    lines.Add(($"Land cost {p.Cost:0} marks · Left after {purseMarks - p.Cost:0} marks", Kit.Ink));
+
+                Listing(p.Name, lines, p.Reason, p.Owned ? "Build now" : $"Buy plot · {p.Cost:0}", () =>
+                {
+                    if (p.Owned)
+                    {
+                        Dismiss();
+                        openLot(p.Lot);
+                    }
+                    else
+                    {
+                        session.Post(new HudCommand.BuyPlot(p.Lot));
+                        // Refresh in place so "Build now" appears immediately after buying.
+                        Callable.From(async () =>
+                        {
+                            await ToSignal(GetTree().CreateTimer(0.15), SceneTreeTimer.SignalName.Timeout);
+                            if (GodotObject.IsInstanceValid(rows)) await Refresh();
+                        }).CallDeferred();
+                    }
                 });
             }
             foreach (var offer in offers)
             {
                 var o = offer;
-                var terms = plots.Any((p) => p.Lot == o.Lot && p.Owned) ? "Owned" : $"{o.Rent:0} rent · {o.Price:0} to buy";
+                var ownedPlot = plots.Any((p) => p.Lot == o.Lot && p.Owned);
                 var beds = o.Beds == 1 ? "1 bed" : $"{o.Beds} beds";
+                var rateLine = ownedPlot ? $"{beds} · Owned" : $"{beds} · Rent {o.Rent:0} a day · {o.Price:0} to buy";
+                var lines = new List<(string, Color)> { (rateLine, Kit.Soft) };
+                if (o.Reason == null || o.Reason.StartsWith("Need "))
+                {
+                    var feeLabel = buying && !ownedPlot ? $"Buy price {o.Price:0} marks" : $"Moving fee {Math.Max(0, o.Due + saleCredit):0} marks";
+                    lines.Add((feeLabel, Kit.Ink));
+                    if (saleCredit > 0) lines.Add(($"Current home sale +{saleCredit:0} marks", Kit.Plus));
+                    var leftAfter = purseMarks - o.Due;
+                    lines.Add(($"Left after moving: {leftAfter:0} marks", leftAfter < 0 ? Kit.LowInk : Kit.Ink));
+                }
                 var due = o.Due >= 0 ? $"Pay {o.Due:0}" : $"Receive {-o.Due:0}";
-                Listing(o.Name, $"{beds} · {terms}", o.Reason, $"Move in · {due}", () =>
+                Listing(o.Name, lines, o.Reason, $"Move in · {due}", () =>
                 {
                     Dismiss();
                     session.Post(new HudCommand.MoveHome(o.Lot, buying, selling));

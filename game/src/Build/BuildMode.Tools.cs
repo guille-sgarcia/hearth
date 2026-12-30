@@ -11,27 +11,19 @@ namespace Hearth.Build;
 
 public partial class BuildMode
 {
-    /// <summary>What a placing tool would do at the pointer: the checked result, its price, and a few words.</summary>
-    sealed record Proposal(BuildingResult<HouseholdModel> Result, double Price, string Label, string Done, string? NewPieceId = null)
+    /// <summary>What a placing tool would do at the pointer: the checked result, its exact price delta, itemized breakdown, and words.</summary>
+    sealed record Proposal(BuildingResult<HouseholdModel> Result, double Price, string Label, string Done, string? NewPieceId = null, string Breakdown = "")
     {
-        /// <summary>The core's reasons, with the new piece's made-up id read as what it is ("the bed").</summary>
-        public string Reasons(string noun)
+        public static Proposal Quoted(HouseholdModel before, BuildingResult<HouseholdModel> result, double fallbackPrice, string label, string done, string? newPieceId = null)
         {
-            var text = Said(Result.Issues, "\n");
-            if (NewPieceId == null) return text;
-            text = text.Replace(NewPieceId, "the " + noun.ToLowerInvariant());
-            return text.Length > 0 ? char.ToUpperInvariant(text[0]) + text[1..] : text;
+            if (!result.Ok) return new Proposal(result, fallbackPrice, label, done, newPieceId);
+            var q = BuildQuote.Of(before, result.Value);
+            return new Proposal(result, Math.Max(0, q.Total), label, done, newPieceId, q.Breakdown);
         }
     }
 
-    /// <summary>The core's reasons in words, a piece the house came with by its name ("the ash bed") and not its id.</summary>
-    static string Said(IEnumerable<BuildingIssue>? issues, string between)
-    {
-        var text = string.Join(between, (issues ?? Enumerable.Empty<BuildingIssue>()).Select((issue) => issue.Message));
-        text = System.Text.RegularExpressions.Regex.Replace(text, @"builtin-([a-z0-9-]+)", (found) =>
-            Builtins.ById(found.Groups[1].Value) is { } def ? "the " + def.Label.ToLowerInvariant() : found.Value);
-        return text.Length > 0 ? char.ToUpperInvariant(text[0]) + text[1..] : text;
-    }
+    Vec2? _suppressAt;
+    Vector2 _suppressScreen;
 
     static readonly HashSet<string> TwoPoint = new() { "wall", "room", "slab", "roof", "path", "rail", "picket", "wood-fence", "hedge" };
 
@@ -90,13 +82,20 @@ public partial class BuildMode
     void PointerMove()
     {
         if (!Active) return;
-        if (_hud.PointerOnSlip(_mouse)) return;
         if (_hud.PointerOnShelf(_mouse)) { ClearGhost(); return; }
         var ray = RayAt(_mouse);
         if (_drag != null)
         {
             if (FloorPoint(ray) is { } point) _dragMoves.Push(point);
             return;
+        }
+        if (_suppressAt is { } placed)
+        {
+            var fp = FloorPoint(ray);
+            var movedFloor = fp is { } p && Geom.Dist(p, placed) >= 0.35;
+            var movedScreen = _mouse.DistanceTo(_suppressScreen) >= 22f;
+            if (!movedFloor && !movedScreen) return;
+            _suppressAt = null;
         }
         UpdateGhost(ray);
     }
@@ -151,7 +150,7 @@ public partial class BuildMode
         var applied = Hearth.Core.Building.Play.ApplyEdit(_session, result, Purse());
         if (!applied.Ok)
         {
-            Toast(Said(applied.Issues, "; "));
+            Toast(Cards.PlainReasons(applied.Issues, _session.Model));
             return false;
         }
         Sync(message);
@@ -223,7 +222,7 @@ public partial class BuildMode
             var added = Validate.TryAddFurniture(model, piece);
             var joinable = card.Kind is "counter" or "seat" or "bench" or "sofa";
             var joined = added.Ok && joinable ? Revise.TryJoinNeighbors(added.Value, piece.Id) : added;
-            return new Proposal(joined.Ok ? joined : added, PriceOf(card), card.Label, $"{card.Label} placed", piece.Id);
+            return Proposal.Quoted(model, joined.Ok ? joined : added, PriceOf(card), card.Label, $"{card.Label} placed", piece.Id);
         }
         switch (card.Tool)
         {
@@ -251,7 +250,7 @@ public partial class BuildMode
                 };
                 var added = Validate.TryAddStair(model, stair);
                 var result = added.Ok && !usesFloors ? Model.Ok(Stories.RaiseForStair(added.Value)) : added;
-                return new Proposal(result, Cost.StairPrice(), "Stair", usesFloors ? "Stair connects the floors" : "Stair opens a story", stair.Id);
+                return Proposal.Quoted(model, result, Cost.StairPrice(), "Stair", usesFloors ? "Stair connects the floors" : "Stair opens a story", stair.Id);
             }
             case "door":
             case "window":
@@ -259,7 +258,7 @@ public partial class BuildMode
                 var door = card.Tool == "door";
                 if (Edit.HitWall(model, ray, _level) is not { } hit) return null;
                 var opening = Joinery.Card(card.Id).Make(NextId(card.Tool, peek), hit.WallId, hit.Along);
-                return new Proposal(Validate.TryAddOpening(model, opening), Cost.OpeningPrice(opening.Kind), card.Label, door ? "Door placed" : "Window placed", opening.Id);
+                return Proposal.Quoted(model, Validate.TryAddOpening(model, opening), Cost.OpeningPrice(opening.Kind), card.Label, door ? "Door placed" : "Window placed", opening.Id);
             }
         }
         if (_draft is not { } start || !Drawing(card)) return null;
@@ -270,35 +269,35 @@ public partial class BuildMode
                 var wall = new WallSegment { Id = NextId("wall", peek), A = start, B = point, Thickness = 0.22, Height = _runHeight, Exterior = "clapboard", Interior = "plaster", Story = _level, Paid = 0 };
                 wall.Paid = Cost.WallPrice(wall);
                 var added = Validate.TryAddWall(model, wall);
-                return new Proposal(added.Ok ? Model.Ok(Stories.CoverClosedRooms(added.Value)) : added, wall.Paid ?? 0, $"Wall {Geom.Dist(start, point):0.##} m", "Wall placed", wall.Id);
+                return Proposal.Quoted(model, added.Ok ? Model.Ok(Stories.CoverClosedRooms(added.Value)) : added, wall.Paid ?? 0, $"Wall {Geom.Dist(start, point):0.##} m", "Wall placed", wall.Id);
             }
             case "room":
             {
                 var id = NextId("room", peek);
                 var added = Validate.TryAddRoom(model, id, start, point, _runHeight, _level);
-                var price = 2 * (Cost.WallPrice(start, new Vec2(point.X, start.Z)) + Cost.WallPrice(start, new Vec2(start.X, point.Z)));
+                var fallback = 2 * (Cost.WallPrice(start, new Vec2(point.X, start.Z)) + Cost.WallPrice(start, new Vec2(start.X, point.Z)));
                 var label = $"Room {Math.Abs(point.X - start.X):0.##} × {Math.Abs(point.Z - start.Z):0.##} m";
-                if (!added.Ok) return new Proposal(added, price, label, "", id);
+                if (!added.Ok) return new Proposal(added, fallback, label, "", id);
                 var cursor = added.Value;
                 foreach (var wall in cursor.Walls.Where((w) => w.Id.StartsWith($"{id}-")))
                 {
                     wall.Story = _level;
                     wall.Paid ??= Cost.WallPrice(wall);
                 }
-                return new Proposal(Model.Ok(Stories.CoverClosedRooms(cursor)), price, label, "Room closed", id);
+                return Proposal.Quoted(model, Model.Ok(Stories.CoverClosedRooms(cursor)), fallback, label, "Room closed", id);
             }
             case "slab":
             {
                 var span = new FloorSpan { Id = NextId("floor", peek), A = start, B = point, Story = _level, Finish = "oak", Paid = 0 };
                 span.Paid = Cost.FloorPrice(span);
                 var said = _level == 0 ? "Ground floor placed" : _level == 1 ? "Second floor placed" : "Third floor placed";
-                return new Proposal(Validate.TryAddFloor(model, span), span.Paid ?? 0, $"Floor {Math.Abs(point.X - start.X):0.##} × {Math.Abs(point.Z - start.Z):0.##} m", said, span.Id);
+                return Proposal.Quoted(model, Validate.TryAddFloor(model, span), span.Paid ?? 0, $"Floor {Math.Abs(point.X - start.X):0.##} × {Math.Abs(point.Z - start.Z):0.##} m", said, span.Id);
             }
             case "roof":
             {
                 var roof = new RoofSpan { Id = NextId("roof", peek), A = start, B = point, Depth = 4, Rise = 1.2, Eave = (Math.Max(0, _level) + 1) * 2.4, Story = Math.Max(0, _level), Covering = "shingle", Form = "gable", Paid = 0 };
                 roof.Paid = Cost.RoofPrice(roof);
-                return new Proposal(Validate.TryAddRoof(model, roof), roof.Paid ?? 0, $"Roof {Geom.Dist(start, point):0.##} m", "Roof placed", roof.Id);
+                return Proposal.Quoted(model, Validate.TryAddRoof(model, roof), roof.Paid ?? 0, $"Roof {Geom.Dist(start, point):0.##} m", "Roof placed", roof.Id);
             }
             case "path":
             case "rail":
@@ -317,7 +316,7 @@ public partial class BuildMode
                     _ => (Revise.TryAddFence(model, new YardFence { Id = id, A = start, B = point, Kind = kind, Paid = Cost.FencePrice(kind) }, City), Cost.FencePrice(kind)),
                 };
                 var said = card.Tool switch { "path" => "Path laid", "rail" => "Rail set", "hedge" => "Hedge planted", "picket" => "Picket fence set", _ => "Wood fence set" };
-                return new Proposal(result, price, $"{card.Label} {Geom.Dist(start, point):0.##} m", said, id);
+                return Proposal.Quoted(model, result, price, $"{card.Label} {Geom.Dist(start, point):0.##} m", said, id);
             }
         }
         return null;
@@ -327,7 +326,7 @@ public partial class BuildMode
     void Place(Card card, Vec2 point, BuildRay ray)
     {
         var model = _session.Model;
-        var wallHit = Edit.HitWall(model, ray);
+        var wallHit = Edit.HitWall(model, ray, _level);
         if (card.Tool == "wall-height")
         {
             if (card.RunHeight is { } h) _runHeight = h;
@@ -356,8 +355,7 @@ public partial class BuildMode
         }
         if (card.Tool == "roof")
         {
-            var existing = Edit.RoofAt(model, point);
-            var onStory = existing != null && Stories.StoryOf(existing.Story) == _level ? existing : null;
+            var onStory = Edit.RoofAt(model, point, _level);
             if (card.Form != null || card.Color != null || card.Covering != null)
             {
                 if (!model.Roofs.Any((roof) => Stories.StoryOf(roof.Story) == _level))
@@ -400,21 +398,30 @@ public partial class BuildMode
         }
         if (Propose(card, point, ray, peek: false) is { } proposal)
         {
+            var wasDraw = _draft != null;
             _draft = null;
             if (!proposal.Result.Ok)
             {
-                Toast(proposal.Reasons(card.Label).Replace("\n", "; "));
+                Toast(Cards.PlainReasons(proposal.Result.Issues, model, proposal.NewPieceId));
+                if (wasDraw) { ClearGhost(); _hud.PaintSlip(); }
                 return;
             }
-            if (Commit(proposal.Result, proposal.Done) && card.Kind != null && proposal.NewPieceId != null) Settle(proposal.NewPieceId, 0.35f);
-            PointerMove();
+            if (Commit(proposal.Result, proposal.Done))
+            {
+                if (card.Kind != null && proposal.NewPieceId != null) Settle(proposal.NewPieceId, 0.35f);
+                // Suppress an immediate blocked ghost over the piece/run just placed until the pointer moves away.
+                _suppressAt = point;
+                _suppressScreen = _mouse;
+                ClearGhost();
+                _hud.PaintSlip();
+            }
             return;
         }
         switch (card.Tool)
         {
             case "floor":
             {
-                if (Edit.RoomAt(model, point) is not { } room) return;
+                if (Edit.RoomAt(model, point, _level) is not { } room) return;
                 var named = card.Id.StartsWith("floor-") ? card.Id["floor-".Length..] : "";
                 var finish = Validate.FloorFinishes.ContainsKey(named) ? named : Edit.CycleFinish(model.FloorFinishes.TryGetValue(room.Id, out var f) ? f : "oak");
                 Commit(Validate.TrySetFloor(model, room.Id, finish), $"Floor is {finish}");
@@ -477,7 +484,7 @@ public partial class BuildMode
             }
             case "copy":
             {
-                if (Edit.RoomAt(model, point) is not { } room) return;
+                if (Edit.RoomAt(model, point, _level) is not { } room) return;
                 Commit(Revise.TryCopyRoom(model, room.Id), "Room copied");
                 return;
             }
@@ -495,7 +502,7 @@ public partial class BuildMode
             Commit(Validate.TryRemoveFurniture(model, piece.Id), "Removed");
             return;
         }
-        if (Edit.StairAt(model, point) is { } stair)
+        if (Edit.StairAt(model, point, _level) is { } stair)
         {
             Commit(Validate.TryRemoveStair(model, stair.Id), "Stair removed");
             return;
@@ -505,7 +512,7 @@ public partial class BuildMode
             Commit(Validate.TryRemoveFloor(model, floor.Id), "Floor removed");
             return;
         }
-        if (wallHit == null && Edit.RoofAt(model, point) is { } roof && _walls == "up")
+        if (wallHit == null && Edit.RoofAt(model, point, _level) is { } roof && _walls == "up")
         {
             Commit(Validate.TryRemoveRoof(model, roof.Id), "Roof removed");
             return;
@@ -530,7 +537,7 @@ public partial class BuildMode
             if (Commit(Revise.TryTurnFurniture(model, piece.Id, piece.Rotation + Math.PI / 2), "Turned")) Settle(piece.Id, 0.12f);
             return;
         }
-        if (Edit.StairAt(model, point) is { } stair)
+        if (Edit.StairAt(model, point, _level) is { } stair)
         {
             _selected = ("stair", stair.Id);
             Commit(Revise.TryTurnStair(model, stair.Id, stair.Rotation + Math.PI / 2), "Turned");
@@ -565,7 +572,7 @@ public partial class BuildMode
             _drag = new Drag { Origin = origin, PieceId = furn.Id, Apply = (at) => Revise.TryMoveFurniture(origin, furn.Id, at, furn.Rotation) };
             return true;
         }
-        if (Edit.StairAt(model, point) is { } stair)
+        if (Edit.StairAt(model, point, _level) is { } stair)
         {
             var origin = Model.CloneModel(model);
             _selected = ("stair", stair.Id);
@@ -610,7 +617,7 @@ public partial class BuildMode
         if (moved.Ok && BuildLife.OutsideLot(moved.Value)) moved = Model.Fail("lot", "Stay within your own lot");
         if (!moved.Ok)
         {
-            _drag.Refusal = Said(moved.Issues, "; ");
+            _drag.Refusal = Cards.PlainReasons(moved.Issues, _drag.Origin, _drag.PieceId);
             _hud.Tip(_drag.Refusal, false);
             return false;
         }
@@ -641,7 +648,7 @@ public partial class BuildMode
         _hud.Tip(null, true);
         if (!moved.Ok)
         {
-            Toast(Said(moved.Issues, "; "));
+            Toast(Cards.PlainReasons(moved.Issues, _session.Model, piece));
             Sync();
             return;
         }
@@ -673,8 +680,8 @@ public partial class BuildMode
         Color Tone(string finish, string fallback) => Color.FromHtml(Cards.FinishColor.GetValueOrDefault(finish, fallback));
         var piece = Edit.FurnitureAt(model, point, level);
         if (piece?.Finish is { } pf) return new Sample("piece", pf, pf, Tone(pf, "#c4a574"));
-        var room = Edit.RoomAt(model, point);
-        var wallHit = Edit.HitWall(model, ray);
+        var room = Edit.RoomAt(model, point, level);
+        var wallHit = Edit.HitWall(model, ray, level);
         if (wallHit != null && wallHit.Y > 0.4)
         {
             var wall = model.Walls.FirstOrDefault((item) => item.Id == wallHit.WallId);
@@ -699,11 +706,11 @@ public partial class BuildMode
             return;
         }
         var model = _session.Model;
-        var wallHit = Edit.HitWall(model, ray);
+        var wallHit = Edit.HitWall(model, ray, _level);
         switch (_sample.Kind)
         {
             case "floor":
-                if (Edit.RoomAt(model, point) is { } room) Commit(Validate.TrySetFloor(model, room.Id, _sample.Finish), _sample.Label);
+                if (Edit.RoomAt(model, point, _level) is { } room) Commit(Validate.TrySetFloor(model, room.Id, _sample.Finish), _sample.Label);
                 return;
             case "exterior" when wallHit != null:
                 Commit(Validate.TrySetExterior(model, wallHit.WallId, _sample.Finish), _sample.Label);
@@ -745,6 +752,7 @@ public partial class BuildMode
     /// <summary>Drop a piece onto its floor from <paramref name="height"/> on a damped spring.</summary>
     void Settle(string pieceId, float height)
     {
+        if (Menu.Prefs.Now.ReducedMotion) return;
         if (DrawnBy(pieceId).Count == 0) return;
         _settles[pieceId] = (height, 0);
         ResumeSettles();

@@ -51,6 +51,9 @@ public static class Cards
         ("beds", "Beds", "bed"),
         ("kitchen", "Kitchen", "cooking-pot"),
         ("bath", "Bath", "bathtub"),
+        ("study", "Study", "book"),
+        ("fun", "Fun", "television"),
+        ("storage", "Storage", "briefcase"),
         ("light", "Light", "lamp"),
         ("art", "Art", "palette"),
         ("plants", "Plants", "plant"),
@@ -60,7 +63,7 @@ public static class Cards
     /// <summary>The ten house parts on the left of the shelf, two rows of five (design section 12).</summary>
     public static readonly HousePart[] HouseParts =
     {
-        new("room", "Room", "rectangle-dashed", "8", "house-room"),
+        new("room", "Room", "rectangle-dashed", "from 8", "house-room"),
         new("wall", "Wall", "wall", "2 a metre", "house-wall"),
         new("door", "Door", "door", "8", "house-door"),
         new("window", "Window", "window", "6", "house-window"),
@@ -104,10 +107,10 @@ public static class Cards
 
     public static readonly Card[] WallHeights =
     {
-        new() { Id = "wall-low", Label = "Low wall", Tool = "wall-height", RunHeight = 1.1 },
-        new() { Id = "wall-story", Label = "Story wall", Tool = "wall-height", RunHeight = 2.4 },
-        new() { Id = "wall-tall", Label = "Tall wall", Tool = "wall-height", RunHeight = 2.7 },
-        new() { Id = "wall-high", Label = "High wall", Tool = "wall-height", RunHeight = 3.6 },
+        new() { Id = "wall-low", Label = "Low · 1.1 m", Tool = "wall-height", RunHeight = 1.1 },
+        new() { Id = "wall-story", Label = "Standard · 2.4 m", Tool = "wall-height", RunHeight = 2.4 },
+        new() { Id = "wall-tall", Label = "Tall · 2.7 m", Tool = "wall-height", RunHeight = 2.7 },
+        new() { Id = "wall-high", Label = "High · 3.6 m", Tool = "wall-height", RunHeight = 3.6 },
     };
 
     public static readonly Card[] WallSkins = WallMaterials.EXTERIOR_MATERIALS
@@ -152,8 +155,11 @@ public static class Cards
         ["beds"] = new[] { "bed-plain", "bed-good", "bed-fine", "room-bedroom-single-bed", "room-bedroom-double-bed", "cot", "room-bedroom-crib", "bed", "city-bed", "nightstand", "dresser", "wardrobe" },
         ["kitchen"] = new[] { "stove-plain", "stove-good", "stove-fine", "fridge-plain", "fridge-good", "fridge-fine", "table-plain", "table-good", "table-fine", "room-kitchen-counter", "room-kitchen-island", "room-kitchen-sink", "pantry", "city-larder" },
         ["bath"] = new[] { "bath-plain", "bath-good", "bath-fine", "sink-plain", "sink-good", "sink-fine", "toilet", "room-bathroom-shower-stall", "room-bathroom-soaking-tub", "room-bathroom-skirted-toilet", "room-bathroom-wall-hung-toilet", "room-bathroom-basin-vanity", "room-bathroom-pedestal-sink" },
+        ["study"] = new[] { "desk-plain", "desk-good", "desk-fine", "bookshelf", "easel", "room-study-desk", "room-study-bookshelf", "room-study-computer", "room-study-printer" },
+        ["fun"] = new[] { "tv-plain", "tv-good", "tv-fine", "radio", "record-player", "chess-table", "guitar", "telescope", "room-living-tv", "room-fitness-treadmill" },
+        ["storage"] = new[] { "wardrobe", "dresser", "nightstand", "blanket-chest", "hamper", "room-bedroom-wardrobe", "room-bedroom-dresser", "room-storage-shelf" },
         ["light"] = new[] { "lamp-plain", "lamp-good", "lamp-fine", "floor-lamp", "arc-lamp", "room-bedroom-bedside-lamp", "room-decor-table-lamp", "room-dining-chandelier", "room-decor-wall-sconce" },
-        ["art"] = new[] { "wall-art", "picture-tides", "picture-stones", "picture-garden", "framed-print", "rug", "rug-round", "rug-woven", "bookshelf", "desk-plain", "desk-good", "desk-fine", "tv-plain", "tv-good", "tv-fine", "radio", "record-player", "easel", "chess-table", "guitar", "telescope", "curtains", "clock-wall" },
+        ["art"] = new[] { "wall-art", "picture-tides", "picture-stones", "picture-garden", "framed-print", "rug", "rug-round", "rug-woven", "curtains", "clock-wall" },
         ["plants"] = new[] { "floor-plant", "house-plant", "plant-palm", "plant-snake", "planter", "vase-flowers", "vase-tall", "room-decor-table-plant", "room-decor-hanging-planter", "room-decor-window-box", "room-decor-watering-can" },
         ["garden"] = new[] { "garden-bench", "garden-seat", "swing-seat", "brick-grill", "grill", "mailbox", "plant", "path", "rail", "hedge", "wood-fence", "picket", "terrain", "address" },
     };
@@ -179,10 +185,14 @@ public static class Cards
         if (cat.StartsWith("bathroom/") || id is "toilet" or "bath-plain" or "bath-good" or "bath-fine" or "sink-plain" or "sink-good" or "sink-fine" or "sink"
             || use is "tub" or "shower" or "toilet" || (use == "sink" && !cat.StartsWith("kitchen/"))) return "bath";
 
-        // Beds & bedroom storage
-        if (use is "bed" or "cot" || card.Kind == "bed" || id is "nightstand" or "dresser" or "wardrobe"
+        // Storage (wardrobes, dressers, chests, cabinets, shelves, hampers, storage bins)
+        if (cat.StartsWith("storage/") || id is "nightstand" or "dresser" or "wardrobe" or "shoe-rack" or "coat-rack" or "hall-tree" or "credenza" or "sideboard"
+            || id.Contains("wardrobe") || id.Contains("dresser") || id.Contains("chest") || id.Contains("hamper") || id.Contains("cabinet") || id.Contains("drawer") || id.Contains("shelf") && !id.Contains("book") || id.Contains("rack") || id.Contains("locker") || id.Contains("trunk") || id.Contains("basket")) return "storage";
+
+        // Beds & sleeping
+        if (use is "bed" or "cot" || card.Kind == "bed"
             || id.Contains("bed") && !id.Contains("bench") && !id.Contains("lamp") && !id.Contains("rug")
-            || id.Contains("blanket-chest") || id.Contains("hamper") || id.Contains("vanity") && !id.Contains("stool") && !cat.StartsWith("bathroom/")) return "beds";
+            || id.Contains("crib") || id.Contains("bunk") || id.Contains("vanity") && !id.Contains("stool") && !cat.StartsWith("bathroom/")) return "beds";
 
         // Seats
         if (use is "seat" or "lounge" or "bench" || card.Kind is "seat" or "sofa" or "bench"
@@ -192,7 +202,18 @@ public static class Cards
         if (cat.StartsWith("kitchen/") || cat.StartsWith("dining/") || card.Kind is "food_storage" or "counter" or "cupboard" or "table"
             || use is "counter" or "larder" or "table" || id is "fridge" or "range" or "wall-oven" or "dishwasher" or "microwave" or "hood" or "bin" or "jars" or "side-table" or "coffee-table") return "kitchen";
 
-        // Art, study, rugs, music & decor (all remaining furniture pieces)
+        // Study & craft (desks, computers, printers, bookshelves, easels, sewing/drafting)
+        if (cat.StartsWith("study/") || cat.StartsWith("office/") || use is "desk" or "bookcase" or "easel" || card.Kind == "desk"
+            || id.Contains("desk") || id.Contains("book") || id.Contains("computer") || id.Contains("laptop") || id.Contains("monitor") || id.Contains("printer")
+            || id.Contains("typewriter") || id.Contains("easel") || id.Contains("drafting") || id.Contains("sewing") || id.Contains("globe") || id.Contains("file") || id.Contains("study")) return "study";
+
+        // Fun, music & fitness (TVs, audio, instruments, games, exercise machines)
+        if (cat.StartsWith("fitness/") || cat.StartsWith("music/") || cat.StartsWith("fun/") || use is "tv" or "music" or "game" or "exercise"
+            || id.Contains("tv") || id.Contains("television") || id.Contains("radio") || id.Contains("record") || id.Contains("stereo") || id.Contains("speaker") || id.Contains("console") || id.Contains("arcade")
+            || id.Contains("guitar") || id.Contains("piano") || id.Contains("violin") || id.Contains("drum") || id.Contains("chess") || id.Contains("dart") || id.Contains("pool-table") || id.Contains("telescope")
+            || id.Contains("treadmill") || id.Contains("barbell") || id.Contains("dumbbell") || id.Contains("yoga") || id.Contains("bike") || id.Contains("weight") || id.Contains("punching") || id.Contains("toy")) return "fun";
+
+        // Art, rugs, textiles & wall decor
         return "art";
     }
 
@@ -219,8 +240,8 @@ public static class Cards
             "house-fence" => Pick("rail", "hedge", "wood-fence", "picket"),
             "house-paint" => WallSkins.Where((c) => c.Tool == "interior").Concat(WallSkins.Where((c) => c.Tool == "exterior")).Concat(Floors).Concat(Pick("slab", "cloth")).ToList(),
 
-            // The 8 furniture categories
-            "seats" or "beds" or "kitchen" or "bath" or "light" or "art" or "plants" =>
+            // The 11 furniture categories
+            "seats" or "beds" or "kitchen" or "bath" or "study" or "fun" or "storage" or "light" or "art" or "plants" =>
                 OrderFeatured(category, Shelf.Where((c) => c.Kind != null && CategoryOf(c) == category)),
             "garden" =>
                 OrderFeatured("garden", Shelf.Where((c) => c.Kind != null && CategoryOf(c) == "garden").Concat(Pick("plant", "path", "rail", "hedge", "wood-fence", "picket", "terrain", "address"))),
@@ -268,15 +289,25 @@ public static class Cards
             "furniture-walls-off" => "It would wall off part of the house.",
             "wall-crosses" or "wall-overlaps" => "A wall already runs here.",
             "wall-blocked" => OtherPiece() is { } w ? $"The {w} is in the way of this wall." : "Something is in the way of this wall.",
-            "wall-too-short" or "wall-too-long" => "Walls can be 0.35 to 40 m long.",
-            "opening-fit" or "opening-overlap" or "opening-wall" => "There is no room for it on this wall.",
+            "wall-too-short" or "wall-too-long" or "wall-short" or "wall-long" => "Walls can be 0.35 to 40 m long.",
+            "opening-fit" or "opening-overlap" or "opening-wall" or "opening-bounds" => "There is no room for it on this wall.",
             "floor-support" or "stair-floor" => "It needs a floor under it.",
             "floor-overlap" => "A floor already covers that spot.",
+            "stair-overlap" => "Something is in the way of the stair.",
+            "roof-wall" => "This story needs walls under the roof.",
+            "story" => "The third story is the top. Place the stair on the floor below.",
             "lot" => "Stay within your own lot.",
             "lane-shared" => "Keep the shared lane clear.",
             "purse" => "The purse cannot cover that.",
             _ => "It can't go here.",
         };
+    }
+
+    /// <summary>One plain player-facing sentence for the first validator issue (used by preview, commit and drag alike).</summary>
+    public static string PlainReasons(IEnumerable<BuildingIssue>? issues, HouseholdModel model, string? newPieceId = null)
+    {
+        var first = issues?.FirstOrDefault();
+        return first != null ? PlainReason(first, model, newPieceId) : "It can't go here.";
     }
 
     public static readonly Dictionary<string, string> FinishColor = new()

@@ -49,19 +49,32 @@ public partial class BuildHud : CanvasLayer
     HBoxContainer _tileRow = null!;
     Label _emptyNote = null!;
     readonly Dictionary<string, ShelfTile> _tileButtons = new();
+    readonly List<ShelfTile> _tilePool = new();
 
+    // Passive floating slip beside the piece (information only; never steals clicks or runs away)
     VBoxContainer _slipBox = null!;
     Caption _slipCaption = null!;
-    Label _slipTitle = null!, _slipStatusText = null!, _slipLine = null!;
+    Label _slipTitle = null!, _slipStatusText = null!, _slipBreakdown = null!, _slipLine = null!, _slipHint = null!;
     TextureRect _slipStatusIcon = null!;
     HBoxContainer _slipMoneyRow = null!;
     Label _slipCost = null!, _slipHave = null!, _slipLeft = null!;
-    HBoxContainer _slipActions = null!;
-    WovenLabel _slipPlace = null!;
-    ClothButton _slipTurn = null!, _slipClose = null!;
-    HFlowContainer _slipSwatches = null!;
     PanelContainer _dimTag = null!;
     Label _dimLabel = null!;
+    StyleBoxFlat _dimStyleOk = null!, _dimStyleBad = null!;
+    Transform3D _lastSlipCam;
+    Vector3 _lastSlipWorld;
+
+    // Stationary contextual strip anchored above the shelf (finishes, rotate, remove, put away, terrain/roof choices)
+    LinenSheet _tray = null!;
+    Label _trayTitle = null!;
+    HBoxContainer _trayControls = null!;
+    HFlowContainer _traySwatches = null!;
+    string _trayKey = "";
+
+    // Exit confirmation dialog when Escape is pressed with unsaved edits
+    Dimmer _confirmDim = null!;
+    LinenSheet _confirmSheet = null!;
+    public bool ConfirmOpen => _confirmSheet != null && _confirmSheet.Visible;
 
     Caption _floatTip = null!;
     Label _floatTipLabel = null!;
@@ -100,12 +113,15 @@ public partial class BuildHud : CanvasLayer
         BuildTopRight();
         BuildChecklist();
         BuildShelf();
+        BuildTray();
         BuildSlip();
         BuildFloatTip();
 
         _toasts = Kit.Column(8);
         _toasts.Name = "Toasts";
         _frame.AddChild(_toasts);
+
+        BuildConfirm();
 
         GetViewport().SizeChanged += Relayout;
         Prefs.Changed += OnPrefsChanged;
@@ -135,6 +151,7 @@ public partial class BuildHud : CanvasLayer
         if (_search != null) _search.Text = "";
         _onlyAffordable = false;
         if (_canPay != null) _canPay.On = false;
+        CloseConfirm();
         Relayout();
         ShowCategory(_mode.Category);
         Paint();
@@ -161,22 +178,70 @@ public partial class BuildHud : CanvasLayer
         }
     }
 
-    /// <summary>Whether a screen-space pointer point lies on the slip beside the piece (freezes the ghost so the player can click Place or swatches).</summary>
-    public bool PointerOnSlip(Vector2 screen)
-    {
-        if (_slipBox == null || !_slipBox.Visible) return false;
-        var at = screen / _scale;
-        return _slipBox.GetGlobalRect().Grow(6).HasPoint(at);
-    }
-
-    /// <summary>Whether a screen-space pointer point lies over the bottom shelf or top bars (so picking a tile does not drop a slip over the floor).</summary>
+    /// <summary>Whether a screen-space pointer point lies over the bottom shelf, stationary context tray, or top bars.</summary>
     public bool PointerOnShelf(Vector2 screen)
     {
         var at = screen / _scale;
         if (_shelf != null && _shelf.Visible && _shelf.GetGlobalRect().HasPoint(at)) return true;
+        if (_tray != null && _tray.Visible && _tray.GetGlobalRect().HasPoint(at)) return true;
         if (_tools != null && _tools.Visible && _tools.GetGlobalRect().HasPoint(at)) return true;
         if (_topRight != null && _topRight.Visible && _topRight.GetGlobalRect().HasPoint(at)) return true;
         return false;
+    }
+
+    public void FocusRegion(BuildMode.BuildRegion region)
+    {
+        if (region == BuildMode.BuildRegion.Tools) Nav.Into(_tools);
+        else if (region == BuildMode.BuildRegion.Shelf)
+        {
+            if (_tileRow.GetChildCount() > 0 && _tileRow.GetChild(0) is Control first && first.Visible) Nav.Into(first);
+            else Nav.Into(_catBar);
+        }
+    }
+
+    void BuildConfirm()
+    {
+        _confirmDim = new Dimmer { Visible = false, MouseFilter = Control.MouseFilterEnum.Stop };
+        _confirmDim.AnchorLeft = _confirmDim.AnchorTop = _confirmDim.AnchorRight = _confirmDim.AnchorBottom = 0;
+        _frame.AddChild(_confirmDim);
+
+        _confirmSheet = new LinenSheet(26) { Name = "BuildConfirm", Visible = false };
+        var col = Kit.Column(12);
+        col.AddChild(Kit.Words("Leave build mode?", 26, 760, Kit.Ink));
+        col.AddChild(Kit.Words("Keep the changes you made to the house, or put the house and purse back as they were.", 19, 540, Kit.Soft, wrap: true, most: 400));
+        var row = Kit.Row(10);
+        var keep = new WovenLabel("Keep changes", Kit.Butter, 20, 720) { High = 46, Icon = "check-circle" };
+        keep.Pressed += () => { CloseConfirm(); _mode.Done(); };
+        var discard = new WovenLabel("Discard changes", Kit.Plum, 20, 680) { High = 46, Icon = "x" };
+        discard.Pressed += () => { CloseConfirm(); _mode.Cancel(); };
+        var stay = new WovenLabel("Stay", Kit.Undyed, 20, 660) { High = 46 };
+        stay.Pressed += CloseConfirm;
+        row.AddChild(keep);
+        row.AddChild(discard);
+        row.AddChild(stay);
+        col.AddChild(row);
+        _confirmSheet.AddChild(col);
+        _frame.AddChild(_confirmSheet);
+    }
+
+    public void OpenExitConfirm()
+    {
+        if (_confirmSheet == null) return;
+        _confirmDim.Position = Vector2.Zero;
+        _confirmDim.Size = _frame.Size;
+        _confirmDim.Dim(0.42f);
+        _confirmDim.Visible = true;
+        _confirmSheet.Visible = true;
+        _confirmSheet.Size = _confirmSheet.GetCombinedMinimumSize();
+        _confirmSheet.Position = ((_frame.Size - _confirmSheet.Size) / 2).Round();
+        Nav.Into(_confirmSheet);
+    }
+
+    public void CloseConfirm()
+    {
+        if (_confirmSheet == null) return;
+        _confirmDim.Visible = false;
+        _confirmSheet.Visible = false;
     }
 
     /// <summary>Fit-check for the build HUD frame (<see cref="HudFit"/>).</summary>
@@ -435,7 +500,6 @@ public partial class BuildHud : CanvasLayer
     void RenderPage()
     {
         if (_tileRow == null) return;
-        foreach (var child in _tileRow.GetChildren()) { _tileRow.RemoveChild(child); child.QueueFree(); }
         _tileButtons.Clear();
         _thumbs.ClearRequests();
 
@@ -447,37 +511,179 @@ public partial class BuildHud : CanvasLayer
         _prevPage.Visible = _page > 0;
         _nextPage.Visible = start + _perPage < _filtered.Count;
 
-        foreach (var card in slice)
+        for (var i = 0; i < slice.Count; i++)
         {
-            var c = card;
-            var tile = new ShelfTile(c, money, () => _mode.Choose(c.Id)) { Name = c.Label };
+            var c = slice[i];
+            ShelfTile tile;
+            if (i < _tilePool.Count)
+            {
+                tile = _tilePool[i];
+                tile.Visible = true;
+            }
+            else
+            {
+                tile = new ShelfTile();
+                _tilePool.Add(tile);
+                _tileRow.AddChild(tile);
+            }
+            tile.Name = c.Label;
+            tile.Bind(c, money, () =>
+            {
+                _mode.Choose(c.Id);
+                if (Nav.On) _mode.SetRegion(BuildMode.BuildRegion.World);
+            });
             _tileButtons[c.Id] = tile;
-            _tileRow.AddChild(tile);
+            var boundId = c.Id;
             _thumbs.Request(c, (tex) =>
             {
-                if (GodotObject.IsInstanceValid(tile) && tex != null) tile.SetPicture(tex);
+                if (GodotObject.IsInstanceValid(tile) && tile.CardId == boundId && tex != null) tile.SetPicture(tex);
             });
         }
+        for (var i = slice.Count; i < _tilePool.Count; i++)
+            _tilePool[i].Visible = false;
         Paint();
     }
 
-    // ---- The slip beside the piece -----------------------------------------------------------
+    // ---- Stationary contextual tray above the shelf (finishes, rotate, remove, options) ------
+
+    void BuildTray()
+    {
+        _tray = new LinenSheet(18) { Name = "BuildTray", Visible = false };
+        var col = Kit.Column(8);
+        var top = Kit.Row(10);
+        _trayTitle = Kit.Words("", 20, 740, Kit.Ink, most: 260);
+        _trayTitle.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        top.AddChild(_trayTitle);
+        _trayControls = Kit.Row(8);
+        top.AddChild(_trayControls);
+        col.AddChild(top);
+
+        _traySwatches = new HFlowContainer { Name = "Swatches", MouseFilter = Control.MouseFilterEnum.Ignore };
+        _traySwatches.AddThemeConstantOverride("h_separation", 6);
+        _traySwatches.AddThemeConstantOverride("v_separation", 6);
+        col.AddChild(_traySwatches);
+
+        _tray.AddChild(col);
+        _frame.AddChild(_tray);
+    }
+
+    void PaintTray()
+    {
+        if (_tray == null) return;
+        var active = _mode.Active;
+        var tool = active && _mode.Hand == "place" ? _mode.Tool : null;
+        var sel = active && _mode.Hand != "place" ? _mode.SelectedPiece : null;
+
+        bool isPieceTool = tool?.Kind != null;
+        bool isTerrain = tool?.Tool == "terrain";
+        bool isRoof = tool?.Tool == "roof";
+        bool isStair = tool?.Tool == "stairs";
+
+        if (!isPieceTool && !isTerrain && !isRoof && !isStair && sel == null)
+        {
+            _tray.Visible = false;
+            _trayKey = "";
+            return;
+        }
+
+        List<Swatch> swatches = isPieceTool
+            ? BuildMode.CardSwatches(tool!)
+            : sel != null ? BuildMode.PieceSwatches(sel) : new();
+        bool hasOrig = isPieceTool ? tool!.Kind == "prop" : sel != null && (swatches.Count > 0 || sel.Finish != null);
+        string? activeFinish = isPieceTool ? _mode.PreviewFinish : sel?.Finish;
+        string title = isPieceTool ? tool!.Label
+            : isTerrain ? "Ground"
+            : isRoof ? "Roof"
+            : isStair ? "Stair"
+            : Hearth.Core.Sim.Builtins.ById(sel!.Builtin)?.Label ?? Catalog.EntryOf(sel)?.Label ?? sel.Kind;
+        var roof = isRoof ? _mode.ActiveStoryRoof : null;
+
+        var key = $"{title}|{isPieceTool}|{isTerrain}|{_mode.GroundMode}|{isRoof}|{roof?.Chimney}|{roof?.Dormer}|{isStair}|{sel?.Id}|{activeFinish}|{swatches.Count}|{_frame.Size.X:0}";
+        _tray.Visible = true;
+        if (key != _trayKey)
+        {
+            _trayKey = key;
+            _trayTitle.Text = title;
+            foreach (var c in _trayControls.GetChildren()) { _trayControls.RemoveChild(c); c.QueueFree(); }
+            foreach (var c in _traySwatches.GetChildren()) { _traySwatches.RemoveChild(c); c.QueueFree(); }
+
+            if (isTerrain)
+            {
+                foreach (var (id, label) in new[] { ("rise", "Rise"), ("dip", "Dip"), ("terrace", "Terrace") })
+                {
+                    var modeId = id;
+                    var btn = new WovenLabel(label, Kit.Undyed, 18, 660) { High = 40, Pad = 12, On = _mode.GroundMode == modeId };
+                    btn.Pressed += () => _mode.SetGround(modeId);
+                    _trayControls.AddChild(btn);
+                }
+            }
+            else if (isRoof && roof != null)
+            {
+                var chim = new WovenLabel("Chimney", Kit.Undyed, 18, 660) { High = 40, Pad = 12, On = roof.Chimney == true, Tip = "Toggle chimney (C)" };
+                chim.Pressed += _mode.ToggleChimney;
+                _trayControls.AddChild(chim);
+                var dorm = new WovenLabel("Dormer", Kit.Undyed, 18, 660) { High = 40, Pad = 12, On = roof.Dormer == true, Tip = "Toggle dormer (Alt+D)" };
+                dorm.Pressed += _mode.ToggleDormer;
+                _trayControls.AddChild(dorm);
+            }
+
+            if (isPieceTool || isStair || sel != null)
+            {
+                _trayControls.AddChild(new ClothButton("arrow-clockwise", 40, "Turn (R)", _mode.RotateCurrent) { Name = "TrayTurn" });
+            }
+            if (sel != null)
+            {
+                _trayControls.AddChild(new ClothButton("eraser", 40, "Remove (Del)", _mode.DeleteSelected) { Name = "TrayRemove" });
+            }
+            _trayControls.AddChild(new ClothButton("x", 40, "Put away (Esc)", _mode.ClearHand) { Name = "TrayClose" });
+
+            // Show EVERY swatch directly (never truncate with Take(8) — all finishes 1-click reachable).
+            _traySwatches.Visible = swatches.Count > 0;
+            if (swatches.Count > 0)
+            {
+                var maxSwW = Mathf.Min(720, _frame.Size.X - 104);
+                _traySwatches.CustomMinimumSize = new Vector2(Mathf.Min(maxSwW, (swatches.Count + (hasOrig ? 1 : 0)) * 44), 0);
+                if (hasOrig)
+                    _traySwatches.AddChild(new SwatchButton(null, "Original colours", activeFinish == null, () => _mode.PickFinish(Swatches.ORIGINAL)));
+                foreach (var sw in swatches)
+                {
+                    var swId = sw.Id;
+                    var note = sw.Decor > 0 ? $"{sw.Label} · decor +{sw.Decor:0.##}" : sw.Label;
+                    _traySwatches.AddChild(new SwatchButton(Color.FromHtml(sw.Hex), note, activeFinish == swId, () => _mode.PickFinish(swId)));
+                }
+            }
+        }
+        LayoutTray();
+    }
+
+    void LayoutTray()
+    {
+        if (_tray == null || !_tray.Visible) return;
+        var maxW = Mathf.Min(780, _frame.Size.X - 68);
+        _tray.Size = new Vector2(Mathf.Min(maxW, _tray.GetCombinedMinimumSize().X), 0);
+        var sz = _tray.GetCombinedMinimumSize();
+        _tray.Size = new Vector2(Mathf.Min(maxW, sz.X), sz.Y);
+        _tray.Position = new Vector2(_frame.Size.X - 34 - _tray.Size.X, _frame.Size.Y - ShelfHeight - 10 - _tray.Size.Y).Round();
+    }
+
+    // ---- Passive floating slip beside the piece (information only; clicking the world places) ---
 
     void BuildSlip()
     {
-        _slipBox = Kit.Column(10);
+        _slipBox = Kit.Column(6);
         _slipBox.Name = "BuildSlip";
+        _slipBox.MouseFilter = Control.MouseFilterEnum.Ignore;
         _slipBox.Visible = false;
         _slipBox.CustomMinimumSize = new Vector2(SlipWidth, 0);
         _frame.AddChild(_slipBox);
 
-        _slipCaption = new Caption(22, 16) { MouseFilter = Control.MouseFilterEnum.Stop };
+        _slipCaption = new Caption(20, 14) { MouseFilter = Control.MouseFilterEnum.Ignore };
         _slipCaption.CustomMinimumSize = new Vector2(SlipWidth, 0);
-        var capCol = Kit.Column(8);
+        var capCol = Kit.Column(6);
         _slipCaption.AddChild(capCol);
 
         var head = Kit.Row(10);
-        _slipTitle = Kit.Words("", 24, 760, Kit.Cream, most: 245);
+        _slipTitle = Kit.Words("", 23, 760, Kit.Cream, most: 245);
         _slipTitle.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         head.AddChild(_slipTitle);
 
@@ -496,27 +702,33 @@ public partial class BuildHud : CanvasLayer
         _slipLeft = MoneyPair(_slipMoneyRow, "Left after");
         capCol.AddChild(_slipMoneyRow);
 
-        _slipLine = Kit.Words("", 19, 560, Kit.Cream, wrap: true, most: SlipWidth - 44);
+        _slipBreakdown = Kit.Words("", 18, 600, Kit.Kicker, wrap: true, most: SlipWidth - 40);
+        _slipBreakdown.Visible = false;
+        capCol.AddChild(_slipBreakdown);
+
+        _slipLine = Kit.Words("", 19, 560, Kit.Cream, wrap: true, most: SlipWidth - 40);
         capCol.AddChild(_slipLine);
+
+        _slipHint = Kit.Words("Click to place · R to turn · Esc to put away", 18, 540, new Color(Kit.Cream, 0.72f));
+        capCol.AddChild(_slipHint);
         _slipBox.AddChild(_slipCaption);
 
-        _slipActions = Kit.Row(10);
-        _slipPlace = new WovenLabel("Place", Kit.Butter, 20, 720) { Name = "Place", High = 46, Icon = "check-circle" };
-        _slipPlace.Pressed += _mode.PlaceFromSlip;
-        _slipActions.AddChild(_slipPlace);
-        _slipTurn = new ClothButton("arrow-clockwise", 46, "Turn (R)", _mode.RotateCurrent) { Name = "SlipTurn" };
-        _slipActions.AddChild(_slipTurn);
-        _slipClose = new ClothButton("x", 46, "Put away (Esc)", _mode.ClearHand) { Name = "SlipClose" };
-        _slipActions.AddChild(_slipClose);
-        _slipBox.AddChild(_slipActions);
+        // Cached dimension-tag styles (0 per-frame allocations)
+        StyleBoxFlat DimStyle(Color bg)
+        {
+            var s = new StyleBoxFlat
+            {
+                BgColor = bg, BorderColor = Kit.Ink,
+                ContentMarginLeft = 8, ContentMarginRight = 8, ContentMarginTop = 3, ContentMarginBottom = 3,
+                AntiAliasingSize = 0.7f,
+            };
+            s.SetBorderWidthAll(1);
+            s.SetCornerRadiusAll(3);
+            return s;
+        }
+        _dimStyleOk = DimStyle(Kit.BarPaper);
+        _dimStyleBad = DimStyle(Kit.Low);
 
-        _slipSwatches = new HFlowContainer { Name = "Swatches", MouseFilter = Control.MouseFilterEnum.Ignore };
-        _slipSwatches.AddThemeConstantOverride("h_separation", 5);
-        _slipSwatches.AddThemeConstantOverride("v_separation", 6);
-        _slipSwatches.CustomMinimumSize = new Vector2(SlipWidth, 0);
-        _slipBox.AddChild(_slipSwatches);
-
-        // Dimension tag ("1.56 m") above the footprint
         _dimTag = new PanelContainer { Name = "DimTag", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
         _dimLabel = Kit.Words("", 18, 680, Kit.Ink, figures: true);
         _dimTag.AddChild(_dimLabel);
@@ -547,7 +759,7 @@ public partial class BuildHud : CanvasLayer
         _slipBox.Visible = true;
         _floatTip.Visible = false;
 
-        var key = $"{slip.Title}|{slip.Fits}|{slip.CanPay}|{slip.Cost:0}|{slip.Have:0}|{slip.Line}|{slip.IsPlacing}|{slip.ActiveFinish}|{slip.Swatches.Count}";
+        var key = $"{slip.Title}|{slip.Fits}|{slip.CanPay}|{slip.Cost:0}|{slip.Have:0}|{slip.Breakdown}|{slip.Line}|{slip.IsPlacing}";
         if (key != _slipKey)
         {
             _slipKey = key;
@@ -568,40 +780,35 @@ public partial class BuildHud : CanvasLayer
                 _slipLeft.Text = slip.Left < 0 ? $"−{-slip.Left:0}" : $"{slip.Left:0}";
                 _slipLeft.AddThemeColorOverride("font_color", slip.Left < 0 ? Kit.WontFit : Kit.Cream);
             }
+            _slipBreakdown.Text = slip.Breakdown;
+            _slipBreakdown.Visible = slip.IsPlacing && slip.Breakdown.Length > 0;
+
             _slipLine.Text = slip.Line;
             _slipLine.Visible = slip.Line.Length > 0;
-
-            _slipPlace.Visible = slip.IsPlacing;
-            if (slip.IsPlacing)
-            {
-                _slipPlace.Text = slip.Cost > 0 ? $"Place for {slip.Cost:0}" : "Place";
-                _slipPlace.Refuse(slip.Fits && slip.CanPay ? null : slip.Line);
-            }
-
-            foreach (var child in _slipSwatches.GetChildren()) { _slipSwatches.RemoveChild(child); child.QueueFree(); }
-            var showSwatches = slip.Fits && slip.Swatches.Count > 0;
-            _slipSwatches.Visible = showSwatches;
-            if (showSwatches)
-            {
-                if (slip.HasOriginal)
-                {
-                    var orig = new SwatchButton(null, "Original colours", slip.ActiveFinish == null, () => _mode.PickFinish(Swatches.ORIGINAL));
-                    _slipSwatches.AddChild(orig);
-                }
-                foreach (var sw in slip.Swatches.Take(8))
-                {
-                    var swId = sw.Id;
-                    var note = sw.Decor > 0 ? $"{sw.Label} · decor +{sw.Decor:0.##}" : sw.Label;
-                    _slipSwatches.AddChild(new SwatchButton(Color.FromHtml(sw.Hex), note, slip.ActiveFinish == swId, () => _mode.PickFinish(swId)));
-                }
-            }
+            _slipHint.Visible = slip.IsPlacing && slip.Fits && slip.CanPay;
         }
-        PlaceSlip(slip);
+        PlaceSlip(slip, force: true);
     }
 
-    void PlaceSlip(BuildMode.BuildSlip slip)
+    /// <summary>Reposition the slip only if the camera or piece world position moved (0 work at rest).</summary>
+    public void PlaceSlipOnly()
+    {
+        if (_slipBox == null || !_slipBox.Visible || _mode.Slip is not { } slip) return;
+        PlaceSlip(slip, force: false);
+    }
+
+    void PlaceSlip(BuildMode.BuildSlip slip, bool force)
     {
         if (_mode.Camera == null || !_mode.Camera.IsInsideTree()) return;
+        var cam = _mode.Camera.GlobalTransform;
+        if (!force
+            && slip.WorldPos.DistanceSquaredTo(_lastSlipWorld) < 1e-6f
+            && cam.Origin.DistanceSquaredTo(_lastSlipCam.Origin) < 1e-6f
+            && cam.Basis.Z.Dot(_lastSlipCam.Basis.Z) > 0.999999f)
+            return;
+        _lastSlipCam = cam;
+        _lastSlipWorld = slip.WorldPos;
+
         _slipBox.Size = new Vector2(SlipWidth, _slipBox.GetCombinedMinimumSize().Y);
         var frame = _frame.Size;
         var shelfTop = frame.Y - ShelfHeight - 14;
@@ -609,27 +816,23 @@ public partial class BuildHud : CanvasLayer
         var screen = _mode.Camera.UnprojectPosition(slip.WorldPos) / _scale;
         var anchor = new Rect2(screen - new Vector2(96, 62), new Vector2(192, 124));
         var box = new Rect2(34, topClear, frame.X - 68, Math.Max(120, shelfTop - topClear));
+        var keeps = new List<Rect2>(4) { anchor };
+        if (_checklist != null && _checklist.Visible) keeps.Add(_checklist.GetRect().Grow(8));
+        if (_tray != null && _tray.Visible) keeps.Add(_tray.GetRect().Grow(8));
+        if (_toasts != null && _toasts.GetChildCount() > 0) keeps.Add(new Rect2(_toasts.Position, _toasts.Size).Grow(6));
         var wanted = new Rect2(anchor.End.X + 22, screen.Y - _slipBox.Size.Y * 0.55f, _slipBox.Size.X, _slipBox.Size.Y);
-        var spot = CardPlace.Nearest(wanted, new[] { anchor }, box);
+        var spot = CardPlace.Nearest(wanted, keeps, box);
         _slipBox.Position = spot.Round();
 
         if (slip.Dimension.Length > 0)
         {
             _dimTag.Visible = true;
             _dimLabel.Text = slip.Dimension;
-            var style = new StyleBoxFlat
-            {
-                BgColor = slip.Fits ? Kit.BarPaper : Kit.Low,
-                BorderColor = Kit.Ink,
-                ContentMarginLeft = 8, ContentMarginRight = 8, ContentMarginTop = 3, ContentMarginBottom = 3,
-                AntiAliasingSize = 0.7f,
-            };
-            style.SetBorderWidthAll(1);
-            style.SetCornerRadiusAll(3);
-            _dimTag.AddThemeStyleboxOverride("panel", style);
+            _dimTag.AddThemeStyleboxOverride("panel", slip.Fits ? _dimStyleOk : _dimStyleBad);
             _dimTag.Size = _dimTag.GetCombinedMinimumSize();
-            var dimPos = new Vector2(screen.X - _dimTag.Size.X / 2, Math.Clamp(screen.Y - 68, topClear, shelfTop - _dimTag.Size.Y));
-            _dimTag.Position = dimPos.Round();
+            var dimX = Math.Clamp(screen.X - _dimTag.Size.X / 2, 34, Math.Max(34, frame.X - 34 - _dimTag.Size.X));
+            var dimY = Math.Clamp(screen.Y - 68, topClear, Math.Max(topClear, shelfTop - _dimTag.Size.Y));
+            _dimTag.Position = new Vector2(dimX, dimY).Round();
         }
         else _dimTag.Visible = false;
     }
@@ -720,6 +923,7 @@ public partial class BuildHud : CanvasLayer
         }
 
         PaintChecklist();
+        PaintTray();
         PaintSlip();
         LayoutTop();
     }
@@ -818,13 +1022,15 @@ public partial class BuildHud : CanvasLayer
         _tileBar.Position = new Vector2(rightX, stripY).Round();
         _tileBar.Size = new Vector2(rightW, TileHeight);
 
-        var arrowRoom = 54f;
+        // Reserve room for BOTH previous & next paging arrows (44 + 10 + 44 + 10 = 108) so page 2 never overflows 1280x720.
+        var arrowRoom = 108f;
         var nextPerPage = Math.Max(1, (int)Math.Floor((rightW - arrowRoom + TileGap) / (TileWidth + TileGap)));
         if (nextPerPage != _perPage)
         {
             _perPage = nextPerPage;
             RenderPage();
         }
+        LayoutTray();
     }
 
     // ---- Toasts ------------------------------------------------------------------------------
@@ -945,8 +1151,8 @@ public partial class BuildHud : CanvasLayer
         public CategoryTab(string text, string iconName, Action pressed)
         {
             Tip = text;
-            icon = Kit.Icon(iconName, 20, Kit.Ink);
-            label = Kit.Words(text, 19, 680, Kit.Ink);
+            icon = Kit.Icon(iconName, 18, Kit.Ink);
+            label = Kit.Words(text, 18, 660, Kit.Ink);
             Face.AddChild(icon);
             Face.AddChild(label);
             Pressed += pressed;
@@ -967,7 +1173,7 @@ public partial class BuildHud : CanvasLayer
         public override Vector2 _GetMinimumSize()
         {
             var lw = label.GetCombinedMinimumSize().X;
-            return narrow ? new Vector2(Mathf.Max(64, lw + 12), 54) : new Vector2(lw + 44, 44);
+            return narrow ? new Vector2(Mathf.Max(54, lw + 6), 54) : new Vector2(lw + 32, 42);
         }
 
         protected override void Settle()
@@ -975,17 +1181,17 @@ public partial class BuildHud : CanvasLayer
             base.Settle();
             if (narrow)
             {
-                icon.Position = new Vector2((Size.X - 22) / 2, 5);
-                icon.Size = new Vector2(22, 22);
+                icon.Position = new Vector2((Size.X - 20) / 2, 5);
+                icon.Size = new Vector2(20, 20);
                 label.Position = new Vector2(0, 28);
                 label.Size = new Vector2(Size.X, 22);
             }
             else
             {
-                icon.Position = new Vector2(10, (Size.Y - 20) / 2);
-                icon.Size = new Vector2(20, 20);
-                label.Position = new Vector2(35, 0);
-                label.Size = new Vector2(Size.X - 42, Size.Y);
+                icon.Position = new Vector2(7, (Size.Y - 18) / 2);
+                icon.Size = new Vector2(18, 18);
+                label.Position = new Vector2(28, 0);
+                label.Size = new Vector2(Size.X - 32, Size.Y);
             }
         }
 
@@ -1038,16 +1244,16 @@ public partial class BuildHud : CanvasLayer
 
     sealed partial class ShelfTile : KitButton
     {
-        readonly Card card;
+        Card card = new();
+        Action? onPress;
         readonly TextureRect picture;
         readonly Label nameLabel, shortLabel, priceLabel;
         bool tooDear;
 
-        public ShelfTile(Card card, double money, Action pressed)
+        public string CardId => card.Id;
+
+        public ShelfTile()
         {
-            this.card = card;
-            var priceNote = card.Price > 0 ? $" · {card.Price:0} marks" : "";
-            Tip = card.Label + priceNote;
             picture = new TextureRect
             {
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
@@ -1056,12 +1262,12 @@ public partial class BuildHud : CanvasLayer
             };
             Face.AddChild(picture);
 
-            priceLabel = Kit.Words(card.Price > 0 ? $"{card.Price:0}" : "", 18, 760, Kit.Ink, figures: true);
+            priceLabel = Kit.Words("", 18, 760, Kit.Ink, figures: true);
             priceLabel.HorizontalAlignment = HorizontalAlignment.Center;
-            priceLabel.Visible = card.Price > 0;
+            priceLabel.Visible = false;
             Face.AddChild(priceLabel);
 
-            nameLabel = Kit.Words(card.Label, 18, 660, Kit.Ink, most: TileWidth - 10);
+            nameLabel = Kit.Words("", 18, 660, Kit.Ink, most: TileWidth - 10);
             nameLabel.HorizontalAlignment = HorizontalAlignment.Center;
             Face.AddChild(nameLabel);
 
@@ -1070,11 +1276,26 @@ public partial class BuildHud : CanvasLayer
             shortLabel.Visible = false;
             Face.AddChild(shortLabel);
 
-            UpdateAfford(money);
-            Pressed += pressed;
+            Pressed += () => onPress?.Invoke();
         }
 
-        public ShelfTile() : this(new Card(), 0, () => { }) { }
+        public ShelfTile(Card card, double money, Action pressed) : this() => Bind(card, money, pressed);
+
+        public void Bind(Card next, double money, Action pressed)
+        {
+            card = next;
+            onPress = pressed;
+            var priceNote = card.Price > 0 ? $" · {card.Price:0} marks" : "";
+            Tip = card.Label + priceNote;
+            picture.Texture = null;
+            priceLabel.Text = card.Price > 0 ? $"{card.Price:0}" : "";
+            priceLabel.Visible = card.Price > 0;
+            nameLabel.Text = card.Label;
+            Kit.Trim(nameLabel, TileWidth - 10);
+            UpdateAfford(money);
+            Settle();
+            Again();
+        }
 
         public void SetPicture(Texture2D tex) => picture.Texture = tex;
 
@@ -1142,7 +1363,7 @@ public partial class BuildHud : CanvasLayer
 
         public SwatchButton() : this(Kit.Undyed, "", false, () => { }) { }
 
-        public override Vector2 _GetMinimumSize() => new(44, 44);
+        public override Vector2 _GetMinimumSize() => new(38, 38);
         protected override void Shadow(CanvasItem on) => on.DrawRect(new Rect2(1, 3, Size.X, Size.Y), Kit.Under);
 
         protected override void Cloth(CanvasItem on)
