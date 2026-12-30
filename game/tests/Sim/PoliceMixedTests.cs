@@ -17,13 +17,49 @@ public class PoliceMixedTests
     [Fact]
     public void MatchedInvestigations()
     {
+        if (Environment.GetEnvironmentVariable("POLICE_VARIED") is { } lanes)
+        {
+            foreach (var seed in lanes.Split(',').Select(int.Parse))
+            {
+                var real = NaturalCases.Natural(seed, 1).FirstOrDefault();
+                if (real == null) { output.WriteLine($"EMPTY {seed}"); continue; }
+                var w = SaveFormat.LoadWorld(real.Save);
+                var f = Crime.File(w, real.CaseId)!;
+                var officer = w.Agents.Where(b => Grown.Is(b) && b.Id != real.Doer && b.Id != f.Victim &&
+                    Crime.MayLead(w, f.Id, b.Id) == null && !Disposition.Has(b, "loner"))
+                    .OrderBy(b => Life.Hash(w, b.Id, "officer")).FirstOrDefault();
+                if (officer == null) { output.WriteLine($"UNSTAFFED {seed} {f.Kind}"); continue; }
+                string Play(bool careful, bool hasty = false) =>
+                    Work(SaveFormat.LoadWorld(real.Save), f.Id, careful, hasty, investigator: officer.Id, doer: real.Doer);
+                output.WriteLine($"LANE {seed} {real.Best} {real.Innocent} {officer.Id} {real.Care:F2}");
+                output.WriteLine($"FILE {seed} {f.Kind} {f.Place} {real.Way} {f.At%1440:F0} - {Play(true)} {Play(false)} {Play(false, true)} -");
+            }
+            return;
+        }
+        if (Environment.GetEnvironmentVariable("POLICE_PROOF") is { } seeds)
+        {
+            foreach (var seed in seeds.Split(',').Select(int.Parse))
+            {
+                var w = Lane(seed);
+                var plan = CrimePathTests.Begin(w);
+                CrimePathTests.Play(w, 22, () => plan.CaseId is { } id ? Crime.File(w, id) != null : plan.State == "over");
+                var file = Assert.IsType<CaseFile>(Crime.File(w, plan.CaseId!));
+                var proof = new PoliceProof();
+                var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w));
+                proof.Measure(copy, file.Id);
+                var result = Work(copy, file.Id, true, proof: proof);
+                output.WriteLine($"ACCOUNT {seed} {proof.Accounts}");
+                output.WriteLine($"PROOF {seed} {file.Kind} {file.Place} {plan.Way} {file.At%1440:F0} {plan.Seen.Count} {proof} {result}");
+            }
+            return;
+        }
         if (Environment.GetEnvironmentVariable("POLICE_MIXED") is not { } args) return;
         var config = args.Split(',').Select(int.Parse).ToArray();
         var watch = System.Diagnostics.Stopwatch.StartNew();
         int accepted = 0;
         for (int seed = config[0]; seed < config[0] + config[1] && accepted < config[2]; seed++)
         {
-            var w = CrimePathTests.Bad("everyone", seed, "grudge-holder", (seed % 3) switch { 0 => "hot-headed", 1 => "jealous", _ => "loner" });
+            var w = Lane(seed);
             var plan = CrimePathTests.Begin(w);
             CrimePathTests.Play(w, 22, () => plan.CaseId is { } id ? Crime.File(w, id) != null : plan.State == "over");
             if (plan.CaseId == null || Crime.File(w, plan.CaseId) == null)
@@ -43,10 +79,20 @@ public class PoliceMixedTests
         output.WriteLine($"SAMPLE {accepted}");
     }
 
-    static string Work(World w, string id, bool careful, bool hasty = false)
+    static World Lane(int seed) => CrimePathTests.Bad("everyone", seed, "grudge-holder", (seed % 3) switch { 0 => "hot-headed", 1 => "jealous", _ => "loner" });
+
+    static string Work(World w, string id, bool careful, bool hasty = false, PoliceProof? proof = null,
+        string? investigator = null, string doer = CrimePathTests.DOER)
     {
-        var a = CrimeSample.P(w, "mira");
-        CrimePathTests.MakePlayer(w, careful || hasty ? "mira" : "jonah");
+        var a = CrimeSample.P(w, investigator ?? "mira");
+        if (investigator != null)
+        {
+            w.Town!.Costs = true;
+            PoliceDay.Register(w);
+            foreach (var person in w.Agents)
+                person.Role = person == a && (careful || hasty) ? "player" : "resident";
+        }
+        else CrimePathTests.MakePlayer(w, careful || hasty ? "mira" : "jonah");
         Careers.TakeOn(w, a, Careers.Police);
         while (Life.JobStep(w, a.Id) < 3 && Life.Promote(w, a, false)) { }
         foreach (var skill in new[] { "logic", "charisma" }) Skills.Practice(a, skill, 450);
@@ -90,15 +136,16 @@ public class PoliceMixedTests
             }
             var before = a.Action;
             SimLoop.Simulate(w, 1);
+            proof?.Measure(w, id);
             if (before is { Type: "shift", PoliceOrder: not null } && a.Action != before) interrupted++;
             if (a.Action?.Label == "The way is blocked") blocked++;
             if (a.Action?.Label == "They moved away") moved++;
         }
         var end = Crime.File(w, id);
-        var result = end?.Hearing is { } h ? (h.Who == CrimePathTests.DOER ? "right" : "wrong") + (h.Guilty == true ? "-solved" : h.Guilty == false ? "-acquitted" : "-held") : "open";
+        var result = end?.Hearing is { } h ? (h.Who == doer ? "right" : "wrong") + (h.Guilty == true ? "-solved" : h.Guilty == false ? "-acquitted" : "-held") : "open";
         var repeated = tasks.OrderByDescending(p => p.Value).FirstOrDefault();
-        var audit = PoliceLoss.Score(w, id, CrimePathTests.DOER);
-        return $"{result}:{worked}:{walked}:{orders}:{end?.Clues.Count}|{audit}|{interrupted}|{blocked}|{moved}|{repeated.Key}={repeated.Value}|{charged.Count(c => c != CrimePathTests.DOER)}".Replace(' ', '_');
+        var audit = PoliceLoss.Score(w, id, doer);
+        return $"{result}:{worked}:{walked}:{orders}:{end?.Clues.Count}|{audit}|{interrupted}|{blocked}|{moved}|{repeated.Key}={repeated.Value}|{charged.Count(c => c != doer)}".Replace(' ', '_');
     }
 
     // Same skill and shift. Follow the first plausible account, press for quick

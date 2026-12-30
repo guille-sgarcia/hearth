@@ -138,6 +138,25 @@ public static class Detecting
         return Crime.View(clue);
     }
 
+    // An officer can file a sighting without interviewing themselves. Reuse
+    // the actual trace and its strength. Reassignment cannot duplicate it.
+    internal static void OwnAccount(World w, Case item, string officer)
+    {
+        if (!Running(item)) return;
+        var seen = Crime.StateOf(w).Clues.Where(c => c.CaseId == item.Id && c.Holder == officer &&
+            c.Kind == "seen" && c.State == "there").ToList();
+        if (seen.Count == 0) return;
+        var statement = new Statement { Id = Crime.StatementId(w), Who = officer, TakenBy = officer,
+            At = Life.Now(w), Topic = "saw", Way = "calm", Text = string.Join(". ", seen.Select(c => c.Text)) };
+        foreach (var clue in seen)
+        {
+            Take(w, item, clue, officer);
+            statement.Clues.Add(clue.Id);
+        }
+        item.Statements.Add(statement);
+        Crime.Note(w, "statement", item, statement.Text, officer, officer, statement.Id);
+    }
+
     // ---- asking
 
     /// <summary>May this be asked of them at all? The reason why not, or null. No child is ever asked about a killing.</summary>
@@ -192,12 +211,12 @@ public static class Detecting
                 if (There(item, about!, claim))
                 {
                     said.Backs = about;
-                    lines.Add($"{name} was {place} with me then. I can swear to that");
+                    lines.Add($"{name} was {place} with me at {Time.FormatClock(item.At % 1440)}. I can swear to that");
                 }
                 else if (open + Side(world, me, about) >= 0.45)
                 {
                     said.Denies = about;
-                    lines.Add($"I was {place} then, and {name} was not");
+                    lines.Add($"I was {place} at {Time.FormatClock(item.At % 1440)}, and {name} was not");
                 }
                 // Those who love them may do more than keep quiet.
                 else if (Family.Fondness(world, me, about!) >= 80 && Life.Hash(world, item.Id + who, "cover" + about) < 0.4)
@@ -313,6 +332,7 @@ public static class Detecting
         if (row != null && row.State != "cleared") return null;
         if (row == null) item.Suspects.Add(row = new Suspect { Who = who });
         (row.State, row.By, row.At) = ("named", by, Life.Now(world));
+        if (item.Lead == who) Crime.Lead(world, caseId, Crime.TOWN);
         Crime.Note(world, "named", item, $"{Life.First(agent)} is a suspect", who, by == Crime.TOWN ? null : by);
         return null;
     }

@@ -1112,19 +1112,35 @@ public static partial class Actions
         agent.Story = 0;
     }
 
+    // A portable serving, not a reservation on a fixture. The worker keeps
+    // their shift and the guest can keep talking at the same gathering.
+    internal static void TakePlate(Agent a, string label, string place, string? eventId = null)
+    {
+        var plate = new SimObject { Id = (eventId ?? "lunch") + ":" + a.Id, Kind = "food", Label = label,
+            ChunkId = place, X = a.X, Z = a.Z, UseX = a.X, UseZ = a.Z, Servings = 1 };
+        Take(a, new Action
+        {
+            Type = "use", ObjectId = plate.Id, From = plate, Verb = "eat", Clip = "eat",
+            Label = label, EventId = eventId, Stage = "hold", Remaining = 3.5
+        });
+        SyncHands(a);
+    }
+
     static void ProgressUse(World world, Agent agent, Action action, double realSeconds, double simMinutes)
     {
-        if (action.Label == Workday.Lunch)
+        if (action is { Verb: "eat", From.Kind: "food" })
         {
+            var atMeal = action.EventId == null ? agent.Action?.Type == "shift" :
+                agent.Channels?.Posture?.EventId == action.EventId;
             var bite = Math.Min(action.Remaining ?? 0, simMinutes);
-            Needs.ApplyUseNeeds(agent, "eat", "eat", bite);
+            if (atMeal) Needs.ApplyUseNeeds(agent, "eat", "eat", bite);
             action.Remaining -= bite;
-            if (action.Remaining <= 0 || agent.Action?.Type != "shift")
+            if (action.Remaining <= 0 || !atMeal)
             {
                 Commit(world, agent, action, null);
-                var site = action.From?.ChunkId ?? action.ObjectId;
-                Remember(world, agent, $"Ate lunch on the shift at the {Workplaces.WorkSiteById(site)?.Name}",
-                    place: site, weight: 6, slant: .1);
+                if (atMeal && action.EventId == null)
+                    Remember(world, agent, $"Ate lunch on the shift at the {Workplaces.WorkSiteById(action.From.ChunkId)?.Name}",
+                        place: action.From.ChunkId, weight: 6, slant: .1);
             }
             return;
         }

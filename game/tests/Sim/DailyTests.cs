@@ -198,6 +198,29 @@ public class DailyTests
     }
 
     [Fact]
+    public void AGuestAtSupperActuallyEatsWhileStayingWithTheHost()
+    {
+        var (w, host, _) = Morning(42, "mira");
+        var guest = w.Agents.Single(a => a.Id == "nia");
+        var supper = Happenings.HostGathering(w, host.Id, "supper", "Supper", 2, 1080, 1200,
+            "cinder-green", new[] { guest.Id })!;
+        w.Clock.Minute = 1081;
+        Happenings.Advance(w);
+        guest.Life!.OffDay = 2;
+        guest.Needs.Hunger = 45;
+        var place = Happenings.SpotFor(w, supper, guest);
+        (guest.X, guest.Z) = (place.X, place.Z);
+        Actions.BeginEvent(w, guest, new Intent { Type = "event", EventId = supper.Id });
+        SimLoop.Simulate(w, 1.5 / 9);
+        Assert.Equal("eat", guest.Channels?.Hands?.Verb);
+        Assert.Equal("plate", Live.Held(w, guest));
+        SimLoop.Simulate(w, 4 / 9.0);
+        Assert.Equal(supper.Id, guest.Action?.EventId);
+        Assert.True(guest.Needs.Hunger > 60);
+        Assert.Null(guest.Channels?.Hands);
+    }
+
+    [Fact]
     public void APackedMealTakesTimeAndKeepsTheBankedShiftThroughReload()
     {
         var (w, a, job) = Morning(3437, "adele");

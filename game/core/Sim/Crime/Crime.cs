@@ -251,6 +251,7 @@ public static class Crime
         var item = CaseOf(world, caseId)!;
         if (item.Lead == id) return true;
         item.Lead = id;
+        if (id != TOWN) Detecting.OwnAccount(world, item, id);
         Note(world, "lead", item, id == TOWN ? "A constable from the town took it on" : $"{Life.NameOf(world, id)} took it on", id == TOWN ? null : id);
         return true;
     }
