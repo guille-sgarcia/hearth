@@ -17,13 +17,29 @@ public class PoliceMixedTests
     [Fact]
     public void MatchedInvestigations()
     {
+        if (Environment.GetEnvironmentVariable("POLICE_PROOF") is { } seeds)
+        {
+            foreach (var seed in seeds.Split(',').Select(int.Parse))
+            {
+                var w = Lane(seed);
+                var plan = CrimePathTests.Begin(w);
+                CrimePathTests.Play(w, 22, () => plan.CaseId is { } id ? Crime.File(w, id) != null : plan.State == "over");
+                var file = Assert.IsType<CaseFile>(Crime.File(w, plan.CaseId!));
+                var proof = new PoliceProof();
+                var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w));
+                proof.Measure(copy, file.Id);
+                var result = Work(copy, file.Id, true, proof: proof);
+                output.WriteLine($"PROOF {seed} {file.Kind} {file.Place} {plan.Way} {file.At%1440:F0} {plan.Seen.Count} {proof} {result}");
+            }
+            return;
+        }
         if (Environment.GetEnvironmentVariable("POLICE_MIXED") is not { } args) return;
         var config = args.Split(',').Select(int.Parse).ToArray();
         var watch = System.Diagnostics.Stopwatch.StartNew();
         int accepted = 0;
         for (int seed = config[0]; seed < config[0] + config[1] && accepted < config[2]; seed++)
         {
-            var w = CrimePathTests.Bad("everyone", seed, "grudge-holder", (seed % 3) switch { 0 => "hot-headed", 1 => "jealous", _ => "loner" });
+            var w = Lane(seed);
             var plan = CrimePathTests.Begin(w);
             CrimePathTests.Play(w, 22, () => plan.CaseId is { } id ? Crime.File(w, id) != null : plan.State == "over");
             if (plan.CaseId == null || Crime.File(w, plan.CaseId) == null)
@@ -43,7 +59,9 @@ public class PoliceMixedTests
         output.WriteLine($"SAMPLE {accepted}");
     }
 
-    static string Work(World w, string id, bool careful, bool hasty = false)
+    static World Lane(int seed) => CrimePathTests.Bad("everyone", seed, "grudge-holder", (seed % 3) switch { 0 => "hot-headed", 1 => "jealous", _ => "loner" });
+
+    static string Work(World w, string id, bool careful, bool hasty = false, PoliceProof? proof = null)
     {
         var a = CrimeSample.P(w, "mira");
         CrimePathTests.MakePlayer(w, careful || hasty ? "mira" : "jonah");
@@ -90,6 +108,7 @@ public class PoliceMixedTests
             }
             var before = a.Action;
             SimLoop.Simulate(w, 1);
+            proof?.Measure(w, id);
             if (before is { Type: "shift", PoliceOrder: not null } && a.Action != before) interrupted++;
             if (a.Action?.Label == "The way is blocked") blocked++;
             if (a.Action?.Label == "They moved away") moved++;

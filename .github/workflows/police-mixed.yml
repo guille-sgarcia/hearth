@@ -19,11 +19,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        first: [701, 751, 801, 851, 901, 951, 1701, 1751, 1801, 1851, 1901, 1951]
+        seeds:
+          - '705,709,714,717,754,767'
+          - '816,817,861,864,868,902'
+          - '904,910,915,952,954,955'
+          - '1702,1711,1712,1713,1714,1715'
+          - '1752,1753,1758,1770,1807,1809'
+          - '1815,1851,1852,1853,1861,1905'
+          - '1906,1909,1912,1915,1958,1966'
+          - '1968,1969'
     env:
-      POLICE_MIXED: '${{ matrix.first }},50,10'
+      POLICE_PROOF: ${{ matrix.seeds }}
     steps:
       - uses: actions/checkout@v4
+      - run: |
+          git fetch --depth=1 origin 2487f96d8c3852ec72d73bd84acd5d50edb6c832
+          git checkout FETCH_HEAD -- game/core
       - uses: actions/setup-dotnet@v4
         with: {dotnet-version: '8.0.x'}
       - run: dotnet test game/tests -c Release -p:WarningLevel=0 --filter "FullyQualifiedName~PoliceMixedTests" --logger "console;verbosity=detailed"
