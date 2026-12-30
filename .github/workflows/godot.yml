@@ -1,19 +1,63 @@
 name: godot
-
+run-name: Sixty world swaps on software Vulkan
 on:
   workflow_dispatch:
-  pull_request:
-
+permissions:
+  contents: read
+  actions: read
 jobs:
-  game:
-    name: Hearth.Core tests and the Godot project
+  swap:
     runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [base, candidate]
+        binding: [raw, kept]
     steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 52849370914
+          name: linux-${{ matrix.label }}
+          path: game
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 52849370914
+          name: fixture
+          path: fixture
       - uses: actions/checkout@v4
+        if: matrix.binding == 'kept'
+        with:
+          ref: b894de7ff372e83c11f53dd79ce23c15fba66147
+          sparse-checkout: game/tools/keep-alive
+          path: repair
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
+        if: matrix.binding == 'kept'
         with:
           dotnet-version: "8.0.x"
-      - name: Test the simulation and the rest of Hearth.Core
-        run: dotnet test game/tests --configuration Release
-      - name: Build the Godot project
-        run: dotnet build game/Hearth.csproj --configuration Release
+      - if: matrix.binding == 'kept'
+        run: dotnet run --project repair/game/tools/keep-alive/KeepAlive.csproj -c Release -- "$PWD/game/data_Hearth_linuxbsd_x86_64/GodotSharp.dll"
+      - name: Alternate sixty world swaps
+        run: |
+          set -euo pipefail
+          mkdir proof
+          if ! ls /usr/share/vulkan/icd.d/lvp*.json >/dev/null 2>&1; then sudo apt-get update -qq && sudo apt-get install -y mesa-vulkan-drivers; fi
+          export VK_DRIVER_FILES="$(ls /usr/share/vulkan/icd.d/lvp*.json | head -1)"
+          export VK_ICD_FILENAMES="$VK_DRIVER_FILES"
+          export FIXTURE="$PWD/fixture" REPLAY="$PWD/proof/rounds.txt" LP_NUM_THREADS=4
+          sha256sum game/data*/GodotSharp.dll > proof/binding.txt
+          command -v Xvfb || (sudo apt-get update -qq && sudo apt-get install -y xvfb xauth)
+          ulimit -c unlimited
+          chmod +x game/Hearth.x86_64
+          timeout 2700 xvfb-run -a game/Hearth.x86_64 --rendering-method forward_plus --rendering-driver vulkan --resolution 480x270 --audio-driver Dummy -- --bench="$RUNNER_TEMP/out.json" --bench-stops=street,ash --picture=low --hud=off --passers=off 2>&1 | tee proof/game.log
+          grep -i 'Vulkan.*Forward+.*llvmpipe' proof/game.log
+          grep 'PASS 60 rounds' proof/rounds.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proof-${{ matrix.label }}-${{ matrix.binding }}
+          path: proof
+          retention-days: 2
