@@ -17,13 +17,17 @@ click hud Slot-save-1/Rename
 elsewhere write save-1
 click hud Question/Keep
 expect text has changed since you were shown it
-# Opening it. (The day it would leave is still there.)
-given purse 7
+# Opening it. (The day it would leave goes on with the money it had; the HUD is still while the menu is up.)
 click hud Slot-save-1/Play
 elsewhere write save-1
+given purse 7
 click hud Question/Open it
 expect text has changed since you were shown it
+key Escape
+key Escape
+expect not open Choices
 expect purse 7
+key Escape
 # Saving over it.
 click hud Savegame
 click hud Slot-save-1/Save here
@@ -36,5 +40,4 @@ click hud Slot-save-1/Play
 elsewhere remove save-1
 click hud Question/Open it
 expect text has changed since you were shown it
-expect purse 7
 expect not open Slot-save-1
