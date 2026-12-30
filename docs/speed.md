@@ -18,9 +18,12 @@ everybody was in no sooner.
 ## Files on disk (`user://figures`)
 
 - `*.figure`: everything needed to be seen from a few metres off. `*.near`: the full meshes, most of the size.
-- Keyed by look, `human.bin` and a hash of the files that cut figures (`FigureCode` in `Hearth.csproj`), not by the build: a change
+- Keyed by look, `human.bin`, the switches that change a cut (`FigureCache.Version`) and a hash of the files that cut figures (`FigureCode` in `Hearth.csproj`), not by the build: a change
   elsewhere keeps them. Each file also says how the types in it were laid out, and is cut again if that has changed.
-  Both are dropped together, oldest first, past 700 MB.
+  Both are dropped together, oldest first, past 700 MB. The skin's relief maps are keyed the same way.
+- What belongs in that key is not left to memory. `FigureCodeTests` walks the compiled code from the cut and fails with the name of any
+  file, switch or data file that is missing. (A constant from another file is the one thing it cannot see: the compiler copies it.) CI
+  cuts the shipped figures a second time from nothing, and holds them against those of its last run: one name, one content.
 - Written behind the figure: what can change is written down at once, the long mesh arrays (which nothing changes) later.
 
 ## Full meshes only near the camera (`Figure.KeepNear`, `FigureNear.cs`)
@@ -110,6 +113,17 @@ What did it, on Medium (from `--bench-tries` and Godot's `--gpu-profile`):
 - **The rooms' lamps are off by day** (up to 2 ms in a house). High keeps their faint glow.
 - Bounced light at half size would save another millisecond, but leaves crumbs of light on sills and rails.
 
+### What Medium gives up
+
+Medium is what most players will see, so plainly:
+
+- **It draws at 67% of the width and of the height**: 1280x720 on a 1920x1080 screen: 44% of the pixels. The rest is
+  FSR 1's sharpening. Fine things (lashes, strands of hair, window bars, roof tiles far off) are drawn from fewer pixels than the screen has.
+- **Two shadow cascades, not four.** Shadows are coarser from the middle distance on.
+- **Shadow edges of one softness.** They do not grow softer with distance from what throws them.
+- **No ceiling lamps by day.** A room at noon has the sun, the sky and the bounced light, not its lamp's glow.
+- No reflections on the screen (High has them), and SMAA rather than MSAA on edges.
+
 High is 80% of the size with 2x MSAA, clean-cut leaves and everything else on. `PictureRecipe` has all the numbers.
 
 ### The time outside the card
@@ -134,6 +148,12 @@ With no `picture.json` the game shows Medium, and once the lane stands and its s
 kept. A card that cannot be timed gets Medium if it is a card of its own or Apple's, else Low; a software renderer gets Low.
 This card gets Medium (14.1 ms). `--picture`, or any choice made in the settings, stands.
 
+- The card, the window's size and whether the machine was on battery are kept with the choice. Another card, a window with half as many
+  pixels again (or as few), or mains after battery, and it is made again. What the player chose never is.
+- A window that is hidden, minimised or a stamp is not timed: the test waits until it is in sight.
+- A `picture.json` that does not read counts as none. One another program holds is left alone.
+- "Test my graphics again" in Settings, Picture runs the same test behind the menu.
+
 From a clean data folder, seconds to the first frame and to the last of the 9 residents and 10 passers-by:
 
 | | first frame | everybody |
@@ -153,4 +173,4 @@ about when the first frame came. **Known cost:** the first start of an exported 
   never taken off that light. `RenderLayers.Set` takes the mesh out of the scene for that moment. None since.
 - The 7 textures "leaked" at the end are the engine's reflection probes: an empty project with one `ReflectionProbe` leaks the same 7.
 - One quit in a few hung, never while it was being watched, so the cause is a likely one, not a proven one: a worker making meshes waits for
-  the renderer, which nobody serves once the main loop is over. `WayOut` serves it until the figure threads are done (two seconds at most), and ends a process that still hangs after twelve; the saves are written by then.
+  the renderer, which nobody serves once the main loop is over. `WayOut` serves it until the figure threads are done (two seconds at most), and ends a process that still hangs after twelve. It starts only once every save is on the disk or given up by the player.

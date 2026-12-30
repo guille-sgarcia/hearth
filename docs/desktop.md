@@ -26,6 +26,6 @@ System Settings, Privacy & Security, Open Anyway.
 
 ## Saves
 
-Save and Load (F5 and F9) write `save.json` in Godot's user data directory, schema version 2. Saves written by the earlier TypeScript build load too.
+Save and Load (F5 and F9) write this game's own quick save (`saves/quick-GAME.json` in Godot's user data directory, schema version 2; the older `save.json` still opens). Saves written by the earlier TypeScript build load too.
 
 `npm run dev` does not start Hearth. The browser page, the Electron packager, and the Tauri shell are not shipped as the game.

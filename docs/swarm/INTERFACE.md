@@ -6,14 +6,16 @@
   Settings, Quit. New game lists the households with who lives in each; pick a person and Begin, or "Make them my own",
   which opens the creator on that household first.
 - **Pause menu.** Escape (once no pop-up is open), Menu on the HUD's shelf, or Start on a gamepad. The day is held.
-- **Saves.** Any number of named ones, the quick save (F5, F9), and the last three autosaves of each game. Each shows its picture, name,
+- **Saves.** Any number of named ones, and for each game its own quick save (F5, F9) and last three autosaves. Each shows its picture, name,
   person, household, day and hour, and when it was made. Rename, remove, save over.
 - **Autosave.** Every ten minutes of play (Off, 5, 10, 20), on the way to the title, on quitting and when the window is shut. The
   HUD says "Autosaved".
+- **Leaving.** The window's button does what Quit does, wherever the player is: "Saving the day…", then the game closes. A save that is
+  late or fails is a choice: wait or try again, go without it, or stay.
 - **Version.** The title says which one it is.
 - **When something breaks** a report is written in `problems/` beside the saves (the last ten are kept; nothing is sent), and the
-  HUD says so once. A run that never closed leaves one on the next start.
-- **Settings.** Picture, Sound, Interface (size, text, lines over people, motion), Controls (window edge, camera speed, every
+  HUD says so once. A run that never closed leaves one on the next start, and the title screen says so.
+- **Settings.** Picture (with "Test my graphics again"), Sound, Interface (size, text, lines over people, motion), Controls (window edge, camera speed, every
   key), Saving. Each is kept as it is changed.
 - **Hints** at the interface's own size, for the pointer and for keyboard focus.
 - **Camera keys**: W A S D or (when switched on) the window's edge move it, Q and R turn it, G follows again. E uses what is at hand.
@@ -25,7 +27,8 @@ In play an arrow key takes the keyboard to the HUD's shelf and Escape lets go of
 
 | Where | What |
 |---|---|
-| `core/Menu/SaveSlots.cs` | The slots. `save.json` is the quick save, so saves from before are found. The others are `saves/ID.json`, with `ID.previous.json`, a card (`ID.card.json`) and a picture (`ID.png`). They stand on `AppSave`: a temporary file, a rename, the one before kept, a damaged one put aside and the one before opened. |
+| `core/Menu/SaveSlots.cs` | The slots: `saves/ID.json`, with `ID.previous.json`, a card (`ID.card.json`) and a picture (`ID.png`); the old `save.json` still opens. How they are kept safe: `docs/soak-and-saves.md`. |
+| `core/Menu/SaveDesk.cs`, `src/Menu/MenuLayer.Leaving.cs` | One save after another, and the way out past them. |
 | `core/Menu/ProblemReports.cs`, `src/Faults.cs` | The report files, and what hears the faults. |
 | `core/Menu/NewGames.cs` | The households to choose from, and the first morning. |
 | `core/Menu/GameSettings.cs`, `KeyBinds.cs` | `settings.json`; the older `hud.json` is read once. A key that is taken trades places. |
@@ -52,8 +55,9 @@ The title is skipped as soon as a flag says what to play (`--new`, `--saved`, `-
 
 - "Make them my own" starts an existing household and opens the creator on it. There is no empty house to move a new person into.
 - Each new game is the same lane and people; only the day's luck differs.
-- The quick save (F5, F9) is one for all games: a new game's overwrites an older one's. Autosaves are each game's own; those from
-  before this (`auto-1` to `auto-3`) stay in the list until they are removed.
+- The quick save and autosaves from before each game had its own (`save.json`, `auto-1` to `auto-3`) stay in the list until they are
+  removed. F9 asks before it opens another game's.
+- Shutting down or logging off the computer with the game open is not waited for: only the window's button and the system's Quit are.
 - The lane is built before the title is drawn, with no loading card.
 - The name fields and the slider handle still have the engine's own look, and cards inside a sheet have their shadow cut by the scroller:
   `HudTheme` has no style for these yet.
