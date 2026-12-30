@@ -70,9 +70,14 @@ On a new lane with petty cases enabled, recruitment runs at the day change. Elig
 
 | Controlled trial, seed 1 | Cadet | Constable | Sergeant | Detective | Inspector | Chief |
 |---|---:|---:|---:|---:|---:|---:|
-| Keen | 0 | 12 | 20 | 28 | 43 | 63 |
-| Normal | 0 | 12 | 22 | 33 | 50 | 75 |
-| Lazy | 0 | 12 | 22 | 33 | 51 | 75 |
+| Keen | 0 | 12 | 20 | 29 | 44 | 64 |
+| Normal | 0 | 12 | 24 | 37 | 54 | 75 |
+| Lazy | 0 | 12 | 33 | 54 | 78 | 108 |
+| Keen, interrupted | 0 | 17 | 25 | 37 | 52 | 72 |
+| Normal, interrupted | 0 | 18 | 33 | 48 | 75 | 102 |
+| Lazy, interrupted | 0 | 20 | 43 | 68 | — | — |
+
+[36 checks passed](https://github.com/guille-sgarcia/hearth/actions/runs/52831277436). Interrupted profiles take every eighth shift off sick, finish other fourth shifts after three hours and receive an adverse review every seventh scheduled shift once eligible. Clinic top days were 58, 62, 88 steady and 72, 75, unreached interrupted. Stall top days were 54, 62, 85 steady and 61, 68, 108 interrupted.
 
 These are elapsed calendar days from the PoliceCareerTrialTests shift harness. Each profile starts without practice, works scheduled weekdays with identical rest and meals, and relies on regular reviews with no vacancies blocked. Normal lifespan allows 28 + 84 days from age 18 to 65. This checks attainability under steady attendance. It does not estimate the distribution across autonomous lives. A full senior post blocks the review, direct promotion and asking the boss.
 
@@ -87,3 +92,18 @@ The crime branch at a67d0883 is integrated. For a live station use Station.Cells
 [Hosted check](https://github.com/guille-sgarcia/hearth/actions/runs/52830250081) passed 30 tests and built Godot. On 60 matched staged cases (seeds 101–160), interviewing five neighbours solved 43 (71.7%), interviewing four solved 26 (43.3%). Both officers searched the same ground, read the sample at the lab, named the person indicated by the reading and asked the same two questions in a seeded order. The fifth visit costs 30 minutes. Each trial used the actual hearing result. The harness moved the officer between contacts and excluded travel and meals. This measures the benefit of checking one more neighbour on CrimeSample.Stage. Natural cases, common witnesses, travel and interrupted shifts may produce different rates.
 
 The source check scans the station, police and investigation files under Sim/Work for the nine private fields and direct record access. The latest handoff still uses stand-ins. The night relief is a duty face. The detailed glass case panel, finished art, escort animation and long simulation and rendering budgets are separate verification steps.
+
+## Glass case panel handoff
+
+Start with “Take the desk”. Show the current rank, shift time remaining and the duties from DutyViewOf. List Crime.Files by state and report time. Select by Id and refresh Crime.File after each order. Keep Title, Place, At, Victim, Lead and State visible. Offer “Answer call” (answer) if eligible. Show the current PoliceOrder.Task, walking state and Left in minutes. An order can be refused on arrival. Preserve the selection and show the reason.
+
+| Next prompt | Read | Send to Investigation.Start |
+|---|---|---|
+| 1. Go to the scene and search a spot | Detecting.Spots with Label, Place, X, Z, Story and Done. Mark unfinished spots, including partially searched ones. Show the result even when nothing was found. | search with spot Id |
+| 2. Read a sample at the lab | Clues with NeedsLab, Text, Place, FoundBy and FoundAt. After analysis show Points, Shows and Strength. If there are no samples, suggest talking to neighbours. | lab with clue Id |
+| 3. Ask what happened | Residents and Statements by Who. Show Topic, About, Way, Text and At. Use Detecting.MayAsk for refusals. | statement with person and calm saw or heard, or ask with person, TOPICS, WAYS and optional About |
+| 4. Compare accounts | Pair each Clashes entry by StatementId and ClueId. Display both texts and the clash. Let the player explore Law.Weigh for a selected resident, showing Motive, Chance, Means, Vouched and supporting Clues. | Return to search or ask for missing support |
+| 5. Name or clear a suspect | Suspects by Who and State with Weight.Total out of 100. Keep contradictory evidence and alibis visible. | name or clear with person id |
+| 6. Decide whether to arrest | Show Law.MayArrest verbatim if blocked and suggest the weakest evidence category. On success show Law.CustodyOf and the file Hearing when available. An arrest can end in release. | arrest or release with person id |
+
+Gate each command by PoliceDuty. Constables can take statements and call for a detective. Never label a suspect guilty from a score. Reopen a cold case with reopen. An inspector may assign a detective by officer id or close a file. The interface should issue orders only, leaving changes to evidence and custody to the simulation.
