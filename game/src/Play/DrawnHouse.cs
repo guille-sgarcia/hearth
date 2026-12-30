@@ -19,6 +19,7 @@ public sealed class DrawnHouse
     readonly LaneState _state;
     HouseholdView _house;
     HouseholdModel? _model;
+    readonly RoomFurniture _furniture = new();
     readonly List<List<Vec2>>[] _rooms = { new(), new(), new() };
     readonly List<Rid> _solids = new();
     readonly List<Door> _doors = new();
@@ -52,6 +53,28 @@ public sealed class DrawnHouse
     /// <summary>Draw this model (null: nothing).</summary>
     public void Show(HouseholdModel? model)
     {
+        var keep = new HashSet<Node>();
+        if (model != null && _model != null)
+        {
+            _furniture.KeepBatches(keep);
+            if (_model.ObjectPrefix == model.ObjectPrefix && _model.ResidencePlaceId == model.ResidencePlaceId &&
+                Stories.GroundWallTop(_model) == Stories.GroundWallTop(model))
+            {
+                var previous = _model.Furniture.ToDictionary(p => p.Id);
+                foreach (var piece in model.Furniture)
+                {
+                    if (!_house.Pieces.TryGetValue(piece.Id, out var old) || !previous.TryGetValue(piece.Id, out var was) ||
+                        piece.Kind == "food_storage" || piece.Position != was.Position || piece.Rotation != was.Rotation ||
+                        piece.Story != was.Story || piece.Kind != was.Kind || piece.Builtin != was.Builtin ||
+                        piece.Finish != was.Finish || piece.Catalog != was.Catalog || piece.Join != was.Join ||
+                        piece.Footprint.Width != was.Footprint.Width || piece.Footprint.Depth != was.Footprint.Depth) continue;
+                    int level = (int)(piece.Story ?? 0);
+                    if (HouseholdView.FloorAt(_model, level, piece.Position) != HouseholdView.FloorAt(model, level, piece.Position)) continue;
+                    if (Catalog.MountOf(piece) == "top" && Catalog.TopUnder(_model, piece.Position, level) != Catalog.TopUnder(model, piece.Position, level)) continue;
+                    keep.Add(old);
+                }
+            }
+        }
         _model = model;
         _solids.Clear();
         _doors.Clear();
@@ -63,7 +86,7 @@ public sealed class DrawnHouse
             _pieces.Clear();
             return;
         }
-        _house.Sync(model);
+        _house.Sync(model, keep);
         foreach (var piece in model.Furniture.Where(f => f.Catalog == "decor/floor-lamp"))
         {
             var y = Stories.FinishedFloorY(piece.Story ?? 0, Stories.GroundWallTop(model)) + 1.47;
@@ -75,10 +98,16 @@ public sealed class DrawnHouse
             _house.AddChild(lamp);
             _lamps.Add((Hearth.Core.Sim.Builtins.SimId(piece, model), lamp));
         }
+        var all = new List<Room>();
         for (var story = 0; story < _rooms.Length; story++)
-            _rooms[story] = Rooms.DeriveRooms(model, story).Select((room) => room.Polygon.ToList()).ToList();
-        Collide();
+        {
+            var rooms = Rooms.DeriveRooms(model, story);
+            all.AddRange(rooms);
+            _rooms[story] = rooms.Select(room => room.Polygon.ToList()).ToList();
+        }
+        Collide(keep);
         Index(model);
+        _furniture.Sync(_house, model, all);
     }
 
     /// <summary>In the picture and in physics, or neither.</summary>
@@ -89,10 +118,10 @@ public sealed class DrawnHouse
     }
 
     /// <summary>One frame of the cutaway and the doors.</summary>
-    public void Step(float dt)
+    public void Step(float dt, HashSet<string> active)
     {
         if (_model == null) return;
-        Cut(dt);
+        Cut(dt, active);
         Swing(dt);
         foreach (var (id, lamp) in _lamps)
         {
@@ -108,10 +137,11 @@ public sealed class DrawnHouse
     /// window frames and pieces on the world layer, the walls with a street face also on the solid layer
     /// (they pull the play camera in), door leaves on the door layer with their own kinematic bodies.
     /// </summary>
-    void Collide()
+    void Collide(HashSet<Node> keep)
     {
         foreach (var child in _house.GetChildren())
         {
+            if (keep.Contains(child)) continue;
             if (child is not Node3D node || !node.HasMeta("hearth_build")) continue;
             var kind = node.GetMeta("hearth_build").AsString();
             switch (kind)
@@ -122,6 +152,22 @@ public sealed class DrawnHouse
                     _doors.Add(new Door { Node = node, Rest = node.Rotation.Y });
                     DoorBody(node);
                     continue;
+            }
+            // One static body per furnishing, even for hundreds of books. The
+            // near and far stand-ins share the same picking surface.
+            if (kind == "piece")
+            {
+                var faces = new List<Vector3>();
+                foreach (var part in BuildKit.Meshes(node))
+                {
+                    if (part.Mesh == null || part.VisibilityRangeBegin > 0 ||
+                        part.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly ||
+                        part.Name.ToString().Contains("glass", StringComparison.OrdinalIgnoreCase)) continue;
+                    var at = HomeCopies.Under(part, node);
+                    foreach (var v in part.Mesh.GetFaces()) faces.Add(at * v);
+                }
+                if (faces.Count != 0) node.AddChild(Body(new ConcavePolygonShape3D { Data = faces.ToArray() }, LaneCollision.WorldLayer));
+                continue;
             }
             var solid = kind == "wall" && node.HasMeta("hearth_street_side") && node.GetMeta("hearth_street_side").AsInt32() != 0;
             foreach (var mesh in BuildKit.Meshes(node))
@@ -213,7 +259,7 @@ public sealed class DrawnHouse
         return _rooms[s].Any((polygon) => Geom.PointInPolygon(local, polygon));
     }
 
-    void Cut(float dt)
+    void Cut(float dt, HashSet<string> active)
     {
         var model = _model!;
         var eye = _view.Camera.GlobalPosition;
@@ -225,6 +271,7 @@ public sealed class DrawnHouse
         var mode = _state.Walls;
         // Closed houses need no furniture draw calls. Keep the physics bodies and outdoor pieces.
         var closed = Closed = !inside && !beside && (OverLane || model.Roofs.Count > 0);
+        _furniture.Step(closed, OverLane || (inside && mode != WallMode.Up) ? story : double.PositiveInfinity, active);
         // The house the person is in or beside never pulls the camera in: its walls are cut instead.
         if ((inside || beside) && _solids.Count > 0)
         {

@@ -25,6 +25,7 @@ public partial class PlayHouse : Node3D
     readonly LaneView _view;
     readonly PlayBuild _build;
     readonly LaneState _state;
+    readonly HashSet<string> _active = new();
     readonly List<DrawnHouse> _shells = new();
     readonly List<(DrawnHouse House, MeshInstance3D Mesh)> _paint = new();
     double _revision = double.NaN;
@@ -79,10 +80,13 @@ public partial class PlayHouse : Node3D
         var snap = _session.Snapshot;
         if ((_dirty || snap.BuildRevision != _revision || snap.WorldVersion != _version) && !_fetching) Fetch(snap.BuildRevision, snap.WorldVersion);
         if (_detached) return;
-        foreach (var shell in _shells) shell.Step((float)delta);
+        _active.Clear();
+        foreach (var person in snap.Agents)
+            if (person.Action == "use" && person.ObjectId is { } id) _active.Add(id);
+        foreach (var shell in _shells) shell.Step((float)delta, _active);
         foreach (var (house, paint) in _paint)
             if (paint.Visible == house.Closed) paint.Visible = !house.Closed;
-        _ash.Step((float)delta);
+        _ash.Step((float)delta, _active);
     }
 
     async void Fetch(double revision, long version)

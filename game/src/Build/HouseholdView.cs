@@ -155,13 +155,15 @@ void fragment() {
     // ---- Sync --------------------------------------------------------------------------------
 
     /// <summary>Rebuild the household from the model. The node moves to the model's city anchor.</summary>
-    public void Sync(HouseholdModel model)
+    public void Sync(HouseholdModel model, HashSet<Node>? keep = null)
     {
         foreach (var child in GetChildren())
         {
+            if (keep?.Contains(child) == true) continue;
             RemoveChild(child);
             child.QueueFree();
         }
+        var saved = keep == null ? null : Pieces.Where(p => keep.Contains(p.Value)).ToDictionary();
         Pieces.Clear();
         Rest.Clear();
         Position = new Vector3((float)model.CityAnchor.X, (float)(model.Foundation?.Height ?? 0), (float)model.CityAnchor.Z);
@@ -196,6 +198,12 @@ void fragment() {
         foreach (var piece in model.Furniture)
         {
             if (Draws?.Invoke(piece.Id) == false) continue;
+            if (saved != null && saved.TryGetValue(piece.Id, out var previous))
+            {
+                Pieces[piece.Id] = previous;
+                Rest[piece.Id] = previous.Position.Y;
+                continue;
+            }
             if (PlaceFurniture(model, piece, groundTop) is { } node)
             {
                 AddChild(node);
@@ -512,6 +520,8 @@ void fragment() {
             var stored = model.Storage.TryGetValue(piece.Id, out var bin) ? bin.Items.Sum((item) => item.Portions) : 0;
             foreach (var food in BuildKit.Walk(node).OfType<Node3D>().Where((n) => n.Name.ToString().StartsWith("Food_")).ToList()) food.Visible = stored > 0;
         }
+        if (draw == null && !HomeCopies.Has(stem) && HomeCopies.Complex(node))
+            HomeCopies.Add(node, stem, piece.Finish);
         if (piece.Join != null)
         {
             var plank = new MeshInstance3D

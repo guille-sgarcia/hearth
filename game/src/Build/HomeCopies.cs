@@ -12,6 +12,9 @@ namespace Hearth.Build;
 /// </summary>
 public static class HomeCopies
 {
+    // Many shop models are assemblies, even outside the named home set.
+    public static bool Complex(Node3D root) => BuildKit.Meshes(root).Where(m => m.Mesh != null).Skip(7).Any();
+
     /// <summary>Metres from the camera at which the copy takes over.</summary>
     public const float Far = 12f;
     const float Margin = 0.6f;
