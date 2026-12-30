@@ -79,7 +79,7 @@ public static class Decisions
     static bool Free(World world, Agent agent, SimObject obj)
     {
         if (obj.Unreachable == true || ObjectActions.ReservedBy(world, obj.Id, agent.Id)) return false;
-        if (obj.Servings != null && obj.Servings <= 0) return false;
+        if (obj.Servings != null && obj.Servings <= 0 && agent.Carried?.Kind != "food") return false;
         return true;
     }
 
@@ -294,7 +294,9 @@ public static class Decisions
         foreach (var obj in Usable(world, agent, FOOD))
         {
             if (obj.Fixture == "bookcase") continue;
-            if (agent.Carried?.Kind == "food" && obj.Kind == "fridge") continue;
+            // Prefer a table for a meal in hand, but a household without one can eat standing.
+            if (agent.Carried?.Kind == "food" && obj.Kind == "fridge" && world.Objects.Any(o =>
+                o.ChunkId == agent.HomeChunkId && ObjectActions.FixtureOf(o) == "table" && Free(world, agent, o))) continue;
             var hunger = Urge(agent.Needs.Hunger);
             var score = hunger * 1.35 - Dist(agent, obj.UseX, obj.UseZ) * 0.45 - Staleness(world, agent, obj.Id);
             if (agent.Needs.Hunger < 35) score += 25;
