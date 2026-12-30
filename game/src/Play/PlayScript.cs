@@ -145,6 +145,7 @@ public partial class PlayScript : Node
                 }, !not && kind is "doing" or "reaction" or "upstairs" || what == "open Recap" ? DOING : PATIENCE);
             }
             case "cost": return await HudCost((int)Num(kind));
+            case "build" or "lay" or "perform" or "strip" or "attend" or "alone" or "shift": return await Film(step);
             // film NAME COUNT MS: that many pictures, so far apart, into NAME-00.png and on (a strip of a movement)
             case "film":
             {
