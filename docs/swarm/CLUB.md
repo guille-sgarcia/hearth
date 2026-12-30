@@ -5,8 +5,9 @@ not a `WorkSite`. It stands only in the played lane (`Worlds.CreateLane`, and an
 
 ## Place
 
-The gap between Cinder Green and the harbour, x 41 to 49, z 3.2 to 19.4 (8 by 16.2 m). The city file draws nothing there but grass.
-The door is in the street wall at x 45, between the tree at 44 and the lamp at 48. The long west wall is glass and looks over the Green.
+The gap between Cinder Green and the harbour, x 41 to 49, z 3.2 to 19.4 (8 by 16.2 m; the eaves reach x 40.7 to 49.3, z 2.9 to 19.7).
+The city file draws nothing there but grass, no street or paving is added, and x 43.5 to 46.5 in front of it stays clear.
+The door, 1.5 m wide, is in the street wall at x 45, between the tree at 44 and the lamp at 48. The long west wall is glass and looks over the Green.
 It is 35 to 90 sim minutes on foot from the homes, and on the way back from every workplace. Past the reading room it would be over
 100 m from the nearest home, two hours there and back, and nobody would go.
 
@@ -19,7 +20,7 @@ It is 35 to 90 sim minutes on foot from the homes, and on the way back from ever
 | Mats | 41 to 44.9 | 15.8 to 19.4 | Three mats, open to the gym |
 | Changing room | 44.9 to 49 | 15.8 to 19.4 | Two showers, lockers |
 
-A 1.8 m opening joins lounge and gym. Every doorway is at least 1.2 m, so nobody has to squeeze.
+A 2.2 m opening joins lounge and gym. Every doorway is at least 1.2 m, so nobody has to squeeze.
 
 ## Hours and prices
 
@@ -38,10 +39,11 @@ going on ends, everyone changes back and goes home. Nobody is charged twice in a
 
 ## Rules
 
-- A visit is a chain of ordinary choices: arrive, pay, change, two to four sets, a drink, a shower, perhaps the lounge, home. After
+- A visit is a chain of ordinary choices: arrive, pay, change, two or three sets, a drink, a shower, perhaps the lounge, home. After
   each step the person weighs everything again, so hunger, tiredness, a promise or work can end a visit.
-- A resident thinks of going on at most one day in two (hash of seed, person and day; more for those who like it), and only when
-  fed, awake, with time to be back before work and bed. Reasons are fitness, company, low spirits, a rainy day, or a friend who asked.
+- A resident thinks of going on at most one day in two (hash of seed, person and day; more for those who like it, and more on
+  Tuesday, Thursday and Saturday, so that there is company), and only when fed, awake, with nothing wilting at home, and with time
+  to be back before work and bed, with an hour at home on a workday. Reasons are fitness, company, low spirits, a rainy day, or a friend who asked.
   The reason weighed is the reason recorded.
 - One person to a machine. If it is taken they use another, and if all are they wait up to ten minutes.
 - A set costs energy and cleanliness, makes them thirsty and practises fitness. The home practice limit for a day covers the club too.
@@ -66,6 +68,46 @@ head). `f` is forward, `s` sideways (each hand or foot is at plus and minus), `h
 
 Until a clip exists its id plays the act `exercise` (`Workouts` in `game/core/Sim/Live/Workouts.cs`, one row per id).
 
+## Where it is
+
+| | |
+| --- | --- |
+| Building, pieces, walls | `game/core/Sim/Town/ClubPlan.cs` (lane only; the layout does not know it) |
+| Rules, visits, money | `game/core/Sim/Town/Club.cs`, state in `TownState.Club` |
+| Ways of training | `game/core/Sim/Live/Workouts.cs` |
+| Drawing | `game/src/View/ClubShell.cs`, pieces through `FurnishProps` |
+| Models (stand-ins) | `art/sculta/bellows-club.sculta`, `art/sculta/club` (`npm run model:club`) |
+
 ## At home
 
 Treadmill, weights (the `press` above) and mat on the build shelf, each plain, good and fine, with the same body positions.
+
+## Measured
+
+Twelve lanes of 28 days, seeds 801 to 812, the same seeds with and without the club, nine people each, everybody living their own
+day. The last column is the standard error of the difference between pairs.
+
+| | Without | With | Error |
+| --- | --- | --- | --- |
+| Visits per person and day | 0 | 0.11 | 0.005 |
+| Minutes there per person and day | 0 | 6.4 | 0.4 |
+| Minutes a day with two or more inside | 0 | 10 | 1.0 |
+| Minutes on the Green per person and day | 25.2 | 24.7 | 1.0 |
+| Visits to homes per day | 2.04 | 2.04 | 0.12 |
+| Conversations per day | 11.9 | 11.7 | 0.75 |
+| Pairs who know each other at the end | 31.7 | 31.9 | 1.8 |
+| Pairs who are friends at the end | 12.2 | 10.9 | 0.7 |
+| Dates | 3.3 | 3.5 | 0.7 |
+| Sleep, hours | 9.07 | 9.07 | 0.02 |
+| Late for work, of 194 shifts | 14.5 | 14.7 | 1.2 |
+| Hours below 20 hunger, all residents together | 29 | 35 | 6 |
+| Hours below 20 cleanliness, all residents together | 220 | 252 | 14 |
+| Fitness points | 22.8 | 25.6 | 0.8 |
+| Two people on one piece | 0 | 0 | |
+
+Friendships are somewhat fewer and unwashed hours somewhat more, by about two errors each. They come from 9 to 13 and from 17 to
+21:30, most of them on Tuesday, Thursday and Saturday, and by character: the vain, ambitious and hot-headed more, the lazy, bookish
+and solitary less. In all 336 evenings two people were still inside twenty minutes after closing, for four and seven minutes.
+
+Known and older than the club: a resident can get into the gap between the yard bench and the hedge at Ash House (6.3, 2.1), and
+no route leads out of it (seed 702, day 10).
