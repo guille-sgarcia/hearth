@@ -5,7 +5,7 @@ namespace Hearth.Core.Sim;
 
 public sealed record StationPiece(string Name, Box Bounds, double Height, Spot? Use = null, bool Shell = false);
 
-/// <summary>One plan for the walk field, use points and temporary models. Door faces positive Z.</summary>
+/// <summary>One plan for the walk field, use points and the cutaway. Door faces positive Z.</summary>
 public static class Station
 {
     public const string Id = "police-station";
@@ -58,6 +58,17 @@ public static class Station
         Wall(76.2, -19.5, 1.8, .18);
         Wall(80, -19.5, 2.2, .18);
         Wall(83.45, -19.5, 1.1, .18);
+        void Solid(string name, double x, double z, double w, double d, double h) =>
+            parts.Add(new(name, new(x, z, w, d), h));
+        Solid("Filing cabinet", 68.55, -16.97, .66, .62, 1.3);
+        Solid("Tea counter", 74.85, -24.55, 1.5, .6, .92);
+        Solid("Cycle stand", 72.58, -12.14, 1.24, .8, .8);
+        Solid("Hedge", 70, -12.27, 3, .57, .75);
+        Solid("Hedge", 82.5, -12.27, 2, .57, .75);
+        Solid("Flagpole", 83.7, -11.72, .34, .34, 4.44);
+        Solid("Porch column", 74.46, -11.69, .44, .44, 2.55);
+        Solid("Porch column", 77.54, -11.69, .44, .44, 2.55);
+        Fit("Garden seat", 80.75, -11.74, 1.5, .52, .9, 80.75, -10.9);
         Fit("Notice board", 79, -12.5, 1.8, .18, 1.85, 79, -11.6);
         Fit("Desk", 76, -15.45, 2.25, .72, 1, 76, -16.5);
         Fit("Bench", 73.55, -14.35, .55, 1.7, .46, 74.4, -14.35);
