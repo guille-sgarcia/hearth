@@ -1,0 +1,36 @@
+# Temporary: a month on lanes nobody has looked at, a job a seed. Gone before swarm/story is merged.
+name: story-soak
+on:
+  push:
+    branches: [swarm/story]
+    paths: [".github/workflows/story-soak.yml"]
+permissions:
+  contents: read
+concurrency: { group: story-soak, cancel-in-progress: true }
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: dotnet test game/tests --configuration Release
+  soak:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [fresh, own, classic]
+        seed: [41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - env: { HEARTH_LANE: "${{ matrix.lane }}", HEARTH_SOAK: "28:${{ matrix.seed }}-${{ matrix.seed }}" }
+        run: |
+          set -o pipefail
+          dotnet test game/tests --configuration Release --filter "FullyQualifiedName~TheLongRun" --logger "console;verbosity=detailed" | tee log.txt | grep -E "error|^ +seed" || true
+          grep -E "seed [0-9]+: [0-9]+ faults" log.txt | sort -u | sed 's/^/SOAK ${{ matrix.lane }} /'
+          grep -qE "seed [0-9]+: 0 faults" log.txt

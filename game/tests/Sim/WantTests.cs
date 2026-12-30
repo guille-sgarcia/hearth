@@ -142,4 +142,39 @@ public class WantTests
         Assert.Contains("plate", memory.Text);
         Assert.Contains(world.Agents.First((agent) => agent.Id == memory.About).Memory, (own) => own.Kind == "helped" && own.About == "hugo");
     }
+
+    [Fact]
+    public void ALarderThereIsNoWayToIsNotTriedEveryMinute()
+    {
+        var world = Worlds.CreateLane(5);
+        Life.Ensure(world);
+        SimLoop.Simulate(world, 1);
+        var hugo = world.Agents.First((agent) => agent.Id == "hugo");
+        bool Food(SimObject obj) => obj.Kind is "fridge" or "cupboard" && obj.Fixture != "bookcase" || ObjectActions.FixtureOf(obj) == "table";
+        // (Walled in, as somebody building might leave it.)
+        foreach (var obj in world.Objects.Where((obj) => obj.ChunkId == hugo.HomeChunkId && Food(obj))) (obj.UseX, obj.UseZ) = (900, 900);
+        hugo.Needs.Hunger = 4;
+        for (var i = 0; i < 40 && hugo.Needs.Hunger < 30; i++) SimLoop.Simulate(world, 1);
+        Assert.True(hugo.Needs.Hunger >= 30, $"{hugo.Needs.Hunger}");
+    }
+
+    [Fact]
+    public void AHungryChildSitsOutTheLesson()
+    {
+        var world = Worlds.CreateLane(5);
+        Life.Ensure(world);
+        SimLoop.Simulate(world, 1);
+        var id = Expect.Give(world, "mira", null, 10, "Wilf");
+        var child = world.Agents.First((agent) => agent.Id == id);
+        while (!Upbringing.SchoolDay(world.Clock.Day)) world.Clock.Day++;
+        world.Clock.Minute = 8 * 60;
+        SimLoop.Simulate(world, 2);
+        world.Clock.Minute = 10 * 60;
+        var room = Workplaces.WORK_SITES.First((site) => site.CareerId == "reading-room");
+        (child.X, child.Z) = (room.UseX, room.UseZ);
+        child.Needs.Hunger = 26;
+        Assert.Null(Hunger.Seek(world, child));
+        child.Needs.Hunger = 5;
+        Assert.NotNull(Hunger.Seek(world, child));
+    }
 }

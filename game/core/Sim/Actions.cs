@@ -438,8 +438,10 @@ public static partial class Actions
     static List<Waypoint> AtStory(IEnumerable<PathPoint> points, double story) =>
         points.Select(point => new Waypoint(point.X, point.Z, story)).ToList();
 
+    public static System.Collections.Generic.Dictionary<string,int> ZZ=new();
     static void Go(World world, Agent agent, double x, double z, Followup next, string? spotId = null, double story = 0)
     {
+        ZZ[agent.Id+">"+next.Type+":"+(next.ObjectId??next.PartnerId??next.Label??next.HostHouseholdId)+" why "+agent.Life?.WhyWhat]=ZZ.GetValueOrDefault(agent.Id+">"+next.Type+":"+(next.ObjectId??next.PartnerId??next.Label??next.HostHouseholdId)+" why "+agent.Life?.WhyWhat)+1;
         BuildLife.PublishHousehold(world);
         ReleaseSupersededWalk(world, agent, next);
         var answering = next.Type == "use" && next.Clip == "answer";

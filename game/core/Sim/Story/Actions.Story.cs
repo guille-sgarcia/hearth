@@ -24,7 +24,7 @@ public static partial class Actions
             if (SocialModel.GroupOf(world, agent.Id) != null) LeaveTalk(world, agent);
             if (Channels.RunningActivities(agent).Any((action) => action.Type is "use" or "go" or "linger") && SocialModel.PostureOf(agent) != "sleep") CancelAction(world, agent);
         }
-        var group = SocialModel.FormGroup(world, people.Select((agent) => agent.Id).ToList(), "stand", tone, people[0].Id, people[^1].Id, minutes);
+        SocialModel.FormGroup(world, people.Select((agent) => agent.Id).ToList(), "stand", tone, people[0].Id, people[^1].Id, minutes);
         foreach (var agent in people)
         {
             if (SocialModel.PostureOf(agent) == "sleep") continue;
@@ -32,7 +32,6 @@ public static partial class Actions
             Take(agent, new Action { Type = "talk", PartnerId = to.Id, Remaining = minutes });
             agent.Yaw = JsTrig.Atan2(to.X - agent.X, to.Z - agent.Z);
         }
-        world.Society.Groups.RemoveAll((other) => other != group && other.MemberIds.Count < 2);
     }
 
     /// <summary>Hands on a piece for a while, whosever it is.</summary>

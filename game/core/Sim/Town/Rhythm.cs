@@ -115,6 +115,8 @@ public static class Rhythm
         if (!On(world) || Channels.RunningActivities(agent).Count > 0 || (agent.Queue?.Count ?? 0) > 0) return;
         var key = intent.ObjectId ?? intent.PartnerId ?? intent.EventId ?? intent.HostHouseholdId ?? intent.WorkplaceId;
         if (key != null) Decisions.NoteUsed(world, agent, key);
+        // Food they cannot get to is no food: another larder, or a neighbour's plate, before that one is tried again.
+        if (intent.Type == "eat" && key != null) Headway.Shun(world, agent, key);
         // Stand about for a moment rather than freeze on the spot.
         if (intent.Type != "wander") Actions.BeginIntent(world, agent, Intent.Wander());
     }

@@ -350,6 +350,8 @@ public sealed class Soak
     void Stuck(World world, Agent agent, double now)
     {
         var t = TrackOf(agent, now);
+        // (Something they were set to since the last step has only just begun.)
+        if (!ReferenceEquals(agent.Action, t.Act)) (t.Act, t.SinceAct) = (agent.Action, now);
         var act = Describe(agent.Action);
         var head = agent.Queue is { Count: > 0 } queue ? $"{queue[0].ObjectId}{queue[0].Verb}{queue[0].Label}" : "";
         if (head != t.Head) (t.Head, t.HeadAt) = (head, now);

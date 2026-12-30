@@ -27,6 +27,9 @@ public static class Hunger
     public static Intent? Seek(World world, Agent agent)
     {
         if (!(agent.Needs.Hunger < STARVING + FAR) || !Applies(world, agent)) return null;
+        // (In class there is something from home in their bag at noon, and nobody lets them out before: a hungry one set off for the
+        // larder and was sat down again, over and over, until the bell.)
+        if (agent.Needs.Hunger >= WAKES && Upbringing.InClass(world, agent) != null) return null;
         SimObject? best = null;
         var far = double.PositiveInfinity;
         foreach (var obj in world.Objects)
@@ -107,7 +110,7 @@ public static class Hunger
         var now = Life.Now(world);
         if (!Commute.AtHome(agent) || now - (agent.Life!.Plate ?? double.NegativeInfinity) < PLATE_EVERY) return;
         // (A cupboard with somebody at it is a queue, and a queue moves.)
-        if (world.Objects.Any((obj) => obj.ChunkId == agent.HomeChunkId && Food(obj) && obj.Unreachable != true && obj.Servings is not <= 0) && agent.Needs.Hunger > 5) return;
+        if (world.Objects.Any((obj) => obj.ChunkId == agent.HomeChunkId && Food(obj) && obj.Unreachable != true && obj.Servings is not <= 0 && !Headway.Avoids(world, agent, obj.Id)) && agent.Needs.Hunger > 5) return;
         var helper = world.Agents.Where((other) => other.Id != agent.Id && other.Role != "player" && Grown.Is(other) && other.Life != null && SocialModel.PostureOf(other) is not ("sleep" or "work") && other.Action?.Type != "ride" && Larder(world, other) != null)
             .OrderBy((other) => other.HouseholdId == agent.HouseholdId ? 0 : 1).ThenBy((other) => -Family.Fondness(world, other, agent.Id)).ThenBy((other) => other.Id, StringComparer.Ordinal).FirstOrDefault()
             // In the small hours they knock somebody up.

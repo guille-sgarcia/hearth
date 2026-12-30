@@ -21,6 +21,8 @@ public sealed class WalkWatch : JsObject
     public double Z { get; set; }
     public double Story { get; set; }
     public double Pressed { get; set; }
+    /// <summary>They have been let past a tight place once on this errand.</summary>
+    public bool? Slipped { get; set; }
 }
 
 /// <summary>
@@ -65,6 +67,13 @@ public static class Headway
 
     public static bool Avoids(World world, Agent agent, Intent intent) => agent.Life?.Avoid != null && Avoids(world, agent, KeyOf(world, intent));
 
+    /// <summary>There was no way to it from here: left alone for a while.</summary>
+    internal static void Shun(World world, Agent agent, string key)
+    {
+        if (!Rhythm.On(world) || agent.Life is not { } life) return;
+        (life.Avoid ??= new Dictionary<string, double>())[key] = Life.Now(world) + AVOID_SHORT;
+    }
+
     /// <summary>
     /// Told no, a resident leaves them be for a while. (With a present to give, somebody crossed the lane to ask again every
     /// hour, all through a picnic they kept turning back to.) The player asks as often as they please.
@@ -97,6 +106,19 @@ public static class Headway
         }
     }
 
+    /// <summary>One step on to the next turn of the way, where that is near and there is room to stand. Never through a wall, nor through anybody.</summary>
+    static bool SlipBy(World world, Agent agent, Action walk)
+    {
+        var story = agent.Story ?? 0;
+        var next = walk.Waypoints!.FirstOrDefault((point) => JsMath.Hypot(point.X - agent.X, point.Z - agent.Z) > 0.1);
+        if (next == null || (next.Story ?? 0) != story || JsMath.Hypot(next.X - agent.X, next.Z - agent.Z) > 1.6) return false;
+        if (Grid.BodyBlocked(next.X, next.Z, 0.05, story) || Sight.Blocked(agent.X, agent.Z, next.X, next.Z, story)) return false;
+        if (world.Agents.Any((other) => other != agent && Bodies.BodiesOverlap(agent, other, next.X, next.Z))) return false;
+        Note(world, agent, KeyOf(walk.Next!) ?? "a walk", $"squeezed past {JsMath.Hypot(next.X - agent.X, next.Z - agent.Z):0.0} m");
+        (agent.X, agent.Z) = (next.X, next.Z);
+        return true;
+    }
+
     static void Note(World world, Agent agent, string key, string why)
     {
         var uses = USES.GetValue(world, _ => new List<Use>());
@@ -112,12 +134,17 @@ public static class Headway
         foreach (var agent in world.Agents)
         {
             if (agent.Life is not { } life) continue;
+            var walk = agent.Channels?.Posture ?? agent.Action;
             if (agent.Role == "player" && !Autonomy.PlayingSelf(agent))
             {
-                life.Walk = null;
+                if (walk?.Type != "go" || walk.Waypoints is not { Count: > 0 }) { life.Walk = null; continue; }
+                var mine = life.Walk ??= new WalkWatch { X = agent.X, Z = agent.Z, Story = agent.Story ?? 0 };
+                if (mine.Story != (agent.Story ?? 0) || JsMath.Hypot(mine.X - agent.X, mine.Z - agent.Z) > AWAY) (mine.X, mine.Z, mine.Story, mine.Pressed) = (agent.X, agent.Z, agent.Story ?? 0, 0);
+                else mine.Pressed += 1;
+                // (They walk as fast as they are seen to, whatever the pace of the day: a while longer before it is a fault.)
+                if (mine.Pressed >= PATIENCE * 2) { mine.Pressed = 0; SlipBy(world, agent, walk); }
                 continue;
             }
-            var walk = agent.Channels?.Posture ?? agent.Action;
             if (walk?.Type != "go")
             {
                 // (Nothing in hand between two tries does not count as getting somewhere; doing something does.)
@@ -129,6 +156,7 @@ public static class Headway
             for (var i = 1; i < way.Count; i++) left += JsMath.Hypot(way[i].X - way[i - 1].X, way[i].Z - way[i - 1].Z);
             var story = agent.Story ?? 0;
             var watch = life.Walk ??= new WalkWatch { X = agent.X, Z = agent.Z, Story = story };
+            if (watch.Key != key) watch.Slipped = null;
             if (watch.Key != key || left < watch.Left - NEARER) (watch.Key, watch.Left, watch.Round, watch.Lost) = (key, left, left, 0);
             else (watch.Round, watch.Lost) = (Math.Max(watch.Round, left), watch.Lost + 1);
             if (watch.Story != story || JsMath.Hypot(watch.X - agent.X, watch.Z - agent.Z) > AWAY) (watch.X, watch.Z, watch.Story, watch.Pressed) = (agent.X, agent.Z, story, 0);
@@ -137,6 +165,8 @@ public static class Headway
             // (Sent another way round, they first walk back what that adds.)
             // Someone walked after goes on moving: how often they are followed is counted elsewhere (Live.CHASE_TRIES).
             if (!pressed && (walk.Next!.PartnerId != null || watch.Lost < PATIENCE + (watch.Round - watch.Left) / PER_MINUTE)) continue;
+            // A gap the way goes through and they do not quite fit: past it, once, before the errand is given up.
+            if (pressed && watch.Slipped != true && SlipBy(world, agent, walk)) { (watch.Slipped, watch.Pressed) = (true, PATIENCE - 4); continue; }
             var why = pressed ? $"{watch.Pressed:0} min walking on the spot" : $"{watch.Lost:0} min and no nearer than {watch.Left:0.0} m";
             LetGo(world, agent, walk, key, why);
         }
