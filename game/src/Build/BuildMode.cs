@@ -62,6 +62,8 @@ public partial class BuildMode : Node3D
     Node3D _ghostRoot = null!;
 
     HouseholdModel _entryModel = null!;
+    string _previousLot = "";
+    bool _hadLot;
     EconomySnapshot? _entryPurse;
     double _entryRevision;
 
@@ -122,18 +124,22 @@ public partial class BuildMode : Node3D
     /// Open build mode on <paramref name="world"/>'s household. <paramref name="camera"/> is the play
     /// camera, given back on <see cref="Exit"/>. With <paramref name="lane"/> the lane's own drawing of
     /// an adopted house is put away (the household draws it) and the lane's cutaway is paused.
-    /// If the household has no walls yet and the player stands in a closed house, that house is adopted.
+    /// Open the played household’s own lot, even when visiting someone else.
     /// </summary>
-    public void Enter(World world, Camera3D camera, LaneView? lane = null)
+    public void Enter(World world, Camera3D camera, LaneView? lane = null, HouseholdModel? opened = null)
     {
         if (Active) Exit();
         _world = world;
         _playCamera = camera;
         _lane = lane;
-        _entryModel = Model.CloneModel(world.Building);
+        opened ??= BuildLife.OpenHome(world).Value;
+        if (opened == null) throw new InvalidOperationException("Choose a household first");
+        _previousLot = world.BuildingLot;
+        _hadLot = world.Buildings.TryGetValue(opened.ResidencePlaceId, out var original);
+        _entryModel = Model.CloneModel(original ?? opened);
         _entryRevision = world.BuildRevision;
         _entryPurse = new EconomySnapshot(world.Economy, world.Agents.ToDictionary((a) => a.Id, (a) => a.Money));
-        _session = new BuildingSession("cinder-lane", world.Building);
+        _session = new BuildingSession("cinder-lane", opened);
         _hand = "move";
         _tool = null;
         _draft = null;
@@ -148,19 +154,7 @@ public partial class BuildMode : Node3D
         _hud.Visible = true;
         SetProcess(true);
         SetProcessUnhandledInput(true);
-        string? said = "Editing the house";
-        if (_session.Model.Walls.Count == 0)
-        {
-            var player = world.Agents.FirstOrDefault((agent) => agent.Role == "player");
-            var house = player != null ? Hearth.Core.Sim.Layout.InsideClosedHouse(player.X, player.Z) : null;
-            if (house != null)
-            {
-                _session.Replace(BuildLife.AdoptStructure(_session.Model, house.Id, BuildLife.AshBathOn(_world)));
-                said = $"Editing {house.Name}";
-            }
-        }
-        // A shell adopted before the house's own pieces (or some of them) came with it takes them in now.
-        if (_session.Model.AdoptedStructureId != null) _session.Replace(Builtins.Adopt(_session.Model, _world));
+        var said = $"Editing {Hearth.Core.Sim.Layout.StructureById(opened.ResidencePlaceId)?.Name ?? opened.ResidencePlaceId}";
         if (_lane != null)
         {
             _laneProcess = _lane.ProcessMode;
@@ -185,7 +179,9 @@ public partial class BuildMode : Node3D
         ClearGhost();
         if (!keep)
         {
-            _world.Building = _entryModel;
+            if (_hadLot) _world.Building = _entryModel;
+            else _world.Buildings.Remove(_entryModel.ResidencePlaceId);
+            _world.BuildingLot = _previousLot;
             if (_entryPurse != null)
             {
                 _world.Economy = _entryPurse.Economy;
@@ -280,7 +276,7 @@ public partial class BuildMode : Node3D
                 if (GodotObject.IsInstanceValid(node)) node.Visible = was;
             _laneHidden = HouseholdView.HideAdopted(_lane.City, adopted, covered);
         }
-        if (_lane != null) BuiltinDrawing.Apply(_lane.Lane, _session.Model);
+        if (_lane != null) BuiltinDrawing.ApplyAll(_lane.Lane, _world.Buildings.Values);
         ResumeSettles();
         _marked = null;
         if (message != null) Toast(message);

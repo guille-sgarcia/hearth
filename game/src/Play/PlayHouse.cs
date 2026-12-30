@@ -12,7 +12,7 @@ namespace Hearth.Play;
 /// The household's house in play, as build mode left it (main.ts draws the edited house through
 /// <c>syncHouseholdView</c> once build mode closes). Whenever the sim's <c>buildRevision</c> or world
 /// changes (an edit, a load, a switched home, a replaced world) it takes a copy of
-/// <c>world.Building</c> between substeps and draws it with <see cref="HouseholdView"/>; the lane's
+/// <c>world.Buildings</c> between substeps and draws it with <see cref="HouseholdView"/>; the lane's
 /// own drawing of an adopted house is retired (<see cref="LaneView.Retire"/>) so it does not come back.
 /// Each frame it cuts the house for play as <see cref="WallCutaway"/> cuts the lane's: while the person
 /// is inside, the walls the camera looks in through and every partition of their floor come down to a
@@ -25,22 +25,15 @@ public partial class PlayHouse : Node3D
     readonly LaneView _view;
     readonly PlayBuild _build;
     readonly LaneState _state;
-    HouseholdModel? _model;
+    readonly List<DrawnHouse> _shells = new();
     double _revision = double.NaN;
     long _version = -1;
     bool _fetching;
     bool _dirty = true;
     bool _detached;
-    /// <summary>The household's edited shell.</summary>
-    DrawnHouse _shell = null!;
     /// <summary>What the lane's drawing of an unedited Ash House lacks.</summary>
     DrawnHouse _ash = null!;
     bool? _ashBath;
-
-    /// <summary>The household view drawing the house in play.</summary>
-    public HouseholdView House => _shell.House;
-    /// <summary>The model drawn now (a copy of the sim's), or null.</summary>
-    public HouseholdModel? Model => _model;
 
     public PlayHouse(PlaySession session, LaneView view, PlayBuild build, LaneState state)
     {
@@ -55,9 +48,6 @@ public partial class PlayHouse : Node3D
 
     public override void _Ready()
     {
-        var house = new HouseholdView { Name = "PlayHousehold" };
-        AddChild(house);
-        _shell = new DrawnHouse(_view, _state, house);
         var parts = new HouseholdView { Name = "AshParts", SkipGroundFloors = true, Draws = AshParts.Draws };
         AddChild(parts);
         _ash = new DrawnHouse(_view, _state, parts) { OverLane = true };
@@ -74,7 +64,7 @@ public partial class PlayHouse : Node3D
     void Detach()
     {
         _detached = true;
-        _shell.Present(false);
+        foreach (var shell in _shells) shell.Present(false);
         // (Build mode opens on a copy of the lane's Ash House with its loft and bathroom in it, when that is the house.)
         _ash.Present(false);
         _view.Unretire();
@@ -86,7 +76,7 @@ public partial class PlayHouse : Node3D
         var snap = _session.Snapshot;
         if ((_dirty || snap.BuildRevision != _revision || snap.WorldVersion != _version) && !_fetching) Fetch(snap.BuildRevision, snap.WorldVersion);
         if (_detached) return;
-        _shell.Step((float)delta);
+        foreach (var shell in _shells) shell.Step((float)delta);
         _ash.Step((float)delta);
     }
 
@@ -96,11 +86,11 @@ public partial class PlayHouse : Node3D
         _dirty = false;
         try
         {
-            var (model, bath) = await _session.Sim.Ask((world) =>
-                (world.Building == null ? null : Hearth.Core.Building.Model.CloneModel(world.Building), Hearth.Core.Sim.BuildLife.AshBathOn(world)));
+            var (models, bath) = await _session.Sim.Ask((world) =>
+                (world.Buildings.Values.Where(Occupy.Placed).Select(Hearth.Core.Building.Model.CloneModel).ToList(), Hearth.Core.Sim.BuildLife.AshBathOn(world)));
             _revision = revision;
             _version = version;
-            if (!_build.Active) Show(model, bath);
+            if (!_build.Active) Show(models, bath);
         }
         catch (Exception error)
         {
@@ -112,28 +102,37 @@ public partial class PlayHouse : Node3D
         }
     }
 
-    /// <summary>
-    /// Draw <paramref name="model"/> (null or an empty lot: nothing) and retire the lane's drawing of its adopted house.
-    /// Unless that is Ash House, what the lane's Ash House lacks is drawn too, with its bathroom when this world has one.
-    /// </summary>
-    public void Show(HouseholdModel? model, bool ashBath = false)
+    void Show(List<HouseholdModel> models, bool ashBath)
     {
         _view.Unretire();
-        _model = model;
         _detached = false;
-        BuiltinDrawing.Apply(_view.Lane, model);
-        var covered = model != null && model.FloorFinishes.Count > 0;
-        _shell.House.SkipGroundFloors = model?.AdoptedStructureId != null && !covered;
-        _shell.Show(model);
-        ShowAsh(model?.AdoptedStructureId != AshBath.HOUSE, ashBath);
-        if (model == null) return;
-        GD.Print($"House: {model.Walls.Count} walls, {_shell.Solids} street walls, {_shell.Doors} doors drawn in play");
-        if (model.AdoptedStructureId is { } adopted)
+        BuiltinDrawing.ApplyAll(_view.Lane, models);
+        while (_shells.Count > models.Count)
         {
+            _shells[^1].Present(false);
+            _shells[^1].House.QueueFree();
+            _shells.RemoveAt(_shells.Count - 1);
+        }
+        for (var i = 0; i < models.Count; i++)
+        {
+            var model = models[i];
+            if (i == _shells.Count)
+            {
+                var house = new HouseholdView { Name = $"PlayHousehold{i}" };
+                AddChild(house);
+                _shells.Add(new DrawnHouse(_view, _state, house));
+            }
+            var shell = _shells[i];
+            var covered = model.FloorFinishes.Count > 0;
+            shell.House.SkipGroundFloors = model.AdoptedStructureId != null && !covered;
+            shell.Show(model);
+            GD.Print($"House: {model.Walls.Count} walls, {shell.Solids} street walls, {shell.Doors} doors drawn in play ({model.ResidencePlaceId})");
+            if (model.AdoptedStructureId is not { } adopted) continue;
             var hidden = HouseholdView.HideAdopted(_view.City, adopted, covered);
             foreach (var (node, was) in hidden) node.Visible = was;
-            _view.Retire(hidden.Select((h) => h.Node));
+            _view.Retire(hidden.Select(h => h.Node));
         }
+        ShowAsh(!models.Any(m => m.AdoptedStructureId == AshBath.HOUSE), ashBath);
     }
 
     void ShowAsh(bool standing, bool bath)

@@ -83,7 +83,9 @@ public partial class PlayBuild : Node
     }
 
     /// <summary>Hold the sim, take its world and open build mode on it.</summary>
-    public async void Open()
+    public void Open() => OpenLot(null);
+
+    public async void OpenLot(string? lot)
     {
         if (Active || !Build.IsInsideTree()) return;
         _opening = true;
@@ -103,10 +105,19 @@ public partial class PlayBuild : Node
             _session.Say($"Could not open build mode: {error.Message}");
             return;
         }
+        var result = BuildLife.OpenHome(_world, lot);
+        if (!result.Ok)
+        {
+            _session.Say(result.Issues[0].Message);
+            _world = null;
+            _opening = false;
+            _session.Sim.Pace = _pace;
+            return;
+        }
         Quiet(true);
         _opening = false;
         Changed?.Invoke(true);
-        Build.Enter(_world, _camera, _view);
+        Build.Enter(_world, _camera, _view, result.Value);
     }
 
     void Close(bool keep)

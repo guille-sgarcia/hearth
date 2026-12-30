@@ -140,7 +140,7 @@ public static class Furnish
             if (house != null && piece.ChunkId != house) continue;
             if (world.Objects.Any((obj) => obj.Id == piece.Id)) continue;
             // Cleared in build mode: it stays gone.
-            if (world.Building is { } shell && shell.AdoptedStructureId == piece.ChunkId && Builtins.Cleared(shell, piece.Id)) continue;
+            if (world.Buildings.TryGetValue(piece.ChunkId, out var shell) && Builtins.Cleared(shell, piece.Id)) continue;
             if (!world.Households.Any((home) => home.HomeChunkId == piece.ChunkId && home.MemberIds.Count > 0)) continue;
             world.Objects.Add(ObjectOf(piece));
         }
@@ -226,7 +226,7 @@ public static class Furnish
         }
     }
 
-    static bool EditsHouse(World world, string house) => world.Building is { } model && model.AdoptedStructureId == house && model.Walls.Count > 0;
+    static bool EditsHouse(World world, string house) => world.Buildings.TryGetValue(house, out var model) && model.Walls.Count > 0;
 
     static void NoteShort(TownState town, string home, bool isShort)
     {
@@ -245,9 +245,9 @@ public static class Furnish
             if (spot != null) world.Objects = world.Objects.Append(ObjectOf(spot)).ToList();
             return spot != null;
         }
-        var model = world.Building!;
+        var model = world.Buildings[house];
         if (FreePlace(model, house, kind) is not { } placed) return false;
-        world.Building = placed;
+        world.Buildings[house] = placed;
         world.BuildRevision += 1;
         BuildLife.PublishHousehold(world);
         return true;

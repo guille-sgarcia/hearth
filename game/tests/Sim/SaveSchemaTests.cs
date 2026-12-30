@@ -52,7 +52,7 @@ public class SaveSchemaTests
         var next = new RngStream(7).AsFunc();
         var looks = world.Agents.Select((_, i) => i == 0 ? world.Agents[0].Appearance.ToV1Json() : Appearances.RandomAppearance(next).ToV1Json()).ToList();
         var loaded = SaveFormat.LoadWorld(V1Envelope(world, looks).ToJsonString());
-        Assert.Equal(2, loaded.SchemaVersion);
+        Assert.Equal(SimSchema.SCHEMA_VERSION, loaded.SchemaVersion);
         for (var i = 0; i < loaded.Agents.Count; i++)
         {
             var agent = loaded.Agents[i];
@@ -143,7 +143,7 @@ public class SaveSchemaTests
         var envelope = JsonNode.Parse(SaveFormat.SaveWorld(Worlds.CreateWorld(1)))!.AsObject();
         envelope["schemaVersion"] = 0;
         Assert.Contains("schema", Assert.Throws<InvalidDataException>(() => SaveFormat.LoadWorld(envelope.ToJsonString())).Message);
-        envelope["schemaVersion"] = 3;
+        envelope["schemaVersion"] = SimSchema.SCHEMA_VERSION + 1;
         Assert.Contains("schema", Assert.Throws<InvalidDataException>(() => SaveFormat.LoadWorld(envelope.ToJsonString())).Message);
     }
 
@@ -215,7 +215,7 @@ public class SaveSchemaTests
     [Fact]
     public void RejectsADifferentSchema()
     {
-        var raw = SaveFormat.SaveWorld(Worlds.CreateWorld(1)).Replace("\"schemaVersion\":2", "\"schemaVersion\":99");
+        var raw = SaveFormat.SaveWorld(Worlds.CreateWorld(1)).Replace("\"schemaVersion\":3", "\"schemaVersion\":99");
         Assert.Contains("schema", Assert.Throws<InvalidDataException>(() => SaveFormat.LoadWorld(raw)).Message);
     }
 

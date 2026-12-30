@@ -14,8 +14,8 @@ namespace Hearth.Core.Sim;
 
 public static class SimSchema
 {
-    /// <summary>2: agents carry `look` and `wearing` (Appearance v2); `appearance` is derived and not saved.</summary>
-    public const double SCHEMA_VERSION = 2;
+    /// <summary>3: edited shells indexed by lot. Schema 2 introduced looks.</summary>
+    public const double SCHEMA_VERSION = 3;
 }
 
 public sealed class NeedValues : JsObject
@@ -494,7 +494,20 @@ public sealed class World : JsObject
     public EconomyState Economy { get; set; } = null!;
     public double EconomyRemainder { get; set; }
     public CityRelationships BondCity { get; set; } = null!;
-    public HouseholdModel Building { get; set; } = null!;
+    public Dictionary<string, HouseholdModel> Buildings { get; set; } = new();
+    public string BuildingLot { get; set; } = "cinder-green";
+
+    /// <summary>The current workbench for single-lot tools. Also reads the schema 2 building.</summary>
+    public HouseholdModel Building
+    {
+        get => Buildings.GetValueOrDefault(BuildingLot)!;
+        set
+        {
+            if (value == null) return;
+            BuildingLot = value.AdoptedStructureId ?? value.ResidencePlaceId;
+            Buildings[BuildingLot] = value;
+        }
+    }
     public double BuildRevision { get; set; }
     public DutyState Duties { get; set; } = new();
     public double? ShopBank { get; set; }

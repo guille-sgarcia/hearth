@@ -19,7 +19,6 @@ public interface IReach
 /// <summary>build-life.ts: the edited house becomes the walls, walk field and pieces the sim uses.</summary>
 public static class BuildLife
 {
-    const string HOUSEHOLD_ID = "ash";
     const string BUILT = "raised-";
 
     sealed record UseSpec(string Kind, string Fixture, double? Servings, string VerbLabel);
@@ -226,14 +225,29 @@ public static class BuildLife
 
     public static Vec2 ToCity(HouseholdModel model, Vec2 point) => Geom.LocalToCity(model.CityAnchor, point);
 
+    public static BuildingResult<HouseholdModel> OpenHome(World world, string? lot = null)
+    {
+        var player = world.Agents.FirstOrDefault(a => a.Role == "player");
+        var home = world.Households.FirstOrDefault(h => h.Id == player?.HouseholdId);
+        if (home == null || PurseHousehold(world) == null) return Model.Fail("household", "Choose a household first");
+        lot ??= home.HomeChunkId;
+        if (lot != home.HomeChunkId) return Model.Fail("permission", $"You can only edit your own home, {home.Name}");
+        if (!world.Buildings.TryGetValue(lot, out var shell))
+        {
+            shell = AdoptStructure(Sample.CreateHousehold(home.Id, lot), lot, AshBathOn(world));
+            // A migrated house can already own the original unqualified object ids.
+            if (lot != AshBath.HOUSE || world.Buildings.Values.Any(m => m.AdoptedStructureId != null && m.ObjectPrefix == null))
+                shell.ObjectPrefix = lot + "/";
+        }
+        return Model.Ok(Builtins.Adopt(Model.CloneModel(shell), world));
+    }
+
     public static PursePort PursePort(World world) => new(marks => ChargePurse(world, marks), marks => RefundPurse(world, marks));
 
     static EconomyHousehold? PurseHousehold(World world)
     {
         var player = world.Agents.FirstOrDefault(agent => agent.Role == "player");
-        var id = player?.HouseholdId ?? HOUSEHOLD_ID;
-        return world.Economy.Households.FirstOrDefault(item => item.Id == id)
-            ?? world.Economy.Households.FirstOrDefault(item => item.Id == HOUSEHOLD_ID);
+        return world.Economy.Households.FirstOrDefault(item => item.Id == player?.HouseholdId);
     }
 
     public static bool ChargePurse(World world, double marks)
@@ -298,7 +312,7 @@ public static class BuildLife
         var spec = prop != null ? new UseSpec(prop.Value.Kind, prop.Value.Fixture, prop.Value.Servings, USE["prop"].VerbLabel) : USE[piece.Kind];
         return new SimObject
         {
-            Id = BUILT + piece.Id,
+            Id = BUILT + model.ObjectPrefix + piece.Id,
             Kind = spec.Kind,
             ChunkId = model.AdoptedStructureId ?? model.ResidencePlaceId,
             Label = PieceLabel(piece, spec.VerbLabel),
@@ -369,24 +383,26 @@ public static class BuildLife
         var last = PUBLISHED;
         if (last != null && last.Same(key)) return;
         PUBLISHED = key;
-        var shell = (model?.Walls.Count ?? 0) + (model?.Terrain?.Count ?? 0) + (model?.Addresses?.Count ?? 0) + (model?.Floors?.Count ?? 0) + (model?.Stairs.Count ?? 0);
-        if (model == null || shell == 0)
-        {
-            Occupy.PublishModel(null, AshBathOn(world), Rhythm.On(world));
-            world.Objects = world.Objects.Where(obj => !obj.Id.StartsWith(BUILT, StringComparison.Ordinal)).ToList();
-            SyncBuiltins(world, model);
-            return;
-        }
-        Occupy.PublishModel(model, AshBathOn(world), Rhythm.On(world));
+        var models = world.Buildings.Values.Where(Occupy.Placed).ToList();
+        Occupy.PublishModels(models, AshBathOn(world), Rhythm.On(world));
         var before = new Dictionary<string, SimObject>();
         foreach (var obj in world.Objects.Where(obj => obj.Id.StartsWith(BUILT, StringComparison.Ordinal))) before[obj.Id] = obj;
+        var built = new List<SimObject>();
+        foreach (var lot in models) AddObjects(lot, built);
+        RestoreObjects(world, before, built);
+        SyncBuiltins(world);
+    }
+
+    static void AddObjects(HouseholdModel model, List<SimObject> built)
+    {
         var walkable = model.Furniture.Count > 0 ? HouseReach(model) : null;
-        var built = model.Furniture.Select(piece => ObjectFromPiece(model, piece, walkable)).Where(obj => obj != null).Select(obj => obj!).ToList();
+        foreach (var piece in model.Furniture)
+            if (ObjectFromPiece(model, piece, walkable) is { } obj) built.Add(obj);
         foreach (var claim in model.Addresses ?? new List<AddressClaim>())
         {
             built.Add(new SimObject
             {
-                Id = $"{BUILT}address-{claim.Id}",
+                Id = $"{BUILT}{model.ObjectPrefix}address-{claim.Id}",
                 Kind = "bench",
                 ChunkId = "cinder-street",
                 Label = claim.Name,
@@ -401,6 +417,10 @@ public static class BuildLife
                 Story = 0,
             });
         }
+    }
+
+    static void RestoreObjects(World world, Dictionary<string, SimObject> before, List<SimObject> built)
+    {
         var moved = new HashSet<string>();
         foreach (var obj in built)
         {
@@ -417,7 +437,6 @@ public static class BuildLife
         foreach (var id in before.Keys) if (!built.Any(obj => obj.Id == id)) moved.Add(id);
         world.Objects = world.Objects.Where(obj => !obj.Id.StartsWith(BUILT, StringComparison.Ordinal)).Concat(built).ToList();
         if (moved.Count > 0) LetGoOf(world, moved, before);
-        SyncBuiltins(world, model);
     }
 
     /// <summary>The objects each builtin last stood as, so a shell that lets go of them (an undone adoption) puts them back.</summary>
@@ -429,14 +448,14 @@ public static class BuildLife
     /// whoever was using or walking to one lets go of it. Pieces the shell does not govern stand as baked.
     /// </summary>
     /// <param name="loading">A save just read: the pieces are put where the shell had them already, so nobody lets go.</param>
-    public static void SyncBuiltins(World world, HouseholdModel? model, bool loading = false)
+    public static void SyncBuiltins(World world, bool loading = false)
     {
         var shifted = SHIFTED.GetValue(world, (_) => new HashSet<string>());
-        var structure = model?.AdoptedStructureId;
         var touched = new HashSet<string>();
         var before = new Dictionary<string, SimObject>();
         var governed = new HashSet<string>();
-        foreach (var def in Builtins.Of(structure))
+        foreach (var model in world.Buildings.Values)
+        foreach (var def in Builtins.Of(model.AdoptedStructureId))
         {
             if (def.ObjectId == null || !Builtins.Governed(model, def.Id)) continue;
             governed.Add(def.ObjectId);

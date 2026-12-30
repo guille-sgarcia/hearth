@@ -81,14 +81,14 @@ public static class HomeRooms
     internal static void Forget(World world) => CACHES.Remove(world);
 
     static bool Edited(World world, string structureId) =>
-        world.Building is { } model && model.AdoptedStructureId == structureId && model.Walls.Count > 0;
+        world.Buildings.ContainsKey(structureId);
 
     /// <summary>The scored rooms of a house (by its structure id, e.g. "ash-house"); empty for a place that is not a house.</summary>
     public static List<RoomScore> Of(World world, string structureId)
     {
         var cache = Fresh(world);
         if (cache.Houses.TryGetValue(structureId, out var known)) return known;
-        var scored = Edited(world, structureId) ? ScoreShell(world, world.Building, structureId) : Baked(world, structureId) is { } baked ? ScoreShell(world, baked, structureId) : new List<RoomScore>();
+        var scored = Edited(world, structureId) ? ScoreShell(world, world.Buildings[structureId], structureId) : Baked(world, structureId) is { } baked ? ScoreShell(world, baked, structureId) : new List<RoomScore>();
         cache.Houses[structureId] = scored;
         return scored;
     }
@@ -115,7 +115,7 @@ public static class HomeRooms
     {
         var anchor = model.CityAnchor;
         var things = new List<RoomThing>();
-        var placed = !bakedOnly && ReferenceEquals(model, world.Building);
+        var placed = !bakedOnly && ReferenceEquals(model, world.Buildings.GetValueOrDefault(model.ResidencePlaceId));
         if (structureId != null)
         {
             foreach (var obj in world.Objects)
@@ -174,7 +174,7 @@ public static class HomeRooms
         var house = Layout.InsideClosedHouse(x, z);
         if (house != null)
         {
-            var model = Edited(world, house.Id) ? world.Building : Baked(world, house.Id);
+            var model = Edited(world, house.Id) ? world.Buildings[house.Id] : Baked(world, house.Id);
             if (model == null) return null;
             var local = Geom.CityToLocal(model.CityAnchor, new Vec2(x, z));
             return Of(world, house.Id).FirstOrDefault((room) => room.Story == story && Geom.PointInPolygon(local, room.Polygon));
@@ -206,10 +206,10 @@ public static class HomeRooms
     /// </summary>
     public static void Notice(World world)
     {
-        var model = world.Building;
         var state = world.Life;
         if (state == null) return;
-        if (model?.AdoptedStructureId is { } edited && model.Walls.Count > 0) Track(world, state, edited);
+        foreach (var shell in world.Buildings.Values)
+            if (shell.AdoptedStructureId is { } edited && shell.Walls.Count > 0) Track(world, state, edited);
         if (state.Renovations == null || state.Renovations.Count == 0) return;
         var now = Life.Now(world);
         foreach (var news in state.Renovations)

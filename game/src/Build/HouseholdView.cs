@@ -503,7 +503,7 @@ void fragment() {
         var story = Stories.StoryOf(piece.Story);
         node.Rotation = new Vector3(0, (float)piece.Rotation, 0);
         Tag(node, "piece", story, piece.Id);
-        node.SetMeta("hearth_use", Builtins.SimId(piece));
+        node.SetMeta("hearth_use", Builtins.SimId(piece, model));
         if (!custom) TintPiece(node, piece.Finish);
         else TintProp(node, piece.Finish);
         if (draw == null && HomeCopies.Has(stem)) HomeCopies.Add(node, stem, piece.Finish);
