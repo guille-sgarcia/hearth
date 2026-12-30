@@ -5,7 +5,10 @@ T=/srv/bulk/artifacts/hearth-tools
 source "$T/env.sh"
 export DISP=114
 if [[ ! ${DISPLAY:-} || ${DISPLAY:-} != :114 ]]; then
-  exec "$T/xrun.sh" bash "$D/measure.sh" "$@"
+  touch "$T/timing.on"
+  trap 'rm -f "$T/timing.on"' EXIT
+  "$T/xrun.sh" bash "$D/measure.sh" "$@"
+  exit
 fi
 ulimit -c 0
 cd "$D"
@@ -28,6 +31,7 @@ for run in "$@"; do
       ;;
     rain-pair*) flags+=(--gpu-profile); args+=("--bench-shots=$stem" --bench-stops=rain);;
     effect-*) args+=(--bench-effects "--bench-stops=${index#effect-}" --bench-frames=90,60);;
+    auto) flags+=(--gpu-profile); args+=(--bench-auto "--bench-shots=$stem");;
     profile) flags+=(--gpu-profile); args+=("--bench-shots=$stem");;
     play-*) for i in {1..100}; do cat "$D/play-pattern.txt"; done > "$dir/play.txt"; export HEARTH_TRACE="$stem.csv"; args=(--new --hour=11 "--picture=$quality" "--script=$dir/play.txt");;
   esac
