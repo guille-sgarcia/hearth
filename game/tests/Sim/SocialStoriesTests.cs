@@ -32,6 +32,7 @@ public class SocialStoriesTests
     static void Ask(World w, Agent a, Agent b, string id)
     {
         Assert.Contains(SocialOffers.SocialMenuOf(w, a, b).Offers, o => o.Id == id);
+        Assert.Null(new OfferPreview(w, a, b).Refusal(id));
         var result = SocialOffers.PerformSocial(w, a, b, id);
         Assert.False(result.Refused, result.Line);
     }
@@ -79,6 +80,16 @@ public class SocialStoriesTests
         }
         w.Life!.Scenes = null;
         Ask(w, a, b, id);
+        var thread = ReactionHistory.Recent(w, a.Id).First(r => r.Kind == kind);
+        Assert.Equal(a.Id, thread.ActorId);
+        Assert.Equal(b.Id, thread.TargetId);
+        if (verb is "keep_secret" or "betray_secret" or "challenge_lie" or "apology_for" or "warn" or "wedding")
+        {
+            var link = Assert.Single(thread.Causes);
+            Assert.False(link.Missing);
+            Assert.Equal(verb == "apology_for" ? b.Id : a.Id, link.HolderId);
+        }
+        if (verb == "propose") Assert.NotNull(thread.Journal);
         Reactions.Tick(w);
         var seen = Assert.Single(c.Memory, m => m.Kind == kind);
         Assert.NotNull(seen.About);

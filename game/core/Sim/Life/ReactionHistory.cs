@@ -17,6 +17,7 @@ public sealed class ReactionRecord : JsObject
     public double Story { get; set; }
     public string? Line { get; set; }
     public List<string> Causes { get; set; } = new();
+    public string? CauseHolderId { get; set; }
     public string? ResultId { get; set; }
 }
 
@@ -48,13 +49,15 @@ public static class ReactionHistory
         new(Ranked(actor, target, 1).FirstOrDefault()?.Text, Ranked(actor, target, -1).FirstOrDefault()?.Text);
 
     internal static void Record(World world, Agent actor, Agent target, string kind, int sign = 0,
-        string? line = null, Memory? trigger = null, bool fromMood = false)
+        string? line = null, Memory? trigger = null, bool fromMood = false, Agent? holder = null, IEnumerable<Memory>? triggers = null)
     {
         if (world.LifeOff || world.Life == null) return;
         var records = world.Life.RecentReactions ??= new();
         var record = new ReactionRecord { ActorId = actor.Id, TargetId = target.Id, Kind = kind,
-            At = Life.Now(world), X = actor.X, Z = actor.Z, Story = actor.Story ?? 0, Line = line };
-        if (trigger?.Id is string id) record.Causes.Add(id);
+            At = Life.Now(world), X = actor.X, Z = actor.Z, Story = actor.Story ?? 0, Line = line, CauseHolderId = holder?.Id };
+        if (triggers != null)
+            record.Causes.AddRange(triggers.Where(m => m.Id != null).OrderByDescending(m => Math.Abs(Force(m))).Select(m => m.Id!));
+        else if (trigger?.Id is string id) record.Causes.Add(id);
         else if (fromMood && actor.Life is { } life)
             record.Causes.AddRange(life.Shown.Where(m => m.Source == "memory" &&
                 m.Emotion == life.Feeling?.Name && m.Value < 0).OrderBy(m => m.Value).Select(m => m.Id));
@@ -90,7 +93,7 @@ public static class ReactionHistory
         }
 
         return new(reaction.ActorId, reaction.TargetId, reaction.Kind, reaction.At, reaction.X, reaction.Z,
-            reaction.Story, reaction.Line, reaction.Causes.Select(id => Link(reaction.ActorId, id, new())).ToArray(),
+            reaction.Story, reaction.Line, reaction.Causes.Select(id => Link(reaction.CauseHolderId ?? reaction.ActorId, id, new())).ToArray(),
             Entry(reaction.ResultId));
     }
 

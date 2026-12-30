@@ -471,6 +471,8 @@ public static class Decisions
                     if (option.Intent.Type == "seek" && option.Intent.PartnerId is { } id &&
                         -SocialStories.Pull(agent, id) > gap && SocialStories.Reason(agent, id) is { } memory)
                     {
+                        if (world.Agents.FirstOrDefault(p => p.Id == id) is { } avoidedPerson)
+                            ReactionHistory.Record(world, agent, avoidedPerson, "avoid", trigger: memory);
                         explanation += $" · Keeping away: {memory.Text}";
                         break;
                     }

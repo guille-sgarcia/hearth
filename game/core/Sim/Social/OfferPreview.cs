@@ -28,6 +28,7 @@ public sealed class OfferPreview
         }
         this.actor = actor;
         this.target = (Agent)target.ShallowCopy();
+        world.Agents = source.Agents.Select(p => p == target ? this.target : p).ToList();
         this.target.Motives = (Motives?)target.Motives?.ShallowCopy();
     }
 

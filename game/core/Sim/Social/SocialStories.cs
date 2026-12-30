@@ -80,12 +80,12 @@ public static class SocialStories
             return SocialReply.Refuse("You already have plans for tomorrow evening.");
         return id switch
         {
-            "plan_date" when toward.Attraction < 40 || toward.Friendship < 30 => SocialReply.Refuse($"{name} would rather stay friends."),
-            "propose" when toward.Trust < 55 || toward.Closeness < 55 || toward.Resentment >= 30 => SocialReply.Refuse($"{name} isn't ready to marry."),
+            "plan_date" when toward.Attraction < 40 || toward.Friendship < 30 => SocialReply.Refuse($"{name} would rather stay friends.") with { FromBond = true },
+            "propose" when toward.Trust < 55 || toward.Closeness < 55 || toward.Resentment >= 30 => SocialReply.Refuse($"{name} isn't ready to marry.") with { FromBond = true },
             "plan_date" or "wedding" => SocialReply.Accept($"{name} agrees: tomorrow at six on the Green."),
             "propose" => SocialReply.Accept($"{name} says yes!"),
-            "favour" when toward.Friendship < 30 || toward.Trust < 25 || toward.Resentment > 35 => SocialReply.Refuse($"{name} won't do you a favour just now."),
-            "tell_secret" when toward.Trust < 30 => SocialReply.Refuse($"{name} would rather not know."),
+            "favour" when toward.Friendship < 30 || toward.Trust < 25 || toward.Resentment > 35 => SocialReply.Refuse($"{name} won't do you a favour just now.") with { FromBond = true },
+            "tell_secret" when toward.Trust < 30 => SocialReply.Refuse($"{name} would rather not know.") with { FromBond = true },
             "insult" => SocialReply.Accept($"{name} flinches."),
             "challenge_lie" => SocialReply.Accept($"{name} admits the prize was made up."),
             _ => SocialReply.Accept($"{name} listens.")
@@ -129,7 +129,7 @@ public static class SocialStories
                 break;
             case "betray_secret":
                 var leak = $"{names.A} told {names.B} a secret belonging to {Life.First(third!)}";
-                Record(w, a, b, "betrayed_secret", leak, -0.65);
+                Record(w, a, b, "betrayed_secret", leak, -0.65, trigger: Latest(a, third!.Id, "trusted_with_secret"));
                 Life.Remember(w, third!, "betrayed_secret", leak, a.Id, -0.9, 85).Participants = new() { a.Id, third!.Id };
                 Life.Remember(w, a, "betrayed_secret", leak, third!.Id, -0.5, 65);
                 SocialModel.Nudge(w, third.Id, a.Id, ("trust", -28), ("resentment", 22));
@@ -149,7 +149,7 @@ public static class SocialStories
                 break;
             case "warn":
                 var warning = $"{names.A} warned {names.B} about {Life.First(third!)}";
-                Record(w, a, b, kind, warning, 0.45);
+                Record(w, a, b, kind, warning, 0.45, triggers: a.Memory.Where(m => m.About == third!.Id && m.Slant < -0.25));
                 Life.Remember(w, b, kind, warning, third!.Id, -0.7, 70);
                 SocialModel.Nudge(w, b.Id, third.Id, ("trust", -12));
                 break;
@@ -165,20 +165,38 @@ public static class SocialStories
         }
     }
 
-    static void Record(World w, Agent a, Agent b, string kind, string text, double value, string? received = null)
+    static void Record(World w, Agent a, Agent b, string kind, string text, double value, string? received = null,
+        Memory? trigger = null, IEnumerable<Memory>? triggers = null)
     {
-        Life.Remember(w, a, kind, text, b.Id, value, 70);
+        // The social story names the liar first. The challenger is the one reacting.
+        var (actor, target) = kind == "caught_lie" ? (b, a) : (a, b);
+        trigger ??= kind switch
+        {
+            "caught_lie" => Latest(b, a.Id, "believed_lie"),
+            "apology_for" => Latest(b, a.Id, Repairable),
+            "kept_secret" => Latest(a, b.Id, "trusted_with_secret"),
+            "wedding" => Latest(a, b.Id, "propose"),
+            "married" => Latest(a, b.Id, "wedding"),
+            "date_kept" => Latest(a, b.Id, "plan_date"),
+            "missed_meeting" => Latest(a, b.Id, "plan_date", "wedding"),
+            _ => null
+        };
+        ReactionHistory.Record(w, actor, target, kind, line: text, trigger: trigger,
+            holder: kind == "apology_for" ? b : null, triggers: triggers);
+        var result = Life.Remember(w, a, kind, text, b.Id, value, 70);
+        ReactionHistory.Result(w, actor, target, kind, result);
         Life.Remember(w, b, received ?? kind, text, a.Id, value, 70).Participants = new() { a.Id, b.Id };
         SocialModel.Nudge(w, b.Id, a.Id, ("trust", value * 12), ("resentment", -value * 20));
         Reactions.Stage(w, kind, a, b);
         if (kind is "married" or "propose" or "date_kept")
-            Life.Tell(w, text, new() { a.Id, b.Id }, true, kind, 85);
+            Life.Tell(w, text, new() { a.Id, b.Id }, true, kind, 85, source: result.Id);
     }
 
     internal static void Witness(World w, Agent viewer, Agent a, Agent b, string kind)
     {
         if (Latest(a, b.Id, kind) is not { } fact || viewer.Memory.Any(m => m.Kind == kind && m.Text == $"Saw: {fact.Text}" && m.Day == w.Clock.Day)) return;
         var seen = Life.Remember(w, viewer, kind, $"Saw: {fact.Text}", a.Id, (fact.Slant ?? 0) * 0.85, 68);
+        ReactionHistory.Record(w, viewer, a, "witness", line: seen.Text, trigger: seen);
         seen.Participants = new() { viewer.Id, a.Id, b.Id };
         if (kind is "insult" or "caught_lie" or "betrayed_secret") Disposition.SawRow(w, viewer, a);
     }
