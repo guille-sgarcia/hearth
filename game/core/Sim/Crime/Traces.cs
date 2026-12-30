@@ -106,7 +106,7 @@ static class Traces
             // Left behind in a hurry, or got rid of on the way.
             var left = Dice(world, plan, "thing") > 0.25 + care * 0.6;
             var (place, spot, text) = left ? (item.Place, At(item.X - 0.8, item.Z + 0.6, item.Story), $"{char.ToUpperInvariant(way.Thing[0])}{way.Thing[1..]}, where it does not belong") : ("cinder-street", "cinder-street/ground", $"{char.ToUpperInvariant(way.Thing[0])}{way.Thing[1..]}, thrown into the hedge by the lane");
-            Here(Clue("thing", "means", 0.66, who.Id, who.Id, "deed", text, place, item.X, item.Z, left ? item.Story : 0, spot), $"The prints on it are {name}'s", true);
+            Here(Clue("thing", "means", 0.66, who.Id, who.Id, "deed", text, place, item.X, item.Z, left ? item.Story : 0, spot), way.Own ? $"It has stood on {name}'s shelf for years" : $"The prints on it are {name}'s", true);
         }
         var sky = Weathers.WeatherOf(world);
         double gone = now + (sky.Wet ? 10 : 36) * 60;

@@ -29,7 +29,7 @@ public static class PlotCards
             foreach (var step in plan.Steps)
             {
                 if (step.State != "todo") continue;
-                if (step.Id == "way") foreach (var way in Way.All) choices.Add(new("way", way.Id, way.Name, way.Line + (way.Thing != null ? $". Takes {way.Thing}" : ""), Plots.MayStep(world, plan, me, "way")));
+                if (step.Id == "way") foreach (var way in Way.All) choices.Add(new("way", way.Id, way.Name, way.Line + (way.Thing == null ? "" : way.Own ? $". With {way.Thing} of their own" : $". Takes {way.Thing}"), Plots.MayStep(world, plan, me, "way")));
                 else choices.Add(new(step.Id, null, Plots.StepName(step.Id), Note(step.Id), Plots.MayStep(world, plan, me, step.Id)));
             }
         var (risk, why) = Risk(world, plan, me);
@@ -56,7 +56,7 @@ public static class PlotCards
         if (Life.FeudOf(world, plan.Who, plan.Target) == "enemies") { risk += 0.06; why.Add(new("Everybody knows how things are between the two", true)); }
         if (Way.Of(plan.Way) is { } way)
         {
-            if (way.Thing != null) { risk += 0.05; why.Add(new("What it takes can be traced to the stall", true)); }
+            if (way is { Thing: not null, Own: false }) { risk += 0.05; why.Add(new("What it takes can be traced to the stall", true)); }
             if (way.Struggle) { risk += 0.05; why.Add(new("It will not be quiet", true)); }
         }
         foreach (var (step, text) in new[] { ("habits", "Knows when nobody is about"), ("way", "It is thought through"), ("alibi", "People will say they saw them elsewhere") })

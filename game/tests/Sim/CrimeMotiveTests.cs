@@ -96,6 +96,31 @@ public class CrimeMotiveTests
     }
 
     [Fact]
+    public void TheSameTwoAgainAndAKissHeardOfCountToo()
+    {
+        var world = Lane();
+        foreach (var id in new[] { "maren", "soren", "tess" }) P(world, id).AgeYears = 32;
+        Life.Couple(world, P(world, "maren"), P(world, "soren"), "dating");
+        void Flirt() => Reactions.Jealous(world, P(world, "maren"), P(world, "soren"), P(world, "tess"), false, true, null);
+        Flirt();
+        Assert.DoesNotContain(Wrongs.Of(world, P(world, "maren")), (wrong) => wrong.Kind == "cheated");
+        world.Clock.Day += 2;
+        Flirt();
+        Assert.Equal(new[] { "soren", "tess" }, Wrongs.Of(world, P(world, "maren")).Where((wrong) => wrong.Kind == "cheated").Select((wrong) => wrong.By).Order());
+
+        var other = Lane();
+        foreach (var id in new[] { "maren", "soren", "tess" }) P(other, id).AgeYears = 32;
+        Life.Couple(other, P(other, "maren"), P(other, "soren"), "dating");
+        var seen = Life.Remember(other, P(other, "nia"), "saw_couple", "Saw Soren and Tess kissing", "soren", -0.5, 52);
+        seen.Participants = new() { "nia", "soren", "tess" };
+        var told = Life.Remember(other, P(other, "maren"), "heard", "Nia saw Soren and Tess kissing", "soren", -0.3, 26, null, "nia", seen.Id);
+        told.Told = "saw_couple";
+        Assert.DoesNotContain(Wrongs.Of(other, P(other, "maren")), (wrong) => wrong.Kind == "cheated");
+        Reactions.OnHeard(other, P(other, "maren"), P(other, "nia"), seen);
+        Assert.Equal(new[] { "soren", "tess" }, Wrongs.Of(other, P(other, "maren")).Where((wrong) => wrong.Kind == "cheated").Select((wrong) => wrong.By).Order());
+    }
+
+    [Fact]
     public void ItShowsInWhatTheyFeel()
     {
         var world = Lane();

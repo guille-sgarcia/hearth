@@ -50,6 +50,7 @@ public static class Wrongs
         foreach (var memory in me.Memory)
         {
             if (memory.Kind == "grief") { Bereaved(world, me, memory, Add); continue; }
+            if (memory.Kind == "heard") { Told(world, me, memory, Add); continue; }
             if (Did(me, memory) is not { } did || did.Hurt != me.Id) continue;
             var fresh = Fresh(memory);
             switch (memory.Kind)
@@ -58,6 +59,11 @@ public static class Wrongs
                 case "jealous" when memory.Text.Contains(" kissed ", StringComparison.Ordinal):
                     Add(did.Actor, "cheated", fresh, memory.Text, memory.Id);
                     Add(memory.Participants?.FirstOrDefault((id) => id != me.Id && id != did.Actor), "cheated", fresh * 0.85, memory.Text, memory.Id);
+                    break;
+                // Once is a flirt. The same two again, on another day, is something else.
+                case "jealous" when Again(me, memory, did.Actor):
+                    Add(did.Actor, "cheated", fresh * 0.7, memory.Text, memory.Id);
+                    Add(memory.Participants?.FirstOrDefault((id) => id != me.Id && id != did.Actor), "cheated", fresh * 0.6, memory.Text, memory.Id);
                     break;
                 case "betrayed_secret": Add(did.Actor, "betrayed", fresh, memory.Text, memory.Id); break;
                 case "robbed": Add(did.Actor, "ruined", fresh * 0.6, memory.Text, memory.Id); break;
@@ -73,8 +79,8 @@ public static class Wrongs
             var other = bond.A == me.Id ? bond.B : bond.A;
             var fell = me.Memory.FindLast((memory) => memory.Kind == "feud" && memory.About == other);
             var days = (Life.Now(world) - (bond.EnemiesSince ?? (fell != null ? fell.Day * 1440 + fell.Minute : Life.Now(world)))) / 1440;
-            // A feud goes deeper the longer it lasts: a week and a half to the bottom of it.
-            Add(other, "feud", Math.Clamp(0.15 + days / 11, 0, 1), $"{Family.NameOf(world, other)} and I have been enemies for {Math.Floor(days):0} days", null);
+            // A feud goes deeper the longer it lasts: a week to the bottom of it.
+            Add(other, "feud", Math.Clamp(0.2 + days / 8, 0, 1), $"{Family.NameOf(world, other)} and I have been enemies for {Math.Floor(days):0} days", null);
         }
         return list;
     }
@@ -85,6 +91,27 @@ public static class Wrongs
         foreach (var other in world.Agents)
             if (other.Id != me.Id && other.Id != actor && other.Memory.Exists((seen) => seen.Kind == memory.Kind && seen.Text == memory.Text)) return true;
         return false;
+    }
+
+    /// <summary>They have seen the very same two at it before, a day or more earlier.</summary>
+    static bool Again(Agent me, Memory last, string actor) => me.Memory.Exists((memory) => memory != last && memory.Kind == "jealous" && memory.About == actor && last.Day * 1440 + last.Minute - memory.Day * 1440 - memory.Minute >= 1440
+        && last.Participants != null && memory.Participants != null && last.Participants.TrueForAll(memory.Participants.Contains));
+
+    /// <summary>
+    /// They did not see their partner kiss somebody: they were told, by one who did. The journal has who it was (written from that
+    /// very memory), so nothing is guessed. It cuts half as deep, as it did when they heard.
+    /// </summary>
+    static void Told(World world, Agent me, Memory heard, Action<string?, string, double, string, string?> add)
+    {
+        if (heard.Told != "saw_couple" || heard.Id == null || !heard.Text.Contains(" kissing", StringComparison.Ordinal) || world.Life?.Journal is not { } journal) return;
+        foreach (var entry in journal.Today.Concat(journal.Days.SelectMany((day) => day.Lines)))
+        {
+            if (entry.Kind != "jealous" || entry.Source != heard.Id || entry.Who.Count < 3 || entry.Who[0] != me.Id) continue;
+            var fresh = Math.Clamp((heard.Weight ?? 0) / (FRESH / 2), 0, 1);
+            add(entry.Who[1], "cheated", fresh * 0.7, heard.Text, heard.Id);
+            add(entry.Who[2], "cheated", fresh * 0.6, heard.Text, heard.Id);
+            return;
+        }
     }
 
     /// <summary>Somebody dear was killed, and a court has said by whom. (It may be wrong, and so may they.)</summary>

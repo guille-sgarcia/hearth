@@ -125,7 +125,7 @@ public static class Plots
                 return At(who.HomeChunkId, who.X, who.Z, 12, who.Story ?? 0);
             case "thing":
             {
-                if (Way.Of(plan.Way)?.Thing == null) return null;
+                if (Way.Of(plan.Way) is not { Thing: not null, Own: false }) return null;
                 var site = Workplaces.WorkSiteById("ellison-stall")!;
                 return At(site.Id, site.DoorX, site.MinZ - 0.8, 6);
             }
@@ -156,7 +156,7 @@ public static class Plots
         if (step == "thing")
         {
             if (Way.Of(plan.Way) is not { } way) return "Choose a way first";
-            if (way.Thing == null) return "There is nothing to get";
+            if (way.Thing == null || way.Own) return "There is nothing to get";
             if (!Calendar.PlaceOpen("ellison-stall", world.Clock.Day, world.Clock.Minute)) return "The stall is shut";
             if (Life.PurseOf(world, who) < PRICE) return "There is not enough in the purse";
         }
@@ -180,8 +180,8 @@ public static class Plots
             (plan.Way, plan.Place) = (way.Id, way.Places[0]);
             plan.Hour = way.Places[0] == "out" ? 20 * 60 + 40 : 19 * 60 + 30 + Math.Floor(Life.Hash(world, plan.Id, "hour") * 90);
             // Nothing to get: that is one thing less to do, and one less to be seen at.
-            if (way.Thing == null) plan.Steps.Find((row) => row.Id == "thing")!.State = "done";
-            else if (plan.Steps.Find((row) => row.Id == "thing") is { State: "done" } got && got.At == null) got.State = "todo";
+            if (way.Thing == null || way.Own) plan.Steps.Find((row) => row.Id == "thing")!.State = "done";
+            else if (plan.Steps.Find((row) => row.Id == "thing") is { State: "done", At: null } got) got.State = "todo";
         }
         if (ErrandFor(world, plan, who, step) is not { } errand) return "There is nowhere to do that";
         plan.Errand = errand;
@@ -341,7 +341,7 @@ public static class Plots
             if (plan.State is not ("planning" or "ready") || Crime.Find(world, plan.Who) is not { } who) continue;
             var heat = Brooding.GrudgeOf(world, plan.Who, plan.Target)?.Heat ?? 0;
             var kind = 1 - Brooding.Temper(who, plan.Kind);
-            plan.Doubt = Math.Clamp(plan.Doubt + kind * 5 + (who.Life!.Mood > 12 ? 3 : 0) + (heat < Brooding.DARK ? 5 : heat > 70 ? -3 : 0), 0, 100);
+            plan.Doubt = Math.Clamp(plan.Doubt + kind * 2 + (who.Life!.Mood > 18 ? 1 : 0) + (heat < Brooding.DARK ? 3 : heat > 60 ? -2 : 0), 0, 100);
             // The very one it is meant for has said sorry since the last look.
             if (Brooding.Sorry(who, plan.Target, now - Brooding.EVERY)) plan.Doubt = Math.Min(100, plan.Doubt + 45);
             Friends(world, plan, who, now);
@@ -352,7 +352,7 @@ public static class Plots
                 continue;
             }
             if (plan.Doubt >= 100) End(world, plan, plan.Notices.Exists((row) => row.Talked != null) ? "talked" : "passed");
-            else if (heat < 26) End(world, plan, "passed");
+            else if (heat < 22) End(world, plan, "passed");
             else if (plan.Postponed >= POSTPONED || now - plan.Since > 21 * 1440) End(world, plan, "failed");
         }
     }
@@ -385,7 +385,7 @@ public static class Plots
             if (who.Role == "player") Actions.Notify(world, $"{Life.First(other)} has noticed something, and talks to {Life.First(who)} about it");
         }
         // (An open talk with anybody dear does a little, notice or no.)
-        if (who.Memory.Exists((memory) => memory.Kind is "confided" or "comforted" && memory.Heard == null && memory.About != plan.Target && now - (memory.Day * 1440 + memory.Minute) < Brooding.EVERY)) plan.Doubt = Math.Min(100, plan.Doubt + 9);
+        if (who.Memory.Exists((memory) => memory.Kind is "confided" or "comforted" && memory.Heard == null && memory.About != plan.Target && now - (memory.Day * 1440 + memory.Minute) < Brooding.EVERY)) plan.Doubt = Math.Min(100, plan.Doubt + 6);
     }
 
     /// <summary>Once a day, early in the evening: does a resident's grudge turn into a plan? One at a time on the whole lane, with long quiet between.</summary>

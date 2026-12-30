@@ -12,7 +12,7 @@ namespace Hearth.Core.Sim;
 public static class Brooding
 {
     /// <summary>From here it shows ("Can't stop thinking about it"); from here one can think dark thoughts; from here a resident may.</summary>
-    public const double SHOWS = 36, DARK = 48, RESOLVED = 56;
+    public const double SHOWS = 32, DARK = 42, RESOLVED = 46;
     /// <summary>Days as enemies until two people may become sworn ones, and quiet days until even that wears off.</summary>
     public const double SWORN_AFTER = 3, SWORN_QUIET = 9;
     /// <summary>Sim minutes between looks: four a day.</summary>
@@ -96,8 +96,9 @@ public static class Brooding
                     if (level < 14 || why == null) continue;
                     state.Grudges.Add(grudge = new Grudge { Who = me.Id, Target = other, Since = now, Eased = now });
                 }
+                // (A plan feeds what it came of: with one, it wears off more slowly.)
                 if (why != null) (grudge.Kind, grudge.Text, grudge.MemoryId) = (why.Kind, why.Text, why.MemoryId);
-                grudge.Heat += (level - grudge.Heat) * (level > grudge.Heat ? 0.1 : 0.12) - Relief(world, me, other, grudge, now);
+                grudge.Heat += (level - grudge.Heat) * (level > grudge.Heat ? 0.1 : state.Plans.Exists((plan) => plan.Who == me.Id && plan.Target == other && plan.State != "over") ? 0.04 : 0.12) - Relief(world, me, other, grudge, now);
                 grudge.Heat = Math.Clamp(grudge.Heat, 0, 100);
                 if (grudge.Heat < 4 && level < 14) { state.Grudges.Remove(grudge); continue; }
                 Show(world, me, grudge);

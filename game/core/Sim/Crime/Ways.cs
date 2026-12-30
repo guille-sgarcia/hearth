@@ -6,14 +6,14 @@ namespace Hearth.Core.Sim;
 
 /// <summary>
 /// A way it is done, as a story card: a title and a line, never how. What matters to the game is where it can be, whether
-/// there is something to get first, how likely it is to go through, and what it tends to leave behind.
+/// there is something to get first (or it is a thing of their <paramref name="Own"/>), how likely it is to go through, and what it tends to leave behind.
 /// </summary>
-public sealed record Way(string Id, string Name, string Line, string[] Places, string? Thing, double Odds, bool Struggle, bool Unseen)
+public sealed record Way(string Id, string Name, string Line, string[] Places, string? Thing, double Odds, bool Struggle, bool Unseen, bool Own = false)
 {
     public static readonly Way[] All =
     {
         new("cup", "A bitter cup", "Something in a cup, handed over with a smile", new[] { "home" }, "a little brown bottle", 0.25, false, true),
-        new("candlestick", "The heavy candlestick", "The oldest one in the book", new[] { "home" }, "a heavy candlestick", 0.3, true, false),
+        new("candlestick", "The heavy candlestick", "The oldest one in the book", new[] { "home" }, "a heavy candlestick", 0.3, true, false, Own: true),
         new("dark", "A shove in the dark", "A dark corner, and nobody about", new[] { "out" }, null, 0.22, true, true),
         new("stairs", "A fall", "People do fall", new[] { "home" }, null, 0.2, true, false),
     };
