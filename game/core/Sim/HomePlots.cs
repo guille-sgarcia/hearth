@@ -169,29 +169,53 @@ public static class HomePlots
 
     // A lane house can predate plumbing, have an open gap for a front door or keep
     // a bed in the loft. Preserve what was usable when this editing session began.
-    static HashSet<string?> ReachableFixtures(HouseholdModel model)
-    {
-        var floors = Reach.Every(model);
-        return model.Furniture.Where(p => floors != null &&
+    static HashSet<string?> ReachableFixtures(HouseholdModel model, Dictionary<double, Reach.Map>? floors) =>
+        model.Furniture.Where(p => floors != null &&
             floors.TryGetValue(Stories.StoryOf(p.Story), out var map) && Reach.Usable(map, p))
             .Select(BuildLife.FixtureOfPiece).ToHashSet();
+
+    static bool CanLeave(Agent person, HouseholdModel model, Dictionary<double, Reach.Map>? floors)
+    {
+        var story = Stories.StoryOf(person.Story);
+        var at = Geom.CityToLocal(model.CityAnchor, new Vec2(person.X, person.Z));
+        if (floors == null || !floors.TryGetValue(story, out var floor) || floor.Index(at.X, at.Z) < 0)
+            return story == 0;
+        return floor.Near(at).Any(i => floor.Reached[i]);
     }
 
     public static string? ExitRefusal(World world, HouseholdModel model, HouseholdModel? entry = null)
     {
         var home = world.Households.FirstOrDefault(h => h.HomeChunkId == model.ResidencePlaceId && h.MemberIds.Count > 0);
-        if (home == null) return null;
-        if (Find(model.AdoptedStructureId) != null) return Missing(model);
-        if (!model.Walls.Any(w => (w.Story ?? 0) == 0)) return "Keep a room and an outside door";
-        var gap = model.AdoptedWindows != true && Layout.StructureById(model.ResidencePlaceId) is { DoorX: double x } original &&
-            Reach.Of(model)?.ReachedAt(x, original.MinZ >= 0 ? original.MinZ : original.MaxZ) == true;
-        if (!gap && !Check(model).Door) return "Keep a clear outside door";
-        var before = ReachableFixtures(entry ?? BuildLife.ShellFor(world, home.Id, home.HomeChunkId));
-        var after = ReachableFixtures(model);
-        if (before.Contains("bed") && !after.Contains("bed")) return "Keep a reachable bed";
-        if ((before.Contains("larder") || before.Contains("cupboard")) && !after.Contains("larder") && !after.Contains("cupboard"))
-            return "Keep a reachable fridge or food cupboard";
-        if (before.Contains("toilet") && !after.Contains("toilet")) return "Keep a reachable toilet";
+        entry ??= home == null ? null : BuildLife.ShellFor(world, home.Id, home.HomeChunkId);
+        var original = entry == null ? null : Reach.Every(entry);
+        var proposed = Reach.Every(model);
+        if (home != null)
+        {
+            var before = ReachableFixtures(entry!, original);
+            var after = ReachableFixtures(model, proposed);
+            if (Find(model.AdoptedStructureId) != null)
+            {
+                if (Missing(model) is { } missing) return missing;
+            }
+            else
+            {
+                if (proposed == null) return "Keep a room and an outside door";
+                var gap = model.AdoptedWindows != true && Layout.StructureById(model.ResidencePlaceId) is { DoorX: double x } structure &&
+                    proposed[0].ReachedAt(x, structure.MinZ >= 0 ? structure.MinZ : structure.MaxZ);
+                if (!gap && !Check(model).Door) return "Keep a clear outside door";
+                if (before.Contains("bed") && !after.Contains("bed")) return "Keep a reachable bed";
+                if ((before.Contains("larder") || before.Contains("cupboard")) && !after.Contains("larder") && !after.Contains("cupboard"))
+                    return "Keep a reachable fridge or food cupboard";
+                if (before.Contains("toilet") && !after.Contains("toilet")) return "Keep a reachable toilet";
+            }
+            if (before.Contains("cot") && !after.Contains("cot") && Family.InfantsAt(world, home.Id).Any())
+                return "Keep a reachable cot";
+        }
+        // Build pauses the whole lane. Check everyone at their actual position, even
+        // visitors and sleeping children. Painting must not inherit an older obstruction.
+        foreach (var person in world.Agents)
+            if (!CanLeave(person, model, proposed) && (entry != null ? CanLeave(person, entry, original) : person.Story == 0))
+                return $"Give {person.Name} a way out";
         return null;
     }
 }

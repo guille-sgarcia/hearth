@@ -59,4 +59,26 @@ public class HomeAccessTests : IDisposable
         Assert.Contains("Soren", reason);
         Assert.Contains("way out", reason);
     }
+
+    [Fact]
+    public void MovingAWallMustLeaveAnExitForASleepingYoungVisitor()
+    {
+        var w = Worlds.CreateLane(7005);
+        Assert.True(HomeHousing.SwitchHousehold(w, "cedar").Ok);
+        var entry = Check(BuildLife.OpenHome(w));
+        var soren = w.Agents.Single(a => a.Id == "soren");
+        (soren.X, soren.Z) = (0, 0);
+        var guest = w.Agents.First(a => a.HouseholdId != "cedar");
+        (guest.X, guest.Z, guest.AgeYears) = (-26.25, 8.75, 3);
+        Channels.Place(Channels.EnsureChannels(guest), new Hearth.Core.Sim.Action
+            { Type = "use", Verb = "sleep", Clip = "sleep", Stage = "hold", Remaining = 90 });
+        var room = Check(V.TryAddRoom(entry, "box", new(-27.25, 7.75), new(-25.25, 9.75)));
+        var open = Check(Revise.TryMoveWallEnd(room, "box-west", "b", new(-27.25, 9)));
+        Assert.Null(HomePlots.ExitRefusal(w, open, entry));
+        var closed = Check(Revise.TryMoveWallEnd(open, "box-west", "b", new(-27.25, 7.75)));
+        Assert.Contains(guest.Name, HomePlots.ExitRefusal(w, closed, open));
+        var door = Check(V.TryAddOpening(closed, new Opening
+            { Id = "exit", WallId = "box-west", Along = .4, Kind = "door", Width = 1.2, Height = 2.05 }));
+        Assert.Null(HomePlots.ExitRefusal(w, door, open));
+    }
 }
