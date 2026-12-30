@@ -22,6 +22,8 @@ for run in "$@"; do
   stem="$dir/$quality-$index"
   tower-load > "$stem.load"
   date +%s >> "$stem.load"
+  python3 -B "$D/load.py" "$$" > "$stem.cpu" &
+  monitor=$!
   flags=()
   args=("--bench=$stem.json" "--picture=$quality")
   case "$index" in
@@ -36,6 +38,8 @@ for run in "$@"; do
     play-*) for i in {1..100}; do cat "$D/play-pattern.txt"; done > "$dir/play.txt"; export HEARTH_TRACE="$stem.csv"; args=(--new --hour=11 "--picture=$quality" "--script=$dir/play.txt");;
   esac
   timeout -k 3 285 "$dir/Hearth.x86_64" --audio-driver Dummy --resolution 1920x1080 "${flags[@]}" -- "${args[@]}" > "$stem.log" 2>&1
+  kill "$monitor" 2>/dev/null || true
+  wait "$monitor" 2>/dev/null || true
   date +%s >> "$stem.load"
   tower-load >> "$stem.load"
   unset HEARTH_TRACE SPEED_PRESETS
