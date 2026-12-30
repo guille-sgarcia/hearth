@@ -47,7 +47,7 @@ public sealed partial class MenuLayer
         if (saves.Count > 0) choices.AddChild(Choice("Load game", "folder-open", "", () => Toggle("load"), "load"));
         choices.AddChild(Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings"));
         choices.AddChild(LinenSheet.Divider());
-        choices.AddChild(Choice("Quit", "sign-out", "", () => Do("", () => host.Leave(true, false)), plum: true));
+        choices.AddChild(Choice("Quit", "sign-out", "", () => Do("", () => host.Leave(true, false))));
         // Preload households while the title is visible so New Game never opens on an empty sheet.
         if (homes == null) LookUp();
     }
@@ -63,7 +63,7 @@ public sealed partial class MenuLayer
         choices.AddChild(Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings"));
         choices.AddChild(LinenSheet.Divider());
         choices.AddChild(Choice("Title screen", "door-open", "", () => Leave(false)));
-        choices.AddChild(Choice("Quit", "sign-out", "", () => Leave(true), plum: true));
+        choices.AddChild(Choice("Quit", "sign-out", "", () => Leave(true)));
     }
 
     void Leave(bool quit)
@@ -123,6 +123,7 @@ public sealed partial class MenuLayer
         homeId = picked.Id;
         var person = picked.People.FirstOrDefault((one) => one.Id == personId) ?? picked.People[0];
         personId = person.Id;
+        host.FocusHome(picked.Id, person.Id);
 
         body.AddChild(Kit.Words("Who will you play?", 21, 720, Kit.Ink));
         foreach (var home in homes!)
@@ -184,8 +185,8 @@ public sealed partial class MenuLayer
     ClothCard PersonCard(StartHome home, StartPerson person, bool chosen)
     {
         var face = Kit.Row(10);
-        // Use the game's rendered portrait hoops instead of unrelated drawn busts.
-        var hoop = new Hoop(52).Of(person.Id, person.Name, "").Plain();
+        // Use the game's rendered portrait hoops, with the person's own wool letter until rendered.
+        var hoop = new Hoop(52).Of(person.Id, person.Name, person.Wool).Plain();
         face.AddChild(hoop);
         var words = Kit.Column(2);
         words.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
@@ -204,6 +205,7 @@ public sealed partial class MenuLayer
     void Pick(StartHome home, StartPerson person)
     {
         (homeId, personId) = (home.Id, person.Id);
+        host.FocusHome(home.Id, person.Id);
         var at = scroll.ScrollVertical;
         DrawHomes();
         Callable.From(() =>

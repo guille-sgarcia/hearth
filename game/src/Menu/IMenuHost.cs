@@ -19,6 +19,8 @@ public interface IMenuHost
     Task<List<StartHome>> Homes();
     /// <summary>Begin a new game; <paramref name="makeOver"/> opens the creator on the household first.</summary>
     Task<string?> Begin(string householdId, string agentId, bool makeOver);
+    /// <summary>Stage the title camera on this household and its residents when picked in New Game.</summary>
+    void FocusHome(string householdId, string? agentId = null) { }
     /// <summary>Back to the day.</summary>
     void Resume();
     /// <summary>Write an autosave and go to the title screen, or shut the game.</summary>

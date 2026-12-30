@@ -44,8 +44,8 @@ public sealed partial class FloraView : Node3D
         }
     }
 
-    /// <summary>A climber on one wall of the lane: the wall, where along it the root is (0 to 1), how far it reaches, and what it is.</summary>
-    sealed record Climber(MeshInstance3D Wall, bool AlongX, float Start, float Length, float Top, float Face, float Out, List<Patch> Openings, float Root, float Reach, int Kind, long Seed);
+    /// <summary>A climber on one wall of the lane: the wall, its resting transform before cutaway, where along it the root is (0 to 1), how far it reaches, and what it is.</summary>
+    sealed record Climber(MeshInstance3D Wall, Transform3D Rest, bool AlongX, float Start, float Length, float Top, float Face, float Out, List<Patch> Openings, float Root, float Reach, int Kind, long Seed);
 
     static readonly (string House, string Face, int Segment, float Root, float Reach, bool Rose)[] Walls =
     {
@@ -217,7 +217,7 @@ public sealed partial class FloraView : Node3D
                 if (Mathf.Abs((alongX ? g.GetCenter().Z : g.GetCenter().X) - line) > 0.4f) continue;
                 openings.AddRange(Panes(glass, alongX, start));
             }
-            yield return new Climber(wall, alongX, start, length, box.End.Y - 0.08f, line, out_, openings, root, reach, rose ? TreeMaker.RoseKind : TreeMaker.IvyKind, seed);
+            yield return new Climber(wall, wall.GlobalTransform, alongX, start, length, box.End.Y - 0.08f, line, out_, openings, root, reach, rose ? TreeMaker.RoseKind : TreeMaker.IvyKind, seed);
         }
     }
 
@@ -276,10 +276,10 @@ public sealed partial class FloraView : Node3D
             {
                 if (!IsInstanceValid(spec.Wall)) return;
                 // On the wall itself, so it comes down with it and goes when the wall does.
+                // Use the wall's resting transform captured before cutaway, never its current squashed scale.
                 var node = new MeshInstance3D { Name = "Climber", Mesh = FoliageMesh.Join((mesh, palette.Leaf)), GIMode = GeometryInstance3D.GIModeEnum.Dynamic, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 45 };
-                var rest = spec.Wall.GlobalTransform;
                 spec.Wall.AddChild(node);
-                node.Transform = rest.AffineInverse();
+                node.Transform = spec.Rest.AffineInverse();
             });
         }
         _planting.Enqueue(() => LayBeds(plan, palette));

@@ -283,10 +283,12 @@ public partial class Main : Node3D
         _street = new TownLife(_session, _view, _state) { Passers = passers, MaxPassers = maxPassers, ForceCover = snowCover };
         AddChild(_street);
 
+        var playWalls = _state.Walls;
         _menus = new GameMenus(new GameMenus.Hooks
         {
             Session = _session, Hud = _hud, Build = _build, Input = _input, Camera = _camera, Look = LookAt, Picture = ApplyPicture, Seed = seed,
             AutosaveSeconds = autosave ?? (_script != null || _shot != null || bench != null ? 0 : null),
+            LeftTitle = () => _state.Walls = playWalls,
         });
         AddChild(_menus);
 
@@ -308,11 +310,20 @@ public partial class Main : Node3D
         // A still's --picture is for that still: it does not change the player's saved choice.
         if (pictureChanged && _shot == null) picture.Save();
 
+        if (title)
+        {
+            _menus.Title();
+            _menus.TickTitle(0, _state);
+            _air.Hour = _state.Hour;
+            _air.Weather = _state.Weather;
+            _air.Settle();
+            _view.Settle();
+            focus = _camera.Focus;
+        }
         _people.Sync(Drawn, _session.ControlledId, focus, _state);
         // A still holds the day until its figures are cut (see _Process).
         if (_shot != null || _script != null) _session.Sim.Pace = 0;
         _session.Start();
-        if (title) _menus.Title();
         if (memEvery > 0 || _census) CallDeferred(nameof(PrintCensus));
         GD.Print($"Sim: {_session.Snapshot.Agents.Count} agents, day {_session.Snapshot.Day}, {_session.Snapshot.Minute / 60:0.00} h, playing {_session.Controlled?.Name ?? "nobody"}");
     }
@@ -490,18 +501,28 @@ public partial class Main : Node3D
         _session.Refresh(delta, eye.X, eye.Z);
         ReadSim();
         _bench?.Direct(_state);
-        if (Watched() is { } watched) _lookAt = watched;
-        // (Someone on the doorstep: the door leaf must not press the camera into their knees.)
-        _camera.Nearest = _follow ? OrbitCamera.MinPull : 4.2f;
-        var near = _lookAt ?? _state.Player ?? Vector3.Zero;
+        if (_menus.OnTitle)
+        {
+            _menus.TickTitle((float)delta, _state);
+        }
+        else
+        {
+            if (Watched() is { } watched) _lookAt = watched;
+            // (Someone on the doorstep: the door leaf must not press the camera into their knees.)
+            _camera.Nearest = _follow ? OrbitCamera.MinPull : 4.2f;
+        }
+        var near = _menus.OnTitle ? _camera.Focus : (_lookAt ?? _state.Player ?? Vector3.Zero);
         _people.Sync(Drawn, _session.ControlledId, near, _state);
         _little.Sync(_session.Snapshot, near);
         Listen(delta);
-        FrameTalk();
-        WatchLook();
-        if (_lookAt is { } look) _state.Player = look;
-        else if (_session.ControlledId is { } id)
-            _state.Player = _people.DrawnAt(id) ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : null);
+        if (!_menus.OnTitle)
+        {
+            FrameTalk();
+            WatchLook();
+            if (_lookAt is { } look) _state.Player = look;
+            else if (_session.ControlledId is { } id)
+                _state.Player = _people.DrawnAt(id) ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : null);
+        }
 
         // --script: a scripted player takes over once everyone is drawn (PlayScript).
         if (_script is { } script && _people.BuildQueue == 0 && _people.Built >= _people.Agents)

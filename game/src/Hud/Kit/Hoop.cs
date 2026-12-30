@@ -68,7 +68,10 @@ public sealed partial class Hoop : KitButton
     /// <summary>Whose picture it is.</summary>
     public Hoop Of(string id, string name, string? wool)
     {
-        letter.Set(name.Length > 0 ? name[..1].ToUpperInvariant() : "?", Kit.Wool(wool));
+        var colour = string.IsNullOrWhiteSpace(wool) ? Kit.Soft : Kit.Wool(wool);
+        // Keep pale wools crisp and legible on the pale linen hoop ground until the portrait arrives.
+        if (colour.SrgbToLinear().Luminance > 0.34f) colour = colour.Lerp(Kit.Ink, 0.42f);
+        letter.Set(name.Length > 0 ? name[..1].ToUpperInvariant() : "?", colour);
         if (this.id != id)
         {
             this.id = id;

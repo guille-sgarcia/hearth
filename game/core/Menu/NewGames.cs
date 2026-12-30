@@ -7,7 +7,7 @@ namespace Hearth.Core.Menu;
 
 /// <summary>Someone who can be played first.</summary>
 /// <param name="Line">"29 · works at the Harbor".</param>
-public sealed record StartPerson(string Id, string Name, string Line, Appearance Look, bool Grown);
+public sealed record StartPerson(string Id, string Name, string Line, Appearance Look, bool Grown, string Wool = "");
 
 /// <summary>A household to begin with: who lives there and what they have.</summary>
 public sealed record StartHome(string Id, string Name, string Tenure, double Marks, List<StartPerson> People);
@@ -21,7 +21,7 @@ public static class NewGames
             var people = home.MemberIds.Select((id) => world.Agents.FirstOrDefault((agent) => agent.Id == id)).Where((agent) => agent != null).Select((agent) => agent!).ToList();
             var purse = world.Economy?.Households.FirstOrDefault((one) => one.Id == home.Id);
             return new StartHome(home.Id, home.Name, home.Tenure == "own" ? "Their own home" : "Rented", Math.Floor(purse?.Marks ?? people.Sum((agent) => agent.Money)),
-                people.OrderBy((agent) => Grown.Is(agent) ? 0 : 1).Select((agent) => new StartPerson(agent.Id, agent.Name, Line(agent), agent.Appearance, Grown.Is(agent))).ToList());
+                people.OrderBy((agent) => Grown.Is(agent) ? 0 : 1).Select((agent) => new StartPerson(agent.Id, agent.Name, Line(agent), agent.Appearance, Grown.Is(agent), Hearth.Core.Sim.Look.Wools.For(world, agent).Name)).ToList());
         })
         .Where((home) => home.People.Count > 0)
         .ToList();

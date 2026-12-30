@@ -145,7 +145,7 @@ public sealed partial class MenuLayer : CanvasLayer
         fill();
         Relayout();
         root.Visible = true;
-        shade.Dim(title ? 0.14f : 0.42f);
+        shade.Dim(title ? 0f : 0.42f);
         SnapHide(column);
         Kit.Show(column, true, new Vector2(-18, 0));
         FocusFirst(choices);
@@ -181,7 +181,7 @@ public sealed partial class MenuLayer : CanvasLayer
         }
         tabs.Visible = tabs.GetChildCount() > 0;
         MarkPageButtons();
-        shade.Dim(0.42f);
+        shade.Dim(title && page == "new" ? 0.06f : title ? 0.24f : 0.42f);
         Relayout();
         scroll.ScrollVertical = 0;
         SnapHide(sheet);
@@ -221,8 +221,9 @@ public sealed partial class MenuLayer : CanvasLayer
         page = "";
         capturing = null;
         Kit.Show(sheet, false, new Vector2(18, 0));
-        shade.Dim(title ? 0.14f : 0.42f);
+        shade.Dim(title ? 0f : 0.42f);
         MarkPageButtons();
+        if (title && was == "new") host.FocusHome("", null);
         if (Nav.On) (choices.GetChildren().OfType<Control>().FirstOrDefault((c) => c.HasMeta("page") && c.GetMeta("page").AsString() == was) ?? HudParts.FirstFocus(choices))?.GrabFocus();
     }
 
@@ -412,7 +413,8 @@ public sealed partial class MenuLayer : CanvasLayer
         column.Position = new Vector2(Edge, (size.Y - column.Size.Y) / 2).Round();
 
         var x = Edge + wide + Gap;
-        var w = Mathf.Min(SheetWidth * (float)Math.Sqrt(Prefs.Now.TextSize), size.X - x - Edge);
+        var baseSheetW = page == "new" ? 640f : SheetWidth;
+        var w = Mathf.Min(baseSheetW * (float)Math.Sqrt(Prefs.Now.TextSize), size.X - x - Edge);
         var sheetH = Mathf.Min(tall, 860);
         sheet.Size = new Vector2(w, sheetH);
         sheet.Position = new Vector2(x, (size.Y - sheet.Size.Y) / 2).Round();
