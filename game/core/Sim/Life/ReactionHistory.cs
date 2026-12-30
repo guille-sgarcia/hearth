@@ -253,7 +253,7 @@ public static class ReactionHistory
             return new(id, holder, m?.Text, teller, teller != null && !world.Agents.Any(a => a.Id == teller),
                 from, index.Entries.GetValueOrDefault(id), live == null || (m?.Kind == "heard" && (teller == null || from == null)))
             {
-                HolderName = Life.NameOf(world, holder),
+                HolderName = Life.Find(world, holder) is { } resident ? SocialStories.StoryName(world, resident) : Life.NameOf(world, holder),
                 Sign = m?.Slant > 0 ? "+" : m?.Slant < 0 ? "−" : "",
                 Weight = m?.Weight ?? 0, Day = m?.Day, Minute = m?.Minute, Place = m?.Place
             };

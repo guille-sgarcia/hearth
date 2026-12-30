@@ -66,14 +66,17 @@ public static partial class SocialStories
         if (story.Roles != Roles.ActorFirst) return null;
         // Both parties record [teller, listener, owner]. A bystander
         // adds their own id first and keeps the actor and victim last.
-        if (ids.Count == 3 && m.Kind == "betrayed_secret") return (ids[0], ids[2]);
+        if (ids.Count == 3 && m.Kind == "betrayed_secret")
+            return Unattributed(m) ? null : (ids[0], ids[2]);
         return (ids[^2], ids[^1]);
     }
 
     internal static bool OwnAct(Memory m) => Parties(m) is { } pair && pair.Actor != m.About;
 
     internal static bool Unattributed(Memory m) =>
-        m.Kind != null && ActorFirst(m.Kind) && m.Participants is not { Count: >= 2 };
+        m.Kind != null && ActorFirst(m.Kind) && (m.Participants is not { Count: >= 2 } ||
+            m.Kind == "betrayed_secret" && m.Participants is { Count: 3 } ids &&
+            m.About == ids[1] && m.StoryId == null);
 
     internal static bool Settles(Memory m) => m.Kind != null && m.Repaired != true && !Unattributed(m) &&
         (!Stories.TryGetValue(m.Kind, out var story) || story.Roles != Roles.Outcome) && !OwnAct(m) &&

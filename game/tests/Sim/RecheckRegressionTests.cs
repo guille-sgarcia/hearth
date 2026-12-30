@@ -260,7 +260,7 @@ public class RecheckRegressionTests
         var oldPromiseVic = new Memory { Id = "old7", Day = 1, Minute = 540, Kind = "broken_promise", Text = "Jonah never came by like they said", About = a.Id, Slant = -0.6, Weight = 55, Participants = null };
         b.Memory.AddRange(new[] { oldInsultVic, oldBetrayVic, oldPromiseVic });
 
-        var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "fixed"));
+        var loaded = LegacyStoryTests.LoadUnversioned(w);
         var la = P(loaded, "jonah"); var lb = P(loaded, "tess"); var lc = P(loaded, "nia");
         Assert.DoesNotContain(la.Memory.Where(m => m.Id!.StartsWith("old")), Life.Settles);
         Assert.Contains(la.Memory, m => m.Kind == "admitted_lie");
@@ -312,7 +312,7 @@ public class RecheckRegressionTests
             About = actor.Id, Slant = -0.8, Weight = 65, Text = "An old confidence" });
         victim.Memory.Add(new Memory { Id = "copy", Day = w.Clock.Day, Kind = "insult",
             About = actor.Id, Slant = -0.7, Weight = 60, Text = "An insult" });
-        var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w));
+        var loaded = LegacyStoryTests.LoadUnversioned(w);
         var tess = P(loaded, "tess");
         Assert.Equal(("jonah", "tess"), SocialStories.Parties(tess.Memory.Single(m => m.Id == "copy"))!.Value);
         var unknown = tess.Memory.Single(m => m.Id == "unknown");

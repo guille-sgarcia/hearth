@@ -490,7 +490,7 @@ public static class Reactions
     /// <summary>A reaction memory as someone else passes it on, or null for the kinds the life layer words itself.</summary>
     public static string? Retell(World world, Agent teller, Memory memory)
     {
-        var t = Life.First(teller);
+        var t = SocialStories.StoryName(world, teller);
         if (memory.Kind == "insult" && memory.Participants is { Count: 2 } people && people[0] == teller.Id)
             return $"{t} admitted insulting {Life.NameOf(world, people[1])}.";
         if (memory.Kind == "kept_secret" && memory.Participants is { Count: 2 } kept && kept[0] == teller.Id)

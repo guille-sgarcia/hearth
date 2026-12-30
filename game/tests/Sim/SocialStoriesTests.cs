@@ -403,9 +403,9 @@ public class SocialStoriesTests
     [InlineData("insult", "a bore")]
     [InlineData("insult", "talking over everyone")]
     [InlineData("insult", "conceited")]
-    [InlineData("missed_meeting", "left Mira waiting")]
+    [InlineData("missed_meeting", "left Mira East waiting")]
     [InlineData("betrayed_secret", "told Mira")]
-    [InlineData("caught_lie", "caught Mira lying")]
+    [InlineData("caught_lie", "caught Mira West lying")]
     public void SameFirstNameDoesNotReverseOrCrashAStory(string kind, string words)
     {
         var (w, a, b, c, _) = Scene();
@@ -469,7 +469,7 @@ public class SocialStoriesTests
         b.Name = second;
         c.Memory.Add(new Memory { Id = "legacy", Kind = "betrayed_secret", About = d.Id,
             Participants = new() { c.Id, d.Id, b.Id }, Day = 1, Text = $"Saw: A told B a secret belonging to {owner}" });
-        var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "fixed"));
+        var loaded = LegacyStoryTests.LoadUnversioned(w);
         Memory Story(World world) => world.Agents.Single(x => x.Id == c.Id).Memory.Single(m => m.Id == "legacy");
         Assert.Equal(known ? a.Id : null, SocialStories.Parties(Story(loaded))?.Hurt);
         var saved = SaveFormat.SaveWorld(loaded, "fixed");
@@ -485,7 +485,47 @@ public class SocialStoriesTests
         c.Name = "Mira East";
         b.Name = "Tess Lake";
         b.Memory.Add(new Memory { Id = "legacy", Kind = "insult", About = a.Id, Day = 1, Text = "Mira called Tess a bore" });
-        var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w));
+        var loaded = LegacyStoryTests.LoadUnversioned(w);
         Assert.Null(SocialStories.Parties(loaded.Agents.Single(x => x.Id == b.Id).Memory.Single(m => m.Id == "legacy")));
+    }
+
+    [Theory]
+    [InlineData("Ann East")]
+    [InlineData("Ann West")]
+    public void SameDayNamesakeLeaksStaySeparateAcrossSave(string secondName)
+    {
+        var (initial, a, b, c, d) = Scene();
+        // Normalize unrelated creator defaults before staging the new events.
+        var w = SaveFormat.LoadWorld(SaveFormat.SaveWorld(initial, "fixed"));
+        Agent Loaded(Agent person) => w.Agents.Single(x => x.Id == person.Id);
+        var (actor, first, second, viewer) = (Loaded(a), Loaded(b), Loaded(c), Loaded(d));
+        first.Name = "Ann West";
+        second.Name = secondName;
+        Ask(w, first, actor, "tell_secret");
+        Ask(w, second, actor, "tell_secret");
+        second.X = 60;
+        viewer.X = 11;
+        Ask(w, actor, first, "betray_secret:" + second.Id);
+        SocialStories.Witness(w, viewer, actor, first, "betrayed_secret");
+        (first.X, second.X) = (60, 10);
+        w.Clock.Minute += 10;
+        Ask(w, actor, second, "betray_secret:" + first.Id);
+        SocialStories.Witness(w, viewer, actor, second, "betrayed_secret");
+        var witnessed = viewer.Memory.Where(m => m.Kind == "betrayed_secret").ToArray();
+        Assert.Equal(2, witnessed.Length);
+        Assert.NotEqual(witnessed[0].StoryId, witnessed[1].StoryId);
+        if (secondName != first.Name) Assert.Contains("Ann West", witnessed[0].Text);
+        first.X = 10;
+        foreach (var (from, to) in new[] { (first, second), (second, first) })
+        {
+            var fact = from.Memory.Single(m => m.Kind == "betrayed_secret" && m.Participants?.Count == 3);
+            Chatter.Apply(w, from, to, new("gossip", "Gossip", 1, actor.Id, fact.Id), "lands", true);
+            Assert.Single(to.Memory, m => m.Kind == "betrayed_secret" && m.From == fact.Id);
+        }
+        var saved = SaveFormat.SaveWorld(w, "fixed");
+        var loaded = SaveFormat.LoadWorld(saved);
+        Assert.Equal(saved, SaveFormat.SaveWorld(loaded, "fixed"));
+        Assert.DoesNotContain(SocialOffers.SocialMenuOf(loaded, loaded.Agents.Single(p => p.Id == actor.Id),
+            loaded.Agents.Single(p => p.Id == viewer.Id)).Offers, o => o.Id.StartsWith("betray_secret:"));
     }
 }

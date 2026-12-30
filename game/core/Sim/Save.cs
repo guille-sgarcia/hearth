@@ -90,6 +90,7 @@ public static class SaveFormat
             writer.WriteStartObject();
             Write(writer, "schemaVersion", typeScriptOnly ? 2 : SimSchema.SCHEMA_VERSION);
             writer.WriteString("savedAt", savedAt);
+            if (!typeScriptOnly) writer.WriteNumber("storyRoles", 1);
             writer.WritePropertyName("world");
             WriteWorld(writer, world, typeScriptOnly);
             writer.WriteEndObject();
@@ -203,16 +204,17 @@ public static class SaveFormat
                 UPGRADES[version](world);
                 version += 1;
             }
-            return Repair(world);
+            return Repair(world, !root.TryGetProperty("storyRoles", out var roles) ||
+                roles.ValueKind != JsonValueKind.Number || !roles.TryGetInt32(out var step) || step < 1);
         }
     }
 
     static double Clamp(double value) => !double.IsFinite(value) ? 0 : Math.Max(0, Math.Min(100, value));
 
-    static World Repair(World world)
+    static World Repair(World world, bool legacyRoles)
     {
         foreach (var agent in world.Agents) RepairAgent(agent, world);
-        SocialStories.RestoreRoles(world);
+        if (legacyRoles) SocialStories.RestoreRoles(world);
         world.Objects = RefreshFurniture(world.Objects);
         world.SchemaVersion = SimSchema.SCHEMA_VERSION;
         world.Control = new Control();
@@ -504,14 +506,6 @@ public static class SaveFormat
             if (item.Weight is double weight) memory.Weight = Memories.ClampWeight(weight);
             if (item.Slant is double slant) memory.Slant = Memories.ClampSlant(slant);
             LifeSave.CleanMemory(item, memory);
-            // In older saves both parties received caught_lie. The first participant
-            // told the lie. Only the second participant should distrust someone.
-            if (memory.Kind == "caught_lie" && memory.Heard == null &&
-                memory.Participants is { Count: 2 } pair && pair[0] == agent.Id && pair[1] == memory.About)
-            {
-                memory.Kind = "admitted_lie";
-                memory.About = null;
-            }
             next.Add(memory);
         }
         agent.Memory = next;

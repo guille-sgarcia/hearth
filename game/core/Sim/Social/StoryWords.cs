@@ -104,8 +104,8 @@ public static partial class SocialStories
 
     static (string Said, string Memory) Insult(World w, Agent a, Agent b)
     {
-        var first = Life.First(a);
-        var other = Life.First(b);
+        var first = StoryName(w, a);
+        var other = StoryName(w, b);
         if (a.Memory.Any(m => m.About == b.Id && m.Kind == "broken_promise" && m.Repaired != true))
             return ("Your word isn't worth much.", $"{first} called {other} unreliable");
         if (Disposition.Has(a, "vain")) return ("Did you get dressed in the dark?", $"{first} mocked how {other} dressed");

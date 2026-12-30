@@ -23,60 +23,116 @@ public static partial class SocialStories
         };
     }
 
-    static Agent? UniqueResident(World world, Func<Agent, bool> matches)
-    {
-        var candidates = world.Agents.Where(matches).Take(2).ToArray();
-        return candidates.Length == 1 ? candidates[0] : null;
-    }
-
     internal static void RestoreRoles(World world)
     {
-        foreach (var holder in world.Agents)
-        foreach (var m in holder.Memory)
+        // Keep the original evidence independent of the order agents are loaded.
+        var names = world.Agents.Select(a => (a.Id, a.Name))
+            .Concat((world.Life?.Family?.People ?? new()).Select(p => (p.Id, p.Name))).Distinct().ToArray();
+        string? Unique(string name)
         {
-            if (m.Kind == "heard" && m.Told == "betrayed_secret" && m.From != null &&
-                holder.Memory.Any(other => other.Kind == "betrayed_secret" && other.From == m.From))
-                m.Repaired = true;
+            var ids = names.Where(p => name.Length > 0 && (p.Name == name || p.Name.Split(' ')[0] == name))
+                .Select(p => p.Id).Distinct().Take(2).ToArray();
+            return ids.Length == 1 ? ids[0] : null;
+        }
+        string? Owner(string text)
+        {
+            const string marker = " belonging to ";
+            var at = text.IndexOf(marker, StringComparison.Ordinal);
+            return at < 0 ? null : Unique(text[(at + marker.Length)..]);
+        }
+        var accounts = world.Agents.SelectMany(a => a.Memory.Where(m => m.Kind != null && ActorFirst(m.Kind))
+            .Select(m => (Holder: a.Id, Fact: m, Ids: m.Participants?.ToArray()))).ToArray();
+        var listeners = accounts.Where(x => x.Fact.Kind == "betrayed_secret" && x.Ids is { Length: 3 } ids &&
+            x.Holder == ids[1] && x.Fact.About == ids[0]).ToArray();
+
+        foreach (var (holder, m, ids) in accounts)
+        {
             if (m.Kind == "missed_meeting" && m.Text.Contains(" missed their ", StringComparison.Ordinal))
             {
                 m.Kind = "mutual_miss";
                 m.Slant = -0.15;
+                continue;
             }
-            if (m.Kind == "betrayed_secret" && m.Participants is { Count: 2 } pair && pair[0] == holder.Id &&
-                world.Agents.Find(a => a.Id == pair[1])?.Memory.Find(x => x.Kind == m.Kind && x.Day == m.Day &&
-                    x.Text == m.Text && x.Participants is { Count: 3 } people && people[0] == holder.Id) is { } listenerCopy)
-                m.Participants = new(listenerCopy.Participants!);
-            if (m.Kind == "betrayed_secret" && m.Participants is { Count: 3 } ids && ids[0] == holder.Id &&
-                m.Text.StartsWith("Saw: ", StringComparison.Ordinal))
+            if (m.Kind == "betrayed_secret" && ids is { Length: 3 } && ids[0] == holder && ids[1] == m.About)
             {
-                const string marker = " belonging to ";
-                var index = m.Text.IndexOf(marker, StringComparison.Ordinal);
-                var name = index < 0 ? "" : m.Text[(index + marker.Length)..];
-                var owner = name.Length == 0 ? null : UniqueResident(world, a => Life.First(a) == name || a.Name == name);
-                m.Participants = owner == null ? null : new() { holder.Id, ids[2], ids[1], owner.Id };
+                // [W,A,L] on next, [A,L,O] on later unversioned saves.
+                var matches = listeners.Where(x => x.Fact.Day == m.Day && x.Fact.Minute == m.Minute);
+                var owners = matches.Where(x => x.Ids![0] == ids[1] && x.Holder == ids[2])
+                    .Select(x => x.Ids![2]).Distinct().ToArray();
+                // A lost listener can still be matched through the two accounts
+                // written by the actor at disclosure (listener and owner).
+                if (owners.Length == 0)
+                {
+                    var paired = accounts.Where(x => x.Holder == ids[1] && x.Fact.Kind == m.Kind &&
+                        x.Fact.Day == m.Day && x.Fact.Minute == m.Minute && x.Ids is { Length: 2 } pair &&
+                        pair[0] == ids[1] && x.Fact.About == pair[1]).Select(x => x.Ids![1]).Distinct().ToArray();
+                    if (paired.Contains(ids[2])) owners = paired.Where(id => id != ids[2]).ToArray();
+                }
+                var actorCopy = matches.Any(x => x.Ids!.SequenceEqual(ids));
+                if (actorCopy && owners.Length == 0) continue;
+                var owner = owners.Length == 1 ? owners[0] : owners.Length == 0 ? Owner(m.Text) : null;
+                if (actorCopy || owner == null || owner == ids[1] || owner == ids[2])
+                {
+                    m.Participants = null;
+                    continue;
+                }
+                m.Participants = new() { holder, ids[2], ids[1], owner };
+                continue;
             }
-            // A witness without a unique owner cannot be recovered as a direct victim.
-            if (m.Text.StartsWith("Saw: ", StringComparison.Ordinal)) continue;
-            if (!Unattributed(m) || world.Agents.Find(a => a.Id == m.About) is not { } otherPerson) continue;
-            var copy = otherPerson.Memory.Find(x => x.Kind == m.Kind && x.Day == m.Day && x.About == holder.Id &&
-                (x.Minute == m.Minute || x.Text == m.Text) && x.Participants is { Count: 2 });
-            var actor = copy?.Participants?[0];
-            // CleanMemory already converted the liar’s old copy to an admission.
-            if (m.Kind == "caught_lie" && otherPerson.Memory.Exists(x => x.Kind == "admitted_lie" &&
-                x.Day == m.Day && x.Participants is { Count: 2 } pairIds && pairIds[1] == holder.Id &&
-                (x.Minute == m.Minute || x.Text == m.Text))) actor = otherPerson.Id;
+            if (ids is { Length: >= 2 } || m.About is not { } other) continue;
+            var copies = accounts.Where(x => x.Holder == other && x.Fact.About == holder && x.Fact.Kind == m.Kind &&
+                x.Fact.Day == m.Day && (x.Fact.Minute == m.Minute || x.Fact.Text == m.Text) && x.Ids is { Length: 2 } pair &&
+                pair.Contains(holder) && pair.Contains(other)).Select(x => x.Ids![0]).Distinct().ToArray();
+            if (copies.Length > 1) continue;
+            var actor = copies.SingleOrDefault();
             if (actor == null)
             {
-                var named = UniqueResident(world, a => NamedActor(m.Kind!, m.Text, a));
-                if (named == null || named != holder && named != otherPerson) continue;
-                actor = named.Id;
+                var named = world.Agents.Where(a => NamedActor(m.Kind!, m.Text, a) && Unique(Life.First(a)) == a.Id).ToArray();
+                if (named.Length != 1) continue;
+                actor = named[0].Id;
             }
-            m.Participants = new() { actor, actor == holder.Id ? otherPerson.Id : holder.Id };
-            if (m.Kind == "caught_lie" && actor == holder.Id)
+            if (actor != holder && actor != other) continue;
+            var hurt = actor == holder ? other : holder;
+            if (m.Kind == "betrayed_secret")
             {
-                m.Kind = "admitted_lie";
-                m.About = null;
+                if (Owner(m.Text) != hurt) continue;
             }
+            else if (copies.Length == 0)
+            {
+                var target = world.Agents.Find(a => a.Id == hurt);
+                if (target == null || Unique(Life.First(target)) != hurt) continue;
+                var name = Life.First(target);
+                if (m.Kind == "caught_lie" ? !m.Text.StartsWith(name + " caught ", StringComparison.Ordinal)
+                    : !m.Text.Contains(" " + name + " ", StringComparison.Ordinal)) continue;
+            }
+            m.Participants = new() { actor, hurt };
         }
+        // The listener's ID for this event is shared by all reports of it.
+        // A report can have several subsequent tellers, each with a different ID.
+        foreach (var (holder, m, _) in accounts)
+        {
+            if (m.Kind != "betrayed_secret" || m.Participants is not { } people) continue;
+            var candidates = listeners.Where(x => x.Fact.Day == m.Day && x.Fact.Minute == m.Minute &&
+                (people.Count switch
+                {
+                    4 => x.Ids![0] == people[2] && x.Holder == people[1] && x.Ids[2] == people[3],
+                    3 => x.Ids!.SequenceEqual(people),
+                    2 => x.Ids![0] == people[0] && (x.Ids[2] == people[1] || x.Holder == people[1]),
+                    _ => false
+                })).Take(2).ToArray();
+            if (candidates.Length != 1) continue;
+            var listener = candidates[0];
+            m.StoryId = listener.Fact.Id;
+            if (people.Count == 2 && holder == people[0] && people[1] == listener.Holder)
+                m.Participants = new(listener.Ids!);
+        }
+        foreach (var (holder, m, _) in accounts)
+            if (m.Kind == "caught_lie" && m.Participants is { Count: 2 } pair && pair[0] == holder && pair[1] == m.About)
+                (m.Kind, m.About) = ("admitted_lie", null);
+        foreach (var holder in world.Agents)
+        foreach (var m in holder.Memory)
+            if (m.Kind == "heard" && m.Told == "betrayed_secret" && m.From != null &&
+                holder.Memory.Any(other => other.Kind == "betrayed_secret" && other.From == m.From))
+                m.Repaired = true;
     }
 }
