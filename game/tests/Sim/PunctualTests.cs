@@ -1,5 +1,6 @@
 using System.Linq;
 using Hearth.Core.Sim;
+using Hearth.Core.Js;
 using Hearth.Hud;
 using Xunit;
 
@@ -41,6 +42,25 @@ public class PunctualTests
         Actions.ProgressAction(w, a, .05, 1);
         Assert.True(a.Action?.Banked > 0);
         Assert.Null(a.Commute);
+    }
+
+    [Fact]
+    public void AWaitSavedBeforeOpeningResumesAtTheSameJob()
+    {
+        var (w, a, job) = Morning();
+        (a.X, a.Z) = (job.Site.UseX, job.Site.UseZ);
+        a.Life!.SelfDirected = true;
+        Actions.BeginIntent(w, a, Decisions.ChooseIntent(w, a));
+
+        var back = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "morning"));
+        var worker = back.Agents.Single(other => other.Id == a.Id);
+        Assert.Equal("linger", worker.Action?.Type);
+        Assert.Equal(job.Site.Id, worker.Action?.WorkplaceId);
+        back.Clock.Minute = job.Start;
+        Actions.ProgressAction(back, worker, .05, .45);
+        Assert.Equal("shift", worker.Action?.Type);
+        Assert.Equal(job.Site.Id, worker.Action?.WorkplaceId);
+        Assert.Null(worker.Commute);
     }
 
     [Fact]

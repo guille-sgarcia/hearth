@@ -49,6 +49,7 @@ trips = defaultdict(Counter)
 hours = defaultdict(lambda: defaultdict(list))
 pairs = defaultdict(Counter)
 wait = defaultdict(Counter)
+late = defaultdict(Counter)
 targets = defaultdict(Counter)
 
 
@@ -62,7 +63,7 @@ def walks(records, role, groups):
         # A shortfall can be a changed mind, moving partner, reroute or failure.
         short = r["left"] > 2 and r["after"] not in ("end", "use", "talk", "shift", "ride", "linger")
         # Count only the returning leg, never both legs of an out-and-back.
-        reverse = (prior is not None and prior["meters"] >= 15 and r["meters"] >= 15
+        reverse = (k != "bus" and prior is not None and prior["meters"] >= 15 and r["meters"] >= 15
                    and r["start"] - prior["end"] <= 60
                    and math.hypot(r["ex"] - prior["x"], r["ez"] - prior["z"]) <= 5)
         if reverse:
@@ -100,6 +101,12 @@ def shift(h, records, groups):
         if r["target"] != h["job"] or r["action"] not in ("go", "ride"):
             break
         departure = r["start"]
+    # Context for a late start, never proof of causality. Identify the
+    # last activity before the journey rather than the final leg of a ride.
+    if begun - opening > 15:
+        before = next((r for r in reversed(morning) if r["end"] <= departure
+                       and r["action"] != "idle"), None)
+        late[h["role"]][kind(before) if before else "no prior activity"] += 1
     wake = next((r["end"] for r in reversed(morning) if r["verb"] == "sleep"
                  and r["end"] <= departure and r["end"] - r["start"] >= 90), None)
     for g in groups:
@@ -143,7 +150,7 @@ def report(folder, unseen):
 
     if not checks:
         return
-    print("cohort", "unseen" if unseen else "known", "lives", len(checks), "zeros",
+    print("cohort", "additional" if unseen else "known", "lives", len(checks), "zeros",
           sum(min(row[:3]) <= 0 for row in checks))
     print("min hunger energy hygiene (medians), mean shift days net uses wages conversations visits dates outdoor morning meals/day packed/day")
     print(*(round((median(c) if i < 3 else sum(c)/len(c)), 3) for i, c in enumerate(zip(*checks))))
@@ -169,6 +176,7 @@ def report(folder, unseen):
               sum(t <= 6 for t in m["start"]), sum(t <= 15 for t in m["start"]), median(m["plan"]), len(m["wake"]),
               *(round(median(m[k]), 1) if m[k] else "-" for k in ("wake", "before", "leave", "journey", "start")))
     for role in sorted(targets):
+        print(role, "before a trip starting work over 15 min late", late[role].most_common())
         for label, counts, divisor in (("morning min/shift", wait[role], len(hours[role]["wake"])),
                                         ("returns min/day", pairs[role], days[role]),
                                         ("targets min/day", targets[role], days[role])):
@@ -177,6 +185,6 @@ def report(folder, unseen):
 
 if __name__ == "__main__":
     report(Path(sys.argv[1]), False)
-    for data in (days, minutes, trips, hours, pairs, wait, targets):
+    for data in (days, minutes, trips, hours, pairs, wait, late, targets):
         data.clear()
     report(Path(sys.argv[1]), True)
