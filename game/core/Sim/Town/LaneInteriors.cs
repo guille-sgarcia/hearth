@@ -180,11 +180,11 @@ internal sealed class LaneInteriors
         Put("rug-round", 3.32, 7.59);
         Put("coffee-table", 3.31, 7.45);
         Put("armchair", 1.28, 7.3, Right);
-        Put("room-study-writing-desk", 7.73, 1.13);
-        Put("room-bedroom-desk-chair", 7.73, 1.85, Up);
+        Put("room-study-writing-desk", 11.3, 6.65, Left);
+        Put("room-bedroom-desk-chair", 10.58, 6.65, Right);
         Put("room-bedroom-bedside-lamp", 3.08, 1.06);
-        Put("room-study-globe", 7.24, 1.1);
-        Put("books-stack", 8.12, 1.15);
+        Put("room-study-globe", 11.3, 6.16);
+        Put("books-stack", 11.3, 7.04);
         Put("guitar", 5.17, 9.22);
         Put("floor-lamp", 1.86, 9.11);
     }
