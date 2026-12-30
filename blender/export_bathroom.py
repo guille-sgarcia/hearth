@@ -6,8 +6,8 @@ The origin sits on the floor, and every vertex stays at or above it.
 
 import os
 
-import bmesh
 import bpy
+import bmesh
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 OUT = os.path.join(ROOT, "src", "building", "assets")
