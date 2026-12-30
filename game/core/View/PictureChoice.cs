@@ -11,7 +11,7 @@ public static class PictureChoice
 {
     public const int Low = 0, Medium = 1, High = 2;
     /// <summary>The fine picture costs about this many times the middle one (docs/speed.md), and more where the street is busiest than where it was timed.</summary>
-    public const double HighOverMedium = 2.2, Worst = 1.25;
+    public const double HighOverMedium = 2.4, Worst = 1.25;
     /// <summary>The frames looked at, and those let by before them.</summary>
     public const int Frames = 45, Skip = 15;
 

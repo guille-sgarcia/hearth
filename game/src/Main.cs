@@ -743,6 +743,7 @@ public partial class Main : Node3D
         _session?.Dispose();
         WayOut.Begin();
         WayOut.Settle(() => PeopleView.Idle);
+        PeopleView.DropWaiting();
         WayOut.HandBack();
         Faults.End();
     }

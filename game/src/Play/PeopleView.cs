@@ -145,6 +145,7 @@ public partial class PeopleView : Node3D
         if (!_threaded) return;
         _builder = new Thread(BuildLoop) { IsBackground = true, Name = "Hearth figures", Priority = ThreadPriority.BelowNormal };
         Builders.Add(_builder);
+        Views.Add(this);
         _builder.Start();
     }
 
@@ -153,8 +154,17 @@ public partial class PeopleView : Node3D
         _closing = true;
         _jobs.CompleteAdding();
     }
-    /// <summary>The figure builders of every view there has been. (Two or three in a run.)</summary>
+    /// <summary>The figure builders of every view there has been (two or three in a run), and the views.</summary>
     static readonly List<Thread> Builders = new();
+    static readonly List<PeopleView> Views = new();
+
+    /// <summary>The game closes and the builders are done: whoever was cut but never joined the street belongs to no scene that would free them.</summary>
+    public static void DropWaiting()
+    {
+        foreach (var view in Views)
+            while (view._done.TryDequeue(out var done)) done.Person?.Free();
+        Views.Clear();
+    }
     /// <summary>No figure is being cut or read back.</summary>
     public static bool Idle => Builders.TrueForAll((one) => !one.IsAlive) && Figure.NoneReading;
     volatile bool _closing;
