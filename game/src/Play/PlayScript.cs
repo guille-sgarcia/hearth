@@ -485,7 +485,8 @@ public partial class PlayScript : Node
             switch (w[0])
             {
                 // Run a conversation beat through live memory, bond and feedback rules.
-                case "beat" when Who(w[1]) is { } listener:
+                case "beat" when Who(w[1]) is { } listener && listener != me &&
+                    w[2] is "deep" or "memory" or "joke" or "tease" or "complain" && w[3] is "lands" or "offends":
                     Chatter.Apply(world, me, listener, new TopicOption(w[2], w[2], 1), w[3], true);
                     return null;
                 case "question" when Who(w[1]) is { } caller:

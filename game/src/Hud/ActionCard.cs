@@ -275,10 +275,17 @@ public sealed class ActionCard
             var block = Kit.Column(0);
             block.AddChild(header);
             var drawer = Kit.Column(0);
+            var shared = no.Count > 1 && no.All(item => item.Refusal == no[0].Refusal);
+            if (shared)
+            {
+                var reason = new WovenLabel("", Kit.Night) { Pad = 12 };
+                reason.Add(Kit.Words(no[0].Refusal!, 18, 600, Kit.Refusal, most: 352, wrap: true));
+                block.AddChild(reason);
+            }
             foreach (var item in no)
             {
                 var row = new WovenLabel("", Kit.Night) { Name = "AskAgain", Tip = item.Refusal!, High = 54, Pad = 12 };
-                row.Add(Kit.Words($"{item.Label} · {item.Refusal}", 18, 600, Kit.Refusal, most: 352, wrap: true));
+                row.Add(Kit.Words(shared ? item.Label : $"{item.Label} · {item.Refusal}", 18, 600, Kit.Refusal, most: 352, wrap: true));
                 row.Pressed += () =>
                 {
                     hud.Post(new HudCommand.AskAgain(s.AgentId, c.Target, item.Id, item.Refusal!));
@@ -287,7 +294,7 @@ public sealed class ActionCard
                 drawer.AddChild(row);
                 focus ??= row;
             }
-            block.AddChild(no.Count <= 3 ? drawer : Fields.Scroll(drawer, 162));
+            block.AddChild(no.Count <= (shared ? 2 : 3) ? drawer : Fields.Scroll(drawer, shared ? 108 : 162));
             return block;
         }
         if (fan)
@@ -421,14 +428,13 @@ public sealed class ActionCard
                 "argue" => "argued", "feud" => "fell out", "rift" => "asked for space",
                 "reconcile" => "tried again", _ => "broke up"
             };
-            var why = LifePanel.Button($"Why {actor} {verb}", "chats", () => { });
             var facts = new List<string> { reaction.Heading };
             foreach (var cause in reaction.Causes)
                 for (var m = cause; m != null; m = m.From)
                     facts.Add($"{state.People.GetValueOrDefault(m.HolderId)?.First ?? m.HolderId} · {m.Text ?? "Memory faded"}");
             var detail = Kit.Words(string.Join("\n", facts), 18, 560, Kit.Ink, most: 320, wrap: true);
             detail.Visible = false;
-            why.Pressed += () => detail.Visible = !detail.Visible;
+            var why = LifePanel.Button($"Why {actor} {verb}", "chats", () => detail.Visible = !detail.Visible);
             rows.AddChild(why);
             rows.AddChild(detail);
         }
