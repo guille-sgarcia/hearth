@@ -149,7 +149,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(contains(github.event.head_commit.message, '[trace]') && '[4]' || '[0,1,2,3,4,5,6,7]') }}
+        part: ${{ fromJSON(contains(github.event.head_commit.message, '[trace]') && '[2]' || '[0,1,2,3,4,5,6,7]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -166,7 +166,7 @@ jobs:
       - run: |
           mv measure/critic-tool .
           sed -i '/int totalMinutes =/i\        var zero = new double[5];' critic-tool/LongRun.cs
-          sed -i '/var hands = p.Channels/i\                if(p.Needs.Energy<1 && m%180==0 && w.Clock.Day<50)Console.WriteLine($"EMPTY {seed} {p.Id} {w.Clock.Day} {w.Clock.Minute:F0} pos={p.X:F1},{p.Z:F1} {p.Role} {p.Action?.Type} {p.Action?.Stage} {p.Action?.Next?.Type} {p.Action?.Label} {p.Action?.Remaining} hands={p.Channels?.Hands?.Label} queue={p.Queue?.Count} paused={p.Channels?.Paused.Count} g={SocialModel.GroupOf(w,p.Id)?.Id} talk={p.Channels?.Attention?.PartnerId} thinkAt={p.ThinkAt} self={p.Life?.SelfDirected} why={p.Life?.Why}");' critic-tool/LongRun.cs
+          sed -i '/var hands = p.Channels/i\                if(p.Needs.Energy<1 && m%120==0)Console.WriteLine($"EMPTY {seed} {p.Id} {w.Clock.Day} {w.Clock.Minute:F0} pos={p.X:F1},{p.Z:F1} {p.Role} {p.Action?.Type} {p.Action?.Stage} {p.Action?.Next?.Type} {p.Action?.Label} {p.Action?.Remaining} hands={p.Channels?.Hands?.Label} queue={p.Queue?.Count} paused={p.Channels?.Paused.Count} g={SocialModel.GroupOf(w,p.Id)?.Id} talk={p.Channels?.Attention?.PartnerId} thinkAt={p.ThinkAt} self={p.Life?.SelfDirected} why={p.Life?.Why} house={p.HomeChunkId} story={p.Story}");' critic-tool/LongRun.cs
           sed -i '/var hands = p.Channels/i\                var needs=Needs.MotiveLevelsOf(p); if(needs.Hunger<=.01)zero[0]++; if(needs.Energy<=.01)zero[1]++; if(p.Needs.Social<=.01)zero[2]++; if(needs.Fun<=.01)zero[3]++; if(needs.Hygiene<=.01)zero[4]++;' critic-tool/LongRun.cs
           sed -i '/int together40 =/i\        Console.WriteLine($"ZERO {seed} {string.Join(\",\", zero)}");' critic-tool/LongRun.cs
           dotnet build critic-tool/CriticBase.csproj -o out -c Release -p:WarningLevel=0
