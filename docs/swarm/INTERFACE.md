@@ -6,10 +6,13 @@
   Settings, Quit. New game lists the households with who lives in each; pick a person and Begin, or "Make them my own",
   which opens the creator on that household first.
 - **Pause menu.** Escape (once no pop-up is open), Menu on the HUD's shelf, or Start on a gamepad. The day is held.
-- **Saves.** Any number of named ones, the quick save (F5, F9), and the last three autosaves. Each shows its picture, name,
+- **Saves.** Any number of named ones, the quick save (F5, F9), and the last three autosaves of each game. Each shows its picture, name,
   person, household, day and hour, and when it was made. Rename, remove, save over.
 - **Autosave.** Every ten minutes of play (Off, 5, 10, 20), on the way to the title, on quitting and when the window is shut. The
   HUD says "Autosaved".
+- **Version.** The title says which one it is.
+- **When something breaks** a report is written in `problems/` beside the saves (the last ten are kept; nothing is sent), and the
+  HUD says so once. A run that never closed leaves one on the next start.
 - **Settings.** Picture, Sound, Interface (size, text, lines over people, motion), Controls (window edge, camera speed, every
   key), Saving. Each is kept as it is changed.
 - **Hints** at the interface's own size, for the pointer and for keyboard focus.
@@ -23,6 +26,7 @@ In play an arrow key takes the keyboard to the HUD's shelf and Escape lets go of
 | Where | What |
 |---|---|
 | `core/Menu/SaveSlots.cs` | The slots. `save.json` is the quick save, so saves from before are found. The others are `saves/ID.json`, with `ID.previous.json`, a card (`ID.card.json`) and a picture (`ID.png`). They stand on `AppSave`: a temporary file, a rename, the one before kept, a damaged one put aside and the one before opened. |
+| `core/Menu/ProblemReports.cs`, `src/Faults.cs` | The report files, and what hears the faults. |
 | `core/Menu/NewGames.cs` | The households to choose from, and the first morning. |
 | `core/Menu/GameSettings.cs`, `KeyBinds.cs` | `settings.json`; the older `hud.json` is read once. A key that is taken trades places. |
 | `src/Menu/MenuLayer*.cs` | The screens, built of `HudParts` and `HudTheme`'s kinds only. |
@@ -37,7 +41,7 @@ A new key: a line in `KeyBinds.ACTIONS`, and `Prefs.Is` where it is obeyed.
 The title is skipped as soon as a flag says what to play (`--new`, `--saved`, `--load`, `--shot`, `--script`, `--bench`, `--play`…);
 `Main.BESIDE_THE_TITLE` lists those that do not count.
 
-- `--load[=SLOT]` opens a saved game (the newest, or `quick`, `auto-1`, `save-1`…).
+- `--load[=SLOT]` opens a saved game (the newest, or `quick`, `save-1`…).
 - `--title` the title screen even so. `--autosave=SECONDS` autosaves in a scripted run, where it is otherwise off.
 - Stills, scripts and the bench use the default settings, never the player's.
 - `HudPreview --menu=title|pause|new|load|save|settings:PAGE[+title]`, `--ask`, `--no-saves`, `--text=1.3`. `tools/hud-tour.txt` has
@@ -48,7 +52,8 @@ The title is skipped as soon as a flag says what to play (`--new`, `--saved`, `-
 
 - "Make them my own" starts an existing household and opens the creator on it. There is no empty house to move a new person into.
 - Each new game is the same lane and people; only the day's luck differs.
-- Autosaves of different games share the same three slots.
+- The quick save (F5, F9) is one for all games: a new game's overwrites an older one's. Autosaves are each game's own; those from
+  before this (`auto-1` to `auto-3`) stay in the list until they are removed.
 - The lane is built before the title is drawn, with no loading card.
 - The name fields and the slider handle still have the engine's own look, and cards inside a sheet have their shadow cut by the scroller:
   `HudTheme` has no style for these yet.

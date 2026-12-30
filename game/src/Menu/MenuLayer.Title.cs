@@ -33,6 +33,7 @@ public sealed partial class MenuLayer
         if (saves.Count > 0) choices.AddChild(Choice("Load game", "folder-open", "", () => Toggle("load"), "load"));
         choices.AddChild(Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings"));
         choices.AddChild(Choice("Quit", "sign-out", "", () => Do("", () => host.Leave(true, false))));
+        choices.AddChild(Text("NoteLabel", AppVersion.Line));
     }
 
     void PauseChoices()
