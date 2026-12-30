@@ -6,6 +6,7 @@ bash game/tools/sync-models.sh
 cd game
 if [[ ${STAGES:-} == 1 ]]; then cp "$(dirname "$0")/StageTrace.cs" src/; fi
 if [[ ${STAGES:-} == 1 ]]; then
+  sed -i "s/GetTree().Root.Size.Y/(int)GetViewport().GetVisibleRect().Size.Y/" src/Play/PeopleView.cs
   cp "$(dirname "$0")/SpeedRoot.cs" src/
   cp "$(dirname "$0")/SpeedRoot.tscn" scenes/
   sed -i "s@res://scenes/Main.tscn@res://scenes/SpeedRoot.tscn@" project.godot
