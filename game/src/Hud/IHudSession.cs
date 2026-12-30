@@ -30,6 +30,9 @@ public interface IHudSession
     /// </summary>
     void Post(HudCommand command);
 
+    /// <summary>Switch to a household member by id. PlaySession queues this on the sim thread.</summary>
+    void Control(string agentId);
+
     /// <summary>A line for the player: sim notices (<c>Actions.TakeNotices</c>), refused uses, save results.</summary>
     event Action<string>? Notice;
 
