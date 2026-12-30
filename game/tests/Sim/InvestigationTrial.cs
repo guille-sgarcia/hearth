@@ -28,7 +28,7 @@ public class InvestigationTrial
     {
         var item = Crime.CaseOf(world, plan.CaseId)!;
         var text = SaveFormat.SaveWorld(world, "x");
-        return new(text, item.Id, item.Kind, item.Doer!, item.Victim, plan.Way!, Plots.Care(world, plan), item.Guilt == null, Time.FormatClock(item.At % 1440), Layout.ChunkById(item.Place)?.Kind ?? "out", string.Join("+", Crime.Find(world, item.Doer)?.Life?.Traits ?? new()), Most(SaveFormat.LoadWorld(text), item.Id, item.Doer!));
+        return new(text, item.Id, item.Kind, item.Doer!, item.Victim, plan.Way!, Plots.Care(world, plan), item.Guilt == null, Time.FormatClock(item.At % 1440), Hearth.Core.Sim.Layout.ChunkById(item.Place)?.Kind ?? "out", string.Join("+", Crime.Find(world, item.Doer)?.Life?.Traits ?? new()), Most(SaveFormat.LoadWorld(text), item.Id, item.Doer!));
     }
 
     /// <summary>The most anybody could prove from what truly is there now: every clue found, read and told.</summary>
