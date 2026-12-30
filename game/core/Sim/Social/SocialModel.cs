@@ -668,7 +668,7 @@ public static class SocialModel
         foreach (var person in world.Agents)
         {
             // Life's witnesses and conversations carry a fight beyond its participants.
-            if (!world.LifeOff && input.Kind == "fight") break;
+            if (!world.LifeOff && world.Life != null && input.Kind == "fight") break;
             if (item.HeardBy.Contains(person.Id)) continue;
             var family = input.About.Any((other) => IsKin(world, person.Id, other));
             var friend = Feelings(world, input.FromId, person.Id).Friendship >= 64;

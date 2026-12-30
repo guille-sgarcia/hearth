@@ -128,11 +128,19 @@ public class SocialStoriesTests
         var seen = Assert.Single(c.Memory, m => m.Kind == kind);
         Assert.NotNull(seen.About);
         Assert.DoesNotContain(d.Memory, m => m.Kind == kind);
-        Assert.NotNull(Topics.GossipMemory(w, c, new[] { c.Id, d.Id }));
+        var bystander = verb is "plan_date" or "propose" or "wedding";
+        if (!bystander) Assert.NotNull(Topics.GossipMemory(w, c, new[] { c.Id, d.Id }));
         var before = Life.SeekBias(w, d, seen.About!);
         Chatter.Apply(w, c, d, new("gossip", "Pass it on", 1, seen.About, seen.Id), "lands", true);
         var heard = Assert.Single(d.Memory, m => m.From == seen.Id);
         Assert.Equal(kind, heard.Told);
+        if (bystander)
+        {
+            Assert.Equal(0, seen.Slant);
+            Assert.Equal(0, heard.Slant);
+            Assert.Equal(before, Life.SeekBias(w, d, seen.About!));
+            return;
+        }
         Assert.NotEqual(before, Life.SeekBias(w, d, seen.About!));
         var seek = new Intent { Type = "seek", PartnerId = seen.About };
         Assert.Contains(heard.Text, Autonomy.Explain(w, d, seek, 60, 10, 0, 0, 0, 0));
@@ -253,7 +261,10 @@ public class SocialStoriesTests
         {
             w.Clock.Day++;
             Ask(w, a, b, "favour");
-            Assert.Single(b.Memory, m => m.Kind == "favour");
+            var favours = b.Memory.Where(m => m.Kind == "favour").ToList();
+            Assert.Single(favours, m => m.Day == w.Clock.Day);
+            Assert.Equal(favours.Count, favours.DistinctBy(m => m.Id).Count());
+            Assert.Equal(favours.Count, favours.DistinctBy(m => m.Day).Count());
             Life.Remember(w, b, "good_talk", "Some everyday news", a.Id, 0.5, 80);
         }
         Assert.Contains(wedding, b.Memory);

@@ -147,7 +147,7 @@ public static class SocialOffers
         {
             if (pose == "walk") return SocialReply.Change("walk", $"{name} doesn't stop, but you can walk along.");
             // (With lives: a near stranger saying "not now" is no snub; from someone who knows you, or holds a grudge, it is.)
-            var snub = world.LifeOff || target.Needs.Social < 70 && (toward.Familiarity >= 40 || toward.Resentment >= 30);
+            var snub = world.LifeOff || (target.Life == null || target.Needs.Social < 70) && (toward.Familiarity >= 40 || toward.Resentment >= 30);
             return SocialReply.Refuse(SocialStories.NotNow(world, target, actor), snub) with
             {
                 FromBond = target.Needs.Social < 70,
@@ -334,7 +334,7 @@ public static class SocialOffers
             BondLedger.Pending(world, pending, target.Id, actor.Id, ("resentment", 14), ("friendship", -10), ("trust", -8), ("closeness", -6));
             BondLedger.Pending(world, pending, actor.Id, target.Id, ("resentment", 6), ("friendship", -6), ("trust", -3));
             BondLedger.PendingAffinity(world, pending, actor.Id, target.Id, -8);
-            if (!world.LifeOff)
+            if (!world.LifeOff && actor.Life != null && target.Life != null)
             {
                 // A feud can start before the conversation closes.
                 var first = Life.Remember(world, actor, "argument", $"Had it out with {First(target)}", target.Id, -0.6, 60);
