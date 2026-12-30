@@ -211,6 +211,11 @@ public static class Decisions
 
     static double WalkMinutes(World w, Agent a, Intent choice)
     {
+        if (choice.OfferId == "day-walk" && w.Town != null)
+        {
+            var green = Seasons.SeasonIndex(w.Clock.Day, w.Town.SeasonDays) == 1 ? Happenings.PICNIC : Happenings.MARKET;
+            return WalkMinutes(a, green.X, green.Z);
+        }
         if (choice.ObjectId != null && w.Objects.FirstOrDefault(o => o.Id == choice.ObjectId) is { } obj)
             return WalkMinutes(a, obj.UseX, obj.UseZ);
         if (choice.WorkplaceId != null && Workplaces.WorkSiteById(choice.WorkplaceId) is { } work)
@@ -278,10 +283,10 @@ public static class Decisions
     internal static Intent ErrandsFirst(World world, Agent agent, MotiveLevels levels,
         List<ScoredIntent> options, Intent outing)
     {
-        if (outing.Type is not ("seek" or "social" or "visit" or "comfort" or "fun" or "work" or "wander")) return outing;
+        if (outing.Type is not ("seek" or "social" or "visit" or "comfort" or "fun" or "work" or "wander" or "walk")) return outing;
         var trip = WalkMinutes(world, agent, outing);
         if (trip < 12) return outing;
-        var away = 2 * trip + 20;
+        var away = 2 * trip + (outing.Type is "seek" or "visit" ? 45 : 25);
         var appointment = false;
         if (world.Life != null)
         {
@@ -298,21 +303,21 @@ public static class Decisions
         var best = outing;
         var pressure = 0.0;
         var bedtime = Rhythm.BedMinute(world, agent);
-        var nearBed = world.Clock.Minute >= 18 * 60 && world.Clock.Minute + away >= bedtime;
+        var nearBed = world.Clock.Minute >= 18 * 60 && world.Clock.Minute + away >= bedtime - 30;
         foreach (var option in options)
         {
             var candidate = option.Intent;
             var need = candidate.Type switch
             {
-                "eat" => 43 - (levels.Hunger - HungerRate(agent) * away),
-                "wash" => 45 - (levels.Hygiene - Needs.HYGIENE_DECAY * away),
+                "eat" => 48 - (levels.Hunger - HungerRate(agent) * away),
+                "wash" => 54 - (levels.Hygiene - Needs.HYGIENE_DECAY * away),
                 "sleep" when !appointment && (nearBed || levels.Energy < 35) =>
-                    (nearBed ? 67 : 30) - (levels.Energy - (Needs.ENERGY_DECAY - Rhythm.AWAKE_ENERGY) * away),
+                    (nearBed ? 78 : 30) - (levels.Energy - (Needs.ENERGY_DECAY - Rhythm.AWAKE_ENERGY) * away),
                 _ => 0
             };
             if (need <= 0 || candidate.ObjectId == null) continue;
             var detour = WalkMinutes(world, agent, candidate);
-            if (detour > Math.Min(14, trip * 0.7) || Lately(world, agent, candidate.ObjectId)) continue;
+            if (detour > Math.Min(18, trip * 0.75) || Lately(world, agent, candidate.ObjectId)) continue;
             if (need - detour * .3 <= pressure) continue;
             pressure = need - detour * .3;
             best = candidate;
@@ -568,7 +573,7 @@ public static class Decisions
                 var score = VISIT_BASE + Urge(agent.Needs.Social) * 0.6 + affinity * 0.15 - Dist(agent, door.Value.X, door.Value.Z) * 0.2;
                 // Early departures leave little time to call round in the
                 // morning. Once work is done, make some room for company.
-                if (afterWork) score += 8;
+                if (afterWork) score += 11;
                 Consider(score, new Intent { Type = "visit", HostHouseholdId = home.Id });
             }
         }
@@ -606,7 +611,7 @@ public static class Decisions
                 if (agent.Life != null && !world.LifeOff)
                     score += SocialStories.Company(world, agent, other);
                 score += plan.Social;
-                if (afterWork && !Weathers.IsSheltered(agent.X, agent.Z)) score += 5;
+                if (afterWork) score += Weathers.IsSheltered(agent.X, agent.Z) ? 4 : 8;
                 var soaked = WetCost(weather.Kind);
                 if (soaked > 0 && !Weathers.IsSheltered(other.X, other.Z) && Dist(agent, other.X, other.Z) > 2) score -= soaked;
                 Consider(score, new Intent { Type = "seek", PartnerId = other.Id });
