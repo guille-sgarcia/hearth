@@ -15,6 +15,7 @@ public sealed class PoliceBook : JsObject
     public double LastInventory { get; set; } = -1;
     public DutyPost Post { get; set; } = Duties.BlankPost(Station.Id);
     public string? Partner { get; set; }
+    public List<string>? Warnings { get; set; }
 }
 
 public sealed record DeskWatch(string Name, bool Night, string Priority, double Standing, int Officers);
@@ -54,14 +55,41 @@ public static class PoliceDay
         if (player != null)
             foreach (var option in Options)
                 if (Careers.HasPoliceRank(w, player, option.Duty)) choices.Add(new(option.Duty.ToString(), option.Label));
+        if (player != null && Careers.HasPoliceRank(w, player, PoliceDuty.Calls))
+            choices.AddRange(CaseChoices(w, player).Select(c => c.Choice));
         return new(Station.Id, Station.Site.Name, "desk", post?.Attendance ?? "watch",
             "Read the notice board", true, $"{desk.Name} has the {(desk.Night ? "night" : "day")} desk. Today’s priority is {desk.Priority}.",
             new() { new(desk.Name, "officer", 76, -16.5) }, choices, post?.Choice, !desk.Night, true, null);
     }
 
+    static IEnumerable<(DutyChoice Choice, string File, string Task, string Target)> CaseChoices(World w, Agent a)
+    {
+        foreach (var file in Crime.Files(w))
+        {
+            if (file.State is not ("open" or "charged") || Crime.MayLead(w, file.Id, a.Id) != null) continue;
+            if (file.Kind == "threat")
+                foreach (string who in file.Clues.Select(c => c.Points).OfType<string>().Distinct())
+                    if (who != a.Id && w.Life?.Police?.Warnings?.Contains(file.Id + "|" + who) != true)
+                        yield return (new($"word|{file.Id}|{who}", $"Have a word with {Family.NameOf(w, who)}"), file.Id, "word", who);
+            if (!Careers.HasPoliceRank(w, a, PoliceDuty.SearchScene)) continue;
+            foreach (var lead in PoliceLeads.Places(w, file))
+                yield return (new(lead.Choice, $"{file.Title} · {lead.Reason}"), file.Id, "search", lead.Spot.Id);
+        }
+    }
+
     internal static void Order(World w, string id)
     {
         var player = w.Agents.FirstOrDefault(a => a.Role == "player");
+        if (player != null && id.Contains('|'))
+        {
+            foreach (var pick in CaseChoices(w, player))
+                if (pick.Choice.Id == id)
+                {
+                    if (Investigation.Start(w, player, pick.File, pick.Task, pick.Target) is { } why) Actions.Notify(w, why);
+                    return;
+                }
+            return;
+        }
         foreach (var option in Options)
             if (player != null && option.Duty.ToString() == id && Choose(w, player, option.Duty))
                 w.Life!.Police!.Post.Choice = id;

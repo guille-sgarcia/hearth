@@ -187,7 +187,7 @@ public static class Placing
         }
         // Station seat contacts are separate from the unobstructed walking targets.
         if (agent.Story == 0 && agent.X is >= 73 and <= 84 && agent.Z is >= -25 and <= -13 &&
-            action is null or "shift" or "talk" or "wait" && agent.Posture != "go")
+            action is null or "shift" or "talk" or "wait" or "linger" && agent.Posture != "go")
         {
             Placement Seat(float x, float z, float yaw) => new()
                 { X = x, Z = z, Seat = .46f, Floor = 0, Kind = PoseKind.Sit, Yaw = yaw };
