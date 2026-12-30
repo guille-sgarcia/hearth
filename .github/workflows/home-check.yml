@@ -2,7 +2,7 @@ name: home-check
 on:
   push:
     branches: [swarm/punctual]
-    paths: [.github/workflows/home-check.yml, game/tests/Sim/HomeAccessTests.cs, game/core/Sim/Grid.cs, game/core/Sim/HomePlots.cs]
+    paths: [.github/workflows/home-check.yml, game/tests/Sim/HomeAccessTests.cs, 'game/core/**']
 permissions:
   contents: read
 jobs:

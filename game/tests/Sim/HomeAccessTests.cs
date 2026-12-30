@@ -81,4 +81,94 @@ public class HomeAccessTests : IDisposable
             { Id = "exit", WallId = "box-west", Along = .4, Kind = "door", Width = 1.2, Height = 2.05 }));
         Assert.Null(HomePlots.ExitRefusal(w, door, open));
     }
+
+    const string Lot = "alder-house";
+    static World WithCottage(int seed, string owner = "ash")
+    {
+        var w = Worlds.CreateLane(seed);
+        Life.Ensure(w);
+        BuildLife.PublishHousehold(w);
+        Assert.True(HomeHousing.SwitchHousehold(w, owner).Ok);
+        BuildLife.RefundPurse(w, 3000);
+        Assert.True(HomePlots.Buy(w, owner, Lot).Ok);
+        var session = new BuildingSession("lane", Check(BuildLife.OpenHome(w, Lot)));
+        Assert.True(Play.ApplyEdit(session, StarterHome.Build(session.Model), BuildLife.PursePort(w)).Ok);
+        BuildPlayTests.Commit(w, session);
+        return w;
+    }
+
+    static bool FromOutside(World w, string lot, params string[] fixtures)
+    {
+        var step = Households.DoorStep(lot)!.Value;
+        return w.Objects.Any(o => o.ChunkId == lot && o.Unreachable != true && fixtures.Contains(ObjectActions.FixtureOf(o)) &&
+            (o.Story ?? 0) == 0 && Grid.FindPath(step.X, step.Z, o.UseX, o.UseZ, lived: true) != null);
+    }
+
+    [Theory]
+    [InlineData(24)]
+    [InlineData(80)]
+    public void UnloadingDoesNotBlockTheCottage(int count)
+    {
+        var w = WithCottage(11);
+        var old = Check(BuildLife.OpenHome(w));
+        string[] shelf = ["side-table", "nightstand", "floor-lamp", "seat", "bookshelf", "floor-plant", "framed-print", "dresser"];
+        double paid = 0;
+        for (int i = 0; i < count; i++)
+        {
+            var card = Catalog.ShelfEntry(shelf[i % (count == 80 ? 3 : shelf.Length)])!;
+            old.Furniture.Add(new FurniturePiece { Id = $"mine{i}", Kind = card.Kind!, Catalog = card.Catalog,
+                Footprint = card.Footprint!, Position = new(5 + i % 10, 4 + i / 10), Paid = card.Price });
+            paid += card.Price;
+        }
+        w.Buildings[old.ResidencePlaceId] = old;
+        double Cash() => w.Economy.Households.Single(h => h.Id == "ash").Marks;
+        var before = Cash();
+        var due = HomeHousing.Homes(w, "ash").Single(h => h.Lot == Lot).Due;
+        var move = HomeHousing.MoveHome(w, "ash", Lot);
+        Assert.True(move.Ok, move.Reason);
+        var kept = w.Buildings[Lot].Furniture.Where(p => p.Id.StartsWith("mine")).ToList();
+        Assert.NotEmpty(kept);
+        Assert.Equal(paid, kept.Sum(p => p.Paid ?? 0) + Cash() - before + due);
+        if (kept.Count < count) Assert.Contains("Refunded", move.Detail);
+        foreach (var fixture in new[] { "bed", "larder", "toilet" })
+            Assert.True(FromOutside(w, Lot, fixture), fixture);
+    }
+
+    [Fact]
+    public void ABoxBehindTheDoorCannotCutOffAshHouse()
+    {
+        var w = Worlds.CreateLane(9271);
+        var entry = Check(BuildLife.OpenHome(w));
+        var room = Check(V.TryAddRoom(entry, "box", new(9, 5), new(11, 7)));
+        Assert.NotNull(HomePlots.ExitRefusal(w, room, entry));
+    }
+
+    [Fact]
+    public void TheClinicAndReadingRoomCanReachTheOriginalAshBathroom()
+    {
+        var w = Worlds.CreateLane(7);
+        BuildLife.PublishHousehold(w);
+        foreach (var id in new[] { "clinic", "reading-room" })
+        foreach (var thing in new[] { "ash-toilet", "ash-tub" })
+        {
+            var site = Workplaces.WorkSiteById(id)!;
+            var o = w.Objects.Single(o => o.Id == thing);
+            Assert.True(Grid.FindPath(site.UseX, site.UseZ, o.UseX, o.UseZ, lived: true) != null, $"{id} to {thing}");
+        }
+    }
+
+    [Fact]
+    public void MovingAtQuarterToEightLeavesMiraWaitingAtWork()
+    {
+        var w = WithCottage(701);
+        w.Clock.TimeScale = Time.PACE_SCALE[3];
+        while (w.Clock.Day < 3 || w.Clock.Minute < 465) SimLoop.Simulate(w, .05);
+        var mira = w.Agents.Single(a => a.Id == "mira");
+        Assert.Equal("linger", mira.Action?.Type);
+        var position = (mira.X, mira.Z);
+        Assert.True(HomeHousing.MoveHome(w, "ash", Lot).Ok);
+        Assert.Equal(position, (mira.X, mira.Z));
+        while (w.Clock.Minute < 482) SimLoop.Simulate(w, .05);
+        Assert.Equal("shift", mira.Action?.Type);
+    }
 }
