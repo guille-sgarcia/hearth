@@ -22,6 +22,13 @@ public partial class Bench
         if (_cuts.Length == 0) return;
         if (Variant == "shadows" && _shadowLights != null)
             foreach (var light in _shadowLights) light.ShadowEnabled = false;
+        if (Variant == "m60-reenter" && _frame >= _settle)
+        {
+            int frame = _frame - _settle;
+            var env = _game.Air.Env;
+            if (frame == 25) env.SdfgiEnabled = true;
+            env.SdfgiEnergy = Mathf.Clamp((frame - 25) / 30f, 0f, 1f);
+        }
         if (!_pan || _shots == null || _frame < _settle || _frame > _settle + _sample) return;
         int i = _frame - _settle;
         if (i > 0)
@@ -78,7 +85,7 @@ public partial class Bench
             _glow ??= Enumerable.Range(0, 7).Select(i => env.GetGlowLevel(i)).ToArray();
             for (int i = 0; i < 7; i++)
                 env.SetGlowLevel(i, features.Contains("glow") && i >= 3 ? 0 : _glow[i]);
-            if (features.Contains("outdoor") && _stops[_at].Name == "twelve")
+            if (features.Contains("outdoor") || features.Contains("reenter"))
                 env.SdfgiEnabled = false;
         }
         if (_proof)
