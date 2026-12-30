@@ -270,5 +270,6 @@ public class HomeAccessTests : IDisposable
         var end = Life.Now(w) + 180;
         while (Life.Now(w) < end) SimLoop.Simulate(w, .05);
         Assert.False(Trapped());
+        Assert.Equal(1, Stranded.Recoveries(w));
     }
 }

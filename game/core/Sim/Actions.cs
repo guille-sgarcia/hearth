@@ -384,6 +384,7 @@ public static partial class Actions
 
     static void FailRoute(World world, Agent agent, Followup next, Action? walk = null)
     {
+        Stranded.Failed(world, agent);
         if (walk != null) Commit(world, agent, walk, null);
         else ReleaseFollowup(world, agent, next);
         PromoteQueue(world, agent);
