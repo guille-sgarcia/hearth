@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Hearth.Core.Js;
 using Hearth.Core.Menu;
 using Hearth.Core.Sim;
 using Hearth.Core.Sim.Look;
@@ -55,6 +56,47 @@ public class LaneWardrobeTests
     }
 
     [Fact]
+    public void AChildActuallyJoiningTheLaneGetsAnEverydayPaletteAndColdClothes()
+    {
+        var lane = Worlds.CreateLane(7);
+        Life.Ensure(lane);
+        var id = Expect.Give(lane, "mira", null, 5);
+        var child = lane.Agents.Single(a => a.Id == id);
+        Assert.Contains(child.Look.Outfits["everyday"], o => o.Id == PlayWardrobe.Cold);
+        Assert.DoesNotContain(lane.Agents.Where(a => a != child), a => a.Appearance.Top == child.Appearance.Top);
+    }
+
+    [Fact]
+    public void WarmingUpAndTheEverydayButtonBothResumeCasualRotation()
+    {
+        var lane = Worlds.CreateLane(7);
+        var mira = lane.Agents[0];
+        mira.Look.Rotate = "random";
+        var days = mira.Look.Outfits["everyday"];
+        var extra = JsJson.Clone(days[0]);
+        extra.Id = "second";
+        days.Insert(1, extra);
+        lane.Clock.Day = Enumerable.Range(2, 100).First(d => Seasons.TemperatureAt(7, d, lane.Clock.Minute) < 8);
+        var cold = lane.Clock.Day;
+        Assert.True(Dress.Redress(lane, mira));
+        Assert.Equal(PlayWardrobe.Cold, mira.Wearing.Outfit);
+        Assert.Equal("skinny", mira.Appearance.Get("bottomCut"));
+        lane.Clock.Day = Enumerable.Range(2, 100).First(d => Seasons.TemperatureAt(7, d, lane.Clock.Minute) >= 8);
+        Assert.True(Dress.Redress(lane, mira, () => 0.99));
+        Assert.Equal("second", mira.Wearing.Outfit);
+        // With cold last in the list, this roll would select it on a warm morning without the filter.
+        Dress.ChangeInto(lane, mira, "sleep", "sleep");
+        Assert.True(Dress.ChangeInto(lane, mira, "everyday", "wake", next: () => 0.99));
+        Assert.Equal(days[0].Id, mira.Wearing.Outfit);
+        lane.Clock.Day = cold;
+        Assert.True(Dress.Redress(lane, mira));
+        Assert.True(Dress.ChangeInto(lane, mira, "everyday", "player", next: () => 0.99));
+        Assert.Equal("second", mira.Wearing.Outfit);
+        Assert.True(Dress.DressLocked(lane, mira));
+        Assert.False(Dress.Redress(lane, mira));
+    }
+
+    [Fact]
     public void NativeDefaultsAndRandomPeopleDrawFromTheWardrobeBeforeAdmission()
     {
         var cat = LookData.CATALOGUE;
@@ -91,6 +133,41 @@ public class LaneWardrobeTests
         }
         Assert.Equal(9, lane.Agents.Select(a => a.Appearance.Top).Distinct().Count());
         Assert.All(lane.Agents, a => Assert.Contains(a.Look.Outfits["everyday"], o => o.Id == PlayWardrobe.Cold));
+    }
+
+    [Fact]
+    public void RepeatedHairAndMatchingGarmentsAreNotJustRecoloured()
+    {
+        var lane = Worlds.CreateLane(7);
+        var next = new RngStream(42).Next;
+        var first = lane.Agents[0];
+        var twin = JsJson.Clone(first.Look);
+        twin.Outfits["everyday"].RemoveAll(o => o.Id == PlayWardrobe.Cold);
+        twin.Outfits["everyday"][0].Wear["top"].C!["primary"] = "#234567";
+        PlayWardrobe.Arriving([first], twin, 29, next);
+        var other = LookProject.WornLook(twin, first.Wearing, LookData.CATALOGUE);
+        Assert.NotEqual(first.Appearance.Hair, other.Hair);
+        Assert.NotEqual((first.Appearance.TopStyle, first.Appearance.BottomStyle), (other.TopStyle, other.BottomStyle));
+        Assert.Empty(LookValidate.ValidateLook(twin, LookData.CATALOGUE).Issues);
+    }
+
+    [Fact]
+    public void MissingGarmentsStillGetACompleteOutfitWhenEveryPaletteIsTaken()
+    {
+        var lane = Worlds.CreateLane(7);
+        var next = new RngStream(21).Next;
+        var residents = PlayWardrobe.Presets(LookData.CATALOGUE).Select(p =>
+        {
+            var look = LookRandom.RandomLook(LookData.CATALOGUE, next);
+            look.Outfits["everyday"][0] = p.Outfits["everyday"].ToOutfit("day");
+            return new Agent { Look = look, AgeYears = 30 };
+        }).ToArray();
+        var arrival = LookRandom.RandomLook(LookData.CATALOGUE, next);
+        arrival.Outfits["everyday"][0].Wear = new();
+        PlayWardrobe.Arriving(residents, arrival, 26, next);
+        var clothes = arrival.Outfits["everyday"][0].Wear;
+        Assert.True(clothes.Get("full") != null || clothes.Get("top") != null && clothes.Get("bottom") != null);
+        Assert.Empty(LookValidate.ValidateLook(arrival, LookData.CATALOGUE).Issues);
     }
 
     [Fact]

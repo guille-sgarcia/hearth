@@ -117,6 +117,12 @@ public sealed record PlayWardrobe(string Name, string Top, string Main, string C
         day.ShoeStyle = "boots";
         day.Shoes = "#56352b";
         var coat = LookMigrate.OutfitFromV1(day, LookData.CATALOGUE, Cold);
+        // V1 has no cut axis. Keep the everyday fit when changing to warm trousers.
+        if (coat.Wear.Get("bottom") is { } trousers)
+            (trousers.V ??= new())["cut"] = days[0].Wear.Get("bottom")?.V?.Get("cut") switch
+            {
+                "skinny" => "skinny", "wide" => "wide", _ => "straight"
+            };
         coat.Name = "Cold days";
         days.Add(coat);
     }
@@ -125,10 +131,37 @@ public sealed record PlayWardrobe(string Name, string Top, string Main, string C
     public static void Arriving(IEnumerable<Agent> neighbours, LookV2 look, double years, Func<double> next)
     {
         var first = look.Outfits["everyday"][0];
-        static string MainColour(LookV2 who) => LookProject.WornLook(who,
-            new Wearing { Occasion = "everyday", Outfit = who.Outfits["everyday"][0].Id }, LookData.CATALOGUE).Top;
-        var used = neighbours.Select(a => MainColour(a.Look)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var own = MainColour(look);
+        if (first.Wear.Get("top") == null && first.Wear.Get("full") == null)
+            first.Wear = LookMigrate.FallbackOutfit(look.Person, "everyday", LookData.CATALOGUE, next, first.Id).Wear;
+
+        static Appearance Day(LookV2 who, double age) => YoungLook.Apply(LookProject.WornLook(who,
+            new Wearing { Occasion = "everyday", Outfit = who.Outfits["everyday"][0].Id }, LookData.CATALOGUE), age);
+        var lane = neighbours.Select(a => Day(a.Look, Aging.YearsOf(a))).ToList();
+        var used = lane.Select(a => a.Top).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var outfit = Day(look, years);
+        if (first.Hair == null && lane.Any(a => a.Hair == outfit.Hair))
+        {
+            var styles = LookDefaults.Candidates(LookData.CATALOGUE, "hair", true)
+                .Where(h => (years >= 18 || h.Id != "hair.bald") && !lane.Any(a => h.Id == "hair." + a.Hair)).ToList();
+            var style = LookDefaults.Weighted(next, styles, h => LookDefaults.LeanWeight(h, look.Person.WearPref));
+            if (style != null) look.Person.Hair = new Pick { Id = style.Id };
+        }
+        // A recoloured uniform still reads as a pair. Keep accessories, but
+        // choose another silhouette before resolving palette collisions.
+        if (lane.Any(a => a.TopStyle == outfit.TopStyle && a.BottomStyle == outfit.BottomStyle))
+        {
+            var options = Collection.Where(s => years >= 18 || s.Top is not ("tank" or "croptop") && s.Bottom != "mini")
+                .Where(s => look.Person.WearPref != "masculine" || s.Top != "dress" && s.Bottom is not ("mini" or "skirt"))
+                .ToList();
+            int Clashes(PlayWardrobe set) => lane.Sum(a =>
+                a.TopStyle != set.Top ? 0 : 1 + (a.BottomStyle == set.Bottom ? 4 : 0) +
+                (a.Print == set.Print ? 1 : 0) + (a.ShoeStyle == set.Shoes ? 1 : 0));
+            var fewest = options.Min(Clashes);
+            var set = LookDefaults.OneOf(next, options.Where(s => Clashes(s) == fewest).ToArray());
+            set.Dress(outfit);
+            first.Wear = LookMigrate.OutfitFromV1(outfit, LookData.CATALOGUE, first.Id).Wear;
+        }
+        var own = outfit.Top;
         if (used.Contains(own))
         {
             var available = Collection.Where(s => !used.Contains(s.Main)).ToArray();
