@@ -7,7 +7,7 @@ using Hearth.Core.Economy;
 namespace Hearth.Core.Sim;
 
 public sealed record PlotDoor(Spot Inside, Spot Outside);
-public sealed record PlotOffer(string Lot, string Name, double Cost, bool Owned, string? Reason);
+public sealed record PlotOffer(string Lot, string Name, double Cost, bool Owned, bool Renovation, string? Reason);
 
 /// <summary>The clear ground across from the harbour. Only a purchased plot enters the walk field.</summary>
 public static class HomePlots
@@ -29,9 +29,13 @@ public static class HomePlots
         foreach (var site in Sites)
         {
             var owned = Owned(world, site.Id, householdId);
-            if (world.Buildings.ContainsKey(site.Id) && !owned) continue;
-            var reason = purse == null ? "Choose a household" : !owned && purse.Marks < Price ? $"Need {Price - purse.Marks} more marks" : null;
-            offers.Add(new(site.Id, site.Name, Price, owned, reason));
+            // Moving away can leave an unfurnished shell. Let the next buyer finish it.
+            var existing = world.Buildings.GetValueOrDefault(site.Id);
+            if (!owned && existing != null && (world.PlotOwners.ContainsKey(site.Id) ||
+                world.Households.Any(h => h.HomeChunkId == site.Id && h.MemberIds.Count > 0) || Missing(existing) == null)) continue;
+            var price = existing == null ? Price : HomeHousing.PriceOf(world, site.Id);
+            var reason = purse == null ? "Choose a household" : !owned && purse.Marks < price ? $"Need {price - purse.Marks} more marks" : null;
+            offers.Add(new(site.Id, site.Name, price, owned, existing != null && existing.Walls.Count > 0, reason));
         }
         return offers;
     }
@@ -42,11 +46,11 @@ public static class HomePlots
         if (offer == null || offer.Owned) return TenureResult.Refused("That plot is already taken");
         if (offer.Reason != null) return TenureResult.Refused(offer.Reason);
         var person = world.Agents.FirstOrDefault(a => a.HouseholdId == householdId);
-        if (person == null || !Link.SpendPurse(world, person, Price, lot, "plot")) return TenureResult.Refused("The purse cannot buy this plot");
+        if (person == null || !Link.SpendPurse(world, person, offer.Cost, lot, "plot")) return TenureResult.Refused("The purse cannot buy this plot");
         world.PlotOwners[lot] = householdId;
         world.Buildings[lot] = BuildLife.ShellFor(world, householdId, lot);
         world.BuildRevision++;
-        return TenureResult.Done($"Bought the plot for {offer.Name}. Open Homes to build");
+        return TenureResult.Done($"Bought the plot for {offer.Name}. Open Move to build");
     }
 
     public static PlotDoor? Entrance(HouseholdModel model)

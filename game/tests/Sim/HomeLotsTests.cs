@@ -148,6 +148,8 @@ public class HomeLotsTests
         Assert.Equal(0, copy.Economy.Households.Single(h => h.Id == "ash").WeeklyRentMarks);
         var jonah = copy.Agents.Single(a => a.Id == "jonah");
         Assert.True(Commute.AtHome(jonah));
+        var mira = copy.Agents.Single(a => a.Id == "mira");
+        Assert.NotEqual((mira.X, mira.Z), (jonah.X, jonah.Z));
         Assert.Equal(lot, Hearth.Core.Sim.Layout.InsideClosedHouse(jonah.X, jonah.Z)?.Id);
         Assert.Contains(lot, copy.ActiveChunks);
         var step = Households.DoorStep(lot)!.Value;
@@ -163,5 +165,11 @@ public class HomeLotsTests
             Assert.NotEqual(true, obj.Unreachable);
             Assert.NotNull(Grid.FindPath(jonah.X, jonah.Z, obj.UseX, obj.UseZ));
         }
+        var leave = HomeHousing.MoveHome(copy, "ash", "ash-house", sell: true);
+        Assert.True(leave.Ok, leave.Reason);
+        var offer = Assert.Single(HomePlots.Offers(copy, "ash"), p => p.Lot == lot);
+        Assert.True(offer.Renovation);
+        Assert.True(HomePlots.Buy(copy, "ash", lot).Ok);
+        Assert.NotEmpty(BuildLife.OpenHome(copy, lot).Value.Walls);
     }
 }

@@ -38,8 +38,13 @@ public static partial class HomeHousing
 
     public static double PurchaseMarks(string homeChunkId) => RentMarks(homeChunkId) * 4;
 
-    /// <summary>What this home costs to buy in this world: twenty-five days' rent in a new game, four in a save from before that.</summary>
-    public static double PriceOf(World world, string homeChunkId) => HomePurse.Costs(world) ? RentMarks(homeChunkId) * HomePurse.PRICE_DAYS : PurchaseMarks(homeChunkId);
+    /// <summary>Lane homes use the rent multiple. A built plot is worth the land plus permanent improvements.</summary>
+    public static double PriceOf(World world, string homeChunkId)
+    {
+        if (HomePlots.Find(homeChunkId) != null && world.Buildings.TryGetValue(homeChunkId, out var model))
+            return HomePlots.Price + Building.Cost.ChargedTotal(model) - model.Furniture.Sum(p => p.Paid ?? 0);
+        return HomePurse.Costs(world) ? RentMarks(homeChunkId) * HomePurse.PRICE_DAYS : PurchaseMarks(homeChunkId);
+    }
 
     /// <summary>What comes back when it is given up for renting: three quarters in a new game, nothing in an older save.</summary>
     public static double SaleOf(World world, string homeChunkId) => HomePurse.Costs(world) ? Math.Floor(PriceOf(world, homeChunkId) * 0.75) : 0;

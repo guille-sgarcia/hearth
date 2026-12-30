@@ -100,7 +100,7 @@ public partial class PlayBuild : Node
             {
                 var row = Row(14);
                 rows.AddChild(row);
-                var label = Text("MetaLabel", $"{plot.Name}   ·   {(plot.Owned ? "Your plot" : "Empty plot")}   ·   12 × 12 m");
+                var label = Text("MetaLabel", $"{plot.Name}   ·   {(plot.Owned ? "Your plot" : plot.Renovation ? "For renovation" : "Empty plot")}   ·   12 × 12 m");
                 label.SizeFlagsHorizontal = Godot.Control.SizeFlags.ExpandFill;
                 row.AddChild(label);
                 var button = Button("PillButton", plot.Reason ?? (plot.Owned ? "Build" : $"Buy plot · {plot.Cost}"), () =>
@@ -117,7 +117,8 @@ public partial class PlayBuild : Node
                 var row = Row(14);
                 rows.AddChild(row);
                 var terms = plots.Any(p => p.Lot == offer.Lot && p.Owned) ? "Owned" : $"{offer.Rent} rent   ·   {offer.Price} to buy";
-                var label = Text("MetaLabel", $"{offer.Name}   ·   {offer.Beds} beds   ·   {terms}");
+                var beds = offer.Beds == 1 ? "1 bed" : $"{offer.Beds} beds";
+                var label = Text("MetaLabel", $"{offer.Name}   ·   {beds}   ·   {terms}");
                 label.SizeFlagsHorizontal = Godot.Control.SizeFlags.ExpandFill;
                 row.AddChild(label);
                 var due = offer.Due >= 0 ? $"Pay {offer.Due}" : $"Receive {-offer.Due}";

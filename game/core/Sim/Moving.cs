@@ -97,6 +97,22 @@ public static partial class HomeHousing
         return true;
     }
 
+    static Spot Arrival(World world, Agent person)
+    {
+        var door = Commute.HomeDoor(person);
+        for (var ring = 0; ring <= 3; ring++)
+        for (var i = 0; i < Math.Max(1, ring * 8); i++)
+        {
+            var angle = i * Math.PI / (4 * Math.Max(1, ring));
+            var x = door.X + 0.95 * ring * Math.Cos(angle);
+            var z = door.Z + 0.95 * ring * Math.Sin(angle);
+            if (Layout.InsideClosedHouse(x, z)?.Id != person.HomeChunkId || Grid.BodyBlocked(x, z)) continue;
+            if (world.Agents.Any(a => a != person && a.Story == 0 && (a.X - x) * (a.X - x) + (a.Z - z) * (a.Z - z) < 0.81)) continue;
+            if (ring == 0 || Grid.FindPath(door.X, door.Z, x, z) != null) return new(x, z);
+        }
+        return door;
+    }
+
     public static TenureResult MoveHome(World world, string householdId, string lot, bool buy = false, bool sell = false)
     {
         BuildLife.PublishHousehold(world);
@@ -133,7 +149,7 @@ public static partial class HomeHousing
             Actions.CancelAction(world, person);
             person.Commute = null;
             person.HomeChunkId = lot;
-            var door = Commute.HomeDoor(person);
+            var door = Arrival(world, person);
             (person.X, person.Z, person.Story) = (door.X, door.Z, 0);
             if (world.BondCity.People.FirstOrDefault(p => p.Id == person.Id) is { } member)
                 world.BondCity = Bonds.Arrive(world.BondCity, person.Id, lot, Math.Max(member.PlaceSinceSeconds ?? 0, Link.ClockSeconds(world)));

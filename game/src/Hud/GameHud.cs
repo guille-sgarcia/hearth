@@ -503,7 +503,7 @@ public partial class GameHud : CanvasLayer
         switchButton = Button("PillButton", "", () => Post(new HudCommand.SwitchHome(null)), "Play the other household; the street stays as it is");
         homeRow.AddChild(tenureButton);
         homeRow.AddChild(switchButton);
-        homeRow.AddChild(Button("PillButton", "Homes", () => Post(new HudCommand.Homes()), "Find a new home"));
+        homeRow.AddChild(Button("PillButton", "Move", () => Post(new HudCommand.Homes()), "Move house or buy a plot"));
         var homeHolder = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         homeHolder.AddThemeConstantOverride("margin_top", 3);
         homeHolder.AddChild(homeRow);
