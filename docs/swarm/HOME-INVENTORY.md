@@ -71,7 +71,7 @@ props/bathroom/pedestal-sink | 2624 | 3 | 4 | cedar, willow, moss, orchard
 props/bedroom/desk | 2740 | 7 | 4 | birch, willow, moss, orchard
 props/bedroom/desk-chair | 2560 | 2 | 4 | birch, willow, moss, orchard
 props/home/stair-rail | 1852 | 2 | 4 | ash × 4
-props/living/armchair | 3188 | 4 | 4 | maple, cedar, moss, orchard
+props/living/armchair | 6940 | 4 | 4 | maple, cedar, moss, orchard
 kit/bookcase | 6684 | 3 | 3 | ash × 3
 kit/television | 4546 | 4 | 3 | ash, maple, moss
 lane/fascia_e | 28 | 1 | 3 | birch, willow, orchard
@@ -106,7 +106,7 @@ lane/wall_e | 12 | 1 | 2 | ash × 2
 lane/wall_n_solid | 84 | 1 | 2 | birch, cedar
 lane/wall_s_solid | 864 | 1 | 2 | ash × 2
 props/bathroom/basin-vanity | 3480 | 7 | 2 | maple, birch
-props/bedroom/single-bed | 6360 | 3 | 2 | cedar, birch
+props/bedroom/single-bed | 10856 | 4 | 2 | cedar, birch
 kit/bath-sink | 3344 | 3 | 1 | ash
 kit/counter | 4204 | 4 | 1 | ash
 kit/door | 260 | 3 | 1 | ash
@@ -115,7 +115,7 @@ kit/fridge | 3464 | 3 | 1 | ash
 kit/grill | 108 | 1 | 1 | ash
 kit/phone | 60 | 2 | 1 | ash
 kit/shower | 6730 | 6 | 1 | ash
-kit/sofa | 544 | 3 | 1 | ash
+kit/sofa | 10096 | 4 | 1 | ash
 kit/table | 956 | 2 | 1 | ash
 kit/toilet | 3348 | 3 | 1 | ash
 kit/tub | 4052 | 3 | 1 | ash
@@ -163,7 +163,7 @@ props/home/bath-good | 3570 | 7 | — | catalog only
 props/home/bed-good | 3530 | 5 | — | catalog only
 props/home/desk-good | 2566 | 7 | — | catalog only
 props/home/fridge-good | 2466 | 7 | — | catalog only
-props/home/sofa-good | 3570 | 5 | — | catalog only
+props/home/sofa-good | 5760 | 5 | — | catalog only
 props/kitchen/dishwasher | 1416 | 3 | — | catalog only
 props/living/plant | 5304 | 5 | 1 | ash
 props/study/bookshelf | 28580 | 21 | — | catalog only

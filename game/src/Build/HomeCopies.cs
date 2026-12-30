@@ -22,7 +22,9 @@ public static class HomeCopies
     static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
 
     public static bool Has(string stem) => stem.StartsWith("home/") || stem is "washer" or "shower" or "bookcase" or "bedroom/double-bed"
-        or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub";
+        or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub"
+        or "bedroom/single-bed" or "bedroom/nightstand" or "bedroom/bedside-lamp"
+        or "living/table-lamp" or "sofa" or "living/sofa" or "living/armchair" or "living/coffee-table";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish)
@@ -46,7 +48,7 @@ public static class HomeCopies
         // (In full: a coarser one would throw its shadow on the piece itself.)
         node.AddChild(new MeshInstance3D { Name = "Shade", GIMode = GeometryInstance3D.GIModeEnum.Disabled, Mesh = made.Whole, VisibilityParent = "../Far", CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, LodBias = 64 });
         // Bed measurement must see the authored surfaces once, even under a sleeping person.
-        if (stem == "bedroom/double-bed")
+        if (stem is "bedroom/double-bed" or "bedroom/single-bed" || stem.StartsWith("home/bed-"))
         {
             node.GetNode("Far").SetMeta(Hearth.People.DuvetView.StandIn, true);
             node.GetNode("Shade").SetMeta(Hearth.People.DuvetView.StandIn, true);
