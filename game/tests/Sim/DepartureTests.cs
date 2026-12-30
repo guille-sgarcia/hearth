@@ -94,6 +94,21 @@ public class DepartureTests
     }
 
     [Fact]
+    public void ReconsideringABoringStrollCannotPostponeDeparture()
+    {
+        var (w, a, job) = Morning(10017, 5);
+        var due = Deadline(w, a, job);
+        w.Clock.Minute = due;
+        a.Motives!.Fun = 5;
+        a.ThinkAt = Life.Now(w) + 3;
+        Channels.Place(Channels.EnsureChannels(a), new Act { Type = "go",
+            Waypoints = new() { new(a.X + 3, a.Z) }, Next = Followup.Idle() });
+        Channels.Mirror(a);
+        SimLoop.Simulate(w, Time.SUBSTEP);
+        Assert.True(Commute.WorkTrip(a.Action));
+    }
+
+    [Fact]
     public void DoNotStartAShowerFiveMinutesBeforeLeaving()
     {
         var (w, a, job) = Morning(10024, 3);
