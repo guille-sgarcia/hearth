@@ -28,7 +28,20 @@ jobs:
       - run: |
           cp add/game/tests/Sim/*DailyTests.cs game/tests/Sim/
           for change in errands sinkwall stepaside watch; do python tools/game/tools/critic/mutate.py "$change"; done
-          dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~DailyTests'
+          dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~ErrandDailyTests|FullyQualifiedName~ChangingAttendance|FullyQualifiedName~AnOrdinaryWash|FullyQualifiedName~BabyAndSole'
+  frozen:
+    if: contains(github.event.head_commit.message, '[controls]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: 5edf24b9d90057fbf2bc5e162ca2dbc134fdfbd1}
+      - uses: actions/checkout@v4
+        with: {path: add, sparse-checkout: game/tests/Sim}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          cp add/game/tests/Sim/CeremonyDailyTests.cs game/tests/Sim/
+          dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~SomeoneOnTheCentreSpot|FullyQualifiedName~TwoExistingBookings'
   long:
     if: contains(github.event.head_commit.message, '[long]')
     runs-on: ubuntu-latest

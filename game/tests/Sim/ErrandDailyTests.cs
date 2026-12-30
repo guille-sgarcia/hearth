@@ -29,7 +29,7 @@ public class ErrandDailyTests : IDisposable
         me.Needs = SimulateTests.N(55, 95, 31, 95);
         me.Motives = new Motives { Fun = 90, Hygiene = 90, Comfort = 90 };
         me.SocialCooldown = 0;
-        Relationships.ShiftAffinity(w, me.Id, friend.Id, 100);
+        Hearth.Core.Sim.Relationships.ShiftAffinity(w, me.Id, friend.Id, 100);
         Wants.Offer(w, me, "talk", friend.Id, "Catch up", true);
         foreach (var p in w.Agents) Actions.CancelAction(w, p);
         Assert.Equal("eat", Decisions.ChooseIntent(w, me).Type);
