@@ -572,6 +572,7 @@ public static partial class Life
                 AddMoodlet(world, target, $"flirt-{actor.Id}", $"{a} flirted with me", 5, "flirty", 240);
                 break;
             case "argue":
+                ReactionHistory.Record(world, actor, target, "argue", -1);
                 Journal.Note(world, "row", 58, $"{a} had it out with {t}{Journal.Why(world, actor, target)}", actor.Id, target.Id);
                 Reactions.Stage(world, "row", actor, target);
                 break;
@@ -659,7 +660,7 @@ public static partial class Life
             "fond" => $"{t} didn't feel the same",
             _ => $"{t} turned me away",
         };
-        Remember(world, actor, "turned_away", line, target.Id, romantic ? -0.55 : -0.45, romantic ? 52 : 42);
+        ReactionHistory.Result(world, target, actor, "refuse", Remember(world, actor, "turned_away", line, target.Id, romantic ? -0.55 : -0.45, romantic ? 52 : 42));
         if (romantic) SocialModel.Nudge(world, actor.Id, target.Id, ("attraction", -6));
         var fear = actor.Life.Fears.Contains("rejection");
         AddMoodlet(world, actor, $"stung-{target.Id}", $"Stung by {t}", fear ? -10 : -5, "sad", fear ? 360 : 180, fear ? "fear" : "event");
@@ -682,7 +683,8 @@ public static partial class Life
         }
         // From someone who barely knows you it stings less than from someone who does.
         var known = SocialModel.Feelings(world, host.Id, guest.Id).Familiarity >= 30;
-        Remember(world, guest, "turned_away", $"{First(host)} didn't ask me in", host.Id, known ? -0.35 : -0.2, known ? 34 : 20);
+        ReactionHistory.Record(world, host, guest, "door");
+        ReactionHistory.Result(world, host, guest, "door", Remember(world, guest, "turned_away", $"{First(host)} didn't ask me in", host.Id, known ? -0.35 : -0.2, known ? 34 : 20));
         if (guest.Life.Fears.Contains("rejection")) AddMoodlet(world, guest, "stung-door", "Turned away at the door", -8, "sad", 240, "fear");
     }
 
@@ -706,6 +708,7 @@ public static partial class Life
         bond.RomanceSince = Now(world);
         var i = First(initiator);
         var o = First(other);
+        ReactionHistory.Record(world, initiator, other, "breakup", -1);
         var story = $"{i} broke up with {o}{Journal.Why(world, initiator, other)}";
         Remember(world, initiator, "breakup", $"Broke up with {o}", other.Id, -0.5, 70);
         Remember(world, other, "breakup", $"{i} broke up with me", initiator.Id, -0.85, 85);

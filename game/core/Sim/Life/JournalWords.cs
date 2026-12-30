@@ -73,6 +73,18 @@ public static partial class Journal
     /// </summary>
     public static (Agent Holder, string Clause)? Because(World world, Agent a, Agent b)
     {
+        var recorded = world.Life?.RecentReactions?.LastOrDefault(r =>
+            r.Kind is "away" or "argue" or "refuse" or "door" or "breakup" &&
+            Life.Now(world) - r.At <= 14400 &&
+            ((r.ActorId == a.Id && r.TargetId == b.Id) || (r.ActorId == b.Id && r.TargetId == a.Id)));
+        if (recorded != null)
+        {
+            var (holder, other) = recorded.ActorId == a.Id ? (a, b) : (b, a);
+            foreach (var id in recorded.Causes)
+                if (holder.Memory.FirstOrDefault(m => m.Id == id) is { } cause &&
+                    Clause(world, holder, other, cause) is { } clause) return (holder, clause);
+            return null;
+        }
         (Agent, Agent, Memory)? worst = null;
         double most = 5;
         foreach (var (me, other) in new[] { (a, b), (b, a) })

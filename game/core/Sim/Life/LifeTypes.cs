@@ -178,6 +178,7 @@ public sealed class LifeState : JsObject
     public List<Scene>? Scenes { get; set; }
     /// <summary>"greet|a|b" → the absolute sim minute the next such reaction may come. Null until the first.</summary>
     public OrderedMap<double>? Glances { get; set; }
+    public List<ReactionRecord>? RecentReactions { get; set; }
     /// <summary>The household journal (core/Sim/Life/Journal). Null until something happens.</summary>
     public JournalState? Journal { get; set; }
     /// <summary>What is worn or broken at home, what has been made, and what neighbours have asked for (core/Sim/Work). Null until there is some.</summary>
