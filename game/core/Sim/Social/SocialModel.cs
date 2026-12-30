@@ -333,14 +333,19 @@ public static class SocialModel
         ApplyNudge(world, row, entry, delta);
     }
 
+    internal static double AfterNudge(World world, DirectedFeelings row, string axis, double value)
+    {
+        var warm = !world.LifeOff && row.Familiarity < Perks.HELLO_BELOW && value > 0 && axis is "friendship" or "trust"
+            && Perks.Has(world.Agents.FirstOrDefault(agent => agent.Id == row.To), "warm_hello");
+        return Clamp(row[axis] + (warm ? value * Perks.HELLO_RATE : value));
+    }
+
     internal static void ApplyNudge(World world, DirectedFeelings row, BondChange? entry, (string Axis, double Delta)[] delta)
     {
         var (from, to) = (row.From, row.To);
         // (Attraction is for the grown: toward or from anyone younger it stays at nothing.)
         var grown = false;
         foreach (var (name, _) in delta) if (name == "attraction") { grown = world.Agents.Exists((agent) => agent.Id == from && Grown.Is(agent)) && world.Agents.Exists((agent) => agent.Id == to && Grown.Is(agent)); break; }
-        // Someone with a warm hello wins over the people who hardly know them a little faster.
-        var warm = !world.LifeOff && row.Familiarity < Perks.HELLO_BELOW && Perks.Has(world.Agents.FirstOrDefault((agent) => agent.Id == to), "warm_hello");
         foreach (var axis in DirectedFeelings.FEELINGS)
         {
             foreach (var (name, value) in delta)
@@ -348,12 +353,12 @@ public static class SocialModel
                 if (axis == "attraction" && !grown) continue;
                 if (name != axis) continue;
                 var before = row[axis];
-                row[axis] = Clamp(before + (warm && value > 0 && axis is "friendship" or "trust" ? value * Perks.HELLO_RATE : value));
+                row[axis] = AfterNudge(world, row, axis, value);
                 BondLedger.Move(row, axis, before, row[axis], entry);
             }
         }
         BondLedger.Trim(row);
-        Feedback.Bond(world, from, to, delta);
+        Feedback.Bond(world, from, to, delta, entry);
     }
 
     public static string BondWord(DirectedFeelings row)
@@ -466,6 +471,8 @@ public static class SocialModel
     public static void PlaceGroup(World world, Conversation group, Point2? center = null)
     {
         var people = Members(world, group);
+        // A newcomer can arrive between beats, while the last line is still on screen.
+        if (group.Chat?.Topic == "flirt" && people.Any(p => !Grown.Is(p))) group.Chat = null;
         var seated = people.Where((agent) => PostureOf(agent) == "sit" || PostureOf(agent) == "eat").ToList();
         var basis = seated.Count > 0 ? seated : people;
         if (center == null)
@@ -515,6 +522,10 @@ public static class SocialModel
         var group = GroupOf(world, id);
         if (group == null) return;
         group.MemberIds = group.MemberIds.FindAll((member) => member != id);
+        // The remaining people keep the next beat and the conversation history.
+        // The last speaker may already be starting a different conversation.
+        if (group.Chat is { } chat && chat.SpeakerId == id)
+            chat.Topic = chat.Line = "";
         if (group.LeadId == id) group.LeadId = group.MemberIds.Count > 0 ? group.MemberIds[0] : null;
         if (group.MemberIds.Count < 2)
         {
@@ -662,6 +673,8 @@ public static class SocialModel
         };
         foreach (var person in world.Agents)
         {
+            // Life's witnesses and conversations carry a fight beyond its participants.
+            if (!world.LifeOff && world.Life != null && input.Kind == "fight") break;
             if (item.HeardBy.Contains(person.Id)) continue;
             var family = input.About.Any((other) => IsKin(world, person.Id, other));
             var friend = Feelings(world, input.FromId, person.Id).Friendship >= 64;
@@ -700,11 +713,14 @@ public static class SocialDay
 
     static string BaseId(string offerId) => offerId.StartsWith("opening:", StringComparison.Ordinal) ? "opening" : offerId;
 
-    static bool RefusedYesterday(World world, string from, string to, string offerId)
+    static bool RefusedYesterday(World world, string from, string to, string offerId) =>
+        PreviousRefusal(world, from, to, offerId) != null;
+
+    internal static SocialMark? PreviousRefusal(World world, string from, string to, string offerId)
     {
         var yesterday = world.Clock.Day - 1;
         var b = BaseId(offerId);
-        return world.Society.Marks.Any((mark) =>
+        return world.Society.Marks.LastOrDefault((mark) =>
             mark.Day == yesterday && mark.From == from && mark.To == to && mark.Result == "refused" &&
             (mark.OfferId == offerId || BaseId(mark.OfferId) == b));
     }

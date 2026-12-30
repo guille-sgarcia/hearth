@@ -21,14 +21,14 @@ public static class Guide
 {
     public static readonly GuideStep[] STEPS =
     {
-        // (Short lines so they stand cleanly on one line over the player's portrait.)
+        // (No longer than 34 letters: they stand on one line over the player's portrait.)
         new("look", "Look around", "Hold the right button and drag"),
         new("use", "Use something", "Click a chair or a bed"),
         new("talk", "Talk to someone", "Click a person, then choose"),
         new("pace", "Change the pace", "Use the buttons by the clock"),
         new("needs", "See how they feel", "Click the portrait"),
         new("goal", "Pick a goal", "Click the portrait, then Goal"),
-        new("homes", "Look at homes", $"Open Move: plots from {HomePlots.Price + StarterHome.Price} marks"),
+        new("homes", "Look at homes", $"Open Move for a cottage and land from {HomePlots.Price + StarterHome.Price} marks"),
         new("build", "Try build mode", "Press B, or Build"),
     };
 

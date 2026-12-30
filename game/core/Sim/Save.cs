@@ -90,6 +90,7 @@ public static class SaveFormat
             writer.WriteStartObject();
             Write(writer, "schemaVersion", typeScriptOnly ? 2 : SimSchema.SCHEMA_VERSION);
             writer.WriteString("savedAt", savedAt);
+            if (!typeScriptOnly) writer.WriteNumber("storyRoles", 1);
             writer.WritePropertyName("world");
             WriteWorld(writer, world, typeScriptOnly);
             writer.WriteEndObject();
@@ -135,9 +136,11 @@ public static class SaveFormat
         if (world.Building?.AdoptedStructureId is { } lot && player != null && player.HomeChunkId != lot &&
             world.Economy?.Households.Any(h => h.Id == player.HouseholdId) == true)
         {
-            // Version two did not record a payer. Return inaccessible build spend to the played purse once.
+            // Version two didn't name a payer. A change of control didn't transfer the
+            // building investment. Use the current resident, falling back for a vacant lot.
             var shell = world.Building;
-            BuildLife.RefundPurse(world, Building.Cost.ChargedTotal(shell));
+            var resident = world.Households.FirstOrDefault(h => h.HomeChunkId == lot && h.MemberIds.Count > 0);
+            BuildLife.RefundPurse(world, Building.Cost.ChargedTotal(shell), resident?.Id);
             Building.Cost.Transfer(shell, contents: true);
         }
         world.SchemaVersion = 3;
@@ -201,15 +204,17 @@ public static class SaveFormat
                 UPGRADES[version](world);
                 version += 1;
             }
-            return Repair(world);
+            return Repair(world, !root.TryGetProperty("storyRoles", out var roles) ||
+                roles.ValueKind != JsonValueKind.Number || !roles.TryGetInt32(out var step) || step < 1);
         }
     }
 
     static double Clamp(double value) => !double.IsFinite(value) ? 0 : Math.Max(0, Math.Min(100, value));
 
-    static World Repair(World world)
+    static World Repair(World world, bool legacyRoles)
     {
         foreach (var agent in world.Agents) RepairAgent(agent, world);
+        if (legacyRoles) SocialStories.RestoreRoles(world);
         world.Objects = RefreshFurniture(world.Objects);
         world.SchemaVersion = SimSchema.SCHEMA_VERSION;
         world.Control = new Control();

@@ -300,7 +300,15 @@ public static partial class Actions
                 var (x, z) = (agent.X + dx * ring, agent.Z + dz * ring);
                 if (Grid.BodyBlocked(x, z, Grid.BODY_RADIUS, story) || Bodies.BlockedByBody(world, agent, x, z)) continue;
                 var through = false;
-                for (var step = 1; step < ring && !through; step += 1) through = Grid.BodyBlocked(agent.X + dx * step, agent.Z + dz * step, 0.02, story);
+                // A restored hedge can cover the centre of a standing person. Allow
+                // the initial overlap only, never a crossing after reaching clear ground.
+                var inside = Grid.BodyBlocked(agent.X, agent.Z, 0.02, story);
+                for (var step = 1; step < ring && !through; step += 1)
+                {
+                    var blocked = Grid.BodyBlocked(agent.X + dx * step, agent.Z + dz * step, 0.02, story);
+                    through = blocked && !inside;
+                    inside = blocked;
+                }
                 if (through) continue;
                 (agent.X, agent.Z) = (x, z);
                 return true;
@@ -760,6 +768,9 @@ public static partial class Actions
             var open = site != null && Shift.CareerWindowOpen(world.Clock.Minute, site.CareerId);
             if (!open || Autonomy.PlayingSelf(agent) && Autonomy.NeedsBreak(agent))
             {
+                if (Autonomy.PlayingSelf(agent) && site != null && Commute.AtWorkplace(agent, site) &&
+                    agent.Needs.Hunger < Shift.LUNCH_HUNGER && Shift.TakeLunch(agent, Decisions.HungerOnWayToFood(world, agent)))
+                    Remember(world, agent, $"Ate a packed lunch before leaving {site.Name}", place: site.Id, weight: 18, slant: 0.1);
                 EndShift(world, agent);
                 PromoteQueue(world, agent);
                 return;

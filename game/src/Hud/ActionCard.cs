@@ -74,6 +74,27 @@ public sealed class ActionCard
         Draw();
     }
 
+    // The glass ring keeps a refusal beside each offer, including on later pages.
+    internal bool ShowRefusals(bool last)
+    {
+        if (shown == null) return false;
+        (string Group, int Page)? found = null;
+        foreach (var group in RingOffers.Groups)
+        {
+            for (int i = 0; ; i++)
+            {
+                var entries = offers.Ring(group, i);
+                if (entries.Any(e => !string.IsNullOrEmpty(e.Item?.Refusal))) found = (group, i);
+                if (!entries.Any(e => e.Page > i)) break;
+            }
+            if (!last && found != null) break;
+        }
+        if (found == null) return false;
+        (ring, page) = found.Value;
+        Draw();
+        return true;
+    }
+
     static void Clear(Control part, Node? but = null)
     {
         foreach (Node c in part.GetChildren())
@@ -99,7 +120,7 @@ public sealed class ActionCard
         var fresh = shown == null;
         shown = c;
         person = c.Kind == "person" ? c.Target[SocialOffers.PERSON_TARGET.Length..] : "";
-        var next = $"{c.Title}|{c.Note}|{string.Join("/", c.Items.Concat(c.Topics))}|{string.Join("/", c.Memories)}|{c.Kin}|{c.Stage}|{c.Feeling}|{string.Join("/", c.Traits)}|{string.Join("/", c.Standing)}|{c.Autonomy}|{c.Doing}";
+        var next = $"{c.Title}|{c.Note}|{string.Join("/", c.Items.Concat(c.Topics))}|{string.Join("/", c.Memories)}|{c.Kin}|{c.Stage}|{c.Feeling}|{string.Join("/", c.Traits)}|{string.Join("/", c.Standing)}|{c.Autonomy}|{c.Doing}|{c.LatestDecision?.At}|{c.LatestDecision?.Kind}|{c.LatestDecision?.Note}";
         if (!fresh && next == key) return;
         key = next;
         offers = new RingOffers(c);
@@ -348,6 +369,19 @@ public sealed class ActionCard
             if (signed) line.AddChild(LifePanel.Sign(text.StartsWith('+')));
             line.AddChild(Kit.Words(signed ? text[1..].TrimStart() : text, 19, 600, Kit.Ink, most: signed ? wide - 40 : wide, wrap: true));
             rows.AddChild(line);
+        }
+        // Use captured evidence, including the original teller after a memory fades.
+        if (hud.State is { } state && c.LatestDecision is { } reaction &&
+            (reaction.Causes.Count > 0 || !string.IsNullOrWhiteSpace(reaction.Note)))
+        {
+            var actor = state.DecisionName(reaction.ActorId);
+            var target = state.DecisionName(reaction.TargetId);
+            var facts = reaction.Reasons(state.DecisionName);
+            var detail = Kit.Words(string.Join("\n", facts), 18, 560, Kit.Ink, most: 320, wrap: true);
+            detail.Visible = false;
+            var why = LifePanel.Button(reaction.Title(actor, target), "chats", () => detail.Visible = !detail.Visible);
+            rows.AddChild(why);
+            rows.AddChild(detail);
         }
         if (c.Autonomy.Length > 0)
         {

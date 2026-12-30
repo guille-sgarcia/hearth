@@ -60,6 +60,7 @@ public sealed partial class AsideColumn : VBoxContainer
 
     // Invites have their own lifetime. A camera move or a new alert must not replace a focused answer.
     QuestionView? pending;
+    MeetingReminder? reminder;
     double? answered;
     readonly GlassSheet question = new(16) { Name = "ResidentQuestion", Visible = false };
     Label? countdown;
@@ -71,17 +72,26 @@ public sealed partial class AsideColumn : VBoxContainer
     {
         var now = s.Day * 1440 + s.Minute;
         var keys = s.Question == null ? default : (Hearth.Menu.Prefs.Keys.ActionOf("Y") == null, Hearth.Menu.Prefs.Keys.ActionOf("X") == null);
-        if (s.Question != pending || keys != bindings)
+        if (s.Question != pending || keys != bindings || s.Reminder != reminder)
         {
             if (pending is { } prior && prior.To == s.AgentId && prior.Until <= now && answered != prior.Until)
                 hud.Toast($"{sender}’s question has passed without an answer.");
             bindings = keys;
             pending = s.Question;
+            reminder = s.Reminder;
             answered = null;
             Clear(question);
             countdown = null;
             minutes = -1;
             question.Visible = pending != null;
+            if (pending == null && reminder is { } meeting)
+            {
+                var details = Kit.Column(9);
+                details.AddChild(Kit.Words(meeting.Line, 20, 620, Kit.Ink, most: 330, wrap: true));
+                details.AddChild(LifePanel.Button("Go to it", "check-circle", () => hud.Post(new HudCommand.GoToMeeting(meeting.EventId)), Kit.Green));
+                question.AddChild(details);
+                question.Visible = true;
+            }
             if (pending is not { } q) return;
             var who = s.People.GetValueOrDefault(q.From);
             sender = who?.First ?? q.Line.Split(':')[0];
@@ -181,7 +191,7 @@ public sealed partial class AsideColumn : VBoxContainer
         if (live.Count(a => told.Add(a.Id)) > 0) Alerted?.Invoke();
         var item = s.Town.Events.FirstOrDefault(e => e.State == "planned" && e.Id != passed &&
             (e.Day - s.Day) * 1440 + e.Start - s.Minute is > 0 and <= 30);
-        var next = $"{s.AgentId}|{item?.Id}|{string.Join("/", live.Select(a => a.Id + a.Text))}|{string.Join("/", s.Help.Select(h => h.ObjectId + h.Offer + h.Need.Id))}";
+        var next = $"{s.AgentId}|{item?.Id}|{s.Question}|{s.Reminder}|{string.Join("/", live.Select(a => a.Id + a.Text))}|{string.Join("/", s.Help.Select(h => h.ObjectId + h.Offer + h.Need.Id))}";
         if (next == stamp)
         {
             return;
@@ -250,7 +260,7 @@ public sealed partial class AsideColumn : VBoxContainer
     /// <summary>Its upper right corner goes there, and it reaches no lower than <paramref name="bottom"/>: what has no room is counted on a pill.</summary>
     public void Place(Vector2 corner, float bottom, bool beside = false)
     {
-        question.Visible = pending != null && !answered.HasValue;
+        question.Visible = (pending != null || reminder != null) && !answered.HasValue;
         var room = bottom - corner.Y - (question.Visible ? question.GetCombinedMinimumSize().Y + 10 : 0);
         // (Three in all with the question; beside an open panel the question alone.)
         var most = beside ? 0 : Most - (question.Visible ? 1 : 0);

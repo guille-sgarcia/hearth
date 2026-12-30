@@ -34,6 +34,7 @@ namespace Hearth.Play;
 /// expect ...            wait for something to be so, up to 40 seconds: see <see cref="Holds"/>; "expect not ..." too
 /// portraits ID N        make their picture N times while the camera moves about; every one must be a face ("expect portrait ID": the one shown)
 /// first STEP            do a step and say how long the slowest frame of the next 40 took (what opens for the first time)
+/// inspect ID            show a ring with refusals; inspect bottom checks the last such page, inspect close to dismiss
 /// shot NAME.png         save the picture (in the folder HEARTH_SHOTS names, else with the saves)
 /// </code>
 /// </summary>
@@ -125,6 +126,12 @@ public partial class PlayScript : Node
             case "click" or "hover": return await Click(kind, rest, verb == "click");
             case "twice": return await Click(kind, rest, true, twice: true);
             case "first": return await Slowest($"{kind} {rest}".Trim());
+            case "inspect":
+                if (kind == "close") { _hud.CloseCard(); return null; }
+                if (kind != "bottom") _hud.OpenCard(SocialOffers.PERSON_TARGET + kind);
+                return await Until(() => _hud.card.ShowRefusals(kind == "bottom") &&
+                    Controls(_hud.card.Root).OfType<Hearth.Hud.Glass.Pill>().Any(p => p.Name == "AskAgain" && p.Tip.Length > 0)
+                    ? null : "no refusal with a reason", 4);
             case "key": return await Press(kind);
             case "drag": return await Drag(kind == "right" ? MouseButton.Right : kind == "middle" ? MouseButton.Middle : MouseButton.Left, rest.Split(',').Select((n) => (float)Num(n)).ToArray());
             case "wheel":
@@ -623,6 +630,11 @@ public partial class PlayScript : Node
                 case "question" when w[1] == "none":
                     Life.Ensure(world).Question = null;
                     return null;
+                // Run a conversation beat through live memory, bond and feedback rules.
+                case "beat" when Who(w[1]) is { } listener && listener != me &&
+                    w[2] is "deep" or "memory" or "joke" or "tease" or "complain" && w[3] is "lands" or "offends":
+                    Chatter.Apply(world, me, listener, new TopicOption(w[2], w[2], 1), w[3], true);
+                    return null;
                 case "question" when Who(w[1]) is { } caller:
                     Life.Ensure(world).Question = new PlayerQuestion
                     {
@@ -698,6 +710,31 @@ public partial class PlayScript : Node
                 case "insult" when Who(w[1]) is { } speaker:
                     Life.OnAccepted(world, speaker, me, "insult");
                     return null;
+                // given wedding adele jonah: the played person, their intended, and a guest.
+                case "wedding" when Who(w[1]) is { } partner && Who(w[2]) is { } guest:
+                {
+                    if (!LifeStages.RomanceFits(world, me, partner) || guest == me || guest == partner) return "invalid wedding party";
+                    Life.Ensure(world);
+                    Life.Couple(world, me, partner, "partners");
+                    foreach (var (from, to) in new[] { (me, partner), (partner, me) })
+                        SocialModel.Nudge(world, from.Id, to.Id, ("friendship", 80), ("familiarity", 80), ("attraction", 60), ("trust", 60));
+                    var pair = Life.BondOf(world, me.Id, partner.Id)!;
+                    pair.Union = "engaged";
+                    world.Clock.Minute = 1080;
+                    var item = Happenings.HostGathering(world, me.Id, "wedding", "Wedding", world.Clock.Day, 1080, 1260,
+                        "cinder-green", new[] { partner.Id, guest.Id });
+                    if (item == null) return "already hosting";
+                    pair.MeetingId = item.Id;
+                    Happenings.Advance(world);
+                    foreach (var (person, dx, dz) in new[] { (me, -0.6, 0.0), (partner, 0.6, 0.0), (guest, 0.0, 1.8) })
+                    {
+                        Actions.CancelAction(world, person);
+                        (person.X, person.Z, person.Story) = (item.X + dx, item.Z + dz, 0);
+                        Channels.Place(Channels.EnsureChannels(person), new Hearth.Core.Sim.Action { Type = "linger", EventId = item.Id, Remaining = 30, Label = item.Title });
+                        Channels.Mirror(person);
+                    }
+                    return null;
+                }
                 // given couple mira soren; given child mira soren 8 pia (their age and name: under five they are in the cot)
                 case "couple":
                 {

@@ -25,14 +25,21 @@ public static partial class Actions
             BeginIntent(world, agent, new Intent { Type = "visit", HostHouseholdId = host.Id });
             return;
         }
-        var spot = Happenings.SpotFor(world, item, agent);
+        // PlanWalk fits the destination around people already there or on their way.
+        // Compare with that same place on reconsideration, or a claimed spot sends
+        // someone still near their house back to its curb every three minutes.
+        var preferred = Happenings.SpotFor(world, item, agent);
+        var spot = ClearSpot(world, agent, preferred.X, preferred.Z, 0);
+        if (spot == null)
+        {
+            Headway.NoRoute(world, agent, Followup.Idle($"To {Happenings.Named(world, item)}"));
+            return;
+        }
         var label = item.Title;
         if (JsMath.Hypot(spot.X - agent.X, spot.Z - agent.Z) > 0.9 || JsMath.Hypot(item.X - agent.X, item.Z - agent.Z) > item.Radius + 0.6)
         {
             var walk = Followup.Idle($"To {Happenings.Named(world, item)}");
-            // On the way there already: weighed again every three minutes, the walk began afresh each time, at their own door,
-            // and someone still near it went to and fro until the happening was over.
-            if (agent.Action is { Type: "go", Next.Type: "idle" } going && going.Next.Label == walk.Label &&
+            if (PostureOf(agent) is { Type: "go", Next.Type: "idle" } going && going.Next.Label == walk.Label &&
                 going.Waypoints is { Count: > 0 } left && JsMath.Hypot(left[^1].X - spot.X, left[^1].Z - spot.Z) < 0.3) return;
             Go(world, agent, spot.X, spot.Z, walk);
             return;
@@ -49,7 +56,7 @@ public static partial class Actions
         {
             item.Came.Add(agent.Id);
             world.Town!.Revision++;
-            if (item.Kind == "school") return;
+            if (item.Kind == "school" || Happenings.Private(item)) return;
             var others = Happenings.There(world, item).Where((other) => other.Id != agent.Id).Select((other) => other.Id).Take(3).ToList();
             var with = others.Count > 0 ? $" with {string.Join(" and ", others.Select((id) => FindAgent(world, id)?.Name.Split(' ')[0] ?? id))}" : "";
             Remember(world, agent, item.HostId == agent.Id ? $"Had people round for {Happenings.Named(world, item)}" : $"Went to {Happenings.Named(world, item)}{with}",
@@ -60,12 +67,11 @@ public static partial class Actions
     /// <summary>No bed, no sofa, no chair: home, to a spot by the wall, and down (<see cref="Makeshift"/>).</summary>
     static void LieOnFloor(World world, Agent agent)
     {
-        const string HOME = "Home to sleep";
         var spot = Makeshift.FloorSpot(world, agent);
         if (spot != null && (JsMath.Hypot(spot.UseX - agent.X, spot.UseZ - agent.Z) > 1.2 || StoryOf(spot) != StoryOf(agent)))
         {
-            if (agent.Action is { Type: "go", Next: { Type: "idle", Label: HOME } }) return;
-            Go(world, agent, spot.UseX, spot.UseZ, Followup.Idle(HOME), null, StoryOf(spot));
+            if (agent.Action is { Type: "go", Next: { Type: "idle", Label: HOME_TO_SLEEP } }) return;
+            Go(world, agent, spot.UseX, spot.UseZ, Followup.Idle(HOME_TO_SLEEP), null, StoryOf(spot));
             // (No way there: where they are, if that is indoors.)
             if (Channels.EnsureChannels(agent).Posture?.Type == "go" || Layout.InsideClosedHouse(agent.X, agent.Z)?.Id != agent.HomeChunkId) return;
         }
@@ -114,9 +120,14 @@ public static partial class Actions
                 if (on) MaybeTurnToTalk(world, agent, item);
             }
         }
+        if (item is { Covered: true, Kind: "wedding" or "plan_date" or "invite" } &&
+            JsMath.Hypot(agent.X - item.X, agent.Z - item.Z) > item.Radius)
+        {
+            Commit(world, agent, action, null);
+            if (waiting || on) BeginEvent(world, agent, new Intent { Type = "event", EventId = item.Id });
+            return;
+        }
         if (waiting) return;
-        if (item is { Covered: true, Kind: "wedding" or "plan_date" } &&
-            JsMath.Hypot(agent.X - item.X, agent.Z - item.Z) > item.Radius) action.Remaining = 0;
         action.Remaining = (action.Remaining ?? 0) - simMinutes;
         // (Something waits until this is over, so it is stayed out.)
         if (on && action.Remaining <= 0 && NeedOrder.Kept(item!.Kind) && agent.Queue is { Count: > 0 } list && list[0].After != null) action.Remaining = LINGER_MIN;

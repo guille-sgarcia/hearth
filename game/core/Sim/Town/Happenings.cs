@@ -16,6 +16,7 @@ namespace Hearth.Core.Sim;
 /// </summary>
 public static class Happenings
 {
+    public static bool Private(TownEvent item) => item.Kind is "plan_date" or "invite";
     /// <summary>The open lawn of Cinder Green, east of the pavilion.</summary>
     public static readonly Spot MARKET = new(35.4, 8.2);
     public static readonly Spot BONFIRE = new(35.6, 15.4);
@@ -137,7 +138,7 @@ public static class Happenings
         item.HostId = hostId;
         item.Invited = invited?.Distinct().Where((id) => id != hostId && world.Agents.Any((agent) => agent.Id == id)).ToList() ?? FriendsOf(world, host, 5);
         Add(world, item);
-        Town.Post(world, "event", kind == "farewell" ? $"{title}: on the Green, {When(world, item)}" : $"{first} is having people round at {item.Place} {When(world, item)}", new List<string> { hostId });
+        if (!Private(item)) Town.Post(world, "event", kind is "farewell" or "wedding" ? $"{title}: on the Green, {When(world, item)}" : $"{first} is having people round at {item.Place} {When(world, item)}", new List<string> { hostId });
         return item;
     }
 
@@ -173,7 +174,8 @@ public static class Happenings
     static List<string> FriendsOf(World world, Agent host, int most) =>
         world.Agents
             .Where((agent) => agent.Id != host.Id && agent.HouseholdId != host.HouseholdId)
-            .Select((agent) => (agent.Id, Affinity: Relationships.AffinityBetween(world, host.Id, agent.Id) + Repute.Draw(world, agent.Id) * 0.6))
+            .Select((agent) => (agent.Id, Affinity: Math.Max(Relationships.AffinityBetween(world, host.Id, agent.Id),
+                SocialModel.Feelings(world, agent.Id, host.Id).Friendship - 15) + Repute.Draw(world, agent.Id) * 0.6))
             .Where((pair) => pair.Affinity >= 10)
             .OrderByDescending((pair) => pair.Affinity)
             .ThenBy((pair) => pair.Id, StringComparer.Ordinal)
@@ -203,6 +205,9 @@ public static class Happenings
             if (agent.Needs.Energy < 35 || agent.Needs.Hunger < 25) continue;
             var friends = FriendsOf(world, agent, 5).Count;
             if (friends < 2) continue;
+            if (!world.Agents.Any(p => p.Id != agent.Id && p.HouseholdId != agent.HouseholdId &&
+                Autonomy.Full(p) && SocialModel.Feelings(world, p.Id, agent.Id).Friendship >= 36 &&
+                !SocialStories.NeedsSpace(world, p, agent))) continue;
             var score = agent.Traits.Sociability * 40 + (100 - agent.Needs.Social) * 0.3 + friends * 3 + Weathers.Hash(world.Seed, today, 31 + i) % 100 / 10.0;
             if (LifeGoals.WantsToHost(agent)) score += 40;
             if (score > bestScore)
@@ -238,13 +243,10 @@ public static class Happenings
                 var cold = Seasons.TemperatureOf(world) < -4 && item.Kind != "bonfire" && item.Kind != "lanterns";
                 if (!item.Indoors && (sky.Wet || sky.Kind == "snow" && item.Kind != "lanterns" || cold) && item.Venue == "cinder-green")
                 {
-                    item.Covered = true;
-                    item.X = PAVILION.X;
-                    item.Z = PAVILION.Z;
-                    item.Radius = 3.6;
-                    Town.Post(world, "event", $"{Weather(sky)} moved {Named(world, item)} under the pavilion");
+                    SocialStories.Cover(world, item);
+                    if (!Private(item)) Town.Post(world, "event", $"{Weather(sky)} moved {Named(world, item)} under the pavilion");
                 }
-                else if (item.Kind != "school") Town.Post(world, "event", $"{Capital(Named(world, item))} is on at {item.Place}");
+                else if (item.Kind != "school" && !Private(item)) Town.Post(world, "event", $"{Capital(Named(world, item))} is on at {item.Place}");
                 town.Revision++;
             }
             else if (item.State == "on" && now >= item.EndsAt)
@@ -252,6 +254,7 @@ public static class Happenings
                 item.State = "over";
                 town.Revision++;
                 EndLingers(world, item);
+                if (Private(item)) continue;
                 Family.OnGathered(world, item);
                 if (item.Kind == "school") continue;
                 Town.Post(world, "event", Summary(world, item), item.Came.Take(4).ToList());
@@ -356,7 +359,7 @@ public static class Happenings
         double? celsius = null;
         foreach (var item in town.Events)
         {
-            if (item.State is "over" or "off" || item.Kind == "school") continue;
+            if (item.State is "over" or "off" || item.Kind == "school" || Private(item)) continue;
             if (played && (item.HostId != null || Stayed(item, agent.Id) >= 35)) continue;
             if (now < item.StartsAt - SET_OUT || now > item.EndsAt - 20) continue;
             var host = item.HostId == agent.Id;
@@ -380,6 +383,12 @@ public static class Happenings
             if (item.Kind is "birthday" or "farewell") score += Family.Calls(world, item, agent);
             // Whose door it is matters: a good name fills a room, a bad one empties it.
             if (item.HostId != null && !host && !household) score += Repute.Draw(world, item.HostId) + Repute.Lean(agent, item.HostId) * 8;
+            if (item.Kind is "party" or "supper" && item.HostId != null && !item.Came.Contains(agent.Id) &&
+                agent.Needs.Hunger > 28 && agent.Needs.Energy > 25)
+            {
+                var friend = host ? 0 : SocialModel.Feelings(world, agent.Id, item.HostId).Friendship;
+                if (host || friend >= 36) score += host ? 65 : Math.Min(130, 65 + friend);
+            }
             if (item.Kind == "market" && agent.Needs.Hunger < 70) score += Urge(agent.Needs.Hunger) * 0.2;
             var stayed = item.Came.Contains(agent.Id) ? Stayed(item, agent.Id) : 0;
             score -= Math.Min(60, stayed * (host ? 0.05 : 0.22));
@@ -428,7 +437,8 @@ public static class Happenings
             var x = item.X + Math.Cos(angle) * r;
             var z = item.Z + Math.Sin(angle) * r;
             if (Grid.BodyBlocked(x, z, 0.32, 0)) continue;
-            if (item.Venue == "cinder-green" && !item.Covered && Layout.InsidePavilion(x, z) != null) continue;
+            // Indoor music starts under the roof. Covered means weather moved an outdoor event there.
+            if (item.Venue == "cinder-green" && !item.Indoors && !item.Covered && Layout.InsidePavilion(x, z) != null) continue;
             var crowded = world.Agents.Any((other) => other.Id != agent.Id && JsMath.Hypot(other.X - x, other.Z - z) < 0.75);
             if (crowded) continue;
             return new Spot(x, z);

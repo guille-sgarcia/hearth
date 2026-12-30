@@ -204,6 +204,73 @@ public static class Decisions
         _ => intent.ObjectId,
     };
 
+    // Estimate walking time along the street grid in sim minutes, without
+    // planning paths or reserving furnishings while weighing alternatives.
+    internal static double WalkMinutes(Agent a, double x, double z) =>
+        (Math.Abs(a.X - x) + Math.Abs(a.Z - z)) * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
+
+    static double WalkMinutes(World w, Agent a, Intent choice)
+    {
+        if (choice.ObjectId != null && w.Objects.FirstOrDefault(o => o.Id == choice.ObjectId) is { } obj)
+            return WalkMinutes(a, obj.UseX, obj.UseZ);
+        if (choice.WorkplaceId != null && Workplaces.WorkSiteById(choice.WorkplaceId) is { } work)
+            return WalkMinutes(a, work.UseX, work.UseZ);
+        if (choice.PartnerId != null && w.Agents.FirstOrDefault(p => p.Id == choice.PartnerId) is { } friend)
+            return WalkMinutes(a, friend.X, friend.Z);
+        if (choice.HostHouseholdId != null && Households.HouseholdById(w, choice.HostHouseholdId) is { } host &&
+            Households.DoorStep(host.HomeChunkId) is { } door) return WalkMinutes(a, door.X, door.Z);
+        if (choice.EventId != null && Happenings.EventById(w, choice.EventId) is { } item)
+            return WalkMinutes(a, item.X, item.Z);
+        return 0;
+    }
+
+    static double HungerRate(Agent agent) => Needs.HUNGER_DECAY * LifeStages.Rate(agent, "hunger") - Rhythm.AWAKE_HUNGER;
+
+    // Someone leaving work can still eat their packed lunch here. Allow enough
+    // for the walk to an available meal, even after the café closes.
+    internal static double HungerOnWayToFood(World world, Agent agent)
+    {
+        var nearest = double.PositiveInfinity;
+        foreach (var o in world.Objects)
+        {
+            var cafe = o.Id == "green-counter";
+            if (!cafe && o.Kind is not ("fridge" or "cupboard") &&
+                !(o.ChunkId == agent.HomeChunkId && ObjectActions.FixtureOf(o) == "table")) continue;
+            if (!Free(world, agent, o) || !MayUse(world, agent, o) || Headway.Avoids(world, agent, o.Id)) continue;
+            var walk = WalkMinutes(agent, o.UseX, o.UseZ);
+            if (cafe && !Calendar.PlaceOpen(o.ChunkId, world.Clock.Day, world.Clock.Minute + walk + 5)) continue;
+            nearest = Math.Min(nearest, walk);
+        }
+        return nearest * HungerRate(agent);
+    }
+
+    // A pressing need can lose the ordinary score to low fun or a friend across town.
+    // Check both the walk to the proposed activity and the shortest walk to relief.
+    // When more than one need is low, attend to the one with the least time left.
+    static Intent BeforeAnOuting(World world, Agent agent, MotiveLevels levels, List<ScoredIntent> options, Intent picked)
+    {
+        if (picked.Type == "care" || levels.Hunger > 45 && levels.Energy > 35 && levels.Hygiene > 35) return picked;
+        var outing = WalkMinutes(world, agent, picked);
+        var best = picked;
+        var least = double.PositiveInfinity;
+        void Check(string type, double level, double rate)
+        {
+            if (level > 45 || level / rate >= least) return;
+            var nearest = double.PositiveInfinity;
+            foreach (var option in options)
+                if (option.Intent.Type == type) nearest = Math.Min(nearest, WalkMinutes(world, agent, option.Intent));
+            if (!double.IsFinite(nearest) || level - rate * Math.Max(outing, nearest) >= 19) return;
+            least = level / rate;
+            // Let tastes and the usual scores decide among places within a short walk of each other.
+            var nearby = options.Where(o => o.Intent.Type == type && WalkMinutes(world, agent, o.Intent) <= nearest + 10).ToList();
+            best = nearby.Any(o => o.Intent == picked) ? picked : PickIntent(world, nearby);
+        }
+        Check("eat", levels.Hunger, HungerRate(agent));
+        Check("sleep", levels.Energy, Needs.ENERGY_DECAY * LifeStages.Rate(agent, "energy") - Rhythm.AWAKE_ENERGY);
+        Check("wash", levels.Hygiene, Needs.HYGIENE_DECAY);
+        return best;
+    }
+
     public static Intent ChooseIntent(World world, Agent agent)
     {
         var played = agent.Role == "player";
@@ -211,10 +278,13 @@ public static class Decisions
         if (SocialStories.Appointment(world, agent) is { } appointment)
         {
             var going = new Intent { Type = "event", EventId = appointment.Id };
-            Autonomy.Note(world, agent, going, $"Promised to be there · {appointment.Title}");
-            return going;
+            if (!Headway.Avoids(world, agent, going))
+            {
+                Autonomy.Note(world, agent, going, $"Promised to be there · {appointment.Title}");
+                return going;
+            }
         }
-        if (Upbringing.InClass(world, agent) is { } lesson) return lesson;
+        if (Upbringing.InClass(world, agent) is { } lesson && !Headway.Avoids(world, agent, lesson)) return lesson;
         var plan = Calendar.DayPlanOf(world.Clock.Day, world.Clock.Minute);
         var weather = Weathers.WeatherOf(world);
         var night = Time.IsNight(world.Clock.Minute);
@@ -265,12 +335,20 @@ public static class Decisions
             why?.Add((score, trait, feel, goal, life, other));
             return total;
         }
+        var dueAtWork = false;
+        var hungerBeforeWork = 25.0;
         void Consider(double score, Intent intent)
         {
             if (!Upbringing.Allows(world, agent, intent) || Headway.Avoids(world, agent, intent) || Leisure.Spent(world, agent, intent)) return;
             if (played)
             {
                 if (!Autonomy.Allows(world, agent, intent)) return;
+                // Work is a commitment. Low fun, comfort or purpose shouldn't send
+                // someone to a distant bench or back to make the beds instead.
+                if (dueAtWork && intent.Type != "care" &&
+                    !(intent.Type == "eat" && motives.Hunger < hungerBeforeWork) &&
+                    !(intent.Type == "sleep" && motives.Energy < 30) &&
+                    !(intent.Type == "wash" && motives.Hygiene < 26)) return;
                 var level = intent.Type switch
                 {
                     "eat" => motives.Hunger, "sleep" => motives.Energy, "wash" => motives.Hygiene,
@@ -288,7 +366,14 @@ public static class Decisions
             options.Add(new ScoredIntent(Adjust(next, intent), intent));
         }
 
-        Autonomy.OfferWork(world, agent, Consider);
+        var lateForWork = Autonomy.OfferWork(world, agent, Consider);
+        if (options.FirstOrDefault(option => option.Intent.Type == "job").Intent is { } job)
+        {
+            dueAtWork = true;
+            // At the workplace they can take their packed lunch. Make sure
+            // they can get there without running out on the way.
+            hungerBeforeWork = Math.Max(hungerBeforeWork, Shift.LUNCH_BELOW + WalkMinutes(world, agent, job) * HungerRate(agent));
+        }
         Consider(9, Intent.Wander());
 
         foreach (var obj in Usable(world, agent, FOOD))
@@ -320,6 +405,18 @@ public static class Decisions
             if (plan.Meal == 0 && agent.Needs.Hunger > 56) score -= 26;
             score += PlaceAdjust(obj.UseX, obj.UseZ, true);
             Consider(score, Intent.Use("eat", obj.Id, "eat"));
+        }
+
+        // Stop at the public counter when a trip all the way home would take
+        // much longer. Sinks and food at a host's house already use MayEnter.
+        if (played && Rhythm.On(world) && motives.Hunger < 32 &&
+            world.Objects.FirstOrDefault(o => o.Id == "green-counter") is { } cafe && Free(world, agent, cafe))
+        {
+            var walk = WalkMinutes(agent, cafe.UseX, cafe.UseZ);
+            if (Calendar.PlaceOpen(cafe.ChunkId, world.Clock.Day, world.Clock.Minute) &&
+                Calendar.PlaceOpen(cafe.ChunkId, world.Clock.Day, world.Clock.Minute + walk + 5) &&
+                !options.Any(o => o.Intent.Type == "eat" && WalkMinutes(world, agent, o.Intent) <= walk + 12))
+                Consider(Urge(motives.Hunger) * 1.35 + 25, Intent.Use("eat", cafe.Id, "cafe-snack"));
         }
 
         var rested = agent.Needs.Energy > 88;
@@ -433,7 +530,7 @@ public static class Decisions
                     SocialDay.SeekBias(world, agent.Id, other.Id);
                 if (affinity >= 55) score += 22;
                 if (agent.Life != null && !world.LifeOff)
-                    score += (Life.Hash(world, agent.Id, "company:" + other.Id, world.Clock.Day) - 0.5) * 10;
+                    score += SocialStories.Company(world, agent, other);
                 score += plan.Social;
                 var soaked = WetCost(weather.Kind);
                 if (soaked > 0 && !Weathers.IsSheltered(other.X, other.Z) && Dist(agent, other.X, other.Z) > 2) score -= soaked;
@@ -468,6 +565,7 @@ public static class Decisions
         }
 
         var picked = PickIntent(world, options);
+        if (played && Rhythm.On(world)) picked = BeforeAnOuting(world, agent, motives, options, picked);
         if (why != null)
         {
             var at = options.FindIndex((option) => ReferenceEquals(option.Intent, picked));
@@ -501,6 +599,7 @@ public static class Decisions
                         break;
                     }
                 }
+                if (lateForWork != null) explanation = $"{lateForWork} · {explanation}";
                 Autonomy.Note(world, agent, picked, explanation);
             }
             else Autonomy.Note(world, agent, picked, "Nothing pressing");

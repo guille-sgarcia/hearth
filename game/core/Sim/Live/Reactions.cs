@@ -45,7 +45,7 @@ public static class Reactions
     /// <summary>How long a scene can be walked in on.</summary>
     public const double SCENE_MINUTES = 7;
     /// <summary>Cooldowns per pair, in sim minutes.</summary>
-    public const double GREET_AGAIN = 300, WORD_AGAIN = 1200, AWAY_AGAIN = 200, COMFORT_AGAIN = 480, SNUB_AGAIN = 1440, SMILE_AGAIN = 240;
+    public const double GREET_AGAIN = 300, WORD_AGAIN = 1200, AWAY_AGAIN = 5 * 1440, COMFORT_AGAIN = 480, SNUB_AGAIN = 1440, SMILE_AGAIN = 240;
     /// <summary>Resentment from which a person looks away, and sadness that shows.</summary>
     public const double SORE = 40, LOW = 0.35;
     /// <summary>A couple this long together (minutes) is no news when seen.</summary>
@@ -187,9 +187,7 @@ public static class Reactions
         // (What has just hit them shows first; they look away once it has sunk in.)
         if (!Ready(state, key, now) || !Gestures(me) || (me.Life!.React is { Kind: "hurt" or "sting" or "stare" } last && now - last.At < 3)) return;
         Wait(state, key, now + AWAY_AGAIN);
-        var reason = Show(world, me, "away", them);
-        // The sight of them brings it back.
-        BondLedger.Reinforce(world, me, them, reason);
+        Show(world, me, "away", them);
         // The one passed over notices, if they thought the two of them were all right.
         var snub = $"snub|{them.Id}|{me.Id}";
         if (seen && Sight.Gap(me, them) < 7 && Ready(state, snub, now) && !Sore(world, them, me) && SocialModel.Feelings(world, them.Id, me.Id).Familiarity >= 30)
@@ -197,7 +195,7 @@ public static class Reactions
             Wait(state, snub, now + SNUB_AGAIN);
             var memory = Life.Remember(world, them, "snubbed", $"{Life.First(me)} looked straight through me", me.Id, -0.3, 30);
             ReactionHistory.Result(world, me, them, "away", memory);
-            SocialModel.NudgeFrom(world, them.Id, me.Id, memory, ("friendship", -4), ("resentment", 9));
+            SocialModel.NudgeFrom(world, them.Id, me.Id, memory, ("friendship", -1));
         }
         if (AtLeisure(world, me) && !Pressed(me) && Sight.Gap(me, them) < 8) TurnAside(world, me, them);
     }
@@ -484,6 +482,7 @@ public static class Reactions
         if (me.Role != "player") me.ThinkAt = Math.Min(me.ThinkAt, Life.Now(world));
         var story = teller != null ? $"{m} heard from {Life.First(teller)} about {subject}, and was jealous." : $"{m} caught {subject}, and was jealous.";
         Life.Tell(world, teller != null ? $"{m} heard about {subject}" : $"{m} saw {subject}", new List<string> { me.Id, partner.Id, other.Id }, kiss, "jealous", kiss ? 88 : 72, story, cause?.Id);
+        if (kiss && partnerToo && teller == null && cause != null) SocialStories.NewBetrayal(world, me, partner, cause);
     }
 
     // ---- what is told
@@ -491,29 +490,39 @@ public static class Reactions
     /// <summary>A reaction memory as someone else passes it on, or null for the kinds the life layer words itself.</summary>
     public static string? Retell(World world, Agent teller, Memory memory)
     {
-        var t = Life.First(teller);
-        if (SocialStories.Known(memory.Kind)) return $"{t} told me {memory.Text.Replace("Saw: ", "", StringComparison.Ordinal)}.";
+        var t = SocialStories.StoryName(world, teller);
+        if (memory.Kind == "insult" && memory.Participants is { Count: 2 } people && people[0] == teller.Id)
+            return $"{t} admitted insulting {Life.NameOf(world, people[1])}.";
+        if (memory.Kind == "kept_secret" && memory.Participants is { Count: 2 } kept && kept[0] == teller.Id)
+            return $"{t} told me they kept {Life.NameOf(world, kept[1])}'s secret.";
+        if (SocialStories.Known(memory.Kind))
+        {
+            var story = memory.Text.Replace("Saw: ", "", StringComparison.Ordinal);
+            if (story.StartsWith(t + " ", StringComparison.Ordinal) &&
+                !world.Agents.Any(a => a.Id != teller.Id && Life.First(a) == t)) story = "they" + story[t.Length..];
+            return $"{t} told me {story}.";
+        }
         var about = Life.NameOf(world, memory.About);
         return memory.Kind switch
         {
             "saw_row" or "saw_breakup" or "saw_couple" or "heartache" when memory.Text.StartsWith("Saw ", StringComparison.Ordinal) => $"{t} s{memory.Text[1..]}",
             "jealous" => $"{t} says {memory.Text.Replace(" in front of me", "", StringComparison.Ordinal)}",
-            "snubbed" => $"{t} says {about} looked straight through them",
-            "comforted" => $"{t} says {about} was there when they were down",
+            "snubbed" => $"{t} felt ignored by {about}",
+            "comforted" => $"{t} remembers getting comfort from {about}",
             _ => null,
         };
     }
 
     /// <summary>The others in a memory, besides its holder: a tale is not told to someone who is in it.</summary>
     public static bool In(Memory memory, string id) =>
-        !(memory.Kind == "betrayed_secret" && memory.Participants is { Count: 3 } people && people[2] == id) &&
+        !(memory.Kind == "betrayed_secret" && memory.Participants is { Count: >= 3 } people && people[^1] == id) &&
         (SocialStories.Known(memory.Kind) || memory.Kind is "saw_row" or "saw_breakup" or "saw_couple" or "heartache" or "jealous")
         && memory.Participants?.Contains(id) == true;
 
     /// <summary>Someone was told: if it was about their own partner, it stings second-hand.</summary>
     public static void OnHeard(World world, Agent listener, Agent teller, Memory told)
     {
-        SocialStories.HeardLeak(world, listener, told);
+        if (SocialStories.PersonalReport(world, listener, teller, told)) return;
         if (told.Kind != "saw_couple" || told.Participants == null) return;
         foreach (var id in told.Participants)
         {
