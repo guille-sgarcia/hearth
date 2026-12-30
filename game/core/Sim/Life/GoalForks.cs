@@ -37,73 +37,73 @@ public static partial class LifeGoals
 
     static readonly Dictionary<string, GoalFork> FORKS = new()
     {
-        ["cook"] = new(2, "People have started turning up around mealtimes. Is it to be the best table on the lane, or somebody else's hands at the stove?",
-            "The best there is", "Feed them all, and let nobody cook better", "Pass it on", "Teach somebody at home, or a friend, until they need no telling",
+        ["cook"] = new(2, "People like the food. Become the best cook on the lane, or teach somebody else to cook?",
+            "Become the best cook", "Keep getting better, and feed everybody", "Teach somebody", "Help somebody at home, or a friend, to cook well",
             (v) => new()
             {
                 new("Somebody close to them at cooking level 2", (x) => (BestPupil(x, "cooking"), 40), Cook, Marks: 10),
                 new("Cook on 8 different days", (x) => (x.Book.CookDays, 8), Cook, "sure_hand"),
-            }, "has handed the wooden spoon on", (v) => Axis(v.Me.Traits.Sociability) * 0.7),
+            }, "has taught somebody else to cook", (v) => Axis(v.Me.Traits.Sociability) * 0.7),
 
-        ["work"] = new(2, "The boss nods to them now. So does the crew, but it is not the same nod.",
-            "Go up", "The next post, and what comes with it", "Stay beside the crew", "Be the one they would follow out of the door",
+        ["work"] = new(2, "Work is going well. Aim for a better post, or for the respect of the crew?",
+            "Aim for a better post", "Promotion, and better pay", "Stand by the crew", "Become the one your colleagues rely on",
             (v) => new()
             {
                 new("The crew relies on them", (x) => (Math.Floor(x.Me.Life!.Work?.Crew ?? 0), 34), Shift, Marks: 12),
                 new("Keep 8 shifts running", (x) => (x.Me.Life!.Streak, 8), Shift, "peacemaker"),
-            }, "is the one the whole crew would follow", (v) => Axis(v.Me.Traits.Sociability) * 0.6 + (v.Me.Life?.Work?.Crew ?? 0) / 200)
+            }, "is the one the whole crew relies on", (v) => Axis(v.Me.Traits.Sociability) * 0.6 + (v.Me.Life?.Work?.Crew ?? 0) / 200)
         { If = (v) => Careers.On(v.World) },
 
-        ["mend"] = new(1, "The worst of it is over. How far is it to go?",
-            "Friends again", "All the way back, or further", "Civil, and no more", "A nod over the gate, that can be relied on",
+        ["mend"] = new(1, "The worst of the quarrel is over. Become friends again, or only get along?",
+            "Become friends again", "It takes longer, and means more", "Get along, and no more", "No more quarrels, and a polite distance",
             (v) => new()
             {
-                new("Six days without a cross word", (x) => (Math.Floor(Math.Min(Days(x, x.Held?.Turned), x.Me.Memory.Concat(x.Other!.Memory).Where((m) => m.Kind == "argument" && (m.About == x.Other.Id || m.About == x.Me.Id)).Select((m) => (Life.Now(x.World) - (m.Day * 1440 + m.Minute)) / 1440).DefaultIfEmpty(99).Min())), 6)),
-                new($"{v.Name} can be trusted with the time of day", (x) => (Math.Floor(Least(x, "trust")), 26), TalkTo, "peacemaker"),
-            }, "and {0} nod to each other over the gate, and mean it", (v) => 0.7 - Axis(v.Me.Traits.Sociability) * 0.6),
+                new("Six days without an argument", (x) => (Math.Floor(Math.Min(Days(x, x.Held?.Turned), x.Me.Memory.Concat(x.Other!.Memory).Where((m) => m.Kind == "argument" && (m.About == x.Other.Id || m.About == x.Me.Id)).Select((m) => (Life.Now(x.World) - (m.Day * 1440 + m.Minute)) / 1440).DefaultIfEmpty(99).Min())), 6)),
+                new($"{v.Name} and they trust each other a little", (x) => (Math.Floor(Least(x, "trust")), 26), TalkTo, "peacemaker"),
+            }, "and {0} get along again, without being friends", (v) => 0.7 - Axis(v.Me.Traits.Sociability) * 0.6),
 
-        ["love"] = new(2, "There are two toothbrushes in one glass, some days. Is it to be every day?",
-            "One door", "Partners, and a home in it", "Two doors", "Together, each with a door of their own to shut",
+        ["love"] = new(2, "They are happy together. Move in together, or each keep a home of their own?",
+            "Live together", "Become partners, and share a home", "Live apart", "Stay a couple, each with a home of their own",
             (v) => new()
             {
-                new($"Ten days with {v.Name}, and a door each", (x) => (Romance(x) >= 2 && x.Other!.HouseholdId != x.Me.HouseholdId ? Math.Floor(Days(x, x.Held?.Turned)) : 0, 10), TalkTo),
-                new($"Close, all the same", (x) => (Math.Floor(Least(x, "closeness")), 55), TalkTo, "light_heart"),
-            }, "and {0} keep two doors, and a key to each", (v) => 0.55 - Axis(v.Me.Traits.Sociability) * 0.5)
+                new($"Ten days together with {v.Name}, living apart", (x) => (Romance(x) >= 2 && x.Other!.HouseholdId != x.Me.HouseholdId ? Math.Floor(Days(x, x.Held?.Turned)) : 0, 10), TalkTo),
+                new($"Grow close to {v.Name}", (x) => (Math.Floor(Least(x, "closeness")), 55), TalkTo, "light_heart"),
+            }, "and {0} are a couple, and each keep their own home", (v) => 0.55 - Axis(v.Me.Traits.Sociability) * 0.5)
         { If = (v) => v.Other!.HouseholdId != v.Me.HouseholdId },
 
-        ["save"] = new(2, "The jar is too heavy to lift with one hand. What is it for?",
-            "Keep it by", "A week's pay and more, against the day it rains", "The house", "Buy the roof they are under, and be done with the agent",
+        ["save"] = new(2, "There is a good sum saved by now. Keep it for hard times, or buy the house?",
+            "Keep saving", "Money in reserve, if times get hard", "Buy the house", "No more rent to pay",
             (v) => new()
             {
                 new($"Own {HomeName(v)}", (x) => (Home(x)?.Tenure == "own" ? 1 : 0, 1), Shift),
-                new("10 marks left in the jar after it", (x) => (Home(x)?.Tenure == "own" ? Math.Floor(Purse(x)) : 0, 10), Shift, "homely"),
-            }, "bought the roof over their head", (v) => 0.3 + Axis(v.Me.Traits.Neatness) * 0.5)
+                new("Still have 10 marks after buying it", (x) => (Home(x)?.Tenure == "own" ? Math.Floor(Purse(x)) : 0, 10), Shift, "homely"),
+            }, "bought the house they live in", (v) => 0.3 + Axis(v.Me.Traits.Neatness) * 0.5)
         { If = (v) => Home(v)?.Tenure != "own" },
 
-        ["street"] = new(2, "They came, and they stayed late. Is it to be everybody, or the few who help wash up?",
-            "Everybody", "The whole lane, round one fire", "The few", "One friend who needs no asking, and a table that is always laid",
+        ["street"] = new(2, "People enjoyed coming. Invite the whole lane, or keep to a few close friends?",
+            "Invite everybody", "Get to know the whole lane", "A few close friends", "One very good friend, and regular evenings together",
             (v) => new()
             {
                 new("One good friend on the lane", (x) => (Math.Floor(x.World.Agents.Where((a) => a.Id != x.Me.Id).Select((a) => PairFriendship(x.World, x.Me.Id, a.Id)).DefaultIfEmpty(0).Max()), 64), Company, Marks: 10),
                 new("Host 3 gatherings", (x) => (x.Book.Hosted, 3), Host, "open_door"),
-            }, "keeps a table that is always laid", (v) => 0.75 - Axis(v.Me.Traits.Sociability) * 0.7),
+            }, "has a few close friends round again and again", (v) => 0.75 - Axis(v.Me.Traits.Sociability) * 0.7),
 
-        ["write"] = new(2, "There is a drawer full. It has begun, by itself, to be about something.",
-            "The lane, as it is", "Everybody in it, by name. Not all of them will thank them", "Something nobody has ever seen", "Made up, from the first line, and sold across the water",
+        ["write"] = new(2, "There are enough pages for a book. Write about the lane, or make something up?",
+            "Write about the lane", "With everybody in it. Some will not like that", "Write a made-up story", "Nobody is offended, and it can be sold",
             (v) => new()
             {
                 new("Write on 5 different days", (x) => (x.Book.WriteDays, 5), (_) => ("write", null, "Write a few pages")),
                 SkillStep("writing", 4, (_) => ("write", null, "Write a few pages"), marks: 60),
-            }, "has written something nobody had ever seen", (v) => Axis(v.Me.Traits.Playfulness) * 0.6)
+            }, "has written and sold a made-up story", (v) => Axis(v.Me.Traits.Playfulness) * 0.6)
         { FirstEnds = InTheBook },
 
-        ["mind"] = new(2, "They have got to the end of the shelf. There is a longer shelf; and there are those who never got to this one.",
-            "The longer shelf", "Further in, for its own sake", "Go back for the others", "Teach somebody at home, or a friend, to do it without them",
+        ["mind"] = new(2, "They have learned a great deal. Study further, or teach somebody else?",
+            "Study further", "Learn even more", "Teach somebody", "Help somebody at home, or a friend, to learn too",
             (v) => new()
             {
                 new("Somebody close to them at logic level 1", (x) => (BestPupil(x, "logic"), 20), (_) => ("study", null, "Study a while"), Marks: 10),
                 new("Study on 5 different days", (x) => (x.Book.StudyDays, 5), (_) => ("study", null, "Study a while"), "warm_hello"),
-            }, "taught somebody else to wonder about things", (v) => Axis(v.Me.Traits.Sociability) * 0.65),
+            }, "has taught somebody else what they learned", (v) => Axis(v.Me.Traits.Sociability) * 0.65),
     };
 
     /// <summary>A book with the whole lane in it: each finds themselves there, and has a view.</summary>
@@ -115,7 +115,7 @@ public static partial class LifeGoals
             var fond = SocialModel.Feelings(v.World, v.Me.Id, other.Id);
             // (Written about as they were felt about; and some would not like it whatever it said.)
             var liked = fond.Friendship - fond.Resentment + Axis(other.Traits.Playfulness) * 30 > 38;
-            Life.Remember(v.World, other, "story", liked ? $"I am in {Life.First(v.Me)}'s book, and rather well done" : $"I am in {Life.First(v.Me)}'s book. I do not say \"well\" as often as that", v.Me.Id, liked ? 0.45 : -0.4, 56);
+            Life.Remember(v.World, other, "story", liked ? $"I am in {Life.First(v.Me)}'s book, and I like how" : $"I am in {Life.First(v.Me)}'s book, and I do not like how", v.Me.Id, liked ? 0.45 : -0.4, 56);
             SocialModel.Nudge(v.World, other.Id, v.Me.Id, liked ? ("respect", 9) : ("resentment", 9), ("familiarity", 6));
         }
     }
@@ -128,7 +128,7 @@ public static partial class LifeGoals
         switch (def.Id)
         {
             case "work" when CareerOf(v) == null:
-                return Aging.YearsOf(v.Me) >= Lodging.RETIRES ? "hung up the coat before the last rung" : "lost the post before it came to anything";
+                return Aging.YearsOf(v.Me) >= Lodging.RETIRES ? "retired before reaching the top" : "lost the job before getting the promotion";
             case "love" when v.Held!.Done.Count > 0 && Life.RomanceOf(v.World, v.Me.Id, v.Other!.Id) == "ex":
                 return "and {0} could not make it last";
             case "love" when Life.Taken(v.World, v.Other!.Id, v.Me.Id):
@@ -136,9 +136,9 @@ public static partial class LifeGoals
             case "friend" when Life.FeudOf(v.World, v.Me.Id, v.Other!.Id) != "":
                 return "meant to be friends with {0}, and they are not speaking";
             case "mend" when Life.FeudOf(v.World, v.Me.Id, v.Other!.Id) == "enemies" && Days(v, v.Held!.Since) >= 8 && Math.Max(v.Mine.Resentment, v.Theirs.Resentment) >= 86:
-                return "tried to mend it with {0}, and made it worse";
+                return "tried to make up with {0}, and made it worse";
             case "save" when v.Held!.Done.Count > 0 && (v.World.Economy?.Households.FirstOrDefault((home) => home.Id == v.Me.HouseholdId)?.Arrears ?? 0) > 0:
-                return "had something put by, and the rent ate it";
+                return "had money saved, but needed it for the rent";
             default: return null;
         }
     }
@@ -149,19 +149,19 @@ public static partial class LifeGoals
     /// </summary>
     static readonly Dictionary<string, string> TOLD = new()
     {
-        ["cook"] = "that {me} burned things for {days}, and then one evening did not", ["cook:b"] = "that {pupil} learned to cook with {me} standing behind and not helping, which is the hardest part of cooking",
-        ["home"] = "that {home} was any old house until {me} had it", ["showpiece"] = "that people find a reason to walk past {home}, now that {me} has done it",
-        ["mend"] = "that {me} and {0} had every reason not to speak, and gave it up", ["mend:b"] = "that {me} and {0} say good morning, and mean no more by it than that. Some manage less", ["mend:lost"] = "that {me} went to make it up with {0} with the best of intentions, and people came out to listen",
-        ["friend"] = "that it took {me} and {0} {days} to get past the weather", ["friend:lost"] = "that {me} and {0} were three sentences away from being friends",
-        ["love"] = "that {who} knew about {me} and {0} before {me} and {0} did", ["love:b"] = "that {me} and {0} love each other with a street in between, and have worn a path in it", ["love:lost"] = "that {me} and {0} had {days} of it. Some never get the one",
-        ["work"] = "that {me} runs things at the {work} now, and still knows where the broom is kept", ["work:b"] = "that {me} could have had the office at the {work}, and wanted the company", ["work:lost"] = "that the {work} was to be the making of {me}",
-        ["street"] = "that it was {me} who first asked everybody, and that everybody came to see who else would", ["street:b"] = "that you can go to {me}'s with nothing to say, and say it",
-        ["listen"] = "that {me} asks you one thing and then waits, and out it all comes", ["write"] = "that {me} has put every one of them in a book. {who} has found the page", ["write:b"] = "that {me} made up a whole country at that desk, and somebody across the water paid to go there",
-        ["mind"] = "that {me} can tell you why, if you have the afternoon", ["mind:b"] = "that {pupil} will not let a thing rest now, and that it is {me}'s doing",
-        ["save"] = "that {me} put it by a mark at a time for {days}, and told nobody until it was done", ["save:b"] = "that {me} owns the roof, and the rain on it", ["save:lost"] = "that {me} had it nearly put by when the rent came",
-        ["family"] = "that you can hear {me}'s lot from the ferry, and that {me} would not have them quieter", ["school"] = "that {me} went from the back of the class to the front, and still looks out of the window",
-        ["playmates"] = "that where there is {me} there are two more, and one of them is up something", ["table"] = "that {me}'s table was never big enough, and nobody ever had to stand",
-        ["pillar"] = "that when anything goes wrong the first thing said is \"has anybody told {me}?\"",
+        ["cook"] = "how {me} practised for {days} and became the best cook on the lane", ["cook:b"] = "how {me} taught {pupil} to cook",
+        ["home"] = "how {me} made a real home of {home}", ["showpiece"] = "how {me} made {home} the finest house on the lane",
+        ["mend"] = "how {me} and {0} made up after their quarrel, and became friends", ["mend:b"] = "how {me} and {0} stopped quarrelling, and agreed to leave each other in peace", ["mend:lost"] = "how {me} tried to make up with {0}, and only made it worse",
+        ["friend"] = "how {me} and {0} became close friends in {days}", ["friend:lost"] = "how {me} and {0} nearly became friends, and then fell out",
+        ["love"] = "how {me} and {0} fell in love, and set up home together", ["love:b"] = "how {me} and {0} have stayed a couple, each in their own home", ["love:lost"] = "how it did not last between {me} and {0}",
+        ["work"] = "how {me} worked their way up at the {work}", ["work:b"] = "how {me} won the trust of the whole crew at the {work}", ["work:lost"] = "how {me} had plans at the {work}, and nothing came of them",
+        ["street"] = "how {me} got the whole lane together", ["street:b"] = "how {me} always has a place at the table for a friend",
+        ["listen"] = "how {me} became the one everybody confides in", ["write"] = "how {me} wrote a book about everybody on the lane", ["write:b"] = "how {me} made up a story and sold it across the water",
+        ["mind"] = "how much {me} has taught themselves", ["mind:b"] = "how {me} got {pupil} interested in learning",
+        ["save"] = "how {me} saved up for {days}, a little at a time", ["save:b"] = "how {me} saved up and bought the house", ["save:lost"] = "how {me} had nearly saved enough when the rent fell behind",
+        ["family"] = "how {me} always wanted a family, and has one", ["school"] = "how {me} went from the bottom of the class to the top",
+        ["playmates"] = "how {me} made friends with the other children", ["table"] = "how {me} got everybody round one table",
+        ["pillar"] = "how {me} became the one the whole lane turns to",
     };
 
     static string Told(GoalView v, string id)
@@ -171,10 +171,10 @@ public static partial class LifeGoals
         var skill = id.StartsWith("cook", StringComparison.Ordinal) ? "cooking" : "logic";
         var pupil = v.World.Agents.Where((a) => a.Id != v.Me.Id && (a.HouseholdId == v.Me.HouseholdId || PairFriendship(v.World, v.Me.Id, a.Id) >= 40)).OrderByDescending((a) => Skills.Points(a, skill)).ThenBy((a) => a.Id, StringComparer.Ordinal).FirstOrDefault();
         var career = CareerOf(v)?.Id ?? v.Me.Life?.LostCareer;
-        return (TOLD.TryGetValue(id, out var text) ? text : "that {me} said it would be done, and did it")
+        return (TOLD.TryGetValue(id, out var text) ? text : "how {me} set out to do something, and did it")
             .Replace("{me}", Life.First(v.Me), StringComparison.Ordinal).Replace("{0}", v.Name, StringComparison.Ordinal)
             .Replace("{days}", days == 1 ? "a day" : $"{days:0} days", StringComparison.Ordinal)
-            .Replace("{who}", closest != null ? Life.First(closest) : "The cat", StringComparison.Ordinal).Replace("{pupil}", pupil != null ? Life.First(pupil) : "somebody", StringComparison.Ordinal)
+            .Replace("{who}", closest != null ? Life.First(closest) : "somebody", StringComparison.Ordinal).Replace("{pupil}", pupil != null ? Life.First(pupil) : "somebody", StringComparison.Ordinal)
             .Replace("{home}", HomeName(v), StringComparison.Ordinal).Replace("{work}", career != null ? Life.WorkName(career) : "place", StringComparison.Ordinal);
     }
 

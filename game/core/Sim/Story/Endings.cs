@@ -45,19 +45,19 @@ public static class Endings
         var (t, text) = (Life.First(teller), pick.Text);
         // (Everybody tells it their own way.)
         var line = pick.Good
-            ? Voice.Say(teller, $"{t} was saying again, {place}, {text}", ("gruff", $"{t} holds, and will not be argued with, {text}"), ("old", $"{t} will tell anybody who sits down {text}"), ("keen", $"{t} says there is a lesson in it, {text}"), ("shy", $"{t} mentioned, {place}, to nobody in particular, {text}"), ("wag", $"{t} does all the voices, but the gist of it is {text}"))
-            : Voice.Say(teller, $"{t} let it out, {place}, {text}", ("gruff", $"{t} says only {text}"), ("old", $"{t} still thinks it a pity {text}"), ("keen", $"{t} has been over it, {place}, and cannot get past it {text}"), ("shy", $"{t} would never say it in front of them, {text}"), ("wag", $"{t} does not make a joke of it {text}"));
+            ? Voice.Say(teller, $"{t} was telling again, {place}, {text}", ("gruff", $"{t} says it was well done, {text}"), ("old", $"{t} likes to tell people {text}"), ("shy", $"{t} mentioned quietly, {place}, {text}"), ("wag", $"{t} had everybody laughing, {place}, about {text}"))
+            : Voice.Say(teller, $"{t} was talking, {place}, about {text}", ("old", $"{t} still thinks it is a pity {text}"), ("shy", $"{t} mentioned quietly, {place}, {text}"));
         Life.Tell(world, line,
             about != null ? new List<string> { teller.Id, about.Id } : new List<string> { teller.Id }, false, "legend", 38);
         if (about?.Life == null) return;
         if (pick.Good)
         {
-            Life.AddMoodlet(world, about, "remembered", "The lane still talks of it", 5, "happy", 1440);
+            Life.AddMoodlet(world, about, "remembered", "People still talk about what I did", 5, "happy", 1440);
             SocialModel.Nudge(world, teller.Id, about.Id, ("respect", 3));
         }
         else
         {
-            Life.AddMoodlet(world, about, "remembered", "They have not forgotten", -3, "tense", 720);
+            Life.AddMoodlet(world, about, "remembered", "People still talk about how it went", -3, "tense", 720);
             SocialModel.Nudge(world, teller.Id, about.Id, ("friendship", 2));
         }
     }
