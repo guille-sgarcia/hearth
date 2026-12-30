@@ -92,7 +92,7 @@ public static class Expect
     public static SocialReply Answer(World world, Agent actor, Agent target, string offer, string emotion)
     {
         var name = Life.First(target);
-        if (Hindrance(world, actor, target) != null) return SocialReply.Refuse($"{name} shakes their head: \"Not now.\"");
+        if (Hindrance(world, actor, target) is { } reason) return SocialReply.Refuse($"{name} shakes their head: \"Not now.\"") with { Note = reason };
         if (Family.Played(world, target.HouseholdId) && actor.Role != "player")
         {
             // The player answers for the household they play.
@@ -103,7 +103,7 @@ public static class Expect
         if (emotion is "angry" or "sad" or "tense") return SocialReply.Refuse($"{name} can't think about that today.") with { FromMood = true };
         return Leaning(world, target, actor) >= WILLING
             ? SocialReply.Accept(offer == "adopt" ? $"{name} takes your hand: \"Let's give someone a home.\"" : $"{name} takes your hand: \"Let's.\"")
-            : SocialReply.Refuse($"{name} isn't ready: \"Not yet.\"");
+            : SocialReply.Refuse($"{name} isn't ready: \"Not yet.\"") with { ReasonKind = "nothing" };
     }
 
     public static void Accepted(World world, Agent actor, Agent target, string offer)

@@ -120,6 +120,34 @@ public class CrimeMotiveTests
         Assert.Equal(new[] { "soren", "tess" }, Wrongs.Of(other, P(other, "maren")).Where((wrong) => wrong.Kind == "cheated").Select((wrong) => wrong.By).Order());
     }
 
+    /// <summary>Who did it is the sim's one rule; a memory that cannot say who is never held against anybody.</summary>
+    [Fact]
+    public void AMemoryThatNamesNobodyIsNoMotive()
+    {
+        var world = Lane();
+        var me = P(world, "maren");
+        Memory Betrayed(params string[] people)
+        {
+            var memory = Life.Remember(world, me, "betrayed_secret", $"A secret got out {people.Length}", "tess", -0.9, 85);
+            memory.Participants = people.ToList();
+            return memory;
+        }
+        bool Holds(Memory memory) => Wrongs.Of(world, me).Exists((wrong) => wrong.MemoryId == memory.Id && wrong.By == "tess" && wrong.Kind == "betrayed");
+        Assert.True(Holds(Betrayed("tess", "nia", "maren")));
+        me.Memory.Clear();
+        foreach (var people in new[] { Array.Empty<string>(), new[] { "maren" }, new[] { "nia", "tess", "maren" } })
+        {
+            var memory = Betrayed(people);
+            Assert.True(SocialStories.Unattributed(memory));
+            Assert.DoesNotContain(Wrongs.Of(world, me), (wrong) => wrong.MemoryId == memory.Id);
+            me.Memory.Clear();
+        }
+        // And what one did oneself is not held against the other.
+        var mine = Life.Remember(world, me, "insult", "Maren insulted Tess", "tess", -0.7, 70);
+        mine.Participants = new() { "maren", "tess" };
+        Assert.DoesNotContain(Wrongs.Of(world, me), (wrong) => wrong.MemoryId == mine.Id);
+    }
+
     [Fact]
     public void ItShowsInWhatTheyFeel()
     {

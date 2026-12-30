@@ -103,10 +103,13 @@ public static class Moments
                 _ => (b, a, "Save me the first dance.", "smile")
             };
         }
-        var hurt = a.Memory.LastOrDefault(x => x.About == b.Id && x.Kind is "jealous" or "neglected" or "broken_promise");
+        var reason = Life.BondOf(w, a.Id, b.Id)?.Partnership?.ReasonId;
+        var hurt = reason == null ? null : a.Memory.Find(x => x.Id == reason && x.About == b.Id && x.Repaired != true);
         var opening = hurt?.Kind switch
         {
-            "jealous" => "I can't stop thinking about what you told me.",
+            "jealous" when hurt.Text.Contains(" told me ", StringComparison.Ordinal) => "I can't stop thinking about what you told me.",
+            "jealous" when hurt.Heard == null => "I can't get what I saw out of my head.",
+            "insult" or "argument" => "I'm still hurt by what you said.",
             "neglected" => "When did we last make time for each other?",
             "broken_promise" => "I waited. You didn't come.",
             _ => "I miss how we used to be."

@@ -97,16 +97,16 @@ public static class Memories
     }
 
     /// <summary>Add a memory made whole by the caller (the life layer's notable ones) and trim.</summary>
-    public static void Keep(Agent agent, Memory memory)
+    public static void Keep(Agent agent, Memory memory, List<string>? protect = null)
     {
         agent.Memory.Add(memory);
-        TrimMemories(agent);
+        TrimMemories(agent, protect);
     }
 
-    internal static void TrimMemories(Agent agent)
+    internal static void TrimMemories(Agent agent, List<string>? protect = null)
     {
         Trim(agent, false, MEMORY_CAP);
-        Trim(agent, true, NOTABLE_CAP);
+        Trim(agent, true, NOTABLE_CAP, protect);
         if (agent.Memory.Count <= MILESTONE_CAP) return;
         // An unusually long life can fill even the keepsakes. Keep family milestones
         // ahead of old plans, repaired hurts and reminders of lies.
@@ -115,7 +115,8 @@ public static class Memories
         while (count-- > MILESTONE_CAP)
         {
             var old = agent.Memory.Where(Milestone)
-                .OrderBy(m => m.Repaired == true || m.Kind is "wedding" or "caught_lie" ? 0 :
+                .OrderBy(m => protect?.Contains(m.Id!) == true)
+                .ThenBy(m => m.Repaired == true || m.Kind is "wedding" or "caught_lie" ? 0 :
                     m.Kind is "married" or "child" or "death" ? 2 : 1)
                 .ThenBy(m => m.Day * 1440 + m.Minute).First();
             agent.Memory.Remove(old);
@@ -123,7 +124,7 @@ public static class Memories
     }
 
     /// <summary>Over the cap, the faintest goes, never the newest. Plain lines and notable ones are counted apart.</summary>
-    static void Trim(Agent agent, bool notable, int cap)
+    static void Trim(Agent agent, bool notable, int cap, List<string>? protect = null)
     {
         static double Priority(Memory m) => (m.Weight ?? 0) + (m.Kind == "first_kiss" ? 100 : 0);
         var memory = agent.Memory;
@@ -142,6 +143,7 @@ public static class Memories
             for (var i = 0; i < last; i++)
             {
                 if (memory[i].Notable != notable || notable && Milestone(memory[i])) continue;
+                if (protect?.Contains(memory[i].Id!) == true) continue;
                 if (low < 0 || Priority(memory[i]) < Priority(memory[low])) low = i;
             }
             memory.RemoveAt(low);

@@ -9,6 +9,79 @@ namespace Hearth.Core.Tests.Sim;
 [Collection("Walk field")]
 public class DailyTests
 {
+    [Fact]
+    public void MiraFinishesJonahsChatBeforeLeavingForWork()
+    {
+        BuildLife.ResetPublished();
+        Hearth.Core.Building.Occupy.SetWalkField(null);
+        var w = Worlds.CreateLane(811);
+        var jonah = w.Agents.Single(a => a.Id == "jonah");
+        var mira = w.Agents.Single(a => a.Id == "mira");
+        HomeHousing.SwitchHousehold(w, jonah.HouseholdId);
+        if (jonah.Role != "player")
+        {
+            w.Agents.Single(a => a.Role == "player").Role = "resident";
+            jonah.Role = "player";
+            Actions.CancelAction(w, jonah);
+            jonah.Queue = null;
+        }
+        BuildLife.PublishHousehold(w);
+        void Step() => SimLoop.Simulate(w, .05);
+        for (var i = 0; i < 40; i++) Step();
+        w.Clock.TimeScale = Time.PACE_SCALE[3];
+        while (w.Clock.Day < 2 || w.Clock.Minute < 410) Step();
+        var job = Commute.Today(w, mira)!;
+        foreach (var a in new[] { mira, jonah })
+        {
+            Actions.CancelAction(w, a);
+            a.Needs.Hunger = a.Needs.Energy = a.Needs.Social = a.Needs.Purpose = 85;
+            var motives = a.Motives ??= Needs.StartingMotives(a.Needs);
+            motives.Fun = motives.Hygiene = 85;
+            a.SocialCooldown = 0;
+        }
+        Autonomy.Set(w, jonah, "off");
+        var seat = w.Objects.First(o => o.ChunkId == mira.HomeChunkId && o.OccupantId == null &&
+            o.Unreachable != true && (o.Story ?? 0) == 0 && ObjectActions.OffersFor(o).Any(q => q.Clip is "sit" or "read" or "watch"));
+        (mira.X, mira.Z, mira.Story) = (seat.UseX, seat.UseZ, 0);
+        Actions.QueueUse(w, mira, seat.Id, ObjectActions.OffersFor(seat).First(q => q.Clip is "sit" or "read" or "watch").Id);
+        for (var i = 0; i < 6; i++) Step();
+        (mira.Channels?.Posture ?? mira.Action)!.Remaining = 90;
+        var (dx, dz) = new[] { (1.2, 0.0), (-1.2, 0), (0, 1.2), (0, -1.2) }
+            .First(offset => !Grid.BodyBlocked(mira.X + offset.Item1, mira.Z + offset.Item2));
+        (jonah.X, jonah.Z, jonah.Story) = (mira.X + dx, mira.Z + dz, 0);
+        Actions.OfferSocial(w, jonah, mira.Id, "chat");
+        var minutes = 0.0;
+        while (w.Clock.Minute < job.Start)
+        {
+            Step();
+            if (Channels.LiveTalk(jonah)?.PartnerId == mira.Id) minutes += .05 * w.Clock.TimeScale;
+        }
+        Assert.True(minutes >= 14, $"Chat lasted {minutes} minutes");
+        Assert.True(Commute.AtWorkplace(mira, job.Site), $"At opening Mira was doing {mira.Action?.Type}");
+    }
+
+    [Fact]
+    public void EmptyStoresDoNotWakeAHungrySleeper()
+    {
+        var (w, _, _) = Morning(811, "jonah");
+        var a = w.Agents.Single(person => person.Id == "mira");
+        w.Clock.Minute = 30;
+        foreach (var store in w.Objects.Where(o => o.Kind is "fridge" or "cupboard" ||
+            ObjectActions.FixtureOf(o) is "larder" or "cupboard")) store.Servings = 0;
+        a.Needs.Hunger = 0;
+        a.Needs.Energy = 84;
+        a.Action = new Act { Type = "use", Verb = "sleep", UntilRested = false, Remaining = 120 };
+        for (var i = 0; i < 60; i++)
+        {
+            Autonomy.Interrupts(w);
+            Assert.Equal(120, a.Action.Remaining);
+            w.Clock.Minute++;
+        }
+        w.Objects.First(o => o.ChunkId == a.HomeChunkId && o.Kind == "fridge").Servings = 1;
+        Autonomy.Interrupts(w);
+        Assert.Equal(0, a.Action.Remaining);
+    }
+
     static (World W, Agent P, CommuteJob Job) Morning(int seed, string id, double pace = 9)
     {
         BuildLife.ResetPublished();

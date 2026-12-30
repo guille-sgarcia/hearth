@@ -60,7 +60,15 @@ public static class Passing
         close = close.OrderByDescending((row) => row.How).ThenBy((row) => row.Who.Id, StringComparer.Ordinal).ToList();
 
         // Written in the tree before anything of theirs is taken off the lane.
-        if (Family.PersonOf(Family.StateOf(world), id) is { } person) (person.Died, person.Aged) = (world.Clock.Day, Math.Floor(Aging.YearsOf(agent)));
+        var state = Family.StateOf(world);
+        var person = Family.PersonOf(state, id);
+        if (person == null)
+        {
+            // Older worlds can have no family tree until their first death.
+            person = new TreePerson { Id = id, Name = agent.Name, Frame = agent.Look?.Person.Frame ?? agent.Appearance.Frame };
+            state.People.Add(person);
+        }
+        (person.Died, person.Aged) = (world.Clock.Day, Math.Floor(Aging.YearsOf(agent)));
         if (Life.PartnerOf(world, id) is { } partner) Family.Pair(world, id, partner);
         Family.Count(world, "died");
         if (agent.Role == "player") HandOver(world, agent, close);

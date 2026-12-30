@@ -30,6 +30,7 @@ namespace Hearth.Play;
 /// see x,z[,yaw[,pitch[,distance]]]   set the camera (not input: to bring something on screen); see person ID; see follow
 /// given ...             set the world up (not input): see <see cref="Given"/>
 /// expect ...            wait for something to be so, up to 40 seconds: see <see cref="Holds"/>; "expect not ..." too
+/// inspect ID            open this person's live refusal drawer; inspect bottom checks the pinned heading, inspect close to dismiss
 /// shot NAME.png         save the picture (in the folder HEARTH_SHOTS names, else with the saves)
 /// </code>
 /// </summary>
@@ -119,6 +120,21 @@ public partial class PlayScript : Node
         switch (verb)
         {
             case "click" or "hover": return await Click(kind, rest, verb == "click");
+            case "inspect":
+                if (kind == "close") { _hud.CloseCard(); return null; }
+                if (kind == "bottom")
+                {
+                    var scroll = Controls(_hud.card.Root).OfType<ScrollContainer>().FirstOrDefault(c => c.Name == "RefusalChoices");
+                    if (scroll == null) return "no scrolling drawer";
+                    scroll.ScrollVertical = (int)scroll.GetVScrollBar().MaxValue;
+                    await Frames(3);
+                    return scroll.ScrollVertical > 0 && Controls(scroll).Any(c => c.Name == "RefusalReason" &&
+                        Math.Abs(c.GlobalPosition.Y - scroll.GlobalPosition.Y) < 1) ? null : "refusal heading scrolled away";
+                }
+                _hud.OpenCard(SocialOffers.PERSON_TARGET + kind);
+                var missing = await Until(() => Find("ActionCard/Refusals") == null ? "no refusals" : null, 4);
+                if (missing == null) _hud.card.ShowRefusals();
+                return missing;
             case "key": return await Press(kind);
             case "drag": return await Drag(kind == "right" ? MouseButton.Right : kind == "middle" ? MouseButton.Middle : MouseButton.Left, rest.Split(',').Select((n) => (float)Num(n)).ToArray());
             case "wheel":
@@ -484,6 +500,11 @@ public partial class PlayScript : Node
             var me = world.Agents.First((a) => a.Role == "player");
             switch (w[0])
             {
+                // Run a conversation beat through live memory, bond and feedback rules.
+                case "beat" when Who(w[1]) is { } listener && listener != me &&
+                    w[2] is "deep" or "memory" or "joke" or "tease" or "complain" && w[3] is "lands" or "offends":
+                    Chatter.Apply(world, me, listener, new TopicOption(w[2], w[2], 1), w[3], true);
+                    return null;
                 case "question" when Who(w[1]) is { } caller:
                     Life.Ensure(world).Question = new PlayerQuestion
                     {

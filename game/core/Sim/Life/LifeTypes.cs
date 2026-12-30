@@ -50,6 +50,8 @@ public sealed class AgentLife : JsObject
     public List<string> Fears { get; set; } = new();
     /// <summary>Want kinds fulfilled lately, newest last, so the next ones vary.</summary>
     public List<string> Recent { get; set; } = new();
+    // Only a spoken refusal advances the choice. Opening a menu never does.
+    public int? LastQuietLine { get; set; }
     /// <summary>The sim minute the next want may come.</summary>
     public double WantAt { get; set; }
     /// <summary>How work stands: up with each shift kept, down with each one missed.</summary>

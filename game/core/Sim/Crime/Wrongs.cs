@@ -9,8 +9,8 @@ public sealed record Wrong(string By, string Kind, double Force, string Text, st
 
 /// <summary>
 /// What a person has against others, read from what they themselves remember and from nothing else. <see cref="Did"/> is the
-/// one place that says who did a thing and whom it hurt. (swarm/join is making that a rule of its own, SocialStories.Parties:
-/// when it is in, <see cref="Did"/> asks it, and nothing else here changes.)
+/// one place here that says who did a thing and whom it hurt; for the stories people share it asks
+/// <see cref="SocialStories.Parties"/>, as the rest of the sim does.
 /// </summary>
 public static class Wrongs
 {
@@ -21,14 +21,12 @@ public static class Wrongs
     internal static (string Actor, string Hurt)? Did(Agent holder, Memory memory)
     {
         if (memory.Kind == null || memory.Heard != null || memory.About == null) return null;
-        var people = memory.Participants ?? new();
         switch (memory.Kind)
         {
-            // Written the same for both: the one who did it first, whom it hurt last. A confidant's own copy of a secret
-            // passed on names [teller, listener, owner]; a bystander's, [bystander, teller, owner].
-            case "insult" or "caught_lie" or "missed_meeting" or "betrayed_secret" when people.Count >= 2:
-                if (people.Count == 3 && memory.Kind == "betrayed_secret" && memory.About == people[0]) return (people[0], people[2]);
-                return (people[^2], people[^1]);
+            // Who did what to whom in a direct story is settled in one place for the whole sim. Where that cannot say, nobody
+            // is blamed: an old memory that names no one is no motive.
+            case "insult" or "caught_lie" or "missed_meeting" or "betrayed_secret":
+                return SocialStories.Unattributed(memory) ? null : SocialStories.Parties(memory);
             // Written from the side of the one it happened to.
             case "jealous" or "dark_attack" or "robbed":
                 return (memory.About, holder.Id);
@@ -89,7 +87,7 @@ public static class Wrongs
     static bool Public(World world, Agent me, string actor, Memory memory)
     {
         foreach (var other in world.Agents)
-            if (other.Id != me.Id && other.Id != actor && other.Memory.Exists((seen) => seen.Kind == memory.Kind && seen.Text == memory.Text)) return true;
+            if (other.Id != me.Id && other.Id != actor && other.Memory.Exists((seen) => seen.Kind == memory.Kind && (seen.Text == memory.Text || seen.StoryId != null && seen.StoryId == (memory.StoryId ?? memory.Id)))) return true;
         return false;
     }
 

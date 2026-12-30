@@ -29,10 +29,11 @@ public class FeedbackTests
         var w = Lane();
         SocialModel.Nudge(w, "tess", "mira", ("friendship", 1));
         Assert.Empty(Feedback.Take(w, 1));
-        SocialModel.Nudge(w, "tess", "mira", ("friendship", 1), ("trust", 1));
+        var laugh = Life.Remember(w, P(w, "tess"), "good_talk", "Laughed with Mira", "mira", 0.5, 40);
+        SocialModel.NudgeFrom(w, "tess", "mira", laugh, ("friendship", 1), ("trust", 1));
         SocialModel.Nudge(w, "mira", "tess", ("friendship", 3));
         SocialModel.Nudge(w, "tess", "mira", ("friendship", 1));
-        Life.Remember(w, P(w, "tess"), "good_talk", "Laughed with Mira", "mira", 0.5, 40);
+        Life.Remember(w, P(w, "tess"), "gift", "An unrelated gift", "mira", 0.8, 60);
         var pop = Assert.Single(Feedback.Take(w, 2));
         Assert.Equal(("tess", "bond", "Warmer to Mira", "Laughed with Mira", true, "up"), (pop.AgentId, pop.Kind, pop.Text, pop.Note, pop.Good, pop.Sound));
         Assert.Empty(Feedback.Take(w, 10));
