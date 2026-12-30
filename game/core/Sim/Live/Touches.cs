@@ -15,11 +15,11 @@ public sealed record Touching(string Kind, string With, bool Leads, double Stamp
 /// </summary>
 public static class Touches
 {
-    public const string HUG = "hug", LONG_HUG = "long hug", KISS = "kiss", COMFORT = "comfort", HOLD_HANDS = "hold hands", CUDDLE = "cuddle", HIGH_FIVE = "high five", PICK_UP = "pick up", SHOVE = "shove";
+    public const string HUG = "hug", LONG_HUG = "long hug", KISS = "kiss", COMFORT = "comfort", HOLD_HANDS = "hold hands", CUDDLE = "cuddle", HIGH_FIVE = "high five", PICK_UP = "pick up", SHOVE = "shove", DANCE = "dance";
 
-    public static readonly string[] ALL = { HUG, LONG_HUG, KISS, COMFORT, HOLD_HANDS, CUDDLE, HIGH_FIVE, PICK_UP, SHOVE };
+    public static readonly string[] ALL = { HUG, LONG_HUG, KISS, COMFORT, HOLD_HANDS, CUDDLE, HIGH_FIVE, PICK_UP, SHOVE, DANCE };
     /// <summary>Between two grown people who may be more than friends, or not at all.</summary>
-    static readonly HashSet<string> ROMANTIC = new() { KISS, HOLD_HANDS, CUDDLE };
+    static readonly HashSet<string> ROMANTIC = new() { KISS, HOLD_HANDS, CUDDLE, DANCE };
 
     public static bool IsRomantic(string kind) => ROMANTIC.Contains(kind);
 
@@ -45,7 +45,8 @@ public static class Touches
     /// <summary>The touch someone is in, or null.</summary>
     public static Touching? Of(World world, Agent agent)
     {
-        if (world.LifeOff || agent.Life == null || SocialModel.GroupOf(world, agent.Id) is not { MemberIds.Count: 2 } group) return null;
+        if (world.LifeOff || agent.Life == null) return null;
+        if (SocialModel.GroupOf(world, agent.Id) is not { MemberIds.Count: 2 } group) return AtTheirWedding(world, agent);
         var otherId = group.MemberIds[0] == agent.Id ? group.MemberIds[1] : group.MemberIds[0];
         var other = world.Agents.FirstOrDefault((one) => one.Id == otherId);
         if (other?.Life == null) return null;
@@ -54,6 +55,21 @@ public static class Touches
         if (Between(world, group, lead, follow) is not { } found) return null;
         if (found.Leader is { } leader) lead = leader;
         return Allows(world, lead, lead == agent ? other : agent, found.Kind) ? new Touching(found.Kind, otherId, lead == agent, found.Stamp) : null;
+    }
+
+    /// <summary>
+    /// Two at their own wedding, stood together with everyone round them: hand in hand until they are married, then a kiss, and
+    /// after it they dance. Nobody else's touch, however many stand there.
+    /// </summary>
+    static Touching? AtTheirWedding(World world, Agent agent)
+    {
+        if (agent.Action is not { Type: "linger", EventId: { } id } || Happenings.EventById(world, id) is not { Kind: "wedding" } party || Life.PartnerOf(world, agent.Id) is not { } withId) return null;
+        if (world.Agents.FirstOrDefault((one) => one.Id == withId) is not { Life: not null, Action: { Type: "linger" } there } other || there.EventId != id) return null;
+        if (Math.Abs(agent.X - other.X) + Math.Abs(agent.Z - other.Z) > 2.4 || SocialModel.GroupOf(world, withId) != null) return null;
+        if (Life.BondOf(world, agent.Id, withId) is not { Union: "engaged" or "married" } bond || bond.MeetingId != id && bond.Union == "engaged") return null;
+        var vows = world.Life?.Scenes?.LastOrDefault((s) => s.Kind == "married" && (s.A == agent.Id && s.B == withId || s.A == withId && s.B == agent.Id));
+        var (kind, stamp) = bond.Union == "engaged" ? (HOLD_HANDS, party.StartsAt) : vows != null ? (KISS, vows.At) : (DANCE, party.StartsAt + 1);
+        return Allows(world, agent, other, kind) ? new Touching(kind, withId, string.CompareOrdinal(agent.Id, withId) < 0, stamp) : null;
     }
 
     static (string Kind, double Stamp, Agent? Leader)? Between(World world, Conversation group, Agent a, Agent b)

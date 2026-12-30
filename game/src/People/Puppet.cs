@@ -141,7 +141,9 @@ public sealed class Puppet
         if (from.DistanceTo(new Vector2(Motion.X, Motion.Z)) > Motion.TrackSnap) { _yaw = _wantYaw; _visualY = Ground(Motion.X, Motion.Z); Replant(); }
         float speed = Motion.Speed;
         // Idle and walk are the body's own choice, from how fast it is going.
-        if (Kind is PoseKind.Idle or PoseKind.Walk)
+        // (A step or two to someone, or back from them, is taken by the feet themselves: <see cref="Tread"/>.)
+        if (Touch is { Act.Lifts: false } && Kind == PoseKind.Walk) SetPose(PoseKind.Idle, 0.25f);
+        else if (Kind is PoseKind.Idle or PoseKind.Walk && Touch is null or { Act.Lifts: true })
         {
             // (Not while getting up: they are carried forward onto their feet, and walk from there.)
             var walkOrStand = Kind == PoseKind.Idle && Anim.Seated > 0.03f ? PoseKind.Idle : speed < Clips.WalkFrom + (Kind == PoseKind.Walk ? 0 : 0.08f) ? PoseKind.Idle : PoseKind.Walk;
@@ -223,7 +225,9 @@ public sealed class Puppet
     }
 
     /// <summary>One foot against the ground: the height of what is under it (eased), and how far it is held from where the pose has it.</summary>
-    struct Foot { public Spring Under; public Vector2 Held, Go, At, Slip; public float On; public bool Stands; }
+    struct Foot { public Spring Under; public Vector2 Held, Go, At, Slip; public float On; public bool Stands;
+        // Kept where it was set down (Tread): where, how it points, and the step it is taking (0..1; 1: none).
+        public Vector2 Set, From, Goal; public float Yaw, YawFrom, YawGoal, Stride, Long, High, Turn; }
     readonly Foot[] _feet = new Foot[2];
     bool _standing;
 
@@ -293,14 +297,21 @@ public sealed class Puppet
         _standing = true;
         if (up < 0.01f) { _feet[0].Held = _feet[1].Held = _feet[0].Go = _feet[1].Go = Vector2.Zero; _feet[0].Stands = _feet[1].Stands = false; return; }
 
-        int stands = walk <= 0.5f || speed < 0.1f || Little is { OnFours: > 0.3f } ? -1 : sole[0] < sole[1] - 0.004f ? 0 : sole[1] < sole[0] - 0.004f ? 1 : _feet[1].Stands ? 1 : 0;
+        // In a touch, and after it until they walk off, a foot is where it was set down till it steps.
+        bool treads = up > 0.98f && walk < 0.06f && Little is null && (_treads || Touch is { Act.Lifts: false });
+        if (treads) Tread(ankle, dt, !_treads);
+        else if (_treads) for (int f = 0; f < 2; f++) { _feet[f].Go = _feet[f].Slip = Vector2.Zero; _feet[f].Turn = 0; }
+        _treads = treads;
+        int stands = treads || walk <= 0.5f || speed < 0.1f || Little is { OnFours: > 0.3f } ? -1 : sole[0] < sole[1] - 0.004f ? 0 : sole[1] < sole[0] - 0.004f ? 1 : _feet[1].Stands ? 1 : 0;
         var inv = (Space * Root * new Transform3D(Basis.Identity, new Vector3(0, Lift, 0))).AffineInverse();
         for (int f = 0; f < 2; f++)
         {
             ref var foot = ref _feet[f];
             var at = new Vector2(ankle[f].X, ankle[f].Z);
+            float lifted = 0;
+            if (treads) { foot.Stands = foot.Stride >= 1; lifted = foot.Stride < 1 ? foot.High * MathF.Sin(MathF.PI * foot.Stride) : 0; }
             // (A foot near the ground is down; both are off it in a run's flight.)
-            if (f == stands && Lift + sole[f] < 0.02f)
+            else if (f == stands && Lift + sole[f] < 0.02f)
             {
                 // It stays where it is: what the pose moved it by this frame is taken back.
                 // (Coming down it is brought to a stop from however fast it was going, in a few frames.)
@@ -328,12 +339,64 @@ public sealed class Puppet
             }
             foot.At = at;
             float rise = PlantFeet ? foot.Under.Value - _visualY : 0;
-            rise += MathF.Max(0, -(Lift + sole[f]) - 0.001f);
-            if (MathF.Abs(rise) < 1e-5f && foot.Held == Vector2.Zero) continue;
+            rise += MathF.Max(0, -(Lift + sole[f]) - 0.001f) + lifted;
+            if (MathF.Abs(rise) < 1e-5f && foot.Held == Vector2.Zero && !treads) continue;
             var target = new Vector3(at.X + foot.Held.X, ankle[f].Y + Lift + rise, at.Y + foot.Held.Y);
             Posing.LockFoot(f == 0 ? 1 : -1, inv * target / s, up);
+            if (treads) Posing.TurnFoot(f == 0 ? 1 : -1, foot.Turn, lifted * 1.8f);
         }
     }
+
+    bool _treads;
+    float _still;
+
+    /// <summary>
+    /// Feet that stay: each is kept on the spot it was set down on, and turned as it was, whatever the body over it does. When
+    /// that has gone too far from it (or has settled a little off it) it is lifted and set down where it belongs, one at a time.
+    /// </summary>
+    void Tread(ReadOnlySpan<Vector3> ankle, float dt, bool first)
+    {
+        Span<Vector2> want = stackalloc Vector2[2]; Span<float> way = stackalloc float[2], off = stackalloc float[2], posed = stackalloc float[2];
+        var world = Space * Root;
+        _still = Motion.Speed < 0.04f ? _still + dt : 0;
+        for (int f = 0; f < 2; f++)
+        {
+            ref var foot = ref _feet[f];
+            var at = new Vector2(ankle[f].X, ankle[f].Z);
+            var toes = world.Basis * Posing.Frames()[f == 0 ? Bone.FootL : Bone.FootR].Basis.Z;
+            posed[f] = MathF.Atan2(toes.X, toes.Z);
+            (want[f], way[f]) = Touch?.FootSpot(this, f == 0 ? 1 : -1) is { } spot ? spot : (at, posed[f]);
+            if (first) { foot.Set = at + foot.Held; foot.Yaw = posed[f]; foot.Stride = 1; }
+            if (foot.Stride < 1)
+            {
+                foot.Stride = MathF.Min(1, foot.Stride + dt / foot.Long);
+                float u = Mixer<int>.Smooth((foot.Stride - 0.14f) / 0.72f); // (up before it goes, there before it is down)
+                // (Where it comes down is settled while it is still up: a little ahead, if the body is on its way.)
+                if (foot.Stride < 0.6f)
+                {
+                    foot.Goal = want[f]; foot.YawGoal = way[f];
+                    if (Touch?.FootSpot(this, f == 0 ? 1 : -1) is null) foot.Goal += (new Vector2(Motion.Vx, Motion.Vz) * ((1 - foot.Stride) * foot.Long * 0.7f)).LimitLength(0.12f);
+                }
+                foot.Set = foot.From.Lerp(foot.Goal, u); foot.Yaw = foot.YawFrom + Round(foot.YawGoal - foot.YawFrom) * u;
+            }
+            off[f] = (want[f] - foot.Set).Length() + MathF.Abs(Round(way[f] - foot.Yaw)) * 0.12f;
+        }
+        int next = off[0] >= off[1] ? 0 : 1; ref var step = ref _feet[next]; ref readonly var other = ref _feet[1 - next];
+        float far = off[next];
+        if (step.Stride >= 1 && (other.Stride >= 1 || other.Stride > 0.55f && far > 0.14f) && far > (_still > 0.12f ? 0.022f : 0.075f))
+        {
+            step.From = step.Set; step.YawFrom = step.Yaw; step.Stride = 0;
+            step.Long = Math.Clamp(0.34f - far * 0.35f, 0.17f, 0.32f); step.High = Math.Clamp(0.028f + far * 0.2f, 0.03f, 0.08f);
+        }
+        for (int f = 0; f < 2; f++)
+        {
+            ref var foot = ref _feet[f];
+            foot.Held = foot.Set - new Vector2(ankle[f].X, ankle[f].Z);
+            foot.Turn = Round(foot.Yaw - posed[f]);
+        }
+    }
+
+    static float Round(float a) => a - MathF.Floor((a + MathF.PI) / MathF.Tau) * MathF.Tau;
 
     /// <summary>What is round the body this frame, for the cloth and hair on it.</summary>
     public Around Around(Vector3 wind, float near = 1)

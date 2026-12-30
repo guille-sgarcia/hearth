@@ -61,6 +61,8 @@ public partial class PeopleView : Node3D
         /// <summary>Where they would stand of themselves, and the touch they were last at (a new stamp is a new one).</summary>
         public (Vector2 At, float Yaw, PoseKind Kind) Home;
         public double TouchStamp = double.NaN;
+        /// <summary>How far they have made way for two at a touch.</summary>
+        public Vector2 Give;
         public Person? SeenAs;
     }
     readonly Random _random = Person.Seed is { } seed ? new Random(seed) : new Random();
@@ -483,6 +485,13 @@ public partial class PeopleView : Node3D
         if (place.Hidden) { rig.Duvet?.Release(); rig.Duvet = null; return; }
         var story = (float)agent.Story;
         Attend(person);
+        if (Posted.TryGetValue(rig.Id, out var post))
+        {
+            if ((post.To - post.At).LengthSquared() > 1e-4f) (post.Yaw, post.At) = (MathF.Atan2(post.To.X - post.At.X, post.To.Y - post.At.Y), post.At.MoveToward(post.To, (float)_dt * 0.95f));
+            Posted[rig.Id] = post;
+            place = new Placement { X = post.At.X, Z = post.At.Y, Yaw = post.Yaw, Kind = PoseKind.Idle };
+            story = 0;
+        }
         var standing = place.Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk or PoseKind.Work;
         float floor;
         if (place.Floor is { } given) floor = given;
@@ -527,6 +536,13 @@ public partial class PeopleView : Node3D
             if (sat) (place.Kind, place.Seat) = (PoseKind.Sit, seat);
             place.Talking = false;
         }
+        // Whoever is stood too near two at a touch makes room for them, and comes back after.
+        var give = Vector2.Zero;
+        if (touch == null && place.Kind is PoseKind.Idle or PoseKind.Talk && agent.Action != "use")
+            foreach (var pair in _touches) if (give == Vector2.Zero) give = pair.Room(new Vector2(x, z));
+        rig.Give = rig.Give.Lerp(give, 1 - MathF.Exp(-(float)_dt / 0.35f));
+        if (touch != null || rig.Give.LengthSquared() < 1e-6f) rig.Give = Vector2.Zero;
+        (x, z) = (x + rig.Give.X, z + rig.Give.Y);
         CoverUp(rig, person, made, place.OnBed);
         rig.Floor = floor;
         person.SeatHeight = place.Seat;
@@ -557,7 +573,7 @@ public partial class PeopleView : Node3D
         person.HeldOwner = agent.Id;
         if (agent.Held == "baby")
             foreach (var infant in snap.Infants) if (infant.HeldBy == agent.Id) person.HeldSkin = infant.Skin;
-        person.Held = agent.Held;
+        person.Held = Posted.ContainsKey(agent.Id) ? null : agent.Held;
         person.Eating = place.Eating;
         person.Shelter = story > 0 || Weathers.IsSheltered(x, z) ? 0 : 1;
         // Who holds the floor: both sides of a pair agree from the shared clock.
@@ -567,7 +583,7 @@ public partial class PeopleView : Node3D
         // The face and the carriage: the sim's emotion, a reaction to a fresh memory.
         var strength = agent.EmotionStrength > 0 ? (float)agent.EmotionStrength
             : FaceMap.StrengthFrom(agent.Emotion, (float)agent.Hunger, (float)agent.Energy, (float)agent.Social, (float)agent.Purpose, (float)agent.Fun, (float)agent.Hygiene, (float)agent.Comfort);
-        person.Mood = FaceMap.For(agent.Emotion, strength);
+        person.Mood = Felt.TryGetValue(agent.Id, out var felt) ? FaceMap.For(felt, 1) : FaceMap.For(agent.Emotion, strength);
         if (agent.MemoryStamp > rig.MemoryStamp)
         {
             // (The first sight of someone is not news.)
@@ -580,7 +596,7 @@ public partial class PeopleView : Node3D
             if (rig.TalkStamp >= 0 || agent.TalkSpeaker) LiveGestures.Beat(person, agent.TalkSpeaker, agent.TalkTopic, agent.TalkReaction);
             rig.TalkStamp = agent.TalkStamp;
         }
-        if (agent.ReactKind is { } kind && rig.React != (kind, agent.ReactStamp))
+        if (!Posted.ContainsKey(agent.Id) && agent.ReactKind is { } kind && rig.React != (kind, agent.ReactStamp))
         {
             // Someone came into sight: a wave, a nod, a face turned away (old news on first sight of them).
             if (rig.React.At >= 0 || snap.Day * 1440 + snap.Minute - agent.ReactStamp < 2)
@@ -593,7 +609,7 @@ public partial class PeopleView : Node3D
         // What the body is at: a piece in use, a shift, a happening, a row, or nothing, by how they feel.
         var act = touch != null || person.Puppet.Little != null ? null : ActOf(rig, person, agent, place, snap);
         person.Do(act, act is null ? null : rig.Top);
-        person.LookTarget = touch != null ? touch.Mien(person.Puppet).Watches ? touch.Partner(person.Puppet).Head : null
+        person.LookTarget = touch != null ? touch.Mien(person.Puppet).Look
             : person.Puppet.Little is { Looks: { } spot } ? spot : LookFor(rig, person, agent, place, snap);
     }
 
@@ -604,6 +620,19 @@ public partial class PeopleView : Node3D
     public Person? Of(string id) => _rigs.TryGetValue(id, out var rig) ? rig.Person : null;
 
     readonly List<Touch> _touches = new();
+    /// <summary>Feelings held for a look at them (a play script), by id.</summary>
+    public Dictionary<string, string> Felt { get; } = new();
+    /// <summary>People a play script has stood somewhere, or sent walking to somewhere, whatever the sim has them at: for filming.</summary>
+    public Dictionary<string, (Vector2 At, float Yaw, Vector2 To)> Posted { get; } = new();
+
+    /// <summary>Put two people at a touch now (a play script; the sim's own come through <see cref="Touches"/>).</summary>
+    public bool Stage(string lead, string other, string kind)
+    {
+        if (Of(lead) is not { } a || Of(other) is not { } b || PairActs.For(kind) is not { } act) return false;
+        foreach (var p in new[] { a, b }) if (p.Puppet.Touch is { } had) { had.Release(); _touches.Remove(had); }
+        _touches.Add(new Touch(act, a.Puppet, b.Puppet));
+        return true;
+    }
 
     /// <summary>
     /// Begin, carry on and end the touches the sim has two people at (<see cref="Touches"/>): once for each stamp, when both
@@ -624,8 +653,9 @@ public partial class PeopleView : Node3D
                 foreach (var agent in snap.Agents)
                 {
                     if (agent.Id != a.Id && agent.Id != b.Id) continue;
-                    if (agent.Id == a.Id) keep = agent.Touch is { } now && now.With == b.Id;
+                    if (agent.Id == a.Id) keep = touch.Wanted(agent.Touch, b.Id);
                     // (Off somewhere, or lying down: let go.)
+                    if (Posted.ContainsKey(agent.Id)) continue;
                     if (agent.Posture is "go" or "ride" || (agent.Id == a.Id ? a : b).Home.Kind is PoseKind.Sleep or PoseKind.Work) free = false;
                 }
                 if (!free) touch.End();
@@ -640,7 +670,10 @@ public partial class PeopleView : Node3D
         {
             if (agent.Touch is not { Leads: true } want || !_rigs.TryGetValue(agent.Id, out var lead) || lead.TouchStamp == want.Stamp) continue;
             if (!_rigs.TryGetValue(want.With, out var other) || lead.Person is not { Visible: true } one || other.Person is not { Visible: true } two) continue;
-            if (one.Puppet.Touch != null || two.Puppet.Touch != null || agent.Held != null || _camera == null) continue;
+            // (Out of one and straight into the next, when it is the same two.)
+            var had = one.Puppet.Touch;
+            if (had != two.Puppet.Touch || had is { Leaving: false } || had is { Act: { Beside: true } or { Lifts: true } }) continue;
+            if (agent.Held != null || _camera == null) continue;
             foreach (var them in snap.Agents) if (them.Id == want.With && (them.Held != null || them.Posture is "go" or "ride")) goto later;
             var (ka, kb) = (lead.Home.Kind, other.Home.Kind);
             var kind = want.Kind;
@@ -650,12 +683,15 @@ public partial class PeopleView : Node3D
             var stands = ka is PoseKind.Talk or PoseKind.Idle && kb is PoseKind.Talk or PoseKind.Idle;
             if (kind == Touches.CUDDLE ? ka != PoseKind.Sit || !sat && want.Kind != Touches.CUDDLE : !stands) continue;
             var apart = lead.Home.At.DistanceTo(other.Home.At);
-            if (apart > (kind == Touches.CUDDLE ? 2.4f : 1.9f) || one.Motion.Speed > 0.15f || two.Motion.Speed > 0.15f || PairActs.For(kind) is not { } act) continue;
+            if (apart > (kind == Touches.CUDDLE ? 2.4f : 1.9f) || had == null && (one.Motion.Speed > 0.15f || two.Motion.Speed > 0.15f) || PairActs.For(kind) is not { } act) continue;
             lead.TouchStamp = want.Stamp;
             // (The other, sat to the right of them, is the one who puts the arm round.)
             var (first, second) = (one, two);
             if (act.Beside && sat && new Vector2(MathF.Cos(lead.Home.Yaw), -MathF.Sin(lead.Home.Yaw)).Dot(other.Home.At - lead.Home.At) < 0) (first, second) = (two, one);
-            _touches.Add(new Touch(act, first.Puppet, second.Puppet));
+            if (had != null) _touches.Remove(had);
+            var begun = had != null && !act.Beside && !act.Lifts ? new Touch(act, first.Puppet, second.Puppet, had) : new Touch(act, first.Puppet, second.Puppet);
+            begun.Asked = (want.Kind, want.Stamp);
+            _touches.Add(begun);
             later:;
         }
     }
@@ -664,6 +700,7 @@ public partial class PeopleView : Node3D
     Act? ActOf(Rig rig, Person person, in AgentSnapshot agent, in Placement place, SimSnapshot snap)
     {
         if (place.Sleeping || person.Kind is PoseKind.Walk or PoseKind.Sleep or PoseKind.Lie) return null;
+        if (Posted.ContainsKey(agent.Id)) return IdleOf(person, agent, snap);
         if (agent.Action == "use" && agent.ObjectId is { } id && _objects.TryGetValue(id, out var obj))
         {
             var clip = agent.Clip ?? ObjectActions.ClipFor(agent.Verb ?? "sit");
@@ -691,7 +728,7 @@ public partial class PeopleView : Node3D
     Act IdleOf(Person person, in AgentSnapshot agent, SimSnapshot snap)
     {
         var outside = agent.Story <= 0 && Hearth.Core.Sim.Layout.InsideClosedHouse(agent.X, agent.Z) == null && !Weathers.IsSheltered(agent.X, agent.Z);
-        return Acts.Idle(agent.Emotion, agent.EmotionStrength, person.Kind == PoseKind.Sit, outside, snap.Celsius, agent.Nature, agent.LifeStage == "child");
+        return Acts.Idle(Felt.GetValueOrDefault(agent.Id) ?? agent.Emotion, Felt.ContainsKey(agent.Id) ? 1 : agent.EmotionStrength, person.Kind == PoseKind.Sit, outside, snap.Celsius, agent.Nature, agent.LifeStage == "child");
     }
 
     /// <summary>The height over the floor of what is drawn in front of someone at a counter, a desk or a table, near <paramref name="usual"/> (null: no top).</summary>
@@ -744,6 +781,15 @@ public partial class PeopleView : Node3D
             if (obj.Fixture is "television" or "screen") y = 1.0f;
             if (place.Kind == PoseKind.Sit && obj.Fixture is "seat" or "bench" or "lounge") return null;
             return new Vector3((float)obj.X, floor + y, (float)obj.Z);
+        }
+        // Two at a touch are what there is to look at: now the one, now the other, and now and then away.
+        foreach (var pair in _touches)
+        {
+            var off = pair.Middle - new Vector2(person.Position.X, person.Position.Z);
+            if (off.LengthSquared() is > 16 or < 0.1f) continue;
+            float beat = (float)_clock * 0.23f + rig.Id.Length * 0.37f + rig.Id[0] * 0.13f; beat -= MathF.Floor(beat);
+            if (beat > 0.85f) break;
+            foreach (var one in _rigs.Values) if (one.Person is { Visible: true } p && p.Puppet.Touch == pair && pair.RoleOf(p.Puppet) == (beat < 0.45f ? 0 : 1)) return p.HeadWorld;
         }
         // Someone close in front, for a few seconds at a time.
         rig.GlanceLeft -= (float)_dt;
