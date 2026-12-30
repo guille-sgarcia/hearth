@@ -249,21 +249,61 @@ public partial class PlayBuild : Node
                     ("Edit", Kit.Butter, () => { Dismiss(); openLot("cinder-green"); }));
             }
 
+            async void RefreshAfterSim()
+            {
+                try { await session.Sim.Ask((_) => 0); }
+                catch (Exception) { }
+                if (GodotObject.IsInstanceValid(rows)) await Refresh();
+            }
+
+            void ConfirmSell(string lot, string name, double sellFor)
+            {
+                HudParts.Clear(rows);
+                var card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+                var box = new StyleBoxFlat { BgColor = new Color(Kit.BarPaper, 0.9f), BorderColor = Kit.Seam, ContentMarginLeft = 18, ContentMarginRight = 18, ContentMarginTop = 16, ContentMarginBottom = 16, AntiAliasingSize = 0.7f };
+                box.SetBorderWidthAll(2);
+                box.SetCornerRadiusAll(5);
+                card.AddThemeStyleboxOverride("panel", box);
+                var col = Kit.Column(10);
+                card.AddChild(col);
+                col.AddChild(Kit.Words($"Sell {name}?", 22, 740, Kit.Ink));
+                col.AddChild(Kit.Words($"You will receive +{sellFor:0} marks and give up this plot and anything built on it.", 18, 560, Kit.Soft, wrap: true, most: 540));
+                var btns = Kit.Row(10);
+                var yes = new WovenLabel($"Sell plot · +{sellFor:0}", Kit.Plum, 18, 680) { High = 44, Pad = 16 };
+                yes.Pressed += () => { session.Post(new HudCommand.SellPlot(lot)); Callable.From(RefreshAfterSim).CallDeferred(); };
+                var no = new WovenLabel("Keep plot", Kit.Undyed, 18, 640) { High = 44, Pad = 16 };
+                no.Pressed += () => Callable.From(RefreshAfterSim).CallDeferred();
+                btns.AddChild(yes);
+                btns.AddChild(no);
+                col.AddChild(btns);
+                rows.AddChild(card);
+                Callable.From(Relayout).CallDeferred();
+            }
+
+            var mergedLots = new HashSet<string>();
             foreach (var plot in plots)
             {
                 var p = plot;
+                var readyOffer = p.Owned ? offers.FirstOrDefault((o) => o.Lot == p.Lot && o.Reason == null) : null;
                 var terms = p.Owned ? "Your plot" : p.Renovation ? "For renovation" : "Empty plot";
                 var lines = new List<(string, Color)>
                 {
-                    ($"{terms} · {p.NextStep}" + (p.Renovation && !p.Owned ? $" · {p.Cost:0} marks" : ""), Kit.Soft),
+                    ($"{terms} · {(readyOffer != null ? "Ready to move in" : p.NextStep)}" + (p.Renovation && !p.Owned ? $" · {p.Cost:0} marks" : ""), Kit.Soft),
                 };
                 if (p.Owned && plotChecks.TryGetValue(p.Lot, out var ck))
-                    lines.Add((ck.Ready ? $"Ready · {ck.NextStep} ({ck.Total:0} incl. land)" : $"{ck.Missing} ({ck.BedLabel})", ck.Ready ? Kit.Plus : Kit.LowInk));
+                    lines.Add((ck.Ready ? $"Ready · {ck.BedLabel} ({ck.Total:0} incl. land)" : $"{ck.Missing} ({ck.BedLabel})", ck.Ready ? Kit.Plus : Kit.LowInk));
                 else if (!p.Owned)
                     lines.Add(($"Left after plot: {purseMarks - p.Cost:0} marks · Starter cottage total: {p.StarterTotal:0} marks", purseMarks < p.Cost ? Kit.LowInk : Kit.Ink));
 
                 var actions = new List<(string, Color, System.Action)>();
-                if (p.Reason == null)
+                if (readyOffer != null)
+                {
+                    mergedLots.Add(p.Lot);
+                    var moveDue = Math.Abs(readyOffer.Due) < 0.5 ? "Free" : readyOffer.Due > 0 ? $"Pay {readyOffer.Due:0}" : $"Receive {-readyOffer.Due:0}";
+                    actions.Add(($"Move in · {moveDue}", Kit.Butter, () => { Dismiss(); session.Post(new HudCommand.MoveHome(readyOffer.Lot, buying, selling)); }));
+                    actions.Add(("Build now", Kit.Undyed, () => { Dismiss(); openLot(p.Lot); }));
+                }
+                else if (p.Reason == null)
                 {
                     actions.Add((p.Owned ? "Build now" : $"Buy plot · {p.Cost:0}", Kit.Butter, () =>
                     {
@@ -275,31 +315,20 @@ public partial class PlayBuild : Node
                         else
                         {
                             session.Post(new HudCommand.BuyPlot(p.Lot));
-                            Callable.From(async () =>
-                            {
-                                await ToSignal(GetTree().CreateTimer(0.15), SceneTreeTimer.SignalName.Timeout);
-                                if (GodotObject.IsInstanceValid(rows)) await Refresh();
-                            }).CallDeferred();
+                            Callable.From(RefreshAfterSim).CallDeferred();
                         }
                     }));
                 }
                 if (p.Owned)
                 {
-                    actions.Add(($"Sell plot · +{p.SellFor:0}", Kit.Plum, () =>
-                    {
-                        session.Post(new HudCommand.SellPlot(p.Lot));
-                        Callable.From(async () =>
-                        {
-                            await ToSignal(GetTree().CreateTimer(0.15), SceneTreeTimer.SignalName.Timeout);
-                            if (GodotObject.IsInstanceValid(rows)) await Refresh();
-                        }).CallDeferred();
-                    }));
+                    actions.Add(($"Sell plot · +{p.SellFor:0}", Kit.Undyed, () => ConfirmSell(p.Lot, p.Name, p.SellFor)));
                 }
-                Listing(p.Name, lines, p.Reason, actions.ToArray());
+                Listing(p.Name, lines, readyOffer == null ? p.Reason : null, actions.ToArray());
             }
 
             foreach (var offer in offers)
             {
+                if (mergedLots.Contains(offer.Lot)) continue;
                 var o = offer;
                 var ownedPlot = plots.Any((p) => p.Lot == o.Lot && p.Owned);
                 var rate = ownedPlot ? "Owned" : $"Rent {o.Rent:0} a day · {o.Price:0} to buy";
@@ -310,7 +339,7 @@ public partial class PlayBuild : Node
                 var leftAfter = purseMarks - o.Due;
                 lines.Add(($"Left after moving: {leftAfter:0} marks", leftAfter < 0 ? Kit.LowInk : Kit.Ink));
 
-                var due = o.Due >= 0 ? $"Pay {o.Due:0}" : $"Receive {-o.Due:0}";
+                var due = Math.Abs(o.Due) < 0.5 ? "Free" : o.Due > 0 ? $"Pay {o.Due:0}" : $"Receive {-o.Due:0}";
                 if (o.Reason == null)
                     Listing(o.Name, lines, null, ($"Move in · {due}", Kit.Butter, () => { Dismiss(); session.Post(new HudCommand.MoveHome(o.Lot, buying, selling)); }));
                 else

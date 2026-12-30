@@ -13,9 +13,16 @@ namespace Hearth.Build;
 /// </summary>
 public partial class Thumbs : Node
 {
-    public const int Width = 256, Height = 232;
+    public const int Width = 160, Height = 144;
 
     static readonly Dictionary<string, Texture2D?> Cache = new();
+    static string? _diskDir;
+
+    static string DiskPath(string cardId)
+    {
+        _diskDir ??= System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://"), "thumb-cache-v1");
+        return System.IO.Path.Combine(_diskDir, $"{cardId.Replace('/', '_')}.png");
+    }
 
     readonly Queue<(Card Card, Action<Texture2D?> Done)> _queue = new();
     SubViewport _port = null!;
@@ -23,6 +30,8 @@ public partial class Thumbs : Node
     Node3D _stage = null!;
     (Card Card, Action<Texture2D?> Done)? _rendering;
     int _wait;
+
+    public Func<bool>? YieldWhen { get; set; }
 
     public override void _Ready()
     {
@@ -33,7 +42,7 @@ public partial class Thumbs : Node
             OwnWorld3D = true,
             TransparentBg = true,
             RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
-            Msaa3D = Viewport.Msaa.Msaa4X,
+            Msaa3D = Viewport.Msaa.Msaa2X,
         };
         AddChild(_port);
         var env = new Godot.Environment
@@ -42,14 +51,14 @@ public partial class Thumbs : Node
             BackgroundColor = new Color(0, 0, 0, 0),
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
             AmbientLightColor = Color.FromHtml("#fff4e4"),
-            AmbientLightEnergy = 0.65f,
+            AmbientLightEnergy = 0.72f,
             TonemapMode = Godot.Environment.ToneMapper.Filmic,
         };
         _port.AddChild(new WorldEnvironment { Environment = env });
-        var key = new DirectionalLight3D { LightEnergy = 1.25f, LightColor = Color.FromHtml("#fff1dc"), ShadowEnabled = true };
+        var key = new DirectionalLight3D { LightEnergy = 1.25f, LightColor = Color.FromHtml("#fff1dc"), ShadowEnabled = false };
         key.RotationDegrees = new Vector3(-48, -35, 0);
         _port.AddChild(key);
-        var fill = new DirectionalLight3D { LightEnergy = 0.35f, LightColor = Color.FromHtml("#dfe8ff") };
+        var fill = new DirectionalLight3D { LightEnergy = 0.42f, LightColor = Color.FromHtml("#dfe8ff") };
         fill.RotationDegrees = new Vector3(-20, 150, 0);
         _port.AddChild(fill);
         _camera = new Camera3D { Fov = 30, Current = true };
@@ -73,6 +82,18 @@ public partial class Thumbs : Node
             done(texture);
             return;
         }
+        var disk = DiskPath(card.Id);
+        if (System.IO.File.Exists(disk))
+        {
+            var img = new Image();
+            if (img.LoadPngFromBuffer(System.IO.File.ReadAllBytes(disk)) == Error.Ok && !img.IsEmpty())
+            {
+                var tex = ImageTexture.CreateFromImage(img);
+                Cache[card.Id] = tex;
+                done(tex);
+                return;
+            }
+        }
         _queue.Enqueue((card, done));
     }
 
@@ -82,21 +103,30 @@ public partial class Thumbs : Node
 
     public override void _Process(double delta)
     {
-        // The catalogue is made with the game, long before anyone opens it: its pictures (a file loaded, a scene
-        // rendered and read back from the GPU each, on this thread) wait until it is on show.
+        // The catalogue is made with the game, long before anyone opens it: its pictures wait until on show,
+        // and yield while the player is actively dragging or moving a ghost so frame times stay smooth.
         if (GetParent() is CanvasLayer { Visible: false }) return;
+        if (YieldWhen?.Invoke() == true) return;
         if (_rendering is { } now)
         {
             if (--_wait > 0) return;
             var image = _port.GetTexture().GetImage();
-            // (No picture to read, as with no screen: the piece is still there to choose, so its card stays, blank.)
             Texture2D texture = image != null && !image.IsEmpty() ? ImageTexture.CreateFromImage(image) : new PlaceholderTexture2D { Size = new Vector2(Width, Height) };
             Cache[now.Card.Id] = texture;
+            if (image != null && !image.IsEmpty())
+            {
+                try
+                {
+                    var path = DiskPath(now.Card.Id);
+                    System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+                    image.SavePng(path);
+                }
+                catch { }
+            }
             _port.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
             Clear();
             _rendering = null;
             now.Done(texture);
-            // Every card asked for in the meantime that shares this one's id.
             return;
         }
         while (_queue.Count > 0)
@@ -116,9 +146,9 @@ public partial class Thumbs : Node
             }
             _stage.AddChild(subject);
             Frame(subject);
-            _port.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+            _port.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
             _rendering = next;
-            _wait = 3;
+            _wait = 2;
             return;
         }
     }

@@ -1,0 +1,267 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Hearth.Core.Building;
+using Hearth.Core.Sim;
+using Hearth.Menu;
+using Control = Godot.Control;
+
+namespace Hearth.Build;
+
+public partial class BuildPreview
+{
+    bool _gateRunning;
+
+    async void RunGateVerification()
+    {
+        if (_gateRunning) return;
+        _gateRunning = true;
+        int pass = 0, fail = 0;
+
+        void Check(string name, bool ok, string detail = "")
+        {
+            if (ok) { pass++; GD.Print($"[gate] PASS {name}{(detail.Length > 0 ? $" ({detail})" : "")}"); }
+            else { fail++; GD.Print($"[gate] FAIL {name}{(detail.Length > 0 ? $" ({detail})" : "")}"); }
+        }
+
+        async System.Threading.Tasks.Task Frames(int n = 3)
+        {
+            for (var i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+
+        void MouseMove(Vector2 p) => Input.ParseInputEvent(new InputEventMouseMotion { Position = p, GlobalPosition = p });
+        void MouseClick(Vector2 p, bool press) => Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = press, Position = p, GlobalPosition = p });
+        void PressKey(Key key, bool shift = false) => Input.ParseInputEvent(new InputEventKey { Keycode = key, Pressed = true, ShiftPressed = shift });
+
+        try
+        {
+            // Give the household plenty of marks for manual drag tests, then test real budget too.
+            foreach (var a in _world.Agents) if (a.Role == "player") a.Money = 400;
+            await Frames(5);
+
+            // ---- A1: Fast room drag — price shown at release must match charged (or refuse to overcharge) ----
+            _build.Choose("room");
+            await Frames(2);
+            var p0 = _build.ScreenOf(new Vec2(5.5, 4.5));
+            var p1 = _build.ScreenOf(new Vec2(7.5, 6.5));
+            var p2 = _build.ScreenOf(new Vec2(9.5, 8.5));
+            var purseBefore = _build.Money;
+            MouseMove(p0);
+            MouseClick(p0, true);
+            await Frames(1);
+            MouseMove(p1);
+            MouseMove(p2);
+            var shownBeforeRelease = _build.Slip?.Cost ?? double.NaN;
+            MouseClick(p2, false);
+            await Frames(2);
+            var charged = purseBefore - _build.Money;
+            var a1DragOk = charged <= 0.01 || (!double.IsNaN(shownBeforeRelease) && Math.Abs(charged - shownBeforeRelease) <= 0.01);
+            Check("A1_fast_drag_price_matches_charge", a1DragOk, $"shown={shownBeforeRelease:0.#}, charged={charged:0.#}");
+
+            // A1b: Undo while lamp slip is active refreshes Slip.Have immediately.
+            _build.Choose("lamp");
+            await Frames(2);
+            var lampPt = _build.ScreenOf(new Vec2(7.5, 5.5));
+            MouseMove(lampPt);
+            await Frames(8);
+            var haveBeforeUndo = _build.Slip?.Have ?? -1;
+            _build.Undo();
+            await Frames(2);
+            var haveAfterUndo = _build.Slip?.Have ?? -1;
+            Check("A1_undo_refreshes_active_slip", Math.Abs(haveAfterUndo - _build.Money) < 0.01, $"before={haveBeforeUndo:0}, after={haveAfterUndo:0}, money={_build.Money:0}");
+            _build.ClearHand();
+            await Frames(2);
+
+            // ---- A2: Delete never removes an object on another floor or at an invisible cursor ----
+            var placedLamp = Validate.TryAddFurniture(_build.Session.Model, new FurniturePiece
+            {
+                Id = "gate-lamp-0", Kind = "lamp", Position = new Vec2(7.5, 5.5), Rotation = 0,
+                Footprint = new Footprint(0.4, 0.4), Story = 0, Paid = 4,
+            });
+            if (placedLamp.Ok) _build.Session.Replace(placedLamp.Value);
+            _build.SetLevel(0);
+            await Frames(2);
+            var lampScreen = _build.ScreenOf(new Vec2(7.5, 5.5));
+            MouseMove(lampScreen);
+            MouseClick(lampScreen, true);
+            MouseClick(lampScreen, false);
+            await Frames(2);
+            // Switch upstairs and press Delete: downstairs lamp MUST survive!
+            _build.SetLevel(1);
+            await Frames(2);
+            PressKey(Key.Delete);
+            await Frames(2);
+            var survivedFloorChange = _build.Session.Model.Furniture.Any((f) => f.Id == "gate-lamp-0");
+            Check("A2_delete_does_not_remove_other_floor", survivedFloorChange);
+            _build.SetLevel(0);
+            await Frames(2);
+
+            // Stale cursor + mouse elsewhere + Delete must NOT delete at cursor.
+            PressKey(Key.Right);
+            await Frames(1);
+            var emptyScreen = _build.ScreenOf(new Vec2(12.5, 10.5));
+            MouseMove(emptyScreen);
+            await Frames(1);
+            var countBeforeDel = _build.Session.Model.Furniture.Count;
+            PressKey(Key.Delete);
+            await Frames(2);
+            Check("A2_delete_does_not_use_stale_cursor_in_mouse_mode", _build.Session.Model.Furniture.Count == countBeforeDel);
+
+            // ---- A3: Every category tab reachable by centre-click at 100%, 115%, 130% text ----
+            foreach (var scale in new[] { 1.0, 1.15, 1.3 })
+            {
+                Prefs.Now.TextSize = scale;
+                Prefs.Save();
+                await Frames(4);
+                var allHit = true;
+                var failedCat = "";
+                foreach (var (id, label, _) in Cards.Categories)
+                {
+                    var node = _build.Hud.FindChild(label, true, false) as Control;
+                    if (node == null || !node.IsVisibleInTree()) { allHit = false; failedCat = $"{label}(missing)"; break; }
+                    var rect = node.GetGlobalRect();
+                    var center = (rect.Position + rect.Size / 2) * _build.Hud.Scale;
+                    MouseMove(center);
+                    MouseClick(center, true);
+                    MouseClick(center, false);
+                    await Frames(2);
+                    if (_build.Category != id) { allHit = false; failedCat = $"{label}->got:{_build.Category}"; break; }
+                }
+                Check($"A3_all_11_categories_clickable_{scale:0.00}", allHit, failedCat);
+            }
+            Prefs.Now.TextSize = 1.0;
+            Prefs.Save();
+            await Frames(3);
+
+            // ---- A4: Moving an existing piece with walls up cuts walls/roof ----
+            _build.SetWalls("up");
+            _build.ChooseHand("move");
+            await Frames(2);
+            var grabScreen = _build.ScreenOf(new Vec2(7.5, 5.5));
+            MouseMove(grabScreen);
+            MouseClick(grabScreen, true);
+            await Frames(2);
+            var roofsHiddenWhileMoving = true;
+            foreach (var child in _build.Household.GetChildren())
+                if (child is Node3D n && n.HasMeta("hearth_build") && n.GetMeta("hearth_build").AsString() == "roof" && n.Visible)
+                    roofsHiddenWhileMoving = false;
+            MouseClick(grabScreen, false);
+            await Frames(2);
+            Check("A4_move_with_walls_up_cuts_roof", roofsHiddenWhileMoving);
+            _build.SetWalls("cut");
+            await Frames(2);
+
+            // ---- B6: One planner — copy room, foundation, terrain, plant, outside-lot preview ----
+            _build.Choose("copy");
+            await Frames(2);
+            MouseMove(_build.ScreenOf(new Vec2(7.5, 5.5)));
+            await Frames(3);
+            Check("B6_copy_room_shows_quote", _build.Slip != null && _build.Slip.Cost > 0, $"cost={_build.Slip?.Cost ?? -1:0}");
+
+            _build.Choose("foundation");
+            await Frames(2);
+            MouseMove(_build.ScreenOf(new Vec2(7.5, 5.5)));
+            await Frames(3);
+            Check("B6_foundation_shows_quote", _build.Slip != null && Math.Abs(_build.Slip.Cost) > 0, $"cost={_build.Slip?.Cost ?? 0:0}");
+
+            _build.Choose("terrain");
+            await Frames(2);
+            MouseMove(_build.ScreenOf(new Vec2(7.5, 5.5)));
+            await Frames(3);
+            Check("B6_terrain_shows_quote", _build.Slip != null && _build.Slip.Cost > 0, $"cost={_build.Slip?.Cost ?? 0:0}");
+
+            _build.Choose("lamp");
+            await Frames(2);
+            MouseMove(_build.ScreenOf(new Vec2(40, 40)));
+            await Frames(6);
+            Check("B6_outside_lot_preview_refuses", _build.Slip == null || !_build.Slip.Fits, _build.Slip?.Line ?? "offscreen");
+            _build.ClearHand();
+            await Frames(2);
+
+            // ---- B7: DimTag never overlaps BuildSlip ----
+            _build.Choose("loveseat");
+            await Frames(2);
+            MouseMove(_build.ScreenOf(new Vec2(7.8, 5.6)));
+            await Frames(8);
+            var slipCtrl = _build.Hud.FindChild("BuildSlip", true, false) as Control;
+            var dimCtrl = _build.Hud.FindChild("DimTag", true, false) as Control;
+            var noDimOverlap = slipCtrl == null || dimCtrl == null || !slipCtrl.Visible || !dimCtrl.Visible
+                || !slipCtrl.GetGlobalRect().Intersects(dimCtrl.GetGlobalRect());
+            Check("B7_dim_tag_clear_of_slip", noDimOverlap);
+            _build.ClearHand();
+            await Frames(2);
+
+            // ---- B9: Tab switches 3 regions, arrows don't pan camera, second Escape closes exit confirm ----
+            _build.SetRegion(BuildMode.BuildRegion.World);
+            await Frames(2);
+            var camBefore = _build.Camera.Focus;
+            PressKey(Key.Right);
+            PressKey(Key.Up);
+            await Frames(3);
+            Check("B9_arrows_do_not_pan_camera", _build.Camera.Focus.DistanceTo(camBefore) < 0.01f, $"delta={_build.Camera.Focus.DistanceTo(camBefore):0.###}");
+
+            PressKey(Key.Tab);
+            await Frames(2);
+            var r1 = _build.Region;
+            PressKey(Key.Tab);
+            await Frames(2);
+            var r2 = _build.Region;
+            PressKey(Key.Tab);
+            await Frames(2);
+            var r3 = _build.Region;
+            Check("B9_tab_cycles_three_regions", r1 == BuildMode.BuildRegion.Shelf && r2 == BuildMode.BuildRegion.Tools && r3 == BuildMode.BuildRegion.World, $"{r1}->{r2}->{r3}");
+
+            // Trigger unsaved edit and press Escape twice.
+            _build.ToggleRoofForm();
+            await Frames(2);
+            PressKey(Key.Escape);
+            await Frames(2);
+            var openedConfirm = _build.Hud.ConfirmOpen;
+            PressKey(Key.Escape);
+            await Frames(2);
+            var closedConfirm = !_build.Hud.ConfirmOpen;
+            Check("B9_second_escape_closes_confirm", openedConfirm && closedConfirm, $"open={openedConfirm}, closed={closedConfirm}");
+
+            // ---- A5: 80-piece house roof-edit timing (14 alternating hip/gable commits) ----
+            var big = Model.CloneModel(_build.Session.Model);
+            for (var i = 0; i < 80; i++)
+            {
+                var x = 4.6 + (i % 10) * 1.05;
+                var z = 3.8 + (i / 10) * 0.95;
+                big.Furniture.Add(new FurniturePiece
+                {
+                    Id = $"bench-lamp-{i}", Kind = "lamp", Position = new Vec2(x, z), Rotation = 0,
+                    Footprint = new Footprint(0.35, 0.35), Story = 0, Paid = 0,
+                });
+            }
+            _build.Session.Replace(big);
+            _build.Household.Sync(big);
+            await Frames(3);
+            var roofMs = new List<double>();
+            for (var i = 0; i < 14; i++)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                _build.ToggleRoofForm();
+                sw.Stop();
+                roofMs.Add(sw.Elapsed.TotalMilliseconds);
+                await Frames(1);
+            }
+            roofMs.Sort();
+            var med = roofMs[roofMs.Count / 2];
+            var p95 = roofMs[Math.Min(roofMs.Count - 1, (int)Math.Floor(roofMs.Count * 0.95))];
+            var worst = roofMs[^1];
+            Check("A5_80_piece_roof_edits_under_50ms", worst < 50.0, $"median={med:0.00}ms p95={p95:0.00}ms worst={worst:0.00}ms");
+        }
+        catch (Exception ex)
+        {
+            fail++;
+            GD.Print($"[gate] FAIL exception: {ex}");
+        }
+
+        GD.Print($"[gate] SUMMARY: {pass} passed, {fail} failed");
+        GetTree().Quit(fail > 0 ? 1 : 0);
+        var pid = OS.GetProcessId();
+        _ = System.Threading.Tasks.Task.Delay(10000).ContinueWith(_ => OS.Kill(pid));
+    }
+}

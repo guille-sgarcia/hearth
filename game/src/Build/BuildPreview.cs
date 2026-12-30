@@ -107,6 +107,11 @@ public partial class BuildPreview : Node3D
             GD.Print($"[build] entered in {sw.Elapsed.TotalMilliseconds:0.0} ms: {_world.Building.Walls.Count} walls, {_world.Building.Roofs.Count} roofs, {_world.Building.Stairs.Count} stairs, money {_build.Money}");
             return;
         }
+        if (_args.ContainsKey("verify-gate"))
+        {
+            RunGateVerification();
+            return;
+        }
         if (_args.ContainsKey("perf"))
         {
             StepPerf();

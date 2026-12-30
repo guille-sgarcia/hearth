@@ -40,11 +40,12 @@ public partial class BuildHud : CanvasLayer
     Label _houseHeading = null!;
     GridContainer _houseGrid = null!;
     readonly Dictionary<string, HousePartTile> _houseButtons = new();
-    HBoxContainer _catBar = null!;
+    HFlowContainer _catBar = null!;
     readonly Dictionary<string, CategoryTab> _cats = new();
     TextField _search = null!;
     SearchToggle _searchToggle = null!;
     CheckRow _canPay = null!;
+    float _curShelfH = ShelfHeight;
     HBoxContainer _tileBar = null!;
     ClothButton _prevPage = null!, _nextPage = null!;
     HBoxContainer _tileRow = null!;
@@ -58,7 +59,7 @@ public partial class BuildHud : CanvasLayer
     Label _slipTitle = null!, _slipStatusText = null!, _slipBreakdown = null!, _slipLine = null!, _slipHint = null!;
     TextureRect _slipStatusIcon = null!;
     HBoxContainer _slipMoneyRow = null!;
-    Label _slipCost = null!, _slipHave = null!, _slipLeft = null!;
+    Label _slipCostLabel = null!, _slipCost = null!, _slipHave = null!, _slipLeft = null!;
     PanelContainer _dimTag = null!;
     Label _dimLabel = null!;
     StyleBoxFlat _dimStyleOk = null!, _dimStyleBad = null!;
@@ -105,7 +106,7 @@ public partial class BuildHud : CanvasLayer
     public override void _Ready()
     {
         Layer = 12;
-        _thumbs = new Thumbs { Name = "Thumbs" };
+        _thumbs = new Thumbs { Name = "Thumbs", YieldWhen = () => _mode.IsInteracting };
         AddChild(_thumbs);
         _frame = new Control { Name = "Frame", MouseFilter = Control.MouseFilterEnum.Ignore, Theme = Kit.Theme() };
         AddChild(_frame);
@@ -187,6 +188,15 @@ public partial class BuildHud : CanvasLayer
         if (_tools != null && _tools.Visible && _tools.GetGlobalRect().HasPoint(at)) return true;
         if (_topRight != null && _topRight.Visible && _topRight.GetGlobalRect().HasPoint(at)) return true;
         if (_starter != null && _starter.Visible && _starter.GetGlobalRect().HasPoint(at)) return true;
+        return false;
+    }
+
+    /// <summary>Whether a projected world point falls under the bottom shelf or stationary tray.</summary>
+    public bool CoveredByTrayOrShelf(Vector2 screen)
+    {
+        var at = screen / _scale;
+        if (_shelf != null && _shelf.Visible && _shelf.GetGlobalRect().Grow(14).HasPoint(at)) return true;
+        if (_tray != null && _tray.Visible && _tray.GetGlobalRect().Grow(14).HasPoint(at)) return true;
         return false;
     }
 
@@ -381,9 +391,10 @@ public partial class BuildHud : CanvasLayer
             _houseGrid.AddChild(tile);
         }
 
-        // Right top: Categories + Search + "I can pay"
-        _catBar = Kit.Row(4);
-        _catBar.Name = "Categories";
+        // Right top: Categories (wraps cleanly into 2 rows when narrow or large text so none are ever unreachable) + Search + "I can pay"
+        _catBar = new HFlowContainer { Name = "Categories", MouseFilter = Control.MouseFilterEnum.Ignore };
+        _catBar.AddThemeConstantOverride("h_separation", 4);
+        _catBar.AddThemeConstantOverride("v_separation", 4);
         _shelf.AddChild(_catBar);
         foreach (var (id, label, icon) in Cards.Categories)
         {
@@ -636,12 +647,24 @@ public partial class BuildHud : CanvasLayer
             }
             else if (isRoof && roof != null)
             {
-                var chim = new WovenLabel("Chimney", Kit.Undyed, 18, 660) { High = 40, Pad = 12, On = roof.Chimney == true, Tip = "Toggle chimney (C)" };
-                chim.Pressed += _mode.ToggleChimney;
-                _trayControls.AddChild(chim);
-                var dorm = new WovenLabel("Dormer", Kit.Undyed, 18, 660) { High = 40, Pad = 12, On = roof.Dormer == true, Tip = "Toggle dormer (Alt+D)" };
-                dorm.Pressed += _mode.ToggleDormer;
-                _trayControls.AddChild(dorm);
+                if (_mode.RoofActionQuote("hip") is { } hipQ)
+                {
+                    var hip = new WovenLabel(hipQ.Label, Kit.Undyed, 18, 660) { High = 40, Pad = 12, On = roof.Form == "hip", Tip = "Toggle gable / hip roof (H)" };
+                    hip.Pressed += _mode.ToggleRoofForm;
+                    _trayControls.AddChild(hip);
+                }
+                if (_mode.RoofActionQuote("chimney") is { } chimQ)
+                {
+                    var chim = new WovenLabel(chimQ.Label, Kit.Undyed, 18, 660) { High = 40, Pad = 12, On = roof.Chimney == true, Tip = "Toggle chimney (C)" };
+                    chim.Pressed += _mode.ToggleChimney;
+                    _trayControls.AddChild(chim);
+                }
+                if (_mode.RoofActionQuote("dormer") is { } dormQ)
+                {
+                    var dorm = new WovenLabel(dormQ.Label, Kit.Undyed, 18, 660) { High = 40, Pad = 12, On = roof.Dormer == true, Tip = "Toggle dormer (Alt+D)" };
+                    dorm.Pressed += _mode.ToggleDormer;
+                    _trayControls.AddChild(dorm);
+                }
             }
 
             if (isPieceTool || isStair || sel != null)
@@ -681,7 +704,7 @@ public partial class BuildHud : CanvasLayer
         _tray.Size = new Vector2(Mathf.Min(maxW, _tray.GetCombinedMinimumSize().X), 0);
         var sz = _tray.GetCombinedMinimumSize();
         _tray.Size = new Vector2(Mathf.Min(maxW, sz.X), sz.Y);
-        _tray.Position = new Vector2(_frame.Size.X - 34 - _tray.Size.X, _frame.Size.Y - ShelfHeight - 12 - _tray.Size.Y).Round();
+        _tray.Position = new Vector2(_frame.Size.X - 34 - _tray.Size.X, _frame.Size.Y - _curShelfH - 12 - _tray.Size.Y).Round();
     }
 
     // ---- Passive floating slip beside the piece (information only; clicking the world places) ---
@@ -715,7 +738,7 @@ public partial class BuildHud : CanvasLayer
         capCol.AddChild(head);
 
         _slipMoneyRow = Kit.Row(18);
-        _slipCost = MoneyPair(_slipMoneyRow, "Costs");
+        (_slipCostLabel, _slipCost) = MoneyPairWithLabel(_slipMoneyRow, "Costs");
         _slipHave = MoneyPair(_slipMoneyRow, "You have");
         _slipLeft = MoneyPair(_slipMoneyRow, "Left after");
         capCol.AddChild(_slipMoneyRow);
@@ -753,15 +776,18 @@ public partial class BuildHud : CanvasLayer
         _frame.AddChild(_dimTag);
     }
 
-    static Label MoneyPair(HBoxContainer parent, string label)
+    static (Label Caption, Label Value) MoneyPairWithLabel(HBoxContainer parent, string label)
     {
         var pair = Kit.Row(6);
-        pair.AddChild(Kit.Words(label, 18, 540, new Color(Kit.Cream, 0.8f)));
+        var cap = Kit.Words(label, 18, 540, new Color(Kit.Cream, 0.8f));
+        pair.AddChild(cap);
         var num = Kit.Words("0", 20, 760, Kit.Cream, figures: true);
         pair.AddChild(num);
         parent.AddChild(pair);
-        return num;
+        return (cap, num);
     }
+
+    static Label MoneyPair(HBoxContainer parent, string label) => MoneyPairWithLabel(parent, label).Value;
 
     public void PaintSlip()
     {
@@ -790,10 +816,13 @@ public partial class BuildHud : CanvasLayer
             _slipStatusText.AddThemeColorOverride("font_color", statusCol);
             _slipStatusIcon.Visible = _slipStatusText.Visible = slip.IsPlacing;
 
-            _slipMoneyRow.Visible = slip.IsPlacing && slip.Cost > 0;
+            _slipMoneyRow.Visible = slip.IsPlacing && Math.Abs(slip.Cost) > 0.01;
             if (_slipMoneyRow.Visible)
             {
-                _slipCost.Text = $"{slip.Cost:0}";
+                var refund = slip.Cost < -0.01;
+                _slipCostLabel.Text = refund ? "Refunds" : "Costs";
+                _slipCost.Text = refund ? $"+{-slip.Cost:0}" : $"{slip.Cost:0}";
+                _slipCost.AddThemeColorOverride("font_color", refund ? Kit.Fits : Kit.Cream);
                 _slipHave.Text = $"{slip.Have:0}";
                 _slipLeft.Text = slip.Left < 0 ? $"−{-slip.Left:0}" : $"{slip.Left:0}";
                 _slipLeft.AddThemeColorOverride("font_color", slip.Left < 0 ? Kit.WontFit : Kit.Cream);
@@ -829,12 +858,12 @@ public partial class BuildHud : CanvasLayer
 
         _slipBox.Size = new Vector2(SlipWidth, _slipBox.GetCombinedMinimumSize().Y);
         var frame = _frame.Size;
-        var shelfTop = frame.Y - ShelfHeight - 14;
+        var shelfTop = frame.Y - _curShelfH - 14;
         var topClear = 94f;
         var screen = _mode.Camera.UnprojectPosition(slip.WorldPos) / _scale;
         var anchor = new Rect2(screen - new Vector2(96, 62), new Vector2(192, 124));
         var box = new Rect2(34, topClear, frame.X - 68, Math.Max(120, shelfTop - topClear));
-        var keeps = new List<Rect2>(4) { anchor };
+        var keeps = new List<Rect2>(6) { anchor };
         if (_checklist != null && _checklist.Visible) keeps.Add(_checklist.GetRect().Grow(8));
         if (_starter != null && _starter.Visible) keeps.Add(_starter.GetRect().Grow(8));
         if (_tray != null && _tray.Visible) keeps.Add(_tray.GetRect().Grow(8));
@@ -849,9 +878,12 @@ public partial class BuildHud : CanvasLayer
             _dimLabel.Text = slip.Dimension;
             _dimTag.AddThemeStyleboxOverride("panel", slip.Fits ? _dimStyleOk : _dimStyleBad);
             _dimTag.Size = _dimTag.GetCombinedMinimumSize();
-            var dimX = Math.Clamp(screen.X - _dimTag.Size.X / 2, 34, Math.Max(34, frame.X - 34 - _dimTag.Size.X));
-            var dimY = Math.Clamp(screen.Y - 68, topClear, Math.Max(topClear, shelfTop - _dimTag.Size.Y));
-            _dimTag.Position = new Vector2(dimX, dimY).Round();
+            var dimKeeps = new List<Rect2>(5) { _slipBox.GetRect().Grow(8) };
+            if (_checklist != null && _checklist.Visible) dimKeeps.Add(_checklist.GetRect().Grow(6));
+            if (_starter != null && _starter.Visible) dimKeeps.Add(_starter.GetRect().Grow(6));
+            if (_tray != null && _tray.Visible) dimKeeps.Add(_tray.GetRect().Grow(6));
+            var dimWanted = new Rect2(screen.X - _dimTag.Size.X / 2, screen.Y - 68, _dimTag.Size.X, _dimTag.Size.Y);
+            _dimTag.Position = CardPlace.Nearest(dimWanted, dimKeeps, box).Round();
         }
         else _dimTag.Visible = false;
     }
@@ -894,7 +926,7 @@ public partial class BuildHud : CanvasLayer
         var at = mouse / _scale + new Vector2(18, 16);
         var size = _floatTip.Size;
         at.X = Mathf.Clamp(at.X, 16, _frame.Size.X - size.X - 16);
-        at.Y = Mathf.Clamp(at.Y, 92, _frame.Size.Y - ShelfHeight - size.Y - 12);
+        at.Y = Mathf.Clamp(at.Y, 92, _frame.Size.Y - _curShelfH - size.Y - 12);
         _floatTip.Position = at.Round();
     }
 
@@ -997,6 +1029,18 @@ public partial class BuildHud : CanvasLayer
             var sy = _checklist != null && _checklist.Visible ? _checklist.Position.Y + _checklist.Size.Y + 8 : 78;
             _starter.Position = new Vector2(_frame.Size.X - 34 - _starter.Size.X, sy).Round();
         }
+        // Keep toasts strictly clear of the top-right checklist & starter controls at every resolution/text size.
+        if (_toasts != null)
+        {
+            float rightLimit = _frame.Size.X - 34;
+            if (_checklist != null && _checklist.Visible) rightLimit = Math.Min(rightLimit, _checklist.Position.X - 16);
+            if (_starter != null && _starter.Visible) rightLimit = Math.Min(rightLimit, _starter.Position.X - 16);
+            var availW = Math.Max(220f, rightLimit - 34f);
+            var toastW = Mathf.Min(560f, availW);
+            var tx = Mathf.Clamp((_frame.Size.X - toastW) / 2f, 34f, Math.Max(34f, rightLimit - toastW));
+            _toasts.Size = new Vector2(toastW, 0);
+            _toasts.Position = new Vector2(tx, 86).Round();
+        }
     }
 
     void LayoutShelf()
@@ -1004,8 +1048,6 @@ public partial class BuildHud : CanvasLayer
         if (_shelf == null) return;
         var w = _frame.Size.X;
         var houseW = _narrow ? 546f : 578f;
-        _shelf.Position = new Vector2(0, _frame.Size.Y - ShelfHeight);
-        _shelf.Size = new Vector2(w, ShelfHeight);
         _shelf.DividerX = 34 + houseW + 10;
 
         _houseHeading.Position = new Vector2(34, 34);
@@ -1017,32 +1059,62 @@ public partial class BuildHud : CanvasLayer
         var rightX = _shelf.DividerX + 18;
         var rightW = w - rightX - 34;
 
-        // Category row + search + "I can pay"
+        // Reserve "I can pay" and Search on the right FIRST so no category tab can ever collide with them.
         _canPay.Size = _canPay.GetCombinedMinimumSize();
         var payX = rightX + rightW - _canPay.Size.X;
         _canPay.Position = new Vector2(payX, 34).Round();
 
-        if (_narrow && !_searchOpen)
+        var compactSearch = _narrow || Hearth.Menu.Prefs.Now.TextSize > 1.05;
+        float searchLeft;
+        if (compactSearch && !_searchOpen)
         {
             _search.Visible = false;
             _searchToggle.Visible = true;
             _searchToggle.Size = new Vector2(44, 44);
-            _searchToggle.Position = new Vector2(payX - 10 - 44, 35).Round();
+            searchLeft = payX - 10 - 44;
+            _searchToggle.Position = new Vector2(searchLeft, 35).Round();
+            _catBar.Visible = true;
+        }
+        else if (compactSearch && _searchOpen)
+        {
+            // Open Search displaces the category tabs cleanly with a toggle button to return.
+            _searchToggle.Visible = true;
+            _searchToggle.Size = new Vector2(44, 44);
+            var togX = payX - 10 - 44;
+            _searchToggle.Position = new Vector2(togX, 35).Round();
+            _search.Visible = true;
+            var sw = Math.Max(180f, togX - rightX - 10f);
+            _search.Size = new Vector2(sw, 44);
+            _search.Position = new Vector2(rightX, 35).Round();
+            searchLeft = rightX;
+            _catBar.Visible = false;
         }
         else
         {
             _searchToggle.Visible = false;
             _search.Visible = true;
-            var sw = _narrow ? 200f : 196f;
+            var sw = 196f;
+            searchLeft = payX - 12 - sw;
             _search.Size = new Vector2(sw, 44);
-            _search.Position = new Vector2(payX - 12 - sw, 35).Round();
+            _search.Position = new Vector2(searchLeft, 35).Round();
+            _catBar.Visible = true;
         }
 
+        // Constrain the wrapping HFlowContainer strictly to the open space left of Search.
+        var availCatW = Math.Max(140f, searchLeft - rightX - 10f);
         _catBar.Position = new Vector2(rightX, 32).Round();
-        _catBar.Size = _catBar.GetCombinedMinimumSize();
+        _catBar.CustomMinimumSize = new Vector2(availCatW, 0);
+        _catBar.Size = new Vector2(availCatW, 0);
+        var catH = _catBar.Visible ? Math.Max(54f, _catBar.GetCombinedMinimumSize().Y) : 54f;
+        _catBar.Size = new Vector2(availCatW, catH);
+
+        // Expand shelf vertically only when large text wraps the category bar onto a second row.
+        var stripY = Math.Max(98f, 32f + catH + 10f);
+        _curShelfH = Math.Max(ShelfHeight, stripY + TileHeight + 12f);
+        _shelf.Position = new Vector2(0, _frame.Size.Y - _curShelfH);
+        _shelf.Size = new Vector2(w, _curShelfH);
 
         // Tiles row
-        var stripY = 98f;
         _tileBar.Position = new Vector2(rightX, stripY).Round();
         _tileBar.Size = new Vector2(rightW, TileHeight);
 
@@ -1118,10 +1190,15 @@ public partial class BuildHud : CanvasLayer
 
         public HousePartTile(HousePart part, Action pressed)
         {
+            ClipContents = true;
             Tip = $"{part.Label} ({part.PriceText})";
             icon = Kit.Icon(part.Icon, 30, Kit.Ink);
             nameLabel = Kit.Words(part.Label, 18, 700, Kit.Ink);
+            nameLabel.ClipText = true;
+            nameLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
             priceLabel = Kit.Words(part.PriceText, 18, 540, Kit.Soft);
+            priceLabel.ClipText = true;
+            priceLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
             Face.AddChild(icon);
             Face.AddChild(nameLabel);
             Face.AddChild(priceLabel);

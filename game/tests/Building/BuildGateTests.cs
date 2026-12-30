@@ -60,20 +60,20 @@ public class BuildGateTests
         Assert.Equal("Walls 16 + roof 6", roomQuote.Breakdown);
 
         // 2. Standalone wall
-        var wall = new WallSegment { Id = "w-ext", A = new Vec2(2, 0), B = new Vec2(6, 0), Thickness = 0.22, Height = 2.4, Story = 0 };
+        var wall = new WallSegment { Id = "w-ext", A = new Vec2(2, 0), B = new Vec2(8, 0), Thickness = 0.22, Height = 2.4, Story = 0 };
         wall.Paid = Cost.WallPrice(wall);
         AssertQuoteMatchesCharge(session, money, purse, Validate.TryAddWall(session.Model, wall), out _);
 
-        // 3. Closing walls into a second room with automatic roof
-        var w2 = new WallSegment { Id = "w-ext-2", A = new Vec2(6, 0), B = new Vec2(6, 4), Thickness = 0.22, Height = 2.4, Story = 0 };
+        // 3. Closing walls into a second room with automatic roof (6x5 m so bed + stair + landings fit cleanly)
+        var w2 = new WallSegment { Id = "w-ext-2", A = new Vec2(8, 0), B = new Vec2(8, 5), Thickness = 0.22, Height = 2.4, Story = 0 };
         w2.Paid = Cost.WallPrice(w2);
         AssertQuoteMatchesCharge(session, money, purse, Validate.TryAddWall(session.Model, w2), out _);
 
-        var w3 = new WallSegment { Id = "w-ext-3", A = new Vec2(6, 4), B = new Vec2(2, 4), Thickness = 0.22, Height = 2.4, Story = 0 };
+        var w3 = new WallSegment { Id = "w-ext-3", A = new Vec2(8, 5), B = new Vec2(2, 5), Thickness = 0.22, Height = 2.4, Story = 0 };
         w3.Paid = Cost.WallPrice(w3);
         AssertQuoteMatchesCharge(session, money, purse, Validate.TryAddWall(session.Model, w3), out _);
 
-        var w4 = new WallSegment { Id = "w-ext-4", A = new Vec2(2, 4), B = new Vec2(2, 2), Thickness = 0.22, Height = 2.4, Story = 0 };
+        var w4 = new WallSegment { Id = "w-ext-4", A = new Vec2(2, 5), B = new Vec2(2, 2), Thickness = 0.22, Height = 2.4, Story = 0 };
         w4.Paid = Cost.WallPrice(w4);
         var closeAdded = Validate.TryAddWall(session.Model, w4);
         Assert.True(closeAdded.Ok);
@@ -93,31 +93,54 @@ public class BuildGateTests
         var bed = new FurniturePiece
         {
             Id = "bed-1", Kind = "bed", Catalog = "bedroom/plain",
-            Position = new Vec2(4.2, 2.2), Rotation = 0, Footprint = new Footprint(1.2, 2.0),
+            Position = new Vec2(7.0, 3.6), Rotation = 0, Footprint = new Footprint(1.2, 2.0),
             Story = 0, Paid = 12,
         };
         AssertQuoteMatchesCharge(session, money, purse, Validate.TryAddFurniture(session.Model, bed), out _);
 
         // 7. Floor slab (story 1)
-        var slab = new FloorSpan { Id = "fl-1", A = new Vec2(2, 0), B = new Vec2(6, 4), Story = 1, Finish = "oak" };
+        var slab = new FloorSpan { Id = "fl-1", A = new Vec2(2, 0), B = new Vec2(8, 5), Story = 1, Finish = "oak" };
         slab.Paid = Cost.FloorPrice(slab);
         AssertQuoteMatchesCharge(session, money, purse, Validate.TryAddFloor(session.Model, slab), out _);
 
-        // 8. Stair
+        // 8. Stair (unconditionally asserted)
         var stair = new StairRun
         {
-            Id = "st-1", Position = new Vec2(3.0, 2.0), Rotation = 0,
+            Id = "st-1", Position = new Vec2(4.5, 1.5), Rotation = 0,
             Width = 1, Run = 3.2, Rise = 2.68, Steps = 14, Form = "straight", Direction = "up", Story = 0,
             Paid = Cost.StairPrice(),
         };
         var stairRes = Validate.TryAddStair(session.Model, stair);
-        if (stairRes.Ok) AssertQuoteMatchesCharge(session, money, purse, stairRes, out _);
+        Assert.True(stairRes.Ok, string.Join("; ", (stairRes.Issues ?? new()).Select((i) => i.Message)));
+        AssertQuoteMatchesCharge(session, money, purse, stairRes, out _);
 
-        // 9. Foundation
+        // 9. Foundation (+10 then remove -> -10 refund)
         var fnd = Revise.TrySetFoundation(session.Model, 0.4);
         Assert.True(fnd.Ok);
         fnd.Value.Foundation!.Paid = Cost.MARKS.foundation;
-        AssertQuoteMatchesCharge(session, money, purse, fnd, out _);
+        var fndCharge = AssertQuoteMatchesCharge(session, money, purse, fnd, out _);
+        Assert.Equal(Cost.MARKS.foundation, fndCharge);
+        var fndOff = Revise.TrySetFoundation(session.Model, null);
+        Assert.True(fndOff.Ok);
+        var fndRefund = AssertQuoteMatchesCharge(session, money, purse, fndOff, out _);
+        Assert.Equal(-Cost.MARKS.foundation, fndRefund);
+
+        // 9b. Roof form (hip +delta, gable -delta), chimney, dormer
+        var roof = session.Model.Roofs.First();
+        var hip = Validate.TrySetStoryRoofForm(session.Model, 0, "hip");
+        Assert.True(hip.Ok);
+        var hipCharge = AssertQuoteMatchesCharge(session, money, purse, hip, out _);
+        Assert.True(hipCharge > 0);
+        var backGable = Validate.TrySetStoryRoofForm(session.Model, 0, "gable");
+        Assert.True(backGable.Ok);
+        var gableRefund = AssertQuoteMatchesCharge(session, money, purse, backGable, out _);
+        Assert.Equal(-hipCharge, gableRefund);
+        var chimOn = Revise.TrySetChimney(session.Model, roof.Id, true);
+        Assert.True(chimOn.Ok);
+        Assert.True(AssertQuoteMatchesCharge(session, money, purse, chimOn, out _) > 0);
+        var dormOn = Revise.TrySetDormer(session.Model, roof.Id, true);
+        Assert.True(dormOn.Ok);
+        Assert.True(AssertQuoteMatchesCharge(session, money, purse, dormOn, out _) > 0);
 
         // 10. Yard path, rail, picket fence, wood fence, hedge, plant
         bool NeverLane(Vec2 _) => false;
@@ -135,11 +158,20 @@ public class BuildGateTests
         AssertQuoteMatchesCharge(session, money, purse, Revise.TryAddTerrain(session.Model, new TerrainPatch { Id = "t-1", Kind = "rise", X = 8, Z = 8, Radius = 3.2, Height = 1.1, Paid = Cost.MARKS.terrain }), out _);
         AssertQuoteMatchesCharge(session, money, purse, Revise.TryClaimAddress(session.Model, new AddressClaim { Id = "a-1", Name = "New", X = 12, Z = 12, Paid = Cost.MARKS.address }, (_) => null), out _);
 
-        // 12. Copy room
-        var targetRoom = Edit.RoomAt(session.Model, new Vec2(1, 1), 0);
+        // 12. Copy room (unconditionally asserted on the rightmost room so the shifted copy lands in open ground)
+        var targetRoom = Edit.RoomAt(session.Model, new Vec2(5, 2.5), 0);
         Assert.NotNull(targetRoom);
         var copied = Revise.TryCopyRoom(session.Model, targetRoom!.Id);
-        if (copied.Ok) AssertQuoteMatchesCharge(session, money, purse, copied, out _);
+        Assert.True(copied.Ok, string.Join("; ", (copied.Issues ?? new()).Select((i) => i.Message)));
+        Assert.True(AssertQuoteMatchesCharge(session, money, purse, copied, out _) > 0);
+
+        // 12b. NewGames carries non-empty wool for every starting resident (for legible fallback hoops)
+        var lane = Worlds.CreateLane(7);
+        var startHomes = Hearth.Core.Menu.NewGames.Homes(lane);
+        Assert.NotEmpty(startHomes);
+        foreach (var h in startHomes)
+            foreach (var p in h.People)
+                Assert.False(string.IsNullOrWhiteSpace(p.Wool), $"StartPerson {p.Id} missing Wool");
 
         // 13. Erase/refund matches negative quote
         var rem = Validate.TryRemoveFurniture(session.Model, "bed-1");

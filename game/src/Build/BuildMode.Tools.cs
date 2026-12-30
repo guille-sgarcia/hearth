@@ -16,9 +16,11 @@ public partial class BuildMode
     {
         public static Proposal Quoted(HouseholdModel before, BuildingResult<HouseholdModel> result, double fallbackPrice, string label, string done, string? newPieceId = null)
         {
+            if (result.Ok && BuildLife.OutsideLot(result.Value, before))
+                return new Proposal(Model.Fail("lot", "Stay within your own lot"), fallbackPrice, label, done, newPieceId);
             if (!result.Ok) return new Proposal(result, fallbackPrice, label, done, newPieceId);
             var q = BuildQuote.Of(before, result.Value);
-            return new Proposal(result, Math.Max(0, q.Total), label, done, newPieceId, q.Breakdown);
+            return new Proposal(result, q.Total, label, done, newPieceId, q.Breakdown);
         }
     }
 
@@ -257,8 +259,69 @@ public partial class BuildMode
             {
                 var door = card.Tool == "door";
                 if (Edit.HitWall(model, ray, _level) is not { } hit) return null;
+                var kind = door ? "door" : "window";
+                var existing = Edit.OpeningAt(model, hit.WallId, hit.Along);
+                if (existing != null && existing.Kind == kind)
+                {
+                    var design = Joinery.Card(card.Id);
+                    var next = Model.CloneModel(model);
+                    next.Openings.RemoveAll((o) => o.Id == existing.Id);
+                    var changed = design.Make(existing.Id, existing.WallId, existing.Along + existing.Width / 2);
+                    changed.Paid = existing.Paid;
+                    changed.Transferred = existing.Transferred;
+                    return Proposal.Quoted(model, Validate.TryAddOpening(next, changed), 0, $"Replace {kind} with {card.Label}", "Opening changed", existing.Id);
+                }
                 var opening = Joinery.Card(card.Id).Make(NextId(card.Tool, peek), hit.WallId, hit.Along);
                 return Proposal.Quoted(model, Validate.TryAddOpening(model, opening), Cost.OpeningPrice(opening.Kind), card.Label, door ? "Door placed" : "Window placed", opening.Id);
+            }
+            case "roof" when card.Form != null || card.Color != null || card.Covering != null:
+            {
+                if (!model.Roofs.Any((roof) => Stories.StoryOf(roof.Story) == _level))
+                    return new Proposal(Model.Fail("roof", "This story has no roof"), 0, card.Label, "");
+                if (card.Form != null)
+                    return Proposal.Quoted(model, Validate.TrySetStoryRoofForm(model, _level, card.Form), 0, $"Roof: {card.Form}", $"Roof is {card.Form}");
+                if (card.Color != null)
+                    return Proposal.Quoted(model, Validate.TrySetStoryRoofColor(model, _level, card.Color), 0, card.Label, $"Roof is {card.Label.ToLowerInvariant()}");
+                return Proposal.Quoted(model, Validate.TrySetStoryRoofCovering(model, _level, card.Covering!), 0, card.Label, $"Roof is {card.Covering}");
+            }
+            case "roof" when _draft == null && Edit.RoofAt(model, point, _level) is { } onStory:
+            {
+                var forms = new[] { "gable", "shed", "hip" };
+                var form = forms[(Array.IndexOf(forms, onStory.Form ?? "gable") + 1) % forms.Length];
+                return Proposal.Quoted(model, Validate.TrySetRoofForm(model, onStory.Id, form), 0, $"Change roof to {form}", $"Roof is a {form}");
+            }
+            case "copy":
+            {
+                if (Edit.RoomAt(model, point, _level) is not { } room) return null;
+                return Proposal.Quoted(model, Revise.TryCopyRoom(model, room.Id), 0, "Copy room", "Room copied");
+            }
+            case "foundation":
+            {
+                double? height = model.Foundation is { IsCleared: false, Height: > 0 } ? null : 0.4;
+                var result = Revise.TrySetFoundation(model, height);
+                if (result.Ok && result.Value.Foundation is { IsCleared: false } pad && model.Foundation is not { IsCleared: false })
+                    pad.Paid = Cost.MARKS.foundation;
+                return Proposal.Quoted(model, result, height != null ? Cost.MARKS.foundation : 0, height != null ? "Lift foundation" : "Remove foundation", height != null ? "House lifted" : "Foundation removed");
+            }
+            case "plant":
+            {
+                var result = Revise.TrySetPlant(model, model.Yard?.Plant == "lawn" ? "herb" : "lawn");
+                if (result.Ok && result.Value.Yard != null && model.Yard?.Plant == null)
+                    result.Value.Yard.PlantPaid = Cost.MARKS.plant;
+                return Proposal.Quoted(model, result, model.Yard?.Plant == null ? Cost.MARKS.plant : 0, "Plant yard", "Yard planted");
+            }
+            case "terrain":
+            {
+                var city = BuildLife.ToCity(model, point);
+                var height = _ground == "dip" ? -0.7 : _ground == "terrace" ? 0.28 : 1.1;
+                var result = Revise.TryAddTerrain(model, new TerrainPatch { Id = NextId("ground", peek), Kind = _ground, X = city.X, Z = city.Z, Radius = 3.2, Height = height, Paid = Cost.MARKS.terrain });
+                return Proposal.Quoted(model, result, Cost.MARKS.terrain, $"Ground {_ground}", $"Ground {_ground}");
+            }
+            case "address":
+            {
+                var city = BuildLife.ToCity(model, point);
+                var result = Revise.TryClaimAddress(model, new AddressClaim { Id = NextId("address", peek), Name = "New address", X = city.X, Z = city.Z, Paid = Cost.MARKS.address }, BuildLife.AddressRefusal);
+                return Proposal.Quoted(model, result, Cost.MARKS.address, "Claim address", "Address claimed");
             }
         }
         if (_draft is not { } start || !Drawing(card)) return null;
@@ -338,57 +401,8 @@ public partial class BuildMode
             Commit(Validate.TrySetWallRunHeight(model, onStory.WallId, _runHeight), $"Wall is {_runHeight} m");
             return;
         }
-        if (card.Tool is "door" or "window" && wallHit != null)
-        {
-            var existing = Edit.OpeningAt(model, wallHit.WallId, wallHit.Along);
-            var kind = card.Tool == "door" ? "door" : "window";
-            if (existing != null && existing.Kind == kind)
-            {
-                var design = Joinery.Card(card.Id);
-                var next = Model.CloneModel(model);
-                next.Openings.RemoveAll(o => o.Id == existing.Id);
-                var changed = design.Make(existing.Id, existing.WallId, existing.Along + existing.Width / 2);
-                changed.Paid = existing.Paid;
-                changed.Transferred = existing.Transferred;
-                Commit(Validate.TryAddOpening(next, changed), "Opening changed");
-                return;
-            }
-        }
-        if (card.Tool == "roof")
-        {
-            var onStory = Edit.RoofAt(model, point, _level);
-            if (card.Form != null || card.Color != null || card.Covering != null)
-            {
-                if (!model.Roofs.Any((roof) => Stories.StoryOf(roof.Story) == _level))
-                {
-                    Toast("This story has no roof");
-                    return;
-                }
-                if (card.Form != null)
-                {
-                    var formed = Validate.TrySetStoryRoofForm(model, _level, card.Form);
-                    Commit(formed, $"Roof is {card.Form}");
-                    return;
-                }
-                if (card.Color != null)
-                {
-                    Commit(Validate.TrySetStoryRoofColor(model, _level, card.Color), $"Roof is {card.Label.ToLowerInvariant()}");
-                    return;
-                }
-                Commit(Validate.TrySetStoryRoofCovering(model, _level, card.Covering!), $"Roof is {card.Covering}");
-                return;
-            }
-            if (onStory != null && _draft == null)
-            {
-                var forms = new[] { "gable", "shed", "hip" };
-                var form = forms[(Array.IndexOf(forms, onStory.Form ?? "gable") + 1) % forms.Length];
-                var formed = Validate.TrySetRoofForm(model, onStory.Id, form);
-                if (!formed.Ok) return;
-                Commit(formed, $"Roof is a {form}");
-                return;
-            }
-        }
-        if (Drawing(card) && _draft == null)
+        // Start a two-point drag unless hovering an existing roof with the plain roof tool (which cycles form via Propose).
+        if (Drawing(card) && _draft == null && !(card.Tool == "roof" && Edit.RoofAt(model, point, _level) != null))
         {
             _draft = point;
             return;
@@ -396,19 +410,30 @@ public partial class BuildMode
         if (Propose(card, point, ray, peek: false) is { } proposal)
         {
             var wasDraw = _draft != null;
-            _draft = null;
             if (!proposal.Result.Ok)
             {
+                _draft = null;
                 Toast(Cards.PlainReasons(proposal.Result.Issues, model, proposal.NewPieceId));
                 if (wasDraw) { ClearGhost(); _hud.PaintSlip(); }
                 return;
             }
+            // A1 safety gate: never charge more than the price last shown to the player.
+            // If a fast drag or unpreviewed edit costs more than shown, display the exact price and wait for confirmation.
+            if (proposal.Price > 0.01 && (double.IsNaN(_lastShownCost) || proposal.Price > _lastShownCost + 0.01))
+            {
+                ShowProposalSlip(card, proposal, point);
+                Toast($"Price updated to {proposal.Price:0.#} marks — click again to confirm");
+                return;
+            }
+            _draft = null;
             if (Commit(proposal.Result, proposal.Done))
             {
                 if (card.Kind != null && proposal.NewPieceId != null) Settle(proposal.NewPieceId, 0.35f);
                 // Suppress an immediate blocked ghost over the piece/run just placed until the pointer moves away.
                 _suppressAt = point;
                 _suppressScreen = _mouse;
+                _lastShownCost = double.NaN;
+                _lastShownKey = "";
                 ClearGhost();
                 _hud.PaintSlip();
             }
@@ -449,40 +474,6 @@ public partial class BuildMode
                 var cloths = PieceSwatches(piece).Select((s) => s.Id).Prepend(Swatches.ORIGINAL).ToArray();
                 var finish = cloths[(Array.IndexOf(cloths, piece.Finish ?? Swatches.ORIGINAL) + 1) % cloths.Length];
                 Commit(Revise.TrySetPieceFinish(model, piece.Id, finish), Swatches.Of(finish) is { } worn ? $"Piece is {worn.Label.ToLowerInvariant()}" : "Piece is as it came");
-                return;
-            }
-            case "foundation":
-            {
-                double? height = model.Foundation is { IsCleared: false, Height: > 0 } ? null : 0.4;
-                var result = Revise.TrySetFoundation(model, height);
-                if (result.Ok && result.Value.Foundation is { IsCleared: false } pad && model.Foundation is not { IsCleared: false }) pad.Paid = Cost.MARKS.foundation;
-                Commit(result, height != null ? "House lifted" : "Foundation removed");
-                return;
-            }
-            case "plant":
-            {
-                var result = Revise.TrySetPlant(model, model.Yard?.Plant == "lawn" ? "herb" : "lawn");
-                if (result.Ok && result.Value.Yard != null && model.Yard?.Plant == null) result.Value.Yard.PlantPaid = Cost.MARKS.plant;
-                Commit(result, "Yard planted");
-                return;
-            }
-            case "terrain":
-            {
-                var city = BuildLife.ToCity(model, point);
-                var height = _ground == "dip" ? -0.7 : _ground == "terrace" ? 0.28 : 1.1;
-                Commit(Revise.TryAddTerrain(model, new TerrainPatch { Id = NextId("ground"), Kind = _ground, X = city.X, Z = city.Z, Radius = 3.2, Height = height, Paid = Cost.MARKS.terrain }), $"Ground {_ground}");
-                return;
-            }
-            case "address":
-            {
-                var city = BuildLife.ToCity(model, point);
-                Commit(Revise.TryClaimAddress(model, new AddressClaim { Id = NextId("address"), Name = "New address", X = city.X, Z = city.Z, Paid = Cost.MARKS.address }, BuildLife.AddressRefusal), "Address claimed");
-                return;
-            }
-            case "copy":
-            {
-                if (Edit.RoomAt(model, point, _level) is not { } room) return;
-                Commit(Revise.TryCopyRoom(model, room.Id), "Room copied");
                 return;
             }
             case "erase":
@@ -569,6 +560,8 @@ public partial class BuildMode
             var origin = Model.CloneModel(model);
             _selected = ("furniture", furn.Id);
             _drag = new Drag { Origin = origin, PieceId = furn.Id, Apply = (at) => Revise.TryMoveFurniture(origin, furn.Id, at, furn.Rotation) };
+            ApplyCut(force: true);
+            EnsurePointClearOfTray(furn.Position);
             return true;
         }
         if (Edit.StairAt(model, point, _level) is { } stair)
@@ -576,6 +569,7 @@ public partial class BuildMode
             var origin = Model.CloneModel(model);
             _selected = ("stair", stair.Id);
             _drag = new Drag { Origin = origin, Apply = (at) => Revise.TryMoveStair(origin, stair.Id, at, stair.Rotation) };
+            ApplyCut(force: true);
             return true;
         }
         // A piece the house came with (the bed, the desk, the bath) is not a household piece: say so,
@@ -623,7 +617,19 @@ public partial class BuildMode
         _drag.Refusal = null;
         _hud.Tip(null, true);
         _session.Replace(moved.Value);
+        ApplyCut(force: true);
         return true;
+    }
+
+    void EnsurePointClearOfTray(Vec2 localPos)
+    {
+        if (Camera == null || !Camera.IsInsideTree()) return;
+        var screen = ScreenOf(localPos);
+        if (!_hud.CoveredByTrayOrShelf(screen)) return;
+        // Shift camera focus slightly toward the camera along the ground plane so the piece rises above the tray/shelf.
+        var yaw = Camera.Yaw;
+        var back = new Vector3(Mathf.Sin(yaw), 0, Mathf.Cos(yaw));
+        Camera.Focus += back * Mathf.Clamp(Camera.Distance * 0.22f, 1.4f, 3.6f);
     }
 
     void ReleaseDrag()
@@ -824,6 +830,33 @@ void fragment() { ALBEDO = vec3(1.0, 0.55, 0.08); }
             },
         },
     };
+
+    MeshInstance3D? _cursorRing;
+
+    void UpdateCursorRing()
+    {
+        var show = _usingCursor && Region == BuildRegion.World && _cursor != null && _hand != "place";
+        if (!show)
+        {
+            if (_cursorRing != null && GodotObject.IsInstanceValid(_cursorRing)) _cursorRing.Visible = false;
+            return;
+        }
+        if (_cursorRing == null || !GodotObject.IsInstanceValid(_cursorRing))
+        {
+            _cursorRing = new MeshInstance3D
+            {
+                Name = "WorldCursor",
+                Mesh = new TorusMesh { InnerRadius = 0.22f, OuterRadius = 0.28f, Rings = 24, RingSegments = 8 },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = Color.FromHtml("#f7cf6b"), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            _ghostRoot.AddChild(_cursorRing);
+        }
+        var c = _cursor!.Value;
+        var y = (float)Stories.FinishedFloorY(_level, Stories.GroundWallTop(_session.Model)) + 0.04f;
+        _cursorRing.Position = new Vector3((float)c.X, y, (float)c.Z);
+        _cursorRing.Visible = true;
+    }
 
     void ClearMark()
     {

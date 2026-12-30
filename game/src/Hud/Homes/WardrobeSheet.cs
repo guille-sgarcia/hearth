@@ -17,6 +17,7 @@ public sealed class WardrobeSheet
     readonly GameHud hud;
     public LinenSheet Root { get; }
     readonly HFlowContainer tabs;
+    readonly ScrollContainer stageScroll;
     readonly VBoxContainer stage;
     string? pickedId;
     string key = "";
@@ -45,7 +46,9 @@ public sealed class WardrobeSheet
         column.AddChild(tabs);
 
         stage = Kit.Column(12);
-        column.AddChild(stage);
+        stageScroll = Fields.Scroll(stage, 160);
+        stageScroll.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        column.AddChild(stageScroll);
     }
 
     public bool Open => Kit.Shown(Root);
@@ -170,8 +173,14 @@ public sealed class WardrobeSheet
     public void Place(Vector2 frame, float bottom)
     {
         var width = Mathf.Min(Width, frame.X - 68);
+        var maxH = Mathf.Max(220, bottom - 24);
+        stageScroll.CustomMinimumSize = Vector2.Zero;
         Root.Size = new Vector2(width, 0);
-        Root.Size = new Vector2(width, Mathf.Min(bottom - 24, Root.GetCombinedMinimumSize().Y));
-        Root.Position = new Vector2(frame.X - 34 - Root.Size.X, bottom - Root.Size.Y).Round();
+        var chromeH = Root.GetCombinedMinimumSize().Y;
+        var contentH = stage.GetCombinedMinimumSize().Y + 8;
+        var scrollH = Mathf.Clamp(contentH, 100, Mathf.Max(100, maxH - chromeH));
+        stageScroll.CustomMinimumSize = new Vector2(width - 52, scrollH);
+        Root.Size = new Vector2(width, Mathf.Min(maxH, Root.GetCombinedMinimumSize().Y));
+        Root.Position = new Vector2(frame.X - 34 - Root.Size.X, Mathf.Max(24, bottom - Root.Size.Y)).Round();
     }
 }

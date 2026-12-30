@@ -374,13 +374,23 @@ public partial class BuildMode
                     break;
             }
         }
+        else if (card.Tool is "copy" or "foundation" or "plant" or "terrain" or "address" or "roof")
+        {
+            HideFootprintGuide();
+            if (_ghost != null && GodotObject.IsInstanceValid(_ghost)) _ghost.Visible = false;
+            Check(_mouse);
+            return;
+        }
         else
         {
             ClearGhost();
             _hud.Tip(Hint(card), true);
             return;
         }
-        _checks.Push(_mouse);
+        // Two-point drags (room, wall, slab, roof, path, fence) recompute price immediately on every snapped cell
+        // so release never charges more than the price displayed.
+        if (_draft != null && Drawing(card)) Check(_mouse);
+        else _checks.Push(_mouse);
     }
 
     /// <summary>Swatches a shelf card can wear before it is placed.</summary>
@@ -428,11 +438,18 @@ public partial class BuildMode
         if (Propose(_tool, at, r, peek: true) is not { } proposal)
         {
             Slip = null;
+            _lastShownCost = double.NaN;
+            _lastShownKey = "";
             var perMetre = _tool.Tool == "wall" ? $" · {Cost.MARKS.wallPerMeter:0} marks a metre" : "";
             _hud.Tip(_draft == null && Drawing(_tool) ? $"{_tool.Label}: press and drag{perMetre}" : Hint(_tool), true);
             _hud.PaintSlip();
             return;
         }
+        ShowProposalSlip(_tool, proposal, at, cacheKey);
+    }
+
+    void ShowProposalSlip(Card tool, Proposal proposal, Vec2 at, string cacheKey = "")
+    {
         var fits = proposal.Result.Ok;
         var price = proposal.Price;
         var have = Money;
@@ -441,22 +458,24 @@ public partial class BuildMode
         string line;
         if (!fits) line = Cards.PlainReasons(proposal.Result.Issues, _session.Model, proposal.NewPieceId);
         else if (!canPay) line = $"You need {Math.Ceiling(price - have):0} more marks for this.";
-        else if (_tool.Kind != null) line = RoomGainLine(proposal.Result.Value, at, _level, _tool);
+        else if (tool.Kind != null) line = RoomGainLine(proposal.Result.Value, at, _level, tool);
         else line = proposal.Label;
 
         var wasOk = _ghostOk;
         _ghostOk = fits;
         if (_ghost != null && wasOk != _ghostOk) ApplyGhostLook();
-        if (_tool.Kind != null && _tool.Footprint is { } fp) UpdateFootprintGuide(point, fp.Width, fp.Depth, _yaw, fits);
-        else if (_tool.Tool == "stairs") UpdateFootprintGuide(point, 1.0, 3.2, _yaw, fits);
+        if (tool.Kind != null && tool.Footprint is { } fp) UpdateFootprintGuide(at, fp.Width, fp.Depth, _yaw, fits);
+        else if (tool.Tool == "stairs") UpdateFootprintGuide(at, 1.0, 3.2, _yaw, fits);
 
-        var worldPos = _ghost != null && GodotObject.IsInstanceValid(_ghost)
+        var worldPos = _ghost != null && GodotObject.IsInstanceValid(_ghost) && _ghost.Visible
             ? _ghost.GlobalPosition + new Vector3(0, 0.55f, 0)
             : Household.ToGlobal(new Vector3((float)at.X, Lift(_level) + 0.55f, (float)at.Z));
-        var dim = _tool.Footprint is { } f ? $"{Math.Max(f.Width, f.Depth):0.##} m" : "";
-        var swatches = CardSwatches(_tool);
+        var dim = tool.Footprint is { } f ? $"{Math.Max(f.Width, f.Depth):0.##} m" : "";
+        var swatches = CardSwatches(tool);
+        _lastShownCost = price;
+        _lastShownKey = cacheKey;
         Slip = new BuildSlip(
-            Title: _tool.Label,
+            Title: tool.Label,
             Fits: fits,
             CanPay: canPay,
             Cost: price,
@@ -469,9 +488,10 @@ public partial class BuildMode
             IsPlacing: true,
             Swatches: swatches,
             ActiveFinish: _previewFinish,
-            HasOriginal: _tool.Kind == "prop");
+            HasOriginal: tool.Kind == "prop");
 
-        _hud.SetTipSummary(fits && canPay ? $"{proposal.Label}{(price > 0 ? $" · {price:0.#} marks" : "")}" : line, ok);
+        var costTag = price > 0.01 ? $" · {price:0.#} marks" : price < -0.01 ? $" · refunds {-price:0.#}" : "";
+        _hud.SetTipSummary(fits && canPay ? $"{proposal.Label}{costTag}" : line, ok);
         _hud.PaintSlip();
     }
 

@@ -152,25 +152,78 @@ void fragment() {
 }
 ";
 
-    // ---- Sync --------------------------------------------------------------------------------
+    // ---- Sync (incremental by stable ID so changing one roof or piece never rebuilds 80 unchanged nodes) ----
 
-    /// <summary>Rebuild the household from the model. The node moves to the model's city anchor.</summary>
+    readonly Dictionary<string, (string Key, Node3D Node)> _wallNodes = new();
+    readonly Dictionary<string, (string Key, Node3D Node)> _openingNodes = new();
+    readonly Dictionary<string, (string Key, Node3D Node)> _furnitureNodes = new();
+    readonly Dictionary<string, (string Key, Node3D Node)> _stairNodes = new();
+    readonly Dictionary<string, (string Key, Node3D Node)> _roofNodes = new();
+    readonly List<Node> _floorNodes = new();
+    string _floorsKey = "";
+    Node? _loftDenNode;
+    bool _loftDenOn;
+    Node? _yardNode;
+    string _yardKey = "";
+
+    static void SyncSection<T>(
+        Node parent,
+        IEnumerable<T> items,
+        Dictionary<string, (string Key, Node3D Node)> cache,
+        Func<T, string> getId,
+        Func<T, string?> getKey,
+        Func<T, Node3D?> build,
+        Action<string, Node3D>? onKept = null)
+    {
+        var seen = new HashSet<string>();
+        foreach (var item in items)
+        {
+            var id = getId(item);
+            var key = getKey(item);
+            if (key == null) continue;
+            seen.Add(id);
+            if (cache.TryGetValue(id, out var existing) && existing.Key == key && GodotObject.IsInstanceValid(existing.Node))
+            {
+                onKept?.Invoke(id, existing.Node);
+                continue;
+            }
+            if (cache.TryGetValue(id, out var stale) && GodotObject.IsInstanceValid(stale.Node))
+            {
+                parent.RemoveChild(stale.Node);
+                stale.Node.QueueFree();
+            }
+            cache.Remove(id);
+            if (build(item) is { } created)
+            {
+                parent.AddChild(created);
+                cache[id] = (key, created);
+                onKept?.Invoke(id, created);
+            }
+        }
+        foreach (var id in cache.Keys.Where((k) => !seen.Contains(k)).ToList())
+        {
+            var old = cache[id].Node;
+            if (GodotObject.IsInstanceValid(old))
+            {
+                parent.RemoveChild(old);
+                old.QueueFree();
+            }
+            cache.Remove(id);
+        }
+    }
+
+    static string PointsKey(IEnumerable<Vec2> pts) => string.Join(";", pts.Select((p) => $"{p.X:0.###},{p.Z:0.###}"));
+
+    /// <summary>Incrementally synchronize the household from the model. The node moves to the model's city anchor.</summary>
     public void Sync(HouseholdModel model)
     {
-        foreach (var child in GetChildren())
-        {
-            RemoveChild(child);
-            child.QueueFree();
-        }
-        Pieces.Clear();
-        Rest.Clear();
+        // Remove any untagged ad-hoc children (e.g. old plot outline lines) while preserving tracked sections.
         Position = new Vector3((float)model.CityAnchor.X, (float)(model.Foundation?.Height ?? 0), (float)model.CityAnchor.Z);
         Rotation = new Vector3(0, (float)model.CityAnchor.Yaw, 0);
 
         var groundTop = (float)Stories.GroundWallTop(model);
         var rooms = new Dictionary<double, List<Room>>();
         foreach (var story in Rooms.StoriesOf(model)) rooms[story] = Rooms.DeriveRooms(model, story);
-        // Wall ends that meet another wall are carried half a thickness on, so corners close.
         var ends = new Dictionary<(long, long, double), int>();
         foreach (var wall in model.Walls)
         {
@@ -180,60 +233,149 @@ void fragment() {
                 ends[key] = ends.GetValueOrDefault(key) + 1;
             }
         }
-        foreach (var wall in model.Walls)
-        {
-            if (Draws?.Invoke(wall.Id) == false) continue;
-            var story = Stories.StoryOf(wall.Story);
-            bool Joined(Vec2 p) => ends.GetValueOrDefault((Key(p.X), Key(p.Z), story)) > 1;
-            AddChild(PlaceWall(model, wall, groundTop, rooms.GetValueOrDefault(story) ?? new List<Room>(), Joined(wall.A), Joined(wall.B)));
-        }
+        bool Joined(Vec2 p, double story) => ends.GetValueOrDefault((Key(p.X), Key(p.Z), story)) > 1;
+        var openingsByWall = model.Openings.GroupBy((o) => o.WallId).ToDictionary(
+            (g) => g.Key,
+            (g) => string.Join(",", g.OrderBy((o) => o.Along).Select((o) => $"{o.Id}:{o.Kind}:{o.Along:0.###}:{o.Width:0.###}:{o.Height:0.###}:{o.Sill:0.###}")));
+        var roomsKeyByStory = rooms.ToDictionary(
+            (kv) => kv.Key,
+            (kv) => string.Join("|", kv.Value.Select((r) => $"{r.Id}:{PointsKey(r.Polygon)}")));
+
+        SyncSection(this, model.Walls, _wallNodes,
+            (w) => w.Id,
+            (w) =>
+            {
+                if (Draws?.Invoke(w.Id) == false) return null;
+                var story = Stories.StoryOf(w.Story);
+                return $"{w.A.X:0.###},{w.A.Z:0.###}|{w.B.X:0.###},{w.B.Z:0.###}|{w.Thickness:0.###}|{w.Height:0.###}|{w.Exterior}|{w.Interior}|{story}|{groundTop:0.###}|{Joined(w.A, story)}|{Joined(w.B, story)}|{openingsByWall.GetValueOrDefault(w.Id, "")}|{roomsKeyByStory.GetValueOrDefault(story, "")}";
+            },
+            (w) =>
+            {
+                var story = Stories.StoryOf(w.Story);
+                return PlaceWall(model, w, groundTop, rooms.GetValueOrDefault(story) ?? new List<Room>(), Joined(w.A, story), Joined(w.B, story));
+            });
+
         var byId = model.Walls.ToDictionary((wall) => wall.Id);
-        foreach (var opening in model.Openings)
-        {
-            if (!byId.TryGetValue(opening.WallId, out var wall) || Draws?.Invoke(opening.Id) == false) continue;
-            if (PlaceOpening(opening, wall, groundTop) is { } node) AddChild(node);
-        }
-        foreach (var piece in model.Furniture)
-        {
-            if (Draws?.Invoke(piece.Id) == false) continue;
-            if (PlaceFurniture(model, piece, groundTop) is { } node)
+        SyncSection(this, model.Openings, _openingNodes,
+            (o) => o.Id,
+            (o) =>
             {
-                AddChild(node);
-                Pieces[piece.Id] = node;
-                Rest[piece.Id] = node.Position.Y;
+                if (!byId.TryGetValue(o.WallId, out var wall) || Draws?.Invoke(o.Id) == false) return null;
+                return $"{o.WallId}|{o.Kind}|{o.Style}|{o.Along:0.###}|{o.Width:0.###}|{o.Height:0.###}|{o.Sill:0.###}|{wall.A.X:0.###},{wall.A.Z:0.###}|{wall.B.X:0.###},{wall.B.Z:0.###}|{wall.Thickness:0.###}|{wall.Story ?? 0}|{groundTop:0.###}";
+            },
+            (o) => byId.TryGetValue(o.WallId, out var wall) ? PlaceOpening(o, wall, groundTop) : null);
+
+        Pieces.Clear();
+        Rest.Clear();
+        SyncSection(this, model.Furniture, _furnitureNodes,
+            (p) => p.Id,
+            (p) =>
+            {
+                if (Draws?.Invoke(p.Id) == false) return null;
+                return $"{p.Kind}|{p.Catalog}|{p.Finish}|{p.Position.X:0.###},{p.Position.Z:0.###}|{p.Rotation:0.###}|{p.Footprint.Width:0.###},{p.Footprint.Depth:0.###}|{p.Story ?? 0}|{groundTop:0.###}|{p.Builtin}";
+            },
+            (p) => PlaceFurniture(model, p, groundTop),
+            (id, node) =>
+            {
+                Pieces[id] = node;
+                Rest[id] = node.Position.Y;
+            });
+
+        SyncSection(this, model.Stairs, _stairNodes,
+            (s) => s.Id,
+            (s) => $"{s.Position.X:0.###},{s.Position.Z:0.###}|{s.Rotation:0.###}|{s.Width:0.###}|{s.Run:0.###}|{s.Rise:0.###}|{s.Steps}|{s.Form}|{s.Direction}|{s.Story ?? 0}|{groundTop:0.###}",
+            (s) => PlaceStair(model, s));
+
+        SyncSection(this, model.Roofs, _roofNodes,
+            (r) => r.Id,
+            (r) => Draws?.Invoke(r.Id) == false ? null
+                : $"{r.A.X:0.###},{r.A.Z:0.###}-{r.B.X:0.###},{r.B.Z:0.###}|{r.Depth:0.###}|{r.Rise:0.###}|{r.Eave:0.###}|{r.Form}|{r.Covering}|{r.Color}|{r.Story ?? 0}|{r.Chimney}|{r.Dormer}",
+            (r) => PlaceRoof(r));
+
+        var stairsFloorKey = string.Join(";", model.Stairs.Select((s) => $"{s.Id}:{s.Position.X:0.###},{s.Position.Z:0.###}:{s.Rotation:0.###}:{s.Story ?? 0}"));
+        var finishKey = string.Join(";", model.FloorFinishes.OrderBy((kv) => kv.Key).Select((kv) => $"{kv.Key}={kv.Value}"));
+        var spansKey = string.Join(";", (model.Floors ?? new List<FloorSpan>()).Select((f) => $"{f.Id}:{f.A.X:0.###},{f.A.Z:0.###}-{f.B.X:0.###},{f.B.Z:0.###}:{f.Story ?? 0}:{f.Finish}"));
+        var nextFloorsKey = $"{SkipGroundFloors}|{groundTop:0.###}|{string.Join("|", roomsKeyByStory.OrderBy((kv) => kv.Key).Select((kv) => $"{kv.Key}={kv.Value}"))}|{finishKey}|{stairsFloorKey}|{spansKey}";
+        if (nextFloorsKey != _floorsKey)
+        {
+            _floorsKey = nextFloorsKey;
+            foreach (var old in _floorNodes)
+            {
+                if (GodotObject.IsInstanceValid(old)) { RemoveChild(old); old.QueueFree(); }
             }
-        }
-        foreach (var stair in model.Stairs) AddChild(PlaceStair(model, stair));
-        foreach (var roof in model.Roofs) if (Draws?.Invoke(roof.Id) != false) AddChild(PlaceRoof(roof));
-        foreach (var (story, list) in rooms)
-        {
-            foreach (var room in list)
+            _floorNodes.Clear();
+            foreach (var (story, list) in rooms)
             {
-                if (story > 0)
+                foreach (var room in list)
                 {
-                    var holes = model.Stairs
-                        .Where((stair) => Stories.DestinationStory(stair) == story)
-                        .Select((stair) => (IReadOnlyList<Vec2>)Stories.StairOpening(stair))
-                        .Where((hole) => Geom.PointInPolygon(Geom.Centroid(hole), room.Polygon))
-                        .ToList();
-                    var top = (float)Stories.FinishedFloorY(story, groundTop);
-                    var finish = Rooms.RoomFinish(model, room) ?? "oak";
-                    var slab = Slab($"Slab_{room.Id}", room.Polygon, holes, top - (float)Stories.SLAB_THICKNESS, top, SlabColor.GetValueOrDefault(finish, "#c4a574"));
-                    if (slab != null)
+                    if (story > 0)
                     {
-                        if (Pattern(finish) is { } surface) slab.MaterialOverride = surface;
-                        Tag(slab, "floor", story);
-                        AddChild(slab);
+                        var holes = model.Stairs
+                            .Where((stair) => Stories.DestinationStory(stair) == story)
+                            .Select((stair) => (IReadOnlyList<Vec2>)Stories.StairOpening(stair))
+                            .Where((hole) => Geom.PointInPolygon(Geom.Centroid(hole), room.Polygon))
+                            .ToList();
+                        var top = (float)Stories.FinishedFloorY(story, groundTop);
+                        var finish = Rooms.RoomFinish(model, room) ?? "oak";
+                        var slab = Slab($"Slab_{room.Id}", room.Polygon, holes, top - (float)Stories.SLAB_THICKNESS, top, SlabColor.GetValueOrDefault(finish, "#c4a574"));
+                        if (slab != null)
+                        {
+                            if (Pattern(finish) is { } surface) slab.MaterialOverride = surface;
+                            Tag(slab, "floor", story);
+                            AddChild(slab);
+                            _floorNodes.Add(slab);
+                        }
+                        continue;
                     }
-                    continue;
+                    if (SkipGroundFloors) continue;
+                    if (TileRoomFloor(model, room) is { } floor)
+                    {
+                        AddChild(floor);
+                        _floorNodes.Add(floor);
+                    }
                 }
-                if (SkipGroundFloors) continue;
-                if (TileRoomFloor(model, room) is { } floor) AddChild(floor);
+            }
+            foreach (var span in model.Floors ?? new List<FloorSpan>())
+                if (PlaceFloorSpan(model, span) is { } node) { AddChild(node); _floorNodes.Add(node); }
+        }
+
+        var wantLoft = model.AdoptedStructureId == "ash-house" && model.Stairs.Any((stair) => stair.Id == AshLoft.ASH_STAIR.Id);
+        if (wantLoft != _loftDenOn)
+        {
+            if (_loftDenNode != null && GodotObject.IsInstanceValid(_loftDenNode)) { RemoveChild(_loftDenNode); _loftDenNode.QueueFree(); }
+            _loftDenNode = null;
+            _loftDenOn = wantLoft;
+            if (wantLoft)
+            {
+                var beforeCount = GetChildCount();
+                PlaceLoftDen(model);
+                if (GetChildCount() > beforeCount) _loftDenNode = GetChild(GetChildCount() - 1);
             }
         }
-        foreach (var span in model.Floors ?? new List<FloorSpan>()) if (PlaceFloorSpan(model, span) is { } node) AddChild(node);
-        if (model.AdoptedStructureId == "ash-house" && model.Stairs.Any((stair) => stair.Id == AshLoft.ASH_STAIR.Id)) PlaceLoftDen(model);
-        AddChild(PlaceYard(model));
+
+        var nextYardKey = YardFingerprint(model);
+        if (nextYardKey != _yardKey || _yardNode == null || !GodotObject.IsInstanceValid(_yardNode))
+        {
+            _yardKey = nextYardKey;
+            if (_yardNode != null && GodotObject.IsInstanceValid(_yardNode)) { RemoveChild(_yardNode); _yardNode.QueueFree(); }
+            _yardNode = PlaceYard(model);
+            AddChild(_yardNode);
+        }
+    }
+
+    static string YardFingerprint(HouseholdModel model)
+    {
+        var y = model.Yard;
+        var f = model.Foundation;
+        var t = model.Terrain;
+        var a = model.Addresses;
+        return $"{f?.Height}|{f?.IsCleared}|{y?.Plant}|"
+            + string.Join(",", (y?.Paths ?? new()).Select((p) => $"{p.Id}:{p.A.X:0.##},{p.A.Z:0.##}-{p.B.X:0.##},{p.B.Z:0.##}")) + "|"
+            + string.Join(",", (y?.Rails ?? new()).Select((p) => $"{p.Id}:{p.A.X:0.##},{p.A.Z:0.##}-{p.B.X:0.##},{p.B.Z:0.##}")) + "|"
+            + string.Join(",", (y?.Fences ?? new()).Select((p) => $"{p.Id}:{p.Kind}:{p.A.X:0.##},{p.A.Z:0.##}-{p.B.X:0.##},{p.B.Z:0.##}")) + "|"
+            + string.Join(",", (y?.Hedges ?? new()).Select((p) => $"{p.Id}:{p.A.X:0.##},{p.A.Z:0.##}-{p.B.X:0.##},{p.B.Z:0.##}")) + "|"
+            + string.Join(",", (t ?? new()).Select((p) => $"{p.Id}:{p.Kind}:{p.X:0.##},{p.Z:0.##}:{p.Height:0.##}")) + "|"
+            + string.Join(",", (a ?? new()).Select((p) => $"{p.Id}:{p.Name}:{p.X:0.##},{p.Z:0.##}"));
     }
 
     static long Key(double v) => (long)Math.Round(v * 100);

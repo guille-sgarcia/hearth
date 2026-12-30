@@ -318,6 +318,9 @@ public static class Reach
     static int ModelSignature(HouseholdModel m) =>
         HashCode.Combine(m.Walls.Count, m.Openings.Count, m.Stairs.Count, m.Furniture.Count, m.Floors?.Count ?? 0, m.Builtins?.Count ?? 0);
 
+    /// <summary>Pre-populate the baseline walkability cache for a model off the UI frame.</summary>
+    public static void WarmCache(HouseholdModel model) => EveryCached(model);
+
     static Dictionary<double, Map>? EveryCached(HouseholdModel model)
     {
         var sig = ModelSignature(model);

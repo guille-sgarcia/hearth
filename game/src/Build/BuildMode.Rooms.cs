@@ -170,9 +170,12 @@ public partial class BuildMode
 
     // ---- The selected piece's swatches ---------------------------------------------------------
 
-    /// <summary>The piece the move or turn hand last took hold of, if it is still there.</summary>
+    /// <summary>The piece the move or turn hand last took hold of, if it is still there on the active floor.</summary>
     public FurniturePiece? SelectedPiece =>
-        _selected is { Kind: "furniture" } s ? _session?.Model.Furniture.FirstOrDefault((p) => p.Id == s.Id) : null;
+        _selected is { Kind: "furniture" } s
+            && _session?.Model.Furniture.FirstOrDefault((p) => p.Id == s.Id) is { } piece
+            && Stories.StoryOf(piece.Story) == _level
+            ? piece : null;
 
     /// <summary>The swatches a piece can wear: its shelf card's groups, or every swatch for a piece off no shelf.</summary>
     public static List<Swatch> PieceSwatches(FurniturePiece piece)
