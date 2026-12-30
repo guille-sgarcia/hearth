@@ -18,6 +18,8 @@ public sealed partial class ReachLabel : Control
     readonly Yarn yarn = new(Kit.UndyedYarn);
     HudReach? reach;
     Vector2 at = new(float.NaN, 0);
+    /// <summary>How far to the side of its thing it hangs.</summary>
+    float by;
 
     public ReachLabel(GameHud hud)
     {
@@ -62,15 +64,26 @@ public sealed partial class ReachLabel : Control
             ?? new Vector3((float)reach.X, (float)reach.Y, (float)reach.Z);
         Vector2? shown = hud.CardOpen ? null : hud.Project?.Invoke(spot) / hud.AppliedScale;
         var size = label.Size;
-        var box = shown is { } s ? new Rect2(s.X - size.X / 2, s.Y + Rope, size) : new Rect2();
-        var seen = shown != null && new Rect2(12, 12, hud.FrameSize.X - 24, hud.FrameSize.Y - 24).Encloses(box) && !hud.Covered(box);
+        // A person is pressed for all there is to do with them: the label hangs beside, clear of them, on the side with room.
+        float aside = 0;
+        if (reach.Kind == "person" && shown is { } chest && hud.Project?.Invoke(spot - new Vector3(0, 1.35f, 0)) / hud.AppliedScale is { } ground)
+            aside = Mathf.Max(24, chest.DistanceTo(ground) * 0.3f) + size.X / 2;
+        var box = new Rect2();
+        bool Fits(float by)
+        {
+            box = new Rect2(shown!.Value.X + by - size.X / 2, shown.Value.Y + Rope, size);
+            return new Rect2(12, 12, hud.FrameSize.X - 24, hud.FrameSize.Y - 24).Encloses(box) && !hud.Covered(box);
+        }
+        var seen = shown != null && (Fits(aside) || aside > 0 && Fits(aside = -aside));
         if (Visible != seen) Visible = seen;
         if (!seen || shown is not { } to) return;
         // (Less than half a unit is not worth drawing again.)
-        if (!float.IsNaN(at.X) && at.DistanceTo(to) < 0.5f) return;
-        at = to;
+        if (!float.IsNaN(at.X) && at.DistanceTo(to) < 0.5f && Mathf.Abs(by - aside) < 0.5f) return;
+        (at, by) = (to, aside);
         Position = at.Round();
-        label.Position = new Vector2(-Mathf.Round(size.X / 2), Rope);
-        yarn.Points = Yarn.Bezier(new Vector2(0, 0), new Vector2(3, Rope * 0.33f), new Vector2(-3, Rope * 0.66f), new Vector2(0, Rope + 2), 8);
+        label.Position = new Vector2(Mathf.Round(aside - size.X / 2), Rope);
+        // (Sewn on in the middle, or near the end that is nearest to them.)
+        var end = aside == 0 ? 0 : aside - Mathf.Sign(aside) * (size.X / 2 - 20);
+        yarn.Points = Yarn.Bezier(new Vector2(0, 0), new Vector2(3 + end * 0.2f, Rope * (aside == 0 ? 0.33f : 0.8f)), new Vector2(end - 3, Rope * 0.66f), new Vector2(end, Rope + 2), 8);
     }
 }

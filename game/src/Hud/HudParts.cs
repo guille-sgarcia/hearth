@@ -152,6 +152,7 @@ public static class HudParts
     {
         var tween = control.HasMeta("hud_tween") ? control.GetMeta("hud_tween").As<Tween>() : null;
         tween?.Kill();
+        control.SetMeta("hud_leaving", !open);
         if (!control.IsInsideTree() || Menu.Prefs.Now.ReducedMotion)
         {
             control.Visible = open;

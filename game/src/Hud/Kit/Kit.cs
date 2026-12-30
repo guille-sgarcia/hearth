@@ -272,7 +272,9 @@ public static class Kit
     static readonly StringName ShownMeta = "kit_shown";
 
     /// <summary>It is on show, or on its way in.</summary>
-    public static bool Shown(Control part) => part.HasMeta(ShownMeta) ? part.GetMeta(ShownMeta).AsBool() : part.Visible;
+    public static bool Shown(Control part) => part.HasMeta(ShownMeta) ? part.GetMeta(ShownMeta).AsBool()
+        // (The old panels' own way of leaving, HudParts.Show, until they are replaced.)
+        : part.Visible && !(part.HasMeta("hud_leaving") && part.GetMeta("hud_leaving").AsBool());
 
     /// <summary>A row of parts, standing in the middle of its height.</summary>
     public static HBoxContainer Row(float gap)

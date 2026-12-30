@@ -93,7 +93,7 @@ public sealed partial class ButtonTape : Container
 
     public ClothButton Add(string icon, string caption, string tip, Action pressed, float size = 50)
     {
-        var button = new ClothButton(icon, size, tip, pressed, caption) { Name = caption };
+        var button = new ClothButton(icon, size, tip, pressed, caption) { Name = caption + "Button" };
         AddChild(button);
         return button;
     }

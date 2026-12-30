@@ -44,6 +44,8 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     readonly Dictionary<string, ImageTexture> _last = new();
     readonly LinkedList<(string Id, string Key, Sitter Of)> _asked = new();
     readonly HashSet<string> _failed = new();
+    /// <summary>Where the hair of a look ends, in metres: the next face of the same look is aimed right at once.</summary>
+    readonly Dictionary<string, float> _tops = new();
     readonly Dictionary<CoreLook, string> _keys = new(ReferenceEqualityComparer.Instance);
 
     (string Id, string Key, Sitter Of)? _job;
@@ -188,7 +190,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             _person.SetPose(PoseKind.Idle, 0);
             _person.Rotation = new Vector3(0, -0.12f, 0);
             _stage.AddChild(_person);
-            (_step, _tries, _top) = (0, 0, float.NaN);
+            (_step, _tries, _top) = (0, 0, _tops.GetValueOrDefault(TopKey, float.NaN));
             return;
         }
         // The full meshes, and the face's own paint.
@@ -222,6 +224,8 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             _step = 1002;
             return;
         }
+        if (_tops.Count > 200) _tops.Clear();
+        _tops[TopKey] = _top;
         image!.GenerateMipmaps();
         var (id, key, _) = _job!.Value;
         var picture = ImageTexture.CreateFromImage(image);
@@ -238,6 +242,8 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         Drop(failed: false);
         Faces.Tell(id);
     }
+
+    string TopKey => $"{_job!.Value.Of.Stage}|{LookBridge.KeyOf(_job.Value.Of.Look)}";
 
     void Drop(bool failed)
     {

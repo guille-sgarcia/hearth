@@ -243,7 +243,6 @@ public partial class GameHud : CanvasLayer
         Scale = new Vector2(AppliedScale, AppliedScale);
         frame.Position = Vector2.Zero;
         frame.Size = size / AppliedScale;
-        shade.Size = frame.Size;
         foreach (var layer in new[] { old, panels })
         {
             layer.Scale = Vector2.One * (OldScale / AppliedScale);
@@ -535,20 +534,21 @@ public partial class GameHud : CanvasLayer
         }
         switch (Prefs.ActionOf(e))
         {
+            // (One on its way out counts as shut: the key opens it again.)
             case "journal":
-                pages.Toggle(!pages.Root.Visible);
+                pages.Toggle(!Kit.Shown(pages.Root));
                 break;
             case "people":
-                menus.TogglePeople(!menus.People.Visible);
+                menus.TogglePeople(!Kit.Shown(menus.People));
                 break;
             case "news":
                 Week.Toggle(!Week.Open);
                 break;
             case "family":
-                family.Toggle(!family.Root.Visible);
+                family.Toggle(!Kit.Shown(family.Root));
                 break;
             case "work":
-                work.Toggle(!work.Root.Visible);
+                work.Toggle(!Kit.Shown(work.Root));
                 break;
             case "pause":
                 SetPace((state?.TimeScale ?? 0) <= 0 ? paceMemory : 0);

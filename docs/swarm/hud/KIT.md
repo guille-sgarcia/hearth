@@ -43,7 +43,11 @@ A tooltip is the `Tip` of a part (or `TooltipText` of any control). `Menu/Hints.
 
 **People.** Their wool is `state.People[id].Wool`, a name such as "berry". `Kit.Wool` is their cloth, `Kit.WoolYarn` their thread over the world, `Kit.WoolQueued` something of theirs that waits. In the sim: `Wools.For(world, agent)`.
 
-**Motion.** `Kit.Show(part, on, from, time, delay)` fades and slides a part in or out and hides it after. It never touches `Position`, so you can lay out meanwhile. Ask `Kit.Shown(part)`, not `Visible`: a part on its way out is still visible. Reduced motion is handled there and in the parts; for motion of your own, check `Kit.Still`.
+**Motion.** `Kit.Show(part, on, from, time, delay)` fades and slides a part in or out and hides it after. It never touches `Position`, so you can lay out meanwhile. Ask `Kit.Shown(part)`, not `Visible`: a part on its way out is still visible, and a key pressed then would shut it again. It knows the old panels too. Reduced motion is handled there and in the parts; for motion of your own, check `Kit.Still`.
+
+**Portraits.** `FaceStudio` (in `Play/`) makes them, one at a time, about a second each, and keeps 32. They are read back from the card in one go, which can cost one frame of 30 to 60 ms: do not ask for faces nobody sees. `expect picture ID` in a script waits for one. A baby under five is no `Agent` yet and shows its letter.
+
+**Scripts.** `click hud NAME` looks at node names first. The menu's buttons are `JournalButton`, `PeopleButton` and so on, so `Journal` stays free for your panel.
 
 ## Placement
 

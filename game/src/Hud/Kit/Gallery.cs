@@ -21,6 +21,8 @@ public partial class Gallery : CanvasLayer
     int page = 1, waited, last = 3;
     string? shot;
 
+    List<string> grown = new();
+
     public override void _Ready()
     {
         foreach (var arg in OS.GetCmdlineUserArgs())
@@ -33,6 +35,12 @@ public partial class Gallery : CanvasLayer
         if (args.TryGetValue("page", out var p)) page = last = int.Parse(p);
         session = new FakeHudSession { Running = false };
         AddChild(session);
+        grown = session.World.Agents.Select((a) => a.Id).ToList();
+        Hearth.Core.Sim.Town.Ensure(session.World).Rhythm = true;
+        Hearth.Core.Sim.Life.Ensure(session.World);
+        Hearth.Core.Sim.Family.Pair(session.World, "mira", "soren");
+        foreach (var (years, name, body) in new[] { (15.0, "Theo", "masculine"), (8.0, "Wilhelmina-Rosalind", "feminine"), (5.0, "Pia", "feminine") })
+            Hearth.Core.Sim.Expect.Give(session.World, "mira", "soren", years, name, body);
         if (args.ContainsKey("faces"))
         {
             var studio = new FaceStudio((id) => session.World.Agents.FirstOrDefault((a) => a.Id == id) is { } a ? new(a.Appearance, a.LifeStage, a.Emotion?.Name ?? "content") : null);
@@ -230,9 +238,9 @@ public partial class Gallery : CanvasLayer
 
     void People()
     {
-        Title("Hoops: 124, 128, 86, 47, 44");
+        Title("Hoops: 124, 128, 86, 47, 44; and at 15, 8 and 5");
         float x = 60;
-        foreach (var a in session.World.Agents)
+        foreach (var a in session.World.Agents.Where((a) => grown.Contains(a.Id)))
         {
             var wool = Wools.For(session.World, a).Name;
             var first = a.Name.Split(' ')[0];
@@ -250,6 +258,15 @@ public partial class Gallery : CanvasLayer
             At(new Hoop(124).Of("nobody", name, Wools.ALL[(int)(x / 60) % 12].Name), x, 640);
             At(new Hoop(44).Of("nobody", name, Wools.ALL[(int)(x / 60) % 12].Name), x + 140, 690);
             x += 220;
+        }
+        x = 60;
+        foreach (var a in session.World.Agents.Where((a) => !grown.Contains(a.Id)))
+        {
+            var wool = Wools.For(session.World, a).Name;
+            var first = a.Name.Split(' ')[0];
+            At(new Hoop(124).Of(a.Id, first, wool), x, 800);
+            At(new WovenLabel(first, Kit.Wool(wool), 24, 750) { High = 52, Most = 200 }, x, 950);
+            x += 260;
         }
         At(new Hoop(318).Of(session.World.Agents[0].Id, "Mira", "berry"), 1300, 620);
     }
