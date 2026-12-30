@@ -431,7 +431,7 @@ public static class Decisions
                     SocialDay.SeekBias(world, agent.Id, other.Id);
                 if (affinity >= 55) score += 22;
                 if (agent.Life != null && !world.LifeOff)
-                    score += (Life.Hash(world, agent.Id, "company:" + other.Id, world.Clock.Day) - 0.5) * 10;
+                    score += SocialStories.Company(world, agent, other);
                 score += plan.Social;
                 var soaked = WetCost(weather.Kind);
                 if (soaked > 0 && !Weathers.IsSheltered(other.X, other.Z) && Dist(agent, other.X, other.Z) > 2) score -= soaked;

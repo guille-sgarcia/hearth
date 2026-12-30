@@ -140,6 +140,7 @@ public static partial class Life
         }
         if (newDay)
         {
+            if (world.Economy != null) world.Economy = Economy.LedgerTotals.Compact(world.Economy, Link.ClockSeconds(world));
             MemoryDrift(world);
             Forgive(world);
             Journal.EndDay(world, world.Clock.Day - 1);
@@ -161,15 +162,15 @@ public static partial class Life
     /// Keep a notable memory. A fresh one of the same kind about the same person within half a day
     /// deepens the old one instead of crowding the journal.
     /// </summary>
-    public static Memory Remember(World world, Agent agent, string kind, string text, string? about, double slant, double weight, double? fade = null, string? heard = null, string? from = null)
+    public static Memory Remember(World world, Agent agent, string kind, string text, string? about, double slant, double weight, double? fade = null, string? heard = null, string? from = null, List<string>? participants = null)
     {
         var now = Now(world);
-        if (heard == null)
+        if (heard == null && participants == null)
         {
             for (var i = agent.Memory.Count - 1; i >= 0; i--)
             {
                 var old = agent.Memory[i];
-                if (old.Kind != kind || old.About != about || old.Heard != null) continue;
+                if (old.Kind != kind || old.About != about || old.Heard != null || old.Repaired == true) continue;
                 if (Memories.Milestone(old) && old.Text != text) break;
                 if (SocialStories.Known(kind))
                 {
@@ -197,7 +198,7 @@ public static partial class Life
             Minute = world.Clock.Minute,
             Day = world.Clock.Day,
             Text = text,
-            Participants = about != null ? new List<string> { agent.Id, about } : new List<string> { agent.Id },
+            Participants = participants ?? (about != null ? new List<string> { agent.Id, about } : new List<string> { agent.Id }),
             Place = Layout.ChunkContaining(agent.X, agent.Z)?.Id ?? agent.HomeChunkId,
             Weight = Memories.ClampWeight(weight),
             Slant = Memories.ClampSlant(slant),

@@ -175,6 +175,17 @@ public class SocialStoriesTests
             Assert.Equal("engaged", bond.Union);
             (c.X, c.Z) = (item.X, item.Z + 1);
             Live.Tick(w);
+            Assert.Equal("engaged", bond.Union);
+            var lines = new System.Collections.Generic.List<string>();
+            foreach (var minute in new[] { 2, 4, 6 })
+            {
+                w.Clock.Minute = item.Start + minute;
+                Live.Tick(w);
+                var speaker = minute == 6 ? c : w.Agents.Single(p => p.Id == (minute == 2 ? bond.A : bond.B));
+                lines.Add(Moments.View(w, speaker)!.Value.Line);
+                Assert.NotNull(speaker.Life!.React);
+            }
+            Assert.Equal(3, lines.Distinct().Count());
             Assert.Equal("Married", Life.PairLabel(w, a.Id, b.Id));
             Assert.Contains(c.Memory, m => m.Kind == "married");
             Assert.Contains(c.Id, item.Came);

@@ -55,12 +55,12 @@ public static class SocialOffers
 
     static bool Steering(World world) => world.Control != null && Math.Abs(world.Control.WishX) + Math.Abs(world.Control.WishZ) > 0.2;
 
-    static bool Willing(World world, Agent actor, Agent target)
+    internal static bool Willing(World world, Agent actor, Agent target, DirectedFeelings? trial = null)
     {
         if (target.Role == "player" && Steering(world)) return false;
         if (target.Needs.Energy < 18 || target.Needs.Hunger < 16) return false;
         if (Life.Glad(target)) return true;
-        var friendship = SocialModel.Feelings(world, target.Id, actor.Id).Friendship;
+        var friendship = (trial ?? SocialModel.Feelings(world, target.Id, actor.Id)).Friendship;
         if (friendship >= 48) return true;
         if (target.Needs.Social < 48) return true;
         // In a world with lives, a neighbour who barely knows you is less quick to wave you off.
@@ -148,7 +148,7 @@ public static class SocialOffers
             if (pose == "walk") return SocialReply.Change("walk", $"{name} doesn't stop, but you can walk along.");
             // (With lives: a near stranger saying "not now" is no snub; from someone who knows you, or holds a grudge, it is.)
             var snub = world.LifeOff || toward.Familiarity >= 40 || toward.Resentment >= 30;
-            return SocialReply.Refuse($"{name} keeps their distance.", snub) with
+            return SocialReply.Refuse(SocialStories.NotNow(world, target, actor), snub) with
             {
                 FromBond = target.Needs.Social < 70,
                 Busy = target.Needs.Energy < 18 || target.Needs.Hunger < 16,
@@ -495,11 +495,12 @@ public static class SocialOffers
         if (!Grown.Allows(actor, target, BaseOf(offerId))) return new SocialResult($"{First(target)} and you are friends, and that is all.", actor.Role == "player", true, new List<string>(), new List<SocialMove>());
         if (Chatter.IsTopic(offerId)) return Chatter.Raise(world, actor, target, offerId);
         var reply = AnswerOffer(world, actor, target, offerId);
-        SocialStories.Response(world, actor, target, reply);
         if (reply.Kind == "refuse")
         {
             var refusal = ReactionHistory.Record(world, target, actor, "refuse", reply.FromBond ? -1 : 0, reply.Line, fromMood: reply.FromMood, busy: reply.Busy, triggers: RefusalEvidence.Causes(world, actor, target, offerId, reply));
             BondLedger.Refusal(world, actor, target, offerId, refusal);
+            if (offerId == "propose" && reply.Busy) RefusalEvidence.Promise(world, actor, target, refusal);
+            SocialStories.Response(world, actor, target, reply);
             if (refusal != null && refusal.Basis != "bond" && reply.Note != null) refusal.Note = reply.Note;
             if (SocialStories.Command(offerId))
             {
@@ -523,6 +524,7 @@ public static class SocialOffers
             Life.OnRefused(world, actor, target, BaseOf(offerId), reply.Snub && !reply.Busy, rejected);
             return new SocialResult(reply.Line, actor.Role == "player", true, new List<string>(), new List<SocialMove>());
         }
+        SocialStories.Response(world, actor, target, reply);
         var chosen = reply.Kind == "change" ? reply.OfferId! : offerId;
         if (ordered) Autonomy.Ordered(world, actor);
         SocialDay.RecordOffer(world, actor.Id, target.Id, offerId, reply.Kind == "change" ? "changed" : "accepted", reply.Kind == "change" ? chosen : null);
