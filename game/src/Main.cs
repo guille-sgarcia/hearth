@@ -553,8 +553,12 @@ public partial class Main : Node3D
         }
         if (_viewName == null && !_ended)
         {
+            // A short capture can finish while workers still own ImporterMesh
+            // resources. Let the lane collect them before the renderer exits.
+            if (!_view.Batches.Done && _exitWait++ < 240) return;
             _ended = true;
             _session.Dispose();
+            QueueFree(); // Release the scene and viewport textures on the last frame.
             GetTree().Quit();
             // (Software Vulkan sometimes hangs on the way out after a still: the picture is saved, so end it.)
             var pid = OS.GetProcessId();
@@ -633,6 +637,7 @@ public partial class Main : Node3D
     TownLife? _street;
     string? _viewName;
     int _viewAt;
+    int _exitWait;
     bool _ended;
 
     void Snap(string path)
