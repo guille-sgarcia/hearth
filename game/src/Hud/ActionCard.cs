@@ -136,7 +136,9 @@ public sealed class ActionCard
         var wool = s.People.GetValueOrDefault(Person)?.Wool;
         var cloth = Kit.Wool(wool);
         var bond = s.Bonds.FirstOrDefault(b => b.AgentId == Person);
-        var relation = string.Join(" · ", new[] { c.Kin, c.Kin.Length > 0 ? null : c.Stage == "Acquaintance" && c.Autonomy.Length > 0 ? "Housemate" : c.Stage.Length > 0 ? c.Stage : bond?.Word }.Where(x => !string.IsNullOrEmpty(x)));
+        var relation = c.Kin.Length > 0 ? c.Kin
+            : c.Stage == "Acquaintance" && c.Autonomy.Length > 0 ? "Housemate"
+            : c.Stage.Length > 0 ? c.Stage : bond?.Word ?? "";
         var right = Mathf.Abs(origin.X - frame.X / 2) < frame.X * .12f && origin.X != player.X
             ? player.X < origin.X : origin.X < frame.X / 2;
         var side = right ? 1 : -1;
@@ -170,7 +172,9 @@ public sealed class ActionCard
             var left = middle.X - stripWidth / 2;
             if (narrow && c.Kind == "person")
                 left = right ? Math.Min(left, frame.X - sheetWidth - stripWidth - 54) : Math.Max(left, 54 + sheetWidth);
-            Put(strip, new Vector2(left, Math.Min(origin.Y, player.Y) - 110));
+            var stripY = Math.Min(origin.Y, player.Y) - 110;
+            if (stripY < bounds.Position.Y) stripY = Math.Max(origin.Y, player.Y) + 138;
+            Put(strip, new Vector2(left, stripY));
         }
 
         var actions = new List<WovenLabel>();
@@ -201,6 +205,7 @@ public sealed class ActionCard
             var button = Add(cut > 0 ? title[..cut] : title, HudIcons.Action(item.Id, title), () => { if (!item.Disabled) Choose(c, item.Id); });
             button.Tip = item.Hint.Length > 0 ? item.Hint : item.Label;
             if (cut > 0) button.Note = title[(cut + 3)..];
+            if (item.Id == "chat") button.Name = "QuickChat";
             if (item.Disabled) { button.Tip = item.Hint.Length > 0 ? item.Hint : c.Note; button.Modulate = new Color(1, 1, 1, .82f); }
         }
         if (people && group != "Talk")
@@ -230,12 +235,12 @@ public sealed class ActionCard
         {
             var line = Add($"Not now  {no.Count}", refused ? "caret-up" : "caret-down", () => { refused = !refused; Draw(); }, Kit.Night);
             line.Tip = $"{no[0].Label} · {no[0].Refusal}";
-            if (!narrow) line.Add(Kit.Words(line.Tip, 18, 560, Kit.Refusal, most: 218));
+            if (!narrow && !refused && line.Tip.Length <= 26) line.Add(Kit.Words(line.Tip, 18, 560, Kit.Refusal, most: 218));
         }
         var hasAbout = people;
         var fan = actions.Count <= 8 && (!people || origin.X > 95 && origin.X < frame.X - 95 && origin.Y > 100 && origin.Y < frame.Y - 124);
         var places = new List<Vector2>();
-        var y = Mathf.Clamp(origin.Y + 82 - actions.Count * 30, 24, Math.Max(24, frame.Y - actions.Count * 60 - (people ? 161 : 30)));
+        var y = Mathf.Clamp(origin.Y + 82 - actions.Count * 30, 24, Math.Max(24, frame.Y - actions.Count * 60 - (people ? (no.Count > 0 ? 295 : 222) : 30)));
         for (int i = 0; i < actions.Count; i++)
         {
             var size = actions[i].GetCombinedMinimumSize();
@@ -431,7 +436,7 @@ public sealed class ActionCard
 
     void PaintQueue(HudState s)
     {
-        var next = s.Wool + string.Join("|", s.Queue.Select(q => $"{q.Kind}:{q.AgentId}:{q.Index}:{q.Label}:{q.Place}:{q.Disabled}:{q.Raisable}"));
+        var next = s.Wool + string.Join("|", s.Queue.Select(q => $"{q.Kind}:{q.AgentId}:{q.Index}:{q.Label}:{q.Place}:{q.Disabled}:{q.Raisable}:{q.Duration}"));
         if (next != queueKey)
         {
             queueKey = next;
@@ -452,9 +457,9 @@ public sealed class ActionCard
                 face.AddChild(Kit.Words(q.Label, 20, 640, b.Words, most: 204));
                 if (q.Place.Length > 0 && q.Place != q.Label) face.AddChild(Kit.Words(q.Place, 18, 540, b.Words, most: 204));
                 b.Add(face);
-                if (q.Raisable) b.Add("caret-up", "Raise in queue", () => hud.Post(new HudCommand.Raise(q.AgentId, q.Index)));
+                if (q.Raisable) b.Add("caret-left", "Raise in queue", () => hud.Post(new HudCommand.Raise(q.AgentId, q.Index)));
                 if (!q.Disabled) b.Add("x", stop ? "Stop" : "Drop", () => hud.Post(stop ? new HudCommand.Stop(q.AgentId) : new HudCommand.Drop(q.AgentId, q.Index)));
-                if (stop && q.Remaining > 0)
+                if (stop && q.Duration > 0)
                 {
                     var thread = new Yarn(Kit.Butter, 5);
                     var track = new Yarn(Kit.Basting, 4);

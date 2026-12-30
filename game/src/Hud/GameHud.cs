@@ -144,6 +144,7 @@ public partial class GameHud : CanvasLayer
         frame.AddChild(who);
         town = new TownBlock(this);
         frame.AddChild(town);
+        town.Resized += () => { if (IsNodeReady()) LayoutFixed(); };
 
         // Over the corner blocks: what opens.
         var over = new Control { Name = "OldPanels", TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps, MouseFilter = Control.MouseFilterEnum.Ignore, Theme = Prefs.Theme() };

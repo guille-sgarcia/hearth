@@ -209,6 +209,7 @@ public partial class HudPreview : Node
                     new HudCardItem("date", "Ask on a date", false, "") { Refusal = "He’s your brother." }]
             } } : s;
         }
+        HudCapture.Invalidate(world);
         session.Capture();
         AddChild(session);
 
@@ -370,6 +371,7 @@ public partial class HudPreview : Node
     {
         frame++;
         if (frame == 3) Open();
+
         if (frame == 14 && args.ContainsKey("refusals")) hud.card.ShowRefusals();
         if (frame == 14 && args.ContainsKey("unfold")) hud.card.UnfoldQueue();
         if (frame == 3 && menu != null) menu.Preview(args["menu"], args.ContainsKey("ask"));

@@ -66,14 +66,14 @@ public static class HudCapture
         return hash.ToHashCode();
     }
 
-    /// <summary>
-    /// Read the world. <paramref name="controlledId"/> is the played person (null: the one whose role is
-    /// "player"); <paramref name="cardTarget"/> the open action card, if any (see <see cref="IHudSession.CardTarget"/>).
-    /// </summary>
     static readonly ConditionalWeakTable<Agent, HashSet<string>> lowNeeds = new();
     sealed class RunClock { public double Duration; }
     static readonly ConditionalWeakTable<SimAction, RunClock> durations = new();
 
+    /// <summary>
+    /// Read the world. <paramref name="controlledId"/> is the played person (null: the one whose role is
+    /// "player"); <paramref name="cardTarget"/> the open action card, if any (see <see cref="IHudSession.CardTarget"/>).
+    /// </summary>
     public static HudState? Capture(World world, string? controlledId = null, string? cardTarget = null)
     {
         var cached = Last.GetOrCreateValue(world);
@@ -508,8 +508,20 @@ public static class HudCapture
             var leaving = run.Value.Stage == "exit";
             var hint = leaving ? "Getting up" : run.Value.Stage is "walk" or "ride" ? "Stop the trip" : run.Value.Stage == "talk" ? "End the chat" : "Stop";
             var clock = durations.GetOrCreateValue(action);
-            clock.Duration = Math.Max(clock.Duration, action.Remaining ?? 0);
-            items.Add(new HudQueueItem("stop", player.Id, -1, run.Value.Label, run.Value.Place, leaving, hint) { Remaining = action.Remaining ?? 0, Duration = clock.Duration });
+            // Timed actions count down in minutes. Walking to the piece counts down in metres.
+            var left = action.Remaining ?? 0;
+            if (action.Waypoints is { Count: > 0 } route)
+            {
+                var (x, z) = (player.X, player.Z);
+                foreach (var step in route)
+                {
+                    var (dx, dz) = (step.X - x, step.Z - z);
+                    left += Math.Sqrt(dx * dx + dz * dz);
+                    (x, z) = (step.X, step.Z);
+                }
+            }
+            clock.Duration = Math.Max(clock.Duration, left);
+            items.Add(new HudQueueItem("stop", player.Id, -1, run.Value.Label, run.Value.Place, leaving, hint) { Remaining = left, Duration = clock.Duration });
         }
         var queue = player.Queue ?? new List<QueuedUse>();
         for (var i = 0; i < queue.Count; i++)
