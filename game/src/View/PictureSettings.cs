@@ -3,9 +3,6 @@ using Godot;
 
 namespace Hearth.View;
 
-/// <summary>The picture presets (the web build's Picture panel, <c>graphics.ts</c>).</summary>
-public enum PictureQuality { Low, Medium, High }
-
 /// <summary>
 /// Picture settings: one preset that sets global illumination, screen-space
 /// light and reflections, volumetric fog, shadow sizes, anti-aliasing and the
@@ -109,12 +106,9 @@ public sealed class PictureSettings
         // The sky's light and reflections are drawn over and over as the clouds go by: from a quarter of the points below High.
         if (env.Sky is { } sky) sky.RadianceSize = q == PictureQuality.High ? Sky.RadianceSizeEnum.Size256 : Sky.RadianceSizeEnum.Size128;
 
-        viewport.Msaa3D = q switch
-        {
-            PictureQuality.High => Viewport.Msaa.Msaa4X,
-            PictureQuality.Medium => Viewport.Msaa.Msaa2X,
-            _ => Viewport.Msaa.Disabled,
-        };
+        bool fxaa = q.UsesFxaa();
+        viewport.Msaa3D = fxaa ? Viewport.Msaa.Disabled : Viewport.Msaa.Msaa4X;
+        viewport.ScreenSpaceAA = fxaa ? Viewport.ScreenSpaceAAEnum.Fxaa : Viewport.ScreenSpaceAAEnum.Disabled;
         // Anisotropic filtering: 16x on High as the project default, 4x on Medium, none on Low. (On a
         // software renderer each level's sampling code is compiled per texture and sampler, so this is
         // also one of Low's bigger memory savings there.)
@@ -124,7 +118,6 @@ public sealed class PictureSettings
             PictureQuality.Medium => Viewport.AnisotropicFiltering.Anisotropy4X,
             _ => Viewport.AnisotropicFiltering.Disabled,
         };
-        viewport.ScreenSpaceAA = q == PictureQuality.Low ? Viewport.ScreenSpaceAAEnum.Fxaa : Viewport.ScreenSpaceAAEnum.Disabled;
         // How far off, in pixels, a lighter mesh may be from the full one.
         viewport.MeshLodThreshold = q switch { PictureQuality.High => 1f, PictureQuality.Medium => 1.5f, _ => 2.5f };
         PresetScale = q == PictureQuality.Low ? 0.75f : 1f;
