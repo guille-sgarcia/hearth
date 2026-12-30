@@ -9,25 +9,17 @@ namespace Hearth.People;
 /// <summary>
 /// Hearth's own heads, sculpted over the MakeHuman base (CC0) by <c>game/tools/faces/sculpt.py</c> and kept in
 /// <c>people/heads.bin</c> as how far each welded vertex moves: a woman's, a man's and a small child's, each resident's own
-/// character on top of those, and the smile. The order of the vertices, the weights and the atlas are the base's, and every
-/// slider still adds its own target over them. On with <c>--faces=sculpt</c>; without it people are as they were.
+/// character on top of those, eight more for people made and born in play, and the smile. The order of the vertices, the weights and the atlas are the base's, and every
+/// slider still adds its own target over them.
 /// </summary>
 public static class Sculpt
 {
     public sealed record Shape(ushort[] Index, short[] Delta, float Scale, float[] Joints);
 
-    static bool? _on;
-    /// <summary>The sculpted heads are in use.</summary>
-    public static bool On { get => _on ??= Asked(); set => _on = value; }
-
-    static bool Asked()
-    {
-        // (The tools and the tests have no engine to ask.)
-        if (typeof(Sculpt).Assembly.GetName().Name != "Hearth") return false;
-        return Array.IndexOf(Godot.OS.GetCmdlineUserArgs(), "--faces=sculpt") >= 0;
-    }
-
     static Dictionary<string, Shape>? _shapes;
+    /// <summary>The parts a face is put together from; how much of each vertex is each part's (they sum to one), and which part each joint goes with.</summary>
+    public static readonly string[] Parts = ["face", "eyes", "nose", "mouth", "jaw"];
+    static byte[][] _parts = []; static byte[] _jointPart = [];
     static readonly object _lock = new();
 
     /// <summary>The shapes by name, read once (a file of the project's, or a path of the tools').</summary>
@@ -38,6 +30,7 @@ public static class Sculpt
             lock (_lock) return _shapes ??= Parse(typeof(Sculpt).Assembly.GetName().Name == "Hearth" ? Godot.FileAccess.GetFileAsBytes("res://people/heads.bin") : File.ReadAllBytes(Path ?? throw new InvalidOperationException("Sculpt.Path is not set")));
         }
     }
+    /// <summary>Where the heads are when there is no engine to ask (the tools, the tests).</summary>
     public static string? Path;
 
     static Dictionary<string, Shape> Parse(byte[] bytes)
@@ -54,6 +47,10 @@ public static class Sculpt
             Buffer.BlockCopy(r.ReadBytes(n * 2), 0, at, 0, n * 2); Buffer.BlockCopy(r.ReadBytes(n * 6), 0, by, 0, n * 6); Buffer.BlockCopy(r.ReadBytes(j.Length * 4), 0, j, 0, j.Length * 4);
             all[name] = new Shape(at, by, scale, j);
         }
+        if (Encoding.ASCII.GetString(r.ReadBytes(4)) != "PART") throw new InvalidDataException("heads.bin: no parts");
+        int parts = r.ReadInt32(), verts = r.ReadInt32();
+        _parts = new byte[parts][]; for (int i = 0; i < parts; i++) _parts[i] = r.ReadBytes(verts);
+        _jointPart = r.ReadBytes(joints);
         return all;
     }
 
@@ -69,13 +66,31 @@ public static class Sculpt
         if (joints is not null) for (int i = 0; i < joints.Length && i < s.Joints.Length; i++) joints[i] += s.Joints[i] * (float)much;
     }
 
+    /// <summary>One part of a shape only: its nose, say.</summary>
+    static void AddPart(string name, int part, double much, float[] positions, float[] joints)
+    {
+        if (much == 0 || !Shapes.TryGetValue(name, out var s)) return;
+        float k = (float)much * s.Scale / 255f; var own = _parts[part];
+        for (int e = 0; e < s.Index.Length; e++)
+        {
+            int at = s.Index[e]; if (own[at] == 0) continue;
+            int v = at * 3, d = e * 3; float w = k * own[at];
+            positions[v] += s.Delta[d] * w; positions[v + 1] += s.Delta[d + 1] * w; positions[v + 2] += s.Delta[d + 2] * w;
+        }
+        for (int i = 0; i < joints.Length && i < s.Joints.Length; i++) if (_jointPart[i / 3] == part) joints[i] += s.Joints[i] * (float)much;
+    }
+
     /// <summary>A person's head: the frame's own, a child's by their years, and their own character.</summary>
     public static void Head(Appearance look, float[] positions, float[] joints)
     {
         double male = Growth.Frame(look, HumanLook.FrameGender(look.Frame)), young = Growth.Youth(look);
         Add("woman", 1 - male, positions, joints); Add("man", male, positions, joints);
         Add("child", young, positions, joints);
-        if (look.Text("head") is { Length: > 0 } own) Add(own, 1 - 0.65 * young, positions, joints);
+        // (Whose face, whose eyes, nose, mouth and jaw: one name for all of them, or five.)
+        if (look.Text(Hearth.Core.Sim.Look.Heads.KEY) is not { Length: > 0 } own) return;
+        var from = own.Split('.'); double much = 1 - 0.55 * young;
+        if (from.Length == 1) Add(own, much, positions, joints);
+        else for (int i = 0; i < Parts.Length && i < from.Length; i++) AddPart(from[i], i, much, positions, joints);
     }
 
     /// <summary>

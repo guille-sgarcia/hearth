@@ -1,0 +1,30 @@
+# godot --path game -- --script=game/scripts/style.txt --new --day=7 --hour=11 --picture=low --max-people=6 --faces=mira,soren,jonah,tess --passers=off --hud=off
+# "People's look" moved while the lane is in the picture: everyone is drawn anew, whoever is played first, without a stop; moved back, they are read, not cut.
+given post mira 22,-6,0.1
+given post jonah 23,-6.2,-0.1
+given post tess 21.2,-6.4,0.2
+see 22,-6.2,0.1,0.12,3.4
+wait 900
+expect drawn mira 1
+expect drawn tess 1
+shot style-1.png
+given style 2
+smooth 12 120
+expect drawn mira 2
+expect drawn jonah 2
+expect drawn tess 2
+wait 60
+shot style-2.png
+given style 0
+expect drawn mira 0
+expect drawn tess 0
+expect drawn jonah 0
+wait 60
+shot style-0.png
+given style 1
+smooth 4 120
+expect drawn mira 1 read
+expect drawn jonah 1 read
+expect drawn tess 1 read
+wait 60
+shot style-back.png

@@ -150,7 +150,11 @@ public static class Townsfolk
     static Appearance[] BuildLooks()
     {
         var built = new Appearance[LOOKS.Length];
-        for (var i = 0; i < LOOKS.Length; i++) built[i] = Worlds.DressedLook(11, $"passer-look-{i}", Appearances.MakeAppearance(LOOKS[i]));
+        for (var i = 0; i < LOOKS.Length; i++)
+        {
+            built[i] = Worlds.DressedLook(11, $"passer-look-{i}", Appearances.MakeAppearance(LOOKS[i]));
+            built[i].Set(Look.Heads.KEY, Look.Heads.Of($"passer-look-{i}", i % 2 == 0 ? "feminine" : "masculine"));
+        }
         return built;
     }
 }

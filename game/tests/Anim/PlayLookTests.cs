@@ -73,10 +73,7 @@ public sealed class PlayLookTests
         HumanAsset.Load(Path.Combine(root, "public/models/human.bin"));
         Sculpt.Path = Path.Combine(root, "game/people/heads.bin");
         var world = Hearth.Core.Sim.SaveFormat.LoadWorld(File.ReadAllText(Path.Combine(root, "game/tests/fixtures/save-seed7-6h.json")));
-        bool before = Sculpt.On;
-        try
         {
-            Sculpt.On = true;
             foreach (var agent in world.Agents)
             {
                 var map = agent.Appearance.ToRender();
@@ -86,6 +83,5 @@ public sealed class PlayLookTests
                 Assert.True(person.Plan.Marks.Crown > person.EyeL.Y);
             }
         }
-        finally { Sculpt.On = before; }
     }
 }

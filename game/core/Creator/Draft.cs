@@ -24,10 +24,30 @@ public static class CreatorDraft
     public static LookV2 Edit(LookV2 look, LookEdit e, Catalogue? cat = null) => LookEdits.EditLook(look, e, Cat(cat));
 
     /// <summary>Re-roll `parts`; `keep` are the padlocked parts, which survive even inside a wider part.</summary>
-    public static LookV2 Shuffle(LookV2 look, IReadOnlySet<string> parts, Wearing at, double seed, Catalogue? cat = null, IReadOnlySet<string>? keep = null) =>
-        LookRandom.Randomize(look, parts, at, Cat(cat), new RngStream(seed).Next, true, keep);
+    public static LookV2 Shuffle(LookV2 look, IReadOnlySet<string> parts, Wearing at, double seed, Catalogue? cat = null, IReadOnlySet<string>? keep = null)
+    {
+        var made = LookRandom.Randomize(look, parts, at, Cat(cat), new RngStream(seed).Next, true, keep);
+        bool face = parts.Contains("face") && keep?.Contains("face") != true, eyes = keep?.Contains("eyeShape") == true;
+        if (!face && (!parts.Contains("eyeShape") || eyes)) return made;
+        // (A new face is somebody else's, not the same head with its sliders moved.)
+        var (was, salt, frame) = (look.Person.Head, $"shuffle-{seed}", made.Person.Frame);
+        var head = face ? Heads.Of(salt, frame) : Heads.With(was, Heads.EYES, salt, frame);
+        if (face && eyes && Heads.Read(was) is { } kept) { var parted = Heads.Read(head)!; parted[Heads.EYES] = kept[Heads.EYES]; head = Heads.Write(parted); }
+        if (ReferenceEquals(made, look) || ReferenceEquals(made.Person, look.Person))
+        {
+            made = (LookV2)made.ShallowCopy();
+            made.Person = (PersonLook)made.Person.ShallowCopy();
+        }
+        made.Person.Head = head;
+        return made;
+    }
 
-    public static LookV2 FreshLook(string frame, double seed, Catalogue? cat = null) => LookDefaults.NewLook(frame, Cat(cat), new RngStream(seed).Next);
+    public static LookV2 FreshLook(string frame, double seed, Catalogue? cat = null, string beside = "")
+    {
+        var look = LookDefaults.NewLook(frame, Cat(cat), new RngStream(seed).Next);
+        look.Person.Head = Heads.Of($"made-{seed}-{beside}", frame);
+        return look;
+    }
 
     /// <summary>The member as the world gets it: look and wearing validated, the session's marks dropped.</summary>
     public static Member Validated(Member member, Catalogue? cat = null)
@@ -58,6 +78,7 @@ public static class CreatorDraft
     public static Member MemberOf(Agent agent, Catalogue? cat = null)
     {
         var look = LookOf(agent, cat);
+        look.Person.Head ??= Heads.FIRST.Contains(agent.Id) ? agent.Id : Heads.Of(agent.Id, look.Person.Frame);
         var (first, family) = SplitName(agent.Name);
         var wearing = agent.Wearing.Outfit != ""
             ? JsJson.CloneExact(agent.Wearing)
@@ -144,6 +165,7 @@ public static class CreatorDraft
             world.Relationships.Add(new SimRelationship { A = pair[0], B = pair[1], Affinity = 30, Talks = 0 });
         }
         SocialModel.EnsureSociety(world);
+        member.Look.Person.Head ??= Heads.Of(agent.Id, member.Look.Person.Frame);
         DressAgent(agent, member.Look, member.Wearing, cat);
         return agent;
     }

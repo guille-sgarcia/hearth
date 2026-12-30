@@ -351,7 +351,7 @@ public static partial class ActClips
 
     static readonly Hold Clasp = new(V(-0.7f, -0.7f, 0.15f), V(-0.2f, 0.05f, -0.97f), V(0.9f, -0.2f, -0.3f));
     static Clip HangHead() => Loop("hang head", 6)
-        .Keys(Rig.Neck, Ch.RX, (0, 0.2f), (0.5f, 0.23f)).Set(Rig.Head, Ch.RX, 0.2f).Set(Rig.Spine, Ch.RX, 0.1f).Set(Rig.Chest, Ch.RX, 0.08f)
+        .Keys(Rig.Neck, Ch.RX, (0, 0.09f), (0.5f, 0.12f)).Set(Rig.Head, Ch.RX, 0.07f).Set(Rig.Spine, Ch.RX, 0.09f).Set(Rig.Chest, Ch.RX, 0.09f)
         .Hand(L, Space.Chest, S(0, -0.09f, -0.37f, 0.15f, Clasp)).Hand(R, Space.Chest, S(0, -0.07f, -0.35f, 0.18f, Clasp));
 
     static Clip SwayClose() => Loop("sway close", 4.4f)
@@ -364,7 +364,7 @@ public static partial class ActClips
 
     /// <summary>Asleep on their feet: the weight on one leg, the arms dead from the shoulders, the head sinking and caught again. (Sorrow is the one bent over its hands.)</summary>
     static Clip Droop() => Loop("droop", 5.5f)
-        .Set(Rig.Spine, Ch.RX, -0.03f).Set(Rig.Chest, Ch.RX, 0.13f).Keys(Rig.Neck, Ch.RX, (0, 0.05f), (0.75f, 0.2f), (0.84f, 0.03f)).Keys(Rig.Head, Ch.RX, (0, 0.03f), (0.75f, 0.24f), (0.83f, -0.06f), (0.92f, 0.02f))
+        .Set(Rig.Spine, Ch.RX, -0.03f).Set(Rig.Chest, Ch.RX, 0.13f).Keys(Rig.Neck, Ch.RX, (0, 0.02f), (0.75f, 0.13f), (0.84f, 0)).Keys(Rig.Head, Ch.RX, (0, -0.02f), (0.75f, 0.13f), (0.83f, -0.08f), (0.92f, -0.02f))
         .Keys(Rig.Head, Ch.RZ, (0, 0.06f), (0.75f, 0.17f), (0.84f, 0.03f)).Keys(Rig.Hips, Ch.PX, (0, 0.025f), (0.5f, 0.04f)).Set(Rig.Hips, Ch.PY, -0.02f).Keys(Rig.Hips, Ch.RZ, (0, 0.04f), (0.5f, 0.06f)).Set(Rig.Spine, Ch.RZ, -0.05f)
         .Set(Rig.ArmL, Ch.RX, -0.06f).Set(Rig.ArmR, Ch.RX, -0.16f).Set(Rig.ForeL, Ch.RX, 0.12f).Set(Rig.ForeR, Ch.RX, 0.12f);
 

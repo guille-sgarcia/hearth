@@ -71,7 +71,7 @@ public partial class PeopleView : Node3D
 
     readonly Dictionary<string, Rig> _rigs = new();
     readonly Dictionary<string, ObjectSnapshot> _objects = new();
-    readonly BlockingCollection<(string Id, People.LookData.Appearance Look, string Key)> _jobs = new();
+    readonly BlockingCollection<(string Id, People.LookData.Appearance Look, string Key, int Style)> _jobs = new();
     readonly ConcurrentQueue<(string Id, Person? Person, string Key)> _done = new();
     /// <summary>The render map of each look queued, by its key (what a figure built from it shows).</summary>
     readonly Dictionary<string, Dictionary<string, string>> _flats = new();
@@ -115,8 +115,9 @@ public partial class PeopleView : Node3D
     /// <summary>Where the beds are drawn (null: they are taken to be of the usual height).</summary>
     public BedFinder? Beds { get; set; }
 
-    Person Build(People.LookData.Appearance look)
+    Person Build(People.LookData.Appearance look, int style)
     {
+        using var drawn = Style.For(style);
         using var cached = FigureCache.Open();
         if (!KeepsShapes) return Person.Build(look);
         using (MeshSource.Packing()) return Person.Build(look);
@@ -129,6 +130,8 @@ public partial class PeopleView : Node3D
     /// <summary>These are drawn before the rest when only some can be (<c>--faces=ID,ID</c>).</summary>
     public HashSet<string> Faces { get; } = new();
     int _cut;
+    /// <summary>The step of the style everyone is wanted at.</summary>
+    int _style = Style.Step;
 
     public PeopleView(bool threaded = true)
     {
@@ -174,7 +177,8 @@ public partial class PeopleView : Node3D
                 Quiet.Pool();
                 var allocated = GC.GetTotalAllocatedBytes();
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                var person = Build(job.Look);
+                var person = Build(job.Look, job.Style);
+                person.DrawnAs = job.Style;
                 _took[job.Id] = clock.Elapsed.TotalMilliseconds;
                 _notes[job.Id] = $"{clock.Elapsed.TotalMilliseconds:0} ms, {(GC.GetTotalAllocatedBytes() - allocated) / (1024.0 * 1024.0):0} MB allocated";
                 if (Timings) GD.Print($"Cut {job.Id}: {string.Join(", ", System.Linq.Enumerable.Select(Figure.LastBuild, (l) => $"{l.Key} {l.Value:0}"))} | {Prof.Report()}");
@@ -241,6 +245,13 @@ public partial class PeopleView : Node3D
         _lastTicks = ticks;
         _clock += _dt;
 
+        // The setting for how people are drawn has moved: everyone is looked at again, as if their look were new. They keep the figure
+        // they have until the other one is there, cut or read back on the builder's thread, and one a frame is put in its place.
+        if (_style != Style.Step)
+        {
+            _style = Style.Step;
+            foreach (var rig in _rigs.Values) rig.LookRef = null;
+        }
         // New faces and new looks go on the build queue, the controlled one and the nearest first.
         List<(float, Rig, CoreLook)>? wanted = null;
         foreach (var agent in snap.Agents)
@@ -252,13 +263,13 @@ public partial class PeopleView : Node3D
                 rig.LookRef = agent.Appearance;
                 bool older = rig.Stage != "" && rig.Stage != agent.LifeStage;
                 rig.Stage = agent.LifeStage;
-                var key = LookBridge.KeyOf(agent.Appearance) + "|" + rig.Stage;
+                var key = $"{LookBridge.KeyOf(agent.Appearance)}|{rig.Stage}|{_style}";
                 if (key != rig.WantKey)
                 {
                     rig.WantKey = key;
                     // On a figure in the world, paint and height are set in place and one shape key
                     // morphs at once (the creator's fast path); only the rest waits for a new figure.
-                    if (!older && !rig.Queued && rig.Person != null && TakeInPlace(rig, agent.Appearance, key)) continue;
+                    if (!older && !rig.Queued && rig.Person is { } now && now.DrawnAs == _style && TakeInPlace(rig, agent.Appearance, key)) continue;
                     if (!rig.Queued)
                     {
                         var d = agent.Id == controlledId ? -2 : Faces.Contains(agent.Id) ? -1 : new Vector2((float)agent.X - near.X, (float)agent.Z - near.Z).Length();
@@ -377,10 +388,10 @@ public partial class PeopleView : Node3D
         Interlocked.Increment(ref _allPending);
         var drawn = LookBridge.ToDrawn(look, rig.Id, rig.Stage);
         _flats[rig.WantKey] = LookPalette.Flat(look.ToRender());
-        if (_threaded) _jobs.Add((rig.Id, drawn, rig.WantKey));
-        else _sync.Enqueue((rig.Id, drawn, rig.WantKey));
+        if (_threaded) _jobs.Add((rig.Id, drawn, rig.WantKey, _style));
+        else _sync.Enqueue((rig.Id, drawn, rig.WantKey, _style));
     }
-    readonly Queue<(string Id, People.LookData.Appearance Look, string Key)> _sync = new();
+    readonly Queue<(string Id, People.LookData.Appearance Look, string Key, int Style)> _sync = new();
 
     void TakeBuilt(SimSnapshot snap)
     {
@@ -388,7 +399,9 @@ public partial class PeopleView : Node3D
         if (!_threaded && _sync.Count > 0)
         {
             var job = _sync.Dequeue();
-            _done.Enqueue((job.Id, Build(job.Look), job.Key));
+            var person = Build(job.Look, job.Style);
+            person.DrawnAs = job.Style;
+            _done.Enqueue((job.Id, person, job.Key));
         }
         while (_done.TryDequeue(out var done))
         {
@@ -413,7 +426,8 @@ public partial class PeopleView : Node3D
             var old = rig.Person;
             var person = done.Person;
             person.Name = done.Id;
-            person.Manner = (int)((uint)done.Id.GetHashCode() % 4);
+            uint own = 2166136261; foreach (char c in done.Id) own = (own ^ c) * 16777619; // (the same every time the game is opened)
+            person.Manner = (int)((own ^ own >> 13) % 4);
             person.Ground = (_, _) => rig.Floor;
             var id = done.Id;
             person.Footfall += (_, at) => Footfall?.Invoke(id, at);

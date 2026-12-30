@@ -170,8 +170,40 @@ public partial class Studio : Node3D
         {
             var part = id.Split('@'); var a = agents.First(a => a.Id == part[0]);
             if (part.Length == 1) return Drawn(a.Appearance, a.Id, Hearth.Core.Sim.LifeStages.StageOf(a));
-            var young = Drawn(a.Appearance); young.SetExtra(Hearth.Core.Sim.Look.YoungLook.YEARS, F(part[1])); return young;
+            var young = Drawn(a.Appearance, a.Id); young.SetExtra(Hearth.Core.Sim.Look.YoungLook.YEARS, F(part[1])); return young;
         }).ToList();
+    }
+
+    /// <summary>People made up as the creator's dice make them, one after another (<c>--made=N[@FROM]</c>).</summary>
+    static List<Appearance> Made(string ask)
+    {
+        var part = ask.Split('@'); int from = part.Length > 1 ? int.Parse(part[1]) : 0;
+        return Enumerable.Range(from, int.Parse(part[0])).Select(i => Worn(MadeUp(i))).ToList();
+    }
+    static Hearth.Core.Sim.Look.LookV2 MadeUp(int i)
+    {
+        var frame = i % 2 == 0 ? "feminine" : "masculine";
+        var look = Hearth.Core.Sim.Look.LookRandom.RandomLook(Hearth.Core.Sim.Look.LookData.CATALOGUE, new Hearth.Core.Sim.Look.RngStream((uint)(7001 + i * 97)).Next, frame);
+        look.Person.Head = Hearth.Core.Sim.Look.Heads.Of($"studio-{i}", frame);
+        return look;
+    }
+    static Appearance Worn(Hearth.Core.Sim.Look.LookV2 look, float years = 0)
+    {
+        var worn = Drawn(Hearth.Core.Sim.Look.LookProject.WornLook(look, new Hearth.Core.Sim.Look.Wearing { Occasion = "everyday", Outfit = look.Outfits["everyday"][0].Id }, Hearth.Core.Sim.Look.LookData.CATALOGUE), null, years > 0 ? null : "adult");
+        if (years > 0) worn.SetExtra(Hearth.Core.Sim.Look.YoungLook.YEARS, years);
+        return worn;
+    }
+    /// <summary>Two made-up parents and two of their children, the younger seven and the elder thirteen (<c>--family=N</c>).</summary>
+    static List<Appearance> FamilyOf(int n)
+    {
+        var (a, b) = (MadeUp(n * 2), MadeUp(n * 2 + 1));
+        Appearance Child(string frame, float years)
+        {
+            var kid = Hearth.Core.Sim.Look.Genetics.ChildOf(a.Person, b.Person, Hearth.Core.Sim.Look.LookData.CATALOGUE, new Hearth.Core.Sim.Look.RngStream((uint)(500 + n + years)).Next, frame);
+            kid.Person.Head = Hearth.Core.Sim.Look.Heads.Child(a.Person.Head!, b.Person.Head!, $"kid-{n}-{years}", frame);
+            return Worn(kid, years);
+        }
+        return [Worn(a), Worn(b), Child("feminine", 7), Child("masculine", 13)];
     }
 
     public static List<Appearance> Row()
@@ -229,6 +261,8 @@ public partial class Studio : Node3D
         var looks = args.TryGetValue("row", out var row) ? Rows(row) : Row();
         // --who=mira,jonah: the lane's own residents, as the game draws them.
         if (args.TryGetValue("who", out var who)) looks = Residents(who.Split(','));
+        if (args.TryGetValue("made", out var made)) looks = Made(made);
+        if (args.TryGetValue("family", out var family)) looks = FamilyOf(int.Parse(family));
         if (args.TryGetValue("only", out var only)) looks = [looks[int.Parse(only)]];
         // --variants=k:v,k:v;k:v: one figure of the first look per variant, each with its own changes.
         if (args.TryGetValue("variants", out var variants))

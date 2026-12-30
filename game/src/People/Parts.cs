@@ -100,6 +100,25 @@ public static class Parts
             new Godot.Collections.Array<Godot.Collections.Array> { shape }, ["blink"]);
     }
 
+    static Shader? _enamel;
+    /// <summary>
+    /// Teeth: ivory whatever way they face. They stand in the shade of the lips, and lit as anything else they were slate; light that
+    /// falls on the face is taken to reach them, and the shade of the mouth is painted on toward the back.
+    /// </summary>
+    public static Shader Enamel => _enamel ??= new Shader { Code = @"shader_type spatial;
+render_mode cull_disabled, shadows_disabled;
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.4;
+	SPECULAR = 0.25;
+	AO = 0.8;
+}
+void light() {
+	float facing = 0.5 + 0.5 * clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	DIFFUSE_LIGHT += facing * (LIGHT_IS_DIRECTIONAL ? 1.0 : ATTENUATION) * LIGHT_COLOR * vec3(1.0, 0.95, 0.86) / PI;
+}
+" };
+
     /// <summary>A row of teeth: an open cylinder wrapped round the front of the mouth, painted with gaps.</summary>
     public static ArrayMesh TeethRow(float arch, float wrap, bool lower)
     {
@@ -111,13 +130,15 @@ public static class Parts
             float t = -wrap + 2 * wrap * i / around;
             var d = new Vector3(MathF.Sin(t), 0, MathF.Cos(t));
             // Each tooth a soft ivory with a shaded gap either side, darker toward the back.
-            float tooth = MathF.Abs(MathF.Sin(t / (2 * wrap) * MathF.PI * 6));
-            var ivory = new Color(0.82f, 0.78f, 0.7f) * (0.75f + 0.25f * MathF.Pow(tooth, 0.3f)) * (1 - 0.6f * MathF.Abs(t) / wrap);
+            float tooth = MathF.Abs(MathF.Sin(t / (2 * wrap) * MathF.PI * 8));
+            var ivory = new Color(0.97f, 0.89f, 0.75f) * (0.92f + 0.08f * MathF.Pow(tooth, 0.3f)) * (1 - 0.5f * MathF.Pow(MathF.Abs(t) / wrap, 2.4f)); ivory.A = 1;
+            // (Turned a little to the sky, or lips keep all light off them and they are slate.)
+            var up = lower ? d : (d + new Vector3(0, 0.75f, 0)).Normalized();
             var gum = new Color(0.55f, 0.22f, 0.22f);
             float top = lower ? -h / 2 : h / 2, bottom = lower ? h / 2 : -h / 2;
-            v.Add(d * arch + new Vector3(0, top, 0)); n.Add(d); c.Add(gum);
-            v.Add(d * arch + new Vector3(0, top * 0.5f, 0)); n.Add(d); c.Add(ivory);
-            v.Add(d * arch + new Vector3(0, bottom, 0)); n.Add(d); c.Add(ivory);
+            v.Add(d * arch + new Vector3(0, top, 0)); n.Add(up); c.Add(gum);
+            v.Add(d * arch + new Vector3(0, top * 0.5f, 0)); n.Add(up); c.Add(ivory);
+            v.Add(d * arch + new Vector3(0, bottom, 0)); n.Add(up); c.Add(ivory);
         }
         for (int i = 0; i < around; i++)
             for (int k = 0; k < 2; k++)

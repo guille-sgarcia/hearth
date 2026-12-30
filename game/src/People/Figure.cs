@@ -51,6 +51,9 @@ public partial class Figure : Node3D
     /// <summary>The lips meet at rest; the jaw holds shut at or below this.</summary>
     public const float RestJaw = -0.1f;
 
+    /// <summary>Its cut was read back rather than made.</summary>
+    public bool FromDisk { get; private init; }
+
     public static Figure Build(Appearance look)
     {
         HumanAsset.Load();
@@ -73,7 +76,7 @@ public partial class Figure : Node3D
         Mark("light meshes");
         var person = cut.Person;
         var plan = person.Plan;
-        var fig = new Figure { Name = "Figure", Person = person, Plan = plan, Look = look };
+        var fig = new Figure { Name = "Figure", Person = person, Plan = plan, Look = look, FromDisk = cut.FromDisk };
         fig.Scaled = new Node3D { Name = "Scaled", Scale = Vector3.One * plan.Marks.Scale };
         fig.AddChild(fig.Scaled);
         fig.Skeleton = BodyMesh.Skeleton(plan.Joints);
@@ -357,15 +360,13 @@ public partial class Figure : Node3D
         float arch = MathF.Max(0.012f, teethFront.Z - teethAt.Z);
         float cornerHalf = 0;
         foreach (var v in asset.Landmarks["mouthCorners"]) cornerHalf = MathF.Max(cornerHalf, MathF.Abs(P[v * 3] - teethAt.X));
-        float wrap = MathF.Min(0.95f, MathF.Asin(MathF.Min(1, cornerHalf * 0.8f / arch)));
+        float wrap = MathF.Min(1.32f, MathF.Asin(MathF.Min(0.97f, cornerHalf * 1.05f / arch)));
         var lips = asset.Landmarks["lipLoop"];
         float seam = 0, front = float.NegativeInfinity;
         foreach (var v in lips) { seam += P[v * 3 + 1]; front = MathF.Max(front, P[v * 3 + 2]); }
         seam /= lips.Length;
-        var mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.45f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
-        _teethRest = new Vector3(teethAt.X - headAt.X, seam - (Plan.Marks.Feminine ? 0.0012f : 0.0032f) - headAt.Y, MathF.Min(teethFront.Z + 0.008f, front - 0.001f) - arch - headAt.Z);
-        // (The shade in the mouth is painted on them; a hard shadow of the lips over that made them slate.)
-        if (Sculpt.On && mat is StandardMaterial3D teeth) { teeth.DisableReceiveShadows = true; teeth.AlbedoColor = new Color(1.25f, 1.16f, 1.02f); teeth.DisableAmbientLight = false; }
+        var mat = new ShaderMaterial { Shader = Parts.Enamel };
+        _teethRest = new Vector3(teethAt.X - headAt.X, seam - (Plan.Marks.Feminine ? 0.0012f : 0.0032f) - headAt.Y, MathF.Min(teethFront.Z + 0.0098f, front - 0.0006f) - arch - headAt.Z);
         _teeth = new MeshInstance3D { Name = "Teeth", Mesh = Parts.TeethRow(arch, wrap, false), MaterialOverride = mat, Position = _teethRest, Visible = false };
         _lowerTeeth = new MeshInstance3D { Name = "LowerTeeth", Mesh = Parts.TeethRow(arch, wrap, true), MaterialOverride = mat, Scale = new Vector3(0.9f, 0.8f, 0.9f), Visible = false };
         int low = lips[0];
@@ -413,7 +414,8 @@ public partial class Figure : Node3D
         bool pursed = pucker > 0.6f;
         if (_teeth is not null)
         {
-            _teeth.Position = _teethRest + new Vector3(0, 0.0025f, -0.007f) * pucker;
+            // (A smile draws the lips up off them: they are let down a little, so that they fill it from side to side.)
+            _teeth.Position = _teethRest + new Vector3(0, 0.0025f, -0.007f) * pucker + new Vector3(0, -0.0042f, 0.0004f) * Math.Clamp(_face[(int)HumanMove.Smile], 0, 1);
             _teeth.Visible = jaw > 0.06f && !pursed;
             _lowerTeeth!.Position = _lowerRest + _jawDrop * jaw + new Vector3(0, -0.001f, -0.006f) * pucker;
             _lowerTeeth.Visible = jaw > 0.2f && !pursed;

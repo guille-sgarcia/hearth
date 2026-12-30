@@ -14,7 +14,7 @@ namespace Hearth.People;
 
 /// <summary>
 /// Cut figures kept on disk (<c>user://figures</c>), so the lane's people are cut once and read ever after. A file is
-/// good for one look, one build of the game and one base body: any of them changed, it is cut again. The oldest go
+/// good for one look, one step of the style (<see cref="Style"/>), one build of the game and one base body: any of them changed, it is cut again. The oldest go
 /// when the folder outgrows <see cref="Most"/>. A file that cannot be read is dropped and the figure cut.
 /// <para>
 /// A figure is two files: <c>.figure</c> has everything it needs to be seen from a few metres off, and <c>.near</c> the
@@ -48,11 +48,11 @@ public static class FigureCache
         return folder;
     });
     static readonly Lazy<string> Version = new(() =>
-        $"{Layout} {typeof(FigureCache).Assembly.ManifestModule.ModuleVersionId} {typeof(Hearth.Core.Sim.Appearance).Assembly.ManifestModule.ModuleVersionId} {Godot.FileAccess.GetMd5("res://models/human.bin")} {FigureMesh.NoLods} {Style.Step} {Sculpt.On} {PlayLook.On} {PlayLook.Head}");
+        $"{Layout} {typeof(FigureCache).Assembly.ManifestModule.ModuleVersionId} {typeof(Hearth.Core.Sim.Appearance).Assembly.ManifestModule.ModuleVersionId} {Godot.FileAccess.GetMd5("res://models/human.bin")} {Godot.FileAccess.GetMd5("res://people/heads.bin")} {FigureMesh.NoLods}");
 
     static string PathOf(Appearance look, bool packed)
     {
-        var key = SHA256.HashData(Encoding.UTF8.GetBytes($"{Version.Value} {packed} {look.ToJson()}"));
+        var key = SHA256.HashData(Encoding.UTF8.GetBytes($"{Version.Value} {Style.Step} {packed} {look.ToJson()}"));
         return Path.Combine(Folder.Value, Convert.ToHexString(key, 0, 12).ToLowerInvariant() + ".figure");
     }
 

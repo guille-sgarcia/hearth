@@ -88,7 +88,7 @@ public partial class CreatorShell : Control
         this.store = store;
         this.cat = cat ?? LookData.CATALOGUE;
         this.presets = presets ?? CreatorPresets.Game();
-        if (presets == null && cat == null && People.Sculpt.On)
+        if (presets == null && cat == null)
             this.presets = this.presets with { Styled = [.. this.presets.Styled, .. People.PlayWardrobe.Presets(this.cat)] };
         this.dev = dev;
         Theme = CreatorStyle.Get();

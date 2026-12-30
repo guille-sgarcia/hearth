@@ -45,7 +45,8 @@ static class PlayLight
 	// Saturate the return in daylight; zero incident light gives zero fill.
 	float return_ = LIGHT_IS_DIRECTIONAL ? smoothstep(0.0, 0.16, dot(LIGHT_COLOR, vec3(0.333))) : 0.0;
 	DIFFUSE_LIGHT += vec3(0.044, 0.047, 0.064) * return_ * (1.0 - edge_light);
-	SPECULAR_LIGHT += vec3(0.052, 0.064, 0.084) * edge_light * edge_light
+	// (None in the dark of a mouth.)
+	SPECULAR_LIGHT += vec3(0.052, 0.064, 0.084) * edge_light * edge_light * smoothstep(0.02, 0.05, dot(ALBEDO, vec3(0.333)))
 		* (0.13 * return_ + (0.4 + 0.6 * max(dot(NORMAL, LIGHT), 0.0)) * ATTENUATION * LIGHT_COLOR / PI);
 ";
 }

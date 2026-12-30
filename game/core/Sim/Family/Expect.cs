@@ -301,6 +301,7 @@ public static class Expect
         var parents = new List<string> { a.Id };
         if (b != null) parents.Add(b.Id);
         state.People.Add(new TreePerson { Id = id, Name = infant.Name, Frame = frame, Born = world.Clock.Day, Parents = parents, Adopted = adopted ? true : null });
+        Heads.Fill(world, id, look);
         Family.Count(world, adopted ? "adopted" : "born");
         Furnish.Cot(world, home);
         var word = frame == "feminine" ? "daughter" : "son";

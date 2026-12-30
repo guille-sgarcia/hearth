@@ -23,7 +23,7 @@ float Val(string k, float d) => opt.TryGetValue(k, out var v) ? float.Parse(v) :
 
 string root = AppContext.BaseDirectory;
 while (!File.Exists(Path.Combine(root, "public/models/human.bin"))) root = Path.GetDirectoryName(root) ?? throw new Exception("no public/models/human.bin above " + AppContext.BaseDirectory);
-HumanAsset.Load(Path.Combine(root, "public/models/human.bin"));
+HumanAsset.Load(Path.Combine(root, "public/models/human.bin")); Sculpt.Path = Path.Combine(root, "game/people/heads.bin");
 
 var all = Wardrobes.All();
 var looks = Get("looks", "all") is "all" ? all : Get("looks", "").Split(',').Select(n => all.First(l => l.Name == n)).ToList();

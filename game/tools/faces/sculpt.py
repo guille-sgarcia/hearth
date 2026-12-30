@@ -131,6 +131,21 @@ class Tools(Head):
         return s.fair(np.exp(-((x - c[0]) / 17) ** 4 - ((y - c[1] - 1.45 * r) / (r * .75)) ** 4 * 0 - ((y - c[1] + 1.45 * r) / (r * .72)) ** 4) * ease(r + 2.2, r + 4.5, e) * (s.P[:, 2] > -12) * (y < c[1] + low) * .95, lam)
     def lipw(s, lo=0, hi=9): return ((s.ring <= hi) & (s.ring >= lo)).astype(float)
 
+    def target(s, **by):
+        """One of the base's own targets, as a finishing tool: name with _ for -, weight."""
+        for n, w in by.items():
+            i, t = s.a.targets[n.replace('_', '-')]; o, k = t['offset'], t['count']; np.add.at(s.P, s.a.ti[o:o + k], s.a.td[o:o + k] * (w * t['scale'] * s.size / MM)); s.J += s.a.tj[i] * w * s.size / MM
+        return s
+    def rest(s, corner=.9, back=.5, low=0, chin=.6):
+        """The mouth at ease: its corners stand this far over the seam's middle and lie back a little; the lower lip up; the fold under it soft."""
+        P, a = s.P, s.a; seam = P[a.lm['lipLoop']]; m = seam[np.abs(seam[:, 0]) < 10]; mid = m[m[:, 2] > m[:, 2].max() - 3.5, 1].mean(); c = P[a.lm['mouthCorners']]; cx = np.abs(c[:, 0]).max(); need = corner - (c[:, 1].mean() - mid)
+        u = np.clip(np.abs(P[:, 0]) / cx, 0, 1.25); known = (s.ring <= 11) | a.inside & (np.hypot(P[:, 0], P[:, 1] - mid) < 42) & (P[:, 2] > -25); d = np.zeros_like(P)
+        d[:, 1] = need * u ** 1.6; d[:, 2] = -back * u ** 2; d[a.inside] *= np.clip(1 - (6 - P[a.inside, 2]) / 40, 0, 1)[:, None]
+        free = (s.w > .5) & (P[:, 2] > -40) & (np.abs(P[:, 1] - mid) < 30) & ~((np.abs(P[:, 0]) < 16) & (P[:, 1] > mid + 9)); s.P = P + np.where(known[:, None], d, 0) + s.spread(known, d, free) * ~known[:, None]
+        if low: s.brush((0, mid - 6, 34), (17, 6, 11), (0, low, .2), s.lipw(1, 13) * ~s.upper)
+        if chin: s.fair(chin * np.exp(-(np.abs(s.P[:, 0]) / 24) ** 4 - ((s.P[:, 1] - mid + 15) / 8) ** 2) * (s.ring > 9) * (s.P[:, 2] > -10), 40)
+        return s
+
 # ---------------------------------------------------------------- proportions: a smooth warp through named points
 
 # Where the points are on the woman's base, in the front view (x, y); the man's are found by the same share of the way down the face.
@@ -194,7 +209,7 @@ def woman(a):
         ahead={120: 0, 75: 1.5, 50: 2, 16: -.6, 0: 0, -46: 0, -82: .5, -95: 1.5, -112: 0}, half=34)
     h.eyes(1.16, out=.6, up=-.3).lids(upper=-.1, tilt=.7)
     # the brow at ease: its inner end up and smooth where the base draws it down in a frown
-    h.brush((11, 13, 27), (11, 9, 12), (.6, 4.4, -1.2)).brush((30, 15, 18), (18, 8, 14), (0, 1.4, -.6)).brush((0, 13, 28), (9, 9, 10), (0, 1, -1.2)); h.fair(.75 * np.exp(-(h.P[:, 0] / 22) ** 2 - ((h.P[:, 1] - 20) / 12) ** 2) * (h.P[:, 2] > 5), 60)
+    h.brush((11, 13, 27), (11, 9, 12), (.6, 2.3, -.8)).brush((32, 15, 18), (17, 8, 14), (0, 2.6, -.4)); h.fair(.95 * np.exp(-(h.P[:, 0] / 27) ** 4 - ((h.P[:, 1] - 23) / 14) ** 4) * (h.P[:, 2] > 5), 200)
     # the tip of the nose drawn in and turned up, its wings narrower
     h.brush((0, -32, 42), (11, 10, 13), (0, 1.6, -2.6)).brush((13, -37, 28), (7, 8, 11), (-1.5, .6, 0)).brush((6, -14, 32), (6, 16, 10), (-.8, 0, 0))
     # apples of the cheeks
@@ -202,7 +217,8 @@ def woman(a):
     # the lips' own planes, the corners level
     up, low = h.lipw(2, 13) * h.upper, h.lipw(2, 13) * ~h.upper
     h.brush((0, -55, 38), (15, 6, 10), (0, .6, .8), up).brush((0, -69, 34), (13, 6, 10), (0, -.5, 1.4), low).brush((23, -63, 18), (9, 7, 10), (.4, 2.9, .5))
-    h.undereye()
+    h.target(ear_wing_decr=.35, nose_nostrils_width_incr=.25)
+    h.undereye(); h.rest(3.0, .4, chin=.5)
     h.fit(); return h
 
 def man(a, h=None):
@@ -210,17 +226,17 @@ def man(a, h=None):
     # The lower face a little shorter, a square but not a heavy jaw, the brow's shelf drawn back off the eyes, a chin.
     h.face(wide={120: 1, 40: 1, 0: 1, -40: .985, -78: .95, -105: .93, -125: .95, -150: 1}, high={120: 0, 10: 0, -20: 0, -46: 1.6, -78: 3.4, -110: 6, -125: 5.5, -150: 0},
         ahead={120: 0, 70: 1, 45: 1, 18: -3, 0: -.6, -46: 0, -92: .5, -108: 2.6, -125: 0}, half=36)
-    h.eyes(1.2, out=.4, up=.4).lids(upper=1.9, lower=.1, tilt=.4)
-    h.brush((30, 15, 18), (18, 7, 14), (0, 2.2, -1.6)); h.brush((11, 12, 27), (10, 8, 12), (.4, 2.2, -.8)); h.fair(.7 * np.exp(-(h.P[:, 0] / 22) ** 2 - ((h.P[:, 1] - 19) / 11) ** 2) * (h.P[:, 2] > 5), 60)
+    h.eyes(1.2, out=.4, up=.4).lids(upper=2.8, lower=.1, tilt=.4)
+    h.brush((32, 15, 18), (17, 7, 14), (0, 3.4, -1.6)); h.brush((11, 12, 27), (10, 8, 12), (.4, 2.6, -.8)); h.fair(.8 * np.exp(-(h.P[:, 0] / 22) ** 2 - ((h.P[:, 1] - 19) / 11) ** 2) * (h.P[:, 2] > 5), 60)
     h.brush((0, -42, 42), (12, 11, 14), (0, 2, -2.4)).brush((14, -46, 28), (8, 9, 12), (-1.6, .6, 0))
     h.brush((38, -32, 14), (20, 16, 18), (0, 1, 1.6))
     up, low = h.lipw(2, 13) * h.upper, h.lipw(2, 13) * ~h.upper
-    h.brush((0, -66, 38), (17, 6, 10), (0, .3, 1.2), up).brush((0, -82, 33), (15, 6, 10), (0, -.6, 1.4), low)
+    h.brush((0, -66, 38), (17, 6, 10), (0, .9, 1.6), up).brush((0, -82, 33), (15, 6, 10), (0, -.9, 1.8), low)
     # the corners level, and the skin beyond them without the base's pinch
     h.brush((25, -75, 16), (10, 7, 11), (.6, 8.2, 1.2)); my = h.P[a.lm['lipLoop'], 1].mean(); x = np.abs(h.P[:, 0])
     h.fair(np.exp(-((x - 33) / 9) ** 2 - ((h.P[:, 1] - my) / 12) ** 2) * (h.ring > 10) * (h.P[:, 2] > -20), 60)
-    # no bag under the eye
-    h.undereye()
+    # no bag under the eye; the ears closer; the mouth at ease
+    h.undereye(); h.target(ear_wing_decr=.4); h.rest(6.0, .8, low=.6, chin=.85)
     h.fit(1.1); return h
 
 def child(a):
@@ -247,13 +263,14 @@ def child(a):
     h.fair(.85 * np.exp(-((np.abs(h.P[:, 0]) - 33) / 15) ** 2 - ((h.P[:, 1] + 22) / 7) ** 2) * (h.P[:, 2] > -15) * (e > 19.5), 120)
     # from the mouth out to the cheek without a crease
     my = h.P[a.lm['lipLoop'], 1].mean(); x = np.abs(h.P[:, 0]); h.fair(np.exp(-(np.maximum(0, x - 34) / 9) ** 2 - ((h.P[:, 1] - my + 4) / 15) ** 2) * ease(12, 17, h.ring) * (x > 9) * (h.P[:, 2] > -20) * .9, 160)
-    h.undereye(); h.brush((11, 6, 27), (11, 9, 13), (.4, 2.4, .2)).brush((30, 12, 18), (18, 8, 14), (0, 1.6, .4))
+    h.undereye(); h.brush((11, 6, 27), (11, 9, 13), (.4, .9, .2)).brush((32, 12, 18), (17, 8, 14), (0, 2.0, .4)); h.fair(.9 * np.exp(-(h.P[:, 0] / 25) ** 4 - ((h.P[:, 1] - 17) / 13) ** 4) * (h.P[:, 2] > 5), 160)
+    h.target(nose_nostrils_width_incr=.4, nose_nostrils_angle_down=.4); h.rest(2.8, .3, low=.3, chin=1)
     h.fit(.9); return h
 
 # ---------------------------------------------------------------- the residents: each one's own face over the frame's
 
 def own(base, a, male, f):
-    h = Curves(a, {'race-male' if male else 'race-female': 1, **closed(male)}); d = delta(base(a)); h.P += d[0]; h.J += d[1]; h.P1, h.J1 = h.P.copy(), h.J.copy(); f(h); h.fit(1.05); return h
+    h = Curves(a, {'race-male' if male else 'race-female': 1, **closed(male)}); d = delta(base(a)); h.P += d[0]; h.J += d[1]; h.P1, h.J1 = h.P.copy(), h.J.copy(); f(h); h.rest(6.4 if male else 3.5, .4 if male else .2, chin=0); h.fit(1.05); return h
 
 def lips(h, up=(0, 0, 0), low=(0, 0, 0), wide=1.0):
     my = h.P[h.a.lm['lipLoop'], 1].mean(); u, l = h.lipw(2, 13) * h.upper, h.lipw(2, 13) * ~h.upper
@@ -261,22 +278,24 @@ def lips(h, up=(0, 0, 0), low=(0, 0, 0), wide=1.0):
     if wide != 1: h.P[:, 0] *= 1 + (wide - 1) * np.exp(-((h.P[:, 1] - my) / 15) ** 2) * ease(-12, 6, h.P[:, 2]) * h.w
 
 def mira(h):
-    # Heart-shaped: broad at the cheeks, a pointed little chin; a short nose that turns up; wide-set, round eyes.
-    h.face(wide={120: 1, 40: 1.01, 0: 1.02, -30: 1.045, -62: 1.0, -88: .93, -110: .96, -150: 1}, high={120: 0, 0: 0, -30: 1.5, -62: 1.5, -88: .5, -115: 0}, ahead={120: 0, 50: 1, 8: -1, -12: -2, -40: 0, -88: .8, -115: 0}, half=22)
-    h.eyes(1.04, out=1.2).lids(upper=.5, lower=.4)
-    h.brush((0, -31, 40), (10, 9, 12), (0, 2.6, -1)).brush((0, -14, 31), (7, 12, 10), (0, 0, -1.8)).brush((37, -28, 16), (18, 13, 17), (.8, .8, 2.4)); lips(h, (0, .5, .3), (0, -.2, .4), .95)
+    # Heart-shaped: broad at the cheeks, a pointed little chin; a short nose, softly scooped, that turns up; wide-set, round eyes.
+    h.face(wide={120: 1, 40: 1.01, 0: 1.02, -30: 1.045, -62: 1.0, -88: .93, -110: .96, -150: 1}, high={120: 0, 0: 0, -30: 1.5, -62: 1.5, -88: .5, -115: 0}, ahead={120: 0, 50: 1, 8: -1, -14: -3.2, -28: -1.2, -40: .4, -88: .8, -115: 0}, half=20)
+    h.eyes(1.04, out=1.2).lids(upper=-.2, lower=.4)
+    h.brush((0, -31, 40), (10, 9, 12), (0, 2.0, -.4)).brush((0, -15, 31), (7, 11, 10), (0, 0, -1.6)).brush((37, -28, 16), (18, 13, 17), (.8, .8, 2.4)); lips(h, (0, .5, .3), (0, -.2, .4), .97); h.target(nose_nostrils_angle_down=.35, nose_flaring_incr=.2)
 def jonah(h):
-    # Long and open: a straight strong nose, a wide mouth, a square chin with a break in it, eyes that slope down a little and crinkle.
-    h.face(wide={120: .985, 40: .985, 0: .98, -40: .965, -78: .975, -105: 1.02, -125: 1.0, -150: 1}, high={120: 2, 40: 1, 0: 0, -40: -2, -78: -2, -108: -3, -125: -3, -150: 0}, ahead={120: 0, 20: .8, 0: 1.2, -20: 2, -46: 1, -78: 0, -104: 2, -125: 0}, half=20)
-    h.lids(upper=-.3, tilt=-1.5); h.brush((0, -24, 38), (8, 18, 12), (0, 0, 1.2)); lips(h, (0, 0, -.3), (0, 0, .2), 1.10); h.brush((0, -106, 28), (4, 8, 8), (0, 0, -.8)); h.brush((14, -106, 24), (9, 8, 10), (.6, 0, .8)); h.brush((26, -77, 16), (9, 7, 11), (0, 1.6, .4))
+    # Lean and open: a long narrow face that tapers, a fine straight nose, a wide mouth, a clear chin, eyes that slope down a little.
+    h.face(wide={120: .98, 40: .975, 0: .965, -30: .955, -60: .935, -84: .93, -108: .965, -125: .96, -150: 1}, high={120: 2, 40: 1, 0: 0, -40: -1.5, -78: -1.5, -108: -3.2, -125: -3.2, -150: 0}, ahead={120: 0, 20: .4, 0: .6, -20: 1.2, -46: .8, -78: .3, -104: 3.2, -125: .6}, half=20)
+    h.lids(upper=.1, tilt=-1.1); h.brush((6, -16, 32), (6, 18, 11), (-1.5, 0, .3)).brush((13, -46, 28), (8, 9, 12), (-2.2, .3, -.2)).brush((0, -42, 42), (9, 9, 12), (0, .8, -.6)); h.brush((47, -20, 3), (14, 9, 16), (1.2, .8, 1.2)).brush((44, -52, 2), (15, 14, 20), (-1.8, 0, -1.2))
+    lips(h, (0, .5, .5), (0, -.3, .7), 1.13); h.brush((12, -108, 25), (9, 8, 10), (.5, 0, 1.0)); h.target(ear_wing_decr=.45, nose_point_width_decr=.35, ear_scale_decr=.2)
 def nia(h):
-    # High cheekbones and a long oval; almond eyes lifted at the corners; a broad soft nose; full lips.
-    h.face(wide={120: .99, 40: .985, 0: 1, -22: 1.025, -45: .97, -66: .95, -95: .95, -115: .97, -150: 1}, high={120: 2, 30: 1.5, 0: 0, -46: -1, -66: -1.8, -95: -3.5, -115: -3, -150: 0}, ahead={120: 0, 55: 1.5, 8: -.4, -14: -1.8, -50: 1, -66: 1.6, -92: 0, -115: 0}, half=26)
-    h.lids(upper=-.5, lower=-.2, tilt=2.4, arch=-.12); h.brush((47, -18, 4), (15, 9, 16), (2.2, 1.5, 1.6)).brush((13, -36, 27), (8, 9, 12), (3, 0, 1)).brush((0, -33, 40), (11, 9, 12), (0, -.4, -1.2)).brush((44, -52, 0), (16, 14, 20), (-1.4, 0, -1.4)); lips(h, (0, 1.1, 1.5), (0, -1.1, 1.8), 1.04)
+    # High strong cheekbones and a long oval; almond eyes lifted at the corners, level brows; a broad soft nose; full lips.
+    h.face(wide={120: .99, 40: .985, 0: 1, -22: 1.035, -45: .97, -66: .95, -95: .95, -115: .97, -150: 1}, high={120: 2, 30: 1.5, 0: 0, -46: -1, -66: -1.8, -95: -3.5, -115: -3, -150: 0}, ahead={120: 0, 55: 1.5, 8: -.4, -14: -1.8, -50: 1, -66: 1.8, -92: 0, -115: 0}, half=26)
+    h.eyes(1.02, out=.9).lids(upper=.2, lower=-.1, tilt=2.0, arch=.10); h.brush((47, -17, 4), (15, 9, 16), (3.0, 2.0, 2.6)).brush((13, -36, 27), (8, 9, 12), (2.6, 0, 1)).brush((0, -33, 40), (11, 9, 12), (0, -.4, -1.2)).brush((45, -50, 0), (16, 13, 20), (-2.4, 0, -2.0))
+    lips(h, (0, 1.0, 2.0), (0, -1.5, 2.5), 1.05); h.target(ear_wing_decr=.3, ear_lobe_decr=.8, ear_scale_decr=.2)
 def hugo(h):
-    # Fifty-two and comfortable: a broad heavy jaw going soft, a big nose with a bump in it, small hooded kind eyes under a wide low brow, large ears.
-    h.face(wide={120: 1.01, 40: 1.03, 0: 1.04, -40: 1.07, -78: 1.13, -105: 1.15, -125: 1.14, -150: 1.06}, high={120: -3, 40: -2, 0: 0, -46: -3.5, -78: -2, -108: 0, -125: 1, -150: 0}, ahead={120: 0, 20: 2.5, 0: .6, -14: 4.6, -28: 3, -46: 3.4, -78: -.8, -106: -1.5, -125: 2.5}, half=17)
-    h.eyes(.94).lids(upper=-.9, lower=.2, tilt=-1.8); h.brush((32, 9, 17), (19, 6, 12), (.6, -2, 2)); h.brush((14, -46, 28), (10, 9, 12), (3.6, -.8, 1.2)).brush((0, -46, 43), (12, 10, 13), (0, -2.6, 1.6)); h.brush((38, -74, 6), (16, 14, 19), (2.4, -2.6, 2)); lips(h, (0, -.6, -.8), (0, .2, 0), 1.0)
+    # Fifty-two, broad and warm: a wide soft jaw, round cheeks, a big nose with a full tip, small kind eyes under a wide low brow, large ears that lie close.
+    h.face(wide={120: 1.02, 40: 1.035, 0: 1.045, -30: 1.075, -55: 1.11, -78: 1.14, -105: 1.14, -125: 1.13, -150: 1.06}, high={120: -3, 40: -2, 0: 0, -46: -2.5, -78: -1, -108: 2.5, -125: 3, -150: 0}, ahead={120: 0, 20: 1.6, 0: .4, -14: 3.4, -28: 2.4, -46: 3.4, -78: -.6, -106: -1.8, -125: 2}, half=19)
+    h.eyes(.96).lids(upper=-.5, lower=.2, tilt=-1.3); h.brush((32, 9, 17), (19, 6, 12), (.6, -.6, 2)); h.brush((14, -46, 28), (10, 9, 12), (3.4, -.4, 1.2)).brush((0, -45, 43), (13, 11, 13), (0, -1.2, 2.2)); h.brush((38, -33, 15), (19, 15, 18), (1.6, 1.0, 4.2)).brush((40, -72, 6), (16, 15, 19), (2.6, -1.0, 2.4)); lips(h, (0, .1, .2), (0, 0, .8), 1.0); h.target(ear_wing_decr=.3)
 def adele(h):
     # Fine-boned: a narrow face, long straight nose, eyes set a little close and tilted, a composed small mouth.
     h.face(wide={120: .97, 40: .96, 0: .96, -30: .965, -66: .93, -95: .94, -115: .96, -150: 1}, high={120: 1, 0: 0, -46: -2.6, -66: -2.6, -95: -3, -115: -3, -150: 0}, ahead={120: 0, 0: 1.4, -20: 1.6, -46: 1, -66: .4, -95: 1.2, -115: 0}, half=20)
@@ -298,7 +317,41 @@ def tess(h):
     h.face(wide={120: 1.01, 40: 1.02, 0: 1.03, -30: 1.03, -62: .99, -90: .95, -112: .97, -150: 1}, high={120: -2, 0: 0, -30: 2, -46: 3, -66: 4, -95: 6, -115: 5.5, -150: 0}, ahead={120: 0, 50: 1.6, 6: -1.4, -14: -2.4, -46: 0, -66: .8, -92: 0, -115: 0}, half=22)
     h.eyes(1.06, out=.4).lids(upper=.4, tilt=1.2); h.brush((0, -31, 40), (11, 9, 12), (0, 1.8, -.6)).brush((13, -34, 27), (8, 8, 11), (1.4, .4, .4)).brush((37, -30, 15), (18, 13, 17), (.6, .4, 1.8)); lips(h, (0, .8, .9), (0, -.7, 1), .98)
 
-WOMEN, MEN = dict(mira=mira, nia=nia, adele=adele, maren=maren, tess=tess), dict(jonah=jonah, hugo=hugo, ren=ren, soren=soren)
+# Eight more nobody in the town has as their own: with the residents' they are what a made or a born person's face is put together from.
+def f1(h):
+    # Long and gentle: a high forehead, a long fine nose, heavy lids, a soft narrow chin.
+    h.face(wide={120: .98, 40: .975, 0: .975, -30: .97, -66: .955, -95: .95, -115: .96, -150: 1}, high={120: 4, 40: 2.5, 0: 0, -46: -3.2, -66: -3.6, -95: -4.5, -115: -4, -150: 0}, ahead={120: 0, 55: 1.4, 5: 1.0, -18: 1.8, -40: 1.2, -66: 0, -95: .4, -115: 0}, half=20)
+    h.lids(upper=-.6, lower=.2, tilt=-.8); h.brush((0, -34, 41), (10, 9, 12), (0, -1.2, .8)).brush((6, -16, 32), (6, 14, 10), (-.8, 0, .4)); lips(h, (0, .4, .4), (0, -.6, 1.0), 1.0)
+def f2(h):
+    # Round and merry: full low cheeks, a little round nose, wide eyes, a short chin, a small full mouth.
+    h.face(wide={120: 1.0, 40: 1.01, 0: 1.03, -35: 1.065, -66: 1.05, -90: 1.0, -112: 1.0, -150: 1}, high={120: -2, 0: 0, -46: 2.2, -66: 3, -95: 5, -115: 5, -150: 0}, ahead={120: 0, 50: 1.2, 5: -1.4, -16: -2.4, -46: -.4, -90: -.8, -115: 0}, half=24)
+    h.eyes(1.04, out=.8).lids(upper=.2, lower=.3, tilt=.2); h.brush((38, -36, 14), (20, 16, 18), (1.2, 0, 3.4)).brush((0, -34, 41), (10, 9, 12), (0, .8, -1.0)).brush((12, -36, 27), (8, 8, 11), (.8, .4, .6)); lips(h, (0, .8, 1.0), (0, -.8, 1.4), .92)
+def f3(h):
+    # Strong and square: a broad jaw, straight brows, a high-bridged nose, a wide firm mouth.
+    h.face(wide={120: 1.0, 40: 1.0, 0: 1.01, -40: 1.02, -66: 1.055, -92: 1.09, -112: 1.06, -150: 1}, high={120: 0, 0: 0, -46: -.8, -66: -1, -95: -2, -115: -2, -150: 0}, ahead={120: 0, 20: .8, 2: 1.8, -18: 2.6, -44: .8, -66: 0, -95: 1.4, -115: 0}, half=22)
+    h.lids(upper=-.2, tilt=.6); h.brush((46, -19, 4), (15, 9, 16), (1.6, .8, 1.4)).brush((13, -37, 27), (8, 8, 11), (1.0, 0, .4)); lips(h, (0, .1, .2), (0, -.4, .6), 1.08)
+def f4(h):
+    # Small-boned and wide-eyed: a pointed chin, hollows under the cheekbones, a low soft bridge, a full lower lip.
+    h.face(wide={120: 1.0, 40: 1.01, 0: 1.01, -22: 1.02, -50: .955, -72: .92, -95: .90, -112: .94, -150: 1}, high={120: 0, 0: 0, -40: 1.2, -66: 1.2, -95: 1, -115: 1, -150: 0}, ahead={120: 0, 50: 1, 4: -1.8, -14: -2.6, -40: -.6, -66: .6, -92: 1, -115: 0}, half=22)
+    h.eyes(1.05, out=.3).lids(upper=.3, lower=.3, tilt=2.2); h.brush((44, -18, 5), (15, 9, 16), (1.8, 1.4, 2.0)).brush((0, -33, 41), (10, 9, 12), (0, .6, -.8)); lips(h, (0, .5, .8), (0, -1.4, 2.2), .97)
+def m1(h):
+    # Round-faced and easy: full cheeks, a soft short jaw, a broad low nose, wide-open eyes.
+    h.face(wide={120: 1.01, 40: 1.02, 0: 1.04, -40: 1.08, -78: 1.07, -105: 1.02, -125: 1.03, -150: 1.02}, high={120: -2, 0: 0, -46: 2, -78: 3, -108: 5, -125: 5, -150: 0}, ahead={120: 0, 18: -.6, 0: -1.6, -18: -2.2, -46: 0, -78: .4, -108: -.8, -125: 1}, half=22)
+    h.eyes(1.03, out=.8).lids(upper=.3, tilt=.2); h.brush((38, -36, 14), (20, 16, 18), (1.0, 0, 3.2)).brush((14, -44, 27), (9, 9, 12), (2.6, .2, .8)).brush((0, -42, 42), (11, 9, 12), (0, .6, -.8)); lips(h, (0, .8, 1.4), (0, -.9, 1.6), .98)
+def m2(h):
+    # High-boned and long: hollow cheeks, a beaked fine nose, deep eyes tilted up, a narrow full mouth.
+    h.face(wide={120: .99, 40: .98, 0: .985, -22: 1.01, -50: .95, -78: .94, -105: .97, -125: .97, -150: 1}, high={120: 3, 40: 1.5, 0: 0, -46: -2.5, -78: -3, -108: -4.5, -125: -4, -150: 0}, ahead={120: 0, 18: 1.2, 0: 1.4, -18: 3.6, -36: 2.2, -46: .8, -78: 0, -106: 1.6, -125: 0}, half=18)
+    h.lids(upper=-.4, tilt=1.8); h.brush((47, -20, 3), (15, 9, 16), (2.4, 1.2, 2.2)).brush((44, -52, 0), (15, 14, 20), (-2.0, 0, -1.8)).brush((0, -44, 42), (9, 9, 12), (0, -1.4, .4)).brush((13, -45, 27), (8, 8, 11), (-1.0, 0, 0)); lips(h, (0, .7, 1.2), (0, -.8, 1.4), .93)
+def m3(h):
+    # Broad and open: a wide forehead, wide-set eyes, a full nose, full lips, a round chin.
+    h.face(wide={120: 1.02, 40: 1.035, 0: 1.035, -40: 1.03, -78: 1.02, -105: 1.0, -125: 1.01, -150: 1}, high={120: 0, 0: 0, -46: -.4, -78: -.6, -108: -1, -125: -1, -150: 0}, ahead={120: 0, 50: 1.4, 18: 0, 0: -1.0, -16: -1.4, -46: 1.6, -78: 2.0, -106: 0, -125: 0}, half=26)
+    h.eyes(1.02, out=1.4).lids(upper=.1, tilt=.8); h.brush((14, -44, 28), (10, 9, 12), (3.4, 0, 1.4)).brush((0, -42, 42), (12, 10, 12), (0, -.2, .2)).brush((46, -20, 4), (15, 9, 16), (1.6, .8, 1.4)); lips(h, (0, 1.3, 2.4), (0, -1.5, 2.8), 1.06)
+def m4(h):
+    # Neat and boyish: a short straight nose, an even oval, a light jaw with a small square chin.
+    h.face(wide={120: .99, 40: .99, 0: .99, -40: .98, -78: .955, -105: .95, -125: .96, -150: 1}, high={120: 0, 0: 0, -46: 2.6, -78: 2.6, -108: 3, -125: 3, -150: 0}, ahead={120: 0, 40: .8, 18: -1, 0: -.6, -20: -.6, -46: -.4, -78: .4, -106: 1.8, -125: 0}, half=20)
+    h.eyes(1.03).lids(upper=.2, tilt=.9); h.brush((0, -41, 42), (9, 9, 12), (0, 1.8, -1.6)).brush((13, -44, 27), (8, 8, 11), (-1.0, .4, 0)); lips(h, (0, .6, .8), (0, -.5, 1.0), .98)
+
+WOMEN, MEN = dict(mira=mira, nia=nia, adele=adele, maren=maren, tess=tess, f1=f1, f2=f2, f3=f3, f4=f4), dict(jonah=jonah, hugo=hugo, ren=ren, soren=soren, m1=m1, m2=m2, m3=m3, m4=m4)
 def everyone(a): return {**{n: own(woman, a, 0, f) for n, f in WOMEN.items()}, **{n: own(man, a, 1, f) for n, f in MEN.items()}}
 
 def smile(a, h=None):
@@ -306,15 +359,36 @@ def smile(a, h=None):
     h = woman(a); h.P1 = h.P.copy(); P = h.P; my = P[a.lm['lipLoop'], 1].mean(); cx = np.abs(P[a.lm['mouthCorners'], 0]).max()
     x = np.abs(P[:, 0]); u = np.clip(x / cx, 0, 1.2); s = np.sign(P[:, 0]); d = np.zeros_like(P)
     lips = (h.ring <= 12) | a.inside & (np.hypot(P[:, 0], P[:, 1] - my) < 45) & (P[:, 2] > -25)
-    d[:, 0] = s * 7.4 * u; d[:, 1] = 7.6 * u ** 2.1 - .8 - (P[:, 1] - my) * .10; d[:, 2] = -(3.6 * u ** 2 + .2)
+    # (The upper lip rises off the canines and hangs between them; the lower one draws down from the middle: a smile, not a lifted box.)
+    bow = np.where(h.upper, .8 * np.exp(-((u - .5) / .28) ** 2) - .25 * np.exp(-(u / .28) ** 2), -.9 * np.exp(-(u / .5) ** 2))
+    d[:, 0] = s * 7.2 * u; d[:, 1] = 7.4 * u ** 2.1 - .8 - (P[:, 1] - my) * .10 + bow; d[:, 2] = -(3.6 * u ** 2 + .2)
     d[a.inside] *= np.clip(1 - (6 - P[a.inside, 2]) / 40, 0, 1)[:, None]
-    # the apples and the lower lids, as a few points the sheet has to pass through
+    # the apples, high and full, and the lower lids they push up, as a few points the sheet has to pass through
     known = lips.copy()
-    for at, r, mv in (((36, -28, 17), 5, (1.2, 4.6, 3.8)), ((33, -13, 14), 4, (0, 2.0, 1.1)), ((54, -34, -8), 5, (.8, 1.2, .8))):
+    for at, r, mv in (((36, -26, 17), 6, (1.4, 5.6, 5.2)), ((32, -15, 14), 4, (.2, 2.6, 1.2)), ((54, -32, -8), 5, (1.0, 2.0, 1.2))):
         for sx in (1, -1): q = a.skin & (np.linalg.norm(P - np.array(at) * [sx, 1, 1], axis=1) < r); known |= q; d[q] = np.array(mv) * [sx, 1, 1]
-    free = (h.w > .5) & (P[:, 2] > -45) & (P[:, 1] < -8) & (P[:, 1] > my - 34) & ~((x < 15) & (P[:, 1] > -44)) & ~np.isin(np.arange(len(P)), np.r_[a.lm['eyeLoopL'], a.lm['eyeLoopR']])
+    loops = np.r_[a.lm['eyeLoopL'], a.lm['eyeLoopR']]
+    for n in 'LR':
+        c = h.joint('eye' + n); r = np.linalg.norm(h.joint('eyeTop' + n) - c); l = P[a.lm['eyeLoop' + n]]; x0, x1 = l[:, 0].min(), l[:, 0].max(); q = P - c; t = np.clip((P[:, 0] - x0) / (x1 - x0), 0, 1); line = np.interp(P[:, 0], [x0, x1], [l[l[:, 0].argmin(), 1], l[l[:, 0].argmax(), 1]])
+        low = (np.linalg.norm(q, axis=1) < r * 1.32) & (q[:, 2] > 0) & (P[:, 1] < line - .3); known |= low; d[low] = np.c_[0 * t, 1.75 * np.sin(np.pi * t) ** .8, .5 * np.sin(np.pi * t)][low]
+    free = (h.w > .5) & (P[:, 2] > -45) & (P[:, 1] < 4) & (P[:, 1] > my - 34) & ~((x < 15) & (P[:, 1] > -44)) & ~np.isin(np.arange(len(P)), loops)
     v = h.spread(known, d, free); v[lips & a.inside] = d[lips & a.inside]; h.P = P + v
     return h
+
+PARTS = ('face', 'eyes', 'nose', 'mouth', 'jaw')
+def parts(a):
+    """How much of each vertex belongs to each part of a face, summing to one: what lets a nose come from one face and a mouth from another without a seam."""
+    f, m = woman(a), man(a); out = 0
+    for h in (f, m):
+        P, x = h.P, np.abs(h.P[:, 0]); y = P[:, 1]; e = h.joint('eyeL'); my = P[a.lm['lipLoop'], 1].mean(); tip = landmarks(h)['noseTip'][1]
+        eyes = np.exp(-(np.maximum(0, np.abs(x - e[0] * .95) - 12) / 9) ** 2 - (np.maximum(0, np.abs(y - 5) - 11) / 6) ** 2) * ease(-55, -25, P[:, 2]) * 3
+        nose = np.exp(-(x / 15) ** 4 - (np.maximum(0, np.abs(y - tip * .55) - abs(tip) * .55) / 7) ** 2) * ease(-15, 5, P[:, 2]) * 4
+        mouth = np.exp(-(np.maximum(0, x - 20) / 9) ** 2 - (np.maximum(0, np.abs(y - my) - 8) / 6) ** 2) * ease(-40, -10, P[:, 2]) * 4; mouth[a.inside & (y < -25)] = 40; eyes[a.inside & (y > -15)] = 40
+        jaw = ease(my + 8, my - 16, y) * 1.6; q = np.stack([np.full(len(P), .7), eyes, nose, mouth, jaw]); out = out + q / q.sum(0)
+    A = a.neighbours(); out /= 2
+    for _ in range(4): out = np.stack([.5 * q + .5 * (A @ q) for q in out])
+    out[:, a.inside] = np.where(out[:, a.inside] == out[:, a.inside].max(0), 1, 0); return out / out.sum(0)
+JOINT_PART = dict(eye=1, mouth=3, teeth=3, tongue=3, jaw=4)
 
 def pack(a, shapes, path=GAME + '/people/heads.bin'):
     """{name: (dP, dJ)} in millimetres of the drawn head, written in the asset's own metres."""
@@ -324,6 +398,8 @@ def pack(a, shapes, path=GAME + '/people/heads.bin'):
         for n, (dP, dJ) in shapes.items():
             d = dP * MM / 1.089; i = np.where(np.abs(d).max(1) > 1e-6)[0]; k = np.abs(d).max() / 32000 + 1e-12
             f.write(n.encode().ljust(16, b'\0') + struct.pack('<if', len(i), k) + i.astype('<u2').tobytes() + np.round(d[i] / k).astype('<i2').tobytes() + (dJ * MM / 1.089).astype('<f4').tobytes())
+        q = np.round(parts(a) * 255).astype('u1'); f.write(b'PART' + struct.pack('<ii', *q.shape) + q.tobytes())
+        f.write(bytes(next((k for n, k in JOINT_PART.items() if j.startswith(n)), 0) for j in a.joints))
     print(path, os.path.getsize(path) // 1024, 'KB', list(shapes))
 def delta(h): return h.P - h.P0, h.J - h.J0
 

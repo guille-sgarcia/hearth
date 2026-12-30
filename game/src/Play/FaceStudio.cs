@@ -120,7 +120,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             if (_keys.Count > 200) _keys.Clear();
             _keys[of.Look] = look = LookBridge.KeyOf(of.Look);
         }
-        return $"{id}|{of.Stage}|{FaceOf(of.Emotion).Name}|{look}";
+        return $"{id}|{Style.Step}|{of.Stage}|{FaceOf(of.Emotion).Name}|{look}";
     }
 
     public Texture2D? Of(string id)
@@ -153,8 +153,10 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             _job = next;
             _since = Godot.Time.GetTicksMsec();
             var look = LookBridge.ToDrawn(next.Of.Look, next.Id, next.Of.Stage);
+            int step = Style.Step;
             _cut = Task.Run(() =>
             {
+                using var drawn = Style.For(step);
                 using var cached = FigureCache.Open();
                 using (MeshSource.Packing())
                 {

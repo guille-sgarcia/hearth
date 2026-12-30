@@ -35,7 +35,7 @@ public readonly struct Hairline
         float eyeY = 0.1f;
         float big = Style.Head;
         Front = eyeY + (fem ? 0.056f : 0.059f) * big + Style.Of(0, 0.003f, 0.004f);
-        Recess = Sculpt.On ? fem ? 0.002f : 0.009f : fem ? 0.004f : 0.011f;
+        Recess = fem ? 0.002f : 0.009f;
         Side = eyeY + (fem ? 0.010f : -0.014f);
         Over = eyeY + 0.008f;
         Nape = eyeY - 0.078f;
@@ -53,7 +53,7 @@ public readonly struct Hairline
         float bump = (a - 0.62f) / 0.2f;
         float h = Front - 0.004f * a * a + Recess * MathF.Exp(-bump * bump);
         // (Round the forehead's corner on a sculpted head: a quick step there was the edge of a helmet.)
-        h += (Side - h) * Ease(Sculpt.On ? 0.52f : 0.82f, Sculpt.On ? 1.16f : 1.12f, a);
+        h += (Side - h) * Ease(0.52f, 1.16f, a);
         h += (Over - h) * Ease(1.36f, 1.5f, a);
         return h + (Nape - h) * Ease(1.68f, 2.06f, a);
     }

@@ -379,23 +379,21 @@ public static class HairLocks
                 });
             }
             // A few hairs that lie their own way over the rest.
-            if (!Sculpt.On) foreach (var (p, n) in Roots(26, q => q.Y > h.EyeY + 0.03f)) // (Seen near to they were loops of wire.)
-                Job(p, n, g, reach * (0.7f + R() * 0.35f), 1.5f + 0.7f * R(), l => { l.Width = 0.0035f + l.Seed * 0.003f; l.Flat = 0.2f; l.Root = 0.7f; l.Relief = 0.3f; l.Wave = 0.002f + 0.004f * l.Seed; l.Sparse = 1; return Waved(l); });
             if (bob)
             {
                 // The fringe: combed forward from the front of the crown and let fall over the forehead, its ends uneven.
                 Grower Fringe(float end) => new()
                 {
-                    Comb = (p, root) => new Vector3(root.X * (Sculpt.On ? 0.8f : 2.2f), -0.25f, 1),
+                    Comb = (p, root) => new Vector3(root.X * 0.8f, -0.25f, 1),
                     Lift = (travel, lay, p) => 0.0008f + lay * 0.004f * Smooth(0, 0.03f, travel),
                     FallBy = (p, travel) => Smooth(h.FringeY + 0.05f, h.FringeY + 0.015f, p.Y),
                     Hug = 1,
                     Stop = (p, _) => p.Y < end,
                 };
-                foreach (var (p, n) in Roots(Sculpt.On ? 230 : 120, q => q.Z > h.Cz + 0.035f && MathF.Abs(q.X) < h.FaceHalf * (Sculpt.On ? 1.12f : 0.95f) && h.Line(q.X, q.Y, q.Z) > 0.004f))
+                foreach (var (p, n) in Roots(230, q => q.Z > h.Cz + 0.035f && MathF.Abs(q.X) < h.FaceHalf * 1.12f && h.Line(q.X, q.Y, q.Z) > 0.004f))
                 {
-                    float width = (Sculpt.On ? 0.0062f : 0.005f) + R() * 0.004f, layer = R();
-                    float end = h.FringeY + (Sculpt.On ? 0.004f : 0) - 0.004f - R() * 0.007f + 0.05f * p.X * p.X / h.FaceHalf;
+                    float width = 0.0062f + R() * 0.004f, layer = R();
+                    float end = h.FringeY + 0.004f - 0.004f - R() * 0.007f + 0.05f * p.X * p.X / h.FaceHalf;
                     Job(p, n, Fringe(end), 0.16f, layer, l =>
                     {
                         l.Width = width; l.Flat = 0.2f; l.Taper = 0.75f; l.Root = 0.6f; l.Point = 0.4f; l.Relief = 0.4f; l.Wave = 0.0008f; l.Sparse = 0.3f + 0.5f * layer; l.Blunt = 0.5f;

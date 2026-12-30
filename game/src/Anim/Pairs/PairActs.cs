@@ -127,17 +127,17 @@ public static class PairActs
         PairAct[] list =
         [
             new("hug", 0.75f, 2.1f, 0.65f, 0.02f,
-                new("bliss", Over(1, 2.0f), Over(-1, 2.05f) with { Move = 0.045f, Rate = 2.6f, MoveFrom = 0.7f, Along = V(0, 0, 1) }) { Lean = 0.10f, Turn = 0.45f, Tilt = 0.12f, Bow = 0.06f, Beats = [new(-0.2f, "smile", Gaze.None), new(0.25f, "bliss", Gaze.None), new(1.7f, "smile", Gaze.None)] },
-                new("smile", Under(1, 2.0f), Under(-1, 1.9f, 0.1f)) { Lean = 0.08f, Turn = 0.40f, Tilt = 0.09f, Bow = 0.02f, Late = 0.17f, Before = "surprise", After = "smile", Beats = [new(-0.25f, "smile", Gaze.None), new(1.05f, "tender", Gaze.None)] })
+                new("bliss", Over(1, 2.0f), Over(-1, 2.05f) with { Move = -0.07f, Rate = 0.55f, MoveFrom = 0.35f, Along = V(0, 1, 0) }) { Lean = 0.10f, Turn = 0.34f, Tilt = 0.34f, Bow = 0.16f, Beats = [new(-0.2f, "smile", Gaze.None), new(0.15f, "bliss", Gaze.None), new(1.45f, "smile", Gaze.None)] },
+                new("smile", Under(1, 2.0f), Under(-1, 1.9f, 0.1f)) { Lean = 0.08f, Turn = 0.52f, Tilt = 0.42f, Bow = 0.10f, Late = 0.17f, Before = "surprise", After = "smile", Beats = [new(-0.25f, "tender", Gaze.None), new(0.8f, "bliss", Gaze.None), new(2.0f, "tender", Gaze.None)] })
                 { Aside = 0.055f, Level = 0.9f, Near = true },
             new("long hug", 0.85f, 4.6f, 0.75f, -0.01f,
-                new("bliss", Over(1, 4.4f), Over(-1, 4.5f) with { Move = 0.07f, Rate = 0.55f, MoveFrom = 1.2f, Along = V(0, 1, 0) }) { Lean = 0.10f, Turn = 0.62f, Tilt = 0.26f, Bow = 0.12f, Before = "tender", After = "tender", Beats = [new(-0.2f, "tender", Gaze.None), new(0.5f, "bliss", Gaze.None), new(3.1f, "tender", Gaze.None)] },
-                new("tender", Under(1, 4.4f), Under(-1, 4.25f, 0.25f)) { Lean = 0.08f, Turn = 0.55f, Tilt = 0.20f, Bow = 0.06f, Late = 0.24f, Before = "worry", After = "tender", Beats = [new(-0.2f, "tender", Gaze.None), new(1.9f, "bliss", Gaze.None), new(4.1f, "smile", Gaze.None)] })
+                new("bliss", Over(1, 4.4f), Over(-1, 4.5f) with { Move = -0.10f, Rate = 0.30f, MoveFrom = 0.9f, Along = V(0, 1, 0) }) { Lean = 0.10f, Turn = 0.40f, Tilt = 0.42f, Bow = 0.22f, Before = "tender", After = "tender", Beats = [new(-0.2f, "tender", Gaze.None), new(0.5f, "bliss", Gaze.None), new(3.1f, "tender", Gaze.None)] },
+                new("tender", Under(1, 4.4f), Under(-1, 4.25f, 0.25f)) { Lean = 0.08f, Turn = 0.60f, Tilt = 0.48f, Bow = 0.14f, Late = 0.24f, Before = "worry", After = "tender", Beats = [new(-0.2f, "tender", Gaze.None), new(1.9f, "bliss", Gaze.None), new(4.1f, "smile", Gaze.None)] })
                 { Aside = 0.06f, Level = 0.9f, Sway = 0.022f, Near = true },
             // (One comes in with the eyes shut already; the other's fall shut as the lips meet, and are the first to open.)
             new("kiss", 0.95f, 2.6f, 0.8f, 0.03f,
                 new("bliss", new PairHand(-1, On.Waist, V(0, 0.02f, 0), V(0.5f, 0.1f, -0.85f), V(1, 0, 0), V(0.9f, -0.5f, 0.1f), -0.25f, 2.5f),
-                    new PairHand(1, On.Cheek, V(0, 0, 0), V(0.25f, 0.75f, -0.6f), V(1, 0, 0), V(0.8f, -0.75f, 0.25f), -0.1f, 2.4f)) { Tilt = 0.24f, Lean = 0.05f, Before = "flirt", After = "flirt", Beats = [new(-0.3f, "bliss", Gaze.None), new(2.35f, "tender", Gaze.Them)] },
+                    new PairHand(1, On.Shoulder, V(0.07f, 0.006f, -0.015f), V(0.45f, 0.15f, -0.88f), V(0.1f, -1, 0), V(0.9f, -0.45f, 0.2f), -0.1f, 2.4f)) { Tilt = 0.24f, Lean = 0.05f, Before = "flirt", After = "flirt", Beats = [new(-0.3f, "bliss", Gaze.None), new(2.35f, "tender", Gaze.Them)] },
                 new("savour", new PairHand(1, On.Shoulder, V(0.02f, 0, -0.02f), V(0.35f, 0.1f, -0.93f), V(0, -1, 0), V(0.9f, -0.35f, 0.2f), 0.05f, 2.5f),
                     new PairHand(-1, On.UpperArm, V(0.0f, 0, 0), V(0.15f, 0.5f, -0.85f), V(1, 0, 0), V(0.9f, -0.6f, 0.2f), -0.15f, 2.3f)) { Tilt = 0.17f, Lean = 0.03f, Late = 0.14f, Before = "tender", After = "smile", Beats = [new(-0.2f, "tender", Gaze.None), new(0.2f, "savour", Gaze.None), new(0.8f, "bliss", Gaze.None), new(1.9f, "smile", Gaze.None)] })
                 { Level = 0.8f, Let = 0.02f, Lips = true, Near = true },

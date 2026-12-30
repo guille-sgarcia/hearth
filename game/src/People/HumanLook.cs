@@ -137,30 +137,6 @@ public static class HumanLook
 
     static readonly HashSet<string> FeminineOnly = ["breastLift", "breastSpacing", "breastShape"];
 
-    /// <summary>
-    /// Face targets every person of a frame carries, under the face sliders (HOUSE_FACE): what is left of
-    /// the drawn house face is a light hint of it, and the head brought to average breadth and length.
-    /// </summary>
-    public static readonly Dictionary<string, double> HouseFaceFeminine = new()
-    {
-        ["eye-corner2-up"] = 0.198, ["eye-bag-decr"] = 0.264, ["nose-scale-vert-decr"] = 0.198, ["mouth-trans-up"] = 0.099, ["cheek-volume-incr"] = 0.132,
-        ["nose-volume-decr"] = 0.099, ["nose-point-width-decr"] = 0.132, ["nose-nostrils-width-decr"] = 0.099, ["nose-flaring-decr"] = 0.099, ["nose-hump-decr"] = 0.132,
-        ["nose-point-up"] = 0.099, ["upperlip-volume-incr"] = 0.165, ["lowerlip-volume-incr"] = 0.247, ["lowerlip-height-incr"] = 0.099, ["cupidsbow-incr"] = 0.198,
-        ["mouth-scale-horiz-incr"] = 0.25, ["mouth-angles-up"] = 0.35, ["chin-width-decr"] = 0.066, ["chin-height-decr"] = 0.132, ["head-scale-horiz-decr"] = 0.05,
-        ["chin-prominent-incr"] = 0.066, ["cheek-inner-incr"] = 0.132, ["cheek-bones-incr"] = 0.05, ["head-fat-decr"] = 0.066, ["head-oval"] = 0.198,
-        ["head-scale-depth-decr"] = 0.35,
-    };
-    public static readonly Dictionary<string, double> HouseFaceMasculine = new()
-    {
-        ["eye-corner2-up"] = 0.062, ["eye-eyefold-angle-up"] = 0.05, ["eye-bag-decr"] = 0.2, ["nose-point-width-decr"] = 0.25, ["nose-volume-decr"] = 0.15,
-        ["nose-scale-horiz-decr"] = 0.125, ["nose-nostrils-width-decr"] = 0.125, ["nose-base-up"] = 0.075, ["nose-hump-decr"] = 0.075, ["nose-flaring-decr"] = 0.15,
-        ["nose-width1-decr"] = 0.15, ["head-scale-vert-decr"] = 0.1, ["forehead-temple-incr"] = 0.125, ["cheek-bones-incr"] = 0.025, ["head-oval"] = 0.087,
-        ["head-invertedtriangular"] = 0.15, ["chin-bones-incr"] = 0.075, ["chin-prominent-incr"] = 0.15, ["mouth-trans-up"] = 0.075, ["chin-height-decr"] = 0.15,
-        ["chin-jaw-drop-decr"] = 0.25, ["cheek-inner-decr"] = 0.2, ["cheek-volume-decr"] = 0.212, ["cheek-trans-up"] = 0.1, ["head-fat-decr"] = 0.175,
-        ["eyebrows-trans-forward"] = 0.037, ["eyebrows-height-up"] = 0.15, ["upperlip-volume-incr"] = 0.125, ["upperlip-height-incr"] = 0.075, ["lowerlip-volume-incr"] = 0.212,
-        ["lowerlip-height-incr"] = 0.075, ["cupidsbow-incr"] = 0.175, ["mouth-scale-horiz-incr"] = 0.2, ["mouth-angles-up"] = 0.6, ["head-scale-depth-decr"] = 0.7,
-        ["head-scale-horiz-incr"] = 0.15, ["eye-trans-in"] = 0.25,
-    };
     /// <summary>Hearth's house body over MakeHuman's average (HOUSE_BODY).</summary>
     public static readonly Dictionary<string, double> HouseBodyFeminine = new()
     {
@@ -203,13 +179,9 @@ public static class HumanLook
         for (int m = 0; m < 3; m++)
             for (int w = 0; w < 3; w++)
                 for (int c = 0; c < 2; c++) Put($"breast-{Lvl[m]}muscle-{Lvl[w]}weight-{cn[c]}cup", female * mu[m] * we[w] * cu[c]);
-        // (A sculpted head is shaped once, by hand: none of the piles of targets that made the generated one.)
-        if (!Sculpt.On) foreach (var (k, v) in HouseFaceFeminine) Put(k, female * v);
-        if (!Sculpt.On) foreach (var (k, v) in HouseFaceMasculine) Put(k, male * v);
         foreach (var (k, v) in HouseBodyFeminine) Put(k, female * v);
         foreach (var (k, v) in HouseBodyMasculine) Put(k, male * v);
-        foreach (var (k, v) in Style.Targets(male)) if (!Sculpt.On || k.StartsWith("shoulder") || k.StartsWith("upperarm")) Put(k, v);
-        if (!Sculpt.On) foreach (var (k, v) in Style.Childlike) Put(k, v * Growth.Youth(look));
+        foreach (var (k, v) in Style.Targets(male)) Put(k, v);
         double chest = 2 * look.Chest - 1;
         Put(chest < 0 ? "pectoral-decr" : "pectoral-incr", male * Math.Abs(chest));
         foreach (var (key, drives) in SliderTargets)
@@ -217,13 +189,16 @@ public static class HumanLook
             var value = look.Slider(key);
             if (value is not double s || !double.IsFinite(s)) continue;
             // (A sculpted child has a child's features already: of these sliders only what is this child's own counts.)
-            if (Sculpt.On && Growth.Youth(look) is > 0 and var young)
+            if (Growth.Youth(look) is > 0 and var young)
                 foreach (var (face, to) in Hearth.Core.Sim.Look.YoungLook.FACE)
                     if (face == key) { double rest = ShapeKeys.Unipolar.Contains(key) ? 0 : 0.5; s = rest + s - (rest + (to - rest) * young * Hearth.Core.Sim.Look.YoungLook.FACE_SHARE); }
             double v = ShapeKeys.Unipolar.Contains(key) ? Math.Clamp(s, 0, 1) : 2 * Math.Clamp(s, 0, 1) - 1;
             v = Individual.Pull(key, v);
             // (The sculpted nose is a small one already: taken all the way down, nothing of its tip was left.)
-            if (Sculpt.On && key == "noseSize" && v < 0) v *= 0.4;
+            if (key == "noseSize" && v < 0) v *= 0.4;
+            // (Nor does a mouth at rest droop all the way, or a chin hang: the dice like those as well as anything.)
+            else if (key == "smile" && v < 0) v *= 0.45;
+            else if (key is "chin" or "chinLength" or "jawLine" or "outlineLong" && v > 0) v *= 0.7;
             double k = FeminineOnly.Contains(key) ? female : 1;
             foreach (var d in drives)
             {

@@ -144,6 +144,15 @@ public partial class PlayScript : Node
                     return not ? wrong == null ? "it is so" : null : wrong;
                 }, !not && kind is "doing" or "reaction" or "upstairs" || what == "open Recap" ? DOING : PATIENCE);
             }
+            // smooth SECONDS MS: that long, and no frame longer than that (the worst is printed)
+            case "smooth":
+            {
+                ulong end = Godot.Time.GetTicksMsec() + (ulong)(Num(kind) * 1000), was = Godot.Time.GetTicksUsec(); double worst = 0;
+                var over = 0;
+                while (Godot.Time.GetTicksMsec() < end) { await Frames(1); var now = Godot.Time.GetTicksUsec(); var ms = (now - was) / 1000.0; worst = Math.Max(worst, ms); if (ms > Num(rest)) over++; was = now; }
+                GD.Print($"Smooth: the longest frame of {kind} s took {worst:0} ms; {over} over {rest} ms");
+                return worst <= Num(rest) ? null : $"a frame took {worst:0} ms";
+            }
             // film NAME COUNT MS: that many pictures, so far apart, into NAME-00.png and on (a strip of a movement)
             case "film":
             {
@@ -502,6 +511,8 @@ public partial class PlayScript : Node
         if (w[0] == "touch") return _people.Stage(w[1], w[2], string.Join(' ', w[3..])) ? null : "one of them is not there, or there is no such touch";
         // given face mira sad: how they feel, held for the look of it
         if (w[0] == "face") { _people.Felt[w[1]] = w[2]; return null; }
+        // given style 2: how people are drawn, as the picture settings change it
+        if (w[0] == "style") { Hearth.People.Style.Step = (int)Num(w[1]); return null; }
         // given post mira 22,-6,1.57 (stood there, turned that way); given post mira 22,-6,0 21,-14 (and walking to there); given post mira (free again)
         if (w[0] == "post")
         {
@@ -725,6 +736,14 @@ public partial class PlayScript : Node
                 if (_session.Agent(part[0]) is not { } who) return "nobody of that name";
                 var doing = new[] { who.Action, who.Verb, who.Clip, who.ObjectId }.Where((d) => !string.IsNullOrEmpty(d)).ToList();
                 return (part[1] == "nothing" ? who.Action is null or "" or "idle" : doing.Any((d) => d == part[1] || (part[1].StartsWith("raised-") && d!.StartsWith(part[1], StringComparison.Ordinal)))) ? null : $"{string.Join("/", doing)}";
+            }
+            // expect drawn mira 2 [read]: the figure in the world was cut at that step of the style (and read back from the disk, not cut again)
+            case "drawn":
+            {
+                var ask = arg.Split(' ');
+                if (_people.Of(ask[0]) is not { } body) return "nobody of that name is drawn";
+                if (body.DrawnAs != (int)Num(ask[1])) return $"they are drawn as {body.DrawnAs}";
+                return ask.Length < 3 || body.Figure.FromDisk ? null : "it was cut again";
             }
             // expect touch mira kiss: the two bodies are at it now (drawn, not only so in the sim)
             case "touch":

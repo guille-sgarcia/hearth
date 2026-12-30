@@ -166,7 +166,7 @@ public static class BodyFields
     public static string ShapeKey(LookData.Appearance look, float lift)
     {
         var json = System.Text.Json.Nodes.JsonNode.Parse(look.ToJson())!.AsObject();
-        var parts = new List<string> { lift.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+        var parts = new List<string> { lift.ToString(System.Globalization.CultureInfo.InvariantCulture), $"style={Style.Step}" };
         foreach (var kv in json) if (!NotShape.Contains(kv.Key)) parts.Add($"{kv.Key}={kv.Value?.ToJsonString()}");
         parts.Sort(StringComparer.Ordinal);
         return string.Join("|", parts);

@@ -117,6 +117,7 @@ public static class LookProject
     {
         var output = Base();
         output["frame"] = person.Frame;
+        if (person.Head != null) output[Heads.KEY] = person.Head;
         foreach (var (key, def) in LookData.SHAPE_KEYS)
         {
             output[key] = person.Shape.TryGetValue(key, out var value) ? value : def;

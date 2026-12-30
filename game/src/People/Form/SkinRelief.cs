@@ -162,10 +162,9 @@ vec2 relief_at(vec2 uv) {
     static void Amounts(ShaderMaterial skin, Appearance look, Pull pull)
     {
         var s = Shares(look, pull); var r = ReliefMap.Reach;
-        // (A drawn face keeps its smile's folds and loses its bones, veins and creases; years still show, softer.)
-        float life = Style.Of(1, 0.4f, 0.15f), face = Style.Of(1, 0.45f, 0.3f) * (Style.Step > 0 && Child(look) ? 0.3f : 1);
-        if (Sculpt.On) { life = 0; face = 0.35f * Age(look); s[1] *= 0.35f + 0.6f * Age(look); }
-        for (int i = 0; i < 8; i++) s[i] *= i is 2 or 3 or 6 ? face : i == 1 ? Style.Of(1, 0.6f, 0.4f) : life;
+        // (The head's own form is sculpted, and the light finds it: of what is under the skin only the years show.)
+        float face = 0.35f * Age(look); s[1] *= 0.35f + 0.6f * Age(look);
+        for (int i = 0; i < 8; i++) s[i] *= i is 2 or 3 or 6 ? face : i == 1 ? Style.Of(1, 0.6f, 0.4f) : 0;
         skin.SetShaderParameter("relief_a", new Vector4(s[0] * r[0], s[1] * r[1], s[2] * r[2], s[3] * r[3]));
         skin.SetShaderParameter("relief_b", new Vector4(s[4] * r[4], s[5] * r[5], s[6] * r[6], s[7] * r[7]));
     }

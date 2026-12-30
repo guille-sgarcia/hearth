@@ -27,7 +27,7 @@ public class BodiesInMotionTests
             if (Dressed.Count == 0)
             {
                 var root = Hearth.Core.Tests.Building.Gltf.RepoRoot();
-                HumanAsset.Load(Path.Combine(root, "public/models/human.bin"));
+                HumanAsset.Load(Path.Combine(root, "public/models/human.bin")); Sculpt.Path = Path.Combine(root, "game/people/heads.bin");
             }
             if (!Dressed.TryGetValue(name, out var parts)) Dressed[name] = parts = FigureParts.Of(Wardrobes.All().First(l => l.Name == name).Look).Dress();
             return parts;

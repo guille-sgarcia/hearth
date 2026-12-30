@@ -370,15 +370,7 @@ public static class FacePaint
         // The brow's path (headplan's browPath): from the eye, out to the brow's measured reach.
         float browWeight = (float)Bone.Tri(look.BrowWeight, 0.6, 1, 1.5) * (fem ? 1.12f : 1.18f);
         float arch = (float)Bone.Tri(look.BrowArch, -0.003, 0.0015, 0.006);
-        f.BrowRadius = (fem ? 0.003f : 0.0038f) * browWeight * Style.Of(1, fem ? 1.22f : 1.12f, 1.45f);
-        float ex = f.EyeX, ey = f.EyeY;
-        float browOut = ex + 0.03f;
-        if (asset.Landmarks.TryGetValue("browL", out var bl) && bl.Length > 0) { browOut = 0; foreach (var v in bl) browOut = MathF.Max(browOut, MathF.Abs(P[v * 3])); }
-        float lidTop = ey + person.EyeRadius * 0.62f;
-        float tailX = MathF.Min(browOut - 0.002f, ex + (fem ? 0.0225f : 0.0215f));
-        f.BrowInner = new Vector2(ex - (fem ? 0.0185f : 0.0198f), fem ? lidTop + 0.0123f : ey + 0.0128f);
-        f.BrowPeak = new Vector2(ex + (fem ? 0.008f : 0.002f), (fem ? lidTop + 0.0178f : ey + 0.0155f) + arch * 0.7f);
-        if (Sculpt.On)
+        float ex = f.EyeX;
         {
             // (Over the opening as it is sculpted: from above its inner corner, rising to over the iris's outer edge, down to past the outer corner.)
             float top = f.OpenY + f.UpperRim(0), stand = fem ? 0.0108f : 0.0092f;
@@ -388,8 +380,6 @@ public static class FacePaint
             f.BrowRadius = (fem ? 0.0028f : 0.0036f) * browWeight;
             return f;
         }
-        f.BrowTail = new Vector2(tailX, (fem ? lidTop + 0.0122f : ey + 0.0132f) + arch * 0.3f);
-        return f;
     }
 
     /// <summary>Paint a person's face.</summary>
@@ -446,36 +436,21 @@ public static class FacePaint
         // close (the cheeks, the nose, the chin, the brow ridge less) and where hair or a vein shows through, all of it
         // broad and soft, so that in flat light it is a complexion and not a pattern.
         string grown = Beard.StyleOf(look);
-        bool own = Sculpt.On;
         float blood = (0.55f + 0.45f * pale - 0.2f * depth) * Style.Of(1, 1.1f, 1.3f);
-        if (own)
+        // (On a sculpted head the light finds the form by itself: all that is painted is where blood shows, broad and faint.)
+        foreach (float s in new[] { 1f, -1f })
         {
-            // (On a sculpted head the light finds the form by itself: all that is painted is where blood shows, broad and faint.)
-            foreach (float s in new[] { 1f, -1f })
-            {
-                Spot(s * cheekX * 0.60f, eyeY - 0.034f, 0.030f, 0.024f, Mult(1.06f, 0.84f, 0.82f, 0.62f * blood), s * 0.3f);
-                Spot(s * 0.012f, noseY + 0.003f, 0.009f, 0.009f, Mult(1.04f, 0.88f, 0.86f, 0.34f * blood));
-            }
-            Spot(0, noseY + 0.005f, 0.012f, 0.012f, Mult(1.06f, 0.83f, 0.81f, 0.5f * blood));
-            Spot(0, mouthY - 0.026f, 0.016f, 0.011f, Mult(1.03f, 0.94f, 0.93f, 0.3f * blood));
+            Spot(s * cheekX * 0.60f, eyeY - 0.034f, 0.030f, 0.024f, Mult(1.07f, 0.82f, 0.80f, 0.70f * blood), s * 0.3f);
+            Spot(s * cheekX * 0.66f, eyeY - 0.030f, 0.022f, 0.016f, Mult(1.09f, 0.76f, 0.76f, (fem ? 0.52f : 0.40f) * ring), s * 0.28f);
+            Spot(s * 0.012f, noseY + 0.003f, 0.009f, 0.009f, Mult(1.05f, 0.85f, 0.83f, 0.42f * blood));
         }
-        else foreach (float s in new[] { 1f, -1f })
-        {
-            Spot(s * cheekX * 0.52f, eyeY - 0.031f, 0.034f, 0.030f, Mult(1.05f, 0.91f, 0.90f, 0.55f * blood), s * 0.35f);
-            Spot(s * cheekX * 0.62f, eyeY - 0.026f, 0.020f, 0.013f, Mult(1.05f, 0.92f, 0.92f, 0.4f * blood), s * 0.4f);
-            Spot(s * (eyeX - 0.004f), eyeY + 0.024f, 0.022f, 0.008f, Mult(1.03f, 0.96f, 0.95f, 0.4f * blood), s * -0.1f);
-            // The temples and the jaw's edge, where there is less of it.
-            Spot(s * cheekX * 0.92f, eyeY + 0.014f, 0.016f, 0.03f, Cool(0.3f));
-            Spot(s * jawX * 0.86f, mouthY - 0.004f, 0.018f, 0.026f, Mult(0.97f, 0.97f, 0.95f, 0.5f), s * -0.3f);
-        }
-        if (!own) Spot(0, noseY + 0.006f, 0.013f, 0.014f, Mult(1.05f, 0.88f, 0.87f, 0.6f * blood));
-        if (!own) Spot(0, mouthY - 0.028f, 0.017f, 0.012f, Mult(1.04f, 0.93f, 0.92f, 0.5f * blood));
-        if (!own) Spot(0, (noseY + mouthY) / 2, 0.012f, 0.008f, Mult(1.03f, 0.95f, 0.94f, 0.4f * blood));
+        Spot(0, noseY + 0.005f, 0.012f, 0.012f, Mult(1.08f, 0.79f, 0.77f, 0.58f * blood));
+        Spot(0, mouthY - 0.026f, 0.016f, 0.011f, Mult(1.03f, 0.94f, 0.93f, 0.3f * blood));
         if (!fem && grown == "none")
         {
             // Shaved, the roots still show through as a cool shadow; dark hair's the most.
             var root = Hex.Linear(look.HairColor);
-            float shaved = (own ? 0.4f : 1) * (0.16f + 0.34f * Math.Clamp(1 - (root.R + root.G + root.B) / 0.6f, 0, 1));
+            float shaved = 0.4f * (0.16f + 0.34f * Math.Clamp(1 - (root.R + root.G + root.B) / 0.6f, 0, 1));
             var roots = dark ? Mult(0.88f, 0.89f, 0.92f, shaved) : Mult(0.85f, 0.89f, 0.94f, shaved);
             Spot(0, mouthY + 0.0125f, 0.027f, 0.0085f, roots);
             Spot(0, mouthY - 0.028f, 0.034f, 0.024f, roots);
@@ -483,29 +458,16 @@ public static class FacePaint
         }
 
         // ---- Where skin lies so close to skin that little of the sky reaches it: this is shade in any light.
-        if (!own) foreach (float s in new[] { 1f, -1f })
-        {
-            Spot(s * (eyeX - a * 1.05f), openY + 0.0025f, 0.006f, 0.008f, Mult(0.80f, 0.70f, 0.68f, 0.38f * ring));
-            Spot(s * (eyeX + 0.001f), openY + 0.0095f, 0.017f, 0.0055f, Mult(0.84f, 0.75f, 0.73f, 0.35f * ring), s * -0.08f);
-            Spot(s * 0.0142f, noseY + 0.0005f, 0.0035f, 0.007f, Mult(0.84f, 0.72f, 0.69f, 0.4f), s * 0.35f);
-            Spot(s * 0.0068f, noseY - 0.0045f, 0.0045f, 0.0026f, Mult(0.72f, 0.56f, 0.52f, 0.5f), s * 0.25f);
-        }
-        if (!own) Spot(0, face.LipLow - 0.0015f, 0.013f, 0.005f, Mult(0.87f, 0.78f, 0.76f, 0.35f));
 
         // The forehead has more yellow in it than the middle of the face; the skin round the eyes is thin and shows violet.
-        if (!own) Spot(0, eyeY + 0.045f, 0.05f, 0.028f, Mult(1.01f, 1.0f, 0.94f, 0.5f));
-        if (!own) foreach (float s in new[] { 1f, -1f }) Spot(s * (eyeX - 0.003f), openY - 0.0125f, 0.0135f, 0.005f, dark ? Mult(0.88f, 0.84f, 0.88f, 0.42f) : Mult(0.91f, 0.87f, 0.94f, 0.42f), s * 0.15f);
         // Wings of the nose, where fine vessels show.
-        if (!own) foreach (float s in new[] { 1f, -1f }) Spot(s * 0.0135f, noseY + 0.002f, 0.0055f, 0.006f, Mult(1.05f, 0.86f, 0.86f, 0.5f));
         // ---- Where the skin is oily: the forehead's middle, the nose, the chin; and where it is dry: the cheeks.
-        cv.Gloss(0, eyeY + 0.036f, 0.03f, 0.02f, 0.45f);
-        cv.Gloss(0, noseY + 0.012f, 0.0085f, 0.02f, 0.75f);
+        cv.Gloss(0, eyeY + 0.036f, 0.03f, 0.02f, 0.15f);
+        cv.Gloss(0, noseY + 0.012f, 0.0085f, 0.02f, 0.35f);
         foreach (float s in new[] { 1f, -1f })
         {
             cv.Gloss(s * 0.012f, noseY + 0.002f, 0.007f, 0.007f, 0.5f);
-            if (!own) cv.Gloss(s * 0.034f, eyeY - 0.017f, 0.014f, 0.007f, 0.3f);
             cv.Gloss(s * 0.045f, mouthY + 0.008f, 0.02f, 0.024f, -0.4f);
-            if (!own) cv.Gloss(s * eyeX, openY + 0.009f, 0.014f, 0.006f, 0.35f);
         }
         cv.Gloss(0, mouthY - 0.026f, 0.012f, 0.009f, 0.3f);
 
@@ -561,8 +523,7 @@ public static class FacePaint
             var lidTone = fem ? Mult(0.78f, 0.68f, 0.68f, (0.55f + 0.3f * linerAmount) * ring) : Mult(0.78f, 0.7f, 0.67f, 0.3f * ring);
             var lidShape = Trace(u => At(LxAt(u), Rim(LxAt(u))));
             Trace(u => At(LxAt(1 - u) * 1.06f, Rim(LxAt(1 - u)) + 0.0052f + 0.0014f * (1 - u)), lidShape);
-            Soft(lidShape, lidTone with { A = lidTone.A * (own ? 0.35f : 0.6f) }, 5);
-            if (!own) Spot(s * (eyeX + a * 0.85f), openY + Rim(a * 0.85f) * 0.6f, 0.007f, 0.0045f, Mult(0.74f, 0.62f, 0.6f, (fem ? 0.25f + 0.3f * linerAmount : 0.2f) * 0.6f), s * 0.3f);
+            Soft(lidShape, lidTone with { A = lidTone.A * 0.35f }, 5);
 
             // Eyeshadow, in its own colour, over the lid from the lashes up into the socket.
             if (shadowStyle != "none" && shadowAmount > 0.01f)
@@ -600,19 +561,18 @@ public static class FacePaint
                 fem ? 0.0008f : 0.0011f, Cover(fem ? 0.16f : 0.12f), softOf(strip, fem ? 1.8f : 2.4f));
             var socketShape = Trace(u => At(LxAt(u) * 1.05f, Rim(LxAt(u)) + 0.0044f));
             Trace(u => At(LxAt(1 - u) * 1.12f, Rim(LxAt(1 - u)) + 0.0095f + 0.001f * u), socketShape);
-            if (!own) Soft(socketShape, fem ? Mult(0.86f, 0.76f, 0.74f, 0.25f * ring) : Mult(0.84f, 0.74f, 0.7f, 0.17f * ring), 6);
 
             // The upper lash line: hair-fine at the inner half, building over the outer third, a short flick.
-            float Weight(float u) => own ? fem ? 0.0004f + 0.0011f * MathF.Pow(u, 1.4f) * (0.8f + 0.4f * liner) : 0.0003f + 0.0005f * u : (fem ? (0.0002f + 0.0019f * MathF.Pow(u, 2.4f)) * (0.8f + 0.3f * liner) : 0.0006f + 0.001f * MathF.Pow(u, 1.2f)) + Style.Of(0, fem ? 0.0010f : 0.0004f, fem ? 0.0018f : 0.0008f);
+            float Weight(float u) => fem ? 0.0006f + 0.0013f * MathF.Pow(u, 1.3f) * (0.8f + 0.4f * liner) : 0.0005f + 0.0007f * u;
             float reachOut = fem ? edge : edge * 0.9f, reachIn = fem ? a * 0.72f : a * 0.55f;
             float LinerAt(float u) => -reachIn + (reachOut + reachIn) * u;
             var lash = Trace(u => At(LinerAt(u), Rim(LinerAt(u)) + Weight(u) * MathF.Min(1, 0.25f + u * 3) * MathF.Min(1, 0.25f + (1 - u) / 0.18f)));
             lash.Add(At(fem ? edge * (1.08f + 0.06f * linerAmount) : reachOut * 0.98f, fem ? Rim(edge * 0.97f) + 0.0014f + 0.0006f * linerAmount : Rim(reachOut) + 0.0002f));
             // (A sculpted lid has a margin with some thickness: it is dark down to the ball.)
-            Trace(u => At(LinerAt(1 - u), Rim(LinerAt(1 - u)) - (own ? 0.0022f : 0.0004f)), lash);
+            Trace(u => At(LinerAt(1 - u), Rim(LinerAt(1 - u)) - 0.0022f), lash);
             // (Bare lids have it too: it is the lashes' roots.)
-            float rooted = MathF.Min(0.97f, (fem ? 0.5f + 0.45f * linerAmount : 0.42f) * Style.Of(1, 1.7f, 2));
-            strip.Fill(lash, strip.Across(At(-a * 0.72f, 0), At(edge, 0), (0, Cover(0)), (0.35f, Cover(rooted * 0.55f)), (0.7f, Cover(rooted))), softOf(strip, fem ? 1.2f : 1.8f));
+            float rooted = MathF.Min(0.97f, (fem ? 0.5f + 0.45f * linerAmount : 0.52f) * Style.Of(1, 1.7f, 2));
+            strip.Fill(lash, strip.Across(At(-a * 0.72f, 0), At(edge, 0), (0, Cover(rooted * 0.35f)), (0.35f, Cover(rooted * 0.8f)), (0.7f, Cover(rooted))), softOf(strip, 2));
 
             // Liner styles and liner colours, in the liner's own colour over the skin.
             if (linerOver)
@@ -622,7 +582,7 @@ public static class FacePaint
                 {
                     var o = Trace(u => At(LinerAt(u), Rim(LinerAt(u)) + (0.0002f + (0.0008f + 0.0016f * MathF.Pow(u, 1.6f)) * wide) * MathF.Min(1, 0.3f + u * 3)));
                     o.Add(At(edge * (1 + wingOut), Rim(edge * 0.97f) + 0.0004f + wingUp));
-                    return Trace(u => At(LinerAt(1 - u), Rim(LinerAt(1 - u)) - (own ? 0.0020f : 0.0003f)), o);
+                    return Trace(u => At(LinerAt(1 - u), Rim(LinerAt(1 - u)) - 0.0020f), o);
                 }
                 var ink = InkOf(linerTone, k);
                 switch (linerStyle)
@@ -667,7 +627,7 @@ public static class FacePaint
                         : new Color(hairC.R * 0.52f + 0.004f, hairC.G * 0.52f + 0.0026f, hairC.B * 0.52f + 0.002f);
         {
             float Lum(Color c) => 0.2126f * c.R + 0.7152f * c.G + 0.0722f * c.B;
-            float cap = (fem ? 0.24f : 0.3f) * (Sculpt.On ? 0.8f : Style.Of(1, 0.72f, 0.6f)) * Lum(skinTone), over = Lum(browC);
+            float cap = (fem ? 0.24f : 0.3f) * 0.8f * Lum(skinTone), over = Lum(browC);
             if (over > cap) browC *= cap / over;
             browC.A = 1;
         }
