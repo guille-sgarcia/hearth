@@ -1,0 +1,32 @@
+name: home-recheck
+on:
+  push:
+    branches: [swarm/punctual]
+    paths: [.github/workflows/home-recheck.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [movelive, random, paths]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 1ebe7011d9bf18df9cfb4e696ad8dbe89bc0d01f
+          path: reviewer
+          sparse-checkout: game/tools/critic
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: |
+          cp -R reviewer/game/tools/critic game/tools/
+          dotnet build game/tools/critic -c Release > build.log || (tail build.log; exit 1)
+          run_critic() { dotnet game/tools/critic/bin/Release/net8.0/Hearth.Core.Tests.dll homes "$@"; }
+          case "${{ matrix.check }}" in
+            movelive) run_critic movelive ;;
+            random) for n in 9271 9335 9364 8157 9097 9354 8068 9341 8173; do run_critic random "$n" "$n"; done ;;
+            paths) run_critic paths | grep -E 'NONE|SUMMARY';;
+          esac

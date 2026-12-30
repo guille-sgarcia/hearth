@@ -291,19 +291,19 @@ public static class Furnish
         });
     }
 
-    internal static HouseholdModel? FindSpace(HouseholdModel model, FurniturePiece item)
+    internal static HouseholdModel? FindSpace(HouseholdModel model, FurniturePiece item, HashSet<(double X, double Z, double Rotation, double Story)>? triedSpots = null)
     {
         var (width, depth) = (item.Footprint.Width, item.Footprint.Depth);
-        // Keep looking if this position would block the actual entrance of a plot.
-        // The general reach test can see a different route in from the yard.
-        var ready = HomePlots.Find(model.ResidencePlaceId) != null && HomePlots.Missing(model) == null;
         var fixture = BuildLife.FixtureOfPiece(item);
         var sink = fixture == "sink";
         var existing = HomePlots.Inspect(model).Usable;
         bool Fits(HouseholdModel next)
         {
-            if (ready && HomePlots.Missing(next) != null) return false;
-            var usable = HomePlots.Inspect(next).Usable;
+            // Furniture cannot change the walls or close a room. Check the
+            // entrance and the actual use spots in one walk of this layout.
+            var access = HomePlots.Inspect(next);
+            if (HomePlots.Entrance(next) is { } door && !access.CanStand(door.Inside.X, door.Inside.Z, 0)) return false;
+            var usable = access.Usable;
             if (!existing.IsSubsetOf(usable)) return false;
             if (fixture is "bed" or "larder" or "cupboard" or "toilet" or "sink" or "cot" && !usable.Contains(item.Id)) return false;
             if (!sink) return true;
@@ -326,6 +326,7 @@ public static class Furnish
         var obstacles = model.Furniture.Where(p => !Validate.Layered(item, p)).ToArray();
         HouseholdModel? Try(FurniturePiece tried)
         {
+            if (triedSpots?.Add((tried.Position.X, tried.Position.Z, tried.Rotation, tried.Story ?? 0)) == false) return null;
             foreach (var p in obstacles)
             {
                 if ((p.Story ?? 0) != tried.Story) continue;

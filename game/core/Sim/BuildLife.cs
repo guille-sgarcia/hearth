@@ -218,14 +218,21 @@ public static class BuildLife
 
     internal static bool Usable(HouseholdModel model, FurniturePiece piece, IReach? reach)
     {
-        if (Builtins.ById(piece.Builtin) is { ObjectId: { } id } def && Baked(id, model.Walls.Any(w => w.Id == "ash-bath-wall")) is { } baked)
+        bool Reached(double x, double z)
+        {
+            if (reach?.Has(x, z, piece.Story ?? 0) == false) return false;
+            if ((piece.Story ?? 0) != 0 || Households.DoorStep(model.ResidencePlaceId) is not { } step) return true;
+            return Grid.FindPath(step.X, step.Z, x, z, lived: true) != null;
+        }
+        if (Builtins.ById(piece.Builtin) is { ObjectId: { } id } def && Baked(id, model.Walls.Any(w => w.Id == AshBath.WALL_ID)) is { } baked)
         {
             var (turn, x, z) = Builtins.Pose(model, piece);
             var at = Builtins.Carry(def, turn, x, z, baked.UseX, baked.UseZ);
-            return reach?.Has(at.X, at.Z, piece.Story ?? 0) != false &&
-                !Grid.BodyBlocked(at.X, at.Z, .02, piece.Story ?? 0);
+            return !Grid.BodyBlocked(at.X, at.Z, .02, piece.Story ?? 0) && Reached(at.X, at.Z);
         }
-        return UseSpot(model, piece, reach) != null;
+        if (UseSpot(model, piece, reach) is not { } local) return false;
+        var city = Geom.LocalToCity(model.CityAnchor, local);
+        return Reached(city.X, city.Z);
     }
 
     /// <summary>The carriageway. Yard paths and rails stay off it. The verge can still be claimed.</summary>

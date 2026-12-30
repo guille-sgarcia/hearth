@@ -66,6 +66,8 @@ public class HomeAccessTests : IDisposable
         var w = Worlds.CreateLane(7005);
         Assert.True(HomeHousing.SwitchHousehold(w, "cedar").Ok);
         var entry = Check(BuildLife.OpenHome(w));
+        // Keep the existing beds clear of this new room.
+        entry.Furniture.RemoveAll(p => BuildLife.FixtureOfPiece(p) == "bed");
         var soren = w.Agents.Single(a => a.Id == "soren");
         (soren.X, soren.Z) = (0, 0);
         var guest = w.Agents.First(a => a.HouseholdId != "cedar");
@@ -135,7 +137,8 @@ public class HomeAccessTests : IDisposable
         Assert.Equal(paid, kept.Sum(p => p.Paid ?? 0) + Cash() - before + due);
         if (kept.Count < count) Assert.Contains("Refunded", move.Detail);
         foreach (var fixture in new[] { "bed", "larder", "toilet" })
-            Assert.True(FromOutside(w, Lot, fixture), fixture);
+            Assert.True(FromOutside(w, Lot, fixture), $"{fixture} in {move.Detail}, check {HomePlots.Missing(w.Buildings[Lot])}, " +
+                string.Join(", ", w.Objects.Where(o => o.ChunkId == Lot && ObjectActions.FixtureOf(o) == fixture).Select(o => $"{o.Id} {o.UseX},{o.UseZ} unreachable={o.Unreachable}")));
     }
 
     [Fact]
@@ -145,7 +148,9 @@ public class HomeAccessTests : IDisposable
         var entry = Check(BuildLife.OpenHome(w));
         entry = Check(V.TryRemoveWall(entry, "kept-ash-house-10"));
         var room = Check(V.TryAddRoom(entry, "box", new(9, 5), new(11, 7)));
-        Assert.NotNull(HomePlots.ExitRefusal(w, room, entry));
+        var why = HomePlots.ExitRefusal(w, room, entry);
+        BuildPlayTests.Commit(w, new BuildingSession("lane", room));
+        Assert.True(why != null, $"bed={FromOutside(w, "ash-house", "bed")} food={FromOutside(w, "ash-house", "larder")} toilet={FromOutside(w, "ash-house", "toilet")}");
     }
 
     [Fact]

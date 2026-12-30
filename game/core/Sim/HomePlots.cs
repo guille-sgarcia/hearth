@@ -209,6 +209,13 @@ public static class HomePlots
         var proposed = Reach.Every(model);
         var old = entry == null ? null : Inspect(entry);
         var next = Inspect(model);
+        // Build pauses the whole lane. Check everyone at their actual position, even
+        // visitors and sleeping children. Painting must not inherit an older obstruction.
+        foreach (var person in world.Agents)
+            if ((!CanLeave(person, model, proposed) || !next.CanStand(person.X, person.Z, person.Story ?? 0)) &&
+                (entry == null ? (person.Story ?? 0) == 0 : CanLeave(person, entry, original) &&
+                    old!.CanStand(person.X, person.Z, person.Story ?? 0)))
+                return $"Give {person.Name} a way out";
         if (home != null)
         {
             var before = ReachableFixtures(entry!, original, old!);
@@ -231,13 +238,6 @@ public static class HomePlots
             if (before.Contains("cot") && !after.Contains("cot") && Family.InfantsAt(world, home.Id).Any())
                 return "Keep a reachable cot";
         }
-        // Build pauses the whole lane. Check everyone at their actual position, even
-        // visitors and sleeping children. Painting must not inherit an older obstruction.
-        foreach (var person in world.Agents)
-            if ((!CanLeave(person, model, proposed) || !next.CanStand(person.X, person.Z, person.Story ?? 0)) &&
-                (entry == null ? (person.Story ?? 0) == 0 : CanLeave(person, entry, original) &&
-                    old!.CanStand(person.X, person.Z, person.Story ?? 0)))
-                return $"Give {person.Name} a way out";
         return null;
     }
 }
