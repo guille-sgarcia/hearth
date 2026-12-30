@@ -1,5 +1,5 @@
 using System.Linq;
-using Hearth.Core.Economy;
+using WageEntry = Hearth.Core.Economy.WageEntry;
 using Hearth.Core.Sim;
 using Xunit;
 
