@@ -216,7 +216,8 @@ public static class HomePlots
             if ((!CanLeave(person, model, proposed) || !next.CanStand(person.X, person.Z, person.Story ?? 0)) &&
                 (entry == null ? (person.Story ?? 0) == 0 : CanLeave(person, entry, original) &&
                     old!.CanStand(person.X, person.Z, person.Story ?? 0)))
-                return $"Give {person.Name} a way out";
+                return (person.Story ?? 0) == 0 ? $"Give {person.Name} a way out through a door" :
+                    $"Give {person.Name} a way out by the stairs";
         if (home != null)
         {
             var before = ReachableFixtures(entry!, original, old!);

@@ -401,7 +401,7 @@ public static class Grid
             return new List<PathPoint> { new(x1, z1) };
         }
 
-        // Search out of an edited home, through the expensive narrow doorway first. Starting
+        // Search out of a home, through the expensive narrow doorway first. Starting
         // in the street instead floods the harbour before paying the cost of that doorway.
         // Edges are symmetric. The two endpoint room costs differ by a constant on every path.
         var backwards = false;
@@ -414,10 +414,22 @@ public static class Grid
                 foreach (var id in Occupy.OmittedStructures())
                 {
                     if (Layout.StructureById(id) is not { Kind: "house" } lot ||
-                        x1 < lot.MinX || x1 > lot.MaxX || z1 < lot.MinZ || z1 > lot.MaxZ) continue;
+                        x1 < lot.MinX - .5 || x1 > lot.MaxX + .5 || z1 < lot.MinZ - .5 || z1 > lot.MaxZ + .5) continue;
                     house = lot;
                     break;
                 }
+            }
+            // When leaving one home for another, plan the way out first.
+            // That keeps the walker's own doorway and the people by it in
+            // the short, crowd-aware part of the trip.
+            if (lived && house != null && Layout.InsideClosedHouse(x0, z0) is { } from && from.Id != house.Id &&
+                Households.DoorStep(from.Id) is { } step && Layout.InsideClosedHouse(step.X, step.Z) == null &&
+                !BodyBlocked(step.X, step.Z, PINCH_RADIUS) &&
+                FindPath(x0, z0, step.X, step.Z, story, avoid, lived) is { } first &&
+                FindPath(step.X, step.Z, x1, z1, story, avoid, lived) is { } second)
+            {
+                first.AddRange(second);
+                return first;
             }
             if (house != null && (lived || Occupy.OmittedStructures().Contains(house.Id)) &&
                 (x0 < house.MinX || x0 > house.MaxX || z0 < house.MinZ || z0 > house.MaxZ ||

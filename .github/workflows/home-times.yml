@@ -15,7 +15,7 @@ jobs:
         with: { dotnet-version: "8.0.x" }
       - run: |
           cp .github/home-times.txt game/tools/punctual/Program.cs
-          for version in final; do
+          for version in doors; do
             file=game/core/Sim/Grid.cs
             rev=HEAD
             if [ "$version" = backwards ]; then rev=HEAD; fi
