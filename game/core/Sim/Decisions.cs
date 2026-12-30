@@ -554,7 +554,7 @@ public static class Decisions
         var afterWork = Rhythm.On(world) && !world.LifeOff && world.Clock.Minute < 22 * 60 &&
             (agent.Life?.Worked == world.Clock.Day ||
                 agent.Commute is { Status: "arrived" } trip && trip.Day == world.Clock.Day);
-        if (agent.SocialCooldown <= 0 && agent.Needs.Social < (afterWork ? 80 : 70) && Households.VisitingHours(world.Clock.Minute))
+        if (agent.SocialCooldown <= 0 && agent.Needs.Social < (afterWork ? 75 : 70) && Households.VisitingHours(world.Clock.Minute))
         {
             foreach (var home in world.Households)
             {
@@ -576,7 +576,7 @@ public static class Decisions
                 var score = VISIT_BASE + Urge(agent.Needs.Social) * 0.6 + affinity * 0.15 - Dist(agent, door.Value.X, door.Value.Z) * 0.2;
                 // Early departures leave little time to call round in the
                 // morning. Once work is done, make some room for company.
-                if (afterWork) score += 15;
+                if (afterWork) score += 12;
                 Consider(score, new Intent { Type = "visit", HostHouseholdId = home.Id });
             }
         }
