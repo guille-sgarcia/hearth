@@ -13,7 +13,7 @@ namespace Hearth.Hud;
 public static class HudSimCommands
 {
     /// <summary>Apply <paramref name="command"/>. Lines for the player go to <paramref name="notice"/>.</summary>
-    public static void Apply(World world, HudCommand command, Action<string>? notice = null)
+    public static void Apply(World world, HudCommand command, Action<string>? notice = null, Action<MoveProgress>? progress = null)
     {
         HudCapture.Invalidate(world);
         Agent? Find(string id) => world.Agents.FirstOrDefault((a) => a.Id == id);
@@ -115,6 +115,9 @@ public static class HudSimCommands
             case HudCommand.SocialReply answer:
                 if (!SocialStories.Reply(world, answer.Until, answer.Yes)) notice?.Invoke("That moment has passed");
                 break;
+            case HudCommand.GoToMeeting meeting:
+                if (!SocialStories.GoToIt(world, meeting.EventId)) notice?.Invoke("Can't get there just now");
+                break;
             case HudCommand.NameChild named when Player() is { } me:
                 if (Family.Rename(world, named.ChildId, named.Name)) notice?.Invoke($"{Family.NameOf(world, named.ChildId)} it is");
                 break;
@@ -124,6 +127,12 @@ public static class HudSimCommands
             case HudCommand.ToSchool sent:
                 if (Upbringing.Send(world, sent.AgentId)) notice?.Invoke($"{Family.NameOf(world, sent.AgentId)} is off to school");
                 break;
+            case HudCommand.SellPlot plot when Player() is { } seller:
+            {
+                var result = HomePlots.Sell(world, seller.HouseholdId, plot.Lot);
+                notice?.Invoke(result.Detail ?? result.Reason ?? "");
+                break;
+            }
             case HudCommand.BuyPlot plot when Player() is { } buyer:
             {
                 var result = HomePlots.Buy(world, buyer.HouseholdId, plot.Lot);
@@ -132,7 +141,7 @@ public static class HudSimCommands
             }
             case HudCommand.MoveHome move when Player() is { } mover:
             {
-                var result = HomeHousing.MoveHome(world, mover.HouseholdId, move.Lot, move.Purchase, move.Sell);
+                var result = HomeHousing.MoveHome(world, mover.HouseholdId, move.Lot, move.Purchase, move.Sell, progress);
                 notice?.Invoke(result.Detail ?? result.Reason ?? "");
                 break;
             }

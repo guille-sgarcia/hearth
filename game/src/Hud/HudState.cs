@@ -122,6 +122,7 @@ public sealed record HudCard(string Target, string Kind, string Title, string No
     double X, double Y, double Z, double HalfX, double HalfZ, double Yaw, double Story = 0)
 {
     /// <summary>A person's card: where the pair stands and what the played person remembers of them.</summary>
+    public ReactionThread? LatestDecision { get; init; }
     public string Kin { get; init; } = "";
     public string Stage { get; init; } = "";
     public string Feeling { get; init; } = "";
@@ -184,6 +185,8 @@ public sealed record HudState
     /// <summary>The played person's inner life; null when the world runs without lives.</summary>
     public HudLife? Life { get; init; }
     public QuestionView? Question { get; init; }
+    public MeetingReminder? Reminder { get; init; }
+    public string? WorkReminder { get; init; }
     /// <summary>The household's long-term goals, the played person first; empty without lives.</summary>
     public List<HudAim> Aims { get; init; } = new();
     /// <summary>The played person's gathering coming up or on ("Supper at Ash House · tomorrow at 17:30"), or empty.</summary>
@@ -224,6 +227,8 @@ public sealed record HudState
     /// <summary>Fresh lines of conversation near the played person, for the bubbles over heads.</summary>
     public List<HudTalk> Talks { get; init; } = new();
     /// <summary>The household journal and the evening's recap; null before anything has been written.</summary>
+    public string DecisionName(string id) => People.GetValueOrDefault(id)?.First ??
+        PersonNames.GetValueOrDefault(id)?.Split(' ')[0] ?? "someone";
     public IReadOnlyDictionary<string, string> PersonNames { get; init; } = new Dictionary<string, string>();
     public IReadOnlyDictionary<string, IReadOnlyList<ReactionThread>> HouseholdReactions { get; init; } = new Dictionary<string, IReadOnlyList<ReactionThread>>();
     public IReadOnlyList<ReactionThread> RecentReactions { get; init; } = System.Array.Empty<ReactionThread>();

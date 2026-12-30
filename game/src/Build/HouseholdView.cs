@@ -26,7 +26,7 @@ public partial class HouseholdView : Node3D
     /// <summary>The authored ground floor of an adopted house is still showing: do not lay a second one over it.</summary>
     public bool SkipGroundFloors { get; set; }
     /// <summary>Only these walls, openings, pieces, stairs and roofs are drawn, by id (null: all of them).</summary>
-    public Func<string, bool>? Draws { get; init; }
+    public Func<string, bool>? Draws { get; set; }
 
     /// <summary>The placed pieces by furniture id, after the last <see cref="Sync"/>.</summary>
     public Dictionary<string, Node3D> Pieces { get; } = new();
@@ -76,9 +76,9 @@ public partial class HouseholdView : Node3D
     /// shadow lines, coursed stone, timber framing over render, or running-bond brick. The kit's
     /// own colours (Siding, Stone, Timber, Brick and Mortar), not a copied texture.
     /// </summary>
-    public static Material Skin(string? exterior)
+    public static Material Skin(string? exterior, string? plaster = null)
     {
-        var key = "skin:" + (exterior ?? "clapboard");
+        var key = "skin:" + (exterior ?? "clapboard") + plaster;
         if (Made.TryGetValue(key, out var found)) return found;
         _skinShader ??= new Shader { Code = SkinCode };
         var material = new ShaderMaterial { Shader = _skinShader };
@@ -90,8 +90,8 @@ public partial class HouseholdView : Node3D
             _ => (0, "#ede0c7", "#c9b89a"),
         };
         material.SetShaderParameter("pattern", pattern);
-        material.SetShaderParameter("base_color", Color.FromHtml(a));
-        material.SetShaderParameter("line_color", Color.FromHtml(b));
+        material.SetShaderParameter("base_color", Color.FromHtml(plaster ?? a));
+        material.SetShaderParameter("line_color", plaster == null ? Color.FromHtml(b) : Color.FromHtml(plaster).Darkened(.15f));
         Made[key] = material;
         return material;
     }
@@ -269,7 +269,8 @@ void fragment() {
         bool InRoom(double side) => rooms.Any((room) => Geom.PointInPolygon(new Vec2(mid.X + normal.X * side, mid.Z + normal.Y * side), room.Polygon));
         var plus = InRoom(0.3);
         var minus = InRoom(-0.3);
-        var skin = Skin(wall.Exterior);
+        var original = wall.Exterior == "clapboard" && (wall.Id.StartsWith("kept-") || wall.Id.StartsWith("entry-"));
+        var skin = Skin(wall.Exterior, original && model.AdoptedStructureId is { } lot ? Hearth.Core.Sim.Layout.StructureById(lot)?.Plaster : null);
         var paint = Inside(wall.Interior);
         var plusMat = plus && !minus ? paint : plus ? paint : skin;
         var minusMat = plus && !minus ? skin : paint;
@@ -670,19 +671,91 @@ void fragment() {
         var hip = roof.Form == "hip" && Kit.Has("hip");
         var shed = roof.Form == "shed";
         var stem = hip ? "hip" : shed ? "roof-shed" : "roof";
-        var node = Kit.Make(stem) ?? new Node3D();
+        var slate = roof.Form is null or "gable" && roof.Covering == "slate" && roof.Color == "slate-dark";
+        var node = slate ? new Node3D() : Kit.Make(stem) ?? new Node3D();
         node.Name = $"Roof_{roof.Id}";
         node.Position = new Vector3((float)roof.A.X, (float)roof.Eave, (float)roof.A.Z);
         node.Rotation = new Vector3(0, Mathf.Atan2(-dz, dx), 0);
         var rise = roof.Form == "flat" ? Mathf.Min((float)roof.Rise, 0.22f) : (float)roof.Rise;
         node.Scale = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
         Tag(node, "roof", Stories.StoryOf(roof.Story), roof.Id);
-        DressRoof(node, roof);
-        if (!hip) TileSlope(node, length);
+        if (slate) SlateGable(node, length, (float)roof.Depth, rise);
+        else
+        {
+            DressRoof(node, roof);
+            if (!hip && !shed) Underlay(node);
+            if (!hip) TileSlope(node, length);
+        }
         var parent = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
         if (roof.Dormer == true) node.AddChild(Ornament("dormer", roof, length, parent, "#efe6d8"));
         if (roof.Chimney == true) node.AddChild(Ornament("chimney", roof, length, parent, "#6e5a52"));
         return node;
+    }
+
+    // Lay slates in metres, so neither the courses nor the bargeboards stretch with the ridge.
+    static void SlateGable(Node3D roof, float length, float depth, float rise)
+    {
+        var shapes = new Shapes();
+        var trim = Plain("barge", Color.FromHtml("#765344"));
+        var gable = Plain("gable", Color.FromHtml("#efddb7"));
+        var bed = Plain("felt", Color.FromHtml("#344353"));
+        var stones = new[] { "#54657a", "#48596a", "#516075", "#586979", "#505d6b" }
+            .Select(color => shapes.On(Plain(color, Color.FromHtml(color)))).ToArray();
+        // Depth is measured between the wall centres. Clear both wall caps at the eaves.
+        var half = depth / 2 + .15f;
+        var run = half + .16f;
+        const float left = -.23f;
+        var right = length - left;
+        foreach (int sign in new[] { -1, 1 })
+        {
+            var x = sign == -1 ? -.09f : length + .09f;
+            Shapes.Tri(shapes.On(gable), new(x, -.04f, -half), new(x, rise, 0), new(x, -.04f, half),
+                Vector3.Right * sign, Vector2.Zero, Vector2.Up, Vector2.Right);
+            var normal = new Vector3(0, half, sign * rise).Normalized();
+            Vector3 At(float u, float v) => new(u, rise * (1 - v / half), sign * v);
+            Shapes.Quad(shapes.On(bed), At(left, 0), At(right, 0), At(right, run), At(left, run), normal);
+            var rows = Mathf.CeilToInt(run / .32f);
+            for (int row = 0; row < rows; row++)
+            {
+                var top = run * row / rows;
+                var end = run * (row + 1) / rows - .008f;
+                for (int j = 0; ; j++)
+                {
+                    var start = left + j * .44f - row % 2 * .22f;
+                    if (start >= right) break;
+                    var a = Mathf.Max(start, left);
+                    var b = Mathf.Min(start + .432f, right);
+                    if (b <= a) continue;
+                    var lift = normal * .023f;
+                    Shapes.Quad(stones[(row * 3 + j * 7 + j * row) % stones.Length], At(a, top), At(b, top),
+                        At(b, end) + lift, At(a, end) + lift, normal);
+                }
+            }
+            var eave = At(0, run);
+            shapes.Box(new(left, eave.Y - .095f, eave.Z - .034f), new(right, eave.Y, eave.Z + .034f), _ => trim);
+            foreach (float edge in new[] { left, right })
+                Shapes.Quad(shapes.On(trim), At(edge, 0), At(edge, run), At(edge, run) + Vector3.Down * .1f,
+                    At(edge, 0) + Vector3.Down * .1f, edge == left ? Vector3.Left : Vector3.Right);
+        }
+        shapes.Box(new(left, rise - .045f, -.107f), new(right, rise + .061f, .107f), _ => bed);
+        roof.AddChild(new MeshInstance3D { Mesh = shapes.Commit(), Scale = Vector3.One / roof.Scale });
+    }
+
+    // The kit contains slates with open joints, fascia and gutters but no deck. The deck
+    // follows the kit's two pitches, just under the tabs, so rooms cannot show through.
+    static void Underlay(Node3D roof)
+    {
+        var shapes = new Shapes();
+        var surface = shapes.On(Plain("underlay", Color.FromHtml("#35383c")));
+        var run = Vector3.Right * BuildKit.RoofLength;
+        var ridge = Vector3.Up * (BuildKit.RoofRise - .055f);
+        foreach (var side in new[] { -1f, 1f })
+        {
+            var eave = new Vector3(0, -.055f, side * BuildKit.RoofDepth / 2);
+            var normal = new Vector3(0, BuildKit.RoofDepth / 2, side * BuildKit.RoofRise).Normalized();
+            Shapes.Quad(surface, ridge, ridge + run, eave + run, eave, normal);
+        }
+        roof.AddChild(new MeshInstance3D { Name = "Underlay", Mesh = shapes.Commit() });
     }
 
     void DressRoof(Node3D node, RoofSpan roof)
@@ -694,7 +767,8 @@ void fragment() {
         if (slate != null) slate.Visible = useSlate;
         var color = roof.Color ?? (roof.Covering == "tile" ? "tile" : null);
         if (color == null || !RoofMaterial.TryGetValue(color, out var source)) return;
-        var material = Kit.MaterialNamed(source.Stem, source.Material);
+        var material = color == "slate-dark" ? Plain("slate-dark", Color.FromHtml("#566174")) :
+            Kit.MaterialNamed(source.Stem, source.Material);
         var slope = useSlate && slate != null ? slate : shingle;
         if (material == null) return;
         if (slope is MeshInstance3D mesh) mesh.MaterialOverride = material;
@@ -859,6 +933,8 @@ void fragment() {
     {
         var yard = new Node3D { Name = "Yard" };
         Tag(yard, "yard", 0);
+        if (HomePlots.Find(model.AdoptedStructureId) is { } lot && HomePlots.Entrance(model) is { } door)
+            AddFrontWalk(yard, model, lot, door);
         var pad = model.Foundation;
         if (pad is { IsCleared: false, Height: > 0 } && model.Walls.Count > 0)
         {
@@ -894,7 +970,8 @@ void fragment() {
         }
         if (model.Yard?.Plant is { } plant)
         {
-            var node = new MeshInstance3D { Name = $"Plant_{plant}", Mesh = new BoxMesh { Size = new Vector3(6, 0.05f, 6) }, MaterialOverride = Plain("plant:" + plant, Color.FromHtml(plant == "herb" ? "#3f6b45" : "#6f8f4e"), 0.95f), Position = new Vector3(0, 0.02f, 0) };
+            var center = Revise.PlantCenter(model);
+            var node = new MeshInstance3D { Name = $"Plant_{plant}", Mesh = new BoxMesh { Size = new Vector3(6, 0.05f, 6) }, MaterialOverride = Plain("plant:" + plant, Color.FromHtml(plant == "herb" ? "#3f6b45" : "#6f8f4e"), 0.95f), Position = new Vector3((float)center.X, 0.02f, (float)center.Z) };
             yard.AddChild(node);
         }
         foreach (var patch in model.Terrain ?? new List<TerrainPatch>())
@@ -953,7 +1030,7 @@ void fragment() {
     /// The authored floor goes only when <paramref name="floors"/> (a finish has been chosen).
     /// Furniture, lawns and the base trim stay. Returns the nodes it changed so they can be restored.
     /// </summary>
-    public static List<(Node3D Node, bool Was)> HideAdopted(Node city, string structureId, bool floors)
+    public static List<(Node3D Node, bool Was)> HideAdopted(Node city, string structureId, bool floors, bool keepWalls = false, bool keepRoof = false)
     {
         var changed = new List<(Node3D, bool)>();
         foreach (var node in BuildKit.Walk(city))
@@ -965,7 +1042,9 @@ void fragment() {
             var name = n3.Name.ToString();
             var ours = structure == structureId || (structureId == "ash-house" && name.StartsWith("ash_") && (name.Contains("curtain") || name.Contains("jamb") || name.Contains("door_head")));
             if (!ours) continue;
-            var hide = kind is "wall" or "roof" or "ceiling" or "door" or "door_panel" || (kind == "floor" && floors)
+            var roof = kind is "roof" or "ceiling" || name.Contains("chimney") || name.Contains("downspout");
+            if (roof ? keepRoof : keepWalls && kind != "floor") continue;
+            var hide = roof || kind is "wall" or "door" or "door_panel" || (kind == "floor" && floors)
                 || name.Contains("curtain") || name.Contains("jamb") || name.Contains("door_head") || name.Contains("_frame_") || name.Contains("corner") || name.Contains("downspout");
             if (!hide) continue;
             changed.Add((n3, n3.Visible));

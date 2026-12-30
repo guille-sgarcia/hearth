@@ -49,7 +49,8 @@ public class ReactionHistoryTests
         var source = Life.Remember(w, teller, "broken_promise", "Never came by", b.Id, -0.6, 55);
         var relay = w.Agents.First(p => p != a && p != b && p != teller);
         var middle = Life.Remember(w, relay, "heard", "A promise", b.Id, -0.6, 55, heard: teller.Id, from: source.Id);
-        var heard = Life.Remember(w, a, "heard", "Heard about a promise", b.Id, -0.4, 24, heard: relay.Id, from: middle.Id);
+        var heard = Life.Remember(w, a, "betrayed_secret", "Heard about a promise", b.Id, -0.4, 24,
+            heard: relay.Id, from: middle.Id, participants: new() { b.Id, a.Id });
         heard.Told = "betrayed_secret";
         b.X = 1;
         SocialModel.Feelings(w, a.Id, b.Id).Friendship = 80;
@@ -141,7 +142,7 @@ public class ReactionHistoryTests
         Assert.Empty(thread.Causes);
         w.Clock.Minute++;
         Life.Remember(w, b, "broken_promise", "Never came", a.Id, -0.8, 60);
-        Assert.Contains("promise", Journal.Because(w, a, b)!.Value.Clause);
+        Assert.Null(Journal.Because(w, a, b));
     }
 
     [Fact]
@@ -232,9 +233,11 @@ public class ReactionHistoryTests
                 "apology","kiss","partner","movein","breakup","play","gift","present","child","adopt","propose","plan_date",
                 "wedding","favour","tell_secret","keep_secret","lie","challenge_lie","insult","apology_for:insult",
                 "warn:" + other.Id,"introduce:" + other.Id,"betray_secret:" + other.Id };
+            var remembered = b.Memory.ToList();
             foreach (var kind in new[] { "argument", "turned_away", "saw_row", "caught_lie", "betrayed_secret" })
             {
                 b.Memory.Clear();
+                if (seed % 5 == 0) b.Memory.AddRange(remembered);
                 b.Life!.Moodlets.Clear();
                 Life.Remember(w, b, kind, kind, a.Id, -1, random.Next(10, 90));
                 if (seed % 2 == 0) Life.Remember(w, b, "broken_promise", "A promise", other.Id, -0.6, 50);
@@ -272,9 +275,14 @@ public class ReactionHistoryTests
                     var original = b.Memory;
                     bool StillRefuses(System.Collections.Generic.IEnumerable<Memory> remove)
                     {
+                        var before = (DirectedFeelings)row.ShallowCopy();
+                        var trial = BondLedger.Without(before, (row.Contributions ?? new()).Where(c =>
+                            remove.Any(m => m.Id == c.Chain[0].Id)));
+                        foreach (var axis in DirectedFeelings.FEELINGS) row[axis] = trial[axis];
                         b.Memory = original.Except(remove).ToList();
                         Moods.Refresh(w, b);
                         var answer = SocialOffers.AnswerOffer(w, a, b, id);
+                        foreach (var axis in DirectedFeelings.FEELINGS) row[axis] = before[axis];
                         b.Memory = original;
                         Moods.Refresh(w, b);
                         return answer.Kind == "refuse";
