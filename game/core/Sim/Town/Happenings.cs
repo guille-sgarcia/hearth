@@ -125,9 +125,9 @@ public static class Happenings
         }
         else
         {
-            var house = Layout.STRUCTURES.FirstOrDefault((s) => s.Id == where && s.Kind == "house");
-            if (house == null) return null;
-            var spot = RoomFor(house);
+            var house = Layout.StructureById(where);
+            if (house?.Kind != "house") return null;
+            var spot = Hearth.Core.Building.Occupy.WalkField().Entries.TryGetValue(where, out var door) ? door.Inside : RoomFor(house);
             item = new TownEvent
             {
                 Kind = kind, Title = title ?? $"{first}'s gathering", Place = home?.Name ?? house.Name, Venue = where,

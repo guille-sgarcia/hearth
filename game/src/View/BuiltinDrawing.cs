@@ -27,10 +27,10 @@ public static class BuiltinDrawing
     static Node3D? named;
     const string Use = "hearth_use";
 
-    static HouseholdModel? _model;
+    static List<HouseholdModel> _models = new();
 
     /// <summary>The lane was redrawn after a shell: the structure whose own nodes may have moved, or null for none.</summary>
-    public static event System.Action<string?>? Drawn;
+    public static event System.Action<HashSet<string>>? Drawn;
 
     /// <summary>The lane's nodes that draw this build piece (none for one the household view draws).</summary>
     public static IReadOnlyList<(Node3D Node, float Height)> NodesOf(string pieceId) =>
@@ -39,7 +39,7 @@ public static class BuiltinDrawing
     /// <summary>Draw the last house again: for lane pieces made after it was first drawn.</summary>
     public static void Reapply(LaneIndex lane)
     {
-        if (_model != null) Apply(lane, _model);
+        if (_models.Count > 0) ApplyAll(lane, _models);
     }
 
     static void Tint(Node3D node, string finish)
@@ -52,7 +52,7 @@ public static class BuiltinDrawing
     }
 
     /// <summary>Whether the house last drawn carries this builtin itself (taken in and still standing).</summary>
-    public static bool Governs(string builtinId) => Builtins.Governed(_model, builtinId) && !Builtins.Cleared(_model, builtinId);
+    public static bool Governs(string builtinId) => _models.Any(m => Builtins.Governed(m, builtinId) && !Builtins.Cleared(m, builtinId));
 
     static IEnumerable<Node3D> NodesOf(LaneIndex lane, Builtins.Def def)
     {
@@ -100,10 +100,13 @@ public static class BuiltinDrawing
         node.AddChild(body);
     }
 
-    public static void Apply(LaneIndex lane, HouseholdModel? model)
+    public static void Apply(LaneIndex lane, HouseholdModel? model) =>
+        ApplyAll(lane, model == null ? System.Array.Empty<HouseholdModel>() : new[] { model });
+
+    public static void ApplyAll(LaneIndex lane, IEnumerable<HouseholdModel> models)
     {
-        Drawn?.Invoke(model?.Builtins == null ? null : model.AdoptedStructureId);
-        _model = model;
+        _models = models.Where(m => m.Builtins != null).ToList();
+        Drawn?.Invoke(_models.Select(m => m.AdoptedStructureId).OfType<string>().ToHashSet());
         Placed.Clear();
         foreach (var (mesh, surface, was) in Tinted)
             if (GodotObject.IsInstanceValid(mesh)) mesh.SetSurfaceOverrideMaterial(surface, was);
@@ -117,7 +120,7 @@ public static class BuiltinDrawing
             if (rest.Node.HasMeta(Use)) rest.Node.RemoveMeta(Use);
             if (rest.Node.GetNodeOrNull<StaticBody3D>("PickBox") is { } box) box.CollisionLayer = 0;
         }
-        if (model?.Builtins == null) return;
+        foreach (var model in _models)
         foreach (var def in Builtins.Of(model.AdoptedStructureId))
         {
             if (!Builtins.Governed(model, def.Id)) continue;
@@ -142,7 +145,7 @@ public static class BuiltinDrawing
                 drawn.Add((node, node.GlobalPosition.Y));
                 // Play picks it as the sim's piece: the layout's own id for what the sim has (ash-bed), raised-ID
                 // for decor it only has once the house is adopted (the plant, a rug).
-                node.SetMeta(Use, Builtins.SimId(piece));
+                node.SetMeta(Use, Builtins.SimId(piece, model));
                 Pickable(node);
             }
         }

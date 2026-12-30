@@ -101,13 +101,8 @@ public static class Cards
         new() { Id = "roof-grout", Label = "Dark tile", Tool = "roof", Color = "grout" },
     };
 
-    public static readonly Card[] Floors =
-    {
-        new() { Id = "floor-oak", Label = "Oak", Tool = "floor" },
-        new() { Id = "floor-tile", Label = "Tile", Tool = "floor" },
-        new() { Id = "floor-painted", Label = "Paint", Tool = "floor" },
-        new() { Id = "floor-brick", Label = "Brick", Tool = "floor" },
-    };
+    public static readonly Card[] Floors = Validate.FloorFinishes
+        .Select(pair => new Card { Id = $"floor-{pair.Key}", Label = pair.Value, Tool = "floor" }).ToArray();
 
     public static Card? Find(string id) =>
         Shelf.FirstOrDefault((c) => c.Id == id) ?? Floors.FirstOrDefault((c) => c.Id == id) ?? WallHeights.FirstOrDefault((c) => c.Id == id)
@@ -120,7 +115,7 @@ public static class Cards
         {
             "shell" => Pick("wall", "slab", "foundation", "stairs", "copy").Concat(Floors).ToList(),
             "walls" => WallHeights.Concat(WallSkins).ToList(),
-            "openings" => Pick("door", "window"),
+            "openings" => Shelf.Where(c => c.Tool is "door" or "window").ToList(),
             "cover" => Pick("roof").Concat(Roofs).ToList(),
             "yard" => Pick("path", "rail", "picket", "wood-fence", "hedge", "plant", "garden-bench"),
             "lane" => Pick("address"),
