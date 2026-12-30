@@ -17,6 +17,7 @@ namespace Hearth.People;
 /// <item><c>--variants=key:value,...;key:value,...</c> one figure of the first look per variant.</item>
 /// <item><c>--views=NAME:YAW:RISE:DIST:X:Y:Z;...</c> more stills of the same figures from these places (PATH-NAME.png).</item>
 /// <item><c>--express=smile:0.6,jaw:0.3</c>, <c>--live</c> to animate instead of holding the still.</item>
+/// <item><c>--face-study</c> front and three-quarter portraits per person, plus the opening play distance.</item>
 /// <item><c>--age=0,0.3,1</c> how old each figure looks, in turn; <c>--light=sun|shade|lamp</c> what lights them.</item>
 /// <item><c>--blinks=SECONDS</c> steps the first figure that long at 60 a second and prints what its eyelids did.</item>
 /// <item><c>--lods=off</c> the full cut at any distance; <c>--tier=1|2</c> that lighter copy from any distance.</item>
@@ -333,7 +334,8 @@ public partial class Studio : Node3D
         }
         // --live=KEY:VALUE@TIME: that change of the look, taken while the film runs (a drag in the creator).
         if (args.TryGetValue("live", out var change) && change.Contains('@')) { _change = change.Split('@')[0]; _changeAt = F(change.Split('@')[1]); _changed = looks[0].Clone(); Apply(_changed, _change); foreach (var p in _people) p.Figure!.WarmLive(); }
-        _review = args.ContainsKey("review");
+        _faceStudy = args.ContainsKey("face-study");
+        _review = _faceStudy || args.ContainsKey("review");
         // --views=NAME:YAW:RISE:DIST:X:Y:Z;...: more stills of the same figures after the first, each from its own place.
         if (args.TryGetValue("views", out var views))
             foreach (var spec in views.Split(';'))
@@ -349,13 +351,19 @@ public partial class Studio : Node3D
         for (int i = 0; i < _people.Count; i++)
         {
             var at = _people[i].HeadWorld;
+            if (_faceStudy)
+            {
+                _views.Enqueue(($"front{i}", [0, 0.01f, 1.1f, at.X, at.Y - 0.015f, at.Z, 19]));
+                _views.Enqueue(($"turn{i}", [0.66f, 0.01f, 1.1f, at.X, at.Y - 0.015f, at.Z, 19]));
+                continue;
+            }
             _views.Enqueue(($"p{i}", [0.42f, 0.04f, 1.02f, at.X, at.Y - 0.035f, at.Z, 30]));
         }
-        _views.Enqueue(("talk", [0.3f, 0.16f, 2.9f, 0, 1.15f, 0, 50]));
+        if (!_faceStudy) _views.Enqueue(("talk", [0.3f, 0.16f, 2.9f, 0, 1.15f, 0, 50]));
         _views.Enqueue(("play", [0.4f, MathF.Tan(0.62f), 6.2f * MathF.Cos(0.62f), 0, 1, 0, 50]));
     }
 
-    bool _review;
+    bool _review, _faceStudy;
     List<Hearth.Anim.PairAct>? _pairs;
     float _apart = 1.1f;
     Touch? _touch;
