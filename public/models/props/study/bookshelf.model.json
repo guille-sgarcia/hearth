@@ -1,0 +1,29 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/study.py",
+  "stem": "study/bookshelf",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "shelf": [
+      0.22,
+      0.939,
+      0.153
+    ],
+    "low": [
+      -0.22,
+      0.509,
+      0.153
+    ],
+    "high": [
+      0.22,
+      1.369,
+      0.153
+    ]
+  },
+  "far": "HomeCopies",
+  "front": "+Z"
+}
