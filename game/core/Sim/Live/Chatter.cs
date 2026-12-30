@@ -414,11 +414,11 @@ public static class Chatter
             if (!free) continue;
             foreach (var group in world.Society.Groups)
             {
-                if (Paired(world, group, joining: true)) continue;
                 if (group.Tone is "fight" or "breakup" or "fond" or "confide" || group.MemberIds.Count >= 5 || group.Mode == "walk") continue;
                 if (group.Chat == null || group.Chat.Beats < 1) continue;
                 if (Math.Abs(group.Story - (person.Story ?? 0)) > 0.1) continue;
                 if (Math.Sqrt(Sq(group.Center.X - person.X) + Sq(group.Center.Z - person.Z)) > 6) continue;
+                if (Paired(world, group, joining: true)) continue;
                 var liked = group.MemberIds.Select((id) => SocialModel.Feelings(world, person.Id, id).Friendship).DefaultIfEmpty(0).Max();
                 var pull = (liked - 25) / 60 + Needs.TraitAxis(person.Traits.Sociability, 0.5) * 0.4;
                 if (Life.Hash(world, person.Id, group.Id + "join", Math.Floor(now)) > pull * 0.35) continue;

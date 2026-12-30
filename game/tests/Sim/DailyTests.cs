@@ -39,7 +39,12 @@ public class DailyTests
         p.Life!.OffDay = w.Clock.Day;
         (p.X, p.Z) = (6.3, 2.1);
         p.Needs.Hunger = 15;
-        for (int i = 0; i < 180 && p.Needs.Hunger < 25; i++) SimLoop.Simulate(w, 1.0 / 9);
+        for (int i = 0; i < 180 && p.Needs.Hunger < 25; i++)
+        {
+            var (x, z) = (p.X, p.Z);
+            SimLoop.Simulate(w, 1.0 / 9);
+            Assert.InRange(double.Hypot(x - p.X, z - p.Z), 0, 1.6);
+        }
         Assert.True(p.Needs.Hunger >= 25, $"At {p.X:F1},{p.Z:F1} {p.Life.Why} {p.Action?.Type}");
     }
 

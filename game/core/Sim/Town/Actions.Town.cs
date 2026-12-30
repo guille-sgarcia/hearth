@@ -105,6 +105,16 @@ public static partial class Actions
     static void ProgressLinger(World world, Agent agent, Action action, double simMinutes)
     {
         if (action.Label == Makeshift.FLOOR) { SleepOnFloor(world, agent, action, simMinutes); return; }
+        if (action.Label == WAIT_FOR_SHOWER)
+        {
+            action.Remaining -= simMinutes;
+            if (action.Remaining <= 0 || agent.Queue is { Count: > 0 })
+            {
+                Commit(world, agent, action, null);
+                PromoteQueue(world, agent);
+            }
+            return;
+        }
         if (action.WorkplaceId is { } workplace)
         {
             var job = Commute.Today(world, agent);

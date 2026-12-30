@@ -102,6 +102,9 @@ public static class Decisions
             {
                 if (offer.Light != null) continue;
                 var gain = Needs.UseGain(offer.Verb, offer.Clip).Of(motive);
+                // Compare a full shower's cleaning on the same eight-minute
+                // scale as the bath. The animation is longer, not less useful.
+                if (motive == "hygiene" && offer.Clip == "bathe") gain *= offer.Hold / 8;
                 if (gain >= bestGain)
                 {
                     best = offer;
@@ -551,6 +554,11 @@ public static class Decisions
             score += PlaceAdjust(obj.UseX, obj.UseZ, obj.ChunkId == agent.HomeChunkId);
             Consider(score, Intent.Use("wash", obj.Id, offer.Id));
         }
+        if (leaveIn > 15 && motives.Hygiene < 26 && motives.Hunger > 35 && motives.Energy > 35 &&
+            Commute.AtHome(agent) && !options.Any(o => o.Intent.Type == "wash") &&
+            world.Objects.Any(o => o.ChunkId == agent.HomeChunkId && o.Kind == "shower" && o.Unreachable != true &&
+                ObjectActions.ReservedBy(world, o.Id, agent.Id)))
+            Consider(145, new Intent { Type = "wash", OfferId = Actions.WAIT_FOR_SHOWER });
 
         var afterWork = Rhythm.On(world) && !world.LifeOff && world.Clock.Minute < 22 * 60 &&
             (agent.Life?.Worked == world.Clock.Day ||
