@@ -9,13 +9,17 @@ using Hearth.View;
 
 namespace Hearth.Play;
 
-/// <summary>Opt-in stops only. Snapshots are staged, never written to the world.</summary>
+/// <summary>Opt-in stops. First mornings show the simulation; lighting studies share a posed cast.</summary>
 public partial class Bench
 {
     const float PlayPitch = 50 * MathF.PI / 180;
     static readonly Stop[] LooksStops =
     [
         new("morning", new(10, 1, 8), 0, PlayPitch, 11, 9.4f, WeatherKind.Clear, Cast.Sim, "Ash on the first morning"),
+        new("ash-rain", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 11, WeatherKind.Rain, Cast.Kitchen, "Ash in rain"),
+        new("ash-sun", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 11, WeatherKind.Clear, Cast.Kitchen, "Ash in sun"),
+        new("ash-dusk", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 19, WeatherKind.Clear, Cast.Kitchen, "Ash at dusk"),
+        new("ash-night", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 23, WeatherKind.Clear, Cast.Kitchen, "Ash at night"),
         new("walking", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve moving"),
         new("twelve", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve standing, 50 degrees down"),
         new("day-talk", new(22, 1.15f, -6), 0.32f, 0.16f, 2.9f, 12, WeatherKind.Clear, Cast.Wardrobe, "noon"),
@@ -99,7 +103,7 @@ public partial class Bench
             }
             if (close || room)
             {
-                int j = (i + (Now?.Hour > 16 ? 6 : 0)) % 12;
+                int j = (i + (Now?.Hour > 16 && !Now.Name.StartsWith("ash-") ? 6 : 0)) % 12;
                 side = (j % 3 - 1) * 1.07 + (j < 3 ? -0.2 : 0.31);
                 front = j < 3 ? 0.26 : j < 6 ? -0.65 : -15;
             }

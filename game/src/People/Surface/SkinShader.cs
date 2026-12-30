@@ -49,6 +49,7 @@ varying vec4 ink;
 varying vec3 broad_n;
 varying float thin;
 varying float furry;
+varying float play_distance;
 " + ShaderParts.Noise + ShaderParts.Relief + ShaderParts.Gloss + SkinRelief.Uniforms + Hairline.Shader + Beard.Shader + @"
 // The hair's colour, for the roots that show through the scalp.
 uniform vec3 scalp_color = vec3(0.1, 0.06, 0.04);

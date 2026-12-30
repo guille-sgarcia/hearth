@@ -169,7 +169,7 @@ public partial class Bench : Node
     /// <summary>The stop's hour and sky, over the sim's.</summary>
     public void Direct(LaneState state)
     {
-        if (Now is not { } stop) return;
+        if (Now is not { } stop || stop.Name == "morning" || stop.Name.StartsWith("home-")) return;
         state.Hour = stop.Hour;
         state.Weather = stop.Weather;
     }

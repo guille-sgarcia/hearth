@@ -7,6 +7,7 @@ static class PlayLight
     public static string Skin => !PlayLook.On ? "" : @"
 	// Perspective and resolution both matter: how many mm of the face
 	// have to fit into one raster sample? Leave portraits alone.
+	play_distance = smoothstep(3.5, 5.8, length(VERTEX));
 	float small_face = smoothstep(0.0016, 0.007, length(fwidth(rest.xy))) * w;
 	if (small_face > 0.0) {
 		vec2 cheek = vec2(abs(rest.x) - 0.041, rest.y - line_a.x - 0.073);
@@ -45,15 +46,18 @@ static class PlayLight
 	lit *= vec3(1.02, 0.96, 0.88) * (1.0 - sky * 0.38 * smoothstep(0.1, 1.0, bdl));
 	lit += vec3(0.105, 0.128, 0.17) * facing_eye * (1.0 - max(0.0, bdl)) * sky;
 	// A broad return from the sky, strongest on low-reflectance skin.
-	// It follows the face planes; it does not depend on the room lights.
+	float deep = 1.0 - smoothstep(0.015, 0.1, dot(pal_skin, vec3(0.333)));
 	if (LIGHT_IS_DIRECTIONAL) {
 		// The moon and an overcast sun are weak even outside a cast shadow.
 		float energy = dot(LIGHT_COLOR, vec3(0.333));
-		float deep = 1.0 - smoothstep(0.015, 0.1, dot(pal_skin, vec3(0.333)));
 		float dim = 1.0 - smoothstep(1.45, 2.55, energy);
 		float bounce = smoothstep(0.0, 0.10, energy) * (1.0 - ATTENUATION * (0.94 - dim * (0.34 + 0.60 * deep)));
 		DIFFUSE_LIGHT += vec3(0.26, 0.29, 0.38) * bounce * (0.42 + 0.58 * facing_eye)
-			* (mix(1.2, 0.44, bright) + 5.8 * deep) * (1.0 - furry);
+			* (mix(1.2, 0.44, bright) + (5.8 + 3.2 * dim * play_distance) * deep) * (1.0 - furry);
+	} else {
+		// Against a warm floor the cheeks disappear first. Wrap some of
+		// the lamp round the near side, still falling off with the light.
+		lit += vec3(0.36, 0.47, 0.61) * deep * play_distance * facing_eye * (1.0 - furry);
 	}
 ";
 
