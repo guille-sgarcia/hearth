@@ -271,7 +271,7 @@ public partial class Main : Node3D
         // The pictures in the HUD's hoops.
         _faces = new FaceStudio(Sitter, () => _people.BuildQueue > 0) { Name = "Faces", First = () => _session.ControlledId };
         AddChild(_faces);
-        Hearth.Hud.Cloth.Faces.Source = _faces;
+        Hearth.Hud.Glass.Faces.Source = _faces;
         AddHud(picture);
         if (_hudOff) _hud.Visible = false;
         // Build mode (B, or the HUD's Build): the sim holds and play's input, HUD and camera rest.

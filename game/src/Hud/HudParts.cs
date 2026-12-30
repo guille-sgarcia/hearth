@@ -62,7 +62,7 @@ public static class HudParts
 {
     public const float Quick = 0.14f;
     /// <summary>True while the player moves through the HUD with the keyboard: focus rings show only then.</summary>
-    public static bool KeyboardNav { get => Cloth.Nav.On; set => Cloth.Nav.On = value; }
+    public static bool KeyboardNav { get => Glass.Nav.On; set => Glass.Nav.On = value; }
     public const float Ease = 0.22f;
 
     public static T Make<T>(string? variation = null, string? name = null) where T : Control, new()

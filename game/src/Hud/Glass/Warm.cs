@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 
-namespace Hearth.Hud.Cloth;
+namespace Hearth.Hud.Glass;
 
 /// <summary>
 /// Makes ready, a little each frame, what the first opened card would otherwise wait for: the icons and the kit's pictures
@@ -48,7 +48,7 @@ public sealed partial class Warm : Control
         // (Off the canvas: drawing there cuts the letters all the same.)
         Position = new Vector2(-4000, -4000);
         began = Time.GetTicksMsec();
-        foreach (var folder in new[] { "res://ui/icons", "res://ui/kit/button", "res://ui/kit/cloth", "res://ui/kit/hoop", "res://ui/kit/paper", "res://ui/kit/thread" })
+        foreach (var folder in new[] { "res://ui/icons" })
             foreach (var file in ResourceLoader.ListDirectory(folder))
             {
                 var icon = folder.EndsWith("icons");

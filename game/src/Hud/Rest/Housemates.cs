@@ -2,22 +2,26 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 
 namespace Hearth.Hud.Rest;
 
 /// <summary>
-/// The rest of the household over the portrait: small hoops, each with how they feel on a patch (orange when a need is low).
+/// The rest of the household beside the name: their heads, with an orange ring and a mark when a need is low.
 /// Pressing one plays them, and whoever was played takes their place in the row, so nobody else moves.
 /// </summary>
 public sealed partial class Housemates : Control
 {
-    const float Across = 54, Apart = 10;
-    const int Most = 5;
+    /// <summary>The height of the row.</summary>
+    public const float High = 64;
+    // (Three at their full size; four, and a word for the rest, when there are more.)
+    float Across => order.Count <= 3 ? 64 : 48;
+    float Apart => order.Count <= 3 ? 10 : 6;
+    int Most => order.Count <= 4 ? 4 : 3;
     readonly GameHud hud;
-    readonly Dictionary<string, Hoop> hoops = new();
-    readonly WovenLabel more = new("", Kit.Undyed) { Name = "MoreHousemates", Tip = "Everyone in the household" };
+    readonly Dictionary<string, HeadRound> hoops = new();
+    readonly Pill more = new("", Kit.Clear) { Name = "MoreHousemates", Tip = "Everyone in the household" };
     List<string> order = new();
     string played = "";
     ulong pressed;
@@ -48,7 +52,7 @@ public sealed partial class Housemates : Control
             played = s.AgentId;
         }
         order = order.Where((id) => mates.Exists((m) => m.Id == id)).Concat(mates.Select((m) => m.Id).Where((id) => !order.Contains(id))).ToList();
-        foreach (var id in hoops.Keys.Where((id) => order.IndexOf(id) is < 0 or >= Most).ToList())
+        foreach (var id in hoops.Keys.Where((id) => order.IndexOf(id) is var at && (at < 0 || at >= Most) || hoops[id].Size.X != Across).ToList())
         {
             hoops[id].QueueFree();
             hoops.Remove(id);
@@ -59,15 +63,16 @@ public sealed partial class Housemates : Control
             var first = mate.Name.Split(' ')[0];
             if (!hoops.TryGetValue(mate.Id, out var hoop))
             {
-                hoops[mate.Id] = hoop = new Hoop(Across) { Name = $"Mate_{mate.Id}" };
+                hoops[mate.Id] = hoop = new HeadRound(Across) { Name = $"Mate_{mate.Id}" };
                 var id = mate.Id;
                 hoop.Pressed += () => Play(id);
                 AddChild(hoop);
                 hoop.Size = hoop.GetCombinedMinimumSize();
             }
-            hoop.Position = new Vector2(i * (Across + Apart), 0);
+            hoop.Position = new Vector2(i * (Across + Apart), (High - Across) / 2);
             hoop.Of(mate.Id, first, s.People.TryGetValue(mate.Id, out var person) ? person.Wool : null);
-            hoop.Badge(mate.Low.Length > 0 ? "warning" : HudIcons.Emotion(mate.Emotion), mate.Low.Length > 0);
+            hoop.Badge(mate.Low.Length > 0 ? "warning" : "", mate.Low.Length > 0);
+            hoop.Feeling = mate.Low.Length > 0 || mate.Emotion is "content" ? "" : mate.Emotion;
             var low = mate.Low.Length > 0 ? $" · {HudCapture.NeedLabel(mate.Low)} low" : "";
             var tip = $"Play {first} · {HudCapture.EmotionLabel(mate.Emotion)}{low}{(mate.Doing.Length > 0 ? $" · {KitRules.Now(mate.Doing)}" : "")}";
             if (hoop.Tip != tip) hoop.Tip = tip;
@@ -78,11 +83,11 @@ public sealed partial class Housemates : Control
         if (rest > 0)
         {
             more.Text = $"+{rest}";
-            more.Position = new Vector2(wide + Apart, 6);
+            more.Position = new Vector2(wide + Apart, 10);
             more.Size = more.GetCombinedMinimumSize();
             wide = more.Position.X + more.Size.X;
         }
-        var size = new Vector2(Math.Max(0, wide), order.Count > 0 ? 56 : 0);
+        var size = new Vector2(Math.Max(0, wide), order.Count > 0 ? High : 0);
         if (size != Size) Size = size;
     }
 

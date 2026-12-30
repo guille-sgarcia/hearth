@@ -1,7 +1,7 @@
 using System;
 using Godot;
 
-namespace Hearth.Hud.Cloth;
+namespace Hearth.Hud.Glass;
 
 /// <summary>
 /// Whether the player goes by the keyboard or a gamepad just now. The ring round what has the focus shows only then: it

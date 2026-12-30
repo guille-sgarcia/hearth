@@ -1,6 +1,6 @@
 using System;
 
-namespace Hearth.Hud.Cloth;
+namespace Hearth.Hud.Glass;
 
 /// <summary>
 /// Whether a picture for a hoop is a head and shoulders at all: a picture is looked at before it is shown, so a camera that

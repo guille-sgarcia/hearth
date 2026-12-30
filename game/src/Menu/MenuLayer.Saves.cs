@@ -3,7 +3,7 @@ using System.Linq;
 using Godot;
 using Hearth.Core.Menu;
 using Hearth.Hud;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 
 namespace Hearth.Menu;
@@ -24,7 +24,7 @@ public sealed partial class MenuLayer
             var row = SlotRow(slot, out var buttons);
             if (!slot.Damaged)
             {
-                var play = new WovenLabel("Play", Kit.Butter, 19, 700) { Name = "Play", Icon = "play", High = 44, Pad = 14, Tip = "Open this day" };
+                var play = new Pill("Play", Kit.Green, 19, 700) { Name = "Play", Icon = "play", High = 44, Pad = 14, Tip = "Open this day" };
                 play.Pressed += () => Open(here);
                 buttons.AddChild(play);
 
@@ -60,19 +60,19 @@ public sealed partial class MenuLayer
         fresh.AddChild(name);
         void Keep() => SaveIn(host.Slots.NewId(), name.Text);
         name.TextSubmitted += (_) => Keep();
-        var saveBtn = new WovenLabel("Save", Kit.Butter, 19, 720) { Name = "Save", Icon = "floppy-disk", High = 46, Pad = 18, Tip = "Save the day under this name" };
+        var saveBtn = new Pill("Save", Kit.Green, 19, 720) { Name = "Save", Icon = "floppy-disk", High = 46, Pad = 18, Tip = "Save the day under this name" };
         saveBtn.Pressed += Keep;
         fresh.AddChild(saveBtn);
         body.AddChild(fresh);
 
         if (saves.Count == 0) return;
-        body.AddChild(LinenSheet.Divider());
+        body.AddChild(GlassSheet.Divider());
         body.AddChild(Kit.Words("Or over an older one", 21, 720, Kit.Ink));
         foreach (var slot in saves)
         {
             var here = slot;
             var row = SlotRow(slot, out var buttons);
-            var over = new WovenLabel("Save here", Kit.Undyed, 19, 660) { High = 44, Pad = 14 };
+            var over = new Pill("Save here", Kit.Clear, 19, 660) { High = 44, Pad = 14 };
             over.Pressed += () => Ask("Save over this one?", $"{slot.Label}: {Who(slot.Card)}, {When(slot.Card)}.",
                 ("Save here", () => SaveIn(here.Id, here.Card.Title)),
                 ("Cancel", null));
@@ -95,7 +95,7 @@ public sealed partial class MenuLayer
     static Control SlotRow(SaveSlot slot, out Container buttons)
     {
         var card = new PanelContainer { Name = $"Slot-{slot.Id}", MouseFilter = Control.MouseFilterEnum.Ignore };
-        var box = new StyleBoxFlat { BgColor = Kit.BarPaper, BorderColor = new Color(Kit.Seam, 0.85f), ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 12, ContentMarginBottom = 12, AntiAliasingSize = 0.7f };
+        var box = new StyleBoxFlat { BgColor = Kit.Paper, BorderColor = new Color(Kit.Line, 0.85f), ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 12, ContentMarginBottom = 12, AntiAliasingSize = 0.7f };
         box.SetBorderWidthAll(2);
         box.SetCornerRadiusAll(5);
         card.AddThemeStyleboxOverride("panel", box);
@@ -104,7 +104,7 @@ public sealed partial class MenuLayer
         card.AddChild(row);
 
         var thumbFrame = new PanelContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
-        var frameBox = new StyleBoxFlat { BgColor = Kit.Board, BorderColor = Kit.Seam, ContentMarginLeft = 2, ContentMarginRight = 2, ContentMarginTop = 2, ContentMarginBottom = 2 };
+        var frameBox = new StyleBoxFlat { BgColor = Kit.Clear, BorderColor = Kit.Line, ContentMarginLeft = 2, ContentMarginRight = 2, ContentMarginTop = 2, ContentMarginBottom = 2 };
         frameBox.SetBorderWidthAll(1);
         frameBox.SetCornerRadiusAll(3);
         thumbFrame.AddThemeStyleboxOverride("panel", frameBox);

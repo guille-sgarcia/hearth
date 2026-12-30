@@ -4,9 +4,9 @@ using System.Linq;
 using Godot;
 using Hearth.Core.Building;
 using Hearth.Hud;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Hearth.Menu;
-using Caption = Hearth.Hud.Cloth.Caption;
+using Caption = Hearth.Hud.Glass.Caption;
 using Control = Godot.Control;
 
 namespace Hearth.Build;
@@ -27,14 +27,14 @@ public partial class BuildHud : CanvasLayer
 
     readonly BuildMode _mode;
     Control _frame = null!;
-    ButtonTape _tools = null!;
-    readonly Dictionary<string, ClothButton> _hands = new();
-    ClothButton _undo = null!, _redo = null!;
+    Tray _tools = null!;
+    readonly Dictionary<string, RoundButton> _hands = new();
+    RoundButton _undo = null!, _redo = null!;
     HBoxContainer _topRight = null!;
-    WovenLabel _story = null!, _walls = null!, _plan = null!, _purse = null!, _cancel = null!, _done = null!;
+    Pill _story = null!, _walls = null!, _plan = null!, _purse = null!, _cancel = null!, _done = null!;
     Caption _checklist = null!;
     HBoxContainer _checklistRow = null!;
-    WovenLabel _starter = null!;
+    Pill _starter = null!;
 
     ShelfSurface _shelf = null!;
     Label _houseHeading = null!;
@@ -47,7 +47,7 @@ public partial class BuildHud : CanvasLayer
     CheckRow _canPay = null!;
     float _curShelfH = ShelfHeight;
     HBoxContainer _tileBar = null!;
-    ClothButton _prevPage = null!, _nextPage = null!;
+    RoundButton _prevPage = null!, _nextPage = null!;
     HBoxContainer _tileRow = null!;
     Label _emptyNote = null!;
     readonly Dictionary<string, ShelfTile> _tileButtons = new();
@@ -67,7 +67,7 @@ public partial class BuildHud : CanvasLayer
     Vector3 _lastSlipWorld;
 
     // Stationary contextual strip anchored above the shelf (finishes, rotate, remove, put away, terrain/roof choices)
-    LinenSheet _tray = null!;
+    GlassSheet _tray = null!;
     Label _trayTitle = null!;
     HBoxContainer _trayControls = null!;
     HFlowContainer _traySwatches = null!;
@@ -75,7 +75,7 @@ public partial class BuildHud : CanvasLayer
 
     // Exit confirmation dialog when Escape is pressed with unsaved edits
     Dimmer _confirmDim = null!;
-    LinenSheet _confirmSheet = null!;
+    GlassSheet _confirmSheet = null!;
     public bool ConfirmOpen => _confirmSheet != null && _confirmSheet.Visible;
 
     Caption _floatTip = null!;
@@ -216,16 +216,16 @@ public partial class BuildHud : CanvasLayer
         _confirmDim.AnchorLeft = _confirmDim.AnchorTop = _confirmDim.AnchorRight = _confirmDim.AnchorBottom = 0;
         _frame.AddChild(_confirmDim);
 
-        _confirmSheet = new LinenSheet(26) { Name = "BuildConfirm", Visible = false };
+        _confirmSheet = new GlassSheet(26) { Name = "BuildConfirm", Visible = false };
         var col = Kit.Column(12);
         col.AddChild(Kit.Words("Leave build mode?", 26, 760, Kit.Ink));
         col.AddChild(Kit.Words("Keep the changes you made to the house, or put the house and purse back as they were.", 19, 540, Kit.Soft, wrap: true, most: 400));
         var row = Kit.Row(10);
-        var keep = new WovenLabel("Keep changes", Kit.Butter, 20, 720) { High = 46, Icon = "check-circle" };
+        var keep = new Pill("Keep changes", Kit.Green, 20, 720) { High = 46, Icon = "check-circle" };
         keep.Pressed += () => { CloseConfirm(); _mode.Done(); };
-        var discard = new WovenLabel("Discard changes", Kit.Plum, 20, 680) { High = 46, Icon = "x" };
+        var discard = new Pill("Discard changes", Kit.Clear, 20, 680) { High = 46, Icon = "x" };
         discard.Pressed += () => { CloseConfirm(); _mode.Cancel(); };
-        var stay = new WovenLabel("Stay", Kit.Undyed, 20, 660) { High = 46 };
+        var stay = new Pill("Stay", Kit.Clear, 20, 660) { High = 46 };
         stay.Pressed += CloseConfirm;
         row.AddChild(keep);
         row.AddChild(discard);
@@ -262,7 +262,7 @@ public partial class BuildHud : CanvasLayer
 
     void BuildTopLeft()
     {
-        _tools = new ButtonTape { Name = "BuildTools" };
+        _tools = new Tray { Name = "BuildTools" };
         _frame.AddChild(_tools);
         foreach (var hand in Cards.Hands)
         {
@@ -283,29 +283,29 @@ public partial class BuildHud : CanvasLayer
         _topRight.Name = "BuildTopRight";
         _frame.AddChild(_topRight);
 
-        _story = new WovenLabel("Ground floor", Kit.Town, 20, 660) { Name = "Floor", High = 46, Icon = "stairs", Tip = "Switch floor (Page Up / Page Down)" };
+        _story = new Pill("Ground floor", Kit.Clear, 20, 660) { Name = "Floor", High = 46, Icon = "stairs", Tip = "Switch floor (Page Up / Page Down)" };
         _story.Pressed += _mode.CycleStory;
         _topRight.AddChild(_story);
 
-        _walls = new WovenLabel("Walls cut", Kit.Town, 20, 660) { Name = "Walls", High = 46, Icon = "wall", Tip = "Walls: cut, open, or up (H)" };
+        _walls = new Pill("Walls cut", Kit.Clear, 20, 660) { Name = "Walls", High = 46, Icon = "wall", Tip = "Walls: cut, open, or up (H)" };
         _walls.Pressed += _mode.CycleWalls;
         _topRight.AddChild(_walls);
 
-        _plan = new WovenLabel("Plan", Kit.Town, 20, 660) { Name = "Plan", High = 46, Icon = "blueprint", Tip = "Plan view (T)" };
+        _plan = new Pill("Plan", Kit.Clear, 20, 660) { Name = "Plan", High = 46, Icon = "blueprint", Tip = "Plan view (T)" };
         _plan.Pressed += _mode.ToggleCamera;
         _topRight.AddChild(_plan);
 
         _topRight.AddChild(new Control { CustomMinimumSize = new Vector2(8, 1), MouseFilter = Control.MouseFilterEnum.Ignore });
 
-        _purse = new WovenLabel("0", Kit.Undyed, 21, 760, figures: true) { Name = "Purse", High = 46, Icon = "coins" }.Plain();
+        _purse = new Pill("0", Kit.Clear, 21, 760, figures: true) { Name = "Purse", High = 46, Icon = "coins" }.Plain();
         _purse.MouseFilter = Control.MouseFilterEnum.Pass;
         _topRight.AddChild(_purse);
 
-        _cancel = new WovenLabel("Cancel", Kit.Plum, 20, 680) { Name = "Cancel", High = 46, Tip = "Put the house and the purse back" };
+        _cancel = new Pill("Cancel", Kit.Clear, 20, 680) { Name = "Cancel", High = 46, Tip = "Put the house and the purse back" };
         _cancel.Pressed += _mode.Cancel;
         _topRight.AddChild(_cancel);
 
-        _done = new WovenLabel("Done", Kit.Butter, 20, 720) { Name = "Done", High = 46, Tip = "Keep the changes" };
+        _done = new Pill("Done", Kit.Green, 20, 720) { Name = "Done", High = 46, Tip = "Keep the changes" };
         _done.Pressed += _mode.Done;
         _topRight.AddChild(_done);
         _topRight.MinimumSizeChanged += LayoutTop;
@@ -321,7 +321,7 @@ public partial class BuildHud : CanvasLayer
         _checklist.AddChild(_checklistRow);
         _frame.AddChild(_checklist);
 
-        _starter = new WovenLabel($"Starter cottage · {Hearth.Core.Sim.StarterHome.Price:0}", Kit.Butter, 19, 720, figures: true)
+        _starter = new Pill($"Starter cottage · {Hearth.Core.Sim.StarterHome.Price:0}", Kit.Green, 19, 720, figures: true)
         {
             Name = "StarterCottage",
             Icon = "house-line",
@@ -353,8 +353,8 @@ public partial class BuildHud : CanvasLayer
         void AddItem(bool ok, string label)
         {
             var item = Kit.Row(5);
-            item.AddChild(Kit.Icon(ok ? "check-circle" : "warning", 18, ok ? Kit.Fits : Kit.WontFit));
-            item.AddChild(Kit.Words(label, 18, ok ? 600 : 700, ok ? Kit.Fits : Kit.WontFit));
+            item.AddChild(Kit.Icon(ok ? "check-circle" : "warning", 18, ok ? Kit.Plus : Kit.Bad));
+            item.AddChild(Kit.Words(label, 18, ok ? 600 : 700, ok ? Kit.Plus : Kit.Bad));
             _checklistRow.AddChild(item);
         }
         AddItem(check.Door, "Door");
@@ -363,7 +363,7 @@ public partial class BuildHud : CanvasLayer
         AddItem(check.Dining, "Eat");
         AddItem(check.Toilet, "Toilet");
         AddItem(check.Wash, "Wash");
-        _checklistRow.AddChild(Kit.Words($"· {check.Total:0} incl. land", 18, 660, Kit.Cream, figures: true));
+        _checklistRow.AddChild(Kit.Words($"· {check.Total:0} incl. land", 18, 660, Kit.Ink, figures: true));
         LayoutTop();
     }
 
@@ -437,7 +437,7 @@ public partial class BuildHud : CanvasLayer
         _tileBar.Name = "TileStrip";
         _shelf.AddChild(_tileBar);
 
-        _prevPage = new ClothButton("caret-left", 44, "Previous pieces", () => PageBy(-1)) { Name = "PrevPage", Visible = false };
+        _prevPage = new RoundButton("caret-left", 44, "Previous pieces", () => PageBy(-1)) { Name = "PrevPage", Visible = false };
         _tileBar.AddChild(_prevPage);
 
         _tileRow = Kit.Row(TileGap);
@@ -448,7 +448,7 @@ public partial class BuildHud : CanvasLayer
         _emptyNote.Visible = false;
         _tileBar.AddChild(_emptyNote);
 
-        _nextPage = new ClothButton("caret-right", 44, "More pieces", () => PageBy(1)) { Name = "NextPage", Visible = false };
+        _nextPage = new RoundButton("caret-right", 44, "More pieces", () => PageBy(1)) { Name = "NextPage", Visible = false };
         _tileBar.AddChild(_nextPage);
     }
 
@@ -575,7 +575,7 @@ public partial class BuildHud : CanvasLayer
 
     void BuildTray()
     {
-        _tray = new LinenSheet(18) { Name = "BuildTray", Visible = false };
+        _tray = new GlassSheet(18) { Name = "BuildTray", Visible = false };
         var col = Kit.Column(8);
         var top = Kit.Row(10);
         _trayTitle = Kit.Words("", 20, 740, Kit.Ink, most: 260);
@@ -640,7 +640,7 @@ public partial class BuildHud : CanvasLayer
                 foreach (var (id, label) in new[] { ("rise", "Rise"), ("dip", "Dip"), ("terrace", "Terrace") })
                 {
                     var modeId = id;
-                    var btn = new WovenLabel(label, Kit.Undyed, 18, 660) { High = 40, Pad = 12, On = _mode.GroundMode == modeId };
+                    var btn = new Pill(label, Kit.Clear, 18, 660) { High = 40, Pad = 12, On = _mode.GroundMode == modeId };
                     btn.Pressed += () => _mode.SetGround(modeId);
                     _trayControls.AddChild(btn);
                 }
@@ -649,19 +649,19 @@ public partial class BuildHud : CanvasLayer
             {
                 if (_mode.RoofActionQuote("hip") is { } hipQ)
                 {
-                    var hip = new WovenLabel(hipQ.Label, Kit.Undyed, 18, 660) { High = 40, Pad = 12, On = roof.Form == "hip", Tip = "Toggle gable / hip roof (H)" };
+                    var hip = new Pill(hipQ.Label, Kit.Clear, 18, 660) { High = 40, Pad = 12, On = roof.Form == "hip", Tip = "Toggle gable / hip roof (H)" };
                     hip.Pressed += _mode.ToggleRoofForm;
                     _trayControls.AddChild(hip);
                 }
                 if (_mode.RoofActionQuote("chimney") is { } chimQ)
                 {
-                    var chim = new WovenLabel(chimQ.Label, Kit.Undyed, 18, 660) { High = 40, Pad = 12, On = roof.Chimney == true, Tip = "Toggle chimney (C)" };
+                    var chim = new Pill(chimQ.Label, Kit.Clear, 18, 660) { High = 40, Pad = 12, On = roof.Chimney == true, Tip = "Toggle chimney (C)" };
                     chim.Pressed += _mode.ToggleChimney;
                     _trayControls.AddChild(chim);
                 }
                 if (_mode.RoofActionQuote("dormer") is { } dormQ)
                 {
-                    var dorm = new WovenLabel(dormQ.Label, Kit.Undyed, 18, 660) { High = 40, Pad = 12, On = roof.Dormer == true, Tip = "Toggle dormer (Alt+D)" };
+                    var dorm = new Pill(dormQ.Label, Kit.Clear, 18, 660) { High = 40, Pad = 12, On = roof.Dormer == true, Tip = "Toggle dormer (Alt+D)" };
                     dorm.Pressed += _mode.ToggleDormer;
                     _trayControls.AddChild(dorm);
                 }
@@ -669,13 +669,13 @@ public partial class BuildHud : CanvasLayer
 
             if (isPieceTool || isStair || sel != null)
             {
-                _trayControls.AddChild(new ClothButton("arrow-clockwise", 40, "Turn (R)", _mode.RotateCurrent) { Name = "TrayTurn" });
+                _trayControls.AddChild(new RoundButton("arrow-clockwise", 40, "Turn (R)", _mode.RotateCurrent) { Name = "TrayTurn" });
             }
             if (sel != null)
             {
-                _trayControls.AddChild(new ClothButton("eraser", 40, "Remove (Del)", _mode.DeleteSelected) { Name = "TrayRemove" });
+                _trayControls.AddChild(new RoundButton("eraser", 40, "Remove (Del)", _mode.DeleteSelected) { Name = "TrayRemove" });
             }
-            _trayControls.AddChild(new ClothButton("x", 40, "Put away (Esc)", _mode.ClearHand) { Name = "TrayClose" });
+            _trayControls.AddChild(new RoundButton("x", 40, "Put away (Esc)", _mode.ClearHand) { Name = "TrayClose" });
 
             // Show EVERY swatch directly (never truncate with Take(8) — all finishes 1-click reachable).
             _traySwatches.Visible = swatches.Count > 0;
@@ -724,14 +724,14 @@ public partial class BuildHud : CanvasLayer
         _slipCaption.AddChild(capCol);
 
         var head = Kit.Row(10);
-        _slipTitle = Kit.Words("", 23, 760, Kit.Cream, most: 245);
+        _slipTitle = Kit.Words("", 23, 760, Kit.Ink, most: 245);
         _slipTitle.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         head.AddChild(_slipTitle);
 
         var statusRow = Kit.Row(6);
         statusRow.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        _slipStatusIcon = Kit.Icon("check-circle", 20, Kit.Fits);
-        _slipStatusText = Kit.Words("Fits here", 19, 700, Kit.Fits);
+        _slipStatusIcon = Kit.Icon("check-circle", 20, Kit.Plus);
+        _slipStatusText = Kit.Words("Fits here", 19, 700, Kit.Plus);
         statusRow.AddChild(_slipStatusIcon);
         statusRow.AddChild(_slipStatusText);
         head.AddChild(statusRow);
@@ -743,14 +743,14 @@ public partial class BuildHud : CanvasLayer
         _slipLeft = MoneyPair(_slipMoneyRow, "Left after");
         capCol.AddChild(_slipMoneyRow);
 
-        _slipBreakdown = Kit.Words("", 18, 600, Kit.Kicker, wrap: true, most: SlipWidth - 40);
+        _slipBreakdown = Kit.Words("", 18, 600, Kit.Ink, wrap: true, most: SlipWidth - 40);
         _slipBreakdown.Visible = false;
         capCol.AddChild(_slipBreakdown);
 
-        _slipLine = Kit.Words("", 19, 560, Kit.Cream, wrap: true, most: SlipWidth - 40);
+        _slipLine = Kit.Words("", 19, 560, Kit.Ink, wrap: true, most: SlipWidth - 40);
         capCol.AddChild(_slipLine);
 
-        _slipHint = Kit.Words("Click to place · R to turn · Esc to put away", 18, 540, new Color(Kit.Cream, 0.72f));
+        _slipHint = Kit.Words("Click to place · R to turn · Esc to put away", 18, 540, new Color(Kit.Ink, 0.72f));
         capCol.AddChild(_slipHint);
         _slipBox.AddChild(_slipCaption);
 
@@ -767,7 +767,7 @@ public partial class BuildHud : CanvasLayer
             s.SetCornerRadiusAll(3);
             return s;
         }
-        _dimStyleOk = DimStyle(Kit.BarPaper);
+        _dimStyleOk = DimStyle(Kit.Paper);
         _dimStyleBad = DimStyle(Kit.Low);
 
         _dimTag = new PanelContainer { Name = "DimTag", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -779,9 +779,9 @@ public partial class BuildHud : CanvasLayer
     static (Label Caption, Label Value) MoneyPairWithLabel(HBoxContainer parent, string label)
     {
         var pair = Kit.Row(6);
-        var cap = Kit.Words(label, 18, 540, new Color(Kit.Cream, 0.8f));
+        var cap = Kit.Words(label, 18, 540, new Color(Kit.Ink, 0.8f));
         pair.AddChild(cap);
-        var num = Kit.Words("0", 20, 760, Kit.Cream, figures: true);
+        var num = Kit.Words("0", 20, 760, Kit.Ink, figures: true);
         pair.AddChild(num);
         parent.AddChild(pair);
         return (cap, num);
@@ -809,7 +809,7 @@ public partial class BuildHud : CanvasLayer
             _slipKey = key;
             _slipTitle.Text = slip.Title;
             Kit.Trim(_slipTitle, 245);
-            var statusCol = slip.Fits ? Kit.Fits : Kit.WontFit;
+            var statusCol = slip.Fits ? Kit.Plus : Kit.Bad;
             _slipStatusIcon.Texture = HudIcons.Get(slip.Fits ? "check-circle" : "warning");
             _slipStatusIcon.SelfModulate = statusCol;
             _slipStatusText.Text = slip.Fits ? "Fits here" : "Won't fit";
@@ -822,10 +822,10 @@ public partial class BuildHud : CanvasLayer
                 var refund = slip.Cost < -0.01;
                 _slipCostLabel.Text = refund ? "Refunds" : "Costs";
                 _slipCost.Text = refund ? $"+{-slip.Cost:0}" : $"{slip.Cost:0}";
-                _slipCost.AddThemeColorOverride("font_color", refund ? Kit.Fits : Kit.Cream);
+                _slipCost.AddThemeColorOverride("font_color", refund ? Kit.Plus : Kit.Ink);
                 _slipHave.Text = $"{slip.Have:0}";
                 _slipLeft.Text = slip.Left < 0 ? $"−{-slip.Left:0}" : $"{slip.Left:0}";
-                _slipLeft.AddThemeColorOverride("font_color", slip.Left < 0 ? Kit.WontFit : Kit.Cream);
+                _slipLeft.AddThemeColorOverride("font_color", slip.Left < 0 ? Kit.Bad : Kit.Ink);
             }
             _slipBreakdown.Text = slip.Breakdown;
             _slipBreakdown.Visible = slip.IsPlacing && slip.Breakdown.Length > 0;
@@ -893,7 +893,7 @@ public partial class BuildHud : CanvasLayer
     void BuildFloatTip()
     {
         _floatTip = new Caption(16, 10) { Name = "BuildTip", Visible = false };
-        _floatTipLabel = Kit.Words("", 18, 600, Kit.Cream);
+        _floatTipLabel = Kit.Words("", 18, 600, Kit.Ink);
         _floatTip.AddChild(_floatTipLabel);
         _frame.AddChild(_floatTip);
     }
@@ -914,7 +914,7 @@ public partial class BuildHud : CanvasLayer
         _floatTip.Visible = !string.IsNullOrEmpty(text);
         if (string.IsNullOrEmpty(text)) return;
         _floatTipLabel.Text = text;
-        _floatTipLabel.AddThemeColorOverride("font_color", ok ? Kit.Cream : Kit.WontFit);
+        _floatTipLabel.AddThemeColorOverride("font_color", ok ? Kit.Ink : Kit.Bad);
         _floatTip.Size = _floatTip.GetCombinedMinimumSize();
     }
 
@@ -1138,8 +1138,8 @@ public partial class BuildHud : CanvasLayer
             if (child.GetMeta("text", "").AsString() == text) return;
         var panel = new Caption(22, 11) { SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
         panel.SetMeta("text", text);
-        var label = Kit.Words(text, 20, 620, Kit.Cream);
-        if (Kit.WidthOf(label) > 600) label = Kit.Words(text, 20, 620, Kit.Cream, wrap: true, most: 600);
+        var label = Kit.Words(text, 20, 620, Kit.Ink);
+        if (Kit.WidthOf(label) > 600) label = Kit.Words(text, 20, 620, Kit.Ink, wrap: true, most: 600);
         label.HorizontalAlignment = HorizontalAlignment.Center;
         panel.AddChild(label);
         panel.Visible = false;
@@ -1170,15 +1170,13 @@ public partial class BuildHud : CanvasLayer
         public ShelfSurface()
         {
             MouseFilter = MouseFilterEnum.Stop;
-            TextureFilter = TextureFilterEnum.Linear;
+            Material = Pane.Material;
+            Resized += () => { Pane.Dress(this, Size, Glaze.Panel); QueueRedraw(); };
         }
 
         public override void _Draw()
         {
-            Kit.Draw(this, "paper/shelf", new Rect2(Vector2.Zero, Size));
-            // Vertical dashed seam separating "The house" from Furniture (s6.jpg).
-            for (var y = 38f; y < Size.Y - 14f; y += 10f)
-                DrawLine(new Vector2(DividerX, y), new Vector2(DividerX, Math.Min(y + 5.5f, Size.Y - 14f)), Kit.Seam, 2f);
+            Pane.Draw(this, Size, Glaze.Panel);
         }
     }
 
@@ -1227,18 +1225,16 @@ public partial class BuildHud : CanvasLayer
             priceLabel.Size = new Vector2(Size.X - 8, 24);
         }
 
-        protected override void Shadow(CanvasItem on) { }
-
-        protected override void Cloth(CanvasItem on)
+        protected override void Paint(CanvasItem on)
         {
             if (On)
             {
-                on.DrawRect(new Rect2(Vector2.Zero, Size), new Color(Kit.Butter, 0.45f));
+                on.DrawRect(new Rect2(Vector2.Zero, Size), new Color(Kit.Green, 0.45f));
                 DrawDashedRect(on, new Rect2(1, 1, Size.X - 2, Size.Y - 2), Kit.Ink, 2f);
             }
             else if (IsHovered())
             {
-                on.DrawRect(new Rect2(Vector2.Zero, Size), new Color(Kit.BarPaper, 0.45f));
+                on.DrawRect(new Rect2(Vector2.Zero, Size), new Color(Kit.Paper, 0.45f));
             }
         }
     }
@@ -1289,17 +1285,15 @@ public partial class BuildHud : CanvasLayer
 
         protected override void Restyle()
         {
-            var c = On ? Kit.Cream : Kit.Ink;
+            var c = On ? Kit.White : Kit.Ink;
             icon.SelfModulate = c;
             label.AddThemeColorOverride("font_color", c);
         }
 
-        protected override void Shadow(CanvasItem on) { }
-
-        protected override void Cloth(CanvasItem on)
+        protected override void Paint(CanvasItem on)
         {
-            if (On) on.DrawRect(new Rect2(Vector2.Zero, Size), Kit.Plum);
-            else if (IsHovered()) on.DrawRect(new Rect2(Vector2.Zero, Size), new Color(Kit.BarPaper, 0.55f));
+            if (On) on.DrawRect(new Rect2(Vector2.Zero, Size), Kit.Clear);
+            else if (IsHovered()) on.DrawRect(new Rect2(Vector2.Zero, Size), new Color(Kit.Paper, 0.55f));
         }
     }
 
@@ -1325,12 +1319,10 @@ public partial class BuildHud : CanvasLayer
             icon.Size = new Vector2(22, 22);
         }
 
-        protected override void Shadow(CanvasItem on) { }
-
-        protected override void Cloth(CanvasItem on)
+        protected override void Paint(CanvasItem on)
         {
-            on.DrawRect(new Rect2(Vector2.Zero, Size), Color.FromHtml("#fbf0d8"));
-            on.DrawRect(new Rect2(0, Size.Y - 3, Size.X, 3), Color.FromHtml("#8a5a3a"));
+            on.DrawRect(new Rect2(Vector2.Zero, Size), Kit.Paper);
+            on.DrawRect(new Rect2(0, Size.Y - 3, Size.X, 3), Kit.IconInk);
         }
     }
 
@@ -1418,25 +1410,16 @@ public partial class BuildHud : CanvasLayer
             shortLabel.Size = new Vector2(TileWidth - 8, 24);
         }
 
-        protected override void Shadow(CanvasItem on) { }
-
-        protected override void Cloth(CanvasItem on)
+        protected override void Paint(CanvasItem on)
         {
             if (On)
             {
-                on.DrawRect(new Rect2(Vector2.Zero, Size), Kit.BarPaper);
+                on.DrawRect(new Rect2(Vector2.Zero, Size), Kit.Paper);
                 DrawDashedRect(on, new Rect2(1.5f, 1.5f, Size.X - 3, Size.Y - 3), Kit.Ink, 2f);
             }
             else if (IsHovered())
             {
-                on.DrawRect(new Rect2(Vector2.Zero, Size), new Color(Kit.BarPaper, 0.45f));
-            }
-            // Dark plum furniture ground (s6.jpg / ASSETS.md: paper/furniture_ground)
-            on.DrawTextureRect(Kit.Picture("paper/furniture_ground"), new Rect2(3, 3, 146, 134), false);
-            if (priceLabel.Visible)
-            {
-                var tw = Mathf.Max(54, priceLabel.GetCombinedMinimumSize().X + 34);
-                Kit.Draw(on, "paper/tag", new Rect2(TileWidth - tw, 0, tw, 34), Kit.BarPaper);
+                on.DrawRect(new Rect2(Vector2.Zero, Size), new Color(Kit.Paper, 0.45f));
             }
         }
     }
@@ -1453,21 +1436,19 @@ public partial class BuildHud : CanvasLayer
             Pressed += pressed;
         }
 
-        public SwatchButton() : this(Kit.Undyed, "", false, () => { }) { }
+        public SwatchButton() : this(Kit.Clear, "", false, () => { }) { }
 
         public override Vector2 _GetMinimumSize() => new(38, 38);
-        protected override void Shadow(CanvasItem on) => on.DrawRect(new Rect2(1, 3, Size.X, Size.Y), Kit.Under);
-
-        protected override void Cloth(CanvasItem on)
+        protected override void Paint(CanvasItem on)
         {
             var r = new Rect2(Vector2.Zero, Size);
-            var fill = tone ?? Kit.BarPaper;
+            var fill = tone ?? Kit.Paper;
             on.DrawRect(r, fill);
             // Subtle woven diagonal lines like s6.jpg swatches
             var line = new Color(Kit.On(fill), 0.14f);
             for (var i = -44f; i < 88f; i += 8f)
                 on.DrawLine(new Vector2(Mathf.Max(0, i), Mathf.Max(0, -i)), new Vector2(Mathf.Min(44, i + 44), Mathf.Min(44, 44 - i)), line, 1.5f);
-            var rim = On ? Kit.Butter : Kit.Cream;
+            var rim = On ? Kit.Green : Kit.White;
             var w = On ? 3.5f : 2f;
             on.DrawRect(r.Grow(-w / 2), rim, false, w);
         }

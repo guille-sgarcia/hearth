@@ -120,7 +120,7 @@ public static class HudCapture
 
         var low = lowNeeds.GetOrCreateValue(player);
         foreach (var n in needs)
-            if (Cloth.KitRules.IsLow(n.Value, low.Contains(n.Id))) low.Add(n.Id);
+            if (Glass.KitRules.IsLow(n.Value, low.Contains(n.Id))) low.Add(n.Id);
             else low.Remove(n.Id);
 
         var bonds = Relationships.RelationshipsFor(world, player.Id).Select((row) =>

@@ -1,8 +1,8 @@
 using Godot;
 using Hearth.Hud;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Hearth.Hud.Rest;
-using Caption = Hearth.Hud.Cloth.Caption;
+using Caption = Hearth.Hud.Glass.Caption;
 using Control = Godot.Control;
 
 namespace Hearth.Menu;
@@ -17,8 +17,6 @@ public sealed partial class Hints : CanvasLayer
     const float Widest = 360;
     Caption panel = null!;
     Label words = null!;
-    Yarn thread = null!;
-    bool fresh;
     Control? over;
     string text = "";
     double waited;
@@ -34,13 +32,9 @@ public sealed partial class Hints : CanvasLayer
     public override void _Ready()
     {
         panel = new Caption(14, 9) { Name = "Hint", Theme = Kit.Theme() };
-        words = Kit.Words("", 18, 560, Kit.Cream);
+        words = Kit.Words("", 18, 560, Kit.Ink);
         panel.AddChild(words);
         panel.Visible = false;
-        // (On a layer under the HUD's: a thread over the labels would strike out their words.)
-        var under = new CanvasLayer { Name = "Threads", Layer = 9 };
-        AddChild(under);
-        under.AddChild(thread = new Yarn(Kit.UndyedYarn, 3.5f) { Visible = false });
         AddChild(panel);
     }
 
@@ -63,13 +57,12 @@ public sealed partial class Hints : CanvasLayer
             (over, text) = (at, said);
             if (same) { Place(view.GetVisibleRect().Size, focus != null); return; }
             waited = 0;
-            panel.Visible = thread.Visible = false;
+            panel.Visible = false;
         }
         if (at == null || said.Length == 0 || panel.Visible && waited >= Delay) return;
         waited += delta;
         panel.Visible = waited >= Delay;
-        if (!panel.Visible) { thread.Visible = false; return; }
-        fresh = true;
+        if (!panel.Visible) return;
         Place(view.GetVisibleRect().Size, focus != null);
     }
 
@@ -125,23 +118,15 @@ public sealed partial class Hints : CanvasLayer
         var box = over!.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, over.Size);
         if (Block() is { } block)
         {
-            // Clear of the whole block, over it or beside it, on a thread to what it speaks of.
+            // Clear of the whole block, over it or beside it.
             var middle = box.GetCenter();
-            var spot = block.Beside && block.At.Position.X - size.X - 24 * scale > 6 ? new Vector2(block.At.Position.X - 24 * scale - size.X, middle.Y - size.Y / 2)
-                : new Vector2(middle.X - Mathf.Min(size.X / 2, 70 * scale), block.At.Position.Y - 16 * scale - size.Y);
+            var spot = block.Beside && block.At.Position.X - size.X - 14 * scale > 6 ? new Vector2(block.At.Position.X - 14 * scale - size.X, middle.Y - size.Y / 2)
+                : new Vector2(middle.X - Mathf.Min(size.X / 2, 70 * scale), block.At.Position.Y - 12 * scale - size.Y);
             foreach (var node in GetTree().GetNodesInGroup(Kit.KeepOff))
                 if (node is Control stands && stands.IsVisibleInTree() && On(stands) is var there && there.Intersects(new Rect2(spot, size))) spot.X = there.End.X + 10 * scale;
             panel.Position = new Vector2(Mathf.Clamp(spot.X, 6, Mathf.Max(6, window.X - size.X - 6)), Mathf.Clamp(spot.Y, 6, Mathf.Max(6, window.Y - size.Y - 6))).Round();
-            var held = new Rect2(panel.Position, size);
-            thread.Scale = panel.Scale;
-            if (spot.X + size.X <= block.At.Position.X) thread.Drop(new Vector2(held.End.X - 2, middle.Y) / scale, new Vector2(box.Position.X + 4 * scale, middle.Y) / scale);
-            else thread.Drop(new Vector2(Mathf.Clamp(middle.X, held.Position.X + 12 * scale, held.End.X - 12 * scale), held.End.Y - 2) / scale, new Vector2(middle.X, box.Position.Y + 3 * scale) / scale);
-            thread.Visible = true;
-            if (fresh) thread.DrawOn(0.12f);
-            fresh = false;
             return;
         }
-        thread.Visible = false;
         // Under the pointer or the control, or over it where there is no room below.
         var to = byKeys ? new Vector2(box.Position.X, box.End.Y + 8 * scale) : mouse + new Vector2(10, 20) * scale;
         // (Low on the screen it goes over it: what stands there is read on.)

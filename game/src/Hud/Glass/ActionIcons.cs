@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Hearth.Hud.Cloth;
+namespace Hearth.Hud.Glass;
 
 /// <summary>
 /// The picture beside something a person can do. What it is decides, by its id; words are only looked at where there is no id

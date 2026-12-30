@@ -2,7 +2,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Hearth.Core.Sim;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Xunit;
 
 namespace Hearth.Core.Tests.Hud;

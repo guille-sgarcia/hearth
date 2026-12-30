@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 
 namespace Hearth.Hud;
@@ -15,7 +15,7 @@ public sealed class PursePanel
 {
     const float Width = 780, LeftWidth = 310, RightWidth = 390;
     readonly GameHud hud;
-    public LinenSheet Root { get; }
+    public GlassSheet Root { get; }
     readonly Label marksLabel;
     readonly VBoxContainer ledger, offers;
     readonly Control seam;
@@ -26,7 +26,7 @@ public sealed class PursePanel
     public PursePanel(GameHud hud)
     {
         this.hud = hud;
-        Root = new LinenSheet(26) { Name = "PursePanel", Visible = false };
+        Root = new GlassSheet(26) { Name = "PursePanel", Visible = false };
         var column = Kit.Column(10);
         Root.AddChild(column);
 
@@ -41,7 +41,7 @@ public sealed class PursePanel
         close.Pressed += () => Toggle(false);
         header.AddChild(close);
         column.AddChild(header);
-        column.AddChild(LinenSheet.Divider());
+        column.AddChild(GlassSheet.Divider());
 
         var split = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         split.AddThemeConstantOverride("separation", 20);
@@ -50,7 +50,7 @@ public sealed class PursePanel
         ledger.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
         split.AddChild(ledger);
 
-        seam = new ColorRect { Color = new Color(Kit.Seam, 0.55f), CustomMinimumSize = new Vector2(2, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+        seam = new ColorRect { Color = new Color(Kit.Line, 0.55f), CustomMinimumSize = new Vector2(2, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
         split.AddChild(seam);
 
         offers = Kit.Column(8);
@@ -111,7 +111,7 @@ public sealed class PursePanel
 
         if (s.TenureLabel.Length > 0)
         {
-            ledger.AddChild(LinenSheet.Divider());
+            ledger.AddChild(GlassSheet.Divider());
             double buyCost = 0;
             if (s.TenureLabel.StartsWith("Buy") && s.TenureLabel.Split('·') is { Length: >= 2 } parts)
                 double.TryParse(parts[^1].Trim(), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out buyCost);
@@ -121,7 +121,7 @@ public sealed class PursePanel
             else if (cantAfford)
                 ledger.AddChild(Kit.Words($"Need {Math.Ceiling(buyCost - s.Marks):0} more marks to buy this home.", 18, 560, Kit.Soft, wrap: true, most: LeftWidth));
 
-            var tenure = new WovenLabel(s.TenureLabel, cantAfford ? Kit.Undyed : Kit.Town, 19, 660)
+            var tenure = new Pill(s.TenureLabel, cantAfford ? Kit.Clear : Kit.Clear, 19, 660)
             {
                 Icon = "house-line",
                 High = 44,
@@ -142,7 +142,7 @@ public sealed class PursePanel
         }
         if (purse.Better.Count > 0)
         {
-            if (purse.Extras.Count > 0) offers.AddChild(LinenSheet.Divider());
+            if (purse.Extras.Count > 0) offers.AddChild(GlassSheet.Divider());
             offers.AddChild(Kit.Words("For the home", 21, 720, Kit.Ink));
             foreach (var buy in purse.Better) offers.AddChild(Offer(s.AgentId, buy, innerW));
         }
@@ -164,7 +164,7 @@ public sealed class PursePanel
         ledger.AddChild(row);
     }
 
-    ClothCard Offer(string agentId, HomeBuy buy, float innerW)
+    GlassCard Offer(string agentId, HomeBuy buy, float innerW)
     {
         var face = Kit.Column(2);
         var head = Kit.Row(8);
@@ -178,7 +178,7 @@ public sealed class PursePanel
         var note = Kit.Words(buy.Why.Length > 0 ? $"{buy.Effect}. {buy.Why}" : buy.Effect, 18, 540, Kit.Soft, wrap: true, most: innerW - 28);
         face.AddChild(note);
 
-        var card = new ClothCard(face, () => hud.Post(new HudCommand.Buy(agentId, buy.Kind, buy.Target)), buy.Why.Length > 0 ? buy.Why : "Buy it")
+        var card = new GlassCard(face, () => hud.Post(new HudCommand.Buy(agentId, buy.Kind, buy.Target)), buy.Why.Length > 0 ? buy.Why : "Buy it")
         {
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
         };

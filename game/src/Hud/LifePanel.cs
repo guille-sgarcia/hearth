@@ -1,14 +1,14 @@
 using System;
 using System.Linq;
 using Godot;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 
 namespace Hearth.Hud;
 
 public sealed class LifePanel(GameHud hud)
 {
-    public LinenSheet Root { get; } = new() { Name = "Life", Visible = false, CustomMinimumSize = new Vector2(634, 0) };
+    public GlassSheet Root { get; } = new() { Name = "Life", Visible = false, CustomMinimumSize = new Vector2(634, 0) };
     string page = "", stamp = "";
     HudCause? why;
 
@@ -50,10 +50,20 @@ public sealed class LifePanel(GameHud hud)
         {
             if (positive) badge.DrawCircle(new Vector2(13, 13), 13, Kit.Plus, true, -1, true);
             else badge.DrawRect(new Rect2(1, 1, 24, 24), Kit.Minus);
-            badge.DrawLine(new Vector2(6, 13), new Vector2(20, 13), Kit.Cream, 3);
-            if (positive) badge.DrawLine(new Vector2(13, 6), new Vector2(13, 20), Kit.Cream, 3);
+            badge.DrawLine(new Vector2(6, 13), new Vector2(20, 13), Kit.White, 3);
+            if (positive) badge.DrawLine(new Vector2(13, 6), new Vector2(13, 20), Kit.White, 3);
         };
         return badge;
+    }
+
+    /// <summary>Opens on what lies behind this cause; one without a memory shows them all.</summary>
+    internal void Explain(HudCause cause)
+    {
+        Toggle(true);
+        if (cause.Memory.Length == 0) return;
+        if (cause.Evidence != null && Trace != null) { Trace(cause.Evidence); return; }
+        why = cause;
+        Open("Why");
     }
 
     static Button Link(string title, string icon, Action press)
@@ -68,9 +78,9 @@ public sealed class LifePanel(GameHud hud)
         return link;
     }
 
-    internal static WovenLabel Button(string text, string icon, Action press, Color? color = null)
+    internal static Pill Button(string text, string icon, Action press, Color? color = null)
     {
-        var b = new WovenLabel(text, color ?? Kit.Undyed, 18, 660) { Icon = icon, IconSize = 20, Pad = 12 };
+        var b = new Pill(text, color ?? Kit.Clear, 18, 660) { Icon = icon, IconSize = 20, Pad = 12 };
         b.Pressed += press;
         return b;
     }
@@ -103,7 +113,7 @@ public sealed class LifePanel(GameHud hud)
             case "Wants":
                 Line($"{life.Met} wants met · Pin one to keep it and earn twice as much.");
                 foreach (var w in life.Wants)
-                    rows.AddChild(Button(w.Label, "star", () => hud.Post(new HudCommand.PinWant(s.AgentId, w.Id)), w.Pinned ? Kit.Butter : Kit.Undyed));
+                    rows.AddChild(Button(w.Label, "star", () => hud.Post(new HudCommand.PinWant(s.AgentId, w.Id)), w.Pinned ? Kit.Green : Kit.Clear));
                 break;
             case "Fears":
                 foreach (var fear in life.Fears) Line(fear);
@@ -133,9 +143,7 @@ public sealed class LifePanel(GameHud hud)
                     number.CustomMinimumSize = new Vector2(26, 0);
                     row.AddChild(number);
                     var length = Math.Min(92, (float)Math.Abs(cause.Value) * 5.6f);
-                    var yarn = new Yarn(color, 7) { CustomMinimumSize = new Vector2(length, 30), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
-                    yarn.Drop(new Vector2(0, 15), new Vector2(length, 15));
-                    row.AddChild(yarn);
+                    row.AddChild(new ColorRect { Color = color, CustomMinimumSize = new Vector2(length, 8), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore });
                     var label = Kit.Words(cause.Label.Split(' ', 2).Last(), 19, 600, Kit.Ink, most: 278);
                     label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                     row.AddChild(label);
@@ -144,11 +152,11 @@ public sealed class LifePanel(GameHud hud)
                         {
                             if (cause.Evidence != null && Trace != null) Trace(cause.Evidence);
                             else { why = cause; Open("Why"); }
-                        }, Kit.Why));
+                        }, Kit.Clear));
                     rows.AddChild(row);
                 }
                 if (page == "" && causes.Count > 6) rows.AddChild(Button($"{causes.Count - 6} more", "caret-down", () => Open("Mood")));
-                rows.AddChild(LinenSheet.Divider());
+                rows.AddChild(GlassSheet.Divider());
                 var links = Kit.Row(5);
                 if (s.Aims.Count > 0) links.AddChild(Link("Goal", "target", () => hud.goals.FromMood()));
                 if (life.Wants.Count > 0) links.AddChild(Link("Wants", "star", () => Open("Wants")));

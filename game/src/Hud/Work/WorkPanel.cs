@@ -3,13 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 
 namespace Hearth.Hud;
 
 /// <summary>
-/// Work and skills (core/Sim/Work), built from The Thread's kit (<see cref="LinenSheet"/>).
+/// Work and skills (core/Sim/Work), built from The Thread's kit (<see cref="GlassSheet"/>).
 /// <see cref="Root"/>: the post and what the next one asks for, other places taking people on, the nine
 /// skills and what they bring, what there is to sell and mend, and how the home lives.
 /// <see cref="Ask"/>: the dilemma card when something comes up at work.
@@ -26,11 +26,11 @@ public sealed partial class WorkPanel
     };
 
     readonly GameHud hud;
-    public LinenSheet Root { get; }
-    public LinenSheet Ask { get; }
+    public GlassSheet Root { get; }
+    public GlassSheet Ask { get; }
     readonly VBoxContainer body, askBody;
     readonly ScrollContainer scroll;
-    readonly Dictionary<string, WovenLabel> tabs = new();
+    readonly Dictionary<string, Pill> tabs = new();
     string tab = "work", drawn = "", asked = "";
     Vector2 frameSize;
     float bottomLimit;
@@ -38,7 +38,7 @@ public sealed partial class WorkPanel
     public WorkPanel(GameHud hud)
     {
         this.hud = hud;
-        Root = new LinenSheet(26) { Name = "Work", Visible = false };
+        Root = new GlassSheet(26) { Name = "Work", Visible = false };
         var column = Kit.Column(10);
         Root.AddChild(column);
 
@@ -56,19 +56,19 @@ public sealed partial class WorkPanel
         foreach (var (id, label, icon) in TABS)
         {
             var tabId = id;
-            var btn = new WovenLabel(label, Kit.Undyed, 19, 660) { Name = label, Icon = icon, High = 44, Pad = 14 };
+            var btn = new Pill(label, Kit.Clear, 19, 660) { Name = label, Icon = icon, High = 44, Pad = 14 };
             btn.Pressed += () => Open(tabId);
             tabs[id] = btn;
             strip.AddChild(btn);
         }
         column.AddChild(strip);
-        column.AddChild(LinenSheet.Divider());
+        column.AddChild(GlassSheet.Divider());
 
         body = Kit.Column(10);
         scroll = Fields.Scroll(body, 280);
         column.AddChild(scroll);
 
-        Ask = new LinenSheet(24) { Name = "WorkAsk", Visible = false };
+        Ask = new GlassSheet(24) { Name = "WorkAsk", Visible = false };
         askBody = Kit.Column(10);
         Ask.AddChild(askBody);
     }
@@ -125,7 +125,7 @@ public sealed partial class WorkPanel
             var face = Kit.Column(2);
             face.AddChild(Kit.Words(answer.Label, 20, 700, Kit.Ink, wrap: true, most: AskWidth - 84));
             face.AddChild(Kit.Words(answer.Hint, 18, 540, Kit.Soft, wrap: true, most: AskWidth - 84));
-            var card = new ClothCard(face, () => Send("answer", pick), answer.Hint)
+            var card = new GlassCard(face, () => Send("answer", pick), answer.Hint)
             {
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             };
@@ -161,7 +161,7 @@ public sealed partial class WorkPanel
         var sub = why.Length == 0 ? note : note.Length == 0 ? why : $"{note}. {why}";
         if (sub.Length > 0) face.AddChild(Kit.Words(sub, 18, 540, Kit.Soft, wrap: true, most: w - 34));
 
-        var card = new ClothCard(face, press, why.Length > 0 ? why : title)
+        var card = new GlassCard(face, press, why.Length > 0 ? why : title)
         {
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             On = chosen,
@@ -173,7 +173,7 @@ public sealed partial class WorkPanel
 
     void Fill(HudState s)
     {
-        foreach (var (id, btn) in tabs) btn.Ground = id == tab ? Kit.Plum : Kit.Undyed;
+        foreach (var (id, btn) in tabs) btn.Ground = id == tab ? Kit.Green : Kit.Clear;
         var work = s.Work;
         var duty = s.Duties.FirstOrDefault((d) => d.WorkplaceId == s.DutyHere) ?? s.Duties.FirstOrDefault((d) => d.Running);
         var next = work == null ? "none" : string.Join("|", tab, s.AgentId, duty?.WorkplaceId, duty?.Attendance, duty?.RoutineDone, duty?.Choice, duty?.Demand, tab switch
@@ -201,7 +201,7 @@ public sealed partial class WorkPanel
             var card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
             var box = new StyleBoxFlat
             {
-                BgColor = Kit.BarPaper, BorderColor = new Color(Kit.Seam, 0.85f),
+                BgColor = Kit.Paper, BorderColor = new Color(Kit.Line, 0.85f),
                 ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 10, ContentMarginBottom = 12,
                 AntiAliasingSize = 0.7f,
             };
@@ -224,7 +224,7 @@ public sealed partial class WorkPanel
             {
                 var modeId = mid;
                 var wid = duty.WorkplaceId;
-                var btn = new WovenLabel(mlabel, Kit.Undyed, 18, 640) { High = 40, Pad = 12, On = duty.Attendance == modeId };
+                var btn = new Pill(mlabel, Kit.Clear, 18, 640) { High = 40, Pad = 12, On = duty.Attendance == modeId };
                 btn.Pressed += () => hud.Post(new HudCommand.Duty(new DutyOrder("attend", wid, Attendance: modeId)));
                 modes.AddChild(btn);
             }
@@ -239,7 +239,7 @@ public sealed partial class WorkPanel
                 {
                     var cid = ch.Id;
                     var wid = duty.WorkplaceId;
-                    var btn = new WovenLabel(ch.Label, Kit.Undyed, 18, 640) { High = 40, Pad = 12, On = duty.Choice == cid };
+                    var btn = new Pill(ch.Label, Kit.Clear, 18, 640) { High = 40, Pad = 12, On = duty.Choice == cid };
                     btn.Pressed += () => hud.Post(new HudCommand.Duty(new DutyOrder("choose", wid, ChoiceId: cid)));
                     choices.AddChild(btn);
                 }
@@ -247,7 +247,7 @@ public sealed partial class WorkPanel
             }
             card.AddChild(col);
             body.AddChild(card);
-            body.AddChild(LinenSheet.Divider());
+            body.AddChild(GlassSheet.Divider());
         }
 
         body.AddChild(Kit.Words(work.Title, 24, 750, Kit.Ink));
@@ -257,7 +257,7 @@ public sealed partial class WorkPanel
             Say($"Post {work.Rung + 1} of {work.Rungs} · Standing: {work.Standing.ToLowerInvariant()}{(work.Today.Length > 0 ? $" · {work.Today}" : "")}", soft: false);
             Say($"{work.Boss}. {work.Crew}.");
 
-            body.AddChild(LinenSheet.Divider());
+            body.AddChild(GlassSheet.Divider());
             Head("How to go about it");
             var ways = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
             ways.AddThemeConstantOverride("h_separation", 8);
@@ -265,14 +265,14 @@ public sealed partial class WorkPanel
             foreach (var way in Careers.WAYS)
             {
                 var w = way;
-                var pill = new WovenLabel(w.Label, Kit.Undyed, 19, 640) { High = 44, On = w.Id == work.Way, Tip = w.Effect };
+                var pill = new Pill(w.Label, Kit.Clear, 19, 640) { High = 44, On = w.Id == work.Way, Tip = w.Effect };
                 pill.Pressed += () => Send("way", w.Id);
                 ways.AddChild(pill);
             }
             body.AddChild(ways);
             Say(Careers.WAYS.First((way) => way.Id == work.Way).Effect);
 
-            body.AddChild(LinenSheet.Divider());
+            body.AddChild(GlassSheet.Divider());
             if (work.Raise.Length > 0)
             {
                 Head("The next post");
@@ -291,7 +291,7 @@ public sealed partial class WorkPanel
             if (work.Raise.Length > 0)
             {
                 var ready = work.Needs.All((need) => need.Done);
-                var ask = new WovenLabel("Ask for it", ready ? Kit.Butter : Kit.Undyed, 19, 680)
+                var ask = new Pill("Ask for it", ready ? Kit.Green : Kit.Clear, 19, 680)
                 {
                     High = 44,
                     Tip = "Ask the boss for the next post now. Asked too soon, it costs a little goodwill",
@@ -299,7 +299,7 @@ public sealed partial class WorkPanel
                 ask.Pressed += () => Send("raise");
                 actions.AddChild(ask);
             }
-            var off = new WovenLabel("Ask for the day off", Kit.Undyed, 19, 640)
+            var off = new Pill("Ask for the day off", Kit.Clear, 19, 640)
             {
                 High = 44,
                 Tip = "One day a week, if the boss has nothing against them",
@@ -309,7 +309,7 @@ public sealed partial class WorkPanel
             body.AddChild(actions);
         }
 
-        body.AddChild(LinenSheet.Divider());
+        body.AddChild(GlassSheet.Divider());
         Head(work.Rungs > 0 ? "Other places taking people on" : "Places taking people on");
         if (work.Openings.Count == 0) Say("Nobody this week.");
         foreach (var open in work.Openings)
@@ -349,7 +349,7 @@ public sealed partial class WorkPanel
             if (line.Length > 0) words.AddChild(Kit.Words(line, 18, 540, Kit.Soft, wrap: true, most: textW));
             row.AddChild(words);
 
-            var lesson = new WovenLabel($"Lesson · {sk.Marks:0}", Kit.Undyed, 18, 660, figures: true)
+            var lesson = new Pill($"Lesson · {sk.Marks:0}", Kit.Clear, 18, 660, figures: true)
             {
                 High = 44,
                 Pad = 14,
@@ -375,7 +375,7 @@ public sealed partial class WorkPanel
             Offer(g.Label, g.Note, $"Sell · {g.Marks:0}", "", () => Send("sell", g.Id));
         }
 
-        body.AddChild(LinenSheet.Divider());
+        body.AddChild(GlassSheet.Divider());
         Head("Neighbours asking");
         if (work.Repairs.Count == 0) Say("Nothing of theirs is broken today.");
         foreach (var job in work.Repairs)
@@ -401,7 +401,7 @@ public sealed partial class WorkPanel
             Offer(label, note, each == 0 ? "No more" : $"{each * work.Heads:0} a day", isNow ? "This is how it is now" : "", () => Send("table", tableId), chosen: isNow);
         }
 
-        body.AddChild(LinenSheet.Divider());
+        body.AddChild(GlassSheet.Divider());
         Head("Wear");
         Say(work.Worn.Count == 0 ? "Nothing at home is near breaking." : $"Getting worn: {string.Join(", ", work.Worn).ToLowerInvariant()}.", soft: false);
         Say("What breaks can be mended by hand at the piece, or for marks from the purse.");
@@ -454,34 +454,16 @@ public sealed partial class WorkPanel
         }
     }
 
-    /// <summary>Stitched progress bar in the kit's paper and line (matching <see cref="NeedMark"/>).</summary>
-    sealed partial class SkillBar : Control
+    /// <summary>How far a skill has come.</summary>
+    sealed partial class SkillBar : MarginContainer
     {
-        readonly float fill;
         public SkillBar(float part)
         {
-            fill = Mathf.Clamp(part, 0f, 1f);
             CustomMinimumSize = new Vector2(120, 12);
             SizeFlagsHorizontal = SizeFlags.ExpandFill;
             MouseFilter = MouseFilterEnum.Ignore;
+            AddChild(new Bar(12) { Share = part }.Plain());
         }
         public SkillBar() : this(0) { }
-
-        public override void _Draw()
-        {
-            var r = new Rect2(0, 1, Size.X, 10);
-            DrawStyleBox(Back, r);
-            var w = Mathf.Max(0, (r.Size.X - 6) * fill);
-            if (w > 1) DrawRect(new Rect2(r.Position + new Vector2(3, 3), w, 4), Kit.BarLine);
-        }
-
-        static readonly StyleBoxFlat Back = MakeBack();
-        static StyleBoxFlat MakeBack()
-        {
-            var b = new StyleBoxFlat { BgColor = Kit.BarPaper, BorderColor = Kit.BarLine, AntiAliasingSize = 0.7f };
-            b.SetBorderWidthAll(2);
-            b.SetCornerRadiusAll(3);
-            return b;
-        }
     }
 }

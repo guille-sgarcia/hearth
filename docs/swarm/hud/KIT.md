@@ -1,84 +1,83 @@
-# The kit of The Thread
+# The glass kit
 
-The shared parts of the new HUD, for whoever builds a panel. The look is `final/design.md`; this is how to use it. Code: `game/src/Hud/Kit/`, namespace `Hearth.Hud.Cloth`. The resting HUD (`game/src/Hud/Rest/`) is the worked example.
+The shared parts of the interface, for whoever builds a panel. Code: `game/src/Hud/Glass/`, namespace `Hearth.Hud.Glass`. The measures are the target picture's: one unit is a pixel at 1920x1080.
 
-**See them all:** `godot --path game scenes/KitGallery.tscn`. 1, 2 and 3 turn the page; hover, press and Tab work. For stills, add `-- --shot=/path/name --faces --frames=200`.
+**See them all:** `godot --path game scenes/KitGallery.tscn`. 1 and 2 turn the page; hover, press and Tab work. For stills add `-- --shot=/path/name --faces --frames=200`; `--behind=still.png` puts a real picture under them, `--see=full|less|off` sets the glass, `--cost` prints what the graphics card spends.
 
 ## Start
 
 ```csharp
-using Hearth.Hud.Cloth;
-using Caption = Hearth.Hud.Cloth.Caption;   // the old HUD and Godot have names like these
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
+
+var panel = new GlassPanel("People") { Name = "People" };
+panel.Body.AddChild(new GlassCard(row, () => Open(id)));
+panel.Closed += () => Toggle(false);
+frame.AddChild(panel);
+panel.Fit(corner, most);      // its lower right corner, and the most height it may take
 ```
 
-Put your panel in `GameHud`'s `frame`. It has the theme and the scale. One unit is a pixel at 1080 high; a window of 1280x720 is about 1524 x 857 units. `hud.FrameSize` is the size in units, `Kit.Narrow(size)` says when the narrow rules hold, and `hud.AppliedScale` turns a screen point into units (divide by it).
-
-`old` and `panels` inside the frame hold the panels not replaced yet, in their old measure. Nothing new goes in there. When you replace one, delete it and its `popups.Register`, and register yours.
+Put it in `GameHud`'s `frame`, which has the theme and the scale. `hud.FrameSize` is the size in units; `hud.AppliedScale` turns a screen point into units (divide by it).
 
 ## Parts
 
 | Part | Use |
 |---|---|
-| `WovenLabel` | `new WovenLabel("Talk", Kit.Wool("lake")) { Icon = "chats", Note = "Jonah" }`, then `.Pressed +=`. `High` 44, 46, 52. `Most` cuts the words, the tooltip has the whole. `.Add("x", "Drop it", action)` puts a small button at the end; `.Add(control)` anything else. `.Plain()` is only read |
-| Low need | the same with `Kit.Low`, `Warn = true`, the `warning` icon and words |
-| Not now | the same with `Kit.Night`: it becomes a night cloth with a cut edge |
-| Why | the same with `Kit.Why` and the `arrow-u-up-left` icon, `Pad = 12` |
-| `ClothButton` | `new ClothButton("hammer", 50, "Build (B)", action, "Build")`; without the last, no name under it |
-| `ButtonTape` | `tape.Add(icon, caption, tip, action)`: named buttons sewn on a tape |
-| `MiniButton` | an icon in 44 x 44, on a sheet |
-| `LinenSheet` | a ground with one child. `Tint = Kit.Board` for the board. `LinenSheet.Divider()` |
-| `Caption` | night ground for words over the world. `Caption.Of(kicker, title, line)` |
-| `Hoop` | `new Hoop(86).Of(id, name, wool)`. The wood is bound in their wool. It asks for the portrait itself and shows the letter until it is there. `On` is the butter ring; `.Plain()` is only seen; `.Badge(icon, warned)` puts a small patch at its lower right; `Twice` is a double click (`Pressed` comes both times too) |
-| `Yarn` | `new Yarn(Kit.WoolYarn(wool))`, then `Hang(from, to)`, `Drop(from, to)` or `Points`, then `DrawOn()`. `Strand`: Yarn, Stitch, Basting, Dots, Twist (give the second colour). `Knot`, `Fray`, `Along(share)` |
-| `NeedMark`, `NeedsTape`, `PurseTag` | needs and marks; `tape.Pressed` gives the need that was pressed. Brown is well, ochre and hatched is under 40, the orange block with its number is under 25 |
-| `TextField`, `CheckRow`, `Segments`, `Fields.Scroll(inside, high)` | input. `Fields.Scroll` keeps the bar's 12 units and shows it whenever there is more |
-| `ClothCard` | pressable multi-line card on a linen sheet (offers, work choices, menu choices, save slots), using `KitButton` states |
-| `HSlider` (via `Kit.Theme()`) | horizontal slider styled in `Fields.Dress` with `BarPaper` rail, `BarLine` fill and round button grabber |
-| `Dimmer` | `Dim(0.53f, holes)`; one is already under everything in `GameHud` (`shade`) |
-| `Kit.Words(text, size, weight, colour)` | every text. `most` cuts to one line, `wrap: true` breaks lines. Only sizes and weights in `Kit.Styles`: add yours to that list. One that is not there still works, but its first use has the whole HUD measured again, and a debug build prints a line about it |
-| `Kit.Icon`, `Kit.Draw`, `Kit.Picture` | icons and the textures of `game/ui/kit` |
+| `GlassPanel(title)` | A panel that opens: green heading, close button, own scroll, 492 wide. `Body` scrolls; `Top` (search, tabs) and `Foot` (the main answer) stay. `Deep = true` shows the way back (`WentBack`). `OnHeading(part)` puts a part on the heading, `Rewind()` goes to the top, `Inner` is the room for a row, `Title` |
+| `GlassSheet(padding)` | A plain ground for one child: a notice, a small list. `GlassSheet.Divider()` is a line |
+| `Caption.Of(kicker, title, line)` | Words to read, never pressed |
+| `Pill(text, ground)` | `new Pill("Talk") { Icon = "chats", Note = "Jonah" }`, then `.Pressed +=`. Ground `Kit.Green` for the one main answer, `Kit.Low` for low or wrong (with the `warning` icon), `Kit.Off` for not now. `High` 44 on rows, 56 in the ring. `Most` cuts the words and the tooltip has the whole. `.Add("x", "Drop it", action)` puts a small button at its end. `.Plain()` is only read. `Bare` has no glass, for use on a panel |
+| `RoundButton(icon, 58, tip, action)` | `On` is green, `Marked` the dot for something new, `Number` a count |
+| `Tray` | The long bar: `tray.Add(icon, name, tip, action)`, `tray.Part()` for a line between |
+| `GlassCard(inside, action)` | A row or a card that is pressed, holding anything: people, offers, saves, cases. `On` is chosen |
+| `Bar`, `NeedBar` | `Share` 0 to 1; `Plain()` is blue, for what is neither good nor bad (skill, progress); `Need(middling, low)` colours it |
+| `HeadRound(size)` | `new HeadRound(64).Of(id)`. 64 by the name, 72 on a card, 46 in lists. `Badge(icon, warned)`, `Feeling`, `On`, `.Plain()`, `Twice` |
+| `Likeness(Cut.Bust)` | The cut-out person with nothing behind |
+| `ChoiceRing.Place(...)` | Where the pills round a thing go; null when there is no room (then show a list) |
+| `TextField`, `CheckRow`, `Segments`, `HSlider` | Input. `Segments` is also the tabs of a panel |
+| `Fields.Scroll(inside, high)` | A scroll with the kit's bar |
+| `PurseTag`, `KeyCap`, `MiniButton`, `Dimmer` | Marks; a key; an icon in 44 by 44; the soft dark over the picture |
+| `Kit.Words(text, size, weight, colour)` | Every text. `most` cuts to one line, `wrap: true` breaks lines. Only sizes and weights of `Kit.Styles`: add yours there, or its first use costs a hitch (a debug build says so) |
+| `Kit.Over(text)` | White words on the bare picture. Only a name over a ring |
+| `GlassPart(glaze)` | Bare glass of any size, for a part none of these fits. Looks are in `Glaze` |
 
-A tooltip is the `Tip` of a part (or `TooltipText` of any control). `Menu/Hints.cs` draws it. In a part that stands with others in a corner, `Kit.Block(part, "left")` puts its hints above the whole block, on a thread to their owner; the hints of a `LabelColumn` come beside it. Keep them short: what it is, then what a press does ("Walls: cut · press to hide").
+Larger things are these put together. A list is `GlassCard`s in a `Body`. A board is a wide `GlassPanel` (`new GlassPanel(title, wide)`) with a `GridContainer` of cards. A plan is a card with `CheckRow`s and a `Foot`. A rank is a `Bar` with `Plain()` and words over it.
 
-**States** come by themselves. `part.Refuse("Mira is too tired")` greys it out and makes that the tooltip; `Refuse(null)` lifts it. `part.On = true` is butter.
+## What a part does by itself
 
-**People.** Their wool is `state.People[id].Wool`, a name such as "berry". `Kit.Wool` is their cloth, `Kit.WoolYarn` their thread over the world, `Kit.WoolQueued` something of theirs that waits. In the sim: `Wools.For(world, agent)`.
+- **States:** hover, press, focus. `part.Refuse("Mira is too tired")` greys it out and gives that as the reason; `Refuse(null)` lifts it. `part.On = true` is green.
+- **Hints:** `Tip` (or any `TooltipText`). Short: what it is, then what a press does.
+- **Portraits:** a head asks for its picture and changes it when it is ready. Never draw a face another way.
+- **The glass:** `Pane` draws all of it with one material and one blurred copy of the picture a frame. The player's `See-through panels` and the low setting (solid, no copy) are handled there.
 
-**Motion.** `Kit.Show(part, on, from, time, delay)` fades and slides a part in or out and hides it after. It never touches `Position`, so you can lay out meanwhile. Ask `Kit.Shown(part)`, not `Visible`: a part on its way out is still visible, and a key pressed then would shut it again. It knows the old panels too. Reduced motion is handled there and in the parts; for motion of your own, check `Kit.Still`.
+**Motion.** `Kit.Show(part, on, from, time, delay)` fades and slides a part in or out and hides it after. It never touches `Position`. Ask `Kit.Shown(part)`, not `Visible`: a part on its way out is still visible. For motion of your own check `Kit.Still`.
 
-**Portraits.** `FaceStudio` (in `Play/`) makes them, one at a time, about a second each, and keeps 32. They are read back from the card in one go, which can cost one frame of 30 to 60 ms: do not ask for faces nobody sees. `expect picture ID` in a script waits for one. A baby under five is no `Agent` yet and shows its letter.
+**First use.** `Warm` loads every icon and cuts the letters of every style from the start of the game, so a panel opens without a hitch as long as it uses `Kit.Words` and `Kit.Icon`. Do not set `Theme = Kit.Theme()` on parts inside the frame.
 
-**First use.** `Warm` (in the frame) loads every icon and kit picture on another thread and cuts the letters of every style in `Kit.Styles`, one millisecond a frame, from the start of the game. So a panel opens without a hitch as long as it uses `Kit.Words`, `Kit.Icon` and `Kit.Picture`. The theme hangs on the frame: do not set `Theme = Kit.Theme()` on parts inside it.
+**Icons of actions.** `HudIcons.Action(id, label)`. A new offer goes into the lists in `ActionIcons`; a test fails when a thing's offer has no picture.
 
-**Icons of actions.** `HudIcons.Action(id, label)` goes by the id, then by the words. A new offer in the game goes into the lists in `ActionIcons`; a test fails when a thing's offer has no picture.
-
-**Scripts.** `click hud NAME` looks at node names first. The menu's buttons are `JournalButton`, `PeopleButton` and so on, so `Journal` stays free for your panel. `first STEP` does a step and prints the slowest frame of the next 40; `twice hud NAME` is a double click.
+**Scripts.** `click hud NAME` looks at node names first, so name what is pressed. `first STEP` prints the slowest frame of the next 40; `twice hud NAME` is a double click.
 
 ## Placement
 
-- Edges: 34 left and right, 24 bottom left, 26 bottom right. Up to eight units closer is the shadow's, not yours.
-- One opened thing at a time: `popups.Register(root, toggle)` in `GameHud._Ready`, and `ClosePopups(except)` when yours opens. Esc, a gamepad's B and stepping aside then work by themselves.
-- Lay out in `LayoutFixed`. It runs when `Shape()` changes: the size of a part in `standing`, what is open, the window. It does not run at every capture. A part that others make room for goes into `standing`.
-- The housemates and the guide line share the band over the portrait. The floor and wall buttons stand left of the menu while a house is in view, and their 60 units are always kept.
-- What hangs on something in the world moves each frame: give it a `Place()` that does nothing while hidden and writes a position only when it moved by half a unit or more (see `ReachLabel`). `hud.Covered(rect)` says whether the HUD stands there.
+- Edges: 22 at the sides, 20 above and below.
+- One panel at a time: `popups.Register(root, toggle)` in `GameHud._Ready`, and `ClosePopups(except)` when yours opens. Esc, a gamepad's B and stepping aside then work by themselves.
+- Lay out in `LayoutFixed`. It runs when the size of a part in `standing`, what is open or the window changes, not at every capture.
+- What hangs on something in the world moves each frame: give it a `Place()` that does nothing while hidden and writes a position only when it moved.
 - Labels are laid out from `GetCombinedMinimumSize()` after their text is set.
 
 ## Focus
 
 - `Nav.On` is true while the player goes by keys or a gamepad. Rings show only then.
-- The keyboard comes into the HUD with an arrow, F6 or the pad's cross, and leaves with Esc. Tab moves on once it is in; at rest it is the player's key for the next person.
-- When you open something, call `Nav.Into(first, second)`: the first that can take it does, and nothing happens with the mouse. When you close it, give the focus back to what opened it the same way.
-- `Nav.Order(parts)` sets the order Tab goes. The screen's: opened thing, queue, housemates, guide line, name block with its needs, floor and walls, menu, pace.
+- When you open something call `Nav.Into(first, second)`; when you close it, give the focus back the same way. `Nav.Order(parts)` sets the order of Tab.
 
 ## Do not
 
 - Write a colour, a font or a size by hand. If one is missing, add it to `Kit`.
-- Use red, or the red yarn, for anything but the way back to a cause.
+- Give a view more than one green pill, or use red for anything but danger and anger.
 - Tell anything by colour alone: low has a triangle and a word.
-- Put words straight on the world. They go on a label or a caption.
 - Go under 18 units of type, or shrink words to fit. Cut them with `most`, or change the layout.
-- Put anything nearer than 20 to the edge of a sheet.
+- Show a button that does nothing.
 - Do work in `_Process` when nothing changed, or build parts again when their text would do.
 - Use the old `HudParts`, `HudTheme` or `HearthButton` in a new panel.
 - Scale or move a part's `Face`: the states move it.

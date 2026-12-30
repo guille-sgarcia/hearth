@@ -33,6 +33,6 @@
     <Compile Include="../src/Build/Cards.cs" Link="ViewLogic/Build/Cards.cs" />
     <Compile Include="../src/Hud/HudCapture.cs;../src/Hud/HudState.cs;../src/Hud/JournalCapture.cs;../src/Hud/FamilyCapture.cs;../src/Hud/Work/WorkCapture.cs" Link="ViewLogic/Hud/%(Filename)%(Extension)" />
     <Compile Include="../src/Hud/CardPlace.cs" Link="ViewLogic/Hud/CardPlace.cs" />
-    <Compile Include="../src/Hud/Kit/KitRules.cs;../src/Hud/Kit/FaceCheck.cs;../src/Hud/Kit/ActionIcons.cs" Link="ViewLogic/Hud/%(Filename)%(Extension)" />
+    <Compile Include="../src/Hud/Glass/KitRules.cs;../src/Hud/Glass/FaceCheck.cs;../src/Hud/Glass/ActionIcons.cs;../src/Hud/Glass/ChoiceRing.cs" Link="ViewLogic/Hud/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

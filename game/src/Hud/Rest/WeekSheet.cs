@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 
 namespace Hearth.Hud.Rest;
@@ -11,7 +11,7 @@ namespace Hearth.Hud.Rest;
 /// The week, opened from the clock (or N): the date and the air, what is on now or next, the days ahead, and the news of
 /// the lane, so what happens out of sight still reaches the player.
 /// </summary>
-public sealed partial class WeekSheet : LinenSheet
+public sealed partial class WeekSheet : GlassSheet
 {
     const float Wide = 430;
     readonly GameHud hud;

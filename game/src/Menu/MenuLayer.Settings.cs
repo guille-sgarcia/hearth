@@ -5,7 +5,7 @@ using Godot;
 using Hearth.Audio;
 using Hearth.Core.Menu;
 using Hearth.Hud;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Hearth.View;
 using Control = Godot.Control;
 
@@ -30,10 +30,10 @@ public sealed partial class MenuLayer
 
     HBoxContainer tabs = null!;
     string tab = "picture";
-    readonly List<(WovenLabel Button, Func<bool> On)> marks = new();
+    readonly List<(Pill Button, Func<bool> On)> marks = new();
     PictureSettings picture = new();
     string? capturing;
-    readonly Dictionary<string, WovenLabel> keyButtons = new();
+    readonly Dictionary<string, Pill> keyButtons = new();
 
     void SettingsPage(string open)
     {
@@ -42,7 +42,7 @@ public sealed partial class MenuLayer
         foreach (var (id, label, icon) in TABS)
         {
             var tabId = id;
-            var btn = new WovenLabel(label, Kit.Undyed, 19, 660) { Name = $"Tab-{id}", Icon = icon, High = 44, Pad = 14 };
+            var btn = new Pill(label, Kit.Clear, 19, 660) { Name = $"Tab-{id}", Icon = icon, High = 44, Pad = 14 };
             btn.SetMeta("tab", id);
             btn.Pressed += () => { if (tab != tabId) Open($"settings:{tabId}"); else PaintTabs(); };
             tabs.AddChild(btn);
@@ -59,13 +59,13 @@ public sealed partial class MenuLayer
             case "game": SavingPage(); break;
         }
         PaintMarks();
-        if (Nav.On) Callable.From(() => { if (IsInstanceValid(tabs)) tabs.GetChildren().OfType<WovenLabel>().FirstOrDefault((b) => b.GetMeta("tab").AsString() == tab)?.GrabFocus(); }).CallDeferred();
+        if (Nav.On) Callable.From(() => { if (IsInstanceValid(tabs)) tabs.GetChildren().OfType<Pill>().FirstOrDefault((b) => b.GetMeta("tab").AsString() == tab)?.GrabFocus(); }).CallDeferred();
     }
 
     void PaintTabs()
     {
-        foreach (var btn in tabs.GetChildren().OfType<WovenLabel>())
-            btn.Ground = btn.GetMeta("tab").AsString() == tab ? Kit.Plum : Kit.Undyed;
+        foreach (var btn in tabs.GetChildren().OfType<Pill>())
+            btn.Ground = btn.GetMeta("tab").AsString() == tab ? Kit.Green : Kit.Clear;
     }
 
     void PaintMarks() { foreach (var (btn, on) in marks) btn.On = on(); }
@@ -150,14 +150,14 @@ public sealed partial class MenuLayer
             ("Off", () => Set((g) => g.EdgePan = false), () => !Prefs.Now.EdgePan),
             ("Moves the camera", () => Set((g) => g.EdgePan = true), () => Prefs.Now.EdgePan));
         Slide("Camera speed", Prefs.Now.PanSpeed * 100, 50, 200, 10, (v) => $"{v:0}%", (v) => Set((g) => g.PanSpeed = v / 100));
-        body.AddChild(LinenSheet.Divider());
+        body.AddChild(GlassSheet.Divider());
 
         var head = Kit.Row(12);
         var about = Kit.Words("Press a key's button, then the key you want. One that is taken trades places.", 18, 540, Kit.Soft, wrap: true, most: 480);
         about.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         about.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         head.AddChild(about);
-        var reset = new WovenLabel("Put back the first keys", Kit.Undyed, 18, 640) { High = 44, Pad = 14 };
+        var reset = new Pill("Put back the first keys", Kit.Clear, 18, 640) { High = 44, Pad = 14 };
         reset.Pressed += () => { Prefs.Keys.Reset(); Prefs.Save(); PaintKeys(); Say("The keys are as they were at first."); };
         head.AddChild(reset);
         body.AddChild(head);
@@ -177,7 +177,7 @@ public sealed partial class MenuLayer
                 label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                 label.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
                 row.AddChild(label);
-                var btn = new WovenLabel("", Kit.Undyed, 18, 700) { Name = $"Key-{action.Id}", High = 44, Pad = 14 };
+                var btn = new Pill("", Kit.Clear, 18, 700) { Name = $"Key-{action.Id}", High = 44, Pad = 14 };
                 btn.CustomMinimumSize = new Vector2(104, 44);
                 btn.Pressed += () => Listen(actionId);
                 keyButtons[action.Id] = btn;
@@ -250,7 +250,7 @@ public sealed partial class MenuLayer
         flow.AddThemeConstantOverride("v_separation", 8);
         foreach (var (text, press, on) in options)
         {
-            var btn = new WovenLabel(text, Kit.Undyed, 19, 640) { Name = text.Replace(" ", ""), High = 44, Pad = 14 };
+            var btn = new Pill(text, Kit.Clear, 19, 640) { Name = text.Replace(" ", ""), High = 44, Pad = 14 };
             btn.Pressed += () => { press(); PaintMarks(); };
             flow.AddChild(btn);
             marks.Add((btn, on));
@@ -280,7 +280,7 @@ public sealed partial class MenuLayer
 
     HBoxContainer Setting(string label)
     {
-        if (body.GetChildCount() > 0) body.AddChild(LinenSheet.Divider());
+        if (body.GetChildCount() > 0) body.AddChild(GlassSheet.Divider());
         var row = Kit.Row(18);
         var name = Kit.Words(label, 20, 700, Kit.Ink);
         name.CustomMinimumSize = new Vector2(170, 0);

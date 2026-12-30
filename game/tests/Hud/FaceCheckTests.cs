@@ -1,5 +1,5 @@
 using System;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Xunit;
 
 namespace Hearth.Core.Tests.Hud;

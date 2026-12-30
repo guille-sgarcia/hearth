@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 
 namespace Hearth.Hud;
@@ -12,16 +12,13 @@ public sealed partial class AsideColumn : VBoxContainer
 {
     readonly GameHud hud;
     readonly HashSet<string> put = new(), told = new();
-    readonly List<(Alert Alert, WovenLabel Label)> alerts = new();
-    readonly List<(HudHelp Help, WovenLabel Label, Yarn String)> needs = new();
+    readonly List<(Alert Alert, Pill Label)> alerts = new();
+    readonly List<(HudHelp Help, Pill Label)> needs = new();
     readonly List<Rect2> keeps = new();
     readonly TextureRect tangle = Picture("thread/tangle", 94, 68, Kit.Low);
     public Control World { get; } = new() { Name = "Trouble", MouseFilter = MouseFilterEnum.Ignore };
     string eventId = "";
-    WovenLabel? eventLine;
-    Yarn? cord;
-    float cordWidth;
-    readonly List<(Vector2 From, Vector2 To)> ends = new();
+    Pill? eventLine;
     readonly List<Label> values = new();
     readonly List<TextureRect> cameras = new();
     public bool Covers(Rect2 box) => World.Visible && needs.Any(n => n.Label.GetRect().Intersects(box));
@@ -67,9 +64,9 @@ public sealed partial class AsideColumn : VBoxContainer
     QuestionView? pending;
     bool showRent;
     Control? rent;
-    WovenLabel? switcher;
+    Pill? switcher;
     double? answered;
-    readonly LinenSheet question = new(22) { Name = "ResidentQuestion", Visible = false };
+    readonly GlassSheet question = new(22) { Name = "ResidentQuestion", Visible = false };
     Label? countdown;
     int minutes;
     string sender = "";
@@ -96,14 +93,14 @@ public sealed partial class AsideColumn : VBoxContainer
             sender = who?.First ?? q.Line.Split(':')[0];
             var cloth = Kit.Wool(who?.Wool);
             var rows = Kit.Column(9);
-            var name = new WovenLabel(sender, cloth, 22, 740) { Icon = "chats", Most = 180 }.Plain();
+            var name = new Pill(sender, cloth, 22, 740) { Icon = "chats", Most = 180 }.Plain();
             countdown = Kit.Words("", 18, 580, name.Words, figures: true);
             name.Add(countdown);
             rows.AddChild(name);
             var line = q.Line.StartsWith(sender + ":") ? q.Line[(sender.Length + 1)..].Trim() : q.Line;
             rows.AddChild(Kit.Words(line, 20, 620, Kit.Ink, most: 330, wrap: true));
             var choices = Kit.Row(10);
-            var yes = LifePanel.Button("Yes", "check-circle", () => Reply(q, true), Kit.Butter);
+            var yes = LifePanel.Button("Yes", "check-circle", () => Reply(q, true), Kit.Green);
             var no = LifePanel.Button("No", "x", () => Reply(q, false));
             yes.Name = "Accept";
             no.Name = "Decline";
@@ -178,21 +175,20 @@ public sealed partial class AsideColumn : VBoxContainer
         var retain = eventLine != null && item != null && eventId == item.Id;
         foreach (Node child in World.GetChildren())
         {
-            if (child == tangle || retain && (child == eventLine || child == cord)) continue;
+            if (child == tangle || retain && child == eventLine) continue;
             World.RemoveChild(child);
             child.QueueFree();
         }
         alerts.Clear();
         needs.Clear();
-        if (!retain) { eventLine = null; cord = null; }
-        ends.Clear();
+        if (!retain) eventLine = null;
         arrows.Clear();
         cameras.Clear();
         values.Clear();
         foreach (var a in live)
         {
             if (a.Id == "rent") { Letter(a, s); continue; }
-            var b = new WovenLabel(a.Text, Kit.Wool(s.People.GetValueOrDefault(a.AgentId)?.Wool))
+            var b = new Pill(a.Text, Kit.Wool(s.People.GetValueOrDefault(a.AgentId)?.Wool))
                 { High = 46, Icon = a.Urgent ? "warning" : "door-open", Most = 320, Tip = "Go there" };
             b.Pressed += () =>
             {
@@ -207,8 +203,7 @@ public sealed partial class AsideColumn : VBoxContainer
         }
         foreach (var h in s.Help)
         {
-            var yarn = new Yarn(Kit.Low, 6);
-            var b = new WovenLabel(h.Verb, Kit.Low, 25, 760) { Name = "Need_" + h.Need.Id, High = 54, Warn = true, Pad = 25, Most = 225 };
+            var b = new Pill(h.Verb, Kit.Low, 25, 760) { Name = "Need_" + h.Need.Id, High = 54, Warn = true, Pad = 25, Most = 225 };
             b.Add(Kit.Icon("warning", 22, Kit.Ink));
             values.Add(Kit.Words($"{h.Need.Label} {h.Need.Value:0}", 19, 680, Kit.Ink));
             b.Add(values[^1]);
@@ -217,7 +212,6 @@ public sealed partial class AsideColumn : VBoxContainer
             var direction = Kit.Icon("caret-right", 22, Kit.Ink);
             direction.Visible = false;
             arrows.Add(direction);
-            ends.Add((Vector2.Inf, Vector2.Inf));
             b.Add(direction);
             b.Pressed += () =>
             {
@@ -225,58 +219,27 @@ public sealed partial class AsideColumn : VBoxContainer
                 else if (direction.Visible) hud.Post(new HudCommand.Look(h.X, h.Z, h.Story));
                 else hud.Post(new HudCommand.Use(s.AgentId, h.ObjectId, h.Offer));
             };
-            World.AddChild(yarn);
-            World.MoveChild(yarn, 0);
             World.AddChild(b);
-            needs.Add((h, b, yarn));
+            needs.Add((h, b));
         }
         if (!retain && item != null)
         {
             eventId = item.Id;
-            var b = new WovenLabel("", Kit.Town) { High = 76, Icon = "music-notes" }.Plain();
+            var b = new Pill("", Kit.Clear) { High = 76, Icon = "music-notes" }.Plain();
             var eventText = Kit.Column(0);
-            eventText.AddChild(Kit.Words(item.Title, 24, 760, Kit.Cream, most: 405));
-            eventText.AddChild(Kit.Words(item.When, 18, 600, Kit.Cream, most: 405));
+            eventText.AddChild(Kit.Words(item.Title, 24, 760, Kit.Ink, most: 405));
+            eventText.AddChild(Kit.Words(item.When, 18, 600, Kit.Ink, most: 405));
             b.Add(eventText);
-            var go = LifePanel.Button("Go", "person-simple-walk", () => hud.Post(new HudCommand.Walk(s.AgentId, item.X, item.Z, 0)), Kit.Butter);
+            var go = LifePanel.Button("Go", "person-simple-walk", () => hud.Post(new HudCommand.Walk(s.AgentId, item.X, item.Z, 0)), Kit.Green);
             go.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             b.Add(go);
             go.MouseFilter = MouseFilterEnum.Stop;
             b.Add("x", "Dismiss", () => { passed = item.Id; Paint(s); });
-            Bunting(hud.FrameSize.X);
             World.AddChild(eventLine = b);
             b.Visible = false;
             Kit.Show(b, true, new Vector2(0, -70), .5f);
         }
         hud.LayoutFixed();
-    }
-
-    void Bunting(float width)
-    {
-        cord?.QueueFree();
-        cordWidth = width;
-        var start = new Vector2(width * .08f, -8);
-        var end = new Vector2(width - start.X, -8);
-        cord = new Yarn(Kit.UndyedYarn, 4)
-        {
-            Points = Yarn.Bezier(start, new Vector2(width * .32f, 134), new Vector2(width * .68f, 134), end),
-        };
-        World.AddChild(cord);
-        World.MoveChild(cord, 0);
-        Color[] colors = [Kit.Linen, Kit.Wool("fern"), Kit.Wool("berry"), Kit.Wool("mist"), Kit.Wool("citron")];
-        var count = (int)((end.X - start.X) / 56);
-        for (int i = 0; i < count; i++)
-        {
-            var (at, angle) = cord.Along((i + .5f) / count);
-            if (Mathf.Abs(at.X - width / 2) < 236) continue;
-            var flag = Picture("paper/pennant", 58, 60, colors[i % colors.Length]);
-            flag.PivotOffset = new Vector2(29, 0);
-            flag.Position = at - flag.PivotOffset;
-            flag.Rotation = angle;
-            cord.AddChild(flag);
-        }
-        cord.Visible = false;
-        Kit.Show(cord, true, new Vector2(0, -70), .5f);
     }
 
     static LinkButton Link(string text, System.Action action)
@@ -293,10 +256,10 @@ public sealed partial class AsideColumn : VBoxContainer
     {
         var letter = new Control { CustomMinimumSize = new Vector2(372, 226), PivotOffset = new Vector2(186, 113), RotationDegrees = -1.5f };
         letter.AddChild(Picture("paper/envelope", 372, 226, Colors.White));
-        var seal = Picture("paper/seal", 48, 48, Kit.Town);
+        var seal = Picture("paper/seal", 48, 48, Kit.Clear);
         seal.Position = new Vector2(162, 43);
         letter.AddChild(seal);
-        var coin = Kit.Icon("coins", 24, Kit.Cream);
+        var coin = Kit.Icon("coins", 24, Kit.Ink);
         coin.Position = new Vector2(174, 55);
         coin.Size = new Vector2(24, 24);
         letter.AddChild(coin);
@@ -359,7 +322,7 @@ public sealed partial class AsideColumn : VBoxContainer
         layout.Add(hud.goals.Root.Visible);
         layout.Add(GetRect());
         layout.Add(dark);
-        foreach (var (h, _, _) in needs)
+        foreach (var (h, _) in needs)
         {
             var point = hud.TopOf?.Invoke(h.ObjectId) ?? new Vector3((float)h.X, (float)h.Story * 2.8f + 1, (float)h.Z);
             layout.Add(hud.Project?.Invoke(point)?.Round());
@@ -381,8 +344,6 @@ public sealed partial class AsideColumn : VBoxContainer
         }
         if (eventLine is { } b)
         {
-            if (cordWidth != size.X) Bunting(size.X);
-            if (cord != null) cord.Visible = !Kit.Narrow(size) || pending == null;
             b.Size = b.GetCombinedMinimumSize();
             Put(b, new Vector2((size.X - b.Size.X) / 2, 66), screen);
         }
@@ -393,7 +354,7 @@ public sealed partial class AsideColumn : VBoxContainer
         }
         for (int i = 0; i < needs.Count; i++)
         {
-            var (h, label, yarn) = needs[i];
+            var (h, label) = needs[i];
             var missing = h.ObjectId == "";
             var top = hud.TopOf?.Invoke(h.ObjectId) ?? new Vector3((float)h.X, (float)h.Story * 2.8f + 1, (float)h.Z);
             var p = hud.Project?.Invoke(top) / hud.AppliedScale ?? new Vector2(size.X / 2, size.Y * 2);
@@ -415,18 +376,6 @@ public sealed partial class AsideColumn : VBoxContainer
             label.Size = label.GetCombinedMinimumSize();
             var at = missing ? new Vector2(34, size.Y - 278) : edge ? CardPlace.Edge(size, p, label.Size) : p - new Vector2(label.Size.X / 2, label.Size.Y + 24);
             Put(label, at, edge ? screen : screen.Grow(-24));
-            yarn.Visible = player.HasValue && !missing;
-            if (player is { } arm && yarn.Visible)
-            {
-                var right = label.GetRect().GetCenter().X > arm.X;
-                var from = arm + new Vector2(right ? 45 : -45, 105);
-                var to = label.Position + new Vector2(right ? 4 : label.Size.X - 4, 27);
-                if (ends[i].From.DistanceSquaredTo(from) >= 1 || ends[i].To.DistanceSquaredTo(to) >= 1)
-                {
-                    ends[i] = (from, to);
-                    yarn.Hang(from, to, -.1f);
-                }
-            }
         }
         foreach (var (alert, label) in alerts)
         {

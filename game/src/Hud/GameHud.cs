@@ -3,10 +3,10 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Hearth.Hud.Rest;
 using Hearth.Menu;
-using Caption = Hearth.Hud.Cloth.Caption;
+using Caption = Hearth.Hud.Glass.Caption;
 using Control = Godot.Control;
 using SimTime = Hearth.Core.Sim.Time;
 using static Hearth.Hud.HudParts;
@@ -19,7 +19,7 @@ namespace Hearth.Hud;
 /// What opens from those is shown one at a time (<see cref="ClosePopups"/>).
 ///
 /// <para>Add it anywhere in the tree and <see cref="Attach"/> a session. It draws on its own canvas layer, a unit of it
-/// being a pixel at 1080 high (<see cref="Cloth.Kit.ScaleFor"/>). The panels still to be replaced stand in <c>old</c>, in the
+/// being a pixel at 1080 high (<see cref="Glass.Kit.ScaleFor"/>). The panels still to be replaced stand in <c>old</c>, in the
 /// units they were made for (<see cref="OldScale"/>).</para>
 /// </summary>
 public partial class GameHud : CanvasLayer
@@ -83,7 +83,7 @@ public partial class GameHud : CanvasLayer
     TownBlock town = null!;
     Housemates mates = null!;
     PersonLabel person = null!;
-    LeaveNow leave = null!;
+    internal NeedsPanel needs = null!;
     readonly HeldSign held = new();
     readonly Warm warm = new();
     /// <summary>The floor and the walls, beside the menu while a house is in view.</summary>
@@ -165,13 +165,9 @@ public partial class GameHud : CanvasLayer
         frame.AddChild(aside.World);
         frame.MoveChild(aside.World, 1);
         guide = new GuideLine(this);
-        who = new WhoBlock(ToggleFeelings, () => purse.Toggle(!purse.Open),
-            (need) => { if (state == null) return; Post(new HudCommand.SeeTo(state.AgentId, need)); leave.Ask(state, need); }, GoTo);
-        leave = new LeaveNow(this, who);
-        // (Behind the labels: a thread that ran over them would strike out their words.)
-        frame.AddChild(leave.Thread);
+        mates = new Housemates(this);
+        who = new WhoBlock(mates, ToggleFeelings, () => purse.Toggle(!purse.Open), GoTo, (cause) => life.Explain(cause));
         frame.AddChild(who);
-        frame.AddChild(mates = new Housemates(this));
         town = new TownBlock(this);
         frame.AddChild(town);
         frame.AddChild(House = new HouseView(town));
@@ -215,7 +211,8 @@ public partial class GameHud : CanvasLayer
         frame.AddChild(work.Ask);
         frame.AddChild(work.Root);
         frame.AddChild(guide);
-        frame.AddChild(leave);
+        needs = new NeedsPanel(this);
+        frame.AddChild(needs.Root);
         frame.AddChild(town.ViewList);
         frame.AddChild(town.MoreList);
         Week = new WeekSheet(this);
@@ -237,12 +234,12 @@ public partial class GameHud : CanvasLayer
         popups.Register(town.MoreList, (open) => town.Toggle(town.MoreList, open));
         popups.Register(guide.Sheet, guide.Toggle);
         popups.Register(Week, Week.Toggle);
-        popups.Register(leave, leave.Toggle);
-        foreach (var part in new Control[] { who, mates, guide.Line, leave }) Kit.Block(part, "left");
+        popups.Register(needs.Root, needs.Toggle);
+        foreach (var part in new Control[] { who, guide.Line }) Kit.Block(part, "left");
         foreach (var part in new Control[] { town, House, aside }) Kit.Block(part, "right");
         duty.Root.AddToGroup(Kit.KeepOff);
         town.Tips();
-        standing = [who, mates, town, guide, aside, duty.Root, card.Queue, family.Ask, work.Ask, pages.Recap];
+        standing = [who, town, guide, aside, duty.Root, card.Queue, family.Ask, work.Ask, pages.Recap];
 
         GetViewport().SizeChanged += Relayout;
         Prefs.Changed += Preferred;
@@ -300,6 +297,7 @@ public partial class GameHud : CanvasLayer
         Scale = new Vector2(AppliedScale, AppliedScale);
         frame.Position = Vector2.Zero;
         frame.Size = held.Size = size / AppliedScale;
+        Pane.Follow();
         warm.Again(AppliedScale);
         foreach (var layer in new[] { old, panels })
         {
@@ -337,7 +335,7 @@ public partial class GameHud : CanvasLayer
             foreach (var child in parent.GetChildren().OfType<Control>())
                 foreach (var stop in Stops(child)) yield return stop;
         }
-        Nav.Order([.. popups.Open().SelectMany(Stops), .. Stops(aside), .. Stops(card.Queue), .. mates.Stops, guide.Line, .. who.Stops, .. House.Stops, .. town.Stops, .. Stops(aside.World)]);
+        Nav.Order([.. popups.Open().SelectMany(Stops), .. Stops(aside), .. Stops(card.Queue), guide.Line, .. who.Stops, .. House.Stops, .. town.Stops, .. Stops(aside.World)]);
     }
 
     /// <summary>Places what stands in the corners and what opens over it.</summary>
@@ -348,8 +346,7 @@ public partial class GameHud : CanvasLayer
         town.Position = new Vector2(size.X - 34 - town.Size.X, size.Y - 26 - town.Size.Y);
         House.Position = new Vector2(town.Position.X - 14 - House.Size.X, size.Y - 26 - House.Size.Y);
         // The housemates over the portrait, and the guide line in the same band beside them.
-        mates.Position = new Vector2(36, who.Position.Y - 9 - 51);
-        guide.Position = new Vector2(36 + (mates.Size.X > 0 ? mates.Size.X + 16 : 0), who.Position.Y - 9 - 46);
+        guide.Position = new Vector2(36, who.Position.Y - 9 - 46);
         foreach (var (list, button) in new[] { (town.ViewList, town.View), (town.MoreList, town.More) })
         {
             list.Size = list.GetCombinedMinimumSize();
@@ -370,12 +367,11 @@ public partial class GameHud : CanvasLayer
         toasts.Size = new Vector2(wide, 0);
         toasts.Position = new Vector2((size.X - wide) / 2, 24);
 
-        leave.Place(mates.Size.X > 0 ? mates.Position.Y : guide.Visible ? guide.Position.Y : who.Position.Y);
-
+        needs.Root.Fit(new Vector2(size.X - 22, town.Position.Y - 16), town.Position.Y - 40);
         // The old panels, in their own units, over the corner blocks.
         var by = AppliedScale / OldScale;
         var room = panels.Size;
-        LeftShelf = (size.Y - (mates.Size.X > 0 ? mates.Position.Y : guide.Visible ? guide.Position.Y : who.Position.Y)) * by;
+        LeftShelf = (size.Y - (guide.Visible ? guide.Position.Y : who.Position.Y)) * by;
         RightShelf = (size.Y - town.Position.Y) * by;
         duty.Layout(size, LeftShelf / by);
         life.Layout(size, 148);
@@ -421,7 +417,6 @@ public partial class GameHud : CanvasLayer
         dutyPlace.Visible = !open.Any((r) => r.Intersects(duty.Root.GetGlobalRect()));
         QueueAside();
         aside.Visible = !open.Any((r) => r.Intersects(aside.GetGlobalRect()));
-        mates.Visible = !open.Any((r) => r.Intersects(mates.GetGlobalRect()));
         guide.Line.Visible = !open.Any((r) => r.Intersects(guide.Line.GetGlobalRect()));
         guide.Size = guide.Line.Visible ? guide.Line.Size : Vector2.Zero;
         who.Feeling = life.Root.Visible;
@@ -439,7 +434,7 @@ public partial class GameHud : CanvasLayer
     internal IEnumerable<Rect2> Standing()
     {
         var by = AppliedScale / OldScale;
-        foreach (var part in new Control[] { who, mates, town, House, guide.Line, aside })
+        foreach (var part in new Control[] { who, town, House, guide.Line, aside })
             if (part.IsVisibleInTree() && part.Size.X > 1) yield return new Rect2(part.GetGlobalRect().Position * by, part.GetGlobalRect().Size * by);
         if (duty.Sign.IsVisibleInTree()) yield return new Rect2(duty.Sign.Position * by, duty.Sign.Size * by);
         if (duty.Root.IsVisibleInTree()) yield return new Rect2(duty.Root.Position * by, duty.Root.Size * by);
@@ -520,8 +515,8 @@ public partial class GameHud : CanvasLayer
         var panel = new Caption(22, 11) { SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
         panel.SetMeta("text", text);
         panel.SetMeta("born", (double)Godot.Time.GetTicksMsec());
-        var label = Kit.Words(text, 20, 620, Kit.Cream);
-        if (Kit.WidthOf(label) > 620) label = Kit.Words(text, 20, 620, Kit.Cream, wrap: true, most: 620);
+        var label = Kit.Words(text, 20, 620, Kit.Ink);
+        if (Kit.WidthOf(label) > 620) label = Kit.Words(text, 20, 620, Kit.Ink, wrap: true, most: 620);
         label.HorizontalAlignment = HorizontalAlignment.Center;
         panel.AddChild(label);
         panel.Visible = false;
@@ -609,8 +604,7 @@ public partial class GameHud : CanvasLayer
     {
         if (s.TimeScale > 0) paceMemory = s.TimeScale;
         who.Paint(s);
-        leave.Paint(s);
-        mates.Paint(s);
+        needs.Paint(s);
         guide.Paint(s);
         town.Paint(s);
         Week.Paint(s);

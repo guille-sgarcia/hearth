@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Hearth.Menu;
 using Control = Godot.Control;
 using SimTime = Hearth.Core.Sim.Time;
@@ -16,13 +16,13 @@ namespace Hearth.Hud.Rest;
 public sealed partial class TownBlock : Control
 {
     readonly GameHud hud;
-    readonly ButtonTape menu = new() { Name = "Menus" };
-    readonly WovenLabel clock = new("00:00", Kit.Town, 28, 760, figures: true) { Name = "Clock", High = 46, Icon = "sun", Pad = 20 };
-    readonly ClothButton[] paces = new ClothButton[4];
-    public readonly ClothButton Journal, People, Build, View, More;
+    readonly Tray menu = new() { Name = "Menus" };
+    readonly Pill clock = new("00:00", Kit.Clear, 28, 760, figures: true) { Name = "Clock", High = 46, Icon = "sun", Pad = 20 };
+    readonly RoundButton[] paces = new RoundButton[4];
+    public readonly RoundButton Journal, People, Build, View, More;
     public readonly LabelColumn ViewList = new("ViewMenu"), MoreList = new("MoreMenu");
-    readonly WovenLabel follow, floor, walls, money, places;
-    public readonly WovenLabel Work, Family, Homes, Picture;
+    readonly Pill follow, floor, walls, money, places;
+    public readonly Pill Work, Family, Homes, Picture;
     int story;
     string wallMode = "cut";
 
@@ -39,7 +39,7 @@ public sealed partial class TownBlock : Control
         for (var i = 0; i < 4; i++)
         {
             var index = i;
-            AddChild(paces[i] = new ClothButton(PaceIcons[i], 46, "") { ActionMode = BaseButton.ActionModeEnum.Press });
+            AddChild(paces[i] = new RoundButton(PaceIcons[i], 46, "") { ActionMode = BaseButton.ActionModeEnum.Press });
             paces[i].Pressed += () => hud.SetPace(SimTime.PACE_SCALE[index]);
         }
         Journal = menu.Add("book-open-text", "Journal", "", () => hud.pages.Toggle(!Kit.Shown(hud.pages.Root)));
@@ -48,26 +48,26 @@ public sealed partial class TownBlock : Control
         View = menu.Add("video-camera", "View", "What the camera shows: whom, which floor, the walls", () => Toggle(ViewList, !Kit.Shown(ViewList)));
         More = menu.Add("dots-three-outline", "More", "Work, family, homes, money, looks, picture and the menu", () => Toggle(MoreList, !Kit.Shown(MoreList)));
 
-        follow = ViewList.Add("video-camera", "Follow", Kit.Town, () => { hud.SetFollow(!follow!.On); hud.Post(new HudCommand.Follow(follow.On)); }, stays: true);
+        follow = ViewList.Add("video-camera", "Follow", Kit.Clear, () => { hud.SetFollow(!follow!.On); hud.Post(new HudCommand.Follow(follow.On)); }, stays: true);
         follow.On = true;
-        floor = ViewList.Add("upstairs", "Upper floor", Kit.Town, TurnFloor, stays: true);
+        floor = ViewList.Add("upstairs", "Upper floor", Kit.Clear, TurnFloor, stays: true);
         floor.Tip = "Look at the other floor";
-        walls = ViewList.Add("wall", "Walls cut away", Kit.Town, TurnWalls, stays: true);
+        walls = ViewList.Add("wall", "Walls cut away", Kit.Clear, TurnWalls, stays: true);
         walls.Tip = "Cut away, hidden or shown";
 
-        Work = MoreList.Add("briefcase", "Work", Kit.Undyed, () => hud.work.Toggle(true));
-        Family = MoreList.Add("tree-structure", "Family", Kit.Undyed, () => hud.family.Toggle(true));
-        Homes = MoreList.Add("house-line", "Homes", Kit.Undyed, () => hud.homes.Toggle(true));
-        places = MoreList.Add("storefront", "Workplaces", Kit.Undyed, () => hud.duty.Toggle());
+        Work = MoreList.Add("briefcase", "Work", Kit.Clear, () => hud.work.Toggle(true));
+        Family = MoreList.Add("tree-structure", "Family", Kit.Clear, () => hud.family.Toggle(true));
+        Homes = MoreList.Add("house-line", "Homes", Kit.Clear, () => hud.homes.Toggle(true));
+        places = MoreList.Add("storefront", "Workplaces", Kit.Clear, () => hud.duty.Toggle());
         places.Tip = "What each workplace needs today, and how you attend";
         Homes.Tip = "Play another household, move house or buy a plot";
-        money = MoreList.Add("coins", "Track money", Kit.Undyed, () => hud.Post(new HudCommand.Money(hud.State?.MoneyMode == "tracked" ? "simple" : "tracked")));
+        money = MoreList.Add("coins", "Track money", Kit.Clear, () => hud.Post(new HudCommand.Money(hud.State?.MoneyMode == "tracked" ? "simple" : "tracked")));
         money.Tip = "Simple: one purse. Tracked: paid at the workplace";
-        MoreList.Add("t-shirt", "Dress", Kit.Undyed, () => hud.wardrobe.Toggle(true)).Tip = "Change outfits or make over any household member";
-        MoreList.Add("palette", "Make over", Kit.Undyed, () => hud.Post(new HudCommand.MakeOver(null))).Tip = "Change how they look";
-        Picture = MoreList.Add("sun", "Picture", Kit.Undyed, () => hud.picture.Toggle(true));
+        MoreList.Add("t-shirt", "Dress", Kit.Clear, () => hud.wardrobe.Toggle(true)).Tip = "Change outfits or make over any household member";
+        MoreList.Add("palette", "Make over", Kit.Clear, () => hud.Post(new HudCommand.MakeOver(null))).Tip = "Change how they look";
+        Picture = MoreList.Add("sun", "Picture", Kit.Clear, () => hud.picture.Toggle(true));
         Picture.Tip = "Picture and sound settings";
-        MoreList.Add("gear-six", "Menu", Kit.Undyed, () => hud.Post(new HudCommand.Menu())).Tip = "Hold the day: save, load, settings, quit (Esc)";
+        MoreList.Add("gear-six", "Menu", Kit.Clear, () => hud.Post(new HudCommand.Menu())).Tip = "Hold the day: save, load, settings, quit (Esc)";
         foreach (var list in new[] { ViewList, MoreList }) list.Chosen += () => Toggle(list, false);
 
         clock.MinimumSizeChanged += Lay;
@@ -210,9 +210,9 @@ public sealed partial class LabelColumn : VBoxContainer
     public LabelColumn() : this("Column") { }
 
     /// <param name="stays">It is pressed again and again (Walls), and the column stays open.</param>
-    public WovenLabel Add(string icon, string text, Color cloth, Action pressed, bool stays = false)
+    public Pill Add(string icon, string text, Color cloth, Action pressed, bool stays = false)
     {
-        var row = new WovenLabel(text, cloth) { Icon = icon, High = 46, Name = text.Split(' ')[0] };
+        var row = new Pill(text, cloth) { Icon = icon, High = 46, Name = text.Split(' ')[0] };
         row.Pressed += () => { if (!stays) Chosen?.Invoke(); pressed(); };
         AddChild(row);
         return row;

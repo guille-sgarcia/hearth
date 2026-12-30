@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearth.Core.Building;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using BuildRay = Hearth.Core.Building.Ray;
 
 namespace Hearth.Build;
@@ -38,7 +38,7 @@ public partial class BuildMode
 
     static StandardMaterial3D OkRunMaterial() => _okRunMaterial ??= new()
     {
-        AlbedoColor = new Color(Kit.Butter, 0.55f),
+        AlbedoColor = new Color(Kit.Green, 0.55f),
         Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
         ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
         CullMode = BaseMaterial3D.CullModeEnum.Back,
@@ -58,7 +58,7 @@ public partial class BuildMode
     static StandardMaterial3D MakeStitchMaterial() => new()
     {
         AlbedoTexture = Kit.Picture("thread/stitch"),
-        AlbedoColor = Kit.BarPaper,
+        AlbedoColor = Kit.Paper,
         Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
         ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
         CullMode = BaseMaterial3D.CullModeEnum.Disabled,
@@ -213,7 +213,7 @@ public partial class BuildMode
         const float pad = 0.14f, border = 0.045f;
         float w = (float)width + pad * 2;
         float d = (float)depth + pad * 2;
-        var tint = ok ? Kit.BarPaper : Kit.Low;
+        var tint = ok ? Kit.Paper : Kit.Low;
 
         void SetStrip(int idx, float px, float pz, float sx, float sz, bool alongX)
         {

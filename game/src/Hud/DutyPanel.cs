@@ -2,15 +2,15 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
-using static Hearth.Hud.Cloth.Kit;
+using static Hearth.Hud.Glass.Kit;
 using static Hearth.Hud.LifePanel;
 
 namespace Hearth.Hud;
 
 /// <summary>
-/// The workplace board (hud.ts paintDuty), built from The Thread's kit (<see cref="LinenSheet"/>):
+/// The workplace board (hud.ts paintDuty), built from The Thread's kit (<see cref="GlassSheet"/>):
 /// what the place needs, who is there, how you attend (Follow, Step in, Alone, Watch), shift choices,
 /// and Skip. Shows while at a workplace or opened from More -> Workplaces.
 /// </summary>
@@ -25,11 +25,11 @@ public sealed class DutyPanel
     };
 
     readonly GameHud hud;
-    public LinenSheet Root { get; }
+    public GlassSheet Root { get; }
     readonly Label title, demand, who, status;
-    public WovenLabel Sign { get; } = new("", Kit.Town) { Icon = "briefcase", Visible = false, High = 46 };
+    public Pill Sign { get; } = new("", Kit.Clear) { Icon = "briefcase", Visible = false, High = 46 };
     readonly HFlowContainer modes, choices;
-    readonly WovenLabel skip;
+    readonly Pill skip;
     readonly MiniButton fold;
     readonly VBoxContainer body;
 
@@ -51,9 +51,9 @@ public sealed class DutyPanel
             opened = true;
             if (last != null) Paint(last);
             hud.LayoutFixed();
-            Cloth.Nav.Into(Root);
+            Glass.Nav.Into(Root);
         };
-        Root = new LinenSheet { Name = "Duty" };
+        Root = new GlassSheet { Name = "Duty" };
         Root.Visible = false;
         var column = Column(8);
         Root.AddChild(column);
@@ -195,7 +195,7 @@ public sealed class DutyPanel
             _ => "you are on the shift",
         };
         status.Text = string.Join(" · ", view.Open ? "Open" : "Closed", stance, view.RoutineDone ? $"{view.Routine} is done" : view.Routine);
-        foreach (var button in modes.GetChildren().OfType<WovenLabel>())
+        foreach (var button in modes.GetChildren().OfType<Pill>())
         {
             button.On = button.GetMeta("mode").AsString() == view.Attendance;
         }

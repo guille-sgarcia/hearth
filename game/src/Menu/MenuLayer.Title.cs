@@ -4,7 +4,7 @@ using System.Linq;
 using Godot;
 using Hearth.Core.Menu;
 using Hearth.Hud;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 using SimTime = Hearth.Core.Sim.Time;
 
@@ -17,7 +17,7 @@ public sealed partial class MenuLayer
     {
         var banner = Kit.Column(4);
         var crest = Kit.Row(10);
-        crest.AddChild(Kit.Icon("house-line", 30, Kit.Plum));
+        crest.AddChild(Kit.Icon("house-line", 30, Kit.Clear));
         crest.AddChild(Kit.Words("Hearth", 42, 780, Kit.Ink));
         banner.AddChild(crest);
         banner.AddChild(Kit.Words("A life on Cinder Lane", 19, 560, Kit.Soft));
@@ -29,7 +29,7 @@ public sealed partial class MenuLayer
     {
         choices.AddChild(Kit.Words("Paused", 34, 760, Kit.Ink));
         if (subtitle.Length > 0) choices.AddChild(Kit.Words(subtitle, 18, 560, Kit.Soft, wrap: true, most: 310));
-        choices.AddChild(LinenSheet.Divider());
+        choices.AddChild(GlassSheet.Divider());
     }
 
     static string When(SaveCard card) => $"{card.Date}, {SimTime.FormatClock(card.Minute)}";
@@ -46,7 +46,7 @@ public sealed partial class MenuLayer
         choices.AddChild(Choice("New game", "house-line", newest == null ? "Choose a household, or make one your own" : "", () => Toggle("new"), "new", first: newest == null));
         if (saves.Count > 0) choices.AddChild(Choice("Load game", "folder-open", "", () => Toggle("load"), "load"));
         choices.AddChild(Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings"));
-        choices.AddChild(LinenSheet.Divider());
+        choices.AddChild(GlassSheet.Divider());
         choices.AddChild(Choice("Quit", "sign-out", "", () => Do("", () => host.Leave(true, false))));
         // Preload households while the title is visible so New Game never opens on an empty sheet.
         if (homes == null) LookUp();
@@ -61,7 +61,7 @@ public sealed partial class MenuLayer
         choices.AddChild(Choice("Save game", "floppy-disk", "", () => Toggle("save"), "save"));
         if (host.Slots.List().Count > 0) choices.AddChild(Choice("Load game", "folder-open", "", () => Toggle("load"), "load"));
         choices.AddChild(Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings"));
-        choices.AddChild(LinenSheet.Divider());
+        choices.AddChild(GlassSheet.Divider());
         choices.AddChild(Choice("Title screen", "door-open", "", () => Leave(false)));
         choices.AddChild(Choice("Quit", "sign-out", "", () => Leave(true)));
     }
@@ -129,7 +129,7 @@ public sealed partial class MenuLayer
         foreach (var home in homes!)
         {
             var card = new PanelContainer { Name = $"Home-{home.Id}", MouseFilter = Control.MouseFilterEnum.Ignore };
-            var box = new StyleBoxFlat { BgColor = new Color(Kit.BarPaper, 0.7f), BorderColor = new Color(Kit.Seam, 0.8f), ContentMarginLeft = 16, ContentMarginRight = 16, ContentMarginTop = 12, ContentMarginBottom = 14, AntiAliasingSize = 0.7f };
+            var box = new StyleBoxFlat { BgColor = new Color(Kit.Paper, 0.7f), BorderColor = new Color(Kit.Line, 0.8f), ContentMarginLeft = 16, ContentMarginRight = 16, ContentMarginTop = 12, ContentMarginBottom = 14, AntiAliasingSize = 0.7f };
             box.SetBorderWidthAll(2);
             box.SetCornerRadiusAll(5);
             card.AddThemeStyleboxOverride("panel", box);
@@ -153,14 +153,14 @@ public sealed partial class MenuLayer
             body.AddChild(card);
         }
 
-        sheetFoot.AddChild(LinenSheet.Divider());
+        sheetFoot.AddChild(GlassSheet.Divider());
         var foot = Kit.Row(10);
         var chosen = Kit.Words($"{person.Name}, {picked.Name}", 20, 680, Kit.Ink, most: 340);
         chosen.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         chosen.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         foot.AddChild(chosen);
 
-        var makeOver = new WovenLabel("Make them my own", Kit.Undyed, 19, 640)
+        var makeOver = new Pill("Make them my own", Kit.Clear, 19, 640)
         {
             Icon = "palette",
             High = 46,
@@ -169,7 +169,7 @@ public sealed partial class MenuLayer
         makeOver.Pressed += () => Start(true);
         foot.AddChild(makeOver);
 
-        var play = new WovenLabel("Begin", Kit.Butter, 20, 740)
+        var play = new Pill("Begin", Kit.Green, 20, 740)
         {
             Name = "Begin",
             Icon = "play",
@@ -182,11 +182,11 @@ public sealed partial class MenuLayer
         Relayout();
     }
 
-    ClothCard PersonCard(StartHome home, StartPerson person, bool chosen)
+    GlassCard PersonCard(StartHome home, StartPerson person, bool chosen)
     {
         var face = Kit.Row(10);
         // Use the game's rendered portrait hoops, with the person's own wool letter until rendered.
-        var hoop = new Hoop(52).Of(person.Id, person.Name, person.Wool).Plain();
+        var hoop = new HeadRound(52).Of(person.Id, person.Name, person.Wool).Plain();
         face.AddChild(hoop);
         var words = Kit.Column(2);
         words.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
@@ -194,7 +194,7 @@ public sealed partial class MenuLayer
         words.AddChild(Kit.Words(person.Line, 18, 540, Kit.Soft));
         face.AddChild(words);
         if (chosen) face.AddChild(Kit.Icon("check-circle", 20, Kit.Plus));
-        var btn = new ClothCard(face, () => Pick(home, person), $"Play {person.Name} first")
+        var btn = new GlassCard(face, () => Pick(home, person), $"Play {person.Name} first")
         {
             Name = $"Person-{person.Id}",
             On = chosen,
@@ -234,11 +234,11 @@ public sealed partial class MenuLayer
         {
             var y = Size.Y / 2f;
             for (var x = 0f; x < Size.X - 6f; x += 10f)
-                DrawLine(new Vector2(x, y), new Vector2(Mathf.Min(x + 6f, Size.X), y), Kit.Seam, 2f);
+                DrawLine(new Vector2(x, y), new Vector2(Mathf.Min(x + 6f, Size.X), y), Kit.Line, 2f);
             // Warm embroidered wool accent dots (berry, butter, lake — never why-red).
             var mid = Size.X * 0.5f;
             DrawCircle(new Vector2(mid - 16, y), 4.5f, Kit.Wool("lake"));
-            DrawCircle(new Vector2(mid, y), 5.5f, Kit.Butter);
+            DrawCircle(new Vector2(mid, y), 5.5f, Kit.Green);
             DrawCircle(new Vector2(mid + 16, y), 4.5f, Kit.Wool("berry"));
         }
     }

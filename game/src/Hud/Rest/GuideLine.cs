@@ -1,6 +1,6 @@
 using System.Linq;
 using Godot;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 
 namespace Hearth.Hud.Rest;
@@ -12,10 +12,10 @@ namespace Hearth.Hud.Rest;
 public sealed partial class GuideLine : Control
 {
     readonly GameHud hud;
-    readonly WovenLabel line = new("", Kit.Undyed, 20, 730) { Name = "GuideLine", High = 46, Pad = 20 };
+    readonly Pill line = new("", Kit.Clear, 20, 730) { Name = "GuideLine", High = 46, Pad = 20 };
     readonly Label count = Kit.Words("", 18, 700, Kit.Ink);
     readonly MiniButton fold;
-    readonly LinenSheet sheet = new(26) { Name = "GuideSteps", Visible = false };
+    readonly GlassSheet sheet = new(26) { Name = "GuideSteps", Visible = false };
     readonly VBoxContainer steps = Kit.Column(6);
     string stamp = "";
     bool crowded;
@@ -123,7 +123,7 @@ public sealed partial class GuideLine : Control
             row.AddChild(words);
             steps.AddChild(row);
         }
-        var skip = new WovenLabel("Skip the first day", Kit.Undyed) { Name = "Skip", Tip = "Put this away for good", SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
+        var skip = new Pill("Skip the first day", Kit.Clear) { Name = "Skip", Tip = "Put this away for good", SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
         skip.Pressed += () => { Toggle(false); hud.Post(new HudCommand.EndGuide()); };
         steps.AddChild(new Control { CustomMinimumSize = new Vector2(0, 4), MouseFilter = MouseFilterEnum.Ignore });
         steps.AddChild(skip);

@@ -1,13 +1,13 @@
 using System.Linq;
 using Godot;
 using Hearth.Core.Sim.Look;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 
 namespace Hearth.Hud;
 
 /// <summary>
-/// Make-over and dress sheet (<see cref="LinenSheet"/>): explicit person tabs at the top (so you never
+/// Make-over and dress sheet (<see cref="GlassSheet"/>): explicit person tabs at the top (so you never
 /// dress the wrong household member), a large rendered portrait hoop showing the chosen person and what
 /// they are wearing, one-click outfit buttons that dress them live on screen, and "Make over".
 /// </summary>
@@ -15,7 +15,7 @@ public sealed class WardrobeSheet
 {
     const float Width = 500;
     readonly GameHud hud;
-    public LinenSheet Root { get; }
+    public GlassSheet Root { get; }
     readonly HFlowContainer tabs;
     readonly ScrollContainer stageScroll;
     readonly VBoxContainer stage;
@@ -25,7 +25,7 @@ public sealed class WardrobeSheet
     public WardrobeSheet(GameHud hud)
     {
         this.hud = hud;
-        Root = new LinenSheet(26) { Name = "Wardrobe", Visible = false };
+        Root = new GlassSheet(26) { Name = "Wardrobe", Visible = false };
         var column = Kit.Column(10);
         Root.AddChild(column);
 
@@ -38,7 +38,7 @@ public sealed class WardrobeSheet
         close.Pressed += () => Toggle(false);
         head.AddChild(close);
         column.AddChild(head);
-        column.AddChild(LinenSheet.Divider());
+        column.AddChild(GlassSheet.Divider());
 
         tabs = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         tabs.AddThemeConstantOverride("h_separation", 8);
@@ -91,13 +91,13 @@ public sealed class WardrobeSheet
             {
                 var mid = member.Id;
                 var wool = s.People.TryGetValue(mid, out var mp) ? mp.Wool : "";
-                var tab = new WovenLabel(member.Name, mid == chosen.Id ? Kit.Plum : Kit.Undyed, 19, 660)
+                var tab = new Pill(member.Name, mid == chosen.Id ? Kit.Green : Kit.Clear, 19, 660)
                 {
                     High = 44,
                     Pad = 12,
                     Tip = $"Choose {member.Name}",
                 };
-                tab.Add(new Hoop(28).Of(mid, member.Name, wool).Plain(), first: true);
+                tab.Add(new HeadRound(28).Of(mid, member.Name, wool).Plain(), first: true);
                 tab.Pressed += () => { pickedId = mid; key = ""; Paint(s, force: true); };
                 tabs.AddChild(tab);
             }
@@ -111,7 +111,7 @@ public sealed class WardrobeSheet
         var hero = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         var box = new StyleBoxFlat
         {
-            BgColor = Kit.BarPaper, BorderColor = new Color(Kit.Seam, 0.85f),
+            BgColor = Kit.Paper, BorderColor = new Color(Kit.Line, 0.85f),
             ContentMarginLeft = 16, ContentMarginRight = 16, ContentMarginTop = 14, ContentMarginBottom = 14,
             AntiAliasingSize = 0.7f,
         };
@@ -120,7 +120,7 @@ public sealed class WardrobeSheet
         hero.AddThemeStyleboxOverride("panel", box);
 
         var heroRow = Kit.Row(16);
-        heroRow.AddChild(new Hoop(104).Of(id, chosen.Name, chosenWool).Plain());
+        heroRow.AddChild(new HeadRound(104).Of(id, chosen.Name, chosenWool).Plain());
         var info = Kit.Column(4);
         info.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         info.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
@@ -140,7 +140,7 @@ public sealed class WardrobeSheet
         {
             var o = occasion;
             var label = HudCapture.OccasionLabel(o);
-            var pill = new WovenLabel(label, Kit.Undyed, 19, 660)
+            var pill = new Pill(label, Kit.Clear, 19, 660)
             {
                 High = 44,
                 Pad = 16,
@@ -152,8 +152,8 @@ public sealed class WardrobeSheet
         }
         stage.AddChild(outfits);
 
-        stage.AddChild(LinenSheet.Divider());
-        var makeOver = new WovenLabel($"Make over {chosen.Name}", Kit.Butter, 20, 700)
+        stage.AddChild(GlassSheet.Divider());
+        var makeOver = new Pill($"Make over {chosen.Name}", Kit.Green, 20, 700)
         {
             Icon = "palette",
             High = 46,

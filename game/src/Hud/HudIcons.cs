@@ -10,7 +10,7 @@ public static class HudIcons
 {
     static readonly Dictionary<string, Texture2D?> held = new();
 
-    /// <summary>Loaded ahead of its first use (<see cref="Cloth.Warm"/>).</summary>
+    /// <summary>Loaded ahead of its first use (<see cref="Glass.Warm"/>).</summary>
     internal static void Hold(string name, Texture2D picture) => held.TryAdd(name, picture);
     internal static bool Holds(string name) => held.ContainsKey(name);
 
@@ -87,6 +87,27 @@ public static class HudIcons
         _ => "smiley",
     };
 
-    /// <summary>The picture for something a person can do, from its id and its words (<see cref="Cloth.ActionIcons"/>).</summary>
-    public static string Action(string id, string label) => Cloth.ActionIcons.For(id, label);
+    /// <summary>The picture for a cause of the mood, by what it says and where it comes from.</summary>
+    public static string Cause(HudCause cause)
+    {
+        var said = cause.Label.ToLowerInvariant();
+        bool Says(params string[] words) { foreach (var w in words) if (said.Contains(w)) return true; return false; }
+        if (Says("hungry", "starving", "meal", "fed", "ate", "supper", "dish", "stew")) return "fork-knife";
+        if (Says("tired", "exhausted", "rested", "slept", "sleep")) return "moon";
+        if (Says("grubby", "clean", "fresh", "wash")) return "drop";
+        if (Says("lonely", "company", "friend", "talk", "chat")) return "users";
+        if (Says("rain", "storm", "wet", "cold", "snow")) return "cloud-rain";
+        if (Says("home", "room", "house")) return "house-line";
+        if (Says("work", "job", "pay", "wage")) return "briefcase";
+        if (Says("kiss", "love", "date", "partner")) return "heart";
+        if (Says("bored", "fun", "game", "music")) return "game-controller";
+        return cause.Source switch
+        {
+            "place" => "house-line", "fear" => "ghost", "event" => "calendar-heart",
+            "memory" => "chat-teardrop-text", _ => cause.Value < 0 ? "smiley-sad" : "smiley",
+        };
+    }
+
+    /// <summary>The picture for something a person can do, from its id and its words (<see cref="Glass.ActionIcons"/>).</summary>
+    public static string Action(string id, string label) => Glass.ActionIcons.For(id, label);
 }

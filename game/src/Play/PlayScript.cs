@@ -169,7 +169,7 @@ public partial class PlayScript : Node
     /// </summary>
     async Task<string?> Portraits(string id, int rounds)
     {
-        if (Hearth.Hud.Cloth.Faces.Source is not FaceStudio studio) return "no pictures here";
+        if (Hearth.Hud.Glass.Faces.Source is not FaceStudio studio) return "no pictures here";
         var (yaw, far, refused) = (_camera.Yaw, _camera.TargetDistance, studio.Refused);
         var bad = new List<string>();
         for (var i = 0; i < rounds; i++)
@@ -243,7 +243,7 @@ public partial class PlayScript : Node
         string[] names = ["render CPU ms", "render GPU ms", "draw calls", "whole process ms"];
         for (var i = 0; i < 4; i++) GD.Print($"Cost: {names[i]}: {Each(0, i):0.000} with the HUD, {Each(1, i):0.000} without, {Each(0, i) - Each(1, i):0.000} its own");
         GD.Print($"Cost: in that time the HUD was painted {_hud.Painted - painted} times and laid out {_hud.Laid - laid} times");
-        if (Hearth.Hud.Cloth.Faces.Source is FaceStudio faces) GD.Print($"Cost: portraits made {faces.Made}, the slowest step {faces.Slowest:0.0} ms of one frame");
+        if (Hearth.Hud.Glass.Faces.Source is FaceStudio faces) GD.Print($"Cost: portraits made {faces.Made}, the slowest step {faces.Slowest:0.0} ms of one frame");
         GD.Print($"Cost: HUD script {script.Total / Math.Max(1, script.Frames):0.0000} ms a frame, the longest {script.Longest:0.00} ms, over {script.Frames} frames");
         return null;
     }
@@ -718,8 +718,8 @@ public partial class PlayScript : Node
             case "alert": return state.Alerts.Exists((a) => a.Id.StartsWith(arg, StringComparison.Ordinal)) ? null : $"alerts: {string.Join(", ", state.Alerts.Select((a) => a.Id))}";
             case "pop": return _hud.pops.Over(arg) is { } said ? Said($"over {arg}: {said}") : "nothing over them";
             case "card": return state.Card != null && _hud.card.Root.Visible && state.Card.Title.Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"the card is \"{state.Card?.Title ?? "shut"}\"";
-            case "picture": return Hearth.Hud.Cloth.Faces.Source?.Of(arg) != null ? null : "no picture of them yet";
-            case "portrait": return Hearth.Hud.Cloth.Faces.Source is not FaceStudio studio ? "no pictures here" : studio.FaultOf(arg);
+            case "picture": return Hearth.Hud.Glass.Faces.Source?.Of(arg) != null ? null : "no picture of them yet";
+            case "portrait": return Hearth.Hud.Glass.Faces.Source is not FaceStudio studio ? "no pictures here" : studio.FaultOf(arg);
             case "near":
             {
                 if (_session.Agent(arg) is not { } who) return "nobody of that name";

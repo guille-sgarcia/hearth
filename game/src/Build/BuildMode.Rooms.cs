@@ -4,8 +4,8 @@ using System.Linq;
 using Godot;
 using Hearth.Core.Building;
 using Hearth.Core.Sim;
-using Hearth.Hud.Cloth;
-using Caption = Hearth.Hud.Cloth.Caption;
+using Hearth.Hud.Glass;
+using Caption = Hearth.Hud.Glass.Caption;
 using Control = Godot.Control;
 
 namespace Hearth.Build;
@@ -92,8 +92,8 @@ public partial class BuildMode
     {
         var panel = new Caption(14, 8) { Theme = Kit.Theme(), MouseFilter = Control.MouseFilterEnum.Ignore };
         var column = Kit.Column(1);
-        column.AddChild(Kit.Words(head, 18, 700, Kit.Cream));
-        if (why.Length > 0) column.AddChild(Kit.Words(why, 18, 540, Kit.Kicker));
+        column.AddChild(Kit.Words(head, 18, 700, Kit.Ink));
+        if (why.Length > 0) column.AddChild(Kit.Words(why, 18, 540, Kit.Ink));
         panel.AddChild(column);
         return panel;
     }

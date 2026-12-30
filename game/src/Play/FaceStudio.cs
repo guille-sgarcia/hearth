@@ -4,7 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using Hearth.Anim;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Hearth.People;
 using CoreLook = Hearth.Core.Sim.Appearance;
 using Expression = Hearth.Anim.Expression;
@@ -166,7 +166,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         return $"{id}|{of.Stage}|{FaceOf(of.Emotion).Name}|{look}";
     }
 
-    public Texture2D? Of(string id)
+    public Texture2D? Of(string id, Cut cut = Cut.Head)
     {
         if (_who(id) is not { } sitter) return _last.GetValueOrDefault(id);
         var key = KeyOf(id, sitter);

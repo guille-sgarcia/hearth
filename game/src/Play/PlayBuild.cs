@@ -5,7 +5,7 @@ using Hearth.Build;
 using Hearth.Core.Sim;
 using Hearth.View;
 using Hearth.Hud;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using System.Linq;
 using Control = Godot.Control;
 
@@ -79,7 +79,7 @@ public partial class PlayBuild : Node
     }
 
     /// <summary>
-    /// "Homes on Cinder Lane" in The Thread's kit (<see cref="LinenSheet"/> over <see cref="Dimmer"/>):
+    /// "Homes on Cinder Lane" in The Thread's kit (<see cref="GlassSheet"/> over <see cref="Dimmer"/>):
     /// buy empty plots, open your plot to build, or move into any available house (buying or renting,
     /// keeping or selling purchased furniture).
     /// </summary>
@@ -90,7 +90,7 @@ public partial class PlayBuild : Node
         readonly System.Action closed;
         Control frame = null!;
         Dimmer dimmer = null!;
-        LinenSheet sheet = null!;
+        GlassSheet sheet = null!;
         CheckRow buy = null!, sell = null!;
         VBoxContainer rows = null!;
         ScrollContainer scroll = null!;
@@ -113,7 +113,7 @@ public partial class PlayBuild : Node
             frame.AddChild(dimmer);
             dimmer.Dim(0.53f);
 
-            sheet = new LinenSheet(28) { Name = "Homes" };
+            sheet = new GlassSheet(28) { Name = "Homes" };
             frame.AddChild(sheet);
             var col = Kit.Column(12);
             sheet.AddChild(col);
@@ -134,7 +134,7 @@ public partial class PlayBuild : Node
             options.AddChild(buy);
             options.AddChild(sell);
             col.AddChild(options);
-            col.AddChild(LinenSheet.Divider());
+            col.AddChild(GlassSheet.Divider());
 
             rows = Kit.Column(10);
             scroll = Fields.Scroll(rows, 360);
@@ -232,7 +232,7 @@ public partial class PlayBuild : Node
                 actCol.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
                 foreach (var (label, ground, press) in actions)
                 {
-                    var btn = new WovenLabel(label, ground, 18, 700, figures: true) { High = 42, Pad = 14 };
+                    var btn = new Pill(label, ground, 18, 700, figures: true) { High = 42, Pad = 14 };
                     btn.Pressed += press;
                     actCol.AddChild(btn);
                 }
@@ -240,13 +240,13 @@ public partial class PlayBuild : Node
                     actCol.AddChild(Kit.Words(reason, 18, 640, Kit.LowInk, wrap: true, most: 220));
                 row.AddChild(actCol);
                 rows.AddChild(row);
-                rows.AddChild(LinenSheet.Divider());
+                rows.AddChild(GlassSheet.Divider());
             }
 
             if (green)
             {
                 Listing("Cinder Green", new[] { ("Your earlier build", Kit.Soft) }, null,
-                    ("Edit", Kit.Butter, () => { Dismiss(); openLot("cinder-green"); }));
+                    ("Edit", Kit.Green, () => { Dismiss(); openLot("cinder-green"); }));
             }
 
             async void RefreshAfterSim()
@@ -260,7 +260,7 @@ public partial class PlayBuild : Node
             {
                 HudParts.Clear(rows);
                 var card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-                var box = new StyleBoxFlat { BgColor = new Color(Kit.BarPaper, 0.9f), BorderColor = Kit.Seam, ContentMarginLeft = 18, ContentMarginRight = 18, ContentMarginTop = 16, ContentMarginBottom = 16, AntiAliasingSize = 0.7f };
+                var box = new StyleBoxFlat { BgColor = new Color(Kit.Paper, 0.9f), BorderColor = Kit.Line, ContentMarginLeft = 18, ContentMarginRight = 18, ContentMarginTop = 16, ContentMarginBottom = 16, AntiAliasingSize = 0.7f };
                 box.SetBorderWidthAll(2);
                 box.SetCornerRadiusAll(5);
                 card.AddThemeStyleboxOverride("panel", box);
@@ -269,9 +269,9 @@ public partial class PlayBuild : Node
                 col.AddChild(Kit.Words($"Sell {name}?", 22, 740, Kit.Ink));
                 col.AddChild(Kit.Words($"You will receive +{sellFor:0} marks and give up this plot and anything built on it.", 18, 560, Kit.Soft, wrap: true, most: 540));
                 var btns = Kit.Row(10);
-                var yes = new WovenLabel($"Sell plot · +{sellFor:0}", Kit.Plum, 18, 680) { High = 44, Pad = 16 };
+                var yes = new Pill($"Sell plot · +{sellFor:0}", Kit.Clear, 18, 680) { High = 44, Pad = 16 };
                 yes.Pressed += () => { session.Post(new HudCommand.SellPlot(lot)); Callable.From(RefreshAfterSim).CallDeferred(); };
-                var no = new WovenLabel("Keep plot", Kit.Undyed, 18, 640) { High = 44, Pad = 16 };
+                var no = new Pill("Keep plot", Kit.Clear, 18, 640) { High = 44, Pad = 16 };
                 no.Pressed += () => Callable.From(RefreshAfterSim).CallDeferred();
                 btns.AddChild(yes);
                 btns.AddChild(no);
@@ -300,12 +300,12 @@ public partial class PlayBuild : Node
                 {
                     mergedLots.Add(p.Lot);
                     var moveDue = Math.Abs(readyOffer.Due) < 0.5 ? "Free" : readyOffer.Due > 0 ? $"Pay {readyOffer.Due:0}" : $"Receive {-readyOffer.Due:0}";
-                    actions.Add(($"Move in · {moveDue}", Kit.Butter, () => { Dismiss(); session.Post(new HudCommand.MoveHome(readyOffer.Lot, buying, selling)); }));
-                    actions.Add(("Build now", Kit.Undyed, () => { Dismiss(); openLot(p.Lot); }));
+                    actions.Add(($"Move in · {moveDue}", Kit.Green, () => { Dismiss(); session.Post(new HudCommand.MoveHome(readyOffer.Lot, buying, selling)); }));
+                    actions.Add(("Build now", Kit.Clear, () => { Dismiss(); openLot(p.Lot); }));
                 }
                 else if (p.Reason == null)
                 {
-                    actions.Add((p.Owned ? "Build now" : $"Buy plot · {p.Cost:0}", Kit.Butter, () =>
+                    actions.Add((p.Owned ? "Build now" : $"Buy plot · {p.Cost:0}", Kit.Green, () =>
                     {
                         if (p.Owned)
                         {
@@ -321,7 +321,7 @@ public partial class PlayBuild : Node
                 }
                 if (p.Owned)
                 {
-                    actions.Add(($"Sell plot · +{p.SellFor:0}", Kit.Undyed, () => ConfirmSell(p.Lot, p.Name, p.SellFor)));
+                    actions.Add(($"Sell plot · +{p.SellFor:0}", Kit.Clear, () => ConfirmSell(p.Lot, p.Name, p.SellFor)));
                 }
                 Listing(p.Name, lines, readyOffer == null ? p.Reason : null, actions.ToArray());
             }
@@ -341,7 +341,7 @@ public partial class PlayBuild : Node
 
                 var due = Math.Abs(o.Due) < 0.5 ? "Free" : o.Due > 0 ? $"Pay {o.Due:0}" : $"Receive {-o.Due:0}";
                 if (o.Reason == null)
-                    Listing(o.Name, lines, null, ($"Move in · {due}", Kit.Butter, () => { Dismiss(); session.Post(new HudCommand.MoveHome(o.Lot, buying, selling)); }));
+                    Listing(o.Name, lines, null, ($"Move in · {due}", Kit.Green, () => { Dismiss(); session.Post(new HudCommand.MoveHome(o.Lot, buying, selling)); }));
                 else
                     Listing(o.Name, lines, o.Reason);
             }

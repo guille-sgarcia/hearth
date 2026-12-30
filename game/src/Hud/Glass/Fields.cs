@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 
-namespace Hearth.Hud.Cloth;
+namespace Hearth.Hud.Glass;
 
 /// <summary>What is typed, ticked, chosen and scrolled.</summary>
 public static class Fields
@@ -19,21 +19,23 @@ public static class Fields
     /// <summary>The looks of the engine's own controls, in the kit's theme.</summary>
     internal static void Dress(Theme t)
     {
-        StyleBoxFlat Field(Color line)
+        StyleBoxFlat Field(Color ground, Color line, int wide)
         {
-            var box = Flat(Color.FromHtml("#fbf0d8"), 14, 8);
+            var box = Flat(ground, 18, 8);
             box.BorderColor = line;
-            box.BorderWidthBottom = 3;
+            box.SetBorderWidthAll(wide);
+            box.SetCornerRadiusAll(16);
+            box.CornerDetail = 10;
             return box;
         }
-        t.SetStylebox("normal", "LineEdit", Field(Color.FromHtml("#8a5a3a")));
-        t.SetStylebox("focus", "LineEdit", Field(Kit.Ink));
-        t.SetStylebox("read_only", "LineEdit", Field(Kit.Off));
+        t.SetStylebox("normal", "LineEdit", Field(Kit.Paper, new Color(Kit.Ink, 0.45f), 2));
+        t.SetStylebox("focus", "LineEdit", Field(Kit.White, Kit.Focus, 3));
+        t.SetStylebox("read_only", "LineEdit", Field(Kit.Off, Kit.Line, 2));
         t.SetColor("font_color", "LineEdit", Kit.Ink);
         t.SetColor("caret_color", "LineEdit", Kit.Ink);
         t.SetColor("font_placeholder_color", "LineEdit", Kit.Soft);
         t.SetColor("font_uneditable_color", "LineEdit", Kit.OffInk);
-        t.SetColor("selection_color", "LineEdit", Kit.Butter);
+        t.SetColor("selection_color", "LineEdit", Kit.Green);
         t.SetColor("font_selected_color", "LineEdit", Kit.Ink);
         t.SetConstant("caret_width", "LineEdit", 2);
         // The bar is 12 wide to the pointer, and 6 to the eye until it is there.
@@ -58,21 +60,19 @@ public static class Fields
         t.SetStylebox("panel", "ScrollContainer", new StyleBoxEmpty());
         t.SetStylebox("focus", "ScrollContainer", new StyleBoxEmpty());
 
-        // Sliders (Sound volumes, Camera speed): stitched bar matching NeedMark's paper and line.
-        var rail = Flat(Kit.BarPaper);
-        rail.BorderColor = Kit.BarLine;
-        rail.SetBorderWidthAll(2);
-        rail.SetCornerRadiusAll(4);
-        rail.ContentMarginTop = rail.ContentMarginBottom = 5;
-        var fill = Flat(Kit.BarLine);
-        fill.SetCornerRadiusAll(3);
-        var focusFill = Flat(Kit.Butter);
-        focusFill.SetCornerRadiusAll(3);
-        t.SetStylebox("slider", "HSlider", rail);
-        t.SetStylebox("grabber_area", "HSlider", fill);
-        t.SetStylebox("grabber_area_highlight", "HSlider", focusFill);
-        var knob = KnobTexture(Kit.ButtonCloth, Kit.Ink);
-        var knobOn = KnobTexture(Kit.Butter, Kit.Ink);
+        // Sliders (volumes, the camera's speed).
+        StyleBoxFlat Run(Color colour)
+        {
+            var box = Flat(colour);
+            box.SetCornerRadiusAll(6);
+            box.ContentMarginTop = box.ContentMarginBottom = 6;
+            return box;
+        }
+        t.SetStylebox("slider", "HSlider", Run(new Color(Kit.Ink, 0.22f)));
+        t.SetStylebox("grabber_area", "HSlider", Run(Color.FromHtml("#4db845")));
+        t.SetStylebox("grabber_area_highlight", "HSlider", Run(Color.FromHtml("#3aa23a")));
+        var knob = KnobTexture(Kit.White, Kit.IconInk);
+        var knobOn = KnobTexture(Kit.White, Kit.Focus);
         t.SetIcon("grabber", "HSlider", knob);
         t.SetIcon("grabber_highlight", "HSlider", knobOn);
         t.SetIcon("grabber_disabled", "HSlider", KnobTexture(Kit.Off, Kit.OffInk));
@@ -89,7 +89,7 @@ public static class Fields
             {
                 var d = new Vector2(x + 0.5f, y + 0.5f).DistanceTo(c);
                 if (d <= 15f) img.SetPixel(x, y, fill);
-                else if (d <= 19f) img.SetPixel(x, y, ring);
+                else if (d <= 18.5f) img.SetPixel(x, y, ring);
             }
         img.Resize(24, 24, Image.Interpolation.Lanczos);
         return ImageTexture.CreateFromImage(img);
@@ -145,11 +145,7 @@ public sealed partial class TextField : LineEdit
 
     public override void _Draw()
     {
-        // (The engine's own ring is the line under it; the keyboard gets the kit's as well.)
-        if (!Nav.On || !HasFocus()) return;
-        var at = new Rect2(Vector2.Zero, Size).Grow(8);
-        TextureFilter = TextureFilterEnum.Linear;
-        Kit.Draw(this, "cloth/focus", at, Kit.Butter);
+        if (Nav.On && HasFocus()) KitButton.Ring(this, new Rect2(Vector2.Zero, Size), 16);
     }
 }
 
@@ -168,39 +164,38 @@ public sealed partial class CheckRow : KitButton
 
     public CheckRow() : this("", false) { }
 
-    public override Vector2 _GetMinimumSize() => new(words.GetCombinedMinimumSize().X + 40, 46);
+    public override Vector2 _GetMinimumSize() => new(words.GetCombinedMinimumSize().X + 46, 46);
 
     protected override void Settle()
     {
         base.Settle();
-        words.Position = new Vector2(32, 0);
-        words.Size = new Vector2(Size.X - 36, Size.Y);
+        words.Position = new Vector2(38, 0);
+        words.Size = new Vector2(Size.X - 40, Size.Y);
     }
 
     protected override void Restyle() => words?.AddThemeColorOverride("font_color", Disabled ? Kit.OffInk : Kit.Ink);
-    protected override void Shadow(CanvasItem on) { }
 
-    static readonly StyleBoxFlat Empty = Box(Kit.BarPaper), Full = Box(Kit.Ink), Grey = Box(Kit.Off);
+    static readonly StyleBoxFlat Empty = Box(Kit.White, Kit.IconInk), Full = Box(Kit.Plus, Kit.Plus), Grey = Box(Kit.Off, Kit.OffInk);
 
-    static StyleBoxFlat Box(Color ground)
+    static StyleBoxFlat Box(Color ground, Color line)
     {
-        var box = new StyleBoxFlat { BgColor = ground, BorderColor = Kit.Ink, AntiAliasingSize = 0.7f };
+        var box = new StyleBoxFlat { BgColor = ground, BorderColor = line, AntiAliasingSize = 0.7f };
         box.SetBorderWidthAll(2);
-        box.SetCornerRadiusAll(3);
+        box.SetCornerRadiusAll(8);
         return box;
     }
 
-    protected override void Cloth(CanvasItem on)
+    protected override void Paint(CanvasItem on)
     {
-        var at = new Rect2(2, (Size.Y - 22) / 2, 22, 22);
+        var at = new Rect2(1, (Size.Y - 26) / 2, 26, 26);
         on.DrawStyleBox(Disabled ? Grey : On ? Full : Empty, at);
         if (!On) return;
         var p = at.Position;
-        on.DrawPolyline([p + new Vector2(5.5f, 11.5f), p + new Vector2(9.5f, 15.5f), p + new Vector2(16.5f, 7)], Disabled ? Kit.OffInk : Kit.Butter, 2.8f, true);
+        on.DrawPolyline([p + new Vector2(7, 13.5f), p + new Vector2(11.5f, 18), p + new Vector2(19.5f, 8.5f)], Disabled ? Kit.OffInk : Kit.White, 3f, true);
     }
 }
 
-/// <summary>One of a few, side by side and 44 high: "Full, Low, Off". The chosen one has an ink ground.</summary>
+/// <summary>One of a few, side by side and 44 high: "Full, Low, Off". The chosen one is green.</summary>
 public sealed partial class Segments : HBoxContainer
 {
     readonly List<Part> parts = new();
@@ -208,7 +203,7 @@ public sealed partial class Segments : HBoxContainer
     public Segments(IReadOnlyList<string> names, string chosen, Action<string>? picked = null)
     {
         MouseFilter = MouseFilterEnum.Ignore;
-        AddThemeConstantOverride("separation", 0);
+        AddThemeConstantOverride("separation", 4);
         foreach (var name in names)
         {
             var part = new Part(name) { Name = name };
@@ -243,23 +238,18 @@ public sealed partial class Segments : HBoxContainer
 
         public override Vector2 _GetMinimumSize() => new(words.GetCombinedMinimumSize().X + 32, 44);
         protected override void Settle() { base.Settle(); words.Size = Size; }
-        protected override void Restyle() => words?.AddThemeColorOverride("font_color", Disabled ? Kit.OffInk : On ? Kit.Cream : Kit.Ink);
-        protected override void Shadow(CanvasItem on) { }
-        protected override void Cloth(CanvasItem on)
-        {
-            if (On) on.DrawStyleBox(Chosen, new Rect2(Vector2.Zero, Size));
-        }
-
-        static readonly StyleBoxFlat Chosen = Fields.Rounded(Kit.Ink, 4);
+        protected override void Restyle() => words?.AddThemeColorOverride("font_color", Disabled ? Kit.OffInk : Kit.Ink);
+        static readonly Glaze Rest = Glaze.Card with { Radius = 22 }, Chosen = Glaze.Chosen with { Radius = 22 };
+        protected override Glaze? Look() => Disabled ? Glaze.Off : On ? Chosen : Rest;
     }
 }
 
-/// <summary>A pressable card on a linen sheet (offers, choices, save slots, person picks), in the kit's paper and seam.</summary>
-public sealed partial class ClothCard : KitButton
+/// <summary>A card on a panel that is pressed as a whole: an offer, a choice, a saved game, a person. Chosen (<c>On</c>) it is green.</summary>
+public sealed partial class GlassCard : KitButton
 {
     readonly MarginContainer box;
 
-    public ClothCard(Control inside, Action? pressed = null, string tip = "")
+    public GlassCard(Control inside, Action? pressed = null, string tip = "")
     {
         Tip = tip;
         box = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -271,7 +261,7 @@ public sealed partial class ClothCard : KitButton
         if (pressed != null) Pressed += pressed;
     }
 
-    public ClothCard() : this(new Control()) { }
+    public GlassCard() : this(new Control()) { }
 
     public override Vector2 _GetMinimumSize()
     {
@@ -291,27 +281,6 @@ public sealed partial class ClothCard : KitButton
         box.Modulate = new Color(1, 1, 1, Disabled ? 0.62f : 1f);
     }
 
-    protected override void Shadow(CanvasItem on)
-    {
-        on.DrawStyleBox(ShadowBox, new Rect2(new Vector2(0, 2), Size));
-    }
-
-    protected override void Cloth(CanvasItem on)
-    {
-        var style = Disabled ? DisabledBox : On ? OnBox : NormalBox;
-        on.DrawStyleBox(style, new Rect2(Vector2.Zero, Size));
-    }
-
-    static StyleBoxFlat MakeBox(Color bg, Color border, int borderW = 2)
-    {
-        var b = new StyleBoxFlat { BgColor = bg, BorderColor = border, AntiAliasingSize = 0.7f };
-        b.SetBorderWidthAll(borderW);
-        b.SetCornerRadiusAll(5);
-        return b;
-    }
-
-    static readonly StyleBoxFlat NormalBox = MakeBox(Kit.BarPaper, new Color(Kit.Seam, 0.85f), 2);
-    static readonly StyleBoxFlat OnBox = MakeBox(new Color(Kit.Butter, 0.45f), Kit.Ink, 2);
-    static readonly StyleBoxFlat DisabledBox = MakeBox(new Color(Kit.Off, 0.45f), new Color(Kit.Off, 0.8f), 1);
-    static readonly StyleBoxFlat ShadowBox = Fields.Rounded(new Color(Kit.Under, 0.25f), 5);
+    static readonly Glaze Chosen = Glaze.Chosen with { Radius = 18 }, Shut = Glaze.Off with { Radius = 18 };
+    protected override Glaze? Look() => Disabled ? Shut : On ? Chosen : Glaze.Card;
 }

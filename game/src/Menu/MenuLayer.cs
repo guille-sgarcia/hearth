@@ -3,15 +3,15 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearth.Hud;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 
 namespace Hearth.Menu;
 
 /// <summary>
 /// The title screen, the pause menu and what opens from them: a new game, the saved games, the settings.
-/// Built entirely in The Thread's cloth-and-thread language (<see cref="LinenSheet"/>, <see cref="WovenLabel"/>,
-/// <see cref="ClothCard"/>, <see cref="Dimmer"/>), over the live Cinder Lane street. All of it goes by mouse,
+/// Built entirely in The Thread's cloth-and-thread language (<see cref="GlassSheet"/>, <see cref="Pill"/>,
+/// <see cref="GlassCard"/>, <see cref="Dimmer"/>), over the live Cinder Lane street. All of it goes by mouse,
 /// keyboard (arrows, Tab, Enter, Escape) and gamepad (stick/D-pad, A, B, shoulders between settings tabs).
 /// </summary>
 public sealed partial class MenuLayer : CanvasLayer
@@ -22,7 +22,7 @@ public sealed partial class MenuLayer : CanvasLayer
     Control root = null!, stage = null!, asks = null!;
     Dimmer shade = null!;
     ColorRect askShade = null!;
-    LinenSheet column = null!, sheet = null!, ask = null!;
+    GlassSheet column = null!, sheet = null!, ask = null!;
     VBoxContainer choices = null!, body = null!, askBody = null!, sheetFoot = null!, sheetHead = null!;
     Label status = null!;
     ScrollContainer scroll = null!, columnScroll = null!;
@@ -54,13 +54,13 @@ public sealed partial class MenuLayer : CanvasLayer
         stage = new Control { Name = "Stage", MouseFilter = Control.MouseFilterEnum.Ignore };
         root.AddChild(stage);
 
-        column = new LinenSheet(28) { Name = "Choices" };
+        column = new GlassSheet(28) { Name = "Choices" };
         stage.AddChild(column);
         choices = Kit.Column(10);
         columnScroll = Fields.Scroll(choices, 200);
         column.AddChild(columnScroll);
 
-        sheet = new LinenSheet(28) { Name = "Page", Visible = false };
+        sheet = new GlassSheet(28) { Name = "Page", Visible = false };
         stage.AddChild(sheet);
         var inner = Kit.Column(12);
         sheet.AddChild(inner);
@@ -81,7 +81,7 @@ public sealed partial class MenuLayer : CanvasLayer
         root.AddChild(askShade);
         asks = new Control { Name = "Asks", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
         root.AddChild(asks);
-        ask = new LinenSheet(28) { Name = "Question" };
+        ask = new GlassSheet(28) { Name = "Question" };
         asks.AddChild(ask);
         askBody = Kit.Column(12);
         ask.AddChild(askBody);
@@ -192,9 +192,9 @@ public sealed partial class MenuLayer : CanvasLayer
     void MarkPageButtons()
     {
         foreach (var child in choices.GetChildren())
-            if (child is WovenLabel btn && btn.HasMeta("page"))
-                btn.Ground = btn.GetMeta("page").AsString() == page ? Kit.Plum : Kit.Undyed;
-            else if (child is ClothCard card && card.HasMeta("page"))
+            if (child is Pill btn && btn.HasMeta("page"))
+                btn.Ground = btn.GetMeta("page").AsString() == page ? Kit.Green : Kit.Clear;
+            else if (child is GlassCard card && card.HasMeta("page"))
                 card.On = card.GetMeta("page").AsString() == page;
     }
 
@@ -211,7 +211,7 @@ public sealed partial class MenuLayer : CanvasLayer
         row.AddChild(close);
         sheetHead.AddChild(row);
         sheetHead.AddChild(new Control { CustomMinimumSize = new Vector2(0, 6), MouseFilter = Control.MouseFilterEnum.Ignore });
-        sheetHead.AddChild(LinenSheet.Divider());
+        sheetHead.AddChild(GlassSheet.Divider());
     }
 
     void CloseSheet()
@@ -277,7 +277,7 @@ public sealed partial class MenuLayer : CanvasLayer
         for (var i = 0; i < answers.Length; i++)
         {
             var (label, press) = answers[i];
-            var btn = new WovenLabel(label, i == 0 ? Kit.Butter : Kit.Undyed, 19, i == 0 ? 700 : 640) { High = 46, Pad = 18 };
+            var btn = new Pill(label, i == 0 ? Kit.Green : Kit.Clear, 19, i == 0 ? 700 : 640) { High = 46, Pad = 18 };
             btn.Pressed += () => { ShutAsk(); press?.Invoke(); };
             row.AddChild(btn);
         }
@@ -452,12 +452,12 @@ public sealed partial class MenuLayer : CanvasLayer
             var face = Kit.Row(12);
             face.AddChild(Kit.Icon(icon, 24, Kit.Ink));
             face.AddChild(words);
-            var card = new ClothCard(face, press) { Name = nodeName, On = first, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            var card = new GlassCard(face, press) { Name = nodeName, On = first, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             if (opens.Length > 0) card.SetMeta("page", opens);
             return card;
         }
-        var ground = first ? Kit.Butter : plum ? Kit.Plum : Kit.Undyed;
-        var btn = new WovenLabel(label, ground, first ? 21 : 20, first ? 740 : 660)
+        var ground = first ? Kit.Green : plum ? Kit.Clear : Kit.Clear;
+        var btn = new Pill(label, ground, first ? 21 : 20, first ? 740 : 660)
         {
             Name = nodeName,
             Icon = icon,

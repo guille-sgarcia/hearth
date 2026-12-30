@@ -1,21 +1,20 @@
 using System;
 using Godot;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 
 namespace Hearth.Hud.Rest;
 
 /// <summary>
-/// The label on the thing in reach: its key, what it does and what it is, hanging on undyed yarn from the thing itself.
+/// The label on the thing in reach: its key, what it does and what it is, just under it.
 /// Pressing it does the same as the key.
 /// </summary>
 public sealed partial class ReachLabel : Control
 {
-    const float Rope = 46;
+    const float Rope = 18;
     readonly GameHud hud;
-    readonly WovenLabel label = new("", Kit.Undyed, 20, 720) { Name = "ReachLabel" };
+    readonly Pill label = new("", Kit.Clear, 20, 720) { Name = "ReachLabel" };
     readonly KeyCap key = new("E", Kit.Ink);
-    readonly Yarn yarn = new(Kit.UndyedYarn);
     HudReach? reach;
     Vector2 at = new(float.NaN, 0);
     /// <summary>How far to the side of its thing it hangs.</summary>
@@ -28,7 +27,6 @@ public sealed partial class ReachLabel : Control
         MouseFilter = MouseFilterEnum.Ignore;
         Visible = false;
         AddChild(label);
-        AddChild(yarn);
         label.Add(key, first: true);
         label.Pressed += () => hud.UseReach?.Invoke();
         // (Tab goes through what is on the screen to stay; this comes and goes as they walk, and has its key.)
@@ -53,7 +51,6 @@ public sealed partial class ReachLabel : Control
         label.Size = label.GetCombinedMinimumSize();
         if (!fresh) return;
         at = new Vector2(float.NaN, 0);
-        yarn.DrawOn();
         label.Modulate = new Color(1, 1, 1, 0);
         label.CreateTween().TweenProperty(label, "modulate:a", 1f, 0.12);
     }
@@ -102,8 +99,5 @@ public sealed partial class ReachLabel : Control
         (at, by) = (to, aside);
         Position = at.Round();
         label.Position = new Vector2(Mathf.Round(aside - size.X / 2), Rope);
-        // (Sewn on in the middle, or near the end that is nearest to them.)
-        var end = aside == 0 ? 0 : aside - Mathf.Sign(aside) * (size.X / 2 - 20);
-        yarn.Points = Yarn.Bezier(new Vector2(0, 0), new Vector2(3 + end * 0.2f, Rope * (aside == 0 ? 0.33f : 0.8f)), new Vector2(end - 3, Rope * 0.66f), new Vector2(end, Rope + 2), 8);
     }
 }

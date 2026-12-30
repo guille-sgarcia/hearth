@@ -435,7 +435,7 @@ public partial class HudPreview : Node
         {
             passed = Press(hud.aside, "OtherNotice");
             hud.aside.Paint(session.State! with { Help = [] });
-            passed &= hud.aside.FindChild("OtherNotice", true, false) is Hearth.Hud.Cloth.WovenLabel { Text: "+1  Question" }
+            passed &= hud.aside.FindChild("OtherNotice", true, false) is Hearth.Hud.Glass.Pill { Text: "+1  Question" }
                 && hud.aside.GetChildren().OfType<Control>().Any(c => c.Visible && c.CustomMinimumSize.Y > 200);
         }
         GD.Print($"PRESS {(passed ? "PASS" : "FAIL")} {shot}");

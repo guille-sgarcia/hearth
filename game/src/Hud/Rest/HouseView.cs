@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using Godot;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 
 namespace Hearth.Hud.Rest;
@@ -13,15 +13,15 @@ public sealed partial class HouseView : Control
 {
     /// <summary>The width that is kept for it, there or not, so nothing moves when it comes.</summary>
     public const float Room = 46 + 14;
-    public readonly ClothButton Floor, Walls;
+    public readonly RoundButton Floor, Walls;
 
     public HouseView(TownBlock town)
     {
         Name = "HouseView";
         MouseFilter = MouseFilterEnum.Ignore;
         Visible = false;
-        AddChild(Floor = new ClothButton("upstairs", 46, "", town.TurnFloor) { Name = "FloorButton" });
-        AddChild(Walls = new ClothButton("wall", 46, "", town.TurnWalls) { Name = "WallsButton" });
+        AddChild(Floor = new RoundButton("upstairs", 46, "", town.TurnFloor) { Name = "FloorButton" });
+        AddChild(Walls = new RoundButton("wall", 46, "", town.TurnWalls) { Name = "WallsButton" });
         Floor.Size = Walls.Size = new Vector2(46, 46);
         Walls.Position = new Vector2(0, 56);
         Size = new Vector2(46, 102);

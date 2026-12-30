@@ -3,14 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 
-namespace Hearth.Hud.Cloth;
+namespace Hearth.Hud.Glass;
 
 /// <summary>
-/// The woven label: a strip of someone's wool, or undyed for a thing, with an icon, words, a second word and small buttons.
-/// It is as wide as what it holds. <c>new WovenLabel("Talk", Kit.Wool("lake")) { Icon = "chats" }</c>, then <c>Pressed</c>;
-/// <see cref="Plain"/> makes it a label that is only read.
+/// The pill: glass with an icon, words, a second word and small buttons, as wide as what it holds. <c>new Pill("Talk") { Icon = "chats" }</c>,
+/// then <c>Pressed</c>. <c>Kit.Green</c> as its ground makes it the main answer, <c>Kit.Low</c> a warning. <see cref="Plain"/>: only read.
 /// </summary>
-public partial class WovenLabel : KitButton
+public partial class Pill : KitButton
 {
     readonly HBoxContainer row;
     readonly Label words, note;
@@ -22,11 +21,11 @@ public partial class WovenLabel : KitButton
     float high = 44, iconSize = 24, most, bare;
     bool warn;
 
-    /// <param name="cloth">Its colour: <c>Kit.Wool(name)</c>, <c>Kit.Undyed</c>, <c>Kit.Town</c>, or <c>Kit.Night</c> for "Not now".</param>
+    /// <param name="ground"><c>Kit.Clear</c>, <c>Kit.Green</c>, <c>Kit.Low</c> or <c>Kit.Off</c>.</param>
     /// <param name="size">20/640 on a row or an offer, 24/750 for a name, 25/760 for a low need.</param>
-    public WovenLabel(string text, Color cloth, int size = 20, int weight = 640, bool figures = false)
+    public Pill(string text, Color ground, int size = 20, int weight = 640, bool figures = false)
     {
-        this.cloth = cloth;
+        cloth = ground;
         row = Kit.Row(10);
         row.Alignment = BoxContainer.AlignmentMode.Begin;
         words = Kit.Words(text, size, weight, figures: figures);
@@ -40,7 +39,8 @@ public partial class WovenLabel : KitButton
         Restyle();
     }
 
-    public WovenLabel() : this("", Kit.Undyed) { }
+    public Pill(string text) : this(text, Kit.Clear) { }
+    public Pill() : this("", Kit.Clear) { }
 
     /// <summary>What it says. One line; see <see cref="Most"/>.</summary>
     public string Text
@@ -99,17 +99,20 @@ public partial class WovenLabel : KitButton
     /// <summary>44 for rows and offers, 46 in toolbars, 52 to 54 for a name, the main action and a low need.</summary>
     public float High { get => high; set { high = value; UpdateMinimumSize(); } }
 
-    /// <summary>The colour of its cloth.</summary>
+    /// <summary>What it is made of: <c>Kit.Clear</c>, <c>Kit.Green</c>, <c>Kit.Low</c>, <c>Kit.Off</c>.</summary>
     public Color Ground { get => cloth; set { if (cloth == value) return; cloth = value; Again(); } }
 
-    /// <summary>The striped hem of something low or wrong. Use it with <c>Kit.Low</c>, the warning icon and a word.</summary>
+    /// <summary>Something low or wrong: orange whatever its ground. Put the warning icon and a word on it as well.</summary>
     public bool Warn { get => warn; set { if (warn == value) return; warn = value; Again(); } }
 
     /// <summary>The space at its two ends; 0 is the usual 20 (22 from 52 high).</summary>
     public float Pad { get => bare; set { bare = value; UpdateMinimumSize(); Settle(); } }
 
+    /// <summary>Without glass of its own, on something that is glass already; under the pointer a pale ground shows.</summary>
+    public bool Bare { get; init; }
+
     /// <summary>Only read, never pressed: the pointer goes through it.</summary>
-    public WovenLabel Plain()
+    public Pill Plain()
     {
         MouseFilter = MouseFilterEnum.Ignore;
         FocusMode = FocusModeEnum.None;
@@ -139,7 +142,8 @@ public partial class WovenLabel : KitButton
     }
 
     /// <summary>The colour words and icons have on it now.</summary>
-    public Color Words => Disabled ? Kit.OffInk : Kit.On(On ? Kit.Butter : cloth);
+    public Color Words => Disabled ? Kit.OffInk : Bright ? Kit.White : Kit.Ink;
+    bool Bright => !Disabled && !Bare && (On || cloth == Kit.Green) && !(warn && !On);
 
     float Ends => bare > 0 ? bare : high >= 52 ? 22 : 20;
     // (A small button has air of its own round its icon.)
@@ -160,33 +164,32 @@ public partial class WovenLabel : KitButton
         var colour = Words;
         words.AddThemeColorOverride("font_color", colour);
         note.AddThemeColorOverride("font_color", new Color(colour, 0.86f));
+        Kit.Lit(words, Bright);
+        Kit.Lit(note, Bright);
         if (icon != null) icon.SelfModulate = colour;
         foreach (var b in buttons) b.Colour = colour;
         // (These have colours of their own.)
         foreach (var part in extras) part.Modulate = new Color(1, 1, 1, Disabled ? 0.55f : 1);
     }
 
-    protected override void Shadow(CanvasItem on)
+    static readonly StyleBoxFlat Under = Fields.Rounded(new Color(Kit.IconInk, 0.09f), 20);
+
+    public override void _Draw()
     {
-        var at = new Rect2(Vector2.Zero, Size);
-        Kit.Draw(on, "cloth/shadow_label", new Rect2(at.Position + new Vector2(-10, -4), at.Size + new Vector2(20, 20)));
-        on.DrawRect(new Rect2(at.Position + new Vector2(0, 2), at.Size), Kit.Under);
+        if (Bare && (IsHovered() || On)) DrawStyleBox(Under, new Rect2(Vector2.Zero, Size));
+        base._Draw();
     }
 
-    protected override void Cloth(CanvasItem on)
+    protected override Glaze? Look()
     {
-        var ground = Disabled ? Kit.Off : On ? Kit.Butter : cloth;
-        var at = new Rect2(Vector2.Zero, Size);
-        if (ground == Kit.Night) { Caption.Night(on, at, 0.8f); return; }
-        // (Why is a plain cut of red cloth: no weave, no hem.)
-        if (ground == Kit.Why) { on.DrawRect(at, ground); return; }
-        Kit.Draw(on, "cloth/label_weave", at, ground);
-        if (warn && !Disabled) Kit.Draw(on, "cloth/label_warn_hem", at, Kit.Ink);
-        else Kit.Draw(on, "cloth/label_hem", at, Kit.HemOn(ground));
+        if (Bare) return null;
+        var skin = Kit.GlazeOf(Disabled ? Kit.Off : On ? Kit.Green : warn ? Kit.Low : cloth);
+        // (Two lines of words want corners, not ends.)
+        return high > 60 ? skin with { Radius = 26 } : skin;
     }
 }
 
-/// <summary>A button on a label or a sheet: an icon of 22 in 44 by 44, with a pale circle behind it under the pointer.</summary>
+/// <summary>A button on a label or a sheet: an icon of 22 in 44 by 44, with a pale disc behind it under the pointer.</summary>
 public sealed partial class MiniButton : KitButton
 {
     readonly TextureRect picture;
@@ -207,23 +210,20 @@ public sealed partial class MiniButton : KitButton
     public string Icon { set => picture.Texture = HudIcons.Get(value); }
     public bool Flip { set => picture.FlipV = value; }
 
-    protected override void Shadow(CanvasItem on) { }
     protected override void Settle()
     {
         base.Settle();
         picture.Position = (Size - new Vector2(22, 22)) / 2;
     }
 
-    protected override void Ring(CanvasItem on) => ClothButton.RoundRing(on, Size / 2, 40);
+    protected override Rect2 Pressed_ => new(Size / 2 - new Vector2(18, 18), 36, 36);
 
-    protected override void Cloth(CanvasItem on)
-    {
-        if (On) on.DrawCircle(Size / 2, 18, Kit.Butter, true, -1, true);
-    }
+    static readonly Glaze Chosen = Glaze.On with { Shadow = 0.3f, Reach = 5 };
+    protected override Glaze? Look() => On ? Chosen : null;
 
     public override void _Draw()
     {
-        if (IsHovered() && !Disabled) DrawCircle(Size / 2, 18, new Color(picture.SelfModulate == Kit.Ink ? Kit.Soft : Kit.Cream, 0.18f), true, -1, true);
+        if (IsHovered() && !Disabled && !On) DrawCircle(Size / 2, 18, new Color(picture.SelfModulate == Kit.White ? Kit.White : Kit.IconInk, 0.16f), true, -1, true);
         base._Draw();
     }
 }
@@ -240,7 +240,7 @@ public sealed partial class KeyCap : PanelContainer
         CustomMinimumSize = new Vector2(26, 26);
         var box = new StyleBoxFlat { DrawCenter = false, BorderColor = colour, ContentMarginLeft = 6, ContentMarginRight = 6, ContentMarginTop = 0, ContentMarginBottom = 0, AntiAliasingSize = 0.7f };
         box.SetBorderWidthAll(2);
-        box.SetCornerRadiusAll(4);
+        box.SetCornerRadiusAll(6);
         AddThemeStyleboxOverride("panel", box);
         key = Kit.Words(name, 18, 700, colour);
         key.HorizontalAlignment = HorizontalAlignment.Center;

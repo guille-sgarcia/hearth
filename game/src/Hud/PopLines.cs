@@ -4,7 +4,7 @@ using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
 using Control = Godot.Control;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 
 namespace Hearth.Hud;
 
@@ -17,7 +17,7 @@ public sealed class PopLines
 {
     readonly GameHud hud;
     public Control Root { get; }
-    sealed record Line(WovenLabel Panel, Pop Pop, double Life) { public double Age; }
+    sealed record Line(Pill Panel, Pop Pop, double Life) { public double Age; }
     readonly List<Line> lines = new();
 
     /// <summary>A line to show, for the sounds (<c>Main</c> plays them).</summary>
@@ -46,7 +46,7 @@ public sealed class PopLines
         // One line a person: a new one takes the old one's place.
         foreach (var old in lines.Where((line) => line.Pop.AgentId == pop.AgentId).ToList()) Drop(old);
         var wool = hud.State?.People.GetValueOrDefault(pop.AgentId)?.Wool;
-        var panel = new WovenLabel(pop.Text, Kit.Wool(wool), 18, 660) { Icon = Mark(pop), Most = 335 }.Plain();
+        var panel = new Pill(pop.Text, Kit.Wool(wool), 18, 660) { Icon = Mark(pop), Most = 335 }.Plain();
         if (pop.Note.Length > 0) panel.Add(Kit.Words(pop.Note, 18, 540, panel.Words, most: 305));
         panel.Modulate = new Color(1, 1, 1, 0);
         Root.AddChild(panel);

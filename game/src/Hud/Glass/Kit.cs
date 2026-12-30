@@ -1,55 +1,56 @@
 using System;
 using System.Collections.Generic;
 using Godot;
-using Hearth.Core.Sim.Look;
 using Hearth.Menu;
 
-namespace Hearth.Hud.Cloth;
+namespace Hearth.Hud.Glass;
 
 /// <summary>
-/// The Thread's colours, words, pictures and scale (docs/swarm/hud/final/design.md). Every part draws from here, so
-/// nothing else writes a hex value or a font size. How to use the parts: docs/swarm/hud/KIT.md.
+/// The interface's colours, words, icons and scale (docs/swarm/hud/KIT.md). Every part draws from here, so nothing else writes a
+/// hex value or a font size. What glass looks like is in <see cref="Glaze"/>, how it is drawn in <see cref="Pane"/>.
 /// </summary>
 public static class Kit
 {
-    // ---- Colours. Each has one meaning (design section 2).
+    // ---- Colours. Never the only sign of anything: a word or an icon goes with each.
     static Color Hex(string hex) => Color.FromHtml(hex);
-    /// <summary>The way back to a cause, and nothing else: its cloth, and its yarn.</summary>
-    public static readonly Color Why = Hex("#c02e1f"), WhyYarn = Hex("#e0402f");
-    /// <summary>A low need, or a piece that will not fit; always with the warning icon and words.</summary>
-    public static readonly Color Low = Hex("#f0822a");
-    /// <summary>The one main action, "on", chosen, the keyboard's place.</summary>
-    public static readonly Color Butter = Hex("#f7cf6b");
-    /// <summary>Time, weather, town events, rent, the view.</summary>
-    public static readonly Color Town = Hex("#2b2f4d");
-    /// <summary>Things that belong to nobody: objects, needs, menus.</summary>
-    public static readonly Color Undyed = Hex("#ecd9b4");
-    public static readonly Color Linen = Hex("#f2e4ca"), Board = Hex("#dcc8a2"), ShelfPaper = Hex("#e9d2a6");
-    /// <summary>The ground of a caption over the world.</summary>
-    public static readonly Color Night = new(Hex("#2a1820"), 0.94f);
-    public static readonly Color Plum = Hex("#4a2438");
-    public static readonly Color Ink = Hex("#2e1b24"), Cream = Hex("#fff4e0"), Kicker = Hex("#ffdca6");
-    /// <summary>Second words on light cloth; what is short, on paper; stitching on linen.</summary>
-    public static readonly Color Soft = Hex("#6f4636"), LowInk = Hex("#8f430a"), Seam = Hex("#b98f62");
-    public static readonly Color Plus = Hex("#2f6a45"), Minus = Hex("#4b3a5c");
-    public static readonly Color Off = Hex("#b9ab90"), OffInk = Hex("#5c5047");
-    /// <summary>The words of a refusal, of what fits and of what does not, on night.</summary>
-    public static readonly Color Refusal = Hex("#ffd9a0"), Fits = Hex("#a9dcae"), WontFit = Hex("#ffb36b");
-    /// <summary>A round button's cloth, a hoop's ground, a need bar's paper and line.</summary>
-    public static readonly Color ButtonCloth = Hex("#e6d2ab"), HoopGround = Hex("#ead9bd"), BarPaper = Hex("#fff6e0"), BarLine = Hex("#5a3e30"), Middling = Hex("#dda63a");
-    public static readonly Color UndyedHem = new(Hex("#8a5a3a"), 0.8f), CreamHem = new(Hex("#fff4e0"), 0.8f), UndyedYarn = Hex("#cdb185"), Basting = Hex("#cbb9a8");
-    internal static readonly Color Under = new(Hex("#12060c"), 0.53f);
+    /// <summary>Words, icons, and second words. All of them pass 4.5 to 1 on glass.</summary>
+    public static readonly Color Ink = Hex("#17324d"), IconInk = Hex("#1f4a73"), Soft = Hex("#48637e");
+    /// <summary>Words on a heading, icons on what is on; and nowhere else.</summary>
+    public static readonly Color White = Hex("#ffffff");
 
-    /// <summary>Ink on pale cloth, cream on dark.</summary>
-    public static Color On(Color cloth) => cloth.SrgbToLinear().Luminance > 0.24f ? Ink : Cream;
-    internal static Color HemOn(Color cloth) => On(cloth) == Ink ? UndyedHem : CreamHem;
+    /// <summary>What a pill or a button can be made of (<see cref="GlazeOf"/>): plain glass; green for the main answer and what is chosen; orange for what is low or wrong.</summary>
+    public static readonly Color Clear = Hex("#f4f9fe"), Green = Hex("#86dc68"), Low = Hex("#ffa84a");
+    /// <summary>Danger and anger, and nothing else.</summary>
+    public static readonly Color Red = Hex("#c5352c");
+    /// <summary>Words in green (what fits, a gain), in orange (short of, low) and in red, on glass.</summary>
+    public static readonly Color Plus = Hex("#23702c"), LowInk = Hex("#96460a"), Bad = Hex("#a52a22");
+    /// <summary>What lowers a mood; sadness.</summary>
+    public static readonly Color Minus = Hex("#3465a4");
+    public static readonly Color Off = Hex("#dbe6ef"), OffInk = Hex("#5b7086");
+    /// <summary>A line across a panel; the paper of a row or a field on it.</summary>
+    public static readonly Color Line = new(Hex("#17324d"), 0.18f), Paper = new(Hex("#ffffff"), 0.82f);
+    /// <summary>The ring round what the keyboard is on.</summary>
+    public static readonly Color Focus = Hex("#1667d9");
 
-    /// <summary>The cloth of someone's wool ("berry"); undyed for a name that is none.</summary>
-    public static Color Wool(string? name) => Wools.Of(name) is { } wool ? Hex(wool.Hex) : Undyed;
-    /// <summary>Their yarn over the world: a little paler, so it reads against the street.</summary>
-    public static Color WoolYarn(string? name) => Wools.Of(name) is { Pale: false } ? Wool(name).Lerp(Hex("#cfe0ff"), 0.22f) : Wool(name);
-    /// <summary>The cloth of something of theirs that waits its turn.</summary>
-    public static Color WoolQueued(string? name) => Wool(name).Lerp(Hex("#1c0c14"), Wools.Of(name) is { Pale: false } ? 0.42f : 0.6f);
+    /// <summary>The words' colour on this ground: white on green (with <see cref="Lit"/>), else ink.</summary>
+    public static Color On(Color ground) => ground == Green ? White : Ink;
+
+    /// <summary>The glass of a pill or a button of this colour.</summary>
+    public static Glaze GlazeOf(Color ground) => ground == Green ? Glaze.Answer : ground == Low ? Glaze.Warn : ground == Off ? Glaze.Off : Glaze.Button;
+
+    /// <summary>People have no colour of their own in the interface: their things are plain glass, and their face says who it is.</summary>
+    public static Color Wool(string? name) => Clear;
+
+    /// <summary>The two colours of an emotion's ground (<c>Moods.EMOTIONS</c>): behind the portrait, on the small tiles. The word always stands beside it.</summary>
+    public static (Color Top, Color Foot) Feeling(string emotion) => emotion switch
+    {
+        "sad" or "lonely" => (Hex("#b4d3f5"), Hex("#74a5e0")),
+        "angry" => (Hex("#fbb8ad"), Hex("#ee8073")),
+        "hungry" or "restless" or "tense" or "uneasy" => (Hex("#ffdca0"), Hex("#f6a14b")),
+        "flirty" => (Hex("#fcc6de"), Hex("#ea88b5")),
+        "tired" or "bored" or "grubby" => (Hex("#d6dfe8"), Hex("#9fb1c3")),
+        _ => (Hex("#a9ec86"), Hex("#54b94b")),
+    };
 
     // ---- Scale: one HUD unit is a pixel at 1080 high, and never less than 0.84 of one.
     public const float Least = 0.84f;
@@ -60,14 +61,14 @@ public static class Kit
         var scale = Mathf.Max(window.Y / 1080f, Least);
         // (The player's choices are against the old measure, 1 at 900 high.)
         if (Prefs.Now.Interface > 0) scale = Mathf.Max(Least, (float)Prefs.Now.Interface * Least);
-        // (Two corner blocks and the air between them want 1180 across.)
-        return Mathf.Min(scale, Mathf.Max(0.6f, window.X / 1180f));
+        // (The person, the clock and the row of panels want 1440 across.)
+        return Mathf.Min(scale, Mathf.Max(0.6f, window.X / 1440f));
     }
 
     /// <summary>Under this the narrow rules hold (design section 11).</summary>
     public static bool Narrow(Vector2 units) => units.X < 1700 || units.Y < 1000;
 
-    // ---- Words: Bricolage Grotesque only, never under 18.
+    // ---- Words: Outfit only, never under 18.
     static FontFile? face;
     static float crisp = 1;
     static readonly Dictionary<(int, bool, int), FontVariation> faces = new();
@@ -88,13 +89,14 @@ public static class Kit
         if (face == null)
         {
             // (A copy of its own: the parts still to be replaced draw theirs at another scale.)
-            face = (FontFile)ResourceLoader.Load<FontFile>("res://ui/fonts/Bricolage.woff2").Duplicate();
+            face = (FontFile)ResourceLoader.Load<FontFile>("res://ui/fonts/Outfit.woff2").Duplicate();
             face.Hinting = TextServer.Hinting.None;
             face.SubpixelPositioning = TextServer.SubpixelPositioning.OneQuarter;
             face.Oversampling = crisp;
         }
+        // (The sizes were set for a heavier face; Outfit says the same at sixty less.)
         var server = TextServerManager.GetPrimaryInterface();
-        var made = new FontVariation { BaseFont = face, SpacingGlyph = spacing, VariationOpentype = new Godot.Collections.Dictionary { { server.NameToTag("wght"), weight } } };
+        var made = new FontVariation { BaseFont = face, SpacingGlyph = spacing, VariationOpentype = new Godot.Collections.Dictionary { { server.NameToTag("wght"), Math.Max(400, weight - 60) } } };
         if (figures) made.OpentypeFeatures = new Godot.Collections.Dictionary { { server.NameToTag("tnum"), 1 } };
         return faces[(weight, figures, spacing)] = made;
     }
@@ -131,7 +133,7 @@ public static class Kit
         (20, 640, false), (20, 720, false), (20, 730, false), (20, 620, false), (18, 540, false), (18, 700, false), (18, 660, false), (18, 600, false), (18, 600, true), (18, 620, false), (18, 640, false),
         (19, 560, false), (19, 600, false), (19, 640, false), (19, 620, false), (19, 680, false), (19, 720, false), (24, 750, false), (28, 760, true), (21, 740, true), (21, 780, true),
         (18, 560, false), (18, 580, false), (20, 600, false), (20, 680, false), (20, 700, false), (20, 740, false), (21, 720, false), (21, 740, false), (22, 700, false), (22, 720, false), (22, 740, false),
-        (23, 740, false), (24, 740, false), (24, 720, false), (25, 760, false), (26, 760, false), (27, 760, false), (34, 760, false), (38, 780, false), (42, 780, false), (24, 780, false),
+        (23, 740, false), (24, 740, false), (24, 720, false), (25, 760, false), (26, 760, false), (27, 760, false), (34, 760, false), (23, 660, false), (25, 720, true), (21, 640, false), (21, 700, false), (19, 680, true), (21, 660, false), (22, 740, false), (23, 720, true), (23, 710, false), (23, 760, false), (18, 620, false), (38, 780, false), (42, 780, false), (24, 780, false),
     ];
 
     internal static Font FontOf(int size, int weight, bool figures) => Font(weight, figures, size >= 38 ? -1 : 0);
@@ -173,6 +175,37 @@ public static class Kit
         return label;
     }
 
+    /// <summary>White words on green, with a dark green edge that makes them pass 4.5 to 1; off, they are plain again.</summary>
+    public static void Lit(Label label, bool on)
+    {
+        if (!on)
+        {
+            foreach (var colour in new[] { "font_outline_color", "font_shadow_color" }) label.RemoveThemeColorOverride(colour);
+            foreach (var by in new[] { "outline_size", "shadow_offset_y", "shadow_offset_x", "shadow_outline_size" }) label.RemoveThemeConstantOverride(by);
+            return;
+        }
+        label.AddThemeColorOverride("font_color", White);
+        label.AddThemeColorOverride("font_outline_color", new Color(Hex("#1c6426"), 0.8f));
+        label.AddThemeConstantOverride("outline_size", 5);
+        label.AddThemeColorOverride("font_shadow_color", new Color(Hex("#145019"), 0.35f));
+        label.AddThemeConstantOverride("shadow_offset_x", 0);
+        label.AddThemeConstantOverride("shadow_offset_y", 1);
+        label.AddThemeConstantOverride("shadow_outline_size", 7);
+    }
+
+    /// <summary>White words on the bare picture, with a dark edge and a shadow that carry them over snow as well: a name over a ring.</summary>
+    public static Label Over(string text, int size = 20, int weight = 640, float most = 0)
+    {
+        var label = Words(text, size, weight, White, most: most);
+        label.AddThemeColorOverride("font_outline_color", new Color(0.03f, 0.08f, 0.14f, 0.5f));
+        label.AddThemeConstantOverride("outline_size", size > 26 ? 4 : 5);
+        label.AddThemeColorOverride("font_shadow_color", new Color(0.02f, 0.05f, 0.1f, 0.5f));
+        label.AddThemeConstantOverride("shadow_offset_x", 0);
+        label.AddThemeConstantOverride("shadow_offset_y", 2);
+        label.AddThemeConstantOverride("shadow_outline_size", size > 26 ? 14 : 10);
+        return label;
+    }
+
     /// <summary>One line no wider than this: its own width, or cut with "…" and the whole of it in the tooltip. Call again after a new text.</summary>
     public static void Trim(Label label, float most)
     {
@@ -204,52 +237,6 @@ public static class Kit
     /// <summary>Loaded ahead of its first use (<see cref="Warm"/>).</summary>
     internal static void Hold(string name, Texture2D picture) => pictures.TryAdd(name, picture);
     internal static bool Holds(string name) => pictures.ContainsKey(name);
-
-    static readonly Dictionary<(string, Color), StyleBoxTexture> boxes = new();
-    static readonly Queue<(string, Color)> made = new();
-
-    // The pictures' margins in their own pixels, two to a unit: left, top, right, bottom (assets/ASSETS.md).
-    static (int L, int T, int R, int B, bool Tile, bool TileDown) Cut(string name) => name switch
-    {
-        "cloth/label_weave" or "cloth/label_hem" or "cloth/label_warn_hem" => (28, 12, 28, 12, true, true),
-        "cloth/cut_edge" => (34, 34, 34, 34, true, true),
-        "cloth/linen" or "cloth/linen_seam" => (64, 64, 64, 64, true, true),
-        "cloth/shadow_label" => (40, 40, 40, 40, false, false),
-        "cloth/shadow_sheet" => (84, 84, 84, 84, false, false),
-        "cloth/tape" or "cloth/tape_ticks" => (36, 0, 36, 0, true, false),
-        "cloth/focus" => (32, 32, 32, 32, true, true),
-        "paper/tag" => (56, 8, 12, 8, false, false),
-        "paper/purse" => (64, 8, 16, 8, false, false),
-        "paper/journal" => (124, 24, 48, 56, false, false),
-        "paper/ribbon" => (8, 8, 8, 24, false, false),
-        "paper/shelf" => (0, 76, 0, 20, true, true),
-        _ => (0, 0, 0, 0, false, false),
-    };
-
-    /// <summary>Draws a stretching picture of the kit into a rectangle in units, tinted.</summary>
-    public static void Draw(CanvasItem on, string name, Rect2 at, Color? tint = null)
-    {
-        var colour = tint ?? Colors.White;
-        if (!boxes.TryGetValue((name, colour), out var box))
-        {
-            var (l, t, r, b, tile, down) = Cut(name);
-            box = new StyleBoxTexture
-            {
-                Texture = Picture(name), ModulateColor = colour,
-                TextureMarginLeft = l, TextureMarginTop = t, TextureMarginRight = r, TextureMarginBottom = b,
-                AxisStretchHorizontal = tile ? StyleBoxTexture.AxisStretchMode.TileFit : StyleBoxTexture.AxisStretchMode.Stretch,
-                AxisStretchVertical = down ? StyleBoxTexture.AxisStretchMode.TileFit : StyleBoxTexture.AxisStretchMode.Stretch,
-            };
-            // (Someone's cloth in passing shades would fill it: the oldest goes, one for one.)
-            if (made.Count >= 400) boxes.Remove(made.Dequeue());
-            made.Enqueue((name, colour));
-            boxes[(name, colour)] = box;
-        }
-        // The pictures have two pixels to a unit.
-        on.DrawSetTransform(Vector2.Zero, 0, new Vector2(0.5f, 0.5f));
-        on.DrawStyleBox(box, new Rect2(at.Position * 2, at.Size * 2));
-        on.DrawSetTransform(Vector2.Zero);
-    }
 
     // ---- Motion (design section 14). On real time, never the game's pace.
     public static bool Still => Prefs.Now.ReducedMotion;

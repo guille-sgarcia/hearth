@@ -1,6 +1,6 @@
 using System.Linq;
 using Godot;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 using static Hearth.Hud.LifePanel;
 
@@ -8,7 +8,7 @@ namespace Hearth.Hud;
 
 public sealed class GoalsPanel(GameHud hud)
 {
-    public LinenSheet Root { get; } = new() { Name = "Goals", Visible = false, CustomMinimumSize = new Vector2(634, 0) };
+    public GlassSheet Root { get; } = new() { Name = "Goals", Visible = false, CustomMinimumSize = new Vector2(634, 0) };
     string? shown;
     bool fromMood;
     public void FromMood() { Toggle(true); fromMood = true; }
@@ -69,8 +69,7 @@ public sealed class GoalsPanel(GameHud hud)
             foreach (var step in aim.Steps)
             {
                 Line($"{(step.Done ? "✓" : $"{step.Have:0.#}/{step.Need:0.#}")}  {step.Label}  {step.Reward}");
-                var bar = new Yarn(Kit.Plus, 5) { CustomMinimumSize = new Vector2(0, 8) };
-                bar.Drop(new Vector2(0, 4), new Vector2(540 * Mathf.Clamp((float)(step.Have / System.Math.Max(1, step.Need)), 0, 1), 4));
+                var bar = new Bar(12) { Share = (float)(step.Have / System.Math.Max(1, step.Need)) };
                 body.AddChild(bar);
             }
             body.AddChild(Button("Put it down for now", "minus", () => hud.Post(new HudCommand.Goal(aim.AgentId, null))));
@@ -91,7 +90,7 @@ public sealed class GoalsPanel(GameHud hud)
             body.AddChild(b);
         }
         column.AddChild(Fields.Scroll(body, Mathf.Min(536, hud.FrameSize.Y - 380)));
-        var host = Button("Have people round", "users", () => hud.Post(new HudCommand.Host(s.AgentId)), Kit.Butter);
+        var host = Button("Have people round", "users", () => hud.Post(new HudCommand.Host(s.AgentId)), Kit.Green);
         host.Add(Kit.Words(s.Hosting.Length > 0 ? s.Hosting : $"Supper at home · {s.HostCost} marks", 18, 560, Kit.Ink, most: 303));
         if (s.Hosting.Length > 0) host.Refuse(s.Hosting);
         column.AddChild(host);

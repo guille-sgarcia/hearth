@@ -1,88 +1,208 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 
 namespace Hearth.Hud.Rest;
 
 /// <summary>
-/// Bottom left: who is played. The hoop, the name on their wool, the mood in a word, the household's marks, and the four
-/// lowest needs on a tape. The hoop, the name and the mood open the mood sheet; the marks open the purse.
+/// Bottom left: who is played. They stand on the panel, on a ground in the colour of what they feel, with its word beside them; then
+/// the name, the household's marks and the others' heads. Over it the causes of the mood, a tile each. The portrait opens the mood, a
+/// tile its cause, the marks the purse, a head plays that person.
 /// </summary>
 public sealed partial class WhoBlock : Control
 {
-    readonly Hoop hoop = new(124) { Name = "Portrait", Tip = "How they feel · twice: go to them" };
-    readonly WovenLabel person = new("", Kit.Undyed, 24, 750) { Name = "PlayedName" };
-    readonly WovenLabel mood = new("", Kit.Undyed, 20, 720) { Name = "Mood", Pad = 20 };
-    readonly PurseTag purse = new() { Name = "Purse", Tip = "The purse: costs and wishes" };
-    readonly NeedsTape tape = new() { Name = "Needs" };
-    List<string> row = new();
+    /// <summary>The panel's size, and how far they and the tiles rise over it.</summary>
+    const float Wide = 476, High = 172, Rise = 72;
+    const int Tiles = 4;
 
-    /// <param name="need">A need was pressed (its id).</param>
-    /// <param name="near">The hoop was pressed twice: go to them.</param>
-    public WhoBlock(System.Action feelings, System.Action money, System.Action<string> need, System.Action near)
+    readonly GlassPart panel = new(Glaze.Panel);
+    readonly Portrait portrait = new() { Name = "Portrait" };
+    readonly Label person = Kit.Words("", 27, 760);
+    readonly PurseTag purse = new() { Name = "Purse", Tip = "The purse: costs and wishes" };
+    readonly List<MoodTile> tiles = new();
+    readonly Housemates mates;
+    string said = "";
+
+    /// <param name="near">The portrait was pressed twice: go to them.</param>
+    /// <param name="why">The tile of a cause was pressed.</param>
+    public WhoBlock(Housemates mates, Action feelings, Action money, Action near, Action<HudCause> why)
     {
+        this.mates = mates;
         Name = "Who";
         MouseFilter = MouseFilterEnum.Ignore;
-        AddChild(tape);
-        AddChild(hoop);
+        // (The panel itself is not to be clicked through.)
+        panel.MouseFilter = MouseFilterEnum.Stop;
+        AddChild(panel);
         AddChild(person);
-        AddChild(mood);
         AddChild(purse);
-        hoop.Pressed += feelings;
-        person.Pressed += feelings;
-        mood.Pressed += feelings;
+        AddChild(mates);
+        AddChild(portrait);
+        for (var i = 0; i < Tiles; i++)
+        {
+            var tile = new MoodTile { Name = $"Cause{i + 1}", Visible = false };
+            tile.Pressed += () => { if (tile.Cause is { } cause) why(cause); };
+            tiles.Add(tile);
+            AddChild(tile);
+        }
+        portrait.Pressed += feelings;
+        portrait.Twice += near;
         purse.Pressed += money;
-        tape.Pressed += need;
-        hoop.Twice += near;
-        foreach (var part in new Control[] { person, mood, purse, tape }) part.MinimumSizeChanged += Lay;
+        purse.MinimumSizeChanged += Lay;
+        Size = new Vector2(Wide, Rise + High);
         Lay();
     }
 
-    public WhoBlock() : this(() => { }, () => { }, (_) => { }, () => { }) { }
+    public WhoBlock() : this(new Housemates(), () => { }, () => { }, () => { }, (_) => { }) { }
 
     /// <summary>The parts Tab goes through, in order.</summary>
-    public Control[] Stops => [hoop, person, mood, purse, .. tape.Stops];
-    public Control First => hoop;
+    public Control[] Stops => [.. tiles.Where((t) => t.Visible), portrait, purse, .. mates.Stops];
+    public Control First => portrait;
 
-    /// <summary>The mark of a need, while it stands under the name.</summary>
-    public NeedMark? Mark(string need) => tape.Of(need);
-
-    /// <summary>The mood sheet is open.</summary>
-    public bool Feeling { set => hoop.On = value; }
+    /// <summary>The mood panel is open.</summary>
+    public bool Feeling { set => portrait.On = value; }
 
     public void Paint(HudState s)
     {
         var first = s.Name.Split(' ')[0];
-        hoop.Of(s.AgentId, first, s.Wool);
-        person.Text = first;
-        person.Most = 260;
-        person.Ground = Kit.Wool(s.Wool);
-        person.Tip = s.JobLine.Length > 0 ? $"{s.Name} · {s.JobLine}" : s.Name;
-        mood.Text = s.Life?.EmotionLabel ?? s.Mood;
-        mood.Icon = s.Life != null ? HudIcons.Emotion(s.Life.Emotion) : s.Mood is "Content" or "Steady" ? "smiley" : "smiley-sad";
-        mood.Tip = s.Life?.Causes.FirstOrDefault() is { } cause ? cause.Label : "How they feel, and why";
+        var emotion = s.Life?.Emotion ?? (s.Mood is "Content" or "Steady" ? "content" : "tense");
+        portrait.Paint(s.AgentId, first, s.Life?.EmotionLabel ?? s.Mood, emotion);
         purse.Marks = s.Marks;
-        row = KitRules.Row(s.Needs.Select((n) => (n.Id, n.Value)).ToList(), row);
-        tape.Paint(row.Select((id) => s.Needs.First((n) => n.Id == id)).Select((n) => (n.Id, n.Label, n.Value)).ToList(), s.Bound, (id) => s.Needs.First((n) => n.Id == id).Seen);
-    }
-
-    static void Put(Control part, float x, float y)
-    {
-        part.Position = new Vector2(x, y);
-        part.Size = part.GetCombinedMinimumSize();
+        mates.Paint(s);
+        if (said != s.Name + s.JobLine)
+        {
+            said = s.Name + s.JobLine;
+            person.Text = first;
+            Kit.Trim(person, 128);
+            person.TooltipText = s.JobLine.Length > 0 ? $"{s.Name} · {s.JobLine}" : s.Name;
+            person.MouseFilter = MouseFilterEnum.Stop;
+            Lay();
+        }
+        var causes = s.Life?.Causes ?? [];
+        for (var i = 0; i < Tiles; i++) tiles[i].Paint(i < causes.Count ? causes[i] : null);
     }
 
     void Lay()
     {
-        Put(hoop, 0, 0);
-        Put(person, 136, 33);
-        Put(mood, 136 + person.Size.X, 33);
-        Put(purse, mood.Position.X + mood.Size.X + 8, 36);
-        Put(tape, 136, 84);
-        var size = new Vector2(Mathf.Max(purse.Position.X + purse.Size.X, tape.Position.X + tape.Size.X), 128);
-        if (size == Size) return;
-        Size = size;
+        (panel.Position, panel.Size) = (new Vector2(0, Rise), new Vector2(Wide, High));
+        (portrait.Position, portrait.Size) = (new Vector2(10, 0), new Vector2(222, Rise + High - 10));
+        const float left = 248;
+        person.Position = new Vector2(left, Rise + 16);
+        person.Size = person.GetCombinedMinimumSize();
+        purse.Size = purse.GetCombinedMinimumSize();
+        purse.Position = new Vector2(Wide - 8 - purse.Size.X, Rise + 14);
+        mates.Position = new Vector2(left, Rise + High - 18 - Housemates.High);
+        for (var i = 0; i < Tiles; i++) (tiles[i].Position, tiles[i].Size) = (new Vector2(left + i * 55, 12), new Vector2(46, 46));
     }
+
+    /// <summary>The ground, the word up its side, and the bust standing on it and over it.</summary>
+    sealed partial class Portrait : KitButton
+    {
+        readonly GlassPart ground = new();
+        readonly Likeness bust = new(Cut.Bust);
+        readonly Label word = Kit.Words("", 22, 740);
+        string emotion = "";
+
+        public Portrait()
+        {
+            Face.AddChild(ground);
+            word.HorizontalAlignment = HorizontalAlignment.Center;
+            word.RotationDegrees = -90;
+            Face.AddChild(word);
+            Face.AddChild(bust);
+        }
+
+        public event Action? Twice;
+        public override void _GuiInput(InputEvent e)
+        {
+            if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, DoubleClick: true }) Twice?.Invoke();
+        }
+
+        public void Paint(string id, string name, string feeling, string emotion)
+        {
+            bust.Of = id;
+            bust.Ask();
+            if (word.Text != feeling)
+            {
+                word.Text = feeling;
+                Tip = $"{name} feels {feeling.ToLowerInvariant()}: why · twice: go to them";
+                Settle();
+            }
+            if (this.emotion == emotion) return;
+            this.emotion = emotion;
+            Restyle();
+        }
+
+        protected override Rect2 Pressed_ => new(0, Size.Y - 152, Size.X, 152);
+
+        protected override void Restyle()
+        {
+            var (top, foot) = Kit.Feeling(emotion);
+            ground.Glaze = new Glaze(top, foot, Radius: 20, Shadow: On ? 0.6f : 0.2f, Rim: On ? 1 : 0.6f, Reach: 6);
+        }
+
+        protected override void Settle()
+        {
+            base.Settle();
+            if (word == null) return;
+            var at = Pressed_;
+            (ground.Position, ground.Size) = (at.Position, at.Size);
+            // (A long word gets smaller letters, never fewer.)
+            word.RemoveThemeFontSizeOverride("font_size");
+            var wide = Kit.WidthOf(word);
+            if (wide > 140) word.AddThemeFontSizeOverride("font_size", Mathf.Max(16, (int)(Kit.SizeOf(22) * 140 / wide)));
+            word.Size = new Vector2(144, 32);
+            word.Position = new Vector2(6, at.End.Y - 4);
+            (bust.Position, bust.Size) = (new Vector2(40, Size.Y - 226), new Vector2(178, 226));
+        }
+    }
+}
+
+/// <summary>One cause of the mood: a small tile in the colour of what it makes them feel, with an arrow up or down. The words are in its hint.</summary>
+public sealed partial class MoodTile : KitButton
+{
+    readonly TextureRect icon = Kit.Icon("smiley", 26, Kit.Ink);
+    public HudCause? Cause { get; private set; }
+
+    public MoodTile()
+    {
+        Face.AddChild(icon);
+        (icon.Position, icon.Size) = (new Vector2(8, 8), new Vector2(26, 26));
+    }
+
+    public void Paint(HudCause? cause)
+    {
+        if (Visible != (cause != null)) Visible = cause != null;
+        if (cause == null || cause == Cause) { Cause = cause; return; }
+        Cause = cause;
+        icon.Texture = HudIcons.Get(HudIcons.Cause(cause));
+        Tip = $"{cause.Label}{(cause.Memory.Length > 0 ? " · press for why" : "")}";
+        Again();
+    }
+
+    static Color C(string hex) => Color.FromHtml(hex);
+    static readonly Glaze Good = new(C("#c4f6ab"), C("#7fd766"), Radius: 14, Shadow: 0.6f, Rim: 0.9f, Reach: 9),
+        Bad = new(C("#c5ddf8"), C("#84aee6"), Radius: 14, Shadow: 0.6f, Rim: 0.9f, Reach: 9);
+    protected override Glaze? Look() => Cause is { Value: < 0 } ? Bad : Good;
+
+    protected override void Paint(CanvasItem on) { }
+
+    /// <summary>The arrow at its corner, so that good and bad are told apart without the colour.</summary>
+    protected override void Restyle()
+    {
+        if (arrow == null)
+        {
+            Face.AddChild(arrow = new Control { MouseFilter = MouseFilterEnum.Ignore, Position = new Vector2(30, 30), Size = new Vector2(14, 14) });
+            arrow.Draw += () =>
+            {
+                var up = Cause is not { Value: < 0 };
+                Vector2[] shape = up ? [new(7, 1), new(13, 10), new(1, 10)] : [new(7, 13), new(13, 4), new(1, 4)];
+                arrow.DrawColoredPolygon(shape, Kit.Ink);
+            };
+        }
+        arrow.QueueRedraw();
+    }
+    Control? arrow;
 }

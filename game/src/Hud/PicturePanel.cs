@@ -3,14 +3,14 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Godot;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Hearth.View;
 using Control = Godot.Control;
 
 namespace Hearth.Hud;
 
 /// <summary>
-/// Quick picture and sound sheet (opened from More -> Picture), built from The Thread's kit (<see cref="LinenSheet"/>).
+/// Quick picture and sound sheet (opened from More -> Picture), built from The Thread's kit (<see cref="GlassSheet"/>).
 /// Every change saves immediately and updates <see cref="GameHud.PictureChanged"/> or <see cref="Hearth.Audio.Soundscape"/>.
 /// </summary>
 public sealed class PicturePanel
@@ -19,9 +19,9 @@ public sealed class PicturePanel
     const string PeopleLookPath = "user://people-style.txt";
 
     readonly GameHud hud;
-    public LinenSheet Root { get; }
+    public GlassSheet Root { get; }
     PictureSettings settings = PictureSettings.Load();
-    readonly List<(WovenLabel Button, Func<bool> On)> marks = new();
+    readonly List<(Pill Button, Func<bool> On)> marks = new();
     readonly List<(HSlider Slider, Func<float> Get, Label Value)> sliders = new();
     readonly Label qualityNote;
     readonly ScrollContainer scroll;
@@ -41,7 +41,7 @@ public sealed class PicturePanel
     public PicturePanel(GameHud hud)
     {
         this.hud = hud;
-        Root = new LinenSheet(26) { Name = "Picture", Visible = false };
+        Root = new GlassSheet(26) { Name = "Picture", Visible = false };
         var column = Kit.Column(10);
         Root.AddChild(column);
 
@@ -54,7 +54,7 @@ public sealed class PicturePanel
         close.Pressed += () => Toggle(false);
         head.AddChild(close);
         column.AddChild(head);
-        column.AddChild(LinenSheet.Divider());
+        column.AddChild(GlassSheet.Divider());
 
         body = Kit.Column(10);
         scroll = Fields.Scroll(body, 320);
@@ -94,7 +94,7 @@ public sealed class PicturePanel
 
     void SoundSection(float innerW)
     {
-        body.AddChild(LinenSheet.Divider());
+        body.AddChild(GlassSheet.Divider());
         body.AddChild(Kit.Words("Sound", 21, 720, Kit.Ink));
         var s = Hearth.Audio.Soundscape.Settings;
         (string Label, Func<float> Get, Action<float> Set)[] rows =
@@ -133,14 +133,14 @@ public sealed class PicturePanel
 
     void Section(string heading, IEnumerable<(string Label, Action Press, Func<bool> On)> options, Label? note)
     {
-        if (body.GetChildCount() > 0) body.AddChild(LinenSheet.Divider());
+        if (body.GetChildCount() > 0) body.AddChild(GlassSheet.Divider());
         body.AddChild(Kit.Words(heading, 21, 720, Kit.Ink));
         var group = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         group.AddThemeConstantOverride("h_separation", 8);
         group.AddThemeConstantOverride("v_separation", 8);
         foreach (var (label, press, on) in options)
         {
-            var btn = new WovenLabel(label, Kit.Undyed, 19, 640) { High = 44, Pad = 14 };
+            var btn = new Pill(label, Kit.Clear, 19, 640) { High = 44, Pad = 14 };
             btn.Pressed += press;
             group.AddChild(btn);
             marks.Add((btn, on));

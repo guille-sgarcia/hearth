@@ -1,10 +1,9 @@
 using Godot;
 
-namespace Hearth.Hud.Cloth;
+namespace Hearth.Hud.Glass;
 
 /// <summary>
-/// The dark over the world behind something opened, with up to two soft holes for the people it is about; and, at rest,
-/// only the light shade of the corners. It never takes the pointer.
+/// The dark over the world behind something opened, with up to two soft holes for the people it is about. It never takes the pointer.
 /// </summary>
 public sealed partial class Dimmer : ColorRect
 {
@@ -22,7 +21,7 @@ public sealed partial class Dimmer : ColorRect
     }
 
     /// <summary>Darkens the world (200 ms).</summary>
-    /// <param name="to">34 % round a person, 53 % under the board, 78 % for why; 0 leaves the corners' shade.</param>
+    /// <param name="to">34 % round a person, 53 % under the board, 78 % for why; 0 is none.</param>
     /// <param name="holes">What stays clear: middle and half size, in units; two at most.</param>
     public void Dim(float to, params Rect2[] holes)
     {
@@ -48,7 +47,7 @@ public sealed partial class Dimmer : ColorRect
             shader_type canvas_item;
             uniform vec2 size = vec2(1920.0, 1080.0);
             uniform float dark = 0.0;
-            uniform float corners = 0.31;
+            uniform float corners = 0.0;
             uniform vec4 hole_a = vec4(0.0);
             uniform vec4 hole_b = vec4(0.0);
 
@@ -62,7 +61,7 @@ public sealed partial class Dimmer : ColorRect
                 float far = length((UV - vec2(0.5, 0.45)) / vec2(1.2, 1.0));
                 float shade = clamp((far - 0.66) / 0.34, 0.0, 1.0) * corners;
                 float over = dark * hole(at, hole_a) * hole(at, hole_b);
-                COLOR = vec4(0.071, 0.024, 0.047, max(shade, over));
+                COLOR = vec4(0.031, 0.078, 0.141, max(shade, over));
             }
             """,
     };

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Control = Godot.Control;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 
 namespace Hearth.Hud;
 
@@ -18,7 +18,7 @@ public sealed class TalkBubbles
 {
     readonly GameHud hud;
     public Control Root { get; }
-    readonly Dictionary<string, (WovenLabel Panel, HudTalk Talk, string Key)> shown = new();
+    readonly Dictionary<string, (Pill Panel, HudTalk Talk, string Key)> shown = new();
     /// <summary>When the state in hand was painted (ms ticks), and the sim minutes per real second it ran at.</summary>
     ulong paintedAt;
     double pace;
@@ -68,10 +68,10 @@ public sealed class TalkBubbles
     /// <summary>How tall the bubble over this person is now, for a line that goes above it.</summary>
     public float HeightOver(string agentId) => shown.TryGetValue(agentId, out var held) && IsInstanceValid(held.Panel) && held.Panel.Visible ? held.Panel.Size.Y + 6 : 0;
 
-    static WovenLabel Build(HudTalk talk, string? wool)
+    static Pill Build(HudTalk talk, string? wool)
     {
         var text = talk.Speaker ? $"{talk.Label} · {talk.Line}" : talk.Say.Length > 0 ? talk.Say : Word(talk.Reaction);
-        var bubble = new WovenLabel("", Kit.Wool(wool)) { Icon = talk.Speaker ? "chats" : "" }.Plain();
+        var bubble = new Pill("", Kit.Wool(wool)) { Icon = talk.Speaker ? "chats" : "" }.Plain();
         var words = Kit.Words(text, 18, 620, bubble.Words);
         var wraps = Kit.WidthOf(words) > 420;
         if (wraps)

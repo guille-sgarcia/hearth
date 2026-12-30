@@ -1,12 +1,12 @@
 using System.Linq;
 using Godot;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 
 namespace Hearth.Hud;
 
 /// <summary>
-/// Homes on the lane (<see cref="LinenSheet"/>): switch to any household on the street with each
+/// Homes on the lane (<see cref="GlassSheet"/>): switch to any household on the street with each
 /// resident's rendered portrait and name beside the address, or open "Move house or buy a plot"
 /// (<see cref="HudCommand.Homes"/>).
 /// </summary>
@@ -14,7 +14,7 @@ public sealed class HomesSheet
 {
     const float Width = 460;
     readonly GameHud hud;
-    public LinenSheet Root { get; }
+    public GlassSheet Root { get; }
     readonly VBoxContainer list;
     readonly ScrollContainer scroll;
     string key = "";
@@ -22,7 +22,7 @@ public sealed class HomesSheet
     public HomesSheet(GameHud hud)
     {
         this.hud = hud;
-        Root = new LinenSheet(26) { Name = "HomesMenu", Visible = false };
+        Root = new GlassSheet(26) { Name = "HomesMenu", Visible = false };
         var column = Kit.Column(10);
         Root.AddChild(column);
 
@@ -35,14 +35,14 @@ public sealed class HomesSheet
         close.Pressed += () => Toggle(false);
         head.AddChild(close);
         column.AddChild(head);
-        column.AddChild(LinenSheet.Divider());
+        column.AddChild(GlassSheet.Divider());
 
         list = Kit.Column(8);
         scroll = Fields.Scroll(list, 180);
         column.AddChild(scroll);
 
-        column.AddChild(LinenSheet.Divider());
-        var move = new WovenLabel("Move house or buy a plot", Kit.Butter, 19, 700)
+        column.AddChild(GlassSheet.Divider());
+        var move = new Pill("Move house or buy a plot", Kit.Green, 19, 700)
         {
             Name = "MoveHouse",
             Icon = "house-line",
@@ -88,7 +88,7 @@ public sealed class HomesSheet
                 foreach (var r in residents.Take(3))
                 {
                     var wool = s.People.TryGetValue(r.Id, out var p) ? p.Wool : "";
-                    portraits.AddChild(new Hoop(40).Of(r.Id, r.Name, wool).Plain());
+                    portraits.AddChild(new HeadRound(40).Of(r.Id, r.Name, wool).Plain());
                 }
                 face.AddChild(portraits);
             }
@@ -111,7 +111,7 @@ public sealed class HomesSheet
             }
             face.AddChild(words);
 
-            var card = new ClothCard(face, () =>
+            var card = new GlassCard(face, () =>
             {
                 Toggle(false);
                 if (!home.Played) hud.Post(new HudCommand.SwitchHome(id));

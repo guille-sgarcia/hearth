@@ -1,7 +1,7 @@
 using System;
 using System.Linq;
 using Godot;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 
 namespace Hearth.Hud.Rest;
@@ -14,7 +14,7 @@ public sealed partial class PersonLabel : Control
 {
     const double Look = 0.1, Wait = 0.25;
     readonly GameHud hud;
-    readonly WovenLabel label = new WovenLabel("", Kit.Undyed, 20, 740) { Name = "PersonLabel", High = 40, Pad = 16 }.Plain();
+    readonly Pill label = new Pill("", Kit.Clear, 20, 740) { Name = "PersonLabel", High = 40, Pad = 16 }.Plain();
     string id = "";
     double since, rested;
     /// <summary>Where the pointer is, on the screen (told by whoever sees the input).</summary>
