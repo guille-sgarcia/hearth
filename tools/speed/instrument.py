@@ -157,3 +157,19 @@ s = p.read_text().replace('        new("morning",', '''        new("lane-low", n
         new("shade", new(22, 1.2f, -6), .32f, .25f, 10, 12, WeatherKind.Clear, Cast.Wardrobe, "Tree shade"),
         new("morning",''')
 p.write_text(s)
+
+p = Path('src/View/Flora/FloraView.cs')
+s = p.read_text().replace('    public void TrialPlant(string group)', '''    public void TrialCoverage(string mode)
+    {
+        var code = FloraShaders.Leaf;
+        if (mode == "depth") code = code.Replace("depth_draw_opaque,", "depth_draw_opaque, depth_prepass_alpha,");
+        if (mode == "clip") code = code.Replace("float light = s.r", "if (s.a <= 0.0) discard; float light = s.r");
+        if (mode == "scissor")
+            code = code.Replace(", alpha_to_coverage;", ";")
+                .Replace("ALPHA_ANTIALIASING_EDGE = 0.3;", "")
+                .Replace("ALPHA_TEXTURE_COORDINATE = UV * 256.0;", "");
+        if (_palette!.Leaf.Shader.Code != code) _palette.Leaf.Shader.Code = code;
+    }
+
+    public void TrialPlant(string group)''')
+p.write_text(s)

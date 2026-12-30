@@ -48,6 +48,7 @@ public partial class Bench
         var env = _game.Air.Env;
         var view = GetViewport();
         if (cut.StartsWith("plant-", StringComparison.Ordinal)) lane.Materials.Flora?.TrialPlant(cut[6..]);
+        if (cut.StartsWith("leaf-", StringComparison.Ordinal)) lane.Materials.Flora?.TrialCoverage(cut[5..]);
         if (cut == "auto" && !_autoAdded)
         {
             AddChild(new FrameKeeper());
