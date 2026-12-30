@@ -130,9 +130,11 @@ High is 80% of the size with 2x MSAA, clean-cut leaves and everything else on. `
 
 - Hair, lashes, freckles and the shadows at people's feet hold still on Medium as on High.
 - A picket fence stays whole. Its thin rails break into small steps that wander along them.
-- **Roofs seen flat and from far off shimmer.** On Medium the gaps between the tiles run together into long dark bars that jump from
-  row to row; High keeps the rows and has a finer flicker of dots. The tiles' gaps are real geometry thinner than a pixel there: a
-  plainer far roof would cure it on both, more pixels would not.
+- **Roofs from far off.** The tiles are real ones; past 11 m they melt into a flat slope painted with the same tiles (`RoofSlopes`). Before that the
+  gaps ran together into long dark bars that jumped as the camera turned. Same camera turn before and after, change between frames (mean, worst tenth):
+  from the eaves 3.04 / 6.71 to 2.28 / 4.38 on Medium and 2.27 / 4.73 to 2.01 / 3.72 on High; from the street 3.77 / 6.82 to 3.18 / 6.44 and
+  3.84 / 7.05 to 3.34 / 6.92. The picture card spends less on it: 11.96 to 11.68 ms and 11.51 to 11.19 ms on Medium, 22.09 to 21.22 ms and
+  20.83 to 19.93 ms on High. What is left at the street is the rest of the lane.
 
 What is left of the difference between two frames once the movement is taken out (levels of 255, average and worst tenth of the
 blocks; not all of it is flicker, people and leaves also move):
