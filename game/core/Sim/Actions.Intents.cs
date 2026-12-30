@@ -193,10 +193,12 @@ public static partial class Actions
             null or "talk" => due,
             "linger" => true,
             "go" => due && action.Next!.Type == "idle",
-            "use" => (action.Clip ?? action.Verb) is "sit" or "recline",
+            // Lived residents get up via Workday.LeaveHobby and the
+            // normal exit. Do not discard a seated pose or its reservation.
+            "use" => !Rhythm.On(world) && (action.Clip ?? action.Verb) is "sit" or "recline",
             _ => false
         };
-        if (!free || Channels.LiveTalk(agent) != null) return false;
+        if (!free || Channels.LiveTalk(agent) != null || agent.Channels?.Hands?.Verb == "eat" && Rhythm.On(world)) return false;
         foreach (var other in world.Agents)
             if (Channels.LiveTalk(other)?.PartnerId == agent.Id) return false;
         return true;

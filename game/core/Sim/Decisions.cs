@@ -398,13 +398,20 @@ public static class Decisions
         }
         var dueAtWork = false;
         double? leaveIn = null;
+        CommuteJob? morning = null;
         var hungerBeforeWork = 25.0;
         void Consider(double score, Intent intent)
         {
             if (!Upbringing.Allows(world, agent, intent) || Headway.Avoids(world, agent, intent) || Leisure.Spent(world, agent, intent)) return;
             // Keep the morning free of errands that would run past departure.
             // Care and pressing needs can still make someone late.
-            if (leaveIn > 0 && intent.Type is not ("job" or "care" or "wander") &&
+            if (morning != null && intent.ObjectId != null && intent.Type != "care" &&
+                !(intent.Type == "eat" && motives.Hunger < 20 || intent.Type == "sleep" && motives.Energy < 16))
+            {
+                if (leaveIn <= 0 || !Workday.Fits(world, agent, morning, intent)) return;
+                if (intent.Type == "eat" && motives.Hunger < 68 && Commute.AtHome(agent)) score += 45;
+            }
+            else if (leaveIn > 0 && intent.Type is not ("job" or "care" or "wander") &&
                 !(intent.Type == "eat" && motives.Hunger < 40 || intent.Type == "sleep" && motives.Energy < 30 ||
                   intent.Type == "wash" && motives.Hygiene < 30) &&
                 2 * WalkMinutes(world, agent, intent) + 15 > leaveIn) return;
@@ -437,7 +444,10 @@ public static class Decisions
         var lateForWork = Autonomy.OfferWork(world, agent, Consider, out leaveIn);
         if (!played && Commute.Today(world, agent) is { } duty && world.Clock.Minute < duty.Start &&
             world.Clock.Minute >= duty.Start - 150)
+        {
+            morning = duty;
             leaveIn = Commute.Plan(world, agent, duty).LeaveBy - world.Clock.Minute;
+        }
         if (options.FirstOrDefault(option => option.Intent.Type == "job").Intent is { } job)
         {
             dueAtWork = !(leaveIn > 0);

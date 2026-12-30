@@ -75,7 +75,7 @@ public static class Commute
     // The resident lead is a minimum. A longer ride also needs time to reach the
     // street and walk from the stop. Allow for getting out of the house and the
     // pause between choices, then give the player a stable five-minute clock time.
-    internal static WorkJourney Plan(World world, Agent agent, CommuteJob job, bool onFoot = false)
+    internal static WorkJourney Plan(World world, Agent agent, CommuteJob job, bool onFoot = false, Spot? afterUse = null)
     {
         var site = job.Site;
         if (onFoot)
@@ -93,16 +93,17 @@ public static class Commute
             return new(job, "walk", duration, job.Start - Math.Ceiling(duration + turns));
         }
         // The horizontal distance alone can already guarantee the ride.
-        var dx = Math.Abs(site.UseX - agent.X);
+        var from = afterUse ?? new Spot(agent.X, agent.Z);
+        var dx = Math.Abs(site.UseX - from.X);
         var distance = dx > WALK_WHEN_FAIR ? dx
-            : CommuteMeters(new Spot(agent.X, agent.Z), new Spot(site.UseX, site.UseZ));
+            : CommuteMeters(from, new Spot(site.UseX, site.UseZ));
         var late = RunningLate(world.Clock.Minute, job.Start, false);
         var mode = ChooseCommute(new CommuteChoice(distance, Weathers.WeatherOf(world).Wet, late));
         var minutes = distance * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
         if (mode == "ride")
         {
-            var stopX = Math.Clamp(agent.X, -40, 118);
-            var walk = Math.Abs(stopX - agent.X) + Math.Abs(agent.Z - StreetMap.LANE_Z) + Math.Abs(site.UseZ - StreetMap.LANE_Z);
+            var stopX = Math.Clamp(from.X, -40, 118);
+            var walk = Math.Abs(stopX - from.X) + Math.Abs(from.Z - StreetMap.LANE_Z) + Math.Abs(site.UseZ - StreetMap.LANE_Z);
             // Stops follow the road. From Alder, the first stop can be in
             // the opposite direction, so straight-line time misses half the ride.
             var last = new Spot(stopX, StreetMap.LANE_Z);
@@ -115,8 +116,10 @@ public static class Commute
             minutes = Time.DEFAULT_TIMESCALE * (walk / Actions.WALK_SPEED + ride / Actions.RIDE_SPEED);
         }
         var margin = agent.Role != "player" ? 4 + 12 * Needs.TraitAxis(agent.Traits.Diligence, .5) : 18;
-        if (mode == "ride" && agent.Role == "resident" && Autonomy.Full(agent) &&
-            agent.Needs.Hunger >= 29 && !Weathers.WeatherOf(world).Wet) margin += 15;
+        // Keep the same deadline in rain. On a fine day any time actually
+        // left over after boarding can go towards walking the last stretch.
+        if (mode == "ride" && agent.Role == "resident" && Autonomy.Full(agent) && agent.Needs.Hunger >= 29)
+            margin += 15;
         var lead = Math.Max(COMMUTE_LEAD_MINUTES, 5 * Math.Ceiling((minutes + margin) / 5));
         return new WorkJourney(job, mode, minutes, job.Start - lead);
     }
