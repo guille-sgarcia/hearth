@@ -170,6 +170,8 @@ public static class Passing
         world.Society?.Kin.RemoveAll((row) => row.A == id || row.B == id);
         if (world.Life is { } life)
         {
+            foreach (var bond in life.Bonds.Where(b => b.MeetingId != null && (b.A == id || b.B == id)))
+                if (Happenings.EventById(world, bond.MeetingId) is { } meeting) meeting.State = "off";
             life.Bonds.RemoveAll((bond) => bond.A == id || bond.B == id);
             life.Promises.RemoveAll((row) => row.From == id || row.To == id);
             life.Scenes?.RemoveAll((scene) => scene.A == id || scene.B == id);

@@ -266,6 +266,9 @@ public partial class Person : Node3D
         if (Frozen) Face(0);
     }
 
+    /// <summary>Feed live voice audio loudness and vowel lip shape so the mouth follows the sound.</summary>
+    public void DriveMouth(float loudness, float round = -1f, float wide = -1f) => _babble.Drive(loudness, round, wide);
+
     /// <summary>React to something that just happened between people: a warm slant smiles (and may laugh), a cold one hurts.</summary>
     public void React(float slant)
     {
@@ -448,7 +451,7 @@ public partial class Person : Node3D
         want[1] = face.Smile; want[2] = face.Frown; want[3] = face.BrowUp; want[4] = face.BrowDown; want[5] = face.Pucker;
         want[0] = Figure.RestJaw + face.Jaw * 0.5f;
         if (asleep) want[0] = Figure.RestJaw + 0.07f;
-        else if (Talking && Speaking && !Frozen)
+        else if (((Talking && Speaking) || _babble.HasDrive) && !Frozen)
         {
             var (jaw, round, wide) = _babble.Step(dt);
             want[0] = Figure.RestJaw + 0.08f + jaw * 0.5f;

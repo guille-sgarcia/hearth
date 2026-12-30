@@ -73,6 +73,7 @@ public static partial class Actions
             if (home == null || door == null) return;
             if (JsMath.Hypot(door.Value.X - agent.X, door.Value.Z - agent.Z) <= 0.8)
             {
+                NoteDoorKnock(world, agent, door.Value.X, door.Value.Z);
                 var asked = Households.ArriveGuest(world, agent, home.Id);
                 Decisions.NoteUsed(world, agent, home.Id);
                 if (!asked && agent.Role == "player") Notify(world, $"{home.Name} does not ask you in");
@@ -116,6 +117,13 @@ public static partial class Actions
             return;
         }
         Go(world, agent, approach.X, approach.Z, next, obj.Id, StoryOf(obj));
+    }
+
+    /// <summary>Record a transient visitor knock at a door so the soundscape plays <c>act-knock</c> spatially.</summary>
+    static void NoteDoorKnock(World world, Agent agent, double x, double z)
+    {
+        world.DoorKnocks.Add(new DoorKnock(agent.Id, x, z, agent.Story ?? 0, world.Clock.Day * 1440 + world.Clock.Minute));
+        if (world.DoorKnocks.Count > 8) world.DoorKnocks.RemoveAt(0);
     }
 
     /// <summary>A resident does not put the player into a chat.</summary>
@@ -346,6 +354,14 @@ public static partial class Actions
                 if (grouped.Mode == "walk" && partner.Action?.Type == "go" && !atSlot && slot != null)
                 {
                     Go(world, agent, slot.X, slot.Z, new Followup { Type = "talk", PartnerId = partner.Id }, null, grouped.Story);
+                    // If a moving group's slot has no route, Go leaves the finished walk
+                    // in place. Its empty waypoint list otherwise retries every substep.
+                    if (replacing != null && ReferenceEquals(PostureOf(agent), replacing))
+                    {
+                        SocialModel.DropMember(world, agent.Id);
+                        agent.SocialCooldown = Math.Max(agent.SocialCooldown, 15);
+                        Done();
+                    }
                     return;
                 }
                 if (near || atSlot)
@@ -399,6 +415,8 @@ public static partial class Actions
             Commit(world, agent, replacing, null);
             if (home != null)
             {
+                var step = Households.DoorStep(home.HomeChunkId);
+                NoteDoorKnock(world, agent, step?.X ?? agent.X, step?.Z ?? agent.Z);
                 // The walk's arrival tells the life layer as the doorstep case above does (it used to say nothing).
                 var asked = Households.ArriveGuest(world, agent, home.Id);
                 Decisions.NoteUsed(world, agent, home.Id);

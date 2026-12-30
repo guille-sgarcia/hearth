@@ -764,12 +764,15 @@ public partial class Main : Node3D
         return SoundRules.Surface(false, material);
     }
 
-    /// <summary>The sound follows the camera's focus: in or out, the hour and the weather.</summary>
+    /// <summary>The sound follows the camera's focus: in or out, the hour, the weather, mood, voices and activities.</summary>
     void Listen(double delta)
     {
         var focus = _camera.Focus;
         var inside = (_session.Controlled is { } c && c.Story > 0) || Hearth.Core.Sim.Layout.InsideClosedHouse(focus.X, focus.Z) != null;
         _indoors += ((inside ? 1 : 0) - _indoors) * Mathf.Min(1, (float)delta * 2.5f);
-        _sound.Listen(_state.Hour, _state.Weather.ToString().ToLowerInvariant(), Hearth.View.Wind.Now.Length(), _indoors, focus, (float)delta);
+        var weather = _state.Weather.ToString().ToLowerInvariant();
+        var (trouble, tenderness) = ActivityRules.SceneMood(Drawn.Agents, Drawn.Infants, _session.ControlledId, weather, focus.X, focus.Z);
+        _sound.Listen(_state.Hour, weather, Hearth.View.Wind.Now.Length(), _indoors, focus, (float)delta, trouble, tenderness);
+        _sound.Sync(Drawn, _people, _session.ControlledId, focus, (float)delta, _session.Sim.Pace);
     }
 }

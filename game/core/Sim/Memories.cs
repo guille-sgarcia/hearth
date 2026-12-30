@@ -103,6 +103,8 @@ public static class Memories
     /// <summary>Over the cap, the faintest goes, never the newest. Plain lines and notable ones are counted apart.</summary>
     static void Trim(Agent agent, bool notable, int cap)
     {
+        static double Priority(Memory m) => (m.Weight ?? 0) +
+            (m.Kind is "married" or "wedding" or "propose" or "born" or "first_kiss" && m.Participants is { Count: 2 } ? 100 : 0);
         var memory = agent.Memory;
         while (true)
         {
@@ -119,7 +121,7 @@ public static class Memories
             for (var i = 0; i < last; i++)
             {
                 if (memory[i].Notable != notable) continue;
-                if (low < 0 || (memory[i].Weight ?? 0) < (memory[low].Weight ?? 0)) low = i;
+                if (low < 0 || Priority(memory[i]) < Priority(memory[low])) low = i;
             }
             memory.RemoveAt(low);
         }
