@@ -224,6 +224,7 @@ public static partial class Careers
         var score = book.Effort / book.Minutes - missing * 0.5;
         if (agent.Role == "player" && SiteOf(careerId) is { } site && Duties.DutyPostOf(world, site.Id) is { Attendance: "follow", Choice.Length: > 0 }) score += 0.06;
         score = Math.Clamp(score, 0, 1);
+        RecordExperience(agent, book, careerId, rung, share, score);
         book.Shifts.Add(new ShiftNote { Day = book.Day, Career = careerId, Score = Math.Round(score, 3) });
         if (book.Shifts.Count > 10) book.Shifts.RemoveAt(0);
         var over = score - 0.5;
@@ -298,6 +299,7 @@ public static partial class Careers
     {
         if (agent.Life?.Work is not { } book) return;
         (book.At, book.Above, book.Boss, book.Crew, book.Warned, book.Ask, book.AskUntil) = (null, 0, 0, 0, 0, null, null);
+        book.Experience = null;
         WorkWear.Off(agent);
     }
 
@@ -328,6 +330,12 @@ public static partial class Careers
         }
         list.Add(new($"{crew.Boss} thinks well of them", (life.Work?.Boss ?? 0) >= boss));
         list.Add(new("Good standing", life.Standing >= 6));
+        var target = ExperienceNeeded(job.CareerId, next);
+        if (target > 0)
+        {
+            var earned = life.Work?.Experience ?? 0;
+            list.Add(new($"Experience in this post: {Math.Min(target, Math.Floor(earned))} of {target} shifts", earned >= target));
+        }
         var been = (Life.Now(world) - life.PromotedAt) / 1440;
         list.Add(new(been >= days ? "Time served" : $"{JsNumber.Format(Math.Ceiling(days - been))} more {(Math.Ceiling(days - been) == 1 ? "day" : "days")} in the post", been >= days));
         return list;
@@ -354,6 +362,7 @@ public static partial class Careers
             Life.SetEmployment(world, agent.Id, (held, _) => held == null ? (null, false) : (held with { StepIndex = held.StepIndex + 1, BlocksOnStep = 0 }, true));
         else Book(world, agent).Above += 1;
         var rung = Life.JobStep(world, agent.Id);
+        Book(world, agent).Experience = null;
         Book(world, agent).Been[job.CareerId] = Math.Max(rung, Book(world, agent).Been.TryGetValue(job.CareerId, out var best) ? best : 0);
         WorkWear.On(agent, job.CareerId, rung);
         return true;
@@ -368,6 +377,8 @@ public static partial class Careers
         var today = Math.Floor(world.Clock.Day);
         if (Life.JobStep(world, agent.Id) + 1 >= Rungs(job.CareerId)) return (false, "There is no higher post there");
         if (job.CareerId == Police && PolicePostTaken(world, job.StepIndex + 1)) return (false, $"The {StepAt(Police, job.StepIndex + 1)!.Title} post is filled");
+        if ((book.Experience ?? 0) < ExperienceNeeded(job.CareerId, Life.JobStep(world, agent.Id) + 1))
+            return (false, "They need more experience in this post");
         if (book.Asked is double asked && today - asked < 3) return (false, $"{boss} was asked only lately");
         book.Asked = today;
         var short_ = NextNeeds(world, agent).Where((need) => !need.Done).ToList();
@@ -583,6 +594,7 @@ public static partial class Careers
         book.Boss = Math.Clamp(F(book.Boss), -100, 100);
         book.Crew = Math.Clamp(F(book.Crew), -100, 100);
         book.Above = Math.Clamp(Math.Floor(F(book.Above)), 0, 4);
+        if (book.Experience is double earned) book.Experience = Math.Clamp(F(earned), 0, 20);
         book.Warned = Math.Clamp(Math.Floor(F(book.Warned)), 0, 2);
         if (book.Way == "steady" || WAYS.All((item) => item.Id != book.Way)) book.Way = null;
         if (book.Asked is double asked && !double.IsFinite(asked)) book.Asked = null;
