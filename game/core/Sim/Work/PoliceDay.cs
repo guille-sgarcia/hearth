@@ -94,7 +94,7 @@ public static class PoliceDay
 
     public static bool Choose(World w, Agent a, PoliceDuty duty)
     {
-        if (a.Action is not { Type: "shift", WorkplaceId: Station.Id, Waypoints: null } shift ||
+        if (a.Action is not { Type: "shift", WorkplaceId: Station.Id, Waypoints: null, PoliceOrder: null } shift ||
             !Careers.HasPoliceRank(w, a, duty) || !Shift.CareerWindowOpen(w.Clock.Minute, Careers.Police)) return false;
         var book = w.Life!.Police ??= new();
         switch (duty)
@@ -166,6 +166,7 @@ public static class PoliceDay
         path.RemoveAt(0);
         if (path.Count > 0) return;
         shift.Waypoints = null;
+        if (shift.PoliceOrder != null) return;
         shift.Label = "Back at the desk";
         Skills.Practice(a, "fitness", 2);
         var book = w.Life!.Police!;

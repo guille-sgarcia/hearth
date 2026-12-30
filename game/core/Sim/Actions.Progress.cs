@@ -836,7 +836,11 @@ public static partial class Actions
                 PromoteQueue(world, agent);
                 return;
             }
-            if (action.WorkplaceId == Station.Id) PoliceDay.Walk(world, agent, action, realSeconds);
+            if (action.WorkplaceId == Station.Id)
+            {
+                PoliceDay.Walk(world, agent, action, realSeconds);
+                Investigation.Advance(world, agent, action, simMinutes);
+            }
             var paid = Shift.AccrueShift(world, agent, simMinutes);
             if (Shift.TakeLunch(agent))
             {
