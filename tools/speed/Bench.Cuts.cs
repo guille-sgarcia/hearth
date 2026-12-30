@@ -17,8 +17,12 @@ public partial class Bench
     float[]? _glow;
     Light3D[]? _shadowLights;
 
+    static int Compiled(Performance.Monitor m) => (int)Performance.GetMonitor(m);
+    readonly bool _firstLook = System.Environment.GetEnvironmentVariable("SPEED_FIRST") == "1";
     void TrialFrame()
     {
+        if (_firstLook && _at >= 0 && _frame <= _settle + _sample)
+            GD.Print($"FIRST {_stops[_at].Name} {_frame} {Compiled(Performance.Monitor.PipelineCompilationsDraw)} {Compiled(Performance.Monitor.PipelineCompilationsMesh)} {Compiled(Performance.Monitor.PipelineCompilationsSurface)} {Compiled(Performance.Monitor.PipelineCompilationsSpecialization)}");
         if (_cuts.Length == 0) return;
         LaneLights.ListLamps = _frame == _settle;
         if ((_proof || Variant.StartsWith("lamp-still", StringComparison.Ordinal)) && _frame == _settle - 5)
@@ -110,10 +114,16 @@ public partial class Bench
             view.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Fxaa;
             RenderingServer.EnvironmentSetSdfgiRayCount(LaneLights.Trial switch
             {
-                "guard4" => RenderingServer.EnvironmentSdfgiRayCount.Count4,
-                "guard8" => RenderingServer.EnvironmentSdfgiRayCount.Count8,
+                "guard4" or "guard4two" or "guard4slow" => RenderingServer.EnvironmentSdfgiRayCount.Count4,
+                "guard8" or "guard8two" => RenderingServer.EnvironmentSdfgiRayCount.Count8,
                 _ => RenderingServer.EnvironmentSdfgiRayCount.Count16,
             });
+            var mode = LaneLights.Trial;
+            env.SdfgiCascades = mode.Contains("two") ? 2 : 3;
+            env.SdfgiUseOcclusion = mode != "guardopen";
+            RenderingServer.EnvironmentSetSdfgiFramesToUpdateLight(mode.Contains("slow")
+                ? RenderingServer.EnvironmentSdfgiFramesToUpdateLight.In16Frames
+                : RenderingServer.EnvironmentSdfgiFramesToUpdateLight.In4Frames);
             _game.Air.Moon.ShadowEnabled = LaneLights.Trial != "moon";
             _game.Air.Moon.DirectionalShadowMaxDistance = LaneLights.Trial.Contains("single") ? 24f : 40f;
         }
