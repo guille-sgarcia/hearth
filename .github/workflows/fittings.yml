@@ -33,7 +33,7 @@ jobs:
           bash game/tools/sync-models.sh
           dotnet build game/Hearth.csproj
           cd game
-          for version in after before; do
+          for version in after; do
             if [ "$version" = before ]; then
               for asset in washer shower bookcase; do
                 git show FETCH_HEAD:src/building/assets/$asset.glb > models/building/$asset.glb

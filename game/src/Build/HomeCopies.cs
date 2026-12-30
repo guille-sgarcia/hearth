@@ -32,13 +32,16 @@ public static class HomeCopies
         if (copy is not { } made) return;
         foreach (var mesh in meshes)
         {
+            // Static GI voxelises the closed case and its two stand-ins into the wall.
+            // Match the movable furniture in LaneBatches. Keep direct shadows on the proxy.
+            mesh.GIMode = GeometryInstance3D.GIModeEnum.Dynamic;
             mesh.VisibilityRangeEnd = Far;
             mesh.VisibilityRangeEndMargin = Margin;
             mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         }
-        node.AddChild(new MeshInstance3D { Name = "Far", Mesh = made.Few, VisibilityRangeBegin = Far, VisibilityRangeBeginMargin = Margin });
+        node.AddChild(new MeshInstance3D { Name = "Far", GIMode = GeometryInstance3D.GIModeEnum.Dynamic, Mesh = made.Few, VisibilityRangeBegin = Far, VisibilityRangeBeginMargin = Margin });
         // (In full: a coarser one would throw its shadow on the piece itself.)
-        node.AddChild(new MeshInstance3D { Name = "Shade", Mesh = made.Whole, VisibilityRangeEnd = Far, VisibilityRangeEndMargin = Margin, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, LodBias = 64 });
+        node.AddChild(new MeshInstance3D { Name = "Shade", GIMode = GeometryInstance3D.GIModeEnum.Disabled, Mesh = made.Whole, VisibilityRangeEnd = Far, VisibilityRangeEndMargin = Margin, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, LodBias = 64 });
         // Bed measurement must see the authored surfaces once, even under a sleeping person.
         if (stem == "bedroom/double-bed")
         {
@@ -64,7 +67,17 @@ public static class HomeCopies
                 if (material.Transparency != BaseMaterial3D.TransparencyEnum.Disabled) continue;
                 var into = plain;
                 if (material.EmissionEnabled && !lit.TryGetValue(material, out into!)) lit[material] = into = new Gathered();
-                into.Add(mesh.Mesh.SurfaceGetArrays(i), at, material.AlbedoColor, material.VertexColorUseAsAlbedo);
+                // The small relief tiles need no texture lookup on the distant copy. Carry their
+                // diffuse midtones in the vertices instead of baking the white texture multiplier.
+                var tint = material.AlbedoColor;
+                if (material.VertexColorUseAsAlbedo && material.AlbedoTexture != null)
+                    tint *= material.ResourceName switch
+                    {
+                        "clay" => new Color("#ba5e46"),
+                        "oak" or "Bookcase_wood" or "CounterWood" or "SinkWood" => new Color("#a36641"),
+                        _ => Colors.White,
+                    };
+                into.Add(mesh.Mesh.SurfaceGetArrays(i), at, tint, material.VertexColorUseAsAlbedo);
             }
         }
         var made = new List<(Gathered, Material)>();
