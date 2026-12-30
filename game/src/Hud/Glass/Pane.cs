@@ -150,7 +150,7 @@ public static partial class Pane
         on.SetInstanceShaderParameter(Top, Plain(skin.Top));
         on.SetInstanceShaderParameter(Foot, Plain(skin.Foot));
         var inside = on.IsInsideTree();
-        var lies = inside && Within<IGround>(on);
+        var lies = inside && on is not GlassPart { Ground: true } && Within<IGround>(on);
         var own = inside && Within<IPicture>(on);
         var made = own ? Copying : Material;
         if (on.Material != made) on.Material = made;

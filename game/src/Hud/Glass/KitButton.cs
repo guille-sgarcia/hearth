@@ -194,6 +194,9 @@ public sealed partial class GlassPart : Control
 
     public GlassPart() : this(Glaze.Panel) { }
 
+    /// <summary>It is what the rest of its part lies on (<see cref="Pane.IGround"/>), not a piece that lies there.</summary>
+    public bool Ground { get; init; }
+
     public Glaze Glaze
     {
         get => skin;

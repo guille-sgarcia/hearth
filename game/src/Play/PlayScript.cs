@@ -198,6 +198,8 @@ public partial class PlayScript : Node
         var view = GetTree().Root.GetViewportRid();
         RenderingServer.ViewportSetMeasureRenderTime(view, true);
         var sums = new double[2, 4];
+        // (The card's time from the middle of each turn, against that of the turns beside it: the picture itself changes meanwhile.)
+        var turns = new List<double>();
         // What draws itself again while it is only looked at.
         var drawn = new Dictionary<string, int>();
         foreach (var part in Controls(_hud))
@@ -216,12 +218,13 @@ public partial class PlayScript : Node
             began = 0;
         }
         RenderingServer.FramePreDraw += Drawn;
-        for (var round = 0; round < 8; round++)
+        for (var round = 0; round < 17; round++)
         {
             var with = round % 2 == 0 ? 0 : 1;
+            var card = new List<double>();
             _hud.Visible = with == 0;
             Hearth.Hud.Glass.Haze.Shows(with == 0);
-            await Frames(20);
+            await Frames(12);
             if (round == 0) drawn.Clear();
             _hud.Cost = (0, 0, 0);
             for (var i = 0; i < frames; i++)
@@ -230,20 +233,24 @@ public partial class PlayScript : Node
                 began = Godot.Time.GetTicksUsec();
                 side = with;
                 sums[with, 0] += RenderingServer.ViewportGetMeasuredRenderTimeCpu(view);
-                sums[with, 1] += RenderingServer.ViewportGetMeasuredRenderTimeGpu(view);
+                card.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(view));
+                sums[with, 1] += card[^1];
                 sums[with, 2] += RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
             }
             if (with == 0 && _hud.Cost is { } cost) script = (script.Total + cost.Total, script.Frames + cost.Frames, Math.Max(script.Longest, cost.Longest));
             _hud.Cost = null;
+            turns.Add(card.Order().ElementAt(card.Count / 2));
             if (round == 0) GD.Print($"Cost: drawn again in {frames} frames: {string.Join(", ", drawn.OrderByDescending((d) => d.Value).Take(8).Select((d) => $"{d.Key} {d.Value}"))}");
         }
         RenderingServer.FramePreDraw -= Drawn;
         _hud.Visible = true;
         Hearth.Hud.Glass.Haze.Shows(true);
         RenderingServer.ViewportSetMeasureRenderTime(view, false);
-        double Each(int with, int what) => sums[with, what] / (4.0 * frames);
+        double Each(int with, int what) => sums[with, what] / ((with == 0 ? 9.0 : 8.0) * frames);
         string[] names = ["render CPU ms", "render GPU ms", "draw calls", "whole process ms"];
         for (var i = 0; i < 4; i++) GD.Print($"Cost: {names[i]}: {Each(0, i):0.000} with the HUD, {Each(1, i):0.000} without, {Each(0, i) - Each(1, i):0.000} its own");
+        var own = Enumerable.Range(1, 15).Select((i) => (i % 2 == 0 ? 1 : -1) * (turns[i] - (turns[i - 1] + turns[i + 1]) / 2)).Order().ToList();
+        GD.Print($"Cost: the card's own time for the HUD, turn against turn: {own[7]:0.00} ms (half of them {own[3]:0.00} to {own[11]:0.00}) of {turns.Order().ElementAt(8):0.0}");
         GD.Print($"Cost: in that time the HUD was painted {_hud.Painted - painted} times and laid out {_hud.Laid - laid} times");
         if (Hearth.Hud.Glass.Faces.Source is FaceStudio faces) GD.Print($"Cost: portraits made {faces.Made}, the slowest step {faces.Slowest:0.0} ms of one frame");
         GD.Print($"Cost: HUD script {script.Total / Math.Max(1, script.Frames):0.0000} ms a frame, the longest {script.Longest:0.00} ms, over {script.Frames} frames");
@@ -537,6 +544,12 @@ public partial class PlayScript : Node
             if (n.Length > 4) _camera.TargetDistance = n[4];
         }
         await Frames(6);
+        // (It glides there: what is clicked next is aimed at where it stands then.)
+        for (var (was, tries) = (Transform3D.Identity, 0); tries < 90 && !was.IsEqualApprox(_camera.GlobalTransform); tries++)
+        {
+            was = _camera.GlobalTransform;
+            await Frames(2);
+        }
         return null;
     }
 

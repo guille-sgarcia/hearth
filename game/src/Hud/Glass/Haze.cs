@@ -18,7 +18,8 @@ public partial class Haze : CompositorEffect
     public static Haze? Now { get; private set; }
 
     /// <summary>A quarter of the picture, for the bent edge; and an eighth, blurred.</summary>
-    public readonly Texture2Drd Near = new(), Far = new();
+    public Texture2Drd Near { get; private set; } = new();
+    public Texture2Drd Far { get; private set; } = new();
 
     readonly Godot.Environment look;
     readonly Rid window;
@@ -29,7 +30,7 @@ public partial class Haze : CompositorEffect
     Vector2I size;
     Transform3D stood;
     readonly System.Collections.Generic.List<Rid> old = [];
-    bool skipped, gone, seen = true;
+    bool skipped, gone, made, seen = true;
     static Haze? one;
 
     // (The engine makes one of these by itself when it reads the scripts.)
@@ -128,11 +129,12 @@ public partial class Haze : CompositorEffect
         if (now.X < 8 || now.Y < 8 || !Begin()) return;
         var stands = data.GetRenderSceneData().GetCamTransform();
         var fresh = false;
-        if (now != size || !near.IsValid)
+        if (!near.IsValid || At(now, NEAR) != At(size, NEAR))
         {
             // (The glass still shows the last ones: they go once it has the new.)
             old.AddRange([near, half, far]);
             size = now;
+            made = true;
             (near, half, far) = (Made(At(size, NEAR)), Made(At(size, FAR)), Made(At(size, FAR)));
             (sets[1], sets[2]) = (Set(near, half), Set(half, far));
             fresh = true;
@@ -167,16 +169,16 @@ public partial class Haze : CompositorEffect
             card.ComputeListDispatch(list, (uint)(to.X + 7) / 8, (uint)(to.Y + 7) / 8, 1);
             card.ComputeListEnd();
         }
-        if (Near.TextureRdRid != near) Callable.From(Shown).CallDeferred();
+        if (made) { made = false; Callable.From(Shown).CallDeferred(); }
     }
 
     void Shown()
     {
         if (gone || !near.IsValid) return;
-        (Near.TextureRdRid, Far.TextureRdRid) = (near, far);
+        // (New ones, not the old ones told of a new picture: what is drawn with them would go on showing the last.)
+        (Near, Far) = (new Texture2Drd { TextureRdRid = near }, new Texture2Drd { TextureRdRid = far });
         foreach (var one in old) if (one.IsValid) card!.FreeRid(one);
         old.Clear();
-        if (Now == this) return;
         Now = this;
         Pane.Follow();
     }
