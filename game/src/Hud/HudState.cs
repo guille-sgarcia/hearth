@@ -120,6 +120,8 @@ public sealed record HudPerson(string First, string Wool);
 
 /// <summary>What the played person could use from where they stand. <see cref="Verb"/> is empty when it cannot be used now, and <see cref="Name"/> says why.</summary>
 /// <param name="Kind">"object", "person", "door" or "work".</param>
+public sealed record HudPhone(string ObjectId, string Offer, string Refusal);
+
 public sealed record HudReach(string Kind, string Id, string Verb, string Name, double X, double Y, double Z);
 
 /// <summary>One line of an action card.</summary>
@@ -216,6 +218,8 @@ public sealed record HudState
     public string Prompt { get; init; } = "";
     /// <summary>The same, in its parts and with where it is, for the label that hangs on it; null for nothing.</summary>
     public HudReach? Reach { get; init; }
+    /// <summary>The telephone of their own home, and what stands in the way of using it now; null without one.</summary>
+    public HudPhone? Phone { get; init; }
 
     /// <summary>What they are at that a need does not break off (<c>NeedOrder.Bound</c>): "work", "school", "event", "this", or empty.</summary>
     public string Bound { get; init; } = "";

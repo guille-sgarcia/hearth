@@ -31,6 +31,16 @@ public static class KitRules
         return bound.Length > 0 ? $"{said} · {does} {After(bound)}" : $"{said} · press to {ask}";
     }
 
+    /// <summary>What a pill over the way to mend a low need says: "Tired · go to bed". <paramref name="verb"/> is the thing's own offer, or that there is none.</summary>
+    public static string Plea(string id, string verb, bool missing)
+    {
+        var feels = id switch { "hunger" => "Hungry", "energy" => "Tired", "fun" => "Bored", "hygiene" => "Grubby", "social" => "Lonely", "comfort" => "Uncomfortable", "purpose" => "Restless", _ => "Low" };
+        var does = verb.Length > 1 ? char.ToLowerInvariant(verb[0]) + verb[1..] : verb;
+        if (!missing && id == "energy" && verb == "Sleep") does = "go to bed";
+        if (!missing && id == "hunger" && verb == "Eat") does = "eat something";
+        return $"{feels} · {does}";
+    }
+
     static string After(string bound) => bound switch { "work" => "after work", "school" => "after school", "event" => "when this is over", "this" => "after this", _ => "" };
 
     /// <summary>The second, explicit choice where a need is critical: "Leave work and eat now".</summary>
@@ -56,6 +66,15 @@ public static class KitRules
         static string Low(string word) => word.Length > 1 && char.IsLower(word[1]) ? char.ToLowerInvariant(word[0]) + word[1..] : word;
         var bond = kin.Length > 0 ? kin : stage.Length > 0 ? Low(stage) : "not met yet";
         return doing.Length == 0 || doing == "Free" ? bond : $"{bond} · {Low(Now(doing))}";
+    }
+
+    /// <summary>What stands under a name over their ring: "Your brother · talking with you".</summary>
+    public static string Beside(string kin, string stage, string doing, bool withYou)
+    {
+        static string Low(string word) => word.Length > 1 ? char.ToLowerInvariant(word[0]) + word[1..] : word;
+        var bond = kin.Length > 0 ? $"Your {Low(kin)}" : stage;
+        var at = doing.Length == 0 || doing == "Free" ? "" : withYou && doing is ("Chat" or "Talk") ? "talking with you" : Low(Now(doing)) + (withYou ? " with you" : "");
+        return at.Length == 0 ? bond : bond.Length == 0 ? at[..1].ToUpperInvariant() + at[1..] : $"{bond} · {at}";
     }
 
     static readonly HashSet<string> Deeds = new("Admire Chat Cook Dance Dry Eat Get Grab Listen Prepare Read Shake Use Wash Watch Water Sleep Nap Sit Rest Talk Play Walk Ride Study Exercise Look Take".Split(' '));

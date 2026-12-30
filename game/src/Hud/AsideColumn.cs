@@ -19,8 +19,6 @@ public sealed partial class AsideColumn : VBoxContainer
     readonly List<(HudHelp Help, Pill Label)> needs = new();
     readonly List<Rect2> keeps = new();
     public Control World { get; } = new() { Name = "Trouble", MouseFilter = MouseFilterEnum.Ignore };
-    readonly List<Label> values = new();
-    readonly List<TextureRect> cameras = new();
     public bool Covers(Rect2 box) => World.Visible && needs.Any(n => n.Label.GetRect().Intersects(box));
     readonly List<TextureRect> arrows = new();
     string stamp = "", passed = "";
@@ -178,19 +176,14 @@ public sealed partial class AsideColumn : VBoxContainer
         var ids = s.Alerts.Select(a => a.Id).ToHashSet();
         put.RemoveWhere(id => !ids.Contains(id));
         told.RemoveWhere(id => !ids.Contains(id));
-        var live = s.Alerts.Where(a => !put.Contains(a.Id)).OrderByDescending(a => a.Urgent).Take(6).ToList();
+        // (What the played person lacks is on their own tile and on the orange pill.)
+        var live = s.Alerts.Where(a => !put.Contains(a.Id) && !(a.AgentId == s.AgentId && (a.Id.StartsWith("hunger:") || a.Id.StartsWith("energy:")))).OrderByDescending(a => a.Urgent).Take(6).ToList();
         if (live.Count(a => told.Add(a.Id)) > 0) Alerted?.Invoke();
         var item = s.Town.Events.FirstOrDefault(e => e.State == "planned" && e.Id != passed &&
             (e.Day - s.Day) * 1440 + e.Start - s.Minute is > 0 and <= 30);
         var next = $"{s.AgentId}|{item?.Id}|{string.Join("/", live.Select(a => a.Id + a.Text))}|{string.Join("/", s.Help.Select(h => h.ObjectId + h.Offer + h.Need.Id))}";
         if (next == stamp)
         {
-            for (int i = 0; i < values.Count; i++)
-            {
-                var n = s.Help[i].Need;
-                var text = $"{n.Label} {n.Value:0}";
-                if (values[i].Text != text) { values[i].Text = text; lastLayout = null; }
-            }
             return;
         }
         stamp = next;
@@ -200,8 +193,6 @@ public sealed partial class AsideColumn : VBoxContainer
         Clear(World);
         needs.Clear();
         arrows.Clear();
-        cameras.Clear();
-        values.Clear();
         foreach (var a in live)
         {
             var later = new MiniButton("x", Kit.IconInk) { Name = "Dismiss", Tip = "Dismiss" };
@@ -226,7 +217,7 @@ public sealed partial class AsideColumn : VBoxContainer
                 hud.Post(new HudCommand.Look(current.X, current.Z, current.Story));
                 if (a.AgentId != hud.State.AgentId) hud.OpenCard(SocialOffers.PERSON_TARGET + a.AgentId);
                 if (a.Id.StartsWith("guest:")) Dismiss(a.Id);
-            }, main: a.Urgent);
+            });
             go.Tip = $"{a.Text} · go there";
             Card("Alert", Inside(picture, a.Text, "", later, go));
         }
@@ -239,12 +230,7 @@ public sealed partial class AsideColumn : VBoxContainer
         }
         foreach (var h in s.Help)
         {
-            var b = new Pill(h.Verb, Kit.Low, 22, 740) { Name = "Need_" + h.Need.Id, High = 50, Warn = true, Pad = 20, Most = 225 };
-            b.Add(Kit.Icon("warning", 22, Kit.Ink));
-            values.Add(Kit.Words($"{h.Need.Label} {h.Need.Value:0}", 19, 680, Kit.Ink));
-            b.Add(values[^1]);
-            cameras.Add(Kit.Icon("video-camera", 22, Kit.Ink));
-            b.Add(cameras[^1]);
+            var b = new Pill(KitRules.Plea(h.Need.Id, h.Verb, h.ObjectId == ""), Kit.Low, 21, 700) { Name = "Need_" + h.Need.Id, High = 50, Warn = true, Pad = 20, Most = 340 };
             var direction = Kit.Icon("caret-right", 22, Kit.Ink);
             direction.Visible = false;
             arrows.Add(direction);
@@ -262,22 +248,24 @@ public sealed partial class AsideColumn : VBoxContainer
     }
 
     /// <summary>Its upper right corner goes there, and it reaches no lower than <paramref name="bottom"/>: what has no room is counted on a pill.</summary>
-    public void Place(Vector2 corner, float bottom)
+    public void Place(Vector2 corner, float bottom, bool beside = false)
     {
         question.Visible = pending != null && !answered.HasValue;
         var room = bottom - corner.Y - (question.Visible ? question.GetCombinedMinimumSize().Y + 10 : 0);
+        // (Three in all with the question; beside an open panel the question alone.)
+        var most = beside ? 0 : Most - (question.Visible ? 1 : 0);
         var shown = 0;
         foreach (var card in cards)
         {
             var high = card.GetCombinedMinimumSize().Y + 10;
-            var fits = (shown < Most || all) && (room >= high || shown == 0 && !question.Visible);
+            var fits = (shown < most || all) && (room >= high || shown == 0 && !question.Visible && !beside);
             if (card.Visible != fits) card.Visible = fits;
             if (!fits) { room = 0; continue; }
             room -= high;
             shown++;
         }
         var left = cards.Count - shown;
-        if (cards.Count <= Most) all = false;
+        if (cards.Count <= most) all = false;
         rest.Visible = left > 0 || all;
         rest.Text = all && left == 0 ? "Fewer" : $"+{left} more";
         Size = GetCombinedMinimumSize();
@@ -333,9 +321,8 @@ public sealed partial class AsideColumn : VBoxContainer
             var p = hud.Project?.Invoke(top) / hud.AppliedScale ?? new Vector2(size.X / 2, size.Y * 2);
             var stairs = hud.ViewedFloor is { } floor && floor() != h.Story;
             var edge = !missing && (stairs || !screen.Grow(-24).HasPoint(p));
-            cameras[i].Visible = edge;
             label.Icon = missing ? "hammer" : HudIcons.Action(h.Offer, h.Verb);
-            label.Text = edge ? h.Place : h.Verb;
+            label.Tip = missing ? "Build one" : edge ? $"{h.Place} · press to look there" : $"{h.Place} · press and they go";
             var direction = arrows[i];
             direction.Visible = edge;
             if (edge)
@@ -348,7 +335,7 @@ public sealed partial class AsideColumn : VBoxContainer
             }
             label.Size = label.GetCombinedMinimumSize();
             var at = missing ? new Vector2(22, size.Y - 420) : edge ? CardPlace.Edge(size, p, label.Size) : p - new Vector2(label.Size.X / 2, label.Size.Y + 24);
-            Put(label, at, edge ? screen : screen.Grow(-24));
+            Put(label, at, screen.Grow(edge ? -22 : -24));
         }
     }
 }

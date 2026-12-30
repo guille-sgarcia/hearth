@@ -65,4 +65,19 @@ public class KitRulesTests
         Assert.True(KitRules.IsMiddling(43, true));
         Assert.Equal("Leave work and eat now", KitRules.LeaveNow("hunger", "work"));
     }
+
+    [Theory]
+    [InlineData("energy", "Sleep", false, "Tired · go to bed")]
+    [InlineData("energy", "Lounge", false, "Tired · lounge")]
+    [InlineData("hunger", "No food here", true, "Hungry · no food here")]
+    public void APillOverTheWaySaysWhatIsWrongAndWhatToDo(string need, string verb, bool missing, string said) =>
+        Assert.Equal(said, KitRules.Plea(need, verb, missing));
+
+    [Theory]
+    [InlineData("Brother", "Brother", "Chat", true, "Your brother · talking with you")]
+    [InlineData("", "Close friend", "Read", false, "Close friend · reading")]
+    [InlineData("", "Stranger", "", false, "Stranger")]
+    [InlineData("", "Stranger", "Free", false, "Stranger")]
+    public void UnderANameStandsWhoTheyAreAndWhatTheyDo(string kin, string stage, string doing, bool withYou, string said) =>
+        Assert.Equal(said, KitRules.Beside(kin, stage, doing, withYou));
 }

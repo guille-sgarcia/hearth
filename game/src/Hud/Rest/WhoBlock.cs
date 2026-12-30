@@ -179,8 +179,10 @@ public sealed partial class MoodTile : KitButton
     public void Paint(HudCause? cause)
     {
         if (Visible != (cause != null)) Visible = cause != null;
-        if (cause == null || cause == Cause) { Cause = cause; return; }
+        // (How much it weighs changes by the minute and is not on the tile.)
+        var same = cause != null && Cause is { } had && had.Label == cause.Label && had.Memory == cause.Memory && had.Value < 0 == cause.Value < 0;
         Cause = cause;
+        if (cause == null || same) return;
         icon.Texture = HudIcons.Get(HudIcons.Cause(cause));
         Tip = $"{cause.Label}{(cause.Memory.Length > 0 ? " · press for why" : "")}";
         Again();

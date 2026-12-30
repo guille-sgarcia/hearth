@@ -14,12 +14,14 @@ public static class Kit
     // ---- Colours. Never the only sign of anything: a word or an icon goes with each.
     static Color Hex(string hex) => Color.FromHtml(hex);
     /// <summary>Words, icons, and second words. All of them pass 4.5 to 1 on glass.</summary>
-    public static readonly Color Ink = Hex("#17324d"), IconInk = Hex("#1f4a73"), Soft = Hex("#48637e");
+    public static readonly Color Ink = Hex("#17324d"), IconInk = Hex("#1f4a73"), Soft = Hex("#35506a");
     /// <summary>Words on a heading, icons on what is on; and nowhere else.</summary>
     public static readonly Color White = Hex("#ffffff");
 
     /// <summary>What a pill or a button can be made of (<see cref="GlazeOf"/>): plain glass; green for the main answer and what is chosen; orange for what is low or wrong.</summary>
     public static readonly Color Clear = Hex("#f4f9fe"), Green = Hex("#86dc68"), Low = Hex("#ffa84a");
+    /// <summary>The dot of something new.</summary>
+    public static readonly Color News = Hex("#f8971d");
     /// <summary>Danger and anger, and nothing else.</summary>
     public static readonly Color Red = Hex("#c5352c");
     /// <summary>Words in green (what fits, a gain), in orange (short of, low) and in red, on glass.</summary>

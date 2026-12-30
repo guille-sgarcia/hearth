@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearth.Hud.Glass;
@@ -13,10 +14,11 @@ public sealed partial class GuideLine : Control
 {
     const float Wide = 392, In = Wide - 28;
     readonly GameHud hud;
-    readonly GlassSheet sheet = new(14) { Name = "GuideSteps" };
+    readonly GlassSheet sheet = new(14) { Name = "GuidePanel" };
     readonly Heading heading = new() { Name = "GuideLine" };
     readonly VBoxContainer column = Kit.Column(6), steps = Kit.Column(2);
-    string stamp = "", told = "";
+    string stamp = "", told = "", latest = "";
+    HashSet<string> known = new();
 
     public GuideLine(GameHud hud)
     {
@@ -26,7 +28,9 @@ public sealed partial class GuideLine : Control
         Visible = false;
         AddChild(sheet);
         sheet.AddChild(column);
+        heading.Skipped += () => hud.Post(new HudCommand.EndGuide());
         column.AddChild(heading);
+        steps.Name = "GuideSteps";
         column.AddChild(steps);
         heading.Pressed += () =>
         {
@@ -42,7 +46,7 @@ public sealed partial class GuideLine : Control
 
     public Control Line => heading;
     /// <summary>The parts Tab goes through.</summary>
-    public Control[] Stops => steps.Visible ? [heading, .. steps.FindChildren("*", recursive: true, owned: false).OfType<BaseButton>()] : [heading];
+    public Control[] Stops => steps.Visible ? [heading, .. heading.More, .. steps.FindChildren("*", recursive: true, owned: false).OfType<BaseButton>()] : [heading, .. heading.More];
     static bool Folded => Menu.Prefs.Now.GuideFolded;
 
     public void Paint(HudState s)
@@ -61,19 +65,25 @@ public sealed partial class GuideLine : Control
             var at = first.Steps.FindIndex((t) => !t.Done);
             if (at < 0) at = first.Steps.Count - 1;
             var current = first.Steps[at].Step;
+            heading.Skips = true;
             heading.Say("The first day", $"{first.Steps.Count((t) => t.Done)} of {first.Steps.Count}", Folded ? $"{current.Title}: {current.How}" : "Fold it away");
-            // (Three at a time: the one before, the one that is next, the one after.)
-            var from = Mathf.Clamp(at - 1, 0, Mathf.Max(0, first.Steps.Count - 3));
+            // (Three at a time: the one just done, with its tick, then those that come next.)
+            var ticked = first.Steps.Where((t) => t.Done).Select((t) => t.Step.Id).ToHashSet();
+            if (ticked.Except(known).FirstOrDefault() is { } fresh) latest = known.Count > 0 || ticked.Count == 1 ? fresh : first.Steps.FindLast((t) => t.Done).Step.Id;
+            if (ticked.Except(known).Contains(told)) told = "";
+            known = ticked;
+            var rows = first.Steps.Where((t) => t.Step.Id == latest && t.Done).Concat(first.Steps.Where((t) => !t.Done)).Take(3).ToList();
             var open = told.Length > 0 ? told : current.Id;
-            foreach (var (step, done) in first.Steps.Skip(from).Take(3))
+            foreach (var (step, done) in rows)
             {
-                var row = new StepRow(IconOf(step.Id), step.Title, done, step.Id == current.Id && !done, step.Id == open && !done ? step.How : "", step.Id == open ? () => hud.Post(new HudCommand.EndGuide()) : null) { Name = $"Step_{step.Id}", Tip = step.Id == open ? "" : step.How };
+                var row = new StepRow(IconOf(step.Id), step.Title, done, step.Id == current.Id && !done, step.Id == open && !done ? step.How : "") { Name = $"Step_{step.Id}", Tip = step.Id == open ? "" : step.How };
                 row.Pressed += () => { told = told == step.Id ? "" : step.Id; if (hud.State != null) Paint(hud.State); };
                 steps.AddChild(row);
             }
         }
         else if (on != null)
         {
+            heading.Skips = false;
             heading.Say(on.Title, "", on.When);
             Told("flag", on.Place, on.When);
             var go = new Pill("Go", Kit.Green, 20, 680) { Icon = "person-simple-walk", High = 44, SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
@@ -82,6 +92,7 @@ public sealed partial class GuideLine : Control
         }
         else
         {
+            heading.Skips = false;
             heading.Say("The want you keep", "", Folded ? want!.Label : "Met, it counts for more");
             Told("star", want!.Label, "");
         }
@@ -123,8 +134,16 @@ public sealed partial class GuideLine : Control
         readonly Label title = Kit.Words("", 23, 710, Kit.White), count = Kit.Words("", 20, 680, Kit.White);
         readonly TextureRect caret = Kit.Icon("caret-down", 20, Kit.White);
 
+        readonly SkipWord skip = new() { Name = "Skip", Tip = "Put the first day away for good", Visible = false };
+        public event System.Action? Skipped;
+        /// <summary>It can be put away for good: a word before the arrow, always there.</summary>
+        public bool Skips { set { skip.Visible = value; Settle(); } }
+        public Control[] More => skip.Visible ? [skip] : [];
+
         public Heading()
         {
+            skip.Pressed += () => Skipped?.Invoke();
+            AddChild(skip);
             Face.AddChild(title);
             Face.AddChild(count);
             Face.AddChild(caret);
@@ -150,7 +169,33 @@ public sealed partial class GuideLine : Control
             var (a, b) = (title.GetCombinedMinimumSize(), count.GetCombinedMinimumSize());
             (title.Position, title.Size) = (new Vector2(20, (Size.Y - a.Y) / 2).Round(), a);
             (caret.Position, caret.Size) = (new Vector2(Size.X - 36, (Size.Y - 20) / 2), new Vector2(20, 20));
-            (count.Position, count.Size) = (new Vector2(Size.X - 46 - b.X, (Size.Y - b.Y) / 2).Round(), b);
+            (count.Position, count.Size) = (new Vector2(Size.X - 46 - b.X - (skip.Visible ? 58 : 0), (Size.Y - b.Y) / 2).Round(), b);
+            (skip.Position, skip.Size) = (new Vector2(Size.X - 96, 7), new Vector2(54, 32));
+        }
+    }
+
+    sealed partial class SkipWord : KitButton
+    {
+        static readonly StyleBoxFlat Under = Fields.Rounded(new Color(Kit.White, 0.26f), 16), Rest = Fields.Rounded(new Color(Kit.White, 0.12f), 16);
+        readonly Label word = Kit.Words("Skip", 18, 660, Kit.White);
+
+        public SkipWord()
+        {
+            Kit.Lit(word, true);
+            Face.AddChild(word);
+        }
+
+        protected override void Settle()
+        {
+            base.Settle();
+            var a = word.GetCombinedMinimumSize();
+            (word.Position, word.Size) = (((Size - a) / 2).Round(), a);
+        }
+
+        public override void _Draw()
+        {
+            DrawStyleBox(IsHovered() ? Under : Rest, new Rect2(Vector2.Zero, Size));
+            base._Draw();
         }
     }
 
@@ -162,9 +207,8 @@ public sealed partial class GuideLine : Control
         readonly TextureRect icon, end;
         readonly Label title;
         readonly Label? how;
-        readonly Pill? skip;
 
-        public StepRow(string picture, string words, bool done, bool now, string says, System.Action? skipped = null)
+        public StepRow(string picture, string words, bool done, bool now, string says)
         {
             icon = Kit.Icon(picture, 26, Blue);
             end = Kit.Icon(done ? "check-circle" : "caret-right", done ? 28 : 24, done ? Kit.Plus : Kit.IconInk);
@@ -173,11 +217,6 @@ public sealed partial class GuideLine : Control
             Face.AddChild(end);
             Face.AddChild(title);
             if (says.Length > 0) Face.AddChild(how = Kit.Words(says, 18, 560, Kit.Soft, most: In - 100, wrap: true));
-            if (how != null && skipped != null)
-            {
-                AddChild(skip = new Pill("Skip", Kit.Clear, 18, 620) { Name = "Skip", Tip = "Put the first day away for good", High = 30, Bare = true, Pad = 9 });
-                skip.Pressed += skipped;
-            }
             CustomMinimumSize = new Vector2(In, 40 + (how == null ? 0 : how.GetCombinedMinimumSize().Y + 4));
             Settle();
         }
@@ -195,7 +234,6 @@ public sealed partial class GuideLine : Control
             var wide = end.CustomMinimumSize.X;
             (end.Position, end.Size) = (new Vector2(In - 10 - 14 - wide / 2, 20 - wide / 2), new Vector2(wide, wide));
             if (how != null) (how.Position, how.Size) = (new Vector2(50, 36), new Vector2(In - 100, how.GetCombinedMinimumSize().Y));
-            if (skip != null) (skip.Position, skip.Size) = (new Vector2(In - 2 - skip.GetCombinedMinimumSize().X, 34), skip.GetCombinedMinimumSize());
         }
 
         public override void _Draw()

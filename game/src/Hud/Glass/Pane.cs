@@ -17,9 +17,9 @@ public readonly record struct Glaze(Color Top, Color Foot, bool Lit = false, flo
     static Color C(string hex, float a = 1) => new(Color.FromHtml(hex), a);
 
     /// <summary>What panels, bars and notices stand on.</summary>
-    public static readonly Glaze Panel = new(C("#ffffff", 0.91f), C("#eaf4fd", 0.82f));
+    public static readonly Glaze Panel = new(C("#ffffff", 0.86f), C("#eaf3fc", 0.69f));
     /// <summary>A round button or a pill on the picture or on a panel.</summary>
-    public static readonly Glaze Button = new(C("#ffffff", 0.98f), C("#e2effa", 0.80f), Lit: true, Radius: 99, Shadow: 0.62f, Rim: 0.8f, Reach: 12);
+    public static readonly Glaze Button = new(C("#ffffff", 0.96f), C("#e2effa", 0.72f), Lit: true, Radius: 99, Shadow: 0.62f, Rim: 0.8f, Reach: 12);
     /// <summary>The likeliest answer: green, its words white with a dark edge (<see cref="Kit.Lit"/>).</summary>
     public static readonly Glaze Answer = new(C("#7ed35f"), C("#2f9436"), Radius: 99, Shadow: 0.7f, Rim: 0.9f, Reach: 13);
     /// <summary>A choice that is made, a row or a tab: light green, and its words stay ink.</summary>
@@ -195,16 +195,18 @@ public static partial class Pane
 
         vec4 over(vec4 tint, vec2 uv, vec2 pixel, float unit, vec2 out_, float edge) {
             if (tint.a > 0.995) return tint;
-            if (make.w > 0.5) return vec4(mix(vec3(0.90, 0.93, 0.96), tint.rgb, tint.a), 1.0);
+            // (On other glass: a white film over it, and what is under that shows through both.)
+            if (make.w > 0.5) return tint;
             // The edge bends the picture inward and is a little clearer than the middle.
             float bend = edge * edge * 6.0 / unit;
             float small = mix(4.4, 2.0, edge) - log2(max(unit, 0.25)) ;
             vec3 back = behind(uv - out_ * bend * pixel, max(small, 0.0), pixel);
             float grey = dot(back, vec3(0.299, 0.587, 0.114));
-            back = clamp(mix(vec3(grey), back, 0.8) * 1.1, 0.0, 1.0);
+            back = clamp(mix(vec3(grey), back, 1.25) * 1.12, 0.0, 1.0);
+            grey = dot(back, vec3(0.299, 0.587, 0.114));
             float light = dot(tint.rgb, vec3(0.299, 0.587, 0.114));
-            // Whiter where the ground is dark, so that the softest words on it still pass.
-            float need = clamp((0.87 - grey) / max(light - grey, 0.02), 0.0, 0.97) * step(0.8, light);
+            // Clear where the picture is bright, whiter where it is dark: never darker than the softest words need to pass 4.5 to 1.
+            float need = clamp((0.765 - grey) / max(light - grey, 0.02), 0.0, 0.97) * step(0.8, light);
             float much = max(max(tint.a, need), least);
             return vec4(mix(back, tint.rgb, much * (1.0 - 0.38 * edge * edge * (1.0 - least))), 1.0);
         }
@@ -213,6 +215,7 @@ public static partial class Pane
 
     const string Solid = """
         vec4 over(vec4 tint, vec2 uv, vec2 pixel, float unit, vec2 out_, float edge) {
+            if (make.w > 0.5) return tint;
             return vec4(mix(vec3(0.80, 0.88, 0.95), tint.rgb, max(tint.a, 0.72)), 1.0);
         }
 
@@ -243,16 +246,18 @@ public static partial class Pane
                 out_ *= sign(p + 0.0001);
                 float edge = clamp(1.0 + d / 10.0, 0.0, 1.0) * step(0.001, make.z);
                 float down = clamp(at.y / shape.y, 0.0, 1.0);
-                float mixed = make.x > 0.5 ? smoothstep(0.0, 0.9, length((at - shape.xy * vec2(0.42, 0.08)) / vec2(max(shape.x * 0.72, shape.y), shape.y))) : smoothstep(0.0, 0.85, down);
+                float mixed = make.x > 0.5 ? smoothstep(0.0, 0.9, length((at - shape.xy * vec2(0.42, 0.08)) / vec2(max(shape.x * 0.72, shape.y), shape.y))) : smoothstep(0.0, 0.6, down);
                 glass = over(mix(top_tint, foot_tint, mixed), SCREEN_UV, SCREEN_PIXEL_SIZE, unit, out_, edge);
                 // A faint blue light inside the bottom, and the bright line, strongest where the light comes from.
                 float low = clamp((at.y - shape.y + 20.0) / 20.0, 0.0, 1.0);
                 glass.rgb = mix(glass.rgb, glass.rgb * vec3(0.80, 0.90, 0.98), low * low * 0.5 * make.z * (make.x > 0.5 ? 0.7 : 1.0));
                 float lit = 0.5 + 0.5 * dot(out_, normalize(vec2(-0.45, -1.0)));
                 float line = smoothstep(-2.1, -0.9, d) ;
-                glass.rgb = mix(glass.rgb, vec3(1.0), line * make.z * (0.40 + 0.6 * lit));
+                float rim = line * make.z * (0.40 + 0.6 * lit);
+                glass = mix(glass, vec4(1.0), rim);
             }
-            float whole = inside + shade * (1.0 - inside);
+            inside *= glass.a;
+            float whole = inside + shade * (1.0 - clamp(0.5 - d / unit, 0.0, 1.0));
             vec3 mixed_ = mix(vec3(0.031, 0.078, 0.141), glass.rgb, whole > 0.0 ? inside / whole : 0.0);
             COLOR = vec4(mixed_, whole) * COLOR;
         }

@@ -4,7 +4,7 @@ expect picture mira
 expect warm
 wait 60
 first wait 1
-first click hud ViewButton
+first click hud NeedsButton
 key Escape
 first click hud MoreButton
 key Escape

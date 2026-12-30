@@ -210,6 +210,7 @@ public static class HudCapture
             Homes = homes,
             Prompt = PromptFor(world, player, out var reach),
             Reach = reach,
+            Phone = PhoneOf(world, player),
             Bound = NeedOrder.Bound(world, player),
             Wool = people[player.Id].Wool,
             People = people,
@@ -229,6 +230,15 @@ public static class HudCapture
             Family = FamilyCapture.Of(world, player),
             Work = WorkCapture.Of(world, player),
         };
+    }
+
+    static HudPhone? PhoneOf(World world, Agent player)
+    {
+        var phone = world.Objects.FirstOrDefault((o) => o.Kind == "phone" && o.ChunkId == player.HomeChunkId);
+        if (phone == null || ObjectActions.OffersFor(phone) is not { Count: > 0 } offers) return null;
+        var why = phone.Unreachable == true ? "Nowhere to stand to use it" : ObjectActions.ReservedBy(world, phone.Id, player.Id) ? "Someone is on the telephone"
+            : Actions.AlreadyListed(world, player, phone.Id) ? "Already on the list" : "";
+        return new HudPhone(phone.Id, offers[0].Id, why);
     }
 
     /// <summary>Rank the same uses the object menu can queue, by distance to their use point.</summary>

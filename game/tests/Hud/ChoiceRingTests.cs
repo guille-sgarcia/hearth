@@ -80,4 +80,16 @@ public class ChoiceRingTests
 
     [Fact]
     public void WhereThereIsNoRoomItSaysSo() => Assert.Null(ChoiceRing.Place(Pills(9), 200, 200, 60, true, [], new Box(0, 0, 400, 300)));
+
+    [Fact]
+    public void ARingThatHasToMoveStaysNearerToItsOwnPersonThanToTheOther()
+    {
+        // One at the window's edge, the other to the left of them: round the other would be the nearest free place.
+        var (x, y) = (1800f, 560f);
+        var other = (X: 1290f, Y: 540f);
+        var keeps = new List<Box> { new(x - 60, y - 60, 120, 120), new(other.X - 60, other.Y - 60, 120, 120) };
+        if (ChoiceRing.Place(Pills(6), x, y, 60, true, keeps, Room, (300, 100), other) is not { } ring) return;
+        float Far(float ax, float ay) => (ring.X - ax) * (ring.X - ax) + (ring.Y - ay) * (ring.Y - ay);
+        Assert.True(Far(x, y) < Far(other.X, other.Y));
+    }
 }

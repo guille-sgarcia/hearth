@@ -8,7 +8,7 @@ shot rest-2-home.png
 click hud WallsButton
 wait 20
 shot rest-3-view.png
-click hud More
+click hud MoreButton
 wait 20
 shot rest-4-more.png
 key Escape

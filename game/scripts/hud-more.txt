@@ -24,10 +24,12 @@ wait 60
 # A need, pressed before it is a crisis.
 given need mira hunger 55
 wait 40
-hover hud Needs/hunger
+click hud NeedsButton
+wait 20
+hover hud NeedsPanel/hunger
 wait 60
 shot more-3-need.png
-click hud Needs/hunger
+click hud NeedsPanel/hunger
 expect not doing mira nothing
 wait 20
 shot more-4-ordered.png
@@ -38,14 +40,14 @@ given need mira hygiene 34
 given need mira energy 15
 hover empty
 wait 60
-hover hud Needs/hunger
+hover hud NeedsPanel/hunger
 wait 60
 shot more-4b-work.png
-click hud Needs/hunger
+click hud NeedsPanel/hunger
 wait 30
 expect bound work
 hover empty
-click hud Needs/energy
+click hud NeedsPanel/energy
 wait 60
 hover empty
 wait 20
@@ -74,7 +76,9 @@ shot more-6-walls.png
 given still jonah
 expect doing jonah nothing
 given at jonah 30,3
-click hud Needs/energy
+click hud NeedsButton
+wait 20
+click hud NeedsPanel/energy
 hover empty
 expect doing mira sleep
 see 24,3,0.6,0.6,30
