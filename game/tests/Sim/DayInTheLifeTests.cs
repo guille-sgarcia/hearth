@@ -46,19 +46,19 @@ public class DayInTheLifeTests(ITestOutputHelper output)
             }
             if (day <= 8 && minute < 1 && lines.Count > 0)
             {
-                output.WriteLine($"Diary {day - 1}: {string.Join(", ", lines)}");
+                output.WriteLine($"Diary {seed}/{day - 1}: {string.Join(", ", lines)}");
                 lines.Clear();
             }
             foreach (var r in w.Life!.RecentReactions ?? Enumerable.Empty<ReactionRecord>())
             {
                 if (r.At <= through || !SocialStories.Known(r.Kind)) continue;
-                output.WriteLine($"Story {day} {Time.FormatClock(minute)} {r.Kind}: {r.Line}");
+                output.WriteLine($"Story {seed}/{day} {Time.FormatClock(minute)} {r.Kind}: {r.Line}");
                 stories++;
             }
             through = Life.Now(w);
             Assert.Null(Life.PartnerOf(w, me.Id));
         }
-        output.WriteLine($"Night minutes: {string.Join(", ", nights)}. Stories: {stories}");
+        output.WriteLine($"Night minutes {seed}: {string.Join(", ", nights)}. Stories: {stories}");
         Assert.True(nights.Average() >= 350);
         Assert.All(nights, n => Assert.InRange(n, 270, 421));
         if (days == 28) Assert.InRange(stories, 6, 40);

@@ -181,7 +181,8 @@ public static partial class SocialStories
                 Record(w, a, b, kind, $"{names.A} called {names.B} a bore", -0.75);
                 break;
             case "apology_for":
-                Record(w, a, b, kind, $"{names.A} apologised to {names.B} for {Reasons[parts[1]]}", 0.6);
+                var reason = parts[1] == "offended" ? "a hurtful remark" : Reasons[parts[1]];
+                Record(w, a, b, kind, $"{names.A} apologised to {names.B} for {reason}", 0.6);
                 Wants.Fulfil(w, a, want => want.Kind == "make_up" && want.Target == b.Id);
                 break;
             case "warn":

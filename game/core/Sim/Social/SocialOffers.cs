@@ -73,6 +73,10 @@ public static class SocialOffers
         var pose = SocialModel.PostureOf(target);
         var mood = Needs.MoodLabel(target);
         var b = BaseOf(offerId);
+        if ((world.LifeOff || actor.Life == null || target.Life == null) && SocialStories.Command(b))
+            return SocialReply.Refuse("Give them a moment to settle in.");
+        if (!world.LifeOff && target.Role == "player" && !Autonomy.Acts(target) && actor.Role != "player")
+            return SocialReply.Refuse($"{name} is keeping to themselves.");
         if (!world.LifeOff && target.Role == "player" && actor.Role != "player" && SocialStories.Commitment(b))
             return SocialReply.Refuse($"{name} wants to decide that in person.");
         if (pose == "sleep") return SocialReply.Refuse($"{name} is asleep.");

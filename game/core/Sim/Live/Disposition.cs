@@ -112,9 +112,23 @@ public sealed partial record Disposition(string Id, string Fixture, string Activ
             if (d.Activity != label) continue;
             Works.Note(w, $"trait:{d.Id}:{a.Id}");
             Life.AddMoodlet(w, a, "trait:" + d.Id, $"{d.Name}: {label}", 4, "happy", 180);
-            if (d.Id is "generous" or "family-minded")
-                foreach (var other in w.Agents.Where(p => p.Id != a.Id && Sight.Between(p, a, 6)))
-                    SocialModel.Nudge(w, other.Id, a.Id, ("friendship", 3));
+            if (d.Id == "generous")
+            {
+                var neighbour = w.Agents.Where(p => p.HouseholdId != a.HouseholdId && Sight.Between(p, a, 6))
+                    .OrderBy(p => p.Needs.Hunger).FirstOrDefault();
+                if (neighbour != null)
+                {
+                    neighbour.Needs.Hunger = Needs.ClampNeed(neighbour.Needs.Hunger + 30);
+                    SocialModel.Nudge(w, neighbour.Id, a.Id, ("friendship", 4));
+                    Life.Remember(w, neighbour, "gift", $"{Life.First(a)} packed me a lunch", a.Id, 0.65, 48);
+                }
+            }
+            if (d.Id == "family-minded")
+                foreach (var other in w.Agents.Where(p => p.Id != a.Id && p.HouseholdId == a.HouseholdId && Sight.Between(p, a, 6)))
+                {
+                    Life.AddMoodlet(w, other, "place-set", $"{Life.First(a)} saved me a place", 4, "happy", 180);
+                    SocialModel.Nudge(w, other.Id, a.Id, ("closeness", 3));
+                }
             if (d.Id == "forgiving")
                 foreach (var other in a.Memory.Where(m => m.Kind == "argument" && m.About != null).Select(m => m.About!).Distinct())
                     SocialModel.Nudge(w, a.Id, other, ("resentment", -5));

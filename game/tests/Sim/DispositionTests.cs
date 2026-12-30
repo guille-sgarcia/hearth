@@ -62,6 +62,26 @@ public class DispositionTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
+    public void AJealousPartnerTakesAFlirtHarder()
+    {
+        double Resentment(bool jealous)
+        {
+            var w = Worlds.CreateLane(7);
+            Life.Ensure(w);
+            var a = w.Agents[0];
+            var b = w.Agents.First(p => LifeStages.RomanceFits(w, a, p));
+            var c = w.Agents.First(p => p != a && LifeStages.RomanceFits(w, b, p));
+            Life.Couple(w, a, b, "partners");
+            a.Life!.Traits = jealous ? new() { "jealous" } : new();
+            var row = SocialModel.Feelings(w, a.Id, b.Id);
+            var before = row.Resentment;
+            Reactions.Jealous(w, a, b, c, false, true, null);
+            return row.Resentment - before;
+        }
+        Assert.True(Resentment(true) > 1.3 * Resentment(false));
+    }
+
+    [Fact]
     public void ChangesAtLeastThirtyPercentOfPairedEveningChoicesOverAFortnight()
     {
         // Run the lane continuously. Sample the same free evening at home in a copy, so a

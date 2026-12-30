@@ -28,7 +28,7 @@ public static partial class SocialStories
                 familiar ? "Is that why you gave me the key?" : "That stays between us."),
             "keep_secret" => (frank ? "I told them it's none of their business." : "Your bags, last spring… I haven't told a soul.",
                 familiar ? "I knew I picked the right person." : "Thank you. I can breathe again."),
-            "betray_secret" => ($"Don't let on, but {name} nearly left last spring.", Disposition.Has(b, "gossip")
+            "betray_secret" => (familiar ? $"Remember that suitcase? {name} nearly left us." : $"Don't let on, but {name} nearly left last spring.", Disposition.Has(b, "gossip")
                 ? "That explains the suitcase!" : "Were you meant to tell me that?"),
             "lie" => (frank ? "First prize. Beat the lot of them." : "They picked my entry! First prize!",
                 eager ? "Did they give you a ribbon?" : familiar ? "And you didn't even tell me you'd entered!" : "I'll look for your name on the board."),
@@ -36,10 +36,12 @@ public static partial class SocialStories
                 familiar ? "I wanted you to be proud of me." : "I made it up. Sorry."),
             "insult" => (frank ? "You could bore the paint off a door." : "Do you ever let anyone else finish a sentence?",
                 Disposition.Has(b, "hot-headed") ? "Say that again. Go on." : familiar ? "From you, that hurts." : "That was uncalled for."),
-            "apology_for" => ($"I'm sorry about {Reasons[parts[1]]}. { (frank ? "I was wrong." : "Can we try again?") }",
+            "apology_for" => ($"I'm sorry about {Reasons[parts[1]]}. {(frank ? "I was wrong." : "Can we try again?")}",
                 Disposition.Has(b, "grudge-holder") ? "I heard you. Give me time." : familiar ? "I missed you, you fool." : "Thanks for saying it."),
-            "warn" => ($"Be careful round {name}. I learnt the hard way.", familiar ? "I trust you. What happened?" : "I'll keep my eyes open."),
-            "introduce" => ($"{Life.First(b)}, meet {name}. You two should talk.", eager ? $"Hello, {name}! Come sit by me." : $"Good to meet you, {name}."),
+            "warn" => (careful ? $"I'd think twice before trusting {name}." : $"Be careful round {name}. I learnt the hard way.",
+                familiar ? "I trust you. What happened?" : "I'll keep my eyes open."),
+            "introduce" => (familiar ? $"At last, the two of you in one place! This is {name}." : $"{Life.First(b)}, meet {name}. You two should talk.",
+                eager ? $"Hello, {name}! Come sit by me." : $"Good to meet you, {name}."),
             _ => throw new ArgumentOutOfRangeException(nameof(id))
         };
     }
@@ -62,7 +64,8 @@ public static partial class SocialStories
     internal static string[] Recall(string? kind) => kind switch
     {
         "propose" => new[] { "My hands were shaking when we got engaged.", "That little word, yes. I still hear it." },
-        "wedding" or "married" => new[] { "Remember our vows on the Green?", "I'd marry you all over again." },
+        "wedding" => new[] { "Do you think they'll all come?", "Let's walk through the vows again." },
+        "married" => new[] { "Remember our vows on the Green?", "I'd marry you all over again." },
         "plan_date" or "date_kept" => new[] { "Another picnic, just us two?", "I still think of you when I cross the Green." },
         "favour" => new[] { "We made short work of those dishes.", "Those chores went quicker together." },
         "tell_secret" or "trusted_with_secret" or "kept_secret" => new[] { "That thing about last spring… just between us.", "Thanks for trusting me." },

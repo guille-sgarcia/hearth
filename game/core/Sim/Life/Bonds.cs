@@ -455,9 +455,8 @@ public static partial class Life
                 best = id;
             }
         }
-        if ((best == "challenge_lie" ? SocialStories.Reason(actor, target.Id) :
-            best.StartsWith("apology_for:", StringComparison.Ordinal) ? SocialStories.Reason(target, actor.Id) : null) is { } cause)
-            actor.Life.Why = cause.Text;
+        if (SocialStories.Command(best))
+            SocialStories.Explain(world, actor, target, menu.Offers.First(o => o.Id == best));
         else if (traits.FirstOrDefault(d => d.SocialBias(world, actor, target, best) > 0) is { } trait)
             actor.Life.Why = $"{trait.Name} · {trait.Motive}";
         return best;

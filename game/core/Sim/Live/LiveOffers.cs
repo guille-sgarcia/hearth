@@ -374,7 +374,9 @@ public static class LiveOffers
             {
                 if (obj.Servings is <= 0) continue;
                 // Supper for everyone: the meal hour, someone who likes to cook, nothing on the table yet.
-                if (family && plan.Meal > 0 && agent.Needs.Hunger < 70 && agent.Needs.Energy > 30 && MealFor(world, agent.HouseholdId) == null)
+                var cookingForOthers = family && plan.Meal > 0 && (Disposition.Has(agent, "family-minded") || Disposition.Has(agent, "generous")) &&
+                    world.Agents.Any(p => p.Id != agent.Id && p.HouseholdId == agent.HouseholdId && p.Needs.Hunger < 75);
+                if (family && plan.Meal > 0 && (agent.Needs.Hunger < 70 || cookingForOthers) && agent.Needs.Energy > 30 && MealFor(world, agent.HouseholdId) == null)
                 {
                     var care = Needs.TraitAxis(agent.Traits.Neatness, 0.5) * 8 + Needs.TraitAxis(agent.Traits.Diligence, 0.5) * 6 + cookSkill * 3;
                     consider(26 + plan.Meal + care - far, Intent.Use("work", obj.Id, "cook-family"));
