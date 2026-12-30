@@ -23,6 +23,32 @@ public class PoliceDayTests
     }
 
     [Fact]
+    public void SimClockSettlesAFollowedShiftAndReturnsToNightDesk()
+    {
+        var (w, a) = WorkBalanceTests.SetUp("two", 7);
+        Careers.TakeOn(w, a, Careers.Police);
+        w.Clock.Day = 2;
+        w.Clock.Minute = 480;
+        a.X = Station.Site.UseX;
+        a.Z = Station.Site.UseZ;
+        a.Needs.Energy = 95;
+        Actions.AttendWork(w, a, Station.Id, "follow");
+        Actions.PerformDuty(w, a, new DutyOrder("choose", Station.Id, ChoiceId: "Patrol"));
+        Assert.NotNull(a.Action?.Waypoints);
+        var outside = false;
+        for (int m = 0; m < 511; m++)
+        {
+            SimLoop.Simulate(w, 1 / w.Clock.TimeScale);
+            if (a.X < 60 && a.Z < -9) outside = true;
+        }
+        Assert.True(outside);
+        Assert.True(PoliceDay.Board(w).Night);
+        Assert.True(PoliceDay.Board(w).Standing > 0);
+        Assert.Equal(Careers.Police, Assert.Single(a.Life!.Work!.Shifts).Career);
+        Assert.NotEqual("shift", a.Action?.Type);
+    }
+
+    [Fact]
     public void AllUsePointsReachableAndInterviewsStayInFront()
     {
         foreach (var item in Station.Pieces)
