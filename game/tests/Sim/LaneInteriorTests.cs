@@ -56,8 +56,13 @@ public class LaneInteriorTests : IDisposable
     public void EveryWorkplaceCanReachEachGroundFloorEssential()
     {
         var w = Worlds.CreateFurnishedLane(7001);
+        CheckRoutes(w);
+    }
+
+    static void CheckRoutes(World w, string? house = null)
+    {
         var failures = new List<string>();
-        foreach (var obj in w.Objects.Where(o => w.Buildings.ContainsKey(o.ChunkId) && (o.Story ?? 0) == 0 &&
+        foreach (var obj in w.Objects.Where(o => (house == null || o.ChunkId == house) && w.Buildings.ContainsKey(o.ChunkId) && (o.Story ?? 0) == 0 &&
             ObjectActions.FixtureOf(o) is "bed" or "larder" or "cupboard" or "table" or "counter" or "toilet" or "sink" or "shower" or "tub"))
         {
             if (obj.Unreachable == true) failures.Add(obj.Id + " nowhere to stand");
@@ -79,6 +84,29 @@ public class LaneInteriorTests : IDisposable
     public void ARealWalkerUsesTheKitchenBathAndBeds(string id)
     {
         var w = NewGames.Begin(11, id);
+        WalkRooms(w);
+        const string cottage = "alder-house";
+        string lot = w.Households.Single(h => h.Id == id).HomeChunkId;
+        var initial = w.Buildings[lot].Furniture.Select(p => p.Id).ToArray();
+        BuildLife.RefundPurse(w, 3000);
+        Assert.True(HomePlots.Buy(w, id, cottage).Ok);
+        var session = new BuildingSession("lane", BuildLife.OpenHome(w, cottage).Value);
+        Assert.True(Play.ApplyEdit(session, StarterHome.Build(session.Model), BuildLife.PursePort(w)).Ok);
+        BuildPlayTests.Commit(w, session);
+        var away = HomeHousing.MoveHome(w, id, cottage);
+        Assert.True(away.Ok, away.Reason);
+        var back = HomeHousing.MoveHome(w, id, lot, sell: true);
+        Assert.True(back.Ok, back.Reason);
+        var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w));
+        BuildLife.PublishHousehold(copy);
+        Assert.Equal(initial, copy.Buildings[lot].Furniture.Select(p => p.Id));
+        Assert.Contains(copy.Objects, o => o.ChunkId == lot && o.Servings > 0 && ObjectActions.FixtureOf(o) is "cupboard" or "larder");
+        CheckRoutes(copy, lot);
+        WalkRooms(copy);
+    }
+
+    static void WalkRooms(World w)
+    {
         var a = w.Agents.Single(a => a.Role == "player");
         var lot = a.HomeChunkId;
         var model = w.Buildings[lot];
@@ -105,7 +133,9 @@ public class LaneInteriorTests : IDisposable
         }
         Walk(Find("larder"));
         if (objects.Any(o => o.Kind == "cupboard")) Walk(Find("cupboard"));
-        Walk(Find("counter"), "cook", Piece("stove"));
+        Walk(Find("larder"), "cook-quick", Piece("stove"));
+        var counter = objects.First(o => ObjectActions.FixtureOf(o) == "counter" && o.Id != Piece("stove"));
+        Walk(counter, "cook", Piece("stove"));
         Walk(Find("table"));
         a.Carried = new Carried { Kind = "dish", Dirty = true };
         Walk(Find("sink"), "wash", Piece("kitchen/sink"));

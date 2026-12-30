@@ -81,8 +81,8 @@ internal sealed class LaneInteriors
     // Mira & Jonah Ellison
     void Ash()
     {
-        Wall(7.46, 0, 7.46, 2.14);
-        Move("ash-bed", 8.39, 1.24);
+        Wall(7.46, 0, 7.46, 1.8);
+        Move("ash-bed", 8.33, 1.18);
         Move("ash-spare-bed-1", 10.36, 1.32, Up);
         Move("ash-lamp", 9.36, 1.05);
         Move("ash-fridge", 4.44, 3.32, Up);
@@ -150,16 +150,16 @@ internal sealed class LaneInteriors
         Put("room-bathroom-shower-stall", 10.26, 5.83);
         Put("room-bathroom-skirted-toilet", 9.02, 8.4, Up);
         Move("birch-bed-2", 2.35, 7.36);
-        Move("birch-bed", 5.91, 7.6, Left);
+        Move("birch-bed", 5.58, 7.8, Left);
         Put("dresser", 1.04, 8.52, Up);
         Put("wardrobe", 0.61, 5.93, Right);
-        Move("birch-desk", 4.68, 8.47);
+        Move("birch-desk", 4.14.47, 8.47);
         Move("birch-stereo", 7.61, 2.59);
         Put("sofa-plain", 9.85, 2.64, Left);
         Put("side-table", 10.36, 4.01);
         Put("rug-woven", 8.55, 2.7, Right);
-        Put("room-study-printer", 4.31, 8.47);
-        Put("books-stack", 5, 8.47);
+        Put("room-study-printer", 3.8, 8.47);
+        Put("books-stack", 4.47, 8.47);
         Put("picture-garden", 8.87, 4.83, Up);
         Put("room-decor-table-lamp", 10.36, 4.01);
         Put("room-kitchen-pendant", 2.58, 2.06);

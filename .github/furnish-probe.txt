@@ -8,6 +8,7 @@ World Begin(int seed, bool rich) {
  BuildLife.PublishHousehold(w);return w;
 }
 if(mode=="walk"){
+ var world=Begin(3,true);foreach(var m in world.Buildings.Values)foreach(var p in m.Furniture){var attempt=Revise.TryMoveFurniture(m,p.Id,p.Position);if(!attempt.Ok)Console.WriteLine($"MISFIT {m.ResidencePlaceId} {p.Id} {attempt.Issues.First()}");}
  foreach(var id in new[]{"mira","jonah","ren","adele","soren","nia","maren","tess","hugo"})
  foreach(bool furnished in new[]{false,true}){
   var w=Begin(701,furnished);var a=w.Agents.First(a=>a.Id==id);
