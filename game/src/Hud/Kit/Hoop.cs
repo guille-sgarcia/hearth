@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace Hearth.Hud.Cloth;
@@ -180,7 +181,7 @@ sealed partial class Stitched(bool outline) : Control
 
     public override void _Draw()
     {
-        if (letter.Length == 0) return;
+        if (letter.Length == 0 || Size.Y < 4) return;
         var font = Kit.Theme().GetFont("font", Kit.Style(24, 780));
         if (!outline)
         {
@@ -195,7 +196,7 @@ sealed partial class Stitched(bool outline) : Control
         var by = Size.Y * 0.46f / Mathf.Max(1, cut.Box.Size.Y);
         by = Mathf.Min(by, Size.X * 0.56f / Mathf.Max(1, cut.Box.Size.X));
         var move = Size / 2 - cut.Box.GetCenter() * by;
-        var thick = Size.Y * 0.034f;
+        var thick = Mathf.Max(1.4f, Size.Y * 0.022f);
         foreach (var line in cut.Lines) Dash(line, by, move, thick);
     }
 
@@ -204,7 +205,7 @@ sealed partial class Stitched(bool outline) : Control
     {
         float whole = 0;
         for (var i = 1; i < line.Length; i++) whole += line[i].DistanceTo(line[i - 1]) * by;
-        var pitch = thick * 2.9f;
+        var pitch = thick * 3.4f;
         pitch = whole / Mathf.Max(3, Mathf.Round(whole / pitch));
         var stitch = pitch * 0.66f;
         var run = new List<Vector2>();
@@ -258,6 +259,7 @@ sealed partial class Stitched(bool outline) : Control
             if (end - start >= 2) lines.Add(Curve(all[start..(end + 1)]));
             start = end + 1;
         }
+        lines = Whole(lines);
         var box = new Rect2();
         var first = true;
         foreach (var line in lines)
@@ -269,10 +271,48 @@ sealed partial class Stitched(bool outline) : Control
         return (lines, box);
     }
 
+    /// <summary>The font's strokes lie over each other (it is a variable one): their outline as one piece, less the holes.</summary>
+    static List<Vector2[]> Whole(List<Vector2[]> lines)
+    {
+        static float Area(Vector2[] line)
+        {
+            float sum = 0;
+            for (var i = 0; i < line.Length; i++) sum += line[i].Cross(line[(i + 1) % line.Length]);
+            return sum / 2;
+        }
+        if (lines.Count < 2) return lines;
+        // (The largest is solid, whichever way this font goes round; holes go the other way.)
+        var solid = Mathf.Sign(Area(lines.MaxBy((l) => Mathf.Abs(Area(l)))!));
+        var made = new List<Vector2[]>();
+        var holes = lines.Where((l) => Mathf.Sign(Area(l)) != solid).ToList();
+        foreach (var line in lines.Where((l) => Mathf.Sign(Area(l)) == solid))
+        {
+            var one = line;
+            for (var again = true; again;)
+            {
+                again = false;
+                foreach (var other in made)
+                {
+                    var both = Geometry2D.MergePolygons(one, other);
+                    // (Two that do not meet come back as two; two that enclose something, with that as a hole.)
+                    var whole = both.MaxBy((p) => Mathf.Abs(Area(p)));
+                    if (whole == null || both.Any((p) => p != whole && !Geometry2D.IsPointInPolygon((p[0] + p[1]) / 2, whole))) continue;
+                    holes.AddRange(both.Where((p) => p != whole));
+                    made.Remove(other);
+                    one = whole;
+                    again = true;
+                    break;
+                }
+            }
+            made.Add(one);
+        }
+        return made.Concat(holes).Select((l) => l[0] == l[^1] ? l : l.Append(l[0]).ToArray()).ToList();
+    }
+
     /// <summary>A TrueType outline (points on the line, and quadratic handles off it) or cubic one, as short straight pieces.</summary>
     static Vector2[] Curve(Vector3[] of)
     {
-        static Vector2 At(Vector3 p) => new(p.X, -p.Y);
+        static Vector2 At(Vector3 p) => new(p.X, p.Y);
         static bool OnLine(Vector3 p) => (int)p.Z == 1;
         static bool Cubic(Vector3 p) => (int)p.Z == 2;
         var n = of.Length;

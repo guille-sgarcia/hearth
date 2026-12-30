@@ -104,11 +104,13 @@ public sealed partial class TextField : LineEdit
         Changed?.Invoke(text);
     }
 
+    public override void _Ready() => clear.Visible = Text.Length > 0;
+
     public override void _Draw()
     {
         // (The engine's own ring is the line under it; the keyboard gets the kit's as well.)
         if (!Nav.On || !HasFocus()) return;
-        var at = new Rect2(Vector2.Zero, Size).Grow(6);
+        var at = new Rect2(Vector2.Zero, Size).Grow(8);
         TextureFilter = TextureFilterEnum.Linear;
         Kit.Draw(this, "cloth/focus", at, Kit.Butter);
     }

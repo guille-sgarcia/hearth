@@ -57,8 +57,10 @@ public sealed partial class NeedMark : Control
 
     void Fill(float to)
     {
+        // (Under half a unit of the bar nobody sees, so it is not drawn again.)
+        var moved = Mathf.Round(to * 0.78f) != Mathf.Round(shown * 0.78f);
         shown = to;
-        QueueRedraw();
+        if (moved) QueueRedraw();
     }
 
     void Turn(bool to, bool first)
@@ -105,8 +107,11 @@ public sealed partial class NeedMark : Control
         }
         var bar = new Rect2(29, (Size.Y - 14) / 2, 46, 14);
         DrawStyleBox(Bar, bar);
-        var full = 39 * Mathf.Clamp(shown, 0, 100) / 100;
-        if (full > 0.5f) DrawRect(new Rect2(bar.Position + new Vector2(3.5f, 3.5f), full, 7), Kit.BarLine);
+        var full = Mathf.Round(Mathf.Clamp(shown, 0, 100) * 0.78f) / 2;
+        if (full <= 0.5f) return;
+        DrawRect(new Rect2(bar.Position + new Vector2(3.5f, 3.5f), full, 7), Kit.BarLine);
+        // (Sewn down along its middle.)
+        for (var x = 2f; x + 3 < full; x += 6) DrawRect(new Rect2(bar.Position + new Vector2(3.5f + x, 6.2f), 3, 1.6f), new Color(Kit.UndyedYarn, 0.8f));
     }
 
     static readonly StyleBoxFlat Bar = Lined();
@@ -204,5 +209,5 @@ public sealed partial class PurseTag : KitButton
         Kit.Draw(on, "cloth/shadow_label", new Rect2(new Vector2(-6, -3), Size + new Vector2(14, 16)));
     }
 
-    protected override void Cloth(CanvasItem on) => Kit.Draw(on, "paper/purse", new Rect2(Vector2.Zero, Size));
+    protected override void Cloth(CanvasItem on) => Kit.Draw(on, "paper/purse", new Rect2(Vector2.Zero, Size), Disabled ? Kit.Off : On ? Kit.Butter : null);
 }

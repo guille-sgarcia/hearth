@@ -77,6 +77,5 @@ public sealed partial class WhoBlock : Control
         var size = new Vector2(Mathf.Max(purse.Position.X + purse.Size.X, tape.Position.X + tape.Size.X), 128);
         if (size == Size) return;
         Size = size;
-        CustomMinimumSize = size;
     }
 }

@@ -9,7 +9,7 @@ namespace Hearth.Hud;
 /// <summary>
 /// The workplace board (hud.ts paintDuty): what the place needs, who is there, and how you attend —
 /// follow the shift, step in, let them work alone, or watch — plus the shift's choices and Skip.
-/// ‹ and › page through the workplaces. It folds to its head by itself when nothing there waits for the player:
+/// ‹ and › page through the workplaces. It is there while the player is at a workplace, or once More asks for it. It folds to its head by itself when nothing there waits for the player:
 /// it stands open while the shift at their own place still wants doing, or once they open it.
 /// </summary>
 public sealed class DutyPanel
@@ -51,7 +51,7 @@ public sealed class DutyPanel
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         nav.AddChild(title);
         nav.AddChild(Nav("caret-right", 1, "Next workplace"));
-        fold = IconButton("NavButton", "minus", () => { opened = !body!.Visible; if (last != null) Paint(last); hud.LayoutFixed(); }, "Fold or open the workplace");
+        fold = IconButton("NavButton", "minus", () => { opened = !body!.Visible; if (opened == false) asked = false; if (last != null) Paint(last); hud.LayoutFixed(); }, "Fold or open the workplace");
         fold.CustomMinimumSize = new Vector2(28, 28);
         nav.AddChild(fold);
         column.AddChild(nav);
@@ -108,7 +108,7 @@ public sealed class DutyPanel
         Paint(last);
     }
 
-    /// <summary>hud.ts shownDutyId: the place you work or stand in, the one you paged to, or the first by day.</summary>
+    /// <summary>hud.ts shownDutyId: the place you work or stand in, the one you paged to, or the first.</summary>
     string? ShownId(HudState s)
     {
         if (s.DutyHere != here)
@@ -117,16 +117,25 @@ public sealed class DutyPanel
             if (here.Length > 0) pick = here;
         }
         if (pick != null && s.Duties.Any((d) => d.WorkplaceId == pick)) return pick;
-        if (here.Length > 0) return here;
-        var minute = ((s.Minute % 1440) + 1440) % 1440;
-        if (minute >= 5 * 60 && minute < 19 * 60) return s.Duties.FirstOrDefault()?.WorkplaceId;
-        return null;
+        return here.Length > 0 ? here : s.Duties.FirstOrDefault()?.WorkplaceId;
+    }
+
+    /// <summary>Asked for from More, wherever the player is.</summary>
+    bool asked;
+
+    public void Toggle()
+    {
+        asked = !asked;
+        opened = asked;
+        stamp = "";
+        if (last != null) Paint(last);
+        hud.LayoutFixed();
     }
 
     public void Paint(HudState s)
     {
         last = s;
-        var id = ShownId(s);
+        var id = s.DutyHere.Length > 0 || asked ? ShownId(s) : null;
         var view = id != null ? s.Duties.FirstOrDefault((d) => d.WorkplaceId == id) : null;
         if (view == null)
         {

@@ -79,9 +79,9 @@ public partial class Caption : Surface
 
     public override void _Draw() => Night(this, new Rect2(Vector2.Zero, Size));
 
-    internal static void Night(CanvasItem on, Rect2 at)
+    internal static void Night(CanvasItem on, Rect2 at, float stitch = 0.4f)
     {
         on.DrawRect(at, Kit.Night);
-        Kit.Draw(on, "cloth/cut_edge", at, new Color(Color.FromHtml("#cbb39b"), 0.4f));
+        Kit.Draw(on, "cloth/cut_edge", at, new Color(Color.FromHtml("#cbb39b"), stitch));
     }
 }

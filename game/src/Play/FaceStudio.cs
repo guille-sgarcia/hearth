@@ -47,6 +47,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     readonly Dictionary<CoreLook, string> _keys = new(ReferenceEqualityComparer.Instance);
 
     (string Id, string Key, Sitter Of)? _job;
+    ulong _since;
     Task<(Person Person, float Chin)>? _cut;
     Person? _person;
     float _chin, _top;
@@ -54,6 +55,8 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
 
     /// <summary>Pictures made so far, and what the slowest frame of making one took on this side (milliseconds).</summary>
     public int Made { get; private set; }
+    /// <summary>Seconds from asking to the picture, all of them together.</summary>
+    public double Waited { get; private set; }
     public double Slowest { get; private set; }
 
     /// <param name="who">A person's look now, or null for nobody.</param>
@@ -148,6 +151,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             var next = _asked.First!.Value;
             _asked.RemoveFirst();
             _job = next;
+            _since = Godot.Time.GetTicksMsec();
             var look = LookBridge.ToDrawn(next.Of.Look, next.Id, next.Of.Stage);
             _cut = Task.Run(() =>
             {
@@ -194,7 +198,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             case 1000: case 1001: return;
             case 1002: Aim(); RenderTargetUpdateMode = UpdateMode.Once; return;
             // (It is drawn at the end of that frame, and read back from the card after.)
-            case 1003: return;
+            case 1003: case 1004: return;
             default: break;
         }
         var image = GetTexture().GetImage();
@@ -226,6 +230,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             foreach (var who in _last.Where((l) => l.Value == old.Value.Picture).Select((l) => l.Key).ToList()) _last.Remove(who);
         }
         Made++;
+        Waited += (Godot.Time.GetTicksMsec() - _since) / 1000.0;
         Drop(failed: false);
         Faces.Tell(id);
     }
@@ -271,5 +276,11 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     {
         if (ReferenceEquals(Faces.Source, this)) Faces.Source = null;
         _person?.QueueFree();
+        // (Someone half built must not be let go of by two threads.)
+        if (_cut is { } cut)
+        {
+            try { if (cut.Wait(4000)) cut.Result.Item1.QueueFree(); }
+            catch (AggregateException) { }
+        }
     }
 }

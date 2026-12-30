@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Linq;
+using Xunit;
 using Hearth.Core.Sim;
 using Hearth.Core.Sim.Look;
 

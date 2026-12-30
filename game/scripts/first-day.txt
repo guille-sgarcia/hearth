@@ -16,10 +16,11 @@ click hud Day pace
 expect pace 1
 
 # What is behind the mood.
-click hud Everything behind this mood
+click hud Portrait
 expect guide needs
 
 # A goal picked, then another.
+shot script-1b-mood.png
 click hud Pick a goal
 expect open Goals
 click hud Goals/First:
@@ -34,6 +35,13 @@ click hud Goals/First:
 expect goal any
 click hud Goals/Close
 expect not open Goals
+
+# Every step, from the line over the portrait.
+click hud GuideLine
+expect open GuideSteps
+shot script-2b-steps.png
+click hud GuideLine
+expect not open GuideSteps
 
 # Something from a piece's own card.
 given still mira

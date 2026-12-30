@@ -61,7 +61,7 @@ public sealed partial class ClothButton : KitButton
 
     internal static void RoundRing(CanvasItem on, Vector2 middle, float size)
     {
-        var across = size * 76 / 64;
+        var across = size * 82 / 64;
         Round(on, "button/focus_round", middle + new Vector2(0, 1.5f), across, Kit.Ink);
         Round(on, "button/focus_round", middle, across, Kit.Butter);
     }

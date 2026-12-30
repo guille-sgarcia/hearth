@@ -14,12 +14,15 @@ public abstract partial class KitButton : TextureButton
     /// <summary>What moves with the pointer: cloth and all that is on it.</summary>
     protected readonly FaceOf Face;
     float lift, light = 1;
+    bool casts = true;
     Tween? motion;
     string reason = "", tip = "";
 
     protected KitButton()
     {
         FocusMode = FocusModeEnum.All;
+        // (Else it takes the size of the textures it does not have.)
+        IgnoreTextureSize = true;
         MouseDefaultCursorShape = CursorShape.PointingHand;
         // (Cloth is drawn at half its pixels; smaller copies of a picture that tiles would leave seams.)
         TextureFilter = TextureFilterEnum.Linear;
@@ -35,7 +38,7 @@ public abstract partial class KitButton : TextureButton
     /// <summary>The ring of the keyboard.</summary>
     protected virtual void Ring(CanvasItem on)
     {
-        var at = new Rect2(Vector2.Zero, Size).Grow(6);
+        var at = new Rect2(Vector2.Zero, Size).Grow(8);
         Kit.Draw(on, "cloth/focus", new Rect2(at.Position + new Vector2(0, 1.5f), at.Size), Kit.Ink);
         Kit.Draw(on, "cloth/focus", at, Kit.Butter);
     }
@@ -87,9 +90,10 @@ public abstract partial class KitButton : TextureButton
     public override void _ExitTree() => Nav.Changed -= Ringed;
     void Ringed() { if (HasFocus()) QueueRedraw(); }
 
+    // (A size given before it is in the tree is told to nobody.)
     public override void _Notification(int what)
     {
-        if (what == NotificationResized && Face != null) Settle();
+        if (what is (int)NotificationResized or (int)NotificationReady && Face != null) Settle();
     }
 
     /// <summary>The face takes the size of the part.</summary>
@@ -105,7 +109,7 @@ public abstract partial class KitButton : TextureButton
     {
         var mode = GetDrawMode();
         var pressed = mode is DrawMode.Pressed or DrawMode.HoverPressed || Posed == "pressed";
-        if (!pressed && !Disabled) Shadow(this);
+        if (casts != (!pressed && !Disabled)) { casts = !casts; Face.QueueRedraw(); }
         if (Nav.On && HasFocus() || Posed == "focused") Ring(this);
         var (to, glow) = Disabled ? (0f, 1f) : pressed ? (2f, 0.88f) : IsHovered() || Posed == "hover" ? (-2f, 1.10f) : (0f, 1f);
         if (Kit.Still) to = 0;
@@ -127,6 +131,10 @@ public abstract partial class KitButton : TextureButton
     /// <summary>The moving part of a button: its cloth, under whatever it holds.</summary>
     public sealed partial class FaceOf(KitButton of) : Control
     {
-        public override void _Draw() => of.Cloth(this);
+        public override void _Draw()
+        {
+            if (of.casts) of.Shadow(this);
+            of.Cloth(this);
+        }
     }
 }

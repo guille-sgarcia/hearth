@@ -21,7 +21,7 @@ public sealed partial class TownBlock : Control
     readonly ClothButton[] paces = new ClothButton[4];
     public readonly ClothButton Journal, People, Build, View, More;
     public readonly LabelColumn ViewList = new("ViewMenu"), MoreList = new("MoreMenu");
-    readonly WovenLabel follow, floor, walls, money;
+    readonly WovenLabel follow, floor, walls, money, places;
     public readonly WovenLabel Work, Family, Homes, Picture;
     int story;
     string wallMode = "cut";
@@ -69,6 +69,8 @@ public sealed partial class TownBlock : Control
         Work = MoreList.Add("briefcase", "Work", Kit.Undyed, () => hud.work.Toggle(true));
         Family = MoreList.Add("tree-structure", "Family", Kit.Undyed, () => hud.family.Toggle(true));
         Homes = MoreList.Add("house-line", "Homes", Kit.Undyed, () => hud.menus.ToggleHomes(true));
+        places = MoreList.Add("storefront", "Workplaces", Kit.Undyed, () => hud.duty.Toggle());
+        places.Tip = "What each workplace needs today, and how you attend";
         Homes.Tip = "Play another household, move house or buy a plot";
         money = MoreList.Add("coins", "Track money", Kit.Undyed, () => hud.Post(new HudCommand.Money(hud.State?.MoneyMode == "tracked" ? "simple" : "tracked")));
         money.Tip = "Simple: one purse. Tracked: paid at the workplace";
@@ -142,6 +144,7 @@ public sealed partial class TownBlock : Control
         money.Text = s.MoneyMode == "tracked" ? "Simple money" : "Track money";
         MoreList.Offer(Work, s.Work != null);
         MoreList.Offer(Family, s.Family != null);
+        MoreList.Offer(places, s.Duties.Count > 0);
     }
 
     public static string SkyIcon(string sky, double minute)
@@ -166,7 +169,6 @@ public sealed partial class TownBlock : Control
         }
         clock.Position = new Vector2(wide - 4 * 56 - clock.Size.X, y);
         Size = new Vector2(wide, y + 46);
-        CustomMinimumSize = Size;
     }
 }
 

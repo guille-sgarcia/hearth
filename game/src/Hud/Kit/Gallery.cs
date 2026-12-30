@@ -81,11 +81,12 @@ public partial class Gallery : CanvasLayer
 
     public override void _Process(double delta)
     {
-        if (shot == null || ++waited < (args.TryGetValue("frames", out var f) ? int.Parse(f) : 40)) return;
+        if (shot == null || ++waited < (args.TryGetValue("frames", out var f) && page != 1 ? int.Parse(f) : 40)) return;
         var path = shot.EndsWith(".png") ? shot[..^4] : shot;
         GetViewport().GetTexture().GetImage().SavePng($"{path}-{page}.png");
         GD.Print($"[kit] {path}-{page}.png");
         foreach (var fault in HudFit.Check(frame)) GD.Print($"[fit] page {page}: {fault}");
+        if (Faces.Source is FaceStudio studio) GD.Print($"[kit] {studio.Made} portraits, {studio.Waited / Math.Max(1, studio.Made):0.00} s each");
         if (page >= last) GetTree().Quit(); else Turn(page + 1);
     }
 
@@ -125,6 +126,8 @@ public partial class Gallery : CanvasLayer
             ("Purse", (s) => new PurseTag { Marks = 240, Posed = s }),
         };
         var y = 122f;
+        // (These are for sheets.)
+        At(new ColorRect { Color = Kit.Linen, MouseFilter = Control.MouseFilterEnum.Ignore }, 256, 748, 1420, 58);
         foreach (var (name, make) in rows)
         {
             At(Kit.Words(name, 20, 620, Kit.Cream), 40, y + 10);

@@ -1,4 +1,19 @@
 720 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --needs
+720rest 1280x720 --fit --advance=20 --lived --guide --needs
+1080rest 1920x1080 --fit --advance=20 --lived --guide --needs
+720view 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --needs --open=view
+720mood 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --needs --open=mood
+720week 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --needs --open=week
+1080view 1920x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --needs --open=view
+1080mood 1920x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --needs --open=mood
+1080week 1920x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --needs --open=week
+1080goals 1920x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --needs --open=goals
+1080purse 1920x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --needs --open=purse
+1080people 1920x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --needs --open=people
+1080homes 1920x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --needs --open=homes
+1080more 1920x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --needs --open=more
+1080picture 1920x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --needs --open=picture
+1080journal 1920x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --needs --open=journal
 720card 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --open=card --needs
 720person 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --open=card --card=standing --needs
 768 1024x768 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --needs

@@ -41,7 +41,7 @@ public static class Kit
     internal static readonly Color Under = new(Hex("#12060c"), 0.53f);
 
     /// <summary>Ink on pale cloth, cream on dark.</summary>
-    public static Color On(Color cloth) => cloth.Luminance > 0.24f ? Ink : Cream;
+    public static Color On(Color cloth) => cloth.SrgbToLinear().Luminance > 0.24f ? Ink : Cream;
     internal static Color HemOn(Color cloth) => On(cloth) == Ink ? UndyedHem : CreamHem;
 
     /// <summary>The cloth of someone's wool ("berry"); undyed for a name that is none.</summary>

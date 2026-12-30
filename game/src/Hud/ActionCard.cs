@@ -318,6 +318,9 @@ public sealed class ActionCard
 
     const int Gap = 6;
 
+    /// <summary>How many rows it took.</summary>
+    public int Rows { get; private set; }
+
     /// <summary>The queue stands beside the player's needs, on its foot, and wraps upward where the town block leaves it no room.</summary>
     /// <param name="left">Where it may begin and must end, and its foot, in the old panels' units.</param>
     public void Layout(float left, float right, float bottom)
@@ -336,5 +339,6 @@ public sealed class ActionCard
         }
         Queue.Size = new Vector2(widest + 1, rows * high + Gap * Mathf.Max(0, rows - 1));
         Queue.Position = new Vector2(left, bottom - Queue.Size.Y);
+        Rows = rows;
     }
 }

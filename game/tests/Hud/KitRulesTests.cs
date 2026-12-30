@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Linq;
+using Xunit;
 using Hearth.Hud.Cloth;
 
 namespace Hearth.Core.Tests.Hud;

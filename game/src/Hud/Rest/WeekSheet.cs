@@ -77,7 +77,7 @@ public sealed partial class WeekSheet : LinenSheet
             row.AddChild(when);
             var what = Kit.Column(0);
             what.AddChild(Kit.Words(item.Title, 20, on ? 740 : 640, most: Wide - 120));
-            what.AddChild(Kit.Words(item.Covered ? $"{item.Place}, under the pavilion" : item.Place, 18, 540, Kit.Soft, most: Wide - 120));
+            what.AddChild(Kit.Words(Upper(item.Covered ? $"{item.Place}, under the pavilion" : item.Place), 18, 540, Kit.Soft, most: Wide - 120));
             row.AddChild(what);
             when.SizeFlagsVertical = SizeFlags.ShrinkBegin;
             body.AddChild(row);
@@ -97,13 +97,15 @@ public sealed partial class WeekSheet : LinenSheet
         Callable.From(hud.LayoutFixed).CallDeferred();
     }
 
+    static string Upper(string text) => text.Length > 0 ? char.ToUpperInvariant(text[0]) + text[1..] : text;
+
     /// <summary>Over the town block, no higher than there is room; the news scrolls.</summary>
     public void Place(Vector2 frame, float bottom)
     {
         var most = bottom - 24;
         scroll.CustomMinimumSize = Vector2.Zero;
         var around = GetCombinedMinimumSize().Y;
-        scroll.CustomMinimumSize = new Vector2(Wide, Mathf.Clamp(news.GetCombinedMinimumSize().Y, 60, Mathf.Clamp(most - around, 60, 300)));
+        scroll.CustomMinimumSize = new Vector2(Wide, Mathf.Min(news.GetCombinedMinimumSize().Y, Mathf.Clamp(most - around, 60, 300)));
         Size = GetCombinedMinimumSize();
         Position = new Vector2(frame.X - 34 - Size.X, bottom - Size.Y);
     }

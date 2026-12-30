@@ -62,7 +62,8 @@ public partial class GameHud : CanvasLayer
     /// <summary>What happens now is not for the player (the title screen, a menu): no lines, no pop-ups.</summary>
     internal bool Muted;
 
-    // The workplace board stands in this, and is put away while a pop-up lies over it.
+    // The workplace board and the queue stand in these, and are put away while a pop-up lies over it.
+    readonly Control queuePlace = new() { Name = "QueuePlace", MouseFilter = Control.MouseFilterEnum.Ignore };
     readonly Control dutyPlace = new() { Name = "DutyPlace", MouseFilter = Control.MouseFilterEnum.Ignore };
     int openStamp;
 
@@ -151,7 +152,8 @@ public partial class GameHud : CanvasLayer
         life = new LifePanel(this);
         over.AddChild(life.Root);
         card = new ActionCard(this);
-        over.AddChild(card.Queue);
+        over.AddChild(queuePlace);
+        queuePlace.AddChild(card.Queue);
         over.AddChild(card.Root);
         menus = new HouseholdMenus(this);
         over.AddChild(menus.People);
@@ -279,7 +281,6 @@ public partial class GameHud : CanvasLayer
         who.Position = new Vector2(34, size.Y - 24 - who.Size.Y);
         town.Position = new Vector2(size.X - 34 - town.Size.X, size.Y - 26 - town.Size.Y);
         guide.Position = new Vector2(36, who.Position.Y - 9 - 46);
-        guide.Crowded = guide.Position.X + guide.Full + 40 > town.Position.X;
         foreach (var (list, button) in new[] { (town.ViewList, town.View), (town.MoreList, town.More) })
         {
             list.Size = list.GetCombinedMinimumSize();
@@ -307,7 +308,11 @@ public partial class GameHud : CanvasLayer
         pages.Layout(room, RightShelf);
         family.Layout(room, RightShelf);
         work.Layout(room, RightShelf);
-        card.Layout((who.Position.X + who.Size.X + 14) * by, (town.Position.X - 14) * by, (size.Y - 28) * by);
+        // Beside the needs; where there is no room between the corners, over the guide line. More than a row of it folds that line.
+        float from = who.Position.X + who.Size.X + 14, to = town.Position.X - 14;
+        if (to - from > 190) card.Layout(from * by, to * by, (size.Y - 28) * by);
+        else card.Layout(34 * by, (aside.Showing ? aside.Position.X - 14 : size.X - 34) * by, (guide.Position.Y - 12) * by);
+        guide.Crowded = guide.Position.X + guide.Full + 40 > town.Position.X || to - from > 190 && card.Rows > 1;
         StepAside();
     }
 
@@ -316,9 +321,18 @@ public partial class GameHud : CanvasLayer
     {
         var open = popups.Open().Where((p) => p != card.Root).Select((p) => p.GetGlobalRect()).ToList();
         dutyPlace.Visible = !open.Any((r) => r.Intersects(duty.Root.GetGlobalRect()));
+        QueueAside();
         aside.Visible = !open.Any((r) => r.Intersects(aside.GetGlobalRect()));
         guide.Line.Visible = !open.Any((r) => r.Intersects(guide.Line.GetGlobalRect()));
         who.Feeling = life.Root.Visible;
+    }
+
+    /// <summary>The queue goes away under whatever is open, the action card too.</summary>
+    void QueueAside()
+    {
+        var there = card.Queue.GetGlobalRect();
+        var clear = !popups.Open().Any((p) => p.GetGlobalRect().Intersects(there));
+        if (queuePlace.Visible != clear) queuePlace.Visible = clear;
     }
 
     /// <summary>What stands on the frame now, in the old panels' units, for a part that must keep clear of it.</summary>
@@ -339,7 +353,7 @@ public partial class GameHud : CanvasLayer
         var by = AppliedScale / OldScale;
         var there = new Rect2(at.Position * by, at.Size * by);
         foreach (var r in Standing()) if (r.Intersects(there)) return true;
-        return card.Queue.Visible && card.Queue.GetGlobalRect().Intersects(at);
+        return queuePlace.Visible && card.Rows > 0 && card.Queue.GetGlobalRect().Intersects(at);
     }
 
     internal bool CardOpen => card.Root.Visible;
@@ -419,7 +433,19 @@ public partial class GameHud : CanvasLayer
 
     // ---- Every frame
 
+    /// <summary>Set to have the HUD's own work timed: milliseconds of script since then, how many frames, and the longest.</summary>
+    internal (double Total, int Frames, double Longest)? Cost;
+
     public override void _Process(double delta)
+    {
+        if (Cost is not { } cost) { Step(delta); return; }
+        var from = Godot.Time.GetTicksUsec();
+        Step(delta);
+        var took = (Godot.Time.GetTicksUsec() - from) / 1000.0;
+        Cost = (cost.Total + took, cost.Frames + 1, System.Math.Max(cost.Longest, took));
+    }
+
+    void Step(double delta)
     {
         while (notices.TryDequeue(out var line)) Toast(line);
         if (toasts.GetChildCount() > 0)
@@ -439,6 +465,7 @@ public partial class GameHud : CanvasLayer
         foreach (var p in popups.Open()) stamp = stamp * 31 + (int)p.GetInstanceId();
         if (stamp != openStamp) { openStamp = stamp; LayoutFixed(); }
         card.Place();
+        if (CardOpen) QueueAside();
         pages.Tick(delta);
         talk.Place();
         pops.Place(delta);

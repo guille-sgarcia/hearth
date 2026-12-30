@@ -15,6 +15,7 @@ public partial class WovenLabel : KitButton
     readonly HBoxContainer row;
     readonly Label words, note;
     readonly List<MiniButton> buttons = new();
+    readonly List<Control> extras = new();
     TextureRect? icon;
     Color cloth;
     string iconName = "";
@@ -131,6 +132,7 @@ public partial class WovenLabel : KitButton
     public void Add(Control part, bool first = false)
     {
         part.MouseFilter = MouseFilterEnum.Ignore;
+        extras.Add(part);
         row.AddChild(part);
         if (first) row.MoveChild(part, 0);
         else foreach (var b in buttons) row.MoveChild(b, -1);
@@ -160,6 +162,8 @@ public partial class WovenLabel : KitButton
         note.AddThemeColorOverride("font_color", new Color(colour, 0.86f));
         if (icon != null) icon.SelfModulate = colour;
         foreach (var b in buttons) b.Colour = colour;
+        // (These have colours of their own.)
+        foreach (var part in extras) part.Modulate = new Color(1, 1, 1, Disabled ? 0.55f : 1);
     }
 
     protected override void Shadow(CanvasItem on)
@@ -173,10 +177,10 @@ public partial class WovenLabel : KitButton
     {
         var ground = Disabled ? Kit.Off : On ? Kit.Butter : cloth;
         var at = new Rect2(Vector2.Zero, Size);
-        if (ground == Kit.Night) { Caption.Night(on, at); return; }
+        if (ground == Kit.Night) { Caption.Night(on, at, 0.8f); return; }
+        // (Why is a plain cut of red cloth: no weave, no hem.)
+        if (ground == Kit.Why) { on.DrawRect(at, ground); return; }
         Kit.Draw(on, "cloth/label_weave", at, ground);
-        // (Why is a cut of red cloth, and has no hem.)
-        if (ground == Kit.Why) return;
         if (warn && !Disabled) Kit.Draw(on, "cloth/label_warn_hem", at, Kit.Ink);
         else Kit.Draw(on, "cloth/label_hem", at, Kit.HemOn(ground));
     }

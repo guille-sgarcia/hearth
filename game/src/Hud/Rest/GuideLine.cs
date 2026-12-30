@@ -89,7 +89,7 @@ public sealed partial class GuideLine : Control
             line.Text = Folded ? "" : step.Title;
             line.Note = Folded ? "" : step.How;
             line.Tip = Folded ? $"{step.Title}: {step.How}" : "All of the first day's steps";
-            count.Text = $"{Mathf.Min(first.Steps.Count, first.Steps.Count((t) => t.Done) + 1)} of {first.Steps.Count}";
+            count.Text = $"{Mathf.Max(0, first.Steps.FindIndex((t) => t.Step.Id == step.Id)) + 1} of {first.Steps.Count}";
             count.Visible = true;
             Fill(first);
         }

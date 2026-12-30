@@ -92,7 +92,8 @@ public sealed partial class Hints : CanvasLayer
         var box = over!.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, over.Size);
         // Under the pointer or the control, or over it where there is no room below.
         var to = byKeys ? new Vector2(box.Position.X, box.End.Y + 8 * scale) : mouse + new Vector2(10, 20) * scale;
-        if (to.Y + size.Y > window.Y - 6) to.Y = (byKeys ? box.Position.Y : mouse.Y) - size.Y - 8 * scale;
+        // (Low on the screen it goes over it: what stands there is read on.)
+        if (mouse.Y > window.Y * 0.7f && !byKeys || to.Y + size.Y > window.Y - 6) to.Y = Mathf.Min(box.Position.Y, byKeys ? box.Position.Y : mouse.Y) - size.Y - 10 * scale;
         panel.Position = new Vector2(Mathf.Clamp(to.X, 6, Mathf.Max(6, window.X - size.X - 6)), Mathf.Max(6, to.Y));
     }
 }
