@@ -83,8 +83,10 @@ internal sealed class LaneInteriors
     {
         Wall(7.46, 0, 7.46, 1.8);
         Move("ash-bed", 8.33, 1.18);
-        Move("ash-spare-bed-1", 10.36, 1.32, Up);
+        Move("ash-spare-bed-1", 10.62, 1.32, Up);
         Move("ash-lamp", 9.36, 1.05);
+        Wall(9.76, 0, 9.76, 2.44);
+        Put("lamp-plain", 11.56, 1.48);
         Move("ash-fridge", 4.44, 3.32, Up);
         Move("ash-sofa", 3.1, 7.98);
         Move("ash-television", 2.58, 5.71, Up);
@@ -153,7 +155,7 @@ internal sealed class LaneInteriors
         Move("birch-bed", 5.58, 7.8, Left);
         Put("dresser", 1.04, 8.52, Up);
         Put("wardrobe", 0.61, 5.93, Right);
-        Move("birch-desk", 4.14.47, 8.47);
+        Move("birch-desk", 4.15, 8.47);
         Move("birch-stereo", 7.61, 2.59);
         Put("sofa-plain", 9.85, 2.64, Left);
         Put("side-table", 10.36, 4.01);
@@ -163,7 +165,7 @@ internal sealed class LaneInteriors
         Put("picture-garden", 8.87, 4.83, Up);
         Put("room-decor-table-lamp", 10.36, 4.01);
         Put("room-kitchen-pendant", 2.58, 2.06);
-        Put("floor-lamp", 3.76, 7.8);
+        Put("floor-lamp", 3.28, 7.71);
     }
 
     // Soren Hale
