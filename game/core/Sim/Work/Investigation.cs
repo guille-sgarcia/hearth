@@ -55,7 +55,7 @@ public static class Investigation
                 foreach (var lead in PoliceLeads.Places(w, file))
                     if (Try("search", lead.Spot.Id)) return true;
                 foreach (var suspect in file.Suspects.OrderByDescending(s => s.Weight.Total))
-                    if (suspect.State == "named" && suspect.Weight.MayArrest && Try("arrest", suspect.Who)) return true;
+                    if (suspect.State == "named" && suspect.Weight.Holds && Try("arrest", suspect.Who)) return true;
                 foreach (var spot in Detecting.Spots(w, file.Id))
                     if (spot.Done < 1 && Try("search", spot.Id)) return true;
             }

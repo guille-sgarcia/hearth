@@ -8,6 +8,21 @@ namespace Hearth.Core.Tests.Sim;
 public class PoliceRoundTests
 {
     [Fact]
+    public void FailedHearingCostsTwoShiftsOfRankProgressAndTheBossTrust()
+    {
+        var w = CrimeSample.Lane();
+        var a = CrimeSample.P(w, "mira");
+        Careers.TakeOn(w, a, Careers.Police);
+        for (int i = 0; i < 3; i++) Careers.StepUp(w, a);
+        var book = a.Life!.Work!;
+        book.Experience = 5;
+        book.Boss = 15;
+        Careers.ReviewArrest(w, a.Id, false);
+        Assert.Equal(3d, book.Experience);
+        Assert.Equal(9d, book.Boss);
+    }
+
+    [Fact]
     public void ACorroboratedAlibiClearsAnInnocentNeighbourWithAMotive()
     {
         var w = CrimeSample.Lane();

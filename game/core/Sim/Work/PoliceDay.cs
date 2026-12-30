@@ -62,6 +62,15 @@ public static class PoliceDay
             new() { new(desk.Name, "officer", 76, -16.5) }, choices, post?.Choice, !desk.Night, true, null);
     }
 
+    internal static string ArrestAdvice(World w, Agent a, CaseFile file, SuspectView suspect)
+    {
+        var weight = suspect.Weight;
+        var refusal = Law.MayArrest(w, file.Id, suspect.Who, a.Id);
+        if (weight.Holds) return refusal ?? "Enough for a hearing as it stands";
+        var decision = refusal ?? "You can arrest now, but the evidence won’t hold at a hearing";
+        return $"{decision}. A hearing needs {Law.PROVED}. {string.Join(". ", weight.Lacks)}";
+    }
+
     static IEnumerable<(DutyChoice Choice, string File, string Task, string Target)> CaseChoices(World w, Agent a)
     {
         foreach (var file in Crime.Files(w))
@@ -123,8 +132,7 @@ public static class PoliceDay
                     foreach (var suspect in file.Suspects.Where(s => s.State == "named"))
                         yield return (new($"arrest|{file.Id}|{suspect.Who}",
                             $"Arrest {Family.NameOf(w, suspect.Who)} · {suspect.Weight.Total}/100 · Weakest: {PoliceRound.Thin(suspect.Weight)}")
-                            { Detail = suspect.Weight.Holds ? "Enough for a hearing as it stands" :
-                                $"Below the {Law.PROVED} needed at a hearing. {string.Join(". ", suspect.Weight.Lacks)}" },
+                            { Detail = ArrestAdvice(w, a, file, suspect) },
                             file.Id, "arrest", suspect.Who);
                 }
             }
