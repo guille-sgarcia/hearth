@@ -587,44 +587,88 @@ public static class AppSave
     public const string DAMAGED_NAME = NAME + DAMAGED;
     public const string PREVIOUS = ".previous.json", DAMAGED = ".damaged.json";
 
-    /// <summary>Write the save into the data directory. The one it replaces is kept beside it.</summary>
-    public static void WriteSave(string directory, string data, string name = NAME)
+    /// <summary>
+    /// Write the save into the data directory. The one it replaces is kept beside it: as the one before when it reads, put aside
+    /// as damaged when it does not. The new one is whole on the disk before anything else is touched, and the old one stands in
+    /// its place until the moment the new one takes it. Throws, with the old save where it was, when the old one cannot be read
+    /// just now: that is no damage, only another program holding it.
+    /// </summary>
+    /// <param name="known">Says that these bytes are the save as it was written (a checksum): then it need not be loaded to be believed.</param>
+    public static void WriteSave(string directory, string data, string name = NAME, Func<byte[], bool>? known = null)
     {
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, name + ".json");
-        var temp = path + ".tmp";
-        using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write))
+        // (Two copies of the game may be writing.)
+        var temp = $"{path}.{Guid.NewGuid():N}{Hearth.Core.Menu.SafeFile.TEMP}";
+        try
         {
-            file.Write(new UTF8Encoding(false).GetBytes(data));
-            // On the disk before it takes the old one's place, or a power cut leaves an empty file under the good name.
-            file.Flush(flushToDisk: true);
+            using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
+            {
+                file.Write(new UTF8Encoding(false).GetBytes(data));
+                // On the disk before it takes the old one's place, or a power cut leaves an empty file under the good name.
+                file.Flush(flushToDisk: true);
+            }
+            if (File.Exists(path))
+            {
+                var old = Bytes(path);
+                Hearth.Core.Menu.SafeFile.Write(Path.Combine(directory, name + (known?.Invoke(old) == true || Loads(old) ? PREVIOUS : DAMAGED)), old);
+            }
+            Hearth.Core.Menu.SafeFile.Patiently(() => { File.Move(temp, path, overwrite: true); return true; });
         }
-        if (File.Exists(path)) File.Move(path, Path.Combine(directory, name + PREVIOUS), overwrite: true);
-        File.Move(temp, path, overwrite: true);
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+
+    static byte[] Bytes(string path)
+    {
+        try { return Hearth.Core.Menu.SafeFile.Patiently(() => File.ReadAllBytes(path)); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException("the save that is there cannot be read just now. Another program may be holding it: try again in a moment", error);
+        }
+    }
+
+    /// <summary>These bytes are a save the game can open.</summary>
+    public static bool Loads(byte[] bytes)
+    {
+        try { World(bytes); return true; }
+        catch (InvalidDataException) { return false; }
+    }
+
+    /// <summary>The world in a save's bytes; whatever is wrong with them is an <see cref="InvalidDataException"/>.</summary>
+    static World World(byte[] bytes)
+    {
+        using var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8);
+        var text = reader.ReadToEnd();
+        World world;
+        try { world = SaveFormat.LoadWorld(text); }
+        catch (Exception error) when (error is not (InvalidDataException or OutOfMemoryException)) { throw new InvalidDataException(error.Message, error); }
+        // (A save from before games had names: the same one is the same game each time.)
+        if (!Hearth.Core.Menu.SaveSlots.IsGame(world.Game)) world.Game = Hearth.Core.Menu.SaveSlots.GameFrom(text);
+        return world;
     }
 
     /// <summary>
-    /// Open the save slot: the last save, or the one before it when that one cannot be read (<paramref name="say"/> tells the
-    /// player). Null when there is none; throws <see cref="InvalidDataException"/> when neither can be read.
+    /// Open the save slot: the last save, or the one before it when that one is damaged (<paramref name="say"/> tells the
+    /// player). Nothing is moved: a damaged one is put aside when the next save has been written. Null when there is none;
+    /// throws <see cref="InvalidDataException"/> when neither can be read, and <see cref="IOException"/> when the disk or
+    /// another program does not let it be read now.
     /// </summary>
     public static World? OpenSave(string directory, Action<string>? say = null, string name = NAME)
     {
         var path = Path.Combine(directory, name + ".json");
         var previous = Path.Combine(directory, name + PREVIOUS);
-        if (!File.Exists(path))
-        {
-            // (Shut down between the two moves of a save: the one before is all there is.)
-            return File.Exists(previous) ? SaveFormat.LoadWorld(File.ReadAllText(previous, Encoding.UTF8)) : null;
-        }
+        if (!File.Exists(path)) return File.Exists(previous) ? World(Bytes(previous)) : null;
+        var bytes = Bytes(path);
         try
         {
-            return SaveFormat.LoadWorld(File.ReadAllText(path, Encoding.UTF8));
+            return World(bytes);
         }
-        catch (InvalidDataException)
+        catch (InvalidDataException) when (File.Exists(previous))
         {
-            File.Move(path, Path.Combine(directory, name + DAMAGED), overwrite: true);
-            if (!File.Exists(previous)) throw;
-            var world = SaveFormat.LoadWorld(File.ReadAllText(previous, Encoding.UTF8));
+            var world = World(Bytes(previous));
             say?.Invoke("The last save could not be read. This is the one before it");
             return world;
         }

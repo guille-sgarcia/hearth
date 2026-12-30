@@ -64,7 +64,7 @@ public sealed class SaveSlotsTests : IDisposable
         var slot = Assert.Single(slots.List());
         Assert.Equal((SaveSlots.QUICK, SaveKind.Quick, "Quick save"), (slot.Id, slot.Kind, slot.Label));
         // Read out of its text, the card is what the world would have said of itself.
-        Assert.Equal(SaveSlots.Describe(world, Start) with { Bytes = slot.Card.Bytes, SavedAt = slot.Card.SavedAt }, slot.Card);
+        Assert.Equal(SaveSlots.Describe(world, Start) with { Bytes = slot.Card.Bytes, SavedAt = slot.Card.SavedAt, Game = slot.Card.Game }, slot.Card);
         Assert.Equal(Start, slot.SavedAt);
         Assert.Equal(3, slots.Open(SaveSlots.QUICK)!.Clock.Day);
     }
