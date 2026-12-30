@@ -13,7 +13,7 @@ public sealed partial record Disposition
         "loner" => "Likes quiet time and short conversations.",
         "ambitious" => "Wants the next job up and puts in the hours for it.",
         "lazy" => "Would rather put their feet up than start another job.",
-        "generous" => "Likes to send a neighbour home with something warm.",
+        "generous" => "Likes to send a neighbor home with something warm.",
         "gossip" => "Wants to hear the news before the rest of the lane.",
         "bookish" => "There's always another chapter to get through.",
         "outdoorsy" => "Feels cooped up indoors.",

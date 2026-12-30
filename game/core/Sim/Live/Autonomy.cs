@@ -184,7 +184,7 @@ public static class Autonomy
             "comfort" => obj != null ? $"Rest · {obj.Label}" : "Rest",
             "seek" => $"Talk to {Life.NameOf(world, intent.PartnerId)}",
             "social" => "Find company",
-            "visit" => $"Visit {Households.HouseholdById(world, intent.HostHouseholdId ?? "")?.Name ?? "a neighbour"}",
+            "visit" => $"Visit {Households.HouseholdById(world, intent.HostHouseholdId ?? "")?.Name ?? "a neighbor"}",
             "event" => "Go out",
             "job" => "Go to work",
             "care" => Care.LabelOf(intent.OfferId ?? ""),

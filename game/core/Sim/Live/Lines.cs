@@ -105,7 +105,7 @@ public static class Lines
 
     static readonly Template[] EVENT_ON =
     {
-        T("How do you like {event}?"), T("Isn't {event} fun?"), T("Shall we look round together?"), T("What's your favourite part of {event}?"),
+        T("How do you like {event}?"), T("Isn't {event} fun?"), T("Shall we look round together?"), T("What's your favorite part of {event}?"),
         T("Did you try anything at {event}?"), T("I wonder who else will come."), T("Even in this rain!", c => c.Wet),
         T("Shall we stay for the rest of {event}?"),
     };
@@ -147,7 +147,7 @@ public static class Lines
 
     static readonly Template[] MEMORY_EXTRA =
     {
-        T("I was just thinking about that, {them}."), T("Good times, weren't they?"), T("We should do that again."), T("That's still one of my favourite days."),
+        T("I was just thinking about that, {them}."), T("Good times, weren't they?"), T("We should do that again."), T("That's still one of my favorite days."),
         T("Remember that, {them}? I do."), T("Funny what sticks with you."), T("I told everyone at home about it."),
         T("Feels like yesterday."), T("Do you remember that day?"), T("I smile every time I think of it."),
         T("We'll laugh about that for years, {them}."), T("That was a good {season} day."), T("You were there, so you know."),
@@ -188,7 +188,7 @@ public static class Lines
     static readonly Template[] JOKE =
     {
         T("So a ferry walks into a bar..."), T("Heard the one about the kiln?"), T("Knock knock."), T("Why did the goose cross Cinder Lane?"),
-        T("What's a baker's favourite song? Rye-ders on the storm."), T("I told the kiln a joke. It cracked up."),
+        T("What's a baker's favorite song? Rye-ders on the storm."), T("I told the kiln a joke. It cracked up."),
         T("Why don't apples gossip? Too many cores to keep."), T("The ferryman's always cross. Literally."), T("I tried to read about glue. Couldn't put it down."),
         T("What's brown and sticky? A stick."), T("The clinic's out of patience. Get it?"), T("Want to hear a joke about paper? Never mind, it's tearable."),
         T("I'd tell you a fog joke, but you wouldn't see it coming.", c => c.Sky == "fog"), T("Lovely weather for ducks. And I'm no duck.", c => c.Wet),

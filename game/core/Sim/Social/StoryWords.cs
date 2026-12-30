@@ -14,14 +14,14 @@ public static partial class SocialStories
         "I'm out of words for today.",
         "I'd rather curl up with a book.",
         "I need some time on my own.",
-        "Save it for later? I'm all talked out.",
+        "Can we catch up after I’ve had a little quiet?",
         "I just want a quiet minute at home.",
         "I'd like to get some air on my own."
     };
 
     internal static int QuietLine(World w, Agent speaker, Agent listener, DirectedFeelings row)
     {
-        Span<int> options = stackalloc int[10];
+        Span<int> options = stackalloc int[QuietLines.Length];
         int count = 0;
         for (int i = 0; i < QuietLines.Length; i++)
         {
@@ -30,7 +30,7 @@ public static partial class SocialStories
             {
                 5 => Disposition.Has(speaker, "bookish"),
                 6 => Disposition.Has(speaker, "loner"),
-                7 => row.Closeness >= 40 || Life.Together(w, speaker.Id, listener.Id),
+                7 => row.Closeness >= 25 || Life.Together(w, speaker.Id, listener.Id),
                 8 => Layout.ChunkContaining(speaker.X, speaker.Z)?.Id == speaker.HomeChunkId && speaker.HomeChunkId != null,
                 9 => Layout.ChunkContaining(speaker.X, speaker.Z)?.Kind != "house",
                 _ => true
