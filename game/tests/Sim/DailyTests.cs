@@ -60,6 +60,28 @@ public class DailyTests
         Assert.True(Commute.AtWorkplace(mira, job.Site), $"At opening Mira was doing {mira.Action?.Type}");
     }
 
+    [Fact]
+    public void EmptyStoresDoNotWakeAHungrySleeper()
+    {
+        var (w, _, _) = Morning(811, "jonah");
+        var a = w.Agents.Single(person => person.Id == "mira");
+        w.Clock.Minute = 30;
+        foreach (var store in w.Objects.Where(o => o.Kind is "fridge" or "cupboard" ||
+            ObjectActions.FixtureOf(o) is "larder" or "cupboard")) store.Servings = 0;
+        a.Needs.Hunger = 0;
+        a.Needs.Energy = 84;
+        a.Action = new Act { Type = "use", Verb = "sleep", UntilRested = false, Remaining = 120 };
+        for (var i = 0; i < 60; i++)
+        {
+            Autonomy.Interrupts(w);
+            Assert.Equal(120, a.Action.Remaining);
+            w.Clock.Minute++;
+        }
+        w.Objects.First(o => o.ChunkId == a.HomeChunkId && o.Kind == "fridge").Servings = 1;
+        Autonomy.Interrupts(w);
+        Assert.Equal(0, a.Action.Remaining);
+    }
+
     static (World W, Agent P, CommuteJob Job) Morning(int seed, string id, double pace = 9)
     {
         BuildLife.ResetPublished();

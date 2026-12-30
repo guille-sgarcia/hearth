@@ -304,7 +304,7 @@ public static class Autonomy
             if (urge == "Starving" && Rhythm.On(world) && agent.Needs.Energy >= 80 &&
                 agent.Action is { Verb: "sleep", UntilRested: false, Type: "use" or "linger" } sleep)
             {
-                sleep.Remaining = 0;
+                if (Decisions.FoodAvailable(world, agent)) sleep.Remaining = 0;
                 continue;
             }
             var reason = urge ?? (feeling!.Name == "angry" ? "Too angry to talk" : "Needs to be alone");
