@@ -28,7 +28,8 @@ public partial class HouseholdView
             var name = liner.Name.ToString();
             if (!name.Contains("-house_wall_") || !name.EndsWith("_inside")) continue;
             if (liner.GetParent().GetNodeOrNull<MeshInstance3D>(name[..^6] + "solid") is not { } wall) continue;
-            var end = (liner.Transform.AffineInverse() * wall.Transform * wall.GetAabb()).End.Y;
+            var outside = liner.Transform.AffineInverse() * wall.Transform * wall.GetAabb();
+            var end = outside.End.Y;
             var top = liner.GetAabb().End.Y;
             if (end <= top || end-top > .25f || liner.Mesh.GetSurfaceCount() != 1) continue;
             var arrays = liner.Mesh.SurfaceGetArrays(0);
@@ -36,10 +37,37 @@ public partial class HouseholdView
             for (int i = 0; i < vertices.Length; i++)
                 if (Mathf.Abs(vertices[i].Y-top) < .001f) vertices[i].Y = end;
             arrays[(int)Mesh.ArrayType.Vertex] = vertices;
-            var skin = new ArrayMesh();
-            skin.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-            skin.SurfaceSetMaterial(0, liner.Mesh.SurfaceGetMaterial(0));
-            liner.Mesh = skin;
+            // Bridge the open board ends with a continuous cap in the same
+            // surface. Keep the plaster material and the existing cutaway owner.
+            using var skin = new SurfaceTool();
+            skin.CreateFromArrays(arrays, Mesh.PrimitiveType.Triangles);
+            skin.Deindex();
+            var box = outside.Merge(liner.GetAabb());
+            var low = box.Position;
+            var high = box.End;
+            var y = end+.002f;
+            Shapes.Quad(skin,new(low.X,y,low.Z),new(high.X,y,low.Z),
+                new(high.X,y,high.Z),new(low.X,y,high.Z),Vector3.Up);
+            // Ash alone has clapboard jambs. The six neighbours have painted
+            // frame blocks. Run the adjoining room finish to the Ash casing.
+            if (name is "ash-house_wall_s_0_inside" or "ash-house_wall_s_1_inside")
+            {
+                bool left = name.EndsWith("_0_inside");
+                float start = left ? high.X : 10.53f, stop = left ? 9.48f : low.X;
+                void Panel(float a, float b, float bottom) =>
+                    Shapes.Quad(skin,new(a,bottom,high.Z),new(b,bottom,high.Z),
+                        new(b,end,high.Z),new(a,end,high.Z),Vector3.Back);
+                Panel(start,stop,low.Y);
+                if (left)
+                {
+                    Panel(9.48f,10.53f,2.435f);
+                    Shapes.Quad(skin,new(high.X,y,2.89f),new(11.05f,y,2.89f),
+                        new(11.05f,y,high.Z),new(high.X,y,high.Z),Vector3.Up);
+                }
+            }
+            skin.Index();
+            skin.SetMaterial(liner.Mesh.SurfaceGetMaterial(0));
+            liner.Mesh = skin.Commit();
         }
         DressCurtains(lane);
         foreach (var (head, _) in lane.Meshes)
@@ -49,13 +77,14 @@ public partial class HouseholdView
             var trim = Moulding(head, .06f);
             foreach (float face in new[] { -1f, 1f })
             {
+                float faceZ = face > 0 ? .157f : -.12f;
                 foreach (float side in new[] { -1f, 1f })
                 {
-                    Bar(casing,new(.566f*side,-1.18f,.12f*face),new(.082f,2.10f,.038f),true,trim);
-                    Bar(casing,new(.591f*side,-1.18f,.143f*face),new(.014f,2.10f,.016f),true,trim);
+                    Bar(casing,new(.566f*side,-1.18f,faceZ),new(.082f,2.10f,.038f),true,trim);
+                    Bar(casing,new(.591f*side,-1.18f,faceZ+.023f*face),new(.014f,2.10f,.016f),true,trim);
                 }
-                Bar(casing,new(0,-.085f,.12f*face),new(1.214f,.096f,.04f),true,trim);
-                Bar(casing,new(0,-.033f,.13f*face),new(1.25f,.022f,.058f),true,trim);
+                Bar(casing,new(0,-.085f,faceZ),new(1.214f,.096f,.04f),true,trim);
+                Bar(casing,new(0,-.033f,faceZ+.01f*face),new(1.25f,.022f,.058f),true,trim);
             }
             Append(head, casing);
         }

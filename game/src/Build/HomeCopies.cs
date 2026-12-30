@@ -187,7 +187,7 @@ public static class HomeCopies
         bool wash = stem == "washer";
         float centre = wash ? .441f : .44f;
         float radius = wash ? .167f : .164f;
-        var glass = wash ? "#233745" : "#465661";
+        var glass = wash ? "#233745" : "#687c86";
         Point(0,centre,.345f,glass);
         for (int i = 0; i < 20; i++)
         {
@@ -195,9 +195,9 @@ public static class HomeCopies
             Point(radius*Mathf.Cos(a),centre+radius*Mathf.Sin(a),.345f,glass);
             g.Index.AddRange(new[] { 0,i+1,1+(i+1)%20 });
         }
-        Card(-.046f,.403f,.347f,.137f,.066f,wash ? "#815450" : "#b77251",-.021f);
-        Card(.052f,.421f,.348f,.105f,.073f,wash ? "#436a7a" : "#669f96",.018f);
-        Card(0,.366f,.349f,.153f,.04f,wash ? "#b69c7d" : "#cebb90",.006f);
+        Card(-.046f,.403f,.347f,.137f,.066f,wash ? "#815450" : "#cc8155",-.021f);
+        Card(.052f,.421f,.348f,.105f,.073f,wash ? "#436a7a" : "#79b4a9",.018f);
+        Card(0,.366f,.349f,.153f,.04f,wash ? "#b69c7d" : "#e3cc9a",.006f);
         return g;
     }
 
