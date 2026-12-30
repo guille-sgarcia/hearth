@@ -105,20 +105,20 @@ public static class Seasons
     }
 
     /// <summary>Air temperature in °C: the season's mean, a day's swing (warmest mid-afternoon) and the sky.</summary>
-    public static double TemperatureAt(double seed, double day, double minute, double seasonDays = DEFAULT_SEASON_DAYS)
+    public static double TemperatureAt(double seed, double day, double minute, double seasonDays = DEFAULT_SEASON_DAYS, bool fairStart = false)
     {
         var f = YearFraction(day, minute, seasonDays);
         var mean = 11 + 11 * Math.Sin((f - 0.0625) * Math.PI * 2);
         var h = Wrap(minute) / 60;
         var swing = 4 * Math.Cos((h - 15) / 24 * Math.PI * 2);
-        var sky = Weathers.WeatherAt(seed, day, minute, seasonDays);
+        var sky = Weathers.WeatherAt(seed, day, minute, seasonDays, fairStart);
         var weather = sky.Kind switch { "rain" => -2, "storm" => -3, "snow" => -2, "fog" => -1, "cloudy" => 0, _ => h < 6 || h > 20 ? -1.5 : 1 };
         // A little day-to-day wander so no two Tuesdays are alike.
         var wander = (Weathers.Hash(seed, day, 7) % 1000 / 1000.0 - 0.5) * 3;
         return Math.Round((mean + swing + weather + wander) * 10) / 10;
     }
 
-    public static double TemperatureOf(World world) => TemperatureAt(world.Seed, world.Clock.Day, world.Clock.Minute, SeasonDaysOf(world));
+    public static double TemperatureOf(World world) => TemperatureAt(world.Seed, world.Clock.Day, world.Clock.Minute, SeasonDaysOf(world), world.Town?.FairStart == true);
 
     /// <summary>"Mild", "Cold", "Freezing", "Warm", "Hot".</summary>
     public static string FeelOf(double celsius) => celsius switch

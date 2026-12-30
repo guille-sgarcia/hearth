@@ -241,6 +241,7 @@ public static class Lodging
         agent.Motives = Needs.StartingMotives(agent.Needs);
         if (look.Outfits.Count == 0 || years < Grown.YEARS) look.Outfits = LookDefaults.DefaultOutfits(look.Person, LookData.CATALOGUE, next);
         Heads.Fill(world, id, look);
+        PlayWardrobe.Arriving(world.Agents, look, years, next);
         LookApply.SetLook(agent, look);
         LookApply.SetWearing(agent, new Wearing { Occasion = "everyday", Outfit = look.Outfits["everyday"][0].Id });
         world.Agents.Add(agent);

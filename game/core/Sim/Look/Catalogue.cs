@@ -155,6 +155,7 @@ public static class LookData
     sealed class Loaded
     {
         public Catalogue Catalogue = null!;
+        public Catalogue Generated = null!;
         public List<CatalogueItem> Bridge = null!;
         public OrderedMap<object> DefaultRender = null!;
         public List<(string Key, double Default)> ShapeKeys = null!;
@@ -185,6 +186,8 @@ public static class LookData
     public static IReadOnlyList<StyledLook> STYLED_LOOKS => DATA.Value.StyledLooks;
 
     public static Catalogue CATALOGUE => DATA.Value.Catalogue;
+    /// <summary>Original catalogue for v1 migration and TypeScript replay, without native additions.</summary>
+    public static Catalogue Generated => DATA.Value.Generated;
     public static IReadOnlyList<CatalogueItem> V1_ITEMS => DATA.Value.Bridge;
     /// <summary>render.ts DEFAULT_RENDER: every render key, in order, with its default.</summary>
     public static OrderedMap<object> DEFAULT_RENDER => DATA.Value.DefaultRender;
@@ -205,12 +208,29 @@ public static class LookData
             sets[set.Name] = set.Value.EnumerateArray().Select(s => new Swatch(s.GetProperty("key").GetString()!, s.GetProperty("hex").GetString()!, s.GetProperty("family").GetString()!)).ToList();
         }
         var items = root.GetProperty("items").EnumerateArray().Select(ReadItem).ToList();
+        var generated = new Catalogue(items, sets, markLive: false);
+        foreach (var entry in root.GetProperty("items").EnumerateArray())
+        {
+            if (Str(entry, "id") is not ("bottom.jeans" or "bottom.trousers")) continue;
+            var leg = ReadItem(entry);
+            foreach (var option in leg.Variants!.Single(a => a.Id == "cut").Options)
+                if (option.Id is "skinny" or "straight" or "wide") (option.Status, option.Live) = ("live", true);
+            items[items.FindIndex(i => i.Id == leg.Id)] = leg;
+        }
+        foreach (var (style, label, length) in new[] { ("coils", "Close coils", "short"), ("locs", "Shoulder locs", "long") })
+            items.Add(new CatalogueItem
+            {
+                Id = "hair." + style, Slot = "hair", Label = label, Wear = new Wear { new("hair", style) },
+                Icon = new IconSpec { Kind = "hair", Style = style }, Facets = [length, "coily"],
+                Moods = ["casual", "bold"], V1 = true, Live = true, WearLive = true
+            });
         var render = new OrderedMap<object>();
         foreach (var p in root.GetProperty("defaultRender").EnumerateObject()) render[p.Name] = Value(p.Value);
         return new Loaded
         {
             Catalogue = new Catalogue(items, sets, markLive: false),
-            Bridge = root.GetProperty("bridge").EnumerateArray().Select(ReadItem).ToList(),
+            Generated = generated,
+            Bridge = [.. root.GetProperty("bridge").EnumerateArray().Select(ReadItem), .. items.Skip(generated.Items.Count)],
             DefaultRender = render,
             ShapeKeys = root.GetProperty("shapeKeys").EnumerateArray().Select(e => (e[0].GetString()!, e[1].GetDouble())).ToList(),
             BodyKeysV1 = Strings(root.GetProperty("bodyKeysV1"))!,
@@ -222,7 +242,7 @@ public static class LookData
                 d.TryGetProperty("unipolar", out var uni) && uni.ValueKind == JsonValueKind.True,
                 d.GetProperty("spread").GetDouble(),
                 d.TryGetProperty("simple", out var simple) && simple.ValueKind == JsonValueKind.True)).ToList(),
-            LiveKeys = new HashSet<string>(Strings(root.GetProperty("liveKeys"))!),
+            LiveKeys = new HashSet<string>(Strings(root.GetProperty("liveKeys"))!) { "bottomCut" },
             LiveFast = new HashSet<string>(Strings(root.GetProperty("liveFast"))!),
             KeyStage = new OrderedMap<string>(root.GetProperty("keyStage").EnumerateObject().Select((p) => new KeyValuePair<string, string>(p.Name, p.Value.GetString()!))),
             NaturalHair = Strings(root.GetProperty("naturalHair"))!,

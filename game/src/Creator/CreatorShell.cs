@@ -89,7 +89,7 @@ public partial class CreatorShell : Control
         this.cat = cat ?? LookData.CATALOGUE;
         this.presets = presets ?? CreatorPresets.Game();
         if (presets == null && cat == null)
-            this.presets = this.presets with { Styled = [.. this.presets.Styled, .. People.PlayWardrobe.Presets(this.cat)] };
+            this.presets = this.presets with { Styled = [.. this.presets.Styled, .. PlayWardrobe.Presets(this.cat)] };
         this.dev = dev;
         Theme = CreatorStyle.Get();
         MouseFilter = MouseFilterEnum.Stop;

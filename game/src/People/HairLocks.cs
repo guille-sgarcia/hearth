@@ -90,7 +90,7 @@ public static class HairLocks
         return Norm(dome.Lerp(column, Smooth(0.15f, 0.07f, p.Y)));
     }
 
-    public static bool Hangs(string style) => style is "long" or "waves" or "bob";
+    public static bool Hangs(string style) => style is "long" or "waves" or "bob" or "locs";
 
     sealed class Grower
     {
@@ -331,7 +331,22 @@ public static class HairLocks
             // Waves run together: neighbours bend at the same heights, each a little off its own way. Straight hair only wanders.
             Lock Waved(Lock l)
             {
+                if (PlayLook.On && bob)
+                {
+                    l.Taper = 0.61f + l.Seed * 0.19f;
+                    l.Point = 0.52f;
+                    l.Blunt = 0.28f;
+                    l.Wave *= 1.55f;
+                    l.Width *= 0.82f;
+                }
                 if (style != "waves") { l.Phase = l.Seed * 6; l.WaveLength = 0.09f + l.Seed * 0.05f; return l; }
+                if (PlayLook.On)
+                {
+                    l.Width *= 0.76f;
+                    l.Swell *= 0.34f;
+                    l.Mass = 0.68f;
+                    l.Relief = 0.68f;
+                }
                 var root = l.Points[0];
                 float down = 0; for (int i = 1; i < l.Points.Count; i++) down += (l.Points[i] - l.Points[i - 1]).Length();
                 l.WaveLength = 0.076f + 0.006f * l.Seed;
@@ -488,12 +503,13 @@ public static class HairLocks
                 }
             }
         }
-        else if (style == "curls")
+        else if (style is "curls" or "coils")
         {
+            bool close = style == "coils";
             // Tight springy coils over a soft dark mass, crowded so no scalp shows, finer at the front.
             // (And over the hair that hangs below the scalp's, down to its ends; without them its foot was straight.)
             var hung = new List<(Vector3 p, Vector3 n)>();
-            for (int i = 0; i < 300; i++)
+            for (int i = 0; !close && i < 300; i++)
             {
                 float y = h.Bottom + 0.010f + (h.EyeY + 0.03f - h.Bottom) * ((i * 0.618034f + 0.1f * R()) % 1), a = (((i + R()) / 300) * 2 - 1) * 2.15f;
                 var from = new Vector3(0, y, h.Cz); var way = new Vector3(MathF.Sin(a), 0, -MathF.Cos(a));
@@ -501,10 +517,10 @@ public static class HairLocks
                 if (h.Under(way.X * lo, y, h.Cz + way.Z * lo) > 0) continue;
                 for (int k = 0; k < 20; k++) { float mid = (lo + hi) / 2; var q = from + way * mid; if (h.Under(q.X, q.Y, q.Z) < 0) lo = mid; else hi = mid; }
                 var p = from + way * lo;
-                if (h.Body(p.X, p.Y, p.Z) < 0.004f) continue;
+                if (h.Body(p.X, p.Y, p.Z) < 0.004f || (PlayLook.On && y < h.Bottom + 0.025f)) continue;
                 hung.Add((p, Gradient(h.Under, p)));
             }
-            foreach (var (p, n) in Roots(PlayLook.On ? 620 : 520).Concat(Front(60, 1.1f, 0.012f)).Concat(hung))
+            foreach (var (p, n) in Roots(close ? 850 : PlayLook.On ? 620 : 520).Concat(Front(60, 1.1f, 0.012f)).Concat(hung))
             {
                 float sag = Smooth(0.18f, 0.06f, p.Y);
                 float low = Smooth(0.12f, 0.075f, p.Y);
@@ -516,21 +532,37 @@ public static class HairLocks
                     // Coils lie over each other, with the grain of the mass.
                     var grain = new Vector3(-0.4f, -sag, -0.64f);
                     outward = Norm(outward + Flatten(grain, n) * 1.3f + jitter * 2);
-                    length *= 0.76f + R() * 0.34f;
+                    length *= close ? 0.46f : 0.76f + R() * 0.34f;
                 }
                 var points = new List<Vector3>(); var normals = new List<Vector3>();
                 for (int k = 0; k <= 24; k++)
                 {
                     float t = k / 24f;
                     var q = p - n * 0.002f + outward * (t * length) + Vector3.Down * (t * t * 0.008f * (0.5f + sag));
+                    // Turn back into the same cluster, rather than hanging a
+                    // whole helical turn below the lower edge of the mass.
+                    if (PlayLook.On || close)
+                    {
+                        float tuck = Smooth(0.42f, 1, t) * (close ? 1 : low);
+                        q += (Vector3.Up * 0.018f - n * 0.008f) * tuck;
+                        q.Y = MathF.Max(q.Y, h.Bottom + 0.006f);
+                    }
                     // Kept inside one rounded volume round the head, the outline a soft round mass.
                     // (Below its middle, a column: the hair there hangs.)
                     float wide = 0.018f * Smooth(h.Cy, h.ChinY, q.Y), ex = q.X / (h.Rx + 0.03f + wide), ey = MathF.Max(0, q.Y - h.Cy) / (h.Ry + 0.026f), ez = (q.Z - h.Cz) / (h.Rz + 0.028f + wide);
                     float e = MathF.Sqrt(ex * ex + ey * ey + ez * ez);
-                    if (e > 1)
+                    if (e > 1 && !close)
                     {
                         float k2 = (1 + 0.03f * MathF.Tanh((e - 1) / 0.03f)) / e;
                         q = new Vector3(q.X * k2, q.Y > h.Cy ? h.Cy + (q.Y - h.Cy) * k2 : q.Y, h.Cz + (q.Z - h.Cz) * k2);
+                    }
+                    if (PlayLook.On || close)
+                    {
+                        // Sit proud of the underlying shell at the middle of
+                        // the curl. Both ends return to it, especially at the jaw.
+                        float dome = MathF.Sin(t * MathF.PI);
+                        q = p + (q - p) * (0.72f - 0.42f * low) + n * ((close ? 0.006f : 0.008f) * dome);
+                        if (!close) q.Y = MathF.Max(q.Y, h.Bottom + 0.013f);
                     }
                     // Clear of the face.
                     if (q.Z > h.Cz + 0.03f && q.Y < h.FringeY - 0.012f && MathF.Abs(q.X) < h.FaceHalf) q = new Vector3(q.X, q.Y + (h.FringeY - 0.012f - q.Y) * 0.7f, q.Z);
@@ -543,7 +575,8 @@ public static class HairLocks
                 locks.Add(new Lock
                 {
                     Points = points, Normals = normals, Width = 0.004f, Flat = 1, Layer = R(), Seed = R(), Taper = 0.72f, Root = 0.8f,
-                    Coil = ((0.005f + R() * (PlayLook.On ? 0.003f : 0.0006f)) * near, length / (pitch * (0.8f + 0.2f * near)), 0.0036f + R() * 0.0004f),
+                    Coil = close ? (0.0043f * near, 2.1f + R(), 0.004f) :
+                        ((0.005f + R() * (PlayLook.On ? 0.003f : 0.0006f)) * near, length / (pitch * (0.8f + 0.2f * near)), 0.0036f + R() * 0.0004f),
                 });
             }
         }
@@ -636,6 +669,7 @@ public static class HairLocks
         var grown = new Lock?[jobs.Count];
         Parallel.For(0, jobs.Count, i => grown[i] = jobs[i]());
         foreach (var l in grown) if (l is not null) locks.Add(l);
+        if (style == "locs") locks = Groom.Locs(locks);
         if (System.Environment.GetEnvironmentVariable("HEARTH_HAIR_DEBUG") == "1")
         {
             int pts = 0; float under = 0;
@@ -691,6 +725,7 @@ public static class HairLocks
         // (Curls stand out from the volume and make its outline: more of them stay.)
         int one = locks.Exists(l => l.Coil is not null) ? 2 : Math.Max(2, (locks.Count + Broad - 1) / Broad);
         if (PlayLook.On && h.Style == "curls") one = 3;
+        if (h.Style == "locs") one = 3;
         Parallel.For(0, locks.Count, li => parts[li] = SweepOne(h, locks[li], li, one, h.Style is "crop" or "sidepart" ? 1.5f : 3));
         var all = new Swept();
         foreach (var s in parts)

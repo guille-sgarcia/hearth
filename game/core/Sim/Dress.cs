@@ -39,6 +39,12 @@ public static class Dress
         if (reason == "sleep") { agent.DressLock = null; JsJson.DeleteKey(agent, "dressLock"); }
         if (reason == "player") agent.DressLock = Now(world) + PLAYER_LOCK_MINUTES;
         if (!agent.Look.Outfits.TryGetValue(occasion, out var list) || list.Count == 0) return false;
+        if (occasion == "everyday" && outfitId == null && reason != "player" && list.Any(o => o.Id == PlayWardrobe.Cold))
+        {
+            if (Seasons.TemperatureOf(world) < 8) outfitId = PlayWardrobe.Cold;
+            else if (agent.Wearing.Outfit == PlayWardrobe.Cold)
+                outfitId = list.FirstOrDefault(o => o.Id is not (PlayWardrobe.Cold or WorkWear.POST))?.Id;
+        }
         var named = outfitId == null ? null : list.FirstOrDefault((o) => o.Id == outfitId);
         if (agent.Wearing.Occasion == occasion && (named == null || named.Id == agent.Wearing.Outfit))
         {
@@ -47,6 +53,12 @@ public static class Dress
         var chosen = named;
         if (chosen == null)
         {
+            // Keep the old rotation (including its random stream) on wardrobes without cold clothes.
+            if (occasion == "everyday" && list.Any(o => o.Id == PlayWardrobe.Cold))
+            {
+                var casual = list.Where(o => o.Id is not (PlayWardrobe.Cold or WorkWear.POST)).ToList();
+                if (casual.Count > 0) list = casual;
+            }
             if (agent.Look.Rotate == "first" || list.Count == 1) chosen = list[0];
             else
             {

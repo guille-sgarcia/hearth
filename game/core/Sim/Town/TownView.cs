@@ -21,6 +21,7 @@ public sealed class TownView
     public long Revision { get; init; }
     public SeasonDate Date { get; init; } = Seasons.DateOf(1);
     public double SeasonDays { get; init; } = Seasons.DEFAULT_SEASON_DAYS;
+    public bool FairStart { get; init; }
     /// <summary>Happenings on now, then those to come, soonest first.</summary>
     public IReadOnlyList<TownEventView> Events { get; init; } = Array.Empty<TownEventView>();
     /// <summary>Newest last.</summary>
@@ -46,6 +47,7 @@ public sealed class TownView
             Revision = town.Revision,
             Date = Seasons.DateOf(world),
             SeasonDays = Seasons.SeasonDaysOf(world),
+            FairStart = town.FairStart == true,
             Events = town.Events
                 .Where((item) => item.State is "on" or "planned")
                 .OrderBy((item) => item.State == "on" ? 0 : 1).ThenBy((item) => item.StartsAt).ThenBy((item) => item.Id, StringComparer.Ordinal)
