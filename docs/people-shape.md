@@ -13,6 +13,11 @@ of the characters, along soft borders kept in the same file. It is written as a 
   optional). Shuffling the face gives another; the face and eye locks, reset, undo and saved people all carry it.
 - A child has each part from one parent or the other, something from both, and about one time in three a feature of their own.
 - In a save from before this, it is worked out once on load from the world's seed, the id and the family tree.
+- **Later heads** (`Heads.LATER_*`): each first resident again with a nose and a jaw nobody else has (`mira+`; that is how they are
+  drawn), and five more of either frame (`g1`…, `h1`…), at the ends of what bridges, tips, jaws, chins and the space between the
+  eyes are like. Whoever is made, moves in or is born from now on (`Heads.New`, `fresh`) has a nose and a jaw from among these, each
+  drawn for itself, and wider sliders (`Natural`). The first seventeen shapes are untouched, so nobody a save has made changes; the
+  street's passers-by keep theirs too. In `sculpt.py`: `nose()`, `jaw()`, `apart()`.
 
 The blink is worked out on each person's own lids. Teeth are lit by whatever falls on the face (`Parts.Enamel`).
 
@@ -33,7 +38,8 @@ the brows and the shaved scalp going grey behind the hair.
 
 **The hairline** (`Hairline.cs`): each person's own height and recess, from their face. The roots under the skin wander and thin
 out into single hairs, a shaved head shows a shade. `HairLocks.Roots` asks for as many tries as give its count: thinning a finer
-spiral fell into step with its turn and left bands of the crown bare. `Groom.Turned` turns the normals with `Groom.Shape`.
+spiral fell into step with its turn and left bands of the crown bare. `Groom.Turned` turns the normals with `Groom.Shape`. Locs are round ropes (`Lock.Rope`, `HairLocks.Tube`): 51 of them
+in two rows either side of a parting and a fan at the back of the crown, laid back behind the ear and hung over the back of the shoulder (`Groom.LocPaths`).
 
 ## How far from life (`People/Style.cs`)
 

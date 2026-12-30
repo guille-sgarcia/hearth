@@ -107,6 +107,8 @@ public static class HairBuilder
         // (A buzz is a close, even cap: thick enough to be a solid shell at the field's 4 mm cells, never shredded.)
         float thick = kind switch { "long" => 0.014f, "bob" => style == "curls" ? 0.022f : 0.017f, _ => style == "buzz" ? 0.0085f : 0.011f };
         thick += kind switch { "long" => Style.Of(0, 0.005f, 0.009f), "bob" => Style.Of(0, 0.005f, 0.009f), _ => style == "buzz" ? 0 : Style.Of(0, 0.007f, 0.012f) };
+        // (Under locs the hair is close to the scalp, parted between them: a cap of it, and nothing that hangs but the ropes.)
+        bool cap = style == "locs"; if (cap) thick = 0.0045f;
         float fringeY = kind == "bob" && style != "curls" ? eyeY + 0.03f : eyeY + (fem ? 0.058f : 0.064f);
         float part = style == "sidepart" ? -0.028f : kind == "long" ? 0.016f : 0;
         float bottom = kind switch { "long" => shoulderY - (style == "waves" ? 0.14f : 0.17f), "bob" => chinY - 0.012f, _ => 0 };
@@ -125,8 +127,8 @@ public static class HairBuilder
             // The dome, grown by the hair's depth: fuller on top, close over the sides of a short cut.
             float dd = dome.Dist(x, y, z) - thick * (style == "buzz" ? 1 : kind == "short" ? Style.Of(0.35f, 0.5f, 0.55f) + Style.Of(0.65f, 0.5f, 0.45f) * Smooth(0.1f, 0.18f, y) : 1);
             // Drawn hair has a shape of its own: a short cut stands up off the forehead, hanging hair lifts from the part.
-            if (Style.Step > 0 && style is not ("buzz" or "pony" or "tie")) dd -= Style.Of(0, kind == "short" ? 0.011f : 0.006f, kind == "short" ? 0.016f : 0.010f) * Smooth(cy + 0.02f, cy + ry * 0.85f, y) * (kind == "short" ? 0.35f + 0.65f * Smooth(0.95f, 0.35f, (z - cz) / rz) + 0.65f * Smooth(-0.3f, 0.6f, (z - cz) / rz) : 1);
-            if (kind != "short")
+            if (Style.Step > 0 && style is not ("buzz" or "pony" or "tie" or "locs")) dd -= Style.Of(0, kind == "short" ? 0.011f : 0.006f, kind == "short" ? 0.016f : 0.010f) * Smooth(cy + 0.02f, cy + ry * 0.85f, y) * (kind == "short" ? 0.35f + 0.65f * Smooth(0.95f, 0.35f, (z - cz) / rz) + 0.65f * Smooth(-0.3f, 0.6f, (z - cz) / rz) : 1);
+            if (kind != "short" && !cap)
             {
                 // The fall: from the crown down to the ends, a little fuller toward them; long hair
                 // follows the back down behind the shoulders.
@@ -149,14 +151,14 @@ public static class HairBuilder
                 dd = Field.Smin(dd, fall, 0.03f - 0.026f * Smooth(cy - 0.05f, cy + 0.03f, y));
             }
             // Hanging hair's volume is what the locks lie over: it ends beside the face, and they come forward of it.
-            if (kind != "short") dd = Field.Smax(dd, MathF.Min(z - cz - rz * 0.42f, cy + 0.01f - y), 0.012f);
+            if (kind != "short" && !cap) dd = Field.Smax(dd, MathF.Min(z - cz - rz * 0.42f, cy + 0.01f - y), 0.012f);
             // Close over the skull where the dome passes inside it (the back of the head, behind the ears).
-            float scalp = skin - (kind == "short" ? (style == "buzz" ? 0.0095f : 0.0075f) : 0.008f);
-            scalp = MathF.Max(scalp, (kind == "short" ? eyeY - 0.08f : eyeY - 0.02f) - y);
+            float scalp = skin - (cap ? 0.0045f : kind == "short" ? (style == "buzz" ? 0.0095f : 0.0075f) : 0.008f);
+            scalp = MathF.Max(scalp, (kind == "short" || cap ? eyeY - 0.08f : eyeY - 0.02f) - y);
             dd = Field.Smin(dd, scalp, 0.008f);
             // It thins to nothing at the hairline: there it goes under the skin, and the roots show through instead.
             float inside = line.Inside(x, y, z);
-            if (kind == "short" || z > cz + rz * 0.2f)
+            if (kind == "short" || cap || z > cz + rz * 0.2f)
             {
                 // (It rises slowly: a quick step was a shelf behind the hairline, like a band worn round the head.)
                 float deep = Smooth(0, (kind == "short" ? 0.05f : 0.058f) * 1.5f, inside);
@@ -350,13 +352,13 @@ public static class HairBuilder
                 // dense it is, thinning out over the last centimetre before the hairline.)
                 float lift = Smooth(0.08f, 0.2f, ly);
                 var c = root.Lerp(hair, (locks is null ? 0.55f : kind == "short" ? 0.62f : 0) + 0.3f * lift);
-                bool edge = kind == "short" || z - pivot.Z > cz + rz * 0.2f;
+                bool edge = kind == "short" || cap || z - pivot.Z > cz + rz * 0.2f;
                 float dense = edge ? Smooth(0.0005f, style == "buzz" ? 0.050f : 0.017f, line.Inside(x - pivot.X, ly, z - pivot.Z)) : 1;
                 if (styled && style == "buzz")
                     dense *= Smooth(0.082f, 0.185f, ly);
                 if (styled && style == "sidepart")
                     c *= 1 - 0.63f * Smooth(0.009f, 0, MathF.Abs(x - pivot.X - part)) * lift;
-                if (hangs)
+                if (hangs && !cap)
                 {
                     // Hanging, it stops short of the locks' ends (its foot faces down and is black in the shade), and thins down its front edge beside the neck.
                     float down = Smooth(eyeY, eyeY - 0.05f, ly);

@@ -96,6 +96,8 @@ internal static class Groom
         {
             var path = new HairLocks.Lock { Points = [], Normals = [], Seed = R(), Layer = layer };
             float thick = Radius(path.Seed);
+            // (From just inside the hairline, wherever that is on this head.)
+            from = from.Normalized(); for (int k = 0; k < 24; k++) { var at = onto(from); if (h.Line(at.X, at.Y, at.Z) > 0.007f) break; from = (from + new Vector3(0, 0.06f, 0)).Normalized(); }
             var centre = new Vector3(0, 0.125f, h.Cz);
             const int Over = 22;
             for (int i = 0; i <= Over; i++)
@@ -132,20 +134,22 @@ internal static class Groom
             for (int i = 0; i < Along; i++)
             {
                 // From the forehead back along the parting: the first go behind the ear, the last down the middle of the back.
-                float f = (i + 0.15f * (R() - 0.5f)) / (Along - 1), a = 0.98f - 1.95f * f;
-                Path(new Vector3(s * 0.085f, MathF.Cos(a), MathF.Sin(a)), new Vector3(s * (0.95f - 0.42f * f), 0.62f, 0.34f - 1.05f * f), Behind(s, f, 0), 1);
+                float f = (i + 0.15f * (R() - 0.5f)) / (Along - 1), a = 1.25f - 2.15f * f;
+                Path(new Vector3(s * 0.050f, MathF.Cos(a), MathF.Sin(a)), new Vector3(s * (0.95f - 0.42f * f), 0.62f, 0.34f - 1.05f * f), Behind(s, f, 0), 1);
             }
             const int Below = 9;
             for (int i = 0; i < Below; i++)
             {
-                float f = (i + 0.15f * (R() - 0.5f)) / (Below - 1), a = 1.02f - 1.85f * f;
+                float f = (i + 0.15f * (R() - 0.5f)) / (Below - 1), a = 1.22f - 2.0f * f;
                 Path(new Vector3(s * 0.62f, MathF.Cos(a) * 0.86f, MathF.Sin(a) * 0.80f), new Vector3(s * (0.99f - 0.45f * f), 0.34f, 0.10f - 0.85f * f), Behind(s, f * 0.96f + 0.02f, -0.02f), 0);
             }
         }
+        // The back of the crown, where the parting ends: straight down.
+        for (int i = -3; i <= 3; i++) Path(new Vector3(i * 0.11f, 0.78f - 0.03f * MathF.Abs(i), -0.60f), new Vector3(i * 0.17f, 0.36f, -0.93f), new Vector3(i * 0.125f, -0.10f, -1), 1);
         return paths;
 
         // (An angle round the head from straight ahead: the ear is at a right angle.)
-        static Vector3 Behind(int s, float f, float low) { float a = 1.98f + 1.08f * f; return new Vector3(s * MathF.Sin(a), -0.10f + low, MathF.Cos(a)); }
+        static Vector3 Behind(int s, float f, float low) { float a = 1.98f + 0.80f * f; return new Vector3(s * MathF.Sin(a), -0.10f + low, MathF.Cos(a)); }
     }
 
     static float Radius(float seed) => 0.0072f + 0.0020f * seed;
