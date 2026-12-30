@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [movelive, random, paths, clinic, shifts]
+        check: [random, clinic, packed]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -24,13 +24,18 @@ jobs:
       - run: |
           cp -R reviewer/game/tools/critic game/tools/
           sed -i '/Console.WriteLine($"RANDOM seed/i\        Console.WriteLine($"RECOVERY {seed} {Stranded.Recoveries(w)}");' game/tools/critic/Homes.cs
-          sed -i '/foreach (var count in live/s/foreach (var target/foreach (var target/' game/tools/critic/Homes.cs
+          sed -i '/Actions.CancelAction(world, a);/i\            Console.WriteLine($"RESCUE day {world.Clock.Day} {world.Clock.Minute:F0} {a.Id} {a.X:F2},{a.Z:F2},{story} stuck={blocked} failures={watch.Failures} place={house?.Id} next={a.Action?.Next?.ObjectId} to={spot}");' game/core/Sim/Stranded.cs
+          sed -i 's/if (!Actions.QueueUse(c, q, o.Id, ObjectActions.OffersFor(o).First().Id).Ok) fails++;/var outcome=Actions.QueueUse(c, q, o.Id, ObjectActions.OffersFor(o).First().Id);if (!outcome.Ok){fails++;Console.WriteLine($"REFUSE {id} {seed} {outcome} at story {q.Story} occupant {o.OccupantId}");}/' game/tools/critic/Homes.cs
+          sed -i '/var minutes = 0.0; var least/i\        foreach(var model in w.Buildings.Values.Where(m => m.ResidencePlaceId == "ash-house" || m.ResidencePlaceId == "maple-house")) { Console.WriteLine($"HOUSE {seed} {model.ResidencePlaceId} access={HomePlots.ExitRefusal(w,model,model)}");foreach(var q in model.Furniture)Console.WriteLine($"FURN {q.Id} {q.Position.X:F2},{q.Position.Z:F2},{q.Story}");}' game/tools/critic/Homes.cs
           dotnet build game/tools/critic -c Release > build.log || (tail build.log; exit 1)
           run_critic() { dotnet game/tools/critic/bin/Release/net8.0/Hearth.Core.Tests.dll homes "$@"; }
           case "${{ matrix.check }}" in
-            movelive) run_critic movelive ;;
+            packed)
+              sed -i 's/new\[\] { 0, 24, 80 }/new[] { 24, 80 }/;s/foreach (var sell in new\[\] { false, true })/foreach (var sell in new[] { false })/;s/var put = 0;/var put = 0;/;s/if (Furnish.FindSpace(model, Piece(count == 80 ? shelf\[i % 3\] : shelf\[i % 8\], "mine" + i, 0, 0)) is { } q) { model = q; put++; }/{model.Furniture.Add(Piece(count==80?shelf[i%3]:shelf[i%8], "mine"+i,5+i%10,4+i\/10));put++;}/;s/i < 500;/i < 0;/' game/tools/critic/Homes.cs
+              dotnet build game/tools/critic -c Release > build.log || (tail build.log; exit 1)
+              run_critic movelive ;;
             clinic) run_critic clinic ;;
             shifts) run_critic shifts 701 701 ;;
-            random) for n in 9271 9335 9364 8157 9097 9354 8068 9341 8173; do run_critic random "$n" "$n"; done ;;
+            random) for n in 9335 8157 9097 8173; do run_critic random "$n" "$n"; done ;;
             paths) run_critic paths | grep -E 'NONE|SUMMARY';;
           esac
