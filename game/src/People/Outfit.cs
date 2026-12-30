@@ -65,10 +65,11 @@ public static class Outfit
         var covers = new List<Fn>();
         void Cover(Fn outline) { lock (covers) covers.Add(outline); }
 
-        Field CutCloth(Fn thick, Fn outline, (Shape shape, float k, bool inside)[] extras, float lo, float hi, float hem = 0.004f, float bridge = 0)
+        Field CutCloth(Fn thick, Fn outline, (Shape shape, float k, bool inside)[] extras, float lo, float hi, float hem = 0.004f, float bridge = 0,
+            Func<float, float, float, float, float>? drape = null)
         {
             var f = body.Slice(lo - 0.04f, hi + 0.04f);
-            f.Map((dd, x, y, z) => dd - thick(x, y, z), 0.08f);
+            f.Map((dd, x, y, z) => (drape?.Invoke(dd, x, y, z) ?? dd) - thick(x, y, z), 0.08f);
             foreach (var e in extras) if (e.inside) f.Apply(e.shape, "add", e.k);
             if (bridge > 0) BridgeChest(f, bridge, 3);
             var shell = f.Clone();
@@ -569,27 +570,40 @@ public static class Outfit
             bool tailored = styled && name is "trousers" or "jeans";
             string cut = look.Text("bottomCut");
             bool slim = cut == "skinny", wide = cut == "wide";
-            if (tailored) hem = ankle + (look.ShoeStyle == "boots" && slim ? 0.052f : wide ? -0.008f : slim ? 0.009f : -0.005f);
+            if (tailored) hem = ankle + (look.ShoeStyle == "boots" && slim ? 0.052f : slim ? 0.017f : 0.008f);
             float Outline(float x, float y, float z) => MathF.Max(MathF.Max(y - waistTop, hem - y), MathF.Max(NoHands(x), -ArmZone(x, y, z)));
             Func<float, float> closeIn = hem > knee ? _ => 1 : y => 0.6f + 0.4f * Step(hem, hem + 0.012f, y);
             float kneeZ = m.Knee.Z;
+            // Bridge the hollow on either side of the knee. Below the calf
+            // hang from the leg axis rather than expanding the foot into a cuff.
+            float kneeWidth = Math.Clamp(m.ThighRadius * 0.66f, 0.05f, 0.068f) + (slim ? 0 : wide ? 0.015f : 0.008f);
+            float hemWidth = Math.Clamp(m.AnkleRadius, 0.034f, 0.046f) + (slim ? 0.008f : wide ? 0.032f : 0.019f);
+            float DrapeLeg(float bodyDistance, float x, float y, float z)
+            {
+                if (y >= knee + 0.21f) return bodyDistance;
+                float t = Math.Clamp((knee - y) / (knee - ankle), 0, 1);
+                var axis = y > knee ? m.Knee.Lerp(m.Hip, (y - knee) / (m.HipY - knee)) : m.Knee.Lerp(m.Ankle, t);
+                float dx = MathF.Abs(x) - MathF.Abs(axis.X), dz = (z - axis.Z) * 0.94f;
+                float radius = kneeWidth + (hemWidth - kneeWidth) * Step(0.15f, 0.94f, t);
+                float drop = MathF.Sqrt(dx * dx + dz * dz) - radius;
+                float loose = Field.Smin(bodyDistance, drop, 0.017f);
+                loose += (drop - loose) * Step(hem + 0.093f, hem + 0.027f, y);
+                return bodyDistance + (loose - bodyDistance) * Step(knee + 0.21f, knee + 0.085f, y);
+            }
             float Folds(float x, float y, float z)
             {
                 if (tailored)
                 {
                     float ax = MathF.Abs(x);
-                    float below = Step(m.HipY - 0.08f, knee, y);
-                    float shin = Step(knee - 0.07f, ankle, y);
-                    float ease = (slim ? 0.004f : 0.006f) + below * (slim ? 0.002f : wide ? 0.023f : 0.009f);
-                    ease += shin * (slim ? 0.006f : wide ? 0.021f : 0.013f);
-                    if (!slim) ease += 0.007f * Step(0.115f, 0, MathF.Abs(y - knee));
+                    float ease = (slim ? 0.0045f : 0.006f) + (wide ? 0.007f : slim ? 0.001f : 0.004f)
+                        * Step(m.HipY - 0.08f, knee + 0.1f, y);
                     float waistband = 0.003f * Step(waistTop - 0.04f, waistTop - 0.031f, y);
                     float hip = Step(0.10f, 0, MathF.Abs(y - m.CrotchY - 0.038f)) * Step(0, 0.07f, z);
                     float bent = Step(0.085f, 0, MathF.Abs(y - knee)) * Step(kneeZ, kneeZ - 0.036f, z);
-                    float breakAt = Step(0.063f, 0, MathF.Abs(y - hem - 0.054f));
+                    float breakAt = Step(0.054f, 0, MathF.Abs(y - hem - 0.074f));
                     float fold = 0.0028f * hip * MathF.Sin((y - ax * 0.42f) * 91 + 8 * z)
-                        + 0.006f * bent * MathF.Cos((y - knee) * 114 + 31 * ax)
-                        + 0.0055f * breakAt * MathF.Sin((y - hem) * 78 + 18 * ax - z * 24);
+                        + 0.003f * bent * MathF.Cos((y - knee) * 92 + 25 * ax)
+                        + 0.003f * breakAt * MathF.Sin((y - hem) * 78 + 18 * ax - z * 24);
                     return MathF.Max(0.0035f, ease + waistband + fold);
                 }
                 float b = thick(y) * closeIn(y);
@@ -608,7 +622,7 @@ public static class Outfit
             float topHem = style == "croptop" ? hemCrop : style is "tee" or "tank" ? hemHip : hemLow;
             bool buckled = belted && topHem > beltLow;
             float WithBelt(float x, float y, float z) => Folds(x, y, z) + (buckled ? 0.0035f * Step(beltLow - 0.003f, beltLow + 0.002f, y) * Step(beltTop + 0.003f, beltTop - 0.002f, y) : 0);
-            var field = CutCloth(WithBelt, Outline, extras, hem, waistTop);
+            var field = CutCloth(WithBelt, Outline, extras, hem, waistTop, drape: tailored ? DrapeLeg : null);
             float buckleZ = 0;
             if (buckled)
             {

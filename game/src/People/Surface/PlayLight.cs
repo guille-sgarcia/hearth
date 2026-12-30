@@ -47,6 +47,9 @@ static class PlayLight
 	lit += vec3(0.105, 0.128, 0.17) * facing_eye * (1.0 - max(0.0, bdl)) * sky;
 	// A broad return from the sky, strongest on low-reflectance skin.
 	float deep = 1.0 - smoothstep(0.015, 0.1, dot(pal_skin, vec3(0.333)));
+	// Broad reflection from the cheek plane, not another diffuse term
+	// multiplied by skin albedo. Let the actual light shape and limit it.
+	float cheek = deep * play_distance * (1.0 - furry) * facing_eye * smoothstep(-0.72, 0.6, bdl);
 	if (LIGHT_IS_DIRECTIONAL) {
 		// The moon and an overcast sun are weak even outside a cast shadow.
 		float energy = dot(LIGHT_COLOR, vec3(0.333));
@@ -54,23 +57,28 @@ static class PlayLight
 		float bounce = smoothstep(0.0, 0.10, energy) * (1.0 - ATTENUATION * (0.94 - dim * (0.34 + 0.60 * deep)));
 		DIFFUSE_LIGHT += vec3(0.26, 0.29, 0.38) * bounce * (0.42 + 0.58 * facing_eye)
 			* (mix(1.2, 0.44, bright) + (5.8 + 3.2 * dim * play_distance) * deep) * (1.0 - furry);
+		SPECULAR_LIGHT += vec3(0.071, 0.053, 0.042) * cheek * dim * smoothstep(0.14, 0.85, energy);
 	} else {
 		// Against a warm floor the cheeks disappear first. Wrap some of
 		// the lamp round the near side, still falling off with the light.
 		lit += vec3(0.36, 0.47, 0.61) * deep * play_distance * facing_eye * (1.0 - furry);
+		SPECULAR_LIGHT += vec3(0.060, 0.053, 0.046) * cheek * min(vec3(1.5), ATTENUATION * LIGHT_COLOR / PI);
 	}
 ";
 
     public static string Edge => !PlayLook.On ? "" : @"
+	// Reciprocal clip w gives the perspective depth here in light().
+	float distant_edge = smoothstep(3.5, 5.6, 1.0 / max(FRAGCOORD.w, 0.0001));
+	vec3 edge_tint = distant_edge * sqrt(clamp(ALBEDO * 4.0, vec3(0.0), vec3(1.0)));
 	float edge_light = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	edge_light *= edge_light;
 	// At twilight borrow a little of the sky even on the shadow side.
 	// Saturate the return in daylight; zero incident light gives zero fill.
 	float return_ = LIGHT_IS_DIRECTIONAL ? smoothstep(0.0, 0.16, dot(LIGHT_COLOR, vec3(0.333))) : 0.0;
-	DIFFUSE_LIGHT += vec3(0.044, 0.047, 0.064) * return_ * (1.0 - edge_light);
+	DIFFUSE_LIGHT += edge_tint * 0.048 * return_ * (1.0 - edge_light);
 	float cool = smoothstep(0.0, 0.18, LIGHT_COLOR.b - LIGHT_COLOR.r);
-	SPECULAR_LIGHT += vec3(0.028, 0.038, 0.058) * return_ * (1.0 - ATTENUATION * (1.0 - cool)) * edge_light;
-	SPECULAR_LIGHT += vec3(0.052, 0.064, 0.084) * edge_light * edge_light
+	SPECULAR_LIGHT += edge_tint * 0.039 * return_ * (1.0 - ATTENUATION * (1.0 - cool)) * edge_light;
+	SPECULAR_LIGHT += edge_tint * 0.064 * edge_light * edge_light
 		* (0.13 * return_ + (0.4 + 0.6 * max(dot(NORMAL, LIGHT), 0.0)) * ATTENUATION * LIGHT_COLOR / PI);
 ";
 }
