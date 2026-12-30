@@ -1,5 +1,7 @@
 using System;
+using System.Linq;
 using Godot;
+using Hearth.Core.Js;
 using Hearth.Core.Sim;
 using Hearth.Core.Sim.Look;
 using Hearth.People;
@@ -13,6 +15,8 @@ public partial class Bench
     const float PlayPitch = 50 * MathF.PI / 180;
     static readonly Stop[] LooksStops =
     [
+        new("morning", new(10, 1, 8), 0, PlayPitch, 11, 9.4f, WeatherKind.Clear, Cast.Sim, "Ash on the first morning"),
+        new("walking", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve moving"),
         new("twelve", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve standing, 50 degrees down"),
         new("day-talk", new(22, 1.15f, -6), 0.32f, 0.16f, 2.9f, 12, WeatherKind.Clear, Cast.Wardrobe, "noon"),
         new("dusk", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 18.75f, WeatherKind.Clear, Cast.Wardrobe, "evening"),
@@ -25,6 +29,24 @@ public partial class Bench
         new("lamp-talk", new(7, 1.53f, 5.8f), 1.3f, 0.16f, 2.9f, 21, WeatherKind.Clear, Cast.Kitchen, "Ash after dark"),
     ];
 
+    // Before the session opens. The story generator isn't required to exercise
+    // its wardrobe path: draw complete people into the real first-morning homes.
+    public static void DrawCast(World world, int seed)
+    {
+        var next = new RngStream(seed).Next;
+        foreach (var a in world.Agents)
+        {
+            var look = LookRandom.RandomLook(LookData.CATALOGUE, next);
+            PlayWardrobe.Arriving(world, look, Aging.YearsOf(a), next);
+            LookApply.SetLook(a, look);
+        }
+    }
+
+    static Stop[] FirstMorning(SimSnapshot sim) => sim.Agents.Select(a =>
+        new Stop("home-" + a.Id, new((float)a.X, 1.14f, (float)a.Z), a.Id switch
+            { "adele" => 2.9f, "ren" => -1.6f, _ => (float)a.Yaw + 0.24f }, 0.35f,
+            2.9f, 9.4f, WeatherKind.Clear, Cast.Sim, a.Id)).ToArray();
+
     static readonly (string Hair, int Age, string Frame)[] Models =
     [
         ("waves", 31, "feminine"), ("sidepart", 36, "masculine"), ("bob", 6, "feminine"),
@@ -34,6 +56,7 @@ public partial class Bench
     ];
 
     readonly Appearance[] _looks = new Appearance[Models.Length];
+    readonly bool _tones = OS.GetCmdlineUserArgs().Contains("--bench-tones");
     SimSnapshot DressRehearsal(SimSnapshot sim, Cast cast)
     {
         if (sim.Agents.Count == 0) return _cast;
@@ -52,16 +75,38 @@ public partial class Bench
                 if (age >= 65) look.HairColor = "#b6aea2";
                 if (i == 3 || i == 11) { look.Skin = "#84482e"; look.HairColor = "#241917"; }
                 PlayWardrobe.Collection[i].Dress(look);
+                if (_tones && i is 6 or 7)
+                {
+                    look = Appearance.FromRender(sim.Agents[0].Appearance.ToRender());
+                    look.Hair = "tie";
+                    look.HairColor = "#231c1a";
+                    look.Skin = i == 6 ? "#3a2418" : "#f6d7c3";
+                }
                 if (age < 18) look = YoungLook.Apply(look, age);
                 _looks[i] = look;
             }
             double side = (i % 6 - 2.5) * 0.93 + (i < 6 ? -0.17 : 0.17);
             double front = i < 6 ? 0.86 : -0.86;
+            bool moving = Now?.Name == "walking";
+            double yaw = turn + (i % 2 == 0 ? 0.47 : -0.48);
+            if (moving)
+            {
+                double stride = _clock * 1.36 + 0.36 * i;
+                side += 0.48 * Math.Sin(stride);
+                front += 0.6 * Math.Cos(stride);
+                yaw = turn + Math.Atan2(0.48 * Math.Cos(stride), -0.6 * Math.Sin(stride));
+            }
             if (close || room)
             {
                 int j = (i + (Now?.Hour > 16 ? 6 : 0)) % 12;
                 side = (j % 3 - 1) * 1.07 + (j < 3 ? -0.2 : 0.31);
                 front = j < 3 ? 0.26 : j < 6 ? -0.65 : -15;
+            }
+            if (_tones)
+            {
+                front = i is 6 or 7 ? 0.18 : -15;
+                side = i == 6 ? -0.55 : 0.55;
+                yaw = turn;
             }
             _cast.Agents.Add(original with
             {
@@ -69,8 +114,8 @@ public partial class Bench
                 LifeStage = age < 13 ? "child" : age < 18 ? "teen" : age >= 65 ? "elder" : "adult",
                 X = (room ? 7 : 22) + side * Math.Cos(turn) + front * Math.Sin(turn),
                 Z = (room ? 5.8 : -6) - side * Math.Sin(turn) + front * Math.Cos(turn),
-                Yaw = turn + (i % 2 == 0 ? 0.47 : -0.48), Story = 0, Action = null, ObjectId = null, PartnerId = null,
-                Clip = null, Posture = null, Stage = null, Verb = null, Attention = null, Speaking = false,
+                Yaw = yaw, Story = 0, Action = moving ? "go" : null, ObjectId = null, PartnerId = null,
+                Clip = null, Posture = moving ? "go" : null, Stage = null, Verb = null, Attention = null, Speaking = false,
                 HandsObjectId = null, HandsClip = null, Held = null, ReactKind = null, TalkLine = "",
             });
         }
