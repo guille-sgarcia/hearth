@@ -19,14 +19,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        seeds: ['816,904,1770,1853']
+        seeds:
+          - '64101,64102,64103,64104,64105'
+          - '64106,64107,64108,64109,64110'
+          - '64111,64112,64113,64114,64115'
+          - '64116,64117,64118,64119,64120'
+          - '64121,64122,64123,64124,64125'
+          - '64126,64127,64128,64129,64130'
+          - '64131,64132,64133,64134,64135'
+          - '64136,64137,64138,64139,64140'
+          - '64141,64142,64143,64144,64145'
+          - '64146,64147,64148,64149,64150'
+          - '64151,64152,64153,64154,64155'
+          - '64156,64157,64158,64159,64160'
     env:
-      POLICE_PROOF: ${{ matrix.seeds }}
+      POLICE_VARIED: ${{ matrix.seeds }}
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          git fetch --depth=1 origin 2487f96d8c3852ec72d73bd84acd5d50edb6c832
-          git checkout FETCH_HEAD -- game/core
       - uses: actions/setup-dotnet@v4
         with: {dotnet-version: '8.0.x'}
       - run: dotnet test game/tests -c Release -p:WarningLevel=0 --filter "FullyQualifiedName~PoliceMixedTests" --logger "console;verbosity=detailed"

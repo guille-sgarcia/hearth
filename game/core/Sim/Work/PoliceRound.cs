@@ -30,26 +30,43 @@ public static class PoliceRound
     public static string Thin(Weight weight) =>
         weight.Motive <= Math.Min(weight.Chance, weight.Means) ? "motive" : weight.Chance <= weight.Means ? "opportunity" : "means";
 
-    // Ask for an account first. A named person's claim gives witnesses a
-    // specific new question, including somebody who sounded uneasy earlier.
-    public static IEnumerable<(string Who, string Topic, string Way, string? About)> Compare(CaseFile f, IEnumerable<PoliceContact> contacts)
+    public sealed record FollowUp(string Who, string Topic, string Way, string? About, string Reason, bool VerifyTime = false);
+
+    // All follow-ups come from the displayed report. The caller chooses a tone.
+    public static IEnumerable<FollowUp> Compare(CaseFile f, IEnumerable<PoliceContact> contacts)
     {
+        var people = contacts.ToArray();
         foreach (var suspect in f.Suspects.Where(s => s.State == "named").OrderByDescending(s => s.Weight.Total))
         {
             var who = suspect.Who;
             var account = f.Statements.FirstOrDefault(s => s.Who == who && s.Topic == "where");
             if (account == null)
             {
-                yield return (who, "where", "calm", null);
+                yield return new(who, "where", "calm", null, $"No account yet for {Time.FormatClock(f.At % 1440)}");
                 continue;
             }
-            if (account.Claims == null && !account.Uneasy) continue;
-            foreach (var person in contacts)
+            foreach (var person in people)
             {
-                if (person.Who == who || f.Statements.Any(s => s.Who == person.Who && s.About == who)) continue;
-                var replies = f.Statements.Where(s => s.Who == person.Who);
-                if (replies.Any(s => s.Uneasy || s.Claims == account.Claims && s.Claims != null || f.Clashes.Any(c => c.StatementId == s.Id)))
-                    yield return (person.Who, "about", "clever", who);
+                if (person.Who == who) continue;
+                var replies = f.Statements.Where(s => s.Who == person.Who).ToArray();
+                if (account.Claims != null && account.Claims != f.Place && account.Claims != "cinder-street" &&
+                    replies.FirstOrDefault(s => s.Topic == "where" && s.Claims == account.Claims) is { } voucher)
+                {
+                    if (!replies.Any(s => s.Topic == "about" && s.About == who))
+                        yield return new(person.Who, "about", "clever", who,
+                            $"“{voucher.Text}” Both give the same place. Did they see one another at {Time.FormatClock(f.At % 1440)}?", true);
+                    continue;
+                }
+                if (replies.Any(s => s.Topic == "about" && s.About == who)) continue;
+                foreach (var reply in replies)
+                {
+                    var conflict = f.Clashes.FirstOrDefault(c => c.StatementId == reply.Id);
+                    var later = f.Clues.FirstOrDefault(c => c.FoundAt > reply.At && c.Points == who && !reply.Clues.Contains(c.Id));
+                    var reason = conflict?.Text ?? later?.Text ?? (reply.Uneasy ? "They sounded unsure" : null);
+                    if (reason == null) continue;
+                    yield return new(person.Who, "about", "clever", who, $"“{reply.Text}” {reason}");
+                    break;
+                }
             }
         }
     }
@@ -75,10 +92,11 @@ public static class PoliceRound
                      .Concat(f.Statements.Where(s => s.Topic == "confess").Select(s => s.Who)).Distinct())
             if (who != a.Id && who != f.Victim && !f.Suspects.Any(s => s.Who == who) && Try("name", who)) return true;
         var ranked = f.Suspects.Where(s => s.State == "named").OrderByDescending(s => s.Weight.Total).ToArray();
+        foreach (var q in Compare(f, contacts))
+            if ((careful || q.VerifyTime || q.Topic == "about" && f.Clashes.Any(c => f.Statements.Any(s => s.Id == c.StatementId && s.Who == q.Who))) &&
+                Investigation.Start(w, a, f.Id, "ask", q.Who, q.Topic, q.Way, q.About) == null) return true;
         if (careful)
         {
-            foreach (var q in Compare(f, contacts))
-                if (Investigation.Start(w, a, f.Id, "ask", q.Who, q.Topic, q.Way, q.About) == null) return true;
             if (Ask(contacts.Skip(4), "saw", "heard")) return true;
             if (f.Clues.Any(c => c.NeedsLab) && ranked.Any(s => s.Weight.Holds))
                 foreach (var sample in f.Clues.Where(c => c.NeedsLab))

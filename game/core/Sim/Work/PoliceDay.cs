@@ -90,7 +90,15 @@ public static class PoliceDay
             {
                 if (file.Lead != a.Id)
                     yield return (new($"take|{file.Id}", $"Take case · {file.Title}"), file.Id, "take", "");
-                foreach (var contact in PoliceRound.Contacts(w, a, file))
+                var contacts = PoliceRound.Contacts(w, a, file).ToArray();
+                foreach (var witness in file.Statements.Where(s => s.Who != a.Id))
+                {
+                    var conflict = file.Clashes.FirstOrDefault(c => c.StatementId == witness.Id);
+                    var note = $"{Family.NameOf(w, witness.Who)} · “{witness.Text}”";
+                    if (conflict != null) note += $" Conflict · {conflict.Text}";
+                    yield return (new($"note|{file.Id}|{witness.Id}", note) { NoteOnly = true }, file.Id, "", "");
+                }
+                foreach (var contact in contacts)
                     foreach (var topic in new[] { "saw", "heard" })
                     {
                         if (file.Statements.Any(s => s.Who == contact.Who && s.Topic == topic)) continue;
@@ -100,11 +108,13 @@ public static class PoliceDay
                     }
                 if (Careers.HasPoliceRank(w, a, PoliceDuty.Arrest))
                 {
-                    foreach (var q in PoliceRound.Compare(file, PoliceRound.Contacts(w, a, file)))
+                    foreach (var q in PoliceRound.Compare(file, contacts))
                     {
-                        var subject = q.About == null ? "where they were" : $"about {Family.NameOf(w, q.About)}";
-                        yield return (new($"compare|{file.Id}|{q.Who}|{q.Topic}|{q.Way}|{q.About}",
-                            $"Ask {Family.NameOf(w, q.Who)} {subject} · {q.Way}"), file.Id, "ask", q.Who);
+                        var subject = q.About == null ? "where they were" : $"again about {Life.NameOf(w, q.About)}";
+                        foreach (var manner in Detecting.WAYS)
+                            yield return (new($"compare|{file.Id}|{q.Who}|{q.Topic}|{manner}|{q.About}",
+                                $"Ask {Life.NameOf(w, q.Who)} {subject} · {manner}")
+                                { Detail = manner == Detecting.WAYS[0] ? q.Reason : null }, file.Id, "ask", q.Who);
                     }
                     foreach (var who in file.Clues.Select(c => c.Points).OfType<string>()
                                  .Concat(file.Statements.Where(s => s.Topic == "confess").Select(s => s.Who)).Distinct())
@@ -112,7 +122,9 @@ public static class PoliceDay
                             yield return (new($"name|{file.Id}|{who}", $"Name {Family.NameOf(w, who)} · {file.Title}"), file.Id, "name", who);
                     foreach (var suspect in file.Suspects.Where(s => s.State == "named"))
                         yield return (new($"arrest|{file.Id}|{suspect.Who}",
-                            $"Arrest {Family.NameOf(w, suspect.Who)} · {suspect.Weight.Total}/100 · Weakest: {PoliceRound.Thin(suspect.Weight)}"),
+                            $"Arrest {Family.NameOf(w, suspect.Who)} · {suspect.Weight.Total}/100 · Weakest: {PoliceRound.Thin(suspect.Weight)}")
+                            { Detail = suspect.Weight.Holds ? "Enough for a hearing as it stands" :
+                                $"Below the {Law.PROVED} needed at a hearing. {string.Join(". ", suspect.Weight.Lacks)}" },
                             file.Id, "arrest", suspect.Who);
                 }
             }
@@ -120,7 +132,7 @@ public static class PoliceDay
             foreach (var spot in Detecting.Spots(w, file.Id).Where(s => s.Done < 1))
                 yield return (new($"search|{file.Id}|{spot.Id}", $"Search · {spot.Label} · {spot.Done:P0}"), file.Id, "search", spot.Id);
             foreach (var clue in file.Clues.Where(c => c.NeedsLab))
-                yield return (new($"lab|{file.Id}|{clue.Id}", $"Lab · {clue.Text}"), file.Id, "lab", clue.Id);
+                yield return (new($"lab|{file.Id}|{clue.Id}", "Read the sample in the lab") { Detail = clue.Text }, file.Id, "lab", clue.Id);
             foreach (var lead in PoliceLeads.Places(w, file))
                 yield return (new(lead.Choice, $"{file.Title} · {lead.Reason}"), file.Id, "search", lead.Spot.Id);
         }

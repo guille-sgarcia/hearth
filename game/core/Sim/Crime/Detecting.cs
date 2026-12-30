@@ -211,12 +211,12 @@ public static class Detecting
                 if (There(item, about!, claim))
                 {
                     said.Backs = about;
-                    lines.Add($"{name} was {place} with me then. I can swear to that");
+                    lines.Add($"{name} was {place} with me at {Time.FormatClock(item.At % 1440)}. I can swear to that");
                 }
                 else if (open + Side(world, me, about) >= 0.45)
                 {
                     said.Denies = about;
-                    lines.Add($"I was {place} then, and {name} was not");
+                    lines.Add($"I was {place} at {Time.FormatClock(item.At % 1440)}, and {name} was not");
                 }
                 // Those who love them may do more than keep quiet.
                 else if (Family.Fondness(world, me, about!) >= 80 && Life.Hash(world, item.Id + who, "cover" + about) < 0.4)
