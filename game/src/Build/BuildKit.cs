@@ -41,6 +41,10 @@ public sealed class BuildKit
         if (_scenes.TryGetValue(stem, out var found)) return found;
         var path = Folder + stem + ".glb";
         if (!ResourceLoader.Exists(path)) path = PropFolder + stem + ".glb";
+        var phase = System.Environment.GetEnvironmentVariable("FITTING_PHASE");
+        if ((stem == "study/bookshelf" ? phase is "A" : stem.StartsWith("dining/") || stem.StartsWith("study/") || stem.StartsWith("decor/") ? phase != "C" : phase is "A" or "S")
+            && ResourceLoader.Exists("res://models/old/" + stem + ".glb"))
+            path = "res://models/old/" + stem + ".glb";
         var scene = ResourceLoader.Exists(path) ? ResourceLoader.Load<PackedScene>(path) : null;
         _scenes[stem] = scene;
         return scene;

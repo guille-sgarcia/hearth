@@ -629,6 +629,8 @@ void fragment() {
             shapes.Box(new Vector3(x + 0.006f, 0, -(width - 0.04f) / 2), new Vector3(x + depth - 0.006f, top - 0.04f, (width - 0.04f) / 2), (_) => Riser);
             StepDetail(shapes, x - .004f, top, depth + .008f, width, riser);
         }
+        if (steps >= 3 && stair.Run >= 1 && rise > 1)
+            StairJoinery(shapes, steps, depth, riser, width);
         group.AddChild(new MeshInstance3D { Name = "Steps", Mesh = shapes.Commit() });
         return group;
     }
