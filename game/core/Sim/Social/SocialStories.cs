@@ -114,7 +114,7 @@ public static partial class SocialStories
         if (id == "propose" && ProposalWait(w, a, b) is { } wait) return SocialReply.Refuse(wait) with { Busy = true };
         if (Works.Did(w, Key(a, b, id))) return SocialReply.Refuse($"{name}: “Once today was enough.”");
         if (id == "favour" && (Betrayed(w, b, a) || Betrayed(w, a, b)))
-            return SocialReply.Refuse($"{name}: “After that secret got out? Give it a few days.”") with { FromBond = Betrayed(w, b, a) };
+            return SocialReply.Refuse($"{name}: “I need a few days after that secret got out.”") with { FromBond = Betrayed(w, b, a) };
         if (!(w.PreviewMenu?.Offers.Any(o => o.Id == id) ?? Available(w, a, b).Any(o => o.Id == id))) return SocialReply.Refuse("That no longer fits.");
         var toward = SocialModel.Feelings(w, b.Id, a.Id);
         if (Verb(id) is "plan_date" or "wedding" && MeetingDay(w, a, b, id) == null)
@@ -125,7 +125,7 @@ public static partial class SocialStories
             "propose" when toward.Trust < 55 || toward.Closeness < 55 || toward.Resentment >= 30 => SocialReply.Refuse($"{name} isn't ready to marry.") with { FromBond = true },
             "favour" when toward.Friendship < 30 || toward.Trust < 25 || toward.Resentment > 35 => SocialReply.Refuse($"{name} won't do you a favour just now.") with { FromBond = true },
             "tell_secret" when toward.Trust < 30 => SocialReply.Refuse($"{name} would rather not know.") with { FromBond = true },
-            "lie" when Latest(b, a.Id, "caught_lie") != null => SocialReply.Refuse($"{name}: “You told me that one before. It wasn't true then either.”") with { FromBond = true },
+            "lie" when Latest(b, a.Id, "caught_lie") != null => SocialReply.Refuse($"{name}: “That story wasn't true last time either.”") with { FromBond = true },
             _ => SocialReply.Accept($"{name}: “{Words(w, a, b, id).Reply}”")
         };
     }
@@ -227,6 +227,7 @@ public static partial class SocialStories
                     SocialModel.NudgeFrom(w, b.Id, a.Id, insult, ("resentment", sting), ("friendship", -12));
                     var row = Life.Remember(w, a, "argument", $"Had a row with {Life.First(b)}", b.Id, -0.45, 48);
                     SocialModel.NudgeFrom(w, a.Id, b.Id, row, ("resentment", 22), ("friendship", -8));
+                    if (insult != null) BondLedger.LinkAccounts(w, a, b, row, insult);
                     var cooled = new List<BondChange>();
                     BondLedger.PendingAffinity(w, cooled, a.Id, b.Id, -8);
                     BondLedger.Commit(w, b.Id, a.Id, insult, cooled);
@@ -319,14 +320,14 @@ public static partial class SocialStories
         ((m.Told ?? m.Kind) is "betrayed_secret" or "caught_lie" ? 1.6 : 1);
 
     public static Memory? Reason(Agent a, string other) => a.Memory
-        .Where(m => m.About == other && Known(m.Told ?? m.Kind) && m.Weight > 10)
+        .Where(m => m.About == other && Life.Settles(m) && Known(m.Told ?? m.Kind) && m.Weight > 10)
         .OrderByDescending(m => Math.Abs(Force(m))).FirstOrDefault();
 
     public static double Pull(Agent a, string other)
     {
         double sum = 0;
         foreach (var m in a.Memory)
-            if (m.About == other && Known(m.Told ?? m.Kind) && m.Weight > 10) sum += Force(m);
+            if (m.About == other && Life.Settles(m) && Known(m.Told ?? m.Kind) && m.Weight > 10) sum += Force(m);
         return Math.Clamp(sum * 0.35, -38, 38);
     }
 

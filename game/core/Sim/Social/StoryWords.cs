@@ -31,7 +31,7 @@ public static partial class SocialStories
             _ when speaker.Needs.Hunger < 16 => "Let me eat first.",
             _ when speaker.Needs.Social >= 70 => "I'm all talked out.",
             _ when Disposition.Has(speaker, "loner") => "I need a little quiet.",
-            _ when Disposition.Has(speaker, "anxious") => $"Not now, {other}. There's too much going on.",
+            _ when Disposition.Has(speaker, "anxious") => $"There's too much going on, {other}.",
             _ when Disposition.Has(speaker, "hot-headed") => "Give me a minute to cool off.",
             _ when Disposition.Has(speaker, "bookish") => "I'd sooner have a quiet read.",
             _ when Life.Together(w, speaker.Id, listener.Id) => "Can we talk at home later?",

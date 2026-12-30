@@ -335,6 +335,7 @@ public static class Chatter
         {
             var row = Life.Remember(world, speaker, "argument", $"Had a row with {Life.First(listener)}", listener.Id, -0.35, 32);
             BondLedger.Commit(world, speaker.Id, listener.Id, row, pending);
+            if (eventMemory != null) BondLedger.LinkAccounts(world, speaker, listener, row, eventMemory);
         }
     }
 

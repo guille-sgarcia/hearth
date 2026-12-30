@@ -341,6 +341,7 @@ public static class SocialOffers
                 var second = Life.Remember(world, target, "argument", $"{First(actor)} picked a fight with me", actor.Id, -0.75, 66);
                 BondLedger.Commit(world, actor.Id, target.Id, first, pending);
                 BondLedger.Commit(world, target.Id, actor.Id, second, pending);
+                BondLedger.LinkAccounts(world, actor, target, first, second);
                 pending.Clear();
             }
             var place = Layout.ChunkContaining(actor.X, actor.Z)?.Name ?? "the lane";

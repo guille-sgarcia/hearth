@@ -283,7 +283,7 @@ public static partial class Life
             double strongest = 19;
             foreach (var memory in speaker.Memory)
             {
-                if (memory.Kind == null || memory.Heard != null || memory.About == null || memory.Id == null) continue;
+                if (memory.Kind == null || memory.Repaired == true || memory.Heard != null || memory.About == null || memory.Id == null) continue;
                 if (memberIds.Contains(memory.About) || Find(world, memory.About) == null) continue;
                 // A thing seen is not told in front of the people it was about.
                 if (memberIds.Any((id) => id != speaker.Id && Reactions.In(memory, id))) continue;

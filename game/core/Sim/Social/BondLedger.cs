@@ -12,6 +12,7 @@ public sealed class BondChange : JsObject
     public List<Memory> Chain { get; set; } = new();
     public string Holder { get; set; } = "";
     public string? Partner { get; set; }
+    public string? SharedEvent { get; set; }
     public double Friendship { get; set; }
     public double Trust { get; set; }
     public double Closeness { get; set; }
@@ -123,14 +124,16 @@ public static class BondLedger
         }
     }
 
-    // Two accounts of one exchange have separate memory ids.
-    static string Event(BondChange c)
+    // An exchange can have two points of view. Link only explicitly paired accounts.
+    internal static void LinkAccounts(World w, Agent a, Agent b, Memory first, Memory second)
     {
-        var m = c.Chain[0];
-        if (m.Heard != null || m.About == null || m.Kind is not ("argument" or "insult" or "apology_for")) return m.Id!;
-        var pair = string.CompareOrdinal(c.Holder, m.About) < 0 ? (c.Holder, m.About) : (m.About, c.Holder);
-        return $"{pair}/{m.Kind}/{m.Day}/{m.Minute}";
+        if (first.Id == null || second.Id == null) return;
+        var row = SocialModel.Feelings(w, a.Id, b.Id);
+        if (row.Contributions?.Find(c => c.Chain[0].Id == first.Id) is { } account)
+            account.SharedEvent = second.Id;
     }
+
+    static string Event(BondChange c) => c.SharedEvent ?? c.Chain[0].Id!;
 
     // Keep a minimal set, strongest first. Each remaining member must be necessary.
     internal static List<BondChange>? Select(IEnumerable<BondChange> source, Func<List<BondChange>, bool> changes)

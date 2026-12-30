@@ -70,7 +70,16 @@ public static class RefusalEvidence
                 Moods.AddRemembered(shown, copy);
                 copy.Life.Feeling = Moods.EmotionOf(shown, out _);
             }
-            return AcceptedWithout(world, asker, copy, offer, removed.Select(m => m.Id));
+            var other = asker;
+            if (offer == "favour")
+            {
+                // The person who leaked it remembers the same disclosure. Leaving
+                // that copy behind keeps the bilateral cooldown active.
+                other = (Agent)asker.ShallowCopy();
+                other.Memory = asker.Memory.Where(m => m.About != responder.Id || m.Kind != "betrayed_secret" ||
+                    !removed.Any(x => x.Text == m.Text && x.Day == m.Day && x.Minute == m.Minute)).ToList();
+            }
+            return AcceptedWithout(world, other, copy, offer, removed.Select(m => m.Id));
         }
 
         foreach (var m in candidates) if (Changes(new() { m })) return new[] { m };

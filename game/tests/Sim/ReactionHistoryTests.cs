@@ -274,9 +274,14 @@ public class ReactionHistoryTests
                     var original = b.Memory;
                     bool StillRefuses(System.Collections.Generic.IEnumerable<Memory> remove)
                     {
+                        var before = (DirectedFeelings)row.ShallowCopy();
+                        var trial = BondLedger.Without(before, (row.Contributions ?? new()).Where(c =>
+                            remove.Any(m => m.Id == c.Chain[0].Id)));
+                        foreach (var axis in DirectedFeelings.FEELINGS) row[axis] = trial[axis];
                         b.Memory = original.Except(remove).ToList();
                         Moods.Refresh(w, b);
                         var answer = SocialOffers.AnswerOffer(w, a, b, id);
+                        foreach (var axis in DirectedFeelings.FEELINGS) row[axis] = before[axis];
                         b.Memory = original;
                         Moods.Refresh(w, b);
                         return answer.Kind == "refuse";

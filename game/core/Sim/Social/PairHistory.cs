@@ -120,11 +120,11 @@ public static partial class SocialStories
         if ((bond.KeptDates ?? 0) < 2) return bond.KeptDates == 1 ? "One more date together first." : "Two dates first.";
         var now = Life.Now(w);
         if (a.Role != "player" && now - (bond.PartnersSince ?? bond.RomanceSince) < Courtship(a) * 1440)
-            return "It's early days. Give it a little longer.";
-        bool Broken(Agent who, Agent other) => who.Memory.Any(m => m.About == other.Id && m.Kind == "broken_promise" &&
+            return "Give it a little longer.";
+        bool Broken(Agent who, Agent other) => who.Memory.Any(m => m.About == other.Id && m.Kind == "broken_promise" && m.Repaired != true &&
             now - (m.Day * 1440 + m.Minute) < 7 * 1440);
         return now - bond.BrokenPromiseAt < 7 * 1440 || Broken(a, b) || Broken(b, a)
-            ? "A broken promise still stings. Give it a week." : null;
+            ? "Give it a week after a broken promise." : null;
     }
 
     // A stable choice for the pair, not a fresh chance on every conversation.
