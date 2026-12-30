@@ -344,7 +344,7 @@ public static class Validate
     }
 
     /// <summary>A rug lies under whatever stands on it, and art hangs over it: a jug stands on a table: those never clash with a floor piece (a rug does with a rug).</summary>
-    private static bool Layered(FurniturePiece left, FurniturePiece right)
+    internal static bool Layered(FurniturePiece left, FurniturePiece right)
     {
         var a = Catalog.MountOf(left);
         var b = Catalog.MountOf(right);

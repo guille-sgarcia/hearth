@@ -6,6 +6,82 @@ on:
 permissions:
   contents: read
 jobs:
+  compare:
+    if: contains(github.event.head_commit.message, '[compare]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: now, sparse-checkout: game/core}
+      - uses: actions/checkout@v4
+        with: {path: before, ref: 011c1b5d0af9f1fb87edfd9f5b498e4a4d5510da, sparse-checkout: game/core}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          for dir in now before; do
+            dotnet new console -n Probe -o "$dir/Probe" -f net8.0 --no-restore
+            dotnet add "$dir/Probe" reference "$dir/game/core/Hearth.Core.csproj"
+            cat > "$dir/Probe/Program.cs" <<'CS'
+          using Hearth.Core.Sim;
+          var w=Worlds.CreateWorld(7);
+          for(int i=0;i<40*20*14;++i) {
+              SimLoop.Simulate(w,.05);
+              foreach(var a in w.Agents) {
+                  var act=a.Action;
+                  var g=SocialModel.GroupOf(w,a.Id);
+                  Console.WriteLine($"{w.Clock.Minute:F3} {a.Id} {a.X:F3},{a.Z:F3} {act?.Type}/{act?.Next?.Type}/{act?.Next?.Label} {w.Rng} {a.ThinkAt} {a.Needs.Social} {a.Life?.Why}");
+              }
+          }
+          CS
+            dotnet build "$dir/Probe" -c Release -p:WarningLevel=0
+            dotnet "$dir/Probe/bin/Release/net8.0/Probe.dll" > "$dir.log"
+          done
+          python - <<'PY'
+          a,b=[open(f+".log").readlines() for f in ["before","now"]]
+          i=next((i for i,(x,y) in enumerate(zip(a,b)) if x!=y),len(a))
+          for x,y in zip(a[i-9:i+10],b[i-9:i+10]):print("DELTA",x.strip(),"=>",y.strip())
+          PY
+          for file in Social/StoryChoices Simulate Commute Live/Chatter Social/SocialOffers; do
+            p=game/core/Sim/$file.cs
+            cp "now/$p" keep
+            cp "before/$p" "now/$p"
+            dotnet build now/Probe -c Release -p:WarningLevel=0
+            dotnet now/Probe/bin/Release/net8.0/Probe.dll > variant.log
+            if cmp -s before.log variant.log; then echo "FOUND $file"; break; fi
+            mv keep "now/$p"
+          done
+  timing:
+    if: contains(github.event.head_commit.message, '[timing]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: now, sparse-checkout: game/core}
+      - uses: actions/checkout@v4
+        with: {path: before, ref: a2c05612fc8a700208a823b2ce6ddff2e3dbdad5, sparse-checkout: game/core}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          for dir in now before; do
+            dotnet new console -n Bench -o "$dir/Bench" -f net8.0 --no-restore
+            dotnet add "$dir/Bench" reference "$dir/game/core/Hearth.Core.csproj"
+            cat > "$dir/Bench/Program.cs" <<'CS'
+          using Hearth.Core.Sim;
+          using System.Diagnostics;
+          var proc = Process.GetCurrentProcess();
+          foreach (var seed in new[] { 171, 173, 175, 177, 179 }) {
+              BuildLife.ResetPublished();
+              var w = Worlds.CreateLane(seed);
+              Life.Ensure(w);
+              w.Clock.TimeScale = 9;
+              var start = proc.TotalProcessorTime;
+              SimLoop.Simulate(w, 14*1440/9.0);
+              Console.WriteLine($"CPU {seed} {(proc.TotalProcessorTime - start).TotalSeconds:F3}");
+          }
+          CS
+            dotnet build "$dir/Bench" -c Release -p:WarningLevel=0
+          done
+          for dir in before now now before; do
+            dotnet "$dir/Bench/bin/Release/net8.0/Bench.dll" | awk -v name="$dir" '/CPU/ && $2!=171 {s+=$3} END {print "TIMING",name,s}'
+          done
   regression:
     runs-on: ubuntu-latest
     steps:

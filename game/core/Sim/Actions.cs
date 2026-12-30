@@ -384,6 +384,7 @@ public static partial class Actions
 
     static void FailRoute(World world, Agent agent, Followup next, Action? walk = null)
     {
+        Stranded.Failed(world, agent);
         if (walk != null) Commit(world, agent, walk, null);
         else ReleaseFollowup(world, agent, next);
         PromoteQueue(world, agent);
@@ -783,7 +784,7 @@ public static partial class Actions
     }
 
     /// <summary>Where a body steps on or off a stair.</summary>
-    static Spot StairEnd(StairPortal stair, Vec2 end, double story)
+    internal static Spot StairEnd(StairPortal stair, Vec2 end, double story)
     {
         foreach (var k in new[] { 1, 0.95, 0.9, 0.85, 0.8, 0.75 })
         {

@@ -161,6 +161,57 @@ public static class Grid
     [ThreadStatic] static WalkField? cachedField;
     [ThreadStatic] static Dictionary<double, FieldCache>? fieldCaches;
 
+    [ThreadStatic] static Dictionary<double, FieldCache>? scratch;
+
+    internal static T InPreview<T>(Func<T> inspect)
+    {
+        var (live, caches) = (cachedField, fieldCaches);
+        cachedField = Occupy.WalkField();
+        fieldCaches = scratch ?? new();
+        scratch = null;
+        foreach (var cache in fieldCaches.Values)
+        {
+            Array.Fill(cache.Blocked, (byte)255);
+            Array.Fill(cache.Room, (byte)255);
+            Array.Fill(cache.Height, double.NaN);
+            Array.Clear(cache.Between);
+            Array.Clear(cache.Squeeze);
+            cache.ByCentres = true;
+        }
+        try { return inspect(); }
+        finally
+        {
+            scratch = fieldCaches;
+            (cachedField, fieldCaches) = (live, caches);
+        }
+    }
+
+    // The same four neighbours and collision tests as a lived route, without
+    // searching the whole town once per piece of furniture.
+    internal static void Flood(Spot from, double story, Func<int, int, bool> visited, Action<int, int> mark)
+    {
+        if (NearestFreeFrom(from.X, from.Z, story) is not { } start || visited(start.Ix, start.Iz)) return;
+        var cache = CacheFor(story);
+        var stack = new Stack<(int, int)>();
+        mark(start.Ix, start.Iz);
+        stack.Push(start);
+        while (stack.TryPop(out var cell))
+        {
+            var current = Index(cell.Item1, cell.Item2);
+            foreach (var (dx, dz) in DIRS)
+            {
+                var nx = cell.Item1 + dx;
+                var nz = cell.Item2 + dz;
+                if (visited(nx, nz) || CellBlocked(nx, nz, story)) continue;
+                var next = Index(nx, nz);
+                if (WallBetween(cache, current, next, story) || story == 0 && CellStepBlocked(cache.Height, current, next)) continue;
+                if (CellRoom(nx, nz, story) == 2 && !Squeezes(cache, nx, nz, story)) continue;
+                mark(nx, nz);
+                stack.Push((nx, nz));
+            }
+        }
+    }
+
     static FieldCache CacheFor(double story)
     {
         var current = Occupy.WalkField();
@@ -350,20 +401,46 @@ public static class Grid
             return new List<PathPoint> { new(x1, z1) };
         }
 
-        // Search out of a built plot, through the expensive narrow doorway first. Starting
+        // Search out of a home, through the expensive narrow doorway first. Starting
         // in the street instead floods the harbour before paying the cost of that doorway.
         // Edges are symmetric. The two endpoint room costs differ by a constant on every path.
         var backwards = false;
-        if (story == 0 && Occupy.WalkField().Entries.Count > 0)
+        // Local routes in an unchanged lane have no expensive built doors.
+        // Keep their original turn order, including who meets on the way.
+        var longWalk = Math.Abs(x1 - x0) + Math.Abs(z1 - z0) > 25;
+        if (story == 0 && (lived && longWalk || Occupy.OmittedStructures().Count > 0))
         {
-            foreach (var plot in HomePlots.Sites)
+            var house = Layout.InsideClosedHouse(x1, z1);
+            if (house == null && Occupy.OmittedStructures().Count > 0)
             {
-                bool OnLot(double x, double z) => x >= plot.MinX && x <= plot.MaxX && z >= plot.MinZ && z <= plot.MaxZ;
-                if (!OnLot(x1, z1) || OnLot(x0, z0) || !Occupy.WalkField().Entries.ContainsKey(plot.Id)) continue;
+                // Also cover paths to objects on the edge of a custom plot.
+                foreach (var id in Occupy.OmittedStructures())
+                {
+                    if (Layout.StructureById(id) is not { Kind: "house" } lot ||
+                        x1 < lot.MinX - .5 || x1 > lot.MaxX + .5 || z1 < lot.MinZ - .5 || z1 > lot.MaxZ + .5) continue;
+                    house = lot;
+                    break;
+                }
+            }
+            // When leaving one home for another, plan the way out first.
+            // That keeps the walker's own doorway and the people by it in
+            // the short, crowd-aware part of the trip.
+            if (lived && house != null && Layout.InsideClosedHouse(x0, z0) is { } from && from.Id != house.Id &&
+                Households.DoorStep(from.Id) is { } step && Layout.InsideClosedHouse(step.X, step.Z) == null &&
+                !BodyBlocked(step.X, step.Z, PINCH_RADIUS) &&
+                FindPath(x0, z0, step.X, step.Z, story, avoid, lived) is { } first &&
+                FindPath(step.X, step.Z, x1, z1, story, avoid, lived) is { } second)
+            {
+                first.AddRange(second);
+                return first;
+            }
+            if (house != null && (lived || Occupy.OmittedStructures().Contains(house.Id)) &&
+                (x0 < house.MinX || x0 > house.MaxX || z0 < house.MinZ || z0 > house.MaxZ ||
+                 Occupy.WalkField().Entries.TryGetValue(house.Id, out var entry) && x0 == entry.Outside.X && z0 == entry.Outside.Z))
+            {
                 if (lived && CellRoom(goal.Ix, goal.Iz, story) == 2 && !Squeezes(CacheFor(story), goal.Ix, goal.Iz, story)) return null;
                 (start, goal) = (goal, start);
                 backwards = true;
-                break;
             }
         }
         var startI = Index(start.Ix, start.Iz);
@@ -401,7 +478,7 @@ public static class Grid
         long seq = 0;
         // On a long return trip, prefer making progress over exploring every equally
         // short zigzag across open ground. Keep the original tie order for local walks.
-        var weight = backwards && Math.Abs(x1 - x0) + Math.Abs(z1 - z0) > 25 ? 1.25 : 1;
+        var weight = backwards && longWalk ? 1.25 : 1;
         double FOf(int id) => gScore[id] + weight * (Math.Abs(id % COLS - goal.Ix) + Math.Abs(id / COLS - goal.Iz));
         gScore[startI] = 0;
         touched.Add(startI);
@@ -412,7 +489,11 @@ public static class Grid
         var cache = CacheFor(story);
         var bodies = avoid as Avoid[] ?? System.Linq.Enumerable.ToArray(avoid);
         var expansions = 0;
-        while (open.Count > 0 && expansions < 20000)
+        // A neighbour standing in a doorway can make the optional detour
+        // flood the whole town. FloorPath retries without bodies, so bound
+        // just that first attempt by work, independent of machine speed.
+        var limit = lived && bodies.Length > 0 ? 1400 : 20000;
+        while (open.Count > 0 && expansions < limit)
         {
             open.TryDequeue(out var current, out var key);
             if (!inOpen[current] || seqOf[current] != key.Seq || FOf(current) != key.F) continue;

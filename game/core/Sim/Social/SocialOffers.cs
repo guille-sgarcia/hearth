@@ -441,7 +441,7 @@ public static class SocialOffers
         }
 
         var g = group;
-        if ((ordered || Rhythm.On(world)) && TouchPause.Begin(world, g, actor, target))
+        if ((Rhythm.On(world) || ordered && actor.Role == "player") && TouchPause.Begin(world, g, actor, target))
             return new SocialResult(line, actor.Role == "player", false, releaseIds, new());
         if (g.MemberIds.Any((id) => !g.Slots.Any((slot) => slot.Id == id))) SocialModel.PlaceGroup(world, g);
         var moves = new List<SocialMove>();
