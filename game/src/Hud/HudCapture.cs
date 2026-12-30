@@ -100,6 +100,7 @@ public static class HudCapture
             JobLine = jobLine,
             Look = player.Appearance,
             Needs = needs,
+            Help = needs.Where(n => n.Value < 25).OrderBy(n => n.Value).Take(2).Select(n => HelpFor(world, player, n)).ToList(),
             Household = householdName,
             Marks = marks,
             PurseLabel = owned ? $"{householdName} · owns" : $"{householdName} · rents {Num(billed)} {cadence}",
@@ -147,6 +148,32 @@ public static class HudCapture
             Family = FamilyCapture.Of(world, player),
             Work = WorkCapture.Of(world, player),
         };
+    }
+
+    /// <summary>Rank the same uses the object menu can queue, by distance to their use point.</summary>
+    public static HudHelp HelpFor(World world, Agent player, HudNeed need)
+    {
+        var best = double.MaxValue;
+        HudHelp? help = null;
+        foreach (var obj in world.Objects)
+        {
+            if (obj.Unreachable == true) continue;
+            var distance = Math.Pow(obj.UseX - player.X, 2) + Math.Pow(obj.UseZ - player.Z, 2) +
+                Math.Pow(((obj.Story ?? 0) - (player.Story ?? 0)) * 2.8, 2);
+            if (distance >= best) continue;
+            foreach (var use in ObjectActions.OffersFor(obj))
+            {
+                if (use.Light != null || use.Verb == "eat" && obj.Servings <= 0) continue;
+                if (need.Id == "energy" ? use.Verb != "sleep" : need.Id == "hunger" ? use.Verb != "eat" :
+                    Needs.UseGain(use.Verb, use.Clip).Of(need.Id) <= 0) continue;
+                if (ObjectActions.ReservedBy(world, obj.Id, player.Id) || Actions.AlreadyListed(world, player, obj.Id)) break;
+                best = distance;
+                help = new HudHelp(need, obj.Id, obj.Label, use.Id, use.Label, obj.X, obj.Z, obj.Story ?? 0);
+                break;
+            }
+        }
+        var missing = need.Id switch { "energy" => "No bed here", "hunger" => "No food here", "hygiene" => "No washroom here", _ => $"Build for {need.Label}" };
+        return help ?? new HudHelp(need, "", "", "", missing, 0, 0, 0);
     }
 
     /// <summary>The played person's inner life for the life panel, or null without one.</summary>

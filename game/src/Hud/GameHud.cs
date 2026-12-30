@@ -96,6 +96,7 @@ public partial class GameHud : CanvasLayer
 
     /// <summary>The middle of a drawn piece's top (<c>BedFinder.TopOf</c>), for the label that hangs on it; null: where the sim has it.</summary>
     public Func<string, Vector3?>? TopOf { get; set; }
+    public Func<int>? ViewedFloor { get; set; }
     /// <summary>Does what the use key does, for a press on the label of the thing in reach.</summary>
     public Action? UseReach { get; set; }
 
@@ -136,6 +137,7 @@ public partial class GameHud : CanvasLayer
         frame.AddChild(toasts);
         aside = new AsideColumn(this);
         frame.AddChild(aside);
+        frame.AddChild(aside.World);
         guide = new GuideLine(this);
         who = new WhoBlock(ToggleFeelings, () => purse.Toggle(!purse.Root.Visible || purse.Root.Modulate.A < 1));
         frame.AddChild(who);
@@ -476,6 +478,7 @@ public partial class GameHud : CanvasLayer
         talk.Place();
         pops.Place(delta);
         reach.Place();
+        aside.Follow();
     }
 
     void Paint(HudState s)

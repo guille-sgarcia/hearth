@@ -7,75 +7,215 @@ using Control = Godot.Control;
 
 namespace Hearth.Hud;
 
-/// <summary>
-/// What needs the player's eye, over the town block: a label each in the wool of whoever it is about, orange when it
-/// cannot wait. Press one to go there; × puts it away until it happens again. Three at most, the pressing ones first.
-/// </summary>
+/// <summary>The letter stays by the town. All other notices follow their person or piece.</summary>
 public sealed partial class AsideColumn : VBoxContainer
 {
     readonly GameHud hud;
     readonly HashSet<string> put = new(), told = new();
-    string stamp = "";
-
-    /// <summary>A new alert came up (for its sound).</summary>
+    readonly List<(Alert Alert, WovenLabel Label)> alerts = new();
+    readonly List<(HudHelp Help, WovenLabel Label, Yarn String)> needs = new();
+    readonly List<Rect2> keeps = new();
+    readonly TextureRect tangle = Picture("thread/tangle", 94, 68, Kit.Low);
+    public Control World { get; } = new() { Name = "Trouble", MouseFilter = MouseFilterEnum.Ignore };
+    WovenLabel? eventLine;
+    string stamp = "", passed = "";
     public event System.Action? Alerted;
+    public bool Showing => GetChildCount() > 0;
+
+    static TextureRect Picture(string name, float w, float h, Color tint) => new()
+    {
+        Texture = Kit.Picture(name), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+        Size = new Vector2(w, h), SelfModulate = tint, MouseFilter = MouseFilterEnum.Ignore,
+    };
 
     public AsideColumn(GameHud hud)
     {
         this.hud = hud;
         Name = "Aside";
         MouseFilter = MouseFilterEnum.Ignore;
-        Alignment = AlignmentMode.End;
-        AddThemeConstantOverride("separation", 10);
+        AddThemeConstantOverride("separation", 12);
+        World.AddChild(tangle);
+        tangle.Visible = false;
+        tangle.PivotOffset = tangle.Size / 2;
     }
 
     public AsideColumn() : this(null!) { }
 
-    public bool Showing => GetChildCount() > 0;
+    static void Clear(Node node)
+    {
+        foreach (Node child in node.GetChildren()) { node.RemoveChild(child); child.QueueFree(); }
+    }
+
+    void Dismiss(string id)
+    {
+        put.Add(id);
+        stamp = "";
+        if (hud.State != null) Paint(hud.State);
+    }
 
     public void Paint(HudState s)
     {
-        var ids = s.Alerts.Select((a) => a.Id).ToHashSet();
-        put.RemoveWhere((id) => !ids.Contains(id));
-        told.RemoveWhere((id) => !ids.Contains(id));
-        var live = s.Alerts.Where((a) => !put.Contains(a.Id)).OrderByDescending((a) => a.Urgent).Take(3).ToList();
-        var fresh = live.Where((a) => told.Add(a.Id)).ToList();
-        if (fresh.Count > 0) Alerted?.Invoke();
-        var next = string.Join("|", live.Select((a) => $"{a.Id}:{a.Text}"));
+        var ids = s.Alerts.Select(a => a.Id).ToHashSet();
+        put.RemoveWhere(id => !ids.Contains(id));
+        told.RemoveWhere(id => !ids.Contains(id));
+        var live = s.Alerts.Where(a => !put.Contains(a.Id) && !(a.AgentId == s.AgentId && s.Help.Any(h => a.Id.StartsWith(h.Need.Id + ":"))))
+            .OrderByDescending(a => a.Urgent).Take(3).ToList();
+        if (live.Count(a => told.Add(a.Id)) > 0) Alerted?.Invoke();
+        var item = s.Town.Events.FirstOrDefault(e => e.State == "planned" && e.Id != passed &&
+            (e.Day - s.Day) * 1440 + e.Start - s.Minute is > 0 and <= 30);
+        var next = $"{s.AgentId}|{item?.Id}|{s.Question}|{string.Join("/", live.Select(a => a.Id + a.Text))}|{string.Join("/", s.Help.Select(h => h.ObjectId + h.Offer + h.Need.Id + System.Math.Round(h.Need.Value)))}";
         if (next == stamp) return;
         stamp = next;
-        HudParts.Clear(this);
-        foreach (var alert in live)
+        Clear(this);
+        World.RemoveChild(tangle);
+        Clear(World);
+        World.AddChild(tangle);
+        alerts.Clear();
+        needs.Clear();
+        eventLine = null;
+        if (s.Question is { } ask)
         {
-            var id = alert.Id;
-            var rent = id == "rent";
-            // (An empty purse is the town's to ask for; a need that cannot wait is low; the rest is somebody's.)
-            var cloth = rent ? Kit.Town : alert.Urgent ? Kit.Low : Kit.Wool(alert.AgentId is { } who && s.People.TryGetValue(who, out var person) ? person.Wool : null);
-            var label = new WovenLabel(alert.Text, cloth, 20, 680) { Icon = rent ? "coins" : alert.Urgent ? "warning" : id.StartsWith("guest:") ? "door-open" : "bell", High = 46, Warn = alert.Urgent && !rent, Pad = alert.Urgent && !rent ? 24 : 20, Most = 420, Tip = "Go there", SizeFlagsHorizontal = SizeFlags.ShrinkEnd };
-            label.Pressed += () => Go(id);
-            label.Add("x", "Put it away", () => { put.Add(id); stamp = "-"; if (hud.State != null) Paint(hud.State); });
-            AddChild(label);
-            if (!fresh.Contains(alert)) continue;
-            label.Visible = false;
-            Kit.Show(label, true, new Vector2(24, 0), 0.24f);
+            var sheet = new LinenSheet();
+            var lines = Kit.Column(8);
+            lines.AddChild(Kit.Words(ask.Text, 20, 660, Kit.Ink, most: 320, wrap: true));
+            foreach (var answer in ask.Answers)
+                lines.AddChild(LifePanel.Button(answer.Label, "chats", () => hud.Post(answer.Answer), Kit.Wool(s.People.GetValueOrDefault(ask.From)?.Wool)));
+            sheet.AddChild(lines);
+            AddChild(sheet);
+        }
+        foreach (var a in live)
+        {
+            if (a.Id == "rent") { Letter(a, s); continue; }
+            var b = new WovenLabel(a.Text, Kit.Wool(s.People.GetValueOrDefault(a.AgentId)?.Wool))
+                { High = 46, Icon = a.Urgent ? "warning" : "door-open", Most = 320, Tip = "Go there" };
+            b.Pressed += () =>
+            {
+                if (hud.State?.Alerts.FirstOrDefault(x => x.Id == a.Id) is not { } current) return;
+                hud.Post(new HudCommand.Look(current.X, current.Z, current.Story));
+                if (a.AgentId != hud.State.AgentId) hud.OpenCard(SocialOffers.PERSON_TARGET + a.AgentId);
+                if (a.Id.StartsWith("guest:")) Dismiss(a.Id);
+            };
+            b.Add("x", "Dismiss", () => Dismiss(a.Id));
+            World.AddChild(b);
+            alerts.Add((a, b));
+        }
+        foreach (var h in s.Help)
+        {
+            var yarn = new Yarn(Kit.Low, 6);
+            var b = new WovenLabel(h.Verb, Kit.Low, 25, 760) { High = 54, Warn = true, Pad = 25, Most = 225 };
+            b.Add(Kit.Icon("warning", 22, Kit.Ink));
+            b.Add(Kit.Words($"{h.Need.Label} {h.Need.Value:0}", 19, 680, Kit.Ink));
+            b.Pressed += () =>
+            {
+                if (h.ObjectId == "") hud.Post(new HudCommand.Build());
+                else if (b.Icon == "video-camera" || b.Icon == "upstairs") hud.Post(new HudCommand.Look(h.X, h.Z, h.Story));
+                else hud.Post(new HudCommand.Use(s.AgentId, h.ObjectId, h.Offer));
+            };
+            World.AddChild(yarn);
+            World.AddChild(b);
+            needs.Add((h, b, yarn));
+        }
+        if (item != null)
+        {
+            var b = new WovenLabel(item.Title, Kit.Town, 26, 760) { High = 76, Icon = "music-notes", Most = 405, Note = item.When }.Plain();
+            var go = LifePanel.Button("Go", "person-simple-walk", () => hud.Post(new HudCommand.Walk(s.AgentId, item.X, item.Z, 0)), Kit.Butter);
+            b.Add(go);
+            go.MouseFilter = MouseFilterEnum.Stop;
+            b.Add("x", "Dismiss", () => { passed = item.Id; Paint(s); });
+            World.AddChild(eventLine = b);
+            b.Visible = false;
+            Kit.Show(b, true, new Vector2(0, -70), .5f);
         }
         hud.LayoutFixed();
     }
 
-    /// <summary>The camera goes to whoever it is about, as they stand now; a guest's card opens too, and the rent's is the purse.</summary>
-    void Go(string id)
+    void Letter(Alert a, HudState s)
     {
-        if (hud.State?.Alerts.FirstOrDefault((a) => a.Id == id) is not { } alert) return;
-        if (id == "rent") { hud.purse.Toggle(true); return; }
-        hud.Post(new HudCommand.Look(alert.X, alert.Z, alert.Story));
-        hud.OpenCard(id.StartsWith("guest:") || alert.AgentId != hud.State.AgentId ? $"{SocialOffers.PERSON_TARGET}{alert.AgentId}" : "");
-        if (id.StartsWith("guest:")) { put.Add(id); stamp = "-"; Paint(hud.State); }
+        var letter = new Control { CustomMinimumSize = new Vector2(372, 226), PivotOffset = new Vector2(186, 113), RotationDegrees = -1.5f };
+        letter.AddChild(Picture("paper/envelope", 372, 226, Colors.White));
+        var seal = Picture("paper/seal", 48, 48, Kit.Town);
+        seal.Position = new Vector2(162, 43);
+        letter.AddChild(seal);
+        var coin = Kit.Icon("coins", 24, Kit.Cream);
+        coin.Position = new Vector2(174, 55);
+        coin.Size = new Vector2(24, 24);
+        letter.AddChild(coin);
+        var body = Kit.Column(6);
+        body.AddChild(Kit.Words(a.Text.Split(',')[0], 21, 740, Kit.Ink, most: 322));
+        body.AddChild(Kit.Words($"The purse holds {s.Marks:0} marks.", 18, 580, Kit.Ink));
+        var actions = Kit.Row(8);
+        actions.AddChild(LifePanel.Button("Open the purse", "", () => hud.purse.Toggle(true), Kit.Butter));
+        actions.AddChild(LifePanel.Button("Later", "", () => Dismiss(a.Id)));
+        body.AddChild(actions);
+        letter.AddChild(body);
+        body.Position = new Vector2(25, 98);
+        AddChild(letter);
     }
 
-    /// <summary>Its foot stands at this place, its right edge too.</summary>
     public void Place(Vector2 corner)
     {
         Size = GetCombinedMinimumSize();
         Position = corner - Size;
+    }
+
+    Vector2? Head(string id) => hud.HeadOf(id) * (hud.OldScale / hud.AppliedScale);
+
+    public void Follow()
+    {
+        if (hud.State is not { } s) return;
+        var dark = s.Life?.Mood < -25 && !Kit.Still;
+        var show = !hud.CardOpen && !hud.Muted && (dark || needs.Count + alerts.Count > 0 || eventLine != null);
+        if (World.Visible != show) World.Visible = show;
+        if (!show) return;
+        var size = hud.FrameSize;
+        var screen = new Rect2(Vector2.Zero, size);
+        var player = Head(s.AgentId);
+        keeps.Clear();
+        var scale = hud.OldScale / hud.AppliedScale;
+        foreach (var r in hud.Standing()) keeps.Add(new Rect2(r.Position * scale, r.Size * scale).Grow(12));
+        if (hud.card.Rows > 0) keeps.Add(hud.card.Queue.GetRect().Grow(12));
+        if (player is { } face) keeps.Add(new Rect2(face.X - 55, face.Y - 6, 110, 126));
+        void Put(Control part, Vector2 at, Rect2 area)
+        {
+            var dest = CardPlace.Nearest(new Rect2(at, part.Size), keeps, area);
+            if (part.Position.DistanceSquaredTo(dest) > .25f) part.Position = dest;
+            keeps.Add(part.GetRect().Grow(12));
+        }
+        if (eventLine is { } b)
+        {
+            b.Size = b.GetCombinedMinimumSize();
+            Put(b, new Vector2((size.X - b.Size.X) / 2, 66), screen);
+        }
+        tangle.Visible = dark && player.HasValue;
+        if (tangle.Visible)
+        {
+            Put(tangle, player!.Value - new Vector2(47, 80), screen);
+            tangle.RotationDegrees = 6 * Mathf.Sin(Godot.Time.GetTicksMsec() * Mathf.Tau / 2400);
+        }
+        foreach (var (h, label, yarn) in needs)
+        {
+            var missing = h.ObjectId == "";
+            var top = hud.TopOf?.Invoke(h.ObjectId) ?? new Vector3((float)h.X, (float)h.Story * 2.8f + 1, (float)h.Z);
+            var p = hud.Project?.Invoke(top) / hud.AppliedScale ?? new Vector2(size.X / 2, size.Y * 2);
+            var stairs = hud.ViewedFloor is { } floor && floor() != h.Story;
+            var edge = !missing && (stairs || !screen.Grow(-24).HasPoint(p));
+            label.Icon = edge ? stairs ? "upstairs" : "video-camera" : missing ? "hammer" : HudIcons.Action(h.Offer, h.Verb);
+            label.Text = edge ? h.Place : h.Verb;
+            label.Size = label.GetCombinedMinimumSize();
+            var at = missing ? new Vector2(34, size.Y - 278) : edge ? CardPlace.Edge(size, p, label.Size) : p - new Vector2(label.Size.X / 2, label.Size.Y + 24);
+            Put(label, at, edge ? screen : screen.Grow(-24));
+            yarn.Visible = player.HasValue && !missing;
+            if (player is { } arm && yarn.Visible)
+            {
+                var right = label.GetRect().GetCenter().X > arm.X;
+                yarn.Hang(arm + new Vector2(right ? 45 : -45, 105), label.Position + new Vector2(right ? 4 : label.Size.X - 4, 27), -.1f);
+            }
+        }
+        foreach (var (alert, label) in alerts)
+        {
+            var p = Head(alert.AgentId) ?? hud.Project?.Invoke(new Vector3((float)alert.X, 2, (float)alert.Z)) / hud.AppliedScale ?? new Vector2(size.X * 2, size.Y / 2);
+            label.Size = label.GetCombinedMinimumSize();
+            Put(label, screen.HasPoint(p) ? p - new Vector2(label.Size.X / 2, label.Size.Y + 14) : CardPlace.Edge(size, p, label.Size), screen);
+        }
     }
 }

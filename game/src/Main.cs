@@ -378,6 +378,7 @@ public partial class Main : Node3D
         _hud.Anchor = (id) => _people.DrawnAt(id);
         _hud.PictureChanged += ApplyPicture;
         _hud.TopOf = _people.Beds.TopOf;
+        _hud.ViewedFloor = () => _state.Player?.Y > 1.8f ? 1 : 0;
         _hud.UseReach = () => _session.Sim.SetControl(0, 0, interact: true);
         _hud.pops.Sounded += (sound) => _sound.Pop(sound);
         _hud.aside.Alerted += () => _sound.Pop("alert");

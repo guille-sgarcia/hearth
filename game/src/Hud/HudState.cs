@@ -5,6 +5,8 @@ namespace Hearth.Hud;
 
 /// <summary>One need bar: <c>needs.ts shownNeedIds / shownNeedValue</c>, 0..100.</summary>
 public sealed record HudNeed(string Id, string Label, double Value);
+public sealed record HudHelp(HudNeed Need, string ObjectId, string Place, string Offer, string Verb, double X, double Z, double Story);
+public sealed record HudQuestion(string From, string Text, IReadOnlyList<(string Label, HudCommand Answer)> Answers);
 
 /// <summary>
 /// A row of the bonds list: first name and the bond's word (<c>describeBond</c>), and where the pair
@@ -147,6 +149,8 @@ public sealed record HudState
     public Appearance? Look { get; init; }
     public List<HudNeed> Needs { get; init; } = new();
 
+    public List<HudHelp> Help { get; init; } = new();
+    public HudQuestion? Question { get; init; }
     public string Household { get; init; } = "";
     public double Marks { get; init; }
     public string PurseLabel { get; init; } = "";
