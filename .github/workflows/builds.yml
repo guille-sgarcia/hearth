@@ -147,6 +147,7 @@ jobs:
           grep -q 'changed for Hearth by game/tools/keep-alive' windows/LICENSES.txt
       # (Ending badly now and then is not seen in one run: it was 5 times in 120.)
       - name: Saved and quit a hundred times
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           # (First that it can tell: a program that does nothing has not saved and quit.)
@@ -232,6 +233,7 @@ jobs:
           game/tools/saves.sh unpacked/Hearth.app/Contents/MacOS/Hearth
           grep -q 'changed for Hearth by game/tools/keep-alive' unpacked/Hearth.app/Contents/Resources/LICENSES.txt
       - name: Saved and quit forty times
+        if: ${{ !cancelled() }}
         run: |
           if game/tools/quits.sh 2 true > /dev/null; then echo "quits.sh passes a program that does nothing"; exit 1; fi
           game/tools/quits.sh 40 unpacked/Hearth.app/Contents/MacOS/Hearth

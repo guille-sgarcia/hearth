@@ -22,7 +22,9 @@ folder="$(find "$work/shut" -type d -path '*scripted/saves' | head -1)"
 if command -v icacls > /dev/null; then shut() { MSYS2_ARG_CONV_EXCL='*' icacls "$(cygpath -w "$folder")" /deny '*S-1-1-0:(RD)' > /dev/null; }; free() { MSYS2_ARG_CONV_EXCL='*' icacls "$(cygpath -w "$folder")" /remove:d '*S-1-1-0' > /dev/null; }
 else shut() { chmod 300 "$folder"; }; free() { chmod 700 "$folder"; }; fi
 shut
-if ls "$folder" > /dev/null 2>&1; then echo "The folder can still be listed: nothing is shown by this"; bad=1; fi
+# (On Windows asked as a program asks: `ls` there goes by an administrator's right to back everything up.)
+seen() { if command -v cygpath > /dev/null; then powershell -NoProfile -Command "try { [IO.Directory]::GetFiles('$(cygpath -w "$folder")') | Out-Null; exit 0 } catch { exit 1 }"; else ls "$folder" > /dev/null 2>&1; fi; }
+if seen; then echo "The folder can still be listed: nothing is shown by this"; bad=1; fi
 play saves-shut --title "$@"
 free
 
