@@ -21,9 +21,9 @@ public partial class BuildMode
     readonly List<(Control Chip, Vector3 At)> _tagSpots = new();
     Dictionary<string, RoomScore> _lastRooms = new();
     double _entryHome = double.NaN;
-    long _roomsCacheRev = -1;
+    double _roomsCacheRev = -1;
     List<RoomScore>? _roomsCache;
-    long _beforeScoreRev = -1;
+    double _beforeScoreRev = -1;
     List<RoomScore>? _beforeScoreCache;
     Transform3D _lastTagCam;
     bool _lastTagHide;

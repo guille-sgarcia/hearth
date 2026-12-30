@@ -155,7 +155,6 @@ public partial class BuildHud : CanvasLayer
         CloseConfirm();
         Relayout();
         ShowCategory(_mode.Category);
-        Paint();
         if (_shelf != null)
         {
             if (_shelf.HasMeta("kit_shown")) _shelf.RemoveMeta("kit_shown");
@@ -581,6 +580,7 @@ public partial class BuildHud : CanvasLayer
         col.AddChild(_traySwatches);
 
         _tray.AddChild(col);
+        _tray.MinimumSizeChanged += LayoutTray;
         _frame.AddChild(_tray);
     }
 
@@ -671,6 +671,7 @@ public partial class BuildHud : CanvasLayer
             }
         }
         LayoutTray();
+        Callable.From(LayoutTray).CallDeferred();
     }
 
     void LayoutTray()
@@ -680,7 +681,7 @@ public partial class BuildHud : CanvasLayer
         _tray.Size = new Vector2(Mathf.Min(maxW, _tray.GetCombinedMinimumSize().X), 0);
         var sz = _tray.GetCombinedMinimumSize();
         _tray.Size = new Vector2(Mathf.Min(maxW, sz.X), sz.Y);
-        _tray.Position = new Vector2(_frame.Size.X - 34 - _tray.Size.X, _frame.Size.Y - ShelfHeight - 10 - _tray.Size.Y).Round();
+        _tray.Position = new Vector2(_frame.Size.X - 34 - _tray.Size.X, _frame.Size.Y - ShelfHeight - 12 - _tray.Size.Y).Round();
     }
 
     // ---- Passive floating slip beside the piece (information only; clicking the world places) ---
@@ -814,7 +815,7 @@ public partial class BuildHud : CanvasLayer
         PlaceSlip(slip, force: false);
     }
 
-    void PlaceSlip(BuildMode.BuildSlip slip, bool force)
+    void PlaceSlip(BuildMode.BuildSlip slip, bool force = true)
     {
         if (_mode.Camera == null || !_mode.Camera.IsInsideTree()) return;
         var cam = _mode.Camera.GlobalTransform;
@@ -1041,7 +1042,7 @@ public partial class BuildHud : CanvasLayer
         _catBar.Size = _catBar.GetCombinedMinimumSize();
 
         // Tiles row
-        var stripY = _narrow ? 98f : 94f;
+        var stripY = 98f;
         _tileBar.Position = new Vector2(rightX, stripY).Round();
         _tileBar.Size = new Vector2(rightW, TileHeight);
 
@@ -1196,26 +1197,17 @@ public partial class BuildHud : CanvasLayer
         public override Vector2 _GetMinimumSize()
         {
             var lw = label.GetCombinedMinimumSize().X;
-            return narrow ? new Vector2(Mathf.Max(54, lw + 6), 54) : new Vector2(lw + 32, 42);
+            return new Vector2(Mathf.Max(narrow ? 54 : 66, lw + (narrow ? 6 : 14)), 54);
         }
 
         protected override void Settle()
         {
             base.Settle();
-            if (narrow)
-            {
-                icon.Position = new Vector2((Size.X - 20) / 2, 5);
-                icon.Size = new Vector2(20, 20);
-                label.Position = new Vector2(0, 28);
-                label.Size = new Vector2(Size.X, 22);
-            }
-            else
-            {
-                icon.Position = new Vector2(7, (Size.Y - 18) / 2);
-                icon.Size = new Vector2(18, 18);
-                label.Position = new Vector2(28, 0);
-                label.Size = new Vector2(Size.X - 32, Size.Y);
-            }
+            icon.Position = new Vector2((Size.X - 20) / 2, 5);
+            icon.Size = new Vector2(20, 20);
+            label.HorizontalAlignment = HorizontalAlignment.Center;
+            label.Position = new Vector2(0, 28);
+            label.Size = new Vector2(Size.X, 22);
         }
 
         protected override void Restyle()

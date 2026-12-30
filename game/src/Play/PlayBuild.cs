@@ -204,14 +204,14 @@ public partial class PlayBuild : Node
                 var player = world.Agents.First((a) => a.Role == "player");
                 var id = player.HouseholdId;
                 var home = world.Households.First((h) => h.Id == id);
-                var purse = world.Economy.Purse(id);
+                var purseMarks = world.Economy.Households.FirstOrDefault((h) => h.Id == id)?.Marks ?? player.Money;
                 var plotOffers = HomePlots.Offers(world, id);
                 var checks = new Dictionary<string, HomeChecklist>();
                 foreach (var pl in plotOffers.Where((p) => p.Owned))
                     if (world.Buildings.TryGetValue(pl.Lot, out var b))
                         checks[pl.Lot] = HomePlots.Check(b, home.MemberIds.Count);
                 var hasGreen = world.Buildings.TryGetValue("cinder-green", out var lot) && (Hearth.Core.Building.Occupy.Placed(lot) || lot.Furniture.Count > 0);
-                return (HomeHousing.Homes(world, id, buying, selling), plotOffers, hasGreen, purse.Marks, checks);
+                return (HomeHousing.Homes(world, id, buying, selling), plotOffers, hasGreen, purseMarks, checks);
             });
             if (!GodotObject.IsInstanceValid(rows) || serial != request) return;
             foreach (var child in rows.GetChildren()) { rows.RemoveChild(child); child.QueueFree(); }

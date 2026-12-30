@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -165,8 +166,11 @@ public partial class BuildPreview : Node3D
                     _build.Choose("loveseat");
                     var pt = _build.ScreenOf(new Vec2(7.8, 5.6));
                     Input.ParseInputEvent(new InputEventMouseMotion { Position = pt, GlobalPosition = pt });
-                    BeginPerfStage(2);
+                    BeginPerfStage(15); // 10 settle frames so initial check lands before measuring stationary slip
                 }
+                break;
+            case 15:
+                if (_perfTick > 10) BeginPerfStage(2);
                 break;
             case 2: // Stationary sofa slip (100 frames)
                 if (_perfTick > 100)

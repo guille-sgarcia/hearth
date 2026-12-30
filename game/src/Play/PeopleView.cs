@@ -304,7 +304,6 @@ public partial class PeopleView : Node3D
         state.Bodies.Clear();
         Look();
         Meet(snap);
-        _whole = controlledId;
         var built = 0;
         foreach (var agent in snap.Agents)
         {

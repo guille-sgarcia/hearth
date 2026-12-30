@@ -72,7 +72,7 @@ public sealed class WardrobeSheet
         if (!force && !Open) return;
         if (s.Members.Count == 0) return;
         var chosen = s.Members.FirstOrDefault((m) => m.Id == pickedId)
-            ?? s.Members.FirstOrDefault((m) => m.Played)
+            ?? s.Members.FirstOrDefault((m) => m.Id == s.AgentId)
             ?? s.Members[0];
         pickedId = chosen.Id;
 
