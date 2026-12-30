@@ -233,6 +233,7 @@ public partial class Main : Node3D
         MaterialVariants.Watch(GetTree());
         var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
         city.Name = "CinderLane";
+        ClubShell.Place(city);
         AddChild(city);
         // The clinic and the reading room stand past the end of the baked lane.
         var shells = new Node3D { Name = "WorkplaceShells" };

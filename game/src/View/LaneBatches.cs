@@ -504,6 +504,11 @@ public sealed partial class LaneBatches : Node3D
                 batch.Stale = false;
                 Stand(batch, Whole(batch));
             }
+            if (batch.Inside && batch.Structure == Hearth.Core.Sim.Club.ID && batch.Standing)
+            {
+                var seen = batch.Structure == viewed || batch.Box.Grow(ClubShell.RoomsFrom).HasPoint(eye);
+                foreach (var node in batch.Drawn) if (node.Visible != seen) node.Visible = seen;
+            }
             if (batch.Shadow == null) continue;
             var casts = batch.Standing && (!batch.Inside || batch.Structure == viewed || batch.Box.Grow(InsideShadows).HasPoint(eye));
             if (batch.Shadow.Visible != casts) batch.Shadow.Visible = casts;

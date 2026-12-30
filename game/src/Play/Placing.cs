@@ -55,7 +55,7 @@ public static class Placing
         "soak" => 0.02f,
         "call" => 0.55f,
         "read" or "listen" => 0.62f,
-        "exercise" => 0.25f,
+        "exercise" => (float)(Workouts.Short(fixture) ?? 0.25),
         _ => 0.46f,
     };
 

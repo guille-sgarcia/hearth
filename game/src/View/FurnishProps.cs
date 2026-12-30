@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
 
@@ -18,15 +19,17 @@ public static class FurnishProps
     /// </summary>
     public static void Place(LaneIndex lane, Node3D parent, ICollection<string> inWorld, bool replaced = false)
     {
-        foreach (var piece in Furnish.Every)
+        foreach (var piece in Furnish.Every.Concat(ClubShell.Pieces))
         {
-            if (replaced && !inWorld.Contains(piece.Id) && lane.Pieces.TryGetValue(piece.Id, out var gone))
+            // (What nobody uses in the club is no piece of the sim's: it is there when the club is.)
+            var there = inWorld.Contains(piece.Id) || piece.Kind == "still" && inWorld.Contains("club-desk");
+            if (replaced && !there && lane.Pieces.TryGetValue(piece.Id, out var gone))
             {
                 lane.Pieces.Remove(piece.Id);
                 gone.QueueFree();
                 continue;
             }
-            if (!inWorld.Contains(piece.Id) || lane.Pieces.ContainsKey(piece.Id)) continue;
+            if (!there || lane.Pieces.ContainsKey(piece.Id)) continue;
             var path = $"res://models/props/{piece.Model}".SimplifyPath();
             if (!ResourceLoader.Exists(path)) continue;
             var node = GD.Load<PackedScene>(path).Instantiate<Node3D>();

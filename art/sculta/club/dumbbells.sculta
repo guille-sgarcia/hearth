@@ -1,0 +1,7 @@
+# Dumbbell rack, 1.60 x 0.50 x 0.95: two sloping shelves with six dumbbells each.
+_f = iron(add([b(0.06, 0.46, 0.06, x, 0, 0, 0.01) for x in [-0.76, 0.76]] + [b(0.06, 0.06, 0.92, x, 0.18, 0.03, 0.01) for x in [-0.76, 0.76]] + [b(1.50, 0.24, 0.03, 0, 0, 0, 0.006) | rot(14, 0, 0) | move(0, y, z) for (y, z) in [(-0.06, 0.42), (0.04, 0.78)]]))
+def ends(y, z) = add([cyl(0.062, 0.07, segs=6) | bevel(sharp, 0.008) | rot(104, 0, 0) | move(-0.60 + (k % 6) * 0.24, y + (k // 6 * 2 - 1) * 0.085, z + (k // 6 * 2 - 1) * 0.021) for k in range(12)])
+def bars(y, z) = add([cyl(0.015, 0.12, segs=10) | rot(104, 0, 0) | move(-0.60 + i * 0.24, y, z) for i in range(6)])
+_w = rubber(add([ends(-0.065, 0.525), ends(0.035, 0.885)]))
+_h = steel(add([bars(-0.065, 0.525), bars(0.035, 0.885)]))
+rack = add([_f, _w, _h])

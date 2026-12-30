@@ -1,7 +1,7 @@
 // Rebuild the home objects: every art/sculta/home/NAME.sculta (with _kit.sculta before it) to
 // public/models/props/home/NAME.glb. `npm run model:home` for all of them, or name some:
 // `npm run model:home -- bed-plain lamp-fine`. `--check` also reports triangles and size against the budget
-// (500 to 6,000 triangles; a few flat things are allowed fewer).
+// (500 to 6,000 triangles; a few flat things are allowed fewer). `--set=club` builds art/sculta/club the same way.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,17 +9,18 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const from = join(root, "art/sculta/home");
-const to = join(root, "public/models/props/home");
 const args = process.argv.slice(2);
+const set = args.find((arg) => arg.startsWith("--set="))?.slice(6) ?? "home";
+const from = join(root, "art/sculta", set);
+const to = join(root, "public/models/props", set);
 const picked = args.filter((arg) => !arg.startsWith("--"));
 const png = args.find((arg) => arg.startsWith("--png="))?.slice(6);
-// Set SCULTA to an installed binary to skip npx on every file.
-const [command, ...lead] = process.env.SCULTA ? [process.env.SCULTA] : ["npx", "-y", "sculta-3d@0.4.7"];
+// Set SCULTA to an installed binary, or to the package's bin/sculta.mjs (on Windows), to skip npx on every file.
+const [command, ...lead] = process.env.SCULTA?.endsWith(".mjs") ? [process.execPath, process.env.SCULTA] : process.env.SCULTA ? [process.env.SCULTA] : ["npx", "-y", "sculta-3d@0.4.7"];
 
-const kit = readFileSync(join(from, "_kit.sculta"), "utf8");
+const kit = readFileSync(join(root, "art/sculta/home/_kit.sculta"), "utf8");
 const names = readdirSync(from).filter((file) => file.endsWith(".sculta") && !file.startsWith("_")).map((file) => file.slice(0, -7)).sort();
-for (const name of picked) if (!names.includes(name)) throw new Error(`No art/sculta/home/${name}.sculta`);
+for (const name of picked) if (!names.includes(name)) throw new Error(`No art/sculta/${set}/${name}.sculta`);
 
 function measure(file) {
   const bytes = readFileSync(file);
