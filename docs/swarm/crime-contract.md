@@ -38,9 +38,21 @@ Children are never doer, victim, suspect, officer or witness. Nobody is arrested
 `Crime.DarkOf/SetDark`: `off`, `mine`, `everyone`. New games: `everyone`; saves without it: `mine`. Off drops every dark case, clue and cell.
 The small cases have a switch of their own, `Crime.Petty/SetPetty`: on in new games, off in old saves until the station is given to them (B then calls `SetPetty(world, true)`). Otherwise Off would leave a police player with no work.
 
+## Before and after a case (A, there now)
+| What | Where |
+|---|---|
+| What somebody has against others, from their own memories | `Wrongs.Of`; who did a thing to whom is `Wrongs.Did` alone (to become `SocialStories.Parties` of swarm/join) |
+| Grudges, sworn enemies (`PairBond.Sworn`) | `Brooding` |
+| The path: `habits way thing alibi`, then the hour | `Plots`; the player's card: `PlotCards.Thoughts`, `Of`, `Do`, `Plots.Begin`, `Plots.Drop` |
+| The one it is meant for | `Danger.Cards(world)`, `Lock`, `TellPolice` (makes a `threat` case) |
+| The moment, its traces, finding, mourning, rumours, guilt, hush money | `Deed`, `Traces`, `Aftermath` |
+| What the view draws there | `Crime.Scenes(world)`: `dust`, `sheet`, `outline`; never who |
+
+**New for B.** `Danger.Word(world, caseId, who, by)`: an officer has a word with the suspect of a `threat`; it often ends the plan. A statement with topic `confess` can turn up by itself: name that person, and `Weigh` counts it. An `attempt` is reported by its victim at once; a `killing` opens when somebody grown finds the body, or the constable does after 14 hours. Clues of a sale lie at `ellison-stall`, things thrown away at `cinder-street`: search beyond the scene. Other visitors' prints and other enemies' quarrels are real clues too, and point the wrong way.
+
 ## Not there yet (A, next)
-Nothing makes cases by itself, and a person who is `Kept` is only on record: they still walk about. A will take them out of their day, look after the children, fine, sentence and feelings. A runs cases as `Crime.TOWN` where nobody has taken them; `Lead` keeps A's hands off.
-**From B:** where the cells, the bench and the interview chair are, as `Station.Cells(world)` and so on (a list of x, z, story, empty while there is no station). Walking somebody there, uniforms, ranks, shifts and lab time are B's.
+A person who is `Kept` is only on record: they still walk about. Children, fines, sentence, life after and flight follow with that, then the constable (`Crime.TOWN`) and the small cases. Until then nobody works a case on a lane without police, and it goes cold.
+**From B:** `Station.Cells/Bench/Interview`, as on swarm/police.
 
 ## For tests
 `CrimeSample.Stage(world)` (game/tests/Sim) sets up a solvable case with real witnesses, a fading print and a lab clue.
