@@ -22,7 +22,14 @@ public sealed class JournalPanel : InfoPanel
 
     public PanelContainer Recap { get; }
     readonly VBoxContainer recapLines;
-    readonly HFlowContainer people = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
+    readonly HBoxContainer people = Kit.Row(6);
+    readonly ScrollContainer names = new()
+    {
+        HorizontalScrollMode = ScrollContainer.ScrollMode.Auto,
+        VerticalScrollMode = ScrollContainer.ScrollMode.Disabled,
+        FollowFocus = true
+    };
+    readonly HBoxContainer navigation = Kit.Row(8);
     readonly List<(Pill Button, string? Id)> filters = new();
     readonly List<(string Title, string Note, IReadOnlyList<HudJournalLine> Lines)> days = new();
     readonly List<StoryRow> entries = new();
@@ -31,6 +38,7 @@ public sealed class JournalPanel : InfoPanel
     readonly MiniButton newer = new("caret-right", Kit.IconInk) { Name = "Newer", Tip = "Later" };
     readonly Label empty = Kit.Words("", wrap: true);
     readonly Pill story, memories;
+    readonly Pill plan, warning, custody, police;
     int index;
     readonly Label recapTitle;
     readonly Button read;
@@ -44,19 +52,17 @@ public sealed class JournalPanel : InfoPanel
     public JournalPanel(GameHud hud) : base(hud, "Journal", "JournalSheet")
     {
         // Only the selected day is laid out, even in a save with years of history.
-        var navigation = Kit.Row(8);
         navigation.Name = "Dates";
         older.Pressed += () => Turn(1);
         newer.Pressed += () => Turn(-1);
-        navigation.AddChild(older);
+        Root.OnHeading(older);
         date.Row.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         navigation.AddChild(date.Row);
-        navigation.AddChild(newer);
+        Root.OnHeading(newer);
         Root.Top.AddChild(navigation);
-        people.AddThemeConstantOverride("h_separation", 6);
-        people.AddThemeConstantOverride("v_separation", 6);
+        names.AddChild(people);
         Root.Body.Name = "Journal";
-        Root.Body.AddChild(people);
+        Root.Body.AddChild(names);
         Root.Body.AddChild(empty);
         for (int i = 0; i < 6; i++) AddEntry();
         var links = Kit.Row(8);
@@ -66,6 +72,19 @@ public sealed class JournalPanel : InfoPanel
         links.AddChild(story);
         links.AddChild(memories);
         Root.Foot.AddChild(links);
+        var stories = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Alignment = FlowContainer.AlignmentMode.Center };
+        Pill Link(string label, string icon, string page)
+        {
+            var pill = new Pill(label, Kit.Clear, 18, 660) { Icon = icon, IconSize = 20, Pad = 12 };
+            pill.Pressed += () => hud.justice.Start(page, pill);
+            stories.AddChild(pill);
+            return pill;
+        }
+        plan = Link("Dark thoughts", "book", "plan");
+        warning = Link("A warning", "warning", "warning");
+        custody = Link("Custody", "clock", "custody");
+        police = Link("Police", "briefcase", "desk");
+        Root.Foot.AddChild(stories);
 
         Recap = Make<PanelContainer>("Card", "Recap");
         Recap.Visible = false;
@@ -159,10 +178,11 @@ public sealed class JournalPanel : InfoPanel
     protected override void Reset()
     {
         if (Recap.Visible) Dismiss();
+        if (person != requested) player = null;
         person = requested;
         requested = null;
-        index = 0;
-        player = null;
+        names.ScrollHorizontal = 0;
+        if (index != 0) { index = 0; player = null; }
     }
 
     public void ClickedAt(Vector2 point)
@@ -181,6 +201,11 @@ public sealed class JournalPanel : InfoPanel
     protected override void Fill(HudState state)
     {
         Root.Foot.Visible = state.Life != null;
+        plan.Visible = state.Justice?.Plan == true;
+        warning.Visible = state.Justice?.Warning == true;
+        custody.Visible = state.Justice?.Custody == true;
+        police.Visible = state.Justice?.Police == true;
+        plan.GetParent<Control>().Visible = plan.Visible || warning.Visible || custody.Visible || police.Visible;
         if (ReferenceEquals(drawn, state.Journal) && player == state.AgentId) return;
         drawn = state.Journal;
         player = state.AgentId;
@@ -214,7 +239,7 @@ public sealed class JournalPanel : InfoPanel
                 if (named.Contains(one.Id) || person == one.Id) Filter(count++, one.Id, one.Name);
         }
         for (int i = count; i < filters.Count; i++) filters[i].Button.Visible = false;
-        people.Visible = count > 1;
+        names.Visible = count > 1;
         index = title == null ? 0 : Math.Max(0, days.FindIndex(day => day.Title == title));
         Draw(state);
     }
@@ -267,7 +292,7 @@ public sealed class JournalPanel : InfoPanel
 
     protected override float Limit(float available)
     {
-        float height = Chrome + (people.Visible ? people.GetCombinedMinimumSize().Y + 10 : 0);
+        float height = Chrome + (names.Visible ? names.GetCombinedMinimumSize().Y + 10 : 0);
         for (int i = 0; i < entries.Count && entries[i].Card.Visible; i++)
         {
             float next = height + (i > 0 ? 10 : 0) + entries[i].Card.GetCombinedMinimumSize().Y;
@@ -280,6 +305,8 @@ public sealed class JournalPanel : InfoPanel
     void Draw(HudState state)
     {
         int used = 0;
+        bool today = days.Count == 0 || days[index].Title == "Today";
+        Root.Top.Visible = !today;
         older.Visible = newer.Visible = days.Count > 1;
         older.Disabled = index + 1 >= days.Count;
         newer.Disabled = index == 0;

@@ -207,6 +207,7 @@ public static class HudCapture
             LaneLine = lane,
             Bonds = bonds,
             Life = LifeOf(world, player),
+            Justice = JusticeData.Read(world, player),
             Question = SocialStories.Pending(world),
             Aims = AimsOf(world, player, memberIds, cardTarget == null),
             Hosting = LifeGoals.Hosting(world, player) is { } party ? $"{party.Title} · {(party.State == "on" ? "on now" : Happenings.When(world, party))}" : "",
@@ -273,6 +274,27 @@ public static class HudCapture
 
     static readonly ConditionalWeakTable<Agent, Remembered> stories = new();
 
+    // The mood contribution drops out below two points (Moods.AddRemembered).
+    // A milestone can stay in the book long after that. Never predict its deletion.
+    static int FadeDay(World world, Memory m)
+    {
+        if (m.Fade is not > 0 || m.Weight == null || m.Slant is null or 0) return -1;
+        double threshold = (m.Heard == null ? 10 : 20) / Math.Abs(m.Slant.Value);
+        double left = (m.Weight.Value - threshold) / m.Fade.Value;
+        return left < 0 ? -1 : (int)Math.Floor((Life.Now(world) + left) / 1440);
+    }
+
+    // Only the specific offer from the other person to this holder is evidence of a repair.
+    // Generic resentment, somebody else's story or an outcome alone cannot supply one.
+    static Agent? CanMend(World world, Agent holder, Memory m)
+    {
+        if (m.Slant is not < 0 || m.Heard != null || m.About == null ||
+            m.Participants is not { Count: 2 } pair || !pair.Contains(holder.Id) || !pair.Contains(m.About)) return null;
+        if (m.Kind is "insult" or "caught_lie" or "betrayed_secret" && pair[0] != m.About) return null;
+        var other = world.Agents.Find(a => a.Id == m.About);
+        return other != null && SocialStories.ApologyId(world, other, holder) == $"apology_for:{m.Kind}" ? other : null;
+    }
+
     // The sim keeps changing the weight of memories. Only an actual change in the story,
     // its sources or the journal needs new lines for the book.
     static HudMemory[] MemoriesOf(World world, Agent player)
@@ -280,12 +302,23 @@ public static class HudCapture
         var cache = stories.GetOrCreateValue(player);
         var key = new HashCode();
         key.Add(world.Life?.Journal?.Revision);
+        var history = world.Life?.RecentReactions;
+        if (history != null)
+            foreach (var r in history)
+                if (r.ActorId == player.Id || r.TargetId == player.Id)
+                {
+                    key.Add(r.ResultId);
+                    key.Add(r.Note);
+                    key.Add(r.Causes.Count);
+                }
         bool hearsay = false;
         foreach (var m in player.Memory)
         {
             if (!m.Notable) continue;
             key.Add(m.Id); key.Add(m.Kind); key.Add(m.About); key.Add(m.Text); key.Add(m.Day); key.Add(m.Minute);
             key.Add(m.From); key.Add(m.Heard); key.Add(m.Place);
+            key.Add(FadeDay(world, m));
+            key.Add(CanMend(world, player, m)?.Name);
             hearsay |= m.Heard != null;
         }
         if (hearsay)
@@ -301,7 +334,13 @@ public static class HudCapture
             m.Id == null ? null : ReactionHistory.Explain(world, new ReactionRecord
             {
                 ActorId = player.Id, TargetId = m.About ?? "", Causes = [m.Id],
-            }).Causes.FirstOrDefault())).ToArray();
+            }).Causes.FirstOrDefault())
+        {
+            MoodFades = FadeDay(world, m) is >= 0 and var day ? Calendar.WeekdayName(day) : null,
+            Mend = CanMend(world, player, m) is { } other ? $"{Life.First(other)} can apologize to {Life.First(player)}" : null,
+            Reason = m.Id != null && history?.FindLast(r => r.ResultId == m.Id && (r.ActorId == player.Id || r.TargetId == player.Id))
+                is { } result ? ReactionHistory.Explain(world, result) : null
+        }).ToArray();
         cache.Stamp = stamp;
         return cache.Entries;
     }

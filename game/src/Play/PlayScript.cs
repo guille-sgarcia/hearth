@@ -252,9 +252,31 @@ public partial class PlayScript : Node
     async Task<string?> Slowest(string step)
     {
         ulong began = 0;
-        var took = new List<double>();
-        void Begin() => began = Godot.Time.GetTicksUsec();
-        void Drawn() { if (began > 0) took.Add((Godot.Time.GetTicksUsec() - began) / 1000.0); began = 0; }
+        var took = new List<double>(128);
+        long local = 0, peakAllocation = 0;
+        double peak = 0, peakPause = 0;
+        System.TimeSpan pause = default;
+        void Begin()
+        {
+            pause = GC.GetTotalPauseDuration();
+            local = GC.GetAllocatedBytesForCurrentThread();
+            began = Godot.Time.GetTicksUsec();
+        }
+        void Drawn()
+        {
+            if (began > 0)
+            {
+                double ms = (Godot.Time.GetTicksUsec() - began) / 1000.0;
+                if (_hud.Cost != null && ms > peak)
+                {
+                    peak = ms;
+                    peakPause = (GC.GetTotalPauseDuration() - pause).TotalMilliseconds;
+                    peakAllocation = GC.GetAllocatedBytesForCurrentThread() - local;
+                }
+                took.Add(ms);
+            }
+            began = 0;
+        }
         GetTree().ProcessFrame += Begin;
         RenderingServer.FramePreDraw += Drawn;
         await Frames(40);
@@ -270,6 +292,7 @@ public partial class PlayScript : Node
         await Frames(40);
         GetTree().ProcessFrame -= Begin;
         RenderingServer.FramePreDraw -= Drawn;
+        GD.Print($"Peak frame: {peakPause:F2} ms GC pause, {peakAllocation} bytes allocated on main thread");
         GD.Print($"Cost: first {step}: the slowest frame {took.Max():0.0} ms ({took.IndexOf(took.Max())} in, then {string.Join(", ", took.OrderByDescending((t) => t).Skip(1).Take(3).Select((t) => $"{t:0.0}"))}) where {usual:0.0} is usual; the HUD's own script {_hud.Cost?.Longest ?? 0:0.0} ms of one");
         _hud.Cost = null;
         return wrong;
@@ -357,6 +380,17 @@ public partial class PlayScript : Node
         await Move(at!.Value);
         // Aimed again: people walk and the camera follows.
         for (var tries = 0; tries < 6 && where().At is { } now && now.DistanceTo(_mouse) > 3; tries++) await Move(now);
+        // A hover lasts through the label's dwell. Six frames can be just a few
+        // milliseconds headless, while the camera is still settling on the person.
+        if (!press && kind == "person")
+        {
+            var until = Godot.Time.GetTicksMsec() + 500;
+            while (Godot.Time.GetTicksMsec() < until)
+            {
+                await Frames(2);
+                if (where().At is { } next && next.DistanceTo(_mouse) > 3) await Move(next);
+            }
+        }
         var over = GetViewport().GuiGetHoveredControl();
         // (A panel painted this very frame has not been hovered yet: look again, as a hand would.)
         for (var tries = 0; tries < 3 && kind == "hud" && over == null && where().At is { } again; tries++)
@@ -649,6 +683,21 @@ public partial class PlayScript : Node
                     foreach (var infant in Family.StateOf(world).Infants)
                         (infant.Asleep, infant.Fed, infant.Comfort, infant.Clean, infant.Rest) = (false, infant.Id == w[1] ? 22 : 90, 85, 90, 90);
                     return null;
+                // Start a real cot use before another adult can take the job.
+                case "feeding" when Who(w[1]) is { } carer && Care.CotOf(world, carer.HouseholdId) is { } cot:
+                {
+                    if (ObjectActions.UsedBy(world, cot.Id, carer.Id) is { } other) Actions.CancelAction(world, other);
+                    Actions.CancelAction(world, carer);
+                    (carer.X, carer.Z, carer.Story) = (cot.UseX, cot.UseZ, cot.Story ?? 0);
+                    var order = Actions.QueueUse(world, carer, cot.Id, "baby-feed");
+                    if (!order.Ok) return order.Reason;
+                    for (int i = 0; i < 60; i++)
+                    {
+                        Actions.ProgressAction(world, carer, 0.1, 0.1);
+                        if (carer.Action is { Label: Care.FEED, Stage: "hold" }) return null;
+                    }
+                    return "The feed did not start";
+                }
                 // given rung 1 (they rise that far where they work); given skill painting 3; given broken ash-sink; given asked late; given good painting 0.7
                 case "rung":
                     while (Life.JobStep(world, me.Id) < Num(w[1])) if (!Life.Promote(world, me)) return "no higher post";

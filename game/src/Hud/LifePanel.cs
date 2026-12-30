@@ -309,7 +309,8 @@ public sealed class LifePanel : InfoPanel
         if (!dirty && prior != null && info != null && page switch
         {
             "Memories" => ReferenceEquals(prior.Memories, info.Memories),
-            "Wants" => prior.Met == info.Met && prior.Wants.SequenceEqual(info.Wants),
+            "Wants" => prior.Wants.SequenceEqual(info.Wants),
+            "Why" => ReferenceEquals(prior.Memories, info.Memories) && prior.AllCauses.SequenceEqual(info.AllCauses),
             "Fears" => prior.Fears.SequenceEqual(info.Fears),
             "Life story" => prior.Age == info.Age && ReferenceEquals(prior.Memories, info.Memories)
                 && prior.NamedTraits.SequenceEqual(info.NamedTraits) && prior.Standing.SequenceEqual(info.Standing),
@@ -329,7 +330,7 @@ public sealed class LifePanel : InfoPanel
         switch (page)
         {
             case "Wants" when info != null:
-                Say(hint, info.Wants.Count == 0 ? "No wants right now." : $"{info.Met} wants met · Pin one to keep it and earn twice as much.");
+                Say(hint, info.Wants.Count == 0 ? "No wants right now." : "Pin one to keep it and earn twice as much.");
                 foreach (var want in info.Wants)
                 {
                     if (wants.Count == count) AddWant(count);
@@ -359,9 +360,21 @@ public sealed class LifePanel : InfoPanel
                     Line(item.Text, item.When, item.Kind == "child" ? "baby" : "book", item.About, "Why");
                 break;
             case "Why":
-                var first = memory?.Evidence ?? why?.Evidence;
-                var effect = why ?? info?.AllCauses.FirstOrDefault(c => first != null && c.Evidence?.Id == first.Id);
-                if (effect != null) Say(hint, $"Mood {effect.Value:+0;−0;0}");
+                var id = memory?.Evidence?.Id ?? why?.Id;
+                var current = info?.Memories.FirstOrDefault(m => id != null && m.Evidence?.Id == id);
+                var first = current?.Evidence ?? memory?.Evidence ?? why?.Evidence;
+                var effect = info?.AllCauses.FirstOrDefault(c => c.Source == "memory" && c.Id == id);
+                if (effect != null)
+                    Line($"{effect.Value:+0.#;−0.#;0} mood", current?.MoodFades is { } dayName
+                        ? $"Fading · likely to wear off {dayName}" : "", "smiley");
+                if (current?.Mend is { } repair) Line(repair, "", "chats", current.About);
+                if (current?.Reason is { } reaction)
+                {
+                    if (reaction.Note.Length > 0) Line(reaction.Note, "", "chats", reaction.ActorId);
+                    foreach (var cause in reaction.Causes)
+                        if (cause.Text != null && cause.Id != id)
+                            Line(cause.Text, state.PersonNames.GetValueOrDefault(cause.HolderId) ?? "", "book", cause.HolderId);
+                }
                 if (first == null) Line(memory?.Text ?? why?.Memory ?? "", memory?.When ?? "", "book", memory?.About ?? why?.About);
                 for (var link = first; link != null; link = link.From)
                 {

@@ -20,6 +20,10 @@ public static class HudSimCommands
         Agent? Player() => world.Agents.FirstOrDefault((a) => a.Role == "player");
         switch (command)
         {
+            case JusticeRequest request when Find(request.AgentId) is { } reader &&
+                (reader.Role == "player" || request is { Route: null, Action: null }):
+                if (JusticeData.Apply(world, reader, request.Route, request.Action) is { } message) notice?.Invoke(message);
+                break;
             case HudCommand.Pace pace:
                 var scale = double.IsFinite(pace.Scale) && pace.Scale > 0 ? pace.Scale : 0;
                 if (scale != world.Clock.TimeScale) Guide.Do(world, "pace");

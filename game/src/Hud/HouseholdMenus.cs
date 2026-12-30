@@ -216,16 +216,18 @@ public sealed class HouseholdMenus : InfoPanel
     }
 
     static string NameOf(HudBond bond) => bond.FullName.Length > 0 ? bond.FullName : bond.FirstName;
+    internal static string Doing(string action) => action switch
+    {
+        Care.FEED => "Feeding the baby",
+        Care.COMFORT => "Holding and comforting the baby",
+        Care.CHANGE => "Changing and washing the baby",
+        Care.BED => "Putting the baby to bed",
+        _ => KitRules.Now(action)
+    };
+
     static string Activity(HudBond bond)
     {
-        var doing = bond.Activity switch
-        {
-            Care.FEED => "Feeding the baby",
-            Care.COMFORT => "Holding and comforting the baby",
-            Care.CHANGE => "Changing and washing the baby",
-            Care.BED => "Putting the baby to bed",
-            _ => KitRules.Now(bond.Activity)
-        };
+        var doing = Doing(bond.Activity);
         var where = bond.Place;
         if (where.Length == 0 || where == bond.Activity) return doing;
         if (doing.Length == 0 || doing == "Free") return $"At {where}";

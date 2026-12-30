@@ -108,6 +108,7 @@ public partial class GameHud : CanvasLayer
     internal AsideColumn aside = null!;
     internal JournalPanel pages = null!;
     internal FamilyPanel family = null!;
+    internal JusticePanel justice = null!;
     internal WorkPanel work = null!;
 
     /// <summary>Pace to go back to when Space lets the day run again (main.ts paceMemory).</summary>
@@ -201,6 +202,8 @@ public partial class GameHud : CanvasLayer
         family = new FamilyPanel(this);
         over.AddChild(family.Ask);
         frame.AddChild(family.Root);
+        justice = new JusticePanel(this);
+        frame.AddChild(justice.Root);
 
         // The Thread's own sheets (native 1080p Kit units, directly on frame).
         purse = new PursePanel(this);
@@ -225,6 +228,7 @@ public partial class GameHud : CanvasLayer
         popups.Track(duty.Root);
         popups.Register(life.Root, life.Toggle);
         popups.Register(family.Root, (open) => family.Toggle(open));
+        popups.Register(justice.Root, justice.Toggle);
         popups.Register(work.Root, (open) => work.Toggle(open));
         popups.Register(pages.Root, (open) => pages.Toggle(open));
         popups.Register(menus.People, (open) => menus.TogglePeople(open));
@@ -379,6 +383,7 @@ public partial class GameHud : CanvasLayer
         life.Fit();
         menus.Fit();
         goals.Fit();
+        justice.Fit();
         var wide = Mathf.Min(620, size.X - 2 * (Edge + 440));
         toasts.Size = new Vector2(wide, 0);
         toasts.Position = new Vector2((size.X - wide) / 2, 24);
@@ -435,7 +440,14 @@ public partial class GameHud : CanvasLayer
         aside.Visible = aside.Position.X > Edge && !open.Any((r) => r.Intersects(aside.GetGlobalRect()));
         guidePlace.Visible = !open.Any((r) => r.Intersects(guide.GetGlobalRect()));
         bar.Lit();
+        LitSubpages();
         who.Feeling = life.Root.Visible;
+    }
+
+    void LitSubpages()
+    {
+        if (family.Open) bar.People.On = true;
+        if (justice.Open) bar.Journal.On = true;
     }
 
     /// <summary>The queue goes away under whatever is open, the action card too.</summary>
@@ -576,7 +588,7 @@ public partial class GameHud : CanvasLayer
 
     void Step(double delta)
     {
-        var warming = prepared < prepare.Length;
+        var warming = prepared < prepare.Length || warmHome || warmBook;
         var started = warming ? Godot.Time.GetTicksUsec() : 0;
         while (notices.TryDequeue(out var line)) if (line != session?.State?.Question?.Line) Toast(line);
         if (toasts.GetChildCount() > 0)
@@ -591,6 +603,16 @@ public partial class GameHud : CanvasLayer
             Painted++;
             state = next;
             Paint(next);
+            if (next.Family is { } home && !ReferenceEquals(warmedKin, home.Kin))
+            {
+                warmedKin = home.Kin;
+                warmHome = !family.Open && prepared == prepare.Length;
+            }
+            if (!ReferenceEquals(warmedBook, next.Journal))
+            {
+                warmedBook = next.Journal;
+                warmBook = !pages.Open && prepared == prepare.Length;
+            }
         }
         // Something grew, a pop-up opened or went, or the evening's card came: the rest makes room.
         var shape = Shape();
@@ -618,12 +640,19 @@ public partial class GameHud : CanvasLayer
         duty.Follow();
         // Warm at most one sheet on a quiet frame, even when the simulation is paused.
         if (warming && next != null && !AnyPopup && Godot.Time.GetTicksUsec() - started < 750)
-            prepare[prepared++].Prepare(next);
+        {
+            if (prepared < prepare.Length) prepare[prepared++].Prepare(next);
+            else if (warmHome) { warmHome = false; family.Prepare(next); }
+            else if (warmBook) { warmBook = false; pages.Prepare(next); }
+        }
     }
 
     double looked;
     InfoPanel[] prepare = [];
     int prepared;
+    bool warmHome, warmBook;
+    IReadOnlyDictionary<string, HudKin>? warmedKin;
+    HudJournal? warmedBook;
 
     void Paint(HudState s)
     {
@@ -633,6 +662,7 @@ public partial class GameHud : CanvasLayer
         guide.Paint(s);
         clock.Paint(s, Muted);
         bar.Paint(s);
+        LitSubpages();
         top.Paint(s);
         queue.Paint(s);
         Week.Paint(s);
@@ -651,6 +681,7 @@ public partial class GameHud : CanvasLayer
         aside.Paint(s);
         family.CheckQuestion(s.Family?.Ask);
         family.Paint(s);
+        justice.Paint(s);
         work.Paint(s);
         person.Paint();
     }
@@ -659,6 +690,13 @@ public partial class GameHud : CanvasLayer
 
     public override void _Input(InputEvent e)
     {
+#if DEBUG
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F8 } && justice.Preview())
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+#endif
         // Tab at rest is the player's own key ("play the next person"): what a click left the focus on does not swallow it.
         if (e is InputEventKey { Pressed: true, Keycode: Key.Tab } && !Nav.On && !popups.AnyOpen() && GetViewport().GuiGetFocusOwner() is { } left and not (LineEdit or TextEdit)) left.ReleaseFocus();
         Nav.See(e);
@@ -687,6 +725,7 @@ public partial class GameHud : CanvasLayer
             else if (last == life.Root) { if (!life.Back()) life.Toggle(false); }
             else if (last == menus.People) { if (!menus.Back()) menus.TogglePeople(false); }
             else if (last == family.Root) { if (!family.Back()) family.Toggle(false); }
+            else if (last == justice.Root) { if (!justice.Back()) justice.Toggle(false); }
             else if (last == needs.Root) { if (!needs.Back()) needs.Toggle(false); }
             else if (last == goals.Root) { if (!goals.Back()) goals.Toggle(false); }
             else if (last != null) popups.Close(last);
@@ -702,6 +741,7 @@ public partial class GameHud : CanvasLayer
             wardrobe.ClickedAt(at);
             pages.ClickedAt(at);
             family.ClickedAt(at);
+            justice.ClickedAt(at);
             work.ClickedAt(at);
             // (A press anywhere else puts away what hangs over the menu; the button itself does its own closing.)
             foreach (var (part, button) in new (Control, Control)[] { (top.MoreList, top.More), (queue.Waits, queue) })

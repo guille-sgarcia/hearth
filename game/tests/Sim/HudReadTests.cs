@@ -27,6 +27,48 @@ public class HudReadTests
     }
 
     [Fact]
+    public void AFeedInProgressReplacesTheCotButtonWithTheCarersName()
+    {
+        var w = Worlds.CreateLane(7);
+        Furnish.Ensure(w);
+        Life.Ensure(w);
+        SimLoop.Simulate(w, 1);
+        var mira = w.Agents.Single(a => a.Id == "mira");
+        var jonah = w.Agents.Single(a => a.Id == "jonah");
+        var child = Expect.Give(w, mira.Id, null, 0.4, "Otto", "masculine");
+        var otto = w.Life!.Family!.Infants.Single(i => i.Id == child);
+        (otto.Asleep, otto.Fed, otto.Comfort, otto.Clean) = (false, 22, 85, 90);
+        HudLittle Read() => Assert.Single(FamilyCapture.Of(w, mira)!.Little);
+        Assert.Equal("baby-feed", Read().Need);
+        var cot = Care.CotOf(w, mira.HouseholdId)!;
+        Actions.CancelAction(w, jonah);
+        (jonah.X, jonah.Z, jonah.Story) = (cot.UseX, cot.UseZ, cot.Story ?? 0);
+        Assert.True(Actions.QueueUse(w, jonah, cot.Id, "baby-feed").Ok);
+        for (int i = 0; i < 60 && jonah.Action?.Stage != "hold"; i++)
+            Actions.ProgressAction(w, jonah, 0.1, 0.1);
+        var row = Read();
+        Assert.Empty(row.Need);
+        Assert.Contains("Jonah is feeding Otto", row.How);
+    }
+
+    [Fact]
+    public void WhyOnlySuggestsAnAvailableSpecificRepair()
+    {
+        var w = ReactionTests.Calm();
+        var a = w.Agents[0];
+        var b = w.Agents[1];
+        var hurt = Life.Remember(w, a, "broken_promise", "Did not come", b.Id, -0.6, 55);
+        hurt.Participants = [a.Id, b.Id];
+        HudMemory Read() => Assert.Single(HudCapture.LifeOf(w, a)!.Memories);
+        Assert.NotNull(Read().MoodFades);
+        Assert.Equal($"{Life.First(b)} can apologize to {Life.First(a)}", Read().Mend);
+        hurt.Heard = b.Id;
+        Assert.Null(Read().Mend);
+        hurt.Fade = 0;
+        Assert.Null(Read().MoodFades);
+    }
+
+    [Fact]
     public void MemoriesFollowTheHolderAndRetainEvidenceBetweenCaptures()
     {
         var w = ReactionTests.Calm();

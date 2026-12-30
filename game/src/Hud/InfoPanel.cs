@@ -27,12 +27,17 @@ public abstract class InfoPanel
     protected abstract Control ButtonOnTray { get; }
     protected virtual Control? First => Root.Body;
     protected virtual void Reset() { }
+    protected virtual void Closed() { }
     protected abstract void Fill(HudState state);
 
     // Populate the retained controls once while hidden. Never run Reset here: it can post commands.
     internal void Prepare(HudState state)
     {
-        if (!Open) Fill(state);
+        if (Open || Root.Visible) return;
+        Fill(state);
+        // Give wrapping labels their real width now, before the first visible layout.
+        Root.Body.Size = new Vector2(Root.Inner, Root.Body.Size.Y);
+        Root.Fit(hud.PanelCorner, Limit(hud.PanelRoom));
     }
 
     public void Paint(HudState state)
@@ -61,6 +66,7 @@ public abstract class InfoPanel
         }
         else
         {
+            Closed();
             Kit.Show(Root, false);
             var canReturn = GodotObject.IsInstanceValid(opener) && opener!.GetFocusModeWithOverride() == Control.FocusModeEnum.All;
             Nav.Into(canReturn ? opener : null, ButtonOnTray);

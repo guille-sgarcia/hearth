@@ -40,7 +40,12 @@ public sealed record HudCause(string Label, double Value, string Source)
     public MemoryLink? Evidence { get; init; }
 }
 
-public sealed record HudMemory(string Kind, string Text, string When, string? About, MemoryLink? Evidence);
+public sealed record HudMemory(string Kind, string Text, string When, string? About, MemoryLink? Evidence)
+{
+    public string? MoodFades { get; init; }
+    public string? Mend { get; init; }
+    public ReactionThread? Reason { get; init; }
+}
 
 /// <summary>A want of the played person; a pinned one is kept and counts double when met.</summary>
 public sealed record HudWant(string Id, string Label, bool Pinned);
@@ -208,6 +213,7 @@ public sealed record HudState
     public List<HudBond> Bonds { get; init; } = new();
     /// <summary>The played person's inner life; null when the world runs without lives.</summary>
     public HudLife? Life { get; init; }
+    public JusticeView? Justice { get; init; }
     public QuestionView? Question { get; init; }
     /// <summary>The household's long-term goals, the played person first; empty without lives.</summary>
     public List<HudAim> Aims { get; init; } = new();

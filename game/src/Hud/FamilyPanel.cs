@@ -31,6 +31,7 @@ public sealed class FamilyPanel : InfoPanel
     readonly HBoxContainer rename = Kit.Row(8);
     readonly Stack<string> trail = new();
     HudFamily? last;
+    IReadOnlyList<HudMember> members = Array.Empty<HudMember>();
     HudKin? drawn;
     string? person, requested, naming;
     string player = "";
@@ -156,19 +157,25 @@ public sealed class FamilyPanel : InfoPanel
         if (person == null || !family.Kin.ContainsKey(person)) person = s.AgentId;
         var kin = family.Kin.GetValueOrDefault(person);
         home.Set(family.Home, family.Beds);
-        if (last == null || player != s.AgentId || !last.Little.SequenceEqual(family.Little)
+        if (last == null || player != s.AgentId || !members.SequenceEqual(s.Members) || !last.Little.SequenceEqual(family.Little)
             || !last.Pupils.SequenceEqual(family.Pupils) || !last.Coming.SequenceEqual(family.Coming))
             Care(s, family);
+        members = s.Members;
         if (last?.Span != family.Span)
             foreach (var (span, pill) in spans) pill.On = span == family.Span;
-        if (!ReferenceEquals(kin, drawn) || player != s.AgentId) Tree(s, kin);
-        (last, player, drawn) = (family, s.AgentId, kin);
+        last = family;
+        player = s.AgentId;
         if (naming != null && !family.Little.Any(child => child.Id == naming)) naming = null;
         Root.Deep = settings.Visible || naming != null || trail.Count > 0;
         rename.Visible = naming != null && !settings.Visible;
-        tabs.Visible = !settings.Visible && naming == null && family.Little.Count + family.Pupils.Count + family.Coming.Count > 0;
+        tabs.Visible = !settings.Visible && naming == null;
         care.Visible = tabs.Visible && tabs.Chosen == "At home";
         tree.Visible = !settings.Visible && naming == null && !care.Visible;
+        if (tree.Visible && !ReferenceEquals(kin, drawn))
+        {
+            Tree(s, kin);
+            drawn = kin;
+        }
         home.Row.Visible = !tree.Visible || !tabs.Visible;
         alone.Visible = tree.Visible && shown.Count == 1;
         look.Visible = person != s.AgentId && shown.GetValueOrDefault(person)?.Cell is { Gone: false, Little: false, Note: not "moved away" };
@@ -190,6 +197,18 @@ public sealed class FamilyPanel : InfoPanel
         }
         for (; n < coming.Count; n++) coming[n].Visible = false;
         int at = 0;
+        void Resident(HudMember member)
+        {
+            var row = Next();
+            row.Child = null;
+            row.Pupil = family.Pupils.Find(p => p.Id == member.Id);
+            var name = s.People.GetValueOrDefault(member.Id)?.First ?? member.Name;
+            var you = member.Id == s.AgentId;
+            row.Set(you ? $"{name} · You" : name, row.Pupil?.Line ?? (you ? "" : HouseholdMenus.Doing(member.Doing)),
+                row.Pupil?.CanSend == true ? "Send to school" : "");
+            row.Face.Set(s, member.Id);
+        }
+        foreach (var member in s.Members) if (member.Id == s.AgentId) Resident(member);
         // A crying child's action must be above the fold, even at the largest type.
         foreach (var child in family.Little.OrderByDescending(c => c.Need.Length > 0).ThenByDescending(c => c.Crying))
         {
@@ -198,14 +217,7 @@ public sealed class FamilyPanel : InfoPanel
             row.Pupil = null;
             row.Set($"{child.Name}, {child.Age}", child.How, child.Need.Length == 0 ? "" : child.NeedLabel);
         }
-        foreach (var pupil in family.Pupils)
-        {
-            var row = Next();
-            row.Child = null;
-            row.Pupil = pupil;
-            row.Set(pupil.Name, pupil.Line, pupil.CanSend ? "Send to school" : "");
-            row.Face.Set(s, pupil.Id);
-        }
+        foreach (var member in s.Members) if (member.Id != s.AgentId) Resident(member);
         for (; at < duties.Count; at++) duties[at].Box.Visible = false;
 
         Duty Next()
@@ -225,7 +237,7 @@ public sealed class FamilyPanel : InfoPanel
         public readonly VBoxContainer Box = Kit.Column(4);
         public HudLittle? Child;
         public HudPupil? Pupil;
-        public readonly Picture Face = new(52);
+        public readonly Picture Face = new(44);
         readonly TextureRect icon = Kit.Icon("baby", 28, Kit.IconInk);
         readonly Heading words;
         readonly Pill help, name;
@@ -263,7 +275,7 @@ public sealed class FamilyPanel : InfoPanel
 
         public void Set(string title, string detail, string action)
         {
-            Face.Head.Visible = Pupil != null;
+            Face.Head.Visible = Child == null;
             icon.Visible = Child != null;
             icon.Texture = HudIcons.Get(Child?.Crying == true ? "warning" : "baby");
             words.Set(title, detail);
