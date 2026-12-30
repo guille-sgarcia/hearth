@@ -36,12 +36,20 @@ public partial class HouseholdView
             var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
             for (int i = 0; i < vertices.Length; i++)
                 if (Mathf.Abs(vertices[i].Y-top) < .001f) vertices[i].Y = end;
-            arrays[(int)Mesh.ArrayType.Vertex] = vertices;
             // Bridge the open board ends with a continuous cap in the same
             // surface. Keep the plaster material and the existing cutaway owner.
             using var skin = new SurfaceTool();
-            skin.CreateFromArrays(arrays, Mesh.PrimitiveType.Triangles);
-            skin.Deindex();
+            skin.Begin(Mesh.PrimitiveType.Triangles);
+            var normals = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+            var uv = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+            var indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+            for (int j = 0; j < (indices.Length == 0 ? vertices.Length : indices.Length); j++)
+            {
+                int i = indices.Length == 0 ? j : indices[j];
+                skin.SetNormal(normals[i]);
+                skin.SetUV(uv.Length == vertices.Length ? uv[i] : new Vector2(vertices[i].X+vertices[i].Z,vertices[i].Y));
+                skin.AddVertex(vertices[i]);
+            }
             var box = outside.Merge(liner.GetAabb());
             var low = box.Position;
             var high = box.End;
@@ -65,6 +73,7 @@ public partial class HouseholdView
                         new(11.05f,y,high.Z),new(high.X,y,high.Z),Vector3.Up);
                 }
             }
+            skin.GenerateTangents();
             skin.Index();
             skin.SetMaterial(liner.Mesh.SurfaceGetMaterial(0));
             liner.Mesh = skin.Commit();
