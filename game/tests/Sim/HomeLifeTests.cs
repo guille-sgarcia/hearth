@@ -198,6 +198,34 @@ public class HomeLifeTests : IDisposable
         Assert.Equal("shift", p.Action?.Type);
     }
 
+    [Fact]
+    public void TheWalkToFoodCountsAndAHouseGuestMayUseTheNearestSink()
+    {
+        var w = Cottage("moss");
+        var tess = w.Agents.Single(a => a.Role == "player");
+        tess.Life!.OffDay = w.Clock.Day;
+        tess.Needs.Social = 0;
+        tess.Needs.Energy = 70;
+        tess.Motives = new Motives { Fun = 0, Hygiene = 60, Comfort = 5 };
+        var cafe = w.Objects.Single(o => o.Id == "green-counter");
+        (tess.X, tess.Z) = (cafe.UseX, cafe.UseZ);
+        tess.Needs.Hunger = 12;
+        Assert.Equal("cafe-snack", Decisions.ChooseIntent(w, tess).OfferId);
+
+        w.Clock.Minute = 1280;
+        (tess.X, tess.Z) = (130, 6);
+        tess.Needs.Hunger = 27;
+        Assert.Equal("eat", Decisions.ChooseIntent(w, tess).Type);
+
+        var sink = w.Objects.Single(o => o.Id == "birch-sink");
+        (tess.X, tess.Z) = (sink.UseX, sink.UseZ);
+        tess.Needs.Hunger = 60;
+        tess.Motives.Hygiene = 9;
+        Assert.NotEqual(sink.Id, Decisions.ChooseIntent(w, tess).ObjectId);
+        w.Visits.Add(new Visit { GuestId = tess.Id, HostHouseholdId = "birch", Since = Life.Now(w) });
+        Assert.Equal(sink.Id, Decisions.ChooseIntent(w, tess).ObjectId);
+    }
+
     [Theory]
     [InlineData("birch")]
     [InlineData("moss")]

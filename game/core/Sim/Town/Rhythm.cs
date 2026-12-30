@@ -21,9 +21,9 @@ public static class Rhythm
     /// <summary>Need given back each sim minute asleep at night (the decay is 0.16, 0.07, 0.09, 0.06, 0.08).</summary>
     const double SLEEP_HUNGER = 0.145, SLEEP_SOCIAL = 0.06, SLEEP_FUN = 0.08, SLEEP_HYGIENE = 0.04, SLEEP_PURPOSE = 0.07;
     /// <summary>Energy given back each sim minute awake (the decay is 0.1).</summary>
-    const double AWAKE_ENERGY = 0.042;
+    internal const double AWAKE_ENERGY = 0.042;
     /// <summary>Hunger given back each sim minute awake (the decay is 0.16): three meals and lunch a day.</summary>
-    const double AWAKE_HUNGER = 0.04;
+    internal const double AWAKE_HUNGER = 0.04;
     /// <summary>Company on the job each sim minute of a shift (social decays 0.07).</summary>
     const double SHIFT_SOCIAL = 0.075;
 
