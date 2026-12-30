@@ -57,7 +57,7 @@ public static class Decisions
     }
 
     /// <summary>Used (or, by its household, called at) within the last couple of hours.</summary>
-    static bool Lately(World world, Agent agent, string id) =>
+    internal static bool Lately(World world, Agent agent, string id) =>
         RecentOf(agent) is { } map && map.TryGetValue(id, out var at) && world.Clock.Day * 1440 + world.Clock.Minute - at < STALE_MINUTES;
 
     /// <summary>Forget who used what (the TypeScript's module state starts empty in each process).</summary>
@@ -649,10 +649,10 @@ public static class Decisions
         }
 
         var picked = PickIntent(world, options);
-        if (played && Rhythm.On(world))
+        if ((played || motives.Hunger < 26 || motives.Energy < 16) && Rhythm.On(world))
         {
             picked = BeforeAnOuting(world, agent, motives, options, picked);
-            picked = ErrandsFirst(world, agent, motives, options, picked);
+            if (played) picked = ErrandsFirst(world, agent, motives, options, picked);
         }
         if (why != null)
         {

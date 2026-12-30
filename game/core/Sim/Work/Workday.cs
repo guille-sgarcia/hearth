@@ -66,34 +66,40 @@ internal static class Workday
             }
             return;
         }
-        if (w.Clock.Minute is < 360 or >= 1320 || !OnFoot(a) || a.Action?.Next?.Aim == null) return;
-        var outbound = a.Action.Next.Aim.Place == "work";
-        var greeting = outbound ? "morning:" : "homeward:";
-        if (Works.Did(w, greeting + a.Id) || Weathers.IsSheltered(a.X, a.Z)) return;
+        if (w.Clock.Minute is < 360 or >= 1320 || !OnFoot(a)) return;
+        // Not only commuters: a neighbour going to the shops can stop too.
+        // One greeting each on the way out and one on the way back.
+        var greeting = w.Clock.Minute < 720 ? "morning:" : "homeward:";
+        if (Works.Did(w, greeting + a.Id) || SocialModel.GroupOf(w, a.Id) != null) return;
         foreach (var b in w.Agents)
         {
-            if (a == b || !OnFoot(b) || !Sight.Between(a, b, 3) || Weathers.IsSheltered(b.X, b.Z) ||
+            if (a == b || !OnFoot(b) || !Sight.Between(a, b, 4) ||
                 Works.Did(w, greeting + b.Id) || SocialStories.NeedsSpace(w, a, b) ||
-                SocialModel.GroupOf(w, a.Id) != null || SocialModel.GroupOf(w, b.Id) != null ||
+                SocialModel.GroupOf(w, b.Id) != null || SocialStories.ReservedHour(w, a) || SocialStories.ReservedHour(w, b) ||
                 SocialModel.Feelings(w, a.Id, b.Id).Resentment >= 30) continue;
+            if (a.HouseholdId != b.HouseholdId && Weathers.IsSheltered(a.X, a.Z) &&
+                !Households.IsGuest(w, a.Id, b.HouseholdId!) && !Households.IsGuest(w, b.Id, a.HouseholdId!)) continue;
             SocialModel.FormGroup(w, new() { a.Id, b.Id }, "stand", "chat", a.Id, b.Id, 5);
             Stop(a, b);
             Stop(b, a);
             break;
         }
 
-        static bool OnFoot(Agent p) => p.Action is { Type: "go", Next.Type: "idle" or "arrive" or "board" or "visit" } &&
+        static bool OnFoot(Agent p) => p.Action is { Type: "go", EventId: null, Next.Type: "idle" or "arrive" or "board" or "visit" or "use" } &&
+            p.Action.Next.Verb is not ("sleep" or "care") && p.Needs.Energy > 25 &&
             p.Role == "resident" && Autonomy.Full(p) && p.SocialCooldown <= 0 && p.Queue is not { Count: > 0 } &&
             Channels.LiveTalk(p) == null && p.Needs.Hunger > 22 && !Live.TalkedOut(p);
 
         void Stop(Agent who, Agent friend)
         {
+            var destination = who.Action?.Next?.Aim?.Place;
             Works.Note(w, greeting + who.Id);
             Channels.Place(Channels.EnsureChannels(who), new Action
                 { Type = "talk", Stage = "greeting", PartnerId = friend.Id, Remaining = 5 });
             Channels.Mirror(who);
             Autonomy.Note(w, who, new Intent { Type = "seek", PartnerId = friend.Id },
-                $"Met {Life.First(friend)} on the way {(outbound ? "to work" : "home")}");
+                $"Stopped to greet {Life.First(friend)}" + (destination == "work" ? " on the way to work" :
+                    destination == "home" ? " on the way home" : ""));
         }
     }
 }

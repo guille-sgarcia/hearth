@@ -190,6 +190,8 @@ public static class Rhythm
         }
         if (best == null) return;
         var score = 40 + (100 - agent.Needs.Hunger) * 0.6 + Math.Max(0, 55 - agent.Needs.Hunger) * 1.2 - Math.Min(30, bestDistance * 0.4);
+        if (agent.Role == "resident" && working && (breakfast || supper) && bestDistance < 12 &&
+            agent.Needs.Hunger < 68 && !Decisions.Lately(world, agent, best.Id)) score += 28;
         consider(score, Intent.Use("eat", best.Id));
     }
 }
