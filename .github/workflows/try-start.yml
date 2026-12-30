@@ -1,0 +1,39 @@
+# Temporary: does the start check catch the macOS artifact of run 52774122658, and does Apple's signature cure it?
+name: try-start
+on:
+  push:
+    branches: [swarm/ship]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-26, macos-15] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Hearth-macos, path: in, run-id: 52774122658, github-token: "${{ github.token }}" }
+      - run: sw_vers; uname -m; csrutil status; ls -la in; mkdir app; ditto -x -k in/Hearth.zip app; ls app
+      - name: As Godot signed it
+        run: |
+          codesign --verify --deep --strict app/Hearth.app && echo "verify passes"
+          if game/tools/starts.sh app/Hearth.app/Contents/MacOS/Hearth; then echo "::warning::Godot's signature runs here"; else echo "::notice::Godot's signature does not run here"; fi
+          log show --last 5m --predicate 'eventMessage CONTAINS "entitlements" OR eventMessage CONTAINS "Hearth: code signature"' 2>/dev/null | tail -8 || true
+      - name: As Apple's codesign signs it
+        run: |
+          game/tools/sign-macos.sh app/Hearth.app
+          ditto -c -k --keepParent app/Hearth.app Hearth.zip; mkdir fresh; ditto -x -k Hearth.zip fresh
+          OPEN=fresh/Hearth.app game/tools/starts.sh fresh/Hearth.app/Contents/MacOS/Hearth
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Hearth-windows, path: in, run-id: 52774122658, github-token: "${{ github.token }}" }
+      - shell: bash
+        run: ls -la in; game/tools/starts.sh in/Hearth.exe
