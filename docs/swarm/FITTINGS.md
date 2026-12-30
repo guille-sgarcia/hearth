@@ -47,9 +47,9 @@ The Ash fridge keeps the lane root and its interaction ID. LaneFurniture replace
 
 Model | Triangles | Materials
 ---|---:|---:
-Dryer | 4,916 | 4
+Dryer | 4,168 | 5
 Fridge | 3,464 | 3
-Range | 6,584 | 3
+Range | 6,584 | 4
 Counter | 4,204 | 4
 Kitchen sink | 6,220 | 4
 Bathroom sink | 3,344 | 3

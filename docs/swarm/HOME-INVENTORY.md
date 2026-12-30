@@ -102,7 +102,7 @@ props/bedroom/single-bed | 6360 | 3 | 2 | cedar, birch
 kit/bath-sink | 3344 | 3 | 1 | ash
 kit/counter | 4204 | 4 | 1 | ash
 kit/door | 260 | 3 | 1 | ash
-kit/dryer | 4916 | 4 | 1 | ash
+kit/dryer | 4168 | 5 | 1 | ash
 kit/fridge | 3464 | 3 | 1 | ash
 kit/grill | 108 | 1 | 1 | ash
 kit/phone | 60 | 2 | 1 | ash

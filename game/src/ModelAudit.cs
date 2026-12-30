@@ -131,7 +131,8 @@ public partial class ModelAudit : Node
             {
                 var p = at * positions[i];
                 bounds = bounds?.Expand(p) ?? new Aabb(p, Vector3.Zero);
-                var expected = RGB(colors.Length > 0 ? paint * colors[i] : paint);
+                var vertex = colors.Length > 0 ? colors[i] : Colors.White;
+                var expected = RGB(paint * (material.VertexColorIsSrgb ? vertex : vertex.LinearToSrgb()));
                 var cell = Cell(p);
                 float best = float.PositiveInfinity;
                 Vector3 actual = default;

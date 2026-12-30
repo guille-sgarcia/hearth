@@ -54,9 +54,11 @@ class Piece:
         self.groups = {name: {}}
         self.pivots = {name: (0,0,0)}
         self.materials = {}
+        self.base_colors = {}
         self.group = self.groups[name]
 
-    def material(self, name, roughness, metal=0, opacity=1, relief=None):
+    def material(self, name, roughness, metal=0, opacity=1, relief=None, base=None):
+        if base: self.base_colors[name] = tuple((v/255)**2.2 for v in bytes.fromhex(base))
         self.materials[name] = (roughness,metal,opacity,relief)
         return name
 
@@ -67,6 +69,8 @@ class Piece:
     def grid(self, mat, color, rows, reverse=False):
         vertices, indices = self.group.setdefault(mat, ([],[]))
         rgb = tuple((v/255)**2.2 for v in bytes.fromhex(color))
+        if mat in self.base_colors:
+            rgb = tuple(min(1,v/b) if b else 0 for v,b in zip(rgb,self.base_colors[mat]))
         # Put the mid-tone in the diffuse tile. Preserve the dark reveals in vertex paint.
         if self.materials[mat][-1] == 'oak':
             rgb = tuple(min(1.,(v/163)**2.2) for v in [bytes.fromhex(color)[0]]*3)
@@ -164,7 +168,7 @@ class Piece:
             return len(g['accessors'])-1
         textures = {}
         for name,(rough,metal,alpha,kind) in self.materials.items():
-            mat = dict(name=name,pbrMetallicRoughness=dict(baseColorFactor=[1,1,1,alpha],
+            mat = dict(name=name,pbrMetallicRoughness=dict(baseColorFactor=[*self.base_colors.get(name,(1,1,1)),alpha],
                        metallicFactor=metal,roughnessFactor=rough))
             if alpha<1:
                 mat.update(alphaMode='BLEND',doubleSided=True)
