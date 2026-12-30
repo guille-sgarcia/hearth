@@ -387,7 +387,15 @@ public partial class BuildMode : Node3D
         Household.SkipGroundFloors = _session.Model.AdoptedStructureId != null && HomePlots.Find(_session.Model.AdoptedStructureId) == null && !covered;
         Household.Sync(_session.Model);
         SyncPlotOutline();
-        RebuildCutCache();
+        if (Household.LastSyncOnlyRoofs && _cutNodes.Count > 0)
+        {
+            _cutNodes.RemoveAll((c) => c.Kind == "roof");
+            foreach (var roofNode in Household.RoofNodes)
+                if (GodotObject.IsInstanceValid(roofNode))
+                    _cutNodes.Add(new CutNode(roofNode, "roof", roofNode.GetMeta("hearth_story").AsDouble(), "", 0f, 0f));
+            _cutSettled = false;
+        }
+        else RebuildCutCache();
         _ghostRoot.Transform = Household.Transform;
         if (_lane != null && _session.Model.AdoptedStructureId is { } adopted)
         {

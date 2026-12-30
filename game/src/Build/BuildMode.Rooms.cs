@@ -21,20 +21,30 @@ public partial class BuildMode
     readonly List<(Control Chip, Vector3 At)> _tagSpots = new();
     Dictionary<string, RoomScore> _lastRooms = new();
     double _entryHome = double.NaN;
-    double _roomsCacheRev = -1;
+    string _roomsScoreKey = "";
     List<RoomScore>? _roomsCache;
+    int _paintedRoomLevel = -1;
+    string _paintedRoomKey = "";
     double _beforeScoreRev = -1;
     List<RoomScore>? _beforeScoreCache;
     Transform3D _lastTagCam;
     bool _lastTagHide;
 
-    /// <summary>The household's scored rooms now (every story), cached per build revision.</summary>
+    string RoomScoreKey(HouseholdModel m) =>
+        $"{m.Walls.Count}|{m.Openings.Count}|{m.Furniture.Count}|{m.FloorFinishes.Count}|"
+        + string.Join(";", m.Walls.Select((w) => $"{w.Id}:{w.A.X:0.##},{w.A.Z:0.##}-{w.B.X:0.##},{w.B.Z:0.##}:{w.Interior}:{w.Story ?? 0}")) + "|"
+        + string.Join(";", m.Openings.Select((o) => $"{o.Id}:{o.Kind}:{o.WallId}:{o.Along:0.##}")) + "|"
+        + string.Join(";", m.Furniture.Select((f) => $"{f.Id}:{f.Kind}:{f.Catalog}:{f.Finish}:{f.Position.X:0.##},{f.Position.Z:0.##}:{f.Story ?? 0}")) + "|"
+        + string.Join(";", m.FloorFinishes.OrderBy((kv) => kv.Key).Select((kv) => $"{kv.Key}={kv.Value}"));
+
+    /// <summary>The household's scored rooms now (every story), cached by non-roof layout & furnishing fingerprint.</summary>
     public List<RoomScore> RoomScoresNow
     {
         get
         {
-            if (_roomsCache != null && _roomsCacheRev == _world.BuildRevision) return _roomsCache;
-            _roomsCacheRev = _world.BuildRevision;
+            var key = RoomScoreKey(_session.Model);
+            if (_roomsCache != null && _roomsScoreKey == key) return _roomsCache;
+            _roomsScoreKey = key;
             return _roomsCache = HomeRooms.OfBuilding(_world);
         }
     }
@@ -46,6 +56,10 @@ public partial class BuildMode
     void PaintRooms(bool edited)
     {
         _roomTags ??= AddTags();
+        var paintKey = RoomScoreKey(_session.Model);
+        if (_roomsCache != null && _paintedRoomKey == paintKey && _paintedRoomLevel == _level) return;
+        _paintedRoomKey = paintKey;
+        _paintedRoomLevel = _level;
         var rooms = RoomScoresNow;
         if (double.IsNaN(_entryHome)) _entryHome = RoomScores.HouseScore(rooms);
         var now = rooms.ToDictionary((r) => r.RoomId + "@" + r.Story);

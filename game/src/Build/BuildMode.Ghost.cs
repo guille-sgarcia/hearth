@@ -332,12 +332,14 @@ public partial class BuildMode
             var door = card.Tool == "door";
             var design = Joinery.Card(card.Id);
             var node = Ghost(card.Id, () => HouseholdView.JoineryMesh(BuildKit.Shared, card.Tool, design.Style));
-            if (node == null) return;
-            var along = Math.Max(0.2, hit.Along - design.Width / 2);
-            var length = Math.Max(1e-6, Geom.Dist(wall.A, wall.B));
-            node.Position = new Vector3((float)(wall.A.X + (wall.B.X - wall.A.X) * along / length), (float)design.Sill + Lift(_level), (float)(wall.A.Z + (wall.B.Z - wall.A.Z) * along / length));
-            node.Rotation = new Vector3(0, HouseholdView.WallYaw(wall.A, wall.B), 0);
-            node.Scale = new Vector3((float)design.Width, (float)design.Height / (door ? BuildKit.DoorHeight : 1), (float)wall.Thickness / BuildKit.WallThickness * 1.15f);
+            if (node != null)
+            {
+                var along = Math.Max(0.2, hit.Along - design.Width / 2);
+                var length = Math.Max(1e-6, Geom.Dist(wall.A, wall.B));
+                node.Position = new Vector3((float)(wall.A.X + (wall.B.X - wall.A.X) * along / length), (float)design.Sill + Lift(_level), (float)(wall.A.Z + (wall.B.Z - wall.A.Z) * along / length));
+                node.Rotation = new Vector3(0, HouseholdView.WallYaw(wall.A, wall.B), 0);
+                node.Scale = new Vector3((float)design.Width, (float)design.Height / (door ? BuildKit.DoorHeight : 1), (float)wall.Thickness / BuildKit.WallThickness * 1.15f);
+            }
         }
         else if (Drawing(card))
         {
@@ -387,9 +389,9 @@ public partial class BuildMode
             _hud.Tip(Hint(card), true);
             return;
         }
-        // Two-point drags (room, wall, slab, roof, path, fence) recompute price immediately on every snapped cell
-        // so release never charges more than the price displayed.
-        if (_draft != null && Drawing(card)) Check(_mouse);
+        // Two-point drags and wall openings (door/window) recompute immediately on every snapped change
+        // so release never charges more than displayed and opening replacement previews respond instantly.
+        if ((_draft != null && Drawing(card)) || card.Tool is "door" or "window") Check(_mouse);
         else _checks.Push(_mouse);
     }
 

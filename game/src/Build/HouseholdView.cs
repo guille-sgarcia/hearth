@@ -154,9 +154,13 @@ void fragment() {
 
     // ---- Sync (incremental by stable ID so changing one roof or piece never rebuilds 80 unchanged nodes) ----
 
+    readonly record struct FurnitureSig(
+        string Kind, string? Catalog, string? Finish,
+        double X, double Z, double Rot, double W, double D, double Story, float GroundTop, string? Builtin);
+
     readonly Dictionary<string, (string Key, Node3D Node)> _wallNodes = new();
     readonly Dictionary<string, (string Key, Node3D Node)> _openingNodes = new();
-    readonly Dictionary<string, (string Key, Node3D Node)> _furnitureNodes = new();
+    readonly Dictionary<string, (FurnitureSig Key, Node3D Node)> _furnitureNodes = new();
     readonly Dictionary<string, (string Key, Node3D Node)> _stairNodes = new();
     readonly Dictionary<string, (string Key, Node3D Node)> _roofNodes = new();
     readonly List<Node> _floorNodes = new();
@@ -167,24 +171,27 @@ void fragment() {
     bool _loftDenOn;
     Node? _yardNode;
     string _yardKey = "";
+    /// <summary>True when the most recent <see cref="Sync"/> only added/updated/removed roof nodes.</summary>
+    public bool LastSyncOnlyRoofs { get; private set; }
 
-    static void SyncSection<T>(
+    static bool SyncSection<T, TKey>(
         Node parent,
         IEnumerable<T> items,
-        Dictionary<string, (string Key, Node3D Node)> cache,
+        Dictionary<string, (TKey Key, Node3D Node)> cache,
         Func<T, string> getId,
-        Func<T, string?> getKey,
+        Func<T, (bool Skip, TKey Key)> getKey,
         Func<T, Node3D?> build,
-        Action<string, Node3D>? onKept = null)
+        Action<string, Node3D>? onKept = null) where TKey : IEquatable<TKey>
     {
+        var changed = false;
         var seen = new HashSet<string>();
         foreach (var item in items)
         {
             var id = getId(item);
-            var key = getKey(item);
-            if (key == null) continue;
+            var (skip, key) = getKey(item);
+            if (skip) continue;
             seen.Add(id);
-            if (cache.TryGetValue(id, out var existing) && existing.Key == key && GodotObject.IsInstanceValid(existing.Node))
+            if (cache.TryGetValue(id, out var existing) && existing.Key.Equals(key) && GodotObject.IsInstanceValid(existing.Node))
             {
                 onKept?.Invoke(id, existing.Node);
                 continue;
@@ -200,6 +207,7 @@ void fragment() {
                 parent.AddChild(created);
                 cache[id] = (key, created);
                 onKept?.Invoke(id, created);
+                changed = true;
             }
         }
         foreach (var id in cache.Keys.Where((k) => !seen.Contains(k)).ToList())
@@ -211,8 +219,20 @@ void fragment() {
                 old.QueueFree();
             }
             cache.Remove(id);
+            changed = true;
         }
+        return changed;
     }
+
+    static bool SyncSection<T>(
+        Node parent,
+        IEnumerable<T> items,
+        Dictionary<string, (string Key, Node3D Node)> cache,
+        Func<T, string> getId,
+        Func<T, string?> getKey,
+        Func<T, Node3D?> build,
+        Action<string, Node3D>? onKept = null) =>
+        SyncSection<T, string>(parent, items, cache, getId, (item) => { var k = getKey(item); return (k == null, k ?? ""); }, build, onKept);
 
     static string PointsKey(IEnumerable<Vec2> pts) => string.Join(";", pts.Select((p) => $"{p.X:0.###},{p.Z:0.###}"));
 
@@ -254,7 +274,8 @@ void fragment() {
             (kv) => kv.Key,
             (kv) => string.Join("|", kv.Value.Select((r) => $"{r.Id}:{PointsKey(r.Polygon)}")));
 
-        SyncSection(this, model.Walls, _wallNodes,
+        var nonRoofChanged = false;
+        nonRoofChanged |= SyncSection(this, model.Walls, _wallNodes,
             (w) => w.Id,
             (w) =>
             {
@@ -269,7 +290,7 @@ void fragment() {
             });
 
         var byId = model.Walls.ToDictionary((wall) => wall.Id);
-        SyncSection(this, model.Openings, _openingNodes,
+        nonRoofChanged |= SyncSection(this, model.Openings, _openingNodes,
             (o) => o.Id,
             (o) =>
             {
@@ -280,13 +301,11 @@ void fragment() {
 
         Pieces.Clear();
         Rest.Clear();
-        SyncSection(this, model.Furniture, _furnitureNodes,
+        nonRoofChanged |= SyncSection<FurniturePiece, FurnitureSig>(this, model.Furniture, _furnitureNodes,
             (p) => p.Id,
-            (p) =>
-            {
-                if (Draws?.Invoke(p.Id) == false) return null;
-                return $"{p.Kind}|{p.Catalog}|{p.Finish}|{p.Position.X:0.###},{p.Position.Z:0.###}|{p.Rotation:0.###}|{p.Footprint.Width:0.###},{p.Footprint.Depth:0.###}|{p.Story ?? 0}|{groundTop:0.###}|{p.Builtin}";
-            },
+            (p) => Draws?.Invoke(p.Id) == false
+                ? (true, default)
+                : (false, new FurnitureSig(p.Kind, p.Catalog, p.Finish, p.Position.X, p.Position.Z, p.Rotation, p.Footprint.Width, p.Footprint.Depth, p.Story ?? 0, groundTop, p.Builtin)),
             (p) => PlaceFurniture(model, p, groundTop),
             (id, node) =>
             {
@@ -294,12 +313,12 @@ void fragment() {
                 Rest[id] = node.Position.Y;
             });
 
-        SyncSection(this, model.Stairs, _stairNodes,
+        nonRoofChanged |= SyncSection(this, model.Stairs, _stairNodes,
             (s) => s.Id,
             (s) => $"{s.Position.X:0.###},{s.Position.Z:0.###}|{s.Rotation:0.###}|{s.Width:0.###}|{s.Run:0.###}|{s.Rise:0.###}|{s.Steps}|{s.Form}|{s.Direction}|{s.Story ?? 0}|{groundTop:0.###}",
             (s) => PlaceStair(model, s));
 
-        SyncSection(this, model.Roofs, _roofNodes,
+        var roofsChanged = SyncSection(this, model.Roofs, _roofNodes,
             (r) => r.Id,
             (r) => Draws?.Invoke(r.Id) == false ? null
                 : $"{r.A.X:0.###},{r.A.Z:0.###}-{r.B.X:0.###},{r.B.Z:0.###}|{r.Depth:0.###}|{r.Rise:0.###}|{r.Eave:0.###}|{r.Form}|{r.Covering}|{r.Color}|{r.Story ?? 0}|{r.Chimney}|{r.Dormer}",
@@ -311,6 +330,7 @@ void fragment() {
         var nextFloorsKey = $"{SkipGroundFloors}|{groundTop:0.###}|{string.Join("|", roomsKeyByStory.OrderBy((kv) => kv.Key).Select((kv) => $"{kv.Key}={kv.Value}"))}|{finishKey}|{stairsFloorKey}|{spansKey}";
         if (nextFloorsKey != _floorsKey)
         {
+            nonRoofChanged = true;
             _floorsKey = nextFloorsKey;
             foreach (var old in _floorNodes)
             {
@@ -369,12 +389,16 @@ void fragment() {
         var nextYardKey = YardFingerprint(model);
         if (nextYardKey != _yardKey || _yardNode == null || !GodotObject.IsInstanceValid(_yardNode))
         {
+            nonRoofChanged = true;
             _yardKey = nextYardKey;
             if (_yardNode != null && GodotObject.IsInstanceValid(_yardNode)) { RemoveChild(_yardNode); _yardNode.QueueFree(); }
             _yardNode = PlaceYard(model);
             AddChild(_yardNode);
         }
+        LastSyncOnlyRoofs = roofsChanged && !nonRoofChanged;
     }
+
+    public IEnumerable<Node3D> RoofNodes => _roofNodes.Values.Select((v) => v.Node);
 
     static string YardFingerprint(HouseholdModel model)
     {

@@ -139,12 +139,13 @@ public partial class BuildPreview
             // ---- A2: Delete never removes an object on another floor or at an invisible cursor ----
             var derivedRooms = Rooms.DeriveRooms(_build.Session.Model, 0);
             lampCell = derivedRooms.Count > 0 ? Edit.Snap(Geom.Centroid(derivedRooms[0].Polygon)) : lampCell;
+            var lampCard = Cards.Find("lamp-plain") ?? Cards.Find("bed-plain")!;
             var placedLamp = Validate.TryAddFurniture(_build.Session.Model, new FurniturePiece
             {
-                Id = "gate-lamp-0", Kind = "lamp", Position = lampCell, Rotation = 0,
-                Footprint = new Footprint(0.4, 0.4), Story = 0, Paid = 4,
+                Id = "gate-lamp-0", Kind = lampCard.Kind!, Catalog = lampCard.Catalog, Position = lampCell, Rotation = 0,
+                Footprint = lampCard.Footprint ?? new Footprint(0.4, 0.4), Story = 0, Paid = lampCard.Price,
             });
-            Check("A2_setup_placed_lamp", placedLamp.Ok, placedLamp.Ok ? $"{lampCell.X:0.#},{lampCell.Z:0.#}" : string.Join(";", (placedLamp.Issues ?? new()).Select((i) => i.Message)));
+            Check("A2_setup_placed_lamp", placedLamp.Ok, placedLamp.Ok ? $"{lampCard.Id}@{lampCell.X:0.#},{lampCell.Z:0.#}" : string.Join(";", (placedLamp.Issues ?? new()).Select((i) => i.Message)));
             if (placedLamp.Ok) { _build.Session.Replace(placedLamp.Value); _build.Household.Sync(placedLamp.Value); }
             _build.SetLevel(0);
             await Frames(2);
@@ -224,9 +225,15 @@ public partial class BuildPreview
             // ---- B6: One planner — copy room, foundation, terrain, outside-lot, opening replacement ----
             _build.Choose("copy");
             await Frames(2);
-            MouseMove(_build.ScreenOf(lampCell));
+            var copyPt = _build.ScreenOf(lampCell);
+            MouseMove(copyPt + new Vector2(4, 0));
+            MouseMove(copyPt);
             await Frames(3);
-            Check("B6_copy_room_shows_quote", _build.Slip != null && _build.Slip.Cost > 0, $"cost={_build.Slip?.Cost ?? -1:0}");
+            var copyRoomHit = Edit.RoomAt(_build.Session.Model, lampCell, 0);
+            var copyRes = copyRoomHit != null ? Revise.TryCopyRoom(_build.Session.Model, copyRoomHit.Id) : null;
+            var allR = Rooms.DeriveRooms(_build.Session.Model, 0);
+            Check("B6_copy_room_shows_quote", _build.Slip != null && _build.Slip.Cost > 0,
+                $"cost={_build.Slip?.Cost ?? -1:0} tool={_build.Tool?.Id} room={copyRoomHit?.Id ?? "null"} rooms={allR.Count} walls={_build.Session.Model.Walls.Count} lamp={lampCell.X:0.#},{lampCell.Z:0.#} copyOk={copyRes?.Ok}");
 
             _build.Choose("foundation");
             await Frames(2);
@@ -250,10 +257,12 @@ public partial class BuildPreview
             await Frames(2);
             var winScreen = _build.ScreenOf(midWall, 1.3);
             MouseMove(winScreen);
-            await Frames(8);
+            await Frames(3);
+            var winRay = _build.RayAt(winScreen);
+            var winHit = winRay is { } wr ? Edit.HitWall(_build.Session.Model, wr, 0) : null;
             Check("B6_window_replacement_preview_fits_for_zero",
                 _build.Slip != null && _build.Slip.Fits && Math.Abs(_build.Slip.Cost) < 0.01,
-                $"fits={_build.Slip?.Fits}, cost={_build.Slip?.Cost ?? -1:0}, line={_build.Slip?.Line}");
+                $"fits={_build.Slip?.Fits}, cost={_build.Slip?.Cost ?? -1:0}, tool={_build.Tool?.Id}, addedWin={addedWin.Ok}, hit={winHit?.WallId}@{winHit?.Along:0.##}");
 
             _build.Choose("lamp");
             await Frames(2);
@@ -317,16 +326,19 @@ public partial class BuildPreview
             for (var i = 0; i < 80; i++)
             {
                 var x = cx - 2.6 + (i % 10) * 0.35;
-                var z = cz - 1.6 + (i / 10) * 0.35;
+                var z = cz - 3.6 + (i / 10) * 0.35;
                 big.Furniture.Add(new FurniturePiece
                 {
-                    Id = $"bench-lamp-{i}", Kind = "lamp", Position = new Vec2(x, z), Rotation = 0,
+                    Id = $"bench-lamp-{i}", Kind = lampCard.Kind!, Catalog = lampCard.Catalog, Position = new Vec2(x, z), Rotation = 0,
                     Footprint = new Footprint(0.3, 0.3), Story = 0, Paid = 0,
                 });
             }
             _build.Session.Replace(big);
             _build.Household.Sync(big);
             await Frames(3);
+            // Warm first toggle so shader/kit cache is primed, then time 14 alternating hip/gable commits.
+            _build.ToggleRoofForm();
+            await Frames(2);
             var roofMs = new List<double>();
             var flips = 0;
             for (var i = 0; i < 14; i++)
