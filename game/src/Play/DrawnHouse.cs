@@ -33,7 +33,7 @@ public sealed class DrawnHouse
     /// Drawn over a house the lane still draws: its upper story shows only to someone up there (from the ground or the
     /// yard the lane's own roof or open rooms are what is seen), and the lane's cutaway does the rest.
     /// </summary>
-    public bool OverLane { get; init; }
+    public bool OverLane { get; set; }
 
     public HouseholdView House => _house;
     public HouseholdModel? Model => _model;
@@ -204,6 +204,8 @@ public sealed class DrawnHouse
         var inside = local is { } l && InRoom(l, story);
         var beside = !inside && local is { } b && Near(model, b, 2.5);
         var mode = _state.Walls;
+        // Closed houses need no furniture draw calls. Keep the physics bodies and outdoor pieces.
+        var closed = !inside && !beside && (OverLane || model.Roofs.Count > 0);
         // The house the person is in or beside never pulls the camera in: its walls are cut instead.
         if ((inside || beside) && _solids.Count > 0)
         {
@@ -228,9 +230,11 @@ public sealed class DrawnHouse
             // Inside, the stories over the person are away (their floors, walls and pieces).
             // Over the lane's own drawing the upper story is there only for someone on it.
             var above = level > story && (OverLane || (inside && mode != WallMode.Up));
-            node.Visible = !above;
+            var visible = !above && !(closed && piece.Indoors);
+            if (node.Visible != visible) node.Visible = visible;
             // Out of physics too, or a click would land on the hidden floor overhead.
-            node.ProcessMode = above ? Node.ProcessModeEnum.Disabled : Node.ProcessModeEnum.Inherit;
+            var process = above ? Node.ProcessModeEnum.Disabled : Node.ProcessModeEnum.Inherit;
+            if (node.ProcessMode != process) node.ProcessMode = process;
             if (kind != "wall" || above) continue;
             var stub = false;
             if (mode == WallMode.Down) stub = (inside || beside) && level == story;
@@ -273,7 +277,7 @@ public sealed class DrawnHouse
         Mathf.Min(1f, (WallCutaway.StubRise + (story <= 0 ? (float)Stories.FinishedFloorY(0) : 0f)) / Mathf.Max(0.1f, height));
 
     /// <summary>A drawn piece of the house as <see cref="Cut"/> needs it each frame, read once from its metadata.</summary>
-    sealed record Piece(Node3D Node, string Kind, double Story, string? WallId, bool Partition, float Height, float Length)
+    sealed record Piece(Node3D Node, string Kind, double Story, string? WallId, bool Partition, bool Indoors, float Height, float Length)
     {
         /// <summary>Down to a stub, and wearing the stub's colour.</summary>
         public bool Stubbed { get; set; }
@@ -304,6 +308,7 @@ public sealed class DrawnHouse
     void Index(HouseholdModel model)
     {
         _pieces.Clear();
+        var furniture = model.Furniture.ToDictionary(f => f.Id);
         foreach (var child in _house.GetChildren())
         {
             if (child is not Node3D node || !node.HasMeta("hearth_build")) continue;
@@ -312,7 +317,9 @@ public sealed class DrawnHouse
             var wallId = node.HasMeta("hearth_wall_id") ? node.GetMeta("hearth_wall_id").AsString() : null;
             var partition = node.HasMeta("hearth_street_side") && node.GetMeta("hearth_street_side").AsInt32() == 0;
             var wall = wallId == null ? null : model.Walls.FirstOrDefault((w) => w.Id == wallId);
-            _pieces.Add(new Piece(node, kind, story, wallId, partition, (float)(wall?.Height ?? 2.4), wall == null ? 0 : (float)Geom.Dist(wall.A, wall.B)));
+            var indoors = kind == "piece" && node.HasMeta("hearth_id") &&
+                furniture.TryGetValue(node.GetMeta("hearth_id").AsString(), out var item) && InRoom(item.Position, story);
+            _pieces.Add(new Piece(node, kind, story, wallId, partition, indoors, (float)(wall?.Height ?? 2.4), wall == null ? 0 : (float)Geom.Dist(wall.A, wall.B)));
         }
     }
 

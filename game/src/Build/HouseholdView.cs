@@ -26,7 +26,7 @@ public partial class HouseholdView : Node3D
     /// <summary>The authored ground floor of an adopted house is still showing: do not lay a second one over it.</summary>
     public bool SkipGroundFloors { get; set; }
     /// <summary>Only these walls, openings, pieces, stairs and roofs are drawn, by id (null: all of them).</summary>
-    public Func<string, bool>? Draws { get; init; }
+    public Func<string, bool>? Draws { get; set; }
 
     /// <summary>The placed pieces by furniture id, after the last <see cref="Sync"/>.</summary>
     public Dictionary<string, Node3D> Pieces { get; } = new();
@@ -76,9 +76,9 @@ public partial class HouseholdView : Node3D
     /// shadow lines, coursed stone, timber framing over render, or running-bond brick. The kit's
     /// own colours (Siding, Stone, Timber, Brick and Mortar), not a copied texture.
     /// </summary>
-    public static Material Skin(string? exterior)
+    public static Material Skin(string? exterior, string? plaster = null)
     {
-        var key = "skin:" + (exterior ?? "clapboard");
+        var key = "skin:" + (exterior ?? "clapboard") + plaster;
         if (Made.TryGetValue(key, out var found)) return found;
         _skinShader ??= new Shader { Code = SkinCode };
         var material = new ShaderMaterial { Shader = _skinShader };
@@ -90,8 +90,8 @@ public partial class HouseholdView : Node3D
             _ => (0, "#ede0c7", "#c9b89a"),
         };
         material.SetShaderParameter("pattern", pattern);
-        material.SetShaderParameter("base_color", Color.FromHtml(a));
-        material.SetShaderParameter("line_color", Color.FromHtml(b));
+        material.SetShaderParameter("base_color", Color.FromHtml(plaster ?? a));
+        material.SetShaderParameter("line_color", plaster == null ? Color.FromHtml(b) : Color.FromHtml(plaster).Darkened(.15f));
         Made[key] = material;
         return material;
     }
@@ -269,7 +269,8 @@ void fragment() {
         bool InRoom(double side) => rooms.Any((room) => Geom.PointInPolygon(new Vec2(mid.X + normal.X * side, mid.Z + normal.Y * side), room.Polygon));
         var plus = InRoom(0.3);
         var minus = InRoom(-0.3);
-        var skin = Skin(wall.Exterior);
+        var original = wall.Exterior == "clapboard" && (wall.Id.StartsWith("kept-") || wall.Id.StartsWith("entry-"));
+        var skin = Skin(wall.Exterior, original && model.AdoptedStructureId is { } lot ? Hearth.Core.Sim.Layout.StructureById(lot)?.Plaster : null);
         var paint = Inside(wall.Interior);
         var plusMat = plus && !minus ? paint : plus ? paint : skin;
         var minusMat = plus && !minus ? skin : paint;
@@ -858,6 +859,8 @@ void fragment() {
     {
         var yard = new Node3D { Name = "Yard" };
         Tag(yard, "yard", 0);
+        if (HomePlots.Find(model.AdoptedStructureId) is { } lot && HomePlots.Entrance(model) is { } door)
+            AddFrontWalk(yard, model, lot, door);
         var pad = model.Foundation;
         if (pad is { IsCleared: false, Height: > 0 } && model.Walls.Count > 0)
         {
@@ -952,7 +955,7 @@ void fragment() {
     /// The authored floor goes only when <paramref name="floors"/> (a finish has been chosen).
     /// Furniture, lawns and the base trim stay. Returns the nodes it changed so they can be restored.
     /// </summary>
-    public static List<(Node3D Node, bool Was)> HideAdopted(Node city, string structureId, bool floors)
+    public static List<(Node3D Node, bool Was)> HideAdopted(Node city, string structureId, bool floors, bool keepWalls = false, bool keepRoof = false)
     {
         var changed = new List<(Node3D, bool)>();
         foreach (var node in BuildKit.Walk(city))
@@ -964,7 +967,9 @@ void fragment() {
             var name = n3.Name.ToString();
             var ours = structure == structureId || (structureId == "ash-house" && name.StartsWith("ash_") && (name.Contains("curtain") || name.Contains("jamb") || name.Contains("door_head")));
             if (!ours) continue;
-            var hide = kind is "wall" or "roof" or "ceiling" or "door" or "door_panel" || (kind == "floor" && floors)
+            var roof = kind is "roof" or "ceiling" || name.Contains("chimney") || name.Contains("downspout");
+            if (roof ? keepRoof : keepWalls && kind != "floor") continue;
+            var hide = roof || kind is "wall" or "door" or "door_panel" || (kind == "floor" && floors)
                 || name.Contains("curtain") || name.Contains("jamb") || name.Contains("door_head") || name.Contains("_frame_") || name.Contains("corner") || name.Contains("downspout");
             if (!hide) continue;
             changed.Add((n3, n3.Visible));

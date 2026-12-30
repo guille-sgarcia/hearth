@@ -125,10 +125,23 @@ public partial class PlayHouse : Node3D
             var shell = _shells[i];
             var covered = model.FloorFinishes.Count > 0;
             shell.House.SkipGroundFloors = model.AdoptedStructureId != null && Hearth.Core.Sim.HomePlots.Find(model.AdoptedStructureId) == null && !covered;
+            var (walls, roof) = Hearth.Core.Sim.BuildLife.OriginalShell(model, ashBath);
+            var original = new HashSet<string>();
+            if (walls)
+            {
+                foreach (var wall in model.Walls)
+                    if ((wall.Story ?? 0) == 0 && wall.Id != AshBath.WALL_ID) original.Add(wall.Id);
+                foreach (var opening in model.Openings)
+                    if (original.Contains(opening.WallId)) original.Add(opening.Id);
+            }
+            if (roof) foreach (var span in model.Roofs) original.Add(span.Id);
+            shell.House.Draws = id => !original.Contains(id);
+            shell.OverLane = roof;
             shell.Show(model);
+            if (walls && model.AdoptedStructureId == AshBath.HOUSE) AshParts.Match(shell.House, _view.City, ashBath);
             GD.Print($"House: {model.Walls.Count} walls, {shell.Solids} street walls, {shell.Doors} doors drawn in play ({model.ResidencePlaceId})");
-            if (model.AdoptedStructureId is not { } adopted) continue;
-            var hidden = HouseholdView.HideAdopted(_view.City, adopted, covered);
+            if (model.AdoptedStructureId is not { } adopted || (walls && roof && !covered)) continue;
+            var hidden = HouseholdView.HideAdopted(_view.City, adopted, covered, walls, roof);
             foreach (var (node, was) in hidden) node.Visible = was;
             _view.Retire(hidden.Select(h => h.Node));
         }

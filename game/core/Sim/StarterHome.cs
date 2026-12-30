@@ -30,7 +30,8 @@ public static class StarterHome
         if (shell.Roofs.Count == 0) return Model.Fail("roof", "The cottage needs a roof");
         var roof = shell.Roofs[0];
         roof.Paid = 4;
-        roof.Color = "shingle-dark";
+        roof.Covering = "slate";
+        roof.Color = "slate-dark";
         roof.Chimney = true;
         result = Model.Ok(shell);
         var corner = new Vec2(x + .75, -18.6);
