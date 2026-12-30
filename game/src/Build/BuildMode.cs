@@ -992,8 +992,15 @@ public partial class BuildMode : Node3D
             if (_tool?.Id != card?.Id) _previewFinish = null;
             _tool = card;
             _selected = null;
+            _lastShownCost = card?.Kind != null ? PriceOf(card) : double.NaN;
+            _lastShownKey = "";
         }
-        else _tool = null;
+        else
+        {
+            _tool = null;
+            _lastShownCost = double.NaN;
+            _lastShownKey = "";
+        }
         _draft = null;
         _drawing = false;
         _suppressAt = null;

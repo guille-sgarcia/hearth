@@ -59,6 +59,39 @@ public partial class BuildPreview
             var a1DragOk = charged <= 0.01 || (!double.IsNaN(shownBeforeRelease) && Math.Abs(charged - shownBeforeRelease) <= 0.01);
             Check("A1_fast_drag_price_matches_charge", a1DragOk, $"shown={shownBeforeRelease:0.#}, charged={charged:0.#}");
 
+            // A1a2: Fast release at a LARGER rectangle without a preceding MouseMotion MUST NOT overcharge:
+            // it must show the updated price first and wait for a confirming click.
+            _build.Undo();
+            await Frames(2);
+            _build.Choose("room");
+            await Frames(2);
+            var q0 = _build.ScreenOf(new Vec2(5.5, 4.5));
+            var qSmall = _build.ScreenOf(new Vec2(7.5, 6.5));
+            var qBig = _build.ScreenOf(new Vec2(10.5, 8.5));
+            var purseBeforeJump = _build.Money;
+            MouseMove(q0);
+            MouseClick(q0, true);
+            await Frames(1);
+            MouseMove(qSmall);
+            await Frames(1);
+            var smallQuote = _build.Slip?.Cost ?? double.NaN;
+            // Release directly at qBig without moving there first!
+            MouseClick(qBig, false);
+            await Frames(2);
+            var chargedOnJump = purseBeforeJump - _build.Money;
+            var updatedQuote = _build.Slip?.Cost ?? double.NaN;
+            Check("A1_fast_jump_refuses_overcharge_and_updates_slip",
+                chargedOnJump <= 0.01 && updatedQuote > smallQuote,
+                $"small={smallQuote:0.#}, updated={updatedQuote:0.#}, chargedOnJump={chargedOnJump:0.#}");
+            // Second click at qBig confirms and charges exactly updatedQuote.
+            MouseClick(qBig, true);
+            MouseClick(qBig, false);
+            await Frames(2);
+            var chargedOnConfirm = purseBeforeJump - _build.Money;
+            Check("A1_confirm_click_charges_exact_updated_quote",
+                Math.Abs(chargedOnConfirm - updatedQuote) <= 0.01,
+                $"updated={updatedQuote:0.#}, charged={chargedOnConfirm:0.#}");
+
             // A1b: Undo while lamp slip is active refreshes Slip.Have immediately.
             _build.Choose("lamp");
             await Frames(2);
