@@ -41,9 +41,9 @@ public static class Director
     /// <summary>The same for the played household.</summary>
     const double OWN_GAP = 1.8, OWN_SPREAD = 2.2, OWN_LET_BE = 2.5;
     /// <summary>Days without anything for the played household after which it need not be so new, nor they so rested.</summary>
-    const double DRY = 4, DRY_REST = 11, DRY_LET_BE = 1.2;
+    const double DRY = 3.5, DRY_REST = 11, DRY_LET_BE = 0.7;
     /// <summary>And after this many, anything that is so, if it was not so last week.</summary>
-    const double PARCHED = 5.5, PARCHED_REST = 7, PARCHED_LET_BE = 0.4;
+    const double PARCHED = 5, PARCHED_REST = 7, PARCHED_LET_BE = 0.4;
     /// <summary>How long the player has.</summary>
     public const double WAITS = 1440;
 
@@ -85,7 +85,12 @@ public static class Director
             if (view.Def.Still(view) && now < ask.Until) continue;
             state.Open.Remove(ask);
             if (view.Def.Still(view)) Resolve(world, view, ByNature(view), true);
-            else Overtaken(world, view, ask.Since);
+            else
+            {
+                Overtaken(world, view, ask.Since);
+                // (Gone before anybody could well have answered it: that was not their turn.)
+                if (now - ask.Since < 360) state.NextOwn = Math.Min(state.NextOwn, Soon(world, now));
+            }
         }
         Errands.Tick(world, state);
         if (!halfHour) return;
@@ -182,7 +187,7 @@ public static class Director
         if (world.Agents.Any((agent) => agent.Memory.Any((memory) => memory.Kind == "grief" && now - memory.Day * 1440 - memory.Minute < 2 * 1440))) return false;
         var player = world.Agents.FirstOrDefault((agent) => LifeGoals.Played(world, agent));
         if (own && (player == null || world.Life!.Family!.People.Any((person) => person.Born is { } born && now - born * 1440 < 2.5 * 1440 && (person.Parents.Any((id) => Find(world, id)?.HouseholdId == player.HouseholdId))))) return false;
-        var mine = state.Past.Where((row) => Find(world, row.Me) is { } who && LifeGoals.Played(world, who)).Select((row) => At(row.Day, row.At)).DefaultIfEmpty(-1e9).Max();
+        var mine = state.Past.Where((row) => row.Answer.Length > 0 && Find(world, row.Me) is { } who && LifeGoals.Played(world, who)).Select((row) => At(row.Day, row.At)).DefaultIfEmpty(-1e9).Max();
         var dry = own && now - Math.Max(mine, 0) > DRY * 1440;
         var parched = own && now - Math.Max(mine, 0) > PARCHED * 1440;
         var lately = state.Past.Where((row) => now - At(row.Day, row.At) < (parched ? PARCHED_REST : dry ? DRY_REST : REST) * 1440).Select((row) => row.Kind).Concat(state.Open.Select((row) => row.Kind)).ToHashSet();

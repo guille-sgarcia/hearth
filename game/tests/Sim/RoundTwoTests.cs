@@ -271,4 +271,59 @@ public class RoundTwoTests
         Assert.Null(SocialModel.GroupOf(world, rider.Id));
         Assert.True(rider.X > 10, $"got as far as {rider.X:0.0}");
     }
+
+    [Fact]
+    public void ACardIsNotTakenBackBecauseAMemorySlippedTheirMind()
+    {
+        // (Fresh lane 415: it came up and was gone in the same minute, and nothing else did for eleven days.)
+        var world = SituationsTests.Set("rumour", out var me);
+        Assert.True(Director.Start(world, "rumour", me));
+        world.Agents.Single((agent) => agent.Id == me).Memory.RemoveAll((memory) => memory.Kind == "heard");
+        SituationsTests.Until(world, 0.1, () => false);
+        Assert.Equal("rumour", Director.Waiting(world)?.Kind);
+    }
+
+    [Fact]
+    public void NobodyWaitsUpAllNightForSomebodyAsleep()
+    {
+        // (Own lane 98: ill, at home, waiting to be looked after by somebody who had gone to bed, till twenty past four.)
+        var world = SituationsTests.Set("late_lamp", out var me);
+        Assert.True(Director.Start(world, "late_lamp", me));
+        var going = Situations.Def("late_lamp")!.Answers.First((answer) => answer.Goes != null);
+        Assert.True(Director.Answer(world, Director.Waiting(world)!.Id, going.Id).Ok);
+        foreach (var agent in world.Agents) agent.Role = agent.Id == "nobody" ? "player" : "resident";
+        var other = world.Agents.First((agent) => agent.Id != me && Grown.Is(agent));
+        var (one, errand) = (world.Agents.Single((agent) => agent.Id == me), Director.StateOf(world).Errands.Single());
+        (errand.Who, errand.At, errand.X, errand.Z, errand.Act, errand.From, errand.Until) = (new() { me, other.Id }, "spot", one.X, one.Z, "stay", Life.Now(world), Life.Now(world) + 900);
+        var bed = world.Objects.First((piece) => piece.Kind == "bed" && piece.ChunkId == other.HomeChunkId);
+        var held = 0;
+        for (var i = 0; i < 180; i++)
+        {
+            (one.X, one.Z, one.Action, one.Channels, one.Needs.Hunger, one.Needs.Energy) = (errand.X, errand.Z, null, null, 70, 70);
+            other.Needs.Hunger = 70;
+            other.Action = new SimAction { Type = "use", ObjectId = bed.Id, Verb = "sleep", Clip = "sleep", Remaining = 400, Stage = "hold", UntilRested = false };
+            other.Channels = null;
+            Errands.Tick(world, Director.StateOf(world));
+            if (Errands.Holds(world, one)) held++;
+        }
+        Assert.InRange(held, 1, 60);
+    }
+
+    [Fact]
+    public void AnEveningOutEndsWhileThereIsStillTimeToWalkHomeToEat()
+    {
+        // (Own lane 421: she stayed till six from starving, with an hour's walk to the cupboard, and got there with nothing left.)
+        var world = Casts.CreateLane(42);
+        var (a, b) = (world.Agents.First((agent) => agent.Role != "player" && Grown.Is(agent)), world.Agents.Last((agent) => agent.Role != "player" && Grown.Is(agent)));
+        var larder = world.Objects.First((piece) => piece.ChunkId == a.HomeChunkId && piece.Kind == "cupboard" && piece.Fixture != "bookcase");
+        foreach (var agent in world.Agents) if (agent.Role != "player") agent.Life ??= new AgentLife();
+        world.Clock.Minute = 18 * 60;
+        var date = Happenings.HostGathering(world, a.Id, "plan_date", "Out", world.Clock.Day, 18 * 60, 21 * 60)!;
+        world.Life!.Bonds.Add(new PairBond { A = a.Id, B = b.Id, MeetingId = date.Id });
+        a.Needs.Hunger = 16;
+        (a.X, a.Z) = (larder.UseX + 45, larder.UseZ + 30);
+        Assert.NotNull(Hunger.Seek(world, a));
+        (a.X, a.Z) = (larder.UseX, larder.UseZ);
+        Assert.Null(Hunger.Seek(world, a));
+    }
 }

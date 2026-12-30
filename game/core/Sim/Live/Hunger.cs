@@ -14,26 +14,34 @@ public static class Hunger
     /// <summary>Below the first, food is the only thing chosen; below the second they get up for it, and go in the middle of a word.</summary>
     public const double STARVING = 12, WAKES = 8;
     const double FAR = 24;
+    /// <summary>How much sooner than <see cref="WAKES"/> somebody breaks off an evening out when the food is right across the lane.</summary>
+    internal const double LONG_WAY = 12;
     /// <summary>Minutes between two plates brought to the same person.</summary>
     const double PLATE_EVERY = 90;
     /// <summary>What a plate does.</summary>
     const double PLATE = 45;
+
+    /// <summary>When company is left for food this far off: walking there costs its share too.</summary>
+    static double Leaves(double far) => WAKES + Math.Min(LONG_WAY, far * 0.15);
 
     static bool Applies(World world, Agent agent) => Rhythm.On(world) && !world.LifeOff && agent.Life != null && Autonomy.Acts(agent);
 
     static bool Food(SimObject obj) => obj.Kind is "fridge" or "cupboard" && obj.Fixture != "bookcase";
 
     /// <summary>What they do about it, or null: they are not starving, or there is nothing they could go to now.</summary>
-    public static Intent? Seek(World world, Agent agent)
+    public static Intent? Seek(World world, Agent agent) => Seek(world, agent, out _);
+
+    static Intent? Seek(World world, Agent agent, out double far)
     {
+        far = double.PositiveInfinity;
         if (!(agent.Needs.Hunger < STARVING + FAR) || !Applies(world, agent)) return null;
         // (A promise is kept on an empty stomach, and a wedding on a very empty one.)
-        if (SocialStories.Appointment(world, agent) is { } promised && agent.Needs.Hunger >= (promised.Kind == "wedding" ? 3 : WAKES)) return null;
+        var promised = SocialStories.Appointment(world, agent);
+        if (promised != null && agent.Needs.Hunger >= (promised.Kind == "wedding" ? 3 : WAKES + LONG_WAY)) return null;
         // (In class there is something from home in their bag at noon, and nobody lets them out before: a hungry one set off for the
         // larder and was sat down again, over and over, until the bell.)
         if (agent.Needs.Hunger >= WAKES && Upbringing.InClass(world, agent) != null) return null;
         SimObject? best = null;
-        var far = double.PositiveInfinity;
         foreach (var obj in world.Objects)
         {
             var home = obj.ChunkId == agent.HomeChunkId;
@@ -49,6 +57,8 @@ public static class Hunger
         // The played one walks no faster for the day going by faster: sooner still.
         var slow = agent.Role == "player" ? Math.Clamp(world.Clock.TimeScale / Time.DEFAULT_TIMESCALE, 1, 6) : 1;
         if (best == null || agent.Needs.Hunger >= STARVING + Math.Min(FAR, far * 0.15 * slow)) return null;
+        // (An evening out goes on while they would still get home in time: one stayed to the end of it, an hour's walk from the cupboard.)
+        if (promised != null && promised.Kind != "wedding" && agent.Needs.Hunger >= Leaves(far)) return null;
         // Somebody only on the way there, and not so hungry, lets them go first.
         if (GivesWay(world, agent, best) is { } first) { Actions.StopAction(world, first); first.ThinkAt = Life.Now(world) + 2; }
         return Intent.Use("eat", best.Id, Food(best) ? null : "eat");
@@ -94,10 +104,11 @@ public static class Hunger
             var running = Channels.RunningActivities(agent);
             if (running.Any(Bound)) continue;
             var asleep = SocialModel.PostureOf(agent) == "sleep";
-            // (In company they finish the line first, while they can: Autonomy.Interrupts.)
-            if ((asleep || Channels.LiveTalk(agent) != null) && agent.Needs.Hunger >= WAKES) continue;
-            if (Seek(world, agent) is { } food)
+            if (asleep && agent.Needs.Hunger >= WAKES) continue;
+            if (Seek(world, agent, out var far) is { } food)
             {
+                // (In company they finish the line first, while they can: Autonomy.Interrupts.)
+                if (Channels.LiveTalk(agent) != null && agent.Needs.Hunger >= Leaves(far)) continue;
                 if (running.Count == 0 && SocialModel.GroupOf(world, agent.Id) == null) { agent.ThinkAt = Math.Min(agent.ThinkAt, Life.Now(world)); continue; }
                 if (SocialModel.GroupOf(world, agent.Id) != null) Chatter.Leave(world, agent);
                 Actions.StopAction(world, agent);

@@ -40,6 +40,8 @@ public sealed class StoryErrand : JsObject
     public bool? Later { get; set; }
     /// <summary>Whoever it is to has seen them coming, and waits.</summary>
     public bool? Seen { get; set; }
+    /// <summary>Minutes some of them have stood there waiting for one who is asleep or at work.</summary>
+    public double? Waited { get; set; }
     /// <summary>The player's own person has been sent once.</summary>
     public double? Sent { get; set; }
 }
@@ -70,7 +72,7 @@ public sealed record StoryDoing(string Key, Func<StoryView, Going?> Go, Func<Sto
 /// </summary>
 public static class Errands
 {
-    const double NEAR = 1.7, ROOM = 3.2;
+    const double NEAR = 1.7, ROOM = 3.2, PATIENCE = 45;
 
     static IEnumerable<StoryErrand> All(World world) => world.Life?.Story?.Errands ?? Enumerable.Empty<StoryErrand>();
 
@@ -85,10 +87,13 @@ public static class Errands
         return Upbringing.InClass(world, agent) != null || SocialStories.Appointment(world, agent) != null || Director.Engaged(world, agent);
     }
 
+    /// <summary>Not to be had for hours.</summary>
+    static bool Away(World world, Agent agent) => Sleeping(agent) || Upbringing.InClass(world, agent) != null || Channels.RunningActivities(agent).Any((action) => action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board");
+
     static double Meal(Agent agent) => agent.Role == "player" && Autonomy.Acts(agent) ? 28 : Hunger.STARVING;
 
     /// <summary>They are on one, or in the middle of one: nothing else is chosen meanwhile.</summary>
-    internal static bool Holds(World world, Agent agent)
+    public static bool Holds(World world, Agent agent)
     {
         if (world.Life?.Story?.Errands is not { Count: > 0 } list) return false;
         var now = Life.Now(world);
@@ -119,7 +124,7 @@ public static class Errands
     }
 
     /// <summary>Each life minute.</summary>
-    internal static void Tick(World world, StoryState state)
+    public static void Tick(World world, StoryState state)
     {
         if (state.Errands.Count == 0) return;
         var now = Life.Now(world);
@@ -141,8 +146,14 @@ public static class Errands
                 errand.Later = place == null || Host(world, errand) is { } busy && !errand.Who.Contains(busy.Id) && Kept(world, busy) ? true : null;
                 if (people.Any((agent) => taken.Contains(agent.Id)) || Host(world, errand) is { } wanted && taken.Contains(wanted.Id)) errand.Later = true;
                 if (errand.Later == true || place is not { } to) continue;
-                Take(errand);
                 var there = people.Where((agent) => There(errand, agent, to)).ToList();
+                // (One of them asleep, or at work: the others wait a while, and no longer. Once somebody waited up all night.)
+                if (people.Any((agent) => Away(world, agent)))
+                {
+                    if (errand.Waited > PATIENCE) { errand.Later = true; continue; }
+                    if (there.Count > 0) errand.Waited = (errand.Waited ?? 0) + 1;
+                }
+                Take(errand);
                 if (there.Count == people.Count)
                 {
                     errand.Met = now;

@@ -60,7 +60,8 @@ public static partial class Situations
                 return $"{v.O} went to {v.T} and said the whole of it out loud. It was over in four minutes";
             }))
         {
-            Still = (v) => Of(v, v.Me) != null,
+            // (What was said was said: it slipping their mind, with so much else to remember, does not take it back.)
+            Still = (_) => true,
             Past = (v) => $"{v.O}'s secret is out, or done with. {v.M} was never put to it",
             Errands = new[] { D("warn", (v) => To(v.Me, v.Other!, $"Gone to warn {v.O}", 12, "confide"), (v) =>
             {
@@ -401,7 +402,8 @@ public static partial class Situations
                 return stopped ? $"{v.T} has been heard to say something nice about {v.O}. {v.O} has asked {v.M} what that cost" : $"{v.T} is no longer talking about {v.O}. {v.T} is talking about {v.M}";
             }))
         {
-            Still = (v) => Of(v, v.Me) != null,
+            // (What was said was said: it slipping their mind, with so much else to remember, does not take it back.)
+            Still = (_) => true,
             Past = (v) => $"{v.O} has stopped asking about the talk",
             Errands = new[]
             {
@@ -716,7 +718,7 @@ public static partial class Situations
                 return gone ? $"{v.M} met {v.O}, and only remembered afterwards that they were not on terms" : $"{v.M} has let it go with {v.O} three times now";
             }))
         {
-            Still = (v) => Of(v, v.Me) != null && F(v, v.Me, v.Other!).Resentment >= 6,
+            Still = (v) => F(v, v.Me, v.Other!).Resentment >= 6,
             Past = (v) => $"{v.M} finds there is nothing left to say to {v.O} about it",
             Errands = new[]
             {
