@@ -164,6 +164,7 @@ public sealed record HudState
     public List<HudBond> Bonds { get; init; } = new();
     /// <summary>The played person's inner life; null when the world runs without lives.</summary>
     public HudLife? Life { get; init; }
+    public QuestionView? Question { get; init; }
     /// <summary>The household's long-term goals, the played person first; empty without lives.</summary>
     public List<HudAim> Aims { get; init; } = new();
     /// <summary>The played person's gathering coming up or on ("Supper at Ash House · tomorrow at 17:30"), or empty.</summary>
