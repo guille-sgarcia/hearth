@@ -21,13 +21,17 @@ ended() { # name, seconds, command...: run it, never longer than that
   wait "$pid" || code=$?
   echo "$name: exit $code after $at s"
   touch "$logs/$name.log"
-  cat "$logs/$name.out" "$logs/$name.log" | grep -E '^(PASS|FAIL|Script|Hearth|Godot Engine)|ERROR|Unhandled|rror:' | sort -u | head -60 || true
+  cat "$logs/$name.out" "$logs/$name.log" | grep -E '^(PASS|FAIL|Script|Hearth|Godot Engine|People: .* (came with the game|kept from before|cut here|s after it was opened))|ERROR|Unhandled|rror:' | sort -u | head -60 || true
   [ "$code" = 0 ] || { echo "$name did not run to its end"; tail -40 "$logs/$name.out"; exit 1; }
   ! grep -hq '^FAIL' "$logs/$name.out" "$logs/$name.log" || { echo "$name: a step failed"; exit 1; }
 }
 
 ended new 300 "$@" --headless --log-file "$(own "$logs/new.log")" -- --new "--script=$(own "$here/scripts/starts.txt")"
 grep -hqE '^Script: [0-9]+ passed, 0 failed' "$logs/new.out" "$logs/new.log" || { echo "The script did not get to its end"; exit 1; }
+# The nine who live on the lane come ready-cut with the game. (Passers-by, pool-0 and on, are made on the machine.)
+people="$(cat "$logs/new.out" "$logs/new.log" | grep -aE '^People: [a-z0-9_-]+ (came with the game|kept from before|cut here)' | grep -v '^People: pool-' | sed 's/:[^:]*$//; s/ms.*//' | sort -u || true)"
+! grep -q 'cut here' <<< "$people" || { echo "A resident was cut anew: the figures that come with the game were not found or not taken"; exit 1; }
+[ "$(grep -cE 'came with|kept from' <<< "$people")" -ge 9 ] || { echo "Not everybody who lives on the lane was there"; exit 1; }
 
 touch "$logs/before"; sleep 1
 again=(--headless --log-file "$(own "$logs/again.log")" -- --load "--script=$(own "$here/scripts/starts-again.txt")")

@@ -117,6 +117,25 @@ public partial class PeopleView : Node3D
 
     Person Build(People.LookData.Appearance look) => Cut(look, KeepsShapes);
 
+    ulong _began, _framesBefore;
+    bool _saidDrawn, _saidAll;
+    readonly int[] _origins = new int[3];
+
+    /// <summary>One line when the place is first drawn and one when everybody who lives here is in it: nobody waits for them, so the two are apart.</summary>
+    void SayHowLong()
+    {
+        if (_saidAll || !KeepsShapes) return;
+        var now = Godot.Time.GetTicksMsec();
+        if (!_saidDrawn && LaneBatches.Frames() > _framesBefore + 1)
+        {
+            _saidDrawn = true;
+            GD.Print($"People: the house is drawn {(now - _began) / 1000.0:0.0} s after it was opened ({now / 1000.0:0.0} s after the game was started), {Built} of {Agents} people in it");
+        }
+        if (!_saidDrawn || Agents == 0 || Built < Agents) return;
+        _saidAll = true;
+        GD.Print($"People: all {Agents} are there {(now - _began) / 1000.0:0.0} s after it was opened ({now / 1000.0:0.0} s after the game was started): {_origins[(int)Origin.Shipped]} came with the game, {_origins[(int)Origin.Kept]} kept from before, {_origins[(int)Origin.Cut]} cut here");
+    }
+
     /// <summary>A person of this look, from the figure cache or cut and put there (any thread).</summary>
     public static Person Cut(People.LookData.Appearance look, bool keepsShapes)
     {
@@ -137,6 +156,7 @@ public partial class PeopleView : Node3D
     {
         Name = "People";
         _threaded = threaded;
+        (_began, _framesBefore) = (Godot.Time.GetTicksMsec(), LaneBatches.Frames());
     }
 
     public override void _Ready()
@@ -196,7 +216,7 @@ public partial class PeopleView : Node3D
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 var person = Build(job.Look);
                 _took[job.Id] = clock.Elapsed.TotalMilliseconds;
-                _notes[job.Id] = $"{clock.Elapsed.TotalMilliseconds:0} ms, {(GC.GetTotalAllocatedBytes() - allocated) / (1024.0 * 1024.0):0} MB allocated";
+                _notes[job.Id] = $"{person.Figure.Origin switch { Origin.Shipped => "came with the game", Origin.Kept => "kept from before", _ => "cut here" }}: {clock.Elapsed.TotalMilliseconds:0} ms, {(GC.GetTotalAllocatedBytes() - allocated) / (1024.0 * 1024.0):0} MB allocated";
                 if (Timings) GD.Print($"Cut {job.Id}: {string.Join(", ", System.Linq.Enumerable.Select(Figure.LastBuild, (l) => $"{l.Key} {l.Value:0}"))} | {Prof.Report()}");
                 _done.Enqueue((job.Id, person, job.Key));
                 // (One read back from disk leaves little behind: not worth stopping for each time.)
@@ -337,6 +357,7 @@ public partial class PeopleView : Node3D
             if (person.Visible) state.Bodies.Add(person.Position);
         }
         Built = built;
+        SayHowLong();
     }
 
     /// <summary>Figures cut and put in the world so far (new people and new looks).</summary>
@@ -431,7 +452,8 @@ public partial class PeopleView : Node3D
                 continue;
             }
             Cuts++;
-            GD.Print($"People: {done.Id} built in {(_notes.TryRemove(done.Id, out var note) ? note : "?")}, managed heap {GC.GetTotalMemory(false) / (1024 * 1024)} MB");
+            _origins[(int)done.Person.Figure.Origin]++;
+            GD.Print($"People: {done.Id} {(_notes.TryRemove(done.Id, out var note) ? note : "?")}, managed heap {GC.GetTotalMemory(false) / (1024 * 1024)} MB");
             var old = rig.Person;
             var person = done.Person;
             person.Name = done.Id;

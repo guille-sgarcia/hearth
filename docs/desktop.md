@@ -21,12 +21,19 @@ export templates. It also cuts the lane's first residents, so that a new player 
 The GitHub Actions workflow `builds` runs the tests and makes both. Each is then started on the system it is for, without a window
 (`game/tools/starts.sh`): a new game, a save, that save loaded, a second start from it, closed by its window's button. Only
 a build that did all that and ended well is kept, for two weeks on the run's page, as `Hearth-windows` or `Hearth-macos`; `untried-*` are
-the ones before that, for the workflow's own use. It runs on pull requests, on `main` and on `swarm/**`. No window is opened there, so
-it says nothing of the picture.
+the ones before that, for the workflow's own use. It runs on pull requests, on `main` and on `swarm/**`. No window is opened there. For
+the picture, a job of its own draws the title and the house with the Windows build on Direct3D 12's software device (`Windows-pictures`).
+
+Both runners are set to Spanish first, and the start fails if anyone who lives on the lane is cut anew. The figures that come with the game
+are found by a name made from numbers among other things; written the system's way ("1,06") that name was another one, and every player with a
+decimal comma waited for nine people to be cut. The game now writes numbers one way everywhere (`Neutral.cs`). The log says for each person
+"came with the game", "kept from before" or "cut here", when the house was first drawn, and when everybody was in it. Nobody waits for them: people who must be cut
+walk in later.
 
 The Mac app is signed on a Mac (`game/tools/sign-macos.sh`, with Apple's `codesign` and `game/tools/macos.entitlements`). The signature
 Godot writes from Linux passes `codesign --verify`, but macOS 26 kills the app at once: "failed parsing DER entitlements". So
-an app straight from `export.sh` must go through that script before it runs.
+an app straight from `export.sh` must go through that script before it runs. It has the hardened runtime and two entitlements, `allow-jit` and
+`disable-library-validation`; .NET does not start without them, and needs no others.
 
 ### Opening it the first time
 

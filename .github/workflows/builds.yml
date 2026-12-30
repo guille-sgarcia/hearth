@@ -133,13 +133,19 @@ jobs:
         with:
           name: untried-windows
           path: windows
+      # (In Spanish, where 1.06 is written 1,06: what only works in English is found here.)
+      - name: Speak Spanish
+        shell: pwsh
+        run: Set-Culture es-ES
       - name: A new game, saved, loaded and closed
         shell: bash
-        run: game/tools/starts.sh windows/Hearth.exe
-      # (Ending badly now and then is not seen in one run.)
-      - name: Saved and quit forty times
+        run: |
+          powershell -NoProfile -Command '(Get-Culture).Name; 1.06.ToString()'
+          game/tools/starts.sh windows/Hearth.exe
+      # (Ending badly now and then is not seen in one run: it was 5 times in 120.)
+      - name: Saved and quit a hundred times
         shell: bash
-        run: game/tools/quits.sh 40 windows/Hearth.exe
+        run: game/tools/quits.sh 100 windows/Hearth.exe
       # Files another program holds open are only in the way here.
       - uses: actions/setup-dotnet@v4
         with:
@@ -152,6 +158,38 @@ jobs:
           name: Hearth-windows
           path: windows
           if-no-files-found: error
+          retention-days: 14
+
+  # The runner has no graphics card; Direct3D 12's own software device draws the real picture, in minutes. Beside the build, not in its way.
+  pictures:
+    name: Two pictures on Windows
+    needs: exports
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: untried-windows
+          path: windows
+      - name: The title and the house
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir shots; export HEARTH_SHOTS="$(cygpath -m "$PWD/shots")"
+          bad=0
+          for one in "--title;title" "--new --hour=11 --weather=clear;house"; do
+            name="${one#*;}"; code=0
+            timeout 700 windows/Hearth.exe --rendering-driver d3d12 --resolution 1280x720 -- ${one%;*} --picture=low "--script=wait 200;shot $name.png" > "$name.txt" 2>&1 || code=$?
+            echo "$name: exit $code"; grep -aE '^(PASS|FAIL|Script|People:|Godot|D3D12)|ERROR' "$name.txt" | head -40
+            [ "$code" = 0 ] && [ -s "shots/$name.png" ] || bad=1
+          done
+          exit $bad
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-pictures
+          path: shots
           retention-days: 14
 
   macos:
@@ -174,6 +212,8 @@ jobs:
           game/tools/sign-macos.sh signed/Hearth.app
           # (A zip of its own: an artifact's zip forgets which files may be run.)
           ditto -c -k --keepParent signed/Hearth.app macos/Hearth.zip
+      - name: Speak Spanish
+        run: defaults write -g AppleLocale es_ES
       # What is started is what a player unpacks, not what was signed.
       - name: A new game, saved, loaded and closed
         run: |

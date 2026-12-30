@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Hearth.People;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -92,4 +93,24 @@ public class FigureCodeTests(ITestOutputHelper output)
 
     static List<string> Callers(string type, string method, params string[] of) => new Reach(typeof(FigureCodeTests).Assembly, typeof(Hearth.Core.Sim.World).Assembly).From($"Hearth.People.{type}", method).From("Hearth.People.HumanAsset", "Load").Outside
         .Where((one) => of.Contains(one.Key)).SelectMany((one) => one.Value).Select((one) => one[(one.LastIndexOf('.') + 1)..]).Distinct().OrderBy((one) => one, StringComparer.Ordinal).ToList();
+
+    /// <summary>A Spanish or German machine writes 1.06 with a comma: the figures that came with the game were then never found.</summary>
+    [Theory]
+    [InlineData("es-ES")]
+    [InlineData("de-DE")]
+    [InlineData("ar-SA")]
+    public void AFiguresNameIsTheSameInEveryLanguage(string language)
+    {
+        string Name() => FigureCache.VersionOf("code", "body", false, 2, true, true, 1.06f);
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+            var plain = Name();
+            Assert.EndsWith(" 1.06", plain);
+            System.Globalization.CultureInfo.CurrentCulture = new(language);
+            Assert.Equal(plain, Name());
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = before; }
+    }
 }

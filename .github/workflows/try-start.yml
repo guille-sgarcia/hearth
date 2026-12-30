@@ -1,4 +1,4 @@
-# Temporary: how often does the build of run 52774122658 end badly?
+# Temporary: does the build of run 52774122658 cut its people anew on a Spanish system, and not on an English one?
 name: try-start
 on:
   push:
@@ -8,56 +8,28 @@ permissions:
   actions: read
 jobs:
   windows:
-    strategy: { fail-fast: false, matrix: { n: [1, 2, 3] } }
+    strategy: { fail-fast: false, matrix: { culture: [en-US, es-ES] } }
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: Hearth-windows, path: in, run-id: 52774122658, github-token: "${{ github.token }}" }
-      - shell: bash
-        run: game/tools/quits.sh 40 in/Hearth.exe
-  mac:
-    runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: Hearth-macos, path: in, run-id: 52774122658, github-token: "${{ github.token }}" }
-      - run: |
-          mkdir app; ditto -x -k in/Hearth.zip app; game/tools/sign-macos.sh app/Hearth.app > /dev/null 2>&1
-          game/tools/quits.sh 40 app/Hearth.app/Contents/MacOS/Hearth
-  stills:
-    strategy: { fail-fast: false, matrix: { how: ["--rendering-driver d3d12", "--rendering-method gl_compatibility --rendering-driver opengl3_angle"] } }
-    runs-on: windows-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: Hearth-windows, path: in, run-id: 52774122658, github-token: "${{ github.token }}" }
+      - shell: pwsh
+        run: Set-Culture ${{ matrix.culture }}
       - shell: bash
         run: |
-          mkdir shots; export HEARTH_SHOTS="$(cygpath -m "$PWD/shots")"
-          for s in "--title;title" "--new --hour=11 --weather=clear;house"; do
-            timeout 540 in/Hearth.exe ${{ matrix.how }} --resolution 1280x720 -- ${s%;*} --picture=low "--script=wait 200;shot ${s#*;}.png" > log.txt 2>&1; echo "${s#*;}: exit $?"
-            grep -vE '^ +(at|\[)' log.txt | head -25
-          done; ls -la shots
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: "stills-${{ strategy.job-index }}", path: shots, retention-days: 2 }
-  stills-mac:
+          in/Hearth.exe --headless -- --new "--script=wait 5" > log.txt 2>&1; echo "exit $?"
+          grep '^People:' log.txt; ls "$APPDATA/Godot/app_userdata/Hearth/figures" | wc -l
+  mac:
+    strategy: { fail-fast: false, matrix: { culture: [en_US, es_ES] } }
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: Hearth-macos, path: in, run-id: 52774122658, github-token: "${{ github.token }}" }
       - run: |
-          mkdir app shots; ditto -x -k in/Hearth.zip app; game/tools/sign-macos.sh app/Hearth.app > /dev/null 2>&1; export HEARTH_SHOTS="$PWD/shots"
-          for s in "--title;title" "--new --hour=11 --weather=clear;house"; do
-            perl -e 'alarm 500; exec @ARGV' app/Hearth.app/Contents/MacOS/Hearth --resolution 1280x720 -- ${s%;*} --picture=low "--script=wait 200;shot ${s#*;}.png" > log.txt 2>&1; echo "${s#*;}: exit $?"
-            grep -vE '^ +(at|\[)' log.txt | head -25
-          done; ls -la shots
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: stills-mac, path: shots, retention-days: 2 }
+          defaults write -g AppleLocale ${{ matrix.culture }}
+          mkdir app; ditto -x -k in/Hearth.zip app; game/tools/sign-macos.sh app/Hearth.app > /dev/null 2>&1
+          app/Hearth.app/Contents/MacOS/Hearth --headless -- --new "--script=wait 5" > log.txt 2>&1; echo "exit $?"
+          grep '^People:' log.txt

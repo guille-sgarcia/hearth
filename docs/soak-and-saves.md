@@ -19,9 +19,9 @@ plays the original and the copy on for six hours with the same choices: the two 
 
 - Every save is a slot in `saves/` (`SaveSlots`): the player's named ones, and for each game its own quick save (`quick-GAME`) and three
   autosaves (`auto-GAME-1` to `3`). The old `save.json` all games shared still opens and is never written again.
-- A save is written whole and flushed under a name of its own before anything else is touched. Then the save it replaces is copied to
-  `ID.previous.json` if it is sound, or to `ID.damaged.json` if it is not, and only then does the new one take its place. So the slot
-  always holds a whole save. Sound means that its SHA-256 is the one on its card, or that it loads (`AppSave.WriteSave`). All of it
+- A save is written whole and flushed under a name of its own before anything else is touched. The bytes of the save it
+  replaces are put beside it, the new one takes its place, and only then do they become `ID.previous.json` if they were sound, or
+  `ID.damaged.json` if not. So the slot always holds a whole save, and a save that fails leaves the older backup as it was. Sound means that its SHA-256 is the one on its card, or that it loads (`AppSave.WriteSave`). All of it
   happens on a worker.
 - Not to be read is not damaged. A file another program holds (a virus scanner, a cloud folder) is tried again for some two seconds;
   then the save fails, says so and has moved nothing. The list shows such a slot from its card.

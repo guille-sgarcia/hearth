@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -55,8 +56,11 @@ public static class FigureCache
         Directory.CreateDirectory(folder);
         return folder;
     });
-    static readonly Lazy<string> Version = new(() =>
-        $"{Layout} {FigureCode.Hash} {FigureCode.Body} {FigureMesh.NoLods} {Style.Step} {Sculpt.On} {PlayLook.On} {PlayLook.Head}");
+    static readonly Lazy<string> Version = new(() => VersionOf(FigureCode.Hash, FigureCode.Body, FigureMesh.NoLods, Style.Step, Sculpt.On, PlayLook.On, PlayLook.Head));
+
+    /// <summary>What a file's name is made from beside the look: the same on every machine, whatever its language writes 1.06 as.</summary>
+    public static string VersionOf(string code, string body, bool noLods, int step, bool sculpted, bool playLook, float head) =>
+        string.Create(CultureInfo.InvariantCulture, $"{Layout} {code} {body} {noLods} {step} {sculpted} {playLook} {head}");
 
     static string PathOf(Appearance look, bool packed)
     {
@@ -70,7 +74,8 @@ public static class FigureCache
         if (Off || !_on.Value) return null;
         var path = PathOf(look, MeshSource.IsPacking);
         var near = Path.ChangeExtension(path, ".near");
-        if ((!File.Exists(path) || !File.Exists(near)) && !Unship(path, near)) return null;
+        var here = File.Exists(path) && File.Exists(near);
+        if (!here && !Unship(path, near)) return null;
         try
         {
             using var lap = Prof.Lap("cache: read");
@@ -79,7 +84,7 @@ public static class FigureCache
             var bytes = Unpack(path, out int length);
             try { using (MeshSource.Plain()) cut = (FigureCut)Freezer.Thaw(bytes, length)!; }
             finally { System.Buffers.ArrayPool<byte>.Shared.Return(bytes); }
-            cut.FromDisk = true;
+            cut.Origin = here ? Origin.Kept : Origin.Shipped;
             cut.NearPath = near;
             try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (IOException) { }
             return cut;
