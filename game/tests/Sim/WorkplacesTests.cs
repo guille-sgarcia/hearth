@@ -87,6 +87,7 @@ public class WorkplacesTests
         var world = Worlds.CreateWorld(2);
         var player = world.Agents.First((agent) => agent.Role == "player");
         var ferry = Site("ferry");
+        Autonomy.Set(world, player, "off"); // Only Off stays on a closed shift until walked away.
         player.X = ferry.UseX;
         player.Z = ferry.UseZ;
         world.Clock.Minute = 20 * 60;
