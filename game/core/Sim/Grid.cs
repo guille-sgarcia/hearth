@@ -161,6 +161,57 @@ public static class Grid
     [ThreadStatic] static WalkField? cachedField;
     [ThreadStatic] static Dictionary<double, FieldCache>? fieldCaches;
 
+    [ThreadStatic] static Dictionary<double, FieldCache>? scratch;
+
+    internal static T InPreview<T>(Func<T> inspect)
+    {
+        var (live, caches) = (cachedField, fieldCaches);
+        cachedField = Occupy.WalkField();
+        fieldCaches = scratch ?? new();
+        scratch = null;
+        foreach (var cache in fieldCaches.Values)
+        {
+            Array.Fill(cache.Blocked, (byte)255);
+            Array.Fill(cache.Room, (byte)255);
+            Array.Fill(cache.Height, double.NaN);
+            Array.Clear(cache.Between);
+            Array.Clear(cache.Squeeze);
+            cache.ByCentres = true;
+        }
+        try { return inspect(); }
+        finally
+        {
+            scratch = fieldCaches;
+            (cachedField, fieldCaches) = (live, caches);
+        }
+    }
+
+    // The same four neighbours and collision tests as a lived route, without
+    // searching the whole town once per piece of furniture.
+    internal static void Flood(Spot from, double story, Func<int, int, bool> visited, Action<int, int> mark)
+    {
+        if (NearestFreeFrom(from.X, from.Z, story) is not { } start || visited(start.Ix, start.Iz)) return;
+        var cache = CacheFor(story);
+        var stack = new Stack<(int, int)>();
+        mark(start.Ix, start.Iz);
+        stack.Push(start);
+        while (stack.TryPop(out var cell))
+        {
+            var current = Index(cell.Item1, cell.Item2);
+            foreach (var (dx, dz) in DIRS)
+            {
+                var nx = cell.Item1 + dx;
+                var nz = cell.Item2 + dz;
+                if (visited(nx, nz) || CellBlocked(nx, nz, story)) continue;
+                var next = Index(nx, nz);
+                if (WallBetween(cache, current, next, story) || story == 0 && CellStepBlocked(cache.Height, current, next)) continue;
+                if (CellRoom(nx, nz, story) == 2 && !Squeezes(cache, nx, nz, story)) continue;
+                mark(nx, nz);
+                stack.Push((nx, nz));
+            }
+        }
+    }
+
     static FieldCache CacheFor(double story)
     {
         var current = Occupy.WalkField();

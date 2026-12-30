@@ -152,8 +152,10 @@ public static class HomePlots
         var door = OutsideDoor(model);
         var map = Reach.Of(model);
         var clear = door != null && map != null && map.ReachedAt(door.Inside.X, door.Inside.Z) && map.ReachedAt(door.Outside.X, door.Outside.Z);
+        var access = Inspect(model);
+        clear &= door != null && access.CanStand(door.Inside.X, door.Inside.Z, 0);
         var fixtures = model.Furniture.Where(p => (p.Story ?? 0) == 0 && rooms.Any(r => Geom.PointInPolygon(p.Position, r.Polygon)) &&
-                map != null && Reach.Usable(map, p)).Select(BuildLife.FixtureOfPiece).ToList();
+                map != null && Reach.Usable(map, p) && access.Usable.Contains(p.Id)).Select(BuildLife.FixtureOfPiece).ToList();
         var beds = fixtures.Count(f => f == "bed");
         var bed = beds > 0;
         var food = fixtures.Contains("larder");
@@ -167,10 +169,26 @@ public static class HomePlots
 
     public static string? Missing(HouseholdModel model) => Check(model).Missing;
 
+    internal sealed record Access(IReach? Routes, HashSet<string> Usable)
+    {
+        internal bool CanStand(double x, double z, double story) => Routes?.Has(x, z, story) ?? true;
+    }
+
+    // Share the sim's flood and use positions. A geometrically clear side of
+    // a bed is not enough if the game has no walk to its actual use position.
+    internal static Access Inspect(HouseholdModel model) => Occupy.Preview(model, () =>
+    {
+        var routes = BuildLife.HouseReach(model);
+        var usable = model.Furniture.Where(p => BuildLife.FixtureOfPiece(p) is
+                "bed" or "larder" or "cupboard" or "toilet" or "sink" or "tub" or "shower" or "cot" or "table")
+            .Where(p => BuildLife.Usable(model, p, routes)).Select(p => p.Id).ToHashSet();
+        return new Access(routes, usable);
+    });
+
     // A lane house can predate plumbing, have an open gap for a front door or keep
     // a bed in the loft. Preserve what was usable when this editing session began.
-    static HashSet<string?> ReachableFixtures(HouseholdModel model, Dictionary<double, Reach.Map>? floors) =>
-        model.Furniture.Where(p => floors != null &&
+    static HashSet<string?> ReachableFixtures(HouseholdModel model, Dictionary<double, Reach.Map>? floors, Access access) =>
+        model.Furniture.Where(p => floors != null && access.Usable.Contains(p.Id) &&
             floors.TryGetValue(Stories.StoryOf(p.Story), out var map) && Reach.Usable(map, p))
             .Select(BuildLife.FixtureOfPiece).ToHashSet();
 
@@ -189,10 +207,12 @@ public static class HomePlots
         entry ??= home == null ? null : BuildLife.ShellFor(world, home.Id, home.HomeChunkId);
         var original = entry == null ? null : Reach.Every(entry);
         var proposed = Reach.Every(model);
+        var old = entry == null ? null : Inspect(entry);
+        var next = Inspect(model);
         if (home != null)
         {
-            var before = ReachableFixtures(entry!, original);
-            var after = ReachableFixtures(model, proposed);
+            var before = ReachableFixtures(entry!, original, old!);
+            var after = ReachableFixtures(model, proposed, next);
             if (Find(model.AdoptedStructureId) != null)
             {
                 if (Missing(model) is { } missing) return missing;
@@ -214,7 +234,9 @@ public static class HomePlots
         // Build pauses the whole lane. Check everyone at their actual position, even
         // visitors and sleeping children. Painting must not inherit an older obstruction.
         foreach (var person in world.Agents)
-            if (!CanLeave(person, model, proposed) && (entry != null ? CanLeave(person, entry, original) : person.Story == 0))
+            if ((!CanLeave(person, model, proposed) || !next.CanStand(person.X, person.Z, person.Story ?? 0)) &&
+                (entry == null ? (person.Story ?? 0) == 0 : CanLeave(person, entry, original) &&
+                    old!.CanStand(person.X, person.Z, person.Story ?? 0)))
                 return $"Give {person.Name} a way out";
         return null;
     }

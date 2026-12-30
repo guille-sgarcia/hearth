@@ -781,7 +781,7 @@ public static partial class Actions
     }
 
     /// <summary>Where a body steps on or off a stair.</summary>
-    static Spot StairEnd(StairPortal stair, Vec2 end, double story)
+    internal static Spot StairEnd(StairPortal stair, Vec2 end, double story)
     {
         foreach (var k in new[] { 1, 0.95, 0.9, 0.85, 0.8, 0.75 })
         {

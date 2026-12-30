@@ -78,6 +78,9 @@ public static partial class HomeHousing
             if (target == null) return false;
         }
         var carried = new Dictionary<string, string>();
+        // An unsuccessful scan tried every position. More boxes can only
+        // take away floor space, so don't repeat it for each identical item.
+        var full = new HashSet<(string Kind, string? Catalog, double Width, double Depth)>();
         foreach (var piece in Belongings(old).OrderByDescending(p => p.Footprint.Width * p.Footprint.Depth))
         {
             if (take && target != null)
@@ -86,14 +89,19 @@ public static partial class HomeHousing
                 for (var n = 2; target.Furniture.Any(p => p.Id == id); n++) id = $"{piece.Id}-{n}";
                 var packed = piece.DeepCopy() with { Id = id, Builtin = null };
                 Hearth.Core.Js.JsJson.DeleteKey(packed, "builtin");
-                if (Furnish.FindSpace(target, packed) is { } next)
+                var shape = (piece.Kind, piece.Catalog, piece.Footprint.Width, piece.Footprint.Depth);
+                if (!full.Contains(shape) && Furnish.FindSpace(target, packed) is { } next)
                 {
                     target = next;
                     if (source!.Storage.TryGetValue(piece.Id, out var storage)) target.Storage[id] = storage;
                     if (source.Beds.TryGetValue(piece.Id, out var bed)) target.Beds[id] = bed with { OccupantId = null };
                     carried[Builtins.SimId(piece, source)] = Builtins.SimId(packed, target);
                 }
-                else if (piece.Paid is > 0) refund += piece.Paid.Value;
+                else if (piece.Paid is > 0)
+                {
+                    full.Add(shape);
+                    refund += piece.Paid.Value;
+                }
                 else return false;
             }
             source!.Furniture.RemoveAll(p => p.Id == piece.Id);
