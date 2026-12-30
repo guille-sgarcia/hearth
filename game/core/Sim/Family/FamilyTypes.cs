@@ -21,8 +21,13 @@ public sealed class TreePerson : JsObject
     /// <summary>The day they died, and how old they were.</summary>
     public double? Died { get; set; }
     public double? Aged { get; set; }
+    /// <summary>The age they will live to, where that is not the one their name gives (<see cref="Lifespan.LastYear"/>): somebody who came to the lane old.</summary>
+    public double? Until { get; set; }
     public List<string> Parents { get; set; } = new();
     public bool? Adopted { get; set; }
+    /// <summary>Brothers and sisters whose parents nobody here ever met, and other family (a cousin, somebody's aunt): both ways.</summary>
+    public List<string>? Siblings { get; set; }
+    public List<string>? Kin { get; set; }
     /// <summary>Whoever they made a home or had a child with, newest last.</summary>
     public List<string>? Partners { get; set; }
 }
@@ -58,6 +63,8 @@ public sealed class Infant : JsObject
     public bool Asleep { get; set; }
     /// <summary>The sim minute the crying began; null while content.</summary>
     public double? Crying { get; set; }
+    /// <summary>Since when one of their needs has been low, asleep or awake; null while none is.</summary>
+    public double? Low { get; set; }
     /// <summary>Who saw to them last, and when.</summary>
     public string? Carer { get; set; }
     public double CaredAt { get; set; }

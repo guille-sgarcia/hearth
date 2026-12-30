@@ -236,9 +236,12 @@ public static class SaveFormat
         foreach (var agent in world.Agents)
         {
             if (agent.Life == null) continue;
-            var felt = agent.Emotion;
+            // (What they feel, though, is as it was: from a memory faded since by a hair, someone came back sad, and the
+            // whole lane's day went another way.)
+            var (felt, feeling, mood) = (agent.Emotion, agent.Life.Feeling, agent.Life.Mood);
             Moods.Refresh(world, agent);
             agent.Emotion = felt;
+            if (feeling != null) (agent.Life.Feeling, agent.Life.Mood) = (feeling, mood);
         }
         return world;
     }

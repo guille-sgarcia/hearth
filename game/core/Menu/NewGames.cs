@@ -64,6 +64,26 @@ public static class NewGames
             ?? houses.FirstOrDefault((house) => house.Sleeps >= beds) ?? houses[0];
     }
 
+    /// <summary>What to know about beds before moving these people into this house, plainly; "" when there is one for everybody and will be.</summary>
+    public static string Beds(StartHouse house, HouseholdPlan plan)
+    {
+        var (grown, little) = (plan.People.Count((person) => person.Years >= 5), plan.People.Count((person) => person.Years < 5));
+        var (short_, later) = (Math.Max(0, grown - house.Sleeps), Math.Max(0, grown + little - house.Sleeps));
+        var lines = new List<string>();
+        if (short_ > 0) lines.Add($"{house.Name} has {Beds(house.Sleeps)} for {Count(grown)} people. {Capital(Count(short_))} of them will sleep on the sofa, in a chair or on the floor, and wake the worse for it.");
+        if (later > short_)
+        {
+            var more = later - short_;
+            var soon = plan.People.Where((person) => person.Years < 5).Max((person) => person.Years);
+            lines.Add($"{(little == 1 ? "The little one wants" : $"The {Count(little)} little ones want")} a bed at five{(soon >= 3 ? ", which is days away" : ", which is a week or so away")}, and there {(house.Sleeps - grown <= 0 ? "is none" : $"are only {Count(house.Sleeps - grown)}")} to spare: {Count(more)} more will go without.");
+        }
+        if (little > 1) lines.Add($"{Capital(Count(little))} little ones share one cot.");
+        return string.Join(" ", lines);
+
+        static string Beds(int n) => n switch { 0 => "no beds", 1 => "one bed", _ => $"{Count(n)} beds" };
+        static string Capital(string word) => char.ToUpperInvariant(word[0]) + word[1..];
+    }
+
     /// <summary>
     /// A new game's first morning. With a household of the player's own, it moves in: into an empty house, or into one
     /// whose people then never lived on this lane.
@@ -77,6 +97,8 @@ public static class NewGames
         if (game.Own is not { } plan) return Start(world, game.HouseholdId, game.AgentId, chance);
         var house = HouseFor(world, plan).Id;
         Casting.Vacate(world, house);
+        // (Two posts to a place: a neighbour who had one of theirs never did.)
+        foreach (var crew in plan.People.Where((person) => person.Career != null).GroupBy((person) => person.Career!)) Casting.Spare(world, crew.Key, HouseholdPlan.POSTS - crew.Count());
         var ids = Casting.Place(world, plan.Cast(house));
         var played = ids.ElementAtOrDefault(game.Play);
         if (world.Agents.FirstOrDefault((agent) => agent.Id == played) is not { } chosen || !Grown.Is(chosen)) played = ids.First((id) => world.Agents.Any((agent) => agent.Id == id && Grown.Is(agent)));
@@ -99,10 +121,18 @@ public static class NewGames
             asked.Role = "player";
         }
         Guide.Begin(world);
+        foreach (var agent in world.Agents) Moods.Refresh(world, agent);
         return world;
     }
 
-    public static List<StartHome> Homes(World world) => world.Households
+    public static List<StartHome> Homes(World world)
+    {
+        // (Who is whose brother is written down as their lives are: without that, they were friends sharing.)
+        Life.Ensure(world);
+        return HomesOf(world);
+    }
+
+    static List<StartHome> HomesOf(World world) => world.Households
         .Select((home) =>
         {
             var people = home.MemberIds.Select((id) => world.Agents.FirstOrDefault((agent) => agent.Id == id)).Where((agent) => agent != null).Select((agent) => agent!).ToList();

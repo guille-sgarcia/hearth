@@ -55,7 +55,7 @@ public static partial class SocialStories
             if (p.Role == "player" && !Autonomy.PlayingSelf(p) || p.Queue is { Count: > 0 } || Appointment(w, p) != item) continue;
             var act = p.Channels?.Posture ?? p.Action;
             if (act == null || act.EventId == item.Id || act.Next?.Label == $"To {Happenings.Named(w, item)}") continue;
-            if (act.Type == "use" && act.Verb == "eat" && p.Needs.Hunger < 30) continue;
+            if (p.Needs.Hunger < 30 && Hunger.Eating(w, p)) continue;
             SocialModel.DropMember(w, p.Id);
             Actions.CancelAction(w, p);
             p.ThinkAt = Life.Now(w);

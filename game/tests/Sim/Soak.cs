@@ -41,8 +41,12 @@ public sealed class Soak
 
     sealed class Track
     {
-        public double X, Z, Story, MovedAt, SinceAct, HeadAt, WalledAt = -1;
-        public string Act = "", Head = "";
+        /// <summary>The spot they last got away from, when, and the minutes of walking and of standing in something since.</summary>
+        public double X, Z, Story, Walked, Walled;
+        public double SinceAct, SinceIdle, HeadAt;
+        /// <summary>What they are doing, itself and not in words: two naps on one bed are two naps.</summary>
+        public SimAction? Act;
+        public string Head = "";
     }
 
     /// <param name="lane">The lane it is run on; null: Cinder Lane classic.</param>
@@ -96,7 +100,9 @@ public sealed class Soak
             // (The camera is where the player is, as in play.)
             if (world.Agents.FirstOrDefault((a) => a.Role == "player") is { } me) world.Watch = new Watch { X = me.X, Z = me.Z };
             if (world.Clock.TimeScale <= 0) world.Clock.TimeScale = Time.PACE_SCALE[3];
+            var before = Now(world);
             SimLoop.Simulate(world, 1);
+            if (look) foreach (var agent in world.Agents) Follow(agent, Now(world), Now(world) - before);
             if (Now(world) >= nextAct)
             {
                 nextAct = Now(world) + random.Next(3, 60);
@@ -321,25 +327,35 @@ public sealed class Soak
         yield return ("comfort", side.Comfort);
     }
 
-    /// <summary>Nobody walks on the spot, stands in a wall, does one thing for a day, or waits half a day for what is next on their list.</summary>
+    Track TrackOf(Agent agent, double now)
+    {
+        if (!_tracks.TryGetValue(agent.Id, out var t)) _tracks[agent.Id] = t = new Track { X = agent.X, Z = agent.Z, Story = agent.Story ?? 0, SinceAct = now, SinceIdle = now, HeadAt = now };
+        return t;
+    }
+
+    /// <summary>Every step: nobody walks for an hour and a half and is still within a metre of where they were, nor stands in a wall.</summary>
+    void Follow(Agent agent, double now, double minutes)
+    {
+        var t = TrackOf(agent, now);
+        if (Math.Abs(agent.X - t.X) + Math.Abs(agent.Z - t.Z) > 1 || (agent.Story ?? 0) != t.Story) (t.X, t.Z, t.Story, t.Walked, t.Walled) = (agent.X, agent.Z, agent.Story ?? 0, 0, 0);
+        if (!ReferenceEquals(agent.Action, t.Act)) (t.Act, t.SinceAct) = (agent.Action, now);
+        if (agent.Action != null) t.SinceIdle = now;
+        if (agent.Action?.Type is "go" or "ride") t.Walked += minutes;
+        if (agent.Action?.Type != "use" && Grid.BodyBlocked(agent.X, agent.Z, 0.05, agent.Story ?? 0)) t.Walled += minutes;
+        if (t.Walked > 90) Fault("stuck", agent.Id, $"{Describe(agent.Action)}, {t.Walked:0} min of walking at {agent.X:0.00},{agent.Z:0.00} s{agent.Story}");
+        if (t.Walled > 120) Fault("walled", agent.Id, $"{Describe(agent.Action)} inside something for {t.Walled:0} min at {agent.X:0.00},{agent.Z:0.00} s{agent.Story}");
+    }
+
+    /// <summary>Nobody does one thing for a day, nor nothing for half of one, nor waits as long for what is next on their list.</summary>
     void Stuck(World world, Agent agent, double now)
     {
-        if (!_tracks.TryGetValue(agent.Id, out var t)) _tracks[agent.Id] = t = new Track { MovedAt = now, SinceAct = now, HeadAt = now };
-        if (Math.Abs(agent.X - t.X) + Math.Abs(agent.Z - t.Z) > 0.3 || (agent.Story ?? 0) != t.Story) (t.X, t.Z, t.Story, t.MovedAt) = (agent.X, agent.Z, agent.Story ?? 0, now);
+        var t = TrackOf(agent, now);
         var act = Describe(agent.Action);
-        if (act != t.Act) (t.Act, t.SinceAct) = (act, now);
         var head = agent.Queue is { Count: > 0 } queue ? $"{queue[0].ObjectId}{queue[0].Verb}{queue[0].Label}" : "";
         if (head != t.Head) (t.Head, t.HeadAt) = (head, now);
-        if (agent.Action?.Type is "go" or "ride" && now - t.MovedAt > 90 && now - t.SinceAct > 90) Fault("stuck", agent.Id, $"{act} for {now - t.SinceAct:0} min at {agent.X:0.00},{agent.Z:0.00} s{agent.Story}");
         if (act != "" && now - t.SinceAct > 20 * 60) Fault("long", agent.Id, $"{act} for {(now - t.SinceAct) / 60:0} h");
-        if (act == "" && agent.Role == "resident" && Autonomy.LevelOf(agent) == "full" && now - t.SinceAct > 6 * 60 && Channels.LiveTalk(agent) == null) Fault("idle", agent.Id, $"did nothing for {(now - t.SinceAct) / 60:0} h at {agent.X:0.0},{agent.Z:0.0} s{agent.Story}");
-        if (head != "" && act == "" && now - t.HeadAt > 6 * 60) Fault("queue", agent.Id, $"free, with {head} next for {(now - t.HeadAt) / 60:0} h; it is held by {ObjectActions.UsedBy(world, agent.Queue![0].ObjectId, agent.Id)?.Id ?? "nobody"}");
-        if (agent.Action?.Type != "use" && Grid.BodyBlocked(agent.X, agent.Z, 0.05, agent.Story ?? 0))
-        {
-            if (t.WalledAt < 0) t.WalledAt = now;
-            if (now - t.WalledAt > 120) Fault("walled", agent.Id, $"{act} inside something for {now - t.WalledAt:0} min at {agent.X:0.00},{agent.Z:0.00} s{agent.Story}");
-        }
-        else t.WalledAt = -1;
+        if (act == "" && agent.Role == "resident" && Autonomy.LevelOf(agent) == "full" && now - t.SinceIdle > 6 * 60 && Channels.LiveTalk(agent) == null) Fault("idle", agent.Id, $"did nothing for {(now - t.SinceIdle) / 60:0} h at {agent.X:0.0},{agent.Z:0.0} s{agent.Story}");
+        if (head != "" && now - t.SinceIdle > 6 * 60 && now - t.HeadAt > 6 * 60) Fault("queue", agent.Id, $"free, with {head} next for {(now - t.HeadAt) / 60:0} h; it is held by {ObjectActions.UsedBy(world, agent.Queue![0].ObjectId, agent.Id)?.Id ?? "nobody"}");
     }
 
     static string Describe(SimAction? action) => action == null ? "" : $"{action.Type}:{action.ObjectId ?? action.Next?.ObjectId ?? action.Next?.Type}:{action.Verb ?? action.Next?.Verb}:{action.PartnerId ?? action.Next?.PartnerId}{action.WorkplaceId}{action.EventId}";

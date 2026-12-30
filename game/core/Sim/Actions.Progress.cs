@@ -242,7 +242,7 @@ public static partial class Actions
         while (end + 1 < points.Count && (points[end + 1].Story ?? story) == story) end += 1;
         var goal = points[end];
         var avoid = world.Agents
-            .Where(other => other.Id != agent.Id && StoryOf(other) == story && JsMath.Hypot(other.X - agent.X, other.Z - agent.Z) < 5)
+            .Where(other => other.Id != agent.Id && StoryOf(other) == story && other.Life?.Abed != true && JsMath.Hypot(other.X - agent.X, other.Z - agent.Z) < 5)
             .Where(other => JsMath.Hypot(other.X - goal.X, other.Z - goal.Z) > 0.3)
             .Select(other => new Avoid(other.X, other.Z, Bodies.BodyClearance(agent.Appearance, other.Appearance) + 0.05))
             .ToList();

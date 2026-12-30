@@ -101,6 +101,14 @@ public static class Casting
             var child = Family.PersonOf(state, ids[tie.B])!;
             if (child.Parents.Count < 2 && !child.Parents.Contains(ids[tie.A])) child.Parents.Add(ids[tie.A]);
         }
+        // And everything that follows from it: a sister's brother, a grandmother's sister, the little ones too.
+        var family = new Kinship(ids.Count, cast.Ties);
+        void Both(int a, int b, Func<TreePerson, List<string>> list)
+        {
+            foreach (var (me, other) in new[] { (a, b), (b, a) }) if (!list(Family.PersonOf(state, ids[me])!).Contains(ids[other])) list(Family.PersonOf(state, ids[me])!).Add(ids[other]);
+        }
+        for (var i = 0; i < ids.Count; i++) for (var j = i + 1; j < ids.Count; j++) if (family.Siblings(i, j)) Both(i, j, (person) => person.Siblings ??= new());
+        for (var i = 0; i < ids.Count; i++) for (var j = i + 1; j < ids.Count; j++) if (family.Kin(i, j) && Family.Relation(world, ids[i], ids[j]) == "") Both(i, j, (person) => person.Kin ??= new());
         // The grown ones, then the children, who take after them.
         foreach (var i in Enumerable.Range(0, cast.People.Count).OrderByDescending((i) => cast.People[i].Years))
         {
@@ -125,6 +133,7 @@ public static class Casting
         for (var i = 0; i < ids.Count; i++)
             if (cast.People[i].Story is { IsEmpty: false } story && world.Agents.Any((agent) => agent.Id == ids[i])) Life.SeedBackstory(world, ids[i], story);
         Stand(world, home);
+        foreach (var id in ids) Lifespan.Settle(world, id);
         return ids;
     }
 
@@ -170,6 +179,19 @@ public static class Casting
         if (!Skills.Known(id) || !(points > 0)) return;
         var kept = (agent.Skills ?? new List<Skill>()).Where((skill) => skill.Id != id || skill.Part != Skills.PART);
         agent.Skills = kept.Append(new Skill { Id = id, Part = Skills.PART, Tick = Math.Clamp(points, 0, 100) }).ToList();
+    }
+
+    /// <summary>Leave no more than this many of a workplace's posts with whoever is on the lane now; the rest never had one.</summary>
+    internal static void Spare(World world, string careerId, int most)
+    {
+        var holders = world.Economy.Households.SelectMany((home) => home.Employments).Where((job) => job.CareerId == careerId).OrderByDescending((job) => job.StepIndex).ThenBy((job) => job.CharacterId, StringComparer.Ordinal).Select((job) => job.CharacterId).ToList();
+        foreach (var id in holders.Skip(Math.Max(0, most)))
+        {
+            Life.SetEmployment(world, id, (had, _) => (null, had != null));
+            if (world.Agents.FirstOrDefault((agent) => agent.Id == id) is not { Life: { } life } agent) continue;
+            (life.Step, life.Standing, life.Work) = (-1, 0, null);
+            if (agent.Action?.Type is "shift" or "ride" || agent.Action?.Next?.Type is "shift" or "board") (agent.Action, agent.Channels) = (null, null);
+        }
     }
 
     /// <summary>They have held this post a good while: nothing is told, and nobody remembers being taken on.</summary>
@@ -224,6 +246,8 @@ public static class Casting
     /// <summary>About the house, each at something of its own, not all of them on the doormat.</summary>
     static void Stand(World world, Household home)
     {
+        // (The walk field may still be of whatever was played before this.)
+        BuildLife.PublishHousehold(world);
         var people = world.Agents.Where((agent) => agent.HouseholdId == home.Id).ToList();
         var spots = world.Objects.Where((obj) => obj.ChunkId == home.HomeChunkId && (obj.Story ?? 0) == 0 && obj.Unreachable != true && !Grid.BodyBlocked(obj.UseX, obj.UseZ) && Layout.InsideClosedHouse(obj.UseX, obj.UseZ)?.Id == home.HomeChunkId)
             .OrderBy((obj) => Life.Hash(world, home.Id, obj.Id)).ToList();
@@ -282,6 +306,7 @@ public static class Casting
         world.Neighborhood = BlockLife.FreshNeighborhood(world);
         Streams.ApplyStream(world);
         Quiet(world);
+        foreach (var agent in world.Agents) Moods.Refresh(world, agent);
     }
 
     /// <summary>A household has come to the lane this morning: the first line of its story.</summary>
@@ -341,6 +366,8 @@ public static class Casting
                 {
                     person.Parents.RemoveAll(gone.Contains);
                     person.Partners?.RemoveAll(gone.Contains);
+                    person.Siblings?.RemoveAll(gone.Contains);
+                    person.Kin?.RemoveAll(gone.Contains);
                 }
             }
             foreach (var other in world.Agents)

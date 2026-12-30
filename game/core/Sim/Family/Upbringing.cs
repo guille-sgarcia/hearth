@@ -160,7 +160,8 @@ public static class Upbringing
         }
         if (ofDay < SET_OUT || ofDay > SCHOOL_END - 60 || !Autonomy.MayThink(world, agent)) return;
         if (AtSchool(agent)) Sit(world, agent, school);
-        else if (agent.Needs.Hunger > 35 || ofDay > 9.5 * 60) Actions.Travel(world, agent, CommuteAim.Work(SCHOOL));
+        // (Late for breakfast is late for school: an hour on the ferry with nothing inside them is worse.)
+        else if (agent.Needs.Hunger > 35 || ofDay > 9.5 * 60 && agent.Needs.Hunger > 18) Actions.Travel(world, agent, CommuteAim.Work(SCHOOL));
     }
 
     /// <summary>In class in school hours: whatever else comes to mind waits (for <see cref="Decisions"/>).</summary>

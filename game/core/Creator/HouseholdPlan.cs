@@ -27,6 +27,8 @@ public sealed record PlanPerson(string First, string Family, double Years, strin
 public sealed record HouseholdPlan
 {
     public const int MOST = 8;
+    /// <summary>Hands one workplace takes on, all told.</summary>
+    public const int POSTS = 2;
     public const double OLDEST = 90, LEAST_PURSE = 0, MOST_PURSE = 500, USUAL_PURSE = 60;
     /// <summary>Years between a parent and a child, at least and at most.</summary>
     public const double PARENT_FROM = 18, PARENT_TO = 55;
@@ -79,9 +81,17 @@ public sealed record HouseholdPlan
         var made = change(People[at]);
         made = made with { Years = Age(made.Years), Frame = made.Frame == "masculine" ? "masculine" : "feminine", First = Clean(made.First), Family = Clean(made.Family) };
         if (made.Career != null && (made.Years < Grown.YEARS || Careers.CrewOf(made.Career) == null)) made = made with { Career = null };
+        // (A place has two posts. Whoever has them keeps them.)
+        if (made.Career != null && made.Career != People[at].Career && Posts(made.Career) >= POSTS) made = made with { Career = People[at].Career };
         var plan = this with { People = People.Select((person, i) => i == at ? made : person).ToList() };
-        return plan with { Ties = plan.Ties.Where((tie) => plan.CouldBe(tie)).ToList() };
+        plan = plan with { Ties = plan.Ties.Where((tie) => plan.CouldBe(tie)).ToList() };
+        // (Three in a row of brothers can be too far apart end to end: the last thing said goes first.)
+        while (plan.Wrong != null && plan.Ties.Count > 0) plan = plan with { Ties = plan.Ties.Take(plan.Ties.Count - 1).ToList() };
+        return plan;
     }
+
+    /// <summary>How many of them work there.</summary>
+    public int Posts(string career) => People.Count((person) => person.Career == career);
 
     static double Age(double years) => double.IsFinite(years) ? Math.Clamp(Math.Floor(years), 0, OLDEST) : 28;
 
@@ -103,7 +113,7 @@ public sealed record HouseholdPlan
             "parent" => a.Years >= Grown.YEARS && a.Years - b.Years is >= PARENT_FROM and <= PARENT_TO,
             "partners" => Grown.Fits(a.Years, b.Years),
             "exes" => Grown.Is(a.Years) && Grown.Is(b.Years),
-            "siblings" => Math.Abs(a.Years - b.Years) <= 25,
+            "siblings" => Math.Abs(a.Years - b.Years) <= Kinship.MOST_APART,
             "rivals" or "old_friends" => a.Years >= 13 && b.Years >= 13,
             _ => Life.TieDef(tie.Kind) != null,
         };
@@ -112,21 +122,16 @@ public sealed record HouseholdPlan
     IEnumerable<int> Parents(int of) => Ties.Where((tie) => tie.Kind == "parent" && tie.B == of).Select((tie) => tie.A);
     int? Partner(int of) => Ties.Where((tie) => tie.Kind == "partners" && (tie.A == of || tie.B == of)).Select((tie) => (int?)(tie.A == of ? tie.B : tie.A)).FirstOrDefault();
 
-    /// <summary>Someone, those they come from, and those who come from the same: up the ties and across them, never down. (Two parents of one child are no kin to each other for it.)</summary>
-    HashSet<int> Line(int of)
-    {
-        var seen = new HashSet<int> { of };
-        var todo = new Queue<int>(new[] { of });
-        while (todo.Count > 0)
-        {
-            var at = todo.Dequeue();
-            foreach (var up in Parents(at)) if (seen.Add(up)) todo.Enqueue(up);
-            foreach (var tie in Ties.Where((tie) => tie.Kind is "siblings" or "family" && (tie.A == at || tie.B == at))) if (seen.Add(tie.A == at ? tie.B : tie.A)) todo.Enqueue(tie.A == at ? tie.B : tie.A);
-        }
-        return seen;
-    }
+    Kinship Kinfolk => new(People.Count, Ties);
+    (int A, int B, string Why)? Wrong => Kinfolk.Wrong(People.Select((person) => person.Years).ToList());
 
-    bool Kin(int a, int b) => Line(a).Overlaps(Line(b));
+    /// <summary>What two people are to each other by way of somebody else in the house ("a brother's brother"), where nothing nearer was said outright; or null.</summary>
+    public string? KinOf(int a, int b)
+    {
+        if (a == b || a < 0 || b < 0 || a >= People.Count || b >= People.Count || Between(a, b)?.Kind is "parent" or "siblings" or "family" or "partners" or "exes") return null;
+        var family = Kinfolk;
+        return family.Siblings(a, b) ? "siblings" : family.Kin(a, b) ? "family" : null;
+    }
 
     /// <summary>What <paramref name="a"/> could be to <paramref name="b"/> as the plan stands: romance for the grown and never within a family, a parent old enough, two parents at most, one partner each.</summary>
     public List<string> Options(int a, int b)
@@ -137,10 +142,9 @@ public sealed record HouseholdPlan
         {
             var tie = kind == "child" ? new CastTie(b, a, "parent") : new CastTie(a, b, kind);
             if (!without.CouldBe(tie)) return false;
-            if (kind is "partners" or "exes") return !without.Kin(a, b) && (kind == "exes" || without.Partner(a) == null && without.Partner(b) == null);
-            if (tie.Kind == "parent") return without.Parents(tie.B).Count() < 2 && !without.Line(tie.A).Contains(tie.B) && without.Partner(tie.A) != tie.B;
-            if (kind is "siblings" or "family") return without.Partner(a) != b;
-            return true;
+            if (kind == "partners" && (without.Partner(a) != null || without.Partner(b) != null)) return false;
+            // The whole house has to hold together with it, not only these two.
+            return (without with { Ties = without.Ties.Append(tie).ToList() }).Wrong == null;
         }).ToList();
     }
 
@@ -170,6 +174,8 @@ public sealed record HouseholdPlan
         if (People.FirstOrDefault((person) => person.First.Trim().Length == 0) != null) return "Everybody needs a first name";
         if (People.All((person) => !Grown.Is(person.Years))) return "Somebody in the house has to be grown up: eighteen, at least";
         if (Ties.Any((tie) => !CouldBe(tie))) return "Two of them cannot be what they are said to be";
+        if (People.GroupBy((person) => person.Career).FirstOrDefault((group) => group.Key != null && group.Count() > POSTS) is { } crowd) return $"The {Life.WorkName(crowd.Key!)} has work for {POSTS}, not {crowd.Count()}";
+        if (Wrong is { } wrong) return $"{People[wrong.A].First} and {People[wrong.B].First} {wrong.Why}";
         return null;
     }
 

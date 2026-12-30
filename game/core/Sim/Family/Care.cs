@@ -21,6 +21,8 @@ public static class Care
     const double WAKES = 6, HELP = 40, HERE = 80;
     /// <summary>So many times an outsider had to step in before the little one goes to stay with someone for a day.</summary>
     const double TOO_OFTEN = 2.5;
+    /// <summary>A need as low as this will not wait for whoever is at home to notice.</summary>
+    const double DIRE = 12;
 
     static Agent? Find(World world, string? id) => id == null ? null : world.Agents.FirstOrDefault((agent) => agent.Id == id);
 
@@ -76,8 +78,9 @@ public static class Care
     {
         var state = world.Life?.Family;
         if (state == null) return;
-        // While there are little ones on the lane, a sleeper is in the bed and out of the way of whoever gets up.
-        foreach (var agent in world.Agents) if (agent.Life != null) agent.Life.Abed = state.Infants.Count > 0 && AsleepNow(agent) ? true : null;
+        // A sleeper is in the bed and out of the way of whoever gets up, or goes to the bed beside it. (Left standing at the
+        // bedside for a body to walk round, one kept another from the next bed for two hours of the night.)
+        foreach (var agent in world.Agents) if (agent.Life != null) agent.Life.Abed = AsleepNow(agent) ? true : null;
         if (state.Infants.Count == 0) return;
         var now = Life.Now(world);
         var ofDay = ((minute % 1440) + 1440) % 1440;
@@ -108,7 +111,8 @@ public static class Care
                 infant.Clean = Clamp(infant.Clean - 0.09 * tot * crossed);
                 infant.Comfort = Clamp(infant.Comfort - 0.02 * crossed);
                 infant.Rest = Clamp(infant.Rest + (night ? 0.2 : 0.55) * crossed);
-                if (infant.Fed < 26 || infant.Clean < 16 || (!night && infant.Rest >= 97)) infant.Asleep = false;
+                // (Worn out and hungry they sleep a little before the hunger wakes them.)
+                if ((infant.Fed < 26 || infant.Clean < 16) && infant.Rest > 10 || (!night && infant.Rest >= 97)) infant.Asleep = false;
             }
             else
             {
@@ -123,7 +127,10 @@ public static class Care
             if (infant.Asleep) infant.Crying = null;
             else if (infant.Crying == null && (Lowest(infant) < CRIES || infant.Rest < 8)) infant.Crying = now;
             else if (infant.Crying != null && Lowest(infant) >= CONTENT && infant.Rest >= 12) infant.Crying = null;
-            if (infant.Crying is { } since) Hear(world, infant, now, now - since, crossed);
+            // Being left is counted by the need and not by the noise: dropping off hungry, over and over, is no comfort.
+            if (Lowest(infant) >= CRIES) infant.Low = null;
+            else infant.Low ??= infant.Crying ?? now;
+            if ((infant.Low ?? infant.Crying) is { } since) Hear(world, infant, now, now - since, crossed);
         }
     }
 
@@ -163,8 +170,14 @@ public static class Care
         var home = world.Agents.Where((agent) => HomeNow(agent, infant)).ToList();
         var first = infant.Name.Split(' ')[0];
         foreach (var agent in home)
-            if (agent.Life != null && !AsleepNow(agent)) Life.AddMoodlet(world, agent, "crying", $"{first} is crying", -4, "tense", 12);
+            if (infant.Crying != null && agent.Life != null && !AsleepNow(agent)) Life.AddMoodlet(world, agent, "crying", $"{first} is crying", -4, "tense", 12);
         var grown = home.Where((agent) => Grown.Is(agent)).ToList();
+        // Too far gone to wait, whoever is at the cot with another of them.
+        if (Lowest(infant) < DIRE && crying >= HELP && infant.Held == null)
+        {
+            SeenTo(world, infant, Helper(world, infant));
+            return;
+        }
         var coming = grown.Any((agent) => Tending(world, agent, infant));
         if (coming) return;
         var played = grown.FirstOrDefault((agent) => agent.Role == "player");
@@ -244,7 +257,7 @@ public static class Care
     static void SeenTo(World world, Infant infant, Agent? helper)
     {
         (infant.Fed, infant.Comfort, infant.Clean) = (88, 78, 88);
-        infant.Crying = null;
+        (infant.Crying, infant.Low) = (null, null);
         infant.CaredAt = Life.Now(world);
         var first = infant.Name.Split(' ')[0];
         if (helper == null) return;

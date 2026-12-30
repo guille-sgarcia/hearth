@@ -75,10 +75,40 @@ public static class Headway
         (life.Avoid ??= new Dictionary<string, double>())[who] = Life.Now(world) + (busy ? AVOID_SHORT : AVOID);
     }
 
+    /// <summary>
+    /// Jostled into a nook with no way out of it (behind the bench by the wall, with eight in a house), somebody stood there
+    /// till they starved: every walk was refused, so there was none to give up. They squeeze past, a step and no more.
+    /// </summary>
+    static void Squeeze(World world, Agent agent)
+    {
+        if (agent.Life == null || Channels.RunningActivities(agent).Count > 0) return;
+        var story = agent.Story ?? 0;
+        if (!Grid.ShutIn(agent.X, agent.Z, story)) return;
+        var house = Layout.InsideClosedHouse(agent.X, agent.Z)?.Id;
+        for (var ring = 1; ring <= 7; ring++)
+        for (var turn = 0; turn < 12; turn++)
+        {
+            var (x, z) = (agent.X + Math.Cos(turn * Math.PI / 6) * ring * 0.2, agent.Z + Math.Sin(turn * Math.PI / 6) * ring * 0.2);
+            if (Grid.BodyBlocked(x, z, Grid.BODY_RADIUS, story) || world.Agents.Any((other) => other != agent && (other.Story ?? 0) == story && JsMath.Hypot(other.X - x, other.Z - z) < 0.4) || Layout.InsideClosedHouse(x, z)?.Id != house || Grid.ShutIn(x, z, story)) continue;
+            Note(world, agent, "the way out", $"shut in, and squeezed past {ring * 0.2:0.0} m");
+            (agent.X, agent.Z) = (x, z);
+            agent.ThinkAt = Math.Min(agent.ThinkAt, Life.Now(world));
+            return;
+        }
+    }
+
+    static void Note(World world, Agent agent, string key, string why)
+    {
+        var uses = USES.GetValue(world, _ => new List<Use>());
+        if (uses.Count >= 200) uses.RemoveAt(0);
+        uses.Add(new Use(world.Clock.Day, world.Clock.Minute, agent.Id, key, agent.X, agent.Z, agent.Story ?? 0, why));
+    }
+
     /// <summary>Once a sim minute.</summary>
     public static void Tick(World world)
     {
         if (!Rhythm.On(world)) return;
+        if (Math.Floor(Life.Now(world)) % 5 == 0) foreach (var agent in world.Agents) Squeeze(world, agent);
         foreach (var agent in world.Agents)
         {
             if (agent.Life is not { } life) continue;
@@ -115,9 +145,7 @@ public static class Headway
     static void LetGo(World world, Agent agent, Action walk, string key, string why)
     {
         var now = Life.Now(world);
-        var uses = USES.GetValue(world, _ => new List<Use>());
-        if (uses.Count >= 200) uses.RemoveAt(0);
-        uses.Add(new Use(world.Clock.Day, world.Clock.Minute, agent.Id, key, agent.X, agent.Z, agent.Story ?? 0, why));
+        Note(world, agent, key, why);
         var avoid = agent.Life!.Avoid ??= new Dictionary<string, double>();
         foreach (var old in avoid.Where((row) => row.Value <= now).Select((row) => row.Key).ToList()) avoid.Remove(old);
         var next = walk.Next!;

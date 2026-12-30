@@ -64,6 +64,9 @@ public static class LifeSave
         life.PracticeGains = life.PracticeGains?.Where(p => Skills.Known(p.Key) && double.IsFinite(p.Value))
             .ToDictionary(p => p.Key, p => Math.Clamp(p.Value, 0, Skills.DailyLimit));
         if (life.Carry != null && (life.Carry is not ("groceries" or "baby") || life.CarryUntil is not double until || !double.IsFinite(until))) { life.Carry = null; life.CarryUntil = null; }
+        if (life.Feeling is { } feeling && (string.IsNullOrEmpty(feeling.Name) || !double.IsFinite(feeling.Strength))) life.Feeling = null;
+        life.Mood = Finite(life.Mood, 0);
+        if (life.Plate is double plate && !double.IsFinite(plate)) life.Plate = null;
         if (life.Urged != null && life.Urged is not ("Starving" or "Exhausted")) life.Urged = null;
         if (life.Carry == null) life.CarryUntil = null;
         if (life.Talked is double talked && (!double.IsFinite(talked) || talked <= 0)) life.Talked = null;

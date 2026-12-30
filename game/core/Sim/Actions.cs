@@ -732,7 +732,7 @@ public static partial class Actions
         var avoid = new List<Avoid>();
         foreach (var other in world.Agents)
         {
-            if (other.Id == agent.Id || StoryOf(other) != story) continue;
+            if (other.Id == agent.Id || StoryOf(other) != story || other.Life?.Abed == true) continue;
             if (JsMath.Hypot(other.X - goalX, other.Z - goalZ) < 0.35) continue;
             avoid.Add(new Avoid(other.X, other.Z, Bodies.BodyClearance(agent.Appearance, other.Appearance) + 0.06));
         }

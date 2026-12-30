@@ -209,6 +209,12 @@ public static class Decisions
     {
         var played = agent.Role == "player";
         if (played && (world.LifeOff || !Autonomy.Acts(agent))) return Intent.Wander();
+        // Before a promise, a lesson or anything else.
+        if (Hunger.Seek(world, agent) is { } food)
+        {
+            Autonomy.Note(world, agent, food, "Starving");
+            return food;
+        }
         if (SocialStories.Appointment(world, agent) is { } appointment)
         {
             var going = new Intent { Type = "event", EventId = appointment.Id };

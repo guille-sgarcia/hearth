@@ -112,8 +112,7 @@ public class TownLivenessTests
             Assert.All(whole, (d) => Assert.True(d.Ate, $"{id} went a day without eating"));
             Assert.All(whole, (d) => Assert.True(d.Slept, $"{id} went a day without sleep"));
             Assert.All(whole.Where((d) => d.WorkDay), (d) => Assert.True(d.Worked, $"{id} missed a work day"));
-            // (Somebody deep in talk may come to supper very late, and does.)
-            Assert.All(days, (d) => Assert.True(d.MinHunger > 1, $"{id} starved ({d.MinHunger:0})"));
+            Assert.All(days, (d) => Assert.True(d.MinHunger > 5, $"{id} starved ({d.MinHunger:0})"));
             Assert.All(days, (d) => Assert.True(d.LongestStill < 240, $"{id} stood frozen for {d.LongestStill:0} minutes"));
         }
         // Every resident with a job worked at some point.

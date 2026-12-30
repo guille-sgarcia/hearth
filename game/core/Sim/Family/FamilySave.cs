@@ -55,11 +55,14 @@ public static class FamilySave
             if (string.IsNullOrEmpty(person.Name)) person.Name = "Someone";
             person.Frame ??= "";
             person.Parents = (person.Parents ?? new()).Where((id) => id != null && id != person.Id && tree.Contains(id)).Distinct().Take(2).ToList();
+            (person.Siblings, person.Kin) = (Known(person.Siblings), Known(person.Kin));
+            List<string>? Known(List<string>? ids) => ids?.Where((id) => id != null && id != person.Id && tree.Contains(id)).Distinct().ToList() is { Count: > 0 } kept ? kept : null;
             person.Partners = person.Partners?.Where((id) => id != null && id != person.Id && tree.Contains(id)).Distinct().ToList();
             if (person.Partners?.Count == 0) person.Partners = null;
             if (person.Born is double born && !double.IsFinite(born)) person.Born = null;
             if (person.Grew is double grew && !double.IsFinite(grew)) person.Grew = null;
             if (person.Came is double came && !double.IsFinite(came)) person.Came = null;
+            if (person.Until is double until && !double.IsFinite(until)) person.Until = null;
             if (person.Aged is double aged && !double.IsFinite(aged)) person.Aged = null;
             // Nobody who lives here is dead.
             if (agents.Contains(person.Id) || person.Died is double died && !double.IsFinite(died)) (person.Died, person.Aged) = (null, null);
@@ -75,6 +78,7 @@ public static class FamilySave
             infant.Years = Math.Max(0, Math.Min(4.999, infant.Years));
             (infant.Fed, infant.Comfort, infant.Clean, infant.Rest) = (Level(infant.Fed), Level(infant.Comfort), Level(infant.Clean), Level(infant.Rest));
             if (infant.Crying is double crying && !double.IsFinite(crying)) infant.Crying = null;
+            if (infant.Low is double low && !double.IsFinite(low)) infant.Low = null;
             infant.CaredAt = Finite(infant.CaredAt, 0);
             infant.Missed = Math.Max(0, Finite(infant.Missed, 0));
             if (infant.Held != null && world.Agents.FirstOrDefault((agent) => agent.Id == infant.Held)?.Life?.Carry != "baby") infant.Held = null;

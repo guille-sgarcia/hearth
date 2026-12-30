@@ -78,6 +78,8 @@ public sealed class AgentLife : JsObject
     public string? Leaving { get; set; }
     /// <summary>The urgent need they have already been stopped for, while it lasts; or null.</summary>
     public string? Urged { get; set; }
+    /// <summary>When a plate of food was last brought to them (<see cref="Hunger"/>).</summary>
+    public double? Plate { get; set; }
     /// <summary>Something carried for a while (groceries from the market), and the sim minute it is put away.</summary>
     public string? Carry { get; set; }
     /// <summary>Minutes of conversation lately (rises while talking, ebbs after); "talked out" past a while.</summary>
@@ -109,16 +111,17 @@ public sealed class AgentLife : JsObject
     public Youth? Youth { get; set; }
     /// <summary>Got up for a crying little one: until this sim minute that comes first.</summary>
     public double? Tend { get; set; }
-    /// <summary>In bed asleep while the lane has little ones (<see cref="Care"/>): nobody bumps into them.</summary>
+    /// <summary>In bed asleep (<see cref="Care"/>): nobody bumps into them.</summary>
     public bool? Abed { get; set; }
 
     /// <summary>The last thing they did about someone they saw (a wave, a look away), for the view (core/Sim/Live/Reactions). Not saved.</summary>
     [JsonIgnore] public Reaction? React { get; set; }
 
+    /// <summary>How they feel, as the last life minute had it: what they do goes by it, so a loaded day must not work it out afresh. Null on older saves.</summary>
+    public Emotion? Feeling { get; set; }
+    public double Mood { get; set; }
     // Derived each life minute; not saved.
-    [JsonIgnore] public double Mood { get; set; }
     [JsonIgnore] public List<Moodlet> Shown { get; set; } = new();
-    [JsonIgnore] public Emotion? Feeling { get; set; }
     /// <summary>Why the last thing chosen on their own was chosen: the top two reasons ("Hungry · Close by"). Not saved.</summary>
     [JsonIgnore] public string Why { get; set; } = "";
     /// <summary>What that choice was ("Eat", "Talk to Jonah"). Not saved.</summary>
