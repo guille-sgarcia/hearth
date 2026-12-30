@@ -75,10 +75,10 @@ public class StoryTruthTests
                     Assert.True(Math.Abs(by - allowed) < 0.01 || Math.Abs(by) < 0.01, $"{def.Id}/{answer.Id} {what}: {by:+0;-0} marks out of nowhere. {line}");
                     foreach (var one in mirrored) Assert.Equal(Purse(w, one), P(w, one).Money);
                 }
-                Same("answered", answer.Do(View()));
+                Same("answered", answer.Do(View()).Line);
                 for (var key = answer.Goes; key != null;)
                 {
-                    var line = def.Doing(key)!.Then(View());
+                    var line = def.Doing(key)!.Then(View()).Line;
                     Same(key, line);
                     var next = w.Life!.Story!.Errands.LastOrDefault()?.Key;
                     w.Life.Story.Errands.Clear();
@@ -86,7 +86,7 @@ public class StoryTruthTests
                 }
                 if (answer.Later == null) continue;
                 Same("later", answer.Later(View()));
-                foreach (var errand in w.Life!.Story!.Errands.ToList()) Same(errand.Key, def.Doing(errand.Key)!.Then(View()));
+                foreach (var errand in w.Life!.Story!.Errands.ToList()) Same(errand.Key, def.Doing(errand.Key)!.Then(View()).Line);
             }
         }
         Assert.True(moved >= 8, $"{moved}");
@@ -99,9 +99,13 @@ public class StoryTruthTests
         {
             var w = Card("rent", out _);
             w.Life!.Story!.Open[0].Since = day * 1440;
-            var line = Answer(w, "talk").Line;
-            Assert.Equal(line.Contains("half of it") ? 7 : 14, Owed(w, "mira"));
-            Assert.Contains(line.Contains("half of it") ? "7 marks" : "14 marks", line);
+            // He is at the harbour office, and has to be gone to: nothing is let off before she has been there.
+            Assert.True(Answer(w, "talk").Ok);
+            Assert.Equal(14, Owed(w, "mira"));
+            var errand = w.Life.Story.Errands.Single();
+            var line = Situations.Def("rent")!.Doing("agent")!.Then(new StoryView(w, Situations.Def("rent")!, P(w, "mira"), P(w, "nia"), null, "14") { Id = errand.Id, Since = errand.Since }).Line;
+            Assert.Equal(line.Contains("off half") ? 7 : 14, Owed(w, "mira"));
+            Assert.Contains(line.Contains("off half") ? "7 marks" : "14 marks", line);
             Assert.Equal(40, Purse(w, "mira"));
         }
         var paid = Card("rent", out _);
@@ -120,7 +124,7 @@ public class StoryTruthTests
         var before = All(w);
         var (ok, line) = Answer(w, "talk");
         Assert.False(ok);
-        Assert.Contains("paid up", line);
+        Assert.Contains("has been paid", line);
         Assert.Equal(before, All(w));
         Assert.Null(Director.Waiting(w));
         Assert.Equal(("", line), (Last(w).Answer, Last(w).Line));
@@ -196,7 +200,7 @@ public class StoryTruthTests
         Actions.AttendWork(w, mira, site.Id, "attend");
         Assert.Equal("shift", mira.Action?.Type);
         Assert.True(Director.Start(w, "illness", id));
-        Assert.Contains("gone to bed", Answer(w, "bed").Line);
+        Assert.Contains("to go to bed", Answer(w, "bed").Line);
         Assert.NotEqual("shift", mira.Action?.Type);
         Assert.Equal(w.Clock.Day, mira.Life!.OffDay);
         SituationsTests.Until(w, 0.3, () => mira.Action is { Verb: "sleep" });
@@ -236,7 +240,7 @@ public class StoryTruthTests
         SimLoop.Simulate(w, 12);
         Assert.Empty(w.Life.Story.Errands);
         Assert.False(Last(w).Done);
-        Assert.Contains("came home again", Last(w).Line);
+        Assert.Contains("still has them", Last(w).Line);
         Assert.Equal(before, (Purse(w, "mira"), Purse(w, "nia")));
         Assert.Empty(w.Life.Story.Later);
     }
@@ -349,5 +353,197 @@ public class StoryTruthTests
         Assert.InRange((sums[true].Boss + sums[true].Crew + sums[true].Ease * 0.4) / (sums[false].Boss + sums[false].Crew + sums[false].Ease * 0.4), 0.8, 1.25);
         Assert.InRange(better, moments.Count * 0.35, moments.Count * 0.65);
         Assert.InRange(turned, moments.Count * 12 * 0.35, moments.Count * 12 * 0.65);
+    }
+
+    // ---- met, done, and what follows
+
+    static void Empty(World w, string id)
+    {
+        w.Economy = w.Economy with { Households = w.Economy.Households.Select((h) => h.Id == P(w, id).HouseholdId ? h with { Marks = 0, Envelopes = Hearth.Core.Economy.Money.Allocate(0, h.BudgetShares) } : h).ToList() };
+        foreach (var agent in w.Agents.Where((a) => a.HouseholdId == P(w, id).HouseholdId)) agent.Money = 0;
+    }
+
+    /// <summary>Answered so, and gone to: the world in the middle of the meeting, whatever day that is.</summary>
+    static World Meeting(string kind, string choice, out string ask)
+    {
+        var w = Card(kind, out _);
+        Assert.True(Answer(w, choice).Ok);
+        ask = Last(w).Id;
+        // (Whoever asked for a loan is still short when it comes.)
+        SituationsTests.Until(w, 3, () => { if (kind == "loan") Empty(w, "nia"); return w.Life!.Story!.Errands.SingleOrDefault()?.Met != null; });
+        Assert.NotNull(w.Life!.Story!.Errands.Single().Met);
+        return w;
+    }
+
+    [Theory]
+    [InlineData("loan", "lend", "mira")]
+    [InlineData("loan", "give", "mira")]
+    [InlineData("found_purse", "back", "mira")]
+    [InlineData("rent", "ask", "nia")]
+    public void APurseEmptiedWhileTheyTalkMakesNoDebtAndNoThanks(string kind, string choice, string payer)
+    {
+        var w = Meeting(kind, choice, out var ask);
+        Empty(w, payer);
+        SituationsTests.Until(w, 1, () => w.Life!.Story!.Errands.Count == 0);
+        var past = w.Life!.Story!.Past.Single((row) => row.Id == ask);
+        output.WriteLine(past.Line);
+        Assert.False(past.Done);
+        Assert.DoesNotContain(w.Life.Story.Later, (row) => row.Id == ask);
+        // A week on, nobody owes, thanks or repays anything.
+        SituationsTests.Until(w, 8, () => false);
+        Assert.Null(w.Life.Story.Past.SingleOrDefault((row) => row.Id == ask)?.Came);
+        foreach (var agent in w.Agents) Assert.DoesNotContain(agent.Memory, (m) => m.Text.Contains("still owe") || m.Text.Contains("when there was nothing in the purse") || m.Text.Contains("brought my purse back"));
+    }
+
+    [Theory]
+    [InlineData("pupil", "fee", "nia", "ten marks")]
+    [InlineData("mend_theirs", "price", "adele", "twelve marks")]
+    public void WorkDoneAndNotPaidForIsOwed(string kind, string choice, string payer, string sum)
+    {
+        for (var day = 0; day < 12; day++)
+        {
+            var w = Card(kind, out _);
+            w.Life!.Story!.Open[0].Since += day * 1440;
+            var other = w.Life.Story.Open[0].Other!;
+            Assert.True(Answer(w, choice).Ok);
+            var ask = Last(w).Id;
+            SituationsTests.Until(w, 3, () => w.Life!.Story!.Errands.SingleOrDefault()?.Met != null);
+            Empty(w, other);
+            SituationsTests.Until(w, 1, () => w.Life!.Story!.Errands.Count == 0);
+            var past = w.Life.Story.Past.Single((row) => row.Id == ask);
+            output.WriteLine(past.Line);
+            if (past.Line.Contains("could not mend")) continue;
+            Assert.Contains("owes them", past.Line);
+            Assert.True(past.Done);
+            Empty(w, other);
+            var row = w.Life.Story.Later.Single((one) => one.Id == ask);
+            var view = new StoryView(w, Situations.Def(kind)!, P(w, row.Me), P(w, other), null, row.What) { Id = ask, Since = row.Since, Ref = row.Ref, Well = row.Well };
+            var came = Situations.Def(kind)!.Answer(row.Answer)!.Later!(view);
+            Assert.Contains($"still owes Mira {sum}", came);
+            return;
+        }
+        Assert.Fail("never mended");
+    }
+
+    [Fact]
+    public void AVisitToPayBackThatCannotPayLeavesItOwing()
+    {
+        foreach (var (kind, choice, debtor, creditor, sum) in new[] { ("loan", "lend", "nia", "mira", "20"), ("rent", "ask", "mira", "nia", "twenty") })
+        {
+            var w = Card(kind, out _);
+            Assert.True(Answer(w, choice).Ok);
+            var def = Situations.Def(kind)!;
+            var view = new StoryView(w, def, P(w, "mira"), P(w, "nia"), null, "20") { Id = Last(w).Id, Since = Life.Now(w) };
+            Empty(w, debtor);
+            var told = def.Doing("back")!.Then(view);
+            Assert.False(told.Done || told.Follows);
+            Assert.Contains("still owing", told.Line);
+            Assert.Equal(0, Purse(w, debtor));
+            Assert.DoesNotContain(P(w, creditor).Memory, (m) => m.Text.Contains("paid"));
+        }
+    }
+
+    [Theory]
+    [InlineData("mend")]
+    [InlineData("price")]
+    [InlineData("show")]
+    public void WhatSomebodyElseHasMendedIsNotMendedAgainNorPaidFor(string choice)
+    {
+        foreach (var during in new[] { false, true })
+        {
+            var w = Card("mend_theirs", out _);
+            Assert.True(Answer(w, choice).Ok);
+            var ask = Last(w).Id;
+            if (during) SituationsTests.Until(w, 3, () => w.Life!.Story!.Errands.SingleOrDefault()?.Met != null);
+            else SituationsTests.Until(w, 0.01, () => false);
+            var purse = Purse(w, "mira");
+            var piece = w.Life!.Works!.Broken.Keys.Single();
+            w.Life.Works.Broken.Remove(piece);
+            SituationsTests.Until(w, 0.05, () => w.Life!.Story!.Errands.Count == 0);
+            var past = w.Life.Story!.Past.Single((row) => row.Id == ask);
+            Assert.Contains("working", past.Line);
+            Assert.False(past.Done);
+            Assert.Equal(purse, Purse(w, "mira"));
+            Assert.DoesNotContain(w.Life.Story.Later, (row) => row.Id == ask);
+        }
+    }
+
+    [Fact]
+    public void AMendThatHeldIsNotAFailureBecauseItBrokeAgainLater()
+    {
+        var w = Card("mend_theirs", out _);
+        var def = Situations.Def("mend_theirs")!;
+        StoryView View(bool? well) => new(w, def, P(w, "mira"), P(w, w.Life!.Story!.Open[0].Other!), null, null) { Id = "s9", Since = 5, Ref = "birch-stereo", Well = well };
+        // It is broken now; it was mended then.
+        foreach (var answer in new[] { "mend", "price" })
+        {
+            var line = def.Answer(answer)!.Later!(View(true));
+            Assert.DoesNotContain("tried", line);
+            Assert.Contains(answer == "mend" ? "broken down again" : "worth the twelve marks", line);
+            // It works now; it was somebody else who saw to it.
+            Assert.DoesNotContain("thanks to", def.Answer(answer)!.Later!(View(false)));
+        }
+    }
+
+    [Fact]
+    public void NobodySleepsItOffWithoutABedOrOutOfIt()
+    {
+        // No bed: said so, and nothing slept off.
+        var w = Card("illness", out var id);
+        w.Objects = w.Objects.Where((piece) => piece.Kind != "bed" || piece.ChunkId != P(w, id).HomeChunkId).ToList();
+        Assert.Contains("no bed", Answer(w, "bed").Line);
+        Assert.False(Last(w).Done);
+        Assert.Empty(w.Life!.Story!.Later);
+        // Got up again at once, by the player: neither.
+        w = Card("illness", out id);
+        Assert.True(Answer(w, "bed").Ok);
+        var ask = Last(w).Id;
+        SituationsTests.Until(w, 1, () => w.Life!.Story!.Errands.SingleOrDefault()?.Met != null && P(w, id).Action?.Verb == "sleep");
+        Assert.Equal("sleep", P(w, id).Action?.Verb);
+        for (var i = 0; i < 12 && w.Life!.Story!.Errands.Count > 0; i++) { Actions.CancelAction(w, P(w, id)); P(w, id).ThinkAt = Life.Now(w) + 60; SimLoop.Simulate(w, 1); }
+        Assert.Empty(w.Life!.Story!.Errands);
+        Assert.Contains("did not stay in bed", w.Life.Story.Past.Single((row) => row.Id == ask).Line);
+        Assert.Empty(w.Life.Story.Later);
+        // Slept: slept off, or not, and said so.
+        w = Card("illness", out id);
+        Assert.True(Answer(w, "bed").Ok);
+        SituationsTests.Until(w, 1, () => w.Life!.Story!.Errands.Count == 0);
+        Assert.True(Last(w).Done, Last(w).Line);
+        Assert.Contains("slept", Comes(w));
+    }
+
+    [Fact]
+    public void TheAgentIsWalkedToAndTheTalkTakesItsTime()
+    {
+        var w = Card("rent", out var id);
+        Assert.True(Answer(w, "talk").Ok);
+        Assert.Equal(14, Owed(w, id));
+        SituationsTests.Until(w, 3, () => w.Life!.Story!.Errands.SingleOrDefault()?.Met != null);
+        Assert.Equal("harbor", Workplaces.InsideWorkplace(P(w, id).X, P(w, id).Z)?.Id);
+        Assert.InRange(w.Clock.Minute, 8.4 * 60, 19.6 * 60);
+        Assert.Equal(14, Owed(w, id));
+        SituationsTests.Until(w, 1, () => w.Life!.Story!.Errands.Count == 0);
+        Assert.True(Last(w).Done);
+        Assert.Contains("rent agent", Last(w).Line);
+    }
+
+    [Fact]
+    public void APromiseThatRanOutIsNotToldAsAVisit()
+    {
+        var w = Card("promise", out var id);
+        var row = w.Life!.Promises.Single((one) => one.From == id);
+        var other = row.To;
+        w.Life.Promises.Remove(row);
+        Life.Remember(w, P(w, other), "broken_promise", "Mira never came by like they said", id, -0.6, 55);
+        var (ok, line) = Answer(w, "keep");
+        Assert.False(ok);
+        Assert.Equal("The deadline passed. The visit is off", line);
+        w = Card("promise", out id);
+        w.Life!.Promises.Clear();
+        Life.Remember(w, P(w, other), "kept_promise", "Mira kept their word", id, 0.45, 44);
+        Assert.Contains("has been to see", Answer(w, "keep").Line);
+        w = Card("promise", out id);
+        w.Life!.Promises.Clear();
+        Assert.DoesNotContain("been to see", Answer(w, "keep").Line);
     }
 }

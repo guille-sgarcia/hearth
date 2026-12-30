@@ -281,12 +281,13 @@ public static class Director
     static string Resolve(World world, StoryView view, StoryAnswer answer, bool own)
     {
         var state = StateOf(world);
-        var line = answer.Do(view);
+        var told = answer.Do(view);
+        var line = told.Line;
         state.Past.Add(new StoryPast { Id = view.Id, Kind = view.Def.Id, Me = view.Me.Id, Other = view.Other?.Id, Third = view.Third?.Id, Answer = answer.Id, Day = Math.Floor(view.Since / 1440), At = view.Since, Line = line });
         if (state.Past.Count > KEEP) state.Past.RemoveAt(0);
         if (answer.Goes == null)
         {
-            Schedule(view, answer);
+            if (told.Follows) Schedule(view, answer, told);
             Life.Tell(world, line, Who(view), false, "story", own ? 62 : 46);
             return line;
         }
@@ -298,28 +299,30 @@ public static class Director
         return line;
     }
 
-    /// <summary>An errand is over: done, and this is what it came to; or not done, and said so.</summary>
-    internal static void Done(StoryView view, string key, string line, bool done)
+    /// <summary>An errand is over, and this is what it came to: only what came off has anything come of it.</summary>
+    internal static void Done(StoryView view, string key, Told told)
     {
-        var (world, state) = (view.World, StateOf(view.World));
+        var (world, state, line) = (view.World, StateOf(view.World), told.Line);
         var own = Who(view).Any((id) => LifeGoals.Played(world, Find(world, id)!));
         var past = state.Past.LastOrDefault((row) => row.Id == view.Id);
         var answer = view.Def.Answer(past?.Answer);
         var first = answer?.Goes == key || answer?.Ends == key;
-        if (done && answer != null && answer.Ends == key) Schedule(view, answer);
-        if (past != null) past.Done = done && past.Done != false;
+        if (told.Follows && answer != null && answer.Ends == key) Schedule(view, answer, told);
+        // (What somebody sets out to do days later, to pay it back, say, is another matter from what was set out to do.)
+        if (past != null && first) past.Done = told.Done && past.Done != false;
         if (line.Length == 0) return;
         if (past != null) { if (first) past.Line = line; else past.Came = line; }
         Life.Tell(world, line, Who(view), own, "story", own ? 64 : 48);
     }
 
     /// <summary>Some days on, at an hour when people are about.</summary>
-    static void Schedule(StoryView view, StoryAnswer answer)
+    static void Schedule(StoryView view, StoryAnswer answer, Told told)
     {
+        if (told.As != null && view.Def.Answer(told.As) is { } other) answer = other;
         if (answer.Later == null) return;
         var (world, now) = (view.World, Life.Now(view.World));
         var day = Math.Floor(world.Clock.Day) + answer.Days.From + Math.Floor(Life.Hash(world, view.Id, "later", now) * (answer.Days.To - answer.Days.From + 1));
-        StateOf(world).Later.Add(new StoryLater { Id = view.Id, Kind = view.Def.Id, Answer = answer.Id, Me = view.Me.Id, Other = view.Other?.Id, Third = view.Third?.Id, What = view.What, Ref = view.Ref, Since = view.Since, Due = day * 1440 + (9 + Life.Hash(world, view.Id, "hour", now) * 10) * 60 });
+        StateOf(world).Later.Add(new StoryLater { Id = view.Id, Kind = view.Def.Id, Answer = answer.Id, Me = view.Me.Id, Other = view.Other?.Id, Third = view.Third?.Id, What = view.What, Ref = view.Ref, Well = told.Well, Since = view.Since, Due = day * 1440 + (9 + Life.Hash(world, view.Id, "hour", now) * 10) * 60 });
     }
 
     static List<string> Who(StoryView view) => new[] { view.Me.Id, view.Other?.Id, view.Third?.Id }.Where((id) => id != null).Select((id) => id!).ToList();

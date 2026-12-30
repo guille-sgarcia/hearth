@@ -28,7 +28,7 @@ public sealed record Found(Agent? Other = null, Agent? Third = null, string? Wha
 /// it in a sentence, or, where there is something to go and do (<c>Goes</c>), says that they are going: the rest waits until
 /// it is done. <c>Later</c>, some days on, looks at how things stand, does what comes of it and says that.
 /// </summary>
-public sealed record StoryAnswer(string Id, Func<StoryView, string> Label, string Hint, Func<StoryView, double> Leans, Func<StoryView, string> Do)
+public sealed record StoryAnswer(string Id, Func<StoryView, string> Label, string Hint, Func<StoryView, double> Leans, Func<StoryView, Told> Do)
 {
     public (double From, double To) Days { get; init; } = (2, 4);
     public Func<StoryView, string>? Later { get; init; }
@@ -78,8 +78,8 @@ public static partial class Situations
 
     // ---- what the situations are written with
 
-    static StoryAnswer A(string id, string label, string hint, Func<StoryView, double> leans, Func<StoryView, string> act) => new(id, (_) => label, hint, leans, act);
-    static StoryAnswer A(string id, Func<StoryView, string> label, string hint, Func<StoryView, double> leans, Func<StoryView, string> act) => new(id, label, hint, leans, act);
+    static StoryAnswer A(string id, string label, string hint, Func<StoryView, double> leans, Func<StoryView, Told> act) => new(id, (_) => label, hint, leans, act);
+    static StoryAnswer A(string id, Func<StoryView, string> label, string hint, Func<StoryView, double> leans, Func<StoryView, Told> act) => new(id, label, hint, leans, act);
     static StoryAnswer Then(this StoryAnswer answer, double from, double to, Func<StoryView, string> later) => answer with { Days = (from, to), Later = later };
     static StoryAnswer Goes(this StoryAnswer answer, string key, string? ends = null) => answer with { Goes = key, Ends = ends ?? key };
     static StoryAnswer When(this StoryAnswer answer, Func<StoryView, bool> can) => answer with { If = can };
@@ -154,9 +154,14 @@ public static partial class Situations
 
     // ---- going and doing
 
-    static StoryDoing D(string key, Func<StoryView, Going?> go, Func<StoryView, string> then, Func<StoryView, string> missed) => new(key, go, then, missed);
+    static StoryDoing D(string key, Func<StoryView, Going?> go, Func<StoryView, Told> then, Func<StoryView, string> missed) => new(key, go, then, missed);
+    /// <summary>They were there, and it did not come off: nothing was handed over, and nothing comes of it.</summary>
+    static Told Fell(string line) => new(line, false, false);
+    /// <summary>Done, and this is how: what comes of it goes by that, and not by how things stand on the day.</summary>
+    static Told Went(string line, bool well) => new(line, Well: well);
     /// <summary>One errand leads to the next, and is told when that is done; or this is said instead.</summary>
-    static string On(StoryView v, string key) => Errands.Begin(v, key) ? "" : v.Def.Doing(key)!.Missed(v);
+    static Told On(StoryView v, string key) => Errands.Begin(v, key) ? "" : Fell(v.Def.Doing(key)!.Missed(v));
+    static string Off(StoryView v, string key) => On(v, key).Line;
 
     /// <summary>Walk to where somebody is, and have it out, or hand it over.</summary>
     static Going To(Agent who, Agent to, string label, double minutes = 12, string tone = "chat", bool carry = false) => new("person:" + to.Id, label, minutes, who) { Tone = tone, Carry = carry };

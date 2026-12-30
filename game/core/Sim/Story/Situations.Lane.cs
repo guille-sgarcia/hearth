@@ -194,13 +194,13 @@ public static partial class Situations
             A("lend", (v) => $"Lend the {v.What} marks", "Whether they come back goes by who they are", (v) => 0.3 + Fond(v, v.Other) * 0.5 + Dil(v) * 0.1, (v) => $"{v.M} has gone to {v.O} with {v.What} marks").Goes("lend").When((v) => Purse(v, v.Me) >= Marks(v)).Then(5, 7, (v) =>
             {
                 var good = Axis(v.Other!.Traits.Diligence) * 0.6 + Fond(v, v.Other) * 0.2 + Life.Hash(v.World, v.Id, "repaid") * 0.5 > 0.42;
-                if (good && Purse(v, v.Other) >= Marks(v)) return On(v, "back");
+                if (good && Purse(v, v.Other) >= Marks(v)) return Off(v, "back");
                 Feel(v, v.Me, v.Other, ("trust", -12), ("resentment", 10));
                 Recall(v, v.Me, "let_down", $"{v.O} has not said a word about the {v.What} marks", v.Other, -0.5, 58);
-                Recall(v, v.Other, "story", $"I still owe {v.M}, and cross the lane to prove it", v.Me, -0.3, 44);
-                return good ? $"{v.O} came to say that the {v.What} marks were spent, and that {v.M} would have them when there were any" : $"Nothing has been said of the {v.What} marks. {v.O} asks after {v.M}'s health a great deal";
+                Recall(v, v.Other, "story", $"I still owe {v.M} {v.What} marks", v.Me, -0.3, 44);
+                return good ? $"{v.O} came to say, \"I can't pay you back yet.\"" : $"{v.O} has not paid back the {v.What} marks, and has not mentioned them";
             }),
-            A("give", "Give it, and say it is given", "Gone for good, and nobody has to cross the road", (v) => 0.05 + Fond(v, v.Other) * 0.55 + Soc(v) * 0.15 + (Purse(v, v.Me) > 120 ? 0.2 : 0), (v) => $"{v.M} has gone to {v.O} with {v.What} marks and no paper to sign").Goes("give").When((v) => Purse(v, v.Me) >= Marks(v)).Then(4, 6, (v) =>
+            A("give", (v) => $"Give {v.O} the money as a gift", "You will not get it back, and nobody owes anybody", (v) => 0.05 + Fond(v, v.Other) * 0.55 + Soc(v) * 0.15 + (Purse(v, v.Me) > 120 ? 0.2 : 0), (v) => $"{v.M} is taking {v.What} marks over to {v.O} as a gift").Goes("give").When((v) => Purse(v, v.Me) >= Marks(v)).Then(4, 6, (v) =>
             {
                 Feel(v, v.Other!, v.Me, ("friendship", 12), ("trust", 12), ("respect", 8), ("closeness", 6));
                 Recall(v, v.Other!, "kind", $"{v.M} helped when there was nothing in the purse, and never once brought it up", v.Me, 0.8, 74);
@@ -221,29 +221,29 @@ public static partial class Situations
                 return hard ? $"{v.O} would like it known who said no" : up ? $"{v.O} is past the worst of it, and did it without anybody. {v.O} seems to think {v.M} had a hand in that" : $"{v.O} is still short, and still says good morning";
             }))
         {
-            Still = (v) => Arrears(v, v.Other!) > 0 || Purse(v, v.Other!) < 12,
-            Past = (v) => $"{v.O} has come by some marks, and told {v.M} to forget it",
+            Still = (v) => Arrears(v, v.Other!) > 0 || Purse(v, v.Other!) < Math.Max(12, Marks(v)),
+            Past = (v) => $"{v.O} has enough money again, and does not need {v.M}'s",
             Errands = new[]
             {
                 D("lend", (v) => To(v.Me, v.Other!, $"Taking {v.What} marks to {v.O}", 10), (v) =>
                 {
-                    if (!Hand(v, v.Me, v.Other!, Marks(v), $"Lent by {v.M}")) return $"{v.M} got to {v.O}'s and found there were not {v.What} marks left to lend";
+                    if (!Hand(v, v.Me, v.Other!, Marks(v), $"Lent by {v.M}")) return Fell($"{v.M} went to lend {v.O} {v.What} marks, but no longer had them. No money changed hands");
                     Feel(v, v.Other!, v.Me, ("friendship", 6), ("trust", 6));
-                    return $"{v.M} lent {v.O} {v.What} marks. Both of them were very offhand about it";
-                }, (v) => $"{v.M} did not find {v.O}, and the {v.What} marks came home again"),
+                    return $"{v.M} lent {v.O} {v.What} marks";
+                }, (v) => $"{v.M} never got to {v.O} with the {v.What} marks, and still has them"),
                 D("give", (v) => To(v.Me, v.Other!, $"Taking {v.What} marks to {v.O}", 10), (v) =>
                 {
-                    if (!Hand(v, v.Me, v.Other!, Marks(v), $"From {v.M}")) return $"{v.M} got to {v.O}'s and found there were not {v.What} marks left to give";
+                    if (!Hand(v, v.Me, v.Other!, Marks(v), $"From {v.M}")) return Fell($"{v.M} went to give {v.O} {v.What} marks, but no longer had them. No money changed hands");
                     Mood(v, v.Other!, "Given, not lent", 5, "happy", 24);
-                    return $"{v.M} gave {v.O} {v.What} marks and would not hear the word loan";
-                }, (v) => $"{v.M} did not find {v.O}, and the {v.What} marks came home again"),
+                    return $"{v.M} gave {v.O} {v.What} marks, as a gift and not a loan";
+                }, (v) => $"{v.M} never got to {v.O} with the {v.What} marks, and still has them"),
                 D("back", (v) => To(v.Other!, v.Me, $"Paying {v.M} back", 12), (v) =>
                 {
-                    if (!Hand(v, v.Other!, v.Me, Marks(v), $"Back from {v.O}")) return $"{v.O} came to pay {v.M}, and counted it out, and it was short. They agreed on another day";
+                    if (!Hand(v, v.Other!, v.Me, Marks(v), $"Back from {v.O}")) { Recall(v, v.Me, "story", $"{v.O} still owes me {v.What} marks", v.Other, -0.2, 46); return Fell($"{v.O} came to pay {v.M} back, but did not have enough. The {v.What} marks are still owing"); }
                     Both(v, v.Me, v.Other!, ("trust", 12), ("respect", 8));
                     Recall(v, v.Me, "kind", $"{v.O} paid back every mark", v.Other, 0.55, 54);
-                    return $"{v.O} brought {v.M} the {v.What} marks, in an envelope, and saw them counted";
-                }, (v) => $"{v.O} set out to pay {v.M} back, and missed them, and says so whenever they meet"),
+                    return $"{v.O} paid {v.M} back all {v.What} marks";
+                }, (v) => $"{v.O} meant to pay {v.M} back, and the two of them never met. The {v.What} marks are still owing"),
             },
         },
 
@@ -262,7 +262,7 @@ public static partial class Situations
                 Both(v, v.Me, v.Other!, ("closeness", 6), ("familiarity", 6));
                 return $"{v.O} has told {v.M} whose leaf it was. It is a longer story than it looks";
             }),
-            A("pin", "Let it be known, and see who can describe it", "Fair, and surer. It takes a day or two", (v) => 0.2 + Neat(v) * 0.4, (v) => $"{v.M} has let it be known that a purse was found, and that its owner will be able to say what is in it").When((v) => Purse(v, v.Me) >= PURSE).Then(1, 2, (v) => On(v, "claim")),
+            A("pin", "Let it be known, and see who can describe it", "Fair, and surer. It takes a day or two", (v) => 0.2 + Neat(v) * 0.4, (v) => $"{v.M} has let it be known that a purse was found, and that its owner will be able to say what is in it").When((v) => Purse(v, v.Me) >= PURSE).Then(1, 2, (v) => Off(v, "claim")),
             A("keep", "Keep it", "Fourteen marks. Nobody saw. Probably", (v) => 0.32 - Dil(v) * 0.3 + (Purse(v, v.Me) < 15 + PURSE ? 0.35 : 0) - Fond(v, v.Other) * 0.2, (v) =>
             {
                 Mood(v, v.Me, "Fourteen marks and a leaf", -4, "tense", 40);
@@ -285,14 +285,14 @@ public static partial class Situations
             {
                 D("back", (v) => To(v.Me, v.Other!, $"Taking {v.O} a purse", 10), (v) =>
                 {
-                    if (!Hand(v, v.Me, v.Other!, PURSE, $"Found by {v.M}")) return $"{v.M} gave {v.O} the purse back with a leaf in it, and an explanation about the marks";
+                    if (!Hand(v, v.Me, v.Other!, PURSE, $"Found by {v.M}")) return Fell($"{v.M} gave {v.O} the purse back with only the leaf in it. The fourteen marks were already spent");
                     Feel(v, v.Other!, v.Me, ("trust", 12), ("friendship", 6), ("respect", 8));
                     Mood(v, v.Other!, "The leaf was still in it", 6, "happy", 24);
                     return $"{v.M} gave the purse back to {v.O}, who counted nothing and looked at once for the leaf";
                 }, (v) => $"{v.M} has not found {v.O} in, and still has the purse"),
                 D("claim", (v) => To(v.Other!, v.Me, $"Asking {v.M} about a purse", 10), (v) =>
                 {
-                    if (!Hand(v, v.Me, v.Other!, PURSE, $"Found by {v.M}")) return $"{v.O} described the purse to {v.M}, down to the leaf, and {v.M} had by then spent what was in it";
+                    if (!Hand(v, v.Me, v.Other!, PURSE, $"Found by {v.M}")) return Fell($"{v.O} came for the purse and described it exactly, but {v.M} had already spent the fourteen marks");
                     Feel(v, v.Other!, v.Me, ("respect", 14), ("trust", 10));
                     foreach (var one in Neighbours(v).Where((a) => a.Id != v.Other!.Id).Take(3)) Feel(v, one, v.Me, ("respect", 3));
                     Recall(v, v.Other!, "kind", $"Had to describe my own purse to {v.M}, down to the leaf, and got it", v.Me, 0.45, 52);
@@ -459,7 +459,7 @@ public static partial class Situations
             }))
         {
             Still = (v) => Sky(v) == "storm" && Outside(v.Other!),
-            Past = (v) => $"{v.O} is in out of the storm, by some other door",
+            Past = (v) => Sky(v) == "storm" ? $"{v.O} has got indoors without {v.M}'s help" : "The storm has passed",
             Waits = 90,
             Hours = (6.5, 23.5),
             Errands = new[]
@@ -530,47 +530,60 @@ public static partial class Situations
             (v) => Say(v.Other, $"{v.O} has not asked. {v.O} has only described the noise it made, twice, and looked at {v.M}'s hands.", ("gruff", $"\"It's not worth your while,\" says {v.O}, who has moved the furniture back from it."), ("old", $"\"It was my own fault for speaking well of it,\" says {v.O}."), ("keen", $"{v.O} has taken it half apart already, and would rather not discuss it."), ("wag", $"{v.O} is thinking of holding a service for it.")),
             A("mend", "Go and see to it", "Most of an hour on somebody else's floor, for nothing", (v) => 0.25 + Dil(v) * 0.35 + Fond(v, v.Other) * 0.35, (v) => $"{v.M} has gone to {HomeName(v, v.Other!)} with a bag of tools").Goes("mend").Then(3, 6, (v) =>
             {
-                if (Upkeep.Broken(v.World, v.Ref))
+                var (worked, broken) = (v.Well ?? !Upkeep.Broken(v.World, v.Ref), Upkeep.Broken(v.World, v.Ref));
+                if (!worked)
                 {
-                    Recall(v, v.Other!, "story", $"{v.M} tried, and it is still broken", v.Me, 0.15, 46);
-                    return $"The {Bare(v)} at {v.O}'s still does not work. {v.O} says it is broken more neatly";
+                    Recall(v, v.Other!, "story", $"{v.M} came and tried to mend the {Bare(v)}", v.Me, 0.15, 46);
+                    return broken ? $"{v.O}'s {Bare(v)} is still broken. {v.O} was glad that {v.M} tried" : $"{v.O}'s {Bare(v)} works again. It was not {v.M}'s mend that did it";
                 }
                 Recall(v, v.Other!, "kind", $"{v.M} mended the {Bare(v)}, and wanted nothing for it", v.Me, 0.6, 60);
                 Feel(v, v.Other!, v.Me, ("trust", 8), ("friendship", 5));
-                return $"The {Bare(v)} at {v.O}'s is still going. {v.O} pats it on the way past";
+                return broken ? $"{v.O}'s {Bare(v)} has broken down again. {v.O} says {v.M}'s mend was a good one while it lasted" : $"{v.O}'s {Bare(v)} still works, thanks to {v.M}";
             }),
             A("price", "Say what you charge", "Twelve marks, if it works", (v) => 0.3 + Dil(v) * 0.2 - Fond(v, v.Other) * 0.2, (v) => $"{v.M} has gone to {HomeName(v, v.Other!)} with a bag of tools and a price").Goes("price").When((v) => Purse(v, v.Other!) >= 12).Then(3, 5, (v) =>
             {
-                var mended = !Upkeep.Broken(v.World, v.Ref);
-                Recall(v, v.Other!, "story", mended ? $"{v.M} does a good job, and charges for it" : $"{v.M} could not mend it, and did not charge", v.Me, 0.25, 44);
+                var mended = v.Well ?? !Upkeep.Broken(v.World, v.Ref);
+                Recall(v, v.Other!, "story", mended ? $"{v.M} mended the {Bare(v)} for twelve marks, and did it well" : $"{v.M} could not mend the {Bare(v)}, and did not charge", v.Me, 0.25, 44);
                 Feel(v, v.Other!, v.Me, ("respect", 8));
                 foreach (var one in GrownOf(Neighbours(v)).Where((a) => a.Id != v.Other!.Id).Take(3)) Feel(v, one, v.Me, ("respect", 4));
-                return mended ? $"{v.O} has told people that {v.M} is worth the twelve marks" : $"{v.O} has told people that {v.M} does not charge for trying";
+                return mended ? $"{v.O} has told people that {v.M} is worth the twelve marks" : $"{v.O} has told people that {v.M} tried, and charged nothing";
+            }),
+            Hidden("owed", 3, 5, (v) =>
+            {
+                if (Purse(v, v.Other!) >= 12 && Hand(v, v.Other!, v.Me, 12, "A mend"))
+                {
+                    Feel(v, v.Me, v.Other!, ("trust", 6));
+                    Recall(v, v.Me, "kind", $"{v.O} paid me for the {Bare(v)} as soon as they could", v.Other, 0.35, 46);
+                    return $"{v.O} has paid {v.M} the twelve marks for the {Bare(v)}";
+                }
+                Feel(v, v.Me, v.Other!, ("trust", -6));
+                Recall(v, v.Me, "story", $"{v.O} still owes me twelve marks for the {Bare(v)}", v.Other, -0.3, 48);
+                return $"{v.O} still owes {v.M} twelve marks for mending the {Bare(v)}";
             }),
             A("show", (v) => $"Show {v.O} how it is done", "Slower. But then it is theirs to mend", (v) => 0.2 + Soc(v) * 0.35 + Fun(v) * 0.1, (v) => $"{v.M} is going round {EveningWord(v)} to show {v.O} which end is which").Goes("show").Then(3, 5, (v) =>
             {
                 Learn(v, v.Other!, "handiness", 6);
                 Recall(v, v.Other!, "kind", $"{v.M} stood back and let me do it", v.Me, 0.55, 58);
-                Recall(v, v.Me, "story", $"{v.O} mended the hinge without asking me", v.Other, 0.4, 48);
-                return $"{v.O} has gone round the whole house tightening things. {v.M} is asked in now and then to admire a hinge";
+                Recall(v, v.Me, "story", $"{v.O} does small repairs without me now", v.Other, 0.4, 48);
+                return $"{v.O} has started doing small repairs at {HomeName(v, v.Other!)}, with what {v.M} taught them";
             }))
         {
             Still = (v) => Upkeep.Broken(v.World, v.Ref),
             Past = (v) => $"Somebody else has been to {v.O}'s about the {Bare(v)}, and it works",
             Errands = new[]
             {
-                D("mend", (v) => v.World.Objects.FirstOrDefault((obj) => obj.Id == v.Ref) is { } piece ? At(piece, $"Mending the {Bare(v)} at {v.O}'s", 40, v.Me) : null, (v) => Mends(v, 0) ? $"{v.M} mended the {Bare(v)} at {v.O}'s, and there was only one piece left over" : $"{v.M} took {v.O}'s {Bare(v)} apart, put it together, and it is still broken", (v) => $"{v.M} never got as far as {v.O}'s {Bare(v)}"),
+                D("mend", (v) => v.World.Objects.FirstOrDefault((obj) => obj.Id == v.Ref) is { } piece ? At(piece, $"Mending the {Bare(v)} at {v.O}'s", 40, v.Me) : null, (v) => Mends(v, 0) ? Went($"{v.M} mended the {Bare(v)} at {v.O}'s", true) : Went($"{v.M} tried to mend {v.O}'s {Bare(v)}, and it is still broken", false), (v) => $"{v.M} never got to {v.O}'s {Bare(v)}") with { While = StillBroken, Moot = MendedAlready },
                 D("price", (v) => v.World.Objects.FirstOrDefault((obj) => obj.Id == v.Ref) is { } piece ? At(piece, $"Mending the {Bare(v)} at {v.O}'s", 40, v.Me) : null, (v) =>
                 {
-                    if (!Mends(v, 0)) return $"{v.M} could not mend {v.O}'s {Bare(v)}, and took nothing for it";
-                    return Hand(v, v.Other!, v.Me, 12, "A mend") ? $"{v.M} mended the {Bare(v)} for {v.O}, for twelve marks" : $"{v.M} mended {v.O}'s {Bare(v)}. The twelve marks are to follow, says {v.O}, and has written it down";
-                }, (v) => $"{v.M} never got as far as {v.O}'s {Bare(v)}"),
+                    if (!Mends(v, 0)) return Went($"{v.M} could not mend {v.O}'s {Bare(v)}, and took nothing for it", false);
+                    return Hand(v, v.Other!, v.Me, 12, "A mend") ? Went($"{v.M} mended the {Bare(v)} for {v.O}, and was paid twelve marks", true) : Went($"{v.M} mended {v.O}'s {Bare(v)}. {v.O} did not have the twelve marks, and owes them", true) with { As = "owed" };
+                }, (v) => $"{v.M} never got to {v.O}'s {Bare(v)}") with { While = StillBroken, Moot = MendedAlready },
                 D("show", (v) => v.World.Objects.FirstOrDefault((obj) => obj.Id == v.Ref) is { } piece ? At(piece, $"The {Bare(v)} at {v.O}'s, and a lesson", 55, v.Me, v.Other!) with { Act = "talk", From = Evening(v), Until = Evening(v) + 200 } : null, (v) =>
                 {
                     Learn(v, v.Other!, "handiness", 14);
                     Both(v, v.Me, v.Other!, ("familiarity", 8), ("friendship", 6), ("respect", 5));
-                    return Mends(v, 0.1) ? $"{v.O} mended the {Bare(v)}. {v.M} held the lamp, and one opinion" : $"{v.O} and {v.M} spent the evening on the {Bare(v)}. It has not been mended, but it has been understood";
-                }, (v) => $"{v.O}'s lesson with the {Bare(v)} did not happen"),
+                    return Mends(v, 0.1) ? Went($"{v.O} mended the {Bare(v)}, with {v.M} showing how", true) : Went($"{v.O} and {v.M} worked on the {Bare(v)} all evening. It is still broken, but {v.O} knows how it goes together now", false);
+                }, (v) => $"{v.M} and {v.O} did not get to work on the {Bare(v)} together") with { While = StillBroken, Moot = MendedAlready },
             },
         },
 
@@ -585,13 +598,20 @@ public static partial class Situations
             },
             (v) => $"{v.M} is good at {Craft(v)}, and it has been noticed.",
             (v) => Say(v.Other, $"{v.O} would like to be shown how.", ("child", $"\"Can you show me? Is it hard? I bet it isn't. Can I start with the hard bit?\" That is {v.O}."), ("teen", $"{v.O} asked {v.M} about it, sort of, while looking at something else."), ("gruff", $"\"I'm not too old to learn a thing,\" says {v.O}, as if somebody had said so."), ("old", $"{v.O} always meant to learn, and has run out of reasons."), ("keen", $"{v.O} would like to be shown how, properly, from the beginning, and has bought a notebook."), ("shy", $"{v.O} has asked whether {v.M} would mind very much if somebody watched."), ("wag", $"{v.O} has tried it alone. There is a mark on the ceiling.")),
-            A("teach", "Show them, properly", "Two evenings of yours. They may get better than you", (v) => 0.25 + Soc(v) * 0.3 + Dil(v) * 0.2 + Fond(v, v.Other) * 0.2, (v) => $"{v.O} is coming to {v.M} {EveningWord(v)}, for a first lesson").Goes("lesson").Then(2, 3, (v) => On(v, "again")),
+            A("teach", "Show them, properly", "Two evenings of yours. They may get better than you", (v) => 0.25 + Soc(v) * 0.3 + Dil(v) * 0.2 + Fond(v, v.Other) * 0.2, (v) => $"{v.O} is coming to {v.M} {EveningWord(v)}, for a first lesson").Goes("lesson").Then(2, 3, (v) => Off(v, "again")),
             A("fee", "Teach them, for ten marks", "One long evening, and it is paid for", (v) => 0.2 + Dil(v) * 0.25 + (Purse(v, v.Me) < 25 ? 0.25 : 0), (v) => $"{v.O} is coming to {v.M} {EveningWord(v)}, with ten marks").Goes("paid").When((v) => Grown.Is(v.Other!) && v.Other!.HouseholdId != v.Me.HouseholdId && Purse(v, v.Other!) >= 10).Then(4, 6, (v) =>
             {
+                if (v.Well == false)
+                {
+                    Recall(v, v.Other!, "story", $"I still owe {v.M} ten marks for the lesson", v.Me, -0.2, 48);
+                    Recall(v, v.Me, "story", $"{v.O} still owes me ten marks for a lesson", v.Other, -0.3, 48);
+                    Feel(v, v.Me, v.Other!, ("trust", -5));
+                    return $"{v.O} still owes {v.M} ten marks for the lesson";
+                }
                 Learn(v, v.Other!, v.What!, 4);
-                Recall(v, v.Other!, "story", $"Paid {v.M} ten marks, and got twelve marks' worth", v.Me, 0.4, 50);
+                Recall(v, v.Other!, "story", $"Paid {v.M} ten marks for a lesson, and it was worth it", v.Me, 0.4, 50);
                 Feel(v, v.Other!, v.Me, ("respect", 8));
-                return $"{v.O} is still going over the notes from {v.M}'s lesson, and says they were worth the money";
+                return $"{v.O} is still using what {v.M} taught them, and says the lesson was worth ten marks";
             }),
             A("no", "Say there is a book about it", "Your evenings stay your own", (v) => 0.4 - Soc(v) * 0.25, (v) =>
             {
@@ -627,8 +647,8 @@ public static partial class Situations
                 D("paid", (v) => Round(v, v.Me, $"A paid lesson in {Craft(v)}", 75, "kind", v.Me, v.Other!), (v) =>
                 {
                     Learn(v, v.Other!, v.What!, 16); Tire(v.Me, 8);
-                    return Hand(v, v.Other!, v.Me, 10, "A lesson") ? $"{v.O} paid {v.M} ten marks to be taught {Craft(v)}, and took notes" : $"{v.M} taught {v.O} {Craft(v)} for ten marks, which {v.O} turned out not to have";
-                }, (v) => $"{v.O}'s lesson did not happen, and the ten marks stayed where they were"),
+                    return Hand(v, v.Other!, v.Me, 10, "A lesson") ? Went($"{v.M} gave {v.O} a lesson in {Craft(v)}, and was paid ten marks", true) : Went($"{v.M} gave {v.O} a lesson in {Craft(v)}. {v.O} did not have the ten marks, and owes them", false);
+                }, (v) => $"{v.O}'s lesson with {v.M} did not happen, and nothing was paid"),
             },
         },
 
@@ -802,6 +822,9 @@ public static partial class Situations
     static double Saturday(StoryView v) => Today(v) + (5 - Calendar.WeekdayIndex(Today(v)) + 7) % 7;
     static TownEvent? Pies(StoryView v, Agent host) => v.World.Town?.Events.LastOrDefault((item) => item.HostId == host.Id && item.Kind == "gathering" && item.Day == Marks(v) && item.Title.Contains("pies", StringComparison.Ordinal));
     static bool Table(StoryView v, Agent host, string title) => Happenings.HostGathering(v.World, host.Id, "gathering", title, Marks(v), 12 * 60, 15 * 60, "cinder-green", Others(v).Append(v.Me).Where((a) => a.Id != host.Id).Select((a) => a.Id)) != null;
+
+    static bool StillBroken(StoryView v) => Upkeep.Broken(v.World, v.Ref);
+    static string MendedAlready(StoryView v) => $"{v.O}'s {Bare(v)} was working again before {v.M} could mend it";
 
     static bool Mends(StoryView v, double more)
     {

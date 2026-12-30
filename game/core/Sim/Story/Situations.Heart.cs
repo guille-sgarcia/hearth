@@ -24,7 +24,7 @@ public static partial class Situations
             },
             (v) => $"Somebody on the lane has a soft spot for {v.M}, and has gone and written it down.",
             (v) => $"It came under the door: four lines, no name, and a full stop so firm it went through the paper. {v.M} thinks it may be {v.O}'s hand.",
-            A("answer", "Leave an answer at the pavilion", "It said that was where. Slow, and rather sweet", (v) => 0.2 + Fun(v) * 0.35 + F(v, v.Me, v.Other!).Attraction / 160, (v) => $"{v.M} has gone to the pavilion with four lines of {v.M}'s own").Goes("leave").Then(1, 2, (v) => Free(v) ? On(v, "bench") : $"The answer {v.M} left at the pavilion has gone from under the bench. Things are different now, and nobody has asked who took it"),
+            A("answer", "Leave an answer at the pavilion", "It said that was where. Slow, and rather sweet", (v) => 0.2 + Fun(v) * 0.35 + F(v, v.Me, v.Other!).Attraction / 160, (v) => $"{v.M} has gone to the pavilion with four lines of {v.M}'s own").Goes("leave").Then(1, 2, (v) => Free(v) ? Off(v, "bench") : $"The answer {v.M} left at the pavilion has gone from under the bench. Things are different now, and nobody has asked who took it"),
             A("ask", (v) => $"Ask {v.O} whether it was them", "It will be over in a minute, one way or the other", (v) => 0.1 + Soc(v) * 0.45, (v) => $"{v.M} has gone to {v.O} with the note in a pocket").Goes("ask").Then(2, 4, (v) =>
             {
                 var warm = F(v, v.Other!, v.Me).Attraction >= 30;
@@ -56,7 +56,7 @@ public static partial class Situations
                     Recall(v, v.Me, "story", $"It was {v.O}, all along", v.Other, 0.6, 62);
                     Wants.Offer(v.World, v.Other!, "date", v.Me.Id, $"Say it to {v.M} without paper", true);
                     return $"{v.O} was at the pavilion bench when {v.M} came by. {v.O} moved up";
-                }, (v) => $"One of them was at the pavilion bench, and then the other. {v.M} and {v.O} missed each other by an hour"),
+                }, (v) => "They missed each other at the pavilion"),
                 D("ask", (v) => To(v.Me, v.Other!, $"To ask {v.O} about a note", 8, "confide"), (v) =>
                 {
                     var warm = F(v, v.Other!, v.Me).Attraction >= 30;
@@ -153,8 +153,7 @@ public static partial class Situations
             {
                 D("supper", (v) => Round(v, v.Me, $"Supper at {HomeName(v, v.Me)}", 50, "meal", v.Me, v.Other!, v.Third!), (v) =>
                 {
-                    TakeFood(v, v.Me);
-                    foreach (var one in new[] { v.Me, v.Other!, v.Third! }) Feed(one, 25);
+                    if (TakeFood(v, v.Me)) foreach (var one in new[] { v.Me, v.Other!, v.Third! }) Feed(one, 25);
                     var took = Luck(v, "supper", 0.65);
                     Both(v, v.Other!, v.Third!, took ? ("friendship", 18) : ("resentment", 8), ("familiarity", 14));
                     return took ? $"{v.T} came to supper at {HomeName(v, v.Me)}. By the end {v.O} and {v.T} were telling stories about {v.M}, to {v.M}" : $"{v.T} came to supper at {HomeName(v, v.Me)}. {v.O} was extremely polite";
@@ -198,7 +197,7 @@ public static partial class Situations
             {
                 D("take", (v) => new Going("home:" + v.Other!.HomeChunkId, $"Fetching {v.What}", 12, v.Me, v.Other!) { Until = Math.Max(Now(v) + 400, Evening(v) + 200) }, (v) =>
                 {
-                    if (Little(v) is not { } one || Care.Away(v.World, one)) return $"{v.M} came for {v.What}, and somebody had been before";
+                    if (Little(v) is not { } one || Care.Away(v.World, one)) return Fell($"{v.M} came for {v.What}, but {v.What} was already being looked after elsewhere");
                     (one.StaysWith, one.StaysUntil, one.Crying, one.Low) = (v.Me.Id, Now(v) + 1440, null, null);
                     Tire(v.Me, 10); Cheer(v.Me, 8);
                     Both(v, v.Me, v.Other!, ("friendship", 8), ("trust", 9), ("closeness", 5));
@@ -268,7 +267,7 @@ public static partial class Situations
             Errands = new[]
             {
                 D("march", (v) => new Going("person:" + v.Third!.Id, $"To {v.T}, about some apples", 12, v.Me, v.Other!) { Tone = "apology" }, (v) => { Feel(v, v.Other!, v.Me, ("resentment", 4), ("respect", 8)); Both(v, v.Me, v.Third!, ("respect", 7), ("friendship", 4)); Feel(v, v.Third!, v.Other!, ("friendship", 6), ("familiarity", 8)); return Say(v.Other, $"{v.O} said sorry to {v.T}, with {v.M} standing behind", ("child", $"{v.O} said sorry to {v.T}, and that it was only five, and then that it was six"), ("teen", $"{v.O} said sorry to {v.T}, to {v.T}'s boots")); }, (v) => $"{v.M} and {v.O} did not find {v.T}, and {v.O} took this as a judgement in {v.O}'s favour"),
-                D("pay", (v) => To(v.Me, v.Third!, $"To pay {v.T} for some apples", 10), (v) => { if (!Hand(v, v.Me, v.Third!, 3, "Six apples")) return $"{v.M} went to pay {v.T} for the apples, and had not the three marks"; Both(v, v.Me, v.Third!, ("respect", 5), ("friendship", 3)); return $"{v.M} paid {v.T} three marks for six apples, one of them already eaten"; }, (v) => $"{v.M} has three marks for {v.T}, and has not found {v.T}"),
+                D("pay", (v) => To(v.Me, v.Third!, $"To pay {v.T} for some apples", 10), (v) => { if (!Hand(v, v.Me, v.Third!, 3, "Six apples")) return Fell($"{v.M} went to pay {v.T} for the apples, and did not have three marks"); Both(v, v.Me, v.Third!, ("respect", 5), ("friendship", 3)); return $"{v.M} paid {v.T} three marks for six apples, one of them already eaten"; }, (v) => $"{v.M} has three marks for {v.T}, and has not found {v.T}"),
             },
         },
 

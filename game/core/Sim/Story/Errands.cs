@@ -27,7 +27,7 @@ public sealed class StoryErrand : JsObject
     public double Z { get; set; }
     /// <summary>What they say they are doing: "Taking a loaf to Nia".</summary>
     public string Label { get; set; } = "";
-    /// <summary>"talk" (with its <see cref="Tone"/>), "work" (hands on the piece) or "stay".</summary>
+    /// <summary>"talk" (with its <see cref="Tone"/>), "work" (hands on the piece), "bed" (asleep in it) or "stay".</summary>
     public string Act { get; set; } = "talk";
     public string Tone { get; set; } = "chat";
     public double Minutes { get; set; }
@@ -62,7 +62,27 @@ public sealed record Going(string At, string Label, double Minutes, params Agent
 /// What a situation does in the world: <c>Go</c> says where (null: it cannot be done as things are), <c>Then</c> what it
 /// comes to once they have been there together, <c>Missed</c> what is said when it did not happen.
 /// </summary>
-public sealed record StoryDoing(string Key, Func<StoryView, Going?> Go, Func<StoryView, string> Then, Func<StoryView, string> Missed);
+public sealed record StoryDoing(string Key, Func<StoryView, Going?> Go, Func<StoryView, Told> Then, Func<StoryView, string> Missed)
+{
+    /// <summary>What has to be so all the while for there to be anything to do (the first errand of an answer also needs what the situation came of, until they are there), and what is said when it is not.</summary>
+    public Func<StoryView, bool>? While { get; init; }
+    public Func<StoryView, string>? Moot { get; init; }
+    /// <summary>The hours it can be done in, where it cannot be done at any.</summary>
+    public Func<StoryView, bool>? Open { get; init; }
+}
+
+/// <summary>
+/// What came of being there. To have met is one thing, to have done it another, and what follows a third: a loan that was
+/// not paid out, for want of the marks, is a visit, and no debt. A plain sentence is something done that has its results.
+/// </summary>
+/// <param name="Done">It came off.</param>
+/// <param name="Follows">What was to come of it comes.</param>
+/// <param name="Well">How it went, for whoever tells what came of it (<see cref="StoryView.Well"/>): as it was then, whatever has happened since.</param>
+/// <param name="As">What comes of it is another answer's (one nobody is offered).</param>
+public readonly record struct Told(string Line, bool Done = true, bool Follows = true, bool? Well = null, string? As = null)
+{
+    public static implicit operator Told(string line) => new(line);
+}
 
 /// <summary>
 /// The errands of the lane's stories. Each sim minute whoever is wanted somewhere walks there, unless they are asleep, at
@@ -132,20 +152,27 @@ public static class Errands
         var taken = new HashSet<string>();
         foreach (var errand in state.Errands.OrderBy((item) => item.Met == null).ToList())
         {
-            if (now < errand.From) continue;
             if (Director.See(world, errand) is not { } view || view.Def.Doing(errand.Key) is not { } doing)
             {
                 state.Errands.Remove(errand);
                 continue;
             }
+            // (Mended by somebody else, say, or paid, or made up meanwhile: there is nothing left to go for, and it is said why.)
+            if (doing.While?.Invoke(view) == false || now >= errand.From && errand.Met == null && view.Def.Answers.Any((answer) => answer.Goes == errand.Key) && !view.Def.Still(view))
+            {
+                End(state, errand, view, new Told((doing.Moot ?? view.Def.Past)(view), false, false));
+                continue;
+            }
+            if (now < errand.From) continue;
             var people = errand.Who.Select((id) => Director.Find(world, id)).Where((agent) => agent != null).Select((agent) => agent!).ToList();
             var place = Place(world, errand);
             if (errand.Met is not { } met)
             {
-                if (now > errand.Until || people.Count < errand.Who.Count) { End(state, errand, view, doing, false); continue; }
-                errand.Later = place == null || Host(world, errand) is { } busy && !errand.Who.Contains(busy.Id) && Kept(world, busy) ? true : null;
+                if (now > errand.Until || people.Count < errand.Who.Count) { End(state, errand, view, new Told(doing.Missed(view), false, false)); continue; }
+                errand.Later = place == null || doing.Open?.Invoke(view) == false || Host(world, errand) is { } busy && !errand.Who.Contains(busy.Id) && Kept(world, busy) ? true : null;
                 if (people.Any((agent) => taken.Contains(agent.Id)) || Host(world, errand) is { } wanted && taken.Contains(wanted.Id)) errand.Later = true;
                 if (errand.Later == true || place is not { } to) continue;
+                if (errand.Act == "bed" && people.All((agent) => Sleeping(agent) && Commute.AtHome(agent))) { errand.Met = now; continue; }
                 var there = people.Where((agent) => There(errand, agent, to)).ToList();
                 // (One of them asleep, or at work: the others wait a while, and no longer. Once somebody waited up all night.)
                 if (people.Any((agent) => Away(world, agent)))
@@ -169,9 +196,11 @@ public static class Errands
             }
             Take(errand);
             // (Called away before half of it was done, it was not done.)
-            var left = place is { } at && people.Any((agent) => Math.Abs(agent.X - at.X) + Math.Abs(agent.Z - at.Z) > 9);
-            if (left && now - met < errand.Minutes / 2) End(state, errand, view, doing, false);
-            else if (left || now - met >= errand.Minutes) End(state, errand, view, doing, true);
+            var left = place is { } at && people.Any((agent) => Math.Abs(agent.X - at.X) + Math.Abs(agent.Z - at.Z) > 9) || errand.Act == "bed" && now > met + 12 && !people.All(Sleeping);
+            // (Up because they had slept enough is not up too soon.)
+            var enough = errand.Act == "bed" && people.All((agent) => agent.Needs.Energy >= 85);
+            if (left && !enough && now - met < errand.Minutes / 2) End(state, errand, view, new Told(doing.Missed(view), false, false));
+            else if (left || now - met >= errand.Minutes) End(state, errand, view, doing.Then(view));
         }
 
         void Take(StoryErrand errand)
@@ -181,7 +210,7 @@ public static class Errands
         }
     }
 
-    static void End(StoryState state, StoryErrand errand, StoryView view, StoryDoing doing, bool done)
+    static void End(StoryState state, StoryErrand errand, StoryView view, Told told)
     {
         state.Errands.Remove(errand);
         foreach (var id in errand.Who)
@@ -190,7 +219,7 @@ public static class Errands
                 if (errand.Carry == true && life.Carry == "groceries") (life.Carry, life.CarryUntil) = (null, null);
                 foreach (var action in Channels.RunningActivities(agent).ToList()) if (action.Label == errand.Label) Actions.StopAction(view.World, agent);
             }
-        Director.Done(view, errand.Key, done ? doing.Then(view) : doing.Missed(view), done);
+        Director.Done(view, errand.Key, told);
     }
 
     static Agent? Host(World world, StoryErrand errand) => errand.At.StartsWith("person:", StringComparison.Ordinal) ? Director.Find(world, errand.At[7..]) : null;
@@ -269,6 +298,7 @@ public static class Errands
     {
         var all = Host(world, errand) is { } host && !people.Contains(host) ? people.Append(host).ToList() : people;
         if (errand.Act == "talk" && all.Count > 1) Actions.TalkTogether(world, all, errand.Tone, errand.Minutes);
+        else if (errand.Act == "bed") Actions.QueueUse(world, people[0], errand.At[6..], "sleep");
         else if (errand.Act == "work" && errand.At.StartsWith("piece:", StringComparison.Ordinal)) Actions.WorkAt(world, people[0], errand.At[6..], errand.Minutes, errand.Label);
     }
 }
