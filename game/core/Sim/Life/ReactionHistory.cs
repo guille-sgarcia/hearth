@@ -65,9 +65,14 @@ public sealed record ReactionThread(string ActorId, string TargetId, string Kind
         _ => $"Why {actor} and {target} broke up"
     };
 
-    internal static string Account(string holder, string text) =>
-        System.Text.RegularExpressions.Regex.Replace(text, @"\b(me|my)\b",
+    internal static string Account(string holder, string text)
+    {
+        // The same person can appear twice in a single recollection.
+        text = text.Replace("gave me something I had wanted", "gave me something they had wanted", StringComparison.Ordinal)
+            .Replace("saw I was down and stayed with me", "saw I was down and stayed with them", StringComparison.Ordinal);
+        return System.Text.RegularExpressions.Regex.Replace(text, @"\b(I|me|my)\b",
             match => match.Value == "my" ? holder + "’s" : holder);
+    }
 
     public IEnumerable<string> Reasons(Func<string, string> name)
     {

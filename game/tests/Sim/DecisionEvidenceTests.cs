@@ -301,6 +301,9 @@ public class DecisionEvidenceTests
         var words = ReactionHistory.Explain(w, refusal).Reasons(id => Life.NameOf(w, id)).ToArray();
         Assert.Contains("Jonah felt angry.", words);
         Assert.Contains(words, line => line.Contains("Adele picked a fight with Jonah"));
+        Assert.Equal("Adele gave Jonah something they had wanted for years",
+            ReactionThread.Account("Jonah", "Adele gave me something I had wanted for years"));
+        Assert.Equal("Adele and Jonah had a terrible row", ReactionThread.Account("Jonah", "Adele and I had a terrible row"));
         Life.Remember(w, other, "insult", "Nia called Adele a bore", third.Id, -1, 70);
         SocialStories.Witness(w, owner, other, third, "insult");
         Assert.StartsWith("Saw: ", owner.Memory.Last().Text);
