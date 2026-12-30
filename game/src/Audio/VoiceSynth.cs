@@ -842,8 +842,8 @@ public static class VoiceSynth
             float dg = (g - _prevGlottal) * (_sr / MathF.Max(120f, instF0) * 0.08f) * _cycleShimmer;
             _prevGlottal = g;
 
-            // Spectral tilt low-pass (controls warmth vs anger brightness).
-            float tiltCut = Math.Clamp(2600f * tension / MathF.Max(0.25f, voice.SpectralTilt * 2.2f), 800f, 6500f);
+            // Spectral tilt low-pass (preserves crisp F2/F3 front vowels while staying warm).
+            float tiltCut = Math.Clamp(4200f * tension / MathF.Max(0.30f, voice.SpectralTilt * 1.9f), 1600f, 7500f);
             float tiltA = 2f * MathF.PI * tiltCut / (_sr + 2f * MathF.PI * tiltCut);
             _tiltState += (dg - _tiltState) * tiltA;
 
@@ -869,9 +869,9 @@ public static class VoiceSynth
                 y = y * (1f - nasal * 0.72f) + nm * nasal;
             }
 
-            // Subtle warm chest shelf (~200 Hz low-pass blend).
-            _warmState += (y - _warmState) * (2f * MathF.PI * 240f / _sr);
-            return y + _warmState * (voice.Warmth * 0.25f);
+            // Gentle chest warmth (~220 Hz low-pass blend, light enough not to mask F2).
+            _warmState += (y - _warmState) * (2f * MathF.PI * 220f / _sr);
+            return y + _warmState * (voice.Warmth * 0.08f);
         }
 
         public float StepAspiration(float f1, float f2, float f3, float f4, float b1, float b2, float b3, float b4)
