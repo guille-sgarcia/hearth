@@ -106,17 +106,76 @@ jobs:
           game/tools/same-figures.sh game/figures ~/figures-kept
           rm -rf ~/figures-kept && cp -r game/figures ~/figures-kept
 
+      # Not for players yet: a build gets its own name once it has been started on the system it is for (below).
+      - name: Hand the Windows build on
+        uses: actions/upload-artifact@v4
+        with:
+          name: untried-windows
+          path: ${{ runner.temp }}/out/windows
+          if-no-files-found: error
+          retention-days: 1
+      - name: Hand the macOS build on
+        uses: actions/upload-artifact@v4
+        with:
+          name: untried-macos
+          path: ${{ runner.temp }}/out/macos
+          if-no-files-found: error
+          retention-days: 1
+
+  windows:
+    name: Start it on Windows
+    needs: exports
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: untried-windows
+          path: windows
+      - name: A new game, saved, loaded and closed
+        shell: bash
+        run: game/tools/starts.sh windows/Hearth.exe
       - name: Keep the Windows build
         uses: actions/upload-artifact@v4
         with:
           name: Hearth-windows
-          path: ${{ runner.temp }}/out/windows
+          path: windows
           if-no-files-found: error
           retention-days: 14
+
+  macos:
+    name: Sign it and start it on macOS
+    needs: exports
+    # (Not an older one: macOS 15 lets through the signature macOS 26 refuses.)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: untried-macos
+          path: untried
+      - name: Sign it with Apple's codesign
+        run: |
+          set -euo pipefail
+          mkdir signed macos
+          ditto -x -k untried/Hearth.zip signed
+          game/tools/sign-macos.sh signed/Hearth.app
+          # (A zip of its own: an artifact's zip forgets which files may be run.)
+          ditto -c -k --keepParent signed/Hearth.app macos/Hearth.zip
+      # What is started is what a player unpacks, not what was signed.
+      - name: A new game, saved, loaded and closed
+        run: |
+          set -euo pipefail
+          mkdir unpacked
+          ditto -x -k macos/Hearth.zip unpacked
+          codesign --verify --deep --strict unpacked/Hearth.app
+          OPEN=unpacked/Hearth.app game/tools/starts.sh unpacked/Hearth.app/Contents/MacOS/Hearth
       - name: Keep the macOS build
         uses: actions/upload-artifact@v4
         with:
           name: Hearth-macos
-          path: ${{ runner.temp }}/out/macos
+          path: macos
           if-no-files-found: error
           retention-days: 14

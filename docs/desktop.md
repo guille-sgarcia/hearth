@@ -18,11 +18,25 @@ dotnet build
 export templates. It also cuts the lane's first residents, so that a new player sees them at once. The version is
 `config/version` in `game/project.godot`; the commit goes in beside it.
 
-The GitHub Actions workflow `builds` runs the tests, then makes both and keeps them for two weeks on the run's page as
-`Hearth-windows` and `Hearth-macos`. It runs on pull requests, on `main` and on `swarm/**`.
+The GitHub Actions workflow `builds` runs the tests and makes both. Each is then started on the system it is for, without a window
+(`game/tools/starts.sh`): a new game, a save, that save loaded, a second start from it, closed by its window's button. Only
+a build that did all that and ended well is kept, for two weeks on the run's page, as `Hearth-windows` or `Hearth-macos`; `untried-*` are
+the ones before that, for the workflow's own use. It runs on pull requests, on `main` and on `swarm/**`. No window is opened there, so
+it says nothing of the picture.
 
-Neither is signed. Windows shows "Windows protected your PC" (More info, Run anyway). macOS will not open it until it is allowed in
-System Settings, Privacy & Security, Open Anyway.
+The Mac app is signed on a Mac (`game/tools/sign-macos.sh`, with Apple's `codesign` and `game/tools/macos.entitlements`). The signature
+Godot writes from Linux passes `codesign --verify`, but macOS 26 kills the app at once: "failed parsing DER entitlements". So
+an app straight from `export.sh` must go through that script before it runs.
+
+### Opening it the first time
+
+**Windows** shows "Windows protected your PC": More info, then Run anyway. The build is not signed.
+
+**macOS**: unpack `Hearth.zip`, move Hearth to Applications and open it. The app is signed ad hoc and not notarised by Apple, so macOS says that it
+could not check it for malware and offers only Done or Move to Trash. Choose **Done**, open **System Settings, Privacy & Security**,
+scroll down to the line about Hearth, choose **Open Anyway** and confirm with your password or fingerprint. That line is there for about an hour after the
+attempt; if it is gone, try to open Hearth again. This is needed once for each download. (Control-click and Open no longer
+gets round it since macOS 15.) Without the question altogether it would take a paid Apple developer account.
 
 ## Saves
 
