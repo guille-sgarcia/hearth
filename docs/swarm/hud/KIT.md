@@ -29,12 +29,12 @@ Put your panel in `GameHud`'s `frame`. It has the theme and the scale. One unit 
 | `MiniButton` | an icon in 44 x 44, on a sheet |
 | `LinenSheet` | a ground with one child. `Tint = Kit.Board` for the board. `LinenSheet.Divider()` |
 | `Caption` | night ground for words over the world. `Caption.Of(kicker, title, line)` |
-| `Hoop` | `new Hoop(86).Of(id, name, wool)`. It asks for the portrait itself and shows the letter until it is there. `On` is the butter ring; `.Plain()` is only seen |
+| `Hoop` | `new Hoop(86).Of(id, name, wool)`. It asks for the portrait itself and shows the letter until it is there. `On` is the butter ring; `.Plain()` is only seen; `.Badge(icon, warned)` puts a small patch at its lower right; `Twice` is a double click (`Pressed` comes both times too) |
 | `Yarn` | `new Yarn(Kit.WoolYarn(wool))`, then `Hang(from, to)`, `Drop(from, to)` or `Points`, then `DrawOn()`. `Strand`: Yarn, Stitch, Basting, Dots, Twist (give the second colour). `Knot`, `Fray`, `Along(share)` |
-| `NeedMark`, `NeedsTape`, `PurseTag` | needs and marks |
-| `TextField`, `CheckRow`, `Segments`, `Fields.Scroll(inside, high)` | input |
+| `NeedMark`, `NeedsTape`, `PurseTag` | needs and marks; `tape.Pressed` gives the need that was pressed |
+| `TextField`, `CheckRow`, `Segments`, `Fields.Scroll(inside, high)` | input. `Fields.Scroll` keeps the bar's 12 units and shows it whenever there is more |
 | `Dimmer` | `Dim(0.53f, holes)`; one is already under everything in `GameHud` (`shade`) |
-| `Kit.Words(text, size, weight, colour)` | every text. `most` cuts to one line, `wrap: true` breaks lines |
+| `Kit.Words(text, size, weight, colour)` | every text. `most` cuts to one line, `wrap: true` breaks lines. Only sizes and weights in `Kit.Styles`: add yours to that list. One that is not there still works, but its first use has the whole HUD measured again, and a debug build prints a line about it |
 | `Kit.Icon`, `Kit.Draw`, `Kit.Picture` | icons and the textures of `game/ui/kit` |
 
 A tooltip is the `Tip` of a part (or `TooltipText` of any control). `Menu/Hints.cs` draws it.
@@ -47,21 +47,27 @@ A tooltip is the `Tip` of a part (or `TooltipText` of any control). `Menu/Hints.
 
 **Portraits.** `FaceStudio` (in `Play/`) makes them, one at a time, about a second each, and keeps 32. They are read back from the card in one go, which can cost one frame of 30 to 60 ms: do not ask for faces nobody sees. `expect picture ID` in a script waits for one. A baby under five is no `Agent` yet and shows its letter.
 
-**Scripts.** `click hud NAME` looks at node names first. The menu's buttons are `JournalButton`, `PeopleButton` and so on, so `Journal` stays free for your panel.
+**First use.** `Warm` (in the frame) loads every icon and kit picture on another thread and cuts the letters of every style in `Kit.Styles`, one millisecond a frame, from the start of the game. So a panel opens without a hitch as long as it uses `Kit.Words`, `Kit.Icon` and `Kit.Picture`. The theme hangs on the frame: do not set `Theme = Kit.Theme()` on parts inside it.
+
+**Icons of actions.** `HudIcons.Action(id, label)` goes by the id, then by the words. A new offer in the game goes into the lists in `ActionIcons`; a test fails when a thing's offer has no picture.
+
+**Scripts.** `click hud NAME` looks at node names first. The menu's buttons are `JournalButton`, `PeopleButton` and so on, so `Journal` stays free for your panel. `first STEP` does a step and prints the slowest frame of the next 40; `twice hud NAME` is a double click.
 
 ## Placement
 
 - Edges: 34 left and right, 24 bottom left, 26 bottom right. Up to eight units closer is the shadow's, not yours.
 - One opened thing at a time: `popups.Register(root, toggle)` in `GameHud._Ready`, and `ClosePopups(except)` when yours opens. Esc, a gamepad's B and stepping aside then work by themselves.
-- Lay out in `LayoutFixed`. It runs on a change of state, of window and of what is open, never each frame.
+- Lay out in `LayoutFixed`. It runs when `Shape()` changes: the size of a part in `standing`, what is open, the window. It does not run at every capture. A part that others make room for goes into `standing`.
+- The housemates and the guide line share the band over the portrait. The floor and wall buttons stand left of the menu while a house is in view, and their 60 units are always kept.
 - What hangs on something in the world moves each frame: give it a `Place()` that does nothing while hidden and writes a position only when it moved by half a unit or more (see `ReachLabel`). `hud.Covered(rect)` says whether the HUD stands there.
 - Labels are laid out from `GetCombinedMinimumSize()` after their text is set.
 
 ## Focus
 
 - `Nav.On` is true while the player goes by keys or a gamepad. Rings show only then.
+- The keyboard comes into the HUD with an arrow, F6 or the pad's cross, and leaves with Esc. Tab moves on once it is in; at rest it is the player's key for the next person.
 - When you open something, call `Nav.Into(first, second)`: the first that can take it does, and nothing happens with the mouse. When you close it, give the focus back to what opened it the same way.
-- `Nav.Order(parts)` sets the order Tab goes. The screen's: opened thing, queue, name block, guide line, menu, pace.
+- `Nav.Order(parts)` sets the order Tab goes. The screen's: opened thing, queue, housemates, guide line, name block with its needs, floor and walls, menu, pace.
 
 ## Do not
 

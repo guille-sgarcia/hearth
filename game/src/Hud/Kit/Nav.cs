@@ -29,7 +29,8 @@ public static class Nav
     {
         switch (e)
         {
-            case InputEventKey { Pressed: true, Keycode: Key.Tab or Key.Up or Key.Down or Key.Left or Key.Right }:
+            // (Tab goes on from where the keyboard is; at rest it is the player's key for the next person.)
+            case InputEventKey { Pressed: true, Keycode: Key.Up or Key.Down or Key.Left or Key.Right or Key.F6 }:
             case InputEventJoypadButton { Pressed: true }:
             case InputEventJoypadMotion { AxisValue: > 0.5f or < -0.5f }:
                 On = true;

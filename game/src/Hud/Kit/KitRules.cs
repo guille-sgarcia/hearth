@@ -23,5 +23,13 @@ public static class KitRules
             .OrderBy((n) => Place(n.Id)).Select((n) => n.Id).ToList();
     }
 
+    /// <summary>What stands after someone's name when the pointer is on them: "brother · eating". Kin before friendship; idle says nothing.</summary>
+    public static string About(string kin, string stage, string doing)
+    {
+        static string Low(string word) => word.Length > 1 && char.IsLower(word[1]) ? char.ToLowerInvariant(word[0]) + word[1..] : word;
+        var bond = kin.Length > 0 ? kin : stage.Length > 0 ? Low(stage) : "not met yet";
+        return doing.Length == 0 || doing == "Free" ? bond : $"{bond} · {Low(doing)}";
+    }
+
     static int Place(string id) => Array.IndexOf(ORDER, id) is >= 0 and var at ? at : ORDER.Length;
 }

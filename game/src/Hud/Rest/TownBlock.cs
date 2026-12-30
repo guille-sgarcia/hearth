@@ -42,7 +42,7 @@ public sealed partial class TownBlock : Control
             AddChild(paces[i] = new ClothButton(PaceIcons[i], 46, "") { ActionMode = BaseButton.ActionModeEnum.Press });
             paces[i].Pressed += () => hud.SetPace(SimTime.PACE_SCALE[index]);
         }
-        Journal = menu.Add("book-open-text", "Journal", "", () => hud.pages.Toggle(!hud.pages.Root.Visible || hud.pages.Root.Modulate.A < 1));
+        Journal = menu.Add("book-open-text", "Journal", "", () => hud.pages.Toggle(!Kit.Shown(hud.pages.Root)));
         People = menu.Add("users", "People", "", () => hud.menus.TogglePeopleOrHomes(homes: false));
         Build = menu.Add("hammer", "Build", "", () => hud.Post(new HudCommand.Build()));
         View = menu.Add("video-camera", "View", "What the camera shows: whom, which floor, the walls", () => Toggle(ViewList, !Kit.Shown(ViewList)));
@@ -50,20 +50,9 @@ public sealed partial class TownBlock : Control
 
         follow = ViewList.Add("video-camera", "Follow", Kit.Town, () => { hud.SetFollow(!follow!.On); hud.Post(new HudCommand.Follow(follow.On)); }, stays: true);
         follow.On = true;
-        floor = ViewList.Add("upstairs", "Upper floor", Kit.Town, () =>
-        {
-            var to = story == 0 ? 1 : 0;
-            hud.SetFollow(false);
-            Floor(to);
-            hud.Post(new HudCommand.Floor(to));
-        }, stays: true);
+        floor = ViewList.Add("upstairs", "Upper floor", Kit.Town, TurnFloor, stays: true);
         floor.Tip = "Look at the other floor";
-        walls = ViewList.Add("wall", "Walls cut away", Kit.Town, () =>
-        {
-            wallMode = wallMode switch { "cut" => "down", "down" => "up", _ => "cut" };
-            walls!.Text = wallMode switch { "down" => "Walls hidden", "up" => "Walls shown", _ => "Walls cut away" };
-            hud.Post(new HudCommand.Walls(wallMode));
-        }, stays: true);
+        walls = ViewList.Add("wall", "Walls cut away", Kit.Town, TurnWalls, stays: true);
         walls.Tip = "Cut away, hidden or shown";
 
         Work = MoreList.Add("briefcase", "Work", Kit.Undyed, () => hud.work.Toggle(true));
@@ -85,6 +74,35 @@ public sealed partial class TownBlock : Control
     }
 
     public TownBlock() : this(null!) { }
+
+    /// <summary>The other floor of the house that is looked at.</summary>
+    public void TurnFloor()
+    {
+        var to = story == 0 ? 1 : 0;
+        hud.SetFollow(false);
+        Floor(to);
+        hud.Post(new HudCommand.Floor(to));
+        See(seen);
+    }
+
+    /// <summary>Cut away, hidden, whole, and round again.</summary>
+    public void TurnWalls()
+    {
+        wallMode = wallMode switch { "cut" => "down", "down" => "up", _ => "cut" };
+        walls.Text = wallMode switch { "down" => "Walls hidden", "up" => "Walls shown", _ => "Walls cut away" };
+        hud.Post(new HudCommand.Walls(wallMode));
+        See(seen);
+    }
+
+    HouseSeen? seen;
+
+    /// <summary>The house in view, or none: the two buttons beside the menu come and go with it.</summary>
+    public void See(HouseSeen? now)
+    {
+        if (now != null && now != seen && now.Story != story) Floor(now.Story);
+        seen = now;
+        hud.House.Paint(seen, story, wallMode);
+    }
 
     /// <summary>The parts Tab goes through, in order: the menu, the clock, the paces.</summary>
     public IEnumerable<Control> Stops => new Control[] { Journal, People, Build, View, More, clock }.Concat(paces);
@@ -138,8 +156,10 @@ public sealed partial class TownBlock : Control
     public void Paint(HudState s)
     {
         clock.Text = s.Clock;
-        clock.Note = s.Weekday.Length > 3 ? s.Weekday[..3] : s.Weekday;
-        clock.Icon = SkyIcon(s.Sky, s.Minute);
+        var held = s.TimeScale <= 0;
+        clock.Note = held ? "Paused" : s.Weekday.Length > 3 ? s.Weekday[..3] : s.Weekday;
+        clock.Icon = held ? "pause" : SkyIcon(s.Sky, s.Minute);
+        clock.On = held;
         SetPace(s.Pace);
         money.Text = s.MoneyMode == "tracked" ? "Simple money" : "Track money";
         MoreList.Offer(Work, s.Work != null);

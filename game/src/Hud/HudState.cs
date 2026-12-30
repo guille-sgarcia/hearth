@@ -15,6 +15,8 @@ public sealed record HudBond(string AgentId, string FirstName, string Word, stri
     public string FullName { get; init; } = "";
     public string Style => Word switch { "Sore" => "knotted", "Guarded" => "frayed", "New" => "dotted",
         "Known" or "Distant" => "single", _ => "twisted" };
+    /// <summary>"brother", "grandmother"; empty for no kin.</summary>
+    public string Kin { get; init; } = "";
     public string Activity { get; init; } = "";
     public string Place { get; init; } = "";
     public string? ApologyId { get; init; }
@@ -60,7 +62,15 @@ public sealed record HudLife
 public sealed record HudStanding(string Label, string Reason, bool Good);
 
 /// <summary>A member of the controlled household, for the People menu.</summary>
-public sealed record HudMember(string Id, string Name, string? Occasion);
+public sealed record HudMember(string Id, string Name, string? Occasion)
+{
+    /// <summary>The emotion's id, for the mark on their picture.</summary>
+    public string Emotion { get; init; } = "content";
+    /// <summary>The need that is lowest, when it is low (<c>Needs</c>' ids); empty when none is.</summary>
+    public string Low { get; init; } = "";
+    /// <summary>What they are doing ("Cook a meal").</summary>
+    public string Doing { get; init; } = "";
+}
 
 /// <summary>A household on the lane, for the Homes menu.</summary>
 public sealed record HudHome(string Id, string Name, bool Played);

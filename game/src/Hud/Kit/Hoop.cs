@@ -65,6 +65,64 @@ public sealed partial class Hoop : KitButton
         return this;
     }
 
+    /// <summary>Pressed twice in a row. (<c>Pressed</c> comes both times as well, so what the first one opened the second one shuts.)</summary>
+    public event Action? Twice;
+
+    public override void _GuiInput(InputEvent e)
+    {
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, DoubleClick: true }) Twice?.Invoke();
+    }
+
+    BadgeOf? badge;
+
+    /// <summary>A small round patch at its lower right: how they feel, at a glance. Warned: orange, for a low need. Empty for none.</summary>
+    public void Badge(string icon, bool warned = false)
+    {
+        if (badge == null)
+        {
+            if (icon.Length == 0) return;
+            Face.AddChild(badge = new BadgeOf());
+            Settle();
+        }
+        badge.Set(icon, warned);
+    }
+
+    sealed partial class BadgeOf : Control
+    {
+        readonly TextureRect picture = Kit.Icon("smiley", 18, Kit.Ink);
+        string icon = "";
+        bool warned;
+
+        public BadgeOf()
+        {
+            MouseFilter = MouseFilterEnum.Ignore;
+            AddChild(picture);
+        }
+
+        public void Set(string to, bool warn)
+        {
+            if (to == icon && warn == warned) return;
+            (icon, warned) = (to, warn);
+            Visible = to.Length > 0;
+            if (Visible) picture.Texture = HudIcons.Get(to);
+            QueueRedraw();
+        }
+
+        public override void _Notification(int what)
+        {
+            if (what != NotificationResized || picture == null) return;
+            picture.Size = Size * 0.7f;
+            picture.Position = Size * 0.15f;
+        }
+
+        public override void _Draw()
+        {
+            DrawCircle(Size / 2 + new Vector2(0, 1.5f), Size.X / 2 + 1.5f, Kit.Under, true, -1, true);
+            DrawCircle(Size / 2, Size.X / 2 + 1.5f, Kit.Ink, true, -1, true);
+            DrawCircle(Size / 2, Size.X / 2, warned ? Kit.Low : Kit.Linen, true, -1, true);
+        }
+    }
+
     /// <summary>Whose picture it is.</summary>
     public Hoop Of(string id, string name, string? wool)
     {
@@ -127,6 +185,9 @@ public sealed partial class Hoop : KitButton
         (bust.Position, bust.Size) = (opening.Position, opening.Size);
         (letter.Position, letter.Size) = (opening.Position, opening.Size);
         (top.Position, top.Size) = (Vector2.Zero, In(0, 0, 118, 122).Size);
+        if (badge == null) return;
+        badge.Size = Vector2.One * Mathf.Round(Mathf.Max(22, size * 0.3f));
+        badge.Position = (Size - badge.Size + new Vector2(3, 1)).Round();
     }
 
     protected override void Shadow(CanvasItem on) => on.DrawTextureRect(Kit.Picture("hoop/hoop_shadow"), In(-10, -10, 138, 142), false);

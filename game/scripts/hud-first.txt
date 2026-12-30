@@ -1,0 +1,24 @@
+# What opens for the first time, and how long its slowest frame takes.
+# godot --path game -- --script=game/scripts/hud-first.txt --new --hour=11 --max-people=8
+expect picture mira
+expect warm
+wait 60
+first wait 1
+first click hud ViewButton
+key Escape
+first click hud MoreButton
+key Escape
+wait 20
+first click hud MoreButton
+key Escape
+first key N
+key N
+wait 20
+first key J
+key J
+wait 20
+first click person jonah
+key Escape
+wait 20
+first click person jonah
+key Escape

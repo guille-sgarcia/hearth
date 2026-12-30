@@ -109,8 +109,8 @@ public partial class PlayInput : Node
         GetViewport().SetInputAsHandled();
     }
 
-    /// <summary>What is under a screen point: a person, else a piece with offers, else the floor.</summary>
-    public PlayClick Aim(Vector2 screen)
+    /// <summary>Who stands under a screen point (never the played person), or null.</summary>
+    public string? PersonAt(Vector2 screen)
     {
         var camera = _view.Camera;
         string? person = null;
@@ -130,7 +130,14 @@ public partial class PlayInput : Node
                 }
             }
         }
-        if (person != null) return new PlayClick { PersonId = person, Screen = screen };
+        return person;
+    }
+
+    /// <summary>What is under a screen point: a person, else a piece with offers, else the floor.</summary>
+    public PlayClick Aim(Vector2 screen)
+    {
+        var camera = _view.Camera;
+        if (PersonAt(screen) is { } person) return new PlayClick { PersonId = person, Screen = screen };
         var piece = LanePick.At(camera, screen, _view.Lane);
         if (piece != null && _session.Snapshot.Objects.Exists((obj) => obj.Id == piece)) return new PlayClick { ObjectId = piece, Screen = screen };
         using var hit = LanePick.Ray(camera, screen);

@@ -107,6 +107,9 @@ public static class Kit
             theme = new Theme { DefaultFont = Font(560, false, 0), DefaultFontSize = 19 };
             theme.SetColor("font_color", "Label", Ink);
             Fields.Dress(theme);
+            // (Every style before anything hangs in the theme: a style added to one in use has the whole HUD measured again.)
+            foreach (var (size, weight, figures) in Styles) Style(size, weight, figures);
+            dressed = true;
         }
         if (sized != Prefs.Now.TextSize)
         {
@@ -119,6 +122,23 @@ public static class Kit
 
     static int Sized(int size) => (int)Math.Round(size * Prefs.Now.TextSize);
 
+    /// <summary>
+    /// The sizes and weights the HUD is written in. Add yours here: one that is not in the list still works, but the first use of it
+    /// costs a hitch (a debug build says so), and its letters are not cut ahead (<see cref="Warm"/>).
+    /// </summary>
+    internal static readonly (int Size, int Weight, bool Figures)[] Styles =
+    [
+        (20, 640, false), (20, 720, false), (20, 730, false), (20, 620, false), (18, 540, false), (18, 700, false), (18, 660, false), (18, 600, false), (18, 600, true), (18, 620, false), (18, 640, false),
+        (19, 560, false), (19, 600, false), (19, 640, false), (19, 620, false), (19, 680, false), (19, 720, false), (24, 750, false), (28, 760, true), (21, 740, true), (21, 780, true),
+        (18, 560, false), (18, 580, false), (20, 600, false), (20, 680, false), (20, 700, false), (20, 740, false), (21, 720, false), (21, 740, false), (22, 700, false), (22, 720, false), (22, 740, false),
+        (23, 740, false), (24, 740, false), (24, 720, false), (25, 760, false), (26, 760, false), (27, 760, false), (34, 760, false), (38, 780, false), (42, 780, false), (24, 780, false),
+    ];
+
+    internal static Font FontOf(int size, int weight, bool figures) => Font(weight, figures, size >= 38 ? -1 : 0);
+    internal static int SizeOf(int size) => Sized(size);
+
+    static bool dressed;
+
     /// <summary>The theme's name for words of a size and weight.</summary>
     internal static string Style(int size, int weight, bool figures = false)
     {
@@ -126,6 +146,7 @@ public static class Kit
         if (sizes.TryAdd(name, size))
         {
             var t = Theme();
+            if (dressed && OS.IsDebugBuild()) GD.Print($"Kit: words of {size}/{weight}{(figures ? " in figures" : "")} are not in Kit.Styles");
             t.SetTypeVariation(name, "Label");
             t.SetFont("font", name, Font(weight, figures, size >= 38 ? -1 : 0));
             t.SetFontSize("font_size", name, Sized(size));
@@ -180,7 +201,12 @@ public static class Kit
         return had;
     }
 
+    /// <summary>Loaded ahead of its first use (<see cref="Warm"/>).</summary>
+    internal static void Hold(string name, Texture2D picture) => pictures.TryAdd(name, picture);
+    internal static bool Holds(string name) => pictures.ContainsKey(name);
+
     static readonly Dictionary<(string, Color), StyleBoxTexture> boxes = new();
+    static readonly Queue<(string, Color)> made = new();
 
     // The pictures' margins in their own pixels, two to a unit: left, top, right, bottom (assets/ASSETS.md).
     static (int L, int T, int R, int B, bool Tile, bool TileDown) Cut(string name) => name switch
@@ -214,8 +240,9 @@ public static class Kit
                 AxisStretchHorizontal = tile ? StyleBoxTexture.AxisStretchMode.TileFit : StyleBoxTexture.AxisStretchMode.Stretch,
                 AxisStretchVertical = down ? StyleBoxTexture.AxisStretchMode.TileFit : StyleBoxTexture.AxisStretchMode.Stretch,
             };
-            // (Someone's cloth in passing shades would fill it.)
-            if (boxes.Count > 400) boxes.Clear();
+            // (Someone's cloth in passing shades would fill it: the oldest goes, one for one.)
+            if (made.Count >= 400) boxes.Remove(made.Dequeue());
+            made.Enqueue((name, colour));
             boxes[(name, colour)] = box;
         }
         // The pictures have two pixels to a unit.

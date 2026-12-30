@@ -128,6 +128,7 @@ public static class HudCapture
                         "walk" => "Walking", "work" => "Working", "talk" => "Talking", _ => "Free"
                     },
                     Place = run?.Place is { Length: > 0 } placeName ? placeName : Layout.ChunkContaining(person.X, person.Z)?.Name ?? "Cinder Lane",
+                    Kin = Family.On(world) ? Family.Relation(world, player.Id, person.Id) : "",
                     ApologyId = SocialStories.ApologyId(world, player, person),
                     Memories = ReactionHistory.Strongest(player, row.Other.Id)
                 };
@@ -136,7 +137,12 @@ public static class HudCapture
         var memberIds = home?.MemberIds ?? new List<string> { player.Id };
         var members = memberIds.Select((id) => world.Agents.FirstOrDefault((a) => a.Id == id))
             .Where((a) => a != null)
-            .Select((a) => new HudMember(a!.Id, a.Name, string.IsNullOrEmpty(a.Wearing?.Occasion) ? null : a.Wearing.Occasion))
+            .Select((a) => new HudMember(a!.Id, a.Name, string.IsNullOrEmpty(a.Wearing?.Occasion) ? null : a.Wearing.Occasion)
+            {
+                Emotion = a.Life?.Feeling?.Name ?? a.Emotion?.Name ?? "content",
+                Low = Needs.ShownNeedIds(a).Select((id) => (Id: id, Value: Needs.ShownNeedValue(a, id))).OrderBy((n) => n.Value).FirstOrDefault() is { Id: { } low, Value: < 25 } ? low : "",
+                Doing = bonds.FirstOrDefault((b) => b.AgentId == a.Id)?.Activity ?? "",
+            })
             .ToList();
         var homes = world.Households.Select((h) => new HudHome(h.Id, h.Name, h.Id == player.HouseholdId)).ToList();
 

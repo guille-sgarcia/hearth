@@ -30,6 +30,8 @@ public sealed partial class Yarn : Control
     readonly Strand kind;
     Vector2[] points = Array.Empty<Vector2>();
     float shown = 1;
+    /// <summary>How many points are on the lines while it is being drawn on.</summary>
+    int laid;
     Tween? motion;
 
     /// <param name="wide">4 to 4.5 a strand, 6 the queue and low needs, 8 why.</param>
@@ -66,6 +68,7 @@ public sealed partial class Yarn : Control
         {
             if (Same(points, value)) return;
             points = value;
+            laid = 0;
             Lay();
         }
     }
@@ -104,31 +107,55 @@ public sealed partial class Yarn : Control
         motion?.Kill();
         if (Kit.Still || !IsInsideTree()) { shown = 1; Lay(); return; }
         shown = 0;
+        laid = 0;
         Lay();
         motion = CreateTween();
         motion.TweenMethod(Callable.From<float>((v) => { shown = v; Lay(); }), 0f, 1f, time).SetDelay(delay).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
     }
 
+    /// <summary>Puts the line down as far as it is drawn. While it grows, only its last piece moves and new points are added to it.</summary>
     void Lay()
     {
-        var line = points;
-        if (shown < 1 && points.Length > 1)
+        if (shown >= 1 || points.Length < 2)
         {
-            float whole = 0;
-            for (var i = 1; i < points.Length; i++) whole += points[i].DistanceTo(points[i - 1]);
-            var left = whole * shown;
-            var cut = new List<Vector2> { points[0] };
-            for (var i = 1; i < points.Length && left > 0; i++)
-            {
-                var step = points[i].DistanceTo(points[i - 1]);
-                cut.Add(step <= left ? points[i] : points[i - 1].Lerp(points[i], left / step));
-                left -= step;
-            }
-            line = cut.Count > 1 ? cut.ToArray() : Array.Empty<Vector2>();
+            strand.Points = points;
+            if (second != null) second.Points = points;
+            if (shadow.Visible) shadow.Points = points;
+            laid = 0;
+            return;
         }
-        strand.Points = line;
-        if (second != null) second.Points = line;
-        if (shadow.Visible) shadow.Points = line;
+        if (laid == 0)
+        {
+            strand.ClearPoints();
+            second?.ClearPoints();
+            shadow.ClearPoints();
+            if (shown <= 0) return;
+            Set(0, points[0]);
+        }
+        float left = 0;
+        for (var i = 1; i < points.Length; i++) left += points[i].DistanceTo(points[i - 1]);
+        left *= shown;
+        for (var i = 1; i < points.Length && left > 0; i++)
+        {
+            var step = points[i].DistanceTo(points[i - 1]);
+            // (The last of those there was somewhere on its way.)
+            if (i >= laid - 1) Set(i, step <= left ? points[i] : points[i - 1].Lerp(points[i], left / step));
+            left -= step;
+        }
+    }
+
+    void Set(int at, Vector2 to)
+    {
+        Put(strand, at, to);
+        if (second != null) Put(second, at, to);
+        if (shadow.Visible) Put(shadow, at, to);
+        laid = Math.Max(laid, at + 1);
+    }
+
+    static void Put(Line2D line, int at, Vector2 to)
+    {
+        if (at < line.GetPointCount()) line.SetPointPosition(at, to);
+        else line.AddPoint(to);
     }
 
     // ---- What is put on a thread

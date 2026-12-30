@@ -48,8 +48,9 @@ public static class Fields
                 box.SetCornerRadiusAll(3);
                 return box;
             }
-            t.SetStylebox("scroll", type, new StyleBoxEmpty());
-            t.SetStylebox("scroll_focus", type, new StyleBoxEmpty());
+            // (The bar is as wide as its track asks for: without margins there it was no width at all, and never seen.)
+            t.SetStylebox("scroll", type, Grip(new Color(Kit.Soft, 0.16f), 6));
+            t.SetStylebox("scroll_focus", type, Grip(new Color(Kit.Soft, 0.16f), 6));
             t.SetStylebox("grabber", type, Grip(new Color(Kit.Soft, 0.55f), 6));
             t.SetStylebox("grabber_highlight", type, Grip(new Color(Kit.Soft, 0.75f), 0));
             t.SetStylebox("grabber_pressed", type, Grip(Kit.Soft, 0));
@@ -66,7 +67,7 @@ public static class Fields
     {
         var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(0, high), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true, ScrollDeadzone = 6 };
         var room = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        room.AddThemeConstantOverride("margin_right", 10);
+        room.AddThemeConstantOverride("margin_right", 6);
         room.AddChild(inside);
         inside.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         scroll.AddChild(room);

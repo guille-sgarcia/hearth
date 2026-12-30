@@ -12,14 +12,16 @@ namespace Hearth.Hud.Rest;
 /// </summary>
 public sealed partial class WhoBlock : Control
 {
-    readonly Hoop hoop = new(124) { Name = "Portrait", Tip = "How they feel, and why" };
+    readonly Hoop hoop = new(124) { Name = "Portrait", Tip = "How they feel, and why. Twice: go to them" };
     readonly WovenLabel person = new("", Kit.Undyed, 24, 750) { Name = "PlayedName" };
     readonly WovenLabel mood = new("", Kit.Undyed, 20, 720) { Name = "Mood", Pad = 20 };
     readonly PurseTag purse = new() { Name = "Purse", Tip = "The purse: what the home costs, and what it could have" };
     readonly NeedsTape tape = new() { Name = "Needs" };
     List<string> row = new();
 
-    public WhoBlock(System.Action feelings, System.Action money)
+    /// <param name="need">A need was pressed (its id).</param>
+    /// <param name="near">The hoop was pressed twice: go to them.</param>
+    public WhoBlock(System.Action feelings, System.Action money, System.Action<string> need, System.Action near)
     {
         Name = "Who";
         MouseFilter = MouseFilterEnum.Ignore;
@@ -32,14 +34,16 @@ public sealed partial class WhoBlock : Control
         person.Pressed += feelings;
         mood.Pressed += feelings;
         purse.Pressed += money;
+        tape.Pressed += need;
+        hoop.Twice += near;
         foreach (var part in new Control[] { person, mood, purse, tape }) part.MinimumSizeChanged += Lay;
         Lay();
     }
 
-    public WhoBlock() : this(() => { }, () => { }) { }
+    public WhoBlock() : this(() => { }, () => { }, (_) => { }, () => { }) { }
 
     /// <summary>The parts Tab goes through, in order.</summary>
-    public Control[] Stops => [hoop, person, mood, purse];
+    public Control[] Stops => [hoop, person, mood, purse, .. tape.Stops];
     public Control First => hoop;
 
     /// <summary>The mood sheet is open.</summary>

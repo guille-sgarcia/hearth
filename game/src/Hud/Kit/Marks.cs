@@ -5,9 +5,10 @@ namespace Hearth.Hud.Cloth;
 
 /// <summary>
 /// One need: its icon and a bar, or, when it is low, an orange block with the triangle and the number. Its place in the
-/// row stays the same. Low is under 25, and it is a bar again only from 30 (<see cref="KitRules.IsLow"/>).
+/// row stays the same. Low is under 25, and it is a bar again only from 30 (<see cref="KitRules.IsLow"/>). Pressed, it asks
+/// for the best thing for that need.
 /// </summary>
-public sealed partial class NeedMark : Control
+public sealed partial class NeedMark : KitButton
 {
     readonly string icon;
     readonly string label;
@@ -23,16 +24,22 @@ public sealed partial class NeedMark : Control
         Name = id;
         this.label = label;
         icon = HudIcons.Need(id);
-        MouseFilter = MouseFilterEnum.Pass;
-        AddChild(sign = Kit.Icon("warning", 20, Kit.Ink));
-        AddChild(picture = Kit.Icon(icon, 22, Kit.Ink));
-        AddChild(number = Kit.Words("", 21, 780, Kit.Ink, figures: true));
+        Face.AddChild(sign = Kit.Icon("warning", 20, Kit.Ink));
+        Face.AddChild(picture = Kit.Icon(icon, 22, Kit.Ink));
+        Face.AddChild(number = Kit.Words("", 21, 780, Kit.Ink, figures: true));
         sign.Visible = number.Visible = false;
     }
 
     public NeedMark() : this("hunger", "Hunger") { }
 
     public bool Low => low;
+
+    /// <summary>What pressing it has them do, as its hint says it.</summary>
+    string Ask => Name.ToString() switch
+    {
+        "hunger" => "eat", "energy" => "rest", "fun" => "have some fun", "hygiene" => "wash",
+        "social" => "find company", "comfort" => "get comfortable", "purpose" => "do something useful", _ => "",
+    };
 
     /// <summary>0..100. The bar slides there; going low swells once.</summary>
     public double Value
@@ -44,7 +51,7 @@ public sealed partial class NeedMark : Control
             if (value == this.value) return;
             var first = this.value < 0;
             this.value = value;
-            TooltipText = $"{label} {value:0}";
+            Tip = Ask.Length > 0 ? $"{label} {value:0} · press to {Ask}" : $"{label} {value:0}";
             number.Text = $"{value:0}";
             var now = KitRules.IsLow(value, low);
             if (now != low || first) Turn(now, first);
@@ -60,7 +67,7 @@ public sealed partial class NeedMark : Control
         // (Under half a unit of the bar nobody sees, so it is not drawn again.)
         var moved = Mathf.Round(to * 0.78f) != Mathf.Round(shown * 0.78f);
         shown = to;
-        if (moved) QueueRedraw();
+        if (moved) Face.QueueRedraw();
     }
 
     void Turn(bool to, bool first)
@@ -68,7 +75,7 @@ public sealed partial class NeedMark : Control
         low = to;
         sign.Visible = number.Visible = low;
         UpdateMinimumSize();
-        Place();
+        Settle();
         if (!low || first || Kit.Still || !IsInsideTree()) return;
         OffsetTransformEnabled = true;
         OffsetTransformPivotRatio = new Vector2(0.5f, 0.5f);
@@ -80,13 +87,10 @@ public sealed partial class NeedMark : Control
     // The icon, 7 and the bar of 46 by 14; low: a block as high as the tape.
     public override Vector2 _GetMinimumSize() => low ? new Vector2(74 + number.GetCombinedMinimumSize().X, 32) : new Vector2(75, 32);
 
-    public override void _Notification(int what)
+    protected override void Settle()
     {
-        if (what == NotificationResized && number != null) Place();
-    }
-
-    void Place()
-    {
+        base.Settle();
+        if (number == null) return;
         var middle = Size.Y / 2;
         sign.Position = new Vector2(9, middle - 10);
         sign.Size = new Vector2(20, 20);
@@ -94,24 +98,34 @@ public sealed partial class NeedMark : Control
         picture.Size = new Vector2(22, 22);
         number.Position = new Vector2(62, 0);
         number.Size = new Vector2(number.GetCombinedMinimumSize().X, Size.Y);
-        QueueRedraw();
     }
 
+    protected override void Shadow(CanvasItem on) { }
+
+    /// <summary>(A pale ground says it can be pressed; the low one is cloth already.)</summary>
     public override void _Draw()
+    {
+        if (!low && (IsHovered() || Posed == "hover")) DrawStyleBox(Under, new Rect2(-6, 3, Size.X + 12, Size.Y - 6));
+        base._Draw();
+    }
+
+    static readonly StyleBoxFlat Under = Flat(new Color(Kit.Soft, 0.2f), 5);
+
+    protected override void Cloth(CanvasItem on)
     {
         if (low)
         {
             // (As high as the tape it stands on.)
-            DrawRect(new Rect2(0, 0, Size.X, Size.Y), Kit.Low);
+            on.DrawRect(new Rect2(0, 0, Size.X, Size.Y), Kit.Low);
             return;
         }
         var bar = new Rect2(29, (Size.Y - 14) / 2, 46, 14);
-        DrawStyleBox(Bar, bar);
+        on.DrawStyleBox(Bar, bar);
         var full = Mathf.Round(Mathf.Clamp(shown, 0, 100) * 0.78f) / 2;
         if (full <= 0.5f) return;
-        DrawRect(new Rect2(bar.Position + new Vector2(3.5f, 3.5f), full, 7), Kit.BarLine);
+        on.DrawRect(new Rect2(bar.Position + new Vector2(3.5f, 3.5f), full, 7), Kit.BarLine);
         // (Sewn down along its middle.)
-        for (var x = 2f; x + 3 < full; x += 6) DrawRect(new Rect2(bar.Position + new Vector2(3.5f + x, 6.2f), 3, 1.6f), new Color(Kit.UndyedYarn, 0.8f));
+        for (var x = 2f; x + 3 < full; x += 6) on.DrawRect(new Rect2(bar.Position + new Vector2(3.5f + x, 6.2f), 3, 1.6f), new Color(Kit.UndyedYarn, 0.8f));
     }
 
     static readonly StyleBoxFlat Bar = Lined();
@@ -145,19 +159,34 @@ public sealed partial class NeedsTape : Surface
         MouseFilter = MouseFilterEnum.Pass;
     }
 
+    /// <summary>A need was pressed (its id).</summary>
+    public event Action<string>? Pressed;
+
+    /// <summary>The marks on show, in their order.</summary>
+    public System.Collections.Generic.IEnumerable<Control> Stops
+    {
+        get { foreach (var child in row.GetChildren()) if (child is NeedMark { Visible: true } mark) yield return mark; }
+    }
+
     /// <summary>The needs to show, in their order: id, name, 0..100.</summary>
     public void Paint(System.Collections.Generic.IReadOnlyList<(string Id, string Label, double Value)> needs)
     {
-        foreach (var (id, mark) in marks) mark.Visible = false;
+        // (Hidden and shown again, each would be laid out and drawn anew at every look at the world.)
+        foreach (var (id, had) in marks)
+        {
+            var stays = false;
+            for (var i = 0; i < needs.Count; i++) stays |= needs[i].Id == id;
+            if (had.Visible != stays) had.Visible = stays;
+        }
         for (var i = 0; i < needs.Count; i++)
         {
             var (id, label, value) = needs[i];
             if (!marks.TryGetValue(id, out var mark))
             {
                 marks[id] = mark = new NeedMark(id, label);
+                mark.Pressed += () => Pressed?.Invoke(id);
                 row.AddChild(mark);
             }
-            mark.Visible = true;
             if (mark.GetIndex() != i) row.MoveChild(mark, i);
             mark.Value = value;
         }

@@ -24,12 +24,14 @@ namespace Hearth.Play;
 /// click ground x,z      in build mode too: a spot of the floor being edited, seen by build mode's own camera
 /// click empty           the pointer let go over nothing in particular
 /// hover hud NAME        only move there
+/// twice hud NAME        a double click on it
 /// key B                 any Godot key name, "Shift+Tab" too
 /// drag right DX,DY      the mouse dragged with a button down; wheel up|down [N]
 /// wait N                N frames; wait N minutes, of the sim
 /// see x,z[,yaw[,pitch[,distance]]]   set the camera (not input: to bring something on screen); see person ID; see follow
 /// given ...             set the world up (not input): see <see cref="Given"/>
 /// expect ...            wait for something to be so, up to 40 seconds: see <see cref="Holds"/>; "expect not ..." too
+/// first STEP            do a step and say how long the slowest frame of the next 40 took (what opens for the first time)
 /// shot NAME.png         save the picture (in the folder HEARTH_SHOTS names, else with the saves)
 /// </code>
 /// </summary>
@@ -119,6 +121,8 @@ public partial class PlayScript : Node
         switch (verb)
         {
             case "click" or "hover": return await Click(kind, rest, verb == "click");
+            case "twice": return await Click(kind, rest, true, twice: true);
+            case "first": return await Slowest($"{kind} {rest}".Trim());
             case "key": return await Press(kind);
             case "drag": return await Drag(kind == "right" ? MouseButton.Right : kind == "middle" ? MouseButton.Middle : MouseButton.Left, rest.Split(',').Select((n) => (float)Num(n)).ToArray());
             case "wheel":
@@ -171,6 +175,7 @@ public partial class PlayScript : Node
             part.Draw += () => drawn[name] = drawn.GetValueOrDefault(name) + 1;
         }
         var script = (Total: 0.0, Frames: 0, Longest: 0.0);
+        var (painted, laid) = (_hud.Painted, _hud.Laid);
         // (From the start of a frame's scripts to its drawing: everything they, the layout and the redrawing take.)
         ulong began = 0;
         var side = 0;
@@ -206,9 +211,37 @@ public partial class PlayScript : Node
         double Each(int with, int what) => sums[with, what] / (4.0 * frames);
         string[] names = ["render CPU ms", "render GPU ms", "draw calls", "whole process ms"];
         for (var i = 0; i < 4; i++) GD.Print($"Cost: {names[i]}: {Each(0, i):0.000} with the HUD, {Each(1, i):0.000} without, {Each(0, i) - Each(1, i):0.000} its own");
+        GD.Print($"Cost: in that time the HUD was painted {_hud.Painted - painted} times and laid out {_hud.Laid - laid} times");
         if (Hearth.Hud.Cloth.Faces.Source is FaceStudio faces) GD.Print($"Cost: portraits made {faces.Made}, the slowest step {faces.Slowest:0.0} ms of one frame");
         GD.Print($"Cost: HUD script {script.Total / Math.Max(1, script.Frames):0.0000} ms a frame, the longest {script.Longest:0.00} ms, over {script.Frames} frames");
         return null;
+    }
+
+    /// <summary><c>first STEP</c>: the longest a frame's own work (scripts, layout, the HUD's drawing) takes while something opens, against the usual.</summary>
+    async Task<string?> Slowest(string step)
+    {
+        ulong began = 0;
+        var took = new List<double>();
+        void Begin() => began = Godot.Time.GetTicksUsec();
+        void Drawn() { if (began > 0) took.Add((Godot.Time.GetTicksUsec() - began) / 1000.0); began = 0; }
+        GetTree().ProcessFrame += Begin;
+        RenderingServer.FramePreDraw += Drawn;
+        await Frames(40);
+        var usual = took.OrderBy((t) => t).ElementAt(took.Count / 2);
+        // (The pointer goes there first: finding the way is this script's own work.)
+        var press = step.StartsWith("click ", StringComparison.Ordinal);
+        var wrong = press ? await Do("hover" + step[5..]) : null;
+        await Frames(4);
+        took.Clear();
+        _hud.Cost = (0, 0, 0);
+        if (press && wrong == null) Push(MouseButton.Left);
+        else if (!press) wrong = await Do(step);
+        await Frames(40);
+        GetTree().ProcessFrame -= Begin;
+        RenderingServer.FramePreDraw -= Drawn;
+        GD.Print($"Cost: first {step}: the slowest frame {took.Max():0.0} ms ({took.IndexOf(took.Max())} in, then {string.Join(", ", took.OrderByDescending((t) => t).Skip(1).Take(3).Select((t) => $"{t:0.0}"))}) where {usual:0.0} is usual; the HUD's own script {_hud.Cost?.Longest ?? 0:0.0} ms of one");
+        _hud.Cost = null;
+        return wrong;
     }
 
     double Minutes() => _session.Snapshot.Day * 1440 + _session.Snapshot.Minute;
@@ -235,10 +268,10 @@ public partial class PlayScript : Node
     /// <summary>A viewport point as the window has it, where input events begin.</summary>
     Vector2 InWindow(Vector2 at) => GetViewport().GetFinalTransform() * at;
 
-    void Push(MouseButton button)
+    void Push(MouseButton button, bool twice = false)
     {
         foreach (var down in new[] { true, false })
-            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = down, Position = InWindow(_mouse), GlobalPosition = InWindow(_mouse), ButtonMask = down && button <= MouseButton.Middle ? (MouseButtonMask)(1 << ((int)button - 1)) : 0 });
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = down, DoubleClick = twice && down, Position = InWindow(_mouse), GlobalPosition = InWindow(_mouse), ButtonMask = down && button <= MouseButton.Middle ? (MouseButtonMask)(1 << ((int)button - 1)) : 0 });
     }
 
     async Task Move(Vector2 to, MouseButtonMask held = 0)
@@ -275,7 +308,7 @@ public partial class PlayScript : Node
         return null;
     }
 
-    async Task<string?> Click(string kind, string rest, bool press)
+    async Task<string?> Click(string kind, string rest, bool press, bool twice = false)
     {
         Func<(Vector2? At, string Wrong)> where = kind switch
         {
@@ -310,6 +343,9 @@ public partial class PlayScript : Node
         else if (over is { MouseFilter: Control.MouseFilterEnum.Stop }) return $"{Path(over)} is in the way";
         if (!press) return null;
         Push(MouseButton.Left);
+        await Frames(2);
+        if (!twice) return null;
+        Push(MouseButton.Left, twice: true);
         await Frames(2);
         return null;
     }
@@ -651,6 +687,10 @@ public partial class PlayScript : Node
                 return _session.Agent(part[0]) is { } who && who.Held == part[1] ? null : "nothing of the kind in hand";
             }
             case "listed": return state.Queue.Exists((q) => q.Label.Contains(arg, StringComparison.OrdinalIgnoreCase) || q.Place.Contains(arg, StringComparison.OrdinalIgnoreCase)) ? null : $"list: {string.Join(", ", state.Queue.Select((q) => q.Label))}";
+            case "named": return _hud.Named == arg ? null : $"the pointer names {(_hud.Named.Length > 0 ? _hud.Named : "nobody")}";
+            case "held": return _hud.Held ? null : "time runs";
+            case "warm": return _hud.Warmed ? null : "the letters are still being cut";
+            case "camera": return _camera.TargetDistance <= Num(arg) ? null : $"it is {_camera.TargetDistance:0.0} off";
             case "pace": return state.Pace == (int)Num(arg) ? null : $"it is {state.Pace}";
             case "build": return _build.Build.Active == (arg == "on") ? null : _build.Active ? "it is open" : "it is shut";
             case "built":

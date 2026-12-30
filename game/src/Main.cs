@@ -378,6 +378,8 @@ public partial class Main : Node3D
         _hud.Anchor = (id) => _people.DrawnAt(id);
         _hud.PictureChanged += ApplyPicture;
         _hud.TopOf = _people.Beds.TopOf;
+        _hud.PersonAt = _input.PersonAt;
+        _hud.HouseInView = HouseInView;
         _hud.UseReach = () => _session.Sim.SetControl(0, 0, interact: true);
         _hud.pops.Sounded += (sound) => _sound.Pop(sound);
         _hud.aside.Alerted += () => _sound.Pop("alert");
@@ -398,6 +400,7 @@ public partial class Main : Node3D
                     _follow = follow.On;
                     _watch = null;
                     _lookAt = follow.On ? null : _state.Player;
+                    if (follow.Near) _camera.TargetDistance = Mathf.Min(_camera.TargetDistance, 7.5f);
                     break;
                 case HudCommand.Focus focus:
                     // A journal entry pressed: watch that person until told otherwise.
@@ -411,7 +414,8 @@ public partial class Main : Node3D
                     _follow = false;
                     _hud.SetFollow(false);
                     var y = floor.Story > 0 ? (float)AshLoft.AshSlabTop() : (float)Stories.FINISHED_FLOOR;
-                    _lookAt = new Vector3(10, y, 8);
+                    // (Already looking into it: the same spot, a floor up or down.)
+                    _lookAt = HouseInView() is { Upper: true } && _state.Player is { } spot ? new Vector3(spot.X, y, spot.Z) : new Vector3(10, y, 8);
                     break;
                 case HudCommand.Walls walls:
                     _state.Walls = walls.Mode switch { "down" => WallMode.Down, "up" => WallMode.Up, _ => WallMode.Cut };
@@ -435,6 +439,17 @@ public partial class Main : Node3D
             if (_follow) _lookAt = null;
         };
     }
+
+    /// <summary>The house the camera looks into, from near enough to see in; null on the street.</summary>
+    Hearth.Hud.Rest.HouseSeen? HouseInView()
+    {
+        if (_state.Player is not { } at || _camera.TargetDistance > 34) return null;
+        foreach (var s in Hearth.Core.Sim.Layout.STRUCTURES)
+            if (s.Kind == "house" && at.X > s.MinX - 0.6 && at.X < s.MaxX + 0.6 && at.Z > s.MinZ - 0.6 && at.Z < s.MaxZ + 0.6)
+                return new Hearth.Hud.Rest.HouseSeen(s.Id, s.Id == "ash-house", at.Y > 1.5f ? 1 : 0);
+        return null;
+    }
+
     bool _follow = true;
     /// <summary>Someone the camera stays with instead of the played person (<see cref="HudCommand.Focus"/>).</summary>
     string? _watch;

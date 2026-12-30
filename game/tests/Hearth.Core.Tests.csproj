@@ -30,6 +30,6 @@
     <Compile Include="../src/Audio/ActivityRules.cs" Link="ViewLogic/Audio/ActivityRules.cs" />
     <Compile Include="../src/Hud/HudCapture.cs;../src/Hud/HudState.cs;../src/Hud/JournalCapture.cs;../src/Hud/FamilyCapture.cs;../src/Hud/Work/WorkCapture.cs" Link="ViewLogic/Hud/%(Filename)%(Extension)" />
     <Compile Include="../src/Hud/CardPlace.cs" Link="ViewLogic/Hud/CardPlace.cs" />
-    <Compile Include="../src/Hud/Kit/KitRules.cs" Link="ViewLogic/Hud/KitRules.cs" />
+    <Compile Include="../src/Hud/Kit/KitRules.cs;../src/Hud/Kit/ActionIcons.cs" Link="ViewLogic/Hud/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

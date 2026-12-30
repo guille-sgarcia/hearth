@@ -35,4 +35,11 @@ public class KitRulesTests
         Assert.Equal(before, KitRules.Row(Needs(50, 50, 50, 50, 46, 90, 90), before));
         Assert.Equal(new[] { "hunger", "energy", "fun", "social" }, KitRules.Row(Needs(50, 50, 50, 50.5, 44, 90, 90), before));
     }
+
+    [Theory]
+    [InlineData("brother", "Close friend", "Eating", "brother · eating")]
+    [InlineData("", "Close friend", "Free", "close friend")]
+    [InlineData("", "", "Watch TV", "not met yet · watch TV")]
+    [InlineData("", "Rivals", "TV with Ren", "rivals · TV with Ren")]
+    public void WhoIsUnderThePointerInAFewWords(string kin, string stage, string doing, string said) => Assert.Equal(said, KitRules.About(kin, stage, doing));
 }

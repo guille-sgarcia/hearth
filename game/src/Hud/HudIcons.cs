@@ -10,6 +10,10 @@ public static class HudIcons
 {
     static readonly Dictionary<string, Texture2D?> held = new();
 
+    /// <summary>Loaded ahead of its first use (<see cref="Cloth.Warm"/>).</summary>
+    internal static void Hold(string name, Texture2D picture) => held.TryAdd(name, picture);
+    internal static bool Holds(string name) => held.ContainsKey(name);
+
     public static Texture2D? Get(string name)
     {
         if (held.TryGetValue(name, out var had)) return had;
@@ -83,35 +87,6 @@ public static class HudIcons
         _ => "smiley",
     };
 
-    /// <summary>What to look for in an action's id and words, first match first.</summary>
-    static readonly (string Word, string Icon)[] actions =
-    {
-        ("step off", "sign-out"), ("ride", "sign-out"), ("commute", "sign-out"), ("shift", "briefcase"), ("sofa", "armchair"), ("couch", "couch"),
-        ("argue", "smiley-angry"), ("have it out", "smiley-angry"), ("apolog", "hand-heart"), ("comfort", "hand-heart"), ("console", "hand-heart"),
-        ("kind", "hand-heart"), ("fond", "heart"), ("flirt", "smiley-wink"), ("kiss", "heart"), ("hug", "hand-heart"), ("move in", "house-line"), ("partner", "heart"),
-        ("baby", "baby"), ("child", "baby"), ("cot", "baby"), ("adopt", "baby"), ("walk", "person-simple-walk"), ("joke", "mask-happy"), ("tease", "mask-happy"),
-        ("gift", "gift"), ("memory", "clock"), ("old times", "clock"), ("complain", "megaphone"), ("gossip", "megaphone"), ("storm", "cloud-lightning"), ("weather", "cloud"),
-        ("share the table", "fork-knife"), ("wash clothes", "t-shirt"), ("dry clothes", "t-shirt"), ("launder", "washing-machine"), ("laundry", "washing-machine"),
-        ("dish", "bathtub"), ("snack", "carrot"), ("meal", "cooking-pot"), ("cook", "cooking-pot"), ("stew", "cooking-pot"), ("bak", "cooking-pot"), ("soup", "cooking-pot"),
-        ("eat", "fork-knife"), ("supper", "fork-knife"), ("breakfast", "fork-knife"), ("tea", "coffee"), ("coffee", "coffee"), ("wine", "wine"), ("drink", "wine"),
-        ("nap", "moon"), ("sleep", "bed"), ("bed", "bed"), ("shower", "shower"), ("bath", "bathtub"), ("toilet", "toilet"), ("wash", "drop"), ("freshen", "drop"),
-        ("tv", "television"), ("television", "television"), ("watch", "television"), ("radio", "music-notes"), ("music", "music-notes"), ("dance", "music-notes"), ("guitar", "guitar"),
-        ("play", "game-controller"), ("read", "book"), ("book", "book"), ("study", "book"), ("write", "pencil-simple"), ("draw", "pencil-simple"), ("paint", "paint-brush-broad"),
-        ("water", "drop"), ("plant", "plant"), ("garden", "plant"), ("tend", "plant"), ("clean", "broom"), ("tidy", "broom"), ("sweep", "broom"), ("trash", "trash"),
-        ("repair", "wrench"), ("fix", "wrench"), ("lamp", "lamp"), ("light", "lamp"), ("fire", "fire"), ("cry", "smiley-sad"), ("train", "barbell"), ("exercise", "barbell"),
-        ("fish", "fish"), ("buy", "coins"), ("marks", "coins"), ("shop", "storefront"), ("work", "briefcase"), ("wait", "clock"), ("stair", "stairs"), ("upstairs", "stairs"), ("downstairs", "stairs"),
-        ("change", "t-shirt"), ("dress", "t-shirt"), ("mirror", "eye"), ("look", "eye"), ("phone", "phone"), ("call", "phone"), ("deep", "chats"), ("properly", "chats"),
-        ("talk", "chat-circle-dots"), ("chat", "chat-circle-dots"), ("sit", "armchair"), ("join", "users"), ("leave", "sign-out"), ("step away", "sign-out"), ("go here", "person-simple-walk"), ("walk here", "person-simple-walk"),
-        ("door", "door"),
-    };
-
-    /// <summary>The picture for something a person can do, from its id and its words.</summary>
-    public static string Action(string id, string label)
-    {
-        var said = label.ToLowerInvariant();
-        foreach (var (word, icon) in actions) if (said.StartsWith(word) || said.Contains(" " + word)) return icon;
-        id = id.ToLowerInvariant();
-        foreach (var (word, icon) in actions) if (id.Contains(word)) return icon;
-        return "sparkle";
-    }
+    /// <summary>The picture for something a person can do, from its id and its words (<see cref="Cloth.ActionIcons"/>).</summary>
+    public static string Action(string id, string label) => Cloth.ActionIcons.For(id, label);
 }
