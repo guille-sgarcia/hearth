@@ -1,0 +1,155 @@
+# Seven lane homes
+
+Fresh layout including comforts and loft. Counts are instances, not time on screen. Lane rows count named assemblies or loose parts of cinder-lane.glb, grouped by cost. For example each wall glass is one window pane. Kit comes from src/building/assets, props from public/models/props. Costs precede batching and LOD. Catalog alternatives are candidates for inspection, with no placement implied.
+
+Source | Triangles | Materials | Count | Locations
+---|---:|---:|---:|---
+lane/base | 12 | 1 | 47 | ash × 13, birch × 9, cedar × 5, maple × 5, willow × 5, moss × 5, orchard × 5
+lane/base_cap | 12 | 1 | 47 | ash × 13, birch × 9, cedar × 5, maple × 5, willow × 5, moss × 5, orchard × 5
+lane/base_lip | 12 | 1 | 47 | ash × 13, birch × 9, cedar × 5, maple × 5, willow × 5, moss × 5, orchard × 5
+lane/coping | 12 | 1 | 25 | ash × 5, maple × 5, willow × 5, moss × 5, orchard × 5
+lane/shrub | 876 | 3 | 21 | ash × 4, birch, maple × 4, willow × 4, moss × 4, orchard × 4
+lane/corner | 12 | 1 | 20 | ash × 4, maple × 4, willow × 4, moss × 4, orchard × 4
+lane/crown | 12 | 1 | 20 | ash × 4, maple × 4, willow × 4, moss × 4, orchard × 4
+lane/path | 12 | 1 | 20 | ash × 18, birch, cedar
+lane/frame | 12 | 1 | 12 | birch × 2, cedar × 2, maple × 2, willow × 2, moss × 2, orchard × 2
+lane/gutter | 12 | 1 | 8 | ash × 2, birch, cedar, maple, willow, moss, orchard
+lane/rug | 12 | 1 | 8 | ash × 2, birch, cedar, maple, willow, moss, orchard
+lane/wall_n_glass | 24 | 1 | 8 | maple × 2, willow × 2, moss × 2, orchard × 2
+lane/wall_n_inside | 60 | 1 | 8 | maple × 2, willow × 2, moss × 2, orchard × 2
+lane/wall_n_solid | 60 | 1 | 8 | maple × 2, willow × 2, moss × 2, orchard × 2
+lane/wall_n_trim | 408 | 1 | 8 | maple × 2, willow × 2, moss × 2, orchard × 2
+lane/door | 36 | 3 | 7 | ash, birch, cedar, maple, willow, moss, orchard
+lane/downspout | 12 | 1 | 7 | ash, birch, cedar, maple, willow, moss, orchard
+lane/downspout_elbow | 12 | 1 | 7 | ash, birch, cedar, maple, willow, moss, orchard
+lane/eave_e | 12 | 1 | 7 | ash, birch, cedar, maple, willow, moss, orchard
+lane/eave_n | 12 | 1 | 7 | ash, birch, cedar, maple, willow, moss, orchard
+lane/eave_s | 12 | 1 | 7 | ash, birch, cedar, maple, willow, moss, orchard
+lane/eave_w | 12 | 1 | 7 | ash, birch, cedar, maple, willow, moss, orchard
+lane/floor | 12 | 1 | 7 | ash, birch, cedar, maple, willow, moss, orchard
+lane/foundation | 12 | 1 | 7 | ash, birch, cedar, maple, willow, moss, orchard
+lane/bed | 1272 | 3 | 6 | ash, birch, maple, willow, moss, orchard
+lane/cupboard | 304 | 2 | 6 | birch, cedar, maple, willow, moss, orchard
+lane/frame_head | 12 | 1 | 6 | birch, cedar, maple, willow, moss, orchard
+lane/frame_lintel | 12 | 1 | 6 | birch, cedar, maple, willow, moss, orchard
+lane/threshold | 12 | 1 | 6 | birch, cedar, maple, willow, moss, orchard
+lane/ceiling | 12 | 1 | 5 | ash, maple, willow, moss, orchard
+lane/planter_l | 884 | 5 | 5 | ash, maple, willow, moss, orchard
+lane/planter_r | 884 | 5 | 5 | ash, maple, willow, moss, orchard
+lane/roof | 6 | 1 | 5 | ash, maple, willow, moss, orchard
+lane/shrub_e | 876 | 3 | 5 | ash, maple, willow, moss, orchard
+lane/shrub_w | 876 | 3 | 5 | ash, maple, willow, moss, orchard
+lane/wall_e_glass | 48 | 1 | 5 | ash, maple, willow, moss, orchard
+lane/wall_e_inside | 84 | 1 | 5 | ash, maple, willow, moss, orchard
+lane/wall_e_trim | 816 | 1 | 5 | ash, maple, willow, moss, orchard
+lane/wall_w_glass | 48 | 1 | 5 | ash, maple, willow, moss, orchard
+lane/wall_w_inside | 84 | 1 | 5 | ash, maple, willow, moss, orchard
+lane/wall_w_trim | 816 | 1 | 5 | ash, maple, willow, moss, orchard
+kit/stereo | 172 | 3 | 4 | ash, birch, cedar, willow
+lane/fence_n | 540 | 1 | 4 | maple × 2, orchard × 2
+lane/step_floor | 12 | 1 | 4 | maple, willow, moss, orchard
+lane/step_ground | 12 | 1 | 4 | maple, willow, moss, orchard
+lane/wall_e_solid | 84 | 1 | 4 | maple, willow, moss, orchard
+lane/wall_s_glass | 48 | 1 | 4 | maple, willow, moss, orchard
+lane/wall_s_inside | 84 | 1 | 4 | maple, willow, moss, orchard
+lane/wall_s_solid | 84 | 1 | 4 | maple, willow, moss, orchard
+lane/wall_s_trim | 816 | 1 | 4 | maple, willow, moss, orchard
+lane/wall_w_solid | 84 | 1 | 4 | maple, willow, moss, orchard
+props/bathroom/pedestal-sink | 2624 | 3 | 4 | cedar, willow, moss, orchard
+props/bedroom/desk | 2740 | 7 | 4 | birch, willow, moss, orchard
+props/living/armchair | 3188 | 4 | 4 | maple, cedar, moss, orchard
+kit/bookcase | 288 | 17 | 3 | ash × 3
+kit/television | 4546 | 4 | 3 | ash, maple, moss
+lane/ridge | 12 | 1 | 3 | ash, maple, moss
+lane/step | 12 | 1 | 3 | ash, birch, cedar
+props/living/bookshelf | 2744 | 13 | 3 | birch, willow, orchard
+lane/curtain_e | 72 | 1 | 2 | ash × 2
+lane/curtain_e_rod | 36 | 1 | 2 | ash × 2
+lane/curtain_s | 72 | 1 | 2 | ash × 2
+lane/curtain_s_rod | 36 | 1 | 2 | ash × 2
+lane/door_head | 12 | 1 | 2 | ash × 2
+lane/fascia_e | 20 | 1 | 2 | maple, moss
+lane/fascia_e | 28 | 1 | 2 | willow, orchard
+lane/fascia_n | 12 | 1 | 2 | maple, moss
+lane/fascia_n | 28 | 1 | 2 | willow, orchard
+lane/fascia_s | 12 | 1 | 2 | maple, moss
+lane/fascia_s | 28 | 1 | 2 | willow, orchard
+lane/fascia_w | 20 | 1 | 2 | maple, moss
+lane/fascia_w | 28 | 1 | 2 | willow, orchard
+lane/fence_n | 432 | 1 | 2 | moss × 2
+lane/fence_n | 492 | 1 | 2 | willow × 2
+lane/fence_s | 540 | 1 | 2 | ash × 2
+lane/gable_e | 20 | 1 | 2 | maple, moss
+lane/gable_e | 28 | 1 | 2 | willow, orchard
+lane/gable_w | 20 | 1 | 2 | maple, moss
+lane/gable_w | 28 | 1 | 2 | willow, orchard
+lane/lawn | 12 | 1 | 2 | birch, cedar
+lane/wall_e | 12 | 1 | 2 | ash × 2
+lane/wall_n | 12 | 1 | 2 | ash × 2
+lane/wall_s_glass | 24 | 1 | 2 | ash × 2
+lane/wall_s_inside | 60 | 1 | 2 | ash × 2
+lane/wall_s_solid | 864 | 1 | 2 | ash × 2
+lane/wall_s_trim | 408 | 1 | 2 | ash × 2
+props/bathroom/basin-vanity | 3480 | 7 | 2 | maple, birch
+props/bedroom/single-bed | 6360 | 3 | 2 | cedar, birch
+kit/bath-sink | 812 | 2 | 1 | ash
+kit/counter | 516 | 3 | 1 | ash
+kit/door | 260 | 3 | — | ash (bath)
+kit/dryer | 436 | 5 | 1 | ash
+kit/grill | 108 | 1 | 1 | ash
+kit/phone | 60 | 2 | 1 | ash
+kit/shower | 364 | 4 | 1 | ash
+kit/sofa | 544 | 3 | 1 | ash
+kit/table | 956 | 2 | 1 | ash
+kit/toilet | 508 | 2 | 1 | ash
+kit/tub | 448 | 3 | 1 | ash
+kit/washer | 436 | 5 | 1 | ash
+kit/yard-bench | 108 | 1 | 1 | ash
+lane/bench | 392 | 2 | 1 | cedar
+lane/chimney | 12 | 1 | 1 | ash
+lane/desk | 564 | 3 | 1 | ash
+lane/desk chair | 560 | 1 | 1 | ash
+lane/dormer | 12 | 1 | 1 | orchard
+lane/fridge | 280 | 2 | 1 | ash
+lane/gable_e | 100 | 1 | 1 | ash
+lane/gable_e | 696 | 1 | 1 | ash
+lane/gable_w | 100 | 1 | 1 | ash
+lane/gable_w | 696 | 1 | 1 | ash
+lane/jamb_10.94 | 12 | 1 | 1 | ash
+lane/jamb_9.06 | 12 | 1 | 1 | ash
+lane/jamb_l | 12 | 1 | 1 | ash
+lane/jamb_r | 12 | 1 | 1 | ash
+lane/lamp | 60 | 1 | 1 | ash
+lane/lamp_base | 52 | 1 | 1 | ash
+lane/lamp_stem | 28 | 1 | 1 | ash
+lane/lawn_back | 12 | 1 | 1 | ash
+lane/lawn_east | 12 | 1 | 1 | ash
+lane/lawn_front_e | 12 | 1 | 1 | ash
+lane/lawn_front_w | 12 | 1 | 1 | ash
+lane/lawn_west | 12 | 1 | 1 | ash
+lane/seat | 4566 | 6 | 1 | birch
+lane/seat | 4574 | 7 | 1 | cedar
+lane/shrub | 556 | 2 | 1 | cedar
+lane/sofa | 764 | 2 | 1 | ash
+lane/stand | 108 | 1 | 1 | ash
+lane/stand_top | 12 | 1 | 1 | ash
+lane/wall_e_solid | 1680 | 1 | 1 | ash
+lane/wall_n_glass | 48 | 1 | 1 | ash
+lane/wall_n_inside | 84 | 1 | 1 | ash
+lane/wall_n_solid | 1824 | 1 | 1 | ash
+lane/wall_n_trim | 816 | 1 | 1 | ash
+lane/wall_w_solid | 1680 | 1 | 1 | ash
+props/bedroom/bookcase | 3480 | 11 | — | catalog only
+props/bedroom/double-bed | 16092 | 8 | — | catalog only
+props/dining/dining-chair | 2816 | 2 | 1 | ash
+props/home/bath-good | 3570 | 7 | — | catalog only
+props/home/bed-good | 3530 | 5 | — | catalog only
+props/home/desk-good | 2566 | 7 | — | catalog only
+props/home/fridge-good | 2466 | 7 | — | catalog only
+props/home/sofa-good | 3570 | 5 | — | catalog only
+props/home/stair-post | 570 | 1 | — | ash (per module)
+props/home/stair-rail | 1852 | 2 | — | ash (per module)
+props/kitchen/dishwasher | 1416 | 3 | — | catalog only
+props/living/plant | 5304 | 5 | 1 | ash
+props/study/bookshelf | 28580 | 21 | — | catalog only
+runtime straight stair (HouseholdView.StairMesh, 14 treads and risers) | 336 | 2 | 1 | ash
