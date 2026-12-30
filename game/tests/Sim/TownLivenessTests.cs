@@ -21,6 +21,7 @@ public class TownLivenessTests
     public sealed class Day
     {
         public bool Ate, Slept, Worked, WorkDay;
+        public double Hunger = 100, Fed;
         public double MinHunger = 100, MinEnergy = 100;
         public double LongestStill;
     }
@@ -63,6 +64,10 @@ public class TownLivenessTests
                 }
                 // Lunch on a long shift (Life.Tick) is a meal too.
                 if (agent.Life?.Lunch == world.Clock.Day) today.Ate = true;
+                // (Fed at the market or a party: a meal too, though nobody sat down to it.)
+                if (agent.Action?.Type == "linger" && agent.Needs.Hunger > today.Hunger) today.Fed += agent.Needs.Hunger - today.Hunger;
+                if (today.Fed >= 20) today.Ate = true;
+                today.Hunger = agent.Needs.Hunger;
                 today.MinHunger = Math.Min(today.MinHunger, agent.Needs.Hunger);
                 today.MinEnergy = Math.Min(today.MinEnergy, agent.Needs.Energy);
                 // Frozen: awake, standing in one place with the same action for hours.

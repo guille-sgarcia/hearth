@@ -1,0 +1,300 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using Hearth.Core.Building;
+using Hearth.Core.Sim;
+using Xunit;
+
+namespace Hearth.Core.Tests.Sim;
+
+/// <summary>The Bellows: reached on foot, paid for at the door, one to a machine, shut at closing time, saved, and there for an older save too.</summary>
+[Collection("Walk field")]
+public class ClubTests
+{
+    static void Done()
+    {
+        BuildLife.ResetPublished();
+        Occupy.SetWalkField(null);
+    }
+
+    static World Lane(double seed = 7, double day = 2, double minute = 600)
+    {
+        BuildLife.ResetPublished();
+        var world = Worlds.CreateLane(seed);
+        Life.Ensure(world);
+        BuildLife.PublishHousehold(world);
+        (world.Clock.Day, world.Clock.Minute) = (day, minute);
+        return world;
+    }
+
+    static string TownOf(string save) => JsonNode.Parse(save)!["world"]!["town"]!.ToJsonString();
+
+    static void Put(Agent agent, double x, double z) => (agent.X, agent.Z, agent.Story, agent.Action, agent.Channels, agent.Queue) = (x, z, null, null, null, new List<QueuedUse>());
+
+    static void Fresh(Agent agent)
+    {
+        (agent.Needs.Hunger, agent.Needs.Energy, agent.Needs.Social, agent.Needs.Purpose) = (90, 90, 80, 80);
+        agent.Motives = new Motives { Fun = 80, Hygiene = 90, Comfort = 90 };
+    }
+
+    static bool Until(World world, Func<bool> done, int steps = 6000)
+    {
+        for (var i = 0; i < steps && !done(); i++) SimLoop.Simulate(world, Time.SUBSTEP);
+        return done();
+    }
+
+    [Fact]
+    public void EveryPieceIsReachedFromTheLaneAndBack()
+    {
+        try
+        {
+            var world = Lane();
+            var shut = new List<string>();
+            foreach (var piece in ClubPlan.PIECES)
+            {
+                if (Grid.BodyBlocked(piece.UseX, piece.UseZ)) shut.Add(piece.Id + " (blocked)");
+                var path = Grid.FindPath(38, 1.5, piece.UseX, piece.UseZ);
+                if (path is not { Count: > 0 } || Math.Abs(path[^1].X - piece.UseX) + Math.Abs(path[^1].Z - piece.UseZ) > 0.6) shut.Add(piece.Id);
+                else if (Grid.FindPath(piece.UseX, piece.UseZ, 38, 1.5) == null) shut.Add(piece.Id + " (out)");
+            }
+            Assert.Empty(shut);
+            // The walls hold, but for the doors.
+            Assert.True(Grid.BodyBlocked(42.5, ClubPlan.MinZ, 0.05));
+            Assert.True(Grid.BodyBlocked(48, ClubPlan.LoungeZ, 0.05));
+            Assert.False(Grid.BodyBlocked(ClubPlan.DoorX, ClubPlan.MinZ, 0.05));
+            // Nobody's use point is on another's.
+            foreach (var a in ClubPlan.PIECES)
+                foreach (var b in ClubPlan.PIECES)
+                    if (string.CompareOrdinal(a.Id, b.Id) < 0) Assert.True(Math.Abs(a.UseX - b.UseX) + Math.Abs(a.UseZ - b.UseZ) > 0.6, a.Id + " " + b.Id);
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void TheParityWorldHasNone()
+    {
+        try
+        {
+            BuildLife.ResetPublished();
+            var world = Worlds.CreateWorld(7);
+            BuildLife.PublishHousehold(world);
+            Assert.DoesNotContain(world.Objects, Club.Is);
+            Assert.False(Grid.BodyBlocked(42.5, ClubPlan.MinZ, 0.05));
+            Assert.DoesNotContain("bellows", SaveFormat.SaveWorld(world));
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void EveryPieceCanBeUsedAndTrainingTiresAndTeaches()
+    {
+        try
+        {
+            foreach (var piece in ClubPlan.PIECES)
+            {
+                var world = Lane();
+                var mira = world.Agents.First((a) => a.Id == "mira");
+                Put(mira, 45.6, 5.5);
+                Fresh(mira);
+                var obj = world.Objects.Single((o) => o.Id == piece.Id);
+                var offer = ObjectActions.OffersFor(obj)[0];
+                var set = Workouts.ALL.FirstOrDefault((row) => row.OfferId == offer.Id);
+                var (energy, fitness) = (mira.Needs.Energy, Skills.Points(mira, "fitness"));
+                Assert.True(Actions.QueueUse(world, mira, piece.Id, offer.Id).Ok, piece.Id);
+                Assert.True(Until(world, () => mira.Action?.Type == "use" && mira.Action.ObjectId == piece.Id), piece.Id);
+                // (Paying at the desk is not a visit yet: that begins with the first thing used.)
+                Assert.Equal(piece.Kind != "clubdesk", Club.VisitOf(world, mira) != null);
+                Assert.True(Until(world, () => mira.Action?.ObjectId != piece.Id), piece.Id);
+                if (set == null) continue;
+                Assert.True(Skills.Points(mira, "fitness") > fitness, piece.Id);
+                Assert.True(mira.Needs.Energy < energy - set.Tires, piece.Id);
+                Assert.Equal(1, Club.VisitOf(world, mira)!.Done);
+            }
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void ADayIsPaidOnceAndAWeekCoversTheDays()
+    {
+        try
+        {
+            var world = Lane();
+            var mira = world.Agents.First((a) => a.Id == "mira");
+            double Marks() => world.Economy.Households.Single((h) => h.Id == mira.HouseholdId).Marks;
+            void Use(string id, string offer)
+            {
+                Assert.True(Actions.QueueUse(world, mira, id, offer).Ok);
+                Assert.True(Until(world, () => mira.Action?.Type == "use" && mira.Action.ObjectId == id));
+                Assert.True(Until(world, () => mira.Action?.ObjectId != id));
+            }
+            Put(mira, 45.6, 5.5);
+            Fresh(mira);
+            var had = Marks();
+            Use("club-lockers", "club-change");
+            Assert.Equal(had - Club.DAY_MARKS, Marks());
+            Assert.Equal("active", mira.Wearing.Occasion);
+            Use("club-bar", "club-water");
+            Assert.Equal(had - Club.DAY_MARKS, Marks());
+            Use("club-desk", "club-join");
+            Assert.Equal(had - Club.DAY_MARKS - Club.WEEK_MARKS, Marks());
+            Assert.True(Club.Member(world, mira));
+            world.Clock.Day += Club.MEMBER_DAYS - 1;
+            Assert.True(Club.Member(world, mira));
+            world.Clock.Day += 1;
+            Assert.False(Club.Member(world, mira));
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void AShutDoorSaysSoAndClosingTimeSeesEverybodyOut()
+    {
+        try
+        {
+            var world = Lane(minute: 21 * 60 + 20);
+            var mira = world.Agents.First((a) => a.Id == "mira");
+            var other = world.Agents.First((a) => a.Role != "player");
+            Put(mira, 45.6, 5.5);
+            Put(other, 45.6, 11);
+            Fresh(mira);
+            Fresh(other);
+            Assert.True(Actions.QueueUse(world, mira, "club-sofa-1", ObjectActions.OffersFor(world.Objects.Single((o) => o.Id == "club-sofa-1"))[0].Id).Ok);
+            Assert.True(Actions.QueueUse(world, other, "club-bike", "cycle").Ok);
+            Assert.True(Until(world, () => world.Clock.Minute >= 21 * 60 + 50));
+            Assert.DoesNotContain(world.Agents, (a) => ClubPlan.Within(a.X, a.Z));
+            Assert.Empty(world.Town!.Club!.In);
+            Assert.DoesNotContain(world.Objects, (o) => Club.Is(o) && !string.IsNullOrEmpty(o.OccupantId));
+            var sorry = Actions.QueueUse(world, mira, "club-bike", "cycle");
+            Assert.False(sorry.Ok);
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void AtFullSpeedAPersonLivingTheirOwnDayIsOutInMinutes()
+    {
+        try
+        {
+            var world = Lane(minute: 21 * 60 + 25);
+            world.Clock.TimeScale = Time.PACE_SCALE[3];
+            var mira = world.Agents.First((a) => a.Id == "mira");
+            Assert.True(Autonomy.Set(world, mira, "full"));
+            Put(mira, 46.9, 17.85);
+            Fresh(mira);
+            mira.Life!.SelfDirected = true;
+            Assert.True(Until(world, () => world.Clock.Minute >= 21 * 60 + 55));
+            Assert.False(ClubPlan.Within(mira.X, mira.Z));
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void ASaveMidVisitGoesOnAsItWasAndAnOlderSaveGetsTheBuilding()
+    {
+        try
+        {
+            var world = Lane();
+            var mira = world.Agents.First((a) => a.Id == "mira");
+            Put(mira, 45.6, 5.5);
+            Fresh(mira);
+            Assert.True(Actions.QueueUse(world, mira, "club-bike", "cycle").Ok);
+            Assert.True(Until(world, () => mira.Action?.ObjectId == "club-bike" && mira.Action.Type == "use"));
+            var text = SaveFormat.SaveWorld(world);
+            BuildLife.ResetPublished();
+            var loaded = SaveFormat.LoadWorld(text);
+            BuildLife.PublishHousehold(loaded);
+            Assert.Equal(TownOf(text), TownOf(SaveFormat.SaveWorld(loaded)));
+            Assert.Equal("club-bike", loaded.Agents.First((a) => a.Id == "mira").Action?.ObjectId);
+
+            // The same save from before there was one: somebody is standing on the grass where it goes.
+            var save = JsonNode.Parse(text)!;
+            var town = save["world"]!["town"]!.AsObject();
+            Assert.True(town.Remove("club"));
+            foreach (var item in town["events"]!.AsArray().Where((e) => (string?)e!["kind"] == "club").ToList()) town["events"]!.AsArray().Remove(item);
+            var objects = save["world"]!["objects"]!.AsArray();
+            foreach (var item in objects.Where((o) => (string?)o!["chunkId"] == Club.ID).ToList()) objects.Remove(item);
+            BuildLife.ResetPublished();
+            var old = SaveFormat.LoadWorld(save.ToJsonString());
+            BuildLife.PublishHousehold(old);
+            Assert.Equal(ClubPlan.PIECES.Count, old.Objects.Count(Club.Is));
+            Assert.All(old.Agents, (a) => Assert.False(ClubPlan.Within(a.X, a.Z)));
+            Assert.True(Until(old, () => old.Clock.Day > 2, 40000));
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void AFriendAskedAlongComesAndTrains()
+    {
+        try
+        {
+            var world = Lane();
+            var mira = world.Agents.First((a) => a.Id == "mira");
+            var friend = world.Agents.First((a) => a.Role != "player" && a.HouseholdId != mira.HouseholdId && LifeStages.StageOf(a) != "child");
+            foreach (var agent in world.Agents) agent.Life!.OffDay = world.Clock.Day;
+            Put(mira, 38, 1.5);
+            Put(friend, 37, 1.5);
+            Fresh(mira);
+            Fresh(friend);
+            SocialModel.Nudge(world, friend.Id, mira.Id, ("friendship", 60), ("trust", 40));
+            Assert.Contains(SocialOffers.SocialMenuOf(world, mira, friend).Offers, (o) => o.Id == Club.ASK);
+            var result = SocialOffers.PerformSocial(world, mira, friend, Club.ASK);
+            Assert.False(result.Refused, result.Line);
+            Assert.True(Until(world, () => Club.VisitOf(world, mira) != null && Club.VisitOf(world, friend) != null));
+            Assert.Equal(mira.Id, Club.VisitOf(world, friend)!.By);
+            Assert.True(Until(world, () => Club.VisitOf(world, friend) is not { Done: < 1 }, 12000));
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void AWeekHasVisitsAnEveningAndNeverTwoOnAPiece()
+    {
+        try
+        {
+            string Week(out int visits)
+            {
+                BuildLife.ResetPublished();
+                var world = Worlds.CreateLane(31);
+                BuildLife.PublishHousehold(world);
+                world.Clock.TimeScale = Time.PACE_SCALE[3];
+                var seen = new HashSet<string>();
+                var evening = false;
+                while (world.Clock.Day < 7)
+                {
+                    SimLoop.Simulate(world, Time.SUBSTEP);
+                    foreach (var id in world.Town!.Club!.In.Keys) seen.Add($"{id}:{world.Clock.Day}");
+                    var uses = world.Agents.Select((a) => a.Action).Where((a) => a is { Type: "use", ObjectId: not null } && a.ObjectId.StartsWith("club-", StringComparison.Ordinal)).Select((a) => a!.ObjectId).ToList();
+                    Assert.Equal(uses.Count, uses.Distinct().Count());
+                    evening |= world.Town.Events.Any((e) => e.Kind == "club" && e.State == "on");
+                }
+                visits = seen.Count;
+                Assert.True(evening);
+                return SaveFormat.SaveWorld(world, "same");
+            }
+            var first = Week(out var visits);
+            Assert.InRange(visits, 5, 40);
+            Assert.Equal(first, Week(out _));
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void EveryPieceAndTheBuildingHaveAModel()
+    {
+        var models = System.IO.Path.Combine(Hearth.Core.Tests.Building.Gltf.RepoRoot(), "public", "models");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(models, "shells", "bellows-club.glb")));
+        // (A place on the dance floor is only a place.)
+        foreach (var piece in ClubPlan.PIECES.Concat(ClubPlan.STILL).Where((p) => p.Kind != "clubfloor"))
+            Assert.True(System.IO.File.Exists(System.IO.Path.Combine(models, "props", piece.Model)), piece.Id);
+    }
+
+    [Fact]
+    public void EveryWayOfTrainingHasAnActOrStandsInForOne()
+    {
+        Assert.Equal(new[] { "treadmill walk", "treadmill run", "bike", "bench press", "dumbbells", "pull ups", "punch bag", "yoga", "stretch down" }, Workouts.ALL.Select((row) => row.ActId));
+        Assert.All(Workouts.ALL, (row) => Assert.True(Acts.Has(Workouts.ActOf(row)), row.ActId));
+    }
+}

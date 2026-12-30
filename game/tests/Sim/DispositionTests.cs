@@ -107,7 +107,8 @@ public class DispositionTests(Xunit.Abstractions.ITestOutputHelper output)
         }
         static double Difference(Dictionary<string, int> a, Dictionary<string, int> b) =>
             a.Keys.Union(b.Keys).Sum(k => System.Math.Abs(a.GetValueOrDefault(k) - b.GetValueOrDefault(k))) / 2.0;
-        var seeds = new[] { 5, 7, 11, 12, 13, 42 };
+        // (Six evenings were too few once some of them are spent at the Bellows: the noise between seeds hid the trait.)
+        var seeds = Enumerable.Range(100, 36).ToArray();
         var control = seeds.Select(s => Evening(s, null)).ToList();
         var noise = control.Select((a, i) => Difference(a, control[(i + 1) % seeds.Length])).Average();
         foreach (var trait in new[] { "jealous", "vain", "forgiving", "grudge-holder", "gossip" })
@@ -132,7 +133,8 @@ public class DispositionTests(Xunit.Abstractions.ITestOutputHelper output)
             (left.Type, left.OfferId, left.ObjectId, left.PartnerId, left.HostHouseholdId) !=
             (right.Type, right.OfferId, right.ObjectId, right.PartnerId, right.HostHouseholdId);
         var total = 0;
-        foreach (var seed in new[] { 7, 42 })
+        // (Two lanes were too few: whole evenings away at the Bellows come in runs.)
+        foreach (var seed in new[] { 7, 42, 1, 2, 3, 4 })
         {
             var lane = Worlds.CreateLane(seed);
             Life.Ensure(lane);
