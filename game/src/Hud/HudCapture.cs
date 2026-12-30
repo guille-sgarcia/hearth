@@ -352,7 +352,11 @@ public static class HudCapture
         _ => occasion,
     };
 
-    static string FirstName(string name) => name.Split(' ')[0];
+    static string FirstName(string name)
+    {
+        var space = name.IndexOf(' ');
+        return space < 0 ? name : name[..space];
+    }
     static string StripHouse(string name) => name.EndsWith(" House") ? name[..^" House".Length] : name;
     static string Num(double value) => Math.Floor(value) == value ? ((long)value).ToString() : value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 

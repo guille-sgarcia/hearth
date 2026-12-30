@@ -685,6 +685,7 @@ public static partial class Life
         var memory = Remember(world, actor, "turned_away", line, target.Id, romantic ? -0.55 : -0.45, romantic ? 52 : 42);
         ReactionHistory.Result(world, target, actor, "refuse", memory);
         BondLedger.Commit(world, actor.Id, target.Id, memory, pending);
+        BondLedger.Commit(world, target.Id, actor.Id, memory, pending, actor.Id);
         if (romantic) SocialModel.NudgeFrom(world, actor.Id, target.Id, memory, ("attraction", -6));
         var fear = actor.Life.Fears.Contains("rejection");
         AddMoodlet(world, actor, $"stung-{target.Id}", $"Stung by {t}", fear ? -10 : -5, "sad", fear ? 360 : 180, fear ? "fear" : "event");

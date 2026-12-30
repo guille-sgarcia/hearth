@@ -62,6 +62,7 @@ public static class ReactionHistory
             if (!double.IsFinite(r.Z)) r.Z = 0;
             if (!double.IsFinite(r.Story)) r.Story = 0;
             r.Causes = (r.Causes ?? new()).Where(id => !string.IsNullOrEmpty(id)).Take(12).ToList();
+            if (r.Holders != null && r.Holders.Count != r.Causes.Count) r.Holders = null;
             r.MoodLabels = r.MoodLabels?.Where(x => !string.IsNullOrWhiteSpace(x)).Take(12).ToList();
             r.Evidence = r.Evidence?.Where(m => m != null && !string.IsNullOrEmpty(m.Id) && !string.IsNullOrWhiteSpace(m.Text)
                 && double.IsFinite(m.Day) && double.IsFinite(m.Minute) && double.IsFinite(m.Weight ?? 0)
@@ -138,7 +139,7 @@ public static class ReactionHistory
         public long Revision = -1;
         public readonly Dictionary<string, ThreadEntry> Entries = new();
         public readonly Dictionary<string, ReactionThread[]> Views = new();
-        public readonly Dictionary<ReactionRecord, ReactionThread> Threads = new();
+        public ReactionThread?[] Threads = Array.Empty<ReactionThread?>();
         public ReactionRecord? Last;
         public int MemoryVersion;
     }
@@ -153,7 +154,7 @@ public static class ReactionHistory
         cache.Journal = journal;
         cache.Revision = journal?.Revision ?? -1;
         cache.Views.Clear();
-        cache.Threads.Clear();
+        Array.Clear(cache.Threads);
         cache.Entries.Clear();
         if (journal != null)
             foreach (var e in journal.Today.Concat(journal.Days.SelectMany(d => d.Lines)).Concat(journal.Weeks.SelectMany(w => w.Lines)))
@@ -214,14 +215,24 @@ public static class ReactionHistory
         if (cache.Last != records[^1] || cache.MemoryVersion != stamp)
         {
             cache.Views.Clear();
-            cache.Threads.Clear();
-            cache.Threads.EnsureCapacity(records.Count);
+            Array.Clear(cache.Threads);
+            if (cache.Threads.Length < records.Count) cache.Threads = new ReactionThread?[records.Count];
             cache.Last = records[^1];
             cache.MemoryVersion = stamp;
         }
         if (!cache.Views.TryGetValue(person, out var view))
-            cache.Views[person] = view = records.AsEnumerable().Reverse().Where(r => r.ActorId == person || r.TargetId == person)
-                .Select(r => cache.Threads.TryGetValue(r, out var thread) ? thread : cache.Threads[r] = Explain(world, r)).ToArray();
+        {
+            int count = 0;
+            foreach (var r in records) if (r.ActorId == person || r.TargetId == person) count++;
+            view = count == 0 ? Array.Empty<ReactionThread>() : new ReactionThread[count];
+            for (int i = 0; i < records.Count; i++)
+            {
+                var r = records[i];
+                if (r.ActorId == person || r.TargetId == person)
+                    view[--count] = cache.Threads[i] ??= Explain(world, r);
+            }
+            cache.Views[person] = view;
+        }
         return view;
     }
 }

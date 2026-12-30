@@ -64,11 +64,11 @@ public static class BondLedger
     {
         if (before == after) return;
         if (row.Contributions == null) { if (entry != null) Add(entry, axis, after - before); return; }
-        // On healing, shrink earlier injuries in proportion. A named opposite event receives only
-        // the balance not already accounted for by that decay, avoiding counting the change twice.
+        // Bound each sign independently. An apology can undo a full ten points even
+        // when every old injury was named. Removing the apology restores those ten,
+        // while removing an injury can only undo its surviving share.
         var delta = after - before;
         var scale = delta < 0 ? after / before : (100 - after) / (100 - before);
-        var residual = delta;
         foreach (var c in row.Contributions)
         {
             var old = axis switch { "friendship" => c.Friendship, "trust" => c.Trust, "closeness" => c.Closeness,
@@ -76,9 +76,8 @@ public static class BondLedger
             if (old * delta >= 0) continue;
             var loss = old * (1 - scale);
             Add(c, axis, -loss);
-            residual += loss;
         }
-        if (entry != null && residual * delta > 0) Add(entry, axis, residual);
+        if (entry != null) Add(entry, axis, delta);
     }
 
     static void Add(BondChange c, string axis, double delta)
@@ -129,10 +128,10 @@ public static class BondLedger
         r.Note = note;
         if (changes == null || changes.Count > 12) return;
         r.Basis = "bond";
-        r.Note += " · and small things over time";
+        r.Note = note.TrimEnd('.') + " · and small things over time";
         r.Evidence = new();
         r.Holders = new();
-        foreach (var c in changes)
+        foreach (var c in changes.DistinctBy(c => c.Chain[0].Id))
         {
             r.Causes.Add(c.Chain[0].Id!);
             r.Holders.Add(c.Holder);
@@ -275,17 +274,20 @@ public static class BondLedger
     {
         var before = Relationships.AffinityBetween(w, a, b);
         var after = Relationships.ShiftAffinity(w, a, b, amount);
-        if (pending.Find(c => c.Holder == b && c.Partner == a) is { } c) c.Affinity += after - before;
+        if (w.LifeOff || before == after) return;
+        var change = pending.Find(c => c.Holder == b && c.Partner == a);
+        if (change == null) pending.Add(change = new BondChange { Holder = b, Partner = a });
+        change.Affinity += after - before;
     }
 
-    internal static void Commit(World w, string from, string to, Memory? memory, List<BondChange>? pending)
+    internal static void Commit(World w, string from, string to, Memory? memory, List<BondChange>? pending, string? holder = null)
     {
         if (memory == null || pending == null) return;
         foreach (var delta in pending)
         {
             if (delta.Holder != from || delta.Partner != to) continue;
             var row = w.Society.Feelings.Find(f => f.From == from && f.To == to);
-            if (row == null || For(w, row, memory) is not { } entry) continue;
+            if (row == null || For(w, row, memory, holder) is not { } entry) continue;
             entry.Friendship += delta.Friendship;
             entry.Trust += delta.Trust;
             entry.Closeness += delta.Closeness;

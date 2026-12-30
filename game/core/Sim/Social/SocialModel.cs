@@ -308,6 +308,12 @@ public static class SocialModel
         EnsureSociety(world);
         if (world.PreviewFeelings is { } test && test.From == from && test.To == to) return test;
         if (world.Society.Index is { } index && ReferenceEquals(index.Feelings, world.Society.Feelings) && index.Count == index.Feelings.Count && index.Rows.TryGetValue((from, to), out var known)) return known;
+        return UnindexedFeelings(world, from, to);
+    }
+
+    // Keep the lookup closures off the indexed path used for every person on the HUD.
+    static DirectedFeelings UnindexedFeelings(World world, string from, string to)
+    {
         var found = world.Society.Feelings.FirstOrDefault((row) => row.From == from && row.To == to);
         if (found != null) return found;
         if (world.PreviewingOffer && world.Agents.FirstOrDefault(a => a.Id == from) is { } a &&
@@ -390,9 +396,12 @@ public static class SocialModel
         return output;
     }
 
-    public static void Recall(World world, Agent agent, string text)
+    public static void Recall(World world, Agent agent, string text) => RecallLine(world, agent, text);
+
+    static Memory RecallLine(World world, Agent agent, string text)
     {
-        agent.Memory.Add(new Memory { Minute = world.Clock.Minute, Day = world.Clock.Day, Text = text });
+        var line = new Memory { Minute = world.Clock.Minute, Day = world.Clock.Day, Text = text };
+        agent.Memory.Add(line);
         if (agent.Memory.Count > 10)
         {
             // The oldest plain line goes; a life's notable memories are kept apart and never pushed out here.
@@ -400,6 +409,7 @@ public static class SocialModel
             if (oldest >= 0 && agent.Memory.Count((item) => !item.Notable) > 10) agent.Memory.RemoveAt(oldest);
             else if (agent.Life == null) agent.Memory.RemoveAt(0);
         }
+        return line;
     }
 
     public static bool KnowsOpening(World world, string personId, string openingId)
@@ -657,14 +667,15 @@ public static class SocialModel
             var friend = Feelings(world, input.FromId, person.Id).Friendship >= 64;
             if (!family && !friend) continue;
             item.HeardBy.Add(person.Id);
-            if (!input.About.Contains(person.Id)) Recall(world, person, input.Text);
+            var line = input.About.Contains(person.Id) ? null : RecallLine(world, person, input.Text);
             if (input.Kind == "fight")
             {
                 var aggressor = input.About[0];
                 var other = input.About.Count > 1 ? input.About[1] : null;
                 if (person.Id != aggressor && !string.IsNullOrEmpty(other) && (IsKin(world, person.Id, other) || Feelings(world, person.Id, other).Friendship >= 50))
                 {
-                    Nudge(world, person.Id, aggressor, ("trust", -8), ("resentment", 10), ("friendship", -4));
+                    if (line != null && !world.LifeOff) line.Id = $"{item.Id}/{person.Id}";
+                    NudgeFrom(world, person.Id, aggressor, line, ("trust", -8), ("resentment", 10), ("friendship", -4));
                 }
             }
             if (input.Kind == "opening" && !string.IsNullOrEmpty(input.OpeningId) && (family || friend)) LearnOpening(world, person.Id, input.OpeningId);

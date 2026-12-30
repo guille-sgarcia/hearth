@@ -497,7 +497,7 @@ public static class SocialOffers
         {
             var refusal = ReactionHistory.Record(world, target, actor, "refuse", reply.FromBond ? -1 : 0, reply.Line, fromMood: reply.FromMood, busy: reply.Busy, triggers: RefusalEvidence.Causes(world, actor, target, offerId, reply));
             BondLedger.Refusal(world, actor, target, offerId, refusal);
-            if (refusal != null && reply.Note != null) refusal.Note = reply.Note;
+            if (refusal != null && refusal.Basis != "bond" && reply.Note != null) refusal.Note = reply.Note;
             if (SocialStories.Command(offerId))
             {
                 SocialStories.Refused(world, actor, target, offerId, reply);
@@ -506,7 +506,7 @@ public static class SocialOffers
             var rejected = new List<BondChange>();
             if (reply.Snub)
             {
-                SocialModel.Nudge(world, target.Id, actor.Id, ("friendship", -8), ("closeness", -6), ("resentment", 10), ("familiarity", 2));
+                BondLedger.Pending(world, rejected, target.Id, actor.Id, ("friendship", -8), ("closeness", -6), ("resentment", 10), ("familiarity", 2));
                 BondLedger.Pending(world, rejected, actor.Id, target.Id, ("friendship", -3), ("resentment", 4), ("familiarity", 1));
                 BondLedger.PendingAffinity(world, rejected, target.Id, actor.Id, -4);
                 SocialDay.RecordOffer(world, actor.Id, target.Id, offerId, "refused");
