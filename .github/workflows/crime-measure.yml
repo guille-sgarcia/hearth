@@ -1,0 +1,46 @@
+# Temporary, for work on swarm/crime: long runs when a commit says [measure]. Goes before the merge.
+name: crime-measure
+on:
+  push:
+    branches: [swarm/crime]
+permissions:
+  contents: read
+jobs:
+  lanes:
+    if: contains(github.event.head_commit.message, '[measure]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: |
+          i=${{ matrix.part }}
+          for n in 0 1 2; do s=$((61001 + i * 3 + n)); echo "$s 84 everyone plain"; done |
+            xargs -P3 -I{} sh -c 'HEARTH_CRIME="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~CrimeMeasure --logger "console;verbosity=detailed" | grep -E "OUT |Failed|Error|at Hearth" '
+  same:
+    if: contains(github.event.head_commit.message, '[same]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ['${{ github.sha }}', 'BASE']
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - run: |
+          if [ "${{ matrix.ref }}" = BASE ]; then
+            cp game/tests/Sim/LaneHashTests.cs /tmp/; base=$(git merge-base HEAD origin/swarm/daily); echo "base $base"; git checkout -q $base; cp /tmp/LaneHashTests.cs game/tests/Sim/
+          fi
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: |
+          for s in 61001 61002 61003 61004 61005 61006 61007 61008 61009 61010 61011 61012; do echo "$s 84"; done |
+            xargs -P3 -I{} sh -c 'HEARTH_HASH="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~LaneHashTests --logger "console;verbosity=detailed" | grep -E "OUT |Failed" '

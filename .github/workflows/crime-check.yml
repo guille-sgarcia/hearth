@@ -3,7 +3,7 @@ name: crime-check
 on:
   push:
     branches: [swarm/crime]
-    paths: ['game/tests/Sim/Crime*.cs', 'game/tests/Sim/Soak.cs', '.github/workflows/crime-check.yml', 'game/core/**']
+    paths: ['game/tests/Sim/Crime*.cs', 'game/tests/Sim/Soak.cs', 'game/tests/Sim/LaneHashTests.cs', '.github/workflows/crime-check.yml', 'game/core/**']
 permissions:
   contents: read
 jobs:
@@ -14,5 +14,5 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with: {dotnet-version: '8.0.x'}
-      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~Crime|FullyQualifiedName~SaveDamageTests|FullyQualifiedName~FamilyTests|FullyQualifiedName~NewGamesTests|FullyQualifiedName~SaveTests'
+      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~Crime|FullyQualifiedName~LaneHashTests|FullyQualifiedName~SaveDamageTests|FullyQualifiedName~FamilyTests|FullyQualifiedName~NewGamesTests|FullyQualifiedName~SaveTests'
       - run: dotnet build game/Hearth.csproj -c Release -p:WarningLevel=0
