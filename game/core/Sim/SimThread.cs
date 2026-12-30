@@ -286,6 +286,7 @@ public sealed class SimThread : IDisposable
     long worldVersion;
     double owed;
     double pace = 1;
+    double publishedPace = 1;
     Exception? failure;
 
     public SimThread(World world)
@@ -461,7 +462,13 @@ public sealed class SimThread : IDisposable
             ran += 1;
         }
         if (ran == MAX_CATCH_UP && owed >= SUBSTEP) owed = 0;
-        if (ran > 0 || changed) Publish();
+        var currentPace = Pace;
+        var paceChanged = Math.Abs(currentPace - publishedPace) > 1e-9;
+        if (ran > 0 || changed || paceChanged)
+        {
+            publishedPace = currentPace;
+            Publish();
+        }
     }
 
     bool DrainCommands()

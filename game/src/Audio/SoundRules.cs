@@ -143,6 +143,39 @@ public static class SoundRules
         return (float)mod;
     }
 
+    /// <summary>
+    /// Shortest signed circular phase error (seconds, in [-length/2, +length/2]) of a looping track at
+    /// <paramref name="actualPos"/> relative to <paramref name="targetPos"/>. Positive means ahead of clock.
+    /// </summary>
+    public static double MusicPhaseError(double actualPos, double targetPos, double streamLengthSec)
+    {
+        if (streamLengthSec <= 0.01) return 0;
+        double diff = (actualPos - targetPos) % streamLengthSec;
+        if (diff > streamLengthSec * 0.5) diff -= streamLengthSec;
+        else if (diff < -streamLengthSec * 0.5) diff += streamLengthSec;
+        return diff;
+    }
+
+    /// <summary>
+    /// Gentle drift-correction servo for paired looping music layers:
+    /// deadband within 12 ms (PitchScale = 1), tiny inaudible pitch nudge (±0.5% max, &lt; 9 cents) for
+    /// 12–220 ms drift, or hard resync seek if drift exceeds 220 ms (e.g. after audio device hiccup).
+    /// </summary>
+    public static float MusicDriftPitchScale(double actualPos, double targetPos, double streamLengthSec, out bool shouldSeek)
+    {
+        double err = MusicPhaseError(actualPos, targetPos, streamLengthSec);
+        double abs = Math.Abs(err);
+        if (abs > 0.22)
+        {
+            shouldSeek = true;
+            return 1.0f;
+        }
+        shouldSeek = false;
+        if (abs <= 0.012) return 1.0f;
+        // Ahead (err > 0) -> slow down slightly (< 1); behind (err < 0) -> speed up slightly (> 1).
+        return (float)Math.Clamp(1.0 - err * 0.035, 0.995, 1.005);
+    }
+
     /// <summary>How the simulation clock is currently advancing relative to normal 1x play.</summary>
     public enum PlaybackPace { Paused, Normal, Fast, Skip }
 

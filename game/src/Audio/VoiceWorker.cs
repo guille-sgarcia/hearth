@@ -18,7 +18,9 @@ public readonly record struct VoiceJob(
     float GainDb,
     bool IsReaction,
     bool IsBackchannel,
+    bool IsVip,
     string? PartnerId,
+    double ConversationStamp,
     float Priority,
     long Generation,
     long AgentVersion);
@@ -32,7 +34,8 @@ public readonly record struct ReadyVoice(
 /// Single bounded background worker thread for <see cref="VoiceSynth"/>. Keeps all DSP off the render
 /// thread so starting speech takes well under 0.5 ms on the main thread, reuses one
 /// <see cref="VoiceSynth.Workspace"/> across all jobs, enforces a strict pending queue bound, and
-/// supports instant global (<see cref="CancelAll"/>) and per-agent (<see cref="CancelAgent"/>) cancellation.
+/// supports instant global (<see cref="CancelAll"/> / <see cref="ResetWorld"/>), per-agent
+/// (<see cref="CancelAgent"/> / <see cref="PruneAgent"/>) cancellation, and safe shutdown.
 /// Godot-free so it is tested directly in <c>dotnet test</c>.
 /// </summary>
 public sealed class VoiceWorker : IDisposable
@@ -70,6 +73,12 @@ public sealed class VoiceWorker : IDisposable
         get { lock (_lock) return _pending.Count + _inFlight.Count; }
     }
 
+    /// <summary>Number of tracked per-agent version entries (tested to confirm no leak across loads/departures).</summary>
+    public int TrackedAgentCount
+    {
+        get { lock (_lock) return _agentVersions.Count; }
+    }
+
     public bool IsAgentBusy(string agentId)
     {
         lock (_lock)
@@ -96,13 +105,14 @@ public sealed class VoiceWorker : IDisposable
         bool isReaction,
         bool isBackchannel,
         string? partnerId,
-        float priority)
+        float priority,
+        bool isVip = false,
+        double conversationStamp = -1)
     {
         if (_disposed) return false;
         lock (_lock)
         {
             if (_disposed) return false;
-            // Remove any older queued job for the same agent so one person never synthesizes twice.
             for (int i = _pending.Count - 1; i >= 0; i--)
                 if (_pending[i].AgentId == agentId) _pending.RemoveAt(i);
 
@@ -111,7 +121,8 @@ public sealed class VoiceWorker : IDisposable
                 int worst = 0;
                 for (int i = 1; i < _pending.Count; i++)
                     if (_pending[i].Priority < _pending[worst].Priority) worst = i;
-                if (_pending[worst].Priority >= priority) return false;
+                if (!isVip && _pending[worst].Priority >= priority) return false;
+                if (isVip && _pending[worst].IsVip && _pending[worst].Priority >= priority) return false;
                 _pending.RemoveAt(worst);
             }
 
@@ -119,10 +130,10 @@ public sealed class VoiceWorker : IDisposable
             _agentVersions[agentId] = ver;
             _pending.Add(new VoiceJob(
                 agentId, profile, plan, reaction, seed,
-                x, y, z, gainDb, isReaction, isBackchannel, partnerId,
+                x, y, z, gainDb, isReaction, isBackchannel, isVip, partnerId, conversationStamp,
                 priority, _generation, ver));
         }
-        _wake.Set();
+        SignalWake();
         return true;
     }
 
@@ -137,12 +148,35 @@ public sealed class VoiceWorker : IDisposable
         }
     }
 
-    /// <summary>Cancel every pending, in-flight, and undrained completed job (pause, skip, save load).</summary>
+    /// <summary>Cancel and remove a departed agent's entry so <c>_agentVersions</c> never leaks.</summary>
+    public void PruneAgent(string agentId)
+    {
+        lock (_lock)
+        {
+            for (int i = _pending.Count - 1; i >= 0; i--)
+                if (_pending[i].AgentId == agentId) _pending.RemoveAt(i);
+            _agentVersions.Remove(agentId);
+        }
+    }
+
+    /// <summary>Cancel every pending, in-flight, and undrained completed job (pause, skip, fast pace).</summary>
     public void CancelAll()
     {
         lock (_lock)
         {
             _pending.Clear();
+            Interlocked.Increment(ref _generation);
+        }
+        while (_ready.TryDequeue(out _)) { }
+    }
+
+    /// <summary>Full world reset (save load / new game): cancels all work and clears per-agent version state.</summary>
+    public void ResetWorld()
+    {
+        lock (_lock)
+        {
+            _pending.Clear();
+            _agentVersions.Clear();
             Interlocked.Increment(ref _generation);
         }
         while (_ready.TryDequeue(out _)) { }
@@ -172,6 +206,12 @@ public sealed class VoiceWorker : IDisposable
         }
     }
 
+    void SignalWake()
+    {
+        try { _wake.Set(); }
+        catch (ObjectDisposedException) { }
+    }
+
     void Loop()
     {
         while (!_disposed)
@@ -198,7 +238,8 @@ public sealed class VoiceWorker : IDisposable
 
             if (!hasJob)
             {
-                _wake.WaitOne(25);
+                try { _wake.WaitOne(25); }
+                catch (ObjectDisposedException) { break; }
                 continue;
             }
 
@@ -230,9 +271,10 @@ public sealed class VoiceWorker : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        CancelAll();
-        _wake.Set();
-        if (_thread.IsAlive) _thread.Join(500);
-        _wake.Dispose();
+        ResetWorld();
+        SignalWake();
+        // Only dispose _wake once the background thread has cleanly exited (never race WaitOne on timeout).
+        bool joined = !_thread.IsAlive || _thread.Join(2000);
+        if (joined) _wake.Dispose();
     }
 }

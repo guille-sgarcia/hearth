@@ -13,7 +13,7 @@ namespace Hearth.Audio;
 /// indoors with the street muffled through the walls), footsteps by surface, doors, interface clicks,
 /// a 3-voice formant speech &amp; reaction chorus synthesized on one bounded background worker with
 /// live mouth loudness sync, 30 clip-length-aware tracked activity sounds with crowd mixing and
-/// visitor door knocks, and an 8-layer phase-locked dynamic day-and-mood score.
+/// visitor door knocks, and an 8-layer phase-locked dynamic day-and-mood score with drift correction.
 /// </summary>
 public partial class Soundscape : Node
 {
@@ -45,6 +45,7 @@ public partial class Soundscape : Node
     readonly RandomNumberGenerator _rng = new();
     float _fadeIn;
     double _musicClock;
+    double _musicDriftTimer;
     double _simClock;
     double _lastSimMinutes = double.NaN;
     long _worldVersion = long.MinValue;
@@ -65,13 +66,16 @@ public partial class Soundscape : Node
         public required AudioStreamPlayer3D Player;
         public string? AgentId;
         public string? PartnerId;
+        public double ConversationStamp = -1;
         public SynthesizedVoice? Data;
         public float Elapsed;
         public float BaseDb;
         public float FadeGain = 1f;
+        public float Priority;
         public bool FadingOut;
         public bool IsReaction;
         public bool IsBackchannel;
+        public bool IsVip;
 
         public float Remaining => Data != null ? MathF.Max(0f, Data.DurationSec - Elapsed) : 0f;
         public bool Active => AgentId != null && Data != null;
@@ -127,13 +131,15 @@ public partial class Soundscape : Node
     readonly HashSet<string> _presentAgents = new();
     readonly HashSet<string> _presentInfants = new();
     readonly List<string> _pruneBuf = new();
+    readonly ActiveVoiceSlotInfo[] _voiceSlotScratch = new ActiveVoiceSlotInfo[SoundRules.MaxSimultaneousVoices];
+    readonly ActiveOneShotInfo[] _oneShotScratch = new ActiveOneShotInfo[2];
     long _objFrame = -1;
 
     // Optional runtime frame/sync probe enabled only when HEARTH_SOUND_PROBE=1 (zero overhead otherwise).
     readonly bool _probe = System.Environment.GetEnvironmentVariable("HEARTH_SOUND_PROBE") == "1";
     readonly List<double> _probeFrameMs = new();
     readonly List<double> _probeSyncMs = new();
-    int _probeVoicesStarted, _probePeakVoices, _probeActsStarted, _probeTalkingMax;
+    int _probeVoicesStarted, _probePeakVoices, _probeActsStarted, _probeTalkingMax, _probeWorldResets, _probePauseFrames;
 
     const float FadeOutSec = 0.16f;
 
@@ -206,7 +212,33 @@ public partial class Soundscape : Node
         }
 
         Apply();
+        WarmUp();
         GetTree().NodeAdded += OnNodeAdded;
+    }
+
+    /// <summary>
+    /// Pre-JIT all main-thread voice planning, slot selection, and AudioStreamWav creation at scene load
+    /// so the very first spoken phrase never incurs a multi-millisecond JIT spike during gameplay.
+    /// </summary>
+    void WarmUp()
+    {
+        var key = VoiceIdentity.KeyOf("adult", "feminine", 0.5, 0.4, 0.4, 0.5, 0.5);
+        var vp = VoiceIdentity.For("warmup", "adult", "feminine");
+        var pros = SpeechLanguage.ClassifyProsody("small_talk", "chat", "content", 0.3, "", true, 1u);
+        var plan = SpeechLanguage.Plan(pros, 1u, shortBackchannel: true);
+        _ = ActivityRules.SelectActiveVoices(new[] { new VoiceCandidate("warmup", 2f, true, true, false, false, "p", false, false) });
+        _ = ActivityRules.SelectActiveActivities(new[] { new ActivityCandidate("warmup", "act-pan", "cook", 2f, true) });
+        _ = ActivityRules.PickVoiceSlot(_voiceSlotScratch, 1f, true);
+        _ = ActivityRules.PickOneShotSlot(_oneShotScratch, "warmup", "act-chair", -6f);
+        _ = ActivityRules.IsVoiceStillValid(true, false, false, true, "p", "p", 0.5f);
+        _ = SoundRules.MusicDriftPitchScale(0.0, 0.0, 67.2, out _);
+        _ = new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = VoiceSynth.DefaultSampleRate, Stereo = false, Data = new byte[64] };
+        _ = key;
+        if (_voiceWorker != null)
+        {
+            _voiceWorker.TryEnqueue("warmup", vp, plan, null, 1u, 0, 0, 0, -80f, false, false, null, 0f);
+            _voiceWorker.ResetWorld();
+        }
     }
 
     public override void _ExitTree()
@@ -222,7 +254,8 @@ public partial class Soundscape : Node
             GD.Print($"SoundProbe: driver={AudioServer.GetDriverName()} buses={AudioServer.BusCount} frames={_probeFrameMs.Count} "
                 + $"frame_ms(p50={Pct(_probeFrameMs, 0.5):F2},p99={Pct(_probeFrameMs, 0.99):F2}) "
                 + $"sync_ms(p50={Pct(_probeSyncMs, 0.5):F3},p99={Pct(_probeSyncMs, 0.99):F3},max={Pct(_probeSyncMs, 1.0):F3}) "
-                + $"talking_max={_probeTalkingMax} voices_started={_probeVoicesStarted} peak_voices={_probePeakVoices} acts_started={_probeActsStarted}");
+                + $"talking_max={_probeTalkingMax} voices_started={_probeVoicesStarted} peak_voices={_probePeakVoices} acts_started={_probeActsStarted} "
+                + $"world_resets={_probeWorldResets} pause_frames={_probePauseFrames}");
         }
         if (Current == this) Current = null;
         GetTree().NodeAdded -= OnNodeAdded;
@@ -317,7 +350,7 @@ public partial class Soundscape : Node
     /// <summary>Reset all transient voice, activity, knock, and per-agent state on save load / new world.</summary>
     void ResetWorldState(SimSnapshot snap)
     {
-        _voiceWorker?.CancelAll();
+        _voiceWorker?.ResetWorld();
         foreach (var s in _voiceSlots) ClearVoiceSlot(s);
         foreach (var s in _actSlots) ClearActivitySlot(s);
         foreach (var s in _oneShotActSlots) ClearActivitySlot(s);
@@ -330,6 +363,7 @@ public partial class Soundscape : Node
         _lastKnockStamp = snap.DoorKnocks.Count > 0 ? snap.DoorKnocks[^1].Stamp : _lastSimMinutes;
         _troubleSmooth = 0f;
         _tenderSmooth = 0f;
+        if (_probe) _probeWorldResets++;
     }
 
     /// <summary>
@@ -364,6 +398,14 @@ public partial class Soundscape : Node
             Level("music-night-melody", m.NightMelody * 0.68f, dt, 0.14f);
             Level("music-trouble", m.Trouble * 0.68f, dt, 0.18f);
             Level("music-tenderness", m.Tenderness * 0.70f, dt, 0.16f);
+
+            // Periodically check real playback positions of playing music layers and gently servo out drift.
+            _musicDriftTimer += dt;
+            if (_musicDriftTimer >= 2.0)
+            {
+                _musicDriftTimer = 0;
+                CorrectMusicDrift();
+            }
         }
         else
         {
@@ -374,11 +416,33 @@ public partial class Soundscape : Node
         if (_muffle is not null) _muffle.CutoffHz += (mix.MuffleHz - _muffle.CutoffHz) * MathF.Min(1, dt * 3);
     }
 
+    void CorrectMusicDrift()
+    {
+        foreach (var name in MusicBedNames)
+        {
+            if (!_beds.TryGetValue(name, out var p) || !p.Playing || p.Stream == null) continue;
+            double len = p.Stream.GetLength();
+            if (len <= 0.1) continue;
+            double expected = SoundRules.SharedMusicOffset(_musicClock, len);
+            double actual = p.GetPlaybackPosition();
+            float pitch = SoundRules.MusicDriftPitchScale(actual, expected, len, out bool shouldSeek);
+            if (shouldSeek)
+            {
+                p.Seek((float)expected);
+                p.PitchScale = 1.0f;
+            }
+            else
+            {
+                p.PitchScale = pitch;
+            }
+        }
+    }
+
     /// <summary>
     /// Synchronize voices, voice reactions, babies, activity sounds, door knocks, and live mouth loudness
     /// with the current simulation snapshot. Never synthesizes audio on the main thread.
     /// </summary>
-    public void Sync(SimSnapshot snap, PeopleView people, string? controlledId, Vector3 listener, float dt)
+    public void Sync(SimSnapshot snap, PeopleView people, string? controlledId, Vector3 listener, float dt, double? livePace = null)
     {
         if (dt <= 0f || !IsInsideTree()) return;
         long probeT0 = _probe ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
@@ -394,7 +458,8 @@ public partial class Soundscape : Node
         double simNow = snap.Day * 1440.0 + snap.Minute;
         double simDelta = double.IsNaN(_lastSimMinutes) ? 0.0 : simNow - _lastSimMinutes;
         _lastSimMinutes = simNow;
-        var paceMode = SoundRules.ClassifyPace(snap.TimeScale, snap.Pace, simDelta, Hearth.Core.Sim.Time.DEFAULT_TIMESCALE);
+        double effectivePace = livePace ?? snap.Pace;
+        var paceMode = SoundRules.ClassifyPace(snap.TimeScale, effectivePace, simDelta, Hearth.Core.Sim.Time.DEFAULT_TIMESCALE);
 
         // Cache objects & people lookups.
         if (snap.Frame != _objFrame)
@@ -407,58 +472,67 @@ public partial class Soundscape : Node
         foreach (var (id, p) in people.People()) _personLookup[id] = p;
         _agentLookup.Clear();
         _presentAgents.Clear();
-        foreach (var a in snap.Agents) { _agentLookup[a.Id] = a; _presentAgents.Add(a.Id); }
+        string? controlledPartnerId = null;
+        foreach (var a in snap.Agents)
+        {
+            _agentLookup[a.Id] = a;
+            _presentAgents.Add(a.Id);
+            if (a.Id == controlledId) controlledPartnerId = a.PartnerId;
+        }
         _presentInfants.Clear();
         foreach (var b in snap.Infants) _presentInfants.Add(b.Id);
 
-        // Prune departed residents and infants so state dictionaries never accumulate.
         PruneDeparted();
 
         // 1. Handle Pause / Fast / Skip modes cleanly.
         if (paceMode != SoundRules.PlaybackPace.Normal)
         {
+            if (_probe && paceMode == SoundRules.PlaybackPace.Paused) _probePauseFrames++;
             _voiceWorker?.CancelAll();
             FadeAllVoices();
             FadeAllActivities(includeOneShots: paceMode == SoundRules.PlaybackPace.Paused || paceMode == SoundRules.PlaybackPace.Skip);
             StepVoiceSlots(dt, controlledId, listener, fadeObsolete: false);
             StepActivitySlots(dt, listener, allowOngoing: false);
 
-            // On Fast or Skip, advance per-agent event stamps silently so skipped events never fire in a backlog burst on resume.
             if (paceMode is SoundRules.PlaybackPace.Fast or SoundRules.PlaybackPace.Skip)
                 AbsorbSkippedEvents(snap);
+            RecordProbe(probeT0, dt);
             return;
         }
 
-        // Normal pace: scale timers by sim pace speed (1.0 at DEFAULT_TIMESCALE).
-        float speed = (float)Math.Clamp((snap.TimeScale * snap.Pace) / Hearth.Core.Sim.Time.DEFAULT_TIMESCALE, 0.2, 1.8);
+        // Normal pace: scale timers by sim pace speed.
+        float speed = (float)Math.Clamp((snap.TimeScale * effectivePace) / Hearth.Core.Sim.Time.DEFAULT_TIMESCALE, 0.2, 1.8);
         float simDt = dt * speed;
         _simClock += simDt;
 
-        // 2. Drain background-synthesized voices onto free slots (< 0.05 ms main-thread work).
+        // 2. Drain background-synthesized voices onto free/fading/preempted slots (< 0.05 ms main-thread work).
         DrainReadyVoices(controlledId, listener);
 
         // 3. Step active voice & activity slots (drive mouth loudness, track positions, fade obsolete ones).
         StepVoiceSlots(dt, controlledId, listener, fadeObsolete: true);
         StepActivitySlots(dt, listener, allowOngoing: true);
 
-        // 4. Visitor door knocks from the sim.
-        foreach (var knock in snap.DoorKnocks)
+        // 4. Visitor door knocks: pick nearest fresh audible knock (never lose a close knock to a distant one at the same stamp).
+        if (ActivityRules.PickNearestFreshKnock(snap.DoorKnocks, _lastKnockStamp, listener.X, listener.Z, out var nextKnockStamp) is { } nearKnock)
         {
-            if (knock.Stamp <= _lastKnockStamp) continue;
-            _lastKnockStamp = knock.Stamp;
-            Knock(new Vector3((float)knock.X, 1.2f + (float)knock.Story * 2.7f, (float)knock.Z));
+            _lastKnockStamp = nextKnockStamp;
+            Knock(new Vector3((float)nearKnock.X, 1.2f + (float)nearKnock.Story * 2.7f, (float)nearKnock.Z), nearKnock.AgentId);
+        }
+        else if (nextKnockStamp > _lastKnockStamp)
+        {
+            _lastKnockStamp = nextKnockStamp;
         }
 
         // 5. Gather deduplicated voice requests (at most one per agent) and ongoing activity candidates.
         var voiceCandidates = new List<VoiceCandidate>();
-        var voiceJobsByAgent = new Dictionary<string, (float Priority, System.Action Enqueue)>();
+        var voiceJobsByAgent = new Dictionary<string, (float Priority, bool IsVip, System.Action Enqueue)>();
         var activityCandidates = new List<ActivityCandidate>();
         var activityTriggers = new Dictionary<string, (ActivityCue Cue, Vector3 Pos, float Dist, AgentAudioState State)>();
 
-        void ProposeVoice(VoiceCandidate c, float priority, System.Action enqueue)
+        void ProposeVoice(VoiceCandidate c, float priority, bool isVip, System.Action enqueue)
         {
             if (voiceJobsByAgent.TryGetValue(c.AgentId, out var existing) && existing.Priority >= priority) return;
-            voiceJobsByAgent[c.AgentId] = (priority, enqueue);
+            voiceJobsByAgent[c.AgentId] = (priority, isVip, enqueue);
             voiceCandidates.Add(c);
         }
 
@@ -474,17 +548,17 @@ public partial class Soundscape : Node
             var pos = person != null ? person.HeadWorld : new Vector3((float)agent.X, 1.55f + (float)agent.Story * 2.7f, (float)agent.Z);
             float dist = pos.DistanceTo(listener);
             bool own = agent.Id == controlledId;
+            bool isPartnerOfControlled = controlledPartnerId != null && agent.Id == controlledPartnerId;
+            bool isVip = own || isPartnerOfControlled;
             float voiceGain = SoundRules.VoiceGain(dist, own);
             bool audible = voiceGain > 0.01f;
-            bool asleep = person?.Kind is PoseKind.Sleep or PoseKind.Lie || agent.Clip is "sleep" or "nap";
-
-            bool talking = !asleep && (person != null ? person.Talking : (agent.Attention == "talk" || agent.Action == "talk" || agent.Speaking));
+            bool asleep = IsAgentAsleep(agent, person);
+            bool talking = !asleep && IsAgentTalking(agent, person);
             bool speaking = talking && (person != null ? person.Speaking : (agent.TalkTopic != null ? agent.TalkSpeaker : Turns.Speaks(agent.Id, agent.PartnerId ?? "", _simClock)));
             bool agentBusy = IsAgentVocalizingOrPending(agent.Id);
 
-            // Check whether conversation partner currently holds an active/pending speech turn.
-            bool partnerBusy = !string.IsNullOrEmpty(agent.PartnerId) && IsPartnerHoldingFloor(agent.PartnerId!, out float partnerRem);
-            float partnerRemaining = partnerBusy ? GetPartnerRemaining(agent.PartnerId!) : 0f;
+            float partnerRemaining = 0f;
+            bool partnerBusy = !string.IsNullOrEmpty(agent.PartnerId) && IsPartnerHoldingFloor(agent.PartnerId!, out partnerRemaining);
 
             // ---- A. Conversation speech & turn-respecting listener reactions ----
             if (agent.TalkStamp >= 0 && agent.TalkStamp != st.LastTalkStamp)
@@ -501,19 +575,19 @@ public partial class Soundscape : Node
                             var capSt = st;
                             var capPos = pos;
                             ProposeVoice(
-                                new VoiceCandidate(agent.Id, dist, own, IsSpeaking: true, IsReaction: false, IsBaby: false),
-                                priority: voiceGain + (own ? 2.0f : 0.8f),
-                                () => EnqueueUtterance(capAgent, capSt, capPos, dist, own, shortBackchannel: false));
+                                new VoiceCandidate(agent.Id, dist, own, IsSpeaking: true, IsReaction: false, IsBaby: false,
+                                    PartnerId: agent.PartnerId, IsBackchannel: false, IsPartnerOfControlled: isPartnerOfControlled),
+                                priority: voiceGain + (own ? 2.5f : isPartnerOfControlled ? 1.8f : 0.8f),
+                                isVip: isVip,
+                                () => EnqueueUtterance(capAgent, capSt, capPos, dist, own, isVip, shortBackchannel: false));
                         }
                         else
                         {
-                            // Wait for partner's phrase to end + brief turn gap rather than talking over them.
                             st.NextSpeakAt = partnerRemaining + ActivityRules.TurnGapSec;
                         }
                     }
                     else if (!agent.TalkSpeaker && !string.IsNullOrEmpty(agent.TalkReaction))
                     {
-                        // Schedule deliberate listener reaction to land right as the speaker finishes (never at 0.55 s mid-sentence).
                         var react = ActivityRules.ReactionForTalk(agent.TalkTopic, agent.TalkReaction, agent.Emotion, st.Profile.Seed ^ ++st.UtteranceSeq);
                         if (react is { } rk)
                         {
@@ -532,14 +606,16 @@ public partial class Soundscape : Node
             {
                 if (ActivityRules.MayTakeConversationTurn(partnerBusy, partnerRemaining, isBackchannel: false))
                 {
-                    st.NextSpeakAt = _rng.RandfRange(2.8f, 4.2f);
+                    // Note: st.NextSpeakAt is advanced ONLY inside EnqueueUtterance once actually admitted!
                     var capAgent = agent;
                     var capSt = st;
                     var capPos = pos;
                     ProposeVoice(
-                        new VoiceCandidate(agent.Id, dist, own, IsSpeaking: true, IsReaction: false, IsBaby: false),
-                        priority: voiceGain + (own ? 1.8f : 0.6f),
-                        () => EnqueueUtterance(capAgent, capSt, capPos, dist, own, shortBackchannel: false));
+                        new VoiceCandidate(agent.Id, dist, own, IsSpeaking: true, IsReaction: false, IsBaby: false,
+                            PartnerId: agent.PartnerId, IsBackchannel: false, IsPartnerOfControlled: isPartnerOfControlled),
+                        priority: voiceGain + (own ? 2.2f : isPartnerOfControlled ? 1.6f : 0.6f),
+                        isVip: isVip,
+                        () => EnqueueUtterance(capAgent, capSt, capPos, dist, own, isVip, shortBackchannel: false));
                 }
                 else
                 {
@@ -548,31 +624,37 @@ public partial class Soundscape : Node
             }
             st.WasSpeaking = talking && speaking;
 
-            // ---- B. Pending listener backchannel reactions (deliberately quieter, wait for partner near-finish) ----
+            // ---- B. Pending listener backchannel reactions ----
             if (st.PendingReactionAt > 0f && st.PendingReaction is { } pr)
             {
                 st.PendingReactionAt -= simDt;
                 if (st.PendingReactionAt <= 0f)
                 {
-                    bool pBusy = !string.IsNullOrEmpty(st.PendingReactionPartner) && IsPartnerHoldingFloor(st.PendingReactionPartner!, out float pRem);
-                    float pRemaining = pBusy ? GetPartnerRemaining(st.PendingReactionPartner!) : 0f;
-                    if (!talking || asleep || !audible)
+                    float pRemaining = 0f;
+                    bool pBusy = !string.IsNullOrEmpty(st.PendingReactionPartner) && IsPartnerHoldingFloor(st.PendingReactionPartner!, out pRemaining);
+                    bool samePartner = string.IsNullOrEmpty(st.PendingReactionPartner) || st.PendingReactionPartner == agent.PartnerId;
+                    if (!talking || asleep || !audible || !samePartner)
                     {
                         st.PendingReaction = null;
                         st.PendingReactionPartner = null;
                     }
                     else if (!agentBusy && ActivityRules.MayTakeConversationTurn(pBusy, pRemaining, isBackchannel: true))
                     {
-                        st.PendingReaction = null;
                         string? pId = st.PendingReactionPartner;
-                        st.PendingReactionPartner = null;
                         var capId = agent.Id;
                         var capSt = st;
                         var capPos = pos;
                         ProposeVoice(
-                            new VoiceCandidate(agent.Id, dist, own, IsSpeaking: false, IsReaction: true, IsBaby: false),
-                            priority: voiceGain + (own ? 1.4f : 0.45f),
-                            () => EnqueueReaction(capId, capSt, pr, capPos, dist, own, isBackchannel: true, partnerId: pId));
+                            new VoiceCandidate(agent.Id, dist, own, IsSpeaking: false, IsReaction: true, IsBaby: false,
+                                PartnerId: pId, IsBackchannel: true, IsPartnerOfControlled: isPartnerOfControlled),
+                            priority: voiceGain + (own ? 1.6f : isPartnerOfControlled ? 1.2f : 0.45f),
+                            isVip: isVip,
+                            () =>
+                            {
+                                capSt.PendingReaction = null;
+                                capSt.PendingReactionPartner = null;
+                                EnqueueReaction(capId, capSt, pr, capPos, dist, own, isVip, isBackchannel: true, partnerId: pId);
+                            });
                     }
                     else
                     {
@@ -591,9 +673,10 @@ public partial class Soundscape : Node
                     var capSt = st;
                     var capPos = pos;
                     ProposeVoice(
-                        new VoiceCandidate(agent.Id, dist, own, IsSpeaking: false, IsReaction: true, IsBaby: false),
-                        priority: voiceGain + (own ? 1.2f : 0.35f),
-                        () => EnqueueReaction(capId, capSt, sr, capPos, dist, own, isBackchannel: false, partnerId: null));
+                        new VoiceCandidate(agent.Id, dist, own, IsSpeaking: false, IsReaction: true, IsBaby: false, IsPartnerOfControlled: isPartnerOfControlled),
+                        priority: voiceGain + (own ? 1.3f : 0.35f),
+                        isVip: isVip,
+                        () => EnqueueReaction(capId, capSt, sr, capPos, dist, own, isVip, isBackchannel: false, partnerId: null));
                 }
             }
 
@@ -607,9 +690,10 @@ public partial class Soundscape : Node
                     var capSt = st;
                     var capPos = pos;
                     ProposeVoice(
-                        new VoiceCandidate(agent.Id, dist, own, IsSpeaking: false, IsReaction: true, IsBaby: false),
-                        priority: voiceGain + (own ? 1.2f : 0.35f),
-                        () => EnqueueReaction(capId, capSt, mr, capPos, dist, own, isBackchannel: false, partnerId: null));
+                        new VoiceCandidate(agent.Id, dist, own, IsSpeaking: false, IsReaction: true, IsBaby: false, IsPartnerOfControlled: isPartnerOfControlled),
+                        priority: voiceGain + (own ? 1.3f : 0.35f),
+                        isVip: isVip,
+                        () => EnqueueReaction(capId, capSt, mr, capPos, dist, own, isVip, isBackchannel: false, partnerId: null));
                 }
             }
 
@@ -625,14 +709,18 @@ public partial class Soundscape : Node
                     var emoReact = ActivityRules.ReactionForActAndEmotion(actId, actFace, agent.Emotion, agent.EmotionStrength, st.Profile.Seed ^ ++st.UtteranceSeq);
                     if (emoReact is { } er)
                     {
-                        st.AmbientReactionAt = _rng.RandfRange(7.5f, 15.0f);
                         var capId = agent.Id;
                         var capSt = st;
                         var capPos = pos;
                         ProposeVoice(
-                            new VoiceCandidate(agent.Id, dist, own, IsSpeaking: false, IsReaction: true, IsBaby: false),
-                            priority: voiceGain + (own ? 1.0f : 0.25f),
-                            () => EnqueueReaction(capId, capSt, er, capPos, dist, own, isBackchannel: false, partnerId: null));
+                            new VoiceCandidate(agent.Id, dist, own, IsSpeaking: false, IsReaction: true, IsBaby: false, IsPartnerOfControlled: isPartnerOfControlled),
+                            priority: voiceGain + (own ? 1.1f : 0.25f),
+                            isVip: isVip,
+                            () =>
+                            {
+                                capSt.AmbientReactionAt = _rng.RandfRange(7.5f, 15.0f);
+                                EnqueueReaction(capId, capSt, er, capPos, dist, own, isVip, isBackchannel: false, partnerId: null);
+                            });
                     }
                     else if (st.AmbientReactionAt <= 0f)
                     {
@@ -641,7 +729,7 @@ public partial class Soundscape : Node
                 }
             }
 
-            // ---- C. Tracked activity sounds (clip-length-aware, tied to person & action, crowd-capped) ----
+            // ---- C. Tracked activity sounds ----
             string? fixture = agent.ObjectId != null && _objCache.TryGetValue(agent.ObjectId, out var obj) ? obj.Fixture : null;
             string? tool = person?.Anim?.Acts.With is { Length: > 0 } w ? w[0] : null;
             string actKey = $"{actId ?? ""}|{fixture ?? ""}|{agent.Clip ?? ""}";
@@ -693,6 +781,7 @@ public partial class Soundscape : Node
                         ProposeVoice(
                             new VoiceCandidate(baby.Id, dist, IsControlled: false, IsSpeaking: false, IsReaction: true, IsBaby: true),
                             priority: gain + 0.3f,
+                            isVip: false,
                             () => EnqueueBaby(capBaby, br, capPos, dist));
                     }
                 }
@@ -700,16 +789,40 @@ public partial class Soundscape : Node
             _infantNextAt[baby.Id] = next;
         }
 
-        // 7. Enforce simultaneous voice limit & deduplication across playing + pending + new candidates.
+        // 7. Enforce simultaneous voice limit & deduplication; allow VIP (played person & partner) to preempt non-VIP slots!
         if (voiceCandidates.Count > 0)
         {
-            int activeAndPending = ActiveVoiceCount() + (_voiceWorker?.PendingCount ?? 0);
-            int free = Math.Max(0, SoundRules.MaxSimultaneousVoices - activeAndPending);
-            if (free > 0)
+            int nonFadingActive = ActiveVoiceCount();
+            int pending = _voiceWorker?.PendingCount ?? 0;
+            int free = Math.Max(0, SoundRules.MaxSimultaneousVoices - (nonFadingActive + pending));
+
+            // Count non-VIP active slots that a VIP candidate may preempt.
+            int preemptableForVip = 0;
+            foreach (var s in _voiceSlots)
+                if (s.Active && !s.FadingOut && !s.IsVip) preemptableForVip++;
+
+            bool hasVipCandidate = false;
+            foreach (var kv in voiceJobsByAgent) if (kv.Value.IsVip) { hasVipCandidate = true; break; }
+
+            int budget = Math.Min(SoundRules.MaxSimultaneousVoices, free + (hasVipCandidate ? preemptableForVip : 0));
+            if (budget > 0)
             {
-                var allowed = ActivityRules.SelectActiveVoices(voiceCandidates, free);
+                var allowed = ActivityRules.SelectActiveVoices(voiceCandidates, budget);
+                int regularLeft = free;
                 for (int i = 0; i < allowed.Count; i++)
-                    if (voiceJobsByAgent.TryGetValue(allowed[i], out var req)) req.Enqueue();
+                {
+                    if (!voiceJobsByAgent.TryGetValue(allowed[i], out var req)) continue;
+                    if (regularLeft > 0)
+                    {
+                        regularLeft--;
+                        req.Enqueue();
+                    }
+                    else if (req.IsVip && preemptableForVip > 0)
+                    {
+                        preemptableForVip--;
+                        req.Enqueue();
+                    }
+                }
             }
         }
 
@@ -734,42 +847,78 @@ public partial class Soundscape : Node
             }
         }
 
-        if (_probe)
-        {
-            double syncMs = System.Diagnostics.Stopwatch.GetElapsedTime(probeT0).TotalMilliseconds;
-            _probeFrameMs.Add(dt * 1000.0);
-            _probeSyncMs.Add(syncMs);
-            int activeV = ActiveVoiceCount();
-            if (activeV > _probePeakVoices) _probePeakVoices = activeV;
-            int talkingNow = 0;
-            foreach (var p in _personLookup.Values) if (p.Talking) talkingNow++;
-            if (talkingNow > _probeTalkingMax) _probeTalkingMax = talkingNow;
-        }
+        RecordProbe(probeT0, dt);
+    }
+
+    void RecordProbe(long probeT0, float dt)
+    {
+        if (!_probe) return;
+        double syncMs = System.Diagnostics.Stopwatch.GetElapsedTime(probeT0).TotalMilliseconds;
+        _probeFrameMs.Add(dt * 1000.0);
+        _probeSyncMs.Add(syncMs);
+        int activeV = ActiveVoiceCount();
+        if (activeV > _probePeakVoices) _probePeakVoices = activeV;
+        int talkingNow = 0;
+        foreach (var p in _personLookup.Values) if (p.Talking) talkingNow++;
+        if (talkingNow > _probeTalkingMax) _probeTalkingMax = talkingNow;
     }
 
     // ---- Voice slot & worker management ----------------------------------------------------------
+
+    static bool IsAgentAsleep(in AgentSnapshot agent, Person? person) =>
+        (person != null && person.Kind is PoseKind.Sleep or PoseKind.Lie) || agent.Clip is "sleep" or "nap";
+
+    static bool IsAgentTalking(in AgentSnapshot agent, Person? person) =>
+        person != null ? person.Talking : (agent.Attention == "talk" || agent.Action == "talk" || agent.Speaking);
+
+    void FillVoiceSlotScratch()
+    {
+        for (int i = 0; i < _voiceSlots.Count && i < _voiceSlotScratch.Length; i++)
+        {
+            var s = _voiceSlots[i];
+            _voiceSlotScratch[i] = new ActiveVoiceSlotInfo(s.Active, s.FadingOut, s.FadeGain, s.Priority, s.IsVip);
+        }
+    }
 
     void DrainReadyVoices(string? controlledId, Vector3 listener)
     {
         if (_voiceWorker == null) return;
         while (_voiceWorker.TryDequeueReady(out var ready))
         {
-            // Verify still valid & audible right when synthesis completes.
             if (IsAgentVocalizing(ready.Job.AgentId)) continue;
-            var slot = FreeVoiceSlot();
-            if (slot == null) break;
+
+            // Validate against snapshot directly (NEVER skip when Person view is missing!) AND verify partner hasn't changed.
+            bool isInfant = _presentInfants.Contains(ready.Job.AgentId);
+            bool hasAgent = _agentLookup.TryGetValue(ready.Job.AgentId, out var agentSnap);
+            _personLookup.TryGetValue(ready.Job.AgentId, out var person);
 
             Vector3 at = new(ready.Job.X, ready.Job.Y, ready.Job.Z);
-            if (_personLookup.TryGetValue(ready.Job.AgentId, out var p))
-            {
-                if (p.Kind is PoseKind.Sleep or PoseKind.Lie) continue;
-                if (!ready.Job.IsReaction && !p.Talking) continue;
-                at = p.HeadWorld;
-            }
+            if (person != null) at = person.HeadWorld;
+            else if (hasAgent) at = new Vector3((float)agentSnap.X, 1.55f + (float)agentSnap.Story * 2.7f, (float)agentSnap.Z);
+
             float dist = at.DistanceTo(listener);
             bool own = ready.Job.AgentId == controlledId;
             float gain = SoundRules.VoiceGain(dist, own);
-            if (gain <= 0.01f) continue;
+
+            bool valid = isInfant
+                ? gain > 0.01f
+                : ActivityRules.IsVoiceStillValid(
+                    presentInSnapshot: hasAgent,
+                    asleep: hasAgent && IsAgentAsleep(agentSnap, person),
+                    isReaction: ready.Job.IsReaction,
+                    talkingNow: hasAgent && IsAgentTalking(agentSnap, person),
+                    currentPartnerId: hasAgent ? agentSnap.PartnerId : null,
+                    jobPartnerId: ready.Job.PartnerId,
+                    voiceGain: gain);
+            if (!valid) continue;
+
+            // Claim empty slot, quietest fading slot, or preempt least-important non-VIP slot for VIP.
+            FillVoiceSlotScratch();
+            int slotIdx = ActivityRules.PickVoiceSlot(_voiceSlotScratch, ready.Job.Priority, ready.Job.IsVip);
+            if (slotIdx < 0) continue;
+
+            var slot = _voiceSlots[slotIdx];
+            if (slot.Active) ClearVoiceSlot(slot);
 
             float db = SoundRules.Db(gain) + (ready.Job.IsReaction ? -3f : -2f) + (ready.Job.IsBackchannel ? ActivityRules.BackchannelDuckDb : 0f);
             StartVoiceSlot(slot, ready.Job, ready.Voice, at, db);
@@ -792,13 +941,25 @@ public partial class Soundscape : Node
 
             if (fadeObsolete && !slot.FadingOut)
             {
-                bool present = _presentAgents.Contains(slot.AgentId!) || _presentInfants.Contains(slot.AgentId!);
-                if (!present) slot.FadingOut = true;
-                else if (_personLookup.TryGetValue(slot.AgentId!, out var person))
+                bool isInfant = _presentInfants.Contains(slot.AgentId!);
+                if (!isInfant)
                 {
-                    if (person.Kind is PoseKind.Sleep or PoseKind.Lie) slot.FadingOut = true;
-                    else if (!slot.IsReaction && !person.Talking) slot.FadingOut = true;
-                    else if (SoundRules.VoiceGain(person.HeadWorld.DistanceTo(listener), slot.AgentId == controlledId) <= 0.01f) slot.FadingOut = true;
+                    bool hasAgent = _agentLookup.TryGetValue(slot.AgentId!, out var agentSnap);
+                    _personLookup.TryGetValue(slot.AgentId!, out var person);
+                    Vector3 pos = person != null ? person.HeadWorld : (hasAgent ? new Vector3((float)agentSnap.X, 1.55f + (float)agentSnap.Story * 2.7f, (float)agentSnap.Z) : slot.Player.GlobalPosition);
+                    float gain = SoundRules.VoiceGain(pos.DistanceTo(listener), slot.AgentId == controlledId);
+
+                    if (!ActivityRules.IsVoiceStillValid(
+                        presentInSnapshot: hasAgent,
+                        asleep: hasAgent && IsAgentAsleep(agentSnap, person),
+                        isReaction: slot.IsReaction,
+                        talkingNow: hasAgent && IsAgentTalking(agentSnap, person),
+                        currentPartnerId: hasAgent ? agentSnap.PartnerId : null,
+                        jobPartnerId: slot.PartnerId,
+                        voiceGain: gain))
+                    {
+                        slot.FadingOut = true;
+                    }
                 }
             }
 
@@ -838,13 +999,16 @@ public partial class Soundscape : Node
         };
         slot.AgentId = job.AgentId;
         slot.PartnerId = job.PartnerId;
+        slot.ConversationStamp = job.ConversationStamp;
         slot.Data = synth;
         slot.Elapsed = 0f;
         slot.BaseDb = db;
         slot.FadeGain = 1f;
+        slot.Priority = job.Priority;
         slot.FadingOut = false;
         slot.IsReaction = job.IsReaction;
         slot.IsBackchannel = job.IsBackchannel;
+        slot.IsVip = job.IsVip;
         slot.Player.Stream = wav;
         slot.Player.GlobalPosition = at;
         slot.Player.VolumeDb = db;
@@ -857,10 +1021,13 @@ public partial class Soundscape : Node
         if (slot.Player.Playing) slot.Player.Stop();
         slot.AgentId = null;
         slot.PartnerId = null;
+        slot.ConversationStamp = -1;
         slot.Data = null;
         slot.Elapsed = 0f;
         slot.FadeGain = 1f;
+        slot.Priority = 0f;
         slot.FadingOut = false;
+        slot.IsVip = false;
     }
 
     void FadeAllVoices()
@@ -945,10 +1112,16 @@ public partial class Soundscape : Node
     {
         if (!IsInsideTree() || _oneShotActSlots.Count == 0) return;
         if (!_activities.TryGetValue(sound, out var stream) || stream is null) return;
-        ActivitySlot target = _oneShotActSlots[0];
-        foreach (var s in _oneShotActSlots)
-            if (!s.Active) { target = s; break; }
-            else if (s.Elapsed > target.Elapsed) target = s;
+
+        for (int i = 0; i < _oneShotActSlots.Count && i < _oneShotScratch.Length; i++)
+        {
+            var s = _oneShotActSlots[i];
+            _oneShotScratch[i] = new ActiveOneShotInfo(s.Active, s.AgentId, s.Sound, s.BaseDb, s.Elapsed, s.Duration);
+        }
+        int idx = ActivityRules.PickOneShotSlot(_oneShotScratch, agentId, sound, db);
+        if (idx < 0) return;
+
+        var target = _oneShotActSlots[idx];
         target.AgentId = agentId;
         target.Sound = sound;
         target.ActKey = null;
@@ -1012,14 +1185,14 @@ public partial class Soundscape : Node
         foreach (var id in _pruneBuf)
         {
             _agentState.Remove(id);
-            _voiceWorker?.CancelAgent(id);
+            _voiceWorker?.PruneAgent(id);
         }
         _pruneBuf.Clear();
         foreach (var id in _infantNextAt.Keys) if (!_presentInfants.Contains(id)) _pruneBuf.Add(id);
         foreach (var id in _pruneBuf)
         {
             _infantNextAt.Remove(id);
-            _voiceWorker?.CancelAgent(id);
+            _voiceWorker?.PruneAgent(id);
         }
     }
 
@@ -1087,8 +1260,6 @@ public partial class Soundscape : Node
         return false;
     }
 
-    float GetPartnerRemaining(string partnerId) => IsPartnerHoldingFloor(partnerId, out var rem) ? rem : 0f;
-
     int ActiveVoiceCount()
     {
         int n = 0;
@@ -1096,37 +1267,39 @@ public partial class Soundscape : Node
         return n;
     }
 
-    VoiceSlot? FreeVoiceSlot()
-    {
-        foreach (var s in _voiceSlots) if (!s.Active) return s;
-        return null;
-    }
-
-    void EnqueueUtterance(in AgentSnapshot agent, AgentAudioState st, Vector3 at, float dist, bool own, bool shortBackchannel)
+    void EnqueueUtterance(in AgentSnapshot agent, AgentAudioState st, Vector3 at, float dist, bool own, bool isVip, bool shortBackchannel)
     {
         if (_voiceWorker == null) return;
         uint seed = st.Profile.Seed ^ (++st.UtteranceSeq * 2654435761u) ^ (uint)(Math.Max(0, agent.TalkStamp) * 31);
         var prosody = SpeechLanguage.ClassifyProsody(agent.TalkTopic, agent.TalkTone, agent.Emotion, agent.EmotionStrength, agent.TalkReaction, agent.TalkSpeaker, seed);
         var plan = SpeechLanguage.Plan(prosody, seed, shortBackchannel);
         float gain = SoundRules.VoiceGain(dist, own);
-        _voiceWorker.TryEnqueue(
+        float pri = gain + (own ? 2.5f : isVip ? 1.8f : 0.6f);
+        if (_voiceWorker.TryEnqueue(
             agent.Id, st.Profile, plan, reaction: null, seed,
             at.X, at.Y, at.Z, SoundRules.Db(gain) - 2f,
             isReaction: false, isBackchannel: shortBackchannel, partnerId: agent.PartnerId,
-            priority: gain + (own ? 2.0f : 0.6f));
+            priority: pri, isVip: isVip, conversationStamp: agent.TalkStamp))
+        {
+            // Advance retry timer strictly on admission so rejected phrases retry immediately!
+            st.NextSpeakAt = _rng.RandfRange(2.8f, 4.2f);
+        }
     }
 
-    void EnqueueReaction(string agentId, AgentAudioState st, VoiceReactionKind kind, Vector3 at, float dist, bool own, bool isBackchannel, string? partnerId)
+    void EnqueueReaction(string agentId, AgentAudioState st, VoiceReactionKind kind, Vector3 at, float dist, bool own, bool isVip, bool isBackchannel, string? partnerId)
     {
         if (_voiceWorker == null) return;
-        st.ReactionCooldown = _rng.RandfRange(3.2f, 5.5f);
         uint seed = st.Profile.Seed ^ (++st.UtteranceSeq * 1597334677u);
         float gain = SoundRules.VoiceGain(dist, own);
-        _voiceWorker.TryEnqueue(
+        float pri = gain + (own ? 1.6f : isVip ? 1.2f : 0.35f);
+        if (_voiceWorker.TryEnqueue(
             agentId, st.Profile, plan: null, reaction: kind, seed,
             at.X, at.Y, at.Z, SoundRules.Db(gain) - 3f + (isBackchannel ? ActivityRules.BackchannelDuckDb : 0f),
             isReaction: true, isBackchannel: isBackchannel, partnerId: partnerId,
-            priority: gain + (own ? 1.4f : 0.35f));
+            priority: pri, isVip: isVip, conversationStamp: -1))
+        {
+            st.ReactionCooldown = _rng.RandfRange(3.2f, 5.5f);
+        }
     }
 
     void EnqueueBaby(in InfantSnapshot baby, VoiceReactionKind kind, Vector3 at, float dist)
@@ -1139,17 +1312,17 @@ public partial class Soundscape : Node
             baby.Id, profile, plan: null, reaction: kind, seed,
             at.X, at.Y, at.Z, SoundRules.Db(gain) - 3f,
             isReaction: true, isBackchannel: false, partnerId: null,
-            priority: gain + 0.3f);
+            priority: gain + 0.3f, isVip: false, conversationStamp: -1);
     }
 
     /// <summary>Play one of the 30 spatial activity sounds at <paramref name="at"/>.</summary>
     public void PlayActivity(string name, Vector3 at, float db = -5f) => PlayOneShotActivity(null, name, at, db);
 
     /// <summary>Play a warm wooden door knock at <paramref name="at"/>.</summary>
-    public void Knock(Vector3 at)
+    public void Knock(Vector3 at, string? agentId = null)
     {
         float gain = SoundRules.ActivityGain(at.DistanceTo(Listener));
-        if (gain > 0.01f) PlayOneShotActivity(null, "act-knock", at, SoundRules.Db(gain) - 4f);
+        if (gain > 0.01f) PlayOneShotActivity(agentId, "act-knock", at, SoundRules.Db(gain) - 4f);
     }
 
     void Level(string bed, float gain, float dt, float rate = 0.6f)
@@ -1163,8 +1336,8 @@ public partial class Soundscape : Node
         {
             if (MusicBedNames.Contains(bed))
             {
-                // Phase-lock all music layers onto one shared transport clock so paired beds & melodies line up on the beat!
                 double len = p.Stream != null ? p.Stream.GetLength() : 0.0;
+                p.PitchScale = 1.0f;
                 p.Play(SoundRules.SharedMusicOffset(_musicClock, len));
             }
             else
@@ -1172,7 +1345,11 @@ public partial class Soundscape : Node
                 p.Play((float)_rng.RandfRange(0, 8));
             }
         }
-        else if (!audible && p.Playing && want <= -79) p.Stop();
+        else if (!audible && p.Playing && want <= -79)
+        {
+            p.Stop();
+            p.PitchScale = 1.0f;
+        }
     }
 
     /// <summary>A footstep at <paramref name="at"/> on a surface ("floor", "street", "grass"); <paramref name="own"/>: the played person's.</summary>
