@@ -36,7 +36,7 @@ jobs:
       - run: |
           mv measure/critic-tool .
           sed -i '/int totalMinutes =/i\        var zero = new double[5];' critic-tool/LongRun.cs
-          sed -i '/var hands = p.Channels/i\                var needs=Needs.MotiveLevelsOf(p); if(needs.Hunger<=.01)zero[0]++; if(needs.Energy<=.01)zero[1]++; if(needs.Social<=.01)zero[2]++; if(needs.Fun<=.01)zero[3]++; if(needs.Hygiene<=.01)zero[4]++;' critic-tool/LongRun.cs
+          sed -i '/var hands = p.Channels/i\                var needs=Needs.MotiveLevelsOf(p); if(needs.Hunger<=.01)zero[0]++; if(needs.Energy<=.01)zero[1]++; if(p.Needs.Social<=.01)zero[2]++; if(needs.Fun<=.01)zero[3]++; if(needs.Hygiene<=.01)zero[4]++;' critic-tool/LongRun.cs
           sed -i '/int together40 =/i\        Console.WriteLine($"ZERO {seed} {string.Join(\",\", zero)}");' critic-tool/LongRun.cs
           dotnet build critic-tool/CriticBase.csproj -o out -c Release -p:WarningLevel=0
           i=${{ matrix.part }}
