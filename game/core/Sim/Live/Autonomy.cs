@@ -303,6 +303,15 @@ public static class Autonomy
             var reason = urge ?? (feeling!.Name == "angry" ? "Too angry to talk" : "Needs to be alone");
             if (talk != null || group != null)
             {
+                if (urge != null && talk?.Stage is "touch" or "greeting")
+                {
+                    Chatter.Leave(world, agent);
+                    var next = agent.Action?.Next;
+                    if (next != null && next.Verb != (urge == "Starving" ? "eat" : "sleep") &&
+                        next.Clip != "cook" && !Commute.WorkTrip(agent.Action))
+                        Actions.StopAction(world, agent);
+                    continue;
+                }
                 if (agent.Life.Leaving != null) continue;
                 if (Polite(agent) && group?.Chat != null)
                 {

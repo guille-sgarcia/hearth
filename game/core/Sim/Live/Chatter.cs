@@ -41,6 +41,14 @@ public static class Chatter
         return list;
     }
 
+    static bool Paired(World w, Conversation group, bool joining = false)
+    {
+        foreach (var id in group.MemberIds)
+            if (Find(w, id) is { } p && Channels.LiveTalk(p)?.Stage is { } stage &&
+                (stage == "touch" || joining && stage == "greeting")) return true;
+        return false;
+    }
+
     // ---- the minute
 
     /// <summary>Once a sim minute: beats in every conversation, people joining and leaving.</summary>
@@ -52,7 +60,7 @@ public static class Chatter
         {
             if (!world.Society.Groups.Contains(group)) continue;
             if (group.Tone is "fight" or "breakup") continue;
-            if (Find(world, group.StartedBy) is { } lead && TouchPause.Active(lead)) continue;
+            if (Paired(world, group)) continue;
             var chat = group.Chat;
             if (chat == null)
             {
@@ -406,7 +414,7 @@ public static class Chatter
             if (!free) continue;
             foreach (var group in world.Society.Groups)
             {
-                if (Find(world, group.StartedBy) is { } lead && TouchPause.Active(lead)) continue;
+                if (Paired(world, group, joining: true)) continue;
                 if (group.Tone is "fight" or "breakup" or "fond" or "confide" || group.MemberIds.Count >= 5 || group.Mode == "walk") continue;
                 if (group.Chat == null || group.Chat.Beats < 1) continue;
                 if (Math.Abs(group.Story - (person.Story ?? 0)) > 0.1) continue;
