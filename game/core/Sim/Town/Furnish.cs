@@ -298,12 +298,36 @@ public static class Furnish
         var sink = fixture == "sink";
         HashSet<string>? existing = null;
         var plot = HomePlots.Find(model.ResidencePlaceId) != null;
+        bool? ready = null;
+        var door = HomePlots.Entrance(model);
+        var site = Layout.StructureById(model.ResidencePlaceId);
+        if (!plot && site?.DoorX is { } frontX)
+        {
+            var z = site.MinZ > 0 ? site.MinZ : site.MaxZ;
+            var sign = site.MinZ > 0 ? 1 : -1;
+            door = new(new Spot(frontX, z + .75 * sign), new Spot(frontX, z - .85 * sign));
+        }
+        bool InEntry(FurniturePiece p)
+        {
+            if (door == null || (p.Story ?? 0) != 0 || !Occupy.Blocks(p)) return false;
+            var span = Occupy.PieceSpan(p);
+            // Leave the first couple of strides clear. A bed immediately
+            // behind a doorway can admit one body but prevent a turn.
+            for (int i = 0; i <= 5; ++i)
+            {
+                var at = new Vec2(door.Inside.X + (door.Inside.X - door.Outside.X) * i / 5,
+                    door.Inside.Z + (door.Inside.Z - door.Outside.Z) * i / 5);
+                if (Geom.DistToSegment(span.A, span.B, at) < span.Thickness / 2 + Grid.BODY_RADIUS + .1) return true;
+            }
+            return false;
+        }
         bool Fits(HouseholdModel next)
         {
             // Furniture cannot change the walls or close a room. Check the
             // entrance and the actual use spots in one walk of this layout.
+            if (!Occupy.Blocks(item)) return true;
             var access = HomePlots.Inspect(next);
-            if (plot && !HomePlots.Check(next, access).Ready && HomePlots.Check(model).Ready) return false;
+            if (plot && !HomePlots.Check(next, access).Ready && (ready ??= HomePlots.Check(model).Ready)) return false;
             var usable = access.Usable;
             existing ??= HomePlots.Inspect(model).Usable;
             if (!existing.IsSubsetOf(usable)) return false;
@@ -329,6 +353,7 @@ public static class Furnish
         HouseholdModel? Try(FurniturePiece tried)
         {
             if (triedSpots?.Add((tried.Position.X, tried.Position.Z, tried.Rotation, tried.Story ?? 0)) == false) return null;
+            if (InEntry(tried)) return null;
             foreach (var p in obstacles)
             {
                 if ((p.Story ?? 0) != tried.Story) continue;

@@ -19,6 +19,7 @@ public static class Stranded
     sealed class Record
     {
         public int Count;
+        public readonly Dictionary<string, (double X, double Z, double Time)> Last = new();
         public readonly Dictionary<Agent, Watch> Attempts = new();
     }
 
@@ -67,9 +68,18 @@ public static class Stranded
                 map = BuildLife.HouseReach(model);
             }
             if (!blocked && (map?.Has(a.X, a.Z, story) ?? story == 0)) continue;
-            var best = Nearest(world, a, story, map);
+            // If the nearest cell led right back into this corner, use
+            // open ground outside the house, clear of the stair and door.
+            (double X, double Z, double Story)? best = null;
+            if (log.Last.TryGetValue(a.Id, out var last) && now - last.Time < 360 &&
+                Geom.Dist(new(a.X, a.Z), new(last.X, last.Z)) < 3 &&
+                Households.DoorStep(house?.Id ?? a.HomeChunkId) is { } door &&
+                Actions.ClearSpot(world, a, door.X, door.Z, 0) is { } clear)
+                best = (clear.X, clear.Z, 0);
+            best ??= Nearest(world, a, story, map);
             if (best == null && story != 0) best = Nearest(world, a, 0, map);
             if (best is not { } spot) continue;
+            log.Last[a.Id] = (a.X, a.Z, now);
             Actions.CancelAction(world, a);
             (a.X, a.Z, a.Story) = spot;
             a.ThinkAt = now;
@@ -90,7 +100,7 @@ public static class Stranded
             var p = Grid.CellCenter(cx + dx, cz + dz);
             var d = Geom.Dist(p, new Vec2(a.X, a.Z));
             if (d >= distance || map?.Has(p.X, p.Z, story) == false ||
-                Grid.BodyBlocked(p.X, p.Z, Grid.BODY_RADIUS, story)) continue;
+                Grid.BodyBlocked(p.X, p.Z, Grid.BODY_RADIUS, story) || Occupy.OnStair(p, story) != null) continue;
             if (world.Agents.Exists(other => a != other && (other.Story ?? 0) == story &&
                 Geom.Dist(p, new Vec2(other.X, other.Z)) < Bodies.BodyClearance(a.Appearance, other.Appearance))) continue;
             distance = d;
