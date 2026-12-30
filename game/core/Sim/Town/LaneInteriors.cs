@@ -218,8 +218,8 @@ internal sealed class LaneInteriors
         Put("sofa-plain", 9.85, 2.64, Left);
         Put("side-table", 10.36, 4.01);
         Put("rug-woven", 8.55, 2.7, Right);
-        Put("room-study-printer", 3.8, 8.47);
-        Put("books-stack", 4.47, 8.47);
+        Put("room-study-printer", 4.5, 8.47, Up);
+        Put("books-stack", 3.74, 8.62);
         Put("picture-garden", 8.87, 4.67, Up);
         Put("room-decor-table-lamp", 10.36, 4.01);
         Put("room-kitchen-pendant", 2.58, 2.06);
@@ -334,7 +334,7 @@ internal sealed class LaneInteriors
         Put("room-decor-vase", 1.88, 5.45);
         Put("vase-flowers", 2.68, 5.45);
         Put("picture-stones", 9.22, 8.6);
-        Put("room-study-desk-lamp", 8.19, 11.5);
+        Put("room-study-desk-lamp", 8.19, 11.64, Up);
         Put("lamp-plain", 2.22, 8.80);
         Put("room-kitchen-pendant", 3.85, 2.44);
     }
@@ -370,10 +370,10 @@ internal sealed class LaneInteriors
         Put("room-study-filing-cabinet", 9.35, 10.35);
         Put("chess-table", 3.21, 8.68);
         Put("room-decor-photo-frame", 1.74, 7.51);
-        Put("books-stack", 7.68, 10.48);
+        Put("books-stack", 7.6, 10.63);
         Put("exercise-mat", 0.90, 5.85);
         Put("plant-snake", 0.62, 9.96);
-        Put("room-study-desk-lamp", 8.4, 10.48);
+        Put("room-study-desk-lamp", 8.4, 10.48, Up);
         Put("lamp-plain", 0.62, 7.53);
         Put("room-kitchen-pendant", 3.19, 2.4);
     }
@@ -418,7 +418,7 @@ internal sealed class LaneInteriors
         Put("vase-flowers", 3.92, 3.51);
         Put("plant-snake", 0.57, 6.7);
         Put("lamp-good", 2, 10.36);
-        Put("room-study-desk-lamp", 8.6, 10.48);
+        Put("room-study-desk-lamp", 8.6, 10.63, Up);
         Put("room-dining-pendant", 4.57, 2.11);
     }
 }
