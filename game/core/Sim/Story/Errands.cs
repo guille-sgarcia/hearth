@@ -79,10 +79,13 @@ public static class Errands
     /// <summary>What comes before anybody's errand.</summary>
     static bool Kept(World world, Agent agent)
     {
-        if (Sleeping(agent) || agent.Needs.Hunger < Hunger.STARVING || agent.Needs.Energy < 7 || Hunger.Eating(world, agent)) return true;
+        // (The played one walks slowly for how fast the day goes, and eats before setting out.)
+        if (Sleeping(agent) || agent.Needs.Hunger < Meal(agent) || agent.Needs.Energy < 7 || Hunger.Eating(world, agent)) return true;
         if (Channels.RunningActivities(agent).Any((action) => action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board" or "arrive" || action.Clip is "toilet" or "bathe" or "wash" || Care.LABELS.Contains(action.Label ?? action.Next?.Label ?? ""))) return true;
-        return Upbringing.InClass(world, agent) != null;
+        return Upbringing.InClass(world, agent) != null || SocialStories.Appointment(world, agent) != null || Director.Engaged(world, agent);
     }
+
+    static double Meal(Agent agent) => agent.Role == "player" && Autonomy.Acts(agent) ? 28 : Hunger.STARVING;
 
     /// <summary>They are on one, or in the middle of one: nothing else is chosen meanwhile.</summary>
     internal static bool Holds(World world, Agent agent)
@@ -142,6 +145,9 @@ public static class Errands
                     Together(world, errand, people);
                     continue;
                 }
+                // (Hungry on the way, or promised elsewhere by now: that first. Whoever is steered is the player's to turn round.)
+                foreach (var agent in people)
+                    if (Autonomy.PlayingSelf(agent) && agent.Action?.Next?.Label == errand.Label && Kept(world, agent)) { Actions.CancelAction(world, agent); agent.ThinkAt = now; }
                 Wait(world, errand, people, to);
                 foreach (var agent in people) if (!there.Contains(agent)) Send(world, errand, agent, to, people.IndexOf(agent), now);
                 continue;

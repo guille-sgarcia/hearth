@@ -14,6 +14,8 @@ public static partial class Actions
         if (Channels.RunningActivities(agent).Count > 0) CancelAction(world, agent);
         if (SocialModel.GroupOf(world, agent.Id) != null) LeaveTalk(world, agent);
         Go(world, agent, x, z, Followup.Idle(label), null, story);
+        // (Left to themselves, they are still that: they eat, and keep their promises, on the way.)
+        if (agent.Role == "player" && agent.Life != null && Autonomy.Acts(agent)) agent.Life.SelfDirected = true;
     }
 
     /// <summary>These people fall to talking where they are.</summary>

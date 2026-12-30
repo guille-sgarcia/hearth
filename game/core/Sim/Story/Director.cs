@@ -160,8 +160,17 @@ public static class Director
     {
         if (SocialModel.PostureOf(agent) == "sleep" || Upbringing.InClass(world, agent) != null) return true;
         foreach (var action in Channels.RunningActivities(agent))
-            if (action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board" || action.EventId is { } id && Happenings.EventById(world, id)?.Kind is "wedding" or "farewell" or "birthday" or "plan_date") return true;
-        return world.Town?.Events.Any((item) => item.State == "on" && item.Kind is "wedding" or "farewell" && (item.HostId == agent.Id || item.Came.Contains(agent.Id) || item.Invited?.Contains(agent.Id) == true)) == true || Expect.Of(world, agent.Id) is { } due && due.Due - Life.Now(world) < 720;
+            if (action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board") return true;
+        return Engaged(world, agent) || Expect.Of(world, agent.Id) is { } due && due.Due - Life.Now(world) < 720;
+    }
+
+    /// <summary>At something that nobody is called away from: a wedding, a farewell, a birthday, an evening with somebody.</summary>
+    internal static bool Engaged(World world, Agent agent)
+    {
+        foreach (var action in Channels.RunningActivities(agent)) if (action.EventId is { } id && Happenings.EventById(world, id)?.Kind is "wedding" or "farewell" or "birthday" or "plan_date") return true;
+        if (world.Town == null) return false;
+        foreach (var item in world.Town.Events) if (item.State == "on" && item.Kind is "wedding" or "farewell" && (item.HostId == agent.Id || item.Came.Contains(agent.Id) || item.Invited?.Contains(agent.Id) == true)) return true;
+        return false;
     }
 
     static bool Begin(World world, StoryState state, double now, bool own)
@@ -173,7 +182,7 @@ public static class Director
         if (own && (player == null || world.Life!.Family!.People.Any((person) => person.Born is { } born && now - born * 1440 < 2.5 * 1440 && (person.Parents.Any((id) => Find(world, id)?.HouseholdId == player.HouseholdId))))) return false;
         var mine = state.Past.Where((row) => Find(world, row.Me) is { } who && LifeGoals.Played(world, who)).Select((row) => At(row.Day, row.At)).DefaultIfEmpty(-1e9).Max();
         var dry = own && now - Math.Max(mine, 0) > DRY * 1440;
-        var lately = state.Past.Where((row) => now - At(row.Day, row.At) < (dry ? DRY_REST : REST) * 1440).Select((row) => row.Kind).ToHashSet();
+        var lately = state.Past.Where((row) => now - At(row.Day, row.At) < (dry ? DRY_REST : REST) * 1440).Select((row) => row.Kind).Concat(state.Open.Select((row) => row.Kind)).ToHashSet();
         var busy = state.Past.Where((row) => now - At(row.Day, row.At) < (dry ? DRY_LET_BE : own ? OWN_LET_BE : LET_BE) * 1440).SelectMany((row) => new[] { row.Me, row.Other, row.Third })
             .Concat(state.Open.SelectMany((row) => new[] { row.Me, row.Other, row.Third })).Concat(state.Errands.SelectMany((row) => row.Who.Append(row.Other))).Where((id) => id != null).ToHashSet();
         var had = state.Past.Where((row) => Find(world, row.Me) is { } who && LifeGoals.Played(world, who) == own).Select((row) => row.Kind).ToHashSet();

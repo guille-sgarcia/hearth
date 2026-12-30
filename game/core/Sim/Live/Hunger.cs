@@ -27,6 +27,8 @@ public static class Hunger
     public static Intent? Seek(World world, Agent agent)
     {
         if (!(agent.Needs.Hunger < STARVING + FAR) || !Applies(world, agent)) return null;
+        // (A promise is kept on an empty stomach, and a wedding on a very empty one.)
+        if (SocialStories.Appointment(world, agent) is { } promised && agent.Needs.Hunger >= (promised.Kind == "wedding" ? 3 : WAKES)) return null;
         // (In class there is something from home in their bag at noon, and nobody lets them out before: a hungry one set off for the
         // larder and was sat down again, over and over, until the bell.)
         if (agent.Needs.Hunger >= WAKES && Upbringing.InClass(world, agent) != null) return null;
@@ -44,7 +46,9 @@ public static class Hunger
             (best, far) = (obj, way);
         }
         // (Across the lane from the larder they set out while there is still time.)
-        if (best == null || agent.Needs.Hunger >= STARVING + Math.Min(FAR, far * 0.15)) return null;
+        // The played one walks no faster for the day going by faster: sooner still.
+        var slow = agent.Role == "player" ? Math.Clamp(world.Clock.TimeScale / Time.DEFAULT_TIMESCALE, 1, 6) : 1;
+        if (best == null || agent.Needs.Hunger >= STARVING + Math.Min(FAR, far * 0.15 * slow)) return null;
         // Somebody only on the way there, and not so hungry, lets them go first.
         if (GivesWay(world, agent, best) is { } first) { Actions.StopAction(world, first); first.ThinkAt = Life.Now(world) + 2; }
         return Intent.Use("eat", best.Id, Food(best) ? null : "eat");

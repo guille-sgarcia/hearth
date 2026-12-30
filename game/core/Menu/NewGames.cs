@@ -104,6 +104,7 @@ public static class NewGames
         if (world.Agents.FirstOrDefault((agent) => agent.Id == played) is not { } chosen || !Grown.Is(chosen)) played = ids.First((id) => world.Agents.Any((agent) => agent.Id == id && Grown.Is(agent)));
         Casting.Open(world, played);
         Casting.MovedIn(world, ids);
+        foreach (var agent in world.Agents) Moods.Refresh(world, agent);
         return Start(world, null, null, chance);
     }
 
@@ -121,7 +122,6 @@ public static class NewGames
             asked.Role = "player";
         }
         Guide.Begin(world);
-        foreach (var agent in world.Agents) Moods.Refresh(world, agent);
         return world;
     }
 

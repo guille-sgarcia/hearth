@@ -6,7 +6,7 @@ namespace Hearth.Core.Tests.Sim;
 
 public class SocialStoriesTests
 {
-    static void Established(World w, Agent a, Agent b)
+    internal static void Established(World w, Agent a, Agent b)
     {
         Life.SeedBackstory(w, a.Id, new Backstory { Ties = new[] { new BackstoryTie(b.Id, "partners") } });
         var pair = Life.BondOf(w, a.Id, b.Id)!;
@@ -37,7 +37,7 @@ public class SocialStoriesTests
         return (w, a, b, c, d);
     }
 
-    static void Ask(World w, Agent a, Agent b, string id)
+    internal static void Ask(World w, Agent a, Agent b, string id)
     {
         Assert.Contains(SocialOffers.SocialMenuOf(w, a, b).Offers, o => o.Id == id);
         Assert.Null(new OfferPreview(w, a, b).Refusal(id));

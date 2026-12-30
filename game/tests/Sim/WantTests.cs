@@ -166,12 +166,11 @@ public class WantTests
         SimLoop.Simulate(world, 1);
         var id = Expect.Give(world, "mira", null, 10, "Wilf");
         var child = world.Agents.First((agent) => agent.Id == id);
-        while (!Upbringing.SchoolDay(world.Clock.Day)) world.Clock.Day++;
+        do world.Clock.Day++; while (!Upbringing.SchoolDay(world.Clock.Day));
         world.Clock.Minute = 8 * 60;
         SimLoop.Simulate(world, 2);
         world.Clock.Minute = 10 * 60;
-        var room = Workplaces.WORK_SITES.First((site) => site.CareerId == "reading-room");
-        (child.X, child.Z) = (room.UseX, room.UseZ);
+        (child.X, child.Z) = (130, 6.1);
         child.Needs.Hunger = 26;
         Assert.Null(Hunger.Seek(world, child));
         child.Needs.Hunger = 5;

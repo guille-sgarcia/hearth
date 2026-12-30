@@ -114,6 +114,8 @@ public static class Headway
         if (next == null || (next.Story ?? 0) != story || JsMath.Hypot(next.X - agent.X, next.Z - agent.Z) > 1.6) return false;
         if (Grid.BodyBlocked(next.X, next.Z, 0.05, story) || Sight.Blocked(agent.X, agent.Z, next.X, next.Z, story)) return false;
         if (world.Agents.Any((other) => other != agent && Bodies.BodiesOverlap(agent, other, next.X, next.Z))) return false;
+        // (Only where it is the gap that is too narrow for them: held up by anything else, they are not moved.)
+        if (Actions.SegmentClear(agent.X, agent.Z, next.X, next.Z, story, Grid.BODY_RADIUS)) return false;
         Note(world, agent, KeyOf(walk.Next!) ?? "a walk", $"squeezed past {JsMath.Hypot(next.X - agent.X, next.Z - agent.Z):0.0} m");
         (agent.X, agent.Z) = (next.X, next.Z);
         return true;

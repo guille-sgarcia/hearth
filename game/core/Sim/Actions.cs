@@ -797,7 +797,7 @@ public static partial class Actions
     const double STREET_RADIUS = 0.3;
 
     /// <summary>True when a straight walk from a to b stays off walls and furniture.</summary>
-    static bool SegmentClear(double ax, double az, double bx, double bz, double story, double radius = LINE_RADIUS)
+    internal static bool SegmentClear(double ax, double az, double bx, double bz, double story, double radius = LINE_RADIUS)
     {
         var length = JsMath.Hypot(bx - ax, bz - az);
         var slices = Math.Max(1, Math.Ceiling(length / 0.1));

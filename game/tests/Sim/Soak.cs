@@ -340,7 +340,9 @@ public sealed class Soak
         if (Math.Abs(agent.X - t.X) + Math.Abs(agent.Z - t.Z) > 1 || (agent.Story ?? 0) != t.Story) (t.X, t.Z, t.Story, t.Walked, t.Walled) = (agent.X, agent.Z, agent.Story ?? 0, 0, 0);
         if (!ReferenceEquals(agent.Action, t.Act)) (t.Act, t.SinceAct) = (agent.Action, now);
         if (agent.Action != null) t.SinceIdle = now;
+        // (Having talked, or used something, they have got somewhere, without going far.)
         if (agent.Action?.Type is "go" or "ride") t.Walked += minutes;
+        else if (agent.Action != null) t.Walked = 0;
         if (agent.Action?.Type != "use" && Grid.BodyBlocked(agent.X, agent.Z, 0.05, agent.Story ?? 0)) t.Walled += minutes;
         if (t.Walked > 90) Fault("stuck", agent.Id, $"{Describe(agent.Action)}, {t.Walked:0} min of walking at {agent.X:0.00},{agent.Z:0.00} s{agent.Story}");
         if (t.Walled > 120) Fault("walled", agent.Id, $"{Describe(agent.Action)} inside something for {t.Walled:0} min at {agent.X:0.00},{agent.Z:0.00} s{agent.Story}");
