@@ -389,8 +389,8 @@ public partial class BuildHud : CanvasLayer
         if (_checklist.Visible && _mode.Checklist is { } check)
         {
             string Item(bool done, string label) => done ? label : $"Need {label.ToLowerInvariant()}";
-            _checklist.Text = (check.Missing == null && check.Wash ? "Complete   ·   " : "") +
-                string.Join("   ·   ", Item(check.Door, "Door"), Item(check.Bed, "Bed"), Item(check.Food, "Food"),
+            _checklist.Text = (check.Ready && check.Wash && check.Dining && check.Beds >= check.Residents ? "Complete   ·   " : "") +
+                string.Join("   ·   ", Item(check.Door, "Door"), check.BedLabel, Item(check.Food, "Food"), Item(check.Dining, "Somewhere to eat"),
                     Item(check.Toilet, "Toilet"), Item(check.Wash, "Wash"), $"{check.Total:0} incl. land");
         }
         PaintPiece();

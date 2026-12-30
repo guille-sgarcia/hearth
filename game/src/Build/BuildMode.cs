@@ -276,7 +276,9 @@ public partial class BuildMode : Node3D
     void Sync(string? message = null)
     {
         _world.Building = _session.Model;
-        Checklist = HomePlots.Find(_session.Model.AdoptedStructureId) != null ? HomePlots.Check(_session.Model) : null;
+        var player = _world.Agents.FirstOrDefault(a => a.Role == "player");
+        var residents = _world.Households.FirstOrDefault(h => h.Id == player?.HouseholdId)?.MemberIds.Count ?? 1;
+        Checklist = HomePlots.Find(_session.Model.AdoptedStructureId) != null ? HomePlots.Check(_session.Model, residents) : null;
         _world.BuildRevision += 1;
         BuildLife.PublishHousehold(_world);
         var covered = _session.Model.FloorFinishes.Count > 0;

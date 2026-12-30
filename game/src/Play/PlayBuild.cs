@@ -65,6 +65,7 @@ public partial class PlayBuild : Node
 
     async void ShowHomes()
     {
+        _session.Post(new HudCommand.Tried("homes"));
         var popup = new PopupPanel { Name = "Homes", Theme = BuildTheme.Get() };
         AddChild(popup);
         var list = Column(10);
@@ -119,7 +120,16 @@ public partial class PlayBuild : Node
             foreach (var plot in plots)
             {
                 var terms = plot.Owned ? "Your plot" : plot.Renovation ? "For renovation" : "Empty plot";
-                var row = Listing(rows, plot.Name, $"{terms}   ·   12 × 12 m", plot.Reason);
+                var row = Listing(rows, plot.Name, $"{terms}   ·   {plot.NextStep}" +
+                    (plot.Renovation && !plot.Owned ? $" · {plot.Cost} marks" : ""), plot.Reason);
+                if (plot.Owned)
+                {
+                    row.AddChild(Button("CloseButton", $"Sell plot & contents · {plot.SellFor}", () =>
+                    {
+                        popup.Hide();
+                        _session.Post(new HudCommand.SellPlot(plot.Lot));
+                    }));
+                }
                 if (plot.Reason != null) continue;
                 var button = Button("PrimaryButton", plot.Owned ? "Build" : $"Buy plot · {plot.Cost}", () =>
                 {
@@ -133,7 +143,8 @@ public partial class PlayBuild : Node
             {
                 var terms = plots.Any(p => p.Lot == offer.Lot && p.Owned) ? "Owned" : $"{offer.Rent} rent   ·   {offer.Price} to buy";
                 var termsLine = $"{offer.BedLabel}   ·   {terms}";
-                if (offer.Reason == null && (offer.Sale > 0 || offer.Furniture > 0)) termsLine += "\n" + offer.Breakdown;
+                if (offer.Reason == null || offer.Reason.StartsWith("Need "))
+                    termsLine += "\n" + offer.Breakdown + (offer.Reason == null ? "" : $"   ·   Pay {offer.Due}");
                 var row = Listing(rows, offer.Name, termsLine, offer.Reason);
                 if (offer.Reason != null) continue;
                 var due = offer.Due >= 0 ? $"Pay {offer.Due}" : $"Receive {-offer.Due}";
@@ -231,6 +242,8 @@ public partial class PlayBuild : Node
             var lay = world.Duties?.Posts.Exists((post) => post.WantsBuild || (post.Objective == "lay" && post.Choice != "lay")) == true;
             Duties.SettleLay(world);
             if (changed || lay) _session.Sim.ReplaceWorld(world);
+            if (changed && Build.Checklist is { Ready: true } && world.PlotOwners.ContainsKey(world.BuildingLot))
+                _session.Say("Your new home is ready. Open Move to move in");
         }
         _world = null;
         _session.Sim.Pace = _pace;
