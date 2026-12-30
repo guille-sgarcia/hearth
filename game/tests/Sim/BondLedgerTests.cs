@@ -1,0 +1,144 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using Hearth.Core.Sim;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Hearth.Core.Tests.Sim;
+
+public class BondLedgerTests(ITestOutputHelper log)
+{
+    [Fact]
+    public void DecisionChangesWithoutTheNamedEvidence()
+    {
+        for (int seed = 1; seed <= 300; seed++)
+        {
+            var w = ReactionTests.Calm(seed);
+            var a = w.Agents.First(p => p.Id == "jonah");
+            var b = w.Agents.First(p => p.Id == "nia");
+            var row = SocialModel.Feelings(w, a.Id, b.Id);
+            var reverse = SocialModel.Feelings(w, b.Id, a.Id);
+            reverse.Resentment = 43;
+            reverse.Friendship = 20;
+            reverse.Contributions = null;
+            row.Contributions = null;
+            row.Friendship = 25;
+            row.Trust = 44;
+            row.Resentment = 35;
+            var harm = Life.Remember(w, a, "argument", "We had a row", b.Id, -0.6, 55);
+            SocialModel.NudgeFrom(w, a.Id, b.Id, harm, ("resentment", 12 + seed % 20), ("trust", -8));
+            var unrelated = Life.Remember(w, a, "gift", "A present", b.Id, 0.9, 90);
+            SocialModel.NudgeFrom(w, a.Id, b.Id, unrelated, ("closeness", 6));
+            ReactionRecord Last() => w.Life!.RecentReactions![^1];
+            DirectedFeelings Remove(Memory expected)
+            {
+                Assert.Equal(expected.Id, Assert.Single(Last().Causes));
+                return BondLedger.Without(row, row.Contributions!.Where(c => Last().Causes.Contains(c.Chain[0].Id!)));
+            }
+            ReactionHistory.Record(w, a, b, "away", -1);
+            Assert.True(Remove(harm).Resentment < Reactions.SORE);
+            BondLedger.Feud(w, a, b, row, reverse, "rivals");
+            Assert.True((Remove(harm).Resentment + reverse.Resentment) / 2 < 44);
+            reverse.Resentment = 0;
+            ReactionHistory.Record(w, a, b, "argue", -1);
+            Assert.True(Remove(harm).Resentment < 40);
+            var preview = new OfferPreview(w, b, a);
+            Assert.NotNull(preview.Refusal("confide"));
+            BondLedger.Refusal(w, b, a, "confide", ReactionHistory.Record(w, a, b, "refuse", -1));
+            Assert.Null(preview.WithFeelings("confide", Remove(harm)));
+            var home = new Household { MemberIds = new() { a.Id } };
+            Hearth.Core.Sim.Relationships.ShiftAffinity(w, a.Id, b.Id, 10 - Hearth.Core.Sim.Relationships.AffinityBetween(w, a.Id, b.Id));
+            var pending = new List<BondChange>();
+            BondLedger.Pending(w, pending, a.Id, b.Id, ("trust", -2));
+            BondLedger.PendingAffinity(w, pending, b.Id, a.Id, -6);
+            BondLedger.Commit(w, a.Id, b.Id, harm, pending);
+            BondLedger.Door(w, b, home, a);
+            Assert.Equal(harm.Id, Assert.Single(Last().Causes));
+            Assert.True(Hearth.Core.Sim.Relationships.AffinityBetween(w, a.Id, b.Id) - row.Contributions!.Single(c => c.Chain[0].Id == harm.Id).Affinity >= Households.WELCOME_AFFINITY);
+            row.Resentment = 0;
+            row.Contributions = null;
+            SocialModel.NudgeFrom(w, a.Id, b.Id, unrelated, ("friendship", 48 + seed % 10));
+            ReactionHistory.Record(w, a, b, "warm", 1);
+            Assert.True(Remove(unrelated).Friendship < 72);
+            ReactionHistory.Record(w, a, b, "comfort", 1);
+            Assert.True(Remove(unrelated).Friendship < 45);
+        }
+    }
+
+    [Fact]
+    public void RetainedHistorySurvivesHealingFadingAndReload()
+    {
+        var w = ReactionTests.Calm();
+        var a = w.Agents[0];
+        var b = w.Agents[1];
+        var teller = w.Agents[2];
+        var row = SocialModel.Feelings(w, a.Id, b.Id);
+        row.Contributions = null;
+        row.Resentment = 0;
+        var source = Life.Remember(w, teller, "argument", "A row", b.Id, -0.6, 50);
+        var heard = Life.Remember(w, a, "heard", "I heard about a row", b.Id, -0.3, 25, null, teller.Id, source.Id);
+        SocialModel.NudgeFrom(w, a.Id, b.Id, heard, ("resentment", 60));
+        SocialModel.Nudge(w, a.Id, b.Id, ("resentment", -12));
+        Assert.Equal(48, Assert.Single(row.Contributions!).Resentment, 5);
+        a.Memory.Clear();
+        teller.Memory.Clear();
+        var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w));
+        var restored = SocialModel.Feelings(loaded, a.Id, b.Id);
+        Assert.Equal(source.Text, Assert.Single(restored.Contributions!).Chain.Last().Text);
+        for (var i = 0; i < 12; i++)
+        {
+            w.Clock.Day++;
+            var m = Life.Remember(w, a, "argument", $"Row {i}", b.Id, -0.5, 25);
+            SocialModel.NudgeFrom(w, a.Id, b.Id, m, ("resentment", 1));
+        }
+        Assert.Equal(8, row.Contributions!.Count);
+    }
+
+    [Fact]
+    public void FourWeeksOfDecisions()
+    {
+        int total = 0, named = 0, gossip = 0;
+        foreach (var seed in new[] { 7, 42, 12, 15, 24, 33, 52, 68 })
+        {
+            var w = Worlds.CreateLane(seed);
+            Life.Ensure(w);
+            w.Clock.TimeScale = 9;
+            ReactionRecord? last = null;
+            int count = 0, covered = 0, heard = 0;
+            var kinds = new Dictionary<string, int>();
+            for (var minute = 0; minute < 28 * 1440; minute++)
+            {
+                SimLoop.Simulate(w, 1 / w.Clock.TimeScale);
+                if (w.Life!.RecentReactions is not { Count: > 0 } records || records[^1] == last) continue;
+                for (int i = records.Count - 1; i >= 0 && records[i] != last; i--)
+                {
+                    var r = records[i];
+                    if (r.Kind is not ("away" or "argue" or "feud") &&
+                        !(r.Kind == "refuse" && r.Basis is "mood" or "accumulated" or "bond" or "direct")) continue;
+                    count++;
+                    var key = r.Kind + "/" + r.Basis + (r.Causes.Count > 0 ? "+" : "-");
+                    kinds[key] = kinds.GetValueOrDefault(key) + 1;
+                    if (r.Causes.Count == 0) continue;
+                    covered++;
+                    var t = ReactionHistory.Explain(w, r);
+                    var via = t.Causes.Any(c => c.Heard != null && c.From?.Text != null);
+                    if (via) heard++;
+                    if (covered <= 3 || via && heard <= 2)
+                    {
+                        string Name(string id) => Family.NameOf(w, id);
+                        string Show(MemoryLink m) => $"{Name(m.HolderId)} ({m.Day} {m.Minute:0}) {m.Text}" + (m.From == null ? "" : " via " + Show(m.From));
+                        log.WriteLine($"Seed {seed} day {w.Clock.Day} {Time.FormatClock(w.Clock.Minute)} {Name(t.ActorId)} {t.Kind} {Name(t.TargetId)} {t.Line} {t.Heading} {string.Join(" / ", t.Causes.Select(Show))} {t.Note} {t.Journal?.Text}");
+                    }
+                }
+                last = records[^1];
+            }
+            log.WriteLine($"Seed {seed}: {covered}/{count}, hearsay {heard}. {string.Join(", ", kinds)}");
+            total += count;
+            named += covered;
+            gossip += heard;
+        }
+        log.WriteLine($"Four weeks: {named}/{total}, hearsay {gossip}");
+        Assert.True(total > 0);
+    }
+}

@@ -26,6 +26,12 @@ public sealed class OfferPreview
         this.target.Motives = (Motives?)target.Motives?.ShallowCopy();
     }
 
+    internal string? WithFeelings(string offer, DirectedFeelings row)
+    {
+        world.PreviewFeelings = row;
+        return Refusal(offer);
+    }
+
     /// <summary>Null for acceptance or a counteroffer. The live answer is evaluated again on arrival.</summary>
     public string? Refusal(string offerId)
     {

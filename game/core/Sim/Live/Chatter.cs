@@ -229,32 +229,34 @@ public static class Chatter
         if (topic.Id == "flirt" && addressed) Reactions.Stage(world, "flirt", speaker, listener, kind == "lands");
         var share = addressed ? 1.0 : 0.5;
         double R(double v) => Math.Round(v * share);
+        var pending = new List<BondChange>();
+        Memory? eventMemory = null;
         switch (kind)
         {
             case "lands":
             {
                 var warm = topic.Id is "memory" or "deep" or "joke" ? 2 : 1;
-                SocialModel.Nudge(world, listener.Id, speaker.Id, ("friendship", R(warm)), ("familiarity", R(1)), ("closeness", R(topic.Id is "deep" or "memory" ? 2 : 0)), ("resentment", -R(1)));
-                if (topic.Id == "deep") SocialModel.Nudge(world, listener.Id, speaker.Id, ("trust", R(3)));
-                if (topic.Id is "work" or "hobby") SocialModel.Nudge(world, listener.Id, speaker.Id, ("respect", R(2)));
-                if (topic.Id == "flirt") SocialModel.Nudge(world, listener.Id, speaker.Id, ("attraction", R(4)));
+                BondLedger.Pending(world, pending, listener.Id, speaker.Id, ("friendship", R(warm)), ("familiarity", R(1)), ("closeness", R(topic.Id is "deep" or "memory" ? 2 : 0)), ("resentment", -R(1)));
+                if (topic.Id == "deep") BondLedger.Pending(world, pending, listener.Id, speaker.Id, ("trust", R(3)));
+                if (topic.Id is "work" or "hobby") BondLedger.Pending(world, pending, listener.Id, speaker.Id, ("respect", R(2)));
+                if (topic.Id == "flirt") BondLedger.Pending(world, pending, listener.Id, speaker.Id, ("attraction", R(4)));
                 SocialModel.Nudge(world, speaker.Id, listener.Id, ("familiarity", R(1)));
-                if (addressed) Relationships.ShiftAffinity(world, speaker.Id, listener.Id, 1);
+                if (addressed) BondLedger.PendingAffinity(world, pending, speaker.Id, listener.Id, 1);
                 if (!addressed) break;
                 switch (topic.Id)
                 {
                     case "deep":
-                        Life.Remember(world, listener, "confided", $"Opened up with {s}", speaker.Id, 0.55, 42);
+                        eventMemory = Life.Remember(world, listener, "confided", $"Opened up with {s}", speaker.Id, 0.55, 42);
                         Life.Remember(world, speaker, "confided", $"Opened up with {Life.First(listener)}", listener.Id, 0.5, 38);
                         break;
                     case "memory":
-                        Life.Remember(world, listener, "good_talk", $"Reminisced with {s}", speaker.Id, 0.5, 36);
+                        eventMemory = Life.Remember(world, listener, "good_talk", $"Reminisced with {s}", speaker.Id, 0.5, 36);
                         var old = speaker.Memory.FirstOrDefault((m) => m.Id == topic.MemoryId);
                         if (old != null) old.Weight = Memories.ClampWeight((old.Weight ?? 0) + 6);
                         break;
                     case "joke":
                     case "tease":
-                        Life.Remember(world, listener, "good_talk", $"Laughed with {s}", speaker.Id, 0.45, 32);
+                        eventMemory = Life.Remember(world, listener, "good_talk", $"Laughed with {s}", speaker.Id, 0.45, 32);
                         // Making someone laugh stays with the one who told it, too.
                         Life.Remember(world, speaker, "good_talk", $"Made {Life.First(listener)} laugh", listener.Id, 0.4, 28);
                         break;
@@ -265,7 +267,7 @@ public static class Chatter
                             Life.OnAccepted(world, speaker, listener, "fond");
                         break;
                     case "hobby" when topic.About != null && Topics.HobbiesOf(world, listener).Contains(topic.About):
-                        Life.Remember(world, listener, "good_talk", $"Talked {topic.About} with {s}", speaker.Id, 0.4, 30);
+                        eventMemory = Life.Remember(world, listener, "good_talk", $"Talked {topic.About} with {s}", speaker.Id, 0.4, 30);
                         break;
                     case "complain":
                         Life.AddMoodlet(world, speaker, "vented", "Got it off my chest", 4, "happy", 180);
@@ -278,19 +280,19 @@ public static class Chatter
                 break;
             }
             case "flat":
-                SocialModel.Nudge(world, listener.Id, speaker.Id, ("familiarity", R(1)));
+                BondLedger.Pending(world, pending, listener.Id, speaker.Id, ("familiarity", R(1)));
                 if (topic.Id == "complain" && addressed) Life.AddMoodlet(world, listener, $"moan-{speaker.Id}", $"{s} moaned at me", -2, "tense", 90);
                 break;
             case "awkward":
-                SocialModel.Nudge(world, listener.Id, speaker.Id, ("familiarity", R(1)), ("friendship", -R(1)));
-                if (topic.Id == "flirt") SocialModel.Nudge(world, listener.Id, speaker.Id, ("attraction", -R(2)));
+                BondLedger.Pending(world, pending, listener.Id, speaker.Id, ("familiarity", R(1)), ("friendship", -R(1)));
+                if (topic.Id == "flirt") BondLedger.Pending(world, pending, listener.Id, speaker.Id, ("attraction", -R(2)));
                 if (addressed) Life.AddMoodlet(world, speaker, "awkward", "An awkward moment", -3, "tense", 90);
                 break;
             case "offends":
-                SocialModel.Nudge(world, listener.Id, speaker.Id, ("friendship", -R(5)), ("resentment", R(6)), ("trust", -R(3)));
-                if (topic.Id == "flirt") SocialModel.Nudge(world, listener.Id, speaker.Id, ("attraction", -R(4)));
+                BondLedger.Pending(world, pending, listener.Id, speaker.Id, ("friendship", -R(5)), ("resentment", R(6)), ("trust", -R(3)));
+                if (topic.Id == "flirt") BondLedger.Pending(world, pending, listener.Id, speaker.Id, ("attraction", -R(4)));
                 SocialModel.Nudge(world, speaker.Id, listener.Id, ("familiarity", 1));
-                if (addressed) Relationships.ShiftAffinity(world, speaker.Id, listener.Id, -2);
+                if (addressed) BondLedger.PendingAffinity(world, pending, speaker.Id, listener.Id, -2);
                 if (!addressed) break;
                 var what = topic.Id switch
                 {
@@ -301,10 +303,11 @@ public static class Chatter
                     "deep" => $"{s} pried too much",
                     _ => $"{s} wouldn't stop complaining",
                 };
-                Life.Remember(world, listener, "offended", what, speaker.Id, -0.5, 44);
+                eventMemory = Life.Remember(world, listener, "offended", what, speaker.Id, -0.5, 44);
                 Life.AddMoodlet(world, listener, $"offended-{speaker.Id}", what, -4, "angry", 120);
                 break;
         }
+        BondLedger.Commit(world, listener.Id, speaker.Id, eventMemory, pending);
     }
 
     /// <summary>Gossip that lands: the listener takes in the speaker's memory, second-hand and weaker.</summary>
@@ -316,10 +319,11 @@ public static class Chatter
         var aboutName = Life.NameOf(world, told.About);
         var slant = (told.Slant ?? 0) * 0.6;
         var text = slant >= 0 ? $"{Life.First(speaker)} says {aboutName} is good people" : $"{Life.First(speaker)} told me about {aboutName}";
-        Life.Remember(world, listener, "heard", (told.Heard == null ? Reactions.Retell(world, speaker, told) : null) ?? text, told.About, slant, (told.Weight ?? 0) * 0.45, null, speaker.Id, told.Id).Told = Repute.ToldAs(told);
+        var heard = Life.Remember(world, listener, "heard", (told.Heard == null ? Reactions.Retell(world, speaker, told) : null) ?? text, told.About, slant, (told.Weight ?? 0) * 0.45, null, speaker.Id, told.Id);
+        heard.Told = Repute.ToldAs(told);
         if (told.Heard == null) Reactions.OnHeard(world, listener, speaker, told);
-        if (slant >= 0) SocialModel.Nudge(world, listener.Id, told.About, ("friendship", Math.Round(slant * 5)));
-        else SocialModel.Nudge(world, listener.Id, told.About, ("friendship", Math.Round(slant * 5)), ("resentment", Math.Round(-slant * 5)));
+        if (slant >= 0) SocialModel.NudgeFrom(world, listener.Id, told.About, heard, ("friendship", Math.Round(slant * 5)));
+        else SocialModel.NudgeFrom(world, listener.Id, told.About, heard, ("friendship", Math.Round(slant * 5)), ("resentment", Math.Round(-slant * 5)));
     }
 
     /// <summary>Run the talk on (or cut it short) by some sim minutes.</summary>

@@ -151,7 +151,16 @@ public static class Relationships
             rel = new Relationship { A = lo, B = hi, Affinity = 0, Talks = 0 };
             world.Relationships.Add(rel);
         }
+        var before = rel.Affinity;
         rel.Affinity = Math.Max(-100, Math.Min(100, rel.Affinity + delta));
+        if (before != rel.Affinity && world.Society != null)
+        {
+            var scale = delta > 0 ? (100 - rel.Affinity) / (100 - before) : (100 + rel.Affinity) / (100 + before);
+            foreach (var row in world.Society.Feelings)
+                if (row.Contributions != null && (row.From == a && row.To == b || row.From == b && row.To == a))
+                    foreach (var c in row.Contributions)
+                        if (c.Affinity * delta < 0) c.Affinity *= scale;
+        }
         if (delta > 0) rel.Talks += 1;
         return rel.Affinity;
     }

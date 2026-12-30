@@ -154,6 +154,7 @@ public static class LifeSave
                 .Select((m) => { m.Quality = Math.Max(0, Math.Min(1, m.Quality)); m.Dish ??= "meal"; m.CookId ??= ""; m.Ate = (m.Ate ?? new()).Where((id) => id != null).ToList(); return m; }).ToList();
             if (state.Meals.Count == 0) state.Meals = null;
         }
+        if (world.Society != null) BondLedger.Repair(world);
         Journal.Repair(state);
         ReactionHistory.Repair(state);
         FamilySave.Clean(world, state);

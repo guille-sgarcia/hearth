@@ -326,11 +326,12 @@ public static class SocialOffers
             mode = "walk";
         }
 
+        var pending = new List<BondChange>();
         if (b == "argue")
         {
-            SocialModel.Nudge(world, target.Id, actor.Id, ("resentment", 14), ("friendship", -10), ("trust", -8), ("closeness", -6));
-            SocialModel.Nudge(world, actor.Id, target.Id, ("resentment", 6), ("friendship", -6), ("trust", -3));
-            Relationships.ShiftAffinity(world, actor.Id, target.Id, -8);
+            BondLedger.Pending(world, pending, target.Id, actor.Id, ("resentment", 14), ("friendship", -10), ("trust", -8), ("closeness", -6));
+            BondLedger.Pending(world, pending, actor.Id, target.Id, ("resentment", 6), ("friendship", -6), ("trust", -3));
+            BondLedger.PendingAffinity(world, pending, actor.Id, target.Id, -8);
             var place = Layout.ChunkContaining(actor.X, actor.Z)?.Name ?? "the lane";
             SocialModel.SpreadNews(world, new NewsInput
             {
@@ -343,9 +344,9 @@ public static class SocialOffers
         }
         else if (b == "apology")
         {
-            SocialModel.Nudge(world, target.Id, actor.Id, ("resentment", -22), ("trust", 10), ("closeness", 6));
-            SocialModel.Nudge(world, actor.Id, target.Id, ("resentment", -8), ("closeness", 4), ("friendship", 3));
-            Relationships.ShiftAffinity(world, actor.Id, target.Id, 3);
+            BondLedger.Pending(world, pending, target.Id, actor.Id, ("resentment", -22), ("trust", 10), ("closeness", 6));
+            BondLedger.Pending(world, pending, actor.Id, target.Id, ("resentment", -8), ("closeness", 4), ("friendship", 3));
+            BondLedger.PendingAffinity(world, pending, actor.Id, target.Id, 3);
             Link.NoteMeeting(world, actor.Id, target.Id, "apologize");
         }
         else if (b == "opening")
@@ -406,6 +407,7 @@ public static class SocialOffers
             group.FocusId = target.Id;
         }
 
+        if (pending.Count > 0) group.PendingFeelings = pending;
         if (mode == "walk")
         {
             Spot dest;
@@ -494,17 +496,19 @@ public static class SocialOffers
         if (reply.Kind == "refuse")
         {
             var refusal = ReactionHistory.Record(world, target, actor, "refuse", reply.FromBond ? -1 : 0, reply.Line, fromMood: reply.FromMood, busy: reply.Busy, triggers: RefusalEvidence.Causes(world, actor, target, offerId, reply));
+            BondLedger.Refusal(world, actor, target, offerId, refusal);
             if (refusal != null && reply.Note != null) refusal.Note = reply.Note;
             if (SocialStories.Command(offerId))
             {
                 SocialStories.Refused(world, actor, target, offerId, reply);
                 return new SocialResult(reply.Line, actor.Role == "player", true, new(), new());
             }
+            var rejected = new List<BondChange>();
             if (reply.Snub)
             {
                 SocialModel.Nudge(world, target.Id, actor.Id, ("friendship", -8), ("closeness", -6), ("resentment", 10), ("familiarity", 2));
-                SocialModel.Nudge(world, actor.Id, target.Id, ("friendship", -3), ("resentment", 4), ("familiarity", 1));
-                Relationships.ShiftAffinity(world, actor.Id, target.Id, -4);
+                BondLedger.Pending(world, rejected, actor.Id, target.Id, ("friendship", -3), ("resentment", 4), ("familiarity", 1));
+                BondLedger.PendingAffinity(world, rejected, target.Id, actor.Id, -4);
                 SocialDay.RecordOffer(world, actor.Id, target.Id, offerId, "refused");
             }
             else
@@ -513,7 +517,7 @@ public static class SocialOffers
                 SocialModel.Nudge(world, target.Id, actor.Id, ("familiarity", 1));
             }
             SocialModel.Recall(world, actor, $"{First(target)} kept their distance");
-            Life.OnRefused(world, actor, target, BaseOf(offerId), reply.Snub);
+            Life.OnRefused(world, actor, target, BaseOf(offerId), reply.Snub, rejected);
             return new SocialResult(reply.Line, actor.Role == "player", true, new List<string>(), new List<SocialMove>());
         }
         var chosen = reply.Kind == "change" ? reply.OfferId! : offerId;

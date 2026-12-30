@@ -13,6 +13,7 @@ public sealed record GroupPair(string A, string B, double Delta, bool Pleasant);
 public sealed record GroupClose(List<string> MemberIds, List<GroupPair> Pairs, string Tone)
 {
     /// <summary>Who began the talk, and who it was aimed at.</summary>
+    public List<BondChange>? Changes { get; init; }
     public string StartedBy { get; init; } = "";
     public string FocusId { get; init; } = "";
 }
@@ -305,6 +306,7 @@ public static class SocialModel
     public static DirectedFeelings Feelings(World world, string from, string to)
     {
         EnsureSociety(world);
+        if (world.PreviewFeelings is { } test && test.From == from && test.To == to) return test;
         if (world.Society.Index is { } index && ReferenceEquals(index.Feelings, world.Society.Feelings) && index.Count == index.Feelings.Count && index.Rows.TryGetValue((from, to), out var known)) return known;
         var found = world.Society.Feelings.FirstOrDefault((row) => row.From == from && row.To == to);
         if (found != null) return found;
@@ -315,9 +317,19 @@ public static class SocialModel
         return row;
     }
 
-    public static void Nudge(World world, string from, string to, params (string Axis, double Delta)[] delta)
+    public static void Nudge(World world, string from, string to, params (string Axis, double Delta)[] delta) =>
+        NudgeFrom(world, from, to, null, delta);
+
+    public static void NudgeFrom(World world, string from, string to, Memory? memory, params (string Axis, double Delta)[] delta)
     {
         var row = Feelings(world, from, to);
+        var entry = BondLedger.For(world, row, memory);
+        ApplyNudge(world, row, entry, delta);
+    }
+
+    internal static void ApplyNudge(World world, DirectedFeelings row, BondChange? entry, (string Axis, double Delta)[] delta)
+    {
+        var (from, to) = (row.From, row.To);
         // (Attraction is for the grown: toward or from anyone younger it stays at nothing.)
         var grown = false;
         foreach (var (name, _) in delta) if (name == "attraction") { grown = world.Agents.Exists((agent) => agent.Id == from && Grown.Is(agent)) && world.Agents.Exists((agent) => agent.Id == to && Grown.Is(agent)); break; }
@@ -328,9 +340,13 @@ public static class SocialModel
             foreach (var (name, value) in delta)
             {
                 if (axis == "attraction" && !grown) continue;
-                if (name == axis) row[axis] = Clamp(row[axis] + (warm && value > 0 && axis is "friendship" or "trust" ? value * Perks.HELLO_RATE : value));
+                if (name != axis) continue;
+                var before = row[axis];
+                row[axis] = Clamp(before + (warm && value > 0 && axis is "friendship" or "trust" ? value * Perks.HELLO_RATE : value));
+                BondLedger.Move(row, axis, before, row[axis], entry);
             }
         }
+        BondLedger.Trim(row);
         Feedback.Bond(world, from, to, delta);
     }
 
@@ -578,6 +594,7 @@ public static class SocialModel
     {
         var group = world.Society?.Groups.FirstOrDefault((item) => item.Id == groupId);
         if (group == null) return null;
+        var changes = group.PendingFeelings ?? new List<BondChange>();
         var memberIds = group.MemberIds.ToList();
         world.Society!.Gatherings.Add(new GatheringMark { Day = world.Clock.Day, MemberIds = memberIds.ToList(), Tone = group.Tone });
         if (world.Society.Gatherings.Count > 40) world.Society.Gatherings.RemoveAt(0);
@@ -597,20 +614,20 @@ public static class SocialModel
                 }
                 else if (group.Tone == "confide")
                 {
-                    Nudge(world, a, b, ("friendship", 4), ("closeness", 8), ("trust", 5), ("familiarity", 6), ("resentment", -4));
-                    Nudge(world, b, a, ("friendship", 3), ("closeness", 5), ("trust", 3), ("familiarity", 6), ("resentment", -3));
+                    BondLedger.Pending(world, changes, a, b, ("friendship", 4), ("closeness", 8), ("trust", 5), ("familiarity", 6), ("resentment", -4));
+                    BondLedger.Pending(world, changes, b, a, ("friendship", 3), ("closeness", 5), ("trust", 3), ("familiarity", 6), ("resentment", -3));
                 }
                 else if (pleasant)
                 {
                     var listener = group.FocusId;
-                    Nudge(world, a, b, ("friendship", b == listener ? 6 : 3), ("closeness", 4), ("familiarity", 6), ("resentment", -3), ("respect", group.Tone == "kind" ? 3 : 1));
-                    Nudge(world, b, a, ("friendship", a == listener ? 6 : 3), ("closeness", 4), ("familiarity", 5), ("resentment", -3), ("respect", 1));
+                    BondLedger.Pending(world, changes, a, b, ("friendship", b == listener ? 6 : 3), ("closeness", 4), ("familiarity", 6), ("resentment", -3), ("respect", group.Tone == "kind" ? 3 : 1));
+                    BondLedger.Pending(world, changes, b, a, ("friendship", a == listener ? 6 : 3), ("closeness", 4), ("familiarity", 5), ("resentment", -3), ("respect", 1));
                 }
                 pairs.Add(new GroupPair(a, b, group.Tone == "opening" ? 2 : delta, pleasant));
             }
         }
         world.Society.Groups = world.Society.Groups.FindAll((item) => item.Id != group.Id);
-        return new GroupClose(memberIds, pairs, group.Tone) { StartedBy = group.StartedBy, FocusId = group.FocusId };
+        return new GroupClose(memberIds, pairs, group.Tone) { Changes = changes, StartedBy = group.StartedBy, FocusId = group.FocusId };
     }
 
     /// <summary>News walks the network.</summary>

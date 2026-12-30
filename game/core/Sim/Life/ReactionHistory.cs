@@ -18,6 +18,7 @@ public sealed class ReactionRecord : JsObject
     public double Story { get; set; }
     public string? Line { get; set; }
     public List<string> Causes { get; set; } = new();
+    public List<string>? Holders { get; set; }
     public string? CauseHolderId { get; set; }
     public string? Basis { get; set; }
     public string? Note { get; set; }
@@ -119,6 +120,7 @@ public static class ReactionHistory
             sign != 0 && record.Causes.Count == 0 ? ("accumulated", line ?? "Their feelings have built up over time.") :
             record.Causes.Count > 0 ? ("direct", "") : ("none", line ?? "No specific memory was involved.");
         if (kind == "argue") record.EventSource = $"row/{actor.Id}/{target.Id}/{Hearth.Core.Js.JsNumber.Format(record.At)}";
+        BondLedger.Gesture(world, actor, target, record);
         records.Add(record);
         if (records.Count > 64) records.RemoveRange(0, records.Count - 64);
         return record;
@@ -192,7 +194,7 @@ public static class ReactionHistory
                 Weight = m?.Weight ?? 0, Day = m?.Day, Minute = m?.Minute, Place = m?.Place
             };
         }
-        return reaction.Causes.Select(id => Link(reaction.CauseHolderId ?? reaction.ActorId, id, 1)).ToArray();
+        return reaction.Causes.Select((id, i) => Link(reaction.Holders?.ElementAtOrDefault(i) ?? reaction.CauseHolderId ?? reaction.ActorId, id, 1)).ToArray();
     }
 
     public static IReadOnlyList<ReactionThread> Recent(World world, string person)
