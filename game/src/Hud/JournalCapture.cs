@@ -39,8 +39,13 @@ public static class JournalCapture
     {
         var journal = world.LifeOff ? null : world.Life?.Journal;
         if (journal == null) return null;
+        var names = new System.HashCode();
+        foreach (var person in world.Agents) { names.Add(person.Id); names.Add(person.Name); }
+        if (world.Life?.Family is { } tree)
+            foreach (var p in tree.People) { names.Add(p.Id); names.Add(p.Name); }
+        var stamp = names.ToHashCode();
         // A new note also advances the revision.
-        if (kept is { } last && ReferenceEquals(last.Of, journal) && last.Revision == journal.Revision && last.People == world.Agents.Count) return last.View;
+        if (kept is { } last && ReferenceEquals(last.Of, journal) && last.Revision == journal.Revision && last.People == stamp) return last.View;
         var view = new HudJournal(journal.Revision, (int)journal.Offered,
             journal.Days.Select((page) => new HudJournalDay((int)page.Day, WeekOf(page.Day), $"{Calendar.WeekdayName(page.Day)} · day {page.Day:0}",
                 world.Households.FirstOrDefault((home) => home.Id == page.Household)?.Name ?? "",
@@ -48,7 +53,7 @@ public static class JournalCapture
             journal.Weeks.Select((week) => new HudJournalWeek((int)week.Week, week.Tally, week.Lines.Select((line) => Line(line, true)).ToList())).Reverse().ToList(),
             PeopleOf(world).Select(p => new HudJournalPerson(p.Key, p.Value.Split(' ')[0])).ToList())
             { Today = journal.Today.Select(line => Line(line, false)).Reverse().ToArray() };
-        kept = (journal, journal.Revision, world.Agents.Count, view);
+        kept = (journal, journal.Revision, stamp, view);
         return view;
     }
 
