@@ -26,19 +26,42 @@ public static class Law
         var clues = new List<string>();
         foreach (var clue in Detecting.InHand(world, item))
         {
-            if (clue.Points != who || Detecting.Waits(clue)) continue;
+            if (Detecting.Waits(clue)) continue;
+            // A description fits more than one: it says a little about each of them.
+            if (clue.Points == null && clue.Fits?.Contains(who) == true) { clues.Add(clue.Id); chance *= 1 - clue.Strength; continue; }
+            if (clue.Points != who) continue;
             clues.Add(clue.Id);
             if (clue.Shows == "motive") motive *= 1 - clue.Strength;
             else if (clue.Shows == "means") means *= 1 - clue.Strength;
             else chance *= 1 - clue.Strength;
         }
         var by = item.Statements.Where((said) => said.Who == who).Select((said) => said.Id).ToHashSet();
-        if (by.Count > 0 && Detecting.Clashes(world, item).Exists((clash) => by.Contains(clash.StatementId))) chance *= 0.5;
+        // (One contradiction may be a mistake; two are hardly that.)
+        if (by.Count > 0)
+            for (var against = Math.Min(2, Detecting.Clashes(world, item).Where((clash) => by.Contains(clash.StatementId)).Select((clash) => clash.ClueId).Distinct().Count()); against > 0; against--) chance *= 0.55;
         // They have said themselves that it was them.
         if (item.Statements.Exists((said) => said.Who == who && said.Topic == "confess")) (motive, chance, means) = (motive * 0.25, chance * 0.25, means * 0.25);
         var vouched = Detecting.Vouched(item, who);
         var there = (1 - chance) * (vouched ? 0.4 : 1);
-        return new(1 - motive, there, 1 - means, Math.Round(100 * (0.3 * (1 - motive) + 0.4 * there + 0.3 * (1 - means))), clues, vouched);
+        var weight = new Weight(1 - motive, there, 1 - means, Math.Round(100 * (0.3 * (1 - motive) + 0.4 * there + 0.3 * (1 - means))), clues, vouched);
+        return weight.Holds ? weight : weight with { Lacks = Lacks(world, item, who, weight) };
+    }
+
+    /// <summary>
+    /// What a hearing would say is missing, so that an officer can see it before it is held: which of the three is thin, whether
+    /// something waits for the lab, whether they have been asked where they were. It goes by the file alone.
+    /// </summary>
+    static List<string> Lacks(World world, Case item, string who, Weight weight)
+    {
+        var name = Family.NameOf(world, who);
+        var list = new List<string>();
+        if (weight.Motive < 0.4) list.Add($"Nothing much says why {name} should have");
+        if (weight.Chance < 0.6) list.Add($"Not enough puts {name} there at the time");
+        if (weight.Means < 0.4) list.Add($"Nothing ties {name} to how it was done");
+        if (weight.Vouched) list.Add("Somebody says they were together then");
+        if (Detecting.InHand(world, item).Any(Detecting.Waits)) list.Add("Something still waits for the lab");
+        if (!item.Statements.Exists((said) => said.Who == who && said.Topic == "where")) list.Add($"Nobody has asked {name} where they were");
+        return list;
     }
 
     // ---- held, and heard
@@ -114,6 +137,15 @@ public static class Law
         if (wrong) item.PutRight = true;
         Crime.Note(world, "released", item, wrong ? $"{Family.NameOf(world, custody.Who)} was let go. It was not them" : $"{Family.NameOf(world, custody.Who)} was let go", custody.Who, by == Crime.TOWN ? null : by, custody.Id);
         return true;
+    }
+
+    /// <summary>They have done the time already, and it was not them: said out loud, late.</summary>
+    internal static void PutRight(World world, Case item, Custody custody)
+    {
+        (item.PutRight, custody.Ended) = (true, "released");
+        if (item.Suspects.Find((row) => row.Who == custody.Who) is { } row) row.State = "cleared";
+        if (Crime.Find(world, custody.Who) is { } agent) Jail.Righted(world, item, agent);
+        Crime.Note(world, "released", item, $"It was not {Family.NameOf(world, custody.Who)} after all", custody.Who, null, custody.Id);
     }
 
     internal static void End(World world, Custody custody, double now, string how)

@@ -101,7 +101,7 @@ static class Deed
             var seen = plan.Seen.Find((row) => row.Who == other.Id);
             // (The last they saw of them is what they remember.)
             if (seen == null) plan.Seen.Add(seen = new Sighting { Who = other.Id });
-            (seen.Place, seen.X, seen.Z, seen.Story, seen.At) = (Trail.PlaceOf(who), who.X, who.Z, who.Story ?? 0, now);
+            (seen.Place, seen.X, seen.Z, seen.Story, seen.At, seen.Dark) = (Trail.PlaceOf(who), who.X, who.Z, who.Story ?? 0, now, Dark(world) && Sight.Gap(other, who) > 3 ? true : null);
         }
     }
 
@@ -124,7 +124,9 @@ static class Deed
         var odds = way.Odds + Plots.Care(world, plan) * 0.2 + (played ? 0.12 : 0) - (warned ? 0.18 : 0) - (Skills.Level(target, "fitness") - Skills.Level(who, "fitness")) * 0.03;
         var away = Sight.Gap(who, target) > 5;
         var dead = !away && Dice("odds") < Math.Clamp(odds, 0.05, 0.9);
-        var knew = !dead && (!way.Unseen || Dice("knew") < 0.35);
+        // What they saw goes by what there was to see: a face in a lit room, a voice they know in the dark, or a shape.
+        var known = SocialModel.Feelings(world, target.Id, who.Id).Familiarity;
+        var knew = !dead && Dice("knew") < (way.Id switch { "dark" => known >= 40 ? 0.6 : 0.15, "cup" => 0.75, _ => 0.88 });
         var state = Crime.StateOf(world);
         foreach (var old in state.Cases) if (old.Kind == "threat" && old.PlanId == plan.Id && old.State is "open" or "cold") (old.State, old.Closed) = ("closed", now);
         var item = Crime.Happened(world, dead ? "killing" : "attempt", Trail.PlaceOf(target), target.X, target.Z, target.Story ?? 0, target.Id, who.Id);
@@ -151,13 +153,14 @@ static class Deed
         var item = Crime.CaseOf(world, plan.CaseId);
         if (plan.Errand is not { } errand || item == null || now > errand.Until || errand.Stood >= errand.Need)
         {
+            if (item != null && plan.Errand != null) Traces.CameIn(world, plan, item, who, now);
             Plots.End(world, plan, plan.End ?? "attempt");
             return;
         }
         if (now - item.At < 25)
             foreach (var other in world.Agents)
                 if (other.Id != who.Id && other.Id != item.Victim && Grown.Is(other) && Sight.Sees(other, who, Dark(world) ? 7 : Sight.RANGE))
-                    Traces.Seen(world, item, plan, new Sighting { Who = other.Id, Place = Trail.PlaceOf(who), X = who.X, Z = who.Z, Story = who.Story ?? 0, At = now });
+                    Traces.Seen(world, item, plan, new Sighting { Who = other.Id, Place = Trail.PlaceOf(who), X = who.X, Z = who.Z, Story = who.Story ?? 0, At = now, Dark = Dark(world) && Sight.Gap(other, who) > 3 ? true : null });
         if (Math.Abs(who.X - errand.X) + Math.Abs(who.Z - errand.Z) < 3) errand.Stood += 1;
         else Plots.Go(world, plan, who, errand, now);
     }

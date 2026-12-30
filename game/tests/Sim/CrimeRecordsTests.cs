@@ -303,6 +303,54 @@ public class CrimeRecordsTests
     }
 
     [Fact]
+    public void ANameComesOffTheBoardForAReasonOnly()
+    {
+        var world = CrimeSample.Lane();
+        var item = CrimeSample.Stage(world);
+        foreach (var who in new[] { DOER, CrimeSample.BYSTANDER }) Detecting.Name(world, item.Id, who, TOWN);
+        Assert.Contains("has not said", Detecting.Clear(world, item.Id, CrimeSample.BYSTANDER, TOWN));
+        Detecting.Ask(world, item.Id, CrimeSample.BYSTANDER, TOWN, "where", "calm", 0);
+        Assert.Contains("borne out", Detecting.Clear(world, item.Id, CrimeSample.BYSTANDER, TOWN));
+        Detecting.Ask(world, item.Id, CrimeSample.HEARER, TOWN, "where", "calm", 0);
+        Assert.Null(Detecting.Clear(world, item.Id, CrimeSample.BYSTANDER, TOWN));
+        Assert.Equal("cleared", item.Suspects.Single((row) => row.Who == CrimeSample.BYSTANDER).State);
+        // Her own word stands against what was seen.
+        Detecting.Ask(world, item.Id, DOER, TOWN, "where", "calm", 0);
+        Detecting.Ask(world, item.Id, CrimeSample.NEIGHBOUR, TOWN, "saw", "calm", 1);
+        Assert.Contains("does not hold", Detecting.Clear(world, item.Id, DOER, TOWN));
+    }
+
+    [Fact]
+    public void TheFileSaysWhatAHearingWouldMissAndStaysOpenAfterAnAcquittal()
+    {
+        var world = CrimeSample.Lane();
+        var item = CrimeSample.Stage(world);
+        Detecting.Name(world, item.Id, DOER, TOWN);
+        Detecting.Ask(world, item.Id, CrimeSample.NEIGHBOUR, TOWN, "saw", "calm", 1);
+        Detecting.Ask(world, item.Id, CrimeSample.HEARER, TOWN, "heard", "calm", 1);
+        var weight = Crime.File(world, item.Id)!.Suspects.Single().Weight;
+        Assert.True(weight.MayArrest && !weight.Holds);
+        Assert.Contains(weight.Lacks, (line) => line.Contains("how it was done", StringComparison.Ordinal));
+        Assert.Contains(weight.Lacks, (line) => line.Contains("where they were", StringComparison.Ordinal));
+        var first = Law.Arrest(world, item.Id, DOER, TOWN).Custody!;
+        world.Clock.Day += 1;
+        world.Clock.Minute = 11 * 60;
+        Crime.Tick(world);
+        Assert.Equal(("acquitted", "open", "named"), (first.Ended, item.State, item.Suspects.Single().State));
+        // More is found, and it can be tried again.
+        var cloth = Assert.Single(Detecting.Search(world, item.Id, Ground(item), TOWN, 60, 1).Found);
+        Assert.Contains(Law.Weigh(world, item.Id, DOER).Lacks, (line) => line.Contains("lab", StringComparison.Ordinal));
+        Detecting.ReadInLab(world, cloth.Id, TOWN);
+        weight = Law.Weigh(world, item.Id, DOER);
+        Assert.True(weight.Holds);
+        Assert.Empty(weight.Lacks);
+        Assert.NotNull(Law.Arrest(world, item.Id, DOER, TOWN).Custody);
+        world.Clock.Day += 1;
+        Crime.Tick(world);
+        Assert.Equal("solved", item.State);
+    }
+
+    [Fact]
     public void ACaseGoesColdAndCanBeTakenUpAgain()
     {
         var world = CrimeSample.Lane();

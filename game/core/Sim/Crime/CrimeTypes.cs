@@ -73,7 +73,7 @@ public sealed class Clue : JsObject
     /// <summary>The case it belongs to; empty while what it is part of has not happened yet (a thing bought beforehand).</summary>
     public string CaseId { get; set; } = "";
     public string? PlanId { get; set; }
-    /// <summary>One of <see cref="Crime.CLUES"/>: "seen", "quarrel", "bought", "thing", "print", "cloth" or "trace". (A false alibi is a <see cref="Statement"/>, and shows as a <see cref="Clash"/>.)</summary>
+    /// <summary>One of <see cref="Crime.CLUES"/>: "seen", "quarrel", "bought", "thing", "print", "cloth", "trace", "manner" (how somebody has been since) or "slip" (something they said). (A false alibi is a <see cref="Statement"/>, and shows as a <see cref="Clash"/>.)</summary>
     public string Kind { get; set; } = "";
     /// <summary>What it speaks to: "motive", "chance" or "means".</summary>
     public string Shows { get; set; } = "chance";
@@ -88,6 +88,10 @@ public sealed class Clue : JsObject
     public string? Holder { get; set; }
     /// <summary>Who it points to once it is read. With a planted one, not who left it.</summary>
     public string? Points { get; set; }
+    /// <summary>Nobody was known, only seen: everybody on the lane whom the description fits.</summary>
+    public List<string>? Fits { get; set; }
+    /// <summary>TRUTH: whoever saw it was honestly mistaken in whom they saw.</summary>
+    public bool? Mistaken { get; set; }
     /// <summary>0..1: how much it proves, and how easily it is found.</summary>
     public double Strength { get; set; }
     /// <summary>What anyone sees ("A torn bit of blue cloth"), and what it says once read ("It is from Ren's coat").</summary>
@@ -134,6 +138,8 @@ public sealed class Statement : JsObject
     public string Text { get; set; } = "";
     /// <summary>Where they say they were when it happened (a chunk id). Null: they cannot say, or it was not asked.</summary>
     public string? Claims { get; set; }
+    /// <summary>Who, by this, was not where they say they were: this one was there, and they were not.</summary>
+    public string? Denies { get; set; }
     /// <summary>The clues this brought out.</summary>
     public List<string> Clues { get; set; } = new();
     /// <summary>The officer had the feeling that there was more. Nerves look the same as a secret.</summary>
@@ -282,6 +288,8 @@ public sealed class Sighting : JsObject
     public double Z { get; set; }
     public double Story { get; set; }
     public double At { get; set; }
+    /// <summary>It was dark, and not close by.</summary>
+    public bool? Dark { get; set; }
 }
 
 /// <summary>A plan against somebody, from the first dark thought to after the deed or the giving up.</summary>
@@ -395,7 +403,11 @@ public sealed record CaseFile(string Id, string Kind, string State, string Title
     IReadOnlyList<ClueView> Clues, IReadOnlyList<StatementView> Statements, IReadOnlyList<SuspectView> Suspects, IReadOnlyList<Clash> Clashes, Hearing? Hearing);
 
 /// <summary>A clue in hand. <paramref name="Points"/> and <paramref name="Shows"/> are null while the lab still has to read it.</summary>
-public sealed record ClueView(string Id, string Kind, string Text, string? Points, string? Shows, double Strength, string Place, double X, double Z, double Story, bool NeedsLab, string FoundBy, double FoundAt, string? Witness);
+public sealed record ClueView(string Id, string Kind, string Text, string? Points, string? Shows, double Strength, string Place, double X, double Z, double Story, bool NeedsLab, string FoundBy, double FoundAt, string? Witness)
+{
+    /// <summary>Whom a description fits, where nobody was known.</summary>
+    public IReadOnlyList<string> Fits { get; init; } = System.Array.Empty<string>();
+}
 
 public sealed record StatementView(string Id, string Who, string TakenBy, double At, string Topic, string? About, string Way, string Text, string? Claims, IReadOnlyList<string> Clues, bool Uneasy);
 
@@ -405,9 +417,13 @@ public sealed record SuspectView(string Who, string State, Weight Weight);
 public sealed record Weight(double Motive, double Chance, double Means, double Total, IReadOnlyList<string> Clues, bool Vouched)
 {
     public bool MayArrest => Total >= Law.ARREST;
+    /// <summary>It would be enough at the hearing as it stands.</summary>
+    public bool Holds => Total >= Law.PROVED;
+    /// <summary>What is still missing for that, in words (<see cref="Law.Lacks"/>); empty when nothing is.</summary>
+    public IReadOnlyList<string> Lacks { get; init; } = System.Array.Empty<string>();
 }
 
-/// <summary>What somebody said does not go with something found.</summary>
+/// <summary>What somebody said does not go with something found, or with what another says (<paramref name="ClueId"/> is then that statement's id).</summary>
 public sealed record Clash(string StatementId, string ClueId, string Text);
 
 /// <summary>Somewhere that can be searched. Every place lists its spots whether or not there is anything in them.</summary>

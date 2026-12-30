@@ -46,6 +46,7 @@ public static class CrimeSave
             (clue.CaseId, clue.Place, clue.Spot, clue.Story) = (clue.CaseId ?? "", clue.Place ?? "", clue.Spot ?? "", Finite(clue.Story, 0));
             clue.Strength = Math.Clamp(clue.Strength, 0, 1);
             if (!Has(SHOWS, clue.Shows)) clue.Shows = "chance";
+            clue.Fits = clue.Fits?.Where((id) => Known(id) && !Young(id)).Distinct().ToList() is { Count: > 0 } fits ? fits : null;
             clue.Fades = Finite(clue.Fades);
             clue.FoundAt = Finite(clue.FoundAt);
             // (What only somebody knew who is gone, nobody knows.)
@@ -154,7 +155,7 @@ public static class CrimeSave
         item.Suspects = (item.Suspects ?? new()).Where((row) => row != null && known(row.Who) && !young(row.Who) && Has(SUSPECTS, row.State)).DistinctBy((row) => row.Who).ToList();
         foreach (var row in item.Suspects) (row.By, row.At) = (row.By ?? Crime.TOWN, Finite(row.At, item.At));
         item.Statements = (item.Statements ?? new()).Where((said) => said != null && !string.IsNullOrEmpty(said.Id) && known(said.Who) && (Has(Detecting.TOPICS, said.Topic) || said.Topic == "confess") && Has(Detecting.WAYS, said.Way) && said.Text != null && double.IsFinite(said.At)).DistinctBy((said) => said.Id).ToList();
-        foreach (var said in item.Statements) (said.Clues, said.TakenBy) = ((said.Clues ?? new()).Where((id) => id != null).ToList(), said.TakenBy ?? Crime.TOWN);
+        foreach (var said in item.Statements) (said.Denies, said.Clues, said.TakenBy) = (known(said.Denies) ? said.Denies : null, (said.Clues ?? new()).Where((id) => id != null).ToList(), said.TakenBy ?? Crime.TOWN);
         var looked = new Js.OrderedMap<double>();
         foreach (var (spot, effort) in item.Looked ?? new()) if (!string.IsNullOrEmpty(spot) && double.IsFinite(effort) && effort > 0) looked[spot] = Math.Min(Detecting.THOROUGH, effort);
         item.Looked = looked;

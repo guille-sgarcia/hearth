@@ -63,6 +63,17 @@ static class Traces
 
     // ---- the deed
 
+    /// <summary>"Tall, and broad": what shows of anybody in the dark.</summary>
+    static string Look(Agent who)
+    {
+        var look = who.Appearance;
+        var tall = look.Height > 0.58 ? "Tall" : look.Height < 0.42 ? "Small" : "Neither tall nor small";
+        return tall + (look.Weight > 0.55 ? ", and heavily built" : look.Weight < 0.4 ? ", and slight" : "");
+    }
+
+    /// <summary>Everybody grown it could have been, by that: themselves among them.</summary>
+    static List<Agent> Alike(World world, Agent who, string? victim) => world.Agents.Where((other) => other.Id != victim && Grown.Is(other) && Look(other) == Look(who)).ToList();
+
     /// <summary>One more who truly saw them, coming or going.</summary>
     internal static void Seen(World world, Case item, Plan plan, Sighting seen)
     {
@@ -72,6 +83,14 @@ static class Traces
         var where = near ? item.Place == Crime.Find(world, item.Victim)?.HomeChunkId || Layout.ChunkById(item.Place)?.Kind == "house" ? $"by {Layout.ChunkById(item.Place)?.Name ?? "the house"}" : "near there" : "out on the lane";
         var clue = Clue("seen", "chance", near ? 0.78 : 0.45, plan.Who, plan.Who, "sight", $"I saw {Name(world, plan.Who)} {where} at about {About(seen.At)}", near ? item.Place : seen.Place, seen.X, seen.Z, seen.Story, "");
         (clue.CaseId, clue.Holder, clue.At) = (item.Id, seen.Who, seen.At);
+        // In the dark, somebody they do not know well is a shape. Most say so; now and then one is sure, and wrong.
+        if (seen.Dark == true && Crime.Find(world, plan.Who) is { } who && SocialModel.Feelings(world, witness.Id, who.Id).Familiarity < 55 && Dice(world, plan, "dark" + witness.Id) < 0.6)
+        {
+            var alike = Alike(world, who, item.Victim);
+            var took = alike.Where((other) => other.Id != who.Id && other.Id != witness.Id && SocialModel.Feelings(world, witness.Id, other.Id).Familiarity >= 30).OrderByDescending((other) => SocialModel.Feelings(world, witness.Id, other.Id).Resentment + SocialModel.Feelings(world, witness.Id, other.Id).Familiarity * 0.3).ThenBy((other) => other.Id, StringComparer.Ordinal).FirstOrDefault();
+            if (took != null && Dice(world, plan, "mistaken" + witness.Id) < 0.4) (clue.Points, clue.Mistaken, clue.Strength, clue.Text) = (took.Id, true, near ? 0.6 : 0.35, $"I saw somebody {where} at about {About(seen.At)}. I took it for {Life.First(took)}");
+            else (clue.Points, clue.Fits, clue.Strength, clue.Text) = (null, alike.Select((other) => other.Id).ToList(), 0.3, $"I saw somebody {where} at about {About(seen.At)}. {Look(who)}, more I could not make out");
+        }
         Crime.Leave(world, clue);
     }
 
@@ -90,12 +109,7 @@ static class Traces
             (clue.CaseId, clue.Reading, clue.Lab, clue.Fades) = (item.Id, reading, lab ? true : null, fades);
             Crime.Leave(world, clue);
         }
-        if (!dead && knew)
-        {
-            var told = Clue("seen", "chance", 0.95, who.Id, who.Id, "sight", $"It was {name}. I looked {name} in the face", item.Place, item.X, item.Z, item.Story, "");
-            told.Holder = target.Id;
-            Here(told, null, false);
-        }
+        if (!dead) Account(world, plan, item, who, target, way, knew);
         // A hand on the door. (Of somebody who lives there it says next to nothing.)
         if (indoors && Dice(world, plan, "print") > care * 0.75)
             Here(Clue("print", "chance", who.HomeChunkId == item.Place ? 0.1 : 0.6, who.Id, who.Id, "deed", "A hand print by the door", item.Place, item.X, item.Z, 0, $"{item.Place}/way"), $"It is {name}'s", true);
@@ -106,8 +120,9 @@ static class Traces
             // Left behind in a hurry, or got rid of on the way.
             var left = Dice(world, plan, "thing") > 0.25 + care * 0.6;
             var (place, spot, text) = left ? (item.Place, At(item.X - 0.8, item.Z + 0.6, item.Story), $"{char.ToUpperInvariant(way.Thing[0])}{way.Thing[1..]}, where it does not belong") : ("cinder-street", "cinder-street/ground", $"{char.ToUpperInvariant(way.Thing[0])}{way.Thing[1..]}, thrown into the hedge by the lane");
-            Here(Clue("thing", "means", 0.66, who.Id, who.Id, "deed", text, place, item.X, item.Z, left ? item.Story : 0, spot), way.Own ? $"It has stood on {name}'s shelf for years" : $"The prints on it are {name}'s", true);
+            Here(Clue("thing", "means", 0.66, who.Id, who.Id, "deed", text, place, item.X, left ? item.Z : item.Z > -6 ? -2 : -10, left ? item.Story : 0, spot), way.Own ? $"It has stood on {name}'s shelf for years" : $"The prints on it are {name}'s", true);
         }
+        if (way.Own) Missing(world, plan, item, who, way);
         var sky = Weathers.WeatherOf(world);
         double gone = now + (sky.Wet ? 10 : 36) * 60;
         if (!indoors || sky.Wet)
@@ -124,6 +139,108 @@ static class Traces
         if (dead && care > 0.62)
             foreach (var clue in state.Clues)
                 if (clue.CaseId == item.Id && clue.State == "there" && clue.Source == "deed" && clue.Kind is "print" or "trace" && Dice(world, plan, "clean" + clue.Kind) < care - 0.25) clue.State = "cleaned";
+    }
+
+    /// <summary>
+    /// The one who got away says what they truly saw: a face, a voice they know, whoever had brought the cup; or, in the dark and
+    /// from behind, a shape, and that it was no more than that.
+    /// </summary>
+    static void Account(World world, Plan plan, Case item, Agent who, Agent target, Way way, bool knew)
+    {
+        var name = Life.First(who);
+        var told = Clue("seen", "chance", 0.95, who.Id, who.Id, "sight", $"It was {name}. I looked {name} in the face", item.Place, item.X, item.Z, item.Story, "");
+        if (way.Id == "cup") (told.Strength, told.Text) = knew ? (0.9, $"{name} brought me that cup, and watched me lift it") : (0.6, $"I set it down after a sip, it was that bitter. {name} had been here just before");
+        else if (!knew) (told.Points, told.Fits, told.Strength, told.Text) = (null, Alike(world, who, target.Id).Select((other) => other.Id).ToList(), 0.35, $"{(way.Places[0] == "out" ? "It was dark, and they came from behind" : "It all went so fast, and the light was out")}. I never saw the face. {Look(who)}, that is all I can say");
+        else if (way.Id == "dark") (told.Strength, told.Text) = (0.8, $"It was dark, but I know that voice. It was {name}");
+        (told.CaseId, told.Holder) = (item.Id, target.Id);
+        Crime.Leave(world, told);
+    }
+
+    /// <summary>It stood on their own shelf, and it does not any more. Whoever lives there or has called there knows it.</summary>
+    static void Missing(World world, Plan plan, Case item, Agent who, Way way)
+    {
+        var (name, what) = (Life.First(who), way.Thing!.StartsWith("a ", StringComparison.Ordinal) ? way.Thing[2..] : way.Thing);
+        var gap = Clue("thing", "means", 0.5, who.Id, who.Id, "gap", $"A ring in the dust on the shelf, where a {what} stood", who.HomeChunkId, who.X, who.Z, 0, $"{who.HomeChunkId}/ground");
+        gap.CaseId = item.Id;
+        Crime.Leave(world, gap);
+        var told = 0;
+        foreach (var other in world.Agents)
+        {
+            if (told >= 2 || other.Id == who.Id || !Grown.Is(other)) continue;
+            var calls = other.HouseholdId == who.HouseholdId || other.Memory.Exists((memory) => memory.About == who.Id && memory.Kind is "visited" or "hosted" or "meal") || (Life.BondOf(world, other.Id, who.Id)?.Stage is "good_friend" or "close_friend");
+            if (!calls || Dice(world, plan, "missed" + other.Id) < 0.35) continue;
+            var clue = Clue("thing", "means", 0.52, who.Id, who.Id, "gap", $"There was {way.Thing} on {name}'s shelf. It is not there now", "", 0, 0, 0, "");
+            (clue.CaseId, clue.Holder) = (item.Id, other.Id);
+            Crime.Leave(world, clue);
+            told++;
+        }
+    }
+
+    /// <summary>They have got to where they mean to have been, or home. Whoever was there already knows when they came in.</summary>
+    internal static void CameIn(World world, Plan plan, Case item, Agent who, double now)
+    {
+        var place = Trail.PlaceOf(who);
+        if (Layout.ChunkById(place)?.Kind != "house") return;
+        foreach (var other in world.Agents)
+        {
+            if (other.Id == who.Id || !Grown.Is(other) || SocialModel.PostureOf(other) == "sleep" || Trail.PlaceOf(other) != place) continue;
+            if (!item.Stays.Exists((stay) => stay.Who == other.Id && stay.Place == place && stay.From <= item.At)) continue;
+            var clue = Clue("seen", "chance", 0.5, who.Id, who.Id, "sight", $"{Life.First(who)} came in at about {About(now)}, and not before", place, who.X, who.Z, 0, "");
+            (clue.CaseId, clue.Holder, clue.At) = (item.Id, other.Id, now);
+            Crime.Leave(world, clue);
+            return;
+        }
+    }
+
+    /// <summary>
+    /// How they have been since: those who live with them or have truly spoken with them since that night notice what it does to
+    /// them. Somebody cold gives nothing away.
+    /// </summary>
+    internal static void Manner(World world, Case item, Agent who, double guilt, double now)
+    {
+        var state = Crime.StateOf(world);
+        if (guilt < 34 || state.Clues.Count((clue) => clue.CaseId == item.Id && clue.Kind == "manner") >= 2) return;
+        foreach (var other in world.Agents)
+        {
+            if (other.Id == who.Id || !Grown.Is(other) || state.Clues.Exists((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Holder == other.Id)) continue;
+            var close = other.HouseholdId == who.HouseholdId || other.Memory.Exists((memory) => memory.About == who.Id && memory.Heard == null && memory.Kind is "good_talk" or "confided" or "meal" or "argument" && memory.Day * 1440 + memory.Minute > item.At);
+            if (!close || Life.Hash(world, item.Id + other.Id, "manner", Math.Floor(now / 1440)) > 0.1 + guilt / 260) continue;
+            var clue = Clue("manner", "chance", 0.34, who.Id, who.Id, "guilt", $"{Life.First(who)} has not been right since that night. Jumps at every knock", "", 0, 0, 0, "");
+            (clue.CaseId, clue.Holder) = (item.Id, other.Id);
+            Crime.Leave(world, clue);
+            Life.Remember(world, other, "dark_manner", $"{Life.First(who)} has not been right since that night", who.Id, -0.1, 30);
+            return;
+        }
+    }
+
+    /// <summary>In an open talk with somebody close it slips out: a thing only one who was there could know.</summary>
+    internal static void Slip(World world, Case item, Agent who, double guilt, double now)
+    {
+        var state = Crime.StateOf(world);
+        if (guilt < 44 || state.Clues.Exists((clue) => clue.CaseId == item.Id && clue.Kind == "slip")) return;
+        var talk = who.Memory.FindLast((memory) => memory.Heard == null && memory.Id != null && memory.About != null && memory.Kind is "confided" or "good_talk" or "comforted" && memory.Day * 1440 + memory.Minute > Math.Max(item.At, now - 1440));
+        if (talk == null || Crime.Find(world, talk.About) is not { } other || !Grown.Is(other) || Life.Hash(world, item.Id, "slip", Math.Floor(now / 1440)) > (guilt - 30) / 180) return;
+        var clue = Clue("slip", "chance", 0.62, who.Id, who.Id, $"talk:{talk.Id}", $"{Life.First(who)} said a thing about that night that nobody could know who was not there", "", 0, 0, 0, "");
+        (clue.CaseId, clue.Holder) = (item.Id, other.Id);
+        Crime.Leave(world, clue);
+        Life.Remember(world, who, "dark_slip", $"I said too much to {Life.First(other)}", other.Id, -0.3, 50);
+        Life.Remember(world, other, "dark_slip", $"{Life.First(who)} let something slip about that night", who.Id, -0.3, 50);
+    }
+
+    /// <summary>What was thrown away by the lane is by the lane: in daylight somebody may truly come upon it, and take it to the police.</summary>
+    internal static void HandedIn(World world, Case item, double now)
+    {
+        foreach (var clue in Crime.StateOf(world).Clues)
+        {
+            if (clue.CaseId != item.Id || clue.State != "there" || clue.Kind != "thing" || clue.Place != "cinder-street" || clue.Holder != null) continue;
+            foreach (var other in world.Agents)
+            {
+                if (other.Id == item.Doer || !Grown.Is(other) || Math.Abs(other.X - clue.X) + Math.Abs(other.Z - clue.Z) > 9 || Life.Hash(world, clue.Id + other.Id, "find", Math.Floor(now / 30)) > 0.06) continue;
+                Detecting.Take(world, item, clue, other.Id);
+                if (other.Role == "player") Actions.Notify(world, $"{Life.First(other)} has found something by the lane, and takes it to the police");
+                return;
+            }
+        }
     }
 
     /// <summary>Who had something against the victim, as others remember it: the one who did it, and the ones who did not.</summary>

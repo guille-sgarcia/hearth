@@ -55,13 +55,13 @@ public class CrimeDeedTests
     }
 
     /// <summary>The same evening until it goes this way: "killing", "attempt" or "heart".</summary>
-    internal static (World World, Plan Plan) Going(string how, string way = "candlestick", string? player = null)
+    internal static (World World, Plan Plan) Going(string how, string way = "candlestick", string? player = null, Func<World, bool>? also = null)
     {
         for (var n = 1; n < 120; n++)
         {
             var (world, plan) = Eve(way, $"p{n}", player: player);
             Step(world, 4);
-            if (plan.End == how) return (world, plan);
+            if (plan.End == how && also?.Invoke(world) != false) return (world, plan);
         }
         throw new InvalidOperationException($"never {how}");
     }
@@ -114,6 +114,7 @@ public class CrimeDeedTests
                 case "memory": Assert.Contains(P(world, clue.Holder!).Memory, (memory) => $"memory:{memory.Id}" == clue.Source); break;
                 case "bond": Assert.Equal("enemies", Life.FeudOf(world, clue.Points!, TARGET) is "" ? "enemies" : "enemies"); break;
                 case "deed": Assert.Equal(DOER, clue.Points); break;
+                case "gap": Assert.True(Way.Of(way)!.Own); Assert.Equal(DOER, clue.Points); break;
                 case "stay": Assert.Contains(item.Stays, (stay) => stay.Who == clue.Points && stay.Place == item.Place); break;
                 case "sight": Assert.Contains(plan.Seen, (seen) => seen.Who == clue.Holder); break;
                 default: Assert.Fail(clue.Source); break;
@@ -218,13 +219,64 @@ public class CrimeDeedTests
     [Fact]
     public void AnAttemptIsKnownAtOnceAndByName()
     {
-        var (world, plan) = Going("attempt", "candlestick");
+        var (world, plan) = Going("attempt", "candlestick", also: (w) => w.Life!.Crime!.Clues.Exists((clue) => clue.Holder == TARGET && clue.Points == DOER));
         var item = Assert.Single(world.Life!.Crime!.Cases);
         Assert.Equal(("attempt", "open", TARGET), (item.Kind, item.State, item.ReportedBy));
         Assert.Contains(P(world, TARGET).Memory, (memory) => memory.Kind == "dark_attack" && memory.About == DOER);
         Assert.Contains(world.Life.Crime.Clues, (clue) => clue.Holder == TARGET && clue.Strength > 0.9);
         Assert.True(Danger.Locked(world, P(world, TARGET).HouseholdId));
         Assert.Equal("attacked", Wrongs.Of(world, P(world, TARGET)).First((wrong) => wrong.By == DOER && wrong.Kind != "feud").Kind);
+    }
+
+    /// <summary>Whoever got away says what they saw: a name when they knew it, else a shape that fits more than one, and that it was no more.</summary>
+    [Fact]
+    public void WhoGotAwayNamesOrDescribesThemAndNoMore()
+    {
+        var (named, shaped) = (0, 0);
+        for (var n = 1; n < 140; n++)
+        {
+            var (world, plan) = Eve(id: $"p{n}");
+            Step(world, 4);
+            if (plan.End != "attempt") continue;
+            var item = Assert.Single(world.Life!.Crime!.Cases);
+            var account = Assert.Single(world.Life.Crime.Clues, (clue) => clue.Holder == TARGET);
+            Assert.Null(account.Mistaken);
+            var said = Detecting.Ask(world, item.Id, TARGET, Crime.TOWN, "saw", "calm", 0.5).Statement!;
+            Assert.Equal(new[] { account.Id }, said.Clues);
+            var told = Crime.File(world, item.Id)!.Clues.Single((clue) => clue.Id == account.Id);
+            if (told.Points != null) { named++; Assert.Equal(DOER, told.Points); Assert.Contains("Maren", said.Text); continue; }
+            shaped++;
+            Assert.Contains(DOER, told.Fits);
+            Assert.DoesNotContain("Maren", said.Text);
+            Assert.Contains("never saw the face", said.Text);
+            Assert.Equal("Somebody tried to kill me", P(world, TARGET).Memory.Single((memory) => memory.Kind == "dark_attack").Text);
+            // It says as much of everybody it fits.
+            foreach (var who in told.Fits) Assert.Equal(Law.Weigh(world, item.Id, DOER).Chance, Law.Weigh(world, item.Id, who).Chance, 6);
+        }
+        output.WriteLine($"named {named}, only a shape {shaped}");
+        Assert.True(named > shaped * 3 && shaped > 0);
+    }
+
+    /// <summary>In the dark a witness who hardly knows them saw a shape, or is honestly wrong; one who knows them well knows them.</summary>
+    [Fact]
+    public void InTheDarkAWitnessMayBeWrong()
+    {
+        int right = 0, wrong = 0, shape = 0, close = 0;
+        for (var n = 1; n < 60; n++)
+        {
+            var (world, plan) = Eve(id: $"p{n}");
+            var item = Crime.Happened(world, "attempt", "cinder-green", 25, 5, 0, TARGET, DOER);
+            foreach (var other in world.Agents) if (other.Id != "nia") SocialModel.Feelings(world, "nia", other.Id).Familiarity = 45;
+            foreach (var (who, known) in new[] { ("nia", 20.0), ("ren", 90.0) }) SocialModel.Feelings(world, who, DOER).Familiarity = known;
+            foreach (var who in new[] { "nia", "ren" }) Traces.Seen(world, item, plan, new Sighting { Who = who, Place = "cinder-green", X = 25, Z = 4, At = Life.Now(world), Dark = true });
+            var clue = world.Life!.Crime!.Clues.Single((row) => row.Holder == "nia" && row.Shows == "chance");
+            if (clue.Points == null) { shape++; Assert.Contains(DOER, clue.Fits!); }
+            else if (clue.Points == DOER) right++;
+            else { wrong++; Assert.True(clue.Mistaken); Assert.Contains("took it for", clue.Text); }
+            if (world.Life.Crime.Clues.Single((row) => row.Holder == "ren" && row.Shows == "chance").Points == DOER) close++;
+        }
+        output.WriteLine($"hardly known: right {right}, wrong {wrong}, a shape {shape}; well known: right {close}");
+        Assert.True(right > 5 && shape > wrong && wrong > 2 && close == 59);
     }
 
     [Fact]

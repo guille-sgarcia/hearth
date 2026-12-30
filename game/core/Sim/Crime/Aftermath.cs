@@ -135,39 +135,52 @@ public static class Aftermath
     {
         if (state.Cases.Count == 0) return;
         var morning = world.Clock.Minute is >= 10 * 60 and < 10.5 * 60;
+        var light = world.Clock.Minute is >= 7 * 60 and < 20 * 60;
         foreach (var item in state.Cases.ToList())
         {
             if (item.Kind is not ("killing" or "attempt") || item.State == "hidden") continue;
             var known = item.Found ?? item.At;
             var solved = item.State == "solved";
+            if (light && item.State is "open" or "charged") Traces.HandedIn(world, item, now);
             if (morning)
             {
                 if (!solved && now - known < UNEASY * 1440) Fear(world, item, now);
                 // By the next day but one everybody has a theory.
                 if (now - known is >= 1440 and < 2880 && !solved) Guess(world, item);
             }
-            if (item.Doer == null || Crime.Find(world, item.Doer) is not { Life: not null } who || solved) continue;
-            if (morning) Carries(world, state, item, who, now);
+            // (When another sits for it, it is not over for the one who knows better.)
+            var other = solved && item.PutRight != true && item.Hearing?.Who != item.Doer;
+            if (item.Doer == null || Crime.Find(world, item.Doer) is not { Life: not null } who || solved && !other) continue;
+            if (morning) Carries(world, state, item, who, now, other);
         }
     }
 
     /// <summary>What it does to the one who did it: a little lighter by the day for some, heavier for others; and what may come of that.</summary>
-    static void Carries(World world, CrimeState state, Case item, Agent who, double now)
+    static void Carries(World world, CrimeState state, Case item, Agent who, double now, bool other)
     {
         Hush(world, state, item, who, now);
         if (item.Guilt is not double guilt) return;
-        guilt = Math.Clamp(guilt + (Life.Hash(world, item.Id, "guilt", Math.Floor(now / 1440)) - 0.55) * 8, 0, 100);
+        guilt = Math.Clamp(guilt + (Life.Hash(world, item.Id, "guilt", Math.Floor(now / 1440)) - (other ? 0.1 : 0.45)) * 8, 0, 100);
         item.Guilt = guilt;
         if (guilt >= 20) Life.AddMoodlet(world, who, "dark:guilt", guilt >= 60 ? "I see it whenever I close my eyes" : "What I did will not leave me", -Math.Round(2 + guilt / 9), "sad", 1500);
+        Traces.Manner(world, item, who, guilt, now);
+        if (who.Role != "player") Traces.Slip(world, item, who, guilt, now);
         if (who.Role == "player" || !Autonomy.Full(who) || now - item.At < 3 * 1440 || guilt < 62) return;
-        if (Life.Hash(world, item.Id, "confess", Math.Floor(now / 1440)) < 0.04 + (guilt - 62) / 500) Confess(world, item.Id, who);
+        if (Life.Hash(world, item.Id, "confess", Math.Floor(now / 1440)) < (other ? 0.1 : 0.05) + (guilt - 62) / 400) Confess(world, item.Id, who);
     }
 
     /// <summary>"It was me." The police write it down; the rest is the law's.</summary>
     public static bool Confess(World world, string caseId, Agent who)
     {
-        if (Crime.CaseOf(world, caseId) is not { State: "open" or "cold" or "charged" } item || item.Doer != who.Id || item.Statements.Exists((row) => row.Who == who.Id && row.Topic == "confess")) return false;
-        if (item.State == "cold") Crime.Reopen(world, item.Id, Crime.TOWN);
+        if (Crime.CaseOf(world, caseId) is not { State: "open" or "cold" or "charged" or "solved" } item || item.Doer != who.Id || item.Statements.Exists((row) => row.Who == who.Id && row.Topic == "confess")) return false;
+        if (item.State == "solved" && item.Hearing?.Who == who.Id) return false;
+        // Somebody else has been made to answer for it: they go free, and it begins again.
+        if (item.State == "solved" && Crime.StateOf(world).Custody.Find((row) => row.CaseId == item.Id && row.Who == item.Hearing!.Who) is { } sits)
+        {
+            if (sits.State != "over") Law.Release(world, sits.Id, Crime.TOWN, true);
+            else Law.PutRight(world, item, sits);
+        }
+        if (item.State is "cold" or "solved") Crime.Reopen(world, item.Id, Crime.TOWN);
         var said = new Statement { Id = Crime.StatementId(world), Who = who.Id, TakenBy = item.Lead ?? Crime.TOWN, At = Life.Now(world), Topic = "confess", Way = "calm", Text = "It was me", Claims = item.Place };
         item.Statements.Add(said);
         item.Stirred = said.At;

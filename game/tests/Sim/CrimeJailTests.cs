@@ -175,22 +175,12 @@ public class CrimeJailTests
     [Fact]
     public void WhoStillCaresComesToSeeThemAndLettersGoOut()
     {
-        var (world, _, custody) = Arrested(first: (w) =>
-        {
-            var row = SocialModel.Feelings(w, "nia", DOER);
-            (row.Friendship, row.Closeness, row.Resentment) = (100, 95, 0);
-        });
+        var (world, _, custody) = Arrested();
+        // (Only now: somebody this fond of her would have covered for her.)
+        var row = SocialModel.Feelings(world, "nia", DOER);
+        (row.Friendship, row.Closeness, row.Resentment) = (100, 95, 0);
         foreach (var other in new[] { "nia" }) CrimeMotiveTests.Nature(world, other, "forgiving", "generous");
-        var log = new List<string>();
-        var next = 0.0;
-        Play(world, 6, () => custody.Seen.Count > 0, (w) =>
-        {
-            if (Life.Now(w) < next) return;
-            next = Life.Now(w) + 30;
-            var nia = P(w, "nia");
-            if (w.Clock.Minute > 700 && w.Clock.Minute < 1290) log.Add($"{w.Clock.Day}/{w.Clock.Minute:0} {custody.State} fond {Family.Fondness(w, nia, DOER):0} {custody.Visitor?.Who} sent {custody.Visitor?.Sent > 0} {nia.X:0},{nia.Z:0} {nia.Action?.Type} {nia.Action?.Next?.Label} h{nia.Needs.Hunger:0} e{nia.Needs.Energy:0} free {Plots.Free(w, nia)}");
-        });
-        Assert.True(custody.Seen.Count > 0, string.Join("\n", log.Take(60)));
+        Play(world, 6, () => custody.Seen.Count > 0);
         Assert.Equal(new[] { "nia" }, custody.Seen.Keys);
         Assert.Contains(P(world, DOER).Memory, (memory) => memory.Kind == "dark_visit" && memory.About == "nia");
         CrimePathTests.MakePlayer(world, DOER);
