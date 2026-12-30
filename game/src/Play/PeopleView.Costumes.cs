@@ -22,8 +22,8 @@ public partial class PeopleView
         /// <summary>What is worn now, and the clothed figure while that is a costume.</summary>
         public Costume Wears;
         public Person? Dressed;
-        public readonly Person?[] Costumes = new Person?[4];
-        public readonly bool[] Asked = new bool[4];
+        public readonly Person?[] Costumes = new Person?[5];
+        public readonly bool[] Asked = new bool[5];
         /// <summary>The look the costumes were cut for, and how long none has been wanted.</summary>
         public string CostumesOf = "";
         public float Unworn;
@@ -94,6 +94,12 @@ public partial class PeopleView
             var (top, bottom) = SPORT[seed % SPORT.Length];
             (l.TopStyle, l.Top, l.TopAccent, l.BottomStyle, l.Bottom, l.ShoeStyle) = (seed / 7 % 2 == 0 ? "tank" : "tee", top, bottom, seed / 3 % 2 == 0 ? "leggings" : "shorts", bottom, "sneakers");
         }
+        else if (costume == Costume.Lowered)
+        {
+            // (Their own from the waist up: only what is on the legs is down, and that is drawn round the ankles.)
+            l = look.Clone();
+            (l.BottomStyle, l.Bottom, l.Belt) = ("shorts", "#e9e6df", "none");
+        }
         else if (costume == Costume.Towel) (l.TopStyle, l.Top, l.TopAccent, l.BottomStyle, l.Bottom) = (Outfit.TOWEL, cloth, border, "shorts", border);
         else (l.TopStyle, l.Top, l.TopAccent, l.BottomStyle, l.Bottom) = ("tank", "#28566b", "#28566b", "shorts", "#1f4455");
         return l;
@@ -103,6 +109,8 @@ public partial class PeopleView
     void Ready(Rig rig, CoreLook look, params Costume[] costumes)
     {
         rig.Unworn = 0;
+        // (Nobody sees from across the street what they have on: only cut for who is near.)
+        if (_camera != null && rig.Person is { } person && person.Position.DistanceTo(_eye) > 26) return;
         if (rig.CostumesOf != rig.WantKey && rig.Wears == Costume.Own) { DropCostumes(rig); rig.CostumesOf = rig.WantKey; }
         foreach (var costume in costumes)
         {
@@ -166,9 +174,10 @@ public partial class PeopleView
         if (near && agent.Action is "go" or "use" && (at || agent.Action == "go")) Ready(rig, agent.Appearance, Bathing);
         if (!at)
         {
-            rig.TrayFloor = null;
+            if (rig.Bath == null) rig.TrayFloor = null;
             rig.Stage0 = rig.Gestured = "";
-            if (rig.Training != null) { }
+            if (rig.Training != null || rig.Bath != null) { }
+            else if (rig.Wears == Costume.Lowered) Change(rig, Costume.Own);
             else if (rig.Wears != Costume.Own) Redress(rig, agent);
             else if ((rig.Unworn += (float)_dt) > 25 && rig.CostumesOf != "") { DropCostumes(rig); rig.CostumesOf = ""; }
             return;

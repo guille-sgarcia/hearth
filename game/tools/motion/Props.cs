@@ -50,6 +50,23 @@ public static class Props
         }
     }
 
+    /// <summary>The bath and the toilet the visits are paid to (<see cref="MotionScript.Washroom"/>): the near rim only, or it would hide what goes on.</summary>
+    public static void Washroom(Raster raster, string script)
+    {
+        var enamel = new Rgb(0.62f, 0.68f, 0.72f); var foam = new Rgb(0.85f, 0.9f, 0.95f);
+        if (script.StartsWith("bathing"))
+        {
+            bool end = script.Contains("end");
+            void Box(float x0, float x1, float y0, float y1, float z0, float z1, Rgb c) => raster.Box(end ? new(z0, y0, -x1) : new(x0, y0, z0), end ? new(z1, y1, -x0) : new(x1, y1, z1), c);
+            Box(-0.85f, 0.85f, 0, 0.56f, -0.41f, -0.29f, enamel); Box(-0.85f, 0.85f, 0.50f, 0.56f, 0.29f, 0.41f, enamel);
+            Box(-0.85f, -0.73f, 0, 0.56f, -0.29f, 0.29f, enamel); Box(0.73f, 0.85f, 0, 0.56f, -0.29f, 0.29f, enamel); Box(-0.73f, 0.73f, 0, 0.14f, -0.29f, 0.29f, foam);
+        }
+        if (script.StartsWith("toilet visit"))
+        {
+            raster.Box(new(-0.18f, 0, -0.16f), new(0.18f, 0.46f, 0.29f), enamel); raster.Box(new(-0.17f, 0.30f, -0.30f), new(0.17f, 0.805f, -0.13f), enamel);
+        }
+    }
+
     public static void Draw(Raster raster, Transform3D at, Tool tool)
     {
         foreach (var (_, colour, faces) in Of(tool))

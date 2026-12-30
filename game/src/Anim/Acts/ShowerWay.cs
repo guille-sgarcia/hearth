@@ -4,7 +4,7 @@ using Hearth.Core.Sim;
 namespace Hearth.Anim;
 
 /// <summary>What someone has on for the moment, whatever the sim has them dressed in.</summary>
-public enum Costume { Own, Towel, Swim, Sport }
+public enum Costume { Own, Towel, Swim, Sport, Lowered }
 
 /// <summary>
 /// The way through a shower, from the clothes to the towel: where they stand, which way they face, the door, the water and

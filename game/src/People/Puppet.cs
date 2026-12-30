@@ -85,6 +85,8 @@ public sealed class Puppet
     /// <summary>A small child's own way of getting about and carrying on (null: anyone else).</summary>
     public Little? Little;
     public bool PlantFeet = true;
+    /// <summary>What they do moves them about (over the rim of a bath): they do not walk for it.</summary>
+    public bool Carried;
     public PoseKind Kind = PoseKind.Idle;
     public Vector3? LookTarget;
 
@@ -159,7 +161,7 @@ public sealed class Puppet
         else if (Kind is PoseKind.Idle or PoseKind.Walk && Touch is null or { Act.Lifts: true })
         {
             // (Not while getting up: they are carried forward onto their feet, and walk from there.)
-            var walkOrStand = Kind == PoseKind.Idle && Anim.Seated > 0.03f ? PoseKind.Idle : speed < Clips.WalkFrom + (Kind == PoseKind.Walk ? 0 : 0.08f) ? PoseKind.Idle : PoseKind.Walk;
+            var walkOrStand = Carried || Kind == PoseKind.Idle && Anim.Seated > 0.03f ? PoseKind.Idle : speed < Clips.WalkFrom + (Kind == PoseKind.Walk ? 0 : 0.08f) ? PoseKind.Idle : PoseKind.Walk;
             if (walkOrStand != Kind) SetPose(walkOrStand, walkOrStand == PoseKind.Walk ? 0.22f : 0.35f);
         }
         if (dt > 0)

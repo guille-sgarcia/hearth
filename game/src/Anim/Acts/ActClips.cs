@@ -174,11 +174,6 @@ public static partial class ActClips
         .Hand(L, Space.Chest, S(0, 0.17f, -0.32f, 0.12f, Hold.Flat), S(0.5f, 0.17f, -0.315f, 0.13f, Hold.Flat))
         .Hand(R, Space.Chest, S(0, -0.1f, -0.33f, 0.17f, Hold.Across), S(0.5f, -0.1f, -0.325f, 0.17f, Hold.Across));
 
-    static Clip Soak() => Loop("soak", 9)
-        .Keys(Rig.Spine, Ch.RX, (0, -0.24f), (0.5f, -0.21f)).Set(Rig.Neck, Ch.RX, -0.05f).Keys(Rig.Head, Ch.RX, (0, -0.1f), (0.5f, -0.05f))
-        .Hand(L, Space.Chest, S(0, 0.2f, -0.24f, 0.17f, Hold.Flat), S(0.5f, 0.2f, -0.235f, 0.175f, Hold.Flat))
-        .Hand(R, Space.Chest, S(0, 0.2f, -0.24f, 0.17f, Hold.Flat), S(0.5f, 0.2f, -0.235f, 0.175f, Hold.Flat));
-
     static Clip LeanClose() => Loop("lean close", 7)
         .Keys(Rig.Spine, Ch.RZ, (0, -0.1f), (0.5f, -0.08f)).Set(Rig.Head, Ch.RZ, -0.16f).Set(Rig.Spine, Ch.RX, -0.08f)
         .Hand(L, Space.Chest, S(0, -0.1f, -0.29f, 0.19f, Hold.Across), S(0.5f, -0.1f, -0.285f, 0.195f, Hold.Across));

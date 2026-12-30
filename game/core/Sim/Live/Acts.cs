@@ -69,8 +69,9 @@ public static class Acts
         new("brush teeth", "scrub", new[] { M("brush teeth", 1, "toothbrush") }) { Opening = "reach out", Asides = new[] { A("lean and spit", "scrunch") }, Every = 8 },
         new("shower", "bliss", new[] { M("wash hair", 3), M("scrub arms", 1.6), M("wash front", 2), M("wash back", 1.4), M("rinse", 2.2) }) { InOrder = true },
         new("shower, singing", "delight", new[] { M("rinse", 1.6), M("sing to the bottle", 2.4), M("wash hair", 2.6), M("wash back", 1.2), M("rinse", 1.5) }) { InOrder = true },
-        new("bath", "bliss", new[] { M("soak", 2), M("scrub arms seated") }) { Asides = new[] { A("sigh", "bliss") }, Every = 11 },
+        new("bath", "bliss", new[] { M("bath in"), M("bath down"), M("soak", 2), M("wash leg seated"), M("scrub arms seated"), M("bath rise"), M("bath out") }) { Asides = new[] { A("sigh", "bliss") }, Every = 11 },
         new("toilet", "", new[] { M("wait seated") }) { Asides = new[] { A("look up", "") }, Every = 12 },
+        new("toilet, undone", "", new[] { M("wait seated", 1, "lap towel", "lowered trousers") }) { Asides = new[] { A("look up", "") }, Every = 12 },
         new("load clothes", "focus", new[] { M("open drum", 1, "washing on arm"), M("fill drum", 1.9, "washing"), M("shut drum", 1), M("set dial", 1) }) { InOrder = true },
         new("fold clothes", "focus", new[] { M("open drum", 1), M("empty drum", 1.5, "washing"), M("shut drum", 1, "washing on other arm"), M("fold in hands", 1.5, "towel in hand") }) { InOrder = true },
 

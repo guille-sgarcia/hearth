@@ -9,7 +9,7 @@ namespace Hearth.People;
 /// A short scripted motion for looking at bodies and clothes: the studio films it (<c>--motion=NAME</c>)
 /// and the motion meter measures it. The script tells a <see cref="Puppet"/> what the game would tell it.
 /// </summary>
-public sealed class MotionScript
+public sealed partial class MotionScript
 {
     public required string Name;
     public required float Seconds;
@@ -113,7 +113,7 @@ public sealed class MotionScript
         "make bed" => (PoseKind.Work, null, 0.53f),
         "planting" => (PoseKind.Idle, null, 0),
         "eat" or "type" or "computer" or "write" or "study" => (PoseKind.Sit, 0.46f, 0.75f),
-        "bath" or "toilet" or "sit" or "lounge" or "cuddle" or "brood" or "cry" or "watch television" => (PoseKind.Sit, 0.46f, null),
+        "toilet" or "toilet, undone" or "sit" or "lounge" or "cuddle" or "brood" or "cry" or "watch television" => (PoseKind.Sit, 0.46f, null),
         "row" or "arms folded" or "sorry" or "close" or "quiet word" => (PoseKind.Talk, null, null),
         _ => (act.EndsWith(", seated") ? PoseKind.Sit : PoseKind.Idle, act.EndsWith(", seated") ? 0.46f : null, null),
     };
@@ -124,7 +124,7 @@ public sealed class MotionScript
     /// </summary>
     public static MotionScript Find(string name)
     {
-        if (All().Find(s => s.Name == name) is { } script) return script;
+        if (All().Find(s => s.Name == name) is { } script || (script = Washroom(name)) is not null) return script;
         if (name.StartsWith("act ")) return At(Everyone().Find(a => a.Id == name[4..]) ?? throw new ArgumentException($"no act {name[4..]}"), seconds: 14);
         // ("do fork and plate+fork bite": a gesture over one.)
         if (name.StartsWith("do ") && name.IndexOf('+') is > 0 and var plus)

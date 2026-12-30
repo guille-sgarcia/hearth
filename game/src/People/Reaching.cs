@@ -171,6 +171,22 @@ public sealed partial class Posing
             Vector3 l = Palm(1), r = Palm(-1), along = (l - r).Normalized(), ahead = along.Cross(Vector3.Up).Normalized();
             return new Transform3D((new Basis(along, ahead.Cross(along), ahead) * turn).Scaled(Vector3.One * size), (l + r) / 2);
         }
+        if (tool.Kept == Kept.Lap)
+        {
+            var g = Frames();
+            Vector3 hips = (g[Bone.LegL].Origin + g[Bone.LegR].Origin) / 2, knees = (g[Bone.ShinL].Origin + g[Bone.ShinR].Origin) / 2, out_ = (g[Bone.ShinL].Origin - g[Bone.ShinR].Origin) with { Y = 0 };
+            Vector3 along = (knees - hips).Normalized(), side = out_.Normalized(), up = along.Cross(side).Normalized();
+            float wide = Math.Clamp((out_.Length() / 2 + _m.ThighRadius) * _m.Scale / 0.165f, 0.7f, 1.5f), deep = Math.Clamp((knees - hips).Length() * _m.Scale / 0.42f, 0.7f, 1.2f);
+            return new Transform3D(new Basis(side * wide, up, along * deep).Scaled(Vector3.One / _m.Scale), hips.Lerp(knees, 0.62f) + up * (_m.ThighRadius * 1.06f));
+        }
+        if (tool.Kept == Kept.Feet)
+        {
+            var g = Frames();
+            Vector3 l = g[Bone.FootL].Origin, r = g[Bone.FootR].Origin, side = (l - r) with { Y = 0 };
+            float wide = Math.Clamp(side.Length() * _m.Scale / 0.21f, 0.7f, 1.7f);
+            side = side.Normalized();
+            return new Transform3D(new Basis(side * wide, Vector3.Up, side.Cross(Vector3.Up)).Scaled(Vector3.One / _m.Scale), ((l + r) / 2) with { Y = FloorY });
+        }
         bool left = tool.Kept != Kept.Right;
         var hand = Frames()[left ? Bone.HandL : Bone.HandR];
         // (The hand at rest follows its forearm, which is out from the side: fingers, palm and thumb from there, as PlaceArm has them.)

@@ -13,6 +13,10 @@ public enum Kept
     Between,
     /// <summary>Set down on the top in front (x to the left, z ahead, from the middle of the body).</summary>
     Down,
+    /// <summary>Laid over the thighs, sat down: its underside on them, its front to the knees.</summary>
+    Lap,
+    /// <summary>On the floor round the two ankles.</summary>
+    Feet,
 }
 
 /// <summary>
@@ -27,6 +31,8 @@ public sealed record Tool(string Name, string Model, Kept Kept, float X = 0, flo
     public float Tip { get; init; }
     /// <summary>The held item (<see cref="HeldProps"/>) this shows in another place, so that one is not drawn too.</summary>
     public string? Instead { get; init; }
+    /// <summary>White, to be dyed the colour of what they have on their legs.</summary>
+    public bool Dyed { get; init; }
 }
 
 /// <summary>The things acts are done with, by the names the table in the core gives them.</summary>
@@ -56,6 +62,9 @@ public static class Tools
         Add(new("washing on arm", acts + "laundry.glb", Kept.Left, X: 0.06f, Y: -0.02f));
         Add(new("washing on other arm", acts + "laundry.glb", Kept.Right, X: 0.06f, Y: -0.02f));
         Add(new("towel in hand", acts + "cloth.glb", Kept.Palm));
+
+        Add(new("lap towel", acts + "lap-towel.glb", Kept.Lap));
+        Add(new("lowered trousers", acts + "lowered-trousers.glb", Kept.Feet) { Dyed = true });
 
         Add(new("dumbbell", acts + "dumbbell.glb", Kept.Right));
         Add(new("other dumbbell", acts + "dumbbell.glb", Kept.Left));

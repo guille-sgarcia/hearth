@@ -55,6 +55,17 @@ public partial class Person
         foreach (var child in node.GetChildren()) OnlyNear(child);
     }
 
+    /// <summary>The colour of what they have on their legs in their own clothes, for a thing that stands for those.</summary>
+    public Color Trousers = new("#4a5a7a");
+
+    void Dyed(Node node)
+    {
+        if (node is MeshInstance3D { Mesh: { } mesh } shown)
+            for (int i = 0; i < mesh.GetSurfaceCount(); i++)
+                if (mesh.SurfaceGetMaterial(i)?.Duplicate() is BaseMaterial3D own) { own.AlbedoColor = Trousers; shown.SetSurfaceOverrideMaterial(i, own); }
+        foreach (var child in node.GetChildren()) Dyed(child);
+    }
+
     /// <summary>Put what the act is done with where the hands and the top have it, after each pose.</summary>
     void ShowTools(float dt)
     {
@@ -70,7 +81,7 @@ public partial class Person
             {
                 if (!_tools.TryGetValue(name, out var node))
                 {
-                    if (HeldScene(Tools.For(name).Model) is { } scene) { node = scene.Instantiate<Node3D>(); node.Transform = Transform3D.Identity; var holder = new Node3D { Name = "Tool " + name }; holder.AddChild(node); OnlyNear(node); Figure.Skeleton.AddChild(holder); node = holder; }
+                    if (HeldScene(Tools.For(name).Model) is { } scene) { node = scene.Instantiate<Node3D>(); node.Transform = Transform3D.Identity; var holder = new Node3D { Name = "Tool " + name }; holder.AddChild(node); OnlyNear(node); if (Tools.For(name).Dyed) Dyed(node); Figure.Skeleton.AddChild(holder); node = holder; }
                     _tools[name] = node;
                 }
                 if (node is not null) node.Visible = true;

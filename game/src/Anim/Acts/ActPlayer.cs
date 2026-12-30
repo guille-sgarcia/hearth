@@ -31,6 +31,13 @@ public sealed class ActPlayer
     public float Fit = 0.5f;
     /// <summary>How worn out by it they are, 0..1: it goes slower toward the end.</summary>
     public float Worn;
+    /// <summary>The body is a child's: a step over something is climbed (a clip's ", small", where it has one).</summary>
+    public bool Small;
+    /// <summary>
+    /// The move there is to be at and how far on that is (0..1; less than nothing: it goes round by itself), where whoever
+    /// moves the body about has both on one clock (null: the act takes its own time).
+    /// </summary>
+    public (string Move, float Round)? Led;
     /// <summary>On a belt, and how fast that goes under the feet now (m/s).</summary>
     public bool OnBelt => _begun && _hold is { Leaving: 0, Clip.Belt: > 0 };
     public float Belt { get; private set; }
@@ -74,15 +81,26 @@ public sealed class ActPlayer
         float quick = (0.8f + 0.4f * Fit) * (1 - 0.22f * Worn);
         float want = OnBelt && ready ? _hold!.Clip.Belt * quick : 0;
         Belt += Math.Clamp(want - Belt, -2.4f * dt, 1.4f * dt);
-        if (_hold is { } going && going.Clip.Body is not null) going.Rate = quick;
+        if (Led is null && _hold is { } going && going.Clip.Body is not null) going.Rate = quick;
         if (Act is not { Still: false } act || !ready) { if (_begun) Stop(0.3f); return; }
         if (!_begun)
         {
             _begun = true;
             _aside = Wait(act) * 0.6f;
             if (act.InOrder) Plan(act);
-            Next(act, shots, 0.4f);
+            if (Led is null) Next(act, shots, 0.4f);
             if (act.Opening is { } opening) { var clip = ActClips.For(opening); shots.Play(clip); _aside += clip.Seconds; }
+        }
+        if (Led is { } led)
+        {
+            if (_hold is { Leaving: > 0 }) _move = -1;
+            int at = Array.FindIndex(act.Moves, m => m.Clip == led.Move);
+            if (at < 0) { if (_begun) Stop(0.3f); return; }
+            if (at != _move) Next(act, shots, _move < 0 ? 0.25f : 0.3f, at);
+            if (led.Round >= 0) (_hold!.Time, _hold.Rate) = (Math.Clamp(led.Round, 0, 1) * _hold.Clip.Seconds, 0);
+            else _hold!.Rate = 1;
+            if (led.Round >= 0) return;
+            _left = 1;
         }
         // (Cancelled from under it: begin the loop again.)
         if (_hold is { Leaving: > 0 }) { _move = -1; Next(act, shots, 0.4f); }
@@ -151,13 +169,13 @@ public sealed class ActPlayer
         }
     }
 
-    void Next(Act act, OneShots shots, float fade)
+    void Next(Act act, OneShots shots, float fade, int to = -1)
     {
         _left = 6 + 4 * (float)_rng.NextDouble();
-        int next = act.InOrder ? Step(act) : _move < 0 || act.Moves.Length == 1 ? Pick(act.Moves.Length, i => act.Moves[i].Weight) : (_move + 1) % act.Moves.Length;
+        int next = to >= 0 ? to : act.InOrder ? Step(act) : _move < 0 || act.Moves.Length == 1 ? Pick(act.Moves.Length, i => act.Moves[i].Weight) : (_move + 1) % act.Moves.Length;
         if (next == _move) return;
         _move = next;
-        var clip = ActClips.For(act.Moves[next].Clip, Fit);
+        var clip = Small && ActClips.All.TryGetValue(act.Moves[next].Clip + ", small", out var small) ? small : ActClips.For(act.Moves[next].Clip, Fit);
         // (The old one stays under the new until that is wholly in, or the arms would drop between the two.)
         var old = _hold;
         _hold = shots.Hold(clip, 1, fade, act.Loose, (float)_rng.NextDouble() * (act.Loose ? 1 : 0));

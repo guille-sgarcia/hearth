@@ -303,6 +303,7 @@ public partial class PeopleView : Node3D
         {
             var rig = _rigs[agent.Id];
             Train(rig, agent);
+            Washroom(rig, agent);
             Bathe(rig, agent);
             if (rig.Person is not { } person)
             {
@@ -491,6 +492,7 @@ public partial class PeopleView : Node3D
         var place = Placing.Of(agent, snap, _objects);
         InShower(rig, ref place);
         AtStation(rig, agent, ref place);
+        InWashroom(rig, ref place);
         person.Visible = !place.Hidden;
         KeepNear(rig, person);
         if (place.Hidden) { rig.Duvet?.Release(); rig.Duvet = null; return; }
@@ -510,7 +512,7 @@ public partial class PeopleView : Node3D
         {
             var at = rig.FloorAt;
             // (In the shower, the room's floor: the tray is laid over it.)
-            if (rig.Tray != null && agent.ObjectId is { } tray && _objects.TryGetValue(tray, out var bath)) floor = rig.TrayFloor ??= FloorUnder((float)bath.UseX, (float)bath.UseZ, story, rig.Floor, true);
+            if ((rig.Tray != null || rig.Bath != null) && agent.ObjectId is { } tray && _objects.TryGetValue(tray, out var bath)) floor = rig.TrayFloor ??= FloorUnder((float)bath.UseX, (float)bath.UseZ, story, rig.Floor, true);
             else if (at.Story == story && at.Standing == standing && MathF.Abs(at.X - place.X) + MathF.Abs(at.Z - place.Z) < 0.01f && _clock - rig.FloorTime < 0.5) floor = rig.Floor;
             else
             {
@@ -721,9 +723,11 @@ public partial class PeopleView : Node3D
             if (use != rig.Using) { rig.Using = use; rig.Roll = FilmRoll ?? _random.NextDouble(); rig.Top = null; }
             // (A chore is begun as soon as they stand there.)
             bool early = agent.Stage == "enter" && rig.Training != null && (clip is "snack" or "wash" or "dry") && agent.StageTime > Begun * ObjectActions.ENTER_SECONDS[clip];
-            if (agent.Stage is not (null or "hold") && !early || rig.Shower is { Washing: false }) return null;
+            if (rig.Bath is { } bath) { if (bath.Move == "") return null; }
+            else if (agent.Stage is not (null or "hold") && !early || rig.Shower is { Washing: false } || rig.Toilet is { Stands: true }) return null;
             rig.Top ??= TopAhead(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
             var act = FilmAct != null && rig.Training != null ? Acts.ById(FilmAct) : Acts.ForUse(clip, obj.Fixture, agent.UseLabel, rig.Roll);
+            if (act.Id == "toilet" && rig.Wears == Costume.Lowered) return Acts.ById("toilet, undone");
             // (Free hands on a seat go by the mood.)
             if (act.Id == "sit") return IdleOf(person, agent, snap);
             return act;
@@ -790,7 +794,7 @@ public partial class PeopleView : Node3D
     /// </summary>
     Vector3? LookFor(Rig rig, Person person, in AgentSnapshot agent, Placement place, SimSnapshot snap)
     {
-        if (place.Sleeping || rig.Shower != null || rig.Whirl < 1) return null;
+        if (place.Sleeping || rig.Shower != null || rig.Bath != null || rig.Whirl < 1) return null;
         if (rig.ReactLeft > 0)
         {
             rig.ReactLeft -= (float)_dt;
