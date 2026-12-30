@@ -84,44 +84,79 @@ internal static class Groom
         strand.Blunt = 0.15f;
     }
 
-    // Each section has a continuous core and two close wraps with opposite
-    // phases. The core survives alone in the broad ribbon LOD.
-    public static List<HairLocks.Lock> Locs(List<HairLocks.Lock> paths)
+    /// <summary>
+    /// The paths of a head of locs. They grow in two rows down either side of a clear parting and one fan over the back of the crown; each lies
+    /// on the head down to behind the ear, and from there hangs as a string does over the back of the shoulder.
+    /// </summary>
+    public static List<HairLocks.Lock> LocPaths(HairLocks.Head h, Func<Vector3, Vector3> onto, Random random)
     {
-        var sections = new List<HairLocks.Lock>();
-        for (int i = 0; i < paths.Count; i += 5)
+        var paths = new List<HairLocks.Lock>();
+        float R() => (float)random.NextDouble();
+        void Path(Vector3 from, Vector3 by, Vector3 to, float layer)
         {
-            var path = paths[i];
-            var pts = path.Points;
-            if (pts.Count < 9) continue;
-            float radius = 0.005f + 0.003f * path.Seed;
-            int count = Math.Max(8, pts.Count - (int)(path.Seed * 7));
-            for (int wrap = 0; wrap < 3; wrap++)
+            var path = new HairLocks.Lock { Points = [], Normals = [], Seed = R(), Layer = layer };
+            float thick = Radius(path.Seed);
+            var centre = new Vector3(0, 0.125f, h.Cz);
+            const int Over = 22;
+            for (int i = 0; i <= Over; i++)
             {
-                var loc = new HairLocks.Lock
-                {
-                    Points = [], Normals = [], Layer = path.Layer, Seed = (path.Seed + wrap * 0.27f) % 1,
-                    Width = wrap == 0 ? radius : radius * 0.65f, Flat = 0.76f, Taper = 0.94f,
-                    Point = 0.28f, Root = 0.8f, Blunt = 0.94f, Mass = 0.23f, Relief = 0.88f
-                };
-                for (int j = 0; j < count; j++)
-                {
-                    var along = (pts[Math.Min(j + 1, count - 1)] - pts[Math.Max(0, j - 1)]).Normalized();
-                    var n = path.Normals[j];
-                    float angle = path.Seed * 6 + j * 0.58f + wrap * MathF.PI;
-                    var outwards = n * MathF.Cos(angle) + along.Cross(n) * MathF.Sin(angle);
-                    // Separate the hanging lengths instead of letting them fall
-                    // back onto the same smooth curtain as straight hair.
-                    float loose = Ramp(0.15f, 0.85f, j / (count - 1f));
-                    var drift = n * (0.003f + 0.024f * path.Seed * loose)
-                        + along.Cross(n) * (0.012f * loose * MathF.Sin(path.Seed * 31 + j * 0.11f));
-                    loc.Points.Add(pts[j] + drift + (wrap == 0 ? Vector3.Zero : outwards * (0.64f * radius)));
-                    loc.Normals.Add(wrap == 0 ? n : (n + outwards * 0.58f).Normalized());
-                }
-                sections.Add(loc);
+                float t = i / (float)Over;
+                var way = (from.Normalized() * ((1 - t) * (1 - t)) + by.Normalized() * (2 * t * (1 - t)) + to.Normalized() * (t * t)).Normalized();
+                var p = onto(way); var n = (p - centre).Normalized();
+                // (Out of the scalp over its first centimetre; the upper row over the lower.)
+                path.Points.Add(p + n * (thick * (-1.2f + 1.7f * Ramp(0, 0.16f, t)) + layer * thick * 1.3f * Ramp(0.35f, 0.9f, t))); path.Normals.Add(n);
+            }
+            // The fall: straight down, clear of the neck and the back of the shoulder, settled as one string.
+            var top = path.Points[^1]; float end = h.Bottom - 0.03f + 0.045f * R() - 0.012f * layer; int count = Math.Max(6, (int)((top.Y - end) / 0.008f));
+            var z = new float[count + 1]; var need = new float[count + 1]; var x = new float[count + 1];
+            float side = MathF.Sign(top.X), wide = MathF.Abs(top.X);
+            for (int i = 0; i <= count; i++)
+            {
+                float y = top.Y + (end - top.Y) * i / count; x[i] = side * (wide - 0.10f * wide * Ramp(0, 1, i / (float)count)); z[i] = -top.Z; need[i] = float.NegativeInfinity;
+                if (i == 0) continue;
+                for (float w = z[0] + 0.14f; w > z[0] - 0.02f; w -= 0.002f) if (h.Body(x[i], y, -w) < thick + 0.003f + layer * thick * 1.2f) { need[i] = w; break; }
+            }
+            for (int i = 1; i <= count; i++) z[i] = MathF.Max(z[i - 1], need[i]);
+            for (int pass = 0; pass < 80; pass++) { for (int i = 1; i < count; i++) z[i] = MathF.Max(need[i], (z[i - 1] + z[i + 1]) * 0.5f); z[count] = MathF.Max(need[count], z[count - 1] - 0.0008f); }
+            float stray = (R() - 0.5f) * 0.012f;
+            for (int i = 1; i <= count; i++)
+            {
+                float t = i / (float)count;
+                path.Points.Add(new Vector3(x[i] + stray * t * t, top.Y + (end - top.Y) * t, -z[i])); path.Normals.Add(new Vector3(x[i], 0, -z[i] - h.Cz).Normalized());
+            }
+            paths.Add(path);
+        }
+        foreach (int s in new[] { 1, -1 })
+        {
+            const int Along = 13;
+            for (int i = 0; i < Along; i++)
+            {
+                // From the forehead back along the parting: the first go behind the ear, the last down the middle of the back.
+                float f = (i + 0.15f * (R() - 0.5f)) / (Along - 1), a = 0.98f - 1.95f * f;
+                Path(new Vector3(s * 0.085f, MathF.Cos(a), MathF.Sin(a)), new Vector3(s * (0.95f - 0.42f * f), 0.62f, 0.34f - 1.05f * f), Behind(s, f, 0), 1);
+            }
+            const int Below = 9;
+            for (int i = 0; i < Below; i++)
+            {
+                float f = (i + 0.15f * (R() - 0.5f)) / (Below - 1), a = 1.02f - 1.85f * f;
+                Path(new Vector3(s * 0.62f, MathF.Cos(a) * 0.86f, MathF.Sin(a) * 0.80f), new Vector3(s * (0.99f - 0.45f * f), 0.34f, 0.10f - 0.85f * f), Behind(s, f * 0.96f + 0.02f, -0.02f), 0);
             }
         }
-        return sections;
+        return paths;
+
+        // (An angle round the head from straight ahead: the ear is at a right angle.)
+        static Vector3 Behind(int s, float f, float low) { float a = 1.98f + 1.08f * f; return new Vector3(s * MathF.Sin(a), -0.10f + low, MathF.Cos(a)); }
+    }
+
+    static float Radius(float seed) => 0.0072f + 0.0020f * seed;
+
+    /// <summary>A rope of matted hair along each path: round, a little uneven, its surface wound.</summary>
+    public static List<HairLocks.Lock> Locs(List<HairLocks.Lock> paths)
+    {
+        var ropes = new List<HairLocks.Lock>();
+        foreach (var path in paths)
+            ropes.Add(new HairLocks.Lock { Points = path.Points, Normals = path.Normals, Seed = path.Seed, Layer = 0.35f + 0.45f * path.Layer, Width = Radius(path.Seed), Rope = true, Mass = 0 });
+        return ropes;
     }
 
     // A coil pinned to the crown. Overlapping wraps run from the tie to

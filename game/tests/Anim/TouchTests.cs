@@ -133,7 +133,7 @@ public class TouchTests
         foreach (var (p, q) in new[] { (a, b), (b, a) })
         {
             var way = (q.Root.Origin - p.Root.Origin).Normalized();
-            foreach (int hand in new[] { Bone.HandL, Bone.HandR }) { float past = (p.Skeleton * (p.Posing.Frames()[hand] * ((p.Plan.Joints[hand] - p.Plan.Joints[hand - 1]).Normalized() * 0.15f)) - q.Skeleton * q.Posing.Frames()[Bone.Chest].Origin).Dot(way); Assert.True(past > -0.04f, $"a hand did not get round: {past * 1000:0} mm past the middle"); }
+            foreach (int hand in new[] { Bone.HandL, Bone.HandR }) { float past = (p.Skeleton * (p.Posing.Frames()[hand] * ((p.Plan.Joints[hand] - p.Plan.Joints[hand - 1]).Normalized() * 0.15f)) - q.Skeleton * q.Posing.Frames()[Bone.Chest].Origin).Dot(way); Assert.True(past > -0.04f, $"a hand did not get round: {past * 1000:0} mm past the middle ({(p == a ? "first" : "second")}, {hand}; sizes {p.Plan.Marks.Crown * p.Plan.Marks.Scale:0.00} with {q.Plan.Marks.Crown * q.Plan.Marks.Scale:0.00})"); }
         }
     }
 
@@ -208,7 +208,7 @@ public class TouchTests
             float hh = Both(head, head), hb2 = Both(head, trunk), hand = MathF.Max(Both(hands, trunk), Both(hands, head)), chest = Both([Bone.Chest, Bone.Spine, Bone.Hips], [Bone.Chest, Bone.Spine, Bone.Hips]);
             float gap = kind == "kiss" ? (Lips(a) - Lips(b)).Length() * 1000 : MathF.Min(b.Plan.Contact.Before(Points(a), b.Posing.Frames(), b.Skeleton), a.Plan.Contact.Before(Points(b), a.Posing.Frames(), a.Skeleton)) * 1000;
             var line = $"{kind} {name}: {Size(a):0.00} with {Size(b):0.00} m; head in head {hh:0} mm, head in body {hb2:0}, hand in body {hand:0}, trunk in trunk {chest:0}; {(kind == "kiss" ? "lips" : "fronts")} {gap:0} apart; on the way, trunk {way:0} and head {wayHead:0}";
-            report.AppendLine(line); if (way > 6 || wayHead > (kind == "kiss" ? 28 : 8) || hh > 10 || hb2 > 6 || hand > 12 || chest > 6 || gap > (kind == "kiss" ? 28 : 55)) bad.Add(line);
+            report.AppendLine(line); if (way > 6 || wayHead > (kind == "kiss" ? 10 : 8) || hh > 10 || hb2 > 6 || hand > 12 || chest > 6 || gap > (kind == "kiss" ? 28 : 55)) bad.Add(line);
         }
         if (System.Environment.GetEnvironmentVariable("HEARTH_REPORT") is { Length: > 0 } to) System.IO.File.AppendAllText(to, report.ToString());
         Assert.True(bad.Count == 0, string.Join("\n", bad));

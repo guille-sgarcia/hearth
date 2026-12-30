@@ -35,7 +35,7 @@ public sealed class Touch
     float _near, _drop, _slide;
     // (They step in to a hand's breadth short of it, and what is measured brings them the rest of the way; and back out by the same: stepped
     // straight in, two heads were eight centimetres in each other on the way.)
-    float Off => Act.Cheeks ? -0.26f : Act.Lips ? -0.36f : 0;
+    float Off => Act.Cheeks ? -0.26f : Act.Lips ? -0.40f : 0;
 
     public Touch(PairAct act, Puppet lead, Puppet other)
     {
@@ -47,7 +47,7 @@ public sealed class Touch
     public Touch(PairAct act, Puppet lead, Puppet other, Touch from) : this(act, lead, other)
     {
         for (int i = 0; i < 2; i++) _from[i] = from._drawn[from.RoleOf(_who[i])];
-        from._was = null; _was = from; _near = MathF.Max(Off, -0.24f); // (they stand near already)
+        from._was = null; _was = from; _near = MathF.Max(Off, -0.22f); // (they stand near already)
     }
 
     public int RoleOf(Puppet p) => p == _who[0] ? 0 : 1;
@@ -150,8 +150,10 @@ public sealed class Touch
         Vector3 a = Lips(_who[0]), b = Lips(_who[1]), gap = b - a;
         var way = new Vector3(_along.X, 0, _along.Y); var left = new Vector3(_along.Y, 0, -_along.X);
         float share = 1 - MathF.Exp(-dt / 0.14f);
-        float to = gap.Dot(way) - 0.027f - 0.6f * MathF.Max(0, MathF.Abs(gap.Y) - 0.03f); // (level first, then together)
-        _near = Math.Clamp(_near + to * (to < 0 ? 1.0f : 0.5f) * share, -0.45f, 0.26f);
+        // (And no nearer than the two faces are clear of each other, but for lips and noses that press a little.)
+        float clear = MathF.Min(_who[1].Plan.Contact.Ahead(Skin(_who[0], true), _who[1].Posing.Frames(), _who[1].Skeleton), _who[0].Plan.Contact.Ahead(Skin(_who[1], true), _who[0].Posing.Frames(), _who[0].Skeleton));
+        float to = MathF.Min(gap.Dot(way) - 0.027f, clear + 0.001f + 0.0205f * Mixer<int>.Smooth((Here - 0.15f) / 0.5f)) - 0.6f * MathF.Max(0, MathF.Abs(gap.Y) - 0.03f); // (level first, then together)
+        _near = Math.Clamp(_near + to * (to < 0 ? 1.2f : 0.38f) * share, -0.45f, 0.26f);
         _slide = Math.Clamp(_slide + gap.Dot(left) * 0.5f * share, -0.06f, 0.06f);
         _drop = Math.Clamp(_drop + gap.Y * share * 0.8f, -0.45f, 0.45f);
     }
@@ -305,8 +307,10 @@ public sealed class Touch
         into[Rig.Hips, 0] += lean * 0.45f; into[Rig.LegL, 0] -= lean * 0.45f; into[Rig.LegR, 0] -= lean * 0.45f;
         into[Rig.Spine, 0] += lean * 0.35f; into[Rig.Chest, 0] += lean * 0.2f;
         into[Rig.Neck, 0] += bend * 0.4f * c - lean * 0.25f; into[Rig.Head, 0] += bend * 0.6f * c;
-        into[Rig.Neck, 1] += turned * 0.4f * c; into[Rig.Head, 1] += turned * 0.6f * c;
-        into[Rig.Neck, 2] -= tilt * 0.35f * c; into[Rig.Head, 2] -= tilt * 0.65f * c;
+        // (For a kiss the heads are tipped before they are near, so that the noses go by each other from the start.)
+        float early = Act.Lips ? Mixer<int>.Smooth(c * 2.6f) : c;
+        into[Rig.Neck, 1] += turned * 0.4f * early; into[Rig.Head, 1] += turned * 0.6f * early;
+        into[Rig.Neck, 2] -= tilt * 0.35f * early; into[Rig.Head, 2] -= tilt * 0.65f * early;
         into[Rig.Spine, 2] -= part.Side * 0.5f * c; into[Rig.Chest, 2] -= part.Side * 0.5f * c;
         if (Act.Sway > 0)
         {
@@ -370,8 +374,6 @@ public sealed class Touch
     {
         var q = Partner(p); var m = q.Plan.Marks; var j = q.Plan.Joints;
         float s = hand.Side;
-        // (Too short to reach the back of whoever they kiss: their hands are on the other's arms.)
-        if (Act.Lips && hand.Place == On.BackHigh && Shoulders(q) - Shoulders(p) > 0.07f) hand = hand with { Place = On.UpperArm, At = Num.Zero, Fingers = new Num(0.15f, 0.5f, -0.85f), Palm = new Num(1, 0, 0), Elbow = new Num(0.9f, -0.6f, 0.2f), Shape = Fist.Open };
         // The point on the other's skin, which way is up and out there, and which way across goes on past the middle.
         // (Face to face my left hand comes to their right side, and across runs to their left; beside them it is the other way about.)
         float across = (Act.Beside ? -s : s) * hand.Near;
@@ -387,27 +389,27 @@ public sealed class Touch
                 if (Under && Small(role)) y = Math.Clamp((Shoulders(p) + 0.02f) / Size(q) + hand.At.Y, m.HipY - 0.02f, y);
                 // (And down to a child's no lower than the shoulder blades.)
                 if (Under && !Small(role)) { y = m.ShoulderY - (s > 0 ? 0.07f : 0.13f); acrossAt = s > 0 ? 0.01f : -0.03f; }
-                if (Small(role) && (MathF.Abs(Taller) > 0.24f || Arm(p) < 0.89f * Arm(q)))
-                {
-                    // (Arms too short to go round: the hands lie on the other's sides, just back of the middle.)
-                    y = MathF.Min(y, (Shoulders(p) + 0.02f) / Size(q) + hand.At.Y);
-                    rest = new Vector3(-across * q.Plan.Contact.Half(y), y, -0.02f); bone = q.Plan.Contact.BoneAt(rest); outward = Vector3.Right * -across;
-                    var flank = q.Skeleton * q.Posing.Frames()[bone]; var swing = flank.Basis.Orthonormalized();
-                    Put(p, hand, flank * (rest - j[bone]) + swing * outward * 0.034f, swing * new Vector3(across * 0.12f, 0.15f, -1), swing * -outward, w);
-                    return;
-                }
                 // As far round as the arm goes with a bend left in it: short of that the hand lies nearer the side they came by.
-                var c = q.Plan.Contact; var frames = q.Posing.Frames(); var mine = p.Posing.Frames(); int arm = s > 0 ? Bone.ArmL : Bone.ArmR; var pj = p.Plan.Joints;
-                var shoulder = p.Skeleton * mine[arm].Origin; float full = ((pj[arm + 1] - pj[arm]).Length() + (pj[arm + 2] - pj[arm + 1]).Length()) * Size(p) * 0.94f;
+                var c = q.Plan.Contact; var frames = q.Posing.Frames(); var mine = p.Posing.Frames(); int arm = s > 0 ? Bone.ArmL : Bone.ArmR;
+                var shoulder = p.Skeleton * mine[arm].Origin; float full = Arm(p) * 0.94f;
                 float Far(float at) { var (sk, up) = c.OnBack(across * at, y); int bo = c.BoneAt(sk); var fr = q.Skeleton * frames[bo]; var rt = fr.Basis.Orthonormalized(); return (fr * (sk - j[bo]) + rt * (up * 0.035f - new Vector3(across * 0.075f, 0, 0)) - shoulder).Length(); }
-                float round_ = acrossAt, least = -c.Half(y) * 0.72f;
-                if (Far(round_) > full) { float lo = least, hi = round_; for (int i = 0; i < 9; i++) { float mid = (lo + hi) / 2; if (Far(mid) > full) hi = mid; else lo = mid; } round_ = lo; }
+                float round_ = acrossAt, least = -c.Half(y) * 0.72f, side = Small(role) && (MathF.Abs(Taller) > 0.24f || Arm(p) < 0.89f * Arm(q)) ? 1 : 0;
+                if (Far(round_) > full) { float lo = least, hi = round_; for (int i = 0; i < 9; i++) { float mid = (lo + hi) / 2; if (Far(mid) > full) hi = mid; else lo = mid; } round_ = lo; side = MathF.Max(side, Mixer<int>.Smooth((Far(least) - Arm(p) * 0.985f) / 0.04f)); }
                 var (skin, away) = c.OnBack(across * round_, y); bone = c.BoneAt(skin); rest = skin;
                 // (A flat hand lies on the highest of what is under it: over the hollow of the spine, on both sides of it.)
                 float over = 0; for (float t2 = -0.075f; t2 < 0.11f; t2 += 0.03f) over = MathF.Max(over, (c.OnBack(skin.X + across * t2, y + hand.Fingers.Y * t2).At - skin).Dot(away));
                 var on = q.Skeleton * frames[bone]; var round = on.Basis.Orthonormalized(); away = round * away;
-                var lies = round * new Vector3(hand.Fingers.X * across, hand.Fingers.Y, hand.Fingers.Z);
-                Put(p, hand, on * (rest - j[bone]) + away * (0.010f + over * Size(q) * 0.8f + MathF.Min(0.014f, 0.16f * (acrossAt - round_)) + 0.075f * MathF.Max(0, 1 - MathF.Min(Size(p), Size(q)))) + round * new Vector3(hand.Along.X * across, hand.Along.Y, 0) * hand.Shift(t) - new Vector3(_along.X, 0, _along.Y) * ((role == 0 ? 1 : -1) * hand.Back(t)), lies - away * lies.Dot(away), -away, w);
+                var lies = round * new Vector3(hand.Fingers.X * across, hand.Fingers.Y, hand.Fingers.Z); lies -= away * lies.Dot(away);
+                var put = on * (rest - j[bone]) + away * (0.010f + over * Size(q) * 0.8f + MathF.Min(0.014f, 0.16f * (acrossAt - round_)) + 0.075f * MathF.Max(0, 1 - MathF.Min(Size(p), Size(q)))) + round * new Vector3(hand.Along.X * across, hand.Along.Y, 0) * hand.Shift(t);
+                if (side > 0)
+                {
+                    // (Arms too short to go round: the hands lie on the other's sides, just back of the middle.)
+                    float y2 = Small(role) ? MathF.Min(y, (Shoulders(p) + 0.02f) / Size(q) + hand.At.Y) : y;
+                    var at2 = new Vector3(-across * c.Half(y2), y2, -0.02f); int b2 = c.BoneAt(at2); var flank = q.Skeleton * frames[b2]; var swing = flank.Basis.Orthonormalized(); var out2 = swing * (Vector3.Right * -across);
+                    put = put.Lerp(flank * (at2 - j[b2]) + out2 * (Under ? 0.050f : 0.034f), side); lies = lies.Normalized().Lerp((swing * new Vector3(across * 0.12f, 0.15f, -1)).Normalized(), side); away = away.Lerp(out2, side);
+                    if (away.LengthSquared() < 1e-6f) away = out2; away = away.Normalized();
+                }
+                Put(p, hand, put - new Vector3(_along.X, 0, _along.Y) * ((role == 0 ? 1 : -1) * hand.Back(t)), lies, -away, w);
                 return;
             }
             case On.Shoulder: bone = Bone.Chest; { float x0 = MathF.Max(0.05f, m.Shoulder.X - 0.01f - hand.At.X); rest = new Vector3(-across * (m.Shoulder.X - 0.01f), MathF.Max(m.ShoulderY + 0.012f, MathF.Max(q.Plan.Contact.Top(x0), q.Plan.Contact.Top(x0 - 0.035f) - 0.006f) + 0.020f), m.Shoulder.Z); outward = Vector3.Up; } break;

@@ -41,6 +41,8 @@ public static class HairLocks
         public float Wave, WaveLength = 0.06f, Phase;
         /// <summary>A coil round the path: radius, turns over the length, the wire's radius.</summary>
         public (float Radius, float Turns, float Wire)? Coil;
+        /// <summary>A round rope (a loc), <see cref="Width"/> its radius.</summary>
+        public bool Rope;
         /// <summary>Hangs free of the head (a tail): skinned along the tail's chain.</summary>
         public bool Free;
         /// <summary>How thinly its hairs are spread, 0 a full lock to 1 a few strays.</summary>
@@ -283,6 +285,7 @@ public static class HairLocks
             }
         }
 
+        if (style == "locs") return Groom.Locs(Groom.LocPaths(h, OnSurface, rnd));
         var locks = new List<Lock>();
         // Locks are grown side by side: each with its own random stream, drawn here in order.
         var jobs = new List<Func<Lock?>>();
@@ -524,6 +527,8 @@ public static class HairLocks
                 if (h.Body(p.X, p.Y, p.Z) < 0.004f || (PlayLook.On && y < h.Bottom + 0.038f)) continue;
                 hung.Add((p, Gradient(h.Under, p)));
             }
+            // (None from the very foot of the volume: they hung below it one by one.)
+            hung.RemoveAll(c => c.p.Y < h.Bottom + 0.045f);
             foreach (var (p, n) in Roots(close ? 850 : PlayLook.On ? 620 : 520).Concat(Front(120, 1.5f, 0.012f)).Concat(hung))
             {
                 float sag = Smooth(0.18f, 0.06f, p.Y);
@@ -538,6 +543,7 @@ public static class HairLocks
                     outward = Norm(outward + Flatten(grain, n) * 1.3f + jitter * 2);
                     length *= close ? 0.46f : 0.76f + R() * 0.34f;
                 }
+                if (!close && p.Y < h.Bottom + 0.040f) continue;
                 var points = new List<Vector3>(); var normals = new List<Vector3>();
                 for (int k = 0; k <= 24; k++)
                 {
@@ -673,7 +679,6 @@ public static class HairLocks
         var grown = new Lock?[jobs.Count];
         Parallel.For(0, jobs.Count, i => grown[i] = jobs[i]());
         foreach (var l in grown) if (l is not null) locks.Add(l);
-        if (style == "locs") locks = Groom.Locs(locks);
         if (System.Environment.GetEnvironmentVariable("HEARTH_HAIR_DEBUG") == "1")
         {
             int pts = 0; float under = 0;
@@ -781,6 +786,7 @@ public static class HairLocks
                 var side = t.Cross(Flatten(ups[i], t).Normalized());
                 at[i] += side * (lk.Wave * Smooth(0.15f, 0.45f, v) * MathF.Sin(v * length / lk.WaveLength * MathF.Tau + lk.Phase));
             }
+        if (lk.Rope) { Tube(s, at.ToArray(), ups, lk, index); return s; }
         bool broad = index % one == 0;
         float grown = MathF.Min(most, 0.4f + 0.7f * one);
         if (lk.Coil is { } coil)
@@ -878,6 +884,39 @@ public static class HairLocks
     /// A lock as a bowed ribbon, two or three points across: its hairs, and the gaps between them at its edges and its end, are
     /// drawn on it (<see cref="Surfaces.HairShader"/>). A ring is made where its rank says the nearest of its cuts needs it.
     /// </summary>
+    /// <summary>A rope: a round tube, its radius uneven and its surface wound, with one of fewer sides and rings for each distance.</summary>
+    static void Tube(Swept s, Vector3[] centre, Vector3[] ups, Lock lk, int index)
+    {
+        int n = centre.Length; var run = new float[n]; for (int i = 1; i < n; i++) run[i] = run[i - 1] + (centre[i] - centre[i - 1]).Length();
+        void Cut(List<int> to, int sides, int step)
+        {
+            int baseAt = s.Positions.Count, rings = 0;
+            for (int i = 0; ; i = Math.Min(n - 1, i + step))
+            {
+                float v = run[i] / run[^1], left = run[^1] - run[i];
+                var t = Norm(centre[Math.Min(n - 1, i + 1)] - centre[Math.Max(0, i - 1)]); var up = Norm(Flatten(ups[i], t)); var side = t.Cross(up);
+                // (Blunt at the end, and a little thicker toward it, as they are.)
+                float r = lk.Width * (0.92f + 0.10f * v + 0.05f * MathF.Sin(run[i] * 190 + lk.Seed * 9)) * MathF.Sqrt(Math.Clamp(left / (lk.Width * 1.3f), 0.02f, 1));
+                for (int k = 0; k <= sides; k++)
+                {
+                    float a = k * MathF.Tau / sides, wind = MathF.Sin(a * 2 + run[i] * 210 + lk.Seed * 7);
+                    var n_ = side * MathF.Cos(a) + up * MathF.Sin(a);
+                    s.Positions.Add(centre[i] + n_ * (r * (sides > 6 ? 1 + 0.07f * wind : 1))); s.Normals.Add(Norm(n_ + t * (sides > 6 ? 0.28f * MathF.Cos(a * 2 + run[i] * 210 + lk.Seed * 7) : 0)));
+                    s.Tangents.Add(Norm(t + n_.Cross(t) * 0.9f)); s.Uvs.Add(new Vector2(lk.Seed * 3 + a * 0.05f, 0.5f + 1.7f * v)); s.Along.Add(0.3f + 0.25f * v); s.Across.Add(0);
+                    s.Shade.Add((0.74f + 0.24f * lk.Layer) * (0.92f + 0.16f * lk.Seed) * (1 + 0.16f * wind) * (0.82f + 0.18f * MathF.Max(0, MathF.Sin(a)))); s.LockOf.Add(index);
+                }
+                if (++rings > 1)
+                    for (int k = 0; k < sides; k++)
+                    {
+                        int c = baseAt + (rings - 2) * (sides + 1) + k, d = c + sides + 1;
+                        to.Add(c); to.Add(d); to.Add(c + 1); to.Add(c + 1); to.Add(d); to.Add(d + 1);
+                    }
+                if (i == n - 1) break;
+            }
+        }
+        Cut(s.Indices, 8, 1); Cut(s.Far[0], 6, 2); Cut(s.Far[1], 5, 3); Cut(s.Far[2], 3, 5); Cut(s.Far[3], 3, 9);
+    }
+
     static void Ribbon(Swept s, Head h, Vector3[] centre, Vector3[] ups, float[] rank, Func<float, float> widthAt, int wide, Lock lk, int index, (List<int> To, float Least, bool Sides)[] cuts)
     {
         const float Bow = 0.055f;

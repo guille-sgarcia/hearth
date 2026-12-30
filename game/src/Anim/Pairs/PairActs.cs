@@ -138,11 +138,12 @@ public static class PairActs
                 new("tender", Under(1, 4.4f), Under(-1, 4.25f, 0.25f)) { Lean = 0.13f, Turn = 0.14f, Tilt = 0.26f, Bow = 0.08f, Late = 0.24f, Before = "worry", After = "tender", Beats = [new(-0.2f, "tender", Gaze.None), new(1.9f, "bliss", Gaze.None), new(4.1f, "smile", Gaze.None)] })
                 { Cheeks = true, Level = 0.95f, Let = 0.04f, Sway = 0.022f, Near = true },
             // (One comes in with the eyes shut already; the other's fall shut as the lips meet, and are the first to open.)
+            // (An arm round the other's waist and a hand at their shoulder, both alike: his right goes under her left, and hers under his.)
             new("kiss", 0.95f, 2.6f, 0.8f, 0.03f,
-                new("bliss", new PairHand(-1, On.Waist, V(0, 0.02f, 0), V(0.05f, 0.1f, -1), V(1, 0, 0), V(0.9f, -0.5f, 0.1f), -0.25f, 2.5f, 0.45f, 0.4f, Fist.Flat),
-                    new PairHand(1, On.BackHigh, V(-0.055f, 0.0f, 0), V(0.93f, 0.25f, 0), V(0, 0, 1), V(0.9f, -0.35f, 0.2f), -0.1f, 2.4f, 0.7f, 0.5f, Fist.Flat)) { Tilt = 0.50f, Turn = 0.16f, Lean = 0.05f, Before = "flirt", After = "flirt", Beats = [new(-0.3f, "bliss", Gaze.None), new(2.35f, "tender", Gaze.Them)] },
-                new("savour", new PairHand(1, On.BackHigh, V(-0.055f, 0.0f, 0), V(0.93f, 0.25f, 0), V(0, 0, 1), V(0.9f, -0.35f, 0.2f), 0.12f, 2.5f, 0.75f, 0.4f, Fist.Flat),
-                    new PairHand(-1, On.UpperArm, V(0.0f, 0, 0), V(0.15f, 0.5f, -0.85f), V(1, 0, 0), V(0.9f, -0.6f, 0.2f), -0.15f, 2.3f, 0.45f, 0.4f, Fist.Open)) { Tilt = 0.48f, Turn = 0.16f, Lean = 0.03f, Late = 0.14f, Before = "tender", After = "smile", Beats = [new(-0.2f, "tender", Gaze.None), new(0.2f, "savour", Gaze.None), new(0.8f, "bliss", Gaze.None), new(1.9f, "smile", Gaze.None)] })
+                new("bliss", new PairHand(-1, On.BackLow, V(-0.02f, -0.08f, 0), V(0.95f, 0.12f, 0), V(0, 0, 1), V(0.8f, -0.8f, 0.1f), -0.10f, 2.5f, 0.6f, 0.45f, Fist.Flat),
+                    new PairHand(1, On.UpperArm, V(0, 0.07f, 0), V(0.12f, 0.35f, -0.92f), V(1, 0, 0), V(0.7f, -0.9f, 0.1f), 0.0f, 2.4f, 0.55f, 0.45f, Fist.Open)) { Tilt = 0.50f, Turn = 0.16f, Lean = 0.05f, Before = "flirt", After = "flirt", Beats = [new(-0.3f, "bliss", Gaze.None), new(2.35f, "tender", Gaze.Them)] },
+                new("savour", new PairHand(1, On.UpperArm, V(0, 0.07f, 0), V(0.12f, 0.35f, -0.92f), V(1, 0, 0), V(0.7f, -0.9f, 0.1f), 0.05f, 2.5f, 0.55f, 0.45f, Fist.Open),
+                    new PairHand(-1, On.BackLow, V(-0.02f, -0.03f, 0), V(0.95f, 0.12f, 0), V(0, 0, 1), V(0.8f, -0.8f, 0.1f), 0.10f, 2.3f, 0.6f, 0.45f, Fist.Flat)) { Tilt = 0.48f, Turn = 0.16f, Lean = 0.03f, Late = 0.14f, Before = "tender", After = "smile", Beats = [new(-0.2f, "tender", Gaze.None), new(0.2f, "savour", Gaze.None), new(0.8f, "bliss", Gaze.None), new(1.9f, "smile", Gaze.None)] })
                 { Level = 0.8f, Let = 0.02f, Lips = true, Near = true },
             // (The one who is low looks at the ground, and up once at whoever came.)
             new("comfort", 0.7f, 3.8f, 0.6f, 0.26f,

@@ -19,7 +19,7 @@ public class SculptTests
         while (!Directory.Exists(Path.Combine(root, "public/models"))) root = Path.GetDirectoryName(root)!;
         Sculpt.Path = Path.Combine(root, "game/people/heads.bin");
         var asset = HumanAsset.Parse(File.ReadAllBytes(Path.Combine(root, "public/models/human.bin")));
-        foreach (var name in new[] { "woman", "man", "child", "smileF", "smileM", "grinF", "grinM" }.Concat(Heads.WOMEN).Concat(Heads.MEN))
+        foreach (var name in new[] { "woman", "man", "child", "smileF", "smileM", "grinF", "grinM" }.Concat(Heads.WOMEN).Concat(Heads.MEN).Concat(Heads.LATER_WOMEN).Concat(Heads.LATER_MEN))
         {
             Assert.True(Sculpt.Shapes.TryGetValue(name, out var s), $"no head for {name}");
             Assert.Equal(asset.Joints.Length * 3, s!.Joints.Length);
@@ -80,9 +80,9 @@ public class SculptTests
     [Fact]
     public void NobodyLooksGlumAtRest()
     {
-        foreach (var name in Heads.WOMEN.Concat(Heads.MEN))
+        foreach (var name in Heads.WOMEN.Concat(Heads.MEN).Concat(["g1", "g2", "g3", "g4", "g5", "h1", "h2", "h3", "h4", "h5"]))
         {
-            var human = Shaped($"{{\"frame\":\"{(Heads.MEN.Contains(name) ? "masculine" : "feminine")}\",\"head\":\"{name}\"}}").Human; var P = human.Positions;
+            var human = Shaped($"{{\"frame\":\"{(Heads.MEN.Contains(name) || name[0] == 'h' && name.Length == 2 ? "masculine" : "feminine")}\",\"head\":\"{name}\"}}").Human; var P = human.Positions;
             var loop = human.Asset.Landmarks["lipLoop"].Where(v => MathF.Abs(P[v * 3]) < 0.008f).ToArray(); float front = loop.Max(v => P[v * 3 + 2]);
             float mid = loop.Where(v => P[v * 3 + 2] > front - 0.0035f).Average(v => P[v * 3 + 1]), corner = human.Asset.Landmarks["mouthCorners"].Average(v => P[v * 3 + 1]);
             Assert.True(corner > mid + 0.0005f, $"{name}'s mouth turns down {(mid - corner) * 1000:0.0} mm");
@@ -110,9 +110,9 @@ public class SculptTests
     [Fact]
     public void ASmileDrawsTheLipsOffTheTeeth()
     {
-        foreach (var name in Heads.WOMEN.Concat(Heads.MEN))
+        foreach (var name in Heads.WOMEN.Concat(Heads.MEN).Concat(["g1", "g2", "g3", "g4", "g5", "h1", "h2", "h3", "h4", "h5"]))
         {
-            var person = Shaped($"{{\"frame\":\"{(Heads.MEN.Contains(name) ? "masculine" : "feminine")}\",\"head\":\"{name}\"}}"); var P = person.Human.Positions; var asset = person.Human.Asset;
+            var person = Shaped($"{{\"frame\":\"{(Heads.MEN.Contains(name) || name[0] == 'h' && name.Length == 2 ? "masculine" : "feminine")}\",\"head\":\"{name}\"}}"); var P = person.Human.Positions; var asset = person.Human.Asset;
             var one = Sculpt.Smile(person, false); var two = Sculpt.Smile(person, true); Vector3 At(int v, float a, float b) => new(P[v * 3] + one[v * 3] * a + two[v * 3] * b, P[v * 3 + 1] + one[v * 3 + 1] * a + two[v * 3 + 1] * b, P[v * 3 + 2] + one[v * 3 + 2] * a + two[v * 3 + 2] * b);
             foreach (var c in asset.Landmarks["mouthCorners"]) { var d = At(c, 1, 0) - At(c, 0, 0); Assert.True(d.X * MathF.Sign(P[c * 3]) > 0.0015f && d.Y > 0.0015f && d.Z < -0.0015f, $"{name}: a corner goes {d * 1000}"); }
             var (teeth, _, _) = Sculpt.Teeth(person); int mid = teeth.Length / 3 / 2 * 3; var loop = asset.Landmarks["lipLoop"].Where(v => MathF.Abs(P[v * 3]) < 0.006f).Select(v => At(v, 1, 1)).ToArray();
@@ -142,5 +142,25 @@ public class SculptTests
         // (Under a dye the brows are brown, not violet.)
         var brow = Individual.Undyed(LookPalette.Hair("#6a3a7a")); Assert.True(brow.R > brow.G && brow.G > brow.B);
         Assert.True(Individual.Aged(52) > 2.5 * Individual.Aged(36) && Individual.Aged(29) < 0.06);
+    }
+
+    /// <summary>People made from now on are told apart by the nose and the jaw; a face made before is, to the point, what it was.</summary>
+    [Fact]
+    public void NewFacesDifferMoreAndOldOnesStay()
+    {
+        BodiesInMotionTests.Person("jeans");
+        (float Bridge, float Tip, float Out, float Chin, float Jaw, float Eyes) Told(ShapedPerson p)
+        {
+            var P = p.Human.Positions; var asset = p.Human.Asset; var skin = asset.FaceSkin(); float eye = p.EyeL.Y, mouth = asset.Landmarks["lipLoop"].Average(v => P[v * 3 + 1]), tip = -9, tipY = 0;
+            for (int v = 0; v < asset.Welded; v++) if (skin[v] > 0.9f && MathF.Abs(P[v * 3]) < 0.003f && P[v * 3 + 1] < eye - 0.012f && P[v * 3 + 1] > mouth + 0.01f && P[v * 3 + 2] > tip) { tip = P[v * 3 + 2]; tipY = P[v * 3 + 1]; }
+            float Wide(float y, float deep) { float most = 0, front = -9; for (int v = 0; v < asset.Welded; v++) if (skin[v] > 0.5f && MathF.Abs(P[v * 3 + 1] - y) < 0.004f && MathF.Abs(P[v * 3]) < 0.03f) front = MathF.Max(front, P[v * 3 + 2]); for (int v = 0; v < asset.Welded; v++) if (skin[v] > 0.5f && MathF.Abs(P[v * 3 + 1] - y) < 0.004f && P[v * 3 + 2] > front - deep) most = MathF.Max(most, MathF.Abs(P[v * 3])); return most * 1000; }
+            return (Wide((eye + tipY) / 2, 0.006f), Wide(tipY, 0.008f), (tip - p.EyeL.Z) * 1000, Wide(mouth - 0.03f, 0.012f), Wide(mouth - 0.015f, 0.06f), p.EyeL.X * 2000);
+        }
+        double Spread(Func<int, string> head) { var all = Enumerable.Range(0, 60).Select(i => Told(Shaped($"{{\"frame\":\"feminine\",\"head\":\"{head(i)}\"}}"))).ToList(); double S(Func<(float Bridge, float Tip, float Out, float Chin, float Jaw, float Eyes), float> f) { double m = all.Average(f); return Math.Sqrt(all.Average(a => (f(a) - m) * (f(a) - m))); } return S(a => a.Bridge) + S(a => a.Tip) + S(a => a.Out) + S(a => a.Chin) + S(a => a.Jaw) + S(a => a.Eyes); }
+        double was = Spread(i => Heads.Of($"p{i}", "feminine")), now = Spread(i => Heads.New($"p{i}", "feminine"));
+        Assert.True(now > was * 1.35, $"spread {now:0.0} mm against {was:0.0}");
+        Assert.All(Enumerable.Range(0, 200), i => { var parts = Heads.Read(Heads.New($"q{i}", i % 2 == 0 ? "feminine" : "masculine"))!; Assert.NotEqual(parts[Heads.NOSE], parts[Heads.JAW]); });
+        // (Nobody a save has made has a later part, and what names they do have are drawn from the same shapes as ever.)
+        Assert.All(Enumerable.Range(0, 200), i => Assert.All(Heads.Read(Heads.Of($"q{i}", i % 2 == 0 ? "feminine" : "masculine"))!, one => Assert.False(one.Contains('+') || one[0] is 'g' || one is "h1" or "h2" or "h3" or "h4" or "h5")));
     }
 }

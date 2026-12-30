@@ -198,7 +198,7 @@ public partial class Studio : Node3D
     {
         var frame = i % 2 == 0 ? "feminine" : "masculine";
         var look = Hearth.Core.Sim.Look.LookRandom.RandomLook(Hearth.Core.Sim.Look.LookData.CATALOGUE, new Hearth.Core.Sim.Look.RngStream((uint)(7001 + i * 97)).Next, frame);
-        look = Hearth.Core.Sim.Look.Natural.Settle(look, $"studio-{i}"); look.Person.Head = Hearth.Core.Sim.Look.Heads.Of($"studio-{i}", frame);
+        look = Hearth.Core.Sim.Look.Natural.Settle(look, $"studio-{i}"); look.Person.Head = Hearth.Core.Sim.Look.Heads.New($"studio-{i}", frame);
         return look;
     }
     static Appearance Worn(Hearth.Core.Sim.Look.LookV2 look, float years = 0)
@@ -214,7 +214,7 @@ public partial class Studio : Node3D
         Appearance Child(string frame, float years)
         {
             var kid = Hearth.Core.Sim.Look.Genetics.ChildOf(a.Person, b.Person, Hearth.Core.Sim.Look.LookData.CATALOGUE, new Hearth.Core.Sim.Look.RngStream((uint)(500 + n + years)).Next, frame);
-            kid.Person.Head = Hearth.Core.Sim.Look.Heads.Child(a.Person.Head!, b.Person.Head!, $"kid-{n}-{years}", frame);
+            kid.Person.Head = Hearth.Core.Sim.Look.Heads.Child(a.Person.Head!, b.Person.Head!, $"kid-{n}-{years}", frame, true);
             return Worn(kid, years);
         }
         return [Worn(a), Worn(b), Child("feminine", 7), Child("masculine", 13)];
@@ -428,7 +428,7 @@ public partial class Studio : Node3D
                 // (A child's head is nearer its neck and smaller: the same share of the picture for everyone.)
                 float size = _people[i].Figure.Plan.Marks.Scale * (_people[i].Figure.Plan.Marks.Crown - _people[i].Figure.Plan.Marks.HeadPivot.Y) / 0.27f;
                 foreach (var (name, yaw) in new[] { ("f", 0f), ("q", 0.72f), ("p", 1.45f), ("b", 2.7f) })
-                    if (name is "f" or "q" || look == "s") _views.Enqueue(($"{look}{i}{name}", [yaw, 0.02f, 1.22f * size, at.X, at.Y - 0.012f * size, at.Z - 0.02f, 24, look == "s" ? 1 : 0]));
+                    if (name != "b" || look == "s") _views.Enqueue(($"{look}{i}{name}", [yaw, 0.02f, 1.22f * size, at.X, at.Y - 0.012f * size, at.Z - 0.02f, 24, look == "s" ? 1 : 0]));
             }
     }
 

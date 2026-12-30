@@ -19,6 +19,8 @@ public static class Natural
         ("#a8743c", 7, 1, 0), ("#c98a4a", 3, 0.5, 0), ("#b5522a", 4, 0.5, 0), ("#d9a860", 5, 0, 0), ("#e8c98a", 3, 0, 0),
     };
 
+    static readonly string[] TELLING = { "noseSize", "noseWidth", "noseHeight", "noseProjection", "bridgeWidth", "bridgeProfile", "tipLift", "tipWidth", "nostrilFlare", "jaw", "jawAngle", "jawLine", "chin", "chinWidth", "chinLength", "eyeSpacing" };
+
     static double Hash(string s)
     {
         uint h = 2166136261;
@@ -58,6 +60,13 @@ public static class Natural
         {
             var dyed = !LookData.NATURAL_HAIR.Contains(was.HairColor.Base);
             if (!dyed || Hash(seed + ":dyed") > 0.15) person.HairColor = new HairColor { Base = Hair(was.Skin.Tone, seed) };
+        }
+        if (Has("face"))
+        {
+            // (What tells one face from another is spread wider than the dice do it: they keep near the middle.)
+            var shape = was.Shape.Clone((v) => v);
+            foreach (var key in TELLING) if (shape.Keys.Contains(key)) shape[key] = Math.Round(Math.Clamp(0.5 + (shape[key] - 0.5) * 1.7, 0.06, 0.94), 3);
+            person.Shape = shape;
         }
         if (Has("brows"))
             person.Brows = new FollowPick { Id = was.Brows.Id is "" or "brow.bare" ? "brow.natural" : was.Brows.Id, V = was.Brows.V, Follow = true };

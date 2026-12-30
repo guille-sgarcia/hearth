@@ -351,8 +351,84 @@ def m4(h):
     h.face(wide={120: .99, 40: .99, 0: .99, -40: .98, -78: .955, -105: .95, -125: .96, -150: 1}, high={120: 0, 0: 0, -46: 2.6, -78: 2.6, -108: 3, -125: 3, -150: 0}, ahead={120: 0, 40: .8, 18: -1, 0: -.6, -20: -.6, -46: -.4, -78: .4, -106: 1.8, -125: 0}, half=20)
     h.eyes(1.03).lids(upper=.2, tilt=.9); h.brush((0, -41, 42), (9, 9, 12), (0, 1.8, -1.6)).brush((13, -44, 27), (8, 8, 11), (-1.0, .4, 0)); lips(h, (0, .6, .8), (0, -.5, 1.0), .98)
 
+# ---------------------------------------------------------------- noses and jaws of their own
+
+def marks(h):
+    """The few points a nose and a jaw are made from, on a head already changed."""
+    P = h.P; f = h.a.skin & (h.w > .9) & (np.abs(P[:, 0]) < 3); my = P[h.a.lm['lipLoop'], 1]; my = my[np.abs(P[h.a.lm['lipLoop'], 0]) < 10].mean()
+    def at(y0, y1, best): i = np.where(f & (P[:, 1] > y0) & (P[:, 1] < y1) & (P[:, 2] > -5))[0]; return P[i[best(P[i, 2])]].copy() if len(i) else np.array([0, (y0 + y1) / 2, 25.])
+    m = dict(nasion=at(-12, 12, np.argmin), noseTip=at(my + 12, -16, np.argmax), seam=np.array([0, my, 0.])); m['subnasale'] = at(my + 6, m['noseTip'][1] - 3, np.argmin); m['lipUp'] = at(my + 1, my + 8, np.argmax); m['chin'] = at(my - 48, my - 17, np.argmax); return m
+
+def nose(h, bridge=1.0, hump=0, root=0, tip=1.0, ball=0, out=0, lift=0, long=0, wings=1.0):
+    """A nose by what one tells noses apart by. bridge, tip, wings: how broad (1 as it is); hump: the bridge's middle out or (below 0) scooped;
+    root: how far it stands out between the eyes; ball: the tip laid on a round of this radius (0 leaves it); out, lift, long: the tip ahead,
+    turned up, further down. Millimetres."""
+    P, m = h.P, marks(h); ny, ty, by, tz = m['nasion'][1], m['noseTip'][1], m['subnasale'][1], m['noseTip'][2]; lip = m['lipUp'][1]
+    x, y, z = np.abs(P[:, 0]), P[:, 1].copy(), P[:, 2]; u = (ny - y) / (ny - ty); side = np.exp(-(x / (15 + 5 * np.clip(u, 0, 1))) ** 4) * ease(-6, 8, z) * h.w * h.a.skin
+    mid = ease(-.15, .2, u) * (1 - ease(.62, .92, u)); end = ease(.62, .92, u) * (1 - ease(1.18, 1.5, u)); core = np.exp(-(x / 11.5) ** 4)
+    wing = np.exp(-((u - 1.02) / .30) ** 2) * ease(6, 11, x) * np.exp(-(x / 24) ** 6) * ease(-10, 6, z) * h.w * h.a.skin
+    P[:, 0] *= 1 + ((bridge - 1) * mid * core + (tip - 1) * end * np.exp(-(x / 12) ** 4) * ease(tz - 24, tz - 10, z)) * side + (wings - 1) * wing
+    ridge = np.exp(-(x / 9.0) ** 2)
+    P[:, 2] += side * (hump * np.exp(-((u - .48) / .27) ** 2) * ridge + root * np.exp(-((u - .04) / .30) ** 2) * np.exp(-(x / 9) ** 2) + out * np.exp(-((u - 1) / .42) ** 2) * np.exp(-(x / 12) ** 2))
+    # further down, the lip under it closes up; turned up, the tip rises and the wings' feet stay
+    drop = np.where(u < 1.1, ease(.15, 1.0, u), 1 - ease(1.1, max(1.35, (ny - lip) / (ny - ty)), u)); P[:, 1] += -long * drop * np.exp(-(x / 21) ** 4) * ease(-8, 6, z) * h.w * h.a.skin
+    P[:, 1] += lift * np.exp(-((u - 1.0) / .42) ** 2) * np.exp(-(x / 12) ** 2) * ease(tz - 30, tz - 4, z) * side; P[:, 2] -= .25 * max(0, lift) * np.exp(-((u - .75) / .25) ** 2) * np.exp(-(x / 9) ** 2) * side
+    if ball:
+        t = marks(h)['noseTip']; c = np.array([0, t[1] + .4, t[2] - ball]); d = np.linalg.norm((P - c) / [ball, ball, ball], axis=1); g = np.exp(-(np.abs(P[:, 0]) / (ball * .95)) ** 4 - ((P[:, 1] - c[1]) / (ball * .9)) ** 4) * ease(c[2] - 2, c[2] + ball * .45, P[:, 2]) * h.w * h.a.skin
+        h.onto(c, (ball, ball * .96, ball), .72 * g)
+    q = np.exp(-(np.abs(P[:, 0]) / 17) ** 4) * ease(-.3, .1, u) * (1 - ease(1.0, 1.2, u)) * h.w * (P[:, 2] > 0); h.smooth(q, 7, .45); return h
+
+def jaw(h, wide=1.0, angle=1.0, chin=1.0, long=0, out=0, square=0, point=0):
+    """A jaw: wide at the mouth's height, angle at its corners below the ears, chin's breadth; the chin longer, further out; its corners squared
+    (millimetres out) or its middle drawn to a point (millimetres down)."""
+    m = marks(h); cy, my = m['chin'][1], m['seam'][1]; k = lambda y: (y - my) / (cy - my); P = h.P; y = P[:, 1]; v = k(y); x = np.abs(P[:, 0]); f = h.w * ease(-100, -60, P[:, 2])
+    low = ease(-.75, .35, v) * (1 - ease(1.9, 3.2, v)); back = ease(-18, -48, P[:, 2]); front = 1 - back
+    P[:, 0] *= 1 + f * low * ((wide - 1) * front * (1 - .3 * ease(.3, 1.1, v)) + (angle - 1) * back)
+    c = ease(.35, 1.15, v) * (1 - ease(1.7, 2.8, v)) * ease(-45, 0, P[:, 2]) * h.w; P[:, 0] *= 1 + (chin - 1) * .85 * c
+    P[:, 1] -= long * ease(-.1, 1.0, v) * (1 - ease(2.4, 4.4, v)) * ease(-75, -15, P[:, 2]) * h.w
+    x = np.abs(P[:, 0]); P[:, 2] += out * np.exp(-((v - 1.0) / .55) ** 2) * np.exp(-(x / 20) ** 2) * h.w * ease(-20, 0, P[:, 2])
+    if square: m = marks(h); h.brush((15, m['chin'][1] - 3, m['chin'][2] - 5), (9, 9, 12), (square, -.35 * square, .5 * square))
+    if point: m = marks(h); h.brush((0, m['chin'][1] - 6, m['chin'][2] - 3), (16, 12, 18), (0, -point, .2 * point))
+    # (And the cheek runs into it as one plane.)
+    P = h.P; v = k(P[:, 1]); x = np.abs(P[:, 0]); h.fair(.8 * ease(-.1, .5, v) * (1 - ease(2.2, 3.2, v)) * ease(-95, -60, P[:, 2]) * ease(13, 22, h.ring) * (ease(12, 24, x) if not square else ease(20, 30, x)), 60); return h
+
+def apart(h, mm):
+    """The eyes further from each other, or nearer: the balls, the lids and the brows over them."""
+    return h.eyes(1, out=mm)
+
+# Each resident as their own face says it, with the nose and the jaw nobody else has. (Their first shapes stay as they were: people made of
+# their parts before this are what they were.)
+def plus(f, n, j, eyes=0):
+    def g(h): f(h); eyes and apart(h, eyes); nose(h, **n); jaw(h, **j)
+    return g
+OWN_W = {
+    'mira+': plus(mira, dict(bridge=.74, hump=-2.4, tip=.86, ball=8.6, lift=3.2, long=-2.0, wings=.86), dict(wide=.95, angle=.93, chin=.72, point=2.4), .5),
+    'nia+': plus(nia, dict(bridge=1.04, root=-1.0, hump=.6, tip=1.10, ball=11.5, out=-.8, wings=1.17), dict(wide=.95, angle=1.05, chin=.84, long=1.5, out=1.0)),
+    'adele+': plus(adele, dict(bridge=.76, root=2.2, hump=2.6, tip=.76, out=1.4, lift=-1.6, long=2.4, wings=.84), dict(wide=.92, angle=.98, chin=.80, long=1.6, out=1.6), -.9),
+    'maren+': plus(maren, dict(bridge=.88, hump=-.8, tip=1.08, ball=11.0, lift=.6, long=.6, wings=1.04), dict(wide=1.08, angle=.98, chin=1.14, long=-1.2, out=-1.0)),
+    'tess+': plus(tess, dict(bridge=.90, hump=-2.0, root=-1.2, tip=.94, ball=9.4, lift=2.0, long=-2.6, wings=1.04), dict(wide=1.0, angle=.94, chin=.88, long=-1.8), .9)}
+OWN_M = {
+    'jonah+': plus(jonah, dict(bridge=.78, root=1.4, hump=.4, tip=.80, out=1.2, long=1.6, wings=.86), dict(wide=.93, angle=.92, chin=.84, long=3.0, out=1.4)),
+    'hugo+': plus(hugo, dict(bridge=1.02, hump=2.8, tip=1.18, ball=13.0, out=2.0, lift=-1.6, long=2.4, wings=1.10), dict(wide=1.07, angle=1.04, chin=1.12, out=-1.4)),
+    'ren+': plus(ren, dict(bridge=.86, root=-1.0, hump=-1.2, tip=.92, ball=9.6, lift=1.6, long=-2.2, wings=.94), dict(wide=.96, angle=.92, chin=.80, long=-1.0, point=1.0), .8),
+    'soren+': plus(soren, dict(bridge=.92, root=2.0, hump=4.0, tip=.94, out=.6, lift=-1.0, long=1.4, wings=1.0), dict(wide=1.04, angle=1.10, chin=1.18, square=2.8, long=1.4, out=1.6), -.6)}
+def _made(base, eyes, n, j): return plus(base, n, j, eyes)
+# And ten more for people made from now on, the ends of what noses, jaws and the space between eyes are like.
+NEW_W = {
+    'g1': _made(f1, -1.2, dict(bridge=.76, root=2.0, hump=3.4, tip=.78, lift=-2.2, long=3.2, wings=.84, out=1.0), dict(wide=.90, angle=.92, chin=.74, long=2.6, point=1.4)),
+    'g2': _made(f2, 1.6, dict(bridge=.94, root=-1.8, hump=-2.2, tip=1.0, ball=10.0, lift=2.6, long=-3.0, wings=1.06), dict(wide=1.07, angle=.96, chin=.92, long=-2.4, out=-1.2)),
+    'g3': _made(f3, -.4, dict(bridge=.80, root=2.8, hump=1.2, tip=.88, out=1.6, long=1.0, wings=.92), dict(wide=1.05, angle=1.10, chin=1.18, square=2.0, out=1.2)),
+    'g4': _made(f4, .8, dict(bridge=.72, hump=-3.0, tip=.80, ball=8.0, lift=3.6, long=-1.2, wings=.80), dict(wide=.90, angle=.90, chin=.66, point=3.0)),
+    'g5': _made(nia, .6, dict(bridge=1.16, root=-1.6, hump=-.6, tip=1.18, ball=12.5, wings=1.26, out=-1.2), dict(wide=1.02, angle=1.04, chin=1.0, long=.6))}
+NEW_M = {
+    'h1': _made(m2, -1.0, dict(bridge=.80, root=2.0, hump=4.6, tip=.82, lift=-2.6, long=3.0, wings=.88, out=1.2), dict(wide=.91, angle=.95, chin=.82, long=3.2, out=.6)),
+    'h2': _made(m1, 1.4, dict(bridge=1.0, root=-1.6, hump=-1.6, tip=1.06, ball=11.6, lift=2.0, long=-2.6, wings=1.10), dict(wide=1.06, angle=.98, chin=.96, long=-2.4, out=-1.6)),
+    'h3': _made(m4, 0, dict(bridge=.78, root=1.6, hump=.2, tip=.80, out=1.8, wings=.84, long=.4), dict(wide=1.0, angle=1.08, chin=1.20, square=3.2, long=1.0, out=2.0)),
+    'h4': _made(m3, .8, dict(bridge=1.18, root=-1.2, hump=.4, tip=1.20, ball=13.4, wings=1.24), dict(wide=1.05, angle=1.08, chin=1.06, long=.8)),
+    'h5': _made(m4, .5, dict(bridge=.78, hump=-2.4, tip=.84, ball=8.8, lift=3.0, long=-1.6, wings=.86), dict(wide=.90, angle=.88, chin=.70, point=2.6, long=1.2))}
+
 WOMEN, MEN = dict(mira=mira, nia=nia, adele=adele, maren=maren, tess=tess, f1=f1, f2=f2, f3=f3, f4=f4), dict(jonah=jonah, hugo=hugo, ren=ren, soren=soren, m1=m1, m2=m2, m3=m3, m4=m4)
-def everyone(a): return {**{n: own(woman, a, 0, f) for n, f in WOMEN.items()}, **{n: own(man, a, 1, f) for n, f in MEN.items()}}
+def everyone(a): return {**{n: own(woman, a, 0, f) for n, f in WOMEN.items()}, **{n: own(man, a, 1, f) for n, f in MEN.items()}, **{n: own(woman, a, 0, f) for n, f in {**OWN_W, **NEW_W}.items()}, **{n: own(man, a, 1, f) for n, f in {**OWN_M, **NEW_M}.items()}}
 
 def lower(a):
     """How far each point goes with the lower jaw, 0 to 1."""

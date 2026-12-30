@@ -13,9 +13,10 @@ public sealed class BodySkin
 {
     const float Dx = 0.03f, Dy = 0.03f, Dh = 0.02f;
     const int Cols = 9;
-    readonly int _rows, _hy, _hz;
+    const float Df = 0.008f; const int Fx = 33;
+    readonly int _rows, _hy, _hz, _fy;
     readonly float _y0, _headY, _headZ;
-    readonly float[] _front, _back, _side, _half, _top;
+    readonly float[] _front, _back, _side, _half, _top, _face;
     readonly BodyPlan _plan;
     /// <summary>Points of the front of the trunk and of the head's skin.</summary>
     public readonly Vector3[] Chest, Head;
@@ -28,6 +29,7 @@ public sealed class BodySkin
         _y0 = m.Knee.Y; _rows = (int)MathF.Ceiling((m.ShoulderY + 0.02f - _y0) / Dy) + 1;
         _front = new float[_rows * Cols]; _back = new float[_rows * Cols]; Array.Fill(_front, float.NaN); Array.Fill(_back, float.NaN);
         _headY = m.HeadPivot.Y - 0.04f; _headZ = plan.Joints[Bone.Head].Z - 0.16f; _hy = (int)MathF.Ceiling((m.Crown - _headY) / Dh) + 2; _hz = 19; _side = new float[_hy * _hz]; Array.Fill(_side, float.NaN);
+        _fy = (int)MathF.Ceiling((m.Crown - _headY) / Df) + 2; _face = new float[_fy * Fx]; Array.Fill(_face, float.NaN);
         _half = new float[_rows]; _top = new float[Cols]; Array.Fill(_half, float.NaN); Array.Fill(_top, float.NaN);
         var head = new Dictionary<(int, int, int), Vector3>();
         static void Put(float[] into, int at, float v, float sign) { if (float.IsNaN(into[at]) || v * sign > into[at] * sign) into[at] = v; }
@@ -38,8 +40,14 @@ public sealed class BodySkin
             {
                 float fy = (y - _headY) / Dh, fz = (z - _headZ) / Dh;
                 foreach (int j in new[] { (int)MathF.Floor(fy), (int)MathF.Floor(fy) + 1 }) foreach (int k in new[] { (int)MathF.Floor(fz), (int)MathF.Floor(fz) + 1 }) if (j >= 0 && j < _hy && k >= 0 && k < _hz) Put(_side, j * _hz + k, MathF.Abs(x), 1);
+                if (z > plan.Joints[Bone.Head].Z + 0.02f)
+                {
+                    float ey = (y - _headY) / Df, ex = x / Df + Fx / 2;
+                    foreach (int j in new[] { (int)MathF.Floor(ey), (int)MathF.Floor(ey) + 1 }) foreach (int k in new[] { (int)MathF.Floor(ex), (int)MathF.Floor(ex) + 1 }) if (j >= 0 && j < _fy && k >= 0 && k < Fx) Put(_face, j * Fx + k, z, 1);
+                }
                 HeadHalf = MathF.Max(HeadHalf, z > plan.Joints[Bone.Head].Z + 0.02f ? MathF.Abs(x) : 0);
-                head[((int)MathF.Floor(x / 0.016f), (int)MathF.Floor(y / 0.016f), (int)MathF.Floor(z / 0.016f))] = new Vector3(x, y, z);
+                float cell = z > plan.Joints[Bone.Head].Z + 0.06f ? 0.009f : 0.016f; // (closer on the face)
+                head[((int)MathF.Floor(x / cell), (int)MathF.Floor(y / cell), (int)MathF.Floor(z / cell) + (cell < 0.01f ? 1000 : 0))] = new Vector3(x, y, z);
                 continue;
             }
             if (b is Bone.Chest or Bone.Neck or Bone.ArmL or Bone.ArmR && MathF.Abs(z - m.Shoulder.Z) < 0.045f && y < m.ShoulderY + 0.09f)
@@ -99,6 +107,14 @@ public sealed class BodySkin
                 var l = back[i] * p + _plan.Joints[Trunk[i]]; if (BoneAt(l) != Trunk[i]) continue;
                 float z = Front(l.X, l.Y); if (!float.IsNaN(z)) least = MathF.Min(least, (l.Z - z) * scale);
             }
+        return least;
+    }
+
+    /// <summary>How far the nearest of <paramref name="points"/> is before this face, as it is held (metres; below 0: in it).</summary>
+    public float Ahead(IEnumerable<Vector3> points, Transform3D[] frames, Transform3D skeleton)
+    {
+        var back = (skeleton * frames[Bone.Head]).AffineInverse(); float least = float.PositiveInfinity, scale = skeleton.Basis.Scale.X;
+        foreach (var p in points) { var l = back * p + _plan.Joints[Bone.Head]; if (l.Z < _plan.Joints[Bone.Head].Z) continue; float z = Read(_face, _fy, Fx, (l.Y - _headY) / Df, l.X / Df + Fx / 2); if (!float.IsNaN(z)) least = MathF.Min(least, (l.Z - z) * scale); }
         return least;
     }
 

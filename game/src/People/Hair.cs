@@ -110,7 +110,7 @@ public static class HairBuilder
         float fringeY = kind == "bob" && style != "curls" ? eyeY + 0.03f : eyeY + (fem ? 0.058f : 0.064f);
         float part = style == "sidepart" ? -0.028f : kind == "long" ? 0.016f : 0;
         float bottom = kind switch { "long" => shoulderY - (style == "waves" ? 0.14f : 0.17f), "bob" => chinY - 0.012f, _ => 0 };
-        if (style == "locs") bottom = shoulderY - 0.055f;
+        if (style == "locs") bottom = shoulderY - 0.075f;
         if (styled && style == "curls") bottom += 0.029f;
 
         // (The volume ends well above the locks' ends: its foot faces down, and showed between them as a black fringe.)
@@ -404,7 +404,7 @@ public static class HairBuilder
                 // (How much of the shine it takes: hair lying flat on the chest and shoulders catches the
                 // whole highlight at once, and went grey beside the rest.)
                 float shine = kind == "long" ? 1 - 0.7f * Smooth(chinY + 0.02f, chinY - 0.05f, lp.Y) : 1;
-                if (styled) shine *= style == "bob" && lp.Z > cz + 0.046f ? 0.13f : style is "curls" or "coils" or "locs" ? 0.19f : 0.42f;
+                if (styled) shine *= style == "bob" && lp.Z > cz + 0.046f ? 0.13f : style == "locs" ? 0.04f : style is "curls" or "coils" ? 0.19f : 0.42f;
                 // (Red: its shade; green: how far across the lock; blue: how thinly its hairs are spread.)
                 colors[v] = new Color(c.R, swept.Across[v] * 0.5f + 0.5f, lk.Sparse, shine);
                 Weigh(lp, lk.Free, along, bones, weights, v * 4);

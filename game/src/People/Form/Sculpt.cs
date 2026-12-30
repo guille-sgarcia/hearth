@@ -98,7 +98,8 @@ public static class Sculpt
         // (Whose face, whose eyes, nose, mouth and jaw: one name for all of them, or five.)
         if (look.Text(Hearth.Core.Sim.Look.Heads.KEY) is not { Length: > 0 } own) return;
         var from = own.Split('.'); double much = 1 - 0.55 * young;
-        if (from.Length == 1) Add(own, much, positions, joints);
+        // (A first resident by the later making of their head.)
+        if (from.Length == 1) Add(Shapes.ContainsKey(own + "+") ? own + "+" : own, much, positions, joints);
         else for (int i = 0; i < Parts.Length && i < from.Length; i++) AddPart(from[i], i, Parts[i] == "mouth" ? 1 - 0.8 * young : much, positions, joints);
     }
 
