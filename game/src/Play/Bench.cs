@@ -1,4 +1,3 @@
-using Hearth.Core.Building;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -309,30 +308,13 @@ public partial class Bench : Node
         _allocated = 0;
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
-        if (s.Name == "edit0") _game.Session.Sim.Post(world =>
-        {
-            var home = BuildLife.OpenHome(world,"ash-house");
-            if (!home.Ok) throw new Exception("could not open Ash");
-            var session = new BuildingSession("cinder-lane",home.Value);
-            var result = Hearth.Core.Building.Validate.TryAddFurniture(session.Model,new FurniturePiece
-            {
-                Id = "garden-1", Kind = "prop", Catalog = "garden-bench", Position = new Vec2(5,1.7),
-                Footprint = new Footprint(1,.5), Paid = 4,
-            });
-            if (!Hearth.Core.Building.Play.ApplyEdit(session,result,BuildLife.PursePort(world)).Ok)
-                throw new Exception("could not add garden bench");
-            world.Building = session.Model;
-            world.BuildRevision++;
-            BuildLife.PublishHousehold(world);
-            GD.Print("EDIT WINDOWS ",session.Model.Openings.Count(o => o.Kind == "window"));
-            return world;
-        });
-        if (s.Name == "load0") _game.Session.Sim.Post(world =>
-        {
-            var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world));
-            GD.Print("LOAD WINDOWS ",copy.Buildings["ash-house"].Openings.Count(o => o.Kind == "window"));
-            return copy;
-        });
+        if (s.Name == "noreflect")
+            foreach (var light in _game.View.City.FindChildren("*","OmniLight3D", true, false).OfType<OmniLight3D>())
+                if (light.GetParent().Name == "ash_bed_light")
+                {
+                    GD.Print("Isolated the bed light specular response");
+                    light.LightSpecular = 0;
+                }
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;
