@@ -33,12 +33,13 @@ public partial class ModelAudit : Node
                     {
                         HomeCopies.Add(model, parts[0], null);
                         var far = model.GetNodeOrNull<MeshInstance3D>("Far");
-                        if (far?.Mesh == null || !far.Visible || far.VisibilityRangeBegin != HomeCopies.Far)
+                        if (far == null)
                             throw new InvalidDataException("missing distant mesh");
                         foreach (var m in near)
                             if (m.GetNodeOrNull<Node>(m.VisibilityParent) != far || m.VisibilityRangeEnd != 0)
                                 throw new InvalidDataException("independent visibility ranges can leave a gap");
                         Compare(parts[0], model, near, far);
+                        if (parts[0] == "bookcase") CheckRejections(model, near, far);
                         copies++;
                     }
                     else if (near.Any(m => m.VisibilityRangeEnd > 0))
@@ -52,6 +53,26 @@ public partial class ModelAudit : Node
         foreach (var error in errors) GD.PushError(error);
         GD.Print($"Checked {checkedModels} models including {copies} combined copies");
         GetTree().Quit(errors.Count == 0 && copies > 0 ? 0 : 1);
+    }
+
+    void CheckRejections(Node3D root, List<MeshInstance3D> near, MeshInstance3D far)
+    {
+        void Reject(string defect)
+        {
+            int before = errors.Count;
+            Compare("probe", root, near, far);
+            if (errors.Count == before) throw new InvalidDataException($"accepted {defect} copy");
+            errors.RemoveRange(before, errors.Count - before);
+        }
+        far.Visible = false;
+        Reject("hidden");
+        far.Visible = true;
+        far.Position = Vector3.Right;
+        Reject("shifted");
+        far.Position = Vector3.Zero;
+        far.MaterialOverride = new StandardMaterial3D { AlbedoColor = Colors.White };
+        Reject("white");
+        far.MaterialOverride = null;
     }
 
     // Retain the source material groups by matching their points to the combined mesh.
@@ -72,10 +93,15 @@ public partial class ModelAudit : Node
 
     void Compare(string stem, Node3D root, List<MeshInstance3D> near, MeshInstance3D far)
     {
+        if (far.Mesh == null || !far.Visible || far.VisibilityRangeBegin != HomeCopies.Far)
+        {
+            errors.Add($"{stem}: missing distant mesh");
+            return;
+        }
         var points = new Dictionary<Vector3I, List<(Vector3 Position, Vector3 Color)>>();
         for (int s = 0; s < far.Mesh.GetSurfaceCount(); ++s)
         {
-            var material = (BaseMaterial3D)far.Mesh.SurfaceGetMaterial(s);
+            var material = (BaseMaterial3D)far.GetActiveMaterial(s);
             var arrays = far.Mesh.SurfaceGetArrays(s);
             var positions = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
             var colors = arrays[(int)Mesh.ArrayType.Color].AsColorArray();
@@ -107,7 +133,7 @@ public partial class ModelAudit : Node
                 bounds = bounds?.Expand(p) ?? new Aabb(p, Vector3.Zero);
                 var expected = RGB(colors.Length > 0 ? paint * colors[i] : paint);
                 var cell = Cell(p);
-                float best = Step * Step;
+                float best = float.PositiveInfinity;
                 Vector3 actual = default;
                 for (int x = -1; x <= 1; ++x)
                 for (int y = -1; y <= 1; ++y)
@@ -117,11 +143,14 @@ public partial class ModelAudit : Node
                     foreach (var candidate in list)
                     {
                         var d = (p - candidate.Position).LengthSquared();
-                        if (d < best || (d == best && (expected-candidate.Color).LengthSquared() < (expected-actual).LengthSquared()))
-                            (best, actual) = (d, candidate.Color);
+                        if (d >= Step * Step) continue;
+                        // Adjacent groups often share a seam. Prefer the matching material
+                        // within the snap radius instead of choosing an arbitrary side.
+                        var score = d + .01f * (expected - candidate.Color).LengthSquared();
+                        if (score < best) (best, actual) = (score, candidate.Color);
                     }
                 }
-                if (best >= Step * Step) continue;
+                if (float.IsPositiveInfinity(best)) continue;
                 delta += expected - actual;
                 found++;
             }

@@ -71,6 +71,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--base")
+    parser.add_argument("--runtime", action="store_true", help="also compare near and far meshes in Godot")
     args = parser.parse_args()
     errors = []
     if args.all:
@@ -85,5 +86,8 @@ if __name__ == '__main__':
             check(path,w,d)
         except (AssertionError,OSError,ValueError,IndexError,KeyError,TypeError,struct.error) as exc:
             errors.append(f'{path}: geometry check failed {exc}')
+    if args.runtime:
+        from audit import audit
+        audit()
     if errors:
         raise SystemExit('\n'.join(errors))
