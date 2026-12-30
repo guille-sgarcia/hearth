@@ -63,6 +63,19 @@ public static class RankChoices
                 new("ferry-3", "Moor on time", "handiness", 3, 5, -1, (w, a) => Duties.DutyPostOf(w, "ferry")!.Late = false),
             },
         },
+        ["dye-works"] = new Option[][]
+        {
+            new Option[]
+            {
+                new("dye-works-0", "Blend a deep indigo", "painting", 6, -1, 4),
+                new("dye-works-1", "Mix a sample with Rue", "charisma", 3, 5, -1),
+            },
+            new Option[]
+            {
+                new("dye-works-2", "Accept a rush commission", "fitness", 6, -1, 4, (w, a) => Link.DepositWage(w, a, 4)),
+                new("dye-works-3", "Frame a swatch for market", "painting", 3, 5, -1, (w, a) => Selling.Make(w, a, "painting", "A dye study", Crafts.Quality(w, a, "painting"))),
+            },
+        },
     };
 
     static Agent? Worker(World w, string site)
