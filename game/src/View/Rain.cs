@@ -49,7 +49,8 @@ void fragment() {
 	world.xyz /= world.w;
 	float fade = clamp((VERTEX.z - world.z) / 0.3, 0.0, 1.0);
 	ALBEDO = tint.rgb;
-	ALPHA = tint.a * t.a * fade;
+	// (Right before the eye a drop is a bar across the picture: those are left out.)
+	ALPHA = tint.a * t.a * fade * smoothstep(1.2, 3.0, -VERTEX.z);
 }
 ";
 
