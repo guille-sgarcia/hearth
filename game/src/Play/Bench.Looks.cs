@@ -46,7 +46,6 @@ public partial class Bench
         {
             var a = world.Agents[i];
             var look = LookRandom.RandomLook(LookData.CATALOGUE, next);
-            PlayWardrobe.Arriving(world.Agents.Take(i), look, Aging.YearsOf(a), next);
             LookApply.SetLook(a, look);
         }
     }
