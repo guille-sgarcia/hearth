@@ -523,6 +523,8 @@ public partial class PlayScript : Node
                     return "it never came to that";
                 // given offer jonah mira kind: the one makes the other that offer, free of anyone else
                 case "offer" when Who(w[1]) is { } who:
+                    // (In the one breath: left a frame between, one of them has sometimes set off somewhere.)
+                    foreach (var id in new[] { w[1], w[2] }) if (Who(id) is { } one) { Actions.StopAction(world, one); one.Queue = new List<QueuedUse>(); one.ThinkAt = Life.Now(world) + 60; }
                     foreach (var id in new[] { w[1], w[2] })
                         foreach (var group in world.Society.Groups.Where((g) => g.MemberIds.Contains(id)).ToList()) world.Society.Groups.Remove(group);
                     return Actions.OfferSocial(world, who, w[2], w[3]) is var line && SocialModel.SharedGroup(world, w[1], w[2]) != null ? null : line;
