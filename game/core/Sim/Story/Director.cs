@@ -235,7 +235,7 @@ public static class Director
                     return new StoryCard(GOAL + agent.Id, "goal", turn.Title, agent.Id, null, $"{Life.First(agent)} has got this far, and there are two ways on.", turn.Question, turn.Choices, 0);
             return null;
         }
-        return new StoryCard(ask.Id, ask.Kind, view.Def.Title, view.Me.Id, view.Other?.Id, view.Def.Cause(view), view.Def.Text(view), view.Def.Answers.Where((answer) => answer.If?.Invoke(view) != false).Select((answer) => new StoryChoice(answer.Id, answer.Label(view), answer.Hint)).ToList(), ask.Until);
+        return new StoryCard(ask.Id, ask.Kind, view.Def.Title, view.Me.Id, view.Other?.Id, view.Def.Cause(view), view.Def.Text(view), view.Def.Answers.Where((answer) => answer.If?.Invoke(view) != false).OrderBy((answer) => Life.Hash(world, ask.Id, answer.Id)).Select((answer) => new StoryChoice(answer.Id, answer.Label(view), answer.Hint)).ToList(), ask.Until);
     }
 
     /// <summary>The player's word on it. Returns how it went, to show.</summary>

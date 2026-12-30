@@ -16,7 +16,7 @@ public class WorkTradesTests
 
     static World Copy(World w) => SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "x"));
 
-    static World At(string careerId, double seed = 5)
+    internal static World At(string careerId, double seed = 5)
     {
         var w = Worlds.CreateLane(seed);
         Life.Ensure(w);
@@ -106,6 +106,7 @@ public class WorkTradesTests
         w.Life!.Story!.Later[0].Due = Life.Now(w);
         for (var i = 0; i < 20 && w.Life.Story.Later.Count > 0; i++) SimLoop.Simulate(w, 10);
         Assert.Empty(w.Life.Story.Later);
+        Assert.Contains(w.Life.Log, (entry) => entry.Text.Contains("was not there to hear it"));
         Assert.DoesNotContain(me.Memory, (m) => m.Kind == "work_story");
     }
 

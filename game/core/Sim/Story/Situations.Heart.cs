@@ -48,7 +48,7 @@ public static partial class Situations
             Past = (v) => $"{v.M} knows who wrote the note, and it does not want an answer now",
             Errands = new[]
             {
-                D("leave", (v) => new Going("spot", "To the pavilion, with a reply", 4, v.Me) { Act = "stay", Spot = Happenings.PAVILION, Until = Now(v) + 600 }, (v) => { Mood(v, v.Me, "Four lines, no name", 6, "flirty", 24); Feel(v, v.Other!, v.Me, ("attraction", 4)); return $"{v.M} left an answer under the pavilion bench, and came back to see that it was still there"; }, (v) => $"{v.M} got as far as the gate with it"),
+                D("leave", (v) => new Going("spot", "To the pavilion, with a reply", 4, v.Me) { Act = "stay", Spot = Happenings.PAVILION, Until = Now(v) + 600 }, (v) => { Mood(v, v.Me, "Four lines, no name", 6, "flirty", 24); Feel(v, v.Other!, v.Me, ("attraction", 4)); return $"{v.M} left an answer under the pavilion bench, and walked away from it twice"; }, (v) => $"{v.M} got as far as the gate with it"),
                 D("bench", (v) => new Going("spot", "At the pavilion, where the note was", 40, v.Me, v.Other!) { Spot = Happenings.PAVILION, Tone = "confide", From = Evening(v), Until = Evening(v) + 180 }, (v) =>
                 {
                     Both(v, v.Me, v.Other!, ("attraction", 12), ("friendship", 8), ("closeness", 10), ("trust", 5));

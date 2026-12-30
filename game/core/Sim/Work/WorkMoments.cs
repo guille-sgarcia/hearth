@@ -172,7 +172,7 @@ public static partial class WorkMoments
     internal static bool Returns(string id, string answer) => ById(id) is { } moment && (answer == "first" ? moment.First : answer == "second" ? moment.Second : null) is { } way && (way.Later ?? way.Lost) != null;
 
     /// <summary>The day has come for what was done at work. (Whoever has left there since hears nothing of it.)</summary>
-    internal static void Return(World world, Agent agent, string id, string answer, bool? well)
+    public static void Return(World world, Agent agent, string id, string answer, bool? well)
     {
         if (ById(id) is not { At: { } careerId } moment) return;
         var way = answer == "first" ? moment.First : moment.Second;

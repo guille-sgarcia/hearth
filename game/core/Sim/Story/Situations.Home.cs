@@ -393,7 +393,7 @@ public static partial class Situations
                 v.World.Life!.Promises.RemoveAll((row) => row.From == v.Me.Id && row.To == v.Other!.Id);
                 Both(v, v.Me, v.Other!, ("trust", 8), ("friendship", 6), ("closeness", 5));
                 Recall(v, v.Other!, "kept_promise", $"{v.M} kept their word", v.Me, 0.5, 48);
-                return $"{v.M} left the {Life.WorkName(v.What!)} on the hour and went to {v.O}, as said";
+                return $"{v.M} left the {Life.WorkName(v.What!)} to get on without them, and went to {v.O}, as said";
             }, (v) => $"{v.M} left work for {v.O}, and {v.O} was not to be found. {Boss(v)} was") },
         },
 
