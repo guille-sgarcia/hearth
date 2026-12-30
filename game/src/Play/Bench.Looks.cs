@@ -13,14 +13,6 @@ public partial class Bench
     const float PlayPitch = 50 * MathF.PI / 180;
     static readonly Stop[] LooksStops =
     [
-        new("washer-near", new(4.59f,.84f,5.45f), 1.26f, .64f, 12.6f, 12, WeatherKind.Clear, Cast.Sim, "Fitting"),
-        new("washer-far", new(4.59f,.84f,5.45f), 1.26f, .64f, 12.6f, 12, WeatherKind.Clear, Cast.Sim, "Fitting"),
-        new("dryer-near", new(4.59f,.84f,6.15f), 1.26f, .64f, 12.6f, 12, WeatherKind.Clear, Cast.Sim, "Fitting"),
-        new("dryer-far", new(4.59f,.84f,6.15f), 1.26f, .64f, 12.6f, 12, WeatherKind.Clear, Cast.Sim, "Fitting"),
-        new("fridge-near", new(5.15f,1.24f,4.15f), 1.31f, .64f, 12.6f, 12, WeatherKind.Clear, Cast.Sim, "Fitting"),
-        new("fridge-far", new(5.15f,1.24f,4.15f), 1.31f, .64f, 12.6f, 12, WeatherKind.Clear, Cast.Sim, "Fitting"),
-        new("bookcase-near", new(5.35f,1.21f,8.6f), 0.31f, .64f, 12.6f, 12, WeatherKind.Clear, Cast.Sim, "Fitting"),
-        new("bookcase-far", new(5.35f,1.21f,8.6f), 0.31f, .64f, 12.6f, 12, WeatherKind.Clear, Cast.Sim, "Fitting"),
         new("twelve", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve standing, 50 degrees down"),
         new("day-talk", new(22, 1.15f, -6), 0.32f, 0.16f, 2.9f, 12, WeatherKind.Clear, Cast.Wardrobe, "noon"),
         new("dusk", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 18.75f, WeatherKind.Clear, Cast.Wardrobe, "evening"),

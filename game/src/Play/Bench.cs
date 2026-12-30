@@ -308,8 +308,6 @@ public partial class Bench : Node
         _allocated = 0;
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
-        foreach (var m in GetTree().Root.FindChildren("Far","MeshInstance3D",true,false).OfType<MeshInstance3D>())
-            m.VisibilityRangeBegin = s.Name.EndsWith("near") ? 50f : 2f;
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;

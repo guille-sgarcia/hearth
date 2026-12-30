@@ -16,6 +16,18 @@ namespace Hearth.Core.Tests.Sim;
 [Collection("Walk field")]
 public class BuiltinTests
 {
+    [Fact]
+    public void CountBeforeEdit()
+    {
+        try
+        {
+            var opened = BuildLife.OpenHome(Worlds.CreateLane(7));
+            Assert.True(opened.Ok);
+            Assert.Equal(14,opened.Value.Openings.Count(o => o.Kind == "window"));
+        }
+        finally { Done(); }
+    }
+
     static void Done()
     {
         BuildLife.ResetPublished();
