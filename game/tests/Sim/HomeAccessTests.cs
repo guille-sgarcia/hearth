@@ -128,10 +128,10 @@ public class HomeAccessTests : IDisposable
         var due = HomeHousing.Homes(w, "ash").Single(h => h.Lot == Lot).Due;
         var progress = new List<MoveProgress>();
         var move = HomeHousing.MoveHome(w, "ash", Lot, progress: progress.Add);
+        Assert.True(move.Ok, move.Reason);
         Assert.Equal(new MoveProgress("Packing", 0, count), progress.First());
         Assert.Equal(new MoveProgress("Unpacking", count, count), progress.Last());
         Assert.Equal(Enumerable.Range(0, count), progress.Where(p => p.Stage == "Finding places").Select(p => p.Done));
-        Assert.True(move.Ok, move.Reason);
         var kept = w.Buildings[Lot].Furniture.Where(p => p.Id.StartsWith("mine")).ToList();
         Assert.NotEmpty(kept);
         Assert.Equal(paid, kept.Sum(p => p.Paid ?? 0) + Cash() - before + due);
@@ -147,10 +147,15 @@ public class HomeAccessTests : IDisposable
         var w = Worlds.CreateLane(9271);
         var entry = Check(BuildLife.OpenHome(w));
         entry = Check(V.TryRemoveWall(entry, "kept-ash-house-10"));
+        var hutch = Catalog.ShelfEntry("room-dining-hutch")!;
+        entry = Check(V.TryAddFurniture(entry, new FurniturePiece
+        {
+            Id = "hutch", Kind = hutch.Kind!, Catalog = hutch.Catalog, Footprint = hutch.Footprint!,
+            Position = new(11.40478030937015, 4.55521791500748), Rotation = Math.PI / 2, Paid = hutch.Price,
+        }));
+        Assert.Null(HomePlots.ExitRefusal(w, entry, entry));
         var room = Check(V.TryAddRoom(entry, "box", new(9, 5), new(11, 7)));
-        var why = HomePlots.ExitRefusal(w, room, entry);
-        BuildPlayTests.Commit(w, new BuildingSession("lane", room));
-        Assert.True(why != null, $"bed={FromOutside(w, "ash-house", "bed")} food={FromOutside(w, "ash-house", "larder")} toilet={FromOutside(w, "ash-house", "toilet")}");
+        Assert.NotNull(HomePlots.ExitRefusal(w, room, entry));
     }
 
     [Fact]
