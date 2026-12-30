@@ -55,12 +55,12 @@ public static class SocialOffers
 
     static bool Steering(World world) => world.Control != null && Math.Abs(world.Control.WishX) + Math.Abs(world.Control.WishZ) > 0.2;
 
-    static bool Willing(World world, Agent actor, Agent target)
+    internal static bool Willing(World world, Agent actor, Agent target, DirectedFeelings? trial = null)
     {
         if (target.Role == "player" && Steering(world)) return false;
         if (target.Needs.Energy < 18 || target.Needs.Hunger < 16) return false;
         if (Life.Glad(target)) return true;
-        var friendship = SocialModel.Feelings(world, target.Id, actor.Id).Friendship;
+        var friendship = (trial ?? SocialModel.Feelings(world, target.Id, actor.Id)).Friendship;
         if (friendship >= 48) return true;
         if (target.Needs.Social < 48) return true;
         // In a world with lives, a neighbour who barely knows you is less quick to wave you off.

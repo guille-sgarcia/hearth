@@ -16,7 +16,7 @@ public static partial class SocialStories
             row.Contributions != null && !w.LifeOff)
         {
             var reason = BondLedger.Select(row.Contributions.Where(c => c.Friendship < 0),
-                set => BondLedger.Without(row, set).Friendship >= 8);
+                set => SocialOffers.Willing(w, listener, speaker, BondLedger.Without(row, set)));
             if (reason is { Count: 1 } && reason[0].Holder == speaker.Id)
                 shared = reason[0].Chain[0];
         }

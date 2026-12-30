@@ -31,19 +31,29 @@ public class LongLifeTests(ITestOutputHelper output)
     [Fact]
     public void AConfessionIsLocalAndLeadsToAConversationAndARecordedChoice()
     {
-        var (w, a, b) = Partners(5101);
+        for (int seed = 5101; seed < 5401; seed++) CheckConfession(seed);
+    }
+
+    static void CheckConfession(int start)
+    {
+        var (w, a, b) = Partners(start);
         var admirer = w.Agents.First(p => p.Role != "player" && p != b && LifeStages.RomanceFits(w, p, a));
         (admirer.X, admirer.Z) = (9, 0);
         b.X = 50;
         var row = SocialModel.Feelings(w, admirer.Id, a.Id);
-        row.Friendship = row.Attraction = 85;
+        row.Friendship = 85;
+        row.Attraction = 30;
+        var affection = Life.Remember(w, admirer, "flirt", "We flirted", a.Id, 0.5, 55);
+        SocialModel.NudgeFrom(w, admirer.Id, a.Id, affection, ("attraction", 55));
         // Find a compatible pair without making every seed force the same triangle.
-        for (int seed = 5101; seed < 5150 && w.Life!.Moments == null; seed++)
+        for (int seed = start; seed < start + 50 && w.Life!.Moments == null; seed++)
         {
             w.Seed = seed;
             Live.Tick(w);
         }
-        Assert.Contains(w.Life!.RecentReactions!, r => r.Kind == "triangle" && r.ActorId == admirer.Id);
+        var admission = Assert.Single(w.Life!.RecentReactions!, r => r.Kind == "triangle" && r.ActorId == admirer.Id);
+        Assert.Equal(affection.Id, Assert.Single(admission.Causes));
+        Assert.True(BondLedger.Without(row, row.Contributions!.Where(c => c.Chain[0].Id == affection.Id)).Attraction < 34);
         Assert.DoesNotContain(b.Memory, m => m.Kind == "jealous");
         (b.X, b.Z) = (11, 0);
         w.Clock.Minute += 15;
