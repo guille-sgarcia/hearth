@@ -41,6 +41,8 @@ public sealed class DrawnHouse
     public HouseholdView House => _house;
     public HouseholdModel? Model => _model;
     public bool Closed { get; private set; }
+    double _lastStory;
+    Rect2 _bounds;
     public int Solids => _solids.Count;
     public int Doors => _doors.Count;
 
@@ -88,6 +90,7 @@ public sealed class DrawnHouse
             _pieces.Clear();
             return;
         }
+        _bounds = Bounds(model);
         _house.Sync(model, keep);
         foreach (var piece in model.Furniture.Where(f => f.Catalog == "decor/floor-lamp"))
         {
@@ -268,14 +271,18 @@ public sealed class DrawnHouse
         var player = _state.Player;
         var story = player is { } p ? StoryAt(p.Y) : 0;
         var local = player is { } q ? Geom.CityToLocal(model.CityAnchor, new Vec2(q.X, q.Z)) : (Vec2?)null;
-        var inside = local is { } l && InRoom(l, story);
-        var beside = !inside && local is { } b && Near(model, b, 2.5);
+        var inside = local is { } l && Near(l, 0) && InRoom(l, story);
+        var beside = !inside && local is { } b && Near(b, 2.5f);
         var mode = _state.Walls;
         // A low camera can see in from the pavement, even while following someone
         // across the street. Keep a wider margin on exit to avoid flicker.
         var window = eye.Y < (Closed ? 5 : 6) &&
-            Near(model, Geom.CityToLocal(model.CityAnchor, new Vec2(eye.X, eye.Z)), Closed ? 12 : 15);
+            Near(Geom.CityToLocal(model.CityAnchor, new Vec2(eye.X, eye.Z)), Closed ? 12 : 15);
         var closed = !inside && !beside && !window && (OverLane || model.Roofs.Count > 0);
+        // When the lane is showing the roof, the hidden interior cannot be cut.
+        // Doors, lights and collision continue to run independently.
+        if (closed && Closed && OverLane && story == _lastStory) return;
+        _lastStory = story;
         if (closed != Closed)
         {
             Closed = closed;
@@ -289,7 +296,7 @@ public sealed class DrawnHouse
             foreach (var rid in _solids) ignore.Add(rid);
             _view.Camera.Ignore = ignore;
         }
-        var ease = 1f - Mathf.Exp(-dt * 9f);
+        var ease = closed && OverLane ? 1f : 1f - Mathf.Exp(-dt * 9f);
         var lowered = new HashSet<string>();
         foreach (var piece in _pieces)
         {
@@ -392,10 +399,7 @@ public sealed class DrawnHouse
         foreach (var item in _model.Furniture)
         {
             if (item.Builtin == null || !InRoom(item.Position, item.Story ?? 0)) continue;
-            foreach (var (node, _) in BuiltinDrawing.NodesOf(item.Id))
-            {
-                node.Visible = !Closed;
-            }
+            foreach (var (node, _) in BuiltinDrawing.NodesOf(item.Id)) node.Visible = !Closed;
         }
     }
 
@@ -432,14 +436,18 @@ public sealed class DrawnHouse
         }
     }
 
-    static bool Near(HouseholdModel model, Vec2 at, double margin)
+    bool Near(Vec2 at, float margin) => _bounds.Size.X > 0 && _bounds.Size.Y > 0 &&
+        at.X >= _bounds.Position.X - margin && at.X <= _bounds.End.X + margin &&
+        at.Z >= _bounds.Position.Y - margin && at.Z <= _bounds.End.Y + margin;
+
+    static Rect2 Bounds(HouseholdModel model)
     {
-        if (model.Walls.Count == 0) return false;
-        var minX = model.Walls.Min((w) => Math.Min(w.A.X, w.B.X)) - margin;
-        var maxX = model.Walls.Max((w) => Math.Max(w.A.X, w.B.X)) + margin;
-        var minZ = model.Walls.Min((w) => Math.Min(w.A.Z, w.B.Z)) - margin;
-        var maxZ = model.Walls.Max((w) => Math.Max(w.A.Z, w.B.Z)) + margin;
-        return at.X >= minX && at.X <= maxX && at.Z >= minZ && at.Z <= maxZ;
+        if (model.Walls.Count == 0) return default;
+        var minX = model.Walls.Min((w) => Math.Min(w.A.X, w.B.X));
+        var maxX = model.Walls.Max((w) => Math.Max(w.A.X, w.B.X));
+        var minZ = model.Walls.Min((w) => Math.Min(w.A.Z, w.B.Z));
+        var maxZ = model.Walls.Max((w) => Math.Max(w.A.Z, w.B.Z));
+        return new Rect2((float)minX, (float)minZ, (float)(maxX - minX), (float)(maxZ - minZ));
     }
 
     /// <summary>True when the node's box stands between the camera and the person (knees to crown).</summary>

@@ -157,11 +157,11 @@ public partial class BuildMode
     {
         if (swatchId == Swatches.ORIGINAL && SelectedPiece is { } plain)
         {
-            Commit(Revise.TrySetPieceFinish(_session.Model, plain.Id, null), $"{Catalog.EntryOf(plain)?.Label ?? "Piece"} in its original colours");
+            Commit(Revise.TrySetPieceFinish(_session.Model, plain.Id, null), $"{Catalog.EntryOf(plain)?.Label ?? "Piece"} in its original colours", plain.Id);
             return;
         }
         if (SelectedPiece is not { } piece || Swatches.Of(swatchId) is not { } swatch) return;
-        Commit(Revise.TrySetPieceFinish(_session.Model, piece.Id, swatch.Id), $"{Catalog.EntryOf(piece)?.Label ?? "Piece"} in {swatch.Label.ToLowerInvariant()}");
+        Commit(Revise.TrySetPieceFinish(_session.Model, piece.Id, swatch.Id), $"{Catalog.EntryOf(piece)?.Label ?? "Piece"} in {swatch.Label.ToLowerInvariant()}", piece.Id);
     }
 
     /// <summary>A piece's decor value now (its own and its finish's).</summary>

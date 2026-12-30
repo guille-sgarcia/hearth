@@ -36,10 +36,14 @@ public static class BuiltinDrawing
     public static IReadOnlyList<(Node3D Node, float Height)> NodesOf(string pieceId) =>
         Placed.TryGetValue(pieceId, out var nodes) ? nodes : System.Array.Empty<(Node3D, float)>();
 
+    public static event System.Action? Reapplied;
+
     /// <summary>Draw the last house again: for lane pieces made after it was first drawn.</summary>
     public static void Reapply(LaneIndex lane)
     {
-        if (_models.Count > 0) ApplyAll(lane, _models);
+        if (_models.Count == 0) return;
+        ApplyAll(lane, _models);
+        Reapplied?.Invoke();
     }
 
     static void Tint(Node3D node, string finish)

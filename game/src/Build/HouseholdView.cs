@@ -244,6 +244,22 @@ void fragment() {
         AddChild(PlaceYard(model));
     }
 
+    /// <summary>A move or swatch affects one piece. Keep the surrounding house in place.</summary>
+    public void RefreshPiece(HouseholdModel model, string id)
+    {
+        if (Pieces.Remove(id, out var old))
+        {
+            Rest.Remove(id);
+            RemoveChild(old);
+            old.QueueFree();
+        }
+        var piece = model.Furniture.FirstOrDefault(p => p.Id == id);
+        if (piece == null || PlaceFurniture(model, piece, (float)Stories.GroundWallTop(model)) is not { } node) return;
+        AddChild(node);
+        Pieces[id] = node;
+        Rest[id] = node.Position.Y;
+    }
+
     static long Key(double v) => (long)Math.Round(v * 100);
 
     public static void Tag(Node node, string kind, double story, string? id = null)

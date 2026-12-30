@@ -143,7 +143,7 @@ public partial class BuildMode
 
     // ---- Commits -----------------------------------------------------------------------------
 
-    bool Commit(BuildingResult<HouseholdModel> result, string message)
+    bool Commit(BuildingResult<HouseholdModel> result, string message, string? pieceId = null)
     {
         if (result.Ok && BuildLife.OutsideLot(result.Value, _session.Model)) { Toast("Stay within your own lot"); return false; }
         var applied = Hearth.Core.Building.Play.ApplyEdit(_session, result, Purse());
@@ -152,7 +152,7 @@ public partial class BuildMode
             Toast(Said(applied.Issues, "; "));
             return false;
         }
-        Sync(message);
+        Sync(message, pieceId);
         return true;
     }
 
@@ -573,7 +573,7 @@ public partial class BuildMode
         // rather than grabbing a wall end behind it or doing nothing.
         var city = BuildLife.ToCity(model, point);
         var fixedPiece = _world.Objects.FirstOrDefault((obj) =>
-            obj.Block != null && (obj.Story ?? 0) == _level && !obj.Id.StartsWith("raised-") &&
+            obj.Block != null && (obj.Story ?? 0) == _level && !obj.Id.StartsWith("raised-") && !Builtins.Governed(model, obj.Id) &&
             Math.Abs(city.X - obj.X) <= obj.Block.Sx / 2 + 0.05 && Math.Abs(city.Z - obj.Z) <= obj.Block.Sz / 2 + 0.05);
         if (fixedPiece != null)
         {
@@ -613,6 +613,7 @@ public partial class BuildMode
         }
         _drag.Refusal = null;
         _hud.Tip(null, true);
+        _drag.Previewed = true;
         _session.Replace(moved.Value);
         return true;
     }
@@ -623,6 +624,14 @@ public partial class BuildMode
         var (had, last) = _dragMoves.Take();
         if (had) ApplyDragPoint(last);
         var piece = _drag.PieceId;
+        if (!_drag.Previewed)
+        {
+            // A click changes only the selection. No geometry, money or paths changed.
+            DropDrag();
+            _hud.Tip(null, true);
+            _hud.Paint();
+            return;
+        }
         var final = Model.CloneModel(_session.Model);
         _session.Replace(_drag.Origin);
         if (SameModel(_drag.Origin, final))
@@ -642,7 +651,7 @@ public partial class BuildMode
             Sync();
             return;
         }
-        Sync("Moved");
+        Sync("Moved", piece);
         if (piece != null) Settle(piece, 0.22f);
     }
 

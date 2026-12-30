@@ -58,8 +58,17 @@ public partial class PlayHouse : Node3D
             if (open) Detach();
             else _dirty = true;
         };
+        BuiltinDrawing.Reapplied += RefreshBuiltins;
         _session.WorldReplaced += () => _dirty = true;
         _session.ControlledChanged += (_) => _dirty = true;
+    }
+
+    public override void _ExitTree() => BuiltinDrawing.Reapplied -= RefreshBuiltins;
+
+    void RefreshBuiltins()
+    {
+        if (_detached) return;
+        foreach (var shell in _shells.Views) shell.RefreshBuiltins();
     }
 
     /// <summary>Build mode draws the house while it is open: put ours away and give the lane back.</summary>

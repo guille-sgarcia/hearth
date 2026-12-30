@@ -25,8 +25,8 @@ namespace Hearth.Build;
 /// While open it owns the camera (its own <see cref="BuildCamera"/>), the pointer and the keys,
 /// and edits <c>world.Building</c> through a <see cref="BuildingSession"/>: every edit is checked by
 /// the core validation (<c>Validate</c>, <c>Revise</c>), paid from the household's purse
-/// (<c>Play.ApplyEdit</c>), and published to the sim (<c>BuildLife.PublishHousehold</c>) as it lands.
-/// Cancel puts the house, the purse and the published objects back as they were on entering.
+/// (<c>Play.ApplyEdit</c>), and drawn in the editor. The sim publishes the result on <c>ReplaceWorld</c>.
+/// Cancel puts the house and the purse back as they were on entering.
 /// </summary>
 public partial class BuildMode : Node3D
 {
@@ -92,6 +92,7 @@ public partial class BuildMode : Node3D
         public HouseholdModel Origin = null!;
         public Func<Vec2, BuildingResult<HouseholdModel>> Apply = null!;
         public string? PieceId;
+        public bool Previewed;
         public string? Refusal;
     }
 
@@ -110,7 +111,7 @@ public partial class BuildMode : Node3D
         AddChild(_hud);
         _dragMoves = Throttle.LatestThrottle<Vec2>((point) =>
         {
-            if (ApplyDragPoint(point)) Sync();
+            if (ApplyDragPoint(point)) Sync(pieceId: _drag?.PieceId);
         }, DragSyncMs, _clock);
         _checks = Throttle.LatestThrottle<Vector2>(Check, DragSyncMs, _clock);
         Visible = false;
@@ -191,7 +192,6 @@ public partial class BuildMode : Node3D
                     if (_entryPurse.Money.TryGetValue(agent.Id, out var money)) agent.Money = money;
             }
             _world.BuildRevision += 1;
-            BuildLife.PublishHousehold(_world);
         }
         var changed = keep && _world.BuildRevision != _entryRevision && !SameModel(_entryModel, _world.Building);
         foreach (var (node, was) in _laneHidden)
@@ -275,14 +275,21 @@ public partial class BuildMode : Node3D
         return null;
     }
 
-    void Sync(string? message = null)
+    void Sync(string? message = null, string? pieceId = null)
     {
         _world.Building = _session.Model;
         var player = _world.Agents.FirstOrDefault(a => a.Role == "player");
         var residents = _world.Households.FirstOrDefault(h => h.Id == player?.HouseholdId)?.MemberIds.Count ?? 1;
         Checklist = HomePlots.Find(_session.Model.AdoptedStructureId) != null ? HomePlots.Check(_session.Model, residents) : null;
         _world.BuildRevision += 1;
-        BuildLife.PublishHousehold(_world);
+        // The sim is paused and still owns the live walk field. Publishing previews
+        // would recompute reachability from every doorstep on each mouse movement.
+        if (pieceId != null)
+        {
+            Household.RefreshPiece(_session.Model, pieceId);
+            FinishSync(message);
+            return;
+        }
         var covered = _session.Model.FloorFinishes.Count > 0;
         Household.SkipGroundFloors = _session.Model.AdoptedStructureId != null && HomePlots.Find(_session.Model.AdoptedStructureId) == null && !covered;
         Household.Sync(_session.Model);
@@ -304,6 +311,13 @@ public partial class BuildMode : Node3D
                 if (GodotObject.IsInstanceValid(node)) node.Visible = was;
             _laneHidden = HouseholdView.HideAdopted(_lane.City, adopted, covered);
         }
+        FinishSync(message);
+        // The lane is paused. Retire any batch containing a wall the editor just hid.
+        _lane?.Batches.Update(Camera.GlobalPosition, _session.Model.AdoptedStructureId, null);
+    }
+
+    void FinishSync(string? message)
+    {
         if (_lane != null) BuiltinDrawing.ApplyAll(_lane.Lane, _world.Buildings.Values);
         ResumeSettles();
         _marked = null;
