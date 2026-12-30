@@ -1,15 +1,17 @@
 # Hearth furniture trials
 
-These four models are original work in art/fittings. The reference screenshot guided the size and variety of details. No parts or textures were taken from it. Run from the repository root with Python 3, then sync and import as usual.
+These twelve models are original work in art/fittings. The reference screenshot guided the size and variety of details. No parts or textures were taken from it. Run from the repository root with Python 3, then sync and import as usual.
 
 ```sh
 python3 -B art/fittings/build.py
-python3 -B art/fittings/check.py
+python3 -B art/fittings/kitchen.py
+python3 -B art/fittings/bath.py
+python3 -B art/fittings/check.py --all
 node scripts/home-inventory.mjs > docs/swarm/HOME-INVENTORY.md
 bash game/tools/sync-models.sh
 ```
 
-The Python sources supersede the original Blender exports for these four paths only. Run this generator last if rebuilding the older library. The catalog double bed is separate from the single beds baked into cinder-lane.glb. The three Ash bookcases share a model. The bedroom instance is scaled to 70 percent.
+The Python sources supersede the original Blender exports for these twelve paths only. Run this generator last if rebuilding the older library. The catalog double bed is separate from the single beds baked into cinder-lane.glb. The three Ash bookcases share a model. The bedroom instance is scaled to 70 percent.
 
 ## Work from the silhouette inward
 
@@ -39,6 +41,19 @@ Double bed | 16,092 / 8 | 11,100 / 4 | 4
 
 The seven embedded images use at most 598 KiB as RGBA8 including mipmaps before compression, counting identical images in different files separately. Four unique tiles take 342 KiB with mipmaps. These are texture estimates only. Runtime vertex buffers, collision and shadow copies are separate. The door has its own surfaces so it can swing.
 
-## Bath repair
+## Kitchen and bathroom
 
-The separate tub still uses blender/export_bathroom.py. Its 1.40 × 0.56 m floor overlaps every wall by 20 mm below the water. Run the exporter in Blender or with bpy 4.3 and then run the geometry checks above. This repair leaves the original rim, taps, water and footprint alone.
+The Ash fridge keeps the lane root and its interaction ID. LaneFurniture replaces the old mesh children. The graded appliances in home/ remain separate. The cabinet and inset sink share a frame, grain and toe kick. Each carries two 128 square images, adding at most 342 KiB between them before deduplication.
+
+Model | Triangles | Materials
+---|---:|---:
+Dryer | 4,916 | 4
+Fridge | 3,464 | 3
+Range | 6,584 | 3
+Counter | 4,204 | 4
+Kitchen sink | 6,220 | 4
+Bathroom sink | 3,344 | 3
+Toilet | 3,348 | 3
+Tub | 4,052 | 3
+
+Use bath.py for the tub after any legacy Blender export. Of 81 vertical probes inside the central 80% of the footprint, the old tub missed 28 and the old shower missed 49. Both now cover all 81. Inspect the inside corners and the join under the taps by eye too.

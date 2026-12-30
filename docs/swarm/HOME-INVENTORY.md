@@ -99,17 +99,18 @@ lane/wall_s_solid | 864 | 1 | 2 | ash × 2
 lane/wall_s_trim | 408 | 1 | 2 | ash × 2
 props/bathroom/basin-vanity | 3480 | 7 | 2 | maple, birch
 props/bedroom/single-bed | 6360 | 3 | 2 | cedar, birch
-kit/bath-sink | 812 | 2 | 1 | ash
-kit/counter | 516 | 3 | 1 | ash
+kit/bath-sink | 3344 | 3 | 1 | ash
+kit/counter | 4204 | 4 | 1 | ash
 kit/door | 260 | 3 | 1 | ash
-kit/dryer | 436 | 5 | 1 | ash
+kit/dryer | 4916 | 4 | 1 | ash
+kit/fridge | 3464 | 3 | 1 | ash
 kit/grill | 108 | 1 | 1 | ash
 kit/phone | 60 | 2 | 1 | ash
-kit/shower | 6700 | 5 | 1 | ash
+kit/shower | 6730 | 6 | 1 | ash
 kit/sofa | 544 | 3 | 1 | ash
 kit/table | 956 | 2 | 1 | ash
-kit/toilet | 508 | 2 | 1 | ash
-kit/tub | 448 | 3 | 1 | ash
+kit/toilet | 3348 | 3 | 1 | ash
+kit/tub | 4052 | 3 | 1 | ash
 kit/washer | 6836 | 5 | 1 | ash
 kit/yard-bench | 108 | 1 | 1 | ash
 lane/bench | 392 | 2 | 1 | cedar
@@ -117,7 +118,6 @@ lane/chimney | 12 | 1 | 1 | ash
 lane/desk | 564 | 3 | 1 | ash
 lane/desk chair | 560 | 1 | 1 | ash
 lane/dormer | 12 | 1 | 1 | orchard
-lane/fridge | 280 | 2 | 1 | ash
 lane/gable_e | 100 | 1 | 1 | ash
 lane/gable_e | 696 | 1 | 1 | ash
 lane/gable_w | 100 | 1 | 1 | ash
