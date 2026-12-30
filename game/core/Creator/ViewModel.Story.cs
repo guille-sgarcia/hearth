@@ -15,7 +15,7 @@ public static partial class CreatorVM
     public static class StoryText
     {
         public const string Zone = "Story", Self = "Who they are", Ties = "People they know", Past = "Memories";
-        public const string IntroSelf = "Write where this person starts: a little of who they are, what they want and what they fear. It becomes their life when you press Done.";
+        public const string IntroSelf = "Choose up to three traits. A fourth replaces the oldest. Leave blank to let the lane decide.";
         public const string IntroTies = "How do they know everyone? Old friends seek each other out; exes keep their distance.";
         public const string IntroPast = "A memory or two they arrive with. They show in how this person feels, and fade like any memory.";
         public const string Household = "Household", Neighbours = "On the lane", NoOne = "No one else lives here yet. Add a person, or start them in a lived-in neighbourhood.";
@@ -168,6 +168,13 @@ public static partial class CreatorVM
             default:
             {
                 output.Add(new Section.Note("story:intro", StoryText.IntroSelf, "muted"));
+                var chosen = Disposition.Clean(story.Traits);
+                var choices = Disposition.All.Where(d => d.Id != "romantic" || Grown.Is(self.Years)).ToList();
+                output.Add(new Section.Segmented("story:traits", $"Traits · {chosen.Count}/3",
+                    choices.Select(d => new OptionVM(d.Id, d.Name, chosen.Contains(d.Id))).ToList(),
+                    id => Put(story.WithTrait(id, !chosen.Contains(id)))));
+                foreach (var d in choices.Where(d => chosen.Contains(d.Id)))
+                    output.Add(new Section.Note("story:why:" + d.Id, $"{d.Name}: {d.Motive}"));
                 foreach (var (axis, label) in STORY_AXES)
                 {
                     var pair = Life.TRAITS.Where((t) => t.Axis == axis).ToList();

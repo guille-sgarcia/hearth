@@ -354,6 +354,14 @@ public static partial class Actions
                 if (grouped.Mode == "walk" && partner.Action?.Type == "go" && !atSlot && slot != null)
                 {
                     Go(world, agent, slot.X, slot.Z, new Followup { Type = "talk", PartnerId = partner.Id }, null, grouped.Story);
+                    // If a moving group's slot has no route, Go leaves the finished walk
+                    // in place. Its empty waypoint list otherwise retries every substep.
+                    if (replacing != null && ReferenceEquals(PostureOf(agent), replacing))
+                    {
+                        SocialModel.DropMember(world, agent.Id);
+                        agent.SocialCooldown = Math.Max(agent.SocialCooldown, 15);
+                        Done();
+                    }
                     return;
                 }
                 if (near || atSlot)

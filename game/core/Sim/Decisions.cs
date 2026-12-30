@@ -238,7 +238,14 @@ public static class Decisions
         double Adjust(double score, Intent intent)
         {
             var trait = PersonalityBias(agent, intent.Type, night);
-            foreach (var d in dispositions) trait += d.Bias(intent);
+            if (dispositions.Length != 0)
+            {
+                var obj = intent.ObjectId == null ? null : world.Objects.FirstOrDefault(o => o.Id == intent.ObjectId);
+                var otherPerson = intent.PartnerId == null ? null : world.Agents.FirstOrDefault(p => p.Id == intent.PartnerId);
+                double named = 0;
+                foreach (var d in dispositions) named += d.Preference(world, agent, intent, obj, otherPerson);
+                trait += Math.Clamp(named, -60, 60);
+            }
             var feel = EmotionBias(emotion, intent.Type);
             var goal = Goals.GoalBias(agent, intent.Type);
             var total = score + trait + feel;
@@ -266,6 +273,9 @@ public static class Decisions
                     _ => 100
                 };
                 if (level < 30) score += 145;
+                if (intent.Type == "sleep" && Rhythm.On(world) && Rhythm.NightHours(world.Clock.Minute) &&
+                    (world.Clock.Minute >= 22 * 60 || world.Clock.Minute < 270) && motives.Hunger > 28 && motives.Hygiene > 24)
+                    score += 125;
             }
             var stop = MorningStop(intent);
             var next = !string.IsNullOrEmpty(stop) ? score - RepeatedMorning(world, agent, intent.Type, stop) : score;
@@ -439,7 +449,6 @@ public static class Decisions
         Happenings.Offer(world, agent, plan, Consider);
         SocialStories.Invite(world, agent, Consider);
         Rhythm.Offer(world, agent, plan, Consider);
-        if (played && Rhythm.On(world)) Makeshift.Offer(world, agent, Consider);
         LiveOffers.Offer(world, agent, plan, Consider);
         if (Family.On(world))
         {
@@ -457,13 +466,17 @@ public static class Decisions
                 var explanation = Autonomy.Explain(world, agent, picked, part.Need, part.Trait, part.Emotion, part.Goal, part.Life, part.Other);
                 // A reluctance is invisible on the winning score. Name it when removing the
                 // penalty would have put a different activity ahead.
-                foreach (var option in options)
+                for (var index = 0; index < options.Count; index++)
                 {
+                    var option = options[index];
                     if (option.Intent == picked || option.Score > options[at].Score) continue;
                     var gap = options[at].Score - option.Score;
-                    if (gap >= 32) continue;
-                    var avoided = dispositions.FirstOrDefault(d => -d.Bias(option.Intent) > gap);
-                    if (avoided != null && avoided.Bias(picked) == 0)
+                    if (gap >= 62 || why[index].Trait >= -gap && option.Intent.Type != "seek") continue;
+                    var candidate = option.Intent;
+                    var piece = candidate.ObjectId == null ? null : world.Objects.FirstOrDefault(o => o.Id == candidate.ObjectId);
+                    var person = candidate.PartnerId == null ? null : world.Agents.FirstOrDefault(p => p.Id == candidate.PartnerId);
+                    var avoided = dispositions.FirstOrDefault(d => -d.Preference(world, agent, candidate, piece, person) > gap);
+                    if (avoided != null && !explanation.Contains(avoided.Name))
                     {
                         explanation += $" · {avoided.Name}: avoiding {Autonomy.What(world, option.Intent)}";
                         break;

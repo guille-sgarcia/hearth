@@ -619,15 +619,15 @@ public static partial class Actions
     /// <summary>Ask someone. They accept, refuse, or change the offer. The line is for the player.</summary>
     public static string OfferSocial(World world, Agent actor, string targetId, string offerId)
     {
-        Autonomy.Ordered(world, actor);
-        return StartSocial(world, actor, targetId, offerId);
+        return StartSocial(world, actor, targetId, offerId, ordered: true);
     }
 
-    static string StartSocial(World world, Agent actor, string targetId, string offerId)
+    static string StartSocial(World world, Agent actor, string targetId, string offerId, bool ordered = false)
     {
         var target = FindAgent(world, targetId);
         if (target == null || target.Id == actor.Id) return "They aren't here";
-        var result = SocialOffers.PerformSocial(world, actor, target, offerId);
+        var result = SocialOffers.PerformSocial(world, actor, target, offerId, ordered);
+        if (ordered && result.Refused && Autonomy.PlayingSelf(actor)) return result.Line;
         if (result.Refused)
         {
             actor.SocialCooldown = 30;
@@ -758,13 +758,15 @@ public static partial class Actions
         {
             var site = Workplaces.WorkSiteById(action.WorkplaceId!);
             var open = site != null && Shift.CareerWindowOpen(world.Clock.Minute, site.CareerId);
-            if ((!open && agent.Role != "player") || (Autonomy.PlayingSelf(agent) && (!open || Autonomy.NeedsBreak(agent))))
+            var independent = agent.Role != "player" || !world.LifeOff && Autonomy.Acts(agent);
+            if (!open && independent || Autonomy.PlayingSelf(agent) && Autonomy.NeedsBreak(agent))
             {
-                CancelAction(world, agent);
+                EndShift(world, agent);
+                PromoteQueue(world, agent);
                 return;
             }
             var paid = Shift.AccrueShift(world, agent, simMinutes);
-            if ((agent.Role != "player" || Autonomy.PlayingSelf(agent)) && Shift.TakeLunch(agent))
+            if (independent && Shift.TakeLunch(agent))
             {
                 var at = Workplaces.WorkSiteById(action.WorkplaceId!);
                 Remember(world, agent, $"Ate lunch on the shift at the {at?.Name ?? "workplace"}", place: at?.Id ?? agent.HomeChunkId, weight: 6, slant: 0.1);

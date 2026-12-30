@@ -164,14 +164,21 @@ public static partial class Life
     public static Memory Remember(World world, Agent agent, string kind, string text, string? about, double slant, double weight, double? fade = null, string? heard = null, string? from = null)
     {
         var now = Now(world);
-        // A second lie after being caught (or a second secret after keeping one) opens a
-        // new choice. Coalescing it into the old entry would put it before its resolution.
-        if (heard == null && !SocialStories.Known(kind))
+        if (heard == null)
         {
             for (var i = agent.Memory.Count - 1; i >= 0; i--)
             {
                 var old = agent.Memory[i];
                 if (old.Kind != kind || old.About != about || old.Heard != null) continue;
+                if (SocialStories.Known(kind))
+                {
+                    if (old.Text != text || old.Participants is { Count: > 2 }) break;
+                    // Refresh in chronological order: a new confidence comes after yesterday's promise.
+                    agent.Memory.RemoveAt(i);
+                    agent.Memory.Add(old);
+                    (old.Day, old.Minute, old.Slant, old.Weight) = (world.Clock.Day, world.Clock.Minute, slant, weight);
+                    return old;
+                }
                 if (now - (old.Day * 1440 + old.Minute) > 720) break;
                 old.Weight = Memories.ClampWeight(Math.Max(old.Weight ?? 0, weight) + weight * 0.25);
                 old.Slant = Memories.ClampSlant(((old.Slant ?? 0) + slant) / 2 + Math.Sign(slant) * 0.05);
