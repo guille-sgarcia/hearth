@@ -6,8 +6,14 @@ using Xunit;
 namespace Hearth.Core.Tests.Menu;
 
 [Collection("Walk field")]
-public class NewGamesTests
+public class NewGamesTests : System.IDisposable
 {
+    public void Dispose()
+    {
+        BuildLife.ResetPublished();
+        Hearth.Core.Building.Occupy.SetWalkField(null);
+    }
+
     [Fact]
     public void EveryHouseholdCanBeBegunByAnyoneInIt()
     {

@@ -53,6 +53,47 @@ public class LaneInteriorTests : IDisposable
     }
 
     [Fact]
+    public void WalkingToWorkFromEachBedTakesNoLongerThanInTheOriginalLane()
+    {
+        // Start early with the same wake-up point on the clock, clear of other residents.
+        // Only the starting bed and the route out of each house should change.
+        static double Travel(string id, bool furnished)
+        {
+            BuildLife.ResetPublished();
+            Occupy.SetWalkField(null);
+            var w = furnished ? Worlds.CreateFurnishedLane(701) : Worlds.CreateLane(701);
+            BuildLife.PublishHousehold(w);
+            var a = w.Agents.Single(a => a.Id == id);
+            HomeHousing.SwitchHousehold(w, a.HouseholdId!);
+            foreach (var other in w.Agents)
+            {
+                other.Role = other == a ? "player" : "resident";
+                Actions.CancelAction(w, other);
+                if (other != a) (other.X, other.Z) = (28, 21);
+            }
+            Autonomy.Set(w, a, "off");
+            w.Clock.Day = 3;
+            w.Clock.Minute = 120;
+            w.Clock.TimeScale = 9;
+            var beds = w.Objects.Where(o => o.ChunkId == a.HomeChunkId && o.Kind == "bed");
+            var bed = id is "jonah" or "ren" ? beds.Last() : beds.First();
+            (a.X, a.Z, a.Story) = (bed.UseX, bed.UseZ, bed.Story ?? 0);
+            var site = Workplaces.WorkSiteById(Jobs.JobFor(id)!.WorkplaceId)!;
+            Actions.AttendWork(w, a, site.Id, "follow");
+            for (var i = 0; i < 1500 && !Commute.AtWorkplace(a, site); i++) SimLoop.Simulate(w, .05);
+            Assert.True(Commute.AtWorkplace(a, site), id);
+            return w.Clock.Minute - 120;
+        }
+
+        foreach (var id in new[] { "mira", "jonah", "ren", "adele", "soren", "nia", "maren", "tess", "hugo" })
+        {
+            var before = Travel(id, false);
+            var after = Travel(id, true);
+            Assert.True(after <= before, $"{id} took {after:F1} minutes, was {before:F1}");
+        }
+    }
+
+    [Fact]
     public void EveryStartingPieceCanBePlacedByBuildMode()
     {
         var w = Worlds.CreateFurnishedLane(11);

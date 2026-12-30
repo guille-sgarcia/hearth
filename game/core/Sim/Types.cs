@@ -161,9 +161,9 @@ public sealed class Followup : JsObject
     public string? Label { get => _label; set { if (value != null) JsJson.NoteKey(this, "label"); _label = value; } }
     string? _label;
     public string? ObjectId { get => _objectId; set { if (value != null) JsJson.NoteKey(this, "objectId"); _objectId = value; } }
+    string? _objectId;
     public string? PantryId { get => _pantryId; set { if (value != null) JsJson.NoteKey(this, "pantryId"); _pantryId = value; } }
     string? _pantryId;
-    string? _objectId;
     public string? Verb { get => _verb; set { if (value != null) JsJson.NoteKey(this, "verb"); _verb = value; } }
     string? _verb;
     public string? Clip { get => _clip; set { if (value != null) JsJson.NoteKey(this, "clip"); _clip = value; } }
@@ -223,9 +223,9 @@ public sealed class Action : JsObject
     double? _idle;
     // use
     public string? ObjectId { get => _objectId; set { if (value != null) JsJson.NoteKey(this, "objectId"); _objectId = value; } }
+    string? _objectId;
     public string? PantryId { get => _pantryId; set { if (value != null) JsJson.NoteKey(this, "pantryId"); _pantryId = value; } }
     string? _pantryId;
-    string? _objectId;
     public string? Verb { get => _verb; set { if (value != null) JsJson.NoteKey(this, "verb"); _verb = value; } }
     string? _verb;
     public string? Clip { get => _clip; set { if (value != null) JsJson.NoteKey(this, "clip"); _clip = value; } }
