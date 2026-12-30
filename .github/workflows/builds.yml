@@ -126,7 +126,7 @@ jobs:
     name: Start it on Windows
     needs: exports
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -153,6 +153,12 @@ jobs:
           # (First that it can tell: a program that does nothing has not saved and quit.)
           if game/tools/quits.sh 2 true > /dev/null; then echo "quits.sh passes a program that does nothing"; exit 1; fi
           game/tools/quits.sh 100 windows/Hearth.exe
+      - name: One world after another in a running game, thirty rounds
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          LOADS_LIMIT: 1300
+        run: game/tools/loads.sh 30 windows/Hearth.exe
       # Files another program holds open are only in the way here.
       - uses: actions/setup-dotnet@v4
         with:
@@ -204,7 +210,7 @@ jobs:
     needs: exports
     # (Not an older one: macOS 15 lets through the signature macOS 26 refuses.)
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -237,6 +243,12 @@ jobs:
         run: |
           if game/tools/quits.sh 2 true > /dev/null; then echo "quits.sh passes a program that does nothing"; exit 1; fi
           game/tools/quits.sh 40 unpacked/Hearth.app/Contents/MacOS/Hearth
+      - name: One world after another in a running game, thirty rounds
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          LOADS_LIMIT: 1300
+        run: game/tools/loads.sh 30 unpacked/Hearth.app/Contents/MacOS/Hearth
       - name: Keep the macOS build
         uses: actions/upload-artifact@v4
         with:
