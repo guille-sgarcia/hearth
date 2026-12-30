@@ -124,7 +124,11 @@ public class HomeAccessTests : IDisposable
         double Cash() => w.Economy.Households.Single(h => h.Id == "ash").Marks;
         var before = Cash();
         var due = HomeHousing.Homes(w, "ash").Single(h => h.Lot == Lot).Due;
-        var move = HomeHousing.MoveHome(w, "ash", Lot);
+        var progress = new List<MoveProgress>();
+        var move = HomeHousing.MoveHome(w, "ash", Lot, progress: progress.Add);
+        Assert.Equal(new MoveProgress("Packing", 0, count), progress.First());
+        Assert.Equal(new MoveProgress("Unpacking", count, count), progress.Last());
+        Assert.Equal(Enumerable.Range(0, count), progress.Where(p => p.Stage == "Finding places").Select(p => p.Done));
         Assert.True(move.Ok, move.Reason);
         var kept = w.Buildings[Lot].Furniture.Where(p => p.Id.StartsWith("mine")).ToList();
         Assert.NotEmpty(kept);
@@ -204,5 +208,25 @@ public class HomeAccessTests : IDisposable
         Assert.True(FromOutside(w, lot, "larder", "cupboard"));
         Assert.Contains(w.Objects, o => o.ChunkId == lot && o.Servings > 0 &&
             ObjectActions.FixtureOf(o) is "larder" or "cupboard" && o.Unreachable != true);
+    }
+
+    [Fact]
+    public void AQueuedSaveSeesTheWholeMoveWithoutAdvancingTheClock()
+    {
+        var w = WithCottage(11);
+        using var sim = new SimThread(w);
+        var minute = w.Clock.Minute;
+        sim.PostPaused(current =>
+        {
+            Assert.True(HomeHousing.MoveHome(current, "ash", Lot).Ok);
+            return current;
+        });
+        var saved = sim.Save();
+        sim.Advance(3);
+        Assert.Null(sim.TakeFault());
+        var copy = SaveFormat.LoadWorld(saved.GetAwaiter().GetResult());
+        Assert.Equal(minute, sim.Latest().Minute);
+        Assert.Equal(Lot, copy.Households.Single(h => h.Id == "ash").HomeChunkId);
+        Assert.All(copy.Agents.Where(a => a.HouseholdId == "ash"), a => Assert.Equal(Lot, a.HomeChunkId));
     }
 }
