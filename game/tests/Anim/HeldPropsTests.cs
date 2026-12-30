@@ -6,18 +6,10 @@ using Xunit;
 
 public class HeldPropsTests
 {
-    static string Repo()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "public", "models"))) dir = dir.Parent;
-        Assert.NotNull(dir);
-        return dir!.FullName;
-    }
-
     [Fact]
     public void EveryHeldThingIsAnExistingPropOrIsNotDrawn()
     {
-        var models = Path.Combine(Repo(), "public", "models");
+        var models = Path.Combine(Hearth.Core.Tests.Building.Gltf.RepoRoot(), "public", "models");
         foreach (var prop in HeldProps.All)
         {
             Assert.True(File.Exists(Path.Combine(models, prop.Model)), $"{prop.Item}: {prop.Model} is not in public/models");

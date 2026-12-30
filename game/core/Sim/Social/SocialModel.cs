@@ -148,6 +148,7 @@ public static class SocialModel
     /// <summary>Fill in anyone the society does not know yet. Existing rows are kept.</summary>
     public static void EnsureSociety(World world)
     {
+        if (world.PreviewingOffer && world.Society != null) return;
         if (world.Society == null || world.Society.Feelings == null) world.Society = Blank();
         var society = world.Society;
         society.Kin ??= new();
@@ -295,8 +296,10 @@ public static class SocialModel
         if (world.Society.Index is { } index && ReferenceEquals(index.Feelings, world.Society.Feelings) && index.Count == index.Feelings.Count && index.Rows.TryGetValue((from, to), out var known)) return known;
         var found = world.Society.Feelings.FirstOrDefault((row) => row.From == from && row.To == to);
         if (found != null) return found;
+        if (world.PreviewingOffer && world.Agents.FirstOrDefault(a => a.Id == from) is { } a &&
+            world.Agents.FirstOrDefault(b => b.Id == to) is { } b) return Grow(world, a, b);
         var row = new DirectedFeelings { From = from, To = to };
-        world.Society.Feelings.Add(row);
+        if (!world.PreviewingOffer) world.Society.Feelings.Add(row);
         return row;
     }
 

@@ -517,6 +517,8 @@ public sealed class World : JsObject
     public double? ShopBank { get; set; }
     /// <summary>Bond stages, promises, house tidiness and the lane's story log (core/Sim/Life). Missing on old saves.</summary>
     public LifeState? Life { get; set; }
+    internal bool PreviewingOffer;
+    internal SocialMenu? PreviewMenu;
     /// <summary>
     /// Runs the sim without the life layer (memories that matter, moodlets, wants, bond arcs, life
     /// stages): the base sim as the TypeScript build ran it, for the parity traces. Not stored.

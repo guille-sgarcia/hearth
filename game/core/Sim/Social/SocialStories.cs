@@ -34,6 +34,24 @@ public static class SocialStories
     static bool Holds(Agent holder, string owner) =>
         Latest(holder, owner, "trusted_with_secret", "kept_secret", "betrayed_secret")?.Kind == "trusted_with_secret";
 
+    public static string? ApologyId(World w, Agent a, Agent b)
+    {
+        var pose = SocialModel.PostureOf(b);
+        if (pose is "sleep" or "wash" || a.Id == b.Id) return null;
+        if (pose != "work" && !w.LifeOff && a.Life != null && b.Life != null && SpecificApology(a, b) is { } offer &&
+            !SocialDay.RefusedYesterdayOffer(w, a.Id, b.Id, offer.Id)) return offer.Id;
+        return SocialModel.Feelings(w, b.Id, a.Id).Resentment > 22 &&
+            !SocialDay.RefusedYesterdayOffer(w, a.Id, b.Id, "apology") ? "apology" : null;
+    }
+
+    static SocialOffer? SpecificApology(Agent a, Agent b)
+    {
+        var hurt = Latest(b, a.Id, Repairable);
+        return hurt?.Kind is { } kind && Reasons.TryGetValue(kind, out var reason) &&
+            (!Known(kind) || hurt.Participants?.FirstOrDefault() == a.Id)
+            ? new($"apology_for:{kind}", $"Apologise for {reason}") : null;
+    }
+
     internal static IEnumerable<SocialOffer> Offers(World w, Agent a, Agent b)
     {
         if (w.LifeOff || a.Life == null || b.Life == null || a.Id == b.Id || SocialModel.PostureOf(b) is "work" or "sleep" or "wash") yield break;
@@ -54,10 +72,7 @@ public static class SocialStories
         if (Latest(a, b.Id, "believed_lie", "caught_lie")?.Kind == "believed_lie")
             yield return new("challenge_lie", "Check the prize list and confront them");
         if (Grown.Is(a) == Grown.Is(b)) yield return new("insult", "Insult their manners");
-        var hurt = Latest(b, a.Id, Repairable);
-        if (hurt?.Kind is { } kind && Reasons.TryGetValue(kind, out var reason) &&
-            (!Known(kind) || hurt.Participants?.FirstOrDefault() == a.Id))
-            yield return new($"apology_for:{kind}", $"Apologise for {reason}");
+        if (SpecificApology(a, b) is { } apology) yield return apology;
         foreach (var third in w.Agents)
         {
             if (third == a || third == b || third.Life == null) continue;
@@ -74,13 +89,13 @@ public static class SocialStories
     {
         if (!Command(id)) return null;
         var name = Life.First(b);
-        if (!Offers(w, a, b).Any(o => o.Id == id)) return SocialReply.Refuse("That no longer fits.");
+        if (!(w.PreviewMenu?.Offers.Any(o => o.Id == id) ?? Offers(w, a, b).Any(o => o.Id == id))) return SocialReply.Refuse("That no longer fits.");
         var toward = SocialModel.Feelings(w, b.Id, a.Id);
         if (id is "plan_date" or "wedding" && w.Town?.Events.Any(e => e.HostId == a.Id && e.Day == w.Clock.Day + 1 && e.State is "on" or "planned") == true)
             return SocialReply.Refuse("You already have plans for tomorrow evening.");
         return id switch
         {
-            "plan_date" when toward.Attraction < 40 || toward.Friendship < 30 => SocialReply.Refuse($"{name} would rather stay friends.") with { FromBond = true },
+            "plan_date" when toward.Attraction < 40 || toward.Friendship < 30 => SocialReply.Refuse($"{name} would rather stay friends.") with { FromBond = toward.Friendship < 30 },
             "propose" when toward.Trust < 55 || toward.Closeness < 55 || toward.Resentment >= 30 => SocialReply.Refuse($"{name} isn't ready to marry.") with { FromBond = true },
             "plan_date" or "wedding" => SocialReply.Accept($"{name} agrees: tomorrow at six on the Green."),
             "propose" => SocialReply.Accept($"{name} says yes!"),
