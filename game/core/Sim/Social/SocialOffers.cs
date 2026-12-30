@@ -163,7 +163,7 @@ public static class SocialOffers
                 FromBond = target.Needs.Social < 70,
                 Busy = target.Needs.Energy < 18 || target.Needs.Hunger < 16,
                 Note = target.Needs.Energy < 18 ? "Too tired to talk." : target.Needs.Hunger < 16 ? "Too hungry to talk." :
-                    quiet != null ? $"{name} needed a break from company." : line
+                    line
             };
         }
         if (b == "meal" && pose != "eat" && mood != "Hungry") return SocialReply.Change("chat", $"{name} isn't eating. \"We can just talk.\"");
