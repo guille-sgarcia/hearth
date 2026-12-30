@@ -114,7 +114,7 @@ public static partial class SocialStories
             return SocialReply.Refuse("There's already something on that evening.") with { Busy = true };
         return id switch
         {
-            "plan_date" when toward.Attraction < 40 || toward.Friendship < 30 => SocialReply.Refuse($"{name} would rather stay friends.") with { FromBond = toward.Friendship < 30, Personal = true },
+            "plan_date" when toward.Attraction < 40 || toward.Friendship < 30 => SocialReply.Refuse($"{name} would rather stay friends.") with { FromBond = toward.Friendship < 30, Personal = true, Note = toward.Attraction < 40 ? "They do not feel that attraction." : "They would like to know you better." },
             "propose" when toward.Trust < 55 || toward.Closeness < 55 || toward.Resentment >= 30 => SocialReply.Refuse($"{name} isn't ready to marry.") with { FromBond = true },
             "favour" when toward.Friendship < 30 || toward.Trust < 25 || toward.Resentment > 35 => SocialReply.Refuse($"{name} won't do you a favour just now.") with { FromBond = true },
             "tell_secret" when toward.Trust < 30 => SocialReply.Refuse($"{name} would rather not know.") with { FromBond = true },
@@ -141,11 +141,16 @@ public static partial class SocialStories
             var memory = Life.Remember(w, a, kind, line, b.Id, -0.4, 45);
             ReactionHistory.Result(w, b, a, "refuse", memory);
             Life.AddMoodlet(w, a, $"{kind}:{b.Id}", line, -4, id == "favour" ? "tense" : "sad", 180);
+            if (id != "plan_date") return;
+            var source = $"date/{b.Id}/{a.Id}/{w.Clock.Day:0}";
+            var entry = Journal.Note(w, "turned_down", 38, $"{Life.First(b)} declined a date with {Life.First(a)}", new[] { a.Id, b.Id }, source);
+            if (w.Life?.RecentReactions?.LastOrDefault() is { Kind: "refuse" } reaction) reaction.EventSource = entry?.Source;
             return;
         }
         var text = $"{Life.First(b)} turned down {Life.First(a)}'s proposal";
         var result = Life.Remember(w, a, "proposal_refused", text, b.Id, -0.75, 78);
         ReactionHistory.Result(w, b, a, "refuse", result);
+        Journal.Note(w, "proposal_refused", 60, text, new[] { a.Id, b.Id }, result.Id);
         Life.Remember(w, b, "proposal_refused", text, a.Id, -0.35, 56);
         Life.AddMoodlet(w, a, "proposal-refused", $"Not ready to marry me · {Life.First(b)}", -9, "sad", 720);
         Reactions.Stage(w, "proposal_refused", a, b);
@@ -212,9 +217,12 @@ public static partial class SocialStories
                 if (Grown.Is(a) && Grown.Is(b) && SocialModel.Feelings(w, b.Id, a.Id).Friendship < 40)
                 {
                     var sting = Disposition.Has(b, "forgiving") ? 9 : Disposition.Has(b, "grudge-holder") ? 32 : 23;
-                    SocialModel.Nudge(w, b.Id, a.Id, ("resentment", sting), ("friendship", -12));
-                    SocialModel.Nudge(w, a.Id, b.Id, ("resentment", 22), ("friendship", -8));
-                    Relationships.ShiftAffinity(w, a.Id, b.Id, -8);
+                    var insult = Latest(b, a.Id, "insult");
+                    SocialModel.NudgeFrom(w, b.Id, a.Id, insult, ("resentment", sting), ("friendship", -12));
+                    SocialModel.NudgeFrom(w, a.Id, b.Id, Latest(a, b.Id, "insult"), ("resentment", 22), ("friendship", -8));
+                    var cooled = new List<BondChange>();
+                    BondLedger.PendingAffinity(w, cooled, a.Id, b.Id, -8);
+                    BondLedger.Commit(w, b.Id, a.Id, insult, cooled);
                 }
                 break;
             case "apology_for":
@@ -225,8 +233,8 @@ public static partial class SocialStories
             case "warn":
                 var warning = $"{names.A} warned {names.B} about {Life.First(third!)}";
                 Record(w, a, b, kind, warning, 0.45, triggers: a.Memory.Where(m => m.About == third!.Id && m.Slant < -0.25));
-                Life.Remember(w, b, kind, warning, third!.Id, -0.7, 70);
-                SocialModel.Nudge(w, b.Id, third.Id, ("trust", -12));
+                var receivedMemory = Life.Remember(w, b, kind, warning, third!.Id, -0.7, 70);
+                SocialModel.NudgeFrom(w, b.Id, third.Id, receivedMemory, ("trust", -12));
                 break;
             case "introduce":
                 var met = $"{names.A} introduced {names.B} to {Life.First(third!)}";
@@ -234,8 +242,8 @@ public static partial class SocialStories
                 Record(w, a, b, kind, met, 0.5);
                 foreach (var (one, other) in new[] { (b, third!), (third!, b) })
                 {
-                    Life.Remember(w, one, kind, met, other.Id, 0.55, 60);
-                    SocialModel.Nudge(w, one.Id, other.Id, ("familiarity", 22), ("friendship", 5));
+                    var introduction = Life.Remember(w, one, kind, met, other.Id, 0.55, 60);
+                    SocialModel.NudgeFrom(w, one.Id, other.Id, introduction, ("familiarity", 22), ("friendship", 5));
                 }
                 break;
         }
@@ -262,8 +270,9 @@ public static partial class SocialStories
         var weight = kind is "propose" or "married" ? 95 : 68;
         var result = Life.Remember(w, a, kind, text, b.Id, value, weight);
         ReactionHistory.Result(w, actor, target, kind, result);
-        Life.Remember(w, b, received ?? kind, text, a.Id, value, weight).Participants = new() { a.Id, b.Id };
-        if (kind != "lie") SocialModel.Nudge(w, b.Id, a.Id, ("trust", TrustFor(w, a, b, kind, value)), ("resentment", -value * 20));
+        var receivedMemory = Life.Remember(w, b, received ?? kind, text, a.Id, value, weight);
+        receivedMemory.Participants = new() { a.Id, b.Id };
+        if (kind != "lie") SocialModel.NudgeFrom(w, b.Id, a.Id, receivedMemory, ("trust", TrustFor(w, a, b, kind, value)), ("resentment", -value * 20));
         Reactions.Stage(w, kind, a, b);
         if (kind is "married" or "propose" or "date_kept")
             Life.Tell(w, text, new() { a.Id, b.Id }, true, kind, 85, source: result.Id);
@@ -281,8 +290,9 @@ public static partial class SocialStories
     static void DiscoverLeak(World w, Agent owner, Agent teller, string text)
     {
         if (owner.Memory.Any(m => m.Kind == "betrayed_secret" && m.Text == text)) return;
-        Life.Remember(w, owner, "betrayed_secret", text, teller.Id, -0.9, 85).Participants = new() { teller.Id, owner.Id };
-        SocialModel.Nudge(w, owner.Id, teller.Id, ("trust", -28), ("resentment", 22));
+        var receivedMemory = Life.Remember(w, owner, "betrayed_secret", text, teller.Id, -0.9, 85);
+        receivedMemory.Participants = new() { teller.Id, owner.Id };
+        SocialModel.NudgeFrom(w, owner.Id, teller.Id, receivedMemory, ("trust", -28), ("resentment", 22));
     }
 
     internal static void HeardLeak(World w, Agent listener, Memory told)

@@ -265,8 +265,8 @@ public static partial class Life
             {
                 if (Find(world, otherId) == null || Math.Abs(total) < 0.75) continue;
                 var delta = Math.Max(-8, Math.Min(8, total));
-                if (delta > 0) SocialModel.Nudge(world, agent.Id, otherId, ("friendship", delta), ("trust", delta * 0.6), ("resentment", -delta * 0.5));
-                else SocialModel.Nudge(world, agent.Id, otherId, ("friendship", delta * 0.7), ("trust", delta * 0.8), ("resentment", -delta));
+                if (delta > 0) BondLedger.Drift(world, agent, otherId, total, ("friendship", delta), ("trust", delta * 0.6), ("resentment", -delta * 0.5));
+                else BondLedger.Drift(world, agent, otherId, total, ("friendship", delta * 0.7), ("trust", delta * 0.8), ("resentment", -delta));
             }
         }
     }
@@ -291,6 +291,7 @@ public static partial class Life
             var ease = FORGIVE_PER_DAY + Needs.TraitAxis(me.Traits.Sociability, 0.5) * 1.5;
             if (me.HouseholdId == other.HouseholdId || SocialModel.IsKin(world, me.Id, other.Id)) ease += 1.5;
             if (Perks.Has(me, "peacemaker") || Perks.Has(other, "peacemaker")) ease += Perks.PEACE_PER_DAY;
+            BondLedger.Move(row, "resentment", row.Resentment, Math.Max(0, row.Resentment - ease), null);
             row.Resentment = Math.Max(0, row.Resentment - ease);
         }
     }
