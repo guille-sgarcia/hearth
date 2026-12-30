@@ -665,6 +665,9 @@ public partial class PlayScript : Node
                     return Actions.OfferSocial(world, who, w[2], w[3]) is var line && SocialModel.SharedGroup(world, w[1], w[2]) != null ? null : line;
                 case "mood" when Who(w[1]) is { } who: who.Emotion = new Emotion { Name = w[2], Strength = 0.9 }; return null;
                 case "bond": SocialModel.Nudge(world, me.Id, w[1], ("friendship", Num(w[2]))); return null;
+                case "insult" when Who(w[1]) is { } speaker:
+                    Life.OnAccepted(world, speaker, me, "insult");
+                    return null;
                 // given couple mira soren; given child mira soren 8 pia (their age and name: under five they are in the cot)
                 case "couple":
                 {

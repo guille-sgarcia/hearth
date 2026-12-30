@@ -1,0 +1,67 @@
+# --new --hour=12 --max-people=9 --passers=off
+expect warm
+given still mira
+given still soren
+given at mira 10.6,5.4
+given at soren 9.6,5.4
+see follow
+wait 60
+given insult soren
+wait 75
+given question none
+key J
+click hud JournalSheet/Memories
+click hud Life/Why
+hover empty
+wait 30
+shot hurt.png
+expect text can apologize
+key Escape
+key Escape
+key Escape
+given couple mira soren
+given child mira soren 8 pia girl
+given child mira soren 0.4 otto boy
+wait 240
+given question none
+given hungry otto
+key F
+expect open Family
+expect text Jonah
+expect text Soren
+expect text Pia
+expect text Otto
+hover empty
+wait 30
+shot noon-family.png
+key Escape
+given hour 22
+given still mira
+given hungry otto
+given feeding jonah
+wait 60
+given question none
+key Space
+expect held
+key F
+hover empty
+wait 30
+shot night-family.png
+expect text Jonah is feeding Otto
+key Escape
+given hour 12
+click hud MoreButton
+click hud MoreMenu/Menu
+expect open Choices
+click hud Settings
+click hud Tab-interface
+wait 30
+click hud Page/Largest
+wait 24
+key Escape
+key Escape
+expect not open Choices
+key F
+hover empty
+wait 30
+shot large-family.png

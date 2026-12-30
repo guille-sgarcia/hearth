@@ -18,7 +18,8 @@ public sealed class FamilyPanel : InfoPanel
     Vector2 frame;
     readonly Heading home = new(Kit.Icon("house", 34, Kit.IconInk));
     readonly Segments tabs;
-    readonly VBoxContainer care = Kit.Column(8), tree = Kit.Column(24), settings = Kit.Column(8);
+    const int CareGap = 6;
+    readonly VBoxContainer care = Kit.Column(CareGap), tree = Kit.Column(24), settings = Kit.Column(8);
     readonly List<Label> coming = new();
     readonly List<Duty> duties = new();
     readonly List<GridContainer> generations = new();
@@ -204,7 +205,9 @@ public sealed class FamilyPanel : InfoPanel
             row.Pupil = family.Pupils.Find(p => p.Id == member.Id);
             var name = s.People.GetValueOrDefault(member.Id)?.First ?? member.Name;
             var you = member.Id == s.AgentId;
-            row.Set(you ? $"{name} · You" : name, row.Pupil?.Line ?? (you ? "" : HouseholdMenus.Doing(member.Doing)),
+            var detail = row.Pupil?.Line ?? (you ? "" : HouseholdMenus.Doing(member.Doing));
+            if (row.Pupil != null && int.TryParse(detail, out _)) (name, detail) = ($"{name}, {detail}", "");
+            row.Set(you ? $"{name} · You" : name, detail,
                 row.Pupil?.CanSend == true ? "Send to school" : "");
             row.Face.Set(s, member.Id);
         }
@@ -230,6 +233,23 @@ public sealed class FamilyPanel : InfoPanel
             }
             return duties[at++];
         }
+    }
+
+    protected override float Limit(float available)
+    {
+        if (!care.Visible) return available;
+        var height = Chrome;
+        bool first = true;
+        for (int i = 0; i < care.GetChildCount(); i++)
+        {
+            var row = care.GetChild<Control>(i);
+            if (!row.Visible) continue;
+            float next = height + (first ? 0 : CareGap) + row.GetCombinedMinimumSize().Y;
+            if (next > available) return first ? available : height;
+            height = next;
+            first = false;
+        }
+        return available;
     }
 
     sealed class Duty
@@ -283,6 +303,7 @@ public sealed class FamilyPanel : InfoPanel
             help.Text = action;
             help.Visible = action.Length > 0;
             actions.Visible = help.Visible || name.Visible;
+            Box.FocusMode = actions.Visible ? Control.FocusModeEnum.None : Control.FocusModeEnum.All;
             Box.Visible = true;
         }
     }
