@@ -6,6 +6,20 @@ on:
 permissions:
   contents: read
 jobs:
+  fixtures:
+    if: contains(github.event.head_commit.message, '[fixtures]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          HEARTH_REGEN_GOLDEN=1 dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~Sim.GoldenTests|FullyQualifiedName~Sim.LifeGoldenTests|FullyQualifiedName~Sim.SaveTests'
+          git diff --stat -- game/tests/fixtures
+          mkdir changed
+          git diff --name-only -- game/tests/fixtures | xargs -r -I% cp % changed/
+      - uses: actions/upload-artifact@v4
+        with: {path: changed, name: shower-golden, retention-days: 1}
   compare:
     if: contains(github.event.head_commit.message, '[compare]')
     runs-on: ubuntu-latest
