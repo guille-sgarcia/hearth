@@ -1026,6 +1026,40 @@ public static partial class Actions
         }
     }
 
+    // A cab may head back to a junction before going forward. Opposing
+    // cabs then ask for each other's place every tick. Give them opposite
+    // sides of the carriageway without changing the route or the speed.
+    static bool PassOnLane(World world, Agent agent, Action action, Waypoint target, double distance, double step)
+    {
+        if (Math.Abs(target.Z - StreetMap.LANE_Z) > .01 || Math.Abs(agent.Z - StreetMap.LANE_Z) > 1.35) return false;
+        // Someone has just alighted here. Stop alongside them and let the
+        // ordinary arrival walk cover the last metre from this clear spot.
+        if (distance <= 1.75 && Bodies.BlockedByBody(world, agent, target.X, target.Z))
+        {
+            action.Waypoints!.RemoveAt(0);
+            action.Stuck = 0;
+            return true;
+        }
+        var side = target.X >= agent.X ? 1 : -1;
+        var z = StreetMap.LANE_Z + side * 1.3;
+        var dz = Math.Clamp(z - agent.Z, -step, step);
+        // Stay on this side until past the queue. Steering back to the
+        // centre immediately can put the next passenger in the way.
+        var dx = dz == 0 ? Math.Clamp(target.X - agent.X, -step, step) : 0;
+        // At fast pace a whole step spans three passengers. Pull up
+        // behind the one ahead even when the full step won't fit.
+        while (HitsBody(world, agent, agent.X + dx, agent.Z + dz))
+        {
+            if (Math.Abs(dx) < .08) return false;
+            dx *= .5;
+        }
+        if (dx == 0 && dz == 0) return false;
+        agent.X += dx;
+        agent.Z += dz;
+        action.Stuck = 0;
+        return true;
+    }
+
     static void ProgressRide(World world, Agent agent, Action action, double realSeconds)
     {
         var target = action.Waypoints!.Count > 0 ? action.Waypoints[0] : null;
@@ -1047,6 +1081,7 @@ public static partial class Actions
         if (Bodies.BlockedByBody(world, agent, nextX, nextZ))
         {
             action.Stuck = (action.Stuck ?? 0) + realSeconds;
+            if (Rhythm.On(world) && action.Stuck > .3 && PassOnLane(world, agent, action, target, distance, step)) return;
             if (action.Stuck > RIDE_GIVE_UP)
             {
                 var aim = action.Aim!;
