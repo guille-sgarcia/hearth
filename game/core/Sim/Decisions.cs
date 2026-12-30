@@ -286,7 +286,7 @@ public static class Decisions
         if (outing.Type is not ("seek" or "social" or "visit" or "comfort" or "fun" or "work" or "wander" or "walk")) return outing;
         var trip = WalkMinutes(world, agent, outing);
         if (trip < 12) return outing;
-        var away = 2 * trip + (outing.Type is "seek" or "visit" ? 45 : 25);
+        var away = 2 * trip + (outing.Type is "seek" or "visit" or "social" ? 45 : 25);
         var appointment = false;
         if (world.Life != null)
         {
@@ -302,15 +302,18 @@ public static class Decisions
         }
         var best = outing;
         var pressure = 0.0;
-        var bedtime = Rhythm.BedMinute(world, agent);
+        // At ten, the played person already gives sleep priority even
+        // when tomorrow is a day off. Allow for supper and washing first.
+        var bedtime = Math.Min(22 * 60, Rhythm.BedMinute(world, agent));
         var nearBed = world.Clock.Minute >= 18 * 60 && world.Clock.Minute + away >= bedtime - 30;
+        if (nearBed) away += 45;
         foreach (var option in options)
         {
             var candidate = option.Intent;
             var need = candidate.Type switch
             {
-                "eat" => 48 - (levels.Hunger - HungerRate(agent) * away),
-                "wash" => 54 - (levels.Hygiene - Needs.HYGIENE_DECAY * away),
+                "eat" => 52 - (levels.Hunger - HungerRate(agent) * away),
+                "wash" => 60 - (levels.Hygiene - Needs.HYGIENE_DECAY * away),
                 "sleep" when !appointment && (nearBed || levels.Energy < 35) =>
                     (nearBed ? 78 : 30) - (levels.Energy - (Needs.ENERGY_DECAY - Rhythm.AWAKE_ENERGY) * away),
                 _ => 0
@@ -548,10 +551,10 @@ public static class Decisions
             Consider(score, Intent.Use("wash", obj.Id, offer.Id));
         }
 
-        var afterWork = Rhythm.On(world) && !world.LifeOff && plan.Social > 0 &&
+        var afterWork = Rhythm.On(world) && !world.LifeOff && world.Clock.Minute < 22 * 60 &&
             (agent.Life?.Worked == world.Clock.Day ||
                 agent.Commute is { Status: "arrived" } trip && trip.Day == world.Clock.Day);
-        if (agent.SocialCooldown <= 0 && agent.Needs.Social < (afterWork ? 75 : 70) && Households.VisitingHours(world.Clock.Minute))
+        if (agent.SocialCooldown <= 0 && agent.Needs.Social < (afterWork ? 80 : 70) && Households.VisitingHours(world.Clock.Minute))
         {
             foreach (var home in world.Households)
             {
@@ -573,7 +576,7 @@ public static class Decisions
                 var score = VISIT_BASE + Urge(agent.Needs.Social) * 0.6 + affinity * 0.15 - Dist(agent, door.Value.X, door.Value.Z) * 0.2;
                 // Early departures leave little time to call round in the
                 // morning. Once work is done, make some room for company.
-                if (afterWork) score += 11;
+                if (afterWork) score += 15;
                 Consider(score, new Intent { Type = "visit", HostHouseholdId = home.Id });
             }
         }
