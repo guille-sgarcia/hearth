@@ -16,8 +16,8 @@ public static class RenderLayers
     public static void Set(VisualInstance3D node, uint layers)
     {
         if (node.Layers == layers) return;
-        // (Only between some and none: every lamp reaches all the layers there are.)
-        if ((node.Layers == 0) == (layers == 0) || !node.IsInsideTree() || !node.IsVisibleInTree())
+        // (For any change, not only between some and none: no lamp here has a cull mask of its own yet, but one could.)
+        if (!node.IsInsideTree() || !node.IsVisibleInTree())
         {
             node.Layers = layers;
             return;
