@@ -1,0 +1,26 @@
+name: hut-probe
+on:
+  push:
+    branches: [swarm/punctual]
+    paths: [.github/workflows/hut-probe.yml]
+permissions:
+  contents: read
+jobs:
+  four:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 3c21d309f642bc6c24ca8d49e35963e8e4576322
+          path: early
+          sparse-checkout: game/core
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: |
+          mv game/core game/trial && mv early/game/core game/core
+          dotnet build game/tools/punctual -c Release
+          printf "%s\n" {1,6,7}-ren-hut 8-adele-hut | xargs -P4 -n1 dotnet game/tools/punctual/bin/Release/net8.0/punctual.dll data
+          for path in data/*.stalls; do grep '^hungry' "$path" | tail -1; done
+      - uses: actions/upload-artifact@v4
+        with: { name: trace, path: data, retention-days: 1 }
