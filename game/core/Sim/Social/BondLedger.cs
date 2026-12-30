@@ -197,13 +197,14 @@ public static class BondLedger
         if (r.Kind == "argue")
         {
             var reverse = SocialModel.Feelings(w, target.Id, actor.Id);
-            r.RuleInputs = $"resentment {row.Resentment:F1}/{reverse.Resentment:F1}, either >=40 to offer, mood {actor.Life?.Feeling?.Name}, feud {Life.BondOf(w, actor.Id, target.Id)?.Feud ?? ""}";
+            var stage = Life.BondOf(w, actor.Id, target.Id)?.Feud;
+            r.RuleInputs = $"resentment {row.Resentment:F1}/{reverse.Resentment:F1}, either >=40 to offer, mood {actor.Life?.Feeling?.Name}, feud {(string.IsNullOrEmpty(stage) ? "none" : stage)}";
             r.ReasonKind = "bond";
             // Either direction unlocks this offer. A hurt on one side cannot
             // explain the offer if the other side would still unlock it alone.
             if (reverse.Resentment >= 40 || row.Resentment < 40)
             {
-                r.Note = row.Resentment >= 40 ? "They were both still angry with each other." :
+                r.Note = row.Resentment >= 40 ? "They still resented each other." :
                     reverse.Resentment >= 40 ? $"{Life.First(target)} still resented {Life.First(actor)}." : "";
                 return;
             }

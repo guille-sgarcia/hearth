@@ -36,6 +36,8 @@ public class CauseObserverTests(ITestOutputHelper output)
             var journal = new HashSet<string>();
             var counts = new Dictionary<string, (int Named, int Total)>();
             var reasons = new Dictionary<string, int>();
+            var busy = new Dictionary<string, int>();
+            int groups = 0;
             var pairs = new Dictionary<(string, string), int>();
             int previews = 0, kisses = 0, dates = 0;
             void Check(bool ok, string message)
@@ -77,6 +79,11 @@ public class CauseObserverTests(ITestOutputHelper output)
                 {
                     if (!seen.Add(r)) continue;
                     if (r.Kind == "date_kept") dates++;
+                    if (r.Kind == "refuse" && r.Basis == "busy")
+                    {
+                        var reason = r.ReasonKind ?? "nothing";
+                        busy[reason] = busy.GetValueOrDefault(reason) + 1;
+                    }
                     if (r.Kind == "away")
                     {
                         var pair = (r.ActorId, r.TargetId);
@@ -89,6 +96,7 @@ public class CauseObserverTests(ITestOutputHelper output)
                         {
                             var thread = ReactionHistory.Explain(w, r);
                             var words = string.Join(" / ", thread.Reasons(id => Life.NameOf(w, id)));
+                            if (r.Causes.Count > 1) groups++;
                             var kind = r.Causes.Count > 0 ? "memory" : string.IsNullOrWhiteSpace(words) ? "nothing" :
                                 r.ReasonKind ?? (r.Kind == "door" ? "bond" : "nothing");
                             reasons[kind] = reasons.GetValueOrDefault(kind) + 1;
@@ -167,6 +175,8 @@ public class CauseObserverTests(ITestOutputHelper output)
                 }
                 Read();
             }
+            output.WriteLine($"BUSY {seed} " + string.Join(" ", busy.Select(k => $"{k.Key}={k.Value}")));
+            output.WriteLine($"GROUPS {seed} {groups}");
             output.WriteLine($"REASONS {seed} " + string.Join(" ", reasons.Select(k => $"{k.Key}={k.Value}")));
             output.WriteLine($"AUDIT {seed} previews={previews} kisses={kisses} dates={dates} maxAway={pairs.Values.DefaultIfEmpty().Max()} " +
                 string.Join(" ", counts.Select(k => $"{k.Key}={k.Value.Named}/{k.Value.Total}")));

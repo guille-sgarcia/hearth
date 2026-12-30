@@ -223,9 +223,14 @@ public static partial class SocialStories
             else if (willing && score > 0) record.Note = "Trust and closeness still outweighed the hurt.";
             else if (!willing && draw < Chance(row, repaired, withHurt: false))
                 record.Note = "There was still too much resentment to try again.";
+            else if (!willing && score / 240 <= 0.12 && Chance(row, repaired) == 0.12)
+                record.Note = "There was too little trust and closeness to make up for the hurt.";
             else
             {
-                record.Note = "";
+                // A draw can go against even a very strong bond. Report the
+                // choice honestly and do not count it as an explanation.
+                record.Note = willing ? $"{Life.First(me)} chose to give it another try." :
+                    $"{Life.First(me)} decided to end the relationship after some time apart.";
                 record.ReasonKind = "nothing";
             }
             if (row.Contributions != null)

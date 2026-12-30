@@ -86,7 +86,7 @@ public static class SocialOffers
         if (!world.LifeOff && target.Role == "player" && actor.Role != "player" && SocialStories.Commitment(b))
             return SocialReply.Refuse($"{name} wants to decide that in person.");
         if (pose == "sleep") return SocialReply.Refuse($"{name} is asleep.") with { Busy = true };
-        if (pose == "wash") return SocialReply.Refuse($"{name} is not free.") with { Busy = true };
+        if (pose == "wash") return SocialReply.Refuse($"{name} is not free.") with { Busy = true, Note = "They’re washing." };
         if (SocialDay.RefusedYesterdayOffer(world, actor.Id, target.Id, b))
         {
             if (b is "chat" or "leave" or "join" or "apology") return SocialReply.Refuse($"{name} still wants some space.") with { ReasonKind = "time", Note = "They said no yesterday and still want space." };
@@ -98,7 +98,7 @@ public static class SocialOffers
         {
             return b is "walk" or "meal" or "sit"
                 ? SocialReply.Change("chat", $"{name} is worn out: \"Just a short word.\"")
-                : SocialReply.Refuse($"{name} is too tired for that.") with { Busy = true };
+                : SocialReply.Refuse($"{name} is too tired for that.") with { Busy = true, ReasonKind = "need" };
         }
         if (pose == "work" && b != "chat" && b != "opening") return SocialReply.Change("chat", $"{name} is at the desk: \"Only a quick word.\"");
         if ((b == "walk" || b == "sit") && pose == "eat") return SocialReply.Change("meal", $"{name} is eating: \"Stay and talk.\"");

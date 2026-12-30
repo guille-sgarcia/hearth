@@ -56,8 +56,8 @@ public sealed record ReactionThread(string ActorId, string TargetId, string Kind
         yield return Heading;
         foreach (var cause in Causes.Take(2))
             for (var m = cause; m != null; m = m.From)
-                yield return $"{name(m.HolderId)} · {m.Text ?? "Memory faded"}";
-        if (Causes.Count > 2) yield return $"And {Causes.Count - 2} more in the same group.";
+                yield return $"{name(m.HolderId)} · Day {m.Day:0} · {m.Text ?? "Memory faded"}";
+        if (Causes.Count > 2) yield return Causes.Count == 3 ? "And one other memory." : $"And {Causes.Count - 2} other memories.";
     }
     public string Heading { get; init; } = "No single reason";
     public IReadOnlyList<string> MoodLabels { get; init; } = Array.Empty<string>();
