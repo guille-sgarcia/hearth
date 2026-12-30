@@ -81,11 +81,11 @@ public partial class PeopleView
                 if (TapOf(piece) is { } tap && agent.HoldLeft > 0.4) work.Pour(tap.Tip, tap.Low);
                 break;
             case "pour":
-                // (Only while the can is tipped: its rose is under its handle then.)
+                // (Only while the can is tipped, its rose under its handle, and over the pot.)
                 if (Array.IndexOf(acts.With, "watering can") < 0 || !acts.Has) break;
                 var can = figure.Skeleton.GlobalTransform * figure.Posing.ToolAt(Tools.For("watering can"));
                 var rose = can * Rose;
-                if (rose.Y < can.Origin.Y - 0.10f) work.Pour(rose, MathF.Min(rose.Y - 0.05f, rig.Floor + 0.32f));
+                if (rose.Y < can.Origin.Y - 0.10f && new Vector2(rose.X - (float)piece.X, rose.Z - (float)piece.Z).LengthSquared() < 0.16f * 0.16f) work.Pour(rose, MathF.Min(rose.Y - 0.05f, rig.Floor + 0.32f));
                 break;
             default:
                 bool grill = acts.Move == "turn food";

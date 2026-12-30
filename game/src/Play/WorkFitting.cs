@@ -65,7 +65,7 @@ void fragment() {
         if (_stream.Visible)
         {
             _stream.Position = new Vector3(_from.X, _low + tall / 2, _from.Z);
-            _stream.Scale = new Vector3(0.6f * _pour, tall, 0.6f * _pour);
+            _stream.Scale = new Vector3(0.85f * _pour, tall, 0.85f * _pour);
         }
         _steam.Visible = _rise > 0.01f;
         if (_steam.Visible) { _steam.Position = _over; _steamIs.SetShaderParameter(Amount, _rise); }

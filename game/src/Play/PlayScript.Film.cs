@@ -44,6 +44,8 @@ public partial class PlayScript
             // (Nobody else at the pieces, or coming to them.)
             case "alone":
                 _alone = w[1].Split(',');
+                // (Whoever comes later is drawn too, under a cap on figures: say it before a child is given.)
+                if (_people.MaxFigures < 1000) _people.MaxFigures += _alone.Length;
                 return await _session.Sim.Ask<string?>((world) => { Send(world); return null; });
             case "attend": return await _session.Sim.Ask<string?>((world) => Attend(world, w[1], w[2].Split(',')));
             case "shift": return await _session.Sim.Ask<string?>((world) => AtWork(world, w[1]));
@@ -68,15 +70,38 @@ public partial class PlayScript
                 _people.FilmAct = w.Length > 5 ? string.Join(' ', w[5..]) : null;
                 _people.FilmRoll = set.TryGetValue("roll", out var roll) ? roll : null;
                 // (The picture first, the walls out of it, and then the doing: its beginning is what is looked at too.)
+                // (Hands can only be on a thing that is drawn where the sim has it.)
+                if (_people.Beds?.Drawn(w[3]) is { } drawn)
+                {
+                    var spot = drawn.GlobalPosition;
+                    var stands = await _session.Sim.Ask((world) => world.Objects.FirstOrDefault((o) => o.Id == w[3]) is { } o ? new Vector2((float)o.X, (float)o.Z) : new Vector2(spot.X, spot.Z));
+                    if (stands.DistanceTo(new Vector2(spot.X, spot.Z)) > 0.2f) GD.Print($"Script: {w[3]} is drawn at {spot.X:0.00},{spot.Z:0.00}, the sim has it at {stands.X:0.00},{stands.Y:0.00}");
+                }
+                else GD.Print($"Script: {w[3]} has no node of its own");
                 _look(aim);
                 _camera.Yaw = way + Mathf.DegToRad(Of("yaw", 75));
                 Frame(Of);
                 await Frames(30);
-                wrong = await _session.Sim.Ask<string?>((world) =>
+                // (Asked again if something else took them first: a film of nobody shows nothing.)
+                for (var tries = 0; tries < 4; tries++)
                 {
-                    var asked = Actions.QueueUse(world, Named(world, w[2])!, world.Objects.FirstOrDefault((o) => o.Id == w[3])?.Id ?? world.Objects.Last((o) => o.Id.StartsWith(w[3], StringComparison.Ordinal)).Id, w[4]);
-                    return asked.Ok ? null : asked.Reason;
-                });
+                    wrong = await _session.Sim.Ask<string?>((world) =>
+                    {
+                        var who = Named(world, w[2])!;
+                        var piece = world.Objects.FirstOrDefault((o) => o.Id == w[3]) ?? world.Objects.Last((o) => o.Id.StartsWith(w[3], StringComparison.Ordinal));
+                        foreach (var other in world.Agents.Where((a) => a != who && a.Action?.ObjectId == piece.Id).ToList()) Clear(world, other);
+                        Clear(world, who);
+                        (who.X, who.Z) = (piece.UseX + Math.Sin(way) * Of("from", 0), piece.UseZ + Math.Cos(way) * Of("from", 0));
+                        var asked = Actions.QueueUse(world, who, piece.Id, w[4]);
+                        return asked.Ok ? null : asked.Reason;
+                    });
+                    if (wrong != null) { await Frames(40); continue; }
+                    string? now = null;
+                    for (var i = 0; i < 90 + 120 * Of("from", 0) && now != "use" && (now != "go" || i < 30 || Of("from", 0) == 0); i++) { await Frames(1); now = await _session.Sim.Ask<string?>((world) => Named(world, w[2])?.Action?.Type); }
+                    // (On the way to it is good enough, with a way to go.)
+                    if (now == "use" || now == "go" && Of("from", 0) > 0) break;
+                    wrong = $"they are at {now ?? "nothing"} instead";
+                }
                 return wrong ?? await Strip(w[1], Of);
             }
             case "strip":

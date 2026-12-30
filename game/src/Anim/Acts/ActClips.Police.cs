@@ -79,7 +79,7 @@ public static partial class ActClips
     static readonly Hold ToTemple = new(V(-0.76f, 0.52f, 0.38f), V(-0.38f, -0.83f, 0.36f), V(1, -0.15f, 0.1f), Fist.Flat);
     /// <summary>Up straight, the fingertips to the temple, held a beat, and the hand cut down to the side.</summary>
     static Clip Salute() => Once("salute", 2.1f).To(Rig.Spine, Ch.RX, -0.05f, 0.25f, 0.7f).To(Rig.Chest, Ch.RX, -0.05f, 0.25f, 0.7f).To(Rig.Head, Ch.RX, -0.04f, 0.25f, 0.7f)
-        .Reach(R, Space.Lips, 0.27f, 0.66f, S(0, 0.205f, -0.005f, 0.0f, ToTemple), S(0.5f, 0.205f, -0.003f, 0.0f, ToTemple));
+        .Reach(R, Space.Lips, 0.27f, 0.66f, S(0, 0.195f, -0.002f, -0.055f, ToTemple), S(0.5f, 0.195f, 0, -0.055f, ToTemple));
 
     static Clip[] Police() => [TakeNotes(), TakePrints(), Photograph("photograph", false), Photograph("photograph low", true), Interview(), BeInterviewed(), ReviewBoard(), InCuffs(), Escorting(), Salute()];
 }

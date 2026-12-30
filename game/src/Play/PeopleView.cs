@@ -516,7 +516,7 @@ public partial class PeopleView : Node3D
         {
             var at = rig.FloorAt;
             // (In the shower, the room's floor: the tray is laid over it.)
-            if ((rig.Tray != null || rig.Bath != null) && agent.ObjectId is { } tray && _objects.TryGetValue(tray, out var bath)) floor = rig.TrayFloor ??= FloorUnder((float)bath.UseX, (float)bath.UseZ, story, rig.Floor, true);
+            if ((rig.Tray != null || rig.Bath != null || rig.Toilet != null) && agent.ObjectId is { } tray && _objects.TryGetValue(tray, out var bath)) floor = rig.TrayFloor ??= FloorUnder((float)bath.UseX, (float)bath.UseZ, story, rig.Floor, true);
             else if (at.Story == story && at.Standing == standing && MathF.Abs(at.X - place.X) + MathF.Abs(at.Z - place.Z) < 0.01f && _clock - rig.FloorTime < 0.5) floor = rig.Floor;
             else
             {
@@ -593,7 +593,8 @@ public partial class PeopleView : Node3D
         if (agent.Held == "baby")
             foreach (var infant in snap.Infants) if (infant.HeldBy == agent.Id) person.HeldSkin = infant.Skin;
         // (Shopping is set down for work and for a party.)
-        person.Held = Posted.ContainsKey(agent.Id) || agent.Held is "groceries" or "bag" && (agent.LingerAt != null || agent.Action == "shift") ? null : agent.Held;
+        // (Nor a plate into the water, or out of it in a towel.)
+        person.Held = Posted.ContainsKey(agent.Id) || rig.Shower != null || rig.Bath != null || rig.Toilet != null || rig.Wears is Costume.Towel or Costume.Swim || agent.Held is "groceries" or "bag" && (agent.LingerAt != null || agent.Action == "shift") ? null : agent.Held;
         person.Eating = place.Eating;
         person.Shelter = story > 0 || Weathers.IsSheltered(x, z) ? 0 : 1;
         // Who holds the floor: both sides of a pair agree from the shared clock.
@@ -719,7 +720,8 @@ public partial class PeopleView : Node3D
     /// <summary>The act (core/Sim/Live/Acts) for what someone is doing now; null while they are on the way to it or asleep.</summary>
     Act? ActOf(Rig rig, Person person, in AgentSnapshot agent, in Placement place, SimSnapshot snap)
     {
-        if (place.Sleeping || person.Kind is PoseKind.Walk or PoseKind.Sleep or PoseKind.Lie) return null;
+        // (On a belt they walk and run where they are: that is the act.)
+        if (place.Sleeping || person.Kind is PoseKind.Walk && person.Anim is not { Acts.OnBelt: true } || person.Kind is PoseKind.Sleep or PoseKind.Lie) return null;
         if (Posted.ContainsKey(agent.Id)) return IdleOf(person, agent, snap);
         if (agent.Action == "use" && agent.ObjectId is { } id && _objects.TryGetValue(id, out var obj))
         {
@@ -729,7 +731,7 @@ public partial class PeopleView : Node3D
             // (A chore is begun as soon as they stand there.)
             bool early = agent.Stage == "enter" && rig.Training != null && (clip is "snack" or "wash" or "dry") && agent.StageTime > Begun * ObjectActions.ENTER_SECONDS[clip];
             if (rig.Bath is { } bath) { if (bath.Move == "") return null; }
-            else if (agent.Stage is not (null or "hold") && !early || rig.Shower is { Washing: false } || rig.Toilet is { Stands: true }) return null;
+            else if (agent.Stage is not (null or "hold") && !early && rig.Wears != Costume.Lowered || rig.Shower is { Washing: false } || rig.Toilet is { Stands: true }) return null;
             rig.Top ??= obj.Fixture == "chess" ? 0.73f : clip == "rinse" && rig.Roll >= 0.5 && TapOf(obj) is { } tap ? tap.Tip.Y - rig.Floor - 0.22f : TopAhead(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
             var act = FilmAct != null && rig.Training != null ? Acts.ById(FilmAct) : Acts.ForUse(clip, obj.Fixture, agent.UseLabel, rig.Roll);
             if (act.Id == "toilet" && rig.Wears == Costume.Lowered) return Acts.ById("toilet, undone");

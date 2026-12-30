@@ -42,7 +42,7 @@ render_mode cull_disabled, depth_draw_never, shadows_disabled;
 void fragment() {
 	float run = sin(UV.y * 9.0 - TIME * 26.0 + sin(UV.x * 12.0)) * 0.5 + 0.5;
 	ALBEDO = vec3(0.86, 0.94, 0.98); ROUGHNESS = 0.1; SPECULAR = 0.6;
-	ALPHA = 0.45 + 0.3 * run;
+	EMISSION = vec3(0.10, 0.13, 0.15); ALPHA = 0.62 + 0.3 * run;
 }";
     static Shader? _foam, _stream;
     static PlaneMesh? _sheet;

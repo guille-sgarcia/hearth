@@ -41,7 +41,7 @@ public partial class PeopleView
         // (Work at a piece with doors is stood at as a machine is, in whatever they have on.)
         bool chore = clip is "snack" or "wash" or "dry";
         // (A dance and a game of chess: only where they stand is the view's.)
-        bool beside = clip is "dance" or "rinse" || clip == "cook" && piece.Fixture == "grill" || clip == "admire" && piece.Fixture == "chess";
+        bool beside = clip is "dance" or "rinse" or "water" || clip == "cook" && piece.Fixture == "grill" || clip == "admire" && piece.Fixture == "chess";
         if (clip != "exercise" && !Acts.Trains(clip) && !chore && !beside) return;
         // (The same roll as the act has: which of two ways it is done.)
         if (rig.Using != id + " " + clip) { rig.Using = id + " " + clip; rig.Roll = FilmRoll ?? _random.NextDouble(); rig.Top = null; rig.Workout = agent.HoldLeft; }
@@ -56,7 +56,8 @@ public partial class PeopleView
         rig.Training = (new Vector2((float)piece.X, (float)piece.Z), ahead.Normalized(), station);
         if (rig.Workout > 0) rig.Person.Anim.Acts.Worn = (float)Math.Clamp((1 - agent.HoldLeft / rig.Workout - 0.4) / 0.6, 0, 1);
         var acts = rig.Person.Anim.Acts;
-        if ((agent.Stage is null or "hold" || chore) && Beds is { } drawn)
+        // (Beside a piece nothing on it is driven from here: the water and the smoke there are another fitting's.)
+        if (!beside && (agent.Stage is null or "hold" || chore) && Beds is { } drawn)
         {
             _fittings ??= new Fittings(drawn.Drawn, this);
             if (chore)
