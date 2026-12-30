@@ -9,6 +9,12 @@ public static partial class Actions
 {
     public static void BeginIntent(World world, Agent agent, Intent intent)
     {
+        if (intent.OfferId == "day-walk")
+        {
+            var stop = Seasons.SeasonIndex(world.Clock.Day, world.Town!.SeasonDays) == 1 ? Happenings.PICNIC : Happenings.MARKET;
+            Go(world, agent, stop.X, stop.Z, Followup.Idle("Walk to the Green"));
+            return;
+        }
         if (intent.Type == "wander")
         {
             var state = world.Rng;
@@ -128,6 +134,7 @@ public static partial class Actions
 
     /// <summary>A resident does not put the player into a chat.</summary>
     static bool DeclinesDraft(World world, Agent agent, Agent partner) =>
+        SocialStories.NeedsSpace(world, agent, partner) || SocialStories.ReservedHour(world, partner) ||
         (partner.Role == "player" && agent.Role != "player" && !Live.MayApproachPlayer(world, partner)) || (agent.Role != "player" && Live.TalkedOut(partner));
 
     static bool SameAim(CommuteAim a, CommuteAim b)
@@ -225,6 +232,7 @@ public static partial class Actions
         {
             var job = Commute.LaneJob(world, agent);
             if (job == null) continue;
+            if (SocialStories.ReservedHour(world, agent)) continue;
             // At home today: a little one, a birth, a loss (core/Sim/Family). Nobody holds it against them.
             if (agent.Life?.OffDay == world.Clock.Day) continue;
             var self = Autonomy.MayThink(world, agent);

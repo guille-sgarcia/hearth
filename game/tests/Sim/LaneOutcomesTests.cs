@@ -35,7 +35,9 @@ public class LaneOutcomesTests(ITestOutputHelper output)
                     w.Objects.Any(o => o.Id == id && o.Kind == "bed")) beds.Add(w.Clock.Day);
                 if (Calendar.WeekdayIndex(w.Clock.Day) >= 5 && me.Action is { } act)
                 {
-                    if (act.Type == "use" && act.Verb != "sleep") weekend.Add(act.Clip ?? act.Verb!);
+                    if (act.Type == "use" && act.Verb is not ("sleep" or "eat") && act.Clip is not ("wash" or "bathe" or "rinse" or "dry" or "toilet"))
+                        weekend.Add(act.Label ?? act.Clip ?? act.Verb!);
+                    if (act.Next?.Label == "Walk to the Green") weekend.Add("walk");
                     if (act.Type == "talk") weekend.Add("talk");
                     if (act.Type == "linger" && act.EventId != null) weekend.Add(Happenings.EventById(w, act.EventId)?.Kind ?? "event");
                     if (w.Visits.Any(v => v.GuestId == me.Id)) weekend.Add("visit");
@@ -52,8 +54,6 @@ public class LaneOutcomesTests(ITestOutputHelper output)
                     if (r.ActorId is "adele" or "nia" && r.TargetId is "adele" or "nia")
                     {
                         if (r.Kind == "refuse") refused++;
-                        if (seed == 7 && r.Kind != "hello")
-                            output.WriteLine($"PAIR {w.Clock.Day} {Time.FormatClock(clock)} {r.ActorId}>{r.TargetId} {r.Kind} {r.Line} {SocialModel.Feelings(w,r.ActorId,r.TargetId).Resentment:0}");
                     }
                 }
             }

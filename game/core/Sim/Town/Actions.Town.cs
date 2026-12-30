@@ -97,6 +97,7 @@ public static partial class Actions
     {
         if (action.Label == Makeshift.FLOOR) { SleepOnFloor(world, agent, action, simMinutes); return; }
         var item = Happenings.EventById(world, action.EventId);
+        var waiting = item is { State: "planned", Kind: "plan_date" or "wedding" or "invite" };
         var on = item != null && item.State == "on";
         if (item != null)
         {
@@ -113,6 +114,9 @@ public static partial class Actions
                 if (on) MaybeTurnToTalk(world, agent, item);
             }
         }
+        if (waiting) return;
+        if (item is { Covered: true, Kind: "wedding" or "plan_date" } &&
+            JsMath.Hypot(agent.X - item.X, agent.Z - item.Z) > item.Radius) action.Remaining = 0;
         action.Remaining = (action.Remaining ?? 0) - simMinutes;
         if (action.Remaining <= 0 || !on)
         {
@@ -124,7 +128,7 @@ public static partial class Actions
     /// <summary>About once in eight minutes, someone free nearby at the same happening.</summary>
     static void MaybeTurnToTalk(World world, Agent agent, TownEvent item)
     {
-        if (agent.SocialCooldown > 0) return;
+        if (agent.SocialCooldown > 0 || SocialStories.ReservedHour(world, agent)) return;
         var minute = Math.Floor(world.Clock.Day * 1440 + world.Clock.Minute);
         uint h = 2166136261;
         foreach (var ch in agent.Id) h = unchecked((h ^ ch) * 16777619);
@@ -134,6 +138,7 @@ public static partial class Actions
         foreach (var other in world.Agents)
         {
             if (other.Id == agent.Id || other.Role == "player" || Channels.LiveTalk(other) != null) continue;
+            if (SocialStories.NeedsSpace(world, agent, other) || SocialStories.ReservedHour(world, other)) continue;
             if (other.Channels?.Posture is not { Type: "linger" } there || there.EventId != item.Id) continue;
             var distance = JsMath.Hypot(other.X - agent.X, other.Z - agent.Z);
             if (distance > 3.2) continue;
@@ -146,6 +151,6 @@ public static partial class Actions
         }
         if (best == null) return;
         agent.SocialCooldown = Math.Max(agent.SocialCooldown, 6);
-        OfferSocial(world, agent, best.Id, "chat");
+        StartSocial(world, agent, best.Id, "chat");
     }
 }

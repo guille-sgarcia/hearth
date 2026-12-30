@@ -75,6 +75,7 @@ public static class SimLoop
         // send someone back to pack a lunch at the same table for hours.
         if (intent.OfferId?.StartsWith("trait:", StringComparison.Ordinal) == true)
             Works.Note(world, $"{intent.OfferId}:{agent.Id}");
+        Leisure.Start(world, agent, intent);
         Actions.BeginIntent(world, agent, intent);
         if (!played || Autonomy.Full(agent)) Rhythm.AfterIntent(world, agent, intent);
         Decisions.NoteDawn(world, agent, intent);

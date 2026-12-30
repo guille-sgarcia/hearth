@@ -221,6 +221,7 @@ public static class Reactions
 
     static bool GoTo(World world, LifeState state, Agent me, Agent them, double now)
     {
+        if (SocialStories.NeedsSpace(world, me, them) || SocialStories.ReservedHour(world, me) || SocialStories.ReservedHour(world, them)) return false;
         // (Sitting with a book or the television is no reason to leave a friend in tears; for a chat, it is.)
         var need = Down(them) && !Down(me) && Cares(world, me, them);
         if (!(AtLeisure(world, me) || (need && Seated(world, me))) || Pressed(me) || me.SocialCooldown > 0 || Live.TalkedOut(me)) return false;

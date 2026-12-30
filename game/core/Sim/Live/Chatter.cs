@@ -102,7 +102,13 @@ public static class Chatter
         var offered = Topics.Offered(world, speaker, listener, ids);
         TopicOption topic;
         if (chat.Asked != null && chat.AskedBy == speaker.Id && offered.FirstOrDefault((t) => t.Id == chat.Asked) is { Id.Length: > 0 } asked) topic = asked;
-        else topic = Choose(world, group, chat, speaker, offered, salt);
+        else
+        {
+            // The player can explicitly raise this topic; unsolicited interest goes
+            // through the timed question, never through an automatic chat beat.
+            if (speaker.Role == "player" || listener.Role == "player") offered.RemoveAll(t => t.Id == "flirt");
+            topic = Choose(world, group, chat, speaker, offered, salt);
+        }
         chat.Asked = null;
         chat.AskedBy = null;
         chat.AskedTo = null;
@@ -134,7 +140,7 @@ public static class Chatter
         chat.Dull = landed ? 0 : chat.Dull + 1;
         if (Skills.Practice(speaker, "charisma", landed ? 0.35 : 0.15)) LiveOffers.LevelUp(world, speaker, "charisma");
         // A talk that goes well runs on; one that sours ends sooner.
-        if (landed) Extend(world, group, 1.5);
+        if (landed) Extend(world, group, chat.Beats <= 5 && Disposition.Has(speaker, "gossip") ? 4 : 1.5);
         if (sour && chat.Reactions.Any((r) => r.Kind == "offends")) Extend(world, group, -3);
         Drift(world, group, chat, present);
     }
@@ -143,6 +149,9 @@ public static class Chatter
     {
         var recent = chat.Used.Skip(Math.Max(0, chat.Used.Count - 3)).ToList();
         var weights = offered.Select((t) => recent.Contains(t.Id) && t.Id != "small_talk" ? t.Weight * 0.15 : t.Weight).ToList();
+        if (Disposition.Has(speaker, "gossip"))
+            for (var i = 0; i < offered.Count; i++)
+                if (offered[i].Id == "gossip") weights[i] *= 4;
         // The first line of a talk is an opener.
         if (chat.Beats == 0)
         {
@@ -292,6 +301,14 @@ public static class Chatter
                 SocialModel.Nudge(world, speaker.Id, listener.Id, ("familiarity", 1));
                 if (addressed) Relationships.ShiftAffinity(world, speaker.Id, listener.Id, -2);
                 if (!addressed) break;
+                if (Grown.Is(listener) && Grown.Is(speaker) && !Disposition.Has(listener, "forgiving") &&
+                    SocialModel.Feelings(world, listener.Id, speaker.Id).Friendship < 40 &&
+                    listener.Memory.Any(m => m.About == speaker.Id && m.Kind is "offended" or "insult" or "snubbed"))
+                {
+                    SocialModel.Nudge(world, listener.Id, speaker.Id, ("resentment", 23), ("friendship", -8));
+                    SocialModel.Nudge(world, speaker.Id, listener.Id, ("resentment", 17), ("friendship", -5));
+                    Life.AddMoodlet(world, listener, $"again:{speaker.Id}", $"{s} crossed the line again", -6, "angry", 240);
+                }
                 var what = topic.Id switch
                 {
                     "gossip" => $"{s} badmouthed {Life.NameOf(world, topic.About)} to me",

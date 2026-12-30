@@ -229,6 +229,7 @@ public static partial class Life
             var to = Find(world, promise.To);
             var from = Find(world, promise.From);
             if (to == null || from == null) continue;
+            if (BondOf(world, to.Id, from.Id) is { } bond) bond.BrokenPromiseAt = now;
             Remember(world, to, "broken_promise", $"{First(from)} never came by like they said", from.Id, -0.6, 55);
             SocialModel.Nudge(world, to.Id, from.Id, ("trust", -6), ("resentment", 5));
         }
@@ -593,6 +594,7 @@ public static partial class Life
                 Reactions.Stage(world, "row", actor, target);
                 break;
             case "kiss":
+                if (!Sight.Between(actor, target, 1.8)) return;
                 Reactions.Stage(world, "kiss", actor, target);
                 if (!Committed(bond.Romance))
                 {
@@ -611,6 +613,7 @@ public static partial class Life
                 break;
             case "partner":
                 bond.Romance = "partners";
+                bond.PartnersSince = now;
                 bond.RomanceSince = now;
                 Remember(world, actor, "together", $"{t} and I are together now", target.Id, 0.8, 75);
                 Remember(world, target, "together", $"{a} and I are together now", actor.Id, 0.8, 75);
@@ -722,6 +725,7 @@ public static partial class Life
         if (bond == null || !Committed(bond.Romance)) return;
         var living = bond.Romance == "living";
         bond.Romance = "ex";
+        bond.PartnersSince = bond.KeptDates = null;
         if (Happenings.EventById(world, bond.MeetingId) is { } meeting) meeting.State = "off";
         bond.Union = bond.MeetingId = null;
         bond.RomanceSince = Now(world);
@@ -775,6 +779,7 @@ public static partial class Life
         if (Size(actor) <= 1 && Size(target) > 1) (mover, host) = (target, actor);
         if (Size(mover) <= 1 && mover.HouseholdId == "ash") (mover, host) = (host, mover);
         var left = mover.HouseholdId;
+        bond.PartnersSince ??= bond.RomanceSince;
         bond.Romance = "living";
         bond.RomanceSince = Now(world);
         bond.Mover = mover.Id;
