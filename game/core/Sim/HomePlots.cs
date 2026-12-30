@@ -6,6 +6,9 @@ using Hearth.Core.Economy;
 
 namespace Hearth.Core.Sim;
 
+public sealed record HomeChecklist(bool Room, bool Door, bool Bed, bool Food, bool Toilet, bool Wash,
+    double Total, string? Missing);
+
 public sealed record PlotDoor(Spot Inside, Spot Outside);
 public sealed record PlotOffer(string Lot, string Name, double Cost, bool Owned, bool Renovation, string? Reason);
 
@@ -23,6 +26,30 @@ public static class HomePlots
 
     public static bool Owned(World world, string lot, string household) =>
         Find(lot) != null && world.PlotOwners.GetValueOrDefault(lot) == household;
+
+    public static void Release(World world, Household home)
+    {
+        if (home.MemberIds.Count > 0) return;
+        foreach (var id in world.PlotOwners.Where(p => p.Value == home.Id).Select(p => p.Key).ToList())
+        {
+            world.PlotOwners.Remove(id);
+            if (world.Buildings.TryGetValue(id, out var lot)) Cost.Transfer(lot, contents: true);
+        }
+        if (world.Buildings.TryGetValue(home.HomeChunkId, out var house)) Cost.Transfer(house, contents: true);
+    }
+
+    internal static void RetireVacancies(World world, string lot)
+    {
+        var retired = world.Households.Where(h => h.HomeChunkId == lot && h.MemberIds.Count == 0).Select(h => h.Id).ToHashSet();
+        if (retired.Count == 0) return;
+        world.Households.RemoveAll(h => retired.Contains(h.Id));
+        world.Visits.RemoveAll(v => retired.Contains(v.HostHouseholdId));
+        world.Economy = world.Economy with
+        {
+            Households = world.Economy.Households.Where(h => !retired.Contains(h.Id)).ToList(),
+            Leases = world.Economy.Leases.Where(l => l.OccupantHouseholdId == null || !retired.Contains(l.OccupantHouseholdId)).ToList(),
+        };
+    }
 
     public static List<PlotOffer> Offers(World world, string householdId)
     {
@@ -49,6 +76,7 @@ public static class HomePlots
         if (offer.Reason != null) return TenureResult.Refused(offer.Reason);
         var person = world.Agents.FirstOrDefault(a => a.HouseholdId == householdId);
         if (person == null || !Link.SpendPurse(world, person, offer.Cost, lot, "plot")) return TenureResult.Refused("The purse cannot buy this plot");
+        RetireVacancies(world, lot);
         world.PlotOwners[lot] = householdId;
         world.Buildings[lot] = BuildLife.ShellFor(world, householdId, lot);
         world.BuildRevision++;
@@ -76,20 +104,28 @@ public static class HomePlots
         return null;
     }
 
-    public static string? Missing(HouseholdModel model)
+    /// <summary>The same assessment drives the move offer, build shelf and occupied-home exit guard.</summary>
+    public static HomeChecklist Check(HouseholdModel model)
     {
         var rooms = Rooms.DeriveRooms(model);
-        if (rooms.Count == 0) return "Build a closed room";
         var door = Entrance(model);
-        if (door == null) return "Add an outside door";
         var map = Reach.Of(model);
-        if (map == null || !map.ReachedAt(door.Inside.X, door.Inside.Z) || !map.ReachedAt(door.Outside.X, door.Outside.Z))
-            return "Clear the doorway";
-        var fixtures = model.Furniture.Where(p => (p.Story ?? 0) == 0 && rooms.Any(r => Geom.PointInPolygon(p.Position, r.Polygon)) && Reach.Usable(map, p))
-            .Select(BuildLife.FixtureOfPiece).ToHashSet();
-        if (!fixtures.Contains("bed")) return "Add a reachable bed";
-        if (!fixtures.Contains("larder")) return "Add a reachable fridge";
-        if (!fixtures.Contains("toilet")) return "Add a reachable toilet";
-        return null;
+        var clear = door != null && map != null && map.ReachedAt(door.Inside.X, door.Inside.Z) && map.ReachedAt(door.Outside.X, door.Outside.Z);
+        var fixtures = model.Furniture.Where(p => (p.Story ?? 0) == 0 && rooms.Any(r => Geom.PointInPolygon(p.Position, r.Polygon)) &&
+                map != null && Reach.Usable(map, p)).Select(BuildLife.FixtureOfPiece).ToHashSet();
+        var bed = fixtures.Contains("bed");
+        var food = fixtures.Contains("larder");
+        var toilet = fixtures.Contains("toilet");
+        var wash = fixtures.Overlaps(new[] { "sink", "tub", "shower" });
+        var issue = rooms.Count == 0 ? "Build a closed room" : door == null ? "Add an outside door" : !clear ? "Clear the doorway" :
+            !bed ? "Add a reachable bed" : !food ? "Add a reachable fridge" : !toilet ? "Add a reachable toilet" : null;
+        var total = Price + Cost.Improvements(model) + model.Furniture.Sum(p => p.Paid ?? 0);
+        return new(rooms.Count > 0, clear, bed, food, toilet, wash, total, issue);
     }
+
+    public static string? Missing(HouseholdModel model) => Check(model).Missing;
+
+    public static string? ExitRefusal(World world, HouseholdModel model) =>
+        Find(model.AdoptedStructureId) != null && world.Households.Any(h => h.HomeChunkId == model.ResidencePlaceId && h.MemberIds.Count > 0)
+            ? Missing(model) : null;
 }

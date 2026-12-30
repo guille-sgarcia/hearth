@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Hearth.Core.Js;
 
 namespace Hearth.Core.Building;
@@ -89,28 +90,48 @@ public static class Cost
 
     public static double PiecePaid(IPaid piece, double price) => piece.Paid ?? price;
 
-    /// <summary>Marks already taken for this shell. Kept city walls store paid 0.</summary>
-    public static double ChargedTotal(HouseholdModel model)
+    static IEnumerable<IPaid> Permanent(HouseholdModel model)
     {
-        double sum = 0;
-        foreach (var wall in model.Walls) sum += wall.Paid ?? 0;
-        foreach (var opening in model.Openings) sum += opening.Paid ?? 0;
-        foreach (var stair in model.Stairs) sum += stair.Paid ?? 0;
-        foreach (var floor in model.Floors ?? new List<FloorSpan>()) sum += floor.Paid ?? 0;
-        foreach (var roof in model.Roofs ?? new List<RoofSpan>()) sum += roof.Paid ?? 0;
-        foreach (var piece in model.Furniture) sum += piece.Paid ?? 0;
-        sum += model.Foundation?.Paid ?? 0;
-        foreach (var path in model.Yard?.Paths ?? new List<YardPath>()) sum += path.Paid ?? 0;
-        foreach (var rail in model.Yard?.Rails ?? new List<YardRail>()) sum += rail.Paid ?? 0;
-        foreach (var fence in model.Yard?.Fences ?? new List<YardFence>()) sum += fence.Paid ?? 0;
-        foreach (var hedge in model.Yard?.Hedges ?? new List<YardHedge>()) sum += hedge.Paid ?? 0;
-        sum += model.Yard?.PlantPaid ?? 0;
-        foreach (var patch in model.Terrain ?? new List<TerrainPatch>()) sum += patch.Paid ?? 0;
-        foreach (var claim in model.Addresses ?? new List<AddressClaim>()) sum += claim.Paid ?? 0;
-        return sum;
+        IEnumerable<IPaid> parts = model.Walls;
+        parts = parts.Concat(model.Openings).Concat(model.Stairs).Concat(model.Roofs);
+        if (model.Floors != null) parts = parts.Concat(model.Floors);
+        if (model.Foundation is { IsCleared: false } foundation) parts = parts.Append(foundation);
+        if (model.Yard is { } yard)
+        {
+            parts = parts.Concat(yard.Paths).Concat(yard.Rails);
+            if (yard.Fences != null) parts = parts.Concat(yard.Fences);
+            if (yard.Hedges != null) parts = parts.Concat(yard.Hedges);
+        }
+        if (model.Terrain != null) parts = parts.Concat(model.Terrain);
+        if (model.Addresses != null) parts = parts.Concat(model.Addresses);
+        return parts;
     }
 
-    /// <summary>`{ ...piece, paid }`.</summary>
+    /// <summary>Only the current household's spend is refundable through edits and undo.</summary>
+    public static double ChargedTotal(HouseholdModel model) =>
+        Permanent(model).Sum(p => p.Paid ?? 0) + (model.Yard?.PlantPaid ?? 0) + model.Furniture.Sum(p => p.Paid ?? 0);
+
+    /// <summary>Transferred improvements still have value until removed, but give no second refund.</summary>
+    public static double Improvements(HouseholdModel model) =>
+        Permanent(model).Sum(p => (p.Paid ?? 0) + (p.Transferred ?? 0)) +
+        (model.Yard?.PlantPaid ?? 0) + (model.Yard?.PlantTransferred ?? 0);
+
+    public static void Transfer(HouseholdModel model, bool contents = false)
+    {
+        foreach (var part in Permanent(model))
+        {
+            if (part.Paid is not > 0) continue;
+            part.Transferred = (part.Transferred ?? 0) + part.Paid;
+            part.Paid = 0;
+        }
+        if (model.Yard is { PlantPaid: > 0 } yard)
+        {
+            yard.PlantTransferred = (yard.PlantTransferred ?? 0) + yard.PlantPaid;
+            yard.PlantPaid = 0;
+        }
+        if (contents) foreach (var piece in model.Furniture) piece.Paid = 0;
+    }
+
     public static T WithPaid<T>(T piece, double paid) where T : JsonRecord, IPaid
     {
         var copy = (T)((JsonRecord)piece with { });

@@ -42,7 +42,7 @@ public static partial class HomeHousing
     public static double PriceOf(World world, string homeChunkId)
     {
         if (HomePlots.Find(homeChunkId) != null && world.Buildings.TryGetValue(homeChunkId, out var model))
-            return HomePlots.Price + Building.Cost.ChargedTotal(model) - model.Furniture.Sum(p => p.Paid ?? 0);
+            return HomePlots.Price + Building.Cost.Improvements(model);
         return HomePurse.Costs(world) ? RentMarks(homeChunkId) * HomePurse.PRICE_DAYS : PurchaseMarks(homeChunkId);
     }
 
@@ -97,6 +97,8 @@ public static partial class HomeHousing
         else
         {
             var back = home.Tenure == "own" ? SaleOf(world, home.HomeChunkId) : 0;
+            if (home.Tenure == "own" && world.Buildings.TryGetValue(home.HomeChunkId, out var sold))
+                Building.Cost.Transfer(sold);
             next = next with { WeeklyRentMarks = rent };
             if (back > 0) next = next with { Marks = next.Marks + back, Envelopes = Money.AddEnvelopes(next.Envelopes, Money.Allocate(back, next.BudgetShares)) };
         }

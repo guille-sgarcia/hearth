@@ -795,6 +795,7 @@ public static partial class Life
         agent.HouseholdId = to.Id;
         agent.HomeChunkId = to.HomeChunkId;
         world.Visits.RemoveAll((visit) => visit.GuestId == agent.Id);
+        if (from != null) HomePlots.Release(world, from);
         var emptied = from != null && from.MemberIds.Count == 0 && from.Id != "ash";
         if (world.Economy != null)
         {

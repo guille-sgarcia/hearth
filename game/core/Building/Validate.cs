@@ -260,7 +260,7 @@ public static class Validate
         return null;
     }
 
-    private static List<Vec2> CornersOf(FurniturePiece piece)
+    internal static List<Vec2> CornersOf(FurniturePiece piece)
     {
         var hx = piece.Footprint.Width / 2;
         var hz = piece.Footprint.Depth / 2;
@@ -421,7 +421,7 @@ public static class Validate
         return Ok(next);
     }
 
-    private static FurniturePiece StairPiece(StairRun stair) => new()
+    internal static FurniturePiece StairPiece(StairRun stair) => new()
     {
         Id = stair.Id,
         Kind = "seat",

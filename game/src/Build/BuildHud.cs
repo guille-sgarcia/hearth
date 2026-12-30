@@ -31,6 +31,8 @@ public partial class BuildHud : CanvasLayer
     string? _swatchKey;
     ColorRect _swatch = null!;
     PanelContainer _catalog = null!;
+    Label _checklist = null!;
+    Button _starter = null!;
     readonly Dictionary<string, Button> _cats = new();
     HFlowContainer _cards = null!;
     LineEdit _search = null!, _budget = null!;
@@ -168,7 +170,16 @@ public partial class BuildHud : CanvasLayer
             row.AddChild(end);
         }
         _hint = Text("NoteLabel", "");
-        column.AddChild(_hint);
+        var status = Row(12);
+        column.AddChild(status);
+        _hint.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _hint.ClipText = true;
+        status.AddChild(_hint);
+        _checklist = Text("SectionLabel");
+        status.AddChild(_checklist);
+        _starter = Button("PrimaryButton", $"Starter cottage · {Hearth.Core.Sim.StarterHome.Price}", _mode.BuildStarter,
+            "Build a two-bed cottage with a bathroom and fridge on this clear plot");
+        status.AddChild(_starter);
     }
 
     /// <summary>Moves undo, the story and the walls to a second line when the top bar is too narrow for one.</summary>
@@ -373,6 +384,14 @@ public partial class BuildHud : CanvasLayer
             _spent.Text = spent > 0.5 ? $"−{spent:0} this visit" : spent < -0.5 ? $"+{-spent:0} back this visit" : "Nothing spent yet";
         }
         if (_mode.Active) _home.Text = _mode.HomeLine();
+        _checklist.Visible = _mode.Active && _mode.Checklist != null;
+        _starter.Visible = _checklist.Visible && Hearth.Core.Sim.StarterHome.Available(_mode.Session.Model);
+        if (_checklist.Visible && _mode.Checklist is { } check)
+        {
+            string Item(bool done, string label) => done ? label : $"Need {label.ToLowerInvariant()}";
+            _checklist.Text = string.Join("   ·   ", Item(check.Door, "Door"), Item(check.Bed, "Bed"), Item(check.Food, "Food"),
+                Item(check.Toilet, "Toilet"), Item(check.Wash, "Wash"), $"{check.Total:0} incl. land");
+        }
         PaintPiece();
         _swatch.Visible = _mode.SampleColor != null;
         if (_mode.SampleColor is { } c) _swatch.Color = c;

@@ -229,12 +229,33 @@ public static class BuildLife
 
     public static Vec2 ToCity(HouseholdModel model, Vec2 point) => Geom.LocalToCity(model.CityAnchor, point);
 
-    public static bool OutsideLot(HouseholdModel model)
+    /// <summary>Keep existing encroachments editable. A removal or repaint introduces no new footprint.</summary>
+    public static bool OutsideLot(HouseholdModel model, HouseholdModel? before = null)
     {
         if (model.AdoptedStructureId is not { } id || Layout.ChunkById(id)?.Bounds is not { } b) return false;
-        bool Out(Vec2 at) => at.X < b.MinX || at.X > b.MaxX || at.Z < b.MinZ || at.Z > b.MaxZ;
-        return model.Walls.Any(w => Out(w.A) || Out(w.B)) || model.Furniture.Any(p => p.Builtin == null && Out(p.Position)) ||
-            model.Stairs.Any(s => Out(s.Position)) || model.Floors?.Any(f => Out(f.A) || Out(f.B)) == true;
+        bool Out(Vec2 at, double pad = 0) => at.X - pad < b.MinX || at.X + pad > b.MaxX || at.Z - pad < b.MinZ || at.Z + pad > b.MaxZ;
+        IEnumerable<(string, string, Vec2, Vec2, double)> Spans(HouseholdModel m)
+        {
+            foreach (var w in m.Walls) yield return ("wall", w.Id, w.A, w.B, 0);
+            foreach (var f in m.Floors ?? new()) yield return ("floor", f.Id, f.A, f.B, 0);
+            foreach (var p in m.Furniture.Concat(m.Stairs.Select(Validate.StairPiece)))
+            {
+                var corners = Validate.CornersOf(p);
+                yield return ("piece", p.Id, corners[0], corners[2], 0);
+                yield return ("piece", p.Id, corners[1], corners[3], 0);
+            }
+            if (m.Yard is not { } yard) yield break;
+            foreach (var p in yard.Paths) yield return ("path", p.Id, p.A, p.B, p.Width / 2);
+            foreach (var f in yard.Fences ?? new()) yield return ("fence", f.Id, f.A, f.B, 0);
+            foreach (var r in yard.Rails) yield return ("rail", r.Id, r.A, r.B, 0);
+            foreach (var h in yard.Hedges ?? new()) yield return ("hedge", h.Id, h.A, h.B, 0);
+        }
+        foreach (var span in Spans(model))
+        {
+            var (_, _, a, end, pad) = span;
+            if ((Out(a, pad) || Out(end, pad)) && (before == null || !Spans(before).Contains(span))) return true;
+        }
+        return false;
     }
 
     public static BuildingResult<HouseholdModel> OpenHome(World world, string? lot = null)
@@ -242,6 +263,8 @@ public static class BuildLife
         var player = world.Agents.FirstOrDefault(a => a.Role == "player");
         var home = world.Households.FirstOrDefault(h => h.Id == player?.HouseholdId);
         if (home == null || PurseHousehold(world) == null) return Model.Fail("household", "Choose a household first");
+        if (lot == "cinder-green" && world.Buildings.TryGetValue(lot, out var green))
+            return Model.Ok(Model.CloneModel(green));
         lot ??= home.HomeChunkId;
         if (lot != home.HomeChunkId && !HomePlots.Owned(world, lot, home.Id)) return Model.Fail("permission", $"You can only edit your own home, {home.Name}");
         return Model.Ok(ShellFor(world, home.Id, lot));
@@ -691,6 +714,24 @@ public static class BuildLife
         // The house's own furnishings come into the shell too, so they can be moved, finished or cleared.
         if (structureId == "ash-house") return Builtins.Adopt(AshLoft.AddAshLoft(covered));
         return Builtins.Adopt(covered);
+    }
+
+    /// <summary>Which original lane meshes can still be used in play. Prices and save key order
+    /// have no bearing on the drawing. A window change leaves the original roof in place.</summary>
+    public static (bool Walls, bool Roof) OriginalShell(HouseholdModel model, bool ashBath)
+    {
+        if (model.AdoptedStructureId is not { } lot || HomePlots.Find(lot) != null ||
+            Layout.StructureById(lot) == null || model.Foundation?.Height > 0) return (false, false);
+        var original = AdoptStructure(Sample.CreateHousehold("lane", lot), lot, ashBath, model.AdoptedWindows == true);
+        var sameShape = model.Walls.Select(w => (w.Id, w.A, w.B, w.Height, w.Thickness, w.Story ?? 0))
+            .SequenceEqual(original.Walls.Select(w => (w.Id, w.A, w.B, w.Height, w.Thickness, w.Story ?? 0)));
+        var walls = sameShape && model.Walls.Select(w => (w.Exterior, w.Interior))
+            .SequenceEqual(original.Walls.Select(w => (w.Exterior, w.Interior))) &&
+            model.Openings.Select(o => (o.Id, o.WallId, o.Along, o.Width, o.Height, o.Kind, o.Style, o.Sill))
+            .SequenceEqual(original.Openings.Select(o => (o.Id, o.WallId, o.Along, o.Width, o.Height, o.Kind, o.Style, o.Sill)));
+        var roof = sameShape && model.Roofs.Select(r => (r.A, r.B, r.Depth, r.Eave, r.Rise, r.Covering, r.Color, r.Form, r.Chimney, r.Dormer, r.Story ?? 0))
+            .SequenceEqual(original.Roofs.Select(r => (r.A, r.B, r.Depth, r.Eave, r.Rise, r.Covering, r.Color, r.Form, r.Chimney, r.Dormer, r.Story ?? 0)));
+        return (walls, roof);
     }
 
     public static WalkField FieldFromModel(HouseholdModel model) => Occupy.FieldFromModel(model);

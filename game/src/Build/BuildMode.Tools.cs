@@ -145,7 +145,7 @@ public partial class BuildMode
 
     bool Commit(BuildingResult<HouseholdModel> result, string message)
     {
-        if (result.Ok && BuildLife.OutsideLot(result.Value)) { Toast("Stay within your own lot"); return false; }
+        if (result.Ok && BuildLife.OutsideLot(result.Value, _session.Model)) { Toast("Stay within your own lot"); return false; }
         var applied = Hearth.Core.Building.Play.ApplyEdit(_session, result, Purse());
         if (!applied.Ok)
         {
@@ -605,7 +605,7 @@ public partial class BuildMode
     {
         if (_drag == null) return false;
         var moved = _drag.Apply(point);
-        if (moved.Ok && BuildLife.OutsideLot(moved.Value)) moved = Model.Fail("lot", "Stay within your own lot");
+        if (moved.Ok && BuildLife.OutsideLot(moved.Value, _drag.Origin)) moved = Model.Fail("lot", "Stay within your own lot");
         if (!moved.Ok)
         {
             _drag.Refusal = Said(moved.Issues, "; ");

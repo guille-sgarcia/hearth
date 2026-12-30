@@ -103,13 +103,19 @@ public partial class PlayBuild : Node
             var serial = ++request;
             var buying = buy.ButtonPressed;
             var selling = sell.ButtonPressed;
-            var (offers, plots) = await _session.Sim.Ask(world =>
+            var (offers, plots, green) = await _session.Sim.Ask(world =>
             {
                 var id = world.Agents.First(a => a.Role == "player").HouseholdId;
-                return (HomeHousing.Homes(world, id, buying, selling), HomePlots.Offers(world, id));
+                return (HomeHousing.Homes(world, id, buying, selling), HomePlots.Offers(world, id),
+                    world.Buildings.TryGetValue("cinder-green", out var lot) && (Hearth.Core.Building.Occupy.Placed(lot) || lot.Furniture.Count > 0));
             });
             if (!GodotObject.IsInstanceValid(rows) || serial != request) return;
             foreach (var child in rows.GetChildren()) { rows.RemoveChild(child); child.QueueFree(); }
+            if (green)
+            {
+                var row = Listing(rows, "Cinder Green", "Your earlier build", null);
+                row.AddChild(Button("PrimaryButton", "Edit", () => { popup.Hide(); OpenLot("cinder-green"); }));
+            }
             foreach (var plot in plots)
             {
                 var terms = plot.Owned ? "Your plot" : plot.Renovation ? "For renovation" : "Empty plot";
@@ -126,8 +132,9 @@ public partial class PlayBuild : Node
             foreach (var offer in offers)
             {
                 var terms = plots.Any(p => p.Lot == offer.Lot && p.Owned) ? "Owned" : $"{offer.Rent} rent   ·   {offer.Price} to buy";
-                var beds = offer.Beds == 1 ? "1 bed" : $"{offer.Beds} beds";
-                var row = Listing(rows, offer.Name, $"{beds}   ·   {terms}", offer.Reason);
+                var termsLine = $"{offer.BedLabel}   ·   {terms}";
+                if (offer.Reason == null && (offer.Sale > 0 || offer.Furniture > 0)) termsLine += "\n" + offer.Breakdown;
+                var row = Listing(rows, offer.Name, termsLine, offer.Reason);
                 if (offer.Reason != null) continue;
                 var due = offer.Due >= 0 ? $"Pay {offer.Due}" : $"Receive {-offer.Due}";
                 var button = Button("PrimaryButton", $"Move in · {due}", () =>

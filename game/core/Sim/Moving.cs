@@ -9,7 +9,16 @@ using Catalog = Hearth.Core.Economy.Catalog;
 namespace Hearth.Core.Sim;
 
 /// <summary>One quote for the household. Due is net of the sale of the old home and any furnishings.</summary>
-public sealed record HomeOffer(string Lot, string Name, double Price, double Rent, int Beds, double Due, string? Reason);
+public sealed record HomeOffer(string Lot, string Name, double Price, double Rent, int Beds, double Due, string? Reason,
+    int Residents, double Sale, double Furniture, double Fee, bool Purchase)
+{
+    public string BedLabel => (Beds == 1 ? "1 bed" : $"{Beds} beds") + (Beds < Residents ? $" for {Residents}" : "");
+    public string Breakdown => string.Join("  ·  ", new[]
+    {
+        Sale > 0 ? $"Sale +{Sale}" : null, Furniture > 0 ? $"Furniture +{Furniture}" : null,
+        Fee > 0 ? $"{(Purchase ? "Buy" : "Move")} −{Fee}" : null,
+    }.Where(x => x != null));
+}
 
 public static partial class HomeHousing
 {
@@ -47,7 +56,8 @@ public static partial class HomeHousing
             else if (purse.Marks < due) reason = $"Need {due - purse.Marks} more marks";
             else if (purse.Arrears > 0 && !owned && !buy && rent >= purse.WeeklyRentMarks) reason = "Pay the overdue rent first";
             else if (beds == 0 && world.Buildings.ContainsKey(id)) reason = "No usable bed";
-            offers.Add(new(id, name, price, rent, beds, due, reason));
+            var sale = Proceeds(world, home, false);
+            offers.Add(new(id, name, price, rent, beds, due, reason, home.MemberIds.Count, sale, credit - sale, due + credit, buy && !owned));
         }
         return offers;
     }
@@ -56,28 +66,40 @@ public static partial class HomeHousing
     static bool Pack(World world, Household home, string lot, bool sell)
     {
         var old = world.Buildings.GetValueOrDefault(home.HomeChunkId);
-        if (old == null || !Belongings(old).Any()) return true;
-        var source = Model.CloneModel(old);
-        var target = sell ? null : BuildLife.ShellFor(world, home.Id, lot);
+        var infant = Family.InfantsAt(world, home.Id).Any();
+        var take = !sell && Belongings(old).Any();
+        if (!infant && !Belongings(old).Any()) return true;
+        var source = old == null ? null : Model.CloneModel(old);
+        var target = take || (infant && world.Buildings.ContainsKey(lot)) ? BuildLife.ShellFor(world, home.Id, lot) : null;
+        if (infant && target != null && !target.Furniture.Any(p => BuildLife.FixtureOfPiece(p) == "cot"))
+        {
+            target = Furnish.FreePlace(target, lot, "cot");
+            if (target == null) return false;
+        }
         var carried = new Dictionary<string, string>();
         foreach (var piece in Belongings(old).OrderByDescending(p => p.Footprint.Width * p.Footprint.Depth))
         {
-            if (target != null)
+            if (take && target != null)
             {
                 var id = piece.Id;
                 for (var n = 2; target.Furniture.Any(p => p.Id == id); n++) id = $"{piece.Id}-{n}";
                 var packed = piece with { Id = id };
                 if (Furnish.FindSpace(target, packed) is not { } next) return false;
                 target = next;
-                if (source.Storage.TryGetValue(piece.Id, out var storage)) target.Storage[id] = storage;
+                if (source!.Storage.TryGetValue(piece.Id, out var storage)) target.Storage[id] = storage;
                 if (source.Beds.TryGetValue(piece.Id, out var bed)) target.Beds[id] = bed with { OccupantId = null };
                 carried[Builtins.SimId(piece, source)] = Builtins.SimId(packed, target);
             }
-            source.Furniture.RemoveAll(p => p.Id == piece.Id);
-            source.Storage.Remove(piece.Id);
+            source!.Furniture.RemoveAll(p => p.Id == piece.Id);
+            source!.Storage.Remove(piece.Id);
             source.Beds.Remove(piece.Id);
         }
-        world.Buildings[home.HomeChunkId] = source;
+        if (source != null)
+        {
+            if (infant) source.Furniture.RemoveAll(p => p.Paid == 0 &&
+                (p.Id.StartsWith("newcomer-cot-") || Furnish.COTS.Any(c => c.Id == p.Builtin)));
+            world.Buildings[home.HomeChunkId] = source;
+        }
         if (target != null) world.Building = target;
         var before = world.Objects.Where(o => carried.ContainsKey(o.Id)).ToList();
         world.BuildRevision++;
@@ -130,10 +152,12 @@ public static partial class HomeHousing
         var economy = Housing.MoveOnLane(world.Economy, Money.CreditMarks(purse, credit), place, buy ? 0 : offer.Rent, offer.Due + credit);
         if (!Pack(world, home, lot, sell)) return TenureResult.Refused("The furniture won't fit. Sell it or make more room");
 
+        var withBaby = Family.InfantsAt(world, home.Id).Any();
+        if (withBaby) Furnish.PackCot(world, home.Id);
+        if (world.Buildings.TryGetValue(from, out var vacated)) Cost.Transfer(vacated);
         // A vacant household record (the original household can outlive its last member) has no claim on the lot.
-        var retired = world.Households.Where(h => h.HomeChunkId == lot).Select(h => h.Id).ToHashSet();
-        world.Households.RemoveAll(h => retired.Contains(h.Id));
-        world.Economy = economy with { Households = economy.Households.Where(h => !retired.Contains(h.Id)).ToList() };
+        world.Economy = economy;
+        HomePlots.RetireVacancies(world, lot);
         world.PlotOwners.Remove(lot);
         home.HomeChunkId = lot;
         home.Name = offer.Name;
@@ -143,24 +167,38 @@ public static partial class HomeHousing
         if (Bonds.FindPlace(world.BondCity, from) is { } previous) previous.HouseholdId = null;
         if (Bonds.FindPlace(world.BondCity, lot) is { } address) address.HouseholdId = home.Id;
         else world.BondCity = Bonds.AddPlace(world.BondCity, lot, offer.Name, "residence", home.Id);
-        world.Visits.RemoveAll(v => home.MemberIds.Contains(v.GuestId) || v.HostHouseholdId == home.Id || retired.Contains(v.HostHouseholdId));
+        foreach (var visit in world.Visits.Where(v => v.HostHouseholdId == home.Id))
+        {
+            var guest = world.Agents.FirstOrDefault(a => a.Id == visit.GuestId);
+            if (guest == null || Layout.InsideClosedHouse(guest.X, guest.Z)?.Id != from) continue;
+            Actions.CancelAction(world, guest);
+            var outside = Households.DoorStep(from);
+            if (outside != null) (guest.X, guest.Z, guest.Story) = (outside.Value.X, outside.Value.Z, 0);
+        }
+        world.Visits.RemoveAll(v => home.MemberIds.Contains(v.GuestId) || v.HostHouseholdId == home.Id);
         foreach (var person in world.Agents.Where(a => a.HouseholdId == home.Id))
         {
+            person.HomeChunkId = lot;
+            if (person.Life != null) Life.Remember(world, person, "own_home", $"Moved into {offer.Name}", null, 0.8, 76);
+            if (Channels.RunningActivities(person).Any(a => a.Type == "shift"))
+            {
+                person.Queue?.RemoveAll(q => world.Objects.All(o => o.Id != q.ObjectId || o.ChunkId == from));
+                continue;
+            }
             Actions.CancelAction(world, person);
             person.Commute = null;
-            person.HomeChunkId = lot;
             var door = Arrival(world, person);
             (person.X, person.Z, person.Story) = (door.X, door.Z, 0);
             if (world.BondCity.People.FirstOrDefault(p => p.Id == person.Id) is { } member)
                 world.BondCity = Bonds.Arrive(world.BondCity, person.Id, lot, Math.Max(member.PlaceSinceSeconds ?? 0, Link.ClockSeconds(world)));
-            if (person.Life != null) Life.Remember(world, person, "own_home", $"Moved into {offer.Name}", null, 0.8, 76);
         }
         foreach (var gathering in world.Town?.Events ?? new())
         {
-            if (gathering.State != "planned" || gathering.Venue != from || gathering.HostId == null || !home.MemberIds.Contains(gathering.HostId)) continue;
+            if (gathering.State is not ("planned" or "on") || gathering.Venue != from || gathering.HostId == null || !home.MemberIds.Contains(gathering.HostId)) continue;
             (gathering.Venue, gathering.Place, gathering.X, gathering.Z) = (lot, offer.Name, place.X, place.Z);
         }
-        Furnish.Settle(world, home.Id);
+        if (withBaby) Furnish.Cot(world, home.Id);
+        Furnish.SettleAfterMove(world, home.Id);
         Streams.ApplyStream(world);
         return TenureResult.Done($"Moved into {offer.Name}");
     }
