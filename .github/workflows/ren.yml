@@ -1,0 +1,15 @@
+name: ren-timing
+on:
+  push:
+    branches: [swarm/daily]
+permissions: {contents: read}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          sed -i '/var days0 = log/i\                if(seed==42 && agent.Id=="ren" && agent.Needs.Hunger<27 && ((int)world.Clock.Minute%4)==0)Console.WriteLine($"TRACE d={world.Clock.Day} t={world.Clock.Minute:F0} h={agent.Needs.Hunger:F1} x={agent.X:F0},{agent.Z:F0} {agent.Action?.Type}:{agent.Action?.Next?.Type}:{agent.Action?.Label??agent.Action?.Next?.Label}:{agent.Life?.Why} goal={agent.Action?.Next?.ObjectId} trip={agent.Commute?.Status}");' game/tests/Sim/TownLivenessTests.cs
+          dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~TheWholeLaneLivesForAFortnight' --logger 'console;verbosity=detailed'
