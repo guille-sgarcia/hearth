@@ -417,8 +417,8 @@ public static class Reactions
         var fond = Math.Max(SocialModel.Feelings(world, me.Id, a.Id).Friendship, SocialModel.Feelings(world, me.Id, b.Id).Friendship) >= 45;
         // About the one who did it; a scandal is held against the one who was not free.
         var (about, with) = scandal && !Life.Taken(world, a.Id, b.Id) ? (b, a) : (a, b);
-        Keep(world, me, "saw_couple", what, about, with, scandal ? -0.5 : fond ? 0.4 : 0.25, scandal ? 52 : 40);
-        Smile(world, me, a, b, scandal);
+        var sight = Keep(world, me, "saw_couple", what, about, with, scandal ? -0.5 : fond ? 0.4 : 0.25, scandal ? 52 : 40);
+        Smile(world, me, a, b, scandal, sight);
         if (!Life.Together(world, a.Id, b.Id)) Journal.Note(world, "seen", scandal ? 54 : 30, $"{Life.First(me)} {char.ToLowerInvariant(what[0])}{what[1..]}", a.Id, b.Id, me.Id);
     }
 
@@ -426,12 +426,12 @@ public static class Reactions
     static bool Knows(Agent me, string a, string b) =>
         me.Memory.Any((m) => m.Kind is "saw_couple" or "heartache" && m.Participants != null && m.Participants.Contains(a) && m.Participants.Contains(b));
 
-    static void Smile(World world, Agent me, Agent a, Agent b, bool scandal = false)
+    static void Smile(World world, Agent me, Agent a, Agent b, bool scandal = false, Memory? sight = null)
     {
         var key = $"smile|{me.Id}|{a.Id}";
         if (!Ready(world.Life!, key, Life.Now(world))) return;
         Wait(world.Life!, key, Life.Now(world) + SMILE_AGAIN);
-        Gesture(world, me, scandal ? "stare" : "smile", a);
+        Gesture(world, me, scandal ? "stare" : "smile", a, sight);
     }
 
     static void Gesture(World world, Agent me, string kind, Agent target, Memory? trigger = null)
@@ -474,7 +474,7 @@ public static class Reactions
         Wait(world.Life!, Both("greet", me.Id, partnerToo ? partner.Id : other.Id), Life.Now(world) + 720);
         if (me.Role != "player") me.ThinkAt = Math.Min(me.ThinkAt, Life.Now(world));
         var story = teller != null ? $"{m} heard from {Life.First(teller)} about {subject}, and was jealous." : $"{m} caught {subject}, and was jealous.";
-        Life.Tell(world, teller != null ? $"{m} heard about {subject}" : $"{m} saw {subject}", new List<string> { me.Id, partner.Id, other.Id }, kiss, "jealous", kiss ? 88 : 72, story);
+        Life.Tell(world, teller != null ? $"{m} heard about {subject}" : $"{m} saw {subject}", new List<string> { me.Id, partner.Id, other.Id }, kiss, "jealous", kiss ? 88 : 72, story, cause?.Id);
     }
 
     // ---- what is told

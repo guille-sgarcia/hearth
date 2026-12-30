@@ -63,8 +63,17 @@ public static class HudCapture
         var bonds = Relationships.RelationshipsFor(world, player.Id).Select((row) =>
         {
             var (word, title) = SocialModel.DescribeBond(world, player.Id, row.Other.Id);
+            var person = row.Other;
+            var activity = Channels.RunningActivities(person).FirstOrDefault();
+            var run = activity == null ? null : DescribeRunning(world, person, activity,
+                id => world.Objects.FirstOrDefault(o => o.Id == id)?.Label ?? "");
             return new HudBond(row.Other.Id, FirstName(row.Other.Name), word, title, Life.PairLabel(world, player.Id, row.Other.Id))
-                { Memories = ReactionHistory.Strongest(player, row.Other.Id) };
+                {
+                    FullName = person.Name, Activity = run?.Label ?? SocialModel.PostureOf(person),
+                    Place = run?.Place ?? Layout.ChunkContaining(person.X, person.Z)?.Id ?? "",
+                    ApologyId = SocialStories.ApologyId(world, player, person),
+                    Memories = ReactionHistory.Strongest(player, row.Other.Id)
+                };
         }).ToList();
 
         var memberIds = home?.MemberIds ?? new List<string> { player.Id };
@@ -122,6 +131,8 @@ public static class HudCapture
             Card = cardTarget != null ? CardFor(world, player, cardTarget) : null,
             Talks = TalksNear(world, player),
             Journal = JournalCapture.Of(world),
+            PersonNames = JournalCapture.PeopleOf(world),
+            HouseholdReactions = memberIds.Distinct().ToDictionary(id => id, id => ReactionHistory.Recent(world, id)),
             RecentReactions = ReactionHistory.Recent(world, player.Id),
             Family = FamilyCapture.Of(world, player),
             Work = WorkCapture.Of(world, player),
@@ -445,7 +456,7 @@ public static class HudCapture
             var person = world.Agents.FirstOrDefault((a) => a.Id == target[SocialOffers.PERSON_TARGET.Length..]);
             if (person == null) return null;
             var menu = SocialOffers.SocialMenuOf(world, player, person);
-            var preview = new OfferPreview(world, player, person);
+            var preview = new OfferPreview(world, player, person, menu);
             HudCardItem Item(string id, string label) => new(id, label, false, "") { Refusal = preview.Refusal(id) };
             var y = (person.Story ?? 0) > 0 ? 4.4 : 1.6;
             return new HudCard(target, "person", menu.Name, menu.Note, menu.Offers.Select((o) => Item(o.Id, o.Label)).ToList(),
