@@ -22,6 +22,7 @@ public sealed class ReactionRecord : JsObject
     public string? CauseHolderId { get; set; }
     public string? Basis { get; set; }
     public string? Note { get; set; }
+    public string? Background { get; set; }
     // The observer reads these before the next tick. They never enter a save.
     internal string? RuleInputs;
     internal string? ReasonKind;
@@ -46,11 +47,13 @@ public sealed record ReactionThread(string ActorId, string TargetId, string Kind
 {
     public string Basis { get; init; } = "none";
     public string Note { get; init; } = "";
+    public string? Background { get; init; }
     public IEnumerable<string> Reasons(Func<string, string> name)
     {
         if (Causes.Count == 0)
         {
             if (Note.Length > 0) yield return Note;
+            if (Background != null) yield return Background;
             yield break;
         }
         yield return Heading;
@@ -192,6 +195,7 @@ public static class ReactionHistory
             reaction.Story, reaction.Line, links, Entry(reaction.ResultId) ?? Entry(reaction.EventSource) ??
                 (reaction.Kind == "hurt" ? links.FirstOrDefault()?.Journal : null))
         {
+            Background = reaction.Background,
             Basis = reaction.Basis ?? "none", Note = reaction.Note ?? "", MoodLabels = labels,
             Heading = factors == 0 ? "No single reason" :
                 factors > 1 || reaction.Basis == "accumulated" ? "Partly because" : "Because"

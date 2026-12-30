@@ -308,6 +308,8 @@ public static partial class Life
                     world.Society.Feelings.Exists(f => f.From == other.Id && f.To == p.Id && f.Friendship >= 48))) ease += 0.75;
             }
             if (Perks.Has(me, "peacemaker") || Perks.Has(other, "peacemaker")) ease += Perks.PEACE_PER_DAY;
+            if (BondOf(world, me.Id, other.Id) is { Feud.Length: > 0 })
+                row.TimeRelief = (row.TimeRelief ?? 0) + Math.Min(row.Resentment, ease);
             BondLedger.Move(row, "resentment", row.Resentment, Math.Max(0, row.Resentment - ease), null);
             row.Resentment = Math.Max(0, row.Resentment - ease);
         }

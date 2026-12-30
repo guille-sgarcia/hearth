@@ -548,6 +548,8 @@ public readonly record struct DoorKnock(string AgentId, double X, double Z, doub
 public sealed class DirectedFeelings : JsObject
 {
     public List<BondChange>? Contributions { get; set; }
+    // Daily easing since the current feud started, in remaining resentment points.
+    public double? TimeRelief { get; set; }
     public string From { get; set; } = "";
     public string To { get; set; } = "";
     public double Friendship { get; set; }

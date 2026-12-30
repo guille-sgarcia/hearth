@@ -75,6 +75,8 @@ public static class BondLedger
     internal static void Move(DirectedFeelings row, string axis, double before, double after, BondChange? entry)
     {
         if (before == after) return;
+        if (axis == "resentment" && after > before && row.TimeRelief is double relief)
+            row.TimeRelief = relief * (100 - after) / (100 - before);
         if (row.Contributions == null) { if (entry != null) Add(entry, axis, after - before); return; }
         // Bound each sign independently. An apology can undo a full ten points even
         // when every old injury was named. Removing the apology restores those ten,
@@ -189,6 +191,35 @@ public static class BondLedger
         }
     }
 
+    // A snapshot of what built the state, separate from the decision's causes.
+    // Rank whole events, summing the two perspectives once. A joint daily
+    // amount belongs to the set and must never be credited to just one member.
+    internal static string? Background(World w, IEnumerable<BondChange> source,
+        Func<BondChange, double> points, string title, double time = 0)
+    {
+        var events = source.Where(c => points(c) > 0).GroupBy(Event)
+            .Select(g => (Points: g.Sum(points), Entry: g.MaxBy(points)!))
+            .OrderByDescending(item => item.Points).ToList();
+        var lines = new List<string>();
+        var shown = new HashSet<string>();
+        foreach (var (amount, c) in events)
+        {
+            if (lines.Count == 2) break;
+            if (time > 0 && time >= amount)
+            {
+                lines.Add("The grudge faded with time.");
+                time = 0;
+            }
+            if (lines.Count == 2) break;
+            var account = c.Chain[0];
+            if (!shown.Add(account.Id!)) continue;
+            var group = c.Together == null ? "" : c.Together.Count == 1 ? " (+1 other memory)" : $" (+{c.Together.Count} other memories)";
+            lines.Add($"{Life.NameOf(w, c.Holder)} · Day {account.Day:0} · {account.Text}{group}");
+        }
+        if (time > 0 && lines.Count < 2) lines.Add("The grudge faded with time.");
+        return lines.Count == 0 ? null : title + "\n" + string.Join("\n", lines);
+    }
+
     internal static void Gesture(World w, Agent actor, Agent target, ReactionRecord? r)
     {
         if (r == null || r.Kind is not ("away" or "warm" or "comfort" or "wave" or "argue")) return;
@@ -200,6 +231,8 @@ public static class BondLedger
             var stage = Life.BondOf(w, actor.Id, target.Id)?.Feud;
             r.RuleInputs = $"resentment {row.Resentment:F1}/{reverse.Resentment:F1}, either >=40 to offer, mood {actor.Life?.Feeling?.Name}, feud {(string.IsNullOrEmpty(stage) ? "none" : stage)}";
             r.ReasonKind = "bond";
+            var grievances = Current(w, row, -1).Concat(Current(w, reverse, -1));
+            r.Background = Background(w, grievances, c => c.Resentment, "What built up");
             // Either direction unlocks this offer. A hurt on one side cannot
             // explain the offer if the other side would still unlock it alone.
             if (reverse.Resentment >= 40 || row.Resentment < 40)
@@ -257,6 +290,9 @@ public static class BondLedger
                 var friendship = (ab.Friendship + ba.Friendship - set.Sum(c => c.Friendship)) / 2;
                 return feud == "" ? resentment >= 28 : resentment >= 62 && friendship < 24;
             }), feud == "" ? "The resentment between them had eased." : "The anger between them had eased.");
+            if (r != null && r.Causes.Count == 0)
+                r.Background = Background(w, relief, c => -c.Resentment, "What helped",
+                    (ab.TimeRelief ?? 0) + (ba.TimeRelief ?? 0));
             return r;
         }
         var changes = Current(w, ab, -1).Concat(Current(w, ba, -1)).Where(c => c.Resentment > 0 || c.Friendship < 0);

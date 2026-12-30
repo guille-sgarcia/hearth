@@ -95,7 +95,7 @@ public class CauseObserverTests(ITestOutputHelper output)
                         if (r.Kind != "away")
                         {
                             var thread = ReactionHistory.Explain(w, r);
-                            var words = string.Join(" / ", thread.Reasons(id => Life.NameOf(w, id)));
+                            var words = string.Join(" / ", thread.Reasons(id => Life.NameOf(w, id))).Replace("\n", " / ");
                             if (r.Causes.Count > 1) groups++;
                             var kind = r.Causes.Count > 0 ? "memory" : string.IsNullOrWhiteSpace(words) ? "nothing" :
                                 r.ReasonKind ?? (r.Kind == "door" ? "bond" : "nothing");

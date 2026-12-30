@@ -49,6 +49,32 @@ public class CauseIntegrityTests
     }
 
     [Fact]
+    public void TheHistoryBehindAStateDoesNotClaimToHaveTriggeredIt()
+    {
+        var (w, a, b, row) = Pair();
+        var reverse = SocialModel.Feelings(w, b.Id, a.Id);
+        reverse.Resentment = 80;
+        var fight = Life.Remember(w, a, "argument", "A row at dinner", b.Id, -0.8, 80);
+        var slight = Life.Remember(w, a, "offended", "A cutting remark", b.Id, -0.4, 35);
+        SocialModel.NudgeFrom(w, a.Id, b.Id, fight, ("resentment", 20));
+        SocialModel.NudgeFrom(w, a.Id, b.Id, slight, ("resentment", 5));
+        var record = ReactionHistory.Record(w, a, b, "argue", -1)!;
+        Assert.Empty(record.Causes);
+        Assert.Contains(fight.Text, record.Background);
+        Assert.True(record.Background!.IndexOf(fight.Text, StringComparison.Ordinal) <
+            record.Background.IndexOf(slight.Text, StringComparison.Ordinal));
+        fight.Repaired = true;
+        Assert.DoesNotContain(fight.Text, ReactionHistory.Record(w, a, b, "argue", -1)!.Background);
+        row.TimeRelief = 10;
+        BondLedger.Move(row, "resentment", 60, 80, null);
+        Assert.Equal(5, row.TimeRelief);
+        row.Resentment = reverse.Resentment = 20;
+        var peace = BondLedger.Feud(w, a, b, row, reverse, "", true)!;
+        Assert.Empty(peace.Causes);
+        Assert.Contains("faded with time", peace.Background);
+    }
+
+    [Fact]
     public void ANewEventCannotRewriteAnOldOne()
     {
         var (w, a, b, _) = Pair();

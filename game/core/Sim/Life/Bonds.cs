@@ -174,6 +174,7 @@ public static partial class Life
                 if (feud != bond.Feud)
                 {
                     var worse = feud == "enemies" || (feud == "rivals" && bond.Feud == "");
+                    if (bond.Feud == "") ab.TimeRelief = ba.TimeRelief = null;
                     bond.Feud = feud;
                     if (worse)
                     {

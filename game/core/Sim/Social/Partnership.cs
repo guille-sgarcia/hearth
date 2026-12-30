@@ -81,7 +81,9 @@ public static partial class SocialStories
                 confession.ResultId = memory.Id;
                 confession.RuleInputs = $"friendship {feelings.Friendship:F1} >=28, attraction {feelings.Attraction:F1} >=34, spark {Spark(w, me.Id, third.Id):F3} >=0.68, within 3m";
                 confession.ReasonKind = "bond";
-                confession.Note = $"{Life.First(third)} felt both friendship and attraction toward {Life.First(me)}.";
+                confession.Note = $"{Life.First(third)} was falling for {Life.First(me)} and finally said so.";
+                confession.Background = BondLedger.Background(w, BondLedger.Current(w, feelings, 1),
+                    c => c.Friendship + c.Attraction, "What brought them closer");
             }
             if (feelings.Contributions != null)
             {
@@ -233,6 +235,8 @@ public static partial class SocialStories
                     $"{Life.First(me)} decided to end the relationship after some time apart.";
                 record.ReasonKind = "nothing";
             }
+            if (willing && hurt is { Repaired: not true } && hurt.About == other.Id)
+                record.Background = $"What still hurt\n{Life.First(me)} · Day {hurt.Day:0} · {hurt.Text}";
             if (row.Contributions != null)
                 BondLedger.Attach(record, BondLedger.Select(BondLedger.Current(w, row, willing ? 1 : -1).Where(c =>
                     (c.Trust + c.Closeness - c.Resentment) * (willing ? 1 : -1) > 0),
