@@ -308,13 +308,11 @@ public partial class Bench : Node
         _allocated = 0;
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
-        if (s.Name == "noreflect")
-            foreach (var light in _game.View.City.FindChildren("*","OmniLight3D", true, false).OfType<OmniLight3D>())
-                if (light.GetParent().Name == "ash_bed_light")
-                {
-                    GD.Print("Isolated the bed light specular response");
-                    light.LightSpecular = 0;
-                }
+        if (s.Name == "adopt0") _game.Session.Sim.Post(world => {
+            world.Buildings["ash-house"] = AshParts.Model(BuildLife.AshBathOn(world)); world.BuildRevision++; return world;
+        });
+        if (s.Name == "reload0") _game.Session.Sim.Post(world =>
+            SaveFormat.LoadWorld(SaveFormat.SaveWorld(world)));
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;

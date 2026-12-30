@@ -627,9 +627,7 @@ void fragment() {
             var top = (i + 1) * riser;
             var x = -(float)stair.Run / 2 + depth * i;
             shapes.Box(new Vector3(x + 0.006f, 0, -(width - 0.04f) / 2), new Vector3(x + depth - 0.006f, top - 0.04f, (width - 0.04f) / 2), (_) => Riser);
-            if (System.Environment.GetEnvironmentVariable("HEARTH_OLD") != null)
-                shapes.Box(new Vector3(x - 0.004f, top - 0.04f, -width / 2), new Vector3(x + depth + 0.004f, top, width / 2), (_) => Tread);
-            else StepDetail(shapes, x - .004f, top, depth + .008f, width, riser);
+            StepDetail(shapes, x - .004f, top, depth + .008f, width, riser);
         }
         group.AddChild(new MeshInstance3D { Name = "Steps", Mesh = shapes.Commit() });
         return group;
