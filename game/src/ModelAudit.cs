@@ -1,0 +1,135 @@
+using Godot;
+using Hearth.Build;
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+
+namespace Hearth;
+
+/// <summary>Exercise the real runtime mesh builder on the same files that ship.</summary>
+public partial class ModelAudit : Node
+{
+    readonly List<string> errors = new();
+
+    public override void _Ready()
+    {
+        int checkedModels = 0, copies = 0;
+        foreach (var entry in File.ReadLines(OS.GetCmdlineUserArgs()[0]))
+        {
+            var parts = entry.Split('\t');
+            try
+            {
+                var doc = new GltfDocument();
+                var state = new GltfState();
+                if (doc.AppendFromFile(parts[1], state) != Error.Ok) throw new InvalidDataException("cannot read GLB");
+                var model = (Node3D)doc.GenerateScene(state);
+                AddChild(model);
+                try
+                {
+                    var near = BuildKit.Meshes(model).Where(m => m.Mesh != null).ToList();
+                    if (!near.Any()) throw new InvalidDataException("empty model");
+                    if (HomeCopies.Has(parts[0]))
+                    {
+                        HomeCopies.Add(model, parts[0], null);
+                        var far = model.GetNodeOrNull<MeshInstance3D>("Far");
+                        if (far?.Mesh == null || !far.Visible || far.VisibilityRangeBegin != HomeCopies.Far)
+                            throw new InvalidDataException("missing distant mesh");
+                        foreach (var m in near)
+                            if (m.GetNodeOrNull<Node>(m.VisibilityParent) != far || m.VisibilityRangeEnd != 0)
+                                throw new InvalidDataException("independent visibility ranges can leave a gap");
+                        Compare(parts[0], model, near, far);
+                        copies++;
+                    }
+                    else if (near.Any(m => m.VisibilityRangeEnd > 0))
+                        throw new InvalidDataException("range limit without a distant mesh");
+                    checkedModels++;
+                }
+                finally { model.Free(); }
+            }
+            catch (Exception ex) { errors.Add($"{parts[1]}: {ex.Message}"); }
+        }
+        foreach (var error in errors) GD.PushError(error);
+        GD.Print($"Checked {checkedModels} models including {copies} combined copies");
+        GetTree().Quit(errors.Count == 0 && copies > 0 ? 0 : 1);
+    }
+
+    // Retain the source material groups by matching their points to the combined mesh.
+    // The simplifier snaps to cells no larger than 30 mm. Search the adjacent cells too.
+    const float Step = .04f;
+    static Vector3I Cell(Vector3 p) => (Vector3I)(p / Step).Floor();
+    static Vector3 RGB(Color c) => new(c.R, c.G, c.B);
+
+    static Color Diffuse(BaseMaterial3D material)
+    {
+        var color = material.AlbedoColor;
+        if (material.AlbedoTexture == null) return color;
+        using var image = material.AlbedoTexture.GetImage();
+        if (image.IsCompressed() && image.Decompress() != Error.Ok) throw new InvalidDataException("unreadable diffuse tile");
+        image.Resize(1, 1, Image.Interpolation.Lanczos);
+        return color * image.GetPixel(0, 0);
+    }
+
+    void Compare(string stem, Node3D root, List<MeshInstance3D> near, MeshInstance3D far)
+    {
+        var points = new Dictionary<Vector3I, List<(Vector3 Position, Vector3 Color)>>();
+        for (int s = 0; s < far.Mesh.GetSurfaceCount(); ++s)
+        {
+            var material = (BaseMaterial3D)far.Mesh.SurfaceGetMaterial(s);
+            var arrays = far.Mesh.SurfaceGetArrays(s);
+            var positions = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var colors = arrays[(int)Mesh.ArrayType.Color].AsColorArray();
+            for (int i = 0; i < positions.Length; ++i)
+            {
+                var p = far.Transform * positions[i];
+                var cell = Cell(p);
+                if (!points.TryGetValue(cell, out var list)) points[cell] = list = new();
+                list.Add((p, RGB(material.VertexColorUseAsAlbedo ? colors[i] : material.AlbedoColor)));
+            }
+        }
+        if (points.Count == 0) throw new InvalidDataException("empty distant mesh");
+        Aabb? bounds = null;
+        foreach (var mesh in near)
+        for (int s = 0; s < mesh.Mesh.GetSurfaceCount(); ++s)
+        {
+            var material = (BaseMaterial3D)mesh.Mesh.SurfaceGetMaterial(s);
+            if (material.Transparency != BaseMaterial3D.TransparencyEnum.Disabled && material.AlbedoColor.A < .9f) continue;
+            var paint = Diffuse(material);
+            var at = HomeCopies.Under(mesh, root);
+            var arrays = mesh.Mesh.SurfaceGetArrays(s);
+            var positions = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var colors = material.VertexColorUseAsAlbedo ? arrays[(int)Mesh.ArrayType.Color].AsColorArray() : Array.Empty<Color>();
+            var delta = Vector3.Zero;
+            int found = 0;
+            for (int i = 0; i < positions.Length; ++i)
+            {
+                var p = at * positions[i];
+                bounds = bounds?.Expand(p) ?? new Aabb(p, Vector3.Zero);
+                var expected = RGB(colors.Length > 0 ? paint * colors[i] : paint);
+                var cell = Cell(p);
+                float best = Step * Step;
+                Vector3 actual = default;
+                for (int x = -1; x <= 1; ++x)
+                for (int y = -1; y <= 1; ++y)
+                for (int z = -1; z <= 1; ++z)
+                {
+                    if (!points.TryGetValue(cell + new Vector3I(x,y,z), out var list)) continue;
+                    foreach (var candidate in list)
+                    {
+                        var d = (p - candidate.Position).LengthSquared();
+                        if (d < best || (d == best && (expected-candidate.Color).LengthSquared() < (expected-actual).LengthSquared()))
+                            (best, actual) = (d, candidate.Color);
+                    }
+                }
+                if (best >= Step * Step) continue;
+                delta += expected - actual;
+                found++;
+            }
+            if (found < positions.Length * .95f || (delta / Math.Max(1,found)).Abs().Length() > .14f)
+                errors.Add($"{stem}/{material.ResourceName}: matched {found}/{positions.Length}, mean RGB difference {delta / Math.Max(1, found)}");
+        }
+        var actualBounds = far.Transform * far.GetAabb();
+        if (bounds is not Aabb b || b.Position.DistanceTo(actualBounds.Position) > .06f || b.End.DistanceTo(actualBounds.End) > .06f)
+            errors.Add($"{stem}: near {bounds} far {actualBounds}");
+    }
+}
