@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
-      - name: Police checkpoint
-        run: dotnet test game/tests -c Release --filter "FullyQualifiedName~Police|FullyQualifiedName~StationSite|FullyQualifiedName~RankChoices|FullyQualifiedName~CareersTests" --logger "console;verbosity=detailed"
+      - name: Test the simulation and the rest of Hearth.Core
+        run: dotnet test game/tests --configuration Release
       - name: Build the Godot project
         run: dotnet build game/Hearth.csproj --configuration Release
