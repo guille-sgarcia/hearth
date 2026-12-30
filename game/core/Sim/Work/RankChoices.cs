@@ -89,6 +89,19 @@ public static class RankChoices
                 new("orchard-rows-3", "Preserve fruit before replanting", "cooking", 3, 5, -1, (w, a) => Selling.Make(w, a, "preserve", "Orchard preserve", Crafts.Quality(w, a, "cooking"))),
             },
         },
+        ["kiln-market"] = new Option[][]
+        {
+            new Option[]
+            {
+                new("kiln-market-0", "Hand polish a bowl", "handiness", 6, -1, 4),
+                new("kiln-market-1", "Brush on a matte finish", "painting", 3, 5, -1),
+            },
+            new Option[]
+            {
+                new("kiln-market-2", "Book a paid firing", "handiness", 6, -1, 4, (w, a) => Link.DepositWage(w, a, 3)),
+                new("kiln-market-3", "Offer neighbours a free firing", "charisma", 3, 5, -1, (w, a) => Town.Post(w, "work", "The kiln is taking neighbours’ pieces today")),
+            },
+        },
     };
 
     static Agent? Worker(World w, string site)
