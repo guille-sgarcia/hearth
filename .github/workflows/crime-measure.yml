@@ -90,17 +90,3 @@ jobs:
       - run: |
           for s in 61001 61002 61003 61004 61005 61006 61007 61008 61009 61010 61011 61012; do echo "$s 84"; done |
             xargs -P3 -I{} sh -c 'HEARTH_HASH="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~LaneHashTests --logger "console;verbosity=detailed" | grep -E "OUT |Failed" '
-  before:
-    if: contains(github.event.head_commit.message, '[before]')
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        ref: ['${{ github.sha }}', '545f80d0fb91796f4e83ae603f85de010c79913b', 'fd69914579390adfe065e0528f28bb8c93800e27', '28ea5994']
-    steps:
-      - uses: actions/checkout@v4
-        with: {fetch-depth: 0}
-      - run: git checkout -q ${{ matrix.ref }}
-      - uses: actions/setup-dotnet@v4
-        with: {dotnet-version: '8.0.x'}
-      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --logger "console;verbosity=normal" --filter 'FullyQualifiedName~ThreeWeeksHaveSomeRomance|FullyQualifiedName~WhoStillCaresComes|FullyQualifiedName~APickedTopicWithSomeone|FullyQualifiedName~ComingBackWithTheCottage' | grep -E "^ +(Failed|Passed) |Actual|error" | sed 's/^/OUT /'
