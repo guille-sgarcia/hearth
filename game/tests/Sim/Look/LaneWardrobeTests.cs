@@ -43,10 +43,32 @@ public class LaneWardrobeTests
         Dress.Redress(lane, mira);
         Assert.Equal(PlayWardrobe.Cold, mira.Wearing.Outfit);
         Assert.Equal("boots", mira.Appearance.ShoeStyle);
+        double coldDay = lane.Clock.Day;
+        lane.Clock.Day = Enumerable.Range(1, 100).First(d => Seasons.TemperatureAt(7, d, lane.Clock.Minute) >= 8);
+        Assert.True(Dress.Redress(lane, mira));
+        Assert.Equal("everyday-1", mira.Wearing.Outfit);
+        lane.Clock.Day = coldDay;
         Dress.ChangeInto(lane, mira, "everyday", "player", "everyday-1");
         Assert.False(Dress.Redress(lane, mira));
         Assert.Equal("everyday-1", mira.Wearing.Outfit);
         Assert.Equal(rng, lane.Rng);
+    }
+
+    [Fact]
+    public void NativeDefaultsAndRandomPeopleDrawFromTheWardrobeBeforeAdmission()
+    {
+        var cat = LookData.CATALOGUE;
+        var next = new RngStream(21).Next;
+        var palette = PlayWardrobe.Collection.Select(set => set.Main).ToHashSet();
+        for (int i = 0; i < 32; i++)
+        {
+            var look = i % 2 == 0 ? LookDefaults.NewLook("feminine", cat, next) : LookRandom.RandomLook(cat, next);
+            var wear = look.Outfits["everyday"][0].Wear;
+            var top = wear.TryGetValue("top", out var item) ? item : wear["full"];
+            Assert.Contains(top.C!["primary"], palette);
+            if (wear.TryGetValue("bottom", out var bottom) && bottom.Id is "bottom.mini" or "bottom.shorts" or "bottom.leggings")
+                Assert.DoesNotContain(bottom.C!["primary"], new[] { "#865436", "#c1a37c" });
+        }
     }
 
     [Theory]

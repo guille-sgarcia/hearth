@@ -53,14 +53,18 @@ public static class Dress
         var chosen = named;
         if (chosen == null)
         {
-            var casual = occasion == "everyday" ? list.Where(o => o.Id is not (PlayWardrobe.Cold or WorkWear.POST)).ToList() : list;
-            if (casual.Count == 0) casual = list;
-            if (agent.Look.Rotate == "first" || casual.Count == 1) chosen = casual[0];
+            // Keep the old rotation (including its random stream) on wardrobes without cold clothes.
+            if (occasion == "everyday" && list.Any(o => o.Id == PlayWardrobe.Cold))
+            {
+                var casual = list.Where(o => o.Id is not (PlayWardrobe.Cold or WorkWear.POST)).ToList();
+                if (casual.Count > 0) list = casual;
+            }
+            if (agent.Look.Rotate == "first" || list.Count == 1) chosen = list[0];
             else
             {
                 var last = agent.LastWorn?.Get(occasion);
-                var pool = casual.Where((o) => o.Id != last).ToList();
-                var from = pool.Count > 0 ? pool : casual;
+                var pool = list.Where((o) => o.Id != last && o.Id != WorkWear.POST).ToList();
+                var from = pool.Count > 0 ? pool : list;
                 double roll;
                 if (next != null) roll = next();
                 else

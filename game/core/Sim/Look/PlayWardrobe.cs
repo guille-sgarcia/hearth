@@ -62,7 +62,10 @@ public sealed record PlayWardrobe(string Name, string Top, string Main, string C
         Paint(top, "primary", sleep ? LookColour.Mix(Main, "#fff5df", 0.49) : Main);
         Paint(top, "accent", Contrast);
         Paint(wear.Get("full"), "under", Base);
-        Paint(wear.Get("bottom"), "primary", Base);
+        // The tan work trousers read as bare legs on short or close-fitting cuts.
+        var bottom = wear.Get("bottom");
+        bool shortOrFitted = bottom?.Id is "bottom.shorts" or "bottom.mini" or "bottom.leggings";
+        Paint(bottom, "primary", shortOrFitted && Base is "#865436" or "#c1a37c" ? "#304964" : Base);
         Paint(wear.Get("shoes"), "primary", Leather);
         if (Print != "none" && occasion != "formal" && HasPrint(top))
             (top.V ??= new())["print"] = Print;
