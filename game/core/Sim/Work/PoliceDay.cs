@@ -28,8 +28,8 @@ public static class PoliceDay
     {
         var night = w.Clock.Minute is < 480 or >= 960;
         var staff = Officers(w).ToList();
-        var at = staff.FirstOrDefault(a => a.Action is { Type: "shift", WorkplaceId: Station.Id, Waypoints: null } &&
-            Commute.AtWorkplace(a, Station.Site));
+        var at = night ? null : staff.FirstOrDefault(a => a.Action is { Type: "shift", WorkplaceId: Station.Id, Waypoints: null } &&
+            double.Hypot(a.X - Station.Site.UseX, a.Z - Station.Site.UseZ) < 1.4);
         var book = w.Life?.Police;
         return new(at?.Name ?? (night ? "Kit" : "Nell"), night, book?.Priority ?? "patrol",
             book?.Standing ?? 0, staff.Count);
@@ -134,6 +134,15 @@ public static class PoliceDay
         switch (duty)
         {
             case PoliceDuty.Desk:
+                if (double.Hypot(a.X - Station.Site.UseX, a.Z - Station.Site.UseZ) > 1.4)
+                {
+                    var pathHome = Grid.FindPath(a.X, a.Z, Station.Site.UseX, Station.Site.UseZ, lived: true);
+                    if (pathHome is not { Count: > 0 }) return false;
+                    shift.Waypoints = pathHome.Select(p => new Waypoint(p.X, p.Z)).ToList();
+                    shift.Label = "Returning to the desk";
+                    shift.Stage = "return";
+                    return true;
+                }
                 shift.Label = "At the front desk";
                 return true;
             case PoliceDuty.LostProperty:
@@ -192,16 +201,30 @@ public static class PoliceDay
         var p = path[0];
         double x = p.X - a.X, z = p.Z - a.Z;
         var distance = Math.Sqrt(x * x + z * z);
-        if (distance > .15)
+        // Stop beside a person rather than trying to occupy their feet.
+        var reach = path.Count == 1 && shift.PoliceOrder?.Task is ("ask" or "statement" or "arrest") ? 1.45 : .15;
+        if (distance > reach)
         {
+            var before = (a.X, a.Z);
             Actions.MoveAgent(w, a, x, z, Math.Min(seconds, distance / Actions.WALK_SPEED));
+            shift.Stuck = before == (a.X, a.Z) ? (shift.Stuck ?? 0) + seconds : 0;
+            if (shift.Stuck >= 8)
+            {
+                shift.Waypoints = null;
+                shift.PoliceOrder = null;
+                shift.Label = "The way is blocked";
+                shift.Stuck = 0;
+                if (a.Role == "player") Actions.Notify(w, shift.Label);
+            }
             return;
         }
+        shift.Stuck = 0;
         path.RemoveAt(0);
         if (path.Count > 0) return;
         shift.Waypoints = null;
         if (shift.PoliceOrder != null) return;
         shift.Label = "Back at the desk";
+        if (shift.Stage == "return") { shift.Stage = null; return; }
         Skills.Practice(a, "fitness", 2);
         var book = w.Life!.Police!;
         book.Standing = Math.Min(100, book.Standing + (book.Priority == "patrol" ? 2 : 1));

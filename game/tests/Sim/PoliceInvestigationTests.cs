@@ -7,6 +7,26 @@ namespace Hearth.Core.Tests.Sim;
 public class PoliceInvestigationTests
 {
     [Fact]
+    public void SwitchingOffWhileWalkingClearsTheOrderAndItsLabel()
+    {
+        var w = CrimeSample.Lane();
+        var a = CrimeSample.P(w, "mira");
+        Careers.TakeOn(w, a, Careers.Police);
+        Careers.StepUp(w, a);
+        var id = CrimeSample.Stage(w).Id;
+        a.X = Station.Site.UseX;
+        a.Z = Station.Site.UseZ;
+        Shift.BeginShift(a, Station.Id, w);
+        Assert.Null(Investigation.Start(w, a, id, "answer"));
+        Assert.NotNull(a.Action!.PoliceOrder);
+        Assert.True(Crime.SetDark(w, "off"));
+        Assert.Null(a.Action.PoliceOrder);
+        Assert.Null(a.Action.Waypoints);
+        Assert.Null(a.Action.Label);
+        Assert.Null(Crime.File(w, id));
+    }
+
+    [Fact]
     public void DetectiveHasToFindReadAndCorroborateBeforeArrest()
     {
         var w = CrimeSample.Lane();

@@ -69,6 +69,7 @@ public static class Investigation
             return "That needs a higher rank";
         if (Crime.MayLead(w, file.Id, a.Id) is { } why) return why;
         if (order.Task == "reopen") return file.State == "cold" ? null : "That case is not cold";
+        if (order.Task == "release" && file.State == "solved") return null;
         if (file.State is not ("open" or "charged")) return "The case is closed";
         if (order.Task is "ask" or "statement")
         {

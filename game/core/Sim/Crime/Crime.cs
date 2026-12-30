@@ -59,6 +59,13 @@ public static class Crime
         if (dark != "off") return true;
         var gone = state.Cases.Where((item) => IsDark(item.Kind)).ToList();
         var ids = gone.Select((item) => item.Id).ToHashSet();
+        foreach (var agent in world.Agents)
+            if (agent.Action is { PoliceOrder: { } order } shift && ids.Contains(order.File))
+            {
+                shift.PoliceOrder = null;
+                shift.Waypoints = null;
+                shift.Label = null;
+            }
         state.Cases.RemoveAll((item) => ids.Contains(item.Id));
         state.Custody.RemoveAll((item) => ids.Contains(item.CaseId));
         state.Events.RemoveAll((item) => ids.Contains(item.CaseId));
