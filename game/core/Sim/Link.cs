@@ -251,7 +251,7 @@ public static class Link
 
     public static Vec2 StreetPieceCity(HouseholdModel model, Vec2 local) => Geom.LocalToCity(model.CityAnchor, local);
 
-    static void MirrorPurse(World world)
+    internal static void MirrorPurse(World world)
     {
         if (world.Economy == null) return;
         foreach (var home in world.Economy.Households)

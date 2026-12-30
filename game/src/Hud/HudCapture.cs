@@ -123,6 +123,7 @@ public static class HudCapture
             Journal = JournalCapture.Of(world),
             Family = FamilyCapture.Of(world, player),
             Work = WorkCapture.Of(world, player),
+            Story = Director.Waiting(world),
         };
     }
 

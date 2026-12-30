@@ -15,7 +15,7 @@ public static partial class Situations
     {
         new("confidence", "A thing told in confidence", 1.3, (v) =>
             {
-                if (One(v, v.Me.Memory.Where((m) => m.Kind == "confided" && m.About != null && Today(v) - m.Day <= 14)) is not { } told || Who(v, told.About) is not { } other) return null;
+                if (One(v, v.Me.Memory.Where((m) => m.Kind is "confided" or "trusted_with_secret" && m.About != null && Today(v) - m.Day <= 14)) is not { } told || Who(v, told.About) is not { } other) return null;
                 var asks = One(v, Others(v).Where((a) => a.Id != other.Id && a.HouseholdId != other.HouseholdId && F(v, a, v.Me).Friendship >= 28 && F(v, a, other).Familiarity >= 18));
                 return asks == null ? null : new(other, asks);
             },

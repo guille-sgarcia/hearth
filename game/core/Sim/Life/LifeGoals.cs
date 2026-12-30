@@ -629,6 +629,8 @@ public static partial class LifeGoals
             Lose(world, agent, view, def, why);
             return false;
         }
+        // (Nowhere to turn for this one: it goes on as it always did.)
+        if (held.Path == null && FORKS.ContainsKey(def.Id) && ForkOf(def, view) == null) held.Path = "a";
         if (Waits(world, agent, def, view, played ?? Played(world, agent))) return false;
         var steps = StepsFor(def, view, known: true);
         for (var i = 0; i < steps.Count; i++)

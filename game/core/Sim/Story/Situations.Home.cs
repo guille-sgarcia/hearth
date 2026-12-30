@@ -63,7 +63,9 @@ public static partial class Situations
             {
                 var worn = v.Me.Needs.Energy < 42;
                 var wet = Weathers.WeatherOf(v.World).Wet || Seasons.TemperatureOf(v.World) < 2;
-                if (!worn && !(wet && Luck(v, "caught", 0.25))) return null;
+                // (Out in it on the way to work and back, that is.)
+                var out_ = Career(v, v.Me) is { } at && Town.WorkDay(at, v.World.Clock.Day);
+                if (!worn && !(wet && out_ && Luck(v, "caught", 0.3))) return null;
                 return new(One(v, GrownOf(Others(v)).Where((a) => Warm(v, v.Me, a) >= 40)), null, worn ? "tired" : "cold");
             },
             (v) => v.What == "tired" ? $"{v.M} has been short of sleep for days, and it has presented the bill." : $"{v.M} was out in the wet, and came home saying it was nothing.",

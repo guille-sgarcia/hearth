@@ -183,4 +183,6 @@ public sealed record HudState
     public HudFamily? Family { get; init; }
     /// <summary>The played person's work, skills and trade; null where homes have no costs.</summary>
     public HudWork? Work { get; init; }
+    /// <summary>What has come up and waits for the player, or a goal of the household's come to a turning (core/Sim/Story); null when nothing does.</summary>
+    public StoryCard? Story { get; init; }
 }

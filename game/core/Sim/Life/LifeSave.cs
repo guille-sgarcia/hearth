@@ -89,6 +89,7 @@ public static class LifeSave
         var ids = new HashSet<string>(world.Agents.Select((agent) => agent.Id));
         var homes = new HashSet<string>(world.Households.Select((home) => home.Id));
         WorksSave.Clean(world, state, ids, homes);
+        HomePurse.Clean(state, homes);
         foreach (var renovation in state.Renovations ?? new()) renovation.Seen.RemoveAll((id) => !ids.Contains(id));
         if (state.Meals != null && state.Meals.RemoveAll((meal) => !homes.Contains(meal.HouseholdId)) > 0 && state.Meals.Count == 0) state.Meals = null;
         StorySave.Clean(world, state);

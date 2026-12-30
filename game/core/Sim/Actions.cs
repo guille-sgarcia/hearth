@@ -1023,7 +1023,7 @@ public static partial class Actions
     }
 
     /// <summary>The cafe counter serves only while the green is open.</summary>
-    static bool CafeShut(World world, SimObject obj) =>
+    internal static bool CafeShut(World world, SimObject obj) =>
         obj.Id == "green-counter" && !Calendar.PlaceOpen("cinder-green", world.Clock.Day, world.Clock.Minute);
 
     /// <summary>The bakery counter serves only while its door is open.</summary>

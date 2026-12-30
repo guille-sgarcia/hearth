@@ -539,6 +539,8 @@ public static partial class Life
         if (marks - fromLeisure > 0) home = Economy.Money.DrawMarks(home, marks - fromLeisure).Household;
         homes[index] = home;
         world.Economy = world.Economy with { Households = homes };
+        // (On everybody's own figure at once, not at the next wage.)
+        Link.MirrorPurse(world);
     }
 
     /// <summary>The target said yes (or changed it to this).</summary>

@@ -105,6 +105,8 @@ public abstract record HudCommand(string Kind)
     public sealed record Span(string Length) : HudCommand("span");
     /// <summary>Anything of the work panel's (WorkCapture.Apply): an answer at work, a way to go about it, a sale, a lesson.</summary>
     public sealed record Work(string AgentId, string What, string Target) : HudCommand("work");
+    /// <summary>Answer what has come up (<c>HudState.Story</c>): its id, and which of its choices.</summary>
+    public sealed record StoryReply(string AskId, string AnswerId) : HudCommand("storyReply");
     /// <summary>Send someone young off to school.</summary>
     public sealed record ToSchool(string AgentId) : HudCommand("toSchool");
 }

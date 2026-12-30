@@ -247,8 +247,8 @@ public static class Lines
             else if (date.DayOfSeason >= date.SeasonDays - 2) c.Fill["dayOfSeason"] = "late";
             c.Fill["next"] = Seasons.NAMES[(date.Index + 1) % 4].ToLowerInvariant();
         }
-        c.Place = Workplace(me);
-        c.TheirPlace = Workplace(them);
+        c.Place = Workplace(world, me);
+        c.TheirPlace = Workplace(world, them);
         c.SameWork = c.Place != null && c.Place == c.TheirPlace;
         var hobbies = Topics.HobbiesOf(world, me);
         var shared = Topics.SharedHobby(world, me, them);
@@ -302,9 +302,9 @@ public static class Lines
         return c;
     }
 
-    static string? Workplace(Agent agent)
+    static string? Workplace(World world, Agent agent)
     {
-        var job = Jobs.JobFor(agent.Id);
+        var job = Careers.JobNow(world, agent.Id);
         return job != null ? Workplaces.WorkSiteById(job.WorkplaceId)?.Name : null;
     }
 

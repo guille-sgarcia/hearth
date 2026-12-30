@@ -80,7 +80,8 @@ public static class Decisions
     {
         if (obj.Unreachable == true || ObjectActions.ReservedBy(world, obj.Id, agent.Id)) return false;
         if (obj.Servings != null && obj.Servings <= 0) return false;
-        return true;
+        // (A shut counter turned them away, and they chose it again, all night. The parity world keeps to what the base sim did.)
+        return !Rhythm.On(world) || !Actions.CafeShut(world, obj);
     }
 
     static bool MayUse(World world, Agent agent, SimObject obj) => Households.MayEnter(world, agent, obj);

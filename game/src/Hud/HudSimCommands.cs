@@ -100,6 +100,9 @@ public static class HudSimCommands
             case HudCommand.Duty duty when Player() is { } player:
                 Actions.PerformDuty(world, player, duty.Order);
                 break;
+            case HudCommand.StoryReply story:
+                notice?.Invoke(Director.Answer(world, story.AskId, story.AnswerId).Line);
+                break;
             case HudCommand.ChildReply reply:
                 if (!Expect.Reply(world, reply.Answer)) notice?.Invoke("Not just now");
                 break;

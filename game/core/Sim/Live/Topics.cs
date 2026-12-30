@@ -62,7 +62,7 @@ public static class Topics
 
     static string? WorkplaceOf(World world, Agent agent)
     {
-        var job = Jobs.JobFor(agent.Id);
+        var job = Careers.JobNow(world, agent.Id);
         return job != null ? Workplaces.WorkSiteById(job.WorkplaceId)?.Name : null;
     }
 

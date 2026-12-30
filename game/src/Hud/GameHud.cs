@@ -104,6 +104,7 @@ public partial class GameHud : CanvasLayer
     internal JournalPanel pages = null!;
     internal FamilyPanel family = null!;
     internal WorkPanel work = null!;
+    internal StoryCardView story = null!;
 
     /// <summary>Pace to go back to when Space lets the day run again (main.ts paceMemory).</summary>
     double paceMemory = SimTime.DEFAULT_TIMESCALE;
@@ -188,6 +189,9 @@ public partial class GameHud : CanvasLayer
         frame.AddChild(work.Ask);
         frame.AddChild(work.Root);
         popups.Register(work.Root, (open) => work.Toggle(open));
+        story = new StoryCardView(this);
+        frame.AddChild(story.Root);
+        frame.AddChild(story.Folded);
         popups.Register(pages.Root, (open) => pages.Toggle(open));
         popups.Register(menus.People, (open) => menus.TogglePeople(open));
         popups.Register(menus.Homes, (open) => menus.ToggleHomes(open));
@@ -301,6 +305,7 @@ public partial class GameHud : CanvasLayer
         pages.Layout(size, ShelfHeight);
         family.Layout(size, ShelfHeight);
         work.Layout(size, ShelfHeight);
+        story.Layout(size);
         // Too narrow for the bonds beside the journal (style.css hid them under 1120px).
         bonds.Visible = size.X >= 1300;
         FitShelf(size.X);
@@ -334,6 +339,7 @@ public partial class GameHud : CanvasLayer
         if (life.Root.Visible) yield return new Rect2(life.Root.Position, life.Root.Size);
         if (family.Ask.Visible) yield return new Rect2(family.Ask.Position, family.Ask.Size);
         if (work.Ask.Visible) yield return new Rect2(work.Ask.Position, work.Ask.Size);
+        if (story.Root.Visible) yield return new Rect2(story.Root.Position, story.Root.Size);
         if (Board is { Size.Y: > 0 } board) yield return board;
         foreach (var p in popups.Open()) if (p != card.Root) yield return new Rect2(p.Position, p.Size);
     }
@@ -779,6 +785,7 @@ public partial class GameHud : CanvasLayer
         FitLines();
         family.Paint(s);
         work.Paint(s);
+        story.Paint(s);
         LayoutFixed();
     }
 
