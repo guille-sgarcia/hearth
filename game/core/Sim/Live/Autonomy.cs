@@ -78,11 +78,19 @@ public static class Autonomy
     }
 
     // Played shifts are paid by Shift.AccrueShift, not by a resident's commute/arrival record.
-    internal static string? OfferWork(World world, Agent agent, Action<double, Intent> consider)
+    internal static string? OfferWork(World world, Agent agent, Action<double, Intent> consider, out double? leaveIn)
     {
+        leaveIn = null;
         if (agent.Role != "player" || !Grown.Is(agent) || agent.Life?.OffDay == world.Clock.Day ||
             Jobs.LettingShiftRun(world, agent.Id) || Careers.JobNow(world, agent.Id) is not { } job ||
-            !Town.WorkDay(job.CareerId, world.Clock.Day) || !Shift.CareerWindowOpen(world.Clock.Minute, job.CareerId)) return null;
+            !Town.WorkDay(job.CareerId, world.Clock.Day)) return null;
+        if (!Shift.CareerWindowOpen(world.Clock.Minute, job.CareerId))
+        {
+            if (Commute.Today(world, agent) is not { } duty || world.Clock.Minute >= duty.Start ||
+                world.Clock.Minute < duty.Start - 150) return null;
+            leaveIn = Commute.Plan(world, agent, duty).LeaveBy - world.Clock.Minute;
+            if (leaveIn > 0) return null;
+        }
         // A fresh shift starts with an empty wage block. A trip that cannot earn
         // even one block before closing is not a useful commute.
         if (Rhythm.On(world) && Workplaces.WorkSiteById(job.WorkplaceId) is { } site &&
@@ -90,8 +98,10 @@ public static class Autonomy
         {
             var career = Economy.Catalog.CAREERS.First(c => c.Id == job.CareerId);
             var block = Life.PaidStep(world, agent.Id, career)!.BlockSimSeconds / Shift.ECONOMY_SECONDS_PER_SIM_MINUTE;
-            var arrival = Commute.MinuteOfDay(world.Clock.Minute) + Decisions.WalkMinutes(agent, site.UseX, site.UseZ);
-            if (arrival + block > hours.Close) return $"Too late to earn an hour's pay at {site.Name} after the walk";
+            var travel = Commute.Today(world, agent) is { } today ? Commute.Plan(world, agent, today).Minutes
+                : Decisions.WalkMinutes(agent, site.UseX, site.UseZ);
+            var arrival = Commute.MinuteOfDay(world.Clock.Minute) + travel;
+            if (arrival + block > hours.Close) return $"Too late to earn an hour's pay at {site.Name} after the trip";
         }
         consider(155, new Intent { Type = "job", WorkplaceId = job.WorkplaceId });
         return null;

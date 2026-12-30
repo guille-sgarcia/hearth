@@ -1058,7 +1058,9 @@ public static partial class Actions
         var walkingThere = agent.Action?.Type == "go" && agent.Action.Next!.Type == "shift" && agent.Action.Next.WorkplaceId == workplaceId;
         if (attendance == "watch" || attendance == "alone")
         {
-            if (onThis || walkingThere) CancelAction(world, agent);
+            if (onThis || walkingThere || Autonomy.PlayingSelf(agent) &&
+                (GoingTo(agent, CommuteAim.Work(workplaceId)) || agent.Action is { Type: "linger" } wait &&
+                 wait.WorkplaceId == workplaceId)) CancelAction(world, agent);
             return;
         }
         if (Autonomy.PlayingSelf(agent))

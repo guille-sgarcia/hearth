@@ -1,0 +1,87 @@
+using System.Linq;
+using Hearth.Core.Sim;
+using Hearth.Hud;
+using Xunit;
+
+namespace Hearth.Core.Tests.Sim;
+
+public class PunctualTests
+{
+    static (World w, Agent a, CommuteJob job) Morning()
+    {
+        var w = Worlds.CreateLane();
+        Life.Ensure(w);
+        var a = w.Agents.Single(person => person.Role == "player");
+        Actions.CancelAction(w, a);
+        var job = Commute.Today(w, a)!;
+        w.Clock.Minute = job.Start - 15;
+        a.SocialCooldown = 120;
+        a.Needs = SimulateTests.N(90, 90, 90, 90);
+        a.Motives = Needs.StartingMotives(a.Needs);
+        return (w, a, job);
+    }
+
+    [Fact]
+    public void AnEarlyArrivalWaitsWithoutPayUntilOpening()
+    {
+        var (w, a, job) = Morning();
+        (a.X, a.Z) = (job.Site.UseX, job.Site.UseZ);
+        var intent = Decisions.ChooseIntent(w, a);
+        Assert.Equal("job", intent.Type);
+        a.Life!.SelfDirected = true;
+        Actions.BeginIntent(w, a, intent);
+        Assert.Equal("linger", a.Action?.Type);
+        Assert.Equal(0, Shift.AccrueShift(w, a, 10));
+        Assert.Null(a.Commute);
+        w.Clock.Minute = job.Start;
+        Actions.ProgressAction(w, a, .05, .45);
+        Assert.Equal("shift", a.Action?.Type);
+        Assert.Equal(0, a.Action!.Banked);
+        w.Clock.Minute++;
+        Actions.ProgressAction(w, a, .05, 1);
+        Assert.True(a.Action?.Banked > 0);
+        Assert.Null(a.Commute);
+    }
+
+    [Fact]
+    public void ALongTripStartsBeforeOpeningAndAnOrderReplacesIt()
+    {
+        var (w, a, job) = Morning();
+        var plan = Commute.Plan(w, a, job);
+        Assert.Equal("ride", plan.Mode);
+        Assert.True(plan.LeaveBy < job.Start - Commute.COMMUTE_LEAD_MINUTES);
+        w.Clock.Minute = plan.LeaveBy;
+        var intent = Decisions.ChooseIntent(w, a);
+        Assert.Equal("job", intent.Type);
+        a.Life!.SelfDirected = true;
+        Actions.BeginIntent(w, a, intent);
+        Assert.True(Commute.WorkTrip(a.Action));
+        Assert.Null(a.Commute);
+        var bed = w.Objects.First(o => o.ChunkId == a.HomeChunkId && o.Kind == "bed");
+        Assert.Equal(Outcome.Done, Actions.QueueUse(w, a, bed.Id, "nap"));
+        w.Clock.Minute = job.Start + Commute.LATE_AFTER_MINUTES - .01;
+        SimLoop.Simulate(w, .1);
+        Assert.Equal("nap", a.Action?.Next?.Clip ?? a.Action?.Clip);
+        Assert.False(Autonomy.PlayingSelf(a));
+        Assert.Contains(a.Memory, item => item.Text.Contains("following your order"));
+    }
+
+    [Fact]
+    public void OffShowsTheWalkingDeadlineWithoutSendingAnyone()
+    {
+        var (w, a, job) = Morning();
+        Autonomy.Set(w, a, "off");
+        var walk = Commute.Plan(w, a, job, onFoot: true);
+        w.Clock.Minute = walk.LeaveBy - 10;
+        Assert.Equal($"Work at {Time.FormatClock(job.Start)}, leave by {Time.FormatClock(walk.LeaveBy)}",
+            HudCapture.Capture(w)!.WorkReminder);
+        w.Clock.Minute = job.Start - 10;
+        SimLoop.Simulate(w, 4);
+        Assert.Null(a.Action);
+        a.Life!.OffDay = w.Clock.Day;
+        Assert.Null(HudCapture.Capture(w)!.WorkReminder);
+        a.Life.OffDay = null;
+        Autonomy.Set(w, a, "full");
+        Assert.Null(HudCapture.Capture(w)!.WorkReminder);
+    }
+}

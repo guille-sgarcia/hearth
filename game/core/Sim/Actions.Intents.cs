@@ -62,6 +62,12 @@ public static partial class Actions
             var site = Workplaces.WorkSiteById(intent.WorkplaceId!);
             if (site == null) return;
             Households.LeaveGuest(world, agent.Id);
+            if (Autonomy.PlayingSelf(agent) && Commute.Today(world, agent) is { } job && job.Site.Id == site.Id)
+            {
+                if (Commute.AtWorkplace(agent, site)) StartPlayedShift(world, agent, job);
+                else Depart(world, agent, CommuteAim.Work(site.Id), Commute.Plan(world, agent, job).Mode);
+                return;
+            }
             if (JsMath.Hypot(site.UseX - agent.X, site.UseZ - agent.Z) <= 0.75)
             {
                 Shift.BeginShift(agent, site.Id, world);
@@ -175,6 +181,31 @@ public static partial class Actions
             return clip == "sit" || clip == "recline";
         }
         return false;
+    }
+
+    // Wait on site without clocking in early. This is a normal cancellable
+    // posture. A played worker earns pay only through Shift.AccrueShift.
+    static void StartPlayedShift(World world, Agent agent, CommuteJob job)
+    {
+        if (world.Clock.Minute < job.Start)
+        {
+            Take(agent, new Action { Type = "linger", WorkplaceId = job.Site.Id,
+                Label = $"Wait for work at {Time.FormatClock(job.Start)}", Remaining = job.Start - world.Clock.Minute });
+        }
+        else if (world.Clock.Minute < job.End) Shift.BeginShift(agent, job.Site.Id, world);
+        else Notify(world, $"The shift at {job.Site.Name} ended on the way there");
+    }
+
+    internal static void NoteLateOrder(World world, Agent player, double elapsed)
+    {
+        if (Autonomy.PlayingSelf(player) || player.Action is not { } order ||
+            order.Type == "shift" || Commute.WorkTrip(order) || order.Next?.Type == "shift" ||
+            Commute.Today(world, player) is not { } job || Commute.AtWorkplace(player, job.Site)) return;
+        var late = world.Clock.Minute - job.Start - Commute.LATE_AFTER_MINUTES;
+        if (late < 0 || late >= elapsed) return;
+        var why = order.Next?.Label ?? order.Label ?? (order.Type == "go" ? "a walk" : order.Verb ?? order.Type);
+        Remember(world, player, $"Late for the {job.Site.Name} while following your order for {why}",
+            place: job.Site.Id, weight: 18, slant: -0.2);
     }
 
     static void StartRide(World world, Agent agent, CommuteAim aim)
@@ -321,6 +352,11 @@ public static partial class Actions
                     Commit(world, agent, replacing, null);
                     // Someone young comes to learn, not to work: they find a place of their own (Upbringing).
                     if (!Grown.Is(agent)) return;
+                    if (agent.Role == "player" && Rhythm.On(world))
+                    {
+                        if (Commute.Today(world, agent) is { } job && job.Site.Id == site.Id) StartPlayedShift(world, agent, job);
+                        return;
+                    }
                     var keptAlready = agent.Commute?.Day == world.Clock.Day && agent.Commute.Status == "arrived";
                     Commute.MarkArrived(agent, world.Clock.Day, site.Id, next.By!);
                     Shift.BeginShift(agent, site.Id, world);

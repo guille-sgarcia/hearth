@@ -21,7 +21,7 @@ public static partial class Actions
 {
     public const double WALK_SPEED = 1.65;
     /// <summary>A cab along the carriageway, quicker than a walk and slow enough to watch.</summary>
-    const double RIDE_SPEED = 5.4;
+    internal const double RIDE_SPEED = 5.4;
 
     static readonly HashSet<string> HELD_CLIPS = new() { "read", "snack", "call", "cook", "dish", "eat" };
 

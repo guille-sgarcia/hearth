@@ -134,6 +134,7 @@ public static class SimLoop
         {
             if (agent.SocialCooldown > 0) agent.SocialCooldown = Math.Max(0, agent.SocialCooldown - simMinutes);
             var seen = Away.InCameraRange(world, agent);
+            if (agent.Role == "player") Actions.NoteLateOrder(world, agent, simMinutes);
             MaybeDecide(world, agent);
             var step = agent.Role == "player" && !Autonomy.PlayingSelf(agent) ? realSeconds : residentMotion;
             if (seen)

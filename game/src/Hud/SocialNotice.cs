@@ -12,6 +12,7 @@ internal sealed class SocialNotice
     public PanelContainer Root { get; } = Make<PanelContainer>("MenuPanel", "SocialNotice");
     QuestionView? question;
     MeetingReminder? reminder;
+    string? work;
 
     public SocialNotice(GameHud hud)
     {
@@ -22,10 +23,11 @@ internal sealed class SocialNotice
 
     public void Paint(HudState state)
     {
-        if (state.Question == question && state.Reminder == reminder) return;
+        if (state.Question == question && state.Reminder == reminder && state.WorkReminder == work) return;
         (question, reminder) = (state.Question, state.Reminder);
+        work = state.WorkReminder;
         Clear(body);
-        Root.Visible = question != null || reminder != null;
+        Root.Visible = question != null || reminder != null || work != null;
         if (question is { } q)
         {
             body.AddChild(Text("BodyLabel", q.Line, wrap: true));
@@ -34,6 +36,7 @@ internal sealed class SocialNotice
             answers.AddChild(Button("MenuPill", "No", () => hud.Post(new HudCommand.SocialReply(q.Until, false))));
             body.AddChild(answers);
         }
+        if (work != null) body.AddChild(Text("BodyLabel", work, wrap: true));
         if (reminder is { } r)
         {
             body.AddChild(Text("BodyLabel", r.Line, wrap: true));

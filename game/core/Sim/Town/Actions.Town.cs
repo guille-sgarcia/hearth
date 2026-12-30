@@ -102,6 +102,19 @@ public static partial class Actions
     static void ProgressLinger(World world, Agent agent, Action action, double simMinutes)
     {
         if (action.Label == Makeshift.FLOOR) { SleepOnFloor(world, agent, action, simMinutes); return; }
+        if (action.WorkplaceId is { } workplace)
+        {
+            var job = Commute.Today(world, agent);
+            if (job?.Site.Id == workplace && Commute.AtWorkplace(agent, job.Site))
+            {
+                action.Remaining = job.Start - world.Clock.Minute;
+                if (action.Remaining > 0) return;
+                Commit(world, agent, action, null);
+                StartPlayedShift(world, agent, job);
+            }
+            else Commit(world, agent, action, null);
+            return;
+        }
         var item = Happenings.EventById(world, action.EventId);
         var waiting = item is { State: "planned", Kind: "plan_date" or "wedding" or "invite" };
         var on = item != null && item.State == "on";
