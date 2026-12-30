@@ -83,10 +83,11 @@ internal sealed class LaneInteriors
     {
         Wall(7.27, 0, 7.27, 1.82);
         Move("ash-bed", 8.02, 1.07);
-        Move("ash-spare-bed-1", 10.08, 1.21, Up);
-        Move("ash-lamp", 8.86, 1.05);
-        Wall(9.26, 0, 9.26, 2.44);
-        Put("lamp-plain", 11.18, 1.06);
+        Move("ash-spare-bed-1", 9.48, 1.21, Up);
+        Move("ash-lamp", 8.42, 2.24);
+        Wall(8.76, 0, 8.76, 2.55);
+        Put("room-decor-ceiling-light", 9.48, 1.32);
+        Move("ash-bedroom-bookcase", 7.99, 4.65, Right);
         Move("ash-house-rug", 6.08, 2.88);
         Move("ash-fridge", 4.44, 3.32, Up);
         Move("ash-sofa", 3.1, 7.98);

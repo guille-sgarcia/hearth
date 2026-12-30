@@ -219,10 +219,10 @@ public class LaneInteriorTests : IDisposable
             Autonomy.Set(w, other, "off");
             (other.X, other.Z) = (22, 3);
         }
-        void Walk(SimObject source, string? command = null, string? expect = null)
+        void Walk(SimObject source, string? command = null, string? expect = null, bool fromDoor = true)
         {
             Actions.CancelAction(w, a);
-            (a.X, a.Z, a.Story) = (step.X, step.Z, 0);
+            if (fromDoor) (a.X, a.Z, a.Story) = (step.X, step.Z, 0);
             var result = Actions.QueueUse(w, a, source.Id, command ?? ObjectActions.OffersFor(source).First().Id);
             bool Arrived() => Channels.ActivitiesOf(a).Any(t => t.Type == "use" && t.ObjectId == (expect ?? source.Id));
             for (var i = 0; result.Ok && i < 1100 && !Arrived(); i++) SimLoop.Simulate(w, Time.SUBSTEP);
@@ -239,6 +239,11 @@ public class LaneInteriorTests : IDisposable
         a.Carried = null;
         Walk(Find("toilet"));
         foreach (var obj in objects.Where(o => o.Kind is "bed" or "sink" or "tub" or "shower")) Walk(obj);
+        if (lot == "ash-house")
+        {
+            Walk(objects.First(o => o.Story == 1 && o.Kind == "desk"), "work");
+            Walk(Find("larder"), fromDoor: false);
+        }
         Assert.True(errors.Count == 0, string.Join(" | ", errors));
         Assert.Equal(0, Stranded.Recoveries(w));
     }
