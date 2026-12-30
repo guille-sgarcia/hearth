@@ -8,21 +8,25 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [unmodified, detours, street]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: { ref: 1ebe7011d9bf18df9cfb4e696ad8dbe89bc0d01f, path: reviewer, sparse-checkout: game/tools/critic }
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: "8.0.x" }
       - run: |
-          cp -R reviewer/game/tools/critic game/tools/
-          sed -i '/if (Environment.GetEnvironmentVariable("DIAG")/i\        if(seed==9271) { File.WriteAllText("before.txt",prev);File.WriteAllText("after.txt",Save(w)); var m=w.Buildings["ash-house"];foreach (var q in m.Walls) if((q.Story??0)==0) Console.WriteLine($"WALL {q.Id} {q.A} {q.B}"); foreach(var q in m.Furniture) if((q.Story??0)==0) Console.WriteLine($"PIECE {q.Id} {q.Catalog} {q.Position} {q.Rotation}");return;}' game/tools/critic/Homes.cs
-          git fetch --depth=1 origin 011c1b5d0af9f1fb87edfd9f5b498e4a4d5510da
-          git restore --source=FETCH_HEAD -- game/core
-          dotnet build game/tools/critic -c Release > build.log || (tail build.log; exit 1)
-          STOP=16 dotnet game/tools/critic/bin/Release/net8.0/Hearth.Core.Tests.dll homes random 9271 9271
-          git restore --source=HEAD -- game/core
-          sed -i '/public static void Run(string\[\] a)/{n;a\        if(a[0]=="compare"){var prev=Load(File.ReadAllText("before.txt"));var entry=BuildLife.OpenHome(prev).Value;var w=Load(File.ReadAllText("after.txt")); var m=w.Buildings["ash-house"];Console.WriteLine($"EXACT verified reach {Reachable(w, "ash-house")} refusal {HomePlots.ExitRefusal(w,m,entry)}");return;}
-          }' game/tools/critic/Homes.cs
-          dotnet build game/tools/critic -c Release > build.log || (tail build.log; exit 1)
-          dotnet game/tools/critic/bin/Release/net8.0/Hearth.Core.Tests.dll homes compare
+          file=game/core/Sim/Grid.cs
+          case "${{ matrix.mode }}" in
+            unmodified)
+              sed -i 's/lived \&\& longWalk || //g;s/lived \&\& bodies.Length > 0 ?/lived \&\& Occupy.OmittedStructures().Count > 0 \&\& bodies.Length > 0 ?/' "$file"
+              ;;
+            detours)
+              sed -i 's/lived \&\& bodies.Length > 0 ?/lived \&\& Occupy.OmittedStructures().Count > 0 \&\& bodies.Length > 0 ?/' "$file"
+              ;;
+            street)
+              sed -i 's/lived \&\& longWalk ||/lived \&\& Layout.InsideClosedHouse(x0,z0) == null ||/' "$file"
+              ;;
+          esac
+          dotnet test game/tests -c Release --filter 'FullyQualifiedName~Sim.DispositionTests.OneEvening' --logger "console;verbosity=detailed"
