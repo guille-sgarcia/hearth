@@ -23,8 +23,11 @@ public static class HomeCopies
 
     public static bool Has(string stem) => stem.StartsWith("home/") || stem is "washer" or "shower" or "bookcase" or "bedroom/double-bed"
         or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub"
-        or "bedroom/single-bed" or "bedroom/nightstand" or "bedroom/bedside-lamp"
-        or "living/table-lamp" or "sofa" or "living/sofa" or "living/armchair" or "living/coffee-table";
+        or "bedroom/single-bed" or "bedroom/nightstand" or "bedroom/bedside-lamp" or "bedroom/floor-lamp"
+        or "decor/table-lamp" or "decor/floor-lamp"
+        or "living/table-lamp" or "living/floor-lamp" or "living/side-table" or "living/loveseat"
+        or "sofa" or "living/sofa" or "living/armchair" or "living/coffee-table"
+        or "table" or "dining/dining-chair" or "television" or "living/television";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish)

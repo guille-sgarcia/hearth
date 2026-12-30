@@ -115,13 +115,98 @@ def check_group1():
                     ('top_dish', 0.255, -0.085, 0.470, 0.505),
                 ])
 
-    # Verify plain/good/fine sofa material sets are all distinct (HomeShelfTests contract)
-    m_plain = sorted(glb_meta('public/models/props/home/sofa-plain.glb')[0])
-    m_good = sorted(glb_meta('public/models/props/home/sofa-good.glb')[0])
-    m_fine = sorted(glb_meta('public/models/props/home/sofa-fine.glb')[0])
-    assert m_plain != m_good and m_good != m_fine and m_plain != m_fine, (m_plain, m_good, m_fine)
-    print('Graded sofa material sets distinct: OK')
+    # Verify plain/good/fine material sets are all distinct (HomeShelfTests contract)
+    for kind in ('sofa', 'bed', 'lamp', 'table', 'chair', 'tv'):
+        m0 = sorted(glb_meta(f'public/models/props/home/{kind}-plain.glb')[0])
+        m1 = sorted(glb_meta(f'public/models/props/home/{kind}-good.glb')[0])
+        m2 = sorted(glb_meta(f'public/models/props/home/{kind}-fine.glb')[0])
+        assert m0 != m1 and m1 != m2 and m0 != m2, (kind, m0, m1, m2)
+    print('All 6 graded material families distinct: OK')
+
+
+def check_group2():
+    # Rest of Group 1
+    probe_piece('public/models/props/decor/table-lamp.glb', 0.25, 0.25, 'table_lamp',
+                need_fabric=True, full_cover=False,
+                height_checks=[('finial', 0.0, 0.0, 0.295, 0.315)])
+    probe_piece('public/models/props/living/side-table.glb', 0.49, 0.49, 'side-table',
+                need_wood=True, full_cover=False,
+                height_checks=[('top', 0.0, 0.0, 0.544, 0.552)])
+    probe_piece('public/models/props/living/loveseat.glb', 1.56, 0.85, 'loveseat',
+                need_wood=True, need_fabric=True,
+                height_checks=[('seat_l', -0.29, 0.08, 0.42, 0.465)])
+    probe_piece('public/models/props/home/bed-plain.glb', 1.05, 2.00, 'bed',
+                need_wood=True, need_fabric=True,
+                height_checks=[('duvet', 0.0, 0.15, 0.53, 0.57)])
+    probe_piece('public/models/props/home/bed-good.glb', 1.40, 2.16, 'bed',
+                need_wood=True, need_fabric=True,
+                height_checks=[('duvet', 0.0, 0.15, 0.58, 0.63)])
+    probe_piece('public/models/props/home/bed-fine.glb', 1.80, 2.22, 'bed',
+                need_wood=True, need_fabric=True,
+                height_checks=[('duvet', 0.0, 0.15, 0.62, 0.67)])
+    # Floor lamps
+    probe_piece('public/models/props/decor/floor-lamp.glb', 0.40, 0.40, 'floor_lamp',
+                need_wood=True, need_fabric=True, full_cover=False,
+                height_checks=[('finial', 0.0, 0.0, 1.16, 1.20)])
+    probe_piece('public/models/props/living/floor-lamp.glb', 0.40, 1.00, 'floor-lamp',
+                need_fabric=True, full_cover=False,
+                height_checks=[('arch', 0.0, 0.14, 1.57, 1.62)])
+    probe_piece('public/models/props/bedroom/floor-lamp.glb', 0.46, 0.46, 'floor_lamp',
+                need_wood=True, need_fabric=True, full_cover=False,
+                height_checks=[('finial', 0.0, 0.0, 1.46, 1.50)])
+    probe_piece('public/models/props/home/lamp-plain.glb', 0.40, 0.40, 'lamp',
+                need_fabric=True, full_cover=False,
+                height_checks=[('finial', 0.0, 0.0, 1.48, 1.52)])
+    probe_piece('public/models/props/home/lamp-good.glb', 0.50, 0.50, 'lamp',
+                need_wood=True, need_fabric=True, full_cover=False,
+                height_checks=[('finial', 0.0, 0.0, 1.56, 1.60)])
+    probe_piece('public/models/props/home/lamp-fine.glb', 0.50, 0.50, 'lamp',
+                full_cover=False,
+                height_checks=[('finial', 0.0, 0.0, 1.66, 1.78)])
+    # Dining tables
+    probe_piece('src/building/assets/table.glb', 1.13, 0.71, 'Table.kit',
+                need_wood=True,
+                height_checks=[('top', 0.0, 0.0, 0.755, 0.765)])
+    probe_piece('public/models/props/home/table-plain.glb', 1.10, 0.70, 'table',
+                need_wood=True,
+                height_checks=[('top', 0.0, 0.0, 0.746, 0.754)])
+    probe_piece('public/models/props/home/table-good.glb', 1.44, 0.85, 'table',
+                need_wood=True, need_fabric=True,
+                height_checks=[('top', 0.0, 0.0, 0.750, 0.760)])
+    probe_piece('public/models/props/home/table-fine.glb', 1.70, 0.94, 'table',
+                need_wood=True,
+                height_checks=[('top', 0.0, 0.0, 0.748, 0.756)])
+    # Dining chairs
+    probe_piece('public/models/props/dining/dining-chair.glb', 0.46, 0.49, 'dining-chair',
+                need_wood=True, full_cover=False,
+                height_checks=[('seat', 0.0, 0.0, 0.450, 0.470)])
+    probe_piece('public/models/props/home/chair-plain.glb', 0.45, 0.45, 'chair',
+                need_wood=True, full_cover=False,
+                height_checks=[('seat', 0.0, 0.0, 0.448, 0.468)])
+    probe_piece('public/models/props/home/chair-good.glb', 0.46, 0.50, 'chair',
+                need_wood=True, need_fabric=True, full_cover=False,
+                height_checks=[('seat', 0.0, 0.0, 0.452, 0.472)])
+    probe_piece('public/models/props/home/chair-fine.glb', 0.48, 0.54, 'chair',
+                need_wood=True, need_fabric=True, full_cover=False,
+                height_checks=[('seat', 0.0, 0.0, 0.455, 0.475)])
+    # Televisions
+    probe_piece('src/building/assets/television.glb', 0.92, 0.33, 'Television',
+                need_wood=True,
+                height_checks=[('top', 0.0, -0.01, 0.88, 0.91)])
+    probe_piece('public/models/props/living/television.glb', 1.16, 0.27, 'television',
+                need_wood=True,
+                height_checks=[('top', 0.0, -0.01, 0.80, 0.83)])
+    probe_piece('public/models/props/home/tv-plain.glb', 0.68, 0.44, 'tv',
+                need_wood=True,
+                height_checks=[('top', 0.0, 0.02, 0.94, 0.99)])
+    probe_piece('public/models/props/home/tv-good.glb', 1.24, 0.44, 'tv',
+                need_wood=True,
+                height_checks=[('top', -0.075, -0.02, 1.12, 1.16)])
+    probe_piece('public/models/props/home/tv-fine.glb', 1.84, 0.50, 'tv',
+                need_wood=True,
+                height_checks=[('top', -0.08, -0.06, 1.41, 1.45)])
 
 
 if __name__ == '__main__':
     check_group1()
+    check_group2()

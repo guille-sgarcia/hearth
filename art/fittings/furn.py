@@ -512,7 +512,7 @@ class FurnPiece(Piece):
                     sh = 0.80 + 0.20 * (0.5 + 0.5 * sin(t))
                     row.append((p, n, (i / count, along * 2.0), sh))
                 return row
-            self.grid(m, color, [ring(a, b), ring(c, d)])
+            self.grid(m, color, [ring(a, b), ring(c, d)], reverse=True)
 
     def book(self, mat_cover, mat_page, col_cover, x, y_bot, z, w, h, d, yaw=0.0, page_col=CREAM):
         """Hardback book lying flat: overhanging boards, spine, recessed page block."""
