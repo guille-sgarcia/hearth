@@ -12,20 +12,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: '8.0.x' }
       - run: dotnet test game/tests -c Release --filter 'FullyQualifiedName~LaneInteriorTests|FullyQualifiedName~NewGamesTests'
-  game:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: "8.0.x" }
-      - run: dotnet build game/Hearth.csproj -c Release
   compare:
     if: contains(github.event.head_commit.message, '[compare]')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        trial: [0, 1, 2, 3, 4, 5, 6, 7]
+        trial: [walk]
     steps:
       - uses: actions/checkout@v4
         with: {sparse-checkout: ".github\ngame/core\ngame/tools/punctual"}
@@ -33,5 +26,5 @@ jobs:
         with: { dotnet-version: '8.0.x' }
       - run: |
           cp .github/furnish-probe.txt game/tools/punctual/Program.cs
-          sed -i '/log.Count++/i            Console.WriteLine($"RESCUE {world.Seed} {a.Id} {watch.X} {watch.Z} {watch.Story} {now}");' game/core/Sim/Stranded.cs
+          sed -i '/log.Count++/i            Console.WriteLine($"RESCUE {a.Id} {watch.X} {watch.Z} {watch.Story} {now}");' game/core/Sim/Stranded.cs
           dotnet run --project game/tools/punctual -c Release -- ${{ matrix.trial }}
