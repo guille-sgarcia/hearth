@@ -280,7 +280,7 @@ public sealed class DrawnHouse
         {
             if (piece.Kind != "opening" || !GodotObject.IsInstanceValid(piece.Node)) continue;
             var shown = !(piece.Story > story && (OverLane || (inside && mode != WallMode.Up))) && !(piece.WallId != null && lowered.Contains(piece.WallId));
-            piece.Node.Visible = shown;
+            piece.Node.Visible = shown && !(closed && piece.Indoors);
             // A door or window put away with its wall leaves physics with it.
             piece.Node.ProcessMode = shown ? Node.ProcessModeEnum.Inherit : Node.ProcessModeEnum.Disabled;
         }
@@ -337,6 +337,8 @@ public sealed class DrawnHouse
             var wall = wallId == null ? null : model.Walls.FirstOrDefault((w) => w.Id == wallId);
             var indoors = kind == "piece" && node.HasMeta("hearth_id") &&
                 furniture.TryGetValue(node.GetMeta("hearth_id").AsString(), out var item) && InRoom(item.Position, story);
+            // Keep physics live behind a closed roof, but skip the new partitions and their doors too.
+            indoors |= OverLane && Hearth.Core.Sim.BuildLife.InteriorPartition(wallId);
             _pieces.Add(new Piece(node, kind, story, wallId, partition, indoors, (float)(wall?.Height ?? 2.4), wall == null ? 0 : (float)Geom.Dist(wall.A, wall.B)));
         }
     }

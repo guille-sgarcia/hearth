@@ -53,6 +53,20 @@ public class LaneInteriorTests : IDisposable
     }
 
     [Fact]
+    public void EveryStartingPieceCanBePlacedByBuildMode()
+    {
+        var w = Worlds.CreateFurnishedLane(11);
+        var errors = new List<string>();
+        foreach (var model in w.Buildings.Values)
+        foreach (var piece in model.Furniture)
+        {
+            var edit = Revise.TryMoveFurniture(model, piece.Id, piece.Position);
+            if (!edit.Ok) errors.Add($"{model.ResidencePlaceId} {edit.Issues[0].Message}");
+        }
+        Assert.True(errors.Count == 0, string.Join(" | ", errors));
+    }
+
+    [Fact]
     public void EveryWorkplaceCanReachEachGroundFloorEssential()
     {
         var w = Worlds.CreateFurnishedLane(7001);

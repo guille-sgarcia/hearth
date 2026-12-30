@@ -763,6 +763,8 @@ public static class BuildLife
         return Builtins.Adopt(covered);
     }
 
+    public static bool InteriorPartition(string? wallId) => wallId?.StartsWith("interior-", StringComparison.Ordinal) == true;
+
     /// <summary>Which original lane meshes can still be used in play. Prices and save key order
     /// have no bearing on the drawing. A window change leaves the original roof in place.</summary>
     public static (bool Walls, bool Roof) OriginalShell(HouseholdModel model, bool ashBath)
@@ -772,12 +774,12 @@ public static class BuildLife
         var original = AdoptStructure(Sample.CreateHousehold("lane", lot), lot, ashBath, model.AdoptedWindows == true);
         // Freestanding interior partitions are drawn over the original shell.
         // Keep its window frames and roof until the shell itself changes.
-        var shell = model.Walls.Where(w => !w.Id.StartsWith("interior-", StringComparison.Ordinal)).ToArray();
+        var shell = model.Walls.Where(w => !InteriorPartition(w.Id)).ToArray();
         var sameShape = shell.Select(w => (w.Id, w.A, w.B, w.Height, w.Thickness, w.Story ?? 0))
             .SequenceEqual(original.Walls.Select(w => (w.Id, w.A, w.B, w.Height, w.Thickness, w.Story ?? 0)));
         var walls = sameShape && shell.Select(w => w.Exterior)
             .SequenceEqual(original.Walls.Select(w => w.Exterior)) &&
-            model.Openings.Where(o => !o.WallId.StartsWith("interior-", StringComparison.Ordinal)).Select(o => (o.Id, o.WallId, o.Along, o.Width, o.Height, o.Kind, o.Style, o.Sill))
+            model.Openings.Where(o => !InteriorPartition(o.WallId)).Select(o => (o.Id, o.WallId, o.Along, o.Width, o.Height, o.Kind, o.Style, o.Sill))
             .SequenceEqual(original.Openings.Select(o => (o.Id, o.WallId, o.Along, o.Width, o.Height, o.Kind, o.Style, o.Sill)));
         var roof = sameShape && model.Roofs.Select(r => (r.A, r.B, r.Depth, r.Eave, r.Rise, r.Covering, r.Color, r.Form, r.Chimney, r.Dormer, r.Story ?? 0))
             .SequenceEqual(original.Roofs.Select(r => (r.A, r.B, r.Depth, r.Eave, r.Rise, r.Covering, r.Color, r.Form, r.Chimney, r.Dormer, r.Story ?? 0)));

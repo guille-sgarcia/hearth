@@ -140,7 +140,7 @@ internal sealed class LaneInteriors
     {
         Wall(3.81, 6.4, 3.81, 7.34);
         Wall(8.24, 5, 8.24, 9, 6.77);
-        Put("room-bathroom-arched-mirror", 8.55, 5.59, Right);
+        Put("room-bathroom-arched-mirror", 9.16, 5.33);
         Put("room-decor-ceiling-light", 5.5, 1.35);
         Put("fridge-plain", 0.6, 0.56);
         Put("city-counter", 1.665, 0.56);
@@ -173,7 +173,7 @@ internal sealed class LaneInteriors
     void Cedar()
     {
         Wall(2.95, 4.78, 2.95, 8, 6.1);
-        Put("room-bathroom-arched-mirror", 2.64, 5.37, Left);
+        Put("room-bathroom-arched-mirror", .33, 5.6, Right);
         Wall(0, 4.78, 2.95, 4.78);
         Wall(7.45, 4.76, 10, 4.76);
         Put("room-decor-ceiling-light", 5, 1.35);
@@ -206,7 +206,7 @@ internal sealed class LaneInteriors
     void Maple()
     {
         Wall(3.12, 4.93, 3.12, 8.19, 6.63);
-        Put("room-bathroom-arched-mirror", 2.81, 5.52, Left);
+        Put("room-bathroom-arched-mirror", .33, 6.48, Right);
         Wall(0, 4.93, 3.12, 4.93);
         Wall(0, 8.19, 3.12, 8.19);
         Wall(7.06, 0, 7.06, 4.82);
@@ -247,7 +247,7 @@ internal sealed class LaneInteriors
     void Willow()
     {
         Wall(8.08, 5.12, 8.08, 8.29, 6.69);
-        Put("room-bathroom-arched-mirror", 8.39, 5.71, Right);
+        Put("room-bathroom-arched-mirror", 9.94, 7.98, Up);
         Wall(8.08, 5.12, 11, 5.12);
         Wall(8.08, 8.29, 11, 8.29);
         Wall(6.56, 0, 6.56, 3.23);
@@ -286,7 +286,7 @@ internal sealed class LaneInteriors
     void Moss()
     {
         Wall(7.12, 4.75, 7.12, 7.69, 6.13);
-        Put("room-bathroom-arched-mirror", 7.43, 5.34, Right);
+        Put("room-bathroom-arched-mirror", 9.67, 6.68, Left);
         Wall(7.12, 4.75, 10, 4.75);
         Wall(7.12, 7.69, 10, 7.69);
         Wall(5.46, 0, 5.46, 2.99);
@@ -325,7 +325,7 @@ internal sealed class LaneInteriors
     void Orchard()
     {
         Wall(9.02, 4.88, 9.02, 8.34, 6.59);
-        Put("room-bathroom-arched-mirror", 9.33, 5.47, Right);
+        Put("room-bathroom-arched-mirror", 11.67, 7.5, Left);
         Wall(9.02, 4.88, 12, 4.88);
         Wall(9.02, 8.34, 12, 8.34);
         Wall(7, 0, 7, 4.88);
