@@ -29,12 +29,12 @@ def interval(stem):
     return int(lines[2]), int(lines[3])
 
 
-def play(folder):
-    stem = folder / 'medium-play'
+def play(folder, n):
+    stem = folder / f'medium-play-{n}'
     interval(stem)
     with stem.with_suffix('.csv').open() as f:
         frames = list(csv.DictReader(f))
-    if float(frames[-1]['seconds']) < 600 or 'FAIL ' in stem.with_suffix('.log').read_text():
+    if float(frames[-1]['seconds']) < 200 or 'FAIL ' in stem.with_suffix('.log').read_text():
         raise ValueError(f'Incomplete play {folder}')
     slow = [f for f in frames if float(f['wall_ms']) > 30]
     print(folder.name, 'Medium Auto', len(frames), 'frames, >30ms', len(slow),
@@ -63,7 +63,7 @@ def compare(root):
                   or b[1] > 2*b[0] else 'target met')
             if quality != 'high' and b[0] > 1.03*a[0]:
                 failures.append(f'{quality} {name} p50')
-    a, b = [play(root / side) for side in 'AB']
+    a, b = [sum(play(root / side, n) for n in range(1, 4)) for side in 'AB']
     if b > a:
         failures.append(f'{b-a} additional frames over 30 ms')
     print('FAIL' if failures else 'PASS', *failures)

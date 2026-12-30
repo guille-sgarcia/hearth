@@ -36,7 +36,7 @@ public partial class PlayTrace : Node
             Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000,
             pause - _pause, draws - _draws, GetViewport().Scaling3DScale));
         (_last, _pause, _draws) = (now, pause, draws);
-        if (seconds < 600) return;
+        if (seconds < 200) return;
         using var writer = new StreamWriter(System.Environment.GetEnvironmentVariable("HEARTH_TRACE")!);
         writer.WriteLine("seconds,wall_ms,gpu_ms,process_ms,gc_ms,draw_compiles,scale");
         foreach (var s in _samples)

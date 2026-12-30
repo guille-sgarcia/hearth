@@ -14,16 +14,25 @@ trap 'echo "FAIL or incomplete: inspect $job" >&2' ERR
 for side in A B; do
   sha=$base
   if [[ $side == B ]]; then sha=$candidate; fi
-  bash "$D/locked.sh" bash "$D/build.sh" "$job/$side" "$sha" > "$job/$side.log" 2>&1
+  url=$(gh workflow run godot.yml --ref swarm/speed-export -f revision="$sha")
+  echo "$url" | tee "$job/$side.url"
+done
+for side in A B; do
+  url=$(cat "$job/$side.url")
+  bash "$D/fetch.sh" "$job/$side" "${url##*/}"
 done
 for q in low medium high; do
   for n in 1 2 3; do
     order=(A B)
     if [[ $n == 2 ]]; then order=(B A); fi
-    bash "$D/locked.sh" bash "$D/measure.sh" "$(basename "$job")/${order[0]}:$q:$n" "$(basename "$job")/${order[1]}:$q:$n"
+    for side in "${order[@]}"; do
+      bash "$D/locked.sh" bash "$D/measure.sh" "$(basename "$job")/$side:$q:$n"
+    done
   done
 done
-for side in A B; do
-  bash "$D/locked.sh" bash "$D/measure.sh" "$(basename "$job")/$side:medium:play"
+for n in 1 2 3; do
+  for side in A B; do
+    bash "$D/locked.sh" bash "$D/measure.sh" "$(basename "$job")/$side:medium:play-$n"
+  done
 done
 python3 "$D/report.py" "$job"
