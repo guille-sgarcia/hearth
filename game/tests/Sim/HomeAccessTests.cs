@@ -139,6 +139,7 @@ public class HomeAccessTests : IDisposable
     {
         var w = Worlds.CreateLane(9271);
         var entry = Check(BuildLife.OpenHome(w));
+        entry = Check(V.TryRemoveWall(entry, "kept-ash-house-10"));
         var room = Check(V.TryAddRoom(entry, "box", new(9, 5), new(11, 7)));
         Assert.NotNull(HomePlots.ExitRefusal(w, room, entry));
     }
@@ -170,5 +171,38 @@ public class HomeAccessTests : IDisposable
         Assert.Equal(position, (mira.X, mira.Z));
         while (w.Clock.Minute < 482) SimLoop.Simulate(w, .05);
         Assert.Equal("shift", mira.Action?.Type);
+    }
+
+    [Theory]
+    [InlineData("ash")]
+    [InlineData("birch")]
+    [InlineData("cedar")]
+    [InlineData("maple")]
+    [InlineData("moss")]
+    [InlineData("willow")]
+    [InlineData("orchard")]
+    public void TheNextFamilyHasFoodEvenWhenTheFridgeWasSold(string leaving)
+    {
+        var w = WithCottage(11, leaving);
+        var house = Check(BuildLife.OpenHome(w));
+        var lot = house.ResidencePlaceId;
+        // Replace every inherited food store with a paid one that leaves with its owner.
+        for (int i = 0; i < house.Furniture.Count; i++)
+        {
+            var p = house.Furniture[i];
+            if (BuildLife.FixtureOfPiece(p) is "larder" or "cupboard")
+                house.Furniture[i] = p with { Id = "mine" + i, Builtin = null, Paid = 10 };
+        }
+        BuildPlayTests.Commit(w, new BuildingSession("lane", house));
+        Assert.True(HomeHousing.MoveHome(w, leaving, Lot, sell: true).Ok);
+        Assert.False(FromOutside(w, lot, "larder", "cupboard"));
+        var incoming = leaving == "ash" ? "birch" : "ash";
+        Assert.True(HomeHousing.SwitchHousehold(w, incoming).Ok);
+        BuildLife.RefundPurse(w, 500);
+        var move = HomeHousing.MoveHome(w, incoming, lot);
+        Assert.True(move.Ok, move.Reason);
+        Assert.True(FromOutside(w, lot, "larder", "cupboard"));
+        Assert.Contains(w.Objects, o => o.ChunkId == lot && o.Servings > 0 &&
+            ObjectActions.FixtureOf(o) is "larder" or "cupboard" && o.Unreachable != true);
     }
 }
