@@ -73,11 +73,14 @@ public static class Commute
         {
             // A direct walk joins the lane at the house door. The cab graph
             // goes back to a junction, a detour the pedestrian never makes.
-            var start = AtHome(agent) ? HomeDoor(agent) : new Spot(agent.X, agent.Z);
+            var start = AtHome(agent) ? HomeDoor(agent) :
+                Layout.InsideClosedHouse(agent.X, agent.Z) is { } host && Households.DoorStep(host.Id) is { } door
+                    ? new Spot(door.X, door.Z) : new Spot(agent.X, agent.Z);
             var metres = double.Hypot(agent.X - start.X, agent.Z - start.Z) +
                 double.Hypot(site.DoorX - start.X, start.Z) + site.MinZ;
             var duration = metres * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
-            return new(job, "walk", duration, job.Start - Math.Ceiling(duration + 5));
+            var turns = 5 + 6 * Time.SUBSTEP * Math.Max(0, world.Clock.TimeScale - Time.DEFAULT_TIMESCALE);
+            return new(job, "walk", duration, job.Start - Math.Ceiling(duration + turns));
         }
         // The horizontal distance alone can already guarantee the ride.
         var dx = Math.Abs(site.UseX - agent.X);

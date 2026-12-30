@@ -58,10 +58,15 @@ jobs:
       - run: |
           mkdir -p game/tools
           mv tools/game/tools/critic game/tools/
+          sed -i '/static readonly string\[\] ORDERS =/c\    static readonly string[] ORDERS = { "none", "attend", "watch", "alone", "job" };' game/tools/critic/Cases.cs
+          sed -i '/var result = new/i\            foreach (var r in records.Where(r=>r.role=="player")) Console.WriteLine($"PAY {key} d={r.day} start={r.start:F0} end={r.end:F0} close={r.close} wages={paid.Count(q=>Math.Floor(q.At/86400)+1==r.day)}");' game/tools/critic/Lives.cs
           dotnet build game/tools/critic -c Release -p:WarningLevel=0 -p:Extra=NEW
           runner=game/tools/critic/bin/Release/net8.0/Hearth.Core.Tests.dll
           dotnet "$runner" cases off 712
           dotnet "$runner" cases family 712
+          dotnet "$runner" cases dump orders 701-mira-lane 702-adele-lane 703-ren-lane 704-soren-lane 705-tess-lane 706-maren-lane 707-hugo-lane 708-nia-lane
+          dotnet "$runner" cases play orders check
+          dotnet "$runner" lives watch 3318-adele-cottage 3437-adele-cottage 3318-ren-cottage 3437-ren-cottage 3488-maren-lane
   long:
     if: contains(github.event.head_commit.message, '[long]')
     runs-on: ubuntu-latest
