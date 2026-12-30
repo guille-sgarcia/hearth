@@ -297,7 +297,25 @@ public static class Furnish
         // Keep looking if this position would block the actual entrance of a plot.
         // The general reach test can see a different route in from the yard.
         var ready = HomePlots.Find(model.ResidencePlaceId) != null && HomePlots.Missing(model) == null;
-        bool Fits(HouseholdModel next) => !ready || HomePlots.Missing(next) == null;
+        var sink = BuildLife.FixtureOfPiece(item) == "sink";
+        bool Fits(HouseholdModel next)
+        {
+            if (ready && HomePlots.Missing(next) != null) return false;
+            if (!sink) return true;
+            // A newcomer brings this piece. Keep looking along the wall
+            // until there is space in front, without moving anything else.
+            var added = next.Furniture.First(p => p.Id == item.Id);
+            var spot = BuildLife.UseOffset(added);
+            var story = added.Story ?? 0;
+            return !next.Walls.Any(w => (w.Story ?? 0) == story &&
+                Geom.DistToSegment(w.A, w.B, spot) < Grid.BODY_RADIUS + w.Thickness / 2) &&
+                !next.Furniture.Any(p =>
+                {
+                    if (p.Id == item.Id || (p.Story ?? 0) != story || !Occupy.Blocks(p)) return false;
+                    var span = Occupy.PieceSpan(p);
+                    return Geom.DistToSegment(span.A, span.B, spot) < Grid.BODY_RADIUS + span.Thickness / 2;
+                }) && Reach.Of(next, story)?.ReachedAt(spot.X, spot.Z) == true;
+        }
         FurniturePiece At(double x, double z, double rotation, double story) =>
             item with { Rotation = rotation, Story = story, Position = new Vec2(x, z) };
         for (var story = 0; story <= Stories.MAX_STORY; story++)

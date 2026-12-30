@@ -125,6 +125,7 @@ public static class BuildLife
         var halfD = piece.Footprint.Depth / 2;
         var halfW = piece.Footprint.Width / 2;
         var open = OpenSide(piece);
+        var sink = FixtureOfPiece(piece) == "sink";
         var sides = new[]
         {
             (sin * open, cos * open, halfD),
@@ -143,6 +144,10 @@ public static class BuildLife
                     var city = Geom.LocalToCity(model.CityAnchor, local);
                     if (Grid.BodyBlocked(city.X, city.Z, Grid.BODY_RADIUS, story)) continue;
                     if (walkable != null && story == 0 && !walkable.Has(city.X, city.Z)) continue;
+                    // The yard may be reachable through the door. That
+                    // doesn't make it possible to wash through a wall.
+                    if (sink && model.Walls.Any(w => (w.Story ?? 0) == story &&
+                        Geom.SegmentsCross(w.A, w.B, piece.Position, local))) continue;
                     return local;
                 }
             }
