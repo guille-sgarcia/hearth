@@ -57,7 +57,7 @@ public static class Detecting
         foreach (var obj in world.Objects.Where((obj) => obj.ChunkId == place && (!scene || (obj.Story ?? 0) == story))
             .OrderBy((obj) => (obj.X - x) * (obj.X - x) + (obj.Z - z) * (obj.Z - z)).ThenBy((obj) => obj.Id, StringComparer.Ordinal).Take(6))
             rows.Add(($"{place}/{obj.Id}", obj.Label, obj.UseX, obj.UseZ, obj.Story ?? 0, obj.Id));
-        if (Workplaces.WorkSiteById(place) is { } site) rows.Add(($"{place}/way", "By the door", site.DoorX, site.MinZ - 0.8, 0, null));
+        if (Workplaces.WorkSiteById(place) is { } site) rows.Add(($"{place}/way", "By the door", site.DoorX, site.OutsideZ, 0, null));
         else if (Layout.StructureById(place) is { DoorX: { } door } house) rows.Add(($"{place}/way", "By the front door", door, house.MinZ - 0.8, 0, null));
         else rows.Add(($"{place}/way", "The way there", x, Math.Max(chunk.Bounds.MinZ, z - 4), 0, null));
         return rows;

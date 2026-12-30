@@ -1,0 +1,18 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/bath.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "bowl": [
+      0,
+      0.81,
+      0
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "bath-sink"
+}

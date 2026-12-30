@@ -127,7 +127,7 @@ public static class Plots
             {
                 if (Way.Of(plan.Way) is not { Thing: not null, Own: false }) return null;
                 var site = Workplaces.WorkSiteById("ellison-stall")!;
-                return At(site.Id, site.DoorX, site.MinZ - 0.8, 6);
+                return At(site.Id, site.DoorX, site.OutsideZ, 6);
             }
             default:
             {

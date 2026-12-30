@@ -127,6 +127,7 @@ public static partial class Life
         TidyDrift(world, crossed);
         HomePurse.Tick(world);
         Works.Tick(world);
+        if (newDay) PoliceDay.Recruit(world);
         Family.Tick(world, minute, crossed, halfHour, newDay);
         LifeGoals.Tick(world, halfHour);
         Crime.Tick(world, minute, halfHour);
@@ -400,7 +401,7 @@ public static partial class Life
     public static double JobStep(World world, string agentId) =>
         EconomyHomeOf(world, agentId)?.Employments.First((job) => job.CharacterId == agentId).StepIndex + Careers.Above(world, agentId) ?? -1;
 
-    public static string WorkName(string careerId) => Workplaces.WORK_SITES.FirstOrDefault((site) => site.CareerId == careerId)?.Name ?? "work";
+    public static string WorkName(string careerId) => Workplaces.AllSites.FirstOrDefault((site) => site.CareerId == careerId)?.Name ?? "work";
 
     internal static void SetEmployment(World world, string agentId, Func<Employment?, Economy.Household, (Employment? Job, bool Changed)> change)
     {
@@ -505,7 +506,7 @@ public static partial class Life
         {
             // Taken back after two days, on the first rung.
             var careerId = life.LostCareer;
-            var site = Workplaces.WORK_SITES.FirstOrDefault((item) => item.CareerId == careerId);
+            var site = Workplaces.AllSites.FirstOrDefault((item) => item.CareerId == careerId);
             SetEmployment(world, agent.Id, (job, home) => job != null ? (job, false) : (new Employment
             {
                 CharacterId = agent.Id, CareerId = careerId, WorkplacePlaceId = site?.Id ?? careerId, StepIndex = 0, BlocksOnStep = 0, BankedSimSeconds = 0,
@@ -530,7 +531,7 @@ public static partial class Life
         if (!raised && deserving && Hash(world, agent.Id, "raise", Math.Floor(now / 1440)) < 0.12 + Needs.TraitAxis(agent.Traits.Diligence, 0.5) * 0.3 + RaiseLuck(agent))
         {
             var careerId = EconomyHomeOf(world, agent.Id)!.Employments.First((job) => job.CharacterId == agent.Id).CareerId;
-            var steps = Economy.Catalog.CAREERS.FirstOrDefault((career) => career.Id == careerId)?.Steps.Count ?? 0;
+            var steps = Careers.CareerOf(careerId)?.Steps.Count ?? 0;
             if (step + 1 < steps)
             {
                 SetEmployment(world, agent.Id, (job, _) => job == null ? (null, false) : (job with { StepIndex = step + 1, BlocksOnStep = 0 }, true));

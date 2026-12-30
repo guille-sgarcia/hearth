@@ -22,6 +22,7 @@ public static partial class Actions
 
     static bool StepFree(World world, Agent agent, double x, double z, bool squeeze = false)
     {
+        if (x is > 76 and < 84 && z is > -25 and < -19.5 && LifeStages.Young(agent.Life?.Stage ?? LifeStages.Of(Aging.YearsOf(agent)))) return false;
         var story = StoryOf(agent);
         if (Grid.BodyBlocked(x, z, Grid.BODY_RADIUS, story))
         {
@@ -829,7 +830,8 @@ public static partial class Actions
         if (action.Type == "shift")
         {
             var site = Workplaces.WorkSiteById(action.WorkplaceId!);
-            var open = site != null && Shift.CareerWindowOpen(world.Clock.Minute, site.CareerId);
+            var open = site != null && (Shift.CareerWindowOpen(world.Clock.Minute, site.CareerId) ||
+                Duties.DutyPostOf(world, site.Id)?.Late == true && Duties.DutyOpen(world, site.Id, true));
             if (!open || Autonomy.PlayingSelf(agent) && Autonomy.NeedsBreak(world, agent))
             {
                 if (Autonomy.PlayingSelf(agent) && site != null && Commute.AtWorkplace(agent, site) &&
@@ -838,6 +840,11 @@ public static partial class Actions
                 EndShift(world, agent);
                 PromoteQueue(world, agent);
                 return;
+            }
+            if (action.WorkplaceId == Station.Id)
+            {
+                PoliceDay.Walk(world, agent, action, realSeconds);
+                Investigation.Advance(world, agent, action, simMinutes);
             }
             var paid = Shift.AccrueShift(world, agent, simMinutes);
             if (agent.Channels?.Hands?.Label != Workday.Lunch && Shift.TakeLunch(agent))
@@ -1182,6 +1189,7 @@ public static partial class Actions
     /// <summary>How the player spends a workplace's day.</summary>
     public static void AttendWork(World world, Agent agent, string workplaceId, string attendance)
     {
+        if (workplaceId == Station.Id && !Careers.HasPoliceRank(world, agent, PoliceDuty.Desk)) return;
         Duties.MarkAttendance(world, workplaceId, attendance);
         var site = Workplaces.WorkSiteById(workplaceId);
         if (site == null) return;

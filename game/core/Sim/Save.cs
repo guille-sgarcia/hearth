@@ -637,6 +637,12 @@ public static class AppSave
         {
             var raw = File.ReadAllText(source, Encoding.UTF8);
             var world = SaveFormat.LoadWorld(raw, out var version);
+            // Only upgrade a played slot, never an in-memory copy for build mode.
+            if (Careers.On(world) && world.Life?.Police == null)
+            {
+                Life.Ensure(world);
+                PoliceDay.Register(world);
+            }
             var backup = Path.Combine(directory, name + ".v2");
             if (version == 2 && !File.Exists(backup)) File.Copy(source, backup);
             return world;

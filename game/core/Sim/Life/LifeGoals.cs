@@ -155,7 +155,7 @@ public static class LifeGoals
     static Economy.Career? CareerOf(GoalView v)
     {
         var job = Life.EconomyHomeOf(v.World, v.Me.Id)?.Employments.FirstOrDefault((j) => j.CharacterId == v.Me.Id);
-        return job == null ? null : Economy.Catalog.CAREERS.FirstOrDefault((c) => c.Id == job.CareerId);
+        return job == null ? null : Careers.CareerOf(job.CareerId);
     }
 
     static string WorkPlace(GoalView v) => CareerOf(v) is { } career ? Life.WorkName(career.Id) : "work";
@@ -169,7 +169,7 @@ public static class LifeGoals
         double total = 0;
         foreach (var job in world.Economy?.Households.FirstOrDefault((h) => h.Id == agent.HouseholdId)?.Employments ?? new List<Economy.Employment>())
         {
-            var career = Economy.Catalog.CAREERS.FirstOrDefault((c) => c.Id == job.CareerId);
+            var career = Careers.CareerOf(job.CareerId);
             var step = career?.Steps.ElementAtOrDefault((int)Math.Max(0, job.StepIndex));
             if (career == null || step == null || !(step.BlockSimSeconds > 0)) continue;
             total += step.Marks * Math.Floor((career.ShiftEndSeconds - career.ShiftStartSeconds) / step.BlockSimSeconds);

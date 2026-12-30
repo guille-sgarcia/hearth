@@ -1,0 +1,182 @@
+using System;
+using System.Linq;
+using Hearth.Core.Js;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>Only the order is saved. The file is read afresh on arrival and completion.</summary>
+public sealed class PoliceOrder : JsObject
+{
+    public string File { get; set; } = "";
+    public string Task { get; set; } = "";
+    public string Target { get; set; } = "";
+    public string Topic { get; set; } = "saw";
+    public string Way { get; set; } = "calm";
+    public string? About { get; set; }
+    public double Left { get; set; }
+}
+
+public static class Investigation
+{
+    // A half-hour decision on duty. Pick from the public board only, using the
+    // same eligibility, travel, delays and evidence checks as a played officer.
+    internal static bool Decide(World w, Agent a)
+    {
+        if (w.Life?.Crime == null || a.Action is not { Type: "shift", WorkplaceId: Station.Id } shift) return false;
+        if (shift.PoliceOrder != null || shift.Waypoints != null) return true;
+        if (!Careers.HasPoliceRank(w, a, PoliceDuty.Calls)) return false;
+        var detective = Careers.HasPoliceRank(w, a, PoliceDuty.SearchScene);
+        foreach (var file in Crime.Files(w))
+        {
+            if (file.State != "open" || file.Lead != null && file.Lead != a.Id && file.Lead != Crime.TOWN ||
+                Crime.MayLead(w, file.Id, a.Id) != null) continue;
+            bool Try(string task, string target = "", string topic = "saw") =>
+                Start(w, a, file.Id, task, target, topic) == null;
+            if (detective)
+            {
+                if (file.Lead != a.Id && Try("answer")) return true;
+                foreach (var clue in file.Clues)
+                    if (clue.NeedsLab && Try("lab", clue.Id)) return true;
+                foreach (var clue in file.Clues)
+                    if (clue.Points is { } who && who != a.Id && who != file.Victim &&
+                        !file.Suspects.Any(s => s.Who == who) && Try("name", who)) return true;
+                foreach (var suspect in file.Suspects.OrderByDescending(s => s.Weight.Total))
+                    if (suspect.State == "named" && suspect.Weight.MayArrest && Try("arrest", suspect.Who)) return true;
+                foreach (var spot in Detecting.Spots(w, file.Id))
+                    if (spot.Done < 1 && Try("search", spot.Id)) return true;
+            }
+            foreach (var witness in w.Agents)
+                if (witness != a && Grown.Is(witness) && !file.Statements.Any(s => s.Who == witness.Id) &&
+                    Try("statement", witness.Id)) return true;
+        }
+        return false;
+    }
+
+    static PoliceDuty? Required(string task) => task switch
+    {
+        "answer" => PoliceDuty.Calls, "statement" => PoliceDuty.Statements,
+        "search" => PoliceDuty.SearchScene, "lab" => PoliceDuty.Lab, "ask" => PoliceDuty.Interview,
+        "name" or "clear" or "reopen" => PoliceDuty.CompareSuspects,
+        "arrest" or "release" => PoliceDuty.Arrest, "close" => PoliceDuty.RunCase,
+        "assign" => PoliceDuty.AssignOfficer, _ => null
+    };
+
+    static string? Check(World w, Agent a, PoliceOrder order, out CaseFile? file)
+    {
+        file = Crime.File(w, order.File);
+        if (file == null) return "There is no open file";
+        if (Required(order.Task) is not { } duty || !Careers.HasPoliceRank(w, a, duty))
+            return "That needs a higher rank";
+        if (Crime.MayLead(w, file.Id, a.Id) is { } why) return why;
+        if (order.Task == "reopen") return file.State == "cold" ? null : "That case is not cold";
+        if (order.Task == "release" && file.State == "solved") return null;
+        if (file.State is not ("open" or "charged")) return "The case is closed";
+        if (order.Task is "ask" or "statement")
+        {
+            if (a.Id == order.Target) return "Ask somebody else";
+            if (order.Task == "statement" && (order.Way != "calm" || order.Topic is not ("saw" or "heard")))
+                return "Take a calm statement about what they saw or heard";
+            return Detecting.MayAsk(w, file.Id, order.Target, order.Topic, order.Way, order.About);
+        }
+        if (order.Task == "arrest") return Law.MayArrest(w, file.Id, order.Target, a.Id);
+        if (order.Task == "lab" && !file.Clues.Any(c => c.Id == order.Target && c.NeedsLab))
+            return "There is nothing to read";
+        if (order.Task == "assign")
+        {
+            if (Life.Find(w, order.Target) is not { } officer || !Careers.HasPoliceRank(w, officer, PoliceDuty.SearchScene))
+                return "Choose a detective or above";
+            return Crime.MayLead(w, file.Id, officer.Id);
+        }
+        return null;
+    }
+
+    /// <summary>Returns a refusal or starts walking to the task. The shift clock keeps running.</summary>
+    public static string? Start(World w, Agent a, string id, string task, string target = "",
+        string topic = "saw", string way = "calm", string? about = null)
+    {
+        if (a.Action is not { Type: "shift", WorkplaceId: Station.Id, Waypoints: null, PoliceOrder: null } shift ||
+            !Shift.CareerWindowOpen(w.Clock.Minute, Careers.Police)) return "Start a free shift first";
+        var order = new PoliceOrder { File = id, Task = task, Target = target, Topic = topic, Way = way, About = about };
+        if (Check(w, a, order, out var file) is { } why) return why;
+        var goal = new Waypoint(69.1, -15.2, 0);
+        order.Left = 5;
+        switch (task)
+        {
+            case "search":
+                var spot = Detecting.Spots(w, id).FirstOrDefault(s => s.Id == target);
+                if (spot == null) return "Choose a search spot";
+                if (Detecting.MaySearch(w, id, spot.Place) is { } reason) return reason;
+                goal = new(spot.X, spot.Z, spot.Story);
+                order.Left = 25;
+                break;
+            case "lab":
+                goal = Station.Lab(w);
+                order.Left = 30 - Skills.Level(a, "logic") * 3;
+                break;
+            case "ask":
+            case "statement":
+            case "arrest":
+                if (Life.Find(w, target) is not { } person) return "They have gone";
+                goal = new(person.X, person.Z, person.Story);
+                order.Left = task == "ask" ? 15 : 5;
+                break;
+            case "answer":
+                goal = new(file!.X, file.Z, file.Story);
+                break;
+        }
+        if ((goal.Story ?? 0) != (a.Story ?? 0)) return "Go to the same floor first";
+        if (double.Hypot(goal.X - a.X, goal.Z - a.Z) > 1.6)
+        {
+            var path = Grid.FindPath(a.X, a.Z, goal.X, goal.Z, a.Story ?? 0, lived: true);
+            if (path == null) return "There is no clear way there";
+            shift.Waypoints = path.Select(p => new Waypoint(p.X, p.Z)).ToList();
+            if (shift.Waypoints.Count == 0) shift.Waypoints = null;
+        }
+        shift.PoliceOrder = order;
+        shift.Label = file!.Title;
+        return null;
+    }
+
+    internal static void Advance(World w, Agent a, Action shift, double minutes)
+    {
+        if (shift.PoliceOrder is not { } o || shift.Waypoints != null || !(minutes > 0)) return;
+        if ((o.Left -= minutes) > 0) return;
+        shift.PoliceOrder = null;
+        var why = Check(w, a, o, out var file);
+        if (why == null) why = Complete(w, a, o, file!);
+        shift.Label = why ?? "Filed the notes";
+        if (a.Role == "player") Actions.Notify(w, shift.Label);
+    }
+
+    static string? Complete(World w, Agent a, PoliceOrder o, CaseFile file)
+    {
+        var id = file.Id;
+        var who = o.Target;
+        var skill = (Skills.Level(a, "logic") * 2 + Skills.Level(a, "charisma")) / 15.0;
+        if (o.Task is "ask" or "statement" or "arrest" &&
+            (Life.Find(w, who) is not { } person || (a.Story ?? 0) != (person.Story ?? 0) || double.Hypot(a.X - person.X, a.Z - person.Z) > 2.4))
+            return "They moved away";
+        switch (o.Task)
+        {
+            case "answer": return Crime.Lead(w, id, a.Id) ? null : "Someone else must take this call";
+            case "search":
+                var spot = Detecting.Spots(w, id).FirstOrDefault(s => s.Id == who);
+                if (spot == null || (a.Story ?? 0) != spot.Story || double.Hypot(a.X - spot.X, a.Z - spot.Z) > 2) return "Move closer to the spot";
+                return Detecting.Search(w, id, who, a.Id, 25, skill).Refused;
+            case "lab":
+                var lab = Station.Lab(w);
+                return double.Hypot(a.X - lab.X, a.Z - lab.Z) <= 1.6 && Detecting.ReadInLab(w, who, a.Id) != null ? null : "Use the lab table";
+            case "ask":
+            case "statement": return Detecting.Ask(w, id, who, a.Id, o.Topic, o.Way, skill, o.About).Refused;
+            case "name": return Detecting.Name(w, id, who, a.Id);
+            case "clear": return Detecting.Clear(w, id, who, a.Id) ? null : "Cannot clear them";
+            case "assign": return Crime.Lead(w, id, who) ? null : "Choose another officer";
+            case "close": return Crime.Close(w, id, a.Id) ? null : "Cannot close this case";
+            case "reopen": return Crime.Reopen(w, id, a.Id) ? null : "Cannot reopen this case";
+            case "arrest": return Law.Arrest(w, id, who, a.Id).Refused;
+            case "release": return Law.CustodyOf(w, who) is { } c && c.CaseId == id && Law.Release(w, c.Id, a.Id, true)
+                ? null : "Nobody is held here for that";
+            default: return "Choose a duty";
+        }
+    }
+}

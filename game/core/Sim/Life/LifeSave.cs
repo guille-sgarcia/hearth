@@ -90,6 +90,7 @@ public static class LifeSave
     {
         var state = world.Life;
         if (state == null) return;
+        Careers.CleanRungs(world);
         SocialStories.CleanQuestion(world);
         Moments.Clean(world);
         var ids = new HashSet<string>(world.Agents.Select((agent) => agent.Id));

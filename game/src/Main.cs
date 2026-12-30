@@ -238,6 +238,7 @@ public partial class Main : Node3D
         var shells = new Node3D { Name = "WorkplaceShells" };
         AddChild(shells);
         WorkplaceShells.Place(shells);
+        AddChild(new StationShell { Name = "PoliceStation" });
 
         _camera = new OrbitCamera { Name = "Camera" };
         _view = new LaneView(_state, city, _air, _camera) { ProcessPriority = -10 };
@@ -552,9 +553,14 @@ public partial class Main : Node3D
         }
         if (_viewName == null && !_ended)
         {
+            // A short capture can finish while workers still own ImporterMesh
+            // resources. Let the lane collect them before the renderer exits.
+            if (!_view.Batches.Done && _exitWait++ < 240) return;
             _ended = true;
             _session.Dispose();
-            GetTree().Quit();
+            var tree = GetTree();
+            QueueFree();
+            FinishCapture(tree);
             // (Software Vulkan sometimes hangs on the way out after a still: the picture is saved, so end it.)
             var pid = OS.GetProcessId();
             _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
@@ -632,6 +638,17 @@ public partial class Main : Node3D
     TownLife? _street;
     string? _viewName;
     int _viewAt;
+    // Let the renderer drain the freed scene before the engine tears down its
+    // device. Only --shot uses this path. Await the tree since the captured
+    // node itself is queued for deletion.
+    static async void FinishCapture(SceneTree tree)
+    {
+        for (int frame = 0; frame < 3; frame++)
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        tree.Quit();
+    }
+
+    int _exitWait;
     bool _ended;
 
     void Snap(string path)
