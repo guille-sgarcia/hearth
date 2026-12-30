@@ -6,7 +6,8 @@ from statistics import median,mean
 import sys
 from hitches import read
 
-for path in sorted(Path(sys.argv[1]).glob('medium-*.json')):
+source = Path(sys.argv[1])
+for path in [source] if source.is_file() else sorted(source.glob('medium-*.json')):
     stem = path.with_suffix('')
     rows = list(read(stem))
     data = json.loads(path.read_text())

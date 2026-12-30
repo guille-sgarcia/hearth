@@ -28,6 +28,40 @@ for run in "$@"; do
   size=1920x1080
   args=("--bench=$stem.json" "--picture=$quality")
   case "$index" in
+    trial-*|proof-*|pan-*|busy-*)
+      export SPEED_TINY=1 SPEED_STAGES=1
+      size=160x90
+      stop=${index#*-}
+      variants=()
+      frames=55,85
+      if [[ $index == trial-* ]]; then
+        variants=(full shadows shadows full)
+        for next in m60-split m60-flora m60-fxaa m60-glow m60-split-flora-fxaa-glow; do
+          variants+=(m60 "$next" "$next" m60)
+        done
+        if [[ $stop == twelve ]]; then
+          variants+=(m60 m60-split-flora-fxaa-glow-outdoor m60-split-flora-fxaa-glow-outdoor m60)
+        fi
+      elif [[ $index == busy-* ]]; then
+        export SPEED_NATIVE=1
+        variants=(m60)
+        frames=85,480
+      else
+        export SPEED_PROOF=1
+        args+=("--bench-shots=$stem")
+        variants=(m60 m60-split m60-flora m60-fxaa m60-glow m60-split-flora-fxaa-glow)
+        if [[ $stop == twelve ]]; then variants+=(m60-split-flora-fxaa-glow-outdoor); fi
+        frames=70,10
+        if [[ $index == pan-* ]]; then
+          export SPEED_PAN=1
+          variants=(m60 m60-fxaa)
+          frames=65,48
+        fi
+      fi
+      SPEED_CUTS=$(IFS=,; echo "${variants[*]}")
+      SPEED_PRESETS=$(printf 'medium,%.0s' "${variants[@]}")
+      export SPEED_CUTS SPEED_PRESETS
+      args+=("--bench-stops=$stop" "--bench-frames=$frames" --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
     cuts-*)
       export SPEED_TINY=1 SPEED_STAGES=1
       size=160x90
@@ -62,5 +96,5 @@ for run in "$@"; do
   wait "$monitor" 2>/dev/null || true
   date +%s >> "$stem.load"
   tower-load >> "$stem.load"
-  unset HEARTH_TRACE SPEED_PRESETS SPEED_STAGES SPEED_TINY SPEED_NATIVE SPEED_CUTS
+  unset HEARTH_TRACE SPEED_PRESETS SPEED_STAGES SPEED_TINY SPEED_NATIVE SPEED_CUTS SPEED_PROOF SPEED_PAN
 done

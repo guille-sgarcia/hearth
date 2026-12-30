@@ -8,7 +8,10 @@ from report import interval
 
 def read(stem):
     interval(stem)
-    with stem.with_suffix('.json.medium.twelve.csv').open() as f:
+    frames_path = stem.with_suffix('.json.medium.twelve.csv')
+    if not frames_path.exists():
+        frames_path = stem.with_suffix('.json.medium.twelve.0.csv')
+    with frames_path.open() as f:
         frames = list(csv.DictReader(f))
     costs = defaultdict(lambda: defaultdict(lambda: [0.] * 5))
     with stem.with_suffix('.json.stages.csv').open() as f:

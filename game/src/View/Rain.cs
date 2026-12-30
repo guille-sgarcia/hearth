@@ -19,7 +19,6 @@ public partial class Rain : Node3D
     GpuParticles3D _splash = null!;
     ParticleProcessMaterial _fall = null!;
     GpuParticlesCollisionHeightField3D _ground = null!;
-    ulong _refreshGround;
     ShaderMaterial _streak = null!;
     /// <summary>Most shelters the streak shader tests a drop against.</summary>
     const int MaxShelters = 48;
@@ -152,7 +151,7 @@ void fragment() {
             Size = new Vector3(Half * 2 + 4, 40f, Half * 2 + 4),
             Resolution = GpuParticlesCollisionHeightField3D.ResolutionEnum.Resolution512,
             UpdateMode = GpuParticlesCollisionHeightField3D.UpdateModeEnum.WhenMoved,
-            TopLevel = true,
+            FollowCameraEnabled = true,
         };
         AddChild(_ground);
         Visible = false;
@@ -235,16 +234,6 @@ void fragment() {
         _drops.Emitting = wet;
         if (!wet) return;
         GlobalPosition = new Vector3(camera.X, Mathf.Max(0, camera.Y - 6f), camera.Z);
-        // The height field has two metres to spare on every side. Follow a pan before
-        // drops can leave it, but don't redraw the lane on every emitter transform.
-        // Refresh moving surfaces even at rest (umbrellas, doors and the cutaway).
-        var now = Time.GetTicksMsec();
-        var offset = GlobalPosition - _ground.GlobalPosition;
-        if (now >= _refreshGround || offset.LengthSquared() >= 1f)
-        {
-            _ground.GlobalPosition = GlobalPosition;
-            _refreshGround = now + 200;
-        }
         // Rain is carried by most of the wind's speed.
         var fall = storm ? 11f : 8f;
         _fall.Direction = new Vector3(wind.X * 0.85f, -fall, wind.Z * 0.85f).Normalized();
