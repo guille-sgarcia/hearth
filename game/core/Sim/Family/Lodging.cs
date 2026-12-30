@@ -27,7 +27,8 @@ public static class Lodging
     {
         var beds = world.Objects.Count((obj) => obj.ChunkId == house && obj.Unreachable != true && ObjectActions.FixtureOf(obj) == "bed");
         if (world.Building is { } model && model.AdoptedStructureId == house && model.Walls.Count > 0) beds += 1;
-        else beds += Furnish.SPARES.Count((piece) => piece.ChunkId == house && piece.Kind == "bed" && !world.Objects.Any((obj) => obj.Id == piece.Id));
+        // (A house nobody lives in has not got all its own yet: Furnish.Ensure sees to that as somebody comes.)
+        else beds += Furnish.PIECES.Concat(Furnish.SPARES).Count((piece) => piece.ChunkId == house && piece.Kind == "bed" && !world.Objects.Any((obj) => obj.Id == piece.Id));
         var home = world.Households.FirstOrDefault((item) => item.HomeChunkId == house);
         if (home == null) return beds;
         var state = world.Life?.Family;

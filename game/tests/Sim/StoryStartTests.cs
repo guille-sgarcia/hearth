@@ -75,6 +75,13 @@ public class StoryStartTests
             if (world.Agents.Any((agent) => Grown.Is(agent) && agent.AgeYears < 65 && Careers.JobOf(world, agent.Id) == null)) idle++;
             if (world.Life.Bonds.Any((bond) => bond.Feud != "" || bond.Romance is "ex" or "attracted")) sore++;
             Assert.Equal(Cast(world), Cast(Casts.CreateLane(seed)));
+            // Hair as old as they are.
+            foreach (var agent in world.Agents)
+            {
+                var grey = agent.Look.Person.HairColor.Base is "#8c8c92" or "#d8d4cc";
+                Assert.True(agent.AgeYears >= 48 || !grey, $"{agent.Name} is grey at {agent.AgeYears:0}");
+                Assert.True(agent.AgeYears < 69 || grey, $"{agent.Name} is not grey at {agent.AgeYears:0}");
+            }
         }
         output.WriteLine($"{shapes.Count} shapes of lane, children on {young}, babies on {little}, old on {old}, somebody out of work on {idle}, something unsaid or sore on {sore}");
         Assert.Equal(20, casts.Distinct().Count());

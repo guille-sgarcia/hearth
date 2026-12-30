@@ -107,7 +107,7 @@ public static class Casting
             var person = cast.People[i];
             var next = new RngStream((uint)(Life.Hash(world, ids[i], "made") * uint.MaxValue)).Next;
             var parents = Family.PersonOf(state, ids[i])!.Parents;
-            var look = person.Look != null ? JsJson.CloneExact(person.Look) : LookFor(world, parents, person.Frame, next);
+            var look = person.Look != null ? JsJson.CloneExact(person.Look) : LookFor(world, parents, person.Frame, person.Years, next);
             if (person.Years < 5)
             {
                 var nature = person.Nature ?? NatureOf(world, ids[i]);
@@ -130,7 +130,26 @@ public static class Casting
 
     static string NameOf(CastPerson person) => string.Join(" ", new[] { person.First.Trim(), person.Family.Trim() }.Where((part) => part.Length > 0));
 
-    static LookV2 LookFor(World world, List<string> parents, string frame, Func<double> next)
+    static readonly string[] GREY = { "#8c8c92", "#d8d4cc" };
+
+    /// <summary>A look for somebody nobody has drawn: after their parents, if those are here, with hair as old as they are.</summary>
+    static LookV2 LookFor(World world, List<string> parents, string frame, double years, Func<double> next)
+    {
+        var look = Drawn(world, parents, frame, next);
+        var hair = look.Person.HairColor;
+        var natural = LookData.NATURAL_HAIR.Contains(hair.Base);
+        // (Green is for the young, and grey is not; between fifty and seventy it goes, for most.)
+        if (next() < (years - 48) / 20) hair.Base = GREY[next() < 0.5 ? 0 : 1];
+        else if (!natural && years is < 15 or > 36 || GREY.Contains(hair.Base))
+        {
+            var others = LookData.NATURAL_HAIR.Where((hex) => !GREY.Contains(hex)).OrderBy((hex) => hex, StringComparer.Ordinal).ToList();
+            hair.Base = others[Math.Min(others.Count - 1, (int)(next() * others.Count))];
+        }
+        if (!LookData.NATURAL_HAIR.Contains(hair.Tips ?? hair.Base)) hair.Tips = null;
+        return look;
+    }
+
+    static LookV2 Drawn(World world, List<string> parents, string frame, Func<double> next)
     {
         var looks = parents.Select((id) => world.Agents.FirstOrDefault((agent) => agent.Id == id)?.Look?.Person).Where((look) => look != null).ToList();
         return looks.Count > 0 ? Genetics.ChildOf(looks[0]!, looks[^1]!, LookData.CATALOGUE, next, frame) : LookRandom.RandomLook(LookData.CATALOGUE, next, frame);

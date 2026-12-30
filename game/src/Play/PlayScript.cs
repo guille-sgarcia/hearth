@@ -429,6 +429,8 @@ public partial class PlayScript : Node
             var me = world.Agents.First((a) => a.Role == "player");
             switch (w[0])
             {
+                // (Something comes up for the played person now, if it holds: core/Sim/Story/Situations.)
+                case "story": return Director.Start(world, w[1], me.Id) ? null : $"{w[1]} does not hold for {me.Id}";
                 case "need" when Who(w[1]) is { } who:
                     if (w[2] is "fun" or "hygiene" or "comfort")
                     {

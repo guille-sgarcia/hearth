@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Hearth.Core.Creator;
 using Hearth.Hud;
 using static Hearth.Hud.HudParts;
 
@@ -96,7 +97,7 @@ public sealed partial class MenuLayer : CanvasLayer
 
         PadActions();
         // (A wrapped line's height is known only once it has its width, a frame or two after it is written.)
-        foreach (var part in new Control[] { choices, askBody }) part.MinimumSizeChanged += Settle;
+        foreach (var part in new Control[] { choices, askBody, sheetFoot, status }) part.MinimumSizeChanged += Settle;
         GetViewport().SizeChanged += Relayout;
         Prefs.Changed += Relayout;
         Relayout();
@@ -411,6 +412,7 @@ public sealed partial class MenuLayer : CanvasLayer
         var from = what.EndsWith("+title");
         if (from) what = what[..^6];
         if (what == "title" || from) OpenTitle(); else OpenPause();
+        if (what == "new:own:many") own = HouseholdPlan.Fresh(4).Add(5, 31).Add(6, 66).Add(7, 9).Add(8, 2).Relate(0, 1, "partners").Relate(2, 0, "parent").Relate(0, 3, "parent").Relate(0, 4, "parent");
         if (what is not ("title" or "pause")) Open(what);
         if (asking) Ask("Save over this one?", "Before the move across the lane: Mara Venn, Tuesday, 14:20.", "Before the move", ("Save here", null), ("Cancel", null));
     }
