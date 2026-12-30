@@ -80,6 +80,8 @@ public sealed class Puppet
         sits = up > (leaving ? 0.28f : -0.12f);
         return at;
     }
+    /// <summary>What they are at with someone else, body to body (null: nothing).</summary>
+    public Touch? Touch;
     public bool PlantFeet = true;
     public PoseKind Kind = PoseKind.Idle;
     public Vector3? LookTarget;
@@ -156,7 +158,9 @@ public sealed class Puppet
         Anim.Hold = false;
         Anim.Look = LookAngles();
         Posing.FloorY = _standing ? -Lift / Plan.Marks.Scale : 0;
+        Anim.Together = Touch is null ? null : _bend ??= layer => Touch?.Bend(this, layer);
         Anim.Step(dt, speed, SeatHeight);
+        Touch?.Reach(this);
         Posing.Room?.Clear(Posing, dt);
         Stand(dt);
         OverTheBed();
@@ -172,6 +176,8 @@ public sealed class Puppet
         Posing.Room?.Clear(Posing);
         PutDown(baseY);
     }
+
+    Action<PoseDelta>? _bend;
 
     float LowestSole(int side)
     {

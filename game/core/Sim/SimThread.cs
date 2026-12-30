@@ -85,6 +85,8 @@ public readonly record struct AgentSnapshot(
     public string? UseLabel { get; init; }
     public string? TalkTone { get; init; }
     public string? LingerAt { get; init; }
+    /// <summary>The touch they are in with whoever they talk with (<see cref="Touches"/>), or null.</summary>
+    public Touching? Touch { get; init; }
     /// <summary>Their nature (never edited once a person is made).</summary>
     public Traits? Nature { get; init; }
     /// <summary>What is in hand: "groceries", "plate", "book", "umbrella", or null.</summary>
@@ -520,6 +522,7 @@ static class AgentSnapshotLive
             Held = Live.Held(world, agent),
             UseLabel = agent.Action is { Type: "use" } use ? use.Label : null,
             TalkTone = ToneAround(world, agent.Id),
+            Touch = Touches.Of(world, agent),
             LingerAt = agent.Channels?.Posture is { Type: "linger" } linger ? Happenings.EventById(world, linger.EventId)?.Kind : null,
             Nature = agent.Traits,
             Autonomy = Autonomy.LevelOf(agent),

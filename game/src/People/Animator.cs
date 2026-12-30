@@ -48,6 +48,8 @@ public sealed class Animator
     public (float Yaw, float Pitch)? Look;
     /// <summary>The look as it is drawn now (yaw, pitch), for the eyes to lead it.</summary>
     public (float Yaw, float Pitch) LookNow => (_lookYaw.Value * _lookOn.Value, _lookPitch.Value * _lookOn.Value);
+    /// <summary>A touch with someone else bends the body too, and stills its own habits (<see cref="Puppet.Touch"/>).</summary>
+    public Action<PoseDelta>? Together;
     /// <summary>A still (the studio, the creator): the clips hold at their start, nothing is done on a whim, the breath holds.</summary>
     public bool Hold;
     /// <summary>A foot strikes the ground (1 left, -1 right) while walking.</summary>
@@ -173,6 +175,7 @@ public sealed class Animator
         Clips.Breathe(_layer, _breath, lying ? 1.8f : (Speaking ? 0.7f : 1) * (1 + 1.6f * _exertion));
         if (!lying) Posture(_layer);
         Looking(_layer, dt, lying);
+        Together?.Invoke(_layer);
         P.StandUpTo(_layer);
         P.Over(_layer, !lying, _turn);
         for (int i = 0; i < 2; i++)
@@ -302,6 +305,7 @@ public sealed class Animator
     void Behave(float dt)
     {
         if (dt <= 0 || Hold) return;
+        if (Together is not null) { _nextShot = MathF.Max(_nextShot, 1.5f); _nextShift = MathF.Max(_nextShift, 2); return; }
         _nextShot -= dt * MathF.Max(0.4f, Mood.Energy);
         _nextShift -= dt;
         double roll = _rng.NextDouble();

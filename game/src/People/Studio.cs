@@ -139,12 +139,20 @@ public partial class Studio : Node3D
         return list;
     }
 
+    static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
+
     /// <summary>The lane's residents by id, each with the face and years they are drawn with in play.</summary>
     static List<Appearance> Residents(string[] ids)
     {
         var world = Hearth.Core.Sim.Worlds.CreateLane(7);
         var agents = world.Agents;
-        return ids.Select(id => { var a = agents.First(a => a.Id == id); return Hearth.Play.LookBridge.ToDrawn(a.Appearance, a.Id, Hearth.Core.Sim.LifeStages.StageOf(a)); }).ToList();
+        // (ID@YEARS: them at that age.)
+        return ids.Select(id =>
+        {
+            var part = id.Split('@'); var a = agents.First(a => a.Id == part[0]);
+            if (part.Length == 1) return Hearth.Play.LookBridge.ToDrawn(a.Appearance, a.Id, Hearth.Core.Sim.LifeStages.StageOf(a));
+            var young = Hearth.Play.LookBridge.ToDrawn(a.Appearance); young.SetExtra(Hearth.Core.Sim.Look.YoungLook.YEARS, F(part[1])); return young;
+        }).ToList();
     }
 
     public static List<Appearance> Row()
@@ -176,7 +184,6 @@ public partial class Studio : Node3D
             int eq = s.IndexOf('=');
             if (eq < 0) args[s] = "1"; else args[s[..eq]] = s[(eq + 1)..];
         }
-        static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
         args.TryGetValue("shot", out _shot);
         _shotPath = _shot;
         if (args.TryGetValue("frames", out var frames)) _shotFrames = int.Parse(frames);
@@ -292,6 +299,16 @@ public partial class Studio : Node3D
             foreach (var p in _people) p.Frozen = false;
             NextReel();
         }
+        // --pair=hug,kiss: the first two figures at each touch (PairActs), a row of pictures each; --apart=1.1 metres they start from.
+        if (args.TryGetValue("pair", out var pair))
+        {
+            _pairs = pair.Split(',').Select(name => Hearth.Anim.PairActs.For(name) ?? throw new ArgumentException($"no touch {name}")).ToList();
+            if (args.TryGetValue("apart", out var ap)) _apart = F(ap);
+            _film = _pairs.Select(act => new MotionScript { Name = act.Id, Seconds = act.In + act.Seconds + act.Out + 0.6f, From = 0.15f, To = act.In + act.Seconds + act.Out + 0.3f, Seat = act.Beside ? 0.46f : null, Drive = (_, _) => { } }).ToList();
+            foreach (var p in _people) p.Frozen = false;
+            for (int i = 0; i < _startX.Count; i++) _startX[i] = 0;
+            NextReel();
+        }
         // --bed=res://...glb: the first person sits on that bed, lies down in it under its own duvet, and gets up again (with --cols).
         if (args.TryGetValue("bed", out var bedPath))
         {
@@ -329,6 +346,46 @@ public partial class Studio : Node3D
     }
 
     bool _review;
+    List<Hearth.Anim.PairAct>? _pairs;
+    float _apart = 1.1f;
+    Touch? _touch;
+
+    /// <summary>One sixtieth of a second of two people at a touch.</summary>
+    void FilmPair(Hearth.Anim.PairAct act)
+    {
+        const float dt = 1 / 60f;
+        Person a = _people[0], b = _people[1];
+        var kind = act.Beside ? PoseKind.Sit : PoseKind.Idle;
+        float off = act.Beside ? 0.36f : _apart / 2;
+        // (Beside: the other on the lead's left; both face the camera.)
+        Vector2 ha = act.Beside ? new(-off, 0) : new(-off, 0), hb = new(off, 0);
+        float ya = act.Beside ? 0 : MathF.PI / 2, yb = act.Beside ? 0 : -MathF.PI / 2;
+        if (_filmTime < 1e-4f) { _touch?.Release(); _touch = null; foreach (var p in new[] { a, b }) { p.Mood = Hearth.Anim.FaceMap.For("content", 0.3f); p.Puppet.Ground = (_, _) => 0; p.SetPose(kind, 0); p.Motion.Primed = false; } }
+        if (_touch is null && _filmTime >= 0.3f && _filmTime < 0.4f) _touch = new Touch(act, a.Puppet, b.Puppet);
+        if (_touch is { } t)
+        {
+            t.Step(dt);
+            if (t.Done) { t.Release(); _touch = null; }
+        }
+        foreach (var (p, home, yaw, other) in new[] { (a, ha, ya, hb), (b, hb, yb, ha) })
+        {
+            var (at, turn, rise, pose) = (home, yaw, 0f, kind);
+            if (_touch is { } on)
+            {
+                (at, turn) = on.Place(p.Puppet, home, yaw, other);
+                var (r, sat, seat) = on.Carried(p.Puppet);
+                rise = r; if (sat) { pose = PoseKind.Sit; p.SeatHeight = seat; }
+                p.LookTarget = on.Mien(p.Puppet).Watches ? on.Partner(p.Puppet).Head : null;
+            }
+            else p.LookTarget = null;
+            float floor = rise;
+            p.Ground = (_, _) => floor;
+            if (p.Kind != pose && !(p.Kind == PoseKind.Walk && pose == PoseKind.Idle)) p.SetPose(pose, 0.3f);
+            p.MoveTo(at.X, at.Y, turn);
+            p.Film(dt, new Vector3(0.6f, 0, 0.3f), 0);
+        }
+    }
+
     MadeBed? _made;
     DuvetView? _duvet;
     string? _change;
@@ -486,7 +543,8 @@ public partial class Studio : Node3D
         }
         while (!_drawn)
         {
-            foreach (var p in _people)
+            if (_pairs is not null) FilmPair(_pairs[_reel]);
+            else foreach (var p in _people)
             {
                 var q = p.Puppet;
                 q.SeatHeight = m.Seat ?? 0.46f; q.BedHeight = m.Bed ?? 0.5f; q.Ground = m.Ground ?? ((_, _) => 0);
@@ -508,7 +566,7 @@ public partial class Studio : Node3D
             _drawn = _filmTime + 1e-4f >= due;
             _filmTime += 1 / 60f;
         }
-        var at = _people[0].GlobalPosition;
+        var at = _pairs is null ? _people[0].GlobalPosition : Vector3.Zero;
         var move = new Vector3(0, m.Ground is null ? 0 : at.Y, at.Z);
         _camera.Position = _aim + move + _eye;
         _camera.LookAt(_aim + move, Vector3.Up);
