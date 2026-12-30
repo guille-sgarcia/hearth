@@ -38,23 +38,9 @@ jobs:
           cd game
           "$GODOT" --headless --import > ../import.log 2>&1
           mkdir "$RUNNER_TEMP/shots"
-          stops=$(printf "%s," {lane,adopt,reload}{0..16})
-          timeout 1900 xvfb-run -a "$GODOT" --rendering-method gl_compatibility --resolution 960x540 --audio-driver Dummy --disable-vsync -- --hud=off --picture=medium --bench="$RUNNER_TEMP/report.json" --bench-shots="$RUNNER_TEMP/shots" --bench-stops="$stops" --bench-frames=9,3 || test -s "$RUNNER_TEMP/report.json"
-          cd "$RUNNER_TEMP/shots"
-          python3 -m pip install Pillow
-          python3 - <<'PY'
-          from PIL import Image
-          for phase in ('lane','adopt','reload'):
-              sheet=Image.new('RGB',(4*400,5*280))
-              for i in range(17):
-                  pic=Image.open(phase+str(i)+'.png')
-                  w,h=pic.size
-                  crop=pic.crop((w*.275,h*.24,w*.725,h*.8)).resize((400,280))
-                  sheet.paste(crop,((i%4)*400,(i//4)*280))
-              sheet.save(phase+'.jpg',quality=93)
-          PY
+          timeout 800 xvfb-run -a "$GODOT" --rendering-method gl_compatibility --resolution 1600x900 --audio-driver Dummy --disable-vsync -- --hud=off --picture=medium --bench="$RUNNER_TEMP/report.json" --bench-shots="$RUNNER_TEMP/shots" --bench-stops=stairs-near,entry-near,entry-play --bench-frames=8,3 || test -s "$RUNNER_TEMP/report.json"
       - uses: actions/upload-artifact@v4
         with:
-          name: sweep
-          path: ${{ runner.temp }}/shots/*.jpg
+          name: hems
+          path: ${{ runner.temp }}/shots
           retention-days: 1
