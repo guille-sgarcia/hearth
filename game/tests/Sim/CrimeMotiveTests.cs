@@ -32,7 +32,7 @@ public class CrimeMotiveTests
             var row = SocialModel.Feelings(world, from, to);
             (row.Resentment, row.Friendship, row.Trust, row.Familiarity) = (88, 4, 4, 60);
         }
-        var (lo, hi) = Relationships.PairKey(a, b);
+        var (lo, hi) = Hearth.Core.Sim.Relationships.PairKey(a, b);
         var bond = Life.BondOf(world, a, b);
         if (bond == null) world.Life!.Bonds.Add(bond = new PairBond { A = lo, B = hi, Stage = "acquaintance" });
         (bond.Feud, bond.EnemiesSince) = ("enemies", Life.Now(world) - days * 1440);
