@@ -54,7 +54,7 @@ public static partial class Careers
         ["stall-keeper"] = new[] { Rung("stall-buyer", "Stall buyer", 5), Rung("stall-partner", "Stall partner", 8) },
         ["orchard"] = new[] { Rung("row-keeper", "Row keeper", 7), Rung("orchard-steward", "Orchard steward", 10) },
         ["kiln-tender"] = new[] { Rung("glazer", "Glazer", 9), Rung("kiln-master", "Kiln master", 12) },
-        ["clinic"] = new[] { Rung("ward-keeper", "Ward keeper", 10), Rung("clinic-steward", "Clinic steward", 13) },
+        ["clinic"] = new[] { Rung("ward-keeper", "Ward keeper", 10), Rung("clinic-steward", "Clinic steward", 13), Rung("rounds-lead", "Rounds lead", 15), Rung("clinic-director", "Clinic director", 17) },
         ["reading-room"] = new[] { Rung("cataloguer", "Cataloguer", 8), Rung("head-reader", "Head reader", 11) },
     };
 
@@ -152,7 +152,7 @@ public static partial class Careers
         var effort = 0.5 + (agent.Needs.Energy - 50) / 100 * 0.3 + Math.Clamp(life.Mood, -50, 50) / 50 * 0.12 + (Needs.TraitAxis(agent.Traits.Diligence, 0.5) - 0.5) * 0.2;
         if (agent.Needs.Hunger < 25) effort -= 0.1;
         if (crew != null) effort += Skills.Level(agent, crew.Main) * 0.06 + Skills.Level(agent, crew.Second) * 0.025;
-        effort -= Math.Max(0, rung) * (careerId == Police ? 0.035 : 0.07);
+        effort -= Math.Max(0, rung) * (careerId == Police ? 0.035 : careerId == "clinic" ? 0.045 : 0.07);
         effort += (life.Work?.Crew ?? 0) / 100 * 0.05;
         effort += life.Work?.Way switch { "push" => 0.14, "easy" => -0.14, "help" => -0.04, "learn" => -0.04, _ => 0 };
         return Math.Clamp(effort, 0, 1);
@@ -303,7 +303,7 @@ public static partial class Careers
 
     // ---- going up ----------------------------------------------------------------------------------
 
-    static (int Skill, double Boss, double Days) Asks(double rung) => rung <= 1 ? (1, 6, 5) : (3, 32, 9);
+    static (int Skill, double Boss, double Days) Asks(double rung) => rung <= 1 ? (1, 6, 5) : rung <= 2 ? (3, 32, 9) : rung == 3 ? (4, 44, 11) : (5, 58, 14);
 
     /// <summary>What the next rung asks for, or empty at the top or out of work.</summary>
     public static List<WorkNeed> NextNeeds(World world, Agent agent)
@@ -562,6 +562,13 @@ public static partial class Careers
         }
     }
 
+    internal static void CleanRungs(World world)
+    {
+        foreach (var a in world.Agents)
+            if (a.Life?.Work is { Above: > 0 } book)
+                book.Above = JobOf(world, a.Id) is { } job && MORE.TryGetValue(job.CareerId, out var extra) ? Math.Min(book.Above, extra.Length) : 0;
+    }
+
     internal static void Clean(AgentLife life)
     {
         if (life.Work is not { } book) return;
@@ -575,7 +582,7 @@ public static partial class Careers
         if (!Real(book.At)) book.At = null;
         book.Boss = Math.Clamp(F(book.Boss), -100, 100);
         book.Crew = Math.Clamp(F(book.Crew), -100, 100);
-        book.Above = Math.Clamp(Math.Floor(F(book.Above)), 0, 2);
+        book.Above = Math.Clamp(Math.Floor(F(book.Above)), 0, 4);
         book.Warned = Math.Clamp(Math.Floor(F(book.Warned)), 0, 2);
         if (book.Way == "steady" || WAYS.All((item) => item.Id != book.Way)) book.Way = null;
         if (book.Asked is double asked && !double.IsFinite(asked)) book.Asked = null;

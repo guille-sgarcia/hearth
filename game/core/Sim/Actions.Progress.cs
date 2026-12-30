@@ -825,7 +825,8 @@ public static partial class Actions
         if (action.Type == "shift")
         {
             var site = Workplaces.WorkSiteById(action.WorkplaceId!);
-            var open = site != null && Shift.CareerWindowOpen(world.Clock.Minute, site.CareerId);
+            var open = site != null && (Shift.CareerWindowOpen(world.Clock.Minute, site.CareerId) ||
+                Duties.DutyPostOf(world, site.Id)?.Late == true && Duties.DutyOpen(world, site.Id, true));
             if (!open || Autonomy.PlayingSelf(agent) && Autonomy.NeedsBreak(agent) &&
                 (!Rhythm.On(world) || agent.Needs.Energy < 26))
             {

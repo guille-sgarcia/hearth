@@ -115,6 +115,29 @@ public static class RankChoices
                 new("reading-room-3", "Start a reading group", "charisma", 3, 5, -1, (w, a) => Town.Post(w, "work", "A reading group has started at the reading room")),
             },
         },
+        ["clinic"] = new Option[][]
+        {
+            new Option[]
+            {
+                new("clinic-0", "Organise ward rounds", "logic", 6, -1, 4),
+                new("clinic-1", "Lead rounds with Linnet", "charisma", 3, 5, -1),
+            },
+            new Option[]
+            {
+                new("clinic-2", "Schedule a home visit", "charisma", 6, -1, 4, (w, a) => Town.Post(w, "work", "The clinic is taking home visits")),
+                new("clinic-3", "Reserve time for walk-ins", "logic", 3, 5, -1),
+            },
+            new Option[]
+            {
+                new("clinic-4", "Pair staff for rounds", "charisma", 6, -1, 4, (w, a) => Careers.SetWay(w, a, "help")),
+                new("clinic-5", "Arrange supervised training", "logic", 3, 5, -1, (w, a) => Careers.SetWay(w, a, "learn")),
+            },
+            new Option[]
+            {
+                new("clinic-6", "Open evening hours", "charisma", 6, -1, 4, (w, a) => Duties.DutyPostOf(w, "clinic")!.Late = true),
+                new("clinic-7", "Keep regular clinic hours", "logic", 3, 5, -1, (w, a) => Duties.DutyPostOf(w, "clinic")!.Late = false),
+            },
+        },
     };
 
     static Agent? Worker(World w, string site)
