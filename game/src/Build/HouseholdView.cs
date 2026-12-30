@@ -679,11 +679,29 @@ void fragment() {
         node.Scale = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
         Tag(node, "roof", Stories.StoryOf(roof.Story), roof.Id);
         DressRoof(node, roof);
+        if (!hip && !shed) Underlay(node);
         if (!hip) TileSlope(node, length);
         var parent = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
         if (roof.Dormer == true) node.AddChild(Ornament("dormer", roof, length, parent, "#efe6d8"));
         if (roof.Chimney == true) node.AddChild(Ornament("chimney", roof, length, parent, "#6e5a52"));
         return node;
+    }
+
+    // The kit contains slates with open joints, fascia and gutters but no deck. The deck
+    // follows the kit's two pitches, just under the tabs, so rooms cannot show through.
+    static void Underlay(Node3D roof)
+    {
+        var shapes = new Shapes();
+        var surface = shapes.On(Plain("underlay", Color.FromHtml("#35383c")));
+        var run = Vector3.Right * BuildKit.RoofLength;
+        var ridge = Vector3.Up * (BuildKit.RoofRise - .055f);
+        foreach (var side in new[] { -1f, 1f })
+        {
+            var eave = new Vector3(0, -.055f, side * BuildKit.RoofDepth / 2);
+            var normal = new Vector3(0, BuildKit.RoofDepth / 2, side * BuildKit.RoofRise).Normalized();
+            Shapes.Quad(surface, ridge, ridge + run, eave + run, eave, normal);
+        }
+        roof.AddChild(new MeshInstance3D { Name = "Underlay", Mesh = shapes.Commit() });
     }
 
     void DressRoof(Node3D node, RoofSpan roof)
@@ -695,7 +713,8 @@ void fragment() {
         if (slate != null) slate.Visible = useSlate;
         var color = roof.Color ?? (roof.Covering == "tile" ? "tile" : null);
         if (color == null || !RoofMaterial.TryGetValue(color, out var source)) return;
-        var material = Kit.MaterialNamed(source.Stem, source.Material);
+        var material = color == "slate-dark" ? Plain("slate-dark", Color.FromHtml("#566174")) :
+            Kit.MaterialNamed(source.Stem, source.Material);
         var slope = useSlate && slate != null ? slate : shingle;
         if (material == null) return;
         if (slope is MeshInstance3D mesh) mesh.MaterialOverride = material;
