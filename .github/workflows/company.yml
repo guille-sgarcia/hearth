@@ -1,0 +1,23 @@
+name: company-audit
+on:
+  push:
+    branches: [swarm/join]
+    paths: [.github/workflows/company.yml]
+permissions:
+  contents: read
+jobs:
+  lane:
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [7, 12, 24, 42, 52, 68, 101, 102, 203, 204, 305, 306]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - name: Sample 28 days
+        env:
+          HEARTH_CAUSE_AUDIT: ${{ matrix.seed }}
+        run: dotnet test game/tests -c Release --filter FullyQualifiedName~CauseObserverTests --logger 'console;verbosity=detailed'
