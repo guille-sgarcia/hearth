@@ -104,7 +104,7 @@ public partial class TownLife : Node3D
         if (minute != _coverAt)
         {
             _coverAt = minute;
-            _cover = ForceCover ?? (float)Seasons.SnowCover(snap.Seed, snap.Day, snap.Minute, seasonDays);
+            _cover = ForceCover ?? (float)Seasons.SnowCover(snap.Seed, snap.Day, snap.Minute, seasonDays, town.FairStart);
         }
         _season.Apply(year, _cover);
         _view.Air.SnowLying = _cover;

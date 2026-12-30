@@ -88,7 +88,7 @@ public static class Weathers
                 break;
         }
         // On the first day the seed's bad weather brings only passing cloud.
-        if (fairStart && day == 1 && kind != "clear") return TABLE["cloudy"];
+        if (fairStart && Math.Floor(day) == 1 && kind != "clear") return TABLE["cloudy"];
         return TABLE[kind];
     }
 
