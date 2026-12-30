@@ -65,9 +65,10 @@ public class SoakTests
         for (var seed = int.Parse(span[0]); seed <= int.Parse(span[^1]); seed++)
         {
             // (HEARTH_LANE=fresh: a cast of its own for each seed. own: a household of eight moved in on one.)
-            var soak = new Soak(seed, Environment.GetEnvironmentVariable("HEARTH_LANE") switch { "fresh" => Casts.CreateLane, "own" => StoryStartTests.OwnLane, _ => null });
+            var soak = new Soak(seed, Environment.GetEnvironmentVariable("HEARTH_LANE") switch { "fresh" => Casts.CreateLane, "own" => StoryStartTests.OwnLane, "house" => WantTests.AnyHouse, _ => null }, Environment.GetEnvironmentVariable("HEARTH_LANE") == "house");
             soak.Run(days);
             Say(soak, seed);
+            Console.WriteLine($"HUNGRY {seed}: {soak.Low:0} min under five, {soak.Empty:0} at nothing");
             faults.AddRange(soak.Faults);
         }
         Assert.True(faults.Count == 0, string.Join("\n", faults));

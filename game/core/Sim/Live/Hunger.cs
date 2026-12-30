@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim;
 
@@ -12,8 +13,12 @@ namespace Hearth.Core.Sim;
 public static class Hunger
 {
     /// <summary>Below the first, food is the only thing chosen; below the second they get up for it, and go in the middle of a word.</summary>
-    public const double STARVING = 12, WAKES = 8;
+    public const double STARVING = 18, WAKES = 10;
     const double FAR = 24;
+    /// <summary>Before a day at work or school, and before the night: a meal first, if there is one to be had at home.</summary>
+    const double BEFORE_OUT = 46, BEFORE_BED = 43;
+    /// <summary>Below this a chat is broken off for food in the next room.</summary>
+    internal const double COMPANY = 14;
     /// <summary>How much sooner than <see cref="WAKES"/> somebody breaks off an evening out when the food is right across the lane.</summary>
     internal const double LONG_WAY = 12;
     /// <summary>Minutes between two plates brought to the same person.</summary>
@@ -22,7 +27,42 @@ public static class Hunger
     const double PLATE = 45;
 
     /// <summary>When company is left for food this far off: walking there costs its share too.</summary>
-    static double Leaves(double far) => WAKES + Math.Min(LONG_WAY, far * 0.15);
+    static double Leaves(double far) => COMPANY + Math.Min(LONG_WAY, far * 0.15);
+
+    /// <summary>
+    /// How low it may get before they go for food this far off. In the next room it can wait; across the lane they set out while
+    /// there is still time; and nobody leaves for the day, or for bed, on an empty stomach. (A boy of six went to school hungry,
+    /// turned round at the gate to go home and eat, was marched back, and got there with nothing left.)
+    /// </summary>
+    static double Due(World world, Agent agent, double far, bool home)
+    {
+        // The played one walks no faster for the day going by faster: sooner still.
+        var slow = agent.Role == "player" ? Math.Clamp(world.Clock.TimeScale / Time.DEFAULT_TIMESCALE, 1, 6) : 1;
+        var due = STARVING + Math.Min(FAR, far * 0.15 * slow);
+        if (!home || far > 20 || due >= BEFORE_OUT) return due;
+        var minute = world.Clock.Minute;
+        if (minute >= 19.5 * 60 || minute < 2 * 60) due = Math.Max(due, BEFORE_BED);
+        return agent.Needs.Hunger < BEFORE_OUT && Leaving(world, agent) ? BEFORE_OUT : due;
+    }
+
+    /// <summary>Off to work or school within a couple of hours.</summary>
+    static bool Leaving(World world, Agent agent)
+    {
+        var minute = world.Clock.Minute;
+        if (Upbringing.Pupil(world, agent)) return minute is >= 5.5 * 60 and < Upbringing.SCHOOL_START - 45;
+        return Post(world, agent) is { } job && minute >= job.Start - 150 && minute < job.Start - 15;
+    }
+
+    static CommuteJob? Post(World world, Agent agent) => Commute.Schedule(world, agent) is { } job && Town.WorkDay(job.Site.CareerId, world.Clock.Day) && agent.Life?.OffDay != world.Clock.Day ? job : null;
+
+    /// <summary>At work or at school, or all but, for hours to come: there is no going home to eat. What they have with them, or somebody by them has, has to do.</summary>
+    static bool Kept(World world, Agent agent)
+    {
+        var minute = world.Clock.Minute;
+        if (minute is < 5 * 60 or > 20 * 60 || Commute.AtHome(agent)) return false;
+        if (Upbringing.Pupil(world, agent)) return minute is >= 7.5 * 60 and < Upbringing.SCHOOL_END - 30 && Upbringing.AtSchool(agent);
+        return Post(world, agent) is { } job && minute >= job.Start - 90 && minute < job.End - 30 && Commute.AtWorkplace(agent, job.Site);
+    }
 
     static bool Applies(World world, Agent agent) => Rhythm.On(world) && !world.LifeOff && agent.Life != null && Autonomy.Acts(agent);
 
@@ -50,7 +90,7 @@ public static class Hunger
     /// </summary>
     static SimObject? Homeward(World world, Agent agent)
     {
-        if (agent.Role == "player" || agent.Needs.Hunger >= STARVING + FAR || !Applies(world, agent) || Upbringing.InClass(world, agent) != null || SocialStories.Appointment(world, agent) != null) return null;
+        if (agent.Role == "player" || agent.Needs.Hunger >= STARVING + FAR || !Applies(world, agent) || Kept(world, agent) || Upbringing.InClass(world, agent) != null || SocialStories.Appointment(world, agent) != null) return null;
         if (world.Objects.FirstOrDefault((obj) => obj.ChunkId == agent.HomeChunkId && Food(obj) && obj.Unreachable != true && obj.Servings is not <= 0 && !Headway.Avoids(world, agent, obj.Id)) is not { } piece) return null;
         var far = Math.Abs(piece.UseX - agent.X) + Math.Abs(piece.UseZ - agent.Z);
         return far > 20 && agent.Needs.Hunger < STARVING + Math.Min(FAR, far * 0.15) ? piece : null;
@@ -60,10 +100,10 @@ public static class Hunger
     static SimObject? Larder(World world, Agent agent, out double far)
     {
         far = double.PositiveInfinity;
-        if (!(agent.Needs.Hunger < STARVING + FAR) || !Applies(world, agent)) return null;
+        if (!(agent.Needs.Hunger < BEFORE_OUT) || !Applies(world, agent) || Kept(world, agent)) return null;
         // (A promise is kept on an empty stomach, and a wedding on a very empty one.)
         var promised = SocialStories.Appointment(world, agent);
-        if (promised != null && agent.Needs.Hunger >= (promised.Kind == "wedding" ? 3 : WAKES + LONG_WAY)) return null;
+        if (promised != null && agent.Needs.Hunger >= (promised.Kind == "wedding" ? 3 : COMPANY + LONG_WAY)) return null;
         // (In class there is something from home in their bag at noon, and nobody lets them out before: a hungry one set off for the
         // larder and was sat down again, over and over, until the bell.)
         if (agent.Needs.Hunger >= WAKES && Upbringing.InClass(world, agent) != null) return null;
@@ -72,17 +112,14 @@ public static class Hunger
         {
             var home = obj.ChunkId == agent.HomeChunkId;
             var table = home && ObjectActions.FixtureOf(obj) == "table";
-            if (!table && !Food(obj) || obj.Unreachable == true || Headway.Avoids(world, agent, obj.Id)) continue;
-            if (!table && obj.Servings is <= 0 && agent.Carried?.Kind != "food") continue;
-            if (!Households.MayEnter(world, agent, obj) || Actions.CafeShut(world, obj) || ObjectActions.ReservedBy(world, obj.Id, agent.Id) && !(home && GivesWay(world, agent, obj) != null)) continue;
+            if (!table && !Food(obj) || obj.Unreachable == true) continue;
+            // (Nearer than the last, before anything dearer is asked of it.)
             var way = Math.Abs(obj.UseX - agent.X) + Math.Abs(obj.UseZ - agent.Z) + ((obj.Story ?? 0) != (agent.Story ?? 0) ? 12 : 0) + (home ? 0 : 25);
-            if (way >= far) continue;
+            if (way >= far || Headway.Avoids(world, agent, obj.Id) || !table && obj.Servings is <= 0 && agent.Carried?.Kind != "food") continue;
+            if (!Households.MayEnter(world, agent, obj) || Actions.CafeShut(world, obj) || ObjectActions.ReservedBy(world, obj.Id, agent.Id) && !(home && GivesWay(world, agent, obj) != null)) continue;
             (best, far) = (obj, way);
         }
-        // (Across the lane from the larder they set out while there is still time.)
-        // The played one walks no faster for the day going by faster: sooner still.
-        var slow = agent.Role == "player" ? Math.Clamp(world.Clock.TimeScale / Time.DEFAULT_TIMESCALE, 1, 6) : 1;
-        if (best == null || agent.Needs.Hunger >= STARVING + Math.Min(FAR, far * 0.15 * slow)) return null;
+        if (best == null || agent.Needs.Hunger >= Due(world, agent, far, best.ChunkId == agent.HomeChunkId)) return null;
         // (An evening out goes on while they would still get home in time: one stayed to the end of it, an hour's walk from the cupboard.)
         if (promised != null && promised.Kind != "wedding" && agent.Needs.Hunger >= Leaves(far)) return null;
         return best;
@@ -125,7 +162,7 @@ public static class Hunger
         foreach (var agent in world.Agents) LetGo(world, agent);
         foreach (var agent in world.Agents)
         {
-            if (agent.Role == "player" || agent.Needs.Hunger >= STARVING + FAR || !Applies(world, agent) || Eating(world, agent)) continue;
+            if (agent.Role == "player" || agent.Needs.Hunger >= BEFORE_OUT || !Applies(world, agent) || Eating(world, agent)) continue;
             var running = Channels.RunningActivities(agent);
             if (running.Any(Bound)) continue;
             var asleep = SocialModel.PostureOf(agent) == "sleep";
@@ -133,7 +170,7 @@ public static class Hunger
             if (Seek(world, agent, out var far) is { } food)
             {
                 // (In company they finish the line first, while they can: Autonomy.Interrupts.)
-                if (Channels.LiveTalk(agent) != null && agent.Needs.Hunger >= Leaves(far)) continue;
+                if (Channels.LiveTalk(agent) != null && agent.Needs.Hunger >= (Leaving(world, agent) ? BEFORE_OUT - 12 : Leaves(far))) continue;
                 if (running.Count == 0 && SocialModel.GroupOf(world, agent.Id) == null) { agent.ThinkAt = Math.Min(agent.ThinkAt, Life.Now(world)); continue; }
                 if (SocialModel.GroupOf(world, agent.Id) != null) Chatter.Leave(world, agent);
                 Actions.StopAction(world, agent);
@@ -172,7 +209,8 @@ public static class Hunger
     static void Ask(World world, Agent agent)
     {
         var now = Life.Now(world);
-        if (!Commute.AtHome(agent) || now - (agent.Life!.Plate ?? double.NegativeInfinity) < PLATE_EVERY) return;
+        if (!Commute.AtHome(agent)) { Share(world, agent, now); return; }
+        if (now - (agent.Life!.Plate ?? double.NegativeInfinity) < PLATE_EVERY) return;
         // (A cupboard with somebody at it is a queue, and a queue moves.)
         if (world.Objects.Any((obj) => obj.ChunkId == agent.HomeChunkId && Food(obj) && obj.Unreachable != true && obj.Servings is not <= 0 && !Headway.Avoids(world, agent, obj.Id)) && agent.Needs.Hunger > 5) return;
         var helper = world.Agents.Where((other) => other.Id != agent.Id && other.Role != "player" && Grown.Is(other) && other.Life != null && SocialModel.PostureOf(other) is not ("sleep" or "work") && other.Action?.Type != "ride" && Stores(world, other) != null)
@@ -192,6 +230,23 @@ public static class Hunger
         Life.Remember(world, agent, "helped", helper.HouseholdId == agent.HouseholdId ? $"{them} gave me what there was" : $"{them} brought me a plate when we had nothing in", helper.Id, 0.35, 44);
         Life.Remember(world, helper, "helped", $"Took {me} a plate of something", agent.Id, 0.2, 36);
         if (Family.Played(world, agent.HouseholdId)) Actions.Notify(world, $"{them} brought {me} a plate");
+    }
+
+    /// <summary>A long way from any larder, and very hungry: somebody standing by has something with them (it came out of their larder), and halves it.</summary>
+    static void Share(World world, Agent agent, double now)
+    {
+        if (now - (agent.Life!.Plate ?? double.NegativeInfinity) < PLATE_EVERY) return;
+        var helper = world.Agents.Where((other) => other.Id != agent.Id && other.Role != "player" && other.Life != null && Aging.YearsOf(other) >= 10 && (other.Story ?? 0) == (agent.Story ?? 0) && JsMath.Hypot(other.X - agent.X, other.Z - agent.Z) < 8 && SocialModel.PostureOf(other) != "sleep" && other.Action?.Type != "ride" && Stores(world, other) != null)
+            .OrderBy((other) => -Family.Fondness(world, other, agent.Id)).ThenBy((other) => other.Id, StringComparer.Ordinal).FirstOrDefault();
+        if (helper == null) return;
+        Stores(world, helper)!.Servings -= 1;
+        agent.Life.Plate = now;
+        agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + PLATE * 0.6);
+        var (me, them) = (Life.First(agent), Life.First(helper));
+        SocialModel.Nudge(world, agent.Id, helper.Id, ("friendship", 3), ("trust", 2));
+        Life.Remember(world, agent, "helped", $"{them} shared their food with me", helper.Id, 0.3, 40);
+        Life.Remember(world, helper, "helped", $"Shared my food with {me}", agent.Id, 0.15, 32);
+        if (Family.Played(world, agent.HouseholdId)) Actions.Notify(world, $"{them} shared some food with {me}");
     }
 
     /// <summary>What a grown-up has in at home to give.</summary>

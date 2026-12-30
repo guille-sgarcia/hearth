@@ -28,6 +28,9 @@ public sealed class Soak
     public List<string> Faults { get; } = new();
     /// <summary>Each time the net under the walks was used (<see cref="Headway"/>): nobody stayed stuck, but what they were after has a fault.</summary>
     public List<string> Nets { get; } = new();
+    /// <summary>Minutes all told that anybody left to themselves was under five, and at nothing.</summary>
+    public double Low { get; private set; }
+    public double Empty { get; private set; }
     /// <summary>What was asked, by kind: how many were taken and how many refused.</summary>
     public SortedDictionary<string, (int Done, int Refused)> Asked { get; } = new(StringComparer.Ordinal);
 
@@ -44,17 +47,22 @@ public sealed class Soak
         /// <summary>The spot they last got away from, when, and the minutes of walking and of standing in something since.</summary>
         public double X, Z, Story, Walked, Walled;
         public double SinceAct, SinceIdle, HeadAt;
+        /// <summary>Since when they have been left to themselves, and the minutes since with nothing in them at all.</summary>
+        public double? Free;
+        public double Empty;
         /// <summary>What they are doing, itself and not in words: two naps on one bed are two naps.</summary>
         public SimAction? Act;
         public string Head = "";
     }
 
     /// <param name="lane">The lane it is run on; null: Cinder Lane classic.</param>
-    public Soak(double seed, Func<double, World>? lane = null)
+    /// <param name="poor">Leave the purses as they are: whoever is hungry then is hungry on what they have.</param>
+    public Soak(double seed, Func<double, World>? lane = null, bool poor = false)
     {
         _seed = seed;
         World = lane != null ? lane(seed) : Worlds.CreateLane(seed);
         Guide.Begin(World);
+        if (poor) return;
         // (Something to spend, or the shops and the builder refuse everything.)
         World.Economy = World.Economy with { Households = World.Economy.Households.Select((h) => h with { Marks = 400, Envelopes = EconomyMoney.Allocate(400, h.BudgetShares) }).ToList() };
         foreach (var agent in World.Agents) if (World.Economy.Households.Any((h) => h.Id == agent.HouseholdId)) agent.Money = 400;
@@ -344,6 +352,15 @@ public sealed class Soak
         if (agent.Action?.Type is "go" or "ride") t.Walked += minutes;
         else if (agent.Action != null) t.Walked = 0;
         if (agent.Action?.Type != "use" && Grid.BodyBlocked(agent.X, agent.Z, 0.05, agent.Story ?? 0)) t.Walled += minutes;
+        // Nobody left to themselves goes empty. (Somebody the player has switched off, or steers, is the player's to feed; four hours after, they are not.)
+        if (agent.Role == "player" || !Autonomy.Full(agent)) (t.Free, t.Empty) = (null, 0);
+        else
+        {
+            t.Free ??= now;
+            if (now - t.Free > 240 && agent.Needs.Hunger < 5) (Low, Empty) = (Low + minutes, Empty + (agent.Needs.Hunger <= 0.01 ? minutes : 0));
+            t.Empty = agent.Needs.Hunger <= 0.01 ? t.Empty + minutes : 0;
+            if (t.Empty > 10 && now - t.Free > 240) Fault("empty", agent.Id, $"nothing in them for {t.Empty:0} min, {Describe(agent.Action)} at {agent.X:0.0},{agent.Z:0.0}");
+        }
         if (t.Walked > 90) Fault("stuck", agent.Id, $"{Describe(agent.Action)}, {t.Walked:0} min of walking at {agent.X:0.00},{agent.Z:0.00} s{agent.Story}");
         if (t.Walled > 120) Fault("walled", agent.Id, $"{Describe(agent.Action)} inside something for {t.Walled:0} min at {agent.X:0.00},{agent.Z:0.00} s{agent.Story}");
     }

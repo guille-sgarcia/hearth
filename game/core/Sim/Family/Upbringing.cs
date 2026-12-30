@@ -24,6 +24,9 @@ public static class Upbringing
 
     public static bool AtSchool(Agent agent) => Workplaces.WorkSiteById(SCHOOL) is { } site && Commute.AtWorkplace(agent, site);
 
+    /// <summary>Has school to go to today.</summary>
+    internal static bool Pupil(World world, Agent agent) => Minor(agent) && Aging.YearsOf(agent) >= 5 && SchoolDay(world.Clock.Day) && Today(world) is { State: "planned" or "on" };
+
     static string EventId(double day) => $"school-{Math.Floor(day)}";
 
     static Youth? YouthOf(Agent agent) => agent.Life == null ? null : agent.Life.Youth ??= new Youth();

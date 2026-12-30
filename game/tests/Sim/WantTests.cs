@@ -27,6 +27,14 @@ public class WantTests
         return plan;
     }
 
+    /// <summary>A household of four to eight of any ages on a lane of its own, with next to nothing: what a critic made them with.</summary>
+    public static World AnyHouse(double seed)
+    {
+        var random = new Random((int)seed);
+        var ages = Enumerable.Range(0, random.Next(4, 9)).Select((i) => i == 0 ? random.Next(21, 55) : (double)random.Next(0, 75)).ToArray();
+        return NewGames.Begin(new NewGame(NewGames.FRESH, seed) { Own = House(seed, random.Next(0, 80), null, ages) });
+    }
+
     public sealed class Tally
     {
         public readonly Dictionary<string, (double Zero, double Low, double Longest)> People = new(), Little = new();
