@@ -36,7 +36,7 @@ public static class LaneFurniture
         }
         // Keep the baked root's id, rotation and transform. BuiltinDrawing still moves, hides
         // and restores this exact node, including the near and far fridge meshes.
-        if (city.FindChild("ash-fridge", true, false) is Node3D fridge && BuildKit.Shared.Make("fridge") is { } model)
+        if (System.Environment.GetEnvironmentVariable("HEARTH_BASELINE") == null && city.FindChild("ash-fridge", true, false) is Node3D fridge && BuildKit.Shared.Make("fridge") is { } model)
         {
             foreach (var old in fridge.GetChildren().OfType<MeshInstance3D>().Where(m => m.Name.ToString().StartsWith("fridge_")).ToList())
             {

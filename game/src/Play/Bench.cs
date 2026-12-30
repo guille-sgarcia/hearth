@@ -340,6 +340,7 @@ public partial class Bench : Node
             ["note"] = _stops[_at].Note,
             ["frames"] = _wall.Count,
             ["frame_ms_p50"] = R(At(_wall, 0.5)),
+            ["frame_ms_p95"] = R(At(_wall, 0.95)),
             ["frame_ms_p99"] = R(At(_wall, 0.99)),
             ["fps_p50"] = R(1000 / Math.Max(0.001, At(_wall, 0.5)), 1),
             ["fps_p99"] = R(1000 / Math.Max(0.001, At(_wall, 0.99)), 1),
@@ -407,7 +408,7 @@ public partial class Bench : Node
         GetTree().Quit();
         // (Software Vulkan sometimes hangs on the way out: the numbers are written, so end it.)
         var pid = OS.GetProcessId();
-        _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
+        _ = System.Threading.Tasks.Task.Delay(1000).ContinueWith(_ => OS.Kill(pid));
     }
 
     /// <summary>The same world's sim by itself on this thread: a minute of play at the default pace, after a warm-up.</summary>
