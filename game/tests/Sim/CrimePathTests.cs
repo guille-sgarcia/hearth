@@ -41,11 +41,11 @@ public class CrimePathTests
         return plan!;
     }
 
-    internal static void Play(World world, double days, Func<bool>? until = null, Action<World>? each = null)
+    internal static void Play(World world, double days, Func<bool>? until = null, Action<World>? each = null, double step = 1)
     {
         world.Clock.TimeScale = Time.PACE_SCALE[3];
         var end = Life.Now(world) + days * 1440;
-        while (Life.Now(world) < end && until?.Invoke() != true) { SimLoop.Simulate(world, 1); each?.Invoke(world); }
+        while (Life.Now(world) < end && until?.Invoke() != true) { SimLoop.Simulate(world, step); each?.Invoke(world); }
     }
 
     internal static void MakePlayer(World world, string id)
@@ -62,18 +62,22 @@ public class CrimePathTests
             var world = Bad(seed: seed);
             var plan = Begin(world);
             var stood = new Dictionary<string, HashSet<string>>();
+            var counted = 0.0;
             Play(world, 16, () => plan.State != "planning", (w) =>
             {
                 Hold(w, 90);
                 plan.Doubt = Math.Min(plan.Doubt, 40);
-                if (plan.Errand is { Stood: > 0 } errand)
+                // (Each minute that was counted, as it is counted: in between they may turn aside from somebody, and come back.)
+                if (plan.Errand is not { Stood: > 0 } errand) counted = 0;
+                else if (errand.Stood > counted)
                 {
+                    counted = errand.Stood;
                     var who = P(w, DOER);
                     Assert.True(Math.Abs(who.X - errand.X) + Math.Abs(who.Z - errand.Z) < 6, $"{errand.For}: at {who.X:0},{who.Z:0}, not {errand.X:0},{errand.Z:0}");
                     if (!stood.TryGetValue(errand.For, out var places)) stood[errand.For] = places = new();
                     places.Add(Trail.PlaceOf(who));
                 }
-            });
+            }, step: 0.1);
             output.WriteLine($"{seed}: {plan.State} {plan.End} tries {plan.Tries} way {plan.Way} " + string.Join(", ", plan.Steps.Select((step) => $"{step.Id} {step.State} {step.At / 1440:0.0}")) + $"; seen by {string.Join(" ", plan.Notices.Select((row) => row.Who + ":" + row.Step))}");
             if (plan.State != "ready") continue;
             done++;
