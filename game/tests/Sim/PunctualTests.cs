@@ -67,6 +67,32 @@ public class PunctualTests
     }
 
     [Fact]
+    public void AResidentTravelsBeforeTheOldLeadAndKeepsTheRideOnTheRecord()
+    {
+        var (w, _, _) = Morning();
+        var a = w.Agents.Single(person => person.Id == "adele");
+        Actions.CancelAction(w, a);
+        a.ThinkAt = 0;
+        var job = Commute.LaneJob(w, a)!;
+        w.Clock.Minute = job.Start - 40;
+        Assert.True(Commute.Plan(w, a, job).LeaveBy < w.Clock.Minute);
+        Actions.UpdateCommutes(w);
+        Assert.True(Commute.WorkTrip(a.Action));
+        Assert.Equal("ride", a.Commute?.By);
+        Assert.Equal("going", a.Commute?.Status);
+        for (var n = 0; n < 240 && a.Action?.Type != "linger"; n++)
+            Actions.ProgressAction(w, a, .3, .45);
+        Assert.Equal("linger", a.Action?.Type);
+        Assert.Equal("arrived", a.Commute?.Status);
+        w.Clock.Minute = job.Start;
+        Actions.UpdateCommutes(w);
+        Actions.ProgressAction(w, a, .3, .45);
+        Assert.Equal("shift", a.Action?.Type);
+        Assert.Equal("ride", a.Commute?.By);
+        Assert.True(Commute.WageAllowed(w, a, job.Site.Id));
+    }
+
+    [Fact]
     public void OffShowsTheWalkingDeadlineWithoutSendingAnyone()
     {
         var (w, a, job) = Morning();

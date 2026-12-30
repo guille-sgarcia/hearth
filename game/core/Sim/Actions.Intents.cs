@@ -64,7 +64,7 @@ public static partial class Actions
             Households.LeaveGuest(world, agent.Id);
             if (Autonomy.PlayingSelf(agent) && Commute.Today(world, agent) is { } job && job.Site.Id == site.Id)
             {
-                if (Commute.AtWorkplace(agent, site)) StartPlayedShift(world, agent, job);
+                if (Commute.AtWorkplace(agent, site)) StartOrWait(world, agent, job);
                 else Depart(world, agent, CommuteAim.Work(site.Id), Commute.Plan(world, agent, job).Mode);
                 return;
             }
@@ -185,7 +185,7 @@ public static partial class Actions
 
     // Wait on site without clocking in early. This is a normal cancellable
     // posture. A played worker earns pay only through Shift.AccrueShift.
-    static void StartPlayedShift(World world, Agent agent, CommuteJob job)
+    static void StartOrWait(World world, Agent agent, CommuteJob job)
     {
         if (world.Clock.Minute < job.Start)
         {
@@ -284,7 +284,13 @@ public static partial class Actions
             if (!Town.WorkDay(job.Site.CareerId, world.Clock.Day)) continue;
             var minute = Commute.MinuteOfDay(world.Clock.Minute);
             var phase = Commute.ShiftPhase(minute, job.Start, job.End);
-            if (phase == "early") continue;
+            if (phase == "early")
+            {
+                if (!self || !Rhythm.On(world) || world.LifeOff || minute < job.Start - 120 ||
+                    GoingTo(agent, CommuteAim.Work(job.Site.Id)) || !CanLeaveForWork(world, agent) ||
+                    minute < Commute.Plan(world, agent, job).LeaveBy) continue;
+                phase = "soon";
+            }
             var toWork = CommuteAim.Work(job.Site.Id);
             var toHome = CommuteAim.Home();
             var there = Commute.AtWorkplace(agent, job.Site);
@@ -309,13 +315,14 @@ public static partial class Actions
 
             if (there)
             {
-                if (PostureOf(agent)?.Type == "shift" || GoingTo(agent, toWork)) continue;
+                if (GoingTo(agent, toWork) || PostureOf(agent) is { Type: "linger", WorkplaceId: not null }) continue;
                 if (!CanLeaveForWork(world, agent)) continue;
                 if (PostureOf(agent) != null) CancelAction(world, agent);
                 var keptAlready = agent.Commute?.Day == world.Clock.Day && agent.Commute.Status == "arrived";
                 Commute.MarkArrived(agent, world.Clock.Day, job.Site.Id, "walk");
                 if (!keptAlready && agent.Commute?.Status == "arrived") Life.OnShiftKept(world, agent);
-                Shift.BeginShift(agent, job.Site.Id, world);
+                if (Rhythm.On(world) && !world.LifeOff) StartOrWait(world, agent, job);
+                else Shift.BeginShift(agent, job.Site.Id, world);
                 continue;
             }
 
@@ -354,12 +361,13 @@ public static partial class Actions
                     if (!Grown.Is(agent)) return;
                     if (agent.Role == "player" && Rhythm.On(world))
                     {
-                        if (Commute.Today(world, agent) is { } job && job.Site.Id == site.Id) StartPlayedShift(world, agent, job);
+                        if (Commute.Today(world, agent) is { } job && job.Site.Id == site.Id) StartOrWait(world, agent, job);
                         return;
                     }
                     var keptAlready = agent.Commute?.Day == world.Clock.Day && agent.Commute.Status == "arrived";
                     Commute.MarkArrived(agent, world.Clock.Day, site.Id, next.By!);
-                    Shift.BeginShift(agent, site.Id, world);
+                    if (Commute.Today(world, agent) is { } duty && duty.Site.Id == site.Id) StartOrWait(world, agent, duty);
+                    else Shift.BeginShift(agent, site.Id, world);
                     var paid = agent.Commute?.Status == "arrived";
                     if (!keptAlready && paid) Life.OnShiftKept(world, agent);
                     Remember(world, agent, next.By == "ride" ? $"Took a ride to the {site.Name}" : $"Walked to the {site.Name}",

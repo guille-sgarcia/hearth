@@ -83,6 +83,8 @@ foreach (var key in args.Skip(1))
         SimLoop.Simulate(w, .05);
         var now = Life.Now(w);
         if (player.Channels?.Posture?.Type == "shift" || player.Action?.Type == "shift") worked.Add(w.Clock.Day);
+        if (player.Needs.Hunger < 5 && player.Needs.Hunger < hunger)
+            stalls.WriteLine($"hungry {now:F2} {player.Needs.Hunger:F2} {player.Action?.Type} {player.Action?.Next?.ObjectId}");
         hunger = Math.Min(hunger, player.Needs.Hunger);
         energy = Math.Min(energy, player.Needs.Energy);
         hygiene = Math.Min(hygiene, Needs.MotiveLevelsOf(player).Hygiene);

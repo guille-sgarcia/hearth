@@ -57,7 +57,7 @@ public static class Commute
 
     internal static CommuteJob? Today(World world, Agent agent)
     {
-        if (world.LifeOff || !Rhythm.On(world) || agent.Role != "player" || agent.Life?.OffDay == world.Clock.Day ||
+        if (world.LifeOff || !Rhythm.On(world) || agent.Life?.OffDay == world.Clock.Day ||
             Jobs.LettingShiftRun(world, agent.Id) || Schedule(world, agent) is not { } job ||
             !Town.WorkDay(job.Site.CareerId, world.Clock.Day)) return null;
         return job;
@@ -69,7 +69,10 @@ public static class Commute
     internal static WorkJourney Plan(World world, Agent agent, CommuteJob job, bool onFoot = false)
     {
         var site = job.Site;
-        var distance = CommuteMeters(new Spot(agent.X, agent.Z), new Spot(site.UseX, site.UseZ));
+        // The horizontal distance alone can already guarantee the ride.
+        var dx = Math.Abs(site.UseX - agent.X);
+        var distance = !onFoot && dx > WALK_WHEN_FAIR ? dx
+            : CommuteMeters(new Spot(agent.X, agent.Z), new Spot(site.UseX, site.UseZ));
         var late = RunningLate(world.Clock.Minute, job.Start, false);
         var mode = onFoot ? "walk" : ChooseCommute(new CommuteChoice(distance, Weathers.WeatherOf(world).Wet, late));
         var minutes = distance * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
@@ -77,15 +80,24 @@ public static class Commute
         {
             var stopX = Math.Clamp(agent.X, -40, 118);
             var walk = Math.Abs(stopX - agent.X) + Math.Abs(agent.Z - StreetMap.LANE_Z) + Math.Abs(site.UseZ - StreetMap.LANE_Z);
-            minutes = Time.DEFAULT_TIMESCALE * (walk / Actions.WALK_SPEED + Math.Abs(stopX - site.DoorX) / Actions.RIDE_SPEED);
+            // Stops follow the road. From Alder, the first stop can be in
+            // the opposite direction, so straight-line time misses half the ride.
+            var last = new Spot(stopX, StreetMap.LANE_Z);
+            var ride = 0.0;
+            foreach (var stop in RideStops(stopX, site.DoorX))
+            {
+                ride += JsMath.Hypot(stop.X - last.X, stop.Z - last.Z);
+                last = stop;
+            }
+            minutes = Time.DEFAULT_TIMESCALE * (walk / Actions.WALK_SPEED + ride / Actions.RIDE_SPEED);
         }
-        var lead = Math.Max(COMMUTE_LEAD_MINUTES, 5 * Math.Ceiling((minutes + 10) / 5));
+        var lead = Math.Max(COMMUTE_LEAD_MINUTES, 5 * Math.Ceiling((minutes + (onFoot ? 10 : 18)) / 5));
         return new WorkJourney(job, mode, minutes, job.Start - lead);
     }
 
     public static string? WorkReminder(World world, Agent agent)
     {
-        if (Autonomy.Acts(agent) || Today(world, agent) is not { } job ||
+        if (agent.Role != "player" || Autonomy.Acts(agent) || Today(world, agent) is not { } job ||
             world.Clock.Minute >= job.Start || AtWorkplace(agent, job.Site) ||
             WorkTrip(agent.Action) || agent.Action?.Next?.WorkplaceId == job.Site.Id) return null;
         // A manual "Attend" order walks straight there.

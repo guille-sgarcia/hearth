@@ -341,15 +341,15 @@ public static class Decisions
         void Consider(double score, Intent intent)
         {
             if (!Upbringing.Allows(world, agent, intent) || Headway.Avoids(world, agent, intent) || Leisure.Spent(world, agent, intent)) return;
+            // Keep the morning free of errands that would run past departure.
+            // Care and pressing needs can still make someone late.
+            if (leaveIn > 0 && intent.Type is not ("job" or "care" or "wander") &&
+                !(intent.Type == "eat" && motives.Hunger < 40 || intent.Type == "sleep" && motives.Energy < 30 ||
+                  intent.Type == "wash" && motives.Hygiene < 30) &&
+                2 * WalkMinutes(world, agent, intent) + 15 > leaveIn) return;
             if (played)
             {
                 if (!Autonomy.Allows(world, agent, intent)) return;
-                // Keep the morning free of errands that would run past departure.
-                // Care and pressing needs can still make someone late.
-                if (leaveIn > 0 && intent.Type is not ("job" or "care" or "wander") &&
-                    !(intent.Type == "eat" && motives.Hunger < 40 || intent.Type == "sleep" && motives.Energy < 30 ||
-                      intent.Type == "wash" && motives.Hygiene < 30) &&
-                    2 * WalkMinutes(world, agent, intent) + 15 > leaveIn) return;
                 // Work is a commitment. Low fun, comfort or purpose shouldn't send
                 // someone to a distant bench or back to make the beds instead.
                 if (dueAtWork && intent.Type != "care" &&
@@ -374,6 +374,9 @@ public static class Decisions
         }
 
         var lateForWork = Autonomy.OfferWork(world, agent, Consider, out leaveIn);
+        if (!played && Commute.Today(world, agent) is { } duty && world.Clock.Minute < duty.Start &&
+            world.Clock.Minute >= duty.Start - 150)
+            leaveIn = Commute.Plan(world, agent, duty).LeaveBy - world.Clock.Minute;
         if (options.FirstOrDefault(option => option.Intent.Type == "job").Intent is { } job)
         {
             dueAtWork = true;

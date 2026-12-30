@@ -110,7 +110,7 @@ public static partial class Actions
                 action.Remaining = job.Start - world.Clock.Minute;
                 if (action.Remaining > 0) return;
                 Commit(world, agent, action, null);
-                StartPlayedShift(world, agent, job);
+                StartOrWait(world, agent, job);
             }
             else Commit(world, agent, action, null);
             return;
