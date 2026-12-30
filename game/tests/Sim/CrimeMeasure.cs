@@ -184,9 +184,9 @@ public class CrimeMeasure
                 var text = SaveFormat.SaveWorld(world, "x");
                 var back = SaveFormat.LoadWorld(text);
                 if (Soak.Difference(text, SaveFormat.SaveWorld(back, "x")) is { } parted && (control || parted.Contains("crime", StringComparison.Ordinal))) faults.Add($"day {day}: {parted}");
-                if (control && Environment.GetEnvironmentVariable("HEARTH_PARTED") == "1" && System.Text.RegularExpressions.Regex.Match(Soak.Difference(text, SaveFormat.SaveWorld(back, "x")) ?? "", @"feelings\[(\d+)\]") is { Success: true } at)
+                if (control && Environment.GetEnvironmentVariable("HEARTH_PARTED") == "1" && System.Text.RegularExpressions.Regex.Match(Soak.Difference(text, SaveFormat.SaveWorld(back, "x")) ?? "", @"feelings\[(\d+)\]") is { Success: true } lost)
                 {
-                    var n = int.Parse(at.Groups[1].Value);
+                    var n = int.Parse(lost.Groups[1].Value);
                     string List(World one) => string.Join("; ", (one.Society.Feelings[n].Contributions ?? new()).Select((change) => $"{change.Chain[0].Id} {change.Chain[0].Kind} size {change.Size:0.########}"));
                     Out($"parted day {day} feelings {n} {world.Society.Feelings[n].From}>{world.Society.Feelings[n].To} BEFORE {List(world)} AFTER {List(back)}");
                 }
