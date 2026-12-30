@@ -191,6 +191,7 @@ public static class Passing
             if (item.HostId == id && item.State is "planned" or "on" && item.HostId == id) item.State = "off";
         }
         foreach (var other in world.Agents) other.Life?.Wants.RemoveAll((want) => want.Target == id);
+        Crime.Gone(world, id);
     }
 
     /// <summary>Children and little ones in a home with nobody grown go to live with someone who is.</summary>

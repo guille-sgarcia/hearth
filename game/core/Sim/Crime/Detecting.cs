@@ -1,0 +1,298 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>
+/// What the police may do to find out: search a spot, have a thing read in the lab, ask somebody, name a suspect. It only
+/// ever brings out what is there: no call here makes a clue. The same rules serve the player and a resident on duty; how good
+/// they are at it is <c>skill</c>, 0..1, which the police side works out.
+/// </summary>
+public static class Detecting
+{
+    public static readonly string[] TOPICS = { "where", "saw", "heard", "about" };
+    public static readonly string[] WAYS = { "calm", "firm", "clever" };
+
+    /// <summary>Effort (minutes at a middling skill) after which a spot has no more to give; what lies plain is found much sooner.</summary>
+    public const double THOROUGH = 32;
+    /// <summary>What must speak against somebody before their home may be searched.</summary>
+    public const double WARRANT = 24;
+    /// <summary>A sighting this near the hour (minutes) speaks against someone who says they were elsewhere.</summary>
+    const double NEAR = 45;
+
+    static bool Running(Case? item) => item?.State is "open" or "charged";
+
+    /// <summary>The clues of a case that the police have.</summary>
+    internal static IEnumerable<Clue> InHand(World world, Case item) =>
+        world.Life?.Crime?.Clues.Where((clue) => clue.CaseId == item.Id && clue.State == "found") ?? Enumerable.Empty<Clue>();
+
+    /// <summary>It says nothing yet of whom it points to: the lab has not had it.</summary>
+    internal static bool Waits(Clue clue) => clue.Lab == true && clue.Read != true;
+
+    // ---- searching
+
+    /// <summary>
+    /// Where one can look at a place (the scene when none is named): the ground, what stands nearby, and the way in. They are
+    /// the same whether or not anything is there.
+    /// </summary>
+    public static IReadOnlyList<SearchSpot> Spots(World world, string caseId, string? place = null)
+    {
+        var list = new List<SearchSpot>();
+        if (Crime.CaseOf(world, caseId) is not { } item || item.State == "hidden") return list;
+        place ??= item.Place;
+        foreach (var (id, label, x, z, story, obj) in Around(world, item, place))
+            list.Add(new SearchSpot(id, label, place, x, z, story, obj, Math.Min(1, (item.Looked.TryGetValue(id, out var done) ? done : 0) / THOROUGH)));
+        return list;
+    }
+
+    static List<(string Id, string Label, double X, double Z, double Story, string? Obj)> Around(World world, Case item, string place)
+    {
+        var rows = new List<(string, string, double, double, double, string?)>();
+        if (Layout.ChunkById(place) is not { } chunk) return rows;
+        var scene = place == item.Place;
+        var (x, z) = scene ? (item.X, item.Z) : ((chunk.Bounds.MinX + chunk.Bounds.MaxX) / 2, (chunk.Bounds.MinZ + chunk.Bounds.MaxZ) / 2);
+        var story = scene ? item.Story : 0;
+        rows.Add(($"{place}/ground", scene ? "Where it happened" : chunk.Kind == "house" ? "The front room" : "The ground", x, z, story, null));
+        foreach (var obj in world.Objects.Where((obj) => obj.ChunkId == place && (!scene || (obj.Story ?? 0) == story))
+            .OrderBy((obj) => (obj.X - x) * (obj.X - x) + (obj.Z - z) * (obj.Z - z)).ThenBy((obj) => obj.Id, StringComparer.Ordinal).Take(6))
+            rows.Add(($"{place}/{obj.Id}", obj.Label, obj.UseX, obj.UseZ, obj.Story ?? 0, obj.Id));
+        if (Workplaces.WorkSiteById(place) is { } site) rows.Add(($"{place}/way", "By the door", site.DoorX, site.MinZ - 0.8, 0, null));
+        else if (Layout.StructureById(place) is { DoorX: { } door } house) rows.Add(($"{place}/way", "By the front door", door, house.MinZ - 0.8, 0, null));
+        else rows.Add(($"{place}/way", "The way there", x, Math.Max(chunk.Bounds.MinZ, z - 4), 0, null));
+        return rows;
+    }
+
+    /// <summary>The spot a trace left here would lie at: the nearest one, on the same floor.</summary>
+    internal static string SpotFor(World world, Case item, string place, double x, double z, double story)
+    {
+        var best = $"{place}/ground";
+        var least = double.PositiveInfinity;
+        foreach (var row in Around(world, item, place))
+        {
+            if (row.Story != story) continue;
+            var far = (row.X - x) * (row.X - x) + (row.Z - z) * (row.Z - z);
+            if (far < least) (best, least) = (row.Id, far);
+        }
+        return best;
+    }
+
+    /// <summary>May the police look round this place? The reason why not, or null.</summary>
+    public static string? MaySearch(World world, string caseId, string place)
+    {
+        var item = Crime.CaseOf(world, caseId);
+        if (!Running(item)) return "The case is not open";
+        if (Layout.ChunkById(place) is not { } chunk) return "There is no such place";
+        if (place == item!.Place || chunk.Kind != "house") return null;
+        if (Crime.Find(world, item.Victim)?.HomeChunkId == place) return null;
+        foreach (var row in item.Suspects)
+            if (row.State != "cleared" && Crime.Find(world, row.Who)?.HomeChunkId == place && Law.Weigh(world, item, row.Who).Total >= WARRANT) return null;
+        return "Not without a better reason to look there";
+    }
+
+    /// <summary>
+    /// Put time into a spot. What lies there comes out when enough effort has gone in: no luck in it, and nothing lost by
+    /// coming back. A strong clue is found quickly, a faint one takes a good look or a good eye.
+    /// </summary>
+    public static SearchResult Search(World world, string caseId, string spotId, string by, double minutes, double skill)
+    {
+        static SearchResult No(string why) => new(Array.Empty<ClueView>(), false, why);
+        if (!Crime.Officer(world, by)) return No("They cannot do police work now");
+        var place = spotId.Split('/')[0];
+        if (MaySearch(world, caseId, place) is { } why) return No(why);
+        var item = Crime.CaseOf(world, caseId)!;
+        var spots = Around(world, item, place).Select((row) => row.Id).ToList();
+        if (!spots.Contains(spotId)) return No("There is nothing there to search");
+        if (!(minutes > 0)) return No("That takes some time");
+        var effort = (item.Looked.TryGetValue(spotId, out var had) ? had : 0) + Math.Min(240, minutes) * (0.6 + 0.8 * Skill(skill));
+        item.Looked[spotId] = Math.Min(THOROUGH, effort);
+        var found = new List<ClueView>();
+        foreach (var clue in Crime.StateOf(world).Clues)
+        {
+            if (clue.CaseId != item.Id || clue.State != "there" || clue.Holder != null || clue.Place != place) continue;
+            // (What it lay by may have been carried off since: then it is where that stood.)
+            if ((spots.Contains(clue.Spot) ? clue.Spot : spots[0]) != spotId || effort < 5 + 25 * (1 - clue.Strength)) continue;
+            Take(world, item, clue, by);
+            found.Add(Crime.View(clue));
+        }
+        return new(found, effort >= THOROUGH, null);
+    }
+
+    static double Skill(double skill) => double.IsFinite(skill) ? Math.Clamp(skill, 0, 1) : 0;
+
+    static void Take(World world, Case item, Clue clue, string by)
+    {
+        (clue.State, clue.FoundBy, clue.FoundAt) = ("found", by, Life.Now(world));
+        item.Stirred = Life.Now(world);
+        Crime.Note(world, "clue", item, clue.Text, by == Crime.TOWN ? null : by, null, clue.Id);
+    }
+
+    /// <summary>The lab has read it: from now on it says whom it points to. (How long that takes is the police side's.)</summary>
+    public static ClueView? ReadInLab(World world, string clueId, string by)
+    {
+        if (Crime.ClueOf(world, clueId) is not { State: "found" } clue || Crime.CaseOf(world, clue.CaseId) is not { } item || !Crime.Officer(world, by)) return null;
+        if (!Waits(clue)) return Crime.View(clue);
+        clue.Read = true;
+        item.Stirred = Life.Now(world);
+        Crime.Note(world, "read", item, clue.Reading ?? clue.Text, by == Crime.TOWN ? null : by, null, clue.Id);
+        return Crime.View(clue);
+    }
+
+    // ---- asking
+
+    /// <summary>May this be asked of them at all? The reason why not, or null. No child is ever asked about a killing.</summary>
+    public static string? MayAsk(World world, string caseId, string who, string topic, string way, string? about = null)
+    {
+        var item = Crime.CaseOf(world, caseId);
+        if (!Running(item)) return "The case is not open";
+        if (Crime.Find(world, who) is not { } agent) return "They are not here";
+        if (Array.IndexOf(TOPICS, topic) < 0 || Array.IndexOf(WAYS, way) < 0) return "That cannot be asked";
+        if (topic == "about" && (about == null || about == who || Family.PersonOf(world, about) == null)) return "About whom?";
+        if (!Grown.Is(agent)) return $"{Life.First(agent)} is too young to be asked";
+        var today = Math.Floor(world.Clock.Day);
+        if (item!.Statements.Exists((row) => row.Who == who && row.Topic == topic && row.Way == way && row.About == (topic == "about" ? about : null) && Math.Floor(row.At / 1440) == today))
+            return $"{Life.First(agent)} has said all they will say to that today";
+        return null;
+    }
+
+    /// <summary>
+    /// Ask somebody. What they answer comes from what they truly saw, heard and did; whether they say it, from how they stand
+    /// with the officer and with whoever it is about, their nature and the way they are asked. The one who did it does not say so.
+    /// </summary>
+    public static AskResult Ask(World world, string caseId, string who, string by, string topic, string way, double skill, string? about = null)
+    {
+        if (!Crime.Officer(world, by) || by == who) return new(null, "They cannot do police work now");
+        if (topic != "about") about = null;
+        if (MayAsk(world, caseId, who, topic, way, about) is { } why) return new(null, why);
+        var item = Crime.CaseOf(world, caseId)!;
+        var me = Crime.Find(world, who)!;
+        skill = Skill(skill);
+        var said = new Statement { Id = Crime.StatementId(world), Who = who, TakenBy = by, At = Life.Now(world), Topic = topic, About = about, Way = way };
+        if (topic == "where") Where(world, item, me, said);
+        else
+        {
+            var open = Openness(world, me, by, way, skill);
+            var lines = new List<string>();
+            foreach (var clue in Crime.StateOf(world).Clues)
+            {
+                if (clue.CaseId != item.Id || clue.Holder != who || !On(clue, topic, about)) continue;
+                if (clue.State == "there")
+                {
+                    if (open + Side(world, me, clue.Points) < 0.45) { said.Kept = true; continue; }
+                    Take(world, item, clue, by);
+                }
+                else if (clue.State != "found") continue;
+                said.Clues.Add(clue.Id);
+                lines.Add(clue.Text);
+            }
+            said.Text = lines.Count > 0 ? string.Join(". ", lines) : topic switch
+            {
+                "saw" => "I saw nothing out of the way",
+                "heard" => "Nothing that I heard of",
+                _ => $"I have nothing to say about {Family.NameOf(world, about)}",
+            };
+        }
+        if ((said.Kept == true || said.False == true || Disposition.Has(me, "anxious")) && skill + (way == "clever" ? 0.15 : 0) >= 0.5) said.Uneasy = true;
+        item.Statements.Add(said);
+        Crime.Note(world, "statement", item, $"{Life.First(me)}: “{said.Text}”", who, by == Crime.TOWN ? null : by, said.Id);
+        return new(Crime.View(said), null);
+    }
+
+    static bool On(Clue clue, string topic, string? about) => topic switch { "saw" => clue.Kind == "seen", "heard" => clue.Kind != "seen", _ => clue.Points == about };
+
+    static void Where(World world, Case item, Agent me, Statement said)
+    {
+        var truly = item.Stays.FirstOrDefault((stay) => stay.Who == me.Id && stay.From <= item.At && stay.Until >= item.At)?.Place;
+        var claim = me.Id == item.Doer ? item.Alibi ?? me.HomeChunkId : truly;
+        if (me.Id == item.Doer && claim != truly) said.False = true;
+        said.Claims = claim;
+        said.Text = claim == null ? "I could not tell you where I was, not to the minute" : claim == me.HomeChunkId ? "I was at home" : $"I was {At(claim)}";
+    }
+
+    /// <summary>"at the Bakery", "on Cinder Green".</summary>
+    static string At(string place) => place switch
+    {
+        "cinder-green" => "on Cinder Green",
+        "cinder-street" => "out on the lane",
+        _ => Layout.ChunkById(place) is { } chunk ? chunk.Kind == "house" ? $"at {chunk.Name}" : $"at the {chunk.Name}" : "about",
+    };
+
+    /// <summary>How ready somebody is to talk to this officer, asked this way: about 0.2 to 1.</summary>
+    static double Openness(World world, Agent me, string by, string way, double skill)
+    {
+        var trust = by == Crime.TOWN ? 45 : SocialModel.Feelings(world, me.Id, by).Trust;
+        var open = 0.5 + (trust - 50) / 250 + skill * 0.25;
+        var soft = Disposition.Has(me, "anxious") || Disposition.Has(me, "generous") || Disposition.Has(me, "family-minded") || Disposition.Has(me, "forgiving") || me.Memory.Exists((memory) => memory.Kind == "grief");
+        var stiff = Disposition.Has(me, "hot-headed") || Disposition.Has(me, "grudge-holder");
+        open += way switch
+        {
+            "calm" => soft ? 0.15 : 0.03,
+            "firm" => soft ? -0.2 : stiff ? -0.12 : 0.1,
+            _ => skill * 0.2 - 0.05,
+        };
+        return open + (Disposition.Has(me, "gossip") ? 0.12 : Disposition.Has(me, "loner") ? -0.08 : 0);
+    }
+
+    /// <summary>Those they love they cover for; those they cannot stand they give away gladly.</summary>
+    static double Side(World world, Agent me, string? about)
+    {
+        if (about == null || about == me.Id || Crime.Find(world, about) == null) return 0;
+        return (Life.FeudOf(world, me.Id, about) != "" ? 0.2 : 0) - Math.Min(100, Family.Fondness(world, me, about)) / 200;
+    }
+
+    // ---- putting it together
+
+    /// <summary>What was said that does not go with what was found: they say they were elsewhere, and somebody or something puts them there.</summary>
+    public static IReadOnlyList<Clash> Clashes(World world, string caseId) => Crime.CaseOf(world, caseId) is { } item ? Clashes(world, item) : Array.Empty<Clash>();
+
+    internal static List<Clash> Clashes(World world, Case item)
+    {
+        var list = new List<Clash>();
+        var clues = InHand(world, item).Where((clue) => clue.Shows == "chance" && !Waits(clue) && Math.Abs(clue.At - item.At) <= NEAR).ToList();
+        foreach (var said in item.Statements)
+        {
+            if (said.Claims == null) continue;
+            foreach (var clue in clues)
+                if (clue.Points == said.Who && clue.Place != said.Claims)
+                    list.Add(new Clash(said.Id, clue.Id, $"{Family.NameOf(world, said.Who)} says: “{said.Text}”. But: {clue.Reading ?? clue.Text}"));
+        }
+        return list;
+    }
+
+    /// <summary>Somebody else says they were in the same house or on the same premises then. (The two may be lying together.)</summary>
+    internal static bool Vouched(Case item, string who)
+    {
+        foreach (var mine in item.Statements)
+        {
+            if (mine.Who != who || mine.Claims == null || mine.Claims == item.Place || mine.Claims == "cinder-street") continue;
+            if (item.Statements.Exists((other) => other.Who != who && other.Claims == mine.Claims)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Put a name on the board. The reason why not, or null.</summary>
+    public static string? Name(World world, string caseId, string who, string by)
+    {
+        var item = Crime.CaseOf(world, caseId);
+        if (!Running(item)) return "The case is not open";
+        if (!Crime.Officer(world, by)) return "They cannot do police work now";
+        if (Crime.Find(world, who) is not { } agent) return "They are not here";
+        if (!Grown.Is(agent)) return $"{Life.First(agent)} is a child";
+        if (who == item!.Victim) return "It was done to them";
+        var row = item.Suspects.Find((row) => row.Who == who);
+        if (row != null && row.State != "cleared") return null;
+        if (row == null) item.Suspects.Add(row = new Suspect { Who = who });
+        (row.State, row.By, row.At) = ("named", by, Life.Now(world));
+        Crime.Note(world, "named", item, $"{Life.First(agent)} is a suspect", who, by == Crime.TOWN ? null : by);
+        return null;
+    }
+
+    /// <summary>Take a name off the board again.</summary>
+    public static bool Clear(World world, string caseId, string who, string by)
+    {
+        if (Crime.CaseOf(world, caseId) is not { } item || !Crime.Officer(world, by) || item.Suspects.Find((row) => row.Who == who) is not { State: "named" } row) return false;
+        row.State = "cleared";
+        Crime.Note(world, "cleared", item, $"{Family.NameOf(world, who)} is no longer a suspect", who, by == Crime.TOWN ? null : by);
+        return true;
+    }
+}
