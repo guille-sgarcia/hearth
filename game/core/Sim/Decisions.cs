@@ -405,11 +405,13 @@ public static class Decisions
             if (!Upbringing.Allows(world, agent, intent) || Headway.Avoids(world, agent, intent) || Leisure.Spent(world, agent, intent)) return;
             // Keep the morning free of errands that would run past departure.
             // Care and pressing needs can still make someone late.
+            if (morning != null && intent.Type is not ("care" or "wander") &&
+                leaveIn <= 0 && !(intent.Type == "eat" && motives.Hunger < 20)) return;
             if (morning != null && intent.ObjectId != null && intent.Type != "care" &&
                 !(intent.Type == "eat" && motives.Hunger < 20 || intent.Type == "sleep" && motives.Energy < 16))
             {
-                if (leaveIn <= 0 || !Workday.Fits(world, agent, morning, intent)) return;
-                if (intent.Type == "eat" && motives.Hunger < 68 && Commute.AtHome(agent)) score += 45;
+                if (!Workday.Fits(world, agent, morning, intent)) return;
+                if (intent.Type == "eat" && motives.Hunger < 77 && Commute.AtHome(agent)) score += 45;
             }
             else if (leaveIn > 0 && intent.Type is not ("job" or "care" or "wander") &&
                 !(intent.Type == "eat" && motives.Hunger < 40 || intent.Type == "sleep" && motives.Energy < 30 ||

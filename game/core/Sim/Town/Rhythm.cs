@@ -54,6 +54,15 @@ public static class Rhythm
         if (job != null && Town.WorkDay(job.Site.CareerId, day))
         {
             var wake = job.Start - 100 - lean / 2;
+            // A long cab ride shouldn't take the time set aside for breakfast.
+            // Base this on the door, not on where the person was at bedtime.
+            if (On(world) && agent.Role == "resident" && Autonomy.Full(agent))
+            {
+                var door = Commute.HomeDoor(agent);
+                var across = Math.Abs(door.X - job.Site.DoorX);
+                if (across > Commute.WALK_WHEN_FAIR)
+                    wake -= Math.Min(30, Math.Ceiling((across - Commute.WALK_WHEN_FAIR) / 3));
+            }
             // Allow for previous turns and getting in and out of the bathroom
             // when housemates have only one place to wash.
             if (On(world) && Households.HouseholdById(world, agent.HouseholdId) is { MemberIds.Count: > 1 } home)
