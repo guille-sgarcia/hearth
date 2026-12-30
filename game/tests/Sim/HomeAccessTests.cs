@@ -155,10 +155,10 @@ public class HomeAccessTests : IDisposable
         }));
         Assert.Null(HomePlots.ExitRefusal(w, entry, entry));
         var room = Check(V.TryAddRoom(entry, "box", new(9, 5), new(11, 7)));
-        // The hutch leaves a narrow but walkable gap by the south wall.
-        // A path alone isn't enough. Walk all the way to each fixture.
-        Assert.Null(HomePlots.ExitRefusal(w, room, entry));
-        BuildPlayTests.Commit(w, new BuildingSession("lane", room));
+        // The half-metre grid can return a path through this gap, but the
+        // walker cannot turn round the hutch and the head of the bed.
+        Assert.NotNull(HomePlots.ExitRefusal(w, room, entry));
+        BuildPlayTests.Commit(w, new BuildingSession("lane", entry));
         var mira = w.Agents.Single(a => a.Id == "mira");
         var step = Households.DoorStep("ash-house")!.Value;
         Autonomy.Set(w, mira, "off");

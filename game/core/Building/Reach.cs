@@ -109,7 +109,7 @@ public static class Reach
     public static Map? Of(HouseholdModel model, double story = 0) => Every(model) is { } floors && floors.TryGetValue(story, out var map) ? map : null;
 
     /// <summary>Every floor's reach (the ground floor always among them), or null for a house with no ground walls.</summary>
-    public static Dictionary<double, Map>? Every(HouseholdModel model)
+    public static Dictionary<double, Map>? Every(HouseholdModel model, double radius = PASSAGE)
     {
         if (!model.Walls.Any((wall) => Stories.StoryOf(wall.Story) == 0)) return null;
         var corners = model.Walls.SelectMany((wall) => new[] { wall.A, wall.B })
@@ -122,7 +122,7 @@ public static class Reach
         var rows = (int)Math.Ceiling((maxZ - minZ) / CELL);
         if (cols * rows > 200_000) return null;
         var stories = model.Walls.Select((wall) => Stories.StoryOf(wall.Story)).Concat((model.Floors ?? new List<FloorSpan>()).Select((span) => Stories.StoryOf(span.Story))).Append(0).Distinct();
-        var floors = stories.ToDictionary((story) => story, (story) => OpenCells(model, story, minX, minZ, cols, rows));
+        var floors = stories.ToDictionary((story) => story, (story) => OpenCells(model, story, minX, minZ, cols, rows, radius));
         // The ground from the outer ring (outside the house); every other floor from the stairs, until nothing new opens.
         var ground = floors[0];
         var stack = new Stack<int>();
@@ -173,12 +173,12 @@ public static class Reach
         }
     }
 
-    static Map OpenCells(HouseholdModel model, double story, double minX, double minZ, int cols, int rows)
+    static Map OpenCells(HouseholdModel model, double story, double minX, double minZ, int cols, int rows, double radius)
     {
         var map = new Map { X0 = minX, Z0 = minZ, Cols = cols, Rows = rows, Open = new bool[cols * rows], Reached = new bool[cols * rows] };
         var walls = WallSpans(model, story);
         var pieces = model.Furniture.Where((p) => Stories.StoryOf(p.Story) == story && Occupy.Blocks(p)).ToList();
-        var grow = PASSAGE - Occupy.PIECE_CLEARANCE;
+        var grow = radius - Occupy.PIECE_CLEARANCE;
         List<List<Vec2>>? floor = null;
         var holes = new List<List<Vec2>>();
         var baked = new List<Box>();
@@ -213,7 +213,7 @@ public static class Reach
             {
                 var p = new Vec2(minX + (ix + 0.5) * CELL, minZ + (iz + 0.5) * CELL);
                 if (floor != null && (!floor.Any((polygon) => Geom.PointInPolygon(p, polygon)) || holes.Any((hole) => Geom.PointInPolygon(p, hole)))) continue;
-                if (walls.Any((w) => Geom.DistToSegment(w.A, w.B, p) < w.Half + PASSAGE) || pieces.Any((piece) => InPiece(p, piece, grow))) continue;
+                if (walls.Any((w) => Geom.DistToSegment(w.A, w.B, p) < w.Half + radius) || pieces.Any((piece) => InPiece(p, piece, grow))) continue;
                 if (baked.Count > 0)
                 {
                     var city = Geom.LocalToCity(model.CityAnchor, p);

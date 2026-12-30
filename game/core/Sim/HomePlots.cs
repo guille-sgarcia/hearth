@@ -237,6 +237,15 @@ public static class HomePlots
                     return "Keep a reachable fridge or food cupboard";
                 if (before.Contains("toilet") && !after.Contains("toilet")) return "Keep a reachable toilet";
             }
+            // A chain of cells in which a body can individually squeeze isn't
+            // necessarily a walk around a bend. Keep a full-width approach
+            // where the house already offered one.
+            var roomy = ReachableFixtures(entry!, Reach.Every(entry!, Grid.BODY_RADIUS), old!);
+            var kept = ReachableFixtures(model, Reach.Every(model, Grid.BODY_RADIUS), next);
+            if (roomy.Contains("bed") && !kept.Contains("bed")) return "Leave room to walk to a bed";
+            if (roomy.Overlaps(new[] { "cupboard", "larder" }) && !kept.Overlaps(new[] { "cupboard", "larder" }))
+                return "Leave room to walk to food";
+            if (roomy.Contains("toilet") && !kept.Contains("toilet")) return "Leave room to walk to the toilet";
             if (before.Contains("cot") && !after.Contains("cot") && Family.InfantsAt(world, home.Id).Any())
                 return "Keep a reachable cot";
         }
