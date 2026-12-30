@@ -1,4 +1,4 @@
-# Temporary: which object does Windows trip over as the engine closes, and who else has it then?
+# Temporary: the proof on real renderers: quits on Windows, cold starts of a minute and a half on macOS, with the binding as it comes for comparison.
 name: try-start
 on:
   push:
@@ -33,27 +33,38 @@ jobs:
           game/tools/export.sh "$RUNNER_TEMP/out" windows macos > export.txt 2>&1 || { tail -60 export.txt; exit 1; }
           tail -4 export.txt
           mkdir "$RUNNER_TEMP/out/raw"; cp ~/godot/editor/GodotSharp/Api/Release/GodotSharp.dll "$RUNNER_TEMP/out/raw/"
-          dotnet run --project game/tools/keep-alive -c Release -- "$RUNNER_TEMP/out/raw/GodotSharp.dll" --name-the-end
           { grep -a '^Figures: .* is ' export.txt || true; } | sort > "$RUNNER_TEMP/out/raw/baked.txt"; wc -l "$RUNNER_TEMP/out/raw/baked.txt"
       - uses: actions/upload-artifact@v4
         with: { name: trial, path: "${{ runner.temp }}/out", retention-days: 1 }
-  try:
+  windows:
     needs: make
     strategy:
       fail-fast: false
-      matrix: { n: [1, 2, 3, 4, 5] }
+      matrix: { n: [1, 2, 3, 4] }
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: trial, path: in }
-      - name: Quits with every object named
-        shell: bash
+      - shell: bash
         run: |
-          cp in/raw/GodotSharp.dll in/windows/data_Hearth_windows_x86_64/; ls in/windows/data_Hearth_windows_x86_64/createdump.exe
-          mkdir dumps; export DOTNET_DbgEnableMiniDump=1 DOTNET_DbgMiniDumpType=1 DOTNET_DbgMiniDumpName="$(cygpath -w "$PWD/dumps")\\%p.dmp"
-          game/tools/quits.sh 100 in/windows/Hearth.exe
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: "dumps-${{ matrix.n }}", path: dumps, retention-days: 3, if-no-files-found: ignore }
+          time QUITS_LIMIT=500 QUITS_DRAW="--rendering-driver d3d12 --resolution 320x180" QUITS_FLAGS="--picture=low" game/tools/quits.sh 25 in/windows/Hearth.exe
+  macos:
+    needs: make
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [kept 1, kept 2, kept 3, kept 4, kept strain 1, kept strain 2, raw strain 1, raw strain 2]
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: trial, path: in }
+      - run: |
+          mkdir app; ditto -x -k in/macos/Hearth.zip app
+          case "${{ matrix.how }}" in raw*) find app/Hearth.app -name GodotSharp.dll | while read -r f; do cp in/raw/GodotSharp.dll "$f"; echo "raw: $f"; done ;; esac
+          game/tools/sign-macos.sh app/Hearth.app > /dev/null 2>&1
+          case "${{ matrix.how }}" in *strain*) flags=--strain ;; *) flags= ;; esac
+          game/tools/cold.sh 10 90 app/Hearth.app/Contents/MacOS/Hearth -- --new --watch $flags

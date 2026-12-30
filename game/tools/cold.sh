@@ -19,6 +19,7 @@ for n in $(seq "$times"); do
   for _ in $(seq "$seconds"); do sleep 1; kill -0 "$pid" 2> /dev/null || break; done
   if kill -0 "$pid" 2> /dev/null; then kill -9 "$pid"; wait "$pid" 2> /dev/null; how="up"
   else code=0; wait "$pid" 2> /dev/null || code=$?; bad=$((bad + 1)); how="ENDED, exit $code"; tail -25 "$logs/$n"; fi
+  [ "$n" != 1 ] || grep -aE '^(Metal|Vulkan|D3D12|OpenGL)' "$logs/$n" | head -1
   echo "$n: $how; $(grep -aoE 'the house is drawn [^,]*|all [0-9]+ are there[^:]*' "$logs/$n" | tr '\n' ';')"
 done
 echo "Ended by itself: $bad of $times"

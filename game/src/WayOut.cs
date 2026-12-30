@@ -51,19 +51,15 @@ public static class WayOut
         GC.WaitForPendingFinalizers();
     }
 
-    /// <summary><c>--abrupt</c>: leave <see cref="Still"/> out, to see what it is worth.</summary>
-    public static bool Abrupt;
-
     /// <summary>
     /// The very last: the engine now closes the C# side by freeing every object still held, and the finalizer must not be freeing others beside it
     /// (the engine looks at an object once more after giving it up). So everything let go of goes now, and nothing is collected after.
     /// </summary>
     public static void Still()
     {
-        if (Abrupt) return;
         GC.Collect();
         GC.WaitForPendingFinalizers();
-        try { GC.TryStartNoGCRegion(64L << 20); } catch (InvalidOperationException) { }
+        try { GC.TryStartNoGCRegion(64L << 20); } catch (Exception error) when (error is InvalidOperationException or ArgumentOutOfRangeException) { }
         GC.WaitForPendingFinalizers();
     }
 }

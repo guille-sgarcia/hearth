@@ -3,6 +3,8 @@
 # Saves and quits TIMES times: in turn a new game that ends as a script does, and its save opened and closed by the window's
 # button, soon after the start, while plants and people are still being made. Fails on any exit code but 0, on a step that failed, and when
 # the next start would say that the game stopped without closing. QUITS_FLAGS: more flags for the game.
+# QUITS_LIMIT: seconds one may take. QUITS_DRAW: how it draws, instead of --headless. Only a real renderer says anything about a player's game: the one headless runs have keeps its
+# lists of meshes without a lock (the real ones lock theirs), and falls over now and then as it closes because figures are made on several threads.
 set -uo pipefail
 times="${1:?how often}"; shift
 logs="$(mktemp -d)"
@@ -15,8 +17,8 @@ for n in $(seq "$times"); do
   if [ $((n % 2)) = 1 ]; then how=(--new "--script=given purse $((n + 70));wait $wait;key F5;expect saved")
   else how=(--load "--script=wait $wait;key F5;close;wait 6000"); fi
   code=0; began=$SECONDS
-  "$@" --headless -- --watch ${QUITS_FLAGS:-} "${how[@]}" > "$logs/$n" 2>&1 & pid=$!
-  ( sleep 120; kill -9 "$pid" ) > /dev/null 2>&1 & guard=$!
+  "$@" ${QUITS_DRAW:---headless} -- --watch ${QUITS_FLAGS:-} "${how[@]}" > "$logs/$n" 2>&1 & pid=$!
+  ( sleep "${QUITS_LIMIT:-120}"; kill -9 "$pid" ) > /dev/null 2>&1 & guard=$!
   wait "$pid" 2> /dev/null || code=$?
   kill "$guard" 2> /dev/null; wait "$guard" 2> /dev/null
   marks="$(kept)"

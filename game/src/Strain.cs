@@ -12,8 +12,8 @@ public static class Strain
 {
     static volatile bool _on;
 
-    /// <summary>Only for an end that wants to be still; <c>--abrupt</c> is strained to the last.</summary>
-    public static void End() => _on &= WayOut.Abrupt;
+    /// <summary>The very end wants to be still (<see cref="WayOut.Still"/>).</summary>
+    public static void End() => _on = false;
 
     public static void Begin()
     {

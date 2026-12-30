@@ -86,22 +86,6 @@ using (var module = ModuleDefinition.ReadModule(path, new ReaderParameters { InM
         foreach (var i in body.Instructions) if (i.OpCode.OperandType == OperandType.ShortInlineBrTarget) i.OpCode = Long(i.OpCode);
     }
     if (methods < 5000) throw new Exception($"only {methods} methods to change: this is not the binding the tool was written for");
-    if (args.Contains("--name-the-end"))
-    {
-        // (To find what goes wrong as the engine closes: every object is named, with how often it is held, before it is given back.)
-        var console = new TypeReference("System", "Console", module, new AssemblyNameReference("System.Console", new Version(8, 0, 0, 0)) { PublicKeyToken = [0xb0, 0x3f, 0x5f, 0x7f, 0x11, 0xd5, 0x0a, 0x3a] });
-        module.AssemblyReferences.Add((AssemblyNameReference)console.Scope);
-        MethodReference Say(TypeReference what) => new("WriteLine", module.TypeSystem.Void, console) { Parameters = { new ParameterDefinition(what) } };
-        var close = module.GetType("Godot.DisposablesTracker").Methods.Single(m => m.Name == "OnGodotShuttingDownImpl");
-        var counted = module.GetType("Godot.RefCounted");
-        var il = close.Body.GetILProcessor();
-        var free = close.Body.Instructions.First(i => i.OpCode == OpCodes.Callvirt && i.Operand is MethodReference { Name: "Dispose", DeclaringType.FullName: "Godot.GodotObject" });
-        void Put(OpCode code, object? with = null) => il.InsertBefore(free, with switch { null => il.Create(code), MethodReference m => il.Create(code, m), TypeReference t => il.Create(code, t), Instruction i => il.Create(code, i), _ => throw new Exception() });
-        Put(OpCodes.Dup); Put(OpCodes.Call, new MethodReference("GetType", new TypeReference("System", "Type", module, module.TypeSystem.CoreLibrary), objectType) { HasThis = true }); Put(OpCodes.Callvirt, new MethodReference("ToString", module.TypeSystem.String, objectType) { HasThis = true }); Put(OpCodes.Call, Say(module.TypeSystem.String));
-        Put(OpCodes.Dup); Put(OpCodes.Isinst, counted); Put(OpCodes.Brfalse, free);
-        Put(OpCodes.Dup); Put(OpCodes.Castclass, counted); Put(OpCodes.Callvirt, counted.Methods.Single(m => m.Name == "GetReferenceCount")); Put(OpCodes.Call, Say(module.TypeSystem.Int32));
-        foreach (var i in close.Body.Instructions) if (i.OpCode.OperandType == OperandType.ShortInlineBrTarget) i.OpCode = Long(i.OpCode);
-    }
     module.Types.Add(new TypeDefinition("Godot", Mark, TypeAttributes.NotPublic | TypeAttributes.Class | TypeAttributes.Abstract | TypeAttributes.Sealed, objectType));
     module.Write(temp);
 }

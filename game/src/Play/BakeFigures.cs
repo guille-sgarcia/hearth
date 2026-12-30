@@ -17,6 +17,7 @@ public partial class BakeFigures : Node
 {
     public override void _Ready()
     {
+        NoScreen.MakeRoom();
         var to = ProjectSettings.GlobalizePath("res://figures");
         foreach (var arg in OS.GetCmdlineUserArgs()) if (arg.StartsWith("--to=")) to = arg[5..];
         FigureCache.Elsewhere = Path.GetFullPath(to);
