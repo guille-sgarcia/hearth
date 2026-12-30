@@ -5,6 +5,8 @@ namespace Hearth.Core.Sim;
 /// <summary>The parts of a workday that aren't spent at the counter.</summary>
 internal static class Workday
 {
+    internal const string Lunch = "Packed lunch";
+
     // Walk if ready in time for it. Someone still at breakfast, tired or
     // caught in the rain can use the later cab deadline instead.
     internal static bool TimeToWalk(World w, Agent a, CommuteJob job)
@@ -42,6 +44,18 @@ internal static class Workday
         if (!Rhythm.On(w) || !Autonomy.Acts(a)) return;
         if (a.Action?.Type == "shift" && a.Motives is { } side)
         {
+            // Eat in the hands channel, so a break neither loses the current
+            // wage block nor claims a fridge across town.
+            if (a.Needs.Hunger < 39 && a.Channels?.Hands == null && a.Queue is not { Count: > 0 })
+            {
+                Channels.Place(Channels.EnsureChannels(a), new Action
+                {
+                    Type = "use", ObjectId = a.Action.WorkplaceId, Verb = "eat", Clip = "eat",
+                    Label = Lunch, Stage = "hold", Remaining = 4
+                });
+                a.Life!.Lunch = w.Clock.Day;
+                Actions.SyncHands(a);
+            }
             // A ten-minute paid break every two hours. Wash up and catch up
             // with colleagues; leave the real evening outing for after work.
             if (minute % 120 < 10)
@@ -52,32 +66,34 @@ internal static class Workday
             }
             return;
         }
-        if (w.Clock.Minute is < 360 or >= 660 || !OnFoot(a) ||
-            Works.Did(w, "morning:" + a.Id) || Weathers.IsSheltered(a.X, a.Z)) return;
+        if (w.Clock.Minute is < 360 or >= 1320 || !OnFoot(a) || a.Action?.Next?.Aim == null) return;
+        var outbound = a.Action.Next.Aim.Place == "work";
+        var greeting = outbound ? "morning:" : "homeward:";
+        if (Works.Did(w, greeting + a.Id) || Weathers.IsSheltered(a.X, a.Z)) return;
         foreach (var b in w.Agents)
         {
-            if (a == b || !OnFoot(b) || !Sight.Between(a, b, 2.4) || Weathers.IsSheltered(b.X, b.Z) ||
-                Works.Did(w, "morning:" + b.Id) || SocialStories.NeedsSpace(w, a, b) ||
+            if (a == b || !OnFoot(b) || !Sight.Between(a, b, 3) || Weathers.IsSheltered(b.X, b.Z) ||
+                Works.Did(w, greeting + b.Id) || SocialStories.NeedsSpace(w, a, b) ||
                 SocialModel.GroupOf(w, a.Id) != null || SocialModel.GroupOf(w, b.Id) != null ||
-                SocialModel.Feelings(w, a.Id, b.Id).Friendship < 12) continue;
+                SocialModel.Feelings(w, a.Id, b.Id).Resentment >= 30) continue;
             SocialModel.FormGroup(w, new() { a.Id, b.Id }, "stand", "chat", a.Id, b.Id, 5);
             Stop(a, b);
             Stop(b, a);
             break;
         }
 
-        static bool OnFoot(Agent p) => p.Role == "resident" && Autonomy.Full(p) && p.SocialCooldown <= 0 &&
-            p.Action is { Type: "go", Next: { Aim.Place: "work" } } && p.Queue is not { Count: > 0 } &&
-            Channels.LiveTalk(p) == null && p.Needs.Hunger > 18 && !Live.TalkedOut(p);
+        static bool OnFoot(Agent p) => p.Action is { Type: "go", Next.Type: "idle" or "arrive" or "board" or "visit" } &&
+            p.Role == "resident" && Autonomy.Full(p) && p.SocialCooldown <= 0 && p.Queue is not { Count: > 0 } &&
+            Channels.LiveTalk(p) == null && p.Needs.Hunger > 22 && !Live.TalkedOut(p);
 
         void Stop(Agent who, Agent friend)
         {
-            Works.Note(w, "morning:" + who.Id);
+            Works.Note(w, greeting + who.Id);
             Channels.Place(Channels.EnsureChannels(who), new Action
                 { Type = "talk", Stage = "greeting", PartnerId = friend.Id, Remaining = 5 });
             Channels.Mirror(who);
             Autonomy.Note(w, who, new Intent { Type = "seek", PartnerId = friend.Id },
-                $"Met {Life.First(friend)} on the way to work");
+                $"Met {Life.First(friend)} on the way {(outbound ? "to work" : "home")}");
         }
     }
 }
