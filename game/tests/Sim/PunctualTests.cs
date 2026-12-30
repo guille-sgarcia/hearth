@@ -71,7 +71,12 @@ public class PunctualTests
     {
         var (w, _, _) = Morning();
         var a = w.Agents.Single(person => person.Id == "adele");
-        Actions.CancelAction(w, a);
+        foreach (var other in w.Agents)
+        {
+            Actions.CancelAction(w, other);
+            if (other != a) (other.X, other.Z) = (50, 16);
+        }
+        (a.X, a.Z) = (8, StreetMap.LANE_Z);
         a.ThinkAt = 0;
         var job = Commute.LaneJob(w, a)!;
         w.Clock.Minute = job.Start - 40;

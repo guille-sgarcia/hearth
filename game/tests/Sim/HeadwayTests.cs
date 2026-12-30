@@ -52,8 +52,14 @@ public class HeadwayTests : IDisposable
             Next = new() { Type = "use", ObjectId = grill.Id, Verb = "work", Clip = "cook", Hold = 8 }
         });
         Channels.Mirror(who);
-        for (int i = 0; i < 18 && who.Action?.Type == "go"; i++) Actions.ProgressAction(world, who, .3, .45);
-        Assert.Equal("cook", who.Action?.Clip);
+        var log = "";
+        for (int i = 0; i < 18 && who.Action?.Type == "go"; i++)
+        {
+            Actions.ProgressAction(world, who, .3, .45);
+            var goal = who.Action?.Waypoints?.FirstOrDefault();
+            log += $" {i} {who.X:F3},{who.Z:F3} -> {goal?.X:F3},{goal?.Z:F3} {who.Action?.Idle} {who.Action?.Type}";
+        }
+        Assert.True(who.Action?.Clip == "cook", log);
     }
 
     [Fact]
