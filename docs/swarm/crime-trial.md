@@ -9,7 +9,7 @@
 - The plan then runs as in the game: steps, being seen, way, place and hour by the game's own rules. Only two things are helped: the waiting days between steps are skipped, and doubt is held down, or most plans would come to nothing.
 - One pair at a time; when a case has been taken it is put away and the lane lives on.
 
-**Seeds:** tuning 63001 to 66999; checking 71001 to 71999, only for numbers that are reported, never for tuning.
+**Seeds:** tuning 63001 to 66999. **401001 to 401060 are the police side's blind test** (replacements 401061 to 401120, in order): the first case of each lane, sixty in all. Nobody runs them before that, or tunes on them after.
 
 **Goals:** provable (`Best` ≥ 60) about 80 % of killings and 85 to 90 % of attempts; convicted rightly by a careful player 60 to 75 % of killings, residents or the constable 35 to 50 %, a hasty officer well below; 3 to 10 % of charges against somebody innocent.
 
