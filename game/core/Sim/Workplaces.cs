@@ -17,6 +17,8 @@ public sealed class WorkSite
     public string ChunkId = "";
     public double MinX, MaxX, MinZ, MaxZ, DoorX, UseX, UseZ, FocusX, FocusZ;
     public List<WorkTool> Tools = new();
+    public double DoorZ => MaxZ < 0 ? MaxZ : MinZ;
+    public double OutsideZ => DoorZ + (MaxZ < 0 ? .8 : -.8);
     /// <summary>"active", or null for everyday clothes.</summary>
     public string? Dress;
     public bool? Plain;

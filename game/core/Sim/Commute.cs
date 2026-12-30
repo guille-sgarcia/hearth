@@ -74,7 +74,7 @@ public static class Commute
             // goes back to a junction, a detour the pedestrian never makes.
             var start = AtHome(agent) ? HomeDoor(agent) : new Spot(agent.X, agent.Z);
             var metres = double.Hypot(agent.X - start.X, agent.Z - start.Z) +
-                double.Hypot(site.DoorX - start.X, start.Z) + site.MinZ;
+                double.Hypot(site.DoorX - start.X, start.Z) + Math.Abs(site.DoorZ);
             var duration = metres * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
             return new(job, "walk", duration, job.Start - Math.Ceiling(duration + 5));
         }
