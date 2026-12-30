@@ -29,8 +29,10 @@ public sealed class ShapedPerson
 /// </summary>
 public static class PersonShape
 {
-    /// <summary>Drawn enlargement of the head and the eyes: none, people have life's proportions (<see cref="Proportion"/>).</summary>
-    public const float HouseHead = 1f, HouseEyes = 1f, HouseFeminineEyes = 1f;
+    /// <summary>Drawn enlargement of the head and the eyes over life's proportions (<see cref="Proportion"/>): the style's.</summary>
+    public static float HouseHead => Style.Head;
+    public static float HouseEyes => Style.Eyes(false);
+    public static float HouseFeminineEyes => Style.Eyes(true);
     public static float HouseScale(bool feminine) => feminine ? 0.945f : 0.95f;
     public static float HouseTrunk(bool feminine) => 0f;
 

@@ -139,6 +139,14 @@ public partial class Studio : Node3D
         return list;
     }
 
+    /// <summary>The lane's residents by id, each with the face and years they are drawn with in play.</summary>
+    static List<Appearance> Residents(string[] ids)
+    {
+        var world = Hearth.Core.Sim.Worlds.CreateLane(7);
+        var agents = world.Agents;
+        return ids.Select(id => { var a = agents.First(a => a.Id == id); return Hearth.Play.LookBridge.ToDrawn(a.Appearance, a.Id, Hearth.Core.Sim.LifeStages.StageOf(a)); }).ToList();
+    }
+
     public static List<Appearance> Row()
     {
         var a = new Appearance { Frame = "feminine", Hair = "long", HairColor = "#3a2619", Skin = "#e2ab85", TopStyle = "tee", Top = "#f2a7c0", BottomStyle = "jeans", Bottom = "#4a5a7a", ShoeStyle = "sneakers", Shoes = "#f4f1ec" };
@@ -193,6 +201,8 @@ public partial class Studio : Node3D
         HumanAsset.Load();
         SkinRelief.Wait = true;
         var looks = args.TryGetValue("row", out var row) ? Rows(row) : Row();
+        // --who=mira,jonah: the lane's own residents, as the game draws them.
+        if (args.TryGetValue("who", out var who)) looks = Residents(who.Split(','));
         if (args.TryGetValue("only", out var only)) looks = [looks[int.Parse(only)]];
         // --variants=k:v,k:v;k:v: one figure of the first look per variant, each with its own changes.
         if (args.TryGetValue("variants", out var variants))
@@ -264,6 +274,10 @@ public partial class Studio : Node3D
         if (view == "head") { focus = new Vector3(_people[0].Position.X, 1.5f, 0); dist = 1.3f / zoom; yaw = 0.75f; }
         if (view == "face") { focus = new Vector3(_people[0].Position.X, 1.52f, 0); dist = 0.75f / zoom; }
         if (view == "feet") { focus = new Vector3(_people.Count > 1 ? 0 : _people[0].Position.X, 0.1f, 0); dist = (0.7f + (_people.Count > 1 ? width * 0.9f : 0)) / zoom; yaw = 0.6f; rise = 0.25f; }
+        // The three distances a style is judged at: a portrait, two people talking (closed in), and the camera the game opens with.
+        if (view == "portrait") { focus = new Vector3(0, 1.45f, 0); dist = 0.55f + width * 0.95f; dist /= zoom; yaw = 0.35f; rise = 0.06f; }
+        if (view == "talk") { _camera.Fov = 50; focus = new Vector3(0, 1.15f, 0); dist = 2.9f / zoom; yaw = 0.3f; rise = 0.16f; }
+        if (view == "play") { _camera.Fov = 50; focus = new Vector3(0, 1f, 0); dist = 6.2f * MathF.Cos(0.62f) / zoom; yaw = 0.4f; rise = MathF.Tan(0.62f); }
         if (args.TryGetValue("focusy", out var fy)) focus.Y = float.Parse(fy, CultureInfo.InvariantCulture);
         if (args.TryGetValue("yaw", out var yawArg)) yaw = float.Parse(yawArg, System.Globalization.CultureInfo.InvariantCulture);
         if (args.TryGetValue("rise", out var riseArg)) rise = F(riseArg);
@@ -292,6 +306,7 @@ public partial class Studio : Node3D
         }
         // --live=KEY:VALUE@TIME: that change of the look, taken while the film runs (a drag in the creator).
         if (args.TryGetValue("live", out var change) && change.Contains('@')) { _change = change.Split('@')[0]; _changeAt = F(change.Split('@')[1]); _changed = looks[0].Clone(); Apply(_changed, _change); foreach (var p in _people) p.Figure!.WarmLive(); }
+        _review = args.ContainsKey("review");
         // --views=NAME:YAW:RISE:DIST:X:Y:Z;...: more stills of the same figures after the first, each from its own place.
         if (args.TryGetValue("views", out var views))
             foreach (var spec in views.Split(';'))
@@ -301,6 +316,19 @@ public partial class Studio : Node3D
             }
     }
 
+    /// <summary>--review: a portrait of each figure, then all of them at talking distance and as the game's camera opens, one still each.</summary>
+    void Review()
+    {
+        for (int i = 0; i < _people.Count; i++)
+        {
+            var at = _people[i].HeadWorld;
+            _views.Enqueue(($"p{i}", [0.42f, 0.04f, 1.02f, at.X, at.Y - 0.035f, at.Z, 30]));
+        }
+        _views.Enqueue(("talk", [0.3f, 0.16f, 2.9f, 0, 1.15f, 0, 50]));
+        _views.Enqueue(("play", [0.4f, MathF.Tan(0.62f), 6.2f * MathF.Cos(0.62f), 0, 1, 0, 50]));
+    }
+
+    bool _review;
     MadeBed? _made;
     DuvetView? _duvet;
     string? _change;
@@ -312,10 +340,12 @@ public partial class Studio : Node3D
     /// <summary>Move to the next of --views, a few frames before its still; false when there are no more.</summary>
     bool NextView()
     {
+        if (_review && _views.Count == 0) { _review = false; Review(); }
         if (!_views.TryDequeue(out var v)) return false;
         _viewBase ??= _shotPath!.EndsWith(".png") ? _shotPath[..^4] : _shotPath;
         var a = v.At;
         var focus = new Vector3(a[3], a[4], a[5]);
+        if (a.Length > 6) _camera.Fov = a[6];
         _camera.Position = focus + new Vector3(MathF.Sin(a[0]) * a[2], a[1] * a[2], MathF.Cos(a[0]) * a[2]);
         _camera.LookAt(focus, Vector3.Up);
         _shot = _shotPath = $"{_viewBase}-{v.Name}.png";

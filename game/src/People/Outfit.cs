@@ -562,6 +562,8 @@ public static class Outfit
                 if (b < 0.005f) return b;
                 float atKnee = MathF.Exp(-MathF.Pow(y - knee, 2) / (2 * 0.045f * 0.045f)) * Step(kneeZ + 0.01f, kneeZ - 0.04f, z);
                 float atHem = hem > knee ? 0 : MathF.Exp(-MathF.Pow(y - hem - 0.04f, 2) / (2 * 0.03f * 0.03f));
+                // (A drawn leg has a few broad folds where it breaks, that read across a room, in place of many small ones.)
+                if (Style.Step > 0) return b + 0.0034f * MathF.Sin(y * 74 + x * 34 + z * 20) * atKnee + 0.0036f * MathF.Sin(y * 92 + MathF.Abs(x) * 40 + z * 24) * atHem;
                 return b + 0.0014f * MathF.Sin(y * 115 + x * 30 + z * 22) * atKnee + 0.0013f * MathF.Sin(y * 130 + z * 18) * atHem;
             }
             // A belt: a leather strap drawn crisp by the cloth's material, standing out from the cloth
@@ -685,10 +687,10 @@ public static class Outfit
             switch (kind)
             {
                 case "jeans":
-                    MakeLegs("jeans", ankle - 0.016f, y => 0.007f + 0.015f * Step(knee + 0.02f, ankle + 0.05f, y), Seamed(bottomC, 0.16f), 0.9f, "denim", []);
+                    MakeLegs("jeans", ankle - 0.016f, y => 0.007f + Style.Of(0, 0.005f, 0.007f) * Step(m.HipY - 0.07f, m.HipY - 0.2f, y) + (0.015f + Style.Of(0, 0.010f, 0.014f)) * Step(knee + Style.Of(0.02f, 0.12f, 0.14f), ankle + 0.05f, y), Seamed(bottomC, 0.16f), 0.9f, "denim", []);
                     break;
                 case "trousers":
-                    MakeLegs("trousers", ankle + 0.004f, y => 0.0075f + 0.013f * Step(m.HipY, knee, y), Seamed(bottomC, 0), 0.8f, "plain", []);
+                    MakeLegs("trousers", ankle + 0.004f, y => 0.0075f + Style.Of(0, 0.005f, 0.007f) * Step(m.HipY - 0.07f, m.HipY - 0.2f, y) + 0.013f * Step(m.HipY, knee, y) + Style.Of(0, 0.013f, 0.018f) * Step(m.HipY - 0.07f, knee, y), Seamed(bottomC, 0), 0.8f, "plain", []);
                     break;
                 case "leggings":
                     MakeLegs("leggings", ankle + 0.04f, _ => 0.0035f, (_, _, _) => bottomC, 0.6f, "knit", []);

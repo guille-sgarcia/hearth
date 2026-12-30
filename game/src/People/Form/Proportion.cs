@@ -8,7 +8,7 @@ namespace Hearth.People;
 /// smaller than life, with a slightly small head and, on the feminine frame, short arms and feet;
 /// this brings each to the averages published for grown people (docs/swarm/form.md lists the
 /// measures, before and after). A child's body is made from the grown one by its own step, after
-/// this one. No drawn enlargement of the head or the eyes is made anywhere.
+/// this one. The drawn enlargement of the head and the eyes is <see cref="Style"/>'s, laid over this.
 /// </summary>
 public static class Proportion
 {
@@ -24,7 +24,7 @@ public static class Proportion
     static float Hand(bool feminine) => feminine ? 1.08f : 1f;
 
     /// <summary>How far the iris reaches round the eyeball, in radians, for the person's own eye.</summary>
-    public static float IrisReach(float eyeRadius, float worldScale) => MathF.Asin(Math.Clamp(IrisRadius / MathF.Max(1e-4f, eyeRadius * worldScale), 0.2f, 0.62f));
+    public static float IrisReach(float eyeRadius, float worldScale) => MathF.Asin(Math.Clamp(IrisRadius * Style.Iris / MathF.Max(1e-4f, eyeRadius * worldScale), 0.2f, 0.62f));
 
     /// <summary>Bring the body to life size, in place: the whole, then arms, hands and feet about their own joints.</summary>
     public static void Apply(MorphedHuman human, float[] gain, bool feminine)
@@ -37,6 +37,7 @@ public static class Proportion
         human.Height *= size;
         Plain(human);
 
+        Shoulders(human, feminine);
         float arm = Arm(feminine), hand = Hand(feminine), foot = Foot(feminine);
         foreach (int side in new[] { 1, -1 })
         {
@@ -83,6 +84,37 @@ public static class Proportion
                 }
                 else if (name.StartsWith("toe")) { J[i] = p.X + (p.X - ankle.X) * (foot - 1) * 0.5f; J[i + 2] = p.Z + (p.Z - ankle.Z) * (foot - 1); }
             }
+        }
+    }
+
+    /// <summary>
+    /// The base stands in an A-pose with its shoulders square; brought down, its arms carry the deltoids out past them like
+    /// pads. A drawn body's arms are set in and down a little, and the cap of the shoulder is drawn in to the joint.
+    /// </summary>
+    static void Shoulders(MorphedHuman human, bool feminine)
+    {
+        if (Style.Step == 0) return;
+        var asset = human.Asset; var P = human.Positions; var J = human.Joints;
+        float within = feminine ? Style.Of(0, 0.008f, 0.012f) : Style.Of(0, 0.016f, 0.02f), down = Style.Of(0, 0.010f, 0.014f), cap = Style.Of(0, 0.16f, 0.2f);
+        foreach (int side in new[] { 1, -1 })
+        {
+            string s = side > 0 ? "L" : "R";
+            int upper = side > 0 ? Bone.ArmL : Bone.ArmR, fore = side > 0 ? Bone.ForeL : Bone.ForeR, palm = side > 0 ? Bone.HandL : Bone.HandR;
+            Vector3 shoulder = human.Joint("arm" + s), wrist = human.Joint("hand" + s);
+            var along = (wrist - shoulder).Normalized(); var shift = new Vector3(-side * within, -down, 0);
+            for (int v = 0; v < asset.Welded; v++)
+            {
+                float a = asset.BoneWeight(v, upper) + asset.BoneWeight(v, fore) + asset.BoneWeight(v, palm);
+                if (a <= 0) continue;
+                int i = v * 3; var p = new Vector3(P[i], P[i + 1], P[i + 2]);
+                float t = (p - shoulder).Dot(along); var off = p - shoulder - along * t;
+                // (The outer, upper side of the arm's root; the armpit is let be.)
+                float at = MathF.Exp(-(t - 0.03f) * (t - 0.03f) / (0.06f * 0.06f)) * Math.Clamp(off.Normalized().Dot(new Vector3(side, 1, 0).Normalized()) * 0.6f + 0.6f, 0, 1);
+                var q = p - off * (cap * at * a) + shift * a;
+                P[i] = q.X; P[i + 1] = q.Y; P[i + 2] = q.Z;
+            }
+            foreach (var (name, at) in asset.Joint)
+                if (name.EndsWith(s) && (name.StartsWith("arm") || name.StartsWith("fore") || name.StartsWith("hand"))) { J[at * 3] += shift.X; J[at * 3 + 1] += shift.Y; }
         }
     }
 

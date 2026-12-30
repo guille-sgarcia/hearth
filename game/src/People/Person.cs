@@ -447,6 +447,8 @@ public partial class Person : Node3D
         want[6] = 0;
         want[1] = face.Smile; want[2] = face.Frown; want[3] = face.BrowUp; want[4] = face.BrowDown; want[5] = face.Pucker;
         want[0] = Figure.RestJaw + face.Jaw * 0.5f;
+        // (A drawn face at rest is a friendly one: a smile that a frown or a scowl takes away.)
+        if (!asleep) want[1] += Style.Of(0, 0.2f, 0.28f) * Math.Clamp(1 - (face.Frown + face.BrowDown) * 4, 0, 1) * (1 - 0.6f * face.Smile);
         if (asleep) want[0] = Figure.RestJaw + 0.07f;
         else if (Talking && Speaking && !Frozen)
         {
