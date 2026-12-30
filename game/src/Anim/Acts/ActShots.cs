@@ -180,7 +180,7 @@ public static partial class ActClips
             Load(), Fold(), SmoothSheet(), ShakeCloth(), Sweep(), Pour(), HoldSwitch(), HandOnChin(), Rock(),
             WaitSeated(), RestSeated(), LeanBack(), Soak(), LeanClose(), ChinOnHand(), Weep(),
             Type(), Mouse(), Write("write", 0.2f), Write("write standing", 0.3f), PoreOver(), Read(), Browse(),
-            WatchScreen(), PhoneToEar(), Groove(), DanceStep(), DanceSwing(), Strum(), Squat(), ArmRaises(),
+            WatchScreen(), PhoneToEar(), Groove(), DanceSwing(), Strum(), Squat(), ArmRaises(),
             Sort(), WarmHands(), LookOver(), Clap(), SipAndStand(), Dig(),
             SquareUp(), ArmsFolded(), HangHead(), SwayClose(), LeanToThem(), StandEasy(), Droop(), Bounce(), Hopscotch(), Plane(), Fidget(), Slouch(), Shiver(), Wilt(), HugArm(), NodOff(), TapKnees(),
             ReachOut(), ReachUp(), OpenDoor(), Taste(), ForkBite("fork bite"), WipeBrow(), Season(), Huff(), WaveSmoke(), SplashFace(), ShakeHandsDry(), LeanAndSpit(), FaceUp(),
@@ -193,6 +193,7 @@ public static partial class ActClips
         var named = new Dictionary<string, Clip>();
         foreach (var c in all) named.Add(c.Name, c);
         foreach (var c in Chores()) named.Add(c.Name, c);
+        foreach (var c in Leisure()) named.Add(c.Name, c);
         foreach (var c in Washroom()) named.Add(c.Name, c);
         foreach (var c in Gym()) named.Add(c.Name, c);
         // (The library's own, where the table names them.)

@@ -59,7 +59,16 @@ def lowered_trousers():
     return p
 
 
+def chessman():
+    """A knight's plain cousin, a bishop: held by the head between finger and thumb, its foot down the fingers (Z)."""
+    p = Piece('Chessman.kit')
+    wood = p.material('Ivory',.5)
+    p.turn(wood,'efe2c4',0,-.052,0,[(.001,0),(.016,0),(.017,.004),(.015,.009),(.009,.014),(.0065,.03),(.0105,.036),(.0075,.04),(.0105,.05),(.009,.06),(.003,.068),(.001,.07)],20,True)
+    return p
+
+
 if __name__ == '__main__':
+    chessman().save('public/models/props/acts/chessman.glb',{'hearth_kind':'prop'},'accessory')
     lap_towel().save('public/models/props/acts/lap-towel.glb',{'hearth_kind':'prop'},'accessory')
     lowered_trousers().save('public/models/props/acts/lowered-trousers.glb',{'hearth_kind':'prop'},'accessory')
     laundry().save('public/models/props/acts/laundry.glb',{'hearth_kind':'prop'},'accessory')

@@ -248,26 +248,7 @@ public static partial class ActClips
         .Hand(L, Space.Chest, S(0, 0.03f, -0.17f, 0.24f, Loose), S(0.5f, 0.02f, -0.24f, 0.2f, Loose))
         .Hand(R, Space.Chest, S(0, 0.02f, -0.24f, 0.2f, Loose), S(0.5f, 0.03f, -0.17f, 0.24f, Loose));
 
-    /// <summary>Side to side, a foot picked up and set down on each beat, the arms swinging across.</summary>
-    static Clip DanceStep() => Loop("dance step", 2)
-        .Keys(Rig.Hips, Ch.PX, (0, 0.07f), (0.5f, -0.07f)).Keys(Rig.Hips, Ch.PY, (0, -0.03f), (0.25f, -0.07f), (0.5f, -0.03f), (0.75f, -0.07f))
-        .Keys(Rig.Hips, Ch.RY, (0, 0.16f), (0.5f, -0.16f)).Keys(Rig.Chest, Ch.RY, (0, -0.22f), (0.5f, 0.22f)).Keys(Rig.Spine, Ch.RZ, (0, -0.09f), (0.5f, 0.09f))
-        .Keys(Rig.FootR, Ch.PY, (0, 0.09f), (0.17f, 0), (0.83f, 0)).Keys(Rig.FootL, Ch.PY, (0.33f, 0), (0.5f, 0.09f), (0.67f, 0))
-        .Keys(Rig.FootR, Ch.PX, (0, 0.03f), (0.17f, 0), (0.83f, 0)).Keys(Rig.FootL, Ch.PX, (0.33f, 0), (0.5f, -0.03f), (0.67f, 0))
-        .Keys(Rig.FootR, Ch.RX, (0, 0.35f), (0.17f, 0), (0.83f, 0)).Keys(Rig.FootL, Ch.RX, (0.33f, 0), (0.5f, 0.35f), (0.67f, 0))
-        .Hand(L, Space.Chest, S(0, 0.17f, -0.08f, 0.22f, Loose), S(0.5f, -0.06f, -0.2f, 0.27f, Loose))
-        .Hand(R, Space.Chest, S(0, -0.06f, -0.2f, 0.27f, Loose), S(0.5f, 0.17f, -0.08f, 0.22f, Loose))
-        .Keys(Rig.Head, Ch.RZ, (0, 0.08f), (0.5f, -0.08f));
-
     static readonly Hold High = new(V(0.05f, 0.95f, 0.2f), V(-0.4f, -0.1f, 0.9f), V(1, -0.2f, 0.1f), Fist.Open);
-    static Clip DanceSwing() => Loop("dance swing", 2)
-        .Keys(Rig.Hips, Ch.PX, (0, 0.05f), (0.5f, -0.05f)).Keys(Rig.Hips, Ch.PY, (0, -0.02f), (0.25f, -0.06f), (0.5f, -0.02f), (0.75f, -0.06f))
-        .Keys(Rig.Hips, Ch.RZ, (0, 0.07f), (0.5f, -0.07f)).Keys(Rig.Spine, Ch.RZ, (0, -0.12f), (0.5f, 0.12f))
-        .Keys(Rig.FootR, Ch.RX, (0, 0.3f), (0.2f, 0), (0.8f, 0)).Keys(Rig.FootL, Ch.RX, (0.3f, 0), (0.5f, 0.3f), (0.7f, 0))
-        .Keys(Rig.FootR, Ch.PY, (0, 0.035f), (0.2f, 0), (0.8f, 0)).Keys(Rig.FootL, Ch.PY, (0.3f, 0), (0.5f, 0.035f), (0.7f, 0))
-        .Hand(L, Space.Chest, S(0, 0.16f, 0.24f, 0.12f, High), S(0.5f, 0.02f, 0.27f, 0.17f, High))
-        .Hand(R, Space.Chest, S(0, 0.02f, 0.27f, 0.17f, High), S(0.5f, 0.16f, 0.24f, 0.12f, High))
-        .Keys(Rig.Head, Ch.RZ, (0, 0.06f), (0.5f, -0.06f)).Set(Rig.Head, Ch.RX, -0.06f);
 
     static readonly Hold Fret = new(V(-0.5f, 0.35f, 0.8f), V(-0.75f, 0.3f, -0.55f), V(0.8f, -0.8f, -0.2f), Fist.Grip);
     static readonly Hold Strings = new(V(-0.95f, -0.25f, 0.1f), V(0.05f, -0.2f, -0.97f), V(1, -0.5f, 0.1f));

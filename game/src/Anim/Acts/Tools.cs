@@ -63,6 +63,7 @@ public static class Tools
         Add(new("washing on other arm", acts + "laundry.glb", Kept.Right, X: 0.06f, Y: -0.02f));
         Add(new("towel in hand", acts + "cloth.glb", Kept.Palm));
 
+        Add(new("chessman", acts + "chessman.glb", Kept.Right, X: 0.004f, Y: -0.03f, Z: 0.03f));
         Add(new("lap towel", acts + "lap-towel.glb", Kept.Lap));
         Add(new("lowered trousers", acts + "lowered-trousers.glb", Kept.Feet) { Dyed = true });
 

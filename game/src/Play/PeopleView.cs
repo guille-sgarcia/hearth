@@ -304,6 +304,8 @@ public partial class PeopleView : Node3D
             var rig = _rigs[agent.Id];
             Train(rig, agent);
             Washroom(rig, agent);
+            Settle(rig, agent, snap);
+            Reach(rig, agent);
             Bathe(rig, agent);
             if (rig.Person is not { } person)
             {
@@ -493,6 +495,7 @@ public partial class PeopleView : Node3D
         InShower(rig, ref place);
         AtStation(rig, agent, ref place);
         InWashroom(rig, ref place);
+        InNook(rig, ref place);
         person.Visible = !place.Hidden;
         KeepNear(rig, person);
         if (place.Hidden) { rig.Duvet?.Release(); rig.Duvet = null; return; }
@@ -588,7 +591,8 @@ public partial class PeopleView : Node3D
         person.HeldOwner = agent.Id;
         if (agent.Held == "baby")
             foreach (var infant in snap.Infants) if (infant.HeldBy == agent.Id) person.HeldSkin = infant.Skin;
-        person.Held = Posted.ContainsKey(agent.Id) ? null : agent.Held;
+        // (Shopping is set down for work and for a party.)
+        person.Held = Posted.ContainsKey(agent.Id) || agent.Held is "groceries" or "bag" && (agent.LingerAt != null || agent.Action == "shift") ? null : agent.Held;
         person.Eating = place.Eating;
         person.Shelter = story > 0 || Weathers.IsSheltered(x, z) ? 0 : 1;
         // Who holds the floor: both sides of a pair agree from the shared clock.
@@ -725,7 +729,7 @@ public partial class PeopleView : Node3D
             bool early = agent.Stage == "enter" && rig.Training != null && (clip is "snack" or "wash" or "dry") && agent.StageTime > Begun * ObjectActions.ENTER_SECONDS[clip];
             if (rig.Bath is { } bath) { if (bath.Move == "") return null; }
             else if (agent.Stage is not (null or "hold") && !early || rig.Shower is { Washing: false } || rig.Toilet is { Stands: true }) return null;
-            rig.Top ??= TopAhead(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
+            rig.Top ??= obj.Fixture == "chess" ? 0.73f : TopAhead(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
             var act = FilmAct != null && rig.Training != null ? Acts.ById(FilmAct) : Acts.ForUse(clip, obj.Fixture, agent.UseLabel, rig.Roll);
             if (act.Id == "toilet" && rig.Wears == Costume.Lowered) return Acts.ById("toilet, undone");
             // (Free hands on a seat go by the mood.)
@@ -738,6 +742,7 @@ public partial class PeopleView : Node3D
             if (person.Kind != PoseKind.Talk) return null;
             return Acts.ForTone(agent.TalkTone, person.Speaking);
         }
+        if (rig.Nook is { } nook) { rig.Top = Nook.Soil; return nook.Settled ? nook.Act : null; }
         if (agent.Action == "shift") { rig.Top = Placing.TopOf("cook", ""); return Acts.ForAction("shift"); }
         if (agent.LingerAt is { } at) { rig.Top = at == "planting" ? 0 : 0.8f; return Acts.ForAction("linger", at); }
         if (agent.Posture is "go" or "ride" || agent.Held != null) return null;

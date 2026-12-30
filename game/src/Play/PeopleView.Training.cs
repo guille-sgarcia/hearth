@@ -40,11 +40,18 @@ public partial class PeopleView
         var clip = agent.Clip ?? "";
         // (Work at a piece with doors is stood at as a machine is, in whatever they have on.)
         bool chore = clip is "snack" or "wash" or "dry";
-        if (clip != "exercise" && !Acts.Trains(clip) && !chore) return;
+        // (A dance and a game of chess: only where they stand is the view's.)
+        bool beside = clip == "dance" || clip == "admire" && piece.Fixture == "chess";
+        if (clip != "exercise" && !Acts.Trains(clip) && !chore && !beside) return;
         // (The same roll as the act has: which of two ways it is done.)
         if (rig.Using != id + " " + clip) { rig.Using = id + " " + clip; rig.Roll = FilmRoll ?? _random.NextDouble(); rig.Top = null; rig.Workout = agent.HoldLeft; }
-        if (Station.Of((FilmAct ?? Acts.ForUse(clip, piece.Fixture, agent.UseLabel, rig.Roll).Id), rig.Person.Anim.Acts.Fit) is not { } station) return;
         var ahead = new Vector2((float)(piece.X - piece.UseX), (float)(piece.Z - piece.UseZ));
+        if (Station.Of((FilmAct ?? Acts.ForUse(clip, piece.Fixture, agent.UseLabel, rig.Roll).Id), rig.Person.Anim.Acts.Fit) is not { } station)
+        {
+            // (Exercise by a piece that is not for it, a bed: on the floor where they come to it, their back to it.)
+            if (clip != "exercise") return;
+            station = new Station(-ahead.Length(), Turned: true);
+        }
         if (ahead.LengthSquared() < 1e-4f) return;
         rig.Training = (new Vector2((float)piece.X, (float)piece.Z), ahead.Normalized(), station);
         if (rig.Workout > 0) rig.Person.Anim.Acts.Worn = (float)Math.Clamp((1 - agent.HoldLeft / rig.Workout - 0.4) / 0.6, 0, 1);
@@ -59,7 +66,7 @@ public partial class PeopleView
             }
             (_fittings.Had<MachineFitting>(id) ?? NewMachine(id, new Vector3(ahead.X, 0, ahead.Y).Normalized()))?.Drive(acts.Move, acts.Round, acts.Belt, Array.IndexOf(acts.With, "barbell") >= 0);
         }
-        if (chore) return;
+        if (chore || beside) return;
         // Something to train in: changed into in a turn on the spot before they get on, unless the sim has them in it.
         if (agent.Wearing == "active") return;
         Ready(rig, agent.Appearance, Costume.Sport);

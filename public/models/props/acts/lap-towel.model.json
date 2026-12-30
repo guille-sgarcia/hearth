@@ -2,7 +2,7 @@
   "class": "accessory",
   "source": "art/fittings/chores.py",
   "contacts": {
-    "grip": [
+    "lap": [
       0,
       0,
       0

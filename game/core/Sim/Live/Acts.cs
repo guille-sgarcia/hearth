@@ -106,10 +106,10 @@ public static class Acts
         new("watch television", "", new[] { M("watch screen") }) { Asides = new[] { A("laugh seated", "delight", 3), A("gasp", "surprise", 2), A("lean in", "worry", 2), A("yawn", "yawn"), A("point at screen", "delight") }, Every = 6 },
         new("telephone", "", new[] { M("phone to ear", 1, "phone") }) { Asides = new[] { A("phone hand", "smile", 3), A("nod", "", 2), A("laugh", "delight") }, Every = 3.5 },
         new("listen to music", "bliss", new[] { M("groove") }) { Asides = new[] { A("nod", "smile"), A("snap fingers", "smile", 2) }, Every = 5 },
-        new("dance", "delight", new[] { M("dance step"), M("dance swing") }) { Asides = new[] { A("fist up", "delight") }, Every = 7 },
+        new("dance", "delight", new[] { M("dance step"), M("dance twist"), M("dance swing") }) { Asides = new[] { A("fist up", "delight") }, Every = 7 },
         new("paint at easel", "focus", new[] { M("write standing", 1, "pen") }) { Asides = new[] { A("lean in", "focus", 2), A("nod", "smile") }, Every = 6 },
         new("play guitar", "bliss", new[] { M("strum") }) { Asides = new[] { A("nod", "smile") }, Every = 6 },
-        new("exercise", "effort", new[] { M("squat", 2), M("arm raises") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 11 },
+        new("exercise", "effort", new[] { M("squat", 2), M("star jumps", 1.5), M("arm raises") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 11 },
 
         // ---- training (at a machine, on a mat; where the body is at each: Station in the view)
         new("treadmill walk", "", new[] { M("treadmill walk") }) { Asides = new[] { A("look round", "") }, Every = 9 },
@@ -135,6 +135,10 @@ public static class Acts
         new("market", "", new[] { M("look over") }) { Asides = new[] { A("reach out", "puzzle", 2), A("lean in", "surprise"), A("hand on chin once", "puzzle") }, Every = 5 },
         new("audience", "delight", new[] { M("groove", 2), M("clap") }) { Asides = new[] { A("fist up", "delight") }, Every = 8 },
         new("picnic", "", new[] { M("sip and stand", 1, "cup") }) { Asides = new[] { A("sip", "savour", 3), A("look round", "smile") }, Every = 5 },
+        // (Down on a blanket, or on their knees at a bed, where there is room at one: the view leads them down and up.)
+        new("picnic, seated", "smile", new[] { M("down on the grass"), M("picnic sip", 1, "cup"), M("picnic eat", 1, "bowl in hand") }) { Asides = new[] { A("sip", "savour", 3), A("bite", "savour", 3), A("look round", "smile") }, Every = 4 },
+        new("planting, kneeling", "tender", new[] { M("kneel down", 1, "trowel"), M("dig kneeling", 1, "trowel"), M("set seedling") }) { Asides = new[] { A("wipe brow", "effort"), A("look up", "smile") }, Every = 7 },
+        new("chess", "focus", new[] { M("ponder board", 2), M("move a piece", 1, "chessman") }) { Asides = new[] { A("scratch head", "puzzle"), A("nod", "smile") }, Every = 8 },
         new("planting", "effort", new[] { M("dig", 1, "trowel") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 7 },
         new("gathering", "smile", new[] { M("sip and stand", 1, "cup") }) { Asides = new[] { A("sip", "savour", 2), A("chuckle", "delight") }, Every = 6 },
         new("birthday", "delight", new[] { M("clap", 2), M("sip and stand", 1, "cup") }) { Asides = new[] { A("fist up", "delight") }, Every = 6 },
@@ -155,6 +159,7 @@ public static class Acts
         "taste" => Array.IndexOf(with, "spoon") >= 0,
         "fork bite" => Array.IndexOf(with, "fork") >= 0,
         "sip" => Array.IndexOf(with, "cup") >= 0,
+        "bite" => Array.IndexOf(with, "bowl in hand") >= 0,
         "wipe brow" or "wave smoke" or "season" => Array.IndexOf(with, "knife") < 0,
         _ => true,
     };
@@ -216,7 +221,7 @@ public static class Acts
             "read" => "read",
             "listen" => "listen to music",
             "water" => "water plant",
-            "admire" => "admire",
+            "admire" => fixture == "chess" ? "chess" : "admire",
             "dance" => "dance",
             // (Asked for by name, for pieces yet to come.)
             "sweep" => "sweep",

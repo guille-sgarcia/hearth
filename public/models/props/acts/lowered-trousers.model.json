@@ -2,9 +2,9 @@
   "class": "accessory",
   "source": "art/fittings/chores.py",
   "contacts": {
-    "grip": [
+    "ankles": [
       0,
-      0,
+      0.1,
       0
     ]
   },

@@ -214,6 +214,39 @@ public partial class HappeningProps : Node3D
         return root;
     }
 
+    /// <summary>How far out the blankets lie, and which way each is.</summary>
+    const float BlanketRing = 2.4f;
+    static float BlanketTurn(int i) => i * Mathf.Tau / 4 + 0.3f;
+
+    /// <summary>
+    /// The places to be at what a happening puts out: two on each blanket, facing the middle; six along the beds, on both sides.
+    /// Metres from the happening's middle, and the way to face. (Empty: there are none.)
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, (Vector2 At, float Yaw)[]> Places = new Dictionary<string, (Vector2, float)[]> { ["picnic"] = OnBlankets(), ["planting"] = AtBeds() };
+
+    static (Vector2, float)[] OnBlankets()
+    {
+        var all = new (Vector2, float)[8];
+        for (var i = 0; i < 8; i++)
+        {
+            var a = BlanketTurn(i / 2);
+            var at = new Vector3(i % 2 == 0 ? 0.36f : -0.36f, 0, BlanketRing + 0.12f).Rotated(Vector3.Up, a);
+            all[i] = (new Vector2(at.X, at.Z), a + Mathf.Pi + (i % 2 == 0 ? 0.2f : -0.2f));
+        }
+        return all;
+    }
+
+    static (Vector2, float)[] AtBeds()
+    {
+        var all = new (Vector2, float)[12];
+        for (var i = 0; i < 12; i++)
+        {
+            var near = i % 2 == 0;
+            all[i] = (new Vector2(-2.2f + i / 4 * 2.2f + (i / 2 % 2 == 0 ? -0.4f : 0.4f), -1.2f + (near ? 0.68f : -0.68f)), near ? Mathf.Pi : 0);
+        }
+        return all;
+    }
+
     /// <summary>A few blankets on the grass with a basket each.</summary>
     Node3D Blankets(HappeningSpot spot)
     {
@@ -221,10 +254,10 @@ public partial class HappeningProps : Node3D
         string[] cloth = { "#c0504a", "#3f6f8f", "#d9b24c", "#5b8a4f" };
         for (var i = 0; i < 4; i++)
         {
-            var a = i * Mathf.Tau / 4 + 0.3f;
-            var at = new Vector3(Mathf.Sin(a) * 2.4f, 0.015f, Mathf.Cos(a) * 2.4f);
+            var a = BlanketTurn(i);
+            var at = new Vector3(Mathf.Sin(a) * BlanketRing, 0.015f, Mathf.Cos(a) * BlanketRing);
             Box(root, new Vector3(1.3f, 0.02f, 1.0f), at, Mat(cloth[i], 0.95f), a);
-            Box(root, new Vector3(0.3f, 0.2f, 0.22f), at + new Vector3(0.3f, 0.1f, 0.1f), Mat("#a3804f"), a);
+            Box(root, new Vector3(0.3f, 0.2f, 0.22f), at + new Vector3(0, 0.1f, 0.34f).Rotated(Vector3.Up, a), Mat("#a3804f"), a);
         }
         return root;
     }

@@ -102,6 +102,8 @@ public readonly record struct Station(float Ahead, float Up = 0, bool Turned = f
         ["treadmill walk"] = new(-0.10f, 0.18f), ["treadmill walk, new"] = new(0.08f, 0.18f), ["treadmill run"] = new(-0.10f, 0.18f),
         ["bike"] = new(-0.22f), ["bench press"] = new(-0.18f, Turned: true), ["dumbbells"] = new(-0.95f),
         ["pull ups"] = new(0), ["punch bag"] = new(-0.80f), ["yoga"] = new(0), ["stretch down"] = new(0),
+        // (Off the cabinet with the record on, and up to the board.)
+        ["dance"] = new(-1.25f), ["chess"] = new(-0.52f),
         // (Clear of the doors' swing, on the side of the grip.)
         ["fridge snack"] = new(-0.90f, Aside: 0.12f), ["load clothes"] = new(-0.84f, Aside: -0.10f), ["fold clothes"] = new(-0.84f, Aside: -0.10f),
     };
