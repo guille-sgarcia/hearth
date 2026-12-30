@@ -26,6 +26,7 @@
     <Compile Include="../src/Audio/VoiceIdentity.cs" Link="ViewLogic/Audio/VoiceIdentity.cs" />
     <Compile Include="../src/Audio/SpeechLanguage.cs" Link="ViewLogic/Audio/SpeechLanguage.cs" />
     <Compile Include="../src/Audio/VoiceSynth.cs" Link="ViewLogic/Audio/VoiceSynth.cs" />
+    <Compile Include="../src/Audio/ActivityRules.cs" Link="ViewLogic/Audio/ActivityRules.cs" />
     <Compile Include="../src/Hud/CardPlace.cs" Link="ViewLogic/Hud/CardPlace.cs" />
   </ItemGroup>
 </Project>
