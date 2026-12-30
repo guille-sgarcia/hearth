@@ -72,7 +72,7 @@ public static partial class Careers
 
     // ---- the ladder --------------------------------------------------------------------------------
 
-    static Career? CareerOf(string careerId)
+    internal static Career? CareerOf(string careerId)
     {
         if (careerId == Police) return PoliceCareer;
         foreach (var career in Catalog.CAREERS) if (career.Id == careerId) return career;
@@ -133,7 +133,7 @@ public static partial class Careers
 
     static WorkSite? SiteOf(string careerId)
     {
-        foreach (var site in Workplaces.WORK_SITES) if (site.CareerId == careerId) return site;
+        foreach (var site in Workplaces.AllSites) if (site.CareerId == careerId) return site;
         return null;
     }
 
@@ -423,12 +423,12 @@ public static partial class Careers
         if (!On(world) || agent.Life == null || LifeStages.Young(agent.Life.Stage)) return list;
         var own = JobOf(world, agent.Id)?.CareerId;
         var week = Math.Floor(world.Clock.Day / 7);
-        foreach (var site in Workplaces.WORK_SITES)
+        foreach (var site in Workplaces.AllSites)
         {
             if (site.CareerId == own || CareerOf(site.CareerId) is not { } career || CrewOf(career.Id) is not { } crew) continue;
             var held = Holders(world, career.Id);
             var stall = career.Id == "stall-keeper";
-            if (!stall && (held >= 2 || held == 1 && Life.Hash(world, career.Id, "opening", week) > 0.35)) continue;
+            if (career.Id == Police ? held >= 4 || agent.Role != "player" && own != null && Holders(world, own) < 2 : !stall && (held >= 2 || held == 1 && Life.Hash(world, career.Id, "opening", week) > 0.35)) continue;
             var level = Skills.Level(agent, crew.Main);
             // Someone who has held a post there, or is good at it, does not start from the bottom.
             var rung = StartRung(world, agent, career.Id, level);
@@ -465,6 +465,11 @@ public static partial class Careers
     {
         var life = agent.Life!;
         var book = Book(world, agent);
+        if (careerId == Police)
+        {
+            if (LifeStages.Young(life.Stage) || Holders(world, Police) >= 4) return;
+            PoliceDay.Register(world);
+        }
         var site = SiteOf(careerId)!;
         var from = JobOf(world, agent.Id)?.CareerId;
         var rung = StartRung(world, agent, careerId, Skills.Level(agent, CrewOf(careerId)!.Main));
@@ -517,6 +522,8 @@ public static partial class Careers
         var book = Book(world, agent);
         if (agent.Role != "player")
         {
+            if (job.CareerId == Police && minute is >= 600 and < 630)
+                PoliceDay.Choose(world, agent, world.Life?.Police?.Priority == "desk" ? PoliceDuty.LostProperty : PoliceDuty.Patrol);
             if (book.At == null) book.Way = OwnWay(agent);
             return;
         }

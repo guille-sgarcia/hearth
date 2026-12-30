@@ -162,7 +162,7 @@ public static class Duties
     public static DutyHours? DutyWindow(string workplaceId, bool late)
     {
         var site = Workplaces.WorkSiteById(workplaceId);
-        var career = Catalog.CAREERS.FirstOrDefault((item) => item.Id == site?.CareerId);
+        var career = Careers.CareerOf(site?.CareerId ?? "");
         if (career == null) return null;
         var open = career.ShiftStartSeconds / 60;
         var close = career.ShiftEndSeconds / 60;
@@ -194,7 +194,7 @@ public static class Duties
     public static List<(string WorkplaceId, DutyFace Face)> DutyFaces(World world)
     {
         var listed = new List<(string, DutyFace)>();
-        foreach (var site in Workplaces.WORK_SITES)
+        foreach (var site in Workplaces.AllSites)
         {
             var view = DutyViewOf(world, site.Id);
             if (view == null) continue;

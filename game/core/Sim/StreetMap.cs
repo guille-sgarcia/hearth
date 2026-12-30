@@ -25,6 +25,9 @@ public static class StreetMap
     public static List<Spot>? RouteTo(Spot from, Spot to, string? spotId)
     {
         if (spotId == null && JsMath.Hypot(to.X - from.X, to.Z - from.Z) <= 6) return null;
+        // Keep the old graph unchanged for every existing destination.
+        if (to.X > 68 && to.X < 84 && to.Z < -13 && to.Z > -25)
+            return new() { new(from.X, LANE_Z), new(76, LANE_Z), Station.Approach, new(76, -13), new(77.8, -14.2), new(77.8, -16.5), to };
         var city = LaneCity();
         var room = !string.IsNullOrEmpty(spotId) ? Mind.FindRoomRoute(city, new CityPoint(from.X, from.Z), spotId) : null;
         var route = room ?? RouteOnLane(city, from, to);

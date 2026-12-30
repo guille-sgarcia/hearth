@@ -60,6 +60,9 @@ public static class Workplaces
         Room("reading-room", "Reading room", "Take the class", "reading-room", "reading-room", 125.6, 127.6, 6.5, new[] { new WorkTool(127.6, 6.5, 1.4, 0.7) }, true),
     };
 
+    // Public services have no retail footfall or shop closing day.
+    public static readonly IReadOnlyList<WorkSite> AllSites = WORK_SITES.Append(Station.Site).ToArray();
+
     private const double THICK = 0.22;
     private const double DOOR = 1.05;
 
@@ -72,6 +75,7 @@ public static class Workplaces
     /// <summary>Closed shell with a south door, plus the tools the player works at.</summary>
     public static List<WorkTool> WorkBlocks(WorkSite site)
     {
+        if (site.Id == Station.Id) return Station.Pieces.Select(p => new WorkTool(p.Bounds.X, p.Bounds.Z, p.Bounds.Sx, p.Bounds.Sz)).ToList();
         var midZ = (site.MinZ + site.MaxZ) / 2;
         var depth = site.MaxZ - site.MinZ;
         var blocks = new List<WorkTool>
@@ -90,13 +94,13 @@ public static class Workplaces
 
     public static WorkSite? WorkSiteById(string? id)
     {
-        foreach (var site in WORK_SITES) if (site.Id == id) return site;
+        foreach (var site in AllSites) if (site.Id == id) return site;
         return null;
     }
 
     public static WorkSite? InsideWorkplace(double x, double z)
     {
-        foreach (var site in WORK_SITES)
+        foreach (var site in AllSites)
             if (x > site.MinX + 0.25 && x < site.MaxX - 0.25 && z > site.MinZ + 0.28 && z < site.MaxZ - 0.2) return site;
         return null;
     }
@@ -105,7 +109,7 @@ public static class Workplaces
     {
         WorkSite? best = null;
         var bestDistance = reach;
-        foreach (var site in WORK_SITES)
+        foreach (var site in AllSites)
         {
             var distance = JsMath.Hypot(site.UseX - x, site.UseZ - z);
             if (distance < bestDistance)
@@ -119,7 +123,7 @@ public static class Workplaces
 
     public static double WageOf(WorkSite site)
     {
-        var career = Hearth.Core.Economy.Catalog.CAREERS.FirstOrDefault((item) => item.Id == site.CareerId);
+        var career = Careers.CareerOf(site.CareerId);
         if (career == null || career.Steps.Count == 0) return 0;
         return Prices.HourlyMarks(career.Steps[0]);
     }

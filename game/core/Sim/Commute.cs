@@ -46,9 +46,8 @@ public static class Commute
             foreach (var item in household.Employments) if (item.CharacterId == agent.Id) { job = item; break; }
             if (job == null) continue;
             WorkSite? site = null;
-            foreach (var item in Workplaces.WORK_SITES) if (item.CareerId == job.CareerId) { site = item; break; }
-            Career? career = null;
-            foreach (var item in Catalog.CAREERS) if (item.Id == job.CareerId) { career = item; break; }
+            foreach (var item in Workplaces.AllSites) if (item.CareerId == job.CareerId) { site = item; break; }
+            var career = Careers.CareerOf(job.CareerId);
             if (site == null || career == null) return null;
             return new CommuteJob(site, career.ShiftStartSeconds / 60, career.ShiftEndSeconds / 60);
         }
@@ -140,7 +139,7 @@ public static class Commute
 
     static WorkSite? Site(string? id)
     {
-        foreach (var item in Workplaces.WORK_SITES) if (item.Id == id) return item;
+        foreach (var item in Workplaces.AllSites) if (item.Id == id) return item;
         return null;
     }
 

@@ -833,6 +833,7 @@ public static partial class Actions
                 PromoteQueue(world, agent);
                 return;
             }
+            if (action.WorkplaceId == Station.Id) PoliceDay.Walk(world, agent, action, realSeconds);
             var paid = Shift.AccrueShift(world, agent, simMinutes);
             if (Shift.TakeLunch(agent))
             {
@@ -1160,6 +1161,7 @@ public static partial class Actions
     /// <summary>How the player spends a workplace's day.</summary>
     public static void AttendWork(World world, Agent agent, string workplaceId, string attendance)
     {
+        if (workplaceId == Station.Id && !Careers.HasPoliceRank(world, agent, PoliceDuty.Desk)) return;
         Duties.MarkAttendance(world, workplaceId, attendance);
         var site = Workplaces.WorkSiteById(workplaceId);
         if (site == null) return;
