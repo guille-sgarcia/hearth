@@ -147,13 +147,13 @@ public static class SocialOffers
         {
             if (pose == "walk") return SocialReply.Change("walk", $"{name} doesn't stop, but you can walk along.");
             // (With lives: a near stranger saying "not now" is no snub; from someone who knows you, or holds a grudge, it is.)
-            var snub = world.LifeOff || toward.Familiarity >= 40 || toward.Resentment >= 30;
+            var snub = world.LifeOff || target.Needs.Social < 70 && (toward.Familiarity >= 40 || toward.Resentment >= 30);
             return SocialReply.Refuse(SocialStories.NotNow(world, target, actor), snub) with
             {
                 FromBond = target.Needs.Social < 70,
                 Busy = target.Needs.Energy < 18 || target.Needs.Hunger < 16,
                 Note = target.Needs.Energy < 18 ? "Too tired to talk." : target.Needs.Hunger < 16 ? "Too hungry to talk." :
-                    target.Needs.Social >= 70 ? "They have had enough company for now." : "They barely know you."
+                    target.Needs.Social >= 70 ? "They have had enough company for now." : toward.Familiarity >= 35 ? "They don’t feel close to you." : "They barely know you."
             };
         }
         if (b == "meal" && pose != "eat" && mood != "Hungry") return SocialReply.Change("chat", $"{name} isn't eating. \"We can just talk.\"");
@@ -334,6 +334,15 @@ public static class SocialOffers
             BondLedger.Pending(world, pending, target.Id, actor.Id, ("resentment", 14), ("friendship", -10), ("trust", -8), ("closeness", -6));
             BondLedger.Pending(world, pending, actor.Id, target.Id, ("resentment", 6), ("friendship", -6), ("trust", -3));
             BondLedger.PendingAffinity(world, pending, actor.Id, target.Id, -8);
+            if (!world.LifeOff)
+            {
+                // A feud can start before the conversation closes.
+                var first = Life.Remember(world, actor, "argument", $"Had it out with {First(target)}", target.Id, -0.6, 60);
+                var second = Life.Remember(world, target, "argument", $"{First(actor)} picked a fight with me", actor.Id, -0.75, 66);
+                BondLedger.Commit(world, actor.Id, target.Id, first, pending);
+                BondLedger.Commit(world, target.Id, actor.Id, second, pending);
+                pending.Clear();
+            }
             var place = Layout.ChunkContaining(actor.X, actor.Z)?.Name ?? "the lane";
             SocialModel.SpreadNews(world, new NewsInput
             {
@@ -514,6 +523,11 @@ public static class SocialOffers
                 BondLedger.Pending(world, rejected, actor.Id, target.Id, ("friendship", -3), ("resentment", 4), ("familiarity", 1));
                 BondLedger.PendingAffinity(world, rejected, target.Id, actor.Id, -4);
                 SocialDay.RecordOffer(world, actor.Id, target.Id, offerId, "refused");
+                if (!world.LifeOff && target.Life != null)
+                {
+                    var decision = Life.Remember(world, target, "said_no", $"Asked {First(actor)} for space", actor.Id, 0, 32);
+                    world.Society.Marks[^1].MemoryId = decision.Id;
+                }
             }
             else
             {

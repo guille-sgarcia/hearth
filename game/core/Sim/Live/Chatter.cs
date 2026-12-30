@@ -330,7 +330,12 @@ public static class Chatter
                 break;
         }
         BondLedger.Commit(world, listener.Id, speaker.Id, eventMemory, pending);
-        BondLedger.Commit(world, speaker.Id, listener.Id, eventMemory, pending, listener.Id);
+        // The listener alone owns the memory of being offended.
+        if (kind == "offends" && pending.Any(c => c.Holder == speaker.Id && c.Resentment > 0))
+        {
+            var row = Life.Remember(world, speaker, "argument", $"Had a row with {Life.First(listener)}", listener.Id, -0.35, 32);
+            BondLedger.Commit(world, speaker.Id, listener.Id, row, pending);
+        }
     }
 
     /// <summary>Gossip that lands: the listener takes in the speaker's memory, second-hand and weaker.</summary>
@@ -341,12 +346,13 @@ public static class Chatter
         if (listener.Memory.Any((m) => m.From == told.Id)) return;
         var aboutName = Life.NameOf(world, told.About);
         var slant = (told.Slant ?? 0) * 0.6;
+        var subject = Life.HeardSubject(world, listener, told, ref slant);
         var text = slant >= 0 ? $"{Life.First(speaker)} says {aboutName} is good people" : $"{Life.First(speaker)} told me about {aboutName}";
-        var heard = Life.Remember(world, listener, "heard", (told.Heard == null ? Reactions.Retell(world, speaker, told) : null) ?? text, told.About, slant, (told.Weight ?? 0) * 0.45, null, speaker.Id, told.Id);
+        var heard = Life.Remember(world, listener, "heard", (told.Heard == null ? Reactions.Retell(world, speaker, told) : null) ?? text, subject, slant, (told.Weight ?? 0) * 0.45, null, speaker.Id, told.Id);
         heard.Told = Repute.ToldAs(told);
         if (told.Heard == null) Reactions.OnHeard(world, listener, speaker, told);
-        if (slant >= 0) SocialModel.NudgeFrom(world, listener.Id, told.About, heard, ("friendship", Math.Round(slant * 5)));
-        else SocialModel.NudgeFrom(world, listener.Id, told.About, heard, ("friendship", Math.Round(slant * 5)), ("resentment", Math.Round(-slant * 5)));
+        if (slant >= 0) SocialModel.NudgeFrom(world, listener.Id, subject, heard, ("friendship", Math.Round(slant * 5)));
+        else SocialModel.NudgeFrom(world, listener.Id, subject, heard, ("friendship", Math.Round(slant * 5)), ("resentment", Math.Round(-slant * 5)));
     }
 
     /// <summary>Run the talk on (or cut it short) by some sim minutes.</summary>

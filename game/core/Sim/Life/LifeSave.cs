@@ -21,9 +21,9 @@ public static class LifeSave
     /// <summary>Keep a notable memory's life fields when the journal is cleaned.</summary>
     public static void CleanMemory(Memory raw, Memory clean)
     {
+        clean.Id = string.IsNullOrEmpty(raw.Id) ? null : raw.Id;
         if (string.IsNullOrEmpty(raw.Kind)) return;
         clean.Kind = raw.Kind;
-        clean.Id = string.IsNullOrEmpty(raw.Id) ? null : raw.Id;
         clean.About = string.IsNullOrEmpty(raw.About) ? null : raw.About;
         clean.Heard = string.IsNullOrEmpty(raw.Heard) ? null : raw.Heard;
         clean.From = string.IsNullOrEmpty(raw.From) ? null : raw.From;

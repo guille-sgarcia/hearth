@@ -158,13 +158,13 @@ public static partial class Life
                         Remember(world, b, "friends", string.Format(text, First(a)), a.Id, slant, 50);
                         Tell(world, $"{First(a)} and {First(b)} are {StageLabel(next).ToLowerInvariant()}s now", new List<string> { a.Id, b.Id }, next != "friend",
                             "friends", next switch { "close_friend" => 56, "good_friend" => 48, _ => 42 },
-                            next switch { "close_friend" => $"{First(a)} and {First(b)} have become the closest of friends{Journal.Thanks(world, a, b)}", "good_friend" => $"{First(a)} and {First(b)} are good friends now{Journal.Thanks(world, a, b)}", _ => $"{First(a)} and {First(b)} became friends{Journal.Thanks(world, a, b)}" });
+                            next switch { "close_friend" => $"{First(a)} and {First(b)} have become the closest of friends{Journal.Thanks(world, a, b, 82)}", "good_friend" => $"{First(a)} and {First(b)} are good friends now{Journal.Thanks(world, a, b, 66)}", _ => $"{First(a)} and {First(b)} became friends{Journal.Thanks(world, a, b)}" });
                     }
                     else if (!rose && Rank(next) < Rank("friend") && Rank(next) >= 0)
                     {
                         Remember(world, a, "drifted", $"Drifted apart from {First(b)}", b.Id, -0.3, 35);
                         Remember(world, b, "drifted", $"Drifted apart from {First(a)}", a.Id, -0.3, 35);
-                        Journal.Note(world, "drift", 34, $"{First(a)} and {First(b)} have drifted apart{(Journal.Because(world, a, b, pairOnly: true) is { } drift ? " " + drift.Clause : "")}", a.Id, b.Id);
+                        Journal.Note(world, "drift", 34, $"{First(a)} and {First(b)} have drifted apart{Journal.Drifted(world, a, b)}", a.Id, b.Id);
                     }
                 }
                 // Rivals and enemies.
@@ -260,6 +260,19 @@ public static partial class Life
     };
 
     /// <summary>A strong memory about someone not in the talk passes on, weaker, to listeners who trust the teller.</summary>
+    internal static string HeardSubject(World w, Agent listener, Memory fact, ref double slant)
+    {
+        if (fact.Kind != "insult" || fact.Participants is not { Count: >= 2 } people) return fact.About!;
+        // Witnesses precede the person speaking and the person insulted.
+        var speaker = people[^2];
+        var victim = people[^1];
+        if (listener.Id == speaker) return fact.About!;
+        var loyalty = SocialModel.Feelings(w, listener.Id, victim).Closeness -
+            SocialModel.Feelings(w, listener.Id, speaker).Closeness;
+        slant = -Math.Abs(slant) * Math.Clamp(0.8 + loyalty / 200, 0.3, 1);
+        return speaker;
+    }
+
     static void Gossip(World world, List<string> memberIds)
     {
         foreach (var speakerId in memberIds)
@@ -294,11 +307,12 @@ public static partial class Life
                 if (trust < 28) continue;
                 var belief = 0.45 + Math.Min(0.35, (trust - 28) / 100);
                 var slant = (told.Slant ?? 0) * belief;
-                var heard = Remember(world, listener, "heard", Reactions.Retell(world, speaker, told) ?? Phrase(told.Kind!, told.Slant ?? 0, First(speaker), aboutName), told.About, slant, (told.Weight ?? 0) * 0.5, null, speaker.Id, told.Id);
+                var subject = HeardSubject(world, listener, told, ref slant);
+                var heard = Remember(world, listener, "heard", Reactions.Retell(world, speaker, told) ?? Phrase(told.Kind!, told.Slant ?? 0, First(speaker), aboutName), subject, slant, (told.Weight ?? 0) * 0.5, null, speaker.Id, told.Id);
                 heard.Told = Repute.ToldAs(told);
                 Reactions.OnHeard(world, listener, speaker, told);
-                if (slant >= 0) SocialModel.NudgeFrom(world, listener.Id, told.About!, heard, ("friendship", Math.Round(slant * 6)), ("trust", Math.Round(slant * 4)));
-                else SocialModel.NudgeFrom(world, listener.Id, told.About!, heard, ("friendship", Math.Round(slant * 5)), ("trust", Math.Round(slant * 6)), ("resentment", Math.Round(-slant * 6)));
+                if (slant >= 0) SocialModel.NudgeFrom(world, listener.Id, subject, heard, ("friendship", Math.Round(slant * 6)), ("trust", Math.Round(slant * 4)));
+                else SocialModel.NudgeFrom(world, listener.Id, subject, heard, ("friendship", Math.Round(slant * 5)), ("trust", Math.Round(slant * 6)), ("resentment", Math.Round(-slant * 6)));
             }
         }
     }
@@ -326,8 +340,11 @@ public static partial class Life
                 switch (tone)
                 {
                     case "fight":
-                        if (starter) eventMemory = Remember(world, me, "argument", $"Had it out with {name}", otherId, -0.6, 60);
-                        else eventMemory = Remember(world, me, "argument", $"{name} picked a fight with me", otherId, -0.75, 66);
+                        // An ordered argument was already remembered when the row began.
+                        eventMemory = me.Memory.LastOrDefault(m => m.Kind == "argument" && m.About == otherId &&
+                            now - (m.Day * 1440 + m.Minute) <= 5);
+                        eventMemory ??= Remember(world, me, "argument", starter ? $"Had it out with {name}" : $"{name} picked a fight with me",
+                            otherId, starter ? -0.6 : -0.75, starter ? 60 : 66);
                         break;
                     case "apology":
                         if (starter) eventMemory = Remember(world, me, "apologized", $"Said sorry to {name}", otherId, 0.2, 30);
@@ -691,7 +708,6 @@ public static partial class Life
         var memory = Remember(world, actor, "turned_away", line, target.Id, romantic ? -0.55 : -0.45, romantic ? 52 : 42);
         ReactionHistory.Result(world, target, actor, "refuse", memory);
         BondLedger.Commit(world, actor.Id, target.Id, memory, pending);
-        BondLedger.Commit(world, target.Id, actor.Id, memory, pending, actor.Id);
         if (romantic) SocialModel.NudgeFrom(world, actor.Id, target.Id, memory, ("attraction", -6));
         var fear = actor.Life.Fears.Contains("rejection");
         AddMoodlet(world, actor, $"stung-{target.Id}", $"Stung by {t}", fear ? -10 : -5, "sad", fear ? 360 : 180, fear ? "fear" : "event");

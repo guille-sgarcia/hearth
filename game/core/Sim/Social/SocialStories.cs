@@ -60,7 +60,7 @@ public static partial class SocialStories
     }
 
     static bool Betrayed(World w, Agent a, Agent b) => a.Memory.Any(m =>
-        m.About == b.Id && (m.Told ?? m.Kind) == "betrayed_secret" && Life.Now(w) - (m.Day * 1440 + m.Minute) < 3 * 1440);
+        m.About == b.Id && m.Repaired != true && (m.Told ?? m.Kind) == "betrayed_secret" && Life.Now(w) - (m.Day * 1440 + m.Minute) < 3 * 1440);
 
     internal static IEnumerable<SocialOffer> Offers(World w, Agent a, Agent b) =>
         Available(w, a, b).Where(o => !Works.Did(w, Key(a, b, o.Id)));
@@ -225,7 +225,8 @@ public static partial class SocialStories
                     var sting = Disposition.Has(b, "forgiving") ? 9 : Disposition.Has(b, "grudge-holder") ? 32 : 23;
                     var insult = Latest(b, a.Id, "insult");
                     SocialModel.NudgeFrom(w, b.Id, a.Id, insult, ("resentment", sting), ("friendship", -12));
-                    SocialModel.NudgeFrom(w, a.Id, b.Id, Latest(a, b.Id, "insult"), ("resentment", 22), ("friendship", -8));
+                    var row = Life.Remember(w, a, "argument", $"Had a row with {Life.First(b)}", b.Id, -0.45, 48);
+                    SocialModel.NudgeFrom(w, a.Id, b.Id, row, ("resentment", 22), ("friendship", -8));
                     var cooled = new List<BondChange>();
                     BondLedger.PendingAffinity(w, cooled, a.Id, b.Id, -8);
                     BondLedger.Commit(w, b.Id, a.Id, insult, cooled);
@@ -294,7 +295,7 @@ public static partial class SocialStories
     internal static void Witness(World w, Agent viewer, Agent a, Agent b, string kind)
     {
         if (Latest(a, b.Id, kind) is not { } fact || viewer.Memory.Any(m => m.Kind == kind && m.Text == fact.Text && m.Day == w.Clock.Day)) return;
-        var seen = Life.Remember(w, viewer, kind, fact.Text, a.Id, (fact.Slant ?? 0) * 0.85, 68,
+        var seen = Life.Remember(w, viewer, kind, fact.Text, a.Id, kind is "plan_date" or "wedding" or "married" or "propose" ? 0 : (fact.Slant ?? 0) * 0.85, 68,
             participants: new() { viewer.Id, a.Id, b.Id });
         ReactionHistory.Record(w, viewer, a, "witness", line: seen.Text, trigger: seen);
         if (kind is "insult" or "caught_lie" or "betrayed_secret") Disposition.SawRow(w, viewer, a);

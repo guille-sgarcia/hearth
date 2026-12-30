@@ -171,7 +171,8 @@ public static partial class Life
             {
                 var old = agent.Memory[i];
                 if (old.Kind != kind || old.About != about || old.Heard != null || old.Repaired == true) continue;
-                if (Memories.Milestone(old) && old.Text != text) break;
+                if (old.Text != text || old.Day != world.Clock.Day || Math.Sign(old.Slant ?? 0) != Math.Sign(slant) ||
+                    now - (old.Day * 1440 + old.Minute) > 720) break;
                 if (SocialStories.Known(kind))
                 {
                     if (old.Text != text || old.Participants is { Count: > 2 }) break;
@@ -181,7 +182,6 @@ public static partial class Life
                     (old.Day, old.Minute, old.Slant, old.Weight) = (world.Clock.Day, world.Clock.Minute, slant, weight);
                     return old;
                 }
-                if (now - (old.Day * 1440 + old.Minute) > 720) break;
                 old.Weight = Memories.ClampWeight(Math.Max(old.Weight ?? 0, weight) + weight * 0.25);
                 old.Slant = Memories.ClampSlant(((old.Slant ?? 0) + slant) / 2 + Math.Sign(slant) * 0.05);
                 old.Text = text;
@@ -243,12 +243,18 @@ public static partial class Life
         double sum = 0;
         foreach (var memory in agent.Memory)
         {
-            if (memory.About != otherId || memory.Kind == null) continue;
+            if (memory.About != otherId || !Settles(memory)) continue;
             var weight = memory.Weight ?? 0;
             sum += (memory.Slant ?? 0) * weight * (memory.Heard != null ? 0.5 : 1);
         }
         return sum;
     }
+
+    // Relationship milestones describe a result. They cannot drive that same result tomorrow.
+    internal static bool Settles(Memory m) => m.Repaired != true &&
+        !(m.Kind == "insult" && m.Participants is { Count: 2 } pair && pair[1] == m.About) &&
+        m.Kind is not (null or "feud" or "friends" or "drifted" or "snubbed") &&
+        !(m.Participants is { Count: >= 3 } && m.Kind is "plan_date" or "propose" or "wedding" or "married");
 
     /// <summary>Once a day the strongest memories settle into how a person feels about the other.</summary>
     static void MemoryDrift(World world)
@@ -258,7 +264,7 @@ public static partial class Life
             var totals = new OrderedMap<double>();
             foreach (var memory in agent.Memory)
             {
-                if (memory.Kind == null || memory.About == null || memory.About == agent.Id) continue;
+                if (!Settles(memory) || memory.About == null || memory.About == agent.Id) continue;
                 var value = (memory.Slant ?? 0) * (memory.Weight ?? 0) * (memory.Heard != null ? 0.04 : 0.08);
                 totals[memory.About] = (totals.TryGetValue(memory.About, out var had) ? had : 0) + value;
             }
@@ -291,6 +297,16 @@ public static partial class Life
             if (me == null || other == null) continue;
             var ease = FORGIVE_PER_DAY + Needs.TraitAxis(me.Traits.Sociability, 0.5) * 1.5;
             if (me.HouseholdId == other.HouseholdId || SocialModel.IsKin(world, me.Id, other.Id)) ease += 1.5;
+            // A shared friend makes it easier to let a quarrel go. Time helps most
+            // when the last fresh grievance is behind them.
+            if (BondOf(world, me.Id, other.Id) is { Feud.Length: > 0 })
+            {
+                var hurt = me.Memory.LastOrDefault(m => m.About == other.Id && Settles(m) && m.Slant < -0.25);
+                if (hurt == null || world.Clock.Day - hurt.Day >= 5) ease += 1.5;
+                if (world.Agents.Any(p => p != me && p != other &&
+                    world.Society.Feelings.Exists(f => f.From == me.Id && f.To == p.Id && f.Friendship >= 48) &&
+                    world.Society.Feelings.Exists(f => f.From == other.Id && f.To == p.Id && f.Friendship >= 48))) ease += 0.75;
+            }
             if (Perks.Has(me, "peacemaker") || Perks.Has(other, "peacemaker")) ease += Perks.PEACE_PER_DAY;
             BondLedger.Move(row, "resentment", row.Resentment, Math.Max(0, row.Resentment - ease), null);
             row.Resentment = Math.Max(0, row.Resentment - ease);

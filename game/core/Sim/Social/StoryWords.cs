@@ -15,7 +15,7 @@ public static partial class SocialStories
         if (speaker.Needs.Hunger >= 16 && speaker.Needs.Energy >= 18 && speaker.Needs.Social < 70 &&
             row.Contributions != null && !w.LifeOff)
         {
-            var reason = BondLedger.Select(row.Contributions.Where(c => c.Friendship < 0),
+            var reason = BondLedger.Select(BondLedger.Current(w, row, -1).Where(c => c.Friendship < 0),
                 set => SocialOffers.Willing(w, listener, speaker, BondLedger.Without(row, set)));
             if (reason is { Count: 1 } && reason[0].Holder == speaker.Id)
                 shared = reason[0].Chain[0];
@@ -38,7 +38,7 @@ public static partial class SocialStories
             _ => ((int)(Life.Hash(w, name, other, w.Clock.Day) * 4)) switch
             {
                 0 => $"Later, {other}?",
-                1 => "I'm all talked out.",
+                1 => "Could we talk another time?",
                 2 => "I'd like a moment to myself.",
                 _ => "Another time, if that's all right."
             }

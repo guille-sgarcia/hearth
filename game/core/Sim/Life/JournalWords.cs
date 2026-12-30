@@ -87,22 +87,26 @@ public static partial class Journal
                     Clause(world, holder, subject, cause) is { } clause) return (holder, clause);
             return null;
         }
-        (Agent, Agent, Memory)? worst = null;
-        double most = 5;
-        foreach (var (me, other) in new[] { (a, b), (b, a) })
-        {
-            foreach (var memory in me.Memory)
-            {
-                if (memory.About != other.Id || memory.Kind == null || (memory.Slant ?? 0) >= 0 || Life.Now(world) - (memory.Day * 1440 + memory.Minute) > 14400) continue;
-                var force = -(memory.Slant ?? 0) * (memory.Weight ?? 0);
-                if (force <= most || Clause(world, me, other, memory) == null) continue;
-                most = force;
-                worst = (me, other, memory);
-            }
-        }
-        if (worst is not { } found) return null;
-        return (found.Item1, Clause(world, found.Item1, found.Item2, found.Item3)!);
+        return null;
     }
+
+    static (Agent Owner, Agent Other, Memory Fact)? Crossing(World w, Agent a, Agent b, double threshold, bool rising)
+    {
+        var ab = SocialModel.Feelings(w, a.Id, b.Id);
+        var ba = SocialModel.Feelings(w, b.Id, a.Id);
+        var friendship = (ab.Friendship + ba.Friendship) / 2;
+        if ((friendship >= threshold) != rising) return null;
+        var sign = rising ? 1 : -1;
+        var items = BondLedger.Current(w, ab, sign).Concat(BondLedger.Current(w, ba, sign))
+            .Where(c => c.Friendship * sign > 0 && c.Chain[0].Heard == null);
+        var cause = BondLedger.Select(items, set => (friendship - set.Sum(c => c.Friendship) / 2 >= threshold) != rising);
+        if (cause is not { Count: 1 }) return null;
+        var fact = cause[0].Chain[0];
+        return cause[0].Holder == a.Id ? (a, b, fact) : (b, a, fact);
+    }
+
+    internal static string Drifted(World w, Agent a, Agent b) =>
+        Crossing(w, a, b, 42, false) is { } c && Clause(w, c.Owner, c.Other, c.Fact) is { } words ? " " + words : "";
 
     static string? Clause(World world, Agent holder, Agent other, Memory memory)
     {
@@ -145,36 +149,26 @@ public static partial class Journal
         return " " + clause.Replace($" {Life.First(agent)}", " them", StringComparison.Ordinal);
     }
 
-    /// <summary>What brought two people together lately: " after a heart-to-heart", or nothing. The best thing either remembers of the other from the last three days.</summary>
-    public static string Thanks(World world, Agent a, Agent b)
+    /// <summary>Only name a recent event that put this pair over the friendship threshold.</summary>
+    public static string Thanks(World world, Agent a, Agent b, double threshold = 48)
     {
-        string? best = null;
-        double most = 0;
-        foreach (var (me, other) in new[] { (a, b), (b, a) })
+        if (Crossing(world, a, b, threshold, true) is not { } cause) return "";
+        var (me, other, memory) = cause;
+        if (Life.Now(world) - (memory.Day * 1440 + memory.Minute) > 2880) return "";
+        var (m, o) = (Life.First(me), Life.First(other));
+        var clause = memory.Kind switch
         {
-            foreach (var memory in me.Memory)
-            {
-                if (memory.About != other.Id || memory.Heard != null || (memory.Slant ?? 0) <= 0 || Life.Now(world) - (memory.Day * 1440 + memory.Minute) > 2880) continue;
-                var (m, o) = (Life.First(me), Life.First(other));
-                var clause = memory.Kind switch
-                {
-                    "gift" => $"after {o} brought {m} a gift",
-                    "comforted" => $"after {o} sat with {m} on a bad day",
-                    "confided" => "after a heart-to-heart",
-                    "kept_promise" => $"after {o} kept a promise to {m}",
-                    "home_admired" => $"after {m} saw {o}'s new rooms",
-                    "hosted" => $"after {m} came to {After(memory.Text, "Had a good time at ")}",
-                    "kind" when Has(memory.Text, "apologized") => $"after {o} said sorry",
-                    "good_talk" when Has(memory.Text, "augh") => "after a good laugh",
-                    _ => null,
-                };
-                var force = (memory.Slant ?? 0) * (memory.Weight ?? 0);
-                if (clause == null || force <= most) continue;
-                most = force;
-                best = clause;
-            }
-        }
-        return best != null ? " " + best : "";
+            "gift" => $"after {o} brought {m} a gift",
+            "comforted" => $"after {o} sat with {m} on a bad day",
+            "confided" => "after a heart-to-heart",
+            "kept_promise" => $"after {o} kept a promise to {m}",
+            "home_admired" => $"after {m} saw {o}'s new rooms",
+            "hosted" => $"after {m} came to {After(memory.Text, "Had a good time at ")}",
+            "kind" when Has(memory.Text, "apologized") => $"after {o} said sorry",
+            "good_talk" when Has(memory.Text, "augh") => "after a good laugh",
+            _ => null,
+        };
+        return clause != null ? " " + clause : "";
     }
 
     /// <summary>" after Soren broke a promise to Maren", or nothing.</summary>

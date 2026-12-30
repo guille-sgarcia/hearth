@@ -50,7 +50,7 @@ public static partial class SocialStories
     {
         var since = Math.Max(p.LastIssue ?? 0, Life.Now(w) - 7 * 1440);
         return me.Memory.LastOrDefault(m => m.About == them.Id && m.Heard == null && m.Repaired != true &&
-            m.Day * 1440 + m.Minute > since && m.Participants is not { Count: > 2 } && m.Slant < -0.4 &&
+            Life.Settles(m) && m.Day * 1440 + m.Minute > since && m.Participants is not { Count: > 2 } && m.Slant < -0.4 &&
             m.Kind is "broken_promise" or "betrayed_secret" or "caught_lie" or "missed_meeting" or "insult" or "argument");
     }
 
@@ -78,8 +78,12 @@ public static partial class SocialStories
             var confession = ReactionHistory.Record(w, third, me, "triangle", 1, line);
             if (confession != null) confession.ResultId = memory.Id;
             if (feelings.Contributions != null)
-                BondLedger.Attach(confession, BondLedger.Select(feelings.Contributions.Where(c => c.Friendship > 0 || c.Attraction > 0),
-                    set => BondLedger.Without(feelings, set) is { Friendship: < 28 } or { Attraction: < 34 }), "Their attraction has grown.");
+            {
+                var pivotal = BondLedger.Select(BondLedger.Current(w, feelings, 1).Where(c => c.Friendship > 0 || c.Attraction > 0),
+                    set => BondLedger.Without(feelings, set) is { Friendship: < 28 } or { Attraction: < 34 });
+                BondLedger.Attach(confession, pivotal, pivotal == null ? "They felt ready to speak." :
+                    BondLedger.Without(feelings, pivotal).Attraction < 34 ? "Their attraction has grown." : "Their friendship has grown.");
+            }
             Moments.Start(w, third, me, "triangle");
             Life.AddMoodlet(w, me, "torn", $"How do I tell {Life.First(partner)}?", -5, "tense", 360);
             return;
@@ -191,7 +195,7 @@ public static partial class SocialStories
         {
             record.Note = willing ? "They felt ready to try again." : "They weren't ready to try again.";
             if (row.Contributions != null)
-                BondLedger.Attach(record, BondLedger.Select(row.Contributions.Where(c =>
+                BondLedger.Attach(record, BondLedger.Select(BondLedger.Current(w, row, willing ? 1 : -1).Where(c =>
                     (c.Trust + c.Closeness - c.Resentment) * (willing ? 1 : -1) > 0),
                     set => Willing(BondLedger.Without(row, set),
                         repaired && !set.Any(c => c.Chain[0].Id == p.RepairId)) != willing), record.Note);

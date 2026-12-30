@@ -7,6 +7,13 @@ namespace Hearth.Core.Sim;
 /// <summary>Test the actual answer before any marks, relationship changes or new memories are written.</summary>
 public static class RefusalEvidence
 {
+    static bool AcceptedWithout(World w, Agent asker, Agent responder, string offer, IEnumerable<string?> ids)
+    {
+        var row = SocialModel.Feelings(w, responder.Id, asker.Id);
+        var removed = BondLedger.Current(w, row, -1).Where(c => ids.Contains(c.Chain[0].Id));
+        return new OfferPreview(w, asker, responder).WithFeelings(offer, BondLedger.Without(row, removed)) == null;
+    }
+
     // The promise cooldown and the memory represent the same event. Remove both
     // on an isolated pair, and check that the proposal would actually go ahead.
     internal static void Promise(World w, Agent a, Agent b, ReactionRecord? r)
@@ -15,7 +22,7 @@ public static class RefusalEvidence
         var recent = new List<BondChange>();
         foreach (var person in new[] { a, b })
         foreach (var m in person.Memory)
-            if (m.Id != null && m.About == (person == a ? b.Id : a.Id) && m.Kind == "broken_promise" &&
+            if (m.Id != null && m.About == (person == a ? b.Id : a.Id) && m.Kind == "broken_promise" && m.Repaired != true &&
                 Life.Now(w) - (m.Day * 1440 + m.Minute) < 7 * 1440)
                 recent.Add(new() { Holder = person.Id, Chain = new() { (Memory)m.ShallowCopy() } });
         if (recent.Count == 0) return;
@@ -32,7 +39,7 @@ public static class RefusalEvidence
                 agent.Memory = person.Memory.Where(m => !removed.Any(c => c.Chain[0].Id == m.Id)).ToList();
                 return agent;
             }
-            return new OfferPreview(trial, Without(a), Without(b)).Refusal("propose") == null;
+            return AcceptedWithout(trial, Without(a), Without(b), "propose", removed.Select(c => c.Chain[0].Id));
         });
         if (changed != null) BondLedger.Attach(r, changed, "A promise was broken recently.");
     }
@@ -40,9 +47,12 @@ public static class RefusalEvidence
     public static IReadOnlyList<Memory> Causes(World world, Agent asker, Agent responder, string offer, SocialReply reply)
     {
         if (reply.Kind != "refuse" || responder.Life == null || world.LifeOff) return Array.Empty<Memory>();
-        // Replay direct memory rules here. BondLedger separately tests numeric effects.
+        if (reply.Line == $"{Life.First(responder)} still wants some space." &&
+            SocialDay.PreviousRefusal(world, asker.Id, responder.Id, offer)?.MemoryId is { } id &&
+            responder.Memory.Find(m => m.Id == id && m.Kind == "said_no") is { } prior) return new[] { prior };
+        // Undo both the memory and its numeric effects in the same trial.
         if (!reply.FromMood && offer is not ("lie" or "favour")) return Array.Empty<Memory>();
-        var candidates = responder.Memory.Where(m => m.Id != null && (reply.FromMood
+        var candidates = responder.Memory.Where(m => m.Id != null && m.Repaired != true && (reply.FromMood
             ? responder.Life.Shown.Any(x => x.Source == "memory" && x.Id == m.Id && x.Value < 0)
             : m.About == asker.Id && (m.Told ?? m.Kind) is "caught_lie" or "betrayed_secret"))
             .OrderByDescending(m => Math.Abs((m.Weight ?? 0) * (m.Slant ?? 0)) * (m.Heard == null ? 1 : 0.5))
@@ -60,7 +70,7 @@ public static class RefusalEvidence
                 Moods.AddRemembered(shown, copy);
                 copy.Life.Feeling = Moods.EmotionOf(shown, out _);
             }
-            return new OfferPreview(world, asker, copy).Refusal(offer) == null;
+            return AcceptedWithout(world, asker, copy, offer, removed.Select(m => m.Id));
         }
 
         foreach (var m in candidates) if (Changes(new() { m })) return new[] { m };

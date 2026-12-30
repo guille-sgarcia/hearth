@@ -45,7 +45,7 @@ public static class Reactions
     /// <summary>How long a scene can be walked in on.</summary>
     public const double SCENE_MINUTES = 7;
     /// <summary>Cooldowns per pair, in sim minutes.</summary>
-    public const double GREET_AGAIN = 300, WORD_AGAIN = 1200, AWAY_AGAIN = 200, COMFORT_AGAIN = 480, SNUB_AGAIN = 1440, SMILE_AGAIN = 240;
+    public const double GREET_AGAIN = 300, WORD_AGAIN = 1200, AWAY_AGAIN = 5 * 1440, COMFORT_AGAIN = 480, SNUB_AGAIN = 1440, SMILE_AGAIN = 240;
     /// <summary>Resentment from which a person looks away, and sadness that shows.</summary>
     public const double SORE = 40, LOW = 0.35;
     /// <summary>A couple this long together (minutes) is no news when seen.</summary>
@@ -187,9 +187,7 @@ public static class Reactions
         // (What has just hit them shows first; they look away once it has sunk in.)
         if (!Ready(state, key, now) || !Gestures(me) || (me.Life!.React is { Kind: "hurt" or "sting" or "stare" } last && now - last.At < 3)) return;
         Wait(state, key, now + AWAY_AGAIN);
-        var reason = Show(world, me, "away", them);
-        // The sight of them brings it back.
-        BondLedger.Reinforce(world, me, them, reason);
+        Show(world, me, "away", them);
         // The one passed over notices, if they thought the two of them were all right.
         var snub = $"snub|{them.Id}|{me.Id}";
         if (seen && Sight.Gap(me, them) < 7 && Ready(state, snub, now) && !Sore(world, them, me) && SocialModel.Feelings(world, them.Id, me.Id).Familiarity >= 30)
@@ -197,7 +195,7 @@ public static class Reactions
             Wait(state, snub, now + SNUB_AGAIN);
             var memory = Life.Remember(world, them, "snubbed", $"{Life.First(me)} looked straight through me", me.Id, -0.3, 30);
             ReactionHistory.Result(world, me, them, "away", memory);
-            SocialModel.NudgeFrom(world, them.Id, me.Id, memory, ("friendship", -4), ("resentment", 9));
+            SocialModel.NudgeFrom(world, them.Id, me.Id, memory, ("friendship", -1));
         }
         if (AtLeisure(world, me) && !Pressed(me) && Sight.Gap(me, them) < 8) TurnAside(world, me, them);
     }

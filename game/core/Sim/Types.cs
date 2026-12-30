@@ -655,6 +655,7 @@ public sealed class SocialMark : JsObject
     public string OfferId { get; set; } = "";
     public string Result { get; set; } = "";
     public string? Instead { get; set; }
+    public string? MemoryId { get; set; }
 }
 
 public sealed class GatheringMark : JsObject

@@ -10,7 +10,7 @@ public sealed partial record Disposition
         "jealous" => "Needs to know where they stand with the people they love.",
         "hot-headed" => "Burns off a bad mood and won't let a slight pass.",
         "romantic" => "Makes time for a sweetheart, even on a busy day.",
-        "loner" => "Would rather read in peace than make small talk.",
+        "loner" => "Likes quiet time and short conversations.",
         "ambitious" => "Wants the next job up and puts in the hours for it.",
         "lazy" => "Would rather put their feet up than start another job.",
         "generous" => "Likes to send a neighbour home with something warm.",

@@ -87,7 +87,7 @@ public static partial class SocialStories
             _ => " once the hurt had time to fade"
         });
         else if (story.Length == 0) story = $"{names} are still rivals, but the anger has eased";
-        else if (!explained) story += cause == null ? " as resentment built up" : $". What still stung: {cause.Text}";
+        else if (!explained) story += " as resentment built up";
         if (reaction != null) reaction.Line = story;
         Life.Tell(w, story, new() { a.Id, b.Id }, !peace, kind, peace ? 58 : pair.Feud == "enemies" ? 80 : 70, story, reaction?.ResultId ?? reaction?.EventSource);
     }

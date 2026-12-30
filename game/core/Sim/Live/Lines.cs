@@ -149,7 +149,7 @@ public static class Lines
     {
         T("I was just thinking about that, {them}."), T("Good times, weren't they?"), T("We should do that again."), T("That's still one of my favourite days."),
         T("Remember that, {them}? I do."), T("Funny what sticks with you."), T("I told everyone at home about it."),
-        T("Feels like yesterday."), T("Can you believe it was only the other {weekday}?"), T("I smile every time I think of it."),
+        T("Feels like yesterday."), T("Do you remember that day?"), T("I smile every time I think of it."),
         T("We'll laugh about that for years, {them}."), T("That was a good {season} day."), T("You were there, so you know."),
         T("I'd do it all again."), T("Makes me glad I live on this lane."),
     };
