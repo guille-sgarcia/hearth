@@ -170,7 +170,25 @@ public static class HomePlots
 
     public static string? Missing(HouseholdModel model) => Check(model).Missing;
 
-    internal sealed record Access(IReach? Routes, HashSet<string> Usable)
+    // The first two strides inside the door have to leave room for a turn.
+    // A long bed or a partition straight across this approach can make the
+    // cell path turn more sharply than a walking body can.
+    internal static IEnumerable<Vec2> Approach(HouseholdModel model)
+    {
+        var door = Entrance(model);
+        if (door == null && Layout.StructureById(model.ResidencePlaceId) is { DoorX: double x } site)
+        {
+            var z = site.MinZ > 0 ? site.MinZ : site.MaxZ;
+            var sign = site.MinZ > 0 ? 1 : -1;
+            door = new(new Spot(x, z + .75 * sign), new Spot(x, z - .85 * sign));
+        }
+        if (door == null) yield break;
+        for (int i = 0; i <= 5; ++i)
+            yield return new Vec2(door.Inside.X + (door.Inside.X - door.Outside.X) * i / 5,
+                door.Inside.Z + (door.Inside.Z - door.Outside.Z) * i / 5);
+    }
+
+    internal sealed record Access(IReach? Routes, HashSet<string> Usable, bool EntryClear)
     {
         internal bool CanStand(double x, double z, double story) => Routes?.Has(x, z, story) ?? true;
     }
@@ -183,7 +201,7 @@ public static class HomePlots
         var usable = model.Furniture.Where(p => BuildLife.FixtureOfPiece(p) is
                 "bed" or "larder" or "cupboard" or "toilet" or "sink" or "tub" or "shower" or "cot" or "table")
             .Where(p => BuildLife.Usable(model, p, routes)).Select(p => p.Id).ToHashSet();
-        return new Access(routes, usable);
+        return new Access(routes, usable, Approach(model).All(p => !Grid.BodyBlocked(p.X, p.Z)));
     });
 
     // A lane house can predate plumbing, have an open gap for a front door or keep
@@ -237,15 +255,7 @@ public static class HomePlots
                     return "Keep a reachable fridge or food cupboard";
                 if (before.Contains("toilet") && !after.Contains("toilet")) return "Keep a reachable toilet";
             }
-            // A chain of cells in which a body can individually squeeze isn't
-            // necessarily a walk around a bend. Keep a full-width approach
-            // where the house already offered one.
-            var roomy = ReachableFixtures(entry!, Reach.Every(entry!, Grid.BODY_RADIUS), old!);
-            var kept = ReachableFixtures(model, Reach.Every(model, Grid.BODY_RADIUS), next);
-            if (roomy.Contains("bed") && !kept.Contains("bed")) return "Leave room to walk to a bed";
-            if (roomy.Overlaps(new[] { "cupboard", "larder" }) && !kept.Overlaps(new[] { "cupboard", "larder" }))
-                return "Leave room to walk to food";
-            if (roomy.Contains("toilet") && !kept.Contains("toilet")) return "Leave room to walk to the toilet";
+            if (old!.EntryClear && !next.EntryClear) return "Leave space to turn inside the front door";
             if (before.Contains("cot") && !after.Contains("cot") && Family.InfantsAt(world, home.Id).Any())
                 return "Keep a reachable cot";
         }

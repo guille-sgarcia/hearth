@@ -299,27 +299,12 @@ public static class Furnish
         HashSet<string>? existing = null;
         var plot = HomePlots.Find(model.ResidencePlaceId) != null;
         bool? ready = null;
-        var door = HomePlots.Entrance(model);
-        var site = Layout.StructureById(model.ResidencePlaceId);
-        if (!plot && site?.DoorX is { } frontX)
-        {
-            var z = site.MinZ > 0 ? site.MinZ : site.MaxZ;
-            var sign = site.MinZ > 0 ? 1 : -1;
-            door = new(new Spot(frontX, z + .75 * sign), new Spot(frontX, z - .85 * sign));
-        }
+        var approach = HomePlots.Approach(model).ToArray();
         bool InEntry(FurniturePiece p)
         {
-            if (door == null || (p.Story ?? 0) != 0 || !Occupy.Blocks(p)) return false;
+            if ((p.Story ?? 0) != 0 || !Occupy.Blocks(p)) return false;
             var span = Occupy.PieceSpan(p);
-            // Leave the first couple of strides clear. A bed immediately
-            // behind a doorway can admit one body but prevent a turn.
-            for (int i = 0; i <= 5; ++i)
-            {
-                var at = new Vec2(door.Inside.X + (door.Inside.X - door.Outside.X) * i / 5,
-                    door.Inside.Z + (door.Inside.Z - door.Outside.Z) * i / 5);
-                if (Geom.DistToSegment(span.A, span.B, at) < span.Thickness / 2 + Grid.BODY_RADIUS + .1) return true;
-            }
-            return false;
+            return approach.Any(at => Geom.DistToSegment(span.A, span.B, at) < span.Thickness / 2 + Grid.BODY_RADIUS + .1);
         }
         bool Fits(HouseholdModel next)
         {
