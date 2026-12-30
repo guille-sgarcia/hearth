@@ -184,6 +184,8 @@ public sealed class LifeState : JsObject
     public WorksState? Works { get; set; }
     /// <summary>The families: the tree, little ones, those on the way (core/Sim/Family). Null until the lane's first life tick.</summary>
     public FamilyState? Family { get; set; }
+    /// <summary>What has come up between people, what is on its way because of it, and how their goals ended (core/Sim/Story). Null until the lane's first life tick.</summary>
+    public StoryState? Story { get; set; }
 }
 
 /// <summary>A house whose rooms an edit lifted: from what score to what, since when, and who has seen it.</summary>

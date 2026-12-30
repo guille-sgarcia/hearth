@@ -127,6 +127,7 @@ public static partial class Life
         Works.Tick(world);
         Family.Tick(world, minute, crossed, halfHour, newDay);
         LifeGoals.Tick(world, halfHour);
+        Director.Tick(world, halfHour);
         if (halfHour)
         {
             KeepPromises(world);

@@ -262,7 +262,10 @@ public static class Happenings
         }
         var before = town.Events.Count;
         town.Events.RemoveAll((item) => (item.State is "over" or "off") && item.EndsAt < now - KEEP_OVER * 1440);
-        if (town.Events.Count != before) town.Revision++;
+        if (town.Events.Count == before) return;
+        town.Revision++;
+        // (One that was called off never came to its end: what it was for goes with it.)
+        world.Life?.Family?.Occasions.RemoveAll((row) => town.Events.All((item) => item.Id != row.EventId));
     }
 
     static string Weather(Weather sky) => sky.Kind switch { "snow" => "Snow", "storm" => "The storm", "rain" => "Rain", _ => "The cold" };

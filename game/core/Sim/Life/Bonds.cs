@@ -818,6 +818,7 @@ public static partial class Life
             world.Life?.Tidy.Remove(from!.Id);
             if (world.Life?.Meals is { } meals && meals.RemoveAll((meal) => meal.HouseholdId == from!.Id) > 0 && meals.Count == 0) world.Life.Meals = null;
             foreach (var key in world.Life?.Purse?.Had.Keys.Where((k) => k.StartsWith(from!.Id + ":", StringComparison.Ordinal)).ToList() ?? new()) world.Life!.Purse!.Had.Remove(key);
+            LifeSave.LetGo(world);
         }
         if (from != null && !emptied) NoteDeparture(world, agent, fromId);
         NoteArrival(world, agent, to.Id, quiet);

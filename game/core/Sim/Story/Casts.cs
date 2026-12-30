@@ -146,6 +146,9 @@ public static class Casts
         return Pick(names, next);
     }
 
+    /// <summary>The body a first name of ours goes with.</summary>
+    public static string FrameOf(string first) => Array.IndexOf(MASC, first) >= 0 ? "masculine" : "feminine";
+
     public static string FamilyFor(Func<double> next) => Pick(FAMILIES, next);
 
     static double Spread(Func<double> next) => Math.Round(0.12 + next() * 0.78, 2);

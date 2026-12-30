@@ -1,0 +1,347 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Hearth.Core.Creator;
+using Hearth.Core.Menu;
+using Hearth.Core.Sim;
+using Hearth.Creator;
+using Hearth.Hud;
+using static Hearth.Hud.HudParts;
+using Action = System.Action;
+using Control = Godot.Control;
+
+namespace Hearth.Menu;
+
+/// <summary>
+/// The page that begins a new game, three ways: a household of Cinder Lane classic, one of a lane of other people (made
+/// from a number, and made again as often as asked), or people of the player's own moved into a house on either.
+/// </summary>
+public sealed partial class MenuLayer
+{
+    static readonly (string Id, string Label, string Tip)[] STARTS =
+    {
+        ("classic", "Cinder Lane classic", "The nine people the lane has always had"),
+        ("fresh", "A new lane", "The same houses, and other people in them: families, old friends, old quarrels"),
+        ("own", "Your own household", "One to eight people of your own, moved in on the first morning"),
+    };
+    static readonly (string Label, double Marks, string Tip)[] PURSES =
+    {
+        ("Next to nothing", 12, "Two days' food. Somebody had better find work"),
+        ("Enough", HouseholdPlan.USUAL_PURSE, "A week or so, with care"),
+        ("Comfortable", 150, "Room for a mistake or two"),
+        ("Plenty", 400, "Most of a house, or a very good bed"),
+    };
+
+    string start = "classic";
+    double freshSeed = Math.Floor(GD.Randf() * 100000) + 1;
+    readonly Dictionary<(string Lane, double Seed), (List<StartHome> Homes, List<StartHouse> Houses)> lanes = new();
+    string? homeId, personId;
+
+    HouseholdPlan? own;
+    string ownLane = NewGames.FRESH;
+    int opened;
+
+    string LaneNow => start == "own" ? ownLane : start;
+    (string, double) LaneKey => (LaneNow, LaneNow == NewGames.FRESH ? freshSeed : NewGames.CLASSIC_SEED);
+
+    void NewPage(string way)
+    {
+        if (STARTS.Any((one) => one.Id == way)) start = way;
+        Head("house-line", "New game");
+        foreach (var (id, label, tip) in STARTS)
+        {
+            var tab = Button("TopicPill", label, () => { start = id; Open("new"); }, tip, toggle: true);
+            tab.SetPressedNoSignal(id == start);
+            tabs.AddChild(tab);
+        }
+        DrawStart();
+    }
+
+    void DrawStart()
+    {
+        Clear(body);
+        Clear(sheetFoot);
+        if (!lanes.TryGetValue(LaneKey, out var lane))
+        {
+            status.Text = "Looking up and down the lane…";
+            LookUp(LaneKey);
+            return;
+        }
+        status.Text = "";
+        if (start == "own") DrawOwn(lane.Houses);
+        else DrawHomes(lane.Homes);
+        Relayout();
+    }
+
+    async void LookUp((string Lane, double Seed) key)
+    {
+        try { lanes[key] = (await host.Homes(key.Lane, key.Seed), await host.Houses(key.Lane, key.Seed)); }
+        catch (Exception error) { if (IsInsideTree()) Say(error.Message); return; }
+        if (!IsInsideTree() || page != "new" || LaneKey != key) return;
+        DrawStart();
+        FocusFirst(body);
+    }
+
+    /// <summary>Draw again where the page stood, with the keyboard on the same thing.</summary>
+    void Redraw(string? focus = null)
+    {
+        var at = scroll.ScrollVertical;
+        DrawStart();
+        Callable.From(() =>
+        {
+            scroll.ScrollVertical = at;
+            if (KeyboardNav && focus != null) (body.FindChild(focus, true, false) as Control)?.GrabFocus();
+        }).CallDeferred();
+    }
+
+    static HFlowContainer Flow()
+    {
+        var flow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        flow.AddThemeConstantOverride("h_separation", 8);
+        flow.AddThemeConstantOverride("v_separation", 8);
+        return flow;
+    }
+
+    // ---- somebody who lives there
+
+    void DrawHomes(List<StartHome> homes)
+    {
+        var picked = homes.FirstOrDefault((home) => home.Id == homeId) ?? homes[0];
+        homeId = picked.Id;
+        var person = picked.People.FirstOrDefault((one) => one.Id == personId) ?? picked.People[0];
+        personId = person.Id;
+        var top = Row(8);
+        var asking = Text("SectionLabel", "Who will you play?");
+        asking.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        asking.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        top.AddChild(asking);
+        if (start == "fresh") top.AddChild(Button("SheetButton", "Other people", () => { freshSeed = Math.Floor(GD.Randf() * 100000) + 1; (homeId, personId) = (null, null); DrawStart(); }, "Another lane altogether"));
+        body.AddChild(top);
+        foreach (var home in homes)
+        {
+            var card = Make<PanelContainer>("FlatCard", $"Home-{home.Id}");
+            var column = Column(8);
+            card.AddChild(column);
+            var head = Row(10);
+            var name = Text("CardTitle", home.Name);
+            name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            head.AddChild(name);
+            var facts = Text("MetaLabel", string.Join(" · ", new[] { home.About, home.Tenure, $"{home.Marks:0} marks" }.Where((part) => part.Length > 0)));
+            facts.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            head.AddChild(facts);
+            column.AddChild(head);
+            var people = Flow();
+            foreach (var one in home.People) people.AddChild(PersonCard(home, one, one == person));
+            column.AddChild(people);
+            body.AddChild(card);
+        }
+        Foot($"{person.Name}, {picked.Name}", null, "Make them my own", "Their looks and clothes first, in the creator; then the first morning");
+    }
+
+    Button PersonCard(StartHome home, StartPerson person, bool chosen)
+    {
+        var face = Row(8);
+        var picture = new Portrait { CustomMinimumSize = new Vector2(38, 50), MouseFilter = Control.MouseFilterEnum.Ignore };
+        picture.SetLook(person.Look);
+        face.AddChild(picture);
+        var words = Column(0);
+        words.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        words.AddChild(Text("GoalTitle", person.Name));
+        words.AddChild(Text("MetaLabel", person.Line));
+        face.AddChild(words);
+        if (chosen) face.AddChild(HudIcons.Icon("check-circle", 18, HudTheme.Green));
+        var button = Composed("CardItem", face, () => { (homeId, personId) = (home.Id, person.Id); Redraw($"Person-{person.Id}"); }, $"Play {person.Name} first");
+        button.Name = $"Person-{person.Id}";
+        button.ToggleMode = true;
+        button.SetPressedNoSignal(chosen);
+        return button;
+    }
+
+    void Foot(string line, string? problem, string makeOver, string tip)
+    {
+        sheetFoot.AddChild(new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore });
+        var foot = Row(8);
+        var chosen = Text("BodyLabel", problem ?? line, wrap: true);
+        chosen.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        chosen.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        foot.AddChild(chosen);
+        var dress = Button("SheetButton", makeOver, () => Start(true), tip).With("palette");
+        var play = Button("PrimaryButton", "Begin", () => Start(false), "The first morning, as they are");
+        dress.Disabled = play.Disabled = problem != null;
+        foot.AddChild(dress);
+        foot.AddChild(play);
+        sheetFoot.AddChild(foot);
+    }
+
+    void Start(bool makeOver)
+    {
+        var (lane, seed) = LaneKey;
+        var game = new NewGame(lane, seed);
+        if (start == "own") game = game with { Own = own, Play = opened };
+        else if (homeId != null && personId != null) game = game with { HouseholdId = homeId, AgentId = personId };
+        else return;
+        Do("The first morning…", () => host.Begin(game, makeOver));
+    }
+
+    // ---- people of one's own
+
+    static double Dice() => Math.Floor(GD.Randf() * 1e6);
+
+    void Change(HouseholdPlan next, string? focus = null)
+    {
+        own = next;
+        opened = Math.Clamp(opened, 0, Math.Max(0, next.People.Count - 1));
+        Redraw(focus);
+    }
+
+    void DrawOwn(List<StartHouse> houses)
+    {
+        own ??= HouseholdPlan.Fresh(Dice());
+        var plan = own;
+        body.AddChild(Text("SectionLabel", "Who lives there?"));
+        for (var i = 0; i < plan.People.Count; i++) body.AddChild(i == opened ? OpenCard(plan, i) : ShutCard(plan, i));
+        if (plan.People.Count < HouseholdPlan.MOST)
+        {
+            var add = Button("SheetButton", "Add someone", () => { opened = own!.People.Count; Change(own.Add(Dice())); }, $"Up to {HouseholdPlan.MOST}, of any age. A child under five comes with a cot");
+            add.Name = "AddPerson";
+            add.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+            body.AddChild(add);
+        }
+
+        body.AddChild(Text("SectionLabel", "In the purse"));
+        var purses = Flow();
+        foreach (var (label, marks, tip) in PURSES) purses.AddChild(Pill($"{label} · {marks:0}", plan.Purse == marks, () => Change(own! with { Purse = marks }, $"Purse-{marks:0}"), tip, $"Purse-{marks:0}"));
+        body.AddChild(purses);
+
+        body.AddChild(Text("SectionLabel", "Neighbours"));
+        var which = Flow();
+        foreach (var (id, label, tip) in STARTS.Where((one) => one.Id != "own"))
+            which.AddChild(Pill(label, ownLane == id, () => { ownLane = id; own = own! with { House = null }; Redraw($"Lane-{id}"); }, tip, $"Lane-{id}"));
+        body.AddChild(which);
+
+        body.AddChild(Text("SectionLabel", "Which house?"));
+        var beds = plan.People.Count((person) => person.Years >= 5);
+        var going = houses.FirstOrDefault((house) => house.Id == plan.House)
+            ?? houses.FirstOrDefault((house) => house.Occupants.Length == 0 && house.Sleeps >= beds) ?? houses.FirstOrDefault((house) => house.Sleeps >= beds) ?? houses[0];
+        var list = Flow();
+        foreach (var house in houses)
+        {
+            var words = Column(0);
+            words.AddChild(Text("GoalTitle", house.Name));
+            words.AddChild(Text("MetaLabel", house.Occupants.Length == 0 ? $"Empty · sleeps {house.Sleeps}" : $"Sleeps {house.Sleeps}"));
+            var button = Composed("CardItem", words, () => Change(own! with { House = house.Id }, $"House-{house.Id}"),
+                house.Occupants.Length == 0 ? "It stands empty" : $"{house.Occupants} would live somewhere else, and never have been here");
+            button.Name = $"House-{house.Id}";
+            button.ToggleMode = true;
+            button.SetPressedNoSignal(house == going);
+            list.AddChild(button);
+        }
+        body.AddChild(list);
+        var notes = new List<string>();
+        if (going.Occupants.Length > 0) notes.Add($"In this game {going.Occupants} will never have lived at {going.Name}.");
+        if (going.Sleeps < beds) notes.Add($"{going.Name} has beds for {going.Sleeps}: somebody will be on the sofa.");
+        if (notes.Count > 0) body.AddChild(Text("NoteLabel", string.Join(" ", notes), wrap: true));
+
+        var first = plan.People.ElementAtOrDefault(opened) is { } now && Grown.Is(now.Years) ? now : plan.People.FirstOrDefault((person) => Grown.Is(person.Years));
+        Foot(first != null ? $"{going.Name}, played as {first.First} first" : "", plan.Problem(), "Dress them first", "Their looks and clothes, in the creator; then the first morning");
+    }
+
+    static Button Pill(string label, bool on, Action press, string tip, string name)
+    {
+        var pill = Button("TopicPill", label, press, tip, toggle: true);
+        pill.Name = name;
+        pill.SetPressedNoSignal(on);
+        return pill;
+    }
+
+    static string Site(string? career) => Workplaces.WORK_SITES.FirstOrDefault((site) => site.CareerId == career)?.Name ?? "No work";
+
+    static string TiesLine(HouseholdPlan plan, int at)
+    {
+        var parts = new List<string>();
+        for (var other = 0; other < plan.People.Count; other++)
+            if (other != at && plan.TieOf(at, other) is { } kind) parts.Add($"{HouseholdPlan.LabelOf(kind).ToLowerInvariant()} of {plan.People[other].First}");
+        return parts.Count == 0 ? "" : char.ToUpperInvariant(parts[0][0]) + string.Join(", ", parts)[1..];
+    }
+
+    Button ShutCard(HouseholdPlan plan, int at)
+    {
+        var person = plan.People[at];
+        var words = Column(0);
+        words.AddChild(Text("GoalTitle", person.Name.Length > 0 ? person.Name : "Nobody yet"));
+        words.AddChild(Text("MetaLabel", string.Join(" · ", new[] { $"{person.Years:0}", person.Career != null ? Site(person.Career) : "", TiesLine(plan, at) }.Where((part) => part.Length > 0))));
+        var card = Composed("CardItem", words, () => { opened = at; Redraw($"Own-{at}"); }, "Change them");
+        card.Name = $"Own-{at}";
+        card.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        return card;
+    }
+
+    PanelContainer OpenCard(HouseholdPlan plan, int at)
+    {
+        var person = plan.People[at];
+        var card = Make<PanelContainer>("FlatCard", $"Own-{at}");
+        var column = Column(10);
+        card.AddChild(column);
+
+        var names = Row(8);
+        LineEdit Word(string text, string hint, Func<PlanPerson, string, PlanPerson> set)
+        {
+            var line = Line(text);
+            line.MaxLength = 20;
+            line.PlaceholderText = hint;
+            // (Typed letters go in at once and nothing is drawn again under the pen; the rest of the page hears of it on leaving.)
+            line.TextChanged += (typed) => own = own!.Edit(at, (one) => set(one, typed));
+            line.TextSubmitted += (_) => Redraw();
+            line.FocusExited += () => Callable.From(() => { if (IsInsideTree() && page == "new" && start == "own" && GetViewport().GuiGetFocusOwner() is not LineEdit) Redraw(); }).CallDeferred();
+            return line;
+        }
+        names.AddChild(Word(person.First, "First name", (one, text) => one with { First = text }));
+        names.AddChild(Word(person.Family, "Family name", (one, text) => one with { Family = text }));
+        if (plan.People.Count > 1) names.AddChild(IconButton("CloseButton", "trash", () => Change(own!.Remove(at)), $"Take {person.First} out"));
+        column.AddChild(names);
+
+        var facts = Flow();
+        void Years(double by) => Change(own!.Edit(at, (one) => one with { Years = one.Years + by }));
+        foreach (var (label, by) in new[] { ("−10", -10.0), ("−1", -1) }) facts.AddChild(Button("SheetButton", label, () => Years(by), "Younger"));
+        var age = Text("CardTitle", person.Years < 1 ? "A baby" : person.Years == 1 ? "1 year old" : $"{person.Years:0} years old");
+        age.CustomMinimumSize = new Vector2(120, 0);
+        age.HorizontalAlignment = HorizontalAlignment.Center;
+        age.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        facts.AddChild(age);
+        foreach (var (label, by) in new[] { ("+1", 1.0), ("+10", 10) }) facts.AddChild(Button("SheetButton", label, () => Years(by), "Older"));
+        foreach (var (frame, label) in new[] { ("feminine", CreatorText.FrameFeminine), ("masculine", CreatorText.FrameMasculine) })
+            facts.AddChild(Pill(label, person.Frame == frame, () => Change(own!.Edit(at, (one) => one with { Frame = frame }), $"Frame-{frame}"), "The body they begin with; the creator changes all of it", $"Frame-{frame}"));
+        if (Grown.Is(person.Years))
+            facts.AddChild(Button("SheetButton", $"Work: {Site(person.Career)}", () => Ask($"Where does {person.First} work?", "", Workplaces.WORK_SITES
+                .Select((site) => (site.Name, (Action?)(() => Change(own!.Edit(at, (one) => one with { Career = site.CareerId }))))).Append(("No work", () => Change(own!.Edit(at, (one) => one with { Career = null })))).ToArray()), "A first post at one of the lane's workplaces, or none"));
+        column.AddChild(facts);
+
+        if (person.Years >= 5)
+        {
+            column.AddChild(Text("MetaLabel", "By nature"));
+            var nature = Flow();
+            foreach (var trait in Life.TRAITS)
+            {
+                var on = person.Traits.Contains(trait.Id);
+                nature.AddChild(Pill(trait.Label, on, () => Change(own!.Edit(at, (one) => one with { Traits = new Backstory { Traits = one.Traits }.WithTrait(trait.Id, !on).Traits }), $"Trait-{trait.Id}"), on ? "Leave it to chance" : "What is not chosen is left to chance", $"Trait-{trait.Id}"));
+            }
+            column.AddChild(nature);
+        }
+
+        if (plan.People.Count > 1)
+        {
+            column.AddChild(Text("MetaLabel", $"What is {(person.First.Length > 0 ? person.First : "this one")} to the others?"));
+            var ties = Flow();
+            for (var other = 0; other < plan.People.Count; other++)
+            {
+                if (other == at) continue;
+                var (to, them) = (other, plan.People[other]);
+                ties.AddChild(Button("SheetButton", $"{them.First}: {HouseholdPlan.LabelOf(plan.TieOf(at, other)).ToLowerInvariant()}", () => Ask($"What is {person.First} to {them.First}?", "", plan.Options(at, to)
+                    .Select((kind) => (HouseholdPlan.LabelOf(kind), (Action?)(() => Change(own!.Relate(at, to, kind))))).Append((HouseholdPlan.LabelOf(null), () => Change(own!.Relate(at, to, null)))).ToArray())));
+            }
+            column.AddChild(ties);
+        }
+        return card;
+    }
+}

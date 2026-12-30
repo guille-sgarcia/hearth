@@ -48,8 +48,9 @@ public sealed class FakeMenuHost : IMenuHost
 
     public Task<string?> Load(string id) => Said($"load {id}");
     public Task<string?> Save(string id, string title) => Said($"save {id} {title}");
-    public Task<List<StartHome>> Homes() => Task.Run(() => NewGames.Homes(Worlds.CreateLane(7)));
-    public Task<string?> Begin(string householdId, string agentId, bool makeOver) => Said($"begin {householdId} {agentId} {makeOver}");
+    public Task<List<StartHome>> Homes(string lane, double seed) => Task.Run(() => NewGames.Homes(NewGames.Lane(lane, seed)));
+    public Task<List<StartHouse>> Houses(string lane, double seed) => Task.Run(() => NewGames.Houses(NewGames.Lane(lane, seed)));
+    public Task<string?> Begin(NewGame game, bool makeOver) => Said($"begin {game} {makeOver}");
     public void Resume() => GD.Print("[menu] resume");
     public Task<string?> Leave(bool quit, bool save) => Said($"leave quit={quit} save={save}");
     public void PictureChanged(PictureSettings settings) => GD.Print($"[menu] picture {settings.Quality}");

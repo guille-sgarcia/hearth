@@ -238,6 +238,11 @@ public static class Furnish
         {
             foreach (var agent in world.Agents)
                 if (Channels.RunningActivities(agent).Any((action) => action.ObjectId == cot.Id || action.Next?.ObjectId == cot.Id)) Actions.CancelAction(world, agent);
+            foreach (var agent in world.Agents)
+            {
+                agent.Queue?.RemoveAll((use) => use.ObjectId == cot.Id);
+                agent.Channels?.Paused.RemoveAll((paused) => paused.Action.ObjectId == cot.Id);
+            }
             // (One stood there by build mode is a piece of the house, and stays.)
             if (!cot.Id.StartsWith("raised-", StringComparison.Ordinal)) world.Objects = world.Objects.Where((obj) => obj.Id != cot.Id).ToList();
         }

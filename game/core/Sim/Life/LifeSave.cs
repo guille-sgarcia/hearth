@@ -79,6 +79,21 @@ public static class LifeSave
         if (life.Walk is { } walk && (walk.Key == null || !new[] { walk.Left, walk.Round, walk.Lost, walk.X, walk.Z, walk.Story, walk.Pressed }.All(double.IsFinite))) life.Walk = null;
     }
 
+    /// <summary>
+    /// Somebody has left the lane, or a home has: what names them in the lane's odds and ends (a repair asked for, a table
+    /// kept, who has seen the new kitchen) goes too, as it would when the day is next opened.
+    /// </summary>
+    internal static void LetGo(World world)
+    {
+        if (world.Life is not { } state) return;
+        var ids = new HashSet<string>(world.Agents.Select((agent) => agent.Id));
+        var homes = new HashSet<string>(world.Households.Select((home) => home.Id));
+        WorksSave.Clean(world, state, ids, homes);
+        foreach (var renovation in state.Renovations ?? new()) renovation.Seen.RemoveAll((id) => !ids.Contains(id));
+        if (state.Meals != null && state.Meals.RemoveAll((meal) => !homes.Contains(meal.HouseholdId)) > 0 && state.Meals.Count == 0) state.Meals = null;
+        StorySave.Clean(world, state);
+    }
+
     public static void CleanWorld(World world)
     {
         var state = world.Life;
@@ -146,6 +161,7 @@ public static class LifeSave
         }
         Journal.Repair(state);
         FamilySave.Clean(world, state);
+        StorySave.Clean(world, state);
         if (state.Scenes != null)
         {
             state.Scenes = state.Scenes.Where((s) => s != null && s.Kind is "row" or "breakup" or "flirt" or "kiss" && ids.Contains(s.A ?? "") && ids.Contains(s.B ?? "") && double.IsFinite(s.At))

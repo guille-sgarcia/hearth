@@ -128,6 +128,8 @@ public sealed class ScriptedPlayer
     {
         var book = me.Life?.Goals;
         var now = Life.Now(world);
+        // (What comes up is answered, the first way offered; so is a goal's turning.)
+        if (Director.Waiting(world) is { } card) Director.Answer(world, card.Id, card.Choices[0].Id);
         // A supper, where the goal has one to give, is asked for as soon as it can be.
         var hosting = book?.Now is { } key && LifeGoals.StepsOf(world, me, key).Any((s) => !s.Done && s.Label.StartsWith("Host", StringComparison.Ordinal));
         // Company before the goal, once it is missed.

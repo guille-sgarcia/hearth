@@ -174,7 +174,7 @@ public sealed partial class MenuLayer : CanvasLayer
         root.Visible = false;
     }
 
-    /// <summary>Open a page beside the choices: "new", "load", "save", "settings" (or "settings:controls").</summary>
+    /// <summary>Open a page beside the choices: "new" (or "new:fresh", "new:own"), "load", "save", "settings" (or "settings:controls").</summary>
     public void Open(string what)
     {
         var parts = what.Split(':');
@@ -187,7 +187,7 @@ public sealed partial class MenuLayer : CanvasLayer
         Clear(sheetFoot);
         switch (page)
         {
-            case "new": NewPage(); break;
+            case "new": NewPage(parts.Length > 1 ? parts[1] : ""); break;
             case "load": LoadPage(); break;
             case "save": SavePage(); break;
             case "settings": SettingsPage(parts.Length > 1 ? parts[1] : "picture"); break;
