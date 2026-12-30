@@ -77,6 +77,19 @@ public partial class Bench : Node
 
     // This stop's samples.
     readonly List<double> _wall = new(), _script = new(), _physics = new(), _setup = new(), _render = new(), _gpu = new();
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct NativeTime { public long Sec, Ns; }
+    [System.Runtime.InteropServices.DllImport("libc")]
+    static extern int clock_gettime(int clock, out NativeTime stamp);
+    [System.Runtime.InteropServices.DllImport("libc")]
+    static extern int gettid();
+    static long Stamp()
+    {
+        if (clock_gettime(3, out var stamp) != 0) throw new InvalidOperationException();
+        return stamp.Sec * 1000000000 + stamp.Ns;
+    }
+    long mainStart, renderStart, mainElapsed, renderElapsed;
+    int mainThread, renderThread;
     long _allocated;
     long _begin, _beginBytes;
 
@@ -220,6 +233,18 @@ public partial class Bench : Node
         _frame++;
         if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(wall); return; }
         var view = GetViewport().GetViewportRid();
+        if (_frame == _settle + 1)
+        {
+            mainThread = gettid();
+            mainStart = Stamp();
+            renderElapsed = mainElapsed = 0;
+            RenderingServer.CallOnRenderThread(Callable.From(() => { renderThread = gettid(); renderStart = Stamp(); }));
+        }
+        if (_frame == _settle + _sample + 1)
+        {
+            mainElapsed = Stamp() - mainStart;
+            RenderingServer.CallOnRenderThread(Callable.From(() => { renderElapsed = Stamp() - renderStart; }));
+        }
         if (_frame > _settle + 1 && _frame <= _settle + _sample + 1)
         {
             // (This frame's delta is the last one's cost.)
@@ -339,6 +364,9 @@ public partial class Bench : Node
             ["stop"] = _stops[_at].Name,
             ["note"] = _stops[_at].Note,
             ["frames"] = _wall.Count,
+            ["main_tid"] = mainThread, ["render_tid"] = renderThread,
+            ["main_thread_cpu_ms"] = R(mainElapsed / (1000000.0 * _sample), 4),
+            ["render_thread_cpu_ms"] = R(renderElapsed / (1000000.0 * _sample), 4),
             ["frame_ms_p50"] = R(At(_wall, 0.5)),
             ["frame_ms_p95"] = R(At(_wall, 0.95)),
             ["frame_ms_p99"] = R(At(_wall, 0.99)),
