@@ -10,12 +10,20 @@ public sealed class GoalsPanel(GameHud hud)
 {
     public LinenSheet Root { get; } = new() { Name = "Goals", Visible = false, CustomMinimumSize = new Vector2(634, 0) };
     string? shown;
+    bool fromMood;
+    public void FromMood() { Toggle(true); fromMood = true; }
+    public bool Back()
+    {
+        if (!Root.Visible || !fromMood) return false;
+        hud.life.Toggle(true);
+        return true;
+    }
     string stamp = "";
 
     public void Toggle(bool open, string? agentId = null)
     {
         Root.Visible = open;
-        if (!open) return;
+        if (!open) { fromMood = false; return; }
         hud.ClosePopups(Root);
         shown = agentId ?? hud.State?.AgentId;
         stamp = "";

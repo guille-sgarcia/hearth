@@ -47,6 +47,7 @@ public sealed class TalkBubbles
             old.Panel?.QueueFree();
             var panel = Build(talk, s.People.GetValueOrDefault(talk.AgentId)?.Wool);
             Root.AddChild(panel);
+            panel.Size = panel.GetCombinedMinimumSize();
             panel.Modulate = new Color(1, 1, 1, 0);
             panel.CreateTween().TweenProperty(panel, "modulate:a", 1f, 0.18f);
             shown[talk.AgentId] = (panel, talk, key);
@@ -67,7 +68,12 @@ public sealed class TalkBubbles
     static WovenLabel Build(HudTalk talk, string? wool)
     {
         var text = talk.Speaker ? $"{talk.Label} · {talk.Line}" : talk.Say.Length > 0 ? talk.Say : Word(talk.Reaction);
-        return new WovenLabel(text, Kit.Wool(wool), 18, 620) { Most = 420, Icon = talk.Speaker ? "chats" : "" }.Plain();
+        var bubble = new WovenLabel("", Kit.Wool(wool)) { Icon = talk.Speaker ? "chats" : "" }.Plain();
+        var words = Kit.Words(text, 18, 620, bubble.Words, most: 420, wrap: true);
+        words.MaxLinesVisible = 2;
+        bubble.High = text.Length > 38 ? 62 : 44;
+        bubble.Add(words);
+        return bubble;
     }
 
     /// <summary>A listener's reaction as one word over their head.</summary>
@@ -93,10 +99,8 @@ public sealed class TalkBubbles
             if (hud.Anchor?.Invoke(talk.AgentId) is { } drawn) head = new Vector3(drawn.X, (float)talk.Y, drawn.Z);
             var spot = hud.HeadOf(talk.AgentId) * hud.OldScale ?? hud.Project?.Invoke(head);
             if (spot is not { } p) { panel.Visible = false; continue; }
-            panel.Visible = true;
             p /= scale;
-            var size = panel.GetCombinedMinimumSize();
-            panel.Size = size;
+            var size = panel.Size;
             panel.Position = new Vector2(Mathf.Clamp(p.X - size.X / 2, 24, hud.FrameSize.X - size.X - 24), p.Y - size.Y - 6 - hud.aside.Headroom(talk.AgentId));
             panel.Visible = !hud.CardOpen && panel.Position.Y >= 12 && !hud.Covered(panel.GetRect());
             var fade = Fade(talk.Age + since * pace);

@@ -173,7 +173,7 @@ public partial class HudPreview : Node
             {
                 Life = (s.Life ?? new HudLife()) with
                 {
-                    Mood = -31, EmotionLabel = "Tired",
+                    Mood = -31, Emotion = "tired", EmotionLabel = "Tired",
                     AllCauses = [new("−14 Tired", -14, "need"), new("−11 Hungry", -11, "need"),
                         new("−7 Ren looked straight through me", -7, "memory") { Memory = "Day 1 · Ren looked straight through me" },
                         new("−4 Messy home", -4, "place"), new("+5 Laughed with Jonah", 5, "memory")],
@@ -197,6 +197,18 @@ public partial class HudPreview : Node
                         new HudCardItem("argue", "Have it out", false, "") { Refusal = "There’s nothing to fight about." }] },
             } : s;
         }
+        if (args.ContainsKey("refusals"))
+        {
+            Life.Ensure(world);
+            var owner = world.Agents.First(a => a.Role == "player");
+            var other = world.Agents.First(a => a.Id == "jonah");
+            (owner.X, owner.Z, other.X, other.Z) = (7, 5, 9, 5);
+            session.Preview = s => s.Card is { } c ? s with { Card = c with
+            {
+                Items = [.. c.Items, new HudCardItem("argue", "Have it out", false, "") { Refusal = "There’s nothing to fight about." },
+                    new HudCardItem("date", "Ask on a date", false, "") { Refusal = "He’s your brother." }]
+            } } : s;
+        }
         session.Capture();
         AddChild(session);
 
@@ -206,6 +218,7 @@ public partial class HudPreview : Node
         hud.Project = (p) =>
         {
             var size = GetViewport().GetVisibleRect().Size;
+            if (args.ContainsKey("distant") && p.Y < 1.5f) return new Vector2(size.X * 1.2f, size.Y / 2);
             return new Vector2(size.X * 0.5f + (p.X - 8f) * size.Y * 0.06f, size.Y * 0.55f + (p.Z - 5f) * size.Y * 0.045f - p.Y * size.Y * 0.05f);
         };
         hud.PictureChanged += (settings) => GD.Print($"[hud] picture {settings.Quality} scale {settings.Scale}");
@@ -357,6 +370,8 @@ public partial class HudPreview : Node
     {
         frame++;
         if (frame == 3) Open();
+        if (frame == 14 && args.ContainsKey("refusals")) hud.card.ShowRefusals();
+        if (frame == 14 && args.ContainsKey("unfold")) hud.card.UnfoldQueue();
         if (frame == 3 && menu != null) menu.Preview(args["menu"], args.ContainsKey("ask"));
         if (frame == frames - 25 && args.ContainsKey("pops")) Pops();
         if (frame == 4 && args.TryGetValue("toast", out var toast)) hud.Toast(toast);

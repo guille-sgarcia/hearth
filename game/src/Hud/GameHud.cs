@@ -284,7 +284,7 @@ public partial class GameHud : CanvasLayer
             foreach (var child in parent.GetChildren().OfType<Control>())
                 foreach (var stop in Stops(child)) yield return stop;
         }
-        Nav.Order([.. popups.Open().SelectMany(Stops), .. Stops(card.Queue), .. who.Stops, guide.Line, .. town.Stops, .. Stops(aside), .. Stops(aside.World)]);
+        Nav.Order([.. popups.Open().SelectMany(Stops), .. Stops(aside), .. Stops(card.Queue), .. who.Stops, guide.Line, .. town.Stops, .. Stops(aside.World)]);
     }
 
     /// <summary>Places what stands in the corners and what opens over it.</summary>
@@ -460,7 +460,14 @@ public partial class GameHud : CanvasLayer
 
     public override void _Process(double delta)
     {
-        if (Cost is not { } cost) { Step(delta); return; }
+        if (Cost is not { } cost)
+        {
+            if (card.Target == null || CardOpen) { Step(delta); return; }
+            var start = Godot.Time.GetTicksUsec();
+            Step(delta);
+            if (CardOpen) GD.Print($"HUD card opened in {(Godot.Time.GetTicksUsec() - start) / 1000.0:0.000} ms");
+            return;
+        }
         var from = Godot.Time.GetTicksUsec();
         Step(delta);
         var took = (Godot.Time.GetTicksUsec() - from) / 1000.0;
@@ -487,12 +494,13 @@ public partial class GameHud : CanvasLayer
         foreach (var p in popups.Open()) stamp = stamp * 31 + (int)p.GetInstanceId();
         if (stamp != openStamp) { openStamp = stamp; LayoutFixed(); }
         card.Place();
+        toasts.Visible = !CardOpen;
         if (CardOpen) QueueAside();
         pages.Tick(delta);
+        aside.Follow();
         talk.Place();
         pops.Place(delta);
         reach.Place();
-        aside.Follow();
         duty.Follow();
     }
 
@@ -524,9 +532,13 @@ public partial class GameHud : CanvasLayer
     {
         Nav.See(e);
         if (aside.AnswerKey(e)) { GetViewport().SetInputAsHandled(); return; }
-        if ((e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B }) && (popups.AnyOpen() || card.Expanded))
+        if ((e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B }) && (popups.AnyOpen() || card.Expanded || duty.Expanded))
         {
-            if (!card.Back() && !life.Back()) ClosePopups();
+            if (popups.AnyOpen() || card.Expanded)
+            {
+                if (!card.Back() && !life.Back() && !goals.Back()) ClosePopups();
+            }
+            else duty.Fold();
             GetViewport().SetInputAsHandled();
             return;
         }

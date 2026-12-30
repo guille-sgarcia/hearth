@@ -43,6 +43,31 @@ public sealed class LifePanel(GameHud hud)
         Nav.Into(Root);
     }
 
+    internal static Control Sign(bool positive)
+    {
+        var badge = new Control { CustomMinimumSize = new Vector2(26, 26), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        badge.Draw += () =>
+        {
+            if (positive) badge.DrawCircle(new Vector2(13, 13), 13, Kit.Plus, true, -1, true);
+            else badge.DrawRect(new Rect2(1, 1, 24, 24), Kit.Minus);
+            badge.DrawLine(new Vector2(6, 13), new Vector2(20, 13), Kit.Cream, 3);
+            if (positive) badge.DrawLine(new Vector2(13, 6), new Vector2(13, 20), Kit.Cream, 3);
+        };
+        return badge;
+    }
+
+    static Button Link(string title, string icon, Action press)
+    {
+        var link = new Button { Flat = true, Text = title, Icon = HudIcons.Get(icon), ExpandIcon = true,
+            CustomMinimumSize = new Vector2(88, 44), IconAlignment = HorizontalAlignment.Left };
+        link.AddThemeConstantOverride("icon_max_width", 18);
+        link.AddThemeFontSizeOverride("font_size", 18);
+        foreach (var state in new[] { "font_color", "font_focus_color", "font_hover_color", "font_pressed_color", "icon_normal_color" })
+            link.AddThemeColorOverride(state, Kit.Ink);
+        link.Pressed += press;
+        return link;
+    }
+
     internal static WovenLabel Button(string text, string icon, Action press, Color? color = null)
     {
         var b = new WovenLabel(text, color ?? Kit.Undyed, 18, 660) { Icon = icon, IconSize = 20, Pad = 12 };
@@ -55,7 +80,7 @@ public sealed class LifePanel(GameHud hud)
         if (!Root.Visible) return;
         var life = s.Life ?? new HudLife { EmotionLabel = s.Mood };
         var causes = life.AllCauses.Count > 0 ? life.AllCauses : life.Causes;
-        var next = $"{page}|{s.AgentId}|{life.EmotionLabel}|{life.Mood}|{life.Age}|{life.Met}|{string.Join("/", causes)}|{string.Join("/", life.Wants)}|{string.Join("/", life.Fears)}|{string.Join("/", life.Standing)}|{string.Join("/", life.NamedTraits)}";
+        var next = $"{page}|{s.AgentId}|{life.EmotionLabel}|{life.Mood}|{life.Age}|{life.Met}|{string.Join("/", causes.Select(c => $"{c.Label}:{Math.Round(c.Value)}:{c.Memory}"))}|{string.Join("/", life.Wants)}|{string.Join("/", life.Fears)}|{string.Join("/", life.Standing)}|{string.Join("/", life.NamedTraits)}";
         if (page == "Needs") next += string.Join("/", s.Needs.Select(n => Math.Round(n.Value)));
         if (stamp == next) return;
         stamp = next;
@@ -103,7 +128,7 @@ public sealed class LifePanel(GameHud hud)
                     var row = Kit.Row(10);
                     row.CustomMinimumSize = new Vector2(0, 30);
                     var color = cause.Value < 0 ? Kit.Minus : Kit.Plus;
-                    row.AddChild(Kit.Icon(cause.Value < 0 ? "minus" : "plus", 24, color));
+                    row.AddChild(Sign(cause.Value >= 0));
                     var number = Kit.Words($"{Math.Abs(cause.Value):0}", 20, 740, Kit.Ink);
                     number.CustomMinimumSize = new Vector2(26, 0);
                     row.AddChild(number);
@@ -125,14 +150,14 @@ public sealed class LifePanel(GameHud hud)
                 if (page == "" && causes.Count > 6) rows.AddChild(Button($"{causes.Count - 6} more", "caret-down", () => Open("Mood")));
                 rows.AddChild(LinenSheet.Divider());
                 var links = Kit.Row(5);
-                if (s.Aims.Count > 0) links.AddChild(Button("Goal", "target", () => hud.goals.Toggle(true)));
-                if (life.Wants.Count > 0) links.AddChild(Button("Wants", "star", () => Open("Wants")));
-                if (life.Fears.Count > 0) links.AddChild(Button("Fears", "ghost", () => Open("Fears")));
-                if (s.Work != null) links.AddChild(Button("Work", "briefcase", () => hud.work.Toggle(true)));
-                if (s.Purse != null) links.AddChild(Button("Purse", "coins", () => hud.purse.Toggle(true)));
+                if (s.Aims.Count > 0) links.AddChild(Link("Goal", "target", () => hud.goals.FromMood()));
+                if (life.Wants.Count > 0) links.AddChild(Link("Wants", "star", () => Open("Wants")));
+                if (life.Fears.Count > 0) links.AddChild(Link("Fears", "ghost", () => Open("Fears")));
+                if (s.Work != null) links.AddChild(Link("Work", "briefcase", () => hud.work.Toggle(true)));
+                if (s.Purse != null) links.AddChild(Link("Purse", "coins", () => hud.purse.Toggle(true)));
                 rows.AddChild(links);
                 var meta = Kit.Row(12);
-                meta.AddChild(Button("Needs", "lightning", () => Open("Needs")));
+                links.AddChild(Link("Needs", "lightning", () => Open("Needs")));
                 meta.AddChild(Kit.Words($"{life.Stage} · {life.Age}", 18, 560, Kit.Soft, most: 420));
                 rows.AddChild(meta);
                 if (life.NamedTraits.Count > 0) Line(string.Join(" · ", life.NamedTraits));

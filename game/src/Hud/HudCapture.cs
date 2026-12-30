@@ -70,6 +70,10 @@ public static class HudCapture
     /// Read the world. <paramref name="controlledId"/> is the played person (null: the one whose role is
     /// "player"); <paramref name="cardTarget"/> the open action card, if any (see <see cref="IHudSession.CardTarget"/>).
     /// </summary>
+    static readonly ConditionalWeakTable<Agent, HashSet<string>> lowNeeds = new();
+    sealed class RunClock { public double Duration; }
+    static readonly ConditionalWeakTable<SimAction, RunClock> durations = new();
+
     public static HudState? Capture(World world, string? controlledId = null, string? cardTarget = null)
     {
         var cached = Last.GetOrCreateValue(world);
@@ -112,6 +116,11 @@ public static class HudCapture
         var needs = Needs.ShownNeedIds(player)
             .Select((id) => new HudNeed(id, NeedLabel(id), Math.Clamp(Needs.ShownNeedValue(player, id), 0, 100)))
             .ToList();
+
+        var low = lowNeeds.GetOrCreateValue(player);
+        foreach (var n in needs)
+            if (Cloth.KitRules.IsLow(n.Value, low.Contains(n.Id))) low.Add(n.Id);
+            else low.Remove(n.Id);
 
         var bonds = Relationships.RelationshipsFor(world, player.Id).Select((row) =>
         {
@@ -157,7 +166,7 @@ public static class HudCapture
             JobLine = jobLine,
             Look = player.Appearance,
             Needs = needs,
-            Help = needs.Where(n => n.Value < 25).OrderBy(n => n.Value).Take(2).Select(n => HelpFor(world, player, n)).ToList(),
+            Help = needs.Where(n => low.Contains(n.Id)).OrderBy(n => n.Value).Take(2).Select(n => HelpFor(world, player, n)).ToList(),
             Household = householdName,
             Marks = marks,
             PurseLabel = owned ? $"{householdName} · owns" : $"{householdName} · rents {Num(billed)} {cadence}",
@@ -318,15 +327,6 @@ public static class HudCapture
     {
         var lines = new List<string>();
         if (player.Life == null || world.LifeOff) return lines;
-        if (Family.Line(world, person.Id, player.Id) is { Length: > 0 } kin) lines.Add(kin);
-        var stage = Life.PairLabel(world, player.Id, person.Id);
-        var feeling = person.Life?.Feeling?.Name;
-        var head = new List<string>();
-        if (stage.Length > 0) head.Add(stage);
-        if (feeling != null) head.Add($"seems {feeling}");
-        if (head.Count > 0) lines.Add(string.Join(" · ", head));
-        var traits = Disposition.Of(person).Select(d => d.Name).ToList();
-        if (traits.Count > 0) lines.Add(string.Join(" · ", traits));
         // Live mode: what they chose to do last, and the two reasons that weighed most.
         if (!string.IsNullOrEmpty(person.Life?.WhyWhat) && !string.IsNullOrEmpty(person.Life.Why))
             lines.Add($"{person.Life.WhyWhat} — {person.Life.Why}");
@@ -507,7 +507,9 @@ public static class HudCapture
             if (run == null) continue;
             var leaving = run.Value.Stage == "exit";
             var hint = leaving ? "Getting up" : run.Value.Stage is "walk" or "ride" ? "Stop the trip" : run.Value.Stage == "talk" ? "End the chat" : "Stop";
-            items.Add(new HudQueueItem("stop", player.Id, -1, run.Value.Label, run.Value.Place, leaving, hint) { Remaining = action.Remaining ?? 0 });
+            var clock = durations.GetOrCreateValue(action);
+            clock.Duration = Math.Max(clock.Duration, action.Remaining ?? 0);
+            items.Add(new HudQueueItem("stop", player.Id, -1, run.Value.Label, run.Value.Place, leaving, hint) { Remaining = action.Remaining ?? 0, Duration = clock.Duration });
         }
         var queue = player.Queue ?? new List<QueuedUse>();
         for (var i = 0; i < queue.Count; i++)
@@ -586,7 +588,11 @@ public static class HudCapture
             return new HudCard(target, "person", menu.Name, menu.Note, menu.Offers.Select((o) => Item(o.Id, o.Label)).ToList(),
                 person.X, y, person.Z, 0, 0, 0)
             {
-                Memo = MemoOf(world, player, person),
+                Kin = Family.Line(world, person.Id, player.Id) ?? "",
+                Stage = Life.PairLabel(world, player.Id, person.Id),
+                Feeling = person.Life?.Feeling?.Name ?? "",
+                Traits = Disposition.Of(person).Select(d => d.Name).ToList(),
+                Memories = MemoOf(world, player, person),
                 Standing = JournalCapture.StandingOf(world, person.Id),
                 Topics = Chatter.TopicsFor(world, player, person).Select((t) => Item(Chatter.TOPIC_PREFIX + t.Id, t.Label)).ToList(),
                 Autonomy = !world.LifeOff && person.Life != null && person.HouseholdId != null && person.HouseholdId == player.HouseholdId

@@ -135,6 +135,15 @@ public sealed class DutyPanel
     /// <summary>Asked for from More, wherever the player is.</summary>
     bool asked;
 
+    public bool Expanded => Root.IsVisibleInTree() && body.Visible;
+    public void Fold()
+    {
+        asked = false;
+        opened = false;
+        if (last != null) Paint(last);
+        hud.LayoutFixed();
+    }
+
     public void Toggle()
     {
         asked = !asked;
@@ -204,12 +213,17 @@ public sealed class DutyPanel
         skip.Text = $"Skip {view.Routine.ToLowerInvariant()}";
     }
 
+    Vector2? previous;
+    Vector2 previousSize;
+    string previousText = "";
     public void Follow()
     {
         if (!Sign.Visible || Workplaces.WorkSiteById(shown) is not { } site) return;
-        Sign.Size = Sign.GetCombinedMinimumSize();
         var size = hud.FrameSize;
         var spot = hud.Project?.Invoke(new Vector3((float)site.FocusX, 2, (float)site.FocusZ)) / hud.AppliedScale;
+        if (previous == spot?.Round() && previousSize == size && previousText == Sign.Text) return;
+        (previous, previousSize, previousText) = (spot?.Round(), size, Sign.Text);
+        Sign.Size = Sign.GetCombinedMinimumSize();
         var at = spot is { } p ? p - new Vector2(Sign.Size.X / 2, 58) : new Vector2(34, 24);
         at = at.Clamp(new Vector2(34, 24), size - Sign.Size - new Vector2(34, 220));
         if (Sign.Position.DistanceSquaredTo(at) > .25f) Sign.Position = at;

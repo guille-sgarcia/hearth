@@ -78,8 +78,9 @@ public sealed class PopLines
     public void Place(double delta)
     {
         if (lines.Count == 0) return;
-        foreach (var line in lines.ToList())
+        for (int i = lines.Count - 1; i >= 0; i--)
         {
+            var line = lines[i];
             line.Age += delta;
             if (line.Age >= line.Life) { Drop(line); continue; }
             var spot = hud.HeadOf(line.Pop.AgentId) * (hud.OldScale / hud.AppliedScale);

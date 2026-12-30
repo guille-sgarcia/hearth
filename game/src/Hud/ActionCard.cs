@@ -17,7 +17,10 @@ public sealed class ActionCard
     public string? Target { get; private set; }
     HudCard? shown;
     string key = "", queueKey = "";
-    bool topics, refused, about, more;
+    string group = "";
+    Vector3 anchor;
+    ulong lost;
+    bool refused, about, more;
     Vector2 origin, player, last, frame;
     readonly List<(Yarn Thread, Vector2 End, bool Sheet)> threads = new();
     readonly List<Rect2> keeps = new();
@@ -25,6 +28,8 @@ public sealed class ActionCard
     WovenLabel? overflow;
     ScrollContainer? waiting;
     VBoxContainer? stack;
+    internal void ShowRefusals() { refused = true; Draw(); }
+    internal void UnfoldQueue() { more = true; hud.LayoutFixed(); }
     public bool Expanded => more && waiting is { Visible: true };
     public int Rows { get; private set; }
     public ActionCard(GameHud hud) => this.hud = hud;
@@ -40,7 +45,8 @@ public sealed class ActionCard
     public void Close()
     {
         if (Root.Visible) hud.PersonShade(null);
-        Root.Visible = topics = refused = about = false;
+        group = "";
+        Root.Visible = refused = about = false;
         shown = null;
         Target = null;
         key = "";
@@ -49,17 +55,17 @@ public sealed class ActionCard
 
     public bool Back()
     {
-        if (more)
+        if (more && !Root.Visible && !hud.life.Root.Visible && !hud.goals.Root.Visible)
         {
             more = false;
             hud.LayoutFixed();
             Nav.Into(overflow);
             return true;
         }
-        if (!Root.Visible || !(topics || refused || about)) return false;
+        if (!Root.Visible || !(group.Length > 0 || refused || about)) return false;
         if (about) about = false;
         else if (refused) refused = false;
-        else topics = false;
+        else group = "";
         Draw();
         return true;
     }
@@ -87,10 +93,10 @@ public sealed class ActionCard
         var fresh = shown == null;
         shown = c;
         person = c.Kind == "person" ? c.Target[SocialOffers.PERSON_TARGET.Length..] : "";
-        var next = $"{c.Title}|{c.Note}|{string.Join("/", c.Items.Concat(c.Topics))}|{string.Join("/", c.Memo)}|{string.Join("/", c.Standing)}|{c.Autonomy}|{c.Doing}";
+        var next = $"{c.Title}|{c.Note}|{string.Join("/", c.Items.Concat(c.Topics))}|{string.Join("/", c.Memories)}|{c.Kin}|{c.Stage}|{c.Feeling}|{string.Join("/", c.Traits)}|{string.Join("/", c.Standing)}|{c.Autonomy}|{c.Doing}";
         if (!fresh && next == key) return;
         key = next;
-        if (fresh) Freeze();
+        if (fresh) { anchor = new((float)c.X, (float)c.Y, (float)c.Z); lost = 0; Freeze(); }
         Draw();
     }
 
@@ -130,7 +136,7 @@ public sealed class ActionCard
         var wool = s.People.GetValueOrDefault(Person)?.Wool;
         var cloth = Kit.Wool(wool);
         var bond = s.Bonds.FirstOrDefault(b => b.AgentId == Person);
-        var relation = string.Join(" · ", new[] { c.Memo.FirstOrDefault(), bond?.Word }.Where(x => !string.IsNullOrEmpty(x)));
+        var relation = string.Join(" · ", new[] { c.Kin, c.Kin.Length > 0 ? null : c.Stage == "Acquaintance" && c.Autonomy.Length > 0 ? "Housemate" : c.Stage.Length > 0 ? c.Stage : bond?.Word }.Where(x => !string.IsNullOrEmpty(x)));
         var right = Mathf.Abs(origin.X - frame.X / 2) < frame.X * .12f && origin.X != player.X
             ? player.X < origin.X : origin.X < frame.X / 2;
         var side = right ? 1 : -1;
@@ -175,46 +181,76 @@ public sealed class ActionCard
             actions.Add(button);
             return button;
         }
-        if (topics) Add("Talk about", "caret-left", () => Back(), Kit.WoolQueued(wool));
-        else if (c.Topics.Count > 0) Add("Talk", "chats", () => { topics = true; refused = false; Draw(); });
-        var items = (topics ? c.Topics : c.Items).OrderBy(i => i.Id != "chat").ToList();
+        var people = Person.Length > 0;
+        var items = group == "Talk" ? c.Topics : c.Items;
         var no = items.Where(i => !string.IsNullOrEmpty(i.Refusal)).ToList();
-        void Offer(HudCardItem item, bool refusal)
+        var ready = items.Except(no).ToList();
+        void Branch(string name, string icon) => Add(name, icon, () => { group = name; refused = false; Draw(); });
+        if (group.Length > 0) Add(group, "caret-left", () => Back(), Kit.WoolQueued(wool));
+        else if (c.Topics.Count > 0) Branch("Talk", "chats");
+        void Offer(HudCardItem item)
         {
-            var button = Add(item.Label, HudIcons.Action(item.Id, item.Label), () => Choose(c, item.Id), refusal ? Kit.Night : cloth);
-            button.Tip = item.Hint;
-            if (item.Label.EndsWith(" marks") && item.Label.LastIndexOf(" · ", StringComparison.Ordinal) is var cut && cut > 0)
+            var title = item.Id switch
             {
-                button.Text = item.Label[..cut];
-                button.Note = item.Label[(cut + 3)..];
-            }
-            if (item.Disabled) button.Refuse(item.Hint.Length > 0 ? item.Hint : c.Note);
-            if (refusal) button.Add(Kit.Words(item.Refusal!, 18, 560, Kit.Refusal, most: sheetWidth - 352));
+                "chat" => "Small talk", "lie" => "Tell a lie", "favour" => "Ask for help",
+                "gift" => "Small gift · 3 marks", "present" => item.Label.Replace("Give a real present", "Give a present"),
+                "keep_secret" => "Keep a secret", "betray_secret" => "Tell their secret",
+                _ => item.Label
+            };
+            var cut = title.EndsWith(" marks") ? title.LastIndexOf(" · ", StringComparison.Ordinal) : -1;
+            var button = Add(cut > 0 ? title[..cut] : title, HudIcons.Action(item.Id, title), () => { if (!item.Disabled) Choose(c, item.Id); });
+            button.Tip = item.Hint.Length > 0 ? item.Hint : item.Label;
+            if (cut > 0) button.Note = title[(cut + 3)..];
+            if (item.Disabled) { button.Tip = item.Hint.Length > 0 ? item.Hint : c.Note; button.Modulate = new Color(1, 1, 1, .82f); }
         }
-        foreach (var item in items.Except(no))
+        if (people && group != "Talk")
         {
-            if (!topics && c.Topics.Count > 0 && item.Id == "chat") continue;
-            Offer(item, false);
+            var gifts = ready.Where(i => i.Id is "gift" or "present").ToList();
+            var love = ready.Where(i => i.Id is "fond" or "date" or "kiss" or "partner" or "movein" or "breakup" or "propose").ToList();
+            var quick = ready.Where(i => i.Id is "chat" or "joke" or "kind" or "walk" or "play" or "table" or "apology")
+                .OrderBy(i => i.Id == "chat" ? 0 : i.Id == "play" ? 1 : 2).Take(4).ToList();
+            var rest = ready.Except(quick).Except(gifts).Except(love).ToList();
+            if (group.Length == 0)
+            {
+                if (quick.Count == 4 && gifts.Count * love.Count > 0 && no.Count > 0) { rest.Insert(0, quick[3]); quick.RemoveAt(3); }
+                foreach (var i in quick) Offer(i);
+                if (gifts.Count > 0) Branch("Gifts", "gift");
+                if (love.Count > 0) Branch("Romance", "heart");
+                if (rest.Count > 0) Branch("More…", "caret-right");
+            }
+            else
+            {
+                foreach (var i in group == "Gifts" ? gifts : group == "Romance" ? love : rest) Offer(i);
+                no.Clear();
+            }
         }
-        if (topics && c.Items.FirstOrDefault(i => i.Id == "chat" && i.Refusal == null) is { } chat)
-            Offer(chat with { Label = "Just talk" }, false);
+        else foreach (var i in ready) Offer(i);
         int fold = actions.Count;
         if (no.Count > 0)
         {
             var line = Add($"Not now  {no.Count}", refused ? "caret-up" : "caret-down", () => { refused = !refused; Draw(); }, Kit.Night);
-            if (!refused) line.Add(Kit.Words($"{no[0].Label} · {no[0].Refusal}", 18, 560, Kit.Refusal, most: Math.Min(365, sheetWidth - 302)));
-            else foreach (var item in no) Offer(item, true);
+            line.Tip = $"{no[0].Label} · {no[0].Refusal}";
+            if (!narrow) line.Add(Kit.Words(line.Tip, 18, 560, Kit.Refusal, most: 218));
         }
-        var hasAbout = Person.Length > 0 && (c.Memo.Count + c.Standing.Count > 0 || c.Autonomy.Length > 0 || relation.Length > 0);
-        var fan = actions.Count <= 9 && (topics || c.Items.Count <= 9) && !(hasAbout && narrow);
+        var hasAbout = people;
+        var fan = actions.Count <= 8 && (!people || origin.X > 95 && origin.X < frame.X - 95 && origin.Y > 100 && origin.Y < frame.Y - 124);
         var places = new List<Vector2>();
-        var y = Mathf.Clamp(origin.Y + 82 - actions.Count * 30, 24, Math.Max(24, frame.Y - actions.Count * 60 - 30));
+        var y = Mathf.Clamp(origin.Y + 82 - actions.Count * 30, 24, Math.Max(24, frame.Y - actions.Count * 60 - (people ? 161 : 30)));
         for (int i = 0; i < actions.Count; i++)
         {
             var size = actions[i].GetCombinedMinimumSize();
             var t = actions.Count == 1 ? 0 : i * 2f / (actions.Count - 1) - 1;
-            var p = new Vector2(origin.X + side * (330 - 130 * t * t) - (right ? 0 : size.X), y + i * 60 + (i >= fold ? 8 : 0));
+            var p = new Vector2(origin.X + side * ((narrow ? 242 : 320) - 90 * t * t) - (right ? 0 : size.X), y + i * 60 + (i >= fold ? 8 : 0));
             var rect = new Rect2(p, size);
+            if (people && p.Y + size.Y < frame.Y - 140)
+            {
+                p.X = Mathf.Clamp(p.X, 36, frame.X - size.X - 36);
+                foreach (var obstacle in keeps)
+                    if (obstacle.Intersects(new Rect2(p, size)))
+                        p.X = right ? obstacle.End.X + 12 : obstacle.Position.X - size.X - 12;
+                if (right ? p.X < origin.X + 65 : p.X + size.X > origin.X - 65) fan = false;
+                rect.Position = p;
+            }
             if (!bounds.Encloses(rect) || keeps.Any(k => k.Intersects(rect))) fan = false;
             places.Add(p);
         }
@@ -239,7 +275,13 @@ public sealed class ActionCard
             if (hasAbout)
             {
                 var paper = new LinenSheet { CustomMinimumSize = new Vector2(372, 0) };
-                paper.AddChild(About(c, relation));
+                if (narrow && !about)
+                {
+                    var toggle = new WovenLabel(relation.Length > 0 ? relation : "About", Kit.Linen) { Icon = "caret-down", Most = 312 };
+                    toggle.Pressed += () => { about = true; Draw(); };
+                    paper.AddChild(toggle);
+                }
+                else paper.AddChild(About(c, relation));
                 Put(paper, new Vector2(player.X - (right ? 520 : -148), origin.Y));
             }
         }
@@ -293,18 +335,23 @@ public sealed class ActionCard
             {
                 var scroll = Fields.Scroll(rows, limit);
                 paper.AddChild(scroll);
-                if (refused && no.Count > 0)
-                {
-                    var first = actions[fold + 1];
-                    Callable.From(() =>
-                    {
-                        if (GodotObject.IsInstanceValid(scroll) && scroll.IsInsideTree()) scroll.EnsureControlVisible(first);
-                    }).CallDeferred();
-                }
             }
             else paper.AddChild(rows);
             Put(paper, new Vector2(right ? frame.X - sheetWidth - 38 : 38, Math.Max(36, origin.Y - 184)));
             Tie(new Vector2(paper.Position.X > origin.X ? paper.Position.X : paper.GetRect().End.X, paper.Position.Y + 76), true, false);
+        }
+        if (refused && no.Count > 0)
+        {
+            var drawer = Kit.Column(3);
+            foreach (var item in no)
+            {
+                var row = new WovenLabel("", Kit.Night) { Tip = item.Refusal!, High = 62 };
+                row.Add(Kit.Words($"{item.Label} · {item.Refusal}", 18, 600, Kit.Cream, most: 370, wrap: true));
+                drawer.AddChild(row);
+                focus ??= row;
+            }
+            var at = fan ? places[fold] : actions[fold].GlobalPosition / hud.AppliedScale;
+            Put(Fields.Scroll(drawer, Math.Min(190, drawer.GetCombinedMinimumSize().Y)), at + new Vector2(0, 58));
         }
         Place();
         foreach (var t in threads) t.Thread.DrawOn();
@@ -317,7 +364,7 @@ public sealed class ActionCard
                 if (i + 1 < enabled.Length) enabled[i].FocusNeighborBottom = enabled[i].GetPathTo(enabled[i + 1]);
             }
         }
-        if (refused && no.Count > 0) focus = actions[fold + 1];
+
         Nav.Into(focus, enabled.FirstOrDefault(), Root);
     }
 
@@ -325,12 +372,12 @@ public sealed class ActionCard
     {
         var rows = Kit.Column(7);
         if (relation.Length > 0) rows.AddChild(Kit.Words(relation, 22, 720, Kit.Ink, most: 320));
-        foreach (var text in c.Memo.Skip(1).Concat(c.Standing.Select(r => $"{r.Label} · {r.Reason}")))
+        foreach (var text in new[] { c.Feeling.Length == 0 ? "" : $"Seems {c.Feeling}", string.Join(" · ", c.Traits) }.Where(x => x.Length > 0).Concat(c.Memories).Concat(c.Standing.Select(r => $"{r.Label} · {r.Reason}")))
         {
             var signed = text.StartsWith('+') || text.StartsWith('−');
             var line = Kit.Row(7);
             if (signed)
-                line.AddChild(Kit.Icon(text.StartsWith('+') ? "plus" : "minus", 21, text.StartsWith('+') ? Kit.Plus : Kit.Minus));
+                line.AddChild(LifePanel.Sign(text.StartsWith('+')));
             line.AddChild(Kit.Words(signed ? text[1..].TrimStart() : text, 18, 600, Kit.Ink, most: signed ? 292 : 320));
             rows.AddChild(line);
         }
@@ -340,7 +387,7 @@ public sealed class ActionCard
             rows.AddChild(Kit.Words("Acts on their own", 19, 720, Kit.Ink));
             var id = Person;
             rows.AddChild(new Segments(["Full", "Low", "Off"], c.Autonomy, level => hud.Post(new HudCommand.Autonomy(id, level.ToLowerInvariant()))));
-            rows.AddChild(Kit.Words("Off · Only what you order", 18, 560, Kit.Soft));
+            rows.AddChild(Kit.Words(c.Autonomy.ToLowerInvariant() switch { "off" => "Only what you order", "low" => "Looks after needs", _ => "Acts freely" }, 18, 560, Kit.Soft));
         }
         return rows;
     }
@@ -349,13 +396,20 @@ public sealed class ActionCard
     {
         if (!Root.Visible || shown == null) return;
         if (frame != hud.FrameSize) { Freeze(); Draw(); return; }
-        if (Spot(shown) is not { } p) return;
-        if (p.DistanceSquaredTo(origin) > 480 * 480) { Close(); return; }
+        if (Person.Length > 0 && (anchor.DistanceSquaredTo(new((float)shown.X, (float)shown.Y, (float)shown.Z)) > 36 || anchor.Y != (float)shown.Y)) { Close(); return; }
+        if (Spot(shown) is not { } p)
+        {
+            var now = Godot.Time.GetTicksMsec();
+            if (lost == 0) lost = now;
+            if (now - lost > 500) Close();
+            return;
+        }
+        lost = 0;
         if (p.DistanceSquaredTo(last) < 1) return;
         last = p;
         foreach (var (thread, end, sheet) in threads)
         {
-            var start = p + (sheet ? new Vector2(0, -18) : new Vector2(Math.Sign(end.X - p.X) * 44, Person == "" ? 0 : 100));
+            var start = p + (sheet ? new Vector2(0, 60) : new Vector2(Math.Sign(end.X - p.X) * 44, Person == "" ? 0 : 100));
             thread.Hang(start, end, sheet ? .05f : 0);
         }
     }
@@ -403,14 +457,18 @@ public sealed class ActionCard
                 if (stop && q.Remaining > 0)
                 {
                     var thread = new Yarn(Kit.Butter, 5);
-                    b.AddChild(thread);
-                    running[b] = (thread, q.Remaining, pills.Count);
+                    var track = new Yarn(Kit.Basting, 4);
+                    track.Drop(new Vector2(20, 59), new Vector2(b.GetCombinedMinimumSize().X - 23, 59));
+                    var front = b.GetChildren().OfType<KitButton.FaceOf>().First();
+                    front.AddChild(track);
+                    front.AddChild(thread);
+                    running[b] = (thread, Math.Max(q.Duration, q.Remaining), pills.Count);
                 }
                 Queue.AddChild(b);
                 pills.Add(b);
             }
             overflow = new WovenLabel("", Kit.WoolQueued(s.Wool)) { High = 58, Pad = 12 };
-            overflow.Pressed += () => { more = !more; hud.LayoutFixed(); Nav.Into(more ? stack : overflow, overflow); };
+            overflow.Pressed += () => { more = !more; if (more) hud.ClosePopups(); hud.LayoutFixed(); Nav.Into(more ? stack : overflow, overflow); };
             Queue.AddChild(overflow);
             Queue.Visible = pills.Count > 0;
         }
@@ -430,7 +488,7 @@ public sealed class ActionCard
         foreach (var b in pills)
         {
             var measured = b.GetCombinedMinimumSize();
-            if (count > 0 && (Kit.Narrow(hud.FrameSize) || width + measured.X + (count + 1 < pills.Count ? 109 : 0) > right - left)) break;
+            if (count > 0 && (width + measured.X + (count + 1 < pills.Count ? 109 : 0) > right - left)) break;
             width += measured.X + 9;
             count++;
         }

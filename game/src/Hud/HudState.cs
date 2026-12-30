@@ -78,6 +78,7 @@ public sealed record HudQueueItem(string Kind, string AgentId, int Index, string
 {
     /// <summary>A waiting use that can move up one place on the list.</summary>
     public bool Raisable { get; init; }
+    public double Duration { get; init; }
     public double Remaining { get; init; }
 }
 
@@ -121,7 +122,11 @@ public sealed record HudCard(string Target, string Kind, string Title, string No
     double X, double Y, double Z, double HalfX, double HalfZ, double Yaw, double Story = 0)
 {
     /// <summary>A person's card: where the pair stands and what the played person remembers of them.</summary>
-    public List<string> Memo { get; init; } = new();
+    public string Kin { get; init; } = "";
+    public string Stage { get; init; } = "";
+    public string Feeling { get; init; } = "";
+    public List<string> Traits { get; init; } = new();
+    public List<string> Memories { get; init; } = new();
     /// <summary>A person's card: what the lane says of them.</summary>
     public List<HudStanding> Standing { get; init; } = new();
     /// <summary>A person's card: topics the played person can raise ("topic:gossip", "Gossip about Rowan").</summary>

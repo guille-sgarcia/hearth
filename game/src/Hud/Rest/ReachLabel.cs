@@ -63,7 +63,7 @@ public sealed partial class ReachLabel : Control
         Vector2? shown = hud.CardOpen ? null : hud.Project?.Invoke(spot) / hud.AppliedScale;
         var size = label.Size;
         var box = shown is { } s ? new Rect2(s.X - size.X / 2, s.Y + Rope, size) : new Rect2();
-        var seen = shown != null && new Rect2(12, 12, hud.FrameSize.X - 24, hud.FrameSize.Y - 24).Encloses(box) && !hud.Covered(box);
+        var seen = shown != null && new Rect2(12, 12, hud.FrameSize.X - 24, hud.FrameSize.Y - 24).Encloses(box) && !hud.Covered(box) && !hud.aside.Covers(box);
         if (Visible != seen) Visible = seen;
         if (!seen || shown is not { } to) return;
         // (Less than half a unit is not worth drawing again.)
