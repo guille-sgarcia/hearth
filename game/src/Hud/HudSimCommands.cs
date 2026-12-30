@@ -43,7 +43,7 @@ public static class HudSimCommands
                 if (!used.Ok && used.Reason != null) notice?.Invoke(used.Reason);
                 break;
             case HudCommand.SeeTo see when Find(see.AgentId) is { } agent:
-                if (NeedOrder.Send(world, agent, see.Need) is { Ok: false, Reason: { } no }) notice?.Invoke(no);
+                if (NeedOrder.Send(world, agent, see.Need, see.Now) is { Ok: false, Reason: { } no }) notice?.Invoke(no);
                 break;
             case HudCommand.Stop stop when Find(stop.AgentId) is { } agent && (Player() is not { } me || HouseholdSay.Shares(me, agent)):
                 Actions.StopAction(world, agent);

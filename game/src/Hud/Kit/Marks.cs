@@ -4,7 +4,8 @@ using Godot;
 namespace Hearth.Hud.Cloth;
 
 /// <summary>
-/// One need: its icon and a bar, or, when it is low, an orange block with the triangle and the number. Its place in the
+/// One need: its icon and a bar, brown while it is well; from 40 down ochre and hatched (<see cref="KitRules.IsMiddling"/>), so it
+/// shows before it is a trouble; and when it is low, an orange block with the triangle and the number. Its place in the
 /// row stays the same. Low is under 25, and it is a bar again only from 30 (<see cref="KitRules.IsLow"/>). Pressed, it asks
 /// for the best thing for that need.
 /// </summary>
@@ -14,7 +15,8 @@ public sealed partial class NeedMark : KitButton
     readonly string label;
     double value = -1;
     float shown = -1;
-    bool low;
+    bool low, middling;
+    string bound = "", seen = "";
     readonly TextureRect picture, sign;
     readonly Label number;
     Tween? motion;
@@ -24,8 +26,8 @@ public sealed partial class NeedMark : KitButton
         Name = id;
         this.label = label;
         icon = HudIcons.Need(id);
-        Face.AddChild(sign = Kit.Icon("warning", 20, Kit.Ink));
-        Face.AddChild(picture = Kit.Icon(icon, 22, Kit.Ink));
+        Face.AddChild(sign = Kit.Icon("warning", 22, Kit.Ink));
+        Face.AddChild(picture = Kit.Icon(icon, 26, Kit.Ink));
         Face.AddChild(number = Kit.Words("", 21, 780, Kit.Ink, figures: true));
         sign.Visible = number.Visible = false;
     }
@@ -34,12 +36,19 @@ public sealed partial class NeedMark : KitButton
 
     public bool Low => low;
 
-    /// <summary>What pressing it has them do, as its hint says it.</summary>
-    string Ask => Name.ToString() switch
+    void Say()
     {
-        "hunger" => "eat", "energy" => "rest", "fun" => "have some fun", "hygiene" => "wash",
-        "social" => "find company", "comfort" => "get comfortable", "purpose" => "do something useful", _ => "",
-    };
+        var tip = KitRules.NeedTip(Name, label, value, bound, seen);
+        if (tip != Tip) Tip = tip;
+    }
+
+    /// <summary>What the person is at (<c>HudState.Bound</c>), and whether this need is seen to already: its hint says so.</summary>
+    public void At(string bound, string seen)
+    {
+        if (bound == this.bound && seen == this.seen) return;
+        (this.bound, this.seen) = (bound, seen);
+        Say();
+    }
 
     /// <summary>0..100. The bar slides there; going low swells once.</summary>
     public double Value
@@ -51,10 +60,12 @@ public sealed partial class NeedMark : KitButton
             if (value == this.value) return;
             var first = this.value < 0;
             this.value = value;
-            Tip = Ask.Length > 0 ? $"{label} {value:0} · press to {Ask}" : $"{label} {value:0}";
+            Say();
             number.Text = $"{value:0}";
             var now = KitRules.IsLow(value, low);
             if (now != low || first) Turn(now, first);
+            var half = KitRules.IsMiddling(value, middling);
+            if (half != middling) { middling = half; Face.QueueRedraw(); }
             motion?.Kill();
             if (first || Kit.Still || !IsVisibleInTree()) { Fill((float)value); return; }
             motion = CreateTween();
@@ -65,7 +76,7 @@ public sealed partial class NeedMark : KitButton
     void Fill(float to)
     {
         // (Under half a unit of the bar nobody sees, so it is not drawn again.)
-        var moved = Mathf.Round(to * 0.78f) != Mathf.Round(shown * 0.78f);
+        var moved = Mathf.Round(to * 1.3f) != Mathf.Round(shown * 1.3f);
         shown = to;
         if (moved) Face.QueueRedraw();
     }
@@ -84,19 +95,20 @@ public sealed partial class NeedMark : KitButton
         swell.TweenProperty(this, "offset_transform_scale", Vector2.One, 0.2);
     }
 
-    // The icon, 7 and the bar of 46 by 14; low: a block as high as the tape.
-    public override Vector2 _GetMinimumSize() => low ? new Vector2(74 + number.GetCombinedMinimumSize().X, 32) : new Vector2(75, 32);
+    // The icon, 6 and the bar of 72 by 20; low: a block as high as the tape, and as wide, so nobody moves when it turns.
+    const float Wide = 72, High = 20;
+    public override Vector2 _GetMinimumSize() => new(low ? Mathf.Max(32 + Wide, 78 + number.GetCombinedMinimumSize().X) : 32 + Wide, 36);
 
     protected override void Settle()
     {
         base.Settle();
         if (number == null) return;
         var middle = Size.Y / 2;
-        sign.Position = new Vector2(9, middle - 10);
-        sign.Size = new Vector2(20, 20);
-        picture.Position = new Vector2(low ? 34 : 0, middle - 11);
-        picture.Size = new Vector2(22, 22);
-        number.Position = new Vector2(62, 0);
+        sign.Position = new Vector2(8, middle - 11);
+        sign.Size = new Vector2(22, 22);
+        picture.Position = new Vector2(low ? 34 : 0, middle - 13);
+        picture.Size = new Vector2(26, 26);
+        number.Position = new Vector2(66, 0);
         number.Size = new Vector2(number.GetCombinedMinimumSize().X, Size.Y);
     }
 
@@ -119,13 +131,28 @@ public sealed partial class NeedMark : KitButton
             on.DrawRect(new Rect2(0, 0, Size.X, Size.Y), Kit.Low);
             return;
         }
-        var bar = new Rect2(29, (Size.Y - 14) / 2, 46, 14);
+        var bar = new Rect2(32, (Size.Y - High) / 2, Wide, High);
         on.DrawStyleBox(Bar, bar);
-        var full = Mathf.Round(Mathf.Clamp(shown, 0, 100) * 0.78f) / 2;
+        var full = Mathf.Round(Mathf.Clamp(shown, 0, 100) / 100 * (Wide - 6) * 2) / 2;
         if (full <= 0.5f) return;
-        on.DrawRect(new Rect2(bar.Position + new Vector2(3.5f, 3.5f), full, 7), Kit.BarLine);
+        var fill = new Rect2(bar.Position + new Vector2(3, 3), full, High - 6);
+        on.DrawRect(fill, middling ? Kit.Middling : Kit.BarLine);
+        if (middling)
+        {
+            // (Hatched, so it is told apart without the colour.)
+            var tall = fill.Size.Y;
+            for (var x = 1f; x < full + tall; x += 7)
+            {
+                var (from, to) = (new Vector2(x, 0), new Vector2(x - tall, tall));
+                if (from.X > full) from = new Vector2(full, from.X - full);
+                if (to.X < 0) to = new Vector2(0, tall + to.X);
+                if (from.Y < to.Y) on.DrawLine(fill.Position + from, fill.Position + to, Kit.BarLine, 1.8f, true);
+            }
+            on.DrawRect(new Rect2(fill.Position + new Vector2(full - 2, 0), 2, tall), Kit.BarLine);
+            return;
+        }
         // (Sewn down along its middle.)
-        for (var x = 2f; x + 3 < full; x += 6) on.DrawRect(new Rect2(bar.Position + new Vector2(3.5f + x, 6.2f), 3, 1.6f), new Color(Kit.UndyedYarn, 0.8f));
+        for (var x = 3f; x + 4 < full; x += 8) on.DrawRect(new Rect2(fill.Position + new Vector2(x, High / 2 - 4), 4, 2), new Color(Kit.UndyedYarn, 0.8f));
     }
 
     static readonly StyleBoxFlat Bar = Lined();
@@ -149,18 +176,21 @@ public sealed partial class NeedMark : KitButton
 /// <summary>Up to four needs on a tape, as under the player's name.</summary>
 public sealed partial class NeedsTape : Surface
 {
-    readonly HBoxContainer row = Kit.Row(12);
+    readonly HBoxContainer row = Kit.Row(14);
     readonly System.Collections.Generic.Dictionary<string, NeedMark> marks = new();
 
     public NeedsTape() : base(14, 0)
     {
-        CustomMinimumSize = new Vector2(0, 40);
+        CustomMinimumSize = new Vector2(0, 44);
         AddChild(row);
         MouseFilter = MouseFilterEnum.Pass;
     }
 
     /// <summary>A need was pressed (its id).</summary>
     public event Action<string>? Pressed;
+
+    /// <summary>The mark of a need on show, or null.</summary>
+    public NeedMark? Of(string id) => marks.TryGetValue(id, out var mark) && mark.Visible ? mark : null;
 
     /// <summary>The marks on show, in their order.</summary>
     public System.Collections.Generic.IEnumerable<Control> Stops
@@ -169,7 +199,7 @@ public sealed partial class NeedsTape : Surface
     }
 
     /// <summary>The needs to show, in their order: id, name, 0..100.</summary>
-    public void Paint(System.Collections.Generic.IReadOnlyList<(string Id, string Label, double Value)> needs)
+    public void Paint(System.Collections.Generic.IReadOnlyList<(string Id, string Label, double Value)> needs, string bound = "", Func<string, string>? seen = null)
     {
         // (Hidden and shown again, each would be laid out and drawn anew at every look at the world.)
         foreach (var (id, had) in marks)
@@ -189,6 +219,7 @@ public sealed partial class NeedsTape : Surface
             }
             if (mark.GetIndex() != i) row.MoveChild(mark, i);
             mark.Value = value;
+            mark.At(bound, seen?.Invoke(id) ?? "");
         }
     }
 

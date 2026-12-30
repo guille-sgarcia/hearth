@@ -548,6 +548,22 @@ public partial class PlayScript : Node
                     who.Queue = new List<QueuedUse>();
                     who.ThinkAt = Life.Now(world) + 240;
                     return null;
+                // given shift ID WORKPLACE: at work there, gone of their own accord.
+                case "shift" when Who(w[1]) is { } who && Workplaces.WorkSiteById(w[2]) is { } site:
+                    (who.X, who.Z, who.Story) = (site.UseX, site.UseZ, 0);
+                    if (who.Life is { } own) own.SelfDirected = true;
+                    Shift.BeginShift(who, site.Id, world);
+                    return null;
+                // given household N: so many live in the played house, the nearest neighbours moved in.
+                case "household":
+                    foreach (var one in world.Agents.Where((a) => a.HouseholdId != me.HouseholdId).Take(Math.Max(0, (int)Num(w[1]) - world.Agents.Count((a) => a.HouseholdId == me.HouseholdId))).ToList())
+                    {
+                        foreach (var home in world.Households) home.MemberIds.Remove(one.Id);
+                        world.Households.First((home) => home.Id == me.HouseholdId).MemberIds.Add(one.Id);
+                        one.HouseholdId = me.HouseholdId;
+                    }
+                    HudCapture.Invalidate(world);
+                    return null;
                 case "use" when Who(w[1]) is { } who:
                 {
                     var result = Actions.QueueUse(world, who, w[2], w[3]);

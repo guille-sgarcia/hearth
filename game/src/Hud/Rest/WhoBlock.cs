@@ -12,10 +12,10 @@ namespace Hearth.Hud.Rest;
 /// </summary>
 public sealed partial class WhoBlock : Control
 {
-    readonly Hoop hoop = new(124) { Name = "Portrait", Tip = "How they feel, and why. Twice: go to them" };
+    readonly Hoop hoop = new(124) { Name = "Portrait", Tip = "How they feel · twice: go to them" };
     readonly WovenLabel person = new("", Kit.Undyed, 24, 750) { Name = "PlayedName" };
     readonly WovenLabel mood = new("", Kit.Undyed, 20, 720) { Name = "Mood", Pad = 20 };
-    readonly PurseTag purse = new() { Name = "Purse", Tip = "The purse: what the home costs, and what it could have" };
+    readonly PurseTag purse = new() { Name = "Purse", Tip = "The purse: costs and wishes" };
     readonly NeedsTape tape = new() { Name = "Needs" };
     List<string> row = new();
 
@@ -46,6 +46,9 @@ public sealed partial class WhoBlock : Control
     public Control[] Stops => [hoop, person, mood, purse, .. tape.Stops];
     public Control First => hoop;
 
+    /// <summary>The mark of a need, while it stands under the name.</summary>
+    public NeedMark? Mark(string need) => tape.Of(need);
+
     /// <summary>The mood sheet is open.</summary>
     public bool Feeling { set => hoop.On = value; }
 
@@ -62,7 +65,7 @@ public sealed partial class WhoBlock : Control
         mood.Tip = s.Life?.Causes.FirstOrDefault() is { } cause ? cause.Label : "How they feel, and why";
         purse.Marks = s.Marks;
         row = KitRules.Row(s.Needs.Select((n) => (n.Id, n.Value)).ToList(), row);
-        tape.Paint(row.Select((id) => s.Needs.First((n) => n.Id == id)).Select((n) => (n.Id, n.Label, n.Value)).ToList());
+        tape.Paint(row.Select((id) => s.Needs.First((n) => n.Id == id)).Select((n) => (n.Id, n.Label, n.Value)).ToList(), s.Bound, (id) => s.Needs.First((n) => n.Id == id).Seen);
     }
 
     static void Put(Control part, float x, float y)

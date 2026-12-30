@@ -37,8 +37,9 @@ public sealed partial class HouseView : Control
         if (seen == null) return;
         if (Floor.Visible != seen.Upper) Floor.Visible = seen.Upper;
         Floor.Icon = story == 1 ? "stairs" : "upstairs";
-        Floor.Tip = story == 1 ? "Look at the ground floor" : "Look at the upper floor";
+        Floor.Number = seen.Upper ? $"{story + 1}" : "";
+        Floor.Tip = story == 1 ? "Floor 2 · press for floor 1" : "Floor 1 · press for floor 2";
         Walls.Icon = walls switch { "down" => "foundation", "up" => "house", _ => "wall" };
-        Walls.Tip = walls switch { "down" => "The walls are hidden: show them whole", "up" => "The walls are whole: cut them away", _ => "The walls are cut away: hide them" };
+        Walls.Tip = walls switch { "down" => "Walls: hidden · press for whole", "up" => "Walls: whole · press to cut", _ => "Walls: cut · press to hide" };
     }
 }

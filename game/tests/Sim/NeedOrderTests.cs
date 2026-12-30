@@ -107,4 +107,94 @@ public class NeedOrderTests
         Assert.Equal(before, world.Rng);
         Assert.Empty(Channels.ActivitiesOf(player));
     }
+
+    // ---- what a need never breaks off
+
+    static (World World, Agent Player) AtWork(bool ownIdea = true)
+    {
+        var w = Worlds.CreateLane(7);
+        Life.Ensure(w);
+        w.Clock.Minute = 10 * 60;
+        var a = w.Agents.Single((p) => p.Role == "player");
+        var site = Workplaces.WorkSiteById("harbor")!;
+        (a.X, a.Z, a.Story) = (site.UseX, site.UseZ, 0);
+        a.Life!.SelfDirected = ownIdea ? true : null;
+        a.Needs.Energy = 80;
+        Shift.BeginShift(a, "harbor", w);
+        return (w, a);
+    }
+
+    [Theory]
+    [InlineData("hunger", true)]
+    [InlineData("hunger", false)]
+    [InlineData("energy", true)]
+    [InlineData("social", true)]
+    [InlineData("fun", true)]
+    public void APressDuringAShiftWaitsUntilAfterWork(string need, bool ownIdea)
+    {
+        var (w, a) = AtWork(ownIdea);
+        Lower(a, need, 55);
+        Assert.Equal("work", NeedOrder.Bound(w, a));
+        Assert.True(NeedOrder.Send(w, a, need).Ok);
+        Assert.Equal("work", Assert.Single(a.Queue!).After);
+        Assert.Equal("listed", NeedOrder.Seen(a, need));
+        for (var i = 0; i < 30; i++) SimLoop.Simulate(w, 1 / w.Clock.TimeScale);
+        Assert.Equal("shift", a.Action?.Type);
+        Assert.Single(a.Queue!);
+        Assert.False(NeedOrder.Send(w, a, need).Ok);
+    }
+
+    [Fact]
+    public void WhatWaitedIsDoneWhenTheShiftCloses()
+    {
+        var (w, a) = AtWork();
+        Lower(a, "hunger", 55);
+        Assert.True(NeedOrder.Send(w, a, "hunger").Ok);
+        var id = a.Queue![0].ObjectId;
+        // (It keeps through a save.)
+        w = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "2026-01-01T00:00:00.000Z"));
+        a = w.Agents.Single((p) => p.Role == "player");
+        Assert.Equal("work", Assert.Single(a.Queue!).After);
+        double left = -1;
+        for (var i = 0; i < 12 * 60 && left < 0; i++)
+        {
+            var had = a.Action;
+            if (a.Action?.Type == "shift") (a.Needs.Energy, a.Needs.Hunger) = (80, 55);
+            if (a.Action?.Type == "shift") { Lower(a, "fun", 80); Lower(a, "hygiene", 80); }
+            SimLoop.Simulate(w, 1 / w.Clock.TimeScale);
+            if (a.Action?.Type != "shift") left = w.Clock.Minute;
+        }
+        Assert.False(Shift.CareerWindowOpen(left, Workplaces.WorkSiteById("harbor")!.CareerId));
+        SimLoop.Simulate(w, 1 / w.Clock.TimeScale);
+        Assert.True(Heads(w, a, id), $"{a.Action?.Type} {a.Action?.Next?.Type} {a.Action?.Next?.ObjectId}");
+    }
+
+    [Theory]
+    [InlineData(30, false)]
+    [InlineData(15, true)]
+    public void OnlyACriticalNeedMayLeaveWorkAndOnlyWhenAsked(double value, bool leaves)
+    {
+        var (w, a) = AtWork();
+        Lower(a, "energy", value);
+        Assert.True(NeedOrder.Send(w, a, "energy").Ok);
+        Assert.Equal("shift", a.Action?.Type);
+        NeedOrder.Send(w, a, "energy", now: true);
+        Assert.Equal(leaves, a.Action?.Type != "shift");
+        if (leaves) Assert.Equal("", NeedOrder.Bound(w, a));
+    }
+
+    [Fact]
+    public void OnTheWayToWorkItWaitsToo()
+    {
+        var (w, a) = AtWork();
+        Actions.CancelAction(w, a);
+        a.X += 12;
+        Actions.BeginIntent(w, a, new Intent { Type = "job", WorkplaceId = "harbor" });
+        a.Life!.SelfDirected = true;
+        Assert.Equal("shift", a.Action?.Next?.Type);
+        Lower(a, "hunger", 55);
+        Assert.True(NeedOrder.Send(w, a, "hunger").Ok);
+        Assert.Equal("shift", a.Action?.Next?.Type);
+        Assert.Equal("work", a.Queue![0].After);
+    }
 }

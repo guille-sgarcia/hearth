@@ -82,6 +82,7 @@ public partial class GameHud : CanvasLayer
     TownBlock town = null!;
     Housemates mates = null!;
     PersonLabel person = null!;
+    LeaveNow leave = null!;
     readonly HeldSign held = new();
     readonly Warm warm = new();
     /// <summary>The floor and the walls, beside the menu while a house is in view.</summary>
@@ -159,7 +160,7 @@ public partial class GameHud : CanvasLayer
         frame.AddChild(aside);
         guide = new GuideLine(this);
         who = new WhoBlock(ToggleFeelings, () => purse.Toggle(!Kit.Shown(purse.Root)),
-            (need) => { if (state != null) Post(new HudCommand.SeeTo(state.AgentId, need)); }, GoTo);
+            (need) => { if (state == null) return; Post(new HudCommand.SeeTo(state.AgentId, need)); leave.Ask(state, need); }, GoTo);
         frame.AddChild(who);
         frame.AddChild(mates = new Housemates(this));
         town = new TownBlock(this);
@@ -198,6 +199,7 @@ public partial class GameHud : CanvasLayer
         over.AddChild(work.Ask);
         over.AddChild(work.Root);
         frame.AddChild(guide);
+        frame.AddChild(leave = new LeaveNow(this, who));
         frame.AddChild(town.ViewList);
         frame.AddChild(town.MoreList);
         Week = new WeekSheet(this);
@@ -217,6 +219,9 @@ public partial class GameHud : CanvasLayer
         popups.Register(town.MoreList, (open) => town.Toggle(town.MoreList, open));
         popups.Register(guide.Sheet, guide.Toggle);
         popups.Register(Week, Week.Toggle);
+        popups.Register(leave, leave.Toggle);
+        foreach (var part in new Control[] { who, mates, guide.Line, leave }) Kit.Block(part, "left");
+        foreach (var part in new Control[] { town, House }) Kit.Block(part, "right");
         town.Tips();
         standing = [who, mates, town, guide, aside, duty.Root, card.Queue, family.Ask, work.Ask, pages.Recap];
 
@@ -328,6 +333,8 @@ public partial class GameHud : CanvasLayer
         var wide = Mathf.Min(700, size.X - 68);
         toasts.Size = new Vector2(wide, 0);
         toasts.Position = new Vector2((size.X - wide) / 2, 24);
+
+        leave.Place(mates.Size.X > 0 ? mates.Position.Y : guide.Visible ? guide.Position.Y : who.Position.Y);
 
         // The old panels, in their own units, over the corner blocks.
         var by = AppliedScale / OldScale;
@@ -547,6 +554,7 @@ public partial class GameHud : CanvasLayer
     {
         if (s.TimeScale > 0) paceMemory = s.TimeScale;
         who.Paint(s);
+        leave.Paint(s);
         mates.Paint(s);
         guide.Paint(s);
         town.Paint(s);

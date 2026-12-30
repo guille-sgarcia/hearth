@@ -110,7 +110,7 @@ public static class HudCapture
         var other = world.Households.FirstOrDefault((h) => h.Id != player.HouseholdId);
 
         var needs = Needs.ShownNeedIds(player)
-            .Select((id) => new HudNeed(id, NeedLabel(id), Math.Clamp(Needs.ShownNeedValue(player, id), 0, 100)))
+            .Select((id) => new HudNeed(id, NeedLabel(id), Math.Clamp(Needs.ShownNeedValue(player, id), 0, 100)) { Seen = NeedOrder.Seen(player, id) })
             .ToList();
 
         var bonds = Relationships.RelationshipsFor(world, player.Id).Select((row) =>
@@ -193,6 +193,7 @@ public static class HudCapture
             Homes = homes,
             Prompt = PromptFor(world, player, out var reach),
             Reach = reach,
+            Bound = NeedOrder.Bound(world, player),
             Wool = people[player.Id].Wool,
             People = people,
             Town = world.Town != null ? TownView.Of(world) : TownView.Empty,
@@ -478,7 +479,7 @@ public static class HudCapture
         var queue = player.Queue ?? new List<QueuedUse>();
         for (var i = 0; i < queue.Count; i++)
         {
-            items.Add(new HudQueueItem("drop", player.Id, i, queue[i].Label, NameOf(queue[i].ObjectId), false, "Take this off the list") { Raisable = i > 0 });
+            items.Add(new HudQueueItem("drop", player.Id, i, queue[i].Label, NameOf(queue[i].ObjectId), false, queue[i].After is { } after ? $"Waits until {(after == "event" ? "this is over" : $"after {after}")} · press to take it off" : "Take this off the list") { Raisable = i > 0 });
         }
         return items;
     }

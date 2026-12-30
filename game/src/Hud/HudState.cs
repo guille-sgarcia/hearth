@@ -4,7 +4,11 @@ using Hearth.Core.Sim;
 namespace Hearth.Hud;
 
 /// <summary>One need bar: <c>needs.ts shownNeedIds / shownNeedValue</c>, 0..100.</summary>
-public sealed record HudNeed(string Id, string Label, double Value);
+public sealed record HudNeed(string Id, string Label, double Value)
+{
+    /// <summary>Seen to already (<c>NeedOrder.Seen</c>): "now", "listed", or empty.</summary>
+    public string Seen { get; init; } = "";
+}
 
 /// <summary>
 /// A row of the bonds list: first name and the bond's word (<c>describeBond</c>), and where the pair
@@ -201,6 +205,8 @@ public sealed record HudState
     /// <summary>The same, in its parts and with where it is, for the label that hangs on it; null for nothing.</summary>
     public HudReach? Reach { get; init; }
 
+    /// <summary>What they are at that a need does not break off (<c>NeedOrder.Bound</c>): "work", "school", "event", "this", or empty.</summary>
+    public string Bound { get; init; } = "";
     /// <summary>The played person's wool (<see cref="Hearth.Core.Sim.Look.Wools"/>).</summary>
     public string Wool { get; init; } = "";
     /// <summary>Everyone in the world by id: the first name and the wool, for labels and hoops.</summary>

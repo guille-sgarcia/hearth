@@ -12,6 +12,7 @@ public sealed partial class ClothButton : KitButton
     readonly TextureRect picture;
     readonly Label? caption;
     readonly float size;
+    Label? number;
 
     public ClothButton(string icon, float size, string tip, Action? pressed = null, string? caption = null)
     {
@@ -32,6 +33,34 @@ public sealed partial class ClothButton : KitButton
     public ClothButton() : this("x", 46, "Close") { }
 
     public string Icon { set => picture.Texture = HudIcons.Get(value); }
+    /// <summary>A small figure on a patch at its lower right (which floor); empty for none.</summary>
+    public string Number
+    {
+        set
+        {
+            if (number == null)
+            {
+                if (value.Length == 0) return;
+                Face.AddChild(number = Kit.Words("", 18, 700, Kit.Ink, figures: true));
+                number.HorizontalAlignment = HorizontalAlignment.Center;
+                number.VerticalAlignment = VerticalAlignment.Center;
+                number.Draw += Patch;
+                number.Size = new Vector2(24, 24);
+                number.Position = new Vector2(size - 19, size - 21);
+            }
+            number.Text = value;
+            number.Visible = value.Length > 0;
+        }
+    }
+
+    // (Under the figure: a label draws its letters after what is connected here.)
+    void Patch()
+    {
+        var middle = number!.Size / 2;
+        number.DrawCircle(middle, 13, Kit.Ink, true, -1, true);
+        number.DrawCircle(middle, 11.5f, Kit.Linen, true, -1, true);
+    }
+
     public string Caption { get => caption?.Text ?? ""; set { if (caption != null) caption.Text = value; } }
 
     // (Named buttons stand in columns of 74, whatever their names' widths.)

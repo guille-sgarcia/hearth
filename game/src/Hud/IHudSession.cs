@@ -51,7 +51,7 @@ public abstract record HudCommand(string Kind)
     /// <summary>Use an object: an offer id from its card.</summary>
     public sealed record Use(string AgentId, string ObjectId, string ActionId) : HudCommand("use");
     /// <summary>A need was pressed: go for the best thing for it (<see cref="NeedOrder"/>).</summary>
-    public sealed record SeeTo(string AgentId, string Need) : HudCommand("seeTo");
+    public sealed record SeeTo(string AgentId, string Need, bool Now = false) : HudCommand("seeTo");
     /// <summary>Stop what the agent does now (or a household member's trip).</summary>
     public sealed record Stop(string AgentId) : HudCommand("stop");
     /// <summary>Take a waiting use off the agent's list.</summary>

@@ -124,6 +124,8 @@ public sealed class QueuedUse : JsObject
     public double Hold { get; set; }
     public bool? UntilRested { get; set; }
     public FloorPoint? To { get; set; }
+    /// <summary>Waits until this is over: "work", "school" or "event" (<see cref="NeedOrder.Bound"/>). Absent: until they are free.</summary>
+    public string? After { get; set; }
 }
 
 /// <summary>`{ place: "work", workplaceId } | { place: "home" }`.</summary>

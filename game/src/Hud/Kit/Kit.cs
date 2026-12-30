@@ -36,7 +36,7 @@ public static class Kit
     /// <summary>The words of a refusal, of what fits and of what does not, on night.</summary>
     public static readonly Color Refusal = Hex("#ffd9a0"), Fits = Hex("#a9dcae"), WontFit = Hex("#ffb36b");
     /// <summary>A round button's cloth, a hoop's ground, a need bar's paper and line.</summary>
-    public static readonly Color ButtonCloth = Hex("#e6d2ab"), HoopGround = Hex("#ead9bd"), BarPaper = Hex("#fff6e0"), BarLine = Hex("#5a3e30");
+    public static readonly Color ButtonCloth = Hex("#e6d2ab"), HoopGround = Hex("#ead9bd"), BarPaper = Hex("#fff6e0"), BarLine = Hex("#5a3e30"), Middling = Hex("#dda63a");
     public static readonly Color UndyedHem = new(Hex("#8a5a3a"), 0.8f), CreamHem = new(Hex("#fff4e0"), 0.8f), UndyedYarn = Hex("#cdb185"), Basting = Hex("#cbb9a8");
     internal static readonly Color Under = new(Hex("#12060c"), 0.53f);
 
@@ -265,6 +265,13 @@ public static class Kit
         on.SetMeta(MotionMeta, tween);
         return tween;
     }
+
+    /// <summary>
+    /// This part stands in a corner's block ("left", "right"): the hints of all in the block come above the whole of it, on a thread
+    /// to what they speak of, so they cover none of it.
+    /// </summary>
+    public static void Block(Control part, string side) => part.AddToGroup(BlockOf + side);
+    internal const string BlockOf = "hint_block_";
 
     /// <summary>
     /// Brings a part in (160 ms: it fades and comes <paramref name="from"/> its place) or takes it out (120 ms, then hidden). Its

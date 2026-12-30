@@ -924,6 +924,7 @@ public static partial class Actions
         while (queue.Count > 0)
         {
             var next = queue[0];
+            if (next?.After != null && NeedOrder.Keeps(NeedOrder.Bound(world, agent))) return;
             if (next?.To != null)
             {
                 if (Channels.EnsureChannels(agent).Posture != null) return;
@@ -1071,6 +1072,22 @@ public static partial class Actions
             (action.Type == "go" && action.Next!.Type == "use" && action.Next.ObjectId == obj.Id));
         var listed = (agent.Queue ?? new List<QueuedUse>()).Any(item => item.ObjectId == obj.Id);
         if (!started && !listed) return Outcome.Fail($"Can't find a way to the {obj.Label.ToLowerInvariant()}");
+        if (agent.Role == "player") Guide.Do(world, "use");
+        return Outcome.Done;
+    }
+
+    /// <summary>
+    /// Put a use on the list without breaking off what they are at, whoever's idea that was (<see cref="QueueUse"/> stops what
+    /// they chose themselves). <paramref name="after"/>: see <see cref="QueuedUse.After"/>.
+    /// </summary>
+    internal static Outcome ListUse(World world, Agent agent, string objectId, string actionId, string? after)
+    {
+        var obj = FindObject(world, objectId);
+        if (obj == null || ObjectActions.OffersFor(obj).FirstOrDefault(item => item.Id == actionId) is not { } offer) return Outcome.Fail("Nothing to do there");
+        if (AlreadyListed(world, agent, obj.Id)) return Outcome.Fail("Already on your list");
+        var item = ObjectActions.ToQueued(obj, offer);
+        item.After = after;
+        agent.Queue = new List<QueuedUse>(agent.Queue ?? new List<QueuedUse>()) { item };
         if (agent.Role == "player") Guide.Do(world, "use");
         return Outcome.Done;
     }

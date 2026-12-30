@@ -13,6 +13,33 @@ public static class KitRules
     /// <summary>A need is low under 25, and stays low until it is back at 30, so it does not flicker.</summary>
     public static bool IsLow(double value, bool was) => value < (was ? 30 : 25);
 
+    /// <summary>Under 40 it is no longer well, long before it is low; well again from 44.</summary>
+    public static bool IsMiddling(double value, bool was) => value < (was ? 44 : 40);
+
+    /// <summary>The hint of a need: "Hunger 55 · press to eat"; what they are at (<c>HudState.Bound</c>) comes first: "eats after work".</summary>
+    public static string NeedTip(string id, string label, double value, string bound, string seen)
+    {
+        var (ask, does) = id switch
+        {
+            "hunger" => ("eat", "eats"), "energy" => ("rest", "rests"), "fun" => ("have some fun", "has some fun"), "hygiene" => ("wash", "washes"),
+            "social" => ("find company", "finds company"), "comfort" => ("get comfortable", "gets comfortable"), "purpose" => ("do something useful", "does something useful"), _ => ("", ""),
+        };
+        var said = $"{label} {value:0}";
+        if (ask.Length == 0 || value >= 92) return said;
+        if (seen == "now") return $"{said} · seeing to it now";
+        if (seen == "listed") return $"{said} · {(After(bound) is { Length: > 0 } then ? $"{does} {then}" : "on the list")}";
+        return bound.Length > 0 ? $"{said} · {does} {After(bound)}" : $"{said} · press to {ask}";
+    }
+
+    static string After(string bound) => bound switch { "work" => "after work", "school" => "after school", "event" => "when this is over", "this" => "after this", _ => "" };
+
+    /// <summary>The second, explicit choice where a need is critical: "Leave work and eat now".</summary>
+    public static string LeaveNow(string id, string bound)
+    {
+        var now = id switch { "hunger" => "eat", "energy" => "rest", "fun" => "have some fun", "hygiene" => "wash", "social" => "find company", "comfort" => "get comfortable", _ => "see to it" };
+        return $"{(bound == "this" ? "Drop this" : bound == "event" ? "Leave here" : $"Leave {bound}")} and {now} now";
+    }
+
     /// <summary>
     /// Which needs stand under the name: the four lowest, in their usual order. One that is there gives way only to one lower by
     /// more than five, so the row does not shuffle as they drain.

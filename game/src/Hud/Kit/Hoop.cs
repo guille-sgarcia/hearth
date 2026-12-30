@@ -50,7 +50,7 @@ public sealed partial class Hoop : KitButton
             MouseFilter = MouseFilterEnum.Ignore, Material = new ShaderMaterial { Shader = Round() }, Modulate = new Color(1, 1, 1, 0),
         };
         Face.AddChild(bust);
-        Face.AddChild(top = new Top(size >= 100 ? "hoop/hoop" : "hoop/hoop_plain") { MouseFilter = MouseFilterEnum.Ignore });
+        Face.AddChild(top = new Top(size >= 100 ? "hoop/hoop" : "hoop/hoop_plain", size < 60) { MouseFilter = MouseFilterEnum.Ignore });
         SizeFlagsVertical = SizeFlags.ShrinkCenter;
         VisibilityChanged += Ask;
     }
@@ -134,6 +134,7 @@ public sealed partial class Hoop : KitButton
             bust.Modulate = new Color(1, 1, 1, 0);
             letter.Visible = true;
         }
+        top.Wool = Kit.Wool(wool);
         Ask();
         return this;
     }
@@ -217,10 +218,31 @@ public sealed partial class Hoop : KitButton
             """,
     };
 
-    sealed partial class Top(string picture) : Control
+    /// <summary>The wood, bound round with the person's wool: all of it on a small hoop, along the picture on a large one.</summary>
+    sealed partial class Top(string picture, bool small) : Control
     {
-        public Top() : this("hoop/hoop") { }
-        public override void _Draw() => DrawTextureRect(Kit.Picture(picture), new Rect2(Vector2.Zero, Size), false);
+        public Top() : this("hoop/hoop", false) { }
+
+        Color wool = Kit.Undyed;
+        public Color Wool { set { if (wool == value) return; wool = value; QueueRedraw(); } }
+
+        public override void _Draw()
+        {
+            DrawTextureRect(Kit.Picture(picture), new Rect2(Vector2.Zero, Size), false);
+            var k = Size.X / 118;
+            var middle = new Vector2(59, 63) * k;
+            var (radius, wide) = small ? (52f * k, 13f * k) : (48.5f * k, 6.5f * k);
+            DrawArc(middle, radius, 0, Mathf.Tau, 72, Kit.Ink, wide + 2, true);
+            DrawArc(middle, radius, 0, Mathf.Tau, 72, wool, wide, true);
+            // (The turns of the wool.)
+            var turns = small ? 22 : 56;
+            var dark = new Color(wool.Darkened(0.35f), 0.75f);
+            for (var i = 0; i < turns; i++)
+            {
+                var at = Mathf.Tau * i / turns;
+                DrawLine(middle + Vector2.FromAngle(at) * (radius - wide / 2), middle + Vector2.FromAngle(at + (small ? 0.1f : 0.05f)) * (radius + wide / 2), dark, 1.2f, true);
+            }
+        }
     }
 }
 

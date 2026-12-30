@@ -118,6 +118,8 @@ public static partial class Actions
         if (item is { Covered: true, Kind: "wedding" or "plan_date" } &&
             JsMath.Hypot(agent.X - item.X, agent.Z - item.Z) > item.Radius) action.Remaining = 0;
         action.Remaining = (action.Remaining ?? 0) - simMinutes;
+        // (Something waits until this is over, so it is stayed out.)
+        if (on && action.Remaining <= 0 && NeedOrder.Kept(item!.Kind) && agent.Queue is { Count: > 0 } list && list[0].After != null) action.Remaining = LINGER_MIN;
         if (action.Remaining <= 0 || !on)
         {
             Commit(world, agent, action, null);

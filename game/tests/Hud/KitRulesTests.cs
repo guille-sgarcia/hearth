@@ -42,4 +42,24 @@ public class KitRulesTests
     [InlineData("", "", "Watch TV", "not met yet · watch TV")]
     [InlineData("", "Rivals", "TV with Ren", "rivals · TV with Ren")]
     public void WhoIsUnderThePointerInAFewWords(string kin, string stage, string doing, string said) => Assert.Equal(said, KitRules.About(kin, stage, doing));
+
+    [Theory]
+    [InlineData("hunger", "Hunger", 55, "", "", "Hunger 55 · press to eat")]
+    [InlineData("hunger", "Hunger", 55, "work", "", "Hunger 55 · eats after work")]
+    [InlineData("hunger", "Hunger", 55, "work", "listed", "Hunger 55 · eats after work")]
+    [InlineData("hygiene", "Hygiene", 30, "school", "", "Hygiene 30 · washes after school")]
+    [InlineData("energy", "Energy", 12, "", "listed", "Energy 12 · on the list")]
+    [InlineData("fun", "Fun", 41, "", "now", "Fun 41 · seeing to it now")]
+    [InlineData("social", "Company", 96, "", "", "Company 96")]
+    public void ANeedsHintSaysWhatAPressDoes(string id, string label, double value, string bound, string seen, string said) =>
+        Assert.Equal(said, KitRules.NeedTip(id, label, value, bound, seen));
+
+    [Fact]
+    public void MiddlingShowsBeforeLow()
+    {
+        Assert.True(KitRules.IsMiddling(39, false));
+        Assert.False(KitRules.IsMiddling(40, false));
+        Assert.True(KitRules.IsMiddling(43, true));
+        Assert.Equal("Leave work and eat now", KitRules.LeaveNow("hunger", "work"));
+    }
 }
