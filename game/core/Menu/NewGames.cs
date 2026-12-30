@@ -53,6 +53,7 @@ public static class NewGames
             asked.Role = "player";
         }
         Guide.Begin(world);
+        Crime.Begin(world);
         return world;
     }
 }

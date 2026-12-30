@@ -1,0 +1,278 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>
+/// Crime and justice (docs/swarm/crime.md, docs/swarm/crime-contract.md). This part keeps the records: what happened, what it
+/// left behind and who is told. <see cref="Detecting"/> has what the police may do to find out, <see cref="Law"/> what may
+/// follow. Nothing here draws from the world's rng, and a lane that has had no crime carries nothing of it.
+/// </summary>
+public static class Crime
+{
+    /// <summary>A constable from the town: runs a case where nobody on the lane is in the police.</summary>
+    public const string TOWN = "town";
+    public const int KEEP_EVENTS = 80;
+    /// <summary>Days without anything new until an open case goes cold, and until a small one that is over is put out of the books.</summary>
+    public const double COLD_AFTER = 10, KEEP_SMALL = 28;
+
+    public static readonly string[] KINDS = { "killing", "attempt", "threat", "theft", "vandalism", "brawl", "noise", "lost" };
+    public static readonly string[] CLUES = { "seen", "quarrel", "bought", "thing", "print", "cloth", "trace" };
+    public static readonly string[] EVENTS = { "reported", "lead", "clue", "read", "statement", "named", "cleared", "arrested", "hearing", "acquitted", "fined", "jailed", "paroled", "released", "free", "cold", "reopened", "closed" };
+    public static readonly string[] DARK = { "off", "mine", "everyone" };
+
+    /// <summary>The kinds the "Dark stories" setting is about. The others are small cases.</summary>
+    public static bool IsDark(string kind) => kind is "killing" or "attempt" or "threat";
+
+    // ---- the setting
+
+    /// <summary>"Dark stories": "off", "mine" (only if the player starts it) or "everyone" (rare).</summary>
+    public static string DarkOf(World world) => world.Life?.Crime?.Dark is { } dark && Array.IndexOf(DARK, dark) >= 0 ? dark : "mine";
+
+    public static string DarkLabel(string dark) => dark switch { "off" => "Off", "everyone" => "Everyone (rare)", _ => "Only if I start it" };
+
+    /// <summary>The small cases happen here, whatever is chosen for the dark ones.</summary>
+    public static bool Petty(World world) => world.Life?.Crime?.Petty == true;
+
+    public static void SetPetty(World world, bool on)
+    {
+        if (world.LifeOff || Petty(world) == on) return;
+        StateOf(world).Petty = on ? true : null;
+    }
+
+    /// <summary>What a new game begins with. An old save, or a lane made for a test, has neither until it is asked for.</summary>
+    public static void Begin(World world)
+    {
+        if (world.LifeOff) return;
+        SetDark(world, "everyone");
+        SetPetty(world, true);
+    }
+
+    /// <summary>Choose. Turning it off with a case open closes it gently: whoever was held is free, and nothing of it is kept.</summary>
+    public static bool SetDark(World world, string dark)
+    {
+        if (world.LifeOff || Array.IndexOf(DARK, dark) < 0) return false;
+        if (DarkOf(world) == dark) return true;
+        var state = StateOf(world);
+        state.Dark = dark == "mine" ? null : dark;
+        if (dark != "off") return true;
+        var gone = state.Cases.Where((item) => IsDark(item.Kind)).ToList();
+        var ids = gone.Select((item) => item.Id).ToHashSet();
+        state.Cases.RemoveAll((item) => ids.Contains(item.Id));
+        state.Custody.RemoveAll((item) => ids.Contains(item.CaseId));
+        state.Events.RemoveAll((item) => ids.Contains(item.CaseId));
+        // (A clue of no case yet belongs to a plan, and plans are all dark.)
+        state.Clues.RemoveAll((item) => item.CaseId == "" || ids.Contains(item.CaseId));
+        if (gone.Any((item) => item.State is "open" or "charged")) Actions.Notify(world, "The matter is closed, and the lane goes on");
+        return true;
+    }
+
+    // ---- the records
+
+    public static CrimeState StateOf(World world) => (world.Life ?? Life.Ensure(world)).Crime ??= new CrimeState();
+
+    internal static Agent? Find(World world, string? id)
+    {
+        if (id != null) foreach (var agent in world.Agents) if (agent.Id == id) return agent;
+        return null;
+    }
+
+    internal static Case? CaseOf(World world, string? id)
+    {
+        if (id != null && world.Life?.Crime is { } state) foreach (var item in state.Cases) if (item.Id == id) return item;
+        return null;
+    }
+
+    internal static Clue? ClueOf(World world, string? id)
+    {
+        if (id != null && world.Life?.Crime is { } state) foreach (var item in state.Clues) if (item.Id == id) return item;
+        return null;
+    }
+
+    static bool Young(World world, string? id) => Find(world, id) is { } agent && !Grown.Is(agent);
+
+    /// <summary>Somebody is off the lane for good (a death, a move away): what only they knew goes with them, and nobody keeps a cell for them.</summary>
+    internal static void Gone(World world, string id)
+    {
+        if (world.Life?.Crime is not { } state) return;
+        foreach (var clue in state.Clues) if (clue.Holder == id && clue.State == "there") clue.State = "faded";
+        foreach (var item in state.Cases)
+        {
+            if (item.Lead == id) item.Lead = null;
+            if (item.State == "charged" && item.Hearing is { Guilty: null } hearing && hearing.Who == id) (item.State, item.Hearing) = ("open", null);
+        }
+        foreach (var row in state.Custody) if (row.Who == id && row.State != "over") Law.End(row, Life.Now(world), "gone");
+    }
+
+    static string NewId(CrimeState state, string letter) => $"{letter}{Js.JsNumber.Format(state.NextId++)}";
+
+    internal static string StatementId(World world) => NewId(StateOf(world), "s");
+    internal static string CustodyId(World world) => NewId(StateOf(world), "u");
+
+    /// <summary>Something happened. Nobody knows of it yet: <see cref="Report"/> brings it to the police.</summary>
+    internal static Case Happened(World world, string kind, string place, double x, double z, double story, string? victim, string? doer, string? what = null, double? at = null)
+    {
+        if (Array.IndexOf(KINDS, kind) < 0) throw new ArgumentException($"No such kind of case: {kind}", nameof(kind));
+        // The hard line: nobody young is ever the one who does it, or the one it is done to.
+        if (IsDark(kind) && (Young(world, victim) || Young(world, doer))) throw new ArgumentException("Children have no part in this");
+        var state = StateOf(world);
+        var item = new Case { Id = NewId(state, "c"), Kind = kind, At = at ?? Life.Now(world), Place = place, X = x, Z = z, Story = story, Victim = victim, Doer = doer, What = what };
+        item.Stirred = item.At;
+        state.Cases.Add(item);
+        return item;
+    }
+
+    /// <summary>
+    /// Keep a trace of something that has just truly happened. <see cref="Clue.Source"/> has to say what record it comes from.
+    /// </summary>
+    internal static Clue Leave(World world, Clue clue)
+    {
+        if (Array.IndexOf(CLUES, clue.Kind) < 0) throw new ArgumentException($"No such kind of clue: {clue.Kind}", nameof(clue));
+        if (clue.Source.Length == 0) throw new ArgumentException("A clue comes from something that happened", nameof(clue));
+        // (Nor do they see it. A clue of no case yet belongs to a plan, and plans are all dark.)
+        if ((CaseOf(world, clue.CaseId) is not { } item || IsDark(item.Kind)) && (Young(world, clue.Holder) || Young(world, clue.Points) || Young(world, clue.Maker))) throw new ArgumentException("Children have no part in this");
+        var state = StateOf(world);
+        clue.Id = NewId(state, "k");
+        if (clue.At == 0) clue.At = Life.Now(world);
+        clue.Strength = Math.Clamp(clue.Strength, 0, 1);
+        state.Clues.Add(clue);
+        return clue;
+    }
+
+    internal static void Note(World world, string kind, Case item, string text, string? who = null, string? other = null, string? @ref = null)
+    {
+        var state = StateOf(world);
+        state.Events.Add(new CrimeEvent { Serial = state.NextEvent++, Kind = kind, At = Life.Now(world), CaseId = item.Id, Who = who, Other = other, Ref = @ref, Text = text });
+        if (state.Events.Count > KEEP_EVENTS) state.Events.RemoveRange(0, state.Events.Count - KEEP_EVENTS);
+    }
+
+    /// <summary>What has come since the event with this number (0: all that are kept), oldest first.</summary>
+    public static IReadOnlyList<CrimeEvent> EventsSince(World world, double serial) =>
+        world.Life?.Crime is { } state ? state.Events.Where((item) => item.Serial > serial).ToList() : Array.Empty<CrimeEvent>();
+
+    // ---- told to the police
+
+    /// <summary>Somebody tells the police of it. False when there is nothing to tell, or they know.</summary>
+    public static bool Report(World world, string caseId, string by)
+    {
+        if (CaseOf(world, caseId) is not { State: "hidden" } item || Find(world, by) == null) return false;
+        (item.State, item.Reported, item.ReportedBy) = ("open", Life.Now(world), by);
+        item.Stirred = Life.Now(world);
+        Note(world, "reported", item, $"{Life.NameOf(world, by)} told the police: {Title(world, item)}", by);
+        return true;
+    }
+
+    /// <summary>May this one do police work at all? The rank and the shift are the police side's own business.</summary>
+    public static bool Officer(World world, string? id) => id == TOWN || Find(world, id) is { } agent && Grown.Is(agent) && !Law.Kept(world, agent.Id);
+
+    /// <summary>May they run this case? Not their own family's, and not one they are named in. The reason why not, or null.</summary>
+    public static string? MayLead(World world, string caseId, string id)
+    {
+        if (CaseOf(world, caseId) is not { } item || item.State == "hidden") return "There is no such case";
+        if (!Officer(world, id)) return "They cannot do police work now";
+        if (id == TOWN) return null;
+        if (item.Suspects.Exists((row) => row.Who == id && row.State != "cleared")) return "They are named in it";
+        if (item.Victim is { } victim && (victim == id || Family.Relation(world, id, victim) != "")) return "It is too close to home for them";
+        return null;
+    }
+
+    public static bool Lead(World world, string caseId, string id)
+    {
+        if (MayLead(world, caseId, id) != null) return false;
+        var item = CaseOf(world, caseId)!;
+        if (item.Lead == id) return true;
+        item.Lead = id;
+        Note(world, "lead", item, id == TOWN ? "A constable from the town took it on" : $"{Life.NameOf(world, id)} took it on", id == TOWN ? null : id);
+        return true;
+    }
+
+    /// <summary>Take a case up again that had gone cold or was put away.</summary>
+    public static bool Reopen(World world, string caseId, string by)
+    {
+        if (CaseOf(world, caseId) is not { State: "cold" or "closed" or "solved" } item || !Officer(world, by)) return false;
+        (item.State, item.Closed, item.Stirred) = ("open", null, Life.Now(world));
+        Note(world, "reopened", item, $"{Title(world, item)}: taken up again");
+        return true;
+    }
+
+    /// <summary>Put a case away: the cat came home, nobody wants it taken further, or there is no more to be done.</summary>
+    public static bool Close(World world, string caseId, string by)
+    {
+        if (CaseOf(world, caseId) is not { State: "open" or "cold" } item || !Officer(world, by)) return false;
+        (item.State, item.Closed) = ("closed", Life.Now(world));
+        Note(world, "closed", item, $"{Title(world, item)}: put away");
+        return true;
+    }
+
+    // ---- read
+
+    /// <summary>What a case is called: "The killing of Jonah", "Theft: the takings from the stall".</summary>
+    public static string Title(World world, Case item)
+    {
+        var who = item.Victim != null ? Family.NameOf(world, item.Victim) : null;
+        var what = item.What is { Length: > 0 } said ? said : null;
+        return item.Kind switch
+        {
+            "killing" => $"The killing of {who ?? "someone"}",
+            "attempt" => $"The attempt on {who ?? "someone"}",
+            "threat" => $"A threat to {who ?? "someone"}",
+            "theft" => what != null ? $"Theft: {what}" : "A theft",
+            "vandalism" => what != null ? $"Damage: {what}" : "Something smashed",
+            "brawl" => "A brawl",
+            "noise" => "Noise at night",
+            _ => what != null ? $"Lost: {what}" : "Something lost",
+        };
+    }
+
+    /// <summary>Every case the police have been told of, newest first.</summary>
+    public static IReadOnlyList<CaseFile> Files(World world) => world.Life?.Crime is { } state
+        ? state.Cases.Where((item) => item.State != "hidden").OrderByDescending((item) => item.Reported ?? item.At).Select((item) => File(world, item)).ToList()
+        : Array.Empty<CaseFile>();
+
+    /// <summary>What the police know of a case; null when they have not been told of it.</summary>
+    public static CaseFile? File(World world, string caseId) => CaseOf(world, caseId) is { } item && item.State != "hidden" ? File(world, item) : null;
+
+    static CaseFile File(World world, Case item) => new(item.Id, item.Kind, item.State, Title(world, item), item.At, item.Place, item.X, item.Z, item.Story,
+        item.Victim, item.Lead, item.Reported, item.ReportedBy,
+        Detecting.InHand(world, item).Select(View).ToList(),
+        item.Statements.Select(View).ToList(),
+        item.Suspects.Select((row) => new SuspectView(row.Who, row.State, Law.Weigh(world, item, row.Who))).ToList(),
+        Detecting.Clashes(world, item),
+        (Hearing?)item.Hearing?.ShallowCopy());
+
+    internal static ClueView View(Clue clue)
+    {
+        var waits = Detecting.Waits(clue);
+        return new(clue.Id, clue.Kind, waits || clue.Reading == null ? clue.Text : $"{clue.Text}. {clue.Reading}", waits ? null : clue.Points, waits ? null : clue.Shows, clue.Strength,
+            clue.Place, clue.X, clue.Z, clue.Story, waits, clue.FoundBy ?? "", clue.FoundAt ?? 0, clue.Holder);
+    }
+
+    internal static StatementView View(Statement item) =>
+        new(item.Id, item.Who, item.TakenBy, item.At, item.Topic, item.About, item.Way, item.Text, item.Claims, item.Clues.ToList(), item.Uneasy == true);
+
+    // ---- time passing
+
+    /// <summary>Once every half hour, and only on a lane that has something of this.</summary>
+    internal static void Tick(World world)
+    {
+        if (world.Life?.Crime is not { } state) return;
+        var now = Life.Now(world);
+        foreach (var clue in state.Clues)
+            if (clue.State == "there" && clue.Fades <= now) clue.State = "faded";
+        Law.Tick(world, state, now);
+        foreach (var item in state.Cases)
+        {
+            if (item.State != "open" || now - item.Stirred < COLD_AFTER * 1440) continue;
+            item.State = "cold";
+            Note(world, "cold", item, $"{Title(world, item)}: no way forward for now");
+        }
+        // The small ones that are over go out of the books after a season.
+        foreach (var item in state.Cases.Where((item) => !IsDark(item.Kind) && item.State is "solved" or "closed" && now - item.Closed > KEEP_SMALL * 1440 && !state.Custody.Exists((row) => row.CaseId == item.Id && row.State != "over")).ToList())
+        {
+            state.Cases.Remove(item);
+            state.Clues.RemoveAll((clue) => clue.CaseId == item.Id);
+            state.Custody.RemoveAll((row) => row.CaseId == item.Id);
+        }
+    }
+}

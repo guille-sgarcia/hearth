@@ -209,6 +209,8 @@ public sealed class LifeState : JsObject
     /// <summary>The families: the tree, little ones, those on the way (core/Sim/Family). Null until the lane's first life tick.</summary>
     public PoliceBook? Police { get; set; }
     public FamilyState? Family { get; set; }
+    /// <summary>Crime and justice: cases, clues, custody and the "Dark stories" setting (core/Sim/Crime). Null until there is any of it.</summary>
+    public CrimeState? Crime { get; set; }
 }
 
 /// <summary>A house whose rooms an edit lifted: from what score to what, since when, and who has seen it.</summary>
