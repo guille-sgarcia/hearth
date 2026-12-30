@@ -198,8 +198,8 @@ public partial class Gallery : CanvasLayer
         var long_ = At(new WovenLabel("Reading the letter from Maren again", Kit.Wool("berry")) { Icon = "book-open-text", Note = "Ash House", Most = 204 }, 1040, 470);
         long_.Add("x", "Drop it", () => { });
 
-        At(new NeedsTape(), 1040, 560).Paint([("hunger", "Hunger", 74), ("energy", "Energy", 51), ("fun", "Fun", 33), ("hygiene", "Hygiene", 88)]);
-        At(new NeedsTape(), 1040, 620).Paint([("hunger", "Hunger", 16), ("energy", "Energy", 12), ("fun", "Fun", 55), ("hygiene", "Hygiene", 40)]);
+        At(new NeedsTape(), 1008, 560).Paint([("hunger", "Hunger", 74), ("energy", "Energy", 51), ("fun", "Fun", 33), ("hygiene", "Hygiene", 88)]);
+        At(new NeedsTape(), 1008, 620).Paint([("hunger", "Hunger", 16), ("energy", "Energy", 12), ("fun", "Fun", 55), ("hygiene", "Hygiene", 40)]);
 
         var tape = new ButtonTape();
         tape.Add("book-open-text", "Journal", "What has happened (J)", () => { });
