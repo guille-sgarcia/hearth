@@ -151,6 +151,7 @@ public partial class GameHud : CanvasLayer
         duty = new DutyPanel(this);
         frame.AddChild(dutyPlace);
         dutyPlace.AddChild(duty.Root);
+        dutyPlace.AddChild(duty.Sign);
         life = new LifePanel(this);
         frame.AddChild(life.Root);
         card = new ActionCard(this);
@@ -273,7 +274,15 @@ public partial class GameHud : CanvasLayer
     /// <summary>Tab goes round the name block, the guide line, the menu and the paces (design section 5).</summary>
     void Ordered()
     {
-        if (Nav.On) Nav.Order([.. who.Stops, guide.Line, .. town.Stops]);
+        if (!Nav.On) return;
+        static IEnumerable<Control> Stops(Control parent)
+        {
+            if (!parent.Visible) yield break;
+            if (parent is BaseButton { Disabled: false, FocusMode: Control.FocusModeEnum.All }) yield return parent;
+            foreach (var child in parent.GetChildren().OfType<Control>())
+                foreach (var stop in Stops(child)) yield return stop;
+        }
+        Nav.Order([.. popups.Open().SelectMany(Stops), .. Stops(card.Queue), .. who.Stops, guide.Line, .. town.Stops, .. Stops(aside), .. Stops(aside.World)]);
     }
 
     /// <summary>Places what stands in the corners and what opens over it.</summary>
@@ -316,6 +325,7 @@ public partial class GameHud : CanvasLayer
         else card.Layout(34, aside.Showing ? aside.Position.X - 14 : size.X - 34, guide.Position.Y - 12);
         guide.Crowded = guide.Position.X + guide.Full + 40 > town.Position.X || to - from > 190 && card.Rows > 1;
         StepAside();
+        Ordered();
     }
 
     /// <summary>What a pop-up would lie over goes away until it closes. (The action card moves itself instead.)</summary>
@@ -343,6 +353,7 @@ public partial class GameHud : CanvasLayer
         var by = AppliedScale / OldScale;
         foreach (var part in new Control[] { who, town, guide.Line, aside })
             if (part.IsVisibleInTree() && part.Size.X > 1) yield return new Rect2(part.GetGlobalRect().Position * by, part.GetGlobalRect().Size * by);
+        if (duty.Sign.IsVisibleInTree()) yield return new Rect2(duty.Sign.Position * by, duty.Sign.Size * by);
         if (duty.Root.IsVisibleInTree()) yield return new Rect2(duty.Root.Position * by, duty.Root.Size * by);
         if (family.Ask.Visible) yield return new Rect2(family.Ask.Position, family.Ask.Size);
         if (work.Ask.Visible) yield return new Rect2(work.Ask.Position, work.Ask.Size);
@@ -479,6 +490,7 @@ public partial class GameHud : CanvasLayer
         pops.Place(delta);
         reach.Place();
         aside.Follow();
+        duty.Follow();
     }
 
     void Paint(HudState s)

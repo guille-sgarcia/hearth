@@ -131,6 +131,40 @@ public partial class HudPreview : Node
         if (args.ContainsKey("alerts")) Alerts(world);
         if (args.ContainsKey("work")) WorkOf(world, args["work"] == "ask");
         if (args.ContainsKey("family")) FamilyOf(world, args["family"] == "ask");
+        if (args.TryGetValue("trouble", out _))
+        {
+            Life.Ensure(world);
+            var owner = world.Agents.First(a => a.Role == "player");
+            owner.Needs.Energy = 12;
+            owner.Needs.Hunger = 16;
+            session.Preview = s => s with
+            {
+                Life = (s.Life ?? new HudLife()) with
+                {
+                    Mood = -31, EmotionLabel = "Tired",
+                    AllCauses = [new("−14 Tired", -14, "need"), new("−11 Hungry", -11, "need"),
+                        new("−7 Ren looked straight through me", -7, "memory") { Memory = "Day 1 · Ren looked straight through me" },
+                        new("−4 Messy home", -4, "place"), new("+5 Laughed with Jonah", 5, "memory")],
+                },
+                Alerts = [new("rent", "Rent of 70 is due tonight", s.AgentId, 0, 0, 0, true)],
+                Town = new TownView { Events = [new("music", "music", "Music under the pavilion", "Pavilion", s.Day,
+                    s.Minute + 10, s.Minute + 100, "planned", true, false, 0, 0, 5, null, 0, "In ten minutes")] },
+            };
+        }
+        if (args.TryGetValue("edge", out var edge))
+        {
+            Life.Ensure(world);
+            var person = world.Agents.First(a => a.Id == "jonah");
+            var player = world.Agents.First(a => a.Role == "player");
+            (person.X, person.Z) = edge switch { "left" => (-6, 5), "right" => (22, 5), "top" => (8, -4), _ => (8, 16) };
+            (player.X, player.Z) = (person.X + .35, person.Z + .2);
+            session.Preview = s => s.Card is { } c ? s with
+            {
+                Card = c with { Title = "Jonah Bartholomew Longfellow",
+                    Items = [.. c.Items, .. Enumerable.Range(1, 14).Select(i => new HudCardItem($"opening:{i}", $"Mention the reading room {i}", false, "")),
+                        new HudCardItem("argue", "Have it out", false, "") { Refusal = "There’s nothing to fight about." }] },
+            } : s;
+        }
         session.Capture();
         AddChild(session);
 

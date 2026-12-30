@@ -18,6 +18,10 @@ public sealed partial class AsideColumn : VBoxContainer
     readonly TextureRect tangle = Picture("thread/tangle", 94, 68, Kit.Low);
     public Control World { get; } = new() { Name = "Trouble", MouseFilter = MouseFilterEnum.Ignore };
     WovenLabel? eventLine;
+    Yarn? cord;
+    float cordWidth;
+    readonly List<(Vector2 From, Vector2 To)> ends = new();
+    readonly List<TextureRect> arrows = new();
     string stamp = "", passed = "";
     public event System.Action? Alerted;
     public bool Showing => GetChildCount() > 0;
@@ -73,6 +77,9 @@ public sealed partial class AsideColumn : VBoxContainer
         alerts.Clear();
         needs.Clear();
         eventLine = null;
+        cord = null;
+        ends.Clear();
+        arrows.Clear();
         if (s.Question is { } ask)
         {
             var sheet = new LinenSheet();
@@ -105,6 +112,11 @@ public sealed partial class AsideColumn : VBoxContainer
             var b = new WovenLabel(h.Verb, Kit.Low, 25, 760) { High = 54, Warn = true, Pad = 25, Most = 225 };
             b.Add(Kit.Icon("warning", 22, Kit.Ink));
             b.Add(Kit.Words($"{h.Need.Label} {h.Need.Value:0}", 19, 680, Kit.Ink));
+            var direction = Kit.Icon("caret-right", 22, Kit.Ink);
+            direction.Visible = false;
+            arrows.Add(direction);
+            ends.Add((Vector2.Inf, Vector2.Inf));
+            b.Add(direction);
             b.Pressed += () =>
             {
                 if (h.ObjectId == "") hud.Post(new HudCommand.Build());
@@ -122,11 +134,40 @@ public sealed partial class AsideColumn : VBoxContainer
             b.Add(go);
             go.MouseFilter = MouseFilterEnum.Stop;
             b.Add("x", "Dismiss", () => { passed = item.Id; Paint(s); });
+            Bunting(hud.FrameSize.X);
             World.AddChild(eventLine = b);
             b.Visible = false;
             Kit.Show(b, true, new Vector2(0, -70), .5f);
         }
         hud.LayoutFixed();
+    }
+
+    void Bunting(float width)
+    {
+        cord?.QueueFree();
+        cordWidth = width;
+        var start = new Vector2(width * .08f, -8);
+        var end = new Vector2(width - start.X, -8);
+        cord = new Yarn(Kit.UndyedYarn, 4)
+        {
+            Points = Yarn.Bezier(start, new Vector2(width * .32f, 134), new Vector2(width * .68f, 134), end),
+        };
+        World.AddChild(cord);
+        World.MoveChild(cord, 0);
+        Color[] colors = [Kit.Linen, Kit.Wool("fern"), Kit.Wool("berry"), Kit.Wool("mist"), Kit.Wool("citron")];
+        var count = (int)((end.X - start.X) / 56);
+        for (int i = 0; i < count; i++)
+        {
+            var (at, angle) = cord.Along((i + .5f) / count);
+            if (Mathf.Abs(at.X - width / 2) < 236) continue;
+            var flag = Picture("paper/pennant", 58, 60, colors[i % colors.Length]);
+            flag.PivotOffset = new Vector2(29, 0);
+            flag.Position = at - flag.PivotOffset;
+            flag.Rotation = angle;
+            cord.AddChild(flag);
+        }
+        cord.Visible = false;
+        Kit.Show(cord, true, new Vector2(0, -70), .5f);
     }
 
     void Letter(Alert a, HudState s)
@@ -183,6 +224,7 @@ public sealed partial class AsideColumn : VBoxContainer
         }
         if (eventLine is { } b)
         {
+            if (cordWidth != size.X) Bunting(size.X);
             b.Size = b.GetCombinedMinimumSize();
             Put(b, new Vector2((size.X - b.Size.X) / 2, 66), screen);
         }
@@ -192,8 +234,9 @@ public sealed partial class AsideColumn : VBoxContainer
             Put(tangle, player!.Value - new Vector2(47, 80), screen);
             tangle.RotationDegrees = 6 * Mathf.Sin(Godot.Time.GetTicksMsec() * Mathf.Tau / 2400);
         }
-        foreach (var (h, label, yarn) in needs)
+        for (int i = 0; i < needs.Count; i++)
         {
+            var (h, label, yarn) = needs[i];
             var missing = h.ObjectId == "";
             var top = hud.TopOf?.Invoke(h.ObjectId) ?? new Vector3((float)h.X, (float)h.Story * 2.8f + 1, (float)h.Z);
             var p = hud.Project?.Invoke(top) / hud.AppliedScale ?? new Vector2(size.X / 2, size.Y * 2);
@@ -201,6 +244,15 @@ public sealed partial class AsideColumn : VBoxContainer
             var edge = !missing && (stairs || !screen.Grow(-24).HasPoint(p));
             label.Icon = edge ? stairs ? "upstairs" : "video-camera" : missing ? "hammer" : HudIcons.Action(h.Offer, h.Verb);
             label.Text = edge ? h.Place : h.Verb;
+            var direction = arrows[i];
+            direction.Visible = edge;
+            if (edge)
+            {
+                var delta = p - size / 2;
+                var arrow = stairs ? (h.Story > 0 ? "up" : "down") : Mathf.Abs(delta.X) > Mathf.Abs(delta.Y)
+                    ? (delta.X > 0 ? "right" : "left") : delta.Y > 0 ? "down" : "up";
+                direction.Texture = HudIcons.Get("caret-" + arrow);
+            }
             label.Size = label.GetCombinedMinimumSize();
             var at = missing ? new Vector2(34, size.Y - 278) : edge ? CardPlace.Edge(size, p, label.Size) : p - new Vector2(label.Size.X / 2, label.Size.Y + 24);
             Put(label, at, edge ? screen : screen.Grow(-24));
@@ -208,7 +260,13 @@ public sealed partial class AsideColumn : VBoxContainer
             if (player is { } arm && yarn.Visible)
             {
                 var right = label.GetRect().GetCenter().X > arm.X;
-                yarn.Hang(arm + new Vector2(right ? 45 : -45, 105), label.Position + new Vector2(right ? 4 : label.Size.X - 4, 27), -.1f);
+                var from = arm + new Vector2(right ? 45 : -45, 105);
+                var to = label.Position + new Vector2(right ? 4 : label.Size.X - 4, 27);
+                if (ends[i].From.DistanceSquaredTo(from) >= 1 || ends[i].To.DistanceSquaredTo(to) >= 1)
+                {
+                    ends[i] = (from, to);
+                    yarn.Hang(from, to, -.1f);
+                }
             }
         }
         foreach (var (alert, label) in alerts)

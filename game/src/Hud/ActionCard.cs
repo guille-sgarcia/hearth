@@ -59,10 +59,11 @@ public sealed class ActionCard
         foreach (Node c in part.GetChildren()) { part.RemoveChild(c); c.QueueFree(); }
     }
 
-    string Person => shown?.Kind == "person" ? shown.Target[SocialOffers.PERSON_TARGET.Length..] : "";
+    string Person => person;
+    string person = "";
     Vector2? Head(string id) => hud.HeadOf(id) * (hud.OldScale / hud.AppliedScale);
     Vector2? Spot(HudCard c) => (c.Kind == "person" ? Head(Person) : null) ??
-        hud.Project?.Invoke(hud.TopOf?.Invoke(c.Target) ?? new Vector3((float)c.X, (float)c.Y, (float)c.Z)) / hud.AppliedScale;
+        hud.Project?.Invoke((c.Kind == "object" ? hud.TopOf?.Invoke(c.Target) : null) ?? new Vector3((float)c.X, (float)c.Y, (float)c.Z)) / hud.AppliedScale;
 
     public void Paint(HudState s)
     {
@@ -75,6 +76,7 @@ public sealed class ActionCard
         }
         var fresh = shown == null;
         shown = c;
+        person = c.Kind == "person" ? c.Target[SocialOffers.PERSON_TARGET.Length..] : "";
         var next = $"{c.Title}|{c.Note}|{string.Join("/", c.Items.Concat(c.Topics))}|{string.Join("/", c.Memo)}|{string.Join("/", c.Standing)}|{c.Autonomy}|{c.Doing}";
         if (!fresh && next == key) return;
         key = next;
@@ -109,7 +111,8 @@ public sealed class ActionCard
         var cloth = Kit.Wool(wool);
         var bond = s.Bonds.FirstOrDefault(b => b.AgentId == Person);
         var relation = string.Join(" · ", new[] { c.Memo.FirstOrDefault(), bond?.Word }.Where(x => !string.IsNullOrEmpty(x)));
-        var right = origin.X < frame.X / 2 || (origin.X < frame.X * .62f && player.X < origin.X);
+        var right = Mathf.Abs(origin.X - frame.X / 2) < frame.X * .12f && origin.X != player.X
+            ? player.X < origin.X : origin.X < frame.X / 2;
         var side = right ? 1 : -1;
         var middle = (origin + player) / 2;
 
@@ -124,6 +127,7 @@ public sealed class ActionCard
         if (c.Kind != "ground")
         {
             var strip = Kit.Row(0);
+            strip.Theme = Kit.Theme();
             strip.AddChild(new WovenLabel(c.Title, cloth, 24, 750) { High = 52, Most = narrow ? 186 : 216 }.Plain());
             var activity = c.Doing is { } job ? string.Join(" · ", new[] { job.Label, job.Place }.Where(t => t.Length > 0)) : c.Note;
             if (activity.Length > 0) strip.AddChild(new WovenLabel(activity, Kit.Undyed) { High = 52, Most = 306 }.Plain());
@@ -139,7 +143,7 @@ public sealed class ActionCard
         var actions = new List<WovenLabel>();
         WovenLabel Add(string title, string icon, System.Action press, Color? tint = null)
         {
-            var button = new WovenLabel(title, tint ?? cloth) { Icon = icon, Most = 340 };
+            var button = new WovenLabel(title, tint ?? cloth) { Theme = Kit.Theme(), Icon = icon, Most = 340 };
             button.Pressed += press;
             actions.Add(button);
             return button;
@@ -152,6 +156,11 @@ public sealed class ActionCard
         {
             var button = Add(item.Label, HudIcons.Action(item.Id, item.Label), () => Choose(c, item.Id), refusal ? Kit.Night : cloth);
             button.Tip = item.Hint;
+            if (item.Label.EndsWith(" marks") && item.Label.LastIndexOf(" · ", StringComparison.Ordinal) is var cut && cut > 0)
+            {
+                button.Text = item.Label[..cut];
+                button.Note = item.Label[(cut + 3)..];
+            }
             if (item.Disabled) button.Refuse(item.Hint.Length > 0 ? item.Hint : c.Note);
             if (refusal) button.Add(Kit.Words(item.Refusal!, 18, 560, Kit.Refusal, most: 350));
         }
@@ -160,8 +169,8 @@ public sealed class ActionCard
             if (!topics && c.Topics.Count > 0 && item.Id == "chat") continue;
             Offer(item, false);
         }
-        if (topics && c.Items.FirstOrDefault(i => i.Id == "chat") is { } chat && !items.Any(i => i.Label == "Small talk"))
-            Offer(chat with { Label = "Just talk" }, chat.Refusal != null);
+        if (topics && c.Items.FirstOrDefault(i => i.Id == "chat" && i.Refusal == null) is { } chat)
+            Offer(chat with { Label = "Just talk" }, false);
         int fold = actions.Count;
         if (no.Count > 0)
         {
@@ -170,7 +179,7 @@ public sealed class ActionCard
             else foreach (var item in no) Offer(item, true);
         }
         var hasAbout = Person.Length > 0 && (c.Memo.Count + c.Standing.Count > 0 || c.Autonomy.Length > 0 || relation.Length > 0);
-        var fan = actions.Count <= 9 && !(hasAbout && narrow);
+        var fan = actions.Count <= 9 && (topics || c.Items.Count <= 9) && !(hasAbout && narrow);
         var places = new List<Vector2>();
         var y = Mathf.Clamp(origin.Y + 82 - actions.Count * 30, 24, Math.Max(24, frame.Y - actions.Count * 60 - 30));
         for (int i = 0; i < actions.Count; i++)
@@ -210,6 +219,7 @@ public sealed class ActionCard
         {
             var paper = new LinenSheet(24) { CustomMinimumSize = new Vector2(694, 0) };
             var rows = Kit.Column(8);
+            rows.Theme = Kit.Theme();
             if (hasAbout)
             {
                 var head = new WovenLabel(relation.Length > 0 ? relation : c.Title, Kit.Linen, 21, 720) { Most = 280, Icon = about ? "caret-up" : "caret-down" };
@@ -224,18 +234,44 @@ public sealed class ActionCard
                 var b = actions[i];
                 if (i >= fold) { b.Most = 160; rows.AddChild(b); continue; }
                 if (i % 2 == 0) { pair = Kit.Row(12); rows.AddChild(pair); }
-                b.Most = 228;
+                if (b.Note.EndsWith(" marks"))
+                {
+                    var price = b.Note.Split(' ')[0];
+                    b.Note = "";
+                    b.Add(Kit.Icon("coins", 18, b.Words));
+                    b.Add(Kit.Words(price, 18, 640, b.Words));
+                    b.Most = 166;
+                }
+                else b.Most = 228;
                 b.CustomMinimumSize = new Vector2(307, 44);
                 pair!.AddChild(b);
             }
             var limit = Math.Min(522, frame.Y - 304);
+            // When the two heads divide a narrow window, fit the grid above or below them.
+            var natural = rows.GetCombinedMinimumSize().Y;
+            var trial = new Rect2(new Vector2(right ? frame.X - 740 : 46, 36), new Vector2(694, Math.Min(natural, limit) + 48));
+            for (; limit > 150; limit -= 52)
+            {
+                trial.Size = new Vector2(694, Math.Min(natural, limit) + 48);
+                var pos = CardPlace.Nearest(trial, keeps, bounds);
+                if (!keeps.Any(k => k.Intersects(new Rect2(pos, trial.Size)))) break;
+            }
             paper.AddChild(rows.GetCombinedMinimumSize().Y > limit ? Fields.Scroll(rows, limit) : rows);
             Put(paper, new Vector2(right ? frame.X - 740 : 46, Math.Max(36, origin.Y - 184)));
             Tie(new Vector2(paper.Position.X > origin.X ? paper.Position.X : paper.GetRect().End.X, paper.Position.Y + 76), true, false);
         }
         Place();
         foreach (var t in threads) t.Thread.DrawOn();
-        Nav.Into(actions.FirstOrDefault(b => !b.Disabled), Root);
+        var enabled = actions.Where(b => !b.Disabled).ToArray();
+        if (fan)
+        {
+            for (int i = 0; i < enabled.Length; i++)
+            {
+                if (i > 0) enabled[i].FocusNeighborTop = enabled[i].GetPathTo(enabled[i - 1]);
+                if (i + 1 < enabled.Length) enabled[i].FocusNeighborBottom = enabled[i].GetPathTo(enabled[i + 1]);
+            }
+        }
+        Nav.Into(enabled.FirstOrDefault(), Root);
     }
 
     Control About(HudCard c, string relation)
@@ -243,7 +279,14 @@ public sealed class ActionCard
         var rows = Kit.Column(7);
         if (relation.Length > 0) rows.AddChild(Kit.Words(relation, 22, 720, Kit.Ink, most: 320));
         foreach (var text in c.Memo.Skip(1).Concat(c.Standing.Select(r => $"{r.Label} · {r.Reason}")))
-            rows.AddChild(Kit.Words(text, 18, 600, text.StartsWith('+') ? Kit.Plus : text.StartsWith('−') ? Kit.Minus : Kit.Ink, most: 320));
+        {
+            var signed = text.StartsWith('+') || text.StartsWith('−');
+            var line = Kit.Row(7);
+            if (signed)
+                line.AddChild(Kit.Icon(text.StartsWith('+') ? "plus" : "minus", 21, text.StartsWith('+') ? Kit.Plus : Kit.Minus));
+            line.AddChild(Kit.Words(signed ? text[1..].TrimStart() : text, 18, 600, Kit.Ink, most: signed ? 292 : 320));
+            rows.AddChild(line);
+        }
         if (c.Autonomy.Length > 0)
         {
             rows.AddChild(LinenSheet.Divider());
@@ -316,7 +359,7 @@ public sealed class ActionCard
                 pills.Add(b);
             }
             overflow = new WovenLabel("", Kit.WoolQueued(s.Wool)) { High = 58, Pad = 12 };
-            overflow.Pressed += () => { more = !more; hud.LayoutFixed(); Nav.Into(more ? pills.FirstOrDefault(p => p.Position.Y < 0) : overflow, overflow); };
+            overflow.Pressed += () => { more = !more; hud.LayoutFixed(); Nav.Into(more ? pills.LastOrDefault() : overflow, overflow); };
             Queue.AddChild(overflow);
             Queue.Visible = pills.Count > 0;
         }

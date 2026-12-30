@@ -27,6 +27,7 @@ public sealed class DutyPanel
     readonly GameHud hud;
     public LinenSheet Root { get; }
     readonly Label title, demand, who, status;
+    public WovenLabel Sign { get; } = new("", Kit.Town) { Icon = "briefcase", Visible = false, High = 46 };
     readonly HFlowContainer modes, choices;
     readonly WovenLabel skip;
     readonly MiniButton fold;
@@ -43,6 +44,13 @@ public sealed class DutyPanel
     public DutyPanel(GameHud hud)
     {
         this.hud = hud;
+        Sign.Pressed += () =>
+        {
+            opened = true;
+            if (last != null) Paint(last);
+            hud.LayoutFixed();
+            Cloth.Nav.Into(Root);
+        };
         Root = new LinenSheet { Name = "Duty" };
         Root.Visible = false;
         var column = Column(8);
@@ -145,6 +153,7 @@ public sealed class DutyPanel
         {
             stamp = "";
             shown = "";
+            Sign.Visible = false;
             Show(Root, false);
             return;
         }
@@ -161,7 +170,9 @@ public sealed class DutyPanel
             body.Visible = open;
             fold.Icon = open ? "minus" : "plus";
         }
-        if (!Root.Visible) Show(Root, true, new Vector2(0, Root.Size.Y));
+        Sign.Text = view.Name;
+        Sign.Visible = !open;
+        Show(Root, open, new Vector2(0, 12));
         if (next == stamp) return;
         stamp = next;
         title.Text = view.Name;
@@ -191,6 +202,17 @@ public sealed class DutyPanel
         choices.Visible = view.Choices.Count > 0;
         skip.Visible = !view.RoutineDone;
         skip.Text = $"Skip {view.Routine.ToLowerInvariant()}";
+    }
+
+    public void Follow()
+    {
+        if (!Sign.Visible || Workplaces.WorkSiteById(shown) is not { } site) return;
+        Sign.Size = Sign.GetCombinedMinimumSize();
+        var size = hud.FrameSize;
+        var spot = hud.Project?.Invoke(new Vector3((float)site.FocusX, 2, (float)site.FocusZ)) / hud.AppliedScale;
+        var at = spot is { } p ? p - new Vector2(Sign.Size.X / 2, 58) : new Vector2(34, 24);
+        at = at.Clamp(new Vector2(34, 24), size - Sign.Size - new Vector2(34, 220));
+        if (Sign.Position.DistanceSquaredTo(at) > .25f) Sign.Position = at;
     }
 
     public void Layout(Vector2 size, float shelf)
