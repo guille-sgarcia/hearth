@@ -35,6 +35,8 @@ public class InvestigationTrial
     static double Most(World world, string caseId, string doer)
     {
         foreach (var clue in world.Life!.Crime!.Clues) if (clue.CaseId == caseId && clue.State == "there") (clue.State, clue.Read) = ("found", true);
+        if (Environment.GetEnvironmentVariable("HEARTH_TRIAL_WHY") == "1" && Law.Weigh(world, Crime.CaseOf(world, caseId)!, doer) is { Holds: false } thin)
+            Out($"why {Crime.CaseOf(world, caseId)!.Kind} {thin.Total} motive {thin.Motive:0.00} chance {thin.Chance:0.00} means {thin.Means:0.00} vouched {thin.Vouched}: {string.Join("; ", world.Life.Crime.Clues.Where((clue) => clue.CaseId == caseId).Select((clue) => $"{clue.Kind}/{clue.Shows}{(clue.Points == doer ? "" : clue.Fits != null ? "~" : "!")}{(clue.State == "found" ? "" : ":" + clue.State)}"))}");
         return Law.Weigh(world, Crime.CaseOf(world, caseId)!, doer).Total;
     }
 
@@ -168,7 +170,8 @@ public class InvestigationTrial
             foreach (var real in parts[0] == "hard" ? Hard(int.Parse(parts[1]), int.Parse(parts[2])) : Natural(double.Parse(parts[1]), int.Parse(parts[2])))
             {
                 var line = $"trial {parts[0]} {real.Kind} {real.Way} care {real.Care:0.00} {(real.Cold ? "cold" : "warm")} {real.Hour} {real.Place} {real.Nature} most {real.Best:0}";
-                foreach (var how in new[] { "careful", "town", "hasty", "resident" })
+                // (With HEARTH_TRIAL_WHY, only what there is to go by, and what is missing.)
+                foreach (var how in Environment.GetEnvironmentVariable("HEARTH_TRIAL_WHY") == "1" ? Array.Empty<string>() : new[] { "careful", "town", "hasty", "resident" })
                 {
                     var (end, days, best, charged) = Work(real, how);
                     line += $" | {how} {end} {days:0.0} {best:0} {charged}";

@@ -40,6 +40,23 @@ jobs:
           i=${{ matrix.part }}
           { for n in 0 1 2 3 4; do echo "natural $((63001 + i * 5 + n)) 6"; done; echo "hard $((1 + i * 1000)) 12"; } |
             xargs -P4 -I{} sh -c 'HEARTH_TRIAL="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~InvestigationTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth.Core" '
+  why:
+    if: contains(github.event.head_commit.message, '[why]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: |
+          i=${{ matrix.part }}
+          for n in 0 1 2 3 4 5 6 7; do echo "natural $((64001 + i * 8 + n)) 8"; done |
+            xargs -P4 -I{} sh -c 'HEARTH_TRIAL_WHY=1 HEARTH_TRIAL="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~InvestigationTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth.Core" '
   stress:
     if: contains(github.event.head_commit.message, '[stress]')
     runs-on: ubuntu-latest
@@ -79,10 +96,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: ['${{ github.sha }}', '61bf34898d1262cc9fcf86fe9f49c7b875114a60']
+        ref: ['${{ github.sha }}', '545f80d0fb91796f4e83ae603f85de010c79913b', 'fd69914579390adfe065e0528f28bb8c93800e27', '28ea5994']
     steps:
       - uses: actions/checkout@v4
-        with: {ref: '${{ matrix.ref }}'}
+        with: {fetch-depth: 0}
+      - run: git checkout -q ${{ matrix.ref }}
       - uses: actions/setup-dotnet@v4
         with: {dotnet-version: '8.0.x'}
-      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --logger "console;verbosity=normal" --filter 'FullyQualifiedName~AThirstyPlantGetsWateredOnItsOwn|FullyQualifiedName~APickedTopicWithSomeoneAcrossTheRoomWalksOverAndRaisesIt' | grep -E "Failed |Passed |Failed:|Passed:|across|topic|nobody"
+      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --logger "console;verbosity=normal" --filter 'FullyQualifiedName~ThreeWeeksHaveSomeRomance|FullyQualifiedName~WhoStillCaresComes|FullyQualifiedName~APickedTopicWithSomeone|FullyQualifiedName~ComingBackWithTheCottage' | grep -E "^ +(Failed|Passed) |Actual|error" | sed 's/^/OUT /'
