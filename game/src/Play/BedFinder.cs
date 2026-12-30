@@ -50,6 +50,9 @@ public sealed class BedFinder(LaneIndex lane, Node root)
         return top;
     }
 
+    /// <summary>The node a piece is drawn with (null: it is not). Looked for each time: keep it.</summary>
+    public Node3D? Drawn(string id) => Find(id);
+
     Node3D? Find(string id)
     {
         // (A house of the player's own puts away the lane's drawing of what it draws itself.)

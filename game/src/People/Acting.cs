@@ -14,9 +14,11 @@ public partial class Person
     /// Be at this from now on (null: nothing in particular). <paramref name="top"/>: the height above the floor of the
     /// counter, desk or table it is done at (world metres), where it is done at one.
     /// </summary>
-    public void Do(Act? act, float? top = null)
+    /// <param name="left">The seconds there are for it from now on (NaN: not known).</param>
+    public void Do(Act? act, float? top = null, float left = float.NaN)
     {
         if (Anim is null) return;
+        Anim.Acts.Left = left;
         if (top is { } y) Figure.Posing.Top = y;
         Anim.Acts.Play(act);
     }

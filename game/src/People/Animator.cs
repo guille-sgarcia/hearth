@@ -20,13 +20,13 @@ public sealed class Animator
 {
     public readonly record struct State(PoseKind Kind, int Variant);
 
-    readonly Posing P;
+    Posing P;
     public readonly Mixer<State> Mix;
     public readonly OneShots Shots = new();
     readonly PoseDelta _d = new(), _layer = new();
     readonly Quaternion[] _acc = new Quaternion[Bone.Count];
     readonly Random _rng;
-    readonly float _thigh, _shank, _idleOffset;
+    float _thigh, _shank; readonly float _idleOffset;
     readonly Dictionary<int, (float Length, float Left, float Right)> _gaits = new();
 
     /// <summary>Walk cycles played so far (unwrapped; the fraction is where in the cycle the legs are).</summary>
@@ -59,17 +59,25 @@ public sealed class Animator
 
     public Animator(Posing posing, BodyPlan plan, int seed)
     {
-        P = posing;
+        P = null!;
+        Into(posing, plan);
         _rng = new Random(seed);
         Acts = new ActPlayer(seed ^ 0x5ac7);
         _turn = Apply;
+        _idleOffset = (float)_rng.NextDouble();
+        Mix = new Mixer<State>(new State(PoseKind.Idle, 0));
+        for (int b = 0; b < Bone.Count; b++) _acc[b] = Quaternion.Identity;
+    }
+
+    /// <summary>Pose this body from now on (the same person's, cut in other clothes).</summary>
+    public void Into(Posing posing, BodyPlan plan)
+    {
+        P = posing;
         var j = plan.Joints;
         float s = plan.Marks.Scale;
         _thigh = (j[Bone.ShinL] - j[Bone.LegL]).Length() * s;
         _shank = (j[Bone.FootL] - j[Bone.ShinL]).Length() * s;
-        _idleOffset = (float)_rng.NextDouble();
-        Mix = new Mixer<State>(new State(PoseKind.Idle, 0));
-        for (int b = 0; b < Bone.Count; b++) _acc[b] = Quaternion.Identity;
+        _gaits.Clear();
     }
 
     /// <summary>How far one walk cycle carries the body at this speed, and where in it each foot strikes.</summary>

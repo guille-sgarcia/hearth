@@ -176,7 +176,7 @@ public static partial class ActClips
         var all = new List<Clip>
         {
             Stir(), Chop("chop", 1.7f, 0.055f, 0.3f), Chop("chop hard", 1.15f, 0.11f, 0.34f), TurnOver(), Nibble(), PickAtPlate(), ForkAndPlate(),
-            RubHands(), BrushTeeth(), WashHair(), ScrubArms("scrub arms"), ScrubArms("scrub arms seated"),
+            RubHands(), BrushTeeth(), WashHair(), ScrubArms("scrub arms"), ScrubArms("scrub arms seated"), WashFront(), WashBack(), Rinse(), SingToTheBottle(),
             Load(), Fold(), SmoothSheet(), ShakeCloth(), Sweep(), Pour(), HoldSwitch(), HandOnChin(), Rock(),
             WaitSeated(), RestSeated(), LeanBack(), Soak(), LeanClose(), ChinOnHand(), Weep(),
             Type(), Mouse(), Write("write", 0.2f), Write("write standing", 0.3f), PoreOver(), Read(), Browse(),
@@ -188,6 +188,7 @@ public static partial class ActClips
             Gasp(), Yawn(), PointAtScreen(), PhoneHand(), SnapFingers(), RubPalms(), ChinOnce(), Sip(),
             LookAtSky(), CountOff(), ShowSize(), PointAside(), Whisper(), LookBack(), HairFlick(), Joke(), Nudge(), Bashful(), SlowNod(), FidgetHands(), Recoil(), BigWave(), Sink(), JabFinger(), HeadShake(),
             PatBelly(), SniffSelf(), FanSelf(), StraightenClothes(), HugSelf(), ComfortThem(),
+            PullDoor(), DrawDoorTo(), TurnTap(), TuckTowel(), Whirl(),
         };
         var named = new Dictionary<string, Clip>();
         foreach (var c in all) named.Add(c.Name, c);

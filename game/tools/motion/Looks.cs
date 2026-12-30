@@ -24,6 +24,11 @@ public static class Wardrobes
             }
             return (name, l);
         }
+        (string, Appearance) Young(string name, int who, string set, double years)
+        {
+            var l = Of(name, who, set).Item2; l.SetExtra("years", years);
+            return (name, Growth.AsYoung(l));
+        }
         return
         [
             Of("skirt", 0, "bottomStyle:skirt bottom:#8a3a4a"),
@@ -40,6 +45,11 @@ public static class Wardrobes
             Of("shirt", 1, "topStyle:collar top:#dfe8f2 bottomStyle:trousers hair:sidepart"),
             Of("sweater-heavy", 1, "topStyle:sweater top:#8a5a3c bottomStyle:trousers weight:0.95 height:0.9"),
             Of("tee-slim", 1, "topStyle:tee bottomStyle:shorts weight:0.08 height:0.1 hair:buzz"),
+            Of("towel", 0, "topStyle:towel top:#e9d3c2 topAccent:#c98d78 shoeStyle:barefoot hair:waves"),
+            Of("towel-heavy", 2, "topStyle:towel top:#bcd3dd topAccent:#5e8ea3 shoeStyle:barefoot weight:0.95 hair:bob"),
+            Of("towel-man", 1, "topStyle:towel top:#bcd3dd topAccent:#5e8ea3 shoeStyle:barefoot hair:sidepart"),
+            Young("towel-child", 1, "topStyle:towel top:#e8cf8b topAccent:#c08a3a shoeStyle:barefoot hair:sidepart", 8),
+            Of("swim", 0, "topStyle:tank top:#1f6d78 bottomStyle:shorts bottom:#1a4a58 shoeStyle:barefoot hair:tie"),
         ];
     }
 }

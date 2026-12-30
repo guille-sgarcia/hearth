@@ -104,16 +104,7 @@ public static partial class ActClips
         .Keys(Rig.Head, Ch.RZ, (0, 0.03f), (0.5f, 0.045f));
 
     static readonly Hold OnHair = new(V(-0.5f, 0.75f, -0.4f), V(-0.8f, -0.5f, -0.1f), V(1, -0.1f, 0.35f));
-    static Clip WashHair() => Loop("wash hair", 1.6f)
-        .Set(Rig.Head, Ch.RX, 0.08f).Set(Rig.Neck, Ch.RX, 0.06f)
-        .Hand(L, Space.Lips, S(0, 0.155f, 0.1f, -0.03f, OnHair), S(0.25f, 0.15f, 0.125f, -0.055f, OnHair), S(0.5f, 0.15f, 0.12f, -0.08f, OnHair), S(0.75f, 0.155f, 0.095f, -0.055f, OnHair))
-        .Hand(R, Space.Lips, S(0, 0.15f, 0.12f, -0.08f, OnHair), S(0.25f, 0.155f, 0.095f, -0.055f, OnHair), S(0.5f, 0.155f, 0.1f, -0.03f, OnHair), S(0.75f, 0.15f, 0.125f, -0.055f, OnHair));
-
     static readonly Hold Along = Hold.Across with { Palm = V(-0.1f, -0.8f, -0.5f), Shape = Fist.Grip };
-    static Clip ScrubArms(string name) => Loop(name, 2)
-        .Hand(L, Space.Chest, S(0, -0.12f, -0.17f, 0.27f, Hold.Across), S(0.5f, -0.12f, -0.16f, 0.27f, Hold.Across))
-        .Hand(R, Space.Other, S(0, 0.01f, 0.05f, 0.03f, Along), S(0.5f, -0.11f, 0.045f, 0.01f, Along))
-        .Set(Rig.Head, Ch.RX, 0.14f).Keys(Rig.Head, Ch.RY, (0, 0), (0.5f, 0.12f));
 
     // ---- About the house -------------------------------------------------------------------------
 

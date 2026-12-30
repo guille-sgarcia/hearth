@@ -39,6 +39,8 @@ public readonly record struct AgentSnapshot(
     public string? Verb { get; init; }
     public string? Stage { get; init; }
     public double StageTime { get; init; }
+    /// <summary>The sim minutes a use still has to go (its hold; -1 without one): the view ends what the body is at in time, it decides nothing.</summary>
+    public double HoldLeft { get; init; } = -1;
     /// <summary>The channels' running activities by type (posture, hands, attention), as readChannels gives them.</summary>
     public string? Posture { get; init; }
     public string? Attention { get; init; }
@@ -196,6 +198,7 @@ public sealed class SimSnapshot
                 Verb = action?.Verb,
                 Stage = action?.Stage,
                 StageTime = action?.StageTime ?? 0,
+                HoldLeft = action?.Type == "use" ? action.Remaining ?? -1 : -1,
                 Posture = body.Posture?.Type,
                 Attention = body.Attention?.Type,
                 Speaking = SocialModel.IsSpeaking(agent),

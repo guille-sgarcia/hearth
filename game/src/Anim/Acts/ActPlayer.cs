@@ -15,11 +15,20 @@ public sealed class ActPlayer
     float _left, _aside, _asideLeft, _weight;
     string _asideFace = "";
     bool _begun;
+    /// <summary>A job in steps: when each ends (seconds in), and how far in it is.</summary>
+    float[] _ends = [];
+    float _in;
+    /// <summary>The shortest a step may be drawn (seconds); one with less is left out.</summary>
+    const float ShortestStep = 0.85f;
 
     public ActPlayer(int seed) { _rng = new Random(seed); }
 
     /// <summary>What the body is at (null: nothing in particular).</summary>
     public Act? Act { get; private set; }
+    /// <summary>The seconds there are for the act from here on (not known: a job in steps takes its time over them).</summary>
+    public float Left = float.NaN;
+    /// <summary>The move under way ("": none).</summary>
+    public string Move => _begun && Act is { } act && _move >= 0 ? act.Moves[_move].Clip : "";
     /// <summary>The things the move under way is done with.</summary>
     public string[] With { get; private set; } = [];
     /// <summary>The face to show ("": the mood's own).</summary>
@@ -56,13 +65,15 @@ public sealed class ActPlayer
         {
             _begun = true;
             _aside = Wait(act) * 0.6f;
+            if (act.InOrder) Plan(act);
             Next(act, shots, 0.4f);
             if (act.Opening is { } opening) { var clip = ActClips.For(opening); shots.Play(clip); _aside += clip.Seconds; }
         }
         // (Cancelled from under it: begin the loop again.)
         if (_hold is { Leaving: > 0 }) { _move = -1; Next(act, shots, 0.4f); }
         _left -= dt;
-        if (_left <= 0) Next(act, shots, 0.6f);
+        if (act.InOrder) { _in += dt; if (_in >= _ends[_move]) Next(act, shots, 0.45f); }
+        else if (_left <= 0) Next(act, shots, 0.6f);
         if (_asideLeft > 0) _asideLeft -= dt;
         _aside -= dt;
         if (_aside > 0 || act.Asides.Length == 0) return;
@@ -76,6 +87,14 @@ public sealed class ActPlayer
         _aside = shot.Seconds + Wait(act);
     }
 
+    /// <summary>The step the clock is in.</summary>
+    int Step(Act act)
+    {
+        int i = 0;
+        while (i < act.Moves.Length - 1 && _in >= _ends[i]) i++;
+        return i;
+    }
+
     float Wait(Act act) => (float)(act.Every * (0.6 + 0.8 * _rng.NextDouble()));
 
     int Pick(int count, Func<int, double> weight)
@@ -87,10 +106,40 @@ public sealed class ActPlayer
         return count - 1;
     }
 
+    /// <summary>Share the time out over the steps by their weights; the slightest go first where there is not enough for all.</summary>
+    void Plan(Act act)
+    {
+        var share = Shares(act, float.IsNaN(Left) ? 0 : Left);
+        _ends = new float[share.Length]; _in = 0;
+        float end = 0;
+        for (int i = 0; i < share.Length; i++) _ends[i] = end += share[i];
+        // (The last goes on until the body leaves.)
+        for (int i = share.Length - 1; i >= 0; i--) { _ends[i] = float.PositiveInfinity; if (share[i] > 0) break; }
+    }
+
+    /// <summary>The seconds each step gets of <paramref name="seconds"/> (0 or less: not known, about two and a half a step); 0 for one left out.</summary>
+    public static float[] Shares(Act act, float seconds)
+    {
+        var moves = act.Moves; var share = new float[moves.Length];
+        if (seconds <= 0) seconds = moves.Length * 2.5f;
+        for (int i = 0; i < share.Length; i++) share[i] = (float)moves[i].Weight;
+        while (true)
+        {
+            float sum = 0; int kept = 0, least = -1;
+            for (int i = 0; i < share.Length; i++) if (share[i] > 0) { sum += share[i]; kept++; if (least < 0 || share[i] < share[least]) least = i; }
+            if (kept == 1 || share[least] / sum * seconds >= ShortestStep)
+            {
+                for (int i = 0; i < share.Length; i++) share[i] *= seconds / sum;
+                return share;
+            }
+            share[least] = 0;
+        }
+    }
+
     void Next(Act act, OneShots shots, float fade)
     {
         _left = 6 + 4 * (float)_rng.NextDouble();
-        int next = _move < 0 || act.Moves.Length == 1 ? Pick(act.Moves.Length, i => act.Moves[i].Weight) : (_move + 1) % act.Moves.Length;
+        int next = act.InOrder ? Step(act) : _move < 0 || act.Moves.Length == 1 ? Pick(act.Moves.Length, i => act.Moves[i].Weight) : (_move + 1) % act.Moves.Length;
         if (next == _move) return;
         _move = next;
         var clip = ActClips.For(act.Moves[next].Clip);

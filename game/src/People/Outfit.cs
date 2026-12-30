@@ -16,6 +16,11 @@ namespace Hearth.People;
 /// </summary>
 public static class Outfit
 {
+    /// <summary>A bath towel wrapped round: from under the arms (a grown man's from the waist) to above the knee. No style of the wardrobe's: worn between the clothes and the water.</summary>
+    public const string TOWEL = "towel";
+    /// <summary>One piece that hangs from the body like a dress.</summary>
+    public static bool Gown(string top) => top is "dress" or TOWEL;
+
     /// <summary>How far a hoodie's cords hang.</summary>
     const float CordLength = 0.13f;
 
@@ -501,7 +506,7 @@ public static class Outfit
                 case "hoodie":
                     MakeHoodie();
                     break;
-                case "dress":
+                case "dress" or TOWEL:
                     // (Cut with the bottoms: it hangs and sways like a skirt.)
                     break;
                 default:
@@ -694,8 +699,47 @@ public static class Outfit
             Cover((x, y, z) => MathF.Max(MathF.Max(Bare(hem) - y, Arms(x, y, z)), MathF.Max(MathF.Max(-Armhole(x, y, z), y - strapTop), -scoop.Dist(x, y, z))));
         }
 
+        void MakeTowel()
+        {
+            bool low = !fem && Growth.Youth(look) <= 0;
+            float hem = m.Knee.Y + (low ? 0.05f : 0.1f), top = low ? m.WaistY - 0.015f : sy - 0.112f;
+            float deep = MathF.Max(m.HipHalf * 0.66f + 0.02f * MathF.Max(m.Fat, 0) + 0.014f, m.ThighRadius * 1.06f + 0.034f) + 0.022f;
+            (float, float, float, float, float)[] stations = [
+                (hem - 0.02f, (m.SeatHalf + 0.012f) * 0.97f, deep * 0.97f, 0, -0.006f),
+                (m.HipY - 0.1f, m.SeatHalf + 0.014f, deep * 1.02f, 0, -0.008f),
+                (m.HipY - 0.04f, m.SeatHalf + 0.014f, deep, 0, -0.006f),
+                (m.HipY + 0.04f, m.HipHalf + 0.008f, m.HipHalf * 0.62f, 0, -0.006f),
+                (m.HipY + 0.13f, m.WaistHalf + 0.006f, m.WaistHalf * 0.62f, 0, -0.004f),
+            ];
+            var bell = Field.Loft(stations);
+            // (Its upper edge falls a little to the side where the end is tucked in.)
+            float Edge(float x) => top - 0.02f * Step(-0.02f, 0.14f, x);
+            float Outline(float x, float y, float z)
+            {
+                float dd = MathF.Max(MathF.Max(hem - y, y - Edge(x)), -ArmZone(x, y, z));
+                return y < m.HipY + 0.05f ? MathF.Max(dd, NoHands(x)) : dd;
+            }
+            var f = body.Slice(hem - 0.06f, top + 0.08f);
+            float crotch = m.CrotchY;
+            // (Terry is thick, its rolled edge thicker, and the end laid over stands out along its border.)
+            float Fold(float x, float y, float z) => z > 0 ? Step(-0.004f, 0.004f, x - Lap(y)) : 0;
+            float Lap(float y) => 0.045f + 0.16f * (top - y);
+            f.Map((dd, x, y, z) => (y > crotch + 0.02f ? dd - 0.011f : dd + 0.5f * Step(crotch + 0.02f, crotch - 0.02f, y) + 0.004f) - 0.006f * Step(Edge(x) - 0.045f, Edge(x) - 0.03f, y) - (y > crotch + 0.02f ? 0.004f * Fold(x, y, z) : 0), 0.08f);
+            if (!low) BridgeChest(f, 0.25f, 10);
+            f.Apply(bell, "add", 0.012f);
+            cuts[f] = new CutOf { Shell = f.Clone(), Outline = Outline };
+            f.Map((dd, x, y, z) => Field.Smax(dd, Outline(x, y, z), 0.006f), 0.06f);
+            var shade = Shade(topC, 0.8f);
+            Garment(TOWEL, f, (x, y, z) =>
+                y > Edge(x) - 0.034f && y < Edge(x) - 0.029f || z > 0 && MathF.Abs(x - Lap(y)) < 0.0035f && y < Edge(x) - 0.03f ? shade
+                : y > hem + 0.045f && y < hem + 0.075f ? PaintInk.Slot(LookPalette.ACCENT) : topC, 0.97f, "knit",
+                Hang("dress", f, m.SeatHalf + 0.012f, deep, hem), null, hem);
+            Cover((x, y, z) => MathF.Max(MathF.Max(Bare(hem) - y, Arms(x, y, z)), y - Edge(x) + 0.01f));
+        }
+
         void Bottoms()
         {
+            if (style == TOWEL) { MakeTowel(); return; }
             if (style == "dress") { MakeDress(); return; }
             switch (kind)
             {
@@ -935,11 +979,11 @@ public static class Outfit
     }
 
     /// <summary>The rows of a skirt's grid: fewer on a short one.</summary>
-    static int SkirtRows(string bottom, string top) => top != "dress" && bottom == "mini" ? 4 : 6;
+    static int SkirtRows(string bottom, string top) => !Gown(top) && bottom == "mini" ? 4 : 6;
 
     /// <summary>How many bones the clothes add for this look (a skirt's grid), known before they are cut.</summary>
     /// <summary>How far out from the skin the outer face of a top is on the chest, the back and the shoulders (body metres): what hair lies on. (Its thickness, its slack, and half its folds.)</summary>
-    public static float Worn(Appearance look) => look.TopStyle switch { "tank" => 0.008f, "tee" => 0.012f, "dress" => 0.012f, "croptop" or "collar" or "sweater" => 0.016f, "cardigan" => 0.019f, "hoodie" => 0.023f, _ => 0.016f };
+    public static float Worn(Appearance look) => look.TopStyle switch { "tank" => 0.008f, TOWEL => 0.015f, "tee" => 0.012f, "dress" => 0.012f, "croptop" or "collar" or "sweater" => 0.016f, "cardigan" => 0.019f, "hoodie" => 0.023f, _ => 0.016f };
 
-    public static int BoneCount(Appearance look) => HalfJoints.Count + (Dangles.On(look.TopStyle) ? Dangles.Bones : 0) + (look.TopStyle == "dress" || look.BottomStyle is "skirt" or "mini" ? SkirtCloth.Columns * SkirtRows(look.BottomStyle, look.TopStyle) : 0);
+    public static int BoneCount(Appearance look) => HalfJoints.Count + (Dangles.On(look.TopStyle) ? Dangles.Bones : 0) + (Gown(look.TopStyle) || look.BottomStyle is "skirt" or "mini" ? SkirtCloth.Columns * SkirtRows(look.BottomStyle, look.TopStyle) : 0);
 }

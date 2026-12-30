@@ -1,0 +1,266 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace Hearth.Play;
+
+/// <summary>
+/// Pieces that answer whoever uses them: a door swings, water runs, steam rises. One is made for a piece the first time
+/// someone uses it, told each frame what is wanted of it (<see cref="Fitting.Want"/>), and rests again by itself.
+/// </summary>
+public sealed class Fittings(Func<string, Node3D?> find, Node3D under)
+{
+    readonly Dictionary<string, Fitting> _all = new();
+    readonly List<string> _gone = new();
+
+    /// <summary>The fitting of a piece, made by <paramref name="make"/> if it has none yet (null: the piece is not drawn).</summary>
+    public T? Of<T>(string id, Func<Node3D, T> make) where T : Fitting
+    {
+        if (_all.TryGetValue(id, out var had) && had.Holds) return had as T;
+        if (find(id) is not { } piece) return null;
+        had?.QueueFree();
+        var made = make(piece);
+        made.Piece = piece;
+        under.AddChild(made);
+        _all[id] = made;
+        return made;
+    }
+
+    public Dictionary<string, Fitting>.ValueCollection All => _all.Values;
+
+    public void Step(float dt)
+    {
+        foreach (var (id, fitting) in _all)
+            if (!fitting.Holds || fitting.Step(dt)) _gone.Add(id);
+        foreach (var id in _gone) { _all[id].QueueFree(); _all.Remove(id); }
+        _gone.Clear();
+    }
+}
+
+/// <summary>What moves on one piece.</summary>
+public abstract partial class Fitting : Node3D
+{
+    public Node3D Piece = null!;
+    /// <summary>The piece it was made for is still the one drawn.</summary>
+    public bool Holds => IsInstanceValid(Piece) && Piece.IsInsideTree();
+    /// <summary>One frame; true once all is at rest and it can go.</summary>
+    public abstract bool Step(float dt);
+}
+
+/// <summary>A shower in use: its glass door, the water, the splashes on the tray, the steam and the mist on the glass.</summary>
+public sealed partial class ShowerFitting : Fitting
+{
+    // (Water, splash and steam are three draws, one shader each, moved by the clock alone: nothing is sent to the card but how much there is.)
+    const string WaterCode = @"shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform float amount = 0.0;
+void fragment() {
+	float strand = UV.x * 7.0, id = floor(strand) + floor(UV2.x * 97.0);
+	float way = fract(sin(id * 12.99) * 43758.5);
+	float across = abs(fract(strand) - 0.5) * 2.0;
+	float run = fract(UV.y * (1.6 + way) - TIME * (3.4 + way) + way * 7.0);
+	float drop = smoothstep(0.0, 0.25, run) * smoothstep(1.0, 0.45, run);
+	float ends = smoothstep(0.0, 0.03, UV.y);
+	ALBEDO = vec3(0.86, 0.94, 1.0);
+	ALPHA = clamp((0.18 + 0.62 * drop) * smoothstep(0.55, 0.05, across) * ends * amount * step(UV.y, amount * 1.05), 0.0, 1.0);
+}";
+    const string SplashCode = @"shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform float amount = 0.0;
+varying float seen;
+void vertex() {
+	// Each drop is thrown up and out from where it lands, over and over, and turned to the eye.
+	float id = UV2.x * 91.7, born = TIME * 2.6 + fract(id * 0.731) * 9.0, t = fract(born), turn = fract(sin(floor(born) * 7.1 + id) * 4375.5) * 6.283;
+	float far = 0.03 + 0.11 * fract(id * 3.17), high = 0.05 + 0.11 * fract(id * 5.31);
+	vec3 at = VERTEX + vec3(cos(turn) * far * t, high * 4.0 * t * (1.0 - t), sin(turn) * far * t);
+	vec4 eye = MODELVIEW_MATRIX * vec4(at, 1.0);
+	eye.xy += (UV - 0.5) * 0.016 * (1.0 - 0.5 * t);
+	POSITION = PROJECTION_MATRIX * eye;
+	seen = (1.0 - t) * amount;
+}
+void fragment() {
+	ALBEDO = vec3(0.92, 0.97, 1.0);
+	ALPHA = 0.75 * seen * smoothstep(1.0, 0.3, length(UV - 0.5) * 2.0);
+}";
+    const string SteamCode = @"shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform float amount = 0.0;
+varying float seen;
+varying float turn;
+void vertex() {
+	float id = UV2.x * 53.3, t = fract(TIME * 0.17 + fract(id * 0.618) * 5.0);
+	vec3 at = VERTEX + vec3(sin(TIME * 0.5 + id) * 0.07, 1.25 * t, cos(TIME * 0.43 + id * 2.0) * 0.07);
+	vec4 eye = MODELVIEW_MATRIX * vec4(at, 1.0);
+	eye.xy += (UV - 0.5) * (0.42 + 0.5 * t);
+	POSITION = PROJECTION_MATRIX * eye;
+	seen = smoothstep(0.0, 0.25, t) * smoothstep(1.0, 0.45, t) * amount;
+	turn = id + TIME * 0.1;
+}
+void fragment() {
+	vec2 p = UV - 0.5;
+	float wisps = 0.72 + 0.28 * sin(p.x * 9.0 + turn * 3.0) * sin(p.y * 8.0 - turn * 2.0);
+	ALBEDO = vec3(0.97, 0.98, 1.0);
+	ALPHA = 0.26 * seen * wisps * smoothstep(0.5, 0.05, length(p));
+}";
+    // Frosted while the water runs: thickest from the knees to the shoulders, thinner where a head is, runnels wiped through it
+    // by drops. It clears by itself after. (Blended, not a picture of the screen looked up again: that copy costs every pixel.)
+    const string MistCode = @"shader_type spatial;
+render_mode cull_disabled, depth_draw_never, shadows_disabled;
+uniform float amount = 0.0;
+varying vec3 at;
+void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz; }
+float grain(vec2 p) { return fract(sin(dot(floor(p), vec2(12.98, 78.23))) * 43758.5); }
+float cloud(vec2 p) {
+	vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(grain(i), grain(i + vec2(1.0, 0.0)), f.x), mix(grain(i + vec2(0.0, 1.0)), grain(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void fragment() {
+	vec2 q = vec2(at.x + at.z, at.y);
+	float lane = grain(vec2(q.x * 38.0, 3.0));
+	float run = step(0.84, lane) * smoothstep(0.0, 0.02, fract(q.y * 0.6 + TIME * 0.09 + lane * 9.0) - 0.45);
+	float body = smoothstep(0.25, 0.25 + 0.35, q.y) * smoothstep(1.42 + 0.12, 1.42 - 0.15, q.y);
+	float fog = amount * (mix(0.50, 0.80, body) + 0.10 * (cloud(q * 7.0) - 0.5)) * (1.0 - 0.22 * run);
+	ALBEDO = mix(vec3(0.72, 0.80, 0.82), vec3(0.90, 0.94, 0.95), fog);
+	ROUGHNESS = mix(0.06, 0.55, fog);
+	SPECULAR = 0.5;
+	ALPHA = clamp(max(0.16, fog), 0.0, 0.92);
+}";
+    static Shader? _water, _splash, _steam, _mist;
+    static ArrayMesh? _curtain, _drops, _puffs;
+
+    static readonly StringName Amount = "amount";
+    readonly ShaderMaterial _waterIs, _splashIs, _steamIs, _mistIs;
+    readonly MeshInstance3D _waterAt, _splashAt, _steamAt;
+    readonly Node3D? _door;
+    readonly List<(MeshInstance3D Mesh, int Surface, Material? Was)> _panes = new();
+    float _swing, _going, _wet, _fog, _doorWant;
+    bool _waterWant, _misted;
+    float _idle;
+    /// <summary>Someone is in the door's way: it waits.</summary>
+    public bool Blocked;
+
+    static ShaderMaterial Of(ref Shader? shader, string code) => new() { Shader = shader ??= new Shader { Code = code } };
+
+    public ShowerFitting(Node3D piece, Vector3 at, float yaw)
+    {
+        Name = "Shower in use";
+        TopLevel = true;
+        Transform = new Transform3D(new Basis(Vector3.Up, yaw), at);
+        (_waterIs, _splashIs, _steamIs, _mistIs) = (Of(ref _water, WaterCode), Of(ref _splash, SplashCode), Of(ref _steam, SteamCode), Of(ref _mist, MistCode));
+        AddChild(_waterAt = Part("Water", _curtain ??= Curtain(), _waterIs));
+        AddChild(_splashAt = Part("Splash", _drops ??= Dots(46, 7, (r) => new Vector3(r.NextSingle() * 0.5f - 0.25f, ShowerWay.Tray + 0.012f, r.NextSingle() * 0.5f - 0.28f)), _splashIs));
+        AddChild(_steamAt = Part("Steam", _puffs ??= Dots(9, 3, (r) => new Vector3(r.NextSingle() * 0.4f - 0.2f, 0.95f + r.NextSingle() * 0.35f, r.NextSingle() * 0.4f - 0.25f)), _steamIs));
+        // (The steam is drawn after the glass it rises behind.)
+        _steamIs.RenderPriority = 2; _waterIs.RenderPriority = -1; _splashIs.RenderPriority = -1;
+        _door = piece.FindChild("ShowerDoor", true, false) as Node3D;
+        Panes(piece);
+        _swing = _door is null ? 0 : Math.Clamp(-_door.Rotation.Y / (MathF.PI / 2), 0, 1);
+    }
+
+    static MeshInstance3D Part(string name, Mesh mesh, Material material) => new() { Name = name, Mesh = mesh, MaterialOverride = material, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Disabled };
+
+    void Panes(Node node)
+    {
+        if (node is MeshInstance3D { Mesh: { } mesh } shown)
+            for (var i = 0; i < mesh.GetSurfaceCount(); i++)
+                if ((shown.GetSurfaceOverrideMaterial(i) ?? mesh.SurfaceGetMaterial(i)) is BaseMaterial3D { Transparency: not BaseMaterial3D.TransparencyEnum.Disabled })
+                    _panes.Add((shown, i, shown.GetSurfaceOverrideMaterial(i)));
+        foreach (var child in node.GetChildren()) Panes(child);
+    }
+
+    /// <summary>Upright strips fanned out under the head, a little wider at the foot; the second coordinate says which strip it is.</summary>
+    static ArrayMesh Curtain()
+    {
+        const int strips = 7; const float top = 2.0f, low = ShowerWay.Tray + 0.01f;
+        var at = new List<Vector3>(); var uv = new List<Vector2>(); var id = new List<Vector2>(); var index = new List<int>();
+        for (var i = 0; i < strips; i++)
+        {
+            float turn = MathF.PI * i / strips; var way = new Vector3(MathF.Cos(turn), 0, MathF.Sin(turn));
+            var middle = new Vector3(0, 0, -0.15f) + new Vector3(-way.Z, 0, way.X) * (0.02f * (i % 3 - 1));
+            int o = at.Count;
+            foreach (var (y, half, v) in new[] { (top, 0.075f, 0f), (low, 0.17f, 1f) })
+                foreach (var side in new[] { -1f, 1f }) { at.Add(middle + way * (half * side) + Vector3.Up * y); uv.Add(new Vector2(side * 0.5f + 0.5f, v)); id.Add(new Vector2((i + 0.5f) / strips, 0)); }
+            index.AddRange([o, o + 1, o + 2, o + 1, o + 3, o + 2]);
+        }
+        return Made(at, uv, id, index, new Aabb(new Vector3(-0.3f, 0, -0.45f), new Vector3(0.6f, 2.1f, 0.6f)));
+    }
+
+    /// <summary>Little squares, each at its own place: all four corners there, opened toward the eye by the shader.</summary>
+    static ArrayMesh Dots(int count, int seed, Func<Random, Vector3> place)
+    {
+        var random = new Random(seed);
+        var at = new List<Vector3>(); var uv = new List<Vector2>(); var id = new List<Vector2>(); var index = new List<int>();
+        for (var i = 0; i < count; i++)
+        {
+            var p = place(random); int o = at.Count;
+            foreach (var corner in new[] { Vector2.Zero, Vector2.Right, Vector2.Down, Vector2.One }) { at.Add(p); uv.Add(corner); id.Add(new Vector2((i + 0.5f) / count, 0)); }
+            index.AddRange([o, o + 1, o + 2, o + 1, o + 3, o + 2]);
+        }
+        return Made(at, uv, id, index, new Aabb(new Vector3(-0.8f, 0, -0.8f), new Vector3(1.6f, 3, 1.6f)));
+    }
+
+    static ArrayMesh Made(List<Vector3> at, List<Vector2> uv, List<Vector2> id, List<int> index, Aabb box)
+    {
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = at.ToArray();
+        arrays[(int)Mesh.ArrayType.TexUV] = uv.ToArray();
+        arrays[(int)Mesh.ArrayType.TexUV2] = id.ToArray();
+        arrays[(int)Mesh.ArrayType.Index] = index.ToArray();
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        mesh.CustomAabb = box;
+        return mesh;
+    }
+
+    /// <summary>What is wanted this frame by whoever is at it.</summary>
+    public void Want(float door, bool water)
+    {
+        (_doorWant, _waterWant, _idle) = (door, water, 0);
+    }
+
+    public override bool Step(float dt)
+    {
+        // (Told nothing: nobody is at it.)
+        if (_idle > 0) { _doorWant = 0; _waterWant = false; }
+        _idle += dt;
+        if (_door != null && dt > 0)
+        {
+            var want = Blocked && _doorWant < _swing ? _swing : _doorWant;
+            // (A door has weight: it starts and comes to rest softly.)
+            var spring = new Hearth.Anim.Spring(_swing) { Velocity = _going };
+            _swing = Math.Clamp(spring.Step(want, 0.11f, dt), 0, 1);
+            _going = spring.Velocity;
+            _door.Rotation = new Vector3(0, -_swing * MathF.PI / 2, 0);
+        }
+        _wet = Mathf.MoveToward(_wet, _waterWant ? 1 : 0, dt / (_waterWant ? 0.3f : 0.18f));
+        // (Drawn clear only once nobody is behind it: the mist comes with the first of the water and stays a while.)
+        _fog = Mathf.MoveToward(_fog, _waterWant ? 1 : 0, dt / (_waterWant ? 0.35f : 6));
+        Set(_waterAt, _waterIs, _wet); Set(_splashAt, _splashIs, _wet > 0.7f ? _wet : 0); Set(_steamAt, _steamIs, MathF.Min(1, _fog * 1.2f));
+        Mist(_fog > 0.004f);
+        if (_misted) _mistIs.SetShaderParameter(Amount, _fog);
+        return _idle > 0.5f && _wet <= 0 && _fog <= 0 && _swing < 0.004f;
+    }
+
+    /// <summary>The mist is on the glass at once from now on (someone is behind it already).</summary>
+    public void Misted() => _fog = 1;
+
+    static void Set(MeshInstance3D part, ShaderMaterial material, float amount)
+    {
+        part.Visible = amount > 0.004f;
+        if (part.Visible) material.SetShaderParameter(Amount, amount);
+    }
+
+    void Mist(bool on)
+    {
+        if (on == _misted) return;
+        _misted = on;
+        foreach (var (mesh, surface, was) in _panes) if (IsInstanceValid(mesh)) mesh.SetSurfaceOverrideMaterial(surface, on ? _mistIs : was);
+    }
+
+    public override void _ExitTree()
+    {
+        Mist(false);
+        if (_door != null && IsInstanceValid(_door)) _door.Rotation = Vector3.Zero;
+    }
+}

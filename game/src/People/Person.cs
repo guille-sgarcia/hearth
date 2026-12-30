@@ -27,6 +27,12 @@ public sealed class Motion
     // which is the room it brakes in when the sim stops dead, and no foot can push it harder than this (m/s²).
     const float Brisk = 1.6f, Behind = 0.25f, MostPush = 13, CatchUp = 6;
 
+    public void CopyFrom(Motion o)
+    {
+        (Primed, Tx, Tz, Still, X, Z, Vx, Vz, Ax, Az, Pitch, Roll, PitchV, RollV) = (o.Primed, o.Tx, o.Tz, o.Still, o.X, o.Z, o.Vx, o.Vz, o.Ax, o.Az, o.Pitch, o.Roll, o.PitchV, o.RollV);
+        (_px, _pz, _vx, _vz, _wentX, _wentZ, _ux, _uz) = (o._px, o._pz, o._vx, o._vz, o._wentX, o._wentZ, o._ux, o._uz);
+    }
+
     public static Motion Fresh(float x, float z) { var m = new Motion(); m.Reset(x, z); return m; }
 
     void Reset(float x, float z)
@@ -213,11 +219,7 @@ public partial class Person : Node3D
         AddChild(Figure);
         int seed = _rng.Next();
         var anim = new Animator(Figure.Posing, Figure.Plan, seed) { Manner = _manner };
-        anim.Footfall += side =>
-        {
-            if (Footfall is null || !IsInsideTree()) return;
-            Footfall(side, GlobalTransform * Figure.Ankle(side));
-        };
+        anim.Footfall += Strikes;
         if (Anim is not null) { anim.Play(Kind, 0); anim.Cycles = Anim.Cycles; anim.Acts.Play(Anim.Acts.Act); }
         else anim.Play(Kind, 0);
         Anim = anim;
@@ -230,6 +232,37 @@ public partial class Person : Node3D
         Anim.Step(0, 0, SeatHeight);
         Figure.ApplyPose();
         if (_held != null) AttachHeld();
+    }
+
+    void Strikes(int side)
+    {
+        if (Footfall is null || !IsInsideTree()) return;
+        Footfall(side, GlobalTransform * Figure.Ankle(side));
+    }
+
+    /// <summary>
+    /// Take over from the same person in other clothes, in mid-movement: where they are, the pose and what they are at go on
+    /// in this figure, and the other is left with this one's. Nothing about the body jumps, only what is on it.
+    /// </summary>
+    public void CarryOnFrom(Person other)
+    {
+        (Anim, other.Anim) = (other.Anim, Anim);
+        foreach (var (person, from) in new[] { (this, other), (other, this) })
+        {
+            person.Anim.Footfall -= from.Strikes;
+            person.Anim.Footfall += person.Strikes;
+            person.Anim.Into(person.Figure.Posing, person.Figure.Plan);
+        }
+        Puppet.Wear(Figure.Posing, Figure.Plan, Anim);
+        other.Puppet.Wear(other.Figure.Posing, other.Figure.Plan, other.Anim);
+        Puppet.CarryOnFrom(other.Puppet);
+        Figure.Posing.Top = other.Figure.Posing.Top;
+        (Mood, _moodNow, _react, _reactW, _reactT, _faceTime) = (other.Mood, other._moodNow, other._react, other._reactW, other._reactT, other._faceTime);
+        (_actFace, _actFaceOn) = (other._actFace, other._actFaceOn);
+        Array.Copy(other._face, _face, _face.Length);
+        (_blink, _blinkHold, _blinkLen, _glance, _look) = (other._blink, other._blinkHold, other._blinkLen, other._glance, other._look);
+        (Talking, Speaking, Eating, Shelter, Every, FaceHidden, Afar) = (other.Talking, other.Speaking, other.Eating, other.Shelter, other.Every, other.FaceHidden, other.Afar);
+        Transform = other.Transform;
     }
 
     /// <summary>

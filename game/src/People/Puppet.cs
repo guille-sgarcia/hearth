@@ -112,6 +112,18 @@ public sealed class Puppet
         Anim = anim;
     }
 
+    /// <summary>Go on where another body of the same build is, as it is moving (<see cref="Person.CarryOnFrom"/>).</summary>
+    public void CarryOnFrom(Puppet other)
+    {
+        Motion.CopyFrom(other.Motion);
+        (Kind, LookTarget, SeatHeight, BedHeight, PlantFeet) = (other.Kind, other.LookTarget, other.SeatHeight, other.BedHeight, other.PlantFeet);
+        (Space, Root, Lift, Ground) = (other.Space, other.Root, other.Lift, other.Ground);
+        (_yaw, _wantYaw, _aimYaw, _visualY, _turn, _base, _lift, _placed, _target) = (other._yaw, other._wantYaw, other._aimYaw, other._visualY, other._turn, other._base, other._lift, other._placed, other._target);
+        Array.Copy(other._feet, _feet, _feet.Length);
+        (_standing, _treads, _still) = (other._standing, other._treads, other._still);
+        Posing.LegsUp = other.Posing.LegsUp;
+    }
+
     public void SetPose(PoseKind kind, float t)
     {
         if (kind == Kind) return;

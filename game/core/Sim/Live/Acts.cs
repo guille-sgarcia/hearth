@@ -19,6 +19,11 @@ public sealed record Act(string Id, string Face, ActMove[] Moves)
     public ActAside[] Asides { get; init; } = Array.Empty<ActAside>();
     /// <summary>Seconds between asides, about.</summary>
     public double Every { get; init; } = 7;
+    /// <summary>
+    /// The moves are the steps of one job, done in this order and once: each has its <see cref="ActMove.Weight"/> of the time
+    /// there is, and where there is too little for all of them the slightest are left out.
+    /// </summary>
+    public bool InOrder { get; init; }
     /// <summary>The body does no more than stand, sit or lie as its pose has it (asleep, on the way somewhere).</summary>
     public bool Still => Moves.Length == 0;
     /// <summary>The hands are free: talk gestures and the idle's own habits go on over it.</summary>
@@ -62,7 +67,8 @@ public static class Acts
         // ---- the bathroom and the washing
         new("wash hands", "focus", new[] { M("rub hands") }) { Opening = "reach out", Asides = new[] { A("splash face", "scrunch", 2), A("shake hands dry", "") } },
         new("brush teeth", "scrub", new[] { M("brush teeth", 1, "toothbrush") }) { Opening = "reach out", Asides = new[] { A("lean and spit", "scrunch") }, Every = 8 },
-        new("shower", "bliss", new[] { M("wash hair", 2), M("scrub arms") }) { Asides = new[] { A("face up", "bliss", 2) } },
+        new("shower", "bliss", new[] { M("wash hair", 3), M("scrub arms", 1.6), M("wash front", 2), M("wash back", 1.4), M("rinse", 2.2) }) { InOrder = true },
+        new("shower, singing", "delight", new[] { M("rinse", 1.6), M("sing to the bottle", 2.4), M("wash hair", 2.6), M("wash back", 1.2), M("rinse", 1.5) }) { InOrder = true },
         new("bath", "bliss", new[] { M("soak", 2), M("scrub arms seated") }) { Asides = new[] { A("sigh", "bliss") }, Every = 11 },
         new("toilet", "", new[] { M("wait seated") }) { Asides = new[] { A("look up", "") }, Every = 12 },
         new("load clothes", "focus", new[] { M("load") }) { Asides = new[] { A("press button", "focus") } },
@@ -188,7 +194,7 @@ public static class Acts
             "dry" => "fold clothes",
             "toilet" => "toilet",
             "rinse" => roll < 0.5 ? "brush teeth" : "wash hands",
-            "bathe" => "shower",
+            "bathe" => roll < 0.7 ? "shower" : "shower, singing",
             "soak" => "bath",
             "watch" => "watch television",
             "call" or "answer" => "telephone",

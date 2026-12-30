@@ -196,7 +196,7 @@ public static class ActivityRules
             case "brush teeth":
                 return new ActivityCue("act-brush-teeth", 2.5f, 3.8f, -7f);
 
-            case "shower":
+            case "shower" or "shower, singing":
                 return new ActivityCue("act-shower", 4.05f, 4.45f, -6f);
 
             case "bath":
