@@ -1,0 +1,15 @@
+name: ride-fixtures
+on:
+  push:
+    branches: [swarm/punctual]
+    paths: [.github/workflows/rides.yml, game/tests/Sim/RideStopTests.cs, game/core/Sim/Actions.Progress.cs]
+permissions:
+  contents: read
+jobs:
+  before-and-after:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: dotnet test game/tests -c Release --filter 'FullyQualifiedName~RideStopTests|FullyQualifiedName~CommuteTests|FullyQualifiedName~FreeWillTests|FullyQualifiedName~PunctualTests'
