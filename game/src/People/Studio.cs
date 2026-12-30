@@ -57,6 +57,17 @@ public partial class Studio : Node3D
         var list = new List<Appearance>();
         switch (which)
         {
+            case "wardrobe":
+                for (int i = 0; i < PlayWardrobe.Collection.Length; i++)
+                {
+                    var flat = new Hearth.Core.Sim.Appearance { Frame = i is 1 or 4 or 5 or 7 or 8 or 9 or 11 ? "masculine" : "feminine" };
+                    PlayWardrobe.Collection[i].Dress(flat);
+                    flat.Hair = new[] { "waves", "sidepart", "bob", "curls", "crop", "pony", "tie", "buzz", "bald", "crop", "long", "curls" }[i];
+                    var draw = Drawn(flat, stage: i is 4 or 8 ? "elder" : "adult");
+                    if (i is 2 or 5 or 9) draw.SetExtra("years", i == 2 ? 6 : i == 5 ? 16 : 9);
+                    list.Add(draw);
+                }
+                break;
             case "hair":
                 string[] styles = ["long", "waves", "bob", "pony", "tie", "curls", "crop", "sidepart", "buzz"];
                 for (int i = 0; i < styles.Length; i++)
@@ -335,6 +346,7 @@ public partial class Studio : Node3D
         if (args.TryGetValue("live", out var change) && change.Contains('@')) { _change = change.Split('@')[0]; _changeAt = F(change.Split('@')[1]); _changed = looks[0].Clone(); Apply(_changed, _change); foreach (var p in _people) p.Figure!.WarmLive(); }
         _review = args.ContainsKey("review");
         _facesSheet = args.ContainsKey("faces-sheet");
+        _groom = args.ContainsKey("groom");
         // --views=NAME:YAW:RISE:DIST:X:Y:Z;...: more stills of the same figures after the first, each from its own place.
         if (args.TryGetValue("views", out var views))
             foreach (var spec in views.Split(';'))
@@ -370,7 +382,7 @@ public partial class Studio : Node3D
             }
     }
 
-    bool _review, _facesSheet;
+    bool _review, _facesSheet, _groom;
     List<Hearth.Anim.PairAct>? _pairs;
     float _apart = 1.1f;
     Touch? _touch;
@@ -423,6 +435,18 @@ public partial class Studio : Node3D
     bool NextView()
     {
         if (_review && _views.Count == 0) { _review = false; Review(); }
+        // --row=hair --groom: isolate each style at play elevation, then show the roots.
+        if (_groom && _views.Count == 0)
+        {
+            _groom = false;
+            for (int i = 0; i < _people.Count; i++)
+            {
+                var p = _people[i].HeadWorld;
+                _views.Enqueue(($"top{i}", [0.74f, MathF.Tan(0.62f), 6.2f * MathF.Cos(0.62f), p.X, p.Y, p.Z - 0.035f, 4.6f]));
+                _views.Enqueue(($"side{i}", [1.32f, MathF.Tan(0.62f), 6.2f * MathF.Cos(0.62f), p.X, p.Y, p.Z - 0.055f, 4.6f]));
+                _views.Enqueue(($"near{i}", [0.5f, 0.05f, 1.1f, p.X, p.Y - 0.025f, p.Z - 0.02f, 24]));
+            }
+        }
         if (_facesSheet && _views.Count == 0) { _facesSheet = false; FacesSheet(); }
         if (!_views.TryDequeue(out var v)) return false;
         _viewBase ??= _shotPath!.EndsWith(".png") ? _shotPath[..^4] : _shotPath;
@@ -655,7 +679,12 @@ public partial class Studio : Node3D
             Name = "Floor", Mesh = new PlaneMesh { Size = new Vector2(30, 30) },
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.72f, 0.72f, 0.7f), Roughness = 0.9f },
         };
-        AddChild(floor);
+        if (OS.GetCmdlineUserArgs().Contains("--groom"))
+        {
+            env.BackgroundColor = new Color(0, 1, 0.2f);
+            floor.Free();
+        }
+        else AddChild(floor);
     }
 
     public override void _Process(double delta)
