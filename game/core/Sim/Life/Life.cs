@@ -92,6 +92,7 @@ public static partial class Life
         {
             Years = Math.Floor(years),
             Stage = LifeStages.Of(years),
+            Traits = Disposition.Classic(agent.Id),
             Fears = ChooseFears(world, agent),
             WantAt = Now(world) + Hash(world, agent.Id, "want") * 20,
             Step = JobStep(world, agent.Id),
@@ -163,7 +164,9 @@ public static partial class Life
     public static Memory Remember(World world, Agent agent, string kind, string text, string? about, double slant, double weight, double? fade = null, string? heard = null, string? from = null)
     {
         var now = Now(world);
-        if (heard == null)
+        // A second lie after being caught (or a second secret after keeping one) opens a
+        // new choice. Coalescing it into the old entry would put it before its resolution.
+        if (heard == null && !SocialStories.Known(kind))
         {
             for (var i = agent.Memory.Count - 1; i >= 0; i--)
             {
@@ -214,9 +217,9 @@ public static partial class Life
 
     /// <summary>A line of the lane's story, told to the player as a notice when it is news.</summary>
     /// <remarks>The household journal keeps it as <paramref name="story"/> (or the text itself), by its kind and weight.</remarks>
-    public static void Tell(World world, string text, List<string> about, bool notice = true, string kind = "news", double weight = 44, string? story = null)
+    public static void Tell(World world, string text, List<string> about, bool notice = true, string kind = "news", double weight = 44, string? story = null, string? source = null)
     {
-        Journal.Note(world, kind, weight, story ?? text, about, null);
+        Journal.Note(world, kind, weight, story ?? text, about, source);
         var state = world.Life ?? Ensure(world);
         state.Log.Add(new LifeEvent { Day = world.Clock.Day, Minute = world.Clock.Minute, Text = text, About = about });
         if (state.Log.Count > 40) state.Log.RemoveAt(0);

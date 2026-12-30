@@ -32,7 +32,14 @@ public static class SimLoop
 
     static void MaybeDecide(World world, Agent agent)
     {
-        if (agent.Role != "resident") return;
+        var played = agent.Role == "player";
+        if (!played && agent.Life is { } previous)
+        {
+            // Control can change in the HUD, in a script or by moving house.
+            previous.SelfDirected = null;
+            previous.IdleSince = null;
+        }
+        if (played ? !Autonomy.Ready(world, agent) : agent.Role != "resident") return;
         var (running, only) = Channels.Running(agent);
         var stroll = running == 1 && only!.Type == "go" && only.Next!.Type == "idle" ? only : null;
         var due = NowMinutes(world) >= agent.ThinkAt;
@@ -59,8 +66,17 @@ public static class SimLoop
             pulledAt[agent.Id] = NowMinutes(world);
             return;
         }
+        if (played)
+        {
+            agent.Life!.SelfDirected = true;
+            agent.Life.IdleSince = null;
+        }
+        // Even a failed approach spends this discretionary outing. A blocked chair shouldn't
+        // send someone back to pack a lunch at the same table for hours.
+        if (intent.OfferId?.StartsWith("trait:", StringComparison.Ordinal) == true)
+            Works.Note(world, $"{intent.OfferId}:{agent.Id}");
         Actions.BeginIntent(world, agent, intent);
-        Rhythm.AfterIntent(world, agent, intent);
+        if (!played || Autonomy.Full(agent)) Rhythm.AfterIntent(world, agent, intent);
         Decisions.NoteDawn(world, agent, intent);
         if (stroll != null && agent.Action == stroll) agent.ThinkAt = NowMinutes(world) + 3;
         if (agent.Action?.Type == "go" && agent.Action.Next!.Type == "idle")
@@ -117,7 +133,7 @@ public static class SimLoop
             if (agent.SocialCooldown > 0) agent.SocialCooldown = Math.Max(0, agent.SocialCooldown - simMinutes);
             var seen = Away.InCameraRange(world, agent);
             MaybeDecide(world, agent);
-            var step = agent.Role == "player" ? realSeconds : residentMotion;
+            var step = agent.Role == "player" && !Autonomy.PlayingSelf(agent) ? realSeconds : residentMotion;
             if (seen)
             {
                 // (With nothing in hand, what is listed still has to be looked at: a bed that was taken when they came to it,

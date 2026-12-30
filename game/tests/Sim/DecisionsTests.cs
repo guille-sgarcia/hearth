@@ -117,10 +117,11 @@ public class DecisionsTests
     }
 
     [Fact]
-    public void DoesNotAutopilotThePlayer()
+    public void DoesNotAutopilotThePlayerWhenOff()
     {
         var w = W();
         var mira = P(w, "mira");
+        Autonomy.Set(w, mira, "off");
         var (x, z) = (mira.X, mira.Z);
         SimLoop.Simulate(w, 4);
         Assert.Equal(x, mira.X, 5);

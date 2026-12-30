@@ -87,6 +87,8 @@ public readonly record struct AgentSnapshot(
     public string? LingerAt { get; init; }
     /// <summary>Their nature (never edited once a person is made).</summary>
     public Traits? Nature { get; init; }
+    public IReadOnlyList<string> NamedTraits { get; init; } = Array.Empty<string>();
+    public bool SelfDirected { get; init; }
     /// <summary>What is in hand: "groceries", "plate", "book", "umbrella", or null.</summary>
     public string? Held { get; init; }
     /// <summary>"full", "low" or "off".</summary>
@@ -522,6 +524,8 @@ static class AgentSnapshotLive
             TalkTone = ToneAround(world, agent.Id),
             LingerAt = agent.Channels?.Posture is { Type: "linger" } linger ? Happenings.EventById(world, linger.EventId)?.Kind : null,
             Nature = agent.Traits,
+            NamedTraits = agent.Life.Traits?.ToArray() ?? Array.Empty<string>(),
+            SelfDirected = Autonomy.PlayingSelf(agent),
             Autonomy = Autonomy.LevelOf(agent),
             WhyWhat = agent.Life.WhyWhat,
             Why = agent.Life.Why,

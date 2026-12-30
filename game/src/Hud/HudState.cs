@@ -10,7 +10,10 @@ public sealed record HudNeed(string Id, string Label, double Value);
 /// A row of the bonds list: first name and the bond's word (<c>describeBond</c>), and where the pair
 /// stands in life ("Close friend", "Dating", "Rivals"; empty before they have met).
 /// </summary>
-public sealed record HudBond(string AgentId, string FirstName, string Word, string Title, string Stage = "");
+public sealed record HudBond(string AgentId, string FirstName, string Word, string Title, string Stage = "")
+{
+    public RememberedLines Memories { get; init; } = new(null, null);
+}
 
 /// <summary>One cause of the mood: "+6 Well rested", signed points, and where it comes from ("need", "memory", "place", "event", "fear").</summary>
 public sealed record HudCause(string Label, double Value, string Source);
@@ -85,7 +88,10 @@ public sealed record HudGuide(List<(GuideStep Step, bool Done)> Steps);
 public sealed record HudPurse(double Earned, List<HomeCost> Costs, List<HomeBuy> Better, List<HomeBuy> Extras);
 
 /// <summary>One line of an action card.</summary>
-public sealed record HudCardItem(string Id, string Label, bool Disabled, string Hint);
+public sealed record HudCardItem(string Id, string Label, bool Disabled, string Hint)
+{
+    public string? Refusal { get; init; }
+}
 
 /// <summary>
 /// The open action card (action-menu.ts): its title, why uses are greyed, its offers, and the world
@@ -178,6 +184,7 @@ public sealed record HudState
     /// <summary>Fresh lines of conversation near the played person, for the bubbles over heads.</summary>
     public List<HudTalk> Talks { get; init; } = new();
     /// <summary>The household journal and the evening's recap; null before anything has been written.</summary>
+    public IReadOnlyList<ReactionThread> RecentReactions { get; init; } = System.Array.Empty<ReactionThread>();
     public HudJournal? Journal { get; init; }
     /// <summary>The household's family and the lane's tree; null where families are off.</summary>
     public HudFamily? Family { get; init; }

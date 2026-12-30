@@ -42,7 +42,7 @@ public static partial class Actions
             }
             if (near)
             {
-                OfferSocial(world, agent, partner.Id, Life.OfferFor(world, agent, partner));
+                StartSocial(world, agent, partner.Id, Life.OfferFor(world, agent, partner));
                 return;
             }
             Go(world, agent, partner.X, partner.Z, new Followup { Type = "talk", PartnerId = partner.Id }, null, StoryOf(partner));
@@ -373,7 +373,7 @@ public static partial class Actions
                 return;
             }
             Commit(world, agent, replacing, null);
-            OfferSocial(world, agent, partner.Id, Life.OfferFor(world, agent, partner));
+            StartSocial(world, agent, partner.Id, Life.OfferFor(world, agent, partner));
             return;
         }
         if (next.Type == "shift")

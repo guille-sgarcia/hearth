@@ -87,7 +87,8 @@ public static class LiveOffers
     };
 
     /// <summary>Every extra offer there is, whoever may see it.</summary>
-    public static IEnumerable<(string Fixture, ObjectOffer Offer)> EveryOffer => EXTRAS.Select((extra) => (extra.Fixture, extra.Offer)).Concat(Crafts.EveryOffer);
+    public static IEnumerable<(string Fixture, ObjectOffer Offer)> EveryOffer => EXTRAS.Select((extra) => (extra.Fixture, extra.Offer))
+        .Concat(Crafts.EveryOffer).Concat(Disposition.All.Select(d => (d.Fixture, d.Offer)));
 
     /// <summary>The extra offers this person sees on this piece now (none without a life).</summary>
     public static List<ObjectOffer> For(World world, Agent agent, SimObject obj)
@@ -103,6 +104,7 @@ public static class LiveOffers
             list.Add(offer);
         }
         Crafts.For(world, agent, obj, list);
+        foreach (var d in Disposition.Of(agent)) if (d.Fixture == fixture) list.Add(d.Offer);
         return list;
     }
 
@@ -134,6 +136,7 @@ public static class LiveOffers
     {
         if (world.LifeOff || agent.Life == null) return;
         Crafts.Finished(world, agent, clip, obj, label);
+        Disposition.Finished(world, agent, label);
         var offer = ByLabel(label);
         var id = offer?.Id;
         if (clip == "cook") Cooked(world, agent, obj, id ?? "cook");
@@ -160,13 +163,13 @@ public static class LiveOffers
                 Life.Remember(world, agent, "cried", "Cried it out", null, 0.1, 22);
                 break;
             case "study":
-                if (Skills.Practice(agent, "logic", 4 * HomePurse.Practice(world, obj))) LevelUp(world, agent, "logic");
+                Crafts.Learn(world, agent, "logic", 4 * HomePurse.Practice(world, obj));
                 Wants.Fulfil(world, agent, (want) => want.Kind == "study");
                 LifeGoals.NoteStudied(world, agent);
                 agent.Needs.Purpose = Needs.ClampNeed(agent.Needs.Purpose + 6);
                 break;
             case "write":
-                if (Skills.Practice(agent, "writing", 4 * HomePurse.Practice(world, obj))) LevelUp(world, agent, "writing");
+                Crafts.Learn(world, agent, "writing", 4 * HomePurse.Practice(world, obj));
                 Wants.Fulfil(world, agent, (want) => want.Kind == "write");
                 LifeGoals.NoteWrote(world, agent);
                 var level = Skills.Level(agent, "writing");
@@ -180,7 +183,7 @@ public static class LiveOffers
                 Life.AddMoodlet(world, agent, "browsed", "Found a good book", 2, "happy", 120);
                 break;
             case "cookbook":
-                if (Skills.Practice(agent, "cooking", 3)) LevelUp(world, agent, "cooking");
+                Crafts.Learn(world, agent, "cooking", 3);
                 break;
             case "poetry":
                 Life.AddMoodlet(world, agent, "poetry", "Lost in a poem", 4, "happy", 180);
@@ -222,7 +225,7 @@ public static class LiveOffers
         var quality = Quality(world, agent, offerId, obj);
         LifeGoals.NoteCooked(world, agent);
         var practice = offerId switch { "cook-quick" => 2, "cook-meal" => 5, "cook-family" => 6, "cook-angry" => 2, _ => 3 };
-        if (Skills.Practice(agent, "cooking", practice)) LevelUp(world, agent, "cooking");
+        Crafts.Learn(world, agent, "cooking", practice);
         if (obj != null && obj.Servings is > 0 && offerId is "cook-meal" or "cook-family" or "cook-quick") obj.Servings = Math.Max(0, obj.Servings.Value - (offerId == "cook-family" ? 2 : 1));
         if (offerId == "cook-angry")
         {
@@ -349,6 +352,7 @@ public static class LiveOffers
     {
         if (world.LifeOff || agent.Life == null) return;
         Crafts.Offer(world, agent, consider);
+        Disposition.Consider(world, agent, consider);
         var feeling = Feeling(agent);
         var home = world.Households.FirstOrDefault((h) => h.Id == agent.HouseholdId);
         var family = home != null && home.MemberIds.Count >= 2;

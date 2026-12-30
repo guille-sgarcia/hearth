@@ -146,6 +146,7 @@ public class MindTests
         adele.Goals = new List<Goal> { Week() };
         adele.Action = null;
         var mira = Resident(world, "mira");
+        Autonomy.Set(world, mira, "off");
         var startX = mira.X;
         SimLoop.Simulate(world, 28);
         Assert.Null(mira.Action);
@@ -233,10 +234,11 @@ public class MindTests
     }
 
     [Fact]
-    public void LetsResidentsActWhileThePlayerDoesNot()
+    public void LetsResidentsActWhileThePlayerHasAutonomyOff()
     {
         var world = Worlds.CreateWorld(7);
         var mira = Resident(world, "mira");
+        Autonomy.Set(world, mira, "off");
         mira.Action = null;
         var (x, z) = (mira.X, mira.Z);
         SimLoop.Simulate(world, 6);
