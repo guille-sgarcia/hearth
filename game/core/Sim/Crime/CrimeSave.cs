@@ -60,6 +60,13 @@ public static class CrimeSave
         var locked = new HashSet<string>();
         foreach (var row in state.Custody)
         {
+            (row.Cell, row.Sent, row.Jailed, row.Wrote) = (Finite(row.Cell) is double cell && cell >= 0 && cell < 40 ? Math.Floor(cell) : null, Finite(row.Sent), Finite(row.Jailed), Finite(row.Wrote));
+            if (row.Way != null && !Has(Jail.WAYS, row.Way)) row.Way = null;
+            if (row.Visitor is { } visit && (!here.Contains(visit.Who ?? "") || !double.IsFinite(visit.Until) || !double.IsFinite(visit.Sent) || !double.IsFinite(visit.Stood))) row.Visitor = null;
+            var seen = new Js.OrderedMap<double>();
+            foreach (var (who, at) in row.Seen ?? new()) if (Known(who) && double.IsFinite(at)) seen[who] = at;
+            row.Seen = seen;
+            row.Children = (row.Children ?? new()).Where(Known).Distinct().ToList();
             (row.By, row.Days, row.Conduct) = (row.By ?? Crime.TOWN, Math.Max(0, Finite(row.Days, 0)), Math.Clamp(Finite(row.Conduct, 0), -100, 100));
             // One cell for one person; and nobody waits for a hearing that is not set.
             if (row.State != "over" && (!locked.Add(row.Who) || row.State == "held" && !(cases[row.CaseId] is { State: "charged" } item && item.Hearing!.Who == row.Who))) (row.State, row.Ended) = ("over", "released");

@@ -227,6 +227,7 @@ public static class Plots
     internal static bool Holds(World world, Agent agent)
     {
         if (world.Life?.Crime is not { } state) return false;
+        if (state.Custody.Count > 0 && (Law.Kept(world, agent.Id) || Jail.Holds(world, agent))) return true;
         foreach (var plan in state.Plans)
         {
             if (plan.State == "moment" && (plan.Who == agent.Id || plan.Target == agent.Id)) return true;

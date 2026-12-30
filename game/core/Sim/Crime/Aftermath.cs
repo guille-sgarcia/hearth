@@ -166,7 +166,7 @@ public static class Aftermath
     /// <summary>"It was me." The police write it down; the rest is the law's.</summary>
     public static bool Confess(World world, string caseId, Agent who)
     {
-        if (Crime.CaseOf(world, caseId) is not { State: "open" or "cold" } item || item.Doer != who.Id) return false;
+        if (Crime.CaseOf(world, caseId) is not { State: "open" or "cold" or "charged" } item || item.Doer != who.Id || item.Statements.Exists((row) => row.Who == who.Id && row.Topic == "confess")) return false;
         if (item.State == "cold") Crime.Reopen(world, item.Id, Crime.TOWN);
         var said = new Statement { Id = Crime.StatementId(world), Who = who.Id, TakenBy = item.Lead ?? Crime.TOWN, At = Life.Now(world), Topic = "confess", Way = "calm", Text = "It was me", Claims = item.Place };
         item.Statements.Add(said);

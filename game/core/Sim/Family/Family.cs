@@ -176,8 +176,10 @@ public static partial class Family
         }
     }
 
-    /// <summary>The grown people of a household.</summary>
-    public static List<Agent> GrownAt(World world, string householdId) => world.Agents.Where((agent) => agent.HouseholdId == householdId && Grown.Is(agent)).ToList();
+    public static IEnumerable<Infant> InfantsAll(World world) => world.Life?.Family?.Infants ?? Enumerable.Empty<Infant>();
+
+    /// <summary>The grown people of a household who are there for it (not one who is locked in: core/Sim/Crime).</summary>
+    public static List<Agent> GrownAt(World world, string householdId) => world.Agents.Where((agent) => agent.HouseholdId == householdId && Grown.Is(agent) && !Law.Kept(world, agent.Id)).ToList();
 
     public static IEnumerable<Infant> InfantsAt(World world, string householdId) =>
         world.Life?.Family?.Infants.Where((infant) => infant.HouseholdId == householdId) ?? Enumerable.Empty<Infant>();

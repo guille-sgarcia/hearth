@@ -68,6 +68,8 @@ public static class Crime
                 shift.Waypoints = null;
                 shift.Label = null;
             }
+        // (Out of the cell while it is still known what for.)
+        foreach (var custody in state.Custody.ToList()) if (ids.Contains(custody.CaseId) && custody.State != "over") Law.End(world, custody, Life.Now(world), "released");
         state.Cases.RemoveAll((item) => ids.Contains(item.Id));
         state.Custody.RemoveAll((item) => ids.Contains(item.CaseId));
         state.Events.RemoveAll((item) => ids.Contains(item.CaseId));
@@ -135,7 +137,7 @@ public static class Crime
         state.Signs.RemoveAll((sign) => sign.Target == id);
         foreach (var plan in state.Plans)
             if (plan.State != "over" && (plan.Who == id || plan.Target == id && plan.State is not ("moment" or "away"))) (plan.State, plan.End, plan.Errand) = ("over", plan.End ?? "passed", null);
-        foreach (var row in state.Custody) if (row.Who == id && row.State != "over") Law.End(row, Life.Now(world), "gone");
+        foreach (var row in state.Custody) if (row.Who == id && row.State != "over") Law.End(world, row, Life.Now(world), "gone");
     }
 
     /// <summary>A line of the lane's story of this kind: the journal, the notices, and a word to the player. All of it goes when the setting is turned off.</summary>
@@ -326,7 +328,9 @@ public static class Crime
         Trail.Minute(world, state, now);
         if (state.Plans.Count > 0) Plots.Minute(world, state, now);
         if (state.Bodies.Count > 0) Aftermath.Minute(world, state, now);
+        if (state.Custody.Count > 0) Jail.Minute(world, state, now);
         if (!halfHour) return;
+        if (state.Custody.Count > 0 && world.Clock.Minute is >= 12 * 60 and < 12.5 * 60) Jail.Noon(world, state, now);
         Tick(world);
         if (DarkOf(world) == "off") return;
         Plots.HalfHour(world, state, now);

@@ -121,7 +121,7 @@ public static class Passing
     /// <summary>The played person has died: play passes to family, at home first, or to whoever was closest.</summary>
     static void HandOver(World world, Agent agent, List<(Agent Who, double How, string Relation)> close)
     {
-        var next = close.OrderByDescending((row) => (Grown.Is(row.Who) ? 1000 : 0) + (row.Who.HouseholdId == agent.HouseholdId ? 400 : 0) + (row.Relation != "" ? 200 : 0) + row.How).ThenBy((row) => row.Who.Id, StringComparer.Ordinal).FirstOrDefault().Who;
+        var next = close.OrderByDescending((row) => (Grown.Is(row.Who) ? 1000 : 0) - (Law.Kept(world, row.Who.Id) ? 700 : 0) + (row.Who.HouseholdId == agent.HouseholdId ? 400 : 0) + (row.Relation != "" ? 200 : 0) + row.How).ThenBy((row) => row.Who.Id, StringComparer.Ordinal).FirstOrDefault().Who;
         if (next == null) return;
         agent.Role = "resident";
         Actions.CancelAction(world, next);
@@ -238,7 +238,7 @@ public static class Passing
         var most = double.NegativeInfinity;
         foreach (var agent in world.Agents)
         {
-            if (!Grown.Is(agent) || agent.HouseholdId == notHome || agent.Id == id) continue;
+            if (!Grown.Is(agent) || agent.HouseholdId == notHome || agent.Id == id || Law.Kept(world, agent.Id)) continue;
             var how = Family.Fondness(world, agent, id) + (parents.Contains(agent.Id) ? 500 : Family.Relation(world, id, agent.Id) != "" ? 100 : 0);
             foreach (var parent in parents) how += Family.Fondness(world, agent, parent) * 0.3;
             if (Lodging.BedRoom(world, agent.HomeChunkId) <= 0) how -= 120;

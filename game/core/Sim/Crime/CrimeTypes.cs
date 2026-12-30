@@ -158,6 +158,15 @@ public sealed class Hearing : JsObject
     public double Fine { get; set; }
 }
 
+/// <summary>Somebody on their way to see one who is locked in, or there.</summary>
+public sealed class JailVisit : JsObject
+{
+    public string Who { get; set; } = "";
+    public double Until { get; set; }
+    public double Sent { get; set; }
+    public double Stood { get; set; }
+}
+
 /// <summary>Somebody who is not free to go: held for a hearing, in jail, or out on parole.</summary>
 public sealed class Custody : JsObject
 {
@@ -176,6 +185,22 @@ public sealed class Custody : JsObject
     public double Conduct { get; set; }
     /// <summary>They were let go as not the one ("released"), did their time ("served"), paid ("fined") were found not guilty ("acquitted") or are no longer here ("gone").</summary>
     public string? Ended { get; set; }
+    /// <summary>Which cell, whether they are in it yet (they are led there), and when they were last sent on the way.</summary>
+    public double? Cell { get; set; }
+    public bool? Inside { get; set; }
+    public double? Sent { get; set; }
+    /// <summary>When the sentence began; let out before the end of it for good conduct; and out of the cell again.</summary>
+    public double? Jailed { get; set; }
+    public bool? Early { get; set; }
+    public bool? Freed { get; set; }
+    /// <summary>How they spend the days in there: one of <see cref="Jail.WAYS"/>.</summary>
+    public string? Way { get; set; }
+    /// <summary>The day of the last letter; who is coming to see them; and who has been, and when.</summary>
+    public double? Wrote { get; set; }
+    public JailVisit? Visitor { get; set; }
+    public OrderedMap<double> Seen { get; set; } = new();
+    /// <summary>The children who went to live with somebody else because of it.</summary>
+    public List<string> Children { get; set; } = new();
 }
 
 /// <summary>Something the lane may know of a case, for the feed, the case board and the view. Nothing in it gives the truth away.</summary>

@@ -105,6 +105,7 @@ public static partial class Actions
     static void ProgressLinger(World world, Agent agent, Action action, double simMinutes)
     {
         if (action.Label == Makeshift.FLOOR) { SleepOnFloor(world, agent, action, simMinutes); return; }
+        if (Jail.InCell(action)) { if (!Law.Kept(world, agent.Id)) Commit(world, agent, action, null); return; }
         if (action.Label == WAIT_FOR_SHOWER)
         {
             action.Remaining -= simMinutes;
