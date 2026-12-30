@@ -1,4 +1,4 @@
-# Temporary: the proof on real renderers: quits on Windows, cold starts of a minute and a half on macOS, with the binding as it comes for comparison.
+# Temporary: the proof on a real renderer: cold starts of a minute and a half on macOS, with the binding as it comes for comparison.
 name: try-start
 on:
   push:
@@ -36,26 +36,12 @@ jobs:
           { grep -a '^Figures: .* is ' export.txt || true; } | sort > "$RUNNER_TEMP/out/raw/baked.txt"; wc -l "$RUNNER_TEMP/out/raw/baked.txt"
       - uses: actions/upload-artifact@v4
         with: { name: trial, path: "${{ runner.temp }}/out", retention-days: 1 }
-  windows:
-    needs: make
-    strategy:
-      fail-fast: false
-      matrix: { n: [1, 2, 3, 4] }
-    runs-on: windows-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: trial, path: in }
-      - shell: bash
-        run: |
-          time QUITS_LIMIT=500 QUITS_DRAW="--rendering-driver d3d12 --resolution 320x180" QUITS_FLAGS="--picture=low" game/tools/quits.sh 25 in/windows/Hearth.exe
   macos:
     needs: make
     strategy:
       fail-fast: false
       matrix:
-        how: [kept 1, kept 2, kept 3, kept 4, kept strain 1, kept strain 2, raw strain 1, raw strain 2]
+        how: [kept 1, kept 2, kept 3, kept 4, kept strain 1, raw strain 1, raw strain 2]
     runs-on: macos-26
     timeout-minutes: 60
     steps:

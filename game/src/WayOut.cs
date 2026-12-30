@@ -24,9 +24,36 @@ public static class WayOut
         _closing = true;
         if (OS.IsStdOutVerbose()) GD.Print("Way out");
         People.Figure.Closing = true;
-        var pid = OS.GetProcessId();
-        new Thread(() => { Thread.Sleep(20000); OS.Kill(pid); }) { IsBackground = true, Name = "Hearth way out" }.Start();
+        EndIn(20);
     }
+    /// <summary>The code the game was asked to end with.</summary>
+    public static int Code;
+
+    /// <summary>
+    /// If the engine is still here after so many seconds, the process ends without it: with the code it was to end with, and with nothing run on the way.
+    /// (Not by <c>OS.Kill</c>: that asks an engine that may be half gone, and crashed.)
+    /// </summary>
+    static void EndIn(int seconds) => new Thread(() =>
+    {
+        Thread.Sleep(seconds * 1000);
+        End();
+    }) { IsBackground = true, Name = "Hearth way out" }.Start();
+
+    public static void End()
+    {
+        if (OperatingSystem.IsWindows()) TerminateProcess(-1, (uint)Code);
+        else
+        {
+            // (What was printed last; but not for ever, if somebody holds it.)
+            var write = new Thread(() => _ = fflush(0)) { IsBackground = true };
+            write.Start();
+            write.Join(500);
+            _exit(Code);
+        }
+    }
+    [System.Runtime.InteropServices.DllImport("kernel32")] static extern bool TerminateProcess(nint process, uint code);
+    [System.Runtime.InteropServices.DllImport("libc")] static extern void _exit(int code);
+    [System.Runtime.InteropServices.DllImport("libc")] static extern int fflush(nint file);
 
     /// <summary>Answer the other threads until this is done and all the work beside is, eight seconds at the most.</summary>
     public static void Settle(Func<bool> done)
@@ -61,5 +88,8 @@ public static class WayOut
         GC.WaitForPendingFinalizers();
         try { GC.TryStartNoGCRegion(64L << 20); } catch (Exception error) when (error is InvalidOperationException or ArgumentOutOfRangeException) { }
         GC.WaitForPendingFinalizers();
+        // Everything of the player's is written. What the engine may still wait for is a shader the card's driver is making: on a first start, closed
+        // soon, that was twenty seconds with a dead window, and a crash after it.
+        EndIn(4);
     }
 }

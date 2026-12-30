@@ -15,9 +15,11 @@ esac
 [ -n "${CI:-}" ] || [ -n "${HEARTH_COLD:-}" ] || { echo "This deletes $data; HEARTH_COLD=1 if that is all right"; exit 2; }
 for n in $(seq "$times"); do
   rm -rf "$data"
-  "$@" > "$logs/$n" 2>&1 & pid=$!
+  # (On a Mac through a terminal of its own: what is printed is then written at once, and is there although the game is killed.)
+  if [ "$(uname)" = Darwin ]; then script -q "$logs/$n" "$@" > /dev/null 2>&1 < /dev/null & else "$@" > "$logs/$n" 2>&1 & fi
+  pid=$!
   for _ in $(seq "$seconds"); do sleep 1; kill -0 "$pid" 2> /dev/null || break; done
-  if kill -0 "$pid" 2> /dev/null; then kill -9 "$pid"; wait "$pid" 2> /dev/null; how="up"
+  if kill -0 "$pid" 2> /dev/null; then pkill -9 -P "$pid" 2> /dev/null; kill -9 "$pid" 2> /dev/null; wait "$pid" 2> /dev/null; how="up"
   else code=0; wait "$pid" 2> /dev/null || code=$?; bad=$((bad + 1)); how="ENDED, exit $code"; tail -25 "$logs/$n"; fi
   [ "$n" != 1 ] || grep -aE '^(Metal|Vulkan|D3D12|OpenGL)' "$logs/$n" | head -1
   echo "$n: $how; $(grep -aoE 'the house is drawn [^,]*|all [0-9]+ are there[^:]*' "$logs/$n" | tr '\n' ';')"

@@ -567,8 +567,7 @@ public partial class Main : Node3D
             _session.Dispose();
             GetTree().Quit();
             // (Software Vulkan sometimes hangs on the way out after a still: the picture is saved, so end it.)
-            var pid = OS.GetProcessId();
-            _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
+            _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => WayOut.End());
         }
     }
 

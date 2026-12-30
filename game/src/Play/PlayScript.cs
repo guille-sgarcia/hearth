@@ -105,6 +105,7 @@ public partial class PlayScript : Node
         }
         GD.Print($"Script: {_passed} passed, {_failed} failed{(_skipped > 0 ? $", {_skipped} skipped (pictures, without a screen)" : "")}");
         var code = _failed > 0 ? 1 : 0;
+        WayOut.Code = code;
         GetTree().Quit(code);
         // (Software Vulkan sometimes hangs on the way out.)
         _ = Task.Delay(20000).ContinueWith((_) => System.Environment.Exit(code));
