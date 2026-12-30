@@ -68,6 +68,12 @@ public sealed class AgentLife : JsObject
     // Live mode (core/Sim/Live). All optional: null on old saves and until first set.
     /// <summary>How much a person does on their own: "full" (null), "low" (only pressing needs) or "off".</summary>
     public string? Autonomy { get; set; }
+    public List<string>? Traits { get; set; }
+    /// <summary>The current activity (including its walk and followups) belongs to free will, not a player order.</summary>
+    public bool? SelfDirected { get; set; }
+    public double? IdleSince { get; set; }
+    public double? PracticeDay { get; set; }
+    public Dictionary<string, double>? PracticeGains { get; set; }
     /// <summary>Leaving a conversation once the line in progress ends (a polite interrupt): why, or null.</summary>
     public string? Leaving { get; set; }
     /// <summary>The urgent need they have already been stopped for, while it lasts; or null.</summary>
@@ -128,6 +134,18 @@ public sealed class PairBond : JsObject
     public string Stage { get; set; } = "stranger";
     /// <summary>"", "attracted", "flirting", "dating", "partners", "living" or "ex".</summary>
     public string Romance { get; set; } = "";
+    /// <summary>Engagement or marriage sits alongside the existing dating / shared-home ladder.</summary>
+    public string? Union { get; set; }
+    /// <summary>Town event at which this pair agreed to meet: date or wedding.</summary>
+    public string? MeetingId { get; set; }
+    public int? KeptDates { get; set; }
+    public double? PartnersSince { get; set; }
+    public double? BrokenPromiseAt { get; set; }
+    public bool? Rebooked { get; set; }
+    public bool? Met { get; set; }
+    public double? SpaceUntil { get; set; }
+    public int? Refusals { get; set; }
+    public Dictionary<string, int>? TrustEarned { get; set; }
     /// <summary>"", "rivals" or "enemies".</summary>
     public string Feud { get; set; } = "";
     public double Since { get; set; }
@@ -156,6 +174,7 @@ public sealed class LifeEvent : JsObject
 
 public sealed class LifeState : JsObject
 {
+    public PlayerQuestion? Question { get; set; }
     public List<PairBond> Bonds { get; set; } = new();
     public List<Promise> Promises { get; set; } = new();
     /// <summary>Household id → how tidy the home is, 0..100.</summary>
@@ -180,6 +199,7 @@ public sealed class LifeState : JsObject
     public List<Scene>? Scenes { get; set; }
     /// <summary>"greet|a|b" → the absolute sim minute the next such reaction may come. Null until the first.</summary>
     public OrderedMap<double>? Glances { get; set; }
+    public List<ReactionRecord>? RecentReactions { get; set; }
     /// <summary>The household journal (core/Sim/Life/Journal). Null until something happens.</summary>
     public JournalState? Journal { get; set; }
     /// <summary>What is worn or broken at home, what has been made, and what neighbours have asked for (core/Sim/Work). Null until there is some.</summary>

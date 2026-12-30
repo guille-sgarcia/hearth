@@ -12,9 +12,13 @@ namespace Hearth.Core.Tests.Building;
 /// <summary>test/building/assets.ts: the JSON chunk of a Blender .glb under src/building/assets.</summary>
 internal static class Gltf
 {
+    static string SourceDirectory([System.Runtime.CompilerServices.CallerFilePath] string file = "") =>
+        Path.GetDirectoryName(file)!;
+
     public static string RepoRoot()
     {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+        foreach (var root in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory(), SourceDirectory() })
+        for (var dir = new DirectoryInfo(root); dir != null; dir = dir.Parent)
         {
             if (Directory.Exists(Path.Combine(dir.FullName, "src", "building", "assets"))) return dir.FullName;
         }

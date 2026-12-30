@@ -370,7 +370,7 @@ public static class FacePaint
         // The brow's path (headplan's browPath): from the eye, out to the brow's measured reach.
         float browWeight = (float)Bone.Tri(look.BrowWeight, 0.6, 1, 1.5) * (fem ? 1.12f : 1.18f);
         float arch = (float)Bone.Tri(look.BrowArch, -0.003, 0.0015, 0.006);
-        f.BrowRadius = (fem ? 0.003f : 0.0038f) * browWeight;
+        f.BrowRadius = (fem ? 0.003f : 0.0038f) * browWeight * Style.Of(1, fem ? 1.22f : 1.12f, 1.45f);
         float ex = f.EyeX, ey = f.EyeY;
         float browOut = ex + 0.03f;
         if (asset.Landmarks.TryGetValue("browL", out var bl) && bl.Length > 0) { browOut = 0; foreach (var v in bl) browOut = MathF.Max(browOut, MathF.Abs(P[v * 3])); }
@@ -436,7 +436,7 @@ public static class FacePaint
         // close (the cheeks, the nose, the chin, the brow ridge less) and where hair or a vein shows through, all of it
         // broad and soft, so that in flat light it is a complexion and not a pattern.
         string grown = Beard.StyleOf(look);
-        float blood = 0.55f + 0.45f * pale - 0.2f * depth;
+        float blood = (0.55f + 0.45f * pale - 0.2f * depth) * Style.Of(1, 1.1f, 1.3f);
         foreach (float s in new[] { 1f, -1f })
         {
             Spot(s * cheekX * 0.52f, eyeY - 0.031f, 0.034f, 0.030f, Mult(1.05f, 0.91f, 0.90f, 0.55f * blood), s * 0.35f);
@@ -581,14 +581,14 @@ public static class FacePaint
             Soft(socketShape, fem ? Mult(0.86f, 0.76f, 0.74f, 0.25f * ring) : Mult(0.84f, 0.74f, 0.7f, 0.17f * ring), 6);
 
             // The upper lash line: hair-fine at the inner half, building over the outer third, a short flick.
-            float Weight(float u) => fem ? (0.0002f + 0.0019f * MathF.Pow(u, 2.4f)) * (0.8f + 0.3f * liner) : 0.0006f + 0.001f * MathF.Pow(u, 1.2f);
+            float Weight(float u) => (fem ? (0.0002f + 0.0019f * MathF.Pow(u, 2.4f)) * (0.8f + 0.3f * liner) : 0.0006f + 0.001f * MathF.Pow(u, 1.2f)) + Style.Of(0, fem ? 0.0010f : 0.0004f, fem ? 0.0018f : 0.0008f);
             float reachOut = fem ? edge : edge * 0.9f, reachIn = fem ? a * 0.72f : a * 0.55f;
             float LinerAt(float u) => -reachIn + (reachOut + reachIn) * u;
             var lash = Trace(u => At(LinerAt(u), Rim(LinerAt(u)) + Weight(u) * MathF.Min(1, 0.25f + u * 3) * MathF.Min(1, 0.25f + (1 - u) / 0.18f)));
             lash.Add(At(fem ? edge * (1.08f + 0.06f * linerAmount) : reachOut * 0.98f, fem ? Rim(edge * 0.97f) + 0.0014f + 0.0006f * linerAmount : Rim(reachOut) + 0.0002f));
             Trace(u => At(LinerAt(1 - u), Rim(LinerAt(1 - u)) - 0.0004f), lash);
             // (Bare lids have it too: it is the lashes' roots.)
-            float rooted = fem ? 0.5f + 0.45f * linerAmount : 0.42f;
+            float rooted = MathF.Min(0.97f, (fem ? 0.5f + 0.45f * linerAmount : 0.42f) * Style.Of(1, 1.7f, 2));
             strip.Fill(lash, strip.Across(At(-a * 0.72f, 0), At(edge, 0), (0, Cover(0)), (0.35f, Cover(rooted * 0.55f)), (0.7f, Cover(rooted))), softOf(strip, fem ? 1.2f : 1.8f));
 
             // Liner styles and liner colours, in the liner's own colour over the skin.
@@ -644,7 +644,7 @@ public static class FacePaint
                         : new Color(hairC.R * 0.52f + 0.004f, hairC.G * 0.52f + 0.0026f, hairC.B * 0.52f + 0.002f);
         {
             float Lum(Color c) => 0.2126f * c.R + 0.7152f * c.G + 0.0722f * c.B;
-            float cap = (fem ? 0.24f : 0.3f) * Lum(skinTone), over = Lum(browC);
+            float cap = (fem ? 0.24f : 0.3f) * Style.Of(1, 0.72f, 0.6f) * Lum(skinTone), over = Lum(browC);
             if (over > cap) browC *= cap / over;
             browC.A = 1;
         }
@@ -680,7 +680,7 @@ public static class FacePaint
                 for (int i = 0; i <= 24; i++) { float t = i / 24f; var p = Point(t); shape.Add(new Vector2(s * p.X, p.Y + Thick(t) / 2)); }
                 for (int i = 24; i >= 0; i--) { float t = i / 24f; var p = Point(t); shape.Add(new Vector2(s * p.X, p.Y - Thick(t) / 2)); }
                 // Under the hairs, the shade they throw on the skin: lighter at the inner end, where they are sparse.
-                strip.Fill(shape, strip.Across(new Vector2(s * inner.X, 0), new Vector2(s * tail.X, 0), (0, Cover(0.16f)), (0.3f, Cover(0.52f)), (1, Cover(0.46f))), softOf(strip, fem ? 4 : 5.5f));
+                strip.Fill(shape, strip.Across(new Vector2(s * inner.X, 0), new Vector2(s * tail.X, 0), (0, Cover(Style.Of(0.16f, 0.4f, 0.75f))), (0.3f, Cover(Style.Of(0.52f, 0.78f, 0.92f))), (1, Cover(Style.Of(0.46f, 0.7f, 0.9f)))), softOf(strip, fem ? 4 : 5.5f));
                 int hairs = (int)MathF.Round((fem ? 230 : 290) * MathF.Sqrt(fullness));
                 for (int i = 0; i < hairs; i++)
                 {

@@ -19,7 +19,6 @@ public interface IReach
 /// <summary>build-life.ts: the edited house becomes the walls, walk field and pieces the sim uses.</summary>
 public static class BuildLife
 {
-    const string HOUSEHOLD_ID = "ash";
     const string BUILT = "raised-";
 
     sealed record UseSpec(string Kind, string Fixture, double? Servings, string VerbLabel);
@@ -77,6 +76,8 @@ public static class BuildLife
         ["larder"] = ("fridge", "larder", 8),
         ["sink"] = ("sink", "sink", null),
         ["tub"] = ("tub", "tub", null),
+        ["toilet"] = ("toilet", "toilet", null),
+        ["shower"] = ("shower", "shower", null),
         ["television"] = ("television", "television", null),
         ["bench"] = ("bench", "bench", null),
         ["grill"] = ("grill", "grill", null),
@@ -169,10 +170,12 @@ public static class BuildLife
     /// <summary>Flood the walk grid from just inside the adopted house's front door, over the house and its yard.</summary>
     public static IReach? HouseReach(HouseholdModel model)
     {
-        var structure = Layout.STRUCTURES.FirstOrDefault(item => item.Id == model.AdoptedStructureId);
+        var structure = Layout.StructureById(model.ResidencePlaceId);
         if (structure == null || structure.DoorX == null) return null;
         var north = Steps.DoorFacesNorth(structure);
-        var start = Grid.CellOf(structure.DoorX.Value, north ? structure.MaxZ - 0.8 : structure.MinZ + 0.8);
+        var start = Occupy.WalkField().Entries.TryGetValue(structure.Id, out var entrance)
+            ? Grid.CellOf(entrance.Inside.X, entrance.Inside.Z)
+            : Grid.CellOf(structure.DoorX.Value, north ? structure.MaxZ - 0.8 : structure.MinZ + 0.8);
         var lo = Grid.CellOf(structure.MinX - REACH_YARD, structure.MinZ - REACH_YARD);
         var hi = Grid.CellOf(structure.MaxX + REACH_YARD, structure.MaxZ + REACH_YARD);
         var reach = new FloodReach { LoIx = lo.Ix, LoIz = lo.Iz, HiIx = hi.Ix, HiIz = hi.Iz, Cols = hi.Ix - lo.Ix + 1 };
@@ -226,14 +229,42 @@ public static class BuildLife
 
     public static Vec2 ToCity(HouseholdModel model, Vec2 point) => Geom.LocalToCity(model.CityAnchor, point);
 
+    public static bool OutsideLot(HouseholdModel model)
+    {
+        if (model.AdoptedStructureId is not { } id || Layout.ChunkById(id)?.Bounds is not { } b) return false;
+        bool Out(Vec2 at) => at.X < b.MinX || at.X > b.MaxX || at.Z < b.MinZ || at.Z > b.MaxZ;
+        return model.Walls.Any(w => Out(w.A) || Out(w.B)) || model.Furniture.Any(p => p.Builtin == null && Out(p.Position)) ||
+            model.Stairs.Any(s => Out(s.Position)) || model.Floors?.Any(f => Out(f.A) || Out(f.B)) == true;
+    }
+
+    public static BuildingResult<HouseholdModel> OpenHome(World world, string? lot = null)
+    {
+        var player = world.Agents.FirstOrDefault(a => a.Role == "player");
+        var home = world.Households.FirstOrDefault(h => h.Id == player?.HouseholdId);
+        if (home == null || PurseHousehold(world) == null) return Model.Fail("household", "Choose a household first");
+        lot ??= home.HomeChunkId;
+        if (lot != home.HomeChunkId && !HomePlots.Owned(world, lot, home.Id)) return Model.Fail("permission", $"You can only edit your own home, {home.Name}");
+        return Model.Ok(ShellFor(world, home.Id, lot));
+    }
+
+    internal static HouseholdModel ShellFor(World world, string householdId, string lot)
+    {
+        if (!world.Buildings.TryGetValue(lot, out var shell))
+        {
+            shell = AdoptStructure(Sample.CreateHousehold(householdId, lot), lot, AshBathOn(world), joinery: true);
+            // A migrated house can already own the original unqualified object ids.
+            if (lot != AshBath.HOUSE || world.Buildings.Values.Any(m => m.AdoptedStructureId != null && m.ObjectPrefix == null))
+                shell.ObjectPrefix = lot + "/";
+        }
+        return Builtins.Adopt(Model.CloneModel(shell), world);
+    }
+
     public static PursePort PursePort(World world) => new(marks => ChargePurse(world, marks), marks => RefundPurse(world, marks));
 
     static EconomyHousehold? PurseHousehold(World world)
     {
         var player = world.Agents.FirstOrDefault(agent => agent.Role == "player");
-        var id = player?.HouseholdId ?? HOUSEHOLD_ID;
-        return world.Economy.Households.FirstOrDefault(item => item.Id == id)
-            ?? world.Economy.Households.FirstOrDefault(item => item.Id == HOUSEHOLD_ID);
+        return world.Economy.Households.FirstOrDefault(item => item.Id == player?.HouseholdId);
     }
 
     public static bool ChargePurse(World world, double marks)
@@ -298,7 +329,7 @@ public static class BuildLife
         var spec = prop != null ? new UseSpec(prop.Value.Kind, prop.Value.Fixture, prop.Value.Servings, USE["prop"].VerbLabel) : USE[piece.Kind];
         return new SimObject
         {
-            Id = BUILT + piece.Id,
+            Id = BUILT + model.ObjectPrefix + piece.Id,
             Kind = spec.Kind,
             ChunkId = model.AdoptedStructureId ?? model.ResidencePlaceId,
             Label = PieceLabel(piece, spec.VerbLabel),
@@ -369,24 +400,26 @@ public static class BuildLife
         var last = PUBLISHED;
         if (last != null && last.Same(key)) return;
         PUBLISHED = key;
-        var shell = (model?.Walls.Count ?? 0) + (model?.Terrain?.Count ?? 0) + (model?.Addresses?.Count ?? 0) + (model?.Floors?.Count ?? 0) + (model?.Stairs.Count ?? 0);
-        if (model == null || shell == 0)
-        {
-            Occupy.PublishModel(null, AshBathOn(world), Rhythm.On(world));
-            world.Objects = world.Objects.Where(obj => !obj.Id.StartsWith(BUILT, StringComparison.Ordinal)).ToList();
-            SyncBuiltins(world, model);
-            return;
-        }
-        Occupy.PublishModel(model, AshBathOn(world), Rhythm.On(world));
+        var models = world.Buildings.Values.Where(Occupy.Placed).ToList();
+        Occupy.PublishModels(models, AshBathOn(world), Rhythm.On(world));
         var before = new Dictionary<string, SimObject>();
         foreach (var obj in world.Objects.Where(obj => obj.Id.StartsWith(BUILT, StringComparison.Ordinal))) before[obj.Id] = obj;
+        var built = new List<SimObject>();
+        foreach (var lot in models) AddObjects(lot, built);
+        RestoreObjects(world, before, built);
+        SyncBuiltins(world);
+    }
+
+    static void AddObjects(HouseholdModel model, List<SimObject> built)
+    {
         var walkable = model.Furniture.Count > 0 ? HouseReach(model) : null;
-        var built = model.Furniture.Select(piece => ObjectFromPiece(model, piece, walkable)).Where(obj => obj != null).Select(obj => obj!).ToList();
+        foreach (var piece in model.Furniture)
+            if (ObjectFromPiece(model, piece, walkable) is { } obj) built.Add(obj);
         foreach (var claim in model.Addresses ?? new List<AddressClaim>())
         {
             built.Add(new SimObject
             {
-                Id = $"{BUILT}address-{claim.Id}",
+                Id = $"{BUILT}{model.ObjectPrefix}address-{claim.Id}",
                 Kind = "bench",
                 ChunkId = "cinder-street",
                 Label = claim.Name,
@@ -401,6 +434,10 @@ public static class BuildLife
                 Story = 0,
             });
         }
+    }
+
+    static void RestoreObjects(World world, Dictionary<string, SimObject> before, List<SimObject> built)
+    {
         var moved = new HashSet<string>();
         foreach (var obj in built)
         {
@@ -417,7 +454,6 @@ public static class BuildLife
         foreach (var id in before.Keys) if (!built.Any(obj => obj.Id == id)) moved.Add(id);
         world.Objects = world.Objects.Where(obj => !obj.Id.StartsWith(BUILT, StringComparison.Ordinal)).Concat(built).ToList();
         if (moved.Count > 0) LetGoOf(world, moved, before);
-        SyncBuiltins(world, model);
     }
 
     /// <summary>The objects each builtin last stood as, so a shell that lets go of them (an undone adoption) puts them back.</summary>
@@ -429,14 +465,14 @@ public static class BuildLife
     /// whoever was using or walking to one lets go of it. Pieces the shell does not govern stand as baked.
     /// </summary>
     /// <param name="loading">A save just read: the pieces are put where the shell had them already, so nobody lets go.</param>
-    public static void SyncBuiltins(World world, HouseholdModel? model, bool loading = false)
+    public static void SyncBuiltins(World world, bool loading = false)
     {
         var shifted = SHIFTED.GetValue(world, (_) => new HashSet<string>());
-        var structure = model?.AdoptedStructureId;
         var touched = new HashSet<string>();
         var before = new Dictionary<string, SimObject>();
         var governed = new HashSet<string>();
-        foreach (var def in Builtins.Of(structure))
+        foreach (var model in world.Buildings.Values)
+        foreach (var def in Builtins.Of(model.AdoptedStructureId))
         {
             if (def.ObjectId == null || !Builtins.Governed(model, def.Id)) continue;
             governed.Add(def.ObjectId);
@@ -577,7 +613,7 @@ public static class BuildLife
     /// The baked house the player is standing in becomes the shell they edit. <paramref name="ashBath"/>: Ash House has its
     /// bathroom walled in (<see cref="AshBathOn"/>), so that wall and its door come too, in place of the layout's stubs.
     /// </summary>
-    public static HouseholdModel AdoptStructure(HouseholdModel model, string structureId, bool ashBath = false)
+    public static HouseholdModel AdoptStructure(HouseholdModel model, string structureId, bool ashBath = false, bool joinery = false)
     {
         var bath = ashBath && structureId == AshBath.HOUSE;
         var next = Model.CloneModel(model);
@@ -586,6 +622,7 @@ public static class BuildLife
         next.Walls = new List<WallSegment>();
         next.Openings = new List<Opening>();
         next.AdoptedStructureId = structureId;
+        if (joinery) next.AdoptedWindows = true;
         foreach (var wall in AdoptWalls(structureId))
         {
             if (bath && AshBath.Stub(wall.X, wall.Z, wall.Sx, wall.Sz)) continue;
@@ -607,7 +644,36 @@ public static class BuildLife
                 Paid = 0,
             };
             var added = Validate.TryAddWall(next, segment);
-            if (added.Ok) next = added.Value;
+            if (!added.Ok) continue;
+            next = added.Value;
+            if (!joinery || !wall.Exterior || !wall.Window) continue;
+            var pane = Joinery.Card("window-porch");
+            var count = Math.Max(1, (int)JsMath.Round(length / 3.2));
+            for (var i = 0; i < count; i++)
+            {
+                var opening = pane.Make($"{segment.Id}-light-{i}", segment.Id, (i + 0.5) * length / count);
+                var glazed = Validate.TryAddOpening(next, opening with { Paid = 0 });
+                if (glazed.Ok) next = glazed.Value;
+            }
+        }
+        // The lane mesh fills a gap between wall ends. Give the player an editable door there.
+        if (joinery && Layout.StructureById(structureId) is { DoorX: double doorX } house)
+        {
+            var z = house.MinZ >= 0 ? house.MinZ : house.MaxZ;
+            var front = next.Walls.Where(w => w.A.Z == z && w.B.Z == z);
+            var left = front.Where(w => w.B.X < doorX).MaxBy(w => w.B.X);
+            var right = front.Where(w => w.A.X > doorX).MinBy(w => w.A.X);
+            if (left != null && right != null)
+            {
+                var lintel = left with { Id = $"entry-{structureId}", A = left.B, B = right.A };
+                var span = Validate.TryAddWall(next, lintel);
+                if (span.Ok)
+                {
+                    var door = Joinery.Card("door-orchard").Make($"front-{structureId}", lintel.Id, doorX - left.B.X);
+                    var fitted = Validate.TryAddOpening(span.Value, door with { Paid = 0 });
+                    if (fitted.Ok) next = fitted.Value;
+                }
+            }
         }
         if (bath)
         {

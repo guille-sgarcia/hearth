@@ -45,6 +45,7 @@ public sealed record Backstory
         var def = Life.TraitDef(trait);
         var list = Traits.Where((t) => t != trait && (!on || def == null || Life.TraitDef(t)?.Axis != def.Axis)).ToList();
         if (on && def != null) list.Add(trait);
+        while (list.Count(Disposition.Known) > 3) list.RemoveAt(list.FindIndex(Disposition.Known));
         return this with { Traits = list };
     }
 
@@ -91,10 +92,10 @@ public static partial class Life
     {
         new TraitDef("outgoing", "Outgoing", "sociability", 0.85), new TraitDef("shy", "Shy", "sociability", 0.2),
         new TraitDef("diligent", "Hard-working", "diligence", 0.85), new TraitDef("easygoing", "Easygoing", "diligence", 0.25),
-        new TraitDef("playful", "Playful", "playfulness", 0.85), new TraitDef("serious", "Serious", "playfulness", 0.2),
+        new TraitDef("lighthearted", "Light-hearted", "playfulness", 0.85), new TraitDef("serious", "Serious", "playfulness", 0.2),
         new TraitDef("neat", "Neat", "neatness", 0.85), new TraitDef("messy", "Messy", "neatness", 0.15),
         new TraitDef("night_owl", "Night owl", "nightOwl", 1), new TraitDef("early_bird", "Early bird", "nightOwl", 0),
-    };
+    }.Concat(Disposition.All.Select(d => new TraitDef(d.Id, d.Name, d.Id, 0))).ToArray();
 
     public static TraitDef? TraitDef(string id) => TRAITS.FirstOrDefault((t) => t.Id == id);
 
@@ -177,6 +178,7 @@ public static partial class Life
             traits.RemoveAll((have) => TraitDef(have)!.Axis == def.Axis);
             traits.Add(t);
         }
+        while (traits.Count(Disposition.Known) > 3) traits.RemoveAt(traits.FindIndex(Disposition.Known));
         var fears = (story.Fears ?? Array.Empty<string>()).Where((f) => FEAR_KINDS.Contains(f)).Distinct().ToList();
         while (fears.Count > MAX_FEARS) fears.RemoveAt(0);
         var ties = new List<BackstoryTie>();
@@ -251,6 +253,7 @@ public static partial class Life
         if (live) Ensure(world);
         SocialModel.EnsureSociety(world);
         var life = live ? agent.Life : null;
+        if (life != null && story.Traits.Any(Disposition.Known)) life.Traits = Disposition.Clean(story.Traits);
         if (life != null && story.Fears.Count > 0) life.Fears = story.Fears.ToList();
 
         foreach (var tie in story.Ties)
@@ -387,12 +390,14 @@ public static partial class Life
         else
         {
             var axes = new[] { "sociability", "diligence", "playfulness", "neatness", "nightOwl" };
-            var order = axes.OrderBy((axis) => Dice("axis", axis)).Take(2);
+            var order = axes.OrderBy((axis) => Dice("axis", axis)).Take(1);
             foreach (var axis in order)
             {
                 var pair = TRAITS.Where((t) => t.Axis == axis).ToList();
                 story = story.WithTrait(pair[Dice("side", axis) < 0.5 ? 0 : 1].Id, true);
             }
+            var named = Disposition.All.Where(d => d.Id != "romantic" || Grown.Is(self.Years)).OrderBy(d => Dice("nature", d.Id)).First();
+            story = story.WithTrait(named.Id, true);
         }
         bool Has(string trait) => story.Traits.Contains(trait);
 

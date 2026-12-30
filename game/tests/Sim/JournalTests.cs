@@ -14,6 +14,19 @@ public class JournalTests
     static Agent P(World w, string id) => w.Agents.First((item) => item.Id == id);
 
     [Fact]
+    public void ReloadKeepsTheWholeEveningsVisitsNotJustTheFirst()
+    {
+        var w = Fresh();
+        var first = new JournalEntry { Id = "j1", Kind = "visit", Day = 1, Minute = 900, Text = "One visit." };
+        var both = new JournalEntry { Id = "j1", Kind = "visit", Day = 1, Minute = 1100, Text = "Two visits.", Of = new() { "j1", "j2" } };
+        w.Life!.Journal = new() { Today = new() { first }, Days = new() { new() { Day = 1, Lines = new() { both } } } };
+        var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "2026-01-01T00:00:00.000Z"));
+        var line = loaded.Life!.Journal!.Days.Single().Lines.Single();
+        Assert.Equal(both.Text, line.Text);
+        Assert.Equal(both.Of, line.Of);
+    }
+
+    [Fact]
     public void EveryRecapLineComesFromSomethingRecordedThatDay()
     {
         var w = Worlds.CreateLane(42);

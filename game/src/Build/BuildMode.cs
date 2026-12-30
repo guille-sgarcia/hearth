@@ -62,6 +62,8 @@ public partial class BuildMode : Node3D
     Node3D _ghostRoot = null!;
 
     HouseholdModel _entryModel = null!;
+    string _previousLot = "";
+    bool _hadLot;
     EconomySnapshot? _entryPurse;
     double _entryRevision;
 
@@ -122,18 +124,22 @@ public partial class BuildMode : Node3D
     /// Open build mode on <paramref name="world"/>'s household. <paramref name="camera"/> is the play
     /// camera, given back on <see cref="Exit"/>. With <paramref name="lane"/> the lane's own drawing of
     /// an adopted house is put away (the household draws it) and the lane's cutaway is paused.
-    /// If the household has no walls yet and the player stands in a closed house, that house is adopted.
+    /// Open the played household’s own lot, even when visiting someone else.
     /// </summary>
-    public void Enter(World world, Camera3D camera, LaneView? lane = null)
+    public void Enter(World world, Camera3D camera, LaneView? lane = null, HouseholdModel? opened = null)
     {
         if (Active) Exit();
         _world = world;
         _playCamera = camera;
         _lane = lane;
-        _entryModel = Model.CloneModel(world.Building);
+        opened ??= BuildLife.OpenHome(world).Value;
+        if (opened == null) throw new InvalidOperationException("Choose a household first");
+        _previousLot = world.BuildingLot;
+        _hadLot = world.Buildings.TryGetValue(opened.ResidencePlaceId, out var original);
+        _entryModel = Model.CloneModel(original ?? opened);
         _entryRevision = world.BuildRevision;
         _entryPurse = new EconomySnapshot(world.Economy, world.Agents.ToDictionary((a) => a.Id, (a) => a.Money));
-        _session = new BuildingSession("cinder-lane", world.Building);
+        _session = new BuildingSession("cinder-lane", opened);
         _hand = "move";
         _tool = null;
         _draft = null;
@@ -148,19 +154,7 @@ public partial class BuildMode : Node3D
         _hud.Visible = true;
         SetProcess(true);
         SetProcessUnhandledInput(true);
-        string? said = "Editing the house";
-        if (_session.Model.Walls.Count == 0)
-        {
-            var player = world.Agents.FirstOrDefault((agent) => agent.Role == "player");
-            var house = player != null ? Hearth.Core.Sim.Layout.InsideClosedHouse(player.X, player.Z) : null;
-            if (house != null)
-            {
-                _session.Replace(BuildLife.AdoptStructure(_session.Model, house.Id, BuildLife.AshBathOn(_world)));
-                said = $"Editing {house.Name}";
-            }
-        }
-        // A shell adopted before the house's own pieces (or some of them) came with it takes them in now.
-        if (_session.Model.AdoptedStructureId != null) _session.Replace(Builtins.Adopt(_session.Model, _world));
+        var said = $"Editing {Hearth.Core.Sim.Layout.StructureById(opened.ResidencePlaceId)?.Name ?? opened.ResidencePlaceId}";
         if (_lane != null)
         {
             _laneProcess = _lane.ProcessMode;
@@ -185,7 +179,9 @@ public partial class BuildMode : Node3D
         ClearGhost();
         if (!keep)
         {
-            _world.Building = _entryModel;
+            if (_hadLot) _world.Building = _entryModel;
+            else _world.Buildings.Remove(_entryModel.ResidencePlaceId);
+            _world.BuildingLot = _previousLot;
             if (_entryPurse != null)
             {
                 _world.Economy = _entryPurse.Economy;
@@ -236,6 +232,7 @@ public partial class BuildMode : Node3D
         var points = model.Walls.SelectMany((w) => new[] { w.A, w.B }).ToList();
         var centre = points.Count > 0
             ? new Vec2(points.Average((p) => p.X), points.Average((p) => p.Z))
+            : HomePlots.Find(model.AdoptedStructureId) is { } plot ? new Vec2((plot.MinX + plot.MaxX) / 2, (plot.MinZ + plot.MaxZ) / 2)
             : Geom.CityToLocal(model.CityAnchor, new Vec2(_playCamera?.GlobalPosition.X ?? 0, _playCamera?.GlobalPosition.Z ?? 0));
         var city = Geom.LocalToCity(model.CityAnchor, centre);
         Camera.Yaw = -0.35f;
@@ -271,8 +268,19 @@ public partial class BuildMode : Node3D
         _world.BuildRevision += 1;
         BuildLife.PublishHousehold(_world);
         var covered = _session.Model.FloorFinishes.Count > 0;
-        Household.SkipGroundFloors = _session.Model.AdoptedStructureId != null && !covered;
+        Household.SkipGroundFloors = _session.Model.AdoptedStructureId != null && HomePlots.Find(_session.Model.AdoptedStructureId) == null && !covered;
         Household.Sync(_session.Model);
+        if (HomePlots.Find(_session.Model.AdoptedStructureId) is { } plot)
+        {
+            var line = new StandardMaterial3D { AlbedoColor = new Color("#ffdc8c"), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+            void Edge(double x, double z, float w, float d) => Household.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(w, 0.025f, d), Material = line },
+                Position = new Vector3((float)x, 0.07f, (float)z),
+            });
+            foreach (var z in new[] { plot.MinZ, plot.MaxZ }) Edge((plot.MinX + plot.MaxX) / 2, z, 12, 0.055f);
+            foreach (var x in new[] { plot.MinX, plot.MaxX }) Edge(x, (plot.MinZ + plot.MaxZ) / 2, 0.055f, 12);
+        }
         _ghostRoot.Transform = Household.Transform;
         if (_lane != null && _session.Model.AdoptedStructureId is { } adopted)
         {
@@ -280,7 +288,7 @@ public partial class BuildMode : Node3D
                 if (GodotObject.IsInstanceValid(node)) node.Visible = was;
             _laneHidden = HouseholdView.HideAdopted(_lane.City, adopted, covered);
         }
-        if (_lane != null) BuiltinDrawing.Apply(_lane.Lane, _session.Model);
+        if (_lane != null) BuiltinDrawing.ApplyAll(_lane.Lane, _world.Buildings.Values);
         ResumeSettles();
         _marked = null;
         if (message != null) Toast(message);
@@ -424,7 +432,8 @@ public partial class BuildMode : Node3D
         switch (key)
         {
             case Godot.Key.Z:
-                Undo();
+                if (e.ShiftPressed && (e.CtrlPressed || e.MetaPressed)) Redo();
+                else Undo();
                 return true;
             case Godot.Key.Y:
                 Redo();
@@ -543,6 +552,22 @@ public partial class BuildMode : Node3D
         Camera.TopDown = !Camera.TopDown;
         if (Camera.TopDown) Camera.Distance = Mathf.Max(Camera.Distance, 16f);
         _hud.Paint();
+    }
+
+    /// <summary>Absolute free rotation, in degrees, for a selected piece or the placement ghost.</summary>
+    public void Aim(double degrees)
+    {
+        if (!double.IsFinite(degrees)) return;
+        var angle = (degrees % 360) * Math.PI / 180;
+        if (_hand == "move" && SelectedPiece is { } piece)
+        {
+            if (Commit(Revise.TryTurnFurniture(_session.Model, piece.Id, angle), "Turned")) Settle(piece.Id, 0.12f);
+        }
+        else
+        {
+            _yaw = angle;
+            PointerMove();
+        }
     }
 
     void Rotate()

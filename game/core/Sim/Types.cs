@@ -14,8 +14,8 @@ namespace Hearth.Core.Sim;
 
 public static class SimSchema
 {
-    /// <summary>2: agents carry `look` and `wearing` (Appearance v2); `appearance` is derived and not saved.</summary>
-    public const double SCHEMA_VERSION = 2;
+    /// <summary>3: edited shells indexed by lot. Schema 2 introduced looks.</summary>
+    public const double SCHEMA_VERSION = 3;
 }
 
 public sealed class NeedValues : JsObject
@@ -494,12 +494,28 @@ public sealed class World : JsObject
     public EconomyState Economy { get; set; } = null!;
     public double EconomyRemainder { get; set; }
     public CityRelationships BondCity { get; set; } = null!;
-    public HouseholdModel Building { get; set; } = null!;
+    public Dictionary<string, HouseholdModel> Buildings { get; set; } = new();
+    public Dictionary<string, string> PlotOwners { get; set; } = new();
+    public string BuildingLot { get; set; } = "cinder-green";
+
+    /// <summary>The current workbench for single-lot tools. Also reads the schema 2 building.</summary>
+    public HouseholdModel Building
+    {
+        get => Buildings.GetValueOrDefault(BuildingLot)!;
+        set
+        {
+            if (value == null) return;
+            BuildingLot = value.AdoptedStructureId ?? value.ResidencePlaceId;
+            Buildings[BuildingLot] = value;
+        }
+    }
     public double BuildRevision { get; set; }
     public DutyState Duties { get; set; } = new();
     public double? ShopBank { get; set; }
     /// <summary>Bond stages, promises, house tidiness and the lane's story log (core/Sim/Life). Missing on old saves.</summary>
     public LifeState? Life { get; set; }
+    internal bool PreviewingOffer;
+    internal SocialMenu? PreviewMenu;
     /// <summary>
     /// Runs the sim without the life layer (memories that matter, moodlets, wants, bond arcs, life
     /// stages): the base sim as the TypeScript build ran it, for the parity traces. Not stored.
@@ -513,7 +529,13 @@ public sealed class World : JsObject
     /// <summary>Camera on the ground plane. Not stored.</summary>
     [JsonIgnore]
     public Watch? Watch { get; set; }
+    /// <summary>Recent knocks when visitors call at a house door (for spatial knock sound). Not stored.</summary>
+    [JsonIgnore]
+    public List<DoorKnock> DoorKnocks { get; } = new();
 }
+
+/// <summary>One visitor calling at a house door (transient view audio cue; never serialized).</summary>
+public readonly record struct DoorKnock(string AgentId, double X, double Z, double Story, double Stamp);
 
 // ---- social/types.ts
 

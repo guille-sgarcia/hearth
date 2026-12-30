@@ -63,7 +63,17 @@ public static class HudCapture
         var bonds = Relationships.RelationshipsFor(world, player.Id).Select((row) =>
         {
             var (word, title) = SocialModel.DescribeBond(world, player.Id, row.Other.Id);
-            return new HudBond(row.Other.Id, FirstName(row.Other.Name), word, title, Life.PairLabel(world, player.Id, row.Other.Id));
+            var person = row.Other;
+            var activity = Channels.RunningActivities(person).FirstOrDefault();
+            var run = activity == null ? null : DescribeRunning(world, person, activity,
+                id => world.Objects.FirstOrDefault(o => o.Id == id)?.Label ?? "");
+            return new HudBond(row.Other.Id, FirstName(row.Other.Name), word, title, Life.PairLabel(world, player.Id, row.Other.Id))
+                {
+                    FullName = person.Name, Activity = run?.Label ?? SocialModel.PostureOf(person),
+                    Place = run?.Place ?? Layout.ChunkContaining(person.X, person.Z)?.Id ?? "",
+                    ApologyId = SocialStories.ApologyId(world, player, person),
+                    Memories = ReactionHistory.Strongest(player, row.Other.Id)
+                };
         }).ToList();
 
         var memberIds = home?.MemberIds ?? new List<string> { player.Id };
@@ -106,6 +116,7 @@ public static class HudCapture
             LaneLine = lane,
             Bonds = bonds,
             Life = LifeOf(world, player),
+            Question = SocialStories.Pending(world),
             Aims = AimsOf(world, player, memberIds),
             Hosting = LifeGoals.Hosting(world, player) is { } party ? $"{party.Title} · {(party.State == "on" ? "on now" : Happenings.When(world, party))}" : "",
             HostCost = LifeGoals.HostCost(world),
@@ -121,6 +132,9 @@ public static class HudCapture
             Card = cardTarget != null ? CardFor(world, player, cardTarget) : null,
             Talks = TalksNear(world, player),
             Journal = JournalCapture.Of(world),
+            PersonNames = JournalCapture.PeopleOf(world),
+            HouseholdReactions = memberIds.Distinct().ToDictionary(id => id, id => ReactionHistory.Recent(world, id)),
+            RecentReactions = ReactionHistory.Recent(world, player.Id),
             Family = FamilyCapture.Of(world, player),
             Work = WorkCapture.Of(world, player),
             Story = Director.Waiting(world),
@@ -145,6 +159,7 @@ public static class HudCapture
         }
         return new HudLife
         {
+            NamedTraits = Disposition.Of(player).Select(d => d.Name).ToList(),
             Emotion = name,
             EmotionLabel = EmotionLabel(name),
             Strength = feeling?.Strength ?? 0,
@@ -203,8 +218,10 @@ public static class HudCapture
         if (stage.Length > 0) head.Add(stage);
         if (feeling != null) head.Add($"seems {feeling}");
         if (head.Count > 0) lines.Add(string.Join(" · ", head));
+        var traits = Disposition.Of(person).Select(d => d.Name).ToList();
+        if (traits.Count > 0) lines.Add(string.Join(" · ", traits));
         // Live mode: what they chose to do last, and the two reasons that weighed most.
-        if (person.Role != "player" && !string.IsNullOrEmpty(person.Life?.WhyWhat) && !string.IsNullOrEmpty(person.Life.Why))
+        if (!string.IsNullOrEmpty(person.Life?.WhyWhat) && !string.IsNullOrEmpty(person.Life.Why))
             lines.Add($"{person.Life.WhyWhat} — {person.Life.Why}");
         var notable = player.Memory
             .Where((m) => m.Notable && m.About == person.Id && (m.Weight ?? 0) > 0.05)
@@ -444,13 +461,15 @@ public static class HudCapture
             var person = world.Agents.FirstOrDefault((a) => a.Id == target[SocialOffers.PERSON_TARGET.Length..]);
             if (person == null) return null;
             var menu = SocialOffers.SocialMenuOf(world, player, person);
+            var preview = new OfferPreview(world, player, person, menu);
+            HudCardItem Item(string id, string label) => new(id, label, false, "") { Refusal = preview.Refusal(id) };
             var y = (person.Story ?? 0) > 0 ? 4.4 : 1.6;
-            return new HudCard(target, "person", menu.Name, menu.Note, menu.Offers.Select((o) => new HudCardItem(o.Id, o.Label, false, "")).ToList(),
+            return new HudCard(target, "person", menu.Name, menu.Note, menu.Offers.Select((o) => Item(o.Id, o.Label)).ToList(),
                 person.X, y, person.Z, 0, 0, 0)
             {
                 Memo = MemoOf(world, player, person),
                 Standing = JournalCapture.StandingOf(world, person.Id),
-                Topics = Chatter.TopicsFor(world, player, person).Select((t) => new HudCardItem(Chatter.TOPIC_PREFIX + t.Id, t.Label, false, "")).ToList(),
+                Topics = Chatter.TopicsFor(world, player, person).Select((t) => Item(Chatter.TOPIC_PREFIX + t.Id, t.Label)).ToList(),
                 Autonomy = !world.LifeOff && person.Life != null && person.HouseholdId != null && person.HouseholdId == player.HouseholdId
                     ? Autonomy.Label(Autonomy.LevelOf(person)) : "",
                 Doing = DoingOf(world, player, person),

@@ -60,7 +60,9 @@ public static class CreatorDraft
         var wearing = agent.Wearing.Outfit != ""
             ? JsJson.CloneExact(agent.Wearing)
             : new Wearing { Occasion = "everyday", Outfit = look.Outfits.Get("everyday") is { Count: > 0 } list ? list[0].Id : "everyday-1" };
-        return new Member { AgentId = agent.Id, First = first, Family = family, Look = look, Wearing = wearing };
+        var traits = agent.Life?.Traits ?? Disposition.Classic(agent.Id);
+        return new Member { AgentId = agent.Id, First = first, Family = family, Look = look, Wearing = wearing,
+            Story = new Backstory { Traits = traits.ToList() } };
     }
 
     /// <summary>The household's members as deep copies, in household order.</summary>

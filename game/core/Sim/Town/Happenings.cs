@@ -125,9 +125,9 @@ public static class Happenings
         }
         else
         {
-            var house = Layout.STRUCTURES.FirstOrDefault((s) => s.Id == where && s.Kind == "house");
-            if (house == null) return null;
-            var spot = RoomFor(house);
+            var house = Layout.StructureById(where);
+            if (house?.Kind != "house") return null;
+            var spot = Hearth.Core.Building.Occupy.WalkField().Entries.TryGetValue(where, out var door) ? door.Inside : RoomFor(house);
             item = new TownEvent
             {
                 Kind = kind, Title = title ?? $"{first}'s gathering", Place = home?.Name ?? house.Name, Venue = where,
@@ -352,13 +352,15 @@ public static class Happenings
     public static void Offer(World world, Agent agent, Calendar.DayPlan plan, Action<double, Intent> consider)
     {
         var town = world.Town;
-        if (town == null || town.Events.Count == 0 || agent.Role == "player") return;
+        var played = agent.Role == "player";
+        if (town == null || town.Events.Count == 0 || played && (!plan.Weekend || world.LifeOff || !Autonomy.Full(agent))) return;
         var now = Now(world);
         Weather? sky = null;
         double? celsius = null;
         foreach (var item in town.Events)
         {
             if (item.State is "over" or "off" || item.Kind == "school") continue;
+            if (played && (item.HostId != null || Stayed(item, agent.Id) >= 35)) continue;
             if (now < item.StartsAt - SET_OUT || now > item.EndsAt - 20) continue;
             var host = item.HostId == agent.Id;
             var household = item.HostId != null && world.Agents.FirstOrDefault((a) => a.Id == item.HostId)?.HouseholdId == agent.HouseholdId;
@@ -397,6 +399,7 @@ public static class Happenings
                 score += item.Kind is "bonfire" or "lanterns" ? cold * 0.4 : cold;
                 if (sky.Wet) score -= sky.Kind == "storm" ? 28 : 20;
             }
+            if (played) score += item.Kind == "market" ? 112 : 90;
             consider(score, new Intent { Type = "event", EventId = item.Id });
         }
     }

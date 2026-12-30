@@ -71,8 +71,21 @@ public static partial class Journal
     /// from the last ten days, said as a clause ("after Soren broke a promise to Maren"), and who holds it.
     /// Null when there is nothing to point to.
     /// </summary>
-    public static (Agent Holder, string Clause)? Because(World world, Agent a, Agent b)
+    public static (Agent Holder, string Clause)? Because(World world, Agent a, Agent b, bool pairOnly = false)
     {
+        var recorded = pairOnly ? null : world.Life?.RecentReactions?.LastOrDefault(r =>
+            r.Kind is "away" or "argue" or "refuse" or "door" or "breakup" &&
+            Life.Now(world) == r.At &&
+            ((r.ActorId == a.Id && r.TargetId == b.Id) || (r.ActorId == b.Id && r.TargetId == a.Id)));
+        if (recorded != null)
+        {
+            var holder = recorded.ActorId == a.Id ? a : b;
+            foreach (var id in recorded.Causes)
+                if (holder.Memory.FirstOrDefault(m => m.Id == id) is { } cause &&
+                    cause.About != null && Find(world, cause.About) is { } subject &&
+                    Clause(world, holder, subject, cause) is { } clause) return (holder, clause);
+            return null;
+        }
         (Agent, Agent, Memory)? worst = null;
         double most = 5;
         foreach (var (me, other) in new[] { (a, b), (b, a) })
@@ -97,6 +110,9 @@ public static partial class Journal
         var text = memory.Text;
         return memory.Kind switch
         {
+            "insult" => "after an insult",
+            "caught_lie" => "after a lie came out",
+            "betrayed_secret" => "after a secret was betrayed",
             "argument" when Has(text, "picked a fight") => $"after {them} picked a fight",
             "argument" => "after a row",
             "broken_promise" => $"after {them} broke a promise to {me}",

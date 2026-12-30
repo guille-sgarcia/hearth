@@ -149,6 +149,7 @@ public class HomePurseTests
         }
         var page = Page();
         w.Life.Purse.Better[desk.Id] = 1;
+        w.Clock.Day++; // Compare two fresh sessions with different desks.
         Assert.Equal(page * 1.25, Page(), 3);
     }
 

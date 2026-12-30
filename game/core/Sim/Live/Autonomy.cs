@@ -11,7 +11,7 @@ public readonly record struct WhyPart(string Label, double Points);
 /// How much a person does on their own (Live mode), when something urgent breaks into what they are
 /// doing, and why they chose what they chose. Per person, saved in <see cref="AgentLife.Autonomy"/>:
 /// "full" (the default), "low" (only pressing needs) or "off" (nothing self-started: they answer when
-/// spoken to and keep to the job's hours, but choose nothing else). All local scoring; no calls out.
+/// spoken to, but choose nothing else). All local scoring; no calls out.
 /// </summary>
 public static class Autonomy
 {
@@ -31,6 +31,7 @@ public static class Autonomy
         if (Array.IndexOf(LEVELS, level) < 0) return false;
         Life.Ensure(world);
         if (agent.Life == null) return false;
+        if (level != LevelOf(agent)) Ordered(world, agent);
         agent.Life.Autonomy = level == "full" ? null : level;
         if (level == "off") agent.Life.Why = "";
         return true;
@@ -40,6 +41,56 @@ public static class Autonomy
     public static string Next(string level) => level switch { "full" => "low", "low" => "off", _ => "full" };
 
     // ---- the decision gate (SimLoop.MaybeDecide)
+
+    public const double GRACE = 3;
+
+    public static bool PlayingSelf(Agent agent) => agent.Role == "player" && agent.Life?.SelfDirected == true;
+
+    // Only discard an automatic chain. A second click after this one still appends to the player's list.
+    internal static void Ordered(World world, Agent agent)
+    {
+        if (agent.Role != "player" || agent.Life is not { } life) return;
+        life.IdleSince = null;
+        if (!PlayingSelf(agent)) return;
+        life.SelfDirected = null;
+        life.Why = life.WhyWhat = "";
+        SocialModel.DropMember(world, agent.Id);
+        Actions.CancelAction(world, agent);
+    }
+
+    internal static bool Ready(World world, Agent agent)
+    {
+        if (world.LifeOff || agent.Life is not { } life || !Acts(agent)) return false;
+        if (world.Control is { } input && Math.Abs(input.WishX) + Math.Abs(input.WishZ) > 0.2)
+        {
+            Ordered(world, agent);
+            return false;
+        }
+        if (agent.Action != null || agent.Queue is { Count: > 0 } || SocialModel.GroupOf(world, agent.Id) != null)
+        {
+            life.IdleSince = null;
+            return false;
+        }
+        life.SelfDirected = null;
+        var now = Life.Now(world);
+        if (life.IdleSince == null || life.IdleSince > now) life.IdleSince = now;
+        return now - life.IdleSince >= GRACE;
+    }
+
+    // Played shifts are paid by Shift.AccrueShift, not by a resident's commute/arrival record.
+    internal static void OfferWork(World world, Agent agent, Action<double, Intent> consider)
+    {
+        if (agent.Role != "player" || !Grown.Is(agent) || agent.Life?.OffDay == world.Clock.Day ||
+            Jobs.LettingShiftRun(world, agent.Id) || Careers.JobNow(world, agent.Id) is not { } job ||
+            !Town.WorkDay(job.CareerId, world.Clock.Day) || !Shift.CareerWindowOpen(world.Clock.Minute, job.CareerId)) return;
+        consider(155, new Intent { Type = "job", WorkplaceId = job.WorkplaceId });
+    }
+
+    internal static bool NeedsBreak(Agent agent)
+    {
+        var m = Needs.MotiveLevelsOf(agent);
+        return m.Energy < 26 || m.Fun < 18 || m.Hygiene < 18;
+    }
 
     /// <summary>May this resident think about what to do next now?</summary>
     public static bool MayThink(World world, Agent agent) => world.LifeOff || Acts(agent);
@@ -93,10 +144,10 @@ public static class Autonomy
             "fun" => Level(motives.Fun, "Bored stiff", "Bored"),
             "wash" => Level(motives.Hygiene, "Feels grubby", "Wants to freshen up"),
             "comfort" => "Wants comfort",
-            "seek" => $"{(agent.Needs.Social < 30 ? "Lonely" : "Fancies a chat")} · {Life.NameOf(world, intent.PartnerId)}",
+            "seek" => agent.Needs.Social < 30 ? "Lonely" : "Fancies a chat",
             "social" => agent.Needs.Social < 30 ? "Lonely" : "Wants company",
             "visit" => "Wants to visit",
-            "event" => "Something on in town",
+            "event" => Happenings.EventById(world, intent.EventId)?.Title ?? "Something on in town",
             "job" => "Time for work",
             "study" => "Studying",
             "care" => "The little one needs someone",
@@ -109,6 +160,8 @@ public static class Autonomy
     /// <summary>"Eat", "Talk to Jonah": what was chosen, said short.</summary>
     public static string What(World world, Intent intent)
     {
+        if (intent.OfferId?.StartsWith("trait:", StringComparison.Ordinal) == true &&
+            Disposition.All.FirstOrDefault(d => d.Id == intent.OfferId[6..]) is { } activity) return activity.Activity;
         var obj = intent.ObjectId != null ? world.Objects.FirstOrDefault((o) => o.Id == intent.ObjectId) : null;
         return intent.Type switch
         {
@@ -137,10 +190,23 @@ public static class Autonomy
     /// </summary>
     public static string Explain(World world, Agent agent, Intent intent, double need, double trait, double emotion, double goal, double life, double other)
     {
+        var piece = intent.ObjectId == null ? null : world.Objects.FirstOrDefault(o => o.Id == intent.ObjectId);
+        var person = intent.PartnerId == null ? null : world.Agents.FirstOrDefault(p => p.Id == intent.PartnerId);
+        var influences = Disposition.Of(agent).Where(d => d.Preference(world, agent, intent, piece, person) > 0).ToList();
+        var named = new List<string>();
+        if (influences.Count > 0) named.Add(string.Join(", ", influences.Select(d => d.Name)));
+        if (intent.OfferId?.StartsWith("trait:", StringComparison.Ordinal) == true && influences.Count > 0)
+            return $"{influences[0].Name} · {influences[0].Motive}";
+        var memory = intent.Type == "seek" && intent.PartnerId is { } partner
+            ? SocialStories.Reason(agent, partner) ?? agent.Memory.Where(m => m.About == partner && m.Slant > 0)
+                .OrderByDescending(m => m.Weight * m.Slant).FirstOrDefault() : null;
+        if (intent.Type == "event" && Happenings.EventById(world, intent.EventId) is { Kind: "plan_date" or "wedding" } meeting)
+            named.Add($"Invited: {meeting.Title}");
+        if (memory != null) named.Add(memory.Text);
         var parts = new List<WhyPart>
         {
-            new(NeedWhy(world, agent, intent), need),
-            new(TraitWhy(intent.Type), trait),
+            new(intent.OfferId?.StartsWith("trait:", StringComparison.Ordinal) == true ? What(world, intent) : NeedWhy(world, agent, intent), need),
+            new(TraitWhy(intent.Type), named.Count == 0 ? trait : 0),
             new($"Feeling {agent.Emotion?.Name ?? "content"}", emotion),
             new("A goal", goal),
             new(LifeWhy(agent, intent), life),
@@ -148,7 +214,7 @@ public static class Autonomy
         };
         var top = parts.Where((p) => p.Points > 0.5).OrderByDescending((p) => p.Points).Take(2).Select((p) => p.Label).ToList();
         if (top.Count == 0) top.Add(NeedWhy(world, agent, intent));
-        return string.Join(" · ", top.Distinct());
+        return string.Join(" · ", named.Concat(top.Take(Math.Max(0, 2 - named.Count))).Distinct());
     }
 
     static string LifeWhy(Agent agent, Intent intent)

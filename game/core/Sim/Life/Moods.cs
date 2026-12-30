@@ -170,6 +170,9 @@ public static class Moods
 
         if (life != null)
         {
+            foreach (var d in Disposition.Of(agent))
+                if (d.When(agent)) list.Add(new Moodlet { Id = "nature:" + d.Id, Label = $"{d.Name}: {d.Mood}",
+                    Value = d.Feeling is "happy" or "content" ? 3 : -4, Emotion = d.Feeling, Source = "trait" });
             foreach (var moodlet in life.Moodlets) list.Add(moodlet);
             if (Perks.Has(agent, "light_heart")) list.Add(new Moodlet { Id = "light-heart", Label = "Light heart", Value = Perks.HEART, Emotion = "happy", Source = "event" });
         }

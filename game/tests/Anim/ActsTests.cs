@@ -63,8 +63,7 @@ public class ActsTests
         foreach (var clip in clips) Assert.True(ActClips.All.ContainsKey(clip), $"no clip \"{clip}\"");
         foreach (var tool in tools) Assert.True(Tools.All.ContainsKey(tool), $"no tool \"{tool}\"");
         foreach (var face in faces) Assert.True(ActFaces.All.ContainsKey(face), $"no face \"{face}\"");
-        string root = AppContext.BaseDirectory;
-        while (!Directory.Exists(Path.Combine(root, "public/models"))) root = Path.GetDirectoryName(root)!;
+        var root = Hearth.Core.Tests.Building.Gltf.RepoRoot();
         foreach (var tool in Tools.All.Values) Assert.True(File.Exists(Path.Combine(root, "public/models", tool.Model)), tool.Model);
         foreach (var act in MotionScript.Everyone())
         {

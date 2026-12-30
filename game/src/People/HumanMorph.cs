@@ -56,10 +56,14 @@ public static class HumanMorph
         [("expr-blink", 1), ("eye-height2-decr", 0.35)],
     ];
 
+    /// <summary>A drawn smile: wide, and turned up at its corners, on cheeks that lift without puffing or bagging under the eyes.</summary>
+    static readonly (string, double)[] DrawnSmile =
+        [("expr-smile", 0.45), ("mouth-scale-horiz-incr", 0.75), ("mouth-angles-up", 0.85), ("cheek-trans-up", 0.6), ("cheek-volume-incr", 0.3), ("mouth-trans-up", 0.1), ("eye-height3-decr", 0.45), ("upperlip-volume-decr", 0.2)];
+
     /// <summary>FACE_SMOOTH in human.ts.</summary>
     public static class FaceSmooth
     {
-        public const int Rounds = 2;
+        public static int Rounds => (int)Style.Of(2, 7, 14);
         public const float Keep = 0.6f;
         public static readonly float[] Lips = [0.006f, 0.016f, 0.55f];
         public const int NormalRounds = 1;
@@ -366,7 +370,7 @@ public static class HumanMorph
     public static class AirbrushSettings
     {
         public const float Radius = 0.026f;
-        public const float Strength = 0.1f;
+        public static float Strength => Style.Of(0.1f, 0.45f, 0.75f);
         public const float Feminine = 1;
         public static readonly float[] Masks = [0.005f, 0.015f, 0.0085f, 0.0105f, 1];
         public static readonly float[] Front = [0.085f, 0.06f];
@@ -525,10 +529,12 @@ public static class HumanMorph
     public static float[] MoveDeltas(HumanMove move, HumanAsset asset, Dictionary<string, double>? weights)
     {
         var out_ = new float[asset.Positions.Length];
-        foreach (var (name, k) in MoveUnits[(int)move]) AddTarget(asset, asset.TargetByName[name], k, out_);
+        foreach (var (name, k) in Style.Step > 0 && move == HumanMove.Smile ? DrawnSmile : MoveUnits[(int)move]) AddTarget(asset, asset.TargetByName[name], k, out_);
         double W(string name) => weights is not null && weights.TryGetValue(name, out var w) ? w : 0;
         double opened = move == HumanMove.Blink ? W("eye-height2-incr") : 0;
         if (opened > 0) AddTarget(asset, asset.TargetByName["eye-height2-incr"], -opened, out_);
+        // (A lid the style holds open has that much further to fall.)
+        foreach (var lid in new[] { "eye-height1-incr", "eye-height3-incr" }) if (move == HumanMove.Blink && Style.Step > 0 && W(lid) > 0) AddTarget(asset, asset.TargetByName[lid], -W(lid), out_);
         double lowered = move == HumanMove.Blink ? Math.Min(W("eye-height2-decr"), 0.35) : 0;
         if (lowered > 0) AddTarget(asset, asset.TargetByName["eye-height2-decr"], -lowered, out_);
         double male = move == HumanMove.Smile ? W("race-male") : 0;

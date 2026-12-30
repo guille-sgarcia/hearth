@@ -177,13 +177,13 @@ public static partial class Layout
     public static Structure? StructureById(string id)
     {
         foreach (var s in STRUCTURES) if (s.Id == id) return s;
-        return null;
+        return HomePlots.Find(id);
     }
 
     public static Chunk? ChunkById(string id)
     {
         foreach (var c in CHUNKS) if (c.Id == id) return c;
-        return null;
+        return HomePlots.Find(id) is { } plot ? HomePlots.Chunk(plot) : null;
     }
 
     public static double DistanceToAabb(double x, double z, Aabb box)
@@ -210,6 +210,7 @@ public static partial class Layout
                 }
             }
         }
+        if (best == null && InsideClosedHouse(x, z) is { } house && HomePlots.Find(house.Id) != null) return HomePlots.Chunk(house);
         return best;
     }
 
@@ -230,6 +231,10 @@ public static partial class Layout
             if (s.Kind != "house") continue;
             if (x > s.MinX + 0.2 && x < s.MaxX - 0.2 && z > s.MinZ + 0.28 && z < s.MaxZ - 0.2) return s;
         }
+        if (z <= -12 && x >= 36)
+            foreach (var plot in HomePlots.Sites)
+                if (x >= plot.MinX && x <= plot.MaxX && z >= plot.MinZ && z <= plot.MaxZ &&
+                    Hearth.Core.Building.Occupy.PlateTopAt(x, z, 0) != null) return plot;
         return null;
     }
 
@@ -299,18 +304,18 @@ public static partial class Layout
     static NearIndex Near => near ??= new NearIndex();
 
     /// <summary>The figure's body overlaps a baked obstacle. Door gaps stay open.</summary>
-    public static bool CircleBlocked(double x, double z, double radius, string? structureId = null, IReadOnlyCollection<string>? omitPieces = null)
+    public static bool CircleBlocked(double x, double z, double radius, string? structureId = null, IReadOnlyCollection<string>? omitPieces = null, HashSet<string>? structures = null)
     {
-        if (radius <= 0) return PointBlockedExcept(x, z, structureId, omitPieces);
+        if (radius <= 0) return PointBlockedExcept(x, z, structureId, omitPieces, structures);
         if (x < BOUNDS.MinX || x >= BOUNDS.MaxX || z < BOUNDS.MinZ || z >= BOUNDS.MaxZ) return true;
-        if (radius > NEAR_REACH) return CircleBlockedEverywhere(x, z, radius, structureId, omitPieces);
+        if (radius > NEAR_REACH) return CircleBlockedEverywhere(x, z, radius, structureId, omitPieces, structures);
         var index = Near;
         var cell = index.CellOf(x, z);
         var skip = !string.IsNullOrEmpty(structureId);
         foreach (var i in index.Walls[cell])
         {
             var w = WALLS[i];
-            if (skip && w.StructureId == structureId) continue;
+            if (skip && w.StructureId == structureId || structures?.Contains(w.StructureId) == true) continue;
             if (CircleHits(x, z, radius, w.X, w.Z, w.Sx, w.Sz)) return true;
         }
         foreach (var i in index.Boxes[cell])
@@ -329,11 +334,11 @@ public static partial class Layout
         return false;
     }
 
-    static bool CircleBlockedEverywhere(double x, double z, double radius, string? structureId, IReadOnlyCollection<string>? omitPieces)
+    static bool CircleBlockedEverywhere(double x, double z, double radius, string? structureId, IReadOnlyCollection<string>? omitPieces, HashSet<string>? structures)
     {
         foreach (var w in WALLS)
         {
-            if (!string.IsNullOrEmpty(structureId) && w.StructureId == structureId) continue;
+            if (!string.IsNullOrEmpty(structureId) && w.StructureId == structureId || structures?.Contains(w.StructureId) == true) continue;
             if (CircleHits(x, z, radius, w.X, w.Z, w.Sx, w.Sz)) return true;
         }
         for (var i = 0; i < Derived.SolidFootprints.Length; i++)
@@ -351,8 +356,8 @@ public static partial class Layout
         return false;
     }
 
-    /// <summary>Skip one structure's baked walls. The edited shell supplies those instead.</summary>
-    public static bool PointBlockedExcept(double x, double z, string? structureId, IReadOnlyCollection<string>? omitPieces = null)
+    /// <summary>Skip adopted structures’ baked walls. The edited shell supplies those instead.</summary>
+    public static bool PointBlockedExcept(double x, double z, string? structureId, IReadOnlyCollection<string>? omitPieces = null, HashSet<string>? structures = null)
     {
         if (x < BOUNDS.MinX || x >= BOUNDS.MaxX || z < BOUNDS.MinZ || z >= BOUNDS.MaxZ) return true;
         var index = Near;
@@ -361,7 +366,7 @@ public static partial class Layout
         foreach (var i in index.Walls[cell])
         {
             var w = WALLS[i];
-            if (skip && w.StructureId == structureId) continue;
+            if (skip && w.StructureId == structureId || structures?.Contains(w.StructureId) == true) continue;
             if (Math.Abs(x - w.X) <= w.Sx / 2 && Math.Abs(z - w.Z) <= w.Sz / 2) return true;
         }
         foreach (var i in index.Boxes[cell])

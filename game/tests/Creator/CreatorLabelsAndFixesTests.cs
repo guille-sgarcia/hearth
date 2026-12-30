@@ -107,9 +107,7 @@ public class CreatorLabelsTests
     [Fact]
     public void TheCreatorsSourceTextHasNoBorrowedNames()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "core", "Creator"))) dir = dir.Parent;
-        Assert.NotNull(dir);
+        var dir = new DirectoryInfo(Path.Combine(Hearth.Core.Tests.Building.Gltf.RepoRoot(), "game"));
         var folders = new[] { Path.Combine(dir!.FullName, "core", "Creator"), Path.Combine(dir.FullName, "src", "Creator") }.Where(Directory.Exists).ToList();
         var files = folders.SelectMany((d) => Directory.GetFiles(d)).Where((f) => f.EndsWith(".cs") || f.EndsWith(".tscn")).ToList();
         Assert.NotEmpty(files);

@@ -69,10 +69,10 @@ public static class Headway
     /// Told no, a resident leaves them be for a while. (With a present to give, somebody crossed the lane to ask again every
     /// hour, all through a picnic they kept turning back to.) The player asks as often as they please.
     /// </summary>
-    internal static void TakeNo(World world, Agent agent, string who)
+    internal static void TakeNo(World world, Agent agent, string who, bool busy = false)
     {
         if (!Rhythm.On(world) || agent.Role == "player" || agent.Life is not { } life) return;
-        (life.Avoid ??= new Dictionary<string, double>())[who] = Life.Now(world) + AVOID;
+        (life.Avoid ??= new Dictionary<string, double>())[who] = Life.Now(world) + (busy ? AVOID_SHORT : AVOID);
     }
 
     /// <summary>Once a sim minute.</summary>
@@ -82,8 +82,7 @@ public static class Headway
         foreach (var agent in world.Agents)
         {
             if (agent.Life is not { } life) continue;
-            // (The player's person turns and slows as they walk, and nobody but the player sends them there again.)
-            if (agent.Role == "player")
+            if (agent.Role == "player" && !Autonomy.PlayingSelf(agent))
             {
                 life.Walk = null;
                 continue;
