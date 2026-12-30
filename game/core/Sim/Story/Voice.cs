@@ -17,7 +17,11 @@ public static class Voice
         if (years < 13) return "child";
         if (years < 18) return "teen";
         var (soc, dil, fun) = (Axis(agent.Traits.Sociability), Axis(agent.Traits.Diligence), Axis(agent.Traits.Playfulness));
-        if (years >= 58) return soc < 0.5 ? "gruff" : "old";
+        // (What they are known for comes before what can be worked out.)
+        bool Is(string id) => agent.Life?.Traits?.Contains(id) == true;
+        if (years < 58 && Is("anxious")) return "shy";
+        if (years < 58 && Is("ambitious")) return "keen";
+        if (years >= 58) return soc < 0.5 || Is("hot-headed") || Is("loner") ? "gruff" : "old";
         if (soc < 0.32) return "shy";
         if (fun > 0.68) return "wag";
         return dil > 0.64 && years < 46 ? "keen" : "plain";
