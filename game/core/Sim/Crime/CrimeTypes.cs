@@ -288,6 +288,8 @@ public sealed class PlanErrand : JsObject
 public sealed class Sighting : JsObject
 {
     public string Who { get; set; } = "";
+    /// <summary>Whom they saw, when it was somebody else who was about there; null: the one with the plan.</summary>
+    public string? Of { get; set; }
     public string Place { get; set; } = "";
     public double X { get; set; }
     public double Z { get; set; }

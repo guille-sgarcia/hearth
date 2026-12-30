@@ -48,6 +48,7 @@ static class Deed
             return;
         }
         Watch(world, plan, who, target, now);
+        if (Math.Floor(now) % 3 == 0) Others(world, plan, who, target, now);
         var home = Trail.PlaceOf(target) == target.HomeChunkId && Layout.InsideClosedHouse(target.X, target.Z) != null;
         var there = plan.Place == "out" ? Layout.InsideClosedHouse(target.X, target.Z) == null && Dark(world) : home;
         if (!there || SocialModel.PostureOf(target) == "sleep" || !Danger.MayStrike(world, state, plan, target, now)) return;
@@ -98,10 +99,23 @@ static class Deed
         foreach (var other in world.Agents)
         {
             if (other.Id == who.Id || other.Id == target.Id || !Grown.Is(other) || !Sight.Sees(other, who, Dark(world) ? 7 : Sight.RANGE)) continue;
-            var seen = plan.Seen.Find((row) => row.Who == other.Id);
+            var seen = plan.Seen.Find((row) => row.Who == other.Id && row.Of == null);
             // (The last they saw of them is what they remember.)
             if (seen == null) plan.Seen.Add(seen = new Sighting { Who = other.Id });
             (seen.Place, seen.X, seen.Z, seen.Story, seen.At, seen.Dark) = (Trail.PlaceOf(who), who.X, who.Z, who.Story ?? 0, now, Dark(world) && Sight.Gap(other, who) > 3 ? true : null);
+        }
+    }
+
+    /// <summary>Whoever else is out near there this evening and is seen by somebody: the lane has more people in it than the two.</summary>
+    static void Others(World world, Plan plan, Agent who, Agent target, double now)
+    {
+        foreach (var other in world.Agents)
+        {
+            if (other.Id == who.Id || other.Id == target.Id || !Grown.Is(other) || Math.Abs(other.X - target.X) + Math.Abs(other.Z - target.Z) > 32 || Layout.InsideClosedHouse(other.X, other.Z) != null) continue;
+            if (world.Agents.Find((witness) => witness.Id != other.Id && witness.Id != who.Id && witness.Id != target.Id && Grown.Is(witness) && Sight.Sees(witness, other, Dark(world) ? 7 : Sight.RANGE)) is not { } saw) continue;
+            var seen = plan.Seen.Find((row) => row.Of == other.Id);
+            if (seen == null) plan.Seen.Add(seen = new Sighting { Of = other.Id });
+            (seen.Who, seen.Place, seen.X, seen.Z, seen.At) = (saw.Id, Trail.PlaceOf(other), other.X, other.Z, now);
         }
     }
 

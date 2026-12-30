@@ -50,9 +50,24 @@ The small cases have a switch of their own, `Crime.Petty/SetPetty`: on in new ga
 
 **New for B.** `Danger.Word(world, caseId, who, by)`: an officer has a word with the suspect of a `threat`; it often ends the plan. A statement with topic `confess` can turn up by itself: name that person, and `Weigh` counts it. An `attempt` is reported by its victim at once; a `killing` opens when somebody grown finds the body, or the constable does after 14 hours. Clues of a sale lie at `ellison-stall`, things thrown away at `cinder-street`: search beyond the scene. Other visitors' prints and other enemies' quarrels are real clues too, and point the wrong way.
 
-## Not there yet (A, next)
-A person who is `Kept` is only on record: they still walk about. Children, fines, sentence, life after and flight follow with that, then the constable (`Crime.TOWN`) and the small cases. Until then nobody works a case on a lane without police, and it goes cold.
-**From B:** `Station.Cells/Bench/Interview`, as on swarm/police.
+## Custody in the world (A, there now)
+`Law.Kept` people sit in `Station.Cells`, fed, slept and out of their day; `Family.GrownAt` leaves them out, so children go by the present rules and come home after (not to a killer). `Jail.Card(world, who)` is the custody view; `Jail.Do(world, me, id, to?)` with `quiet work trouble letter confess`; `Jail.Visit(world, visitor, who)`; `Jail.GoOn(world)` to go on with the household. Fines are paid, or sat out as a day.
+
+## Working a case (A, there now)
+- **An alibi takes somebody's word.** Naming the same place is not enough. After the suspect's `where`, ask others `about` them: `Backs` (they say they were together; it may be a lie out of love) or `Denies` (they were there and the suspect was not: a `Clash`). `Weight.Vouched` and `Detecting.MayClear` go by `Backs`.
+- `Detecting.Clear` returns null for done, else the reason why not.
+- `Weight.Holds` (enough for the hearing) and `Weight.Lacks` (what is missing, in words). After an acquittal the case is open again and the same person can be charged on more.
+- `ClueView.Fits`: a description that fits several people. The living victim of an attempt names the attacker, or describes a shape and says no more was seen.
+- A witness may be honestly mistaken in the dark, and an innocent may lie about where they were out of fright.
+- `Casework.Next/Do` is the constable's way of working, from the file alone. `Constable` takes a case (`Lead` = `Crime.TOWN`) when the lane has no detective, or nobody has taken it for three days.
+- **B does:** own sightings at `Crime.Lead` (through `Detecting.Take`, so that `FoundBy`, `Stirred` and the event stay right) and searches at home after the warrant check.
+- Measuring: `docs/swarm/crime-trial.md`.
+
+## NOT THERE YET (A, next): do not call
+- After the deed, for the player: cleaning up, answering a blackmailer, fleeing. (`Aftermath.Confess` is there.)
+- Flight and planted clues for residents.
+- The small cases: `Crime.Petty` can be on, but nothing makes them yet.
+- Rows for the "Dark stories" setting: `Crime.DarkOf`, `SetDark`, `DarkLabel` and `Crime.DARK` are there and final.
 
 ## For tests
 `CrimeSample.Stage(world)` (game/tests/Sim) sets up a solvable case with real witnesses, a fading print and a lab clue.

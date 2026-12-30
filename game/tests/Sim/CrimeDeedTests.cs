@@ -117,7 +117,7 @@ public class CrimeDeedTests
                 case "gap": Assert.True(Way.Of(way)!.Own); Assert.Equal(DOER, clue.Points); break;
                 case "stay": Assert.Contains(item.Stays, (stay) => stay.Who == clue.Points && stay.Place == item.Place && stay.From <= clue.At && stay.Until >= clue.At); break;
                 case "sight" when clue.Text.Contains(" went out ", StringComparison.Ordinal): Assert.Contains(item.Stays, (stay) => stay.Who == clue.Holder && stay.Place == P(world, DOER).HomeChunkId); break;
-                case "sight" when clue.Points != DOER: Assert.True(clue.Mistaken == true || Math.Abs(P(world, clue.Points!).X - item.X) < 40); break;
+                case "sight" when clue.Points != DOER: Assert.True(clue.Mistaken == true || plan.Seen.Exists((seen) => seen.Of == clue.Points && seen.Who == clue.Holder)); break;
                 case "sight": Assert.Contains(plan.Seen, (seen) => seen.Who == clue.Holder); break;
                 default: Assert.Fail(clue.Source); break;
             }

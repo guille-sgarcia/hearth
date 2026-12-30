@@ -99,7 +99,7 @@ static class Traces
     {
         var state = Crime.StateOf(world);
         foreach (var clue in state.Clues) if (clue.PlanId == plan.Id) clue.CaseId = item.Id;
-        foreach (var seen in plan.Seen) Seen(world, item, plan, seen);
+        foreach (var seen in plan.Seen) if (seen.Of == null) Seen(world, item, plan, seen);
         var care = Plots.Care(world, plan);
         var indoors = Layout.ChunkById(item.Place)?.Kind == "house";
         var name = Life.First(who);
@@ -131,7 +131,7 @@ static class Traces
             Here(Clue("trace", "chance", 0.36, who.Id, who.Id, "deed", "A clear shoe print in the soft ground", item.Place, item.X, item.Z, 0, $"{item.Place}/way"), $"It is the size and the tread of {name}'s", true, gone);
         WentOut(world, plan, item, who);
         if (way.Struggle && indoors) Voice(world, plan, item, who);
-        Around(world, item, who, target, now);
+        Around(world, plan, item);
         // Whoever else was truly there that day has left as much, from when they were.
         foreach (var other in world.Agents)
         {
@@ -169,7 +169,7 @@ static class Traces
     /// </summary>
     static void Torn(World world, Plan plan, Case item, Agent who, double care)
     {
-        if (Dice(world, plan, "torn") > 1 - care * 0.55) return;
+        if (Dice(world, plan, "torn") > 1 - care * 0.42) return;
         item.Torn = true;
         var name = Life.First(who);
         if (Dice(world, plan, "button") > 0.3 + care * 0.35)
@@ -179,7 +179,7 @@ static class Traces
             Crime.Leave(world, button);
         }
         // (Somebody who thinks of everything has burnt the coat by morning.)
-        if (Dice(world, plan, "coat") < care - 0.3) return;
+        if (Dice(world, plan, "coat") < care - 0.4) return;
         var coat = Clue("cloth", "means", 0.5, who.Id, who.Id, "deed", "A coat with a torn sleeve, pushed to the back of the wardrobe", who.HomeChunkId, who.X, who.Z, 0, $"{who.HomeChunkId}/ground");
         coat.CaseId = item.Id;
         Crime.Leave(world, coat);
@@ -192,7 +192,7 @@ static class Traces
         var lamp = world.Objects.Where((obj) => obj.Kind == "lamp" && obj.ChunkId == item.Place && obj.Lit != false).OrderBy((obj) => Math.Abs(obj.X - item.X) + Math.Abs(obj.Z - item.Z) + Math.Abs((obj.Story ?? 0) - item.Story) * 9).ThenBy((obj) => obj.Id, StringComparer.Ordinal).FirstOrDefault();
         if (lamp == null) return;
         lamp.Lit = false;
-        if (Dice(world, plan, "lamp") < care * 0.55) return;
+        if (Dice(world, plan, "lamp") < care * 0.45) return;
         var clue = Clue("print", "means", 0.55, who.Id, who.Id, "deed", "The lamp was put out, and not by the one who lived here", item.Place, lamp.X, lamp.Z, lamp.Story ?? 0, Detecting.SpotFor(world, item, item.Place, lamp.UseX, lamp.UseZ, lamp.Story ?? 0));
         (clue.CaseId, clue.Lab, clue.Reading) = (item.Id, true, $"The fingers on it are {Life.First(who)}'s");
         Crime.Leave(world, clue);
@@ -246,16 +246,15 @@ static class Traces
         }
     }
 
-    /// <summary>Whoever else was truly about near there at that hour was seen as well, and had nothing to do with it.</summary>
-    static void Around(World world, Case item, Agent who, Agent target, double now)
+    /// <summary>Whoever else was truly seen about there in the hour before (<see cref="Sighting.Of"/>), and had nothing to do with it.</summary>
+    static void Around(World world, Plan plan, Case item)
     {
         var told = 0;
-        foreach (var other in world.Agents)
+        foreach (var seen in plan.Seen.Where((row) => row.Of != null && item.At - row.At <= 60).OrderByDescending((row) => row.At).ThenBy((row) => row.Of, StringComparer.Ordinal))
         {
-            if (told >= 2 || other.Id == who.Id || other.Id == target.Id || !Grown.Is(other) || Layout.InsideClosedHouse(other.X, other.Z) != null || Math.Abs(other.X - item.X) + Math.Abs(other.Z - item.Z) > 34) continue;
-            if (world.Agents.Find((witness) => witness.Id != other.Id && witness.Id != who.Id && witness.Id != target.Id && Grown.Is(witness) && Sight.Sees(witness, other)) is not { } saw) continue;
-            var clue = Clue("seen", "chance", 0.45, other.Id, other.Id, "sight", $"I saw {Life.First(other)} not far from there, at about {About(now)}", Trail.PlaceOf(other), other.X, other.Z, 0, "");
-            (clue.CaseId, clue.Holder) = (item.Id, saw.Id);
+            if (told >= 3 || Crime.Find(world, seen.Of) is not { } other || Crime.Find(world, seen.Who) is not { } saw || !Grown.Is(other) || !Grown.Is(saw)) continue;
+            var clue = Clue("seen", "chance", item.At - seen.At <= 25 ? 0.5 : 0.35, other.Id, other.Id, "sight", $"I saw {Life.First(other)} not far from there, at about {About(seen.At)}", seen.Place, seen.X, seen.Z, 0, "");
+            (clue.CaseId, clue.Holder, clue.At) = (item.Id, saw.Id, seen.At);
             Crime.Leave(world, clue);
             told++;
         }

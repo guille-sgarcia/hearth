@@ -129,7 +129,7 @@ public static class CrimeSave
             if (plan.State == "planning" && plan.Steps.TrueForAll((step) => step.State == "done")) plan.State = plan.Hour == null ? "over" : "ready";
             plan.Notices = (plan.Notices ?? new()).Where((row) => row != null && known.Contains(row.Who ?? "") && double.IsFinite(row.At)).ToList();
             foreach (var row in plan.Notices) (row.Step, row.Talked) = (row.Step ?? "", Finite(row.Talked));
-            plan.Seen = (plan.Seen ?? new()).Where((row) => row != null && known.Contains(row.Who ?? "") && !string.IsNullOrEmpty(row.Place) && new[] { row.X, row.Z, row.Story, row.At }.All(double.IsFinite)).ToList();
+            plan.Seen = (plan.Seen ?? new()).Where((row) => row != null && known.Contains(row.Who ?? "") && (row.Of == null || known.Contains(row.Of)) && !string.IsNullOrEmpty(row.Place) && new[] { row.X, row.Z, row.Story, row.At }.All(double.IsFinite)).ToList();
         }
         state.Signs = (state.Signs ?? new()).Where((sign) => sign != null && !off && !string.IsNullOrEmpty(sign.Id) && Grownup(sign.Target) && !string.IsNullOrEmpty(sign.Text) && double.IsFinite(sign.At) && state.Plans.Exists((plan) => plan.Id == sign.PlanId)).DistinctBy((sign) => sign.Id).ToList();
         foreach (var sign in state.Signs) (sign.Kind, sign.About, sign.By) = (sign.Kind ?? "", known.Contains(sign.About ?? "") ? sign.About : null, known.Contains(sign.By ?? "") ? sign.By : null);
