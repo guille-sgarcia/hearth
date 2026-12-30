@@ -46,21 +46,22 @@ for n in $(seq "$times"); do
     how=(--load "--script=expect purse $purse;wait 0.5 minutes;wait $wait;key F5;close;wait 6000")
   fi
   code=0; began=$SECONDS
-  "$@" ${QUITS_DRAW:---headless} -- --watch ${QUITS_FLAGS:-} "${how[@]}" > "$logs/$n" 2>&1 & pid=$!
+  # (Two files: written into one, an error lands in the middle of a line that is looked for.)
+  "$@" ${QUITS_DRAW:---headless} -- --watch ${QUITS_FLAGS:-} "${how[@]}" > "$logs/$n" 2> "$logs/$n.err" & pid=$!
   ( sleep "${QUITS_LIMIT:-120}"; kill -9 "$pid" ) > /dev/null 2>&1 & guard=$!
   wait "$pid" 2> /dev/null || code=$?
   kill "$guard" 2> /dev/null; wait "$guard" 2> /dev/null
   marks="$(find "$data" -name 'running*.txt' 2> /dev/null)"
-  mesh=""; if grep -qaE "$broken" "$logs/$n"; then odd=$((odd + 1)); [ -z "${QUITS_DRAW:-}" ] || mesh=yes; fi
+  mesh=""; if grep -qaE "$broken" "$logs/$n" "$logs/$n.err"; then odd=$((odd + 1)); [ -z "${QUITS_DRAW:-}" ] || mesh=yes; fi
   gaps="$(missing "$logs/$n")"
   [ -n "$gaps" ] || proven=$((proven + 1))
   if [ "$code" != 0 ] || [ -n "$gaps" ] || [ -n "$marks" ] || [ -n "$mesh" ] || grep -qa '^FAIL' "$logs/$n"; then
     bad=$((bad + 1))
     echo "$n (${how[0]}, $wait frames): exit $code after $((SECONDS - began)) s${marks:+, left $marks}"
     [ -z "$gaps" ] || sed 's/^/  /' <<< "$gaps"
-    grep -anE '^FAIL|Fatal|Exception|^ +at |handle_crash|Thread object|Way out' "$logs/$n" | head -40
-    [ -z "$mesh" ] || grep -aE -m3 -A12 "$broken" "$logs/$n" | cut -c1-200
-    grep -a -m1 -B8 'Fatal error' "$logs/$n" | cut -c1-120
+    grep -anE '^FAIL|Fatal|Exception|^ +at |handle_crash|Thread object|Way out' "$logs/$n" "$logs/$n.err" | head -40
+    [ -z "$mesh" ] || grep -ahE -m3 -A12 "$broken" "$logs/$n" "$logs/$n.err" | cut -c1-200
+    grep -a -m1 -B8 'Fatal error' "$logs/$n.err" | cut -c1-120
     [ -z "$marks" ] || printf '%s\n' "$marks" | while IFS= read -r one; do rm -f "$one"; done
   fi
   # (A pair is a dozen megabytes: figures cut, shaders kept.)

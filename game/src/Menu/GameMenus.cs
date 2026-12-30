@@ -206,6 +206,7 @@ public sealed partial class GameMenus : Node, IMenuHost
     {
         var chance = Random.Shared.NextDouble();
         var world = await Task.Run(() => NewGames.Begin(on.Seed, householdId, agentId, chance));
+        GD.Print("Opened: a new game");
         await Session.Replace(world);
         Enter();
         if (!makeOver) return null;

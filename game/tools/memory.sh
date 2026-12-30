@@ -5,7 +5,8 @@
 set -uo pipefail
 minutes="${1:?how many minutes}"; shift
 log="${MEMORY_LOG:-$(mktemp)}"; code=0
-"$@" ${MEMORY_DRAW:---headless} -- --new "--script=wait 200;play $minutes;close;wait 6000" > "$log" 2>&1 || code=$?
+# (Two files: written into one, an error lands in the middle of a line that is looked for.)
+"$@" ${MEMORY_DRAW:---headless} -- --new "--script=wait 200;play $minutes;close;wait 6000" > "$log" 2> "$log.err" || code=$?
 grep -aE '^Binding|^Sim:|^FAIL|^Closed' "$log"
 lines="$(grep -a '^Soak: minute' "$log" | tr -d '\r')"; count="$(wc -l <<< "$lines")"
 # (The first minutes fill caches: the fifth is the start.)

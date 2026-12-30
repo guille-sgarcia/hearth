@@ -12,7 +12,7 @@ own() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else printf '%s
 ended() { # name, seconds, command...: run it, never longer than that
   local name="$1" limit="$2" code=0 at=0
   shift 2
-  "$@" > "$logs/$name.out" 2>&1 &
+  "$@" > "$logs/$name.out" 2> "$logs/$name.err" &
   local pid=$!
   while kill -0 "$pid" 2> /dev/null; do
     if [ "$at" -ge "$limit" ]; then echo "$name: not over after $limit s"; kill -9 "$pid" 2> /dev/null || true; fi
@@ -21,8 +21,8 @@ ended() { # name, seconds, command...: run it, never longer than that
   wait "$pid" || code=$?
   echo "$name: exit $code after $at s"
   touch "$logs/$name.log"
-  cat "$logs/$name.out" "$logs/$name.log" | grep -E '^(PASS|FAIL|Script|Hearth|Godot Engine|People: .* (came with the game|kept from before|cut here|s after it was opened))|ERROR|Unhandled|rror:' | sort -u | head -60 || true
-  [ "$code" = 0 ] || { echo "$name did not run to its end"; tail -40 "$logs/$name.out"; exit 1; }
+  cat "$logs/$name.out" "$logs/$name.err" "$logs/$name.log" | grep -E '^(PASS|FAIL|Script|Hearth|Godot Engine|People: .* (came with the game|kept from before|cut here|s after it was opened))|ERROR|Unhandled|rror:' | sort -u | head -60 || true
+  [ "$code" = 0 ] || { echo "$name did not run to its end"; tail -40 "$logs/$name.out" "$logs/$name.err"; exit 1; }
   ! grep -hq '^FAIL' "$logs/$name.out" "$logs/$name.log" || { echo "$name: a step failed"; exit 1; }
 }
 
