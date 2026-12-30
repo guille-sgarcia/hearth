@@ -233,7 +233,9 @@ public static class BuildLife
     public static bool OutsideLot(HouseholdModel model, HouseholdModel? before = null)
     {
         if (model.AdoptedStructureId is not { } id || Layout.ChunkById(id)?.Bounds is not { } b) return false;
-        bool Out(Vec2 at, double pad = 0) => at.X - pad < b.MinX || at.X + pad > b.MaxX || at.Z - pad < b.MinZ || at.Z + pad > b.MaxZ;
+        double Excess(Vec2 at, double pad) =>
+            Math.Max(0, b.MinX - at.X + pad) + Math.Max(0, at.X + pad - b.MaxX) +
+            Math.Max(0, b.MinZ - at.Z + pad) + Math.Max(0, at.Z + pad - b.MaxZ);
         IEnumerable<(string, string, Vec2, Vec2, double)> Spans(HouseholdModel m)
         {
             foreach (var w in m.Walls) yield return ("wall", w.Id, w.A, w.B, 0);
@@ -244,6 +246,17 @@ public static class BuildLife
                 yield return ("piece", p.Id, corners[0], corners[2], 0);
                 yield return ("piece", p.Id, corners[1], corners[3], 0);
             }
+            foreach (var r in m.Roofs)
+            {
+                var scale = r.Depth / (2 * Math.Max(.001, Geom.Dist(r.A, r.B)));
+                var x = (r.B.Z - r.A.Z) * scale;
+                var z = (r.A.X - r.B.X) * scale;
+                foreach (var sign in new[] { -1, 1 })
+                    yield return ("roof", r.Id, new(r.A.X + sign * x, r.A.Z + sign * z),
+                        new(r.B.X + sign * x, r.B.Z + sign * z), 0);
+            }
+            foreach (var patch in m.Terrain ?? new())
+                yield return ("ground", patch.Id, new(patch.X, patch.Z), new(patch.X, patch.Z), patch.Radius);
             if (m.Yard is not { } yard) yield break;
             foreach (var p in yard.Paths) yield return ("path", p.Id, p.A, p.B, p.Width / 2);
             foreach (var f in yard.Fences ?? new()) yield return ("fence", f.Id, f.A, f.B, 0);
@@ -252,8 +265,13 @@ public static class BuildLife
         }
         foreach (var span in Spans(model))
         {
-            var (_, _, a, end, pad) = span;
-            if ((Out(a, pad) || Out(end, pad)) && (before == null || !Spans(before).Contains(span))) return true;
+            var (kind, key, a, end, pad) = span;
+            if (Excess(a, pad) + Excess(end, pad) <= .00001) continue;
+            if (before == null || before.AdoptedStructureId != id) return true;
+            if (kind == "wall" && before.Walls.FirstOrDefault(w => w.Id == key) is { } old &&
+                ((a == old.A && Excess(end, 0) < Excess(old.B, 0)) ||
+                 (end == old.B && Excess(a, 0) < Excess(old.A, 0)))) continue;
+            if (!Spans(before).Contains(span)) return true;
         }
         return false;
     }
@@ -725,8 +743,8 @@ public static class BuildLife
         var original = AdoptStructure(Sample.CreateHousehold("lane", lot), lot, ashBath, model.AdoptedWindows == true);
         var sameShape = model.Walls.Select(w => (w.Id, w.A, w.B, w.Height, w.Thickness, w.Story ?? 0))
             .SequenceEqual(original.Walls.Select(w => (w.Id, w.A, w.B, w.Height, w.Thickness, w.Story ?? 0)));
-        var walls = sameShape && model.Walls.Select(w => (w.Exterior, w.Interior))
-            .SequenceEqual(original.Walls.Select(w => (w.Exterior, w.Interior))) &&
+        var walls = sameShape && model.Walls.Select(w => w.Exterior)
+            .SequenceEqual(original.Walls.Select(w => w.Exterior)) &&
             model.Openings.Select(o => (o.Id, o.WallId, o.Along, o.Width, o.Height, o.Kind, o.Style, o.Sill))
             .SequenceEqual(original.Openings.Select(o => (o.Id, o.WallId, o.Along, o.Width, o.Height, o.Kind, o.Style, o.Sill)));
         var roof = sameShape && model.Roofs.Select(r => (r.A, r.B, r.Depth, r.Eave, r.Rise, r.Covering, r.Color, r.Form, r.Chimney, r.Dormer, r.Story ?? 0))

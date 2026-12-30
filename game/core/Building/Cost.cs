@@ -112,6 +112,8 @@ public static class Cost
         Permanent(model).Sum(p => p.Paid ?? 0) + (model.Yard?.PlantPaid ?? 0) + model.Furniture.Sum(p => p.Paid ?? 0);
 
     /// <summary>Transferred improvements still have value until removed, but give no second refund.</summary>
+    public static double Investment(HouseholdModel model) => Permanent(model).Sum(p => p.Paid ?? 0) + (model.Yard?.PlantPaid ?? 0);
+
     public static double Improvements(HouseholdModel model) =>
         Permanent(model).Sum(p => (p.Paid ?? 0) + (p.Transferred ?? 0)) +
         (model.Yard?.PlantPaid ?? 0) + (model.Yard?.PlantTransferred ?? 0);
@@ -132,10 +134,24 @@ public static class Cost
         if (contents) foreach (var piece in model.Furniture) piece.Paid = 0;
     }
 
+    /// <summary>Renovations change only the value of the work added or removed.
+    /// Once refundable spend runs out, stripping inherited work cannot pay cash.</summary>
+    public static void Reprice(IPaid part, double difference)
+    {
+        if (part.Paid == null) return;
+        var balance = part.Paid.Value + difference;
+        part.Paid = Math.Max(0, balance);
+        if (balance < 0 && part.Transferred is double prior)
+            part.Transferred = Math.Max(0, prior + balance);
+    }
+
+    /// <summary>A new copy never inherits the previous owner's investment.</summary>
     public static T WithPaid<T>(T piece, double paid) where T : JsonRecord, IPaid
     {
         var copy = (T)((JsonRecord)piece with { });
         JsJson.AddKey(copy, "paid");
+        copy.Transferred = null;
+        JsJson.DeleteKey(copy, "transferred");
         copy.Paid = paid;
         return copy;
     }

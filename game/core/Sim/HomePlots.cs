@@ -7,10 +7,22 @@ using Hearth.Core.Economy;
 namespace Hearth.Core.Sim;
 
 public sealed record HomeChecklist(bool Room, bool Door, bool Bed, bool Food, bool Toilet, bool Wash,
-    double Total, string? Missing);
+    double Total, string? Missing, int Beds, int Residents, bool Dining)
+{
+    public string BedLabel => $"{Beds} {(Beds == 1 ? "bed" : "beds")} for {Residents}";
+    public bool Ready => Missing == null;
+    public string NextStep => Missing ?? "Open Move to move in";
+}
 
 public sealed record PlotDoor(Spot Inside, Spot Outside);
-public sealed record PlotOffer(string Lot, string Name, double Cost, bool Owned, bool Renovation, string? Reason);
+public sealed record PlotOffer(string Lot, string Name, double Cost, bool Owned, bool Renovation, string? Reason)
+{
+    public double StarterTotal => Cost + StarterHome.Price;
+    public bool Ready { get; init; }
+    public double SellFor { get; init; }
+    public string NextStep => Ready ? "Move in" : Owned ? "Build" : Renovation ? "Buy to renovate" :
+        $"Plot {Cost} + cottage {StarterHome.Price} · {StarterTotal} marks";
+}
 
 /// <summary>The clear ground across from the harbour. Only a purchased plot enters the walk field.</summary>
 public static class HomePlots
@@ -64,7 +76,11 @@ public static class HomePlots
                 world.Households.Any(h => h.HomeChunkId == site.Id && h.MemberIds.Count > 0) || Missing(existing) == null)) continue;
             var price = existing == null ? Price : HomeHousing.PriceOf(world, site.Id);
             var reason = purse == null ? "Choose a household" : !owned && purse.Marks < price ? $"Need {price - purse.Marks} more marks" : null;
-            offers.Add(new(site.Id, site.Name, price, owned, existing != null && existing.Walls.Count > 0, reason));
+            offers.Add(new(site.Id, site.Name, price, owned, existing != null && existing.Walls.Count > 0, reason)
+            {
+                Ready = owned && existing != null && Missing(existing) == null,
+                SellFor = owned && existing != null ? PlotSale(world, site.Id, existing) : 0,
+            });
         }
         return offers;
     }
@@ -83,9 +99,34 @@ public static class HomePlots
         return TenureResult.Done($"Bought the plot for {offer.Name}. Open Move to build");
     }
 
-    public static PlotDoor? Entrance(HouseholdModel model)
+    static double PlotSale(World world, string lot, HouseholdModel shell) =>
+        HomeHousing.SaleOf(world, lot) + Math.Floor(.75 * shell.Furniture.Sum(p => p.Paid ?? 0));
+
+    public static TenureResult Sell(World world, string householdId, string lot)
     {
-        if (Find(model.AdoptedStructureId) == null) return null;
+        if (!Owned(world, lot, householdId) || !world.Buildings.TryGetValue(lot, out var shell) ||
+            world.Households.Any(h => h.HomeChunkId == lot && h.MemberIds.Count > 0))
+            return TenureResult.Refused("Choose an unoccupied plot you own");
+        var purse = world.Economy.Households.FirstOrDefault(h => h.Id == householdId);
+        if (purse == null) return TenureResult.Refused("Choose a household");
+        var sale = PlotSale(world, lot, shell);
+        var credited = Money.CreditMarks(purse, sale);
+        world.Economy = world.Economy with
+        {
+            Households = world.Economy.Households.Select(h => h.Id == householdId ? credited : h).ToList(),
+        };
+        foreach (var a in world.Agents.Where(a => a.HouseholdId == householdId)) a.Money = credited.Marks;
+        Cost.Transfer(shell, contents: true);
+        world.PlotOwners.Remove(lot);
+        world.BuildRevision++;
+        return TenureResult.Done($"Sold the plot and its contents for {sale} marks");
+    }
+
+    public static PlotDoor? Entrance(HouseholdModel model) =>
+        Find(model.AdoptedStructureId) == null ? null : OutsideDoor(model);
+
+    static PlotDoor? OutsideDoor(HouseholdModel model)
+    {
         var rooms = Rooms.DeriveRooms(model);
         foreach (var opening in model.Openings.Where(o => o.Kind == "door"))
         {
@@ -105,27 +146,38 @@ public static class HomePlots
     }
 
     /// <summary>The same assessment drives the move offer, build shelf and occupied-home exit guard.</summary>
-    public static HomeChecklist Check(HouseholdModel model)
+    public static HomeChecklist Check(HouseholdModel model, int residents = 1)
     {
         var rooms = Rooms.DeriveRooms(model);
-        var door = Entrance(model);
+        var door = OutsideDoor(model);
         var map = Reach.Of(model);
         var clear = door != null && map != null && map.ReachedAt(door.Inside.X, door.Inside.Z) && map.ReachedAt(door.Outside.X, door.Outside.Z);
         var fixtures = model.Furniture.Where(p => (p.Story ?? 0) == 0 && rooms.Any(r => Geom.PointInPolygon(p.Position, r.Polygon)) &&
-                map != null && Reach.Usable(map, p)).Select(BuildLife.FixtureOfPiece).ToHashSet();
-        var bed = fixtures.Contains("bed");
+                map != null && Reach.Usable(map, p)).Select(BuildLife.FixtureOfPiece).ToList();
+        var beds = fixtures.Count(f => f == "bed");
+        var bed = beds > 0;
         var food = fixtures.Contains("larder");
         var toilet = fixtures.Contains("toilet");
-        var wash = fixtures.Overlaps(new[] { "sink", "tub", "shower" });
+        var wash = fixtures.Any(f => f is "sink" or "tub" or "shower");
         var issue = rooms.Count == 0 ? "Build a closed room" : door == null ? "Add an outside door" : !clear ? "Clear the doorway" :
             !bed ? "Add a reachable bed" : !food ? "Add a reachable fridge" : !toilet ? "Add a reachable toilet" : null;
         var total = Price + Cost.Improvements(model) + model.Furniture.Sum(p => p.Paid ?? 0);
-        return new(rooms.Count > 0, clear, bed, food, toilet, wash, total, issue);
+        return new(rooms.Count > 0, clear, bed, food, toilet, wash, total, issue, beds, residents, fixtures.Contains("table"));
     }
 
     public static string? Missing(HouseholdModel model) => Check(model).Missing;
 
-    public static string? ExitRefusal(World world, HouseholdModel model) =>
-        Find(model.AdoptedStructureId) != null && world.Households.Any(h => h.HomeChunkId == model.ResidencePlaceId && h.MemberIds.Count > 0)
-            ? Missing(model) : null;
+    public static string? ExitRefusal(World world, HouseholdModel model)
+    {
+        if (!world.Households.Any(h => h.HomeChunkId == model.ResidencePlaceId && h.MemberIds.Count > 0)) return null;
+        if (Find(model.AdoptedStructureId) != null) return Missing(model);
+        if (!model.Walls.Any(w => (w.Story ?? 0) == 0)) return "Keep a room and an outside door";
+        // Before editable joinery, a gap between the two front walls served as the entrance.
+        if (model.AdoptedWindows != true && Layout.StructureById(model.ResidencePlaceId) is { DoorX: double x } original)
+        {
+            var z = original.MinZ >= 0 ? original.MinZ : original.MaxZ;
+            if (Reach.Of(model)?.ReachedAt(x, z) == true) return null;
+        }
+        return Check(model).Door ? null : "Keep a clear outside door";
+    }
 }

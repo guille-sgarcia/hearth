@@ -27,6 +27,7 @@ public static class Guide
         new("pace", "Change the pace", "The buttons under the clock; Space stops the day"),
         new("needs", "See how they feel", "Open the mood, top left, for what is behind it"),
         new("goal", "Pick a goal", "Goals, top left: something to live toward"),
+        new("homes", "Look at homes", $"Open Move to see plots and starter cottages from {HomePlots.Price + StarterHome.Price} marks including land"),
         new("build", "Try build mode", "Press B: move a chair, hang a picture"),
     };
 

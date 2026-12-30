@@ -29,7 +29,7 @@ public static class StarterHome
         var shell = Stories.CoverClosedRooms(result.Value);
         if (shell.Roofs.Count == 0) return Model.Fail("roof", "The cottage needs a roof");
         var roof = shell.Roofs[0];
-        roof.Paid = 4;
+        roof.Paid = 3;
         roof.Covering = "slate";
         roof.Color = "slate-dark";
         roof.Chimney = true;
@@ -48,6 +48,7 @@ public static class StarterHome
             ("entry", "cottage-north", "door-orchard", 3.5), ("privacy", "bath", "door-linen", 1.25),
             ("front-left", "cottage-north", "window-porch", 1.35), ("front-right", "cottage-north", "window-porch", 5.65),
             ("side", "cottage-west", "window-garden", 2.6), ("back", "cottage-south", "window-porch", 2.2),
+            ("bath-window", "cottage-east", "window-lookout", 1.55),
         })
         {
             var opening = Joinery.Card(design).Make(id, wall, center) with { Paid = 1 };
@@ -57,8 +58,11 @@ public static class StarterHome
         }
         foreach (var (id, item, dx, z, paid) in new[]
         {
-            ("first", "city-bed", -2.6, -20.1, 3), ("second", "city-bed", -.85, -20.1, 3),
-            ("cold", "fridge", 2.85, -16.9, 2), ("wc", "toilet", 2.86, -20.74, 2), ("wash", "sink", 1.61, -20.93, 2),
+            ("first", "city-bed", -2.6, -20.1, 1), ("second", "city-bed", -.85, -20.1, 1),
+            ("cold", "fridge", 2.85, -16.9, 2), ("wc", "toilet", 2.86, -20.74, 2), ("wash", "sink", 1.61, -20.93, 1),
+            ("dining", "table", -2.35, -16.25, 1), ("chair", "seat", -2.35, -17.1, 1),
+            ("lamp", "floor-lamp", -3, -15.13, 1), ("bath-light", "floor-lamp", 1.16, -19.14, 1),
+            ("mat", "rug", -.48, -17.32, 1),
         })
         {
             var entry = Catalog.ShelfEntry(item)!;

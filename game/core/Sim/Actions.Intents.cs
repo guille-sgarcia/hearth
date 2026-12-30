@@ -468,6 +468,9 @@ public static partial class Actions
         }
         obj.OccupantId = agent.Id;
         if (next.Verb == "eat" && next.Clip != "snack" && obj.Servings != null && agent.Carried?.Kind != "food") obj.Servings -= 1;
+        // Check again at arrival. The order may have waited behind another meal.
+        if (next.Clip == "snack" && agent.Carried?.Kind == "food")
+            (next.Clip, next.Label) = ("eat", "Eat");
         var remaining = next.Hold ??
             (next.Verb == "sleep" ? Math.Max(8, (96 - agent.Needs.Energy) / 2.2) : next.Verb == "eat" ? 6 : next.Verb == "work" ? 18 : 10);
         Commit(world, agent, replacing, new Action

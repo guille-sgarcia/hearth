@@ -38,16 +38,29 @@ public static partial class HomeHousing
 
     public static double PurchaseMarks(string homeChunkId) => RentMarks(homeChunkId) * 4;
 
-    /// <summary>Lane homes use the rent multiple. A built plot is worth the land plus permanent improvements.</summary>
-    public static double PriceOf(World world, string homeChunkId)
+    static double Market(World world, string lot)
     {
-        if (HomePlots.Find(homeChunkId) != null && world.Buildings.TryGetValue(homeChunkId, out var model))
-            return HomePlots.Price + Building.Cost.Improvements(model);
-        return HomePurse.Costs(world) ? RentMarks(homeChunkId) * HomePurse.PRICE_DAYS : PurchaseMarks(homeChunkId);
+        var land = HomePlots.Find(lot) != null ? HomePlots.Price :
+            HomePurse.Costs(world) ? RentMarks(lot) * HomePurse.PRICE_DAYS : PurchaseMarks(lot);
+        return land + (world.Buildings.TryGetValue(lot, out var shell) ? Building.Cost.Improvements(shell) : 0);
     }
 
-    /// <summary>What comes back when it is given up for renting: three quarters in a new game, nothing in an older save.</summary>
-    public static double SaleOf(World world, string homeChunkId) => HomePurse.Costs(world) ? Math.Floor(PriceOf(world, homeChunkId) * 0.75) : 0;
+    /// <summary>The incumbent tenant has already paid for their own additions.</summary>
+    public static double PriceOf(World world, string homeChunkId)
+    {
+        var credit = world.Buildings.TryGetValue(homeChunkId, out var shell) &&
+            world.Households.Any(h => h.HomeChunkId == homeChunkId && h.Tenure == "rent" && h.MemberIds.Count > 0)
+                ? Building.Cost.Investment(shell) : 0;
+        return Market(world, homeChunkId) - credit;
+    }
+
+    public static double SaleOf(World world, string homeChunkId)
+    {
+        // Old saves did not charge for the original lane home. New work and land still have value.
+        var worth = HomePurse.Costs(world) || HomePlots.Find(homeChunkId) != null ? Market(world, homeChunkId) :
+            world.Buildings.TryGetValue(homeChunkId, out var shell) ? Building.Cost.Improvements(shell) : 0;
+        return Math.Floor(worth * .75);
+    }
 
     public static string RentPeriodLabel(double periodSeconds)
     {

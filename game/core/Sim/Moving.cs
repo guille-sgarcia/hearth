@@ -180,7 +180,12 @@ public static partial class HomeHousing
         {
             person.HomeChunkId = lot;
             if (person.Life != null) Life.Remember(world, person, "own_home", $"Moved into {offer.Name}", null, 0.8, 76);
-            if (Channels.RunningActivities(person).Any(a => a.Type == "shift"))
+            // A move changes the address for the return journey. Do not interrupt work,
+            // school, a conversation or any trip that still has a valid destination.
+            if (person.Commute != null || Channels.ActivitiesOf(person).Any(a =>
+                    a.Type is "shift" or "talk" or "event" or "ride" ||
+                    (a.Type == "go" && a.Next?.Type is "shift" or "talk" or "event" or "ride" or "board" or "arrive")) ||
+                Upbringing.AtSchool(person))
             {
                 person.Queue?.RemoveAll(q => world.Objects.All(o => o.Id != q.ObjectId || o.ChunkId == from));
                 continue;
