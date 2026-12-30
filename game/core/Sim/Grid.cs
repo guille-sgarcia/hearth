@@ -405,7 +405,10 @@ public static class Grid
         // in the street instead floods the harbour before paying the cost of that doorway.
         // Edges are symmetric. The two endpoint room costs differ by a constant on every path.
         var backwards = false;
-        if (story == 0 && (lived || Occupy.OmittedStructures().Count > 0))
+        // Local routes in an unchanged lane have no expensive built doors.
+        // Keep their original turn order, including who meets on the way.
+        var longWalk = Math.Abs(x1 - x0) + Math.Abs(z1 - z0) > 25;
+        if (story == 0 && (lived && longWalk || Occupy.OmittedStructures().Count > 0))
         {
             var house = Layout.InsideClosedHouse(x1, z1);
             if (house == null && Occupy.OmittedStructures().Count > 0)
@@ -475,7 +478,7 @@ public static class Grid
         long seq = 0;
         // On a long return trip, prefer making progress over exploring every equally
         // short zigzag across open ground. Keep the original tie order for local walks.
-        var weight = backwards && Math.Abs(x1 - x0) + Math.Abs(z1 - z0) > 25 ? 1.25 : 1;
+        var weight = backwards && longWalk ? 1.25 : 1;
         double FOf(int id) => gScore[id] + weight * (Math.Abs(id % COLS - goal.Ix) + Math.Abs(id / COLS - goal.Iz));
         gScore[startI] = 0;
         touched.Add(startI);
