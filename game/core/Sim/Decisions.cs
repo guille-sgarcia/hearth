@@ -432,6 +432,7 @@ public static class Decisions
         }
 
         Happenings.Offer(world, agent, plan, Consider);
+        SocialStories.Invite(world, agent, Consider);
         Rhythm.Offer(world, agent, plan, Consider);
         if (played && Rhythm.On(world)) Makeshift.Offer(world, agent, Consider);
         LiveOffers.Offer(world, agent, plan, Consider);

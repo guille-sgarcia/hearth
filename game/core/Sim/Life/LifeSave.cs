@@ -97,6 +97,10 @@ public static class LifeSave
                 if (string.CompareOrdinal(b.A, b.B) > 0) (b.A, b.B) = (b.B, b.A);
                 b.Stage = STAGES.Contains(b.Stage ?? "") ? b.Stage! : "acquaintance";
                 b.Romance = ROMANCE.Contains(b.Romance ?? "") ? b.Romance! : "";
+                if (b.Union is not ("engaged" or "married") || b.Romance is not ("partners" or "living")) b.Union = null;
+                if (b.MeetingId != null && (Happenings.EventById(world, b.MeetingId) is not { Kind: "plan_date" or "wedding" } e
+                    || e.HostId != b.A && e.HostId != b.B || e.Invited?.Contains(e.HostId == b.A ? b.B : b.A) != true))
+                    b.MeetingId = null;
                 b.Feud = FEUDS.Contains(b.Feud ?? "") ? b.Feud! : "";
                 b.Since = Finite(b.Since, 0);
                 b.RomanceSince = Finite(b.RomanceSince, 0);
@@ -154,7 +158,7 @@ public static class LifeSave
         FamilySave.Clean(world, state);
         if (state.Scenes != null)
         {
-            state.Scenes = state.Scenes.Where((s) => s != null && s.Kind is "row" or "breakup" or "flirt" or "kiss" && ids.Contains(s.A ?? "") && ids.Contains(s.B ?? "") && double.IsFinite(s.At))
+            state.Scenes = state.Scenes.Where((s) => s != null && (s.Kind is "row" or "breakup" or "flirt" or "kiss" || SocialStories.Known(s.Kind)) && ids.Contains(s.A ?? "") && ids.Contains(s.B ?? "") && double.IsFinite(s.At))
                 .Select((s) => { s.Seen = (s.Seen ?? new()).Where((id) => id != null && ids.Contains(id)).Distinct().ToList(); return s; }).ToList();
             if (state.Scenes.Count == 0) state.Scenes = null;
         }

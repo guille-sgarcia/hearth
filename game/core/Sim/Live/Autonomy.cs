@@ -147,7 +147,7 @@ public static class Autonomy
             "seek" => $"{(agent.Needs.Social < 30 ? "Lonely" : "Fancies a chat")} · {Life.NameOf(world, intent.PartnerId)}",
             "social" => agent.Needs.Social < 30 ? "Lonely" : "Wants company",
             "visit" => "Wants to visit",
-            "event" => "Something on in town",
+            "event" => Happenings.EventById(world, intent.EventId)?.Title ?? "Something on in town",
             "job" => "Time for work",
             "study" => "Studying",
             "care" => "The little one needs someone",
@@ -191,8 +191,11 @@ public static class Autonomy
     public static string Explain(World world, Agent agent, Intent intent, double need, double trait, double emotion, double goal, double life, double other)
     {
         var named = Disposition.Of(agent).Where(d => d.Bias(intent) > 0).Select(d => d.Name).ToList();
-        var memory = intent.Type == "seek" ? agent.Memory.Where(m => m.About == intent.PartnerId && m.Slant > 0)
-            .OrderByDescending(m => m.Weight * m.Slant).FirstOrDefault() : null;
+        var memory = intent.Type == "seek" && intent.PartnerId is { } partner
+            ? SocialStories.Reason(agent, partner) ?? agent.Memory.Where(m => m.About == partner && m.Slant > 0)
+                .OrderByDescending(m => m.Weight * m.Slant).FirstOrDefault() : null;
+        if (intent.Type == "event" && Happenings.EventById(world, intent.EventId) is { Kind: "plan_date" or "wedding" } meeting)
+            named.Add($"Invited: {meeting.Title}");
         if (memory != null) named.Add(memory.Text);
         var parts = new List<WhyPart>
         {

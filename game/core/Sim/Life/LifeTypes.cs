@@ -132,6 +132,10 @@ public sealed class PairBond : JsObject
     public string Stage { get; set; } = "stranger";
     /// <summary>"", "attracted", "flirting", "dating", "partners", "living" or "ex".</summary>
     public string Romance { get; set; } = "";
+    /// <summary>Engagement or marriage sits alongside the existing dating / shared-home ladder.</summary>
+    public string? Union { get; set; }
+    /// <summary>Town event at which this pair agreed to meet: date or wedding.</summary>
+    public string? MeetingId { get; set; }
     /// <summary>"", "rivals" or "enemies".</summary>
     public string Feud { get; set; } = "";
     public double Since { get; set; }
