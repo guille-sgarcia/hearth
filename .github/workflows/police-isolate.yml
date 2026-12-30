@@ -10,6 +10,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: {ref: 70ee4e7e693e10e0f2155bd2704ed4d35f9820ad}
       - uses: actions/setup-dotnet@v4
         with: {dotnet-version: '8.0.x'}
-      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --filter "FullyQualifiedName~Police"
+      - shell: python
+        run: |
+          p='game/tests/Sim/PoliceMixedTests.cs'
+          s=open(p).read().replace('var stop = next', 'string first = "", last = ""; int opportunities = 0; var stop = next')
+          i=s.index('            var before = a.Action;')
+          s=s[:i]+"""
+                      if (file.Suspects.FirstOrDefault(s => s.Who == doer) is { Weight.Holds: true } row)
+                      {
+                          var why = Law.MayArrest(w, id, doer, a.Id) ?? "lawful";
+                          var status = $"{(now-stop):F1}/{row.State}/{row.Weight.Total}/{row.Weight.Vouched}/{why}/{a.Action?.Type}/{a.Action?.Label}/{a.Action?.PoliceOrder?.Task}/{a.Action?.Waypoints?.Count}/{a.Id}/{doer}/{file.Lead}/{Crime.MayLead(w,id,a.Id)}";
+                          if (first.Length == 0) first = status;
+                          if (a.Action is { Type:"shift", WorkplaceId: Station.Id }) { last = status; opportunities++; }
+                      }
+          """+s[i:]
+          s=s.replace('var audit = PoliceLoss.Score(w, id, doer);','return $"first={first};last={last};shift={opportunities};end={Law.Weigh(w,id,doer).Total}/{a.Action?.Type}/{a.Action?.Label}/{end?.Suspects.FirstOrDefault(s=>s.Who==doer)?.State}/{Law.MayArrest(w,id,doer,a.Id)};orders={string.Join(",",tasks.Keys.Where(k=>k.StartsWith(\"arrest/\")))}";'.replace(chr(92),'' )+' /*').replace('    // Same skill','    */ }\n    // Same skill')
+          open(p,'w').write(s)
+      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --filter "FullyQualifiedName~PoliceMixedTests" --logger "console;verbosity=detailed"
+        env:
+          POLICE_VARIED: '64107,64119,64156'
