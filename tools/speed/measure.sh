@@ -22,9 +22,9 @@ for run in "$@"; do
   flags=()
   args=("--bench=$stem.json" "--picture=$quality")
   case "$index" in
-    looks-*)
+    twelve-*|ash-*)
       export SPEED_PRESETS=low,medium,high
-      args+=(--bench-stops=twelve,ash --bench-frames=80,240 --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off)
+      args+=("--bench-stops=${index%-*}" --bench-frames=80,240 --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off)
       ;;
     rain-pair*) flags+=(--gpu-profile); args+=("--bench-shots=$stem" --bench-stops=rain);;
     effect-*) args+=(--bench-effects "--bench-stops=${index#effect-}" --bench-frames=90,60);;

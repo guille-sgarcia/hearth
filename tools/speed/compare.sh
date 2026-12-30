@@ -25,7 +25,9 @@ if [[ ${2:-} == looks ]]; then
   for n in 1 2 3; do
     order=(A B)
     if [[ $n == 2 ]]; then order=(B A); fi
-    bash "$D/locked.sh" bash "$D/measure.sh" "$(basename "$job")/${order[0]}:low:looks-$n" "$(basename "$job")/${order[1]}:low:looks-$n"
+    for stop in twelve ash; do
+      bash "$D/locked.sh" bash "$D/measure.sh" "$(basename "$job")/${order[0]}:low:$stop-$n" "$(basename "$job")/${order[1]}:low:$stop-$n"
+    done
     python3 "$D/looks.py" "$job" "$n"
   done
   exit 0
