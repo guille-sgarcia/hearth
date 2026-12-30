@@ -70,13 +70,7 @@ public static class LaneFixtures
     public static void Place(LaneIndex lane, Node3D parent)
     {
         PlaceKit(lane, parent);
-        foreach (var (stem,x) in new[] { ("range",7.47f), ("sink",8.44f) })
-        {
-            var staged = BuildKit.Shared.Make(stem)!;
-            if (HomeCopies.Has(stem)) HomeCopies.Add(staged, stem, null);
-            parent.AddChild(staged);
-            staged.GlobalPosition = new Vector3(x,.34f,3.61f);
-        }
+        if (System.Environment.GetEnvironmentVariable("HEARTH_OLD") == null) HouseholdView.DressOpenings(lane);
         if (!ResourceLoader.Exists(Vanity)) return;
         var scene = GD.Load<PackedScene>(Vanity);
         foreach (var (id, structureId, wallX, z, facing) in Sinks)

@@ -158,6 +158,7 @@ public partial class ModelAudit : Node
             if (found < positions.Length * .95f || (delta / Math.Max(1,found)).Abs().Length() > .14f)
                 errors.Add($"{stem}/{material.ResourceName}: matched {found}/{positions.Length}, mean RGB difference {delta / Math.Max(1, found)}");
         }
+        if (bounds is Aabb box) Regions(stem, root, near, far, box);
         var actualBounds = far.Transform * far.GetAabb();
         if (bounds is not Aabb b || b.Position.DistanceTo(actualBounds.Position) > .06f || b.End.DistanceTo(actualBounds.End) > .06f)
             errors.Add($"{stem}: near {bounds} far {actualBounds}");
