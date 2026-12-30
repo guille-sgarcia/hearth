@@ -139,7 +139,7 @@ public class PoliceMixedTests
             proof?.Measure(w, id);
             if (before is { Type: "shift", PoliceOrder: not null } && a.Action != before) interrupted++;
             if (before?.PoliceOrder == null && previous != null && a.Action?.Label == "The way is blocked") { blocked++; previous = null; }
-            if (previous is { Misses: > 0 } && a.Action?.PoliceOrder == null) { moved++; previous = null; }
+            if (previous is { Misses: > 0, Phone: false } && a.Action?.PoliceOrder == null) { moved++; previous = null; }
         }
         var end = Crime.File(w, id);
         var result = end?.Hearing is { } h ? (h.Who == doer ? "right" : "wrong") + (h.Guilty == true ? "-solved" : h.Guilty == false ? "-acquitted" : "-held") : "open";

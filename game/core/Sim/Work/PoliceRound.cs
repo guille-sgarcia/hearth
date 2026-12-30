@@ -86,8 +86,11 @@ public static class PoliceRound
                         Try("statement", person.Who, topic)) return true;
             return false;
         }
-        if (Ask(contacts.Take(4), "saw", "heard")) return true;
-        if (!detective) return Ask(contacts, "saw", "heard");
+        // Routine duty starts with the report and the people at the scene.
+        // The played round can canvass the rest of the lane as well.
+        var local = contacts.Where(c => c.Reason is "Survivor" or "Reported it" or "Lives there" or "Nearby now");
+        if (Ask(careful ? contacts.Take(4) : local, "saw", "heard")) return true;
+        if (!detective) return careful && Ask(contacts, "saw", "heard");
         foreach (var who in f.Clues.Select(c => c.Points).OfType<string>()
                      .Concat(f.Statements.Where(s => s.Topic == "confess").Select(s => s.Who)).Distinct())
             if (who != a.Id && who != f.Victim && !f.Suspects.Any(s => s.Who == who) && Try("name", who)) return true;
@@ -97,21 +100,23 @@ public static class PoliceRound
                 Investigation.Start(w, a, f.Id, "ask", q.Who, q.Topic, q.Way, q.About) == null) return true;
         if (careful)
         {
-            if (Ask(contacts.Skip(4), "saw", "heard")) return true;
+            // A corroborated account already reduces the public score. Finish
+            // checking evidence in hand before deciding whether it still holds.
             if (f.Clues.Any(c => c.NeedsLab) && ranked.Any(s => s.Weight.Holds))
                 foreach (var sample in f.Clues.Where(c => c.NeedsLab))
                     if (Try("lab", sample.Id)) return true;
         }
         foreach (var suspect in ranked)
-            if (suspect.Weight.Holds && (!careful || !suspect.Weight.Vouched) && Try("arrest", suspect.Who)) return true;
-        // The duty officer canvasses the household, reporter and neighbours
-        // near the scene. Following up the rest of the lane is a player choice.
-        if (!careful && Ask(contacts.Skip(4).Where(c => c.Reason != "Neighbour"), "saw", "heard")) return true;
+            if (suspect.Weight.Holds && Try("arrest", suspect.Who)) return true;
+        if (careful && Ask(contacts.Skip(4), "saw", "heard")) return true;
         // Finish the scene in one visit and carry the samples back together.
         foreach (var spot in Detecting.Spots(w, f.Id).OrderBy(s => s.Id.EndsWith("/way") ? 0 : s.Id.EndsWith("/ground") ? 1 : 2))
             if (spot.Done < 1 && Try("search", spot.Id)) return true;
-        foreach (var lead in PoliceLeads.Places(w, f))
-            if (Try("search", lead.Spot.Id)) return true;
+        // A wider search of the street, a shop or another home takes
+        // a dedicated investigation. Routine shifts process the scene first.
+        if (careful)
+            foreach (var lead in PoliceLeads.Places(w, f))
+                if (Try("search", lead.Spot.Id)) return true;
         foreach (var clue in f.Clues)
             if (clue.NeedsLab && Try("lab", clue.Id)) return true;
         foreach (var suspect in ranked)
