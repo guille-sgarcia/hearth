@@ -140,14 +140,15 @@ public sealed class SaveSlotsTests : IDisposable
     }
 
     [Fact]
-    public void AWriteThatFailsLeavesTheOldSave()
+    public void ABackupThatCannotBeReplacedDoesNotUndoTheSave()
     {
         Put("save-1", Lane(1));
-        // A folder in the way of the one before: the move fails before the save is touched.
+        // A folder in the way of the one before, which changes last: by then the new day stands.
         Directory.CreateDirectory(PathOf("save-1").Replace(".json", ".previous.json"));
         File.WriteAllText(Path.Combine(PathOf("save-1").Replace(".json", ".previous.json"), "x"), "");
-        Assert.ThrowsAny<Exception>(() => Put("save-1", Lane(2)));
-        Assert.Equal(1, slots.Open("save-1")!.Clock.Day);
+        Put("save-1", Lane(2));
+        Assert.Equal(2, slots.Open("save-1")!.Clock.Day);
+        Assert.Empty(Directory.GetFiles(Path.Combine(dir, "saves"), "*.tmp"));
     }
 
     [Fact]

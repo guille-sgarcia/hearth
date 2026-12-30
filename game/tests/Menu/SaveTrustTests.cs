@@ -45,6 +45,50 @@ public sealed class SaveTrustTests : IDisposable
         File.WriteAllBytes(path, data);
     }
 
+    // ---- The backup changes only once the new save stands
+
+    [Fact]
+    public void ASaveThatCannotTakeItsPlaceLeavesTheBackupAlone()
+    {
+        Put("save-1", Lane(1));
+        Put("save-1", Lane(2), 10);
+        var (now, before) = (File.ReadAllBytes(PathOf("save-1")), File.ReadAllBytes(PathOf("save-1", ".previous.json")));
+        // (The old one is read; then its place cannot be taken: a folder of that name, as good as a file held open on Windows.)
+        Assert.ThrowsAny<Exception>(() => AppSave.WriteSave(Path.Combine(dir, "saves"), TextOf(Lane(3), 20), "save-1", (_) =>
+        {
+            File.Delete(PathOf("save-1"));
+            Directory.CreateDirectory(Path.Combine(PathOf("save-1"), "held"));
+            return true;
+        }));
+        Directory.Delete(PathOf("save-1"), true);
+        Assert.Equal(before, File.ReadAllBytes(PathOf("save-1", ".previous.json")));
+        Assert.Empty(Directory.GetFiles(Path.Combine(dir, "saves"), "*.tmp"));
+        File.WriteAllBytes(PathOf("save-1"), now);
+        Put("save-1", Lane(3), 30);
+        Assert.Equal(now, File.ReadAllBytes(PathOf("save-1", ".previous.json")));
+    }
+
+    /// <summary>Only Windows keeps others from replacing a file that is open.</summary>
+    sealed class OnWindowsAttribute : FactAttribute
+    {
+        public OnWindowsAttribute() { if (!OperatingSystem.IsWindows()) Skip = "Windows only"; }
+    }
+
+    [OnWindows]
+    public void ASaveHeldForReadingLeavesTheBackupAlone()
+    {
+        Put("save-1", Lane(1));
+        Put("save-1", Lane(2), 10);
+        var (now, before) = (File.ReadAllBytes(PathOf("save-1")), File.ReadAllBytes(PathOf("save-1", ".previous.json")));
+        using (new FileStream(PathOf("save-1"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.ThrowsAny<Exception>(() => Put("save-1", Lane(3), 20));
+        Assert.Equal(now, File.ReadAllBytes(PathOf("save-1")));
+        Assert.Equal(before, File.ReadAllBytes(PathOf("save-1", ".previous.json")));
+        Assert.Empty(Directory.GetFiles(Path.Combine(dir, "saves"), "*.tmp"));
+        Put("save-1", Lane(3), 30);
+        Assert.Equal(now, File.ReadAllBytes(PathOf("save-1", ".previous.json")));
+    }
+
     // ---- Unreadable is not damaged
 
     [Fact]

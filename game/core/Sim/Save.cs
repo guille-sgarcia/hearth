@@ -605,6 +605,8 @@ public static class AppSave
         var path = Path.Combine(directory, name + ".json");
         // (Two copies of the game may be writing.)
         var temp = $"{path}.{Guid.NewGuid():N}{Hearth.Core.Menu.SafeFile.TEMP}";
+        var aside = $"{path}.{Guid.NewGuid():N}{Hearth.Core.Menu.SafeFile.TEMP}";
+        string? asideTo = null;
         try
         {
             using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
@@ -616,12 +618,18 @@ public static class AppSave
             if (File.Exists(path))
             {
                 var old = Bytes(path);
-                Hearth.Core.Menu.SafeFile.Write(Path.Combine(directory, name + (known?.Invoke(old) == true || Loads(old) ? PREVIOUS : DAMAGED)), old);
+                Hearth.Core.Menu.SafeFile.Write(aside, old);
+                asideTo = Path.Combine(directory, name + (known?.Invoke(old) == true || Loads(old) ? PREVIOUS : DAMAGED));
             }
             Hearth.Core.Menu.SafeFile.Patiently(() => { File.Move(temp, path, overwrite: true); return true; });
+            // (The backup changes last: a save that could not take its place leaves the older day where it was. And once the new one
+            // stands it is saved, whatever becomes of the one before.)
+            try { if (asideTo != null) Hearth.Core.Menu.SafeFile.Patiently(() => { File.Move(aside, asideTo, overwrite: true); return true; }); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
         finally
         {
+            if (File.Exists(aside)) File.Delete(aside);
             if (File.Exists(temp)) File.Delete(temp);
         }
     }
