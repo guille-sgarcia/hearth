@@ -24,6 +24,10 @@ def tile(kind):
 
     def pixel(x, y):
         u, v = tau*x/128, tau*y/128
+        if kind == 'heartwood':
+            grain = 32*v+1.8*sin(u+2*sin(v))+.7*cos(3*u+7*v)
+            light = int(8*cos(grain)+6*sin(8*v+sin(u))+3*sin(51*v))
+            return bytes((163+light,102+light,65+light))
         if kind == 'quilt':
             # The same UVs travel over the sleeper in DuvetView.
             col = 'ba5e46'
@@ -63,6 +67,9 @@ class Piece:
     def grid(self, mat, color, rows, reverse=False):
         vertices, indices = self.group.setdefault(mat, ([],[]))
         rgb = tuple((v/255)**2.2 for v in bytes.fromhex(color))
+        # Put the mid-tone in the diffuse tile. Preserve the dark reveals in vertex paint.
+        if self.materials[mat][-1] == 'oak':
+            rgb = tuple(min(1.,(v/163)**2.2) for v in [bytes.fromhex(color)[0]]*3)
         start = len(vertices)
         for j,row in enumerate(rows):
             width = len(row)
@@ -167,10 +174,11 @@ class Piece:
                     g.setdefault('images',[]).append(dict(bufferView=view(tile(kind)),mimeType='image/png',name=kind))
                     g.setdefault('textures',[]).append(dict(source=textures[kind]))
                 mat['normalTexture'] = dict(index=textures[kind])
-            if name == 'clay':
+            if name == 'clay' or kind == 'oak':
+                paint = 'quilt' if name == 'clay' else 'heartwood'
                 index = len(textures)
-                textures['quilt'] = index
-                g['images'].append(dict(bufferView=view(tile('quilt')),mimeType='image/png',name='quilt'))
+                textures[paint] = index
+                g['images'].append(dict(bufferView=view(tile(paint)),mimeType='image/png',name=paint))
                 g['textures'].append(dict(source=index))
                 mat['pbrMetallicRoughness']['baseColorTexture'] = dict(index=index)
             g['materials'].append(mat)

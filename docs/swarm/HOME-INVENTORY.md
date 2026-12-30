@@ -2,7 +2,7 @@
 
 Fresh layout including comforts and loft. One optional bath door is included. Each of seven households can add a cot and the spare beds use bedroom/single-bed (up to two at Ash and three per neighbour). Counts are instances, not time on screen. Lane rows count named assemblies or loose parts of cinder-lane.glb, grouped by cost. For example each wall glass is one window pane. Kit comes from src/building/assets, props from public/models/props. Costs precede batching and LOD. Catalog alternatives are candidates for inspection, with no placement implied.
 
-**Urgent** — kit/tub has visible gaps around its inner basin. Of 81 vertical probe rays on a 9 × 9 grid inside the central 80% of the envelope, 28 went through, including two complete rows. The original shower missed 49 and the new tray misses zero. The sink and toilet miss only at rounded corners. Table, counter, desk, yard bench, grill, washer, dryer, bookcase, fridge and sofa have continuous overhead coverage on this test. This check cannot establish attachment or see every missing side. The original loose dining chair without legs and submerged plant are already replaced in LaneFurniture.Sort.
+**Urgent repair completed** — kit/tub had visible gaps around its inner basin. Of 81 vertical probe rays on a 9 × 9 grid inside the central 80% of the envelope, 28 went through, including two complete rows. The repaired basin misses zero. The original shower missed 49 and the new tray misses zero. The sink and toilet miss only at rounded corners. Table, counter, desk, yard bench, grill, washer, dryer, bookcase, fridge and sofa have continuous overhead coverage on this test. This check cannot establish attachment or see every missing side. The original loose dining chair without legs and submerged plant are already replaced in LaneFurniture.Sort.
 
 The six beds in the lane and its six cupboards deserve attention first by frequency. The graded home furniture is available separately. Inspect bed-good, sofa-good and fridge-good before remodelling, keeping their different sizes and use points in mind. The living bookshelf is already used in three houses. The study bookshelf is over budget. No separate laundry washer was found.
 
@@ -110,7 +110,7 @@ kit/sofa | 544 | 3 | 1 | ash
 kit/table | 956 | 2 | 1 | ash
 kit/toilet | 508 | 2 | 1 | ash
 kit/tub | 448 | 3 | 1 | ash
-kit/washer | 6872 | 5 | 1 | ash
+kit/washer | 6836 | 5 | 1 | ash
 kit/yard-bench | 108 | 1 | 1 | ash
 lane/bench | 392 | 2 | 1 | cedar
 lane/chimney | 12 | 1 | 1 | ash
