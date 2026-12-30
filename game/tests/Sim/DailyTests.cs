@@ -73,4 +73,142 @@ public class DailyTests
         SimLoop.Simulate(w, 12 / 9.0);
         for (var i = 0; i < 2; i++) Assert.Same(walks[i], friends[i].Action);
     }
+
+    [Theory]
+    [InlineData("mira", 1)]
+    [InlineData("mira", 2)]
+    [InlineData("mira", 3)]
+    [InlineData("jonah", 1)]
+    [InlineData("jonah", 2)]
+    [InlineData("jonah", 3)]
+    public void FollowingTheReminderGetsYouToWorkAtOpening(string id, int pace)
+    {
+        var (w, p, job) = Morning(712, id, Time.PACE_SCALE[pace]);
+        Autonomy.Set(w, p, "off");
+        while (Commute.WorkReminder(w, p) == null && w.Clock.Minute < job.Start)
+            SimLoop.Simulate(w, Time.SUBSTEP);
+        var reminder = Commute.WorkReminder(w, p)!;
+        Assert.NotNull(reminder);
+        var leave = int.Parse(reminder[^5..^3]) * 60 + int.Parse(reminder[^2..]);
+        while (w.Clock.Minute < leave) SimLoop.Simulate(w, Time.SUBSTEP);
+        Assert.Null(p.Action);
+        Actions.PerformDuty(w, p, new DutyOrder("attend", job.Site.Id, Attendance: "follow"));
+        double? arrived = null;
+        while (w.Clock.Minute < job.Start + 16 && p.Action?.Type != "shift")
+        {
+            SimLoop.Simulate(w, Time.SUBSTEP);
+            if (Commute.AtWorkplace(p, job.Site)) arrived ??= w.Clock.Minute;
+        }
+        Assert.Equal("shift", p.Action?.Type);
+        Assert.InRange(arrived!.Value - job.Start, -15, 15);
+        Assert.InRange(w.Clock.Minute, job.Start, job.Start + 15);
+        Assert.Null(p.Commute);
+    }
+
+    [Fact]
+    public void ALateOrderedTripNamesTheDelay()
+    {
+        var (w, p, job) = Morning(714, "mira");
+        Autonomy.Set(w, p, "off");
+        w.Clock.Minute = job.Start + 10;
+        Actions.AttendWork(w, p, job.Site.Id, "follow");
+        while (p.Action?.Type != "shift" && w.Clock.Minute < job.End) SimLoop.Simulate(w, Time.SUBSTEP);
+        Assert.Contains(p.Memory, m => m.Text.Contains("Late for") && m.Text.Contains("set off"));
+    }
+
+    static (World, Agent, CommuteJob) Journey(string stage)
+    {
+        var (w, p, job) = Morning(707, "mira");
+        w.Clock.Minute = Commute.Plan(w, p, job).LeaveBy;
+        if (stage != "home")
+        {
+            p.Life!.SelfDirected = true;
+            Actions.BeginIntent(w, p, new Intent { Type = "job", WorkplaceId = job.Site.Id });
+            if (stage == "ride")
+                for (int n = 0; n < 200 && p.Action?.Type != "ride"; n++) SimLoop.Simulate(w, Time.SUBSTEP);
+            Assert.Equal(stage, p.Action?.Next?.Type ?? p.Action?.Type);
+        }
+        return (w, p, job);
+    }
+
+    [Theory]
+    [InlineData("home")]
+    [InlineData("board")]
+    [InlineData("ride")]
+    public void FollowingAShiftDoesNotRestartOrSlowTheTrip(string stage)
+    {
+        var (w, p, job) = Journey(stage);
+        var route = p.Action;
+        Actions.AttendWork(w, p, job.Site.Id, "follow");
+        if (stage != "home") Assert.Same(route, p.Action);
+        Assert.False(Autonomy.PlayingSelf(p));
+        while (w.Clock.Minute < job.Start + 15 && p.Action?.Type != "shift") SimLoop.Simulate(w, Time.SUBSTEP);
+        Assert.Equal("shift", p.Action?.Type);
+    }
+
+    [Theory]
+    [InlineData("board", "watch")]
+    [InlineData("ride", "alone")]
+    public void ChangingAttendanceCancelsOnlyThatJourney(string stage, string order)
+    {
+        var (w, p, job) = Journey(stage);
+        Actions.AttendWork(w, p, job.Site.Id, order);
+        Assert.Null(p.Action);
+        Assert.False(Autonomy.PlayingSelf(p));
+    }
+
+    [Fact]
+    public void ANewJobReleasesTheOldTrip()
+    {
+        var (w, p, old) = Journey("ride");
+        Careers.TakeOn(w, p, "bakery");
+        Assert.NotEqual(old.Site.Id, p.Action?.Aim?.WorkplaceId);
+        SimLoop.Simulate(w, 1);
+        Assert.NotEqual(old.Site.Id, p.Action?.Next?.Aim?.WorkplaceId);
+    }
+
+    [Fact]
+    public void AnOrdinaryWashDoesNotCostTheFirstPayBlock()
+    {
+        var (w, p, job) = Morning(3318, "adele");
+        w.Clock.Minute = job.Start;
+        (p.X, p.Z) = (job.Site.UseX, job.Site.UseZ);
+        Shift.BeginShift(p, job.Site.Id, w);
+        p.Life!.SelfDirected = true;
+        p.Motives!.Hygiene = 17;
+        SimLoop.Simulate(w, 65 / 9.0);
+        Assert.Equal("shift", p.Action?.Type);
+        Assert.Contains(w.Economy.Ledger, e => e is Hearth.Core.Economy.WageEntry pay && pay.CharacterId == p.Id);
+    }
+
+    [Theory]
+    [InlineData(712, "tess")]
+    [InlineData(712, "nia")]
+    [InlineData(4608, "nia")]
+    [InlineData(4802, "nia")]
+    [InlineData(4803, "nia")]
+    public void BabyAndSoleCarerDoNotRunOnEmpty(int seed, string id)
+    {
+        BuildLife.ResetPublished();
+        var w = Worlds.CreateLane(seed);
+        var p = w.Agents.Single(a => a.Id == id);
+        HomeHousing.SwitchHousehold(w, p.HouseholdId!);
+        BuildLife.PublishHousehold(w);
+        for (int n = 0; n < 40; ++n) SimLoop.Simulate(w, Time.SUBSTEP);
+        w.Clock.TimeScale = 9;
+        Family.Ensure(w);
+        var baby = new Infant { Id = "bab", Name = "Bab", HouseholdId = "maple" };
+        (w.Life!.Family ??= new FamilyState()).Infants.Add(baby);
+        Furnish.Cot(w, "maple");
+        var parent = w.Agents.Single(a => a.HouseholdId == "maple" && Grown.Is(a));
+        double food = 0, energy = 0;
+        while (w.Clock.Day < 9)
+        {
+            SimLoop.Simulate(w, Time.SUBSTEP);
+            if (w.Clock.Day < 2) continue;
+            if (baby.Fed <= .01) food += .45;
+            if (parent.Needs.Energy <= .01) energy += .45;
+        }
+        Assert.True(food == 0 && energy == 0, $"Minutes empty: food {food:F1}, energy {energy:F1}");
+    }
 }

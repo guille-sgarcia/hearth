@@ -158,6 +158,81 @@ public class StayTogetherTests
     }
 
     [Fact]
+    public void ASecondTouchKeepsTheFirstDestination()
+    {
+        var (w, a, b) = Pair(9211);
+        Actions.QueueWalk(w, a, 6, 0);
+        var go = a.Action;
+        Actions.OfferSocial(w, a, b.Id, "kind");
+        Minutes(w, 1);
+        Actions.OfferSocial(w, a, b.Id, "kiss");
+        Assert.Equal("kiss", Touches.Of(w, a)?.Kind);
+        Minutes(w, 8);
+        Assert.Same(go, a.Action);
+    }
+
+    [Fact]
+    public void StarvationDuringAHugSupersedesTheOldErrand()
+    {
+        var (w, a, b) = Pair(9203);
+        Actions.QueueWalk(w, b, 25, 0);
+        var old = b.Action;
+        Actions.OfferSocial(w, a, b.Id, "kind");
+        Assert.True(TouchPause.Active(b));
+        b.Needs.Hunger = 3;
+        Minutes(w, 2);
+        Assert.DoesNotContain(old, Channels.ActivitiesOf(b));
+        Assert.Equal("eat", b.Action?.Next?.Verb ?? b.Action?.Verb);
+    }
+
+    [Fact]
+    public void AResidentCanBeRedirectedDuringATouch()
+    {
+        var (w, a, b) = Pair(9218);
+        Actions.QueueWalk(w, b, 25, 0);
+        Actions.OfferSocial(w, a, b.Id, "kind");
+        Assert.True(Actions.QueueWalk(w, b, 16, 0).Ok);
+        Minutes(w, 1);
+        Assert.Equal(16, b.Action!.Waypoints![^1].X, 2);
+        Assert.False(TouchPause.Active(a));
+    }
+
+    [Fact]
+    public void KindWordsWithoutAHugStillOverrideFreeWill()
+    {
+        var (w, a, b) = Pair(9222);
+        SocialModel.Feelings(w, a.Id, b.Id).Friendship = 10;
+        Actions.QueueWalk(w, a, 6, 0);
+        a.Life!.SelfDirected = true;
+        Actions.OfferSocial(w, a, b.Id, "kind");
+        Assert.False(TouchPause.Active(a));
+        Assert.False(Autonomy.PlayingSelf(a));
+    }
+
+    [Fact]
+    public void TheGroupsOriginalSpeakerNeedNotBeInTheHug()
+    {
+        var (w, a, b) = Pair(9223);
+        Actions.QueueWalk(w, b, 20, 0);
+        Actions.OfferSocial(w, a, b.Id, "kind");
+        var g = SocialModel.SharedGroup(w, a.Id, b.Id)!;
+        g.StartedBy = w.Agents.First(p => p != a && p != b).Id;
+        Minutes(w, 3);
+        Assert.Null(g.Chat);
+    }
+
+    [Fact]
+    public void ASpouseDoesNotAskForAnAlreadyBookedEvening()
+    {
+        var (w, a, b) = Pair(9252);
+        a.Role = "resident";
+        Life.Couple(w, a, b, "partners");
+        Life.BondOf(w, a.Id, b.Id)!.Union = "married";
+        Assert.NotNull(Happenings.HostGathering(w, b.Id, "party", "Party", w.Clock.Day + 1));
+        Assert.NotEqual("plan_date", Life.OfferFor(w, a, b));
+    }
+
+    [Fact]
     public void AfterReloadThePausedWalkStillReachesItsDestination()
     {
         var (w, a, b) = Pair(5);
