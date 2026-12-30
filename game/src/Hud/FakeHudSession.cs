@@ -75,8 +75,11 @@ public partial class FakeHudSession : Node, IHudSession
         }
     }
 
+    public HudCommand? LastCommand { get; private set; }
+
     public void Post(HudCommand command)
     {
+        LastCommand = command;
         if (command.IsSim)
         {
             HudSimCommands.Apply(World, command, (line) => Notice?.Invoke(line));

@@ -38,6 +38,8 @@ public sealed partial class ReachLabel : Control
     public void Paint(HudState s)
     {
         if (s.Reach == reach) return;
+        previous = null;
+        layout = -1;
         var fresh = reach == null || s.Reach == null || s.Reach.Id != reach.Id;
         reach = s.Reach;
         if (reach == null) { Visible = false; return; }
@@ -55,12 +57,17 @@ public sealed partial class ReachLabel : Control
     }
 
     /// <summary>Every frame: it stays on its thing as the camera moves. Away while that is out of the picture or under something else.</summary>
+    int layout;
+    Vector2? previous;
     public void Place()
     {
         if (reach == null) return;
         var spot = (reach.Kind == "object" ? hud.TopOf?.Invoke(reach.Id) : reach.Kind == "person" && hud.Anchor?.Invoke(reach.Id) is { } feet ? feet + new Vector3(0, 1.35f, 0) : null)
             ?? new Vector3((float)reach.X, (float)reach.Y, (float)reach.Z);
         Vector2? shown = hud.CardOpen ? null : hud.Project?.Invoke(spot) / hud.AppliedScale;
+        var signature = hud.LayoutKey;
+        if (layout == signature && previous == shown?.Round()) return;
+        (layout, previous) = (signature, shown?.Round());
         var size = label.Size;
         var box = shown is { } s ? new Rect2(s.X - size.X / 2, s.Y + Rope, size) : new Rect2();
         var seen = shown != null && new Rect2(12, 12, hud.FrameSize.X - 24, hud.FrameSize.Y - 24).Encloses(box) && !hud.Covered(box) && !hud.aside.Covers(box);

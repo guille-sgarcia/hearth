@@ -22,6 +22,8 @@ public sealed class TalkBubbles
     /// <summary>When the state in hand was painted (ms ticks), and the sim minutes per real second it ran at.</summary>
     ulong paintedAt;
     double pace;
+    int? last;
+    readonly Dictionary<string, Rect2> bodies = new();
 
     public TalkBubbles(GameHud hud)
     {
@@ -32,6 +34,7 @@ public sealed class TalkBubbles
 
     public void Paint(HudState s)
     {
+        last = null;
         paintedAt = Godot.Time.GetTicksMsec();
         pace = s.TimeScale;
         var seen = new HashSet<string>();
@@ -69,9 +72,15 @@ public sealed class TalkBubbles
     {
         var text = talk.Speaker ? $"{talk.Label} · {talk.Line}" : talk.Say.Length > 0 ? talk.Say : Word(talk.Reaction);
         var bubble = new WovenLabel("", Kit.Wool(wool)) { Icon = talk.Speaker ? "chats" : "" }.Plain();
-        var words = Kit.Words(text, 18, 620, bubble.Words, most: 420, wrap: true);
+        var words = Kit.Words(text, 18, 620, bubble.Words);
+        var wraps = Kit.WidthOf(words) > 420;
+        if (wraps)
+        {
+            words.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            words.CustomMinimumSize = new Vector2(420, 0);
+        }
         words.MaxLinesVisible = 2;
-        bubble.High = text.Length > 38 ? 62 : 44;
+        bubble.High = wraps ? 62 : 44;
         bubble.Add(words);
         return bubble;
     }
@@ -91,6 +100,21 @@ public sealed class TalkBubbles
     {
         if (shown.Count == 0) return;
         var scale = hud.AppliedScale;
+        var signature = new HashCode();
+        signature.Add(hud.LayoutKey);
+        bodies.Clear();
+        if (hud.State is { } state)
+            foreach (var id in state.People.Keys)
+            {
+                if (hud.HeadOf(id) * (hud.OldScale / scale) is not { } top) continue;
+                signature.Add(top.Round());
+                var feet = hud.Anchor?.Invoke(id) is { } pos ? hud.Project?.Invoke(pos) / scale : null;
+                signature.Add(feet?.Round());
+                bodies[id] = new Rect2(top.X - 56, top.Y, 112, Mathf.Max(135, (feet?.Y ?? top.Y) - top.Y));
+            }
+        var key = signature.ToHashCode();
+        if (pace == 0 && last == key) return;
+        last = key;
         var since = (Godot.Time.GetTicksMsec() - paintedAt) / 1000.0;
         foreach (var (panel, talk, _) in shown.Values)
         {
@@ -102,6 +126,13 @@ public sealed class TalkBubbles
             p /= scale;
             var size = panel.Size;
             panel.Position = new Vector2(Mathf.Clamp(p.X - size.X / 2, 24, hud.FrameSize.X - size.X - 24), p.Y - size.Y - 6 - hud.aside.Headroom(talk.AgentId));
+            foreach (var (other, body) in bodies)
+            {
+                if (other == talk.AgentId || !panel.GetRect().Intersects(body)) continue;
+                var x = p.X > body.GetCenter().X ? body.End.X + 8 : body.Position.X - size.X - 8;
+                panel.Position = x >= 20 && x + size.X <= hud.FrameSize.X - 20
+                    ? new Vector2(x, panel.Position.Y) : new Vector2(panel.Position.X, body.Position.Y - size.Y - 8);
+            }
             panel.Visible = !hud.CardOpen && panel.Position.Y >= 12 && !hud.Covered(panel.GetRect());
             var fade = Fade(talk.Age + since * pace);
             panel.SelfModulate = new Color(1, 1, 1, (float)fade);

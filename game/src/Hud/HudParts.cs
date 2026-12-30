@@ -5,13 +5,30 @@ using Godot;
 namespace Hearth.Hud;
 
 /// <summary>
-/// The HUD's pop-ups (hud.ts <c>popups</c>): opening one closes the others, Escape closes them all.
+/// The HUD's pop-ups (hud.ts <c>popups</c>): Escape unwinds the most recent visible layer.
 /// </summary>
 public sealed class HudPopups
 {
     readonly List<(Control Root, Action<bool> Toggle)> popups = new();
 
-    public void Register(Control root, Action<bool> toggle) => popups.Add((root, toggle));
+    readonly List<Control> order = new();
+    public void Track(Control root)
+    {
+        root.VisibilityChanged += () =>
+        {
+            order.Remove(root);
+            if (root.IsVisibleInTree()) order.Add(root);
+        };
+        root.TreeExiting += () => order.Remove(root);
+    }
+
+    public Control? Latest => order.Count == 0 ? null : order[^1];
+
+    public void Register(Control root, Action<bool> toggle)
+    {
+        popups.Add((root, toggle));
+        Track(root);
+    }
 
     /// <summary>Closes this one.</summary>
     public void Close(Control root) { foreach (var (r, toggle) in popups) if (r == root) toggle(false); }

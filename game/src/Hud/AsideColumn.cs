@@ -17,6 +17,7 @@ public sealed partial class AsideColumn : VBoxContainer
     readonly List<Rect2> keeps = new();
     readonly TextureRect tangle = Picture("thread/tangle", 94, 68, Kit.Low);
     public Control World { get; } = new() { Name = "Trouble", MouseFilter = MouseFilterEnum.Ignore };
+    string eventId = "";
     WovenLabel? eventLine;
     Yarn? cord;
     float cordWidth;
@@ -64,6 +65,9 @@ public sealed partial class AsideColumn : VBoxContainer
 
     // Invites have their own lifetime. A camera move or a new alert must not replace a focused answer.
     QuestionView? pending;
+    bool showRent;
+    Control? rent;
+    WovenLabel? switcher;
     double? answered;
     readonly LinenSheet question = new(22) { Name = "ResidentQuestion", Visible = false };
     Label? countdown;
@@ -80,6 +84,7 @@ public sealed partial class AsideColumn : VBoxContainer
             if (pending is { } prior && prior.To == s.AgentId && prior.Until <= now && answered != prior.Until)
                 hud.Toast($"{sender}’s question has passed without an answer.");
             bindings = keys;
+            if (pending != s.Question) showRent = false;
             pending = s.Question;
             answered = null;
             Clear(question);
@@ -161,6 +166,7 @@ public sealed partial class AsideColumn : VBoxContainer
             }
             return;
         }
+        rent = switcher = null;
         stamp = next;
         lastLayout = null;
         foreach (Node child in GetChildren())
@@ -169,13 +175,16 @@ public sealed partial class AsideColumn : VBoxContainer
             RemoveChild(child);
             child.QueueFree();
         }
-        World.RemoveChild(tangle);
-        Clear(World);
-        World.AddChild(tangle);
+        var retain = eventLine != null && item != null && eventId == item.Id;
+        foreach (Node child in World.GetChildren())
+        {
+            if (child == tangle || retain && (child == eventLine || child == cord)) continue;
+            World.RemoveChild(child);
+            child.QueueFree();
+        }
         alerts.Clear();
         needs.Clear();
-        eventLine = null;
-        cord = null;
+        if (!retain) { eventLine = null; cord = null; }
         ends.Clear();
         arrows.Clear();
         cameras.Clear();
@@ -199,7 +208,7 @@ public sealed partial class AsideColumn : VBoxContainer
         foreach (var h in s.Help)
         {
             var yarn = new Yarn(Kit.Low, 6);
-            var b = new WovenLabel(h.Verb, Kit.Low, 25, 760) { High = 54, Warn = true, Pad = 25, Most = 225 };
+            var b = new WovenLabel(h.Verb, Kit.Low, 25, 760) { Name = "Need_" + h.Need.Id, High = 54, Warn = true, Pad = 25, Most = 225 };
             b.Add(Kit.Icon("warning", 22, Kit.Ink));
             values.Add(Kit.Words($"{h.Need.Label} {h.Need.Value:0}", 19, 680, Kit.Ink));
             b.Add(values[^1]);
@@ -213,15 +222,17 @@ public sealed partial class AsideColumn : VBoxContainer
             b.Pressed += () =>
             {
                 if (h.ObjectId == "") hud.Post(new HudCommand.Build());
-                else if (b.Icon == "video-camera" || b.Icon == "upstairs") hud.Post(new HudCommand.Look(h.X, h.Z, h.Story));
+                else if (direction.Visible) hud.Post(new HudCommand.Look(h.X, h.Z, h.Story));
                 else hud.Post(new HudCommand.Use(s.AgentId, h.ObjectId, h.Offer));
             };
             World.AddChild(yarn);
+            World.MoveChild(yarn, 0);
             World.AddChild(b);
             needs.Add((h, b, yarn));
         }
-        if (item != null)
+        if (!retain && item != null)
         {
+            eventId = item.Id;
             var b = new WovenLabel("", Kit.Town) { High = 76, Icon = "music-notes" }.Plain();
             var eventText = Kit.Column(0);
             eventText.AddChild(Kit.Words(item.Title, 24, 760, Kit.Cream, most: 405));
@@ -268,6 +279,16 @@ public sealed partial class AsideColumn : VBoxContainer
         Kit.Show(cord, true, new Vector2(0, -70), .5f);
     }
 
+    static LinkButton Link(string text, System.Action action)
+    {
+        var link = new LinkButton { Text = text, CustomMinimumSize = new Vector2(0, 44) };
+        foreach (var state in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color" })
+            link.AddThemeColorOverride(state, Kit.Ink);
+        link.AddThemeFontSizeOverride("font_size", 19);
+        link.Pressed += action;
+        return link;
+    }
+
     void Letter(Alert a, HudState s)
     {
         var letter = new Control { CustomMinimumSize = new Vector2(372, 226), PivotOffset = new Vector2(186, 113), RotationDegrees = -1.5f };
@@ -283,36 +304,39 @@ public sealed partial class AsideColumn : VBoxContainer
         body.AddChild(Kit.Words(a.Text.Split(',')[0], 21, 740, Kit.Ink, most: 322));
         body.AddChild(Kit.Words($"The purse holds {s.Marks:0} marks.", 18, 580, Kit.Ink));
         var actions = Kit.Row(8);
-        actions.AddChild(LifePanel.Button("Open the purse", "", () => hud.purse.Toggle(true), Kit.Butter));
-        actions.AddChild(LifePanel.Button("Later", "", () => Dismiss(a.Id)));
+        actions.AddChild(Link("Open the purse", () => hud.purse.Toggle(true)));
+        actions.AddChild(Link("Later", () => Dismiss(a.Id)));
         body.AddChild(actions);
         letter.AddChild(body);
         body.Position = new Vector2(25, 98);
         var holder = new Control { CustomMinimumSize = new Vector2(378, 238) };
-        holder.AddChild(new ColorRect { Color = new Color(0, 0, 0, .18f), Position = new Vector2(4, 8), Size = letter.CustomMinimumSize });
+        holder.AddChild(new ColorRect { Color = new Color(0, 0, 0, .18f), Position = new Vector2(4, 8), Size = letter.CustomMinimumSize, RotationDegrees = letter.RotationDegrees, PivotOffset = letter.PivotOffset });
         holder.AddChild(letter);
         AddChild(holder);
-        if (pending != null && Kit.Narrow(hud.FrameSize))
-        {
-            holder.Visible = false;
-            var switcher = LifePanel.Button("+1  Rent", "envelope", () => {
-                holder.Visible = !holder.Visible;
-                question.Visible = !holder.Visible && pending != null;
-                hud.LayoutFixed();
-            });
-            switcher.Pressed += () => switcher.Text = holder.Visible ? "+1  Question" : "+1  Rent";
-            AddChild(switcher);
-        }
+        rent = holder;
+        switcher = LifePanel.Button("", "coins", () => { showRent = !showRent; hud.LayoutFixed(); });
+        switcher.Name = "OtherNotice";
+        AddChild(switcher);
     }
 
     public void Place(Vector2 corner)
     {
+        var asking = pending != null && !answered.HasValue;
+        var compact = asking && rent != null && Kit.Narrow(hud.FrameSize);
+        question.Visible = asking && !(compact && showRent);
+        if (rent != null && switcher != null)
+        {
+            rent.Visible = !compact || showRent;
+            switcher.Visible = compact;
+            switcher.Text = showRent ? "+1  Question" : "+1  Rent";
+        }
         Size = GetCombinedMinimumSize();
         Position = corner - Size;
     }
 
     Vector2? Head(string id) => hud.HeadOf(id) * (hud.OldScale / hud.AppliedScale);
 
+    public int LayoutKey => lastLayout ?? 0;
     int? lastLayout;
     public void Follow()
     {
@@ -385,7 +409,8 @@ public sealed partial class AsideColumn : VBoxContainer
                 var delta = p - size / 2;
                 var arrow = stairs ? (h.Story > 0 ? "up" : "down") : Mathf.Abs(delta.X) > Mathf.Abs(delta.Y)
                     ? (delta.X > 0 ? "right" : "left") : delta.Y > 0 ? "down" : "up";
-                direction.Texture = HudIcons.Get("caret-" + arrow);
+                direction.Texture = HudIcons.Get(stairs ? "upstairs" : "caret-" + arrow);
+                direction.FlipV = stairs && h.Story < hud.ViewedFloor?.Invoke();
             }
             label.Size = label.GetCombinedMinimumSize();
             var at = missing ? new Vector2(34, size.Y - 278) : edge ? CardPlace.Edge(size, p, label.Size) : p - new Vector2(label.Size.X / 2, label.Size.Y + 24);

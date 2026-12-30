@@ -139,6 +139,7 @@ public partial class GameHud : CanvasLayer
         aside = new AsideColumn(this);
         frame.AddChild(aside);
         frame.AddChild(aside.World);
+        frame.MoveChild(aside.World, 1);
         guide = new GuideLine(this);
         who = new WhoBlock(ToggleFeelings, () => purse.Toggle(!purse.Root.Visible || purse.Root.Modulate.A < 1));
         frame.AddChild(who);
@@ -184,6 +185,7 @@ public partial class GameHud : CanvasLayer
         Week = new WeekSheet(this);
         frame.AddChild(Week);
 
+        popups.Track(duty.Root);
         popups.Register(life.Root, life.Toggle);
         popups.Register(family.Root, (open) => family.Toggle(open));
         popups.Register(work.Root, (open) => work.Toggle(open));
@@ -271,6 +273,7 @@ public partial class GameHud : CanvasLayer
         Kit.Theme();
         old.Theme = panels.Theme = Prefs.Theme();
         town.Tips();
+        if (State != null) aside.Paint(State);
         Relayout();
     }
 
@@ -375,10 +378,11 @@ public partial class GameHud : CanvasLayer
 
     internal void PersonShade(Rect2? hole)
     {
-        if (hole is { } r) shade.Dim(.34f, r);
+        if (hole is { } r) shade.Dim(.19f, r);
         else shade.Dim(0);
     }
 
+    internal int LayoutKey => System.HashCode.Combine(openStamp, aside.LayoutKey, FrameSize, card.Queue.GetRect(), duty.Expanded, CardOpen, guide.Line.Visible);
     internal bool CardOpen => card.Root.Visible;
 
     /// <summary>Opens More (a preview's <c>--open=more</c>), or View.</summary>
@@ -389,6 +393,7 @@ public partial class GameHud : CanvasLayer
     internal Control PictureButton => town.More;
     internal Control JournalButton => town.Journal;
     internal Control FamilyButton => town.More;
+    internal void TrackLayer(Control part) => popups.Track(part);
     internal bool AnyPopup => popups.AnyOpen();
 
     /// <summary>main.ts setPace: the pace buttons, Space and 1–3.</summary>
@@ -535,11 +540,14 @@ public partial class GameHud : CanvasLayer
         if (aside.AnswerKey(e)) { GetViewport().SetInputAsHandled(); return; }
         if ((e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B }) && (popups.AnyOpen() || card.Expanded || duty.Expanded))
         {
-            if (popups.AnyOpen() || card.Expanded)
-            {
-                if (!card.Back() && !life.Back() && !goals.Back()) ClosePopups();
-            }
-            else duty.Fold();
+            var top = popups.Latest;
+            if (top == duty.Root) duty.Fold();
+            else if (top == card.Waiting) card.FoldQueue();
+            else if (top == card.Root) { if (!card.Back()) card.Close(); }
+            else if (top == life.Root) { if (!life.Back()) life.Toggle(false); }
+            else if (top == goals.Root) { if (!goals.Back()) goals.Toggle(false); }
+            else if (top != null) popups.Close(top);
+            else ClosePopups();
             GetViewport().SetInputAsHandled();
             return;
         }

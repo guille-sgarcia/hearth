@@ -233,3 +233,36 @@ public sealed record HudState
     /// <summary>The played person's work, skills and trade; null where homes have no costs.</summary>
     public HudWork? Work { get; init; }
 }
+
+/// <summary>Partition before drawing any page. Unknown offers have a home in More.</summary>
+public sealed class FanOffers
+{
+    public readonly List<HudCardItem> Quick = new(), Talk = new(), Gifts = new(), Romance = new(), More = new(), Refused = new();
+
+    public FanOffers(HudCard card)
+    {
+        foreach (var item in card.Topics)
+            if (!string.IsNullOrEmpty(item.Refusal)) Refused.Add(item);
+            else if (item.Id == Chatter.TOPIC_PREFIX + "small_talk") Quick.Add(item);
+            else Talk.Add(item);
+        foreach (var item in card.Items)
+        {
+            if (!string.IsNullOrEmpty(item.Refusal)) Refused.Add(item);
+            else if (card.Kind != "person") Quick.Add(item);
+            else if (item.Id is "gift" or "present") Gifts.Add(item);
+            else if (item.Id is "fond" or "plan_date" or "kiss" or "partner" or "movein" or "breakup" or "propose" or "wedding" or "child" or "adopt") Romance.Add(item);
+            else if (item.Id is "leave" or "join" or "sit" or "meal" or "play" or "apology" || item.Id.StartsWith("apology_for:"))
+                Quick.Insert(Quick.Count > 0 && Quick[0].Id == "topic:small_talk" ? 1 : 0, item);
+            else if (item.Id is "joke" or "kind" or "walk" || item.Id == "chat" && card.Topics.Count == 0) Quick.Add(item);
+            else More.Add(item);
+        }
+        if (card.Kind != "person") return;
+        var slots = 8 - (Talk.Count > 0 ? 1 : 0) - (Gifts.Count > 0 ? 1 : 0) - (Romance.Count > 0 ? 1 : 0) - (Refused.Count > 0 ? 1 : 0);
+        if (More.Count > 0 || Quick.Count > 4) slots--;
+        while (Quick.Count > System.Math.Min(4, slots))
+        {
+            More.Insert(0, Quick[^1]);
+            Quick.RemoveAt(Quick.Count - 1);
+        }
+    }
+}

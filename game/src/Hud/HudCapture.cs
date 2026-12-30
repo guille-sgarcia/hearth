@@ -572,6 +572,15 @@ public static class HudCapture
         clip == "nap" ? "Nap" : verb switch { "sleep" => "Sleep", "sit" => "Sit", "eat" => "Eat", "watch" => "Watch", _ => "Work" };
 
     /// <summary>action-menu.ts: the card for an object, a person, a stair, or the floor.</summary>
+    static string Relationship(World world, Agent player, Agent person)
+    {
+        var word = Family.Relation(world, player.Id, person.Id);
+        if (string.IsNullOrEmpty(word) && world.Society?.Kin.FirstOrDefault(k =>
+            k.A == player.Id && k.B == person.Id || k.B == player.Id && k.A == person.Id) is { } kin)
+            word = kin.Kind != "sibling" ? "family" : (person.Look?.Person.Frame ?? person.Appearance.Frame) == "feminine" ? "sister" : "brother";
+        return string.IsNullOrEmpty(word) ? "" : char.ToUpperInvariant(word[0]) + word[1..];
+    }
+
     public static HudCard? CardFor(World world, Agent player, string target)
     {
         if (target.StartsWith(GROUND))
@@ -601,7 +610,7 @@ public static class HudCapture
             return new HudCard(target, "person", menu.Name, menu.Note, menu.Offers.Select((o) => Item(o.Id, o.Label)).ToList(),
                 person.X, y, person.Z, 0, 0, 0)
             {
-                Kin = Family.Line(world, person.Id, player.Id) ?? "",
+                Kin = Relationship(world, player, person),
                 Stage = Life.PairLabel(world, player.Id, person.Id),
                 Feeling = person.Life?.Feeling?.Name ?? "",
                 Traits = Disposition.Of(person).Select(d => d.Name).ToList(),
