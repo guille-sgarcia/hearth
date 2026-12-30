@@ -1,0 +1,15 @@
+name: home-check
+on:
+  push:
+    branches: [swarm/punctual]
+    paths: [.github/workflows/home-check.yml, game/tests/Sim/HomeAccessTests.cs, game/core/Sim/Grid.cs, game/core/Sim/HomePlots.cs]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: dotnet test game/tests -c Release --filter 'FullyQualifiedName~HomeAccessTests'
