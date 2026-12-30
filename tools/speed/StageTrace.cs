@@ -18,6 +18,22 @@ internal static class StageTrace
     readonly record struct SpanCost(string Name, double Wall, double Cpu, double Ready, long Read, long Written);
     static readonly List<SpanCost> Events = new(64000);
     static readonly List<(string Name, int Frame, int Start, int End)> Frames = new(6000);
+    static readonly List<(float Texture, float Buffer, float Pipelines)> Memory = new(6000);
+    static readonly bool Sample = System.Environment.GetEnvironmentVariable("SPEED_NATIVE") == "1";
+    [System.Runtime.InteropServices.DllImport("hearthprofile")]
+    static extern int sample_begin();
+    [System.Runtime.InteropServices.DllImport("hearthprofile")]
+    static extern void sample_frame(int frame);
+    [System.Runtime.InteropServices.DllImport("hearthprofile")]
+    static extern void sample_end(string path);
+    internal static void Resources()
+    {
+        if (!Enabled) return;
+        static float P(Performance.Monitor metric) => (float)Performance.GetMonitor(metric);
+        Memory.Add((P(Performance.Monitor.RenderTextureMemUsed), P(Performance.Monitor.RenderBufferMemUsed),
+            P(Performance.Monitor.PipelineCompilationsDraw) + P(Performance.Monitor.PipelineCompilationsMesh) +
+            P(Performance.Monitor.PipelineCompilationsSurface) + P(Performance.Monitor.PipelineCompilationsSpecialization)));
+    }
     static Point _at;
     static int _start, _thread;
     static string _stage = "init";
@@ -48,6 +64,7 @@ internal static class StageTrace
     {
         if (!Enabled) return;
         _thread = System.Environment.CurrentManagedThreadId;
+        if (Sample) GD.Print($"native sampling status {sample_begin()}");
         _at = Read(true);
         RenderingServer.FramePreDraw += Pre;
         RenderingServer.FramePostDraw += Post;
@@ -77,6 +94,7 @@ internal static class StageTrace
     internal static void Boundary(string? name, int frame)
     {
         if (!Enabled) return;
+        if (Sample) sample_frame(frame + 1);
         Mark("bench", true);
         if (name != null) Frames.Add((name, frame, _start, Events.Count));
         _start = Events.Count;
@@ -85,6 +103,13 @@ internal static class StageTrace
     internal static void Finish(string path)
     {
         if (!Enabled) return;
+        if (Sample) sample_end(path + ".native.csv");
+        using (var mem = new StreamWriter(path + ".resources.csv"))
+        {
+            mem.WriteLine("frame,texture,buffer,pipelines");
+            for (int i = 0; i < Memory.Count; i++)
+                mem.WriteLine(FormattableString.Invariant($"{i},{Memory[i].Texture:F0},{Memory[i].Buffer:F0},{Memory[i].Pipelines:F0}"));
+        }
         RenderingServer.FramePreDraw -= Pre;
         RenderingServer.FramePostDraw -= Post;
         using var file = new StreamWriter(path + ".stages.csv");

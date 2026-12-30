@@ -85,3 +85,6 @@ if Path('src/StageTrace.cs').exists():
     patch(file, '        _begin = Stopwatch.GetTimestamp();','        StageTrace.Mark("other_scripts", true);\n        _begin = Stopwatch.GetTimestamp();')
     patch(file, '        var ms = Stopwatch.GetElapsedTime(_begin).TotalMilliseconds;', '        StageTrace.Mark("before_draw", true);\n        var ms = Stopwatch.GetElapsedTime(_begin).TotalMilliseconds;')
     patch(file, '    void Finish()\n    {','    void Finish()\n    {\n        StageTrace.Finish(_out);')
+    patch(file, '        StageTrace.Finish(_out);', '        StageTrace.Finish(_out);')
+    patch(file, '            _wall.Add(wall);', '''            StageTrace.Resources();
+            _wall.Add(wall);''')
