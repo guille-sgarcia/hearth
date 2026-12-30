@@ -75,7 +75,8 @@ foreach (var key in args.Skip(1))
     // The ledger archives its oldest entries after seven days.
     var paid = new HashSet<Hearth.Core.Economy.WageEntry>();
     var visits = new HashSet<Visit>();
-    int outdoors = 0, morning = 0;
+    int outdoors = 0, morning = 0, meals = 0, packed = 0;
+    double lastHunger = player.Needs.Hunger, trough = lastHunger;
     var dates = w.Life?.Bonds.Sum(b => b.KeptDates ?? 0) ?? 0;
     double hunger = 100, energy = 100, hygiene = 100;
     var day = -1d;
@@ -87,7 +88,14 @@ foreach (var key in args.Skip(1))
         if (player.Channels?.Posture?.Type == "shift" || player.Action?.Type == "shift") worked.Add(w.Clock.Day);
         if (player.Needs.Hunger < 5 && player.Needs.Hunger < hunger)
             stalls.WriteLine($"hungry {now:F2} {player.Needs.Hunger:F2} {player.Action?.Type} {player.Action?.Next?.ObjectId}");
-        hunger = Math.Min(hunger, player.Needs.Hunger);
+        // Count a sustained rise rather than the "snack" posture, which
+        // only takes the dish out of the cupboard. Include packed lunches.
+        var level = player.Needs.Hunger;
+        if (level < lastHunger) trough = level;
+        if (lastHunger - trough < 5 && level - trough >= 5) meals++;
+        if (level - lastHunger >= 30 && player.Action?.Type == "shift") packed++;
+        lastHunger = level;
+        hunger = Math.Min(hunger, level);
         energy = Math.Min(energy, player.Needs.Energy);
         hygiene = Math.Min(hygiene, Needs.MotiveLevelsOf(player).Hygiene);
         if (day != w.Clock.Day)
@@ -119,7 +127,7 @@ foreach (var key in args.Skip(1))
     paid.UnionWith(w.Economy.Ledger.OfType<Hearth.Core.Economy.WageEntry>().Where(e => e.CharacterId == player.Id));
     var wages = paid.Sum(e => e.Marks);
     var kept = w.Life!.Bonds.Sum(b => b.KeptDates ?? 0) - dates;
-    var summary = $"{key} {hunger:R} {energy:R} {hygiene:R} {worked.Count} {Headway.UsesOf(w).Count} {wages} {groups.Count} {visits.Count} {kept} {outdoors} {morning}";
+    var summary = $"{key} {hunger:R} {energy:R} {hygiene:R} {worked.Count} {Headway.UsesOf(w).Count} {wages} {groups.Count} {visits.Count} {kept} {outdoors} {morning} {meals / 14.0} {packed / 14.0}";
     File.WriteAllText(Path.Combine(args[0], key + ".check"), summary + Environment.NewLine);
     Console.WriteLine(summary);
 }

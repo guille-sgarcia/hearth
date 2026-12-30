@@ -428,7 +428,7 @@ public static class Decisions
             leaveIn = Commute.Plan(world, agent, duty).LeaveBy - world.Clock.Minute;
         if (options.FirstOrDefault(option => option.Intent.Type == "job").Intent is { } job)
         {
-            dueAtWork = true;
+            dueAtWork = !(leaveIn > 0);
             // At the workplace they can take their packed lunch. Make sure
             // they can get there without running out on the way.
             hungerBeforeWork = Math.Max(hungerBeforeWork, Shift.LUNCH_BELOW + WalkMinutes(world, agent, job) * HungerRate(agent));

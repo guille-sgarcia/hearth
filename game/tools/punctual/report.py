@@ -135,7 +135,7 @@ def report(folder, unseen):
             for g in groups[who]:
                 days[g] += sum(r["end"] - r["start"] for r in records) / 1440
             for r in records:
-                if r["action"] == "use" and r["verb"] == "eat" and r["clip"] not in ("snack", "dish"):
+                if r["action"] == "use" and r["verb"] == "eat" and r["clip"] in ("eat", "dish"):
                     trips[role, "meal"]["count"] += 1
             walks(records, role, groups[who])
         for h in rows(path.with_suffix(".hours")):
@@ -145,10 +145,10 @@ def report(folder, unseen):
         return
     print("cohort", "unseen" if unseen else "known", "lives", len(checks), "zeros",
           sum(min(row[:3]) <= 0 for row in checks))
-    print("min hunger energy hygiene (medians), mean shift days net uses wages conversations visits dates outdoor morning")
+    print("min hunger energy hygiene (medians), mean shift days net uses wages conversations visits dates outdoor morning meals/day packed/day")
     print(*(round((median(c) if i < 3 else sum(c)/len(c)), 3) for i, c in enumerate(zip(*checks))))
     for role in ("player", "resident"):
-        print(role, "meals/day", round(trips.pop((role, "meal"))["count"]/days[role], 2),
+        print(role, "eating actions/day", round(trips.pop((role, "meal"))["count"]/days[role], 2),
               "returns", sum(t["back"] for (who, k), t in trips.items() if who == role))
     kinds = sorted({k for c in minutes.values() for k in c if k != "bus"})
     print("Mean minutes/day per person (bus excluded from walk)")

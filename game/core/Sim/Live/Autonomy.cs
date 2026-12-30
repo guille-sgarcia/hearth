@@ -89,7 +89,14 @@ public static class Autonomy
             if (Commute.Today(world, agent) is not { } duty || world.Clock.Minute >= duty.Start ||
                 world.Clock.Minute < duty.Start - 150) return null;
             leaveIn = Commute.Plan(world, agent, duty).LeaveBy - world.Clock.Minute;
-            if (leaveIn > 0) return null;
+            if (leaveIn > 0)
+            {
+                // When nothing useful fits before departure, head out a
+                // little early instead of starting an unbounded stroll.
+                if (leaveIn <= Commute.COMMUTE_LEAD_MINUTES)
+                    consider(12, new Intent { Type = "job", WorkplaceId = job.WorkplaceId });
+                return null;
+            }
         }
         // A fresh shift starts with an empty wage block. A trip that cannot earn
         // even one block before closing is not a useful commute.
