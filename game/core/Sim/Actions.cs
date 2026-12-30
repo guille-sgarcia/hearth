@@ -532,7 +532,7 @@ public static partial class Actions
             climbed.AddRange(onward.Select(point => new Waypoint(point.X, point.Z, story)));
             waypoints = climbed;
         }
-        return waypoints is { Count: > 0 } ? SmoothWaypoints(waypoints) : null;
+        return waypoints is { Count: > 0 } ? SmoothWaypoints(waypoints, world, agent) : null;
     }
 
     static CommuteAim AimOf(Action? action)
@@ -550,7 +550,28 @@ public static partial class Actions
         return turn;
     }
 
-    static List<Waypoint> SmoothWaypoints(List<Waypoint> points)
+    /// <summary>Those standing about on a story, to be walked round. (On the lane only: the base sim keeps its recorded walks.)</summary>
+    static List<Avoid>? Standing(World? world, Agent? agent, double story, Waypoint goal) =>
+        world == null || agent == null || !Rhythm.On(world) ? null
+            : world.Agents.Where((other) => other.Id != agent.Id && StoryOf(other) == story && other.Life?.Abed != true && other.Action?.Type is not ("go" or "ride") && JsMath.Hypot(other.X - goal.X, other.Z - goal.Z) >= 0.35)
+                .Select((other) => new Avoid(other.X, other.Z, Bodies.BodyClearance(agent.Appearance, other.Appearance) + 0.02)).ToList();
+
+    /// <summary>Straight from a to b goes through somebody: nearer to them than there is room for, and than it starts out.</summary>
+    static bool Through(List<Avoid>? bodies, Waypoint a, Waypoint b)
+    {
+        if (bodies == null) return false;
+        var (dx, dz) = (b.X - a.X, b.Z - a.Z);
+        var length = dx * dx + dz * dz;
+        foreach (var body in bodies)
+        {
+            var t = length < 1e-9 ? 0 : Math.Clamp(((body.X - a.X) * dx + (body.Z - a.Z) * dz) / length, 0, 1);
+            var near = JsMath.Hypot(a.X + dx * t - body.X, a.Z + dz * t - body.Z);
+            if (near < body.R && near < JsMath.Hypot(a.X - body.X, a.Z - body.Z) - 0.01) return true;
+        }
+        return false;
+    }
+
+    static List<Waypoint> SmoothWaypoints(List<Waypoint> points, World? world = null, Agent? agent = null)
     {
         var output = new List<Waypoint>();
         var run = new List<Waypoint>();
@@ -558,7 +579,7 @@ public static partial class Actions
         void Flush()
         {
             if (run.Count == 0) return;
-            output.AddRange(SmoothRun(run, story ?? 0));
+            output.AddRange(SmoothRun(run, story ?? 0, Standing(world, agent, story ?? 0, points[^1])));
             run = new List<Waypoint>();
         }
         foreach (var point in points)
@@ -574,7 +595,9 @@ public static partial class Actions
         return output;
     }
 
-    static List<Waypoint> SmoothRun(List<Waypoint> points, double story)
+    // (The way round somebody is a corner like any other, and was cut off like any other: straight through them, again each
+    // time a new way was looked for. One stood an evening against a neighbour, with the whole lane free on the other side of a tree.)
+    static List<Waypoint> SmoothRun(List<Waypoint> points, double story, List<Avoid>? bodies = null)
     {
         if (points.Count <= 2) return points;
         var pulled = new List<Waypoint> { points[0] };
@@ -582,7 +605,7 @@ public static partial class Actions
         while (i < points.Count - 1)
         {
             var j = points.Count - 1;
-            while (j > i + 1 && !SegmentClear(points[i].X, points[i].Z, points[j].X, points[j].Z, story, Grid.BODY_RADIUS)) j -= 1;
+            while (j > i + 1 && (Through(bodies, points[i], points[j]) || !SegmentClear(points[i].X, points[i].Z, points[j].X, points[j].Z, story, Grid.BODY_RADIUS))) j -= 1;
             pulled.Add(points[j]);
             i = j;
         }
@@ -601,7 +624,7 @@ public static partial class Actions
             var outLen = JsMath.Hypot(outDx, outDz);
             if (inLen < 1e-4 || outLen < 1e-4) continue;
             var dot = (inDx / inLen) * (outDx / outLen) + (inDz / inLen) * (outDz / outLen);
-            if (dot > 0.985 && SegmentClear(prev.X, prev.Z, next.X, next.Z, story, Grid.BODY_RADIUS)) continue;
+            if (dot > 0.985 && !Through(bodies, prev, next) && SegmentClear(prev.X, prev.Z, next.X, next.Z, story, Grid.BODY_RADIUS)) continue;
             var placed = false;
             foreach (var reach in new[] { 0.62, 0.34, 0.18 })
             {
@@ -609,6 +632,7 @@ public static partial class Actions
                 if (trim < 0.08) continue;
                 var a = new Waypoint(corner.X - (inDx / inLen) * trim, corner.Z - (inDz / inLen) * trim, corner.Story);
                 var b = new Waypoint(corner.X + (outDx / outLen) * trim, corner.Z + (outDz / outLen) * trim, corner.Story);
+                if (Through(bodies, a, b)) continue;
                 if (!SegmentClear(prev.X, prev.Z, a.X, a.Z, story, Grid.BODY_RADIUS)) continue;
                 if (!SegmentClear(a.X, a.Z, b.X, b.Z, story, Grid.BODY_RADIUS)) continue;
                 if (!SegmentClear(b.X, b.Z, next.X, next.Z, story, Grid.BODY_RADIUS)) continue;

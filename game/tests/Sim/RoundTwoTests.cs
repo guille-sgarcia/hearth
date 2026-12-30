@@ -458,4 +458,24 @@ public class RoundTwoTests
         Assert.False(Grid.BodyBlocked(one.X, one.Z, 0.05));
         Assert.InRange(Math.Abs(one.X - bed.X) + Math.Abs(one.Z - bed.Z), 0.1, 4.3);
     }
+
+    [Theory]
+    [InlineData(-16.33, 1.70)]
+    [InlineData(-20.5, 1.6)]
+    public void TheWayRoundSomebodyIsNotCutOffStraightThroughThem(double x, double z)
+    {
+        // (Fresh lane 162: a neighbour the player had switched off stood between the hedge and the tree. The way round the tree was
+        // found every time, and straightened out through him again, for an hour and a half.)
+        var world = Casts.CreateLane(162);
+        world.Clock.Day = 13;
+        world.Clock.Minute = 20 * 60;
+        world.Life!.Minute = Math.Floor(Life.Now(world));
+        var (walker, post) = (world.Agents.First((agent) => agent.HomeChunkId == "birch-house" && Grown.Is(agent)), world.Agents.First((agent) => agent.HomeChunkId != "birch-house" && Grown.Is(agent)));
+        foreach (var other in world.Agents) (other.X, other.Z, other.Story, other.Role) = (60 + world.Agents.IndexOf(other) * 1.5, -4.2, 0, "resident");
+        (post.X, post.Z, post.Action, post.Channels, post.Life!.Autonomy) = (-15.84, 1.46, null, null, "off");
+        (walker.X, walker.Z, walker.Action, walker.Channels, walker.Needs.Hunger) = (x, z, null, null, 5);
+        for (var i = 0; i < 24 && walker.X < -13.5; i++) SimLoop.Simulate(world, 0.5);
+        Assert.Equal((-15.84, 1.46), (post.X, post.Z));
+        Assert.True(walker.X >= -13.5, $"{walker.X:0.00},{walker.Z:0.00} {walker.Action?.Type} {walker.Action?.Next?.Label}");
+    }
 }
