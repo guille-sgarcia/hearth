@@ -177,7 +177,8 @@ public static partial class Careers
         {
             var pace = WORK_PRACTICE * minutes / 60 * (book.Way == "learn" ? 2 : 1);
             if (Skills.Practice(agent, crew.Main, pace)) LiveOffers.LevelUp(world, agent, crew.Main);
-            if (Skills.Practice(agent, crew.Second, pace * 0.4)) LiveOffers.LevelUp(world, agent, crew.Second);
+            if (careerId == Police && Skills.Practice(agent, "fitness", pace * 0.5)) LiveOffers.LevelUp(world, agent, "fitness");
+            if (Skills.Practice(agent, crew.Second, pace * (careerId == Police ? 0.75 : 0.4))) LiveOffers.LevelUp(world, agent, crew.Second);
         }
         if (book.Way == "push")
         {
@@ -320,6 +321,7 @@ public static partial class Careers
         list.Add(new($"{Skills.Label(crew.Main)} level {skill}", Skills.Level(agent, crew.Main) >= skill));
         if (job.CareerId == Police)
         {
+            if (PolicePostTaken(world, next)) list.Add(new($"Waiting for the {StepAt(Police, next)!.Title} post to open", false));
             var talk = Math.Max(1, (int)next - 1);
             list.Add(new($"Charisma level {talk}", Skills.Level(agent, "charisma") >= talk));
             list.Add(new("Fitness level 1", Skills.Level(agent, "fitness") >= 1));
@@ -347,6 +349,7 @@ public static partial class Careers
     internal static bool StepUp(World world, Agent agent)
     {
         if (JobOf(world, agent.Id) is not { } job || Life.JobStep(world, agent.Id) + 1 >= Rungs(job.CareerId)) return false;
+        if (job.CareerId == Police && PolicePostTaken(world, job.StepIndex + 1)) return false;
         if (job.StepIndex + 1 < (CareerOf(job.CareerId)?.Steps.Count ?? 0))
             Life.SetEmployment(world, agent.Id, (held, _) => held == null ? (null, false) : (held with { StepIndex = held.StepIndex + 1, BlocksOnStep = 0 }, true));
         else Book(world, agent).Above += 1;
@@ -364,6 +367,7 @@ public static partial class Careers
         var boss = CrewOf(job.CareerId)?.Boss ?? "The boss";
         var today = Math.Floor(world.Clock.Day);
         if (Life.JobStep(world, agent.Id) + 1 >= Rungs(job.CareerId)) return (false, "There is no higher post there");
+        if (job.CareerId == Police && PolicePostTaken(world, job.StepIndex + 1)) return (false, $"The {StepAt(Police, job.StepIndex + 1)!.Title} post is filled");
         if (book.Asked is double asked && today - asked < 3) return (false, $"{boss} was asked only lately");
         book.Asked = today;
         var short_ = NextNeeds(world, agent).Where((need) => !need.Done).ToList();
@@ -427,7 +431,7 @@ public static partial class Careers
             if (!stall && (held >= 2 || held == 1 && Life.Hash(world, career.Id, "opening", week) > 0.35)) continue;
             var level = Skills.Level(agent, crew.Main);
             // Someone who has held a post there, or is good at it, does not start from the bottom.
-            var rung = StartRung(agent, career.Id, level);
+            var rung = StartRung(world, agent, career.Id, level);
             var chance = stall ? 1 : Math.Clamp(0.4 + level * 0.14 + Skills.Level(agent, "charisma") * 0.05, 0, 0.95);
             var step = StepAt(career.Id, rung)!;
             var why = agent.Life.Work?.Applied is double last && Math.Floor(world.Clock.Day) - last < 2 && !stall ? "They asked somewhere only lately" : "";
@@ -436,8 +440,8 @@ public static partial class Careers
         return list.OrderByDescending((item) => item.Chance * item.Marks).ToList();
     }
 
-    static double StartRung(Agent agent, string careerId, int level) =>
-        Math.Min(Rungs(careerId) - 2, Math.Max(careerId != Police && level >= 3 ? 1 : 0, agent.Life?.Work?.Been is { } been && been.TryGetValue(careerId, out var best) ? best - 1 : 0));
+    static double StartRung(World world, Agent agent, string careerId, int level) =>
+        Math.Min(careerId == Police && PolicePostTaken(world, 4) ? 3 : Rungs(careerId) - 2, Math.Max(careerId != Police && level >= 3 ? 1 : 0, agent.Life?.Work?.Been is { } been && been.TryGetValue(careerId, out var best) ? best - 1 : 0));
 
     /// <summary>Ask for a job somewhere else. A yes is theirs from the next shift.</summary>
     public static (bool Ok, string Line) Apply(World world, Agent agent, string careerId)
@@ -463,7 +467,7 @@ public static partial class Careers
         var book = Book(world, agent);
         var site = SiteOf(careerId)!;
         var from = JobOf(world, agent.Id)?.CareerId;
-        var rung = StartRung(agent, careerId, Skills.Level(agent, CrewOf(careerId)!.Main));
+        var rung = StartRung(world, agent, careerId, Skills.Level(agent, CrewOf(careerId)!.Main));
         var top = CareerOf(careerId)!.Steps.Count - 1;
         Life.SetEmployment(world, agent.Id, (_, home) => (new Employment
         {
@@ -559,6 +563,7 @@ public static partial class Careers
         book.Above = Math.Clamp(Math.Floor(F(book.Above)), 0, 2);
         book.Warned = Math.Clamp(Math.Floor(F(book.Warned)), 0, 2);
         if (book.Way == "steady" || WAYS.All((item) => item.Id != book.Way)) book.Way = null;
+        if (job.CareerId == Police && PolicePostTaken(world, job.StepIndex + 1)) return (false, $"The {StepAt(Police, job.StepIndex + 1)!.Title} post is filled");
         if (book.Asked is double asked && !double.IsFinite(asked)) book.Asked = null;
         if (book.DayOff is double off && !double.IsFinite(off)) book.DayOff = null;
         if (book.Applied is double applied && !double.IsFinite(applied)) book.Applied = null;

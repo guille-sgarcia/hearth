@@ -32,6 +32,15 @@ public static partial class Careers
         4 => (4, 45, 11), _ => (5, 60, 14)
     };
 
+    static bool PolicePostTaken(World world, double rank)
+    {
+        if (rank < 4) return false;
+        foreach (var home in world.Economy.Households)
+            foreach (var job in home.Employments)
+                if (job.CareerId == Police && job.StepIndex == rank) return true;
+        return false;
+    }
+
     public static int FirstRank(PoliceDuty duty) => duty switch
     {
         PoliceDuty.Desk or PoliceDuty.Patrol or PoliceDuty.LostProperty => 0,
