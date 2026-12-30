@@ -349,6 +349,10 @@ public static class Decisions
 
         foreach (var (obj, offer, gain) in Feeding(world, agent, "hygiene", 4))
         {
+            // Leave a crowded bathroom entrance alone until the conversation moves on.
+            if (Rhythm.On(world) && motives.Hygiene >= 25 && world.Agents.Any(p =>
+                p != agent && Channels.LiveTalk(p) != null && (p.Story ?? 0) == (obj.Story ?? 0) &&
+                Dist(p, obj.UseX, obj.UseZ) < 2.5)) continue;
             var score = Urge(motives.Hygiene) * (0.75 + gain * 0.05) - Dist(agent, obj.UseX, obj.UseZ) * 0.35 - Staleness(world, agent, obj.Id) * 0.5;
             if (motives.Hygiene < 30) score += 20;
             score += PlaceAdjust(obj.UseX, obj.UseZ, obj.ChunkId == agent.HomeChunkId);

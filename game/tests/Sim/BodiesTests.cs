@@ -88,6 +88,7 @@ public class BodiesTests
         world.Clock.Minute = 17 * 60;
         foreach (var visit in world.Visits) visit.Since = world.Clock.Day * 1440 + world.Clock.Minute;
         var (mira, adele) = StandInBedroom(world);
+        Autonomy.Set(world, mira, "off"); // The waypoint must stay still throughout this walk.
         adele.Needs = SimulateTests.N(90, 90, 90, 90);
         foreach (var agent in world.Agents)
         {

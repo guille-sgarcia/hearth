@@ -139,6 +139,19 @@ public class SocialStoriesTests
     }
 
     [Fact]
+    public void MovingInRetiresTheEmptyHouseholdsMealBudgetBeforeSaving()
+    {
+        var w = Worlds.CreateLane();
+        Life.Ensure(w);
+        var home = w.Households.First(h => h.Id != "ash" && h.MemberIds.Count == 1);
+        var person = w.Agents.Single(p => p.Id == home.MemberIds[0]);
+        Upkeep.SetTable(w, home.Id, "fine");
+        Life.Relocate(w, person, "ash");
+        Assert.DoesNotContain(home, w.Households);
+        Assert.Equal("plain", Upkeep.TableOf(w, home.Id));
+    }
+
+    [Fact]
     public void FullAutonomyCarriesAnAcceptedWeddingThroughToTheVows()
     {
         var w = Worlds.CreateLane(7);
