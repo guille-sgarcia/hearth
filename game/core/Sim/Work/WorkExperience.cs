@@ -9,7 +9,8 @@ public static partial class Careers
     static int ExperienceNeeded(string career, double next) => career switch
     {
         Police => next switch { 1 => 5, 2 => 7, 3 => 9, 4 => 10, _ => 12 },
-        "clinic" or "stall-keeper" when next >= 3 => next == 3 ? 11 : 14,
+        "clinic" when next >= 3 => next == 3 ? 11 : 14,
+        "stall-keeper" when next >= 3 => next == 3 ? 13 : 17,
         _ => 0
     };
 
