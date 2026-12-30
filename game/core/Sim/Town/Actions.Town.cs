@@ -49,7 +49,7 @@ public static partial class Actions
         {
             item.Came.Add(agent.Id);
             world.Town!.Revision++;
-            if (item.Kind == "school") return;
+            if (item.Kind == "school" || Happenings.Private(item)) return;
             var others = Happenings.There(world, item).Where((other) => other.Id != agent.Id).Select((other) => other.Id).Take(3).ToList();
             var with = others.Count > 0 ? $" with {string.Join(" and ", others.Select((id) => FindAgent(world, id)?.Name.Split(' ')[0] ?? id))}" : "";
             Remember(world, agent, item.HostId == agent.Id ? $"Had people round for {Happenings.Named(world, item)}" : $"Went to {Happenings.Named(world, item)}{with}",
@@ -114,9 +114,14 @@ public static partial class Actions
                 if (on) MaybeTurnToTalk(world, agent, item);
             }
         }
+        if (item is { Covered: true, Kind: "wedding" or "plan_date" or "invite" } &&
+            JsMath.Hypot(agent.X - item.X, agent.Z - item.Z) > item.Radius)
+        {
+            Commit(world, agent, action, null);
+            if (waiting || on) BeginEvent(world, agent, new Intent { Type = "event", EventId = item.Id });
+            return;
+        }
         if (waiting) return;
-        if (item is { Covered: true, Kind: "wedding" or "plan_date" } &&
-            JsMath.Hypot(agent.X - item.X, agent.Z - item.Z) > item.Radius) action.Remaining = 0;
         action.Remaining = (action.Remaining ?? 0) - simMinutes;
         if (action.Remaining <= 0 || !on)
         {

@@ -330,6 +330,13 @@ public static partial class Actions
         }
         if (next.Type == "idle")
         {
+            if (replacing?.EventId is { } attending && Happenings.EventById(world, attending) is { State: "planned" or "on" })
+            {
+                Commit(world, agent, replacing, null);
+                BeginEvent(world, agent, new Intent { Type = "event", EventId = attending });
+                if (agent.Action is { Type: "go" } walk) walk.EventId = attending;
+                return;
+            }
             var group = SocialModel.GroupOf(world, agent.Id);
             if (group != null && group.MemberIds.Count >= 2 && (agent.Queue?.Count ?? 0) == 0)
             {

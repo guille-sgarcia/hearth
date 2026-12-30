@@ -77,6 +77,7 @@ public static class Topics
         TownEvent? best = null;
         foreach (var item in world.Town.Events)
         {
+            if (Happenings.Private(item)) continue;
             if (item.State == "on") return item;
             if (item.State == "planned" && item.Day == world.Clock.Day && item.Start > world.Clock.Minute && (best == null || item.Start < best.Start)) best = item;
         }
@@ -93,6 +94,7 @@ public static class Topics
             if (memory.Kind == null || memory.About == null || memory.Id == null) continue;
             if (memory.About == speaker.Id || present.Contains(memory.About)) continue;
             if (memory.Kind is "want" or "news" or "birthday") continue;
+            if (SocialStories.PrivateMemory(memory)) continue;
             if (present.Any((id) => id != speaker.Id && Reactions.In(memory, id))) continue;
             if (!world.Agents.Any((a) => a.Id == memory.About)) continue;
             if (Family.On(world) && Family.Private(world, speaker, memory, present)) continue;

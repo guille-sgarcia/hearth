@@ -199,9 +199,20 @@ public static class BondLedger
         if (result != null) Attach(r, result, r.Line ?? "They are keeping their distance.");
     }
 
-    internal static void Feud(World w, Agent a, Agent b, DirectedFeelings ab, DirectedFeelings ba, string feud)
+    internal static ReactionRecord? Feud(World w, Agent a, Agent b, DirectedFeelings ab, DirectedFeelings ba, string feud, bool easing = false)
     {
-        var r = ReactionHistory.Record(w, a, b, "feud", -1);
+        var r = ReactionHistory.Record(w, a, b, feud == "" ? "peace" : "feud", easing ? 1 : -1);
+        if (easing)
+        {
+            var relief = (ab.Contributions ?? new()).Concat(ba.Contributions ?? new()).Where(c => c.Resentment < 0 || c.Friendship > 0);
+            Attach(r, Select(relief, set =>
+            {
+                var resentment = (ab.Resentment + ba.Resentment - set.Sum(c => c.Resentment)) / 2;
+                var friendship = (ab.Friendship + ba.Friendship - set.Sum(c => c.Friendship)) / 2;
+                return feud == "" ? resentment >= 28 : resentment >= 62 && friendship < 24;
+            }), "The hurt has eased.");
+            return r;
+        }
         var changes = (ab.Contributions ?? new()).Concat(ba.Contributions ?? new()).Where(c => c.Resentment > 0 || c.Friendship < 0);
         Attach(r, Select(changes, set =>
         {
@@ -210,6 +221,17 @@ public static class BondLedger
             return (x.Resentment + y.Resentment) / 2 < (feud == "enemies" ? 62 : 44) ||
                 (x.Friendship + y.Friendship) / 2 >= (feud == "enemies" ? 24 : 38);
         }), "They have fallen out.");
+        return r;
+    }
+
+    internal static void Split(World w, Agent a, Agent b, ReactionRecord? record)
+    {
+        var ab = SocialModel.Feelings(w, a.Id, b.Id);
+        var ba = SocialModel.Feelings(w, b.Id, a.Id);
+        var changes = (ab.Contributions ?? new()).Concat(ba.Contributions ?? new()).Where(c => c.Resentment > 0 || c.Friendship < 0);
+        Attach(record, Select(changes, set =>
+            ab.Resentment + ba.Resentment - set.Sum(c => c.Resentment) < 128 &&
+            ab.Friendship + ba.Friendship - set.Sum(c => c.Friendship) >= 32), "They have grown apart.");
     }
 
     internal static void Drift(World w, Agent owner, string other, double total, params (string Axis, double Delta)[] changes)

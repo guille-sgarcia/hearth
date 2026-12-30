@@ -104,6 +104,7 @@ public partial class GameHud : CanvasLayer
     internal JournalPanel pages = null!;
     internal FamilyPanel family = null!;
     internal WorkPanel work = null!;
+    SocialNotice socialNotice = null!;
 
     /// <summary>Pace to go back to when Space lets the day run again (main.ts paceMemory).</summary>
     double paceMemory = SimTime.DEFAULT_TIMESCALE;
@@ -151,6 +152,8 @@ public partial class GameHud : CanvasLayer
         toasts.Name = "Toasts";
         toasts.Alignment = BoxContainer.AlignmentMode.Begin;
         frame.AddChild(toasts);
+        socialNotice = new SocialNotice(this);
+        frame.AddChild(socialNotice.Root);
 
         talk = new TalkBubbles(this);
         frame.AddChild(talk.Root);
@@ -301,6 +304,7 @@ public partial class GameHud : CanvasLayer
         pages.Layout(size, ShelfHeight);
         family.Layout(size, ShelfHeight);
         work.Layout(size, ShelfHeight);
+        socialNotice.Layout(size);
         // Too narrow for the bonds beside the journal (style.css hid them under 1120px).
         bonds.Visible = size.X >= 1300;
         FitShelf(size.X);
@@ -780,6 +784,7 @@ public partial class GameHud : CanvasLayer
         FitLines();
         family.Paint(s);
         work.Paint(s);
+        socialNotice.Paint(s);
         LayoutFixed();
     }
 

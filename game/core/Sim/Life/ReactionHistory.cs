@@ -121,6 +121,8 @@ public static class ReactionHistory
             sign != 0 && record.Causes.Count == 0 ? ("accumulated", line ?? "Their feelings have built up over time.") :
             record.Causes.Count > 0 ? ("direct", "") : ("none", line ?? "No specific memory was involved.");
         if (kind == "argue") record.EventSource = $"row/{actor.Id}/{target.Id}/{Hearth.Core.Js.JsNumber.Format(record.At)}";
+        if (kind is "peace" or "feud" or "rift" or "reconcile" or "triangle" or "jealous")
+            record.EventSource = $"{kind}/{actor.Id}/{target.Id}/{Hearth.Core.Js.JsNumber.Format(record.At)}";
         BondLedger.Gesture(world, actor, target, record);
         records.Add(record);
         if (records.Count > 64) records.RemoveRange(0, records.Count - 64);
@@ -171,7 +173,7 @@ public static class ReactionHistory
         var labels = reaction.MoodLabels?.ToArray() ?? Array.Empty<string>();
         var factors = links.Length;
         return new(reaction.ActorId, reaction.TargetId, reaction.Kind, reaction.At, reaction.X, reaction.Z,
-            reaction.Story, reaction.Line, links, Entry(reaction.ResultId ?? reaction.EventSource) ??
+            reaction.Story, reaction.Line, links, Entry(reaction.ResultId) ?? Entry(reaction.EventSource) ??
                 (reaction.Kind == "hurt" ? links.FirstOrDefault()?.Journal : null))
         {
             Basis = reaction.Basis ?? "none", Note = reaction.Note ?? "", MoodLabels = labels,

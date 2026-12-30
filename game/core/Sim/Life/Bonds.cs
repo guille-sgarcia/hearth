@@ -110,7 +110,7 @@ public static partial class Life
     static double Chemistry(World world, string a, string b)
     {
         var (lo, hi) = Pair(a, b);
-        return Hash(world, lo, hi + "chemistry");
+        return SocialStories.Warming(world, lo, hi);
     }
 
     /// <summary>Every half hour: friendship stages, feuds, crushes and the end of what has soured.</summary>
@@ -170,13 +170,14 @@ public static partial class Life
                 // Rivals and enemies.
                 var feud = resentment >= 62 && friendship < 24 ? "enemies" : resentment >= 44 && friendship < 38 ? "rivals" : bond.Feud;
                 if (bond.Feud != "" && resentment < 28) feud = "";
+                if (bond.Feud == "" && now - bond.PeaceAt < 5 * 1440) feud = "";
                 if (feud != bond.Feud)
                 {
                     var worse = feud == "enemies" || (feud == "rivals" && bond.Feud == "");
                     bond.Feud = feud;
                     if (worse)
                     {
-                        BondLedger.Feud(world, a, b, ab, ba, feud);
+                        var reaction = BondLedger.Feud(world, a, b, ab, ba, feud);
                         var word = feud == "enemies" ? "enemies" : "rivals";
                         // What it came to is said with what it came from (before this memory joins the pile).
                         var cause = Journal.Because(world, a, b, pairOnly: true);
@@ -188,15 +189,15 @@ public static partial class Life
                         var result = Remember(world, a, "feud", $"{First(b)} and I are {word} now", b.Id, -0.55, 55);
                         ReactionHistory.Result(world, a, b, "feud", result);
                         Remember(world, b, "feud", $"{First(a)} and I are {word} now", a.Id, -0.55, 55);
-                        Tell(world, $"{First(a)} and {First(b)} are {word} now", new List<string> { a.Id, b.Id }, true, "feud", feud == "enemies" ? 80 : 70, story, result.Id);
+                        SocialStories.FeudChanged(world, bond, a, b, story, cause != null, reaction);
                     }
-                    else Tell(world, $"{First(a)} and {First(b)} have buried the hatchet", new List<string> { a.Id, b.Id }, false, "peace", 58, $"{First(a)} and {First(b)} have made their peace");
+                    else SocialStories.FeudChanged(world, bond, a, b, "", false, BondLedger.Feud(world, a, b, ab, ba, feud, true));
                 }
                 // Romance: a crush starts and fades by itself; the rest moves on what people say.
                 var fits = LifeStages.RomanceFits(world, a, b) && !Taken(world, a.Id, b.Id) && !Taken(world, b.Id, a.Id);
                 var high = Math.Max(ab.Attraction, ba.Attraction);
                 var low = Math.Min(ab.Attraction, ba.Attraction);
-                if (fits && (bond.Romance == "" || (bond.Romance == "ex" && now - bond.RomanceSince > 4320)) && high >= CRUSH_HIGH && low >= CRUSH_LOW)
+                if (fits && (bond.Romance == "" || (bond.Romance == "ex" && now - bond.RomanceSince > 21 * 1440 && friendship > 60)) && high >= CRUSH_HIGH && low >= CRUSH_LOW)
                 {
                     bond.Romance = "attracted";
                     bond.RomanceSince = now;
@@ -213,7 +214,7 @@ public static partial class Life
                 {
                     var initiator = ab.Resentment >= ba.Resentment ? a : b;
                     if (a.Role != "player" && b.Role != "player" && Autonomy.Full(initiator))
-                        Breakup(world, initiator, initiator == a ? b : a);
+                        Breakup(world, initiator, initiator == a ? b : a, automatic: true);
                 }
             }
         }
@@ -231,8 +232,9 @@ public static partial class Life
             var to = Find(world, promise.To);
             var from = Find(world, promise.From);
             if (to == null || from == null) continue;
-            if (BondOf(world, to.Id, from.Id) is { } bond) bond.BrokenPromiseAt = now;
             var missed = Remember(world, to, "broken_promise", $"{First(from)} never came by like they said", from.Id, -0.6, 55);
+            if (BondOf(world, to.Id, from.Id) is { } bond)
+                (bond.BrokenPromiseAt, bond.BrokenPromiseId) = (now, missed.Id);
             SocialModel.NudgeFrom(world, to.Id, from.Id, missed, ("trust", -6), ("resentment", 5));
         }
     }
@@ -272,7 +274,7 @@ public static partial class Life
                 if (memberIds.Contains(memory.About) || Find(world, memory.About) == null) continue;
                 // A thing seen is not told in front of the people it was about.
                 if (memberIds.Any((id) => id != speaker.Id && Reactions.In(memory, id))) continue;
-                if (memory.Kind is "want" or "news" or "drifted") continue;
+                if (memory.Kind is "want" or "news" or "drifted" || SocialStories.PrivateMemory(memory)) continue;
                 var force = Math.Abs((memory.Slant ?? 0) * (memory.Weight ?? 0));
                 if (force <= strongest) continue;
                 // Not everything is shared: the more open the teller, the more they say.
@@ -426,6 +428,7 @@ public static partial class Life
         foreach (var offer in menu.Offers)
         {
             var id = offer.Id;
+            if (!SocialStories.Interested(world, actor, target, id)) continue;
             if ((actor.Role == "player" || target.Role == "player" || !Autonomy.Full(actor) || !Autonomy.Acts(target)) &&
                 (SocialStories.Commitment(id) || id is "child" or "adopt" or "fond")) continue;
             if (actor.Role == "player" && id is "gift" or "present") continue;
@@ -727,19 +730,22 @@ public static partial class Life
 
     // ---- breaking up and moving in
 
-    static void Breakup(World world, Agent initiator, Agent other)
+    internal static void Breakup(World world, Agent initiator, Agent other, Memory? hurt = null, bool automatic = false, ReactionRecord? decision = null)
     {
         var bond = BondOf(world, initiator.Id, other.Id);
         if (bond == null || !Committed(bond.Romance)) return;
         var living = bond.Romance == "living";
         bond.Romance = "ex";
         bond.PartnersSince = bond.KeptDates = null;
+        bond.Partnership = null;
         if (Happenings.EventById(world, bond.MeetingId) is { } meeting) meeting.State = "off";
         bond.Union = bond.MeetingId = null;
         bond.RomanceSince = Now(world);
         var i = First(initiator);
         var o = First(other);
-        var breakup = ReactionHistory.Record(world, initiator, other, "breakup", -1);
+        var breakup = decision ?? ReactionHistory.Record(world, initiator, other, "breakup", -1);
+        if (automatic) BondLedger.Split(world, initiator, other, breakup);
+        Moments.Start(world, initiator, other, "breakup");
         var story = $"{i} broke up with {o}{Journal.Why(world, initiator, other)}";
         var loss = Remember(world, initiator, "breakup", $"Broke up with {o}", other.Id, -0.5, 70);
         if (breakup != null) breakup.ResultId = loss.Id;
@@ -748,7 +754,7 @@ public static partial class Life
         SocialModel.NudgeFrom(world, initiator.Id, other.Id, loss, ("attraction", -15), ("closeness", -6));
         AddMoodlet(world, other, "breakup", "Heartbroken", -12, "sad", 2880);
         AddMoodlet(world, initiator, "breakup", "Broke it off", -5, "sad", 1440);
-        Tell(world, $"{i} and {o} broke up", new List<string> { initiator.Id, other.Id }, true, "breakup", 90, story, loss.Id);
+        Tell(world, hurt == null ? $"{i} and {o} broke up" : story, new List<string> { initiator.Id, other.Id }, true, "breakup", 90, story, loss.Id);
         Reactions.Stage(world, "breakup", initiator, other);
         world.Life!.Promises.RemoveAll((item) => (item.From == initiator.Id && item.To == other.Id) || (item.From == other.Id && item.To == initiator.Id));
         if (living && bond.Mover != null && bond.LeftHome != null && Households.HouseholdById(world, bond.LeftHome) != null)

@@ -175,6 +175,7 @@ public static class HudCapture
             Life = LifeOf(world, player),
             Question = SocialStories.Pending(world),
             Aims = AimsOf(world, player, memberIds, cardTarget == null),
+            Reminder = SocialStories.Reminder(world),
             Hosting = LifeGoals.Hosting(world, player) is { } party ? $"{party.Title} · {(party.State == "on" ? "on now" : Happenings.When(world, party))}" : "",
             HostCost = LifeGoals.HostCost(world),
             Alerts = Attention.For(world),
@@ -303,6 +304,11 @@ public static class HudCapture
         var talks = new List<HudTalk>();
         if (world.LifeOff || world.Society == null) return talks;
         var now = Life.Now(world);
+        if (world.Life?.Moments != null)
+            foreach (var p in world.Agents)
+                if (Moments.View(world, p) is { } beat)
+                    talks.Add(new HudTalk(p.Id, p.X, (p.Story ?? 0) > 0 ? 4.85 : 2.05, p.Z,
+                        beat.Topic, beat.Label, beat.Line, "", true, now - beat.Stamp));
         var groups = world.Society.Groups
             .Where((g) => g.Chat is { } c && c.Topic.Length > 0 && now - c.At <= TALK_SHOWN)
             .Select((g) =>
@@ -318,6 +324,7 @@ public static class HudCapture
         {
             foreach (var id in group.MemberIds)
             {
+                if (world.Life?.Moments?.Any(m => m.A == id || m.B == id || m.Guest == id) == true) continue;
                 var agent = world.Agents.FirstOrDefault((a) => a.Id == id);
                 if (agent == null) continue;
                 if (Chatter.ViewOf(world, agent) is not { } view) continue;

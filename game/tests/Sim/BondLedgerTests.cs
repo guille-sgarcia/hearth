@@ -56,6 +56,15 @@ public class BondLedgerTests(ITestOutputHelper log)
             BondLedger.Door(w, b, home, a);
             Assert.Equal(harm.Id, Assert.Single(Last().Causes));
             Assert.True(Hearth.Core.Sim.Relationships.AffinityBetween(w, a.Id, b.Id) - row.Contributions!.Single(c => c.Chain[0].Id == harm.Id).Affinity >= Households.WELCOME_AFFINITY);
+            row.Resentment = 35;
+            reverse.Resentment = 30;
+            row.Contributions = null;
+            var apology = Life.Remember(w, a, "apology_for", "They apologised", b.Id, 0.6, 55);
+            SocialModel.NudgeFrom(w, a.Id, b.Id, apology, ("resentment", -15));
+            var peace = BondLedger.Feud(w, a, b, row, reverse, "", true);
+            SocialStories.FeudChanged(w, new PairBond(), a, b, "", false, peace);
+            Assert.Contains("after an apology", peace!.Line);
+            Assert.True((Remove(apology).Resentment + reverse.Resentment) / 2 >= 28);
             row.Resentment = 0;
             row.Contributions = null;
             SocialModel.NudgeFrom(w, a.Id, b.Id, unrelated, ("friendship", 48 + seed % 10));
@@ -63,6 +72,18 @@ public class BondLedgerTests(ITestOutputHelper log)
             Assert.True(Remove(unrelated).Friendship < 72);
             ReactionHistory.Record(w, a, b, "comfort", 1);
             Assert.True(Remove(unrelated).Friendship < 45);
+            row.Friendship = 12;
+            row.Contributions = null;
+            var slight = Life.Remember(w, a, "insult", "A remark", b.Id, -0.6, 44);
+            SocialModel.NudgeFrom(w, a.Id, b.Id, slight, ("friendship", -8));
+            a.Needs.Social = 65;
+            Assert.Contains("remark", SocialStories.NotNow(w, a, b));
+            a.Needs.Social = 85;
+            Assert.Contains("talked out", SocialStories.NotNow(w, a, b));
+            a.Needs.Hunger = 5;
+            Assert.Contains("eat first", SocialStories.NotNow(w, a, b));
+            a.Needs.Energy = 5;
+            Assert.Contains("eyes open", SocialStories.NotNow(w, a, b));
         }
     }
 
@@ -147,17 +168,20 @@ public class BondLedgerTests(ITestOutputHelper log)
             if (startWithGossip) StartWithGossip(w);
             w.Clock.TimeScale = 9;
             ReactionRecord? last = null;
-            int count = 0, covered = 0, heard = 0;
+            int count = 0, covered = 0, heard = 0, dates = 0, prompt = 0, missed = 0, peak = 0;
             var kinds = new Dictionary<string, int>();
             var missing = new HashSet<string>();
             for (var minute = 0; minute < 28 * 1440; minute++)
             {
                 SimLoop.Simulate(w, 1 / w.Clock.TimeScale);
+                foreach (var agent in w.Agents) peak = Math.Max(peak, agent.Memory.Count);
                 if (w.Life!.RecentReactions is not { Count: > 0 } records || records[^1] == last) continue;
                 for (int i = records.Count - 1; i >= 0 && records[i] != last; i--)
                 {
                     var r = records[i];
-                    if (r.Kind is not ("away" or "argue" or "feud") &&
+                    if (r.Kind == "date_kept") { dates++; if (r.At % 1440 < 1081) prompt++; }
+                    if (r.Kind == "missed_meeting") missed++;
+                    if (r.Kind is not ("away" or "argue" or "feud" or "peace" or "rift" or "triangle" or "jealous" or "reconcile" or "breakup") &&
                         !(r.Kind == "refuse" && r.Basis is "mood" or "accumulated" or "bond" or "direct")) continue;
                     count++;
                     var key = r.Kind + "/" + r.Basis + (r.Causes.Count > 0 ? "+" : "-");
@@ -189,6 +213,8 @@ public class BondLedgerTests(ITestOutputHelper log)
                 }
                 last = records[^1];
             }
+            Assert.InRange(peak, 0, 16 + Memories.NOTABLE_CAP + Memories.MILESTONE_CAP);
+            log.WriteLine($"Lane {seed} dates={prompt}/{dates} missed={missed} peak={peak}");
             log.WriteLine($"Seed {seed}: {covered}/{count}, hearsay {heard}. {string.Join(", ", kinds)}");
             if (startWithGossip) Assert.True(heard > 0, $"Missing gossip chain for seed {seed}");
             total += count;
@@ -196,7 +222,7 @@ public class BondLedgerTests(ITestOutputHelper log)
             gossip += heard;
         }
         log.WriteLine($"Four weeks (gossip scene {startWithGossip}): {named}/{total}, hearsay {gossip}");
-        Assert.True(total > 0 && 5 * named >= 4 * total, $"Only {named}/{total} decisions named memories");
-        Assert.True(gossip > 0);
+        Assert.True(total > 0 && (startWithGossip ? 5 * named >= 4 * total : 10 * named >= 9 * total), $"Only {named}/{total} decisions named memories");
+        if (startWithGossip) Assert.True(gossip >= Seeds.Length);
     }
 }

@@ -14,8 +14,10 @@ public static class Live
     {
         Chatter.Tick(world);
         SocialStories.Meetings(world);
+        SocialStories.RelationshipsTick(world);
         SocialStories.Questions(world);
         Reactions.Tick(world);
+        Moments.Tick(world);
         Stamina(world);
         Autonomy.Interrupts(world);
         Headway.Tick(world);
