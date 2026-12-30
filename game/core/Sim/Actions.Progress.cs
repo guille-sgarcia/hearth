@@ -233,27 +233,54 @@ public static partial class Actions
         }
     }
 
-    // Two nearby points can share a grid cell on opposite sides of a
-    // furniture corner. Try a short, walkable bend instead of asking the
-    // grid for the same straight last leg. Normal movement still takes it.
+    // The half-metre grid can run a final leg into a gap narrower than
+    // a person (the hedge beside a grill, for example). Look just around
+    // the two points at finer resolution, then walk the clear segments.
     static bool RoundCorner(World world, Agent agent, Action action, Waypoint goal)
     {
         var story = StoryOf(agent);
         if ((goal.Story ?? story) != story || !GapFits(goal.X, goal.Z, story)) return false;
-        for (var ring = 1; ring <= 3; ring++)
+        var x0 = Math.Floor(agent.X * 10) / 10 + .05;
+        var z0 = Math.Floor(agent.Z * 10) / 10 + .05;
+        var queue = new Queue<(int X, int Z)>();
+        var parent = new Dictionary<(int X, int Z), (int X, int Z)>();
+        Waypoint At((int X, int Z) at) => new(x0 + at.X * .1, z0 + at.Z * .1, story);
+        bool Open(Waypoint a, Waypoint b) => SegmentClear(a.X, a.Z, b.X, b.Z, story, Grid.PINCH_RADIUS);
+        // Allow a step out of an initial overlap, never a step through it.
+        for (var x = -2; x <= 2; ++x)
+        for (var z = -2; z <= 2; ++z)
         {
-            for (var k = 0; k < 16; k++)
+            var p = At((x, z));
+            if (!GapFits(p.X, p.Z, story) || HitsBody(world, agent, p.X, p.Z) ||
+                !SegmentClear(agent.X, agent.Z, p.X, p.Z, story, Math.Min(Grid.PINCH_RADIUS, ClearRadius(agent.X, agent.Z, story)))) continue;
+            queue.Enqueue((x, z));
+            parent[(x, z)] = (x, z);
+        }
+        while (queue.TryDequeue(out var cell))
+        {
+            var here = At(cell);
+            if (Open(here, goal))
             {
-                var angle = k * Math.PI / 8;
-                var x = agent.X + .4 * ring * JsTrig.Cos(angle);
-                var z = agent.Z + .4 * ring * JsTrig.Sin(angle);
-                if (!GapFits(x, z, story) || HitsBody(world, agent, x, z) ||
-                    !SegmentClear(agent.X, agent.Z, x, z, story, Grid.PINCH_RADIUS) ||
-                    !SegmentClear(x, z, goal.X, goal.Z, story, Grid.PINCH_RADIUS)) continue;
-                action.Waypoints!.Insert(0, new Waypoint(x, z, story));
+                var route = new List<Waypoint> { goal };
+                for (var at = cell; ; at = parent[at])
+                {
+                    if (at == parent[at] || !Open(At(parent[at]), route[^1])) route.Add(At(at));
+                    if (at == parent[at]) break;
+                }
+                route.Reverse();
+                action.Waypoints = route;
                 action.Replans = (action.Replans ?? 0) + 1;
                 action.Stuck = 0;
                 return true;
+            }
+            foreach (var (dx, dz) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) })
+            {
+                var next = (X: cell.X + dx, Z: cell.Z + dz);
+                if (Math.Abs(next.X) > 25 || Math.Abs(next.Z) > 25 || parent.ContainsKey(next)) continue;
+                var point = At(next);
+                if (!GapFits(point.X, point.Z, story) || Bodies.BlockedByBody(world, agent, point.X, point.Z)) continue;
+                parent[next] = cell;
+                queue.Enqueue(next);
             }
         }
         return false;
@@ -921,7 +948,7 @@ public static partial class Actions
                 GiveUp(world, agent, action, blocked);
                 return;
             }
-            if (!occupied && waypoints.Count == 1 && remains < 1.5 && (action.Replans ?? 0) < MAX_REPLANS &&
+            if (!occupied && waypoints.Count == 1 && remains < 1.5 && action.Stuck == 5 && (action.Replans ?? 0) < MAX_REPLANS &&
                 RoundCorner(world, agent, action, target)) return;
         }
         if (occupied && action.Waypoints!.Count == 1 && action.Next.Type == "use")

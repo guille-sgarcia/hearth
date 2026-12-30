@@ -52,7 +52,7 @@ public class HeadwayTests : IDisposable
             Next = new() { Type = "use", ObjectId = grill.Id, Verb = "work", Clip = "cook", Hold = 8 }
         });
         Channels.Mirror(who);
-        var log = "";
+        var log = $"Start {Grid.BodyBlocked(who.X, who.Z, .3)}, goal {Grid.BodyBlocked(grill.UseX, grill.UseZ, .3)}";
         for (int i = 0; i < 18 && who.Action?.Type == "go"; i++)
         {
             Actions.ProgressAction(world, who, .3, .45);
