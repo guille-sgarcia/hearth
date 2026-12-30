@@ -1551,6 +1551,12 @@ def _render_layer(name, bpm, bars, chords, mode, seed, reverb_decay=1.35, peak_d
 
     wet = convolve_circular(mix, reverb_ir(3.8, reverb_decay, 4600))
     out = mix * 0.65 + wet * 0.55
+    # 6 ms cosine micro-taper at loop boundaries so both L and R channels meet cleanly at 0.0000
+    # across Vorbis MDCT framing (eliminates per-channel boundary jumps without audible dip).
+    fade = min(int(0.006 * SR), n // 8)
+    ramp = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, fade)))
+    out[:fade] *= ramp[:, None]
+    out[-fade:] *= ramp[::-1, None]
     write(name, soft_limit(out, peak_db), quality=3.5)
 
 

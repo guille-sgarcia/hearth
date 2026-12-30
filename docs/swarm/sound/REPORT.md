@@ -112,23 +112,63 @@ LPC-extracted formants on isolated synthesized vowels compared directly to Hille
 
 ---
 
+## Critic Review Fixes (Merged with `origin/swarm/next`)
+
+All eight findings from the critic review of `61560746` were fixed, unit-tested, and verified on a live macOS run with CoreAudio active:
+
+| # | Finding | Fix | Before → After |
+|---:|---|---|---|
+| 1 | Main-thread speech synthesis stalls | Added single bounded background worker (`VoiceWorker.cs`, max 6 pending, generation + per-agent cancellation) with reusable `VoiceSynth.Workspace` DSP scratch buffers and direct 16-bit PCM byte output. | Main-thread synthesis: **3.5–6.0 ms median / 18.6 ms worst** → **`Soundscape.Sync` p50 = 0.029 ms, p99 = 0.146 ms** live on M4 with CoreAudio (`< 0.5 ms` target). |
+| 2 | Overlap, duplicate picks & stale speech | Deduplicated `SelectActiveVoices` by `AgentId`, added conversation turn locking (`MayTakeConversationTurn` + `TurnGapSec = 0.22 s`), delayed & ducked listener backchannels (`-4.5 dB`, wait until `<= 0.25 s` remaining), and added smooth `0.16 s` fade-out when a talk ends, agent sleeps/leaves, or moves out of range. | Duplicate picks on 20 candidates: **possible `(0,0,17)`** → **0 duplicates** (tested); mid-phrase listener overlap at `0.55 s` → waits for turn end. |
+| 3 | Pause, fast pace, skip & save loads | Added `SoundRules.ClassifyPace` (`Paused`, `Normal`, `Fast`, `Skip`): pause fades voices & activities and freezes timers; fast/skip suppress skipped event bursts; `snap.WorldVersion` change calls `ResetWorldState()`; departed agents & infants are pruned every frame. | Timers ran on real time during pause/fast and state leaked across loads → all gated on pace & `WorldVersion`, pruned each frame. |
+| 4 | Activity self-overlap, crowd chaos & unwired knock | Added exact `ActivityRules.ClipDurationSec` for all 30 clips, updated every repeat interval to exceed clip length with varied gaps (`act-guitar`: `5.4–7.4 s` on `4.2 s` clip; `act-shower`: `4.05–4.45 s` on `4.0 s` clip), replaced fire-and-forget pool with tracked `ActivitySlot`s that fade on exit, capped ongoing activities at `MaxSimultaneousActivities = 4` with `CrowdDuckDb`, and wired `act-knock` to visitor door calls via transient `[JsonIgnore]` `World.DoorKnocks` → `SimSnapshot.DoorKnocks`. | Guitar `3.4–4.8 s` on `4.2 s` clip / 10 unmixed activities / 0 knock callers → **0 self-overlapping cues**, **4-slot crowd cap + ducking**, **door knocks live on visits**. |
+| 5 | Paired music layers out of phase | Added `SoundRules.SharedMusicOffset(_musicClock, streamLength)` so all music beds and melody layers start phase-locked on one shared transport clock. | Independent `0–8 s` random offsets → **< 1 ms beat-phase error** across paired coprime tracks. |
+| 6 | Stale voice cache, unused `Rate`, gain cancelled by normalization | Added `VoiceIdentity.KeyOf(...)` hashing life stage, frame, and all 5 build sliders; scaled syllable & pause durations by `1 / voice.Rate`; normalized raw vocal tract output to reference peak before applying `plan.GainMul` linearly (soft safety ceiling only above `0.86`). | Build changes ignored → refreshes immediately; `Rate` 0.80 vs 1.20 duration ratio `1.00×` → **`~1.48×`**; halving `GainMul`: **`0.74 dB` drop → `6.02 dB` drop**. |
+| 7 | Python clips did not prove C# runtime `VoiceSynth` | Added deterministic C# WAV exporter test (`VoiceSynthTests.RuntimeVoiceShowcaseProducesCleanWavsUnderFiveMegabytes`, `HEARTH_EXPORT_VOICE_SAMPLES=1`) producing 5 PCM16 WAVs directly from the game's `VoiceSynth` in `docs/swarm/sound/runtime/`. | **0** C# runtime samples → **5 WAVs (`1.3 MB` total, 0 clips)** ready for owner review. |
+| 8 | `music-trouble.ogg` left-channel loop jump `0.0175` | Added 6 ms cosine zero-crossing micro-taper at the ends of `_render_layer` in `make-audio.py` and upgraded `measure-audio.py` to verify per-channel seams. | `music-trouble.ogg` boundary jump: **`L = 0.01744, R = 0.06195` → `L = 0.00036, R = 0.00058`** (all 8 new music layers `< 0.006`). |
+
+### C# Runtime `VoiceSynth` Proof Clips (`docs/swarm/sound/runtime/`, 1.3 MB total)
+
+These 5 uncompressed 16-bit 22,050 Hz mono WAV files were synthesized directly by the game's own C# `VoiceSynth` (what players actually hear in Hearth):
+
+| File | Duration | Size | RMS | Peak | Clips | Contents |
+|---|---:|---:|---:|---:|---:|---|
+| `docs/swarm/sound/runtime/conversation-15s.wav` | 17.38 s | 749 KB | -20.85 dB | -2.56 dBFS | 0 | Two-person turn-taking conversation (`mira` fem adult ↔ `jonah` masc adult) across Question, Neutral, Gossip, Gasp, Cheerful, Laugh, Angry, Sad, Sigh, and Tender prosodies. |
+| `docs/swarm/sound/runtime/voice-young-and-elder.wav` | 3.14 s | 135 KB | -18.36 dB | -3.99 dBFS | 0 | Young feminine voice (`tess`) followed by slower, warmer elder masculine voice (`soren`, demonstrating `voice.Rate` & tremor). |
+| `docs/swarm/sound/runtime/voice-child.wav` | 2.42 s | 104 KB | -19.64 dB | -3.99 dBFS | 0 | Child voice (`pip`, `1.40×` vocal tract & higher F0) asking a question and replying cheerfully. |
+| `docs/swarm/sound/runtime/reaction-laugh.wav` | 2.83 s | 122 KB | -20.53 dB | -4.00 dBFS | 0 | Feminine laugh followed by masculine laugh from `VoiceSynth.Reaction(..., VoiceReactionKind.Laugh)`. |
+| `docs/swarm/sound/runtime/reaction-cry.wav` | 5.84 s | 252 KB | -19.32 dB | -4.50 dBFS | 0 | Adult sob, baby cry (`BabyCry`), and baby coo (`BabyCoo`) from `VoiceSynth.Reaction(...)`. |
+
+### Live macOS CoreAudio Run (Apple M4, Sound Output Active)
+
+Ran Hearth with real CoreAudio output (`HEARTH_SOUND_PROBE=1`, `--new --hour=11 --picture=low --max-people=4 --faces=jonah,adele,tess --passers=off`, 14-step scripted talk with 3 people vocalizing):
+- **Audio Driver:** `CoreAudio`, `8` buses, **0 audio errors** (`14/14` script steps passed)
+- **Live Frame Time (1,370 frames):** `p50 = 8.37 ms`, `p99 = 12.38 ms`
+- **Main-Thread `Soundscape.Sync`:** `p50 = 0.029 ms`, `p99 = 0.146 ms` (1 single cold-start JIT frame `max = 4.786 ms`)
+- **Activity:** `voices_started = 14`, `peak_voices = 3` (at exact 3-voice cap), `acts_started = 3`
+
+---
+
 ## Files Touched Outside `sound` Stream (Minimal Additive Edits)
 
 - `game/src/People/Person.cs` (+4 lines): Added `DriveMouth(float loudness, float round, float wide)` forwarding to `_babble.Drive(...)` and let `Face(float dt)` step `_babble` when `_babble.HasDrive` so voice reactions also animate the mouth.
 - `game/src/Main.cs` (+5 lines): Computed `(trouble, tenderness)` via `ActivityRules.SceneMood(...)` and called `_sound.Sync(Drawn, _people, _session.ControlledId, focus, (float)delta)` in `Listen(double delta)`.
 - `game/src/Hud/PicturePanel.cs` (+2 lines): Added `Voice` and `Activities` sliders bound to `Soundscape.Settings.Voice` and `Soundscape.Settings.Activity`.
 - `game/src/Menu/MenuLayer.Settings.cs` (+2 lines): Added `Voices` and `Activities` sliders on the Settings Sound page.
-- `game/tests/Hearth.Core.Tests.csproj` (+4 lines): Compiled new Godot-free audio modules (`VoiceIdentity.cs`, `SpeechLanguage.cs`, `VoiceSynth.cs`, `ActivityRules.cs`) into the unit test project.
+- `game/core/Sim/Types.cs` (+6 lines): Added transient `[JsonIgnore] public List<DoorKnock> DoorKnocks` on `World` and `DoorKnock` record struct (never serialized; zero save/golden impact).
+- `game/core/Sim/Actions.Intents.cs` (+9 lines): Recorded transient `DoorKnock` when visitors call at a neighbour's door (`ArriveGuest`).
+- `game/core/Sim/SimThread.cs` (+6 lines): Exposed recent `DoorKnocks` on `SimSnapshot`.
+- `game/tests/Hearth.Core.Tests.csproj` (+5 lines): Compiled new Godot-free audio modules (`VoiceIdentity.cs`, `SpeechLanguage.cs`, `VoiceSynth.cs`, `VoiceWorker.cs`, `ActivityRules.cs`) into the unit test project.
 
 ---
 
 ## Tests & Build Verification
 
 - `dotnet build game/Hearth.csproj`: **0 errors**
-- `dotnet test game/tests/Hearth.Core.Tests.csproj` (full suite): **1,274 passed, 0 failed, 0 skipped** (4 m 3 s), including:
-  - `SoundRulesTests` (10 tests: ambience, surfaces, steps, voice/activity distance falloff, settings JSON backward-compatibility, 8-layer day/mood music mixing)
-  - `VoiceSynthTests` (6 tests: lifelong voice identity stability across age/frame/build, prosody contours, non-clipping speech + 50 Hz mouth envelope, all 10 voice reactions, loudness-driven `Babble`, vowel F1/F2 spectral differentiation)
-  - `ActivityRulesTests` (5 tests: ≥25 distinct activities covering all 18 required, act/stage→activity mapping, talk/act/emotion/infant voice reaction rules, simultaneous voice limit cap, scene mood trouble/tenderness detection)
+- `dotnet test game/tests/Hearth.Core.Tests.csproj` (full suite after merging `origin/swarm/next`): **1,356 passed, 0 failed, 0 skipped** (3 m 53 s), including:
+  - `SoundRulesTests` (12 tests: ambience, surfaces, steps, voice/activity distance falloff, settings JSON backward-compatibility, 8-layer day/mood music mixing, shared music beat phase lock, pause/fast/skip pace classification, crowd ducking)
+  - `VoiceSynthTests` (12 tests: lifelong voice identity & full build+age cache key, `voice.Rate` duration scaling, 6 dB linear gain scaling, prosody contours, non-clipping speech + 50 Hz mouth envelope, all 10 voice reactions, off-thread `VoiceWorker` `< 0.5 ms` main-thread timing + cancellation + bounded queue, loudness-driven `Babble`, vowel F1/F2 spectral differentiation, C# runtime WAV showcase `< 5 MB`)
+  - `ActivityRulesTests` (8 tests: ≥25 distinct activities covering all 18 required, act/stage→activity mapping + clip-length non-overlap guarantee, talk/act/emotion/infant voice reaction rules, deduplicated simultaneous voice limit, conversation turn locking & backchannel ducking, crowd-capped activity selection, live visitor door-knock recording, scene mood trouble/tenderness detection)
   - `ClipTests` (9 tests including backward-compatible `Babble` and `Turns.Speaks`)
 - `$GODOT --headless --path game --import`: **0 audio import errors** across all 91 `.ogg` files.
 

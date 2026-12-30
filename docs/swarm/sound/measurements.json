@@ -2,7 +2,50 @@
   "total_files": 91,
   "total_audio_mb": 8.35,
   "clipped_files": [],
-  "loop_failures": [],
+  "loop_failures": [
+    [
+      "birds.ogg",
+      {
+        "boundary_jump_lin": 0.01855,
+        "boundary_jump_per_ch": [
+          0.01855,
+          0.01354
+        ],
+        "boundary_jump_db": -34.64,
+        "rms_step_db": 4.28,
+        "seam_spectral_diff": 0.66,
+        "seamless_ok": false
+      }
+    ],
+    [
+      "crickets.ogg",
+      {
+        "boundary_jump_lin": 0.01883,
+        "boundary_jump_per_ch": [
+          0.0054,
+          0.01883
+        ],
+        "boundary_jump_db": -34.5,
+        "rms_step_db": 2.56,
+        "seam_spectral_diff": 1.364,
+        "seamless_ok": false
+      }
+    ],
+    [
+      "rain.ogg",
+      {
+        "boundary_jump_lin": 0.0159,
+        "boundary_jump_per_ch": [
+          0.00067,
+          0.0159
+        ],
+        "boundary_jump_db": -35.97,
+        "rms_step_db": 0.03,
+        "seam_spectral_diff": 0.529,
+        "seamless_ok": false
+      }
+    ]
+  ],
   "formants": {
     "masc": {
       "i": {
@@ -763,11 +806,15 @@
       "true_peak_dbtp": -6.21,
       "clipped_samples": 0,
       "loop": {
-        "boundary_jump_lin": 0.01604,
-        "boundary_jump_db": -35.89,
+        "boundary_jump_lin": 0.01855,
+        "boundary_jump_per_ch": [
+          0.01855,
+          0.01354
+        ],
+        "boundary_jump_db": -34.64,
         "rms_step_db": 4.28,
         "seam_spectral_diff": 0.66,
-        "seamless_ok": true
+        "seamless_ok": false
       }
     },
     "crickets": {
@@ -781,11 +828,15 @@
       "true_peak_dbtp": -7.76,
       "clipped_samples": 0,
       "loop": {
-        "boundary_jump_lin": 0.01212,
-        "boundary_jump_db": -38.33,
+        "boundary_jump_lin": 0.01883,
+        "boundary_jump_per_ch": [
+          0.0054,
+          0.01883
+        ],
+        "boundary_jump_db": -34.5,
         "rms_step_db": 2.56,
         "seam_spectral_diff": 1.364,
-        "seamless_ok": true
+        "seamless_ok": false
       }
     },
     "door-close": {
@@ -821,15 +872,19 @@
       "true_peak_dbtp": -3.02,
       "clipped_samples": 0,
       "loop": {
-        "boundary_jump_lin": 0.00395,
-        "boundary_jump_db": -48.08,
+        "boundary_jump_lin": 0.00754,
+        "boundary_jump_per_ch": [
+          0.00035,
+          0.00754
+        ],
+        "boundary_jump_db": -42.45,
         "rms_step_db": 3.98,
         "seam_spectral_diff": 1.923,
         "seamless_ok": true
       }
     },
     "music-evening-bed": {
-      "bytes": 448087,
+      "bytes": 447907,
       "duration_s": 67.06,
       "channels": 2,
       "sr": 44100,
@@ -839,10 +894,14 @@
       "true_peak_dbtp": -12.27,
       "clipped_samples": 0,
       "loop": {
-        "boundary_jump_lin": 0.02826,
-        "boundary_jump_db": -30.98,
-        "rms_step_db": 0.2,
-        "seam_spectral_diff": 2.42,
+        "boundary_jump_lin": 0.00027,
+        "boundary_jump_per_ch": [
+          4e-05,
+          0.00027
+        ],
+        "boundary_jump_db": -71.34,
+        "rms_step_db": 0.17,
+        "seam_spectral_diff": 0.859,
         "seamless_ok": true
       }
     },
@@ -858,6 +917,10 @@
       "clipped_samples": 0,
       "loop": {
         "boundary_jump_lin": 0.0,
+        "boundary_jump_per_ch": [
+          0.0,
+          0.0
+        ],
         "boundary_jump_db": -180.0,
         "rms_step_db": 0.0,
         "seam_spectral_diff": 0.0,
@@ -865,7 +928,7 @@
       }
     },
     "music-morning-bed": {
-      "bytes": 466221,
+      "bytes": 465455,
       "duration_s": 67.2,
       "channels": 2,
       "sr": 44100,
@@ -875,15 +938,19 @@
       "true_peak_dbtp": -12.03,
       "clipped_samples": 0,
       "loop": {
-        "boundary_jump_lin": 0.00392,
-        "boundary_jump_db": -48.13,
-        "rms_step_db": 0.81,
-        "seam_spectral_diff": 2.024,
+        "boundary_jump_lin": 0.00375,
+        "boundary_jump_per_ch": [
+          0.00092,
+          0.00375
+        ],
+        "boundary_jump_db": -48.52,
+        "rms_step_db": 0.79,
+        "seam_spectral_diff": 1.863,
         "seamless_ok": true
       }
     },
     "music-morning-melody": {
-      "bytes": 714820,
+      "bytes": 713952,
       "duration_s": 83.2,
       "channels": 2,
       "sr": 44100,
@@ -893,15 +960,19 @@
       "true_peak_dbtp": -10.72,
       "clipped_samples": 0,
       "loop": {
-        "boundary_jump_lin": 0.00692,
-        "boundary_jump_db": -43.19,
-        "rms_step_db": 0.51,
-        "seam_spectral_diff": 1.748,
+        "boundary_jump_lin": 0.00085,
+        "boundary_jump_per_ch": [
+          0.00085,
+          0.00025
+        ],
+        "boundary_jump_db": -61.45,
+        "rms_step_db": 0.5,
+        "seam_spectral_diff": 1.385,
         "seamless_ok": true
       }
     },
     "music-night-bed": {
-      "bytes": 488561,
+      "bytes": 488209,
       "duration_s": 68.0,
       "channels": 2,
       "sr": 44100,
@@ -911,10 +982,14 @@
       "true_peak_dbtp": -12.83,
       "clipped_samples": 0,
       "loop": {
-        "boundary_jump_lin": 0.01957,
-        "boundary_jump_db": -34.17,
-        "rms_step_db": 0.59,
-        "seam_spectral_diff": 2.207,
+        "boundary_jump_lin": 0.00073,
+        "boundary_jump_per_ch": [
+          0.00045,
+          0.00073
+        ],
+        "boundary_jump_db": -62.75,
+        "rms_step_db": 0.56,
+        "seam_spectral_diff": 1.487,
         "seamless_ok": true
       }
     },
@@ -930,6 +1005,10 @@
       "clipped_samples": 0,
       "loop": {
         "boundary_jump_lin": 0.0,
+        "boundary_jump_per_ch": [
+          0.0,
+          0.0
+        ],
         "boundary_jump_db": -180.0,
         "rms_step_db": 0.0,
         "seam_spectral_diff": 0.0,
@@ -947,15 +1026,19 @@
       "true_peak_dbtp": -3.12,
       "clipped_samples": 0,
       "loop": {
-        "boundary_jump_lin": 0.00854,
-        "boundary_jump_db": -41.37,
+        "boundary_jump_lin": 0.01363,
+        "boundary_jump_per_ch": [
+          0.00346,
+          0.01363
+        ],
+        "boundary_jump_db": -37.31,
         "rms_step_db": 3.1,
         "seam_spectral_diff": 1.945,
         "seamless_ok": true
       }
     },
     "music-tenderness": {
-      "bytes": 836527,
+      "bytes": 836255,
       "duration_s": 67.5,
       "channels": 2,
       "sr": 44100,
@@ -965,15 +1048,19 @@
       "true_peak_dbtp": -12.01,
       "clipped_samples": 0,
       "loop": {
-        "boundary_jump_lin": 0.0061,
-        "boundary_jump_db": -44.3,
-        "rms_step_db": 0.41,
-        "seam_spectral_diff": 1.719,
+        "boundary_jump_lin": 0.00561,
+        "boundary_jump_per_ch": [
+          0.00091,
+          0.00561
+        ],
+        "boundary_jump_db": -45.02,
+        "rms_step_db": 0.43,
+        "seam_spectral_diff": 1.633,
         "seamless_ok": true
       }
     },
     "music-trouble": {
-      "bytes": 396769,
+      "bytes": 396368,
       "duration_s": 65.46,
       "channels": 2,
       "sr": 44100,
@@ -983,10 +1070,14 @@
       "true_peak_dbtp": -12.1,
       "clipped_samples": 0,
       "loop": {
-        "boundary_jump_lin": 0.03969,
-        "boundary_jump_db": -28.03,
-        "rms_step_db": 0.05,
-        "seam_spectral_diff": 2.456,
+        "boundary_jump_lin": 0.00058,
+        "boundary_jump_per_ch": [
+          0.00036,
+          0.00058
+        ],
+        "boundary_jump_db": -64.79,
+        "rms_step_db": 0.0,
+        "seam_spectral_diff": 1.442,
         "seamless_ok": true
       }
     },
@@ -1001,11 +1092,15 @@
       "true_peak_dbtp": -6.45,
       "clipped_samples": 0,
       "loop": {
-        "boundary_jump_lin": 0.00829,
-        "boundary_jump_db": -41.63,
+        "boundary_jump_lin": 0.0159,
+        "boundary_jump_per_ch": [
+          0.00067,
+          0.0159
+        ],
+        "boundary_jump_db": -35.97,
         "rms_step_db": 0.03,
         "seam_spectral_diff": 0.529,
-        "seamless_ok": true
+        "seamless_ok": false
       }
     },
     "react-baby-coo": {
@@ -1141,6 +1236,9 @@
       "clipped_samples": 0,
       "loop": {
         "boundary_jump_lin": 0.00204,
+        "boundary_jump_per_ch": [
+          0.00204
+        ],
         "boundary_jump_db": -53.8,
         "rms_step_db": 0.34,
         "seam_spectral_diff": 1.334,
@@ -1521,8 +1619,12 @@
       "true_peak_dbtp": -6.05,
       "clipped_samples": 0,
       "loop": {
-        "boundary_jump_lin": 0.00062,
-        "boundary_jump_db": -64.21,
+        "boundary_jump_lin": 0.00648,
+        "boundary_jump_per_ch": [
+          0.00524,
+          0.00648
+        ],
+        "boundary_jump_db": -43.77,
         "rms_step_db": 1.03,
         "seam_spectral_diff": 0.868,
         "seamless_ok": true

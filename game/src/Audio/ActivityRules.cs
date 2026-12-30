@@ -22,13 +22,27 @@ public readonly record struct VoiceCandidate(
     bool IsReaction,
     bool IsBaby);
 
+/// <summary>A candidate requesting one of the limited simultaneous ongoing activity slots.</summary>
+public readonly record struct ActivityCandidate(
+    string AgentId,
+    string Sound,
+    string ActKey,
+    float Distance,
+    bool IsControlled);
+
 /// <summary>
 /// Godot-free rules mapping Hearth acts, objects, emotions, conversation reactions, and infants to
 /// the 30 activity sounds, the 10 voice reactions, dynamic music mood weights (trouble/tenderness),
-/// and the simultaneous voice cap.
+/// conversation turn coordination, and simultaneous voice/activity caps.
 /// </summary>
 public static class ActivityRules
 {
+    /// <summary>Deliberate quieter level (dB) for brief listener backchannel sounds (chuckle, gasp, sigh).</summary>
+    public const float BackchannelDuckDb = -4.5f;
+
+    /// <summary>Minimum quiet turn gap (seconds) between one speaker finishing and their partner starting.</summary>
+    public const float TurnGapSec = 0.22f;
+
     /// <summary>All 30 synthesized activity sound stems in <c>res://audio/act-*.ogg</c>.</summary>
     public static readonly string[] AllActivities =
     {
@@ -66,137 +80,172 @@ public static class ActivityRules
         "act-clap",
     };
 
+    /// <summary>Exact synthesized duration (seconds) of each activity clip in <c>res://audio/</c>.</summary>
+    public static float ClipDurationSec(string sound) => sound switch
+    {
+        "act-pan" => 3.2f,
+        "act-chop" => 2.4f,
+        "act-stir" => 2.6f,
+        "act-kettle" => 3.4f,
+        "act-cutlery" => 2.1f,
+        "act-tap" => 3.0f,
+        "act-shower" => 4.0f,
+        "act-toilet" => 4.0f,
+        "act-keys" => 2.4f,
+        "act-page-turn" => 0.95f,
+        "act-pen" => 2.2f,
+        "act-sweep" => 2.6f,
+        "act-guitar" => 4.2f,
+        "act-record-player" => 5.4f,
+        "act-bed" => 1.6f,
+        "act-chair" => 1.1f,
+        "act-coins" => 1.4f,
+        "act-knock" => 1.35f,
+        "act-brush-teeth" => 2.2f,
+        "act-bath-splash" => 2.4f,
+        "act-fridge-open" => 1.8f,
+        "act-washer" => 3.6f,
+        "act-cloth-fold" => 1.6f,
+        "act-water-plant" => 2.4f,
+        "act-switch" => 0.32f,
+        "act-phone-ring" => 2.6f,
+        "act-tv-chatter" => 3.8f,
+        "act-dig" => 2.0f,
+        "act-hammer-mend" => 2.2f,
+        "act-clap" => 2.2f,
+        _ => 2.0f,
+    };
+
     /// <summary>
     /// Pick an activity sound cue for what a person is currently doing: their active <paramref name="actId"/>,
     /// the tool currently in hand (<paramref name="tool"/>), the furniture <paramref name="fixture"/>,
-    /// and the use stage ("enter", "hold", "exit"). Returns null if silent.
+    /// and the use stage ("enter", "hold", "exit"). Every repeat interval strictly exceeds the clip's
+    /// duration (<see cref="ClipDurationSec"/>) with natural varied breathing gaps so clips never self-overlap.
     /// </summary>
     public static ActivityCue? CueFor(string? actId, string? tool, string? fixture, string? clip, string? stage, uint roll = 0)
     {
-        // Stage transitions: sitting down / getting up on a chair, getting into/out of bed, flushing toilet on exit.
         if (stage == "enter")
         {
             if (fixture is "seat" or "bench" or "lounge" || clip == "sit")
-                return new ActivityCue("act-chair", 2.0f, 3.0f, -7f, OnEnterOnly: true);
+                return new ActivityCue("act-chair", 1.8f, 2.8f, -7f, OnEnterOnly: true);
             if (fixture == "bed" || clip is "sleep" or "nap")
-                return new ActivityCue("act-bed", 2.0f, 3.0f, -6f, OnEnterOnly: true);
+                return new ActivityCue("act-bed", 2.2f, 3.2f, -6f, OnEnterOnly: true);
             if (fixture == "larder" || clip == "snack")
-                return new ActivityCue("act-fridge-open", 2.0f, 3.0f, -5f, OnEnterOnly: true);
+                return new ActivityCue("act-fridge-open", 2.4f, 3.4f, -5f, OnEnterOnly: true);
             if (fixture == "lamp" || actId == "switch")
-                return new ActivityCue("act-switch", 1.5f, 2.0f, -5f, OnEnterOnly: true);
+                return new ActivityCue("act-switch", 1.2f, 2.0f, -5f, OnEnterOnly: true);
             if (fixture == "phone" || actId == "telephone")
-                return new ActivityCue("act-phone-ring", 3.0f, 4.0f, -6f, OnEnterOnly: true);
+                return new ActivityCue("act-phone-ring", 3.2f, 4.4f, -6f, OnEnterOnly: true);
             return null;
         }
 
         if (stage == "exit")
         {
             if (fixture == "toilet" || actId == "toilet" || clip == "toilet")
-                return new ActivityCue("act-toilet", 3.0f, 4.0f, -5f, OnExitOnly: true);
+                return new ActivityCue("act-toilet", 4.5f, 5.5f, -5f, OnExitOnly: true);
             if (fixture is "seat" or "bench" or "lounge")
-                return new ActivityCue("act-chair", 2.0f, 3.0f, -8f, OnExitOnly: true);
+                return new ActivityCue("act-chair", 1.8f, 2.8f, -8f, OnExitOnly: true);
             if (fixture == "bed")
-                return new ActivityCue("act-bed", 2.0f, 3.0f, -7f, OnExitOnly: true);
+                return new ActivityCue("act-bed", 2.2f, 3.2f, -7f, OnExitOnly: true);
             return null;
         }
 
-        // Ongoing activity loops / rhythmic cues during "hold" or standing acts.
+        // Ongoing activity cues during "hold" or standing acts: MinEverySec >= ClipDurationSec + breathing gap!
         switch (actId)
         {
             case "cook" or "cook with care" or "cook angrily" or "grill":
-                if (tool == "knife") return new ActivityCue("act-chop", 1.9f, 3.1f, -5f);
+                if (tool == "knife") return new ActivityCue("act-chop", 2.9f, 4.3f, -5f);
                 if (tool == "spoon")
                     return (roll % 3) == 0
-                        ? new ActivityCue("act-pan", 2.8f, 4.2f, -6f)
-                        : new ActivityCue("act-stir", 2.2f, 3.5f, -5f);
+                        ? new ActivityCue("act-pan", 3.4f, 4.6f, -6f)
+                        : new ActivityCue("act-stir", 3.1f, 4.5f, -5f);
                 return (roll % 4) switch
                 {
-                    0 => new ActivityCue("act-pan", 2.8f, 4.2f, -6f),
-                    1 => new ActivityCue("act-chop", 2.0f, 3.2f, -5f),
-                    2 => new ActivityCue("act-stir", 2.4f, 3.6f, -5f),
-                    _ => new ActivityCue("act-kettle", 4.5f, 7.0f, -8f),
+                    0 => new ActivityCue("act-pan", 3.4f, 4.6f, -6f),
+                    1 => new ActivityCue("act-chop", 2.9f, 4.3f, -5f),
+                    2 => new ActivityCue("act-stir", 3.1f, 4.5f, -5f),
+                    _ => new ActivityCue("act-kettle", 4.6f, 7.2f, -8f),
                 };
 
             case "eat" or "eat standing" or "fridge snack":
-                return new ActivityCue("act-cutlery", 2.3f, 4.0f, -7f);
+                return new ActivityCue("act-cutlery", 2.8f, 4.8f, -7f);
 
             case "wash hands":
-                return new ActivityCue("act-tap", 2.6f, 4.0f, -6f);
+                return new ActivityCue("act-tap", 3.2f, 4.4f, -6f);
 
             case "brush teeth":
-                return new ActivityCue("act-brush-teeth", 2.0f, 3.2f, -7f);
+                return new ActivityCue("act-brush-teeth", 2.5f, 3.8f, -7f);
 
             case "shower":
-                return new ActivityCue("act-shower", 3.6f, 4.4f, -6f);
+                return new ActivityCue("act-shower", 4.05f, 4.45f, -6f);
 
             case "bath":
-                return new ActivityCue("act-bath-splash", 3.4f, 5.4f, -7f);
+                return new ActivityCue("act-bath-splash", 3.6f, 5.8f, -7f);
 
             case "load clothes":
-                return new ActivityCue("act-washer", 3.8f, 5.2f, -7f);
+                return new ActivityCue("act-washer", 3.8f, 4.8f, -7f);
 
             case "fold clothes" or "shake rug":
-                return new ActivityCue("act-cloth-fold", 2.4f, 3.8f, -6f);
+                return new ActivityCue("act-cloth-fold", 2.4f, 4.0f, -6f);
 
             case "make bed":
                 return (roll & 1) == 0
-                    ? new ActivityCue("act-bed", 2.8f, 4.2f, -6f)
-                    : new ActivityCue("act-cloth-fold", 2.4f, 3.8f, -6f);
+                    ? new ActivityCue("act-bed", 2.6f, 4.2f, -6f)
+                    : new ActivityCue("act-cloth-fold", 2.4f, 3.9f, -6f);
 
             case "sweep":
-                return new ActivityCue("act-sweep", 1.8f, 2.9f, -5f);
+                return new ActivityCue("act-sweep", 3.0f, 4.4f, -5f);
 
             case "water plant":
-                return new ActivityCue("act-water-plant", 2.4f, 3.8f, -6f);
+                return new ActivityCue("act-water-plant", 2.8f, 4.4f, -6f);
 
             case "type" or "computer":
-                return new ActivityCue("act-keys", 1.7f, 2.8f, -6f);
+                return new ActivityCue("act-keys", 2.8f, 4.2f, -6f);
 
             case "write" or "study" or "paint picture" or "paint at easel":
                 return tool == "pen" || (roll % 3) != 0
-                    ? new ActivityCue("act-pen", 2.0f, 3.4f, -7f)
-                    : new ActivityCue("act-page-turn", 3.5f, 5.5f, -7f);
+                    ? new ActivityCue("act-pen", 2.7f, 4.2f, -7f)
+                    : new ActivityCue("act-page-turn", 3.5f, 5.8f, -7f);
 
             case "read" or "read poetry" or "browse shelf":
-                return new ActivityCue("act-page-turn", 4.2f, 7.5f, -7f);
+                return new ActivityCue("act-page-turn", 4.2f, 7.8f, -7f);
 
             case "play guitar":
-                return new ActivityCue("act-guitar", 3.4f, 4.8f, -4f);
+                return new ActivityCue("act-guitar", 5.4f, 7.4f, -4f);
 
             case "listen to music" or "dance":
-                return new ActivityCue("act-record-player", 5.2f, 6.4f, -6f);
+                return new ActivityCue("act-record-player", 5.6f, 6.8f, -6f);
 
             case "watch television":
-                return new ActivityCue("act-tv-chatter", 4.5f, 6.5f, -9f);
+                return new ActivityCue("act-tv-chatter", 4.4f, 6.6f, -9f);
 
             case "mend" or "carve":
-                return new ActivityCue("act-hammer-mend", 2.2f, 3.6f, -6f);
+                return new ActivityCue("act-hammer-mend", 2.8f, 4.4f, -6f);
 
             case "planting":
-                return new ActivityCue("act-dig", 2.1f, 3.5f, -5f);
+                return new ActivityCue("act-dig", 2.7f, 4.3f, -5f);
 
             case "market":
-                return new ActivityCue("act-coins", 4.5f, 7.5f, -7f);
+                return new ActivityCue("act-coins", 4.2f, 7.4f, -7f);
 
             case "audience" or "birthday":
-                return new ActivityCue("act-clap", 3.5f, 6.0f, -6f);
+                return new ActivityCue("act-clap", 3.8f, 6.4f, -6f);
 
             case "shift":
                 return (roll % 3) switch
                 {
-                    0 => new ActivityCue("act-pen", 3.2f, 5.0f, -8f),
-                    1 => new ActivityCue("act-coins", 5.0f, 8.0f, -8f),
-                    _ => new ActivityCue("act-keys", 3.0f, 5.0f, -8f),
+                    0 => new ActivityCue("act-pen", 3.2f, 5.2f, -8f),
+                    1 => new ActivityCue("act-coins", 4.8f, 7.8f, -8f),
+                    _ => new ActivityCue("act-keys", 3.2f, 5.0f, -8f),
                 };
 
             default:
-                // Fallback by fixture/clip when no specific act id is attached.
-                if (fixture == "guitar" || clip == "strum") return new ActivityCue("act-guitar", 3.4f, 4.8f, -4f);
-                if (fixture is "stereo" or "radio" || clip is "listen" or "dance") return new ActivityCue("act-record-player", 5.2f, 6.4f, -6f);
-                if (fixture == "shower" || clip == "bathe") return new ActivityCue("act-shower", 3.6f, 4.4f, -6f);
-                if (fixture == "sink" || clip == "rinse") return new ActivityCue("act-tap", 2.6f, 4.0f, -6f);
-                if (fixture == "bookcase" || clip == "read") return new ActivityCue("act-page-turn", 4.2f, 7.5f, -7f);
-                if (fixture is "counter" or "grill" || clip == "cook") return new ActivityCue("act-pan", 2.8f, 4.2f, -6f);
+                if (fixture == "guitar" || clip == "strum") return new ActivityCue("act-guitar", 5.4f, 7.4f, -4f);
+                if (fixture is "stereo" or "radio" || clip is "listen" or "dance") return new ActivityCue("act-record-player", 5.6f, 6.8f, -6f);
+                if (fixture == "shower" || clip == "bathe") return new ActivityCue("act-shower", 4.05f, 4.45f, -6f);
+                if (fixture == "sink" || clip == "rinse") return new ActivityCue("act-tap", 3.2f, 4.4f, -6f);
+                if (fixture == "bookcase" || clip == "read") return new ActivityCue("act-page-turn", 4.2f, 7.8f, -7f);
+                if (fixture is "counter" or "grill" || clip == "cook") return new ActivityCue("act-pan", 3.4f, 4.6f, -6f);
                 return null;
         }
     }
@@ -240,8 +289,7 @@ public static class ActivityRules
     }
 
     /// <summary>
-    /// Pick an occasional ambient voice reaction tied to an ongoing act, aside face, or strong emotion
-    /// (cry -> sob, tired -> yawn, cheerful/music/rocking -> hum, angry/seething -> grumble, sad/brood -> sigh).
+    /// Pick an occasional ambient voice reaction tied to an ongoing act, aside face, or strong emotion.
     /// </summary>
     public static VoiceReactionKind? ReactionForActAndEmotion(string? actId, string? actFace, string? emotion, double strength, uint roll)
     {
@@ -278,6 +326,22 @@ public static class ActivityRules
     }
 
     /// <summary>
+    /// Check whether <paramref name="agentId"/> may start speaking/reacting without talking over their
+    /// conversation partner (<paramref name="partnerId"/>): full turns wait until the partner finishes
+    /// (plus <see cref="TurnGapSec"/>); short listener backchannels wait until the partner is nearly done
+    /// (<paramref name="partnerRemainingSec"/> &lt;= 0.25 s).
+    /// </summary>
+    public static bool MayTakeConversationTurn(
+        bool partnerBusy,
+        float partnerRemainingSec,
+        bool isBackchannel)
+    {
+        if (!partnerBusy) return true;
+        if (isBackchannel) return partnerRemainingSec <= 0.25f;
+        return false;
+    }
+
+    /// <summary>
     /// Compute the lane's dynamic music mood overlays (<c>Trouble</c> 0..1, <c>Tenderness</c> 0..1)
     /// from the live snapshot around the listener so the score crossfades smoothly with what is happening.
     /// </summary>
@@ -305,7 +369,6 @@ public static class ActivityRules
 
             float w = own ? 1.0f : Math.Clamp(1f - dist / 16f, 0.15f, 0.85f);
 
-            // Trouble signals: fight/breakup, anger, crying/deep sadness, offended reactions.
             if (a.TalkTone is "fight" or "breakup") trouble = MathF.Max(trouble, 0.95f * w);
             else if (a.TalkReaction == "offends") trouble = MathF.Max(trouble, 0.60f * w);
 
@@ -318,7 +381,6 @@ public static class ActivityRules
 
             if (a.UseLabel == LiveOffers.CRY) trouble = MathF.Max(trouble, 0.85f * w);
 
-            // Tenderness signals: romance/fond/kiss/confide, flirting, cuddling, rocking baby, warm deep talk.
             if (a.TalkTone is "fond" or "kiss" or "partner" or "movein" or "confide")
                 tender = MathF.Max(tender, 0.90f * w);
             else if (a.TalkTopic is "flirt" or "deep" or "memory" && a.TalkReaction != "offends" && a.TalkReaction != "awkward")
@@ -343,24 +405,55 @@ public static class ActivityRules
     }
 
     /// <summary>
-    /// Select up to <paramref name="maxVoices"/> candidates allowed to vocalize simultaneously,
-    /// prioritizing the controlled person, active speakers, closer distance, and babies.
+    /// Select up to <paramref name="maxVoices"/> DISTINCT candidates allowed to vocalize simultaneously,
+    /// deduplicating by <c>AgentId</c> (keeping each person's highest-priority request) and prioritizing
+    /// the controlled person, active speakers, closer distance, and babies.
     /// </summary>
     public static List<string> SelectActiveVoices(IReadOnlyList<VoiceCandidate> candidates, int maxVoices = SoundRules.MaxSimultaneousVoices)
     {
-        var eligible = new List<(string Id, float Score)>(candidates.Count);
+        if (maxVoices <= 0 || candidates.Count == 0) return new List<string>();
+        var bestByAgent = new Dictionary<string, float>(candidates.Count);
         foreach (var c in candidates)
         {
-            if (SoundRules.VoiceGain(c.Distance, c.IsControlled) <= 0.01f) continue;
-            float score = SoundRules.VoiceGain(c.Distance, c.IsControlled);
+            float gain = SoundRules.VoiceGain(c.Distance, c.IsControlled);
+            if (gain <= 0.01f) continue;
+            float score = gain;
             if (c.IsControlled) score += 1.5f;
             if (c.IsSpeaking) score += 0.6f;
             if (c.IsReaction) score += 0.35f;
             if (c.IsBaby) score += 0.25f;
-            eligible.Add((c.AgentId, score));
+            if (!bestByAgent.TryGetValue(c.AgentId, out var prev) || score > prev)
+                bestByAgent[c.AgentId] = score;
         }
+        var eligible = new List<(string Id, float Score)>(bestByAgent.Count);
+        foreach (var kv in bestByAgent) eligible.Add((kv.Key, kv.Value));
         eligible.Sort((a, b) => b.Score.CompareTo(a.Score));
-        int take = Math.Min(Math.Max(0, maxVoices), eligible.Count);
+        int take = Math.Min(maxVoices, eligible.Count);
+        var result = new List<string>(take);
+        for (int i = 0; i < take; i++) result.Add(eligible[i].Id);
+        return result;
+    }
+
+    /// <summary>
+    /// Select up to <paramref name="maxActivities"/> DISTINCT nearest ongoing activity cues so a
+    /// crowded room stays legible and never plays ten activities on top of each other.
+    /// </summary>
+    public static List<string> SelectActiveActivities(IReadOnlyList<ActivityCandidate> candidates, int maxActivities = SoundRules.MaxSimultaneousActivities)
+    {
+        if (maxActivities <= 0 || candidates.Count == 0) return new List<string>();
+        var bestByAgent = new Dictionary<string, float>(candidates.Count);
+        foreach (var c in candidates)
+        {
+            float gain = SoundRules.ActivityGain(c.Distance);
+            if (gain <= 0.01f) continue;
+            float score = gain + (c.IsControlled ? 1.0f : 0f);
+            if (!bestByAgent.TryGetValue(c.AgentId, out var prev) || score > prev)
+                bestByAgent[c.AgentId] = score;
+        }
+        var eligible = new List<(string Id, float Score)>(bestByAgent.Count);
+        foreach (var kv in bestByAgent) eligible.Add((kv.Key, kv.Value));
+        eligible.Sort((a, b) => b.Score.CompareTo(a.Score));
+        int take = Math.Min(maxActivities, eligible.Count);
         var result = new List<string>(take);
         for (int i = 0; i < take; i++) result.Add(eligible[i].Id);
         return result;

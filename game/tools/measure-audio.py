@@ -160,11 +160,13 @@ def true_peak_db(data):
 
 
 def measure_loop_seam(data, sr):
-    """Quantify wraparound seamlessness between the end and start of a looping audio file."""
-    mono = np.mean(data.astype(np.float64), axis=1)
-    n = len(mono)
-    jump = float(abs(mono[-1] - mono[0]))
+    """Quantify wraparound seamlessness per-channel between the end and start of a looping audio file."""
+    d = data.astype(np.float64)
+    per_ch_jumps = [float(abs(d[-1, c] - d[0, c])) for c in range(d.shape[1])]
+    jump = max(per_ch_jumps)
     jump_db = 20.0 * np.log10(max(jump, 1e-9))
+    mono = np.mean(d, axis=1)
+    n = len(mono)
     w = min(int(0.25 * sr), n // 4)
     rms_start = float(np.sqrt(np.mean(mono[:w] ** 2)))
     rms_end = float(np.sqrt(np.mean(mono[-w:] ** 2)))
@@ -184,10 +186,11 @@ def measure_loop_seam(data, sr):
 
     return {
         "boundary_jump_lin": round(jump, 5),
+        "boundary_jump_per_ch": [round(j, 5) for j in per_ch_jumps],
         "boundary_jump_db": round(jump_db, 2),
         "rms_step_db": round(rms_step_db, 2),
         "seam_spectral_diff": round(seam_flux, 3),
-        "seamless_ok": bool(jump < 0.05 and (both_quiet or rms_step_db < 4.5)),
+        "seamless_ok": bool(jump < 0.015 and (both_quiet or rms_step_db < 4.5)),
     }
 
 

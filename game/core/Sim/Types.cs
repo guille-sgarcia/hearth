@@ -527,7 +527,13 @@ public sealed class World : JsObject
     /// <summary>Camera on the ground plane. Not stored.</summary>
     [JsonIgnore]
     public Watch? Watch { get; set; }
+    /// <summary>Recent knocks when visitors call at a house door (for spatial knock sound). Not stored.</summary>
+    [JsonIgnore]
+    public List<DoorKnock> DoorKnocks { get; } = new();
 }
+
+/// <summary>One visitor calling at a house door (transient view audio cue; never serialized).</summary>
+public readonly record struct DoorKnock(string AgentId, double X, double Z, double Story, double Stamp);
 
 // ---- social/types.ts
 

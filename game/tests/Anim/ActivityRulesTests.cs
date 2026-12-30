@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Hearth.Audio;
 using Hearth.Core.Sim;
 using Xunit;
@@ -26,25 +27,50 @@ public class ActivityRulesTests
     }
 
     [Fact]
-    public void ActsAndStagesMapToExpectedActivitySounds()
+    public void ActsAndStagesMapToExpectedActivitySoundsAndRespectClipLengths()
     {
-        Assert.Equal("act-chop", ActivityRules.CueFor("cook", "knife", "counter", "cook", "hold")?.Sound);
-        Assert.Equal("act-stir", ActivityRules.CueFor("cook", "spoon", "counter", "cook", "hold", roll: 1)?.Sound);
-        Assert.Equal("act-pan", ActivityRules.CueFor("cook", "spoon", "counter", "cook", "hold", roll: 0)?.Sound);
-        Assert.Equal("act-kettle", ActivityRules.CueFor("cook", null, "counter", "cook", "hold", roll: 3)?.Sound);
-        Assert.Equal("act-cutlery", ActivityRules.CueFor("eat", "fork", "table", "eat", "hold")?.Sound);
-        Assert.Equal("act-tap", ActivityRules.CueFor("wash hands", null, "sink", "rinse", "hold")?.Sound);
-        Assert.Equal("act-shower", ActivityRules.CueFor("shower", null, "shower", "bathe", "hold")?.Sound);
+        var ongoingChecks = new (string Expected, ActivityCue? Cue)[]
+        {
+            ("act-chop", ActivityRules.CueFor("cook", "knife", "counter", "cook", "hold")),
+            ("act-stir", ActivityRules.CueFor("cook", "spoon", "counter", "cook", "hold", roll: 1)),
+            ("act-pan", ActivityRules.CueFor("cook", "spoon", "counter", "cook", "hold", roll: 0)),
+            ("act-kettle", ActivityRules.CueFor("cook", null, "counter", "cook", "hold", roll: 3)),
+            ("act-cutlery", ActivityRules.CueFor("eat", "fork", "table", "eat", "hold")),
+            ("act-tap", ActivityRules.CueFor("wash hands", null, "sink", "rinse", "hold")),
+            ("act-shower", ActivityRules.CueFor("shower", null, "shower", "bathe", "hold")),
+            ("act-keys", ActivityRules.CueFor("type", null, "desk", "work", "hold")),
+            ("act-page-turn", ActivityRules.CueFor("read", "book in hand", "bookcase", "read", "hold")),
+            ("act-pen", ActivityRules.CueFor("write", "pen", "desk", "work", "hold")),
+            ("act-sweep", ActivityRules.CueFor("sweep", "broom", null, "sweep", "hold")),
+            ("act-guitar", ActivityRules.CueFor("play guitar", null, "guitar", "strum", "hold")),
+            ("act-record-player", ActivityRules.CueFor("listen to music", null, "stereo", "listen", "hold")),
+            ("act-coins", ActivityRules.CueFor("market", null, null, null, null)),
+            ("act-brush-teeth", ActivityRules.CueFor("brush teeth", null, "sink", "rinse", "hold")),
+            ("act-bath-splash", ActivityRules.CueFor("bath", null, "tub", "soak", "hold")),
+            ("act-washer", ActivityRules.CueFor("load clothes", null, "washer", "wash", "hold")),
+            ("act-cloth-fold", ActivityRules.CueFor("fold clothes", null, "dryer", "dry", "hold")),
+            ("act-water-plant", ActivityRules.CueFor("water plant", null, "plant", "water", "hold")),
+            ("act-tv-chatter", ActivityRules.CueFor("watch television", null, "television", "watch", "hold")),
+            ("act-hammer-mend", ActivityRules.CueFor("mend", null, "counter", "craft", "hold")),
+            ("act-dig", ActivityRules.CueFor("planting", null, null, null, null)),
+            ("act-clap", ActivityRules.CueFor("birthday", null, null, null, null)),
+        };
+
+        foreach (var (expected, cue) in ongoingChecks)
+        {
+            Assert.NotNull(cue);
+            Assert.Equal(expected, cue!.Value.Sound);
+            float clipLen = ActivityRules.ClipDurationSec(expected);
+            Assert.True(cue.Value.MinEverySec >= clipLen,
+                $"{expected}: MinEverySec ({cue.Value.MinEverySec}s) < ClipDurationSec ({clipLen}s) — would self-overlap!");
+            Assert.True(cue.Value.MaxEverySec > cue.Value.MinEverySec,
+                $"{expected}: MaxEverySec must vary above MinEverySec");
+        }
+
+        // Enter/exit one-shots
         Assert.Equal("act-toilet", ActivityRules.CueFor("toilet", null, "toilet", "toilet", "exit")?.Sound);
-        Assert.Equal("act-keys", ActivityRules.CueFor("type", null, "desk", "work", "hold")?.Sound);
-        Assert.Equal("act-page-turn", ActivityRules.CueFor("read", "book in hand", "bookcase", "read", "hold")?.Sound);
-        Assert.Equal("act-pen", ActivityRules.CueFor("write", "pen", "desk", "work", "hold")?.Sound);
-        Assert.Equal("act-sweep", ActivityRules.CueFor("sweep", "broom", null, "sweep", "hold")?.Sound);
-        Assert.Equal("act-guitar", ActivityRules.CueFor("play guitar", null, "guitar", "strum", "hold")?.Sound);
-        Assert.Equal("act-record-player", ActivityRules.CueFor("listen to music", null, "stereo", "listen", "hold")?.Sound);
         Assert.Equal("act-bed", ActivityRules.CueFor(null, null, "bed", "sleep", "enter")?.Sound);
         Assert.Equal("act-chair", ActivityRules.CueFor(null, null, "seat", "sit", "enter")?.Sound);
-        Assert.Equal("act-coins", ActivityRules.CueFor("market", null, null, null, null)?.Sound);
     }
 
     [Fact]
@@ -67,24 +93,81 @@ public class ActivityRulesTests
     }
 
     [Fact]
-    public void SimultaneousVoiceLimitPrioritizesControlledAndNearest()
+    public void SimultaneousVoiceLimitDeduplicatesSamePersonAndPrioritizesControlledAndNearest()
     {
+        // Include 20 candidates with heavy duplicates (mirrors critic finding: same person picked twice).
         var candidates = new List<VoiceCandidate>
         {
             new("far", 19f, false, true, false, false),
-            new("c1", 9f, false, true, false, false),
-            new("c2", 3f, false, true, false, false),
-            new("c3", 5f, false, false, true, false),
+            new("me", 8f, true, true, false, false),
+            new("me", 8f, true, false, true, false),
             new("me", 8f, true, true, false, false),
             new("c4", 2f, false, true, false, false),
+            new("c4", 2f, false, false, true, false),
+            new("c2", 3f, false, true, false, false),
+            new("c3", 5f, false, false, true, false),
+            new("c1", 9f, false, true, false, false),
         };
+        for (int i = 0; i < 11; i++)
+            candidates.Add(new VoiceCandidate($"extra-{i}", 6f + i * 0.5f, false, true, false, false));
 
         var picked = ActivityRules.SelectActiveVoices(candidates, SoundRules.MaxSimultaneousVoices);
         Assert.Equal(SoundRules.MaxSimultaneousVoices, picked.Count);
+        Assert.Equal(picked.Count, picked.Distinct().Count()); // zero duplicate AgentIds!
         Assert.Contains("me", picked);
         Assert.Contains("c4", picked);
         Assert.Contains("c2", picked);
         Assert.DoesNotContain("far", picked);
+    }
+
+    [Fact]
+    public void ConversationTurnHoldsFloorUntilPhraseEnds()
+    {
+        Assert.True(ActivityRules.MayTakeConversationTurn(partnerBusy: false, partnerRemainingSec: 0f, isBackchannel: false));
+        Assert.False(ActivityRules.MayTakeConversationTurn(partnerBusy: true, partnerRemainingSec: 1.4f, isBackchannel: false));
+        Assert.False(ActivityRules.MayTakeConversationTurn(partnerBusy: true, partnerRemainingSec: 0.1f, isBackchannel: false));
+        // Brief quieter backchannel only allowed near end of partner's phrase (<= 0.25s) or after finish.
+        Assert.False(ActivityRules.MayTakeConversationTurn(partnerBusy: true, partnerRemainingSec: 1.2f, isBackchannel: true));
+        Assert.True(ActivityRules.MayTakeConversationTurn(partnerBusy: true, partnerRemainingSec: 0.20f, isBackchannel: true));
+        Assert.True(ActivityRules.BackchannelDuckDb <= -3.5f);
+    }
+
+    [Fact]
+    public void SelectActiveActivitiesCapsCrowdPrefersNearestAndDeduplicates()
+    {
+        var list = new List<ActivityCandidate>
+        {
+            new("far", "act-pan", "cook", 19f, false),
+            new("me", "act-guitar", "play guitar", 7f, true),
+            new("me", "act-guitar", "play guitar", 7f, true),
+        };
+        for (int i = 0; i < 10; i++)
+            list.Add(new ActivityCandidate($"p{i}", "act-chop", "cook", 2f + i * 1.1f, false));
+
+        var picked = ActivityRules.SelectActiveActivities(list, SoundRules.MaxSimultaneousActivities);
+        Assert.Equal(SoundRules.MaxSimultaneousActivities, picked.Count);
+        Assert.Equal(picked.Count, picked.Distinct().Count());
+        Assert.Contains("me", picked);
+        Assert.Contains("p0", picked);
+        Assert.Contains("p1", picked);
+        Assert.DoesNotContain("far", picked);
+    }
+
+    [Fact]
+    public void VisitorCallingAtDoorRecordsDoorKnock()
+    {
+        var world = Worlds.CreateLane(7);
+        var guest = world.Agents.First(a => a.HouseholdId != "birch");
+        var birch = world.Households.First(h => h.Id == "birch");
+        var door = Households.DoorStep(birch.HomeChunkId)!.Value;
+        guest.X = door.X;
+        guest.Z = door.Z;
+        world.DoorKnocks.Clear();
+
+        Actions.BeginIntent(world, guest, new Intent { Type = "visit", HostHouseholdId = birch.Id });
+        Assert.NotEmpty(world.DoorKnocks);
+        Assert.Equal(guest.Id, world.DoorKnocks[^1].AgentId);
+        Assert.InRange(world.DoorKnocks[^1].X, door.X - 0.5, door.X + 0.5);
     }
 
     [Fact]

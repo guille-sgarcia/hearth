@@ -119,6 +119,46 @@ public static class SoundRules
     /// <summary>Hard cap on simultaneous speaking/reacting voices so crowded rooms stay warm and legible.</summary>
     public const int MaxSimultaneousVoices = 3;
 
+    /// <summary>Hard cap on simultaneous ongoing activity sounds so busy houses stay cozy, never cluttered.</summary>
+    public const int MaxSimultaneousActivities = 4;
+
+    /// <summary>Gentle crowd attenuation (dB) when multiple ongoing activities sound together.</summary>
+    public static float CrowdDuckDb(int activeCount) => activeCount switch
+    {
+        <= 2 => 0f,
+        3 => -1.5f,
+        4 => -3.0f,
+        _ => -4.5f,
+    };
+
+    /// <summary>
+    /// Phase-locked playback offset (seconds) for any music layer from one shared transport clock so
+    /// paired bed and melody tracks always lock onto the exact same beat.
+    /// </summary>
+    public static float SharedMusicOffset(double musicClockSec, double streamLengthSec)
+    {
+        if (streamLengthSec <= 0.01 || !double.IsFinite(musicClockSec)) return 0f;
+        double mod = musicClockSec % streamLengthSec;
+        if (mod < 0) mod += streamLengthSec;
+        return (float)mod;
+    }
+
+    /// <summary>How the simulation clock is currently advancing relative to normal 1x play.</summary>
+    public enum PlaybackPace { Paused, Normal, Fast, Skip }
+
+    /// <summary>
+    /// Classify simulation playback speed so soundscape fades voices/activities on pause, suppresses
+    /// skipped events during fast-forward (3x/6x) or time-skips, and scales timers cleanly at normal pace.
+    /// </summary>
+    public static PlaybackPace ClassifyPace(double timeScale, double pace, double simMinuteDelta, double defaultTimeScale = 1.5)
+    {
+        if (timeScale <= 0 || pace <= 0) return PlaybackPace.Paused;
+        if (simMinuteDelta > 5.0 || simMinuteDelta < -0.01) return PlaybackPace.Skip;
+        double speed = (timeScale * pace) / Math.Max(0.1, defaultTimeScale);
+        if (speed > 1.8) return PlaybackPace.Fast;
+        return PlaybackPace.Normal;
+    }
+
     /// <summary>
     /// How loud a person's voice or vocal reaction is at <paramref name="distance"/> metres from the listener:
     /// clear near the camera, tapering smoothly across the house/street, silent past <paramref name="far"/>.

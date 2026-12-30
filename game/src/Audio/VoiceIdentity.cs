@@ -64,6 +64,20 @@ public static class VoiceIdentity
     }
 
     /// <summary>
+    /// Stable cache key over every attribute that shapes a person's voice (life stage, frame, and all
+    /// five body build sliders). If any of these changes (aging up, makeover), the cached profile refreshes.
+    /// </summary>
+    public static string KeyOf(
+        string? lifeStage,
+        string? frame,
+        double height = 0.5,
+        double weight = 0.4,
+        double muscle = 0.4,
+        double chest = 0.5,
+        double shoulders = 0.5) =>
+        $"{(lifeStage ?? "adult").ToLowerInvariant()}|{(frame ?? "feminine").ToLowerInvariant()}|{(int)Math.Round(Math.Clamp(height, 0, 1) * 1000)}|{(int)Math.Round(Math.Clamp(weight, 0, 1) * 1000)}|{(int)Math.Round(Math.Clamp(muscle, 0, 1) * 1000)}|{(int)Math.Round(Math.Clamp(chest, 0, 1) * 1000)}|{(int)Math.Round(Math.Clamp(shoulders, 0, 1) * 1000)}";
+
+    /// <summary>
     /// Compute a person's steady voice profile from their permanent traits: id, life stage
     /// ("infant", "child", "teen", "young", "adult", "elder"), frame ("masculine" or "feminine"),
     /// and body build sliders (0..1, 0.5 mid).

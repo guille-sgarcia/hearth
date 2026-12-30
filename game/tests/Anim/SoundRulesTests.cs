@@ -157,4 +157,38 @@ public class SoundRulesTests
                 Assert.InRange(g, 0f, 1f);
         }
     }
+
+    [Fact]
+    public void SharedMusicOffsetLocksPairedLayersOnExactBeat()
+    {
+        // Morning (75 BPM, bar = 3.2s): 21-bar bed (67.2s) & 26-bar melody (83.2s)
+        double bar = 3.2;
+        double bedLen = 21 * bar;
+        double melLen = 26 * bar;
+        foreach (double t in new[] { 0.0, 4.75, 67.2, 123.45, 999.9, 3600.125 })
+        {
+            double bOff = SoundRules.SharedMusicOffset(t, bedLen);
+            double mOff = SoundRules.SharedMusicOffset(t, melLen);
+            Assert.InRange(bOff, 0, bedLen);
+            Assert.InRange(mOff, 0, melLen);
+            double pb = bOff % bar;
+            double pm = mOff % bar;
+            double diff = Math.Abs(pb - pm);
+            diff = Math.Min(diff, bar - diff);
+            Assert.True(diff < 1e-3, $"Phase mismatch at t={t}: bed={pb}, mel={pm}");
+        }
+    }
+
+    [Fact]
+    public void ClassifyPaceHandlesPauseNormalFastAndSkip()
+    {
+        Assert.Equal(SoundRules.PlaybackPace.Paused, SoundRules.ClassifyPace(0, 1, 0));
+        Assert.Equal(SoundRules.PlaybackPace.Paused, SoundRules.ClassifyPace(1.5, 0, 0));
+        Assert.Equal(SoundRules.PlaybackPace.Normal, SoundRules.ClassifyPace(1.5, 1, 0.05));
+        Assert.Equal(SoundRules.PlaybackPace.Fast, SoundRules.ClassifyPace(4.5, 1, 0.15));
+        Assert.Equal(SoundRules.PlaybackPace.Fast, SoundRules.ClassifyPace(9.0, 1, 0.30));
+        Assert.Equal(SoundRules.PlaybackPace.Skip, SoundRules.ClassifyPace(1.5, 1, 15.0));
+        Assert.Equal(SoundRules.PlaybackPace.Skip, SoundRules.ClassifyPace(1.5, 1, -2.0));
+        Assert.True(SoundRules.CrowdDuckDb(4) < SoundRules.CrowdDuckDb(1));
+    }
 }
