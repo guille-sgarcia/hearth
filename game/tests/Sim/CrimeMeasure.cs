@@ -107,4 +107,87 @@ public class CrimeMeasure
         }
         finally { BuildLife.ResetPublished(); Occupy.SetWalkField(null); }
     }
+
+    /// <summary>
+    /// <c>HEARTH_CRIME_STRESS="seed days"</c>: somebody on the lane is always at boiling point, so that all of it happens again and
+    /// again among real lives. The hard lines are looked at every half hour, and the lane is saved and read back each day.
+    /// </summary>
+    [Fact]
+    public void ALaneAtBoilingPoint()
+    {
+        if (Environment.GetEnvironmentVariable("HEARTH_CRIME_STRESS") is not { Length: > 0 } asked) return;
+        var parts = asked.Split(' ').Select(double.Parse).ToArray();
+        var (seed, days) = (parts[0], parts[1]);
+        var ends = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var faults = new HashSet<string>();
+        var found = new List<double>();
+        var clues = new List<string>();
+        var counted = new HashSet<string>();
+        try
+        {
+            BuildLife.ResetPublished();
+            var world = Worlds.CreateLane(seed);
+            Life.Ensure(world);
+            Crime.SetDark(world, "everyone");
+            world.Clock.TimeScale = Time.PACE_SCALE[3];
+            var end = Life.Now(world) + days * 1440;
+            var (next, day) = (0.0, world.Clock.Day);
+            while (Life.Now(world) < end)
+            {
+                SimLoop.Simulate(world, 0.5);
+                if (Life.Now(world) < next) continue;
+                next = Life.Now(world) + 30;
+                var state = world.Life!.Crime!;
+                var now = Life.Now(world);
+                state.Calm = 0;
+                if (!Plots.Active(state) && state.Bodies.Count == 0 && world.Clock.Minute is >= 600 and < 640)
+                {
+                    var grown = world.Agents.Where((agent) => Grown.Is(agent) && agent.Role != "player" && !Law.Kept(world, agent.Id)).OrderBy((agent) => Life.Hash(world, agent.Id, "boil", world.Clock.Day)).ToList();
+                    var target = grown.Skip(1).Concat(world.Agents.Where((agent) => agent.Role == "player" && Grown.Is(agent))).FirstOrDefault((agent) => !Plots.OnlyCarer(world, agent));
+                    if (grown.Count > 2 && target != null)
+                    {
+                        grown[0].Life!.Traits = new() { "hot-headed", "grudge-holder" };
+                        if (Life.Hash(world, "played", "boil", world.Clock.Day) < 0.2 && world.Agents.Find((agent) => agent.Role == "player") is { } me && Grown.Is(me) && !Plots.OnlyCarer(world, me)) target = me;
+                        CrimeMotiveTests.Feud(world, grown[0].Id, target.Id, 20);
+                        state.Grudges.RemoveAll((row) => row.Who == grown[0].Id && row.Target == target.Id);
+                        state.Grudges.Add(new Grudge { Who = grown[0].Id, Target = target.Id, Kind = "feud", Text = "boiling", Heat = 95, Since = now, Eased = now });
+                        Plots.Begin(world, grown[0], target);
+                    }
+                }
+                foreach (var plan in state.Plans.Where((plan) => plan.State != "over"))
+                {
+                    plan.Doubt = Math.Min(plan.Doubt, 30);
+                    if (Brooding.GrudgeOf(world, plan.Who, plan.Target) is { } hot) hot.Heat = 95;
+                }
+                foreach (var plan in state.Plans.Where((plan) => plan.State == "over" && counted.Add(plan.Id)))
+                {
+                    ends[plan.End ?? "?"] = ends.GetValueOrDefault(plan.End ?? "?") + 1;
+                    if (plan.CaseId is { } id) clues.Add(string.Join("", state.Clues.Where((clue) => clue.CaseId == id && clue.Points == plan.Who).GroupBy((clue) => clue.Shows).OrderBy((group) => group.Key).Select((group) => group.Key[..2] + group.Count())));
+                }
+                bool Young(string? id) => Crime.Find(world, id) is { } agent && !Grown.Is(agent);
+                foreach (var item in state.Cases)
+                {
+                    if (Young(item.Doer) || Young(item.Victim) || Young(item.FoundBy)) faults.Add($"a child in case {item.Id}");
+                    if (item.Kind == "killing" && item.Found is double at && counted.Add("found" + item.Id)) found.Add(at - item.At);
+                    if (item.FoundBy != null && item.FoundBy == item.Doer) faults.Add("found by the doer");
+                }
+                foreach (var clue in state.Clues) if (Young(clue.Holder) || Young(clue.Points)) faults.Add($"a child in clue {clue.Text}");
+                foreach (var plan in state.Plans.Where((plan) => plan.State != "over")) if (Young(plan.Who) || Young(plan.Target)) faults.Add("a child in a plan");
+                foreach (var body in state.Bodies) if (now - body.At > 15 * 60) faults.Add("nobody found them");
+                foreach (var home in world.Households)
+                    if (home.MemberIds.Count > 0 && Family.GrownAt(world, home.Id).Count == 0 && (world.Agents.Exists((agent) => agent.HouseholdId == home.Id) || Family.InfantsAt(world, home.Id).Any())) faults.Add($"children alone at {home.Id}");
+                if (!world.Agents.Exists((agent) => agent.Role == "player")) faults.Add("nobody is played");
+                if (world.Clock.Day == day) continue;
+                day = world.Clock.Day;
+                var text = SaveFormat.SaveWorld(world, "x");
+                var back = SaveFormat.LoadWorld(text);
+                if (Soak.Difference(text, SaveFormat.SaveWorld(back, "x")) is { } parted) faults.Add($"day {day}: {parted}");
+                // (Go on from the copy now and then, as somebody who comes back does.)
+                if (day % 5 == 0) { back.Clock.TimeScale = world.Clock.TimeScale; world = back; }
+            }
+            Out($"stress {seed}: {string.Join(" ", ends.Select((row) => $"{row.Key}:{row.Value}"))} | found after {string.Join(" ", found.Select((minutes) => $"{minutes:0}"))} min | against them {string.Join(" ", clues)} | lane {world.Agents.Count} | faults {faults.Count} {string.Join("; ", faults.Take(6))}");
+            Assert.Empty(faults);
+        }
+        finally { BuildLife.ResetPublished(); Occupy.SetWalkField(null); }
+    }
 }

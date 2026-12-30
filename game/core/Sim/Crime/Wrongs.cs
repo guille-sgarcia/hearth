@@ -62,8 +62,8 @@ public static class Wrongs
                     break;
                 // Once is a flirt. The same two again, on another day, is something else.
                 case "jealous" when Again(me, memory, did.Actor):
-                    Add(did.Actor, "cheated", fresh * 0.7, memory.Text, memory.Id);
-                    Add(memory.Participants?.FirstOrDefault((id) => id != me.Id && id != did.Actor), "cheated", fresh * 0.6, memory.Text, memory.Id);
+                    Add(did.Actor, "cheated", fresh * 0.85, memory.Text, memory.Id);
+                    Add(memory.Participants?.FirstOrDefault((id) => id != me.Id && id != did.Actor), "cheated", fresh * 0.7, memory.Text, memory.Id);
                     break;
                 case "betrayed_secret": Add(did.Actor, "betrayed", fresh, memory.Text, memory.Id); break;
                 case "robbed": Add(did.Actor, "ruined", fresh * 0.6, memory.Text, memory.Id); break;
