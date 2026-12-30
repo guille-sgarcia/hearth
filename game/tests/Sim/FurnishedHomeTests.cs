@@ -90,6 +90,8 @@ public class FurnishedHomeTests : IDisposable
         Assert.Equal($"{fridge.Label} is empty", outcome.Reason);
         Assert.Null(person.Action);
         Assert.False(person.Queue?.Count > 0);
+        Actions.BeginIntent(w, person, new Intent { Type = "work", ObjectId = fridge.Id, OfferId = offer });
+        Assert.Null(person.Action);
     }
 
     [Fact]

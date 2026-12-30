@@ -137,6 +137,9 @@ internal sealed class LaneInteriors
         Move("ash-bed", 8.02, 1.07);
         Move("ash-spare-bed-1", 9.48, 1.21, Up);
         Move("ash-lamp", 8.42, 2.24);
+        // Keep the cupboard under the stairs clear. The loft desk is independent.
+        Move("ash-desk", 10.55, 2.95);
+        Move("ash-desk-chair", 9.95, 2.95);
         Wall(8.76, 0, 8.76, 2.55);
         Put("room-decor-ceiling-light", 9.48, 1.32);
         Move("ash-bedroom-bookcase", 8.04, 4.65, Left);
@@ -227,7 +230,7 @@ internal sealed class LaneInteriors
     void Cedar()
     {
         Wall(2.95, 4.78, 2.95, 8, 6.1);
-        Put("room-bathroom-arched-mirror", .33, 5.6, Right);
+        Put("room-bathroom-arched-mirror", .33, 5.79, Right);
         Wall(0, 4.78, 2.95, 4.78);
         Wall(7.45, 4.76, 10, 4.76);
         Put("room-decor-ceiling-light", 5, 1.35);
@@ -321,7 +324,7 @@ internal sealed class LaneInteriors
         Put("room-bathroom-shower-stall", 10.19, 5.95);
         Put("room-bathroom-lidded-hamper", 8.63, 7.83);
         Put("dresser", 7.73, 0.54);
-        Put("nightstand", 8.61, 3.25);
+        Put("nightstand", 8.61, 4.00);
         Move("willow-desk", 8.6, 11.5);
         Move("willow-bookcase", 10.59, 9.87);
         Put("loveseat", 2.72, 10.05, Left);
@@ -358,7 +361,7 @@ internal sealed class LaneInteriors
         Move("moss-sink", 9.59, 6.4);
         Put("bath-plain", 8.64, 5.35, Right);
         Put("room-bathroom-skirted-toilet", 7.86, 7.05, Up);
-        Put("nightstand", 7.61, 3.12);
+        Put("nightstand", 7.61, 3.76);
         Put("dresser", 6.52, 0.51);
         Put("room-bedroom-laundry-hamper", 9.5, 4);
         Move("moss-desk", 8, 10.48);
@@ -379,7 +382,7 @@ internal sealed class LaneInteriors
     void Orchard()
     {
         Wall(9.02, 4.88, 9.02, 8.34, 6.59);
-        Put("room-bathroom-arched-mirror", 11.67, 7.5, Left);
+        Put("room-bathroom-arched-mirror", 11.67, 7.25, Left);
         Wall(9.02, 4.88, 12, 4.88);
         Wall(9.02, 8.34, 12, 8.34);
         Wall(7, 0, 7, 4.88);

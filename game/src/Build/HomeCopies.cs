@@ -12,13 +12,17 @@ namespace Hearth.Build;
 /// </summary>
 public static class HomeCopies
 {
+    static bool HasDistanceMesh(List<MeshInstance3D> meshes) =>
+        meshes.Any(m => m.VisibilityRangeBegin > 0 || m.VisibilityRangeEnd > 0);
+
     // Extra shop models can also use a vertex-coloured distance copy, provided
     // it can represent every material. Keep detailed texture maps on the originals.
     public static void AddIfComplex(Node3D root, string stem, string? finish)
     {
+        if (Has(stem) || stem is "washer" or "dryer" or "fridge") return;
         var meshes = BuildKit.Meshes(root).Where(m => m.Mesh != null).ToList();
         if (meshes.Sum(m => m.Mesh.GetSurfaceCount()) < 3 ||
-            meshes.Any(m => m.Skin != null || !m.Visible) ||
+            HasDistanceMesh(meshes) || meshes.Any(m => m.Skin != null || !m.Visible) ||
             root.FindChildren("*", "AnimationPlayer", true, false).Count != 0) return;
         var materials = meshes.SelectMany(m => Enumerable.Range(0, m.Mesh.GetSurfaceCount())
             .Select(i => m.GetSurfaceOverrideMaterial(i) ?? m.Mesh.SurfaceGetMaterial(i))).ToList();
@@ -37,12 +41,13 @@ public static class HomeCopies
 
     static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
 
-    public static bool Has(string stem) => stem.StartsWith("home/") || stem == "study/bookshelf";
+    public static bool Has(string stem) => stem.StartsWith("home/");
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish)
     {
         var meshes = BuildKit.Meshes(node).Where((m) => m.Mesh != null).ToList();
+        if (HasDistanceMesh(meshes)) return;
         var key = $"{stem}|{finish}";
         if (!Made.TryGetValue(key, out var copy)) Made[key] = copy = Join(node, meshes);
         if (copy is not { } made) return;

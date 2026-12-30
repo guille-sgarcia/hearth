@@ -11,15 +11,18 @@ namespace Hearth.Core.Building;
 public sealed class BuildingViews<T> where T : class
 {
     readonly Dictionary<string, (T View, string Drawing, bool Bath)> _lots = new();
-    public IEnumerable<T> Views => _lots.Values.Select(pair => pair.View);
+    // The play loop iterates this array directly every frame.
+    public T[] Views { get; private set; } = Array.Empty<T>();
 
     public void Sync(IReadOnlyList<HouseholdModel> models, bool ashBath, Func<T> create,
         Action<T, HouseholdModel> rebuild, Action<T> remove)
     {
+        bool changed = false;
         foreach (var place in _lots.Keys.Where(id => !models.Any(m => m.ResidencePlaceId == id)).ToArray())
         {
             remove(_lots[place].View);
             _lots.Remove(place);
+            changed = true;
         }
         foreach (var model in models)
         {
@@ -27,9 +30,11 @@ public sealed class BuildingViews<T> where T : class
             var drawing = BuildingIndex.SerializeBuilding(model);
             var bath = model.AdoptedStructureId == AshBath.HOUSE && ashBath;
             if (_lots.TryGetValue(place, out var current) && current.Drawing == drawing && current.Bath == bath) continue;
+            changed |= current.View == null;
             var view = current.View ?? create();
             rebuild(view, model);
             _lots[place] = (view, drawing, bath);
         }
+        if (changed) Views = _lots.Values.Select(pair => pair.View).ToArray();
     }
 }

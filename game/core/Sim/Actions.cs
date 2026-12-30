@@ -1069,6 +1069,8 @@ public static partial class Actions
         if (obj == null) return Outcome.Fail("That is not here");
         var offer = ObjectActions.OffersFor(obj).FirstOrDefault(item => item.Id == actionId) ?? LiveOffers.Find(world, agent, obj, actionId);
         if (offer == null) return Outcome.Fail("Nothing to do there");
+        // Cooking needs stock in the selected pantry even when food is already in hand.
+        if (offer.Clip == "cook" && obj.Servings <= 0) return Outcome.Fail($"{obj.Label} is empty");
         var source = obj;
         obj = Kitchen.Station(world, agent, obj, offer);
         if (ObjectActions.ApplyOffer(obj, offer)) return Outcome.Done;

@@ -90,7 +90,7 @@ public sealed class DrawnHouse
         }
         _bounds = Bounds(model);
         _house.Sync(model, keep);
-        foreach (var piece in model.Furniture.Where(f => f.Catalog == "decor/floor-lamp"))
+        foreach (var piece in model.Furniture.Where(f => f.Catalog == "decor/floor-lamp" && f.Builtin != "ash-lamp"))
         {
             var y = Stories.FinishedFloorY(piece.Story ?? 0, Stories.GroundWallTop(model)) + 1.47;
             var lamp = new OmniLight3D
@@ -393,7 +393,9 @@ public sealed class DrawnHouse
         foreach (var item in _model.Furniture)
         {
             if (item.Builtin == null || !InRoom(item.Position, item.Story ?? 0)) continue;
-            foreach (var (node, _) in BuiltinDrawing.NodesOf(item.Id)) node.Visible = !Closed;
+            // Room lights keep their own switch state behind a closed roof.
+            foreach (var (node, _) in BuiltinDrawing.NodesOf(item.Id))
+                if (HearthMeta.Kind(node) != "light_socket") node.Visible = !Closed;
         }
     }
 
@@ -401,6 +403,9 @@ public sealed class DrawnHouse
     {
         _pieces.Clear();
         var furniture = model.Furniture.ToDictionary(f => f.Id);
+        var shell = OverLane && model.AdoptedStructureId is { } lot ? Hearth.Core.Sim.Layout.StructureById(lot) : null;
+        bool UnderRoof(Vec2 point) => shell != null && point.X >= shell.MinX && point.X <= shell.MaxX &&
+            point.Z >= shell.MinZ && point.Z <= shell.MaxZ;
         foreach (var child in _house.GetChildren())
         {
             if (child is not Node3D node || !node.HasMeta("hearth_build")) continue;
@@ -424,8 +429,10 @@ public sealed class DrawnHouse
                     mount = new Vector3((float)x, 0, (float)z);
                 }
             }
-            // Keep physics live behind a closed roof, but skip the new partitions and their doors too.
-            indoors |= OverLane && Hearth.Core.Sim.BuildLife.InteriorPartition(wallId);
+            // A starting partition keeps its ID when moved outside. Hide it and its
+            // openings only if the entire segment still lies under the lane roof.
+            indoors |= wall != null && Hearth.Core.Sim.BuildLife.InteriorPartition(wallId) &&
+                UnderRoof(wall.A) && UnderRoof(wall.B);
             _pieces.Add(new Piece(node, kind, story, wallId, partition, indoors, (float)(wall?.Height ?? 2.4), wall == null ? 0 : (float)Geom.Dist(wall.A, wall.B)) { Mount = mount });
         }
     }

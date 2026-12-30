@@ -154,9 +154,12 @@ void fragment() {
 
     // ---- Sync --------------------------------------------------------------------------------
 
+    HouseholdModel? _drawn;
+
     /// <summary>Rebuild the household from the model. The node moves to the model's city anchor.</summary>
     public void Sync(HouseholdModel model, HashSet<Node>? keep = null)
     {
+        _drawn = model;
         foreach (var child in GetChildren())
         {
             if (keep?.Contains(child) == true) continue;
@@ -244,9 +247,23 @@ void fragment() {
         AddChild(PlaceYard(model));
     }
 
-    /// <summary>A move or swatch affects one piece. Keep the surrounding house in place.</summary>
+    /// <summary>The editor replaces the model on each move. A vase stays at its own
+    /// coordinates when the table moves, but may gain or lose a support there.</summary>
     public void RefreshPiece(HouseholdModel model, string id)
     {
+        if (_drawn is { } before)
+        {
+            foreach (var prop in model.Furniture)
+            {
+                if (prop.Id == id || Catalog.MountOf(prop) != "top" || !Pieces.TryGetValue(prop.Id, out var mounted)) continue;
+                var level = Stories.StoryOf(prop.Story);
+                var delta = Catalog.TopUnder(model, prop.Position, level) - Catalog.TopUnder(before, prop.Position, level);
+                if (delta == 0) continue;
+                Rest[prop.Id] += (float)delta;
+                mounted.Position = mounted.Position with { Y = Rest[prop.Id] };
+            }
+        }
+        _drawn = model;
         if (Pieces.Remove(id, out var old))
         {
             Rest.Remove(id);

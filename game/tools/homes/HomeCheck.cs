@@ -68,7 +68,9 @@ public partial class HomeCheck : Node
     void Books(HouseholdModel home)
     {
         var view = Draw(home);
-        foreach (var shelf in home.Furniture.Where(p => p.Catalog == "study/bookshelf"))
+        var shelves = home.Furniture.Where(p => p.Catalog == "study/bookshelf").ToList();
+        Require(shelves.Count == 2, "Missing Orchard bookcases");
+        foreach (var shelf in shelves)
         {
             var meshes = BuildKit.Meshes(view.Pieces[shelf.Id]).ToList();
             Require(meshes.Any(m => m.VisibilityRangeEnd == 0 && Enumerable.Range(0, m.Mesh.GetSurfaceCount())
@@ -80,10 +82,14 @@ public partial class HomeCheck : Node
     {
         var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
         AddChild(city);
+        LaneFurniture.Sort(city);
         var lane = LaneIndex.Build(city);
+        LaneFurniture.Rest(lane);
+        var lights = new LaneLights(lane, city);
         var socket = lane.Sockets.Single(s => s.Lamp == "bed").Socket;
-        var light = new OmniLight3D();
-        socket.AddChild(light);
+        var light = socket.GetChildren().OfType<OmniLight3D>().Single();
+        var state = new LaneState();
+        lights.Update(state, 1, "ash-house");
         var at = socket.GlobalPosition;
         var def = Builtins.ById("ash-lamp")!;
         void Verify(HouseholdModel model)
@@ -99,6 +105,12 @@ public partial class HomeCheck : Node
         var moved = Revise.TryMoveFurniture(home, item.Id, new Vec2(10, 8.5), Math.PI / 2);
         Require(moved.Ok, "Lamp move refused");
         Verify(moved.Value);
+        state.LampSwitch = id => id != "ash-lamp";
+        lights.Update(state, 1, "ash-house");
+        Require(!light.IsVisibleInTree(), "Moved lamp ignored the switch");
+        state.LampSwitch = _ => true;
+        lights.Update(state, 1, "ash-house");
+        Require(light.IsVisibleInTree(), "Moved lamp stayed off");
         Verify(home);
         BuiltinDrawing.Apply(lane, Hearth.Core.Building.Validate.TryRemoveFurniture(home, item.Id).Value);
         Require(!light.IsVisibleInTree(), "Sold lamp still shines");
@@ -117,6 +129,7 @@ public partial class HomeCheck : Node
                 VisibilityRangeBegin = name == "Far" ? 12 : 0
             });
         HomeCopies.AddIfComplex(root, "fridge", null);
+        HomeCopies.Add(root, "fridge", null);
         Require(root.GetChildCount() == 3 && root.GetChild<MeshInstance3D>(0).VisibilityRangeEnd == 0,
             "Generic distance copy replaced the dedicated front");
     }

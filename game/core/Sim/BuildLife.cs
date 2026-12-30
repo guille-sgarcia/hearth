@@ -218,6 +218,7 @@ public static class BuildLife
 
     internal static bool Usable(HouseholdModel model, FurniturePiece piece, IReach? reach, HashSet<Vec2>? keepClear)
     {
+        if (Catalog.MountOf(piece) == "ceiling") return true;
         bool Reached(double x, double z)
         {
             if (reach?.Has(x, z, piece.Story ?? 0) == false) return false;
@@ -393,7 +394,8 @@ public static class BuildLife
         if (piece.Kind == "prop") prop = PropUse(piece);
         if (piece.Kind == "prop" && prop == null) return null;
         var at = Geom.LocalToCity(model.CityAnchor, piece.Position);
-        var spot = UseSpot(model, piece, walkable);
+        // Ceiling switches act immediately and need no place to stand below the bulb.
+        var spot = Catalog.MountOf(piece) == "ceiling" ? piece.Position : UseSpot(model, piece, walkable);
         var reach = piece.Footprint.Depth / 2 + USE_REACH;
         var use = Geom.LocalToCity(model.CityAnchor, spot ?? new Vec2(piece.Position.X + JsTrig.Sin(piece.Rotation) * reach, piece.Position.Z + JsTrig.Cos(piece.Rotation) * reach));
         var spec = prop != null ? new UseSpec(prop.Value.Kind, prop.Value.Fixture, prop.Value.Servings, USE["prop"].VerbLabel) : USE[piece.Kind];
