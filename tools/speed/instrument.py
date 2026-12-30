@@ -100,3 +100,23 @@ code = code.replace('if (_shots != null)', 'if (_shots != null && (_cuts.Length 
 code = code.replace('$"{_stops[_at].Name}.png"', '$"{_stops[_at].Name}{Variant}.png"')
 code = code.replace('$"{_out}.{_tour[_at / _tourSize]}.{_stops[_at].Name}.csv"', '$"{_out}.{_tour[_at / _tourSize]}.{_stops[_at].Name}{(_cuts.Length == 0 ? "" : "." + _at)}.csv"')
 path.write_text(code)
+
+p = Path('src/View/Flora/FloraView.cs')
+s = p.read_text()
+s = s.replace('    void Detail()', '''    bool _lighter;
+    public void TrialDetail(bool lighter)
+    {
+        _lighter = lighter;
+        _quality = null;
+        Detail();
+        foreach (var (node, shadow, tree) in _plants)
+            if (shadow && !tree) node.Visible = !lighter;
+    }
+
+    void Detail()''')
+s = s.replace('_detail = FloraDetail.Of((int)quality);', '''_detail = FloraDetail.Of((int)quality);
+        if (_lighter) _detail = _detail with { Near = 8, Mid = 29, Small = 11 };''')
+p.write_text(s)
+code = path.read_text().replace('        _frame++;', '        _frame++;\n        TrialFrame();')
+code = code.replace('(_cuts.Length == 0 || _at == 0 || Variant == "auto")', '(_cuts.Length == 0 || _at == 0 || Variant == "auto" || (_proof && Array.IndexOf(_cuts, Variant) == _at))')
+path.write_text(code)

@@ -12,6 +12,26 @@ public partial class Bench
         .Split(',', StringSplitOptions.RemoveEmptyEntries);
     string Variant => _cuts.Length == 0 ? "" : _cuts[_at / _tourSize];
     bool _autoAdded;
+    readonly bool _proof = System.Environment.GetEnvironmentVariable("SPEED_PROOF") == "1";
+    readonly bool _pan = System.Environment.GetEnvironmentVariable("SPEED_PAN") == "1";
+    float[]? _glow;
+    Light3D[]? _shadowLights;
+
+    void TrialFrame()
+    {
+        if (_cuts.Length == 0) return;
+        if (Variant == "shadows" && _shadowLights != null)
+            foreach (var light in _shadowLights) light.ShadowEnabled = false;
+        if (!_pan || _shots == null || _frame < _settle || _frame > _settle + _sample) return;
+        int i = _frame - _settle;
+        if (i > 0)
+        {
+            System.IO.Directory.CreateDirectory(_shots);
+            GetViewport().GetTexture()?.GetImage()?.SavePng(System.IO.Path.Combine(_shots, $"{Variant}-{i:000}.png"));
+        }
+        _game.Camera.Yaw = _stops[_at].Yaw + 0.14f * Mathf.Sin(i * Mathf.Pi * 2 / _sample);
+        _game.Camera.Snap();
+    }
 
     void ConfigureCut()
     {
@@ -38,8 +58,31 @@ public partial class Bench
         foreach (var node in lane.Batches.GetChildren().OfType<MeshInstance3D>())
             if (node.Name.ToString().EndsWith("_glass", StringComparison.Ordinal))
                 node.Layers = cut == "glass" ? 0u : 1u;
-        foreach (var light in GetTree().Root.FindChildren("*", "Light3D", true, false).OfType<Light3D>())
-            RenderingServer.LightSetShadow(light.GetBase(), cut != "shadows" && light.ShadowEnabled);
+        _shadowLights ??= GetTree().Root.FindChildren("*", "Light3D", true, false).OfType<Light3D>()
+            .Where(light => light.ShadowEnabled).ToArray();
+        foreach (var light in _shadowLights) light.ShadowEnabled = cut != "shadows";
+        _game.Air.Sun.ShadowEnabled = cut != "shadows";
+        if (cut.StartsWith("m60", StringComparison.Ordinal))
+        {
+            PictureSettings.SetScale(view, 0.6f);
+            string[] features = cut.Split('-');
+            lane.Materials.Flora?.TrialDetail(features.Contains("flora"));
+            if (features.Contains("split"))
+                _game.Air.Sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits;
+            if (features.Contains("fxaa"))
+            {
+                view.Msaa3D = Viewport.Msaa.Disabled;
+                view.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Fxaa;
+            }
+            _glow ??= Enumerable.Range(0, 7).Select(i => env.GetGlowLevel(i)).ToArray();
+            for (int i = 0; i < 7; i++)
+                env.SetGlowLevel(i, features.Contains("glow") && i >= 3 ? 0 : _glow[i]);
+            if (features.Contains("outdoor") && _stops[_at].Name == "twelve")
+                env.SdfgiEnabled = false;
+        }
+        if (_proof)
+            foreach (var person in GetTree().Root.FindChildren("*", "Node3D", true, false).OfType<Hearth.People.Person>())
+                person.SetProcess(false);
         _scale = view.Scaling3DScale;
     }
 }
