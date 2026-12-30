@@ -94,7 +94,7 @@ public partial class BuildMode : Node3D
     double _keyHoldTime;
     double _keyRepeatCooldown;
     Vector2 _heldDir;
-    public bool IsInteracting => _drag != null || _drawing || (_hand == "place" && _ghostPoint != null);
+    public bool IsInteracting => _drag != null || _drawing;
 
     /// <summary>The slip shown beside a piece being placed or selected (design section 12; passive information only).</summary>
     public sealed record BuildSlip(
@@ -566,7 +566,7 @@ public partial class BuildMode : Node3D
 
         foreach (var item in _cutNodes)
         {
-            if (!GodotObject.IsInstanceValid(item.Node)) continue;
+            if (!GodotObject.IsInstanceValid(item.Node) || !item.Node.IsInsideTree()) continue;
             if (item.Kind == "roof")
             {
                 item.Node.Visible = mode == "up";

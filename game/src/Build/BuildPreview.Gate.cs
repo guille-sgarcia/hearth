@@ -31,8 +31,18 @@ public partial class BuildPreview
             for (var i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         }
 
-        void MouseMove(Vector2 p) => Input.ParseInputEvent(new InputEventMouseMotion { Position = p, GlobalPosition = p });
-        void MouseClick(Vector2 p, bool press) => Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = press, Position = p, GlobalPosition = p });
+        void MouseMove(Vector2 p)
+        {
+            Input.WarpMouse(p);
+            Input.ParseInputEvent(new InputEventMouseMotion { Position = p, GlobalPosition = p });
+            Input.FlushBufferedEvents();
+        }
+        void MouseClick(Vector2 p, bool press)
+        {
+            Input.WarpMouse(p);
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = press, Position = p, GlobalPosition = p });
+            Input.FlushBufferedEvents();
+        }
         void PressKey(Key key, bool shift = false) => Input.ParseInputEvent(new InputEventKey { Keycode = key, Pressed = true, ShiftPressed = shift });
 
         try
@@ -255,6 +265,13 @@ public partial class BuildPreview
             _build.Choose("window-garden");
             await Frames(2);
             var winScreen = _build.ScreenOf(midWall, 1.3);
+            if (_build.Hud.PointerOnShelf(winScreen))
+            {
+                _build.Camera.Focus = new Vector3((float)midWall.X, 1.2f, (float)midWall.Z);
+                _build.Camera.Snap();
+                await Frames(2);
+                winScreen = _build.ScreenOf(midWall, 1.3);
+            }
             MouseMove(winScreen);
             await Frames(3);
             var winRay = _build.RayAt(winScreen);
