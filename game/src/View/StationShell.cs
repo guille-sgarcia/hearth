@@ -30,6 +30,7 @@ public partial class StationShell : Node3D
         AddChild(inside);
         AddChild(cover);
         AddChild(front);
+        Part(this, "Approach", 76, .012, -11.72, 2.16, .045, 2.48, "c7bca7");
         Part(this, "Foundation", 76, -.04, -19, 16.25, .14, 12.25, "b9b1a1");
         Part(cover, "Eaves", 76, 2.81, -19, 16.65, .22, 12.65, Navy);
         Part(cover, "Roof", 76, 3, -19, 16.3, .22, 12.3, "436473");
@@ -64,8 +65,10 @@ public partial class StationShell : Node3D
             if (item.Name is "Desk" or "Lab" or "Interview" or "Office desk")
                 Part(parent, "Worktop", b.X, height, b.Z, b.Sx + .06, .065, b.Sz + .06, Trim);
         }
-        inside.AddChild(new OmniLight3D { Position = new(76, 2.45f, -15), OmniRange = 6, LightEnergy = 1.4f,
-            LightColor = new Color("ffe3b4"), ShadowEnabled = false });
+        // A self-lit strip marks the night counter without adding a shadow pass.
+        Part(inside, "Desk light", 76, .91, -15.07, 1.95, .05, .04, "ffe3b4");
+        materials["ffe3b4"].EmissionEnabled = true;
+        materials["ffe3b4"].Emission = new Color("ffe3b4");
     }
 
     public override void _Process(double delta)
