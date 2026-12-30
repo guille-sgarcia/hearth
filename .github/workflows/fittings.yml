@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
@@ -27,19 +27,13 @@ jobs:
           echo "GODOT=$(realpath Godot*/Godot*.x86_64)" >> "$GITHUB_ENV"
       - name: Verify fitting geometry and export matched cameras
         run: |
+          git -c user.name=CI -c user.email=ci@example.invalid merge --no-commit --no-ff -X ours d9810e209c6b87d4f1bbea4d2427dad9248c9b2d
           python3 -B art/fittings/build.py
           python3 -B art/fittings/kitchen.py
           python3 -B art/fittings/bath.py
           python3 -B art/fittings/check.py
           git fetch --depth=1 origin 1ebc3b64043f98dbd1adf031838959f545a8d17f
           bash game/tools/sync-models.sh
-          mkdir -p game/models/old/{study,dining,decor,bedroom}
-          for asset in washer shower bookcase dryer counter sink range fridge bath-sink toilet tub; do
-            git show FETCH_HEAD:src/building/assets/$asset.glb > game/models/old/$asset.glb
-          done
-          for stem in bedroom/double-bed study/bookshelf study/writing-desk study/abacus study/typewriter study/office-chair dining/dining-chair; do
-            git show FETCH_HEAD:public/models/props/$stem.glb > game/models/old/$stem.glb
-          done
           dotnet build game/Hearth.csproj
           cd game
           for version in after; do
