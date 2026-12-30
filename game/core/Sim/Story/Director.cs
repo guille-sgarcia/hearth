@@ -167,7 +167,7 @@ public static class Director
     {
         if (SocialModel.PostureOf(agent) == "sleep" || Upbringing.InClass(world, agent) != null) return true;
         foreach (var action in Channels.RunningActivities(agent))
-            if (action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board") return true;
+            if (action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board" || action.Next?.Verb == "sleep") return true;
         return Engaged(world, agent) || Expect.Of(world, agent.Id) is { } due && due.Due - Life.Now(world) < 720;
     }
 

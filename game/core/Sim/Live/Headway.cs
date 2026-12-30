@@ -90,12 +90,15 @@ public static class Headway
     /// </summary>
     static void Squeeze(World world, Agent agent)
     {
-        if (agent.Life == null || Channels.RunningActivities(agent).Count > 0) return;
+        if (agent.Life == null) return;
         var story = agent.Story ?? 0;
-        if (!Grid.ShutIn(agent.X, agent.Z, story)) return;
+        // (Inside a piece put down over them, whatever they are at that is not the use of something.)
+        var inside = Grid.BodyBlocked(agent.X, agent.Z, 0.05, story);
+        var running = Channels.RunningActivities(agent);
+        if (inside ? running.Any((action) => action.Type is not ("go" or "linger" or "talk")) : running.Count > 0 || !Grid.ShutIn(agent.X, agent.Z, story)) return;
         var house = Layout.InsideClosedHouse(agent.X, agent.Z)?.Id;
         // (A newcomer's bed set down over somebody asleep: out from under it is further.)
-        var most = Grid.BodyBlocked(agent.X, agent.Z, 0.05, story) ? 15 : 7;
+        var most = inside ? 15 : 7;
         for (var ring = 1; ring <= most; ring++)
         for (var turn = 0; turn < 12; turn++)
         {
@@ -103,6 +106,7 @@ public static class Headway
             if (Grid.BodyBlocked(x, z, Grid.BODY_RADIUS, story) || world.Agents.Any((other) => other != agent && (other.Story ?? 0) == story && JsMath.Hypot(other.X - x, other.Z - z) < 0.4) || Layout.InsideClosedHouse(x, z)?.Id != house || Grid.ShutIn(x, z, story)) continue;
             Note(world, agent, "the way out", $"shut in, and squeezed past {ring * 0.2:0.0} m");
             (agent.X, agent.Z) = (x, z);
+            foreach (var walk in running.Where((action) => action.Type == "go").ToList()) Actions.LetGo(world, agent, walk);
             agent.ThinkAt = Math.Min(agent.ThinkAt, Life.Now(world));
             return;
         }

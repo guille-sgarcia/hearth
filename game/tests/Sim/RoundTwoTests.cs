@@ -441,4 +441,21 @@ public class RoundTwoTests
         }
         Assert.True(grown[0].X > 20.8, $"{grown[0].X:0.0},{grown[0].Z:0.0}");
     }
+
+    [Fact]
+    public void NobodyStandsInsideAPiecePutDownOverThem()
+    {
+        // (Own lane 148: a bed had been brought in over where she slept, and she walked on the spot in it all morning.)
+        var world = Casts.CreateLane(42);
+        var one = world.Agents.First((agent) => agent.Role != "player" && Grown.Is(agent) && world.Objects.Any((piece) => piece.ChunkId == agent.HomeChunkId && piece.Kind == "bed" && piece.Block != null && (piece.Story ?? 0) == 0));
+        var bed = world.Objects.First((piece) => piece.ChunkId == one.HomeChunkId && piece.Kind == "bed" && piece.Block != null && (piece.Story ?? 0) == 0);
+        (one.X, one.Z, one.Story, one.Channels) = (bed.X, bed.Z, 0, null);
+        one.Action = new SimAction { Type = "go", Waypoints = new() { new Waypoint(bed.X + 9, bed.Z) }, Next = Followup.Idle("Out") };
+        Assert.True(Grid.BodyBlocked(one.X, one.Z, 0.05));
+        world.Clock.Minute = 10 * 60;
+        world.Life!.Minute = Math.Floor(Life.Now(world));
+        Headway.Tick(world);
+        Assert.False(Grid.BodyBlocked(one.X, one.Z, 0.05));
+        Assert.InRange(Math.Abs(one.X - bed.X) + Math.Abs(one.Z - bed.Z), 0.1, 4.3);
+    }
 }
