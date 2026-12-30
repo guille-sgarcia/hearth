@@ -17,7 +17,9 @@ public static class HomePlots
     static Structure Site(string id, string name, double x) =>
         new(id, id, name + " House", "house", x - 6, -24, x + 6, -12, "#efe6d8", "#6b4226", "#2f5c49", "#f4efe6", "#c4a574", x);
     public static Structure? Find(string? id) => id == Sites[0].Id ? Sites[0] : id == Sites[1].Id ? Sites[1] : null;
-    public static Chunk Chunk(Structure site) => new(site.Id, site.Name, "house", new(site.MinX, site.MinZ, site.MaxX, site.MaxZ));
+    internal static readonly Chunk[] Chunks = Sites.Select(site =>
+        new Chunk(site.Id, site.Name, "house", new(site.MinX, site.MinZ, site.MaxX, site.MaxZ))).ToArray();
+    public static Chunk Chunk(Structure site) => Chunks.First(c => c.Id == site.Id);
 
     public static bool Owned(World world, string lot, string household) =>
         Find(lot) != null && world.PlotOwners.GetValueOrDefault(lot) == household;

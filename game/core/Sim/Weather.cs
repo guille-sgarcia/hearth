@@ -168,8 +168,9 @@ public static class Streams
     }
 
     /// <summary>Whether the chunks that would be active now are the ones that are, in the same order (nearly every substep).</summary>
-    static bool SameChunks(List<string> current, double x, double z, double radius, double keep)
+    static bool SameChunks(World world, double x, double z, double radius, double keep)
     {
+        var current = world.ActiveChunks;
         var at = 0;
         foreach (var chunk in Layout.CHUNKS)
         {
@@ -178,6 +179,14 @@ public static class Streams
             if (distance <= radius) { if (!held) return false; at++; }
             else if (distance <= keep && held) at++;
             else if (current.Contains(chunk.Id)) return false;
+        }
+        foreach (var chunk in HomePlots.Chunks)
+        {
+            if (!world.Buildings.ContainsKey(chunk.Id)) continue;
+            var held = at < current.Count && current[at] == chunk.Id;
+            if (Layout.DistanceToAabb(x, z, chunk.Bounds) > (held ? keep : radius)) continue;
+            if (!held) return false;
+            at++;
         }
         return at == current.Count;
     }
@@ -188,16 +197,11 @@ public static class Streams
         foreach (var agent in world.Agents) if (agent.Role == "player") { player = agent; break; }
         player ??= world.Agents[0];
         var current = world.ActiveChunks;
-        var plots = world.Buildings.ContainsKey(HomePlots.Sites[0].Id) || world.Buildings.ContainsKey(HomePlots.Sites[1].Id);
-        if (!plots && SameChunks(current, player.X, player.Z, radius, radius + margin)) return current;
+        if (SameChunks(world, player.X, player.Z, radius, radius + margin)) return current;
         var next = NextActiveChunks(current, player.X, player.Z, radius, margin);
-        if (plots)
-        {
-            foreach (var site in HomePlots.Sites)
-                if (world.Buildings.ContainsKey(site.Id) && Layout.DistanceToAabb(player.X, player.Z, HomePlots.Chunk(site).Bounds) <= radius + (current.Contains(site.Id) ? margin : 0))
-                    next.Add(site.Id);
-            if (System.Linq.Enumerable.SequenceEqual(next, current)) return current;
-        }
+        foreach (var chunk in HomePlots.Chunks)
+            if (world.Buildings.ContainsKey(chunk.Id) && Layout.DistanceToAabb(player.X, player.Z, chunk.Bounds) <= radius + (current.Contains(chunk.Id) ? margin : 0))
+                next.Add(chunk.Id);
         world.ActiveChunks = next;
         return next;
     }

@@ -165,6 +165,16 @@ public class HomeLotsTests
             Assert.NotEqual(true, obj.Unreachable);
             Assert.NotNull(Grid.FindPath(jonah.X, jonah.Z, obj.UseX, obj.UseZ));
         }
+        Assert.Equal(HomePlots.Entrance(copy.Buildings[lot])!.Inside, Commute.AlightAt(mira, CommuteAim.Home()));
+        foreach (var (fixture, action) in new[] { ("larder", "snack"), ("bed", "sleep") })
+        {
+            var obj = copy.Objects.First(o => o.ChunkId == lot && ObjectActions.FixtureOf(o) == fixture);
+            Actions.CancelAction(copy, mira);
+            Assert.True(Actions.QueueUse(copy, mira, obj.Id, action).Ok);
+            bool Using() => Channels.ActivitiesOf(mira).Any(a => a.Type == "use" && a.ObjectId == obj.Id);
+            for (var i = 0; i < 600 && !Using(); i++) SimLoop.Simulate(copy, Time.SUBSTEP);
+            Assert.True(Using(), $"Mira never reached the {fixture} in {lot}");
+        }
         var leave = HomeHousing.MoveHome(copy, "ash", "ash-house", sell: true);
         Assert.True(leave.Ok, leave.Reason);
         var offer = Assert.Single(HomePlots.Offers(copy, "ash"), p => p.Lot == lot);

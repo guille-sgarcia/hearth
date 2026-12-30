@@ -98,7 +98,7 @@ public static class HomeRooms
     {
         var cache = Fresh(world);
         if (cache.Lot != null) return cache.Lot;
-        var model = world.Building;
+        var model = world.Buildings.GetValueOrDefault("cinder-green");
         cache.Lot = model == null || model.AdoptedStructureId != null || model.Walls.Count == 0 ? new List<RoomScore>() : ScoreShell(world, model, null);
         return cache.Lot;
     }
@@ -183,7 +183,7 @@ public static class HomeRooms
         }
         var lot = LotRooms(world);
         if (lot.Count == 0) return null;
-        var at = Geom.CityToLocal(world.Building.CityAnchor, new Vec2(x, z));
+        var at = Geom.CityToLocal(world.Buildings["cinder-green"].CityAnchor, new Vec2(x, z));
         return lot.FirstOrDefault((room) => room.Story == story && Geom.PointInPolygon(at, room.Polygon));
     }
 
