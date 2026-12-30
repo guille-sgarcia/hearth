@@ -75,3 +75,27 @@ Full game, `--bench`, High, 1280x720, with the hair work merged and its shape er
 | street: triangles / shadow triangles | 254k / 314k | 615k / 675k | 196k / 253k |
 | three people close up | 573k / 1,225k | 847k / 1,983k | 505k / 555k |
 | video memory, street | 1,704 MB | 1,616 MB | 1,184 MB |
+
+## Comparing release builds on the GTX 1050 Ti
+
+On the shared tower, run `/srv/bulk/artifacts/hearth-swarm/speed/compare.sh BRANCH`
+with a pushed branch name. The script records both revisions, exports them on
+GitHub using the diagnostic workflow on `swarm/speed-export`, then queues
+interleaved base, branch, branch, base runs under the graphics lock. Each
+group has a five-minute limit. The live-play check uses twelve 50-second
+segments per build. It cannot detect a leak that needs ten uninterrupted
+minutes to develop. A timeout, missing data or competing build invalidates
+the comparison. Inspect the saved load, CPU and frame logs before interpreting
+a failure. Main-thread CPU includes driver time. GPU and CPU work overlap.
+
+Keep the two presentation modes separate. In a Linux diagnostic with twelve
+people at Medium, 28 of 1,120 frames exceeded 100 ms with a full virtual
+screen. None did when presenting a 1920×1080 viewport in a 160×90 window.
+No new pipelines or resource growth coincided with those 28 frames.
+The stalls were most likely the virtual screen's copying. This remains
+unconfirmed on a real display. The small window still reached 66 ms p99
+in one run. The initial diagnostic also drew about 23 fewer objects and
+fewer shadow triangles because figure detail depended on window height.
+Later diagnostic exports use the 3D viewport height instead. External CPU
+use was 1.17–1.61 cores across the four runs, above the merge threshold.
+Use this evidence to investigate presentation, never as a merge result.
