@@ -148,10 +148,8 @@ public static partial class SocialStories
             var memory = Life.Remember(w, a, kind, line, b.Id, -0.4, 45);
             ReactionHistory.Result(w, b, a, "refuse", memory);
             Life.AddMoodlet(w, a, $"{kind}:{b.Id}", line, -4, id == "favour" ? "tense" : "sad", 180);
-            if (id != "plan_date") return;
-            var source = $"date/{b.Id}/{a.Id}/{w.Clock.Day:0}";
-            var entry = Journal.Note(w, "turned_down", 38, $"{Life.First(b)} declined a date with {Life.First(a)}", new[] { a.Id, b.Id }, source);
-            if (w.Life?.RecentReactions?.LastOrDefault() is { Kind: "refuse" } reaction) reaction.EventSource = entry?.Source;
+            if (id == "plan_date")
+                Journal.Note(w, "turned_down", 38, $"{Life.First(b)} declined a date with {Life.First(a)}", new[] { a.Id, b.Id }, memory.Id);
             return;
         }
         var text = $"{Life.First(b)} turned down {Life.First(a)}'s proposal";
