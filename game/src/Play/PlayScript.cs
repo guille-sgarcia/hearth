@@ -478,6 +478,8 @@ public partial class PlayScript : Node
                     if (!LifeStages.RomanceFits(world, me, partner) || guest == me || guest == partner) return "invalid wedding party";
                     Life.Ensure(world);
                     Life.Couple(world, me, partner, "partners");
+                    foreach (var (from, to) in new[] { (me, partner), (partner, me) })
+                        SocialModel.Nudge(world, from.Id, to.Id, ("friendship", 80), ("familiarity", 80), ("attraction", 60), ("trust", 60));
                     var pair = Life.BondOf(world, me.Id, partner.Id)!;
                     pair.Union = "engaged";
                     world.Clock.Minute = 1080;
