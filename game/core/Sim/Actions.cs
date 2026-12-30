@@ -1098,8 +1098,10 @@ public static partial class Actions
         var floor = story ?? agent.Story ?? 0;
         var spot = ClearSpot(world, agent, x, z, floor);
         if (spot == null) return Outcome.Fail("Nowhere to stand there");
-        if (Autonomy.PlayingSelf(agent) && PlanWalk(world, agent, spot.X, spot.Z, Followup.Idle(), null, floor) == null)
+        if ((Autonomy.PlayingSelf(agent) || TouchPause.Active(agent)) &&
+            PlanWalk(world, agent, spot.X, spot.Z, Followup.Idle(), null, floor) == null)
             return Outcome.Fail("Can't find a way there");
+        if (agent.Role == "resident" && TouchPause.Active(agent)) StopAction(world, agent);
         Autonomy.Ordered(world, agent);
         if (agent.Role == "player" && Channels.LiveTalk(agent) != null) LeaveTalk(world, agent);
         agent.Queue = new List<QueuedUse>(agent.Queue ?? new List<QueuedUse>())

@@ -22,17 +22,17 @@ for path in pathlib.Path("data").glob("lane-*/*.json"):
         if not r["start"] or k=="p." and r["start"]>r["open"]+15: print("LATE",d["key"],r)
     c.update(pay=d["pay"],visits=len(d["visits"]),dates=d["dates"],talks=len(d["talks"]),net=len(d["nets"]))
     for day,m,walking,still,ride,*_ in d["street"]:
-        if (day-1)%7<5 and 420<=m<660:
+        if 2<=day<=14 and (day-1)%7<5 and 420<=m<660:
             c["samples"]+=1
             c["moving"]+=walking
             c["foot"]+=walking+still
             c["empty"]+=not (walking+still+ride)
             c["emptyFoot"]+=not (walking+still)
     for day,m,out,event,*_ in d["talks"]:
-        if out and not event and (day-1)%7<5 and 420<=m<660: c["streetTalks"]+=1
+        if out and not event and 2<=day<=14 and (day-1)%7<5 and 420<=m<660: c["streetTalks"]+=1
         if out and not event and 240<=m<660: c["morningTalks"]+=1
 for key,c in sorted(sets.items()):
     for k in ("moving","foot","empty","emptyFoot"): c[k]/=c["samples"]
-    c["streetTalks"]/=10*c["lives"]
+    c["streetTalks"]/=9*c["lives"]
     c["morningTalks"]/=14*c["lives"]
     print("RESULT",key,json.dumps({k:round(v,3) for k,v in sorted(c.items())}))

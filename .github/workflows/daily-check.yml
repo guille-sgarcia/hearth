@@ -12,18 +12,72 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with: {dotnet-version: '8.0.x'}
-      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~DailyTests|FullyQualifiedName~StayTogetherTests|FullyQualifiedName~PunctualTests'
+      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~DailyTests|FullyQualifiedName~StayTogetherTests|FullyQualifiedName~PunctualTests|FullyQualifiedName~LifeGoldenTests|FullyQualifiedName~OneEveningChanges' --logger 'console;verbosity=detailed'
+  controls:
+    if: contains(github.event.head_commit.message, '[controls]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: dfd80e43ffa3bef94f749cbe0066fa3b7460b413}
+      - uses: actions/checkout@v4
+        with: {path: add, sparse-checkout: game/tests/Sim}
+      - uses: actions/checkout@v4
+        with: {path: tools, ref: 1ebe7011d9bf18df9cfb4e696ad8dbe89bc0d01f, sparse-checkout: game/tools/critic}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          cp add/game/tests/Sim/*DailyTests.cs game/tests/Sim/
+          sed -i 's/^    static void MakeWay(/    internal static void MakeWay(/' game/core/Sim/Actions.Progress.cs
+          for change in errands sinkwall stepaside watch; do python tools/game/tools/critic/mutate.py "$change"; done
+          dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~ErrandDailyTests|FullyQualifiedName~ChangingAttendance|FullyQualifiedName~AnOrdinaryWash|FullyQualifiedName~BabyAndSole'
+  frozen:
+    if: contains(github.event.head_commit.message, '[controls]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: 5edf24b9d90057fbf2bc5e162ca2dbc134fdfbd1}
+      - uses: actions/checkout@v4
+        with: {path: add, sparse-checkout: game/tests/Sim}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          cp add/game/tests/Sim/CeremonyDailyTests.cs game/tests/Sim/
+          sed -i '/public void GoToItCanBeOverriddenBeforeArrival/,$d' game/tests/Sim/CeremonyDailyTests.cs
+          echo 'public void End() {} }' >> game/tests/Sim/CeremonyDailyTests.cs
+          dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~SomeoneOnTheCentreSpot|FullyQualifiedName~TwoExistingBookings'
+  cases:
+    if: contains(github.event.head_commit.message, '[cases]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: game/core}
+      - uses: actions/checkout@v4
+        with: {path: tools, ref: 1ebe7011d9bf18df9cfb4e696ad8dbe89bc0d01f, sparse-checkout: game/tools/critic}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          mkdir -p game/tools
+          mv tools/game/tools/critic game/tools/
+          sed -i '/static readonly string\[\] ORDERS =/c\    static readonly string[] ORDERS = { "none", "attend", "watch", "alone", "job" };' game/tools/critic/Cases.cs
+          sed -i '/var result = new/i\            foreach (var r in records.Where(r=>r.role=="player")) Console.WriteLine($"PAY {key} d={r.day} start={r.start:F0} end={r.end:F0} close={r.close} wages={paid.Count(q=>Math.Floor(q.At/86400)+1==r.day)}");' game/tools/critic/Lives.cs
+          dotnet build game/tools/critic -c Release -p:WarningLevel=0 -p:Extra=NEW
+          runner=game/tools/critic/bin/Release/net8.0/Hearth.Core.Tests.dll
+          dotnet "$runner" cases off 712
+          dotnet "$runner" cases family 712
+          dotnet "$runner" cases dump orders 701-mira-lane 702-adele-lane 703-ren-lane 704-soren-lane 705-tess-lane 706-maren-lane 707-hugo-lane 708-nia-lane
+          dotnet "$runner" cases play orders check
+          dotnet "$runner" lives watch 3318-adele-cottage 3437-adele-cottage 3318-ren-cottage 3437-ren-cottage 3488-maren-lane
   long:
-    if: contains(github.event.head_commit.message, '[long]')
+    if: contains(github.event.head_commit.message, '[long]') || contains(github.event.head_commit.message, '[trace]')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        part: [0,1,2,3,4,5,6,7]
+        part: ${{ fromJSON(contains(github.event.head_commit.message, '[trace]') && '[4]' || '[0,1,2,3,4,5,6,7]') }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: aa7b775c139992c8088a4a3486dd549d1b91a482
+          ref: ${{ github.sha }}
           path: base-core
           sparse-checkout: game/core
       - uses: actions/checkout@v4
@@ -36,6 +90,7 @@ jobs:
       - run: |
           mv measure/critic-tool .
           sed -i '/int totalMinutes =/i\        var zero = new double[5];' critic-tool/LongRun.cs
+          sed -i '/var hands = p.Channels/i\                if(p.Needs.Energy<1 && m%180==0 && w.Clock.Day<50)Console.WriteLine($"EMPTY {seed} {p.Id} {w.Clock.Day} {w.Clock.Minute:F0} pos={p.X:F1},{p.Z:F1} {p.Role} {p.Action?.Type} {p.Action?.Stage} {p.Action?.Next?.Type} {p.Action?.Label} {p.Action?.Remaining} hands={p.Channels?.Hands?.Label} queue={p.Queue?.Count} paused={p.Channels?.Paused.Count} g={SocialModel.GroupOf(w,p.Id)?.Id} talk={p.Channels?.Attention?.PartnerId} thinkAt={p.ThinkAt} self={p.Life?.SelfDirected} why={p.Life?.Why}");' critic-tool/LongRun.cs
           sed -i '/var hands = p.Channels/i\                var needs=Needs.MotiveLevelsOf(p); if(needs.Hunger<=.01)zero[0]++; if(needs.Energy<=.01)zero[1]++; if(p.Needs.Social<=.01)zero[2]++; if(needs.Fun<=.01)zero[3]++; if(needs.Hygiene<=.01)zero[4]++;' critic-tool/LongRun.cs
           sed -i '/int together40 =/i\        Console.WriteLine($"ZERO {seed} {string.Join(\",\", zero)}");' critic-tool/LongRun.cs
           dotnet build critic-tool/CriticBase.csproj -o out -c Release -p:WarningLevel=0

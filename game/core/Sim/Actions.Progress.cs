@@ -386,10 +386,11 @@ public static partial class Actions
         return list;
     }
 
-    static void MakeWay(World world, Agent blocker, Agent walker, double x, double z)
+    internal static void MakeWay(World world, Agent blocker, Agent walker, double x, double z)
     {
-        if (!Autonomy.MayThink(world, blocker) || Channels.IsBlocked(Channels.EnsureChannels(blocker), "posture")) return;
+        if (!Autonomy.MayThink(world, blocker)) return;
         var channels = blocker.Channels ?? Channels.EnsureChannels(blocker);
+        if (Channels.IsBlocked(channels, "posture")) return;
         var posture = channels.Posture ?? (blocker.Action?.Type != "talk" ? blocker.Action : null);
         var talking = Channels.LiveTalk(blocker);
         var free = posture == null || (posture.Type == "go" && posture.Next!.Type == "idle");
@@ -824,7 +825,8 @@ public static partial class Actions
         {
             var site = Workplaces.WorkSiteById(action.WorkplaceId!);
             var open = site != null && Shift.CareerWindowOpen(world.Clock.Minute, site.CareerId);
-            if (!open || Autonomy.PlayingSelf(agent) && Autonomy.NeedsBreak(agent))
+            if (!open || Autonomy.PlayingSelf(agent) && Autonomy.NeedsBreak(agent) &&
+                (!Rhythm.On(world) || agent.Needs.Energy < 26))
             {
                 if (Autonomy.PlayingSelf(agent) && site != null && Commute.AtWorkplace(agent, site) &&
                     agent.Needs.Hunger < Shift.LUNCH_HUNGER && Shift.TakeLunch(agent, Decisions.HungerOnWayToFood(world, agent)))
@@ -834,7 +836,7 @@ public static partial class Actions
                 return;
             }
             var paid = Shift.AccrueShift(world, agent, simMinutes);
-            if (Shift.TakeLunch(agent))
+            if (agent.Channels?.Hands?.Label != Workday.Lunch && Shift.TakeLunch(agent))
             {
                 var at = Workplaces.WorkSiteById(action.WorkplaceId!);
                 Remember(world, agent, $"Ate lunch on the shift at the {at?.Name ?? "workplace"}", place: at?.Id ?? agent.HomeChunkId, weight: 6, slant: 0.1);
@@ -1101,6 +1103,19 @@ public static partial class Actions
 
     static void ProgressUse(World world, Agent agent, Action action, double realSeconds, double simMinutes)
     {
+        if (action.Label == Workday.Lunch)
+        {
+            var bite = Math.Min(action.Remaining ?? 0, simMinutes);
+            Needs.ApplyUseNeeds(agent, "eat", "eat", bite);
+            action.Remaining -= bite;
+            if (action.Remaining <= 0 || agent.Action?.Type != "shift")
+            {
+                Commit(world, agent, action, null);
+                Remember(world, agent, $"Ate lunch on the shift at the {Workplaces.WorkSiteById(action.ObjectId)?.Name}",
+                    place: action.ObjectId, weight: 6, slant: .1);
+            }
+            return;
+        }
         var clip = action.Clip ?? ObjectActions.ClipFor(action.Verb!);
         var stage = action.Stage ?? "hold";
         if (stage == "enter")
@@ -1165,11 +1180,32 @@ public static partial class Actions
         if (site == null) return;
         var onThis = agent.Action?.Type == "shift" && agent.Action.WorkplaceId == workplaceId;
         var walkingThere = agent.Action?.Type == "go" && agent.Action.Next!.Type == "shift" && agent.Action.Next.WorkplaceId == workplaceId;
+        var travelling = GoingTo(agent, CommuteAim.Work(workplaceId)) ||
+            agent.Action is { Type: "linger" } wait && wait.WorkplaceId == workplaceId;
         if (attendance == "watch" || attendance == "alone")
         {
-            if (onThis || walkingThere || Autonomy.PlayingSelf(agent) &&
-                (GoingTo(agent, CommuteAim.Work(workplaceId)) || agent.Action is { Type: "linger" } wait &&
-                 wait.WorkplaceId == workplaceId)) CancelAction(world, agent);
+            if (onThis || walkingThere || travelling) CancelAction(world, agent);
+            return;
+        }
+        if (attendance == "follow" && agent.Role == "player" && Commute.Today(world, agent) is { } job &&
+            job.Site.Id == workplaceId && world.Clock.Minute < job.End)
+        {
+            if (travelling)
+            {
+                agent.Life!.SelfDirected = null;
+                return;
+            }
+            SocialModel.DropMember(world, agent.Id);
+            CancelAction(world, agent);
+            Households.LeaveGuest(world, agent.Id);
+            if (Commute.AtWorkplace(agent, site)) StartOrWait(world, agent, job);
+            else
+            {
+                var plan = Commute.Plan(world, agent, job, onFoot: !Autonomy.Acts(agent));
+                Depart(world, agent, CommuteAim.Work(site.Id), plan.Mode);
+                if (world.Clock.Minute > job.Start)
+                    Remember(world, agent, $"Late for the {site.Name}: set off after opening", place: site.Id, weight: 28, slant: -0.2);
+            }
             return;
         }
         if (Autonomy.PlayingSelf(agent))

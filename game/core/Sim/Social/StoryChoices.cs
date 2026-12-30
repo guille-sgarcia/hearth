@@ -56,6 +56,7 @@ public static partial class SocialStories
         const double no = double.NegativeInfinity;
         if (!Command(id) || a.Role == "player" || b.Role == "player" && id == "favour" || !Autonomy.Full(a) || !Autonomy.Acts(b)) return no;
         var verb = Verb(id);
+        if (verb is "plan_date" or "wedding" && MeetingDay(w, a, b, id) == null) return no;
         bool Has(string trait) => Disposition.Has(a, trait);
         bool Wants(string kind) => a.Life!.Wants.Any(t => t.Kind == kind && t.Target == b.Id);
         if (verb == "challenge_lie") return 46;

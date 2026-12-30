@@ -210,14 +210,17 @@ public static partial class Actions
 
     internal static void NoteLateOrder(World world, Agent player, double elapsed)
     {
-        if (Autonomy.PlayingSelf(player) || player.Action is not { } order ||
-            order.Type == "shift" || Commute.WorkTrip(order) || order.Next?.Type == "shift" ||
-            Commute.Today(world, player) is not { } job || Commute.AtWorkplace(player, job.Site)) return;
+        // Only look up the schedule when crossing a minute boundary.
+        if (Math.Floor(world.Clock.Minute - elapsed) == Math.Floor(world.Clock.Minute) ||
+            player.Action?.Type == "shift" || Commute.Today(world, player) is not { } job) return;
         var late = world.Clock.Minute - job.Start - Commute.LATE_AFTER_MINUTES;
-        if (late < 0 || late >= elapsed) return;
-        var why = order.Next?.Label ?? order.Label ?? (order.Type == "go" ? "a walk" : order.Verb ?? order.Type);
-        Remember(world, player, $"Late for the {job.Site.Name} while following your order for {why}",
-            place: job.Site.Id, weight: 18, slant: -0.2);
+        if (late < 0 || late >= elapsed || Commute.AtWorkplace(player, job.Site)) return;
+        var order = player.Action;
+        var why = order?.Next?.Label ?? order?.Label ?? (order?.Type == "go" ? "a walk" : order?.Verb ?? order?.Type);
+        var reason = Commute.WorkTrip(order) || order?.Next?.Type == "shift" ? "still on the way" :
+            order == null ? Autonomy.Acts(player) ? "not yet on the way" : "waiting for your order" :
+            Autonomy.PlayingSelf(player) ? $"still busy with {why}" : $"following your order for {why}";
+        Remember(world, player, $"Late for the {job.Site.Name} while {reason}", place: job.Site.Id, weight: 28, slant: -0.2);
     }
 
     static void StartRide(World world, Agent agent, CommuteAim aim)

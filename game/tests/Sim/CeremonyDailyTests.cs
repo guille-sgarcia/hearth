@@ -135,7 +135,9 @@ public class CeremonyDailyTests
         SimLoop.Simulate(w, 52 / 9.0);
         Assert.False(e.Covered);
         SocialStories.Cover(w, e);
-        SimLoop.Simulate(w, 32 / 9.0);
+        while (w.Clock.Minute < 1140 && Life.BondOf(w, a.Id, b.Id)!.Union == "engaged")
+            SimLoop.Simulate(w, Time.SUBSTEP);
+        SimLoop.Simulate(w, 40 / 9.0);
         Together(w, a, b, e);
         Assert.InRange(double.Hypot(a.X - e.X, a.Z - e.Z), 0, e.Radius);
     }
