@@ -47,6 +47,7 @@ void fragment() {
 	float across = abs(COLOR.g * 2.0 - 1.0), along = UV.y * 0.25 + 0.10 * across * across + (s.g - 0.5) * 0.22 * smoothstep(0.3, 0.8, UV.y * 0.25), thinly = COLOR.b;
 	float own = s.b, gone = max(smoothstep(0.30 - 0.25 * thinly, 1.0, across), max(smoothstep(0.62 - 0.2 * thinly, 1.0, along), 0.75 - along * 14.0));
 	gone = max(gone, 0.38 * thinly);
+" + (PlayLook.On ? "	gone = max(gone, 1.0 - smoothstep(0.0, 0.36, UV.y));" : "") + @"
 	// (Each hair is as wide as it is round; far off, when several share a pixel, they are so much cover.)
 	float hair_ = smoothstep(gone - 0.08, gone + 0.08, own) * smoothstep(0.35 * gone, 0.35 * gone + 0.35, s.r + 0.25);
 	// (Hairs too fine for the pixels hold together in wisps, which end and part as one.)
@@ -92,6 +93,7 @@ void light() {
 	vec3 tint = pow(clamp(ALBEDO, 0.0, 1.0), vec3(0.8));
 	SPECULAR_LIGHT += (vec3(0.045) * s1 * rim * (0.35 + 1.3 * fine) + tint * s2 * 0.42) * facing * shine * gloss * buried * light * " + (locks ? "1.0" : "0.25") + @";
 	SPECULAR_LIGHT += tint * pow(vdl, 5.0) * across * 0.22 * shine * light;
+" + PlayLight.Edge + @"
 }
 ";
 

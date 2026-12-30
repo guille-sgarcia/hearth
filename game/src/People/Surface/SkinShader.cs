@@ -10,7 +10,7 @@ namespace Hearth.People.Surfaces;
 /// </summary>
 static class SkinShader
 {
-    public const string Code = @"shader_type spatial;
+    public static string Code => @"shader_type spatial;
 render_mode skip_vertex_transform;
 uniform float roughness_base = 0.52;
 uniform float specular_amount = 0.35;
@@ -84,6 +84,7 @@ void fragment() {
 	c *= mix(1.0, pores.b, 0.2 * (1.0 - drawn) * (1.0 - clean));
 
 	float region = 0.05 * (1.0 - w), oil = 0.0, hair = 0.0, pore_deep = mix(0.8, 1.5, w);
+" + PlayLight.Skin + @"
 	if (face_on && face_w > 0.001) {
 		vec2 uv = vec2((rest.x - face_rect.x) / face_rect.z, (face_rect.y - rest.y) / face_rect.z);
 		vec4 tone = texture(face_base, uv);
@@ -94,6 +95,7 @@ void fragment() {
 		vec2 fuv = vec2((rest.x - fine_rect.x) / fine_rect.z, (fine_rect.y - rest.y) / fine_rect.w);
 		vec2 in_ = step(vec2(0.0), fuv) * step(fuv, vec2(1.0));
 		vec2 fine = texture(face_fine, fuv).rg * in_.x * in_.y * w;
+" + PlayLight.Brows + @"
 		if (face_has_over) {
 			vec4 o = texture(face_over, fuv);
 			c = mix(c, o.rgb, clamp(o.a * 1.15, 0.0, 1.0) * w * in_.x * in_.y);
@@ -141,6 +143,7 @@ void fragment() {
 			c = mix(c, mix(scalp_color, vec3(0.36, 0.355, 0.345), grey) * (0.55 + 0.6 * stubble) + c * 0.12, dense * line_b.w * (0.55 + 0.45 * smoothstep(0.35, 0.7, stubble)));
 			// (Well under a close crop the skin is the hair's colour: from far off, where both are cut coarse, a corner of it may come through.)
 			c = mix(c, scalp_color, smoothstep(0.018, 0.03, in_hair) * step(0.85, line_b.w));
+" + PlayLight.Roots + @"
 		}
 	}
 	if (freckles > 0.0) {
@@ -204,6 +207,7 @@ void light() {
 	reach += vec3(0.30, 0.20, 0.16) * drawn;
 	vec3 facing = mix(vec3(ndl), vec3(bdl), vec3(0.8, 0.45, 0.3));
 	vec3 lit = pow(clamp((facing + reach) / (1.0 + reach), 0.0, 1.0), vec3(1.0) + reach);
+" + PlayLight.Key + PlayLight.Edge + @"
 	// A shadow's edge is soft the same way: red reaches a little into it.
 	vec3 through = LIGHT_IS_DIRECTIONAL ? pow(vec3(ATTENUATION), vec3(0.72, 1.0, 1.12)) : vec3(ATTENUATION);
 	DIFFUSE_LIGHT += lit * through * LIGHT_COLOR / PI;
