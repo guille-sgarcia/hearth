@@ -28,7 +28,7 @@ jobs:
               foreach(var a in w.Agents) {
                   var act=a.Action;
                   var g=SocialModel.GroupOf(w,a.Id);
-                  Console.WriteLine($"{w.Clock.Minute:F3} {a.Id} {a.X:F3},{a.Z:F3} {act?.Type}/{act?.Stage}/{act?.Verb}/{act?.Next?.Type}/{act?.Next?.Label} {act?.Remaining} {a.SocialCooldown} {g?.Id} {g?.Tone} {g?.Chat?.Topic} {a.Life?.Why}");
+                  Console.WriteLine($"{w.Clock.Minute:F3} {a.Id} {a.X:F3},{a.Z:F3} {act?.Type}/{act?.Next?.Type}/{act?.Next?.Label} {w.Rng} {a.ThinkAt} {a.Needs.Social} {a.Life?.Why}");
               }
           }
           CS
@@ -40,6 +40,15 @@ jobs:
           i=next((i for i,(x,y) in enumerate(zip(a,b)) if x!=y),len(a))
           for x,y in zip(a[i-9:i+10],b[i-9:i+10]):print("DELTA",x.strip(),"=>",y.strip())
           PY
+          for file in Social/StoryChoices Simulate Commute Live/Chatter Social/SocialOffers; do
+            p=game/core/Sim/$file.cs
+            cp "now/$p" keep
+            cp "before/$p" "now/$p"
+            dotnet build now/Probe -c Release -p:WarningLevel=0
+            dotnet now/Probe/bin/Release/net8.0/Probe.dll > variant.log
+            if cmp -s before.log variant.log; then echo "FOUND $file"; break; fi
+            mv keep "now/$p"
+          done
   timing:
     if: contains(github.event.head_commit.message, '[timing]')
     runs-on: ubuntu-latest
