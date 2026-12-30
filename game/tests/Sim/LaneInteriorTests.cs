@@ -88,7 +88,7 @@ public class LaneInteriorTests : IDisposable
         var step = Households.DoorStep(lot)!.Value;
         var errors = new List<string>();
         Autonomy.Set(w, a, "off");
-        foreach (var other in w.Agents.Where(o => o != a && (o.HomeChunkId == lot || Layout.InsideClosedHouse(o.X, o.Z)?.Id == lot)))
+        foreach (var other in w.Agents.Where(o => o != a && (o.HomeChunkId == lot || Hearth.Core.Sim.Layout.InsideClosedHouse(o.X, o.Z)?.Id == lot)))
         {
             Actions.CancelAction(w, other);
             Autonomy.Set(w, other, "off");
