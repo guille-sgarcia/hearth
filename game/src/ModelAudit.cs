@@ -152,7 +152,10 @@ public partial class ModelAudit : Node
                 var p = far.Transform * positions[i];
                 var cell = Cell(p);
                 if (!points.TryGetValue(cell, out var list)) points[cell] = list = new();
-                list.Add((p, RGB(material.VertexColorUseAsAlbedo ? colors[i] : material.AlbedoColor)));
+                var tint = material.VertexColorUseAsAlbedo
+                    ? (material.VertexColorIsSrgb ? colors[i] : colors[i].LinearToSrgb())
+                    : material.AlbedoColor;
+                list.Add((p, RGB(tint)));
             }
         }
         if (points.Count == 0) throw new InvalidDataException("empty distant mesh");
