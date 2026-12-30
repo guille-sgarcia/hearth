@@ -186,6 +186,7 @@ public sealed class ActionCard
             return button;
         }
         var people = Person.Length > 0;
+        var smallTalk = c.Topics.FirstOrDefault(t => t.Id == Chatter.TOPIC_PREFIX + "small_talk");
         var items = group == "Talk" ? c.Topics : c.Items;
         var no = items.Where(i => !string.IsNullOrEmpty(i.Refusal)).ToList();
         var ready = items.Except(no).ToList();
@@ -196,7 +197,7 @@ public sealed class ActionCard
         {
             var title = item.Id switch
             {
-                "chat" => "Small talk", "lie" => "Tell a lie", "favour" => "Ask for help",
+                "chat" => smallTalk == null ? "Small talk" : "Let them choose a topic", "lie" => "Tell a lie", "favour" => "Ask for help",
                 "gift" => "Small gift · 3 marks", "present" => item.Label.Replace("Give a real present", "Give a present"),
                 "keep_secret" => "Keep a secret", "betray_secret" => "Tell their secret",
                 _ => item.Label
@@ -205,7 +206,7 @@ public sealed class ActionCard
             var button = Add(cut > 0 ? title[..cut] : title, HudIcons.Action(item.Id, title), () => { if (!item.Disabled) Choose(c, item.Id); });
             button.Tip = item.Hint.Length > 0 ? item.Hint : item.Label;
             if (cut > 0) button.Note = title[(cut + 3)..];
-            if (item.Id == "chat") button.Name = "QuickChat";
+            if (item == smallTalk) button.Name = "QuickChat";
             if (item.Disabled) { button.Tip = item.Hint.Length > 0 ? item.Hint : c.Note; button.Modulate = new Color(1, 1, 1, .82f); }
         }
         if (people && group != "Talk")
@@ -215,9 +216,16 @@ public sealed class ActionCard
             var quick = ready.Where(i => i.Id is "chat" or "joke" or "kind" or "walk" or "play" or "table" or "apology")
                 .OrderBy(i => i.Id == "chat" ? 0 : i.Id == "play" ? 1 : 2).Take(4).ToList();
             var rest = ready.Except(quick).Except(gifts).Except(love).ToList();
+            if (smallTalk != null && quick.FirstOrDefault(i => i.Id == "chat") is { } chat)
+            {
+                quick.Remove(chat);
+                rest.Add(chat);
+                if (string.IsNullOrEmpty(smallTalk.Refusal)) quick.Insert(0, smallTalk);
+                else no.Add(smallTalk);
+            }
             if (group.Length == 0)
             {
-                if (quick.Count == 4 && gifts.Count * love.Count > 0 && no.Count > 0) { rest.Insert(0, quick[3]); quick.RemoveAt(3); }
+                if (quick.Count == 4 && gifts.Count > 0 && love.Count > 0 && no.Count > 0) { rest.Insert(0, quick[3]); quick.RemoveAt(3); }
                 foreach (var i in quick) Offer(i);
                 if (gifts.Count > 0) Branch("Gifts", "gift");
                 if (love.Count > 0) Branch("Romance", "heart");

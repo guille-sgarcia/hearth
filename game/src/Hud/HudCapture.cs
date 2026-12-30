@@ -40,6 +40,7 @@ public static class HudCapture
         hash.Add(controlled); hash.Add(card); hash.Add(w.Clock.Day); hash.Add(w.Clock.Minute);
         hash.Add(w.Clock.TimeScale); hash.Add(w.BuildRevision); hash.Add(w.Rng); hash.Add(w.LifeOff);
         hash.Add(w.Life?.Journal); hash.Add(w.Life?.Journal?.Revision);
+        hash.Add(w.Life?.Question);
         if (w.Life?.RecentReactions is { } history)
             foreach (var r in history) { hash.Add(r); hash.Add(r.ResultId); }
         foreach (var a in w.Agents)

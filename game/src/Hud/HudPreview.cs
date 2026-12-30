@@ -219,8 +219,9 @@ public partial class HudPreview : Node
         hud.Project = (p) =>
         {
             var size = GetViewport().GetVisibleRect().Size;
-            if (args.ContainsKey("distant") && p.Y < 1.5f) return new Vector2(size.X * 1.2f, size.Y / 2);
-            return new Vector2(size.X * 0.5f + (p.X - 8f) * size.Y * 0.06f, size.Y * 0.55f + (p.Z - 5f) * size.Y * 0.045f - p.Y * size.Y * 0.05f);
+            var pan = args.ContainsKey("pan") ? Mathf.Clamp(frame - 16, 0, 22) * 3f : 0f;
+            if (args.ContainsKey("distant") && p.Y < 1.5f) return new Vector2(size.X * 1.2f + pan, size.Y / 2);
+            return new Vector2(size.X * 0.5f + pan + (p.X - 8f) * size.Y * 0.06f, size.Y * 0.55f + (p.Z - 5f) * size.Y * 0.045f - p.Y * size.Y * 0.05f);
         };
         hud.PictureChanged += (settings) => GD.Print($"[hud] picture {settings.Quality} scale {settings.Scale}");
         hud.Spots = (id) => world.Agents.FirstOrDefault((a) => a.Id == id) is { } who ? new Vector3((float)who.X, 0, (float)who.Z) : null;
