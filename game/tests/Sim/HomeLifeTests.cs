@@ -226,6 +226,53 @@ public class HomeLifeTests : IDisposable
         Assert.Equal(sink.Id, Decisions.ChooseIntent(w, tess).ObjectId);
     }
 
+    [Fact]
+    public void ALongShiftTripNeedsTimeToEarnPayAndFoodForBothLegs()
+    {
+        var w = Worlds.CreateLane(10);
+        Life.Ensure(w);
+        HomeHousing.SwitchHousehold(w, "birch");
+        var adele = w.Agents.Single(a => a.Id == "adele");
+        var site = Workplaces.WorkSiteById("press")!;
+        var shift = Duties.DutyWindow(site.Id, false)!.Value;
+        w.Clock.Minute = shift.Open;
+        (adele.X, adele.Z) = (-8.27, 11.2);
+        adele.Needs.Hunger = 28;
+        Assert.Equal("eat", Decisions.ChooseIntent(w, adele).Type);
+        adele.Needs.Hunger = 80;
+        Assert.Equal("job", Decisions.ChooseIntent(w, adele).Type);
+        w.Clock.Minute = shift.Close - 90;
+        Assert.NotEqual("job", Decisions.ChooseIntent(w, adele).Type);
+        Assert.Contains("Too late", adele.Life!.Why);
+        (adele.X, adele.Z) = (site.UseX, site.UseZ);
+        Assert.Equal("job", Decisions.ChooseIntent(w, adele).Type);
+        Shift.BeginShift(adele, site.Id, w);
+        adele.Life.SelfDirected = true;
+        w.Clock.Minute = shift.Close;
+        adele.Needs.Hunger = 22;
+        Actions.ProgressAction(w, adele, .05, .45);
+        Assert.True(adele.Needs.Hunger > 22);
+    }
+
+    [Fact]
+    public void ArrivingAtWorkConsumesTheWalkInsteadOfPausingItUntilAfterWork()
+    {
+        var w = Worlds.CreateLane(8);
+        Life.Ensure(w);
+        var jonah = w.Agents.Single(a => a.Id == "jonah");
+        Actions.CancelAction(w, jonah);
+        var site = Workplaces.WorkSiteById("bakery")!;
+        w.Clock.Minute = 600;
+        (jonah.X, jonah.Z) = (site.UseX, site.UseZ);
+        jonah.Action = new() { Type = "go", Waypoints = new(), Next = new() { Type = "shift", WorkplaceId = site.Id } };
+        Actions.ProgressAction(w, jonah, .05, .45);
+        Assert.Equal("shift", jonah.Action?.Type);
+        Assert.DoesNotContain(jonah.Channels!.Paused, p => p.Action.Next?.Type == "shift");
+        w.Clock.Minute = 800;
+        Actions.ProgressAction(w, jonah, .05, .45);
+        Assert.Empty(Channels.ActivitiesOf(jonah));
+    }
+
     [Theory]
     [InlineData("birch")]
     [InlineData("moss")]

@@ -768,6 +768,9 @@ public static partial class Actions
             var open = site != null && Shift.CareerWindowOpen(world.Clock.Minute, site.CareerId);
             if (!open || Autonomy.PlayingSelf(agent) && Autonomy.NeedsBreak(agent))
             {
+                if (Autonomy.PlayingSelf(agent) && site != null && Commute.AtWorkplace(agent, site) &&
+                    agent.Needs.Hunger < Shift.LUNCH_HUNGER && Shift.TakeLunch(agent, Decisions.HungerOnWayToFood(world, agent)))
+                    Remember(world, agent, $"Ate a packed lunch before leaving {site.Name}", place: site.Id, weight: 18, slant: 0.1);
                 EndShift(world, agent);
                 PromoteQueue(world, agent);
                 return;

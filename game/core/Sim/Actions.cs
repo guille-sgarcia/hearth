@@ -149,6 +149,8 @@ public static partial class Actions
         // On the lane nobody takes up again what they left somewhere else: waking in bed used to put a person back on a
         // bench across the street, still marked as upstairs, or on a shift in their bedroom. (The parity world keeps its traces.)
         var lived = Rhythm.On(world);
+        // Earlier saves could keep the completed walk to a shift under the shift itself.
+        if (lived) channels.Paused.RemoveAll(item => item.Action is { Type: "go", Next.Type: "shift", Waypoints.Count: 0 });
         Channels.ResumePaused(
             channels,
             wake && !lived,

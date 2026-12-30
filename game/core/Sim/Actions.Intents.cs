@@ -422,17 +422,30 @@ public static partial class Actions
         }
         if (next.Type == "shift")
         {
-            if (CounterWorkplaceShut(world, next.WorkplaceId!))
-            {
-                var site = Workplaces.WorkSiteById(next.WorkplaceId!);
-                TurnFromCounter(world, agent, replacing, site?.DoorX ?? agent.X, 1.7, next.WorkplaceId!);
-                return;
-            }
-            // (A walk cut short in the street began the orchard's shift there, paid, in everyone's way.)
-            if (Rhythm.On(world) && replacing != null && Workplaces.WorkSiteById(next.WorkplaceId!) is { } place && !Commute.AtWorkplace(agent, place) && JsMath.Hypot(agent.X - place.UseX, agent.Z - place.UseZ) > 6)
+            var site = Workplaces.WorkSiteById(next.WorkplaceId!);
+            // A completed trip saved by an older game can resume after a later activity.
+            // A closed counter should only turn away someone actually at its door.
+            if (Rhythm.On(world) && replacing != null && site != null && !Commute.AtWorkplace(agent, site) &&
+                JsMath.Hypot(agent.X - site.UseX, agent.Z - site.UseZ) > 6)
             {
                 GiveUp(world, agent, replacing, null);
                 return;
+            }
+            if (CounterWorkplaceShut(world, next.WorkplaceId!))
+            {
+                TurnFromCounter(world, agent, replacing, site?.DoorX ?? agent.X, 1.7, next.WorkplaceId!);
+                return;
+            }
+            if (Rhythm.On(world) && replacing != null)
+            {
+                // Finish the walk before placing the shift, or it is paused and
+                // the next finished activity sends the person back here.
+                Commit(world, agent, replacing, null);
+                if (Autonomy.PlayingSelf(agent) && site != null && !Shift.CareerWindowOpen(world.Clock.Minute, site.CareerId))
+                {
+                    Notify(world, $"The shift at {site.Name} ended on the way there");
+                    return;
+                }
             }
             Shift.BeginShift(agent, next.WorkplaceId!, world);
             return;

@@ -78,12 +78,23 @@ public static class Autonomy
     }
 
     // Played shifts are paid by Shift.AccrueShift, not by a resident's commute/arrival record.
-    internal static void OfferWork(World world, Agent agent, Action<double, Intent> consider)
+    internal static string? OfferWork(World world, Agent agent, Action<double, Intent> consider)
     {
         if (agent.Role != "player" || !Grown.Is(agent) || agent.Life?.OffDay == world.Clock.Day ||
             Jobs.LettingShiftRun(world, agent.Id) || Careers.JobNow(world, agent.Id) is not { } job ||
-            !Town.WorkDay(job.CareerId, world.Clock.Day) || !Shift.CareerWindowOpen(world.Clock.Minute, job.CareerId)) return;
+            !Town.WorkDay(job.CareerId, world.Clock.Day) || !Shift.CareerWindowOpen(world.Clock.Minute, job.CareerId)) return null;
+        // A fresh shift starts with an empty wage block. A trip that cannot earn
+        // even one block before closing is not a useful commute.
+        if (Rhythm.On(world) && Workplaces.WorkSiteById(job.WorkplaceId) is { } site &&
+            Duties.DutyWindow(job.WorkplaceId, false) is { } hours)
+        {
+            var career = Economy.Catalog.CAREERS.First(c => c.Id == job.CareerId);
+            var block = Life.PaidStep(world, agent.Id, career)!.BlockSimSeconds / Shift.ECONOMY_SECONDS_PER_SIM_MINUTE;
+            var arrival = Commute.MinuteOfDay(world.Clock.Minute) + Decisions.WalkMinutes(agent, site.UseX, site.UseZ);
+            if (arrival + block > hours.Close) return $"Too late to earn an hour's pay at {site.Name} after the walk";
+        }
         consider(155, new Intent { Type = "job", WorkplaceId = job.WorkplaceId });
+        return null;
     }
 
     internal static bool NeedsBreak(Agent agent)
