@@ -4,16 +4,16 @@ using System.Linq;
 using Godot;
 using Hearth.Core.Building;
 using Hearth.Core.Sim;
+using Hearth.Hud.Cloth;
+using Caption = Hearth.Hud.Cloth.Caption;
 using Control = Godot.Control;
 
 namespace Hearth.Build;
 
 /// <summary>
-/// What building does to the people who live there, shown while building: a tag over each room of the
-/// story being edited with how it feels ("Cosy living room +4") and why ("+2 Well kept · +1 Light"),
-/// recoloured as edits land, a toast when an edit changes a room, and the house's score against what it
-/// was on entering. The scores are the sim's own (<see cref="HomeRooms"/>), computed on each edit only.
-/// Also the selected piece's swatches (<see cref="SetFinish"/>).
+/// What building does to the people who live there, shown while building: a subtle room tag in the kit's own
+/// language when no piece slip is open, what a piece adds to the room's feeling for the slip
+/// (<see cref="RoomGainLine"/>), a toast when an edit changes a room, and the selected piece's swatches.
 /// </summary>
 public partial class BuildMode
 {
@@ -27,10 +27,6 @@ public partial class BuildMode
 
     /// <summary>The house's score now, and when build mode opened.</summary>
     public (double Now, double Entry) HomeScore => (RoomScores.HouseScore(RoomScoresNow), _entryHome);
-
-    static readonly Color Warm = Color.FromHtml("#2f7a48");
-    static readonly Color Cold = Color.FromHtml("#a63c24");
-    static readonly Color Plain = Color.FromHtml("#3a302a");
 
     /// <summary>Redraw the room tags and say what an edit did to the rooms (edited false: just redraw).</summary>
     void PaintRooms(bool edited)
@@ -54,9 +50,8 @@ public partial class BuildMode
         foreach (var room in rooms)
         {
             if (room.Story != _level || room.Kind == "hall") continue;
-            var tone = room.Score >= 2 ? Warm : room.Score <= -2 ? Cold : Plain;
             var local = new Vector3((float)room.Centre.X, (float)Stories.StoryBaseY(_level, groundTop) + 1.2f, (float)room.Centre.Z);
-            var chip = Chip($"{room.Title} {Signed(room.Score)}", RoomScores.FactorLine(room), tone);
+            var chip = Chip($"{room.Title} {Signed(room.Score)}", RoomScores.FactorLine(room));
             chip.Name = $"RoomTag_{room.RoomId}";
             _roomTags.AddChild(chip);
             _tagSpots.Add((chip, Household.ToGlobal(local)));
@@ -64,49 +59,31 @@ public partial class BuildMode
         PlaceTags();
     }
 
-    /// <summary>A small cream card: the room's feeling in its tone, the reasons under it.</summary>
-    static Control Chip(string head, string why, Color tone)
+    /// <summary>Room tags use the kit's night caption (never bare text on the world, no third visual language).</summary>
+    static Control Chip(string head, string why)
     {
-        var panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        var box = new StyleBoxFlat
-        {
-            BgColor = new Color(1f, 0.98f, 0.94f, 0.9f),
-            BorderColor = tone,
-            BorderWidthLeft = 4,
-            ContentMarginLeft = 9, ContentMarginRight = 9, ContentMarginTop = 4, ContentMarginBottom = 5,
-        };
-        box.SetCornerRadiusAll(8);
-        panel.AddThemeStyleboxOverride("panel", box);
-        var column = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        column.AddThemeConstantOverride("separation", 0);
-        var title = new Label { Text = head };
-        title.AddThemeFontOverride("font", Hearth.Hud.HudTheme.Face(false, 650));
-        title.AddThemeFontSizeOverride("font_size", 14);
-        title.AddThemeColorOverride("font_color", tone);
-        column.AddChild(title);
-        if (why.Length > 0)
-        {
-            var reasons = new Label { Text = why };
-            reasons.AddThemeFontOverride("font", Hearth.Hud.HudTheme.Face(false, 520));
-            reasons.AddThemeFontSizeOverride("font_size", 11);
-            reasons.AddThemeColorOverride("font_color", Plain);
-            column.AddChild(reasons);
-        }
+        var panel = new Caption(14, 8) { Theme = Kit.Theme(), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var column = Kit.Column(1);
+        column.AddChild(Kit.Words(head, 18, 700, Kit.Cream));
+        if (why.Length > 0) column.AddChild(Kit.Words(why, 18, 540, Kit.Kicker));
         panel.AddChild(column);
         return panel;
     }
 
-    /// <summary>Keep each tag over its room as the camera moves (hidden behind the camera).</summary>
+    /// <summary>Keep each tag over its room as the camera moves; hide while a piece slip is on show so the floor stays clear.</summary>
     void PlaceTags()
     {
         if (_roomTags == null || Camera == null) return;
+        var scale = Kit.ScaleFor(GetViewport().GetVisibleRect().Size);
+        _roomTags.Scale = new Vector2(scale, scale);
+        var hide = Slip != null;
         foreach (var (chip, at) in _tagSpots)
         {
             if (!GodotObject.IsInstanceValid(chip)) continue;
-            var behind = Camera.IsPositionBehind(at);
+            var behind = hide || Camera.IsPositionBehind(at);
             chip.Visible = !behind;
             if (behind) continue;
-            var screen = Camera.UnprojectPosition(at);
+            var screen = Camera.UnprojectPosition(at) / scale;
             chip.Position = (screen - chip.Size * 0.5f).Round();
         }
     }
@@ -127,7 +104,39 @@ public partial class BuildMode
 
     static string Signed(double v) => v > 0 ? $"+{v:0.#}" : v < 0 ? $"−{-v:0.#}" : "0";
 
-    /// <summary>"Rooms +1.8 (was +0.5)" for the bar.</summary>
+    /// <summary>"The bedroom feels +2. With this, +3." for the slip beside a piece being placed.</summary>
+    string RoomGainLine(HouseholdModel after, Vec2 at, int story, Card card)
+    {
+        static List<RoomScore> Score(HouseholdModel model) =>
+            RoomScores.Score(model, RoomScores.ThingsOf(model, BuildLife.FixtureOfPiece, (_) => 0), RoomScores.WindowsOf(model));
+        var roomsBefore = Score(_session.Model);
+        var roomsAfter = Score(after);
+        var before = roomsBefore.FirstOrDefault((r) => r.Story == story && Geom.PointInPolygon(at, r.Polygon));
+        var next = roomsAfter.FirstOrDefault((r) => r.Story == story && Geom.PointInPolygon(at, r.Polygon));
+        if (before != null && next != null)
+        {
+            var roomName = RoomKindLabel(next);
+            if (Math.Abs(next.Score - before.Score) >= 0.05)
+                return $"The {roomName} feels {Signed(before.Score)}. With this, {Signed(next.Score)}.";
+            return $"The {roomName} stays {Signed(before.Score)}.";
+        }
+        var entry = card.Kind != null ? Catalog.EntryOf(card.Kind, card.Catalog) : null;
+        if (entry != null && entry.Decor > 0) return $"Adds +{entry.Decor:0.#} decor to a room.";
+        return card.Label;
+    }
+
+    static string RoomKindLabel(RoomScore room) => room.Kind switch
+    {
+        "bedroom" => "bedroom",
+        "living" => "living room",
+        "kitchen" => "kitchen",
+        "bathroom" => "bathroom",
+        "dining" => "dining room",
+        "study" => "study",
+        _ => "room",
+    };
+
+    /// <summary>"Rooms +1.8 (was +0.5)" for the purse tooltip.</summary>
     public string HomeLine()
     {
         var (now, entry) = HomeScore;

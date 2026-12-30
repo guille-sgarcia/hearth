@@ -105,6 +105,8 @@ public partial class BuildPreview : Node3D
         if (_build.Hud.Pictures.Busy) return;
         if (_settled < 0) _settled = _frame;
         if (_frame - _settled < _settle) return;
+        if (_args.ContainsKey("fit"))
+            foreach (var fault in _build.Hud.Fit()) GD.Print($"OVERFLOW build: {fault}");
         Save(_shot);
         GetTree().Quit();
         var pid = OS.GetProcessId();

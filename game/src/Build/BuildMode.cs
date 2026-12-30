@@ -69,7 +69,7 @@ public partial class BuildMode : Node3D
 
     string _hand = "move";
     Card? _tool;
-    string _category = "pieces";
+    string _category = "seats";
     double _yaw;
     Vec2? _draft;
     bool _drawing;
@@ -83,6 +83,30 @@ public partial class BuildMode : Node3D
     (string Kind, string Id)? _selected;
     Vector2 _mouse;
     bool _shift;
+    string? _previewFinish;
+
+    /// <summary>Checklist for building a new home on a purchased plot (filled when editing a plot).</summary>
+    public sealed record BuildChecklist(bool Door, bool Bed, bool Food, bool Toilet, bool Wash, double Total);
+
+    /// <summary>The slip shown beside a piece being placed or selected (design section 12).</summary>
+    public sealed record BuildSlip(
+        string Title,
+        bool Fits,
+        bool CanPay,
+        double Cost,
+        double Have,
+        double Left,
+        string Line,
+        Vector3 WorldPos,
+        string Dimension,
+        bool IsPlacing,
+        List<Swatch> Swatches,
+        string? ActiveFinish,
+        bool HasOriginal);
+
+    public BuildChecklist? Checklist { get; private set; }
+    public BuildSlip? Slip { get; private set; }
+    public string? PreviewFinish => _previewFinish;
 
     sealed record Sample(string Kind, string Finish, string Label, Color Color);
 
@@ -142,6 +166,8 @@ public partial class BuildMode : Node3D
         _session = new BuildingSession("cinder-lane", opened);
         _hand = "move";
         _tool = null;
+        _previewFinish = null;
+        Slip = null;
         _draft = null;
         _drag = null;
         _selected = null;
@@ -152,6 +178,7 @@ public partial class BuildMode : Node3D
         Active = true;
         Visible = true;
         _hud.Visible = true;
+        _hud.OnEnter();
         SetProcess(true);
         SetProcessUnhandledInput(true);
         var said = $"Editing {Hearth.Core.Sim.Layout.StructureById(opened.ResidencePlaceId)?.Name ?? opened.ResidencePlaceId}";
@@ -265,6 +292,7 @@ public partial class BuildMode : Node3D
     void Sync(string? message = null)
     {
         _world.Building = _session.Model;
+        Checklist = ComputeChecklist(_session.Model);
         _world.BuildRevision += 1;
         BuildLife.PublishHousehold(_world);
         var covered = _session.Model.FloorFinishes.Count > 0;
@@ -318,8 +346,24 @@ public partial class BuildMode : Node3D
         StepSettles((float)delta);
         MarkSelected();
         ApplyCut();
+        UpdateSelectedSlip();
         _hud.Track(_mouse);
         PlaceTags();
+    }
+
+    static BuildChecklist? ComputeChecklist(HouseholdModel model)
+    {
+        if (HomePlots.Find(model.AdoptedStructureId) == null) return null;
+        var rooms = Rooms.DeriveRooms(model);
+        var door = HomePlots.Entrance(model);
+        var map = Reach.Of(model);
+        var doorOk = door != null && map != null && map.ReachedAt(door.Inside.X, door.Inside.Z) && map.ReachedAt(door.Outside.X, door.Outside.Z);
+        var fixtures = map == null ? new HashSet<string>() : model.Furniture
+            .Where((p) => (p.Story ?? 0) == 0 && rooms.Any((r) => Geom.PointInPolygon(p.Position, r.Polygon)) && Reach.Usable(map, p))
+            .Select(BuildLife.FixtureOfPiece)
+            .ToHashSet();
+        var wash = fixtures.Contains("sink") || fixtures.Contains("tub") || fixtures.Contains("shower");
+        return new BuildChecklist(doorOk, fixtures.Contains("bed"), fixtures.Contains("larder"), fixtures.Contains("toilet"), wash, Cost.ChargedTotal(model) + HomePlots.Price);
     }
 
     /// <summary>
@@ -462,11 +506,20 @@ public partial class BuildMode : Node3D
             case Godot.Key.T:
                 ToggleCamera();
                 return true;
+            case Godot.Key.Enter:
+            case Godot.Key.KpEnter:
+                if (_hand == "place" && Slip is { IsPlacing: true, CanPay: true, Fits: true })
+                {
+                    PlaceFromSlip();
+                    return true;
+                }
+                return false;
             case Godot.Key.Escape:
-                if (_draft != null || _tool != null)
+                if (_draft != null || _tool != null || _selected != null)
                 {
                     _draft = null;
                     _drawing = false;
+                    _selected = null;
                     ChooseHand("move");
                     return true;
                 }
@@ -484,7 +537,12 @@ public partial class BuildMode : Node3D
     public void ChooseHand(string hand, Card? card = null)
     {
         _hand = hand;
-        if (hand == "place") _tool = card;
+        if (hand == "place")
+        {
+            if (_tool?.Id != card?.Id) _previewFinish = null;
+            _tool = card;
+            _selected = null;
+        }
         else _tool = null;
         _draft = null;
         _drawing = false;
@@ -492,6 +550,34 @@ public partial class BuildMode : Node3D
         _hud.Paint();
         PointerMove();
     }
+
+    /// <summary>Pick a finish swatch either for the piece being placed or the selected placed piece.</summary>
+    public void PickFinish(string swatchId)
+    {
+        if (_hand == "place" && _tool?.Kind != null)
+        {
+            _previewFinish = swatchId == Swatches.ORIGINAL ? null : swatchId;
+            if (_ghost != null) ApplyGhostFinish();
+            RefreshGhostSlip();
+            _hud.Paint();
+            return;
+        }
+        SetFinish(swatchId);
+    }
+
+    /// <summary>Rotate the ghost being placed or the selected piece.</summary>
+    public void RotateCurrent() => Rotate();
+
+    /// <summary>Put away the current piece or deselect the selected piece.</summary>
+    public void ClearHand()
+    {
+        _selected = null;
+        _previewFinish = null;
+        ChooseHand("move");
+    }
+
+    /// <summary>Step through stories (0 -> 1 -> 2 -> 0) for the top-right floor label.</summary>
+    public void CycleStory() => SetLevel((_level + 1) % ((int)Stories.MAX_STORY + 1));
 
     /// <summary>Pick a hand by id (move, wall, room, sample, finish, clear, turn) or a shelf card by id.</summary>
     public void Choose(string id)

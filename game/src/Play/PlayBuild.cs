@@ -65,7 +65,7 @@ public partial class PlayBuild : Node
 
     async void ShowHomes()
     {
-        var popup = new PopupPanel { Name = "Homes", Theme = BuildTheme.Get() };
+        var popup = new PopupPanel { Name = "Homes", Theme = HudTheme.Get() };
         AddChild(popup);
         var list = Column(10);
         popup.AddChild(list);

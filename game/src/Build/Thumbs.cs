@@ -13,7 +13,7 @@ namespace Hearth.Build;
 /// </summary>
 public partial class Thumbs : Node
 {
-    public const int Width = 256, Height = 176;
+    public const int Width = 256, Height = 232;
 
     static readonly Dictionary<string, Texture2D?> Cache = new();
 
@@ -31,18 +31,18 @@ public partial class Thumbs : Node
             Name = "ThumbPort",
             Size = new Vector2I(Width, Height),
             OwnWorld3D = true,
-            TransparentBg = false,
+            TransparentBg = true,
             RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
             Msaa3D = Viewport.Msaa.Msaa4X,
         };
         AddChild(_port);
         var env = new Godot.Environment
         {
-            BackgroundMode = Godot.Environment.BGMode.Color,
-            BackgroundColor = Color.FromHtml("#f3ecdf"),
+            BackgroundMode = Godot.Environment.BGMode.ClearColor,
+            BackgroundColor = new Color(0, 0, 0, 0),
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
             AmbientLightColor = Color.FromHtml("#fff4e4"),
-            AmbientLightEnergy = 0.55f,
+            AmbientLightEnergy = 0.65f,
             TonemapMode = Godot.Environment.ToneMapper.Filmic,
         };
         _port.AddChild(new WorldEnvironment { Environment = env });

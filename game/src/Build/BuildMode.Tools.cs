@@ -90,6 +90,7 @@ public partial class BuildMode
     void PointerMove()
     {
         if (!Active) return;
+        if (_hud.PointerOnSlip(_mouse)) return;
         var ray = RayAt(_mouse);
         if (_drag != null)
         {
@@ -214,7 +215,7 @@ public partial class BuildMode
                 Footprint = card.Footprint ?? new Footprint(0.8, 0.6),
                 Catalog = card.Catalog,
                 // A kit piece starts oak; a Sculta prop starts as it was authored until a swatch is picked.
-                Finish = card.Kind == "prop" ? null : "oak",
+                Finish = _previewFinish ?? (card.Kind == "prop" ? null : "oak"),
                 Story = _level,
                 Paid = PriceOf(card),
             };
