@@ -71,6 +71,8 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         Msaa3D = Msaa.Msaa4X;
         RenderTargetUpdateMode = UpdateMode.Disabled;
         ProcessMode = ProcessModeEnum.Always;
+        // Nothing here glides from one place to the next: it stands where it is put.
+        PhysicsInterpolationMode = PhysicsInterpolationModeEnum.Off;
     }
 
     public FaceStudio() : this((_) => null) { }
@@ -196,9 +198,11 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         switch (_step++)
         {
             case 1000: case 1001: return;
-            case 1002: Aim(); RenderTargetUpdateMode = UpdateMode.Once; return;
+            case 1002: Aim(); return;
+            // (A camera moved in this frame may be drawn from where it was: the picture is taken in the next.)
+            case 1003: RenderTargetUpdateMode = UpdateMode.Once; return;
             // (It is drawn at the end of that frame, and read back from the card after.)
-            case 1003: case 1004: return;
+            case 1004: case 1005: return;
             default: break;
         }
         var image = GetTexture().GetImage();

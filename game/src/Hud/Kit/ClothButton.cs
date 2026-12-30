@@ -68,7 +68,14 @@ public sealed partial class ClothButton : KitButton
 
     protected override void Ring(CanvasItem on) => RoundRing(on, Middle, size);
     protected override void Shadow(CanvasItem on) => Round(on, "button/button_shadow", Middle, size * 84 / 64);
-    protected override void Cloth(CanvasItem on) => Round(on, "button/button", Middle, size, Disabled ? Kit.Off : On ? Kit.Butter : Kit.ButtonCloth);
+    protected override void Cloth(CanvasItem on) => Round(on, "button/button", Middle, size, Lit(Disabled ? Kit.Off : On ? Kit.Butter : Kit.ButtonCloth));
+
+    /// <summary>The picture only darkens, so the light on the button's shoulder is in its colour.</summary>
+    static Color Lit(Color cloth)
+    {
+        var light = cloth.Lerp(Colors.White, 0.15f) * 1.05f;
+        return new Color(Mathf.Min(1, light.R), Mathf.Min(1, light.G), Mathf.Min(1, light.B), cloth.A);
+    }
 }
 
 /// <summary>Named round buttons sewn onto a tape (the menu, build mode's tools).</summary>

@@ -30,7 +30,7 @@ public abstract partial class Surface : MarginContainer
         if (shadow)
         {
             Kit.Draw(on, "cloth/shadow_label", new Rect2(at.Position + new Vector2(-10, -4), at.Size + new Vector2(20, 20)));
-            on.DrawRect(new Rect2(at.Position + new Vector2(8, 2), at.Size - new Vector2(16, 0)), Kit.Under);
+            Kit.Draw(on, "cloth/tape", new Rect2(at.Position + new Vector2(0, 2), at.Size), Kit.Under);
         }
         Kit.Draw(on, "cloth/tape", at, Kit.Undyed);
         if (ticks) Kit.Draw(on, "cloth/tape_ticks", at, new Color(Kit.UndyedHem, 0.33f));
