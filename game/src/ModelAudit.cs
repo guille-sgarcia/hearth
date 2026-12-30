@@ -40,6 +40,20 @@ public partial class ModelAudit : Node
                                 throw new InvalidDataException("independent visibility ranges can leave a gap");
                         Compare(parts[0], model, near, far);
                         if (parts[0] == "bookcase") CheckRejections(model, near, far);
+                        if (parts[0] == "study/bookshelf")
+                        {
+                            var shelf = near.Single();
+                            var wood = Enumerable.Range(0, shelf.Mesh.GetSurfaceCount())
+                                .Single(i => shelf.Mesh.SurfaceGetMaterial(i).ResourceName == "WalnutWood");
+                            HouseholdView.TintProp(model, null);
+                            var walnut = ((BaseMaterial3D)shelf.GetActiveMaterial(wood)).AlbedoColor;
+                            if (walnut.R <= walnut.G || walnut.G <= walnut.B || walnut.R > .8f)
+                                throw new InvalidDataException("missing default walnut finish");
+                            HouseholdView.TintProp(model, "chalk");
+                            var white = ((BaseMaterial3D)shelf.GetActiveMaterial(wood)).AlbedoColor;
+                            if (white.R < .8f || white.G < .8f || white.B < .8f)
+                                throw new InvalidDataException("missing chalk paint");
+                        }
                         copies++;
                     }
                     else if (near.Any(m => m.VisibilityRangeEnd > 0))

@@ -8,6 +8,9 @@ DYES = ['2e646e','9c4538','517367','bb8541','803f54','405d83','c46843','777333']
 
 
 def cloth(x, y):
+    # A plain patch for the boards, and thin horizontal rules for cut page edges.
+    if y < 10:
+        return bytes.fromhex('c2ac88' if x >= 64 and y in (3,6) else 'ffffff')
     slot, col = divmod(x,16)
     base = ['ecf8ff','fff1da','e3fff6','fff6de','fce3eb','ebecff','ffe4cc','eef3e5'][slot]
     if 2 <= col <= 13:
@@ -24,7 +27,7 @@ def cloth(x, y):
 def main():
     rng = Random(2183)
     p = Piece('bookshelf')
-    wood = p.material('WalnutWood',.54)
+    wood = p.material('WalnutWood',.54,base='a36a44')
     books = p.material('Spines',.81)
     p.diffuse[books] = tile(cloth)
     pottery = p.material('Glaze',.31)
@@ -61,6 +64,28 @@ def main():
         if slot%2 == 0:
             b(books,'f4cd88',mid-sin(angle)*h*.29,base+h*.79,z+.001,w*.8,.008,.003,0,angle)
 
+    def stack_book(cx,y,h,slot,yaw,spine):
+        vertices = p.group.setdefault(books, ([],[]))[0]
+        def part(color,cy,z,w,height,d,face):
+            start = len(vertices)
+            b(books,color,0,cy,z,w,height,d)
+            def turn(x,y,z):
+                return x*cos(yaw)+z*sin(yaw),y,z*cos(yaw)-x*sin(yaw)
+            for i in range(start,len(vertices)):
+                pos,n,_,paint = vertices[i]
+                a,t,c = pos
+                uv = (32/128,4/128)
+                if face == 'pages' and abs(n[1]) < .5:
+                    uv = (96/128,(4.5+7*(t-cy)/height)/128)
+                if face == 'spine' and abs(n[2]) > .9:
+                    uv = ((slot*16+8+12*(t-cy)/height)/128,(64+106*a/w)/128)
+                x,_,z1 = turn(*pos)
+                vertices[i] = (x+cx,t,z1),turn(*n),uv,paint
+        part('efdbb7',y+h/2,0,.259,h-.008,.19,'pages')
+        for edge in (y+.002,y+h-.002):
+            part(DYES[slot],edge,0,.27,.004,.205,'board')
+        part(DYES[slot],y+h/2,spine*.099,.27,h,.009,'spine')
+
     for row,base in enumerate([.102,.509,.939,1.369]):
         for side in [-1,1]:
             x = side*.222
@@ -70,9 +95,7 @@ def main():
                 for j in range(5):
                     h = rng.uniform(.032,.056)
                     cx = x+rng.uniform(-.032,.032)
-                    b(books,'e4d2b1',cx,y+h/2,0,.27,h,.205)
-                    for edge in [y+.003,y+h-.003]:
-                        b(wood,DYES[(j+row)%8],cx,edge,0,.28,.006,.218)
+                    stack_book(cx,y,h,(j+row)%8,[.09,-.04,.12,-.09,.025][j],-1 if j in (1,3) else 1)
                     y += h+.002
                 continue
             if row==3 and side==1:

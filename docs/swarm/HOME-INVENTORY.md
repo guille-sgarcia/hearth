@@ -166,6 +166,6 @@ props/home/fridge-good | 2466 | 7 | — | catalog only
 props/home/sofa-good | 3570 | 5 | — | catalog only
 props/kitchen/dishwasher | 1416 | 3 | — | catalog only
 props/living/plant | 5304 | 5 | 1 | ash
-props/study/bookshelf | 5266 | 3 | — | catalog only
+props/study/bookshelf | 5386 | 3 | — | catalog only
 runtime kit door detail | 216 | 2 | 1 | ash
 runtime straight stair (HouseholdView.StairMesh, 14 treads and risers) | 980 | 4 | 1 | ash
