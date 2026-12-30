@@ -234,8 +234,8 @@ void fragment() {
     }
 
     static Shader? _hair, _locks;
-    static Shader HairShader => _hair ??= new Shader { Code = Surfaces.HairShader.Code(false) };
-    static Shader LocksShader => _locks ??= new Shader { Code = Surfaces.HairShader.Code(true) };
+    static Shader HairShader => _hair ??= Surfaces.CutOut.Made(Surfaces.HairShader.Code(false));
+    static Shader LocksShader => _locks ??= Surfaces.CutOut.Made(Surfaces.HairShader.Code(true));
 
     public static Material Hair(Rgb color)
     {

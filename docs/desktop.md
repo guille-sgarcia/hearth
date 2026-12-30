@@ -10,10 +10,22 @@ dotnet test tests
 dotnet build
 ```
 
-`dotnet test` runs the simulation and the other core tests. `dotnet build` compiles the game assembly. The editor is what opens the window. There is no export preset in this repository, so Play does not write an `.exe` or an `.app`. To render a still without the editor window, see the flags in [game/README.md](../game/README.md).
+`dotnet test` runs the simulation and the other core tests. `dotnet build` compiles the game assembly. The editor is what opens the window. To render a still without the editor window, see the flags in [game/README.md](../game/README.md).
+
+## Downloads for Windows and macOS
+
+`game/tools/export.sh OUT windows macos linux` makes them from Linux, with the .NET SDK, a Godot 4.7.2 .NET editor (`$GODOT`) and its
+export templates. It also cuts the lane's first residents, so that a new player sees them at once. The version is
+`config/version` in `game/project.godot`; the commit goes in beside it.
+
+The GitHub Actions workflow `builds` runs the tests, then makes both and keeps them for two weeks on the run's page as
+`Hearth-windows` and `Hearth-macos`. It runs on pull requests, on `main` and on `swarm/**`.
+
+Neither is signed. Windows shows "Windows protected your PC" (More info, Run anyway). macOS will not open it until it is allowed in
+System Settings, Privacy & Security, Open Anyway.
+
+## Saves
 
 Save and Load (F5 and F9) write `save.json` in Godot's user data directory, schema version 2. Saves written by the earlier TypeScript build load too.
 
 `npm run dev` does not start Hearth. The browser page, the Electron packager, and the Tauri shell are not shipped as the game.
-
-The GitHub Actions workflows `godot` and `desktop` run `dotnet test` on `game/tests` and build `game/Hearth.csproj`. They do not produce a Tauri or Electron installer.

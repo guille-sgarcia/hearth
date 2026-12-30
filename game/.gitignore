@@ -8,3 +8,4 @@ tests/obj/
 models/
 mono_crash.*
 build.txt
+figures/

@@ -14,7 +14,8 @@ namespace Hearth.People;
 
 /// <summary>
 /// Cut figures kept on disk (<c>user://figures</c>), so the lane's people are cut once and read ever after. A file is
-/// good for one look, one build of the game and one base body: any of them changed, it is cut again. The oldest go
+/// good for one look, one state of the code that cuts figures (<see cref="FigureCode"/>) and one base body: any of them
+/// changed, it is cut again. The lane's first residents come ready-cut with the game (<see cref="Shipped"/>). The oldest go
 /// when the folder outgrows <see cref="Most"/>. A file that cannot be read is dropped and the figure cut.
 /// <para>
 /// A figure is two files: <c>.figure</c> has everything it needs to be seen from a few metres off, and <c>.near</c> the
@@ -26,7 +27,7 @@ public static class FigureCache
     /// <summary>The most the folder holds, in bytes.</summary>
     const long Most = 700L << 20;
     /// <summary>Raise when the files' own layout changes (the cut's code is in the key already).</summary>
-    const string Layout = "4";
+    const string Layout = "5";
 
     /// <summary>Off: always cut (<c>--figure-cache=off</c>, for timing).</summary>
     public static bool Off;
@@ -41,14 +42,21 @@ public static class FigureCache
         public void Dispose() => _on.Value = _was;
     }
 
+    /// <summary>Where the game carries its first residents, cut when it was built (<c>scenes/BakeFigures.tscn</c>).</summary>
+    public const string Shipped = "res://figures/";
+    /// <summary>Keep them here instead of <c>user://figures</c> (the bake; set before anything is cut).</summary>
+    public static string? Elsewhere;
+    /// <summary>How hard the files are packed: quick for what is kept as it is played, harder for what is shipped.</summary>
+    public static int Quality = 1;
+
     static readonly Lazy<string> Folder = new(() =>
     {
-        var folder = ProjectSettings.GlobalizePath("user://figures");
+        var folder = Elsewhere ?? ProjectSettings.GlobalizePath("user://figures");
         Directory.CreateDirectory(folder);
         return folder;
     });
     static readonly Lazy<string> Version = new(() =>
-        $"{Layout} {typeof(FigureCache).Assembly.ManifestModule.ModuleVersionId} {typeof(Hearth.Core.Sim.Appearance).Assembly.ManifestModule.ModuleVersionId} {Godot.FileAccess.GetMd5("res://models/human.bin")} {FigureMesh.NoLods}");
+        $"{Layout} {FigureCode.Hash} {Godot.FileAccess.GetMd5("res://models/human.bin")} {FigureMesh.NoLods}");
 
     static string PathOf(Appearance look, bool packed)
     {
@@ -62,7 +70,7 @@ public static class FigureCache
         if (Off || !_on.Value) return null;
         var path = PathOf(look, MeshSource.IsPacking);
         var near = Path.ChangeExtension(path, ".near");
-        if (!File.Exists(path) || !File.Exists(near)) return null;
+        if ((!File.Exists(path) || !File.Exists(near)) && !Unship(path, near)) return null;
         try
         {
             using var lap = Prof.Lap("cache: read");
@@ -81,6 +89,30 @@ public static class FigureCache
             GD.Print($"Figures: {Path.GetFileName(path)} could not be read ({error.Message}); cut again");
             try { File.Delete(path); } catch (IOException) { }
             return null;
+        }
+    }
+
+    /// <summary>One that came with the game is put with the rest, where it is read a piece at a time: true once it is there.</summary>
+    static bool Unship(string path, string near)
+    {
+        try
+        {
+            // (The .figure last: with it there, both are.)
+            foreach (var to in new[] { near, path })
+            {
+                var from = Shipped + Path.GetFileName(to);
+                if (!Godot.FileAccess.FileExists(from)) return false;
+                var bytes = Godot.FileAccess.GetFileAsBytes(from);
+                if (bytes.Length == 0) return false;
+                File.WriteAllBytes(to + ".part", bytes);
+                File.Move(to + ".part", to, true);
+            }
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            GD.Print($"Figures: {Path.GetFileName(path)} came with the game but could not be put on disk ({error.Message}); cut instead");
+            return false;
         }
     }
 
@@ -168,7 +200,7 @@ public static class FigureCache
             {
                 var from = bytes.AsSpan(i * Block, Math.Min(Block, length - i * Block));
                 var to = pool.Rent(BrotliEncoder.GetMaxCompressedLength(from.Length));
-                if (!BrotliEncoder.TryCompress(from, to, out int n, quality: 1, window: 20)) throw new IOException("a block would not pack");
+                if (!BrotliEncoder.TryCompress(from, to, out int n, quality: Quality, window: 20)) throw new IOException("a block would not pack");
                 packed[i] = (to, n);
             }
             output.Write(BitConverter.GetBytes(length));

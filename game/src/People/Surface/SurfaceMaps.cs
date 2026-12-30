@@ -31,6 +31,19 @@ public static class SurfaceMaps
     /// <summary>The layers of <see cref="Weaves"/>.</summary>
     public static class Weave { public const int Plain = 0, Denim = 1, Knit = 2, Leather = 3, Jersey = 4, Count = 5; }
 
+    /// <summary>The game closes: let go of them.</summary>
+    public static void Drop()
+    {
+        // (A worker still drawing one holds the gate: then they are left.)
+        if (!System.Threading.Monitor.TryEnter(Gate, 200)) return;
+        try
+        {
+            foreach (var map in new Texture?[] { _skin, _iris, _strands, _weaves }) map?.Dispose();
+            (_skin, _iris, _strands, _weaves) = (null, null, null, null);
+        }
+        finally { System.Threading.Monitor.Exit(Gate); }
+    }
+
     static int _warmed;
     /// <summary>Draw them on a worker, once, ahead of the first figure's wanting them.</summary>
     public static void Warm()

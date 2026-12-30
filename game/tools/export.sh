@@ -2,7 +2,7 @@
 # Make downloadable builds of the game: game/tools/export.sh OUT windows|macos|linux...
 # Needs the .NET 8 SDK, a Godot 4.7.2 .NET editor ($GODOT, else `godot`) and its export templates.
 # HEARTH_BUILD names the build (a commit); it shows beside the version (Hearth.AppVersion).
-# FIGURES=DIR takes the residents' ready-cut figures from there instead of cutting them.
+# The lane's first residents are cut once here and shipped in game/figures, so a new player need not wait for them.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 godot="${GODOT:-godot}"
@@ -15,6 +15,8 @@ build="${HEARTH_BUILD:-$(git -C "$here" rev-parse --short=8 HEAD 2>/dev/null || 
 printf '%s\n' "$build" > "$here/build.txt"
 dotnet build "$here/Hearth.csproj" --nologo -v quiet -clp:ErrorsOnly
 "$godot" --headless --path "$here" --import
+rm -rf "$here/figures"
+"$godot" --headless --path "$here" res://scenes/BakeFigures.tscn -- --to="$here/figures"
 
 # Godot says what went wrong on the way out but does not always fail: what it made is looked at too.
 make() { # preset, file

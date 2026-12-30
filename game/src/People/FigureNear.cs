@@ -22,6 +22,10 @@ public partial class Figure
     Task<ArrayMesh?[]?>? _nearLoad;
     ulong _nearSeen;
     static readonly SemaphoreSlim OneAtATime = new(1);
+    /// <summary>The game is closing: read no more back.</summary>
+    public static volatile bool Closing;
+    /// <summary>None is being read back.</summary>
+    public static bool NoneReading => OneAtATime.CurrentCount > 0;
 
     /// <summary>From how close the full meshes are fetched: some way before the camera is where they take over.</summary>
     public static float NearReach => FigureMesh.NoLods ? float.PositiveInfinity : Reach(1) + 5;
@@ -85,7 +89,7 @@ public partial class Figure
         {
             Quiet.Here();
             OneAtATime.Wait();
-            try { return FigureCache.TakeNear(path); }
+            try { return Closing ? null : FigureCache.TakeNear(path); }
             finally { OneAtATime.Release(); }
         });
     }

@@ -110,10 +110,13 @@ public partial class PeopleView : Node3D
     /// <summary>Where the beds are drawn (null: they are taken to be of the usual height).</summary>
     public BedFinder? Beds { get; set; }
 
-    Person Build(People.LookData.Appearance look)
+    Person Build(People.LookData.Appearance look) => Cut(look, KeepsShapes);
+
+    /// <summary>A person of this look, from the figure cache or cut and put there (any thread).</summary>
+    public static Person Cut(People.LookData.Appearance look, bool keepsShapes)
     {
         using var cached = FigureCache.Open();
-        if (!KeepsShapes) return Person.Build(look);
+        if (!keepsShapes) return Person.Build(look);
         using (MeshSource.Packing()) return Person.Build(look);
     }
     /// <summary>Agents with a figure in the world.</summary>
@@ -141,6 +144,7 @@ public partial class PeopleView : Node3D
         Figure.Lines = Math.Max(720, GetTree().Root.Size.Y);
         if (!_threaded) return;
         _builder = new Thread(BuildLoop) { IsBackground = true, Name = "Hearth figures", Priority = ThreadPriority.BelowNormal };
+        Builders.Add(_builder);
         _builder.Start();
     }
 
@@ -149,6 +153,10 @@ public partial class PeopleView : Node3D
         _closing = true;
         _jobs.CompleteAdding();
     }
+    /// <summary>The figure builders of every view there has been. (Two or three in a run.)</summary>
+    static readonly List<Thread> Builders = new();
+    /// <summary>No figure is being cut or read back.</summary>
+    public static bool Idle => Builders.TrueForAll((one) => !one.IsAlive) && Figure.NoneReading;
     volatile bool _closing;
 
     long _loose;
@@ -314,7 +322,7 @@ public partial class PeopleView : Node3D
     }
 
     /// <summary>Figures cut and put in the world so far (new people and new looks).</summary>
-    public int Cut { get; private set; }
+    public int Cuts { get; private set; }
 
     /// <summary>Looks shown in place (a repaint, a height or a live morph) rather than cut again.</summary>
     public int Edits { get; private set; }
@@ -402,7 +410,7 @@ public partial class PeopleView : Node3D
                 if (rig.WantKey != done.Key && rig.LookRef != null) Queue(rig, rig.LookRef);
                 continue;
             }
-            Cut++;
+            Cuts++;
             GD.Print($"People: {done.Id} built in {(_notes.TryRemove(done.Id, out var note) ? note : "?")}, managed heap {GC.GetTotalMemory(false) / (1024 * 1024)} MB");
             var old = rig.Person;
             var person = done.Person;

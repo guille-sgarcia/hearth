@@ -67,13 +67,25 @@ vec2 relief_at(vec2 uv) {
         lock (_lock) _making ??= Task.Run(Make);
     }
 
+    /// <summary>The file they are kept in, for as long as the code that makes them is the same.</summary>
+    static string Kept => $"skin-relief-{FigureCode.Hash}.bin";
+
+    /// <summary>Make them and put their file in this folder too (what the game is shipped with).</summary>
+    public static void Bake(string folder)
+    {
+        Begin();
+        _making!.Wait();
+        System.IO.File.Copy(ProjectSettings.GlobalizePath("user://" + Kept), System.IO.Path.Combine(folder, Kept), true);
+    }
+
     static (Image, Image) Make()
     {
-        string path = $"user://skin-relief-{typeof(SkinRelief).Assembly.ManifestModule.ModuleVersionId:N}.bin";
+        string path = "user://" + Kept;
         int fineBytes = Bytes(FineSize, 4), broadBytes = Bytes(BroadSize, 8);
-        try
+        foreach (var from in new[] { path, FigureCache.Shipped + Kept }) try
         {
-            using var read = FileAccess.OpenCompressed(path, FileAccess.ModeFlags.Read, FileAccess.CompressionMode.Zstd);
+            if (!FileAccess.FileExists(from)) continue;
+            using var read = FileAccess.OpenCompressed(from, FileAccess.ModeFlags.Read, FileAccess.CompressionMode.Zstd);
             if (read is not null && (int)read.GetLength() == fineBytes + broadBytes)
                 return (Image.CreateFromData(FineSize, FineSize, true, Image.Format.Rgba8, read.GetBuffer(fineBytes)), Image.CreateFromData(BroadSize, BroadSize, true, Image.Format.Rgbah, read.GetBuffer(broadBytes)));
         }
@@ -87,6 +99,14 @@ vec2 relief_at(vec2 uv) {
         }
         catch (Exception e) { GD.Print($"skin relief: not kept ({e.Message})"); }
         return (fine, broad);
+    }
+
+    /// <summary>The game closes: let go of them.</summary>
+    public static void Drop()
+    {
+        _fine?.Dispose();
+        _broad?.Dispose();
+        (_fine, _broad) = (null, null);
     }
 
     static int Bytes(int size, int texel) { int sum = 0; for (; size > 0; size /= 2) sum += size * size * texel; return sum; }
