@@ -2,7 +2,7 @@ name: station-exit
 on:
   push:
     branches: [swarm/police]
-    paths: [.github/workflows/station-exit.yml]
+    paths: [.github/workflows/station-exit.yml, game/src/View/StationShell.cs]
 permissions:
   contents: read
 jobs:

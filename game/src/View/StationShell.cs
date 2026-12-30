@@ -25,11 +25,15 @@ public partial class StationShell : Node3D
         rooms = (Node3D)shell.FindChild("Rooms", true, false);
         facade = (Node3D)shell.FindChild("Facade", true, false);
         rooms.Visible = false;
+        // The importer can replace the first untextured surface with a white default.
+        // All three groups start with painted masonry, including the brick courses.
+        var masonry = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = .87f };
         foreach (var node in shell.FindChildren("*", "MeshInstance3D", true, false))
         {
             var mesh = (MeshInstance3D)node;
             // Use the imported mesh LODs. Keep the broad colour groups on all levels.
             mesh.LodBias = .7f;
+            mesh.SetSurfaceOverrideMaterial(0, masonry);
             for (int i = 0; i < mesh.GetSurfaceOverrideMaterialCount(); i++)
             {
                 if (mesh.GetActiveMaterial(i) is not StandardMaterial3D { ResourceName: "Opal" } source) continue;
