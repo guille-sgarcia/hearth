@@ -28,6 +28,8 @@ public sealed partial class Posing
                 float deep = MathF.Max(0, MathF.Max(_m.BellyFront, _m.ChestFront) - 0.106f) * Math.Clamp(aim.At.Z / 0.15f, 0, 1);
                 return g[Bone.Chest] * (_j[arm] - _j[Bone.Chest] + V(aim.At, s) * (length / GrownArm) + new Vector3(0, 0, deep * 1.6f));
             case Space.Top: return new Vector3(aim.At.X * s, FloorY * _m.Scale + Top + aim.At.Y, aim.At.Z) / _m.Scale;
+            case Space.Floor: return new Vector3(aim.At.X * s / _m.Scale, FloorY + aim.At.Y / _m.Scale, aim.At.Z / _m.Scale);
+            case Space.Mat: return new Vector3(aim.At.X * s, FloorY / Grown + aim.At.Y, aim.At.Z) * Grown;
             case Space.Knee: return g[s > 0 ? Bone.ShinL : Bone.ShinR].Origin + V(aim.At, s);
             case Space.Lips: return g[Bone.Head] * (Mouth - _j[Bone.Head] + V(aim.At, s));
             default: return g[s > 0 ? Bone.HandR : Bone.HandL].Origin + V(aim.At, s);
@@ -164,6 +166,11 @@ public sealed partial class Posing
         var turn = new Basis(Vector3.Right, -tool.Tip * MathF.PI / 180) * new Basis(Vector3.Up, tool.Yaw * MathF.PI / 180);
         if (tool.Kept == Kept.Down)
             return new Transform3D(turn.Scaled(Vector3.One * size), new Vector3(tool.X, FloorY * _m.Scale + Top + tool.Y, tool.Z) / _m.Scale);
+        if (tool.Kept == Kept.Between)
+        {
+            Vector3 l = Palm(1), r = Palm(-1), along = (l - r).Normalized(), ahead = along.Cross(Vector3.Up).Normalized();
+            return new Transform3D((new Basis(along, ahead.Cross(along), ahead) * turn).Scaled(Vector3.One * size), (l + r) / 2);
+        }
         bool left = tool.Kept != Kept.Right;
         var hand = Frames()[left ? Bone.HandL : Bone.HandR];
         // (The hand at rest follows its forearm, which is out from the side: fingers, palm and thumb from there, as PlaceArm has them.)
@@ -178,6 +185,66 @@ public sealed partial class Posing
         // (Up the tool is out past the thumb, its front along the fingers.)
         var fist = new Basis(thumb.Cross(fingers), thumb, fingers);
         return hand * new Transform3D((fist * turn).Scaled(Vector3.One * size), palm + inward * (tool.X / _m.Scale));
+    }
+
+    /// <summary>The middle of what a fist holds (skeleton space).</summary>
+    Vector3 Palm(int side)
+    {
+        int fore = side > 0 ? Bone.ForeL : Bone.ForeR;
+        var fingers = (_j[fore + 1] - _j[fore]).Normalized();
+        var inward = new Vector3(-side, -0.17f, 0.06f); inward = (inward - fingers * inward.Dot(fingers)).Normalized();
+        return Frames()[side > 0 ? Bone.HandL : Bone.HandR] * (fingers * 0.075f + inward * 0.027f);
+    }
+
+    /// <summary>This body's size beside the one that places on a mat are drawn for, in the skeleton's own units.</summary>
+    float Grown => _m.ShoulderY / 1.41f;
+
+    /// <summary>How much of the body's weight is off its feet, on a seat, a bench or a bar (0..1).</summary>
+    public float Borne { get; private set; }
+
+    /// <summary>
+    /// The body on what carries it (a saddle, a bench, a bar, its own hands) and the feet where they go (pedals, the floor
+    /// beside the bench): after the pose and its layers, before the hands.
+    /// </summary>
+    public void BearUp(PoseDelta layer)
+    {
+        Borne = 0;
+        foreach (var body in layer.Bodies)
+        {
+            float w = Math.Clamp(body.W, 0, 1);
+            if (w <= 1e-3f) continue;
+            R[Bone.Hips].Q = R[Bone.Hips].Q.Normalized().Slerp(new Quaternion(Vector3.Right, body.Pitch), w);
+            float y = body.At.Y / _m.Scale + FloorY;
+            var at = body.Bear switch
+            {
+                Bear.Seat => new Vector3(body.At.X / _m.Scale, y + _m.SitHeight, body.At.Z / _m.Scale),
+                Bear.Back => new Vector3(body.At.X / _m.Scale, y + MathF.Max(0.06f, -_m.ChestBack + _j[Bone.Hips].Z), body.At.Z / _m.Scale),
+                Bear.Limbs => new Vector3(body.At.X * Grown, FloorY + body.At.Y * _j[Bone.Hips].Y, body.At.Z * Grown),
+                _ => new Vector3(body.At.X / _m.Scale, HipsPos.Y, body.At.Z / _m.Scale),
+            };
+            if (body.Bear == Bear.Hang)
+            {
+                float arm = (_j[Bone.ForeL] - _j[Bone.ArmL]).Length() + (_j[Bone.HandL] - _j[Bone.ForeL]).Length();
+                var g = Frames();
+                at.Y += FloorY + body.Bar / _m.Scale - 0.08f - body.At.Y * arm - (g[Bone.ArmL].Origin.Y + g[Bone.ArmR].Origin.Y) / 2;
+            }
+            HipsPos = HipsPos.Lerp(at, w);
+            Borne = 1 - (1 - Borne) * (1 - w);
+        }
+        foreach (var aim in layer.Feet)
+        {
+            float w = Math.Clamp(aim.W, 0, 1);
+            if (w <= 1e-3f) continue;
+            int foot = aim.Side > 0 ? Bone.FootL : Bone.FootR;
+            var turn = new Quaternion(Vector3.Up, 0.12f * aim.Side) * new Quaternion(Vector3.Right, aim.Pitch);
+            // (The place is the ball's: the ankle is up and back from it.)
+            var ball = new Vector3(0, -_j[foot].Y, MathF.Max(0.08f, (_m.Toe.Z - _j[foot].Z) * 0.68f));
+            var at = new Vector3(aim.At.X * aim.Side, aim.At.Y, aim.At.Z) * (aim.Sized ? Grown : 1 / _m.Scale) + new Vector3(0, FloorY, 0);
+            var g = Frames();
+            var sole = g[foot].Basis.GetRotationQuaternion();
+            PlaceFoot(aim.Side, g[foot].Origin.Lerp(at - turn * ball, w));
+            R[foot].Q = (Frames()[foot - 1].Basis.GetRotationQuaternion().Inverse() * sole.Slerp(turn, w)).Normalized();
+        }
     }
 
     static bool Moves(PoseDelta d)

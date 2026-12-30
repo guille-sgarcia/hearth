@@ -151,7 +151,8 @@ public sealed class Puppet
         Motion.Track(_target.X, _target.Y, dt);
         // (Put somewhere else, not walked there: everything that eases starts again where it is now.)
         if (from.DistanceTo(new Vector2(Motion.X, Motion.Z)) > Motion.TrackSnap) { _yaw = _wantYaw; _visualY = Ground(Motion.X, Motion.Z); Replant(); }
-        float speed = Motion.Speed;
+        // (On a belt the ground goes by under them.)
+        float speed = MathF.Max(Motion.Speed, Anim.Acts.Belt);
         // Idle and walk are the body's own choice, from how fast it is going.
         // (A step or two to someone, or back from them, is taken by the feet themselves: <see cref="Tread"/>.)
         if (Touch is { Act.Lifts: false } && Kind == PoseKind.Walk) SetPose(PoseKind.Idle, 0.25f);
@@ -272,13 +273,14 @@ public sealed class Puppet
             if (e.State.Kind == PoseKind.Walk) walk += e.Weight;
         }
         if (sum > 0) { up /= sum; bed /= sum; walk /= sum; }
+        up *= 1 - Posing.Borne;
 
         // The ground under each foot, a swinging foot's looked for a little ahead of it.
         var flat = Space * Root;
         Span<Vector3> ankle = stackalloc Vector3[2];
         Span<float> sole = stackalloc float[2];
         for (int f = 0; f < 2; f++) { ankle[f] = flat * Ankle(f == 0 ? 1 : -1); sole[f] = LowestSole(f == 0 ? 1 : -1); }
-        float speed = Motion.Speed, lower = MathF.Min(sole[0], sole[1]);
+        float belt = Anim.Acts.Belt, speed = MathF.Max(Motion.Speed, belt), lower = MathF.Min(sole[0], sole[1]);
         var ahead = speed > 0.2f ? new Vector2(Motion.Vx, Motion.Vz) / speed * MathF.Min(0.16f, speed * 0.12f) : Vector2.Zero;
         var toe = new Vector2(MathF.Sin(_yaw), MathF.Cos(_yaw)) * (0.15f * s);
         for (int f = 0; f < 2; f++)
@@ -316,6 +318,8 @@ public sealed class Puppet
         _treads = treads;
         int stands = treads || walk <= 0.5f || speed < 0.1f || Little is { OnFours: > 0.3f } ? -1 : sole[0] < sole[1] - 0.004f ? 0 : sole[1] < sole[0] - 0.004f ? 1 : _feet[1].Stands ? 1 : 0;
         var inv = (Space * Root * new Transform3D(Basis.Identity, new Vector3(0, Lift, 0))).AffineInverse();
+        // The belt carries a foot that is down back with it.
+        var going = new Vector2(MathF.Sin(_yaw), MathF.Cos(_yaw)) * -belt;
         for (int f = 0; f < 2; f++)
         {
             ref var foot = ref _feet[f];
@@ -331,7 +335,7 @@ public sealed class Puppet
                 {
                     foot.Slip *= MathF.Exp(-dt / Mathf.Lerp(0.025f, 0.015f, Math.Clamp(speed - 1.2f, 0, 1)));
                     var held = foot.Held;
-                    foot.Held += foot.At - at + foot.Slip * dt;
+                    foot.Held += foot.At - at + (foot.Slip + going) * dt;
                     foot.Go = (foot.Held - held) / dt;
                 }
                 foot.Stands = true;
@@ -347,7 +351,7 @@ public sealed class Puppet
                 foot.Held = new Vector2(x.Step(0, 0.05f, dt), z.Step(0, 0.05f, dt));
                 foot.Go = new Vector2(x.Velocity, z.Velocity);
                 if (foot.Held.LengthSquared() < 1e-8f && foot.Go.LengthSquared() < 1e-6f) foot.Held = foot.Go = Vector2.Zero;
-                foot.Slip = first || dt <= 0 ? Vector2.Zero : (at + foot.Held - drawn) / dt;
+                foot.Slip = first || dt <= 0 ? Vector2.Zero : (at + foot.Held - drawn) / dt - going;
             }
             foot.At = at;
             float rise = PlantFeet ? foot.Under.Value - _visualY : 0;

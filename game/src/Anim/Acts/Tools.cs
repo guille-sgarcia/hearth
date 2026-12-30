@@ -9,6 +9,8 @@ public enum Kept
     Right, Left,
     /// <summary>On the left palm, kept level.</summary>
     Palm,
+    /// <summary>Between the two fists, from the one to the other: a bar.</summary>
+    Between,
     /// <summary>Set down on the top in front (x to the left, z ahead, from the middle of the body).</summary>
     Down,
 }
@@ -49,6 +51,10 @@ public static class Tools
         Add(new("phone", acts + "phone.glb", Kept.Right));
         // (Held by its side: the mug is out from the palm.)
         Add(new("cup", acts + "cup.glb", Kept.Right, X: 0.034f));
+
+        Add(new("dumbbell", acts + "dumbbell.glb", Kept.Right));
+        Add(new("other dumbbell", acts + "dumbbell.glb", Kept.Left));
+        Add(new("barbell", acts + "barbell.glb", Kept.Between));
 
         Add(new("pan", acts + "pan.glb", Kept.Down, X: -0.035f, Z: 0.38f));
         Add(new("board", acts + "board.glb", Kept.Down, X: -0.06f, Z: 0.37f));

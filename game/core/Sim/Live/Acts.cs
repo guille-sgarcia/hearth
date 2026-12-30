@@ -110,6 +110,17 @@ public static class Acts
         new("play guitar", "bliss", new[] { M("strum") }) { Asides = new[] { A("nod", "smile") }, Every = 6 },
         new("exercise", "effort", new[] { M("squat", 2), M("arm raises") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 11 },
 
+        // ---- training (at a machine, on a mat; where the body is at each: Station in the view)
+        new("treadmill walk", "", new[] { M("treadmill walk") }) { Asides = new[] { A("look round", "") }, Every = 9 },
+        new("treadmill run", "effort", new[] { M("treadmill run") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 9 },
+        new("bike", "effort", new[] { M("bike") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 11 },
+        new("bench press", "effort", new[] { M("bench press", 1, "barbell") }),
+        new("dumbbells", "effort", new[] { M("dumbbells", 1, "dumbbell", "other dumbbell") }),
+        new("pull ups", "effort", new[] { M("pull ups") }),
+        new("punch bag", "stern", new[] { M("punch bag") }) { Asides = new[] { A("shake hands dry", "effort") }, Every = 10 },
+        new("yoga", "bliss", new[] { M("yoga", 3), M("yoga lunge") }) { InOrder = true },
+        new("stretch down", "bliss", new[] { M("stretch down") }),
+
         // ---- making and mending
         new("paint picture", "focus", new[] { M("write", 1, "pen", "paper") }) { Asides = new[] { A("lean in", "tender", 2), A("look up", "", 2), A("nod", "smile"), A("scratch head", "puzzle") }, Every = 6 },
         new("mend", "focus", new[] { M("load"), M("sort") }) { Asides = new[] { A("press button", "puzzle", 2), A("wipe brow", "effort"), A("scratch head", "puzzle") }, Every = 5 },
@@ -179,6 +190,9 @@ public static class Acts
                 case Upbringing.HOMEWORK: return BY_ID[clip == "recline" ? "read" : "study"];
             }
         }
+        // (Training: the clip by its own name, or a machine by what it is.)
+        if (clip != null && TRAINING.Contains(clip)) return BY_ID[clip];
+        if (clip == "exercise" && TrainingAt(fixture, label, roll) is { } training) return BY_ID[training];
         return BY_ID[clip switch
         {
             "sleep" or "nap" => "asleep",
@@ -211,6 +225,24 @@ public static class Acts
             _ => "standing",
         }];
     }
+
+    /// <summary>Whether that clip is a way of training by its own name.</summary>
+    public static bool Trains(string clip) => TRAINING.Contains(clip);
+
+    static readonly HashSet<string> TRAINING = new() { "treadmill walk", "treadmill run", "bike", "bench press", "dumbbells", "pull ups", "punch bag", "yoga", "stretch down" };
+
+    /// <summary>What is done at a piece to train on, by the piece's kind and the offer's words (null: no such piece).</summary>
+    static string? TrainingAt(string? fixture, string? label, double roll) => fixture switch
+    {
+        "treadmill" => label?.Contains("run", StringComparison.OrdinalIgnoreCase) == true ? "treadmill run" : label?.Contains("walk", StringComparison.OrdinalIgnoreCase) == true || roll < 0.4 ? "treadmill walk" : "treadmill run",
+        "bike" or "exercise bike" => "bike",
+        "bench press" or "weights" or "weight bench" => "bench press",
+        "dumbbells" => "dumbbells",
+        "pull-up bar" or "pull ups" => "pull ups",
+        "punch bag" => "punch bag",
+        "mat" or "yoga mat" => roll < 0.7 ? "yoga" : "stretch down",
+        _ => null,
+    };
 
     /// <summary>Every use a piece can offer anyone: the piece, the clip and the label (a test walks them).</summary>
     public static IEnumerable<(string Fixture, string Clip, string Label)> Uses =>

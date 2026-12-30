@@ -178,6 +178,8 @@ public sealed class OneShots
         public float FadeIn = 0.25f, FadeOut = 0.35f;
         /// <summary>A loop that goes on until it is let go of (<see cref="Release"/>).</summary>
         public bool Held;
+        /// <summary>How fast a held loop goes round (1: as drawn).</summary>
+        public float Rate = 1;
         /// <summary>Where in its cycle a held loop began (0..1).</summary>
         public float Phase;
         /// <summary>It leaves the body free: gestures and the idle's habits come over it.</summary>
@@ -235,7 +237,7 @@ public sealed class OneShots
     {
         for (int i = _shots.Count - 1; i >= 0; i--)
         {
-            _shots[i].Time += dt;
+            _shots[i].Time += _shots[i].Held ? dt * _shots[i].Rate : dt;
             if (_shots[i].Held)
             {
                 if (_shots[i].Leaving > 0) _shots[i].Left += dt;

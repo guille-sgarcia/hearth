@@ -27,6 +27,15 @@ public sealed class ActPlayer
     public Act? Act { get; private set; }
     /// <summary>The seconds there are for the act from here on (not known: a job in steps takes its time over them).</summary>
     public float Left = float.NaN;
+    /// <summary>How fit the body is, 0..1: how quick a belt or a repetition goes, and whether a move is done as a beginner does it.</summary>
+    public float Fit = 0.5f;
+    /// <summary>How worn out by it they are, 0..1: it goes slower toward the end.</summary>
+    public float Worn;
+    /// <summary>On a belt, and how fast that goes under the feet now (m/s).</summary>
+    public bool OnBelt => _begun && _hold is { Leaving: 0, Clip.Belt: > 0 };
+    public float Belt { get; private set; }
+    /// <summary>How far round its loop the move under way is (0..1).</summary>
+    public float Round => _hold is { } hold ? hold.Time / hold.Clip.Seconds + hold.Phase - MathF.Floor(hold.Time / hold.Clip.Seconds + hold.Phase) : 0;
     /// <summary>The move under way ("": none).</summary>
     public string Move => _begun && Act is { } act && _move >= 0 ? act.Moves[_move].Clip : "";
     /// <summary>The things the move under way is done with.</summary>
@@ -60,6 +69,10 @@ public sealed class ActPlayer
     public void Step(float dt, OneShots shots, bool ready, bool talking = false)
     {
         if (dt <= 0) return;
+        float quick = (0.8f + 0.4f * Fit) * (1 - 0.22f * Worn);
+        float want = OnBelt && ready ? _hold!.Clip.Belt * quick : 0;
+        Belt += Math.Clamp(want - Belt, -2.4f * dt, 1.4f * dt);
+        if (_hold is { } going && going.Clip.Body is not null) going.Rate = quick;
         if (Act is not { Still: false } act || !ready) { if (_begun) Stop(0.3f); return; }
         if (!_begun)
         {
@@ -142,7 +155,7 @@ public sealed class ActPlayer
         int next = act.InOrder ? Step(act) : _move < 0 || act.Moves.Length == 1 ? Pick(act.Moves.Length, i => act.Moves[i].Weight) : (_move + 1) % act.Moves.Length;
         if (next == _move) return;
         _move = next;
-        var clip = ActClips.For(act.Moves[next].Clip);
+        var clip = ActClips.For(act.Moves[next].Clip, Fit);
         // (The old one stays under the new until that is wholly in, or the arms would drop between the two.)
         var old = _hold;
         _hold = shots.Hold(clip, 1, fade, act.Loose, (float)_rng.NextDouble() * (act.Loose ? 1 : 0));

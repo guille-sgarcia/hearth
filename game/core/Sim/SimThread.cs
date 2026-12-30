@@ -41,6 +41,9 @@ public readonly record struct AgentSnapshot(
     public double StageTime { get; init; }
     /// <summary>The sim minutes a use still has to go (its hold; -1 without one): the view ends what the body is at in time, it decides nothing.</summary>
     public double HoldLeft { get; init; } = -1;
+    /// <summary>What they are dressed for ("everyday", "active"...), and their fitness, 0..5: read by the view, which decides nothing by them.</summary>
+    public string Wearing { get; init; } = "everyday";
+    public int Fitness { get; init; }
     /// <summary>The channels' running activities by type (posture, hands, attention), as readChannels gives them.</summary>
     public string? Posture { get; init; }
     public string? Attention { get; init; }
@@ -199,6 +202,8 @@ public sealed class SimSnapshot
                 Stage = action?.Stage,
                 StageTime = action?.StageTime ?? 0,
                 HoldLeft = action?.Type == "use" ? action.Remaining ?? -1 : -1,
+                Wearing = agent.Wearing.Occasion,
+                Fitness = Skills.Level(agent, "fitness"),
                 Posture = body.Posture?.Type,
                 Attention = body.Attention?.Type,
                 Speaking = SocialModel.IsSpeaking(agent),

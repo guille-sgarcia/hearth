@@ -1,0 +1,166 @@
+using System;
+using System.Linq;
+using System.Numerics;
+
+namespace Hearth.Anim;
+
+/// <summary>
+/// Training. Machines have their own measures (the gym's makers and docs/acts.md agree on them), so hands, feet and hips go to
+/// places in metres from where <see cref="Station"/> stands the body; what is done on a mat goes with the body's size. A move
+/// called "<c>name, new</c>" is how someone who is not fit does it (<see cref="For(string, float)"/>).
+/// </summary>
+public static partial class ActClips
+{
+    /// <summary>Someone less fit than this does a move as a beginner does.</summary>
+    public const float Beginner = 0.3f;
+
+    static readonly Hold OnRail = Stick(V(-1, 0, 0), V(0, 0.15f, 1), V(0.7f, -0.7f, -0.3f));
+
+    static Clip TreadmillWalk(string name, bool held)
+    {
+        var c = Loop(name, 4); c.Belt = held ? 1.0f : 1.45f;
+        c.Keys(Rig.Head, Ch.RY, (0, 0.05f), (0.5f, -0.05f));
+        if (!held) return c.Set(Rig.Chest, Ch.RX, -0.02f);
+        // (Leaning on the bar, eyes on the belt.)
+        return c.Set(Rig.Hips, Ch.PZ, 0.12f).Set(Rig.Spine, Ch.RX, 0.14f).Set(Rig.Neck, Ch.RX, 0.08f).Keys(Rig.Head, Ch.RX, (0, 0.14f), (0.5f, 0.06f))
+            .Hand(L, Space.Floor, With(0, default, 0.30f, 0.9f, 0.5f, OnRail)).Hand(R, Space.Floor, With(0, default, 0.30f, 0.9f, 0.5f, OnRail));
+    }
+
+    static Clip TreadmillRun(string name, bool beginner)
+    {
+        var c = Loop(name, 3); c.Belt = beginner ? 2.1f : 3.0f;
+        // (Unused to it: heavy, rolling from side to side, the head going back for air.)
+        if (!beginner) return c.Set(Rig.Chest, Ch.RX, -0.03f).Keys(Rig.Head, Ch.RX, (0, 0), (0.5f, 0.03f));
+        return c.Set(Rig.Spine, Ch.RX, 0.1f).Keys(Rig.Head, Ch.RX, (0, 0.08f), (0.5f, -0.16f)).Keys(Rig.Head, Ch.RZ, (0, 0.08f), (0.5f, -0.08f)).Keys(Rig.Spine, Ch.RZ, (0, 0.05f), (0.5f, -0.05f));
+    }
+
+    static readonly Hold Bars = Stick(V(-0.96f, 0.28f, 0), V(0, -0.1f, 1), V(0.75f, -0.6f, -0.3f));
+    static Clip Bike(string name, float seconds, float lean, float sway)
+    {
+        const float axleY = 0.30f, axleZ = 0.30f, crank = 0.17f;
+        // The balls of the feet round with the pedals, the heel dropped through the push and lifted on the way up.
+        Put[] Round(float from) => Enumerable.Range(0, 12).Select(i => i / 12f).Select(t =>
+        {
+            float turn = MathF.Tau * (t + from);
+            return new Put(t, 0.11f, axleY + crank * MathF.Cos(turn) + 0.012f, axleZ + crank * MathF.Sin(turn), 0.2f - 0.22f * MathF.Sin(turn));
+        }).ToArray();
+        return Loop(name, seconds)
+            .Borne(Bear.Seat, new Put(0, sway, 0.92f, 0, lean), new Put(0.5f, -sway, 0.92f, 0, lean))
+            .Foot(L, false, Round(0)).Foot(R, false, Round(0.5f))
+            .Set(Rig.Spine, Ch.RX, lean * 0.8f).Set(Rig.Chest, Ch.RX, lean * 0.5f).Set(Rig.Neck, Ch.RX, -lean * 0.9f).Set(Rig.Head, Ch.RX, -lean * 0.6f)
+            .Keys(Rig.Spine, Ch.RZ, (0, -sway * 3), (0.5f, sway * 3)).Keys(Rig.Head, Ch.RZ, (0, sway * 2), (0.5f, -sway * 2))
+            .Hand(L, Space.Floor, With(0, default, 0.21f, 1.08f, 0.60f, Bars)).Hand(R, Space.Floor, With(0, default, 0.21f, 1.08f, 0.60f, Bars));
+    }
+
+    static readonly Hold Pressed = Stick(V(-1, 0, 0), V(0, 0.55f, -0.83f), V(0.85f, -0.5f, 0.3f));
+    static Clip BenchPress(string name, float seconds, float down, bool shakes)
+    {
+        // (Lying the body's front is up: the bar goes from over the shoulders to the breastbone and back in a slight curve.)
+        Stop At(float t, float y, float z, float x = 0.40f) => With(t, default, x, y, z, Pressed);
+        const float top = 0.945f; float mid = (top + down) / 2;
+        Stop[] Bar(float off) => shakes
+            ? [At(0, top, -0.45f), At(0.10f, top, -0.45f), At(0.38f, down, -0.36f), At(0.46f, down, -0.36f), At(0.58f, mid - 0.04f + off, -0.42f), At(0.66f, mid - 0.02f - off, -0.43f), At(0.76f, mid + 0.06f + off, -0.45f), At(0.92f, top, -0.45f)]
+            : [At(0, top, -0.45f), At(0.08f, top, -0.45f), At(0.42f, down, -0.36f), At(0.5f, down, -0.36f), At(0.84f, top, -0.45f)];
+        return Loop(name, seconds)
+            .Borne(Bear.Back, new Put(0, 0, 0.44f, 0, -MathF.PI / 2))
+            .Foot(L, false, new Put(0, 0.26f, 0, 0.44f)).Foot(R, false, new Put(0, 0.26f, 0, 0.44f))
+            .Keys(Rig.Chest, Ch.RX, (0, -0.03f), (0.45f, -0.12f), (0.8f, -0.05f)).Keys(Rig.Head, Ch.RX, (0, 0.05f), (0.45f, 0.16f), (0.62f, shakes ? 0.24f : 0.12f), (0.85f, 0.05f))
+            .Hand(L, Space.Floor, Bar(shakes ? 0.014f : 0)).Hand(R, Space.Floor, Bar(shakes ? -0.014f : 0));
+    }
+
+    static readonly Hold Hammer = Stick(V(0, 0.05f, 1), V(0, -1, 0.05f), V(0.25f, -0.6f, -0.9f)), Curled = Stick(V(1, 0.1f, 0), V(0, 0.85f, -0.35f), V(0.2f, -1, -0.25f));
+    static readonly Hold Halfway = Stick(V(0.6f, 0.05f, 0.7f), V(0, 0.05f, 1), V(0.2f, -1, -0.4f));
+    /// <summary>One arm up and down, then the other, the body steady over its feet; unused to it the back swings along.</summary>
+    static Clip Dumbbells(string name, float seconds, float swing)
+    {
+        Stop[] Curl(float o) => new Stop[] { S(0 + o, 0.05f, -0.43f, 0.06f, Hammer), S(0.13f + o, 0.05f, -0.27f, 0.25f, Halfway), S(0.24f + o, 0.02f, -0.08f, 0.2f, Curled), S(0.30f + o, 0.02f, -0.08f, 0.2f, Curled), S(0.42f + o, 0.05f, -0.28f, 0.25f, Halfway), S(0.54f + o, 0.05f, -0.43f, 0.06f, Hammer), S(0.78f + o, 0.05f, -0.435f, 0.055f, Hammer) }.Select(s => s with { T = s.T % 1 }).ToArray();
+        return Loop(name, seconds)
+            .Hand(L, Space.Chest, Curl(0)).Hand(R, Space.Chest, Curl(0.5f))
+            .Keys(Rig.Hips, Ch.PX, (0.2f, 0.016f), (0.7f, -0.016f)).Set(Rig.Hips, Ch.PY, -0.02f)
+            .Keys(Rig.Spine, Ch.RX, (0, 0.02f + swing * 0.5f), (0.2f, -swing), (0.5f, 0.02f + swing * 0.5f), (0.7f, -swing)).Keys(Rig.Chest, Ch.RY, (0.2f, -0.05f - swing * 0.4f), (0.7f, 0.05f + swing * 0.4f))
+            .Keys(Rig.Head, Ch.RY, (0.2f, 0.14f), (0.7f, -0.14f)).Set(Rig.Head, Ch.RX, 0.06f);
+    }
+
+    static readonly Hold OnBar = Stick(V(-1, 0, 0), V(0, 1, 0.12f), V(0.75f, -0.75f, 0.1f));
+    /// <summary>Hung from the bar and up till the chin is over it. Unused to it: half way up, the legs kicking, and down again.</summary>
+    static Clip PullUps(string name, float seconds, float high, float kick)
+    {
+        var c = Loop(name, seconds)
+            .Borne(Bear.Hang, 2.20f, new Put(0, 0, 0.92f, 0, 0.02f), new Put(0.08f, 0, 0.92f, 0, 0.02f), new Put(0.42f, 0, high, -0.03f, -0.06f), new Put(0.52f, 0, high, -0.03f, -0.06f), new Put(0.86f, 0, 0.91f, 0, 0.05f))
+            .Hand(L, Space.Floor, With(0, default, 0.30f, 2.20f, 0, OnBar)).Hand(R, Space.Floor, With(0, default, 0.30f, 2.20f, 0, OnBar))
+            .Keys(Rig.Head, Ch.RX, (0, 0.04f), (0.3f, -0.2f), (0.47f, -0.12f), (0.8f, 0.02f)).Keys(Rig.Chest, Ch.RX, (0, 0), (0.45f, -0.12f), (0.86f, 0));
+        if (kick <= 0)
+            return c.Keys(Rig.LegL, Ch.RX, (0, -0.18f), (0.45f, -0.3f)).Keys(Rig.LegR, Ch.RX, (0, -0.12f), (0.45f, -0.2f)).Keys(Rig.ShinL, Ch.RX, (0, 1.1f), (0.45f, 1.35f)).Keys(Rig.ShinR, Ch.RX, (0, 0.95f), (0.45f, 1.2f)).Set(Rig.FootL, Ch.RX, 0.4f).Set(Rig.FootR, Ch.RX, 0.4f).Set(Rig.LegL, Ch.RZ, -0.06f).Set(Rig.LegR, Ch.RZ, 0.06f);
+        return c.Keys(Rig.LegL, Ch.RX, (0, -0.1f), (0.15f, -0.1f - kick), (0.27f, 0.05f), (0.4f, -0.1f - kick), (0.6f, -0.1f)).Keys(Rig.LegR, Ch.RX, (0, -0.1f), (0.15f, 0.05f), (0.27f, -0.1f - kick), (0.4f, 0.05f), (0.6f, -0.1f))
+            .Keys(Rig.ShinL, Ch.RX, (0, 0.3f), (0.15f, 1), (0.27f, 0.4f), (0.4f, 1), (0.6f, 0.3f)).Keys(Rig.ShinR, Ch.RX, (0, 0.3f), (0.15f, 0.4f), (0.27f, 1), (0.4f, 0.4f), (0.6f, 0.3f)).Set(Rig.FootL, Ch.RX, 0.4f).Set(Rig.FootR, Ch.RX, 0.4f);
+    }
+
+    static readonly Hold Guard = Stick(V(-0.35f, 0.25f, -0.9f), V(-0.45f, 0.85f, 0.3f), V(0.35f, -1, 0)), Struck = Stick(V(-1, 0.05f, 0), V(0, 0, 1), V(0.7f, -0.6f, -0.2f)), Low = Stick(V(-0.5f, 0.85f, 0), V(-0.2f, -0.1f, 1), V(0.4f, -0.9f, -0.4f));
+    /// <summary>Two with the left, one with the right behind it, one low; up on the toes between, the hips behind every blow.</summary>
+    static Clip PunchBag(string name, float seconds, float late)
+    {
+        const float hit = 0.335f; // (the wrist when the knuckles are on the leather)
+        return Loop(name, seconds)
+            .Foot(L, true, new Put(0, 0.12f, 0, 0.22f), new Put(0.22f, 0.12f, 0, 0.24f), new Put(0.5f, 0.12f, 0, 0.25f), new Put(0.75f, 0.12f, 0, 0.21f)).Foot(R, true, new Put(0, 0.17f, 0, -0.24f, 0.35f), new Put(0.42f, 0.14f, 0, -0.19f, 0.7f), new Put(0.6f, 0.17f, 0, -0.24f, 0.35f))
+            .Keys(Rig.Hips, Ch.PY, (0, -0.075f), (0.1f, -0.09f), (0.2f, -0.06f), (0.3f, -0.09f), (0.44f, -0.075f), (0.55f, -0.055f), (0.7f, -0.17f), (0.85f, -0.06f))
+            .Keys(Rig.Hips, Ch.PZ, (0, -0.02f), (0.1f, 0.05f), (0.2f, -0.02f), (0.3f, 0.055f), (0.44f, 0.08f), (0.58f, -0.01f), (0.7f, 0.06f), (0.85f, -0.03f))
+            .Keys(Rig.Hips, Ch.RY, (0, -0.32f), (0.1f, -0.42f), (0.2f, -0.3f), (0.3f, -0.42f), (0.44f, 0.3f), (0.58f, -0.28f), (0.7f, -0.46f), (0.85f, -0.3f))
+            .Keys(Rig.Chest, Ch.RY, (0, -0.12f), (0.1f, -0.3f), (0.2f, -0.08f), (0.3f, -0.3f), (0.44f, 0.36f), (0.58f, -0.1f), (0.7f, -0.3f), (0.85f, -0.1f))
+            .Keys(Rig.Head, Ch.RY, (0, 0.4f), (0.1f, 0.6f), (0.2f, 0.36f), (0.3f, 0.6f), (0.44f, -0.55f), (0.58f, 0.36f), (0.7f, 0.65f), (0.85f, 0.38f))
+            .Set(Rig.Spine, Ch.RX, 0.08f).Set(Rig.Head, Ch.RX, 0.1f)
+            .Hand(L, Space.Floor, S(0, 0.09f, 1.33f, 0.20f, Guard), S(0.1f, 0.03f, 1.29f, hit, Struck), S(0.2f, 0.09f, 1.32f, 0.17f, Guard), S(0.3f, 0.03f, 1.29f, hit, Struck), S(0.41f, 0.10f, 1.34f, 0.15f, Guard), S(0.57f, 0.12f, 1.24f, 0.13f, Guard), S(0.7f, 0.06f, 0.95f, hit - 0.02f, Low), S(0.86f, 0.10f, 1.30f, 0.18f, Guard))
+            .Hand(R, Space.Floor, S(0, 0.10f, 1.32f, 0.10f + late, Guard), S(0.31f, 0.11f, 1.31f, 0.08f, Guard), S(0.44f, 0.02f, 1.30f, hit, Struck), S(0.58f, 0.10f, 1.33f, 0.12f, Guard), S(0.8f, 0.10f, 1.33f, 0.11f, Guard));
+    }
+
+    static readonly Hold ToSky = new(V(-0.12f, 0.98f, 0), V(-0.97f, -0.1f, 0), V(0.9f, 0, 0.2f), Fist.Flat);
+    static readonly Hold OnMat = new(V(0.05f, 0, 1), V(0, -1, 0), V(0.7f, 0.2f, -0.6f), Fist.Flat);
+    /// <summary>Up tall, folded over, hands walked out to a plank, the hips up and back, and the way back again: breath by breath, the feet staying.</summary>
+    static Clip Yoga(string name, float seconds, float deep)
+    {
+        const float back = -0.5f, lift = 0.06f; // (the wrist over a flat palm)
+        Put[] Sole() => [new(0, 0.10f, 0, back), new(0.3f, 0.10f, 0, back), new(0.45f, 0.10f, 0, back, 0.95f), new(0.56f, 0.10f, 0, back, 0.95f), new(0.68f, 0.10f, 0, back, 0.25f), new(0.80f, 0.10f, 0, back, 0.1f), new(0.9f, 0.10f, 0, back)];
+        Stop[] Palms() =>
+        [
+            S(0, 0.09f, 1.76f, back + 0.02f, ToSky), S(0.10f, 0.09f, 1.78f, back - 0.02f, ToSky), S(0.19f, 0.22f, 1.10f, back + 0.52f, OnMat),
+            S(0.28f, 0.15f, lift + 0.03f + deep, back + 0.32f, OnMat), S(0.34f, 0.17f, lift, back + 0.62f, OnMat), S(0.45f, 0.19f, lift, 0.82f, OnMat), S(0.78f, 0.19f, lift, 0.82f, OnMat),
+            S(0.86f, 0.17f, lift + 0.05f, back + 0.5f, OnMat), S(0.93f, 0.26f, 1.05f, back + 0.42f, OnMat),
+        ];
+        return Loop(name, seconds)
+            .Borne(Bear.Limbs, new Put(0, 0, 0.995f, back - 0.04f), new Put(0.10f, 0, 1.0f, back - 0.04f, -0.04f), new Put(0.19f, 0, 0.98f, back - 0.14f, 0.7f), new Put(0.28f, 0, 0.96f, back - 0.12f, 1.45f), new Put(0.34f, 0, 0.86f, back - 0.02f, 1.6f),
+                new Put(0.45f, 0, 0.47f, 0.33f, 1.38f), new Put(0.55f, 0, 0.47f, 0.33f, 1.38f), new Put(0.66f, 0, 0.80f, 0.0f, 2.2f), new Put(0.78f, 0, 0.82f, -0.02f, 2.25f), new Put(0.86f, 0, 0.92f, back - 0.05f, 1.55f), new Put(0.93f, 0, 0.98f, back - 0.13f, 0.6f))
+            .Foot(L, true, Sole()).Foot(R, true, Sole())
+            .Keys(Rig.Spine, Ch.RX, (0, -0.02f), (0.10f, -0.10f), (0.19f, 0.25f), (0.28f, 0.6f - deep), (0.36f, 0.35f), (0.45f, 0.02f), (0.56f, 0), (0.7f, -0.02f), (0.86f, 0.5f), (0.94f, 0.2f))
+            .Keys(Rig.Chest, Ch.RX, (0, -0.02f), (0.10f, -0.12f), (0.28f, 0.3f), (0.45f, 0), (0.7f, 0.05f), (0.86f, 0.25f))
+            .Keys(Rig.Neck, Ch.RX, (0, -0.02f), (0.10f, -0.14f), (0.28f, 0.2f), (0.45f, -0.18f), (0.7f, 0.15f), (0.86f, 0.15f)).Keys(Rig.Head, Ch.RX, (0, 0), (0.10f, -0.16f), (0.28f, 0.2f), (0.45f, -0.22f), (0.7f, 0.15f), (0.86f, 0.15f))
+            .Hand(L, Space.Mat, Palms()).Hand(R, Space.Mat, Palms());
+    }
+
+    /// <summary>A long low lunge, the arms up and the chest open, breathing in it.</summary>
+    static Clip Lunge() => Loop("yoga lunge", 6)
+        .Borne(Bear.Limbs, new Put(0, 0, 0.60f, 0.10f, 0.02f), new Put(0.5f, 0, 0.57f, 0.12f, -0.02f))
+        .Foot(L, true, new Put(0, 0.09f, 0, 0.52f)).Foot(R, true, new Put(0, 0.09f, 0, -0.62f, 1.0f))
+        .Keys(Rig.Spine, Ch.RX, (0, -0.04f), (0.5f, -0.10f)).Keys(Rig.Chest, Ch.RX, (0, -0.06f), (0.5f, -0.14f)).Keys(Rig.Head, Ch.RX, (0, -0.06f), (0.5f, -0.16f))
+        .Hand(L, Space.Chest, S(0, -0.08f, 0.44f, 0.05f, ToSky), S(0.5f, -0.08f, 0.45f, 0.02f, ToSky)).Hand(R, Space.Chest, S(0, -0.08f, 0.44f, 0.05f, ToSky), S(0.5f, -0.08f, 0.45f, 0.02f, ToSky));
+
+    static readonly Hold OnShin = new(V(-0.35f, -0.35f, 0.87f), V(-0.35f, -0.9f, -0.2f), V(0.9f, -0.3f, -0.2f), Fist.Relaxed);
+    /// <summary>Sat with the legs along the mat, folded over them toward the toes, a little further with each breath out.</summary>
+    static Clip StretchDown() => Loop("stretch down", 7)
+        .Borne(Bear.Seat, new Put(0, 0, 0.02f, -0.45f, 0.10f), new Put(0.5f, 0, 0.02f, -0.45f, 0.24f))
+        .Foot(L, true, new Put(0, 0.10f, 0.23f, 0.42f, -1.45f)).Foot(R, true, new Put(0, 0.10f, 0.23f, 0.42f, -1.45f))
+        .Keys(Rig.Spine, Ch.RX, (0, 0.38f), (0.5f, 0.62f)).Keys(Rig.Chest, Ch.RX, (0, 0.2f), (0.5f, 0.34f)).Keys(Rig.Neck, Ch.RX, (0, 0.05f), (0.5f, 0.18f)).Keys(Rig.Head, Ch.RX, (0, 0), (0.5f, 0.14f))
+        .Hand(L, Space.Mat, S(0, 0.10f, 0.24f, 0.10f, OnShin), S(0.5f, 0.10f, 0.23f, 0.26f, OnShin)).Hand(R, Space.Mat, S(0, 0.10f, 0.24f, 0.10f, OnShin), S(0.5f, 0.10f, 0.23f, 0.26f, OnShin));
+
+    static Clip[] Gym() =>
+    [
+        TreadmillWalk("treadmill walk", false), TreadmillWalk("treadmill walk, new", true), TreadmillRun("treadmill run", false), TreadmillRun("treadmill run, new", true),
+        Bike("bike", 0.8f, 0.30f, 0.010f), Bike("bike, new", 1.15f, 0.28f, 0.022f),
+        BenchPress("bench press", 3.0f, 0.70f, false), BenchPress("bench press, new", 4.2f, 0.74f, true),
+        Dumbbells("dumbbells", 3.6f, 0.01f), Dumbbells("dumbbells, new", 4.4f, 0.09f),
+        PullUps("pull ups", 2.8f, 0.34f, 0), PullUps("pull ups, new", 3.8f, 0.66f, 0.35f),
+        PunchBag("punch bag", 2.4f, 0), PunchBag("punch bag, new", 3.3f, 0.03f),
+        Yoga("yoga", 18, 0), Yoga("yoga, new", 20, 0.14f), Lunge(), StretchDown(),
+    ];
+
+    /// <summary>A clip as someone this fit does it.</summary>
+    public static Clip For(string name, float fit) => fit < Beginner && NAMED.TryGetValue(name + ", new", out var beginner) ? beginner : NAMED[name];
+}

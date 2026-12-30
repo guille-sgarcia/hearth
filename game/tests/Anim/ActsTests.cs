@@ -112,7 +112,7 @@ public class ActsTests
     public void HandsAreOnTheWork(string look)
     {
         var parts = BodiesInMotionTests.Person(look);
-        foreach (var move in new[] { "stir", "chop", "fork and plate", "type", "write", "read", "rub hands", "brush teeth" })
+        foreach (var move in new[] { "stir", "chop", "fork and plate", "type", "write", "read", "rub hands", "brush teeth", "bike", "pull ups", "stretch down" })
         {
             var (hand, where) = Contact.Worst(parts, MotionScript.Find("do " + move));
             Assert.True(hand < 0.03f, $"{look} {move}: a hand is {hand * 1000:0} mm from its place ({where})");

@@ -14,6 +14,10 @@ public enum Space
     Chest,
     /// <summary>From the middle of the body on the floor: y over the top being worked at (<c>Posing.Top</c>: a counter, a table, a bed), in metres of the world. Keeps still while the body leans and breathes.</summary>
     Top,
+    /// <summary>From the middle of where the body stands, up from the floor there, in metres of the world: a rail, a bar, a pedal's place on a machine.</summary>
+    Floor,
+    /// <summary>The same, but lengths go with the body's size: the hands on a mat.</summary>
+    Mat,
     /// <summary>From that side's knee joint, in the body's upright frame (body metres).</summary>
     Knee,
     /// <summary>From the lips, turning with the head (body metres).</summary>

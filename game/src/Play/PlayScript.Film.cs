@@ -65,6 +65,7 @@ public partial class PlayScript
                     return null;
                 });
                 if (wrong != null) return wrong;
+                _people.FilmAct = w.Length > 5 ? string.Join(' ', w[5..]) : null;
                 _people.FilmRoll = set.TryGetValue("roll", out var roll) ? roll : null;
                 // (The picture first, the walls out of it, and then the doing: its beginning is what is looked at too.)
                 _look(aim);

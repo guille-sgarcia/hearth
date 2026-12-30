@@ -4,7 +4,6 @@ using Hearth.Anim;
 using Hearth.Core.Sim;
 using Hearth.MotionTool;
 using Hearth.People;
-using Hearth.Play;
 using Xunit;
 
 namespace Hearth.Tests.Anim;

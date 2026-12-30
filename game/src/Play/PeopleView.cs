@@ -302,6 +302,7 @@ public partial class PeopleView : Node3D
         foreach (var agent in snap.Agents)
         {
             var rig = _rigs[agent.Id];
+            Train(rig, agent);
             Bathe(rig, agent);
             if (rig.Person is not { } person)
             {
@@ -489,6 +490,7 @@ public partial class PeopleView : Node3D
     {
         var place = Placing.Of(agent, snap, _objects);
         InShower(rig, ref place);
+        AtStation(rig, agent, ref place);
         person.Visible = !place.Hidden;
         KeepNear(rig, person);
         if (place.Hidden) { rig.Duvet?.Release(); rig.Duvet = null; return; }
@@ -719,7 +721,7 @@ public partial class PeopleView : Node3D
             if (use != rig.Using) { rig.Using = use; rig.Roll = FilmRoll ?? _random.NextDouble(); rig.Top = null; }
             if (agent.Stage is not (null or "hold") || rig.Shower is { Washing: false }) return null;
             rig.Top ??= TopAhead(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
-            var act = Acts.ForUse(clip, obj.Fixture, agent.UseLabel, rig.Roll);
+            var act = FilmAct != null && rig.Training != null ? Acts.ById(FilmAct) : Acts.ForUse(clip, obj.Fixture, agent.UseLabel, rig.Roll);
             // (Free hands on a seat go by the mood.)
             if (act.Id == "sit") return IdleOf(person, agent, snap);
             return act;

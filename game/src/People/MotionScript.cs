@@ -132,7 +132,13 @@ public sealed class MotionScript
             string loop = name[3..plus], over = name[(plus + 1)..];
             return At(Everyone().Find(a => Array.Exists(a.Moves, m => m.Clip == loop)) ?? throw new ArgumentException($"no act with {loop}"), loop, 1.8f + ActClips.For(over).Seconds, over);
         }
-        if (name.StartsWith("do ")) return At(Everyone().Find(a => Array.Exists(a.Moves, m => m.Clip == name[3..])) ?? throw new ArgumentException($"no act with {name[3..]}"), name[3..], 5);
+        // ("do pull ups, new": as someone unfit does it.)
+        if (name.StartsWith("do ") && name.EndsWith(", new"))
+        {
+            var made = Find(name[..^5]); var drive = made.Drive;
+            return new MotionScript { Name = name, Seconds = made.Seconds, From = made.From, To = made.To, Drive = (p, t) => { p.Anim.Acts.Fit = 0.1f; drive(p, t); } };
+        }
+        if (name.StartsWith("do ")) return At(Everyone().Find(a => Array.Exists(a.Moves, m => m.Clip == name[3..])) ?? throw new ArgumentException($"no act with {name[3..]}"), name[3..], 1.8f + MathF.Max(3.2f, ActClips.For(name[3..]).Seconds));
         // ("little toddle": how a small child moves; walking at their pace where it is a way of getting about.)
         if (name.StartsWith("little "))
         {

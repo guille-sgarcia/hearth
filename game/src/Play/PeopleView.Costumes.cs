@@ -22,8 +22,8 @@ public partial class PeopleView
         /// <summary>What is worn now, and the clothed figure while that is a costume.</summary>
         public Costume Wears;
         public Person? Dressed;
-        public readonly Person?[] Costumes = new Person?[3];
-        public readonly bool[] Asked = new bool[3];
+        public readonly Person?[] Costumes = new Person?[4];
+        public readonly bool[] Asked = new bool[4];
         /// <summary>The look the costumes were cut for, and how long none has been wanted.</summary>
         public string CostumesOf = "";
         public float Unworn;
@@ -47,6 +47,12 @@ public partial class PeopleView
 
         public float GroundAt(float x, float z)
         {
+            if (Training is { Station.Up: > 0 } on)
+            {
+                // (Up on the deck of a machine, as far as that goes.)
+                var by = new Vector2(x, z) - on.At;
+                return MathF.Abs(by.Dot(on.Ahead)) < 0.88f && MathF.Abs(by.Cross(on.Ahead)) < 0.4f ? Floor + on.Station.Up : Floor;
+            }
             if (Tray is not { } tray) return Floor;
             var off = new Vector2(x, z) - tray.At;
             return Floor + ShowerWay.Ground(off.Dot(new Vector2(tray.Way.Y, -tray.Way.X)), off.Dot(tray.Way));
@@ -55,6 +61,10 @@ public partial class PeopleView
 
     /// <summary>Which of an offer's ways is taken, for a film of that one (null: as it falls).</summary>
     public double? FilmRoll;
+    /// <summary>The act played for training, whatever the piece, for a film (null: the piece's own).</summary>
+    public string? FilmAct;
+
+    static readonly Costume[] Bathing = { Costume.Towel, Costume.Swim };
 
     const string CostumeKey = "costume|";
     Fittings? _fittings;
@@ -65,6 +75,8 @@ public partial class PeopleView
         ("#e59f86", "#c98d78"), ("#8fc0d6", "#5e8ea3"), ("#f0c565", "#c08a3a"), ("#a9cc8c", "#7f9a62"), ("#f7f1e4", "#a9977b"), ("#dd9db4", "#a0637a"),
     };
 
+    static readonly (string Top, string Bottom)[] SPORT = { ("#e4572e", "#26323d"), ("#2a9d8f", "#22303a"), ("#f2c14e", "#33415c"), ("#d1495b", "#2b2d42"), ("#7bb661", "#2f3e46"), ("#5b8fd6", "#1f2a3c") };
+
     /// <summary>Their own look with a towel round them, or in plain swimwear that covers them.</summary>
     static DrawnLook InCostume(DrawnLook look, Costume costume, string id)
     {
@@ -73,17 +85,22 @@ public partial class PeopleView
         l.SetExtra("hat", "none"); l.SetExtra("glasses", "none");
         uint seed = 7; foreach (var c in id) seed = seed * 31 + c;
         var (cloth, border) = TOWELS[seed % TOWELS.Length];
-        if (costume == Costume.Towel) (l.TopStyle, l.Top, l.TopAccent, l.BottomStyle, l.Bottom) = (Outfit.TOWEL, cloth, border, "shorts", border);
+        if (costume == Costume.Sport)
+        {
+            var (top, bottom) = SPORT[seed % SPORT.Length];
+            (l.TopStyle, l.Top, l.TopAccent, l.BottomStyle, l.Bottom, l.ShoeStyle) = (seed / 7 % 2 == 0 ? "tank" : "tee", top, bottom, seed / 3 % 2 == 0 ? "leggings" : "shorts", bottom, "sneakers");
+        }
+        else if (costume == Costume.Towel) (l.TopStyle, l.Top, l.TopAccent, l.BottomStyle, l.Bottom) = (Outfit.TOWEL, cloth, border, "shorts", border);
         else (l.TopStyle, l.Top, l.TopAccent, l.BottomStyle, l.Bottom) = ("tank", "#28566b", "#28566b", "shorts", "#1f4455");
         return l;
     }
 
     /// <summary>Have the costumes cut if they are not there, the towel first.</summary>
-    void Ready(Rig rig, CoreLook look)
+    void Ready(Rig rig, CoreLook look, params Costume[] costumes)
     {
         rig.Unworn = 0;
         if (rig.CostumesOf != rig.WantKey && rig.Wears == Costume.Own) { DropCostumes(rig); rig.CostumesOf = rig.WantKey; }
-        foreach (var costume in new[] { Costume.Towel, Costume.Swim })
+        foreach (var costume in costumes)
         {
             if (rig.Asked[(int)costume]) continue;
             rig.Asked[(int)costume] = true;
@@ -142,12 +159,13 @@ public partial class PeopleView
         ObjectSnapshot piece = default;
         bool near = agent.ObjectId is { } id && _objects.TryGetValue(id, out piece) && piece.Fixture == "shower";
         bool at = near && agent.Action == "use" && agent.Clip == "bathe" && !Posted.ContainsKey(agent.Id);
-        if (near && agent.Action is "go" or "use" && (at || agent.Action == "go")) Ready(rig, agent.Appearance);
+        if (near && agent.Action is "go" or "use" && (at || agent.Action == "go")) Ready(rig, agent.Appearance, Bathing);
         if (!at)
         {
             rig.TrayFloor = null;
             rig.Stage0 = rig.Gestured = "";
-            if (rig.Wears != Costume.Own) Redress(rig, agent);
+            if (rig.Training != null) { }
+            else if (rig.Wears != Costume.Own) Redress(rig, agent);
             else if ((rig.Unworn += (float)_dt) > 25 && rig.CostumesOf != "") { DropCostumes(rig); rig.CostumesOf = ""; }
             return;
         }

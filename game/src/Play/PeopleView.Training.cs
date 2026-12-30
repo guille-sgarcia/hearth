@@ -1,0 +1,71 @@
+using System;
+using Godot;
+using Hearth.Anim;
+using Hearth.Core.Sim;
+using Hearth.People;
+
+namespace Hearth.Play;
+
+/// <summary>
+/// Getting onto a piece to train on it and off again: the sim has people beside it (its use point), and the view takes them
+/// to where the body is at it (<see cref="Station"/>) while the use begins, in something to train in.
+/// </summary>
+public partial class PeopleView
+{
+    sealed partial class Rig
+    {
+        /// <summary>Where they are at the piece they train on: its middle, the way ahead from where people come to it, and the station.</summary>
+        public (Vector2 At, Vector2 Ahead, Station Station)? Training;
+        /// <summary>The whole of what there is to do there (sim minutes), and how fit they are (0..1).</summary>
+        public double Workout;
+    }
+
+    /// <summary>Before anyone is placed: whether they train, and on what.</summary>
+    void Train(Rig rig, in AgentSnapshot agent)
+    {
+        var was = rig.Training;
+        rig.Training = null;
+        if (rig.Person is { Anim: { } anim })
+        {
+            anim.Acts.Fit = 0.1f + 0.18f * agent.Fitness;
+            anim.Acts.Worn = 0;
+        }
+        // (On the way there: the clothes for it are cut by the time they come.)
+        if (rig.Person != null && agent.Action == "go" && agent.Wearing != "active" && agent.ObjectId is { } to && _objects.TryGetValue(to, out var goal) && Station.Of(Acts.ForUse("exercise", goal.Fixture).Id) != null) Ready(rig, agent.Appearance, Costume.Sport);
+        if (rig.Person == null || agent.Action != "use" || Posted.ContainsKey(agent.Id) || agent.ObjectId is not { } id || !_objects.TryGetValue(id, out var piece)) return;
+        var clip = agent.Clip ?? "";
+        if (clip != "exercise" && !Acts.Trains(clip)) return;
+        // (The same roll as the act has: which of two ways it is done.)
+        if (rig.Using != id + " " + clip) { rig.Using = id + " " + clip; rig.Roll = FilmRoll ?? _random.NextDouble(); rig.Top = null; rig.Workout = agent.HoldLeft; }
+        if (Station.Of((FilmAct ?? Acts.ForUse(clip, piece.Fixture, agent.UseLabel, rig.Roll).Id)) is not { } station) return;
+        var ahead = new Vector2((float)(piece.X - piece.UseX), (float)(piece.Z - piece.UseZ));
+        if (ahead.LengthSquared() < 1e-4f) return;
+        rig.Training = (new Vector2((float)piece.X, (float)piece.Z), ahead.Normalized(), station);
+        if (rig.Workout > 0) rig.Person.Anim.Acts.Worn = (float)Math.Clamp((1 - agent.HoldLeft / rig.Workout - 0.4) / 0.6, 0, 1);
+        // Something to train in: changed into in a turn on the spot before they get on, unless the sim has them in it.
+        if (agent.Wearing == "active") return;
+        Ready(rig, agent.Appearance, Costume.Sport);
+        if (was == null && rig.Wears == Costume.Own && agent.Stage == "enter" && rig.Costumes[(int)Costume.Sport] != null) { rig.Whirl = 0; rig.Person.Anim.Gesture(ActClips.For("whirl")); }
+        if (rig.Whirl < 1) rig.Whirl = MathF.Min(1, rig.Whirl + (float)_dt / 0.58f);
+        // (Not ready in time: they train as they are, rather than change in the middle of it.)
+        if (rig.Whirl is > 0.45f and < 1) Change(rig, Costume.Sport);
+        rig.ComeOut = 0;
+    }
+
+    /// <summary>Where the piece has them this frame.</summary>
+    static void AtStation(Rig rig, in AgentSnapshot agent, ref Placement place)
+    {
+        if (rig.Training is not { } t) return;
+        float time = (float)agent.StageTime;
+        float on = agent.Stage switch
+        {
+            "enter" => Mixer<int>.Smooth(time / (float)ObjectActions.ENTER_SECONDS["exercise"]),
+            "exit" => 1 - Mixer<int>.Smooth(time / (float)ObjectActions.EXIT_SECONDS["exercise"]),
+            _ => 1,
+        };
+        var from = new Vector2(place.X, place.Z);
+        var at = from.Lerp(t.At + t.Ahead * t.Station.Ahead, on);
+        float yaw = MathF.Atan2(t.Ahead.X, t.Ahead.Y) + (t.Station.Turned && on > 0.35f ? MathF.PI : 0);
+        place = new Placement { X = at.X, Z = at.Y, Yaw = yaw, Kind = PoseKind.Idle, Talking = false };
+    }
+}

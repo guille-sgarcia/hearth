@@ -112,7 +112,7 @@ public sealed class Animator
         _kind = kind;
         if (kind == PoseKind.Idle) _variant = Manner;
         // A gesture made standing does not carry into a walk or a bed.
-        if (kind is PoseKind.Walk or PoseKind.Sleep or PoseKind.Lie) Shots.Cancel(0.25f);
+        if (kind == PoseKind.Walk && !Acts.OnBelt || kind is PoseKind.Sleep or PoseKind.Lie) Shots.Cancel(0.25f);
         Mix.Play(new State(kind, kind == PoseKind.Idle ? _variant : 0), seconds);
     }
 
@@ -152,7 +152,7 @@ public sealed class Animator
         }
         _exertion += (Math.Clamp((speed - 0.5f) / 3f, 0, 1) - _exertion) * MathF.Min(1, dt * (speed > 0.5f ? 0.15f : 0.05f));
         // (An act waits until the body has stopped and settled at it.)
-        bool there = !Hold && walkW < 0.05f && _kind is not (PoseKind.Walk or PoseKind.Sleep or PoseKind.Lie) && Mix.Current.Kind != PoseKind.Walk && (_kind == PoseKind.Sit) == (Seated > 0.5f);
+        bool there = !Hold && Acts.OnBelt || !Hold && walkW < 0.05f && _kind is not (PoseKind.Walk or PoseKind.Sleep or PoseKind.Lie) && Mix.Current.Kind != PoseKind.Walk && (_kind == PoseKind.Sit) == (Seated > 0.5f);
         Acts.Step(dt, Shots, there, Talking);
         Behave(dt);
 
@@ -189,6 +189,7 @@ public sealed class Animator
         Together?.Invoke(_layer);
         P.StandUpTo(_layer);
         P.Over(_layer, !lying, _turn);
+        P.BearUp(_layer);
         for (int i = 0; i < 2; i++)
         {
             int side = i == 0 ? 1 : -1;
