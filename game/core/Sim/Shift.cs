@@ -149,12 +149,12 @@ public static class Jobs
             var career = Careers.CareerOf(job?.CareerId ?? "");
             var step = Life.PaidStep(world, agent.Id, career);
             if (job == null || site == null || career == null || step == null) continue;
+            if (site.Id == Station.Id && !Careers.HasPoliceRank(world, agent, PoliceDuty.Desk)) continue;
             var now = world.Clock.Day * 1440 + world.Clock.Minute;
             var worked = Shift.MinutesInShift(now - simMinutes, simMinutes, career.ShiftStartSeconds / 60, career.ShiftEndSeconds / 60);
             if (agent.Action?.Type != "shift" && worked > 0)
             {
-                if (site?.Id == Station.Id && !Careers.HasPoliceRank(world, agent, PoliceDuty.Desk)) return 0;
-        agent.Needs.Purpose = Math.Min(100, agent.Needs.Purpose + 1.2 * worked);
+                agent.Needs.Purpose = Math.Min(100, agent.Needs.Purpose + 1.2 * worked);
             }
             if (worked <= 0) continue;
             var banked = (world.ShiftBank.TryGetValue(agent.Id, out var held) ? held : 0) + worked * Shift.ECONOMY_SECONDS_PER_SIM_MINUTE;

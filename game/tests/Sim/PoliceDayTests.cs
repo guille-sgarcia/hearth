@@ -41,7 +41,7 @@ public class PoliceDayTests
         for (int minute = 481; minute <= 960; minute++)
         {
             w.Clock.Minute = minute;
-            PoliceDay.Walk(w, a, a.Action!, .1);
+            for (int i = 0; i < 5; i++) PoliceDay.Walk(w, a, a.Action!, .1);
             reachedStreet |= a.X < 60;
             paid += Shift.AccrueShift(w, a, 1);
             if (minute == 510)

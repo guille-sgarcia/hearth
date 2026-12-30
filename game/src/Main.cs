@@ -238,6 +238,7 @@ public partial class Main : Node3D
         var shells = new Node3D { Name = "WorkplaceShells" };
         AddChild(shells);
         WorkplaceShells.Place(shells);
+        AddChild(new StationShell { Name = "PoliceStation" });
 
         _camera = new OrbitCamera { Name = "Camera" };
         _view = new LaneView(_state, city, _air, _camera) { ProcessPriority = -10 };

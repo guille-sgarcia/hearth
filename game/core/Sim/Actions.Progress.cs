@@ -22,6 +22,7 @@ public static partial class Actions
 
     static bool StepFree(World world, Agent agent, double x, double z, bool squeeze = false)
     {
+        if (x is > 76 and < 84 && z is > -25 and < -19.5 && LifeStages.Young(agent.Life?.Stage ?? LifeStages.Of(Aging.YearsOf(agent)))) return false;
         var story = StoryOf(agent);
         if (Grid.BodyBlocked(x, z, Grid.BODY_RADIUS, story))
         {
