@@ -1,0 +1,56 @@
+using Hearth.Core.Sim;
+using Hearth.Core.Building;
+var seeds=new int[]{701,8157,9271,1,7,11,25,42,87,149,263,376,509,773,947,1319,1601,2093,2731,3141,3519,4271,4801,5009,6211,7013,7679,8539,8821,9919}.Concat(Enumerable.Range(10001,90)).ToArray();
+foreach(var seed in args.Select(x=>seeds[int.Parse(x)]))
+foreach(var furnished in new[]{false,true}) {
+    BuildLife.ResetPublished();Occupy.SetWalkField(null);
+    var w=furnished?Worlds.CreateFurnishedLane(seed):Worlds.CreateLane(seed);
+    BuildLife.PublishHousehold(w); w.Clock.TimeScale=9;
+    var shifts=new Dictionary<(string,double),Row>();
+    var sums=new Dictionary<string,Totals>{{"res",new()},{"maren",new()},{"p",new()}};
+    double totalHobby=0;
+    while(w.Clock.Day<=6){
+        var d=w.Clock.Day;var t=w.Clock.Minute;
+        SimLoop.Simulate(w,.05);
+        if(d<2)continue;
+        foreach(var a in w.Agents){
+            var act=a.Channels?.Posture ?? a.Action;
+            bool hobby=act is {Type:"use",Stage:"hold",Clip:"dance" or "work" or "listen" or "strum" or "watch" or "craft" or "exercise" or "read" or "admire"};
+            if(hobby && a.Role=="resident")totalHobby+=.45;
+            if(a.Life?.OffDay==d)continue;
+            var key=(a.Id,d);
+            if(!shifts.TryGetValue(key,out var r)){
+                if(Careers.JobNow(w,a.Id) is not {} job||Duties.DutyWindow(job.WorkplaceId,false) is not {} duty||!Town.WorkDay(job.CareerId,d))continue;
+                shifts[key]=r=new Row {Open=duty.Open,Close=duty.Close,Low=a.Needs.Hunger};
+            }
+            if(r.Done||t<r.Open-180)continue;
+            var tag=act?.Type+":"+(act?.Clip??act?.Next?.Type??"-");
+            if(tag!=r.LastTag && r.Path.Count<50)r.Path.Add($"{t-r.Open:F0}/{tag}/h{a.Needs.Hunger:F0}/e{a.Needs.Energy:F0}");
+            r.LastTag=tag;
+            if(a.Needs.Hunger<r.Last)r.Low=a.Needs.Hunger;
+            if(r.Last-r.Low<5 && a.Needs.Hunger-r.Low>=5)r.Meals++;
+            r.Last=a.Needs.Hunger;
+            if(hobby)r.Hobby+=.45;
+            if(act is {Type:"use", Stage:"hold",Clip:"rinse" or "bathe" or "soak"})r.Wash+=.45;
+            if(act is {Type:"linger",WorkplaceId:not null})r.Wait+=.45;
+            if(Commute.WorkTrip(act) && r.Left==null)r.Left=t;
+            if(t<r.Open || t<r.Close && a.Action?.Type!="shift")continue;
+            r.Done=true;
+            var wet=Weathers.WeatherOf(w).Wet;
+            var late=t-r.Open;
+            if(late>15 || seed==7013 && a.Id=="maren")Console.WriteLine($"BEHIND {seed} {furnished} {a.Id} {d} {late:F1} depart={r.Left-r.Open:F0} wet={wet} {string.Join(" ",r.Path)}");
+            void Record(Totals z){
+                z.N++;if(late>6)z.Six++;if(late>15)z.Fifteen++;if(t>=r.Close)z.Miss++;
+                if(wet){z.Wet++;if(late>15)z.WetLate++;}
+                z.Meals+=r.Meals;if(r.Meals>0)z.Ate++;
+                if(r.Wash>0)z.Washed++; z.Clean+=Needs.MotiveLevelsOf(a).Hygiene;
+                z.Hobby+=r.Hobby;z.Wait+=r.Wait;
+            }
+            Record(sums[a.Role=="player"?"p":"res"]);
+            if(a.Id=="maren")Record(sums["maren"]);
+        }
+    }
+    foreach(var (name,z) in sums)Console.WriteLine($"RATE {seed} {furnished} {name} n={z.N} six={z.Six} fifteen={z.Fifteen} missed={z.Miss} meals={z.Meals} ate={z.Ate} washed={z.Washed} clean={z.Clean:F1} wait={z.Wait:F1} hobby={z.Hobby:F1} wet={z.Wet} wetLate={z.WetLate} rescue={Stranded.Recoveries(w)} allHobby={totalHobby:F1}");
+}
+class Row { public double Open,Close,Low,Last,Wait,Hobby,Wash;public double? Left;public int Meals;public bool Done; public string LastTag="";public List<string> Path=new(); }
+class Totals { public int N,Six,Fifteen,Miss,Meals,Ate,Washed,Wet,WetLate;public double Clean,Wait,Hobby; }
