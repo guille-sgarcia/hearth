@@ -133,7 +133,7 @@ jobs:
         with:
           name: untried-windows
           path: windows
-      # (In Spanish, where 1.06 is written 1,06: what only works in English is found here.)
+      # (In Spanish, where 1.06 is written 1,06: what only works in English is found here, and the figures must still be known by name.)
       - name: Speak Spanish
         shell: pwsh
         run: Set-Culture es-ES
