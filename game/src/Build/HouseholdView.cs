@@ -161,6 +161,8 @@ void fragment() {
     readonly Dictionary<string, (string Key, Node3D Node)> _roofNodes = new();
     readonly List<Node> _floorNodes = new();
     string _floorsKey = "";
+    string _roomsWallKey = "";
+    Dictionary<double, List<Room>> _roomsCache = new();
     Node? _loftDenNode;
     bool _loftDenOn;
     Node? _yardNode;
@@ -222,8 +224,19 @@ void fragment() {
         Rotation = new Vector3(0, (float)model.CityAnchor.Yaw, 0);
 
         var groundTop = (float)Stories.GroundWallTop(model);
-        var rooms = new Dictionary<double, List<Room>>();
-        foreach (var story in Rooms.StoriesOf(model)) rooms[story] = Rooms.DeriveRooms(model, story);
+        var wallGeoKey = string.Join(";", model.Walls.Select((w) => $"{w.Id}:{w.A.X:0.###},{w.A.Z:0.###}-{w.B.X:0.###},{w.B.Z:0.###}:{w.Story ?? 0}"));
+        Dictionary<double, List<Room>> rooms;
+        if (wallGeoKey == _roomsWallKey)
+        {
+            rooms = _roomsCache;
+        }
+        else
+        {
+            _roomsWallKey = wallGeoKey;
+            rooms = new Dictionary<double, List<Room>>();
+            foreach (var story in Rooms.StoriesOf(model)) rooms[story] = Rooms.DeriveRooms(model, story);
+            _roomsCache = rooms;
+        }
         var ends = new Dictionary<(long, long, double), int>();
         foreach (var wall in model.Walls)
         {

@@ -348,12 +348,36 @@ public partial class BuildMode : Node3D
         return null;
     }
 
+    string _checkStructKey = "";
+    HomeChecklist? _cachedCheck;
+    double _cachedCheckCharged;
+
+    HomeChecklist? ComputeChecklist(HouseholdModel model, int residents)
+    {
+        if (HomePlots.Find(model.AdoptedStructureId) == null) return null;
+        // Walkability & missing items depend only on walls, openings, furniture, stairs, and residents —
+        // never on roof form/covering/chimney/dormer or wall/floor paint.
+        var structKey = $"{residents}|{model.AdoptedStructureId}|{model.Walls.Count}|{model.Openings.Count}|{model.Furniture.Count}|{model.Stairs.Count}|"
+            + string.Join(";", model.Walls.Select((w) => $"{w.Id}:{w.A.X:0.##},{w.A.Z:0.##}-{w.B.X:0.##},{w.B.Z:0.##}:{w.Story ?? 0}")) + "|"
+            + string.Join(";", model.Openings.Select((o) => $"{o.Id}:{o.Kind}:{o.WallId}:{o.Along:0.##}")) + "|"
+            + string.Join(";", model.Furniture.Select((f) => $"{f.Id}:{f.Kind}:{f.Position.X:0.##},{f.Position.Z:0.##}:{f.Story ?? 0}"));
+        var charged = Cost.ChargedTotal(model);
+        if (_cachedCheck != null && structKey == _checkStructKey)
+        {
+            var landCost = _cachedCheck.Total - _cachedCheckCharged;
+            return _cachedCheck with { Total = charged + landCost };
+        }
+        _checkStructKey = structKey;
+        _cachedCheckCharged = charged;
+        return _cachedCheck = HomePlots.Check(model, residents);
+    }
+
     void Sync(string? message = null, bool publish = true)
     {
         _world.Building = _session.Model;
         var player = _world.Agents.FirstOrDefault((a) => a.Role == "player");
         var residents = _world.Households.FirstOrDefault((h) => h.Id == player?.HouseholdId)?.MemberIds.Count ?? 1;
-        Checklist = HomePlots.Find(_session.Model.AdoptedStructureId) != null ? HomePlots.Check(_session.Model, residents) : null;
+        Checklist = ComputeChecklist(_session.Model, residents);
         if (publish)
         {
             _world.BuildRevision += 1;

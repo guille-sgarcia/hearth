@@ -137,12 +137,14 @@ public partial class BuildPreview
             await Frames(2);
 
             // ---- A2: Delete never removes an object on another floor or at an invisible cursor ----
+            var derivedRooms = Rooms.DeriveRooms(_build.Session.Model, 0);
+            lampCell = derivedRooms.Count > 0 ? Edit.Snap(Geom.Centroid(derivedRooms[0].Polygon)) : lampCell;
             var placedLamp = Validate.TryAddFurniture(_build.Session.Model, new FurniturePiece
             {
                 Id = "gate-lamp-0", Kind = "lamp", Position = lampCell, Rotation = 0,
                 Footprint = new Footprint(0.4, 0.4), Story = 0, Paid = 4,
             });
-            Check("A2_setup_placed_lamp", placedLamp.Ok);
+            Check("A2_setup_placed_lamp", placedLamp.Ok, placedLamp.Ok ? $"{lampCell.X:0.#},{lampCell.Z:0.#}" : string.Join(";", (placedLamp.Issues ?? new()).Select((i) => i.Message)));
             if (placedLamp.Ok) { _build.Session.Replace(placedLamp.Value); _build.Household.Sync(placedLamp.Value); }
             _build.SetLevel(0);
             await Frames(2);
@@ -238,17 +240,17 @@ public partial class BuildPreview
             await Frames(3);
             Check("B6_terrain_shows_quote", _build.Slip != null && _build.Slip.Cost > 0, $"cost={_build.Slip?.Cost ?? 0:0}");
 
-            // Opening replacement: add Porch window, hover with Garden window -> Fits == true and Cost == 0!
-            var southWall = _build.Session.Model.Walls.First((w) => Stories.StoryOf(w.Story) == 0);
-            var midWall = new Vec2((southWall.A.X + southWall.B.X) / 2, (southWall.A.Z + southWall.B.Z) / 2);
-            var porchWin = Joinery.Card("window-porch").Make("gate-win-1", southWall.Id, Geom.Dist(southWall.A, southWall.B) / 2);
+            // Opening replacement: add Porch window on the north wall (clearly visible from south-looking camera), hover with Garden window -> Fits == true and Cost == 0!
+            var northWall = _build.Session.Model.Walls.Where((w) => Stories.StoryOf(w.Story) == 0).OrderBy((w) => (w.A.Z + w.B.Z) / 2).First();
+            var midWall = new Vec2((northWall.A.X + northWall.B.X) / 2, (northWall.A.Z + northWall.B.Z) / 2);
+            var porchWin = Joinery.Card("window-porch").Make("gate-win-1", northWall.Id, Geom.Dist(northWall.A, northWall.B) / 2);
             var addedWin = Validate.TryAddOpening(_build.Session.Model, porchWin);
             if (addedWin.Ok) { _build.Session.Replace(addedWin.Value); _build.Household.Sync(addedWin.Value); }
             _build.Choose("window-garden");
             await Frames(2);
             var winScreen = _build.ScreenOf(midWall, 1.3);
             MouseMove(winScreen);
-            await Frames(6);
+            await Frames(8);
             Check("B6_window_replacement_preview_fits_for_zero",
                 _build.Slip != null && _build.Slip.Fits && Math.Abs(_build.Slip.Cost) < 0.01,
                 $"fits={_build.Slip?.Fits}, cost={_build.Slip?.Cost ?? -1:0}, line={_build.Slip?.Line}");
