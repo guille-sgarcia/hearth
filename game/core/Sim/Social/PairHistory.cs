@@ -95,5 +95,5 @@ public static partial class SocialStories
     }
 
     // A stable choice for the pair, not a fresh chance on every conversation.
-    static bool WantsMarriage(World w, PairBond pair) => Life.Hash(w, pair.A, "vows:" + pair.B) < 0.58;
+    static bool WantsMarriage(World w, PairBond pair) => Life.Hash(w, pair.A, "vows:" + pair.B) < 0.38;
 }
