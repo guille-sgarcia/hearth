@@ -162,12 +162,10 @@ public static partial class Life
     /// Keep a notable memory. A fresh one of the same kind about the same person within half a day
     /// deepens the old one instead of crowding the journal.
     /// </summary>
-    public static Memory Remember(World world, Agent agent, string kind, string text, string? about, double slant, double weight, double? fade = null, string? heard = null, string? from = null, List<string>? participants = null)
+    public static Memory Remember(World world, Agent agent, string kind, string text, string? about, double slant, double weight, double? fade = null, string? heard = null, string? from = null, List<string>? participants = null, bool refreshReceived = false)
     {
-        if (participants == null && SocialStories.ActorFirst(kind) && SocialStories.NamedActor(kind, text, agent))
-            throw new ArgumentException("An actor’s own account requires explicit participants.", nameof(participants));
         var now = Now(world);
-        if (heard == null && participants == null)
+        if (heard == null && (participants == null || refreshReceived))
         {
             for (var i = agent.Memory.Count - 1; i >= 0; i--)
             {
@@ -178,6 +176,7 @@ public static partial class Life
                 if (SocialStories.Known(kind))
                 {
                     if (old.Text != text || old.Participants is { Count: > 2 }) break;
+                    if (participants != null && old.Participants?.SequenceEqual(participants) != true) break;
                     // Refresh in chronological order: a new confidence comes after yesterday's promise.
                     agent.Memory.RemoveAt(i);
                     agent.Memory.Add(old);

@@ -272,8 +272,11 @@ public class RecheckRegressionTests
     public void ActorCannotAccidentallyWriteAVictimAccount()
     {
         var w = ReactionTests.Calm(317);
-        Assert.Throws<System.ArgumentException>(() => Life.Remember(w, P(w, "jonah"), "insult",
-            "Jonah called Tess a bore", "tess", -0.7, 65));
+        var actor = P(w, "jonah");
+        var memory = Life.Remember(w, actor, "insult", "Jonah called Tess a bore", "tess", -0.7, 65,
+            participants: new() { actor.Id, "tess" });
+        Assert.True(SocialStories.NamedActor(memory.Kind!, memory.Text, actor));
+        Assert.True(SocialStories.OwnAct(memory));
     }
 
     [Theory]

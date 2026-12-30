@@ -23,6 +23,12 @@ public static partial class SocialStories
         };
     }
 
+    static Agent? UniqueResident(World world, Func<Agent, bool> matches)
+    {
+        var candidates = world.Agents.Where(matches).Take(2).ToArray();
+        return candidates.Length == 1 ? candidates[0] : null;
+    }
+
     internal static void RestoreRoles(World world)
     {
         foreach (var holder in world.Agents)
@@ -43,9 +49,14 @@ public static partial class SocialStories
             if (m.Kind == "betrayed_secret" && m.Participants is { Count: 3 } ids && ids[0] == holder.Id &&
                 m.Text.StartsWith("Saw: ", StringComparison.Ordinal))
             {
-                var owner = world.Agents.Find(a => m.Text.EndsWith(" belonging to " + Life.First(a), StringComparison.Ordinal));
+                const string marker = " belonging to ";
+                var index = m.Text.IndexOf(marker, StringComparison.Ordinal);
+                var name = index < 0 ? "" : m.Text[(index + marker.Length)..];
+                var owner = name.Length == 0 ? null : UniqueResident(world, a => Life.First(a) == name || a.Name == name);
                 m.Participants = owner == null ? null : new() { holder.Id, ids[2], ids[1], owner.Id };
             }
+            // A witness without a unique owner cannot be recovered as a direct victim.
+            if (m.Text.StartsWith("Saw: ", StringComparison.Ordinal)) continue;
             if (!Unattributed(m) || world.Agents.Find(a => a.Id == m.About) is not { } otherPerson) continue;
             var copy = otherPerson.Memory.Find(x => x.Kind == m.Kind && x.Day == m.Day && x.About == holder.Id &&
                 (x.Minute == m.Minute || x.Text == m.Text) && x.Participants is { Count: 2 });
@@ -56,10 +67,9 @@ public static partial class SocialStories
                 (x.Minute == m.Minute || x.Text == m.Text))) actor = otherPerson.Id;
             if (actor == null)
             {
-                var mine = NamedActor(m.Kind!, m.Text, holder);
-                var theirs = NamedActor(m.Kind!, m.Text, otherPerson);
-                if (mine == theirs) continue;
-                actor = mine ? holder.Id : otherPerson.Id;
+                var named = UniqueResident(world, a => NamedActor(m.Kind!, m.Text, a));
+                if (named == null || named != holder && named != otherPerson) continue;
+                actor = named.Id;
             }
             m.Participants = new() { actor, actor == holder.Id ? otherPerson.Id : holder.Id };
             if (m.Kind == "caught_lie" && actor == holder.Id)

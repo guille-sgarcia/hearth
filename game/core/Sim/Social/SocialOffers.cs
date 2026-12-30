@@ -16,6 +16,7 @@ public sealed record SocialReply(string Kind, string Line, bool Snub = false, st
     public string? Note { get; init; }
     public string? ReasonKind { get; init; }
     internal List<BondChange>? ChatHurt { get; init; }
+    internal bool PreviousRefusal { get; init; }
     internal int? QuietLine { get; init; }
     public bool FromMood { get; init; }
     public bool FromBond { get; init; }
@@ -91,7 +92,7 @@ public static class SocialOffers
         if (pose == "wash") return SocialReply.Refuse($"{name} is not free.") with { Busy = true, Note = "They’re washing." };
         if (SocialDay.RefusedYesterdayOffer(world, actor.Id, target.Id, b))
         {
-            if (b is "chat" or "leave" or "join" or "apology") return SocialReply.Refuse($"{name} still wants some space.") with { ReasonKind = "time", Note = "They said no yesterday and still want space." };
+            if (b is "chat" or "leave" or "join" or "apology") return SocialReply.Refuse($"{name} still wants some space.") with { PreviousRefusal = true, ReasonKind = "time", Note = "They said no yesterday and still want space." };
             return SocialReply.Change("chat", $"{name} remembers yesterday: \"Not that again. A short word.\"");
         }
         if (target.Role == "player" && Steering(world)) return SocialReply.Refuse($"{name} is on the way somewhere.") with { Busy = true };

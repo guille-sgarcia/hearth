@@ -286,8 +286,8 @@ public static partial class SocialStories
             : Life.Remember(w, a, kind, text, b.Id, value, weight,
                 participants: ActorFirst(kind) ? new() { a.Id, b.Id } : null);
         ReactionHistory.Result(w, actor, target, kind, result);
-        var receivedMemory = Life.Remember(w, b, received ?? kind, text, a.Id, value, weight);
-        receivedMemory.Participants = new() { a.Id, b.Id };
+        var receivedMemory = Life.Remember(w, b, received ?? kind, text, a.Id, value, weight,
+            participants: new() { a.Id, b.Id }, refreshReceived: true);
         if (kind is not ("lie" or "mutual_miss")) SocialModel.NudgeFrom(w, b.Id, a.Id, receivedMemory, ("trust", TrustFor(w, a, b, kind, value)), ("resentment", -value * 20));
         if (kind != "mutual_miss") Reactions.Stage(w, kind, a, b);
         if (kind is "married" or "propose")

@@ -48,7 +48,7 @@ public static class RefusalEvidence
     public static IReadOnlyList<Memory> Causes(World world, Agent asker, Agent responder, string offer, SocialReply reply)
     {
         if (reply.Kind != "refuse" || responder.Life == null || world.LifeOff) return Array.Empty<Memory>();
-        if (reply.Line == $"{Life.First(responder)} still wants some space." &&
+        if (reply.PreviousRefusal &&
             SocialDay.PreviousRefusal(world, asker.Id, responder.Id, offer)?.MemoryId is { } id &&
             responder.Memory.Find(m => m.Id == id && m.Kind == "said_no") is { } prior) return new[] { prior };
         // Undo both the memory and its numeric effects in the same trial.

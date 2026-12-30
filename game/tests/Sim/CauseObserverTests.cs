@@ -156,6 +156,9 @@ public class CauseObserverTests(ITestOutputHelper output)
                     // Check the event order independently of the production role table.
                     var direct = m.Kind is "insult" or "caught_lie" or "betrayed_secret" or "missed_meeting" &&
                         m.Participants is { Count: 2 };
+                    if (direct && SocialStories.NamedActor(m.Kind!, m.Text, owner) &&
+                        w.Agents.Count(p => Life.First(p) == Life.First(owner)) == 1)
+                        Check(m.Participants![0] == owner.Id, "actor recorded as victim " + m.Text);
                     memories[(owner.Id, m.Id)] = new(m.Text, m.Day, m.About, m.Slant ?? 0, contact,
                         direct ? m.Participants![0] : null, direct ? m.Participants![1] : null);
                 }
