@@ -23,7 +23,7 @@ namespace Hearth.People;
 /// full meshes, most of its size, read only for those the camera comes close to (<see cref="Figure.KeepNear"/>).
 /// </para>
 /// </summary>
-public static class FigureCache
+public static partial class FigureCache
 {
     /// <summary>The most the folder holds, in bytes.</summary>
     const long Most = 700L << 20;
@@ -62,12 +62,20 @@ public static class FigureCache
     public static string VersionOf(string code, string body, bool noLods, int step, bool sculpted, bool playLook, float head) =>
         string.Create(CultureInfo.InvariantCulture, $"{Layout} {code} {body} {noLods} {step} {sculpted} {playLook} {head}");
 
+    /// <summary>
+    /// A look without the last digits of its fractions: a face is reckoned with powers and roots, whose very last digit differs between Windows, Linux
+    /// and a Mac. Three of the nine who came with the game had another name on Windows, and three others on a Mac, and were cut again.
+    /// </summary>
+    public static string Alike(string look) => LongFraction().Replace(look, (one) => (Math.Round(double.Parse(one.Value, CultureInfo.InvariantCulture), 9) + 0.0).ToString("0.#########", CultureInfo.InvariantCulture));
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![\w.#])-?\d+\.\d+(?:[eE][+-]?\d+)?(?![\w.])")]
+    private static partial System.Text.RegularExpressions.Regex LongFraction();
+
     /// <summary><c>--say-figures</c>: what each name was made from is written to the log, to compare between machines.</summary>
     public static bool Say;
 
     static string PathOf(Appearance look, bool packed)
     {
-        var text = $"{Version.Value} {packed} {look.ToJson()}";
+        var text = $"{Version.Value} {packed} {Alike(look.ToJson())}";
         var name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)), 0, 12).ToLowerInvariant();
         if (Say) GD.Print($"Figures: {name} is {text}");
         return Path.Combine(Folder.Value, name + ".figure");

@@ -24,6 +24,7 @@ for n in $(seq "$times"); do
     bad=$((bad + 1))
     echo "$n (${how[0]}, $wait frames): exit $code after $((SECONDS - began)) s${marks:+, left $marks}"
     grep -nE '^FAIL|Fatal|Exception|^ +at |handle_crash|Thread object|Way out' "$logs/$n" | head -40
+    grep -a -m1 -B8 'Fatal error' "$logs/$n" | cut -c1-120
     [ -z "$marks" ] || printf '%s\n' "$marks" | while IFS= read -r one; do rm -f "$one"; done
   fi
 done

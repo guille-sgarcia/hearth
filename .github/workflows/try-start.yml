@@ -1,4 +1,4 @@
-# Temporary: one build with the binding as it comes and as the export makes it, side by side; and what the figures are named after on each system.
+# Temporary: which object does Windows trip over as the engine closes, and who else has it then?
 name: try-start
 on:
   push:
@@ -33,6 +33,7 @@ jobs:
           game/tools/export.sh "$RUNNER_TEMP/out" windows macos > export.txt 2>&1 || { tail -60 export.txt; exit 1; }
           tail -4 export.txt
           mkdir "$RUNNER_TEMP/out/raw"; cp ~/godot/editor/GodotSharp/Api/Release/GodotSharp.dll "$RUNNER_TEMP/out/raw/"
+          dotnet run --project game/tools/keep-alive -c Release -- "$RUNNER_TEMP/out/raw/GodotSharp.dll" --name-the-end
           { grep -a '^Figures: .* is ' export.txt || true; } | sort > "$RUNNER_TEMP/out/raw/baked.txt"; wc -l "$RUNNER_TEMP/out/raw/baked.txt"
       - uses: actions/upload-artifact@v4
         with: { name: trial, path: "${{ runner.temp }}/out", retention-days: 1 }
@@ -40,39 +41,19 @@ jobs:
     needs: make
     strategy:
       fail-fast: false
-      matrix: { os: [windows-latest, macos-26], how: [raw, kept, still] }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+      matrix: { n: [1, 2, 3, 4, 5] }
+    runs-on: windows-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: trial, path: in }
-      - name: The game
+      - name: Quits with every object named
         shell: bash
         run: |
-          if [ "$RUNNER_OS" = Windows ]; then exe=in/windows/Hearth.exe; into=in/windows/data_Hearth_windows_x86_64
-          else mkdir app; ditto -x -k in/macos/Hearth.zip app; exe=app/Hearth.app/Contents/MacOS/Hearth; into=app/Hearth.app; fi
-          if [ ${{ matrix.how }} = raw ]; then find $into -name GodotSharp.dll | while read -r f; do cp in/raw/GodotSharp.dll "$f"; echo "raw: $f"; done; fi
-          [ "$RUNNER_OS" = Windows ] || game/tools/sign-macos.sh app/Hearth.app > /dev/null 2>&1
-          echo "EXE=$exe" >> "$GITHUB_ENV"
-          [ ${{ matrix.how }} = still ] || echo "END=--abrupt" >> "$GITHUB_ENV"
-      - name: What the figures are named after
-        if: matrix.how == 'kept'
-        shell: bash
-        run: |
-          set +e
-          say() { "$EXE" --headless -- --new --say-figures "--script=wait 5" > log.txt 2>&1; grep -a '^People:' log.txt | head -20; tr -d '\r' < log.txt | grep -a '^Figures: .* is ' | sort -u > "$1"; wc -l "$1"; }
-          say here.txt; tr -d '\r' < in/raw/baked.txt | sort -u > baked.txt
-          echo "== baked, not looked for here"; comm -23 baked.txt here.txt; echo "== looked for here, not baked"; comm -13 baked.txt here.txt
-          if [ "$RUNNER_OS" = Windows ]; then powershell -NoProfile -Command 'Set-Culture es-ES'; else defaults write -g AppleLocale es_ES; fi
-          say es.txt; echo "== in Spanish only"; comm -13 here.txt es.txt | head -3
-          if [ "$RUNNER_OS" = Windows ]; then powershell -NoProfile -Command 'Set-Culture en-US'; else defaults write -g AppleLocale en_US; fi
-          true
-      - name: Under strain
-        if: always()
-        shell: bash
-        run: QUITS_FLAGS="--strain $END" game/tools/quits.sh 24 "$EXE"
-      - name: As it is
-        if: always()
-        shell: bash
-        run: QUITS_FLAGS="$END" game/tools/quits.sh 100 "$EXE"
+          cp in/raw/GodotSharp.dll in/windows/data_Hearth_windows_x86_64/; ls in/windows/data_Hearth_windows_x86_64/createdump.exe
+          mkdir dumps; export DOTNET_DbgEnableMiniDump=1 DOTNET_DbgMiniDumpType=1 DOTNET_DbgMiniDumpName="$(cygpath -w "$PWD/dumps")\\%p.dmp"
+          game/tools/quits.sh 100 in/windows/Hearth.exe
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "dumps-${{ matrix.n }}", path: dumps, retention-days: 3, if-no-files-found: ignore }

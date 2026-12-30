@@ -94,7 +94,7 @@ public class FigureCodeTests(ITestOutputHelper output)
     static List<string> Callers(string type, string method, params string[] of) => new Reach(typeof(FigureCodeTests).Assembly, typeof(Hearth.Core.Sim.World).Assembly).From($"Hearth.People.{type}", method).From("Hearth.People.HumanAsset", "Load").Outside
         .Where((one) => of.Contains(one.Key)).SelectMany((one) => one.Value).Select((one) => one[(one.LastIndexOf('.') + 1)..]).Distinct().OrderBy((one) => one, StringComparer.Ordinal).ToList();
 
-    /// <summary>A Spanish or German machine writes 1.06 with a comma: the figures that came with the game were then never found.</summary>
+    /// <summary>A Spanish or German machine writes 1.06 with a comma.</summary>
     [Theory]
     [InlineData("es-ES")]
     [InlineData("de-DE")]
@@ -112,5 +112,22 @@ public class FigureCodeTests(ITestOutputHelper output)
             Assert.Equal(plain, Name());
         }
         finally { System.Globalization.CultureInfo.CurrentCulture = before; }
+    }
+
+    /// <summary>The same three faces as Linux, Windows and a Mac reckoned them, one last digit apart; and a face that is another one.</summary>
+    [Theory]
+    [InlineData("0.22434539202993048", "0.22434539202993053", true)]
+    [InlineData("0.35177621545535065", "0.3517762154553507", true)]
+    [InlineData("0.33884249572895786", "0.3388424957289578", true)]
+    [InlineData("0.4202785461805559", "0.4202785461805558", true)]
+    [InlineData("0.5", "0.50000000000000011", true)]
+    [InlineData("-1.2E-17", "0.0", true)]
+    [InlineData("0.35177621", "0.35177622", false)]
+    [InlineData("0.5", "0.55", false)]
+    public void TheLastDigitOfAFractionIsNotInAFiguresName(string here, string there, bool same)
+    {
+        string Look(string number) => $"{{\"frame\":\"feminine\",\"earHeight\":{number},\"skin\":\"#1.25e3\",\"id\":\"v1.2.3\"}}";
+        Assert.Equal(same, FigureCache.Alike(Look(here)) == FigureCache.Alike(Look(there)));
+        Assert.Contains("\"skin\":\"#1.25e3\",\"id\":\"v1.2.3\"", FigureCache.Alike(Look(here)));
     }
 }
