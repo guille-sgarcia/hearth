@@ -308,6 +308,11 @@ public partial class Bench : Node
         _allocated = 0;
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
+        if (s.Name == "adopt0") _game.Session.Sim.Post(world => {
+            world.Buildings["ash-house"] = AshParts.Model(BuildLife.AshBathOn(world)); world.BuildRevision++;
+        });
+        if (s.Name == "reload0") _game.Session.Sim.Post(world =>
+            _game.Session.Sim.ReplaceWorld(SaveFormat.LoadWorld(SaveFormat.SaveWorld(world))));
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;

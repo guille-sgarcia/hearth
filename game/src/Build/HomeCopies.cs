@@ -31,18 +31,20 @@ public static class HomeCopies
         var key = $"{stem}|{finish}";
         if (!Made.TryGetValue(key, out var copy)) Made[key] = copy = Join(node, meshes);
         if (copy is not { } made) return;
+        // One culling decision for the entire assembly, including independently pivoted doors.
+        var far = new MeshInstance3D { Name = "Far", GIMode = GeometryInstance3D.GIModeEnum.Dynamic, Mesh = made.Few, VisibilityRangeBegin = Far, VisibilityRangeBeginMargin = Margin };
+        node.AddChild(far);
         foreach (var mesh in meshes)
         {
             // Static GI voxelises the closed case and its two stand-ins into the wall.
             // Match the movable furniture in LaneBatches. Keep direct shadows on the proxy.
-            mesh.GIMode = GeometryInstance3D.GIModeEnum.Dynamic;
-            mesh.VisibilityRangeEnd = Far;
-            mesh.VisibilityRangeEndMargin = Margin;
+            mesh.GIMode = stem is "washer" or "dryer" or "fridge"
+                ? GeometryInstance3D.GIModeEnum.Disabled : GeometryInstance3D.GIModeEnum.Dynamic;
+            mesh.VisibilityParent = mesh.GetPathTo(far);
             mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         }
-        node.AddChild(new MeshInstance3D { Name = "Far", GIMode = GeometryInstance3D.GIModeEnum.Dynamic, Mesh = made.Few, VisibilityRangeBegin = Far, VisibilityRangeBeginMargin = Margin });
         // (In full: a coarser one would throw its shadow on the piece itself.)
-        node.AddChild(new MeshInstance3D { Name = "Shade", GIMode = GeometryInstance3D.GIModeEnum.Disabled, Mesh = made.Whole, VisibilityRangeEnd = Far, VisibilityRangeEndMargin = Margin, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, LodBias = 64 });
+        node.AddChild(new MeshInstance3D { Name = "Shade", GIMode = GeometryInstance3D.GIModeEnum.Disabled, Mesh = made.Whole, VisibilityParent = "../Far", CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, LodBias = 64 });
         // Bed measurement must see the authored surfaces once, even under a sleeping person.
         if (stem == "bedroom/double-bed")
         {
@@ -69,22 +71,14 @@ public static class HomeCopies
                 if (material.Transparency != BaseMaterial3D.TransparencyEnum.Disabled)
                 {
                     // Keep the frosted band when the clear glass drops away. It casts no solid shadow up close.
-                    if (material.ResourceName == "Mist")
+                    if (material.ResourceName == "Mist" || material.AlbedoColor.A is >= .9f and < 1f)
                         (privacy ??= new Gathered()).Add(mesh.Mesh.SurfaceGetArrays(i), at, Colors.White, true);
                     continue;
                 }
                 var into = plain;
                 if (material.EmissionEnabled && !lit.TryGetValue(material, out into!)) lit[material] = into = new Gathered();
-                // The small relief tiles need no texture lookup on the distant copy. Carry their
-                // diffuse midtones in the vertices instead of baking the white texture multiplier.
                 var tint = material.AlbedoColor;
-                if (material.VertexColorUseAsAlbedo && material.AlbedoTexture != null)
-                    tint *= material.ResourceName switch
-                    {
-                        "clay" => new Color("#ba5e46"),
-                        "oak" or "Bookcase_wood" or "CounterWood" or "SinkWood" => new Color("#a36641"),
-                        _ => Colors.White,
-                    };
+                if (material.AlbedoTexture is { } texture) tint *= Mean(texture);
                 into.Add(mesh.Mesh.SurfaceGetArrays(i), at, tint, material.VertexColorUseAsAlbedo);
             }
         }
@@ -109,6 +103,22 @@ public static class HomeCopies
             }
         }
         return (whole, Lighter(far));
+    }
+
+    // Cache the diffuse tile once across finishes. Importers can rename materials.
+    static readonly Dictionary<ulong, Color> Means = new();
+    static Color Mean(Texture2D texture)
+    {
+        var id = texture.GetInstanceId();
+        if (Means.TryGetValue(id, out var known)) return known;
+        using var image = texture.GetImage();
+        if (image == null || image.IsEmpty() || (image.IsCompressed() && image.Decompress() != Error.Ok))
+            { GD.PushWarning($"Unreadable furniture texture {texture.ResourcePath}"); return Colors.White; }
+        var total = new Color(0, 0, 0, 0);
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 16; ++x)
+                total += image.GetPixel((2*x+1)*image.GetWidth()/32, (2*y+1)*image.GetHeight()/32);
+        return Means[id] = total / 256f;
     }
 
     public static Transform3D Under(Node3D mesh, Node3D root)

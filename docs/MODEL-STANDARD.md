@@ -38,3 +38,12 @@ Use shared tiles at roughly 256 texels/m. Reserve geometry for edges visible in 
 GitHub checks every push. The validator counts non-degenerate faces, estimates bevel coverage from the angle between face and corner normals, probes occupied columns from both directions, checks declared contacts against bounds and detects unused resources. It cannot judge the design or exercise an animation. Keep the [fitting examples](swarm/FITTINGS.md) and [home inventory](swarm/HOME-INVENTORY.md) handy. Remove a rebuilt path from art/fittings/legacy.json. Never add a path to that list.
 
 If your branch predates this guide, merge the standard, add a .model.json and source for each new GLB, fix every reported issue and keep legacy.json limited to its existing entries.
+
+## Four examples in Ash House
+
+Before on the left, after on the right. Compare each pair at play distance first (top), then inspect the closer view below it.
+
+![Washer with a layered door, controls and laundry](swarm/model-standard/washer.jpg)
+![Bookcase with grouped spines, uneven stacks, a picture and drawers](swarm/model-standard/books.jpg)
+![Double bed with a folded quilt and inset headboard](swarm/model-standard/double.jpg)
+![Shower with a solid tray, drain and privacy band](swarm/model-standard/shower.jpg)
