@@ -13,10 +13,11 @@ def table(path):
     rows = data['stops']
     assert data['build'] == 'release' and data['window'] == '160x90'
     plant = rows[-1]['variant'] in ('plant-none', 'leaf-none')
+    grouped = rows[-1]['variant'] in ('lamp-guard', 'm60-fxaa')
     lamps = rows[-1]['variant'] == 'lamp-none'
-    trial = lamps or plant or rows[-1]['variant'] == 'm60'
+    trial = grouped or lamps or plant or rows[-1]['variant'] == 'm60'
     if trial:
-        assert len(rows) in (8, 20, 24, 28)
+        assert len(rows) in (4, 8, 16, 20, 24, 28)
     else:
         assert len(rows) == 45 and rows[-1]['variant'] == 'auto'
     phases = []
@@ -37,7 +38,7 @@ def table(path):
           'swarm build peak', max(float(s['swarm_build_cores']) for s in load))
     keys = ['gpu_ms','cpu','frame_ms_p50','frame_ms_p99','draws','triangles','shadow_triangles','video_mb']
     print('variant', *keys)
-    for name in (['lamp-none'] if lamps else ['plant-none'] if plant else ['full', 'm60' if trial else 'auto']):
+    for name in (sorted({r['variant'] for r in rows}) if grouped else ['lamp-none'] if lamps else ['plant-none'] if plant else ['full', 'm60' if trial else 'auto']):
         group = [r for r in rows if r['variant']==name]
         if not group: continue
         print(name, *(round(median(r[k] for r in group), 3) for k in keys),
@@ -45,7 +46,7 @@ def table(path):
     print('isolated savings', *keys)
     for i in range(0, len(rows)-1, 4):
         a,b,c,d = rows[i:i+4]
-        assert a['variant'] == d['variant'] in ('full', 'm60', 'plant-none', 'leaf-none', 'lamp-none') and b['variant'] == c['variant']
+        assert a['variant'] == d['variant'] and b['variant'] == c['variant']
         if b['variant'] == 'shadows' and max(b['shadow_draws'], c['shadow_draws']) >= min(a['shadow_draws'], d['shadow_draws']):
             print('shadows invalid, draw count unchanged')
             continue
