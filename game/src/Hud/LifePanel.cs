@@ -367,6 +367,8 @@ public sealed class LifePanel : InfoPanel
                 if (effect != null)
                     Line($"{effect.Value:+0.#;−0.#;0} mood", current?.MoodFades is { } dayName
                         ? $"Fading · likely to wear off {dayName}" : "", "smiley");
+                else if (current != null)
+                    Line("No effect on mood right now", "", "smiley");
                 if (current?.Mend is { } repair) Line(repair, "", "chats", current.About);
                 if (current?.Reason is { } reaction)
                 {

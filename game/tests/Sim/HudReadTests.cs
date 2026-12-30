@@ -52,6 +52,22 @@ public class HudReadTests
     }
 
     [Fact]
+    public void WhyKeepsAnActiveMemoryBelowTheFirstTwelveCauses()
+    {
+        var w = ReactionTests.Calm();
+        var a = w.Agents[0];
+        var gift = Life.Remember(w, a, "gift", "A gift", w.Agents[1].Id, 0.5, 40);
+        var shown = a.Life!.Shown;
+        shown.Clear();
+        for (int i = 0; i < 12; i++)
+            shown.Add(new Moodlet { Id = $"event{i}", Label = "A busy day", Source = "event", Value = 6 });
+        Moods.AddRemembered(shown, a);
+        var life = HudCapture.LifeOf(w, a)!;
+        Assert.DoesNotContain(life.Causes, c => c.Id == gift.Id);
+        Assert.Contains(life.AllCauses, c => c.Id == gift.Id && c.Value == 4);
+    }
+
+    [Fact]
     public void WhyOnlySuggestsAnAvailableSpecificRepair()
     {
         var w = ReactionTests.Calm();

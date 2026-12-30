@@ -385,7 +385,8 @@ public static class HudCapture
                 }).Causes.FirstOrDefault() : null,
             };
         }
-        var causes = life.Shown.Where(m => Math.Abs(m.Value) >= 1).OrderByDescending(m => Math.Abs(m.Value)).Take(12).Select(Cause).ToList();
+        // Why needs every active memory, including ones below the first screen of causes.
+        var causes = life.Shown.Where(m => Math.Abs(m.Value) >= 1).OrderByDescending(m => Math.Abs(m.Value)).Select(Cause).ToList();
         return new HudLife
         {
             NamedTraits = Disposition.Of(player).Select(d => d.Name).ToList(),
