@@ -48,7 +48,10 @@ def washer():
         a = tau*i/3
         b(steel,STEEL,.115*cos(a),.441+.115*sin(a),.303,.057,.023,.013,.006,a)
     for x,y,w,h,col,angle in [(-.05,.402,.147,.078,'a66454',-.4),(.056,.433,.117,.081,'4d8898',.6),(.01,.369,.16,.052,'efd5a3',.22)]:
-        b(fabric,col,x,y,.314,w,h,.025,.012,angle)
+        def rumple(u,v,d):
+            fold = sin(81*u+43*v)
+            return (u+.005*sin(119*v),v+.009*fold,d+.005*fold),.85+.15*fold
+        b(fabric,col,x,y,.314,w,h,.025,.012,angle,rumple)
     b(steel,STEEL,-.223,.441,.308,.033,.112,.035,.007)
     b(seal,INK,.205,.441,.329,.029,.106,.029,.01)
     b(steel,STEEL,.207,.441,.342,.022,.094,.014,.006)
@@ -64,10 +67,13 @@ def washer():
     c(shell,WHITE,0,.806,.311,.036,.005,28)
     b(seal,INK,0,.83,.317,.005,.017,.003)
     b(seal,INK,.18,.822,.288,.192,.056,.006,.003)
-    for x in [.136,.154,.18,.198]:
-        for y in [.809,.822,.835]:
-            b(shell,'89efda',x,y,.292,.013,.003,.006)
-        b(shell,'89efda',x+.006,.822,.292,.003,.028,.006)
+    # Seven segment timer, 1:24.
+    for x,segments in [(.141,'bc'),(.18,'abdeg'),(.205,'bcfg')]:
+        for seg,dx,dy in [('a',0,2),('b',1,1),('c',1,-1),('d',0,-2),('e',-1,-1),('f',-1,1),('g',0,0)]:
+            if seg in segments:
+                b(shell,'9bf9e6',x+dx*.007,.822+dy*.008,.294,.003 if dx else .014,.014 if dx else .003,.003)
+    for y in [.815,.829]:
+        b(shell,'9bf9e6',.159,y,.294,.004,.004,.003)
     for i in range(4):
         c(steel,STEEL,.116+i*.042,.775,.286,.012,.009,12)
     p.tube(seal,'495758',[(.18,.74,-.317),(.14,.23,-.317),(.08,.17,-.317),(-.08,.17,-.317),(-.17,.32,-.317),(-.17,.8,-.317)],.012)
@@ -82,7 +88,7 @@ def shower():
     metal = p.material('BathChrome',.24,.73)
     panel = p.material('BathTile',.41)
     rubber = p.material('Seal',.74)
-    frost = p.material('Mist',.55,.04,.52)
+    frost = p.material('Mist',.42,.03,.21)
     b(china,'d5e1dc',0,.032,0,1,.064,.92,.014)
     # Four falls meet at a recessed central drain. One continuous opaque base below.
     for i in range(4):

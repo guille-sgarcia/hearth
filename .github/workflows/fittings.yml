@@ -1,21 +1,52 @@
-name: Repair bath floor
+name: Trial furniture exports
 on:
   push:
     branches: [swarm/objects-cameras]
 permissions:
   contents: read
 jobs:
-  tub:
+  linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
-      - run: pip install bpy==4.3.0 'numpy<2'
-      - run: python blender/export_bathroom.py
+          fetch-depth: 1
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Prepare Linux renderer
+        run: |
+          base=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          for suffix in linux_x86_64.zip export_templates.tpz; do
+            name=Godot_v4.7.2-stable_mono_$suffix
+            curl -fsSL --retry 3 "$base/$name" -o "$name"
+          done
+          unzip -q '*.zip'
+          mkdir -p ~/.local/share/godot/export_templates/4.7.2.stable.mono
+          unzip -jq '*.tpz' '*/linux_release.x86_64' '*/version.txt' '*/icudt_godot.dat' -d ~/.local/share/godot/export_templates/4.7.2.stable.mono
+          echo "GODOT=$(realpath Godot*/Godot*.x86_64)" >> "$GITHUB_ENV"
+      - name: Verify fitting geometry and export matched cameras
+        run: |
+          python3 -B art/fittings/build.py
+          python3 -B art/fittings/check.py
+          git fetch --depth=1 origin 1ebc3b64043f98dbd1adf031838959f545a8d17f
+          bash game/tools/sync-models.sh
+          dotnet build game/Hearth.csproj
+          cd game
+          for version in after before; do
+            if [ "$version" = before ]; then
+              for asset in washer shower bookcase; do
+                git show FETCH_HEAD:src/building/assets/$asset.glb > models/building/$asset.glb
+              done
+              git show FETCH_HEAD:public/models/props/bedroom/double-bed.glb > models/props/bedroom/double-bed.glb
+            fi
+            mkdir -p ../out/$version-bin
+            "$GODOT" --headless --import > ../import.log 2>&1 || { tail -80 ../import.log; exit 1; }
+            "$GODOT" --headless --export-release Linux "$PWD/../out/$version-bin/Hearth.x86_64" > ../export.log 2>&1 || { tail -80 ../export.log; exit 1; }
+          done
+          tar czf ../out.tgz -C ../out .
       - uses: actions/upload-artifact@v4
         with:
-          name: tub
-          path: src/building/assets/tub.glb
+          name: fittings
+          path: out.tgz
           retention-days: 1

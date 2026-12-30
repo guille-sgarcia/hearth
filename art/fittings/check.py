@@ -67,6 +67,7 @@ def check(path,width,depth):
 
 
 if __name__ == '__main__':
+    check('src/building/assets/tub.glb',1.7,.82)
     check('src/building/assets/shower.glb',1,.92)
     check('src/building/assets/washer.glb',.68,.64)
     check('src/building/assets/bookcase.glb',.36,.92)
