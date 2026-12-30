@@ -14,36 +14,38 @@ trap 'echo "FAIL or incomplete: inspect $job" >&2' ERR
 for side in A B; do
   sha=$base
   if [[ $side == B ]]; then sha=$candidate; fi
-  url=$(gh workflow run godot.yml --ref swarm/speed-export -f revision="$sha")
+  url=$(gh workflow run godot.yml --ref swarm/speed-export -f revision="$sha" -f stages=true)
   echo "$url" | tee "$job/$side.url"
 done
 for side in A B; do
   url=$(cat "$job/$side.url")
   bash "$D/fetch.sh" "$job/$side" "${url##*/}"
 done
+# Keep all four launches together. Newer presets need shorter stop lists.
+pair() {
+  local first=$1 q=$2 label=$3 name
+  name=$(basename "$job")
+  bash "$D/locked.sh" bash "$D/measure.sh" \
+    "$name/A:$q:$label-$first" "$name/B:$q:$label-$first" \
+    "$name/B:$q:$label-$((first+1))" "$name/A:$q:$label-$((first+1))"
+}
+
 if [[ ${2:-} == looks ]]; then
-  for n in 1 2 3; do
-    order=(A B)
-    if [[ $n == 2 ]]; then order=(B A); fi
-    for stop in twelve ash; do
-      bash "$D/locked.sh" bash "$D/measure.sh" "$(basename "$job")/${order[0]}:low:$stop-$n" "$(basename "$job")/${order[1]}:low:$stop-$n"
-    done
-    python3 "$D/looks.py" "$job" "$n"
+  for stop in twelve ash; do
+    pair 1 low "$stop"
+    for n in 1 2; do python3 "$D/looks.py" "$job" "$n" "$stop"; done
   done
   exit 0
 fi
-for q in low medium high; do
-  for n in 1 2 3; do
-    order=(A B)
-    if [[ $n == 2 ]]; then order=(B A); fi
-    for side in "${order[@]}"; do
-      bash "$D/locked.sh" bash "$D/measure.sh" "$(basename "$job")/$side:$q:$n"
-    done
-  done
+# Prime both figure caches before applying the timed limits.
+bash "$D/locked.sh" bash "$D/measure.sh" "$(basename "$job")/A:low:warm" "$(basename "$job")/B:low:warm"
+for first in 1 3; do
+  pair "$first" low street,ash,people,rain,night
+  pair "$first" medium street,ash,people
+  pair "$first" medium rain,night
+  pair "$first" high street,ash
+  pair "$first" high people,rain
+  pair "$first" high night
 done
-for n in 1 2 3; do
-  for side in A B; do
-    bash "$D/locked.sh" bash "$D/measure.sh" "$(basename "$job")/$side:medium:play-$n"
-  done
-done
+for first in 1 3 5 7 9 11; do pair "$first" medium play; done
 python3 "$D/report.py" "$job"

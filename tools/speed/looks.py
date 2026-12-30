@@ -23,7 +23,7 @@ def run(folder, n, stop):
     print('preset stop', *KEYS, 'over30 over100 worst shadow_triangles')
     for i, (a, b) in enumerate(zip(*rows)):
         q = ['low', 'medium', 'high'][i]
-        if any((r['preset'], r['stop'], r['frames']) != (q, stop, 240) for r in (a, b)):
+        if any((r['preset'], r['stop'], r['frames']) != (q, stop, 180) for r in (a, b)):
             raise ValueError('Different stop, preset or sample size')
         keys = KEYS + ['over30', 'over100', 'worst', 'shadow_triangles']
         print(q, stop, *(f'{a[k]}->{b[k]}' for k in keys), f"{b[KEYS[0]]/a[KEYS[0]]-1:+.2%}")
@@ -31,7 +31,7 @@ def run(folder, n, stop):
             trace = folder / side / f'low-{stop}-{n}.json.{q}.{stop}.csv'
             with trace.open() as f:
                 frames = list(csv.DictReader(f))
-            if len(frames) != 240:
+            if len(frames) != 180:
                 raise ValueError('Incomplete frame trace')
             slow = [r for r in frames if float(r['wall']) > 100]
             if slow:
