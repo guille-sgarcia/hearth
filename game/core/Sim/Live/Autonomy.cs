@@ -51,7 +51,7 @@ public static class Autonomy
     {
         if (agent.Role != "player" || agent.Life is not { } life) return;
         life.IdleSince = null;
-        if (!PlayingSelf(agent)) return;
+        if (!PlayingSelf(agent) && !WeddingReception.Here(world, agent) && !TouchPause.Active(agent)) return;
         life.SelfDirected = null;
         life.Why = life.WhyWhat = "";
         SocialModel.DropMember(world, agent.Id);

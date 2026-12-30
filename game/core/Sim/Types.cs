@@ -370,6 +370,9 @@ public sealed class Agent : JsObject
     /// <summary>Moodlets, wants, fears and standing (core/Sim/Life). Missing on old saves; made on the first life tick.</summary>
     public AgentLife? Life { get => _life; set { if (value != null) JsJson.NoteKey(this, "life"); _life = value; } }
     AgentLife? _life;
+    /// <summary>The name of their wool in the interface (<see cref="Look.Wools"/>). Missing on old saves; chosen when the interface first shows them.</summary>
+    public string? Wool { get => _wool; set { if (value != null) JsJson.NoteKey(this, "wool"); _wool = value; } }
+    string? _wool;
 }
 
 public sealed class Block : JsObject

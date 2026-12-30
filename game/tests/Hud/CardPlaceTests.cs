@@ -50,4 +50,16 @@ public class CardPlaceTests
         var at = CardPlace.Beside(new Rect2(x, y, 100, 40), new Rect2(1000, 0, 280, 100));
         Assert.Equal(new Vector2(toX, toY), at);
     }
+
+    [Theory]
+    [InlineData(-100, 360, 0, 333)]
+    [InlineData(1400, 360, 980, 333)]
+    [InlineData(640, -100, 490, 0)]
+    [InlineData(640, 900, 490, 666)]
+    [InlineData(640, 360, 490, 0)]
+    public void EdgeKeepsTheEntireNeedLabelVisible(float x, float y, float left, float top)
+    {
+        var at = CardPlace.Edge(new Vector2(1280, 720), new Vector2(x, y), new Vector2(300, 54));
+        Assert.True(at.DistanceTo(new Vector2(left, top)) < .01f);
+    }
 }

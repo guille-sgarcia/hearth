@@ -1,0 +1,25 @@
+# A timed favour alongside a bill and a low need. Decline with the mouse, accept by key, then let time pass.
+# --new --hour=11 --picture=low --max-people=3 --faces=jonah,adele --passers=off
+given at mira 10.6,5.4
+given still mira
+given at jonah 9.4,4.6
+given still jonah
+see 10,5,0.6,0.85,7
+given need mira energy 16
+given arrears 25
+given question jonah
+expect question jonah
+wait 15
+shot invitation.png
+click hud ResidentQuestion/Decline
+expect not question jonah
+given question jonah
+expect question jonah
+key Y
+expect not question jonah
+given question jonah
+expect question jonah
+given hour 13
+expect not question jonah
+wait 8
+shot lapsed.png
