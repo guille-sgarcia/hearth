@@ -106,13 +106,7 @@ public static class Commute
             var walk = Math.Abs(stopX - from.X) + Math.Abs(from.Z - StreetMap.LANE_Z) + Math.Abs(site.UseZ - StreetMap.LANE_Z);
             // Stops follow the road. From Alder, the first stop can be in
             // the opposite direction, so straight-line time misses half the ride.
-            var last = new Spot(stopX, StreetMap.LANE_Z);
-            var ride = 0.0;
-            foreach (var stop in RideStops(stopX, site.DoorX))
-            {
-                ride += JsMath.Hypot(stop.X - last.X, stop.Z - last.Z);
-                last = stop;
-            }
+            var ride = RideDistance(world, stopX, site.DoorX);
             minutes = Time.DEFAULT_TIMESCALE * (walk / Actions.WALK_SPEED + ride / Actions.RIDE_SPEED);
         }
         var margin = agent.Role != "player" ? 4 + 12 * Needs.TraitAxis(agent.Traits.Diligence, .5) : 18;
@@ -122,6 +116,37 @@ public static class Commute
             margin += 15;
         var lead = Math.Max(COMMUTE_LEAD_MINUTES, 5 * Math.Ceiling((minutes + margin) / 5));
         return new WorkJourney(job, mode, minutes, job.Start - lead);
+    }
+
+    // The street graph is fixed. Keep the distance, not the mutable stops
+    // that a passenger consumes. Bound transient origins along a walk.
+    static double RideDistance(World world, double from, double to)
+    {
+        var distances = world.RideDistances;
+        if (distances.TryGetValue((from, to), out var ride)) return ride;
+        var last = new Spot(from, StreetMap.LANE_Z);
+        foreach (var stop in RideStops(from, to))
+        {
+            ride += JsMath.Hypot(stop.X - last.X, stop.Z - last.Z);
+            last = stop;
+        }
+        if (distances.Count >= 512) distances.Clear();
+        return distances[(from, to)] = ride;
+    }
+
+    internal readonly record struct DepartureKey(double Minute, CommuteJob Job, double X, double Z,
+        bool Wet, bool ExtraTime, double Diligence);
+
+    // Early shift checks can run many times during one minute at a gathering.
+    // Replan immediately if the worker moves or a travel condition changes.
+    internal static double EarlyLeaveBy(World world, Agent agent, CommuteJob job)
+    {
+        var key = new DepartureKey(Math.Floor(Life.Now(world)), job, agent.X, agent.Z,
+            Weathers.WeatherOf(world).Wet, Autonomy.Full(agent) && agent.Needs.Hunger >= 29, agent.Traits.Diligence);
+        if (agent.EarlyDeparture is { } cached && cached.Key == key) return cached.LeaveBy;
+        var due = Plan(world, agent, job).LeaveBy;
+        agent.EarlyDeparture = (key, due);
+        return due;
     }
 
     public static string? WorkReminder(World world, Agent agent)

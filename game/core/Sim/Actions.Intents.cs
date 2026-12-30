@@ -325,7 +325,7 @@ public static partial class Actions
                 if (!self || !Rhythm.On(world) || world.LifeOff || minute < job.Start - 120 ||
                     GoingTo(agent, CommuteAim.Work(job.Site.Id)) || !CanLeaveForWork(world, agent, true)) continue;
                 walkToWork = Workday.TimeToWalk(world, agent, job);
-                if (!walkToWork && minute < Commute.Plan(world, agent, job).LeaveBy) continue;
+                if (!walkToWork && minute < Commute.EarlyLeaveBy(world, agent, job)) continue;
                 phase = "soon";
             }
             var toWork = CommuteAim.Work(job.Site.Id);
