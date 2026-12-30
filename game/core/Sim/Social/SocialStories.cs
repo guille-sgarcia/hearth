@@ -311,8 +311,8 @@ public static partial class SocialStories
     internal static void Witness(World w, Agent viewer, Agent a, Agent b, string kind)
     {
         var fact = kind == "caught_lie" ? Latest(b, a.Id, kind) : Latest(a, b.Id, kind);
-        if (fact == null || viewer.Memory.Any(m => m.Kind == kind && m.Text == "Saw " + fact.Text && m.Day == w.Clock.Day)) return;
-        var seen = Life.Remember(w, viewer, kind, "Saw " + fact.Text, a.Id, kind is "plan_date" or "wedding" or "married" or "propose" ? 0 : (fact.Slant ?? 0) * 0.85, 68,
+        if (fact == null || viewer.Memory.Any(m => m.Kind == kind && m.Text == "Saw: " + fact.Text && m.Day == w.Clock.Day)) return;
+        var seen = Life.Remember(w, viewer, kind, "Saw: " + fact.Text, a.Id, kind is "plan_date" or "wedding" or "married" or "propose" ? 0 : (fact.Slant ?? 0) * 0.85, 68,
             participants: new() { viewer.Id, a.Id, b.Id });
         ReactionHistory.Record(w, viewer, a, "witness", line: seen.Text, trigger: seen);
         if (kind is "insult" or "caught_lie" or "betrayed_secret") Disposition.SawRow(w, viewer, a);

@@ -303,6 +303,7 @@ public class DecisionEvidenceTests
         Assert.Contains(words, line => line.Contains("Adele picked a fight with Jonah"));
         Life.Remember(w, other, "insult", "Nia called Adele a bore", third.Id, -1, 70);
         SocialStories.Witness(w, owner, other, third, "insult");
-        Assert.StartsWith("Saw ", owner.Memory.Last().Text);
+        Assert.StartsWith("Saw: ", owner.Memory.Last().Text);
+        Assert.Equal("Jonah told me Nia called Adele a bore.", Reactions.Retell(w, owner, owner.Memory.Last()));
     }
 }
