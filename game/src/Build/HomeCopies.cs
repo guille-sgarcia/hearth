@@ -21,7 +21,7 @@ public static class HomeCopies
 
     static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
 
-    public static bool Has(string stem) => stem.StartsWith("home/");
+    public static bool Has(string stem) => stem.StartsWith("home/") || stem is "washer" or "shower" or "bookcase" or "bedroom/double-bed";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish)
@@ -39,6 +39,12 @@ public static class HomeCopies
         node.AddChild(new MeshInstance3D { Name = "Far", Mesh = made.Few, VisibilityRangeBegin = Far, VisibilityRangeBeginMargin = Margin });
         // (In full: a coarser one would throw its shadow on the piece itself.)
         node.AddChild(new MeshInstance3D { Name = "Shade", Mesh = made.Whole, VisibilityRangeEnd = Far, VisibilityRangeEndMargin = Margin, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, LodBias = 64 });
+        // Bed measurement must see the authored surfaces once, even under a sleeping person.
+        if (stem == "bedroom/double-bed")
+        {
+            node.GetNode("Far").SetMeta(Hearth.People.DuvetView.StandIn, true);
+            node.GetNode("Shade").SetMeta(Hearth.People.DuvetView.StandIn, true);
+        }
     }
 
     /// <summary>
@@ -58,7 +64,7 @@ public static class HomeCopies
                 if (material.Transparency != BaseMaterial3D.TransparencyEnum.Disabled) continue;
                 var into = plain;
                 if (material.EmissionEnabled && !lit.TryGetValue(material, out into!)) lit[material] = into = new Gathered();
-                into.Add(mesh.Mesh.SurfaceGetArrays(i), at, material.AlbedoColor);
+                into.Add(mesh.Mesh.SurfaceGetArrays(i), at, material.AlbedoColor, material.VertexColorUseAsAlbedo);
             }
         }
         var made = new List<(Gathered, Material)>();
@@ -91,18 +97,19 @@ public static class HomeCopies
         public readonly List<Color> Tint = new();
         public readonly List<int> Index = new();
 
-        public void Add(Godot.Collections.Array arrays, Transform3D by, Color tint)
+        public void Add(Godot.Collections.Array arrays, Transform3D by, Color tint, bool useColors = false)
         {
             var at = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
             var normal = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
             var index = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+            var colors = useColors ? arrays[(int)Mesh.ArrayType.Color].AsColorArray() : System.Array.Empty<Color>();
             var first = At.Count;
             var turn = by.Basis.Inverse().Transposed();
             for (var i = 0; i < at.Length; i++)
             {
                 At.Add(by * at[i]);
                 Normal.Add((turn * normal[i]).Normalized());
-                Tint.Add(tint);
+                Tint.Add(colors.Length == at.Length ? tint * colors[i] : tint);
             }
             if (index.Length == 0) for (var i = 0; i < at.Length; i++) Index.Add(first + i);
             else foreach (var i in index) Index.Add(first + i);
