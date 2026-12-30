@@ -277,6 +277,8 @@ public partial class BuildMode : Node3D
 
     void Sync(string? message = null)
     {
+        var probeTime = System.Diagnostics.Stopwatch.StartNew();
+
         _world.Building = _session.Model;
         var player = _world.Agents.FirstOrDefault(a => a.Role == "player");
         var residents = _world.Households.FirstOrDefault(h => h.Id == player?.HouseholdId)?.MemberIds.Count ?? 1;
@@ -310,6 +312,7 @@ public partial class BuildMode : Node3D
         if (message != null) Toast(message);
         PaintRooms(message != null && _lastRooms.Count > 0);
         _hud.Paint();
+        GD.Print($"TIMER game/src/Build/BuildMode.cs {probeTime.Elapsed.TotalMilliseconds:F2} ms");
     }
 
     public void Toast(string text) => _hud.Toast(text);
