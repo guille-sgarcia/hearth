@@ -38,27 +38,26 @@ jobs:
           cd game
           "$GODOT" --headless --import > ../import.log 2>&1
           mkdir "$RUNNER_TEMP/shots"
-          stops=lane0,lane1,lane2,lane3,lane4,lane5,lane6,lane7,lane8,lane9,fridge0,fridge1,fridge2,fridge3,fridge4,fridge5,fridge6,fridge7,fridge8,fridge9,books0,books1,books2,books3,books4,books5,books6,books7,books8,books9,edit0,edit1,edit2,edit3,edit4,load0,load1,load2,load3,load4
-          timeout 2600 xvfb-run -a "$GODOT" --rendering-method gl_compatibility --resolution 1152x648 --audio-driver Dummy --disable-vsync -- --hud=off --picture=medium --bench="$RUNNER_TEMP/report.json" --bench-shots="$RUNNER_TEMP/shots" --bench-stops="$stops" --bench-frames=10,3 > ../render.log 2>&1 || test -s "$RUNNER_TEMP/report.json"
-          grep 'WINDOWS' ../render.log
+          timeout 1600 xvfb-run -a "$GODOT" --rendering-method gl_compatibility --resolution 1920x1080 --audio-driver Dummy --disable-vsync -- --hud=off --picture=medium --bench="$RUNNER_TEMP/report.json" --bench-shots="$RUNNER_TEMP/shots" --bench-stops=washer-near,washer-far,dryer-near,dryer-far,fridge-near,fridge-far,bookcase-near,bookcase-far --bench-frames=8,3 > ../render.log 2>&1 || test -s "$RUNNER_TEMP/report.json"
           python3 -B -c 'import sys;sys.path.insert(0,"../art/fittings");from engine import check_log;check_log(open("../render.log").read())'
           cd "$RUNNER_TEMP/shots"
           python3 -m pip install Pillow
           python3 - <<'PY'
           from PIL import Image
-          for phase in ('lane','fridge','books','edit','load'):
-              count = 5 if phase in ('edit','load') else 10
-              sheet=Image.new('RGB',(5*380,(count//5)*320))
-              for i in range(count):
-                  pic=Image.open(phase+str(i)+'.png').convert('RGB')
-                  w,h=pic.size
-                  crop=pic.crop((w//2-190,h//2-145,w//2+190,h//2+175))
-                  sheet.paste(crop,((i%5)*380,(i//5)*320))
-                  crop.save(phase+str(i)+'.jpg',quality=98,subsampling=0)
-              sheet.save(phase+'.jpg',quality=97,subsampling=0)
+          for tag in ('washer','dryer','fridge','bookcase'):
+              sheet=Image.new('RGB',(800,480))
+              for j,name in enumerate(['near','far']):
+                  im=Image.open(f'{tag}-{name}.png')
+                  x,y=im.width//2,im.height//2
+                  sheet.paste(im.crop((x-100,y-120,x+100,y+120)).resize((400,480),Image.Resampling.NEAREST),(400*j,0))
+              sheet.save(tag+'.png')
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: real
-          path: ${{ runner.temp }}/shots/*.jpg
+          name: stable
+          path: |
+            ${{ runner.temp }}/shots/washer.png
+            ${{ runner.temp }}/shots/dryer.png
+            ${{ runner.temp }}/shots/fridge.png
+            ${{ runner.temp }}/shots/bookcase.png
           retention-days: 1
