@@ -105,6 +105,16 @@ public static partial class Actions
     static void ProgressLinger(World world, Agent agent, Action action, double simMinutes)
     {
         if (action.Label == Makeshift.FLOOR) { SleepOnFloor(world, agent, action, simMinutes); return; }
+        if (action.Label == WAIT_FOR_SHOWER)
+        {
+            action.Remaining -= simMinutes;
+            if (action.Remaining <= 0 || agent.Queue is { Count: > 0 })
+            {
+                Commit(world, agent, action, null);
+                PromoteQueue(world, agent);
+            }
+            return;
+        }
         if (action.WorkplaceId is { } workplace)
         {
             var job = Commute.Today(world, agent);
@@ -134,7 +144,13 @@ public static partial class Actions
             var side = agent.Motives ??= Needs.StartingMotives(agent.Needs);
             side.Fun = Needs.ClampNeed(side.Fun + (item.Kind == "market" ? 1.0 : 1.3) * simMinutes);
             if (item.Kind is "bonfire" or "lanterns" && side.Comfort is double comfort) side.Comfort = Needs.ClampNeed(comfort + 0.5 * simMinutes);
-            if ((item.Kind is "market" or "picnic" or "cider" or "party" or "supper" || item.Kind == "wedding" && on) &&
+            if (on && item.Kind is "party" or "supper" && Rhythm.On(world))
+            {
+                if (agent.Needs.Hunger < 62 && Autonomy.Acts(agent) && agent.Channels?.Hands == null &&
+                    agent.Queue is not { Count: > 0 } && !Care.InArms(world, agent))
+                    TakePlate(agent, "Have supper", item.Venue, item.Id);
+            }
+            else if ((item.Kind is "market" or "picnic" or "cider" or "party" or "supper" || item.Kind == "wedding" && on) &&
                 agent.Needs.Hunger < 80)
                 agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + 0.7 * simMinutes);
             if (Channels.LiveTalk(agent) == null)

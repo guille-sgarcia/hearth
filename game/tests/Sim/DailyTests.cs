@@ -31,6 +31,36 @@ public class DailyTests
     }
 
     [Fact]
+    public void APlainNewsLineStillHasItsIdentityAfterReload()
+    {
+        var (w, p, _) = Morning(19, "mira");
+        p.Memory.Add(new Memory { Day = w.Clock.Day, Minute = w.Clock.Minute,
+            Text = "Nia and Jonah had it out at Maple House.", Id = "news-20/mira", Weight = 30 });
+        var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "news"));
+        var line = copy.Agents.Single(a => a.Id == p.Id).Memory.Last();
+        Assert.False(line.Notable);
+        Assert.Equal("news-20/mira", line.Id);
+    }
+
+    [Fact]
+    public void AHungryVisitorCanLeaveTheFrontOfAshHouse()
+    {
+        var (w, _, _) = Morning(9303, "mira");
+        w.Clock.Minute = 18 * 60;
+        var p = w.Agents.Single(a => a.Id == "soren");
+        p.Life!.OffDay = w.Clock.Day;
+        (p.X, p.Z) = (6.3, 2.1);
+        p.Needs.Hunger = 15;
+        for (int i = 0; i < 180 && p.Needs.Hunger < 25; i++)
+        {
+            var (x, z) = (p.X, p.Z);
+            SimLoop.Simulate(w, 1.0 / 9);
+            Assert.InRange(double.Hypot(x - p.X, z - p.Z), 0, 1.6);
+        }
+        Assert.True(p.Needs.Hunger >= 25, $"At {p.X:F1},{p.Z:F1} {p.Life.Why} {p.Action?.Type}");
+    }
+
+    [Fact]
     public void ALongDayIncludesTimeToFreshenUpAndHaveCompany()
     {
         var (w, _, _) = Morning(501, "mira");
@@ -165,6 +195,29 @@ public class DailyTests
         Assert.NotEqual(old.Site.Id, p.Action?.Aim?.WorkplaceId);
         SimLoop.Simulate(w, 1);
         Assert.NotEqual(old.Site.Id, p.Action?.Next?.Aim?.WorkplaceId);
+    }
+
+    [Fact]
+    public void AGuestAtSupperActuallyEatsWhileStayingWithTheHost()
+    {
+        var (w, host, _) = Morning(42, "mira");
+        var guest = w.Agents.Single(a => a.Id == "nia");
+        var supper = Happenings.HostGathering(w, host.Id, "supper", "Supper", 2, 1080, 1200,
+            "cinder-green", new[] { guest.Id })!;
+        w.Clock.Minute = 1081;
+        Happenings.Advance(w);
+        guest.Life!.OffDay = 2;
+        guest.Needs.Hunger = 45;
+        var place = Happenings.SpotFor(w, supper, guest);
+        (guest.X, guest.Z) = (place.X, place.Z);
+        Actions.BeginEvent(w, guest, new Intent { Type = "event", EventId = supper.Id });
+        SimLoop.Simulate(w, 1.5 / 9);
+        Assert.Equal("eat", guest.Channels?.Hands?.Verb);
+        Assert.Equal("plate", Live.Held(w, guest));
+        SimLoop.Simulate(w, 4 / 9.0);
+        Assert.Equal(supper.Id, guest.Action?.EventId);
+        Assert.True(guest.Needs.Hunger > 60);
+        Assert.Null(guest.Channels?.Hands);
     }
 
     [Fact]

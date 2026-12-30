@@ -830,8 +830,7 @@ public static partial class Actions
         {
             var site = Workplaces.WorkSiteById(action.WorkplaceId!);
             var open = site != null && Shift.CareerWindowOpen(world.Clock.Minute, site.CareerId);
-            if (!open || Autonomy.PlayingSelf(agent) && Autonomy.NeedsBreak(agent) &&
-                (!Rhythm.On(world) || agent.Needs.Energy < 26))
+            if (!open || Autonomy.PlayingSelf(agent) && Autonomy.NeedsBreak(world, agent))
             {
                 if (Autonomy.PlayingSelf(agent) && site != null && Commute.AtWorkplace(agent, site) &&
                     agent.Needs.Hunger < Shift.LUNCH_HUNGER && Shift.TakeLunch(agent, Decisions.HungerOnWayToFood(world, agent)))
@@ -1106,18 +1105,35 @@ public static partial class Actions
         agent.Story = 0;
     }
 
+    // A portable serving, not a reservation on a fixture. The worker keeps
+    // their shift and the guest can keep talking at the same gathering.
+    internal static void TakePlate(Agent a, string label, string place, string? eventId = null)
+    {
+        var plate = new SimObject { Id = (eventId ?? "lunch") + ":" + a.Id, Kind = "food", Label = label,
+            ChunkId = place, X = a.X, Z = a.Z, UseX = a.X, UseZ = a.Z, Servings = 1 };
+        Take(a, new Action
+        {
+            Type = "use", ObjectId = plate.Id, From = plate, Verb = "eat", Clip = "eat",
+            Label = label, EventId = eventId, Stage = "hold", Remaining = 3.5
+        });
+        SyncHands(a);
+    }
+
     static void ProgressUse(World world, Agent agent, Action action, double realSeconds, double simMinutes)
     {
-        if (action.Label == Workday.Lunch)
+        if (action is { Verb: "eat", From.Kind: "food" })
         {
+            var atMeal = action.EventId == null ? agent.Action?.Type == "shift" :
+                agent.Channels?.Posture?.EventId == action.EventId;
             var bite = Math.Min(action.Remaining ?? 0, simMinutes);
-            Needs.ApplyUseNeeds(agent, "eat", "eat", bite);
+            if (atMeal) Needs.ApplyUseNeeds(agent, "eat", "eat", bite);
             action.Remaining -= bite;
-            if (action.Remaining <= 0 || agent.Action?.Type != "shift")
+            if (action.Remaining <= 0 || !atMeal)
             {
                 Commit(world, agent, action, null);
-                Remember(world, agent, $"Ate lunch on the shift at the {Workplaces.WorkSiteById(action.ObjectId)?.Name}",
-                    place: action.ObjectId, weight: 6, slant: .1);
+                if (atMeal && action.EventId == null)
+                    Remember(world, agent, $"Ate lunch on the shift at the {Workplaces.WorkSiteById(action.From.ChunkId)?.Name}",
+                        place: action.From.ChunkId, weight: 6, slant: .1);
             }
             return;
         }
@@ -1142,6 +1158,8 @@ public static partial class Actions
             return;
         }
         var before = agent.Needs.Energy;
+        // The last fast-forward step may cover more than the remaining wash.
+        if (clip == "bathe") simMinutes = Math.Min(simMinutes, Math.Max(0, action.Remaining ?? 0));
         Needs.ApplyUseNeeds(agent, action.Verb!, clip, simMinutes, InPublic(world, action.ObjectId!));
         HomePurse.Boost(world, agent, action.ObjectId, action.Verb!, clip, simMinutes);
         Upkeep.Hamper(world, agent, action.ObjectId, action.Verb!, clip, simMinutes);
