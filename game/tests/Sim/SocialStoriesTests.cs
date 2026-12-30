@@ -56,7 +56,8 @@ public class SocialStoriesTests
         Assert.True(answer.Refused);
         Assert.Equal(answer.Line, preview);
         var refusal = ReactionHistory.Recent(w, a.Id).First(r => r.Kind == "refuse");
-        Assert.Contains(refusal.Causes, c => c.Id == hurt.Id);
+        Assert.Empty(refusal.Causes);
+        if (id is "propose" or "plan_date") Assert.NotNull(refusal.Journal);
     }
 
     [Theory]

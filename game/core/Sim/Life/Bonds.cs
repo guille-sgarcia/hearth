@@ -479,7 +479,7 @@ public static partial class Life
             case "child" or "adopt":
                 return Expect.Answer(world, actor, target, b, emotion);
             case "play":
-                return emotion is "angry" or "sad" || target.Needs.Energy < 15 ? SocialReply.Refuse($"{name} doesn't feel like playing.") with { FromMood = emotion is "angry" or "sad" } : SocialReply.Accept($"{name} is up for it.");
+                return emotion is "angry" or "sad" || target.Needs.Energy < 15 ? SocialReply.Refuse($"{name} doesn't feel like playing.") with { FromMood = target.Needs.Energy >= 15, Busy = target.Needs.Energy < 15, Note = target.Needs.Energy < 15 ? "Too tired to play." : null } : SocialReply.Accept($"{name} is up for it.");
             case "gift" or "present":
                 return emotion == "angry" ? SocialReply.Refuse($"{name} won't take it.") with { FromMood = true } : SocialReply.Accept($"{name} is touched.");
             case "fond" when !LifeStages.RomanceFits(world, actor, target) || Taken(world, target.Id, actor.Id):

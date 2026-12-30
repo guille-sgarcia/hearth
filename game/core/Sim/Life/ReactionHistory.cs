@@ -61,7 +61,10 @@ public static class ReactionHistory
             if (!double.IsFinite(r.Z)) r.Z = 0;
             if (!double.IsFinite(r.Story)) r.Story = 0;
             r.Causes = (r.Causes ?? new()).Where(id => !string.IsNullOrEmpty(id)).Take(12).ToList();
-            r.Evidence = r.Evidence?.Where(m => m != null && m.Id != null && r.Causes.Contains(m.Id)).Take(12).ToList();
+            r.MoodLabels = r.MoodLabels?.Where(x => !string.IsNullOrWhiteSpace(x)).Take(12).ToList();
+            r.Evidence = r.Evidence?.Where(m => m != null && !string.IsNullOrEmpty(m.Id) && !string.IsNullOrWhiteSpace(m.Text)
+                && double.IsFinite(m.Day) && double.IsFinite(m.Minute) && double.IsFinite(m.Weight ?? 0)
+                && double.IsFinite(m.Slant ?? 0)).Take(36).ToList();
         }
     }
 
@@ -84,25 +87,29 @@ public static class ReactionHistory
         if (triggers != null)
             record.Causes.AddRange(triggers.Where(m => m.Id != null).OrderByDescending(m => Math.Abs(Force(m))).Select(m => m.Id!));
         else if (trigger?.Id is string id) record.Causes.Add(id);
-        else if (fromMood && actor.Life is { } life)
-            record.Causes.AddRange(life.Shown.Where(m => m.Source == "memory" &&
-                m.Emotion == life.Feeling?.Name && m.Value < 0).OrderBy(m => m.Value).Select(m => m.Id));
-        else if (sign != 0)
-            record.Causes.AddRange(Ranked(actor, target.Id, sign).Where(m => m.Id != null).Select(m => m.Id!));
         if (fromMood && actor.Life is { } mood)
-            record.MoodLabels = mood.Shown.Where(m => m.Source != "memory" && m.Emotion == mood.Feeling?.Name && m.Value < 0)
+            record.MoodLabels = mood.Shown.Where(m => m.Source != "memory" && m.Value < 0)
                 .OrderBy(m => m.Value).Select(m => m.Label).ToList();
         if (record.Causes.Count > 12) record.Causes.RemoveRange(12, record.Causes.Count - 12);
         foreach (var key in record.Causes)
         {
-            var m = (holder ?? actor).Memory.FirstOrDefault(m => m.Id == key);
-            if (m != null) (record.Evidence ??= new()).Add(new Memory { Id = key, Text = m.Text, Heard = m.Heard,
-                From = m.From, Kind = m.Kind, About = m.About, Weight = m.Weight, Slant = m.Slant,
-                Day = m.Day, Minute = m.Minute, Place = m.Place });
+            var owner = holder ?? actor;
+            var next = key;
+            for (var depth = 0; depth < 3; depth++)
+            {
+                var m = owner?.Memory.FirstOrDefault(m => m.Id == next);
+                if (m == null) break;
+                (record.Evidence ??= new()).Add(new Memory { Id = next, Text = m.Text, Heard = m.Heard,
+                    From = m.From, Kind = m.Kind, About = m.About, Weight = m.Weight, Slant = m.Slant,
+                    Day = m.Day, Minute = m.Minute, Place = m.Place });
+                if (m.Heard == null || m.From == null) break;
+                owner = world.Agents.FirstOrDefault(a => a.Id == m.Heard);
+                next = m.From;
+            }
         }
         (record.Basis, record.Note) = kind == "door" ? ("house", "This household did not welcome the visit.") :
             busy ? ("busy", line) : fromMood ? ("mood", record.MoodLabels is { Count: > 0 } labels ? string.Join(" · ", labels) : line) :
-            sign != 0 ? ("accumulated", "Their feelings have built up over time.") :
+            sign != 0 && record.Causes.Count == 0 ? ("accumulated", line ?? "Their feelings have built up over time.") :
             record.Causes.Count > 0 ? ("direct", "") : ("none", line ?? "No specific memory was involved.");
         if (kind == "argue") record.EventSource = $"row/{actor.Id}/{target.Id}/{Hearth.Core.Js.JsNumber.Format(record.At)}";
         records.Add(record);
@@ -150,10 +157,10 @@ public static class ReactionHistory
 
         MemoryLink Link(string holder, string id, HashSet<string> seen, Memory? snapshot = null)
         {
-            var live = seen.Add(id) && seen.Count <= 12 ? world.Agents.FirstOrDefault(a => a.Id == holder)?.Memory.FirstOrDefault(m => m.Id == id) : null;
+            var live = seen.Add(id) && seen.Count <= 3 ? world.Agents.FirstOrDefault(a => a.Id == holder)?.Memory.FirstOrDefault(m => m.Id == id) : null;
             var m = snapshot ?? live;
             var teller = m?.Heard;
-            var from = teller != null && m?.From != null ? Link(teller, m.From, seen) : null;
+            var from = teller != null && m?.From != null && seen.Count < 3 && !seen.Contains(m.From) ? Link(teller, m.From, seen, reaction.Evidence?.FirstOrDefault(e => e.Id == m.From)) : null;
             return new(id, holder, m?.Text, teller, teller != null && !world.Agents.Any(a => a.Id == teller),
                 from, Entry(id), live == null || (m?.Kind == "heard" && (teller == null || from == null)))
             {
@@ -162,10 +169,10 @@ public static class ReactionHistory
             };
         }
 
-        var links = reaction.Causes.Select(id => Link(reaction.CauseHolderId ?? reaction.ActorId, id, new(),
+        var links = reaction.Causes.Count == 0 ? Array.Empty<MemoryLink>() : reaction.Causes.Select(id => Link(reaction.CauseHolderId ?? reaction.ActorId, id, new(),
             reaction.Evidence?.FirstOrDefault(m => m.Id == id))).ToArray();
         var labels = reaction.MoodLabels?.ToArray() ?? Array.Empty<string>();
-        var factors = links.Length + labels.Length;
+        var factors = links.Length;
         return new(reaction.ActorId, reaction.TargetId, reaction.Kind, reaction.At, reaction.X, reaction.Z,
             reaction.Story, reaction.Line, links, Entry(reaction.ResultId ?? reaction.EventSource) ??
                 (reaction.Kind == "hurt" ? links.FirstOrDefault()?.Journal : null))
@@ -182,10 +189,12 @@ public static class ReactionHistory
         var cache = Index(world);
         // Memory eviction need not change the journal. Include the surviving ids in the revision.
         var version = new HashCode();
+        version.Add(records.Count);
+        version.Add(records[0]);
         foreach (var a in world.Agents)
         {
             version.Add(a.Id);
-            foreach (var m in a.Memory) version.Add(m.Id);
+            foreach (var m in a.Memory) { version.Add(m.Id); version.Add(m.Text); version.Add(m.From); version.Add(m.Heard); }
         }
         var stamp = version.ToHashCode();
         if (cache.Last != records[^1] || cache.MemoryVersion != stamp)

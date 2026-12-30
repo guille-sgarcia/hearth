@@ -115,7 +115,7 @@ public static partial class SocialStories
             return SocialReply.Refuse("You already have plans for tomorrow evening.");
         return id switch
         {
-            "plan_date" when toward.Attraction < 40 || toward.Friendship < 30 => SocialReply.Refuse($"{name} would rather stay friends.") with { FromBond = toward.Friendship < 30, Personal = true },
+            "plan_date" when toward.Attraction < 40 || toward.Friendship < 30 => SocialReply.Refuse($"{name} would rather stay friends.") with { FromBond = toward.Friendship < 30, Personal = true, Note = toward.Attraction < 40 ? "They do not feel that attraction." : "They would like to know you better." },
             "propose" when toward.Trust < 55 || toward.Closeness < 55 || toward.Resentment >= 30 => SocialReply.Refuse($"{name} isn't ready to marry.") with { FromBond = true },
             "favour" when toward.Friendship < 30 || toward.Trust < 25 || toward.Resentment > 35 => SocialReply.Refuse($"{name} won't do you a favour just now.") with { FromBond = true },
             "tell_secret" when toward.Trust < 30 => SocialReply.Refuse($"{name} would rather not know.") with { FromBond = true },
@@ -128,10 +128,18 @@ public static partial class SocialStories
     {
         if (!(reply.FromBond || reply.Personal) || Works.Did(w, Key(a, b, id))) return;
         Works.Note(w, Key(a, b, id));
+        if (id == "plan_date")
+        {
+            var source = $"date/{b.Id}/{a.Id}/{w.Clock.Day:0}";
+            var entry = Journal.Note(w, "turned_down", 38, $"{Life.First(b)} declined a date with {Life.First(a)}", new[] { a.Id, b.Id }, source);
+            if (w.Life?.RecentReactions?.LastOrDefault() is { Kind: "refuse" } reaction) reaction.EventSource = entry?.Source;
+            return;
+        }
         if (id != "propose") return;
         var text = $"{Life.First(b)} turned down {Life.First(a)}'s proposal";
         var result = Life.Remember(w, a, "proposal_refused", text, b.Id, -0.75, 78);
         ReactionHistory.Result(w, b, a, "refuse", result);
+        Journal.Note(w, "proposal_refused", 60, text, new[] { a.Id, b.Id }, result.Id);
         Life.Remember(w, b, "proposal_refused", text, a.Id, -0.35, 56);
         Life.AddMoodlet(w, a, "proposal-refused", $"Not ready to marry me · {Life.First(b)}", -9, "sad", 720);
         Reactions.Stage(w, "proposal_refused", a, b);

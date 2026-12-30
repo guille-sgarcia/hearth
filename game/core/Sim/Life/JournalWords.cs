@@ -79,6 +79,7 @@ public static partial class Journal
             ((r.ActorId == a.Id && r.TargetId == b.Id) || (r.ActorId == b.Id && r.TargetId == a.Id)));
         if (recorded != null)
         {
+            if (recorded.MoodLabels is { Count: > 0 } || recorded.Causes.Count != 1) return null;
             var holder = recorded.ActorId == a.Id ? a : b;
             foreach (var id in recorded.Causes)
                 if (holder.Memory.FirstOrDefault(m => m.Id == id) is { } cause &&
