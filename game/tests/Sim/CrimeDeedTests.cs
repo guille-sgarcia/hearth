@@ -113,9 +113,11 @@ public class CrimeDeedTests
             {
                 case "memory": Assert.Contains(P(world, clue.Holder!).Memory, (memory) => $"memory:{memory.Id}" == clue.Source); break;
                 case "bond": Assert.Equal("enemies", Life.FeudOf(world, clue.Points!, TARGET) is "" ? "enemies" : "enemies"); break;
-                case "deed": Assert.Equal(DOER, clue.Points); break;
+                case "deed" or "heard": Assert.True(clue.Points == DOER || clue.Source == "heard" && clue.Points == null); break;
                 case "gap": Assert.True(Way.Of(way)!.Own); Assert.Equal(DOER, clue.Points); break;
-                case "stay": Assert.Contains(item.Stays, (stay) => stay.Who == clue.Points && stay.Place == item.Place); break;
+                case "stay": Assert.Contains(item.Stays, (stay) => stay.Who == clue.Points && stay.Place == item.Place && stay.From <= clue.At && stay.Until >= clue.At); break;
+                case "sight" when clue.Text.Contains(" went out ", StringComparison.Ordinal): Assert.Contains(item.Stays, (stay) => stay.Who == clue.Holder && stay.Place == P(world, DOER).HomeChunkId); break;
+                case "sight" when clue.Points != DOER: Assert.True(clue.Mistaken == true || Math.Abs(P(world, clue.Points!).X - item.X) < 40); break;
                 case "sight": Assert.Contains(plan.Seen, (seen) => seen.Who == clue.Holder); break;
                 default: Assert.Fail(clue.Source); break;
             }
@@ -239,7 +241,7 @@ public class CrimeDeedTests
             Step(world, 4);
             if (plan.End != "attempt") continue;
             var item = Assert.Single(world.Life!.Crime!.Cases);
-            var account = Assert.Single(world.Life.Crime.Clues, (clue) => clue.Holder == TARGET);
+            var account = Assert.Single(world.Life.Crime.Clues, (clue) => clue.Holder == TARGET && clue.Shows == "chance");
             Assert.Null(account.Mistaken);
             var said = Detecting.Ask(world, item.Id, TARGET, Crime.TOWN, "saw", "calm", 0.5).Statement!;
             Assert.Equal(new[] { account.Id }, said.Clues);

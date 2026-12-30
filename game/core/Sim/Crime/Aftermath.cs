@@ -142,6 +142,7 @@ public static class Aftermath
             var known = item.Found ?? item.At;
             var solved = item.State == "solved";
             if (light && item.State is "open" or "charged") Traces.HandedIn(world, item, now);
+            if (light && item.Torn == true && Crime.Find(world, item.Doer) is { } wears) Traces.Worn(world, item, wears, now);
             if (morning)
             {
                 if (!solved && now - known < UNEASY * 1440) Fear(world, item, now);

@@ -46,6 +46,9 @@ public sealed class Case : JsObject
     public string? Alibi { get; set; }
     /// <summary>TRUTH: what it does to the one who did it, 0..100; null: nothing (cold), or nobody did it.</summary>
     public double? Guilt { get; set; }
+    /// <summary>TRUTH: it shows on their clothes. And who, having nothing to do with it, was too frightened to say where they were.</summary>
+    public bool? Torn { get; set; }
+    public List<string>? Afraid { get; set; }
     /// <summary>TRUTH: who knows and is paid to keep quiet about it.</summary>
     public string? Hush { get; set; }
     /// <summary>When the dead were found, and by whom (null: the constable from the town).</summary>
