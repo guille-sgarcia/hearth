@@ -50,6 +50,8 @@ public static class SaveFormat
         Write(writer, "agents", world.Agents);
         Write(writer, "objects", world.Objects);
         Write(writer, "relationships", world.Relationships);
+        // Affinity saturation can erase the last remaining effect between nudges.
+        if (!typeScriptOnly) foreach (var row in world.Society.Feelings) BondLedger.Trim(row);
         Write(writer, "society", world.Society);
         Write(writer, "households", world.Households);
         Write(writer, "visits", world.Visits);
