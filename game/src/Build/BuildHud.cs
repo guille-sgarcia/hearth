@@ -1047,7 +1047,7 @@ public partial class BuildHud : CanvasLayer
     {
         if (_shelf == null) return;
         var w = _frame.Size.X;
-        var houseW = _narrow ? 546f : 578f;
+        var houseW = _narrow ? 566f : 586f;
         _shelf.DividerX = 34 + houseW + 10;
 
         _houseHeading.Position = new Vector2(34, 34);

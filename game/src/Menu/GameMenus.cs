@@ -39,7 +39,7 @@ public sealed partial class GameMenus : Node, IMenuHost
     }
 
     const float TitleHour = 17.55f;
-    const float TitlePitch = 0.085f, TitleDistance = 7.4f;
+    const float TitlePitch = 0.085f, TitleDistance = 7.8f;
     const int ThumbWide = 320, ThumbHigh = 180;
 
     readonly Hooks on = null!;
@@ -155,8 +155,15 @@ public sealed partial class GameMenus : Node, IMenuHost
 
         try
         {
+            var clearStage = _titleWeather == WeatherKind.Clear;
             var chunkId = await Session.Sim.Ask((world) =>
             {
+                if (clearStage)
+                {
+                    world.Clock.Minute = TitleHour * 60.0;
+                    for (var d = 0; d < 14 && Weathers.WeatherOf(world).Kind is "rain" or "storm"; d++)
+                        world.Clock.Day += 1;
+                }
                 var home = world.Households.Find((h) => h.Id == householdId) ?? world.Households.FirstOrDefault();
                 if (home == null) return "ash-house";
                 var structure = Layout.StructureById(home.HomeChunkId) ?? Layout.StructureById("ash-house");
@@ -186,7 +193,7 @@ public sealed partial class GameMenus : Node, IMenuHost
                 }
                 if (grown.Count == 0) return structure.Id;
 
-                static void ReadyPerson(World w, Agent a)
+                void ReadyPerson(World w, Agent a)
                 {
                     Actions.CancelAction(w, a);
                     if (a.Needs.Energy < 45) a.Needs.Energy = 70;
@@ -256,8 +263,8 @@ public sealed partial class GameMenus : Node, IMenuHost
         var doorZ = northOfLane ? structure.MinZ : structure.MaxZ;
         var outZ = northOfLane ? -1.0 : 1.0;
         var sideX = northOfLane ? -1.0 : 1.0;
-        var focus = new Vector3((float)(doorX + sideX * 2.1), 1.42f, (float)(doorZ + outZ * 2.35));
-        var yaw = northOfLane ? -2.18f : 0.96f;
+        var focus = new Vector3((float)(doorX + sideX * 1.4), 1.42f, (float)(doorZ + outZ * 2.25));
+        var yaw = northOfLane ? -2.35f : 0.79f;
         return (focus, yaw, TitlePitch, TitleDistance);
     }
 
