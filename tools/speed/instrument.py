@@ -49,3 +49,39 @@ inject('        _rows.Add(row);', '''        if (_tour.Length > 0)
                 frames.WriteLine(FormattableString.Invariant($"{i},{_wall[i]:F3},{_script[i]:F3},{_gpu[i]:F3},{_pauses[i]:F3},{_compiles[i]},{_landings[i]}"));
         }''')
 path.write_text(code)
+
+# Only compile diagnostic hooks into the Linux test exports that request them.
+if Path('src/StageTrace.cs').exists():
+    def patch(file, before, after):
+        p = Path('src') / file
+        s = p.read_text()
+        assert s.count(before) == 1, (file, before)
+        p.write_text(s.replace(before, after))
+    def scope(file, name, method='public override void _Process(double delta)'):
+        start = method + '\n    {'
+        patch(file, start, start + f'\n        using var stageTimer = new global::Hearth.StageTrace.Scope("{name}");')
+    for file, name in [('Hud/GameHud.cs','HUD'), ('Menu/GameMenus.cs','save'), ('Atmosphere.cs','atmosphere'),
+                       ('People/Person.cs','animation'), ('Play/FaceStudio.cs','portrait'),
+                       ('View/LaneView.cs','lane'), ('Main.cs','main')]:
+        scope(file, name)
+    scope('Audio/Soundscape.cs', 'audio_load', 'static AudioStream? Load(string name)')
+    for file, calls in [('Main.cs', [('snapshot','_session.Refresh(delta, eye.X, eye.Z);'),
+                                    ('read_sim','ReadSim();\n        _bench?.Direct(_state);'),
+                                    ('people','_people.Sync(Drawn, _session.ControlledId, near, _state);'),
+                                    ('children','_little.Sync(_session.Snapshot, near);'),
+                                    ('sound','Listen(delta);'),('talk','FrameTalk();')]),
+                        ('View/LaneView.cs', [('doors','Doors.Update(State.Bodies, inside, eye, dt);'),
+                                             ('lights','Lights.Update(State, dark, viewed ?? inside);'),
+                                             ('rain','Rain.Stir(eye, Wind.Now, look.Wet, look.Storm);'),
+                                             ('flora','Materials.Flora?.Follow(State, eye, dt, dark, _wet);'),
+                                             ('batches','Batches.Update(eye, viewed, inside ?? beside);'),
+                                             ('probes','if (_lastDark >= 0) Probes.Refresh();')])]:
+        for name, call in calls:
+            patch(file, call, 'using (new global::Hearth.StageTrace.Scope("' + name + '")) { ' + call + ' }')
+    file = 'Play/Bench.cs'
+    patch(file, '        _game.Session.Sim.Pace = 0;', '        StageTrace.Begin();\n        _game.Session.Sim.Pace = 0;')
+    patch(file, '        _lastFrameAt = now;', '''        _lastFrameAt = now;
+        StageTrace.Boundary(_at >= 0 && _frame > _settle && _frame <= _settle + _sample ? Now?.Name : null, _frame - _settle - 1);''')
+    patch(file, '        _begin = Stopwatch.GetTimestamp();','        StageTrace.Mark("other_scripts", true);\n        _begin = Stopwatch.GetTimestamp();')
+    patch(file, '        var ms = Stopwatch.GetElapsedTime(_begin).TotalMilliseconds;', '        StageTrace.Mark("before_draw", true);\n        var ms = Stopwatch.GetElapsedTime(_begin).TotalMilliseconds;')
+    patch(file, '    void Finish()\n    {','    void Finish()\n    {\n        StageTrace.Finish(_out);')

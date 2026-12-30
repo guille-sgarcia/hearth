@@ -4,6 +4,7 @@ out=$1
 mkdir -p "$out"
 bash game/tools/sync-models.sh
 cd game
+if [[ ${STAGES:-} == 1 ]]; then cp "$(dirname "$0")/StageTrace.cs" src/; fi
 python3 "$(dirname "$0")/instrument.py"
 sed -i 's/EffectCosts && _stops\[_at\].Name == "people"/EffectCosts \&\& (_stops.Length == 1 || _stops[_at].Name == "people")/' src/Play/Bench.cs
 cp "$(dirname "$0")/PlayTrace.cs" src/Play/

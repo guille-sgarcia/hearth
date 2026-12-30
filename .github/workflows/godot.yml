@@ -3,6 +3,9 @@ run-name: Linux speed export ${{ inputs.revision }}
 on:
   workflow_dispatch:
     inputs:
+      stages:
+        type: boolean
+        default: false
       revision:
         required: true
         type: string
@@ -58,6 +61,8 @@ jobs:
           ln -s ~/godot/templates "$at/$(cat ~/godot/templates/version.txt)"
 
       - name: Export the instrumented project
+        env:
+          STAGES: ${{ inputs.stages && 1 || 0 }}
         run: bash "$RUNNER_TEMP/speed/build.sh" "$RUNNER_TEMP/out"
       - uses: actions/upload-artifact@v4
         with:
