@@ -34,22 +34,15 @@ jobs:
           python3 -B art/fittings/check.py
           git fetch --depth=1 origin 1ebc3b64043f98dbd1adf031838959f545a8d17f
           bash game/tools/sync-models.sh
+          cp game/models/props/study/bookshelf.glb game/models/building/bookcase.glb
+          sed -i '/\["ash-bookcase"\]/s/-Math.PI \/ 2/0/' game/core/Sim/Town/Builtins.cs
           dotnet build game/Hearth.csproj
           cd game
-          for version in after; do
-            if [ "$version" = before ]; then
-              for asset in washer shower bookcase dryer counter sink range fridge bath-sink toilet tub; do
-                git show FETCH_HEAD:src/building/assets/$asset.glb > models/building/$asset.glb
-              done
-              git show FETCH_HEAD:public/models/props/bedroom/double-bed.glb > models/props/bedroom/double-bed.glb
-            fi
-            mkdir -p ../out/$version-bin
-            "$GODOT" --headless --import > ../import.log 2>&1 || { tail -80 ../import.log; exit 1; }
-            "$GODOT" --headless --export-release Linux "$PWD/../out/$version-bin/Hearth.x86_64" > ../export.log 2>&1 || { tail -80 ../export.log; exit 1; }
-          done
-          tar czf ../out.tgz -C ../out .
+          "$GODOT" --headless --import > ../import.log 2>&1
+          mkdir "$RUNNER_TEMP/shots"
+          timeout 420 xvfb-run -a "$GODOT" --rendering-method gl_compatibility --resolution 1600x900 --audio-driver Dummy --disable-vsync -- --hud=off --picture=medium --bench="$RUNNER_TEMP/report.json" --bench-shots="$RUNNER_TEMP/shots" --bench-stops=shelf-near,shelf-play --bench-frames=8,3 || test -s "$RUNNER_TEMP/report.json"
       - uses: actions/upload-artifact@v4
         with:
-          name: fittings
-          path: out.tgz
+          name: study
+          path: ${{ runner.temp }}/shots
           retention-days: 1
