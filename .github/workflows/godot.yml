@@ -14,6 +14,6 @@ jobs:
         with:
           dotnet-version: "8.0.x"
       - name: Police checkpoint
-        run: dotnet test game/tests -c Release --filter "FullyQualifiedName~Police|FullyQualifiedName~StationSite" --logger "console;verbosity=detailed"
+        run: dotnet test game/tests -c Release --filter "FullyQualifiedName~Police|FullyQualifiedName~StationSite|FullyQualifiedName~RankChoices|FullyQualifiedName~CareersTests" --logger "console;verbosity=detailed"
       - name: Build the Godot project
         run: dotnet build game/Hearth.csproj --configuration Release

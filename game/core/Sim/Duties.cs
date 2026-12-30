@@ -249,7 +249,8 @@ public static class Duties
     public static void ChooseDuty(World world, string workplaceId, string choiceId)
     {
         if (workplaceId == Station.Id) { PoliceDay.Order(world, choiceId); return; }
-        if (choiceId?.StartsWith("rank-", StringComparison.Ordinal) == true) { RankChoices.Choose(world, workplaceId, choiceId); return; }
+        if (string.IsNullOrEmpty(choiceId)) return;
+        if (choiceId.StartsWith("rank-", StringComparison.Ordinal)) { RankChoices.Choose(world, workplaceId, choiceId); return; }
         var post = DutyPostOf(world, workplaceId);
         if (post == null) return;
         ApplyChoice(world, post, choiceId);
