@@ -21,7 +21,8 @@ stands short hair up off the forehead, and cuts trousers loose with a few broad 
 (`Person.Face`) unless the mood frowns. `Style.Childlike` gives anyone under eighteen a child's features by their years.
 
 Cost, four residents cut in the Studio: 782,157 triangles at step 0 and 812,516 at step 1 (3.9% more); build time is the
-same within the noise (320 to 430 ms each once warm on an M4).
+same within the noise (320 to 430 ms each once warm on an M4). In the bench's close stop on Medium (M4, 1080p, two
+runs each, taken in turn) a frame took 22.1 ms before and 22.8 after; the other stops were level.
 
 To compare: `godot --path game res://scenes/Studio.tscn -- --shot=out.png --who=mira,jonah,nia,hugo --style=1 --review
 --light=sun` saves a portrait of each (`out-p0.png`...), `out-talk.png` and `out-play.png`. `--who=ID@YEARS` draws a resident at that age.
