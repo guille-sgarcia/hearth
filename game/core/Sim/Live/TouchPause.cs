@@ -8,14 +8,19 @@ internal static class TouchPause
 {
     internal static bool Active(Agent a) => Channels.LiveTalk(a)?.Stage == "touch";
 
+    // Two people already coming to talk to one another have arrived. Replaying
+    // that approach afterwards would ask for the same conversation again.
+    static bool Passing(Agent who, Agent other) => who.Action is { Type: "go", Next: { } next } &&
+        !(next.Type == "talk" && next.PartnerId == other.Id);
+
     internal static bool KeepWalk(Agent actor, Agent target, string offer) =>
-        actor.Action?.Type == "go" && offer is "kiss" or "fond" or "kind" or "confide" or "apology" &&
+        Passing(actor, target) && offer is "kiss" or "fond" or "kind" or "confide" or "apology" &&
         Sight.Between(actor, target, 1.85);
 
     internal static bool Begin(World w, Conversation group, Agent a, Agent b)
     {
         if (w.LifeOff || group.MemberIds.Count != 2 || group.Mode != "stand" ||
-            a.Action?.Type != "go" && b.Action?.Type != "go" ||
+            !Passing(a, b) && !Passing(b, a) ||
             SocialModel.HeldPose(a) || SocialModel.HeldPose(b) ||
             a.Action?.Type == "ride" || b.Action?.Type == "ride" ||
             !Sight.Between(a, b, 1.85) || Touches.Of(w, a) is not { } touch) return false;
@@ -31,6 +36,7 @@ internal static class TouchPause
         void Stop(Agent who, Agent other)
         {
             var channels = Channels.EnsureChannels(who);
+            if (channels.Posture?.Type == "go" && !Passing(who, other)) channels.Posture = null;
             var talk = channels.Attention ?? new Action { Type = "talk" };
             talk.PartnerId = other.Id;
             talk.Stage = "touch";
@@ -39,6 +45,8 @@ internal static class TouchPause
             talk.Remaining = seconds;
             Channels.Place(channels, talk);
             Channels.Mirror(who);
+            // Give them time to get on their way before another greeting.
+            who.SocialCooldown = Math.Max(who.SocialCooldown, seconds * w.Clock.TimeScale + 30);
             who.Yaw = Math.Atan2(other.X - who.X, other.Z - who.Z);
         }
         Stop(a, b);

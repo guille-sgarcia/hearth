@@ -67,6 +67,29 @@ public class StayTogetherTests
     }
 
     [Fact]
+    public void AResidentGreetingPausesAnErrandButDoesNotReplayTheApproach()
+    {
+        var (w, a, b) = Pair(7);
+        a.Role = "resident";
+        w.Agents.First(p => p != a && p != b).Role = "player";
+        Actions.QueueWalk(w, b, 15, 0);
+        var errand = b.Action;
+        a.X = 6;
+        Actions.BeginIntent(w, a, new Intent { Type = "seek", PartnerId = b.Id });
+        Assert.Equal("talk", a.Action?.Next?.Type);
+        a.X = 10;
+        var reply = SocialOffers.PerformSocial(w, a, b, "kind");
+        Assert.False(reply.Refused);
+        SimLoop.Simulate(w, 2);
+        Assert.Equal("hug", Touches.Of(w, a)?.Kind);
+        Assert.Equal(11.1, b.X, 4);
+        Assert.DoesNotContain(Channels.ActivitiesOf(a), act => act.Next?.PartnerId == b.Id);
+        SimLoop.Simulate(w, 2.5);
+        Assert.Same(errand, b.Action);
+        Assert.True(b.X > 11.1);
+    }
+
+    [Fact]
     public void ANewOrderCutsTheTouchShortWithoutLosingTheOtherWalk()
     {
         var (w, a, b) = Pair(7);

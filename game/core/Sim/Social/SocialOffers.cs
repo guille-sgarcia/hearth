@@ -237,7 +237,7 @@ public static class SocialOffers
         return new Spot(agent.X + 1.4, agent.Z);
     }
 
-    static SocialResult Enact(World world, Agent actor, Agent target, string offerId, string line)
+    static SocialResult Enact(World world, Agent actor, Agent target, string offerId, string line, bool ordered = false)
     {
         var b = BaseOf(offerId);
         var pose = SocialModel.PostureOf(target);
@@ -441,7 +441,7 @@ public static class SocialOffers
         }
 
         var g = group;
-        if (TouchPause.Begin(world, g, actor, target))
+        if ((ordered || Rhythm.On(world)) && TouchPause.Begin(world, g, actor, target))
             return new SocialResult(line, actor.Role == "player", false, releaseIds, new());
         if (g.MemberIds.Any((id) => !g.Slots.Any((slot) => slot.Id == id))) SocialModel.PlaceGroup(world, g);
         var moves = new List<SocialMove>();
@@ -530,7 +530,7 @@ public static class SocialOffers
         SocialDay.RecordOffer(world, actor.Id, target.Id, offerId, reply.Kind == "change" ? "changed" : "accepted", reply.Kind == "change" ? chosen : null);
         if (chosen == "join") return JoinIn(world, actor, target);
         Life.OnAccepted(world, actor, target, BaseOf(chosen));
-        var result = Enact(world, actor, target, chosen, reply.Line);
+        var result = Enact(world, actor, target, chosen, reply.Line, ordered);
         if (SocialStories.Command(chosen)) SocialStories.Speak(world, actor, target, chosen, reply.Line);
         return result;
     }
