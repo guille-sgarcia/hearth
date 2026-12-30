@@ -51,7 +51,7 @@ internal static class Workday
                 Channels.Place(Channels.EnsureChannels(a), new Action
                 {
                     Type = "use", ObjectId = a.Action.WorkplaceId, Verb = "eat", Clip = "eat",
-                    Label = Lunch, Stage = "hold", Remaining = 4
+                    Label = Lunch, Stage = "hold", Remaining = 3.5
                 });
                 a.Life!.Lunch = w.Clock.Day;
                 Actions.SyncHands(a);
@@ -68,16 +68,18 @@ internal static class Workday
         }
         if (w.Clock.Minute is < 360 or >= 1320 || !OnFoot(a)) return;
         // Not only commuters: a neighbour going to the shops can stop too.
-        // One greeting each on the way out and one on the way back.
-        var greeting = w.Clock.Minute < 720 ? "morning:" : "homeward:";
+        // Saying good morning in the kitchen shouldn't prevent a greeting
+        // on the street. One of each before lunch, then one on the way home.
+        var indoors = Weathers.IsSheltered(a.X, a.Z);
+        var greeting = w.Clock.Minute >= 720 ? "homeward:" : indoors ? "breakfast:" : "morning:";
         if (Works.Did(w, greeting + a.Id) || SocialModel.GroupOf(w, a.Id) != null) return;
         foreach (var b in w.Agents)
         {
-            if (a == b || !OnFoot(b) || !Sight.Between(a, b, 4) ||
+            if (a == b || !OnFoot(b) || !Sight.Between(a, b, indoors ? 4 : 5) ||
                 Works.Did(w, greeting + b.Id) || SocialStories.NeedsSpace(w, a, b) ||
                 SocialModel.GroupOf(w, b.Id) != null || SocialStories.ReservedHour(w, a) || SocialStories.ReservedHour(w, b) ||
                 SocialModel.Feelings(w, a.Id, b.Id).Resentment >= 30) continue;
-            if (a.HouseholdId != b.HouseholdId && Weathers.IsSheltered(a.X, a.Z) &&
+            if (a.HouseholdId != b.HouseholdId && indoors &&
                 !Households.IsGuest(w, a.Id, b.HouseholdId!) && !Households.IsGuest(w, b.Id, a.HouseholdId!)) continue;
             SocialModel.FormGroup(w, new() { a.Id, b.Id }, "stand", "chat", a.Id, b.Id, 5);
             Stop(a, b);

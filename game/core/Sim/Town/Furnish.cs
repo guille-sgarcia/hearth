@@ -291,16 +291,65 @@ public static class Furnish
         });
     }
 
-    internal static HouseholdModel? FindSpace(HouseholdModel model, FurniturePiece item)
+    // Keep the original walks to the beds, kitchen and bathroom free. In a
+    // crowded move the return walk matters too: a second person must be
+    // able to pass the first without squeezing into the new furniture.
+    internal sealed class Unloading
+    {
+        internal readonly Vec2[] Aisles;
+        readonly Dictionary<(string Kind, string? Catalog, double Width, double Depth),
+            HashSet<(double X, double Z, double Rotation, double Story)>> scanned = new();
+
+        internal Unloading(HouseholdModel target)
+        {
+            var clear = HomePlots.Approach(target).ToHashSet();
+            HomePlots.Inspect(target, clear);
+            foreach (var stair in target.Stairs)
+            {
+                var (foot, land) = Stories.StairEnds(stair);
+                if ((stair.Story ?? 0) == 0) clear.Add(foot);
+                if (Stories.DestinationStory(stair) == 0) clear.Add(land);
+            }
+            Aisles = clear.ToArray();
+        }
+
+        // Adding boxes only takes space away. Don't scan the same positions
+        // all over again for the next identical piece.
+        internal HashSet<(double X, double Z, double Rotation, double Story)> Tried(FurniturePiece piece)
+        {
+            var shape = (piece.Kind, piece.Catalog, piece.Footprint.Width, piece.Footprint.Depth);
+            if (!scanned.TryGetValue(shape, out var tried)) scanned[shape] = tried = new();
+            return tried;
+        }
+    }
+
+    internal static HouseholdModel? FindSpace(HouseholdModel model, FurniturePiece item, Unloading? plan = null)
     {
         var (width, depth) = (item.Footprint.Width, item.Footprint.Depth);
-        // Keep looking if this position would block the actual entrance of a plot.
-        // The general reach test can see a different route in from the yard.
-        var ready = HomePlots.Find(model.ResidencePlaceId) != null && HomePlots.Missing(model) == null;
-        var sink = BuildLife.FixtureOfPiece(item) == "sink";
+        var fixture = BuildLife.FixtureOfPiece(item);
+        var sink = fixture == "sink";
+        HashSet<string>? existing = null;
+        var plot = HomePlots.Find(model.ResidencePlaceId) != null;
+        bool? ready = null;
+        var approach = plan?.Aisles ?? HomePlots.Approach(model).ToArray();
+        var triedSpots = plan?.Tried(item);
+        bool InEntry(FurniturePiece p)
+        {
+            if ((p.Story ?? 0) != 0 || !Occupy.Blocks(p)) return false;
+            var span = Occupy.PieceSpan(p);
+            return approach.Any(at => Geom.DistToSegment(span.A, span.B, at) < span.Thickness / 2 + Grid.BODY_RADIUS + .1);
+        }
         bool Fits(HouseholdModel next)
         {
-            if (ready && HomePlots.Missing(next) != null) return false;
+            // Furniture cannot change the walls or close a room. Check the
+            // entrance and the actual use spots in one walk of this layout.
+            if (!Occupy.Blocks(item)) return true;
+            var access = HomePlots.Inspect(next);
+            if (plot && !HomePlots.Check(next, access).Ready && (ready ??= HomePlots.Check(model).Ready)) return false;
+            var usable = access.Usable;
+            existing ??= HomePlots.Inspect(model).Usable;
+            if (!existing.IsSubsetOf(usable)) return false;
+            if (fixture is "bed" or "larder" or "cupboard" or "toilet" or "sink" or "cot" && !usable.Contains(item.Id)) return false;
             if (!sink) return true;
             // A newcomer brings this piece. Keep looking along the wall
             // until there is space in front, without moving anything else.
@@ -315,6 +364,23 @@ public static class Furnish
                     var span = Occupy.PieceSpan(p);
                     return Geom.DistToSegment(span.A, span.B, spot) < Grid.BODY_RADIUS + span.Thickness / 2;
                 }) && Reach.Of(next, story)?.ReachedAt(spot.X, spot.Z) == true;
+        }
+        // The model and its rooms stay fixed throughout this search. Skip
+        // obvious clashes before deriving rooms, cloning or flooding a house.
+        var obstacles = model.Furniture.Where(p => !Validate.Layered(item, p)).ToArray();
+        HouseholdModel? Try(FurniturePiece tried)
+        {
+            if (triedSpots?.Add((tried.Position.X, tried.Position.Z, tried.Rotation, tried.Story ?? 0)) == false) return null;
+            if (InEntry(tried)) return null;
+            foreach (var p in obstacles)
+            {
+                if ((p.Story ?? 0) != tried.Story) continue;
+                var dx = tried.Position.X - p.Position.X;
+                var dz = tried.Position.Z - p.Position.Z;
+                var min = (Math.Min(width, depth) + Math.Min(p.Footprint.Width, p.Footprint.Depth)) / 2;
+                if (dx * dx + dz * dz < min * min) return null;
+            }
+            return Validate.TryAddFurniture(model, tried) is { Ok: true, Value: { } next } && Fits(next) ? next : null;
         }
         FurniturePiece At(double x, double z, double rotation, double story) =>
             item with { Rotation = rotation, Story = story, Position = new Vec2(x, z) };
@@ -337,7 +403,7 @@ public static class Furnish
                     for (var along = width / 2 + 0.2; along <= length - width / 2 - 0.2; along += 0.25)
                     {
                         var tried = At(a.X + ux * along + nx * out_, a.Z + uz * along + nz * out_, Math.Atan2(nx, nz), story);
-                        if (Validate.TryAddFurniture(model, tried) is { Ok: true, Value: { } next } && Fits(next)) return next;
+                        if (Try(tried) is { } next) return next;
                     }
                 }
             }
@@ -347,7 +413,7 @@ public static class Furnish
                 {
                     if (!Geom.PointInPolygon(new Vec2(x, z), room.Polygon)) continue;
                     foreach (var turned in new[] { 0, Math.PI / 2 })
-                        if (Validate.TryAddFurniture(model, At(x, z, turned, story)) is { Ok: true, Value: { } next } && Fits(next)) return next;
+                        if (Try(At(x, z, turned, story)) is { } next) return next;
                 }
         }
         return null;
