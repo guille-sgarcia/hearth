@@ -409,6 +409,7 @@ public partial class PlayScript : Node
     static string TextOf(Control control) => control switch
     {
         Button { Text.Length: > 0 } b => b.Text,
+        LinkButton l => l.Text,
         Label l => l.Text,
         BaseButton => string.Join(" ", Controls(control).OfType<Label>().Select((l) => l.Text)),
         _ => "",
