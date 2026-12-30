@@ -26,6 +26,7 @@ public static class Jail
     const double NOTICE = 2, AGAIN = 3;
     /// <summary>Marks the town pays somebody it has wronged.</summary>
     public const double AMENDS = 40;
+    const double BACK = 0.75;
 
     /// <summary>At it in a cell, so nobody sets out to have a chat with them.</summary>
     internal static bool InCell(Action action) => action.Type == "linger" && action.Label is SITTING or ASLEEP;
@@ -403,9 +404,17 @@ public static class Jail
         foreach (var other in world.Agents)
         {
             if (other.Id == agent.Id) continue;
-            var gone = other.Memory.RemoveAll((memory) => memory.Kind == "dark_convicted" && memory.About == agent.Id);
+            var held = other.Memory.Where((memory) => memory.Kind == "dark_convicted" && memory.About == agent.Id).Select((memory) => memory.Id).ToHashSet();
+            other.Memory.RemoveAll((memory) => memory.Id != null && held.Contains(memory.Id));
             other.Memory.RemoveAll((memory) => memory.Kind == "dark_guess" && memory.About == agent.Id);
-            if (gone > 0) SocialModel.Nudge(world, other.Id, agent.Id, ("trust", 20), ("friendship", 14), ("resentment", -26));
+            // What this very thing cost them with each other is known to the point: three quarters of it comes back.
+            var row = SocialModel.Feelings(world, other.Id, agent.Id);
+            foreach (var cost in row.Contributions?.Where((change) => held.Contains(change.Chain[0].Id)).ToList() ?? new())
+            {
+                row.Contributions!.Remove(cost);
+                SocialModel.Nudge(world, other.Id, agent.Id, ("trust", Math.Round(-cost.Trust * BACK)), ("friendship", Math.Round(-cost.Friendship * BACK)), ("resentment", Math.Round(-cost.Resentment * BACK)));
+            }
+            if (row.Contributions?.Count == 0) row.Contributions = null;
         }
         Life.Spend(world, agent, -AMENDS);
         Life.Remember(world, agent, item != null && Crime.IsDark(item.Kind) ? "dark_wronged" : "jail_wronged", "They locked me in for something I did not do", null, -0.6, 70, 0.0025);

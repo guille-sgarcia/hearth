@@ -87,6 +87,10 @@ public static class Crime
             agent.Memory.RemoveAll((memory) => (memory.Kind ?? "").StartsWith("dark_", StringComparison.Ordinal) || (memory.Told ?? "").StartsWith("dark_", StringComparison.Ordinal));
             agent.Life?.Moodlets.RemoveAll((moodlet) => moodlet.Id.StartsWith("dark:", StringComparison.Ordinal));
         }
+        // (Nor among the reasons kept for how two people stand, or for what one of them did.)
+        foreach (var row in world.Society?.Feelings ?? new())
+            if (row.Contributions?.RemoveAll((change) => change.Chain.Exists((memory) => (memory.Kind ?? "").StartsWith("dark_", StringComparison.Ordinal))) > 0 && row.Contributions.Count == 0) row.Contributions = null;
+        world.Life.RecentReactions?.RemoveAll((reaction) => reaction.Evidence?.Exists((memory) => (memory.Kind ?? "").StartsWith("dark_", StringComparison.Ordinal)) == true);
         if (world.Life.Journal is { } journal)
         {
             journal.Today.RemoveAll((entry) => entry.Kind == "dark");
