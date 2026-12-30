@@ -27,6 +27,7 @@ jobs:
         with: {dotnet-version: '8.0.x'}
       - run: |
           cp add/game/tests/Sim/*DailyTests.cs game/tests/Sim/
+          sed -i 's/^    static void MakeWay(/    internal static void MakeWay(/' game/core/Sim/Actions.Progress.cs
           for change in errands sinkwall stepaside watch; do python tools/game/tools/critic/mutate.py "$change"; done
           dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~ErrandDailyTests|FullyQualifiedName~ChangingAttendance|FullyQualifiedName~AnOrdinaryWash|FullyQualifiedName~BabyAndSole'
   frozen:
@@ -41,7 +42,26 @@ jobs:
         with: {dotnet-version: '8.0.x'}
       - run: |
           cp add/game/tests/Sim/CeremonyDailyTests.cs game/tests/Sim/
+          sed -i '/public void GoToItCanBeOverriddenBeforeArrival/,$d' game/tests/Sim/CeremonyDailyTests.cs
+          echo 'public void End() {} }' >> game/tests/Sim/CeremonyDailyTests.cs
           dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~SomeoneOnTheCentreSpot|FullyQualifiedName~TwoExistingBookings'
+  cases:
+    if: contains(github.event.head_commit.message, '[cases]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: game/core}
+      - uses: actions/checkout@v4
+        with: {path: tools, ref: 1ebe7011d9bf18df9cfb4e696ad8dbe89bc0d01f, sparse-checkout: game/tools/critic}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          mkdir -p game/tools
+          mv tools/game/tools/critic game/tools/
+          dotnet build game/tools/critic -c Release -p:WarningLevel=0 -p:Extra=NEW
+          runner=game/tools/critic/bin/Release/net8.0/Hearth.Core.Tests.dll
+          dotnet "$runner" cases off 712
+          dotnet "$runner" cases family 712
   long:
     if: contains(github.event.head_commit.message, '[long]')
     runs-on: ubuntu-latest

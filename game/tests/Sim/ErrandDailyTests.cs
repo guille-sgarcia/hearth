@@ -50,7 +50,7 @@ public class ErrandDailyTests : IDisposable
             Kind = "door", Width = 1.2, Height = 2.05 }).Value;
         var sink = Catalog.ShelfEntry("sink-good")!;
         m.Furniture.Add(new FurniturePiece { Id = "test-sink", Kind = sink.Kind!, Catalog = sink.Catalog,
-            Footprint = sink.Footprint!, Position = new(42, -14 - sink.Footprint!.Depth / 2 - .09) });
+            Footprint = sink.Footprint!, Position = new(40, -14 - sink.Footprint!.Depth / 2 - .09) });
         w.Building = m;
         w.BuildRevision++;
         BuildLife.PublishHousehold(w);
@@ -69,10 +69,7 @@ public class ErrandDailyTests : IDisposable
         var b = w.Agents.First(p => p.Id == "ren");
         foreach (var p in w.Agents) Actions.CancelAction(w, p);
         (a.X, a.Z, b.X, b.Z) = (10, -2, 11.2, -2);
-        Channels.Place(Channels.EnsureChannels(a), new Hearth.Core.Sim.Action
-            { Type = "go", Waypoints = new() { new(38, -2) }, Next = Followup.Idle(), Stuck = 0 });
-        Channels.Mirror(a);
-        for (int n = 0; n < 50 && b.Action == null; n++) Actions.ProgressAction(w, a, .05, .075);
+        Actions.MakeWay(w, b, a, 24, -2); // midpoint of the leg from x=10 to x=38
         Assert.NotNull(b.Action);
         var spot = b.Action!.Waypoints![0];
         Assert.InRange(double.Hypot(spot.X - b.X, spot.Z - b.Z), .1, 2);

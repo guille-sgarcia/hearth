@@ -528,11 +528,17 @@ public static class SocialOffers
         }
         SocialStories.Response(world, actor, target, reply);
         var chosen = reply.Kind == "change" ? reply.OfferId! : offerId;
-        if (ordered && !TouchPause.KeepWalk(actor, target, chosen)) Autonomy.Ordered(world, actor);
+        // Release the previous embrace first. Its walk belongs to the person,
+        // not the old conversation; only an actual new touch can pause it again.
+        if (ordered && TouchPause.Active(actor)) Actions.LeaveTalk(world, actor);
+        var keep = ordered && TouchPause.KeepWalk(actor, target, chosen);
+        if (ordered && !keep) Autonomy.Ordered(world, actor);
         SocialDay.RecordOffer(world, actor.Id, target.Id, offerId, reply.Kind == "change" ? "changed" : "accepted", reply.Kind == "change" ? chosen : null);
         if (chosen == "join") return JoinIn(world, actor, target);
         Life.OnAccepted(world, actor, target, BaseOf(chosen));
         var result = Enact(world, actor, target, chosen, reply.Line, ordered);
+        if (keep && !TouchPause.Active(actor) && Autonomy.PlayingSelf(actor))
+            Actions.CancelAction(world, actor);
         if (SocialStories.Command(chosen)) SocialStories.Speak(world, actor, target, chosen, reply.Line);
         return result;
     }

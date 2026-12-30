@@ -69,12 +69,22 @@ public static class Commute
     internal static WorkJourney Plan(World world, Agent agent, CommuteJob job, bool onFoot = false)
     {
         var site = job.Site;
+        if (onFoot)
+        {
+            // A direct walk joins the lane at the house door. The cab graph
+            // goes back to a junction, a detour the pedestrian never makes.
+            var start = AtHome(agent) ? HomeDoor(agent) : new Spot(agent.X, agent.Z);
+            var metres = double.Hypot(agent.X - start.X, agent.Z - start.Z) + Math.Abs(start.Z) +
+                Math.Abs(site.DoorX - start.X) + site.UseZ;
+            var duration = metres * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
+            return new(job, "walk", duration, job.Start - Math.Ceiling(duration + 3));
+        }
         // The horizontal distance alone can already guarantee the ride.
         var dx = Math.Abs(site.UseX - agent.X);
-        var distance = !onFoot && dx > WALK_WHEN_FAIR ? dx
+        var distance = dx > WALK_WHEN_FAIR ? dx
             : CommuteMeters(new Spot(agent.X, agent.Z), new Spot(site.UseX, site.UseZ));
         var late = RunningLate(world.Clock.Minute, job.Start, false);
-        var mode = onFoot ? "walk" : ChooseCommute(new CommuteChoice(distance, Weathers.WeatherOf(world).Wet, late));
+        var mode = ChooseCommute(new CommuteChoice(distance, Weathers.WeatherOf(world).Wet, late));
         var minutes = distance * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
         if (mode == "ride")
         {
@@ -91,7 +101,7 @@ public static class Commute
             }
             minutes = Time.DEFAULT_TIMESCALE * (walk / Actions.WALK_SPEED + ride / Actions.RIDE_SPEED);
         }
-        var margin = agent.Role != "player" ? 4 + 12 * Needs.TraitAxis(agent.Traits.Diligence, .5) : onFoot ? 10 : 18;
+        var margin = agent.Role != "player" ? 4 + 12 * Needs.TraitAxis(agent.Traits.Diligence, .5) : 18;
         if (mode == "ride" && agent.Role == "resident" && Autonomy.Full(agent) &&
             agent.Needs.Hunger >= 29 && !Weathers.WeatherOf(world).Wet) margin += 15;
         var lead = Math.Max(COMMUTE_LEAD_MINUTES, 5 * Math.Ceiling((minutes + margin) / 5));
