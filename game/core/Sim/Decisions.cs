@@ -63,7 +63,7 @@ public static class Decisions
     /// <summary>Forget who used what (the TypeScript's module state starts empty in each process).</summary>
     public static void ResetRecent(Agent agent) => RECENT.Remove(agent);
 
-    static double Staleness(World world, Agent agent, string objectId)
+    internal static double Staleness(World world, Agent agent, string objectId)
     {
         if (RecentOf(agent) is not { } map || !map.TryGetValue(objectId, out var at)) return 0;
         var ago = world.Clock.Day * 1440 + world.Clock.Minute - at;
@@ -216,6 +216,7 @@ public static class Decisions
             var green = Seasons.SeasonIndex(w.Clock.Day, w.Town.SeasonDays) == 1 ? Happenings.PICNIC : Happenings.MARKET;
             return WalkMinutes(a, green.X, green.Z);
         }
+        if (choice.OfferId == Club.GO_ID) return WalkMinutes(a, ClubPlan.Inside.X, ClubPlan.Inside.Z);
         if (choice.ObjectId != null && w.Objects.FirstOrDefault(o => o.Id == choice.ObjectId) is { } obj)
             return WalkMinutes(a, obj.UseX, obj.UseZ);
         if (choice.WorkplaceId != null && Workplaces.WorkSiteById(choice.WorkplaceId) is { } work)
@@ -623,7 +624,7 @@ public static class Decisions
             var company = Feeding(world, agent, "social", 2).Select((fed) => (fed.Object, fed.Offer)).ToList();
             foreach (var obj in world.Objects)
             {
-                if (obj.ChunkId.EndsWith("-house", StringComparison.Ordinal) || !PUBLIC_SEATS.Contains(ObjectActions.FixtureOf(obj)) || !Free(world, agent, obj)) continue;
+                if (obj.ChunkId.EndsWith("-house", StringComparison.Ordinal) || Club.Is(obj) || !PUBLIC_SEATS.Contains(ObjectActions.FixtureOf(obj)) || !Free(world, agent, obj)) continue;
                 var sit = ObjectActions.OffersFor(obj).FirstOrDefault((offer) => offer.Verb == "sit");
                 if (sit != null) company.Add((obj, sit));
             }
@@ -642,6 +643,7 @@ public static class Decisions
         if (plan.Weekend) Leisure.Weekend(world, agent, weather, Consider);
         Rhythm.Offer(world, agent, plan, Consider);
         LiveOffers.Offer(world, agent, plan, Consider);
+        Club.Offer(world, agent, Consider);
         if (Family.On(world))
         {
             Care.Offer(world, agent, Consider);

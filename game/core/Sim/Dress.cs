@@ -19,6 +19,7 @@ public static class Dress
     {
         var action = agent.Action;
         if (action?.Type == "use" && action.Verb == "sleep") return "sleep";
+        if (action?.Type == "use" && Club.Active(world, agent, action)) return "active";
         if (action?.Type == "shift") return Workplaces.WorkSiteById(action.WorkplaceId)?.Dress ?? "everyday";
         return "everyday";
     }

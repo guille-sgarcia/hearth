@@ -26,6 +26,8 @@ public sealed class TownState
     /// <see cref="Worlds.CreateLane"/>; null (and not saved) in the parity world and in saves from before it.
     /// </summary>
     public bool? Costs { get; set; }
+    /// <summary>The Bellows (<see cref="Club"/>): who is in, who has paid, who has joined. Null (and not saved) in the parity world.</summary>
+    public ClubState? Club { get; set; }
     /// <summary>Households somebody came to when there was no room for a bed: tried again each day. Null (and not saved) when there are none.</summary>
     public List<string>? BedShort { get; set; }
     /// <summary>Days in each season (four to a year).</summary>

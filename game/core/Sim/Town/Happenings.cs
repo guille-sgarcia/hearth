@@ -89,11 +89,12 @@ public static class Happenings
         for (var day = from; day <= through; day++)
         {
             foreach (var item in PublicFor(day, Seasons.SeasonDaysOf(world))) Add(world, item);
+            if (Club.EveningOn(world, day) is { } evening) Add(world, evening);
         }
         if (through > town.PlannedThrough) town.PlannedThrough = through;
     }
 
-    static TownEvent Add(World world, TownEvent item)
+    internal static TownEvent Add(World world, TownEvent item)
     {
         var town = world.Town!;
         item.Id = $"ev{JsNumber.Format(town.Serial)}";
@@ -437,6 +438,7 @@ public static class Happenings
             var x = item.X + Math.Cos(angle) * r;
             var z = item.Z + Math.Sin(angle) * r;
             if (Grid.BodyBlocked(x, z, 0.32, 0)) continue;
+            if (item.Venue == Club.ID && z > ClubPlan.LoungeZ - 0.5) continue;
             // Indoor music starts under the roof. Covered means weather moved an outdoor event there.
             if (item.Venue == "cinder-green" && !item.Indoors && !item.Covered && Layout.InsidePavilion(x, z) != null) continue;
             var crowded = world.Agents.Any((other) => other.Id != agent.Id && JsMath.Hypot(other.X - x, other.Z - z) < 0.75);

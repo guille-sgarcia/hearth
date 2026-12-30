@@ -21,6 +21,7 @@ public static partial class Worlds
         town.AshBath = true;
         town.Costs = true;
         BuildLife.SettleBath(world);
+        Club.Ensure(world);
         Furnish.Settle(world, "ash");
         SocialStories.FirstImpressions(world);
         return world;

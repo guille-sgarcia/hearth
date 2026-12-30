@@ -1,0 +1,617 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hearth.Core.Building;
+using Hearth.Core.Js;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>Saved with the town: who is in, who has paid and until when, who comes how often.</summary>
+public sealed class ClubState
+{
+    /// <summary>Members, and the last day it holds.</summary>
+    public Dictionary<string, double> Members { get; set; } = new();
+    /// <summary>The day each person last paid at the door.</summary>
+    public Dictionary<string, double> Paid { get; set; } = new();
+    /// <summary>The day each person last came to train.</summary>
+    public Dictionary<string, double> Last { get; set; } = new();
+    /// <summary>How often each has come.</summary>
+    public Dictionary<string, double> Times { get; set; } = new();
+    public Dictionary<string, ClubVisit> In { get; set; } = new();
+    public Dictionary<string, ClubAsk> Asked { get; set; } = new();
+}
+
+public sealed class ClubVisit
+{
+    /// <summary>Minutes since day 0 (<see cref="Life.Now"/>).</summary>
+    public double Since { get; set; }
+    public string Why { get; set; } = "";
+    /// <summary>Sets they mean to do, and have done.</summary>
+    public double Goal { get; set; }
+    public double Done { get; set; }
+    /// <summary>The pieces trained on, so the next set is on another.</summary>
+    public List<string> On { get; set; } = new();
+    public bool Changed { get; set; }
+    public bool Drank { get; set; }
+    public bool Showered { get; set; }
+    public bool Lounged { get; set; }
+    /// <summary>Minutes spent waiting for a piece.</summary>
+    public double Waited { get; set; }
+    public string? By { get; set; }
+    /// <summary>Who trained alongside.</summary>
+    public List<string> With { get; set; } = new();
+}
+
+public sealed class ClubAsk
+{
+    public string By { get; set; } = "";
+    public double Until { get; set; }
+}
+
+/// <summary>
+/// The Bellows: a gym and a social club on the lane (docs/swarm/CLUB.md). Residents go when they feel like it and have
+/// the time (<see cref="Offer"/>), pay at the door, change, do a few sets, drink, shower, sit a while and go. Every step
+/// is an ordinary choice weighed against their needs, so hunger, sleep and work still come first. All rolls are hashes
+/// of the seed and the day: nothing is taken from the world's rng.
+/// </summary>
+public static class Club
+{
+    public const string ID = "bellows-club", NAME = "the Bellows";
+    public const string GO = "To the Bellows", GO_ID = "club-go", WAIT = "Wait for a free machine", WAIT_ID = "club-wait", OUT = "Out of the Bellows", ASK = "club";
+    public const string PAY = "Pay for the day", JOIN = "Join the Bellows", WATER = "Drink some water", DRINK = "Have a drink", SNACK = "Have a snack",
+        CHANGE = "Get changed", DRAUGHTS = "Play draughts", DANCE = "Dance to the records";
+    /// <summary>Whoever minds the desk: drawn there, not one of the residents.</summary>
+    public const string MINDER = "Dilys";
+    public const double DAY_MARKS = 3, WEEK_MARKS = 10, DRINK_MARKS = 1, SNACK_MARKS = 2, MEMBER_DAYS = 7;
+    /// <summary>Nobody sets out with less than this left, nor waits longer than that for a machine.</summary>
+    public const double LAST_ENTRY = 45, WAIT_MOST = 10;
+    const double STEP_WAIT = 3, VISIT = 70, VISIT_MOST = 85, AT_HOME = 60, TRAIN_NEEDS = 32, SET_OUT_NEEDS = 45;
+
+    public static bool On(World world) => world.Town?.Club != null && Rhythm.On(world);
+    public static bool Is(SimObject? obj) => obj?.ChunkId == ID;
+
+    // ---- hours
+
+    public static (double Opens, double Closes) Hours(double day) => Calendar.WeekdayIndex(day) == 6 ? (9 * 60, 18 * 60) : (7 * 60, 21.5 * 60);
+
+    public static bool IsOpen(World world)
+    {
+        var (opens, closes) = Hours(world.Clock.Day);
+        return world.Clock.Minute >= opens && world.Clock.Minute < closes;
+    }
+
+    static double Left(World world) => IsOpen(world) ? Hours(world.Clock.Day).Closes - world.Clock.Minute : 0;
+
+    /// <summary>The club evening, every Thursday: free to come in.</summary>
+    public static TownEvent? EveningOn(World world, double day) => !On(world) || Calendar.WeekdayIndex(day) != 3 ? null : new TownEvent
+    {
+        Kind = "club", Title = "Club evening", Place = NAME, Venue = ID, X = ClubPlan.Lounge.X, Z = ClubPlan.Lounge.Z, Radius = 2.2,
+        Day = day, Start = 18.5 * 60, End = 21 * 60, Indoors = true,
+    };
+
+    static bool Evening(World world) => Calendar.WeekdayIndex(world.Clock.Day) == 3 && world.Clock.Minute >= 18 * 60 && world.Clock.Minute < 21 * 60;
+
+    // ---- the building on this lane
+
+    /// <summary>The club on a played lane, new or from a save before it: its pieces, its evenings, and nobody inside a wall.</summary>
+    public static void Ensure(World world)
+    {
+        if (world.Town is not { } town || !Rhythm.On(world)) return;
+        var fresh = town.Club == null;
+        var club = town.Club ??= new ClubState();
+        Clean(world, club);
+        var have = world.Objects.Where(Is).Select((obj) => obj.Id).ToHashSet();
+        foreach (var piece in ClubPlan.PIECES) if (!have.Contains(piece.Id)) world.Objects.Add(ClubPlan.ObjectOf(piece));
+        if (!fresh) return;
+        for (var day = Math.Floor(world.Clock.Day); day <= town.PlannedThrough; day++)
+            if (EveningOn(world, day) is { } evening && world.Clock.Day * 1440 + world.Clock.Minute < evening.StartsAt) Happenings.Add(world, evening);
+        // Whoever stood on the grass here, or was crossing it, starts from the pavement.
+        var slot = 0;
+        foreach (var agent in world.Agents)
+        {
+            if ((agent.Story ?? 0) > 0) continue;
+            var inside = ClubPlan.Within(agent.X, agent.Z, 0.5);
+            if (!inside && !Crosses(agent)) continue;
+            Actions.CancelAction(world, agent);
+            if (inside) (agent.X, agent.Z) = (ClubPlan.Outside.X - 3 + slot++ * 0.9, ClubPlan.Outside.Z);
+        }
+    }
+
+    static bool Crosses(Agent agent)
+    {
+        if (agent.Channels?.Posture is not { Type: "go", Waypoints: { } points }) return false;
+        var (x, z) = (agent.X, agent.Z);
+        foreach (var point in points)
+        {
+            for (var t = 0.0; t <= 1; t += 0.05)
+                if (ClubPlan.Within(x + (point.X - x) * t, z + (point.Z - z) * t, 0.3)) return true;
+            (x, z) = (point.X, point.Z);
+        }
+        return false;
+    }
+
+    static void Clean(World world, ClubState club)
+    {
+        var ids = world.Agents.Select((agent) => agent.Id).ToHashSet();
+        Dictionary<string, double> Days(Dictionary<string, double>? rows) =>
+            (rows ?? new()).Where((row) => ids.Contains(row.Key) && double.IsFinite(row.Value)).ToDictionary();
+        (club.Members, club.Paid, club.Last, club.Times) = (Days(club.Members), Days(club.Paid), Days(club.Last), Days(club.Times));
+        club.In = (club.In ?? new()).Where((row) => ids.Contains(row.Key) && row.Value != null && double.IsFinite(row.Value.Since)).ToDictionary();
+        foreach (var visit in club.In.Values)
+        {
+            visit.Why ??= "";
+            visit.On ??= new();
+            visit.With = (visit.With ?? new()).Where(ids.Contains).ToList();
+            if (!double.IsFinite(visit.Goal)) visit.Goal = 0;
+            if (!double.IsFinite(visit.Done)) visit.Done = 0;
+            if (!double.IsFinite(visit.Waited)) visit.Waited = 0;
+        }
+        club.Asked = (club.Asked ?? new()).Where((row) => ids.Contains(row.Key) && row.Value?.By != null && double.IsFinite(row.Value.Until)).ToDictionary();
+    }
+
+    // ---- the door
+
+    public static ClubVisit? VisitOf(World world, Agent agent) => world.Town?.Club?.In.GetValueOrDefault(agent.Id);
+
+    public static bool Member(World world, Agent agent) => world.Town?.Club?.Members.TryGetValue(agent.Id, out var until) == true && until >= Works.Today(world);
+
+    static bool PaidUp(World world, Agent agent) => Member(world, agent) || Evening(world) || world.Town!.Club!.Paid.GetValueOrDefault(agent.Id, -1) == Works.Today(world);
+
+    /// <summary>Why the door stays shut for them now, or null.</summary>
+    internal static string? Refuses(World world, Agent agent)
+    {
+        if (!On(world)) return null;
+        if (!IsOpen(world)) return $"The Bellows opens at {Time.FormatClock(Hours(world.Clock.Day).Opens)}";
+        if (LifeStages.StageOf(agent) == "child") return "The Bellows is for those of twelve and up";
+        return PaidUp(world, agent) || Upkeep.Purse(world, agent.HouseholdId) >= DAY_MARKS ? null : $"A day at the Bellows costs {DAY_MARKS:0} marks";
+    }
+
+    /// <summary>At a piece, or at the desk: let in and paid for, once a day, or the reason why not.</summary>
+    internal static string? TurnedAway(World world, Agent agent, string? label)
+    {
+        if (Refuses(world, agent) is { } sorry) return sorry;
+        if (!On(world) || VisitOf(world, agent) != null || label is PAY or JOIN) return null;
+        Enter(world, agent, null);
+        return null;
+    }
+
+    static void Enter(World world, Agent agent, ClubAsk? ask)
+    {
+        var club = world.Town!.Club!;
+        var why = Reason(world, agent);
+        if (!PaidUp(world, agent))
+        {
+            // Whoever keeps coming saves by joining.
+            var often = !Played(agent) && club.Times.GetValueOrDefault(agent.Id) >= 2 && Works.Today(world) - club.Last.GetValueOrDefault(agent.Id, -99) <= 4;
+            if (!often || Upkeep.Purse(world, agent.HouseholdId) < 60 || !Join(world, agent)) PayDay(world, agent);
+        }
+        var social = Evening(world);
+        club.In[agent.Id] = new ClubVisit
+        {
+            Since = Life.Now(world), Why = why, By = ask?.By,
+            Goal = Played(agent) || social ? 0 : 2 + Math.Floor(Life.Hash(world, agent.Id, "club-sets", world.Clock.Day) * 1.6),
+        };
+        club.Asked.Remove(agent.Id);
+        if (social && !Played(agent)) return;
+        if (club.Last.GetValueOrDefault(agent.Id, -1) != Works.Today(world)) club.Times[agent.Id] = club.Times.GetValueOrDefault(agent.Id) + 1;
+        club.Last[agent.Id] = Works.Today(world);
+    }
+
+    static bool PayDay(World world, Agent agent)
+    {
+        if (!Link.SpendPurse(world, agent, DAY_MARKS, ID, "club-day")) return false;
+        world.Town!.Club!.Paid[agent.Id] = Works.Today(world);
+        if (agent.Role == "player") Actions.Notify(world, $"Paid {DAY_MARKS:0} marks for a day at the Bellows");
+        return true;
+    }
+
+    static bool Join(World world, Agent agent)
+    {
+        if (!Link.SpendPurse(world, agent, WEEK_MARKS, ID, "club-join")) return false;
+        world.Town!.Club!.Members[agent.Id] = Works.Today(world) + MEMBER_DAYS - 1;
+        Keep(world, agent, "Joined the Bellows for the week", null, 20, 0.3);
+        if (agent.Role == "player") Actions.Notify(world, $"A member of the Bellows for {MEMBER_DAYS:0} days");
+        return true;
+    }
+
+    static bool Played(Agent agent) => agent.Role == "player" && !Autonomy.Acts(agent);
+
+    static void Keep(World world, Agent agent, string text, List<string>? with, double weight, double slant) =>
+        Memories.RecordMemory(world, agent, new MemoryInput { Text = text, Participants = with, Place = ID, Weight = weight, Slant = slant });
+
+    // ---- going
+
+    static double Walk(Agent agent) => (Math.Abs(agent.X - ClubPlan.Inside.X) + Math.Abs(agent.Z - ClubPlan.Inside.Z)) * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
+
+    /// <summary>What character has to say about an evening among weights and company.</summary>
+    static readonly (string Trait, double More)[] TASTE =
+    {
+        ("hot-headed", 0.14), ("vain", 0.2), ("ambitious", 0.16), ("playful", 0.12), ("gossip", 0.1), ("jealous", 0.06),
+        ("lazy", -0.2), ("bookish", -0.16), ("loner", -0.14), ("anxious", -0.12), ("family-minded", -0.12), ("romantic", -0.1), ("outdoorsy", -0.1), ("generous", -0.06),
+    };
+
+    /// <summary>How taken they are with it, 0..1: a day's chance of wanting to go.</summary>
+    static double Keen(World world, Agent agent)
+    {
+        var keen = 0.14 + Math.Min(0.16, Skills.Level(agent, "fitness") * 0.05) + agent.Traits.Sociability * 0.12 + (Life.Hash(world, agent.Id, "club-keen") - 0.5) * 0.24;
+        foreach (var (trait, more) in TASTE) if (Disposition.Has(agent, trait)) keen += more;
+        return Math.Clamp(keen, 0.03, 0.5);
+    }
+
+    /// <summary>Fit to go: fed, awake, of age, with the time for it before work, bed or an appointment, and the money.</summary>
+    static bool Fits(World world, Agent agent)
+    {
+        if (LifeStages.StageOf(agent) == "child" || agent.Needs.Hunger < SET_OUT_NEEDS || agent.Needs.Energy < SET_OUT_NEEDS) return false;
+        var walk = Walk(agent);
+        if (walk > 45 || Left(world) < LAST_ENTRY + walk) return false;
+        if (!PaidUp(world, agent) && Upkeep.Purse(world, agent.HouseholdId) < DAY_MARKS * 5) return false;
+        // (After work the evening is theirs at home too: supper, the plants, whoever is there.)
+        return Spare(world, agent, VISIT + walk * 2 + (Commute.Today(world, agent) != null || !Grown.Is(agent) ? AT_HOME : 0));
+    }
+
+    /// <summary>Whether so many minutes are free before work, bed or an appointment.</summary>
+    static bool Spare(World world, Agent agent, double minutes)
+    {
+        var now = world.Clock.Minute;
+        if (Commute.Today(world, agent) is { } job && now < job.End)
+        {
+            if (now >= job.Start) return false;
+            if (Commute.Plan(world, agent, job).LeaveBy - now < minutes) return false;
+        }
+        // (A school day is the pupils' work.)
+        if (!Grown.Is(agent) && Upbringing.SchoolDay(world.Clock.Day) && now < 15.5 * 60) return false;
+        return Rhythm.BedMinute(world, agent) - now >= minutes && !SocialStories.ReservedHour(world, agent);
+    }
+
+    /// <summary>The days most of them come (Tuesday, Thursday and Saturday), so that there is somebody to meet.</summary>
+    static bool Regulars(double day) => Calendar.WeekdayIndex(day) is 1 or 3 or 5;
+
+    /// <summary>Today is a day they feel like it, and this is their time for it: the morning, or after work.</summary>
+    static bool Wish(World world, Agent agent)
+    {
+        var club = world.Town!.Club!;
+        var today = Works.Today(world);
+        var last = club.Last.GetValueOrDefault(agent.Id, -9);
+        if (last >= today || Life.Hash(world, agent.Id, "club-day", today) >= Keen(world, agent) * (last == today - 1 ? 0.3 : 1) * (Regulars(today) ? 1.7 : 0.4) + (Weathers.WeatherOf(world).Wet ? 0.06 : 0)) return false;
+        var minute = world.Clock.Minute;
+        var early = Commute.Today(world, agent) is { } job ? job.Start >= 12 * 60 : Life.Hash(world, agent.Id, "club-hour", today) < 0.35;
+        return early ? minute < 11.5 * 60 : minute >= 16.5 * 60 && minute < 19.5 * 60;
+    }
+
+    /// <summary>What takes them there today, said to whoever asks. The same line is kept as why they chose it.</summary>
+    static string Reason(World world, Agent agent)
+    {
+        if (AskOf(world, agent) is { } ask) return $"{Life.NameOf(world, ask.By)} asked them along";
+        if (Evening(world)) return "The club evening is on";
+        if (Weathers.WeatherOf(world).Wet) return "Somewhere dry to stretch their legs";
+        if (Needs.MotiveLevelsOf(agent).Fun < 45) return "Wants to do something lively";
+        if (Skills.Level(agent, "fitness") >= 2) return "Likes to keep fit";
+        return agent.Needs.Social < 55 ? "Good company to train in" : "Feels like moving";
+    }
+
+    static ClubAsk? AskOf(World world, Agent agent) =>
+        world.Town!.Club!.Asked.TryGetValue(agent.Id, out var ask) && ask.Until >= Life.Now(world) ? ask : null;
+
+    /// <summary>Straight from the shift, rather than home and out again.</summary>
+    internal static bool AfterWork(World world, Agent agent) =>
+        On(world) && !world.LifeOff && agent.Life != null && Autonomy.Full(agent) && IsOpen(world) && Wish(world, agent) && Fits(world, agent) && !Wilting(world, agent);
+
+    /// <summary>The plant at home comes first: it is seen to on a quiet evening, and this would take that evening. (Asked only of someone about to go.)</summary>
+    static bool Wilting(World world, Agent agent) => world.Objects.Any((obj) => obj.ChunkId == agent.HomeChunkId && Plants.Thirsty(world, obj));
+
+    /// <summary>On the way there, or in.</summary>
+    internal static bool Bound(World world, Agent agent) =>
+        On(world) && (VisitOf(world, agent) != null || agent.Channels?.Posture is { Type: "go", Next.Label: GO });
+
+    /// <summary>Nobody strolls in by chance.</summary>
+    internal static bool OffLimits(Agent agent, double x, double z) =>
+        ClubPlan.Stands && ClubPlan.Within(x, z, 0.3) && !ClubPlan.Within(agent.X, agent.Z);
+
+    internal static void Begin(World world, Agent agent, Intent intent)
+    {
+        if (!On(world)) return;
+        if (intent.OfferId == WAIT_ID)
+        {
+            if (VisitOf(world, agent) is { } visit) visit.Waited += STEP_WAIT;
+            Actions.StandBy(world, agent, STEP_WAIT, WAIT);
+            return;
+        }
+        if (Actions.WalkIn(world, agent, ClubPlan.Inside, GO) && !Played(agent) && AskOf(world, agent) == null) BringSomeone(world, agent);
+    }
+
+    /// <summary>Now and then they ask a friend along, who weighs it like anything else.</summary>
+    static void BringSomeone(World world, Agent agent)
+    {
+        if (Life.Hash(world, agent.Id, "club-ask", world.Clock.Day) >= 0.4 + agent.Traits.Sociability * 0.5) return;
+        Agent? friend = null;
+        var most = 15.0;
+        foreach (var other in world.Agents)
+        {
+            if (other == agent || Played(other) || Bound(world, other) || !Autonomy.Full(other) || Relationships.IsBusy(other)) continue;
+            var fond = SocialModel.Feelings(world, other.Id, agent.Id).Friendship;
+            if (fond <= most || world.Town!.Club!.Last.GetValueOrDefault(other.Id, -1) == Works.Today(world)) continue;
+            if (SocialStories.NeedsSpace(world, other, agent) || !Fits(world, other)) continue;
+            (friend, most) = (other, fond);
+        }
+        if (friend != null) world.Town!.Club!.Asked[friend.Id] = new ClubAsk { By = agent.Id, Until = Life.Now(world) + 40 };
+    }
+
+    /// <summary>In at the door.</summary>
+    internal static void Arrived(World world, Agent agent)
+    {
+        if (!On(world) || VisitOf(world, agent) != null || !ClubPlan.Within(agent.X, agent.Z)) return;
+        if (Refuses(world, agent) is { } sorry)
+        {
+            Keep(world, agent, sorry, null, 12, -0.1);
+            return;
+        }
+        Enter(world, agent, AskOf(world, agent));
+    }
+
+    // ---- choosing
+
+    /// <summary>From <see cref="Decisions.ChooseIntent"/>: going there, or inside, the next thing to do.</summary>
+    internal static void Offer(World world, Agent agent, Action<double, Intent> consider)
+    {
+        if (!On(world) || world.LifeOff || agent.Life == null || !IsOpen(world)) return;
+        if (VisitOf(world, agent) is { } visit)
+        {
+            if (ClubPlan.Within(agent.X, agent.Z, 0.4)) Next(world, agent, visit, consider);
+            return;
+        }
+        if (Evening(world) && ClubPlan.Within(agent.X, agent.Z))
+        {
+            Sit(world, agent, 58, consider);
+            return;
+        }
+        if (Left(world) < LAST_ENTRY || !Autonomy.Full(agent)) return;
+        var asked = AskOf(world, agent) != null;
+        if (!asked && !Wish(world, agent) || !Fits(world, agent) || Wilting(world, agent)) return;
+        consider(asked ? 104 : 88 + (100 - Needs.MotiveLevelsOf(agent).Fun) * 0.15, new Intent { Type = "fun", OfferId = GO_ID });
+    }
+
+    static IEnumerable<SimObject> Free(World world, Agent agent) => world.Objects.Where((obj) =>
+        Is(obj) && obj.Unreachable != true && (string.IsNullOrEmpty(obj.OccupantId) || obj.OccupantId == agent.Id) &&
+        !ObjectActions.ReservedBy(world, obj.Id, agent.Id) && !Headway.Avoids(world, agent, obj.Id));
+
+    static void Next(World world, Agent agent, ClubVisit visit, Action<double, Intent> consider)
+    {
+        var left = Left(world);
+        var hurried = left < 20 || Life.Now(world) - visit.Since > VISIT_MOST || !Spare(world, agent, 20 + Walk(agent));
+        var fit = agent.Needs.Energy >= TRAIN_NEEDS && agent.Needs.Hunger >= TRAIN_NEEDS;
+        var free = Free(world, agent).ToList();
+        if (visit.Done < visit.Goal && fit && !hurried && visit.Waited < WAIT_MOST)
+        {
+            if (!visit.Changed)
+            {
+                if (free.FirstOrDefault((obj) => obj.Kind == "clublocker") is { } locker) consider(128, Intent.Use("fun", locker.Id, "club-change"));
+                else consider(118, new Intent { Type = "fun", OfferId = WAIT_ID });
+                return;
+            }
+            if (visit.Done >= 1 && !visit.Drank && free.FirstOrDefault((obj) => obj.Kind == "clubbar") is { } bar)
+            {
+                consider(122, Intent.Use("fun", bar.Id, "club-water"));
+                return;
+            }
+            // The one they like best today of those free and not done yet, beside a friend if there is one.
+            var set = Workouts.ALL.Where((row) => !visit.On.Contains(row.Fixture))
+                .SelectMany((row) => free.Where((obj) => ObjectActions.FixtureOf(obj) == row.Fixture).Select((obj) => (Row: row, Obj: obj)))
+                .OrderByDescending((pair) => Life.Hash(world, agent.Id, pair.Row.OfferId, world.Clock.Day) + (Beside(world, agent, visit, pair.Obj) ? 0.35 : 0))
+                .ThenBy((pair) => pair.Obj.Id, StringComparer.Ordinal).FirstOrDefault();
+            if (set.Obj != null) consider(120, Intent.Use("fun", set.Obj.Id, set.Row.OfferId));
+            else consider(116, new Intent { Type = "fun", OfferId = WAIT_ID });
+            return;
+        }
+        if (visit.Done > 0 && !visit.Showered)
+        {
+            if (free.FirstOrDefault((obj) => obj.Kind == "shower") is { } shower)
+                consider(124, Intent.Use("wash", shower.Id, ObjectActions.OffersFor(shower)[0].Id));
+            else if (visit.Waited < WAIT_MOST * 2 && left > 25) consider(116, new Intent { Type = "fun", OfferId = WAIT_ID });
+            return;
+        }
+        if (visit.Lounged || hurried || !fit) return;
+        if (visit.With.Count == 0 && Life.Hash(world, agent.Id, "club-stay", world.Clock.Day) > agent.Traits.Sociability) return;
+        Sit(world, agent, 74, consider);
+    }
+
+    static bool Beside(World world, Agent agent, ClubVisit visit, SimObject obj) => world.Agents.Any((other) =>
+        other != agent && (other.Id == visit.By || VisitOf(world, other)?.By == agent.Id) && Math.Abs(other.X - obj.X) + Math.Abs(other.Z - obj.Z) < 3);
+
+    /// <summary>In the lounge: one of the things to do there, or somebody to talk to.</summary>
+    static void Sit(World world, Agent agent, double score, Action<double, Intent> consider)
+    {
+        var purse = Upkeep.Purse(world, agent.HouseholdId);
+        foreach (var obj in Free(world, agent))
+        {
+            var id = obj.Kind switch
+            {
+                "sofa" => ObjectActions.OffersFor(obj).FirstOrDefault((offer) => offer.Verb == "sit")?.Id,
+                "clubchair" => "club-draughts",
+                "clubfloor" => "club-dance",
+                "clubbar" => purse < 30 ? "club-water" : agent.Needs.Hunger < 62 ? "club-snack" : "club-drink",
+                _ => null,
+            };
+            if (id != null) consider(score + Life.Hash(world, agent.Id, id, world.Clock.Day) * 14 - Decisions.Staleness(world, agent, obj.Id), Intent.Use("fun", obj.Id, id));
+        }
+        foreach (var other in world.Agents)
+        {
+            if (other == agent || agent.SocialCooldown > 0 || !ClubPlan.Within(other.X, other.Z) || Relationships.IsBusy(other) || SocialStories.NeedsSpace(world, agent, other)) continue;
+            consider(score + (100 - agent.Needs.Social) * 0.2, new Intent { Type = "seek", PartnerId = other.Id });
+        }
+    }
+
+    /// <summary>Why they chose it, where it is the club's to say.</summary>
+    internal static string? WhyOf(World world, Agent agent, Intent intent, SimObject? piece)
+    {
+        if (!On(world)) return null;
+        if (intent.OfferId == GO_ID) return Reason(world, agent);
+        if (intent.OfferId == WAIT_ID) return "Somebody else is on it";
+        if (!Is(piece)) return null;
+        return intent.OfferId switch
+        {
+            "club-change" => "Changing before the first set",
+            "club-water" => "Thirsty",
+            "club-snack" => "Peckish",
+            "club-drink" or "club-draughts" or "club-dance" => "Staying a while in good company",
+            _ => piece!.Kind switch { "shower" => "Washing off the workout", "sofa" => "Catching their breath", _ => VisitOf(world, agent)?.Why ?? "Feels like moving" },
+        };
+    }
+
+    // ---- inside
+
+    /// <summary>In their training things: from changing until the shower.</summary>
+    internal static bool Active(World world, Agent agent, Action action) =>
+        action.ObjectId?.StartsWith("club-", StringComparison.Ordinal) == true && VisitOf(world, agent) is { Changed: true, Showered: false };
+
+    /// <summary>A use of one of its pieces is over (a set's own effect is <see cref="Workouts.Done"/>).</summary>
+    internal static void Finished(World world, Agent agent, SimObject obj, string clip, string? label)
+    {
+        if (!On(world) || VisitOf(world, agent) is not { } visit)
+        {
+            if (label == JOIN) Join(world, agent);
+            else if (label == PAY && !PaidUp(world, agent)) PayDay(world, agent);
+            return;
+        }
+        if (Workouts.Of(label) is { } set)
+        {
+            visit.Done += 1;
+            visit.Showered = false;
+            if (!visit.On.Contains(set.Fixture)) visit.On.Add(set.Fixture);
+            Alongside(world, agent, visit);
+            if (visit.Done >= 2 && !visit.Drank) Life.AddMoodlet(world, agent, "thirsty", "Thirsty", -2, "tense", 60);
+            return;
+        }
+        var side = agent.Motives ??= Needs.StartingMotives(agent.Needs);
+        switch (label)
+        {
+            case PAY:
+                if (!PaidUp(world, agent)) PayDay(world, agent);
+                break;
+            case JOIN:
+                if (!Member(world, agent)) Join(world, agent);
+                break;
+            case CHANGE:
+                visit.Changed = true;
+                Dress.ChangeInto(world, agent, "active", "context", null, () => Life.Hash(world, agent.Id, "club-dress", world.Clock.Day));
+                break;
+            case WATER or DRINK or SNACK:
+                visit.Drank = true;
+                agent.Life!.Moodlets.RemoveAll((mood) => mood.Id == "thirsty");
+                if (label == DRINK && Link.SpendPurse(world, agent, DRINK_MARKS, ID, "club-drink")) side.Fun = Needs.ClampNeed(side.Fun + 5);
+                if (label == SNACK && Link.SpendPurse(world, agent, SNACK_MARKS, ID, "club-snack")) agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + 16);
+                visit.Lounged |= label != WATER || visit.Done >= visit.Goal;
+                break;
+            case DRAUGHTS or DANCE:
+                visit.Lounged = true;
+                Alongside(world, agent, visit);
+                break;
+            default:
+                if (obj.Kind == "shower") visit.Showered = true;
+                if (obj.Kind == "sofa") visit.Lounged = true;
+                break;
+        }
+    }
+
+    /// <summary>Those at it close by, get to know each other: a little each set, and a memory the first time.</summary>
+    static void Alongside(World world, Agent agent, ClubVisit visit)
+    {
+        foreach (var other in world.Agents)
+        {
+            if (other == agent || VisitOf(world, other) is not { } theirs || other.Action?.Type != "use" || JsMath.Hypot(other.X - agent.X, other.Z - agent.Z) > 7) continue;
+            var before = SocialModel.Feelings(world, agent.Id, other.Id).Familiarity;
+            SocialModel.Nudge(world, agent.Id, other.Id, ("familiarity", 2), ("friendship", 1.5));
+            SocialModel.Nudge(world, other.Id, agent.Id, ("familiarity", 2), ("friendship", 1.5));
+            if (!visit.With.Contains(other.Id)) Relationships.ShiftAffinity(world, agent.Id, other.Id, 5);
+            agent.Needs.Social = Needs.ClampNeed(agent.Needs.Social + 3);
+            if (visit.With.Contains(other.Id)) continue;
+            visit.With.Add(other.Id);
+            if (!theirs.With.Contains(agent.Id)) theirs.With.Add(agent.Id);
+            Link.NoteMeeting(world, agent.Id, other.Id);
+            var met = before < 12;
+            foreach (var (me, them) in new[] { (agent, other), (other, agent) })
+                Keep(world, me, met ? $"Got to know {Life.First(them)} at the Bellows" : $"Trained at the Bellows with {Life.First(them)}", new List<string> { them.Id }, met ? 30 : 18, 0.4);
+        }
+    }
+
+    /// <summary>Once a sim minute: visits that are over, and closing time.</summary>
+    internal static void Tick(World world)
+    {
+        if (!On(world)) return;
+        var club = world.Town!.Club!;
+        if (club.In.Count > 0)
+        {
+            foreach (var id in club.In.Keys.ToList())
+            {
+                var agent = Life.Find(world, id);
+                if (agent == null || !ClubPlan.Within(agent.X, agent.Z, 0.4) && agent.Channels?.Posture is not { Type: "go", Next.ObjectId: { } to } ||
+                    agent.Channels?.Posture is { Type: "go", Next.ObjectId: { } far } && !ClubPlan.Within(agent.X, agent.Z, 0.4) && !far.StartsWith("club-", StringComparison.Ordinal))
+                    Left(world, club, id, agent);
+            }
+        }
+        if (club.Asked.Count > 0)
+            foreach (var id in club.Asked.Where((row) => row.Value.Until < Life.Now(world)).Select((row) => row.Key).ToList()) club.Asked.Remove(id);
+        var past = world.Clock.Minute - Hours(world.Clock.Day).Closes;
+        if (past is < 0 or > 60) return;
+        foreach (var agent in world.Agents)
+            if (ClubPlan.Within(agent.X, agent.Z) && (agent.Story ?? 0) == 0) SeeOut(world, agent);
+    }
+
+    static void SeeOut(World world, Agent agent)
+    {
+        // (Already on the way out, or home.)
+        if (agent.Channels?.Posture is { Type: "go", Next.Type: not "talk" } walk && (walk.Next?.ObjectId == null || !walk.Next.ObjectId.StartsWith("club-", StringComparison.Ordinal))) return;
+        if (agent.Role == "player") Actions.Notify(world, "The Bellows is closing for the night");
+        SocialModel.DropMember(world, agent.Id);
+        Drop(world, agent);
+        // (Nobody led them out by hand, even if they had not yet chosen what to do next.)
+        if (agent.Role == "player" && agent.Life != null && Autonomy.Acts(agent)) agent.Life.SelfDirected = true;
+        Actions.WalkIn(world, agent, ClubPlan.Outside, OUT);
+    }
+
+    /// <summary>Whatever they were at ends. Someone living their own day still does: led by hand they would walk at the hand's pace, an hour and a half to the door at full speed.</summary>
+    internal static void Drop(World world, Agent agent)
+    {
+        var self = agent.Life?.SelfDirected;
+        Actions.CancelAction(world, agent);
+        if (agent.Life != null) agent.Life.SelfDirected = self;
+    }
+
+    static void Left(World world, ClubState club, string id, Agent? agent)
+    {
+        var visit = club.In[id];
+        club.In.Remove(id);
+        if (agent == null || visit.Done == 0) return;
+        var with = visit.With.Count > 0 ? $" with {string.Join(" and ", visit.With.Take(2).Select((other) => Life.NameOf(world, other)))}" : "";
+        Keep(world, agent, $"A good session at the Bellows{with}", visit.With.Count > 0 ? visit.With.Take(3).ToList() : null, 20, 0.4);
+        if (visit.With.Count > 0) Town.Post(world, "life", $"{Life.First(agent)} trained at the Bellows{with}", visit.With.Prepend(id).Take(4).ToList());
+    }
+
+    // ---- asking somebody along
+
+    internal static bool MayAsk(World world, Agent actor, Agent target) =>
+        On(world) && !world.LifeOff && actor.Life != null && target.Life != null && Left(world) >= LAST_ENTRY && LifeStages.StageOf(actor) != "child" && LifeStages.StageOf(target) != "child" &&
+        VisitOf(world, target) == null && SocialModel.PostureOf(target) is not ("sleep" or "wash" or "work") && target.Action?.Type is not ("shift" or "ride") &&
+        SocialModel.Feelings(world, target.Id, actor.Id).Friendship >= 15;
+
+    internal static SocialReply Answer(World world, Agent target)
+    {
+        var name = Life.First(target);
+        if (target.Needs.Energy < SET_OUT_NEEDS) return SocialReply.Refuse($"{name} is too tired to train.") with { Busy = true };
+        if (target.Needs.Hunger < SET_OUT_NEEDS) return SocialReply.Refuse($"{name} needs to eat first.") with { Busy = true };
+        return Fits(world, target) ? SocialReply.Accept($"{name} fetches their things.") : SocialReply.Refuse($"{name} hasn't the time today.") with { Busy = true };
+    }
+
+    /// <summary>They said yes: both walk there.</summary>
+    internal static SocialResult SetOut(World world, Agent actor, Agent target, string line)
+    {
+        world.Town!.Club!.Asked[target.Id] = new ClubAsk { By = actor.Id, Until = Life.Now(world) + 60 };
+        foreach (var agent in new[] { actor, target })
+        {
+            SocialModel.DropMember(world, agent.Id);
+            if (ClubPlan.Within(agent.X, agent.Z)) continue;
+            Drop(world, agent);
+            Begin(world, agent, new Intent { Type = "fun", OfferId = GO_ID });
+        }
+        return new SocialResult(line, actor.Role == "player", false, new List<string>(), new List<SocialMove>());
+    }
+}

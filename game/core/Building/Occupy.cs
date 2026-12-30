@@ -44,6 +44,8 @@ public sealed record WalkField
     public List<FieldTerrain> Terrain { get; init; } = new();
     public List<FieldAddress> Addresses { get; init; } = new();
     public double Foundation { get; init; }
+    /// <summary>The Bellows stands (<see cref="Hearth.Core.Sim.ClubPlan"/>): the played lane, not the parity world.</summary>
+    public bool Club { get; init; }
 }
 
 /// <summary>A walker the stair can move between stories.</summary>
@@ -286,7 +288,7 @@ public static class Occupy
     public static void PublishModel(HouseholdModel? model, bool ashBath = false, bool openLawn = false) =>
         PublishModels(model != null && Placed(model) ? new[] { model } : Array.Empty<HouseholdModel>(), ashBath, openLawn);
 
-    public static void PublishModels(IEnumerable<HouseholdModel> models, bool ashBath, bool openLawn)
+    public static void PublishModels(IEnumerable<HouseholdModel> models, bool ashBath, bool openLawn, bool club = false)
     {
         var placed = models.ToList();
         var lots = placed.Select(FieldFromModel).ToList();
@@ -305,6 +307,7 @@ public static class Occupy
         foreach (var shell in placed)
             if (Hearth.Core.Sim.HomePlots.Entrance(shell) is { } entry) next.Entries[shell.ResidencePlaceId] = entry;
         if (openLawn) next = next with { OmitPieces = new HashSet<string>(next.OmitPieces ?? new HashSet<string>()) { Hearth.Core.Sim.Layout.UNDRAWN } };
+        if (club) next = Hearth.Core.Sim.ClubPlan.Close(next);
         SetWalkField(ashBath ? AshBath.Close(next) : next);
     }
 
@@ -348,7 +351,7 @@ public static class Occupy
             if (span.Story != story) continue;
             if (HitsSpan(span, point, radius)) return true;
         }
-        return false;
+        return field.Club && story == 0 && Hearth.Core.Sim.ClubPlan.Blocks(point, radius);
     }
 
     public static double TerrainHeight(double x, double z)

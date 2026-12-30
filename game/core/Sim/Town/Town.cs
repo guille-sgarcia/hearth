@@ -103,6 +103,7 @@ public static class Town
         if (!minuteTurned) return;
         Happenings.Count(world);
         Happenings.MaybeHost(world);
+        Club.Tick(world);
         Chill(world);
         if (Math.Floor(now / 60) != Math.Floor(before / 60)) NoticeHour(world);
     }

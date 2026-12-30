@@ -60,6 +60,8 @@ public static class Headway
         if (intent.OfferId == Makeshift.FLOOR_ID) return Actions.HOME_TO_SLEEP;
         if (intent.OfferId == Actions.WAIT_FOR_KITCHEN) return Actions.WAIT_FOR_KITCHEN;
         if (intent.OfferId == "day-walk") return Actions.GREEN_WALK;
+        if (intent.OfferId == Club.GO_ID) return Club.GO;
+        if (intent.OfferId == Club.WAIT_ID) return Club.WAIT;
         if (intent.Type == "study") return Study.TRAINING_ROOM_OBJECT;
         if (intent.Type == "tend") return LaneShop.LANE_SHOP_ID;
         return intent.ObjectId ?? intent.PartnerId ?? intent.HostHouseholdId ?? intent.WorkplaceId ??

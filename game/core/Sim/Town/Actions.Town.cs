@@ -64,6 +64,22 @@ public static partial class Actions
         }
     }
 
+    /// <summary>To a spot in the club, by the desk; or stand a few minutes until a machine is free.</summary>
+    internal static bool WalkIn(World world, Agent agent, Spot to, string label)
+    {
+        var spot = ClearSpot(world, agent, to.X, to.Z, 0);
+        if (spot == null) return false;
+        Go(world, agent, spot.X, spot.Z, Followup.Idle(label));
+        return PostureOf(agent)?.Type == "go";
+    }
+
+    internal static void StandBy(World world, Agent agent, double minutes, string label)
+    {
+        var running = Channels.EnsureChannels(agent).Posture;
+        if (running != null) Commit(world, agent, running, null);
+        Take(agent, new Action { Type = "linger", Label = label, Remaining = minutes });
+    }
+
     /// <summary>No bed, no sofa, no chair: home, to a spot by the wall, and down (<see cref="Makeshift"/>).</summary>
     static void LieOnFloor(World world, Agent agent)
     {
@@ -102,6 +118,14 @@ public static partial class Actions
     static void ProgressLinger(World world, Agent agent, Action action, double simMinutes)
     {
         if (action.Label == Makeshift.FLOOR) { SleepOnFloor(world, agent, action, simMinutes); return; }
+        if (action.Label == Club.WAIT)
+        {
+            action.Remaining = (action.Remaining ?? 0) - simMinutes;
+            if (action.Remaining > 0) return;
+            Commit(world, agent, action, null);
+            PromoteQueue(world, agent);
+            return;
+        }
         if (action.WorkplaceId is { } workplace)
         {
             var job = Commute.Today(world, agent);
