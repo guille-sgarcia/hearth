@@ -1,0 +1,19 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/kitchen.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "drum": [
+      0.31,
+      0.44,
+      0
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "dryer",
+  "front": "+X"
+}

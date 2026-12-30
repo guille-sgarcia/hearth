@@ -284,6 +284,7 @@ public partial class BuildMode : Node3D
         _world.BuildRevision += 1;
         // The sim is paused and still owns the live walk field. Publishing previews
         // would recompute reachability from every doorstep on each mouse movement.
+        if (System.Environment.GetEnvironmentVariable("EARLIER") == "1") { BuildLife.PublishHousehold(_world); pieceId = null; }
         if (pieceId != null)
         {
             Household.RefreshPiece(_session.Model, pieceId);
@@ -318,12 +319,15 @@ public partial class BuildMode : Node3D
 
     void FinishSync(string? message)
     {
+        var probeTime = System.Diagnostics.Stopwatch.StartNew();
+
         if (_lane != null) BuiltinDrawing.ApplyAll(_lane.Lane, _world.Buildings.Values);
         ResumeSettles();
         _marked = null;
         if (message != null) Toast(message);
         PaintRooms(message != null && _lastRooms.Count > 0);
         _hud.Paint();
+        GD.Print($"TIMER game/src/Build/BuildMode.cs {probeTime.Elapsed.TotalMilliseconds:F2} ms");
     }
 
     public void Toast(string text) => _hud.Toast(text);

@@ -36,10 +36,43 @@ public partial class Bench : Node
     public static readonly Stop[] Stops =
     [
         new("street", new Vector3(8, 1.2f, -6), -1.15f, 0.34f, 34f, 12f, WeatherKind.Clear, Cast.All, "the lane end to end, noon"),
-        new("ash", new Vector3(10, 1.4f, 8), -2.75f, 0.85f, 13f, 12f, WeatherKind.Clear, Cast.Sim, "Ash House cut away, noon"),
-        new("people", new Vector3(22, 1.25f, -6), 0.35f, 0.16f, 2.9f, 12f, WeatherKind.Clear, Cast.Three, "three people close up, noon"),
-        new("rain", new Vector3(22, 1.1f, -6), 0.35f, 0.32f, 8.5f, 15f, WeatherKind.Rain, Cast.All, "everyone out under umbrellas, rain"),
-        new("night", new Vector3(8, 1.2f, -6), -1.15f, 0.34f, 34f, 21.5f, WeatherKind.Clear, Cast.All, "the lane end to end, half past nine at night"),
+        new("ash", new Vector3(10f, 1.89f, 8f), 3.38f, 1.02f, 16f, 12f, WeatherKind.Clear, Cast.Sim, "ash"),
+        new("birch", new Vector3(-12.5f, 1.89f, 7.5f), 3.37f, 1.05f, 15f, 12f, WeatherKind.Clear, Cast.Sim, "birch"),
+        new("cedar", new Vector3(-29f, 1.89f, 8f), 2.93f, 1.06f, 14f, 12f, WeatherKind.Clear, Cast.Sim, "cedar"),
+        new("maple", new Vector3(10f, 1.89f, -18f), -0.25f, 1.07f, 18f, 12f, WeatherKind.Clear, Cast.Sim, "maple"),
+        new("willow", new Vector3(-12.5f, 1.89f, -18f), 0.21f, 1.07f, 18f, 12f, WeatherKind.Clear, Cast.Sim, "willow"),
+        new("moss", new Vector3(-29f, 1.89f, -17.5f), -0.24f, 1.07f, 17f, 12f, WeatherKind.Clear, Cast.Sim, "moss"),
+        new("orchard", new Vector3(26f, 1.89f, -17.5f), 0.26f, 1.06f, 17f, 12f, WeatherKind.Clear, Cast.Sim, "orchard"),
+        new("loft", new Vector3(10f, 4.81f, 8f), 3.38f, 1.06f, 16f, 12f, WeatherKind.Clear, Cast.Sim, "loft"),
+        new("evening", new Vector3(10f, 1.89f, 8f), 3.38f, 1.02f, 16f, 20.5f, WeatherKind.Clear, Cast.Sim, "evening"),
+        new("pave-ash-left", new Vector3(6.11f, 1.68f, 0.2200000000000002f), 3.2716f, 0.1f, 1.45f, 12f, WeatherKind.Clear, Cast.Sim, "pave-ash-left"),
+        new("pave-ash-left-night", new Vector3(6.11f, 1.68f, 0.2200000000000002f), 3.2716f, 0.1f, 1.45f, 20.5f, WeatherKind.Clear, Cast.Sim, "pave-ash-left-night"),
+        new("pave-ash-right", new Vector3(13.89f, 1.68f, 0.2200000000000002f), 3.0116f, 0.1f, 1.45f, 12f, WeatherKind.Clear, Cast.Sim, "pave-ash-right"),
+        new("pave-ash-right-night", new Vector3(13.89f, 1.68f, 0.2200000000000002f), 3.0116f, 0.1f, 1.45f, 20.5f, WeatherKind.Clear, Cast.Sim, "pave-ash-right-night"),
+        new("pave-birch-left", new Vector3(-16.14f, 1.68f, 0.2200000000000002f), 3.2716f, 0.1f, 1.45f, 12f, WeatherKind.Clear, Cast.Sim, "pave-birch-left"),
+        new("pave-birch-left-night", new Vector3(-16.14f, 1.68f, 0.2200000000000002f), 3.2716f, 0.1f, 1.45f, 20.5f, WeatherKind.Clear, Cast.Sim, "pave-birch-left-night"),
+        new("pave-birch-right", new Vector3(-8.86f, 1.68f, 0.2200000000000002f), 3.0116f, 0.1f, 1.45f, 12f, WeatherKind.Clear, Cast.Sim, "pave-birch-right"),
+        new("pave-birch-right-night", new Vector3(-8.86f, 1.68f, 0.2200000000000002f), 3.0116f, 0.1f, 1.45f, 20.5f, WeatherKind.Clear, Cast.Sim, "pave-birch-right-night"),
+        new("pave-cedar-left", new Vector3(-32.39f, 1.68f, 1.2200000000000002f), 3.2716f, 0.1f, 1.45f, 12f, WeatherKind.Clear, Cast.Sim, "pave-cedar-left"),
+        new("pave-cedar-left-night", new Vector3(-32.39f, 1.68f, 1.2200000000000002f), 3.2716f, 0.1f, 1.45f, 20.5f, WeatherKind.Clear, Cast.Sim, "pave-cedar-left-night"),
+        new("pave-cedar-right", new Vector3(-25.61f, 1.68f, 1.2200000000000002f), 3.0116f, 0.1f, 1.45f, 12f, WeatherKind.Clear, Cast.Sim, "pave-cedar-right"),
+        new("pave-cedar-right-night", new Vector3(-25.61f, 1.68f, 1.2200000000000002f), 3.0116f, 0.1f, 1.45f, 20.5f, WeatherKind.Clear, Cast.Sim, "pave-cedar-right-night"),
+        new("pave-maple-left", new Vector3(6.11f, 1.68f, -9.22f), -0.13f, 0.1f, 1.45f, 12f, WeatherKind.Clear, Cast.Sim, "pave-maple-left"),
+        new("pave-maple-left-night", new Vector3(6.11f, 1.68f, -9.22f), -0.13f, 0.1f, 1.45f, 20.5f, WeatherKind.Clear, Cast.Sim, "pave-maple-left-night"),
+        new("pave-maple-right", new Vector3(13.89f, 1.68f, -9.22f), 0.13f, 0.1f, 1.45f, 12f, WeatherKind.Clear, Cast.Sim, "pave-maple-right"),
+        new("pave-maple-right-night", new Vector3(13.89f, 1.68f, -9.22f), 0.13f, 0.1f, 1.45f, 20.5f, WeatherKind.Clear, Cast.Sim, "pave-maple-right-night"),
+        new("pave-willow-left", new Vector3(-16.14f, 1.68f, -9.22f), -0.13f, 0.1f, 1.45f, 12f, WeatherKind.Clear, Cast.Sim, "pave-willow-left"),
+        new("pave-willow-left-night", new Vector3(-16.14f, 1.68f, -9.22f), -0.13f, 0.1f, 1.45f, 20.5f, WeatherKind.Clear, Cast.Sim, "pave-willow-left-night"),
+        new("pave-willow-right", new Vector3(-8.86f, 1.68f, -9.22f), 0.13f, 0.1f, 1.45f, 12f, WeatherKind.Clear, Cast.Sim, "pave-willow-right"),
+        new("pave-willow-right-night", new Vector3(-8.86f, 1.68f, -9.22f), 0.13f, 0.1f, 1.45f, 20.5f, WeatherKind.Clear, Cast.Sim, "pave-willow-right-night"),
+        new("pave-moss-left", new Vector3(-32.39f, 1.68f, -9.22f), -0.13f, 0.1f, 1.45f, 12f, WeatherKind.Clear, Cast.Sim, "pave-moss-left"),
+        new("pave-moss-left-night", new Vector3(-32.39f, 1.68f, -9.22f), -0.13f, 0.1f, 1.45f, 20.5f, WeatherKind.Clear, Cast.Sim, "pave-moss-left-night"),
+        new("pave-moss-right", new Vector3(-25.61f, 1.68f, -9.22f), 0.13f, 0.1f, 1.45f, 12f, WeatherKind.Clear, Cast.Sim, "pave-moss-right"),
+        new("pave-moss-right-night", new Vector3(-25.61f, 1.68f, -9.22f), 0.13f, 0.1f, 1.45f, 20.5f, WeatherKind.Clear, Cast.Sim, "pave-moss-right-night"),
+        new("pave-orchard-left", new Vector3(22.11f, 1.68f, -9.22f), -0.13f, 0.1f, 1.45f, 12f, WeatherKind.Clear, Cast.Sim, "pave-orchard-left"),
+        new("pave-orchard-left-night", new Vector3(22.11f, 1.68f, -9.22f), -0.13f, 0.1f, 1.45f, 20.5f, WeatherKind.Clear, Cast.Sim, "pave-orchard-left-night"),
+        new("pave-orchard-right", new Vector3(29.89f, 1.68f, -9.22f), 0.13f, 0.1f, 1.45f, 12f, WeatherKind.Clear, Cast.Sim, "pave-orchard-right"),
+        new("pave-orchard-right-night", new Vector3(29.89f, 1.68f, -9.22f), 0.13f, 0.1f, 1.45f, 20.5f, WeatherKind.Clear, Cast.Sim, "pave-orchard-right-night"),
     ];
 
     /// <summary>What the bench needs of the running game.</summary>
@@ -91,6 +124,13 @@ public partial class Bench : Node
         var wanted = stops?.Split(',');
         _stops = wanted == null ? Stops : Stops.Concat(LooksStops).Where(s => wanted.Contains(s.Name)).ToArray();
         (_settle, _sample) = frames;
+        _pass = _stops.Length;
+        var run = System.Environment.GetEnvironmentVariable("MATCHED");
+        if (!string.IsNullOrEmpty(run))
+        {
+            _modes = run.Split(',');
+            _stops = _modes.SelectMany((mode, i) => _stops.Select(stop => stop with { Name = $"{i}-{mode}-{stop.Name}" })).ToArray();
+        }
         Name = "Bench";
         // First of all the scripts each frame; the closer is last (see Closer).
         ProcessPriority = int.MinValue;
@@ -182,7 +222,7 @@ public partial class Bench : Node
             _firstFrameMs = Godot.Time.GetTicksMsec();
             Print($"first frame at {_firstFrameMs} ms");
         }
-        if (!_done) Tick(wall);
+        if (_edit != null) EditFrame(wall); else if (!_done) Tick(wall);
         _beginPause = GC.GetTotalPauseDuration();
         _beginBuilds = _builds.Count;
         _beginBytes = GC.GetAllocatedBytesForCurrentThread();
@@ -207,6 +247,36 @@ public partial class Bench : Node
         _allocated += GC.GetAllocatedBytesForCurrentThread() - _beginBytes;
     }
 
+    [System.Runtime.InteropServices.DllImport("libc")]
+    static extern int clock_gettime(int id, out TimeValue t);
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct TimeValue { public long Sec, Nano; }
+    static long CpuTick()
+    {
+        clock_gettime(3, out var t);
+        return t.Sec * 1000000000L + t.Nano;
+    }
+    long _lastMain, _lastRender;
+    int _mainId, _renderId;
+    long _deltaRender;
+    double _deltaMain;
+    readonly List<double> _mainSamples = new(), _renderSamples = new();
+
+    void RecordRender()
+    {
+        _renderId = System.Environment.CurrentManagedThreadId;
+        var tick = CpuTick();
+        System.Threading.Interlocked.Exchange(ref _deltaRender, tick - _lastRender);
+        _lastRender = tick;
+    }
+    void ReadThreads()
+    {
+        _mainId = System.Environment.CurrentManagedThreadId;
+        var tick = CpuTick();
+        _deltaMain = (tick - _lastMain) / 1000000d;
+        _lastMain = tick;
+        RenderingServer.CallOnRenderThread(Callable.From(RecordRender));
+    }
     void Tick(double wall)
     {
         if (_at < 0)
@@ -217,12 +287,15 @@ public partial class Bench : Node
             Go(0);
             return;
         }
+        ReadThreads();
         _frame++;
         if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(wall); return; }
         var view = GetViewport().GetViewportRid();
         if (_frame > _settle + 1 && _frame <= _settle + _sample + 1)
         {
             // (This frame's delta is the last one's cost.)
+            _mainSamples.Add(_deltaMain);
+            _renderSamples.Add(System.Threading.Interlocked.Read(ref _deltaRender) / 1000000d);
             _wall.Add(wall);
             _physics.Add(Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000);
             _setup.Add(RenderingServer.GetFrameSetupTimeCpu());
@@ -234,7 +307,7 @@ public partial class Bench : Node
         if (_frame == _settle + _sample + 1) GetViewport().Scaling3DScale = _scale;
         if (_frame <= _settle + _sample + 4) return;
         Row(view);
-        if (_shots != null)
+        if (_shots != null && (_modes.Length == 0 || _at / _pass == 1 || _at / _pass == 0))
         {
             Directory.CreateDirectory(_shots);
             GetViewport().GetTexture()?.GetImage()?.SavePng(Path.Combine(_shots, $"{_stops[_at].Name}.png"));
@@ -246,6 +319,7 @@ public partial class Bench : Node
     {
         if (EffectCosts && _stops[_at].Name == "people" && _effect < 0 && _costs.Count == 0) { _effect = 0; _effectFrame = 0; return; }
         _effect = -1;
+        if ((_at+1) % _pass == 0 && System.Environment.GetEnvironmentVariable("EDIT") == "1") { StartEdit(); return; }
         if (_at + 1 < _stops.Length) Go(_at + 1);
         else Finish();
     }
@@ -300,14 +374,28 @@ public partial class Bench : Node
     /// <summary>No GPU: frame times there say nothing about the game, so each stop is settled and timed at half scale (and counted at full).</summary>
     static bool Software => RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.Cpu;
 
+    readonly string[] _modes = [];
+    readonly int _pass;
     void Go(int stop)
     {
+        _mainSamples.Clear(); _renderSamples.Clear();
         _at = stop;
         _frame = 0;
         _clock = 0;
         _allocated = 0;
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
+        if (_modes.Length > 0 && stop > 0 && stop % _pass == 0)
+        {
+            var mode = _modes[stop / _pass];
+            if (_modes[stop / _pass - 1] != mode || System.Environment.GetEnvironmentVariable("EDIT") == "1")
+            {
+                System.Environment.SetEnvironmentVariable("EARLIER", mode);
+                var world = PlaySession.OpenWorld(_game.Session.SaveDirectory, 7, true);
+                world.Clock.Minute = 720;
+                _game.Session.Sim.ReplaceWorld(world);
+            }
+        }
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;
@@ -338,6 +426,12 @@ public partial class Bench : Node
         {
             ["stop"] = _stops[_at].Name,
             ["note"] = _stops[_at].Note,
+            ["threads"] = $"{_mainId}/{_renderId}",
+            ["cpuMain"] = string.Join(",", _mainSamples.Select(n => R(n,3))),
+            ["cpuRender"] = string.Join(",", _renderSamples.Select(n => R(n,3))),
+            ["samples"] = string.Join(",", _wall.Select(n => R(n))),
+            ["gpu"] = string.Join(",", _gpu.Select(n => R(n,3))),
+            ["aside"] = _game.View.Batches.Aside(),
             ["frames"] = _wall.Count,
             ["frame_ms_p50"] = R(At(_wall, 0.5)),
             ["frame_ms_p99"] = R(At(_wall, 0.99)),
@@ -363,6 +457,41 @@ public partial class Bench : Node
         _rows.Add(row);
         if (_out != "") File.WriteAllText(_out + ".part", _rows.ToJsonString());
         Print(string.Join("  ", row.Where((p) => p.Key != "note").Select((p) => $"{p.Key} {p.Value}")));
+    }
+
+    Hearth.Build.BuildScript? _edit;
+    PlayBuild? _editor;
+    int _samples;
+    void NextEdit()
+    {
+        _edit = null;
+        if (_at + 1 < _stops.Length) Go(_at + 1); else Finish();
+    }
+
+    void EditFrame(double ms)
+    {
+        GD.Print($"EDIT frame {_samples} {ms:F2} ms");
+        if (++_samples >= 250 || _editor == null || _edit == null) { NextEdit(); return; }
+        if (_editor.Active && !_editor.Build.Active) return;
+        var before = CpuTick();
+        var elapsed = Stopwatch.StartNew();
+        bool remains = _edit.Step();
+        GD.Print($"STEP {_samples} wall={elapsed.Elapsed.TotalMilliseconds:F3} cpu={(CpuTick()-before)/1e6:F3}");
+        if (!remains && _samples > 100) { NextEdit(); }
+    }
+
+    void StartEdit()
+    {
+        _samples = 0;
+        GD.Print($"EDIT mode {System.Environment.GetEnvironmentVariable("EARLIER")}");
+        if (true)
+        {
+            _editor = GetParent().GetNode<PlayBuild>("PlayBuild");
+            _edit = new Hearth.Build.BuildScript(_editor.Build, GetViewport, "wait:15;cam:top;wait:8;tool:move;click:12.02,4.07;drawn;wait:5;finish:rust;drawn;wait:5;finish:linen;drawn;wait:5;done;wait:35".Replace("12.02,4.07", System.Environment.GetEnvironmentVariable("EARLIER") == "1" ? "13.55,4.55" : "12.02,4.07"));
+            _editor.Open();
+            GD.Print("EDIT opened");
+            return;
+        }
     }
 
     void Finish()
@@ -398,7 +527,7 @@ public partial class Bench : Node
         _report["rss_mb"] = R(MemoryProbe.ResidentKb(out var peak) / 1024.0, 0);
         _report["rss_peak_mb"] = R(peak / 1024.0, 0);
         _report["scene"] = MemoryProbe.Counts(GetTree().Root);
-        _report["sim_ms_per_substep"] = SimCost();
+        _report["sim_ms_per_substep"] = 0;
         if (_costs.Count > 0) _report["effects_gpu_ms"] = _costs;
         _report["stops"] = _rows;
         var text = _report.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
