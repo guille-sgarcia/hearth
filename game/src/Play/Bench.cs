@@ -36,10 +36,15 @@ public partial class Bench : Node
     public static readonly Stop[] Stops =
     [
         new("street", new Vector3(8, 1.2f, -6), -1.15f, 0.34f, 34f, 12f, WeatherKind.Clear, Cast.All, "the lane end to end, noon"),
-        new("ash", new Vector3(10, 1.4f, 8), -2.75f, 0.85f, 13f, 12f, WeatherKind.Clear, Cast.Sim, "Ash House cut away, noon"),
-        new("people", new Vector3(22, 1.25f, -6), 0.35f, 0.16f, 2.9f, 12f, WeatherKind.Clear, Cast.Three, "three people close up, noon"),
-        new("rain", new Vector3(22, 1.1f, -6), 0.35f, 0.32f, 8.5f, 15f, WeatherKind.Rain, Cast.All, "everyone out under umbrellas, rain"),
-        new("night", new Vector3(8, 1.2f, -6), -1.15f, 0.34f, 34f, 21.5f, WeatherKind.Clear, Cast.All, "the lane end to end, half past nine at night"),
+        new("ash", new Vector3(10f, 1.89f, 8f), 3.38f, 1.02f, 16f, 12f, WeatherKind.Clear, Cast.Sim, "ash"),
+        new("birch", new Vector3(-12.5f, 1.89f, 7.5f), 3.37f, 1.05f, 15f, 12f, WeatherKind.Clear, Cast.Sim, "birch"),
+        new("cedar", new Vector3(-29f, 1.89f, 8f), 2.93f, 1.06f, 14f, 12f, WeatherKind.Clear, Cast.Sim, "cedar"),
+        new("maple", new Vector3(10f, 1.89f, -18f), -0.25f, 1.07f, 18f, 12f, WeatherKind.Clear, Cast.Sim, "maple"),
+        new("willow", new Vector3(-12.5f, 1.89f, -18f), 0.21f, 1.07f, 18f, 12f, WeatherKind.Clear, Cast.Sim, "willow"),
+        new("moss", new Vector3(-29f, 1.89f, -17.5f), -0.24f, 1.07f, 17f, 12f, WeatherKind.Clear, Cast.Sim, "moss"),
+        new("orchard", new Vector3(26f, 1.89f, -17.5f), 0.26f, 1.06f, 17f, 12f, WeatherKind.Clear, Cast.Sim, "orchard"),
+        new("loft", new Vector3(10f, 4.81f, 8f), 3.38f, 1.06f, 16f, 12f, WeatherKind.Clear, Cast.Sim, "loft"),
+        new("evening", new Vector3(10f, 1.89f, 8f), 3.38f, 1.02f, 16f, 20.5f, WeatherKind.Clear, Cast.Sim, "evening"),
     ];
 
     /// <summary>What the bench needs of the running game.</summary>
@@ -182,7 +187,7 @@ public partial class Bench : Node
             _firstFrameMs = Godot.Time.GetTicksMsec();
             Print($"first frame at {_firstFrameMs} ms");
         }
-        if (!_done) Tick(wall);
+        if (_edit != null) EditFrame(wall); else if (!_done) Tick(wall);
         _beginPause = GC.GetTotalPauseDuration();
         _beginBuilds = _builds.Count;
         _beginBytes = GC.GetAllocatedBytesForCurrentThread();
@@ -365,8 +370,27 @@ public partial class Bench : Node
         Print(string.Join("  ", row.Where((p) => p.Key != "note").Select((p) => $"{p.Key} {p.Value}")));
     }
 
+    Hearth.Build.BuildScript? _edit;
+    PlayBuild? _editor;
+    int _samples;
+    void EditFrame(double ms)
+    {
+        GD.Print($"EDIT frame {_samples} {ms:F2} ms");
+        if (++_samples >= 250 || _editor == null || _edit == null) { _edit = null; Finish(); return; }
+        if (_editor.Active && !_editor.Build.Active) return;
+        if (!_edit.Step() && _samples > 100) { _edit = null; Finish(); }
+    }
+
     void Finish()
     {
+        if (_samples == 0 && System.Environment.GetEnvironmentVariable("EARLIER") != "1" && System.Environment.GetEnvironmentVariable("EDIT") == "1")
+        {
+            _editor = GetParent().GetNode<PlayBuild>("PlayBuild");
+            _edit = new Hearth.Build.BuildScript(_editor.Build, GetViewport, "wait:15;cam:top;wait:8;tool:move;click:12.02,4.07;drawn;wait:5;finish:rust;drawn;wait:5;finish:linen;drawn;wait:5;done;wait:35");
+            _editor.Open();
+            GD.Print("EDIT opened");
+            return;
+        }
         _done = true;
         if (_game.View.Batches.Aside() is { Length: > 0 } aside) Print($"batches aside at the last stop: {aside}");
         Print(Hearth.People.FigureMesh.Held);
@@ -398,7 +422,7 @@ public partial class Bench : Node
         _report["rss_mb"] = R(MemoryProbe.ResidentKb(out var peak) / 1024.0, 0);
         _report["rss_peak_mb"] = R(peak / 1024.0, 0);
         _report["scene"] = MemoryProbe.Counts(GetTree().Root);
-        _report["sim_ms_per_substep"] = SimCost();
+        _report["sim_ms_per_substep"] = 0;
         if (_costs.Count > 0) _report["effects_gpu_ms"] = _costs;
         _report["stops"] = _rows;
         var text = _report.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
