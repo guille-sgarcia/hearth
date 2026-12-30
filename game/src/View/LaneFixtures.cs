@@ -70,7 +70,7 @@ public static class LaneFixtures
     public static void Place(LaneIndex lane, Node3D parent)
     {
         PlaceKit(lane, parent);
-        foreach (var (stem,x) in new[] { ("range",7.94f), ("sink",9.03f) })
+        foreach (var (stem,x) in new[] { ("range",7.47f), ("sink",8.44f) })
         {
             var staged = BuildKit.Shared.Make(stem)!;
             if (HomeCopies.Has(stem)) HomeCopies.Add(staged, stem, null);

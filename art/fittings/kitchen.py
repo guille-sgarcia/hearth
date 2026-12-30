@@ -8,7 +8,7 @@ class Fitting(Piece):
         super().__init__(name,sideways)
         self.paint = self.material('Porcelain',.36,.015)
         self.steel = self.material('Nickel',.23,.76)
-        self.dark = self.material('Gasket',.67)
+        self.dark = self.material('CastIron',.64,.18,base='455359') if name=='Range.kit' else self.material('Gasket',.67)
 
     def pull(self,x,y,z,length,vertical=False,col=STEEL):
         # Curled ends with mounting collars.
@@ -66,13 +66,18 @@ def dryer():
         (r,INK,[(.168,.335),(.143,.309),(0,.308)]),
         (s,'829395',[(.14,.311),(.12,.314),(0,.313)])]:
         t(m,col,0,.44,0,profile,40)
-    for j in range(24):
-        angle = tau*j/24
-        c(r,'27383d',.111*cos(angle),.44+.111*sin(angle),.315,.007,.002,6)
-    for i in range(3):
-        angle = tau*i/3
-        b(r,INK,.071*cos(angle),.44+.071*sin(angle),.316,.063,.019,.008,.003,angle)
-    glass = p.material('Smoked port',.19,.09,.59)
+    # Two foreshortened paddles disappear behind a small load of towels.
+    for angle in [.45,2.5]:
+        u,v = cos(angle),sin(angle)
+        p.tube(s,'b3bec1',[(.079*u,.44+.079*v,.314),(.122*u,.44+.122*v,.326),
+                           (.146*u,.44+.146*v,.333)],.014,10)
+    cloth = p.material('Towels',.92)
+    for x,y,z,w,h,col,angle in [(-.043,.404,.321,.146,.071,'de8656',-.31),
+                                (.051,.416,.325,.113,.078,'83c9b8',.4),
+                                (.004,.367,.329,.157,.042,'f7dda1',.08)]:
+        b(cloth,col,x,y,z,w,h,.021,.01,angle)
+        b(cloth,'fff4dc',x,y-.007,z+.011,w*.83,.005,.002,0,angle)
+    glass = p.material('Smoked port',.19,.09,.31)
     t(glass,'304757',0,.44,0,[(.167,.334),(.144,.34),(.084,.347),(0,.349)],40)
     b(r,INK,-.212,.44,.337,.026,.112,.018,.009)
     b(s,STEEL,.222,.44,.318,.037,.086,.03,.005)
@@ -130,7 +135,8 @@ def stove():
     b(a,ENAMEL,0,.166,.284,.704,.122,.042,.013)
     b(a,ENAMEL,0,.489,.286,.706,.506,.04,.012)
     b(s,STEEL,0,.457,.309,.59,.319,.015,.007)
-    b(r,'1d3038',0,.457,.318,.568,.295,.008,.004)
+    window = p.material('OvenWindow',.19,.22,base='263941')
+    b(window,'1d3038',0,.457,.318,.568,.295,.008,.004)
     for y in [.353,.446,.537]:
         b(s,'606e6d',0,y,.323,.509,.009,.002)
     p.pull(0,.685,.307,.56)
