@@ -100,40 +100,51 @@ public class BondLedgerTests(ITestOutputHelper log)
     {
         foreach (var seed in Seeds)
         {
-            var w = ReactionTests.Calm(seed);
-            var a = w.Agents.First(p => p.Id == "jonah");
-            var b = w.Agents.First(p => p.Id == "nia");
-            var teller = w.Agents.First(p => p.Id == "adele");
-            var row = SocialModel.Feelings(w, a.Id, b.Id);
-            (row.Friendship, row.Resentment, row.Contributions) = (20, 39, null);
-            var reverse = SocialModel.Feelings(w, b.Id, a.Id);
-            (reverse.Familiarity, reverse.Resentment) = (50, 0);
-            var original = Life.Remember(w, teller, "turned_away", "Nia didn't ask me in", b.Id, -0.35, 34);
-            Chatter.Apply(w, teller, a, new("gossip", "Pass it on", 1, b.Id, original.Id), "lands", true);
-            ReactionTests.Stand(a, 0, 0);
-            ReactionTests.Stand(b, 4, 0, a);
-            a.Yaw = Math.PI / 2;
-            Reactions.Tick(w);
-            var reaction = w.Life!.RecentReactions!.Single(r => r.Kind == "away" && r.ActorId == a.Id);
-            Assert.NotNull(reaction.ResultId);
-            var cause = Assert.Single(ReactionHistory.Explain(w, reaction).Causes);
-            Assert.Equal(teller.Id, cause.Heard);
-            Assert.Equal(original.Id, cause.From?.Id);
-            Assert.Equal(original.Text, cause.From?.Text);
-            Assert.Equal(39, BondLedger.Without(row, row.Contributions!).Resentment, 6);
+            var w = Worlds.CreateLane(seed);
+            Life.Ensure(w);
+            StartWithGossip(w);
         }
+    }
+
+    // Exercise the same lane twice. Keep the unprompted denominator independent
+    // of the controlled scene so quiet seeds cannot silently skip the source check.
+    static void StartWithGossip(World w)
+    {
+        var a = w.Agents.First(p => p.Id == "jonah");
+        var b = w.Agents.First(p => p.Id == "nia");
+        var teller = w.Agents.First(p => p.Id == "adele");
+        var row = SocialModel.Feelings(w, a.Id, b.Id);
+        (row.Friendship, row.Resentment, row.Contributions) = (20, 39, null);
+        var reverse = SocialModel.Feelings(w, b.Id, a.Id);
+        (reverse.Familiarity, reverse.Resentment) = (50, 0);
+        var original = Life.Remember(w, teller, "turned_away", "Nia didn't ask me in", b.Id, -0.35, 34);
+        Chatter.Apply(w, teller, a, new("gossip", "Pass it on", 1, b.Id, original.Id), "lands", true);
+        ReactionTests.Stand(a, 0, 0);
+        ReactionTests.Stand(b, 4, 0, a);
+        a.Yaw = Math.PI / 2;
+        Reactions.Tick(w);
+        var reaction = w.Life!.RecentReactions!.Single(r => r.Kind == "away" && r.ActorId == a.Id);
+        Assert.NotNull(reaction.ResultId);
+        var cause = Assert.Single(ReactionHistory.Explain(w, reaction).Causes);
+        Assert.Equal(teller.Id, cause.Heard);
+        Assert.Equal(original.Id, cause.From?.Id);
+        Assert.Equal(original.Text, cause.From?.Text);
+        Assert.Equal(39, BondLedger.Without(row, row.Contributions!).Resentment, 6);
     }
 
     static readonly int[] Seeds = { 7, 42, 12, 15, 24, 33, 52, 68 };
 
-    [Fact]
-    public void FourWeeksOfDecisions()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FourWeeksOfDecisions(bool startWithGossip)
     {
         int total = 0, named = 0, gossip = 0;
         foreach (var seed in Seeds)
         {
             var w = Worlds.CreateLane(seed);
             Life.Ensure(w);
+            if (startWithGossip) StartWithGossip(w);
             w.Clock.TimeScale = 9;
             ReactionRecord? last = null;
             int count = 0, covered = 0, heard = 0;
@@ -179,11 +190,12 @@ public class BondLedgerTests(ITestOutputHelper log)
                 last = records[^1];
             }
             log.WriteLine($"Seed {seed}: {covered}/{count}, hearsay {heard}. {string.Join(", ", kinds)}");
+            if (startWithGossip) Assert.True(heard > 0, $"Missing gossip chain for seed {seed}");
             total += count;
             named += covered;
             gossip += heard;
         }
-        log.WriteLine($"Four weeks: {named}/{total}, hearsay {gossip}");
+        log.WriteLine($"Four weeks (gossip scene {startWithGossip}): {named}/{total}, hearsay {gossip}");
         Assert.True(total > 0 && 5 * named >= 4 * total, $"Only {named}/{total} decisions named memories");
         Assert.True(gossip > 0);
     }
