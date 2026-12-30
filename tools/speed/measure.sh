@@ -22,6 +22,11 @@ for run in "$@"; do
   flags=()
   args=("--bench=$stem.json" "--picture=$quality")
   case "$index" in
+    looks-*)
+      export SPEED_PRESETS=low,medium,high
+      args+=(--bench-stops=twelve,ash --bench-frames=80,240 --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off)
+      ;;
+    rain-pair*) flags+=(--gpu-profile); args+=("--bench-shots=$stem" --bench-stops=rain);;
     effect-*) args+=(--bench-effects "--bench-stops=${index#effect-}" --bench-frames=90,60);;
     profile) flags+=(--gpu-profile); args+=("--bench-shots=$stem");;
     play-*) for i in {1..100}; do cat "$D/play-pattern.txt"; done > "$dir/play.txt"; export HEARTH_TRACE="$stem.csv"; args=(--new --hour=11 "--picture=$quality" "--script=$dir/play.txt");;
@@ -29,5 +34,5 @@ for run in "$@"; do
   timeout -k 3 285 "$dir/Hearth.x86_64" --audio-driver Dummy --resolution 1920x1080 "${flags[@]}" -- "${args[@]}" > "$stem.log" 2>&1
   date +%s >> "$stem.load"
   tower-load >> "$stem.load"
-  unset HEARTH_TRACE
+  unset HEARTH_TRACE SPEED_PRESETS
 done

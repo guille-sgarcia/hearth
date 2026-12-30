@@ -21,6 +21,15 @@ for side in A B; do
   url=$(cat "$job/$side.url")
   bash "$D/fetch.sh" "$job/$side" "${url##*/}"
 done
+if [[ ${2:-} == looks ]]; then
+  for n in 1 2 3; do
+    order=(A B)
+    if [[ $n == 2 ]]; then order=(B A); fi
+    bash "$D/locked.sh" bash "$D/measure.sh" "$(basename "$job")/${order[0]}:low:looks-$n" "$(basename "$job")/${order[1]}:low:looks-$n"
+    python3 "$D/looks.py" "$job" "$n"
+  done
+  exit 0
+fi
 for q in low medium high; do
   for n in 1 2 3; do
     order=(A B)
