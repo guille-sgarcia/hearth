@@ -59,13 +59,20 @@ public static class HomeCopies
     {
         var plain = new Gathered();
         var lit = new Dictionary<Material, Gathered>();
+        Gathered? privacy = null;
         foreach (var mesh in meshes)
         {
             var at = Under(mesh, root);
             for (var i = 0; i < mesh.Mesh.GetSurfaceCount(); i++)
             {
                 if ((mesh.GetSurfaceOverrideMaterial(i) ?? mesh.Mesh.SurfaceGetMaterial(i)) is not BaseMaterial3D material) continue;
-                if (material.Transparency != BaseMaterial3D.TransparencyEnum.Disabled) continue;
+                if (material.Transparency != BaseMaterial3D.TransparencyEnum.Disabled)
+                {
+                    // Keep the frosted band when the clear glass drops away. It casts no solid shadow up close.
+                    if (material.ResourceName == "Mist")
+                        (privacy ??= new Gathered()).Add(mesh.Mesh.SurfaceGetArrays(i), at, Colors.White, true);
+                    continue;
+                }
                 var into = plain;
                 if (material.EmissionEnabled && !lit.TryGetValue(material, out into!)) lit[material] = into = new Gathered();
                 // The small relief tiles need no texture lookup on the distant copy. Carry their
@@ -84,7 +91,24 @@ public static class HomeCopies
         var made = new List<(Gathered, Material)>();
         if (plain.Index.Count > 0) made.Add((plain, Painted));
         foreach (var (material, part) in lit) made.Add((part, material));
-        return made.Count > 0 ? (Lighter(made), Lighter(made.Select((m) => (m.Item1.Fewer(), m.Item2)).ToList())) : null;
+        if (made.Count == 0) return null;
+        var whole = Lighter(made);
+        var far = made.Select((m) => (m.Item1.Fewer(), m.Item2)).ToList();
+        if (privacy != null && plain.Index.Count > 0)
+        {
+            var band = far[0].Item1;
+            // A pane has only one face. The opaque shared material culls back faces.
+            foreach (var side in new[] { 1, -1 })
+            {
+                var offset = band.At.Count;
+                band.At.AddRange(privacy.At);
+                band.Normal.AddRange(privacy.Normal.Select(n => n * side));
+                band.Tint.AddRange(privacy.Tint);
+                foreach (var i in privacy.Index) band.Index.Add(offset + i);
+                if (side < 0) band.Index.Reverse(band.Index.Count - privacy.Index.Count, privacy.Index.Count);
+            }
+        }
+        return (whole, Lighter(far));
     }
 
     public static Transform3D Under(Node3D mesh, Node3D root)
