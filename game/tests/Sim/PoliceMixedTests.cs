@@ -25,7 +25,7 @@ public class PoliceMixedTests
         {
             var w = CrimePathTests.Bad(seed: seed);
             var plan = CrimePathTests.Begin(w);
-            CrimePathTests.Play(w, 22, () => plan.State == "over" || plan.CaseId != null && Crime.File(w, plan.CaseId) != null);
+            CrimePathTests.Play(w, 22, () => plan.CaseId is { } id ? Crime.File(w, id) != null : plan.State == "over");
             if (plan.CaseId == null || Crime.File(w, plan.CaseId) == null)
             {
                 output.WriteLine($"SKIP {seed} {plan.State} {plan.End} {plan.Way} {watch.Elapsed.TotalSeconds:F1}s");
@@ -42,9 +42,10 @@ public class PoliceMixedTests
         output.WriteLine($"SAMPLE {accepted}");
     }
 
-    static string Work(World w, string id, bool careful)
+    string Work(World w, string id, bool careful)
     {
         var a = CrimeSample.P(w, "mira");
+        CrimePathTests.MakePlayer(w, careful ? "mira" : "jonah");
         Careers.TakeOn(w, a, Careers.Police);
         while (Life.JobStep(w, a.Id) < 3 && Life.Promote(w, a, false)) { }
         foreach (var skill in new[] { "logic", "charisma" }) Skills.Practice(a, skill, 450);
@@ -58,7 +59,7 @@ public class PoliceMixedTests
             var file = Crime.File(w, id);
             if (file == null || file.State is not ("open" or "charged")) break;
             var minute = w.Clock.Minute;
-            if (lastShift != w.Clock.Day && minute is >= 460 and < 870 && Town.WorkDay(Careers.Police, w.Clock.Day))
+            if (careful && lastShift != w.Clock.Day && minute is >= 460 and < 870 && Town.WorkDay(Careers.Police, w.Clock.Day))
             {
                 lastShift = w.Clock.Day;
                 Actions.AttendWork(w, a, Station.Id, "follow");
@@ -66,13 +67,14 @@ public class PoliceMixedTests
             if (a.Action is { Type: "shift", WorkplaceId: Station.Id } shift)
             {
                 worked++;
+                if (worked % 12 == 1 && worked < 90)
+                    output.WriteLine($"AT {careful} {now:F0} {a.X:F1},{a.Z:F1} {shift.PoliceOrder?.Task} {shift.Label} {shift.Waypoints?.Count} {shift.Waypoints?.FirstOrDefault()?.X},{shift.Waypoints?.FirstOrDefault()?.Z}");
                 if (shift.Waypoints != null) walked++;
-                if (now >= next && shift is { Waypoints: null, PoliceOrder: null })
+                if (careful && now >= next && shift is { Waypoints: null, PoliceOrder: null })
                 {
-                    if (careful) Choose(w, a, file);
-                    else Investigation.Decide(w, a);
+                    Choose(w, a, file);
                     if (shift.PoliceOrder != null) orders++;
-                    next = now + (careful ? 5 : 30);
+                    next = now + 5;
                 }
             }
             SimLoop.Simulate(w, 1);
