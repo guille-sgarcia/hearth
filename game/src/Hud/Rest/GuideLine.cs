@@ -149,6 +149,8 @@ public sealed partial class GuideLine : Control
             Face.AddChild(caret);
             Kit.Lit(title, true);
             Kit.Lit(count, true);
+            // (Larger letters come after the words.)
+            foreach (var one in new Control[] { title, count, skip }) one.MinimumSizeChanged += Settle;
         }
 
         public bool Folded { set { caret.Texture = HudIcons.Get(value ? "caret-down" : "caret-up"); Settle(); } }
@@ -169,8 +171,11 @@ public sealed partial class GuideLine : Control
             var (a, b) = (title.GetCombinedMinimumSize(), count.GetCombinedMinimumSize());
             (title.Position, title.Size) = (new Vector2(20, (Size.Y - a.Y) / 2).Round(), a);
             (caret.Position, caret.Size) = (new Vector2(Size.X - 36, (Size.Y - 20) / 2), new Vector2(20, 20));
-            (count.Position, count.Size) = (new Vector2(Size.X - 46 - b.X - (skip.Visible ? 58 : 0), (Size.Y - b.Y) / 2).Round(), b);
-            (skip.Position, skip.Size) = (new Vector2(Size.X - 96, 7), new Vector2(54, 32));
+            var word = skip.GetCombinedMinimumSize().X;
+            var end = Size.X - 42;
+            (skip.Position, skip.Size) = (new Vector2(end - word, 7), new Vector2(word, 32));
+            if (skip.Visible) end -= word;
+            (count.Position, count.Size) = (new Vector2(end - 6 - b.X, (Size.Y - b.Y) / 2).Round(), b);
         }
     }
 
@@ -183,7 +188,10 @@ public sealed partial class GuideLine : Control
         {
             Kit.Lit(word, true);
             Face.AddChild(word);
+            word.MinimumSizeChanged += UpdateMinimumSize;
         }
+
+        public override Vector2 _GetMinimumSize() => new(Mathf.Ceil(word?.GetCombinedMinimumSize().X ?? 0) + 18, 32);
 
         protected override void Settle()
         {
