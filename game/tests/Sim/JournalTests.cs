@@ -65,6 +65,8 @@ public class JournalTests
         mira.Life!.Goals ??= new GoalBook();
         Assert.True(LifeGoals.Choose(w, mira, "cook"));
         var book = mira.Life.Goals!;
+        // (The first way of the two it turns: the best cook on the lane.)
+        book.Held[0].Path = "a";
         (book.Cooked, book.Fed, book.CookDays) = (30, 30, 30);
         mira.Skills = new List<Skill> { new() { Id = "cooking", Part = Skills.PART, Tick = 100 } };
         while (LifeGoals.Check(w, mira)) { }
