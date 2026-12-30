@@ -16,6 +16,9 @@ public sealed record JusticePage(JusticeRoute Route, string Title, string Head, 
 {
     public List<JusticeLine> Lines { get; init; } = new();
     public List<JusticeLine> Foot { get; init; } = new();
+    public JusticeLine? Assignment { get; init; }
+    public double? CourtMark { get; init; }
+    public string Advice { get; init; } = "";
     public string? Message { get; set; }
 }
 
@@ -25,6 +28,8 @@ public sealed record JusticeView(StoryOptions Options, bool Plan, bool Warning, 
 /// <summary>Sim thread only. File details are read on demand, never for a closed board.</summary>
 public static partial class JusticeData
 {
+    public const string Own = "My own duties", Help = "Help the crew";
+
     sealed class Selection
     {
         public JusticeRoute? Route;
@@ -87,7 +92,8 @@ public static partial class JusticeData
         if (action is { Verb: "petty" }) { Crime.SetPetty(world, action.Target == "on"); return null; }
         if (route == null || action == null || !Grown.Is(player)) return null;
         var page = Build(world, player, route);
-        var chosen = page?.Lines.Concat(page.Foot).FirstOrDefault(line => line.Send == action);
+        var chosen = page?.Assignment?.Send == action ? page.Assignment :
+            page?.Lines.Concat(page.Foot).FirstOrDefault(line => line.Send == action);
         if (chosen == null) return selection.Message = "That choice is no longer available.";
         if (chosen.Refused != null) return selection.Message = chosen.Refused;
         return selection.Message = Send(world, player, route, action);

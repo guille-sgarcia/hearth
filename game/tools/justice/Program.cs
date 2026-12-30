@@ -79,8 +79,20 @@ for (int i = 0; i < 3; i++) Check(Careers.StepUp(w, officer), "No promotion");
 var id = CrimeSample.Stage(w).Id;
 w.Clock.Minute = 12 * 60;
 Shift.BeginShift(officer, Station.Id, w);
-Capture(w, officer, new("desk"));
-Capture(w, officer, new("career"));
+Careers.SetWay(w, officer, "steady");
+var desk = Capture(w, officer, new("desk"));
+Check(desk.Assignment?.Text == JusticeData.Own && desk.Assignment.Send != null, "Own duties not selected");
+var change = desk.Assignment!.Send;
+Check(JusticeData.Apply(w, officer, desk.Route, change) == null, "Cannot help");
+var helping = JusticeData.Read(w, officer)!.Page!.Assignment;
+Check(helping?.Text == JusticeData.Help && officer.Life?.Work?.Way == "help", "Wrong duty selected");
+Check(JusticeData.Apply(w, officer, desk.Route, change) != null && officer.Life?.Work?.Way == "help", "Duplicate press reversed duty");
+Check(JusticeData.Apply(w, officer, desk.Route, helping!.Send) == null && officer.Life?.Work?.Way == null, "Cannot resume duties");
+Skills.Practice(officer, "fitness", 20);
+var rank = Capture(w, officer, new("career"));
+Check(rank.Lines.Any(l => l.Text == $"Logic {Skills.Level(officer, "logic")} of 4"), "Missing skill progress");
+Check(rank.Lines.Last().Icon == "check-circle" &&
+    rank.Lines.SkipWhile(l => l.Icon != "check-circle").All(l => l.Icon == "check-circle"), "Completed conditions out of order");
 Capture(w, officer, new("files"));
 var search = Capture(w, officer, new("search", id));
 Check(search.Lines.Select(l => l.Send?.Target).SequenceEqual(Detecting.Spots(w, id).Select(s => s.Id)), "Incomplete scene search");
@@ -101,6 +113,9 @@ Investigation.Advance(w, officer, officer.Action!, 30);
 var suspect = Crime.File(w, id)!.Clues.Single().Points ?? throw new Exception("Lab did not identify the sample");
 var person = CrimeSample.P(w, suspect);
 Detecting.Name(w, id, suspect, officer.Id);
+var weak = Capture(w, officer, new("person", id, suspect), "thin");
+var early = Law.Weigh(w, id, suspect);
+Check(!early.Holds && weak.CourtMark == Law.PROVED / 100 && weak.Advice.Contains(early.Lacks.First()), "Missing court shortfall");
 // Use the officer's actual interview clock, not a made-up duration for the person being questioned.
 (officer.X, officer.Z) = (person.X, person.Z);
 var question = new JusticeRoute("way", id, suspect, "saw");
@@ -111,8 +126,11 @@ Investigation.Advance(w, officer, officer.Action, minutes);
 foreach (var (who, topic) in new[] { (CrimeSample.NEIGHBOUR, "saw"), (CrimeSample.HEARER, "heard") })
     Detecting.Ask(w, id, who, officer.Id, topic, "calm", 1);
 foreach (var page in new[] { "case", "clues", "people", "statements", "ask" }) Capture(w, officer, new(page, id));
-Capture(w, officer, new("person", id, suspect));
-Capture(w, officer, new("charge", id, suspect));
+var evidence = Capture(w, officer, new("person", id, suspect));
+var charge = Capture(w, officer, new("charge", id, suspect));
+var verdict = Duties.DutyViewOf(w, Station.Id)!.Choices.Single(c => c.Id == $"arrest|{id}|{suspect}").Detail;
+Check(Law.Weigh(w, id, suspect).Holds && evidence.Advice == verdict && charge.Advice == verdict &&
+    evidence.CourtMark == Law.PROVED / 100 && charge.CourtMark == evidence.CourtMark, "Hearing advice disagrees with station");
 Check(Law.Weigh(w, id, suspect).MayArrest, "Insufficient evidence");
 (officer.X, officer.Z) = (person.X, person.Z);
 Check(JusticeData.Apply(w, officer, new("charge", id, suspect), new("arrest", suspect)) == null, "Arrest refused");

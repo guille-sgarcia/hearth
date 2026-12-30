@@ -17,6 +17,9 @@ public sealed class JusticePanel : InfoPanel
     readonly Heading head;
     readonly Label meter = Kit.Words("", 19, 720, wrap: true);
     readonly Bar bar = new Bar(12).Plain();
+    readonly ColorRect courtMark = new() { Color = Kit.Ink, MouseFilter = Control.MouseFilterEnum.Ignore };
+    readonly Label advice = Kit.Words("", 19, 660, wrap: true);
+    readonly Segments duty;
     readonly Label message = Kit.Words("", 19, 600, Kit.LowInk, wrap: true);
     readonly HFlowContainer actions = new() { Alignment = FlowContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
     JusticeRoute? route;
@@ -35,6 +38,11 @@ public sealed class JusticePanel : InfoPanel
         Root.Top.AddChild(head.Row);
         Root.Top.AddChild(meter);
         Root.Top.AddChild(bar);
+        bar.AddChild(courtMark);
+        Root.Top.AddChild(advice);
+        duty = new Segments([JusticeData.Own, JusticeData.Help], "", Assign)
+            { Alignment = BoxContainer.AlignmentMode.Center };
+        Root.Top.AddChild(duty);
         Root.Top.AddChild(message);
         actions.AddThemeConstantOverride("h_separation", 6);
         actions.AddThemeConstantOverride("v_separation", 6);
@@ -43,6 +51,14 @@ public sealed class JusticePanel : InfoPanel
     }
 
     protected override Control ButtonOnTray => hud.JournalButton;
+
+    void Assign(string choice)
+    {
+        if (drawn?.Assignment is not { } current) return;
+        // Only light a change after the station has accepted it.
+        duty.Chosen = current.Text;
+        if (choice != current.Text) Press(current);
+    }
 
     internal void ClickedAt(Vector2 point)
     {
@@ -151,6 +167,17 @@ public sealed class JusticePanel : InfoPanel
         Say(meter, page.Meter);
         bar.Visible = page.Share != null;
         if (page.Share is { } share) bar.Share = (float)share;
+        courtMark.Visible = page.CourtMark != null;
+        if (page.CourtMark is { } mark)
+        {
+            courtMark.AnchorLeft = courtMark.AnchorRight = (float)mark;
+            courtMark.AnchorBottom = 1;
+            courtMark.OffsetLeft = courtMark.OffsetTop = -2;
+            courtMark.OffsetRight = courtMark.OffsetBottom = 2;
+        }
+        Say(advice, page.Advice);
+        duty.Visible = page.Assignment != null;
+        if (page.Assignment != null) duty.Chosen = page.Assignment.Text;
         Say(message, page.Message ?? "");
         Root.Top.Visible = !settings;
         for (int i = 0; i < page.Lines.Count; i++)
@@ -215,6 +242,7 @@ public sealed class JusticePanel : InfoPanel
     internal bool Preview()
     {
         if (System.Environment.GetEnvironmentVariable("HEARTH_JUSTICE_SHEETS") is not { Length: > 0 } folder) return false;
+        if (!Array.Exists(OS.GetCmdlineUserArgs(), arg => arg.StartsWith("--script=", StringComparison.Ordinal))) return false;
         if (deck.Count == 0)
         {
             var json = System.IO.File.ReadAllText(System.IO.Path.Combine(folder, "hearth-justice-views.json"));

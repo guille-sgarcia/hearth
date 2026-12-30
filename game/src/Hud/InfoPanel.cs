@@ -140,7 +140,11 @@ public abstract class InfoPanel
             picture.Head.Visible = who != null && state.People.ContainsKey(who);
             icon.Visible = !picture.Head.Visible;
             if (picture.Head.Visible) picture.Set(state, who!);
-            else icon.Texture = HudIcons.Get(mark);
+            else
+            {
+                icon.Texture = HudIcons.Get(mark);
+                icon.SelfModulate = mark == "check-circle" ? Kit.Plus : Kit.IconInk;
+            }
             Say(text, title);
             Say(note, detail);
             arrow.Visible = tip.Length > 0;

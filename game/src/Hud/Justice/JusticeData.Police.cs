@@ -13,6 +13,41 @@ public static partial class JusticeData
         "heard" => "What did you hear?", _ => "A question about someone"
     };
 
+    // NextNeeds exposes the target in its label only. Don't copy the promotion table:
+    // keep the original condition if it isn't a known skill or already reports progress.
+    static string Progress(Agent a, WorkNeed need)
+    {
+        if (need.Done) return need.Label;
+        var parts = need.Label.Split(" level ", StringSplitOptions.None);
+        if (parts.Length == 2 && int.TryParse(parts[1], out var goal))
+        {
+            var skill = Skills.IDS.FirstOrDefault(id => id.Equals(parts[0], StringComparison.OrdinalIgnoreCase)
+                || Skills.Label(id) == parts[0]);
+            if (skill != null) return $"{parts[0]} {Skills.Level(a, skill)} of {goal}";
+        }
+        // These targets are private to Careers. Show the actual score, not a guessed goal.
+        if (need.Label == "Good standing") return $"{need.Label} · {Math.Floor(a.Life!.Standing)}";
+        if (need.Label == $"{Careers.CrewOf(Careers.Police)?.Boss} thinks well of them")
+            return $"{need.Label} · {Math.Floor(a.Life!.Work?.Boss ?? 0)}";
+        return need.Label;
+    }
+
+    static string HearingAdvice(World w, JusticeRoute route, Weight weight)
+    {
+        // The police order carries the hearing advice for named suspects. On a short
+        // card keep just the first gap; Lacks also covers people not yet named.
+        var order = $"arrest|{route.File}|{route.Person}";
+        var advice = Duties.DutyViewOf(w, Station.Id)?.Choices.FirstOrDefault(c => c.Id == order)?.Detail;
+        if (advice != null)
+        {
+            if (weight.Lacks.Count > 1 && advice.IndexOf(weight.Lacks[0], StringComparison.Ordinal) is var at && at >= 0)
+                return advice[..(at + weight.Lacks[0].Length)];
+            return advice;
+        }
+        if (weight.Holds) return "Enough for court";
+        return weight.Lacks.FirstOrDefault() is { } why ? $"Too thin for court: {why}" : "Too thin for court";
+    }
+
     static JusticePage? PolicePage(World w, Agent a, JusticeRoute r)
     {
         bool Can(PoliceDuty duty) => Careers.HasPoliceRank(w, a, duty);
@@ -40,14 +75,26 @@ public static partial class JusticeData
             {
                 if (rank + 1 < count)
                     desk.Lines.Add(new($"Next · {Careers.StepAt(Careers.Police, rank + 1)!.Title}", Icon: "star"));
-                foreach (var need in Careers.NextNeeds(w, a))
-                    desk.Lines.Add(new(need.Label, need.Done ? "Met" : "Still needed", need.Done ? "check-circle" : "clock"));
+                foreach (var need in Careers.NextNeeds(w, a).OrderBy(n => n.Done))
+                    desk.Lines.Add(new(Progress(a, need), Icon: need.Done ? "check-circle" : "clock"));
             }
             else
             {
                 if (Duties.DutyViewOf(w, Station.Id) is { } duty && a.Role == "player")
                     foreach (var task in duty.Choices)
-                        desk.Lines.Add(new(task.Label, task.Id == "Desk" ? duty.Demand : "", "briefcase", Send: new("duty", task.Id)));
+                    {
+                        if (task.Id == nameof(PoliceDuty.PlanShift))
+                        {
+                            // The rule toggles. Bind the requested destination so a delayed
+                            // second press cannot toggle the simulation back.
+                            bool help = a.Life?.Work?.Way == "help";
+                            desk = desk with { Assignment = new(help ? Help : Own,
+                                Send: new("duty", task.Id, help ? "steady" : "help")) };
+                        }
+                        else if (!task.Id.StartsWith("arrest|", StringComparison.Ordinal)) // Charge only after review.
+                            desk.Lines.Add(new(task.Label, task.Id == "Desk" ? duty.Demand : task.Detail ?? "", "briefcase",
+                                Send: task.NoteOnly ? null : new("duty", task.Id)));
+                    }
                 desk.Foot.Add(new("Case board", Icon: "book", Open: new("files")));
                 if (rank + 1 < count) desk.Foot.Add(new("Next rank", Icon: "star", Open: new("career")));
             }
@@ -145,7 +192,8 @@ public static partial class JusticeData
                 if (w.Agents.Find(p => p.Id == r.Person) is not { } person || !Grown.Is(person) || person == a) return null;
                 var weight = Law.Weigh(w, r.File, person.Id);
                 page = page with { Head = person.Name, Person = person.Id, Note = file.Title,
-                    Meter = $"Evidence · {weight.Total:0}/100", Share = weight.Total / 100 };
+                    Meter = $"Evidence · {weight.Total:0}/100", Share = weight.Total / 100,
+                    CourtMark = Law.PROVED / 100, Advice = HearingAdvice(w, r, weight) };
                 var blocked = Law.MayArrest(w, r.File, person.Id, a.Id);
                 if (r.Page == "charge")
                 {
