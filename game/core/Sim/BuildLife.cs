@@ -686,7 +686,11 @@ public static class BuildLife
     /// bathroom walled in (<see cref="AshBathOn"/>), so that wall and its door come too, in place of the layout's stubs.
     /// </summary>
     public static HouseholdModel AdoptStructure(HouseholdModel model, string structureId, bool ashBath = false, bool joinery = false)
+        => AdoptStructure(model, structureId, ashBath, joinery, legacy: false);
+
+    static HouseholdModel AdoptStructure(HouseholdModel model, string structureId, bool ashBath, bool joinery, bool legacy)
     {
+        var measured = joinery && !legacy && Layout.StructureById(structureId)?.Kind == "house";
         var bath = ashBath && structureId == AshBath.HOUSE;
         var next = Model.CloneModel(model);
         next.CityAnchor = new CityAnchor(0, 0, 0);
@@ -703,13 +707,14 @@ public static class BuildLife
             var b = alongX ? new Vec2(wall.X + wall.Sx / 2, wall.Z) : new Vec2(wall.X, wall.Z + wall.Sz / 2);
             var length = JsMath.Hypot(b.X - a.X, b.Z - a.Z);
             if (length < 0.35 || length > 40) continue;
+            var lift = measured && wall.Window ? LaneOpenings.Lift(structureId) : 0;
             var segment = new WallSegment
             {
                 Id = $"kept-{structureId}-{next.Walls.Count}",
                 A = a,
                 B = b,
                 Thickness = Math.Min(0.4, Math.Max(0.12, Math.Min(wall.Sx, wall.Sz))),
-                Height = Math.Min(4.2, Math.Max(0.9, wall.H)),
+                Height = Math.Min(4.2, Math.Max(0.9, wall.H + lift)),
                 Exterior = wall.Exterior ? "clapboard" : null,
                 Interior = "plaster",
                 Story = 0,
@@ -719,6 +724,13 @@ public static class BuildLife
             if (!added.Ok) continue;
             next = added.Value;
             if (!joinery || !wall.Exterior || !wall.Window) continue;
+            if (measured)
+            {
+                foreach (var opening in LaneOpenings.Windows(segment.Id, length, lift))
+                    next = Validate.TryAddOpening(next, opening).Value;
+                continue;
+            }
+            // Non-residential structures and recognition of the old drawing in saved games.
             var pane = Joinery.Card("window-porch");
             var count = Math.Max(1, (int)JsMath.Round(length / 3.2));
             for (var i = 0; i < count; i++)
@@ -742,6 +754,7 @@ public static class BuildLife
                 if (span.Ok)
                 {
                     var door = Joinery.Card("door-orchard").Make($"front-{structureId}", lintel.Id, doorX - left.B.X);
+                    if (measured) door = LaneOpenings.Front(door, structureId == AshBath.HOUSE);
                     var fitted = Validate.TryAddOpening(span.Value, door with { Paid = 0 });
                     if (fitted.Ok) next = fitted.Value;
                 }
@@ -769,11 +782,14 @@ public static class BuildLife
 
     /// <summary>Which original lane meshes can still be used in play. Prices and save key order
     /// have no bearing on the drawing. A window change leaves the original roof in place.</summary>
-    public static (bool Walls, bool Roof) OriginalShell(HouseholdModel model, bool ashBath)
+    public static (bool Walls, bool Roof) OriginalShell(HouseholdModel model, bool ashBath, bool matchLegacy = true)
     {
         if (model.AdoptedStructureId is not { } lot || HomePlots.Find(lot) != null ||
             Layout.StructureById(lot) == null || model.Foundation?.Height > 0) return (false, false);
-        var original = AdoptStructure(Sample.CreateHousehold("lane", lot), lot, ashBath, model.AdoptedWindows == true);
+        // Compare a previously adopted home against its own generation of the shell.
+        // This affects only the drawing. Never replace openings in the player's model.
+        var legacy = matchLegacy && model.Openings.Any(o => o.Id == $"front-{lot}" && o.Width == 1.1 && o.Height == 2.15);
+        var original = AdoptStructure(Sample.CreateHousehold("lane", lot), lot, ashBath, model.AdoptedWindows == true, legacy);
         // Freestanding interior partitions are drawn over the original shell.
         // Keep its window frames and roof until the shell itself changes.
         var shell = model.Walls.Where(w => !InteriorPartition(w.Id)).ToArray();

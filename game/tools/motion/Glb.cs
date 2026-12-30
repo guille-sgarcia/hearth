@@ -12,6 +12,15 @@ public static class Glb
 {
     /// <summary>The surfaces under a node of a GLB, three points a triangle (plain floats, no compression), in the world, turned and moved as asked.</summary>
     public static List<(string Material, float[] Colour, List<Vector3> Faces)> Surfaces(string path, string? id, float yaw = 0, Vector3 at = default)
+        => Read(path, id, yaw, at, null).Select(s => (s.Material, s.Colour, s.Faces)).ToList();
+
+    /// <summary>Read selected meshes in world space in a single pass, retaining their node names.</summary>
+    public static Dictionary<string, Vector3[]> Meshes(string path, Func<string, bool> include)
+        => Read(path, null, 0, default, include).GroupBy(s => s.Node)
+            .ToDictionary(g => g.Key, g => g.SelectMany(s => s.Faces).ToArray());
+
+    static List<(string Node, string Material, float[] Colour, List<Vector3> Faces)> Read(
+        string path, string? id, float yaw, Vector3 at, Func<string, bool>? include)
     {
         var bytes = File.ReadAllBytes(path);
         int n = BitConverter.ToInt32(bytes, 12), bin = 20 + n + 8;
@@ -19,7 +28,7 @@ public static class Glb
         var nodes = j.GetProperty("nodes"); var views = j.GetProperty("bufferViews"); var accessors = j.GetProperty("accessors");
         static float[] Floats(JsonElement e) => e.EnumerateArray().Select(v => v.GetSingle()).ToArray();
         static int Int(JsonElement e, string name, int or = 0) => e.TryGetProperty(name, out var v) ? v.GetInt32() : or;
-        var all = new List<(string, float[], List<Vector3>)>();
+        var all = new List<(string, string, float[], List<Vector3>)>();
         var place = new Transform3D(new Basis(Vector3.Up, yaw), at);
         (int At, int Stride, int Type, int Count) View(int accessor, int size)
         {
@@ -38,7 +47,8 @@ public static class Glb
                 m *= new Transform3D(new Basis(new Godot.Quaternion(r[0], r[1], r[2], r[3]).Normalized()).ScaledLocal(new Vector3(s[0], s[1], s[2])), new Vector3(t[0], t[1], t[2]));
             }
             inside |= node.TryGetProperty("extras", out var ex) && ex.TryGetProperty("hearth_id", out var hid) && hid.ValueEquals(id);
-            if (inside && node.TryGetProperty("mesh", out var mesh))
+            var nodeName = node.TryGetProperty("name", out var key) ? key.GetString() ?? "" : "";
+            if (inside && node.TryGetProperty("mesh", out var mesh) && (include == null || include(nodeName)))
                 foreach (var prim in j.GetProperty("meshes")[mesh.GetInt32()].GetProperty("primitives").EnumerateArray())
                 {
                     var outp = new List<Vector3>();
@@ -49,7 +59,7 @@ public static class Glb
                         name = mat.GetProperty("name").GetString()!;
                         if (mat.TryGetProperty("pbrMetallicRoughness", out var pbr) && pbr.TryGetProperty("baseColorFactor", out var bc)) colour = Floats(bc);
                     }
-                    all.Add((name, colour, outp));
+                    all.Add((nodeName, name, colour, outp));
                     var pos = View(prim.GetProperty("attributes").GetProperty("POSITION").GetInt32(), 12);
                     if (pos.Type != 5126) throw new InvalidDataException(path + ": packed positions");
                     Vector3 P(int v) { int o = pos.At + v * pos.Stride; return m * new Vector3(BitConverter.ToSingle(bytes, o), BitConverter.ToSingle(bytes, o + 4), BitConverter.ToSingle(bytes, o + 8)); }

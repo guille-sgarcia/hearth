@@ -28,6 +28,70 @@ public partial class HouseholdView : Node3D
     /// <summary>Only these walls, openings, pieces, stairs and roofs are drawn, by id (null: all of them).</summary>
     public Func<string, bool>? Draws { get; set; }
 
+    /// <summary>Share the lane's unedited walls, joinery, finishes and roof between play and Build.</summary>
+    public void UseOriginal(LaneView view, HouseholdModel model, bool walls, bool roof, Action<MeshInstance3D> add)
+    {
+        var original = new HashSet<string>();
+        if (walls)
+        {
+            foreach (var wall in model.Walls)
+                if ((wall.Story ?? 0) == 0 && wall.Id != AshBath.WALL_ID && !Hearth.Core.Sim.BuildLife.InteriorPartition(wall.Id)) original.Add(wall.Id);
+            PaintOriginal(view, model, original, add);
+            foreach (var opening in model.Openings)
+                if (original.Contains(opening.WallId)) original.Add(opening.Id);
+        }
+        if (roof) foreach (var span in model.Roofs) original.Add(span.Id);
+        Draws = id => !original.Contains(id);
+    }
+
+    // The lane's windows and door surrounds are cut into its own meshes. Reuse their
+    // exact triangles, including window holes, and inherit the parent's cutaway.
+    static void PaintOriginal(LaneView view, HouseholdModel model, HashSet<string> original, Action<MeshInstance3D> add)
+    {
+        var painted = model.Walls.Where(w => original.Contains(w.Id) && w.Interior is not (null or "plaster")).ToArray();
+        if (painted.Length == 0 || !view.Lane.Structures.TryGetValue(model.ResidencePlaceId, out var lane) ||
+            Hearth.Core.Sim.Layout.StructureById(model.ResidencePlaceId) is not { } lot) return;
+        var center = new Vector3((float)(lot.MinX + lot.MaxX) / 2, 0, (float)(lot.MinZ + lot.MaxZ) / 2);
+        foreach (var mesh in lane.Walls)
+        {
+            // The lane indexes glass, sash, crown mouldings and siding as walls too.
+            // Exterior walls have a separate lining. Partitions are single numbered meshes.
+            var name = mesh.Name.ToString();
+            if (!name.EndsWith("_inside") && !(name.Contains("_wall_") && char.IsDigit(name[^1]))) continue;
+            var shapes = new Shapes();
+            var transform = mesh.GlobalTransform;
+            var local = transform.AffineInverse();
+            var faces = mesh.Mesh.GetFaces();
+            for (int i = 0; i < faces.Length; i += 3)
+            {
+                var a = transform * faces[i];
+                var b = transform * faces[i + 1];
+                var c = transform * faces[i + 2];
+                var normal = (c - a).Cross(b - a).Normalized();
+                if (Mathf.Abs(normal.Y) > .01f) continue;
+                var mid = (a + b + c) / 3;
+                foreach (var wall in painted)
+                {
+                    var alongX = wall.A.Z == wall.B.Z;
+                    if (Mathf.Abs(alongX ? normal.Z : normal.X) < .99f ||
+                        Geom.DistToSegment(wall.A, wall.B, new(mid.X, mid.Z)) > wall.Thickness / 2 + .04 ||
+                        wall.Exterior != null && normal.Dot(center - mid) < 0) continue;
+                    var lift = normal * .003f;
+                    Vector2 Uv(Vector3 p) => new(alongX ? p.X : p.Z, p.Y);
+                    Shapes.Tri(shapes.On(HouseholdView.Inside(wall.Interior)),
+                        local * (a + lift), local * (b + lift), local * (c + lift),
+                        (transform.Basis.Transposed() * normal).Normalized(), Uv(a), Uv(b), Uv(c));
+                    break;
+                }
+            }
+            if (shapes.Empty) continue;
+            var paint = new MeshInstance3D { Mesh = shapes.Commit(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            mesh.AddChild(paint);
+            add(paint);
+        }
+    }
+
+
     /// <summary>The placed pieces by furniture id, after the last <see cref="Sync"/>.</summary>
     public Dictionary<string, Node3D> Pieces { get; } = new();
     /// <summary>The settled rest height of each piece (in the view's own frame).</summary>

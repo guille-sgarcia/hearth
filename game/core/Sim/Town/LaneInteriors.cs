@@ -53,7 +53,7 @@ internal sealed class LaneInteriors
         var colors = site.Id switch
         {
             "ash-house" => new Palette("mist", "sage", "parquet", "diamond", "navy", "cloth", "linen", 4.5, true),
-            "birch-house" => new Palette("linen", "panel", "ash", "checker", "mustard", "navy", "cloth", 5.5, true),
+            "birch-house" => new Palette("linen", "panel", "ash", "checker", "mustard", "navy", "cloth", 6.785, true),
             "cedar-house" => new Palette("sage", "linen", "walnut", "terracotta", "cloth", "rust", "linen", 8.33, true),
             "maple-house" => new Palette("peach", "mist", "parquet", "slate", "navy", "linen", "cloth", 10.5),
             "willow-house" => new Palette("paper", "reed", "ash", "sea", "rust", "cloth", "linen", 9.17),
@@ -149,7 +149,7 @@ internal sealed class LaneInteriors
         Move("ash-sofa", 3.1, 7.98);
         Move("ash-television", 2.58, 5.71, Up);
         Move("ash-stereo", 3.88, 5.62, Up);
-        Move("ash-bookcase", .42, 5.95, Right);
+        Move("ash-bookcase", 1.22, 5.57);
         Put("runner", 2.42, 2.66);
         Put("room-bedroom-mirror", 8.42, 6.47, Left);
         Put("room-decor-ceiling-light", 6, 1.35);
@@ -199,7 +199,7 @@ internal sealed class LaneInteriors
         Wall(8.24, 5, 8.24, 9, 6.77);
         Put("room-bathroom-arched-mirror", 9.16, 5.33);
         Put("room-decor-ceiling-light", 5.5, 1.35);
-        Put("fridge-plain", 0.6, 0.56);
+        Put("fridge-plain", 0.5, 0.56);
         Put("city-counter", 1.665, 0.56);
         Put("stove-plain", 2.74, 0.56);
         Put("room-kitchen-sink", 3.505, 0.56);
@@ -212,7 +212,7 @@ internal sealed class LaneInteriors
         Move("birch-bed-2", 2.35, 7.36);
         Move("birch-bed", 5.51, 7.37, Left);
         Put("dresser", 1.04, 8.52, Up);
-        Put("wardrobe", 0.61, 5.93, Right);
+        Put("wardrobe", 0.61, 6.57, Right);
         Move("birch-desk", 4.15, 8.47);
         Move("birch-stereo", 7.61, 2.59);
         Put("sofa-plain", 9.85, 2.64, Left);
@@ -234,11 +234,11 @@ internal sealed class LaneInteriors
         Wall(0, 4.78, 2.95, 4.78);
         Wall(7.45, 4.76, 10, 4.76);
         Put("room-decor-ceiling-light", 5, 1.35);
-        Put("stove-plain", 0.53, 0.6, Right);
+        Put("stove-plain", 0.53, 2.74, Right);
         Put("city-counter", 0.53, 1.675, Right);
-        Put("fridge-plain", 0.53, 2.74, Right);
+        Put("fridge-plain", 0.53, 0.6, Right);
         Put("room-kitchen-sink", 0.53, 3.495, Right);
-        Move("cedar-cupboard", 2.96, 0.62);
+        Move("cedar-cupboard", 1.63, 4.24, Up);
         Put("table-plain", 2.73, 2.59);
         Move("cedar-bench", 2.73, 3.44);
         Put("chair-plain", 2.73, 1.82);
@@ -309,7 +309,7 @@ internal sealed class LaneInteriors
         Wall(8.08, 8.29, 11, 8.29);
         Wall(6.56, 0, 6.56, 3.23);
         Put("room-decor-ceiling-light", 5.5, 10.65);
-        Put("fridge-good", 0.89, 0.54);
+        Put("fridge-good", 0.73, 0.54);
         Put("room-kitchen-stove", 1.675, 0.54);
         Put("city-counter", 2.81, 0.54);
         Put("room-kitchen-sink", 3.965, 0.54);
@@ -326,7 +326,7 @@ internal sealed class LaneInteriors
         Put("dresser", 7.73, 0.54);
         Put("nightstand", 8.61, 4.00);
         Move("willow-desk", 8.6, 11.5);
-        Move("willow-bookcase", 10.59, 9.87);
+        Move("willow-bookcase", 10.59, 9.04);
         Put("loveseat", 2.72, 10.05, Left);
         Put("rug-round", 2.12, 10);
         Put("easel", 7.44, 8.96, Left);
@@ -343,7 +343,7 @@ internal sealed class LaneInteriors
     void Moss()
     {
         Wall(7.12, 4.75, 7.12, 7.69, 6.13);
-        Put("room-bathroom-arched-mirror", 9.67, 6.68, Left);
+        Put("room-bathroom-arched-mirror", 9.67, 6.0, Left);
         Wall(7.12, 4.75, 10, 4.75);
         Wall(7.12, 7.69, 10, 7.69);
         Wall(5.46, 0, 5.46, 2.99);
@@ -382,18 +382,18 @@ internal sealed class LaneInteriors
     void Orchard()
     {
         Wall(9.02, 4.88, 9.02, 8.34, 6.59);
-        Put("room-bathroom-arched-mirror", 11.67, 7.25, Left);
+        Put("room-bathroom-arched-mirror", 11.67, 7.75, Left);
         Wall(9.02, 4.88, 12, 4.88);
         Wall(9.02, 8.34, 12, 8.34);
         Wall(7, 0, 7, 4.88);
         Wall(7, 4.88, 7.46, 4.88);
         Put("room-decor-ceiling-light", 6, 9.65);
-        Put("room-kitchen-fridge", 0.57, 0.8, Right);
+        Put("room-kitchen-fridge", 0.57, 0.7, Right);
         Put("room-kitchen-stove", 0.57, 1.625, Right);
         Put("room-kitchen-counter", 0.57, 2.99, Right);
         Put("room-kitchen-sink", 0.57, 4.375, Right);
         Move("orchard-bed", 8.39, 3.75);
-        Move("orchard-cupboard", 2.11, 0.56, Left);
+        Move("orchard-cupboard", 3.12, 0.56, Left);
         Put("room-dining-large-table", 3.89, 3.51, Right);
         Put("room-dining-dining-chair", 3, 3, Right);
         Put("room-dining-dining-chair", 3, 4.02, Right);
@@ -412,7 +412,7 @@ internal sealed class LaneInteriors
         Put("side-table", 3.79, 10.22);
         Put("rug-round", 2.83, 8.77);
         Put("sofa-plain", 2.91, 7.33);
-        Put("room-study-bookshelf", 11.56, 9.6, Left);
+        Put("room-study-bookshelf", 11.56, 10.36, Left);
         Put("books-stack", 3.79, 10.22);
         Put("room-study-globe", 9.37, 10.48);
         Put("vase-flowers", 3.92, 3.51);

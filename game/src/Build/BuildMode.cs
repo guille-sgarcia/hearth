@@ -55,6 +55,8 @@ public partial class BuildMode : Node3D
     LaneView? _lane;
     ProcessModeEnum _laneProcess;
     List<(Node3D Node, bool Was)> _laneHidden = new();
+    readonly List<MeshInstance3D> _paint = new();
+    Vector3? _originalCenter;
     readonly FrameClock _clock = new();
     ILatestThrottle<Vec2> _dragMoves = null!;
     ILatestThrottle<Vector2> _checks = null!;
@@ -194,9 +196,7 @@ public partial class BuildMode : Node3D
             _world.BuildRevision += 1;
         }
         var changed = keep && _world.BuildRevision != _entryRevision && !SameModel(_entryModel, _world.Building);
-        foreach (var (node, was) in _laneHidden)
-            if (GodotObject.IsInstanceValid(node)) node.Visible = was;
-        _laneHidden.Clear();
+        ReleaseLane();
         if (_lane != null) _lane.ProcessMode = _laneProcess;
         ClearTags();
         ClearMark();
@@ -290,6 +290,40 @@ public partial class BuildMode : Node3D
             FinishSync(message);
             return;
         }
+        DrawHouse();
+        FinishSync(message);
+    }
+
+    void ReleaseLane()
+    {
+        if (_originalCenter != null) _lane!.Cutaway.Update(null, Camera.GlobalPosition, WallMode.Up, 10f);
+        _originalCenter = null;
+        foreach (var mesh in _paint)
+        {
+            mesh.Visible = false;
+            mesh.QueueFree();
+        }
+        _paint.Clear();
+        foreach (var (node, was) in _laneHidden)
+            if (GodotObject.IsInstanceValid(node)) node.Visible = was;
+        _laneHidden.Clear();
+    }
+
+    void DrawHouse()
+    {
+        ReleaseLane();
+        Household.Draws = null;
+        var model = _session.Model;
+        // An unedited lane house can use its own glass and trim even when cut.
+        // Above ground or with every wall lowered we need the editor's individual stubs.
+        if (_lane != null && _level == 0 && _walls != "down" &&
+            model.AdoptedWindows == true &&
+            BuildLife.OriginalShell(model, BuildLife.AshBathOn(_world), matchLegacy: false) == (true, true) &&
+            Hearth.Core.Sim.Layout.StructureById(model.ResidencePlaceId) is { } lot)
+        {
+            _originalCenter = new Vector3((float)(lot.MinX + lot.MaxX) / 2, 0, (float)(lot.MinZ + lot.MaxZ) / 2);
+            Household.UseOriginal(_lane, model, true, true, _paint.Add);
+        }
         var covered = _session.Model.FloorFinishes.Count > 0;
         Household.SkipGroundFloors = _session.Model.AdoptedStructureId != null && HomePlots.Find(_session.Model.AdoptedStructureId) == null && !covered;
         Household.Sync(_session.Model);
@@ -307,11 +341,9 @@ public partial class BuildMode : Node3D
         _ghostRoot.Transform = Household.Transform;
         if (_lane != null && _session.Model.AdoptedStructureId is { } adopted)
         {
-            foreach (var (node, was) in _laneHidden)
-                if (GodotObject.IsInstanceValid(node)) node.Visible = was;
-            _laneHidden = HouseholdView.HideAdopted(_lane.City, adopted, covered);
+            var keep = _originalCenter != null;
+            _laneHidden = HouseholdView.HideAdopted(_lane.City, adopted, covered, keep, keep);
         }
-        FinishSync(message);
         // The lane is paused. Retire any batch containing a wall the editor just hid.
         _lane?.Batches.Update(Camera.GlobalPosition, _session.Model.AdoptedStructureId, null);
     }
@@ -347,7 +379,7 @@ public partial class BuildMode : Node3D
         _clock.Tick();
         StepSettles((float)delta);
         MarkSelected();
-        ApplyCut();
+        ApplyCut((float)delta);
         _hud.Track(_mouse);
         PlaceTags();
     }
@@ -357,8 +389,10 @@ public partial class BuildMode : Node3D
     /// is away; roofs show only with the walls up; with the walls cut, a wall between the camera and
     /// the house comes down to a stub; with the walls down every wall is a stub.
     /// </summary>
-    void ApplyCut()
+    void ApplyCut(float delta)
     {
+        if (_originalCenter != null)
+            _lane!.Cutaway.Update(_walls == "cut" ? _originalCenter : null, Camera.GlobalPosition, WallMode.Cut, delta);
         var eye = Camera.GlobalPosition;
         var focus = Camera.Focus;
         var lowered = new HashSet<string>();
@@ -556,7 +590,9 @@ public partial class BuildMode : Node3D
 
     public void SetLevel(int level)
     {
+        var changedFloor = (_level == 0) != (level == 0);
         _level = level;
+        if (changedFloor && _lane != null) DrawHouse();
         _draft = null;
         ClearGhost();
         var focus = Camera.Focus;
@@ -567,13 +603,14 @@ public partial class BuildMode : Node3D
 
     public void CycleWalls()
     {
-        _walls = _walls == "up" ? "cut" : _walls == "cut" ? "down" : "up";
-        _hud.Paint();
+        SetWalls(_walls == "up" ? "cut" : _walls == "cut" ? "down" : "up");
     }
 
     public void SetWalls(string walls)
     {
+        var changedDrawing = (_walls == "down") != (walls == "down");
         _walls = walls;
+        if (changedDrawing && _lane != null) DrawHouse();
         _hud.Paint();
     }
 
