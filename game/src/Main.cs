@@ -639,13 +639,14 @@ public partial class Main : Node3D
     string? _viewName;
     int _viewAt;
     // Let the renderer drain the freed scene before the engine tears down its
-    // device. The scene is gone by then, so use the tree for both callbacks.
+    // device. Only --shot uses this path. The root otherwise keeps the old
+    // world alive through shutdown, even after its scene has been freed.
     static async void FinishCapture(SceneTree tree)
     {
         await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
-        System.GC.Collect();
-        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
-        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        tree.Root.World3D = new World3D();
+        for (int frame = 0; frame < 12; frame++)
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
         tree.Quit();
     }
 
