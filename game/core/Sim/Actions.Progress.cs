@@ -830,8 +830,7 @@ public static partial class Actions
         {
             var site = Workplaces.WorkSiteById(action.WorkplaceId!);
             var open = site != null && Shift.CareerWindowOpen(world.Clock.Minute, site.CareerId);
-            if (!open || Autonomy.PlayingSelf(agent) && Autonomy.NeedsBreak(agent) &&
-                (!Rhythm.On(world) || agent.Needs.Energy < 26))
+            if (!open || Autonomy.PlayingSelf(agent) && Autonomy.NeedsBreak(world, agent))
             {
                 if (Autonomy.PlayingSelf(agent) && site != null && Commute.AtWorkplace(agent, site) &&
                     agent.Needs.Hunger < Shift.LUNCH_HUNGER && Shift.TakeLunch(agent, Decisions.HungerOnWayToFood(world, agent)))

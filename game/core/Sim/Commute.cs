@@ -35,6 +35,20 @@ public static class Commute
     public static CommuteJob? LaneJob(World world, Agent agent) =>
         agent.Role == "player" ? null : Schedule(world, agent);
 
+    // The timetable belongs to the catalogue. Only the person's current
+    // employment needs to be read again at each substep.
+    static readonly Dictionary<string, CommuteJob> Timetable = BuildTimetable();
+
+    static Dictionary<string, CommuteJob> BuildTimetable()
+    {
+        var shifts = new Dictionary<string, CommuteJob>(StringComparer.Ordinal);
+        foreach (var site in Workplaces.WORK_SITES)
+        foreach (var career in Catalog.CAREERS)
+            if (site.CareerId == career.Id)
+                shifts.TryAdd(career.Id, new(site, career.ShiftStartSeconds / 60, career.ShiftEndSeconds / 60));
+        return shifts;
+    }
+
     // Only residents keep an attendance record. The player earns pay in blocks of time on site.
     internal static CommuteJob? Schedule(World world, Agent agent)
     {
@@ -45,12 +59,7 @@ public static class Commute
             Employment? job = null;
             foreach (var item in household.Employments) if (item.CharacterId == agent.Id) { job = item; break; }
             if (job == null) continue;
-            WorkSite? site = null;
-            foreach (var item in Workplaces.WORK_SITES) if (item.CareerId == job.CareerId) { site = item; break; }
-            Career? career = null;
-            foreach (var item in Catalog.CAREERS) if (item.Id == job.CareerId) { career = item; break; }
-            if (site == null || career == null) return null;
-            return new CommuteJob(site, career.ShiftStartSeconds / 60, career.ShiftEndSeconds / 60);
+            return job.CareerId == null ? null : Timetable.GetValueOrDefault(job.CareerId);
         }
         return null;
     }
@@ -79,7 +88,8 @@ public static class Commute
             var metres = double.Hypot(agent.X - start.X, agent.Z - start.Z) +
                 double.Hypot(site.DoorX - start.X, start.Z) + site.MinZ;
             var duration = metres * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
-            var turns = 5 + 6 * Time.SUBSTEP * Math.Max(0, world.Clock.TimeScale - Time.DEFAULT_TIMESCALE);
+            // At faster paces rounding each corner consumes a longer step.
+            var turns = 5 + Math.Max(1, world.Clock.TimeScale / Time.DEFAULT_TIMESCALE);
             return new(job, "walk", duration, job.Start - Math.Ceiling(duration + turns));
         }
         // The horizontal distance alone can already guarantee the ride.
