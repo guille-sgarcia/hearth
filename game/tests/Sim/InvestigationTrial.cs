@@ -23,7 +23,7 @@ public class InvestigationTrial
     static void Out(string text) => Console.WriteLine("OUT " + text);
 
     /// <summary>One copy of the lane, worked one way for a fortnight. What came of it: "right", "wrong", "righted" or "none", and after how many days.</summary>
-    static (string End, double Days, double Best, int Charged) Work(NaturalCases.Real real, string how)
+    static (string End, double Days, double Best, string Charged) Work(NaturalCases.Real real, string how)
     {
         BuildLife.ResetPublished();
         var world = SaveFormat.LoadWorld(real.Save);
@@ -36,7 +36,7 @@ public class InvestigationTrial
         if (how != "town")
         {
             var officer = world.Agents.Where((agent) => Grown.Is(agent) && agent.Id != real.Doer && agent.Id != real.Victim && Crime.MayLead(world, real.CaseId, agent.Id) == null && !Disposition.Has(agent, "loner")).OrderBy((agent) => Life.Hash(world, agent.Id, "officer")).FirstOrDefault();
-            if (officer == null) return ("none", DAYS, 0, 0);
+            if (officer == null) return ("none", DAYS, 0, "0/0");
             by = officer.Id;
             foreach (var agent in world.Agents) agent.Role = agent == officer && style != null ? "player" : "resident";
             world.Town!.Costs = true;
@@ -50,7 +50,7 @@ public class InvestigationTrial
         var item = Crime.CaseOf(world, real.CaseId)!;
         var wrong = false;
         // Everybody who was arrested for it and had not done it.
-        int Charged() => state.Custody.Where((row) => row.CaseId == item.Id && row.Who != real.Doer).Select((row) => row.Who).Distinct().Count();
+        int Wrong() => state.Custody.Where((row) => row.CaseId == item.Id && row.Who != real.Doer).Select((row) => row.Who).Distinct().Count();
         double solved = -1, slot = -1;
         while (Life.Now(world) - start < DAYS * 1440)
         {
@@ -68,7 +68,7 @@ public class InvestigationTrial
                 if (!Casework.Free(lead)) break;
             }
         }
-        var charged = Charged();
+        var charged = $"{Wrong()}/{state.Custody.Where((row) => row.CaseId == item.Id).Select((row) => row.Who).Distinct().Count()}";
         var best = NaturalCases.Most(world, item.Id, real.Doer);
         return (solved >= 0 ? wrong ? "righted" : "right" : wrong ? "wrong" : "none", solved >= 0 ? solved : DAYS, best, charged);
     }

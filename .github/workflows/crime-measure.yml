@@ -38,7 +38,7 @@ jobs:
       - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
       - run: |
           i=${{ matrix.part }}
-          { for n in 0 1 2 3 4; do echo "natural $((66001 + i * 5 + n)) 8"; done; } |
+          { for n in 0 1 2 3 4; do echo "natural $((65001 + i * 5 + n)) 7"; echo "natural $((66001 + i * 5 + n)) 8"; done; } |
             xargs -P4 -I{} sh -c 'HEARTH_TRIAL="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~InvestigationTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth.Core" '
   why:
     if: contains(github.event.head_commit.message, '[why]')
@@ -69,6 +69,17 @@ jobs:
       - run: |
           for s in 709,817,952,955 1713,1714,1715,1752 1807,1809,1861,1909 1915,1966,1968,1969; do echo "$s"; done |
             xargs -P4 -I{} sh -c 'HEARTH_TRIAL_WHY=1 HEARTH_TRIAL="pair {}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~InvestigationTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth.Core" '
+  parted:
+    if: contains(github.event.head_commit.message, '[parted]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: |
+          for s in 62002 62004 62005; do echo "$s 30 0"; done | xargs -P3 -I{} sh -c 'HEARTH_PARTED=1 HEARTH_CRIME_STRESS="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ALaneAtBoilingPoint --logger "console;verbosity=detailed" | grep -E "OUT " '
   stress:
     if: contains(github.event.head_commit.message, '[stress]')
     runs-on: ubuntu-latest
