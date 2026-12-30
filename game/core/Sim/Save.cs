@@ -50,6 +50,8 @@ public static class SaveFormat
         Write(writer, "agents", world.Agents);
         Write(writer, "objects", world.Objects);
         Write(writer, "relationships", world.Relationships);
+        // Affinity saturation can erase the last remaining effect between nudges.
+        if (!typeScriptOnly) foreach (var row in world.Society.Feelings) BondLedger.Trim(row);
         Write(writer, "society", world.Society);
         Write(writer, "households", world.Households);
         Write(writer, "visits", world.Visits);
@@ -90,6 +92,7 @@ public static class SaveFormat
             writer.WriteStartObject();
             Write(writer, "schemaVersion", typeScriptOnly ? 2 : SimSchema.SCHEMA_VERSION);
             writer.WriteString("savedAt", savedAt);
+            if (!typeScriptOnly) writer.WriteNumber("storyRoles", 1);
             writer.WritePropertyName("world");
             WriteWorld(writer, world, typeScriptOnly);
             writer.WriteEndObject();
@@ -135,9 +138,11 @@ public static class SaveFormat
         if (world.Building?.AdoptedStructureId is { } lot && player != null && player.HomeChunkId != lot &&
             world.Economy?.Households.Any(h => h.Id == player.HouseholdId) == true)
         {
-            // Version two did not record a payer. Return inaccessible build spend to the played purse once.
+            // Version two didn't name a payer. A change of control didn't transfer the
+            // building investment. Use the current resident, falling back for a vacant lot.
             var shell = world.Building;
-            BuildLife.RefundPurse(world, Building.Cost.ChargedTotal(shell));
+            var resident = world.Households.FirstOrDefault(h => h.HomeChunkId == lot && h.MemberIds.Count > 0);
+            BuildLife.RefundPurse(world, Building.Cost.ChargedTotal(shell), resident?.Id);
             Building.Cost.Transfer(shell, contents: true);
         }
         world.SchemaVersion = 3;
@@ -201,15 +206,17 @@ public static class SaveFormat
                 UPGRADES[version](world);
                 version += 1;
             }
-            return Repair(world);
+            return Repair(world, !root.TryGetProperty("storyRoles", out var roles) ||
+                roles.ValueKind != JsonValueKind.Number || !roles.TryGetInt32(out var step) || step < 1);
         }
     }
 
     static double Clamp(double value) => !double.IsFinite(value) ? 0 : Math.Max(0, Math.Min(100, value));
 
-    static World Repair(World world)
+    static World Repair(World world, bool legacyRoles)
     {
         foreach (var agent in world.Agents) RepairAgent(agent, world);
+        if (legacyRoles) SocialStories.RestoreRoles(world);
         world.Objects = RefreshFurniture(world.Objects);
         world.SchemaVersion = SimSchema.SCHEMA_VERSION;
         world.Control = new Control();
@@ -377,7 +384,11 @@ public static class SaveFormat
         else if (agent.Action != null && agent.Channels is { } body)
             foreach (var part in new[] { body.Posture, body.Hands, body.Attention })
                 if (part != null && part.Type == agent.Action.Type && (part.Type is not ("use" or "talk" or "shift" or "go") || Channels.SameActivity(part, agent.Action))) { agent.Action = part; break; }
-        if (agent.Queue != null && agent.Queue.Any((item) => item == null)) agent.Queue = agent.Queue.Where((item) => item != null).ToList();
+        // Queued uses store a concrete clip. A missing JSON field becomes
+        // the empty string and cannot be used to look up stage durations.
+        agent.Queue?.RemoveAll(item => item == null || item.To == null &&
+            (string.IsNullOrEmpty(item.Clip) || !ObjectActions.ENTER_SECONDS.ContainsKey(item.Clip) ||
+             !ObjectActions.EXIT_SECONDS.ContainsKey(item.Clip)));
     }
 
     static bool Whole(Action? action) => action == null || (action.Type switch
@@ -500,6 +511,8 @@ public static class SaveFormat
             if (!string.IsNullOrEmpty(item.Place)) memory.Place = item.Place;
             if (item.Weight is double weight) memory.Weight = Memories.ClampWeight(weight);
             if (item.Slant is double slant) memory.Slant = Memories.ClampSlant(slant);
+            // Plain news can have an identity even though it isn't notable.
+            if (item.Kind == null && !string.IsNullOrEmpty(item.Id)) memory.Id = item.Id;
             LifeSave.CleanMemory(item, memory);
             next.Add(memory);
         }

@@ -46,8 +46,21 @@ public sealed class PopLines
         // One line a person: a new one takes the old one's place.
         foreach (var old in lines.Where((line) => line.Pop.AgentId == pop.AgentId).ToList()) Drop(old);
         var wool = hud.State?.People.GetValueOrDefault(pop.AgentId)?.Wool;
-        var panel = new Pill(pop.Text, Kit.Wool(wool), 18, 660) { Icon = Mark(pop), Most = 335 }.Plain();
-        if (pop.Note.Length > 0) panel.Add(Kit.Words(pop.Note, 18, 540, panel.Words, most: 305));
+        // The memory already names the other person. Keep their name if the
+        // explanation is absent or describes the event without naming anyone.
+        var title = pop.Text;
+        if (pop.Kind == "bond" && pop.Note.Length > 0)
+        {
+            var cut = Math.Max(title.LastIndexOf(" to ", StringComparison.Ordinal), title.LastIndexOf(" by ", StringComparison.Ordinal));
+            if (cut > 0 && pop.Note.Contains(title[(cut + 4)..], StringComparison.Ordinal)) title = title[..cut];
+        }
+        var panel = new Pill(title, Kit.Wool(wool), 18, 660) { Icon = Mark(pop), Most = 335 }.Plain();
+        if (pop.Note.Length > 0)
+        {
+            var note = Kit.Words(string.Join("\n", ActionCard.Broken(pop.Note, 305)), 18, 540, panel.Words);
+            panel.High = Math.Max(panel.High, note.GetCombinedMinimumSize().Y + 14);
+            panel.Add(note);
+        }
         panel.Modulate = new Color(1, 1, 1, 0);
         Root.AddChild(panel);
         lines.Add(new Line(panel, pop, pop.Kind is "goal" ? 4.2 : 2.8));
@@ -96,6 +109,14 @@ public sealed class PopLines
             var line = lines[i];
             line.Age += delta;
             if (line.Age >= line.Life) { Drop(line); continue; }
+            // A guest's reaction can otherwise land directly over the couple's vows.
+            if (hud.HeadOf(line.Pop.AgentId) is { } head && hud.State?.Talks.Any(t =>
+                t.Label is "Wedding vows" or "Wedding party" && hud.HeadOf(t.AgentId) is { } speaker &&
+                Math.Abs(speaker.X - head.X) < 210 && Math.Abs(speaker.Y - head.Y) < 110) == true)
+            {
+                line.Panel.Visible = false;
+                continue;
+            }
             var spot = hud.HeadOf(line.Pop.AgentId) * (hud.OldScale / hud.AppliedScale);
             if (spot is not { } p) { line.Panel.Visible = false; continue; }
             line.Panel.Visible = true;

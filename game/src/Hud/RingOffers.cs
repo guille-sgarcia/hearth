@@ -82,6 +82,19 @@ public sealed class RingOffers
     /// <summary>Whether there is such a ring now.</summary>
     public bool Has(string ring) => rings.ContainsKey(ring);
 
+    /// <summary>The first ring, and its part, that shows something refused; null when nothing is.</summary>
+    public (string Ring, int Page)? Refused()
+    {
+        foreach (var ring in Groups.Prepend("").Where(Has))
+            for (var page = 0; ; page++)
+            {
+                var pills = Ring(ring, page);
+                if (pills.Exists((e) => !string.IsNullOrEmpty(e.Item?.Refusal))) return (ring, page);
+                if (!pills.Exists((e) => e.Item == null && !e.Back && e.Opens == ring && e.Page == page + 1)) break;
+            }
+        return null;
+    }
+
     /// <summary>The pills of a ring, the likeliest first, and at the end the way on and the way back.</summary>
     public List<RingEntry> Ring(string ring, int page = 0)
     {

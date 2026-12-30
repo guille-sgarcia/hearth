@@ -187,7 +187,7 @@ public sealed partial class MoodTile : KitButton
         Cause = cause;
         if (cause == null || same) return;
         icon.Texture = HudIcons.Get(HudIcons.Cause(cause));
-        Tip = $"{cause.Label}{(cause.Memory.Length > 0 ? " · press for why" : "")}";
+        Tip = $"{cause.Label}{(cause.Evidence?.Text is { Length: > 0 } behind && behind != cause.Memory ? $" · {behind}" : "")}{(cause.Memory.Length > 0 ? " · press for why" : "")}";
         Again();
     }
 

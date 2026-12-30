@@ -300,7 +300,9 @@ public static class Reach
 
     /// <summary>Whether a piece is one people go to and use (not a rug, a picture, or a lamp).</summary>
     static bool Used(FurniturePiece piece) =>
-        Occupy.Blocks(piece) && !(piece.Kind == "prop" && Catalog.EntryOf(piece)?.Use is null or "lamp" or "plant" or "art" or "rug");
+        Occupy.Blocks(piece) && (piece.Kind != "prop" ||
+            Hearth.Core.Sim.BuildLife.FixtureOfPiece(piece) is "sink" or "toilet" or "larder" or "tub" or "shower" ||
+            Catalog.EntryOf(piece)?.Use is not (null or "lamp" or "plant" or "art" or "rug"));
 
     /// <summary>
     /// The refusal a change of the pieces earns, comparing the shell before and after on every floor: a room (more than a

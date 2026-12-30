@@ -351,6 +351,7 @@ public class ReactionTests
         var (a, _, c, d) = Row(w);
         Reactions.Tick(w);
         var held = c.Memory.Single((m) => m.Kind == "saw_row");
+        Stand(d, 6, 0, c);
         held.Slant = -0.55;
         w.Life!.Bonds.Add(new PairBond { A = "nia", B = "tess", Stage = "friend" });
         // The talk between Nia and Tess ends well, again and again, until it is told (the more open, the sooner).

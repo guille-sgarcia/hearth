@@ -53,6 +53,23 @@ public class LiveTests
     }
 
     [Fact]
+    public void JoiningBetweenBeatsAlsoEndsAnAdultsOnlyTopic()
+    {
+        var w = Calm();
+        var (a, b) = Pair(w);
+        var child = w.Agents.First(p => p != a && p != b);
+        child.AgeYears = 13;
+        SocialModel.Feelings(w, a.Id, b.Id).Attraction = 80;
+        var group = SocialModel.FormGroup(w, new() { a.Id, b.Id }, "stand", "chat", a.Id, b.Id, 10);
+        Assert.Contains(Topics.Offered(w, a, b, group.MemberIds), t => t.Id == "flirt");
+        group.Chat = new ChatState { Topic = "flirt" };
+        SocialOffers.PerformSocial(w, child, a, "join");
+        Assert.Contains(child.Id, group.MemberIds);
+        Assert.NotEqual("flirt", group.Chat?.Topic);
+        Assert.DoesNotContain(Topics.Offered(w, a, b, group.MemberIds), t => t.Id == "flirt");
+    }
+
+    [Fact]
     public void AnUmbrellaIsUpOnFootInTheRainAndNowhereElse()
     {
         var w = Calm();
@@ -149,6 +166,7 @@ public class LiveTests
         Assert.Equal(known.Id, gossip.MemoryId);
         // Nobody gossips about someone standing there.
         Assert.DoesNotContain(Topics.Offered(w, jonah, ren, new List<string> { "jonah", "ren", "adele" }), (t) => t.Id == "gossip");
+        (jonah.X, jonah.Z, ren.X, ren.Z) = (0, 0, 1, 0);
         Chatter.Apply(w, jonah, ren, gossip, "lands", true);
         var heard = ren.Memory.Single((m) => m.From == known.Id);
         Assert.Equal("adele", heard.About);
