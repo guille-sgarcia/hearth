@@ -10,7 +10,7 @@ jobs:
   pace:
     strategy:
       fail-fast: false
-      matrix: { seeds: [401-402, 403-404, 405-406, 407-408, 409-410, 411-412] }
+      matrix: { seeds: [413-414, 415-416, 417-418, 419-420, 421-422, 423-424] }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

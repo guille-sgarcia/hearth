@@ -1,4 +1,4 @@
-# Temporary (second run): a month on lanes nobody has looked at, a job a seed. Gone before swarm/story is merged.
+# Temporary (third run): a month on lanes nobody has looked at, a job a seed. Gone before swarm/story is merged.
 name: story-soak
 on:
   push:
@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         lane: [fresh, own, classic]
-        seed: [61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80]
+        seed: [81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
