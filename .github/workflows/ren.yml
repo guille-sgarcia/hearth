@@ -1,0 +1,15 @@
+name: ren-timing
+on:
+  push:
+    branches: [swarm/daily]
+permissions: {contents: read}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          sed -i '/var days0 = log/i\                if(seed==42 && agent.Id=="nia" && world.Clock.Day==6 && ((int)world.Clock.Minute%10)==0)Console.WriteLine($"TRACE t={world.Clock.Minute:F0} h={agent.Needs.Hunger:F1} {agent.Action?.Type} {agent.Action?.Label}");' game/tests/Sim/TownLivenessTests.cs
+          dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~TheWholeLaneLivesForAFortnight|FullyQualifiedName~AGuestAtSupper' --logger 'console;verbosity=detailed'
