@@ -38,25 +38,9 @@ jobs:
           cd game
           "$GODOT" --headless --import > ../import.log 2>&1
           mkdir "$RUNNER_TEMP/shots"
-          timeout 1600 xvfb-run -a "$GODOT" --rendering-method gl_compatibility --resolution 1920x1080 --audio-driver Dummy --disable-vsync -- --hud=off --picture=medium --bench="$RUNNER_TEMP/report.json" --bench-shots="$RUNNER_TEMP/shots" --bench-stops=washer-near,washer-far,dryer-near,dryer-far,fridge-near,fridge-far,bookcase-near,bookcase-far --bench-frames=8,3 || test -s "$RUNNER_TEMP/report.json"
-          cd "$RUNNER_TEMP/shots"
-          python3 -m pip install Pillow
-          python3 - <<'PY'
-          from PIL import Image
-          for tag in ('washer','dryer','fridge','bookcase'):
-              sheet=Image.new('RGB',(800,480))
-              for j,name in enumerate(['near','far']):
-                  im=Image.open(f'{tag}-{name}.png')
-                  x,y=im.width//2,im.height//2
-                  sheet.paste(im.crop((x-100,y-120,x+100,y+120)).resize((400,480),Image.Resampling.NEAREST),(400*j,0))
-              sheet.save(tag+'.png')
-          PY
+          timeout 800 xvfb-run -a "$GODOT" --rendering-method gl_compatibility --resolution 1600x900 --audio-driver Dummy --disable-vsync -- --hud=off --picture=medium --bench="$RUNNER_TEMP/report.json" --bench-shots="$RUNNER_TEMP/shots" --bench-stops=stairs-near,stairs-play,entry-near,entry-play --bench-frames=8,3 || test -s "$RUNNER_TEMP/report.json"
       - uses: actions/upload-artifact@v4
         with:
-          name: stable
-          path: |
-            ${{ runner.temp }}/shots/washer.png
-            ${{ runner.temp }}/shots/dryer.png
-            ${{ runner.temp }}/shots/fridge.png
-            ${{ runner.temp }}/shots/bookcase.png
+          name: steps
+          path: ${{ runner.temp }}/shots
           retention-days: 1
