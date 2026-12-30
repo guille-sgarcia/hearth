@@ -226,14 +226,13 @@ public partial class BuildPreview
             _build.Choose("copy");
             await Frames(2);
             var copyPt = _build.ScreenOf(lampCell);
-            MouseMove(copyPt + new Vector2(4, 0));
             MouseMove(copyPt);
             await Frames(3);
             var copyRoomHit = Edit.RoomAt(_build.Session.Model, lampCell, 0);
             var copyRes = copyRoomHit != null ? Revise.TryCopyRoom(_build.Session.Model, copyRoomHit.Id) : null;
             var allR = Rooms.DeriveRooms(_build.Session.Model, 0);
             Check("B6_copy_room_shows_quote", _build.Slip != null && _build.Slip.Cost > 0,
-                $"cost={_build.Slip?.Cost ?? -1:0} tool={_build.Tool?.Id} room={copyRoomHit?.Id ?? "null"} rooms={allR.Count} walls={_build.Session.Model.Walls.Count} lamp={lampCell.X:0.#},{lampCell.Z:0.#} copyOk={copyRes?.Ok}");
+                $"cost={_build.Slip?.Cost ?? -1:0} tool={_build.Tool?.Id} hand={_build.Hand} room={copyRoomHit?.Id ?? "null"} copyOk={copyRes?.Ok} copyTotal={(copyRes?.Ok == true ? BuildQuote.Of(_build.Session.Model, copyRes.Value).Total : -1):0}");
 
             _build.Choose("foundation");
             await Frames(2);
