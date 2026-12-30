@@ -226,6 +226,8 @@ public static class HomePurse
         return (true, $"{buy.Label}: {char.ToLowerInvariant(buy.Effect[0])}{buy.Effect[1..]}");
     }
 
+    internal const double HygieneBonus = .35;
+
     /// <summary>What a better piece adds to its use this step, over what it gave before.</summary>
     public static void Boost(World world, Agent agent, string? objectId, string verb, string clip, double simMinutes)
     {
@@ -235,7 +237,7 @@ public static class HomePurse
         if (verb == "sleep" && gain.Energy > 0) agent.Needs.Energy = Needs.ClampNeed(agent.Needs.Energy + gain.Energy * 0.25 * grade * simMinutes);
         if (agent.Motives is not { } side) return;
         if (gain.Fun > 0) side.Fun = Needs.ClampNeed(side.Fun + gain.Fun * 0.25 * grade * simMinutes);
-        if (gain.Hygiene > 0) side.Hygiene = Needs.ClampNeed(side.Hygiene + gain.Hygiene * 0.35 * grade * simMinutes);
+        if (gain.Hygiene > 0) side.Hygiene = Needs.ClampNeed(side.Hygiene + gain.Hygiene * HygieneBonus * grade * simMinutes);
     }
 
     /// <summary>A resident's night in a better bed is this much shorter (minutes): they are rested sooner.</summary>

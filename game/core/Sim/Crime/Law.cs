@@ -34,6 +34,8 @@ public static class Law
         }
         var by = item.Statements.Where((said) => said.Who == who).Select((said) => said.Id).ToHashSet();
         if (by.Count > 0 && Detecting.Clashes(world, item).Exists((clash) => by.Contains(clash.StatementId))) chance *= 0.5;
+        // They have said themselves that it was them.
+        if (item.Statements.Exists((said) => said.Who == who && said.Topic == "confess")) (motive, chance, means) = (motive * 0.25, chance * 0.25, means * 0.25);
         var vouched = Detecting.Vouched(item, who);
         var there = (1 - chance) * (vouched ? 0.4 : 1);
         return new(1 - motive, there, 1 - means, Math.Round(100 * (0.3 * (1 - motive) + 0.4 * there + 0.3 * (1 - means))), clues, vouched);
@@ -82,7 +84,7 @@ public static class Law
         var state = Crime.StateOf(world);
         var now = Life.Now(world);
         // (Out on parole for something else: that ends here.)
-        if (CustodyOf(world, who) is { } parole) End(parole, now, "served");
+        if (CustodyOf(world, who) is { } parole) End(world, parole, now, "served");
         var hearing = (Math.Floor(now / 1440) + 1) * 1440 + HEARING;
         var custody = new Custody { Id = Crime.CustodyId(world), Who = who, CaseId = item.Id, By = by, From = now, Until = hearing };
         state.Custody.Add(custody);
@@ -91,6 +93,7 @@ public static class Law
         item.Hearing = new Hearing { Who = who, At = hearing };
         Crime.Note(world, "arrested", item, $"{Family.NameOf(world, who)} was arrested", who, by == Crime.TOWN ? null : by, custody.Id);
         Crime.Note(world, "hearing", item, $"The hearing is tomorrow at {Time.FormatClock(HEARING)}", who, null, custody.Id);
+        Jail.Taken(world, custody, Crime.Find(world, who)!);
         return new(custody, null);
     }
 
@@ -102,7 +105,7 @@ public static class Law
     {
         if (world.Life?.Crime?.Custody.Find((row) => row.Id == custodyId) is not { State: "held" or "jail" or "parole" } custody || !Crime.Officer(world, by)) return false;
         var now = Life.Now(world);
-        End(custody, now, "released");
+        End(world, custody, now, wrong ? "wrong" : "released");
         if (Crime.CaseOf(world, custody.CaseId) is not { } item) return true;
         if (item.Hearing is { Guilty: null } waiting && waiting.Who == custody.Who) item.Hearing = null;
         var row = item.Suspects.Find((row) => row.Who == custody.Who);
@@ -113,7 +116,12 @@ public static class Law
         return true;
     }
 
-    internal static void End(Custody custody, double now, string how) => (custody.State, custody.Until, custody.Ended) = ("over", now, how);
+    internal static void End(World world, Custody custody, double now, string how)
+    {
+        var kept = custody.State is "held" or "jail";
+        (custody.State, custody.Until, custody.Ended) = ("over", now, how == "wrong" ? "released" : how);
+        if (kept) Jail.Out(world, custody, how);
+    }
 
     /// <summary>Days in jail for a kind of case; the small things cost marks (<see cref="FineFor"/>).</summary>
     public static double DaysFor(string kind) => kind switch { "killing" => 20, "attempt" => 10, "threat" => 2, "theft" or "brawl" => 1, _ => 0 };
@@ -130,10 +138,11 @@ public static class Law
             if (custody.State == "jail" && Crime.IsDark(item.Kind) && item.Kind != "threat")
             {
                 (custody.State, custody.Until) = ("parole", now + PAROLE_DAYS * 1440);
-                Crime.Note(world, "paroled", item, $"{Family.NameOf(world, custody.Who)} is out on parole", custody.Who, null, custody.Id);
+                Jail.Out(world, custody, "parole");
+                Crime.Note(world, "paroled", item, $"{Family.NameOf(world, custody.Who)} is out {(custody.Early == true ? "early, " : "")}on parole", custody.Who, null, custody.Id);
                 continue;
             }
-            End(custody, now, "served");
+            End(world, custody, now, "served");
             Crime.Note(world, "free", item, $"{Family.NameOf(world, custody.Who)} has done their time", custody.Who, null, custody.Id);
         }
     }
@@ -150,7 +159,7 @@ public static class Law
         if (custody != null) Careers.ReviewArrest(world, custody.By, hearing.Guilty == true);
         if (hearing.Guilty != true)
         {
-            if (custody != null) End(custody, now, "acquitted");
+            if (custody != null) End(world, custody, now, "acquitted");
             // (Still on the board if the police think so: only their name is not proved.)
             if (suspect != null) suspect.State = "named";
             item.State = "open";
@@ -160,13 +169,16 @@ public static class Law
         if (suspect != null) suspect.State = "guilty";
         (item.State, item.Closed) = ("solved", now);
         (hearing.Days, hearing.Fine) = (DaysFor(item.Kind), FineFor(item.Kind));
+        // (Who cannot pay sits a day.)
+        if (hearing.Days <= 0 && Crime.Find(world, hearing.Who) is { } owes && !Jail.Pays(world, hearing, owes)) (hearing.Days, hearing.Fine) = (1, 0);
         if (hearing.Days <= 0)
         {
-            End(custody!, now, "fined");
+            End(world, custody!, now, "fined");
             Crime.Note(world, "fined", item, $"{name} has to pay {hearing.Fine:0} marks", hearing.Who, null, custody!.Id);
             return;
         }
-        (custody!.State, custody.Days, custody.Until) = ("jail", hearing.Days, now + hearing.Days * 1440);
+        (custody!.State, custody.Days, custody.Until, custody.Jailed) = ("jail", hearing.Days, now + hearing.Days * 1440, now);
         Crime.Note(world, "jailed", item, $"{name} goes to jail for {hearing.Days:0} {(hearing.Days == 1 ? "day" : "days")}", hearing.Who, null, custody.Id);
+        if (Crime.Find(world, hearing.Who) is { } sent) Jail.Convicted(world, item, custody, sent);
     }
 }

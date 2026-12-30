@@ -115,11 +115,9 @@ public static class Autonomy
         return null;
     }
 
-    internal static bool NeedsBreak(Agent agent)
-    {
-        var m = Needs.MotiveLevelsOf(agent);
-        return m.Energy < 26 || m.Hygiene < 18;
-    }
+    // Lived shifts have wash breaks. Exhaustion still means going home.
+    internal static bool NeedsBreak(World world, Agent agent) =>
+        agent.Needs.Energy < 26 || !Rhythm.On(world) && Needs.MotiveLevelsOf(agent).Hygiene < 18;
 
     /// <summary>May this resident think about what to do next now?</summary>
     public static bool MayThink(World world, Agent agent) => world.LifeOff || Acts(agent);
@@ -192,6 +190,7 @@ public static class Autonomy
         if (intent.OfferId?.StartsWith("trait:", StringComparison.Ordinal) == true &&
             Disposition.All.FirstOrDefault(d => d.Id == intent.OfferId[6..]) is { } activity) return activity.Activity;
         if (intent.OfferId == Actions.WAIT_FOR_KITCHEN) return "Wait for the kitchen";
+        if (intent.OfferId == Actions.WAIT_FOR_SHOWER) return Actions.WAIT_FOR_SHOWER;
         var obj = intent.ObjectId != null ? world.Objects.FirstOrDefault((o) => o.Id == intent.ObjectId) : null;
         return intent.Type switch
         {

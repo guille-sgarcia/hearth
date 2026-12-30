@@ -44,6 +44,13 @@ public sealed class Case : JsObject
     public string? PlanId { get; set; }
     /// <summary>TRUTH: where the doer says they were (a chunk id; null: at home), and where everybody was about then, kept from the lane's own record.</summary>
     public string? Alibi { get; set; }
+    /// <summary>TRUTH: what it does to the one who did it, 0..100; null: nothing (cold), or nobody did it.</summary>
+    public double? Guilt { get; set; }
+    /// <summary>TRUTH: who knows and is paid to keep quiet about it.</summary>
+    public string? Hush { get; set; }
+    /// <summary>When the dead were found, and by whom (null: the constable from the town).</summary>
+    public double? Found { get; set; }
+    public string? FoundBy { get; set; }
     public List<Stay> Stays { get; set; } = new();
 }
 
@@ -151,6 +158,15 @@ public sealed class Hearing : JsObject
     public double Fine { get; set; }
 }
 
+/// <summary>Somebody on their way to see one who is locked in, or there.</summary>
+public sealed class JailVisit : JsObject
+{
+    public string Who { get; set; } = "";
+    public double Until { get; set; }
+    public double Sent { get; set; }
+    public double Stood { get; set; }
+}
+
 /// <summary>Somebody who is not free to go: held for a hearing, in jail, or out on parole.</summary>
 public sealed class Custody : JsObject
 {
@@ -169,6 +185,22 @@ public sealed class Custody : JsObject
     public double Conduct { get; set; }
     /// <summary>They were let go as not the one ("released"), did their time ("served"), paid ("fined") were found not guilty ("acquitted") or are no longer here ("gone").</summary>
     public string? Ended { get; set; }
+    /// <summary>Which cell, whether they are in it yet (they are led there), and when they were last sent on the way.</summary>
+    public double? Cell { get; set; }
+    public bool? Inside { get; set; }
+    public double? Sent { get; set; }
+    /// <summary>When the sentence began; let out before the end of it for good conduct; and out of the cell again.</summary>
+    public double? Jailed { get; set; }
+    public bool? Early { get; set; }
+    public bool? Freed { get; set; }
+    /// <summary>How they spend the days in there: one of <see cref="Jail.WAYS"/>.</summary>
+    public string? Way { get; set; }
+    /// <summary>The day of the last letter; who is coming to see them; and who has been, and when.</summary>
+    public double? Wrote { get; set; }
+    public JailVisit? Visitor { get; set; }
+    public OrderedMap<double> Seen { get; set; } = new();
+    /// <summary>The children who went to live with somebody else because of it.</summary>
+    public List<string> Children { get; set; } = new();
 }
 
 /// <summary>Something the lane may know of a case, for the feed, the case board and the view. Nothing in it gives the truth away.</summary>
@@ -187,6 +219,148 @@ public sealed class CrimeEvent : JsObject
     public string Text { get; set; } = "";
 }
 
+// ---- before and after: motive, plan, warning, body (all TRUTH: the player sees their own plan's card and their own danger's)
+
+/// <summary>What somebody cannot let go of: who it is against, over what, and how far it has got (0..100).</summary>
+public sealed class Grudge : JsObject
+{
+    public string Who { get; set; } = "";
+    public string Target { get; set; } = "";
+    /// <summary>"feud", "cheated", "betrayed", "ruined", "shamed", "attacked" or "bereaved" (<see cref="Wrong.Kind"/>), in words, and the memory it stands on.</summary>
+    public string Kind { get; set; } = "";
+    public string Text { get; set; } = "";
+    public string? MemoryId { get; set; }
+    public double Since { get; set; }
+    public double Heat { get; set; }
+    /// <summary>The last look: good talks since then count.</summary>
+    public double Eased { get; set; }
+}
+
+/// <summary>One thing to be done for a plan, on a day of its own.</summary>
+public sealed class PlanStep : JsObject
+{
+    /// <summary>One of <see cref="Plots.STEPS"/>: "habits", "way", "thing" or "alibi".</summary>
+    public string Id { get; set; } = "";
+    /// <summary>"todo", "doing" or "done".</summary>
+    public string State { get; set; } = "todo";
+    public double? At { get; set; }
+}
+
+/// <summary>Somebody saw the one with the plan at it, and wondered.</summary>
+public sealed class PlanNotice : JsObject
+{
+    public string Who { get; set; } = "";
+    public string Step { get; set; } = "";
+    public double At { get; set; }
+    /// <summary>When they last had a good talk with them about it; and whether they told the one it was about.</summary>
+    public double? Talked { get; set; }
+    public bool? Told { get; set; }
+}
+
+/// <summary>Where they have to be for it now, and for how long.</summary>
+public sealed class PlanErrand : JsObject
+{
+    /// <summary>A step's id, "deed" (going to them) or "away" (after it).</summary>
+    public string For { get; set; } = "";
+    public string Place { get; set; } = "";
+    public double X { get; set; }
+    public double Z { get; set; }
+    public double Story { get; set; }
+    /// <summary>Minutes to be spent there, spent so far, and until when it is tried.</summary>
+    public double Need { get; set; }
+    public double Stood { get; set; }
+    public double Until { get; set; }
+    public double Sent { get; set; }
+}
+
+/// <summary>Somebody truly saw the one with the plan, at a minute and a place, while it was being done.</summary>
+public sealed class Sighting : JsObject
+{
+    public string Who { get; set; } = "";
+    public string Place { get; set; } = "";
+    public double X { get; set; }
+    public double Z { get; set; }
+    public double Story { get; set; }
+    public double At { get; set; }
+}
+
+/// <summary>A plan against somebody, from the first dark thought to after the deed or the giving up.</summary>
+public sealed class Plan : JsObject
+{
+    public string Id { get; set; } = "";
+    public string Who { get; set; } = "";
+    public string Target { get; set; } = "";
+    /// <summary>What it is over: the wrong's kind and words.</summary>
+    public string Kind { get; set; } = "";
+    public string Text { get; set; } = "";
+    public double Since { get; set; }
+    /// <summary>"planning", "ready" (only the hour to wait for), "moment" (it is happening), "away" (getting away) or "over".</summary>
+    public string State { get; set; } = "planning";
+    /// <summary>How it ended: "passed" (it wore off), "talked" (talked out of it), "failed" (gave up), "heart" (a change of heart at the last), "warned" (the police had a word), "attempt", "killing".</summary>
+    public string? End { get; set; }
+    /// <summary>The way (<see cref="Way.Id"/>), where ("home" or "out") and at what minute of the day; null until chosen.</summary>
+    public string? Way { get; set; }
+    public string? Place { get; set; }
+    public double? Hour { get; set; }
+    /// <summary>The place they mean to be seen at after it (a chunk id).</summary>
+    public string? Alibi { get; set; }
+    public List<PlanStep> Steps { get; set; } = new();
+    /// <summary>0..100: how near they are to letting it go.</summary>
+    public double Doubt { get; set; }
+    /// <summary>The earliest minute the next thing is tried, how often something has gone wrong, how often the hour had to be put off.</summary>
+    public double Next { get; set; }
+    public double Tries { get; set; }
+    public double Postponed { get; set; }
+    public PlanErrand? Errand { get; set; }
+    public List<PlanNotice> Notices { get; set; } = new();
+    public List<Sighting> Seen { get; set; } = new();
+    public double? MomentUntil { get; set; }
+    public string? CaseId { get; set; }
+}
+
+/// <summary>Something the one it is meant for has noticed, or been told: enough to do something about it.</summary>
+public sealed class Sign : JsObject
+{
+    public string Id { get; set; } = "";
+    public string Target { get; set; } = "";
+    public string PlanId { get; set; } = "";
+    /// <summary>"watched", "bought", "warned", "door" (somebody tried it), "stare" or "police".</summary>
+    public string Kind { get; set; } = "";
+    public string Text { get; set; } = "";
+    /// <summary>Whom it is about, where they can tell.</summary>
+    public string? About { get; set; }
+    /// <summary>Who told them, if they did not see it for themselves.</summary>
+    public string? By { get; set; }
+    public double At { get; set; }
+}
+
+/// <summary>How close somebody was to one who is dead, kept until it is known.</summary>
+public sealed class Near : JsObject
+{
+    public string Who { get; set; } = "";
+    public double How { get; set; }
+    public string Relation { get; set; } = "";
+}
+
+/// <summary>Somebody who has been killed and not been found yet. They are off the lane already; nobody knows it.</summary>
+public sealed class Body : JsObject
+{
+    public string Who { get; set; } = "";
+    public string CaseId { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string HouseholdId { get; set; } = "";
+    public double Years { get; set; }
+    public double At { get; set; }
+    public string Place { get; set; } = "";
+    public double X { get; set; }
+    public double Z { get; set; }
+    public double Story { get; set; }
+    public List<Near> Close { get; set; } = new();
+}
+
+/// <summary>What there is to be seen where it happened, for the view: "dust" (the moment), "sheet", then "outline". Never who.</summary>
+public sealed record CrimeScene(string CaseId, string Kind, string Place, double X, double Z, double Story, double At);
+
 public sealed class CrimeState : JsObject
 {
     /// <summary>"off", "mine" or "everyone" (<see cref="Crime.DarkOf"/>); null is "mine", as in a save from before it.</summary>
@@ -195,11 +369,22 @@ public sealed class CrimeState : JsObject
     public bool? Petty { get; set; }
     public double NextId { get; set; } = 1;
     public double NextEvent { get; set; } = 1;
+    /// <summary>The last time motives were looked at; and until when no resident begins a new plan.</summary>
+    public double Looked { get; set; }
+    public double Calm { get; set; }
     public List<Case> Cases { get; set; } = new();
     public List<Clue> Clues { get; set; } = new();
     public List<Custody> Custody { get; set; } = new();
     /// <summary>Oldest first, <see cref="Crime.KEEP_EVENTS"/> at most.</summary>
     public List<CrimeEvent> Events { get; set; } = new();
+    public List<Grudge> Grudges { get; set; } = new();
+    public List<Plan> Plans { get; set; } = new();
+    public List<Sign> Signs { get; set; } = new();
+    public List<Body> Bodies { get; set; } = new();
+    /// <summary>Where everybody has been lately, kept only while there is a reason to (<see cref="Trail"/>).</summary>
+    public List<Stay> Trail { get; set; } = new();
+    /// <summary>Household id → until when they keep the door locked.</summary>
+    public OrderedMap<double> Locks { get; set; } = new();
 }
 
 // ---- what is read: no truth in any of these

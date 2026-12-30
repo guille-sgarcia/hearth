@@ -40,7 +40,7 @@ public static partial class Life
         if (bond.Union is "engaged" or "married") return bond.Union == "married" ? "Married" : "Engaged";
         var romance = bond.Romance == "attracted" ? "" : RomanceLabel(bond.Romance);
         if (romance.Length > 0 && bond.Romance != "ex") return romance;
-        var feud = FeudLabel(bond.Feud);
+        var feud = bond.Sworn != null ? "Sworn enemies" : FeudLabel(bond.Feud);
         if (feud.Length > 0) return feud;
         var stage = StageLabel(bond.Stage);
         return bond.Romance == "ex" ? $"Ex · {stage}" : stage;
@@ -254,6 +254,7 @@ public static partial class Life
         "breakup" => $"{teller} and {about} broke up",
         "feud" => $"{teller} can't stand {about}",
         "offended" => $"{teller} says {about} was rude to them",
+        "dark_guess" => $"{teller} thinks {about} had a hand in it",
         "cooked" => slant >= 0 ? $"{teller} says {about} loves their cooking" : $"{teller} says {about} turned up their nose at dinner",
         "visited" => $"{teller} says {about} made them welcome",
         _ => slant >= 0 ? $"{teller} speaks well of {about}" : $"{teller} has a grudge against {about}",
@@ -547,10 +548,10 @@ public static partial class Life
             offers.Add(new("present", $"Give a real present · {JsNumber.Format(HomePurse.PRESENT)} marks"));
     }
 
-    static double PurseOf(World world, Agent agent) =>
+    internal static double PurseOf(World world, Agent agent) =>
         world.Economy?.Households.FirstOrDefault((home) => home.Id == agent.HouseholdId)?.Marks ?? agent.Money;
 
-    static void Spend(World world, Agent agent, double marks)
+    internal static void Spend(World world, Agent agent, double marks)
     {
         if (world.Economy == null) return;
         var homes = world.Economy.Households.ToList();

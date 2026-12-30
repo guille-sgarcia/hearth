@@ -224,7 +224,7 @@ public static class Relationships
         if ((agent.Queue?.Count ?? 0) > 0) return true;
         foreach (var action in Channels.RunningActivities(agent))
         {
-            if (action.Type == "use" || action.Type == "shift" || action.Type == "ride") return true;
+            if (action.Type == "use" || action.Type == "shift" || action.Type == "ride" || Jail.InCell(action)) return true;
             var next = action.Next?.Type;
             if (action.Type == "go" && (next == "use" || next == "shift" || next == "visit" || next == "board" || next == "arrive")) return true;
             if (action.Type == "go" && agent.Role == "player" && next == "idle") return true;

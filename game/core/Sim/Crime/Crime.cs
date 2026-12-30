@@ -57,6 +57,8 @@ public static class Crime
         var state = StateOf(world);
         state.Dark = dark == "mine" ? null : dark;
         if (dark != "off") return true;
+        // Whoever nobody has found is at least mourned.
+        foreach (var body in state.Bodies.ToList()) Aftermath.LaidToRest(world, body, false);
         var gone = state.Cases.Where((item) => IsDark(item.Kind)).ToList();
         var ids = gone.Select((item) => item.Id).ToHashSet();
         foreach (var agent in world.Agents)
@@ -66,11 +68,37 @@ public static class Crime
                 shift.Waypoints = null;
                 shift.Label = null;
             }
+        // (Out of the cell while it is still known what for.)
+        foreach (var custody in state.Custody.ToList()) if (ids.Contains(custody.CaseId) && custody.State != "over") Law.End(world, custody, Life.Now(world), "released");
         state.Cases.RemoveAll((item) => ids.Contains(item.Id));
         state.Custody.RemoveAll((item) => ids.Contains(item.CaseId));
         state.Events.RemoveAll((item) => ids.Contains(item.CaseId));
         // (A clue of no case yet belongs to a plan, and plans are all dark.)
         state.Clues.RemoveAll((item) => item.CaseId == "" || ids.Contains(item.CaseId));
+        state.Grudges.Clear();
+        state.Plans.Clear();
+        state.Signs.Clear();
+        state.Bodies.Clear();
+        state.Locks = new();
+        (state.Looked, state.Calm) = (0, 0);
+        foreach (var bond in world.Life!.Bonds) (bond.Sworn, bond.SwornOver, bond.EnemiesSince) = (null, null, null);
+        foreach (var agent in world.Agents)
+        {
+            agent.Memory.RemoveAll((memory) => (memory.Kind ?? "").StartsWith("dark_", StringComparison.Ordinal) || (memory.Told ?? "").StartsWith("dark_", StringComparison.Ordinal));
+            agent.Life?.Moodlets.RemoveAll((moodlet) => moodlet.Id.StartsWith("dark:", StringComparison.Ordinal));
+        }
+        // (Nor among the reasons kept for how two people stand, or for what one of them did.)
+        foreach (var row in world.Society?.Feelings ?? new())
+            if (row.Contributions?.RemoveAll((change) => change.Chain.Exists((memory) => (memory.Kind ?? "").StartsWith("dark_", StringComparison.Ordinal))) > 0 && row.Contributions.Count == 0) row.Contributions = null;
+        world.Life.RecentReactions?.RemoveAll((reaction) => reaction.Evidence?.Exists((memory) => (memory.Kind ?? "").StartsWith("dark_", StringComparison.Ordinal)) == true);
+        if (world.Life.Journal is { } journal)
+        {
+            journal.Today.RemoveAll((entry) => entry.Kind == "dark");
+            foreach (var day in journal.Days) day.Lines.RemoveAll((entry) => entry.Kind == "dark");
+            foreach (var week in journal.Weeks) week.Lines.RemoveAll((entry) => entry.Kind == "dark");
+            journal.Revision += 1;
+        }
+        world.Town?.Notes.RemoveAll((note) => note.Kind == "dark");
         if (gone.Any((item) => item.State is "open" or "charged")) Actions.Notify(world, "The matter is closed, and the lane goes on");
         return true;
     }
@@ -109,11 +137,25 @@ public static class Crime
             if (item.Lead == id) item.Lead = null;
             if (item.State == "charged" && item.Hearing is { Guilty: null } hearing && hearing.Who == id) (item.State, item.Hearing) = ("open", null);
         }
-        foreach (var row in state.Custody) if (row.Who == id && row.State != "over") Law.End(row, Life.Now(world), "gone");
+        state.Grudges.RemoveAll((row) => row.Who == id || row.Target == id);
+        state.Signs.RemoveAll((sign) => sign.Target == id);
+        foreach (var plan in state.Plans)
+            if (plan.State != "over" && (plan.Who == id || plan.Target == id && plan.State is not ("moment" or "away"))) (plan.State, plan.End, plan.Errand) = ("over", plan.End ?? "passed", null);
+        foreach (var row in state.Custody) if (row.Who == id && row.State != "over") Law.End(world, row, Life.Now(world), "gone");
+    }
+
+    /// <summary>A line of the lane's story of this kind: the journal, the notices, and a word to the player. All of it goes when the setting is turned off.</summary>
+    internal static void Say(World world, string text, List<string> about, double weight, string? story = null, bool notice = true)
+    {
+        Journal.Note(world, "dark", weight, story ?? text, about, null);
+        Town.Post(world, "dark", text, about.ToList());
+        if (notice) Actions.Notify(world, text);
     }
 
     static string NewId(CrimeState state, string letter) => $"{letter}{Js.JsNumber.Format(state.NextId++)}";
 
+    internal static string PlanId(World world) => NewId(StateOf(world), "p");
+    internal static string SignId(World world) => NewId(StateOf(world), "g");
     internal static string StatementId(World world) => NewId(StateOf(world), "s");
     internal static string CustodyId(World world) => NewId(StateOf(world), "u");
 
@@ -163,11 +205,30 @@ public static class Crime
     /// <summary>Somebody tells the police of it. False when there is nothing to tell, or they know.</summary>
     public static bool Report(World world, string caseId, string by)
     {
-        if (CaseOf(world, caseId) is not { State: "hidden" } item || Find(world, by) == null) return false;
+        return Find(world, by) != null && Reported(world, CaseOf(world, caseId), by);
+    }
+
+    /// <summary>The police know of it; nobody on the lane told them where <paramref name="by"/> is null.</summary>
+    internal static bool Reported(World world, Case? item, string? by)
+    {
+        if (item is not { State: "hidden" }) return false;
         (item.State, item.Reported, item.ReportedBy) = ("open", Life.Now(world), by);
         item.Stirred = Life.Now(world);
-        Note(world, "reported", item, $"{Life.NameOf(world, by)} told the police: {Title(world, item)}", by);
+        Note(world, "reported", item, by != null ? $"{Life.NameOf(world, by)} told the police: {Title(world, item)}" : $"The constable came upon it: {Title(world, item)}", by);
         return true;
+    }
+
+    /// <summary>What there is to be seen where something happened: the dust of the moment, a sheet, then the outline for some days. It never says who.</summary>
+    public static IReadOnlyList<CrimeScene> Scenes(World world)
+    {
+        var list = new List<CrimeScene>();
+        if (world.Life?.Crime is not { } state) return list;
+        var now = Life.Now(world);
+        foreach (var plan in state.Plans)
+            if (plan.State == "moment" && Find(world, plan.Target) is { } target) list.Add(new("", "dust", Trail.PlaceOf(target), target.X, target.Z, target.Story ?? 0, now));
+        foreach (var item in state.Cases)
+            if (item.Kind == "killing" && item.Found is double found && now - found < 4 * 1440) list.Add(new(item.Id, now - found < 180 ? "sheet" : "outline", item.Place, item.X, item.Z, item.Story, found));
+        return list;
     }
 
     /// <summary>May this one do police work at all? The rank and the shift are the police side's own business.</summary>
@@ -260,7 +321,34 @@ public static class Crime
 
     // ---- time passing
 
-    /// <summary>Once every half hour, and only on a lane that has something of this.</summary>
+    /// <summary>
+    /// Once a sim minute. A lane that has nothing of this, and is not asked to have, stops at the first line. By the minute only
+    /// what is under way is looked at; motives four times a day.
+    /// </summary>
+    internal static void Tick(World world, double minute, bool halfHour)
+    {
+        if (world.Life?.Crime is not { } state) return;
+        var now = Life.Now(world);
+        Trail.Minute(world, state, now);
+        if (state.Plans.Count > 0) Plots.Minute(world, state, now);
+        if (state.Bodies.Count > 0) Aftermath.Minute(world, state, now);
+        if (state.Custody.Count > 0) Jail.Minute(world, state, now);
+        if (!halfHour) return;
+        if (state.Custody.Count > 0 && world.Clock.Minute is >= 12 * 60 and < 12.5 * 60) Jail.Noon(world, state, now);
+        Tick(world);
+        if (DarkOf(world) == "off") return;
+        Plots.HalfHour(world, state, now);
+        Danger.HalfHour(world, state, now);
+        Aftermath.HalfHour(world, state, now);
+        var slot = Math.Floor(minute / Brooding.EVERY);
+        if (slot == state.Looked) return;
+        state.Looked = slot;
+        Brooding.Step(world, state);
+        Plots.Step(world, state, now);
+        if (slot % 4 == 3) Plots.Turn(world, state, now);
+    }
+
+    /// <summary>Every half hour: what fades, the hearings, the terms that end, the cases that go cold.</summary>
     internal static void Tick(World world)
     {
         if (world.Life?.Crime is not { } state) return;
@@ -274,6 +362,8 @@ public static class Crime
             item.State = "cold";
             Note(world, "cold", item, $"{Title(world, item)}: no way forward for now");
         }
+        state.Signs.RemoveAll((sign) => now - sign.At > 6 * 1440 && !state.Plans.Exists((plan) => plan.Id == sign.PlanId && plan.State != "over"));
+        foreach (var home in state.Locks.Where((row) => row.Value <= now).Select((row) => row.Key).ToList()) state.Locks.Remove(home);
         // The small ones that are over go out of the books after a season.
         foreach (var item in state.Cases.Where((item) => !IsDark(item.Kind) && item.State is "solved" or "closed" && now - item.Closed > KEEP_SMALL * 1440 && !state.Custody.Exists((row) => row.CaseId == item.Id && row.State != "over")).ToList())
         {

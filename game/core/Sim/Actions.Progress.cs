@@ -832,8 +832,7 @@ public static partial class Actions
             var site = Workplaces.WorkSiteById(action.WorkplaceId!);
             var open = site != null && (Shift.CareerWindowOpen(world.Clock.Minute, site.CareerId) ||
                 Duties.DutyPostOf(world, site.Id)?.Late == true && Duties.DutyOpen(world, site.Id, true));
-            if (!open || Autonomy.PlayingSelf(agent) && Autonomy.NeedsBreak(agent) &&
-                (!Rhythm.On(world) || agent.Needs.Energy < 26))
+            if (!open || Autonomy.PlayingSelf(agent) && Autonomy.NeedsBreak(world, agent))
             {
                 if (Autonomy.PlayingSelf(agent) && site != null && Commute.AtWorkplace(agent, site) &&
                     agent.Needs.Hunger < Shift.LUNCH_HUNGER && Shift.TakeLunch(agent, Decisions.HungerOnWayToFood(world, agent)))
@@ -1123,8 +1122,9 @@ public static partial class Actions
             if (action.Remaining <= 0 || agent.Action?.Type != "shift")
             {
                 Commit(world, agent, action, null);
-                Remember(world, agent, $"Ate lunch on the shift at the {Workplaces.WorkSiteById(action.ObjectId)?.Name}",
-                    place: action.ObjectId, weight: 6, slant: .1);
+                var site = action.From?.ChunkId ?? action.ObjectId;
+                Remember(world, agent, $"Ate lunch on the shift at the {Workplaces.WorkSiteById(site)?.Name}",
+                    place: site, weight: 6, slant: .1);
             }
             return;
         }
@@ -1149,6 +1149,8 @@ public static partial class Actions
             return;
         }
         var before = agent.Needs.Energy;
+        // The last fast-forward step may cover more than the remaining wash.
+        if (clip == "bathe") simMinutes = Math.Min(simMinutes, Math.Max(0, action.Remaining ?? 0));
         Needs.ApplyUseNeeds(agent, action.Verb!, clip, simMinutes, InPublic(world, action.ObjectId!));
         HomePurse.Boost(world, agent, action.ObjectId, action.Verb!, clip, simMinutes);
         Upkeep.Hamper(world, agent, action.ObjectId, action.Verb!, clip, simMinutes);

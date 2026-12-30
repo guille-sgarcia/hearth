@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>
+/// The last hour of a plan, the moment, and getting away. The moment is two minutes behind a cloud of dust. It goes through,
+/// or the other gets away, or at the last the one who came cannot do it.
+/// </summary>
+static class Deed
+{
+    const double WINDOW = 210, MOMENT = 2;
+
+    static bool Dark(World world) => world.Clock.Minute is >= 19.75 * 60 or < 5 * 60;
+
+    /// <summary>Nobody else is there to see, of any age: not in the house, or not in sight of either of them out of doors.</summary>
+    static bool Alone(World world, Agent who, Agent target)
+    {
+        var place = Trail.PlaceOf(target);
+        var indoors = Layout.InsideClosedHouse(target.X, target.Z) != null;
+        if (indoors && Family.InfantsAt(world, target.HouseholdId).Any()) return false;
+        foreach (var other in world.Agents)
+        {
+            if (other.Id == who.Id || other.Id == target.Id) continue;
+            if (indoors ? Trail.PlaceOf(other) == place : Sight.Between(other, target, 13) || Sight.Between(other, who, 13)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>By the minute, once everything is ready: wait for the hour, go to them, and wait to be alone with them.</summary>
+    internal static void Hour(World world, Plan plan, Agent who, Agent target, double now)
+    {
+        var state = Crime.StateOf(world);
+        var way = Way.Of(plan.Way) ?? Way.All[0];
+        if (plan.Errand == null)
+        {
+            var minute = world.Clock.Minute;
+            if (now < plan.Next || plan.Hour is not double hour || minute < hour || minute > hour + 30) return;
+            plan.Errand = new PlanErrand { For = "deed", Until = now + WINDOW };
+            plan.Seen.Clear();
+        }
+        var errand = plan.Errand;
+        Plots.OnFoot(who, errand, now);
+        if (now > errand.Until)
+        {
+            Later(world, plan, way, now);
+            return;
+        }
+        Watch(world, plan, who, target, now);
+        var home = Trail.PlaceOf(target) == target.HomeChunkId && Layout.InsideClosedHouse(target.X, target.Z) != null;
+        var there = plan.Place == "out" ? Layout.InsideClosedHouse(target.X, target.Z) == null && Dark(world) : home;
+        if (!there || SocialModel.PostureOf(target) == "sleep" || !Danger.MayStrike(world, state, plan, target, now)) return;
+        (errand.X, errand.Z, errand.Story, errand.Place) = (target.X, target.Z, target.Story ?? 0, Trail.PlaceOf(target));
+        var gap = Sight.Gap(who, target);
+        if (plan.Place != "out" && who.HouseholdId != target.HouseholdId && Danger.Locked(world, target.HouseholdId) && gap < 14)
+        {
+            Danger.Give(world, plan, "door", "Somebody tried the door tonight, and went away again", null);
+            plan.Doubt += 14;
+            Later(world, plan, way, now);
+            return;
+        }
+        if (gap > 2.4 || Math.Abs((who.Story ?? 0) - (target.Story ?? 0)) > 0.4 || Sight.Blocked(who.X, who.Z, target.X, target.Z, target.Story ?? 0))
+        {
+            Plots.Go(world, plan, who, errand, now);
+            return;
+        }
+        if (!Alone(world, who, target)) return;
+        // It happens now.
+        (plan.State, plan.MomentUntil, plan.Errand) = ("moment", now + MOMENT, null);
+        foreach (var agent in new[] { who, target })
+        {
+            if (agent.Role == "player" && agent == target) { Actions.Notify(world, $"{Life.First(who)} is here. Get away!"); continue; }
+            if (SocialModel.GroupOf(world, agent.Id) != null) Actions.LeaveTalk(world, agent);
+            Actions.StopAction(world, agent);
+        }
+    }
+
+    /// <summary>Not tonight.</summary>
+    static void Later(World world, Plan plan, Way way, double now)
+    {
+        plan.Errand = null;
+        plan.Postponed += 1;
+        plan.Doubt = Math.Min(100, plan.Doubt + 4);
+        plan.Next = (Math.Floor(now / 1440) + 1) * 1440;
+        if (Crime.Find(world, plan.Who) is not { } who) return;
+        if (who.Role == "player") Actions.Notify(world, "Not tonight. There was no right moment");
+        // They are never out alone after dark: it has to be another way.
+        else if (plan.Postponed is 2 or 5 && plan.Place == "home") (plan.Way, plan.Place, plan.Hour) = ("dark", "out", 19 * 60 + 45);
+        else if (plan.Postponed is 2 or 5 && plan.Place == "out" && !(world.Agents.Exists((other) => other.HouseholdId == Crime.Find(world, plan.Target)?.HouseholdId && !Grown.Is(other)) || Family.InfantsAt(world, Crime.Find(world, plan.Target)?.HouseholdId ?? "").Any()))
+            (plan.Way, plan.Place, plan.Hour) = ("stairs", "home", 20 * 60);
+    }
+
+    /// <summary>Who truly sees them on the way there, or away. Every other minute is enough.</summary>
+    static void Watch(World world, Plan plan, Agent who, Agent target, double now)
+    {
+        if (plan.Errand?.Sent is not > 0) return;
+        foreach (var other in world.Agents)
+        {
+            if (other.Id == who.Id || other.Id == target.Id || !Grown.Is(other) || !Sight.Sees(other, who, Dark(world) ? 7 : Sight.RANGE)) continue;
+            var seen = plan.Seen.Find((row) => row.Who == other.Id);
+            // (The last they saw of them is what they remember.)
+            if (seen == null) plan.Seen.Add(seen = new Sighting { Who = other.Id });
+            (seen.Place, seen.X, seen.Z, seen.Story, seen.At) = (Trail.PlaceOf(who), who.X, who.Z, who.Story ?? 0, now);
+        }
+    }
+
+    internal static void Moment(World world, Plan plan, Agent who, Agent target, double now)
+    {
+        if (now < plan.MomentUntil) return;
+        var way = Way.Of(plan.Way) ?? Way.All[0];
+        plan.MomentUntil = null;
+        double Dice(string what) => Life.Hash(world, plan.Id, what);
+        var played = who.Role == "player";
+        var temper = Brooding.Temper(who, plan.Kind);
+        // At the last: can they?
+        if (Dice("heart") < (played ? plan.Doubt / 350 : 0.12 + plan.Doubt / 220 + (1 - temper) * 0.3))
+        {
+            Life.Remember(world, who, "dark_heart", $"I stood there, and could not do it", null, 0.2, 60);
+            Plots.End(world, plan, "heart");
+            return;
+        }
+        var warned = Danger.SignsOf(world, target.Id).Any((sign) => sign.PlanId == plan.Id);
+        var odds = way.Odds + Plots.Care(world, plan) * 0.2 + (played ? 0.12 : 0) - (warned ? 0.18 : 0) - (Skills.Level(target, "fitness") - Skills.Level(who, "fitness")) * 0.03;
+        var away = Sight.Gap(who, target) > 5;
+        var dead = !away && Dice("odds") < Math.Clamp(odds, 0.05, 0.9);
+        var knew = !dead && (!way.Unseen || Dice("knew") < 0.35);
+        var state = Crime.StateOf(world);
+        foreach (var old in state.Cases) if (old.Kind == "threat" && old.PlanId == plan.Id && old.State is "open" or "cold") (old.State, old.Closed) = ("closed", now);
+        var item = Crime.Happened(world, dead ? "killing" : "attempt", Trail.PlaceOf(target), target.X, target.Z, target.Story ?? 0, target.Id, who.Id);
+        (item.PlanId, item.Alibi, item.Stays) = (plan.Id, Plots.Done(plan, "alibi") ? plan.Alibi : null, Trail.Around(state, now));
+        // Cold ones feel nothing. The others will carry it.
+        var cold = Needs.TraitAxis(who.Traits.Sociability, 0.5) < 0.4 && (Disposition.Has(who, "loner") || Disposition.Has(who, "grudge-holder"));
+        item.Guilt = cold ? null : Math.Round((dead ? 55 : 30) + (1 - temper) * 40);
+        plan.CaseId = item.Id;
+        Traces.Deed(world, plan, item, who, target, way, dead, knew, now);
+        plan.End = dead ? "killing" : "attempt";
+        plan.State = "away";
+        // On to where they mean to have been.
+        var place = item.Alibi ?? who.HomeChunkId;
+        var step = Layout.ChunkById(place)?.Kind == "house" ? Households.DoorStep(place) : new Spot(25, 4.2);
+        plan.Errand = new PlanErrand { For = "away", Place = place, X = step?.X ?? who.X, Z = step?.Z ?? who.Z, Need = place == who.HomeChunkId ? 1 : 20, Until = now + 150 };
+        Life.Remember(world, who, "dark_did", dead ? $"What I did to {Life.First(target)}" : $"I went for {Life.First(target)}, and it came to nothing", null, item.Guilt == null ? -0.1 : -0.8, 80, 0.002);
+        if (dead) Aftermath.Killed(world, state, item, target, now);
+        else Aftermath.Escaped(world, item, who, target, knew, now);
+    }
+
+    /// <summary>Getting away. Whoever sees them now remembers that as well.</summary>
+    internal static void Away(World world, Plan plan, Agent who, double now)
+    {
+        var item = Crime.CaseOf(world, plan.CaseId);
+        if (plan.Errand is not { } errand || item == null || now > errand.Until || errand.Stood >= errand.Need)
+        {
+            Plots.End(world, plan, plan.End ?? "attempt");
+            return;
+        }
+        if (now - item.At < 25)
+            foreach (var other in world.Agents)
+                if (other.Id != who.Id && other.Id != item.Victim && Grown.Is(other) && Sight.Sees(other, who, Dark(world) ? 7 : Sight.RANGE))
+                    Traces.Seen(world, item, plan, new Sighting { Who = other.Id, Place = Trail.PlaceOf(who), X = who.X, Z = who.Z, Story = who.Story ?? 0, At = now });
+        if (Math.Abs(who.X - errand.X) + Math.Abs(who.Z - errand.Z) < 3) errand.Stood += 1;
+        else Plots.Go(world, plan, who, errand, now);
+    }
+}

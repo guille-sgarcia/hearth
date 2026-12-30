@@ -149,6 +149,10 @@ public sealed class PairBond : JsObject
     public Dictionary<string, int>? TrustEarned { get; set; }
     /// <summary>"", "rivals" or "enemies".</summary>
     public string Feud { get; set; } = "";
+    /// <summary>Since when they are enemies; and since when sworn ones, and over what (core/Sim/Crime). Null otherwise.</summary>
+    public double? EnemiesSince { get; set; }
+    public double? Sworn { get; set; }
+    public string? SwornOver { get; set; }
     public double Since { get; set; }
     public double RomanceSince { get; set; }
     /// <summary>Who moved in, and the household they left, when the pair moved in together.</summary>
