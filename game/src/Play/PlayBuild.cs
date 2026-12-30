@@ -71,18 +71,32 @@ public partial class PlayBuild : Node
         popup.AddChild(list);
         var header = Row(12);
         list.AddChild(header);
-        var title = Text("NameLabel", "Homes on Cinder Lane");
+        var title = Text("PanelTitle", "Homes on Cinder Lane");
         title.SizeFlagsHorizontal = Godot.Control.SizeFlags.ExpandFill;
         header.AddChild(title);
-        header.AddChild(Button("PillButton", "Close", popup.Hide));
+        header.AddChild(Button("CloseButton", "Close", popup.Hide));
         var options = Row(8);
         list.AddChild(options);
         var buy = new CheckButton { Text = "Buy instead of rent" };
         var sell = new CheckButton { Text = "Sell purchased furniture" };
         options.AddChild(buy);
         options.AddChild(sell);
-        var rows = Column(6);
+        var rows = Column(7);
         list.AddChild(rows);
+        static HBoxContainer Listing(VBoxContainer parent, string name, string terms, string? reason)
+        {
+            var row = Row(12);
+            row.CustomMinimumSize = new Vector2(0, 32);
+            parent.AddChild(row);
+            var heading = Text("MenuHeading", name);
+            heading.CustomMinimumSize = new Vector2(122, 0);
+            row.AddChild(heading);
+            var description = Text("BodyLabel", terms);
+            description.SizeFlagsHorizontal = Godot.Control.SizeFlags.ExpandFill;
+            row.AddChild(description);
+            if (reason != null) row.AddChild(Text("SectionLabel", reason));
+            return row;
+        }
         var request = 0;
         async System.Threading.Tasks.Task Refresh()
         {
@@ -98,36 +112,29 @@ public partial class PlayBuild : Node
             foreach (var child in rows.GetChildren()) { rows.RemoveChild(child); child.QueueFree(); }
             foreach (var plot in plots)
             {
-                var row = Row(14);
-                rows.AddChild(row);
-                var label = Text("MetaLabel", $"{plot.Name}   ·   {(plot.Owned ? "Your plot" : plot.Renovation ? "For renovation" : "Empty plot")}   ·   12 × 12 m");
-                label.SizeFlagsHorizontal = Godot.Control.SizeFlags.ExpandFill;
-                row.AddChild(label);
-                var button = Button("PillButton", plot.Reason ?? (plot.Owned ? "Build" : $"Buy plot · {plot.Cost}"), () =>
+                var terms = plot.Owned ? "Your plot" : plot.Renovation ? "For renovation" : "Empty plot";
+                var row = Listing(rows, plot.Name, $"{terms}   ·   12 × 12 m", plot.Reason);
+                if (plot.Reason != null) continue;
+                var button = Button("PrimaryButton", plot.Owned ? "Build" : $"Buy plot · {plot.Cost}", () =>
                 {
                     popup.Hide();
                     if (plot.Owned) OpenLot(plot.Lot);
                     else _session.Post(new HudCommand.BuyPlot(plot.Lot));
                 });
-                button.Disabled = plot.Reason != null;
                 row.AddChild(button);
             }
             foreach (var offer in offers)
             {
-                var row = Row(14);
-                rows.AddChild(row);
                 var terms = plots.Any(p => p.Lot == offer.Lot && p.Owned) ? "Owned" : $"{offer.Rent} rent   ·   {offer.Price} to buy";
                 var beds = offer.Beds == 1 ? "1 bed" : $"{offer.Beds} beds";
-                var label = Text("MetaLabel", $"{offer.Name}   ·   {beds}   ·   {terms}");
-                label.SizeFlagsHorizontal = Godot.Control.SizeFlags.ExpandFill;
-                row.AddChild(label);
+                var row = Listing(rows, offer.Name, $"{beds}   ·   {terms}", offer.Reason);
+                if (offer.Reason != null) continue;
                 var due = offer.Due >= 0 ? $"Pay {offer.Due}" : $"Receive {-offer.Due}";
-                var button = Button("PillButton", offer.Reason ?? $"Move in · {due}", () =>
+                var button = Button("PrimaryButton", $"Move in · {due}", () =>
                 {
                     popup.Hide();
                     _session.Post(new HudCommand.MoveHome(offer.Lot, buying, selling));
                 });
-                button.Disabled = offer.Reason != null;
                 row.AddChild(button);
             }
         }

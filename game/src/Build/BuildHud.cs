@@ -488,6 +488,7 @@ public static class BuildTheme
             t.SetConstant("icon_max_width", type, size + 4);
             t.SetConstant("h_separation", type, 8);
         }
+        t.SetStylebox("panel", "PopupPanel", Box(HudTheme.Paper, 15, 20, 17, HudTheme.InkA(0.15f)));
         t.SetTypeVariation("BuildBar", "PanelContainer");
         t.SetStylebox("panel", "BuildBar", Box(new Color(HudTheme.Paper, 0.97f), 18, 14, 9, HudTheme.InkA(0.08f), 0.16f));
         Kind("BuildTool", "Button", Colors.Transparent, HudTheme.InkA(0.07f), green, HudTheme.InkA(0.78f), cream, 8, 10, 6, 12);
