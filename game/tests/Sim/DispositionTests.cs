@@ -82,6 +82,46 @@ public class DispositionTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
+    public void OneEveningChangesHowTheySpendTime()
+    {
+        // Actual minutes, not scores. Compare a trait to the same evening without it,
+        // then compare two untraited evenings to estimate ordinary seed variation.
+        Dictionary<string, int> Evening(int seed, string? id)
+        {
+            var w = Worlds.CreateLane(seed);
+            Life.Ensure(w);
+            var a = w.Agents[0];
+            w.Clock.Minute = 17 * 60;
+            w.Clock.TimeScale = 9;
+            a.Life!.Traits = id == null ? new() : new() { id };
+            var minutes = new Dictionary<string, int>();
+            for (int i = 0; i < 300; i++)
+            {
+                SimLoop.Simulate(w, 1 / w.Clock.TimeScale);
+                var action = a.Action;
+                var what = SocialModel.GroupOf(w, a.Id) != null ? "talk" :
+                    action?.Type == "use" ? action.Clip! : action?.Type ?? "idle";
+                minutes[what] = minutes.GetValueOrDefault(what) + 1;
+            }
+            return minutes;
+        }
+        static double Difference(Dictionary<string, int> a, Dictionary<string, int> b) =>
+            a.Keys.Union(b.Keys).Sum(k => System.Math.Abs(a.GetValueOrDefault(k) - b.GetValueOrDefault(k))) / 2.0;
+        var seeds = new[] { 5, 7, 11, 12, 13, 42 };
+        var control = seeds.Select(s => Evening(s, null)).ToList();
+        var noise = control.Select((a, i) => Difference(a, control[(i + 1) % seeds.Length])).Average();
+        foreach (var trait in new[] { "jealous", "vain", "forgiving", "grudge-holder", "gossip" })
+        {
+            var treated = seeds.Select(s => Evening(s, trait)).ToList();
+            var moved = treated.Select((a, i) => Difference(a, control[i])).Average();
+            var extraTalk = treated.Select((a, i) => a.GetValueOrDefault("talk") - control[i].GetValueOrDefault("talk")).Average();
+            output.WriteLine($"TRIAL evening {trait} {moved:F1} minutes vs noise {noise:F1}, extra talk {extraTalk:F1}");
+            Assert.True(moved > noise, trait);
+            if (trait == "gossip") Assert.True(extraTalk > 0);
+        }
+    }
+
+    [Fact]
     public void ChangesAtLeastThirtyPercentOfPairedEveningChoicesOverAFortnight()
     {
         // Run the lane continuously. Sample the same free evening at home in a copy, so a

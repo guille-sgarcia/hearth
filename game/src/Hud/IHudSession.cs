@@ -105,6 +105,7 @@ public abstract record HudCommand(string Kind)
     public sealed record Build() : HudCommand("build");
     /// <summary>Answer a partner who would like a child: "pregnancy", "adoption", "later" or "no" (core/Sim/Family/Expect).</summary>
     public sealed record ChildReply(string Answer) : HudCommand("childReply");
+    public sealed record SocialReply(double Until, bool Yes) : HudCommand("socialReply");
     /// <summary>Give a child of the household another first name.</summary>
     public sealed record NameChild(string ChildId, string Name) : HudCommand("nameChild");
     /// <summary>How long a life is: "short", "normal", "long" or "off".</summary>

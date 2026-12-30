@@ -208,6 +208,12 @@ public static class Decisions
     {
         var played = agent.Role == "player";
         if (played && (world.LifeOff || !Autonomy.Acts(agent))) return Intent.Wander();
+        if (SocialStories.Appointment(world, agent) is { } appointment)
+        {
+            var going = new Intent { Type = "event", EventId = appointment.Id };
+            Autonomy.Note(world, agent, going, $"Promised to be there · {appointment.Title}");
+            return going;
+        }
         if (Upbringing.InClass(world, agent) is { } lesson) return lesson;
         var plan = Calendar.DayPlanOf(world.Clock.Day, world.Clock.Minute);
         var weather = Weathers.WeatherOf(world);
@@ -261,7 +267,7 @@ public static class Decisions
         }
         void Consider(double score, Intent intent)
         {
-            if (!Upbringing.Allows(world, agent, intent) || Headway.Avoids(world, agent, intent)) return;
+            if (!Upbringing.Allows(world, agent, intent) || Headway.Avoids(world, agent, intent) || Leisure.Spent(world, agent, intent)) return;
             if (played)
             {
                 if (!Autonomy.Allows(world, agent, intent)) return;
@@ -416,6 +422,7 @@ public static class Decisions
             {
                 if (other.Id == agent.Id) continue;
                 if (Relationships.IsBusy(other)) continue;
+                if (SocialStories.NeedsSpace(world, agent, other) || SocialStories.ReservedHour(world, other)) continue;
                 var affinity = Relationships.AffinityBetween(world, agent.Id, other.Id);
                 var score =
                     Urge(agent.Needs.Social) * (0.45 + agent.Traits.Sociability) +
@@ -423,6 +430,8 @@ public static class Decisions
                     Dist(agent, other.X, other.Z) * 0.32 +
                     SocialDay.SeekBias(world, agent.Id, other.Id);
                 if (affinity >= 55) score += 22;
+                if (agent.Life != null && !world.LifeOff)
+                    score += (Life.Hash(world, agent.Id, "company:" + other.Id, world.Clock.Day) - 0.5) * 10;
                 score += plan.Social;
                 var soaked = WetCost(weather.Kind);
                 if (soaked > 0 && !Weathers.IsSheltered(other.X, other.Z) && Dist(agent, other.X, other.Z) > 2) score -= soaked;
@@ -447,7 +456,7 @@ public static class Decisions
         }
 
         Happenings.Offer(world, agent, plan, Consider);
-        SocialStories.Invite(world, agent, Consider);
+        if (plan.Weekend) Leisure.Weekend(world, agent, weather, Consider);
         Rhythm.Offer(world, agent, plan, Consider);
         LiveOffers.Offer(world, agent, plan, Consider);
         if (Family.On(world))

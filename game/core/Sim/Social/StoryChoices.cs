@@ -54,25 +54,26 @@ public static partial class SocialStories
     internal static double Score(World w, Agent a, Agent b, string id, DirectedFeelings mine, DirectedFeelings toward)
     {
         const double no = double.NegativeInfinity;
-        if (!Command(id) || a.Role == "player" || !Autonomy.Full(a) || !Autonomy.Acts(b)) return no;
+        if (!Command(id) || a.Role == "player" || b.Role == "player" && id == "favour" || !Autonomy.Full(a) || !Autonomy.Acts(b)) return no;
         var verb = Verb(id);
         bool Has(string trait) => Disposition.Has(a, trait);
         bool Wants(string kind) => a.Life!.Wants.Any(t => t.Kind == kind && t.Target == b.Id);
         if (verb == "challenge_lie") return 46;
         if (verb == "apology_for") return Has("grudge-holder") ? no : Has("forgiving") || Wants("make_up") ? 46 : 30;
         if (verb == "keep_secret") return Has("gossip") ? no : 31;
+        var bond = Life.BondOf(w, a.Id, b.Id);
+        if (verb == "wedding" && bond is { Union: "engaged" } && !Works.Did(w, Key(a, b, "propose"))) return 54;
+        if (verb == "propose" && bond != null && WantsMarriage(w, bond) && ReadyToPropose(w, a, b) &&
+            !Works.Did(w, Key(a, b, "called-off"), 10) && toward.Trust >= 55 && toward.Closeness >= 55 && toward.Resentment < 30) return 52;
+        if (verb == "plan_date" && bond is { Romance: "dating" or "partners" or "living", Union: null } &&
+            (bond.KeptDates ?? 0) < 2 && !Works.Did(w, Key(a, b, "plan_date"), 4) && toward.Attraction >= 40 && toward.Friendship >= 30) return 43;
         if (Works.Did(w, "stories:lane", 2) || Works.Did(w, "teller:" + a.Id, 4) ||
             Works.Did(w, "stories:" + verb, 5)) return no;
-        var bond = Life.BondOf(w, a.Id, b.Id);
         var romance = bond?.Romance;
-        var days = (Life.Now(w) - (bond?.RomanceSince ?? 0)) / 1440;
         var trust = toward.Trust;
         double score = verb switch
         {
-            "wedding" when bond?.Union == "engaged" => 54,
-            "propose" when days >= 3 && trust >= 55 && toward.Closeness >= 55 && toward.Resentment < 30 =>
-                Has("romantic") || Has("family-minded") ? 53 : 45,
-            "plan_date" when toward.Attraction >= 40 && toward.Friendship >= 30 =>
+            "plan_date" when bond?.Union == null && toward.Attraction >= 40 && toward.Friendship >= 30 =>
                 Wants("date") || Has("romantic") || romance == "dating" ? 44 : 33,
             "betray_secret" when Has("gossip") || Has("grudge-holder") => 40,
             "warn" when mine.Trust >= 32 && (Has("family-minded") || Has("anxious") || Has("gossip")) => 34,
