@@ -82,6 +82,21 @@ public partial class ModelAudit
     {
         var source = Plates(root, near, box);
         var copy = Plates(root, new[] { far }, box);
+        if (stem == "bookcase")
+        {
+            var patch = copy[0].Paint;
+            var backup = (Vector3[])patch.Clone();
+            for (int y = 36; y < 60; ++y)
+            for (int x = 36; x < 60; ++x)
+                patch[y*Resolution+x] = Vector3.Zero;
+            if (Mismatch(source, copy) == null) errors.Add("missed dark bookcase patch");
+            backup.CopyTo(patch, 0);
+        }
+        if (Mismatch(source, copy) is string error) errors.Add($"{stem}: {error}");
+    }
+
+    static string? Mismatch(Plate[] source, Plate[] copy)
+    {
         for (int side = 0; side < 4; ++side)
         for (int row = 0; row < Resolution; row += 12)
         for (int col = 0; col < Resolution; col += 12)
@@ -93,19 +108,22 @@ public partial class ModelAudit
             {
                 var at = y * Resolution + x;
                 if (float.IsNegativeInfinity(source[side].Depth[at])) continue;
-                // At play distance a snapped bevel may move the edge by a pixel.
-                // Only tolerate that displacement at silhouettes, never inside a patch.
-                if (float.IsNegativeInfinity(copy[side].Depth[at]) &&
-                    (float.IsNegativeInfinity(source[side].Depth[at-1]) ||
-                     float.IsNegativeInfinity(source[side].Depth[at+1]) ||
-                     float.IsNegativeInfinity(source[side].Depth[at-Resolution]) ||
-                     float.IsNegativeInfinity(source[side].Depth[at+Resolution]))) continue;
-                delta += (source[side].Paint[at] - copy[side].Paint[at]).Abs();
+                // A simplified bevel can shift a seam or silhouette by one pixel.
+                // A missing or recoloured patch has no adjacent match.
+                var target = source[side].Paint[at];
+                var difference = (target - copy[side].Paint[at]).Abs();
+                for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    var candidate = (target - copy[side].Paint[at+dy*Resolution+dx]).Abs();
+                    if (candidate.LengthSquared() < difference.LengthSquared()) difference = candidate;
+                }
+                delta += difference;
                 ++count;
             }
             if (count < 54 || (delta / count).Length() < .32f) continue;
-            errors.Add($"{stem}: side {side} region {col},{row} mean absolute RGB error {delta / count}");
-            return;
+            return $"side {side} region {col},{row} mean absolute RGB error {delta / count}";
         }
+        return null;
     }
 }
