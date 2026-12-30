@@ -76,6 +76,7 @@ public static class SocialOffers
         var pose = SocialModel.PostureOf(target);
         var mood = Needs.MoodLabel(target);
         var b = BaseOf(offerId);
+        if (b == "kiss" && !Sight.Between(actor, target, 1.8)) return SocialReply.Refuse($"Come closer to {name} first.") with { Busy = true };
         if ((world.LifeOff || actor.Life == null || target.Life == null) && SocialStories.Command(b))
             return SocialReply.Refuse("Give them a moment to settle in.");
         if (!world.LifeOff && target.Role == "player" && !Autonomy.Acts(target) && actor.Role != "player")
@@ -253,7 +254,7 @@ public static class SocialOffers
             tone = "walk";
             minutes = 10;
         }
-        else if (b == "fight" || b == "argue")
+        else if (b is "fight" or "argue" or "insult")
         {
             tone = "fight";
             minutes = 4;
@@ -485,6 +486,7 @@ public static class SocialOffers
         if (!Grown.Allows(actor, target, BaseOf(offerId))) return new SocialResult($"{First(target)} and you are friends, and that is all.", actor.Role == "player", true, new List<string>(), new List<SocialMove>());
         if (Chatter.IsTopic(offerId)) return Chatter.Raise(world, actor, target, offerId);
         var reply = AnswerOffer(world, actor, target, offerId);
+        SocialStories.Response(world, actor, target, reply);
         if (reply.Kind == "refuse")
         {
             ReactionHistory.Record(world, target, actor, "refuse", reply.FromBond ? -1 : 0, reply.Line, fromMood: reply.FromMood, busy: reply.Busy);
@@ -493,7 +495,7 @@ public static class SocialOffers
                 SocialStories.Refused(world, actor, target, offerId, reply);
                 return new SocialResult(reply.Line, actor.Role == "player", true, new(), new());
             }
-            if (reply.Snub)
+            if (reply.Snub && !reply.Busy)
             {
                 SocialModel.Nudge(world, target.Id, actor.Id, ("friendship", -8), ("closeness", -6), ("resentment", 10), ("familiarity", 2));
                 SocialModel.Nudge(world, actor.Id, target.Id, ("friendship", -3), ("resentment", 4), ("familiarity", 1));
@@ -506,7 +508,7 @@ public static class SocialOffers
                 SocialModel.Nudge(world, target.Id, actor.Id, ("familiarity", 1));
             }
             SocialModel.Recall(world, actor, $"{First(target)} kept their distance");
-            Life.OnRefused(world, actor, target, BaseOf(offerId), reply.Snub);
+            Life.OnRefused(world, actor, target, BaseOf(offerId), reply.Snub && !reply.Busy);
             return new SocialResult(reply.Line, actor.Role == "player", true, new List<string>(), new List<SocialMove>());
         }
         var chosen = reply.Kind == "change" ? reply.OfferId! : offerId;

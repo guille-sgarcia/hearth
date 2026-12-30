@@ -119,6 +119,7 @@ public static class HudCapture
             LaneLine = lane,
             Bonds = bonds,
             Life = LifeOf(world, player),
+            Question = SocialStories.Pending(world),
             Aims = AimsOf(world, player, memberIds),
             Hosting = LifeGoals.Hosting(world, player) is { } party ? $"{party.Title} · {(party.State == "on" ? "on now" : Happenings.When(world, party))}" : "",
             HostCost = LifeGoals.HostCost(world),

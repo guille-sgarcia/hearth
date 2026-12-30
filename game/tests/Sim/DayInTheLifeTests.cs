@@ -67,6 +67,7 @@ public class DayInTheLifeTests(ITestOutputHelper output)
     [Theory]
     [InlineData("full", false)]
     [InlineData("low", false)]
+    [InlineData("off", false)]
     [InlineData("full", true)]
     public void WorkEndsAtClosing(string level, bool switchControl)
     {
@@ -86,7 +87,24 @@ public class DayInTheLifeTests(ITestOutputHelper output)
         w.Clock.TimeScale = 9;
         SimLoop.Simulate(w, 100);
         Assert.NotEqual("shift", me.Action?.Type);
-        Assert.True(me.Needs.Energy > 30);
+        if (level == "off") Assert.Null(me.Action);
+        else Assert.True(me.Needs.Energy > 30);
+    }
+
+    [Fact]
+    public void MilestonesOutliveTheirMoodAndTheEverydayMemoryLimit()
+    {
+        var w = Worlds.CreateLane();
+        Life.Ensure(w);
+        var a = w.Agents[0];
+        Assert.Equal(2, w.Objects.Count(o => o.Kind == "bed" && o.ChunkId == a.HomeChunkId));
+        var facts = new[] { "propose", "wedding", "married", "child", "death", "betrayed_secret", "breakup" };
+        foreach (var kind in facts) Life.Remember(w, a, kind, kind, "jonah", 1, 90);
+        Memories.FadeMemories(a, 1440 * 100);
+        for (var i = 0; i < 30; i++) Life.Remember(w, a, "ordinary" + i, "News", null, 0.5, 60);
+        var back = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "fixed")).Agents[0];
+        foreach (var kind in facts) Assert.Equal(1, back.Memory.Single(m => m.Kind == kind).Weight);
+        Assert.Equal(Memories.NOTABLE_CAP, back.Memory.Count(m => m.Notable && !Memories.Milestone(m)));
     }
 
     [Fact]

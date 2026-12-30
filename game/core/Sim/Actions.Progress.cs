@@ -758,15 +758,14 @@ public static partial class Actions
         {
             var site = Workplaces.WorkSiteById(action.WorkplaceId!);
             var open = site != null && Shift.CareerWindowOpen(world.Clock.Minute, site.CareerId);
-            var independent = agent.Role != "player" || !world.LifeOff && Autonomy.Acts(agent);
-            if (!open && independent || Autonomy.PlayingSelf(agent) && Autonomy.NeedsBreak(agent))
+            if (!open || Autonomy.PlayingSelf(agent) && Autonomy.NeedsBreak(agent))
             {
                 EndShift(world, agent);
                 PromoteQueue(world, agent);
                 return;
             }
             var paid = Shift.AccrueShift(world, agent, simMinutes);
-            if (independent && Shift.TakeLunch(agent))
+            if (Shift.TakeLunch(agent))
             {
                 var at = Workplaces.WorkSiteById(action.WorkplaceId!);
                 Remember(world, agent, $"Ate lunch on the shift at the {at?.Name ?? "workplace"}", place: at?.Id ?? agent.HomeChunkId, weight: 6, slant: 0.1);

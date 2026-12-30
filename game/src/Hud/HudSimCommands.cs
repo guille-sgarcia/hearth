@@ -103,6 +103,9 @@ public static class HudSimCommands
             case HudCommand.ChildReply reply:
                 if (!Expect.Reply(world, reply.Answer)) notice?.Invoke("Not just now");
                 break;
+            case HudCommand.SocialReply answer:
+                if (!SocialStories.Reply(world, answer.Until, answer.Yes)) notice?.Invoke("That moment has passed");
+                break;
             case HudCommand.NameChild named when Player() is { } me:
                 if (Family.Rename(world, named.ChildId, named.Name)) notice?.Invoke($"{Family.NameOf(world, named.ChildId)} it is");
                 break;
