@@ -139,6 +139,29 @@ public class HomeAccessTests : IDisposable
         foreach (var fixture in new[] { "bed", "larder", "toilet" })
             Assert.True(FromOutside(w, Lot, fixture), $"{fixture} in {move.Detail}, check {HomePlots.Missing(w.Buildings[Lot])}, " +
                 string.Join(", ", w.Objects.Where(o => o.ChunkId == Lot && ObjectActions.FixtureOf(o) == fixture).Select(o => $"{o.Id} {o.UseX},{o.UseZ} unreachable={o.Unreachable}")));
+        WalkInside(w, Lot, new[] { "bed", "larder", "toilet" }.Select(f =>
+            w.Objects.First(o => o.ChunkId == Lot && o.Unreachable != true && ObjectActions.FixtureOf(o) == f).Id).ToArray());
+    }
+
+    [Fact]
+    public void PassingTheStairsOnAnOrdinaryWalkCannotPutSomebodyInTheLoft()
+    {
+        var w = Worlds.CreateLane(8157);
+        BuildLife.PublishHousehold(w);
+        var a = w.Agents.Single(a => a.Id == "jonah");
+        Actions.CancelAction(w, a);
+        (a.X, a.Z, a.Story) = (15.28, 7.6, 0);
+        Channels.Place(Channels.EnsureChannels(a), new Hearth.Core.Sim.Action
+        {
+            Type = "go", Waypoints = new() { new(15.28, 7.8, 0), new(15.28, 7.5, 0) },
+            Next = Followup.Idle(),
+        });
+        Channels.Mirror(a);
+        for (var i = 0; i < 20 && a.Action?.Type == "go"; i++)
+        {
+            Actions.ProgressAction(w, a, .05, .45);
+            Assert.Equal(0, a.Story);
+        }
     }
 
     [Fact]
@@ -159,10 +182,15 @@ public class HomeAccessTests : IDisposable
         // walker cannot turn round the hutch and the head of the bed.
         Assert.NotNull(HomePlots.ExitRefusal(w, room, entry));
         BuildPlayTests.Commit(w, new BuildingSession("lane", entry));
+        WalkInside(w, "ash-house", "ash-bed", "ash-fridge", "ash-toilet");
+    }
+
+    static void WalkInside(World w, string lot, params string[] ids)
+    {
         var mira = w.Agents.Single(a => a.Id == "mira");
-        var step = Households.DoorStep("ash-house")!.Value;
+        var step = Households.DoorStep(lot)!.Value;
         Autonomy.Set(w, mira, "off");
-        foreach (var id in new[] { "ash-bed", "ash-fridge", "ash-toilet" })
+        foreach (var id in ids)
         {
             Actions.CancelAction(w, mira);
             (mira.X, mira.Z, mira.Story) = (step.X, step.Z, 0);
