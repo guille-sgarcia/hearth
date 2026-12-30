@@ -62,9 +62,9 @@ public sealed class InteriorProbes
         float twilight = Mathf.SmoothStep(-0.55f, -0.12f, altitude);
         // The probe reaches every wall. Leave blue twilight to the sky seen
         // through the windows, and preserve the falloff of the warm lamps.
-        var night = new Color(0.044f, 0.038f, 0.033f);
-        var dusk = new Color(0.105f, 0.085f, 0.071f);
-        var noon = new Color(0.60f, 0.64f, 0.81f).Lerp(new Color(0.58f, 0.59f, 0.61f), cover);
+        var night = new Color(0.098f, 0.044f, 0.012f);
+        var dusk = new Color(0.160f, 0.077f, 0.024f);
+        var noon = new Color(0.63f, 0.62f, 0.70f).Lerp(new Color(0.58f, 0.57f, 0.57f), cover);
         var bounce = night.Lerp(dusk, twilight).Lerp(noon, day);
         var change = bounce - _last;
         if (new Vector3(change.R, change.G, change.B).LengthSquared() < 0.000009f) return;

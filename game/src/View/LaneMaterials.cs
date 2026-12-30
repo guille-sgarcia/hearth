@@ -132,9 +132,10 @@ public sealed class LaneMaterials
             var paint = mat.AlbedoTexture is { } sheet ? MiddleOf(sheet) * mat.AlbedoColor : mat.AlbedoColor;
             var finish = FinishShader.Of(mat.ResourceName, surface, paint);
             if (finish == Finish.Plain) return;
-            // Warm limewash a step below the white enamel of kitchen appliances.
+            // Cream only on the lane's bare lining. Household colours and papers
+            // have their own albedo and take their warmth from the room light.
             if (finish == Finish.Room) paint *= mat.ResourceName.StartsWith("Inside")
-                ? new Color(0.785f, 0.768f, 0.75f) : new Color(0.93f, 0.90f, 0.85f);
+                ? new Color(0.91f, 0.81f, 0.69f) : new Color(0.93f, 0.90f, 0.85f);
             if (finish == Finish.Lawn) paint = paint.Lerp(new Color("#6f8a45"), 0.6f);
             _finished[mat] = (finish, paint);
             made = Paint.Lone(LookOf(mat), mat.ResourceName);
@@ -163,6 +164,7 @@ public sealed class LaneMaterials
 
     void Tune(StandardMaterial3D mat, Surface surface)
     {
+        if (mat.ResourceName == "Appliance") mat.AlbedoColor = new Color("#f7fdff");
         switch (surface)
         {
             case Surface.Glass:
