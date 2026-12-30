@@ -37,7 +37,7 @@ public static class Time
         var m = ((minute % 1440) + 1440) % 1440;
         var h = Math.Floor(m / 60);
         var min = Math.Floor(m % 60);
-        return $"{h:00}:{min:00}";
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{h:00}:{min:00}");
     }
 
     public static string PhaseOf(double minute)

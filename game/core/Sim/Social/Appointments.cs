@@ -73,7 +73,7 @@ public static partial class SocialStories
             pair.MeetingId = retry.Id;
             pair.Rebooked = true;
             var line = noGuests ? "Let's ask them again. I want our friends there." : "I still want to marry you. Can we try again?";
-            Life.Tell(w, $"{names} talked it over: “{line}” Vows on day {day:0} at six.", new() { a.Id, b.Id }, true, "wedding_rebooked", 70);
+            Life.Tell(w, FormattableString.Invariant($"{names} talked it over: “{line}” Vows on day {day:0} at six."), new() { a.Id, b.Id }, true, "wedding_rebooked", 70);
             return;
         }
         pair.Union = null;

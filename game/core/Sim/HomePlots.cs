@@ -36,7 +36,7 @@ public static class HomePlots
             if (!owned && existing != null && (world.PlotOwners.ContainsKey(site.Id) ||
                 world.Households.Any(h => h.HomeChunkId == site.Id && h.MemberIds.Count > 0) || Missing(existing) == null)) continue;
             var price = existing == null ? Price : HomeHousing.PriceOf(world, site.Id);
-            var reason = purse == null ? "Choose a household" : !owned && purse.Marks < price ? $"Need {price - purse.Marks} more marks" : null;
+            var reason = purse == null ? "Choose a household" : !owned && purse.Marks < price ? FormattableString.Invariant($"Need {price - purse.Marks} more marks") : null;
             offers.Add(new(site.Id, site.Name, price, owned, existing != null && existing.Walls.Count > 0, reason));
         }
         return offers;

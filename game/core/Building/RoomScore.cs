@@ -238,5 +238,5 @@ public static class RoomScores
 
     /// <summary>"+2 Bright · −1 Bare": the strongest few factors.</summary>
     public static string FactorLine(RoomScore room, int most = 3) =>
-        string.Join(" · ", room.Factors.Take(most).Select((factor) => $"{(factor.Value >= 0 ? "+" : "−")}{Math.Abs(factor.Value)} {factor.Label}"));
+        string.Join(" · ", room.Factors.Take(most).Select((factor) => FormattableString.Invariant($"{(factor.Value >= 0 ? "+" : "−")}{Math.Abs(factor.Value)} {factor.Label}")));
 }

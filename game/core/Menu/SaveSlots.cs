@@ -406,7 +406,7 @@ public sealed class SaveSlots
     static string DateText(double day, double seasonDays)
     {
         var date = Seasons.DateOf(day, seasonDays);
-        return $"{date.Name} {date.DayOfSeason}, {date.Weekday}";
+        return FormattableString.Invariant($"{date.Name} {date.DayOfSeason}, {date.Weekday}");
     }
 
     static JsonElement Part(JsonElement of, string key) => of.ValueKind == JsonValueKind.Object && of.TryGetProperty(key, out var part) ? part : default;

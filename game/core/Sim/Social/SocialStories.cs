@@ -179,7 +179,7 @@ public static partial class SocialStories
                 var item = Happenings.HostGathering(w, a.Id, kind, title, day, 1080, 1260, "cinder-green", invited);
                 if (item == null) return;
                 bond.MeetingId = item.Id;
-                Record(w, a, b, kind, $"{title} was set for day {item.Day:0} at six on the Green", 0.7);
+                Record(w, a, b, kind, FormattableString.Invariant($"{title} was set for day {item.Day:0} at six on the Green"), 0.7);
                 break;
             case "propose":
                 bond.Union = "engaged";

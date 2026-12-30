@@ -44,7 +44,7 @@ public static partial class HomeHousing
             else if (world.PlotOwners.ContainsKey(id) && !owned) reason = "Already owned";
             else if (HomePlots.Find(id) != null && HomePlots.Missing(world.Buildings[id]) is { } missing) reason = missing;
             else if (home.MemberIds.Count == 0) reason = "Nobody to move";
-            else if (purse.Marks < due) reason = $"Need {due - purse.Marks} more marks";
+            else if (purse.Marks < due) reason = FormattableString.Invariant($"Need {due - purse.Marks} more marks");
             else if (purse.Arrears > 0 && !owned && !buy && rent >= purse.WeeklyRentMarks) reason = "Pay the overdue rent first";
             else if (beds == 0 && world.Buildings.ContainsKey(id)) reason = "No usable bed";
             offers.Add(new(id, name, price, rent, beds, due, reason));

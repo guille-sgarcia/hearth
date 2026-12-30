@@ -69,7 +69,7 @@ public static class Passing
             var word = Family.Relation(world, who.Id, id);
             if (how < 22 && word == "")
             {
-                Life.Remember(world, who, "heard_death", $"{name} died in their sleep, at {years:0}", null, -0.2, 34);
+                Life.Remember(world, who, "heard_death", FormattableString.Invariant($"{name} died in their sleep, at {years:0}"), null, -0.2, 34);
                 continue;
             }
             var weight = Math.Min(96, 42 + how * 0.5);
@@ -91,7 +91,7 @@ public static class Passing
             state.Keepsakes.Add(new Keepsake { From = id, Holder = heir.Id, What = what, Day = world.Clock.Day });
             Life.Remember(world, heir, "keepsake", $"I have {name}'s {what} now", null, 0.35, 62, 0.0015);
         }
-        Life.Tell(world, $"{name} died peacefully at {years:0}", new List<string> { id }.Concat(close.Take(2).Select((row) => row.Who.Id)).ToList(), true, "died", 100, $"{agent.Name} died peacefully in their sleep, at {years:0}");
+        Life.Tell(world, FormattableString.Invariant($"{name} died peacefully at {years:0}"), new List<string> { id }.Concat(close.Take(2).Select((row) => row.Who.Id)).ToList(), true, "died", 100, FormattableString.Invariant($"{agent.Name} died peacefully in their sleep, at {years:0}"));
         // The lane gathers the next afternoon.
         var today = Math.Floor(world.Clock.Day);
         var guests = close.Where((row) => row.How >= 8 || row.Relation != "").Select((row) => row.Who.Id).ToList();
@@ -148,7 +148,7 @@ public static class Passing
                     {
                         homes[to] = homes[to] with { Marks = homes[to].Marks + mine.Marks, Envelopes = Economy.Money.AddEnvelopes(homes[to].Envelopes, mine.Envelopes) };
                         homes[at] = mine with { Marks = 0, Envelopes = Economy.Money.Allocate(0, mine.BudgetShares) };
-                        if (mine.Marks > 0) Life.Remember(world, heir!, "left_marks", $"{Life.First(agent)} left us {mine.Marks:0} marks", null, 0.3, 44);
+                        if (mine.Marks > 0) Life.Remember(world, heir!, "left_marks", FormattableString.Invariant($"{Life.First(agent)} left us {mine.Marks:0} marks"), null, 0.3, 44);
                     }
                     if (mine.Id != "ash")
                     {

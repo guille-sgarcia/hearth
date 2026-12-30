@@ -244,5 +244,5 @@ public static class Moods
     }
 
     /// <summary>A short line for the causes: "+6 Good company".</summary>
-    public static string Line(Moodlet moodlet) => $"{(moodlet.Value >= 0 ? "+" : "−")}{Math.Abs(Math.Round(moodlet.Value))} {moodlet.Label}";
+    public static string Line(Moodlet moodlet) => FormattableString.Invariant($"{(moodlet.Value >= 0 ? "+" : "−")}{Math.Abs(Math.Round(moodlet.Value))} {moodlet.Label}");
 }

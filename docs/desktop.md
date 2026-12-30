@@ -24,9 +24,8 @@ a build that did all that and ended well is kept, for two weeks on the run's pag
 the ones before that, for the workflow's own use. It runs on pull requests, on `main` and on `swarm/**`. No window is opened there. For
 the picture, a job of its own draws the title and the house with the Windows build on Direct3D 12's software device (`Windows-pictures`).
 
-Both runners are set to Spanish first, and the start fails if anyone who lives on the lane is cut anew. The figures that come with the game
-are found by a name made from numbers among other things; written the system's way ("1,06") that name was another one, and every player with a
-decimal comma waited for nine people to be cut. The game now writes numbers one way everywhere (`Neutral.cs`). The log says for each person
+Both runners are set to Spanish first, where 1.06 is written "1,06", and the start fails if anyone who lives on the lane is cut anew. Numbers are written
+one way everywhere (`Neutral.cs`); a test reads the compiled code for places that are not (`CultureTests`). The log says for each person
 "came with the game", "kept from before" or "cut here", when the house was first drawn, and when everybody was in it. Nobody waits for them: people who must be cut
 walk in later.
 
