@@ -93,7 +93,7 @@ public sealed class LookCost
             }
             if (mat.Shader != shader) mat.Shader = shader;
         }
-        if (_look.Tufts is { } tufts) tufts.Layers = piece is "tufts" or "plain" ? 0u : 1u;
+        if (_look.Tufts is { } tufts) LaneLayers.Set(tufts, piece is "tufts" or "plain" ? 0u : 1u);
         _env.AdjustmentEnabled = _was.Adjust && piece != "post";
         _env.GlowEnabled = _was.Glow && piece != "post";
         _env.FogEnabled = _was.Fog && piece != "fog";
