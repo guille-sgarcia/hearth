@@ -235,7 +235,7 @@ internal sealed class LaneInteriors
         Put("city-counter", 0.53, 1.675, Right);
         Put("fridge-plain", 0.53, 2.74, Right);
         Put("room-kitchen-sink", 0.53, 3.495, Right);
-        Move("cedar-cupboard", 2.96, 0.52, Left);
+        Move("cedar-cupboard", 2.96, 0.62);
         Put("table-plain", 2.73, 2.59);
         Move("cedar-bench", 2.73, 3.44);
         Put("chair-plain", 2.73, 1.82);
@@ -277,7 +277,7 @@ internal sealed class LaneInteriors
         Put("chair-good", 2.26, 3.02, Right);
         Put("chair-good", 4.5, 3.02, Left);
         Put("room-dining-sideboard", 0.5, 3, Right);
-        Put("room-bathroom-skirted-toilet", 2.64, 7.55, Up);
+        Put("room-bathroom-skirted-toilet", 1.65, 7.56, Up);
         Put("room-bathroom-shower-stall", 0.81, 5.72);
         Put("room-bathroom-bath-mat", 1.75, 6.64);
         Put("wardrobe", 7.72, 1.08, Right);

@@ -7,8 +7,8 @@ World Begin(int seed, bool rich) {
  var w=rich?Worlds.CreateFurnishedLane(seed):Worlds.CreateLane(seed);
  BuildLife.PublishHousehold(w);return w;
 }
-int[] seeds = {701,8157,9271, 1,7,11,25,42,87,149,263,376,509,773,947,1319,1601,2093,2731,3141,3519,4271,4801,5009,6211,7013,7679,8539,8821,9919};
-foreach (int seed in seeds.Skip(5*int.Parse(mode)).Take(5))
+int[] seeds = new int[]{701,8157,9271, 1,7,11,25,42,87,149,263,376,509,773,947,1319,1601,2093,2731,3141,3519,4271,4801,5009,6211,7013,7679,8539,8821,9919}.Concat(Enumerable.Range(10001,90)).ToArray();
+foreach (int seed in seeds.Skip(15*int.Parse(mode)).Take(15))
 foreach(bool furnished in new[]{false,true}){
  var w=Begin(seed,furnished);w.Clock.TimeScale=9;
  var shifts=new Dictionary<(string,double),double>();
