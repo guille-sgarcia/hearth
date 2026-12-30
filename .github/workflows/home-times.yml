@@ -15,11 +15,12 @@ jobs:
         with: { dotnet-version: "8.0.x" }
       - run: |
           cp .github/home-times.txt game/tools/punctual/Program.cs
-          for version in final; do
+          git fetch --depth=1 origin 011c1b5d0af9f1fb87edfd9f5b498e4a4d5510da
+          for version in base final; do
             file=game/core/Sim/Grid.cs
             rev=HEAD
-            if [ "$version" = backwards ]; then rev=HEAD; fi
-            git show $rev:$file > "$file"
+            if [ "$version" = base ]; then rev=FETCH_HEAD; fi
+            git restore --source=$rev -- game/core
             sed -i '/static PriorityQueue<int, (double F, long Seq)>? heap;/a\    public static int Expanded, Calls, Work; public static double Longest, Total;' "$file"
             sed -i '/expansions++;/a\            Expanded=expansions;' "$file"
             sed -i '/^    public static List<PathPoint>? FindPath(/a\    { long t=System.Diagnostics.Stopwatch.GetTimestamp();Calls++;Expanded=0;try {return RunPath(x0,z0,x1,z1,story,avoid,lived);} finally {Work+=Expanded; double ms=System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds;if(ms>9)Console.WriteLine($"SLOW {x0:F1},{z0:F1} to {x1:F1},{z1:F1} avoid={avoid?.Count} cells={Expanded} ms={ms:F1}");Longest=Math.Max(Longest,ms);Total+=ms;} }\n    static List<PathPoint>? RunPath(double x0,double z0,double x1,double z1,double story,IReadOnlyList<Avoid>? avoid,bool lived)' "$file"
