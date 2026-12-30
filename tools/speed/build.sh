@@ -4,6 +4,7 @@ out=$1
 mkdir -p "$out"
 bash game/tools/sync-models.sh
 cd game
+python3 "$(dirname "$0")/instrument.py"
 sed -i 's/EffectCosts && _stops\[_at\].Name == "people"/EffectCosts \&\& (_stops.Length == 1 || _stops[_at].Name == "people")/' src/Play/Bench.cs
 cp "$(dirname "$0")/PlayTrace.cs" src/Play/
 sed -i '/AddChild(player);/a\            if (System.Environment.GetEnvironmentVariable("HEARTH_TRACE") != null) AddChild(new PlayTrace());' src/Main.cs
