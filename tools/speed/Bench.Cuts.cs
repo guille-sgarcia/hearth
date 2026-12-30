@@ -21,7 +21,7 @@ public partial class Bench
     {
         if (_cuts.Length == 0) return;
         LaneLights.ListLamps = _frame == _settle;
-        if ((_proof || Variant == "lamp-still") && _frame == _settle - 5)
+        if ((_proof || Variant.StartsWith("lamp-still", StringComparison.Ordinal)) && _frame == _settle - 5)
             foreach (var person in GetTree().Root.FindChildren("*", "Node3D", true, false).OfType<Hearth.People.Person>())
                 person.SetProcess(false);
         if (Variant == "shadows" && _shadowLights != null)
@@ -104,6 +104,7 @@ public partial class Bench
             view.Msaa3D = Viewport.Msaa.Disabled;
             view.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Fxaa;
             _game.Air.Moon.ShadowEnabled = LaneLights.Trial != "moon";
+            _game.Air.Moon.DirectionalShadowMaxDistance = LaneLights.Trial.Contains("single") ? 24f : 40f;
         }
         if (_proof || LaneLights.Trial != "")
             foreach (var person in GetTree().Root.FindChildren("*", "Node3D", true, false).OfType<Hearth.People.Person>())

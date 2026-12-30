@@ -178,12 +178,19 @@ p = Path('src/View/LaneLights.cs')
 s = p.read_text().replace('    sealed class Lamp', '''    public static string Trial = "";
     public static bool ListLamps;
     sealed class Lamp''')
-needle = 'lamp.Structure == viewed && energy > 0.2f;'
+old = 'if (lamp.Kind is "" or "bed") lamp.Light.ShadowEnabled = viewed is not null && lamp.Structure == viewed && energy > 0.2f;'
+s = s.replace(old, '''if (lamp.Kind is "" or "bed")
+            {
+                bool shadows = viewed is not null && lamp.Structure == viewed && energy > 0.2f;
+                if (!Trial.Contains("guard") || lamp.Light.ShadowEnabled != shadows) lamp.Light.ShadowEnabled = shadows;
+            }''')
+needle = '        }\n        var glow = 0.08f + dark * 7f;'
+
 assert needle in s
-s = s.replace(needle, needle + '''
+s = s.replace(needle, '''
             if (Trial.Length > 0)
             {
-                if (lamp.Kind == "street") lamp.Light.ShadowEnabled = Trial != "street";
+                if (lamp.Kind == "street" && lamp.Light.ShadowEnabled == (Trial == "street")) lamp.Light.ShadowEnabled = Trial != "street";
                 if (lamp.Kind is "" or "bed")
                 {
                     var at = lamp.Light.GlobalPosition;
@@ -192,5 +199,9 @@ s = s.replace(needle, needle + '''
                 }
                 if (ListLamps && lamp.Light.ShadowEnabled && lamp.Light.IsVisibleInTree())
                     GD.Print($"LAMP {Trial} {lamp.Kind} {lamp.Structure} {lamp.Light.GlobalPosition}");
-            }''')
+            }
+''' + needle)
+p.write_text(s)
+p = Path('src/Atmosphere.cs')
+s = p.read_text().replace('Moon.DirectionalShadowMode = Sun.', 'Moon.DirectionalShadowMode = Hearth.View.LaneLights.Trial.Contains("single") ? DirectionalLight3D.ShadowMode.Orthogonal : Sun.')
 p.write_text(s)
