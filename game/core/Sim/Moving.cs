@@ -15,8 +15,8 @@ public sealed record HomeOffer(string Lot, string Name, double Price, double Ren
     public string BedLabel => (Beds == 1 ? "1 bed" : $"{Beds} beds") + (Beds < Residents ? $" for {Residents}" : "");
     public string Breakdown => string.Join("  ·  ", new[]
     {
-        Sale > 0 ? $"Sale +{Sale}" : null, Furniture > 0 ? $"Furniture +{Furniture}" : null,
-        Fee > 0 ? $"{(Purchase ? "Buy" : "Move")} −{Fee}" : null,
+        Sale > 0 ? FormattableString.Invariant($"Sale +{Sale}") : null, Furniture > 0 ? FormattableString.Invariant($"Furniture +{Furniture}") : null,
+        Fee > 0 ? FormattableString.Invariant($"{(Purchase ? "Buy" : "Move")} −{Fee}") : null,
     }.Where(x => x != null));
 }
 
@@ -117,7 +117,7 @@ public static partial class HomeHousing
         if (source != null)
         {
             if (infant) source.Furniture.RemoveAll(p => p.Paid == 0 &&
-                (p.Id.StartsWith("newcomer-cot-") || Furnish.COTS.Any(c => c.Id == p.Builtin)));
+                (p.Id.StartsWith("newcomer-cot-", StringComparison.Ordinal) || Furnish.COTS.Any(c => c.Id == p.Builtin)));
             world.Buildings[home.HomeChunkId] = source;
         }
         if (target != null) world.Building = target;
@@ -227,8 +227,8 @@ public static partial class HomeHousing
         if (withBaby) Furnish.Cot(world, home.Id);
         Furnish.SettleAfterMove(world, home.Id);
         Streams.ApplyStream(world);
-        var summary = count == 0 ? "" : sell ? $" · Sold {count} for {offer.Furniture} marks" : $" · Fitted {fitted} of {count}";
+        var summary = count == 0 ? "" : sell ? FormattableString.Invariant($" · Sold {count} for {offer.Furniture} marks") : $" · Fitted {fitted} of {count}";
         return TenureResult.Done($"Moved into {offer.Name}{summary}" +
-            (refund > 0 ? $" · Refunded {refund} marks for {count - fitted} that did not fit" : ""));
+            (refund > 0 ? FormattableString.Invariant($" · Refunded {refund} marks for {count - fitted} that did not fit") : ""));
     }
 }

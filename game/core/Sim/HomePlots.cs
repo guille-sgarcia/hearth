@@ -21,7 +21,7 @@ public sealed record PlotOffer(string Lot, string Name, double Cost, bool Owned,
     public bool Ready { get; init; }
     public double SellFor { get; init; }
     public string NextStep => Ready ? "Move in" : Owned ? "Build" : Renovation ? "Buy to renovate" :
-        $"Plot {Cost} + cottage {StarterHome.Price} · {StarterTotal} marks";
+        FormattableString.Invariant($"Plot {Cost} + cottage {StarterHome.Price} · {StarterTotal} marks");
 }
 
 /// <summary>The clear ground across from the harbour. Only a purchased plot enters the walk field.</summary>
@@ -119,7 +119,7 @@ public static class HomePlots
         Cost.Transfer(shell, contents: true);
         world.PlotOwners.Remove(lot);
         world.BuildRevision++;
-        return TenureResult.Done($"Sold the plot and its contents for {sale} marks");
+        return TenureResult.Done(FormattableString.Invariant($"Sold the plot and its contents for {sale} marks"));
     }
 
     public static PlotDoor? Entrance(HouseholdModel model) =>
