@@ -7,6 +7,7 @@ wait 40
 shot more-1-rest.png
 # The name under the pointer.
 given still jonah
+expect doing jonah nothing
 wait 60
 given at jonah 9.5,9
 wait 40
@@ -69,7 +70,13 @@ click hud WallsButton
 hover hud WallsButton
 wait 60
 shot more-6-walls.png
-# The camera comes back to them on a double click, from far off.
+# The camera comes back to them on a double click, from far off. (Nobody to talk them out of bed.)
+given still jonah
+expect doing jonah nothing
+given at jonah 30,3
+click hud Needs/energy
+hover empty
+expect doing mira sleep
 see 24,3,0.6,0.6,30
 wait 40
 shot more-7-street.png

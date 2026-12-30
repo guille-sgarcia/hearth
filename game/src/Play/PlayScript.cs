@@ -180,6 +180,8 @@ public partial class PlayScript : Node
                 if (f > 3000) return $"picture {i + 1} never came";
                 _camera.Yaw += 0.06f;
                 _camera.TargetDistance = 6 + 5 * MathF.Sin(f * 0.21f + i);
+                // (And a machine that is short of breath now and then.)
+                if ((f + i) % 3 == 0) OS.DelayMsec(i % 4 * 30);
                 await Frames(1);
             }
             if (studio.FaultOf(id) is { } wrong) bad.Add($"{i + 1}: {wrong}");

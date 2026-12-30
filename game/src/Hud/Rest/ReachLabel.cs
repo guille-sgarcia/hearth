@@ -58,6 +58,19 @@ public sealed partial class ReachLabel : Control
         label.CreateTween().TweenProperty(label, "modulate:a", 1f, 0.12);
     }
 
+    /// <summary>Close to people it would lie across a face: theirs, or that of whoever is played.</summary>
+    bool OverFace(Rect2 box)
+    {
+        foreach (var id in new[] { hud.State?.AgentId, reach!.Kind == "person" ? reach.Id : null })
+        {
+            if (id == null || hud.FaceAt?.Invoke(id) is not { } face) continue;
+            if (hud.Project?.Invoke(face) / hud.AppliedScale is not { } middle || hud.Project?.Invoke(face + Vector3.Up * 0.17f) / hud.AppliedScale is not { } crown) continue;
+            var half = middle.DistanceTo(crown);
+            if (box.Intersects(new Rect2(middle - new Vector2(half, half), new Vector2(half, half) * 2))) return true;
+        }
+        return false;
+    }
+
     /// <summary>Every frame: it stays on its thing as the camera moves. Away while that is out of the picture or under something else.</summary>
     int layout;
     Vector2? previous;
@@ -79,7 +92,7 @@ public sealed partial class ReachLabel : Control
         bool Fits(float by)
         {
             box = new Rect2(shown!.Value.X + by - size.X / 2, shown.Value.Y + Rope, size);
-            return new Rect2(12, 12, hud.FrameSize.X - 24, hud.FrameSize.Y - 24).Encloses(box) && !hud.Covered(box) && !hud.aside.Covers(box);
+            return new Rect2(12, 12, hud.FrameSize.X - 24, hud.FrameSize.Y - 24).Encloses(box) && !hud.Covered(box) && !hud.aside.Covers(box) && !OverFace(box);
         }
         var seen = shown != null && (Fits(aside) || aside > 0 && Fits(aside = -aside));
         if (Visible != seen) Visible = seen;

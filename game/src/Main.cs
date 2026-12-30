@@ -354,7 +354,16 @@ public partial class Main : Node3D
     StartCover? _cover;
 
     /// <summary>The played person stands in the lane and their picture is made.</summary>
-    bool Met() => _session.ControlledId is { } id && _faces.Settled(id) && _people.FaceAt(id) != null;
+    bool Met()
+    {
+        if (_session.ControlledId is not { } id) return false;
+        bool face = _faces.Settled(id), there = _people.FaceAt(id) != null;
+        if (face && !_metFace) GD.Print($"Start: the face at {Godot.Time.GetTicksMsec() / 1000.0:0.0} s");
+        if (there && !_metThere) GD.Print($"Start: the person at {Godot.Time.GetTicksMsec() / 1000.0:0.0} s");
+        (_metFace, _metThere) = (face, there);
+        return face && there;
+    }
+    bool _metFace, _metThere;
 
     async System.Threading.Tasks.Task Shown()
     {

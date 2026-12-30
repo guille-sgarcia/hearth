@@ -6,6 +6,10 @@ portraits mira 12
 portraits jonah 6
 expect portrait mira
 shot portrait-1-after.png
+given still jonah
+expect doing jonah nothing
+given at jonah 9.5,9
+wait 40
 see person jonah
 wait 60
 click person jonah

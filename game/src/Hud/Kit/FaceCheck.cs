@@ -29,7 +29,7 @@ public static class FaceCheck
     {
         var hair = FirstRow(rgba, side);
         if (hair < 0) return "nobody in it";
-        int there = 0, left = 0, right = 0;
+        int there = 0, left = 0, right = 0, eyes = 0;
         double sum = 0, square = 0;
         for (var y = 0; y < side; y++)
             for (var x = 0; x < side; x++)
@@ -41,11 +41,13 @@ public static class FaceCheck
                 there++;
                 // The band the eyes are in: past the sides of the head there is nothing.
                 if (y < side * 0.35 || y > side * 0.5) continue;
+                eyes++;
                 if (x < side * 0.02) left++;
                 if (x >= side * 0.98) right++;
             }
         var band = side * 0.15 * side * 0.02;
         if (left > band / 2 && right > band / 2) return "it is far too close: the head fills the width";
+        if (eyes < side * 0.15 * side * 0.3) return "it is far too small: the head is a third of it";
         var part = there / (double)(side * side);
         if (part < 0.18) return $"only {part:0%} of it is somebody";
         if (part > 0.85) return $"{part:0%} of it is filled";
