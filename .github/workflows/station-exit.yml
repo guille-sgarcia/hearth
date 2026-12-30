@@ -32,7 +32,7 @@ jobs:
           bash tools/sync-models.sh
           dotnet build Hearth.csproj
           "$GODOT" --headless --import > /tmp/import.log 2>&1
-          xvfb-run -a timeout 1000 "$GODOT" --path . --audio-driver Dummy --resolution 1280x720 -- --shot=/tmp/probe.png --at=76,-19 --yaw=0 --pitch=1.1 --distance=20 --views="$views" --sync-builds --picture=low --hour="$hour" --frames=24 --hud=off > /tmp/check.log 2>&1 || { tail -20 /tmp/check.log; exit 1; }
+          xvfb-run -a timeout 1000 "$GODOT" --path . --audio-driver Dummy --resolution 1280x720 -- --shot=/tmp/probe.png --at=76,-19 --yaw=0 --pitch=1.1 --distance=20 --views="$views" --sync-builds --picture=low --hour="$hour" --frames=25 --hud=off > /tmp/check.log 2>&1 || { tail -20 /tmp/check.log; exit 1; }
           grep -E 'ERROR:|Exception|Shot at|Vulkan|saved|png' /tmp/check.log | head -30
           test -f /tmp/probe-front.png && ! grep -Eq 'ERROR:|Exception|RIDs of type' /tmp/check.log
       - uses: actions/upload-artifact@v4

@@ -558,8 +558,9 @@ public partial class Main : Node3D
             if (!_view.Batches.Done && _exitWait++ < 240) return;
             _ended = true;
             _session.Dispose();
-            QueueFree(); // Release the scene and viewport textures on the last frame.
-            GetTree().Quit();
+            var tree = GetTree();
+            QueueFree();
+            FinishCapture(tree);
             // (Software Vulkan sometimes hangs on the way out after a still: the picture is saved, so end it.)
             var pid = OS.GetProcessId();
             _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
@@ -637,6 +638,17 @@ public partial class Main : Node3D
     TownLife? _street;
     string? _viewName;
     int _viewAt;
+    // Let the renderer drain the freed scene before the engine tears down its
+    // device. The scene is gone by then, so use the tree for both callbacks.
+    static async void FinishCapture(SceneTree tree)
+    {
+        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        System.GC.Collect();
+        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        tree.Quit();
+    }
+
     int _exitWait;
     bool _ended;
 
