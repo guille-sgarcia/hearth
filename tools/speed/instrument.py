@@ -205,3 +205,15 @@ p.write_text(s)
 p = Path('src/Atmosphere.cs')
 s = p.read_text().replace('Moon.DirectionalShadowMode = Sun.', 'Moon.DirectionalShadowMode = Hearth.View.LaneLights.Trial.Contains("single") ? DirectionalLight3D.ShadowMode.Orthogonal : Sun.')
 p.write_text(s)
+
+p = Path('src/Play/Bench.Looks.cs')
+s = p.read_text().replace('bool moving = Now?.Name == "walking";', '''bool moving = Now?.Name == "walking" || (room && LaneLights.Trial.StartsWith("walk"));''')
+s = s.replace('front = j < 3 ? 0.26 : j < 6 ? -0.65 : -15;', '''front = j < 3 ? 0.26 : j < 6 ? -0.65 : -15;
+                if (moving && j < 6)
+                {
+                    double t = _frame * .035 + i;
+                    side += .34 * Math.Sin(t);
+                    front += .32 * Math.Cos(t);
+                    yaw = turn + Math.Atan2(Math.Cos(t), -Math.Sin(t));
+                }''')
+p.write_text(s)

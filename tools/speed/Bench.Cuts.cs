@@ -41,6 +41,11 @@ public partial class Bench
             GetViewport().GetTexture()?.GetImage()?.SavePng(System.IO.Path.Combine(_shots, $"{Variant}-{i:000}.png"));
         }
         _game.Camera.Yaw = _stops[_at].Yaw + 0.14f * Mathf.Sin(i * Mathf.Pi * 2 / _sample);
+        if (System.Environment.GetEnvironmentVariable("SPEED_ZOOM") == "1")
+        {
+            _game.Camera.TargetDistance = 8f + 17f * i / _sample;
+            _game.Camera.Yaw = -1.15f + .32f * Mathf.Sin(i * Mathf.Pi * 2 / _sample);
+        }
         _game.Camera.Snap();
     }
 
