@@ -10,4 +10,8 @@ namespace Hearth.People;
 static class FigureCode
 {
     public static readonly string Hash = typeof(FigureCode).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault((one) => one.Key == "FigureCode")?.Value ?? "unnamed";
+
+    static string? _body;
+    /// <summary>The body file everybody is cut from.</summary>
+    public static string Body => _body ??= Godot.FileAccess.GetMd5("res://models/human.bin") is { Length: >= 12 } md5 ? md5 : "no-body-here";
 }

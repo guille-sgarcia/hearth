@@ -46,6 +46,8 @@ public sealed partial class MenuLayer : CanvasLayer
 
     /// <summary>The title screen or the pause menu is up.</summary>
     public bool Active => root.Visible;
+    /// <summary>It is in the middle of something: opening a day, saving one, or on the way out.</summary>
+    public bool Busy => busy || parting;
     /// <summary>The title screen is up (there is no day behind it to go back to).</summary>
     public bool OnTitle => Active && title;
 
@@ -150,9 +152,17 @@ public sealed partial class MenuLayer : CanvasLayer
         if (open.Length > 0) Open(open);
     }
 
+    /// <summary>Only a question, over whatever is open; the asker follows with it.</summary>
+    public void OpenQuestion()
+    {
+        title = false;
+        Begin(() => Clear(choices));
+        column.Visible = false;
+    }
+
     void Begin(Action fill)
     {
-        busy = false;
+        busy = parting = false;
         page = "";
         sheet.Visible = false;
         ShutAsk();
@@ -269,7 +279,7 @@ public sealed partial class MenuLayer : CanvasLayer
         row.AddThemeConstantOverride("h_separation", 8);
         row.AddThemeConstantOverride("v_separation", 8);
         foreach (var (label, press) in answers) row.AddChild(Button("SheetButton", label, () => { ShutAsk(); press?.Invoke(); }));
-        askBody.AddChild(row);
+        if (answers.Length > 0) askBody.AddChild(row);
         askAway = ShutAsk;
         askShade.Visible = true;
         asks.Visible = true;
@@ -328,7 +338,7 @@ public sealed partial class MenuLayer : CanvasLayer
             var held = GetViewport().GuiGetFocusOwner();
             if (held == null || !held.IsVisibleInTree())
             {
-                (asks.Visible ? FirstFocus(askBody) : page.Length > 0 ? FirstFocus(body) ?? FirstFocus(sheet) : FirstFocus(choices))?.GrabFocus();
+                (asks.Visible ? FirstFocus(askBody) : !column.Visible ? null : page.Length > 0 ? FirstFocus(body) ?? FirstFocus(sheet) : FirstFocus(choices))?.GrabFocus();
                 GetViewport().SetInputAsHandled();
                 return;
             }

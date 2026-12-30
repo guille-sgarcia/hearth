@@ -8,7 +8,9 @@ namespace Hearth.View;
 /// <summary>
 /// The first start with no picture settings kept: the lane is shown at Medium, the card is timed on it for a second once it
 /// stands and its shaders are made, and the preset that suits it is put on and kept (<see cref="PictureChoice"/>). Whatever
-/// the player picks meanwhile, or later, stands. A software renderer goes to Low untimed.
+/// the player picks meanwhile, or later, stands. A software renderer goes to Low untimed. It is done again when the card, the
+/// window's size or the power is another than it was made on, and when the player asks (the settings' picture page). A window
+/// nobody sees is not timed: it is waited for.
 /// </summary>
 public partial class FirstPicture : Node
 {
@@ -18,6 +20,9 @@ public partial class FirstPicture : Node
     readonly PictureSettings _settings;
     readonly Func<bool> _standing;
     readonly Action<PictureSettings> _apply;
+    readonly Action<string>? _said;
+    /// <summary>A test is going on.</summary>
+    public static bool Running { get; private set; }
     readonly List<double> _costs = new();
     double _waited;
     int _calm, _times;
@@ -26,19 +31,30 @@ public partial class FirstPicture : Node
 
     /// <param name="standing">The lane is all there.</param>
     /// <param name="apply">Puts settings on the picture.</param>
-    public FirstPicture(PictureSettings settings, Func<bool> standing, Action<PictureSettings> apply)
+    /// <param name="said">Hears what was chosen.</param>
+    public FirstPicture(PictureSettings settings, Func<bool> standing, Action<PictureSettings> apply, Action<string>? said = null)
     {
         Name = "FirstPicture";
-        (_settings, _standing, _apply) = (settings, standing, apply);
+        ProcessMode = ProcessModeEnum.Always;
+        (_settings, _standing, _apply, _said) = (settings, standing, apply, said);
+    }
+
+    public override void _ExitTree() => Running = false;
+
+    bool Fair()
+    {
+        var window = GetWindow();
+        return PictureChoice.Fair(window.Visible && window.Mode != Window.ModeEnum.Minimized && DisplayServer.WindowCanDraw(), window.Size.X, window.Size.Y);
     }
 
     public override void _Ready()
     {
+        Running = true;
         if (RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.Cpu) { Choose(PictureChoice.Low, "it draws on the processor"); return; }
         _viewport = GetViewport().GetViewportRid();
         RenderingServer.ViewportSetMeasureRenderTime(_viewport, true);
         // (The scale stays put meanwhile, or it is timed at a moving one.)
-        _settings.Auto = false;
+        (_settings.Quality, _settings.Scale, _settings.Auto) = (PictureQuality.Medium, null, false);
         _apply(_settings);
         _settings.Auto = true;
         _times = PictureSettings.Times;
@@ -47,7 +63,8 @@ public partial class FirstPicture : Node
     public override void _Process(double delta)
     {
         // The player has chosen: that is that.
-        if (PictureSettings.Times != _times) { QueueFree(); return; }
+        if (PictureSettings.Times != _times) { _said?.Invoke(""); QueueFree(); return; }
+        if (!Fair()) { _calm = 0; _costs.Clear(); return; }
         _waited += delta;
         var made = Performance.GetMonitor(Performance.Monitor.PipelineCompilationsSurface) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsDraw) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsSpecialization);
         if (_waited < Patience && (!_standing() || made != _pipelines)) { (_calm, _pipelines) = (0, made); _costs.Clear(); return; }
@@ -65,9 +82,11 @@ public partial class FirstPicture : Node
     void Choose(int preset, string why)
     {
         _settings.Quality = (PictureQuality)preset;
-        _settings.Save();
+        var here = PictureSettings.Here(GetViewport());
+        _settings.Save(here);
         _apply(_settings);
         GD.Print($"Picture: {_settings.Quality} to start with: {why}");
+        _said?.Invoke($"{_settings.Quality} suits this machine: {why}.{(here.Battery ? " On battery, that is: it is tried again once it is plugged in." : "")}");
         QueueFree();
     }
 }

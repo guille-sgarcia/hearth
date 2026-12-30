@@ -32,7 +32,8 @@ public sealed partial class MenuLayer
         choices.AddChild(Choice("New game", "house-line", newest == null ? "Choose a household, or make one your own" : "", () => Toggle("new"), "new", first: false));
         if (saves.Count > 0) choices.AddChild(Choice("Load game", "folder-open", "", () => Toggle("load"), "load"));
         choices.AddChild(Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings"));
-        choices.AddChild(Choice("Quit", "sign-out", "", () => Do("", () => host.Leave(true, false))));
+        choices.AddChild(Choice("Quit", "sign-out", "", () => Leave(true)));
+        if (host.News is { } news) choices.AddChild(Text("RentNote", news, wrap: true));
         choices.AddChild(Text("NoteLabel", AppVersion.Line));
     }
 
@@ -50,20 +51,8 @@ public sealed partial class MenuLayer
         choices.AddChild(Choice("Quit", "sign-out", "", () => Leave(true)));
     }
 
-    /// <summary>The day is saved on the way out; with autosaving switched off, that is asked.</summary>
-    void Leave(bool quit)
-    {
-        // (The day must never be lost to a full disk: a save that fails is said, and leaving is still offered.)
-        void Go(bool save) => Do(save ? "Saving the day…" : "", async () =>
-        {
-            var wrong = await host.Leave(quit, save);
-            if (wrong == null) return null;
-            Ask("The day could not be saved", wrong, ("Stay", null), (quit ? "Quit without saving" : "Leave without saving", () => Go(false)));
-            return null;
-        });
-        if (Prefs.Now.AutosaveMinutes > 0) Go(true);
-        else Ask("Save before you go?", "Autosaving is switched off, so what happened since your last save would be lost.", ("Save and go", () => Go(true)), ("Go without saving", () => Go(false)), ("Stay", null));
-    }
+    /// <summary>The title's choices again, with the news in them.</summary>
+    public void Fresh() { if (OnTitle) TitleChoices(); }
 
     void Toggle(string what)
     {

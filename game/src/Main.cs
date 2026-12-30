@@ -82,7 +82,8 @@ public partial class Main : Node3D
         // (Without a screen the window is a stamp: the checks that aim at the screen need one of a size.)
         if (DisplayServer.GetName() == "headless") GetTree().Root.Size = new Vector2I(1280, 720);
         ProcessPriority = -20;
-        Faults.Begin(watchTheEnd: OS.GetCmdlineUserArgs().Length == 0);
+        // (A play session is watched whatever flags it has for its picture; stills, scripts and the bench are often ended from outside.)
+        Faults.Begin(watchTheEnd: System.Array.TrueForAll(OS.GetCmdlineUserArgs(), (arg) => System.Array.IndexOf(BESIDE_THE_TITLE, arg.Split('=')[0]) >= 0 || arg.Split('=')[0] is "--load" or "--new"));
         var picture = PictureSettings.Load();
         var pictureChanged = false;
         _air = new Atmosphere { Name = "Atmosphere" };
@@ -210,8 +211,7 @@ public partial class Main : Node3D
         if (day is { } startDay && startDay >= 1) world.Clock.Day = System.Math.Floor(startDay);
         if (seasonDays is { } length) Town.SetSeasonDays(world, length);
         _session = new PlaySession(world, saves);
-        // (A save that could not be read is said to the player too, once there is a HUD to say it.)
-        if (opened != null) _session.Say(opened);
+        // (A save that could not be read is said to the player too, once there are menus: Tell.)
         if (play != null) _session.Control(play);
         // --use=OBJECT: the played person takes that piece's first offer (a seat for a still).
         if (use != null) _session.UseDefault(use);
@@ -227,7 +227,6 @@ public partial class Main : Node3D
         }
         else if (play != null || social != null || walk != null || use != null) _session.Sim.Advance(0);
         _session.Notice += (line) => GD.Print($"Notice: {line}");
-        Faults.Written += OnFault;
         ReadSim();
         _air.Hour = _state.Hour;
         _air.Weather = _state.Weather;
@@ -309,7 +308,7 @@ public partial class Main : Node3D
         // (A still and the bench want the same picture every time.)
         if (_shot == null && bench == null) AddChild(new FrameKeeper());
         // (Nothing kept and nothing asked for: the card itself is asked.)
-        if (_shot == null && bench == null && _script == null && !pictureChanged && !PictureSettings.Kept) AddChild(new FirstPicture(picture, () => _view.Batches.Done && _view.Materials.Flora is not { Done: false }, ApplyPicture));
+        if (_shot == null && bench == null && _script == null && !pictureChanged && picture.WantsTest(GetViewport())) AddChild(new FirstPicture(picture, () => _view.Batches.Done && _view.Materials.Flora is not { Done: false }, ApplyPicture));
         // The portrait draws at the main view's sample count, so the figures' pipelines serve both.
         _portrait.Msaa3D = GetViewport().Msaa3D;
         // A still's --picture is for that still: it does not change the player's saved choice.
@@ -320,6 +319,8 @@ public partial class Main : Node3D
         if (_shot != null || _script != null) _session.Sim.Pace = 0;
         _session.Start();
         if (title) _menus.Title();
+        if (opened != null) _menus.Tell(opened);
+        Faults.Listen(OnFault);
         if (memEvery > 0 || _census) CallDeferred(nameof(PrintCensus));
         GD.Print($"Sim: {_session.Snapshot.Agents.Count} agents, day {_session.Snapshot.Day}, {_session.Snapshot.Minute / 60:0.00} h, playing {_session.Controlled?.Name ?? "nobody"}");
     }
@@ -738,10 +739,11 @@ public partial class Main : Node3D
     public override void _ExitTree()
     {
         LaneDoors.Moved -= OnDoor;
-        Faults.Written -= OnFault;
-        // (The day is written first; then a hung end may be cut short.)
-        _session?.Dispose();
+        Faults.Listen(null);
+        // (The day is written first, however long that takes; only then may a hung end be cut short.)
+        _session?.FinishSaving();
         WayOut.Begin();
+        _session?.Dispose();
         WayOut.Settle(() => PeopleView.Idle);
         PeopleView.DropWaiting();
         WayOut.HandBack();
@@ -761,9 +763,11 @@ public partial class Main : Node3D
     }
 
     /// <summary>The player is told once that something broke and where it is written down (from any thread: a notice waits its turn).</summary>
-    void OnFault(string file)
+    void OnFault(string file, bool lastRun)
     {
-        if (System.Threading.Interlocked.Exchange(ref _faulted, 1) == 0) _session.Say($"Something went wrong. A report is in the game's folder, under problems: {System.IO.Path.GetFileName(file)}");
+        if (!lastRun && System.Threading.Interlocked.Exchange(ref _faulted, 1) != 0) return;
+        var line = $"{(lastRun ? "Hearth stopped last time without closing" : "Something went wrong")}. A report is in the game's folder, under problems: {System.IO.Path.GetFileName(file)}";
+        Callable.From(() => _menus.Tell(line)).CallDeferred();
     }
     int _faulted;
 

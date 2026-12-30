@@ -19,8 +19,23 @@ public static partial class Faults
     static string _machine = "";
     static volatile bool _over;
 
-    /// <summary>A report was written: its file. From any thread.</summary>
-    public static event Action<string>? Written;
+    static readonly object _telling = new();
+    static Action<string, bool>? _listener;
+    static readonly System.Collections.Generic.List<(string File, bool LastRun)> _untold = new();
+
+    /// <summary>Hear of each report: its file, and whether it is about the run before this one. What was written before anybody listened is told at once. From any thread; null: nobody listens any more.</summary>
+    public static void Listen(Action<string, bool>? listener)
+    {
+        (string File, bool LastRun)[] waiting;
+        lock (_telling)
+        {
+            _listener = listener;
+            if (listener == null) return;
+            waiting = _untold.ToArray();
+            _untold.Clear();
+        }
+        foreach (var (file, lastRun) in waiting) listener(file, lastRun);
+    }
 
     /// <param name="watchTheEnd">Notice on the next start if this run never closed (not for stills and scripts, which are often ended from outside).</param>
     public static void Begin(bool watchTheEnd)
@@ -34,7 +49,7 @@ public static partial class Faults
         OS.AddLogger(new Ear());
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Tell("The game stopped", e.ExceptionObject.ToString() ?? "");
         TaskScheduler.UnobservedTaskException += (_, e) => Tell("A task failed", e.Exception.ToString());
-        if (watchTheEnd && _reports.Began()) Tell("The last run ended without closing", LastLog());
+        if (watchTheEnd && _reports.Began()) Tell("The last run ended without closing", LastLog(), lastRun: true);
     }
 
     /// <summary>The game closes as it should.</summary>
@@ -44,10 +59,16 @@ public static partial class Faults
         _reports?.Ended();
     }
 
-    static void Tell(string what, string details)
+    static void Tell(string what, string details, bool lastRun = false)
     {
         if (_over || _reports?.Write(what, details) is not { } file) return;
-        try { Written?.Invoke(file); }
+        Action<string, bool>? listener;
+        lock (_telling)
+        {
+            listener = _listener;
+            if (listener == null) _untold.Add((file, lastRun));
+        }
+        try { listener?.Invoke(file, lastRun); }
         catch (Exception) { /* (Nobody to tell.) */ }
     }
 

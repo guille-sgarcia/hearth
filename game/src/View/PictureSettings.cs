@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Godot;
+using Hearth.Core.Menu;
+using Hearth.Core.View;
 
 namespace Hearth.View;
 
@@ -19,8 +21,20 @@ public sealed class PictureSettings
     /// <summary>The preset last put on the picture.</summary>
     public static PictureQuality? Applied { get; private set; }
 
-    /// <summary>The player, or the first start's test (<see cref="FirstPicture"/>), has settled on something.</summary>
-    public static bool Kept => FileAccess.FileExists(Path);
+    /// <summary>What the first start's test was made on (<see cref="FirstPicture"/>); null once the player has chosen.</summary>
+    public PictureChoice.Trial? Trial { get; private set; }
+    /// <summary>There is a file and it reads. (One another program holds counts as read: it is neither tested nor written over.)</summary>
+    bool _settled;
+
+    /// <summary>The card, the window and the power as they are now.</summary>
+    public static PictureChoice.Trial Here(Viewport viewport)
+    {
+        var size = viewport.GetWindow().Size;
+        return new(RenderingServer.GetVideoAdapterName(), size.X, size.Y, Power.OnBattery());
+    }
+
+    /// <summary>Nothing readable is settled on, or the start's own choice was made for another card, size or power.</summary>
+    public bool WantsTest(Viewport viewport) => !_settled || PictureChoice.Again(Trial, Here(viewport));
 
     /// <summary>(Medium until something is settled on.)</summary>
     public PictureQuality Quality { get; set; } = PictureQuality.Medium;
@@ -37,12 +51,13 @@ public sealed class PictureSettings
         {
             if (!FileAccess.FileExists(Path)) return new PictureSettings();
             using var file = FileAccess.Open(Path, FileAccess.ModeFlags.Read);
-            var read = JsonSerializer.Deserialize<Stored>(file.GetAsText(), Json);
-            var settings = new PictureSettings();
-            if (read is null) return settings;
-            if (System.Enum.TryParse<PictureQuality>(read.Quality, true, out var q)) settings.Quality = q;
+            if (file is null) return new PictureSettings { _settled = true };
+            if (JsonSerializer.Deserialize<Stored>(file.GetAsText(), Json) is not { } read) return new PictureSettings();
+            var settings = new PictureSettings { _settled = System.Enum.TryParse<PictureQuality>(read.Quality, true, out var q) && System.Enum.IsDefined(q) };
+            if (settings._settled) settings.Quality = q;
             if (read.Scale is > 0.25f and <= 2f) settings.Scale = read.Scale;
             settings.Auto = read.Auto;
+            if (read.Card is { Length: > 0 }) settings.Trial = new(read.Card, read.Width, read.Height, read.Battery);
             return settings;
         }
         catch (System.Exception)
@@ -51,10 +66,13 @@ public sealed class PictureSettings
         }
     }
 
-    public void Save()
+    /// <summary>Keep them: as the player's own choice, or (<paramref name="trial"/>) as the start's, made on that machine.</summary>
+    public void Save(PictureChoice.Trial? trial = null)
     {
-        using var file = FileAccess.Open(Path, FileAccess.ModeFlags.Write);
-        file?.StoreString(JsonSerializer.Serialize(new Stored { Quality = Quality.ToString().ToLowerInvariant(), Scale = Scale, Auto = Auto }, Json));
+        (Trial, _settled) = (trial, true);
+        var kept = new Stored { Quality = Quality.ToString().ToLowerInvariant(), Scale = Scale, Auto = Auto, Card = trial?.Card, Width = trial?.Width ?? 0, Height = trial?.Height ?? 0, Battery = trial?.Battery ?? false };
+        try { SafeFile.Write(ProjectSettings.GlobalizePath(Path), JsonSerializer.SerializeToUtf8Bytes(kept, Json)); }
+        catch (System.Exception error) when (error is System.IO.IOException or System.UnauthorizedAccessException) { GD.PushWarning($"The picture settings could not be kept: {error.Message}"); }
     }
 
     static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
@@ -64,6 +82,10 @@ public sealed class PictureSettings
         public string Quality { get; set; } = "medium";
         public float? Scale { get; set; }
         public bool Auto { get; set; } = true;
+        public string? Card { get; set; }
+        public int Width { get; set; }
+        public int Height { get; set; }
+        public bool Battery { get; set; }
     }
 
     /// <summary>What is on the picture now.</summary>

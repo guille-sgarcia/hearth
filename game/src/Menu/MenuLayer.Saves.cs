@@ -22,8 +22,8 @@ public sealed partial class MenuLayer
             var here = slot;
             var row = SlotRow(slot, out var buttons);
             if (!slot.Damaged) buttons.AddChild(Button("SheetButton", "Play", () => Open(here), "Open this day").With("play"));
-            if (!slot.Damaged) buttons.AddChild(IconButton("CloseButton", "pencil-simple", () => Ask("What is it called?", "", slot.Card.Title, ("Keep", () => { host.Slots.Rename(here.Id, Typed); Again("load"); }), ("Cancel", null)), "Rename"));
-            buttons.AddChild(IconButton("CloseButton", "trash", () => Ask("Remove this save?", $"{slot.Label}: {Who(slot.Card)}, {When(slot.Card)}. It cannot be brought back.", ("Remove", () => { host.Slots.Delete(here.Id); Again("load"); }), ("Cancel", null)), "Remove"));
+            if (!slot.Damaged) buttons.AddChild(IconButton("CloseButton", "pencil-simple", () => Ask("What is it called?", "", slot.Card.Title, ("Keep", () => Change("Renaming…", () => host.Slots.Rename(here.Id, Typed))), ("Cancel", null)), "Rename"));
+            buttons.AddChild(IconButton("CloseButton", "trash", () => Ask("Remove this save?", $"{slot.Label}: {Who(slot.Card)}, {When(slot.Card)}. It cannot be brought back.", ("Remove", () => Change("Removing…", () => host.Slots.Delete(here.Id))), ("Cancel", null)), "Remove"));
             body.AddChild(row);
         }
     }
@@ -43,7 +43,7 @@ public sealed partial class MenuLayer
         var fresh = Row(8);
         var name = Line(host.Day is { } day ? $"{(day.Household.Length > 0 ? day.Household : day.Person)}, day {day.Day:0}" : "");
         fresh.AddChild(name);
-        void Keep() => SaveIn(host.Slots.NewId(), name.Text);
+        void Keep() => SaveIn(SaveDesk.NEW, name.Text);
         name.TextSubmitted += (_) => Keep();
         fresh.AddChild(Button("PrimaryButton", "Save", Keep, "Save the day under this name"));
         body.AddChild(fresh);
@@ -59,6 +59,9 @@ public sealed partial class MenuLayer
     }
 
     void SaveIn(string id, string name) => Do("Saving the day…", () => host.Save(id, SaveSlots.Title(name)), () => { Again("save"); Say("Saved."); });
+
+    /// <summary>Change the saves off the drawing thread: one that is being written is waited for.</summary>
+    void Change(string doing, Action work) => Do(doing, () => System.Threading.Tasks.Task.Run(() => { work(); return (string?)null; }), () => Again("load"));
 
     /// <summary>Draw a page again after it changed something, and the choices with it.</summary>
     void Again(string what)
@@ -99,6 +102,7 @@ public sealed partial class MenuLayer
             words.AddChild(Text("BodyLabel", Who(slot.Card), wrap: true));
             words.AddChild(Text("NoteLabel", $"Day {slot.Card.Day:0} · {When(slot.Card)}", wrap: true));
             words.AddChild(Text("FaintLabel", $"Saved {SaveSlots.Ago(slot.SavedAt, DateTime.UtcNow)}", wrap: true));
+            if (slot.Held) words.AddChild(Text("RentNote", "Another program is using this file just now.", wrap: true));
             if (slot.Earlier) words.AddChild(Text("RentNote", "The last save here is damaged; this is the one before it.", wrap: true));
         }
         buttons = Row(6);

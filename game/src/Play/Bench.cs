@@ -115,7 +115,14 @@ public partial class Bench : Node
         PeopleView.Landed += OnLanded;
     }
 
-    public override void _ExitTree() => PeopleView.Landed -= OnLanded;
+    public override void _ExitTree()
+    {
+        PeopleView.Landed -= OnLanded;
+        _memory.Dispose();
+    }
+
+    /// <summary>(macOS does not say what the most was: it is looked at twice a second.)</summary>
+    readonly System.Threading.Timer _memory = new((_) => MemoryProbe.ResidentKb(out long _), null, 500, 500);
 
     void OnLanded(string id, double ms) => _builds.Add((id, ms));
 

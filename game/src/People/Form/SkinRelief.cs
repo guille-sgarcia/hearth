@@ -67,8 +67,8 @@ vec2 relief_at(vec2 uv) {
         lock (_lock) _making ??= Task.Run(Make);
     }
 
-    /// <summary>The file they are kept in, for as long as the code that makes them is the same.</summary>
-    static string Kept => $"skin-relief-{FigureCode.Hash}.bin";
+    /// <summary>The file they are kept in, for as long as the code that makes them and the body they are made on are the same.</summary>
+    static string Kept => $"skin-relief-{FigureCode.Hash}-{FigureCode.Body[..12]}.bin";
 
     /// <summary>Make them and put their file in this folder too (what the game is shipped with).</summary>
     public static void Bake(string folder)

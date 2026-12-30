@@ -15,11 +15,13 @@
     <ProjectReference Include="core/Hearth.Core.csproj" />
   </ItemGroup>
   <!-- What a cut figure comes from: the figure cache and the figures shipped ready-cut are good for as long as none of this
-       changes (FigureCache). A file that has a say in how a person is cut, from outside src/People, belongs in this list. -->
+       changes (FigureCache). A file that has a say in how a person is cut, from outside src/People, belongs in this list: the tests (FigureCodeTests)
+       find one that is missing. people/ holds what is read rather than compiled. -->
   <ItemGroup>
     <FigureCode Include="src/People/**/*.cs" Exclude="src/People/Studio.cs" />
     <FigureCode Include="src/Anim/Clip.cs;src/Anim/ClothFall.cs;src/Anim/ClothSolver.cs;src/Anim/HairFall.cs;src/Anim/Spring.cs" />
     <FigureCode Include="core/Sim/Look/**/*.cs;core/Sim/Look/**/*.json;core/Sim/Appearance*.cs;core/Js/**/*.cs" />
+    <FigureCode Include="people/**/*.bin" />
   </ItemGroup>
   <Target Name="NameFigureCode" BeforeTargets="BeforeCompile;CoreCompile">
     <GetFileHash Files="@(FigureCode)" Algorithm="SHA256">

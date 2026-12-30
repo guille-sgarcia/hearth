@@ -74,6 +74,16 @@ public sealed partial class MenuLayer
             ("By quality", () => Sharp(null, false), () => picture.Scale == null && !picture.Auto),
             ("75%", () => Sharp(0.75f, false), () => picture.Scale == 0.75f),
             ("Full", () => Sharp(1f, false), () => picture.Scale == 1f));
+        body.AddChild(Button("SheetButton", "Test my graphics again", () =>
+        {
+            Say("Testing your graphics: a few seconds, with the window in sight…");
+            host.TestPicture((line) =>
+            {
+                if (!IsInstanceValid(this) || !Active || page != "settings") return;
+                if (tab == "picture") Open("settings:picture");
+                Say(line);
+            });
+        }, "Time this machine on the street and choose the quality that suits it").With("test"));
     }
 
     static void Full(bool on)

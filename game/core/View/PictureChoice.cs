@@ -15,6 +15,26 @@ public static class PictureChoice
     /// <summary>The frames looked at, and those let by before them.</summary>
     public const int Frames = 45, Skip = 15;
 
+    /// <summary>What the test was made on: the card, the window it drew in, and whether the machine ran on its battery.</summary>
+    public readonly record struct Trial(string Card, int Width, int Height, bool Battery)
+    {
+        public double Pixels => (double)Width * Height;
+    }
+
+    /// <summary>
+    /// The start's own choice has to be made again: another card, a window of quite another size, or it was made on battery and
+    /// there is mains now. What the player chose (no trial kept with it) stands whatever changes.
+    /// </summary>
+    public static bool Again(Trial? then, Trial now)
+    {
+        if (then is not { } was) return false;
+        if (was.Card != now.Card || (was.Battery && !now.Battery)) return true;
+        return was.Pixels <= 0 || Fair(true, now.Width, now.Height) && (now.Pixels / was.Pixels is > 1.5 or < 1 / 1.5);
+    }
+
+    /// <summary>A window worth timing: in sight, and more than a stamp.</summary>
+    public static bool Fair(bool seen, int width, int height) => seen && width >= 640 && height >= 360;
+
     /// <param name="costs">Milliseconds the card took for each frame of the middle picture; none, or noughts, where it cannot say.</param>
     /// <param name="fps">The frame rate to hold.</param>
     /// <param name="strong">A card of its own, or one known to be good: what is gone by when there are no times.</param>

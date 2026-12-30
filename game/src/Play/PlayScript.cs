@@ -24,6 +24,7 @@ namespace Hearth.Play;
 /// click ground x,z      in build mode too: a spot of the floor being edited, seen by build mode's own camera
 /// click empty           the pointer let go over nothing in particular
 /// hover hud NAME        only move there
+/// close                 the window's own button (or the system's Quit)
 /// key B                 any Godot key name, "Shift+Tab" too
 /// drag right DX,DY      the mouse dragged with a button down; wheel up|down [N]
 /// wait N                N frames; wait N minutes, of the sim
@@ -120,6 +121,8 @@ public partial class PlayScript : Node
         {
             case "click" or "hover": return await Click(kind, rest, verb == "click");
             case "key": return await Press(kind);
+            // (As the window's own button does it.)
+            case "close": GetTree().Root.PropagateNotification((int)NotificationWMCloseRequest); return null;
             case "drag": return await Drag(kind == "right" ? MouseButton.Right : kind == "middle" ? MouseButton.Middle : MouseButton.Left, rest.Split(',').Select((n) => (float)Num(n)).ToArray());
             case "wheel":
                 await Move(GetViewport().GetVisibleRect().Size / 2);
@@ -610,7 +613,7 @@ public partial class PlayScript : Node
                 return $"there are {here}; put down: {string.Join(", ", put)}{(shown == "" ? "" : $"; it says: {shown}")}";
             }
             case "piece": return _session.Snapshot.Objects.Exists((o) => o.Id.StartsWith(arg, StringComparison.Ordinal)) ? null : "no such piece";
-            case "saved": return System.IO.File.Exists(System.IO.Path.Combine(_session.SaveDirectory, AppSave.FILE_NAME)) ? null : "nothing is saved";
+            case "saved": return _session.Slots.List().Exists((one) => one.Kind == Hearth.Core.Menu.SaveKind.Quick) ? null : "nothing is saved";
             case "upstairs": return _session.Agent(arg) is { Story: > 0 } ? null : "they are on the ground floor";
             case "hour": return _session.Snapshot.Minute >= Num(arg) * 60 ? null : $"it is {_session.Snapshot.Minute / 60:0.0}";
             case "playing": return _session.ControlledId == arg ? null : $"playing {_session.ControlledId}";

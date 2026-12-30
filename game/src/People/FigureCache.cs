@@ -56,7 +56,7 @@ public static class FigureCache
         return folder;
     });
     static readonly Lazy<string> Version = new(() =>
-        $"{Layout} {FigureCode.Hash} {Godot.FileAccess.GetMd5("res://models/human.bin")} {FigureMesh.NoLods} {Style.Step}");
+        $"{Layout} {FigureCode.Hash} {FigureCode.Body} {FigureMesh.NoLods} {Style.Step}");
 
     static string PathOf(Appearance look, bool packed)
     {

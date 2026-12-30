@@ -55,11 +55,67 @@ public sealed class ProblemReportsTests : IDisposable
     public void ARunThatNeverClosedIsNoticedOnTheNext()
     {
         Assert.False(Make().Began());
-        Assert.True(Make().Began());
-        Make().Ended();
+        var second = Make();
+        Assert.True(second.Began());
+        second.Ended();
         Assert.False(Make().Began());
-        // Another copy that is still open has not crashed: the test's own parent stands in for a program of another name.
+    }
+
+    [Fact]
+    public void TheMarkOfAnEarlierVersionStillCounts()
+    {
+        Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "running.txt"), "not a number");
         Assert.True(Make().Began());
+        Assert.False(File.Exists(Path.Combine(dir, "running.txt")));
+    }
+
+    [Fact]
+    public void ARunThatLeftNoMarkTakesNobodyElsesAway()
+    {
+        Make().Began();
+        // (A still or a script, started and ended while the game is open.)
+        Make().Ended();
+        Assert.True(Make().Began());
+    }
+
+    [Fact]
+    public void AnotherCopyThatIsStillOpenHasNotCrashedAndKeepsItsMark()
+    {
+        // (The test's own parent is a program that goes on: a mark of its number and its start is a copy still open.)
+        using var own = System.Diagnostics.Process.GetCurrentProcess();
+        Directory.CreateDirectory(dir);
+        var living = System.Diagnostics.Process.GetProcesses().First((one) => { try { return one.Id != own.Id && one.StartTime < own.StartTime; } catch (Exception) { return false; } });
+        var mark = Path.Combine(dir, $"running-{living.Id}.txt");
+        File.WriteAllText(mark, ProblemReports.Mark(living));
+        var here = Make();
+        Assert.False(here.Began());
+        here.Ended();
+        Assert.True(File.Exists(mark));
+        // The same number used again by a program started since is not that copy.
+        File.WriteAllText(mark, $"{living.Id}\n{living.StartTime.ToUniversalTime().AddHours(-5):o}");
+        Assert.True(Make().Began());
+        Assert.False(File.Exists(mark));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\Ada", @"at c:\users\ADA\hearth\Oven.cs:3")]
+    [InlineData(@"C:\Users\Ada", @"{""path"":""C:\\Users\\Ada\\AppData\\x.json""}")]
+    [InlineData(@"C:\Users\Ada", @"C:/Users/ada/AppData, file:///c:/users/ada/x")]
+    [InlineData(@"C:\Users\Ada", @"D:\Backup\Ada\hearth.zip")]
+    [InlineData(@"C:\Users\Ada Lovelace", @"file:///C:/Users/Ada%20Lovelace/x and C:\Users\ADALOV~1\Temp")]
+    [InlineData("/Users/ada", "/Users/ada: /Volumes/Macintosh HD/Users/ada/Library")]
+    public void NoSpellingOfTheHomeFolderGetsThrough(string home, string said)
+    {
+        var text = File.ReadAllText(new ProblemReports(dir, () => "Hearth", home).Write("Broke", said, At)!);
+        Assert.DoesNotContain("ada", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("lovelace", text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void SomebodyInTheGameMayHaveThePlayersName()
+    {
+        var text = File.ReadAllText(new ProblemReports(dir, () => "Hearth", "/home/mira").Write("Broke", "Mira could not sit in /home/mira/x", At)!);
+        Assert.Contains("Mira could not sit in ~/x", text);
     }
 }

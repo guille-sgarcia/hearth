@@ -1,25 +1,30 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Hearth.Core.Menu;
 
 /// <summary>
 /// When something in the game breaks, a text file about it in <c>problems/</c> beside the saves, for the player to send to
 /// whoever can mend it. Nothing is sent anywhere. It holds the game's version, the machine, what broke and the last lines the
-/// game said; the player's home folder is written as "~". The same fault is written once a run, and only the newest
+/// game said; the player's home folder is written as "~", however it is spelt. The same fault is written once a run, and only the newest
 /// <see cref="KEPT"/> files stay. Any thread may call it.
 /// </summary>
 public sealed class ProblemReports
 {
     public const string FOLDER = "problems";
     public const int KEPT = 10, A_RUN = 5, LINES = 120;
-    const string RUNNING = "running.txt";
+    /// <summary>A copy of the game that is open: <c>running-NUMBER.txt</c>. (Versions before had one <c>running.txt</c> for all.)</summary>
+    const string RUNNING = "running";
 
-    readonly string root, home;
+    readonly string root;
+    readonly Regex[] homes;
+    bool marked;
     readonly Func<string> about;
     readonly object gate = new();
     readonly Queue<string> said = new();
@@ -31,7 +36,7 @@ public sealed class ProblemReports
     public ProblemReports(string directory, Func<string> about, string? home = null)
     {
         (root, this.about) = (directory, about);
-        this.home = home ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        homes = Homes(home ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
     }
 
     public string Folder => Path.Combine(root, FOLDER);
@@ -74,43 +79,82 @@ public sealed class ProblemReports
         }
     }
 
-    string Scrub(string text) => home.Length < 4 ? text : text.Replace(home, "~").Replace(home.Replace('\\', '/'), "~");
+    string Scrub(string text)
+    {
+        foreach (var one in homes) text = one.Replace(text, "$1~");
+        return text;
+    }
+
+    /// <summary>
+    /// The ways the home folder and its owner's name get into a path: in any capitals, with strokes of either kind, doubled as
+    /// JSON has them, with %20 for a space; the name as a folder somewhere else; and any owner's folder at all, which takes in
+    /// Windows' short names (ADALOV~1). The name by itself is let be: somebody on the lane may have it.
+    /// </summary>
+    static Regex[] Homes(string home)
+    {
+        const RegexOptions how = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        const string stroke = @"[\\/]+";
+        static string Spelt(string part) => Regex.Escape(part).Replace("\\ ", "(?:\\ |%20)");
+        var parts = home.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+        var found = new List<Regex>();
+        if (parts.Length >= 2)
+        {
+            found.Add(new Regex($"()(?:{stroke})?{string.Join(stroke, parts.Select(Spelt))}(?![\\w-])", how));
+            found.Add(new Regex($"({stroke}){Spelt(parts[^1])}(?![\\w-])", how));
+        }
+        found.Add(new Regex($@"({stroke}(?:users|home){stroke})(?!~|shared\b|public\b)[^\\/\s""':<>|]+", how));
+        return found.ToArray();
+    }
 
     // ---- A run that never ended
 
+    /// <summary>A copy's mark: its number, and when it began (numbers are used again).</summary>
+    public static string Mark(Process one) => $"{one.Id.ToString(CultureInfo.InvariantCulture)}\n{one.StartTime.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture)}";
+
+    string Own => Path.Combine(root, $"{RUNNING}-{Environment.ProcessId.ToString(CultureInfo.InvariantCulture)}.txt");
+
     /// <summary>
-    /// The game begins: a mark is left that <see cref="Ended"/> takes away. True when the last run's mark is still there: it
-    /// stopped without closing (a crash, a power cut, or it was ended from outside).
+    /// The game begins: a mark of this copy is left that <see cref="Ended"/> takes away. True when there is one of a copy that
+    /// is not open any more: it stopped without closing (a crash, a power cut, or it was ended from outside).
     /// </summary>
     public bool Began()
     {
+        var left = false;
         try
         {
-            var path = Path.Combine(root, RUNNING);
-            var left = File.Exists(path) && !StillRunning(File.ReadAllText(path));
             Directory.CreateDirectory(root);
-            File.WriteAllText(path, Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
-            return left;
+            foreach (var path in Directory.GetFiles(root, $"{RUNNING}*.txt"))
+            {
+                if (path != Own && StillRunning(File.ReadAllText(path))) continue;
+                left = true;
+                File.Delete(path);
+            }
+            using var own = Process.GetCurrentProcess();
+            File.WriteAllText(Own, Mark(own));
+            marked = true;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        return left;
     }
 
-    /// <summary>(Two at once: the other one has not crashed.) A number used again by another program counts as crashed all the same.</summary>
     static bool StillRunning(string mark)
     {
-        if (!int.TryParse(mark, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id == Environment.ProcessId) return false;
+        var lines = mark.Split('\n');
+        if (lines.Length < 2 || !int.TryParse(lines[0], NumberStyles.None, CultureInfo.InvariantCulture, out var id) || !DateTime.TryParse(lines[1], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var began)) return false;
         try
         {
-            using var other = System.Diagnostics.Process.GetProcessById(id);
-            using var own = System.Diagnostics.Process.GetCurrentProcess();
-            return other.ProcessName == own.ProcessName;
+            using var other = Process.GetProcessById(id);
+            // (Linux works a start out from the clock, and not to the same moment each time.)
+            return Math.Abs((other.StartTime.ToUniversalTime() - began).TotalSeconds) < 5;
         }
-        catch (Exception error) when (error is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { return false; }
     }
 
+    /// <summary>The game closes as it should: this copy's own mark goes. One that left none takes nobody else's away.</summary>
     public void Ended()
     {
-        try { File.Delete(Path.Combine(root, RUNNING)); }
+        if (!marked) return;
+        try { File.Delete(Own); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
     }
 }
