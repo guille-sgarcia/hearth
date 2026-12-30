@@ -184,7 +184,7 @@ public static partial class Actions
         return false;
     }
 
-    static bool CanLeaveForWork(World world, Agent agent, bool beforeOpening)
+    static bool CanLeaveForWork(World world, Agent agent, bool beforeOpening = false)
     {
         var action = PostureOf(agent);
         // A bored walker can reset ThinkAt every minute. Check the work
