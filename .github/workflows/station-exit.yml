@@ -8,7 +8,7 @@ permissions:
 jobs:
   exit:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 22
     strategy:
       fail-fast: false
       matrix:
@@ -27,10 +27,18 @@ jobs:
           export GODOT="$RUNNER_TEMP/$name/Godot_v4.7.2-stable_mono_linux.x86_64"
           cd game
           hour=13
-          if [ "${{ matrix.mode }}" = night ]; then hour=22; fi
+          views='front@76,-11.6,1,.21,.25,17;desk@76,-15,0,0,.48,5;lab@70.8,-23.7,0,.35,.49,4.4;interview@81.5,-15.2,0,-.28,.63,5;cells@80,-21.9,0,.18,.86,8'
+          if [ "${{ matrix.mode }}" = night ]; then hour=22; views='front@76,-11.6,.9,-.24,.25,17'; fi
           bash tools/sync-models.sh
           dotnet build Hearth.csproj
           "$GODOT" --headless --import > /tmp/import.log 2>&1
-          xvfb-run -a timeout 270 "$GODOT" --path . --audio-driver Dummy --resolution 640x360 -- --shot=/tmp/probe.png --at=76,-19 --yaw=0 --pitch=1.1 --distance=20 --views='front@76,-11.6,1,.21,.25,17;desk@76,-15,0,0,.48,5' --sync-builds --picture=low --hour="$hour" --frames=24 --hud=off > /tmp/check.log 2>&1 || { tail -20 /tmp/check.log; exit 1; }
+          xvfb-run -a timeout 1000 "$GODOT" --path . --audio-driver Dummy --resolution 1280x720 -- --shot=/tmp/probe.png --at=76,-19 --yaw=0 --pitch=1.1 --distance=20 --views="$views" --sync-builds --picture=low --hour="$hour" --frames=24 --hud=off > /tmp/check.log 2>&1 || { tail -20 /tmp/check.log; exit 1; }
           grep -E 'ERROR:|Exception|Shot at|Vulkan|saved|png' /tmp/check.log | head -30
-          test -f /tmp/probe-desk.png && ! grep -Eq 'ERROR:|Exception' /tmp/check.log
+          test -f /tmp/probe-front.png && ! grep -Eq 'ERROR:|Exception' /tmp/check.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.mode }}
+          path: |
+            /tmp/probe*.png
+            /tmp/check.log
