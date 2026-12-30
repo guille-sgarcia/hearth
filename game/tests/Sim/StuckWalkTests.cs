@@ -196,7 +196,7 @@ public class StuckWalkTests : IDisposable
         // The shared fallback used when all sixteen candidates were rejected.
         (nia.X, nia.Z) = (music.X + .9, music.Z);
         var spot = Happenings.SpotFor(world, music, hugo);
-        Assert.NotNull(Layout.InsidePavilion(spot.X, spot.Z));
+        Assert.NotNull(Hearth.Core.Sim.Layout.InsidePavilion(spot.X, spot.Z));
         Assert.True(JsMath.Hypot(spot.X - nia.X, spot.Z - nia.Z) >= .75);
     }
 
