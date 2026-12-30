@@ -33,8 +33,10 @@ public class LongRunFixesTests
         Assert.Empty(works.Repairs);
         Assert.False(works.Table.ContainsKey("orchard"));
         Assert.Equal(new[] { "nia" }, w.Life.Renovations[0].Seen);
-        Assert.Empty(w.Life.Story!.Later);
         Assert.Null(Soak.Difference(SaveFormat.SaveWorld(w, "x"), SaveFormat.SaveWorld(Copy(w), "x")));
+        // (What was between them is said to stop there, at the next minute, and then stops.)
+        SimLoop.Simulate(w, 2);
+        Assert.Empty(w.Life.Story!.Later);
     }
 
     [Fact]
