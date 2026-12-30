@@ -469,7 +469,7 @@ public partial class GameHud : CanvasLayer
 
     void Step(double delta)
     {
-        while (notices.TryDequeue(out var line)) Toast(line);
+        while (notices.TryDequeue(out var line)) if (line != session?.State?.Question?.Line) Toast(line);
         if (toasts.GetChildCount() > 0)
         {
             var now = (double)Godot.Time.GetTicksMsec();

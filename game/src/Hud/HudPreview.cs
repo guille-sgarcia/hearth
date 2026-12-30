@@ -154,6 +154,15 @@ public partial class HudPreview : Node
                 args["card"] = SocialOffers.PERSON_TARGET + id;
             }
         }
+        if (args.ContainsKey("invitation"))
+        {
+            var owner = world.Agents.First(a => a.Role == "player");
+            Life.Ensure(world).Question = new PlayerQuestion
+            {
+                From = "jonah", To = owner.Id, Kind = "invite", Until = Life.Now(world) + 45,
+                Line = "Jonah: “Fancy a walk on the Green tomorrow at six?”",
+            };
+        }
         if (args.ContainsKey("trouble"))
         {
             Life.Ensure(world);
