@@ -446,7 +446,13 @@ public static class SocialModel
         return slots;
     }
 
-    public static Conversation? GroupOf(World world, string id) => world.Society?.Groups.FirstOrDefault((group) => group.MemberIds.Contains(id));
+    public static Conversation? GroupOf(World world, string id)
+    {
+        if (world.Society == null) return null;
+        foreach (var group in world.Society.Groups)
+            if (group.MemberIds.Contains(id)) return group;
+        return null;
+    }
 
     public static Conversation? SharedGroup(World world, string a, string b) =>
         world.Society?.Groups.FirstOrDefault((group) => group.MemberIds.Contains(a) && group.MemberIds.Contains(b));

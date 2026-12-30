@@ -24,7 +24,12 @@ public static class Chatter
 
     public static bool IsTopic(string offerId) => offerId.StartsWith(TOPIC_PREFIX, StringComparison.Ordinal);
 
-    static Agent? Find(World world, string? id) => id == null ? null : world.Agents.FirstOrDefault((a) => a.Id == id);
+    static Agent? Find(World world, string? id)
+    {
+        if (id == null) return null;
+        foreach (var a in world.Agents) if (a.Id == id) return a;
+        return null;
+    }
 
     /// <summary>The members who are actually in it: talking, or seated or eating together.</summary>
     static List<Agent> Present(World world, Conversation group)

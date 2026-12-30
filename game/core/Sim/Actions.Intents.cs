@@ -186,19 +186,20 @@ public static partial class Actions
 
     static bool CanLeaveForWork(World world, Agent agent)
     {
-        if (Channels.LiveTalk(agent) != null) return false;
-        if (world.Agents.Any(other => Channels.LiveTalk(other)?.PartnerId == agent.Id)) return false;
         var action = PostureOf(agent);
         var due = world.Clock.Day * 1440 + world.Clock.Minute >= agent.ThinkAt;
-        if (action == null || action.Type == "talk") return due;
-        if (action.Type == "linger") return true;
-        if (action.Type == "go" && action.Next!.Type == "idle") return due;
-        if (action.Type == "use")
+        var free = action?.Type switch
         {
-            var clip = action.Clip ?? action.Verb;
-            return clip == "sit" || clip == "recline";
-        }
-        return false;
+            null or "talk" => due,
+            "linger" => true,
+            "go" => due && action.Next!.Type == "idle",
+            "use" => (action.Clip ?? action.Verb) is "sit" or "recline",
+            _ => false
+        };
+        if (!free || Channels.LiveTalk(agent) != null) return false;
+        foreach (var other in world.Agents)
+            if (Channels.LiveTalk(other)?.PartnerId == agent.Id) return false;
+        return true;
     }
 
     // Wait on site without clocking in early. This is a normal cancellable
