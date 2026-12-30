@@ -15,7 +15,7 @@ def table(path):
     plant = rows[-1]['variant'] == 'plant-none'
     trial = plant or rows[-1]['variant'] == 'm60'
     if trial:
-        assert len(rows) in (24, 28)
+        assert len(rows) in (8, 24, 28)
     else:
         assert len(rows) == 45 and rows[-1]['variant'] == 'auto'
     phases = []

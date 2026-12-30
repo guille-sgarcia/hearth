@@ -28,13 +28,19 @@ for run in "$@"; do
   size=1920x1080
   args=("--bench=$stem.json" "--picture=$quality")
   case "$index" in
-    trial-*|proof-*|pan-*|busy-*)
+    trial-*|proof-*|pan-*|busy-*|angles-*|lighting-*|resume-*|indoor-*)
       export SPEED_TINY=1 SPEED_STAGES=1
       size=160x90
       stop=${index#*-}
       variants=()
       frames=55,85
-      if [[ $index == trial-* ]]; then
+      if [[ $index == resume-* ]]; then
+        variants=(m60-reenter)
+        frames=90,130
+      elif [[ $index == indoor-* ]]; then
+        variants=(m60 m60-fxaa m60-fxaa m60 m60 m60-split-fxaa m60-split-fxaa m60)
+        frames=65,160
+      elif [[ $index == trial-* ]]; then
         variants=(full shadows shadows full)
         for next in m60-split m60-flora m60-fxaa m60-glow m60-split-flora-fxaa-glow; do
           variants+=(m60 "$next" "$next" m60)
@@ -55,7 +61,13 @@ for run in "$@"; do
         if [[ $index == pan-* ]]; then
           export SPEED_PAN=1
           variants=(m60 m60-fxaa)
-          frames=65,48
+          frames=65,96
+        elif [[ $index == angles-* ]]; then
+          variants=(m60 m60-split m60-split-wide m60-split-hard m60-split-bias m60-split-wide-hard)
+        elif [[ $index == lighting-* ]]; then
+          variants=(m60 m60-split-wide m60-fxaa m60-outdoor m60-split-wide-fxaa-outdoor)
+        elif [[ $stop == ash-night ]]; then
+          variants=(m60 m60-fxaa m60-split-fxaa)
         fi
       fi
       SPEED_CUTS=$(IFS=,; echo "${variants[*]}")
