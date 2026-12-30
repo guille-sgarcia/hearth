@@ -176,6 +176,9 @@ public partial class Person : Node3D
     public float Every;
     /// <summary>Too far for the face to show: its moves are left alone.</summary>
     public bool FaceHidden;
+    /// <summary>How far off the eye is, 0 (a talk's distance and nearer) to 1 (as far as a face shows at all): the face and the body speak up with it.</summary>
+    public float Afar;
+    float _youth;
     float _waited;
 
     public PoseKind Kind => Puppet.Kind;
@@ -204,6 +207,7 @@ public partial class Person : Node3D
     public void Rebuild(Appearance look)
     {
         Look = look.Clone();
+        _youth = (float)Growth.Youth(Look);
         if (Figure is not null) { RemoveChild(Figure); Figure.QueueFree(); }
         Figure = Figure.Build(Look);
         AddChild(Figure);
@@ -415,6 +419,7 @@ public partial class Person : Node3D
     void Step(float dt)
     {
         Anim.Mood = _moodNow;
+        Anim.Afar = Afar; Anim.Youth = _youth;
         Anim.Talking = Talking;
         Anim.Speaking = Talking && Speaking;
         Anim.Eating = Eating;
@@ -471,6 +476,8 @@ public partial class Person : Node3D
             want[0] = Figure.RestJaw + 0.05f + 0.16f * chew;
             want[5] = MathF.Max(want[5], 0.12f);
         }
+        // (Six metres off a smile is three pixels: what the face does is done more.)
+        if (Style.Step > 0) { float more = Style.Of(0, 1.18f, 1.3f) + 0.75f * Afar; for (int i = 1; i < 6; i++) want[i] = i == 5 ? want[i] : MathF.Min(1.25f, want[i] * more); }
         for (int i = 0; i < 6; i++) if (_manual[i] > float.NegativeInfinity && _manual[i] != 0) want[i] = MathF.Max(want[i], _manual[i]);
         if (_manual[0] > float.NegativeInfinity) want[0] = MathF.Max(want[0], _manual[0]);
         float ease = dt <= 0 ? 1 : MathF.Min(1, dt * 14);

@@ -168,8 +168,10 @@ public static class HairBuilder
         }
 
         float low = kind == "short" ? eyeY - 0.09f : bottom - 0.02f;
-        var min = pivot + new Vector3(-0.16f, low, -0.24f);
-        var max = pivot + new Vector3(0.16f, cy + ry + 0.04f, 0.16f);
+        // (Room for a large head, or the hair would end at the box's sides: a child's is a good deal larger beside its body.)
+        float wide = MathF.Max(0.16f, rx + thick + 0.034f), ahead = MathF.Max(0.16f, cz + rz + thick + 0.034f), behind = MathF.Max(0.24f, rz - cz + thick + 0.09f);
+        var min = pivot + new Vector3(-wide, low, -behind);
+        var max = pivot + new Vector3(wide, cy + ry + 0.04f + Style.Of(0, 0.012f, 0.018f), ahead);
         // (Hanging hair's volume is all but covered by its locks: a coarser one does.)
         float cell = kind == "short" ? Cell : 0.0056f;
         var f = Field.Create(min, max, cell);

@@ -141,6 +141,14 @@ public partial class Studio : Node3D
 
     static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
 
+    /// <summary>A resident's look as play hands it over (LookBridge, which is not here: the motion tools build this file too).</summary>
+    static Appearance Drawn(Hearth.Core.Sim.Appearance look, string? id = null, string? stage = null)
+    {
+        var render = look.ToRender(); var flat = new Dictionary<string, object>();
+        foreach (var key in render.Keys) flat[key] = render[key];
+        return Individual.Known(Appearance.FromJson(System.Text.Json.JsonSerializer.Serialize(flat)), id, stage);
+    }
+
     /// <summary>The lane's residents by id, each with the face and years they are drawn with in play.</summary>
     static List<Appearance> Residents(string[] ids)
     {
@@ -150,8 +158,8 @@ public partial class Studio : Node3D
         return ids.Select(id =>
         {
             var part = id.Split('@'); var a = agents.First(a => a.Id == part[0]);
-            if (part.Length == 1) return Hearth.Play.LookBridge.ToDrawn(a.Appearance, a.Id, Hearth.Core.Sim.LifeStages.StageOf(a));
-            var young = Hearth.Play.LookBridge.ToDrawn(a.Appearance); young.SetExtra(Hearth.Core.Sim.Look.YoungLook.YEARS, F(part[1])); return young;
+            if (part.Length == 1) return Drawn(a.Appearance, a.Id, Hearth.Core.Sim.LifeStages.StageOf(a));
+            var young = Drawn(a.Appearance); young.SetExtra(Hearth.Core.Sim.Look.YoungLook.YEARS, F(part[1])); return young;
         }).ToList();
     }
 
@@ -259,6 +267,7 @@ public partial class Studio : Node3D
                     var parts = kv.Split(':');
                     p.Express(parts[0], F(parts[1]));
                 }
+            if (view == "play") p.Afar = 0.75f;
             _people.Add(p);
             _startX.Add(p.Position.X);
         }
@@ -305,6 +314,7 @@ public partial class Studio : Node3D
             _pairs = pair.Split(',').Select(name => Hearth.Anim.PairActs.For(name) ?? throw new ArgumentException($"no touch {name}")).ToList();
             if (args.TryGetValue("apart", out var ap)) _apart = F(ap);
             _film = _pairs.Select(act => new MotionScript { Name = act.Id, Seconds = act.In + act.Seconds + act.Out + 0.6f, From = 0.15f, To = act.In + act.Seconds + act.Out + 0.3f, Seat = act.Beside ? 0.46f : null, Drive = (_, _) => { } }).ToList();
+            if (args.TryGetValue("span", out var span)) foreach (var m in _film) (m.From, m.To) = (F(span.Split(',')[0]), F(span.Split(',')[1]));
             foreach (var p in _people) p.Frozen = false;
             for (int i = 0; i < _startX.Count; i++) _startX[i] = 0;
             NextReel();

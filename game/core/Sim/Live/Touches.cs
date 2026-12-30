@@ -66,6 +66,9 @@ public static class Touches
         var fond = Math.Min(Feels(world, a, b)?.Friendship ?? 0, Feels(world, b, a)?.Friendship ?? 0);
         var kin = SocialModel.IsKin(world, a.Id, b.Id);
         var couple = Life.PartnerOf(world, a.Id) == b.Id;
+        // On the bed or the sofa they asked them over to.
+        foreach (var one in new[] { a, b })
+            if (one.Action is { Type: "use", Stage: "hold", Label: { } label } && label.StartsWith("Cuddle with ", StringComparison.Ordinal)) return (CUDDLE, Math.Floor(Roll(group.Id, "cuddle", 0) * 1e9), one);
         // (One touch a talk, on a stamp of its own: the talk is the same one while its two and its tone are.)
         var stamp = Math.Floor(Roll(group.Id, tone, 0) * 1e9);
         switch (tone)

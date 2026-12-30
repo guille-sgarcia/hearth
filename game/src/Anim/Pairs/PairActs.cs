@@ -32,8 +32,16 @@ public sealed record PairHand(int Side, On Place, Vector3 At, Vector3 Fingers, V
     /// <summary>A sharp arrival (a clap, a push) rather than a soft one.</summary>
     public bool Sharp;
 
-    public float Weight(float t) => t < From ? (Sharp ? Snap(1 - (From - t) / Lead) : Mixer<int>.Smooth(1 - (From - t) / Lead)) : t > To ? Mixer<int>.Smooth(1 - (t - To) / Away) : 1;
-    static float Snap(float u) { u = Math.Clamp(u, 0, 1); return u * u * (1.8f - 0.8f * u); }
+    // (A sharp one winds up first: the hand is raised, drawn back, and only then goes for it; and springs back before it drops.)
+    const float Wind = 0.35f;
+    public float Weight(float t) => t < From ? Mixer<int>.Smooth((1 - (From - t) / Lead) / (Sharp ? 1 - Wind : 1)) : t > To ? Mixer<int>.Smooth(Sharp ? 1.5f * (1 - (t - To) / Away) : 1 - (t - To) / Away) : 1;
+    /// <summary>How far the hand is still drawn back toward its owner (metres).</summary>
+    public float Back(float t)
+    {
+        if (!Sharp) return 0;
+        float u = t < From ? Math.Clamp((From - t) / (Lead * Wind), 0, 1) : t > To ? 0.8f * Mixer<int>.Smooth((t - To) / (Away * 0.5f)) : 0;
+        return 0.2f * u;
+    }
     public float Shift(float t) => Move == 0 || t < MoveFrom ? 0 : Move * (0.5f - 0.5f * MathF.Cos((t - MoveFrom) * Rate * MathF.Tau)) * Math.Clamp((t - MoveFrom) * 3, 0, 1);
 }
 
@@ -123,19 +131,19 @@ public static class PairActs
                 new("tender", new PairHand(1, On.Shoulder, V(0, -0.07f, 0.0f), V(0.15f, -0.75f, 0.6f), V(-0.75f, -0.35f, 0), V(0.75f, 0.1f, -0.75f), 0, 7.8f, 0.8f) { Near = -1, Move = 0.03f, Rate = 0.4f, MoveFrom = 1.5f, Along = V(0, 1, 0) }) { Side = 0.06f, Tilt = 0.2f, Turn = 0.12f, Before = "tender", After = "tender" },
                 new("bliss", new PairHand(1, On.Chest, V(-0.02f, -0.06f, 0), V(-0.75f, 0.45f, 0.1f), V(0, 0, -1), V(0.4f, -0.9f, 0.4f), 0.3f, 7.6f, 0.9f, 0.6f, Fist.Flat)) { Side = -0.2f, Tilt = -0.36f, Bow = 0.1f, Before = "tender", After = "tender" })
                 { Beside = true, Held = true },
-            new("high five", 0.5f, 0.75f, 0.5f, 0.36f,
-                new("delight", new PairHand(-1, On.Between, V(-0.0f, 0.16f, -0.012f), V(0, 1, 0.12f), V(0, 0, 1), V(0.7f, -0.7f, 0.1f), 0.18f, 0.24f, 0.22f, 0.35f, Fist.Flat) { Sharp = true }) { Watches = true, Lean = 0.06f, Before = "delight", After = "delight" },
-                new("delight", new PairHand(-1, On.Between, V(-0.0f, 0.16f, -0.012f), V(0, 1, 0.12f), V(0, 0, 1), V(0.7f, -0.7f, 0.1f), 0.18f, 0.24f, 0.22f, 0.35f, Fist.Flat) { Sharp = true }) { Watches = true, Lean = 0.06f, Before = "delight", After = "delight" })
+            new("high five", 0.5f, 0.75f, 0.5f, 0.46f,
+                new("delight", new PairHand(-1, On.Between, V(-0.0f, 0.16f, -0.012f), V(0, 1, 0.12f), V(0, 0, 1), V(0.7f, -0.7f, 0.1f), 0.2f, 0.27f, 0.5f, 0.45f, Fist.Flat) { Sharp = true }) { Watches = true, Lean = 0.06f, Before = "delight", After = "delight" },
+                new("delight", new PairHand(-1, On.Between, V(-0.0f, 0.16f, -0.012f), V(0, 1, 0.12f), V(0, 0, 1), V(0.7f, -0.7f, 0.1f), 0.2f, 0.27f, 0.5f, 0.45f, Fist.Flat) { Sharp = true }) { Watches = true, Lean = 0.06f, Before = "delight", After = "delight" })
                 { Level = 0.5f, Let = 0.3f },
             new("pick up", 0.8f, 7, 0.9f, 0.10f,
                 new("delight", new PairHand(1, On.Seat, V(0.02f, 0, 0), V(0.95f, 0, 0.2f), V(0, 1, 0), V(0.7f, -0.8f, -0.2f), 0.9f, 6.9f, 0.4f), new PairHand(-1, On.BackLow, V(0.02f, 0.05f, 0), V(0.8f, 0.5f, 0), V(0, 0, 1), V(0.9f, -0.5f, 0.1f), 0.95f, 6.9f, 0.4f)) { Watches = true, Tilt = 0.12f, Lean = -0.05f, Before = "delight", After = "smile" },
                 new("delight", Over(1, 6.8f, 1.0f), Over(-1, 6.8f, 1.05f)) { Turn = 0.3f, Tilt = 0.2f, Before = "delight", After = "delight" })
                 { Lifts = true, Held = true, Level = 1, Let = 0.1f },
-            new("shove", 0.45f, 0.75f, 0.7f, 0.20f,
-                new("affront", new PairHand(1, On.Chest, V(-0.02f, 0.02f, 0), V(0.05f, 0.9f, 0.3f), V(0, 0, -1), V(0.9f, -0.35f, 0), 0.12f, 0.3f, 0.26f, 0.35f, Fist.Flat) { Sharp = true },
-                    new PairHand(-1, On.Chest, V(-0.02f, 0.02f, 0), V(0.05f, 0.9f, 0.3f), V(0, 0, -1), V(0.9f, -0.35f, 0), 0.12f, 0.3f, 0.26f, 0.35f, Fist.Flat) { Sharp = true }) { Lean = 0.2f, Bow = -0.05f, Watches = true, Before = "affront", After = "stern" },
+            new("shove", 0.45f, 0.75f, 0.7f, 0.33f,
+                new("affront", new PairHand(1, On.Chest, V(-0.02f, 0.02f, 0), V(0.05f, 0.9f, 0.3f), V(0, 0, -1), V(0.9f, -0.35f, 0), 0.12f, 0.24f, 0.45f, 0.4f, Fist.Flat) { Sharp = true },
+                    new PairHand(-1, On.Chest, V(-0.02f, 0.02f, 0), V(0.05f, 0.9f, 0.3f), V(0, 0, -1), V(0.9f, -0.35f, 0), 0.12f, 0.24f, 0.45f, 0.4f, Fist.Flat) { Sharp = true }) { Lean = 0.13f, Bow = -0.05f, Watches = true, Before = "affront", After = "stern" },
                 new("affront") { Watches = true, Before = "stern", After = "affront" })
-                { Knock = 0.42f, KnockAt = 0.13f },
+                { Knock = 0.42f, KnockAt = 0.12f },
         ];
         var by = new Dictionary<string, PairAct>();
         foreach (var act in list) by[act.Id] = act;

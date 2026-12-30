@@ -34,7 +34,7 @@ public partial class Person
     /// <summary>The act's face over the mood's, eased in and out, one into the next.</summary>
     Expression Acted(Expression face, float dt)
     {
-        var want = Anim is null || Frozen ? null : Puppet.Touch is { } touch ? ActFaces.For(touch.Mien(Puppet).Face) : ActFaces.For(Anim.Acts.Face);
+        var want = Anim is null || Frozen ? null : Puppet.Touch is { } touch ? ActFaces.For(touch.Mien(Puppet).Face) : ActFaces.For(Puppet.Little is { Face.Length: > 0 } small ? small.Face : Anim.Acts.Face);
         float k = 1 - MathF.Exp(-dt / 0.16f);
         if (want is { } to) _actFace = _actFaceOn < 0.02f ? to : Expression.Lerp(_actFace, to, k);
         _actFaceOn += ((want is null ? 0 : 1) - _actFaceOn) * k;

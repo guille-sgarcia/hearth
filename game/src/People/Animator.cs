@@ -50,6 +50,8 @@ public sealed class Animator
     public (float Yaw, float Pitch) LookNow => (_lookYaw.Value * _lookOn.Value, _lookPitch.Value * _lookOn.Value);
     /// <summary>A touch with someone else bends the body too, and stills its own habits (<see cref="Puppet.Touch"/>).</summary>
     public Action<PoseDelta>? Together;
+    /// <summary>None of the body's own small habits now.</summary>
+    public bool Calm;
     /// <summary>A still (the studio, the creator): the clips hold at their start, nothing is done on a whim, the breath holds.</summary>
     public bool Hold;
     /// <summary>A foot strikes the ground (1 left, -1 right) while walking.</summary>
@@ -197,6 +199,7 @@ public sealed class Animator
             case PoseKind.Walk:
                 P.Neutral();
                 Clips.Locomotion.Sample(MathF.Max(speed, 0.4f), Cycles, _d);
+                Gaits(_d, speed);
                 break;
             case PoseKind.Sit:
                 P.Pose(PoseKind.Sit, 0);
@@ -263,11 +266,47 @@ public sealed class Animator
         }
     }
 
+    /// <summary>How far off whoever looks is: 0 close to, 1 across the street.</summary>
+    public float Afar;
+    /// <summary>1 a small child, 0 grown: they bounce.</summary>
+    public float Youth;
+    /// <summary>How angry the face is, for the body to be it too.</summary>
+    float Cross => Math.Clamp((Mood.BrowDown - 0.45f) * 2.5f, 0, 1);
+
+    /// <summary>The walk by the mood and the years: a trudge with the arms hanging, a spring in the step, a stamp; a child's skip.</summary>
+    void Gaits(PoseDelta d, float speed)
+    {
+        if (Style.Step == 0) return;
+        float low = Math.Clamp(MathF.Max(Mood.Slump, Mood.Droop) * 1.2f, 0, 1), up = Math.Clamp(-Mood.Slump * 2.4f + (Mood.Energy - 1) * 1.2f, 0, 1), cross = Cross, w = Style.Of(0, 1, 1.25f), young = Youth;
+        up *= 1 - cross; up = MathF.Min(1, up + 0.55f * young * (1 - low));
+        float cycle = Cycles * MathF.Tau, beat = MathF.Cos(cycle * 2);
+        float swing = 1 + (-0.55f * low + 0.45f * up + 0.35f * cross) * w;
+        for (int side = 0; side < 2; side++)
+        {
+            int arm = side == 0 ? Rig.ArmL : Rig.ArmR, fore = arm + 1, leg = side == 0 ? Rig.LegL : Rig.LegR; float s = side == 0 ? 1 : -1;
+            d[arm, 0] *= swing; d[fore, 0] = d[fore, 0] * (1 - 0.5f * low * w) - (0.35f * up + 0.45f * cross) * w * 0.6f;
+            d[arm, 2] += s * (0.10f * up + 0.10f * cross + 0.10f * young) * w;
+            // (Stamped, the knee comes higher; trudged, hardly up.)
+            d[leg + 1, 0] *= 1 + (0.22f * cross + 0.25f * up - 0.18f * low) * w; d[leg, 0] *= 1 + (0.10f * cross + 0.10f * up) * w;
+        }
+        d[Rig.Spine, 0] += (0.07f * low + 0.07f * cross - 0.03f * up) * w;
+        d[Rig.Head, 0] += (0.06f * low - 0.03f * up + 0.03f * up * beat) * w; d[Rig.Head, 2] += 0.05f * young * MathF.Sin(cycle) * w;
+        d[Rig.Chest, 1] *= 1 + (0.6f * up - 0.4f * low) * w; d[Rig.Spine, 2] += (0.03f * low + 0.035f * up) * MathF.Sin(cycle) * w;
+        // (Up at the pass of the legs, down as each foot strikes.)
+        d.Hy += (0.014f * up + 0.016f * young) * -beat * w * Math.Clamp(speed, 0, 1.4f) - 0.01f * low * w;
+    }
+
     /// <summary>Slumped or upright, the head down or up: the mood carried in the body.</summary>
     void Posture(PoseDelta into)
     {
-        float s = Mood.Slump, d = Mood.Droop;
-        if (_kind == PoseKind.Work) { s *= 0.4f; d *= 0.3f; }
+        // (Drawn people carry it plainly, plainer still from far off: across a room the back says it, not the mouth.)
+        float loud = Style.Of(1, 2.1f, 2.6f) * (1 + (Style.Step == 0 ? 0 : 0.35f) * Afar);
+        float s = Mood.Slump * loud, d = Mood.Droop * MathF.Min(2.2f, loud), cross = Cross * (loud - 1);
+        if (_kind == PoseKind.Work) { s *= 0.4f; d *= 0.3f; cross *= 0.4f; }
+        if (Together is not null) { s *= 0.3f; d *= 0.2f; cross *= 0.3f; }
+        // Angry: chest out over a lowered chin, the shoulders up and the elbows off the sides.
+        into[Rig.Spine, 0] += 0.05f * cross; into[Rig.Chest, 0] -= 0.05f * cross; into[Rig.Neck, 0] += 0.09f * cross; into[Rig.Head, 0] += 0.02f * cross;
+        if (_kind is PoseKind.Idle or PoseKind.Walk) { into[Rig.ArmL, 2] += 0.13f * cross; into[Rig.ArmR, 2] -= 0.13f * cross; into[Rig.ForeL, 0] -= 0.2f * cross; into[Rig.ForeR, 0] -= 0.2f * cross; }
         into[Rig.Spine, 0] += 0.045f * s;
         into[Rig.Chest, 0] += 0.035f * s;
         into[Rig.Neck, 0] += 0.03f * s + 0.07f * d;
@@ -305,7 +344,7 @@ public sealed class Animator
     void Behave(float dt)
     {
         if (dt <= 0 || Hold) return;
-        if (Together is not null) { _nextShot = MathF.Max(_nextShot, 1.5f); _nextShift = MathF.Max(_nextShift, 2); return; }
+        if (Calm) { _nextShot = MathF.Max(_nextShot, 1.5f); _nextShift = MathF.Max(_nextShift, 2); return; }
         _nextShot -= dt * MathF.Max(0.4f, Mood.Energy);
         _nextShift -= dt;
         double roll = _rng.NextDouble();

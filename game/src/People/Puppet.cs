@@ -35,7 +35,7 @@ public sealed class Puppet
         BedHeight = bed.Top - floor;
         PillowRise = bed.Pillow - bed.Top;
         // (Lying, the crown is a little further from where they stand than its height over the hips: the head tips back.)
-        float crown = (Plan.Marks.Crown - Plan.Marks.HipY) * Plan.Marks.Scale + 0.05f;
+        float crown = (Plan.Marks.Crown - Plan.Marks.HipY) * Plan.Marks.Scale + Style.Of(0.05f, 0.03f, 0.02f); // (a drawn head is larger: less of the bed is let go over it)
         // (Past the ankles, the feet; not closer than knees bend.)
         // (The cover's end goes over the toes, and tucks in short of the board.)
         Posing.LegRoom = MathF.Max(covered ? 0.34f : 0.46f, bed.Length - crown - BedShape.Clear - (covered ? 0.25f : 0.13f));
@@ -82,6 +82,8 @@ public sealed class Puppet
     }
     /// <summary>What they are at with someone else, body to body (null: nothing).</summary>
     public Touch? Touch;
+    /// <summary>A small child's own way of getting about and carrying on (null: anyone else).</summary>
+    public Little? Little;
     public bool PlantFeet = true;
     public PoseKind Kind = PoseKind.Idle;
     public Vector3? LookTarget;
@@ -159,7 +161,9 @@ public sealed class Puppet
         Anim.Look = LookAngles();
         Posing.FloorY = _standing ? -Lift / Plan.Marks.Scale : 0;
         Anim.Together = Touch is null ? null : _bend ??= layer => Touch?.Bend(this, layer);
+        Anim.Calm = Touch is not null || Little is not null;
         Anim.Step(dt, speed, SeatHeight);
+        Little?.Shape(this, dt);
         Touch?.Reach(this);
         Posing.Room?.Clear(Posing, dt);
         Stand(dt);
@@ -289,7 +293,7 @@ public sealed class Puppet
         _standing = true;
         if (up < 0.01f) { _feet[0].Held = _feet[1].Held = _feet[0].Go = _feet[1].Go = Vector2.Zero; _feet[0].Stands = _feet[1].Stands = false; return; }
 
-        int stands = walk <= 0.5f || speed < 0.1f ? -1 : sole[0] < sole[1] - 0.004f ? 0 : sole[1] < sole[0] - 0.004f ? 1 : _feet[1].Stands ? 1 : 0;
+        int stands = walk <= 0.5f || speed < 0.1f || Little is { OnFours: > 0.3f } ? -1 : sole[0] < sole[1] - 0.004f ? 0 : sole[1] < sole[0] - 0.004f ? 1 : _feet[1].Stands ? 1 : 0;
         var inv = (Space * Root * new Transform3D(Basis.Identity, new Vector3(0, Lift, 0))).AffineInverse();
         for (int f = 0; f < 2; f++)
         {

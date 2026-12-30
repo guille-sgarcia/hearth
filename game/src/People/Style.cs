@@ -56,6 +56,14 @@ public static class Style
         ("upperlip-volume-incr", 0.15, 0.2), ("upperarm-shoulder-muscle-decr", 0.45, 0.45),
     ];
 
+    /// <summary>A small child's features, at full childhood: little of a nose or a chin, round cheeks, a high round brow.</summary>
+    public static (string Target, double Much)[] Childlike => Step == 0 ? [] :
+    [
+        ("nose-scale-horiz-decr", 0.2), ("nose-scale-depth-decr", 0.2), ("nose-point-up", 0.25), ("nose-hump-decr", 0.3),
+        ("chin-height-decr", 0.45), ("chin-prominent-decr", 0.35), ("chin-width-decr", 0.45), ("chin-bones-decr", 0.6), ("cheek-volume-incr", 0.55), ("cheek-bones-decr", 0.5), ("head-round", 0.5),
+        ("eyebrows-trans-backward", 0.5), ("forehead-trans-forward", 0.35), ("mouth-scale-horiz-decr", 0.35), ("mouth-trans-up", 0.2), ("neck-circ-decr", 0.4), ("eye-bag-decr", 0.4), ("ear-scale-decr", 0.2),
+    ];
+
     /// <summary>This step's targets for a body <paramref name="male"/> of the way to the masculine frame.</summary>
     public static System.Collections.Generic.IEnumerable<(string Target, double Much)> Targets(double male)
     {
@@ -67,15 +75,12 @@ public static class Style
 
     static int Read()
     {
-        try
-        {
-            foreach (var arg in Godot.OS.GetCmdlineUserArgs())
-                if (arg.StartsWith("--style=") && int.TryParse(arg[8..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int asked)) return Math.Clamp(asked, 0, 2);
-            const string kept = "user://people-style.txt";
-            if (Godot.FileAccess.FileExists(kept) && int.TryParse(Godot.FileAccess.GetFileAsString(kept).Trim(), out int n)) return Math.Clamp(n, 0, 2);
-        }
-        // (The motion tools and the tests run without the engine.)
-        catch (Exception) { }
+        // (The motion tools and the tests build this file into their own, and have no engine to ask: one call into it ends them.)
+        if (typeof(Style).Assembly.GetName().Name != "Hearth") return 1;
+        foreach (var arg in Godot.OS.GetCmdlineUserArgs())
+            if (arg.StartsWith("--style=") && int.TryParse(arg[8..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int asked)) return Math.Clamp(asked, 0, 2);
+        const string kept = "user://people-style.txt";
+        if (Godot.FileAccess.FileExists(kept) && int.TryParse(Godot.FileAccess.GetFileAsString(kept).Trim(), out int n)) return Math.Clamp(n, 0, 2);
         return 1;
     }
 }

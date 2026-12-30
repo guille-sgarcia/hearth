@@ -56,6 +56,10 @@ public static class HumanMorph
         [("expr-blink", 1), ("eye-height2-decr", 0.35)],
     ];
 
+    /// <summary>A drawn smile: wide, and turned up at its corners, on cheeks that lift without puffing or bagging under the eyes.</summary>
+    static readonly (string, double)[] DrawnSmile =
+        [("expr-smile", 0.45), ("mouth-scale-horiz-incr", 0.75), ("mouth-angles-up", 0.85), ("cheek-trans-up", 0.6), ("cheek-volume-incr", 0.3), ("mouth-trans-up", 0.1), ("eye-height3-decr", 0.45), ("upperlip-volume-decr", 0.2)];
+
     /// <summary>FACE_SMOOTH in human.ts.</summary>
     public static class FaceSmooth
     {
@@ -525,7 +529,7 @@ public static class HumanMorph
     public static float[] MoveDeltas(HumanMove move, HumanAsset asset, Dictionary<string, double>? weights)
     {
         var out_ = new float[asset.Positions.Length];
-        foreach (var (name, k) in MoveUnits[(int)move]) AddTarget(asset, asset.TargetByName[name], k, out_);
+        foreach (var (name, k) in Style.Step > 0 && move == HumanMove.Smile ? DrawnSmile : MoveUnits[(int)move]) AddTarget(asset, asset.TargetByName[name], k, out_);
         double W(string name) => weights is not null && weights.TryGetValue(name, out var w) ? w : 0;
         double opened = move == HumanMove.Blink ? W("eye-height2-incr") : 0;
         if (opened > 0) AddTarget(asset, asset.TargetByName["eye-height2-incr"], -opened, out_);

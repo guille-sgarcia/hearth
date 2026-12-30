@@ -95,7 +95,7 @@ public static class Proportion
     {
         if (Style.Step == 0) return;
         var asset = human.Asset; var P = human.Positions; var J = human.Joints;
-        float within = feminine ? Style.Of(0, 0.008f, 0.012f) : Style.Of(0, 0.016f, 0.02f), down = Style.Of(0, 0.010f, 0.014f), cap = Style.Of(0, 0.16f, 0.2f);
+        float within = feminine ? Style.Of(0, 0.004f, 0.012f) : Style.Of(0, 0.016f, 0.02f), down = feminine ? Style.Of(0, 0.007f, 0.010f) : Style.Of(0, 0.010f, 0.014f), cap = feminine ? Style.Of(0, 0.18f, 0.2f) : Style.Of(0, 0.16f, 0.2f);
         foreach (int side in new[] { 1, -1 })
         {
             string s = side > 0 ? "L" : "R";

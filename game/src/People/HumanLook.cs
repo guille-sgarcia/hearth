@@ -208,6 +208,7 @@ public static class HumanLook
         foreach (var (k, v) in HouseBodyFeminine) Put(k, female * v);
         foreach (var (k, v) in HouseBodyMasculine) Put(k, male * v);
         foreach (var (k, v) in Style.Targets(male)) Put(k, v);
+        foreach (var (k, v) in Style.Childlike) Put(k, v * Growth.Youth(look));
         double chest = 2 * look.Chest - 1;
         Put(chest < 0 ? "pectoral-decr" : "pectoral-incr", male * Math.Abs(chest));
         foreach (var (key, drives) in SliderTargets)

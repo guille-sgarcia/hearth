@@ -67,7 +67,7 @@ public sealed class Touch
         Vector3 a = Lips(_who[0]), b = Lips(_who[1]), gap = b - a;
         var way = new Vector3(_along.X, 0, _along.Y); var left = new Vector3(_along.Y, 0, -_along.X);
         float share = 1 - MathF.Exp(-dt / 0.14f);
-        _near = Math.Clamp(_near + (gap.Dot(way) - 0.012f) * 0.5f * share, -0.06f, 0.16f);
+        _near = Math.Clamp(_near + (gap.Dot(way) - 0.012f) * 0.5f * share, -0.2f, 0.26f);
         _slide = Math.Clamp(_slide + gap.Dot(left) * 0.5f * share, -0.06f, 0.06f);
         _drop = Math.Clamp(_drop + gap.Y * share * 0.8f, -0.45f, 0.45f);
     }
@@ -91,6 +91,7 @@ public sealed class Touch
         if (Act.Beside)
         {
             // (Their hips meet; both face as the lead does.)
+            if (role == 1 && _facing is null) return (mine, yaw);
             var ahead = new Vector2(MathF.Sin(_facing ?? yaw), MathF.Cos(_facing ?? yaw)); if (role == 0) _facing ??= yaw;
             var left = new Vector2(ahead.Y, -ahead.X);
             float apart = Half(_who[0]) + Half(_who[1]) + Act.Gap;
@@ -109,8 +110,16 @@ public sealed class Touch
             float t = Here - Act.KnockAt;
             if (t > 0) stand += _along * (Act.Knock * (1 - MathF.Exp(-t / 0.13f)));
         }
-        if (Act.Lifts && role == 0) stand = mine;
-        else if (Act.Lifts) stand = mine.Lerp(theirs + _along * gap, 1);
+        if (Act.Lifts)
+        {
+            // Whoever carries goes where they would; the one carried goes with them, turned to them, wherever that is.
+            var lead = _who[0];
+            if (role == 0) return (mine, yaw + Turned(yaw, MathF.Atan2(_along.X, _along.Y)) * MathF.Min(1, c * 2) * (1 - Mixer<int>.Smooth(Lifted)));
+            var ahead = new Vector2(lead.Root.Basis.Z.X, lead.Root.Basis.Z.Z).Normalized();
+            if (Lifted > 0.02f) _along = _along.Slerp(ahead, Mixer<int>.Smooth(Lifted)).Normalized();
+            // (The follower's own filter runs seven hundredths of a second behind.)
+            stand = new Vector2(lead.Motion.X, lead.Motion.Z) + new Vector2(lead.Motion.Vx, lead.Motion.Vz) * 0.07f + _along * gap;
+        }
         var toward = _along * sign;
         return (mine.Lerp(stand, c), yaw + Turned(yaw, MathF.Atan2(toward.X, toward.Y)) * MathF.Min(1, c * 2));
     }
@@ -133,9 +142,9 @@ public sealed class Touch
         if (!Act.Lifts || RoleOf(p) != 1) return (0, false, 0);
         float up = Lifted, s = Size(p);
         // Their seat on the crook of an arm at the lead's waist.
-        float seat = _who[0].Plan.Marks.WaistY * Size(_who[0]) - 0.10f, stood = (p.Plan.Marks.HipY - 0.06f) * s;
-        if (up > 0.8f) return (0, true, seat);
-        return (MathF.Max(0, (seat - stood) * up / 0.8f), false, 0);
+        float seat = _who[0].Plan.Marks.WaistY * Size(_who[0]) - 0.10f, stood = (p.Plan.Joints[Bone.Hips].Y - p.Plan.Marks.SitHeight) * s;
+        // (Sat from the moment they leave the ground, at the height they stood: the legs hang, then close round the waist.)
+        return up < 0.02f ? (0, false, 0) : (0, true, Mathf.Lerp(stood, seat, up));
     }
 
     // ------------------------------------------------------------ the bodies
@@ -237,7 +246,7 @@ public sealed class Touch
         var turn = frame.Basis.Orthonormalized();
         Vector3 Dir(Num v) => turn * new Vector3(v.X * x.X, v.Y, v.Z);
         var cloth = 0.012f;
-        var at = frame * (rest - j[bone]) + Dir(new Num(hand.At.X, hand.At.Y, 0)) * 1f + turn * outward * (cloth + hand.At.Z) + Dir(hand.Along) * hand.Shift(t);
+        var at = frame * (rest - j[bone]) + Dir(new Num(hand.At.X, hand.At.Y, 0)) * 1f + turn * outward * (cloth + hand.At.Z) + Dir(hand.Along) * hand.Shift(t) - new Vector3(_along.X, 0, _along.Y) * ((role == 0 ? 1 : -1) * hand.Back(t));
         Vector3 palm = Dir(hand.Palm), fingers = Dir(hand.Fingers);
         Put(p, hand, at, fingers, palm, w);
     }
@@ -258,7 +267,7 @@ public sealed class Touch
         middle.Y = MathF.Max(ga.Y, gb.Y) + low;
         Vector3 Dir(Num v) => left * (v.X * hand.Side) + Vector3.Up * v.Y + ahead * v.Z;
         // (Where the two hands are hand in hand they are one's left and the other's right: the same side of the line.)
-        var at = middle + left * (hand.At.X * hand.Side) + Vector3.Up * (hand.At.Y * size) + ahead * hand.At.Z + Dir(hand.Along) * hand.Shift(t);
+        var at = middle + left * (hand.At.X * hand.Side) + Vector3.Up * (hand.At.Y * size) + ahead * hand.At.Z + Dir(hand.Along) * hand.Shift(t) - new Vector3(_along.X, 0, _along.Y) * ((role == 0 ? 1 : -1) * hand.Back(t));
         Put(p, hand, at, Dir(hand.Fingers), Dir(hand.Palm), w);
     }
 

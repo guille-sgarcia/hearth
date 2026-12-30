@@ -65,7 +65,7 @@ public class FaceWearTests
             // (Its root is the first of its three rows of two: it is on the skin, and follows as near a point of it as any.)
             if (v % 6 >= 2) continue;
             float near = skin.Min(p => p.DistanceTo(beard.Verts[v]));
-            Assert.True(near < 0.012f && off < near + 0.004f, $"a hair's root is {off * 1000:0} mm from its own skin and {near * 1000:0} mm from any");
+            Assert.True(near < 0.012f && off < near + 0.004f * Style.Head, $"a hair's root is {off * 1000:0} mm from its own skin and {near * 1000:0} mm from any");
         }
     }
 
