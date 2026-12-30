@@ -118,7 +118,7 @@ public static class PairActs
     static Vector3 V(float x, float y, float z) => new(x, y, z);
 
     // (One hand of each lies higher than the other: laid at one height they were in each other.)
-    static PairHand Over(int side, float to, float from = -0.15f) => new(side, On.BackHigh, V(side > 0 ? 0.02f : -0.05f, side > 0 ? 0.0f : -0.10f, 0), V(0.92f, side > 0 ? 0.10f : 0.30f, 0), V(0, 0, 1), V(0.9f, 0.05f, 0.35f), from, to, 0.5f, 0.45f, Fist.Flat);
+    static PairHand Over(int side, float to, float from = -0.15f) => new(side, On.BackHigh, V(side > 0 ? 0.02f : -0.02f, side > 0 ? 0.0f : -0.115f, 0), V(0.92f, side > 0 ? 0.10f : 0.30f, 0), V(0, 0, 1), V(0.9f, 0.05f, 0.35f), from, to, 0.5f, 0.45f, Fist.Flat);
     static PairHand Under(int side, float to, float from = -0.1f) => new(side, On.BackLow, V(side > 0 ? 0.0f : -0.05f, side > 0 ? 0.06f : -0.04f, 0), V(0.95f, side > 0 ? 0.28f : 0.10f, 0), V(0, 0, 1), V(0.9f, -0.5f, 0.2f), from, to, 0.45f, 0.45f, Fist.Flat);
 
     static readonly Dictionary<string, PairAct> _all = Make();

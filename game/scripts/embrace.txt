@@ -13,15 +13,11 @@ see 22.8,-3.4,3.24,0.06,2.0
 wait 20
 shot hug-other.png
 wait 300
-see 22.8,-3.4,0.1,0.06,1.7
+see 22.8,-3.4,0.1,0.06,1.5
 given touch soren mira kiss
-wait 150
-shot kiss.png
-see 22.8,-3.4,3.24,0.06,1.7
-wait 12
-shot kiss-other.png
+film kiss 7 450
 wait 200
-see 22.6,-3.4,-1.2,0.08,2.0
-given touch soren mira long hug
-wait 200
-shot hug-behind.png
+see 22.8,-3.4,3.24,0.06,1.5
+wait 60
+given touch soren mira kiss
+film kiss-other 7 450

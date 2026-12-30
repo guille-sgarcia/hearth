@@ -3,7 +3,7 @@
 ## Faces are sculpted (`People/Form/Sculpt.cs`, `tools/faces/sculpt.py`)
 
 Every head is shaped by hand over MakeHuman's base (CC0) and kept in `game/people/heads.bin` as how far each vertex moves: a
-woman, a man, a small child, the smile, and seventeen characters (the nine first residents and eight more). Order, weights and
+woman, a man, a small child, a smile and a grin for either frame, and seventeen characters (the nine first residents and eight more). Order, weights and
 UVs are the base's, and every slider still adds its own target on top. `python3 game/tools/faces/sculpt.py --export` writes it.
 
 **Whose face** (`core/Sim/Look/Heads.cs`): a face is put together from five parts (face, eyes, nose, mouth, jaw), each from one
@@ -15,6 +15,25 @@ of the characters, along soft borders kept in the same file. It is written as a 
 - In a save from before this, it is worked out once on load from the world's seed, the id and the family tree.
 
 The blink is worked out on each person's own lids. Teeth are lit by whatever falls on the face (`Parts.Enamel`).
+
+**Smiles** (`Sculpt.Smile`, `Sculpt.Ways`): two face moves. `smile` has the lips together: corners back and up, both lips thin and
+flat, cheeks and lower lids up. `grin`, over it, draws the upper lip off the teeth and lets the lower one go; no jaw is dropped for
+it. Four ways of it, each a width, the strength of feeling at which the lips part, how far they part, and a lean to one side:
+closed, small, broad, lopsided. A resident's is set, anyone else's goes by their face. `Person.Face` works the grin out from the
+smile. The upper teeth are a row fitted to that person's own lip edge in their grin (`Sculpt.Teeth`, the edges are kept in
+`heads.bin`). The nose-to-mouth fold is `SkinRelief`'s, light on the young; the lids narrow a little too.
+
+**What nature gives** (`core/Sim/Look/Natural.cs`): whoever the game makes up, and whoever the creator shuffles, gets a hair colour
+that goes with their skin (about one in fifty is dyed), brows, and freckles only on some fair people. Brows and a beard left to
+follow the hair grow in its own tone, darker, and brown under a dye (`Individual.Undyed`). The catalogue's own dice
+(`LookRandom`) are as they were. Freckles lie on the nose and cheeks, the shoulders and the forearms (`SkinShader`).
+
+**Years**: a grown-up is drawn for their age to the nearest four years (`LifeStages.Drawn`, "adult:52"; `Individual.Aged`), with
+the brows and the shaved scalp going grey behind the hair.
+
+**The hairline** (`Hairline.cs`): each person's own height and recess, from their face. The roots under the skin wander and thin
+out into single hairs, a shaved head shows a shade. `HairLocks.Roots` asks for as many tries as give its count: thinning a finer
+spiral fell into step with its turn and left bands of the crown bare. `Groom.Turned` turns the normals with `Groom.Shape`.
 
 ## How far from life (`People/Style.cs`)
 

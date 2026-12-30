@@ -168,7 +168,7 @@ public static class Sculpt
         for (int i = 0; i <= steps; i++)
         {
             float t = -1 + 2f * i / steps, e = MathF.Abs(t), x = mid + half * t; var u = On(up, x); var l = On(low, x);
-            float z = MathF.Min(u.Z, front - (front - back) * MathF.Pow(e, 2.2f)) - 0.0019f - 0.0014f * e * e * e * e;
+            float z = MathF.Min(u.Z, front - (front - back) * MathF.Pow(e, 2.2f)) - 0.0027f - 0.0008f * e * e;
             float n = 4.4f * MathF.Pow(e, 0.90f), gap = MathF.Abs(MathF.Sin(n * MathF.PI)); tooth[i] = gap; far[i] = e;
             float edge = u.Y + (l.Y - u.Y) * 0.80f + 0.0008f * (1 - MathF.Sqrt(gap)) * (1 - e) + (MathF.Floor(n) == 1 ? 0.0005f : 0);
             float gum = u.Y + 0.006f;

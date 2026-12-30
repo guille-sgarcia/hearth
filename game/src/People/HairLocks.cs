@@ -131,7 +131,7 @@ public static class HairLocks
             return centre + dir * lo;
         }
         // Where hair grows: inside the line, and where the volume stands off the skin.
-        bool Grows(Vector3 p, float jitter) => h.Line(p.X, p.Y, p.Z) > 0.002f + jitter * 0.0015f && (p.Y > h.Cy || h.Body(p.X, p.Y, p.Z) < 0.05f); // (a drawn crown stands further off the skull than that: held to it, its top was bare volume)
+        bool Grows(Vector3 p, float jitter) => h.Line(p.X, p.Y, p.Z) > 0.002f + jitter * 0.0015f && h.Body(p.X, p.Y, p.Z) < 0.05f;
 
         /// <summary>Roots close behind the hairline, from straight ahead round to an angle: what breaks its edge into hairs.</summary>
         List<(Vector3 p, Vector3 n)> Front(int count, float round, float back)
@@ -157,23 +157,25 @@ public static class HairLocks
         /// <summary>Roots spread evenly over the growing hair (a golden spiral, thinned to the count).</summary>
         List<(Vector3 p, Vector3 n)> Roots(int count, Func<Vector3, bool>? keep = null)
         {
-            var found = new List<(Vector3, Vector3)>();
-            int tries = count * (keep is null ? 4 : 16);
-            for (int i = 0; i < tries; i++)
+            // (As many tries as give the count: every so-manieth of a finer spiral falls into step with its turn, and left whole bands
+            // of the crown bare and others crowded.)
+            List<(Vector3, Vector3)> Spiral(int tries)
             {
-                float t = (i + 0.5f) / tries;
-                float polar = MathF.Acos(1 - 2 * t);
-                float turn = i * 2.399963f + R() * 0.3f;
-                var dir = new Vector3(MathF.Sin(polar) * MathF.Sin(turn), MathF.Cos(polar), MathF.Sin(polar) * MathF.Cos(turn));
-                var p = OnSurface(dir);
-                if (!Grows(p, R() * 2 - 1) || (keep is not null && !keep(p))) continue;
-                found.Add((p, Gradient(h.Under, p)));
+                var found = new List<(Vector3, Vector3)>();
+                for (int i = 0; i < tries; i++)
+                {
+                    float t = (i + 0.5f) / tries;
+                    float polar = MathF.Acos(1 - 2 * t);
+                    float turn = i * 2.399963f + R() * 0.3f;
+                    var dir = new Vector3(MathF.Sin(polar) * MathF.Sin(turn), MathF.Cos(polar), MathF.Sin(polar) * MathF.Cos(turn));
+                    var p = OnSurface(dir);
+                    if (!Grows(p, R() * 2 - 1) || (keep is not null && !keep(p))) continue;
+                    found.Add((p, Gradient(h.Under, p)));
+                }
+                return found;
             }
-            float stride = found.Count / (float)count;
-            if (stride <= 1) return found;
-            var thin = new List<(Vector3, Vector3)>(count);
-            for (int i = 0; i < count; i++) thin.Add(found[(int)(i * stride)]);
-            return thin;
+            var first = Spiral(count * 2);
+            return first.Count == 0 ? first : Spiral(Math.Min(count * 16, (int)(count * 2f * count / first.Count)));
         }
 
         (List<Vector3> points, List<Vector3> normals) Grow(Vector3 root, Vector3 normal, Grower g, float length, float layer, Random r)
@@ -519,7 +521,7 @@ public static class HairLocks
                 if (h.Under(way.X * lo, y, h.Cz + way.Z * lo) > 0) continue;
                 for (int k = 0; k < 20; k++) { float mid = (lo + hi) / 2; var q = from + way * mid; if (h.Under(q.X, q.Y, q.Z) < 0) lo = mid; else hi = mid; }
                 var p = from + way * lo;
-                if (h.Body(p.X, p.Y, p.Z) < 0.004f || (PlayLook.On && y < h.Bottom + 0.025f)) continue;
+                if (h.Body(p.X, p.Y, p.Z) < 0.004f || (PlayLook.On && y < h.Bottom + 0.038f)) continue;
                 hung.Add((p, Gradient(h.Under, p)));
             }
             foreach (var (p, n) in Roots(close ? 850 : PlayLook.On ? 620 : 520).Concat(Front(120, 1.5f, 0.012f)).Concat(hung))
@@ -676,7 +678,6 @@ public static class HairLocks
         {
             int pts = 0; float under = 0;
             foreach (var l in locks) { pts += l.Points.Count; foreach (var p in l.Points) under += h.Under(p.X, p.Y, p.Z) < 0 ? 1 : 0; }
-            for (int b = 0; b < 14; b++) { var own = locks.Where(l => (int)((l.Points[0].Y - 0.02f) / 0.02f) == b).ToList(); if (own.Count > 0) GD.Print($"  y {0.02f + b * 0.02f:0.00}: {own.Count} locks, root under {own.Average(l => h.Under(l.Points[0].X, l.Points[0].Y, l.Points[0].Z)) * 1000:0.0} mid {own.Average(l => { var q = l.Points[l.Points.Count / 2]; return h.Under(q.X, q.Y, q.Z); }) * 1000:0.0} body {own.Average(l => h.Body(l.Points[0].X, l.Points[0].Y, l.Points[0].Z)) * 1000:0} r {own.Average(l => new Vector3(l.Points[0].X, 0, l.Points[0].Z - h.Cz).Length()) * 1000:0}"); }
             GD.Print($"locks {style}: {jobs.Count} grown, {locks.Count} kept, {pts} points, {under / Math.Max(1, pts):P0} under the volume");
         }
         return locks;

@@ -71,7 +71,7 @@ public static class PersonShape
         return new ShapedPerson
         {
             Look = look, Human = kept.Human, Gain = kept.Gain, Lift = kept.Lift, Major = kept.Major,
-            Plan = new BodyPlan { Marks = marks, Joints = kept.Plan.Joints, Min = kept.Plan.Min, Max = kept.Plan.Max },
+            Plan = new BodyPlan { Marks = marks, Joints = kept.Plan.Joints, Min = kept.Plan.Min, Max = kept.Plan.Max, Measure = () => kept.Plan.Contact },
             EyeL = kept.EyeL, EyeR = kept.EyeR, EyeRadius = kept.EyeRadius,
         };
     }
