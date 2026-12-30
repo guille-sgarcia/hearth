@@ -8,7 +8,8 @@ from report import interval
 
 def read(stem):
     interval(stem)
-    frames_path = stem.with_suffix('.json.medium.twelve.csv')
+    stop = 'ash-home' if stem.name.startswith('medium-home-') else 'twelve'
+    frames_path = stem.with_suffix(f'.json.medium.{stop}.csv')
     if not frames_path.exists():
         frames_path = stem.with_suffix('.json.medium.twelve.0.csv')
     with frames_path.open() as f:

@@ -12,7 +12,8 @@ def table(path):
     data = json.loads(path.read_text())
     rows = data['stops']
     assert data['build'] == 'release' and data['window'] == '160x90'
-    trial = rows[-1]['variant'] == 'm60'
+    plant = rows[-1]['variant'] == 'plant-none'
+    trial = plant or rows[-1]['variant'] == 'm60'
     if trial:
         assert len(rows) in (24, 28)
     else:
@@ -35,14 +36,14 @@ def table(path):
           'swarm build peak', max(float(s['swarm_build_cores']) for s in load))
     keys = ['gpu_ms','cpu','frame_ms_p50','frame_ms_p99','draws','triangles','shadow_triangles','video_mb']
     print('variant', *keys)
-    for name in ['full', 'm60' if trial else 'auto']:
+    for name in (['plant-none'] if plant else ['full', 'm60' if trial else 'auto']):
         group = [r for r in rows if r['variant']==name]
         print(name, *(round(median(r[k] for r in group), 3) for k in keys),
               'scale', group[-1]['min_scale'], group[-1]['max_scale'], group[-1]['scale'])
     print('isolated savings', *keys)
     for i in range(0, len(rows)-1, 4):
         a,b,c,d = rows[i:i+4]
-        assert a['variant'] == d['variant'] in ('full', 'm60') and b['variant'] == c['variant']
+        assert a['variant'] == d['variant'] in ('full', 'm60', 'plant-none') and b['variant'] == c['variant']
         if b['variant'] == 'shadows' and max(b['shadow_draws'], c['shadow_draws']) >= min(a['shadow_draws'], d['shadow_draws']):
             print('shadows invalid, draw count unchanged')
             continue

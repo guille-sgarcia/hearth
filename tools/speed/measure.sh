@@ -62,6 +62,21 @@ for run in "$@"; do
       SPEED_PRESETS=$(printf 'medium,%.0s' "${variants[@]}")
       export SPEED_CUTS SPEED_PRESETS
       args+=("--bench-stops=$stop" "--bench-frames=$frames" --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
+    home-*)
+      export SPEED_STAGES=1 SPEED_PRESETS=medium SPEED_NATIVE=1 EARLIER=0
+      if [[ $index == home-tiny* ]]; then export SPEED_TINY=1; size=160x90; fi
+      args+=(--bench-stops=ash-home --bench-frames=51,480 --passers=off --walls=cut --hud=off);;
+    plant-*)
+      export SPEED_TINY=1 SPEED_STAGES=1
+      size=160x90
+      variants=()
+      for cut in cast afar canopy gardens beds flat skip; do
+        variants+=(plant-none "plant-$cut" "plant-$cut" plant-none)
+      done
+      SPEED_CUTS=$(IFS=,; echo "${variants[*]}")
+      SPEED_PRESETS=$(printf 'medium,%.0s' "${variants[@]}")
+      export SPEED_CUTS SPEED_PRESETS
+      args+=("--bench-stops=${index#plant-}" --bench-frames=40,65 --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
     cuts-*)
       export SPEED_TINY=1 SPEED_STAGES=1
       size=160x90
@@ -96,5 +111,5 @@ for run in "$@"; do
   wait "$monitor" 2>/dev/null || true
   date +%s >> "$stem.load"
   tower-load >> "$stem.load"
-  unset HEARTH_TRACE SPEED_PRESETS SPEED_STAGES SPEED_TINY SPEED_NATIVE SPEED_CUTS SPEED_PROOF SPEED_PAN
+  unset EARLIER HEARTH_TRACE SPEED_PRESETS SPEED_STAGES SPEED_TINY SPEED_NATIVE SPEED_CUTS SPEED_PROOF SPEED_PAN
 done
