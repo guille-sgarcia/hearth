@@ -26,8 +26,7 @@ public class BodiesInMotionTests
         {
             if (Dressed.Count == 0)
             {
-                string root = AppContext.BaseDirectory;
-                while (!File.Exists(Path.Combine(root, "public/models/human.bin"))) root = Path.GetDirectoryName(root)!;
+                var root = Hearth.Core.Tests.Building.Gltf.RepoRoot();
                 HumanAsset.Load(Path.Combine(root, "public/models/human.bin"));
             }
             if (!Dressed.TryGetValue(name, out var parts)) Dressed[name] = parts = FigureParts.Of(Wardrobes.All().First(l => l.Name == name).Look).Dress();
