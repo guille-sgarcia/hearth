@@ -153,7 +153,7 @@ public static class CrimeSave
         if (!officer(item.Lead)) item.Lead = null;
         if (!known(item.ReportedBy)) item.ReportedBy = null;
         item.Suspects = (item.Suspects ?? new()).Where((row) => row != null && known(row.Who) && !young(row.Who) && Has(SUSPECTS, row.State)).DistinctBy((row) => row.Who).ToList();
-        foreach (var row in item.Suspects) (row.By, row.At) = (row.By ?? Crime.TOWN, Finite(row.At, item.At));
+        foreach (var row in item.Suspects) (row.By, row.At, row.Acquitted) = (row.By ?? Crime.TOWN, Finite(row.At, item.At), Finite(row.Acquitted));
         item.Statements = (item.Statements ?? new()).Where((said) => said != null && !string.IsNullOrEmpty(said.Id) && known(said.Who) && (Has(Detecting.TOPICS, said.Topic) || said.Topic == "confess") && Has(Detecting.WAYS, said.Way) && said.Text != null && double.IsFinite(said.At)).DistinctBy((said) => said.Id).ToList();
         foreach (var said in item.Statements) (said.Denies, said.Backs, said.Clues, said.TakenBy) = (known(said.Denies) ? said.Denies : null, known(said.Backs) ? said.Backs : null, (said.Clues ?? new()).Where((id) => id != null).ToList(), said.TakenBy ?? Crime.TOWN);
         var looked = new Js.OrderedMap<double>();

@@ -365,7 +365,8 @@ public class CrimeRecordsTests
         world.Clock.Minute = 11 * 60;
         Crime.Tick(world);
         Assert.Equal(("acquitted", "open", "named"), (first.Ended, item.State, item.Suspects.Single().State));
-        // More is found, and it can be tried again.
+        // The same again is no charge. More is found, and it can be tried again.
+        Assert.Contains("heard all that", Law.Arrest(world, item.Id, DOER, TOWN).Refused);
         var cloth = Assert.Single(Detecting.Search(world, item.Id, Ground(item), TOWN, 60, 1).Found);
         Assert.Contains(Law.Weigh(world, item.Id, DOER).Lacks, (line) => line.Contains("lab", StringComparison.Ordinal));
         Detecting.ReadInLab(world, cloth.Id, TOWN);
@@ -376,6 +377,33 @@ public class CrimeRecordsTests
         world.Clock.Day += 1;
         Crime.Tick(world);
         Assert.Equal("solved", item.State);
+    }
+
+    /// <summary>An arrest is a suspicion, and takes a name in the file; the hearing is the proof. The same for everybody who may arrest.</summary>
+    [Fact]
+    public void AnArrestTakesANameAndAVerdictTakesProof()
+    {
+        var world = CrimeSample.Lane();
+        var item = CrimeSample.Stage(world);
+        // Two descriptions that fit her, and what she says does not hold: a good deal, and still nobody has named her.
+        foreach (var text in new[] { "Somebody small", "Somebody slight" })
+            Crime.Leave(world, new Clue { CaseId = item.Id, Kind = "seen", Shows = "chance", Strength = 0.6, Text = text, Fits = new() { DOER, "tess" }, Holder = CrimeSample.BYSTANDER, Source = "test", Place = item.Place });
+        Detecting.Ask(world, item.Id, CrimeSample.BYSTANDER, TOWN, "saw", "calm", 1);
+        Detecting.Name(world, item.Id, DOER, TOWN);
+        var weight = Law.Weigh(world, item.Id, DOER);
+        Assert.True(weight.Total >= Law.ARREST && !weight.Named && !weight.MayArrest);
+        Assert.Contains("by name", Law.Arrest(world, item.Id, DOER, TOWN).Refused);
+        // One witness who does is enough to take her in, and not enough to keep her.
+        Detecting.Ask(world, item.Id, CrimeSample.NEIGHBOUR, TOWN, "saw", "calm", 1);
+        Assert.InRange(Law.Weigh(world, item.Id, DOER).Total, Law.ARREST, Law.PROVED - 1);
+        Assert.NotNull(Law.Arrest(world, item.Id, DOER, TOWN).Custody);
+        world.Clock.Day += 1;
+        world.Clock.Minute = 11 * 60;
+        Crime.Tick(world);
+        Assert.False(item.Hearing!.Guilty);
+        Assert.Equal("open", item.State);
+        Assert.Equal(item.Hearing.Proof, item.Suspects.Single().Acquitted);
+        Assert.Equal(item.Suspects.Single().Acquitted, SaveFormat.LoadWorld(Text(world)).Life!.Crime!.Cases[0].Suspects[0].Acquitted);
     }
 
     [Fact]

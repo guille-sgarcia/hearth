@@ -13,7 +13,7 @@ public sealed record Sleuth(string Id, double Skill, int PerDay, double Bar, dou
 {
     /// <summary>The constable from the town: thorough enough, a little slow, and content with a little less than certainty.</summary>
     public static readonly Sleuth Town = new("town", 0.36, 4, 50, 5, 7, 6, false, "calm");
-    /// <summary>How a player who follows every lead goes about it, and one who wants it over with (for the trial: nothing in the game uses them).</summary>
+    /// <summary>How a player who follows every lead goes about it, and one who arrests on the first name there is (for the trial: nothing in the game uses them).</summary>
     public static readonly Sleuth Careful = new("careful", 0.7, 9, Law.PROVED, 12, 30, 8, true, "calm");
     public static readonly Sleuth Hasty = new("hasty", 0.4, 6, Law.ARREST, 0, 5, 4, false, "firm");
 }
@@ -38,6 +38,8 @@ public static class Casework
         foreach (var said in file.Statements)
             if (said.Topic == "confess" && !file.Suspects.Any((row) => row.Who == said.Who && row.State != "cleared")) return new("name", said.Who);
         var ranked = file.Suspects.Where((row) => row.State is not "cleared" && Crime.Find(world, row.Who) != null).OrderByDescending((row) => row.Weight.Total).ThenBy((row) => row.Who, StringComparer.Ordinal).ToList();
+        // (Whom a hearing has let go on as much is out of the running until there is more.)
+        ranked.RemoveAll((row) => row.Acquitted is double proof && row.Weight.Total <= proof);
         if (file.State == "open" && ranked.Count > 0 && ranked[0].Weight.Total >= style.Bar && ranked[0].Weight.Total - (ranked.Count > 1 ? ranked[1].Weight.Total : 0) >= style.Ahead && Law.MayArrest(world, caseId, ranked[0].Who, by) == null)
             return new("arrest", ranked[0].Who);
         // Somebody whose word has been borne out is no suspect.

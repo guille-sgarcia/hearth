@@ -124,6 +124,8 @@ public sealed class Suspect : JsObject
     public string State { get; set; } = "named";
     public string By { get; set; } = "";
     public double At { get; set; }
+    /// <summary>What was proved against them when a hearing let them go (0..100): the same again is no charge.</summary>
+    public double? Acquitted { get; set; }
 }
 
 /// <summary>What somebody told the police.</summary>
@@ -418,12 +420,18 @@ public sealed record ClueView(string Id, string Kind, string Text, string? Point
 
 public sealed record StatementView(string Id, string Who, string TakenBy, double At, string Topic, string? About, string Way, string Text, string? Claims, IReadOnlyList<string> Clues, bool Uneasy);
 
-public sealed record SuspectView(string Who, string State, Weight Weight);
+public sealed record SuspectView(string Who, string State, Weight Weight)
+{
+    /// <summary>A hearing has let them go once; it takes more than it had to charge them again.</summary>
+    public double? Acquitted { get; init; }
+}
 
 /// <summary>What speaks against somebody, from what has been found alone. Each part is 0..1, the total 0..100.</summary>
 public sealed record Weight(double Motive, double Chance, double Means, double Total, IReadOnlyList<string> Clues, bool Vouched)
 {
-    public bool MayArrest => Total >= Law.ARREST;
+    /// <summary>Something in the file points at them by name, not only a description that fits, or a contradiction.</summary>
+    public bool Named { get; init; }
+    public bool MayArrest => Named && Total >= Law.ARREST;
     /// <summary>It would be enough at the hearing as it stands.</summary>
     public bool Holds => Total >= Law.PROVED;
     /// <summary>What is still missing for that, in words (<see cref="Law.Lacks"/>); empty when nothing is.</summary>

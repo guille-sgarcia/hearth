@@ -24,7 +24,7 @@ Code: `game/core/Sim/Crime`. Records in `CrimeTypes.cs`; calls in `Crime` (recor
 | Compare | `Detecting.Clashes(world, id)` |
 | Name, clear a suspect | `Detecting.Name(world, id, who, by)` (null: done), `Clear` |
 | How much is against them | `Law.Weigh(world, id, who)` → motive, chance, means 0..1, `Total` 0..100 (found and read clues only) |
-| Arrest | `Law.MayArrest`, `Arrest(world, id, who, by)`: takes `Total` ≥ 45, sets the hearing for 10:00 next day |
+| Arrest | `Law.MayArrest`, `Arrest(world, id, who, by)`: a suspicion. Takes `Total` ≥ 30 and something that points at them by name (`Weight.Named`), the same for everybody; sets the hearing for 10:00 next day. `Law.SOUND` (45) is what an officer who can wait waits for |
 | Hearing | runs by itself (`Law.Tick`): guilty at ≥ 60. More can be found until then |
 | Let go, put a wrong right | `Law.Release(world, custodyId, by, wrong)`: wrong reopens the case |
 | Who is locked in | `Law.Kept(world, id)`, `Law.CustodyOf(world, id)` |
@@ -56,7 +56,7 @@ The small cases have a switch of their own, `Crime.Petty/SetPetty`: on in new ga
 ## Working a case (A, there now)
 - **An alibi takes somebody's word.** Naming the same place is not enough. After the suspect's `where`, ask others `about` them: `Backs` (they say they were together; it may be a lie out of love) or `Denies` (they were there and the suspect was not: a `Clash`). `Weight.Vouched` and `Detecting.MayClear` go by `Backs`.
 - `Detecting.Clear` returns null for done, else the reason why not.
-- `Weight.Holds` (enough for the hearing) and `Weight.Lacks` (what is missing, in words). After an acquittal the case is open again and the same person can be charged on more.
+- `Weight.Holds` (enough for the hearing) and `Weight.Lacks` (what is missing, in words). After an acquittal the case is open again; the same person can be charged only on more than that hearing had (`SuspectView.Acquitted`). It costs: they and theirs hold it against the officer, and the station loses standing.
 - `ClueView.Fits`: a description that fits several people. The living victim of an attempt names the attacker, or describes a shape and says no more was seen.
 - A witness may be honestly mistaken in the dark, and an innocent may lie about where they were out of fright.
 - `Casework.Next/Do` is the constable's way of working, from the file alone. `Constable` takes a case (`Lead` = `Crime.TOWN`) when the lane has no detective, or nobody has taken it for three days.

@@ -398,6 +398,32 @@ public static class Jail
         if (item != null && how is "wrong" or "served" or "parole") Tell(world, item, how == "wrong" ? $"{Life.First(agent)} was let go. It was not them" : $"{Life.First(agent)} is out again", new() { agent.Id }, how == "wrong" ? 86 : 66);
     }
 
+    /// <summary>
+    /// The hearing let them go. A night in a cell is not forgotten: they hold it against whoever took them in, and so do those who
+    /// love them; a few others think that there must have been something in it. (The officer's own standing is
+    /// <see cref="Careers.ReviewArrest"/>.)
+    /// </summary>
+    internal static void Acquitted(World world, Case item, Custody custody, Agent agent)
+    {
+        var (name, officer) = (Life.First(agent), Crime.Find(world, custody.By));
+        var by = officer != null ? Life.First(officer) : "The constable";
+        var mine = Life.Remember(world, agent, Kind(world, custody, "acquitted"), $"{by} locked me up over it, and could not prove a thing", officer?.Id, -0.55, 60, 0.0025);
+        if (officer != null) SocialModel.NudgeFrom(world, agent.Id, officer.Id, mine, ("trust", -20), ("resentment", 24), ("friendship", -10));
+        foreach (var other in world.Agents)
+        {
+            if (other.Id == agent.Id || other == officer || other.Life == null || !Grown.Is(other)) continue;
+            if (Family.Fondness(world, other, agent.Id) >= 50)
+            {
+                var memory = Life.Remember(world, other, Kind(world, custody, "acquitted"), $"{by} locked {name} up for nothing", officer?.Id, -0.4, 44);
+                if (officer != null) SocialModel.NudgeFrom(world, other.Id, officer.Id, memory, ("trust", -10), ("resentment", 9));
+            }
+            else if (Life.Hash(world, other.Id, "smoke" + custody.Id) < 0.2)
+                SocialModel.NudgeFrom(world, other.Id, agent.Id, Life.Remember(world, other, Kind(world, custody, "talk"), $"They let {name} go. There will have been something in it", agent.Id, -0.2, 34), ("trust", -7));
+        }
+        if (world.Life?.Police is { } station) station.Standing = Math.Max(0, station.Standing - 5);
+        Tell(world, item, $"{name} was let go", new() { agent.Id }, 76, $"The hearing let {name} go: there was not enough. Whoever did it has had a day more");
+    }
+
     /// <summary>It was not them: the lane takes back most of what it thought, the town pays, and something of it stays.</summary>
     internal static void Righted(World world, Case? item, Agent agent)
     {

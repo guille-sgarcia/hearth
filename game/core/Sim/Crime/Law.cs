@@ -10,8 +10,11 @@ namespace Hearth.Core.Sim;
 /// </summary>
 public static class Law
 {
-    /// <summary>What it takes (of 100) to arrest somebody, and for a hearing to find them guilty.</summary>
-    public const double ARREST = 45, PROVED = 60;
+    /// <summary>
+    /// Of 100. An arrest is a suspicion: this much, and something in the file that points at them by name. The hearing is the
+    /// proof. Between the two lies <see cref="SOUND"/>, which an officer who can wait does wait for.
+    /// </summary>
+    public const double ARREST = 30, SOUND = 45, PROVED = 60;
     /// <summary>The hour hearings are held.</summary>
     const double HEARING = 10 * 60;
     public const double PAROLE_DAYS = 10;
@@ -23,6 +26,7 @@ public static class Law
     internal static Weight Weigh(World world, Case item, string who)
     {
         double motive = 1, chance = 1, means = 1;
+        var named = item.Statements.Exists((said) => said.Who == who && said.Topic == "confess");
         var clues = new List<string>();
         foreach (var clue in Detecting.InHand(world, item))
         {
@@ -31,6 +35,7 @@ public static class Law
             if (clue.Points == null && clue.Fits?.Contains(who) == true) { clues.Add(clue.Id); chance *= 1 - clue.Strength; continue; }
             if (clue.Points != who) continue;
             clues.Add(clue.Id);
+            named = true;
             if (clue.Shows == "motive") motive *= 1 - clue.Strength;
             else if (clue.Shows == "means") means *= 1 - clue.Strength;
             else chance *= 1 - clue.Strength;
@@ -44,7 +49,7 @@ public static class Law
         var vouched = Detecting.Vouched(item, who);
         // Somebody's word for them weighs a good deal; much less against people who saw them elsewhere.
         var there = (1 - chance) * (vouched ? against > 0 ? 0.8 : 0.4 : 1);
-        var weight = new Weight(1 - motive, there, 1 - means, Math.Round(100 * (0.3 * (1 - motive) + 0.4 * there + 0.3 * (1 - means))), clues, vouched);
+        var weight = new Weight(1 - motive, there, 1 - means, Math.Round(100 * (0.3 * (1 - motive) + 0.4 * there + 0.3 * (1 - means))), clues, vouched) { Named = named };
         return weight.Holds ? weight : weight with { Lacks = Lacks(world, item, who, weight) };
     }
 
@@ -86,7 +91,11 @@ public static class Law
         if (!Grown.Is(agent)) return $"{Life.First(agent)} is a child";
         if (item.Suspects.Find((row) => row.Who == who) is not { State: not "cleared" }) return $"{Life.First(agent)} is not a suspect";
         if (Kept(world, who)) return $"{Life.First(agent)} is locked in already";
-        if (!Weigh(world, item, who).MayArrest) return $"There is not enough against {Life.First(agent)} yet";
+        var weight = Weigh(world, item, who);
+        if (!weight.Named) return $"Nothing points at {Life.First(agent)} by name yet";
+        if (!weight.MayArrest) return $"There is not enough against {Life.First(agent)} yet";
+        // They have been heard on this once. It takes more than the hearing had.
+        if (item.Suspects.Find((row) => row.Who == who)?.Acquitted is double proof && weight.Total <= proof) return $"The hearing has heard all that against {Life.First(agent)}";
         if (!Minded(world, agent)) return "There is a child at home, and nobody yet to take them in";
         return null;
     }
@@ -194,8 +203,9 @@ public static class Law
         {
             if (custody != null) End(world, custody, now, "acquitted");
             // (Still on the board if the police think so: only their name is not proved.)
-            if (suspect != null) suspect.State = "named";
+            if (suspect != null) (suspect.State, suspect.Acquitted) = ("named", hearing.Proof);
             item.State = "open";
+            if (custody != null && Crime.Find(world, hearing.Who) is { } freed) Jail.Acquitted(world, item, custody, freed);
             Crime.Note(world, "acquitted", item, $"There was not enough against {name}, who is free to go", hearing.Who, null, custody?.Id);
             return;
         }

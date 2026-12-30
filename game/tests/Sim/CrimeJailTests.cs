@@ -172,6 +172,28 @@ public class CrimeJailTests
         Assert.True(Life.JobStep(world, DOER) >= 0);
     }
 
+    /// <summary>Let go at the hearing: they remember it, those who love them hold it against whoever did it, and the station has lost by it.</summary>
+    [Fact]
+    public void AnArrestThatFailsCostsSomething()
+    {
+        var (world, item, custody) = Arrested();
+        world.Life!.Police = new PoliceBook { Standing = 20 };
+        custody.By = "soren";
+        foreach (var clue in world.Life.Crime!.Clues) clue.Strength = 0.2;
+        foreach (var id in new[] { DOER, "nia" }) (SocialModel.Feelings(world, id, "soren").Resentment, SocialModel.Feelings(world, id, "soren").Trust) = (10, 50);
+        SocialModel.Feelings(world, "nia", DOER).Friendship = 100;
+        world.Clock.Day += 1;
+        world.Clock.Minute = 11 * 60;
+        Crime.Tick(world);
+        Assert.Equal(("over", "acquitted", "open"), (custody.State, custody.Ended, item.State));
+        Assert.False(Law.Kept(world, DOER));
+        Assert.Contains(P(world, DOER).Memory, (memory) => memory.Kind == "dark_acquitted" && memory.About == "soren");
+        Assert.True(SocialModel.Feelings(world, DOER, "soren").Resentment > 30);
+        Assert.True(SocialModel.Feelings(world, "nia", "soren").Trust < 50);
+        Assert.Equal(15, world.Life.Police.Standing);
+        Assert.DoesNotContain(world.Agents, (agent) => agent.Memory.Exists((memory) => memory.Kind == "dark_convicted"));
+    }
+
     [Fact]
     public void WhoStillCaresComesToSeeThemAndLettersGoOut()
     {
