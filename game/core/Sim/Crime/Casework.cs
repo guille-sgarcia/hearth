@@ -38,10 +38,10 @@ public static class Casework
         foreach (var said in file.Statements)
             if (said.Topic == "confess" && !file.Suspects.Any((row) => row.Who == said.Who && row.State != "cleared")) return new("name", said.Who);
         var ranked = file.Suspects.Where((row) => row.State is not "cleared" && Crime.Find(world, row.Who) != null).OrderByDescending((row) => row.Weight.Total).ThenBy((row) => row.Who, StringComparer.Ordinal).ToList();
-        // (Whom a hearing has let go on as much is out of the running until there is more.)
-        ranked.RemoveAll((row) => row.Acquitted is double proof && row.Weight.Total <= proof);
-        if (file.State == "open" && ranked.Count > 0 && ranked[0].Weight.Total >= style.Bar && ranked[0].Weight.Total - (ranked.Count > 1 ? ranked[1].Weight.Total : 0) >= style.Ahead && Law.MayArrest(world, caseId, ranked[0].Who, by) == null)
-            return new("arrest", ranked[0].Who);
+        // (Whom a hearing has let go is not charged on as much again. They are still looked into: that is how there comes to be more.)
+        var chargeable = ranked.Where((row) => !(row.Acquitted is double proof && row.Weight.Total <= proof)).ToList();
+        if (file.State == "open" && chargeable.Count > 0 && chargeable[0].Weight.Total >= style.Bar && chargeable[0].Weight.Total - (chargeable.Count > 1 ? chargeable[1].Weight.Total : 0) >= style.Ahead && Law.MayArrest(world, caseId, chargeable[0].Who, by) == null)
+            return new("arrest", chargeable[0].Who);
         // Somebody whose word has been borne out is no suspect.
         foreach (var row in ranked) if (file.State == "open" && row.Weight.Vouched && row.Weight.Total < 30 && Detecting.MayClear(world, caseId, row.Who, by) == null) return new("clear", row.Who);
         // The scene first, while it is fresh.
