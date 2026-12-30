@@ -139,6 +139,25 @@ public class SocialStoriesTests
     }
 
     [Fact]
+    public void FullAutonomyCarriesAnAcceptedWeddingThroughToTheVows()
+    {
+        var w = Worlds.CreateLane(7);
+        Life.Ensure(w);
+        var a = w.Agents[0];
+        var b = w.Agents.First(p => LifeStages.RomanceFits(w, a, p));
+        Actions.CancelAction(w, b);
+        Life.SeedBackstory(w, a.Id, new Backstory { Ties = new[] { new BackstoryTie(b.Id, "partners") } });
+        Ask(w, a, b, "propose");
+        Ask(w, a, b, "wedding");
+        var bond = Life.BondOf(w, a.Id, b.Id)!;
+        var item = Happenings.EventById(w, bond.MeetingId)!;
+        w.Clock.TimeScale = 9;
+        SimLoop.Simulate(w, (item.EndsAt - Life.Now(w) + 2) / w.Clock.TimeScale);
+        Assert.True(bond.Union == "married", $"Guests: {string.Join(',', item.Came)}; {a.Life!.Why}; {b.Life!.Why}");
+        Assert.True(item.Most >= 3);
+    }
+
+    [Fact]
     public void UnderageAndForgedCommandsDoNothing()
     {
         var (w, a, b, _, _) = Scene();
