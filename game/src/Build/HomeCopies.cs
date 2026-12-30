@@ -12,8 +12,21 @@ namespace Hearth.Build;
 /// </summary>
 public static class HomeCopies
 {
-    // Many shop models are assemblies, even outside the named home set.
-    public static bool Complex(Node3D root) => BuildKit.Meshes(root).Where(m => m.Mesh != null).Skip(7).Any();
+    // Extra shop models can also use a vertex-coloured distance copy, provided
+    // it can represent every material. Keep detailed texture maps on the originals.
+    public static void AddIfComplex(Node3D root, string stem, string? finish)
+    {
+        var meshes = BuildKit.Meshes(root).Where(m => m.Mesh != null).ToList();
+        if (meshes.Sum(m => m.Mesh.GetSurfaceCount()) < 3 ||
+            meshes.Any(m => m.Skin != null || !m.Visible) ||
+            root.FindChildren("*", "AnimationPlayer", true, false).Count != 0) return;
+        var materials = meshes.SelectMany(m => Enumerable.Range(0, m.Mesh.GetSurfaceCount())
+            .Select(i => m.GetSurfaceOverrideMaterial(i) ?? m.Mesh.SurfaceGetMaterial(i))).ToList();
+        if (materials.Any(m => m is not BaseMaterial3D { Transparency: BaseMaterial3D.TransparencyEnum.Disabled })) return;
+        if (materials.All(m => m is BaseMaterial3D { AlbedoTexture: null, VertexColorUseAsAlbedo: false, NormalEnabled: false }))
+            Add(root, stem, finish);
+        else Hearth.View.LaneBatches.ShadowOf(root, stem, meshes);
+    }
 
     /// <summary>Metres from the camera at which the copy takes over.</summary>
     public const float Far = 12f;

@@ -402,6 +402,36 @@ public sealed partial class LaneBatches : Node3D
 
     static readonly StandardMaterial3D ShadowMaterial = new() { ResourceName = "LaneShadow", CullMode = BaseMaterial3D.CullModeEnum.Disabled };
 
+    // Rigid textured pieces keep their own visible materials and UVs. All the
+    // opaque parts can share one shadow surface, even between differently dyed copies.
+    static readonly Dictionary<string, ArrayMesh> Shadows = new();
+    internal static void ShadowOf(Node3D root, string stem, List<MeshInstance3D> meshes)
+    {
+        if (meshes.Any(m => m.CastShadow != GeometryInstance3D.ShadowCastingSetting.On)) return;
+        if (!Shadows.TryGetValue(stem, out var shadow))
+        {
+            var parts = new List<Piece>();
+            foreach (var mesh in meshes)
+            {
+                var faces = mesh.Mesh.GetFaces();
+                if (faces.Length == 0) return;
+                parts.Add(new Piece
+                {
+                    At = faces, Index = Enumerable.Range(0, faces.Length).ToArray(), Normal = [],
+                    Xf = Build.HomeCopies.Under(mesh, root), Shadow = true, Key = ShadowMaterial,
+                });
+            }
+            using var shape = Silhouette(parts);
+            Shadows[stem] = shadow = shape.GetMesh();
+        }
+        foreach (var mesh in meshes) mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        root.AddChild(new MeshInstance3D
+        {
+            Name = "Shade", Mesh = shadow, GIMode = GeometryInstance3D.GIModeEnum.Disabled,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly,
+        });
+    }
+
     /// <summary>What a batch's shadow is thrown from: its corners alone, each once, in one surface.</summary>
     static ImporterMesh Silhouette(List<Piece> pieces)
     {

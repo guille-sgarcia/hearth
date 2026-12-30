@@ -19,7 +19,6 @@ public sealed class DrawnHouse
     readonly LaneState _state;
     HouseholdView _house;
     HouseholdModel? _model;
-    readonly RoomFurniture _furniture = new();
     readonly List<List<Vec2>>[] _rooms = { new(), new(), new() };
     public List<Node3D> Retired { get; } = new();
     readonly List<Rid> _solids = new();
@@ -59,7 +58,6 @@ public sealed class DrawnHouse
         var keep = new HashSet<Node>();
         if (model != null && _model != null)
         {
-            _furniture.KeepBatches(keep);
             if (_model.ObjectPrefix == model.ObjectPrefix && _model.ResidencePlaceId == model.ResidencePlaceId &&
                 Stories.GroundWallTop(_model) == Stories.GroundWallTop(model))
             {
@@ -103,16 +101,13 @@ public sealed class DrawnHouse
             _house.AddChild(lamp);
             _lamps.Add((Hearth.Core.Sim.Builtins.SimId(piece, model), lamp));
         }
-        var all = new List<Room>();
         for (var story = 0; story < _rooms.Length; story++)
         {
             var rooms = Rooms.DeriveRooms(model, story);
-            all.AddRange(rooms);
             _rooms[story] = rooms.Select(room => room.Polygon.ToList()).ToList();
         }
         Collide(keep);
         Index(model);
-        _furniture.Sync(_house, model, all);
     }
 
     /// <summary>In the picture and in physics, or neither.</summary>
@@ -123,10 +118,10 @@ public sealed class DrawnHouse
     }
 
     /// <summary>One frame of the cutaway and the doors.</summary>
-    public void Step(float dt, HashSet<string> active)
+    public void Step(float dt)
     {
         if (_model == null) return;
-        Cut(dt, active);
+        Cut(dt);
         Swing(dt);
         foreach (var (id, lamp) in _lamps)
         {
@@ -264,7 +259,7 @@ public sealed class DrawnHouse
         return _rooms[s].Any((polygon) => Geom.PointInPolygon(local, polygon));
     }
 
-    void Cut(float dt, HashSet<string> active)
+    void Cut(float dt)
     {
         var model = _model!;
         var eye = _view.Camera.GlobalPosition;
@@ -288,7 +283,6 @@ public sealed class DrawnHouse
             Closed = closed;
             RefreshBuiltins();
         }
-        _furniture.Step(closed, OverLane || (inside && mode != WallMode.Up) ? story : double.PositiveInfinity, active);
         // The house the person is in or beside never pulls the camera in: its walls are cut instead.
         if ((inside || beside) && _solids.Count > 0)
         {

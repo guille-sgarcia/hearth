@@ -536,8 +536,8 @@ void fragment() {
             var stored = model.Storage.TryGetValue(piece.Id, out var bin) ? bin.Items.Sum((item) => item.Portions) : 0;
             foreach (var food in BuildKit.Walk(node).OfType<Node3D>().Where((n) => n.Name.ToString().StartsWith("Food_")).ToList()) food.Visible = stored > 0;
         }
-        if (draw == null && !HomeCopies.Has(stem) && HomeCopies.Complex(node))
-            HomeCopies.Add(node, stem, piece.Finish);
+        if (draw == null && !HomeCopies.Has(stem) && piece.Kind != "food_storage")
+            HomeCopies.AddIfComplex(node, stem, piece.Finish);
         if (piece.Join != null)
         {
             var plank = new MeshInstance3D
