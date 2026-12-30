@@ -89,6 +89,7 @@ public static class LifeSave
     {
         var state = world.Life;
         if (state == null) return;
+        SocialStories.CleanQuestion(world);
         var ids = new HashSet<string>(world.Agents.Select((agent) => agent.Id));
         var homes = new HashSet<string>(world.Households.Select((home) => home.Id));
         state.Bonds = (state.Bonds ?? new()).Where((b) => b != null && b.A != null && b.B != null && ids.Contains(b.A) && ids.Contains(b.B) && b.A != b.B)
@@ -98,7 +99,8 @@ public static class LifeSave
                 b.Stage = STAGES.Contains(b.Stage ?? "") ? b.Stage! : "acquaintance";
                 b.Romance = ROMANCE.Contains(b.Romance ?? "") ? b.Romance! : "";
                 if (b.Union is not ("engaged" or "married") || b.Romance is not ("partners" or "living")) b.Union = null;
-                if (b.MeetingId != null && (Happenings.EventById(world, b.MeetingId) is not { Kind: "plan_date" or "wedding" } e
+                SocialStories.Repair(b, Life.Now(world));
+                if (b.MeetingId != null && (Happenings.EventById(world, b.MeetingId) is not { Kind: "plan_date" or "wedding" or "invite" } e
                     || e.HostId != b.A && e.HostId != b.B || e.Invited?.Contains(e.HostId == b.A ? b.B : b.A) != true))
                     b.MeetingId = null;
                 b.Feud = FEUDS.Contains(b.Feud ?? "") ? b.Feud! : "";

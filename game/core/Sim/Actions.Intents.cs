@@ -9,6 +9,12 @@ public static partial class Actions
 {
     public static void BeginIntent(World world, Agent agent, Intent intent)
     {
+        if (intent.OfferId == "day-walk")
+        {
+            var stop = Seasons.SeasonIndex(world.Clock.Day, world.Town!.SeasonDays) == 1 ? Happenings.PICNIC : Happenings.MARKET;
+            Go(world, agent, stop.X, stop.Z, Followup.Idle("Walk to the Green"));
+            return;
+        }
         if (intent.Type == "wander")
         {
             var state = world.Rng;
@@ -73,6 +79,7 @@ public static partial class Actions
             if (home == null || door == null) return;
             if (JsMath.Hypot(door.Value.X - agent.X, door.Value.Z - agent.Z) <= 0.8)
             {
+                NoteDoorKnock(world, agent, door.Value.X, door.Value.Z);
                 var asked = Households.ArriveGuest(world, agent, home.Id);
                 Decisions.NoteUsed(world, agent, home.Id);
                 if (!asked && agent.Role == "player") Notify(world, $"{home.Name} does not ask you in");
@@ -107,7 +114,7 @@ public static partial class Actions
         var offers = ObjectActions.OffersFor(obj).Where(offer => offer.Light == null).ToList();
         var chosen = offers.FirstOrDefault(item => item.Id == intent.OfferId) ?? LiveOffers.Find(world, agent, obj, intent.OfferId) ?? offers.FirstOrDefault(item => item.Verb == verb) ?? offers.FirstOrDefault();
         var next = chosen != null
-            ? new Followup { Type = "use", ObjectId = obj.Id, Verb = chosen.Verb, Clip = chosen.Clip, Hold = chosen.Hold, UntilRested = chosen.UntilRested, Label = chosen.Label }
+            ? new Followup { Type = "use", ObjectId = obj.Id, Verb = chosen.Verb, Clip = chosen.Clip, Hold = Disposition.Stay(world, agent, chosen), UntilRested = chosen.UntilRested, Label = chosen.Label }
             : new Followup { Type = "use", ObjectId = obj.Id, Verb = verb, Clip = ObjectActions.ClipFor(verb) };
         var approach = ObjectActions.ApproachOf(world, obj, agent.Id, next.Clip);
         if (CanLayerHere(agent, next, approach.X, approach.Z, StoryOf(obj)))
@@ -118,8 +125,16 @@ public static partial class Actions
         Go(world, agent, approach.X, approach.Z, next, obj.Id, StoryOf(obj));
     }
 
+    /// <summary>Record a transient visitor knock at a door so the soundscape plays <c>act-knock</c> spatially.</summary>
+    static void NoteDoorKnock(World world, Agent agent, double x, double z)
+    {
+        world.DoorKnocks.Add(new DoorKnock(agent.Id, x, z, agent.Story ?? 0, world.Clock.Day * 1440 + world.Clock.Minute));
+        if (world.DoorKnocks.Count > 8) world.DoorKnocks.RemoveAt(0);
+    }
+
     /// <summary>A resident does not put the player into a chat.</summary>
     static bool DeclinesDraft(World world, Agent agent, Agent partner) =>
+        SocialStories.NeedsSpace(world, agent, partner) || SocialStories.ReservedHour(world, partner) ||
         (partner.Role == "player" && agent.Role != "player" && !Live.MayApproachPlayer(world, partner)) || (agent.Role != "player" && Live.TalkedOut(partner));
 
     static bool SameAim(CommuteAim a, CommuteAim b)
@@ -217,6 +232,7 @@ public static partial class Actions
         {
             var job = Commute.LaneJob(world, agent);
             if (job == null) continue;
+            if (SocialStories.ReservedHour(world, agent)) continue;
             // At home today: a little one, a birth, a loss (core/Sim/Family). Nobody holds it against them.
             if (agent.Life?.OffDay == world.Clock.Day) continue;
             var self = Autonomy.MayThink(world, agent);
@@ -346,6 +362,14 @@ public static partial class Actions
                 if (grouped.Mode == "walk" && partner.Action?.Type == "go" && !atSlot && slot != null)
                 {
                     Go(world, agent, slot.X, slot.Z, new Followup { Type = "talk", PartnerId = partner.Id }, null, grouped.Story);
+                    // If a moving group's slot has no route, Go leaves the finished walk
+                    // in place. Its empty waypoint list otherwise retries every substep.
+                    if (replacing != null && ReferenceEquals(PostureOf(agent), replacing))
+                    {
+                        SocialModel.DropMember(world, agent.Id);
+                        agent.SocialCooldown = Math.Max(agent.SocialCooldown, 15);
+                        Done();
+                    }
                     return;
                 }
                 if (near || atSlot)
@@ -399,6 +423,8 @@ public static partial class Actions
             Commit(world, agent, replacing, null);
             if (home != null)
             {
+                var step = Households.DoorStep(home.HomeChunkId);
+                NoteDoorKnock(world, agent, step?.X ?? agent.X, step?.Z ?? agent.Z);
                 // The walk's arrival tells the life layer as the doorstep case above does (it used to say nothing).
                 var asked = Households.ArriveGuest(world, agent, home.Id);
                 Decisions.NoteUsed(world, agent, home.Id);

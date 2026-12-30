@@ -15,6 +15,8 @@ public sealed record SocialReply(string Kind, string Line, bool Snub = false, st
     public bool Busy { get; init; }
     public bool FromMood { get; init; }
     public bool FromBond { get; init; }
+    /// <summary>About the two of them, though no memory explains it (no attraction): asking again today is pointless.</summary>
+    public bool Personal { get; init; }
     public static SocialReply Accept(string line) => new("accept", line);
     public static SocialReply Refuse(string line, bool snub = false) => new("refuse", line, snub);
     public static SocialReply Change(string offerId, string line) => new("change", line, false, offerId);
@@ -74,6 +76,13 @@ public static class SocialOffers
         var pose = SocialModel.PostureOf(target);
         var mood = Needs.MoodLabel(target);
         var b = BaseOf(offerId);
+        if (b == "kiss" && !Sight.Between(actor, target, 1.8)) return SocialReply.Refuse($"Come closer to {name} first.") with { Busy = true };
+        if ((world.LifeOff || actor.Life == null || target.Life == null) && SocialStories.Command(b))
+            return SocialReply.Refuse("Give them a moment to settle in.");
+        if (!world.LifeOff && target.Role == "player" && !Autonomy.Acts(target) && actor.Role != "player")
+            return SocialReply.Refuse($"{name} is keeping to themselves.");
+        if (!world.LifeOff && target.Role == "player" && actor.Role != "player" && SocialStories.Commitment(b))
+            return SocialReply.Refuse($"{name} wants to decide that in person.");
         if (pose == "sleep") return SocialReply.Refuse($"{name} is asleep.") with { Busy = true };
         if (pose == "wash") return SocialReply.Refuse($"{name} is not free.") with { Busy = true };
         if (SocialDay.RefusedYesterdayOffer(world, actor.Id, target.Id, b))
@@ -245,7 +254,7 @@ public static class SocialOffers
             tone = "walk";
             minutes = 10;
         }
-        else if (b == "fight" || b == "argue")
+        else if (b is "fight" or "argue" or "insult")
         {
             tone = "fight";
             minutes = 4;
@@ -462,21 +471,31 @@ public static class SocialOffers
     }
 
     /// <summary>Ask, and let the other person accept, refuse, or change it.</summary>
-    public static SocialResult PerformSocial(World world, Agent actor, Agent target, string offerId)
+    public static SocialResult PerformSocial(World world, Agent actor, Agent target, string offerId, bool ordered = false)
     {
         if (offerId == "leave")
         {
             Actions.LeaveTalk(world, actor);
             return new SocialResult($"You step away from {First(target)}.", true, false, new List<string>(), new List<SocialMove>());
         }
-        if (offerId == "join") return JoinIn(world, actor, target);
+        if (offerId == "join")
+        {
+            if (ordered) Autonomy.Ordered(world, actor);
+            return JoinIn(world, actor, target);
+        }
         if (!Grown.Allows(actor, target, BaseOf(offerId))) return new SocialResult($"{First(target)} and you are friends, and that is all.", actor.Role == "player", true, new List<string>(), new List<SocialMove>());
         if (Chatter.IsTopic(offerId)) return Chatter.Raise(world, actor, target, offerId);
         var reply = AnswerOffer(world, actor, target, offerId);
+        SocialStories.Response(world, actor, target, reply);
         if (reply.Kind == "refuse")
         {
             ReactionHistory.Record(world, target, actor, "refuse", reply.FromBond ? -1 : 0, reply.Line, fromMood: reply.FromMood, busy: reply.Busy);
-            if (reply.Snub)
+            if (SocialStories.Command(offerId))
+            {
+                SocialStories.Refused(world, actor, target, offerId, reply);
+                return new SocialResult(reply.Line, actor.Role == "player", true, new(), new());
+            }
+            if (reply.Snub && !reply.Busy)
             {
                 SocialModel.Nudge(world, target.Id, actor.Id, ("friendship", -8), ("closeness", -6), ("resentment", 10), ("familiarity", 2));
                 SocialModel.Nudge(world, actor.Id, target.Id, ("friendship", -3), ("resentment", 4), ("familiarity", 1));
@@ -489,13 +508,16 @@ public static class SocialOffers
                 SocialModel.Nudge(world, target.Id, actor.Id, ("familiarity", 1));
             }
             SocialModel.Recall(world, actor, $"{First(target)} kept their distance");
-            Life.OnRefused(world, actor, target, BaseOf(offerId), reply.Snub);
+            Life.OnRefused(world, actor, target, BaseOf(offerId), reply.Snub && !reply.Busy);
             return new SocialResult(reply.Line, actor.Role == "player", true, new List<string>(), new List<SocialMove>());
         }
         var chosen = reply.Kind == "change" ? reply.OfferId! : offerId;
+        if (ordered) Autonomy.Ordered(world, actor);
         SocialDay.RecordOffer(world, actor.Id, target.Id, offerId, reply.Kind == "change" ? "changed" : "accepted", reply.Kind == "change" ? chosen : null);
         if (chosen == "join") return JoinIn(world, actor, target);
         Life.OnAccepted(world, actor, target, BaseOf(chosen));
-        return Enact(world, actor, target, chosen, reply.Line);
+        var result = Enact(world, actor, target, chosen, reply.Line);
+        if (SocialStories.Command(chosen)) SocialStories.Speak(world, actor, target, chosen, reply.Line);
+        return result;
     }
 }

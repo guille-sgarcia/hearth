@@ -16,6 +16,9 @@ public static class Growth
 
     public static double Size(Appearance look) => Years(look) is { } years ? YoungLook.Size(years) : 1;
 
+    /// <summary>1 a small child, 0 grown (and for any look without years).</summary>
+    public static double Youth(Appearance look) => Years(look) is { } years ? YoungLook.Youth(years) : 0;
+
     public static double Head(Appearance look) => Years(look) is { } years ? YoungLook.Head(years) : 1;
 
     /// <summary>A look that carries its years, as the game would dress and shape it at that age (the studio's rows).</summary>

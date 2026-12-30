@@ -120,6 +120,7 @@ public static class HudCapture
             LaneLine = lane,
             Bonds = bonds,
             Life = LifeOf(world, player),
+            Question = SocialStories.Pending(world),
             Aims = AimsOf(world, player, memberIds),
             Hosting = LifeGoals.Hosting(world, player) is { } party ? $"{party.Title} · {(party.State == "on" ? "on now" : Happenings.When(world, party))}" : "",
             HostCost = LifeGoals.HostCost(world),
@@ -207,8 +208,8 @@ public static class HudCapture
         var causes = life.Shown.Where(m => Math.Abs(m.Value) >= 1).OrderByDescending(m => Math.Abs(m.Value)).Take(12).Select(Cause).ToList();
         return new HudLife
         {
+            NamedTraits = Disposition.Of(player).Select(d => d.Name).ToList(),
             Emotion = name,
-            Traits = life.Traits?.Select(t => Life.TraitDef(t)?.Label ?? t).ToList() ?? new(),
             EmotionLabel = EmotionLabel(name),
             Strength = feeling?.Strength ?? 0,
             Mood = Math.Round(life.Mood),
@@ -266,8 +267,10 @@ public static class HudCapture
         if (stage.Length > 0) head.Add(stage);
         if (feeling != null) head.Add($"seems {feeling}");
         if (head.Count > 0) lines.Add(string.Join(" · ", head));
+        var traits = Disposition.Of(person).Select(d => d.Name).ToList();
+        if (traits.Count > 0) lines.Add(string.Join(" · ", traits));
         // Live mode: what they chose to do last, and the two reasons that weighed most.
-        if (person.Role != "player" && !string.IsNullOrEmpty(person.Life?.WhyWhat) && !string.IsNullOrEmpty(person.Life.Why))
+        if (!string.IsNullOrEmpty(person.Life?.WhyWhat) && !string.IsNullOrEmpty(person.Life.Why))
             lines.Add($"{person.Life.WhyWhat} — {person.Life.Why}");
         var notable = player.Memory
             .Where((m) => m.Notable && m.About == person.Id && (m.Weight ?? 0) > 0.05)

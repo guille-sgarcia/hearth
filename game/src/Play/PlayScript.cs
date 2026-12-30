@@ -484,6 +484,13 @@ public partial class PlayScript : Node
             var me = world.Agents.First((a) => a.Role == "player");
             switch (w[0])
             {
+                case "question" when Who(w[1]) is { } caller:
+                    Life.Ensure(world).Question = new PlayerQuestion
+                    {
+                        From = caller.Id, To = me.Id, Kind = "favour", Until = Life.Now(world) + 45,
+                        Line = $"{Life.First(caller)}: “Can you give me a hand with the washing?”",
+                    };
+                    return null;
                 case "need" when Who(w[1]) is { } who:
                     if (w[2] is "fun" or "hygiene" or "comfort")
                     {
@@ -526,6 +533,12 @@ public partial class PlayScript : Node
                     world.Visits.Add(new Visit { GuestId = who.Id, HostHouseholdId = me.HouseholdId, Since = Life.Now(world) });
                     return null;
                 }
+                // given offer jonah mira kind: the one makes the other that offer, free of anyone else
+                case "offer" when Who(w[1]) is { } who:
+                    foreach (var id in new[] { w[1], w[2] })
+                        foreach (var group in world.Society.Groups.Where((g) => g.MemberIds.Contains(id)).ToList()) world.Society.Groups.Remove(group);
+                    return Actions.OfferSocial(world, who, w[2], w[3]) is var line && SocialModel.SharedGroup(world, w[1], w[2]) != null ? null : line;
+                case "mood" when Who(w[1]) is { } who: who.Emotion = new Emotion { Name = w[2], Strength = 0.9 }; return null;
                 case "bond": SocialModel.Nudge(world, me.Id, w[1], ("friendship", Num(w[2]))); return null;
                 // given couple mira soren; given child mira soren 8 pia (their age and name: under five they are in the cot)
                 case "couple":
@@ -600,6 +613,7 @@ public partial class PlayScript : Node
         if (state == null) return "the HUD has nothing yet";
         switch (w[0])
         {
+            case "question": return state.Question?.From == arg ? null : "no pending question from them";
             case "guide" when arg == "gone": return state.Guide == null ? null : "it is there";
             case "guide":
                 if (state.Guide == null) return "there is no guide";
@@ -631,6 +645,13 @@ public partial class PlayScript : Node
                 if (_session.Agent(part[0]) is not { } who) return "nobody of that name";
                 var doing = new[] { who.Action, who.Verb, who.Clip, who.ObjectId }.Where((d) => !string.IsNullOrEmpty(d)).ToList();
                 return (part[1] == "nothing" ? who.Action is null or "" or "idle" : doing.Any((d) => d == part[1] || (part[1].StartsWith("raised-") && d!.StartsWith(part[1], StringComparison.Ordinal)))) ? null : $"{string.Join("/", doing)}";
+            }
+            // expect touch mira kiss: the two bodies are at it now (drawn, not only so in the sim)
+            case "touch":
+            {
+                var pair = arg.Split(' ', 2);
+                var now = _people.Of(pair[0])?.Puppet.Touch?.Act.Id;
+                return now == (pair.Length > 1 ? pair[1] : null) ? null : $"it is {now ?? "none"} (the sim: {_session.Agent(pair[0])?.Touch?.ToString() ?? "no touch"}, {_session.Agent(pair[0])?.TalkTone ?? "no talk"}, {_session.Agent(pair[0])?.Action})";
             }
             case "holding":
             {

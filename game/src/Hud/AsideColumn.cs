@@ -25,7 +25,7 @@ public sealed partial class AsideColumn : VBoxContainer
     string stamp = "", passed = "";
     public event System.Action? Alerted;
     public float Headroom(string id) => id == hud.State?.AgentId && hud.State.Life?.Mood < -25 && !Kit.Still ? 90 : 0;
-    public bool Showing => GetChildCount() > 0;
+    public bool Showing => question.Visible || GetChildCount() > 1;
 
     static TextureRect Picture(string name, float w, float h, Color tint) => new()
     {
@@ -39,6 +39,7 @@ public sealed partial class AsideColumn : VBoxContainer
         Name = "Aside";
         MouseFilter = MouseFilterEnum.Ignore;
         AddThemeConstantOverride("separation", 12);
+        AddChild(question);
         World.AddChild(tangle);
         tangle.Visible = false;
         tangle.PivotOffset = tangle.Size / 2;
@@ -58,8 +59,80 @@ public sealed partial class AsideColumn : VBoxContainer
         if (hud.State != null) Paint(hud.State);
     }
 
+    // Invites have their own lifetime. A camera move or a new alert must not replace a focused answer.
+    QuestionView? pending;
+    double? answered;
+    readonly LinenSheet question = new(22) { Name = "ResidentQuestion", Visible = false };
+    Label? countdown;
+    int minutes;
+    string sender = "";
+
+    void Ask(HudState s)
+    {
+        var now = s.Day * 1440 + s.Minute;
+        if (s.Question != pending)
+        {
+            if (pending is { } prior && prior.To == s.AgentId && prior.Until <= now && answered != prior.Until)
+                hud.Toast($"{sender}’s question has passed without an answer.");
+            pending = s.Question;
+            answered = null;
+            Clear(question);
+            countdown = null;
+            minutes = -1;
+            question.Visible = pending != null;
+            if (pending is not { } q) return;
+            var who = s.People.GetValueOrDefault(q.From);
+            sender = who?.First ?? q.Line.Split(':')[0];
+            var cloth = Kit.Wool(who?.Wool);
+            var rows = Kit.Column(9);
+            var name = new WovenLabel(sender, cloth, 22, 740) { Icon = "chats", Most = 180 }.Plain();
+            countdown = Kit.Words("", 18, 580, name.Words, figures: true);
+            name.Add(countdown);
+            rows.AddChild(name);
+            var line = q.Line.StartsWith(sender + ":") ? q.Line[(sender.Length + 1)..].Trim() : q.Line;
+            rows.AddChild(Kit.Words(line, 20, 620, Kit.Ink, most: 330, wrap: true));
+            var choices = Kit.Row(10);
+            var yes = LifePanel.Button("Yes", "check-circle", () => Reply(q, true), Kit.Butter);
+            var no = LifePanel.Button("No", "x", () => Reply(q, false));
+            yes.Name = "Accept";
+            no.Name = "Decline";
+            yes.SizeFlagsHorizontal = no.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            yes.Add(new KeyCap("Y", Kit.Ink));
+            no.Add(new KeyCap("X", Kit.Ink));
+            choices.AddChild(yes);
+            choices.AddChild(no);
+            rows.AddChild(choices);
+            question.AddChild(rows);
+            Alerted?.Invoke();
+        }
+        if (pending == null || countdown == null) return;
+        var left = System.Math.Max(1, (int)System.Math.Ceiling(pending.Until - now));
+        if (left == minutes) return;
+        minutes = left;
+        countdown.Text = $"{left} min left";
+    }
+
+    void Reply(QuestionView q, bool yes)
+    {
+        if (pending != q || answered.HasValue) return;
+        answered = q.Until;
+        hud.Post(new HudCommand.SocialReply(q.Until, yes));
+        question.Visible = false;
+        hud.LayoutFixed();
+    }
+
+    public bool AnswerKey(InputEvent e)
+    {
+        if (pending is not { } q || !question.IsVisibleInTree() || hud.Muted ||
+            e is not InputEventKey { Pressed: true, Echo: false, CtrlPressed: false, AltPressed: false, MetaPressed: false, Keycode: Key.Y or Key.X } key ||
+            GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit || Hearth.Menu.Prefs.ActionOf(e) != null) return false;
+        Reply(q, key.Keycode == Key.Y);
+        return true;
+    }
+
     public void Paint(HudState s)
     {
+        Ask(s);
         var ids = s.Alerts.Select(a => a.Id).ToHashSet();
         put.RemoveWhere(id => !ids.Contains(id));
         told.RemoveWhere(id => !ids.Contains(id));
@@ -71,7 +144,12 @@ public sealed partial class AsideColumn : VBoxContainer
         var next = $"{s.AgentId}|{item?.Id}|{s.Question}|{string.Join("/", live.Select(a => a.Id + a.Text))}|{string.Join("/", s.Help.Select(h => h.ObjectId + h.Offer + h.Need.Id + System.Math.Round(h.Need.Value)))}";
         if (next == stamp) return;
         stamp = next;
-        Clear(this);
+        foreach (Node child in GetChildren())
+        {
+            if (child == question) continue;
+            RemoveChild(child);
+            child.QueueFree();
+        }
         World.RemoveChild(tangle);
         Clear(World);
         World.AddChild(tangle);
@@ -81,16 +159,6 @@ public sealed partial class AsideColumn : VBoxContainer
         cord = null;
         ends.Clear();
         arrows.Clear();
-        if (s.Question is { } ask)
-        {
-            var sheet = new LinenSheet();
-            var lines = Kit.Column(8);
-            lines.AddChild(Kit.Words(ask.Text, 20, 660, Kit.Ink, most: 320, wrap: true));
-            foreach (var answer in ask.Answers)
-                lines.AddChild(LifePanel.Button(answer.Label, "chats", () => hud.Post(answer.Answer), Kit.Wool(s.People.GetValueOrDefault(ask.From)?.Wool)));
-            sheet.AddChild(lines);
-            AddChild(sheet);
-        }
         foreach (var a in live)
         {
             if (a.Id == "rent") { Letter(a, s); continue; }

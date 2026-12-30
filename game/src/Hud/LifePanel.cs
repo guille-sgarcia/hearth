@@ -55,7 +55,7 @@ public sealed class LifePanel(GameHud hud)
         if (!Root.Visible) return;
         var life = s.Life ?? new HudLife { EmotionLabel = s.Mood };
         var causes = life.AllCauses.Count > 0 ? life.AllCauses : life.Causes;
-        var next = $"{page}|{s.AgentId}|{life.EmotionLabel}|{life.Mood}|{life.Age}|{life.Met}|{string.Join("/", causes)}|{string.Join("/", life.Wants)}|{string.Join("/", life.Fears)}|{string.Join("/", life.Standing)}|{string.Join("/", life.Traits)}";
+        var next = $"{page}|{s.AgentId}|{life.EmotionLabel}|{life.Mood}|{life.Age}|{life.Met}|{string.Join("/", causes)}|{string.Join("/", life.Wants)}|{string.Join("/", life.Fears)}|{string.Join("/", life.Standing)}|{string.Join("/", life.NamedTraits)}";
         if (page == "Needs") next += string.Join("/", s.Needs.Select(n => Math.Round(n.Value)));
         if (stamp == next) return;
         stamp = next;
@@ -135,7 +135,7 @@ public sealed class LifePanel(GameHud hud)
                 meta.AddChild(Button("Needs", "lightning", () => Open("Needs")));
                 meta.AddChild(Kit.Words($"{life.Stage} · {life.Age}", 18, 560, Kit.Soft, most: 420));
                 rows.AddChild(meta);
-                if (life.Traits.Count > 0) Line(string.Join(" · ", life.Traits));
+                if (life.NamedTraits.Count > 0) Line(string.Join(" · ", life.NamedTraits));
                 foreach (var standing in life.Standing) Line($"{standing.Label} · {standing.Reason}");
                 break;
         }

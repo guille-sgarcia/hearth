@@ -328,7 +328,7 @@ public static class Acts
     /// How someone with nothing on stands (or sits) by how they feel, who they are and the air round them. The
     /// cold and the heat come first (<paramref name="outside"/>, °C), then a strong feeling, then their nature.
     /// </summary>
-    public static Act Idle(string? emotion, double strength, bool seated, bool outside = false, double celsius = 15, Traits? traits = null)
+    public static Act Idle(string? emotion, double strength, bool seated, bool outside = false, double celsius = 15, Traits? traits = null, bool child = false)
     {
         if (!seated && outside && celsius <= 3) return IDLES["cold"];
         if (!seated && outside && celsius >= 27) return IDLES["hot"];
@@ -346,6 +346,8 @@ public static class Acts
             "grubby" => "grubby",
             _ => "easy",
         };
+        // (A child with nothing on plays at something, whatever their nature.)
+        if (child && !seated && (id is "easy" or "bouncy" or "bored")) return IDLES["at play"];
         if (id == "easy" && !seated && traits != null)
         {
             if (Needs.TraitAxis(traits.Playfulness, 0.5) >= 0.68) id = "playful";
@@ -376,6 +378,7 @@ public static class Acts
             new("playful", "", new[] { M("bounce") }) { Asides = new[] { A("snap fingers", "smile", 2), A("look round", "smile") }, Every = 11 },
             new("neat", "", new[] { M("stand easy") }) { Asides = new[] { A("straighten clothes", "", 3), A("look round", "") }, Every = 11 },
             new("shy", "", new[] { M("hug arm") }) { Asides = new[] { A("look away", ""), A("fidget hands", "") }, Every = 12 },
+            new("at play", "smile", new[] { M("hopscotch", 2), M("aeroplane", 2), M("bounce") }) { Asides = new[] { A("fist up", "delight", 2), A("look round", "smile"), A("fidget hands", "") }, Every = 7 },
             // Seated, by the same names: what a chair leaves free.
             new("easy, seated", "", new[] { M("rest seated") }) { Asides = new[] { A("look round"), A("stretch") }, Every = 14 },
             new("tired, seated", "", new[] { M("nod off") }) { Asides = new[] { A("yawn", "yawn", 3), A("rub eyes", "yawn", 2) }, Every = 9 },

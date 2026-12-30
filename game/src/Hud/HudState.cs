@@ -6,7 +6,6 @@ namespace Hearth.Hud;
 /// <summary>One need bar: <c>needs.ts shownNeedIds / shownNeedValue</c>, 0..100.</summary>
 public sealed record HudNeed(string Id, string Label, double Value);
 public sealed record HudHelp(HudNeed Need, string ObjectId, string Place, string Offer, string Verb, double X, double Z, double Story);
-public sealed record HudQuestion(string From, string Text, IReadOnlyList<(string Label, HudCommand Answer)> Answers);
 
 /// <summary>
 /// A row of the bonds list: first name and the bond's word (<c>describeBond</c>), and where the pair
@@ -39,6 +38,7 @@ public sealed record HudWant(string Id, string Label, bool Pinned);
 /// </summary>
 public sealed record HudLife
 {
+    public List<string> NamedTraits { get; init; } = new();
     /// <summary>The emotion's id (<c>Moods.EMOTIONS</c>) and its label ("Cheerful").</summary>
     public string Emotion { get; init; } = "content";
     public string EmotionLabel { get; init; } = "Content";
@@ -51,7 +51,6 @@ public sealed record HudLife
     public List<HudCause> AllCauses { get; init; } = new();
     public List<HudWant> Wants { get; init; } = new();
     public List<string> Fears { get; init; } = new();
-    public List<string> Traits { get; init; } = new();
     /// <summary>"Young adult", "Elder".</summary>
     public string Stage { get; init; } = "";
     /// <summary>"Turns 31 in 3 days".</summary>
@@ -151,7 +150,6 @@ public sealed record HudState
     public List<HudNeed> Needs { get; init; } = new();
 
     public List<HudHelp> Help { get; init; } = new();
-    public HudQuestion? Question { get; init; }
     public string Household { get; init; } = "";
     public double Marks { get; init; }
     public string PurseLabel { get; init; } = "";
@@ -180,6 +178,7 @@ public sealed record HudState
     public List<HudBond> Bonds { get; init; } = new();
     /// <summary>The played person's inner life; null when the world runs without lives.</summary>
     public HudLife? Life { get; init; }
+    public QuestionView? Question { get; init; }
     /// <summary>The household's long-term goals, the played person first; empty without lives.</summary>
     public List<HudAim> Aims { get; init; } = new();
     /// <summary>The played person's gathering coming up or on ("Supper at Ash House · tomorrow at 17:30"), or empty.</summary>

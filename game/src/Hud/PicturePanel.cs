@@ -80,6 +80,8 @@ public sealed class PicturePanel
         (string Label, Func<float> Get, Action<float> Set)[] rows =
         {
             ("All", () => s.Master, (v) => s.Master = v),
+            ("Voice", () => s.Voice, (v) => s.Voice = v),
+            ("Activities", () => s.Activity, (v) => s.Activity = v),
             ("Music", () => s.Music, (v) => s.Music = v),
             ("Ambience", () => s.Ambience, (v) => s.Ambience = v),
             ("Steps, doors", () => s.Effects, (v) => s.Effects = v),
