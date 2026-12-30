@@ -82,6 +82,7 @@ public partial class Main : Node3D
         // (Without a screen the window is a stamp: the checks that aim at the screen need one of a size.)
         if (DisplayServer.GetName() == "headless") GetTree().Root.Size = new Vector2I(1280, 720);
         ProcessPriority = -20;
+        Faults.Begin(watchTheEnd: OS.GetCmdlineUserArgs().Length == 0);
         var picture = PictureSettings.Load();
         var pictureChanged = false;
         _air = new Atmosphere { Name = "Atmosphere" };
@@ -108,6 +109,7 @@ public partial class Main : Node3D
         double memEvery = 0;
         var benchEffects = false;
         string? bench = null, benchShots = null, benchStops = null;
+        var benchTries = "";
         var benchFrames = (Settle: 90, Sample: 300);
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
@@ -145,6 +147,7 @@ public partial class Main : Node3D
                 case "--bench-effects": benchEffects = true; break;
                 case "--bench-shots": benchShots = value; break;
                 case "--bench-stops": benchStops = value; break;
+                case "--bench-tries": benchTries = value; break;
                 case "--bench-frames" when value.Split(',') is [var bf, var bs] && int.TryParse(bf, out var settleFor) && int.TryParse(bs, out var sampleFor): benchFrames = (settleFor, sampleFor); break;
                 case "--figure-cache" when value == "off": FigureCache.Off = true; break;
                 case "--timings": PeopleView.Timings = Field.Check = FrameKeeper.Say = true; break;
@@ -224,6 +227,7 @@ public partial class Main : Node3D
         }
         else if (play != null || social != null || walk != null || use != null) _session.Sim.Advance(0);
         _session.Notice += (line) => GD.Print($"Notice: {line}");
+        Faults.Written += OnFault;
         ReadSim();
         _air.Hour = _state.Hour;
         _air.Weather = _state.Weather;
@@ -298,12 +302,14 @@ public partial class Main : Node3D
 
         if (bench != null)
         {
-            _bench = new Bench(new Bench.Hooks { Session = _session, People = _people, Camera = _camera, View = _view, Air = _air, Look = (at) => _lookAt = at }, bench, benchShots, benchStops, benchFrames) { EffectCosts = benchEffects };
+            _bench = new Bench(new Bench.Hooks { Session = _session, People = _people, Camera = _camera, View = _view, Air = _air, Look = (at) => _lookAt = at }, bench, benchShots, benchStops, benchFrames) { EffectCosts = benchEffects, Tries = benchTries };
             AddChild(_bench);
         }
         picture.Apply(GetViewport(), _air.Env, _air.Sun);
         // (A still and the bench want the same picture every time.)
         if (_shot == null && bench == null) AddChild(new FrameKeeper());
+        // (Nothing kept and nothing asked for: the card itself is asked.)
+        if (_shot == null && bench == null && _script == null && !pictureChanged && !PictureSettings.Kept) AddChild(new FirstPicture(picture, () => _view.Batches.Done && _view.Materials.Flora is not { Done: false }, ApplyPicture));
         // The portrait draws at the main view's sample count, so the figures' pipelines serve both.
         _portrait.Msaa3D = GetViewport().Msaa3D;
         // A still's --picture is for that still: it does not change the player's saved choice.
@@ -732,7 +738,13 @@ public partial class Main : Node3D
     public override void _ExitTree()
     {
         LaneDoors.Moved -= OnDoor;
+        Faults.Written -= OnFault;
+        // (The day is written first; then a hung end may be cut short.)
         _session?.Dispose();
+        WayOut.Begin();
+        WayOut.Settle(() => PeopleView.Idle);
+        WayOut.HandBack();
+        Faults.End();
     }
 
     string? _talkingWith;
@@ -746,6 +758,13 @@ public partial class Main : Node3D
             _camera.Pull((them + us) / 2);
         _talkingWith = partner;
     }
+
+    /// <summary>The player is told once that something broke and where it is written down (from any thread: a notice waits its turn).</summary>
+    void OnFault(string file)
+    {
+        if (System.Threading.Interlocked.Exchange(ref _faulted, 1) == 0) _session.Say($"Something went wrong. A report is in the game's folder, under problems: {System.IO.Path.GetFileName(file)}");
+    }
+    int _faulted;
 
     void OnDoor(Vector3 at, bool opening) => _sound?.Door(at, opening);
 

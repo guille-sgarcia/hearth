@@ -1,0 +1,50 @@
+using System;
+using System.Diagnostics;
+using System.Threading;
+using Godot;
+
+namespace Hearth;
+
+/// <summary>
+/// The game closing. Work on other threads (a figure being cut, one being read back) makes meshes and textures through the
+/// renderer, which answers other threads only while the main one keeps it going: once the main loop is over such a thread
+/// waits for ever, and the engine's own end waits for it. So the main thread keeps answering a moment while they finish; and
+/// if the end still hangs, with every save written, the process is ended from outside.
+/// </summary>
+public static class WayOut
+{
+    static bool _closing;
+
+    /// <summary>From here on nothing new is begun, and a hung end is cut short.</summary>
+    public static void Begin()
+    {
+        if (_closing) return;
+        _closing = true;
+        if (OS.IsStdOutVerbose()) GD.Print("Way out");
+        People.Figure.Closing = true;
+        var pid = OS.GetProcessId();
+        new Thread(() => { Thread.Sleep(12000); OS.Kill(pid); }) { IsBackground = true, Name = "Hearth way out" }.Start();
+    }
+
+    /// <summary>Answer the other threads until this is done, two seconds at the most.</summary>
+    public static void Settle(Func<bool> done)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!done() && clock.ElapsedMilliseconds < 2000)
+        {
+            RenderingServer.ForceSync();
+            Thread.Sleep(2);
+        }
+    }
+
+    /// <summary>The textures all surfaces share are kept by the code, not by the scene: hand them back before the renderer counts what is left.</summary>
+    public static void HandBack()
+    {
+        View.Grain.Drop();
+        People.Surfaces.SurfaceMaps.Drop();
+        People.SkinRelief.Drop();
+        // (What C# has let go of but not yet collected still holds its own textures.)
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+    }
+}

@@ -254,6 +254,8 @@ public partial class GameHud : CanvasLayer
     {
         GetViewport().SizeChanged -= Relayout;
         Prefs.Changed -= Preferred;
+        // (Unfolded, the shelf has no More button: it stands in no tree, and nobody else would free it.)
+        if (moreButton?.GetParent() == null) moreButton?.Free();
     }
 
     /// <summary>The player changed a setting or a key.</summary>
