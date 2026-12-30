@@ -60,7 +60,8 @@ public partial class HouseholdView
                     float wave = Mathf.Sin(f*Mathf.Tau*3 + .22f*t);
                     float x = side*(.253f+.258f*f + t*(f-.46f)*.064f);
                     float y = 2.058f - t*(1.232f+.009f*wave);
-                    float depth = (.025f+.009f*t)*wave + face*(t >= .98f ? .007f : .004f);
+                    // A 55 mm kick at the hem keeps the deepest pleat clear of the projecting sill.
+                    float depth = .055f*t*t + (.025f+.009f*t)*wave + face*(t >= .98f ? .007f : .004f);
                     return At(x,y,depth);
                 }
                 var bands = new[] { 0f, .045f, .55f, .98f, 1f };
