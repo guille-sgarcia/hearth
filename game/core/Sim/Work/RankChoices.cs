@@ -50,6 +50,19 @@ public static class RankChoices
                 new("bakery-3", "Cater a community supper", "charisma", 3, 5, -1, (w, a) => Town.Post(w, "work", "The bakery is taking supper orders")),
             },
         },
+        ["ferry"] = new Option[][]
+        {
+            new Option[]
+            {
+                new("ferry-0", "Load freight first", "fitness", 6, -1, 4),
+                new("ferry-1", "Board families together", "charisma", 3, 5, -1),
+            },
+            new Option[]
+            {
+                new("ferry-2", "Add a late crossing", "fitness", 6, -1, 4, (w, a) => Duties.DutyPostOf(w, "ferry")!.Late = true),
+                new("ferry-3", "Moor on time", "handiness", 3, 5, -1, (w, a) => Duties.DutyPostOf(w, "ferry")!.Late = false),
+            },
+        },
     };
 
     static Agent? Worker(World w, string site)
