@@ -37,8 +37,8 @@ internal static class Workday
         if (a.Role != "resident" || act.Stage != "hold" || act.Verb is "sleep" or "care" ||
             act.Clip is not ("sit" or "recline" or "work" or "dance" or "listen" or "watch" or "read" or "tidy" or "strum" or "admire" or "exercise") ||
             a.Queue is { Count: > 0 } || a.Channels?.Hands != null || Commute.Today(w, a) is not { } job ||
-            w.Clock.Minute < job.Start - 120 || w.Clock.Minute >= job.End ||
-            a.Commute is { Status: "arrived" } trip && trip.Day == w.Clock.Day ||
+            w.Clock.Minute < job.Start - 120 || w.Clock.Minute >= job.Start ||
+            SocialModel.GroupOf(w, a.Id)?.Chat?.Asked != null ||
             w.Clock.Minute < Commute.Plan(w, a, job).LeaveBy) return;
         // StopAction keeps the reservation until the normal exit is over.
         Actions.StopAction(w, a);

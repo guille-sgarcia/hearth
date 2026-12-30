@@ -184,14 +184,15 @@ public static partial class Actions
         return false;
     }
 
-    static bool CanLeaveForWork(World world, Agent agent)
+    static bool CanLeaveForWork(World world, Agent agent, bool beforeOpening = false)
     {
         var action = PostureOf(agent);
         // A bored walker can reset ThinkAt every minute. Check the work
         // deadline on the minute tick even if their next stroll isn't due.
         var now = Life.Now(world);
+        var planning = beforeOpening && Rhythm.On(world);
         var due = now >= agent.ThinkAt ||
-            Rhythm.On(world) && world.Life is { } life && Math.Floor(now) > life.Minute;
+            planning && world.Life is { } life && Math.Floor(now) > life.Minute;
         var free = action?.Type switch
         {
             null or "talk" => due,
@@ -199,7 +200,8 @@ public static partial class Actions
             "go" => due && action.Next!.Type == "idle",
             // Lived residents get up via Workday.LeaveHobby and the
             // normal exit. Do not discard a seated pose or its reservation.
-            "use" => !Rhythm.On(world) && (action.Clip ?? action.Verb) is "sit" or "recline",
+            "use" => (!Rhythm.On(world) || !beforeOpening && action.Stage != "exit") &&
+                (action.Clip ?? action.Verb) is "sit" or "recline",
             _ => false
         };
         if (!free || Channels.LiveTalk(agent) != null || agent.Channels?.Hands?.Verb == "eat" && Rhythm.On(world)) return false;
@@ -321,7 +323,7 @@ public static partial class Actions
             if (phase == "early")
             {
                 if (!self || !Rhythm.On(world) || world.LifeOff || minute < job.Start - 120 ||
-                    GoingTo(agent, CommuteAim.Work(job.Site.Id)) || !CanLeaveForWork(world, agent)) continue;
+                    GoingTo(agent, CommuteAim.Work(job.Site.Id)) || !CanLeaveForWork(world, agent, true)) continue;
                 walkToWork = Workday.TimeToWalk(world, agent, job);
                 if (!walkToWork && minute < Commute.Plan(world, agent, job).LeaveBy) continue;
                 phase = "soon";
@@ -349,7 +351,7 @@ public static partial class Actions
             if (Commute.AtWorkplace(agent, job.Site))
             {
                 if (PostureOf(agent) is { Type: "linger", WorkplaceId: not null }) continue;
-                if (!CanLeaveForWork(world, agent)) continue;
+                if (!CanLeaveForWork(world, agent, minute < job.Start)) continue;
                 if (PostureOf(agent) != null) CancelAction(world, agent);
                 var keptAlready = agent.Commute?.Day == world.Clock.Day && agent.Commute.Status == "arrived";
                 Commute.MarkArrived(agent, world.Clock.Day, job.Site.Id, "walk");
@@ -360,7 +362,7 @@ public static partial class Actions
             }
 
             if (!self || Headway.Avoids(world, agent, job.Site.Id)) continue;
-            if (!CanLeaveForWork(world, agent)) continue;
+            if (!CanLeaveForWork(world, agent, minute < job.Start)) continue;
             if (PostureOf(agent) != null) CancelAction(world, agent);
             var late = phase == "open" && Commute.RunningLate(minute, job.Start, false);
             var mode = walkToWork ? "walk" : TripChoice(world, agent, toWork, late);
