@@ -313,7 +313,7 @@ public static class Crime
     {
         var waits = Detecting.Waits(clue);
         return new(clue.Id, clue.Kind, waits || clue.Reading == null ? clue.Text : $"{clue.Text}. {clue.Reading}", waits ? null : clue.Points, waits ? null : clue.Shows, clue.Strength,
-            clue.Place, clue.X, clue.Z, clue.Story, waits, clue.FoundBy ?? "", clue.FoundAt ?? 0, clue.Holder);
+            clue.Place, clue.X, clue.Z, clue.Story, waits, clue.FoundBy ?? "", clue.FoundAt ?? 0, clue.Holder) { Fits = waits ? Array.Empty<string>() : clue.Fits?.ToArray() ?? Array.Empty<string>() };
     }
 
     internal static StatementView View(Statement item) =>

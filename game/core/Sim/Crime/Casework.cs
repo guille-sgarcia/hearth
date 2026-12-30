@@ -12,7 +12,7 @@ namespace Hearth.Core.Sim;
 public sealed record Sleuth(string Id, double Skill, int PerDay, double Bar, double Ahead, int People, int Spots, bool Further, string Manner)
 {
     /// <summary>The constable from the town: thorough enough, a little slow, and content with a little less than certainty.</summary>
-    public static readonly Sleuth Town = new("town", 0.42, 5, 52, 8, 9, 6, true, "calm");
+    public static readonly Sleuth Town = new("town", 0.36, 4, 50, 5, 7, 6, false, "calm");
     /// <summary>How a player who follows every lead goes about it, and one who wants it over with (for the trial: nothing in the game uses them).</summary>
     public static readonly Sleuth Careful = new("careful", 0.7, 9, Law.PROVED, 12, 30, 8, true, "calm");
     public static readonly Sleuth Hasty = new("hasty", 0.4, 6, Law.ARREST, 0, 5, 4, false, "firm");
@@ -40,6 +40,8 @@ public static class Casework
         var ranked = file.Suspects.Where((row) => row.State is not "cleared" && Crime.Find(world, row.Who) != null).OrderByDescending((row) => row.Weight.Total).ThenBy((row) => row.Who, StringComparer.Ordinal).ToList();
         if (file.State == "open" && ranked.Count > 0 && ranked[0].Weight.Total >= style.Bar && ranked[0].Weight.Total - (ranked.Count > 1 ? ranked[1].Weight.Total : 0) >= style.Ahead && Law.MayArrest(world, caseId, ranked[0].Who, by) == null)
             return new("arrest", ranked[0].Who);
+        // Somebody whose word has been borne out is no suspect.
+        foreach (var row in ranked) if (file.State == "open" && row.Weight.Vouched && row.Weight.Total < 30 && Detecting.MayClear(world, caseId, row.Who, by) == null) return new("clear", row.Who);
         // The scene first, while it is fresh.
         foreach (var spot in Detecting.Spots(world, caseId).OrderBy((spot) => spot.Id.EndsWith("/ground", StringComparison.Ordinal) ? 0 : spot.Id.EndsWith("/way", StringComparison.Ordinal) ? 1 : 2).Take(style.Spots))
             if (spot.Done < 1) return new("search", spot.Id);
@@ -99,12 +101,13 @@ public static class Casework
             case "search": Detecting.Search(world, caseId, lead.Target, by, 30, style.Skill); break;
             case "ask": Detecting.Ask(world, caseId, lead.Target, by, lead.Topic, lead.Way, style.Skill, lead.About); break;
             case "name": Detecting.Name(world, caseId, lead.Target, by); break;
+            case "clear": Detecting.Clear(world, caseId, lead.Target, by); break;
             case "arrest": Law.Arrest(world, caseId, lead.Target, by); break;
         }
     }
 
     /// <summary>What takes no time of the day: a name put on the board.</summary>
-    internal static bool Free(Lead lead) => lead.Task == "name";
+    internal static bool Free(Lead lead) => lead.Task is "name" or "clear";
 }
 
 /// <summary>

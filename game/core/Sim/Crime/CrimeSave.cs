@@ -46,6 +46,7 @@ public static class CrimeSave
             (clue.CaseId, clue.Place, clue.Spot, clue.Story) = (clue.CaseId ?? "", clue.Place ?? "", clue.Spot ?? "", Finite(clue.Story, 0));
             clue.Strength = Math.Clamp(clue.Strength, 0, 1);
             if (!Has(SHOWS, clue.Shows)) clue.Shows = "chance";
+            clue.Fits = clue.Fits?.Where((id) => Known(id) && !Young(id)).Distinct().ToList() is { Count: > 0 } fits ? fits : null;
             clue.Fades = Finite(clue.Fades);
             clue.FoundAt = Finite(clue.FoundAt);
             // (What only somebody knew who is gone, nobody knows.)

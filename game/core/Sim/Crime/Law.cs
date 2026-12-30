@@ -26,7 +26,10 @@ public static class Law
         var clues = new List<string>();
         foreach (var clue in Detecting.InHand(world, item))
         {
-            if (clue.Points != who || Detecting.Waits(clue)) continue;
+            if (Detecting.Waits(clue)) continue;
+            // A description fits more than one: it says a little about each of them.
+            if (clue.Points == null && clue.Fits?.Contains(who) == true) { clues.Add(clue.Id); chance *= 1 - clue.Strength; continue; }
+            if (clue.Points != who) continue;
             clues.Add(clue.Id);
             if (clue.Shows == "motive") motive *= 1 - clue.Strength;
             else if (clue.Shows == "means") means *= 1 - clue.Strength;
@@ -40,7 +43,25 @@ public static class Law
         if (item.Statements.Exists((said) => said.Who == who && said.Topic == "confess")) (motive, chance, means) = (motive * 0.25, chance * 0.25, means * 0.25);
         var vouched = Detecting.Vouched(item, who);
         var there = (1 - chance) * (vouched ? 0.4 : 1);
-        return new(1 - motive, there, 1 - means, Math.Round(100 * (0.3 * (1 - motive) + 0.4 * there + 0.3 * (1 - means))), clues, vouched);
+        var weight = new Weight(1 - motive, there, 1 - means, Math.Round(100 * (0.3 * (1 - motive) + 0.4 * there + 0.3 * (1 - means))), clues, vouched);
+        return weight.Holds ? weight : weight with { Lacks = Lacks(world, item, who, weight) };
+    }
+
+    /// <summary>
+    /// What a hearing would say is missing, so that an officer can see it before it is held: which of the three is thin, whether
+    /// something waits for the lab, whether they have been asked where they were. It goes by the file alone.
+    /// </summary>
+    static List<string> Lacks(World world, Case item, string who, Weight weight)
+    {
+        var name = Family.NameOf(world, who);
+        var list = new List<string>();
+        if (weight.Motive < 0.4) list.Add($"Nothing much says why {name} should have");
+        if (weight.Chance < 0.6) list.Add($"Not enough puts {name} there at the time");
+        if (weight.Means < 0.4) list.Add($"Nothing ties {name} to how it was done");
+        if (weight.Vouched) list.Add("Somebody says they were together then");
+        if (Detecting.InHand(world, item).Any(Detecting.Waits)) list.Add("Something still waits for the lab");
+        if (!item.Statements.Exists((said) => said.Who == who && said.Topic == "where")) list.Add($"Nobody has asked {name} where they were");
+        return list;
     }
 
     // ---- held, and heard

@@ -20,14 +20,22 @@ public class InvestigationTrial
 {
     const double DAYS = 14;
 
-    sealed record Real(string Save, string CaseId, string Kind, string Doer, string? Victim, string Way, double Care, bool Cold, string Hour, string Place);
+    sealed record Real(string Save, string CaseId, string Kind, string Doer, string? Victim, string Way, double Care, bool Cold, string Hour, string Place, string Nature, double Best);
 
     static void Out(string text) => Console.WriteLine("OUT " + text);
 
     static Real Take(World world, Plan plan)
     {
         var item = Crime.CaseOf(world, plan.CaseId)!;
-        return new(SaveFormat.SaveWorld(world, "x"), item.Id, item.Kind, item.Doer!, item.Victim, plan.Way!, Plots.Care(world, plan), item.Guilt == null, Time.FormatClock(item.At % 1440), item.Place);
+        var text = SaveFormat.SaveWorld(world, "x");
+        return new(text, item.Id, item.Kind, item.Doer!, item.Victim, plan.Way!, Plots.Care(world, plan), item.Guilt == null, Time.FormatClock(item.At % 1440), Layout.ChunkById(item.Place)?.Kind ?? "out", string.Join("+", Crime.Find(world, item.Doer)?.Life?.Traits ?? new()), Most(SaveFormat.LoadWorld(text), item.Id, item.Doer!));
+    }
+
+    /// <summary>The most anybody could prove from what truly is there now: every clue found, read and told.</summary>
+    static double Most(World world, string caseId, string doer)
+    {
+        foreach (var clue in world.Life!.Crime!.Clues) if (clue.CaseId == caseId && clue.State == "there") (clue.State, clue.Read) = ("found", true);
+        return Law.Weigh(world, Crime.CaseOf(world, caseId)!, doer).Total;
     }
 
     static IEnumerable<Real> Hard(int from, int count)
@@ -100,7 +108,7 @@ public class InvestigationTrial
     }
 
     /// <summary>One copy of the lane, worked one way for a fortnight. What came of it: "right", "wrong", "righted" or "none", and after how many days.</summary>
-    static (string End, double Days, double Best) Work(Real real, string how)
+    static (string End, double Days, double Best, int Charged) Work(Real real, string how)
     {
         BuildLife.ResetPublished();
         var world = SaveFormat.LoadWorld(real.Save);
@@ -113,7 +121,7 @@ public class InvestigationTrial
         if (how != "town")
         {
             var officer = world.Agents.Where((agent) => Grown.Is(agent) && agent.Id != real.Doer && agent.Id != real.Victim && Crime.MayLead(world, real.CaseId, agent.Id) == null && !Disposition.Has(agent, "loner")).OrderBy((agent) => Life.Hash(world, agent.Id, "officer")).FirstOrDefault();
-            if (officer == null) return ("none", DAYS, 0);
+            if (officer == null) return ("none", DAYS, 0, 0);
             by = officer.Id;
             foreach (var agent in world.Agents) agent.Role = agent == officer && style != null ? "player" : "resident";
             world.Town!.Costs = true;
@@ -126,6 +134,8 @@ public class InvestigationTrial
         }
         var item = Crime.CaseOf(world, real.CaseId)!;
         var wrong = false;
+        // Everybody who was arrested for it and had not done it.
+        int Charged() => state.Custody.Where((row) => row.CaseId == item.Id && row.Who != real.Doer).Select((row) => row.Who).Distinct().Count();
         double solved = -1, slot = -1;
         while (Life.Now(world) - start < DAYS * 1440)
         {
@@ -143,10 +153,9 @@ public class InvestigationTrial
                 if (!Casework.Free(lead)) break;
             }
         }
-        // What there would have been, had all of it been found and said.
-        foreach (var clue in state.Clues) if (clue.CaseId == item.Id && clue.State == "there") (clue.State, clue.Read) = ("found", true);
-        var best = Law.Weigh(world, item, real.Doer).Total;
-        return (solved >= 0 ? wrong ? "righted" : "right" : wrong ? "wrong" : "none", solved >= 0 ? solved : DAYS, best);
+        var charged = Charged();
+        var best = Most(world, item.Id, real.Doer);
+        return (solved >= 0 ? wrong ? "righted" : "right" : wrong ? "wrong" : "none", solved >= 0 ? solved : DAYS, best, charged);
     }
 
     [Fact]
@@ -158,11 +167,11 @@ public class InvestigationTrial
         {
             foreach (var real in parts[0] == "hard" ? Hard(int.Parse(parts[1]), int.Parse(parts[2])) : Natural(double.Parse(parts[1]), int.Parse(parts[2])))
             {
-                var line = $"trial {parts[0]} {real.Kind} {real.Way} care {real.Care:0.00} {(real.Cold ? "cold" : "warm")} {real.Hour} {real.Place}";
+                var line = $"trial {parts[0]} {real.Kind} {real.Way} care {real.Care:0.00} {(real.Cold ? "cold" : "warm")} {real.Hour} {real.Place} {real.Nature} most {real.Best:0}";
                 foreach (var how in new[] { "careful", "town", "hasty", "resident" })
                 {
-                    var (end, days, best) = Work(real, how);
-                    line += $" | {how} {end} {days:0.0} {best:0}";
+                    var (end, days, best, charged) = Work(real, how);
+                    line += $" | {how} {end} {days:0.0} {best:0} {charged}";
                 }
                 Out(line);
             }

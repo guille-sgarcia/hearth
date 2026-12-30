@@ -306,12 +306,29 @@ public static class Detecting
         return null;
     }
 
-    /// <summary>Take a name off the board again.</summary>
-    public static bool Clear(World world, string caseId, string who, string by)
+    /// <summary>
+    /// Why a name may not come off the board, or null. It takes a reason: they have said where they were, somebody else says so
+    /// too, and nothing that has been found says otherwise; or the hearing has found it was another.
+    /// </summary>
+    public static string? MayClear(World world, string caseId, string who, string by)
     {
-        if (Crime.CaseOf(world, caseId) is not { } item || !Crime.Officer(world, by) || item.Suspects.Find((row) => row.Who == who) is not { State: "named" } row) return false;
-        row.State = "cleared";
+        if (Crime.CaseOf(world, caseId) is not { } item) return "There is no such case";
+        if (!Crime.Officer(world, by)) return "They cannot do police work now";
+        if (item.Suspects.Find((row) => row.Who == who) is not { State: "named" }) return "They are not on the board";
+        if (item.Hearing is { Guilty: true } heard && heard.Who != who) return null;
+        var name = Family.NameOf(world, who);
+        if (!item.Statements.Exists((said) => said.Who == who && said.Claims != null)) return $"{name} has not said yet where they were";
+        if (Clashes(world, item).Exists((clash) => item.Statements.Exists((said) => said.Id == clash.StatementId && said.Who == who))) return $"What {name} says does not hold";
+        return Vouched(item, who) ? null : $"Nobody has borne out where {name} says they were";
+    }
+
+    /// <summary>Take a name off the board again. Null: done; else why not.</summary>
+    public static string? Clear(World world, string caseId, string who, string by)
+    {
+        if (MayClear(world, caseId, who, by) is { } why) return why;
+        var item = Crime.CaseOf(world, caseId)!;
+        item.Suspects.Find((row) => row.Who == who)!.State = "cleared";
         Crime.Note(world, "cleared", item, $"{Family.NameOf(world, who)} is no longer a suspect", who, by == Crime.TOWN ? null : by);
-        return true;
+        return null;
     }
 }

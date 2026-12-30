@@ -190,7 +190,7 @@ public static class Investigation
             case "ask":
             case "statement": return Detecting.Ask(w, id, who, a.Id, o.Topic, o.Way, skill, o.About).Refused;
             case "name": return Detecting.Name(w, id, who, a.Id);
-            case "clear": return Detecting.Clear(w, id, who, a.Id) ? null : "Cannot clear them";
+            case "clear": return Detecting.Clear(w, id, who, a.Id);
             case "assign": return Crime.Lead(w, id, who) ? null : "Choose another officer";
             case "close": return Crime.Close(w, id, a.Id) ? null : "Cannot close this case";
             case "reopen": return Crime.Reopen(w, id, a.Id) ? null : "Cannot reopen this case";

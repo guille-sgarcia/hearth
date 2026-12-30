@@ -63,6 +63,17 @@ static class Traces
 
     // ---- the deed
 
+    /// <summary>"Tall, and broad": what shows of anybody in the dark.</summary>
+    static string Look(Agent who)
+    {
+        var look = who.Appearance;
+        var tall = look.Height > 0.58 ? "Tall" : look.Height < 0.42 ? "Small" : "Neither tall nor small";
+        return tall + (look.Weight > 0.55 ? ", and heavily built" : look.Weight < 0.4 ? ", and slight" : "");
+    }
+
+    /// <summary>Everybody grown it could have been, by that: themselves among them.</summary>
+    static List<Agent> Alike(World world, Agent who, string? victim) => world.Agents.Where((other) => other.Id != victim && Grown.Is(other) && Look(other) == Look(who)).ToList();
+
     /// <summary>One more who truly saw them, coming or going.</summary>
     internal static void Seen(World world, Case item, Plan plan, Sighting seen)
     {
@@ -72,6 +83,14 @@ static class Traces
         var where = near ? item.Place == Crime.Find(world, item.Victim)?.HomeChunkId || Layout.ChunkById(item.Place)?.Kind == "house" ? $"by {Layout.ChunkById(item.Place)?.Name ?? "the house"}" : "near there" : "out on the lane";
         var clue = Clue("seen", "chance", near ? 0.78 : 0.45, plan.Who, plan.Who, "sight", $"I saw {Name(world, plan.Who)} {where} at about {About(seen.At)}", near ? item.Place : seen.Place, seen.X, seen.Z, seen.Story, "");
         (clue.CaseId, clue.Holder, clue.At) = (item.Id, seen.Who, seen.At);
+        // In the dark, somebody they do not know well is a shape. Most say so; now and then one is sure, and wrong.
+        if (seen.Dark == true && Crime.Find(world, plan.Who) is { } who && SocialModel.Feelings(world, witness.Id, who.Id).Familiarity < 55 && Dice(world, plan, "dark" + witness.Id) < 0.6)
+        {
+            var alike = Alike(world, who, item.Victim);
+            var took = alike.Where((other) => other.Id != who.Id && other.Id != witness.Id && SocialModel.Feelings(world, witness.Id, other.Id).Familiarity >= 30).OrderByDescending((other) => SocialModel.Feelings(world, witness.Id, other.Id).Resentment + SocialModel.Feelings(world, witness.Id, other.Id).Familiarity * 0.3).ThenBy((other) => other.Id, StringComparer.Ordinal).FirstOrDefault();
+            if (took != null && Dice(world, plan, "mistaken" + witness.Id) < 0.4) (clue.Points, clue.Mistaken, clue.Strength, clue.Text) = (took.Id, true, near ? 0.6 : 0.35, $"I saw somebody {where} at about {About(seen.At)}. I took it for {Life.First(took)}");
+            else (clue.Points, clue.Fits, clue.Strength, clue.Text) = (null, alike.Select((other) => other.Id).ToList(), 0.3, $"I saw somebody {where} at about {About(seen.At)}. {Look(who)}, more I could not make out");
+        }
         Crime.Leave(world, clue);
     }
 
@@ -90,12 +109,7 @@ static class Traces
             (clue.CaseId, clue.Reading, clue.Lab, clue.Fades) = (item.Id, reading, lab ? true : null, fades);
             Crime.Leave(world, clue);
         }
-        if (!dead && knew)
-        {
-            var told = Clue("seen", "chance", 0.95, who.Id, who.Id, "sight", $"It was {name}. I looked {name} in the face", item.Place, item.X, item.Z, item.Story, "");
-            told.Holder = target.Id;
-            Here(told, null, false);
-        }
+        if (!dead) Account(world, plan, item, who, target, way, knew);
         // A hand on the door. (Of somebody who lives there it says next to nothing.)
         if (indoors && Dice(world, plan, "print") > care * 0.75)
             Here(Clue("print", "chance", who.HomeChunkId == item.Place ? 0.1 : 0.6, who.Id, who.Id, "deed", "A hand print by the door", item.Place, item.X, item.Z, 0, $"{item.Place}/way"), $"It is {name}'s", true);
@@ -125,6 +139,21 @@ static class Traces
         if (dead && care > 0.62)
             foreach (var clue in state.Clues)
                 if (clue.CaseId == item.Id && clue.State == "there" && clue.Source == "deed" && clue.Kind is "print" or "trace" && Dice(world, plan, "clean" + clue.Kind) < care - 0.25) clue.State = "cleaned";
+    }
+
+    /// <summary>
+    /// The one who got away says what they truly saw: a face, a voice they know, whoever had brought the cup; or, in the dark and
+    /// from behind, a shape, and that it was no more than that.
+    /// </summary>
+    static void Account(World world, Plan plan, Case item, Agent who, Agent target, Way way, bool knew)
+    {
+        var name = Life.First(who);
+        var told = Clue("seen", "chance", 0.95, who.Id, who.Id, "sight", $"It was {name}. I looked {name} in the face", item.Place, item.X, item.Z, item.Story, "");
+        if (way.Id == "cup") (told.Strength, told.Text) = knew ? (0.9, $"{name} brought me that cup, and watched me lift it") : (0.6, $"I set it down after a sip, it was that bitter. {name} had been here just before");
+        else if (!knew) (told.Points, told.Fits, told.Strength, told.Text) = (null, Alike(world, who, target.Id).Select((other) => other.Id).ToList(), 0.35, $"{(way.Places[0] == "out" ? "It was dark, and they came from behind" : "It all went so fast, and the light was out")}. I never saw the face. {Look(who)}, that is all I can say");
+        else if (way.Id == "dark") (told.Strength, told.Text) = (0.8, $"It was dark, but I know that voice. It was {name}");
+        (told.CaseId, told.Holder) = (item.Id, target.Id);
+        Crime.Leave(world, told);
     }
 
     /// <summary>It stood on their own shelf, and it does not any more. Whoever lives there or has called there knows it.</summary>
