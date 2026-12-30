@@ -102,7 +102,7 @@ other's sides. More than 40 cm apart at the shoulders (a grown person and a chil
 and the tall one bows over them. In a kiss the heads tip and turn so that the noses pass. They step in to a hand's breadth
 short, to the side first, and what is measured brings them the rest of the way, so heads and trunks are not in each other on the way
 either.
-`TouchTests.TwoBodiesInAnEmbraceAreTwo` measures it on 22 pairs of all sizes (`HEARTH_REPORT=file` writes the numbers).
+`TouchTests.TwoBodiesInAnEmbraceAreTwo` measures it on 21 kisses and 23 hugs of all sizes (`HEARTH_REPORT=file` writes the numbers).
 
 A held touch lasts as long as the sim has them at that very touch: another kind, a new stamp
 or another person ends it (`Touch.Wanted`), and the next begins from where they stand, the old one's arms going as the new come.
