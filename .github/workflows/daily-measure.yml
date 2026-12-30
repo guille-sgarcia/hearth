@@ -1,0 +1,45 @@
+name: daily-measure
+on:
+  push:
+    branches: [swarm/daily]
+    paths: [.github/workflows/daily-measure.yml]
+permissions:
+  contents: read
+jobs:
+  lives:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [011c1b5d0af9f1fb87edfd9f5b498e4a4d5510da, 449dddf1a09d741112c33254ef61dbfbc5874ffd]
+        part: [0, 1, 2, 3, 4, 5]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          sparse-checkout: game/core
+      - uses: actions/checkout@v4
+        with:
+          ref: 1ebe7011d9bf18df9cfb4e696ad8dbe89bc0d01f
+          path: review
+          sparse-checkout: game/tools/critic
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          mkdir -p game/tools
+          mv review/game/tools/critic game/tools/
+          dotnet build game/tools/critic -c Release -p:WarningLevel=0
+          { python game/tools/critic/keys.py 501 560 ${{ matrix.part }} 6; python game/tools/critic/keys.py 901 918 ${{ matrix.part }} 6; } |
+            xargs -n 3 -P 3 dotnet game/tools/critic/bin/Release/net8.0/Hearth.Core.Tests.dll lives data
+      - uses: actions/upload-artifact@v4
+        with: {name: 'lane-${{ matrix.ref }}-${{ matrix.part }}', path: data, retention-days: 1}
+  totals:
+    needs: lives
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: .github}
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'lane-*', path: data}
+      - run: python .github/daily-summary.py
