@@ -71,6 +71,22 @@ public class SaveDeskTests
     }
 
     [Fact]
+    public async Task OneSaveGivenUpGivesNoOtherUp()
+    {
+        using var late = new ManualResetEventSlim();
+        var desk = new SaveDesk((_, _, _) => late.Wait());
+        // Off to the title screen without a save that takes long; then another game is played and saved.
+        Assert.True(await desk.Leave(() => desk.Keep(Day(), null, "", null), () => { }, (_) => Task.FromResult(Parting.Go), 0.05));
+        _ = desk.Keep(Day(), null, "", null);
+        var finish = Task.Run(() => desk.Finish());
+        await Task.Delay(300);
+        Assert.False(finish.IsCompleted);
+        late.Set();
+        await finish.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.False(desk.Busy);
+    }
+
+    [Fact]
     public async Task SavesGoOneAfterAnother()
     {
         var order = new List<string>();

@@ -268,11 +268,11 @@ public sealed partial class GameMenus : Node, IMenuHost
         if (leaving) return;
         try
         {
-            // (In the middle of opening a day, say: as soon as that is done. On the way out already, nothing changes.)
-            closing = opening || menu.Busy;
+            // (In the middle of opening a day: as soon as that is done. A save that takes long is no reason to wait to ask.)
+            closing = opening || menu.Busy && !Session.Saves.Busy;
             if (closing) return;
             if (!menu.Active) Hold();
-            menu.Leave(true);
+            menu.Leave(true, always: true);
         }
         catch (Exception error)
         {

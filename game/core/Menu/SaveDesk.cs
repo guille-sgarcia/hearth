@@ -24,7 +24,8 @@ public sealed class SaveDesk
     public readonly record struct Day(string Game, string Text, SaveCard Card);
 
     readonly Action<string?, Day, byte[]?> write;
-    readonly TaskCompletionSource abandoned = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>Done when the player gives up the saves asked for so far; a later one is waited for again.</summary>
+    TaskCompletionSource abandoned = new(TaskCreationOptions.RunContinuationsAsynchronously);
     Task last = Task.CompletedTask;
 
     public SaveDesk(SaveSlots slots) : this((id, day, picture) =>
@@ -50,6 +51,7 @@ public sealed class SaveDesk
     {
         var work = After(last, day, id, title, picture);
         last = work;
+        if (abandoned.Task.IsCompleted) abandoned = new(TaskCreationOptions.RunContinuationsAsynchronously);
         return work;
     }
 

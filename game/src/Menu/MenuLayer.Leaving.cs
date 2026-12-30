@@ -12,9 +12,10 @@ public sealed partial class MenuLayer
     bool parting;
 
     /// <summary>Leave for the title screen, or shut the game. With autosaving switched off it is asked whether to save.</summary>
-    public async void Leave(bool quit)
+    /// <param name="always">Over a save the menu is still waiting for, too.</param>
+    public async void Leave(bool quit, bool always = false)
     {
-        if (Busy) return;
+        if (parting || busy && !always) return;
         parting = true;
         var go = false;
         try

@@ -371,12 +371,19 @@ public sealed class PlaySession : IHudSession, IDisposable
         return Saves.Keep(day, id, title, picture);
     }
 
+    /// <summary>What is being written is on the disk; false when that takes too long to stand and wait for.</summary>
+    async Task<bool> Written()
+    {
+        var writing = Saves.Idle;
+        return await Task.WhenAny(writing, Task.Delay(15000)) == writing;
+    }
+
     /// <summary>Open a saved game and put it in. Null when it is in, else what went wrong.</summary>
     public async Task<string?> OpenSlot(string id, Action<string>? say = null)
     {
         try
         {
-            await Saves.Idle;
+            if (!await Written()) return "a save is still being written. Try again in a moment";
             var world = await Task.Run(() => Slots.Open(id, say ?? Say));
             if (world == null) return "That saved day is not there any more.";
             await Replace(world);
@@ -403,7 +410,7 @@ public sealed class PlaySession : IHudSession, IDisposable
     {
         try
         {
-            await Saves.Idle;
+            if (!await Written()) { Say("Could not load: a save is still being written. Try again in a moment"); return; }
             var game = await Sim.Ask(SaveSlots.GameOf);
             var (slot, other) = await Task.Run(() => (Slots.QuickFor(game, out var strange), strange));
             if (slot == null) { Say("This game has no quick save yet"); return; }
