@@ -4,6 +4,9 @@ using Godot;
 using Hearth.Build;
 using Hearth.Core.Sim;
 using Hearth.View;
+using Hearth.Hud;
+using System.Linq;
+using static Hearth.Hud.HudParts;
 
 namespace Hearth.Play;
 
@@ -50,6 +53,71 @@ public partial class PlayBuild : Node
         // BuildMode is a Node3D: it goes under the lane's 3D root (our parent).
         GetParent().CallDeferred(Node.MethodName.AddChild, Build);
         Build.Closed += Close;
+        _session.ViewCommand += HomesCommand;
+    }
+
+    public override void _ExitTree() => _session.ViewCommand -= HomesCommand;
+
+    void HomesCommand(HudCommand command)
+    {
+        if (command is HudCommand.Homes && !Active) ShowHomes();
+    }
+
+    async void ShowHomes()
+    {
+        var popup = new PopupPanel { Name = "Homes", Theme = BuildTheme.Get() };
+        AddChild(popup);
+        var list = Column(10);
+        popup.AddChild(list);
+        var header = Row(12);
+        list.AddChild(header);
+        var title = Text("NameLabel", "Homes on Cinder Lane");
+        title.SizeFlagsHorizontal = Godot.Control.SizeFlags.ExpandFill;
+        header.AddChild(title);
+        header.AddChild(Button("PillButton", "Close", popup.Hide));
+        var options = Row(8);
+        list.AddChild(options);
+        var buy = new CheckButton { Text = "Buy instead of rent" };
+        var sell = new CheckButton { Text = "Sell purchased furniture" };
+        options.AddChild(buy);
+        options.AddChild(sell);
+        var rows = Column(6);
+        list.AddChild(rows);
+        var request = 0;
+        async System.Threading.Tasks.Task Refresh()
+        {
+            var serial = ++request;
+            var buying = buy.ButtonPressed;
+            var selling = sell.ButtonPressed;
+            var offers = await _session.Sim.Ask(world =>
+            {
+                var id = world.Agents.First(a => a.Role == "player").HouseholdId;
+                return HomeHousing.Homes(world, id, buying, selling);
+            });
+            if (!GodotObject.IsInstanceValid(rows) || serial != request) return;
+            foreach (var child in rows.GetChildren()) { rows.RemoveChild(child); child.QueueFree(); }
+            foreach (var offer in offers)
+            {
+                var row = Row(14);
+                rows.AddChild(row);
+                var label = Text("MetaLabel", $"{offer.Name}   ·   {offer.Beds} beds   ·   {offer.Rent} rent   ·   {offer.Price} to buy");
+                label.SizeFlagsHorizontal = Godot.Control.SizeFlags.ExpandFill;
+                row.AddChild(label);
+                var due = offer.Due >= 0 ? $"Pay {offer.Due}" : $"Receive {-offer.Due}";
+                var button = Button("PillButton", offer.Reason ?? $"Move in · {due}", () =>
+                {
+                    popup.Hide();
+                    _session.Post(new HudCommand.MoveHome(offer.Lot, buying, selling));
+                });
+                button.Disabled = offer.Reason != null;
+                row.AddChild(button);
+            }
+        }
+        buy.Toggled += async _ => await Refresh();
+        sell.Toggled += async _ => await Refresh();
+        popup.PopupHide += popup.QueueFree;
+        await Refresh();
+        if (GodotObject.IsInstanceValid(popup)) popup.PopupCentered(new Vector2I(660, 0));
     }
 
     bool _dutyAsked;

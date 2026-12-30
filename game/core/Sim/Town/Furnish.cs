@@ -272,10 +272,17 @@ public static class Furnish
         var serial = 1;
         string Id() => $"newcomer-{kind}-{serial}";
         while (model.Furniture.Any((item) => item.Id == Id())) serial++;
-        FurniturePiece At(double x, double z, double rotation, double story) => new()
+        return FindSpace(model, new FurniturePiece
         {
-            Id = Id(), Kind = piece, Catalog = catalog, Rotation = rotation, Footprint = new Footprint(width, depth), Story = story, Paid = 0, Position = new Vec2(x, z),
-        };
+            Id = Id(), Kind = piece, Catalog = catalog, Footprint = new Footprint(width, depth), Paid = 0,
+        });
+    }
+
+    internal static HouseholdModel? FindSpace(HouseholdModel model, FurniturePiece item)
+    {
+        var (width, depth) = (item.Footprint.Width, item.Footprint.Depth);
+        FurniturePiece At(double x, double z, double rotation, double story) =>
+            item with { Rotation = rotation, Story = story, Position = new Vec2(x, z) };
         for (var story = 0; story <= Stories.MAX_STORY; story++)
         foreach (var room in Rooms.DeriveRooms(model, story).OrderByDescending((room) => Math.Abs(Geom.PolygonArea(room.Polygon))))
         {

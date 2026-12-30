@@ -15,7 +15,7 @@ public sealed record TenureResult(bool Ok, string? Detail, string? Reason)
 }
 
 /// <summary>housing.ts: rent or own the house a household already lives in.</summary>
-public static class HomeHousing
+public static partial class HomeHousing
 {
     /// <summary>How often the neighbourhood clock bills a rented home.</summary>
     public const double HOME_RENT_PERIOD = Hearth.Core.Economy.Time.DAY_SIM_SECONDS;

@@ -66,4 +66,40 @@ public class HomeLotsTests
         Assert.Contains(loaded.Buildings["ash-house"].Furniture, p => p.Id == "garden-1");
         Assert.Equal("birch-house", BuildLife.OpenHome(loaded).Value.AdoptedStructureId);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MovingTakesOrSellsTheHouseholdsPurchases(bool sell)
+    {
+        var world = Worlds.CreateLane(7);
+        var mira = world.Agents.First(a => a.Id == "mira");
+        var nia = world.Agents.First(a => a.Id == "nia");
+        Assert.False(HomeHousing.MoveHome(world, "ash", "maple-house").Ok);
+        Life.Relocate(world, nia, "birch");
+        Edit(world, "ash-house", 5);
+        var before = Marks(world, "ash");
+        var jobs = world.Economy.Households.Single(h => h.Id == "ash").Employments;
+        mira.Memory.Add(new Memory { Text = "Our first day" });
+        var moved = HomeHousing.MoveHome(world, "ash", "maple-house", sell: sell);
+        Assert.True(moved.Ok, moved.Reason);
+        var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world));
+        BuildLife.PublishHousehold(copy);
+        Assert.Contains("ash-house", Lodging.EmptyHouses(copy));
+        Assert.DoesNotContain(copy.Buildings["ash-house"].Furniture, p => p.Id == "garden-1");
+        Assert.Equal(!sell, copy.Objects.Any(o => o.ChunkId == "maple-house" && o.Id.EndsWith("garden-1")));
+        Assert.Equal(before - Hearth.Core.Economy.Catalog.MOVE_COST_MARKS + (sell ? 3 : 0), Marks(copy, "ash"));
+        var purse = copy.Economy.Households.Single(h => h.Id == "ash");
+        Assert.Equal("maple-house", purse.ResidencePlaceId);
+        Assert.Equal(jobs.Select(j => j.CharacterId), purse.Employments.Select(j => j.CharacterId));
+        Assert.Contains(copy.Agents.Single(a => a.Id == "mira").Memory, m => m.Text == "Our first day");
+        foreach (var a in copy.Agents.Where(a => a.HouseholdId == "ash"))
+        {
+            Assert.Equal("maple-house", a.HomeChunkId);
+            Assert.True(Commute.AtHome(a));
+        }
+        Assert.Contains(copy.Objects, o => o.ChunkId == "maple-house" && o.Kind == "bed");
+        Assert.Contains(copy.Objects, o => o.ChunkId == "maple-house" && o.Kind == "cupboard");
+        Assert.Equal("ash", copy.Economy.Leases.Single(l => l.PlaceId == "maple-house").OccupantHouseholdId);
+    }
 }

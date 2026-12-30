@@ -41,7 +41,7 @@ public interface IHudSession
 public abstract record HudCommand(string Kind)
 {
     /// <summary>True for the commands <see cref="HudSimCommands.Apply"/> runs on the world; the rest are the view's or the app's.</summary>
-    public bool IsSim => this is not (Follow or Floor or Walls or MakeOver or Save or Load or Menu or Build or Look or Focus);
+    public bool IsSim => this is not (Follow or Floor or Walls or MakeOver or Save or Load or Menu or Build or Homes or Look or Focus);
 
     /// <summary>Sim minutes per real second (<c>Time.PACE_SCALE</c>; 0 holds the day).</summary>
     public sealed record Pace(double Scale) : HudCommand("pace");
@@ -64,6 +64,8 @@ public abstract record HudCommand(string Kind)
     public sealed record Dress(string AgentId, string Occasion) : HudCommand("dress");
     public sealed record Duty(DutyOrder Order) : HudCommand("duty");
     /// <summary>Buy the played home, or go back to renting it.</summary>
+    public sealed record Homes() : HudCommand("homes");
+    public sealed record MoveHome(string Lot, bool Purchase, bool Sell) : HudCommand("moveHome");
     public sealed record Tenure() : HudCommand("tenure");
     /// <summary>Play another household (null: the next one).</summary>
     public sealed record SwitchHome(string? HouseholdId) : HudCommand("switchHome");

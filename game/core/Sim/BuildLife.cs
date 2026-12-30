@@ -232,14 +232,19 @@ public static class BuildLife
         if (home == null || PurseHousehold(world) == null) return Model.Fail("household", "Choose a household first");
         lot ??= home.HomeChunkId;
         if (lot != home.HomeChunkId) return Model.Fail("permission", $"You can only edit your own home, {home.Name}");
+        return Model.Ok(ShellFor(world, home.Id, lot));
+    }
+
+    internal static HouseholdModel ShellFor(World world, string householdId, string lot)
+    {
         if (!world.Buildings.TryGetValue(lot, out var shell))
         {
-            shell = AdoptStructure(Sample.CreateHousehold(home.Id, lot), lot, AshBathOn(world));
+            shell = AdoptStructure(Sample.CreateHousehold(householdId, lot), lot, AshBathOn(world));
             // A migrated house can already own the original unqualified object ids.
             if (lot != AshBath.HOUSE || world.Buildings.Values.Any(m => m.AdoptedStructureId != null && m.ObjectPrefix == null))
                 shell.ObjectPrefix = lot + "/";
         }
-        return Model.Ok(Builtins.Adopt(Model.CloneModel(shell), world));
+        return Builtins.Adopt(Model.CloneModel(shell), world);
     }
 
     public static PursePort PursePort(World world) => new(marks => ChargePurse(world, marks), marks => RefundPurse(world, marks));
