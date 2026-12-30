@@ -38,8 +38,25 @@ jobs:
       - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
       - run: |
           i=${{ matrix.part }}
-          { for n in 0 1 2 3 4; do echo "natural $((63001 + i * 5 + n)) 6"; done; echo "hard $((1 + i * 1000)) 12"; } |
+          { for n in 0 1 2 3 4; do echo "natural $((65001 + i * 5 + n)) 7"; done; echo "hard $((1 + i * 1000)) 8"; } |
             xargs -P4 -I{} sh -c 'HEARTH_TRIAL="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~InvestigationTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth.Core" '
+  why:
+    if: contains(github.event.head_commit.message, '[why]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: |
+          i=${{ matrix.part }}
+          for n in 0 1 2 3 4 5 6 7; do echo "natural $((64001 + i * 8 + n)) 8"; done |
+            xargs -P4 -I{} sh -c 'HEARTH_TRIAL_WHY=1 HEARTH_TRIAL="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~InvestigationTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth.Core" '
   stress:
     if: contains(github.event.head_commit.message, '[stress]')
     runs-on: ubuntu-latest
@@ -73,16 +90,3 @@ jobs:
       - run: |
           for s in 61001 61002 61003 61004 61005 61006 61007 61008 61009 61010 61011 61012; do echo "$s 84"; done |
             xargs -P3 -I{} sh -c 'HEARTH_HASH="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~LaneHashTests --logger "console;verbosity=detailed" | grep -E "OUT |Failed" '
-  before:
-    if: contains(github.event.head_commit.message, '[before]')
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        ref: ['${{ github.sha }}', '61bf34898d1262cc9fcf86fe9f49c7b875114a60']
-    steps:
-      - uses: actions/checkout@v4
-        with: {ref: '${{ matrix.ref }}'}
-      - uses: actions/setup-dotnet@v4
-        with: {dotnet-version: '8.0.x'}
-      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --logger "console;verbosity=normal" --filter 'FullyQualifiedName~AThirstyPlantGetsWateredOnItsOwn|FullyQualifiedName~APickedTopicWithSomeoneAcrossTheRoomWalksOverAndRaisesIt' | grep -E "Failed |Passed |Failed:|Passed:|across|topic|nobody"

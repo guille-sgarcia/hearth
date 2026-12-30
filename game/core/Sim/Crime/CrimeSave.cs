@@ -162,6 +162,7 @@ public static class CrimeSave
         item.Stays = (item.Stays ?? new()).Where((stay) => stay != null && known(stay.Who) && !string.IsNullOrEmpty(stay.Place) && double.IsFinite(stay.From) && double.IsFinite(stay.Until)).ToList();
         (item.Guilt, item.Found) = (Finite(item.Guilt) is double guilt ? Math.Clamp(guilt, 0, 100) : null, Finite(item.Found));
         if (!known(item.Hush)) item.Hush = null;
+        item.Afraid = item.Afraid?.Where((id) => known(id)).Distinct().ToList() is { Count: > 0 } afraid ? afraid : null;
         if (item.Hearing is { } hearing)
         {
             if (!known(hearing.Who) || !double.IsFinite(hearing.At)) item.Hearing = null;

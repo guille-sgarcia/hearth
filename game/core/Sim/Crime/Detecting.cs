@@ -221,9 +221,20 @@ public static class Detecting
     {
         var truly = item.Stays.FirstOrDefault((stay) => stay.Who == me.Id && stay.From <= item.At && stay.Until >= item.At)?.Place;
         var claim = me.Id == item.Doer ? item.Alibi ?? me.HomeChunkId : truly;
-        if (me.Id == item.Doer && claim != truly) said.False = true;
+        // Somebody who had it in for the victim, or was about there that evening, and did nothing, may be frightened into a lie:
+        // "at home" is what one says. It is as false as the other one, and it will look as bad.
+        if (me.Id != item.Doer && truly != null && truly != me.HomeChunkId && Afraid(world, item, me)) (claim, item.Afraid) = (me.HomeChunkId, (item.Afraid ?? new()).Append(me.Id).Distinct().ToList());
+        if (claim != truly && (me.Id == item.Doer || item.Afraid?.Contains(me.Id) == true)) said.False = true;
         said.Claims = claim;
         said.Text = claim == null ? "I could not tell you where I was, not to the minute" : claim == me.HomeChunkId ? "I was at home" : $"I was {At(claim)}";
+    }
+
+    static bool Afraid(World world, Case item, Agent me)
+    {
+        if (item.Afraid?.Contains(me.Id) == true) return true;
+        var points = item.Victim != null && Life.FeudOf(world, me.Id, item.Victim) != "" ? 0.35 : 0;
+        if (Crime.StateOf(world).Clues.Exists((clue) => clue.CaseId == item.Id && clue.Points == me.Id && clue.Shows == "chance")) points += 0.25;
+        return points > 0 && Life.Hash(world, item.Id + me.Id, "afraid") < points + (Disposition.Has(me, "anxious") ? 0.15 : 0);
     }
 
     /// <summary>"at the Bakery", "on Cinder Green".</summary>
