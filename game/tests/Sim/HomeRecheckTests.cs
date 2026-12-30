@@ -235,6 +235,21 @@ public class HomeRecheckTests
     }
 
     [Fact]
+    public void ThePlayedResidentKeepsEatingForFiveDaysOnTheStartingPurse()
+    {
+        var w = Cottage(11);
+        var player = w.Agents.Single(a => a.Role == "player");
+        w.Clock.TimeScale = Time.PACE_SCALE[3];
+        var firstDay = w.Clock.Day;
+        for (int i = 0; i < 800; i++)
+        {
+            SimLoop.Simulate(w, 1);
+            Assert.True(player.Needs.Hunger > 0, $"Day {w.Clock.Day} at {Time.FormatClock(w.Clock.Minute)}");
+        }
+        Assert.Equal(firstDay + 5, w.Clock.Day);
+    }
+
+    [Fact]
     public void WithoutATableEvenTheLastSnackCanBeEatenStanding()
     {
         var w = Cottage();
