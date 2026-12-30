@@ -168,6 +168,28 @@ public class DailyTests
     }
 
     [Fact]
+    public void APackedMealTakesTimeAndKeepsTheBankedShiftThroughReload()
+    {
+        var (w, a, job) = Morning(3437, "adele");
+        w.Clock.Minute = job.Start + 65;
+        (a.X, a.Z) = (job.Site.UseX, job.Site.UseZ);
+        Shift.BeginShift(a, job.Site.Id, w);
+        a.Needs.Hunger = 23;
+        SimLoop.Simulate(w, 2 / 9.0);
+        Assert.Equal("eat", a.Channels?.Hands?.Verb);
+        var banked = a.Action!.Banked;
+        var partial = a.Needs.Hunger;
+        Assert.InRange(partial, 23, 50);
+        w = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "lunch"));
+        a = w.Agents.Single(p => p.Id == a.Id);
+        SimLoop.Simulate(w, 8 / 9.0);
+        Assert.Null(a.Channels?.Hands);
+        Assert.Equal("shift", a.Action?.Type);
+        Assert.True(a.Action!.Banked > banked);
+        Assert.InRange(a.Needs.Hunger, 50, 75);
+    }
+
+    [Fact]
     public void AnOrdinaryWashDoesNotCostTheFirstPayBlock()
     {
         var (w, p, job) = Morning(3318, "adele");
