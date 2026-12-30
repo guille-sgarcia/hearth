@@ -76,4 +76,82 @@ public class LongRunFixesTests
         });
         Assert.Equal("Nia and Ren came by Ash House.", Copy(w).Life!.Journal!.Days[^1].Lines[0].Text);
     }
+
+    /// <summary>Hungry, dirty, nothing in the house and the café shut: they get their wash, not a minute of it over and over.</summary>
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(9.5, false)]
+    public void AnUrgeStopsWhatTheyAreAtOnlyAsItComesOn(double hunger, bool goesOn)
+    {
+        var w = Lane();
+        var nia = P(w, "nia");
+        var use = new Action { Type = "use", ObjectId = "moss-sink", Verb = "wash", Clip = "rinse", Remaining = 20, Stage = "hold", StageTime = 0, Label = "Wash" };
+        (nia.Channels, nia.Action) = (null, use);
+        Channels.EnsureChannels(nia);
+        nia.Needs.Hunger = hunger;
+        Autonomy.Interrupts(w);
+        Assert.Equal(goesOn ? "hold" : "exit", use.Stage);
+    }
+
+    [Theory]
+    [InlineData(3, false)]
+    [InlineData(45, true)]
+    public void ABabyWakesWhoeverCanGetUpAndNotSomebodyWornOut(double energy, bool woken)
+    {
+        var w = Lane();
+        SimLoop.Simulate(w, 1);
+        foreach (var id in new[] { "adele", "ren" }) P(w, id).AgeYears = 32;
+        Life.Couple(w, P(w, "adele"), P(w, "ren"), "living");
+        Expect.Give(w, "adele", "ren", 0.5);
+        var infant = w.Life!.Family!.Infants[^1];
+        var home = w.Agents.Where((a) => a.HouseholdId == infant.HouseholdId).ToList();
+        (w.Clock.Day, w.Clock.Minute) = (w.Clock.Day + 1, 180);
+        var beds = w.Objects.Where((o) => o.ChunkId == home[0].HomeChunkId && ObjectActions.FixtureOf(o) == "bed").ToList();
+        for (var i = 0; i < home.Count; i++)
+        {
+            var bed = beds[i % beds.Count];
+            (home[i].Queue, home[i].Channels, home[i].X, home[i].Z) = (new(), null, bed.X, bed.Z);
+            home[i].Action = new Action { Type = "use", ObjectId = bed.Id, Verb = "sleep", Clip = "sleep", Remaining = 400, Stage = "hold", StageTime = 0, Label = "Sleep" };
+            Channels.EnsureChannels(home[i]);
+        }
+        (infant.Asleep, infant.Rest, infant.Held, infant.Crying) = (false, 60, null, Life.Now(w) - 5);
+        var up = false;
+        for (var i = 0; i < 20; i++)
+        {
+            (infant.Fed, infant.Comfort, infant.Clean) = (5, 5, 5);
+            foreach (var a in home) a.Needs.Energy = energy;
+            SimLoop.Simulate(w, 0.5);
+            up |= home.Any((a) => a.Life!.Moodlets.Any((m) => m.Id == "broken-night"));
+        }
+        Assert.Equal(woken, up);
+    }
+
+    [Fact]
+    public void TheHomeSomebodyMovedOutOfIsForgottenWhenItIsGone()
+    {
+        var w = Lane();
+        Life.Couple(w, P(w, "adele"), P(w, "ren"), "living");
+        var bond = w.Life!.Bonds.First((b) => b.A == "adele" && b.B == "ren");
+        (bond.Mover, bond.LeftHome) = ("ren", "a-house-that-was");
+        Passing.Die(w, P(w, "hugo"));
+        Assert.Null(bond.LeftHome);
+        Assert.Equal("ren", bond.Mover);
+    }
+
+    [Fact]
+    public void ToldNoAResidentLeavesThemBeForAWhile()
+    {
+        var w = Lane();
+        var (tess, nia) = (P(w, "tess"), P(w, "nia"));
+        SocialModel.Nudge(w, "nia", "tess", ("friendship", -90), ("resentment", 90), ("trust", -90));
+        Assert.True(SocialOffers.PerformSocial(w, tess, nia, "confide").Refused);
+        Assert.True(Headway.Avoids(w, tess, "nia"));
+        w.Clock.Minute += Headway.AVOID + 1;
+        Assert.False(Headway.Avoids(w, tess, "nia"));
+        // The played one may try again at once.
+        var me = w.Agents.First((a) => a.Role == "player");
+        SocialModel.Nudge(w, "nia", me.Id, ("friendship", -90), ("resentment", 90), ("trust", -90));
+        Assert.True(SocialOffers.PerformSocial(w, me, nia, "confide").Refused);
+        Assert.False(Headway.Avoids(w, me, "nia"));
+    }
 }

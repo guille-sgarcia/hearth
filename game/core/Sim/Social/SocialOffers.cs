@@ -486,6 +486,7 @@ public static class SocialOffers
             }
             SocialModel.Recall(world, actor, $"{First(target)} kept their distance");
             Life.OnRefused(world, actor, target, BaseOf(offerId), reply.Snub);
+            Headway.TakeNo(world, actor, target.Id);
             return new SocialResult(reply.Line, actor.Role == "player", true, new List<string>(), new List<SocialMove>());
         }
         var chosen = reply.Kind == "change" ? reply.OfferId! : offerId;

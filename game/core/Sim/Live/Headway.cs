@@ -65,6 +65,16 @@ public static class Headway
 
     public static bool Avoids(World world, Agent agent, Intent intent) => agent.Life?.Avoid != null && Avoids(world, agent, KeyOf(world, intent));
 
+    /// <summary>
+    /// Told no, a resident leaves them be for a while. (With a present to give, somebody crossed the lane to ask again every
+    /// hour, all through a picnic they kept turning back to.) The player asks as often as they please.
+    /// </summary>
+    internal static void TakeNo(World world, Agent agent, string who)
+    {
+        if (!Rhythm.On(world) || agent.Role == "player" || agent.Life is not { } life) return;
+        (life.Avoid ??= new Dictionary<string, double>())[who] = Life.Now(world) + AVOID;
+    }
+
     /// <summary>Once a sim minute.</summary>
     public static void Tick(World world)
     {

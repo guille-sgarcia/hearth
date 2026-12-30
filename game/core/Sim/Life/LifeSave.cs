@@ -88,6 +88,11 @@ public static class LifeSave
         if (world.Life is not { } state) return;
         var ids = new HashSet<string>(world.Agents.Select((agent) => agent.Id));
         var homes = new HashSet<string>(world.Households.Select((home) => home.Id));
+        foreach (var bond in state.Bonds)
+        {
+            if (bond.Mover != null && !ids.Contains(bond.Mover)) bond.Mover = null;
+            if (bond.LeftHome != null && !homes.Contains(bond.LeftHome)) bond.LeftHome = null;
+        }
         WorksSave.Clean(world, state, ids, homes);
         HomePurse.Clean(state, homes);
         foreach (var renovation in state.Renovations ?? new()) renovation.Seen.RemoveAll((id) => !ids.Contains(id));

@@ -171,8 +171,10 @@ public static class Care
         if (played != null && crying - crossed < 1 && crying >= 0 && crying <= crossed + 1) Actions.Notify(world, $"{first} is {Word(infant)}");
         if (crying >= WAKES)
         {
+            // (Nobody is woken who is worn right out, nor twice in half an hour: they would lie down again, be
+            // got up again, and never sleep nor come. Somebody else hears it then.)
             // Whoever did not go last goes now. The played person gets up only when there is nobody else.
-            var able = grown.Where((agent) => agent.Role != "player" && Autonomy.MayThink(world, agent) && agent.Needs.Hunger > 8)
+            var able = grown.Where((agent) => agent.Role != "player" && Autonomy.MayThink(world, agent) && agent.Needs.Hunger > 8 && agent.Needs.Energy > 6 && !(agent.Life?.Tend > now))
                 .OrderBy((agent) => (agent.Id == infant.Carer ? 1 : 0) + (Family.PersonOf(world, infant.Id)?.Parents.Contains(agent.Id) == true ? 0 : 2) + (AsleepNow(agent) ? 0.5 : 0))
                 .ThenBy((agent) => agent.Id, StringComparer.Ordinal).FirstOrDefault();
             if (able != null)

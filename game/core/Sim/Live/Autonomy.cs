@@ -218,6 +218,9 @@ public static class Autonomy
             var running = Channels.RunningActivities(agent);
             if (running.Count == 0) continue;
             if (running.Any((a) => !Breakable(a, urge))) continue;
+            // Only as it comes on. What they take up when it is already bad was the best to be had (no food in,
+            // and the café shut), and stopping that every minute would leave them doing nothing at all.
+            if (!ComingOn(agent)) continue;
             Actions.StopAction(world, agent);
             agent.ThinkAt = Life.Now(world);
         }
@@ -234,6 +237,9 @@ public static class Autonomy
         if (agent.Needs.Energy < 6) return "Exhausted";
         return null;
     }
+
+    /// <summary>The urge is new: a need has only just gone under its line.</summary>
+    static bool ComingOn(Agent agent) => agent.Needs.Hunger is > 8 and < 10 || agent.Needs.Energy is > 4.5 and < 6;
 
     /// <summary>
     /// Whether an urgent need may stop this activity: only a use in progress (a trip may well be the way to
