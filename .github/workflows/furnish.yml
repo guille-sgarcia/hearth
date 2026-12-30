@@ -26,4 +26,5 @@ jobs:
         with: { dotnet-version: '8.0.x' }
       - run: |
           cp .github/furnish-probe.txt game/tools/punctual/Program.cs
+          sed -i '/log.Count++/i            Console.WriteLine($"RESCUE {a.Id} {watch.X} {watch.Z} {watch.Story} {now}");' game/core/Sim/Stranded.cs
           dotnet run --project game/tools/punctual -c Release -- ${{ matrix.trial }}

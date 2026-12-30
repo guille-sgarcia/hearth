@@ -81,7 +81,10 @@ internal sealed class LaneInteriors
     // Mira & Jonah Ellison
     void Ash()
     {
-        Wall(7.46, 0, 7.46, 2.66);
+        Wall(7.46, 0, 7.46, 2.14);
+        Move("ash-bed", 8.39, 1.24);
+        Move("ash-spare-bed-1", 10.36, 1.32, Up);
+        Move("ash-lamp", 9.36, 1.05);
         Move("ash-fridge", 4.44, 3.32, Up);
         Move("ash-sofa", 3.1, 7.98);
         Move("ash-television", 2.58, 5.71, Up);
@@ -108,8 +111,7 @@ internal sealed class LaneInteriors
     void Loft()
     {
         story = 1;
-        model.Furniture.RemoveAll(p => p.Builtin == "ash-spare-bed-1");
-        Put("room-bedroom-single-bed", 2.08, 1.67);
+        Put("loveseat", 1.92, 2.45, Right);
         Put("rug-woven", 7.52, 4.28);
         Put("plant-palm", 8.86, 1.29);
         Wall(0, 4.7, 3.28, 4.7);
@@ -133,7 +135,7 @@ internal sealed class LaneInteriors
     // Adele Voss & Ren Park
     void Birch()
     {
-        Wall(3.81, 5, 3.81, 6.63);
+        Wall(3.81, 6.4, 3.81, 7.34);
         Wall(8.24, 5, 8.24, 9, 6.77);
         Put("room-bathroom-arched-mirror", 8.39, 5.59, Right);
         Put("room-decor-ceiling-light", 5.5, 1.35);
@@ -147,9 +149,9 @@ internal sealed class LaneInteriors
         Put("chair-plain", 3.51, 2.88, Left);
         Put("room-bathroom-shower-stall", 10.26, 5.83);
         Put("room-bathroom-skirted-toilet", 9.02, 8.4, Up);
-        Move("birch-bed-2", 1.14, 7.62);
-        Move("birch-bed", 6.27, 7.65, Left);
-        Put("dresser", 2.92, 8.52, Up);
+        Move("birch-bed-2", 2.35, 7.36);
+        Move("birch-bed", 5.91, 7.6, Left);
+        Put("dresser", 1.04, 8.52, Up);
         Put("wardrobe", 0.61, 5.93, Right);
         Move("birch-desk", 4.68, 8.47);
         Move("birch-stereo", 7.61, 2.59);
@@ -182,9 +184,9 @@ internal sealed class LaneInteriors
         Put("chair-plain", 2.73, 1.82);
         Put("room-bathroom-skirted-toilet", 2.29, 7.37, Up);
         Put("room-bathroom-shower-stall", 0.75, 7.2, Up);
-        Move("cedar-bed", 9, 6.79);
-        Put("dresser", 6.93, 7.52, Up);
-        Put("nightstand", 8.08, 7.5);
+        Move("cedar-bed", 7.95, 6.28, Right);
+        Put("dresser", 5.18, 7.52, Up);
+        Put("nightstand", 9.27, 6.26);
         Move("cedar-stereo", 7.08, 3.43);
         Put("rug-round", 8.25, 3.39);
         Put("side-table", 9.29, 2.58);
@@ -193,7 +195,7 @@ internal sealed class LaneInteriors
         Put("plant-snake", 8.42, 0.63);
         Put("room-decor-laundry-basket", 3.65, 7.38);
         Put("lamp-plain", 9.39, 4.38);
-        Put("room-bedroom-bedside-lamp", 8.08, 7.5);
+        Put("room-bedroom-bedside-lamp", 9.27, 6.26);
         Put("room-kitchen-pendant", 2.08, 1.62);
     }
 
@@ -212,6 +214,7 @@ internal sealed class LaneInteriors
         Put("room-kitchen-counter", 2.135, 0.57);
         Put("room-kitchen-fridge", 3.52, 0.57);
         Put("room-kitchen-sink", 4.365, 0.57);
+        Move("maple-bed", 8.45, 3.45);
         Move("maple-cupboard", 5.79, 0.53, Left);
         Put("table-good", 3.38, 3.02);
         Put("chair-good", 2.26, 3.02, Right);
@@ -221,7 +224,7 @@ internal sealed class LaneInteriors
         Put("room-bathroom-shower-stall", 0.81, 5.72);
         Put("room-bathroom-bath-mat", 1.75, 6.64);
         Put("wardrobe", 7.72, 1.08, Right);
-        Put("nightstand", 10.44, 2.07);
+        Put("nightstand", 9.55, 2.84);
         Put("dresser", 11.5, 3.79, Left);
         Put("loveseat", 9.81, 10.79, Up);
         Put("coffee-table", 9.21, 8.93);
@@ -233,7 +236,7 @@ internal sealed class LaneInteriors
         Put("room-decor-photo-frame", 0.5, 3.41);
         Put("room-kitchen-kettle", 2.4, 0.56);
         Put("lamp-good", 3.29, 9.45);
-        Put("room-bedroom-bedside-lamp", 10.44, 2.07);
+        Put("room-bedroom-bedside-lamp", 9.55, 2.84);
         Put("room-decor-ceiling-light", 3.33, 2.26);
     }
 
@@ -250,6 +253,7 @@ internal sealed class LaneInteriors
         Put("room-kitchen-stove", 1.675, 0.54);
         Put("city-counter", 2.81, 0.54);
         Put("room-kitchen-sink", 3.965, 0.54);
+        Move("willow-bed", 7.53, 3.94);
         Move("willow-cupboard", 0.53, 2.87);
         Put("room-dining-small-table", 3.16, 3.12);
         Put("room-dining-dining-chair", 3.16, 2.28);
@@ -260,7 +264,7 @@ internal sealed class LaneInteriors
         Put("room-bathroom-shower-stall", 10.19, 5.95);
         Put("room-bathroom-lidded-hamper", 8.63, 7.83);
         Put("dresser", 7.73, 0.54);
-        Put("nightstand", 9.89, 2.22);
+        Put("nightstand", 8.61, 3.25);
         Move("willow-desk", 8.6, 11.5);
         Move("willow-bookcase", 10.59, 9.87);
         Put("loveseat", 2.72, 10.05, Left);
@@ -289,6 +293,7 @@ internal sealed class LaneInteriors
         Put("city-counter", 0.56, 1.835, Right);
         Put("room-kitchen-sink", 0.56, 2.99, Right);
         Put("stove-plain", 0.56, 3.755, Right);
+        Move("moss-bed", 6.54, 3.7);
         Move("moss-cupboard", 2.88, 0.51, Left);
         Put("room-dining-small-table", 3.21, 3.19);
         Put("chair-plain", 2.35, 3.19, Right);
@@ -296,7 +301,7 @@ internal sealed class LaneInteriors
         Move("moss-sink", 9.59, 6.4);
         Put("bath-plain", 8.64, 5.35, Right);
         Put("room-bathroom-skirted-toilet", 7.86, 7.05, Up);
-        Put("nightstand", 7.36, 2.05);
+        Put("nightstand", 7.61, 3.12);
         Put("dresser", 6.52, 0.51);
         Put("room-bedroom-laundry-hamper", 9.5, 4);
         Move("moss-desk", 8, 10.48);
@@ -327,6 +332,7 @@ internal sealed class LaneInteriors
         Put("room-kitchen-stove", 0.57, 1.625, Right);
         Put("room-kitchen-counter", 0.57, 2.99, Right);
         Put("room-kitchen-sink", 0.57, 4.375, Right);
+        Move("orchard-bed", 8.39, 3.75);
         Move("orchard-cupboard", 2.11, 0.56, Left);
         Put("room-dining-large-table", 3.89, 3.51, Right);
         Put("room-dining-dining-chair", 3, 3, Right);
@@ -337,7 +343,7 @@ internal sealed class LaneInteriors
         Put("room-bathroom-skirted-toilet", 9.72, 5.55);
         Put("room-bathroom-shower-stall", 11.17, 5.71);
         Put("room-bathroom-linen-column", 9.58, 7.78);
-        Put("nightstand", 10.45, 2.11);
+        Put("nightstand", 9.54, 3.22);
         Put("wardrobe", 7.57, 1.22, Right);
         Put("dresser", 11.52, 3.82, Left);
         Move("orchard-desk", 9, 10.48);
