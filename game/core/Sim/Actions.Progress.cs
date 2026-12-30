@@ -589,7 +589,7 @@ public static partial class Actions
         else if (verb == "sit" && obj != null && ObjectActions.FixtureOf(obj) == "television") Remember(world, agent, "Watched the television", place: at, weight: 18, slant: 0.2);
         else if (verb == "sit") Remember(world, agent, $"Sat at {obj?.Label ?? "a seat"}", place: at, weight: 14, slant: 0.05);
         Life.OnUseFinished(world, agent, verb, clip, obj);
-        LiveOffers.OnFinished(world, agent, verb, clip, obj, label);
+        LiveOffers.OnFinished(world, agent, verb, clip, obj, label, finished?.PantryId);
         Commit(world, agent, finished, null);
         PromoteQueue(world, agent);
     }

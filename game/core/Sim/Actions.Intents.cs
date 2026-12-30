@@ -138,9 +138,10 @@ public static partial class Actions
         var chosen = offers.FirstOrDefault(item => item.Id == intent.OfferId) ?? LiveOffers.Find(world, agent, obj, intent.OfferId) ?? offers.FirstOrDefault(item => item.Verb == verb) ?? offers.FirstOrDefault();
         var station = Kitchen.Station(world, agent, obj, chosen);
         if (station != obj && ObjectActions.ReservedBy(world, station.Id, agent.Id)) return;
+        var pantry = station != obj && obj.Servings != null ? obj.Id : null;
         obj = station;
         var next = chosen != null
-            ? new Followup { Type = "use", ObjectId = obj.Id, Verb = chosen.Verb, Clip = chosen.Clip, Hold = Disposition.Stay(world, agent, chosen), UntilRested = chosen.UntilRested, Label = chosen.Label }
+            ? new Followup { Type = "use", ObjectId = obj.Id, PantryId = pantry, Verb = chosen.Verb, Clip = chosen.Clip, Hold = Disposition.Stay(world, agent, chosen), UntilRested = chosen.UntilRested, Label = chosen.Label }
             : new Followup { Type = "use", ObjectId = obj.Id, Verb = verb, Clip = ObjectActions.ClipFor(verb) };
         var approach = ObjectActions.ApproachOf(world, obj, agent.Id, next.Clip);
         if (CanLayerHere(agent, next, approach.X, approach.Z, StoryOf(obj)))
@@ -553,7 +554,7 @@ public static partial class Actions
             Done();
             return;
         }
-        if (OutOfFood(obj, agent))
+        if (OutOfFood(obj, agent) || next.PantryId is { } pantry && FindObject(world, pantry) is not { Servings: > 0 })
         {
             ReleaseClaim(world, agent, obj.Id);
             Done();
@@ -579,6 +580,7 @@ public static partial class Actions
             Verb = next.Verb,
             Clip = next.Clip ?? ObjectActions.ClipFor(next.Verb!),
             Remaining = remaining,
+            PantryId = next.PantryId,
             Stage = "enter",
             StageTime = 0,
             UntilRested = next.UntilRested,

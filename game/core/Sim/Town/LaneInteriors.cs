@@ -81,19 +81,20 @@ internal sealed class LaneInteriors
     // Mira & Jonah Ellison
     void Ash()
     {
-        Wall(7.46, 0, 7.46, 1.8);
-        Move("ash-bed", 8.33, 1.18);
-        Move("ash-spare-bed-1", 10.62, 1.32, Up);
-        Move("ash-lamp", 9.36, 1.05);
-        Wall(9.76, 0, 9.76, 2.44);
-        Put("lamp-plain", 11.56, 1.48);
+        Wall(7.27, 0, 7.27, 1.82);
+        Move("ash-bed", 8.02, 1.07);
+        Move("ash-spare-bed-1", 10.08, 1.21, Up);
+        Move("ash-lamp", 8.86, 1.05);
+        Wall(9.26, 0, 9.26, 2.44);
+        Put("lamp-plain", 11.18, 1.06);
+        Move("ash-house-rug", 6.08, 2.88);
         Move("ash-fridge", 4.44, 3.32, Up);
         Move("ash-sofa", 3.1, 7.98);
         Move("ash-television", 2.58, 5.71, Up);
         Move("ash-stereo", 3.88, 5.62, Up);
         Move("ash-bookcase", .42, 5.95, Right);
         Put("runner", 2.42, 2.66);
-        Put("room-bedroom-mirror", 8.56, 6.47, Left);
+        Put("room-bedroom-mirror", 8.42, 6.47, Left);
         Put("room-decor-ceiling-light", 6, 1.35);
         Put("room-kitchen-stove", 1.69, 4.57, Up);
         Put("room-kitchen-sink", 3.97, 4.57, Up);
@@ -104,7 +105,7 @@ internal sealed class LaneInteriors
         Put("rug", 2.98, 7.17);
         Put("room-kitchen-bread-box", 2.53, 4.55);
         Put("room-kitchen-cutting-board", 3.08, 4.55);
-        Put("picture-tides", 2.42, 5.32);
+        Put("picture-tides", 2.42, 5.48);
         Put("room-dining-pendant", 6.35, 6.22);
         Put("floor-lamp", 0.62, 9.42);
     }
@@ -139,7 +140,7 @@ internal sealed class LaneInteriors
     {
         Wall(3.81, 6.4, 3.81, 7.34);
         Wall(8.24, 5, 8.24, 9, 6.77);
-        Put("room-bathroom-arched-mirror", 8.39, 5.59, Right);
+        Put("room-bathroom-arched-mirror", 8.55, 5.59, Right);
         Put("room-decor-ceiling-light", 5.5, 1.35);
         Put("fridge-plain", 0.6, 0.56);
         Put("city-counter", 1.665, 0.56);
@@ -152,7 +153,7 @@ internal sealed class LaneInteriors
         Put("room-bathroom-shower-stall", 10.26, 5.83);
         Put("room-bathroom-skirted-toilet", 9.02, 8.4, Up);
         Move("birch-bed-2", 2.35, 7.36);
-        Move("birch-bed", 5.58, 7.8, Left);
+        Move("birch-bed", 5.51, 7.37, Left);
         Put("dresser", 1.04, 8.52, Up);
         Put("wardrobe", 0.61, 5.93, Right);
         Move("birch-desk", 4.15, 8.47);
@@ -162,7 +163,7 @@ internal sealed class LaneInteriors
         Put("rug-woven", 8.55, 2.7, Right);
         Put("room-study-printer", 3.8, 8.47);
         Put("books-stack", 4.47, 8.47);
-        Put("picture-garden", 8.87, 4.83, Up);
+        Put("picture-garden", 8.87, 4.67, Up);
         Put("room-decor-table-lamp", 10.36, 4.01);
         Put("room-kitchen-pendant", 2.58, 2.06);
         Put("floor-lamp", 3.28, 7.71);
@@ -172,7 +173,7 @@ internal sealed class LaneInteriors
     void Cedar()
     {
         Wall(2.95, 4.78, 2.95, 8, 6.1);
-        Put("room-bathroom-arched-mirror", 2.8, 5.37, Left);
+        Put("room-bathroom-arched-mirror", 2.64, 5.37, Left);
         Wall(0, 4.78, 2.95, 4.78);
         Wall(7.45, 4.76, 10, 4.76);
         Put("room-decor-ceiling-light", 5, 1.35);
@@ -205,7 +206,7 @@ internal sealed class LaneInteriors
     void Maple()
     {
         Wall(3.12, 4.93, 3.12, 8.19, 6.63);
-        Put("room-bathroom-arched-mirror", 2.97, 5.52, Left);
+        Put("room-bathroom-arched-mirror", 2.81, 5.52, Left);
         Wall(0, 4.93, 3.12, 4.93);
         Wall(0, 8.19, 3.12, 8.19);
         Wall(7.06, 0, 7.06, 4.82);
@@ -233,7 +234,7 @@ internal sealed class LaneInteriors
         Put("rug", 9.51, 9.41);
         Put("armchair", 11.27, 8.94, Left);
         Put("room-decor-coat-rack", 7.65, 11.37);
-        Put("picture-tides", 10.34, 5.04);
+        Put("picture-tides", 10.34, 5.13);
         Put("telescope", 11.18, 6.85, Right);
         Put("room-decor-photo-frame", 0.5, 3.41);
         Put("room-kitchen-kettle", 2.4, 0.56);
@@ -246,7 +247,7 @@ internal sealed class LaneInteriors
     void Willow()
     {
         Wall(8.08, 5.12, 8.08, 8.29, 6.69);
-        Put("room-bathroom-arched-mirror", 8.23, 5.71, Right);
+        Put("room-bathroom-arched-mirror", 8.39, 5.71, Right);
         Wall(8.08, 5.12, 11, 5.12);
         Wall(8.08, 8.29, 11, 8.29);
         Wall(6.56, 0, 6.56, 3.23);
@@ -275,7 +276,7 @@ internal sealed class LaneInteriors
         Put("vase-tall", 1.03, 5.47);
         Put("room-decor-vase", 1.88, 5.45);
         Put("vase-flowers", 2.68, 5.45);
-        Put("picture-stones", 9.22, 8.47);
+        Put("picture-stones", 9.22, 8.6);
         Put("room-study-desk-lamp", 8.19, 11.5);
         Put("lamp-plain", 3.53, 8.65);
         Put("room-kitchen-pendant", 3.85, 2.44);
@@ -285,7 +286,7 @@ internal sealed class LaneInteriors
     void Moss()
     {
         Wall(7.12, 4.75, 7.12, 7.69, 6.13);
-        Put("room-bathroom-arched-mirror", 7.27, 5.34, Right);
+        Put("room-bathroom-arched-mirror", 7.43, 5.34, Right);
         Wall(7.12, 4.75, 10, 4.75);
         Wall(7.12, 7.69, 10, 7.69);
         Wall(5.46, 0, 5.46, 2.99);
@@ -324,7 +325,7 @@ internal sealed class LaneInteriors
     void Orchard()
     {
         Wall(9.02, 4.88, 9.02, 8.34, 6.59);
-        Put("room-bathroom-arched-mirror", 9.17, 5.47, Right);
+        Put("room-bathroom-arched-mirror", 9.33, 5.47, Right);
         Wall(9.02, 4.88, 12, 4.88);
         Wall(9.02, 8.34, 12, 8.34);
         Wall(7, 0, 7, 4.88);

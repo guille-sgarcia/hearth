@@ -105,6 +105,48 @@ public class LaneInteriorTests : IDisposable
         WalkRooms(copy);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CookingAndWashingKeepTheirRecipeAndUseTheWorktopWhenAppliancesAreGone(bool remove)
+    {
+        var w = NewGames.Begin(91, "ash");
+        var model = w.Buildings["ash-house"];
+        if (remove)
+        {
+            model.Furniture.RemoveAll(p => p.Catalog is "kitchen/stove" or "kitchen/sink");
+            w.BuildRevision++;
+            BuildLife.PublishHousehold(w);
+        }
+        Life.Ensure(w);
+        string Station(string catalog) => remove ? "ash-counter" : Builtins.SimId(model.Furniture.Single(p => p.Catalog == catalog), model);
+        Agent Cook() => w.Agents.Single(a => a.Role == "player");
+        var start = Households.DoorStep("ash-house")!.Value;
+        foreach (var person in w.Agents)
+        {
+            Actions.CancelAction(w, person);
+            Autonomy.Set(w, person, "off");
+            (person.X, person.Z) = person == Cook() ? (start.X, start.Z) : (22, 3);
+        }
+        double? Stock() => w.Objects.Single(o => o.Id == "ash-fridge").Servings;
+        var stock = Stock();
+        Assert.True(Actions.QueueUse(w, Cook(), "ash-fridge", "cook-family").Ok);
+        Assert.Equal(Station("kitchen/stove"), Cook().Action?.Next?.ObjectId);
+        Assert.Equal(16, Cook().Action!.Next!.Hold);
+        w = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w));
+        BuildLife.PublishHousehold(w);
+        for (var i = 0; i < 1600 && Stock() == stock; ++i) SimLoop.Simulate(w, Time.SUBSTEP);
+        Assert.Equal(stock - 2, Stock());
+        Assert.Contains(w.Life!.Meals!, meal => meal.HouseholdId == "ash");
+        Actions.CancelAction(w, Cook());
+        Cook().Carried = new Carried { Kind = "dish", Dirty = true };
+        Actions.BeginIntent(w, Cook(), new Intent { Type = "work", ObjectId = "ash-sink", OfferId = "wash" });
+        var wash = Cook().Action;
+        Assert.Equal(Station("kitchen/sink"), wash?.Next?.ObjectId ?? wash?.ObjectId);
+        for (var i = 0; i < 1100 && Cook().Carried != null; ++i) SimLoop.Simulate(w, Time.SUBSTEP);
+        Assert.Null(Cook().Carried);
+    }
+
     static void WalkRooms(World w)
     {
         var a = w.Agents.Single(a => a.Role == "player");
