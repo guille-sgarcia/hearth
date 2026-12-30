@@ -29,6 +29,19 @@ one way everywhere (`Neutral.cs`); a test reads the compiled code for places tha
 "came with the game", "kept from before" or "cut here", when the house was first drawn, and when everybody was in it. Nobody waits for them: people who must be cut
 walk in later.
 
+The export rewrites `GodotSharp.dll`, Godot's C# side (`game/tools/keep-alive`). As it comes, a call hands the engine an array, a name or an object and
+lets go of it, and the garbage collector may free it while the engine reads it: the game crashed in play, now and then. An export without the
+rewrite fails. The editor's own copy is compiled unoptimised and cannot do this, so a run from the editor says nothing about it. Drop the tool once
+the game is on a Godot with https://github.com/godotengine/godot/pull/124820.
+
+Ending badly now and then is not seen in one run. `game/tools/quits.sh 100 GAME` saves and quits a hundred times, `game/tools/cold.sh 20 90 GAME -- --new --watch`
+starts as on a new machine, and the flag `--strain` collects garbage all the time, which brings such faults out within seconds. Use them with a window
+(`QUITS_DRAW="--resolution 640x360"`) to learn anything about a player's game: the renderer of `--headless` is another one and has faults of its own
+(`NoScreen.cs`). Both write saves and `cold.sh` deletes the game's folder: give them a `HOME`, `APPDATA` or `XDG_DATA_HOME` of their own.
+
+Closing waits for the save, then for work of our own (eight seconds at most), then gives the engine four seconds and ends the process (`WayOut.cs`): a
+driver still making a shader held a first start's window for twenty.
+
 The Mac app is signed on a Mac (`game/tools/sign-macos.sh`, with Apple's `codesign` and `game/tools/macos.entitlements`). The signature
 Godot writes from Linux passes `codesign --verify`, but macOS 26 kills the app at once: "failed parsing DER entitlements". So
 an app straight from `export.sh` must go through that script before it runs. It has the hardened runtime and two entitlements, `allow-jit` and
