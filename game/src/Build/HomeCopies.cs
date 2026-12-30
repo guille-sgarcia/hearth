@@ -18,6 +18,11 @@ public static class HomeCopies
 
     static readonly Dictionary<string, (ArrayMesh Whole, ArrayMesh Few)?> Made = new();
     static StandardMaterial3D? _painted;
+    static StandardMaterial3D? _linear;
+    static StandardMaterial3D LinearPaint => _linear ??= new StandardMaterial3D
+    {
+        ResourceName = "fitting_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = false, Roughness = .7f
+    };
 
     static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
 
@@ -102,7 +107,18 @@ public static class HomeCopies
                 if (side < 0) band.Index.Reverse(band.Index.Count - privacy.Index.Count, privacy.Index.Count);
             }
         }
-        return (whole, Lighter(far, FrontDetails(stem)));
+        var details = FrontDetails(stem);
+        if ((details != null || stem is "bookcase" or "study/bookshelf") && far.Count == 1)
+        {
+            // Use the same linear vertex format as the glTF originals. Compatibility
+            // and Forward+ otherwise disagree on the transfer curve of dark cloth.
+            var part = far[0].Item1;
+            for (int i = 0; i < part.Tint.Count; i++) part.Tint[i] = part.Tint[i].SrgbToLinear();
+            if (details != null)
+                for (int i = 0; i < details.Tint.Count; i++) details.Tint[i] = details.Tint[i].SrgbToLinear();
+            far[0] = (part, LinearPaint);
+        }
+        return (whole, Lighter(far, details));
     }
 
     // Cache the diffuse tile once across finishes. Importers can rename materials.

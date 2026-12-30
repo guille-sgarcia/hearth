@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 from kit import ROOT
+import engine
 
 
 def sheet(path,output):
@@ -17,7 +18,7 @@ def sheet(path,output):
          '--audio-driver','Dummy','res://scenes/ModelReview.tscn','--','--hud=off',
          '--model='+str(path),'--stem='+data.get('stem',path.stem),'--sheet='+str(dest)]
     if data.get('front')=='+X': cmd.append('--side')
-    subprocess.run(cmd,check=True)
+    engine.run(cmd)
     print(dest)
 
 
