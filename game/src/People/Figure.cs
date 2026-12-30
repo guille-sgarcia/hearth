@@ -364,6 +364,8 @@ public partial class Figure : Node3D
         seam /= lips.Length;
         var mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.45f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
         _teethRest = new Vector3(teethAt.X - headAt.X, seam - (Plan.Marks.Feminine ? 0.0012f : 0.0032f) - headAt.Y, MathF.Min(teethFront.Z + 0.008f, front - 0.001f) - arch - headAt.Z);
+        // (The shade in the mouth is painted on them; a hard shadow of the lips over that made them slate.)
+        if (Sculpt.On && mat is StandardMaterial3D teeth) { teeth.DisableReceiveShadows = true; teeth.AlbedoColor = new Color(1.25f, 1.16f, 1.02f); teeth.DisableAmbientLight = false; }
         _teeth = new MeshInstance3D { Name = "Teeth", Mesh = Parts.TeethRow(arch, wrap, false), MaterialOverride = mat, Position = _teethRest, Visible = false };
         _lowerTeeth = new MeshInstance3D { Name = "LowerTeeth", Mesh = Parts.TeethRow(arch, wrap, true), MaterialOverride = mat, Scale = new Vector3(0.9f, 0.8f, 0.9f), Visible = false };
         int low = lips[0];
