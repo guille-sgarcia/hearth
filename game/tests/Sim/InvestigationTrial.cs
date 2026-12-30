@@ -20,7 +20,7 @@ public class InvestigationTrial
 {
     const double DAYS = 14;
 
-    sealed record Real(string Save, string CaseId, string Kind, string Doer, string? Victim, string Way, double Care, bool Cold, string Hour, string Place, string Nature, double Best);
+    sealed record Real(string Save, string CaseId, string Kind, string Doer, string? Victim, string Way, double Care, bool Cold, string Hour, string Place, string Nature, double Best, double Innocent);
 
     static void Out(string text) => Console.WriteLine("OUT " + text);
 
@@ -28,7 +28,7 @@ public class InvestigationTrial
     {
         var item = Crime.CaseOf(world, plan.CaseId)!;
         var text = SaveFormat.SaveWorld(world, "x");
-        return new(text, item.Id, item.Kind, item.Doer!, item.Victim, plan.Way!, Plots.Care(world, plan), item.Guilt == null, Time.FormatClock(item.At % 1440), Hearth.Core.Sim.Layout.ChunkById(item.Place)?.Kind ?? "out", string.Join("+", Crime.Find(world, item.Doer)?.Life?.Traits ?? new()), Most(SaveFormat.LoadWorld(text), item.Id, item.Doer!));
+        return new(text, item.Id, item.Kind, item.Doer!, item.Victim, plan.Way!, Plots.Care(world, plan), item.Guilt == null, Time.FormatClock(item.At % 1440), Hearth.Core.Sim.Layout.ChunkById(item.Place)?.Kind ?? "out", string.Join("+", Crime.Find(world, item.Doer)?.Life?.Traits ?? new()), Most(SaveFormat.LoadWorld(text), item.Id, item.Doer!), Likeliest(SaveFormat.LoadWorld(text), item.Id, item.Doer!));
     }
 
     /// <summary>The most anybody could prove from what truly is there now: every clue found, read and told.</summary>
@@ -38,6 +38,14 @@ public class InvestigationTrial
         if (Environment.GetEnvironmentVariable("HEARTH_TRIAL_WHY") == "1" && Law.Weigh(world, Crime.CaseOf(world, caseId)!, doer) is { Holds: false } thin)
             Out($"why {Crime.CaseOf(world, caseId)!.Kind} {thin.Total} motive {thin.Motive:0.00} chance {thin.Chance:0.00} means {thin.Means:0.00} vouched {thin.Vouched}: {string.Join("; ", world.Life.Crime.Clues.Where((clue) => clue.CaseId == caseId).Select((clue) => $"{clue.Kind}/{clue.Shows}{(clue.Points == doer ? "" : clue.Fits != null ? "~" : "!")}{(clue.State == "found" ? "" : ":" + clue.State)}"))}");
         return Law.Weigh(world, Crime.CaseOf(world, caseId)!, doer).Total;
+    }
+
+    /// <summary>The most that could stand against anybody who did not do it.</summary>
+    static double Likeliest(World world, string caseId, string doer)
+    {
+        foreach (var clue in world.Life!.Crime!.Clues) if (clue.CaseId == caseId && clue.State == "there") (clue.State, clue.Read) = ("found", true);
+        var item = Crime.CaseOf(world, caseId)!;
+        return world.Agents.Where((agent) => agent.Id != doer && agent.Id != item.Victim).Max((agent) => Law.Weigh(world, item, agent.Id).Total);
     }
 
     static IEnumerable<Real> Hard(int from, int count)
@@ -102,6 +110,16 @@ public class InvestigationTrial
             {
                 var row = Life.Remember(world, other, "saw_row", $"Saw {Life.First(doer)} have a row with {Life.First(target)}", doer.Id, -0.4, 46);
                 row.Participants = new() { other.Id, doer.Id, target.Id };
+            }
+            // One victim in four has another enemy, who has nothing to do with it.
+            if (Life.Hash(world, target.Id, "other", Math.Floor(now)) < 0.25 && grown.Skip(1).FirstOrDefault((agent) => agent != doer && agent != target && Family.Relation(world, agent.Id, target.Id) == "") is { } rival)
+            {
+                CrimeMotiveTests.Feud(world, rival.Id, target.Id, 8);
+                foreach (var other in grown.Where((agent) => agent != rival && agent != target && Life.Hash(world, agent.Id, "row2", Math.Floor(now)) < 0.2))
+                {
+                    var row = Life.Remember(world, other, "saw_row", $"Saw {Life.First(rival)} have a row with {Life.First(target)}", rival.Id, -0.4, 46);
+                    row.Participants = new() { other.Id, rival.Id, target.Id };
+                }
             }
             state.Grudges.RemoveAll((row) => row.Who == doer.Id && row.Target == target.Id);
             state.Grudges.Add(new Grudge { Who = doer.Id, Target = target.Id, Kind = "feud", Text = "a long feud", Heat = 90, Since = now, Eased = now });
@@ -169,7 +187,7 @@ public class InvestigationTrial
         {
             foreach (var real in parts[0] == "hard" ? Hard(int.Parse(parts[1]), int.Parse(parts[2])) : Natural(double.Parse(parts[1]), int.Parse(parts[2])))
             {
-                var line = $"trial {parts[0]} {real.Kind} {real.Way} care {real.Care:0.00} {(real.Cold ? "cold" : "warm")} {real.Hour} {real.Place} {real.Nature} most {real.Best:0}";
+                var line = $"trial {parts[0]} {real.Kind} {real.Way} care {real.Care:0.00} {(real.Cold ? "cold" : "warm")} {real.Hour} {real.Place} {real.Nature} most {real.Best:0} {real.Innocent:0}";
                 // (With HEARTH_TRIAL_WHY, only what there is to go by, and what is missing.)
                 foreach (var how in Environment.GetEnvironmentVariable("HEARTH_TRIAL_WHY") == "1" ? Array.Empty<string>() : new[] { "careful", "town", "hasty", "resident" })
                 {

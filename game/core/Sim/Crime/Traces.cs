@@ -168,7 +168,7 @@ static class Traces
     /// </summary>
     static void Torn(World world, Plan plan, Case item, Agent who, double care)
     {
-        if (Dice(world, plan, "torn") > 0.92 - care * 0.3) return;
+        if (Dice(world, plan, "torn") > 1 - care * 0.55) return;
         item.Torn = true;
         var name = Life.First(who);
         if (Dice(world, plan, "button") > 0.3 + care * 0.35)
@@ -178,7 +178,7 @@ static class Traces
             Crime.Leave(world, button);
         }
         // (Somebody who thinks of everything has burnt the coat by morning.)
-        if (Dice(world, plan, "coat") < care - 0.45) return;
+        if (Dice(world, plan, "coat") < care - 0.3) return;
         var coat = Clue("cloth", "means", 0.5, who.Id, who.Id, "deed", "A coat with a torn sleeve, pushed to the back of the wardrobe", who.HomeChunkId, who.X, who.Z, 0, $"{who.HomeChunkId}/ground");
         coat.CaseId = item.Id;
         Crime.Leave(world, coat);
@@ -203,7 +203,8 @@ static class Traces
     static void WentOut(World world, Plan plan, Case item, Agent who)
     {
         var last = item.Stays.FindLast((stay) => stay.Who == who.Id && stay.Place == who.HomeChunkId && stay.Until < item.At - 2 && item.At - stay.Until < 100);
-        if (last == null || who.HomeChunkId == item.Place) return;
+        // (Somebody who has thought about it sees to it that nobody notices.)
+        if (last == null || who.HomeChunkId == item.Place || Dice(world, plan, "out") < Plots.Care(world, plan) * 0.6) return;
         foreach (var other in world.Agents)
         {
             if (other.Id == who.Id || !Grown.Is(other) || !item.Stays.Exists((stay) => stay.Who == other.Id && stay.Place == who.HomeChunkId && stay.From <= last.Until && stay.Until >= last.Until)) continue;
@@ -221,7 +222,7 @@ static class Traces
         {
             if (other.Id == who.Id || other.Id == item.Victim || !Grown.Is(other) || SocialModel.PostureOf(other) == "sleep") continue;
             if (Math.Abs(other.X - item.X) + Math.Abs(other.Z - item.Z) > 30) return;
-            if (Dice(world, plan, "voice" + other.Id) > 0.5) continue;
+            if (Dice(world, plan, "voice" + other.Id) > 0.4) continue;
             var knows = SocialModel.Feelings(world, other.Id, who.Id).Familiarity >= 50;
             var clue = Clue("seen", "chance", knows ? 0.55 : 0.2, who.Id, who.Id, "heard", knows ? $"I heard voices from {Layout.ChunkById(item.Place)?.Name ?? "over there"} at about {About(item.At)}, and a crash. One of them was {Life.First(who)}'s" : $"There was a crash from {Layout.ChunkById(item.Place)?.Name ?? "over there"} at about {About(item.At)}. Then it was quiet", item.Place, item.X, item.Z, 0, "");
             (clue.CaseId, clue.Holder) = (item.Id, other.Id);

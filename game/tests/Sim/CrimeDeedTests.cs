@@ -221,7 +221,7 @@ public class CrimeDeedTests
     [Fact]
     public void AnAttemptIsKnownAtOnceAndByName()
     {
-        var (world, plan) = Going("attempt", "candlestick", also: (w) => w.Life!.Crime!.Clues.Exists((clue) => clue.Holder == TARGET && clue.Points == DOER));
+        var (world, plan) = Going("attempt", "candlestick", also: (w) => P(w, TARGET).Memory.Exists((memory) => memory.Kind == "dark_attack" && memory.About == DOER));
         var item = Assert.Single(world.Life!.Crime!.Cases);
         Assert.Equal(("attempt", "open", TARGET), (item.Kind, item.State, item.ReportedBy));
         Assert.Contains(P(world, TARGET).Memory, (memory) => memory.Kind == "dark_attack" && memory.About == DOER);
