@@ -33,7 +33,7 @@ Coordinates below are local to the kit root, in metres. Ash places it at (13.55,
 Model | Previous triangles / materials | Trial triangles / materials | 128 square images
 ---|---:|---:|---:
 Washer | 436 / 5 | 6,836 / 5 | 1
-Shower | 364 / 4 | 6,700 / 5 | 0
+Shower | 364 / 4 | 6,730 / 6 | 0
 Bookcase | 288 / 17 | 6,684 / 3 | 2
 Double bed | 16,092 / 8 | 11,100 / 4 | 4
 
