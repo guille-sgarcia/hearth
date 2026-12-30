@@ -184,4 +184,91 @@ public class ActivityRulesTests
         var (trouble2, tender2) = ActivityRules.SceneMood(new[] { cuddling }, new List<InfantSnapshot>(), "a", "clear", 0, 0);
         Assert.True(trouble2 < 0.1f && tender2 > 0.7f);
     }
+
+    [Fact]
+    public void PickVoiceSlotReusesFadingSlotAndLetsVipPreemptLeastImportantNpc()
+    {
+        // All 3 slots fading -> pick the quietest fading slot so admitted synthesis is never rejected.
+        var fading = new ActiveVoiceSlotInfo[]
+        {
+            new(true, true, 0.7f, 1.0f, false),
+            new(true, true, 0.15f, 1.5f, false),
+            new(true, true, 0.45f, 1.2f, false),
+        };
+        Assert.Equal(1, ActivityRules.PickVoiceSlot(fading, incomingPriority: 0.9f, incomingIsVip: false));
+
+        // All 3 slots active with background NPCs -> VIP (played person or partner) steals lowest-priority NPC; non-VIP cannot.
+        var fullNpcs = new ActiveVoiceSlotInfo[]
+        {
+            new(true, false, 1f, 1.2f, false),
+            new(true, false, 1f, 0.5f, false),
+            new(true, false, 1f, 0.9f, false),
+        };
+        Assert.Equal(-1, ActivityRules.PickVoiceSlot(fullNpcs, incomingPriority: 1.5f, incomingIsVip: false));
+        Assert.Equal(1, ActivityRules.PickVoiceSlot(fullNpcs, incomingPriority: 2.5f, incomingIsVip: true));
+
+        // All 3 slots VIP -> do not preempt.
+        var fullVips = new ActiveVoiceSlotInfo[]
+        {
+            new(true, false, 1f, 2.5f, true),
+            new(true, false, 1f, 2.0f, true),
+            new(true, false, 1f, 1.9f, true),
+        };
+        Assert.Equal(-1, ActivityRules.PickVoiceSlot(fullVips, incomingPriority: 2.8f, incomingIsVip: true));
+    }
+
+    [Fact]
+    public void VoiceValidationRejectsPartnerSwitchAndSameFramePairCollision()
+    {
+        // Partner switch mid-phrase invalidates speech even when agent is still Talking.
+        Assert.True(ActivityRules.IsVoiceStillValid(true, false, false, true, "jonah", "jonah", 0.8f));
+        Assert.False(ActivityRules.IsVoiceStillValid(true, false, false, true, "adele", "jonah", 0.8f));
+        Assert.False(ActivityRules.IsVoiceStillValid(false, false, false, true, "jonah", "jonah", 0.8f));
+        Assert.False(ActivityRules.IsVoiceStillValid(true, true, false, true, "jonah", "jonah", 0.8f));
+        Assert.False(ActivityRules.IsVoiceStillValid(true, false, false, false, "jonah", "jonah", 0.8f));
+
+        // Two partners proposed for full speech in the SAME frame: only one is admitted!
+        var pairSameFrame = new List<VoiceCandidate>
+        {
+            new("mira", 2f, true, true, false, false, PartnerId: "jonah", IsBackchannel: false, IsPartnerOfControlled: false),
+            new("jonah", 2f, false, true, false, false, PartnerId: "mira", IsBackchannel: false, IsPartnerOfControlled: true),
+            new("tess", 4f, false, true, false, false, PartnerId: "ren", IsBackchannel: false, IsPartnerOfControlled: false),
+        };
+        var picked = ActivityRules.SelectActiveVoices(pairSameFrame, SoundRules.MaxSimultaneousVoices);
+        Assert.Contains("mira", picked);
+        Assert.DoesNotContain("jonah", picked);
+        Assert.Contains("tess", picked);
+    }
+
+    [Fact]
+    public void OneShotsRespectNearestKnockOwnershipAndCap()
+    {
+        // Two knocks at the EXACT same sim timestamp: distant (14 m) listed BEFORE nearby (2 m) -> nearer wins!
+        var knocks = new List<DoorKnock>
+        {
+            new("distant", 14, 0, 0, 600.0),
+            new("near", 2, 0, 0, 600.0),
+        };
+        var picked = ActivityRules.PickNearestFreshKnock(knocks, lastStamp: 599.0, listenerX: 0, listenerZ: 0, out var newStamp);
+        Assert.NotNull(picked);
+        Assert.Equal("near", picked!.Value.AgentId);
+        Assert.Equal(600.0, newStamp);
+
+        // Quick chair enter/exit by same person reuses their own slot (no self-overlap into slot 1!).
+        var slots = new ActiveOneShotInfo[]
+        {
+            new(true, "mira", "act-chair", -7f, 0.2f, 1.1f),
+            new(false, null, null, -80f, 0f, 0f),
+        };
+        Assert.Equal(0, ActivityRules.PickOneShotSlot(slots, "mira", "act-chair", -8f));
+
+        // Full one-shot pool rejects a quieter/distant sound rather than evicting louder nearby sounds.
+        var fullSlots = new ActiveOneShotInfo[]
+        {
+            new(true, "mira", "act-chair", -6f, 0.2f, 1.1f),
+            new(true, "jonah", "act-knock", -5f, 0.3f, 1.35f),
+        };
+        Assert.Equal(-1, ActivityRules.PickOneShotSlot(fullSlots, "far", "act-bed", -18f));
+        Assert.Equal(0, ActivityRules.PickOneShotSlot(fullSlots, "close", "act-knock", -3f));
+    }
 }

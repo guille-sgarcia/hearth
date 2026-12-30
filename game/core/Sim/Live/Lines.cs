@@ -399,6 +399,12 @@ public static class Lines
             }
         if (topic.Id == "memory" && c.Memory != null)
         {
+            if (SocialStories.Known(c.Memory.Kind))
+            {
+                var phrases = SocialStories.Recall(c.Memory.Kind);
+                var index = (int)(Life.Hash(world, speaker.Id, c.Memory.Id ?? "", salt) * phrases.Length) % phrases.Length;
+                return (phrases[index], $"memory.{c.Memory.Kind}.{index}");
+            }
             foreach (var (text, i) in Remembering(c.Memory).Select((t, i) => (t, i))) candidates.Add(($"memory.{c.Memory.Kind}.{i}", text));
         }
         var bank = Bank(c);

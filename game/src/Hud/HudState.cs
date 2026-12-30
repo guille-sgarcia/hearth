@@ -33,6 +33,7 @@ public sealed record HudWant(string Id, string Label, bool Pinned);
 /// </summary>
 public sealed record HudLife
 {
+    public List<string> NamedTraits { get; init; } = new();
     /// <summary>The emotion's id (<c>Moods.EMOTIONS</c>) and its label ("Cheerful").</summary>
     public string Emotion { get; init; } = "content";
     public string EmotionLabel { get; init; } = "Content";
@@ -163,6 +164,7 @@ public sealed record HudState
     public List<HudBond> Bonds { get; init; } = new();
     /// <summary>The played person's inner life; null when the world runs without lives.</summary>
     public HudLife? Life { get; init; }
+    public QuestionView? Question { get; init; }
     /// <summary>The household's long-term goals, the played person first; empty without lives.</summary>
     public List<HudAim> Aims { get; init; } = new();
     /// <summary>The played person's gathering coming up or on ("Supper at Ash House · tomorrow at 17:30"), or empty.</summary>

@@ -139,6 +139,30 @@ public partial class Studio : Node3D
         return list;
     }
 
+    static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
+
+    /// <summary>A resident's look as play hands it over (LookBridge, which is not here: the motion tools build this file too).</summary>
+    static Appearance Drawn(Hearth.Core.Sim.Appearance look, string? id = null, string? stage = null)
+    {
+        var render = look.ToRender(); var flat = new Dictionary<string, object>();
+        foreach (var key in render.Keys) flat[key] = render[key];
+        return Individual.Known(Appearance.FromJson(System.Text.Json.JsonSerializer.Serialize(flat)), id, stage);
+    }
+
+    /// <summary>The lane's residents by id, each with the face and years they are drawn with in play.</summary>
+    static List<Appearance> Residents(string[] ids)
+    {
+        var world = Hearth.Core.Sim.Worlds.CreateLane(7);
+        var agents = world.Agents;
+        // (ID@YEARS: them at that age.)
+        return ids.Select(id =>
+        {
+            var part = id.Split('@'); var a = agents.First(a => a.Id == part[0]);
+            if (part.Length == 1) return Drawn(a.Appearance, a.Id, Hearth.Core.Sim.LifeStages.StageOf(a));
+            var young = Drawn(a.Appearance); young.SetExtra(Hearth.Core.Sim.Look.YoungLook.YEARS, F(part[1])); return young;
+        }).ToList();
+    }
+
     public static List<Appearance> Row()
     {
         var a = new Appearance { Frame = "feminine", Hair = "long", HairColor = "#3a2619", Skin = "#e2ab85", TopStyle = "tee", Top = "#f2a7c0", BottomStyle = "jeans", Bottom = "#4a5a7a", ShoeStyle = "sneakers", Shoes = "#f4f1ec" };
@@ -168,7 +192,6 @@ public partial class Studio : Node3D
             int eq = s.IndexOf('=');
             if (eq < 0) args[s] = "1"; else args[s[..eq]] = s[(eq + 1)..];
         }
-        static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
         args.TryGetValue("shot", out _shot);
         _shotPath = _shot;
         if (args.TryGetValue("frames", out var frames)) _shotFrames = int.Parse(frames);
@@ -193,6 +216,8 @@ public partial class Studio : Node3D
         HumanAsset.Load();
         SkinRelief.Wait = true;
         var looks = args.TryGetValue("row", out var row) ? Rows(row) : Row();
+        // --who=mira,jonah: the lane's own residents, as the game draws them.
+        if (args.TryGetValue("who", out var who)) looks = Residents(who.Split(','));
         if (args.TryGetValue("only", out var only)) looks = [looks[int.Parse(only)]];
         // --variants=k:v,k:v;k:v: one figure of the first look per variant, each with its own changes.
         if (args.TryGetValue("variants", out var variants))
@@ -242,6 +267,7 @@ public partial class Studio : Node3D
                     var parts = kv.Split(':');
                     p.Express(parts[0], F(parts[1]));
                 }
+            if (view == "play") p.Afar = 0.75f;
             _people.Add(p);
             _startX.Add(p.Position.X);
         }
@@ -264,6 +290,10 @@ public partial class Studio : Node3D
         if (view == "head") { focus = new Vector3(_people[0].Position.X, 1.5f, 0); dist = 1.3f / zoom; yaw = 0.75f; }
         if (view == "face") { focus = new Vector3(_people[0].Position.X, 1.52f, 0); dist = 0.75f / zoom; }
         if (view == "feet") { focus = new Vector3(_people.Count > 1 ? 0 : _people[0].Position.X, 0.1f, 0); dist = (0.7f + (_people.Count > 1 ? width * 0.9f : 0)) / zoom; yaw = 0.6f; rise = 0.25f; }
+        // The three distances a style is judged at: a portrait, two people talking (closed in), and the camera the game opens with.
+        if (view == "portrait") { focus = new Vector3(0, 1.45f, 0); dist = 0.55f + width * 0.95f; dist /= zoom; yaw = 0.35f; rise = 0.06f; }
+        if (view == "talk") { _camera.Fov = 50; focus = new Vector3(0, 1.15f, 0); dist = 2.9f / zoom; yaw = 0.3f; rise = 0.16f; }
+        if (view == "play") { _camera.Fov = 50; focus = new Vector3(0, 1f, 0); dist = 6.2f * MathF.Cos(0.62f) / zoom; yaw = 0.4f; rise = MathF.Tan(0.62f); }
         if (args.TryGetValue("focusy", out var fy)) focus.Y = float.Parse(fy, CultureInfo.InvariantCulture);
         if (args.TryGetValue("yaw", out var yawArg)) yaw = float.Parse(yawArg, System.Globalization.CultureInfo.InvariantCulture);
         if (args.TryGetValue("rise", out var riseArg)) rise = F(riseArg);
@@ -276,6 +306,17 @@ public partial class Studio : Node3D
             // (Also "act cook", "do stir", "shot taste": what people do, see MotionScript.Find. With ; between names, for some have commas.)
             _film = motion.Split(motion.Contains(';') ? ';' : ',').Select(MotionScript.Find).ToList();
             foreach (var p in _people) p.Frozen = false;
+            NextReel();
+        }
+        // --pair=hug,kiss: the first two figures at each touch (PairActs), a row of pictures each; --apart=1.1 metres they start from.
+        if (args.TryGetValue("pair", out var pair))
+        {
+            _pairs = pair.Split(',').Select(name => Hearth.Anim.PairActs.For(name) ?? throw new ArgumentException($"no touch {name}")).ToList();
+            if (args.TryGetValue("apart", out var ap)) _apart = F(ap);
+            _film = _pairs.Select(act => new MotionScript { Name = act.Id, Seconds = act.In + act.Seconds + act.Out + 0.6f, From = 0.15f, To = act.In + act.Seconds + act.Out + 0.3f, Seat = act.Beside ? 0.46f : null, Drive = (_, _) => { } }).ToList();
+            if (args.TryGetValue("span", out var span)) foreach (var m in _film) (m.From, m.To) = (F(span.Split(',')[0]), F(span.Split(',')[1]));
+            foreach (var p in _people) p.Frozen = false;
+            for (int i = 0; i < _startX.Count; i++) _startX[i] = 0;
             NextReel();
         }
         // --bed=res://...glb: the first person sits on that bed, lies down in it under its own duvet, and gets up again (with --cols).
@@ -292,6 +333,7 @@ public partial class Studio : Node3D
         }
         // --live=KEY:VALUE@TIME: that change of the look, taken while the film runs (a drag in the creator).
         if (args.TryGetValue("live", out var change) && change.Contains('@')) { _change = change.Split('@')[0]; _changeAt = F(change.Split('@')[1]); _changed = looks[0].Clone(); Apply(_changed, _change); foreach (var p in _people) p.Figure!.WarmLive(); }
+        _review = args.ContainsKey("review");
         // --views=NAME:YAW:RISE:DIST:X:Y:Z;...: more stills of the same figures after the first, each from its own place.
         if (args.TryGetValue("views", out var views))
             foreach (var spec in views.Split(';'))
@@ -299,6 +341,59 @@ public partial class Studio : Node3D
                 var part = spec.Split(':');
                 _views.Enqueue((part[0], part[1..].Select(F).ToArray()));
             }
+    }
+
+    /// <summary>--review: a portrait of each figure, then all of them at talking distance and as the game's camera opens, one still each.</summary>
+    void Review()
+    {
+        for (int i = 0; i < _people.Count; i++)
+        {
+            var at = _people[i].HeadWorld;
+            _views.Enqueue(($"p{i}", [0.42f, 0.04f, 1.02f, at.X, at.Y - 0.035f, at.Z, 30]));
+        }
+        _views.Enqueue(("talk", [0.3f, 0.16f, 2.9f, 0, 1.15f, 0, 50]));
+        _views.Enqueue(("play", [0.4f, MathF.Tan(0.62f), 6.2f * MathF.Cos(0.62f), 0, 1, 0, 50]));
+    }
+
+    bool _review;
+    List<Hearth.Anim.PairAct>? _pairs;
+    float _apart = 1.1f;
+    Touch? _touch;
+
+    /// <summary>One sixtieth of a second of two people at a touch.</summary>
+    void FilmPair(Hearth.Anim.PairAct act)
+    {
+        const float dt = 1 / 60f;
+        Person a = _people[0], b = _people[1];
+        var kind = act.Beside ? PoseKind.Sit : PoseKind.Idle;
+        float off = act.Beside ? 0.36f : _apart / 2;
+        // (Beside: the other on the lead's left; both face the camera.)
+        Vector2 ha = act.Beside ? new(-off, 0) : new(-off, 0), hb = new(off, 0);
+        float ya = act.Beside ? 0 : MathF.PI / 2, yb = act.Beside ? 0 : -MathF.PI / 2;
+        if (_filmTime < 1e-4f) { _touch?.Release(); _touch = null; foreach (var p in new[] { a, b }) { p.Mood = Hearth.Anim.FaceMap.For("content", 0.3f); p.Puppet.Ground = (_, _) => 0; p.SetPose(kind, 0); p.Motion.Primed = false; } }
+        if (_touch is null && _filmTime >= 0.3f && _filmTime < 0.4f) _touch = new Touch(act, a.Puppet, b.Puppet);
+        if (_touch is { } t)
+        {
+            t.Step(dt);
+            if (t.Done) { t.Release(); _touch = null; }
+        }
+        foreach (var (p, home, yaw, other) in new[] { (a, ha, ya, hb), (b, hb, yb, ha) })
+        {
+            var (at, turn, rise, pose) = (home, yaw, 0f, kind);
+            if (_touch is { } on)
+            {
+                (at, turn) = on.Place(p.Puppet, home, yaw, other);
+                var (r, sat, seat) = on.Carried(p.Puppet);
+                rise = r; if (sat) { pose = PoseKind.Sit; p.SeatHeight = seat; }
+                p.LookTarget = on.Mien(p.Puppet).Watches ? on.Partner(p.Puppet).Head : null;
+            }
+            else p.LookTarget = null;
+            float floor = rise;
+            p.Ground = (_, _) => floor;
+            if (p.Kind != pose && !(p.Kind == PoseKind.Walk && pose == PoseKind.Idle)) p.SetPose(pose, 0.3f);
+            p.MoveTo(at.X, at.Y, turn);
+            p.Film(dt, new Vector3(0.6f, 0, 0.3f), 0);
+        }
     }
 
     MadeBed? _made;
@@ -312,10 +407,12 @@ public partial class Studio : Node3D
     /// <summary>Move to the next of --views, a few frames before its still; false when there are no more.</summary>
     bool NextView()
     {
+        if (_review && _views.Count == 0) { _review = false; Review(); }
         if (!_views.TryDequeue(out var v)) return false;
         _viewBase ??= _shotPath!.EndsWith(".png") ? _shotPath[..^4] : _shotPath;
         var a = v.At;
         var focus = new Vector3(a[3], a[4], a[5]);
+        if (a.Length > 6) _camera.Fov = a[6];
         _camera.Position = focus + new Vector3(MathF.Sin(a[0]) * a[2], a[1] * a[2], MathF.Cos(a[0]) * a[2]);
         _camera.LookAt(focus, Vector3.Up);
         _shot = _shotPath = $"{_viewBase}-{v.Name}.png";
@@ -456,7 +553,8 @@ public partial class Studio : Node3D
         }
         while (!_drawn)
         {
-            foreach (var p in _people)
+            if (_pairs is not null) FilmPair(_pairs[_reel]);
+            else foreach (var p in _people)
             {
                 var q = p.Puppet;
                 q.SeatHeight = m.Seat ?? 0.46f; q.BedHeight = m.Bed ?? 0.5f; q.Ground = m.Ground ?? ((_, _) => 0);
@@ -478,7 +576,7 @@ public partial class Studio : Node3D
             _drawn = _filmTime + 1e-4f >= due;
             _filmTime += 1 / 60f;
         }
-        var at = _people[0].GlobalPosition;
+        var at = _pairs is null ? _people[0].GlobalPosition : Vector3.Zero;
         var move = new Vector3(0, m.Ground is null ? 0 : at.Y, at.Z);
         _camera.Position = _aim + move + _eye;
         _camera.LookAt(_aim + move, Vector3.Up);

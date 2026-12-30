@@ -221,6 +221,7 @@ public static class Reactions
 
     static bool GoTo(World world, LifeState state, Agent me, Agent them, double now)
     {
+        if (SocialStories.NeedsSpace(world, me, them) || SocialStories.ReservedHour(world, me) || SocialStories.ReservedHour(world, them)) return false;
         // (Sitting with a book or the television is no reason to leave a friend in tears; for a chat, it is.)
         var need = Down(them) && !Down(me) && Cares(world, me, them);
         if (!(AtLeisure(world, me) || (need && Seated(world, me))) || Pressed(me) || me.SocialCooldown > 0 || Live.TalkedOut(me)) return false;
@@ -454,6 +455,11 @@ public static class Reactions
     {
         var (m, p, o) = (Life.First(me), Life.First(partner), Life.First(other));
         var share = teller != null ? 0.5 : 1.0;
+        if (Disposition.Has(me, "jealous"))
+        {
+            share *= 1.6;
+            Life.AddMoodlet(world, me, "jealous-trait", $"Jealous · afraid of losing {p}", -8, "tense", 720);
+        }
         double R(double value) => Math.Round(value * share);
         Memory? cause = teller == null ? null : me.Memory.LastOrDefault(m => m.Heard == teller.Id && m.From == sourceId);
         if (partnerToo)
@@ -483,7 +489,7 @@ public static class Reactions
     public static string? Retell(World world, Agent teller, Memory memory)
     {
         var t = Life.First(teller);
-        if (SocialStories.Known(memory.Kind)) return $"{t} says: {memory.Text}";
+        if (SocialStories.Known(memory.Kind)) return $"{t} told me {memory.Text.Replace("Saw: ", "", StringComparison.Ordinal)}.";
         var about = Life.NameOf(world, memory.About);
         return memory.Kind switch
         {
@@ -497,12 +503,14 @@ public static class Reactions
 
     /// <summary>The others in a memory, besides its holder: a tale is not told to someone who is in it.</summary>
     public static bool In(Memory memory, string id) =>
+        !(memory.Kind == "betrayed_secret" && memory.Participants is { Count: 3 } people && people[2] == id) &&
         (SocialStories.Known(memory.Kind) || memory.Kind is "saw_row" or "saw_breakup" or "saw_couple" or "heartache" or "jealous")
         && memory.Participants?.Contains(id) == true;
 
     /// <summary>Someone was told: if it was about their own partner, it stings second-hand.</summary>
     public static void OnHeard(World world, Agent listener, Agent teller, Memory told)
     {
+        SocialStories.HeardLeak(world, listener, told);
         if (told.Kind != "saw_couple" || told.Participants == null) return;
         foreach (var id in told.Participants)
         {

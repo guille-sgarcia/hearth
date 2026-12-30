@@ -125,7 +125,10 @@ public static class HomeRooms
                 if (placed && Builtins.Governed(model, obj.Id)) continue;
                 var fixture = ObjectActions.FixtureOf(obj);
                 var area = obj.Block != null ? obj.Block.Sx * obj.Block.Sz : 0;
-                things.Add(new RoomThing(Geom.CityToLocal(anchor, new Vec2(obj.X, obj.Z)), obj.Story ?? 0, fixture, FixtureDecor(fixture), fixture == "lamp" ? 1 : 0, area));
+                // A spare bed still takes floor space but doesn't turn the family lounge
+                // into a bedroom (its room vote alone outweighs the sofa and television).
+                var purpose = fixture == "bed" && Furnish.IsSpare(obj.Id) ? "" : fixture;
+                things.Add(new RoomThing(Geom.CityToLocal(anchor, new Vec2(obj.X, obj.Z)), obj.Story ?? 0, purpose, FixtureDecor(fixture), fixture == "lamp" ? 1 : 0, area));
             }
         }
         if (placed) things.AddRange(RoomScores.ThingsOf(model, BuildLife.FixtureOfPiece, FixtureDecor));

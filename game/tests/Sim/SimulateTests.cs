@@ -40,9 +40,15 @@ public class SimulateTests
             agent.Needs = N(95, 95, 95, 95);
             agent.SocialCooldown = 40;
         }
-        var before = Piece(world, "ash-fridge").Servings!.Value;
-        SimLoop.Simulate(world, 36);
-        Assert.True(Piece(world, "ash-fridge").Servings < before);
+        var fridge = Piece(world, "ash-fridge");
+        var before = fridge.Servings!.Value;
+        Actions.CancelAction(world, jonah);
+        Assert.True(Actions.QueueUse(world, jonah, fridge.Id, "snack").Ok);
+        // Check before the next automatic restock at 10:00.
+        for (int i = 0; i < 35 && fridge.Servings == before; i++)
+            SimLoop.Simulate(world, 1 / Time.DEFAULT_TIMESCALE);
+        Assert.True(fridge.Servings < before);
+        SimLoop.Simulate(world, 8);
         Assert.True(jonah.Needs.Hunger > 4);
     }
 

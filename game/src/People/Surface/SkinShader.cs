@@ -19,6 +19,8 @@ uniform float freckles = 0.0;
 uniform float regions = 1.0;
 // How much of the lights' highlight shows (a little less on deep skin).
 uniform float sheen = 1.0;
+// How far from life it is drawn (Style): 0 as skin is, 1 strongly.
+uniform float drawn = 0.0;
 // 0 a young adult's skin, 1 an old person's.
 uniform float age = 0.0;
 // How grey the brows have gone, with the hair.
@@ -76,8 +78,8 @@ void fragment() {
 	// Blood and pigment, in patches from the size of a hand down to a freckle: what holds more blood is redder, not only darker.
 	float broad = hearth_noise(rest * 23.0) * 0.6 + hearth_noise(rest * 61.0) * 0.4;
 	float patch_ = (broad - 0.5) * 0.7 + (pores.a - 0.5) * 0.9;
-	c *= vec3(1.0) + patch_ * mix(vec3(0.07, 0.21, 0.22), vec3(0.20, 0.24, 0.26), depth) * (1.0 - lip);
-	c *= mix(1.0, pores.b, 0.2);
+	c *= vec3(1.0) + patch_ * mix(vec3(0.07, 0.21, 0.22), vec3(0.20, 0.24, 0.26), depth) * (1.0 - lip) * (1.0 - 0.7 * drawn);
+	c *= mix(1.0, pores.b, 0.2 * (1.0 - drawn));
 
 	float region = 0.05 * (1.0 - w), oil = 0.0, hair = 0.0, pore_deep = mix(0.8, 1.5, w);
 	if (face_on && face_w > 0.001) {
@@ -173,6 +175,13 @@ void fragment() {
 		pore_deep *= 1.0 + 0.8 * age;
 	}
 
+	// ---- drawn skin: warmer and fuller in colour than skin is, and smoother
+	if (drawn > 0.0) {
+		float grey_ = dot(c, vec3(0.3, 0.6, 0.1));
+		c = max(mix(vec3(grey_), c, 1.0 + 0.36 * drawn) * mix(vec3(1.0), vec3(1.05, 0.99, 0.93), drawn), vec3(0.0));
+		pore_deep *= 1.0 - 0.75 * drawn;
+	}
+
 	// ---- folds, lines and the shape of what is under the skin (SkinRelief)
 " + SkinRelief.Fragment + @"	ALBEDO = c;
 	broad_n = NORMAL;
@@ -190,6 +199,7 @@ void light() {
 	float bright = smoothstep(0.02, 0.35, dot(ALBEDO, vec3(0.33)));
 	// How far round the form each colour reaches; and how much of the pores' relief it blurs away.
 	vec3 reach = mix(vec3(0.24, 0.12, 0.08), vec3(0.40, 0.17, 0.11), bright);
+	reach += vec3(0.30, 0.20, 0.16) * drawn;
 	vec3 facing = mix(vec3(ndl), vec3(bdl), vec3(0.8, 0.45, 0.3));
 	vec3 lit = pow(clamp((facing + reach) / (1.0 + reach), 0.0, 1.0), vec3(1.0) + reach);
 	// A shadow's edge is soft the same way: red reaches a little into it.

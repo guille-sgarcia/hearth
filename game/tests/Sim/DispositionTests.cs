@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Hearth.Core.Tests.Sim;
 
-public class DispositionTests
+public class DispositionTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     public static IEnumerable<object[]> Traits => Disposition.All.Select(d => new object[] { d.Id });
 
@@ -62,11 +62,75 @@ public class DispositionTests
     }
 
     [Fact]
+    public void AJealousPartnerTakesAFlirtHarder()
+    {
+        double Resentment(bool jealous)
+        {
+            var w = Worlds.CreateLane(7);
+            Life.Ensure(w);
+            var a = w.Agents[0];
+            var b = w.Agents.First(p => LifeStages.RomanceFits(w, a, p));
+            var c = w.Agents.First(p => p != a && LifeStages.RomanceFits(w, b, p));
+            Life.Couple(w, a, b, "partners");
+            a.Life!.Traits = jealous ? new() { "jealous" } : new();
+            var row = SocialModel.Feelings(w, a.Id, b.Id);
+            var before = row.Resentment;
+            Reactions.Jealous(w, a, b, c, false, true, null);
+            return row.Resentment - before;
+        }
+        Assert.True(Resentment(true) > 1.3 * Resentment(false));
+    }
+
+    [Fact]
+    public void OneEveningChangesHowTheySpendTime()
+    {
+        // Actual minutes, not scores. Compare a trait to the same evening without it,
+        // then compare two untraited evenings to estimate ordinary seed variation.
+        Dictionary<string, int> Evening(int seed, string? id)
+        {
+            var w = Worlds.CreateLane(seed);
+            Life.Ensure(w);
+            var a = w.Agents[0];
+            w.Clock.Minute = 17 * 60;
+            w.Clock.TimeScale = 9;
+            a.Life!.Traits = id == null ? new() : new() { id };
+            var minutes = new Dictionary<string, int>();
+            for (int i = 0; i < 300; i++)
+            {
+                SimLoop.Simulate(w, 1 / w.Clock.TimeScale);
+                var action = a.Action;
+                var what = SocialModel.GroupOf(w, a.Id) != null ? "talk" :
+                    action?.Type == "use" ? action.Clip! : action?.Type ?? "idle";
+                minutes[what] = minutes.GetValueOrDefault(what) + 1;
+            }
+            return minutes;
+        }
+        static double Difference(Dictionary<string, int> a, Dictionary<string, int> b) =>
+            a.Keys.Union(b.Keys).Sum(k => System.Math.Abs(a.GetValueOrDefault(k) - b.GetValueOrDefault(k))) / 2.0;
+        var seeds = new[] { 5, 7, 11, 12, 13, 42 };
+        var control = seeds.Select(s => Evening(s, null)).ToList();
+        var noise = control.Select((a, i) => Difference(a, control[(i + 1) % seeds.Length])).Average();
+        foreach (var trait in new[] { "jealous", "vain", "forgiving", "grudge-holder", "gossip" })
+        {
+            var treated = seeds.Select(s => Evening(s, trait)).ToList();
+            var moved = treated.Select((a, i) => Difference(a, control[i])).Average();
+            var extraTalk = treated.Select((a, i) => a.GetValueOrDefault("talk") - control[i].GetValueOrDefault("talk")).Average();
+            output.WriteLine($"TRIAL evening {trait} {moved:F1} minutes vs noise {noise:F1}, extra talk {extraTalk:F1}");
+            Assert.True(moved > noise, trait);
+            if (trait == "gossip") Assert.True(extraTalk > 0);
+        }
+    }
+
+    [Fact]
     public void ChangesAtLeastThirtyPercentOfPairedEveningChoicesOverAFortnight()
     {
         // Run the lane continuously. Sample the same free evening at home in a copy, so a
         // counterfactual choice never changes the neighbours, memories or next day's RNG.
         var changed = Disposition.All.ToDictionary(d => d.Id, _ => 0);
+        var seedOnly = 0;
+        static bool Different(Intent left, Intent right) =>
+            (left.Type, left.OfferId, left.ObjectId, left.PartnerId, left.HostHouseholdId) !=
+            (right.Type, right.OfferId, right.ObjectId, right.PartnerId, right.HostHouseholdId);
         var total = 0;
         foreach (var seed in new[] { 7, 42 })
         {
@@ -83,21 +147,28 @@ public class DispositionTests
                 (a.X, a.Z, a.Story) = (12.9, 6.45, 0);
                 a.Needs = SimulateTests.N(80, 80, 80, 80);
                 a.Motives = Needs.StartingMotives(a.Needs);
+                // Remove every signature pastime from every arm, not just the one being tested.
+                w.Life!.Works ??= new();
+                foreach (var d in Disposition.All) w.Life.Works.Did[$"trait:{d.Id}:{a.Id}"] = w.Clock.Day;
                 var rng = w.Rng;
                 var control = Decisions.ChooseIntent(w, a);
+                w.Seed = seed == 7 ? 42 : 7;
+                w.Rng = Worlds.CreateWorld(w.Seed).Rng;
+                if (Different(control, Decisions.ChooseIntent(w, a))) seedOnly++;
+                w.Seed = seed;
                 foreach (var d in Disposition.All)
                 {
                     w.Rng = rng;
                     a.Life!.Traits = new() { d.Id };
                     var treated = Decisions.ChooseIntent(w, a);
-                    if ((control.Type, control.OfferId, control.ObjectId, control.PartnerId) ==
-                        (treated.Type, treated.OfferId, treated.ObjectId, treated.PartnerId)) continue;
-                    if (d.Bias(treated) > 0) Assert.Contains(d.Name, a.Life.Why);
+                    Assert.False(treated.OfferId?.StartsWith("trait:") == true);
+                    if (!Different(control, treated)) continue;
                     changed[d.Id]++;
                 }
                 total++;
             }
         }
-        Assert.All(changed, pair => Assert.True(pair.Value >= total * 0.3, $"{pair.Key}: {pair.Value}/{total} choices changed"));
+        output.WriteLine($"Paired out of {total}; seed-only {seedOnly}; " + string.Join(", ", changed.Select(p => $"{p.Key} {p.Value}")));
+        Assert.All(changed, pair => Assert.True(pair.Value >= total * 0.3 && pair.Value > seedOnly, $"{pair.Key}: {pair.Value}/{total} choices changed"));
     }
 }

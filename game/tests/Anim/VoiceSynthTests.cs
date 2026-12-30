@@ -231,6 +231,33 @@ public class VoiceSynthTests
     }
 
     [Fact]
+    public void VoiceWorkerResetsAgentVersionsOnWorldChangeAndDisposesCleanlyMidSpeech()
+    {
+        var worker = new VoiceWorker(maxPending: 6);
+        var voice = VoiceIdentity.For("reset", "adult", "feminine");
+        var plan = SpeechLanguage.Plan(ProsodyKind.Sad, 7001);
+
+        for (int i = 0; i < 6; i++)
+            worker.TryEnqueue($"npc-{i}", voice, plan, null, (uint)i, 0, 0, 0, -2, false, false, null, i);
+        Assert.True(worker.TrackedAgentCount >= 5);
+
+        worker.PruneAgent("npc-0");
+        Assert.True(worker.TrackedAgentCount < 6);
+
+        // World change clears _agentVersions completely (zero leak across loads).
+        worker.ResetWorld();
+        Assert.Equal(0, worker.TrackedAgentCount);
+
+        // Enqueue 3 phrases and immediately Dispose mid-synthesis: must exit cleanly with zero exceptions.
+        for (int i = 0; i < 3; i++)
+            worker.TryEnqueue($"quit-{i}", voice, plan, null, (uint)(100 + i), 0, 0, 0, -2, false, false, null, 2f);
+        var sw = Stopwatch.StartNew();
+        worker.Dispose();
+        sw.Stop();
+        Assert.True(sw.ElapsedMilliseconds < 2000, $"Worker shutdown took {sw.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
     public void BabbleFollowsDrivenAudioLoudness()
     {
         var b = new Babble(11);

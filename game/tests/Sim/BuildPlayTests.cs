@@ -94,8 +94,8 @@ public class BuildPlayTests
         try
         {
             var (world, session) = Adopted();
-            // The house's own bed goes, so the placed one is the only bed at home.
-            world.Objects.RemoveAll((obj) => obj.Id == "ash-bed");
+            // Both starting beds go, so the placed one is the only bed at home.
+            world.Objects.RemoveAll(obj => obj.ChunkId == "ash-house" && obj.Kind == "bed");
             session.SetTool("bed");
             Assert.True(session.AddFurniture(new FurniturePiece { Id = "bed-1", Kind = "bed", Position = new Vec2(7, 5.2), Rotation = 0, Footprint = new Footprint(2, 1.2) }).Ok);
             Commit(world, session);

@@ -85,6 +85,8 @@ public readonly record struct AgentSnapshot(
     public string? UseLabel { get; init; }
     public string? TalkTone { get; init; }
     public string? LingerAt { get; init; }
+    /// <summary>The touch they are in with whoever they talk with (<see cref="Touches"/>), or null.</summary>
+    public Touching? Touch { get; init; }
     /// <summary>Their nature (never edited once a person is made).</summary>
     public Traits? Nature { get; init; }
     public IReadOnlyList<string> NamedTraits { get; init; } = Array.Empty<string>();
@@ -286,6 +288,7 @@ public sealed class SimThread : IDisposable
     long worldVersion;
     double owed;
     double pace = 1;
+    double publishedPace = 1;
     Exception? failure;
 
     public SimThread(World world)
@@ -461,7 +464,13 @@ public sealed class SimThread : IDisposable
             ran += 1;
         }
         if (ran == MAX_CATCH_UP && owed >= SUBSTEP) owed = 0;
-        if (ran > 0 || changed) Publish();
+        var currentPace = Pace;
+        var paceChanged = Math.Abs(currentPace - publishedPace) > 1e-9;
+        if (ran > 0 || changed || paceChanged)
+        {
+            publishedPace = currentPace;
+            Publish();
+        }
     }
 
     bool DrainCommands()
@@ -528,6 +537,7 @@ static class AgentSnapshotLive
             Held = Live.Held(world, agent),
             UseLabel = agent.Action is { Type: "use" } use ? use.Label : null,
             TalkTone = ToneAround(world, agent.Id),
+            Touch = Touches.Of(world, agent),
             LingerAt = agent.Channels?.Posture is { Type: "linger" } linger ? Happenings.EventById(world, linger.EventId)?.Kind : null,
             Nature = agent.Traits,
             NamedTraits = agent.Life.Traits?.ToArray() ?? Array.Empty<string>(),

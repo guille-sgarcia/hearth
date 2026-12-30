@@ -6,6 +6,14 @@ namespace Hearth.Core.Tests.Sim;
 
 public class SocialStoriesTests
 {
+    static void Established(World w, Agent a, Agent b)
+    {
+        Life.SeedBackstory(w, a.Id, new Backstory { Ties = new[] { new BackstoryTie(b.Id, "partners") } });
+        var pair = Life.BondOf(w, a.Id, b.Id)!;
+        pair.KeptDates = 2;
+        pair.PartnersSince = Life.Now(w) - 20 * 1440;
+    }
+
     static (World W, Agent A, Agent B, Agent C, Agent D) Scene()
     {
         var w = Worlds.CreateLane(7);
@@ -45,7 +53,7 @@ public class SocialStoriesTests
     public void RefusedStoryUsesTheSameRuleInPreview(string id)
     {
         var (w, a, b, _, _) = Scene();
-        Life.SeedBackstory(w, a.Id, new Backstory { Ties = new[] { new BackstoryTie(b.Id, "partners") } });
+        Established(w, a, b);
         var row = SocialModel.Feelings(w, b.Id, a.Id);
         row.Trust = row.Friendship = row.Attraction = 5;
         var hurt = Life.Remember(w, b, "insult", "An insult", a.Id, -0.75, 70);
@@ -79,7 +87,7 @@ public class SocialStoriesTests
         var third = w.Agents.First(p => p != a && p != b && p != c && p != d);
         Actions.CancelAction(w, third);
         (third.X, third.Z, third.Story) = (11, 0, 0);
-        Life.SeedBackstory(w, a.Id, new Backstory { Ties = new[] { new BackstoryTie(b.Id, "partners") } });
+        Established(w, a, b);
         var id = verb;
         var kind = verb;
         switch (verb)
@@ -98,7 +106,10 @@ public class SocialStoriesTests
                 Life.Remember(w, a, "argument", "A row", third.Id, -0.6, 60);
                 id += ":" + third.Id;
                 break;
-            case "introduce": id += ":" + third.Id; break;
+            case "introduce":
+                SocialModel.Nudge(w, a.Id, third.Id, ("familiarity", 60));
+                id += ":" + third.Id;
+                break;
         }
         w.Life!.Scenes = null;
         Ask(w, a, b, id);
@@ -136,7 +147,7 @@ public class SocialStoriesTests
     public void InvitationsSurviveReloadAndOnlyResolveWithTheRightPeopleOnTheGreen(bool wedding)
     {
         var (w, a, b, c, _) = Scene();
-        Life.SeedBackstory(w, a.Id, new Backstory { Ties = new[] { new BackstoryTie(b.Id, "partners") } });
+        Established(w, a, b);
         if (wedding) Ask(w, a, b, "propose");
         Ask(w, a, b, wedding ? "wedding" : "plan_date");
         w = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "2026-01-01T00:00:00.000Z"));
@@ -192,15 +203,122 @@ public class SocialStoriesTests
         var a = w.Agents[0];
         var b = w.Agents.First(p => LifeStages.RomanceFits(w, a, p));
         Actions.CancelAction(w, b);
-        Life.SeedBackstory(w, a.Id, new Backstory { Ties = new[] { new BackstoryTie(b.Id, "partners") } });
+        (b.X, b.Z, b.Story) = (a.X + 0.8, a.Z, a.Story);
+        Established(w, a, b);
         Ask(w, a, b, "propose");
         Ask(w, a, b, "wedding");
         var bond = Life.BondOf(w, a.Id, b.Id)!;
         var item = Happenings.EventById(w, bond.MeetingId)!;
+        Assert.InRange(item.Day - w.Clock.Day, 3, 5);
         w.Clock.TimeScale = 9;
-        SimLoop.Simulate(w, (item.EndsAt - Life.Now(w) + 2) / w.Clock.TimeScale);
+        SimLoop.Simulate(w, (item.StartsAt - Life.Now(w) + 15) / w.Clock.TimeScale);
         Assert.True(bond.Union == "married", $"Guests: {string.Join(',', item.Came)}; {a.Life!.Why}; {b.Life!.Why}");
         Assert.True(item.Most >= 3);
+    }
+
+    [Fact]
+    public void SpamCannotFarmTrustOrPushOutAWedding()
+    {
+        var (w, a, b, _, _) = Scene();
+        var row = SocialModel.Feelings(w, b.Id, a.Id);
+        row.Trust = 57;
+        var wedding = Life.Remember(w, b, "married", "Our wedding on the Green", a.Id, 0.9, 65);
+        foreach (var id in new[] { "lie", "tell_secret", "favour" })
+        {
+            var before = row.Trust;
+            Ask(w, a, b, id);
+            Assert.InRange(row.Trust - before, 0, id == "lie" ? 0 : 8);
+            var after = row.Trust;
+            for (var i = 1; i < 20; i++) Assert.True(SocialOffers.PerformSocial(w, a, b, id).Refused);
+            Assert.Equal(after, row.Trust);
+        }
+        Ask(w, b, a, "challenge_lie");
+        var trust = row.Trust;
+        w.Clock.Day++;
+        Assert.True(SocialOffers.PerformSocial(w, a, b, "lie").Refused);
+        Assert.Equal(trust, row.Trust);
+        for (int i = 0; i < 21; i++)
+        {
+            w.Clock.Day++;
+            Ask(w, a, b, "favour");
+            Assert.Single(b.Memory, m => m.Kind == "favour");
+            Life.Remember(w, b, "good_talk", "Some everyday news", a.Id, 0.5, 80);
+        }
+        Assert.Contains(wedding, b.Memory);
+    }
+
+    [Fact]
+    public void TheSecretOwnerOnlyLearnsThroughSightOrARealTeller()
+    {
+        var (w, a, b, c, d) = Scene();
+        Ask(w, c, a, "tell_secret");
+        c.X = 60;
+        var before = SocialModel.Feelings(w, c.Id, a.Id).Trust;
+        Ask(w, a, b, "betray_secret:" + c.Id);
+        Reactions.Tick(w);
+        Assert.DoesNotContain(c.Memory, m => m.Kind == "betrayed_secret");
+        Assert.Equal(before, SocialModel.Feelings(w, c.Id, a.Id).Trust);
+        Assert.True(SocialOffers.PerformSocial(w, a, d, "insult").Refused);
+        var told = b.Memory.Single(m => m.Kind == "betrayed_secret");
+        (b.X, c.X) = (60, 61);
+        Chatter.Apply(w, b, c, new("gossip", "Pass it on", 1, a.Id, told.Id), "lands", true);
+        Assert.True(SocialModel.Feelings(w, c.Id, a.Id).Trust < before);
+        a.X = 60;
+        Assert.True(SocialOffers.PerformSocial(w, a, c, "favour").Refused);
+        Life.Remember(w, c, "favour", "They helped once", a.Id, 0.6, 70);
+        Assert.True(SocialStories.Pull(c, a.Id) < 0);
+        Assert.Equal("betrayed_secret", SocialStories.Reason(c, a.Id)?.Kind);
+    }
+
+    [Fact]
+    public void APartnerOrSomeoneAlreadyIntroducedIsNotANewAcquaintance()
+    {
+        var (w, a, b, _, _) = Scene();
+        var c = w.Agents.First(p => p.Id == "hugo");
+        (c.X, c.Z) = (a.X + 1, a.Z);
+        SocialModel.Nudge(w, a.Id, c.Id, ("familiarity", 60));
+        SocialModel.Feelings(w, b.Id, c.Id).Familiarity = 0;
+        Ask(w, a, b, "introduce:" + c.Id);
+        var friendship = SocialModel.Feelings(w, b.Id, c.Id).Friendship;
+        w.Clock.Day++;
+        Assert.True(SocialOffers.PerformSocial(w, a, b, "introduce:" + c.Id).Refused);
+        Assert.Equal(friendship, SocialModel.Feelings(w, b.Id, c.Id).Friendship);
+        Life.Couple(w, a, b, "partners");
+        SocialModel.Feelings(w, a.Id, b.Id).Familiarity = 0;
+        Assert.True(SocialOffers.PerformSocial(w, c, a, "introduce:" + b.Id).Refused);
+    }
+
+    [Fact]
+    public void RefusalAndBeingLeftAtTheAltarAreRemembered()
+    {
+        var (w, a, b, _, _) = Scene();
+        Established(w, a, b);
+        SocialModel.Feelings(w, b.Id, a.Id).Trust = 5;
+        for (int n = 0; n < 5; n++) Assert.True(SocialOffers.PerformSocial(w, a, b, "propose").Refused);
+        Assert.Single(a.Memory, m => m.Kind == "proposal_refused");
+        w.Clock.Day++;
+        SocialModel.Feelings(w, b.Id, a.Id).Trust = 85;
+        Ask(w, a, b, "propose");
+        Ask(w, a, b, "wedding");
+        var meeting = Happenings.EventById(w, Life.BondOf(w, a.Id, b.Id)!.MeetingId)!;
+        meeting.Came.Add(a.Id);
+        meeting.State = "over";
+        Live.Tick(w);
+        Assert.True(a.Memory.Single(m => m.Kind == "missed_meeting").Slant <
+            b.Memory.Single(m => m.Kind == "missed_meeting").Slant);
+        Assert.Contains(a.Life!.Moodlets, m => m.Id == "stood-up");
+    }
+
+    [Fact]
+    public void LosingTheInvitedPartnerCancelsTheWedding()
+    {
+        var (w, a, b, _, _) = Scene();
+        Established(w, a, b);
+        Ask(w, a, b, "propose");
+        Ask(w, a, b, "wedding");
+        var meeting = Happenings.EventById(w, Life.BondOf(w, a.Id, b.Id)!.MeetingId)!;
+        Passing.Die(w, b);
+        Assert.Equal("off", meeting.State);
     }
 
     [Fact]
@@ -227,5 +345,31 @@ public class SocialStoriesTests
         Life.Remember(w, b, "offended", "A slight", a.Id, -0.15, 20);
         Assert.True(SocialOffers.PerformSocial(w, a, b, "plan_date").Refused);
         Assert.Empty(ReactionHistory.Recent(w, a.Id).First().Causes);
+    }
+
+    [Fact]
+    public void TheOneWhoBetrayedNeverBlamesTheirOwnMemoryForRefusingAFavour()
+    {
+        var (w, a, b, _, _) = Scene();
+        Life.Remember(w, a, "betrayed_secret", "b told my secret", b.Id, -0.8, 80);
+        Life.Remember(w, b, "insult", "an old slight", a.Id, -0.3, 40);
+        var reply = SocialOffers.AnswerOffer(w, a, b, "favour");
+        Assert.Equal("refuse", reply.Kind);
+        Assert.False(reply.FromBond);
+        Life.Remember(w, b, "betrayed_secret", "a told my secret", a.Id, -0.8, 80);
+        Assert.True(SocialOffers.AnswerOffer(w, a, b, "favour").FromBond);
+    }
+
+    [Fact]
+    public void ADateRefusedForLackOfAttractionIsNotBlamedOnTheBondAndCannotBeAskedAgainToday()
+    {
+        var (w, a, b, _, _) = Scene();
+        Life.SeedBackstory(w, a.Id, new Backstory { Ties = new[] { new BackstoryTie(b.Id, "partners") } });
+        SocialModel.Feelings(w, b.Id, a.Id).Attraction = 5;
+        var reply = SocialOffers.AnswerOffer(w, a, b, "plan_date");
+        Assert.Equal("refuse", reply.Kind);
+        Assert.False(reply.FromBond);
+        Assert.True(SocialOffers.PerformSocial(w, a, b, "plan_date").Refused);
+        Assert.DoesNotContain(SocialOffers.SocialMenuOf(w, a, b).Offers, o => o.Id == "plan_date");
     }
 }

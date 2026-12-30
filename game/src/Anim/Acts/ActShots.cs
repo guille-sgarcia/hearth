@@ -182,7 +182,7 @@ public static partial class ActClips
             Type(), Mouse(), Write("write", 0.2f), Write("write standing", 0.3f), PoreOver(), Read(), Browse(),
             WatchScreen(), PhoneToEar(), Groove(), DanceStep(), DanceSwing(), Strum(), Squat(), ArmRaises(),
             Sort(), WarmHands(), LookOver(), Clap(), SipAndStand(), Dig(),
-            SquareUp(), ArmsFolded(), HangHead(), SwayClose(), LeanToThem(), StandEasy(), Droop(), Bounce(), Fidget(), Slouch(), Shiver(), Wilt(), HugArm(), NodOff(), TapKnees(),
+            SquareUp(), ArmsFolded(), HangHead(), SwayClose(), LeanToThem(), StandEasy(), Droop(), Bounce(), Hopscotch(), Plane(), Fidget(), Slouch(), Shiver(), Wilt(), HugArm(), NodOff(), TapKnees(),
             ReachOut(), ReachUp(), OpenDoor(), Taste(), ForkBite("fork bite"), WipeBrow(), Season(), Huff(), WaveSmoke(), SplashFace(), ShakeHandsDry(), LeanAndSpit(), FaceUp(),
             PressButton(), ShakeOut(), LeanIn(), LookRound(), RubEyes("rub eyes"), RubEyes("wipe eyes"), ScratchHead(), FistUp(), ThrowHands(), TurnPage(), Chuckle(), BellyLaugh(), LaughSeated(),
             Gasp(), Yawn(), PointAtScreen(), PhoneHand(), SnapFingers(), RubPalms(), ChinOnce(), Sip(),
