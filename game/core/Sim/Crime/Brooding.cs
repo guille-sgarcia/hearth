@@ -9,7 +9,7 @@ namespace Hearth.Core.Sim;
 /// sort of person this is) and gets there slowly, four times a day; time, an apology, a talk with a friend and a new
 /// happiness bring it down. Most people never come near the end of it. Kind and calm ones cannot.
 /// </summary>
-public static class Motives
+public static class Brooding
 {
     /// <summary>From here it shows ("Can't stop thinking about it"); from here one can think dark thoughts; from here a resident may.</summary>
     public const double SHOWS = 36, DARK = 48, RESOLVED = 56;

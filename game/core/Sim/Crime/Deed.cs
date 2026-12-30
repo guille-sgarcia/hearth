@@ -110,7 +110,7 @@ static class Deed
         plan.MomentUntil = null;
         double Dice(string what) => Life.Hash(world, plan.Id, what);
         var played = who.Role == "player";
-        var temper = Motives.Temper(who, plan.Kind);
+        var temper = Brooding.Temper(who, plan.Kind);
         // At the last: can they?
         if (Dice("heart") < (played ? plan.Doubt / 350 : 0.12 + plan.Doubt / 220 + (1 - temper) * 0.3))
         {

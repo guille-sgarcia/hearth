@@ -7,7 +7,7 @@ using Xunit.Abstractions;
 
 namespace Hearth.Core.Tests.Sim;
 
-/// <summary>Motive and sworn enemies (core/Sim/Crime/Motives): from true causes only, over days, by nature, and with a way back.</summary>
+/// <summary>Motive and sworn enemies (core/Sim/Crime/Brooding): from true causes only, over days, by nature, and with a way back.</summary>
 public class CrimeMotiveTests
 {
     readonly ITestOutputHelper output;
@@ -48,7 +48,7 @@ public class CrimeMotiveTests
         foreach (var id in new[] { partner, other }) SocialModel.Feelings(world, me, id).Resentment = 80;
     }
 
-    /// <summary>Motives alone, for so many days: the lane itself stands still.</summary>
+    /// <summary>Brooding alone, for so many days: the lane itself stands still.</summary>
     static void Brood(World world, double days)
     {
         for (var i = 0; i < days * 4; i++)
@@ -56,7 +56,7 @@ public class CrimeMotiveTests
             world.Clock.Minute += 360;
             if (world.Clock.Minute >= 1440) (world.Clock.Minute, world.Clock.Day) = (world.Clock.Minute - 1440, world.Clock.Day + 1);
             foreach (var agent in world.Agents) Memories.FadeMemories(agent, 360);
-            Motives.Step(world, Crime.StateOf(world));
+            Brooding.Step(world, Crime.StateOf(world));
         }
     }
 
@@ -84,13 +84,13 @@ public class CrimeMotiveTests
         Nature(world, "maren", "jealous", "grudge-holder");
         Cheated(world, "maren", "soren", "tess");
         Brood(world, 0.25);
-        var first = Motives.GrudgeOf(world, "maren", "soren")!.Heat;
+        var first = Brooding.GrudgeOf(world, "maren", "soren")!.Heat;
         Assert.InRange(first, 1, 15);
         var heat = new List<double>();
-        for (var day = 0; day < 20; day++) { Brood(world, 1); heat.Add(Motives.GrudgeOf(world, "maren", "soren")?.Heat ?? 0); }
+        for (var day = 0; day < 20; day++) { Brood(world, 1); heat.Add(Brooding.GrudgeOf(world, "maren", "soren")?.Heat ?? 0); }
         output.WriteLine(string.Join(" ", heat.Select((h) => h.ToString("0"))));
-        Assert.True(heat.Max() >= Motives.RESOLVED && heat.IndexOf(heat.Max()) >= 2, "it takes days, and gets there");
-        Assert.True(heat[^1] < Motives.SHOWS, "and time wears it down");
+        Assert.True(heat.Max() >= Brooding.RESOLVED && heat.IndexOf(heat.Max()) >= 2, "it takes days, and gets there");
+        Assert.True(heat[^1] < Brooding.SHOWS, "and time wears it down");
         // The other one is held to blame too, and the cause is the true one.
         Assert.Contains("kissed", Wrongs.Of(world, P(world, "maren")).Select((wrong) => wrong.Text).FirstOrDefault() ?? "kissed");
     }
@@ -118,7 +118,7 @@ public class CrimeMotiveTests
         for (var day = 0; day < 12; day++)
         {
             Brood(world, 1);
-            foreach (var row in world.Life!.Crime!.Grudges.Where((row) => row.Who == "maren")) Assert.True(row.Heat < Motives.DARK, $"{one}, {two}: {row.Heat:0}");
+            foreach (var row in world.Life!.Crime!.Grudges.Where((row) => row.Who == "maren")) Assert.True(row.Heat < Brooding.DARK, $"{one}, {two}: {row.Heat:0}");
             foreach (var other in new[] { "soren", "tess" }) Assert.NotNull(Plots.MayBegin(world, P(world, "maren"), P(world, other)));
         }
     }
@@ -134,7 +134,7 @@ public class CrimeMotiveTests
             Brood(world, days);
             also?.Invoke(world);
             Brood(world, 1.5);
-            return Motives.GrudgeOf(world, "maren", "tess")?.Heat ?? 0;
+            return Brooding.GrudgeOf(world, "maren", "tess")?.Heat ?? 0;
         }
         var hot = After(2, new[] { "hot-headed", "loner" });
         Assert.True(hot > After(2, new[] { "playful", "lazy" }) + 10);
@@ -147,9 +147,9 @@ public class CrimeMotiveTests
         var world = Lane();
         Nature(world, "maren", "jealous", "grudge-holder");
         Cheated(world, "maren", "soren", "tess");
-        var before = Motives.Level(world, P(world, "maren"), "soren").Level;
+        var before = Brooding.Level(world, P(world, "maren"), "soren").Level;
         foreach (var memory in P(world, "maren").Memory.Where((memory) => memory.Kind == "jealous")) memory.Repaired = true;
-        Assert.True(Motives.Level(world, P(world, "maren"), "soren").Level < before * 0.4);
+        Assert.True(Brooding.Level(world, P(world, "maren"), "soren").Level < before * 0.4);
     }
 
     [Fact]
@@ -183,7 +183,7 @@ public class CrimeMotiveTests
         var bond = Feud(world, "maren", "tess", 8);
         Brood(world, 3);
         Assert.NotNull(bond.Sworn);
-        Brood(world, Motives.SWORN_QUIET + 1);
+        Brood(world, Brooding.SWORN_QUIET + 1);
         Assert.Null(bond.Sworn);
     }
 
@@ -195,7 +195,7 @@ public class CrimeMotiveTests
             var world = Lane(dark);
             Nature(world, "maren", "grudge-holder", "hot-headed");
             var bond = Feud(world, "maren", "tess", 8);
-            for (var i = 0; i < 20; i++) { world.Clock.Minute += 360; Motives.Step(world, Crime.StateOf(world)); }
+            for (var i = 0; i < 20; i++) { world.Clock.Minute += 360; Brooding.Step(world, Crime.StateOf(world)); }
             Assert.Empty(world.Life!.Crime!.Grudges);
             Assert.Null(bond.Sworn);
             Assert.DoesNotContain(P(world, "maren").Life!.Moodlets, (moodlet) => moodlet.Id.StartsWith("dark:", StringComparison.Ordinal));

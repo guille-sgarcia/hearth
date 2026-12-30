@@ -39,8 +39,8 @@ public static class Plots
         if (Law.Kept(world, who.Id) || Law.Kept(world, target.Id)) return "Not now";
         if (PlanOf(world, who.Id) != null) return "One dark thought at a time";
         if (OnlyCarer(world, target)) return $"There is a child who has only {Life.First(target)}";
-        if (Motives.Temper(who, Motives.Level(world, who, target.Id).Why?.Kind ?? "feud") <= 0.3) return $"{Life.First(who)} does not have it in them";
-        return Motives.HeatOf(world, who, target.Id) >= Motives.DARK ? null : $"{Life.First(who)} has no such thoughts about {Life.First(target)}";
+        if (Brooding.Temper(who, Brooding.Level(world, who, target.Id).Why?.Kind ?? "feud") <= 0.3) return $"{Life.First(who)} does not have it in them";
+        return Brooding.HeatOf(world, who, target.Id) >= Brooding.DARK ? null : $"{Life.First(who)} has no such thoughts about {Life.First(target)}";
     }
 
     /// <summary>The only grown-up some child or little one lives with.</summary>
@@ -54,9 +54,9 @@ public static class Plots
         if (MayBegin(world, who, target) is { } why) return (null, why);
         var state = Crime.StateOf(world);
         var now = Life.Now(world);
-        if (Motives.GrudgeOf(world, who.Id, target.Id) is not { } grudge)
+        if (Brooding.GrudgeOf(world, who.Id, target.Id) is not { } grudge)
         {
-            var (level, wrong) = Motives.Level(world, who, target.Id);
+            var (level, wrong) = Brooding.Level(world, who, target.Id);
             state.Grudges.Add(grudge = new Grudge { Who = who.Id, Target = target.Id, Since = now, Eased = now, Heat = Math.Min(100, level), Kind = wrong?.Kind ?? "", Text = wrong?.Text ?? "", MemoryId = wrong?.MemoryId });
         }
         var plan = new Plan { Id = Crime.PlanId(world), Who = who.Id, Target = target.Id, Kind = grudge.Kind, Text = grudge.Text, Since = now, Next = now + 600, Steps = STEPS.Select((id) => new PlanStep { Id = id }).ToList() };
@@ -76,7 +76,7 @@ public static class Plots
         if (who.Role != "player" || deed) state.Calm = Math.Max(state.Calm, Life.Now(world) + (deed ? CALM_AFTER_DEED : CALM_AFTER) * 1440);
         if (deed) return;
         who.Life?.Moodlets.RemoveAll((moodlet) => moodlet.Id == "dark:thoughts");
-        if (Motives.GrudgeOf(world, plan.Who, plan.Target) is { } grudge) grudge.Heat *= how is "talked" or "heart" ? 0.35 : 0.6;
+        if (Brooding.GrudgeOf(world, plan.Who, plan.Target) is { } grudge) grudge.Heat *= how is "talked" or "heart" ? 0.35 : 0.6;
         // (Nothing of it came to anything: those who wondered stop wondering, and the signs lead nowhere.)
         state.Signs.RemoveAll((sign) => sign.PlanId == plan.Id && how != "warned");
         state.Clues.RemoveAll((clue) => clue.PlanId == plan.Id && clue.CaseId == "");
@@ -296,7 +296,7 @@ public static class Plots
             var target = Crime.Find(world, plan.Target);
             var close = other.Id == plan.Target || other.HouseholdId == target?.HouseholdId;
             // (Somebody standing about is easily overlooked. By those who live there, less so.)
-            var chance = (close ? 0.5 : 0.2) + (plan.Doubt + (Motives.GrudgeOf(world, plan.Who, plan.Target)?.Heat ?? 0)) / 800 - Care(world, plan) * 0.2;
+            var chance = (close ? 0.5 : 0.2) + (plan.Doubt + (Brooding.GrudgeOf(world, plan.Who, plan.Target)?.Heat ?? 0)) / 800 - Care(world, plan) * 0.2;
             if (Life.Hash(world, plan.Id + other.Id, errand.For, Math.Floor(now)) > chance) continue;
             plan.Notices.Add(new PlanNotice { Who = other.Id, Step = errand.For, At = now });
             Traces.Noticed(world, plan, who, other, errand.For, now);
@@ -330,11 +330,11 @@ public static class Plots
         foreach (var plan in state.Plans.ToList())
         {
             if (plan.State is not ("planning" or "ready") || Crime.Find(world, plan.Who) is not { } who) continue;
-            var heat = Motives.GrudgeOf(world, plan.Who, plan.Target)?.Heat ?? 0;
-            var kind = 1 - Motives.Temper(who, plan.Kind);
-            plan.Doubt = Math.Clamp(plan.Doubt + kind * 5 + (who.Life!.Mood > 12 ? 3 : 0) + (heat < Motives.DARK ? 5 : heat > 70 ? -3 : 0), 0, 100);
+            var heat = Brooding.GrudgeOf(world, plan.Who, plan.Target)?.Heat ?? 0;
+            var kind = 1 - Brooding.Temper(who, plan.Kind);
+            plan.Doubt = Math.Clamp(plan.Doubt + kind * 5 + (who.Life!.Mood > 12 ? 3 : 0) + (heat < Brooding.DARK ? 5 : heat > 70 ? -3 : 0), 0, 100);
             // The very one it is meant for has said sorry since the last look.
-            if (Motives.Sorry(who, plan.Target, now - Motives.EVERY)) plan.Doubt = Math.Min(100, plan.Doubt + 45);
+            if (Brooding.Sorry(who, plan.Target, now - Brooding.EVERY)) plan.Doubt = Math.Min(100, plan.Doubt + 45);
             Friends(world, plan, who, now);
             if (who.Role == "player")
             {
@@ -370,12 +370,12 @@ public static class Plots
             if (!talked) continue;
             notice.Talked = true;
             plan.Doubt = Math.Min(100, plan.Doubt + 26 + forMe * 0.25);
-            if (Motives.GrudgeOf(world, plan.Who, plan.Target) is { } grudge) grudge.Heat = Math.Max(0, grudge.Heat - 9);
+            if (Brooding.GrudgeOf(world, plan.Who, plan.Target) is { } grudge) grudge.Heat = Math.Max(0, grudge.Heat - 9);
             Life.AddMoodlet(world, who, "dark:friend", $"{Life.First(other)} asked what is eating me", 4, "content", 720);
             if (who.Role == "player") Actions.Notify(world, $"{Life.First(other)} has noticed something, and talks to {Life.First(who)} about it");
         }
         // (An open talk with anybody dear does a little, notice or no.)
-        if (who.Memory.Exists((memory) => memory.Kind is "confided" or "comforted" && memory.Heard == null && memory.About != plan.Target && now - (memory.Day * 1440 + memory.Minute) < Motives.EVERY)) plan.Doubt = Math.Min(100, plan.Doubt + 9);
+        if (who.Memory.Exists((memory) => memory.Kind is "confided" or "comforted" && memory.Heard == null && memory.About != plan.Target && now - (memory.Day * 1440 + memory.Minute) < Brooding.EVERY)) plan.Doubt = Math.Min(100, plan.Doubt + 9);
     }
 
     /// <summary>Once a day, early in the evening: does a resident's grudge turn into a plan? One at a time on the whole lane, with long quiet between.</summary>
@@ -384,11 +384,11 @@ public static class Plots
         if (Crime.DarkOf(world) != "everyone" || now < state.Calm || Active(state) || state.Bodies.Count > 0 || world.Clock.Day < 6) return;
         foreach (var grudge in state.Grudges.OrderByDescending((row) => row.Heat).ThenBy((row) => row.Who, StringComparer.Ordinal).ThenBy((row) => row.Target, StringComparer.Ordinal))
         {
-            if (grudge.Heat < Motives.RESOLVED) return;
+            if (grudge.Heat < Brooding.RESOLVED) return;
             if (Crime.Find(world, grudge.Who) is not { Role: not "player" } who || !Autonomy.Full(who) || Crime.Find(world, grudge.Target) is not { } target) continue;
             // A child of theirs would have to have somewhere to go.
             if (!Law.Minded(world, who) || MayBegin(world, who, target) != null) continue;
-            if (Life.Hash(world, who.Id + "|" + target.Id, "turn", Math.Floor(now / 1440)) > 0.25 + (grudge.Heat - Motives.RESOLVED) / 100) continue;
+            if (Life.Hash(world, who.Id + "|" + target.Id, "turn", Math.Floor(now / 1440)) > 0.25 + (grudge.Heat - Brooding.RESOLVED) / 100) continue;
             Begin(world, who, target);
             return;
         }

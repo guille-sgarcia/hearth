@@ -18,8 +18,8 @@ public static class PlotCards
 {
     /// <summary>Whom the player's person could think dark thoughts about, worst first. Empty for nearly everybody, nearly always.</summary>
     public static IReadOnlyList<(string Target, string Over)> Thoughts(World world, Agent me) => world.LifeOff || Crime.DarkOf(world) == "off" || me.Role != "player" ? Array.Empty<(string, string)>()
-        : world.Agents.Where((other) => other.Id != me.Id && Plots.MayBegin(world, me, other) == null).OrderByDescending((other) => Motives.HeatOf(world, me, other.Id)).ThenBy((other) => other.Id, StringComparer.Ordinal)
-            .Select((other) => (other.Id, Motives.GrudgeOf(world, me.Id, other.Id)?.Text ?? Motives.Level(world, me, other.Id).Why?.Text ?? "")).ToList();
+        : world.Agents.Where((other) => other.Id != me.Id && Plots.MayBegin(world, me, other) == null).OrderByDescending((other) => Brooding.HeatOf(world, me, other.Id)).ThenBy((other) => other.Id, StringComparer.Ordinal)
+            .Select((other) => (other.Id, Brooding.GrudgeOf(world, me.Id, other.Id)?.Text ?? Brooding.Level(world, me, other.Id).Why?.Text ?? "")).ToList();
 
     public static PlotCard? Of(World world, Agent me)
     {

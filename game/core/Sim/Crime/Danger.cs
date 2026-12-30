@@ -93,7 +93,7 @@ public static class Danger
         if (Crime.CaseOf(world, caseId) is not { Kind: "threat" } item || !Crime.Officer(world, by) || Crime.Find(world, who) is not { } agent) return false;
         Life.AddMoodlet(world, agent, "dark:word", "The police had a word with me", -6, "tense", 1440);
         if (Plots.PlanOf(world, who) is not { State: "planning" or "ready" } plan || plan.Id != item.PlanId) return false;
-        plan.Doubt += 38 + (1 - Motives.Temper(agent, plan.Kind)) * 40;
+        plan.Doubt += 38 + (1 - Brooding.Temper(agent, plan.Kind)) * 40;
         plan.Next = Math.Max(plan.Next, Life.Now(world) + 2 * 1440);
         if (plan.Doubt >= 100) Plots.End(world, plan, "warned");
         return true;

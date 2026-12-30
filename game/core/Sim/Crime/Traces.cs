@@ -134,7 +134,7 @@ static class Traces
         {
             if (enemy.Id == target.Id || !Grown.Is(enemy)) continue;
             var feud = Life.FeudOf(world, enemy.Id, target.Id);
-            if (enemy.Id != who.Id && feud == "" && (Motives.GrudgeOf(world, enemy.Id, target.Id)?.Heat ?? 0) < Motives.SHOWS) continue;
+            if (enemy.Id != who.Id && feud == "" && (Brooding.GrudgeOf(world, enemy.Id, target.Id)?.Heat ?? 0) < Brooding.SHOWS) continue;
             var told = 0;
             foreach (var other in world.Agents)
             {

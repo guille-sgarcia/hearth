@@ -321,10 +321,10 @@ public static class Crime
         Plots.HalfHour(world, state, now);
         Danger.HalfHour(world, state, now);
         Aftermath.HalfHour(world, state, now);
-        var slot = Math.Floor(minute / Motives.EVERY);
+        var slot = Math.Floor(minute / Brooding.EVERY);
         if (slot == state.Looked) return;
         state.Looked = slot;
-        Motives.Step(world, state);
+        Brooding.Step(world, state);
         Plots.Step(world, state, now);
         if (slot % 4 == 3) Plots.Turn(world, state, now);
     }
