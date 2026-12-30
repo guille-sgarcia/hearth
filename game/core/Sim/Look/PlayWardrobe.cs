@@ -61,6 +61,7 @@ public sealed record PlayWardrobe(string Name, string Top, string Main, string C
         }
         Paint(top, "primary", sleep ? LookColour.Mix(Main, "#fff5df", 0.49) : Main);
         Paint(top, "accent", Contrast);
+        Paint(wear.Get("full"), "under", Base);
         Paint(wear.Get("bottom"), "primary", Base);
         Paint(wear.Get("shoes"), "primary", Leather);
         if (Print != "none" && occasion != "formal" && HasPrint(top))
@@ -118,23 +119,24 @@ public sealed record PlayWardrobe(string Name, string Top, string Main, string C
     }
 
     // Only at admission, never while refreshing a snapshot or repairing a save.
-    public static void Arriving(World world, LookV2 look, double years, Func<double> next)
+    public static void Arriving(IEnumerable<Agent> neighbours, LookV2 look, double years, Func<double> next)
     {
         var first = look.Outfits["everyday"][0];
-        var neighbours = world.Agents.Select(a => LookProject.WornLook(a.Look,
-            new Wearing { Occasion = "everyday", Outfit = a.Look.Outfits["everyday"][0].Id }, LookData.CATALOGUE)).ToList();
-        var own = LookProject.WornLook(look, new Wearing { Occasion = "everyday", Outfit = first.Id }, LookData.CATALOGUE);
-        if (neighbours.Any(a => a.Top == own.Top))
+        static string MainColour(LookV2 who) => LookProject.WornLook(who,
+            new Wearing { Occasion = "everyday", Outfit = who.Outfits["everyday"][0].Id }, LookData.CATALOGUE).Top;
+        var used = neighbours.Select(a => MainColour(a.Look)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var own = MainColour(look);
+        if (used.Contains(own))
         {
-            var available = Collection.Where(s => neighbours.All(a => a.Top != s.Main)).ToArray();
+            var available = Collection.Where(s => !used.Contains(s.Main)).ToArray();
             if (available.Length > 0) LookDefaults.OneOf(next, available).Colour(first.Wear, "everyday");
             else
             {
                 // Beyond twelve, alternate a warmer and cooler version of the palette.
                 var top = first.Wear.Get("top") ?? first.Wear["full"];
-                var colour = Enumerable.Range(1, neighbours.Count + 1)
-                    .Select(i => LookColour.Mix(own.Top, i % 2 == 0 ? "#fff2db" : "#192136", Math.Min(1, 0.08 * ((i + 1) / 2))))
-                    .FirstOrDefault(c => neighbours.All(a => a.Top != c)) ?? own.Top;
+                var colour = Enumerable.Range(1, 20)
+                    .Select(i => LookColour.Mix(own, i % 2 == 0 ? "#fff2db" : "#192136", 0.08 * ((i + 1) / 2)))
+                    .FirstOrDefault(c => !used.Contains(c)) ?? own;
                 (top.C ??= new())["primary"] = colour;
             }
         }

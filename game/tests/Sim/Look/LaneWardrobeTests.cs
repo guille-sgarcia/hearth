@@ -57,16 +57,47 @@ public class LaneWardrobeTests
         var lane = Worlds.CreateLane(seed);
         var next = new RngStream(seed).Next;
         var cat = LookData.CATALOGUE;
-        foreach (var a in lane.Agents)
+        for (int i = 0; i < lane.Agents.Count; i++)
         {
+            var a = lane.Agents[i];
             var look = a == lane.Agents[^1]
                 ? Genetics.ChildOf(lane.Agents[0].Look.Person, lane.Agents[1].Look.Person, cat, next)
                 : LookRandom.RandomLook(cat, next);
-            PlayWardrobe.Arriving(lane, look, a == lane.Agents[^1] ? 7 : 30, next);
+            PlayWardrobe.Arriving(lane.Agents.Take(i), look, a == lane.Agents[^1] ? 7 : 30, next);
             Assert.Empty(LookValidate.ValidateLook(look, cat).Issues);
             LookApply.SetLook(a, look);
         }
         Assert.Equal(9, lane.Agents.Select(a => a.Appearance.Top).Distinct().Count());
         Assert.All(lane.Agents, a => Assert.Contains(a.Look.Outfits["everyday"], o => o.Id == PlayWardrobe.Cold));
+    }
+
+    [Fact]
+    public void RepeatedDrawsStillGiveAFullLaneDistinctColours()
+    {
+        var lane = Worlds.CreateLane(7);
+        while (lane.Agents.Count < Expect.ROOM_PLAYED)
+        {
+            var next = new RngStream(17).Next;
+            var look = LookRandom.RandomLook(LookData.CATALOGUE, next);
+            PlayWardrobe.Arriving(lane.Agents, look, 30, next);
+            var agent = new Agent { AgeYears = 30 };
+            LookApply.SetLook(agent, look);
+            Assert.DoesNotContain(lane.Agents, other => other.Appearance.Top == agent.Appearance.Top);
+            lane.Agents.Add(agent);
+        }
+    }
+
+    [Fact]
+    public void NativeChoicesSurviveProjectionAndSave()
+    {
+        var lane = Worlds.CreateLane(7);
+        lane.Agents[0].Look.Person.Hair.Id = "hair.coils";
+        lane.Agents[1].Look.Person.Hair.Id = "hair.locs";
+        foreach (var a in lane.Agents) LookApply.SetLook(a, a.Look);
+        var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(lane));
+        Assert.Equal("coils", loaded.Agents[0].Appearance.Hair);
+        Assert.Equal("locs", loaded.Agents[1].Appearance.Hair);
+        foreach (var (id, cut) in new[] { ("mira", "skinny"), ("jonah", "straight"), ("hugo", "wide") })
+            Assert.Equal(cut, loaded.Agents.Single(a => a.Id == id).Appearance.Get("bottomCut"));
     }
 }

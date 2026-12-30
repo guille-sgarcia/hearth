@@ -34,10 +34,11 @@ public partial class Bench
     public static void DrawCast(World world, int seed)
     {
         var next = new RngStream(seed).Next;
-        foreach (var a in world.Agents)
+        for (int i = 0; i < world.Agents.Count; i++)
         {
+            var a = world.Agents[i];
             var look = LookRandom.RandomLook(LookData.CATALOGUE, next);
-            PlayWardrobe.Arriving(world, look, Aging.YearsOf(a), next);
+            PlayWardrobe.Arriving(world.Agents.Take(i), look, Aging.YearsOf(a), next);
             LookApply.SetLook(a, look);
         }
     }
@@ -110,7 +111,8 @@ public partial class Bench
             }
             _cast.Agents.Add(original with
             {
-                Id = i < sim.Agents.Count ? original.Id : $"study-{i}", Appearance = _looks[i],
+                // A named resident would also bring their individual sculpt.
+                Id = !_tones && i < sim.Agents.Count ? original.Id : $"study-{i}", Appearance = _looks[i],
                 LifeStage = age < 13 ? "child" : age < 18 ? "teen" : age >= 65 ? "elder" : "adult",
                 X = (room ? 7 : 22) + side * Math.Cos(turn) + front * Math.Sin(turn),
                 Z = (room ? 5.8 : -6) - side * Math.Sin(turn) + front * Math.Cos(turn),
