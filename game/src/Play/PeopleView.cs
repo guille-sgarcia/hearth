@@ -79,6 +79,8 @@ public partial class PeopleView : Node3D
     /// <summary>Print where each figure's time went (<c>--timings</c>).</summary>
     public static bool Timings;
     static int _allPending;
+    /// <summary>Residents (they keep their shapes) waited for: passers-by are cut once these are in, or everybody comes late.</summary>
+    static int _residentsPending;
     /// <summary>Figures waiting or being built in every people view (residents and passers-by).</summary>
     public static int Pending => Volatile.Read(ref _allPending);
     // Per-build note (time and garbage) written on the build thread, printed when the figure lands.
@@ -175,11 +177,13 @@ public partial class PeopleView : Node3D
     {
         foreach (var job in _jobs.GetConsumingEnumerable())
         {
+            while (!KeepsShapes && !_closing && Volatile.Read(ref _residentsPending) > 0) Thread.Sleep(30);
             // The view is gone: what still waits is nobody's.
             if (_closing)
             {
                 Interlocked.Decrement(ref _pending);
                 Interlocked.Decrement(ref _allPending);
+                if (KeepsShapes) Interlocked.Decrement(ref _residentsPending);
                 continue;
             }
             try
@@ -386,6 +390,7 @@ public partial class PeopleView : Node3D
     {
         rig.Queued = true;
         Interlocked.Increment(ref _pending);
+        if (KeepsShapes) Interlocked.Increment(ref _residentsPending);
         Interlocked.Increment(ref _allPending);
         var drawn = LookBridge.ToDrawn(look, rig.Id, rig.Stage);
         _flats[rig.WantKey] = LookPalette.Flat(look.ToRender());
@@ -405,6 +410,7 @@ public partial class PeopleView : Node3D
         while (_done.TryDequeue(out var done))
         {
             Interlocked.Decrement(ref _pending);
+            if (KeepsShapes) Interlocked.Decrement(ref _residentsPending);
             Interlocked.Decrement(ref _allPending);
             if (_took.TryRemove(done.Id, out var took)) Landed?.Invoke(done.Id, took);
             if (!_rigs.TryGetValue(done.Id, out var rig))

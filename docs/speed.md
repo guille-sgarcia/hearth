@@ -7,15 +7,20 @@
    surface in place. `AddSurfaceFromArrays` from a worker queues the surface instead, and the main thread empties that queue.
 3. One finished person a frame joins the scene.
 4. `FigureShaders.Ready` makes the figures' shaders while the game loads.
+5. Passers-by are cut once the residents are in (`PeopleView`, `_residentsPending`): side by side, everybody came late.
 
-Known cost: the first launch of each build of the game works out the skin's relief maps (`SkinRelief.Begin`) on every core,
-beginning as the first figure is done, so the second one takes several times as long. Starting it earlier was tried: it held up
-the first person instead, and everybody was in no sooner.
+An exported game brings the nine first residents and the skin's relief maps ready-made (`res://figures`, 91 MB, made in 13 s by
+`scenes/BakeFigures.tscn` in `game/tools/export.sh`). They are copied to `user://figures` as they are wanted. Run from the project
+without that folder, the first launch works the relief maps out (`SkinRelief.Begin`) on every core, beginning as the first figure is
+done, so the second one takes several times as long. Starting it earlier was tried: it held up the first person instead, and
+everybody was in no sooner.
 
 ## Files on disk (`user://figures`)
 
 - `*.figure`: everything needed to be seen from a few metres off. `*.near`: the full meshes, most of the size.
-- Keyed by look, build of the game and `human.bin`. Both are dropped together, oldest first, past 700 MB.
+- Keyed by look, `human.bin` and a hash of the files that cut figures (`FigureCode` in `Hearth.csproj`), not by the build: a change
+  elsewhere keeps them. Each file also says how the types in it were laid out, and is cut again if that has changed.
+  Both are dropped together, oldest first, past 700 MB.
 - Written behind the figure: what can change is written down at once, the long mesh arrays (which nothing changes) later.
 
 ## Full meshes only near the camera (`Figure.KeepNear`, `FigureNear.cs`)
@@ -75,3 +80,77 @@ Full game, `--bench`, High, 1280x720, with the hair work merged and its shape er
 | street: triangles / shadow triangles | 254k / 314k | 615k / 675k | 196k / 253k |
 | three people close up | 573k / 1,225k | 847k / 1,983k | 505k / 555k |
 | video memory, street | 1,704 MB | 1,616 MB | 1,184 MB |
+
+## The picture (30 December)
+
+GTX 1050 Ti, 1920x1080, `--bench`, the project's debug build, on the virtual display. Milliseconds the card takes a frame:
+
+| | street | ash | people | rain | night |
+|---|---|---|---|---|---|
+| Low, before | 11.4 | 11.3 | 10.9 | 14.8 | 12.6 |
+| **Low** | 9.0 | 9.7 | 9.5 | 10.9 | 10.9 |
+| Medium, before | 34.4 | 33.5 | 30.3 | 40.9 | 33.2 |
+| **Medium** | 12.9 | 14.6 | 14.7 | 16.2 | 14.9 |
+| High, before | 51.0 | 60.5 | 55.4 | 70.1 | 51.2 |
+| **High** | 29.3 | 37.0 | 34.3 | 38.3 | 29.2 |
+
+An exported release build costs the card the same (Medium 12.9, 14.6, 14.6, 16.2, 14.9). `game/tools/export.sh OUT linux`, then
+`OUT/linux/Hearth.x86_64 --resolution 1920x1080 -- --bench=medium.json --picture=medium`; before and after the same way, with
+`--bench-shots=DIR` for the stills.
+
+What did it, on Medium (from `--bench-tries` and Godot's `--gpu-profile`):
+
+- **Leaves and hair were drawn with the glass.** An alpha-to-coverage material goes in the transparent pass, back to front, and each leaf
+  is shaded however many lie before it: 7 ms on the street, 11 in rain. With one sample a pixel, or by `CleanCuts`, `CutOut` compiles the same shaders
+  without it, and they go in the opaque pass behind the depth pass: 0.1 ms there.
+- **Two thirds of the size, sharpened up (FSR 1), with SMAA** instead of 2x MSAA at full size.
+- **Rain redrew its height map every frame** (3 to 4 ms): the node moved with the camera. `GroundUnder` moves in strides.
+- **Shadows in two parts, not four, and of one softness.** The shadows that widen with distance (a light of some size) take many reads;
+  with few they are the dots that were all over people on Low. High keeps them.
+- **The rooms' lamps are off by day** (up to 2 ms in a house). High keeps their faint glow.
+- Bounced light at half size would save another millisecond, but leaves crumbs of light on sills and rails.
+
+High is 80% of the size with 2x MSAA, clean-cut leaves and everything else on. `PictureRecipe` has all the numbers.
+
+### The time outside the card
+
+Low's frame lasted about 10 ms longer than the card worked. Most of it is the virtual display:
+
+| | frame (middle) | card | rest |
+|---|---|---|---|
+| one box, 320x180 | 0.5 | 0.06 | 0.5 |
+| one box, 1920x1080 | 6.3 | 0.7 | 5.6 |
+| release build, Low, 480x270, street | 6.2 | 2.3 | 4.0 |
+| release build, Medium, 1920x1080, street | 23.5 | 12.9 | 10.6 |
+
+A picture of 1080p is copied to Xvfb by the processor: 5 ms and more, busier machine or not, which a real screen does not cost. The
+game's own part is about 4 ms (scripts 1, setting up 0.3, handing over to the driver 1.1, and the engine's frame). So on a real screen
+this card should hold 60 a second on Medium; that has not been seen on one.
+
+### The first start
+
+With no `picture.json` the game shows Medium, and once the lane stands and its shaders are made, times the card for 45 frames
+(`FirstPicture`, `PictureChoice`): High if High would fit the screen's rate, Medium if it nearly fits, else Low. It takes about a second and is
+kept. A card that cannot be timed gets Medium if it is a card of its own or Apple's, else Low; a software renderer gets Low.
+This card gets Medium (14.1 ms). `--picture`, or any choice made in the settings, stands.
+
+From a clean data folder, seconds to the first frame and to the last of the 9 residents and 10 passers-by:
+
+| | first frame | everybody |
+|---|---|---|
+| project, Low, before | 14.0 | 43.3 |
+| project, Low, with the shipped figures | 6.6 | 11.5 |
+| release build, Medium, passers-by cut beside the residents | 24.1 | 28.9 |
+| release build, Medium, passers-by after | 22.1 | 33.7 |
+
+These swing by several seconds with what else the machine does. In the last, reading the nine residents took 7.7 s in all and they were done
+about when the first frame came. **Known cost:** the first start of an exported game has no compiled shaders, and that is most of its 22 s
+(the project's own cache was warm). Godot's shader baker would help, but it needs a graphics card where the game is exported.
+
+### Going out
+
+- "Indexing did not unpair geometries from light" (34 a run) was the engine's: a mesh whose layers go to none while a light touches it is
+  never taken off that light. `RenderLayers.Set` takes the mesh out of the scene for that moment. None since.
+- The 7 textures "leaked" at the end are the engine's reflection probes: an empty project with one `ReflectionProbe` leaks the same 7.
+- One quit in a few hung, never while it was being watched, so the cause is a likely one, not a proven one: a worker making meshes waits for
+  the renderer, which nobody serves once the main loop is over. `WayOut` serves it until the figure threads are done (two seconds at most), and ends a process that still hangs after twelve; the saves are written by then.
