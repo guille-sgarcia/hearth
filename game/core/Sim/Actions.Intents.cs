@@ -187,7 +187,11 @@ public static partial class Actions
     static bool CanLeaveForWork(World world, Agent agent)
     {
         var action = PostureOf(agent);
-        var due = world.Clock.Day * 1440 + world.Clock.Minute >= agent.ThinkAt;
+        // A bored walker can reset ThinkAt every minute. Check the work
+        // deadline on the minute tick even if their next stroll isn't due.
+        var now = Life.Now(world);
+        var due = now >= agent.ThinkAt ||
+            Rhythm.On(world) && world.Life is { } life && Math.Floor(now) > life.Minute;
         var free = action?.Type switch
         {
             null or "talk" => due,
