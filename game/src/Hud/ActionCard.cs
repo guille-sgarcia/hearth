@@ -8,31 +8,32 @@ using Control = Godot.Control;
 
 namespace Hearth.Hud;
 
-/// <summary>The offers stay where the player pressed. Only the loose end of the yarn follows the target.</summary>
+/// <summary>
+/// What there is to do with the thing or the person that was clicked: a ring of pills round it, its name over it
+/// (<see cref="RingOffers"/> says which, <see cref="ChoiceRing"/> where). The ring stays where the player pressed; it lies on neither
+/// face nor on what stands on the screen, and moves as a whole when it must. Only where no ring fits is it a list.
+/// </summary>
 public sealed class ActionCard
 {
     readonly GameHud hud;
     public Control Root { get; } = new() { Name = "ActionCard", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
-    public Control Queue { get; } = new() { Name = "ActionQueue", MouseFilter = Control.MouseFilterEnum.Ignore };
     public string? Target { get; private set; }
     HudCard? shown;
-    string key = "", queueKey = "";
-    string group = "";
+    RingOffers offers = null!;
+    string key = "", ring = "", drawn = "";
     int page;
     Vector3 anchor;
     ulong lost;
-    bool refused, about, more;
+    bool about;
     Vector2 origin, player, last, frame;
     readonly List<Rect2> keeps = new();
-    readonly List<Pill> pills = new();
-    Pill? overflow;
-    ScrollContainer? waiting;
-    VBoxContainer? stack;
-    internal void ShowRefusals() { refused = true; Draw(); }
-    internal void UnfoldQueue() { more = true; hud.LayoutFixed(); }
-    public bool Expanded => more && waiting is { Visible: true };
-    public int Rows { get; private set; }
-    public ActionCard(GameHud hud) => this.hud = hud;
+    readonly GlassPanel paper = new("") { Name = "AboutPanel", Visible = false };
+
+    public ActionCard(GameHud hud)
+    {
+        this.hud = hud;
+        paper.Closed += () => { about = false; Draw(); };
+    }
 
     public void Open(string id, Vector3? point, int story)
     {
@@ -46,47 +47,49 @@ public sealed class ActionCard
     {
         if (Root.Visible) hud.PersonShade(null);
         page = 0;
-        group = "";
-        Root.Visible = refused = about = false;
+        ring = drawn = "";
+        Root.Visible = about = false;
         shown = null;
         Target = null;
         key = "";
         if (hud.Session != null) hud.Session.CardTarget = null;
     }
 
-    internal Control? Waiting => waiting;
-    internal void FoldQueue()
-    {
-        more = false;
-        hud.LayoutFixed();
-        Nav.Into(overflow);
-    }
-
+    /// <summary>One ring back; false on the first.</summary>
     public bool Back()
     {
-        if (!Root.Visible || !(group.Length > 0 || refused || about)) return false;
+        if (!Root.Visible || !(ring.Length > 0 || page > 0 || about)) return false;
         if (about) about = false;
-        else if (refused) refused = false;
         else if (page > 0) page--;
-        else group = "";
+        else ring = "";
         Draw();
         return true;
     }
 
-    static void Clear(Control part)
+    /// <summary>Turns to a ring by its name (a preview).</summary>
+    internal void Turn(string to)
     {
-        foreach (Node c in part.GetChildren()) { part.RemoveChild(c); c.QueueFree(); }
+        if (shown == null || !offers.Has(to)) return;
+        (ring, page) = (to, 0);
+        Draw();
     }
 
-    string Person => person;
+    static void Clear(Control part, Node? but = null)
+    {
+        foreach (Node c in part.GetChildren())
+        {
+            part.RemoveChild(c);
+            if (c != but) c.QueueFree();
+        }
+    }
+
     string person = "";
     Vector2? Head(string id) => hud.HeadOf(id) * (hud.OldScale / hud.AppliedScale);
-    Vector2? Spot(HudCard c) => (c.Kind == "person" ? Head(Person) : null) ??
+    Vector2? Spot(HudCard c) => (c.Kind == "person" ? Head(person) : null) ??
         hud.Project?.Invoke((c.Kind == "object" ? hud.TopOf?.Invoke(c.Target) : null) ?? new Vector3((float)c.X, (float)c.Y, (float)c.Z)) / hud.AppliedScale;
 
     public void Paint(HudState s)
     {
-        PaintQueue(s);
         if (Target == null) return;
         if (s.Card is not { } c || c.Target != Target)
         {
@@ -99,6 +102,8 @@ public sealed class ActionCard
         var next = $"{c.Title}|{c.Note}|{string.Join("/", c.Items.Concat(c.Topics))}|{string.Join("/", c.Memories)}|{c.Kin}|{c.Stage}|{c.Feeling}|{string.Join("/", c.Traits)}|{string.Join("/", c.Standing)}|{c.Autonomy}|{c.Doing}";
         if (!fresh && next == key) return;
         key = next;
+        offers = new RingOffers(c);
+        if (ring.Length > 0 && !offers.Has(ring)) (ring, page) = ("", 0);
         if (fresh) { anchor = new((float)c.X, (float)c.Y, (float)c.Z); lost = 0; Freeze(); }
         Draw();
     }
@@ -108,309 +113,230 @@ public sealed class ActionCard
         frame = hud.FrameSize;
         origin = Spot(shown!) ?? frame / 2;
         player = Head(hud.State!.AgentId) ?? origin;
-
     }
 
+    /// <summary>The face of somebody, with air round it.</summary>
     Rect2 Protect(string id, Vector2 fallback)
     {
         if (hud.FaceAt?.Invoke(id) is not { } face || hud.Project?.Invoke(face) is not { } p ||
             hud.Project?.Invoke(face + Vector3.Up * .32f) is not { } top)
-            return new Rect2(fallback.X - 73, fallback.Y - 38, 146, 165);
-        var radius = Mathf.Max(48, p.DistanceTo(top) / hud.AppliedScale + 24);
+            return new Rect2(fallback.X - 60, fallback.Y - 30, 120, 130);
+        var radius = Mathf.Max(44, p.DistanceTo(top) / hud.AppliedScale + 12);
         return new Rect2(p / hud.AppliedScale - Vector2.One * radius, Vector2.One * radius * 2);
     }
 
     void Draw()
     {
         if (shown is not { } c || hud.State is not { } s) return;
-        Clear(Root);
+        var focused = Root.GetViewport()?.GuiGetFocusOwner() is { } on && Root.IsAncestorOf(on) ? on.GetIndex() : -1;
+        Clear(Root, paper);
         Root.Visible = true;
         last = Vector2.Inf;
         keeps.Clear();
         var scale = hud.OldScale / hud.AppliedScale;
-        foreach (var k in hud.Standing()) keeps.Add(new Rect2(k.Position * scale, k.Size * scale).Grow(10));
-        if (Rows > 0) keeps.Add(Queue.GetRect().Grow(10));
-        keeps.Add(Protect(s.AgentId, player));
-        if (Person.Length > 0) keeps.Add(Protect(Person, origin));
-        var bounds = new Rect2(34, 24, frame.X - 68, frame.Y - 48);
-        var narrow = Kit.Narrow(frame);
-        var wool = s.People.GetValueOrDefault(Person)?.Wool;
-        var cloth = Kit.Wool(wool);
-        var bond = s.Bonds.FirstOrDefault(b => b.AgentId == Person);
-        var relation = c.Kin.Length > 0 ? c.Kin
-            : (c.Stage is "" or "Acquaintance") && c.Autonomy.Length > 0 ? "Housemate"
-            : c.Stage.Length > 0 ? c.Stage : bond?.Word ?? "";
-        var right = Mathf.Abs(origin.X - frame.X / 2) < frame.X * .12f && origin.X != player.X
-            ? player.X < origin.X : origin.X < frame.X / 2;
-        var side = right ? 1 : -1;
-        var middle = (origin + player) / 2;
-        var room = right ? frame.X - Math.Max(origin.X, player.X) : Math.Min(origin.X, player.X);
-        var sheetWidth = Mathf.Clamp(room - 117, 586, 694);
-        var cellWidth = (sheetWidth - 80) / 2;
-
-        void Put(Control part, Vector2 pos)
+        foreach (var k in hud.Standing()) keeps.Add(new Rect2(k.Position * scale, k.Size * scale).Grow(8));
+        if (hud.queue.Visible) keeps.Add(hud.queue.GetRect().Grow(8));
+        var mine = Protect(s.AgentId, player);
+        var middle = origin;
+        var clear = c.Kind == "ground" ? 6f : 44f;
+        if (person.Length > 0)
         {
-            Root.AddChild(part);
-            part.Size = part.GetCombinedMinimumSize();
-            part.Position = CardPlace.Nearest(new Rect2(pos, part.Size), keeps, bounds);
-            keeps.Add(part.GetRect().Grow(8));
+            var theirs = Protect(person, origin);
+            keeps.Add(theirs);
+            middle = theirs.GetCenter();
+            clear = theirs.Size.X / 2;
+            keeps.Add(mine);
         }
+        else if (!new Rect2(origin - Vector2.One * 40, Vector2.One * 80).Intersects(mine)) keeps.Add(mine);
 
-        if (c.Kind != "ground")
+        if (about)
         {
-            var strip = Kit.Row(0);
-            strip.Theme = Kit.Theme();
-            strip.AddChild(new Pill(c.Title, cloth, 24, 750) { High = 52, Most = narrow ? 186 : 216 }.Plain());
-            var activity = c.Doing is { } job ? string.Join(" · ", new[] { job.Label, job.Place }.Where(t => t.Length > 0)) : c.Note;
-            if (c.Doing == null && (c.Kin.Length > 0 || relation == "Housemate"))
-                activity = string.Join(" · ", new[] { relation }.Concat(activity.Split(" · ").Skip(1)));
-            if (activity.Length > 0) strip.AddChild(new Pill(activity, Kit.Clear) { High = 52, Most = 306 }.Plain());
-            if (c.Doing is { } doing)
-            {
-                var stop = new Pill("Stop", Kit.Clear) { Icon = "stop", High = 52, Tip = doing.Hint };
-                stop.Pressed += () => hud.Post(new HudCommand.Stop(doing.AgentId));
-                strip.AddChild(stop);
-            }
-            var stripWidth = strip.GetCombinedMinimumSize().X;
-            var left = middle.X - stripWidth / 2;
-            if (narrow && c.Kind == "person")
-                left = right ? Math.Min(left, frame.X - sheetWidth - stripWidth - 54) : Math.Max(left, 54 + sheetWidth);
-            var stripY = Math.Min(origin.Y, player.Y) - 110;
-            if (stripY < bounds.Position.Y) stripY = Math.Max(origin.Y, player.Y) + 138;
-            Put(strip, new Vector2(left, stripY));
+            Root.AddChild(paper);
+            paper.Visible = true;
+            paper.Title = c.Title;
+            Clear(paper.Body);
+            paper.Body.AddChild(About(c));
+            var corner = hud.PanelCorner;
+            paper.Fit(corner, corner.Y - 24);
+            keeps.Add(paper.GetRect().Grow(10));
         }
 
-        var actions = new List<Pill>();
-        Pill Add(string title, string icon, System.Action press, Color? tint = null)
+        var entries = offers.Ring(ring, page);
+        var pills = entries.Select((e, i) => Make(c, e, i == 0)).ToList();
+        var crown = c.Kind == "ground" ? null : Crown(c);
+        var room = new Rect2(16, 16, frame.X - 32, frame.Y - 32);
+        ChoiceRing.Box Of(Rect2 r) => new(r.Position.X, r.Position.Y, r.Size.X, r.Size.Y);
+        foreach (var part in pills) Root.AddChild(part);
+        if (crown != null) Root.AddChild(crown);
+        var over = crown?.GetCombinedMinimumSize() ?? Vector2.Zero;
+        var placed = ChoiceRing.Place(pills.Select((p) => (p.GetCombinedMinimumSize().X, p.GetCombinedMinimumSize().Y)).ToList(), middle.X, middle.Y, clear,
+            entries[^1].Item == null, keeps.ConvertAll(Of), Of(room), (over.X, over.Y));
+        // (Again as it was, after something small changed: nothing comes in anew.)
+        var turned = $"{c.Target}|{ring}|{page}";
+        var fresh = drawn != turned;
+        drawn = turned;
+        if (placed is { } at)
         {
-            var button = new Pill(title, tint ?? cloth) { Theme = Kit.Theme(), Icon = icon, Most = 340 };
-            button.Pressed += press;
-            actions.Add(button);
-            return button;
-        }
-        var people = Person.Length > 0;
-        var smallTalk = c.Topics.FirstOrDefault(t => t.Id == Chatter.TOPIC_PREFIX + "small_talk");
-        var menu = new FanOffers(c);
-        var no = group == "" ? menu.Refused : new List<HudCardItem>();
-        void Branch(string name, string icon)
-        {
-            var label = Add(name == "Talk" ? "Talk about…" : name, icon, () => { group = name; page = 0; refused = false; Draw(); });
-            label.Add(Kit.Icon("caret-right", 18, label.Words));
-        }
-        if (group.Length > 0) Add(group, "caret-left", () => Back(), Kit.Clear);
-        else if (menu.Talk.Count > 0) Branch("Talk", "chats");
-        void Offer(HudCardItem item)
-        {
-            var title = item.Id switch
+            if (c.Kind == "object")
             {
-                "chat" => smallTalk == null ? "Small talk" : "Let them choose a topic", "lie" => "Tell a lie", "favour" => "Ask for help",
-                "gift" => "Small gift · 3 marks", "present" => item.Label.Replace("Give a real present", "Give a present"),
-                "keep_secret" => "Keep a secret", "betray_secret" => "Tell their secret",
-                _ => item.Label
-            };
-            var cut = title.EndsWith(" marks") ? title.LastIndexOf(" · ", StringComparison.Ordinal) : -1;
-            var button = Add(cut > 0 ? title[..cut] : title, item.Id is "gift" or "present" ? "gift" : HudIcons.Action(item.Id, title), () => { if (!item.Disabled) Choose(c, item.Id); });
-            button.Tip = item.Hint.Length > 0 ? item.Hint : item.Label;
-            if (cut > 0) button.Note = title[(cut + 3)..];
-            if (item == smallTalk) button.Name = "QuickChat";
-            if (item.Disabled) { button.Tip = item.Hint.Length > 0 ? item.Hint : c.Note; button.Ground = Kit.Off;
-                button.Pressed += () => { Close(); hud.Toast(button.Tip); }; }
-        }
-        if (group == "")
-        {
-            foreach (var item in menu.Quick) Offer(item);
-            if (menu.Gifts.Count > 0) Branch("Gifts", "gift");
-            if (menu.Romance.Count > 0) Branch("Romance", "heart");
-            if (menu.More.Count > 0) Branch("More…", "dots-three-outline");
-        }
-        else
-        {
-            var entries = group switch { "Talk" => menu.Talk, "Gifts" => menu.Gifts, "Romance" => menu.Romance, _ => menu.More };
-            page = Math.Min(page, Math.Max(0, (entries.Count - 1) / 6));
-            foreach (var item in entries.Skip(page * 6).Take(6)) Offer(item);
-            if (entries.Count > (page + 1) * 6) Add("Next", "caret-right", () => { page++; Draw(); });
-        }
-        int fold = actions.Count;
-        if (no.Count > 0)
-        {
-            var line = Add($"Not now  {no.Count}", refused ? "caret-up" : "caret-down", () => { refused = !refused; Draw(); }, Kit.Off);
-            line.Tip = $"{no[0].Label} · {no[0].Refusal}";
-            if (!narrow && !refused && line.Tip.Length <= 26) line.Add(Kit.Words(line.Tip, 18, 560, Kit.Ink, most: 218));
-        }
-        var hasAbout = people;
-        var fan = actions.Count <= 8 && (!people || origin.X > 95 && origin.X < frame.X - 95 && origin.Y > 100 && origin.Y < frame.Y - 124);
-        var places = new List<Vector2>();
-        var y = Mathf.Clamp(origin.Y + 82 - actions.Count * 30, 24, Math.Max(24, frame.Y - actions.Count * 60 - (people ? (no.Count > 0 ? 295 : 222) : 30)));
-        for (int i = 0; i < actions.Count; i++)
-        {
-            var size = actions[i].GetCombinedMinimumSize();
-            var t = actions.Count == 1 ? 0 : i * 2f / (actions.Count - 1) - 1;
-            var p = new Vector2(origin.X + side * ((narrow ? 242 : 320) - 90 * t * t) - (right ? 0 : size.X), y + i * 60 + (i >= fold ? 8 : 0));
-            var rect = new Rect2(p, size);
-            if (people && p.Y + size.Y < frame.Y - 140)
-            {
-                p.X = Mathf.Clamp(p.X, 36, frame.X - size.X - 36);
-                foreach (var obstacle in keeps)
-                    if (obstacle.Intersects(new Rect2(p, size)))
-                        p.X = right ? obstacle.End.X + 12 : obstacle.Position.X - size.X - 12;
-                if (right ? p.X < origin.X + 65 : p.X + size.X > origin.X - 65) fan = false;
-                rect.Position = p;
+                var disc = new RoundButton(HudIcons.Action(entries.FirstOrDefault((e) => e.Item != null)?.Item?.Id ?? "", c.Title), 80, ring.Length > 0 || page > 0 ? "Back" : "Close",
+                    () => { if (!Back()) Close(); }) { Name = "Middle", FocusMode = Control.FocusModeEnum.None };
+                Root.AddChild(disc);
+                (disc.Position, disc.Size) = (new Vector2(at.X - 40, at.Y - 40).Round(), new Vector2(80, 80));
+                if (fresh) Kit.Show(Hidden(disc), true, Vector2.Zero, .1f);
             }
-            if (!bounds.Encloses(rect) || keeps.Any(k => k.Intersects(rect))) fan = false;
-            places.Add(p);
+            for (var i = 0; i < pills.Count; i++)
+            {
+                var (p, box) = (pills[i], at.Pills[i]);
+                (p.Position, p.Size) = (new Vector2(box.X, box.Y).Round(), new Vector2(box.W, box.H));
+                if (fresh) Kit.Show(Hidden(p), true, (new Vector2(at.X, at.Y) - p.GetRect().GetCenter()) * .22f, .12f, .008f * i);
+            }
+            if (crown != null) (crown.Position, crown.Size) = (new Vector2(at.Crown.X, at.Crown.Y).Round(), over);
         }
-        Control? focus = null;
-        Control Drawer(Pill header)
-        {
-            var block = Kit.Column(0);
-            block.AddChild(header);
-            var drawer = Kit.Column(0);
-            foreach (var item in no)
-            {
-                var row = new Pill("", Kit.Off) { Name = "AskAgain", Tip = item.Refusal!, High = 54, Pad = 12 };
-                row.Add(Kit.Words($"{item.Label} · {item.Refusal}", 18, 600, Kit.Ink, most: 352, wrap: true));
-                row.Pressed += () =>
-                {
-                    hud.Post(new HudCommand.AskAgain(s.AgentId, c.Target, item.Id, item.Refusal!));
-                    Close();
-                };
-                drawer.AddChild(row);
-                focus ??= row;
-            }
-            block.AddChild(no.Count <= 3 ? drawer : Fields.Scroll(drawer, 162));
-            return block;
-        }
-        if (fan)
-        {
-            for (int i = 0; i < actions.Count; i++)
-            {
-                var b = actions[i];
-                if (i == fold && refused)
-                {
-                    var drawer = Drawer(b);
-                    var pos = places[i];
-                    if (!right) pos.X += b.GetCombinedMinimumSize().X - drawer.GetCombinedMinimumSize().X;
-                    Put(drawer, pos);
-                    continue;
-                }
-                Put(b, places[i]);
-                b.Visible = false;
-                Kit.Show(b, true, new Vector2(-side * 8, 0), .12f, .024f * i);
-            }
-            if (hasAbout)
-            {
-                var at = new Vector2(player.X - (right ? 520 : -148), origin.Y);
-                if (narrow && !about)
-                {
-                    var toggle = new Pill(relation.Length > 0 ? relation : "About", Kit.Clear) { Icon = "caret-down", Most = 312 };
-                    toggle.Pressed += () => { about = true; Draw(); };
-                    Put(toggle, at);
-                }
-                else
-                {
-                    var paper = new GlassSheet { CustomMinimumSize = new Vector2(372, 0) };
-                    paper.AddChild(About(c, relation));
-                    Put(paper, at);
-                }
-            }
-        }
-        else
-        {
-            var paper = new GlassSheet(24) { CustomMinimumSize = new Vector2(sheetWidth, 0) };
-            var rows = Kit.Column(8);
-            rows.Theme = Kit.Theme();
-            if (hasAbout)
-            {
-                var head = new Pill(relation.Length > 0 ? relation : c.Title, Kit.Clear, 21, 720) { Most = sheetWidth - 425, Icon = about ? "caret-up" : "caret-down" };
-                head.Add(Kit.Words($"What {s.Name.Split(' ')[0]} remembers", 18, 620, Kit.Soft, most: 245));
-                head.Pressed += () => { about = !about; Draw(); };
-                rows.AddChild(head);
-                if (about)
-                {
-                    var details = About(c, "");
-                    rows.AddChild(details);
-                    focus = details;
-                }
-            }
-            HBoxContainer? pair = null;
-            for (int i = 0; i < actions.Count; i++)
-            {
-                var b = actions[i];
-                if (i >= fold) { b.Most = i == fold ? 135 : 166; rows.AddChild(refused ? Drawer(b) : b); continue; }
-                if (i % 2 == 0) { pair = Kit.Row(12); rows.AddChild(pair); }
-                if (b.Note.EndsWith(" marks"))
-                {
-                    var price = b.Note.Split(' ')[0];
-                    b.Note = "";
-                    b.Add(Kit.Icon("coins", 18, b.Words));
-                    b.Add(Kit.Words(price, 18, 640, b.Words));
-                    b.Most = cellWidth - 141;
-                }
-                else b.Most = cellWidth - 76;
-                b.CustomMinimumSize = new Vector2(cellWidth, 44);
-                pair!.AddChild(b);
-            }
-            var limit = Math.Min(522, frame.Y - 304);
-            // When the two heads divide a narrow window, fit the grid above or below them.
-            var natural = rows.GetCombinedMinimumSize().Y;
-            var trial = new Rect2(new Vector2(right ? frame.X - sheetWidth - 38 : 38, 36), new Vector2(sheetWidth, Math.Min(natural, limit) + 48));
-            for (; limit > 150; limit -= 52)
-            {
-                trial.Size = new Vector2(sheetWidth, Math.Min(natural, limit) + 48);
-                var pos = CardPlace.Nearest(trial, keeps, bounds);
-                if (!keeps.Any(k => k.Intersects(new Rect2(pos, trial.Size)))) break;
-            }
-            if (natural > limit)
-            {
-                var scroll = Fields.Scroll(rows, limit);
-                paper.AddChild(scroll);
-            }
-            else paper.AddChild(rows);
-            Put(paper, new Vector2(right ? frame.X - sheetWidth - 38 : 38, Math.Max(36, origin.Y - 184)));
-        }
+        else List(pills, crown);
         Place();
-        var enabled = actions.Where(b => !b.Disabled).ToArray();
-        if (fan)
-        {
-            for (int i = 0; i < enabled.Length; i++)
-            {
-                if (i > 0) enabled[i].FocusNeighborTop = enabled[i].GetPathTo(enabled[i - 1]);
-                if (i + 1 < enabled.Length) enabled[i].FocusNeighborBottom = enabled[i].GetPathTo(enabled[i + 1]);
-            }
-        }
-
-        Nav.Into(focus, enabled.FirstOrDefault(), Root);
+        if (focused >= 0 && !fresh && focused < Root.GetChildCount() && Root.GetChild(focused) is Control had) Nav.Into(had, pills.FirstOrDefault((p) => !p.Disabled));
+        else Nav.Into(pills.FirstOrDefault((p) => !p.Disabled), Root);
     }
 
-    Control About(HudCard c, string relation)
+    static Control Hidden(Control part) { part.Visible = false; return part; }
+
+    /// <summary>Where there is no room for a ring: the same pills under each other.</summary>
+    void List(List<Pill> pills, Control? crown)
     {
-        var rows = Kit.Column(7);
-        if (relation.Length > 0) rows.AddChild(Kit.Words(relation, 22, 720, Kit.Ink, most: 320));
-        foreach (var text in new[] { c.Feeling.Length == 0 ? "" : $"Seems {c.Feeling}", string.Join(" · ", c.Traits) }.Where(x => x.Length > 0).Concat(c.Memories).Concat(c.Standing.Select(r => $"{r.Label} · {r.Reason}")))
+        var sheet = new GlassSheet(18) { Name = "RingList" };
+        var rows = Kit.Column(8);
+        if (crown != null)
+        {
+            Root.RemoveChild(crown);
+            crown.QueueFree();
+            rows.AddChild(Kit.Words(shown!.Title, 24, 750, most: 330));
+        }
+        foreach (var p in pills)
+        {
+            Root.RemoveChild(p);
+            rows.AddChild(p);
+        }
+        var most = Mathf.Min(rows.GetCombinedMinimumSize().Y, frame.Y - 300);
+        sheet.AddChild(rows.GetCombinedMinimumSize().Y > most ? Fields.Scroll(rows, most) : rows);
+        Root.AddChild(sheet);
+        sheet.Size = sheet.GetCombinedMinimumSize();
+        var right = origin.X < frame.X / 2;
+        var at = new Rect2(new Vector2(right ? origin.X + 90 : origin.X - 90 - sheet.Size.X, origin.Y - sheet.Size.Y / 2), sheet.Size);
+        sheet.Position = CardPlace.Nearest(at, keeps, new Rect2(16, 16, frame.X - 32, frame.Y - 32)).Round();
+    }
+
+    /// <summary>The name over the ring; under it what they are and are at, what can be stopped, and what is known of them.</summary>
+    Control Crown(HudCard c)
+    {
+        var s = hud.State!;
+        var column = Kit.Column(2);
+        column.Name = "Crown";
+        var name = Kit.Over(c.Title, 34, 760, most: 420);
+        name.HorizontalAlignment = HorizontalAlignment.Center;
+        column.AddChild(name);
+        var relation = c.Kin.Length > 0 ? c.Kin
+            : (c.Stage is "" or "Acquaintance") && c.Autonomy.Length > 0 ? "Housemate"
+            : c.Stage.Length > 0 ? c.Stage : s.Bonds.FirstOrDefault((b) => b.AgentId == person)?.Word ?? "";
+        var doing = c.Doing is { } job ? string.Join(" · ", new[] { job.Label, job.Place }.Where((t) => t.Length > 0)) : person.Length > 0 ? string.Join(" · ", c.Note.Split(" · ").Skip(1)) : c.Note;
+        var line = string.Join(" · ", new[] { person.Length > 0 && relation.Length == 0 ? c.Note.Split(" · ")[0] : relation, doing }.Where((t) => t.Length > 0));
+        if (line.Length > 0)
+        {
+            var words = Kit.Over(line, 20, 640, most: 420);
+            words.HorizontalAlignment = HorizontalAlignment.Center;
+            column.AddChild(words);
+        }
+        var row = Kit.Row(8);
+        row.Alignment = BoxContainer.AlignmentMode.Center;
+        if (person.Length > 0)
+        {
+            var more = new Pill($"About {c.Title.Split(' ')[0]}", Kit.Clear, 18, 660) { Name = "About", Icon = "book-open-text", IconSize = 20, High = 40, Pad = 14, On = about, Tip = "What they are like, and what is remembered between you" };
+            more.Pressed += () => { about = !about; Draw(); };
+            row.AddChild(more);
+        }
+        if (c.Doing is { } running)
+        {
+            var stop = new Pill("Stop", Kit.Clear, 18, 660) { Icon = "stop", IconSize = 20, High = 40, Pad = 14, Tip = running.Hint };
+            stop.Pressed += () => hud.Post(new HudCommand.Stop(running.AgentId));
+            row.AddChild(stop);
+        }
+        if (row.GetChildCount() > 0)
+        {
+            column.AddChild(new Control { CustomMinimumSize = new Vector2(0, 2), MouseFilter = Control.MouseFilterEnum.Ignore });
+            column.AddChild(row);
+        }
+        else row.QueueFree();
+        return column;
+    }
+
+    /// <summary>A pill of the ring. The likeliest is green; one that is refused or cannot be is pale and says why under its words.</summary>
+    Pill Make(HudCard c, RingEntry entry, bool first)
+    {
+        const float high = 56, most = 260;
+        if (entry.Item is not { } item)
+        {
+            var way = new Pill(entry.Label, Kit.Clear, 23, 660) { High = high, Pad = 26, Icon = entry.Back ? "caret-left" : entry.Opens switch { _ when entry.Label.StartsWith("More") => "dots-three-outline", RingOffers.FRIENDLY => "hand-heart", RingOffers.TALK => "chats", RingOffers.ROMANCE => "heart", RingOffers.MEAN => "smiley-angry", _ => "" } };
+            way.Pressed += () => { (ring, page) = (entry.Opens, entry.Page); Draw(); };
+            return way;
+        }
+        var title = RingOffers.Title(item, c.Topics.Count > 0);
+        // (What it costs stands behind it, smaller.)
+        var cut = title.EndsWith(" marks") ? title.LastIndexOf(" · ", StringComparison.Ordinal) : -1;
+        var icon = item.Id is "gift" or "present" ? "gift" : HudIcons.Action(item.Id, title);
+        var refused = !string.IsNullOrEmpty(item.Refusal);
+        if (refused || item.Disabled)
+        {
+            var why = refused ? item.Refusal! : item.Hint.Length > 0 ? item.Hint : c.Note;
+            var pale = new Pill("", Kit.Off) { Name = refused ? "AskAgain" : "Shut", High = why.Length > 0 ? 62 : high, Icon = icon, Pad = 18, Tip = $"{title} · {why}" };
+            var lines = Kit.Column(0);
+            lines.Alignment = BoxContainer.AlignmentMode.Center;
+            lines.AddChild(Kit.Words(cut > 0 ? title[..cut] : title, 20, 640, Kit.Soft, most: most));
+            if (why.Length > 0) lines.AddChild(Kit.Words(why, 18, 560, Kit.Soft, most: most));
+            pale.Add(lines);
+            pale.Pressed += () =>
+            {
+                if (refused) hud.Post(new HudCommand.AskAgain(hud.State!.AgentId, c.Target, item.Id, item.Refusal!));
+                Close();
+                if (!refused && why.Length > 0) hud.Toast(why);
+            };
+            return pale;
+        }
+        var pill = new Pill(cut > 0 ? title[..cut] : title, first ? Kit.Green : Kit.Clear, 23, 660) { High = high, Pad = 26, Icon = icon, Most = most, Tip = item.Hint.Length > 0 ? item.Hint : item.Label };
+        if (cut > 0) pill.Note = title[(cut + 3)..];
+        if (item.Id == Chatter.TOPIC_PREFIX + "small_talk") pill.Name = "QuickChat";
+        pill.Pressed += () => Choose(c, item.Id);
+        return pill;
+    }
+
+    Control About(HudCard c)
+    {
+        var rows = Kit.Column(9);
+        const float wide = GlassPanel.Wide - 60;
+        foreach (var text in new[] { c.Kin.Length > 0 ? c.Kin : c.Stage, c.Feeling.Length == 0 ? "" : $"Seems {c.Feeling}", string.Join(" · ", c.Traits) }.Where((x) => x.Length > 0).Concat(c.Memories).Concat(c.Standing.Select((r) => $"{r.Label} · {r.Reason}")))
         {
             var signed = text.StartsWith('+') || text.StartsWith('−');
-            var line = Kit.Row(7);
-            if (signed)
-                line.AddChild(LifePanel.Sign(text.StartsWith('+')));
-            line.AddChild(Kit.Words(signed ? text[1..].TrimStart() : text, 18, 600, Kit.Ink, most: signed ? 292 : 320, wrap: true));
+            var line = Kit.Row(9);
+            if (signed) line.AddChild(LifePanel.Sign(text.StartsWith('+')));
+            line.AddChild(Kit.Words(signed ? text[1..].TrimStart() : text, 19, 600, Kit.Ink, most: signed ? wide - 40 : wide, wrap: true));
             rows.AddChild(line);
         }
         if (c.Autonomy.Length > 0)
         {
             rows.AddChild(GlassSheet.Divider());
-            rows.AddChild(Kit.Words("Acts on their own", 19, 720, Kit.Ink));
-            var id = Person;
-            rows.AddChild(new Segments(["Full", "Low", "Off"], c.Autonomy, level => hud.Post(new HudCommand.Autonomy(id, level.ToLowerInvariant()))));
+            rows.AddChild(Kit.Words("Acts on their own", 20, 720, Kit.Ink));
+            var id = person;
+            rows.AddChild(new Segments(["Full", "Low", "Off"], c.Autonomy, (level) => hud.Post(new HudCommand.Autonomy(id, level.ToLowerInvariant()))));
             rows.AddChild(Kit.Words(c.Autonomy.ToLowerInvariant() switch { "off" => "Only what you order", "low" => "Looks after needs", _ => "Acts freely" }, 18, 560, Kit.Soft));
         }
         return rows;
     }
 
+    /// <summary>Every frame: it closes when they have walked off or are out of sight; the ground darkens softly round two people.</summary>
     public void Place()
     {
         if (!Root.Visible || shown == null) return;
         if (frame != hud.FrameSize) { Freeze(); Draw(); return; }
-        if (Person.Length > 0 && (anchor.DistanceSquaredTo(new((float)shown.X, (float)shown.Y, (float)shown.Z)) > 36 || anchor.Y != (float)shown.Y)) { Close(); return; }
+        if (person.Length > 0 && (anchor.DistanceSquaredTo(new((float)shown.X, (float)shown.Y, (float)shown.Z)) > 36 || anchor.Y != (float)shown.Y)) { Close(); return; }
         if (Spot(shown) is not { } p)
         {
             var now = Godot.Time.GetTicksMsec();
@@ -421,7 +347,7 @@ public sealed class ActionCard
         lost = 0;
         if (p.DistanceSquaredTo(last) < 1) return;
         last = p;
-        if (Person.Length > 0)
+        if (person.Length > 0)
         {
             var radius = frame * .38f;
             var centre = (p + (Head(hud.State!.AgentId) ?? player)) / 2;
@@ -441,113 +367,5 @@ public sealed class ActionCard
         };
         hud.Post(command);
         Close();
-    }
-
-    readonly Dictionary<Pill, MiniButton> raises = new();
-    readonly Dictionary<Pill, (Bar Bar, double Start, int Index)> running = new();
-
-    void PaintQueue(HudState s)
-    {
-        var next = s.Wool + string.Join("|", s.Queue.Select(q => $"{q.Kind}:{q.AgentId}:{q.Index}:{q.Label}:{q.Place}:{q.Disabled}:{q.Raisable}:{q.Duration}"));
-        if (next != queueKey)
-        {
-            queueKey = next;
-            Clear(Queue);
-            pills.Clear();
-            running.Clear();
-            raises.Clear();
-            more = false;
-            stack = Kit.Column(9);
-            waiting = Fields.Scroll(stack, 0);
-            waiting.Visible = false;
-            Queue.AddChild(waiting);
-            hud.TrackLayer(waiting);
-            foreach (var q in s.Queue)
-            {
-                var stop = q.Kind == "stop";
-                var b = new Pill("", stop ? Kit.Wool(s.Wool) : Kit.Clear)
-                    { High = stop ? 68 : 58, Icon = HudIcons.Action("", q.Label), Tip = q.Hint, Pad = 14 }.Plain();
-                var face = Kit.Column(0);
-                face.AddChild(Kit.Words(q.Label, 20, 640, b.Words, most: 204));
-                if (q.Place.Length > 0 && q.Place != q.Label) face.AddChild(Kit.Words(q.Place, 18, 540, b.Words, most: 204));
-                face.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-                b.Add(face);
-                if (q.Raisable) raises[b] = b.Add("caret-left", "Raise in queue", () => hud.Post(new HudCommand.Raise(q.AgentId, q.Index)));
-                if (!q.Disabled) b.Add("x", stop ? "Stop" : "Drop", () => hud.Post(stop ? new HudCommand.Stop(q.AgentId) : new HudCommand.Drop(q.AgentId, q.Index)));
-                if (stop && q.Duration > 0)
-                {
-                    var bar = new Bar(6) { Position = new Vector2(16, 58), Size = new Vector2(b.GetCombinedMinimumSize().X - 34, 6) };
-                    b.GetChildren().OfType<KitButton.FaceOf>().First().AddChild(bar);
-                    running[b] = (bar, Math.Max(q.Duration, q.Remaining), pills.Count);
-                }
-                Queue.AddChild(b);
-                pills.Add(b);
-            }
-            overflow = new Pill("", Kit.Clear) { High = 58, Pad = 12 };
-            overflow.Pressed += () => { more = !more; hud.LayoutFixed(); Nav.Into(more ? stack : overflow, overflow); };
-            Queue.AddChild(overflow);
-            Queue.Visible = pills.Count > 0;
-        }
-        foreach (var (b, bar) in running)
-        {
-            var fraction = Math.Clamp(1 - s.Queue[bar.Index].Remaining / bar.Start, 0, 1);
-            bar.Bar.Share = (float)fraction;
-        }
-    }
-
-    public void Layout(float left, float right, float bottom)
-    {
-        Rows = 0;
-        if (overflow == null || waiting == null || stack == null || pills.Count == 0) { Queue.Size = Vector2.Zero; return; }
-        float width = 0, high = 68;
-        int count = 0;
-        foreach (var b in pills)
-        {
-            var measured = b.GetCombinedMinimumSize();
-            if (count > 0 && (width + measured.X + (count + 1 < pills.Count ? 109 : 0) > right - left)) break;
-            width += measured.X + 9;
-            count++;
-        }
-        overflow.Visible = count < pills.Count;
-        if (overflow.Visible)
-        {
-            overflow.Text = $"+{pills.Count - count}";
-            overflow.Icon = more ? "caret-down" : "caret-up";
-            overflow.Size = overflow.GetCombinedMinimumSize();
-            width += overflow.Size.X + 9;
-        }
-        waiting.Visible = more && overflow.Visible;
-        float x = 0;
-        for (int i = 0; i < pills.Count; i++)
-        {
-            var b = pills[i];
-            Control parent = i < count ? Queue : stack;
-            if (b.GetParent() != parent)
-            {
-                b.Reparent(parent, false);
-                if (raises.TryGetValue(b, out var raise)) raise.Icon = parent == stack ? "caret-up" : "caret-left";
-                if (parent == stack) stack.MoveChild(b, i - count);
-            }
-        }
-        if (waiting.Visible)
-        {
-            var extent = stack.GetCombinedMinimumSize();
-            var height = Math.Min(extent.Y, bottom - 112);
-            waiting.Size = new Vector2(extent.X + 22, height);
-            width = Math.Max(width, waiting.Size.X + 9);
-            waiting.Position = new Vector2(width - 9 - waiting.Size.X, 0);
-            high += height + 9;
-        }
-        for (int i = 0; i < count; i++)
-        {
-            var b = pills[i];
-            b.Size = b.GetCombinedMinimumSize();
-            b.Position = new Vector2(x, high - b.Size.Y);
-            x += b.Size.X + 9;
-        }
-        overflow.Position = new Vector2(x, high - 58);
-        Queue.Size = new Vector2(width - 9, high);
-        Queue.Position = new Vector2(left, bottom - high);
-        Rows = high > 68 ? 2 : 1;
     }
 }

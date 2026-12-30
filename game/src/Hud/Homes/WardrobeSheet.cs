@@ -181,6 +181,6 @@ public sealed class WardrobeSheet
         var scrollH = Mathf.Clamp(contentH, 100, Mathf.Max(100, maxH - chromeH));
         stageScroll.CustomMinimumSize = new Vector2(width - 52, scrollH);
         Root.Size = new Vector2(width, Mathf.Min(maxH, Root.GetCombinedMinimumSize().Y));
-        Root.Position = new Vector2(frame.X - 34 - Root.Size.X, Mathf.Max(24, bottom - Root.Size.Y)).Round();
+        Root.Position = new Vector2(frame.X - 22 - Root.Size.X, Mathf.Max(24, bottom - Root.Size.Y)).Round();
     }
 }

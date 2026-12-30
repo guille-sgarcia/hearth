@@ -7,43 +7,43 @@ using Control = Godot.Control;
 
 namespace Hearth.Hud;
 
-/// <summary>The letter stays by the town. All other notices follow their person or piece.</summary>
+/// <summary>
+/// What wants an answer or an eye, as cards under the house bar: a question, the rent, somebody in need or at the door, something about to
+/// begin. Each has the head of whom it is about, its words, and at most two answers. What a low need could be seen to with is said on the
+/// thing itself (<see cref="World"/>).
+/// </summary>
 public sealed partial class AsideColumn : VBoxContainer
 {
     readonly GameHud hud;
     readonly HashSet<string> put = new(), told = new();
-    readonly List<(Alert Alert, Pill Label)> alerts = new();
     readonly List<(HudHelp Help, Pill Label)> needs = new();
     readonly List<Rect2> keeps = new();
-    readonly TextureRect tangle = Picture("thread/tangle", 94, 68, Kit.Low);
     public Control World { get; } = new() { Name = "Trouble", MouseFilter = MouseFilterEnum.Ignore };
-    string eventId = "";
-    Pill? eventLine;
     readonly List<Label> values = new();
     readonly List<TextureRect> cameras = new();
     public bool Covers(Rect2 box) => World.Visible && needs.Any(n => n.Label.GetRect().Intersects(box));
     readonly List<TextureRect> arrows = new();
     string stamp = "", passed = "";
     public event System.Action? Alerted;
-    public float Headroom(string id) => id == hud.State?.AgentId && hud.State.Life?.Mood < -25 && !Kit.Still && tangle.Visible && Head(id) is { } p ? Mathf.Max(0, p.Y - tangle.Position.Y + 8) : 0;
-    public bool Showing => question.Visible || GetChildCount() > 1;
+    public bool Showing => question.Visible || cards.Count > 0;
 
-    static TextureRect Picture(string name, float w, float h, Color tint) => new()
-    {
-        Texture = Kit.Picture(name), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-        Size = new Vector2(w, h), SelfModulate = tint, MouseFilter = MouseFilterEnum.Ignore,
-    };
+    /// <summary>As wide as all of them are; how many stand there before the rest is folded away.</summary>
+    const float Wide = 430;
+    const int Most = 3;
+    readonly List<Control> cards = new();
+    readonly Pill rest = new("", Kit.Clear) { Name = "OtherNotice", Icon = "bell", SizeFlagsHorizontal = SizeFlags.ShrinkEnd };
+    bool all;
 
     public AsideColumn(GameHud hud)
     {
         this.hud = hud;
         Name = "Aside";
         MouseFilter = MouseFilterEnum.Ignore;
-        AddThemeConstantOverride("separation", 12);
+        AddThemeConstantOverride("separation", 10);
         AddChild(question);
-        World.AddChild(tangle);
-        tangle.Visible = false;
-        tangle.PivotOffset = tangle.Size / 2;
+        AddChild(rest);
+        rest.Visible = false;
+        rest.Pressed += () => { all = !all; hud.LayoutFixed(); };
     }
 
     public AsideColumn() : this(null!) { }
@@ -62,11 +62,8 @@ public sealed partial class AsideColumn : VBoxContainer
 
     // Invites have their own lifetime. A camera move or a new alert must not replace a focused answer.
     QuestionView? pending;
-    bool showRent;
-    Control? rent;
-    Pill? switcher;
     double? answered;
-    readonly GlassSheet question = new(22) { Name = "ResidentQuestion", Visible = false };
+    readonly GlassSheet question = new(16) { Name = "ResidentQuestion", Visible = false };
     Label? countdown;
     int minutes;
     string sender = "";
@@ -81,7 +78,6 @@ public sealed partial class AsideColumn : VBoxContainer
             if (pending is { } prior && prior.To == s.AgentId && prior.Until <= now && answered != prior.Until)
                 hud.Toast($"{sender}’s question has passed without an answer.");
             bindings = keys;
-            if (pending != s.Question) showRent = false;
             pending = s.Question;
             answered = null;
             Clear(question);
@@ -91,26 +87,15 @@ public sealed partial class AsideColumn : VBoxContainer
             if (pending is not { } q) return;
             var who = s.People.GetValueOrDefault(q.From);
             sender = who?.First ?? q.Line.Split(':')[0];
-            var cloth = Kit.Wool(who?.Wool);
-            var rows = Kit.Column(9);
-            var name = new Pill(sender, cloth, 22, 740) { Icon = "chats", Most = 180 }.Plain();
-            countdown = Kit.Words("", 18, 580, name.Words, figures: true);
-            name.Add(countdown);
-            rows.AddChild(name);
+            countdown = Kit.Words("", 18, 600, Kit.Soft, figures: true);
             var line = q.Line.StartsWith(sender + ":") ? q.Line[(sender.Length + 1)..].Trim() : q.Line;
-            rows.AddChild(Kit.Words(line, 20, 620, Kit.Ink, most: 330, wrap: true));
-            var choices = Kit.Row(10);
-            var yes = LifePanel.Button("Yes", "check-circle", () => Reply(q, true), Kit.Green);
-            var no = LifePanel.Button("No", "x", () => Reply(q, false));
+            var yes = Answer("Yes", "check-circle", () => Reply(q, true), main: true);
+            var no = Answer("No", "x", () => Reply(q, false));
             yes.Name = "Accept";
             no.Name = "Decline";
-            yes.SizeFlagsHorizontal = no.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             if (bindings.Yes) yes.Add(new KeyCap("Y", Kit.Ink));
             if (bindings.No) no.Add(new KeyCap("X", Kit.Ink));
-            choices.AddChild(yes);
-            choices.AddChild(no);
-            rows.AddChild(choices);
-            question.AddChild(rows);
+            question.AddChild(Inside(new HeadRound(72).Of(q.From).Plain(), sender, line, countdown, yes, no));
             Alerted?.Invoke();
         }
         if (pending == null || countdown == null) return;
@@ -141,18 +126,63 @@ public sealed partial class AsideColumn : VBoxContainer
         return true;
     }
 
+    static Pill Answer(string text, string icon, System.Action press, bool main = false)
+    {
+        var pill = new Pill(text, main ? Kit.Green : Kit.Clear, 20, 680) { Icon = icon, High = 44, Pad = 16, IconSize = 22 };
+        pill.Pressed += press;
+        return pill;
+    }
+
+    /// <summary>A picture, a title with something small after it, words, and the answers under them.</summary>
+    static Control Inside(Control picture, string title, string words, Control? after, params Pill[] answers)
+    {
+        var row = Kit.Row(14);
+        picture.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        row.AddChild(picture);
+        var column = Kit.Column(4);
+        column.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        const float inner = Wide - 32 - 72 - 14;
+        var top = Kit.Row(8);
+        var name = Kit.Words(title, 21, 740, wrap: true, most: after == null ? inner : inner - 126);
+        name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        top.AddChild(name);
+        if (after != null) { after.SizeFlagsVertical = SizeFlags.ShrinkBegin; top.AddChild(after); }
+        column.AddChild(top);
+        if (words.Length > 0) column.AddChild(Kit.Words(words, 19, 560, wrap: true, most: inner));
+        if (answers.Length > 0)
+        {
+            column.AddChild(new Control { CustomMinimumSize = new Vector2(0, 2), MouseFilter = MouseFilterEnum.Ignore });
+            var line = Kit.Row(10);
+            foreach (var a in answers) line.AddChild(a);
+            column.AddChild(line);
+        }
+        row.AddChild(column);
+        return row;
+    }
+
+    /// <summary>A disc with an icon, where a notice is about no person.</summary>
+    static Control Disc(string icon) => new RoundButton(icon, 72, "") { MouseFilter = MouseFilterEnum.Ignore, FocusMode = FocusModeEnum.None };
+
+    void Card(string name, Control inside)
+    {
+        var card = new GlassSheet(16) { Name = name, CustomMinimumSize = new Vector2(Wide, 0) };
+        card.AddChild(inside);
+        cards.Add(card);
+        AddChild(card);
+        MoveChild(rest, -1);
+    }
+
     public void Paint(HudState s)
     {
         Ask(s);
         var ids = s.Alerts.Select(a => a.Id).ToHashSet();
         put.RemoveWhere(id => !ids.Contains(id));
         told.RemoveWhere(id => !ids.Contains(id));
-        var live = s.Alerts.Where(a => !put.Contains(a.Id))
-            .OrderByDescending(a => a.Urgent).Take(3).ToList();
+        var live = s.Alerts.Where(a => !put.Contains(a.Id)).OrderByDescending(a => a.Urgent).Take(6).ToList();
         if (live.Count(a => told.Add(a.Id)) > 0) Alerted?.Invoke();
         var item = s.Town.Events.FirstOrDefault(e => e.State == "planned" && e.Id != passed &&
             (e.Day - s.Day) * 1440 + e.Start - s.Minute is > 0 and <= 30);
-        var next = $"{s.AgentId}|{item?.Id}|{s.Question}|{string.Join("/", live.Select(a => a.Id + a.Text))}|{string.Join("/", s.Help.Select(h => h.ObjectId + h.Offer + h.Need.Id))}";
+        var next = $"{s.AgentId}|{item?.Id}|{string.Join("/", live.Select(a => a.Id + a.Text))}|{string.Join("/", s.Help.Select(h => h.ObjectId + h.Offer + h.Need.Id))}";
         if (next == stamp)
         {
             for (int i = 0; i < values.Count; i++)
@@ -163,47 +193,53 @@ public sealed partial class AsideColumn : VBoxContainer
             }
             return;
         }
-        rent = switcher = null;
         stamp = next;
         lastLayout = null;
-        foreach (Node child in GetChildren())
-        {
-            if (child == question) continue;
-            RemoveChild(child);
-            child.QueueFree();
-        }
-        var retain = eventLine != null && item != null && eventId == item.Id;
-        foreach (Node child in World.GetChildren())
-        {
-            if (child == tangle || retain && child == eventLine) continue;
-            World.RemoveChild(child);
-            child.QueueFree();
-        }
-        alerts.Clear();
+        foreach (var card in cards) { RemoveChild(card); card.QueueFree(); }
+        cards.Clear();
+        Clear(World);
         needs.Clear();
-        if (!retain) eventLine = null;
         arrows.Clear();
         cameras.Clear();
         values.Clear();
         foreach (var a in live)
         {
-            if (a.Id == "rent") { Letter(a, s); continue; }
-            var b = new Pill(a.Text, Kit.Wool(s.People.GetValueOrDefault(a.AgentId)?.Wool))
-                { High = 46, Icon = a.Urgent ? "warning" : "door-open", Most = 320, Tip = "Go there" };
-            b.Pressed += () =>
+            var later = new MiniButton("x", Kit.IconInk) { Name = "Dismiss", Tip = "Dismiss" };
+            later.Pressed += () => Dismiss(a.Id);
+            if (a.Id == "rent")
+            {
+                Card("Rent", Inside(Disc("coins"), a.Text.Split(',')[0], $"The purse holds {s.Marks:0} marks.", null,
+                    Answer("Open the purse", "coins", () => hud.purse.Toggle(true), main: true), Answer("Later", "clock", () => Dismiss(a.Id))));
+                continue;
+            }
+            Control picture;
+            if (a.AgentId.Length > 0)
+            {
+                var head = new HeadRound(72).Of(a.AgentId).Plain();
+                head.Badge(a.Urgent ? "warning" : "bell", a.Urgent);
+                picture = head;
+            }
+            else picture = Disc(a.Urgent ? "warning" : "bell");
+            var go = Answer("Go there", "video-camera", () =>
             {
                 if (hud.State?.Alerts.FirstOrDefault(x => x.Id == a.Id) is not { } current) return;
                 hud.Post(new HudCommand.Look(current.X, current.Z, current.Story));
                 if (a.AgentId != hud.State.AgentId) hud.OpenCard(SocialOffers.PERSON_TARGET + a.AgentId);
                 if (a.Id.StartsWith("guest:")) Dismiss(a.Id);
-            };
-            b.Add("x", "Dismiss", () => Dismiss(a.Id));
-            World.AddChild(b);
-            alerts.Add((a, b));
+            }, main: a.Urgent);
+            go.Tip = $"{a.Text} · go there";
+            Card("Alert", Inside(picture, a.Text, "", later, go));
+        }
+        if (item != null)
+        {
+            var later = new MiniButton("x", Kit.IconInk) { Name = "Dismiss", Tip = "Dismiss" };
+            later.Pressed += () => { passed = item.Id; Paint(hud.State!); };
+            Card("Soon", Inside(Disc("music-notes"), item.Title, item.When, later,
+                Answer("Go", "person-simple-walk", () => hud.Post(new HudCommand.Walk(s.AgentId, item.X, item.Z, 0)), main: true)));
         }
         foreach (var h in s.Help)
         {
-            var b = new Pill(h.Verb, Kit.Low, 25, 760) { Name = "Need_" + h.Need.Id, High = 54, Warn = true, Pad = 25, Most = 225 };
+            var b = new Pill(h.Verb, Kit.Low, 22, 740) { Name = "Need_" + h.Need.Id, High = 50, Warn = true, Pad = 20, Most = 225 };
             b.Add(Kit.Icon("warning", 22, Kit.Ink));
             values.Add(Kit.Words($"{h.Need.Label} {h.Need.Value:0}", 19, 680, Kit.Ink));
             b.Add(values[^1]);
@@ -222,79 +258,30 @@ public sealed partial class AsideColumn : VBoxContainer
             World.AddChild(b);
             needs.Add((h, b));
         }
-        if (!retain && item != null)
-        {
-            eventId = item.Id;
-            var b = new Pill("", Kit.Clear) { High = 76, Icon = "music-notes" }.Plain();
-            var eventText = Kit.Column(0);
-            eventText.AddChild(Kit.Words(item.Title, 24, 760, Kit.Ink, most: 405));
-            eventText.AddChild(Kit.Words(item.When, 18, 600, Kit.Ink, most: 405));
-            b.Add(eventText);
-            var go = LifePanel.Button("Go", "person-simple-walk", () => hud.Post(new HudCommand.Walk(s.AgentId, item.X, item.Z, 0)), Kit.Green);
-            go.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            b.Add(go);
-            go.MouseFilter = MouseFilterEnum.Stop;
-            b.Add("x", "Dismiss", () => { passed = item.Id; Paint(s); });
-            World.AddChild(eventLine = b);
-            b.Visible = false;
-            Kit.Show(b, true, new Vector2(0, -70), .5f);
-        }
         hud.LayoutFixed();
     }
 
-    static LinkButton Link(string text, System.Action action)
+    /// <summary>Its upper right corner goes there, and it reaches no lower than <paramref name="bottom"/>: what has no room is counted on a pill.</summary>
+    public void Place(Vector2 corner, float bottom)
     {
-        var link = new LinkButton { Text = text, CustomMinimumSize = new Vector2(0, 44) };
-        foreach (var state in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color" })
-            link.AddThemeColorOverride(state, Kit.Ink);
-        link.AddThemeFontSizeOverride("font_size", 19);
-        link.Pressed += action;
-        return link;
-    }
-
-    void Letter(Alert a, HudState s)
-    {
-        var letter = new Control { CustomMinimumSize = new Vector2(372, 226), PivotOffset = new Vector2(186, 113), RotationDegrees = -1.5f };
-        letter.AddChild(Picture("paper/envelope", 372, 226, Colors.White));
-        var seal = Picture("paper/seal", 48, 48, Kit.Clear);
-        seal.Position = new Vector2(162, 43);
-        letter.AddChild(seal);
-        var coin = Kit.Icon("coins", 24, Kit.Ink);
-        coin.Position = new Vector2(174, 55);
-        coin.Size = new Vector2(24, 24);
-        letter.AddChild(coin);
-        var body = Kit.Column(6);
-        body.AddChild(Kit.Words(a.Text.Split(',')[0], 21, 740, Kit.Ink, most: 322));
-        body.AddChild(Kit.Words($"The purse holds {s.Marks:0} marks.", 18, 580, Kit.Ink));
-        var actions = Kit.Row(8);
-        actions.AddChild(Link("Open the purse", () => hud.purse.Toggle(true)));
-        actions.AddChild(Link("Later", () => Dismiss(a.Id)));
-        body.AddChild(actions);
-        letter.AddChild(body);
-        body.Position = new Vector2(25, 98);
-        var holder = new Control { CustomMinimumSize = new Vector2(378, 238) };
-        holder.AddChild(new ColorRect { Color = new Color(0, 0, 0, .18f), Position = new Vector2(4, 8), Size = letter.CustomMinimumSize, RotationDegrees = letter.RotationDegrees, PivotOffset = letter.PivotOffset });
-        holder.AddChild(letter);
-        AddChild(holder);
-        rent = holder;
-        switcher = LifePanel.Button("", "coins", () => { showRent = !showRent; hud.LayoutFixed(); });
-        switcher.Name = "OtherNotice";
-        AddChild(switcher);
-    }
-
-    public void Place(Vector2 corner)
-    {
-        var asking = pending != null && !answered.HasValue;
-        var compact = asking && rent != null && Kit.Narrow(hud.FrameSize);
-        question.Visible = asking && !(compact && showRent);
-        if (rent != null && switcher != null)
+        question.Visible = pending != null && !answered.HasValue;
+        var room = bottom - corner.Y - (question.Visible ? question.GetCombinedMinimumSize().Y + 10 : 0);
+        var shown = 0;
+        foreach (var card in cards)
         {
-            rent.Visible = !compact || showRent;
-            switcher.Visible = compact;
-            switcher.Text = showRent ? "+1  Question" : "+1  Rent";
+            var high = card.GetCombinedMinimumSize().Y + 10;
+            var fits = (shown < Most || all) && (room >= high || shown == 0 && !question.Visible);
+            if (card.Visible != fits) card.Visible = fits;
+            if (!fits) { room = 0; continue; }
+            room -= high;
+            shown++;
         }
+        var left = cards.Count - shown;
+        if (cards.Count <= Most) all = false;
+        rest.Visible = left > 0 || all;
+        rest.Text = all && left == 0 ? "Fewer" : $"+{left} more";
         Size = GetCombinedMinimumSize();
-        Position = corner - Size;
+        Position = corner - new Vector2(Size.X, 0);
     }
 
     Vector2? Head(string id) => hud.HeadOf(id) * (hud.OldScale / hud.AppliedScale);
@@ -304,53 +291,39 @@ public sealed partial class AsideColumn : VBoxContainer
     public void Follow()
     {
         if (hud.State is not { } s) return;
-        var dark = s.Life?.Mood < -25 && !Kit.Still;
-        var show = !hud.CardOpen && !hud.Muted && (dark || needs.Count + alerts.Count > 0 || eventLine != null);
+        var show = !hud.CardOpen && !hud.Muted && needs.Count > 0;
         if (World.Visible != show) World.Visible = show;
         if (!show) { lastLayout = null; return; }
         var size = hud.FrameSize;
         var screen = new Rect2(Vector2.Zero, size);
         var player = Head(s.AgentId);
-        if (tangle.Visible) tangle.RotationDegrees = 6 * Mathf.Sin(Godot.Time.GetTicksMsec() * Mathf.Tau / 2400);
         var layout = new System.HashCode();
         layout.Add(stamp);
         layout.Add(size);
         layout.Add(player?.Round());
         layout.Add(hud.ViewedFloor?.Invoke());
-        layout.Add(hud.card.Queue.GetRect());
+        layout.Add(hud.queue.GetRect());
         layout.Add(hud.life.Root.Visible);
         layout.Add(hud.goals.Root.Visible);
         layout.Add(GetRect());
-        layout.Add(dark);
         foreach (var (h, _) in needs)
         {
             var point = hud.TopOf?.Invoke(h.ObjectId) ?? new Vector3((float)h.X, (float)h.Story * 2.8f + 1, (float)h.Z);
             layout.Add(hud.Project?.Invoke(point)?.Round());
         }
-        foreach (var (alert, _) in alerts) layout.Add(Head(alert.AgentId)?.Round());
         var signature = layout.ToHashCode();
         if (lastLayout == signature) return;
         lastLayout = signature;
         keeps.Clear();
         var scale = hud.OldScale / hud.AppliedScale;
         foreach (var r in hud.Standing()) keeps.Add(new Rect2(r.Position * scale, r.Size * scale).Grow(12));
-        if (hud.card.Rows > 0) keeps.Add(hud.card.Queue.GetRect().Grow(12));
+        if (hud.queue.Visible) keeps.Add(hud.queue.GetRect().Grow(12));
         if (player is { } face) keeps.Add(new Rect2(face.X - 55, face.Y - 6, 110, 126));
         void Put(Control part, Vector2 at, Rect2 area)
         {
             var dest = CardPlace.Nearest(new Rect2(at, part.Size), keeps, area);
             if (part.Position.DistanceSquaredTo(dest) > .25f) part.Position = dest;
             keeps.Add(part.GetRect().Grow(12));
-        }
-        if (eventLine is { } b)
-        {
-            b.Size = b.GetCombinedMinimumSize();
-            Put(b, new Vector2((size.X - b.Size.X) / 2, 66), screen);
-        }
-        tangle.Visible = dark && player.HasValue;
-        if (tangle.Visible)
-        {
-            Put(tangle, player!.Value - new Vector2(47, 80), screen);
         }
         for (int i = 0; i < needs.Count; i++)
         {
@@ -374,14 +347,8 @@ public sealed partial class AsideColumn : VBoxContainer
                 direction.FlipV = stairs && h.Story < hud.ViewedFloor?.Invoke();
             }
             label.Size = label.GetCombinedMinimumSize();
-            var at = missing ? new Vector2(34, size.Y - 278) : edge ? CardPlace.Edge(size, p, label.Size) : p - new Vector2(label.Size.X / 2, label.Size.Y + 24);
+            var at = missing ? new Vector2(22, size.Y - 420) : edge ? CardPlace.Edge(size, p, label.Size) : p - new Vector2(label.Size.X / 2, label.Size.Y + 24);
             Put(label, at, edge ? screen : screen.Grow(-24));
-        }
-        foreach (var (alert, label) in alerts)
-        {
-            var p = Head(alert.AgentId) ?? hud.Project?.Invoke(new Vector3((float)alert.X, 2, (float)alert.Z)) / hud.AppliedScale ?? new Vector2(size.X * 2, size.Y / 2);
-            label.Size = label.GetCombinedMinimumSize();
-            Put(label, screen.HasPoint(p) ? p - new Vector2(label.Size.X / 2, label.Size.Y + 14) : CardPlace.Edge(size, p, label.Size), screen);
         }
     }
 }

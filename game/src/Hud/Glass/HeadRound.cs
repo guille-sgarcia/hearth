@@ -51,6 +51,7 @@ public sealed partial class Likeness : Control
         (this.cut, this.round) = (cut, round);
         MouseFilter = MouseFilterEnum.Ignore;
         if (round) old.Material = now.Material = Circle();
+        else old.Material = now.Material = Stand();
         AddChild(old);
         AddChild(now);
         VisibilityChanged += Ask;
@@ -120,6 +121,26 @@ public sealed partial class Likeness : Control
         DrawCircle(Vector2.Zero, head * 0.98f, skin, true, -1, true);
         DrawSetTransform(Vector2.Zero);
     }
+
+    static ShaderMaterial? stand;
+    /// <summary>A bust ends with what it stands on: a round corner at its right, and a soft end at its left.</summary>
+    static ShaderMaterial Stand() => stand ??= new ShaderMaterial
+    {
+        Shader = new Shader
+        {
+            Code = """
+                shader_type canvas_item;
+                void fragment() {
+                    vec2 full = 1.0 / max(fwidth(UV), vec2(0.00001));
+                    float unit = full.y;
+                    vec2 from = (UV - vec2(1.0, 1.0)) * full / unit + 0.086;
+                    float corner = from.x > 0.0 && from.y > 0.0 ? length(from) - 0.086 : -1.0;
+                    COLOR.a *= 1.0 - smoothstep(-0.004, 0.004, corner);
+                    COLOR.a *= smoothstep(0.0, 0.09, UV.x);
+                }
+                """,
+        },
+    };
 
     static ShaderMaterial? circle;
     static ShaderMaterial Circle() => circle ??= new ShaderMaterial

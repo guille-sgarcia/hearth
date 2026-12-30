@@ -189,6 +189,6 @@ public sealed class PicturePanel
         var scrollH = Mathf.Min(body.GetCombinedMinimumSize().Y + 8, Mathf.Max(140, most - around));
         scroll.CustomMinimumSize = new Vector2(w - 52, scrollH);
         Root.Size = new Vector2(w, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(frame.X - 34 - Root.Size.X, bottom - Root.Size.Y).Round();
+        Root.Position = new Vector2(frame.X - 22 - Root.Size.X, bottom - Root.Size.Y).Round();
     }
 }

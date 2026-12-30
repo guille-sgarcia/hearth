@@ -125,7 +125,7 @@ public sealed class TalkBubbles
             if (spot is not { } p) { panel.Visible = false; continue; }
             p /= scale;
             var size = panel.Size;
-            panel.Position = new Vector2(Mathf.Clamp(p.X - size.X / 2, 24, hud.FrameSize.X - size.X - 24), p.Y - size.Y - 6 - hud.aside.Headroom(talk.AgentId));
+            panel.Position = new Vector2(Mathf.Clamp(p.X - size.X / 2, 24, hud.FrameSize.X - size.X - 24), p.Y - size.Y - 6);
             foreach (var (other, body) in bodies)
             {
                 if (other == talk.AgentId || !panel.GetRect().Intersects(body)) continue;

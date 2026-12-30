@@ -202,6 +202,6 @@ public sealed class PursePanel
             scroll.CustomMinimumSize = new Vector2(Mathf.Max(220, width - LeftWidth - 96), scrollH);
         }
         Root.Size = new Vector2(width, Mathf.Min(most, Root.GetCombinedMinimumSize().Y));
-        Root.Position = new Vector2(34, bottom - Root.Size.Y).Round();
+        Root.Position = new Vector2(22, bottom - Root.Size.Y).Round();
     }
 }

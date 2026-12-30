@@ -63,7 +63,7 @@ public sealed partial class WeekSheet : GlassSheet
         var date = s.Town.Date;
         body.AddChild(Kit.Words(s.Weekday, 34, 760));
         var at = Kit.Row(8);
-        at.AddChild(Kit.Icon(TownBlock.SkyIcon(s.Sky, s.Minute), 22, Kit.Soft));
+        at.AddChild(Kit.Icon(DayClock.SkyIcon(s.Sky, s.Minute), 22, Kit.Soft));
         at.AddChild(Kit.Words($"{date.Name}, day {date.DayOfSeason} · {air}", 19, 600, Kit.Soft));
         body.AddChild(at);
         body.AddChild(new Control { CustomMinimumSize = new Vector2(0, 2), MouseFilter = MouseFilterEnum.Ignore });
@@ -99,7 +99,7 @@ public sealed partial class WeekSheet : GlassSheet
 
     static string Upper(string text) => text.Length > 0 ? char.ToUpperInvariant(text[0]) + text[1..] : text;
 
-    /// <summary>Over the town block, no higher than there is room; the news scrolls.</summary>
+    /// <summary>Over the clock, no higher than there is room; the news scrolls.</summary>
     public void Place(Vector2 frame, float bottom)
     {
         var most = bottom - 24;
@@ -107,6 +107,6 @@ public sealed partial class WeekSheet : GlassSheet
         var around = GetCombinedMinimumSize().Y;
         scroll.CustomMinimumSize = new Vector2(Wide, Mathf.Min(news.GetCombinedMinimumSize().Y, Mathf.Clamp(most - around, 60, 300)));
         Size = GetCombinedMinimumSize();
-        Position = new Vector2(frame.X - 34 - Size.X, bottom - Size.Y);
+        Position = new Vector2((frame.X - Size.X) / 2, bottom - Size.Y).Round();
     }
 }

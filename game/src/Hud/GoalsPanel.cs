@@ -102,6 +102,6 @@ public sealed class GoalsPanel(GameHud hud)
     {
         if (!Root.Visible) return;
         Root.Size = Root.GetCombinedMinimumSize();
-        Root.Position = new Vector2(34, size.Y - shelf - 12 - Root.Size.Y);
+        Root.Position = new Vector2(size.X - 22 - Root.Size.X, size.Y - shelf - Root.Size.Y);
     }
 }

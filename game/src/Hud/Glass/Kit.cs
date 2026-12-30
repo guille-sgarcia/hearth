@@ -133,7 +133,7 @@ public static class Kit
         (20, 640, false), (20, 720, false), (20, 730, false), (20, 620, false), (18, 540, false), (18, 700, false), (18, 660, false), (18, 600, false), (18, 600, true), (18, 620, false), (18, 640, false),
         (19, 560, false), (19, 600, false), (19, 640, false), (19, 620, false), (19, 680, false), (19, 720, false), (24, 750, false), (28, 760, true), (21, 740, true), (21, 780, true),
         (18, 560, false), (18, 580, false), (20, 600, false), (20, 680, false), (20, 700, false), (20, 740, false), (21, 720, false), (21, 740, false), (22, 700, false), (22, 720, false), (22, 740, false),
-        (23, 740, false), (24, 740, false), (24, 720, false), (25, 760, false), (26, 760, false), (27, 760, false), (34, 760, false), (23, 660, false), (25, 720, true), (21, 640, false), (21, 700, false), (19, 680, true), (21, 660, false), (22, 740, false), (23, 720, true), (23, 710, false), (23, 760, false), (18, 620, false), (38, 780, false), (42, 780, false), (24, 780, false),
+        (23, 740, false), (24, 740, false), (24, 720, false), (25, 760, false), (26, 760, false), (27, 760, false), (34, 760, false), (23, 660, false), (25, 720, true), (21, 640, false), (21, 700, false), (21, 600, false), (20, 660, false), (19, 700, false), (19, 660, false), (19, 540, false), (22, 760, true), (21, 760, true), (20, 760, true), (19, 720, true), (18, 760, true), (18, 700, true), (18, 680, true), (18, 640, true), (19, 680, true), (21, 660, false), (22, 740, false), (23, 720, true), (23, 710, false), (23, 760, false), (18, 620, false), (38, 780, false), (42, 780, false), (24, 780, false),
     ];
 
     internal static Font FontOf(int size, int weight, bool figures) => Font(weight, figures, size >= 38 ? -1 : 0);
@@ -161,9 +161,10 @@ public static class Kit
     /// section, 20/640 a label, 19/560 body, 18/540 to 660 small. <paramref name="most"/>: no wider, "…" and the whole of it in
     /// the tooltip; <paramref name="wrap"/>: as wide as that, on as many lines as it needs.
     /// </summary>
-    public static Label Words(string text, int size = 19, int weight = 560, Color? colour = null, bool figures = false, float most = 0, bool wrap = false)
+    public static Label Words(string text, int size = 19, int weight = 560, Color? colour = null, bool figures = false, float most = 0, bool wrap = false, int spacing = 0)
     {
         var label = new Label { Text = text, ThemeTypeVariation = Style(size, weight, figures), MouseFilter = Control.MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center };
+        if (spacing != 0) label.AddThemeFontOverride("font", Font(weight, figures, spacing));
         if (colour is { } c) label.AddThemeColorOverride("font_color", c);
         if (wrap)
         {
@@ -175,7 +176,7 @@ public static class Kit
         return label;
     }
 
-    /// <summary>White words on green, with a dark green edge that makes them pass 4.5 to 1; off, they are plain again.</summary>
+    /// <summary>White words on green, with a soft dark green shade behind them; off, they are plain again.</summary>
     public static void Lit(Label label, bool on)
     {
         if (!on)
@@ -185,12 +186,12 @@ public static class Kit
             return;
         }
         label.AddThemeColorOverride("font_color", White);
-        label.AddThemeColorOverride("font_outline_color", new Color(Hex("#1c6426"), 0.8f));
-        label.AddThemeConstantOverride("outline_size", 5);
-        label.AddThemeColorOverride("font_shadow_color", new Color(Hex("#145019"), 0.35f));
+        label.AddThemeColorOverride("font_outline_color", new Color(Hex("#145a1e"), 0.28f));
+        label.AddThemeConstantOverride("outline_size", 6);
+        label.AddThemeColorOverride("font_shadow_color", new Color(Hex("#0f4a18"), 0.26f));
         label.AddThemeConstantOverride("shadow_offset_x", 0);
         label.AddThemeConstantOverride("shadow_offset_y", 1);
-        label.AddThemeConstantOverride("shadow_outline_size", 7);
+        label.AddThemeConstantOverride("shadow_outline_size", 12);
     }
 
     /// <summary>White words on the bare picture, with a dark edge and a shadow that carry them over snow as well: a name over a ring.</summary>

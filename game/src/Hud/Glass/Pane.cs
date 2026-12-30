@@ -17,33 +17,34 @@ public readonly record struct Glaze(Color Top, Color Foot, bool Lit = false, flo
     static Color C(string hex, float a = 1) => new(Color.FromHtml(hex), a);
 
     /// <summary>What panels, bars and notices stand on.</summary>
-    public static readonly Glaze Panel = new(C("#ffffff", 0.88f), C("#eaf4fd", 0.74f));
+    public static readonly Glaze Panel = new(C("#ffffff", 0.91f), C("#eaf4fd", 0.82f));
     /// <summary>A round button or a pill on the picture or on a panel.</summary>
     public static readonly Glaze Button = new(C("#ffffff", 0.98f), C("#e2effa", 0.80f), Lit: true, Radius: 99, Shadow: 0.62f, Rim: 0.8f, Reach: 12);
     /// <summary>The likeliest answer: green, its words white with a dark edge (<see cref="Kit.Lit"/>).</summary>
-    public static readonly Glaze Answer = new(C("#93e274"), C("#41a83d"), Radius: 99, Shadow: 0.7f, Rim: 0.9f, Reach: 13);
+    public static readonly Glaze Answer = new(C("#7ed35f"), C("#2f9436"), Radius: 99, Shadow: 0.7f, Rim: 0.9f, Reach: 13);
     /// <summary>A choice that is made, a row or a tab: light green, and its words stay ink.</summary>
     public static readonly Glaze Chosen = new(C("#cdf8b6"), C("#86dc68"), Radius: 99, Shadow: 0.3f, Rim: 0.9f, Reach: 7);
     /// <summary>A round button that is on: a deeper green, and its icon is white.</summary>
-    public static readonly Glaze On = new(C("#96e279"), C("#3a9f3a"), Lit: true, Radius: 99, Shadow: 0.7f, Rim: 0.7f, Reach: 14);
+    public static readonly Glaze On = new(C("#8bdc6c"), C("#33983a"), Lit: true, Radius: 99, Shadow: 0.7f, Rim: 0.7f, Reach: 14);
     /// <summary>A panel's heading, its words white with a dark edge.</summary>
-    public static readonly Glaze Heading = new(C("#86dc68"), C("#41a83d"), Radius: 18, Shadow: 0.25f, Rim: 0.55f, Reach: 6);
+    public static readonly Glaze Heading = new(C("#6fc956"), C("#2f9437"), Radius: 18, Shadow: 0.25f, Rim: 0.55f, Reach: 6);
     /// <summary>What needs an eye: a low need, a warning. Its words are ink.</summary>
     public static readonly Glaze Warn = new(C("#ffd9a3"), C("#ffa84a"), Lit: true, Radius: 99, Shadow: 0.62f, Rim: 0.9f, Reach: 12);
     /// <summary>Greyed out: pale, with no light and hardly a shadow.</summary>
     public static readonly Glaze Off = new(C("#e9f0f6", 0.86f), C("#dbe6ef", 0.82f), Radius: 99, Shadow: 0.25f, Rim: 0.35f, Reach: 8);
     /// <summary>A card or a row on a panel: whiter than what it lies on.</summary>
-    public static readonly Glaze Card = new(C("#ffffff", 0.94f), C("#f4f9fe", 0.86f), Radius: 18, Shadow: 0.3f, Rim: 0.5f, Reach: 7);
+    public static readonly Glaze Card = new(C("#ffffff", 0.72f), C("#fafdff", 0.56f), Radius: 18, Shadow: 0.1f, Rim: 0.3f, Reach: 6);
     /// <summary>A sunken place on a panel: the track of a bar, a field.</summary>
     public static readonly Glaze Well = new(C("#cfdfec", 0.9f), C("#dfeaf4", 0.86f), Radius: 14, Shadow: 0, Rim: 0, Reach: 0);
 }
 
 /// <summary>
 /// The glass itself: one shader that draws a piece with its shadow, its rim, the bend of the picture at its edge and the picture
-/// blurred behind it. Everything shares one material, and one blurred copy of the picture a frame, however many pieces there are.
+/// blurred behind it. Everything shares one material. Only what lies behind a piece is copied and blurred (<see cref="Behind"/>), and
+/// nothing for a piece that lies on another (<see cref="IGround"/>).
 /// <para><c>See-through panels</c> (<see cref="See"/>): Full, Less (hardly any of the picture), Off (solid: no copy is made at all).</para>
 /// </summary>
-public static class Pane
+public static partial class Pane
 {
     public const string FULL = "full", LESS = "less", OFF = "off";
 
@@ -72,6 +73,58 @@ public static class Pane
         var wanted = see == OFF ? solid ??= new Shader { Code = Head + Solid + Body } : clear ??= new Shader { Code = Head + Clear + Body };
         if (material.Shader != wanted) material.Shader = wanted;
         if (see != OFF) material.SetShaderParameter("least", see == LESS ? 0.93f : 0f);
+        if (clearly == (see != OFF)) return;
+        clearly = see != OFF;
+        Changed?.Invoke();
+    }
+
+    static bool clearly = true;
+    static event System.Action? Changed;
+
+    /// <summary>What other glass lies on: that is then drawn as lying on white, and needs no copy of the picture.</summary>
+    public interface IGround { }
+
+    static bool Lies(Node on)
+    {
+        for (var up = on.GetParent(); up is CanvasItem; up = up.GetParent())
+            if (up is IGround) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Has the engine copy and blur the picture behind one piece before that is drawn. By itself it would do so for the whole screen,
+    /// which costs more than all the rest of the interface. (An item with nothing to draw: the copy comes with it, the blur with the
+    /// glass after it. The engine takes the place in pixels of the screen, not in the item's own measure.)
+    /// </summary>
+    sealed partial class Behind : Node2D
+    {
+        Vector2 size;
+        Rect2 asked;
+
+        public Behind()
+        {
+            ShowBehindParent = true;
+            SetNotifyTransform(true);
+        }
+
+        public void For(Vector2 of) { size = of; Ask(); }
+
+        public override void _EnterTree() { Changed += Ask; asked = default; Ask(); }
+        public override void _ExitTree() => Changed -= Ask;
+        public override void _Notification(int what) { if (what == NotificationTransformChanged) Ask(); }
+
+        void Ask()
+        {
+            if (!IsInsideTree()) return;
+            const float grain = 32, more = 40;
+            var at = GetViewportTransform() * GetGlobalTransform() * new Rect2(Vector2.Zero, size);
+            // (On whole steps of the smallest copy, or the blur would crawl while a piece moves.)
+            var from = ((at.Position - Vector2.One * more) / grain).Floor() * grain;
+            var to = clearly ? new Rect2(from, ((at.End + Vector2.One * more) / grain).Ceil() * grain - from) : default;
+            if (to == asked) return;
+            asked = to;
+            RenderingServer.CanvasItemSetCopyToBackbuffer(GetCanvasItem(), clearly, to);
+        }
     }
 
     /// <summary>Makes a part glass: call it when its size or its look changes, and <see cref="Draw"/> from its <c>_Draw</c>.</summary>
@@ -81,7 +134,20 @@ public static class Pane
         on.SetInstanceShaderParameter(Shape, new Vector4(size.X, size.Y, Mathf.Min(skin.Radius, Mathf.Min(size.X, size.Y) / 2), skin.Reach));
         on.SetInstanceShaderParameter(Top, Plain(skin.Top));
         on.SetInstanceShaderParameter(Foot, Plain(skin.Foot));
-        on.SetInstanceShaderParameter(Make, new Vector4(skin.Lit ? 1 : 0, skin.Shadow, skin.Rim, 0));
+        var inside = on.IsInsideTree();
+        var lies = inside && Lies(on);
+        on.SetInstanceShaderParameter(Make, new Vector4(skin.Lit ? 1 : 0, skin.Shadow, skin.Rim, lies ? 1 : 0));
+        if (!inside) return;
+        var behind = on.GetNodeOrNull<Behind>("Behind");
+        if (lies || skin.Top.A > 0.995f && skin.Foot.A > 0.995f)
+        {
+            if (behind == null) return;
+            on.RemoveChild(behind);
+            behind.QueueFree();
+            return;
+        }
+        if (behind == null) on.AddChild(behind = new Behind { Name = "Behind" }, false, Node.InternalMode.Front);
+        behind.For(size);
     }
 
     // (Given as a colour, the engine would turn it into light, and every tint came out darker than it is written.)
@@ -100,7 +166,7 @@ public static class Pane
         instance uniform vec4 shape = vec4(100.0, 40.0, 20.0, 20.0);
         instance uniform vec4 top_tint = vec4(1.0);
         instance uniform vec4 foot_tint = vec4(1.0);
-        // lit and round, shadow, rim, -
+        // lit and round, shadow, rim, lies on other glass
         instance uniform vec4 make = vec4(0.0, 1.0, 1.0, 0.0);
         varying vec2 at;
 
@@ -129,12 +195,13 @@ public static class Pane
 
         vec4 over(vec4 tint, vec2 uv, vec2 pixel, float unit, vec2 out_, float edge) {
             if (tint.a > 0.995) return tint;
+            if (make.w > 0.5) return vec4(mix(vec3(0.90, 0.93, 0.96), tint.rgb, tint.a), 1.0);
             // The edge bends the picture inward and is a little clearer than the middle.
             float bend = edge * edge * 6.0 / unit;
             float small = mix(4.4, 2.0, edge) - log2(max(unit, 0.25)) ;
             vec3 back = behind(uv - out_ * bend * pixel, max(small, 0.0), pixel);
             float grey = dot(back, vec3(0.299, 0.587, 0.114));
-            back = clamp(mix(vec3(grey), back, 1.25) * 1.1, 0.0, 1.0);
+            back = clamp(mix(vec3(grey), back, 0.8) * 1.1, 0.0, 1.0);
             float light = dot(tint.rgb, vec3(0.299, 0.587, 0.114));
             // Whiter where the ground is dark, so that the softest words on it still pass.
             float need = clamp((0.87 - grey) / max(light - grey, 0.02), 0.0, 0.97) * step(0.8, light);
