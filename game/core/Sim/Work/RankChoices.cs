@@ -76,6 +76,19 @@ public static class RankChoices
                 new("dye-works-3", "Frame a swatch for market", "painting", 3, 5, -1, (w, a) => Selling.Make(w, a, "painting", "A dye study", Crafts.Quality(w, a, "painting"))),
             },
         },
+        ["orchard-rows"] = new Option[][]
+        {
+            new Option[]
+            {
+                new("orchard-rows-0", "Assign a row for windfalls", "gardening", 6, -1, 4, (w, a) => Selling.Make(w, a, "basket", "Windfall apples", .3)),
+                new("orchard-rows-1", "Share the heavy rows", "fitness", 3, 5, -1),
+            },
+            new Option[]
+            {
+                new("orchard-rows-2", "Graft a new variety", "handiness", 6, -1, 4),
+                new("orchard-rows-3", "Preserve fruit before replanting", "cooking", 3, 5, -1, (w, a) => Selling.Make(w, a, "preserve", "Orchard preserve", Crafts.Quality(w, a, "cooking"))),
+            },
+        },
     };
 
     static Agent? Worker(World w, string site)
