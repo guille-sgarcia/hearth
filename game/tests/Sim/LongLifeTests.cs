@@ -157,6 +157,12 @@ public class LongLifeTests(ITestOutputHelper output)
         w.Clock.Day += 4;
         SocialStories.RelationshipsTick(w);
         Assert.NotNull(pair.Partnership.SecondChanceAt);
+        var decision = ReactionHistory.Explain(w, w.Life!.RecentReactions!.Last(r => r.Kind == "second_chance"));
+        Assert.Equal("second_chance", Hearth.Hud.HudCapture.CardFor(w, b, "person:" + a.Id)?.LatestDecision?.Kind);
+        Assert.Contains("more time", decision.Title("A", "B"));
+        Assert.NotNull(decision.Journal);
+        Assert.Equal(wound.Text, Assert.Single(decision.Causes).Text);
+        Assert.Equal(wound.Day, decision.Causes[0].Day);
         w.Clock.Day += 2;
         SocialStories.RelationshipsTick(w);
         Assert.Contains(w.Life!.RecentReactions!, r => r.Kind == "breakup" && r.Background!.Contains(wound.Text));

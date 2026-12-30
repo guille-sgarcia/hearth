@@ -269,10 +269,9 @@ public static partial class Life
     internal static string HeardSubject(World w, Agent listener, Memory fact, ref double slant)
     {
         if (fact.Kind == "kept_secret" && fact.Participants is { Count: >= 2 } kept) return kept[^2];
-        if (fact.Kind != "insult" || fact.Participants is not { Count: >= 2 } people) return fact.About!;
-        // Witnesses precede the person speaking and the person insulted.
-        var speaker = people[^2];
-        var victim = people[^1];
+        if (SocialStories.Parties(fact) is not { } parties) return fact.About!;
+        var (speaker, victim) = parties;
+        if (fact.Kind != "insult") return speaker;
         if (listener.Id == speaker) return fact.About!;
         var loyalty = SocialModel.Feelings(w, listener.Id, victim).Closeness -
             SocialModel.Feelings(w, listener.Id, speaker).Closeness;

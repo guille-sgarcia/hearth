@@ -15,7 +15,7 @@ namespace Hearth.Core.Tests.Sim;
 [Collection("Walk field")]
 public class CauseObserverTests(ITestOutputHelper output)
 {
-    sealed record Seen(string Text, double Day, string? About, double Sign, bool Contact);
+    sealed record Seen(string Text, double Day, string? About, double Sign, bool Contact, string? Actor, string? Hurt);
     [Theory]
     [InlineData(65, 5)]
     [InlineData(65, 55)]
@@ -153,7 +153,11 @@ public class CauseObserverTests(ITestOutputHelper output)
                     else if (!initial && (m.Kind is "saw_row" or "saw_couple" or "saw_breakup" || m.Id.StartsWith("news-")))
                         contact = SocialModel.PostureOf(owner) != "sleep" && w.Agents.Any(p => p != owner &&
                             m.Participants?.Contains(p.Id) == true && Sight.Gap(p, owner) <= Sight.RANGE + 1);
-                    memories[(owner.Id, m.Id)] = new(m.Text, m.Day, m.About, m.Slant ?? 0, contact);
+                    // Check the event order independently of the production role table.
+                    var direct = m.Kind is "insult" or "caught_lie" or "betrayed_secret" or "missed_meeting" &&
+                        m.Participants is { Count: 2 };
+                    memories[(owner.Id, m.Id)] = new(m.Text, m.Day, m.About, m.Slant ?? 0, contact,
+                        direct ? m.Participants![0] : null, direct ? m.Participants![1] : null);
                 }
             }
 
@@ -199,9 +203,13 @@ public class CauseObserverTests(ITestOutputHelper output)
                             }
                         }
                         foreach (var root in ReactionHistory.Explain(w, r).Causes)
+                        {
+                            if (memories.TryGetValue((root.HolderId, root.Id), out var source) && source.Actor != null)
+                                Check(source.Actor == source.About && source.Hurt == root.HolderId, "reversed blame " + label);
                             for (var link = root; link != null; link = link.From)
                                 if (link.TellerMissing && link.Heard != null && Family.PersonOf(w, link.Heard) is { } person)
                                     Check(link.From?.HolderName == person.Name.Split(' ')[0], "missing teller " + label);
+                        }
                     }
                     if (r.QuietLine is int index)
                     {

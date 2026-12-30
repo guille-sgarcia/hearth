@@ -118,7 +118,7 @@ public static class SocialOffers
         {
             return toward.Friendship > 48
                 ? SocialReply.Change("chat", $"{name} would rather keep it light.")
-                : SocialReply.Refuse($"{name} doesn't know you well enough for that.", true) with { FromBond = true };
+                : SocialReply.Refuse($"{name} doesn't know {First(actor)} well enough for that.", true) with { FromBond = true };
         }
         if (b == "confide" && !AtHome(target) && toward.Closeness < 70) return SocialReply.Change("chat", $"{name} glances around: \"Not out here.\"");
         if (b == "fond" && toward.Attraction < 42)
@@ -145,7 +145,7 @@ public static class SocialOffers
                 ? SocialReply.Accept($"{name} hears you out.")
                 : SocialReply.Change("chat", $"{name} shrugs: \"There's nothing to apologize for.\"");
         }
-        if (b == "joke" && target.Traits.Sociability < 0.4 && toward.Friendship < 50) return SocialReply.Refuse($"{name} is not in the mood.", true) with { FromBond = true, ReasonKind = "trait", Note = "They prefer joking with close friends." };
+        if (b == "joke" && target.Traits.Sociability < 0.4 && toward.Friendship < 50) return SocialReply.Refuse($"{name} is not in the mood.", true) with { FromBond = true, ReasonKind = "trait", Note = $"{name} prefers joking with close friends." };
         if (b is "chat" or "joke" or "meal" or "sit" or "walk" or "kind" && !Willing(world, actor, target))
         {
             if (pose == "walk") return SocialReply.Change("walk", $"{name} doesn't stop, but you can walk along.");
@@ -163,7 +163,7 @@ public static class SocialOffers
                 FromBond = target.Needs.Social < 70,
                 Busy = target.Needs.Energy < 18 || target.Needs.Hunger < 16,
                 Note = target.Needs.Energy < 18 ? "Too tired to talk." : target.Needs.Hunger < 16 ? "Too hungry to talk." :
-                    target.Needs.Social >= 70 ? line : toward.Familiarity >= 35 ? "They don’t feel close to you." : "They barely know you."
+                    line
             };
         }
         if (b == "meal" && pose != "eat" && mood != "Hungry") return SocialReply.Change("chat", $"{name} isn't eating. \"We can just talk.\"");

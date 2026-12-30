@@ -52,6 +52,8 @@ public sealed record ReactionThread(string ActorId, string TargetId, string Kind
     public string? Background { get; init; }
     public string Title(string actor, string target) => Kind switch
     {
+        "second_chance" => $"Why {actor} and {target} are taking more time",
+        "feud" when Line?.Contains("still rivals", StringComparison.Ordinal) == true => $"Why {actor} and {target} are getting along better",
         "feud" => $"Why {actor} and {target} fell out",
         "peace" => $"Why {actor} and {target} made peace",
         "triangle" => $"Why {actor} told {target} how they felt",
@@ -68,8 +70,12 @@ public sealed record ReactionThread(string ActorId, string TargetId, string Kind
     internal static string Account(string holder, string text)
     {
         // The same person can appear twice in a single recollection.
-        text = text.Replace("gave me something I had wanted", "gave me something they had wanted", StringComparison.Ordinal)
-            .Replace("saw I was down and stayed with me", "saw I was down and stayed with them", StringComparison.Ordinal);
+        if (text.StartsWith("Let ", StringComparison.Ordinal) && text.EndsWith(" know", StringComparison.Ordinal))
+            return $"{holder} shared feelings with {text[4..^5]}";
+        if (text.StartsWith("Talk to ", StringComparison.Ordinal)) return $"{holder} talked to {text[8..]}";
+        text = text.Replace("gave me something I had wanted for years", $"gave {holder} a long-awaited gift", StringComparison.Ordinal)
+            .Replace("saw I was down and stayed with me", $"stayed to comfort {holder}", StringComparison.Ordinal)
+            .Replace("I have ", $"{holder} has ", StringComparison.Ordinal);
         return System.Text.RegularExpressions.Regex.Replace(text, @"\b(I|me|my)\b",
             match => match.Value == "my" ? holder + "’s" : holder);
     }
@@ -157,7 +163,7 @@ public static class ReactionHistory
             var next = key;
             for (var depth = 0; depth < 8; depth++)
             {
-                var m = owner?.Memory.FirstOrDefault(m => m.Id == next);
+                var m = owner?.Memory.FirstOrDefault(m => m.Id == next) ?? (depth == 0 && trigger?.Id == next ? trigger : null);
                 if (m == null) break;
                 (record.Evidence ??= new()).Add(new Memory { Id = next, Text = m.Text, Heard = m.Heard,
                     From = m.From, Kind = m.Kind, About = m.About, Weight = m.Weight, Slant = m.Slant,
@@ -174,7 +180,7 @@ public static class ReactionHistory
         if (fromMood && actor.Life?.Feeling is { } feeling)
             record.Note = $"{Life.First(actor)} felt {feeling.Name}.";
         if (kind == "argue") record.EventSource = $"row/{actor.Id}/{target.Id}/{Hearth.Core.Js.JsNumber.Format(record.At)}";
-        if (kind is "peace" or "feud" or "rift" or "reconcile" or "triangle" or "jealous")
+        if (kind is "peace" or "feud" or "rift" or "second_chance" or "reconcile" or "triangle" or "jealous")
             record.EventSource = $"{kind}/{actor.Id}/{target.Id}/{Hearth.Core.Js.JsNumber.Format(record.At)}";
         BondLedger.Gesture(world, actor, target, record);
         records.Add(record);

@@ -198,7 +198,8 @@ public static partial class Life
             Minute = world.Clock.Minute,
             Day = world.Clock.Day,
             Text = text,
-            Participants = participants ?? (about != null ? new List<string> { agent.Id, about } : new List<string> { agent.Id }),
+            Participants = participants ?? (about == null ? new() { agent.Id } :
+                SocialStories.ActorFirst(kind) ? new() { about, agent.Id } : new() { agent.Id, about }),
             Place = Layout.ChunkContaining(agent.X, agent.Z)?.Id ?? agent.HomeChunkId,
             Weight = Memories.ClampWeight(weight),
             Slant = Memories.ClampSlant(slant),
@@ -253,10 +254,7 @@ public static partial class Life
     }
 
     // Relationship milestones describe a result. They cannot drive that same result tomorrow.
-    internal static bool Settles(Memory m) => m.Repaired != true &&
-        !(m.Kind == "insult" && m.Participants is { Count: 2 } pair && pair[1] == m.About) &&
-        m.Kind is not (null or "feud" or "friends" or "drifted" or "snubbed") &&
-        !(m.Participants is { Count: >= 3 } && m.Kind is "plan_date" or "propose" or "wedding" or "married");
+    internal static bool Settles(Memory m) => SocialStories.Settles(m);
 
     /// <summary>Once a day the strongest memories settle into how a person feels about the other.</summary>
     static void MemoryDrift(World world)

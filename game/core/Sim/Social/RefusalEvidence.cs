@@ -53,7 +53,7 @@ public static class RefusalEvidence
             responder.Memory.Find(m => m.Id == id && m.Kind == "said_no") is { } prior) return new[] { prior };
         // Undo both the memory and its numeric effects in the same trial.
         if (!reply.FromMood && offer is not ("lie" or "favour")) return Array.Empty<Memory>();
-        var candidates = responder.Memory.Where(m => m.Id != null && m.Repaired != true && m.Kind != "feud" && (reply.FromMood
+        var candidates = responder.Memory.Where(m => m.Id != null && m.Repaired != true && m.Kind != "feud" && !SocialStories.OwnAct(m) && (reply.FromMood
             ? responder.Life.Shown.Any(x => x.Source == "memory" && x.Id == m.Id && x.Value < 0)
             : m.About == asker.Id && (m.Told ?? m.Kind) is "caught_lie" or "betrayed_secret"))
             .OrderByDescending(m => Math.Abs((m.Weight ?? 0) * (m.Slant ?? 0)) * (m.Heard == null ? 1 : 0.5))
@@ -71,16 +71,7 @@ public static class RefusalEvidence
                 Moods.AddRemembered(shown, copy);
                 copy.Life.Feeling = Moods.EmotionOf(shown, out _);
             }
-            var other = asker;
-            if (offer == "favour")
-            {
-                // The person who leaked it remembers the same disclosure. Leaving
-                // that copy behind keeps the bilateral cooldown active.
-                other = (Agent)asker.ShallowCopy();
-                other.Memory = asker.Memory.Where(m => m.About != responder.Id || m.Kind != "betrayed_secret" ||
-                    !removed.Any(x => x.Text == m.Text && x.Day == m.Day && x.Minute == m.Minute)).ToList();
-            }
-            return AcceptedWithout(world, other, copy, offer, removed.Select(m => m.Id));
+            return AcceptedWithout(world, asker, copy, offer, removed.Select(m => m.Id));
         }
 
         foreach (var m in candidates) if (Changes(new() { m })) return new[] { m };

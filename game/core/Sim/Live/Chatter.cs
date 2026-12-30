@@ -310,7 +310,7 @@ public static class Chatter
                 if (Grown.Is(listener) && Grown.Is(speaker) && !Disposition.Has(listener, "forgiving") &&
                     SocialModel.Feelings(world, listener.Id, speaker.Id).Friendship < 40 &&
                     !(Life.Now(world) - Life.BondOf(world, speaker.Id, listener.Id)?.PeaceAt < 5 * 1440) &&
-                    listener.Memory.Any(m => m.About == speaker.Id && m.Repaired != true && m.Kind is "offended" or "insult" or "snubbed"))
+                    listener.Memory.Any(m => m.About == speaker.Id && m.Repaired != true && !SocialStories.OwnAct(m) && m.Kind is "offended" or "insult" or "snubbed"))
                 {
                     BondLedger.Pending(world, pending, listener.Id, speaker.Id, ("resentment", 23), ("friendship", -8));
                     BondLedger.Pending(world, pending, speaker.Id, listener.Id, ("resentment", 17), ("friendship", -5));

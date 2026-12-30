@@ -620,7 +620,7 @@ public static class HudCapture
                 person.X, y, person.Z, 0, 0, 0)
             {
                 LatestDecision = ReactionHistory.Recent(world, person.Id).FirstOrDefault(r =>
-                    r.Kind is "away" or "refuse" or "door" or "argue" or "feud" or "breakup" or "rift" or "reconcile" or "peace" or "triangle" or "jealous"),
+                    r.Kind is "away" or "refuse" or "door" or "argue" or "feud" or "breakup" or "rift" or "second_chance" or "reconcile" or "peace" or "triangle" or "jealous"),
                 Kin = Relationship(world, player, person),
                 Stage = Life.PairLabel(world, player.Id, person.Id),
                 Feeling = person.Life?.Feeling?.Name ?? "",

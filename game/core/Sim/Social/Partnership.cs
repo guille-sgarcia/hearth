@@ -56,9 +56,9 @@ public static partial class SocialStories
     static Memory? Wound(World w, Agent me, Agent them, Partnership p)
     {
         var since = Math.Max(p.LastIssue ?? 0, Life.Now(w) - 7 * 1440);
-        return me.Memory.LastOrDefault(m => m.About == them.Id && m.Heard == null && m.Repaired != true &&
+        return me.Memory.LastOrDefault(m => m.About == them.Id && (m.Heard == null || m.Kind == "betrayed_secret") &&
             Life.Settles(m) && m.Day * 1440 + m.Minute > since && m.Participants is not { Count: > 2 } && m.Slant < -0.4 &&
-            m.Kind is "broken_promise" or "betrayed_secret" or "caught_lie" or "missed_meeting" or "insult" or "argument");
+            m.Kind != null && Stories.TryGetValue(m.Kind, out var story) && story.Rift);
     }
 
     // A third person can admit a real attraction. Only the person present learns
@@ -139,7 +139,7 @@ public static partial class SocialStories
             {
                 var other = a.Id == p.Approached ? a : b;
                 var me = a == other ? b : a;
-                var hurt = Life.Remember(w, me, "jealous", $"{Life.First(other)} told me {Life.First(admirer)} has feelings for {Life.First(other)}", other.Id,
+                var hurt = Life.Remember(w, me, "jealous", $"{Life.First(other)} told me that {Life.First(admirer)} has feelings for {Life.First(other)}", other.Id,
                     Disposition.Has(me, "jealous") ? -0.9 : -0.55, 78);
                 var admission = other.Memory.FirstOrDefault(m => m.Id != null && m.Id == p.AdmissionId);
                 var jealousy = ReactionHistory.Record(w, me, other, "jealous", line: hurt.Text, trigger: admission, holder: other);
@@ -259,7 +259,7 @@ public static partial class SocialStories
             else if (willing && draw >= 0.12 && score / 240 > 0.12) record.Note = "Trust and closeness still outweighed the hurt.";
             else if (!willing && draw < Chance(row, repaired, withHurt: false))
                 record.Note = "There was still too much resentment to try again.";
-            else if (!willing && score / 240 <= 0.12 && Chance(row, repaired) == 0.12)
+            else if (!willing && draw < 0.92 && score / 240 <= 0.12 && Chance(row, repaired) == 0.12)
                 record.Note = "There was too little trust and closeness to make up for the hurt.";
             else
             {

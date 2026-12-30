@@ -458,9 +458,9 @@ public sealed class ActionCard
         if (hud.State is { } state && c.LatestDecision is { } reaction &&
             (reaction.Causes.Count > 0 || !string.IsNullOrWhiteSpace(reaction.Note)))
         {
-            var actor = state.People.GetValueOrDefault(reaction.ActorId)?.First ?? "someone";
-            var target = state.People.GetValueOrDefault(reaction.TargetId)?.First ?? "someone";
-            var facts = reaction.Reasons(id => state.People.GetValueOrDefault(id)?.First ?? "someone");
+            var actor = state.DecisionName(reaction.ActorId);
+            var target = state.DecisionName(reaction.TargetId);
+            var facts = reaction.Reasons(state.DecisionName);
             var detail = Kit.Words(string.Join("\n", facts), 18, 560, Kit.Ink, most: 320, wrap: true);
             detail.Visible = false;
             var why = LifePanel.Button(reaction.Title(actor, target), "chats", () => detail.Visible = !detail.Visible);

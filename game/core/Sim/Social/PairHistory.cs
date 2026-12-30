@@ -84,6 +84,7 @@ public static partial class SocialStories
             "kept_promise" => " after a promise was kept",
             "kind" or "favour" => " after a kindness",
             "good_talk" => " after a good talk",
+            _ when reaction?.Causes.Count > 0 => "",
             _ => " once the hurt had time to fade"
         });
         else if (story.Length == 0) story = $"{names} are still rivals, but things have improved";

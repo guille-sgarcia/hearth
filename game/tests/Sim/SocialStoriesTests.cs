@@ -378,7 +378,7 @@ public class SocialStoriesTests
         Life.Remember(w, a, "betrayed_secret", "b told my secret", b.Id, -0.8, 80);
         Life.Remember(w, b, "insult", "an old slight", a.Id, -0.3, 40);
         var reply = SocialOffers.AnswerOffer(w, a, b, "favour");
-        Assert.Equal("refuse", reply.Kind);
+        Assert.Equal("accept", reply.Kind);
         Assert.False(reply.FromBond);
         Life.Remember(w, b, "betrayed_secret", "a told my secret", a.Id, -0.8, 80);
         Assert.True(SocialOffers.AnswerOffer(w, a, b, "favour").FromBond);

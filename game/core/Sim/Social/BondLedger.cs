@@ -351,18 +351,30 @@ public static class BondLedger
         double Force(Memory m) => (m.Slant ?? 0) * (m.Weight ?? 0) * (m.Heard == null ? 0.08 : 0.04);
         // Compare actual rounded values, including thresholds and perks. If none
         // changes alone the evidence overlaps (e.g. two independently capped hurts).
-        bool Matters(Memory m)
+        (double, double, double) Replay(double value)
         {
-            var left = total - Force(m);
-            if (Math.Abs(left) < 0.75) return row.Friendship != before.Friendship ||
-                row.Trust != before.Trust || row.Resentment != before.Resentment;
-            var x = Math.Clamp(left, -8, 8);
-            return SocialModel.AfterNudge(w, before, "friendship", x > 0 ? x : x * 0.7) != row.Friendship ||
-                SocialModel.AfterNudge(w, before, "trust", x > 0 ? x * 0.6 : x * 0.8) != row.Trust ||
-                SocialModel.AfterNudge(w, before, "resentment", x > 0 ? -x * 0.5 : -x) != row.Resentment;
+            if (Math.Abs(value) < 0.75) return (before.Friendship, before.Trust, before.Resentment);
+            var x = Math.Clamp(value, -8, 8);
+            return (SocialModel.AfterNudge(w, before, "friendship", x > 0 ? x : x * 0.7),
+                SocialModel.AfterNudge(w, before, "trust", x > 0 ? x * 0.6 : x * 0.8),
+                SocialModel.AfterNudge(w, before, "resentment", x > 0 ? -x * 0.5 : -x));
         }
+        bool Matters(Memory m) => Replay(total - Force(m)) != (row.Friendship, row.Trust, row.Resentment);
         if (sources.Length > 1 && sources.Where(Matters).ToArray() is { Length: > 0 } pivotal)
             sources = pivotal;
+        else if (sources.Length > 1)
+        {
+            // Overlapping causes. Restore the smallest inputs while the replay
+            // still produces exactly the same rounded result as removing all.
+            var residual = total - sources.Sum(Force);
+            var baseline = Replay(residual);
+            var kept = new List<Memory>();
+            foreach (var source in sources.OrderBy(m => Math.Abs(Force(m))))
+                if (Replay(residual + Force(source)) == baseline) residual += Force(source);
+                else kept.Add(source);
+            if (kept.Count == 0) return;
+            sources = kept.ToArray();
+        }
         var remaining = total - sources.Sum(Force);
         var d = Math.Abs(remaining) < 0.75 ? 0 : Math.Clamp(remaining, -8, 8);
         BondChange? c;

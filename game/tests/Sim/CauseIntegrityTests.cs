@@ -276,7 +276,7 @@ public class CauseIntegrityTests
         (listener.X, listener.Z) = (8, 0);
         var victim = SocialModel.Feelings(w, listener.Id, b.Id);
         var before = victim.Resentment;
-        var insult = Life.Remember(w, a, "insult", "Jonah called Nia a bore", b.Id, -0.75, 68);
+        var insult = Life.Remember(w, a, "insult", "Jonah called Nia a bore", b.Id, -0.75, 68, participants: new() { a.Id, b.Id });
         Chatter.Apply(w, a, listener, new("gossip", "Pass it on", 1, b.Id, insult.Id), "lands", true);
         var heard = Assert.Single(listener.Memory, m => m.From == insult.Id);
         Assert.Equal(a.Id, heard.About);

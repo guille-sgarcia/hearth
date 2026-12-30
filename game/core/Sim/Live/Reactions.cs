@@ -521,7 +521,7 @@ public static class Reactions
     /// <summary>Someone was told: if it was about their own partner, it stings second-hand.</summary>
     public static void OnHeard(World world, Agent listener, Agent teller, Memory told)
     {
-        SocialStories.HeardLeak(world, listener, told);
+        SocialStories.HeardLeak(world, listener, teller, told);
         if (told.Kind != "saw_couple" || told.Participants == null) return;
         foreach (var id in told.Participants)
         {
