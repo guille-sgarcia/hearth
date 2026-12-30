@@ -23,7 +23,7 @@ sealed class RoomFurniture
     public void Sync(HouseholdView house, HouseholdModel model, IEnumerable<Room> rooms)
     {
         var groups = new Dictionary<string, List<Node3D>>();
-        if (!LaneBatches.Off)
+        if (!LaneBatches.Off && System.Environment.GetEnvironmentVariable("EARLIER") == "0")
         foreach (var item in model.Furniture)
         {
             if (!house.Pieces.TryGetValue(item.Id, out var node) || Catalog.MountOf(item) == "wall") continue;
