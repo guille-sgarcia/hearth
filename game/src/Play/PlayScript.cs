@@ -30,6 +30,7 @@ namespace Hearth.Play;
 /// wait N                N frames; wait N minutes, of the sim
 /// see x,z[,yaw[,pitch[,distance]]]   set the camera (not input: to bring something on screen); see person ID; see follow
 /// picture PRESET        the picture's preset, not kept; recipe CHANGES, some of it changed (PictureRecipe.With)
+/// elsewhere write|remove ID   another copy of the game does that to the saves
 /// given ...             set the world up (not input): see <see cref="Given"/>
 /// expect ...            wait for something to be so, up to 40 seconds: see <see cref="Holds"/>; "expect not ..." too
 /// play N                N real minutes of the day at its highest speed, going from person to person and saving now and then; a line on the memory each minute (game/tools/memory.sh)
@@ -156,6 +157,14 @@ public partial class PlayScript : Node
             }
             case "wait": await Frames((int)Num(kind)); return null;
             case "see": return await See(kind, rest);
+            case "elsewhere":
+            {
+                var other = new Hearth.Core.Menu.SaveSlots(_session.SaveDirectory);
+                if (kind == "remove") { if (other.Find(rest) is not { } gone) return "it is not there"; other.Delete(gone); return null; }
+                var (text, card) = await _session.Sim.Ask((world) => (SaveFormat.SaveWorld(world, DateTime.UtcNow.ToString("o")), Hearth.Core.Menu.SaveSlots.Describe(world)));
+                other.Write(rest, text, card);
+                return null;
+            }
             case "given": return await Given($"{kind} {rest}".Trim());
             case "expect":
             {

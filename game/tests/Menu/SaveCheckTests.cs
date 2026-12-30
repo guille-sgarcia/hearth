@@ -97,7 +97,7 @@ public sealed class SaveCheckTests : IDisposable
         var kept = SaveCheck.Seal(text);
         Assert.Equal(kept, SaveCheck.Seal(kept));
         using (var json = JsonDocument.Parse(kept)) Assert.True(json.RootElement.TryGetProperty("schemaVersion", out _));
-        Assert.Equal(text, SaveFormat.SaveWorld(SaveFormat.LoadWorld(kept), Start.ToString("o")));
+        Assert.Equal(SaveFormat.SaveWorld(SaveFormat.LoadWorld(text), Start.ToString("o")), SaveFormat.SaveWorld(SaveFormat.LoadWorld(kept), Start.ToString("o")));
     }
 
     [Fact]

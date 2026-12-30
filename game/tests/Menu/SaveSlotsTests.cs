@@ -245,6 +245,6 @@ public sealed class SaveSlotsTests : IDisposable
     {
         var world = Lane(2);
         Put("save-1", world, 0);
-        Assert.Equal(SaveFormat.SaveWorld(world, Start.ToString("o")), File.ReadAllText(PathOf("save-1"), Encoding.UTF8));
+        Assert.Equal(SaveCheck.Seal(SaveFormat.SaveWorld(world, Start.ToString("o"))), File.ReadAllText(PathOf("save-1"), Encoding.UTF8));
     }
 }

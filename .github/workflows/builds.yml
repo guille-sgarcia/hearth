@@ -143,6 +143,7 @@ jobs:
           powershell -NoProfile -Command '(Get-Culture).Name; 1.06.ToString()'
           game/tools/starts.sh windows/Hearth.exe
           game/tools/mist.sh windows/Hearth.exe
+          game/tools/saves.sh windows/Hearth.exe
           grep -q 'changed for Hearth by game/tools/keep-alive' windows/LICENSES.txt
       # (Ending badly now and then is not seen in one run: it was 5 times in 120.)
       - name: Saved and quit a hundred times
@@ -228,6 +229,7 @@ jobs:
           codesign --verify --deep --strict unpacked/Hearth.app
           OPEN=unpacked/Hearth.app game/tools/starts.sh unpacked/Hearth.app/Contents/MacOS/Hearth
           game/tools/mist.sh unpacked/Hearth.app/Contents/MacOS/Hearth
+          game/tools/saves.sh unpacked/Hearth.app/Contents/MacOS/Hearth
           grep -q 'changed for Hearth by game/tools/keep-alive' unpacked/Hearth.app/Contents/Resources/LICENSES.txt
       - name: Saved and quit forty times
         run: |

@@ -210,6 +210,15 @@ public partial class Main : Node3D
         string? opened = null;
         void Warn(string line) => GD.PushWarning(opened = line);
         var world = title || slot != null ? OpenSlot(new Hearth.Core.Menu.SaveSlots(saves), slot, Warn) : null;
+        if (slot != null && world == null)
+        {
+            // (Asked for by name: never a new game in its place.)
+            GD.PrintErr($"Opened: nothing. There is no saved game to open{(slot.Length > 0 ? $" called {slot}" : "")} in {saves}");
+            Faults.End();
+            WayOut.Code = 1;
+            WayOut.End();
+            return;
+        }
         world ??= PlaySession.OpenWorld(saves, seed, fresh || title || slot != null || ((_shot != null || _script != null) && !saved), Warn);
         if (hour is { } startHour) world.Clock.Minute = startHour * 60;
         if (day is { } startDay && startDay >= 1) world.Clock.Day = System.Math.Floor(startDay);
@@ -357,7 +366,11 @@ public partial class Main : Node3D
             if (one.Damaged || (id is { Length: > 0 } && one.Id != id)) continue;
             try
             {
-                if (slots.Open(one, say) is { } world) return world;
+                if (slots.Open(one, say) is { } world)
+                {
+                    PlaySession.SayOpened(one, world);
+                    return world;
+                }
             }
             catch (System.Exception error) { say($"{one.Label} could not be opened. ({error.Message})"); }
         }

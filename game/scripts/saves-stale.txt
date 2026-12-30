@@ -1,0 +1,40 @@
+# A question about a save that is another by the time it is answered (game/tools/saves.sh): --new --script=scripts/saves-stale.txt, with no saves before it.
+wait 30
+key Escape
+click hud Savegame
+click hud Page/Save
+expect text Saved.
+# Removing.
+click hud Loadgame
+click hud Slot-save-1/Remove
+expect open Question
+elsewhere write save-1
+click hud Question/Remove
+expect text has changed since you were shown it
+expect open Slot-save-1
+# Its name.
+click hud Slot-save-1/Rename
+elsewhere write save-1
+click hud Question/Keep
+expect text has changed since you were shown it
+# Opening it. (The day it would leave is still there.)
+given purse 7
+click hud Slot-save-1/Play
+elsewhere write save-1
+click hud Question/Open it
+expect text has changed since you were shown it
+expect purse 7
+# Saving over it.
+click hud Savegame
+click hud Slot-save-1/Save here
+elsewhere write save-1
+click hud Question/Save here
+expect text has changed since you were shown it
+# One that is gone altogether: no new game in its place, and the list says so.
+click hud Loadgame
+click hud Slot-save-1/Play
+elsewhere remove save-1
+click hud Question/Open it
+expect text has changed since you were shown it
+expect purse 7
+expect not open Slot-save-1

@@ -98,15 +98,20 @@ public sealed class PlaySession : IHudSession, IDisposable
             foreach (var slot in all)
             {
                 if (slot.Kind != SaveKind.Quick) continue;
-                try { if (slots.Open(slot, say) is { } saved) return saved; }
+                try { if (slots.Open(slot, say) is { } saved) { SayOpened(slot, saved); return saved; } }
                 catch (Exception error) { say?.Invoke($"Your quick save could not be opened, so this is a new game. It is left where it is. ({error.Message})"); }
             }
         }
+        Godot.GD.Print("Opened: a new game");
         // A new game, and only that, begins with the guide.
         var world = Worlds.CreateLane(seed);
         Guide.Begin(world);
         return world;
     }
+
+    /// <summary>For the logs: which saved game this is, and where its clock stands.</summary>
+    public static void SayOpened(SaveSlot slot, World world) =>
+        Godot.GD.Print(FormattableString.Invariant($"Opened: {slot.Id}{(slot.Earlier ? " (the save before the last)" : "")}, day {world.Clock.Day:0}, minute {world.Clock.Minute:0.000}"));
 
     public void Start() => Sim.Start();
 
@@ -389,6 +394,7 @@ public sealed class PlaySession : IHudSession, IDisposable
             if (!await Written()) return "a save is still being written. Try again in a moment";
             var world = await Task.Run(() => Slots.Open(slot, say ?? Say));
             if (world == null) return "That saved day is not there any more.";
+            SayOpened(slot, world);
             await Replace(world);
             return null;
         }

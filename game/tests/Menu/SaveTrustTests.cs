@@ -52,6 +52,8 @@ public sealed class SaveTrustTests : IDisposable
     {
         Put("save-1", Lane(1));
         Put("save-1", Lane(2), 10);
+        // (From before saves had a check of their own: then it is asked whether it is known, which is the moment between the reading and the moves.)
+        File.WriteAllText(PathOf("save-1"), TextOf(Lane(2), 10));
         var (now, before) = (File.ReadAllBytes(PathOf("save-1")), File.ReadAllBytes(PathOf("save-1", ".previous.json")));
         // (The old one is read; then its place cannot be taken: a folder of that name, as good as a file held open on Windows.)
         Assert.ThrowsAny<Exception>(() => AppSave.WriteSave(Path.Combine(dir, "saves"), TextOf(Lane(3), 20), "save-1", (_) =>
