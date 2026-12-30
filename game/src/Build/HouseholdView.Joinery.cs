@@ -21,6 +21,26 @@ public partial class HouseholdView
     // frame so cutaways, batching, rotation and the original window glass survive.
     public static void DressOpenings(LaneIndex lane)
     {
+        // Without the roof the last lap-board joints show above the plaster. The
+        // liner stops at cornice height, so extend only its top row to the cut edge.
+        foreach (var (liner, _) in lane.Meshes)
+        {
+            var name = liner.Name.ToString();
+            if (!name.Contains("-house_wall_") || !name.EndsWith("_inside")) continue;
+            if (liner.GetParent().GetNodeOrNull<MeshInstance3D>(name[..^6] + "solid") is not { } wall) continue;
+            var end = (liner.Transform.AffineInverse() * wall.Transform * wall.GetAabb()).End.Y;
+            var top = liner.GetAabb().End.Y;
+            if (end <= top || end-top > .25f || liner.Mesh.GetSurfaceCount() != 1) continue;
+            var arrays = liner.Mesh.SurfaceGetArrays(0);
+            var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            for (int i = 0; i < vertices.Length; i++)
+                if (Mathf.Abs(vertices[i].Y-top) < .001f) vertices[i].Y = end;
+            arrays[(int)Mesh.ArrayType.Vertex] = vertices;
+            var skin = new ArrayMesh();
+            skin.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            skin.SurfaceSetMaterial(0, liner.Mesh.SurfaceGetMaterial(0));
+            liner.Mesh = skin;
+        }
         DressCurtains(lane);
         foreach (var (head, _) in lane.Meshes)
         {
