@@ -225,6 +225,10 @@ public static class HumanLook
             if (value is not double s || !double.IsFinite(s)) continue;
             double v = ShapeKeys.Unipolar.Contains(key) ? Math.Clamp(s, 0, 1) : 2 * Math.Clamp(s, 0, 1) - 1;
             v = Individual.Pull(key, v);
+            // YoungLook already pushes these sliders toward childhood. Preserve
+            // differences without stacking a full adult range on the growth key.
+            if (Style.Sculpt && key is "cheeks" or "faceFat" or "outlineRound" or "chinLength" or "tipLift" or "noseSize" or "eyeHeight")
+                v *= 1 - 0.56 * Growth.Youth(look);
             double k = FeminineOnly.Contains(key) ? female : 1;
             foreach (var d in drives)
             {

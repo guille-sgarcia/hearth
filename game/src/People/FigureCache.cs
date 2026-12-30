@@ -48,7 +48,8 @@ public static class FigureCache
         return folder;
     });
     static readonly Lazy<string> Version = new(() =>
-        $"{Layout} {typeof(FigureCache).Assembly.ManifestModule.ModuleVersionId} {typeof(Hearth.Core.Sim.Appearance).Assembly.ManifestModule.ModuleVersionId} {Godot.FileAccess.GetMd5("res://models/human.bin")} {FigureMesh.NoLods} {Style.Step} {Style.Sculpt}");
+        $"{Layout} {typeof(FigureCache).Assembly.ManifestModule.ModuleVersionId} {typeof(Hearth.Core.Sim.Appearance).Assembly.ManifestModule.ModuleVersionId} {Godot.FileAccess.GetMd5("res://models/human.bin")} {FigureMesh.NoLods} {Style.Step}"
+        + (Style.Sculpt ? " sculpt " + Godot.FileAccess.GetMd5("res://src/People/Form/sculpt.bin") : ""));
 
     static string PathOf(Appearance look, bool packed)
     {

@@ -539,6 +539,7 @@ public partial class Person : Node3D
         var target = _glance + lead + _micro;
         // A saccade is quick (most of the way in a frame or two).
         _look += (target - _look) * (dt <= 0 ? 1 : MathF.Min(1, dt * 28));
-        Figure.Gaze(_look.X, asleep ? -0.3f : _look.Y - (Kind == PoseKind.Work ? 0.12f : 0) - face.Droop * 0.06f);
+        float rest = Style.Sculpt && LookTarget is null ? -0.038f : 0;
+        Figure.Gaze(_look.X, asleep ? -0.3f : _look.Y + rest - (Kind == PoseKind.Work ? 0.12f : 0) - face.Droop * 0.06f);
     }
 }

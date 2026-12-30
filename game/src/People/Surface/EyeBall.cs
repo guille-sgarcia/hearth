@@ -40,7 +40,8 @@ public static class EyeBall
         m.SetShaderParameter("turn", side * 0.9f + person.EyeL.X * 700);
         SetIris(m, look.Eye);
         m.SetShaderParameter("drawn", Style.Of(0, 0.6f, 1));
-        if (Style.Sculpt) m.SetShaderParameter("pupil", 0.49f);
+        m.SetShaderParameter("sculpt", Style.Sculpt);
+        if (Style.Sculpt) m.SetShaderParameter("pupil", 0.5f);
         ball.AddChild(new MeshInstance3D { Name = "Iris", Mesh = Ball(r, reach), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         return eye;
     }
@@ -134,6 +135,7 @@ public static class EyeBall
 uniform float radius = 0.012;
 uniform vec3 iris_color = vec3(0.1, 0.06, 0.03);
 uniform float pupil = 0.34;
+uniform bool sculpt = false;
 // How far from life it is drawn (Style): a clearer white, a brighter iris, a bigger glint.
 uniform float drawn = 0.0;
 uniform float turn = 0.0;
@@ -205,16 +207,17 @@ void fragment() {
 	shade *= smoothstep(-0.001, 0.0045 * s, x - corners.x) * 0.45 + 0.55;
 	shade *= smoothstep(-0.001, 0.0055 * s, corners.y - x) * 0.5 + 0.5;
 	shade = mix(shade, 1.0, 0.45 * drawn);
-	if (pupil > 0.4) {
+	if (sculpt) {
 		// A deep upper lid, a pool of colour at the foot of the iris.
-		c *= mix(0.58, 1.0, smoothstep(-0.001, 0.006 * s, up));
+		c *= mix(0.38, 0.94, smoothstep(-0.001, 0.007 * s, up));
+		c *= 1.0 - clear_ * smoothstep(0.7, 0.96, r) * 0.56;
 		c += iris_color * clear_ * smoothstep(0.0, 0.72, -q.y) * 0.54;
 	}
 	c *= pow(vec3(shade), vec3(0.86, 1.0, 1.06));
 	// Tears stand along the lower lid.
 	float tear = (1.0 - smoothstep(0.0, 0.0007 * s, abs(down - 0.0004 * s))) * (1.0 - 0.9 * drawn);
 	wet = smoothstep(0.0, 0.0012 * s, up);
-	if (pupil > 0.4) {
+	if (sculpt) {
 		float glint = 1.0 - smoothstep(0.096, 0.19, length(q - vec2(0.28, 0.26)));
 		EMISSION = vec3(1.35, 1.26, 1.13) * glint * wet * clear_;
 	}

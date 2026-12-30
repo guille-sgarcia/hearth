@@ -120,7 +120,11 @@ public static class Materials
         if (m.GetMeta("band_slot", -1).AsInt32() is int slot and >= 0) m.SetShaderParameter("band_color", V(palette[slot]));
     }
 
-    public static void SetHair(ShaderMaterial m, Rgb hair) => m.SetShaderParameter("hair_color", V(hair));
+    public static void SetHair(ShaderMaterial m, Rgb hair)
+    {
+        m.SetShaderParameter("hair_color", V(hair));
+        m.SetShaderParameter("sculpt", Style.Sculpt);
+    }
 
     /// <summary>Lay on the patterns every figure shares (<see cref="Surfaces.SurfaceMaps"/>); a material that uses none is left alone.</summary>
     public static void Dress(Material material)

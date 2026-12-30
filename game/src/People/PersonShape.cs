@@ -97,6 +97,7 @@ public static class PersonShape
         float young = Style.Step == 0 ? 0 : (float)Growth.Youth(look);
         ApplyHouseStyle(human, gain, fem, (float)Growth.Head(look), 1 + 0.14f * young);
         HumanMorph.RelaxUnderEye(human, Proportion.Natural(fem) * Proportion.Head(fem) * (fem ? HouseFeminineEyes : HouseEyes), fem);
+        if (Style.Sculpt) FaceSculpt.FitLids(human);
         TuckMouth(human);
         var P = human.Positions;
         int n = asset.Welded;

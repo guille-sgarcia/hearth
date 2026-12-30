@@ -210,6 +210,8 @@ void light() {
 	reach += vec3(0.30, 0.20, 0.16) * drawn;
 	vec3 facing = mix(vec3(ndl), vec3(bdl), vec3(0.8, 0.45, 0.3));
 	vec3 lit = pow(clamp((facing + reach) / (1.0 + reach), 0.0, 1.0), vec3(1.0) + reach);
+	// A little warm reflected light under turning planes (ala, chin and ears).
+	if (sculpt) lit = mix(lit, vec3(0.095, 0.047, 0.033) + lit * 0.88, smoothstep(0.0, 0.5, face_w));
 	// A shadow's edge is soft the same way: red reaches a little into it.
 	vec3 through = LIGHT_IS_DIRECTIONAL ? pow(vec3(ATTENUATION), vec3(0.72, 1.0, 1.12)) : vec3(ATTENUATION);
 	DIFFUSE_LIGHT += lit * through * LIGHT_COLOR / PI;

@@ -17,6 +17,7 @@ static class HairShader
 render_mode skip_vertex_transform, cull_disabled, alpha_to_coverage;
 uniform float roughness_base = 0.72;
 uniform float shine = 0.6;
+uniform bool sculpt = false;
 // The hair's colour: COLOR.r carries half the strand's shade of it, so a new colour is this parameter alone. COLOR.g is
 // how far across its lock, COLOR.b how thinly a lock's hairs are spread (the volume: how dense they are).
 uniform vec3 hair_color = vec3(0.1, 0.06, 0.04);
@@ -47,6 +48,7 @@ void fragment() {
 	float across = abs(COLOR.g * 2.0 - 1.0), along = UV.y * 0.25 + 0.10 * across * across + (s.g - 0.5) * 0.22 * smoothstep(0.3, 0.8, UV.y * 0.25), thinly = COLOR.b;
 	float own = s.b, gone = max(smoothstep(0.30 - 0.25 * thinly, 1.0, across), max(smoothstep(0.62 - 0.2 * thinly, 1.0, along), 0.75 - along * 14.0));
 	gone = max(gone, 0.38 * thinly);
+	if (sculpt) gone = max(gone, 1.0 - smoothstep(0.0, 0.12, UV.y * 0.25));
 	// (Each hair is as wide as it is round; far off, when several share a pixel, they are so much cover.)
 	float hair_ = smoothstep(gone - 0.08, gone + 0.08, own) * smoothstep(0.35 * gone, 0.35 * gone + 0.35, s.r + 0.25);
 	// (Hairs too fine for the pixels hold together in wisps, which end and part as one.)
@@ -74,6 +76,7 @@ void fragment() {
 	ROUGHNESS = roughness_base;
 	SPECULAR = 0.15;
 	buried = smoothstep(0.35, 0.9, COLOR.r * 2.0);
+	if (sculpt) buried *= 0.38;
 	AO = (0.35 + 0.4 * s.r) * (0.4 + 0.6 * buried) * mix(0.55, 1.15, smoothstep(-1.0, 0.45, dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
 	AO_LIGHT_AFFECT = 0.15;
 }

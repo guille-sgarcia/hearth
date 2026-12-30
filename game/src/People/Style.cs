@@ -31,7 +31,7 @@ public static class Style
     /// <summary>The head beside life's: a little larger, so a face reads from across a room.</summary>
     public static float Head => Of(1f, 1.145f, 1.26f);
     /// <summary>The eyes' openings beside life's.</summary>
-    public static float Eyes(bool feminine) => Sculpt ? Of(1f, feminine ? 1.16f : 1.12f, 1.25f)
+    public static float Eyes(bool feminine) => Sculpt ? Of(1f, feminine ? 1.21f : 1.17f, 1.29f)
         : feminine ? Of(1f, 1.36f, 1.6f) : Of(1f, 1.28f, 1.52f);
     /// <summary>The coloured ring beside life's 11.8 mm.</summary>
     public static float Iris => Sculpt ? Of(1.14f, 1.53f, 1.78f) : Of(1f, 1.36f, 1.66f);
@@ -78,6 +78,9 @@ public static class Style
             yield return ("shoulder-dist-decr", Of(0, 0.1, 0.2) * (1 - male));
             yield return ("upperarm-shoulder-muscle-decr", 0.45 * male);
             yield return ("eye-bag-decr", 0.45);
+            yield return ("eye-height1-incr", 0.15);
+            yield return ("eye-height2-incr", 0.24 + 0.14 * male);
+            yield return ("eye-height3-incr", 0.18);
             yield return ("eyebrows-trans-backward", 0.42 * male);
             yield return ("eye-corner2-up", 0.22 * (1 - male));
             yield break;

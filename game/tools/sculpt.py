@@ -47,9 +47,8 @@ apple = dab(37, -26, 22, 19)
 nose = dab(0, -35, 16, 17)
 tip = nose * ease(22, 40, z)
 chin = dab(0, -98, 33, 21)
-jaw = dab(48, -78, 31, 29)
+jaw = dab(52, -70, 35, 45)
 brow = dab(31, 18, 28, 13)
-orbit = dab(31, 0, 20, 12)
 
 
 def shape(width, height, depth):
@@ -59,30 +58,31 @@ def shape(width, height, depth):
 # Keep a padded plane from cheek to upper lip, not the ridge of a muzzle.
 # The lower lip rolls under the upper; define the two peaks of the bow.
 def adult(male):
-    tuck = (6 - male * 2) * lip
+    tuck = (7.4 - male * 3.4) * dab(0, -68, 31, 20) * ease(-6, 16, z)
     pad = dab(24, -49, 15, 24) * ease(-6, 10, z)
     bow = dab(6, -62, 4, 6) - .55 * dab(0, -62, 3, 6)
-    width = (-5 + 3 * male) * jaw - .11 * a * chin + .045 * a * lip
-    width += .025 * a * apple - .095 * a * nose + .035 * a * brow
-    height = (6 - 2 * male) * ease(-8, -102, y) + (2 - male) * tip
-    height += 1.3 * corner + .6 * bow + .17 * (y + 67) * -lip
-    depth = 3.6 * apple + 2.6 * pad - tuck + 1.1 * bow - 1.4 * dab(0, -73, 16, 6)
-    depth -= (4 - male) * tip + (2.4 - male) * dab(0, -14, 12, 18)
-    depth += (1.8 + male) * chin - .6 * orbit - 2 * male * brow
+    width = (-5.7 + 2.2 * male) * jaw - .05 * a * chin + .19 * a * dab(0, -67, 36, 16)
+    width -= .085 * a * nose + .018 * a * apple
+    height = (10 - 2 * male) * ease(-8, -102, y) - 1.6 * tip
+    height += 2.6 * dab(0, -107, 17, 14)
+    height += .5 * corner + .35 * bow - .19 * (y + 67) * lip
+    depth = 2.25 * apple + 1.3 * pad - tuck + .36 * bow - .65 * dab(0, -73, 16, 6)
+    depth -= (1 + 4 * male) * tip + (2.4 - male) * dab(0, -14, 12, 18)
+    depth -= 1.8 * chin + 1.9 * male * brow
     return shape(width, height, depth)
 
 
 # Additional growth key. Shorten the entire lower face, not only the nose;
 # reduce projection below the orbit and bring the forehead out over it.
-child = shape(-.17 * a * lip - 3 * jaw + .045 * a * apple - .08 * a * nose,
-              15 * ease(-7, -106, y) + 2 * tip - .16 * (y + 67) * lip,
-              -5 * tip - 4 * chin - 3 * lip + 2.8 * apple + 5 * dab(0, 39, 55, 28))
+child = shape(-.105 * a * lip - .035 * a * dab(61, -30, 35, 51) - .03 * a * nose,
+              14 * ease(-7, -98, y) - 1.4 * corner + 1.8 * dab(0, -104, 20, 17),
+              -1.8 * tip - 3 * chin - .5 * lip + 3 * dab(0, 39, 55, 28))
 
 # Lift out and back at the modiolus. Leave the middle of the lip mobile
 # for speech. A smile lifts the apple of the cheek into the lower lid.
-smile = shape(4.4 * corner + .07 * a * lip + .9 * apple,
-              6.3 * corner + 2.8 * apple + 1.25 * dab(32, -6, 14, 6),
-              -3.6 * corner - 1.2 * lip + 2.7 * apple)
+smile = shape(3.1 * corner + .07 * a * lip + .9 * apple,
+              6.6 * corner + 2.8 * apple + 1.6 * dab(32, -6, 14, 6) + 1.5 * lip,
+              -2.9 * corner - .85 * lip + 2.7 * apple)
 
 # Round the helix without pulling in the cranium. Relax along actual edges.
 tri = chunk('remap', '<u2')[chunk('index', '<u2')].reshape(-1, 3)

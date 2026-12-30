@@ -448,6 +448,8 @@ public static class FacePaint
         float blood = (0.55f + 0.45f * pale - 0.2f * depth) * Style.Of(1, 1.1f, 1.3f);
         foreach (float s in new[] { 1f, -1f })
         {
+            if (Style.Sculpt)
+                Spot(s * eyeX * 1.17f, eyeY - 0.026f, 0.026f, 0.018f, Mult(1.1f, 0.74f, 0.76f, fem ? 0.7f : 0.45f), s * 0.27f);
             Spot(s * cheekX * 0.52f, eyeY - 0.031f, 0.034f, 0.030f, Mult(1.05f, 0.91f, 0.90f, 0.55f * blood), s * 0.35f);
             Spot(s * cheekX * 0.62f, eyeY - 0.026f, 0.020f, 0.013f, Mult(1.05f, 0.92f, 0.92f, 0.4f * blood), s * 0.4f);
             Spot(s * (eyeX - 0.004f), eyeY + 0.024f, 0.022f, 0.008f, Mult(1.03f, 0.96f, 0.95f, 0.4f * blood), s * -0.1f);

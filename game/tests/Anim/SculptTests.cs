@@ -85,6 +85,7 @@ public sealed class SculptTests : IDisposable
             var dist = asset.Landmarks[name].Select(v => (face.At(v) - eye).Length() / p.EyeRadius);
             float top = asset.Landmarks[name].Max(v => p.Human.Positions[v * 3 + 1]) - eye.Y;
             log.WriteLine($"{age} {name} rim/radius {dist.Min():F2} to {dist.Max():F2}, top {top * 1000:F1} vs iris {p.EyeRadius * MathF.Sin(p.IrisReach) * 1000:F1}");
+            Assert.All(dist, radius => Assert.InRange(radius, 0.92f, 1.08f));
             Assert.InRange(top, 0.002f, p.EyeRadius * MathF.Sin(p.IrisReach));
         }
     }
