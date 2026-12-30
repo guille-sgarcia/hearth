@@ -7,7 +7,11 @@ namespace Hearth.Core.Sim;
 
 public sealed record DutyFace(string Name, string Role, double X, double Z);
 
-public sealed record DutyChoice(string Id, string Label);
+public sealed record DutyChoice(string Id, string Label)
+{
+    public string? Detail { get; init; }
+    public bool NoteOnly { get; init; }
+}
 
 public sealed record DutyView(
     string WorkplaceId, string Name, string Kind, string Attendance, string Routine, bool RoutineDone, string Demand,

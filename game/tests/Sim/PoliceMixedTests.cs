@@ -29,6 +29,7 @@ public class PoliceMixedTests
                 var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w));
                 proof.Measure(copy, file.Id);
                 var result = Work(copy, file.Id, true, proof: proof);
+                output.WriteLine($"ACCOUNT {seed} {proof.Accounts}");
                 output.WriteLine($"PROOF {seed} {file.Kind} {file.Place} {plan.Way} {file.At%1440:F0} {plan.Seen.Count} {proof} {result}");
             }
             return;

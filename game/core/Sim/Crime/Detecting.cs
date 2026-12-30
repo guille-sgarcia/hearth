@@ -138,6 +138,25 @@ public static class Detecting
         return Crime.View(clue);
     }
 
+    // An officer can file a sighting without interviewing themselves. Reuse
+    // the actual trace and its strength. Reassignment cannot duplicate it.
+    internal static void OwnAccount(World w, Case item, string officer)
+    {
+        if (!Running(item)) return;
+        var seen = Crime.StateOf(w).Clues.Where(c => c.CaseId == item.Id && c.Holder == officer &&
+            c.Kind == "seen" && c.State == "there").ToList();
+        if (seen.Count == 0) return;
+        var statement = new Statement { Id = Crime.StatementId(w), Who = officer, TakenBy = officer,
+            At = Life.Now(w), Topic = "saw", Way = "calm", Text = string.Join(". ", seen.Select(c => c.Text)) };
+        foreach (var clue in seen)
+        {
+            Take(w, item, clue, officer);
+            statement.Clues.Add(clue.Id);
+        }
+        item.Statements.Add(statement);
+        Crime.Note(w, "statement", item, statement.Text, officer, officer, statement.Id);
+    }
+
     // ---- asking
 
     /// <summary>May this be asked of them at all? The reason why not, or null. No child is ever asked about a killing.</summary>
@@ -313,6 +332,7 @@ public static class Detecting
         if (row != null && row.State != "cleared") return null;
         if (row == null) item.Suspects.Add(row = new Suspect { Who = who });
         (row.State, row.By, row.At) = ("named", by, Life.Now(world));
+        if (item.Lead == who) Crime.Lead(world, caseId, Crime.TOWN);
         Crime.Note(world, "named", item, $"{Life.First(agent)} is a suspect", who, by == Crime.TOWN ? null : by);
         return null;
     }

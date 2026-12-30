@@ -11,6 +11,7 @@ internal sealed class PoliceProof
     double serial = -1, opening, peak, collected, innocent;
     bool vouched;
     string gaps = "";
+    public string Accounts { get; private set; } = "";
 
     internal void Measure(World w, string id)
     {
@@ -20,6 +21,16 @@ internal sealed class PoliceProof
         var actual = Law.Weigh(w, id, doer);
         collected = Math.Max(collected, actual.Total);
         vouched = actual.Vouched;
+        if (vouched)
+        {
+            var item = Crime.CaseOf(w, id)!;
+            var claim = item.Statements.First(s => s.Who == doer && s.Claims != null);
+            var others = item.Statements.Where(s => s.Who != doer && s.Claims == claim.Claims);
+            string At(string who) => string.Join(",", item.Stays.Where(t => t.Who == who &&
+                t.From <= item.At && t.Until >= item.At - 1).Select(t => $"{t.Place}({t.From-item.At:F1},{t.Until-item.At:F1})"));
+            Accounts = $"suspect {claim.Claims} false={claim.False == true} actual={At(doer)} " +
+                string.Join(" ", others.Select(o => $"{o.Who} false={o.False == true} actual={At(o.Who)} denial={item.Statements.Any(s => s.Who == o.Who && s.Denies == doer)}"));
+        }
         var clues = state.Clues.Where(c => c.CaseId == id && c.State is "there" or "found")
             .Select(c => (Clue: c, c.State, c.Read)).ToArray();
         try

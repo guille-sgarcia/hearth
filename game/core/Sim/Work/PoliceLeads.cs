@@ -24,9 +24,10 @@ public static class PoliceLeads
 
         bool sale = file.Clues.Any(c => c.Kind == "bought" || c is { Kind: "seen", Shows: "means", Place: "ellison-stall" });
         if (sale && Next("ellison-stall", "A sale came up. Check the stall register") is { } shop) yield return shop;
+        bool missing = file.Clues.Any(c => c is { Kind: "thing", Shows: "means", Place: "", Witness: not null });
         bool away = file.Clues.Any(c => c is { Kind: "seen" or "trace", Place: "cinder-street" }) ||
             file.Statements.Any(s => s.Topic == "where" && s.Claims == "cinder-street");
-        string? reason = away ? "Someone was on the lane. Search the street" : null;
+        string? reason = missing ? "A missing object was reported. Check the street" : away ? "Someone was on the lane. Search the street" : null;
         if (reason == null && file.Kind is "killing" or "attempt" && !file.Clues.Any(c => c.Kind == "thing"))
         {
             var scene = Detecting.Spots(world, file.Id);
@@ -34,6 +35,14 @@ public static class PoliceLeads
                 reason = "No object recovered. Look along the street";
         }
         if (reason != null && Next("cinder-street", reason) is { } street) yield return street;
+        var offered = new HashSet<string>();
+        foreach (var suspect in file.Suspects.OrderByDescending(s => s.Weight.Total))
+        {
+            if (suspect.State == "cleared" || suspect.Weight.Total < Detecting.WARRANT ||
+                Life.Find(world, suspect.Who)?.HomeChunkId is not { } home || !offered.Add(home)) continue;
+            if (Next(home, $"Warrant · Search {Family.NameOf(world, suspect.Who)}’s home") is { } house)
+                yield return house;
+        }
     }
 
     internal static SearchSpot? Find(World w, CaseFile file, string spot) =>

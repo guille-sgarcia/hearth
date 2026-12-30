@@ -171,7 +171,7 @@ public sealed class DutyPanel
             return;
         }
         var next = string.Join("|", view.WorkplaceId, view.Demand, view.Attendance, view.RoutineDone, view.Choice ?? "", view.Running, view.Open,
-            string.Join(",", view.Faces.Select((f) => f.Name)), view.Laid ?? "", string.Join(",", view.Choices.Select((c) => view.WorkplaceId == Station.Id ? c.Id + c.Label : c.Id)));
+            string.Join(",", view.Faces.Select((f) => f.Name)), view.Laid ?? "", string.Join(",", view.Choices.Select((c) => view.WorkplaceId == Station.Id ? c.Id + c.Label + c.Detail : c.Id)));
         shown = view.WorkplaceId;
         // (There and only looking on: how to join in is on the card, whether or not the morning's round is done.)
         var need = view.WorkplaceId == s.DutyHere && view.Open && (!view.RoutineDone || view.Attendance == "watch");
@@ -215,6 +215,9 @@ public sealed class DutyPanel
         foreach (Node child in choices.GetChildren()) { choices.RemoveChild(child); child.QueueFree(); }
         foreach (var choice in view.Choices)
         {
+            if (choice.NoteOnly || choice.Detail != null)
+                choices.AddChild(Words(choice.NoteOnly ? choice.Label : choice.Detail!, 17, 540, Ink, most: 398, wrap: true));
+            if (choice.NoteOnly) continue;
             var choiceId = choice.Id;
             var button = Button(choice.Label, "", () => Order(new DutyOrder("choose", shown, ChoiceId: choiceId)));
             button.On = view.Choice == choice.Id;

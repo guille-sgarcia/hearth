@@ -66,7 +66,22 @@ public static class PoliceDay
     {
         foreach (var file in Crime.Files(w))
         {
-            if (file.State is not ("open" or "charged") || Crime.MayLead(w, file.Id, a.Id) != null) continue;
+            if (file.State is not ("open" or "charged")) continue;
+            if (file.Suspects.Any(s => s.Who == a.Id && s.State != "cleared"))
+            {
+                yield return (new($"recused|{file.Id}", "Another officer is handling this file. You are named in it.") { NoteOnly = true }, file.Id, "", "");
+                continue;
+            }
+            if (Crime.MayLead(w, file.Id, a.Id) != null) continue;
+            foreach (var suspect in file.Suspects.Where(s => s.State != "cleared"))
+            {
+                string? tie = Family.Relation(w, a.Id, suspect.Who) != "" ? "family" :
+                    Life.FeudOf(w, a.Id, suspect.Who) != "" ? "a personal feud" : null;
+                if (tie != null)
+                    yield return (new($"tie|{file.Id}|{suspect.Who}", $"Conflict of interest · {Family.NameOf(w, suspect.Who)} · {tie}") { NoteOnly = true }, file.Id, "", "");
+            }
+            foreach (var own in file.Statements.Where(s => s.Who == a.Id && s.TakenBy == a.Id && s.Topic == "saw"))
+                yield return (new($"own|{file.Id}|{own.Id}", $"I saw this myself — {own.Text}") { NoteOnly = true }, file.Id, "", "");
             if (file.Kind == "threat")
                 foreach (string who in file.Clues.Select(c => c.Points).OfType<string>().Distinct())
                     if (who != a.Id && w.Life?.Police?.Warnings?.Contains(file.Id + "|" + who) != true)
@@ -117,7 +132,7 @@ public static class PoliceDay
         if (player != null && id.Contains('|'))
         {
             foreach (var pick in CaseChoices(w, player))
-                if (pick.Choice.Id == id)
+                if (!pick.Choice.NoteOnly && pick.Choice.Id == id)
                 {
                     var parts = id.Split('|');
                     var topic = pick.Task is "statement" or "ask" ? parts[3] : "saw";
