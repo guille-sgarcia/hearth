@@ -39,7 +39,7 @@ public class LaneInteriorTests : IDisposable
         Assert.Equal(7, changes.Count);
         Show();
         Assert.Empty(changes);
-        var home = w.Buildings.Values.First(m => m.AdoptedStructureId != AshBath.HOUSE);
+        var home = w.Buildings["birch-house"];
         var id = home.ResidencePlaceId;
         void Edit(HouseholdModel model)
         {
