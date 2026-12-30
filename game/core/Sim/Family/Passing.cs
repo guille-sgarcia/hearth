@@ -31,7 +31,8 @@ public static class Passing
             // Grief that has worn thin turns into being glad of them.
             foreach (var memory in agent.Memory.Where((memory) => memory.Kind == "grief" && (memory.Weight ?? 0) < 24).ToList())
             {
-                agent.Memory.Remove(memory);
+                memory.Kind = "death";
+                memory.Weight = 1;
                 var name = Family.NameOf(world, memory.About);
                 Life.Remember(world, agent, "fond", $"Thinks of {name}, and smiles", memory.About, 0.5, 60, 0.0012);
                 Life.AddMoodlet(world, agent, "fond", $"Remembering {name} fondly", 4, "content", 1440);
