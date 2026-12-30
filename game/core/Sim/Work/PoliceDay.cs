@@ -304,12 +304,10 @@ public static class PoliceDay
         double x = p.X - a.X, z = p.Z - a.Z;
         var distance = Math.Sqrt(x * x + z * z);
         // Stop beside a person rather than trying to occupy their feet.
-        var reach = path.Count == 1 && shift.PoliceOrder?.Task is ("ask" or "statement" or "arrest") ? 1.45 : .15;
+        const double reach = .15;
         if (distance > reach)
         {
-            var before = (a.X, a.Z);
-            Actions.MoveAgent(w, a, x, z, Math.Min(seconds, distance / Actions.WALK_SPEED));
-            shift.Stuck = before == (a.X, a.Z) ? (shift.Stuck ?? 0) + seconds : 0;
+            Actions.DutyStep(w, a, shift, p, distance, seconds);
             if (shift.Stuck >= 8)
             {
                 shift.Waypoints = null;

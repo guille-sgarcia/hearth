@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
+using Hearth.Core.Js;
+
 namespace Hearth.Core.Sim;
 
 internal static class PoliceTravel
@@ -10,7 +12,7 @@ internal static class PoliceTravel
     internal static List<Waypoint>? Route(Agent a, Waypoint goal)
     {
         List<Waypoint>? Walk(double x, double z, double u, double v) =>
-            Grid.FindPath(x, z, u, v, a.Story ?? 0, lived: true)?.Select(p => new Waypoint(p.X, p.Z)).ToList();
+            Actions.DutyPath(x, z, u, v, a.Story ?? 0);
         if ((a.Story ?? 0) == 0 && Math.Abs(goal.X - a.X) >= 24)
         {
             const double lane = StreetMap.LANE_Z;
@@ -58,5 +60,31 @@ internal static class PoliceTravel
         a.Yaw = Math.CopySign(Math.PI / 2, dx);
         if (Math.Abs(p.X - next) < .15) order.Riding = false;
         return true;
+    }
+}
+
+public static partial class Actions
+{
+    // Keep the lane ride separate so smoothing cannot turn it into a diagonal.
+    internal static List<Waypoint>? DutyPath(double x, double z, double u, double v, double story)
+    {
+        var path = Roomy(Grid.FindPath(x, z, u, v, story, lived: true), story, true);
+        return path is { Count: > 0 } ? SmoothWaypoints(path.Select(p => new Waypoint(p.X, p.Z, story)).ToList()) : null;
+    }
+
+    internal static void DutyStep(World w, Agent a, Action shift, Waypoint p, double distance, double seconds)
+    {
+        var nx = (p.X - a.X) / distance;
+        var nz = (p.Z - a.Z) / distance;
+        Slide(w, a, nx, nz, Math.Min(WALK_SPEED * seconds, distance), true);
+        Settle(w, a);
+        a.Yaw = JsTrig.Atan2(nx, nz);
+        shift.Stuck = double.Hypot(p.X - a.X, p.Z - a.Z) < distance - .00001 ? 0 : (shift.Stuck ?? 0) + seconds;
+        if (shift.Stuck >= 2 && (shift.Replans ?? 0) < 2)
+        {
+            var tail = shift.Waypoints!.Skip(1).ToList();
+            if (distance < 3 && RoundCorner(w, a, shift, p)) shift.Waypoints!.AddRange(tail);
+            else ReplanAround(w, a, shift);
+        }
     }
 }
