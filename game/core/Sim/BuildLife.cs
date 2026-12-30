@@ -323,10 +323,11 @@ public static class BuildLife
         return true;
     }
 
-    public static void RefundPurse(World world, double marks)
+    public static void RefundPurse(World world, double marks, string? householdId = null)
     {
         if (marks <= 0) return;
-        var household = PurseHousehold(world);
+        var household = householdId == null ? PurseHousehold(world) :
+            world.Economy.Households.FirstOrDefault(item => item.Id == householdId);
         if (household == null) return;
         var next = Money.CreditMarks(household, marks);
         world.Economy = world.Economy with

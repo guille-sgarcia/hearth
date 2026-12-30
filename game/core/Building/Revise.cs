@@ -371,7 +371,9 @@ public static class Revise
             if (JsMath.Hypot(piece.Position.X - center.X, piece.Position.Z - center.Z) > Math.Max(4, shift)) continue;
             if (piece.Position.X < minX - 0.2 || piece.Position.X > maxX + 0.2) continue;
             if (piece.Position.Z < minZ - 0.2 || piece.Position.Z > maxZ + 0.2) continue;
-            var copy = Cost.WithPaid(piece.DeepCopy() with { Id = $"{stamp}-{piece.Id}" }, Cost.FurniturePrice(piece.Kind));
+            var price = Catalog.EntryOf(piece)?.Price ?? Cost.FurniturePrice(piece.Kind);
+            var copy = Cost.WithPaid(piece.DeepCopy() with { Id = $"{stamp}-{piece.Id}", Builtin = null }, price);
+            JsJson.DeleteKey(copy, "builtin");
             copy.Position = new Vec2(piece.Position.X + shift, piece.Position.Z);
             var added = Validate.TryAddFurniture(next, copy);
             if (!added.Ok) return added;

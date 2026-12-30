@@ -265,12 +265,19 @@ public static class Decisions
             why?.Add((score, trait, feel, goal, life, other));
             return total;
         }
+        var dueAtWork = false;
         void Consider(double score, Intent intent)
         {
             if (!Upbringing.Allows(world, agent, intent) || Headway.Avoids(world, agent, intent) || Leisure.Spent(world, agent, intent)) return;
             if (played)
             {
                 if (!Autonomy.Allows(world, agent, intent)) return;
+                // Work is a commitment. Low fun, comfort or purpose shouldn't send
+                // someone to a distant bench or back to make the beds instead.
+                if (dueAtWork && intent.Type != "care" &&
+                    !(intent.Type == "eat" && motives.Hunger < 25) &&
+                    !(intent.Type == "sleep" && motives.Energy < 30) &&
+                    !(intent.Type == "wash" && motives.Hygiene < 26)) return;
                 var level = intent.Type switch
                 {
                     "eat" => motives.Hunger, "sleep" => motives.Energy, "wash" => motives.Hygiene,
@@ -289,6 +296,7 @@ public static class Decisions
         }
 
         Autonomy.OfferWork(world, agent, Consider);
+        dueAtWork = options.Count > 0;
         Consider(9, Intent.Wander());
 
         foreach (var obj in Usable(world, agent, FOOD))

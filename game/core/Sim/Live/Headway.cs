@@ -72,12 +72,14 @@ public static class Headway
         foreach (var agent in world.Agents)
         {
             if (agent.Life is not { } life) continue;
+            var walk = agent.Channels?.Posture ?? agent.Action;
+            if ((walk == null || walk.Type == "go") && Grid.BodyBlocked(agent.X, agent.Z, 0.02, agent.Story ?? 0))
+                Actions.StepClear(world, agent);
             if (agent.Role == "player" && !Autonomy.PlayingSelf(agent))
             {
                 life.Walk = null;
                 continue;
             }
-            var walk = agent.Channels?.Posture ?? agent.Action;
             if (walk?.Type != "go")
             {
                 // (Nothing in hand between two tries does not count as getting somewhere; doing something does.)
@@ -108,14 +110,36 @@ public static class Headway
         var uses = USES.GetValue(world, _ => new List<Use>());
         if (uses.Count >= 200) uses.RemoveAt(0);
         uses.Add(new Use(world.Clock.Day, world.Clock.Minute, agent.Id, key, agent.X, agent.Z, agent.Story ?? 0, why));
+        Avoid(world, agent, walk.Next!, key);
+        Actions.LetGo(world, agent, walk);
+        agent.ThinkAt = now;
+    }
+
+    // A planner failure is known immediately. It need not spend a quarter hour walking
+    // in place to be left out of the next decision, and isn't a use of the walk watchdog.
+    internal static void NoRoute(World world, Agent agent, Followup next)
+    {
+        if (!Rhythm.On(world) || agent.Life == null || KeyOf(next) is not { } key) return;
+        if (agent.Role == "player" && !Avoids(world, agent, key))
+        {
+            var destination = next.ObjectId != null ? world.Objects.FirstOrDefault(o => o.Id == key)?.Label
+                : next.WorkplaceId != null ? Workplaces.WorkSiteById(key)?.Name
+                : next.HostHouseholdId != null ? Households.HouseholdById(world, key)?.Name
+                : next.PartnerId != null ? world.Agents.FirstOrDefault(a => a.Id == key)?.Name : null;
+            Actions.Notify(world, $"Can't find a way to {destination ?? "that spot"}");
+        }
+        Avoid(world, agent, next, key);
+        agent.ThinkAt = Life.Now(world);
+    }
+
+    static void Avoid(World world, Agent agent, Followup next, string key)
+    {
+        var now = Life.Now(world);
         var avoid = agent.Life!.Avoid ??= new Dictionary<string, double>();
         foreach (var old in avoid.Where((row) => row.Value <= now).Select((row) => row.Key).ToList()) avoid.Remove(old);
-        var next = walk.Next!;
         avoid[key] = now + (next.ObjectId != null || next.HostHouseholdId != null || next.Type == "idle" ? AVOID : AVOID_SHORT);
         agent.Life.Walk = null;
         // (What is listed there would only send them off again.)
         agent.Queue?.RemoveAll((item) => item.ObjectId == key);
-        Actions.LetGo(world, agent, walk);
-        agent.ThinkAt = now;
     }
 }

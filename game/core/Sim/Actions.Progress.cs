@@ -300,7 +300,15 @@ public static partial class Actions
                 var (x, z) = (agent.X + dx * ring, agent.Z + dz * ring);
                 if (Grid.BodyBlocked(x, z, Grid.BODY_RADIUS, story) || Bodies.BlockedByBody(world, agent, x, z)) continue;
                 var through = false;
-                for (var step = 1; step < ring && !through; step += 1) through = Grid.BodyBlocked(agent.X + dx * step, agent.Z + dz * step, 0.02, story);
+                // A restored hedge can cover the centre of a standing person. Allow
+                // the initial overlap only, never a crossing after reaching clear ground.
+                var inside = Grid.BodyBlocked(agent.X, agent.Z, 0.02, story);
+                for (var step = 1; step < ring && !through; step += 1)
+                {
+                    var blocked = Grid.BodyBlocked(agent.X + dx * step, agent.Z + dz * step, 0.02, story);
+                    through = blocked && !inside;
+                    inside = blocked;
+                }
                 if (through) continue;
                 (agent.X, agent.Z) = (x, z);
                 return true;

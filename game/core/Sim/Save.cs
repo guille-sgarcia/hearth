@@ -135,9 +135,11 @@ public static class SaveFormat
         if (world.Building?.AdoptedStructureId is { } lot && player != null && player.HomeChunkId != lot &&
             world.Economy?.Households.Any(h => h.Id == player.HouseholdId) == true)
         {
-            // Version two did not record a payer. Return inaccessible build spend to the played purse once.
+            // Version two didn't name a payer. A change of control didn't transfer the
+            // building investment. Use the current resident, falling back for a vacant lot.
             var shell = world.Building;
-            BuildLife.RefundPurse(world, Building.Cost.ChargedTotal(shell));
+            var resident = world.Households.FirstOrDefault(h => h.HomeChunkId == lot && h.MemberIds.Count > 0);
+            BuildLife.RefundPurse(world, Building.Cost.ChargedTotal(shell), resident?.Id);
             Building.Cost.Transfer(shell, contents: true);
         }
         world.SchemaVersion = 3;

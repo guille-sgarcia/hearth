@@ -350,6 +350,22 @@ public static class Grid
             return new List<PathPoint> { new(x1, z1) };
         }
 
+        // Search out of a built plot, through the expensive narrow doorway first. Starting
+        // in the street instead floods the harbour before paying the cost of that doorway.
+        // Edges are symmetric. The two endpoint room costs differ by a constant on every path.
+        var backwards = false;
+        if (story == 0 && Occupy.WalkField().Entries.Count > 0)
+        {
+            foreach (var plot in HomePlots.Sites)
+            {
+                bool OnLot(double x, double z) => x >= plot.MinX && x <= plot.MaxX && z >= plot.MinZ && z <= plot.MaxZ;
+                if (!OnLot(x1, z1) || OnLot(x0, z0) || !Occupy.WalkField().Entries.ContainsKey(plot.Id)) continue;
+                if (lived && CellRoom(goal.Ix, goal.Iz, story) == 2 && !Squeezes(CacheFor(story), goal.Ix, goal.Iz, story)) return null;
+                (start, goal) = (goal, start);
+                backwards = true;
+                break;
+            }
+        }
         var startI = Index(start.Ix, start.Iz);
         var goalI = Index(goal.Ix, goal.Iz);
         var size = GRID.Length;
@@ -383,7 +399,10 @@ public static class Grid
         var open = heap ??= new PriorityQueue<int, (double F, long Seq)>();
         open.Clear();
         long seq = 0;
-        double FOf(int id) => (double)gScore[id] + Math.Abs(id % COLS - goal.Ix) + Math.Abs(id / COLS - goal.Iz);
+        // On a long return trip, prefer making progress over exploring every equally
+        // short zigzag across open ground. Keep the original tie order for local walks.
+        var weight = backwards && Math.Abs(x1 - x0) + Math.Abs(z1 - z0) > 25 ? 1.25 : 1;
+        double FOf(int id) => gScore[id] + weight * (Math.Abs(id % COLS - goal.Ix) + Math.Abs(id / COLS - goal.Iz));
         gScore[startI] = 0;
         touched.Add(startI);
         seqOf[startI] = seq;
@@ -426,7 +445,7 @@ public static class Grid
                 }
                 int room = cache.Room[nid];
                 if (room == 255) room = CellRoom(nx, nz, story);
-                if (lived && room == 2 && !Squeezes(cache, nx, nz, story)) continue;
+                if (lived && room == 2 && !(backwards && nid == goalI) && !Squeezes(cache, nx, nz, story)) continue;
                 var tentative = (double)gScore[current] + 1 + (room == 1 ? TIGHT_COST : room == 2 ? PINCH_COST : 0);
                 if (tentative < gScore[nid])
                 {
@@ -450,14 +469,16 @@ public static class Grid
         while (cursor != startI && !guard.Contains(cursor))
         {
             guard.Add(cursor);
-            var ix = cursor % COLS;
-            var iz = cursor / COLS;
+            // Always include the destination cell and omit the walker's own cell.
+            var cell = backwards ? came[cursor] : cursor;
+            var ix = cell % COLS;
+            var iz = cell / COLS;
             var c = CellCenter(ix, iz);
             points.Add(new PathPoint(c.X, c.Z));
             cursor = came[cursor];
             if (cursor < 0) return null;
         }
-        points.Reverse();
+        if (!backwards) points.Reverse();
         if (!EndBlocked(x1, z1, story)) points.Add(new PathPoint(x1, z1));
         return points;
     }

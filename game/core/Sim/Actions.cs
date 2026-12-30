@@ -457,6 +457,7 @@ public static partial class Actions
         var waypoints = PlanWalk(world, agent, x, z, next, spotId, story);
         if (waypoints == null)
         {
+            Headway.NoRoute(world, agent, next);
             FailRoute(world, agent, next);
             return;
         }

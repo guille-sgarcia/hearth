@@ -89,7 +89,7 @@ public static class Autonomy
     internal static bool NeedsBreak(Agent agent)
     {
         var m = Needs.MotiveLevelsOf(agent);
-        return m.Energy < 26 || m.Fun < 18 || m.Hygiene < 18;
+        return m.Energy < 26 || m.Hygiene < 18;
     }
 
     /// <summary>May this resident think about what to do next now?</summary>
