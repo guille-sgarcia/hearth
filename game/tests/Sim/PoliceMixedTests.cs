@@ -23,7 +23,7 @@ public class PoliceMixedTests
         int accepted = 0;
         for (int seed = config[0]; seed < config[0] + config[1] && accepted < config[2]; seed++)
         {
-            var w = CrimePathTests.Bad(seed: seed);
+            var w = CrimePathTests.Bad("everyone", seed, "grudge-holder", (seed % 3) switch { 0 => "hot-headed", 1 => "jealous", _ => "loner" });
             var plan = CrimePathTests.Begin(w);
             CrimePathTests.Play(w, 22, () => plan.CaseId is { } id ? Crime.File(w, id) != null : plan.State == "over");
             if (plan.CaseId == null || Crime.File(w, plan.CaseId) == null)
@@ -42,13 +42,14 @@ public class PoliceMixedTests
         output.WriteLine($"SAMPLE {accepted}");
     }
 
-    string Work(World w, string id, bool careful)
+    static string Work(World w, string id, bool careful)
     {
         var a = CrimeSample.P(w, "mira");
         CrimePathTests.MakePlayer(w, careful ? "mira" : "jonah");
         Careers.TakeOn(w, a, Careers.Police);
         while (Life.JobStep(w, a.Id) < 3 && Life.Promote(w, a, false)) { }
         foreach (var skill in new[] { "logic", "charisma" }) Skills.Practice(a, skill, 450);
+        PoliceOrder? previous = null;
         int orders = 0, worked = 0, walked = 0;
         var next = Life.Now(w);
         double lastShift = -1;
@@ -67,20 +68,18 @@ public class PoliceMixedTests
             if (a.Action is { Type: "shift", WorkplaceId: Station.Id } shift)
             {
                 worked++;
-                if (worked % 12 == 1 && worked < 90)
-                    output.WriteLine($"AT {careful} {now:F0} {a.X:F1},{a.Z:F1} {shift.PoliceOrder?.Task} {shift.Label} {shift.Waypoints?.Count} {shift.Waypoints?.FirstOrDefault()?.X},{shift.Waypoints?.FirstOrDefault()?.Z}");
                 if (shift.Waypoints != null) walked++;
                 if (careful && now >= next && shift is { Waypoints: null, PoliceOrder: null })
                 {
                     Choose(w, a, file);
-                    if (shift.PoliceOrder != null) orders++;
                     next = now + 5;
                 }
             }
+            if (a.Action?.PoliceOrder is { } order && order != previous) { orders++; previous = order; }
             SimLoop.Simulate(w, 1);
         }
         var end = Crime.File(w, id);
-        var result = end?.Hearing is { } h ? (h.Who == CrimePathTests.DOER ? "right" : "wrong") + (h.Guilty == true ? "-solved" : "-held") : "open";
+        var result = end?.Hearing is { } h ? (h.Who == CrimePathTests.DOER ? "right" : "wrong") + (h.Guilty == true ? "-solved" : h.Guilty == false ? "-cleared" : "-held") : "open";
         return $"{result}:{worked}:{walked}:{orders}:{end?.Clues.Count}";
     }
 

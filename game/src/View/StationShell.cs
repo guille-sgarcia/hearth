@@ -81,7 +81,7 @@ public partial class StationShell : Node3D
             if (part.Name != "Wall") continue;
             var b = part.Bounds;
             if (b.Z == -13) continue;
-            var height = b.Z == -25 ? 2.65f : b.Z == -19.5 && b.X >= 76 ? .15f : 1.16f;
+            var height = b.Z == -25 ? 2.65f : b.Z == -17.5 ? 2.08f : b.Z == -19.5 && b.X >= 76 ? .15f : 1.16f;
             void Band(float y, float h, float pad, string color) => walls.Add((
                 new((float)b.Sx + pad, h, (float)b.Sz + pad),
                 new((float)b.X - centre.X, y, (float)b.Z - centre.Z), new Color(color)));

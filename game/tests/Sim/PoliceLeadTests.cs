@@ -18,7 +18,7 @@ public class PoliceLeadTests
         for (int i = 0; i < 3; i++) Careers.StepUp(w, officer);
         Assert.Empty(PoliceLeads.Places(w, Crime.File(w, file.Id)!));
         if (hidden)
-            Crime.Leave(w, new Clue { CaseId = file.Id, Kind = "thing", Place = "cinder-street", Spot = "cinder-street/ground",
+            Crime.Leave(w, new Clue { CaseId = file.Id, Kind = "thing", Source = "test", Place = "cinder-street", Spot = "cinder-street/ground",
                 Text = "A lost button", X = 67, Z = 0, Strength = .9, Shows = "means", Points = "maren" });
         var current = Crime.File(w, file.Id)!;
         var reported = current with { Clues = new[] { new ClueView("statement", "bought", "A sale", "maren", "means", .5,

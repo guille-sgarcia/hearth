@@ -9,8 +9,12 @@ jobs:
   trial:
     runs-on: ubuntu-latest
     timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [701, 751, 801, 851, 901, 951]
     env:
-      POLICE_MIXED: '701,3,2'
+      POLICE_MIXED: '${{ matrix.first }},50,10'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
