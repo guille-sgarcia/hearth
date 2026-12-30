@@ -152,6 +152,9 @@ public partial class Main : Node3D
                 case "--bench-tries": benchTries = value; break;
                 case "--bench-frames" when value.Split(',') is [var bf, var bs] && int.TryParse(bf, out var settleFor) && int.TryParse(bs, out var sampleFor): benchFrames = (settleFor, sampleFor); break;
                 case "--figure-cache" when value == "off": FigureCache.Off = true; break;
+                case "--strain": Strain.Begin(); break;
+                case "--abrupt": WayOut.Abrupt = true; break;
+                case "--say-figures": FigureCache.Say = true; break;
                 case "--timings": PeopleView.Timings = Field.Check = FrameKeeper.Say = true; break;
                 case "--batches" when value == "off": LaneBatches.Off = true; break;
                 case "--figure-lods" when value == "off": FigureMesh.NoLods = true; break;
@@ -750,6 +753,8 @@ public partial class Main : Node3D
         PeopleView.DropWaiting();
         WayOut.HandBack();
         Faults.End();
+        Strain.End();
+        WayOut.Still();
     }
 
     string? _talkingWith;

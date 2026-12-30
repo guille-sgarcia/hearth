@@ -62,10 +62,15 @@ public static class FigureCache
     public static string VersionOf(string code, string body, bool noLods, int step, bool sculpted, bool playLook, float head) =>
         string.Create(CultureInfo.InvariantCulture, $"{Layout} {code} {body} {noLods} {step} {sculpted} {playLook} {head}");
 
+    /// <summary><c>--say-figures</c>: what each name was made from is written to the log, to compare between machines.</summary>
+    public static bool Say;
+
     static string PathOf(Appearance look, bool packed)
     {
-        var key = SHA256.HashData(Encoding.UTF8.GetBytes($"{Version.Value} {packed} {look.ToJson()}"));
-        return Path.Combine(Folder.Value, Convert.ToHexString(key, 0, 12).ToLowerInvariant() + ".figure");
+        var text = $"{Version.Value} {packed} {look.ToJson()}";
+        var name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)), 0, 12).ToLowerInvariant();
+        if (Say) GD.Print($"Figures: {name} is {text}");
+        return Path.Combine(Folder.Value, name + ".figure");
     }
 
     /// <summary>The look's cut from disk, or null.</summary>
@@ -98,12 +103,15 @@ public static class FigureCache
     }
 
     /// <summary>One that came with the game is put with the rest, where it is read a piece at a time: true once it is there.</summary>
+    static readonly object Shelf = new();
     static bool Unship(string path, string near)
     {
         // (What is baked to be shipped is cut, not copied from what was shipped before.)
         if (Elsewhere != null) return false;
-        try
+        // (One at a time, and not while the folder is being tidied: a .near still without its .figure was taken for a leftover and thrown away.)
+        lock (Shelf) try
         {
+            if (File.Exists(path) && File.Exists(near)) return true;
             // (The .figure last: with it there, both are.)
             foreach (var to in new[] { near, path })
             {
@@ -179,7 +187,7 @@ public static class FigureCache
                         Pack(temp, what);
                         File.Move(temp, to, true);
                     }
-                    Trim();
+                    lock (Shelf) Trim();
                 }).ContinueWith(t => { if (t.Exception != null) GD.Print($"Figures: not kept ({t.Exception.InnerException?.Message})"); }));
         }
         catch (Exception error)

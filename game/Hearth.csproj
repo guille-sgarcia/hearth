@@ -37,4 +37,9 @@
       <FileWrites Include="$(IntermediateOutputPath)FigureCode.g.cs" />
     </ItemGroup>
   </Target>
+  <!-- An exported game gets a GodotSharp.dll whose calls keep what they were given alive until they are over: as it comes, the garbage collector may
+       free it while the engine reads it, and the game crashes. See tools/keep-alive/Program.cs. An export fails if this does. -->
+  <Target Name="KeepAliveInCalls" AfterTargets="Publish" Condition="'$(HearthRawBinding)' != 'true'">
+    <Exec Command="dotnet run --project &quot;$(MSBuildProjectDirectory)/tools/keep-alive/KeepAlive.csproj&quot; -c Release -- &quot;$([System.IO.Path]::GetFullPath('$(PublishDir)GodotSharp.dll', '$(MSBuildProjectDirectory)'))&quot;" />
+  </Target>
 </Project>

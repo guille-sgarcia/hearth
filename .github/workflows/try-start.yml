@@ -1,35 +1,78 @@
-# Temporary: does the build of run 52774122658 cut its people anew on a Spanish system, and not on an English one?
+# Temporary: one build with the binding as it comes and as the export makes it, side by side; and what the figures are named after on each system.
 name: try-start
 on:
   push:
     branches: [swarm/ship]
+concurrency: { group: try-start, cancel-in-progress: true }
 permissions:
   contents: read
-  actions: read
 jobs:
-  windows:
-    strategy: { fail-fast: false, matrix: { culture: [en-US, es-ES] } }
-    runs-on: windows-latest
-    timeout-minutes: 15
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env: { GODOT_VERSION: 4.7.2-stable }
     steps:
-      - uses: actions/download-artifact@v4
-        with: { name: Hearth-windows, path: in, run-id: 52774122658, github-token: "${{ github.token }}" }
-      - shell: pwsh
-        run: Set-Culture ${{ matrix.culture }}
-      - shell: bash
-        run: |
-          in/Hearth.exe --headless -- --new "--script=wait 5" > log.txt 2>&1; echo "exit $?"
-          grep '^People:' log.txt; ls "$APPDATA/Godot/app_userdata/Hearth/figures" | wc -l
-  mac:
-    strategy: { fail-fast: false, matrix: { culture: [en_US, es_ES] } }
-    runs-on: macos-26
-    timeout-minutes: 15
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/godot, key: "godot-mono-${{ env.GODOT_VERSION }}-1", fail-on-cache-miss: true }
+      - run: |
+          echo "GODOT=$(ls ~/godot/editor/Godot_v*.x86_64)" >> "$GITHUB_ENV"
+          at="$HOME/.local/share/godot/export_templates"; mkdir -p "$at"; ln -s ~/godot/templates "$at/$(cat ~/godot/templates/version.txt)"
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            game/.godot/imported
+            game/.godot/uid_cache.bin
+            game/models
+          key: art-${{ env.GODOT_VERSION }}-none
+          restore-keys: art-${{ env.GODOT_VERSION }}-
+      - run: |
+          set -o pipefail
+          game/tools/export.sh "$RUNNER_TEMP/out" windows macos > export.txt 2>&1 || { tail -60 export.txt; exit 1; }
+          grep -a 'kept alive' export.txt
+          mkdir "$RUNNER_TEMP/out/raw"; cp ~/godot/editor/GodotSharp/Api/Release/GodotSharp.dll "$RUNNER_TEMP/out/raw/"
+          grep -a '^Figures: .* is ' export.txt | sort > "$RUNNER_TEMP/out/raw/baked.txt"; wc -l "$RUNNER_TEMP/out/raw/baked.txt"
+      - uses: actions/upload-artifact@v4
+        with: { name: trial, path: "${{ runner.temp }}/out", retention-days: 1 }
+  try:
+    needs: make
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-latest, macos-26], how: [raw, kept, still] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: Hearth-macos, path: in, run-id: 52774122658, github-token: "${{ github.token }}" }
-      - run: |
-          defaults write -g AppleLocale ${{ matrix.culture }}
-          mkdir app; ditto -x -k in/Hearth.zip app; game/tools/sign-macos.sh app/Hearth.app > /dev/null 2>&1
-          app/Hearth.app/Contents/MacOS/Hearth --headless -- --new "--script=wait 5" > log.txt 2>&1; echo "exit $?"
-          grep '^People:' log.txt
+        with: { name: trial, path: in }
+      - name: The game
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then exe=in/windows/Hearth.exe; into=in/windows/data_Hearth_windows_x86_64
+          else mkdir app; ditto -x -k in/macos/Hearth.zip app; exe=app/Hearth.app/Contents/MacOS/Hearth; into=app/Hearth.app; fi
+          if [ ${{ matrix.how }} = raw ]; then find $into -name GodotSharp.dll | while read -r f; do cp in/raw/GodotSharp.dll "$f"; echo "raw: $f"; done; fi
+          [ "$RUNNER_OS" = Windows ] || game/tools/sign-macos.sh app/Hearth.app > /dev/null 2>&1
+          echo "EXE=$exe" >> "$GITHUB_ENV"
+          [ ${{ matrix.how }} = still ] || echo "END=--abrupt" >> "$GITHUB_ENV"
+      - name: What the figures are named after
+        if: matrix.how == 'kept'
+        shell: bash
+        run: |
+          set +e
+          say() { "$EXE" --headless -- --new --say-figures "--script=wait 5" > log.txt 2>&1; grep -a '^People:' log.txt | head -20; tr -d '\r' < log.txt | grep -a '^Figures: .* is ' | sort -u > "$1"; wc -l "$1"; }
+          say here.txt; tr -d '\r' < in/raw/baked.txt | sort -u > baked.txt
+          echo "== baked, not looked for here"; comm -23 baked.txt here.txt; echo "== looked for here, not baked"; comm -13 baked.txt here.txt
+          if [ "$RUNNER_OS" = Windows ]; then powershell -NoProfile -Command 'Set-Culture es-ES'; else defaults write -g AppleLocale es_ES; fi
+          say es.txt; echo "== in Spanish only"; comm -13 here.txt es.txt | head -3
+          if [ "$RUNNER_OS" = Windows ]; then powershell -NoProfile -Command 'Set-Culture en-US'; else defaults write -g AppleLocale en_US; fi
+          true
+      - name: Under strain
+        if: always()
+        shell: bash
+        run: QUITS_FLAGS="--strain $END" game/tools/quits.sh 24 "$EXE"
+      - name: As it is
+        if: always()
+        shell: bash
+        run: QUITS_FLAGS="$END" game/tools/quits.sh 100 "$EXE"

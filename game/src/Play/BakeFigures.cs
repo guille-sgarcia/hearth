@@ -21,6 +21,7 @@ public partial class BakeFigures : Node
         foreach (var arg in OS.GetCmdlineUserArgs()) if (arg.StartsWith("--to=")) to = arg[5..];
         FigureCache.Elsewhere = Path.GetFullPath(to);
         FigureCache.Quality = 6;
+        FigureCache.Say = true;
         var people = 0;
         var wrong = 0;
         HumanAsset.Load();
