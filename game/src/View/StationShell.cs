@@ -1,13 +1,19 @@
 using System.Collections.Generic;
 using Godot;
 using Hearth.Core.Sim;
+using Hearth.Play;
 
 namespace Hearth.View;
 
 /// <summary>One imported mesh per visibility group. The yard stays when the roof comes off.</summary>
 public partial class StationShell : Node3D
 {
-    Node3D rooms = null!, facade = null!;
+    public LaneView Lane { get; init; } = null!;
+    public PlaySession Session { get; init; } = null!;
+    Node3D rooms = null!, facade = null!, frontage = null!;
+    readonly MeshInstance3D[] gates = new MeshInstance3D[2];
+    readonly OmniLight3D[] bulbs = new OmniLight3D[2];
+    readonly StationBoard board = new();
     readonly Vector3 centre = WorkplaceShells.PlaceOf(Station.Site);
 
     public override void _Ready()
@@ -24,6 +30,8 @@ public partial class StationShell : Node3D
         AddChild(shell);
         rooms = (Node3D)shell.FindChild("Rooms", true, false);
         facade = (Node3D)shell.FindChild("Facade", true, false);
+        frontage = (Node3D)shell.FindChild("Frontage", true, false);
+        if (Lane.Materials.Flora is { } flora) flora.StationFrontage = frontage;
         rooms.Visible = false;
         // The importer can replace the first untextured surface with a white default.
         // All three groups start with painted masonry, including the brick courses.
@@ -33,10 +41,12 @@ public partial class StationShell : Node3D
             var mesh = (MeshInstance3D)node;
             // Use the imported mesh LODs. Keep the broad colour groups on all levels.
             mesh.LodBias = .7f;
-            mesh.SetSurfaceOverrideMaterial(0, masonry);
+            if (mesh.Name != "Grille") mesh.SetSurfaceOverrideMaterial(0, masonry);
             for (int i = 0; i < mesh.GetSurfaceOverrideMaterialCount(); i++)
             {
-                if (mesh.GetActiveMaterial(i) is not StandardMaterial3D { ResourceName: "Opal" } source) continue;
+                if (mesh.GetActiveMaterial(i) is not StandardMaterial3D source) continue;
+                if (source.ResourceName == "Paned") mesh.SetSurfaceOverrideMaterial(i, Lane.Materials.Glass.Pane);
+                if (source.ResourceName != "Opal") continue;
                 var glow = (StandardMaterial3D)source.Duplicate();
                 glow.EmissionEnabled = true;
                 glow.Emission = mesh == facade ? new Color("208aff") : new Color("ffde90");
@@ -46,6 +56,19 @@ public partial class StationShell : Node3D
         }
         facade.AddChild(new Label3D { Text = "POLICE", Position = new(0, 2.68f, 7.75f),
             FontSize = 72, PixelSize = .0046f, Modulate = new Color("ffe3a4"), OutlineSize = 0 });
+        var grille = (MeshInstance3D)shell.FindChild("Grille", true, false);
+        grille.Reparent(rooms, false);
+        for (int i = 0; i < 2; i++)
+        {
+            gates[i] = i == 0 ? grille : new MeshInstance3D { Mesh = grille.Mesh, Name = "SecondGrille" };
+            if (i != 0) rooms.AddChild(gates[i]);
+            gates[i].Position = new(2 + i * 4, 0, -.61f);
+            bulbs[i] = new OmniLight3D { Position = new(i == 0 ? -1.54f : 1.54f, 2.04f, 7.71f),
+                LightColor = new Color("4faaff"), OmniRange = 2.45f, ShadowEnabled = false,
+                DistanceFadeEnabled = true, DistanceFadeBegin = 22, DistanceFadeLength = 8 };
+            facade.AddChild(bulbs[i]);
+        }
+        rooms.AddChild(board);
         Partitions();
     }
 
@@ -86,8 +109,31 @@ public partial class StationShell : Node3D
         var focus = camera is OrbitCamera orbit ? orbit.Focus : eye;
         var open = focus.X is > 67 and < 85 && focus.Z is > -26 and < -12 &&
             eye.DistanceSquaredTo(centre) < 34 * 34;
-        if (rooms.Visible == open) return;
-        rooms.Visible = open;
-        facade.Visible = !open;
+        if (rooms.Visible != open)
+        {
+            rooms.Visible = open;
+            facade.Visible = frontage.Visible = !open;
+        }
+        if (!open)
+        {
+            var dark = LampClock.Darkness(Lane.State.Hour);
+            foreach (var lamp in bulbs)
+            {
+                lamp.Visible = dark > .02f;
+                lamp.LightEnergy = dark * 1.35f;
+            }
+            return;
+        }
+        for (int i = 0; i < gates.Length; i++)
+        {
+            float x = 2 + 4 * i;
+            bool near = false;
+            foreach (var body in Lane.State.Bodies)
+                if (Mathf.Abs(body.X - 76 - x) < 1.12f && Mathf.Abs(body.Z + 19.5f) < 1.45f)
+                { near = true; break; }
+            var gate = gates[i];
+            gate.Position = gate.Position.MoveToward(new Vector3(x - (near ? 1.87f : 0), 0, -.61f), (float)delta * 3.6f);
+        }
+        board.Refresh(Session);
     }
 }

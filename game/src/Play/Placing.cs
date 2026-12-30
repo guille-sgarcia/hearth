@@ -185,6 +185,22 @@ public static class Placing
             place.Hidden = true;
             return place;
         }
+        // Station seat contacts are separate from the unobstructed walking targets.
+        if (agent.Story == 0 && agent.X is >= 73 and <= 84 && agent.Z is >= -25 and <= -13 &&
+            action is null or "shift" or "talk" or "wait" && agent.Posture != "go")
+        {
+            Placement Seat(float x, float z, float yaw) => new()
+                { X = x, Z = z, Seat = .46f, Floor = 0, Kind = PoseKind.Sit, Yaw = yaw };
+            if (action == "shift" && Math.Abs(agent.X - 76) < .3 && Math.Abs(agent.Z + 16.5) < .36)
+                return Seat(76, -16.32f, 0);
+            if (Math.Abs(agent.X - 80.45) < .28 && Math.Abs(agent.Z + 16.35) < .28)
+                return Seat(80.7f, -15.2f, MathF.PI / 2);
+            if (Math.Abs(agent.X - 82.55) < .28 && Math.Abs(agent.Z + 14.1) < .28)
+                return Seat(82.3f, -15.2f, -MathF.PI / 2);
+            if (Math.Abs(agent.Z + 21.5) < .28)
+                foreach (var x in new[] { 77.55f, 81.55f })
+                    if (Math.Abs(agent.X - x) < .28) return Seat(x - .85f, -21.5f, MathF.PI / 2);
+        }
         var talking = agent.Attention == "talk" || action == "talk" || agent.Speaking;
         if (action == "use" && agent.ObjectId is { } id && objects.TryGetValue(id, out var obj))
         {

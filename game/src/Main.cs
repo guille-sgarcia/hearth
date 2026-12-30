@@ -206,6 +206,12 @@ public partial class Main : Node3D
         if (hour is { } startHour) world.Clock.Minute = startHour * 60;
         if (day is { } startDay && startDay >= 1) world.Clock.Day = System.Math.Floor(startDay);
         if (seasonDays is { } length) Town.SetSeasonDays(world, length);
+        _stationReview = _shot != null && slot == null && !saved && System.Array.Exists(OS.GetCmdlineUserArgs(), arg => arg == "--station-review");
+        if (_stationReview)
+        {
+            StationReview.Seat(world);
+            _shotPace = 0;
+        }
         _session = new PlaySession(world, saves);
         // (A save that could not be read is said to the player too, once there is a HUD to say it.)
         if (opened != null) _session.Say(opened);
@@ -238,12 +244,12 @@ public partial class Main : Node3D
         var shells = new Node3D { Name = "WorkplaceShells" };
         AddChild(shells);
         WorkplaceShells.Place(shells);
-        AddChild(new StationShell { Name = "PoliceStation" });
 
         _camera = new OrbitCamera { Name = "Camera" };
         _view = new LaneView(_state, city, _air, _camera) { ProcessPriority = -10 };
         AddChild(_view);
         _view.Batches.Also(shells);
+        AddChild(new StationShell { Name = "PoliceStation", Lane = _view, Session = _session });
         AddChild(_camera);
         _people = new PeopleView(!syncBuilds) { MaxFigures = maxPeople };
         _people.Faces.UnionWith(faces);
@@ -651,8 +657,11 @@ public partial class Main : Node3D
     int _exitWait;
     bool _ended;
 
+    bool _stationReview;
+
     void Snap(string path)
     {
+        if (_stationReview) StationReview.Count(GetNode<Node3D>("PoliceStation"));
         var image = GetViewport().GetTexture()?.GetImage();
         if (image != null) image.SavePng(path);
         else GD.PushWarning("No picture to save (headless?)");
