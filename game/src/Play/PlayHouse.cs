@@ -124,7 +124,7 @@ public partial class PlayHouse : Node3D
             }
             var shell = _shells[i];
             var covered = model.FloorFinishes.Count > 0;
-            shell.House.SkipGroundFloors = model.AdoptedStructureId != null && !covered;
+            shell.House.SkipGroundFloors = model.AdoptedStructureId != null && Hearth.Core.Sim.HomePlots.Find(model.AdoptedStructureId) == null && !covered;
             shell.Show(model);
             GD.Print($"House: {model.Walls.Count} walls, {shell.Solids} street walls, {shell.Doors} doors drawn in play ({model.ResidencePlaceId})");
             if (model.AdoptedStructureId is not { } adopted) continue;

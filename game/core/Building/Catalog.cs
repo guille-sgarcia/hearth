@@ -79,6 +79,7 @@ public static class Catalog
         K("pantry", "Pantry", "kit", "pantry", M.food, "food_storage", null, 0.8, 0.6) with { Swatches = "wood+paint" },
         K("seat", "Seat", "kit", "seat", M.seat, "seat", null, 0.6, 0.6) with { Swatches = ANY },
         K("table", "Table", "kit", "table", M.table, "table", null, 1.1, 0.7) with { Decor = 0.5, Swatches = "wood+paint" },
+        K("toilet", "Toilet", "kit", "prop", M.prop, "prop", "toilet", 0.66, 0.78),
         K("fridge", "Fridge", "kit", "prop", M.prop, "prop", "fridge", 0.7, 0.68),
         K("range", "Range", "kit", "prop", M.prop, "prop", "range", 0.76, 0.66),
         K("wall-oven", "Wall oven", "kit", "prop", M.prop, "prop", "wall-oven", 0.62, 0.62),

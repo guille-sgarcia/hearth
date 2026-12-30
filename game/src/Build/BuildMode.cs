@@ -232,6 +232,7 @@ public partial class BuildMode : Node3D
         var points = model.Walls.SelectMany((w) => new[] { w.A, w.B }).ToList();
         var centre = points.Count > 0
             ? new Vec2(points.Average((p) => p.X), points.Average((p) => p.Z))
+            : HomePlots.Find(model.AdoptedStructureId) is { } plot ? new Vec2((plot.MinX + plot.MaxX) / 2, (plot.MinZ + plot.MaxZ) / 2)
             : Geom.CityToLocal(model.CityAnchor, new Vec2(_playCamera?.GlobalPosition.X ?? 0, _playCamera?.GlobalPosition.Z ?? 0));
         var city = Geom.LocalToCity(model.CityAnchor, centre);
         Camera.Yaw = -0.35f;
@@ -267,8 +268,19 @@ public partial class BuildMode : Node3D
         _world.BuildRevision += 1;
         BuildLife.PublishHousehold(_world);
         var covered = _session.Model.FloorFinishes.Count > 0;
-        Household.SkipGroundFloors = _session.Model.AdoptedStructureId != null && !covered;
+        Household.SkipGroundFloors = _session.Model.AdoptedStructureId != null && HomePlots.Find(_session.Model.AdoptedStructureId) == null && !covered;
         Household.Sync(_session.Model);
+        if (HomePlots.Find(_session.Model.AdoptedStructureId) is { } plot)
+        {
+            var line = new StandardMaterial3D { AlbedoColor = new Color("#ffdc8c"), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+            void Edge(double x, double z, float w, float d) => Household.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(w, 0.025f, d), Material = line },
+                Position = new Vector3((float)x, 0.07f, (float)z),
+            });
+            foreach (var z in new[] { plot.MinZ, plot.MaxZ }) Edge((plot.MinX + plot.MaxX) / 2, z, 12, 0.055f);
+            foreach (var x in new[] { plot.MinX, plot.MaxX }) Edge(x, (plot.MinZ + plot.MaxZ) / 2, 0.055f, 12);
+        }
         _ghostRoot.Transform = Household.Transform;
         if (_lane != null && _session.Model.AdoptedStructureId is { } adopted)
         {

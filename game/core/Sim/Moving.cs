@@ -30,19 +30,22 @@ public static partial class HomeHousing
         if (home == null || purse == null) return new();
         var credit = Proceeds(world, home, sell);
         var offers = new List<HomeOffer>();
-        foreach (var id in Lodging.HOUSES)
+        foreach (var id in Lodging.HOUSES.Concat(HomePlots.Sites.Select(s => s.Id).Where(world.Buildings.ContainsKey)))
         {
             var name = Layout.StructureById(id)!.Name;
             var price = PriceOf(world, id);
             var rent = RentMarks(id);
-            var due = (buy ? price : Catalog.MOVE_COST_MARKS) - credit;
+            var owned = HomePlots.Owned(world, id, householdId);
+            var due = (owned ? 0 : buy ? price : Catalog.MOVE_COST_MARKS) - credit;
             var beds = world.Objects.Count(o => o.ChunkId == id && o.Unreachable != true && ObjectActions.FixtureOf(o) == "bed");
             string? reason = null;
             if (home.HomeChunkId == id) reason = "You live here";
             else if (world.Households.Any(h => h.HomeChunkId == id && h.MemberIds.Count > 0)) reason = "Occupied";
+            else if (world.PlotOwners.ContainsKey(id) && !owned) reason = "Already owned";
+            else if (HomePlots.Find(id) != null && HomePlots.Missing(world.Buildings[id]) is { } missing) reason = missing;
             else if (home.MemberIds.Count == 0) reason = "Nobody to move";
             else if (purse.Marks < due) reason = $"Need {due - purse.Marks} more marks";
-            else if (purse.Arrears > 0 && !buy && rent >= purse.WeeklyRentMarks) reason = "Pay the overdue rent first";
+            else if (purse.Arrears > 0 && !owned && !buy && rent >= purse.WeeklyRentMarks) reason = "Pay the overdue rent first";
             else if (beds == 0 && world.Buildings.ContainsKey(id)) reason = "No usable bed";
             offers.Add(new(id, name, price, rent, beds, due, reason));
         }
@@ -96,11 +99,13 @@ public static partial class HomeHousing
 
     public static TenureResult MoveHome(World world, string householdId, string lot, bool buy = false, bool sell = false)
     {
+        BuildLife.PublishHousehold(world);
         var offer = Homes(world, householdId, buy, sell).FirstOrDefault(o => o.Lot == lot);
         if (offer == null) return TenureResult.Refused("No such home or household");
         if (offer.Reason != null) return TenureResult.Refused(offer.Reason);
         var home = Households.HouseholdById(world, householdId)!;
         var from = home.HomeChunkId;
+        buy |= HomePlots.Owned(world, lot, home.Id);
         var house = Layout.StructureById(lot)!;
         var place = new CityPlace { Id = lot, Kind = "residence", Name = offer.Name,
             X = (house.MinX + house.MaxX) / 2, Z = (house.MinZ + house.MaxZ) / 2, Radius = 8 };
@@ -113,6 +118,7 @@ public static partial class HomeHousing
         var retired = world.Households.Where(h => h.HomeChunkId == lot).Select(h => h.Id).ToHashSet();
         world.Households.RemoveAll(h => retired.Contains(h.Id));
         world.Economy = economy with { Households = economy.Households.Where(h => !retired.Contains(h.Id)).ToList() };
+        world.PlotOwners.Remove(lot);
         home.HomeChunkId = lot;
         home.Name = offer.Name;
         home.Tenure = buy ? "own" : "rent";

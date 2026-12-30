@@ -112,6 +112,12 @@ public static class HudSimCommands
             case HudCommand.ToSchool sent:
                 if (Upbringing.Send(world, sent.AgentId)) notice?.Invoke($"{Family.NameOf(world, sent.AgentId)} is off to school");
                 break;
+            case HudCommand.BuyPlot plot when Player() is { } buyer:
+            {
+                var result = HomePlots.Buy(world, buyer.HouseholdId, plot.Lot);
+                notice?.Invoke(result.Detail ?? result.Reason ?? "");
+                break;
+            }
             case HudCommand.MoveHome move when Player() is { } mover:
             {
                 var result = HomeHousing.MoveHome(world, mover.HouseholdId, move.Lot, move.Purchase, move.Sell);

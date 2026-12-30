@@ -168,10 +168,12 @@ public static class BuildLife
     /// <summary>Flood the walk grid from just inside the adopted house's front door, over the house and its yard.</summary>
     public static IReach? HouseReach(HouseholdModel model)
     {
-        var structure = Layout.STRUCTURES.FirstOrDefault(item => item.Id == model.AdoptedStructureId);
+        var structure = Layout.StructureById(model.ResidencePlaceId);
         if (structure == null || structure.DoorX == null) return null;
         var north = Steps.DoorFacesNorth(structure);
-        var start = Grid.CellOf(structure.DoorX.Value, north ? structure.MaxZ - 0.8 : structure.MinZ + 0.8);
+        var start = Occupy.WalkField().Entries.TryGetValue(structure.Id, out var entrance)
+            ? Grid.CellOf(entrance.Inside.X, entrance.Inside.Z)
+            : Grid.CellOf(structure.DoorX.Value, north ? structure.MaxZ - 0.8 : structure.MinZ + 0.8);
         var lo = Grid.CellOf(structure.MinX - REACH_YARD, structure.MinZ - REACH_YARD);
         var hi = Grid.CellOf(structure.MaxX + REACH_YARD, structure.MaxZ + REACH_YARD);
         var reach = new FloodReach { LoIx = lo.Ix, LoIz = lo.Iz, HiIx = hi.Ix, HiIz = hi.Iz, Cols = hi.Ix - lo.Ix + 1 };
@@ -225,13 +227,21 @@ public static class BuildLife
 
     public static Vec2 ToCity(HouseholdModel model, Vec2 point) => Geom.LocalToCity(model.CityAnchor, point);
 
+    public static bool OutsideLot(HouseholdModel model)
+    {
+        if (model.AdoptedStructureId is not { } id || Layout.ChunkById(id)?.Bounds is not { } b) return false;
+        bool Out(Vec2 at) => at.X < b.MinX || at.X > b.MaxX || at.Z < b.MinZ || at.Z > b.MaxZ;
+        return model.Walls.Any(w => Out(w.A) || Out(w.B)) || model.Furniture.Any(p => p.Builtin == null && Out(p.Position)) ||
+            model.Stairs.Any(s => Out(s.Position)) || model.Floors?.Any(f => Out(f.A) || Out(f.B)) == true;
+    }
+
     public static BuildingResult<HouseholdModel> OpenHome(World world, string? lot = null)
     {
         var player = world.Agents.FirstOrDefault(a => a.Role == "player");
         var home = world.Households.FirstOrDefault(h => h.Id == player?.HouseholdId);
         if (home == null || PurseHousehold(world) == null) return Model.Fail("household", "Choose a household first");
         lot ??= home.HomeChunkId;
-        if (lot != home.HomeChunkId) return Model.Fail("permission", $"You can only edit your own home, {home.Name}");
+        if (lot != home.HomeChunkId && !HomePlots.Owned(world, lot, home.Id)) return Model.Fail("permission", $"You can only edit your own home, {home.Name}");
         return Model.Ok(ShellFor(world, home.Id, lot));
     }
 

@@ -65,6 +65,7 @@ public static class SaveFormat
         {
             Write(writer, "buildings", world.Buildings);
             Write(writer, "buildingLot", world.BuildingLot);
+            if (world.PlotOwners.Count > 0) Write(writer, "plotOwners", world.PlotOwners);
         }
         Write(writer, "buildRevision", world.BuildRevision);
         Write(writer, "duties", world.Duties);
@@ -213,6 +214,8 @@ public static class SaveFormat
         world.Watch = null;
         HomeHousing.EnsureTenure(world);
         world.Buildings ??= new();
+        world.PlotOwners = (world.PlotOwners ?? new()).Where(p => HomePlots.Find(p.Key) != null && world.Buildings.ContainsKey(p.Key)
+            && world.Households.Any(h => h.Id == p.Value) && !world.Households.Any(h => h.HomeChunkId == p.Key)).ToDictionary();
         if (world.Buildings.Count == 0) world.Building = Link.EmptyLot();
         if (world.BuildingLot == null || !world.Buildings.ContainsKey(world.BuildingLot)) world.BuildingLot = world.Buildings.Keys.First();
         if (world.Economy == null || world.BondCity == null) Link.AttachModules(world);

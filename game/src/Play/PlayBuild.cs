@@ -89,18 +89,35 @@ public partial class PlayBuild : Node
             var serial = ++request;
             var buying = buy.ButtonPressed;
             var selling = sell.ButtonPressed;
-            var offers = await _session.Sim.Ask(world =>
+            var (offers, plots) = await _session.Sim.Ask(world =>
             {
                 var id = world.Agents.First(a => a.Role == "player").HouseholdId;
-                return HomeHousing.Homes(world, id, buying, selling);
+                return (HomeHousing.Homes(world, id, buying, selling), HomePlots.Offers(world, id));
             });
             if (!GodotObject.IsInstanceValid(rows) || serial != request) return;
             foreach (var child in rows.GetChildren()) { rows.RemoveChild(child); child.QueueFree(); }
+            foreach (var plot in plots)
+            {
+                var row = Row(14);
+                rows.AddChild(row);
+                var label = Text("MetaLabel", $"{plot.Name}   ·   {(plot.Owned ? "Your plot" : "Empty plot")}   ·   12 × 12 m");
+                label.SizeFlagsHorizontal = Godot.Control.SizeFlags.ExpandFill;
+                row.AddChild(label);
+                var button = Button("PillButton", plot.Reason ?? (plot.Owned ? "Build" : $"Buy plot · {plot.Cost}"), () =>
+                {
+                    popup.Hide();
+                    if (plot.Owned) OpenLot(plot.Lot);
+                    else _session.Post(new HudCommand.BuyPlot(plot.Lot));
+                });
+                button.Disabled = plot.Reason != null;
+                row.AddChild(button);
+            }
             foreach (var offer in offers)
             {
                 var row = Row(14);
                 rows.AddChild(row);
-                var label = Text("MetaLabel", $"{offer.Name}   ·   {offer.Beds} beds   ·   {offer.Rent} rent   ·   {offer.Price} to buy");
+                var terms = plots.Any(p => p.Lot == offer.Lot && p.Owned) ? "Owned" : $"{offer.Rent} rent   ·   {offer.Price} to buy";
+                var label = Text("MetaLabel", $"{offer.Name}   ·   {offer.Beds} beds   ·   {terms}");
                 label.SizeFlagsHorizontal = Godot.Control.SizeFlags.ExpandFill;
                 row.AddChild(label);
                 var due = offer.Due >= 0 ? $"Pay {offer.Due}" : $"Receive {-offer.Due}";

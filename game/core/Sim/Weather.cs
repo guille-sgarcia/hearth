@@ -188,8 +188,16 @@ public static class Streams
         foreach (var agent in world.Agents) if (agent.Role == "player") { player = agent; break; }
         player ??= world.Agents[0];
         var current = world.ActiveChunks;
-        if (SameChunks(current, player.X, player.Z, radius, radius + margin)) return current;
+        var plots = world.Buildings.ContainsKey(HomePlots.Sites[0].Id) || world.Buildings.ContainsKey(HomePlots.Sites[1].Id);
+        if (!plots && SameChunks(current, player.X, player.Z, radius, radius + margin)) return current;
         var next = NextActiveChunks(current, player.X, player.Z, radius, margin);
+        if (plots)
+        {
+            foreach (var site in HomePlots.Sites)
+                if (world.Buildings.ContainsKey(site.Id) && Layout.DistanceToAabb(player.X, player.Z, HomePlots.Chunk(site).Bounds) <= radius + (current.Contains(site.Id) ? margin : 0))
+                    next.Add(site.Id);
+            if (System.Linq.Enumerable.SequenceEqual(next, current)) return current;
+        }
         world.ActiveChunks = next;
         return next;
     }

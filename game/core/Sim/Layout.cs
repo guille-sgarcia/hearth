@@ -177,13 +177,13 @@ public static partial class Layout
     public static Structure? StructureById(string id)
     {
         foreach (var s in STRUCTURES) if (s.Id == id) return s;
-        return null;
+        return HomePlots.Find(id);
     }
 
     public static Chunk? ChunkById(string id)
     {
         foreach (var c in CHUNKS) if (c.Id == id) return c;
-        return null;
+        return HomePlots.Find(id) is { } plot ? HomePlots.Chunk(plot) : null;
     }
 
     public static double DistanceToAabb(double x, double z, Aabb box)
@@ -210,6 +210,7 @@ public static partial class Layout
                 }
             }
         }
+        if (best == null && InsideClosedHouse(x, z) is { } house && HomePlots.Find(house.Id) != null) return HomePlots.Chunk(house);
         return best;
     }
 
@@ -230,6 +231,10 @@ public static partial class Layout
             if (s.Kind != "house") continue;
             if (x > s.MinX + 0.2 && x < s.MaxX - 0.2 && z > s.MinZ + 0.28 && z < s.MaxZ - 0.2) return s;
         }
+        if (z <= -12 && x >= 36)
+            foreach (var plot in HomePlots.Sites)
+                if (x >= plot.MinX && x <= plot.MaxX && z >= plot.MinZ && z <= plot.MaxZ &&
+                    Hearth.Core.Building.Occupy.PlateTopAt(x, z, 0) != null) return plot;
         return null;
     }
 

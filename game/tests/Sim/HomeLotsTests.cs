@@ -102,4 +102,64 @@ public class HomeLotsTests
         Assert.Contains(copy.Objects, o => o.ChunkId == "maple-house" && o.Kind == "cupboard");
         Assert.Equal("ash", copy.Economy.Leases.Single(l => l.PlaceId == "maple-house").OccupantHouseholdId);
     }
+
+    [Theory]
+    [InlineData("alder-house", 42)]
+    [InlineData("hazel-house", 58)]
+    public void BuyABarePlotThenLiveInTheRoomYouBuild(string lot, double x)
+    {
+        var world = Worlds.CreateLane(7);
+        var starting = Marks(world, "ash");
+        Assert.True(HomePlots.Buy(world, "ash", lot).Ok);
+        Assert.Equal(starting - HomePlots.Price, Marks(world, "ash"));
+        Assert.False(HomePlots.Buy(world, "birch", lot).Ok);
+        world = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world));
+        Assert.True(HomePlots.Owned(world, lot, "ash"));
+        Assert.False(HomeHousing.MoveHome(world, "ash", lot).Ok);
+        var shell = BuildLife.OpenHome(world, lot).Value;
+        Assert.Empty(shell.Walls);
+        shell = Hearth.Core.Building.Validate.TryAddRoom(shell, "main", new(x - 4, -22), new(x + 4, -14)).Value;
+        Assert.Contains("door", HomePlots.Missing(shell));
+        shell = Hearth.Core.Building.Validate.TryAddOpening(shell, new Opening
+        {
+            Id = "front", WallId = "main-north", Along = 3.4, Kind = "door", Width = 1.2, Height = 2.05,
+        }).Value;
+        foreach (var (id, dx) in new[] { ("bed", -2.1), ("fridge", 0.7), ("toilet", 2.7) })
+        {
+            Assert.Contains(id, HomePlots.Missing(shell));
+            var entry = Catalog.ShelfEntry(id)!;
+            var result = Hearth.Core.Building.Validate.TryAddFurniture(shell, new FurniturePiece
+            {
+                Id = id, Kind = entry.Kind!, Catalog = entry.Catalog, Footprint = entry.Footprint!,
+                Position = new(x + dx, -20.5),
+            });
+            Assert.True(result.Ok, string.Join(", ", result.Issues.Select(i => i.Message)));
+            shell = result.Value;
+        }
+        Assert.Null(HomePlots.Missing(shell));
+        BuildPlayTests.Commit(world, new BuildingSession("lane", shell));
+        var move = HomeHousing.MoveHome(world, "ash", lot);
+        Assert.True(move.Ok, move.Reason);
+        var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world));
+        BuildLife.PublishHousehold(copy);
+        Assert.Equal("own", Households.HouseholdById(copy, "ash")!.Tenure);
+        Assert.Equal(0, copy.Economy.Households.Single(h => h.Id == "ash").WeeklyRentMarks);
+        var jonah = copy.Agents.Single(a => a.Id == "jonah");
+        Assert.True(Commute.AtHome(jonah));
+        Assert.Equal(lot, Hearth.Core.Sim.Layout.InsideClosedHouse(jonah.X, jonah.Z)?.Id);
+        Assert.Contains(lot, copy.ActiveChunks);
+        var step = Households.DoorStep(lot)!.Value;
+        Assert.NotNull(Grid.FindPath(step.X, step.Z, jonah.X, jonah.Z));
+        Assert.NotNull(Grid.FindPath(jonah.X, jonah.Z, x, -8));
+        var guest = copy.Agents.Single(a => a.Id == "adele");
+        (guest.X, guest.Z) = (step.X, step.Z);
+        Assert.Equal("ash", Households.NearestHostDoor(copy, guest)?.HouseholdId);
+        foreach (var fixture in new[] { "bed", "larder", "toilet" })
+        {
+            var obj = copy.Objects.First(o => o.ChunkId == lot && ObjectActions.FixtureOf(o) == fixture);
+            Assert.True(Households.MayEnter(copy, jonah, obj));
+            Assert.NotEqual(true, obj.Unreachable);
+            Assert.NotNull(Grid.FindPath(jonah.X, jonah.Z, obj.UseX, obj.UseZ));
+        }
+    }
 }

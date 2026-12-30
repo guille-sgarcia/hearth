@@ -495,6 +495,7 @@ public sealed class World : JsObject
     public double EconomyRemainder { get; set; }
     public CityRelationships BondCity { get; set; } = null!;
     public Dictionary<string, HouseholdModel> Buildings { get; set; } = new();
+    public Dictionary<string, string> PlotOwners { get; set; } = new();
     public string BuildingLot { get; set; } = "cinder-green";
 
     /// <summary>The current workbench for single-lot tools. Also reads the schema 2 building.</summary>

@@ -22,8 +22,8 @@ public static partial class HomeHousing
 
     public static double HouseSpan(string homeChunkId)
     {
-        var structure = Layout.STRUCTURES.FirstOrDefault((item) => item.Id == homeChunkId && item.Kind == "house");
-        if (structure == null) return 0;
+        var structure = Layout.StructureById(homeChunkId);
+        if (structure?.Kind != "house") return 0;
         var width = structure.MaxX - structure.MinX;
         var depth = structure.MaxZ - structure.MinZ;
         return JsMath.Round(width * depth);
@@ -169,7 +169,8 @@ public static class Households
 
     public static Spot? DoorStep(string chunkId)
     {
-        var house = Layout.STRUCTURES.FirstOrDefault((item) => item.Id == chunkId && item.Kind == "house");
+        if (Hearth.Core.Building.Occupy.WalkField().Entries.TryGetValue(chunkId, out var entry)) return entry.Outside;
+        var house = Layout.StructureById(chunkId);
         if (house == null || house.DoorX == null) return null;
         var northOfLane = house.MinZ > 0;
         return new Spot(house.DoorX.Value, northOfLane ? house.MinZ - 1.15 : house.MaxZ + 1.15);

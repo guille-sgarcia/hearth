@@ -32,6 +32,7 @@ public sealed record FieldAddress(string Id, string Name, double X, double Z);
 public sealed record WalkField
 {
     public HashSet<string> OmitStructures { get; init; } = new();
+    public Dictionary<string, Hearth.Core.Sim.PlotDoor> Entries { get; } = new();
     public List<WalkField>? Lots { get; init; }
     /// <summary>The layout pieces the shell carries itself (<see cref="HouseholdModel.Builtins"/>), whose baked footprints go.</summary>
     public HashSet<string>? OmitPieces { get; init; }
@@ -287,7 +288,8 @@ public static class Occupy
 
     public static void PublishModels(IEnumerable<HouseholdModel> models, bool ashBath, bool openLawn)
     {
-        var lots = models.Select(FieldFromModel).ToList();
+        var placed = models.ToList();
+        var lots = placed.Select(FieldFromModel).ToList();
         var next = lots.Count == 1 ? lots[0] : new WalkField
         {
             Lots = lots,
@@ -300,6 +302,8 @@ public static class Occupy
             Terrain = lots.SelectMany(l => l.Terrain).ToList(),
             Addresses = lots.SelectMany(l => l.Addresses).ToList(),
         };
+        foreach (var shell in placed)
+            if (Hearth.Core.Sim.HomePlots.Entrance(shell) is { } entry) next.Entries[shell.ResidencePlaceId] = entry;
         if (openLawn) next = next with { OmitPieces = new HashSet<string>(next.OmitPieces ?? new HashSet<string>()) { Hearth.Core.Sim.Layout.UNDRAWN } };
         SetWalkField(ashBath ? AshBath.Close(next) : next);
     }
