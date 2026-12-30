@@ -12,6 +12,12 @@ public sealed record HudNeed(string Id, string Label, double Value);
 /// </summary>
 public sealed record HudBond(string AgentId, string FirstName, string Word, string Title, string Stage = "")
 {
+    public string FullName { get; init; } = "";
+    public string Style => Word switch { "Sore" => "knotted", "Guarded" => "frayed", "New" => "dotted",
+        "Known" or "Distant" => "single", _ => "twisted" };
+    public string Activity { get; init; } = "";
+    public string Place { get; init; } = "";
+    public string? ApologyId { get; init; }
     public RememberedLines Memories { get; init; } = new(null, null);
 }
 
@@ -184,6 +190,8 @@ public sealed record HudState
     /// <summary>Fresh lines of conversation near the played person, for the bubbles over heads.</summary>
     public List<HudTalk> Talks { get; init; } = new();
     /// <summary>The household journal and the evening's recap; null before anything has been written.</summary>
+    public IReadOnlyDictionary<string, string> PersonNames { get; init; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, IReadOnlyList<ReactionThread>> HouseholdReactions { get; init; } = new Dictionary<string, IReadOnlyList<ReactionThread>>();
     public IReadOnlyList<ReactionThread> RecentReactions { get; init; } = System.Array.Empty<ReactionThread>();
     public HudJournal? Journal { get; init; }
     /// <summary>The household's family and the lane's tree; null where families are off.</summary>

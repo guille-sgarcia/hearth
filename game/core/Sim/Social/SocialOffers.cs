@@ -12,6 +12,7 @@ public sealed record SocialMenu(string Name, string Note, List<SocialOffer> Offe
 /// <summary>Kind is "accept", "refuse" or "change".</summary>
 public sealed record SocialReply(string Kind, string Line, bool Snub = false, string? OfferId = null)
 {
+    public bool Busy { get; init; }
     public bool FromMood { get; init; }
     public bool FromBond { get; init; }
     public static SocialReply Accept(string line) => new("accept", line);
@@ -73,20 +74,20 @@ public static class SocialOffers
         var pose = SocialModel.PostureOf(target);
         var mood = Needs.MoodLabel(target);
         var b = BaseOf(offerId);
-        if (pose == "sleep") return SocialReply.Refuse($"{name} is asleep.");
-        if (pose == "wash") return SocialReply.Refuse($"{name} is not free.");
+        if (pose == "sleep") return SocialReply.Refuse($"{name} is asleep.") with { Busy = true };
+        if (pose == "wash") return SocialReply.Refuse($"{name} is not free.") with { Busy = true };
         if (SocialDay.RefusedYesterdayOffer(world, actor.Id, target.Id, b))
         {
             if (b is "chat" or "leave" or "join" or "apology") return SocialReply.Refuse($"{name} still wants some space.");
             return SocialReply.Change("chat", $"{name} remembers yesterday: \"Not that again. A short word.\"");
         }
-        if (target.Role == "player" && Steering(world)) return SocialReply.Refuse($"{name} is on the way somewhere.");
+        if (target.Role == "player" && Steering(world)) return SocialReply.Refuse($"{name} is on the way somewhere.") with { Busy = true };
         if (Life.Answer(world, actor, target, b) is { } felt) return felt;
         if (mood == "Worn out" && b != "chat" && b != "apology")
         {
             return b is "walk" or "meal" or "sit"
                 ? SocialReply.Change("chat", $"{name} is worn out: \"Just a short word.\"")
-                : SocialReply.Refuse($"{name} is too tired for that.");
+                : SocialReply.Refuse($"{name} is too tired for that.") with { Busy = true };
         }
         if (pose == "work" && b != "chat" && b != "opening") return SocialReply.Change("chat", $"{name} is at the desk: \"Only a quick word.\"");
         if ((b == "walk" || b == "sit") && pose == "eat") return SocialReply.Change("meal", $"{name} is eating: \"Stay and talk.\"");
@@ -137,7 +138,7 @@ public static class SocialOffers
             if (pose == "walk") return SocialReply.Change("walk", $"{name} doesn't stop, but you can walk along.");
             // (With lives: a near stranger saying "not now" is no snub; from someone who knows you, or holds a grudge, it is.)
             var snub = world.LifeOff || toward.Familiarity >= 40 || toward.Resentment >= 30;
-            return SocialReply.Refuse($"{name} keeps their distance.", snub) with { FromBond = target.Needs.Energy >= 18 && target.Needs.Hunger >= 16 };
+            return SocialReply.Refuse($"{name} keeps their distance.", snub) with { Busy = target.Needs.Energy < 18 || target.Needs.Hunger < 16, FromBond = target.Needs.Energy >= 18 && target.Needs.Hunger >= 16 && target.Needs.Social < 70 };
         }
         if (b == "meal" && pose != "eat" && mood != "Hungry") return SocialReply.Change("chat", $"{name} isn't eating. \"We can just talk.\"");
         return SocialReply.Accept($"{name} is in.");
@@ -474,7 +475,7 @@ public static class SocialOffers
         var reply = AnswerOffer(world, actor, target, offerId);
         if (reply.Kind == "refuse")
         {
-            ReactionHistory.Record(world, target, actor, "refuse", reply.FromBond ? -1 : 0, reply.Line, fromMood: reply.FromMood);
+            ReactionHistory.Record(world, target, actor, "refuse", reply.FromBond ? -1 : 0, reply.Line, fromMood: reply.FromMood, busy: reply.Busy);
             if (reply.Snub)
             {
                 SocialModel.Nudge(world, target.Id, actor.Id, ("friendship", -8), ("closeness", -6), ("resentment", 10), ("familiarity", 2));

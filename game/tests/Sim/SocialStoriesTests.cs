@@ -215,4 +215,17 @@ public class SocialStoriesTests
         }
         Assert.DoesNotContain(a.Memory, m => SocialStories.Known(m.Kind));
     }
+
+    [Fact]
+    public void AttractionAloneDoesNotBlameASlight()
+    {
+        var (w, a, b, _, _) = Scene();
+        Life.SeedBackstory(w, a.Id, new Backstory { Ties = new[] { new BackstoryTie(b.Id, "partners") } });
+        var row = SocialModel.Feelings(w, b.Id, a.Id);
+        row.Friendship = 80;
+        row.Attraction = 5;
+        Life.Remember(w, b, "offended", "A slight", a.Id, -0.15, 20);
+        Assert.True(SocialOffers.PerformSocial(w, a, b, "plan_date").Refused);
+        Assert.Empty(ReactionHistory.Recent(w, a.Id).First().Causes);
+    }
 }

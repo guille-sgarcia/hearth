@@ -164,7 +164,7 @@ public static partial class Life
                     {
                         Remember(world, a, "drifted", $"Drifted apart from {First(b)}", b.Id, -0.3, 35);
                         Remember(world, b, "drifted", $"Drifted apart from {First(a)}", a.Id, -0.3, 35);
-                        Journal.Note(world, "drift", 34, $"{First(a)} and {First(b)} have drifted apart{Journal.Why(world, a, b)}", a.Id, b.Id);
+                        Journal.Note(world, "drift", 34, $"{First(a)} and {First(b)} have drifted apart{(Journal.Because(world, a, b, pairOnly: true) is { } drift ? " " + drift.Clause : "")}", a.Id, b.Id);
                     }
                 }
                 // Rivals and enemies.
@@ -178,7 +178,7 @@ public static partial class Life
                     {
                         var word = feud == "enemies" ? "enemies" : "rivals";
                         // What it came to is said with what it came from (before this memory joins the pile).
-                        var cause = Journal.Because(world, a, b);
+                        var cause = Journal.Because(world, a, b, pairOnly: true);
                         var sore = cause?.Holder ?? a;
                         var with = sore.Id == a.Id ? b : a;
                         var story = feud == "enemies"
@@ -583,8 +583,8 @@ public static partial class Life
                 AddMoodlet(world, target, $"flirt-{actor.Id}", $"{a} flirted with me", 5, "flirty", 240);
                 break;
             case "argue":
-                ReactionHistory.Record(world, actor, target, "argue", -1);
-                Journal.Note(world, "row", 58, $"{a} had it out with {t}{Journal.Why(world, actor, target)}", actor.Id, target.Id);
+                var rowSource = ReactionHistory.Record(world, actor, target, "argue", -1)?.EventSource;
+                Journal.Note(world, "row", 58, $"{a} had it out with {t}{Journal.Why(world, actor, target)}", new[] { actor.Id, target.Id }, rowSource);
                 Reactions.Stage(world, "row", actor, target);
                 break;
             case "kiss":
@@ -721,15 +721,16 @@ public static partial class Life
         bond.RomanceSince = Now(world);
         var i = First(initiator);
         var o = First(other);
-        ReactionHistory.Record(world, initiator, other, "breakup", -1);
+        var breakup = ReactionHistory.Record(world, initiator, other, "breakup", -1);
         var story = $"{i} broke up with {o}{Journal.Why(world, initiator, other)}";
-        Remember(world, initiator, "breakup", $"Broke up with {o}", other.Id, -0.5, 70);
+        var loss = Remember(world, initiator, "breakup", $"Broke up with {o}", other.Id, -0.5, 70);
+        if (breakup != null) breakup.ResultId = loss.Id;
         Remember(world, other, "breakup", $"{i} broke up with me", initiator.Id, -0.85, 85);
         SocialModel.Nudge(world, other.Id, initiator.Id, ("resentment", 15), ("closeness", -10), ("attraction", -10));
         SocialModel.Nudge(world, initiator.Id, other.Id, ("attraction", -15), ("closeness", -6));
         AddMoodlet(world, other, "breakup", "Heartbroken", -12, "sad", 2880);
         AddMoodlet(world, initiator, "breakup", "Broke it off", -5, "sad", 1440);
-        Tell(world, $"{i} and {o} broke up", new List<string> { initiator.Id, other.Id }, true, "breakup", 90, story);
+        Tell(world, $"{i} and {o} broke up", new List<string> { initiator.Id, other.Id }, true, "breakup", 90, story, loss.Id);
         Reactions.Stage(world, "breakup", initiator, other);
         world.Life!.Promises.RemoveAll((item) => (item.From == initiator.Id && item.To == other.Id) || (item.From == other.Id && item.To == initiator.Id));
         if (living && bond.Mover != null && bond.LeftHome != null && Households.HouseholdById(world, bond.LeftHome) != null)

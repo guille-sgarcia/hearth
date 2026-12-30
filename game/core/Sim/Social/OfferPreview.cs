@@ -9,18 +9,12 @@ public sealed class OfferPreview
     readonly Agent actor;
     readonly Agent target;
 
-    public OfferPreview(World source, Agent actor, Agent target)
+    public OfferPreview(World source, Agent actor, Agent target, SocialMenu? menu = null)
     {
         world = (World)source.ShallowCopy();
-        // EnsureSociety rewrites these rows and lists even on a read. Leave news and marks shared.
-        if (source.Society is { } society)
-        {
-            world.Society = (Society)society.ShallowCopy();
-            world.Society.Feelings = society.Feelings.Select(row => (DirectedFeelings)row.ShallowCopy()).ToList();
-            world.Society.Kin = society.Kin.ToList();
-            world.Society.Openings = society.Openings.Select(o => (SocialOpening)o.ShallowCopy()).ToList();
-            world.Society.Groups = society.Groups.Select(g => (Conversation)g.ShallowCopy()).ToList();
-        }
+        // Share the relationship table. A preview never normalises it or inserts a row.
+        world.PreviewingOffer = true;
+        world.PreviewMenu = menu;
         if (source.Life != null)
         {
             world.Life = (LifeState)source.Life.ShallowCopy();

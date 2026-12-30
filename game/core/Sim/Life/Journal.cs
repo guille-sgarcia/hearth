@@ -20,6 +20,10 @@ public sealed class JournalEntry : JsObject
     public double Weight { get; set; }
     /// <summary>The memory it was written from, if any (<see cref="Memory.Id"/>).</summary>
     public string? Source { get; set; }
+    public double? X { get; set; }
+    public double? Z { get; set; }
+    public double? Story { get; set; }
+    public List<string>? Names { get; set; }
     /// <summary>The events a line gathers when it speaks of several ("spent time with Nia, Ren and Tess").</summary>
     public List<string>? Of { get; set; }
     /// <summary>In the evening's recap; the rest of the page is under "Also".</summary>
@@ -104,9 +108,12 @@ public static partial class Journal
             same.Weight = Math.Min(100, Math.Max(same.Weight, weight) + 1);
             return same;
         }
+        var subject = people.Count > 0 ? Find(world, people[0]) : null;
         var entry = new JournalEntry
         {
             Id = $"j{JsNumber.Format(state.NextId)}", Day = world.Clock.Day, Minute = Math.Floor(world.Clock.Minute), Kind = kind,
+            X = subject?.X, Z = subject?.Z, Story = subject == null ? null : subject.Story ?? 0,
+            Names = people.Select(id => Find(world, id)?.Name ?? Family.NameOf(world, id)).ToList(),
             Text = Sentence(text), Who = people, Weight = Math.Max(0, Math.Min(100, weight)), Source = source,
         };
         state.NextId += 1;
@@ -219,6 +226,8 @@ public static partial class Journal
             if (chosen.Count >= PAGE || score < WORTH * 0.7) break;
             if (!chosen.Any((line) => Clash(line, entry))) chosen.Add(entry);
         }
+        foreach (var line in chosen)
+            line.Names ??= line.Who.Select(id => Find(world, id)?.Name ?? Family.NameOf(world, id)).ToList();
         page.Lines = InOrder(chosen);
         state.Days.RemoveAll((item) => item.Day == day);
         state.Days.Add(page);
@@ -315,6 +324,7 @@ public static partial class Journal
             var laughs = mine.Count((entry) => entry.Kind == "laugh") * 2 > mine.Count;
             left.Add(new JournalEntry
             {
+                X = mine[^1].X, Z = mine[^1].Z, Story = mine[^1].Story,
                 Id = mine[0].Id, Day = mine[0].Day, Minute = mine[^1].Minute, Kind = "company",
                 Text = Sentence($"{Name(world, member)} {(laughs ? "had a laugh with" : "spent time with")} {And(shown)}"),
                 Who = others.Prepend(member).ToList(), Weight = 12 + Math.Min(4, others.Count) * 2, Of = mine.Select((entry) => entry.Id).ToList(),
@@ -329,6 +339,7 @@ public static partial class Journal
             left.RemoveAll(mine.Contains);
             left.Add(new JournalEntry
             {
+                X = mine[^1].X, Z = mine[^1].Z, Story = mine[^1].Story,
                 Id = mine[0].Id, Day = mine[0].Day, Minute = mine[^1].Minute, Kind = "visit", Text = Sentence($"{Name(world, member)} went visiting, and {And(hosts.Select((id) => Name(world, id)).ToList())} asked them in"),
                 Who = hosts.Prepend(member).ToList(), Weight = 20, Of = mine.Select((entry) => entry.Id).ToList(),
             });
@@ -340,6 +351,7 @@ public static partial class Journal
             left.RemoveAll(calls.Contains);
             left.Add(new JournalEntry
             {
+                X = calls[^1].X, Z = calls[^1].Z, Story = calls[^1].Story,
                 Id = calls[0].Id, Day = calls[0].Day, Minute = calls[^1].Minute, Kind = "visit", Text = Sentence($"{And(callers.Select((id) => Name(world, id)).ToList())} came by {HomeOf(world, Find(world, calls[0].Who[0])!.HouseholdId)?.Name ?? "the house"}"),
                 Who = callers.Prepend(calls[0].Who[0]).ToList(), Weight = 20, Of = calls.Select((entry) => entry.Id).ToList(),
             });
@@ -401,6 +413,7 @@ public static partial class Journal
             Week = week, Tally = string.Join(" · ", tally),
             Lines = best.OrderBy((line) => line.Day).ThenBy((line) => line.Minute).Select((line) => new JournalEntry
             {
+                X = line.X, Z = line.Z, Story = line.Story, Names = line.Names?.ToList(),
                 Id = line.Id, Day = line.Day, Minute = line.Minute, Kind = line.Kind, Text = line.Text, Who = line.Who.ToList(), Weight = line.Weight, Source = line.Source, Of = line.Of?.ToList(),
             }).ToList(),
         });

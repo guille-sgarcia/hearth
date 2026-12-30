@@ -52,6 +52,12 @@ public class ReactionHistoryTests
         MemoryLink Link() => ReactionHistory.Recent(w, a.Id).Single(r => r.Kind == "away").Causes.Single();
         Assert.Equal(teller.Id, Link().Heard);
         Assert.Equal(source.Text, Link().From!.Text);
+        var copy = a.Memory.Single(m => m.Heard == teller.Id);
+        a.Memory.Remove(copy);
+        Assert.True(Link().Missing);
+        Assert.Equal(copy.Text, Link().Text);
+        Assert.Equal(source.Text, Link().From!.Text);
+        Assert.Equal("−", Link().Sign);
         teller.Memory.Remove(source);
         Assert.True(Link().From!.Missing);
         Assert.NotNull(Link().From!.Journal);
@@ -111,5 +117,79 @@ public class ReactionHistoryTests
         Assert.Equal(before, SaveFormat.SaveWorld(w, "fixed"));
         var result = SocialOffers.PerformSocial(w, b, a, id);
         Assert.Equal(result.Refused ? result.Line : null, preview);
+    }
+
+    [Fact]
+    public void FullSocialNeedAndLaterGrievanceAreSeparate()
+    {
+        var (w, a, b) = Pair();
+        a.Needs.Social = 80;
+        Life.Remember(w, a, "offended", "A slight", b.Id, -0.15, 20);
+        Assert.True(SocialOffers.PerformSocial(w, b, a, "chat").Refused);
+        var thread = ReactionHistory.Recent(w, a.Id).Single();
+        Assert.Equal("none", thread.Basis);
+        Assert.Empty(thread.Causes);
+        w.Clock.Minute++;
+        Life.Remember(w, b, "broken_promise", "Never came", a.Id, -0.8, 60);
+        Assert.Contains("promise", Journal.Because(w, a, b)!.Value.Clause);
+    }
+
+    [Fact]
+    public void ActiveMoodIncludesEventsAlongsideMemories()
+    {
+        var (w, a, b) = Pair();
+        var m = Life.Remember(w, a, "argument", "A row", b.Id, -0.55, 20);
+        a.Life!.Feeling = new Emotion { Name = "angry", Strength = 0.8 };
+        a.Life.Shown = new()
+        {
+            new Moodlet { Source = "memory", Id = m.Id!, Value = -2.2, Emotion = "angry" },
+            new Moodlet { Label = "Jealous", Value = -12, Emotion = "angry" }
+        };
+        Assert.True(SocialOffers.PerformSocial(w, b, a, "chat").Refused);
+        var r = ReactionHistory.Recent(w, a.Id).Single();
+        Assert.Equal("mood", r.Basis);
+        Assert.Equal("Partly because", r.Heading);
+        Assert.Contains("Jealous", r.MoodLabels);
+    }
+
+    [Fact]
+    public void ArgumentHasItsOwnJournalAndLocation()
+    {
+        var (w, a, b) = Pair();
+        Life.OnAccepted(w, a, b, "argue");
+        var r = ReactionHistory.Recent(w, a.Id).Single();
+        Assert.NotNull(r.Journal);
+        Assert.Equal(a.X, w.Life!.Journal!.Today.Single(e => e.Id == r.Journal.Id).X);
+    }
+
+    [Fact]
+    public void UnchangedReadsReuseThreadsAndStayWithinAllocationBudget()
+    {
+        var (w, a, b) = Pair();
+        while (w.Agents.Count < 20)
+        {
+            var extra = (Agent)b.ShallowCopy();
+            extra.Id = "extra" + w.Agents.Count;
+            w.Agents.Add(extra);
+        }
+        SocialModel.EnsureSociety(w);
+        Life.Remember(w, a, "broken_promise", "Never came", b.Id, -0.7, 60);
+        for (var i = 0; i < 64; i++) Life.OnAccepted(w, a, b, "argue");
+        var view = ReactionHistory.Recent(w, a.Id);
+        var menu = SocialOffers.SocialMenuOf(w, a, b);
+        var offers = menu.Offers;
+        void Read()
+        {
+            Assert.Same(view, ReactionHistory.Recent(w, a.Id));
+            var preview = new OfferPreview(w, a, b, menu);
+            foreach (var offer in offers) preview.Refusal(offer.Id);
+        }
+        Read();
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        var start = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++) Read();
+        var bytes = (GC.GetAllocatedBytesForCurrentThread() - start) / 1000;
+        Console.WriteLine($"Recent and {offers.Count} previews: {timer.Elapsed.TotalMilliseconds / 1000:F4} ms, {bytes} bytes per capture");
+        Assert.InRange(bytes, 0, 20000);
     }
 }
