@@ -24,7 +24,7 @@ function add(source, house, stats) {
 }
 const lane = glb('public/models/cinder-lane');
 const houses = /^(ash|birch|cedar|maple|willow|moss|orchard)[-_]/;
-const children = new Set(lane.nodes.filter(n=>houses.test(n.name)).flatMap(n => n.children ?? []));
+const children = new Set(lane.nodes.filter(n=>houses.test(n.name) && !n.name.endsWith('-house_seat')).flatMap(n => n.children ?? []));
 function parts(n) {
   return [n, ...(n.children ?? []).flatMap(i => parts(lane.nodes[i]))];
 }
@@ -37,9 +37,13 @@ for (const [i,n] of lane.nodes.entries()) {
   }
   const name = n.name.replace(houses,'').replace(/^house_/,'')
     .replace(/\.\d{3}$/,'').replace(/_\d+(?=_|$)/g,'');
-  const nodes = parts(n);
+  // Birch and Cedar wrap the walls in an empty positioning node called seat.
+  const nodes = n.name.endsWith('-house_seat') ? [n] : parts(n);
   if (n.name === 'ash-desk') add('lane/desk chair', house, measure(lane,nodes.filter(p=>p.name.startsWith('chair_'))));
   const stats = measure(lane,nodes.filter(p=>!p.name.startsWith('chair_')));
+  if (name === 'door') add('runtime door panel mouldings and hinges',house,[504,3]);
+  if (/^wall_._glass$/.test(name))
+    for (let j=0;j<stats[0]/12;j++) add('runtime sash, catches and sill',house,[288,3]);
   if (stats[0]) add('lane/'+name,house,stats);
 }
 function model(stem,house) {
@@ -54,6 +58,7 @@ for (const house of ['maple','birch']) model('bathroom/basin-vanity',house);
 for (const [,house,stem] of read('game/core/Sim/Town/Furnish.cs').split('public static readonly IReadOnlyList<Piece> SPARES')[0].matchAll(/new\("(\w+)-.*?"([^"]+)\.glb"/g)) model(stem,house);
 for (const house of ['birch','willow','moss','orchard']) model('bedroom/desk-chair',house);
 model('door','ash');
+add('runtime kit door detail','ash',[216,2]);
 // Ash's landing has one long side clear of the wall and a short return.
 for (let i=0;i<3;i++) model('home/stair-post','ash');
 for (let i=0;i<4;i++) model('home/stair-rail','ash');
@@ -63,4 +68,4 @@ for (const [key,places] of [...rows].sort((a,b)=>b[1].length-a[1].length || a[0]
   const counts = [...new Set(places)].map(h=>[h,places.filter(x=>x===h).length]);
   console.log(key+' | '+(places[0].includes('(') || places[0]==='catalog only' ? '—' : places.length)+' | '+counts.map(([h,n])=>h+(n>1?' × '+n:'')).join(', '));
 }
-console.log('runtime straight stair (HouseholdView.StairMesh, 14 treads and risers) | 336 | 2 | 1 | ash');
+console.log('runtime straight stair (HouseholdView.StairMesh, 14 treads and risers) | 980 | 4 | 1 | ash');

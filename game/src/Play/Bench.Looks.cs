@@ -29,6 +29,8 @@ public partial class Bench
         new("shelf-near", new(5.35f,1.21f,8.6f), 0.31f, 0.42f, 3.43f, 12, WeatherKind.Clear, Cast.Sim, "Joinery"),
         new("shelf-night", new(5.35f,1.21f,8.6f), 0.31f, 0.56f, 5.7f, 21, WeatherKind.Clear, Cast.Sim, "Joinery"),
         new("shelf-far", new(5.35f,1.21f,8.6f), 0.31f, 0.74f, 14.4f, 12, WeatherKind.Clear, Cast.Sim, "Joinery"),
+        new("bulb", new(10.75f,.97f,5.22f), .54f, .29f, 3.75f, 12, WeatherKind.Clear, Cast.Sim, "Specular A/B"),
+        new("noreflect", new(10.75f,.97f,5.22f), .54f, .29f, 3.75f, 12, WeatherKind.Clear, Cast.Sim, "Specular A/B"),
         new("twelve", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve standing, 50 degrees down"),
         new("day-talk", new(22, 1.15f, -6), 0.32f, 0.16f, 2.9f, 12, WeatherKind.Clear, Cast.Wardrobe, "noon"),
         new("dusk", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 18.75f, WeatherKind.Clear, Cast.Wardrobe, "evening"),
