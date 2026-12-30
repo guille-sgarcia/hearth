@@ -141,6 +141,12 @@ void fragment() {
 			c = mix(c, mix(scalp_color, vec3(0.36, 0.355, 0.345), grey) * (0.55 + 0.6 * stubble) + c * 0.12, dense * line_b.w * (0.55 + 0.45 * smoothstep(0.35, 0.7, stubble)));
 			// (Well under a close crop the skin is the hair's colour: from far off, where both are cut coarse, a corner of it may come through.)
 			c = mix(c, scalp_color, smoothstep(0.018, 0.03, in_hair) * step(0.85, line_b.w));
+			if (sculpt && line_b.w < 0.85) {
+				// A soft bed of roots bridges the gaps between the ribbon bases.
+				float roots = smoothstep(-0.007, 0.002, in_hair + (stubble - 0.5) * 0.0035);
+				c = mix(c, scalp_color * (0.58 + 0.32 * stubble), roots * 0.94);
+				hair = max(hair, roots);
+			}
 		}
 	}
 	if (freckles > 0.0) {
