@@ -350,9 +350,13 @@ public class SituationsTests
         Assert.False(Director.Answer(w, card.Id, "come").Ok);
     }
 
+    /// <summary>The cards of the last run that were put to the player.</summary>
+    internal static readonly HashSet<string> OwnIds = new();
+
     /// <summary>The days between one card and the next for the played household, over so many days, answered as they come.</summary>
-    internal static (List<double> Cards, List<double> Hours, List<StoryPast> Past, int Met, int Missed) Pace(World w, double days, int answer)
+    internal static (List<double> Cards, List<double> Hours, List<StoryPast> Past, int Met, int Missed) Pace(World w, double days, int answer, System.Action<World>? each = null)
     {
+        OwnIds.Clear();
         w.Clock.TimeScale = Time.PACE_SCALE[3];
         var from = Life.Now(w);
         var (cards, hours) = (new List<double> { from }, new List<double>());
@@ -361,6 +365,7 @@ public class SituationsTests
         while (Life.Now(w) < from + days * 1440)
         {
             SimLoop.Simulate(w, 1);
+            each?.Invoke(w);
             // (Somebody of the household is seen to; the lane sees to itself.)
             if (w.Agents.FirstOrDefault((a) => a.Role == "player") is { } me) (me.Needs.Hunger, me.Needs.Energy) = (Math.Max(me.Needs.Hunger, 45), Math.Max(me.Needs.Energy, 40));
             foreach (var row in w.Life!.Story!.Past) past[row.Id] = row;
@@ -368,6 +373,7 @@ public class SituationsTests
             var whose = P(w, card.Me);
             if (Life.Now(w) - ask.Since < 4) Assert.False(whose.Action is { Verb: "sleep" } or { Type: "shift" or "ride" }, $"{card.Kind} came to {card.Me} while they were {whose.Action?.Type} {whose.Action?.Verb}");
             cards.Add(ask.Since);
+            OwnIds.Add(ask.Id);
             hours.Add(ask.Since % 1440 / 60);
             Director.Answer(w, card.Id, card.Choices[(answer + n++) % card.Choices.Count].Id);
         }

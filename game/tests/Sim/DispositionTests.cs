@@ -107,7 +107,7 @@ public class DispositionTests(Xunit.Abstractions.ITestOutputHelper output)
         }
         static double Difference(Dictionary<string, int> a, Dictionary<string, int> b) =>
             a.Keys.Union(b.Keys).Sum(k => System.Math.Abs(a.GetValueOrDefault(k) - b.GetValueOrDefault(k))) / 2.0;
-        var seeds = new[] { 5, 7, 11, 12, 13, 42 };
+        var seeds = new[] { 5, 7, 11, 12, 13, 42, 3, 9, 17, 21, 28, 33 };
         var control = seeds.Select(s => Evening(s, null)).ToList();
         var noise = control.Select((a, i) => Difference(a, control[(i + 1) % seeds.Length])).Average();
         foreach (var trait in new[] { "jealous", "vain", "forgiving", "grudge-holder", "gossip" })

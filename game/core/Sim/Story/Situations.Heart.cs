@@ -17,7 +17,7 @@ public static partial class Situations
     static readonly Spot GREEN = new(35.2, 17.6);
     static Situation[] Heart() => new Situation[]
     {
-        new("note", "A note with no name", 1.3, (v) =>
+        new("note", "A note with no name", 5, (v) =>
             {
                 var other = One(v, Romance(v, "attracted").Where((a) => F(v, a, v.Me).Attraction >= F(v, v.Me, a).Attraction && a.HouseholdId != v.Me.HouseholdId && Life.PartnerOf(v.World, v.Me.Id) == null && Life.PartnerOf(v.World, a.Id) == null));
                 return other == null ? null : new(other);
@@ -66,7 +66,7 @@ public static partial class Situations
             },
         },
 
-        new("ex", "Somebody you used to know by heart", 1.3, (v) =>
+        new("ex", "Somebody you used to know by heart", 5, (v) =>
             {
                 var other = One(v, Romance(v, "ex"));
                 return other == null ? null : new(other, Life.PartnerOf(v.World, v.Me.Id) is { } with && with != other.Id ? Who(v, with) : null);
@@ -110,7 +110,7 @@ public static partial class Situations
             },
         },
 
-        new("jealous", "Someone asks you to choose a little", 1.2, (v) =>
+        new("jealous", "Someone asks you to choose a little", 0.5, (v) =>
             {
                 if (Life.PartnerOf(v.World, v.Me.Id) is not { } id || Who(v, id) is not { } partner) return null;
                 // (Friends who really do talk, and often.)

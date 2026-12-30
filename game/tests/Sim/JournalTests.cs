@@ -267,4 +267,23 @@ public class JournalTests
         Assert.Equal(27, w.Life.Journal.Days[^1].Lines[0].Weight);
         Assert.Equal(27, copy.Life!.Journal!.Days[^1].Lines[0].Weight);
     }
+
+    [Fact]
+    public void TheOldestPageStaysTillMidnightInALoadedGameToo()
+    {
+        var world = Worlds.CreateLane(7);
+        Life.Ensure(world);
+        SimLoop.Simulate(world, 1);
+        world.Clock.Day = 40;
+        world.Clock.Minute = 22 * 60;
+        world.Life!.Minute = Math.Floor(Life.Now(world));
+        var book = world.Life.Journal ??= new JournalState();
+        book.Days.Clear();
+        for (var day = 40 - Journal.KEEP_DAYS; day <= 40; day++)
+            book.Days.Add(new JournalDay { Day = day, Household = "ash", Lines = new() { new JournalEntry { Id = $"j{day}", Day = day, Kind = "row", Text = $"Day {day}.", Weight = 50, Who = new() { "mira" } } } });
+        book.Offered = 40;
+        var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world, "x"));
+        Assert.Equal(book.Days.Select((page) => page.Day), copy.Life!.Journal!.Days.Select((page) => page.Day));
+        foreach (var one in new[] { world, copy }) { Journal.EndDay(one, 40); Assert.Equal((Journal.KEEP_DAYS, 13), (one.Life!.Journal!.Days.Count, one.Life.Journal.Days[0].Day)); }
+    }
 }

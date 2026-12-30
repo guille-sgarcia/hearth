@@ -441,9 +441,10 @@ public static partial class Journal
         var state = life.Journal;
         if (state == null) return;
         state.Today = Clean(state.Today, KEEP_TODAY);
+        // (Tonight's page is written before the oldest one goes, at midnight: one more than is kept, till then.)
         state.Days = (state.Days ?? new()).Where((page) => page != null && double.IsFinite(page.Day))
             .Select((page) => { page.Household ??= ""; page.Lines = Clean(page.Lines, PAGE); return page; })
-            .Where((page) => page.Lines.Count > 0).GroupBy((page) => page.Day).Select((group) => group.Last()).OrderBy((page) => page.Day).TakeLast(KEEP_DAYS).ToList();
+            .Where((page) => page.Lines.Count > 0).GroupBy((page) => page.Day).Select((group) => group.Last()).OrderBy((page) => page.Day).TakeLast(KEEP_DAYS + 1).ToList();
         state.Weeks = (state.Weeks ?? new()).Where((week) => week != null && double.IsFinite(week.Week))
             .Select((week) => { week.Tally ??= ""; week.Lines = Clean(week.Lines, 4); return week; }).OrderBy((week) => week.Week).TakeLast(KEEP_WEEKS).ToList();
         var counts = new OrderedMap<double>();

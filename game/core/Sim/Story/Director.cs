@@ -31,7 +31,13 @@ public sealed record StoryCard(string Id, string Kind, string Title, string Me, 
 public static class Director
 {
     /// <summary>Situations open to the player at once, and past ones kept.</summary>
-    public const int AT_ONCE = 1, KEEP = 80;
+    public const int AT_ONCE = 1, KEEP = 110;
+    /// <summary>Days in which no kind comes to a household more than twice while anything else could, and to no one person twice at all.</summary>
+    const double SEASON = 84;
+    /// <summary>Days after something came up at a neighbour's before the same can come to the played household.</summary>
+    const double ELSEWHERE = 7;
+    /// <summary>A situation of this weight seldom fits: when it does, it need not wait for the household's next turn, only for the last to have passed.</summary>
+    public const double RARE = 3;
     /// <summary>Days before the same situation may come up again, for anyone.</summary>
     public const double REST = 24;
     /// <summary>Days somebody has been in one before they are in another.</summary>
@@ -41,9 +47,9 @@ public static class Director
     /// <summary>The same for the played household.</summary>
     const double OWN_GAP = 1.8, OWN_SPREAD = 2.2, OWN_LET_BE = 2.5;
     /// <summary>Days without anything for the played household after which it need not be so new, nor they so rested.</summary>
-    const double DRY = 3.5, DRY_REST = 11, DRY_LET_BE = 0.7;
+    const double DRY = 3.5, DRY_REST = 16, DRY_LET_BE = 0.7;
     /// <summary>And after this many, anything that is so, if it was not so last week.</summary>
-    const double PARCHED = 5, PARCHED_REST = 7, PARCHED_LET_BE = 0.4;
+    const double PARCHED = 5, PARCHED_REST = 11, PARCHED_LET_BE = 0.4;
     /// <summary>How long the player has.</summary>
     public const double WAITS = 1440;
 
@@ -97,8 +103,13 @@ public static class Director
         var hour = Commute.MinuteOfDay(world.Clock.Minute) / 60;
         if (hour is >= 8 and < 21.5) foreach (var row in state.Later.Where((row) => now >= row.Due).ToList()) Come(world, state, row);
         Endings.Tick(world, state);
-        if (now >= state.NextOwn && state.Open.Count == 0) state.NextOwn = Begin(world, state, now, true) ? Some(world, now, OWN_GAP, OWN_SPREAD, "own") : Soon(world, now);
-        if (now >= state.NextAt) state.NextAt = Begin(world, state, now, false) ? Some(world, now, GAP, SPREAD, "gap") : Soon(world, now);
+        if (state.Open.Count == 0 && (now >= state.NextOwn || now >= LastOwn(world, state) + OWN_GAP * 1440 && now > OWN_GAP * 1440))
+        {
+            var due = now >= state.NextOwn;
+            if (Begin(world, state, now, true, !due)) state.NextOwn = Some(world, now, OWN_GAP, OWN_SPREAD, "own");
+            else if (due) state.NextOwn = Soon(world, now);
+        }
+        if (now >= state.NextAt) state.NextAt = Begin(world, state, now, false, false) ? Some(world, now, GAP, SPREAD, "gap") : Soon(world, now);
     }
 
     /// <summary>So many days on, at any hour people are up: it does not wait for the morning, or it would always be the morning.</summary>
@@ -186,19 +197,31 @@ public static class Director
         return false;
     }
 
-    static bool Begin(World world, StoryState state, double now, bool own)
+    static double At(StoryPast row) => row.At ?? row.Day * 1440 + 1439;
+
+    /// <summary>When the played household last had something put to it (not what was gone before anybody could answer).</summary>
+    static double LastOwn(World world, StoryState state)
     {
-        double At(double day, double? at) => at ?? day * 1440 + 1439;
+        for (var i = state.Past.Count - 1; i >= 0; i--)
+            if (state.Past[i].Answer.Length > 0 && Find(world, state.Past[i].Me) is { } who && LifeGoals.Played(world, who)) return At(state.Past[i]);
+        return -1e9;
+    }
+
+    static bool Begin(World world, StoryState state, double now, bool own, bool rare)
+    {
         // (A house in mourning is left alone, and so is a lane that is burying somebody.)
         if (world.Agents.Any((agent) => agent.Memory.Any((memory) => memory.Kind == "grief" && now - memory.Day * 1440 - memory.Minute < 2 * 1440))) return false;
         var player = world.Agents.FirstOrDefault((agent) => LifeGoals.Played(world, agent));
         if (own && (player == null || world.Life!.Family!.People.Any((person) => person.Born is { } born && now - born * 1440 < 2.5 * 1440 && (person.Parents.Any((id) => Find(world, id)?.HouseholdId == player.HouseholdId))))) return false;
-        var mine = state.Past.Where((row) => row.Answer.Length > 0 && Find(world, row.Me) is { } who && LifeGoals.Played(world, who)).Select((row) => At(row.Day, row.At)).DefaultIfEmpty(-1e9).Max();
+        var mine = own ? LastOwn(world, state) : -1e9;
         var dry = own && now - Math.Max(mine, 0) > DRY * 1440;
         var parched = own && now - Math.Max(mine, 0) > PARCHED * 1440;
-        var lately = state.Past.Where((row) => now - At(row.Day, row.At) < (parched ? PARCHED_REST : dry ? DRY_REST : REST) * 1440).Select((row) => row.Kind).Concat(state.Open.Select((row) => row.Kind)).ToHashSet();
-        var busy = state.Past.Where((row) => now - At(row.Day, row.At) < (parched ? PARCHED_LET_BE : dry ? DRY_LET_BE : own ? OWN_LET_BE : LET_BE) * 1440).SelectMany((row) => new[] { row.Me, row.Other, row.Third })
-            .Concat(state.Open.SelectMany((row) => new[] { row.Me, row.Other, row.Third })).Concat(state.Errands.SelectMany((row) => row.Who.Append(row.Other))).Where((id) => id != null).ToHashSet();
+// (Their own first of all. What went on at somebody else's a while ago does not keep it from coming to them.)
+        var rest = parched ? PARCHED_REST : dry ? DRY_REST : REST;
+        var lately = state.Past.Where((row) => now - At(row) < (!own || Find(world, row.Me) is not { } whose || LifeGoals.Played(world, whose) ? rest : Math.Min(rest, ELSEWHERE)) * 1440).Select((row) => row.Kind).Concat(state.Open.Select((row) => row.Kind)).ToHashSet();
+        var busy = state.Past.Where((row) => now - At(row) < (parched ? PARCHED_LET_BE : dry ? DRY_LET_BE : own ? OWN_LET_BE : LET_BE) * 1440).SelectMany((row) => new[] { row.Me, row.Other, row.Third })
+            .Concat(state.Open.SelectMany((row) => new[] { row.Me, row.Other, row.Third }))// (Something arranged for Saturday does not take up their week.)
+            .Concat(state.Errands.Where((row) => row.From < now + 720).SelectMany((row) => row.Who.Append(row.Other))).Where((id) => id != null).ToHashSet();
         var had = state.Past.Where((row) => Find(world, row.Me) is { } who && LifeGoals.Played(world, who) == own).Select((row) => row.Kind).ToHashSet();
         var last = state.Past.LastOrDefault()?.Me;
         var hour = Commute.MinuteOfDay(world.Clock.Minute) / 60;
@@ -208,11 +231,23 @@ public static class Director
             if (agent.Life == null || LifeGoals.Played(world, agent) != own || busy.Contains(agent.Id) || agent.Id == last && !dry || Taken(world, agent)) continue;
             foreach (var def in Situations.ALL)
             {
+                if (rare && (def.Weight < RARE || had.Contains(def.Id))) continue;
+                // (The same card never comes to the same person twice in a season, and to their household twice at the most, or a third
+                // time when they have waited a week and there is nothing else.)
+                var times = 0;
+                var theirs = false;
+                foreach (var row in state.Past)
+                    if (row.Kind == def.Id && now - At(row) < SEASON * 1440)
+                    {
+                        theirs |= row.Me == agent.Id;
+                        if (own && (Find(world, row.Me) is not { } who || LifeGoals.Played(world, who))) times++;
+                    }
+                if (theirs || times >= (now - Math.Max(mine, 0) > 7 * 1440 ? 3 : 2)) continue;
                 if (hour < def.Hours.From || hour >= def.Hours.To || lately.Contains(def.Id) || def.Young == Grown.Is(agent) || def.Young && Aging.YearsOf(agent) < 8) continue;
                 if (def.Find(new StoryView(world, def, agent, null, null, null)) is not { } at) continue;
                 if (at.Other != null && busy.Contains(at.Other.Id) || at.Third != null && busy.Contains(at.Third.Id)) continue;
                 // (Of two people it fits, sometimes the one and sometimes the other; and rather something new than something had before.)
-                found.Add((new StoryView(world, def, agent, at.Other, at.Third, at.What) { Ref = at.Ref }, def.Weight * (had.Contains(def.Id) ? 0.35 : 1) * (0.4 + Life.Hash(world, agent.Id, def.Id, Math.Floor(world.Clock.Day)))));
+                found.Add((new StoryView(world, def, agent, at.Other, at.Third, at.What) { Ref = at.Ref }, def.Weight * (times > 0 ? 0.12 : had.Contains(def.Id) ? 0.5 : 1) * (0.4 + Life.Hash(world, agent.Id, def.Id, Math.Floor(world.Clock.Day)))));
             }
         }
         if (found.Count == 0) return false;

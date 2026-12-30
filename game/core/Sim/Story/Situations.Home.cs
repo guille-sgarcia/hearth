@@ -11,7 +11,7 @@ public static partial class Situations
 {
     static Situation[] Home() => new Situation[]
     {
-        new("relative", "A letter from away", 1.1, (v) =>
+        new("relative", "A letter from away", 3, (v) =>
             {
                 if (Lodging.BedRoom(v.World, v.Me.HomeChunkId) < 1 || Family.Heads(v.World) >= Expect.ROOM - 1 || Purse(v, v.Me) < 18) return null;
                 // (A cousin more on the lane is a neighbour more to the played household, and as good as nothing to them if it is at
@@ -68,7 +68,7 @@ public static partial class Situations
             Errands = new[] { D("gate", (v) => v.Other == null ? null : new Going("door:" + v.Me.HomeChunkId, $"At the door, to let {v.O} in", 10, v.Me, v.Other) { Until = Now(v) + 300 }, (v) => $"{v.M} met {v.O} on the step, and carried the bag", (v) => $"Nobody was at the door for {v.O}, who found the way in, and the kettle") },
         },
 
-        new("illness", "Feeling ill", 1.2, (v) =>
+        new("illness", "Feeling ill", 0.8, (v) =>
             {
                 var worn = v.Me.Needs.Energy < 24;
                 var wet = Weathers.WeatherOf(v.World).Wet && Outside(v.Me) && Luck(v, "caught", 0.4);
@@ -133,7 +133,7 @@ public static partial class Situations
             },
         },
 
-        new("keepsake", "Something gone from its place", 1.3, (v) =>
+        new("keepsake", "Something gone from its place", 6, (v) =>
             {
                 var kept = v.World.Life?.Family?.Keepsakes.LastOrDefault((item) => item.Holder == v.Me.Id && Today(v) - item.Day >= 2);
                 if (kept == null) return null;
@@ -192,7 +192,7 @@ public static partial class Situations
             },
         },
 
-        new("chores", "The state of the kitchen", 1.1, (v) =>
+        new("chores", "The state of the kitchen", 0.8, (v) =>
                 Life.TidyOf(v.World, v.Me.HouseholdId) < 42 && Neat(v) >= 0.45 && Mates(v).Where((a) => Aging.YearsOf(a) >= 12).OrderBy((a) => Axis(a.Traits.Neatness)).ThenBy((a) => a.Id, StringComparer.Ordinal).FirstOrDefault() is { } other && Axis(other.Traits.Neatness) < Neat(v) ? new(other) : null,
             (v) => $"{HomeName(v, v.Me)} has not been tidied in some time, and it is not {v.M} who minds least.",
             (v) => "There is a pan. " + Say(v.Other, $"{v.O} calls it soaking.", ("teen", $"{v.O} says it is not {v.O}'s pan. Nobody has said whose pan it is."), ("gruff", $"\"It's a pan,\" says {v.O}."), ("old", $"{v.O} says a pan wants time."), ("keen", $"{v.O} is going to do it, and has written it down under six other things."), ("shy", $"{v.O} has seen it, and has hoped that {v.M} had not."), ("wag", $"{v.O} has named it.")),
@@ -244,11 +244,11 @@ public static partial class Situations
             },
         },
 
-        new("house_row", "Two at home who are not speaking", 1.4, (v) =>
+        new("house_row", "Two at home who are not speaking", 5, (v) =>
             {
                 var mates = Mates(v).ToList();
                 foreach (var a in mates) foreach (var b in mates)
-                    if (string.CompareOrdinal(a.Id, b.Id) < 0 && F(v, a, b).Resentment + F(v, b, a).Resentment >= 46) return new(a, b);
+                    if (string.CompareOrdinal(a.Id, b.Id) < 0 && F(v, a, b).Resentment + F(v, b, a).Resentment >= 34) return new(a, b);
                 return null;
             },
             (v) => $"{v.O} and {v.T} are at odds, under a roof that lets nothing by.",
@@ -262,7 +262,7 @@ public static partial class Situations
                 return well ? $"{v.O} laughed at something {v.T} said, and both looked startled" : $"{v.O} and {v.T} agree about one thing now, and it is {v.M}'s idea of a chat";
             }))
         {
-            Still = (v) => v.Other!.HouseholdId == v.Me.HouseholdId && v.Third!.HouseholdId == v.Me.HouseholdId && F(v, v.Other, v.Third).Resentment + F(v, v.Third, v.Other).Resentment >= 30,
+            Still = (v) => v.Other!.HouseholdId == v.Me.HouseholdId && v.Third!.HouseholdId == v.Me.HouseholdId && F(v, v.Other, v.Third).Resentment + F(v, v.Third, v.Other).Resentment >= 22,
             Past = (v) => $"{v.O} and {v.T} have got over it, and nobody has told {v.M} who was right",
             Errands = new[] { D("kitchen", (v) => Round(v, v.Me, "In the kitchen, to have it out", 40, "apology", v.Me, v.Other!, v.Third!), (v) =>
             {
@@ -274,7 +274,7 @@ public static partial class Situations
             }, (v) => $"The three of them were never in the kitchen at once. {Absent(v.Me.HomeChunkId, v.Other!, v.Third!)} saw to that") },
         },
 
-        new("rent", "Rent owing", 1.6, (v) => Arrears(v, v.Me) >= 2 ? new(One(v, GrownOf(Neighbours(v)).Where((a) => Purse(v, a) >= 45 && Warm(v, v.Me, a) >= 24)), null, $"{Math.Ceiling(Arrears(v, v.Me)):0}") : null,
+        new("rent", "Rent owing", 5, (v) => Arrears(v, v.Me) >= 2 ? new(One(v, GrownOf(Neighbours(v)).Where((a) => Purse(v, a) >= 45 && Warm(v, v.Me, a) >= 24)), null, $"{Math.Ceiling(Arrears(v, v.Me)):0}") : null,
             (v) => $"{Word(Math.Ceiling(Arrears(v, v.Me)))[..1].ToUpperInvariant()}{Word(Math.Ceiling(Arrears(v, v.Me)))[1..]} of rent are owing at {HomeName(v, v.Me)}.",
             (v) => $"The rent agent has written to {v.M}, and would like to know when it will be paid.",
             A("pay", (v) => $"Pay it", "What is owed, out of what there is", (v) => 0.6 + Dil(v) * 0.2, (v) =>
@@ -334,7 +334,7 @@ public static partial class Situations
             },
         },
 
-        new("grief_day", "A day that comes round", 1.1, (v) =>
+        new("grief_day", "A day that comes round", 0.7, (v) =>
                 Commute.AtHome(v.Me) && v.Me.Memory.FirstOrDefault((m) => m.Kind is "grief" or "fond" or "death" && m.About != null && Family.PersonOf(v.World, m.About)?.Died is { } died && Today(v) - died >= 6) is { } gone
                     ? new(One(v, GrownOf(Others(v)).Where((a) => a.Memory.Any((m) => m.Kind is "grief" or "fond" or "death" && m.About == gone.About)))!, null, Family.NameOf(v.World, gone.About), gone.About) : null,
             (v) => $"It is {Tens(Today(v) - (Family.PersonOf(v.World, v.Ref)?.Died ?? Today(v)))} days since {v.What} died.",
@@ -364,7 +364,7 @@ public static partial class Situations
             },
         },
 
-        new("promise", "Two things in one day", 1.4, (v) =>
+        new("promise", "Two things in one day", 5, (v) =>
             {
                 if (Commute.Schedule(v.World, v.Me) is not { } job || !Town.WorkDay(job.Site.CareerId, Today(v)) || v.World.Clock.Minute > job.End - 90 || v.Me.Life?.OffDay == Today(v)) return null;
                 // (It runs out before there is another day to do it in.)

@@ -41,7 +41,8 @@ public static class Hunger
         var due = STARVING + Math.Min(FAR, far * 0.15 * slow);
         if (!home || far > 20 || due >= BEFORE_OUT) return due;
         var minute = world.Clock.Minute;
-        if (minute >= 19.5 * 60 || minute < 2 * 60) due = Math.Max(due, BEFORE_BED);
+        // (Dead on their feet, bed comes first.)
+        if ((minute >= 19.5 * 60 || minute < 2 * 60) && agent.Needs.Energy > 25) due = Math.Max(due, BEFORE_BED);
         return agent.Needs.Hunger < BEFORE_OUT && Leaving(world, agent) ? BEFORE_OUT : due;
     }
 
@@ -162,8 +163,12 @@ public static class Hunger
         foreach (var agent in world.Agents) LetGo(world, agent);
         foreach (var agent in world.Agents)
         {
-            if (agent.Role == "player" || agent.Needs.Hunger >= BEFORE_OUT || !Applies(world, agent) || Eating(world, agent)) continue;
+            if (agent.Role == "player" || agent.Needs.Hunger >= BEFORE_OUT || !Applies(world, agent)) continue;
             var running = Channels.RunningActivities(agent);
+            // All but empty, only having it in front of them is eating. (On the way to it, with it further down a list of things to do, or
+            // asleep on that list, one counted as seen to and went without for hours.)
+            if (agent.Needs.Hunger < 5 && !running.Any((action) => action.Type == "use" && Meal(world, action) || action.Type == "ride")) Ask(world, agent);
+            if (Eating(world, agent)) continue;
             if (running.Any(Bound)) continue;
             var asleep = SocialModel.PostureOf(agent) == "sleep";
             if (asleep && agent.Needs.Hunger >= WAKES) continue;

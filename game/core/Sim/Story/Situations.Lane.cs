@@ -19,10 +19,10 @@ public static partial class Situations
 
     static Situation[] Lane() => new Situation[]
     {
-        new("confidence", "A thing told in confidence", 1.3, (v) =>
+        new("confidence", "A thing told in confidence", 5, (v) =>
             {
-                if (One(v, v.Me.Memory.Where((m) => m.Kind == "trusted_with_secret" && m.Id != null && m.About != null && Today(v) - m.Day <= 14)) is not { } told || Who(v, told.About) is not { } other) return null;
-                var asks = One(v, Neighbours(v).Where((a) => a.Id != other.Id && a.HouseholdId != other.HouseholdId && F(v, a, v.Me).Friendship >= 28 && F(v, a, other).Familiarity >= 18));
+                if (One(v, v.Me.Memory.Where((m) => m.Kind == "trusted_with_secret" && m.Id != null && m.About != null && Today(v) - m.Day <= 28)) is not { } told || Who(v, told.About) is not { } other) return null;
+                var asks = One(v, Neighbours(v).Where((a) => a.Id != other.Id && a.HouseholdId != other.HouseholdId && F(v, a, v.Me).Friendship >= 16 && F(v, a, other).Familiarity >= 12));
                 return asks == null ? null : new(other, asks, null, told.Id);
             },
             (v) => $"{v.O} trusted {v.M} with something {(Of(v, v.Me) is { } m ? Ago(v, m.Day) : "lately")}, and asked for it to stay put.",
@@ -71,9 +71,9 @@ public static partial class Situations
             }, (v) => $"{v.M} did not catch {v.O} alone, and it was {v.O} who heard last") },
         },
 
-        new("late_lamp", "Somebody on their own", 1, (v) =>
+        new("late_lamp", "Somebody on their own", 3, (v) =>
             {
-                var other = One(v, GrownOf(Neighbours(v)).Where((a) => Alone(v, a) && a.Needs.Social < 45 && F(v, v.Me, a).Familiarity >= 14 && !BadBlood(v, v.Me, a)));
+                var other = One(v, GrownOf(Neighbours(v)).Where((a) => Alone(v, a) && a.Needs.Social < 58 && F(v, v.Me, a).Familiarity >= 8 && !BadBlood(v, v.Me, a)));
                 return other == null ? null : new(other);
             },
             (v) => $"{v.O} lives alone, and has not had much company lately.",
@@ -109,7 +109,7 @@ public static partial class Situations
                 return well ? $"{v.O} was out, and laughing, when {v.M} next looked. Some lamps are only lamps" : $"{v.O} is still mostly alone. {v.M} has started going home the other way";
             }))
         {
-            Still = (v) => Alone(v, v.Other!) && v.Other!.Needs.Social < 65,
+            Still = (v) => Alone(v, v.Other!) && v.Other!.Needs.Social < 75,
             Past = (v) => $"{v.O} has had company since, and did not need {v.M}'s",
             Errands = new[] { D("egg", (v) => Round(v, v.Other!, $"Round to {v.O}'s for an egg", 45, "confide", v.Me, v.Other!), (v) =>
             {
@@ -119,12 +119,12 @@ public static partial class Situations
             }, (v) => $"{v.M} knocked at {v.O}'s about an egg, and it was the wrong evening") },
         },
 
-        new("peacemaker", "Two who do not speak", 1.2, (v) =>
+        new("peacemaker", "Two who do not speak", 5, (v) =>
             {
                 foreach (var bond in v.World.Life!.Bonds)
                 {
                     if (bond.Feud == "" || bond.A == v.Me.Id || bond.B == v.Me.Id || Who(v, bond.A) is not { } a || Who(v, bond.B) is not { } b) continue;
-                    if (a.HouseholdId != b.HouseholdId && Warm(v, v.Me, a) >= 28 && Warm(v, v.Me, b) >= 28) return new(a, b);
+                    if (a.HouseholdId != b.HouseholdId && Warm(v, v.Me, a) >= 12 && Warm(v, v.Me, b) >= 12) return new(a, b);
                 }
                 return null;
             },
@@ -183,7 +183,7 @@ public static partial class Situations
             },
         },
 
-        new("loan", "Somebody short of money", 1.4, (v) =>
+        new("loan", "Somebody short of money", 0.6, (v) =>
             {
                 if (Purse(v, v.Me) < 40) return null;
                 var other = One(v, GrownOf(Neighbours(v)).Where((a) => F(v, a, v.Me).Familiarity >= 20 && !BadBlood(v, a, v.Me) && (Arrears(v, a) > 0 || Purse(v, a) < 9)));
@@ -247,7 +247,7 @@ public static partial class Situations
             },
         },
 
-        new("found_purse", "Something in the grass", 1.1, (v) =>
+        new("found_purse", "Something in the grass", 0.7, (v) =>
             {
                 if (v.World.Town is not { } town) return null;
                 foreach (var item in town.Events.Where((item) => item.State == "over" && item.HostId == null && item.Kind != "school" && Today(v) - item.Day <= 2 && item.Came.Contains(v.Me.Id)))
@@ -301,7 +301,7 @@ public static partial class Situations
             },
         },
 
-        new("nobody_came", "A supper with nobody at it", 1.5, (v) =>
+        new("nobody_came", "A supper with nobody at it", 0.7, (v) =>
             {
                 foreach (var item in v.World.Town?.Events ?? new())
                     if (item.State == "over" && item.HostId != null && item.HostId != v.Me.Id && item.Kind is "supper" or "party" or "gathering" && Today(v) - item.Day <= 2 && item.Invited?.Contains(v.Me.Id) == true && item.Came.All((id) => Who(v, id)?.HouseholdId == Who(v, item.HostId)?.HouseholdId) && Who(v, item.HostId) is { } host && host.HouseholdId != v.Me.HouseholdId)
@@ -474,10 +474,10 @@ public static partial class Situations
             },
         },
 
-        new("newcomer", "New people on the lane", 1.5, (v) =>
+        new("newcomer", "New people on the lane", 3, (v) =>
             {
                 var tree = v.World.Life!.Family;
-                var other = One(v, GrownOf(Neighbours(v)).Where((a) => Family.PersonOf(tree, a.Id)?.Came is { } came && Today(v) - came <= 6 && F(v, v.Me, a).Familiarity < 34 && Family.PersonOf(tree, v.Me.Id)?.Came is not { } own));
+                var other = One(v, GrownOf(Neighbours(v)).Where((a) => Family.PersonOf(tree, a.Id)?.Came is { } came && Today(v) - came <= 14 && F(v, v.Me, a).Familiarity < 34 && Family.PersonOf(tree, v.Me.Id)?.Came is not { } own));
                 return other == null ? null : new(other);
             },
             (v) => $"{v.O} came to {HomeName(v, v.Other!)} {Ago(v, Family.PersonOf(v.World, v.Other!.Id)?.Came ?? Today(v))}, and knows {v.M} only by sight.",
@@ -519,7 +519,7 @@ public static partial class Situations
             }, (v) => $"{v.O} was out when {v.M} came with a loaf. It was left on the step") },
         },
 
-        new("mend_theirs", "Something broken next door", 1.2, (v) =>
+        new("mend_theirs", "Something broken next door", 0.5, (v) =>
             {
                 if (Skills.Level(v.Me, "handiness") < 1 || v.World.Life?.Works is not { Broken.Count: > 0 } works) return null;
                 foreach (var (id, _) in works.Broken)
@@ -587,7 +587,7 @@ public static partial class Situations
             },
         },
 
-        new("pupil", "Somebody wants to learn", 1, (v) =>
+        new("pupil", "Somebody wants to learn", 0.3, (v) =>
             {
                 foreach (var skill in Skills.IDS.OrderByDescending((id) => Skills.Points(v.Me, id)))
                 {
@@ -652,9 +652,9 @@ public static partial class Situations
             },
         },
 
-        new("records", "Music through the wall", 1.6, (v) =>
+        new("records", "Music through the wall", 3, (v) =>
             {
-                var other = One(v, GrownOf(Neighbours(v)).Where((a) => Playing(v, a) && F(v, v.Me, a).Familiarity >= 8));
+                var other = One(v, GrownOf(Neighbours(v)).Where((a) => Playing(v, a) && F(v, v.Me, a).Familiarity >= 2));
                 return other == null || !Commute.AtHome(v.Me) ? null : new(other);
             },
             (v) => $"It is {Time.FormatClock(v.World.Clock.Minute)}, and {v.O} has the music on.",
@@ -681,7 +681,7 @@ public static partial class Situations
         {
             Still = (v) => Playing(v, v.Other!),
             Past = (v) => $"{v.O}'s music stopped of its own accord",
-            Waits = 45, Hours = (20.75, 23.75),
+            Waits = 45, Hours = (19.75, 23.75),
             Errands = new[]
             {
                 D("ask", (v) => To(v.Me, v.Other!, $"Over to {v.O}'s, about the music", 6) with { Until = Now(v) + 100 }, (v) =>
@@ -699,11 +699,11 @@ public static partial class Situations
             },
         },
 
-        new("old_row", "A thing left unsaid", 1.2, (v) =>
+        new("old_row", "A thing left unsaid", 4, (v) =>
             {
-                if (One(v, v.Me.Memory.Where((m) => m.Kind is "argument" or "offended" or "let_down" && m.Id != null && m.About != null && Today(v) - m.Day is >= 3 and <= 30 && Who(v, m.About) != null)) is not { } row) return null;
+                if (One(v, v.Me.Memory.Where((m) => m.Kind is "argument" or "offended" or "let_down" && m.Id != null && m.About != null && Today(v) - m.Day is >= 2 and <= 40 && Who(v, m.About) != null)) is not { } row) return null;
                 var other = Who(v, row.About)!;
-                return F(v, v.Me, other).Resentment < 10 ? null : new(other, null, row.Text, row.Id);
+                return F(v, v.Me, other).Resentment < 6 ? null : new(other, null, row.Text, row.Id);
             },
             (v) => $"\"{v.What}\". That was {(Of(v, v.Me) is { } m ? Ago(v, m.Day) : "a while back")}, and {v.M} still minds.",
             (v) => Say(v.Me, $"{v.M} has gone on having the conversation with {v.O} since, alone, and winning it.", ("gruff", $"{v.M} has nothing to say about it, and has said so to three people."), ("old", $"\"I have buried better quarrels than this one,\" says {v.M}, who has not buried it."), ("teen", $"{v.M} is fine. {v.M} is completely fine."), ("keen", $"{v.M} has made a list of what to say to {v.O}. It has headings."), ("shy", $"{v.M} has thought of the right thing to say to {v.O}. It came to {v.M} in the bath, days late.")),
@@ -738,7 +738,7 @@ public static partial class Situations
                 return gone ? $"{v.M} met {v.O}, and only remembered afterwards that they were not on terms" : $"{v.M} has let it go with {v.O} three times now";
             }))
         {
-            Still = (v) => F(v, v.Me, v.Other!).Resentment >= 6,
+            Still = (v) => F(v, v.Me, v.Other!).Resentment >= 3,
             Past = (v) => $"{v.M} finds there is nothing left to say to {v.O} about it",
             Errands = new[]
             {
@@ -759,7 +759,7 @@ public static partial class Situations
             },
         },
 
-        new("two_cooks", "Two cooks, one table", 1, (v) =>
+        new("two_cooks", "Two cooks, one table", 0.4, (v) =>
             {
                 if (Skills.Level(v.Me, "cooking") < 2 || v.World.Town == null) return null;
                 var other = One(v, GrownOf(Neighbours(v)).Where((a) => Skills.Level(a, "cooking") >= 2 && !BadBlood(v, v.Me, a)));
