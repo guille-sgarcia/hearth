@@ -1,12 +1,19 @@
 using System.Collections.Generic;
 using System.Linq;
 using Hearth.Core.Menu;
+using Hearth.View;
 using Xunit;
 
 namespace Hearth.Core.Tests.Menu;
 
 public class SettingsTests
 {
+    [Theory]
+    [InlineData(PictureQuality.Low, true)]
+    [InlineData(PictureQuality.Medium, true)]
+    [InlineData(PictureQuality.High, false)]
+    public void OnlyHighUsesMultisampling(PictureQuality quality, bool fxaa) => Assert.Equal(fxaa, quality.UsesFxaa());
+
     [Fact]
     public void SettingsComeBackAsTheyWereKept()
     {
