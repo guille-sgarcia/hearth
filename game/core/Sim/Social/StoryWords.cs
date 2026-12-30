@@ -5,7 +5,43 @@ namespace Hearth.Core.Sim;
 
 public static partial class SocialStories
 {
-    internal static string NotNow(World w, Agent speaker, Agent listener)
+    static readonly string[] QuietLines =
+    {
+        "I'm all talked out.",
+        "I could use a little quiet.",
+        "I've had enough company for now.",
+        "Can I have a moment to myself?",
+        "I'm out of words for today.",
+        "I'd rather curl up with a book.",
+        "I need some time on my own.",
+        "Save it for later? I'm all talked out.",
+        "I just want a quiet minute at home.",
+        "I'd like to get some air on my own."
+    };
+
+    internal static int QuietLine(World w, Agent speaker, Agent listener, DirectedFeelings row)
+    {
+        Span<int> options = stackalloc int[10];
+        int count = 0;
+        for (int i = 0; i < QuietLines.Length; i++)
+        {
+            if (speaker.Life?.LastQuietLine == i) continue;
+            var fits = i switch
+            {
+                5 => Disposition.Has(speaker, "bookish"),
+                6 => Disposition.Has(speaker, "loner"),
+                7 => row.Closeness >= 40 || Life.Together(w, speaker.Id, listener.Id),
+                8 => Layout.ChunkContaining(speaker.X, speaker.Z)?.Id == speaker.HomeChunkId && speaker.HomeChunkId != null,
+                9 => Layout.ChunkContaining(speaker.X, speaker.Z)?.Kind != "house",
+                _ => true
+            };
+            if (fits) options[count++] = i;
+        }
+        var roll = Life.Hash(w, speaker.Id, listener.Id + ":quiet", w.Clock.Day * 11 + (speaker.Life?.LastQuietLine ?? 10));
+        return options[(int)(roll * count) % count];
+    }
+
+    internal static string NotNow(World w, Agent speaker, Agent listener, int? quiet = null)
     {
         var name = Life.First(speaker);
         var other = Life.First(listener);
@@ -29,7 +65,7 @@ public static partial class SocialStories
             "broken_promise" => "I waited long enough last time.",
             _ when speaker.Needs.Energy < 18 => "I can barely keep my eyes open.",
             _ when speaker.Needs.Hunger < 16 => "Let me eat first.",
-            _ when speaker.Needs.Social >= 70 => "I'm all talked out.",
+            _ when speaker.Needs.Social >= 70 => QuietLines[quiet ?? QuietLine(w, speaker, listener, row)],
             _ when Disposition.Has(speaker, "loner") => "I need a little quiet.",
             _ when Disposition.Has(speaker, "anxious") => $"There's too much going on, {other}.",
             _ when Disposition.Has(speaker, "hot-headed") => "Give me a minute to cool off.",

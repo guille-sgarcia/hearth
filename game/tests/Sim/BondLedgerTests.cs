@@ -79,7 +79,7 @@ public class BondLedgerTests(ITestOutputHelper log)
             a.Needs.Social = 65;
             Assert.Contains("remark", SocialStories.NotNow(w, a, b));
             a.Needs.Social = 85;
-            Assert.Contains("talked out", SocialStories.NotNow(w, a, b));
+            Assert.DoesNotContain("remark", SocialStories.NotNow(w, a, b));
             a.Needs.Hunger = 5;
             Assert.Contains("eat first", SocialStories.NotNow(w, a, b));
             a.Needs.Energy = 5;

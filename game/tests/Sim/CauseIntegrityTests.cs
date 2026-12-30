@@ -19,6 +19,36 @@ public class CauseIntegrityTests
     }
 
     [Fact]
+    public void OnlySpokenQuietRepliesRotateEvenAcrossReload()
+    {
+        var (w, a, b, _) = Pair();
+        var previous = "";
+        for (var i = 0; i < 12; i++)
+        {
+            if (i == 6)
+            {
+                w = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "fixed"));
+                a = w.Agents.Single(p => p.Id == "jonah");
+                b = w.Agents.Single(p => p.Id == "nia");
+            }
+            a.Needs.Social = 95;
+            a.Life!.Feeling = new Emotion { Name = "content" };
+            var preview = new OfferPreview(w, b, a);
+            var text = preview.Refusal("chat");
+            Assert.NotNull(text);
+            Assert.Equal(text, preview.Refusal("chat"));
+            Assert.NotEqual(previous, text);
+            var actual = SocialOffers.PerformSocial(w, b, a, "chat");
+            Assert.True(actual.Refused);
+            Assert.Equal(text, actual.Line);
+            Assert.Equal(text, w.Life!.RecentReactions!.Last(r => r.Kind == "refuse").Note);
+            previous = text;
+        }
+        a.Needs.Energy = 10;
+        Assert.Contains("eyes open", new OfferPreview(w, b, a).Refusal("joke"));
+    }
+
+    [Fact]
     public void ANewEventCannotRewriteAnOldOne()
     {
         var (w, a, b, _) = Pair();
