@@ -8,21 +8,25 @@ columns = ('outcome', 'all_read', 'actual', 'hearing', 'officer_clear', 'shift_s
 
 
 def audit(text):
-    score, perfect, actual, hearing, cleared, notes, ended, blocked, moved, repeat = text.split('|')
+    score, perfect, actual, hearing, cleared, notes, ended, blocked, moved, repeat, *wrong = text.split('|')
     outcome, worked, walking, orders, found = score.split(':')
     return [outcome, perfect, actual, hearing, cleared, worked, walking, orders,
-            found, ended, blocked, moved, repeat, notes]
+            found, ended, blocked, moved, repeat, notes, *wrong]
 
 
 rows = {}
 for line in sys.stdin:
     if ' FILE ' not in line:
         continue
-    seed, kind, place, way, minute, seen, careful, resident, elapsed = line.split(' FILE ')[1].split()
+    seed, kind, place, way, minute, seen, *arms, elapsed = line.split(' FILE ')[1].split()
     assert int(seed) not in rows, seed
-    rows[int(seed)] = [seed, kind, place, way, minute, seen, *audit(careful), *audit(resident)]
+    rows[int(seed)] = [seed, kind, place, way, minute, seen, *(value for arm in arms for value in audit(arm))]
 assert rows, 'Use --logger "console;verbosity=detailed"'
+roles = ('careful', 'resident')
+if len(arms) == 3:
+    roles += ('hasty',)
+    columns += ('wrong_charges',)
 writer = csv.writer(sys.stdout, lineterminator='\n')
 writer.writerow(['seed', 'kind', 'place', 'method', 'minute', 'seen',
-                 *(role + '_' + col for role in ('careful', 'resident') for col in columns)])
+                 *(role + '_' + col for role in roles for col in columns)])
 writer.writerows(rows[key] for key in sorted(rows))

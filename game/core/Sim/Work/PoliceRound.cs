@@ -30,6 +30,30 @@ public static class PoliceRound
     public static string Thin(Weight weight) =>
         weight.Motive <= Math.Min(weight.Chance, weight.Means) ? "motive" : weight.Chance <= weight.Means ? "opportunity" : "means";
 
+    // Ask for an account first. A named person's claim gives witnesses a
+    // specific new question, including somebody who sounded uneasy earlier.
+    public static IEnumerable<(string Who, string Topic, string Way, string? About)> Compare(CaseFile f, IEnumerable<PoliceContact> contacts)
+    {
+        foreach (var suspect in f.Suspects.Where(s => s.State == "named").OrderByDescending(s => s.Weight.Total))
+        {
+            var who = suspect.Who;
+            var account = f.Statements.FirstOrDefault(s => s.Who == who && s.Topic == "where");
+            if (account == null)
+            {
+                yield return (who, "where", "calm", null);
+                continue;
+            }
+            if (account.Claims == null && !account.Uneasy) continue;
+            foreach (var person in contacts)
+            {
+                if (person.Who == who || f.Statements.Any(s => s.Who == person.Who && s.About == who)) continue;
+                var replies = f.Statements.Where(s => s.Who == person.Who);
+                if (replies.Any(s => s.Uneasy || s.Claims == account.Claims && s.Claims != null || f.Clashes.Any(c => c.StatementId == s.Id)))
+                    yield return (person.Who, "about", "clever", who);
+            }
+        }
+    }
+
     internal static bool Next(World w, Agent a, CaseFile f, bool careful)
     {
         bool Try(string task, string target = "", string topic = "saw") =>
@@ -51,9 +75,20 @@ public static class PoliceRound
                      .Concat(f.Statements.Where(s => s.Topic == "confess").Select(s => s.Who)).Distinct())
             if (who != a.Id && who != f.Victim && !f.Suspects.Any(s => s.Who == who) && Try("name", who)) return true;
         var ranked = f.Suspects.Where(s => s.State == "named").OrderByDescending(s => s.Weight.Total).ToArray();
+        if (careful)
+        {
+            foreach (var q in Compare(f, contacts))
+                if (Investigation.Start(w, a, f.Id, "ask", q.Who, q.Topic, q.Way, q.About) == null) return true;
+            if (Ask(contacts.Skip(4), "saw", "heard")) return true;
+            if (f.Clues.Any(c => c.NeedsLab) && ranked.Any(s => s.Weight.Holds))
+                foreach (var sample in f.Clues.Where(c => c.NeedsLab))
+                    if (Try("lab", sample.Id)) return true;
+        }
         foreach (var suspect in ranked)
-            if (suspect.Weight.Total >= Law.PROVED && Try("arrest", suspect.Who)) return true;
-        if (Ask(contacts.Skip(4), "saw", "heard")) return true;
+            if (suspect.Weight.Holds && (!careful || !suspect.Weight.Vouched) && Try("arrest", suspect.Who)) return true;
+        // The duty officer canvasses the household, reporter and neighbours
+        // near the scene. Following up the rest of the lane is a player choice.
+        if (!careful && Ask(contacts.Skip(4).Where(c => c.Reason != "Neighbour"), "saw", "heard")) return true;
         // Finish the scene in one visit and carry the samples back together.
         foreach (var spot in Detecting.Spots(w, f.Id).OrderBy(s => s.Id.EndsWith("/way") ? 0 : s.Id.EndsWith("/ground") ? 1 : 2))
             if (spot.Done < 1 && Try("search", spot.Id)) return true;
@@ -63,7 +98,7 @@ public static class PoliceRound
             if (clue.NeedsLab && Try("lab", clue.Id)) return true;
         foreach (var suspect in ranked)
             if (!f.Statements.Any(s => s.Who == suspect.Who && s.Topic == "where") && Try("ask", suspect.Who, "where")) return true;
-        if (careful)
+        if (careful && ranked.Any(s => !s.Weight.Holds))
             foreach (var person in contacts)
                 if (!f.Statements.Any(s => s.Who == person.Who && s.Topic == "where") && Try("ask", person.Who, "where")) return true;
         return false;

@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        first: [701, 751, 801, 851, 901, 951, 2701, 2751, 2801, 2851, 2901, 2951]
+        first: [701, 751, 801, 851, 901, 951, 1701, 1751, 1801, 1851, 1901, 1951]
     env:
       POLICE_MIXED: '${{ matrix.first }},50,10'
     steps:

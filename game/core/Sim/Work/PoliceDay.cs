@@ -85,6 +85,12 @@ public static class PoliceDay
                     }
                 if (Careers.HasPoliceRank(w, a, PoliceDuty.Arrest))
                 {
+                    foreach (var q in PoliceRound.Compare(file, PoliceRound.Contacts(w, a, file)))
+                    {
+                        var subject = q.About == null ? "where they were" : $"about {Family.NameOf(w, q.About)}";
+                        yield return (new($"compare|{file.Id}|{q.Who}|{q.Topic}|{q.Way}|{q.About}",
+                            $"Ask {Family.NameOf(w, q.Who)} {subject} · {q.Way}"), file.Id, "ask", q.Who);
+                    }
                     foreach (var who in file.Clues.Select(c => c.Points).OfType<string>()
                                  .Concat(file.Statements.Where(s => s.Topic == "confess").Select(s => s.Who)).Distinct())
                         if (who != a.Id && who != file.Victim && !file.Suspects.Any(s => s.Who == who))
@@ -113,7 +119,12 @@ public static class PoliceDay
             foreach (var pick in CaseChoices(w, player))
                 if (pick.Choice.Id == id)
                 {
-                    if (Investigation.Start(w, player, pick.File, pick.Task, pick.Target, pick.Task == "statement" ? id.Split('|')[3] : "saw") is { } why) Actions.Notify(w, why);
+                    var parts = id.Split('|');
+                    var topic = pick.Task is "statement" or "ask" ? parts[3] : "saw";
+                    var way = pick.Task == "ask" ? parts[4] : "calm";
+                    var about = pick.Task == "ask" && parts[5].Length > 0 ? parts[5] : null;
+                    if (Investigation.Start(w, player, pick.File, pick.Task, pick.Target, topic, way, about) is { } why)
+                        Actions.Notify(w, why);
                     return;
                 }
             return;

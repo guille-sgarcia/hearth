@@ -37,15 +37,16 @@ public class PoliceMixedTests
             var saved = SaveFormat.SaveWorld(w);
             var careful = Work(SaveFormat.LoadWorld(saved), file.Id, true);
             var resident = Work(SaveFormat.LoadWorld(saved), file.Id, false);
-            output.WriteLine($"FILE {seed} {file.Kind} {file.Place} {plan.Way} {file.At%1440:F0} {plan.Seen.Count} {careful} {resident} {watch.Elapsed.TotalSeconds:F1}s");
+            var hasty = Work(SaveFormat.LoadWorld(saved), file.Id, false, true);
+            output.WriteLine($"FILE {seed} {file.Kind} {file.Place} {plan.Way} {file.At%1440:F0} {plan.Seen.Count} {careful} {resident} {hasty} {watch.Elapsed.TotalSeconds:F1}s");
         }
         output.WriteLine($"SAMPLE {accepted}");
     }
 
-    static string Work(World w, string id, bool careful)
+    static string Work(World w, string id, bool careful, bool hasty = false)
     {
         var a = CrimeSample.P(w, "mira");
-        CrimePathTests.MakePlayer(w, careful ? "mira" : "jonah");
+        CrimePathTests.MakePlayer(w, careful || hasty ? "mira" : "jonah");
         Careers.TakeOn(w, a, Careers.Police);
         while (Life.JobStep(w, a.Id) < 3 && Life.Promote(w, a, false)) { }
         foreach (var skill in new[] { "logic", "charisma" }) Skills.Practice(a, skill, 450);
@@ -54,14 +55,16 @@ public class PoliceMixedTests
         var tasks = new System.Collections.Generic.Dictionary<string, int>();
         var next = Life.Now(w);
         double lastShift = -1;
+        var charged = new System.Collections.Generic.HashSet<string>();
         var stop = next + 7*1440;
         while (Life.Now(w) < stop)
         {
             var now = Life.Now(w);
             var file = Crime.File(w, id);
+            if (file?.Hearing is { } hearing) charged.Add(hearing.Who);
             if (file == null || file.State is not ("open" or "charged")) break;
             var minute = w.Clock.Minute;
-            if (careful && lastShift != w.Clock.Day && minute is >= 460 and < 870 && Town.WorkDay(Careers.Police, w.Clock.Day))
+            if ((careful || hasty) && lastShift != w.Clock.Day && minute is >= 460 and < 870 && Town.WorkDay(Careers.Police, w.Clock.Day))
             {
                 lastShift = w.Clock.Day;
                 Actions.AttendWork(w, a, Station.Id, "follow");
@@ -70,9 +73,10 @@ public class PoliceMixedTests
             {
                 worked++;
                 if (shift.Waypoints != null) walked++;
-                if (careful && now >= next && shift is { Waypoints: null, PoliceOrder: null })
+                if ((careful || hasty) && now >= next && shift is { Waypoints: null, PoliceOrder: null })
                 {
-                    PoliceRound.Next(w, a, file, true);
+                    if (hasty) Hurry(w, a, file);
+                    else PoliceRound.Next(w, a, file, true);
                     next = now + 5;
                 }
             }
@@ -94,6 +98,29 @@ public class PoliceMixedTests
         var result = end?.Hearing is { } h ? (h.Who == CrimePathTests.DOER ? "right" : "wrong") + (h.Guilty == true ? "-solved" : h.Guilty == false ? "-acquitted" : "-held") : "open";
         var repeated = tasks.OrderByDescending(p => p.Value).FirstOrDefault();
         var audit = PoliceLoss.Score(w, id, CrimePathTests.DOER);
-        return $"{result}:{worked}:{walked}:{orders}:{end?.Clues.Count}|{audit}|{interrupted}|{blocked}|{moved}|{repeated.Key}={repeated.Value}".Replace(' ', '_');
+        return $"{result}:{worked}:{walked}:{orders}:{end?.Clues.Count}|{audit}|{interrupted}|{blocked}|{moved}|{repeated.Key}={repeated.Value}|{charged.Count(c => c != CrimePathTests.DOER)}".Replace(' ', '_');
+    }
+
+    // Same skill and shift. Follow the first plausible account, press for quick
+    // answers, and take the first lawful charge without checking the alibi.
+    static void Hurry(World w, Agent a, CaseFile f)
+    {
+        bool Try(string task, string target = "", string topic = "saw") =>
+            Investigation.Start(w, a, f.Id, task, target, topic, task == "ask" ? "firm" : "calm") == null;
+        if (f.State != "open") return;
+        if (f.Lead != a.Id && Try("take")) return;
+        foreach (var who in f.Clues.Select(c => c.Points).OfType<string>().Distinct())
+            if (who != a.Id && who != f.Victim && !f.Suspects.Any(s => s.Who == who) && Try("name", who)) return;
+        foreach (var row in f.Suspects)
+            if (row.State == "named" && row.Weight.MayArrest && !row.Weight.Vouched &&
+                !(f.Hearing is { Guilty: false } h && h.Who == row.Who && h.Proof >= row.Weight.Total) &&
+                Try("arrest", row.Who)) return;
+        foreach (var person in PoliceRound.Contacts(w, a, f).Take(5))
+            foreach (var topic in new[] { "saw", "heard" })
+                if (!f.Statements.Any(s => s.Who == person.Who && s.Topic == topic) && Try("ask", person.Who, topic)) return;
+        foreach (var spot in Detecting.Spots(w, f.Id).Take(4))
+            if (spot.Done < 1 && Try("search", spot.Id)) return;
+        foreach (var sample in f.Clues)
+            if (sample.NeedsLab && Try("lab", sample.Id)) return;
     }
 }
