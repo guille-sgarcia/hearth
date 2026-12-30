@@ -200,7 +200,8 @@ public static partial class Actions
             "go" => due && action.Next!.Type == "idle",
             // Lived residents get up via Workday.LeaveHobby and the
             // normal exit. Do not discard a seated pose or its reservation.
-            "use" => !planning && action.Stage != "exit" && (action.Clip ?? action.Verb) is "sit" or "recline",
+            "use" => (!Rhythm.On(world) || !beforeOpening && action.Stage != "exit") &&
+                (action.Clip ?? action.Verb) is "sit" or "recline",
             _ => false
         };
         if (!free || Channels.LiveTalk(agent) != null || agent.Channels?.Hands?.Verb == "eat" && Rhythm.On(world)) return false;
