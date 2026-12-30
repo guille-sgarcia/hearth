@@ -173,7 +173,8 @@ public static class HairBuilder
         var min = pivot + new Vector3(-wide, low, -behind);
         var max = pivot + new Vector3(wide, cy + ry + 0.04f + Style.Of(0, 0.012f, 0.018f), ahead);
         // (Hanging hair's volume is all but covered by its locks: a coarser one does.)
-        float cell = kind == "short" ? Cell : 0.0056f;
+        // (A drawn head and its hair are larger by about this much: the same number of cells round it.)
+        float cell = (kind == "short" ? Cell : 0.0056f) * Style.Of(1, 1.17f, 1.25f);
         var f = Field.Create(min, max, cell);
         float over = Outfit.Worn(look);
         // Over the shoulders, the chest and the back it is groomed onto what is worn there.
