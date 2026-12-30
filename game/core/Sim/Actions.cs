@@ -504,6 +504,8 @@ public static partial class Actions
             var street = StreetRoute(agent, x, z, spotId, story);
             var open = street != null && !RouteCrowded(world, agent, street, story) ? street : null;
             var around = open ?? FloorPath(world, agent, agent.X, agent.Z, x, z, story);
+            if (around == null && story == 0 && Rhythm.On(world) && Layout.InsideClosedHouse(agent.X, agent.Z) == null)
+                around = StepBackToStreet(world, agent, x, z);
             waypoints = around != null ? AtStory(around, story) : null;
         }
         if (waypoints != null && waypoints.Count == 1 && JsMath.Hypot(waypoints[0].X - agent.X, waypoints[0].Z - agent.Z) > 1.2)
@@ -539,6 +541,27 @@ public static partial class Actions
             waypoints = climbed;
         }
         return waypoints is { Count: > 0 } ? SmoothWaypoints(waypoints) : null;
+    }
+
+    // A pedestrian can squeeze between a tree and a hedge, then find no
+    // connected grid cell at their feet. Try a short, walkable first leg
+    // back to open ground before giving up the errand. Never jump a wall.
+    static List<PathPoint>? StepBackToStreet(World world, Agent a, double x, double z)
+    {
+        if (!Grid.BodyBlocked(a.X, a.Z, Grid.BODY_RADIUS + .1) || !GapFits(a.X, a.Z, 0)) return null;
+        for (int i = 0; i < 48; i++)
+        {
+            var angle = i * Math.PI / 24;
+            var px = a.X + 1.5 * Math.Cos(angle);
+            var pz = a.Z + 1.5 * Math.Sin(angle);
+            if (Grid.BodyBlocked(px, pz, Grid.BODY_RADIUS, 0) ||
+                !SegmentClear(a.X, a.Z, px, pz, 0, Grid.PINCH_RADIUS) || HitsBody(world, a, px, pz)) continue;
+            var rest = FloorPath(world, a, px, pz, x, z, 0);
+            if (rest == null) return null;
+            rest.Insert(0, new PathPoint(px, pz));
+            return rest;
+        }
+        return null;
     }
 
     static CommuteAim AimOf(Action? action)

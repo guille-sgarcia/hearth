@@ -124,7 +124,7 @@ public static class Needs
             case "rinse":
                 return new Gain { Hygiene = 4.5 };
             case "bathe":
-                return new Gain { Hygiene = 7 };
+                return new Gain { Hygiene = 3.5 };
             case "soak":
                 return new Gain { Hygiene = 5.5, Fun = 1, Energy = 0.3, Comfort = 1.2 };
             case "toilet":

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace Hearth.Core.Sim;
 
@@ -6,6 +7,44 @@ namespace Hearth.Core.Sim;
 internal static class Workday
 {
     internal const string Lunch = "Packed lunch";
+
+    static double UseMinutes(string clip, double hold) => hold +
+        Time.DEFAULT_TIMESCALE * (ObjectActions.ENTER_SECONDS[clip] + ObjectActions.EXIT_SECONDS[clip]);
+
+    // Forecast the departure from the far end of the errand, not from
+    // wherever the person was when they decided to go there.
+    internal static bool Fits(World w, Agent a, CommuteJob job, Intent intent)
+    {
+        if (intent.ObjectId == null || w.Objects.FirstOrDefault(o => o.Id == intent.ObjectId) is not { } obj)
+            return false;
+        var offers = ObjectActions.OffersFor(obj);
+        var offer = offers.FirstOrDefault(o => o.Id == intent.OfferId) ?? LiveOffers.Find(w, a, obj, intent.OfferId)
+            ?? offers.FirstOrDefault(o => o.Verb == intent.Type) ?? offers.FirstOrDefault();
+        if (offer == null) return false;
+        var hold = Disposition.Stay(w, a, offer);
+        if (offer.Clip == "bathe") hold /= 1 + HomePurse.HygieneBonus * HomePurse.Grade(w, obj.Id);
+        var duration = UseMinutes(offer.Clip, hold);
+        // Taking a snack out of the fridge queues the eating itself.
+        if (offer.Clip == "snack") duration += UseMinutes("eat", 4);
+        var spot = ObjectActions.ApproachOf(w, obj, a.Id, offer.Clip);
+        var there = Decisions.WalkMinutes(a, spot.X, spot.Z);
+        var due = Commute.Plan(w, a, job, afterUse: new Spot(spot.X, spot.Z)).LeaveBy;
+        return w.Clock.Minute + there + duration <= due;
+    }
+
+    static void LeaveHobby(World w, Agent a, Action act)
+    {
+        if (a.Role != "resident" || act.Stage != "hold" || act.Verb is "sleep" or "care" ||
+            act.Clip is not ("sit" or "recline" or "work" or "dance" or "listen" or "watch" or "read" or "tidy" or "strum" or "admire" or "exercise") ||
+            a.Queue is { Count: > 0 } || a.Channels?.Hands != null || Commute.Today(w, a) is not { } job ||
+            w.Clock.Minute < job.Start - 120 || w.Clock.Minute >= job.End ||
+            a.Commute is { Status: "arrived" } trip && trip.Day == w.Clock.Day ||
+            w.Clock.Minute < Commute.Plan(w, a, job).LeaveBy) return;
+        // StopAction keeps the reservation until the normal exit is over.
+        Actions.StopAction(w, a);
+        a.ThinkAt = Life.Now(w);
+        Autonomy.Note(w, a, new Intent { Type = "job", WorkplaceId = job.Site.Id }, $"Time to leave for the {job.Site.Name}");
+    }
 
     // Walk if ready in time for it. Someone still at breakfast, tired or
     // caught in the rain can use the later cab deadline instead.
@@ -42,15 +81,18 @@ internal static class Workday
     internal static void Minute(World w, Agent a, double minute)
     {
         if (!Rhythm.On(w) || !Autonomy.Acts(a)) return;
+        if (a.Action is { Type: "use" } act) LeaveHobby(w, a, act);
         if (a.Action?.Type == "shift" && a.Motives is { } side)
         {
             // Eat in the hands channel, so a break neither loses the current
             // wage block nor claims a fridge across town.
             if (a.Needs.Hunger < 39 && a.Channels?.Hands == null && a.Queue is not { Count: > 0 })
             {
+                var lunch = new SimObject { Id = "lunch:" + a.Id, Kind = "food", Label = Lunch,
+                    ChunkId = a.Action.WorkplaceId!, X = a.X, Z = a.Z, UseX = a.X, UseZ = a.Z, Servings = 1 };
                 Channels.Place(Channels.EnsureChannels(a), new Action
                 {
-                    Type = "use", ObjectId = a.Action.WorkplaceId, Verb = "eat", Clip = "eat",
+                    Type = "use", ObjectId = lunch.Id, From = lunch, Verb = "eat", Clip = "eat",
                     Label = Lunch, Stage = "hold", Remaining = 3.5
                 });
                 a.Life!.Lunch = w.Clock.Day;

@@ -51,7 +51,25 @@ public static class Rhythm
         if (Upbringing.Waking(world, agent, day) is { } up) return up;
         var lean = HashOf(agent.Id) % 45;
         var job = Commute.Schedule(world, agent);
-        if (job != null && Town.WorkDay(job.Site.CareerId, day)) return Math.Max(3.5 * 60, job.Start - 100 - lean / 2);
+        if (job != null && Town.WorkDay(job.Site.CareerId, day))
+        {
+            var wake = job.Start - 100 - lean / 2;
+            // Allow for previous turns and getting in and out of the bathroom
+            // when housemates have only one place to wash.
+            if (On(world) && Households.HouseholdById(world, agent.HouseholdId) is { MemberIds.Count: > 1 } home)
+            {
+                var turn = 0;
+                foreach (var o in world.Objects)
+                {
+                    if (o.ChunkId != agent.HomeChunkId || o.Unreachable == true ||
+                        ObjectActions.FixtureOf(o) is not ("shower" or "sink" or "tub")) continue;
+                    if (turn > 0) { turn = 0; break; }
+                    turn = o.Kind == "shower" ? 20 : 10;
+                }
+                wake -= Math.Min(2, home.MemberIds.Count - 1) * turn;
+            }
+            return Math.Max(3.5 * 60, wake);
+        }
         var weekend = Calendar.WeekdayIndex(day) >= 5;
         return 6.5 * 60 + lean + (weekend ? 60 : 0) + (agent.Traits.NightOwl ? 80 : 0);
     }
