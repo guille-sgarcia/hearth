@@ -21,7 +21,7 @@ expect guide needs
 
 # A goal picked, then another.
 shot script-1b-mood.png
-click hud Pick a goal
+click hud Life/Goal
 expect open Goals
 click hud Goals/First:
 expect goal any

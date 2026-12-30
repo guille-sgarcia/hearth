@@ -165,14 +165,23 @@ public static class HudCapture
             var when = next.Days < 1 ? "today" : next.Days < 1.5 ? "tomorrow" : $"in {Math.Ceiling(next.Days)} days";
             age += next.Years > whole + 1 ? $" · turns {next.Years:0} {when}" : $" · birthday {when}";
         }
+        HudCause Cause(Moodlet m)
+        {
+            var memory = m.Source == "memory" ? player.Memory.FirstOrDefault(a => (a.Id ?? a.Text) == m.Id) : null;
+            return new HudCause(Moods.Line(m), m.Value, m.Source)
+            {
+                Memory = memory == null ? "" : $"Day {memory.Day} · {memory.Text}" + (memory.Heard is { } from ? $" · Heard from {world.Agents.FirstOrDefault(a => a.Id == from)?.Name ?? from}" : ""),
+            };
+        }
         return new HudLife
         {
             Emotion = name,
+            Traits = life.Traits?.Select(t => Life.TraitDef(t)?.Label ?? t).ToList() ?? new(),
             EmotionLabel = EmotionLabel(name),
             Strength = feeling?.Strength ?? 0,
             Mood = Math.Round(life.Mood),
-            Causes = life.Shown.Where((m) => Math.Abs(m.Value) >= 1).Take(4).Select((m) => new HudCause(Moods.Line(m), m.Value, m.Source)).ToList(),
-            AllCauses = life.Shown.Where((m) => Math.Abs(m.Value) >= 1).Take(12).Select((m) => new HudCause(Moods.Line(m), m.Value, m.Source)).ToList(),
+            Causes = life.Shown.Where((m) => Math.Abs(m.Value) >= 1).Take(4).Select(Cause).ToList(),
+            AllCauses = life.Shown.Where((m) => Math.Abs(m.Value) >= 1).Take(12).Select(Cause).ToList(),
             Wants = life.Wants.Select((w) => new HudWant(w.Id, w.Label, w.Pinned)).ToList(),
             Fears = life.Fears.Select(Life.FearLabel).ToList(),
             Stage = LifeStages.Label(LifeStages.StageOf(player)),

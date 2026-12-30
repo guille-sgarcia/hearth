@@ -22,7 +22,10 @@ public sealed record HudBond(string AgentId, string FirstName, string Word, stri
 }
 
 /// <summary>One cause of the mood: "+6 Well rested", signed points, and where it comes from ("need", "memory", "place", "event", "fear").</summary>
-public sealed record HudCause(string Label, double Value, string Source);
+public sealed record HudCause(string Label, double Value, string Source)
+{
+    public string Memory { get; init; } = "";
+}
 
 /// <summary>A want of the played person; a pinned one is kept and counts double when met.</summary>
 public sealed record HudWant(string Id, string Label, bool Pinned);
@@ -45,6 +48,7 @@ public sealed record HudLife
     public List<HudCause> AllCauses { get; init; } = new();
     public List<HudWant> Wants { get; init; } = new();
     public List<string> Fears { get; init; } = new();
+    public List<string> Traits { get; init; } = new();
     /// <summary>"Young adult", "Elder".</summary>
     public string Stage { get; init; } = "";
     /// <summary>"Turns 31 in 3 days".</summary>

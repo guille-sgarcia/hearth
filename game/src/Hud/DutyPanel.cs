@@ -2,7 +2,9 @@ using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
 using Control = Godot.Control;
-using static Hearth.Hud.HudParts;
+using Hearth.Hud.Cloth;
+using static Hearth.Hud.Cloth.Kit;
+using static Hearth.Hud.LifePanel;
 
 namespace Hearth.Hud;
 
@@ -23,10 +25,11 @@ public sealed class DutyPanel
     };
 
     readonly GameHud hud;
-    public PanelContainer Root { get; }
+    public LinenSheet Root { get; }
     readonly Label title, demand, who, status;
     readonly HFlowContainer modes, choices;
-    readonly Button skip, fold;
+    readonly WovenLabel skip;
+    readonly MiniButton fold;
     readonly VBoxContainer body;
     /// <summary>What the player last chose, until the place next needs them.</summary>
     bool? opened;
@@ -40,27 +43,27 @@ public sealed class DutyPanel
     public DutyPanel(GameHud hud)
     {
         this.hud = hud;
-        Root = Make<PanelContainer>("Card", "Duty");
+        Root = new LinenSheet { Name = "Duty" };
         Root.Visible = false;
         var column = Column(8);
         Root.AddChild(column);
         var nav = Row(6);
         nav.AddChild(Nav("caret-left", -1, "Previous workplace"));
-        title = Text("CardTitle");
+        title = Words("", 24, 740, Ink);
         title.HorizontalAlignment = HorizontalAlignment.Center;
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         nav.AddChild(title);
         nav.AddChild(Nav("caret-right", 1, "Next workplace"));
-        fold = IconButton("NavButton", "minus", () => { opened = !body!.Visible; if (opened == false) asked = false; if (last != null) Paint(last); hud.LayoutFixed(); }, "Fold or open the workplace");
-        fold.CustomMinimumSize = new Vector2(28, 28);
+        fold = new MiniButton("minus", Ink) { Tip = "Fold or open the workplace" };
+        fold.Pressed += () => { opened = !body!.Visible; if (opened == false) asked = false; if (last != null) Paint(last); hud.LayoutFixed(); };
         nav.AddChild(fold);
         column.AddChild(nav);
         body = Column(8);
         column.AddChild(body);
         column = body;
-        demand = Text("BodyLabel", "", wrap: true);
-        who = Text("NoteLabel", "", wrap: true);
-        status = Text("NoteLabel", "", wrap: true);
+        demand = Words("", 19, 620, Ink, most: 430, wrap: true);
+        who = Words("", 18, 560, Soft, most: 430, wrap: true);
+        status = Words("", 18, 560, Soft, most: 430, wrap: true);
         column.AddChild(demand);
         column.AddChild(who);
         column.AddChild(status);
@@ -70,7 +73,8 @@ public sealed class DutyPanel
         foreach (var mode in Modes)
         {
             var id = mode.Id;
-            var button = Button("DutyButton", mode.Label, () => Order(new DutyOrder("attend", shown, Attendance: id)), mode.Hint, toggle: true);
+            var button = Button(mode.Label, "", () => Order(new DutyOrder("attend", shown, Attendance: id)));
+            button.Tip = mode.Hint;
             button.SetMeta("mode", id);
             modes.AddChild(button);
         }
@@ -79,15 +83,15 @@ public sealed class DutyPanel
         choices.AddThemeConstantOverride("h_separation", 6);
         choices.AddThemeConstantOverride("v_separation", 6);
         column.AddChild(choices);
-        skip = Button("DutyButton", "Skip", () => Order(new DutyOrder("skip", shown)));
+        skip = Button("Skip", "skip-forward", () => Order(new DutyOrder("skip", shown)));
         skip.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
         column.AddChild(skip);
     }
 
-    Button Nav(string glyph, int step, string tip)
+    MiniButton Nav(string glyph, int step, string tip)
     {
-        var button = IconButton("NavButton", glyph, () => Page(step), tip);
-        button.CustomMinimumSize = new Vector2(28, 28);
+        var button = new MiniButton(glyph, Ink) { Tip = tip };
+        button.Pressed += () => Page(step);
         return button;
     }
 
@@ -155,7 +159,7 @@ public sealed class DutyPanel
         if (open != body.Visible || stamp == "")
         {
             body.Visible = open;
-            fold.With(open ? "minus" : "plus");
+            fold.Icon = open ? "minus" : "plus";
         }
         if (!Root.Visible) Show(Root, true, new Vector2(0, Root.Size.Y));
         if (next == stamp) return;
@@ -172,16 +176,16 @@ public sealed class DutyPanel
             _ => "you are on the shift",
         };
         status.Text = string.Join(" · ", view.Open ? "Open" : "Closed", stance, view.RoutineDone ? $"{view.Routine} is done" : view.Routine);
-        foreach (var button in modes.GetChildren().OfType<Button>())
+        foreach (var button in modes.GetChildren().OfType<WovenLabel>())
         {
-            button.SetPressedNoSignal(button.GetMeta("mode").AsString() == view.Attendance);
+            button.On = button.GetMeta("mode").AsString() == view.Attendance;
         }
-        Clear(choices);
+        foreach (Node child in choices.GetChildren()) { choices.RemoveChild(child); child.QueueFree(); }
         foreach (var choice in view.Choices)
         {
             var choiceId = choice.Id;
-            var button = Button("DutyButton", choice.Label, () => Order(new DutyOrder("choose", shown, ChoiceId: choiceId)), toggle: true);
-            button.SetPressedNoSignal(view.Choice == choice.Id);
+            var button = Button(choice.Label, "", () => Order(new DutyOrder("choose", shown, ChoiceId: choiceId)));
+            button.On = view.Choice == choice.Id;
             choices.AddChild(button);
         }
         choices.Visible = view.Choices.Count > 0;
@@ -191,9 +195,9 @@ public sealed class DutyPanel
 
     public void Layout(Vector2 size, float shelf)
     {
-        var width = Mathf.Min(body.Visible ? 340 : 230, size.X - 32);
+        var width = Mathf.Min(body.Visible ? 510 : 365, size.X - 32);
         Root.Size = new Vector2(width, 0);
         Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(16, size.Y - shelf - 12 - Root.Size.Y);
+        Root.Position = new Vector2(34, size.Y - shelf - 12 - Root.Size.Y);
     }
 }

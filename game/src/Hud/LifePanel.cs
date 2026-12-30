@@ -1,256 +1,139 @@
+using System;
 using System.Linq;
 using Godot;
+using Hearth.Hud.Cloth;
 using Control = Godot.Control;
-using static Hearth.Hud.HudParts;
 
 namespace Hearth.Hud;
 
-/// <summary>
-/// The played person's inner life (core/Sim/Life), opened from the portrait and standing over it: the emotion and its top causes, life
-/// stage and age, the rolling wants (press one to pin it) and the fears.
-/// </summary>
-public sealed class LifePanel
+public sealed class LifePanel(GameHud hud)
 {
-    readonly GameHud hud;
-    public PanelContainer Root { get; }
-    readonly Label emotion, mood, meta, wantsHead, fearsHead, fears, goalHead;
-    readonly TextureRect face;
-    readonly VBoxContainer causes, wants, body, goal, known;
-    readonly Button open;
-    bool all;
-    string stamp = "";
+    public LinenSheet Root { get; } = new() { Name = "Life", Visible = false, CustomMinimumSize = new Vector2(634, 0) };
+    string page = "", stamp = "";
+    HudCause? why;
 
-    public LifePanel(GameHud hud)
-    {
-        this.hud = hud;
-        Root = Make<PanelContainer>("Card", "Life");
-        Root.Visible = false;
-        var column = Column(6);
-        Root.AddChild(column);
-
-        var head = Row(8);
-        emotion = Text("CardTitle");
-        open = IconButton("NavButton", "caret-down", () =>
-        {
-            all = !all;
-            stamp = "";
-            if (hud.State != null) Paint(hud.State);
-        }, "Everything behind this mood");
-        emotion.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        mood = Text("FaintLabel");
-        mood.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        mood.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        face = HudIcons.Icon("smiley", 26, HudTheme.Green);
-        head.AddChild(face);
-        head.AddChild(emotion);
-        head.AddChild(mood);
-        head.AddChild(open);
-        column.AddChild(head);
-
-        causes = Column(1);
-        column.AddChild(causes);
-
-        body = Column(6);
-        column.AddChild(body);
-        meta = Text("MetaLabel");
-        body.AddChild(meta);
-        known = Column(0);
-        body.AddChild(known);
-        goalHead = Text("SectionLabel", "Goal");
-        body.AddChild(goalHead);
-        goal = Column(3);
-        body.AddChild(goal);
-        wantsHead = Text("SectionLabel", "Wants");
-        body.AddChild(wantsHead);
-        wants = Column(4);
-        body.AddChild(wants);
-        fearsHead = Text("SectionLabel", "Fears");
-        body.AddChild(fearsHead);
-        fears = Text("NoteLabel", "", wrap: true);
-        body.AddChild(fears);
-    }
-
-    /// <summary>The emotion's tint: warm greens for the good ones, the need tones for a need, red for the hard ones.</summary>
-    public static Color Tone(string emotion) => emotion switch
-    {
-        "happy" or "cheerful" => HudTheme.Green,
-        "content" => Color.FromHtml("#2f8a52"),
-        "flirty" => HudTheme.NeedTone("fun"),
-        "angry" => HudTheme.Low,
-        "sad" => HudTheme.NeedTone("hygiene").Darkened(0.2f),
-        "tense" or "uneasy" => HudTheme.NeedTone("social").Darkened(0.15f),
-        "hungry" => HudTheme.NeedTone("hunger"),
-        "tired" => HudTheme.NeedTone("energy").Darkened(0.15f),
-        "lonely" => HudTheme.NeedTone("social"),
-        "bored" => HudTheme.NeedTone("fun"),
-        "grubby" => HudTheme.NeedTone("hygiene"),
-        "restless" => HudTheme.NeedTone("comfort"),
-        _ => HudTheme.Ink,
-    };
-
-    string goalStamp = "-", wantStamp = "-";
-
-    /// <summary>Opened from the portrait, the name or the mood; for the first day's guide, that is seeing how they feel.</summary>
     public void Toggle(bool on)
     {
-        if (on && hud.State?.Life == null) return;
         if (on)
         {
             hud.ClosePopups(Root);
             hud.Post(new HudCommand.Tried("needs"));
+            page = stamp = "";
         }
-        Show(Root, on, new Vector2(0, Root.Size.Y));
-        if (!on) return;
-        stamp = "";
-        Paint(hud.State!);
-        if (KeyboardNav) Callable.From(() => FirstFocus(Root)?.GrabFocus()).CallDeferred();
+        Root.Visible = on;
+        if (on && hud.State is { } s) Paint(s);
+        hud.LayoutFixed();
+        if (on) Nav.Into(Root);
+    }
+
+    public bool Back()
+    {
+        if (!Root.Visible || page == "") return false;
+        Open("");
+        return true;
+    }
+
+    void Open(string name)
+    {
+        page = name;
+        if (hud.State is { } s) Paint(s);
+        Nav.Into(Root);
+    }
+
+    internal static WovenLabel Button(string text, string icon, Action press, Color? color = null)
+    {
+        var b = new WovenLabel(text, color ?? Kit.Undyed, 18, 660) { Icon = icon, IconSize = 20, Pad = 12 };
+        b.Pressed += press;
+        return b;
     }
 
     public void Paint(HudState s)
     {
-        var life = s.Life;
-        if (life == null)
-        {
-            stamp = "";
-            Show(Root, false);
-            return;
-        }
-        var aim = s.Aims.FirstOrDefault((a) => a.AgentId == s.AgentId);
-        var step = aim?.Steps.FirstOrDefault((t) => !t.Done);
-        var next = string.Join("|", all, aim?.Key, aim?.Steps.Count((t) => t.Done), step?.Label, step != null ? System.Math.Floor(step.Have) : 0, life.Emotion, life.Mood, life.Stage, life.Age,
-            string.Join(",", (all ? life.AllCauses : life.Causes).Select((c) => c.Label)), string.Join(",", life.Wants.Select((w) => $"{w.Id}:{w.Label}:{w.Pinned}")),
-            string.Join(",", life.Fears), string.Join(",", life.Standing.Select((r) => r.Label + r.Reason)));
         if (!Root.Visible) return;
-        if (next == stamp) return;
+        var life = s.Life ?? new HudLife { EmotionLabel = s.Mood };
+        var causes = life.AllCauses.Count > 0 ? life.AllCauses : life.Causes;
+        var next = $"{page}|{s.AgentId}|{life.EmotionLabel}|{life.Mood}|{life.Age}|{life.Met}|{string.Join("/", causes)}|{string.Join("/", life.Wants)}|{string.Join("/", life.Fears)}|{string.Join("/", life.Standing)}|{string.Join("/", life.Traits)}";
+        if (page == "Needs") next += string.Join("/", s.Needs.Select(n => Math.Round(n.Value)));
+        if (stamp == next) return;
         stamp = next;
-
-        var strength = life.Strength >= 0.66 ? "Very " : "";
-        emotion.Text = strength.Length > 0 && life.Emotion is not "content" ? $"{strength}{life.Emotion}" : life.EmotionLabel;
-        emotion.AddThemeColorOverride("font_color", Tone(life.Emotion));
-        mood.Text = $"mood {(life.Mood >= 0 ? "+" : "−")}{System.Math.Abs(life.Mood)}";
-        (face.Texture, face.SelfModulate) = (HudIcons.Get(HudIcons.Emotion(life.Emotion)), Tone(life.Emotion));
-
-        Clear(causes);
-        foreach (var cause in (all ? life.AllCauses : life.Causes).Take(all ? 12 : 3))
+        foreach (Node child in Root.GetChildren()) { Root.RemoveChild(child); child.QueueFree(); }
+        var rows = Kit.Column(7);
+        var head = Kit.Row(12);
+        if (page != "") head.AddChild(Button("Back", "caret-left", () => Open("")));
+        var title = Kit.Words(page == "" ? life.EmotionLabel : page, 34, 760, Kit.Ink, most: 314);
+        head.AddChild(title);
+        var mood = Kit.Words($"mood {life.Mood:+0;−0;0}", 20, 660, Kit.Ink);
+        mood.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        head.AddChild(mood);
+        var close = new MiniButton("x", Kit.Ink) { Name = "Close", Tip = "Close" };
+        close.Pressed += () => Toggle(false);
+        head.AddChild(close);
+        rows.AddChild(head);
+        void Line(string text) => rows.AddChild(Kit.Words(text, 19, 560, Kit.Ink, most: 548, wrap: true));
+        switch (page)
         {
-            var line = Text("NoteLabel", cause.Label);
-            line.AddThemeColorOverride("font_color", cause.Value >= 0 ? HudTheme.DutyGreen : HudTheme.RentRed);
-            line.TooltipText = cause.Source switch
-            {
-                "need" => "From a need",
-                "memory" => "From a memory",
-                "place" => "From the surroundings",
-                "fear" => "A fear touched",
-                _ => "Something that happened",
-            };
-            line.MouseFilter = Control.MouseFilterEnum.Pass;
-            causes.AddChild(line);
+            case "Wants":
+                Line($"{life.Met} wants met · Pin one to keep it and earn twice as much.");
+                foreach (var w in life.Wants)
+                    rows.AddChild(Button(w.Label, "star", () => hud.Post(new HudCommand.PinWant(s.AgentId, w.Id)), w.Pinned ? Kit.Butter : Kit.Undyed));
+                break;
+            case "Fears":
+                foreach (var fear in life.Fears) Line(fear);
+                break;
+            case "Needs":
+                foreach (var n in s.Needs.OrderBy(n => n.Value)) Line($"{n.Label}   {n.Value:0}");
+                break;
+            case "Why":
+                Line(why!.Memory);
+                rows.AddChild(Button("Open journal", "book-open-text", () => hud.pages.Toggle(true, s.AgentId)));
+                break;
+            default:
+                foreach (var cause in causes.OrderByDescending(c => Math.Abs(c.Value)).Take(page == "" ? 6 : causes.Count))
+                {
+                    var row = Kit.Row(10);
+                    row.CustomMinimumSize = new Vector2(0, 30);
+                    var color = cause.Value < 0 ? Kit.Minus : Kit.Plus;
+                    row.AddChild(Kit.Icon(cause.Value < 0 ? "minus" : "plus", 24, color));
+                    var number = Kit.Words($"{Math.Abs(cause.Value):0}", 20, 740, Kit.Ink);
+                    number.CustomMinimumSize = new Vector2(26, 0);
+                    row.AddChild(number);
+                    var length = Math.Min(92, (float)Math.Abs(cause.Value) * 5.6f);
+                    var yarn = new Yarn(color, 7) { CustomMinimumSize = new Vector2(length, 30), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+                    yarn.Drop(new Vector2(0, 15), new Vector2(length, 15));
+                    row.AddChild(yarn);
+                    var label = Kit.Words(cause.Label.Split(' ', 2).Last(), 19, 600, Kit.Ink, most: 278);
+                    label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                    row.AddChild(label);
+                    if (cause.Memory.Length > 0)
+                        row.AddChild(Button("Why", "arrow-u-up-left", () => { why = cause; Open("Why"); }, Kit.Why));
+                    rows.AddChild(row);
+                }
+                if (page == "" && causes.Count > 6) rows.AddChild(Button($"{causes.Count - 6} more", "caret-down", () => Open("Mood")));
+                rows.AddChild(LinenSheet.Divider());
+                var links = Kit.Row(5);
+                if (s.Aims.Count > 0) links.AddChild(Button("Goal", "target", () => hud.goals.Toggle(true)));
+                if (life.Wants.Count > 0) links.AddChild(Button("Wants", "star", () => Open("Wants")));
+                if (life.Fears.Count > 0) links.AddChild(Button("Fears", "ghost", () => Open("Fears")));
+                if (s.Work != null) links.AddChild(Button("Work", "briefcase", () => hud.work.Toggle(true)));
+                if (s.Purse != null) links.AddChild(Button("Purse", "coins", () => hud.purse.Toggle(true)));
+                rows.AddChild(links);
+                var meta = Kit.Row(12);
+                meta.AddChild(Button("Needs", "lightning", () => Open("Needs")));
+                meta.AddChild(Kit.Words($"{life.Stage} · {life.Age}", 18, 560, Kit.Soft, most: 420));
+                rows.AddChild(meta);
+                if (life.Traits.Count > 0) Line(string.Join(" · ", life.Traits));
+                foreach (var standing in life.Standing) Line($"{standing.Label} · {standing.Reason}");
+                break;
         }
-        causes.Visible = life.Causes.Count > 0;
-
-        meta.Text = $"{life.Stage} · {life.Age}" + (life.Met > 0 ? $" · {life.Met} wants met" : "");
-        Clear(known);
-        known.Visible = life.Standing.Count > 0;
-        if (known.Visible) known.AddChild(JournalPanel.StandingList(life.Standing.Take(2).ToList()));
-        PaintGoal(aim, step);
-        open.With(all ? "caret-up" : "caret-down");
-        // (The buttons are made anew only when they change: a mood that moves under the pointer must not eat the press.)
-        var asked = s.AgentId + string.Join(",", life.Wants.Select((w) => $"{w.Id}:{w.Label}:{w.Pinned}"));
-        var same = asked == wantStamp;
-        wantStamp = asked;
-        if (!same) Clear(wants);
-        foreach (var want in same ? new System.Collections.Generic.List<HudWant>() : life.Wants)
-        {
-            var id = want.Id;
-            var agent = s.AgentId;
-            var button = Button("DutyButton", want.Label, () => hud.Post(new HudCommand.PinWant(agent, id)),
-                want.Pinned ? "Pinned: it stays until met, and counts for more. Press to unpin" : "Press to pin it", toggle: true);
-            button.With(want.Pinned ? "push-pin" : "star");
-            button.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-            button.SetPressedNoSignal(want.Pinned);
-            button.Alignment = HorizontalAlignment.Left;
-            button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            wants.AddChild(button);
-        }
-        wantsHead.Visible = wants.Visible = life.Wants.Count > 0;
-        fears.Text = string.Join(" · ", life.Fears);
-        fearsHead.Visible = fears.Visible = life.Fears.Count > 0;
-        Callable.From(() => Layout(Root.GetParent<Control>().Size, hud.LeftShelf)).CallDeferred();
-    }
-
-    /// <summary>
-    /// How tall a part is at a width. A wrapped label only knows its own height once it has been laid out,
-    /// which one that is hidden never is, so its lines are measured from the font.
-    /// </summary>
-    static float HeightAt(Control part, float width)
-    {
-        if (part is Label { AutowrapMode: not TextServer.AutowrapMode.Off } label)
-            return label.GetThemeFont("font").GetMultilineStringSize(label.Text, HorizontalAlignment.Left, width, label.GetThemeFontSize("font_size")).Y;
-        var children = part is BoxContainer ? part.GetChildren().OfType<Control>().ToList() : new();
-        if (children.Count == 0) return part.GetCombinedMinimumSize().Y;
-        if (part is VBoxContainer) return children.Sum((child) => HeightAt(child, width)) + part.GetThemeConstant("separation") * (children.Count - 1);
-        // (In a row, a wrapped label has what the others leave.)
-        var others = children.Where((child) => child is not Label { AutowrapMode: not TextServer.AutowrapMode.Off }).Sum((child) => child.GetCombinedMinimumSize().X + 6);
-        return children.Max((child) => HeightAt(child, width - others));
-    }
-
-    /// <summary>The goal in two lines (what, and the step it waits on), or a way to pick one.</summary>
-    void PaintGoal(HudAim? aim, Hearth.Core.Sim.StepStand? step)
-    {
-        var next = string.Join("|", aim?.AgentId, aim?.Key, aim?.Title, aim?.Finished, step?.Label, step != null ? System.Math.Floor(step.Have) : 0);
-        if (next == goalStamp) return;
-        goalStamp = next;
-        Clear(goal);
-        if (aim == null) return;
-        if (aim.Key.Length == 0)
-        {
-            var pick = Button("DutyButton", aim.Finished > 0 ? "Pick the next goal" : "Pick a goal", () => hud.goals.Toggle(!hud.goals.Root.Visible), "Something to live toward over the coming weeks");
-            pick.With("target").Alignment = HorizontalAlignment.Left;
-            goal.AddChild(pick);
-            return;
-        }
-        var title = Button("DutyButton", aim.Title, () => hud.goals.Toggle(!hud.goals.Root.Visible), $"{aim.Title}: the steps, and other goals");
-        title.With("target").Alignment = HorizontalAlignment.Left;
-        title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        goal.AddChild(title);
-        if (step == null) return;
-        var line = Row(6);
-        var label = Text("NoteLabel", step.Label, wrap: true);
-        label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        line.AddChild(label);
-        if (step.Need > 1) line.AddChild(Text("MetaLabel", $"{System.Math.Floor(step.Have)}/{System.Math.Ceiling(step.Need)}"));
-        goal.AddChild(line);
-        var bar = Make<ProgressBar>("NeedBar");
-        bar.ShowPercentage = false;
-        bar.MaxValue = 1;
-        bar.Step = 0.001;
-        bar.Value = step.Need > 0 ? step.Have / step.Need : 0;
-        bar.CustomMinimumSize = new Vector2(0, 4);
-        bar.MouseFilter = Control.MouseFilterEnum.Ignore;
-        goal.AddChild(bar);
+        var high = hud.FrameSize.Y - 265;
+        Root.AddChild(rows.GetCombinedMinimumSize().Y > high ? Fields.Scroll(rows, high) : rows);
+        Layout(hud.FrameSize, 148);
     }
 
     public void Layout(Vector2 size, float shelf)
     {
-        var width = Mathf.Min(268, size.X - 32);
-        Root.Size = new Vector2(width, 0);
-        // It ends over the portrait: what matters least goes first when there is no room.
-        // (Added up here: a container's own minimum follows a hidden child a frame late, which would flicker.)
-        var room = size.Y - shelf - 12 - 16;
-        var frame = Root.GetThemeStylebox("panel").GetMinimumSize().Y;
-        float Tall(params Control[] parts) => parts.Sum((part) => HeightAt(part, width - 22) + 6);
-        var need = frame + Tall((Control)emotion.GetParent(), causes);
-        void Part(bool has, params Control[] parts)
-        {
-            var tall = has ? Tall(parts) : 0;
-            foreach (var part in parts) part.Visible = has && need + tall - 6 <= room;
-            if (has && need + tall - 6 <= room) need += tall;
-        }
-        Part(goal.GetChildCount() > 0, goalHead, goal);
-        Part(wants.GetChildCount() > 0, wantsHead, wants);
-        Part(true, meta);
-        Part(fears.Text.Length > 0, fearsHead, fears);
-        Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(16, size.Y - shelf - 12 - Root.Size.Y);
+        if (!Root.Visible) return;
+        Root.Size = Root.GetCombinedMinimumSize();
+        Root.Position = new Vector2(34, size.Y - shelf - 12 - Root.Size.Y);
     }
 }

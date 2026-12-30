@@ -127,8 +127,8 @@ public partial class GameHud : CanvasLayer
         old = new Control { Name = "Old", TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps, MouseFilter = Control.MouseFilterEnum.Ignore, Theme = Prefs.Theme() };
         talk = new TalkBubbles(this);
         pops = new PopLines(this);
-        old.AddChild(talk.Root);
-        old.AddChild(pops.Root);
+        frame.AddChild(talk.Root);
+        frame.AddChild(pops.Root);
         frame.AddChild(old);
 
         toasts = Kit.Column(8);
@@ -147,10 +147,10 @@ public partial class GameHud : CanvasLayer
         panels = over;
         frame.AddChild(over);
         duty = new DutyPanel(this);
-        over.AddChild(dutyPlace);
+        frame.AddChild(dutyPlace);
         dutyPlace.AddChild(duty.Root);
         life = new LifePanel(this);
-        over.AddChild(life.Root);
+        frame.AddChild(life.Root);
         card = new ActionCard(this);
         frame.AddChild(queuePlace);
         queuePlace.AddChild(card.Queue);
@@ -161,7 +161,7 @@ public partial class GameHud : CanvasLayer
         picture = new PicturePanel(this);
         over.AddChild(picture.Root);
         goals = new GoalsPanel(this);
-        over.AddChild(goals.Root);
+        frame.AddChild(goals.Root);
         purse = new PursePanel(this);
         over.AddChild(purse.Root);
         pages = new JournalPanel(this);
@@ -299,9 +299,9 @@ public partial class GameHud : CanvasLayer
         var room = panels.Size;
         LeftShelf = (size.Y - (guide.Visible ? guide.Position.Y : who.Position.Y)) * by;
         RightShelf = (size.Y - town.Position.Y) * by;
-        duty.Layout(room, LeftShelf);
-        life.Layout(room, LeftShelf);
-        goals.Layout(room, LeftShelf);
+        duty.Layout(size, LeftShelf / by);
+        life.Layout(size, 148);
+        goals.Layout(size, 148);
         purse.Layout(room, LeftShelf);
         menus.Layout(room, RightShelf);
         picture.Layout(room, RightShelf);
@@ -341,7 +341,7 @@ public partial class GameHud : CanvasLayer
         var by = AppliedScale / OldScale;
         foreach (var part in new Control[] { who, town, guide.Line, aside })
             if (part.IsVisibleInTree() && part.Size.X > 1) yield return new Rect2(part.GetGlobalRect().Position * by, part.GetGlobalRect().Size * by);
-        if (duty.Root.IsVisibleInTree()) yield return new Rect2(duty.Root.Position, duty.Root.Size);
+        if (duty.Root.IsVisibleInTree()) yield return new Rect2(duty.Root.Position * by, duty.Root.Size * by);
         if (family.Ask.Visible) yield return new Rect2(family.Ask.Position, family.Ask.Size);
         if (work.Ask.Visible) yield return new Rect2(work.Ask.Position, work.Ask.Size);
         foreach (var p in popups.Open()) if (p != card.Root) yield return new Rect2(p.GetGlobalRect().Position * by, p.GetGlobalRect().Size * by);
@@ -507,7 +507,7 @@ public partial class GameHud : CanvasLayer
         Nav.See(e);
         if ((e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B }) && popups.AnyOpen())
         {
-            if (!card.Back()) ClosePopups();
+            if (!card.Back() && !life.Back()) ClosePopups();
             GetViewport().SetInputAsHandled();
             return;
         }

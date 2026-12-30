@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Control = Godot.Control;
-using static Hearth.Hud.HudParts;
+using Hearth.Hud.Cloth;
 
 namespace Hearth.Hud;
 
@@ -18,7 +18,7 @@ public sealed class TalkBubbles
 {
     readonly GameHud hud;
     public Control Root { get; }
-    readonly Dictionary<string, (PanelContainer Panel, HudTalk Talk, string Key)> shown = new();
+    readonly Dictionary<string, (WovenLabel Panel, HudTalk Talk, string Key)> shown = new();
     /// <summary>When the state in hand was painted (ms ticks), and the sim minutes per real second it ran at.</summary>
     ulong paintedAt;
     double pace;
@@ -45,7 +45,7 @@ public sealed class TalkBubbles
                 continue;
             }
             old.Panel?.QueueFree();
-            var panel = Build(talk);
+            var panel = Build(talk, s.People.GetValueOrDefault(talk.AgentId)?.Wool);
             Root.AddChild(panel);
             panel.Modulate = new Color(1, 1, 1, 0);
             panel.CreateTween().TweenProperty(panel, "modulate:a", 1f, 0.18f);
@@ -64,26 +64,10 @@ public sealed class TalkBubbles
     /// <summary>How tall the bubble over this person is now, for a line that goes above it.</summary>
     public float HeightOver(string agentId) => shown.TryGetValue(agentId, out var held) && IsInstanceValid(held.Panel) && held.Panel.Visible ? held.Panel.Size.Y + 6 : 0;
 
-    static PanelContainer Build(HudTalk talk)
+    static WovenLabel Build(HudTalk talk, string? wool)
     {
-        var panel = Make<PanelContainer>("TalkBubble");
-        panel.MouseFilter = Control.MouseFilterEnum.Ignore;
-        var column = Column(0);
-        if (talk.Speaker)
-        {
-            column.AddChild(Text("TalkTopic", talk.Label));
-            var line = Text("TalkLine", talk.Line, wrap: true);
-            line.CustomMinimumSize = new Vector2(Math.Min(210, 24 + talk.Line.Length * 5.6f), 0);
-            column.AddChild(line);
-        }
-        else
-        {
-            var word = Text("TalkReaction", talk.Say.Length > 0 ? talk.Say : Word(talk.Reaction));
-            word.AddThemeColorOverride("font_color", Tone(talk.Reaction));
-            column.AddChild(word);
-        }
-        panel.AddChild(column);
-        return panel;
+        var text = talk.Speaker ? $"{talk.Label} · {talk.Line}" : talk.Say.Length > 0 ? talk.Say : Word(talk.Reaction);
+        return new WovenLabel(text, Kit.Wool(wool), 18, 620) { Most = 420, Icon = talk.Speaker ? "chats" : "" }.Plain();
     }
 
     /// <summary>A listener's reaction as one word over their head.</summary>
@@ -96,19 +80,11 @@ public sealed class TalkBubbles
         _ => "…",
     };
 
-    static Color Tone(string reaction) => reaction switch
-    {
-        "lands" => HudTheme.DutyGreen,
-        "awkward" => HudTheme.InkA(0.6f),
-        "offends" => HudTheme.RentRed,
-        _ => HudTheme.InkA(0.72f),
-    };
-
     /// <summary>Keep each bubble over its head (every frame), fading it as the line ages.</summary>
     public void Place()
     {
         if (shown.Count == 0) return;
-        var scale = hud.OldScale;
+        var scale = hud.AppliedScale;
         var since = (Godot.Time.GetTicksMsec() - paintedAt) / 1000.0;
         foreach (var (panel, talk, _) in shown.Values)
         {
@@ -121,7 +97,8 @@ public sealed class TalkBubbles
             p /= scale;
             var size = panel.GetCombinedMinimumSize();
             panel.Size = size;
-            panel.Position = new Vector2(p.X - size.X / 2, p.Y - size.Y - 6);
+            panel.Position = new Vector2(Mathf.Clamp(p.X - size.X / 2, 24, hud.FrameSize.X - size.X - 24), p.Y - size.Y - 6);
+            panel.Visible = !hud.CardOpen && panel.Position.Y >= 12 && !hud.Covered(panel.GetRect());
             var fade = Fade(talk.Age + since * pace);
             panel.SelfModulate = new Color(1, 1, 1, (float)fade);
         }
