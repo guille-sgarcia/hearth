@@ -29,6 +29,10 @@ def vessel(p, material, col, x, z, profile, exponent=1, count=48):
 
 
 def basin():
+    basin_model().write("bath-sink")
+
+
+def basin_model():
     p=Fitting('Sink.kit')
     a,s,r=p.paint,p.steel,p.dark
     p.turn(a,ENAMEL,0,0,-.024,[(.119,0),(.118,.022),(.109,.032),(.094,.04),
@@ -42,10 +46,14 @@ def basin():
     p.disc(r,INK,0,.726,.02,.035,.009,24,True)
     p.disc(s,STEEL,0,.735,.02,.029,.006,24,True)
     p.box(r,'586565',0,.817,-.116,.043,.013,.017,.004)
-    p.write('bath-sink')
+    return p
 
 
 def toilet():
+    toilet_model().write("toilet")
+
+
+def toilet_model():
     p=Fitting('Toilet.kit')
     a,s,r=p.paint,p.steel,p.dark
     vessel(p,a,WHITE,0,.042,[(.001,.001,0),(.144,.193,0),(.15,.2,.021),(.144,.194,.036),
@@ -65,7 +73,7 @@ def toilet():
         p.disc(s,STEEL,sign*.123,.032,.02,.014,.012,12,True)
         p.box(s,STEEL,sign*.085,.437,-.126,.052,.036,.062,.009)
     p.tube(s,STEEL,[(.123,.412,-.219),(.16,.351,-.223),(.164,.107,-.233),(.146,.08,-.26)],.011)
-    p.write('toilet')
+    return p
 
 
 def tub():
