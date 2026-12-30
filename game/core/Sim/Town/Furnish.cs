@@ -168,7 +168,7 @@ public static class Furnish
 
     /// <summary>
     /// Somebody has just come to live in this household: see that the house has a bed for them, food kept in it and
-    /// somewhere to wash. One bed an arrival, and only when there are fewer beds than people. A house as the lane has it
+    /// somewhere to wash. Add beds until everyone has one or the home fills up. A house as the lane has it
     /// gets a piece in one of its set places; one the player edits gets an ordinary piece of its own where there is room,
     /// clear of everything built (what the player cleared stays cleared: this is a new one). Not in the parity world.
     /// </summary>
@@ -180,7 +180,9 @@ public static class Furnish
         foreach (var id in world.Town?.BedShort?.ToList() ?? new()) Settle(world, id, tell: false);
     }
 
-    static void Settle(World world, string householdId, bool tell)
+    internal static void SettleAfterMove(World world, string householdId) => Settle(world, householdId, tell: true, moving: true);
+
+    static void Settle(World world, string householdId, bool tell, bool moving = false)
     {
         if (!Rhythm.On(world)) return;
         var home = world.Households.FirstOrDefault((item) => item.Id == householdId);
@@ -195,7 +197,14 @@ public static class Furnish
         if (EditsHouse(world, house)) BuildLife.PublishHousehold(world);
         int Have(params string[] fixtures) =>
             world.Objects.Count((obj) => obj.ChunkId == house && obj.Unreachable != true && fixtures.Contains(ObjectActions.FixtureOf(obj)));
-        var room = Have("bed") >= home.MemberIds.Count || Bring(world, house, "bed");
+        var beds = Have("bed");
+        while (beds < home.MemberIds.Count && Bring(world, house, "bed", moving ? home.Id : null))
+        {
+            var after = Have("bed");
+            if (after <= beds) break;
+            beds = after;
+        }
+        var room = beds >= home.MemberIds.Count;
         NoteShort(world.Town!, home.Id, !room);
         if (!room && tell)
             Life.Tell(world, $"There is no room for another bed at {home.Name}. Clear a space in Build", home.MemberIds.ToList(), kind: "bed", weight: 40, story: $"{home.Name} is a bed short");
@@ -236,16 +245,20 @@ public static class Furnish
     }
 
     /// <summary>Put the piece in; false when there is nowhere for it.</summary>
-    static bool Bring(World world, string house, string kind)
+    static bool Bring(World world, string house, string kind, string? movingHousehold = null)
     {
+        HouseholdModel model;
         if (!EditsHouse(world, house))
         {
             var spot = (kind == "cot" ? COTS : SPARES).FirstOrDefault((piece) => piece.ChunkId == house && piece.Kind == kind && !world.Objects.Any((obj) => obj.Id == piece.Id));
             // (A new list, as a publish makes one: what is cached by it sees the change.)
             if (spot != null) world.Objects = world.Objects.Append(ObjectOf(spot)).ToList();
-            return spot != null;
+            if (spot != null) return true;
+            // A whole household may need more beds than the lane's preset spare places.
+            if (movingHousehold == null) return false;
+            model = BuildLife.ShellFor(world, movingHousehold, house);
         }
-        var model = world.Buildings[house];
+        else model = world.Buildings[house];
         if (FreePlace(model, house, kind) is not { } placed) return false;
         world.Buildings[house] = placed;
         world.BuildRevision += 1;
@@ -266,7 +279,7 @@ public static class Furnish
     /// The shell with the piece set down: against a wall if it can be, else out in the room, the ground floor before the ones above, wherever build mode's own rules let it stand
     /// (inside a room, off every wall, piece and doorway, shutting nobody out), or null when the house is full.
     /// </summary>
-    static HouseholdModel? FreePlace(HouseholdModel model, string house, string kind)
+    internal static HouseholdModel? FreePlace(HouseholdModel model, string house, string kind)
     {
         var (piece, catalog, width, depth) = Brought(kind);
         var serial = 1;

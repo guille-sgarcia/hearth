@@ -36,9 +36,11 @@ public sealed class HouseholdMenus
 
     public void TogglePeopleOrHomes(bool homes)
     {
-        if (homes) ToggleHomes(!Homes.Visible || Homes.Modulate.A < 1);
+        if (homes) hud.homes.Toggle(!hud.homes.Open);
         else TogglePeople(!People.Visible || People.Modulate.A < 1);
     }
+
+    public void ToggleHomes(bool open) => hud.homes.Toggle(open);
 
     public void TogglePeople(bool open)
     {
@@ -47,15 +49,6 @@ public sealed class HouseholdMenus
         Show(People, open, new Vector2(People.Size.X, People.Size.Y));
         if (open) Focus(People);
         else Return(People, hud.PeopleButton);
-    }
-
-    public void ToggleHomes(bool open)
-    {
-        if (open) hud.ClosePopups(Homes);
-        if (open && last != null) DrawHomes(last);
-        Show(Homes, open, new Vector2(Homes.Size.X, Homes.Size.Y));
-        if (open) Focus(Homes);
-        else Return(Homes, hud.HomesButton);
     }
 
     /// <summary>Keyboard users land on the menu's first button.</summary>

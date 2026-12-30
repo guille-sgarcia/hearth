@@ -145,10 +145,22 @@ public partial class PeopleView : Node3D
         if (!_threaded) return;
         _builder = new Thread(BuildLoop) { IsBackground = true, Name = "Hearth figures", Priority = ThreadPriority.BelowNormal };
         _builder.Start();
+        Hearth.Hud.PicturePanel.PeopleLookChanged += OnPeopleLookChanged;
+    }
+
+    void OnPeopleLookChanged(int _)
+    {
+        foreach (var rig in _rigs.Values)
+        {
+            rig.BuiltKey = "";
+            rig.WantKey = "";
+            rig.ShownFlat = null;
+        }
     }
 
     public override void _ExitTree()
     {
+        Hearth.Hud.PicturePanel.PeopleLookChanged -= OnPeopleLookChanged;
         _closing = true;
         _jobs.CompleteAdding();
     }

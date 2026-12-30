@@ -195,6 +195,14 @@ public static partial class Actions
         Take(agent, new Action { Type = "ride", Waypoints = stops.Select(item => new Waypoint(item.X, item.Z)).ToList(), Aim = aim });
     }
 
+    // A walk already has a fixed endpoint. Rides and boarding resolve their last leg on arrival.
+    internal static void RedirectHomeWalk(World world, Agent agent)
+    {
+        if (PostureOf(agent) is not { Type: "go", Next: { Type: "arrive", Aim.Place: "home" } next }) return;
+        var door = Commute.HomeDoor(agent);
+        Go(world, agent, door.X, door.Z, next);
+    }
+
     static void Depart(World world, Agent agent, CommuteAim aim, string mode)
     {
         var goal = Commute.AlightAt(agent, aim);
@@ -468,6 +476,9 @@ public static partial class Actions
         }
         obj.OccupantId = agent.Id;
         if (next.Verb == "eat" && next.Clip != "snack" && obj.Servings != null && agent.Carried?.Kind != "food") obj.Servings -= 1;
+        // Check again at arrival. The order may have waited behind another meal.
+        if (next.Clip == "snack" && agent.Carried?.Kind == "food")
+            (next.Clip, next.Label) = ("eat", "Eat");
         var remaining = next.Hold ??
             (next.Verb == "sleep" ? Math.Max(8, (96 - agent.Needs.Energy) / 2.2) : next.Verb == "eat" ? 6 : next.Verb == "work" ? 18 : 10);
         Commit(world, agent, replacing, new Action

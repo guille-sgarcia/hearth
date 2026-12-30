@@ -1042,7 +1042,7 @@ public static partial class Actions
         if (offer == null) return Outcome.Fail("Nothing to do there");
         if (ObjectActions.ApplyOffer(obj, offer)) return Outcome.Done;
         if (obj.Unreachable == true) return Outcome.Fail($"Nowhere to stand at the {obj.Label.ToLowerInvariant()}");
-        if (offer.Verb == "eat" && obj.Servings != null && obj.Servings <= 0) return Outcome.Fail($"{obj.Label} is empty");
+        if (offer.Verb == "eat" && OutOfFood(obj, agent)) return Outcome.Fail($"{obj.Label} is empty");
         if (CafeShut(world, obj))
         {
             var atCounter = JsMath.Hypot(agent.X - obj.UseX, agent.Z - obj.UseZ) < 2.4;

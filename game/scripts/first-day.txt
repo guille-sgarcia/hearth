@@ -66,6 +66,13 @@ shot script-4-person.png
 click hud ActionCard/Small talk
 expect guide talk
 
+# Homes and plots on the lane.
+click hud More
+click hud Homes
+click hud HomesMenu/MoveHouse
+expect guide homes
+key Escape
+
 # Build mode, there and back.
 click hud Build
 expect build on

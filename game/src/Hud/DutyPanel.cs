@@ -1,18 +1,18 @@
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
-using Control = Godot.Control;
 using Hearth.Hud.Cloth;
+using Control = Godot.Control;
 using static Hearth.Hud.Cloth.Kit;
 using static Hearth.Hud.LifePanel;
 
 namespace Hearth.Hud;
 
 /// <summary>
-/// The workplace board (hud.ts paintDuty): what the place needs, who is there, and how you attend —
-/// follow the shift, step in, let them work alone, or watch — plus the shift's choices and Skip.
-/// ‹ and › page through the workplaces. It is there while the player is at a workplace, or once More asks for it. It folds to its head by itself when nothing there waits for the player:
-/// it stands open while the shift at their own place still wants doing, or once they open it.
+/// The workplace board (hud.ts paintDuty), built from The Thread's kit (<see cref="LinenSheet"/>):
+/// what the place needs, who is there, how you attend (Follow, Step in, Alone, Watch), shift choices,
+/// and Skip. Shows while at a workplace or opened from More -> Workplaces.
 /// </summary>
 public sealed class DutyPanel
 {
@@ -32,9 +32,11 @@ public sealed class DutyPanel
     readonly WovenLabel skip;
     readonly MiniButton fold;
     readonly VBoxContainer body;
-    /// <summary>What the player last chose, until the place next needs them.</summary>
+
     bool? opened;
     bool needed;
+    /// <summary>Asked for from More, wherever the player is.</summary>
+    bool asked;
     string? pick;
     string here = "";
     string shown = "";
@@ -66,7 +68,8 @@ public sealed class DutyPanel
         fold.Pressed += () => { opened = !body!.Visible; if (opened == false) asked = false; if (last != null) Paint(last); hud.LayoutFixed(); };
         nav.AddChild(fold);
         column.AddChild(nav);
-        body = Column(8);
+
+        body = Kit.Column(10);
         column.AddChild(body);
         column = body;
         demand = Words("", 19, 620, Ink, most: 430, wrap: true);
@@ -76,8 +79,8 @@ public sealed class DutyPanel
         column.AddChild(who);
         column.AddChild(status);
         modes = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        modes.AddThemeConstantOverride("h_separation", 6);
-        modes.AddThemeConstantOverride("v_separation", 6);
+        modes.AddThemeConstantOverride("h_separation", 8);
+        modes.AddThemeConstantOverride("v_separation", 8);
         foreach (var mode in Modes)
         {
             var id = mode.Id;
@@ -120,7 +123,6 @@ public sealed class DutyPanel
         Paint(last);
     }
 
-    /// <summary>hud.ts shownDutyId: the place you work or stand in, the one you paged to, or the first.</summary>
     string? ShownId(HudState s)
     {
         if (s.DutyHere != here)
@@ -131,9 +133,6 @@ public sealed class DutyPanel
         if (pick != null && s.Duties.Any((d) => d.WorkplaceId == pick)) return pick;
         return here.Length > 0 ? here : s.Duties.FirstOrDefault()?.WorkplaceId;
     }
-
-    /// <summary>Asked for from More, wherever the player is.</summary>
-    bool asked;
 
     public bool Expanded => Root.IsVisibleInTree() && body.Visible;
     public void Fold()
@@ -169,7 +168,6 @@ public sealed class DutyPanel
         var next = string.Join("|", view.WorkplaceId, view.Demand, view.Attendance, view.RoutineDone, view.Choice ?? "", view.Running, view.Open,
             string.Join(",", view.Faces.Select((f) => f.Name)), view.Laid ?? "", string.Join(",", view.Choices.Select((c) => c.Id)));
         shown = view.WorkplaceId;
-        // (There and only looking on: how to join in is on the card, whether or not the morning's round is done.)
         var need = view.WorkplaceId == s.DutyHere && view.Open && (!view.RoutineDone || view.Attendance == "watch");
         if (need && !needed) opened = null;
         needed = need;
@@ -184,6 +182,7 @@ public sealed class DutyPanel
         Show(Root, open, new Vector2(0, 12));
         if (next == stamp) return;
         stamp = next;
+
         title.Text = view.Name;
         demand.Text = view.Demand;
         who.Text = string.Join(" · ", view.Faces.Select((f) => $"{f.Name}, {f.Role}"));
@@ -211,6 +210,7 @@ public sealed class DutyPanel
         choices.Visible = view.Choices.Count > 0;
         skip.Visible = !view.RoutineDone;
         skip.Text = $"Skip {view.Routine.ToLowerInvariant()}";
+        Callable.From(hud.LayoutFixed).CallDeferred();
     }
 
     Vector2? previous;

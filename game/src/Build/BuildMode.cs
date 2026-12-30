@@ -69,7 +69,7 @@ public partial class BuildMode : Node3D
 
     string _hand = "move";
     Card? _tool;
-    string _category = "pieces";
+    string _category = "seats";
     double _yaw;
     Vec2? _draft;
     bool _drawing;
@@ -83,6 +83,43 @@ public partial class BuildMode : Node3D
     (string Kind, string Id)? _selected;
     Vector2 _mouse;
     bool _shift;
+    string? _previewFinish;
+    bool _needsPublish;
+    bool _usingCursor;
+    double _lastShownCost = double.NaN;
+    string _lastShownKey = "";
+    Node3D? _plotOutline;
+    string _plotOutlineId = "";
+    double _keyHoldTime;
+    double _keyRepeatCooldown;
+    Vector2 _heldDir;
+    public bool IsInteracting => _drag != null || _drawing || (_hand == "place" && _ghostPoint != null);
+
+    /// <summary>The slip shown beside a piece being placed or selected (design section 12; passive information only).</summary>
+    public sealed record BuildSlip(
+        string Title,
+        bool Fits,
+        bool CanPay,
+        double Cost,
+        double Have,
+        double Left,
+        string Breakdown,
+        string Line,
+        Vector3 WorldPos,
+        string Dimension,
+        bool IsPlacing,
+        List<Swatch> Swatches,
+        string? ActiveFinish,
+        bool HasOriginal);
+
+    public enum BuildRegion { World, Shelf, Tools }
+    public BuildRegion Region { get; private set; } = BuildRegion.World;
+    Vec2? _cursor;
+    double _stickCooldown;
+
+    public BuildSlip? Slip { get; private set; }
+    public string? PreviewFinish => _previewFinish;
+    public bool HasUnsavedEdits => Active && (CanUndo || Math.Abs(Spent) > 0.5);
 
     sealed record Sample(string Kind, string Finish, string Label, Color Color);
 
@@ -142,6 +179,8 @@ public partial class BuildMode : Node3D
         _session = new BuildingSession("cinder-lane", opened);
         _hand = "move";
         _tool = null;
+        _previewFinish = null;
+        Slip = null;
         _draft = null;
         _drag = null;
         _selected = null;
@@ -149,11 +188,25 @@ public partial class BuildMode : Node3D
         _walls = "cut";
         _entryHome = double.NaN;
         _lastRooms = new();
+        _suppressAt = null;
+        _cursor = null;
+        _usingCursor = false;
+        _needsPublish = false;
+        _lastShownCost = double.NaN;
+        _lastShownKey = "";
+        _heldDir = Vector2.Zero;
+        _keyHoldTime = 0;
+        Region = BuildRegion.World;
         Active = true;
         Visible = true;
         _hud.Visible = true;
+        _hud.OnEnter();
         SetProcess(true);
+        SetProcessInput(true);
         SetProcessUnhandledInput(true);
+        // Warm baseline walkability cache off the UI frame so the very first furniture check doesn't stall.
+        var warmModel = opened;
+        _ = System.Threading.Tasks.Task.Run(() => { try { Reach.WarmCache(warmModel); } catch { } });
         var said = $"Editing {Hearth.Core.Sim.Layout.StructureById(opened.ResidencePlaceId)?.Name ?? opened.ResidencePlaceId}";
         if (_lane != null)
         {
@@ -162,10 +215,12 @@ public partial class BuildMode : Node3D
             _lane.Cutaway.Update(null, camera.GlobalPosition, WallMode.Up, 10f);
             _lane.ProcessMode = ProcessModeEnum.Disabled;
         }
-        Sync(said);
+        Sync(said, publish: false);
         FrameHouse();
         Camera.Current = true;
         Camera.Snap();
+        ApplyCut(force: true);
+        PlaceTags(force: true);
     }
 
     /// <summary>
@@ -190,6 +245,13 @@ public partial class BuildMode : Node3D
             }
             _world.BuildRevision += 1;
             BuildLife.PublishHousehold(_world);
+            _needsPublish = false;
+        }
+        else if (_needsPublish)
+        {
+            BuildLife.PublishHousehold(_world);
+            if (_lane != null) BuiltinDrawing.ApplyAll(_lane.Lane, _world.Buildings.Values);
+            _needsPublish = false;
         }
         var changed = keep && _world.BuildRevision != _entryRevision && !SameModel(_entryModel, _world.Building);
         foreach (var (node, was) in _laneHidden)
@@ -204,6 +266,7 @@ public partial class BuildMode : Node3D
         Visible = false;
         _hud.Visible = false;
         SetProcess(false);
+        SetProcessInput(false);
         SetProcessUnhandledInput(false);
         Camera.Current = false;
         if (_playCamera != null && GodotObject.IsInstanceValid(_playCamera)) _playCamera.Current = true;
@@ -214,7 +277,18 @@ public partial class BuildMode : Node3D
         System.Text.Json.JsonSerializer.Serialize(a, Hearth.Core.Js.JsJson.Options) == System.Text.Json.JsonSerializer.Serialize(b, Hearth.Core.Js.JsJson.Options);
 
     /// <summary>Done: <see cref="Closed"/>(true). The listener calls <c>Exit(true)</c>; with none, build mode exits itself.</summary>
-    public void Done() => Close(true);
+    public void Done()
+    {
+        if (HomePlots.ExitRefusal(_world, _session.Model) is { } why)
+        {
+            Toast($"{why} before leaving your home");
+            return;
+        }
+        Close(true);
+    }
+
+    public HomeChecklist? Checklist { get; private set; }
+    public void BuildStarter() => Commit(StarterHome.Build(_session.Model), "Starter cottage built");
 
     /// <summary>Cancel: <see cref="Closed"/>(false). The listener calls <c>Exit(false)</c>; with none, build mode exits itself.</summary>
     public void Cancel() => Close(false);
@@ -229,17 +303,29 @@ public partial class BuildMode : Node3D
     void FrameHouse()
     {
         var model = _session.Model;
+        // Frame the active room (where the played person stands, or the central room) closer so furniture reads clearly above the shelf.
+        Vec2? roomCentre = null;
+        var rooms = Rooms.DeriveRooms(model, _level);
+        var player = _world.Agents.FirstOrDefault((a) => a.Role == "player");
+        if (rooms.Count > 0 && player != null)
+        {
+            var localPlayer = Geom.CityToLocal(model.CityAnchor, new Vec2(player.X, player.Z));
+            var inRoom = rooms.FirstOrDefault((r) => Geom.PointInPolygon(localPlayer, r.Polygon));
+            if (inRoom != null) roomCentre = Geom.Centroid(inRoom.Polygon);
+        }
         var points = model.Walls.SelectMany((w) => new[] { w.A, w.B }).ToList();
-        var centre = points.Count > 0
-            ? new Vec2(points.Average((p) => p.X), points.Average((p) => p.Z))
-            : HomePlots.Find(model.AdoptedStructureId) is { } plot ? new Vec2((plot.MinX + plot.MaxX) / 2, (plot.MinZ + plot.MaxZ) / 2)
-            : Geom.CityToLocal(model.CityAnchor, new Vec2(_playCamera?.GlobalPosition.X ?? 0, _playCamera?.GlobalPosition.Z ?? 0));
+        var centre = roomCentre
+            ?? (points.Count > 0
+                ? new Vec2(points.Average((p) => p.X), points.Average((p) => p.Z))
+                : HomePlots.Find(model.AdoptedStructureId) is { } plot ? new Vec2((plot.MinX + plot.MaxX) / 2, (plot.MinZ + plot.MaxZ) / 2)
+                : Geom.CityToLocal(model.CityAnchor, new Vec2(_playCamera?.GlobalPosition.X ?? 0, _playCamera?.GlobalPosition.Z ?? 0)));
+        _cursor = Edit.Snap(centre);
         var city = Geom.LocalToCity(model.CityAnchor, centre);
         Camera.Yaw = -0.35f;
         Camera.Pitch = 0.78f;
-        Camera.Distance = 17f;
-        // The catalogue covers the foot of the screen: aim a little short of the house so it sits above it.
-        Camera.Focus = new Vector3((float)city.X, 1.2f, (float)city.Z) + new Vector3(Mathf.Sin(Camera.Yaw), 0, Mathf.Cos(Camera.Yaw)) * 2.6f;
+        Camera.Distance = roomCentre != null ? 13.8f : 16.5f;
+        // The catalogue covers the foot of the screen: aim a little short of the room so it sits cleanly above the shelf.
+        Camera.Focus = new Vector3((float)city.X, 1.2f, (float)city.Z) + new Vector3(Mathf.Sin(Camera.Yaw), 0, Mathf.Cos(Camera.Yaw)) * 2.2f;
     }
 
     // ---- Sync --------------------------------------------------------------------------------
@@ -262,25 +348,54 @@ public partial class BuildMode : Node3D
         return null;
     }
 
-    void Sync(string? message = null)
+    string _checkStructKey = "";
+    HomeChecklist? _cachedCheck;
+    double _cachedCheckCharged;
+
+    HomeChecklist? ComputeChecklist(HouseholdModel model, int residents)
+    {
+        if (HomePlots.Find(model.AdoptedStructureId) == null) return null;
+        // Walkability & missing items depend only on walls, openings, furniture, stairs, and residents —
+        // never on roof form/covering/chimney/dormer or wall/floor paint.
+        var structKey = $"{residents}|{model.AdoptedStructureId}|{model.Walls.Count}|{model.Openings.Count}|{model.Furniture.Count}|{model.Stairs.Count}|"
+            + string.Join(";", model.Walls.Select((w) => $"{w.Id}:{w.A.X:0.##},{w.A.Z:0.##}-{w.B.X:0.##},{w.B.Z:0.##}:{w.Story ?? 0}")) + "|"
+            + string.Join(";", model.Openings.Select((o) => $"{o.Id}:{o.Kind}:{o.WallId}:{o.Along:0.##}")) + "|"
+            + string.Join(";", model.Furniture.Select((f) => $"{f.Id}:{f.Kind}:{f.Position.X:0.##},{f.Position.Z:0.##}:{f.Story ?? 0}"));
+        var charged = Cost.ChargedTotal(model);
+        if (_cachedCheck != null && structKey == _checkStructKey)
+        {
+            var landCost = _cachedCheck.Total - _cachedCheckCharged;
+            return _cachedCheck with { Total = charged + landCost };
+        }
+        _checkStructKey = structKey;
+        _cachedCheckCharged = charged;
+        return _cachedCheck = HomePlots.Check(model, residents);
+    }
+
+    void Sync(string? message = null, bool publish = true)
     {
         _world.Building = _session.Model;
-        _world.BuildRevision += 1;
-        BuildLife.PublishHousehold(_world);
+        var player = _world.Agents.FirstOrDefault((a) => a.Role == "player");
+        var residents = _world.Households.FirstOrDefault((h) => h.Id == player?.HouseholdId)?.MemberIds.Count ?? 1;
+        Checklist = ComputeChecklist(_session.Model, residents);
+        if (publish)
+        {
+            _world.BuildRevision += 1;
+            _needsPublish = true;
+        }
         var covered = _session.Model.FloorFinishes.Count > 0;
         Household.SkipGroundFloors = _session.Model.AdoptedStructureId != null && HomePlots.Find(_session.Model.AdoptedStructureId) == null && !covered;
         Household.Sync(_session.Model);
-        if (HomePlots.Find(_session.Model.AdoptedStructureId) is { } plot)
+        SyncPlotOutline();
+        if (Household.LastSyncOnlyRoofs && _cutNodes.Count > 0)
         {
-            var line = new StandardMaterial3D { AlbedoColor = new Color("#ffdc8c"), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
-            void Edge(double x, double z, float w, float d) => Household.AddChild(new MeshInstance3D
-            {
-                Mesh = new BoxMesh { Size = new Vector3(w, 0.025f, d), Material = line },
-                Position = new Vector3((float)x, 0.07f, (float)z),
-            });
-            foreach (var z in new[] { plot.MinZ, plot.MaxZ }) Edge((plot.MinX + plot.MaxX) / 2, z, 12, 0.055f);
-            foreach (var x in new[] { plot.MinX, plot.MaxX }) Edge(x, (plot.MinZ + plot.MaxZ) / 2, 0.055f, 12);
+            _cutNodes.RemoveAll((c) => c.Kind == "roof");
+            foreach (var roofNode in Household.RoofNodes)
+                if (GodotObject.IsInstanceValid(roofNode))
+                    _cutNodes.Add(new CutNode(roofNode, "roof", roofNode.GetMeta("hearth_story").AsDouble(), "", 0f, 0f));
+            _cutSettled = false;
         }
+        else RebuildCutCache();
         _ghostRoot.Transform = Household.Transform;
         if (_lane != null && _session.Model.AdoptedStructureId is { } adopted)
         {
@@ -288,12 +403,51 @@ public partial class BuildMode : Node3D
                 if (GodotObject.IsInstanceValid(node)) node.Visible = was;
             _laneHidden = HouseholdView.HideAdopted(_lane.City, adopted, covered);
         }
-        if (_lane != null) BuiltinDrawing.ApplyAll(_lane.Lane, _world.Buildings.Values);
         ResumeSettles();
         _marked = null;
+        _checkCacheKey = "";
+        _selectedSlipKey = "";
         if (message != null) Toast(message);
         PaintRooms(message != null && _lastRooms.Count > 0);
+        ApplyCut(force: true);
+        RefreshActiveSlip();
         _hud.Paint();
+    }
+
+    /// <summary>Recompute any active placement or selection slip immediately after undo, redo, or purse changes.</summary>
+    void RefreshActiveSlip()
+    {
+        if (!Active) return;
+        if (_hand == "place" && _tool != null && _ghostPoint != null && _ghostRay != null)
+            Check(_ghostScreen);
+        else
+            UpdateSelectedSlip();
+    }
+
+    void SyncPlotOutline()
+    {
+        var plot = HomePlots.Find(_session.Model.AdoptedStructureId);
+        var wantId = plot?.Id ?? "";
+        if (wantId == _plotOutlineId && (_plotOutline == null || GodotObject.IsInstanceValid(_plotOutline))) return;
+        if (_plotOutline != null && GodotObject.IsInstanceValid(_plotOutline))
+        {
+            _plotOutline.GetParent()?.RemoveChild(_plotOutline);
+            _plotOutline.QueueFree();
+        }
+        _plotOutline = null;
+        _plotOutlineId = wantId;
+        if (plot == null) return;
+        var root = new Node3D { Name = "PlotOutline" };
+        var line = new StandardMaterial3D { AlbedoColor = new Color("#ffdc8c"), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+        void Edge(double x, double z, float w, float d) => root.AddChild(new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(w, 0.025f, d), Material = line },
+            Position = new Vector3((float)x, 0.07f, (float)z),
+        });
+        foreach (var z in new[] { plot.MinZ, plot.MaxZ }) Edge((plot.MinX + plot.MaxX) / 2, z, 12, 0.055f);
+        foreach (var x in new[] { plot.MinX, plot.MaxX }) Edge(x, (plot.MinZ + plot.MaxZ) / 2, 0.055f, 12);
+        Household.AddChild(root);
+        _plotOutline = root;
     }
 
     public void Toast(string text) => _hud.Toast(text);
@@ -315,96 +469,376 @@ public partial class BuildMode : Node3D
     {
         if (!Active) return;
         _clock.Tick();
+        Camera.AllowRotateKeys = !HasActiveSwatches;
         StepSettles((float)delta);
+        StepPadStick(delta);
+        StepHeldCursor(delta);
         MarkSelected();
+        UpdateCursorRing();
         ApplyCut();
+        UpdateSelectedSlip();
         _hud.Track(_mouse);
         PlaceTags();
     }
 
+    bool HasActiveSwatches => (_hand == "place" && _tool?.Kind != null && CardSwatches(_tool).Count > 0)
+        || (SelectedPiece is { } p && PieceSwatches(p).Count > 0);
+
+    readonly record struct CutNode(Node3D Node, string Kind, double Story, string WallId, float HalfLen, float Height);
+    readonly List<CutNode> _cutNodes = new();
+    readonly HashSet<string> _loweredCache = new();
+    Vector3 _lastCutEye, _lastCutFocus;
+    string _lastCutMode = "";
+    int _lastCutLevel = -1;
+    Vec2? _lastCutGhost;
+    bool _cutSettled;
+
+    void RebuildCutCache()
+    {
+        _cutNodes.Clear();
+        var wallsById = _session.Model.Walls.ToDictionary((w) => w.Id);
+        foreach (var child in Household.GetChildren())
+        {
+            if (child is not Node3D node || !node.HasMeta("hearth_build")) continue;
+            var kind = node.GetMeta("hearth_build").AsString();
+            var story = node.GetMeta("hearth_story").AsDouble();
+            var wallId = node.HasMeta("hearth_wall_id") ? node.GetMeta("hearth_wall_id").AsString() : "";
+            float halfLen = 0f, height = 2.4f;
+            if (kind == "wall" && wallsById.TryGetValue(wallId, out var w))
+            {
+                halfLen = (float)(Geom.Dist(w.A, w.B) * 0.5);
+                height = (float)w.Height;
+            }
+            _cutNodes.Add(new CutNode(node, kind, story, wallId, halfLen, height));
+        }
+        _cutSettled = false;
+    }
+
     /// <summary>
-    /// Build view walls (the editing branch of neighborhood.ts): every story but the one being edited
-    /// is away; roofs show only with the walls up; with the walls cut, a wall between the camera and
-    /// the house comes down to a stub; with the walls down every wall is a stub.
+    /// Auto-cut obstructing roof and front walls while placing, moving, or turning interior pieces even
+    /// if the player had Walls Up, restoring their chosen walls mode automatically afterwards.
     /// </summary>
-    void ApplyCut()
+    string EffectiveWalls()
+    {
+        if (_walls != "up") return _walls;
+        if (_hand == "place" && _tool != null && (_tool.Kind != null || _tool.Tool is "floor" or "stairs" or "interior" or "cloth"))
+            return "cut";
+        if (_drag != null || (_selected is { Kind: "furniture" or "stair" } && _hand is "move" or "turn"))
+            return "cut";
+        return _walls;
+    }
+
+    /// <summary>
+    /// Cached, dirty-checked build-view wall cut: zero allocations at rest, cuts walls obstructing either
+    /// camera focus or the active placement/moving piece, and snaps immediately under Reduced Motion.
+    /// </summary>
+    void ApplyCut(bool force = false)
     {
         var eye = Camera.GlobalPosition;
         var focus = Camera.Focus;
-        var lowered = new HashSet<string>();
-        foreach (var child in Household.GetChildren())
+        var mode = EffectiveWalls();
+        Vec2? ghostAt = null;
+        if (_hand == "place") ghostAt = _ghostPoint;
+        else if (_drag?.PieceId is { } pid && _session.Model.Furniture.FirstOrDefault((p) => p.Id == pid) is { } dp) ghostAt = dp.Position;
+        else if (SelectedPiece is { } sp) ghostAt = sp.Position;
+
+        if (!force && _cutSettled && mode == _lastCutMode && _level == _lastCutLevel
+            && ghostAt == _lastCutGhost
+            && eye.DistanceSquaredTo(_lastCutEye) < 1e-5f
+            && focus.DistanceSquaredTo(_lastCutFocus) < 1e-5f)
+            return;
+
+        _lastCutEye = eye;
+        _lastCutFocus = focus;
+        _lastCutMode = mode;
+        _lastCutLevel = _level;
+        _lastCutGhost = ghostAt;
+
+        var ghostWorld = ghostAt is { } gp
+            ? Household.ToGlobal(new Vector3((float)gp.X, Lift(_level) + 0.6f, (float)gp.Z))
+            : (Vector3?)null;
+        var instant = force || Menu.Prefs.Now.ReducedMotion;
+        _loweredCache.Clear();
+        var stillMoving = false;
+
+        foreach (var item in _cutNodes)
         {
-            if (child is not Node3D node || !node.HasMeta("hearth_build")) continue;
-            var kind = node.GetMeta("hearth_build").AsString();
-            var story = node.GetMeta("hearth_story").AsDouble();
-            if (kind == "roof")
+            if (!GodotObject.IsInstanceValid(item.Node)) continue;
+            if (item.Kind == "roof")
             {
-                node.Visible = _walls == "up";
+                item.Node.Visible = mode == "up";
                 continue;
             }
-            if (kind is "opening" or "yard") continue;
-            // Only the story being edited shows (neighborhood.ts: the others would hide it or float under it).
-            if (story != _level)
+            if (item.Kind is "opening" or "yard") continue;
+            if (item.Story != _level)
             {
-                node.Visible = false;
+                item.Node.Visible = false;
                 continue;
             }
-            node.Visible = true;
-            if (kind != "wall") continue;
+            item.Node.Visible = true;
+            if (item.Kind != "wall") continue;
             var stub = false;
-            if (story == _level)
+            if (mode == "down") stub = true;
+            else if (mode == "cut")
             {
-                if (_walls == "down") stub = true;
-                else if (_walls == "cut")
-                {
-                    var mid = node.ToGlobal(new Vector3(WallLength(node) / 2, 0, 0));
-                    stub = (eye.X - mid.X) * (focus.X - mid.X) + (eye.Z - mid.Z) * (focus.Z - mid.Z) < 0;
-                }
+                var mid = item.Node.ToGlobal(new Vector3(item.HalfLen, 0, 0));
+                stub = (eye.X - mid.X) * (focus.X - mid.X) + (eye.Z - mid.Z) * (focus.Z - mid.Z) < 0;
+                if (!stub && ghostWorld is { } gw)
+                    stub = (eye.X - mid.X) * (gw.X - mid.X) + (eye.Z - mid.Z) * (gw.Z - mid.Z) < 0;
             }
-            else if (story < _level) stub = false;
-            var height = (float)WallHeight(node);
-            var goal = stub ? Hearth.Play.DrawnHouse.StubScale(height, story) : 1f;
-            var s = node.Scale;
-            node.Scale = new Vector3(1, s.Y + (goal - s.Y) * 0.35f, 1);
-            HouseholdView.CutHeads(node, stub);
-            if (stub) lowered.Add(node.GetMeta("hearth_wall_id").AsString());
+            var goal = stub ? Hearth.Play.DrawnHouse.StubScale(item.Height, item.Story) : 1f;
+            var s = item.Node.Scale;
+            var nextY = instant || MathF.Abs(goal - s.Y) < 0.004f ? goal : s.Y + (goal - s.Y) * 0.35f;
+            if (MathF.Abs(goal - nextY) >= 0.004f) stillMoving = true;
+            if (MathF.Abs(nextY - s.Y) > 1e-5f) item.Node.Scale = new Vector3(1, nextY, 1);
+            HouseholdView.CutHeads(item.Node, stub);
+            if (stub) _loweredCache.Add(item.WallId);
         }
-        foreach (var child in Household.GetChildren())
+        foreach (var item in _cutNodes)
         {
-            if (child is not Node3D node || !node.HasMeta("hearth_build")) continue;
-            var kind = node.GetMeta("hearth_build").AsString();
-            if (kind != "opening") continue;
-            var story = node.GetMeta("hearth_story").AsDouble();
-            node.Visible = story == _level && !lowered.Contains(node.GetMeta("hearth_wall_id").AsString());
+            if (item.Kind != "opening" || !GodotObject.IsInstanceValid(item.Node)) continue;
+            item.Node.Visible = item.Story == _level && !_loweredCache.Contains(item.WallId);
+        }
+        _cutSettled = !stillMoving;
+    }
+
+    // ---- Input (mouse, keyboard & gamepad) ---------------------------------------------------
+
+    public void SetRegion(BuildRegion region)
+    {
+        Region = region;
+        if (region == BuildRegion.World)
+        {
+            GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
+            EnsureCursor();
+            AimAtCursor();
+        }
+        else _hud.FocusRegion(region);
+        _hud.Paint();
+    }
+
+    public void CycleRegion(int dir)
+    {
+        var order = new[] { BuildRegion.World, BuildRegion.Shelf, BuildRegion.Tools };
+        var idx = Array.IndexOf(order, Region);
+        SetRegion(order[(idx + dir + order.Length) % order.Length]);
+    }
+
+    void EnsureCursor()
+    {
+        if (_cursor != null) return;
+        if (_ghostPoint is { } gp) { _cursor = gp; return; }
+        var rooms = Rooms.DeriveRooms(_session.Model, _level);
+        if (rooms.Count > 0) _cursor = Edit.Snap(Geom.Centroid(rooms[0].Polygon));
+        else _cursor = new Vec2(0, 0);
+    }
+
+    void AimAtCursor()
+    {
+        if (_cursor is not { } c || Camera == null || !Camera.IsInsideTree()) return;
+        var screen = ScreenOf(c);
+        _mouse = screen;
+        _suppressAt = null;
+        if (_drag != null) _dragMoves.Push(c);
+        else UpdateGhost(RayAt(screen));
+    }
+
+    void StepCursor(Vector2 screenDir, bool fast)
+    {
+        _usingCursor = true;
+        EnsureCursor();
+        var step = fast ? 0.5 : Edit.BUILD_GRID;
+        var yaw = Camera.Yaw - _session.Model.CityAnchor.Yaw;
+        var right = new Vec2(Math.Cos(yaw), -Math.Sin(yaw));
+        var forward = new Vec2(-Math.Sin(yaw), -Math.Cos(yaw));
+        var dx = right.X * screenDir.X + forward.X * screenDir.Y;
+        var dz = right.Z * screenDir.X + forward.Z * screenDir.Y;
+        var len = Math.Sqrt(dx * dx + dz * dz);
+        if (len < 1e-6) return;
+        _cursor = Edit.Snap(new Vec2(_cursor!.Value.X + (dx / len) * step, _cursor.Value.Z + (dz / len) * step));
+        AimAtCursor();
+    }
+
+    void StepHeldCursor(double delta)
+    {
+        if (Region != BuildRegion.World || _hud.ConfirmOpen || GetViewport().GuiGetFocusOwner() is LineEdit)
+        {
+            _heldDir = Vector2.Zero;
+            _keyHoldTime = 0;
+            return;
+        }
+        var dir = Vector2.Zero;
+        if (Input.IsKeyPressed(Godot.Key.Left) || Input.IsJoyButtonPressed(0, JoyButton.DpadLeft)) dir.X -= 1;
+        if (Input.IsKeyPressed(Godot.Key.Right) || Input.IsJoyButtonPressed(0, JoyButton.DpadRight)) dir.X += 1;
+        if (Input.IsKeyPressed(Godot.Key.Up) || Input.IsJoyButtonPressed(0, JoyButton.DpadUp)) dir.Y += 1;
+        if (Input.IsKeyPressed(Godot.Key.Down) || Input.IsJoyButtonPressed(0, JoyButton.DpadDown)) dir.Y -= 1;
+        if (dir == Vector2.Zero)
+        {
+            _heldDir = Vector2.Zero;
+            _keyHoldTime = 0;
+            _keyRepeatCooldown = 0;
+            return;
+        }
+        if (dir != _heldDir)
+        {
+            _heldDir = dir;
+            _keyHoldTime = 0;
+            _keyRepeatCooldown = 0.24;
+            return;
+        }
+        _keyHoldTime += delta;
+        _keyRepeatCooldown -= delta;
+        if (_keyRepeatCooldown > 0) return;
+        var fast = _keyHoldTime > 0.55 || Input.IsKeyPressed(Godot.Key.Shift);
+        StepCursor(dir, fast);
+        _keyRepeatCooldown = _keyHoldTime > 0.9 ? 0.05 : _keyHoldTime > 0.45 ? 0.085 : 0.14;
+    }
+
+    void StepPadStick(double delta)
+    {
+        if (Region != BuildRegion.World || _hud.ConfirmOpen) return;
+        _stickCooldown = Math.Max(0, _stickCooldown - delta);
+        if (_stickCooldown > 0) return;
+        var x = Input.GetJoyAxis(0, JoyAxis.LeftX);
+        var y = Input.GetJoyAxis(0, JoyAxis.LeftY);
+        if (MathF.Abs(x) < 0.45f && MathF.Abs(y) < 0.45f) return;
+        var mag = MathF.Sqrt(x * x + y * y);
+        StepCursor(new Vector2(x, -y), mag > 0.88f);
+        _stickCooldown = mag > 0.88f ? 0.07 : 0.13;
+    }
+
+    public void CursorAction()
+    {
+        EnsureCursor();
+        AimAtCursor();
+        if (_drag != null) { ReleaseDrag(); return; }
+        if (_drawing) { PointerUp(); return; }
+        PointerDown();
+    }
+
+    public void CycleFinish(int dir = 1)
+    {
+        List<Swatch> swatches;
+        string? current;
+        bool hasOrig;
+        if (_hand == "place" && _tool?.Kind != null)
+        {
+            swatches = CardSwatches(_tool);
+            current = _previewFinish;
+            hasOrig = _tool.Kind == "prop";
+        }
+        else if (SelectedPiece is { } piece)
+        {
+            swatches = PieceSwatches(piece);
+            current = piece.Finish;
+            hasOrig = true;
+        }
+        else return;
+        if (swatches.Count == 0) return;
+        var ids = (hasOrig ? swatches.Select((s) => s.Id).Prepend(Swatches.ORIGINAL) : swatches.Select((s) => s.Id)).ToList();
+        var cur = current ?? Swatches.ORIGINAL;
+        var idx = ids.IndexOf(cur);
+        var next = ids[(idx + dir + ids.Count) % ids.Count];
+        PickFinish(next);
+    }
+
+    public void DeleteSelected()
+    {
+        var model = _session.Model;
+        if (SelectedPiece is { } piece && Stories.StoryOf(piece.Story) == _level)
+        {
+            if (Commit(Validate.TryRemoveFurniture(model, piece.Id), "Removed")) _selected = null;
+            return;
+        }
+        if (_selected is { Kind: "stair" } st
+            && model.Stairs.FirstOrDefault((s) => s.Id == st.Id) is { } stair
+            && Stories.StoryOf(stair.Story) == _level)
+        {
+            if (Commit(Validate.TryRemoveStair(model, st.Id), "Stair removed")) _selected = null;
+            return;
+        }
+        // Only delete an unmarked target when the active input device is visibly targeting it on this floor.
+        if (_usingCursor && _cursor is { } c && Region == BuildRegion.World)
+        {
+            var r = RayAt(ScreenOf(c));
+            Erase(c, r is { } ray ? Edit.HitWall(model, ray, _level) : null);
+            return;
+        }
+        if (!_usingCursor && _hand == "clear" && RayAt(_mouse) is { } mr && FloorPoint(mr) is { } mp)
+        {
+            Erase(mp, Edit.HitWall(model, mr, _level));
+            return;
         }
     }
 
-    float WallLength(Node3D node)
+    void HandleBack()
     {
-        var id = node.GetMeta("hearth_wall_id").AsString();
-        var wall = _session.Model.Walls.FirstOrDefault((w) => w.Id == id);
-        return wall == null ? 0 : (float)Geom.Dist(wall.A, wall.B);
+        if (_hud.ConfirmOpen) { _hud.CloseConfirm(); return; }
+        if (Region != BuildRegion.World)
+        {
+            SetRegion(BuildRegion.World);
+            return;
+        }
+        if (_drag != null)
+        {
+            _session.Replace(_drag.Origin);
+            DropDrag();
+            Sync();
+            return;
+        }
+        if (_draft != null || _tool != null || _selected != null)
+        {
+            _draft = null;
+            _drawing = false;
+            _selected = null;
+            _lastShownCost = double.NaN;
+            _lastShownKey = "";
+            ChooseHand("move");
+            return;
+        }
+        if (HasUnsavedEdits) _hud.OpenExitConfirm();
+        else Done();
     }
 
-    double WallHeight(Node3D node)
+    public override void _Input(InputEvent e)
     {
-        var id = node.GetMeta("hearth_wall_id").AsString();
-        return _session.Model.Walls.FirstOrDefault((w) => w.Id == id)?.Height ?? 2.4;
+        if (!Active) return;
+        // Let Escape / B dismiss exit confirmation even while a modal button holds focus.
+        if (_hud.ConfirmOpen)
+        {
+            if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Godot.Key.Escape }
+                || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B })
+            {
+                _hud.CloseConfirm();
+                GetViewport().SetInputAsHandled();
+            }
+            return;
+        }
+        // Reserve Tab for switching the three build regions before Godot's focus traversal eats it.
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Godot.Key.Tab } tab
+            && GetViewport().GuiGetFocusOwner() is not LineEdit)
+        {
+            CycleRegion(tab.ShiftPressed ? -1 : 1);
+            GetViewport().SetInputAsHandled();
+        }
     }
-
-    // ---- Input -------------------------------------------------------------------------------
 
     public override void _UnhandledInput(InputEvent e)
     {
         if (!Active) return;
+        if (_hud.ConfirmOpen) return;
         switch (e)
         {
             case InputEventMouseMotion m:
+                Region = BuildRegion.World;
+                _usingCursor = false;
                 _mouse = m.Position;
                 _shift = m.ShiftPressed;
                 PointerMove();
                 break;
             case InputEventMouseButton b when b.ButtonIndex == MouseButton.Left:
+                Region = BuildRegion.World;
+                _usingCursor = false;
                 _mouse = b.Position;
                 _shift = b.ShiftPressed;
                 if (b.Pressed) PointerDown();
@@ -414,15 +848,37 @@ public partial class BuildMode : Node3D
             case InputEventKey k when k.Pressed && !k.Echo:
                 if (Key(k)) GetViewport().SetInputAsHandled();
                 break;
+            case InputEventJoypadButton j when j.Pressed:
+                if (Joy(j)) GetViewport().SetInputAsHandled();
+                break;
         }
     }
 
-    /// <summary>The keys of build-mode.ts, plus story (Page Up / Page Down), the plan camera (T) and Escape.</summary>
+    bool Joy(InputEventJoypadButton j)
+    {
+        switch (j.ButtonIndex)
+        {
+            case JoyButton.LeftShoulder: CycleRegion(-1); return true;
+            case JoyButton.RightShoulder: CycleRegion(1); return true;
+            case JoyButton.B: HandleBack(); return true;
+            case JoyButton.X: RotateCurrent(); return true;
+            case JoyButton.Y: CycleFinish(1); return true;
+            case JoyButton.Start: Done(); return true;
+            case JoyButton.Back: CycleWalls(); return true;
+            case JoyButton.A when Region == BuildRegion.World: CursorAction(); return true;
+            case JoyButton.DpadLeft when Region == BuildRegion.World: StepCursor(new Vector2(-1, 0), false); return true;
+            case JoyButton.DpadRight when Region == BuildRegion.World: StepCursor(new Vector2(1, 0), false); return true;
+            case JoyButton.DpadUp when Region == BuildRegion.World: StepCursor(new Vector2(0, 1), false); return true;
+            case JoyButton.DpadDown when Region == BuildRegion.World: StepCursor(new Vector2(0, -1), false); return true;
+        }
+        return false;
+    }
+
+    /// <summary>The keys of build-mode.ts, plus region switching (Tab), world cursor (arrows/Enter), finishes (Q/E), Delete, story, plan and Escape.</summary>
     public bool Key(InputEventKey e)
     {
+        if (GetViewport().GuiGetFocusOwner() is LineEdit) return false;
         var key = e.Keycode;
-        // A key in the middle of a drag first puts the dragged piece back: undone mid-drag, its release
-        // applied the move again on the undone house and refunded the same price twice.
         if (_drag != null && key is Godot.Key.Z or Godot.Key.Y or Godot.Key.R or Godot.Key.H)
         {
             _session.Replace(_drag.Origin);
@@ -431,6 +887,9 @@ public partial class BuildMode : Node3D
         }
         switch (key)
         {
+            case Godot.Key.Tab:
+                CycleRegion(e.ShiftPressed ? -1 : 1);
+                return true;
             case Godot.Key.Z:
                 if (e.ShiftPressed && (e.CtrlPressed || e.MetaPressed)) Redo();
                 else Undo();
@@ -440,6 +899,16 @@ public partial class BuildMode : Node3D
                 return true;
             case Godot.Key.R:
                 Rotate();
+                return true;
+            case Godot.Key.Q:
+                CycleFinish(-1);
+                return true;
+            case Godot.Key.E:
+                CycleFinish(1);
+                return true;
+            case Godot.Key.Delete:
+            case Godot.Key.Backspace:
+                DeleteSelected();
                 return true;
             case Godot.Key.H when _tool?.Tool == "roof":
                 if (StoryRoof() is { } hip) Commit(Validate.TrySetStoryRoofForm(_session.Model, _level, hip.Form == "hip" ? "gable" : "hip"), "Hip");
@@ -462,16 +931,29 @@ public partial class BuildMode : Node3D
             case Godot.Key.T:
                 ToggleCamera();
                 return true;
-            case Godot.Key.Escape:
-                if (_draft != null || _tool != null)
+            case Godot.Key.Left when Region == BuildRegion.World:
+                StepCursor(new Vector2(-1, 0), e.ShiftPressed);
+                return true;
+            case Godot.Key.Right when Region == BuildRegion.World:
+                StepCursor(new Vector2(1, 0), e.ShiftPressed);
+                return true;
+            case Godot.Key.Up when Region == BuildRegion.World:
+                StepCursor(new Vector2(0, 1), e.ShiftPressed);
+                return true;
+            case Godot.Key.Down when Region == BuildRegion.World:
+                StepCursor(new Vector2(0, -1), e.ShiftPressed);
+                return true;
+            case Godot.Key.Enter:
+            case Godot.Key.KpEnter:
+            case Godot.Key.Space:
+                if (Region == BuildRegion.World)
                 {
-                    _draft = null;
-                    _drawing = false;
-                    ChooseHand("move");
+                    CursorAction();
                     return true;
                 }
-                // Nothing in hand: Escape leaves, keeping the house (main.ts).
-                Done();
+                return false;
+            case Godot.Key.Escape:
+                HandleBack();
                 return true;
         }
         return false;
@@ -481,17 +963,111 @@ public partial class BuildMode : Node3D
 
     // ---- Commands the HUD calls --------------------------------------------------------------
 
+    public string GroundMode => _ground;
+    public RoofSpan? ActiveStoryRoof => StoryRoof();
+
+    public void SetGround(string mode)
+    {
+        if (mode is not ("rise" or "dip" or "terrace")) return;
+        _ground = mode;
+        _hud.Paint();
+    }
+
+    public (string Label, double Delta)? RoofActionQuote(string action)
+    {
+        if (StoryRoof() is not { } roof) return null;
+        var model = _session.Model;
+        BuildingResult<HouseholdModel> next = action switch
+        {
+            "hip" => Validate.TrySetStoryRoofForm(model, _level, roof.Form == "hip" ? "gable" : "hip"),
+            "chimney" => Revise.TrySetChimney(model, roof.Id, roof.Chimney != true),
+            "dormer" => Revise.TrySetDormer(model, roof.Id, roof.Dormer != true),
+            _ => Model.Fail("roof", ""),
+        };
+        if (!next.Ok) return null;
+        var delta = BuildQuote.Of(model, next.Value).Total;
+        var baseLabel = action switch
+        {
+            "hip" => roof.Form == "hip" ? "Gable" : "Hip",
+            "chimney" => roof.Chimney == true ? "Chimney off" : "Chimney",
+            "dormer" => roof.Dormer == true ? "Dormer off" : "Dormer",
+            _ => action,
+        };
+        var tag = delta > 0.01 ? $" +{delta:0.#}" : delta < -0.01 ? $" −{-delta:0.#}" : "";
+        return ($"{baseLabel}{tag}", delta);
+    }
+
+    public void ToggleRoofForm()
+    {
+        if (StoryRoof() is not { } roof) { Toast("This story has no roof"); return; }
+        var form = roof.Form == "hip" ? "gable" : "hip";
+        Commit(Validate.TrySetStoryRoofForm(_session.Model, _level, form), $"Roof is {form}");
+    }
+
+    public void ToggleChimney()
+    {
+        if (StoryRoof() is not { } stack) { Toast("This story has no roof"); return; }
+        Commit(Revise.TrySetChimney(_session.Model, stack.Id, stack.Chimney != true), stack.Chimney == true ? "Chimney off" : "Chimney");
+    }
+
+    public void ToggleDormer()
+    {
+        if (StoryRoof() is not { } dormer) { Toast("This story has no roof"); return; }
+        Commit(Revise.TrySetDormer(_session.Model, dormer.Id, dormer.Dormer != true), dormer.Dormer == true ? "Dormer off" : "Dormer");
+    }
+
     public void ChooseHand(string hand, Card? card = null)
     {
         _hand = hand;
-        if (hand == "place") _tool = card;
-        else _tool = null;
+        if (hand == "place")
+        {
+            if (_tool?.Id != card?.Id) _previewFinish = null;
+            _tool = card;
+            _selected = null;
+            _lastShownCost = card?.Kind != null ? PriceOf(card) : double.NaN;
+            _lastShownKey = "";
+        }
+        else
+        {
+            _tool = null;
+            _lastShownCost = double.NaN;
+            _lastShownKey = "";
+        }
         _draft = null;
         _drawing = false;
+        _suppressAt = null;
         ClearGhost();
+        ApplyCut(force: true);
         _hud.Paint();
-        PointerMove();
     }
+
+    /// <summary>Pick a finish swatch either for the piece being placed or the selected placed piece.</summary>
+    public void PickFinish(string swatchId)
+    {
+        if (_hand == "place" && _tool?.Kind != null)
+        {
+            _previewFinish = swatchId == Swatches.ORIGINAL ? null : swatchId;
+            if (_ghost != null) ApplyGhostFinish();
+            RefreshGhostSlip();
+            _hud.Paint();
+            return;
+        }
+        SetFinish(swatchId);
+    }
+
+    /// <summary>Rotate the ghost being placed or the selected piece.</summary>
+    public void RotateCurrent() => Rotate();
+
+    /// <summary>Put away the current piece or deselect the selected piece.</summary>
+    public void ClearHand()
+    {
+        _selected = null;
+        _previewFinish = null;
+        ChooseHand("move");
+    }
+
+    /// <summary>Step through stories (0 -> 1 -> 2 -> 0) for the top-right floor label.</summary>
+    public void CycleStory() => SetLevel((_level + 1) % ((int)Stories.MAX_STORY + 1));
 
     /// <summary>Pick a hand by id (move, wall, room, sample, finish, clear, turn) or a shelf card by id.</summary>
     public void Choose(string id)
@@ -526,12 +1102,26 @@ public partial class BuildMode : Node3D
 
     public void SetLevel(int level)
     {
+        if (_drag != null)
+        {
+            _session.Replace(_drag.Origin);
+            DropDrag();
+            Sync();
+        }
         _level = level;
+        _selected = null;
         _draft = null;
+        _drawing = false;
+        _suppressAt = null;
+        _lastShownCost = double.NaN;
+        _lastShownKey = "";
+        Slip = null;
         ClearGhost();
+        ClearMark();
         var focus = Camera.Focus;
         Camera.Focus = new Vector3(focus.X, 1.2f + (float)Stories.CanonicalFloorY(level) - 0.34f, focus.Z);
         PaintRooms(false);
+        ApplyCut(force: true);
         _hud.Paint();
     }
 
@@ -550,7 +1140,7 @@ public partial class BuildMode : Node3D
     public void ToggleCamera()
     {
         Camera.TopDown = !Camera.TopDown;
-        if (Camera.TopDown) Camera.Distance = Mathf.Max(Camera.Distance, 16f);
+        if (Camera.TopDown) Camera.Distance = Mathf.Max(Camera.Distance, 17.5f);
         _hud.Paint();
     }
 
@@ -583,18 +1173,15 @@ public partial class BuildMode : Node3D
         else if (_tool?.Tool == "terrain")
         {
             _ground = _ground == "rise" ? "dip" : _ground == "dip" ? "terrace" : "rise";
-            Toast(_ground);
+            Toast($"Ground {_ground}");
+            _hud.Paint();
         }
         else if (_tool?.Tool == "roof" && StoryRoof() is { } roof)
         {
             var covering = roof.Covering == "shingle" ? "slate" : "shingle";
-            var changed = Validate.TrySetStoryRoofCovering(_session.Model, _level, covering);
-            if (changed.Ok)
-            {
-                var dormer = Revise.TrySetDormer(changed.Value, roof.Id, roof.Dormer != true);
-                Commit(dormer.Ok ? Revise.TrySetChimney(dormer.Value, roof.Id, roof.Chimney == true) : changed, covering);
-            }
+            Commit(Validate.TrySetStoryRoofCovering(_session.Model, _level, covering), $"Roof is {covering}");
         }
+        _checkCacheKey = "";
         PointerMove();
     }
 

@@ -219,7 +219,7 @@ public class FeedbackTests
         Assert.DoesNotContain("use", w.Life.Guide.Done);
         Assert.True(Actions.QueueUse(w, mira, w.Objects.First((o) => o.ChunkId == "ash-house" && ObjectActions.FixtureOf(o) == "bed").Id, "nap").Ok);
         Assert.Contains("use", w.Life.Guide.Done);
-        foreach (var step in new[] { "build", "needs", "look", "goal" }) Assert.True(Guide.Do(w, step));
+        foreach (var step in new[] { "build", "needs", "look", "goal", "homes" }) Assert.True(Guide.Do(w, step));
         Assert.False(Guide.Do(w, "goal"));
         Assert.False(Guide.Do(w, "nonsense"));
         Assert.True(Guide.Showing(w));

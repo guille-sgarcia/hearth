@@ -3,27 +3,42 @@ using System.Linq;
 using Godot;
 using Hearth.Core.Menu;
 using Hearth.Hud;
-using static Hearth.Hud.HudParts;
+using Hearth.Hud.Cloth;
+using Control = Godot.Control;
 
 namespace Hearth.Menu;
 
-/// <summary>The saved games: a page to open, rename and remove them, and a page to save the day in one.</summary>
+/// <summary>Saved games in The Thread's kit: open, rename, remove and save into named or automatic slots.</summary>
 public sealed partial class MenuLayer
 {
-    const float ThumbWide = 144, ThumbHigh = 81;
+    const float ThumbWide = 160, ThumbHigh = 90;
 
     void LoadPage()
     {
         Head("folder-open", "Load game");
         var saves = host.Slots.List();
-        if (saves.Count == 0) { body.AddChild(Text("NoteLabel", "Nothing is saved yet.")); return; }
+        if (saves.Count == 0) { body.AddChild(Kit.Words("Nothing is saved yet.", 19, 560, Kit.Soft)); return; }
         foreach (var slot in saves)
         {
             var here = slot;
             var row = SlotRow(slot, out var buttons);
-            if (!slot.Damaged) buttons.AddChild(Button("SheetButton", "Play", () => Open(here), "Open this day").With("play"));
-            if (!slot.Damaged) buttons.AddChild(IconButton("CloseButton", "pencil-simple", () => Ask("What is it called?", "", slot.Card.Title, ("Keep", () => { host.Slots.Rename(here.Id, Typed); Again("load"); }), ("Cancel", null)), "Rename"));
-            buttons.AddChild(IconButton("CloseButton", "trash", () => Ask("Remove this save?", $"{slot.Label}: {Who(slot.Card)}, {When(slot.Card)}. It cannot be brought back.", ("Remove", () => { host.Slots.Delete(here.Id); Again("load"); }), ("Cancel", null)), "Remove"));
+            if (!slot.Damaged)
+            {
+                var play = new WovenLabel("Play", Kit.Butter, 19, 700) { Name = "Play", Icon = "play", High = 44, Pad = 14, Tip = "Open this day" };
+                play.Pressed += () => Open(here);
+                buttons.AddChild(play);
+
+                var rename = new MiniButton("pencil-simple", Kit.Ink) { Tip = "Rename" };
+                rename.Pressed += () => Ask("What is it called?", "", slot.Card.Title,
+                    ("Keep", () => { host.Slots.Rename(here.Id, Typed); Again("load"); }),
+                    ("Cancel", null));
+                buttons.AddChild(rename);
+            }
+            var remove = new MiniButton("trash", Kit.Ink) { Tip = "Remove" };
+            remove.Pressed += () => Ask("Remove this save?", $"{slot.Label}: {Who(slot.Card)}, {When(slot.Card)}. It cannot be brought back.",
+                ("Remove", () => { host.Slots.Delete(here.Id); Again("load"); }),
+                ("Cancel", null));
+            buttons.AddChild(remove);
             body.AddChild(row);
         }
     }
@@ -39,28 +54,35 @@ public sealed partial class MenuLayer
     {
         Head("floppy-disk", "Save game");
         var saves = host.Slots.List().Where((slot) => slot.Kind == SaveKind.Named).ToList();
-        body.AddChild(Text("SectionLabel", "A new save"));
-        var fresh = Row(8);
+        body.AddChild(Kit.Words("A new save", 21, 720, Kit.Ink));
+        var fresh = Kit.Row(10);
         var name = Line(host.Day is { } day ? $"{(day.Household.Length > 0 ? day.Household : day.Person)}, day {day.Day:0}" : "");
         fresh.AddChild(name);
         void Keep() => SaveIn(host.Slots.NewId(), name.Text);
         name.TextSubmitted += (_) => Keep();
-        fresh.AddChild(Button("PrimaryButton", "Save", Keep, "Save the day under this name"));
+        var saveBtn = new WovenLabel("Save", Kit.Butter, 19, 720) { Name = "Save", Icon = "floppy-disk", High = 46, Pad = 18, Tip = "Save the day under this name" };
+        saveBtn.Pressed += Keep;
+        fresh.AddChild(saveBtn);
         body.AddChild(fresh);
+
         if (saves.Count == 0) return;
-        body.AddChild(Text("SectionLabel", "Or over an older one"));
+        body.AddChild(LinenSheet.Divider());
+        body.AddChild(Kit.Words("Or over an older one", 21, 720, Kit.Ink));
         foreach (var slot in saves)
         {
             var here = slot;
             var row = SlotRow(slot, out var buttons);
-            buttons.AddChild(Button("SheetButton", "Save here", () => Ask("Save over this one?", $"{slot.Label}: {Who(slot.Card)}, {When(slot.Card)}.", ("Save here", () => SaveIn(here.Id, here.Card.Title)), ("Cancel", null))));
+            var over = new WovenLabel("Save here", Kit.Undyed, 19, 660) { High = 44, Pad = 14 };
+            over.Pressed += () => Ask("Save over this one?", $"{slot.Label}: {Who(slot.Card)}, {When(slot.Card)}.",
+                ("Save here", () => SaveIn(here.Id, here.Card.Title)),
+                ("Cancel", null));
+            buttons.AddChild(over);
             body.AddChild(row);
         }
     }
 
     void SaveIn(string id, string name) => Do("Saving the day…", () => host.Save(id, SaveSlots.Title(name)), () => { Again("save"); Say("Saved."); });
 
-    /// <summary>Draw a page again after it changed something, and the choices with it.</summary>
     void Again(string what)
     {
         var at = scroll.ScrollVertical;
@@ -70,38 +92,64 @@ public sealed partial class MenuLayer
         Callable.From(() => scroll.ScrollVertical = at).CallDeferred();
     }
 
-    /// <summary>A saved game: its picture, its name, whose day it is and when it was kept.</summary>
     static Control SlotRow(SaveSlot slot, out Container buttons)
     {
-        var card = Make<PanelContainer>("FlatCard", $"Slot-{slot.Id}");
-        var row = Row(12);
+        var card = new PanelContainer { Name = $"Slot-{slot.Id}", MouseFilter = Control.MouseFilterEnum.Ignore };
+        var box = new StyleBoxFlat { BgColor = Kit.BarPaper, BorderColor = new Color(Kit.Seam, 0.85f), ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 12, ContentMarginBottom = 12, AntiAliasingSize = 0.7f };
+        box.SetBorderWidthAll(2);
+        box.SetCornerRadiusAll(5);
+        card.AddThemeStyleboxOverride("panel", box);
+
+        var row = Kit.Row(14);
         card.AddChild(row);
+
+        var thumbFrame = new PanelContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
+        var frameBox = new StyleBoxFlat { BgColor = Kit.Board, BorderColor = Kit.Seam, ContentMarginLeft = 2, ContentMarginRight = 2, ContentMarginTop = 2, ContentMarginBottom = 2 };
+        frameBox.SetBorderWidthAll(1);
+        frameBox.SetCornerRadiusAll(3);
+        thumbFrame.AddThemeStyleboxOverride("panel", frameBox);
+
         var picture = Picture(slot.Thumb);
-        if (picture != null) row.AddChild(new TextureRect
-        {
-            Texture = picture, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
-            CustomMinimumSize = new Vector2(ThumbWide, ThumbHigh), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore, ClipContents = true,
-        });
+        if (picture != null)
+            thumbFrame.AddChild(new TextureRect
+            {
+                Texture = picture, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
+                CustomMinimumSize = new Vector2(ThumbWide, ThumbHigh), MouseFilter = Control.MouseFilterEnum.Ignore, ClipContents = true,
+            });
         else
         {
             var none = new CenterContainer { CustomMinimumSize = new Vector2(ThumbWide, ThumbHigh), MouseFilter = Control.MouseFilterEnum.Ignore };
-            none.AddChild(Text("FaintLabel", "No picture"));
-            row.AddChild(none);
+            none.AddChild(Kit.Words("No picture", 18, 540, Kit.Soft));
+            thumbFrame.AddChild(none);
         }
-        var words = Column(2);
+        row.AddChild(thumbFrame);
+
+        var words = Kit.Column(2);
         words.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         words.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         row.AddChild(words);
-        words.AddChild(Text("CardTitle", slot.Label, wrap: true));
-        if (slot.Damaged) words.AddChild(Text("RentNote", "This save is damaged and cannot be opened.", wrap: true));
+        words.AddChild(Kit.Words(slot.Label, 22, 740, Kit.Ink, most: 340));
+        if (slot.Damaged)
+        {
+            var warn = Kit.Row(6);
+            warn.AddChild(Kit.Icon("warning", 18, Kit.LowInk));
+            warn.AddChild(Kit.Words("This save is damaged and cannot be opened.", 18, 640, Kit.LowInk, wrap: true, most: 320));
+            words.AddChild(warn);
+        }
         else
         {
-            words.AddChild(Text("BodyLabel", Who(slot.Card), wrap: true));
-            words.AddChild(Text("NoteLabel", $"Day {slot.Card.Day:0} · {When(slot.Card)}", wrap: true));
-            words.AddChild(Text("FaintLabel", $"Saved {SaveSlots.Ago(slot.SavedAt, DateTime.UtcNow)}", wrap: true));
-            if (slot.Earlier) words.AddChild(Text("RentNote", "The last save here is damaged; this is the one before it.", wrap: true));
+            words.AddChild(Kit.Words(Who(slot.Card), 19, 600, Kit.Ink, most: 340));
+            words.AddChild(Kit.Words($"Day {slot.Card.Day:0} · {When(slot.Card)}", 18, 540, Kit.Soft, figures: true));
+            words.AddChild(Kit.Words($"Saved {SaveSlots.Ago(slot.SavedAt, DateTime.UtcNow)}", 18, 540, Kit.Soft));
+            if (slot.Earlier)
+            {
+                var warn = Kit.Row(6);
+                warn.AddChild(Kit.Icon("warning", 18, Kit.LowInk));
+                warn.AddChild(Kit.Words("The last save here is damaged; this is the one before it.", 18, 640, Kit.LowInk, wrap: true, most: 320));
+                words.AddChild(warn);
+            }
         }
-        buttons = Row(6);
+        buttons = Kit.Row(6);
         ((Control)buttons).SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         row.AddChild(buttons);
         return card;

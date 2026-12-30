@@ -38,7 +38,7 @@ public sealed class JournalPanel
     public JournalPanel(GameHud hud)
     {
         this.hud = hud;
-        Root = Make<PanelContainer>("Sheet", "Journal");
+        Root = Make<PanelContainer>("Sheet", "JournalSheet");
         Root.Visible = false;
         var column = Column(10);
         Root.AddChild(column);

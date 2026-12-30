@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearth.Core.Building;
+using Hearth.Hud.Cloth;
 using BuildRay = Hearth.Core.Building.Ray;
 
 namespace Hearth.Build;
@@ -11,67 +13,278 @@ public partial class BuildMode
     Node3D? _ghost;
     string _ghostKey = "";
     bool _ghostOk = true;
+    Vec2? _ghostPoint;
+    BuildRay? _ghostRay;
+    Vector2 _ghostScreen;
 
-    static StandardMaterial3D? _okMaterial, _badMaterial;
+    // Pooled footprint guide (4 stitched borders + 1 hatch quad) — reused in place so moving the ghost allocates 0 bytes.
+    Node3D? _footprintGuide;
+    readonly MeshInstance3D[] _guideBorders = new MeshInstance3D[4];
+    readonly QuadMesh[] _guideBorderMeshes = new QuadMesh[4];
+    readonly StandardMaterial3D[] _guideBorderMats = new StandardMaterial3D[4];
+    MeshInstance3D? _guideHatch;
+    QuadMesh? _guideHatchMesh;
+    StandardMaterial3D? _guideHatchMat;
+    (double W, double D, bool Ok)? _guideState;
 
-    static StandardMaterial3D GhostMaterial(bool ok)
+    // Pooled run bars for two-point drags (wall, room, slab, path, fence).
+    readonly List<MeshInstance3D> _runBars = new();
+    Node3D? _runRoot;
+
+    // Cache key for Check() so mouse motion within the same snapped 0.25 m cell does zero validation or room scoring.
+    string _checkCacheKey = "";
+
+    static StandardMaterial3D? _okRunMaterial, _badGhostMaterial;
+
+    static StandardMaterial3D OkRunMaterial() => _okRunMaterial ??= new()
     {
-        StandardMaterial3D Make(Color c) => new()
-        {
-            AlbedoColor = c,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            CullMode = BaseMaterial3D.CullModeEnum.Back,
-            NoDepthTest = false,
-            RenderPriority = 1,
-        };
-        return ok ? _okMaterial ??= Make(new Color(0.36f, 0.78f, 0.5f, 0.45f)) : _badMaterial ??= Make(new Color(0.9f, 0.32f, 0.24f, 0.5f));
-    }
+        AlbedoColor = new Color(Kit.Butter, 0.55f),
+        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        CullMode = BaseMaterial3D.CullModeEnum.Back,
+        RenderPriority = 1,
+    };
+
+    /// <summary>Blocked ghost: 78% opacity, cool desaturated tone (design section 12 / s6-blocked).</summary>
+    static StandardMaterial3D BadGhostMaterial() => _badGhostMaterial ??= new()
+    {
+        AlbedoColor = new Color(0.68f, 0.72f, 0.76f, 0.78f),
+        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        CullMode = BaseMaterial3D.CullModeEnum.Back,
+        RenderPriority = 1,
+    };
+
+    static StandardMaterial3D MakeStitchMaterial() => new()
+    {
+        AlbedoTexture = Kit.Picture("thread/stitch"),
+        AlbedoColor = Kit.BarPaper,
+        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps,
+        RenderPriority = 2,
+    };
+
+    static StandardMaterial3D MakeHatchMaterial() => new()
+    {
+        AlbedoTexture = Kit.Picture("marks/hatch"),
+        AlbedoColor = new Color(Kit.Low, 0.55f),
+        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps,
+        RenderPriority = 1,
+    };
 
     void ClearGhost()
     {
         if (_ghost != null && GodotObject.IsInstanceValid(_ghost))
         {
-            _ghostRoot.RemoveChild(_ghost);
-            _ghost.QueueFree();
+            if (_ghost == _runRoot) _ghost.Visible = false;
+            else
+            {
+                _ghostRoot.RemoveChild(_ghost);
+                _ghost.QueueFree();
+            }
         }
+        HideFootprintGuide();
         _ghost = null;
         _ghostKey = "";
+        _ghostPoint = null;
+        _ghostRay = null;
+        _checkCacheKey = "";
         _checks?.Cancel();
+        if (_hand == "place") Slip = null;
         _hud?.Tip(null, true);
+    }
+
+    void HideFootprintGuide()
+    {
+        if (_footprintGuide != null && GodotObject.IsInstanceValid(_footprintGuide))
+            _footprintGuide.Visible = false;
+    }
+
+    void EnsureFootprintGuide()
+    {
+        if (_footprintGuide != null && GodotObject.IsInstanceValid(_footprintGuide)) return;
+        _footprintGuide = new Node3D { Name = "FootprintGuide", Visible = false };
+        for (var i = 0; i < 4; i++)
+        {
+            _guideBorderMeshes[i] = new QuadMesh { Orientation = PlaneMesh.OrientationEnum.Y };
+            _guideBorderMats[i] = MakeStitchMaterial();
+            _guideBorders[i] = new MeshInstance3D
+            {
+                Mesh = _guideBorderMeshes[i],
+                MaterialOverride = _guideBorderMats[i],
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            _footprintGuide.AddChild(_guideBorders[i]);
+        }
+        _guideHatchMesh = new QuadMesh { Orientation = PlaneMesh.OrientationEnum.Y };
+        _guideHatchMat = MakeHatchMaterial();
+        _guideHatch = new MeshInstance3D
+        {
+            Mesh = _guideHatchMesh,
+            MaterialOverride = _guideHatchMat,
+            Position = new Vector3(0, -0.004f, 0),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Visible = false,
+        };
+        _footprintGuide.AddChild(_guideHatch);
+        _ghostRoot.AddChild(_footprintGuide);
+        _guideState = null;
     }
 
     /// <summary>Use <paramref name="key"/>'s ghost, making it with <paramref name="make"/> when the key changes.</summary>
     Node3D? Ghost(string key, Func<Node3D?> make)
     {
-        if (_ghost != null && _ghostKey == key) return _ghost;
+        if (_ghost != null && _ghostKey == key)
+        {
+            _ghost.Visible = true;
+            return _ghost;
+        }
         ClearGhost();
         var node = make();
         if (node == null) return null;
         node.Name = "Ghost";
         _ghost = node;
         _ghostKey = key;
-        _ghostRoot.AddChild(node);
-        Paint(node, _ghostOk);
+        if (node.GetParent() != _ghostRoot) _ghostRoot.AddChild(node);
+        node.Visible = true;
+        ApplyGhostLook();
         return node;
     }
 
-    static void Paint(Node3D node, bool ok)
+    void ApplyGhostFinish()
     {
-        var material = GhostMaterial(ok);
-        foreach (var n in BuildKit.Walk(node))
+        if (_tool?.Kind == null || _ghost == null) return;
+        var pos = _ghost.Position;
+        var rot = _ghost.Rotation;
+        var stem = HouseholdView.StemOf(_tool.Kind, _tool.Catalog);
+        _ghostRoot.RemoveChild(_ghost);
+        _ghost.QueueFree();
+        _ghost = BuildKit.Shared.Make(stem) ?? BuildKit.Shared.Make("table");
+        if (_ghost == null) return;
+        _ghost.Name = "Ghost";
+        _ghost.Position = pos;
+        _ghost.Rotation = rot;
+        _ghostKey = $"piece:{stem}:{_previewFinish ?? "orig"}";
+        _ghostRoot.AddChild(_ghost);
+        ApplyGhostLook();
+    }
+
+    void ApplyGhostLook()
+    {
+        if (_ghost == null) return;
+        var isRun = _ghostKey.StartsWith("run:");
+        if (_tool?.Kind != null && _ghostOk)
+        {
+            var finish = _previewFinish ?? (_tool.Kind == "prop" ? null : "oak");
+            if (finish != null)
+            {
+                if (_tool.Kind == "prop") HouseholdView.TintProp(_ghost, finish);
+                else HouseholdView.TintPiece(_ghost, finish);
+            }
+        }
+        foreach (var n in BuildKit.Walk(_ghost))
         {
             if (n is not GeometryInstance3D g) continue;
-            g.MaterialOverride = material;
             g.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            if (!_ghostOk) g.MaterialOverride = BadGhostMaterial();
+            else if (isRun) g.MaterialOverride = OkRunMaterial();
+            else g.MaterialOverride = null;
+        }
+    }
+
+    void UpdateFootprintGuide(Vec2 center, double width, double depth, double yaw, bool ok)
+    {
+        EnsureFootprintGuide();
+        var guide = _footprintGuide!;
+        var floorY = (float)Stories.FinishedFloorY(_level, Stories.GroundWallTop(_session.Model)) + 0.018f;
+        guide.Position = new Vector3((float)center.X, floorY, (float)center.Z);
+        guide.Rotation = new Vector3(0, (float)yaw, 0);
+        guide.Visible = true;
+
+        var state = (Math.Round(width, 3), Math.Round(depth, 3), ok);
+        if (_guideState == state) return;
+        _guideState = state;
+
+        const float pad = 0.14f, border = 0.045f;
+        float w = (float)width + pad * 2;
+        float d = (float)depth + pad * 2;
+        var tint = ok ? Kit.BarPaper : Kit.Low;
+
+        void SetStrip(int idx, float px, float pz, float sx, float sz, bool alongX)
+        {
+            _guideBorderMeshes[idx].Size = new Vector2(sx, sz);
+            _guideBorderMats[idx].AlbedoColor = tint;
+            _guideBorderMats[idx].Uv1Scale = alongX
+                ? new Vector3(Mathf.Max(1f, sx * 3.5f), 1f, 1f)
+                : new Vector3(1f, Mathf.Max(1f, sz * 3.5f), 1f);
+            _guideBorders[idx].Position = new Vector3(px, 0, pz);
+        }
+
+        SetStrip(0, 0, -d / 2, w, border, true);
+        SetStrip(1, 0, d / 2, w, border, true);
+        SetStrip(2, -w / 2, 0, border, d, false);
+        SetStrip(3, w / 2, 0, border, d, false);
+
+        _guideHatch!.Visible = !ok;
+        if (!ok)
+        {
+            _guideHatchMesh!.Size = new Vector2(w, d);
+            _guideHatchMat!.Uv1Scale = new Vector3(Mathf.Max(1f, w * 2.2f), Mathf.Max(1f, d * 2.2f), 1f);
         }
     }
 
     float Lift(int level) => (float)Stories.StoryBaseY(level, Stories.GroundWallTop(_session.Model));
 
+    Node3D EnsureRunRoot()
+    {
+        if (_runRoot != null && GodotObject.IsInstanceValid(_runRoot)) return _runRoot;
+        _runRoot = new Node3D { Name = "RunGhost" };
+        _runBars.Clear();
+        for (var i = 0; i < 4; i++)
+        {
+            var bar = new MeshInstance3D
+            {
+                Mesh = new BoxMesh(),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Visible = false,
+            };
+            _runRoot.AddChild(bar);
+            _runBars.Add(bar);
+        }
+        return _runRoot;
+    }
+
+    void SetBar(int idx, Vec2 a, Vec2 b, float y, float height, float thickness)
+    {
+        var bar = _runBars[idx];
+        var box = (BoxMesh)bar.Mesh;
+        var length = Mathf.Max(0.05f, (float)Geom.Dist(a, b));
+        box.Size = new Vector3(length, height, thickness);
+        bar.Position = new Vector3((float)(a.X + b.X) / 2, y + height / 2, (float)(a.Z + b.Z) / 2);
+        bar.Rotation = new Vector3(0, HouseholdView.WallYaw(a, b), 0);
+        bar.MaterialOverride = _ghostOk ? OkRunMaterial() : BadGhostMaterial();
+        bar.Visible = true;
+    }
+
+    void SetPlate(int idx, Vec2 a, Vec2 b, float bottom, float top)
+    {
+        var bar = _runBars[idx];
+        var box = (BoxMesh)bar.Mesh;
+        box.Size = new Vector3(Mathf.Max(0.05f, (float)Math.Abs(b.X - a.X)), top - bottom, Mathf.Max(0.05f, (float)Math.Abs(b.Z - a.Z)));
+        bar.Position = new Vector3((float)(a.X + b.X) / 2, (bottom + top) / 2, (float)(a.Z + b.Z) / 2);
+        bar.Rotation = Vector3.Zero;
+        bar.MaterialOverride = _ghostOk ? OkRunMaterial() : BadGhostMaterial();
+        bar.Visible = true;
+    }
+
     /// <summary>
-    /// Move the ghost under the pointer at once, and queue the core's check of the spot (at most every
-    /// <see cref="DragSyncMs"/>): the ghost turns green or red and the tooltip says why and what it costs.
+    /// Move the ghost under the pointer at once, and queue the core's check only when snapped geometry changes:
+    /// zero per-frame mesh/material churn and zero work when stationary inside one 0.25 m grid cell.
     /// </summary>
     void UpdateGhost(BuildRay? ray)
     {
@@ -80,16 +293,21 @@ public partial class BuildMode
             ClearGhost();
             return;
         }
+        _ghostPoint = point;
+        _ghostRay = r;
+        _ghostScreen = _mouse;
         var card = _tool;
         var model = _session.Model;
         if (card.Kind != null)
         {
             var stem = HouseholdView.StemOf(card.Kind, card.Catalog);
-            var node = Ghost("piece:" + stem, () => BuildKit.Shared.Make(stem) ?? BuildKit.Shared.Make("table"));
+            var node = Ghost($"piece:{stem}:{_previewFinish ?? "orig"}", () => BuildKit.Shared.Make(stem) ?? BuildKit.Shared.Make("table"));
             if (node == null) return;
             node.Rotation = new Vector3(0, (float)_yaw, 0);
             var depth = card.Footprint?.Depth ?? 0.6;
             node.Position = HouseholdView.RestOf(node, card.Kind, card.Catalog, depth, _yaw, point.X, point.Z, _level, model);
+            var fp = card.Footprint ?? new Footprint(0.8, 0.6);
+            UpdateFootprintGuide(point, fp.Width, fp.Depth, _yaw, _ghostOk);
         }
         else if (card.Tool == "stairs")
         {
@@ -100,9 +318,11 @@ public partial class BuildMode
             var node = Ghost(key, () => HouseholdView.StairMesh(new StairRun { Id = "ghost", Width = 1, Run = 3.2, Steps = steps, Rotation = _yaw, Story = _level }, lower, upper));
             if (node == null) return;
             node.Position = new Vector3((float)point.X, lower, (float)point.Z);
+            UpdateFootprintGuide(point, 1.0, 3.2, _yaw, _ghostOk);
         }
         else if (card.Tool is "door" or "window")
         {
+            HideFootprintGuide();
             if (Edit.HitWall(model, r, _level) is not { } hit || model.Walls.FirstOrDefault((w) => w.Id == hit.WallId) is not { } wall)
             {
                 ClearGhost();
@@ -112,56 +332,56 @@ public partial class BuildMode
             var door = card.Tool == "door";
             var design = Joinery.Card(card.Id);
             var node = Ghost(card.Id, () => HouseholdView.JoineryMesh(BuildKit.Shared, card.Tool, design.Style));
-            if (node == null) return;
-            var along = Math.Max(0.2, hit.Along - design.Width / 2);
-            var length = Math.Max(1e-6, Geom.Dist(wall.A, wall.B));
-            node.Position = new Vector3((float)(wall.A.X + (wall.B.X - wall.A.X) * along / length), (float)design.Sill + Lift(_level), (float)(wall.A.Z + (wall.B.Z - wall.A.Z) * along / length));
-            node.Rotation = new Vector3(0, HouseholdView.WallYaw(wall.A, wall.B), 0);
-            node.Scale = new Vector3((float)design.Width, (float)design.Height / (door ? BuildKit.DoorHeight : 1), (float)wall.Thickness / BuildKit.WallThickness * 1.15f);
+            if (node != null)
+            {
+                var along = Math.Max(0.2, hit.Along - design.Width / 2);
+                var length = Math.Max(1e-6, Geom.Dist(wall.A, wall.B));
+                node.Position = new Vector3((float)(wall.A.X + (wall.B.X - wall.A.X) * along / length), (float)design.Sill + Lift(_level), (float)(wall.A.Z + (wall.B.Z - wall.A.Z) * along / length));
+                node.Rotation = new Vector3(0, HouseholdView.WallYaw(wall.A, wall.B), 0);
+                node.Scale = new Vector3((float)design.Width, (float)design.Height / (door ? BuildKit.DoorHeight : 1), (float)wall.Thickness / BuildKit.WallThickness * 1.15f);
+            }
         }
         else if (Drawing(card))
         {
+            HideFootprintGuide();
             var end = _draft != null ? DrawEnd(r, point) : point;
             var start = _draft ?? point;
-            var node = Ghost("run:" + card.Tool, () => new Node3D());
+            var node = Ghost("run:" + card.Tool, EnsureRunRoot);
             if (node == null) return;
-            foreach (var child in node.GetChildren())
-            {
-                node.RemoveChild(child);
-                child.QueueFree();
-            }
+            foreach (var bar in _runBars) bar.Visible = false;
             var floor = _level > 0 ? (float)Stories.CanonicalFloorY(_level) : 0f;
             switch (card.Tool)
             {
                 case "wall":
-                    node.AddChild(Bar(start, end, Lift(_level), (float)_runHeight, 0.22f));
+                    SetBar(0, start, end, Lift(_level), (float)_runHeight, 0.22f);
                     break;
                 case "room":
                     var b = new Vec2(end.X, start.Z);
                     var d = new Vec2(start.X, end.Z);
-                    foreach (var (a, c) in new[] { (start, b), (b, end), (end, d), (d, start) }) node.AddChild(Bar(a, c, Lift(_level), (float)_runHeight, 0.22f));
+                    SetBar(0, start, b, Lift(_level), (float)_runHeight, 0.22f);
+                    SetBar(1, b, end, Lift(_level), (float)_runHeight, 0.22f);
+                    SetBar(2, end, d, Lift(_level), (float)_runHeight, 0.22f);
+                    SetBar(3, d, start, Lift(_level), (float)_runHeight, 0.22f);
                     break;
                 case "slab":
-                    node.AddChild(Plate(start, end, floor - 0.18f, floor + 0.02f));
+                    SetPlate(0, start, end, floor - 0.18f, floor + 0.02f);
                     break;
                 case "roof":
-                    if (Geom.Dist(start, end) > 0.3)
-                    {
-                        var roof = BuildKit.Shared.Make("roof") ?? new Node3D();
-                        var length = (float)Geom.Dist(start, end);
-                        roof.Position = new Vector3((float)start.X, (float)((Math.Max(0, _level) + 1) * 2.4), (float)start.Z);
-                        roof.Rotation = new Vector3(0, HouseholdView.WallYaw(start, end), 0);
-                        roof.Scale = new Vector3(length, 1, 1);
-                        node.AddChild(roof);
-                    }
-                    else node.AddChild(Bar(start, new Vec2(start.X + 0.05, start.Z), 0, 2.4f, 0.1f));
+                    var eave = (float)((Math.Max(0, _level) + 1) * 2.4);
+                    SetBar(0, start, Geom.Dist(start, end) > 0.3 ? end : new Vec2(start.X + 0.3, start.Z), eave, 1.2f, 4f);
                     break;
                 default:
                     var height = card.Tool switch { "path" => 0.05f, "hedge" => 0.78f, "rail" => 0.55f, _ => 0.9f };
-                    node.AddChild(Bar(start, end, 0, height, card.Tool == "path" ? 0.9f : 0.12f));
+                    SetBar(0, start, end, 0, height, card.Tool == "path" ? 0.9f : 0.12f);
                     break;
             }
-            Paint(node, _ghostOk);
+        }
+        else if (card.Tool is "copy" or "foundation" or "plant" or "terrain" or "address" or "roof")
+        {
+            HideFootprintGuide();
+            if (_ghost != null && GodotObject.IsInstanceValid(_ghost)) _ghost.Visible = false;
+            Check(_mouse);
+            return;
         }
         else
         {
@@ -169,57 +389,161 @@ public partial class BuildMode
             _hud.Tip(Hint(card), true);
             return;
         }
-        _checks.Push(_mouse);
+        // Two-point drags and wall openings (door/window) recompute immediately on every snapped change
+        // so release never charges more than displayed and opening replacement previews respond instantly.
+        if ((_draft != null && Drawing(card)) || card.Tool is "door" or "window") Check(_mouse);
+        else _checks.Push(_mouse);
     }
 
-    /// <summary>A box from a to b (a wall or run being drawn), standing on <paramref name="y"/>.</summary>
-    static MeshInstance3D Bar(Vec2 a, Vec2 b, float y, float height, float thickness)
+    /// <summary>Swatches a shelf card can wear before it is placed.</summary>
+    public static List<Swatch> CardSwatches(Card card)
     {
-        var length = Mathf.Max(0.05f, (float)Geom.Dist(a, b));
-        return new MeshInstance3D
-        {
-            Mesh = new BoxMesh { Size = new Vector3(length, height, thickness) },
-            Position = new Vector3((float)(a.X + b.X) / 2, y + height / 2, (float)(a.Z + b.Z) / 2),
-            Rotation = new Vector3(0, HouseholdView.WallYaw(a, b), 0),
-        };
+        if (card.Kind == null) return new();
+        var entry = Catalog.EntryOf(card.Kind, card.Catalog);
+        return Swatches.InGroups(entry?.Swatches);
     }
 
-    static MeshInstance3D Plate(Vec2 a, Vec2 b, float bottom, float top) => new()
+    void RefreshGhostSlip()
     {
-        Mesh = new BoxMesh { Size = new Vector3(Mathf.Max(0.05f, (float)Math.Abs(b.X - a.X)), top - bottom, Mathf.Max(0.05f, (float)Math.Abs(b.Z - a.Z))) },
-        Position = new Vector3((float)(a.X + b.X) / 2, (bottom + top) / 2, (float)(a.Z + b.Z) / 2),
-    };
+        _checkCacheKey = "";
+        if (_ghostPoint != null && _ghostRay != null) Check(_ghostScreen);
+    }
 
-    /// <summary>The throttled check: ask the core whether the ghost's edit would land, and colour it.</summary>
+    /// <summary>
+    /// Cached validation check: skips Propose and room scoring whenever (revision, tool, story, snapped point,
+    /// yaw, finish, draft, wall height, purse) is unchanged.
+    /// </summary>
     void Check(Vector2 screen)
     {
         if (!Active || _tool == null || _hand != "place") return;
         var ray = RayAt(screen);
         if (ray is not { } r || FloorPoint(ray) is not { } point) return;
+        _ghostPoint = point;
+        _ghostRay = r;
         var at = _draft != null && Drawing(_tool) ? DrawEnd(r, point) : point;
-        if (Propose(_tool, at, r, peek: true) is not { } proposal)
+
+        // Openings depend on wall hit along-coordinate, not only floor snap.
+        string hitPart = "";
+        if (_tool.Tool is "door" or "window")
         {
-            var perMetre = _tool.Tool == "wall" ? $" · {Cost.MARKS.wallPerMeter:0} marks a metre" : "";
-            _hud.Tip(_draft == null && Drawing(_tool) ? $"{_tool.Label}: press and drag{perMetre}" : Hint(_tool), true);
+            var hit = Edit.HitWall(_session.Model, r, _level);
+            hitPart = hit != null ? $"{hit.WallId}@{Math.Round(hit.Along, 2)}" : "none";
+        }
+        var cacheKey = $"{_world.BuildRevision}|{_tool.Id}|{_level}|{at.X:0.##},{at.Z:0.##}|{_yaw:0.###}|{_previewFinish ?? ""}|{_draft?.X:0.##},{_draft?.Z:0.##}|{_runHeight:0.##}|{Math.Round(Money)}|{hitPart}";
+        if (cacheKey == _checkCacheKey && Slip != null)
+        {
+            _hud.PlaceSlipOnly();
             return;
         }
-        var ok = proposal.Result.Ok;
-        var price = proposal.Price;
-        string text;
-        if (!ok) text = proposal.Reasons(_tool.Label);
-        else if (price > 0 && price > Money)
+        _checkCacheKey = cacheKey;
+
+        if (Propose(_tool, at, r, peek: true) is not { } proposal)
         {
-            ok = false;
-            text = "The purse cannot cover that";
+            Slip = null;
+            _lastShownCost = double.NaN;
+            _lastShownKey = "";
+            var perMetre = _tool.Tool == "wall" ? $" · {Cost.MARKS.wallPerMeter:0} marks a metre" : "";
+            _hud.Tip(_draft == null && Drawing(_tool) ? $"{_tool.Label}: press and drag{perMetre}" : Hint(_tool), true);
+            _hud.PaintSlip();
+            return;
         }
-        else text = proposal.Label;
-        text += price > 0 ? $"\n{price:0.#} marks" : "";
-        _ghostOk = ok;
-        if (_ghost != null) Paint(_ghost, ok);
-        _hud.Tip(text, ok);
+        ShowProposalSlip(_tool, proposal, at, cacheKey);
     }
 
-    /// <summary>The hint line for a card (build-mode.ts paint's hint).</summary>
+    void ShowProposalSlip(Card tool, Proposal proposal, Vec2 at, string cacheKey = "")
+    {
+        var fits = proposal.Result.Ok;
+        var price = proposal.Price;
+        var have = Money;
+        var canPay = price <= 0 || price <= have;
+        var ok = fits && canPay;
+        string line;
+        if (!fits) line = Cards.PlainReasons(proposal.Result.Issues, _session.Model, proposal.NewPieceId);
+        else if (!canPay) line = $"You need {Math.Ceiling(price - have):0} more marks for this.";
+        else if (tool.Kind != null) line = RoomGainLine(proposal.Result.Value, at, _level, tool);
+        else line = proposal.Label;
+
+        var wasOk = _ghostOk;
+        _ghostOk = fits;
+        if (_ghost != null && wasOk != _ghostOk) ApplyGhostLook();
+        if (tool.Kind != null && tool.Footprint is { } fp) UpdateFootprintGuide(at, fp.Width, fp.Depth, _yaw, fits);
+        else if (tool.Tool == "stairs") UpdateFootprintGuide(at, 1.0, 3.2, _yaw, fits);
+
+        var worldPos = _ghost != null && GodotObject.IsInstanceValid(_ghost) && _ghost.Visible
+            ? _ghost.GlobalPosition + new Vector3(0, 0.55f, 0)
+            : Household.ToGlobal(new Vector3((float)at.X, Lift(_level) + 0.55f, (float)at.Z));
+        var dim = tool.Footprint is { } f ? $"{Math.Max(f.Width, f.Depth):0.##} m" : "";
+        var swatches = CardSwatches(tool);
+        _lastShownCost = price;
+        _lastShownKey = cacheKey;
+        Slip = new BuildSlip(
+            Title: tool.Label,
+            Fits: fits,
+            CanPay: canPay,
+            Cost: price,
+            Have: have,
+            Left: have - price,
+            Breakdown: proposal.Breakdown,
+            Line: line,
+            WorldPos: worldPos,
+            Dimension: dim,
+            IsPlacing: true,
+            Swatches: swatches,
+            ActiveFinish: _previewFinish,
+            HasOriginal: tool.Kind == "prop");
+
+        var costTag = price > 0.01 ? $" · {price:0.#} marks" : price < -0.01 ? $" · refunds {-price:0.#}" : "";
+        _hud.SetTipSummary(fits && canPay ? $"{proposal.Label}{costTag}" : line, ok);
+        _hud.PaintSlip();
+    }
+
+    string _selectedSlipKey = "";
+
+    /// <summary>When a placed piece is selected in Move/Turn mode, show its passive slip (dirty-checked so stationary frames do 0 work).</summary>
+    void UpdateSelectedSlip()
+    {
+        if (_hand == "place") return;
+        var piece = SelectedPiece;
+        if (piece == null)
+        {
+            if (Slip != null) { Slip = null; _selectedSlipKey = ""; _hud.PaintSlip(); }
+            return;
+        }
+        var key = $"{piece.Id}|{_world.BuildRevision}|{piece.Finish ?? ""}|{Math.Round(Money)}";
+        if (key == _selectedSlipKey && Slip != null)
+        {
+            _hud.PlaceSlipOnly();
+            return;
+        }
+        _selectedSlipKey = key;
+        var entry = Catalog.EntryOf(piece);
+        var title = Hearth.Core.Sim.Builtins.ById(piece.Builtin)?.Label ?? entry?.Label ?? piece.Kind;
+        var swatches = PieceSwatches(piece);
+        var worldPos = Household.Pieces.TryGetValue(piece.Id, out var node) && GodotObject.IsInstanceValid(node)
+            ? node.GlobalPosition + new Vector3(0, 0.55f, 0)
+            : Household.ToGlobal(new Vector3((float)piece.Position.X, Lift((int)(piece.Story ?? 0)) + 0.55f, (float)piece.Position.Z));
+        var decor = DecorOf(piece);
+        var line = decor > 0 ? $"Adds +{decor:0.#} to the room's feeling." : "Placed in this room.";
+        var dim = $"{Math.Max(piece.Footprint.Width, piece.Footprint.Depth):0.##} m";
+        Slip = new BuildSlip(
+            Title: title,
+            Fits: true,
+            CanPay: true,
+            Cost: 0,
+            Have: Money,
+            Left: Money,
+            Breakdown: "",
+            Line: line,
+            WorldPos: worldPos,
+            Dimension: dim,
+            IsPlacing: false,
+            Swatches: swatches,
+            ActiveFinish: piece.Finish,
+            HasOriginal: swatches.Count > 0 || piece.Finish != null);
+        _hud.PaintSlip();
+    }
+
+    /// <summary>The hint line for a card.</summary>
     public string Hint(Card? card)
     {
         if (_hand == "move") return "Drag a piece, a stair, a wall end or a door along its wall";

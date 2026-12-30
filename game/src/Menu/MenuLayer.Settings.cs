@@ -5,22 +5,35 @@ using Godot;
 using Hearth.Audio;
 using Hearth.Core.Menu;
 using Hearth.Hud;
+using Hearth.Hud.Cloth;
 using Hearth.View;
-using static Hearth.Hud.HudParts;
+using Control = Godot.Control;
 
 namespace Hearth.Menu;
 
-/// <summary>The settings, a page each: the picture, the sound, the interface, the keys and the camera, and the saving. Each is kept as it is changed.</summary>
+/// <summary>
+/// Settings pages in The Thread's kit: Picture (window, quality, sharpness, people's look 0/1/2),
+/// Sound (Everything, Voices, Activities, Music, Street and weather, Steps and doors, Interface),
+/// Interface (size, text, lines over people, reduced motion), Controls (edge pan, camera speed, keys),
+/// and Saving (autosave).
+/// </summary>
 public sealed partial class MenuLayer
 {
-    static readonly (string Id, string Label, string Icon)[] TABS = { ("picture", "Picture", "sun"), ("sound", "Sound", "music-notes"), ("interface", "Interface", "eye"), ("controls", "Controls", "game-controller"), ("game", "Saving", "floppy-disk") };
+    static readonly (string Id, string Label, string Icon)[] TABS =
+    {
+        ("picture", "Picture", "sun"),
+        ("sound", "Sound", "music-notes"),
+        ("interface", "Interface", "eye"),
+        ("controls", "Controls", "game-controller"),
+        ("game", "Saving", "floppy-disk"),
+    };
 
     HBoxContainer tabs = null!;
     string tab = "picture";
-    readonly List<(Button Button, Func<bool> On)> marks = new();
+    readonly List<(WovenLabel Button, Func<bool> On)> marks = new();
     PictureSettings picture = new();
     string? capturing;
-    readonly Dictionary<string, Button> keyButtons = new();
+    readonly Dictionary<string, WovenLabel> keyButtons = new();
 
     void SettingsPage(string open)
     {
@@ -28,10 +41,11 @@ public sealed partial class MenuLayer
         tab = TABS.Any((one) => one.Id == open) ? open : "picture";
         foreach (var (id, label, icon) in TABS)
         {
-            var button = Button("SheetButton", label, () => { if (tab != id) Open($"settings:{id}"); else PaintTabs(); }, toggle: true).With(icon);
-            button.Name = $"Tab-{id}";
-            button.SetMeta("tab", id);
-            tabs.AddChild(button);
+            var tabId = id;
+            var btn = new WovenLabel(label, Kit.Undyed, 19, 660) { Name = $"Tab-{id}", Icon = icon, High = 44, Pad = 14 };
+            btn.SetMeta("tab", id);
+            btn.Pressed += () => { if (tab != tabId) Open($"settings:{tabId}"); else PaintTabs(); };
+            tabs.AddChild(btn);
         }
         PaintTabs();
         marks.Clear();
@@ -45,11 +59,16 @@ public sealed partial class MenuLayer
             case "game": SavingPage(); break;
         }
         PaintMarks();
-        if (KeyboardNav) Callable.From(() => { if (IsInstanceValid(tabs)) tabs.GetChildren().OfType<Button>().FirstOrDefault((b) => b.ButtonPressed)?.GrabFocus(); }).CallDeferred();
+        if (Nav.On) Callable.From(() => { if (IsInstanceValid(tabs)) tabs.GetChildren().OfType<WovenLabel>().FirstOrDefault((b) => b.GetMeta("tab").AsString() == tab)?.GrabFocus(); }).CallDeferred();
     }
 
-    void PaintTabs() { foreach (var button in tabs.GetChildren().OfType<Button>()) button.SetPressedNoSignal(button.GetMeta("tab").AsString() == tab); }
-    void PaintMarks() { foreach (var (button, on) in marks) button.SetPressedNoSignal(on()); }
+    void PaintTabs()
+    {
+        foreach (var btn in tabs.GetChildren().OfType<WovenLabel>())
+            btn.Ground = btn.GetMeta("tab").AsString() == tab ? Kit.Plum : Kit.Undyed;
+    }
+
+    void PaintMarks() { foreach (var (btn, on) in marks) btn.On = on(); }
 
     void NextTab(int by)
     {
@@ -74,6 +93,10 @@ public sealed partial class MenuLayer
             ("By quality", () => Sharp(null, false), () => picture.Scale == null && !picture.Auto),
             ("75%", () => Sharp(0.75f, false), () => picture.Scale == 0.75f),
             ("Full", () => Sharp(1f, false), () => picture.Scale == 1f));
+        Options("People's look", "0 Life-like, 1 Mild (default), 2 Stylised. Applied when figures are next cut.",
+            ("Life-like (0)", () => PicturePanel.WritePeopleLook(0), () => PicturePanel.ReadPeopleLook() == 0),
+            ("Mild (1)", () => PicturePanel.WritePeopleLook(1), () => PicturePanel.ReadPeopleLook() == 1),
+            ("Stylised (2)", () => PicturePanel.WritePeopleLook(2), () => PicturePanel.ReadPeopleLook() == 2));
     }
 
     static void Full(bool on)
@@ -83,7 +106,6 @@ public sealed partial class MenuLayer
         ApplyWindow();
     }
 
-    /// <summary>Put the window as the settings say (at the start, and when they change).</summary>
     public static void ApplyWindow()
     {
         if (DisplayServer.GetName() == "headless") return;
@@ -101,7 +123,8 @@ public sealed partial class MenuLayer
         Slider("Street and weather", s.Ambience, (v) => s.Ambience = v);
         Slider("Steps and doors", s.Effects, (v) => s.Effects = v);
         Slider("Interface", s.Interface, (v) => s.Interface = v);
-        void Slider(string label, float now, Action<float> set) => Slide(label, now * 100, 0, 100, 5, (v) => $"{v:0}%", (v) => { set((float)v / 100); Soundscape.Save(); });
+        void Slider(string label, float now, Action<float> set) =>
+            Slide(label, now * 100, 0, 100, 5, (v) => $"{v:0}%", (v) => { set((float)v / 100); Soundscape.Save(); });
     }
 
     void InterfacePage()
@@ -109,55 +132,62 @@ public sealed partial class MenuLayer
         void Set(Action<GameSettings> change) { change(Prefs.Now); Prefs.Save(); }
         Options("Size", "Of everything on the screen. Auto goes by the window's height.",
             GameSettings.SCALES.Select((scale) => (scale == 0 ? "Auto" : $"{scale * 100:0}%", (Action)(() => Set((g) => g.Interface = scale)), (Func<bool>)(() => Prefs.Now.Interface == scale))).ToArray());
-        Options("Text", "Of the words in cards, panels and menus. The strip along the bottom goes by Size alone.",
+        Options("Text", "Of the words in cards, panels and menus.",
             GameSettings.TEXT_SIZES.Select((size) => (size == 1 ? "Ordinary" : size < 1.2 ? "Larger" : "Largest", (Action)(() => Set((g) => g.TextSize = size)), (Func<bool>)(() => Prefs.Now.TextSize == size))).ToArray());
         Options("Lines over people", "Friendships, skills, goals, marks and moods, as they change. Few keeps goals, skills, wishes met and what goes wrong.",
             ("All", () => Set((g) => g.PopAmount = GameSettings.ALL), () => Prefs.Now.PopAmount == GameSettings.ALL),
             ("Few", () => Set((g) => g.PopAmount = GameSettings.FEW), () => Prefs.Now.PopAmount == GameSettings.FEW),
             ("None", () => Set((g) => g.PopAmount = GameSettings.NONE), () => Prefs.Now.PopAmount == GameSettings.NONE));
-        Options("Motion", "Less: panels appear at once, and the camera does not lean in or drift by itself.",
-            ("Full", () => Set((g) => g.ReducedMotion = false), () => !Prefs.Now.ReducedMotion), ("Less", () => Set((g) => g.ReducedMotion = true), () => Prefs.Now.ReducedMotion));
+        Options("Reduced motion", "Less: panels appear with short fades only, and the camera does not lean in or drift by itself.",
+            ("Full", () => Set((g) => g.ReducedMotion = false), () => !Prefs.Now.ReducedMotion),
+            ("Less", () => Set((g) => g.ReducedMotion = true), () => Prefs.Now.ReducedMotion));
     }
 
     void ControlsPage()
     {
         void Set(Action<GameSettings> change) { change(Prefs.Now); Prefs.Save(); }
         Options("Window edge", "The camera moves when the pointer rests on the edge of the window.",
-            ("Off", () => Set((g) => g.EdgePan = false), () => !Prefs.Now.EdgePan), ("Moves the camera", () => Set((g) => g.EdgePan = true), () => Prefs.Now.EdgePan));
+            ("Off", () => Set((g) => g.EdgePan = false), () => !Prefs.Now.EdgePan),
+            ("Moves the camera", () => Set((g) => g.EdgePan = true), () => Prefs.Now.EdgePan));
         Slide("Camera speed", Prefs.Now.PanSpeed * 100, 50, 200, 10, (v) => $"{v:0}%", (v) => Set((g) => g.PanSpeed = v / 100));
-        body.AddChild(new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore });
-        var head = Row(8);
-        var about = Text("NoteLabel", "Press a key's button, then the key you want. One that is taken trades places.", wrap: true);
+        body.AddChild(LinenSheet.Divider());
+
+        var head = Kit.Row(12);
+        var about = Kit.Words("Press a key's button, then the key you want. One that is taken trades places.", 18, 540, Kit.Soft, wrap: true, most: 480);
         about.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         about.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         head.AddChild(about);
-        head.AddChild(Button("SheetButton", "Put back the first keys", () => { Prefs.Keys.Reset(); Prefs.Save(); PaintKeys(); Say("The keys are as they were at first."); }));
+        var reset = new WovenLabel("Put back the first keys", Kit.Undyed, 18, 640) { High = 44, Pad = 14 };
+        reset.Pressed += () => { Prefs.Keys.Reset(); Prefs.Save(); PaintKeys(); Say("The keys are as they were at first."); };
+        head.AddChild(reset);
         body.AddChild(head);
+
         foreach (var group in KeyBinds.ACTIONS.GroupBy((action) => action.Group))
         {
-            body.AddChild(Text("SectionLabel", group.Key));
+            body.AddChild(Kit.Words(group.Key, 21, 720, Kit.Ink));
             var grid = new GridContainer { Columns = 2, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
             grid.AddThemeConstantOverride("h_separation", 24);
-            grid.AddThemeConstantOverride("v_separation", 6);
+            grid.AddThemeConstantOverride("v_separation", 8);
             foreach (var action in group)
             {
-                var row = Row(8);
+                var actionId = action.Id;
+                var row = Kit.Row(10);
                 row.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-                var label = Text("BodyLabel", action.Label, wrap: true);
+                var label = Kit.Words(action.Label, 19, 560, Kit.Ink);
                 label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                 label.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
                 row.AddChild(label);
-                var button = Button("SheetButton", "", () => Listen(action.Id), toggle: true);
-                button.Name = $"Key-{action.Id}";
-                button.CustomMinimumSize = new Vector2(92, 0);
-                keyButtons[action.Id] = button;
-                row.AddChild(button);
+                var btn = new WovenLabel("", Kit.Undyed, 18, 700) { Name = $"Key-{action.Id}", High = 44, Pad = 14 };
+                btn.CustomMinimumSize = new Vector2(104, 44);
+                btn.Pressed += () => Listen(actionId);
+                keyButtons[action.Id] = btn;
+                row.AddChild(btn);
                 grid.AddChild(row);
             }
             if (group.Count() == 1) grid.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
             body.AddChild(grid);
         }
-        body.AddChild(Text("FaintLabel", "Always: Esc shuts what is open, then opens this menu. Drag with the right button to turn, wheel to come closer. On a gamepad, Start opens the menu.", wrap: true));
+        body.AddChild(Kit.Words("Always: Esc shuts what is open, then opens this menu. Drag with the right button to turn, wheel to come closer. On a gamepad, Start opens the menu.", 18, 540, Kit.Soft, wrap: true, most: 760));
         PaintKeys();
     }
 
@@ -166,7 +196,7 @@ public sealed partial class MenuLayer
         foreach (var (action, button) in keyButtons)
         {
             button.Text = capturing == action ? "Press a key" : Prefs.Keys.KeyOf(action);
-            button.SetPressedNoSignal(capturing == action);
+            button.On = capturing == action;
         }
     }
 
@@ -177,7 +207,6 @@ public sealed partial class MenuLayer
         Say($"{KeyBinds.ACTIONS.First((one) => one.Id == action).Label}: press the key for it, or Esc to leave it.");
     }
 
-    /// <summary>The next key is the one wanted; Escape, a click or a pad button leaves things as they are. True: it was for us.</summary>
     bool Capture(InputEvent e)
     {
         if (e is InputEventMouseButton { Pressed: true } or InputEventJoypadButton { Pressed: true })
@@ -206,28 +235,28 @@ public sealed partial class MenuLayer
     {
         Options("Autosave", $"After so much play, and whenever you leave. The last {SaveSlots.AUTOSAVES} are kept, apart from your own saves.",
             GameSettings.AUTOSAVES.Select((minutes) => (minutes == 0 ? "Off" : $"{minutes:0} minutes", (Action)(() => { Prefs.Now.AutosaveMinutes = minutes; Prefs.Save(); }), (Func<bool>)(() => Prefs.Now.AutosaveMinutes == minutes))).ToArray());
-        body.AddChild(Text("NoteLabel", $"{Prefs.Keys.KeyOf("save")} makes a quick save and {Prefs.Keys.KeyOf("load")} opens it. Saves are in {ProjectSettings.GlobalizePath("user://")}", wrap: true));
+        body.AddChild(Kit.Words($"{Prefs.Keys.KeyOf("save")} makes a quick save and {Prefs.Keys.KeyOf("load")} opens it. Saves are in {ProjectSettings.GlobalizePath("user://")}", 18, 540, Kit.Soft, wrap: true, most: 760));
     }
 
-    // ---- The rows
+    // ---- Shared row builders
 
-    /// <summary>A setting with a few answers side by side, and a line on what it does.</summary>
     void Options(string label, string note, params (string Label, Action Press, Func<bool> On)[] options)
     {
         var row = Setting(label);
-        var words = Column(6);
+        var words = Kit.Column(6);
         words.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         var flow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        flow.AddThemeConstantOverride("h_separation", 6);
-        flow.AddThemeConstantOverride("v_separation", 6);
+        flow.AddThemeConstantOverride("h_separation", 8);
+        flow.AddThemeConstantOverride("v_separation", 8);
         foreach (var (text, press, on) in options)
         {
-            var button = Button("SheetButton", text, () => { press(); PaintMarks(); }, toggle: true);
-            flow.AddChild(button);
-            marks.Add((button, on));
+            var btn = new WovenLabel(text, Kit.Undyed, 19, 640) { Name = text.Replace(" ", ""), High = 44, Pad = 14 };
+            btn.Pressed += () => { press(); PaintMarks(); };
+            flow.AddChild(btn);
+            marks.Add((btn, on));
         }
         words.AddChild(flow);
-        if (note.Length > 0) words.AddChild(Text("NoteLabel", note, wrap: true));
+        if (note.Length > 0) words.AddChild(Kit.Words(note, 18, 540, Kit.Soft, wrap: true, most: 560));
         row.AddChild(words);
     }
 
@@ -237,10 +266,10 @@ public sealed partial class MenuLayer
         var slider = new HSlider
         {
             Name = label.Replace(" ", ""), MinValue = least, MaxValue = most, Step = step, Value = now, FocusMode = Control.FocusModeEnum.All,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(160, 26),
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(180, 32),
         };
-        var value = Text("BodyLabel", say(now));
-        value.CustomMinimumSize = new Vector2(56, 0);
+        var value = Kit.Words(say(now), 19, 680, Kit.Ink, figures: true);
+        value.CustomMinimumSize = new Vector2(64, 0);
         value.HorizontalAlignment = HorizontalAlignment.Right;
         value.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         slider.ValueChanged += (v) => { value.Text = say(v); set(v); };
@@ -251,10 +280,10 @@ public sealed partial class MenuLayer
 
     HBoxContainer Setting(string label)
     {
-        if (body.GetChildCount() > 0) body.AddChild(new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore });
-        var row = Row(16);
-        var name = Text("GoalTitle", label, wrap: true);
-        name.CustomMinimumSize = new Vector2(150, 0);
+        if (body.GetChildCount() > 0) body.AddChild(LinenSheet.Divider());
+        var row = Kit.Row(18);
+        var name = Kit.Words(label, 20, 700, Kit.Ink);
+        name.CustomMinimumSize = new Vector2(170, 0);
         name.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
         row.AddChild(name);
         body.AddChild(row);

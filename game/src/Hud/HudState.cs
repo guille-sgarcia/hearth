@@ -82,7 +82,7 @@ public sealed record HudMember(string Id, string Name, string? Occasion)
 }
 
 /// <summary>A household on the lane, for the Homes menu.</summary>
-public sealed record HudHome(string Id, string Name, bool Played);
+public sealed record HudHome(string Id, string Name, bool Played, List<HudMember>? Residents = null);
 
 /// <summary>
 /// A pill over the shelf: what the played person does now (Stop), or a

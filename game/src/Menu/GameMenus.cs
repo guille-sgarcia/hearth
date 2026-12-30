@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using Hearth.Core.Menu;
@@ -35,11 +36,12 @@ public sealed partial class GameMenus : Node, IMenuHost
         public double Seed { get; init; } = 7;
         /// <summary>Real seconds between autosaves instead of the player's setting (a check's); 0: never. Null: the setting.</summary>
         public double? AutosaveSeconds { get; init; }
+        /// <summary>Called when leaving the title screen so play restores its wall cutaway mode.</summary>
+        public System.Action? LeftTitle { get; init; }
     }
 
-    // Down the lane from its open end, over the roofs.
-    static readonly Vector3 TITLE_AT = new(4, 1.5f, 3);
-    const float TitleYaw = -0.75f, TitlePitch = 0.3f, TitleDistance = 27;
+    const float TitleHour = 17.55f;
+    const float TitlePitch = 0.085f, TitleDistance = 7.8f;
     const int ThumbWide = 320, ThumbHigh = 180;
 
     readonly Hooks on = null!;
@@ -47,9 +49,17 @@ public sealed partial class GameMenus : Node, IMenuHost
     readonly AutosaveClock clock = new();
     readonly List<(Node Node, ProcessModeEnum Mode, bool Visible)> resting = new();
     (float Yaw, float Pitch, float Distance) view;
+    Vector3 _titleBaseFocus = new(7.9f, 1.42f, 0.65f);
+    float _titleBaseYaw = -2.18f, _titleBasePitch = TitlePitch, _titleBaseDist = TitleDistance;
+    float _titleTime;
+    WeatherKind _titleWeather = WeatherKind.Clear;
+    string _initialHomeId = "ash";
+    string? _stagedHomeId, _stagedLeadId;
     double pace = 1;
     byte[]? picture;
     bool opening, onTitle, leaving;
+
+    public bool OnTitle => onTitle;
 
     public GameMenus() { }
     public GameMenus(Hooks hooks)
@@ -88,13 +98,176 @@ public sealed partial class GameMenus : Node, IMenuHost
         onTitle = true;
         Day = null;
         Rest(true);
-        on.Look(TITLE_AT);
-        (on.Camera.Yaw, on.Camera.Pitch, on.Camera.TargetDistance) = (TitleYaw, TitlePitch, TitleDistance);
-        on.Camera.Cinematic = !Prefs.Now.ReducedMotion;
-        Callable.From(on.Camera.Snap).CallDeferred();
+        _titleTime = 0;
+        _stagedHomeId = null;
+        _stagedLeadId = null;
+        // Preserve a saved rainy or stormy day (with lit windows); otherwise show warm clear late light.
+        var hasSave = Slots.List().Exists((slot) => !slot.Damaged);
+        var sky = Session.Snapshot.Sky;
+        _titleWeather = hasSave && WeatherLook.TryParse(sky, out var savedSky) && savedSky is WeatherKind.Rain or WeatherKind.Storm
+            ? savedSky
+            : WeatherKind.Clear;
+        _initialHomeId = hasSave && Session.Controlled is { HouseholdId: { Length: > 0 } hh } ? hh : "ash";
+        var leadId = hasSave ? Session.ControlledId : null;
+        StageHome(_initialHomeId, leadId, snap: true);
         // (The street goes on behind it; nothing of that day is kept.)
         Session.Sim.Pace = 1;
         menu.OpenTitle();
+    }
+
+    /// <summary>Drives the staged title street each frame: whole houses, warm late light, gentle camera drift (still under Reduced Motion).</summary>
+    public void TickTitle(float dt, LaneState state)
+    {
+        if (!onTitle) return;
+        state.Walls = WallMode.Up;
+        state.Player = null;
+        state.Hour = TitleHour;
+        state.Weather = _titleWeather;
+        if (!Prefs.Now.ReducedMotion) _titleTime += dt;
+        var drift = Prefs.Now.ReducedMotion ? 0f : Mathf.Sin(_titleTime * 0.08f) * 0.55f;
+        var yawDrift = Prefs.Now.ReducedMotion ? 0f : Mathf.Sin(_titleTime * 0.06f) * 0.022f;
+        on.Camera.Cinematic = false;
+        on.Camera.Focus = _titleBaseFocus + new Vector3(drift, 0, 0);
+        on.Camera.Yaw = _titleBaseYaw + yawDrift;
+        on.Camera.Pitch = _titleBasePitch;
+        on.Camera.TargetDistance = _titleBaseDist;
+    }
+
+    public void FocusHome(string householdId, string? agentId = null)
+    {
+        if (!onTitle) return;
+        var target = string.IsNullOrEmpty(householdId) ? _initialHomeId : householdId;
+        if (target == _stagedHomeId && (string.IsNullOrEmpty(agentId) || agentId == _stagedLeadId)) return;
+        StageHome(target, agentId, snap: true);
+    }
+
+    async void StageHome(string householdId, string? leadAgentId, bool snap)
+    {
+        _stagedHomeId = householdId;
+        _stagedLeadId = leadAgentId;
+        _titleTime = 0;
+        var framed = FrameForChunk(ChunkOfHome(householdId));
+        (_titleBaseFocus, _titleBaseYaw, _titleBasePitch, _titleBaseDist) = framed;
+        on.Camera.Cinematic = false;
+        on.Camera.Focus = _titleBaseFocus;
+        on.Camera.Yaw = _titleBaseYaw;
+        on.Camera.Pitch = _titleBasePitch;
+        on.Camera.TargetDistance = _titleBaseDist;
+        if (snap) Callable.From(on.Camera.Snap).CallDeferred();
+
+        try
+        {
+            var clearStage = _titleWeather == WeatherKind.Clear;
+            var chunkId = await Session.Sim.Ask((world) =>
+            {
+                if (clearStage)
+                {
+                    world.Clock.Minute = TitleHour * 60.0;
+                    for (var d = 0; d < 14 && Weathers.WeatherOf(world).Kind is "rain" or "storm"; d++)
+                        world.Clock.Day += 1;
+                }
+                var home = world.Households.Find((h) => h.Id == householdId) ?? world.Households.FirstOrDefault();
+                if (home == null) return "ash-house";
+                var structure = Layout.StructureById(home.HomeChunkId) ?? Layout.StructureById("ash-house");
+                if (structure == null || structure.DoorX is not { } doorX) return home.HomeChunkId;
+
+                var northOfLane = structure.MinZ > 0;
+                var doorZ = northOfLane ? structure.MinZ : structure.MaxZ;
+                var outZ = northOfLane ? -1.0 : 1.0;
+                var sideX = northOfLane ? -1.0 : 1.0;
+
+                // Gather residents of this household first, then friendly neighbours on the lane so at least 3 appear.
+                var grown = new List<Agent>();
+                foreach (var mid in home.MemberIds)
+                {
+                    var a = world.Agents.Find((one) => one.Id == mid);
+                    if (a != null && Grown.Is(a) && !grown.Contains(a)) grown.Add(a);
+                }
+                if (!string.IsNullOrEmpty(leadAgentId))
+                {
+                    var leadIdx = grown.FindIndex((a) => a.Id == leadAgentId);
+                    if (leadIdx > 0) { var picked = grown[leadIdx]; grown.RemoveAt(leadIdx); grown.Insert(0, picked); }
+                }
+                foreach (var a in world.Agents)
+                {
+                    if (grown.Count >= 3) break;
+                    if (Grown.Is(a) && !grown.Contains(a)) grown.Add(a);
+                }
+                if (grown.Count == 0) return structure.Id;
+
+                void ReadyPerson(World w, Agent a)
+                {
+                    Actions.CancelAction(w, a);
+                    if (a.Needs.Energy < 45) a.Needs.Energy = 70;
+                    if (a.Needs.Hunger < 45) a.Needs.Hunger = 70;
+                    if (a.Needs.Social < 45) a.Needs.Social = 65;
+                    Dress.ChangeInto(w, a, "everyday", "wake");
+                }
+
+                // 1. Stepping out through the front door (the door leaf swings open behind them).
+                var lead = grown[0];
+                ReadyPerson(world, lead);
+                lead.X = doorX;
+                lead.Z = doorZ + outZ * 0.35;
+                lead.Story = 0;
+                lead.Yaw = Math.Atan2(sideX * 0.25, outZ);
+                Actions.QueueWalk(world, lead, doorX + sideX * 0.35, doorZ + outZ * 1.95, 0);
+
+                // 2 & 3. Two neighbours/housemates talking together right beside the front hedge.
+                if (grown.Count >= 3)
+                {
+                    var talkA = grown[1];
+                    var talkB = grown[2];
+                    ReadyPerson(world, talkA);
+                    ReadyPerson(world, talkB);
+                    talkA.X = doorX + sideX * 2.15;
+                    talkA.Z = doorZ + outZ * 1.65;
+                    talkA.Story = 0;
+                    talkB.X = doorX + sideX * 1.15;
+                    talkB.Z = doorZ + outZ * 1.95;
+                    talkB.Story = 0;
+                    talkA.Yaw = Math.Atan2(talkB.X - talkA.X, talkB.Z - talkA.Z);
+                    talkB.Yaw = Math.Atan2(talkA.X - talkB.X, talkA.Z - talkB.Z);
+                    Actions.OfferSocial(world, talkA, talkB.Id, "chat");
+                }
+                return structure.Id;
+            });
+
+            if (!onTitle || _stagedHomeId != householdId) return;
+            var exact = FrameForChunk(chunkId);
+            (_titleBaseFocus, _titleBaseYaw, _titleBasePitch, _titleBaseDist) = exact;
+            on.Camera.Focus = _titleBaseFocus;
+            on.Camera.Yaw = _titleBaseYaw;
+            on.Camera.Pitch = _titleBasePitch;
+            on.Camera.TargetDistance = _titleBaseDist;
+            if (snap) Callable.From(on.Camera.Snap).CallDeferred();
+        }
+        catch (Exception) { }
+    }
+
+    static string ChunkOfHome(string householdId) => householdId switch
+    {
+        "ash" => "ash-house",
+        "birch" => "birch-house",
+        "cedar" => "cedar-house",
+        "maple" => "maple-house",
+        "willow" => "willow-house",
+        "moss" => "moss-house",
+        "orchard" => "orchard-house",
+        _ => "ash-house",
+    };
+
+    static (Vector3 Focus, float Yaw, float Pitch, float Dist) FrameForChunk(string chunkId)
+    {
+        var structure = Layout.StructureById(chunkId) ?? Layout.StructureById("ash-house")!;
+        var doorX = structure.DoorX ?? (structure.MinX + structure.MaxX) / 2.0;
+        var northOfLane = structure.MinZ > 0;
+        var doorZ = northOfLane ? structure.MinZ : structure.MaxZ;
+        var outZ = northOfLane ? -1.0 : 1.0;
+        var sideX = northOfLane ? -1.0 : 1.0;
+        var focus = new Vector3((float)(doorX + sideX * 1.4), 1.42f, (float)(doorZ + outZ * 2.25));
+        var yaw = northOfLane ? -2.35f : 0.79f;
+        return (focus, yaw, TitlePitch, TitleDistance);
     }
 
     /// <summary>Hold the day and open the pause menu.</summary>
@@ -139,7 +312,11 @@ public sealed partial class GameMenus : Node, IMenuHost
         // (What was said over people belongs to the day that was left.)
         on.Hud.pops.Wipe();
         Rest(false);
-        if (onTitle) (on.Camera.Yaw, on.Camera.Pitch, on.Camera.TargetDistance) = view;
+        if (onTitle)
+        {
+            (on.Camera.Yaw, on.Camera.Pitch, on.Camera.TargetDistance) = view;
+            on.LeftTitle?.Invoke();
+        }
         onTitle = false;
         on.Camera.Cinematic = false;
         on.Look(null);

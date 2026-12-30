@@ -33,6 +33,8 @@ Put your panel in `GameHud`'s `frame`. It has the theme and the scale. One unit 
 | `Yarn` | `new Yarn(Kit.WoolYarn(wool))`, then `Hang(from, to)`, `Drop(from, to)` or `Points`, then `DrawOn()`. `Strand`: Yarn, Stitch, Basting, Dots, Twist (give the second colour). `Knot`, `Fray`, `Along(share)` |
 | `NeedMark`, `NeedsTape`, `PurseTag` | needs and marks; `tape.Pressed` gives the need that was pressed. Brown is well, ochre and hatched is under 40, the orange block with its number is under 25 |
 | `TextField`, `CheckRow`, `Segments`, `Fields.Scroll(inside, high)` | input. `Fields.Scroll` keeps the bar's 12 units and shows it whenever there is more |
+| `ClothCard` | pressable multi-line card on a linen sheet (offers, work choices, menu choices, save slots), using `KitButton` states |
+| `HSlider` (via `Kit.Theme()`) | horizontal slider styled in `Fields.Dress` with `BarPaper` rail, `BarLine` fill and round button grabber |
 | `Dimmer` | `Dim(0.53f, holes)`; one is already under everything in `GameHud` (`shade`) |
 | `Kit.Words(text, size, weight, colour)` | every text. `most` cuts to one line, `wrap: true` breaks lines. Only sizes and weights in `Kit.Styles`: add yours to that list. One that is not there still works, but its first use has the whole HUD measured again, and a debug build prints a line about it |
 | `Kit.Icon`, `Kit.Draw`, `Kit.Picture` | icons and the textures of `game/ui/kit` |

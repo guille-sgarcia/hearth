@@ -57,6 +57,42 @@ public static class Fields
         }
         t.SetStylebox("panel", "ScrollContainer", new StyleBoxEmpty());
         t.SetStylebox("focus", "ScrollContainer", new StyleBoxEmpty());
+
+        // Sliders (Sound volumes, Camera speed): stitched bar matching NeedMark's paper and line.
+        var rail = Flat(Kit.BarPaper);
+        rail.BorderColor = Kit.BarLine;
+        rail.SetBorderWidthAll(2);
+        rail.SetCornerRadiusAll(4);
+        rail.ContentMarginTop = rail.ContentMarginBottom = 5;
+        var fill = Flat(Kit.BarLine);
+        fill.SetCornerRadiusAll(3);
+        var focusFill = Flat(Kit.Butter);
+        focusFill.SetCornerRadiusAll(3);
+        t.SetStylebox("slider", "HSlider", rail);
+        t.SetStylebox("grabber_area", "HSlider", fill);
+        t.SetStylebox("grabber_area_highlight", "HSlider", focusFill);
+        var knob = KnobTexture(Kit.ButtonCloth, Kit.Ink);
+        var knobOn = KnobTexture(Kit.Butter, Kit.Ink);
+        t.SetIcon("grabber", "HSlider", knob);
+        t.SetIcon("grabber_highlight", "HSlider", knobOn);
+        t.SetIcon("grabber_disabled", "HSlider", KnobTexture(Kit.Off, Kit.OffInk));
+    }
+
+    static Texture2D KnobTexture(Color fill, Color ring)
+    {
+        const int S = 44;
+        var img = Image.CreateEmpty(S, S, false, Image.Format.Rgba8);
+        img.Fill(new Color(0, 0, 0, 0));
+        var c = new Vector2(S / 2f, S / 2f);
+        for (var y = 0; y < S; y++)
+            for (var x = 0; x < S; x++)
+            {
+                var d = new Vector2(x + 0.5f, y + 0.5f).DistanceTo(c);
+                if (d <= 15f) img.SetPixel(x, y, fill);
+                else if (d <= 19f) img.SetPixel(x, y, ring);
+            }
+        img.Resize(24, 24, Image.Interpolation.Lanczos);
+        return ImageTexture.CreateFromImage(img);
     }
 
     /// <summary>
@@ -216,4 +252,66 @@ public sealed partial class Segments : HBoxContainer
 
         static readonly StyleBoxFlat Chosen = Fields.Rounded(Kit.Ink, 4);
     }
+}
+
+/// <summary>A pressable card on a linen sheet (offers, choices, save slots, person picks), in the kit's paper and seam.</summary>
+public sealed partial class ClothCard : KitButton
+{
+    readonly MarginContainer box;
+
+    public ClothCard(Control inside, Action? pressed = null, string tip = "")
+    {
+        Tip = tip;
+        box = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+        foreach (var (side, by) in new[] { ("margin_left", 14), ("margin_right", 14), ("margin_top", 10), ("margin_bottom", 10) })
+            box.AddThemeConstantOverride(side, by);
+        box.AddChild(inside);
+        Face.AddChild(box);
+        box.MinimumSizeChanged += () => { UpdateMinimumSize(); Settle(); };
+        if (pressed != null) Pressed += pressed;
+    }
+
+    public ClothCard() : this(new Control()) { }
+
+    public override Vector2 _GetMinimumSize()
+    {
+        var min = box.GetCombinedMinimumSize();
+        return new Vector2(min.X, Mathf.Max(46, min.Y));
+    }
+
+    protected override void Settle()
+    {
+        base.Settle();
+        box.Position = Vector2.Zero;
+        box.Size = Size;
+    }
+
+    protected override void Restyle()
+    {
+        box.Modulate = new Color(1, 1, 1, Disabled ? 0.62f : 1f);
+    }
+
+    protected override void Shadow(CanvasItem on)
+    {
+        on.DrawStyleBox(ShadowBox, new Rect2(new Vector2(0, 2), Size));
+    }
+
+    protected override void Cloth(CanvasItem on)
+    {
+        var style = Disabled ? DisabledBox : On ? OnBox : NormalBox;
+        on.DrawStyleBox(style, new Rect2(Vector2.Zero, Size));
+    }
+
+    static StyleBoxFlat MakeBox(Color bg, Color border, int borderW = 2)
+    {
+        var b = new StyleBoxFlat { BgColor = bg, BorderColor = border, AntiAliasingSize = 0.7f };
+        b.SetBorderWidthAll(borderW);
+        b.SetCornerRadiusAll(5);
+        return b;
+    }
+
+    static readonly StyleBoxFlat NormalBox = MakeBox(Kit.BarPaper, new Color(Kit.Seam, 0.85f), 2);
+    static readonly StyleBoxFlat OnBox = MakeBox(new Color(Kit.Butter, 0.45f), Kit.Ink, 2);
+    static readonly StyleBoxFlat DisabledBox = MakeBox(new Color(Kit.Off, 0.45f), new Color(Kit.Off, 0.8f), 1);
+    static readonly StyleBoxFlat ShadowBox = Fields.Rounded(new Color(Kit.Under, 0.25f), 5);
 }
