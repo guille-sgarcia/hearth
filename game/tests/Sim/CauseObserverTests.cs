@@ -40,6 +40,57 @@ public class CauseObserverTests(ITestOutputHelper output)
             int groups = 0;
             var pairs = new Dictionary<(string, string), int>();
             int previews = 0, kisses = 0, dates = 0;
+            long socialSum = 0, awakeSum = 0, freeSum = 0;
+            int samples = 0, awake = 0, freeCount = 0, full = 0, capped = 0, awakeFull = 0, freeFull = 0;
+            int asks = 0, refused = 0, quiet = 0, nearby = 0, nearNo = 0, nearQuiet = 0;
+            var lines = new int[10];
+            var lastQuiet = new Dictionary<string, int>();
+            // Probe both directions of a chat without issuing an order or advancing
+            // anyone's dialogue. Use the actual friendship stage, including hysteresis.
+            void SampleCompany()
+            {
+                var free = new Dictionary<string, Agent>();
+                foreach (var p in w.Agents)
+                {
+                    var social = p.Needs.Social;
+                    var scaled = (long)Math.Round(social * 100);
+                    samples++;
+                    socialSum += scaled;
+                    if (social >= 70) full++;
+                    if (social >= 99.99) capped++;
+                    var pose = SocialModel.PostureOf(p);
+                    if (pose == "sleep") continue;
+                    awake++;
+                    awakeSum += scaled;
+                    if (social >= 70) awakeFull++;
+                    if (pose is "wash" or "work" or "eat" || Hearth.Core.Sim.Relationships.IsBusy(p) ||
+                        SocialModel.GroupOf(w, p.Id) != null || p.Needs.Hunger < 25 || p.Needs.Energy < 25) continue;
+                    free[p.Id] = p;
+                    freeCount++;
+                    freeSum += scaled;
+                    if (social >= 70) freeFull++;
+                }
+                void Probe(Agent a, Agent b, bool near)
+                {
+                    asks++;
+                    if (near) nearby++;
+                    var answer = new OfferPreview(w, a, b).Refusal("chat");
+                    if (answer == null) return;
+                    refused++;
+                    if (near) nearNo++;
+                    if (b.Needs.Social < 70 || answer != SocialStories.NotNow(w, b, a)) return;
+                    quiet++;
+                    if (near) nearQuiet++;
+                }
+                foreach (var pair in w.Life!.Bonds)
+                {
+                    if (pair.Stage is not ("friend" or "good_friend" or "close_friend") ||
+                        !free.TryGetValue(pair.A, out var a) || !free.TryGetValue(pair.B, out var b)) continue;
+                    var near = Sight.Between(a, b, 3);
+                    Probe(a, b, near);
+                    Probe(b, a, near);
+                }
+            }
             void Check(bool ok, string message)
             {
                 if (!ok && errors.Count < 40) errors.Add($"{seed} day {w.Clock.Day} {message}");
@@ -79,6 +130,12 @@ public class CauseObserverTests(ITestOutputHelper output)
                 {
                     if (!seen.Add(r)) continue;
                     if (r.Kind == "date_kept") dates++;
+                    if (r.QuietLine is int index)
+                    {
+                        Check(!lastQuiet.TryGetValue(r.ActorId, out int last) || index != last, $"repeat from {r.ActorId}");
+                        lastQuiet[r.ActorId] = index;
+                        lines[index]++;
+                    }
                     if (r.Kind == "refuse" && r.Basis == "busy")
                     {
                         var reason = r.ReasonKind ?? "nothing";
@@ -140,6 +197,7 @@ public class CauseObserverTests(ITestOutputHelper output)
             for (int minute = 0; minute < (mode == null ? 2 : 28) * 1440; minute++)
             {
                 SimLoop.Simulate(w, 1 / w.Clock.TimeScale);
+                if (mode != null && minute % 15 == 0) SampleCompany();
                 Observe();
                 if (withPlayer && w.Clock.Day is 10 or 20 && (int)w.Clock.Minute == 720)
                 {
@@ -175,6 +233,8 @@ public class CauseObserverTests(ITestOutputHelper output)
                 }
                 Read();
             }
+            output.WriteLine($"COMPANY {seed} socialSum={socialSum} samples={samples} full={full} capped={capped} awakeSum={awakeSum} awake={awake} awakeFull={awakeFull} freeSum={freeSum} freeCount={freeCount} freeFull={freeFull} asks={asks} refused={refused} quiet={quiet} nearby={nearby} nearNo={nearNo} nearQuiet={nearQuiet} " +
+                string.Join(" ", lines.Select((n, i) => $"line{i}={n}")));
             output.WriteLine($"BUSY {seed} " + string.Join(" ", busy.Select(k => $"{k.Key}={k.Value}")));
             output.WriteLine($"GROUPS {seed} {groups}");
             output.WriteLine($"REASONS {seed} " + string.Join(" ", reasons.Select(k => $"{k.Key}={k.Value}")));

@@ -517,7 +517,11 @@ public static class SocialOffers
             var refusal = ReactionHistory.Record(world, target, actor, "refuse", reply.FromBond ? -1 : 0, reply.Line, fromMood: reply.FromMood, busy: reply.Busy, triggers: RefusalEvidence.Causes(world, actor, target, offerId, reply));
             BondLedger.Refusal(world, actor, target, offerId, refusal);
             if (offerId == "propose" && reply.Busy) RefusalEvidence.Promise(world, actor, target, refusal);
-            if (reply.QuietLine is int spoken && target.Life != null) target.Life.LastQuietLine = spoken;
+            if (reply.QuietLine is int spoken && target.Life != null)
+            {
+                target.Life.LastQuietLine = spoken;
+                if (refusal != null) refusal.QuietLine = spoken;
+            }
             SocialStories.Response(world, actor, target, reply);
             if (refusal != null && refusal.Causes.Count == 0)
             {

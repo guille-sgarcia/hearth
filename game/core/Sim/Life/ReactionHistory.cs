@@ -26,6 +26,7 @@ public sealed class ReactionRecord : JsObject
     // The observer reads these before the next tick. They never enter a save.
     internal string? RuleInputs;
     internal string? ReasonKind;
+    internal int? QuietLine;
     public string? EventSource { get; set; }
     public List<Memory>? Evidence { get; set; }
     public List<string>? MoodLabels { get; set; }
