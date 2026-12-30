@@ -170,6 +170,7 @@ public static partial class Life
             {
                 var old = agent.Memory[i];
                 if (old.Kind != kind || old.About != about || old.Heard != null) continue;
+                if (Memories.Milestone(old) && old.Text != text) break;
                 if (SocialStories.Known(kind))
                 {
                     if (old.Text != text || old.Participants is { Count: > 2 }) break;

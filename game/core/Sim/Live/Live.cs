@@ -14,6 +14,7 @@ public static class Live
     {
         Chatter.Tick(world);
         SocialStories.Meetings(world);
+        SocialStories.Questions(world);
         Reactions.Tick(world);
         Stamina(world);
         Autonomy.Interrupts(world);

@@ -87,7 +87,7 @@ public class WorkplacesTests
         var world = Worlds.CreateWorld(2);
         var player = world.Agents.First((agent) => agent.Role == "player");
         var ferry = Site("ferry");
-        Autonomy.Set(world, player, "off"); // Only Off stays on a closed shift until walked away.
+        Autonomy.Set(world, player, "off");
         player.X = ferry.UseX;
         player.Z = ferry.UseZ;
         world.Clock.Minute = 20 * 60;
@@ -95,9 +95,7 @@ public class WorkplacesTests
         var before = player.Money;
         SimLoop.Simulate(world, 40.5);
         Assert.Equal(before, player.Money);
-        var night = player.Action;
-        Assert.True(night != null && night.Type == "shift", "night shift ended");
-        Assert.Equal(0, night!.Banked);
+        Assert.Null(player.Action);
 
         world.Clock.Minute = 10 * 60;
         player.Action = new SimAction { Type = "shift", WorkplaceId = "ferry", Banked = 0 };

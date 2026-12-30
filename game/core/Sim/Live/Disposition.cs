@@ -90,6 +90,8 @@ public sealed partial record Disposition(string Id, string Fixture, string Activ
     {
         foreach (var d in Of(a))
         {
+            if (w.Clock.Minute is >= 1020 and < 1290 && a.Needs.Hunger >= 38 && a.Needs.Energy >= 30)
+                d.Evening(w, a, consider);
             if (Works.Did(w, $"trait:{d.Id}:{a.Id}")) continue;
             foreach (var obj in w.Objects)
             {

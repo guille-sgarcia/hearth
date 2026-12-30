@@ -94,6 +94,7 @@ public class LifeGoalsTests
 
     static void Court(World w, Agent who, Agent other, string to)
     {
+        (who.X, who.Z, who.Story) = (other.X, other.Z, other.Story);
         Like(w, who, other, ("attraction", 80), ("friendship", 60), ("closeness", 70), ("familiarity", 50));
         SocialOffers.PerformSocial(w, who, other, to);
     }
@@ -318,6 +319,8 @@ public class LifeGoalsTests
     public void AStepAsksRealStateAndUndoingItLaterDoesNotTakeItBack()
     {
         var w = Lane();
+        // The second starting bed now satisfies the room step. Isolate the tidiness step.
+        w.Objects.RemoveAll(o => o.Id == "ash-spare-bed-1");
         var mira = P(w, "mira");
         w.Life!.Tidy["ash"] = 40;
         Assert.True(LifeGoals.Choose(w, mira, "home"));
