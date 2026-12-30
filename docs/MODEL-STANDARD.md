@@ -8,7 +8,7 @@ Use Python 3.10+, the project's .NET SDK and Godot .NET on a machine with a disp
 
 ```sh
 python3 -B art/fittings/new.py field-case furniture --out field-case.png
-python3 -B art/fittings/check.py --all
+python3 -B art/fittings/check.py --all --runtime
 python3 -B art/fittings/sheet.py src/building/assets/washer.glb washer.png
 ```
 
@@ -35,7 +35,7 @@ building | 3,000–60,000 | 12 | 1%
 
 Use shared tiles at roughly 256 texels/m. Reserve geometry for edges visible in play. Use vertex paint for small variations and a diffuse tile for patterns that move. Keep repeated pieces instanced. Compare frame time, GPU time, draws, triangles and memory on matched cameras before merging.
 
-GitHub checks every push. The validator counts non-degenerate faces, estimates bevel coverage from the angle between face and corner normals, probes occupied columns from both directions, checks declared contacts against bounds and detects unused resources. It cannot judge the design or exercise an animation. Keep the [fitting examples](swarm/FITTINGS.md) and [home inventory](swarm/HOME-INVENTORY.md) handy. Remove a rebuilt path from art/fittings/legacy.json. Never add a path to that list.
+GitHub checks every push. The runtime check compares the combined copy with the authored surface groups in Godot. It measures bounds, point coverage and mean colour and verifies that the near meshes share one visibility parent. Hidden, shifted and white bookcase copies must all fail. Models without a separate copy keep their original surfaces at distance. The validator counts non-degenerate faces, estimates bevel coverage from the angle between face and corner normals, probes occupied columns from both directions, checks declared contacts against bounds and detects unused resources. It cannot judge the design or exercise an animation. Keep the [fitting examples](swarm/FITTINGS.md) and [home inventory](swarm/HOME-INVENTORY.md) handy. Remove a rebuilt path from art/fittings/legacy.json. Never add a path to that list.
 
 If your branch predates this guide, merge the standard, add a .model.json and source for each new GLB, fix every reported issue and keep legacy.json limited to its existing entries.
 
