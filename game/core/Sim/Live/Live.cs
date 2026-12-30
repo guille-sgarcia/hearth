@@ -152,6 +152,7 @@ public static class Live
     {
         if ((TouchPause.Active(agent) || WeddingReception.WithPartner(world, agent)) && !Care.InArms(world, agent))
             return null;
+        if (agent.Channels?.Hands?.Label == Workday.Lunch) return "plate";
         var action = agent.Action;
         if (action?.Type == "use")
         {

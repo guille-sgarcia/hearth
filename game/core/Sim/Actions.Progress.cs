@@ -843,7 +843,7 @@ public static partial class Actions
                 Investigation.Advance(world, agent, action, simMinutes);
             }
             var paid = Shift.AccrueShift(world, agent, simMinutes);
-            if (Shift.TakeLunch(agent))
+            if (agent.Channels?.Hands?.Label != Workday.Lunch && Shift.TakeLunch(agent))
             {
                 var at = Workplaces.WorkSiteById(action.WorkplaceId!);
                 Remember(world, agent, $"Ate lunch on the shift at the {at?.Name ?? "workplace"}", place: at?.Id ?? agent.HomeChunkId, weight: 6, slant: 0.1);
@@ -1110,6 +1110,19 @@ public static partial class Actions
 
     static void ProgressUse(World world, Agent agent, Action action, double realSeconds, double simMinutes)
     {
+        if (action.Label == Workday.Lunch)
+        {
+            var bite = Math.Min(action.Remaining ?? 0, simMinutes);
+            Needs.ApplyUseNeeds(agent, "eat", "eat", bite);
+            action.Remaining -= bite;
+            if (action.Remaining <= 0 || agent.Action?.Type != "shift")
+            {
+                Commit(world, agent, action, null);
+                Remember(world, agent, $"Ate lunch on the shift at the {Workplaces.WorkSiteById(action.ObjectId)?.Name}",
+                    place: action.ObjectId, weight: 6, slant: .1);
+            }
+            return;
+        }
         var clip = action.Clip ?? ObjectActions.ClipFor(action.Verb!);
         var stage = action.Stage ?? "hold";
         if (stage == "enter")

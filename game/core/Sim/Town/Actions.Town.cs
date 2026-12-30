@@ -134,7 +134,8 @@ public static partial class Actions
             var side = agent.Motives ??= Needs.StartingMotives(agent.Needs);
             side.Fun = Needs.ClampNeed(side.Fun + (item.Kind == "market" ? 1.0 : 1.3) * simMinutes);
             if (item.Kind is "bonfire" or "lanterns" && side.Comfort is double comfort) side.Comfort = Needs.ClampNeed(comfort + 0.5 * simMinutes);
-            if (item.Kind is "market" or "picnic" or "cider" or "party" or "supper" && agent.Needs.Hunger < 80)
+            if ((item.Kind is "market" or "picnic" or "cider" or "party" or "supper" || item.Kind == "wedding" && on) &&
+                agent.Needs.Hunger < 80)
                 agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + 0.7 * simMinutes);
             if (Channels.LiveTalk(agent) == null)
             {

@@ -74,10 +74,10 @@ public static partial class SocialStories
         {
             if (pair.MeetingId == null || Happenings.EventById(w, pair.MeetingId) is not { State: "planned" or "on" } item) continue;
             var couple = pair.A == a.Id || pair.B == a.Id;
-            if (item.Kind == "wedding" && WeddingReception.Urgent(a)) continue;
-            if (!couple && (item.Kind != "wedding" || item.Invited?.Contains(a.Id) != true)) continue;
-            if (!couple && (a.Needs.Hunger < 18 || a.Needs.Energy < 15 || a.Action?.Type == "shift" ||
+            if (item.Kind == "wedding" && (WeddingReception.Urgent(a) || a.Action?.Type == "shift" ||
                 Commute.WorkTrip(a.Action))) continue;
+            if (!couple && (item.Kind != "wedding" || item.Invited?.Contains(a.Id) != true)) continue;
+            if (!couple && (a.Needs.Hunger < 18 || a.Needs.Energy < 15)) continue;
             var distance = Math.Abs(a.X - item.X) + Math.Abs(a.Z - item.Z);
             var lead = Math.Clamp(distance * 1.3 + 20, couple ? 70 : 40, 120);
             if (item.StartsAt - now > lead || now >= item.EndsAt) continue;
