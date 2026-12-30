@@ -176,6 +176,9 @@ public partial class Person : Node3D
     public float Every;
     /// <summary>Too far for the face to show: its moves are left alone.</summary>
     public bool FaceHidden;
+    /// <summary>How far off the eye is, 0 (a talk's distance and nearer) to 1 (as far as a face shows at all): the face and the body speak up with it.</summary>
+    public float Afar;
+    float _youth;
     float _waited;
 
     public PoseKind Kind => Puppet.Kind;
@@ -204,6 +207,7 @@ public partial class Person : Node3D
     public void Rebuild(Appearance look)
     {
         Look = look.Clone();
+        _youth = (float)Growth.Youth(Look);
         if (Figure is not null) { RemoveChild(Figure); Figure.QueueFree(); }
         Figure = Figure.Build(Look);
         AddChild(Figure);
@@ -265,6 +269,9 @@ public partial class Person : Node3D
         _manual[i] = v;
         if (Frozen) Face(0);
     }
+
+    /// <summary>Feed live voice audio loudness and vowel lip shape so the mouth follows the sound.</summary>
+    public void DriveMouth(float loudness, float round = -1f, float wide = -1f) => _babble.Drive(loudness, round, wide);
 
     /// <summary>React to something that just happened between people: a warm slant smiles (and may laugh), a cold one hurts.</summary>
     public void React(float slant)
@@ -415,6 +422,7 @@ public partial class Person : Node3D
     void Step(float dt)
     {
         Anim.Mood = _moodNow;
+        Anim.Afar = Afar; Anim.Youth = _youth;
         Anim.Talking = Talking;
         Anim.Speaking = Talking && Speaking;
         Anim.Eating = Eating;
@@ -447,8 +455,10 @@ public partial class Person : Node3D
         want[6] = 0;
         want[1] = face.Smile; want[2] = face.Frown; want[3] = face.BrowUp; want[4] = face.BrowDown; want[5] = face.Pucker;
         want[0] = Figure.RestJaw + face.Jaw * 0.5f;
+        // (A drawn face at rest is a friendly one: a smile that a frown or a scowl takes away.)
+        if (!asleep) want[1] += Style.Of(0, 0.2f, 0.28f) * Math.Clamp(1 - (face.Frown + face.BrowDown) * 4, 0, 1) * (1 - 0.6f * face.Smile);
         if (asleep) want[0] = Figure.RestJaw + 0.07f;
-        else if (Talking && Speaking && !Frozen)
+        else if (((Talking && Speaking) || _babble.HasDrive) && !Frozen)
         {
             var (jaw, round, wide) = _babble.Step(dt);
             want[0] = Figure.RestJaw + 0.08f + jaw * 0.5f;
@@ -469,6 +479,8 @@ public partial class Person : Node3D
             want[0] = Figure.RestJaw + 0.05f + 0.16f * chew;
             want[5] = MathF.Max(want[5], 0.12f);
         }
+        // (Six metres off a smile is three pixels: what the face does is done more.)
+        if (Style.Step > 0) { float more = Style.Of(0, 1.18f, 1.3f) + 0.75f * Afar; for (int i = 1; i < 6; i++) want[i] = i == 5 ? want[i] : MathF.Min(1.25f, want[i] * more); }
         for (int i = 0; i < 6; i++) if (_manual[i] > float.NegativeInfinity && _manual[i] != 0) want[i] = MathF.Max(want[i], _manual[i]);
         if (_manual[0] > float.NegativeInfinity) want[0] = MathF.Max(want[0], _manual[0]);
         float ease = dt <= 0 ? 1 : MathF.Min(1, dt * 14);

@@ -49,7 +49,7 @@ public class LifeGoalsTests
     {
         var at = Piece(w, who, "larder", "cupboard", "counter");
         if (at.Servings != null) at.Servings = 8;
-        w.Clock.Minute += 30;
+        w.Clock.Day++; // A daily meal: repeated cooking on one day no longer teaches a whole level.
         LiveOffers.OnFinished(w, who, "work", "cook", at, "Cook for everyone");
         Life.OnUseFinished(w, who, "work", "cook", at);
     }
@@ -94,6 +94,7 @@ public class LifeGoalsTests
 
     static void Court(World w, Agent who, Agent other, string to)
     {
+        (who.X, who.Z, who.Story) = (other.X, other.Z, other.Story);
         Like(w, who, other, ("attraction", 80), ("friendship", 60), ("closeness", 70), ("familiarity", 50));
         SocialOffers.PerformSocial(w, who, other, to);
     }
@@ -244,7 +245,11 @@ public class LifeGoalsTests
     static Action<World, Agent, Agent>[] Desk(string offer, string skill)
     {
         void Sit(World w, Agent me) => LiveOffers.OnFinished(w, me, "work", offer, Piece(w, me, "desk"), LiveOffers.Find(w, me, Piece(w, me, "desk"), offer)!.Label);
-        Action<World, Agent, Agent> To(int level) => (w, me, _) => { for (var i = 0; i < 60 && Skills.Level(me, skill) < level; i++) Sit(w, me); };
+        Action<World, Agent, Agent> To(int level) => (w, me, _) =>
+        {
+            for (var day = 0; day < 20 && Skills.Level(me, skill) < level; day++, w.Clock.Day++)
+                for (var i = 0; i < 30 && Skills.Level(me, skill) < level; i++) Sit(w, me);
+        };
         return new[] { To(1), To(2), (w, me, _) => { for (var i = 0; i < 7; i++) { Sit(w, me); w.Clock.Day += 1; } }, To(4) };
     }
 
@@ -314,6 +319,8 @@ public class LifeGoalsTests
     public void AStepAsksRealStateAndUndoingItLaterDoesNotTakeItBack()
     {
         var w = Lane();
+        // The second starting bed now satisfies the room step. Isolate the tidiness step.
+        w.Objects.RemoveAll(o => o.Id == "ash-spare-bed-1");
         var mira = P(w, "mira");
         w.Life!.Tidy["ash"] = 40;
         Assert.True(LifeGoals.Choose(w, mira, "home"));

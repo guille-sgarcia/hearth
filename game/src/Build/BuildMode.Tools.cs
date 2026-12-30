@@ -145,6 +145,7 @@ public partial class BuildMode
 
     bool Commit(BuildingResult<HouseholdModel> result, string message)
     {
+        if (result.Ok && BuildLife.OutsideLot(result.Value)) { Toast("Stay within your own lot"); return false; }
         var applied = Hearth.Core.Building.Play.ApplyEdit(_session, result, Purse());
         if (!applied.Ok)
         {
@@ -255,18 +256,7 @@ public partial class BuildMode
             {
                 var door = card.Tool == "door";
                 if (Edit.HitWall(model, ray, _level) is not { } hit) return null;
-                var opening = new Opening
-                {
-                    Id = NextId(card.Tool, peek),
-                    WallId = hit.WallId,
-                    Kind = door ? "door" : "window",
-                    Along = Math.Max(0.2, hit.Along - (door ? 0.45 : 0.4)),
-                    Width = door ? 0.9 : 0.8,
-                    Height = door ? 2.05 : 1,
-                    Sill = door ? 0 : 0.9,
-                    Style = door ? "glazed" : "sash",
-                    Paid = Cost.OpeningPrice(door ? "door" : "window"),
-                };
+                var opening = Joinery.Card(card.Id).Make(NextId(card.Tool, peek), hit.WallId, hit.Along);
                 return new Proposal(Validate.TryAddOpening(model, opening), Cost.OpeningPrice(opening.Kind), card.Label, door ? "Door placed" : "Window placed", opening.Id);
             }
         }
@@ -353,11 +343,12 @@ public partial class BuildMode
             var kind = card.Tool == "door" ? "door" : "window";
             if (existing != null && existing.Kind == kind)
             {
-                var style = existing.Kind == "door" ? (existing.Style == "plank" ? "glazed" : "plank") : existing.Style == "casement" ? "sash" : "casement";
+                var design = Joinery.Card(card.Id);
                 var next = Model.CloneModel(model);
-                var opening = next.Openings.First((item) => item.Id == existing.Id);
-                opening.Style = style;
-                Commit(Model.Ok(next), "Opening changed");
+                next.Openings.RemoveAll(o => o.Id == existing.Id);
+                var changed = design.Make(existing.Id, existing.WallId, existing.Along + existing.Width / 2);
+                changed.Paid = existing.Paid;
+                Commit(Validate.TryAddOpening(next, changed), "Opening changed");
                 return;
             }
         }
@@ -423,7 +414,7 @@ public partial class BuildMode
             {
                 if (Edit.RoomAt(model, point) is not { } room) return;
                 var named = card.Id.StartsWith("floor-") ? card.Id["floor-".Length..] : "";
-                var finish = named is "tile" or "painted" or "brick" or "oak" ? named : Edit.CycleFinish(model.FloorFinishes.TryGetValue(room.Id, out var f) ? f : "oak");
+                var finish = Validate.FloorFinishes.ContainsKey(named) ? named : Edit.CycleFinish(model.FloorFinishes.TryGetValue(room.Id, out var f) ? f : "oak");
                 Commit(Validate.TrySetFloor(model, room.Id, finish), $"Floor is {finish}");
                 return;
             }
@@ -614,6 +605,7 @@ public partial class BuildMode
     {
         if (_drag == null) return false;
         var moved = _drag.Apply(point);
+        if (moved.Ok && BuildLife.OutsideLot(moved.Value)) moved = Model.Fail("lot", "Stay within your own lot");
         if (!moved.Ok)
         {
             _drag.Refusal = Said(moved.Issues, "; ");

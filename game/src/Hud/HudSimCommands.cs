@@ -15,6 +15,7 @@ public static class HudSimCommands
     /// <summary>Apply <paramref name="command"/>. Lines for the player go to <paramref name="notice"/>.</summary>
     public static void Apply(World world, HudCommand command, Action<string>? notice = null)
     {
+        HudCapture.Invalidate(world);
         Agent? Find(string id) => world.Agents.FirstOrDefault((a) => a.Id == id);
         Agent? Player() => world.Agents.FirstOrDefault((a) => a.Role == "player");
         switch (command)
@@ -103,6 +104,9 @@ public static class HudSimCommands
             case HudCommand.ChildReply reply:
                 if (!Expect.Reply(world, reply.Answer)) notice?.Invoke("Not just now");
                 break;
+            case HudCommand.SocialReply answer:
+                if (!SocialStories.Reply(world, answer.Until, answer.Yes)) notice?.Invoke("That moment has passed");
+                break;
             case HudCommand.NameChild named when Player() is { } me:
                 if (Family.Rename(world, named.ChildId, named.Name)) notice?.Invoke($"{Family.NameOf(world, named.ChildId)} it is");
                 break;
@@ -112,6 +116,18 @@ public static class HudSimCommands
             case HudCommand.ToSchool sent:
                 if (Upbringing.Send(world, sent.AgentId)) notice?.Invoke($"{Family.NameOf(world, sent.AgentId)} is off to school");
                 break;
+            case HudCommand.BuyPlot plot when Player() is { } buyer:
+            {
+                var result = HomePlots.Buy(world, buyer.HouseholdId, plot.Lot);
+                notice?.Invoke(result.Detail ?? result.Reason ?? "");
+                break;
+            }
+            case HudCommand.MoveHome move when Player() is { } mover:
+            {
+                var result = HomeHousing.MoveHome(world, mover.HouseholdId, move.Lot, move.Purchase, move.Sell);
+                notice?.Invoke(result.Detail ?? result.Reason ?? "");
+                break;
+            }
             case HudCommand.Tenure:
             {
                 var player = Player();

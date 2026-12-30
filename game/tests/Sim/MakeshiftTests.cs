@@ -31,7 +31,7 @@ public class MakeshiftTests : IDisposable
         foreach (var other in world.Agents.Where((a) => a != nia))
         {
             Actions.CancelAction(world, other);
-            if (other.Role != "player") other.Life!.Autonomy = "off";
+            other.Life!.Autonomy = "off"; // The played person can now claim the same sofa.
         }
         world.Objects.RemoveAll((o) => o.ChunkId == nia.HomeChunkId && (o.Kind == "bed" || ObjectActions.FixtureOf(o) is "lounge" or "seat" && !keep.Contains(ObjectActions.FixtureOf(o))));
         Actions.CancelAction(world, nia);

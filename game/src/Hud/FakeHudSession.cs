@@ -1,7 +1,7 @@
 using System;
 using Godot;
 using Hearth.Core.Sim;
-using Control = Godot.Control;
+using System.Linq;
 
 namespace Hearth.Hud;
 
@@ -40,6 +40,16 @@ public partial class FakeHudSession : Node, IHudSession
     {
         SimLoop.Simulate(World, realSeconds);
         foreach (var line in Actions.TakeNotices(World)) Notice?.Invoke(line);
+        Capture();
+    }
+
+    public void Control(string agentId)
+    {
+        var current = World.Agents.FirstOrDefault(a => a.Role == "player");
+        var next = World.Agents.FirstOrDefault(a => a.Id == agentId);
+        if (current == null || next == null || current.HouseholdId != next.HouseholdId) return;
+        current.Role = "resident";
+        next.Role = "player";
         Capture();
     }
 

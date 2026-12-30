@@ -23,6 +23,12 @@ public static class Memories
     /// <summary>Notable memories (the life layer's) are kept apart from the journal's plain lines, so chores never push them out.</summary>
     public const int NOTABLE_CAP = 14;
 
+    // These are facts of a life, not part of the rolling budget for everyday memories.
+    // A weight of one keeps the fact readable without leaving a permanent moodlet.
+    public static bool Milestone(Memory m) => m.Heard == null && m.Kind is
+        "married" or "wedding" or "propose" or "born" or "child" or "death" or "grief" or "fond"
+        or "heard_death" or "betrayed_secret" or "breakup" or "caught_lie";
+
     public static double ClampWeight(double value)
     {
         if (!double.IsFinite(value)) return 0;
@@ -78,6 +84,7 @@ public static class Memories
         {
             var item = memory[i];
             var weight = ClampWeight((item.Weight ?? 40) - (item.Fade ?? FADE_PER_MINUTE) * simMinutes);
+            if (weight < 1 && Milestone(item)) weight = 1;
             if (weight <= 0.5) continue;
             if (item.Weight == null) JsJson.AddKey(item, "weight");
             item.Weight = weight;
@@ -103,6 +110,7 @@ public static class Memories
     /// <summary>Over the cap, the faintest goes, never the newest. Plain lines and notable ones are counted apart.</summary>
     static void Trim(Agent agent, bool notable, int cap)
     {
+        static double Priority(Memory m) => (m.Weight ?? 0) + (m.Kind == "first_kiss" ? 100 : 0);
         var memory = agent.Memory;
         while (true)
         {
@@ -110,7 +118,7 @@ public static class Memories
             var last = -1;
             for (var i = 0; i < memory.Count; i++)
             {
-                if (memory[i].Notable != notable) continue;
+                if (memory[i].Notable != notable || notable && Milestone(memory[i])) continue;
                 count += 1;
                 last = i;
             }
@@ -118,8 +126,8 @@ public static class Memories
             var low = -1;
             for (var i = 0; i < last; i++)
             {
-                if (memory[i].Notable != notable) continue;
-                if (low < 0 || (memory[i].Weight ?? 0) < (memory[low].Weight ?? 0)) low = i;
+                if (memory[i].Notable != notable || notable && Milestone(memory[i])) continue;
+                if (low < 0 || Priority(memory[i]) < Priority(memory[low])) low = i;
             }
             memory.RemoveAt(low);
         }
@@ -149,7 +157,16 @@ public static class Relationships
             rel = new Relationship { A = lo, B = hi, Affinity = 0, Talks = 0 };
             world.Relationships.Add(rel);
         }
+        var before = rel.Affinity;
         rel.Affinity = Math.Max(-100, Math.Min(100, rel.Affinity + delta));
+        if (before != rel.Affinity && world.Society != null)
+        {
+            var scale = delta > 0 ? (100 - rel.Affinity) / (100 - before) : (100 + rel.Affinity) / (100 + before);
+            foreach (var row in world.Society.Feelings)
+                if (row.Contributions != null && (row.From == a && row.To == b || row.From == b && row.To == a))
+                    foreach (var c in row.Contributions)
+                        if (c.Affinity * delta < 0) c.Affinity *= scale;
+        }
         if (delta > 0) rel.Talks += 1;
         return rel.Affinity;
     }

@@ -21,6 +21,7 @@ public static partial class Worlds
         town.AshBath = true;
         town.Costs = true;
         BuildLife.SettleBath(world);
+        Furnish.Settle(world, "ash");
         return world;
     }
 

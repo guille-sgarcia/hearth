@@ -175,9 +175,10 @@ public static class HomePurse
     static int ShelfGrade(World world, string objectId)
     {
         const string built = "raised-";
-        if (!objectId.StartsWith(built, StringComparison.Ordinal) || world.Building is not { } model) return 0;
+        if (!objectId.StartsWith(built, StringComparison.Ordinal)) return 0;
+        foreach (var model in world.Buildings.Values)
         foreach (var piece in model.Furniture)
-            if (piece.Id.Length == objectId.Length - built.Length && objectId.EndsWith(piece.Id, StringComparison.Ordinal)) return Hearth.Core.Building.Catalog.EntryOf(piece)?.Grade ?? 0;
+            if (Builtins.SimId(piece, model) == objectId) return Hearth.Core.Building.Catalog.EntryOf(piece)?.Grade ?? 0;
         return 0;
     }
 

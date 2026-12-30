@@ -248,9 +248,45 @@ public class LiveTests
         }
         var novice = Average();
         var counter = w.Objects.First((o) => o.Id == "ash-fridge");
-        for (var i = 0; i < 30; i++) LiveOffers.OnFinished(w, jonah, "work", "cook", counter, LiveOffers.COOK_MEAL);
+        for (var i = 0; i < 30; i++)
+        {
+            LiveOffers.OnFinished(w, jonah, "work", "cook", counter, LiveOffers.COOK_MEAL);
+            w.Clock.Day++;
+        }
         Assert.True(Skills.Level(jonah, "cooking") >= 3, $"cooking {Skills.Points(jonah, "cooking")}");
         Assert.True(Average() > novice + 0.25);
+    }
+
+    [Theory]
+    [InlineData("logic", LiveOffers.STUDY, "work", 14)]
+    [InlineData("writing", LiveOffers.WRITE, "work", 16)]
+    [InlineData("cooking", LiveOffers.COOK_FAMILY, "cook", 16)]
+    [InlineData("cooking", LiveOffers.COOK_QUICK, "cook", 5)]
+    [InlineData("cooking", LiveOffers.COOKBOOK, "read", 10)]
+    public void GrindingHomeSkillsTakesAtLeastTenDays(string skill, string label, string clip, int minutes)
+    {
+        var w = Calm();
+        var a = P(w, "mira");
+        void Finish() => LiveOffers.OnFinished(w, a, "work", clip, null, label);
+        Finish();
+        var first = Skills.Points(a, skill);
+        Finish();
+        Assert.InRange(Skills.Points(a, skill) - first, 0.01, first * 0.16);
+        for (var day = 1; day <= 24; day++)
+        {
+            for (var i = 0; i < 1440 / minutes; i++) Finish();
+            if (day == 1)
+            {
+                w = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "2026-01-01T00:00:00.000Z"));
+                a = P(w, "mira");
+                Finish();
+                LiveOffers.OnFinished(w, a, "work", "read", null, LiveOffers.COOKBOOK);
+                Assert.InRange(Skills.Points(a, skill), first, 9.00001);
+            }
+            if (day <= 10) Assert.True(Skills.Level(a, skill) < 5);
+            w.Clock.Day++;
+        }
+        Assert.Equal(5, Skills.Level(a, skill));
     }
 
     [Fact]

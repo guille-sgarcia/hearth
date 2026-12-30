@@ -100,7 +100,7 @@ public static class Expect
             Actions.Notify(world, $"{Life.First(actor)} would like {(offer == "adopt" ? "to adopt a child" : "a baby")} with {name}. What do you say?");
             return SocialReply.Accept($"{name} wants to think about it.");
         }
-        if (emotion is "angry" or "sad" or "tense") return SocialReply.Refuse($"{name} can't think about that today.");
+        if (emotion is "angry" or "sad" or "tense") return SocialReply.Refuse($"{name} can't think about that today.") with { FromMood = true };
         return Leaning(world, target, actor) >= WILLING
             ? SocialReply.Accept(offer == "adopt" ? $"{name} takes your hand: \"Let's give someone a home.\"" : $"{name} takes your hand: \"Let's.\"")
             : SocialReply.Refuse($"{name} isn't ready: \"Not yet.\"");
@@ -117,10 +117,11 @@ public static class Expect
         if (!Family.On(world)) return;
         Family.StateOf(world).Wait[Key(actor.Id, target.Id)] = Life.Now(world) + AFTER_NO;
         Wants.Drop(actor, "child");
-        Life.Remember(world, actor, "not_ready", $"{Life.First(target)} isn't ready for a child", target.Id, -0.25, 44);
+        var memory = Life.Remember(world, actor, "not_ready", $"{Life.First(target)} isn't ready for a child", target.Id, -0.25, 44);
+        ReactionHistory.Result(world, target, actor, "refuse", memory);
         Life.AddMoodlet(world, actor, "not-ready", $"{Life.First(target)} said not yet", -6, "sad", 960);
         if (target.Life is { } life && !life.Fears.Contains("child") && life.Fears.Count < 2 && Leaning(world, target, actor) < 0.3) life.Fears.Add("child");
-        Journal.Note(world, "child_no", 58, $"{Life.First(actor)} talked to {Life.First(target)} about a child, and {Life.First(target)} wasn't ready", actor.Id, target.Id);
+        Journal.Note(world, "child_no", 58, $"{Life.First(actor)} talked to {Life.First(target)} about a child, and {Life.First(target)} wasn't ready", new[] { actor.Id, target.Id }, memory.Id);
     }
 
     /// <summary>The player's answer for the household: "pregnancy" or "adoption" (yes, this way), "later" or "no".</summary>

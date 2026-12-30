@@ -110,13 +110,14 @@ public partial class BuildMode
                 return;
             }
             var door = card.Tool == "door";
-            var node = Ghost(card.Tool, () => BuildKit.Shared.Make(door ? "door" : "window"));
+            var design = Joinery.Card(card.Id);
+            var node = Ghost(card.Id, () => HouseholdView.JoineryMesh(BuildKit.Shared, card.Tool, design.Style));
             if (node == null) return;
-            var along = Math.Max(0.2, hit.Along - (door ? 0.45 : 0.4));
+            var along = Math.Max(0.2, hit.Along - design.Width / 2);
             var length = Math.Max(1e-6, Geom.Dist(wall.A, wall.B));
-            node.Position = new Vector3((float)(wall.A.X + (wall.B.X - wall.A.X) * along / length), (door ? 0 : 0.9f) + Lift(_level), (float)(wall.A.Z + (wall.B.Z - wall.A.Z) * along / length));
+            node.Position = new Vector3((float)(wall.A.X + (wall.B.X - wall.A.X) * along / length), (float)design.Sill + Lift(_level), (float)(wall.A.Z + (wall.B.Z - wall.A.Z) * along / length));
             node.Rotation = new Vector3(0, HouseholdView.WallYaw(wall.A, wall.B), 0);
-            node.Scale = new Vector3(door ? 0.9f : 0.8f, 1, (float)wall.Thickness / BuildKit.WallThickness * 1.15f);
+            node.Scale = new Vector3((float)design.Width, (float)design.Height / (door ? BuildKit.DoorHeight : 1), (float)wall.Thickness / BuildKit.WallThickness * 1.15f);
         }
         else if (Drawing(card))
         {

@@ -92,6 +92,7 @@ public static partial class Life
         {
             Years = Math.Floor(years),
             Stage = LifeStages.Of(years),
+            Traits = Disposition.Classic(agent.Id),
             Fears = ChooseFears(world, agent),
             WantAt = Now(world) + Hash(world, agent.Id, "want") * 20,
             Step = JobStep(world, agent.Id),
@@ -169,6 +170,16 @@ public static partial class Life
             {
                 var old = agent.Memory[i];
                 if (old.Kind != kind || old.About != about || old.Heard != null) continue;
+                if (Memories.Milestone(old) && old.Text != text) break;
+                if (SocialStories.Known(kind))
+                {
+                    if (old.Text != text || old.Participants is { Count: > 2 }) break;
+                    // Refresh in chronological order: a new confidence comes after yesterday's promise.
+                    agent.Memory.RemoveAt(i);
+                    agent.Memory.Add(old);
+                    (old.Day, old.Minute, old.Slant, old.Weight) = (world.Clock.Day, world.Clock.Minute, slant, weight);
+                    return old;
+                }
                 if (now - (old.Day * 1440 + old.Minute) > 720) break;
                 old.Weight = Memories.ClampWeight(Math.Max(old.Weight ?? 0, weight) + weight * 0.25);
                 old.Slant = Memories.ClampSlant(((old.Slant ?? 0) + slant) / 2 + Math.Sign(slant) * 0.05);
@@ -214,9 +225,9 @@ public static partial class Life
 
     /// <summary>A line of the lane's story, told to the player as a notice when it is news.</summary>
     /// <remarks>The household journal keeps it as <paramref name="story"/> (or the text itself), by its kind and weight.</remarks>
-    public static void Tell(World world, string text, List<string> about, bool notice = true, string kind = "news", double weight = 44, string? story = null)
+    public static void Tell(World world, string text, List<string> about, bool notice = true, string kind = "news", double weight = 44, string? story = null, string? source = null)
     {
-        Journal.Note(world, kind, weight, story ?? text, about, null);
+        Journal.Note(world, kind, weight, story ?? text, about, source);
         var state = world.Life ?? Ensure(world);
         state.Log.Add(new LifeEvent { Day = world.Clock.Day, Minute = world.Clock.Minute, Text = text, About = about });
         if (state.Log.Count > 40) state.Log.RemoveAt(0);
@@ -254,8 +265,8 @@ public static partial class Life
             {
                 if (Find(world, otherId) == null || Math.Abs(total) < 0.75) continue;
                 var delta = Math.Max(-8, Math.Min(8, total));
-                if (delta > 0) SocialModel.Nudge(world, agent.Id, otherId, ("friendship", delta), ("trust", delta * 0.6), ("resentment", -delta * 0.5));
-                else SocialModel.Nudge(world, agent.Id, otherId, ("friendship", delta * 0.7), ("trust", delta * 0.8), ("resentment", -delta));
+                if (delta > 0) BondLedger.Drift(world, agent, otherId, total, ("friendship", delta), ("trust", delta * 0.6), ("resentment", -delta * 0.5));
+                else BondLedger.Drift(world, agent, otherId, total, ("friendship", delta * 0.7), ("trust", delta * 0.8), ("resentment", -delta));
             }
         }
     }
@@ -280,6 +291,7 @@ public static partial class Life
             var ease = FORGIVE_PER_DAY + Needs.TraitAxis(me.Traits.Sociability, 0.5) * 1.5;
             if (me.HouseholdId == other.HouseholdId || SocialModel.IsKin(world, me.Id, other.Id)) ease += 1.5;
             if (Perks.Has(me, "peacemaker") || Perks.Has(other, "peacemaker")) ease += Perks.PEACE_PER_DAY;
+            BondLedger.Move(row, "resentment", row.Resentment, Math.Max(0, row.Resentment - ease), null);
             row.Resentment = Math.Max(0, row.Resentment - ease);
         }
     }

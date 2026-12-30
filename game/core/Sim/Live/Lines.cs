@@ -391,8 +391,20 @@ public static class Lines
         var c = Context(world, speaker, listener, topic);
         var heard = HeardLately(world, speaker.Id, listener.Id);
         var candidates = new List<(string Key, string Text)>();
+        if (topic.Id == "small_talk")
+            foreach (var d in Disposition.Of(speaker))
+            {
+                candidates.Add(($"trait.{d.Id}.0", d.Line));
+                candidates.Add(($"trait.{d.Id}.1", d.Aside));
+            }
         if (topic.Id == "memory" && c.Memory != null)
         {
+            if (SocialStories.Known(c.Memory.Kind))
+            {
+                var phrases = SocialStories.Recall(c.Memory.Kind);
+                var index = (int)(Life.Hash(world, speaker.Id, c.Memory.Id ?? "", salt) * phrases.Length) % phrases.Length;
+                return (phrases[index], $"memory.{c.Memory.Kind}.{index}");
+            }
             foreach (var (text, i) in Remembering(c.Memory).Select((t, i) => (t, i))) candidates.Add(($"memory.{c.Memory.Kind}.{i}", text));
         }
         var bank = Bank(c);

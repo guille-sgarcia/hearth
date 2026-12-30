@@ -33,7 +33,7 @@ public static class SaveFormat
         SocialModel.EnsureSociety(world);
         RunNote.Take(world);
         writer.WriteStartObject();
-        Write(writer, "schemaVersion", world.SchemaVersion);
+        Write(writer, "schemaVersion", typeScriptOnly ? 2 : world.SchemaVersion);
         Write(writer, "seed", world.Seed);
         Write(writer, "rng", world.Rng);
         Write(writer, "clock", world.Clock);
@@ -60,7 +60,13 @@ public static class SaveFormat
         Write(writer, "economy", world.Economy);
         Write(writer, "economyRemainder", world.EconomyRemainder);
         Write(writer, "bondCity", world.BondCity);
-        Write(writer, "building", world.Building);
+        if (typeScriptOnly) Write(writer, "building", world.Building);
+        else
+        {
+            Write(writer, "buildings", world.Buildings);
+            Write(writer, "buildingLot", world.BuildingLot);
+            if (world.PlotOwners.Count > 0) Write(writer, "plotOwners", world.PlotOwners);
+        }
         Write(writer, "buildRevision", world.BuildRevision);
         Write(writer, "duties", world.Duties);
         if (world.ShopBank is double bank) Write(writer, "shopBank", bank);
@@ -83,7 +89,7 @@ public static class SaveFormat
         using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Encoder = JsJson.Options.Encoder, SkipValidation = true }))
         {
             writer.WriteStartObject();
-            Write(writer, "schemaVersion", SimSchema.SCHEMA_VERSION);
+            Write(writer, "schemaVersion", typeScriptOnly ? 2 : SimSchema.SCHEMA_VERSION);
             writer.WriteString("savedAt", savedAt);
             writer.WritePropertyName("world");
             WriteWorld(writer, world, typeScriptOnly);
@@ -123,7 +129,13 @@ public static class SaveFormat
         world.SchemaVersion = 2;
     }
 
-    static readonly Dictionary<double, Action<World>> UPGRADES = new() { [1] = UpgradeV1toV2 };
+    static void UpgradeV2toV3(World world)
+    {
+        // Reading "building" put the single model on its own lot, even when another family was played.
+        world.SchemaVersion = 3;
+    }
+
+    static readonly Dictionary<double, Action<World>> UPGRADES = new() { [1] = UpgradeV1toV2, [2] = UpgradeV2toV3 };
 
     /// <summary>deserializeWorld(raw): read a save, upgrade it to the current schema and repair it.</summary>
     public static World LoadWorld(string raw)
@@ -202,7 +214,12 @@ public static class SaveFormat
         world.ShiftBank = shiftBank;
         world.Watch = null;
         HomeHousing.EnsureTenure(world);
-        if (world.Economy == null || world.BondCity == null || world.Building == null) Link.AttachModules(world);
+        world.Buildings ??= new();
+        world.PlotOwners = (world.PlotOwners ?? new()).Where(p => HomePlots.Find(p.Key) != null && world.Buildings.ContainsKey(p.Key)
+            && world.Households.Any(h => h.Id == p.Value) && !world.Households.Any(h => h.HomeChunkId == p.Key)).ToDictionary();
+        if (world.Buildings.Count == 0) world.Building = Link.EmptyLot();
+        if (world.BuildingLot == null || !world.Buildings.ContainsKey(world.BuildingLot)) world.BuildingLot = world.Buildings.Keys.First();
+        if (world.Economy == null || world.BondCity == null) Link.AttachModules(world);
         else Link.EnsureBondPeople(world);
         world.Economy = CleanPurses(world.Economy!);
         SocialModel.EnsureSociety(world);
@@ -212,7 +229,7 @@ public static class SaveFormat
         LifeSave.CleanWorld(world);
         Town.Ensure(world);
         BuildLife.SettleBath(world);
-        if (world.Building != null) BuildLife.SyncBuiltins(world, world.Building, loading: true);
+        BuildLife.SyncBuiltins(world, loading: true);
         if (Broken(world) is { } broken) throw new InvalidDataException($"Save is damaged ({broken})");
         Upkeep.Labels(world);
         RunNote.Restore(world);
@@ -239,7 +256,9 @@ public static class SaveFormat
         if (world.ActiveChunks == null) return "the street";
         if (world.Economy is not { Ledger: not null, Careers: not null, Stalls: not null, City.Places: not null } economy || economy.Careers.Any((c) => c == null) || economy.City.Places.Any((p) => p == null)) return "the town's money";
         if (economy.Households.Any((home) => home?.Employments == null || home.Employments.Any((job) => job?.CharacterId == null))) return "a job";
-        if (world.Building is not { Walls: not null, Openings: not null, Stairs: not null, Furniture: not null }) return "the house";
+        foreach (var (id, model) in world.Buildings)
+            if (model is not { Walls: not null, Openings: not null, Stairs: not null, Furniture: not null } ||
+                id != (model.AdoptedStructureId ?? model.ResidencePlaceId)) return "the house";
         return null;
     }
 

@@ -77,15 +77,13 @@ public partial class LaneView : Node3D
         GD.Print($"Lane: {Lane.Structures.Count} structures, {Lane.Walls.Count} walls, {Lane.Roofs.Count} roofs, {Lane.Doors.Count} doors, {Lane.Sockets.Count} sockets, {Lane.Glass.Count} panes, {Lane.StreetGlow.Count} lanterns");
     }
 
-    string? _changed;
+    HashSet<string> _changed = new();
 
-    /// <summary>A house whose built-in pieces were moved, cleared or finished draws itself node by node.</summary>
-    void OnBuiltins(string? structure)
+    void OnBuiltins(HashSet<string> structures)
     {
-        if (_changed == structure) return;
-        if (_changed != null) Batches.Rejoin(_changed);
-        if (structure != null) Batches.Leave(structure);
-        _changed = structure;
+        foreach (var id in _changed) if (!structures.Contains(id)) Batches.Rejoin(id);
+        foreach (var id in structures) if (!_changed.Contains(id)) Batches.Leave(id);
+        _changed = structures;
     }
 
     public override void _ExitTree() => BuiltinDrawing.Drawn -= OnBuiltins;

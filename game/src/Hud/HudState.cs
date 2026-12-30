@@ -10,7 +10,16 @@ public sealed record HudNeed(string Id, string Label, double Value);
 /// A row of the bonds list: first name and the bond's word (<c>describeBond</c>), and where the pair
 /// stands in life ("Close friend", "Dating", "Rivals"; empty before they have met).
 /// </summary>
-public sealed record HudBond(string AgentId, string FirstName, string Word, string Title, string Stage = "");
+public sealed record HudBond(string AgentId, string FirstName, string Word, string Title, string Stage = "")
+{
+    public string FullName { get; init; } = "";
+    public string Style => Word switch { "Sore" => "knotted", "Guarded" => "frayed", "New" => "dotted",
+        "Known" or "Distant" => "single", _ => "twisted" };
+    public string Activity { get; init; } = "";
+    public string Place { get; init; } = "";
+    public string? ApologyId { get; init; }
+    public RememberedLines Memories { get; init; } = new(null, null);
+}
 
 /// <summary>One cause of the mood: "+6 Well rested", signed points, and where it comes from ("need", "memory", "place", "event", "fear").</summary>
 public sealed record HudCause(string Label, double Value, string Source);
@@ -24,6 +33,7 @@ public sealed record HudWant(string Id, string Label, bool Pinned);
 /// </summary>
 public sealed record HudLife
 {
+    public List<string> NamedTraits { get; init; } = new();
     /// <summary>The emotion's id (<c>Moods.EMOTIONS</c>) and its label ("Cheerful").</summary>
     public string Emotion { get; init; } = "content";
     public string EmotionLabel { get; init; } = "Content";
@@ -85,7 +95,10 @@ public sealed record HudGuide(List<(GuideStep Step, bool Done)> Steps);
 public sealed record HudPurse(double Earned, List<HomeCost> Costs, List<HomeBuy> Better, List<HomeBuy> Extras);
 
 /// <summary>One line of an action card.</summary>
-public sealed record HudCardItem(string Id, string Label, bool Disabled, string Hint);
+public sealed record HudCardItem(string Id, string Label, bool Disabled, string Hint)
+{
+    public string? Refusal { get; init; }
+}
 
 /// <summary>
 /// The open action card (action-menu.ts): its title, why uses are greyed, its offers, and the world
@@ -151,6 +164,7 @@ public sealed record HudState
     public List<HudBond> Bonds { get; init; } = new();
     /// <summary>The played person's inner life; null when the world runs without lives.</summary>
     public HudLife? Life { get; init; }
+    public QuestionView? Question { get; init; }
     /// <summary>The household's long-term goals, the played person first; empty without lives.</summary>
     public List<HudAim> Aims { get; init; } = new();
     /// <summary>The played person's gathering coming up or on ("Supper at Ash House · tomorrow at 17:30"), or empty.</summary>
@@ -178,6 +192,9 @@ public sealed record HudState
     /// <summary>Fresh lines of conversation near the played person, for the bubbles over heads.</summary>
     public List<HudTalk> Talks { get; init; } = new();
     /// <summary>The household journal and the evening's recap; null before anything has been written.</summary>
+    public IReadOnlyDictionary<string, string> PersonNames { get; init; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, IReadOnlyList<ReactionThread>> HouseholdReactions { get; init; } = new Dictionary<string, IReadOnlyList<ReactionThread>>();
+    public IReadOnlyList<ReactionThread> RecentReactions { get; init; } = System.Array.Empty<ReactionThread>();
     public HudJournal? Journal { get; init; }
     /// <summary>The household's family and the lane's tree; null where families are off.</summary>
     public HudFamily? Family { get; init; }

@@ -95,6 +95,8 @@ public sealed partial class MenuLayer
     {
         var s = Soundscape.Settings;
         Slider("Everything", s.Master, (v) => s.Master = v);
+        Slider("Voices", s.Voice, (v) => s.Voice = v);
+        Slider("Activities", s.Activity, (v) => s.Activity = v);
         Slider("Music", s.Music, (v) => s.Music = v);
         Slider("Street and weather", s.Ambience, (v) => s.Ambience = v);
         Slider("Steps and doors", s.Effects, (v) => s.Effects = v);

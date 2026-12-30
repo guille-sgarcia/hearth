@@ -158,7 +158,7 @@ public class JobsTests
     }
 
     [Fact]
-    public void SendsAResidentToTheirWorkplaceDuringTheShiftAndDoesNotSendThePlayer()
+    public void SendsAResidentToTheirWorkplaceDuringTheShiftButRespectsPlayerAutonomy()
     {
         var world = Worlds.CreateWorld(5);
         var adele = P(world, "adele");
@@ -170,7 +170,10 @@ public class JobsTests
         Duties.ChooseDuty(world, "press", "notice");
         Duties.RollDuties(world);
         Assert.Contains("lane notice", Duties.DutyViewOf(world, "press")?.Demand);
-        var intent = Decisions.ChooseIntent(world, P(world, "mira"));
+        var mira = P(world, "mira");
+        Assert.Equal("harbor", Decisions.ChooseIntent(world, mira).WorkplaceId);
+        Autonomy.Set(world, mira, "off");
+        var intent = Decisions.ChooseIntent(world, mira);
         Assert.Equal("wander", intent.Type);
         Assert.Null(intent.ObjectId);
         Assert.Null(intent.WorkplaceId);
