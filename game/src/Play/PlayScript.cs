@@ -523,6 +523,7 @@ public partial class PlayScript : Node
         switch (kind)
         {
             case "window" when rest.Split(',') is [var w, var h]: GetWindow().Size = new Vector2I((int)Num(w), (int)Num(h)); break;
+            case "scale": Hearth.View.PictureSettings.SetScale(GetViewport(), (float)Num(rest)); break;
             case "text": Hearth.Menu.Prefs.Now.TextSize = Num(rest); Hearth.Menu.Prefs.Save(); break;
             case "glass": Hearth.Menu.Prefs.Now.Glass = rest; Hearth.Menu.Prefs.Save(); break;
             default: return "cannot set that";

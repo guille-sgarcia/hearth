@@ -78,6 +78,7 @@ public sealed partial class GuideLine : Control
             {
                 var row = new StepRow(IconOf(step.Id), step.Title, done, step.Id == current.Id && !done, step.Id == open && !done ? step.How : "") { Name = $"Step_{step.Id}", Tip = step.Id == open ? "" : step.How };
                 row.Pressed += () => { told = told == step.Id ? "" : step.Id; if (hud.State != null) Paint(hud.State); };
+                row.Grown += () => Callable.From(Lay).CallDeferred();
                 steps.AddChild(row);
             }
         }
@@ -150,7 +151,7 @@ public sealed partial class GuideLine : Control
             Kit.Lit(title, true);
             Kit.Lit(count, true);
             // (Larger letters come after the words.)
-            foreach (var one in new Control[] { title, count, skip }) one.MinimumSizeChanged += Settle;
+            foreach (var one in new Control[] { title, count, skip }) one.MinimumSizeChanged += () => { UpdateMinimumSize(); Settle(); };
         }
 
         public bool Folded { set { caret.Texture = HudIcons.Get(value ? "caret-down" : "caret-up"); Settle(); } }
@@ -162,7 +163,9 @@ public sealed partial class GuideLine : Control
             Settle();
         }
 
-        public override Vector2 _GetMinimumSize() => new(In, 46);
+        // (With the largest letters it needs more than the card has: the card grows.)
+        public override Vector2 _GetMinimumSize() => title == null ? new(In, 46) : new(Mathf.Max(In, 20 + title.GetCombinedMinimumSize().X + 14 +
+            count.GetCombinedMinimumSize().X + 6 + (skip.Visible ? skip.GetCombinedMinimumSize().X : 0) + 42), 46);
         protected override Glaze? Look() => Glaze.Heading;
 
         protected override void Settle()
@@ -215,6 +218,8 @@ public sealed partial class GuideLine : Control
         readonly TextureRect icon, end;
         readonly Label title;
         readonly Label? how;
+        /// <summary>Its words became larger or smaller, and it with them.</summary>
+        public event System.Action? Grown;
 
         public StepRow(string picture, string words, bool done, bool now, string says)
         {
@@ -225,8 +230,17 @@ public sealed partial class GuideLine : Control
             Face.AddChild(end);
             Face.AddChild(title);
             if (says.Length > 0) Face.AddChild(how = Kit.Words(says, 18, 560, Kit.Soft, most: In - 100, wrap: true));
-            CustomMinimumSize = new Vector2(In, 40 + (how == null ? 0 : how.GetCombinedMinimumSize().Y + 4));
+            foreach (var one in new[] { title, how }) if (one != null) one.MinimumSizeChanged += Grow;
+            Grow();
+        }
+
+        // (As high as its words, at whatever size those are.)
+        float Line => Mathf.Max(40, title.GetCombinedMinimumSize().Y + 8);
+        void Grow()
+        {
+            CustomMinimumSize = new Vector2(In, how == null ? Line : Line - 4 + how.GetCombinedMinimumSize().Y + 8);
             Settle();
+            Grown?.Invoke();
         }
 
         public StepRow() : this("check-circle", "", false, false, "") { }
@@ -237,11 +251,11 @@ public sealed partial class GuideLine : Control
             base.Settle();
             if (title == null) return;
             var a = title.GetCombinedMinimumSize();
-            (icon.Position, icon.Size) = (new Vector2(9, 7), new Vector2(26, 26));
-            (title.Position, title.Size) = (new Vector2(50, (40 - a.Y) / 2).Round(), a);
+            (icon.Position, icon.Size) = (new Vector2(9, Line / 2 - 13), new Vector2(26, 26));
+            (title.Position, title.Size) = (new Vector2(50, (Line - a.Y) / 2).Round(), a);
             var wide = end.CustomMinimumSize.X;
-            (end.Position, end.Size) = (new Vector2(In - 10 - 14 - wide / 2, 20 - wide / 2), new Vector2(wide, wide));
-            if (how != null) (how.Position, how.Size) = (new Vector2(50, 36), new Vector2(In - 100, how.GetCombinedMinimumSize().Y));
+            (end.Position, end.Size) = (new Vector2(Mathf.Max(In, Size.X) - 10 - 14 - wide / 2, Line / 2 - wide / 2), new Vector2(wide, wide));
+            if (how != null) (how.Position, how.Size) = (new Vector2(50, Line - 4), new Vector2(In - 100, how.GetCombinedMinimumSize().Y));
         }
 
         public override void _Draw()

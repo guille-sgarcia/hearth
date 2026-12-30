@@ -21,13 +21,13 @@ public readonly record struct Glaze(Color Top, Color Foot, bool Lit = false, flo
     /// <summary>A round button or a pill on the picture or on a panel.</summary>
     public static readonly Glaze Button = new(C("#ffffff", 0.96f), C("#e2effa", 0.72f), Lit: true, Radius: 99, Shadow: 0.62f, Rim: 0.8f, Reach: 12);
     /// <summary>The likeliest answer: green, its words white with a dark edge (<see cref="Kit.Lit"/>).</summary>
-    public static readonly Glaze Answer = new(C("#7ed35f"), C("#2f9436"), Radius: 99, Shadow: 0.7f, Rim: 0.9f, Reach: 13);
+    public static readonly Glaze Answer = new(C("#82da66"), C("#50ba46"), Radius: 99, Shadow: 0.7f, Rim: 0.9f, Reach: 13);
     /// <summary>A choice that is made, a row or a tab: light green, and its words stay ink.</summary>
     public static readonly Glaze Chosen = new(C("#cdf8b6"), C("#86dc68"), Radius: 99, Shadow: 0.3f, Rim: 0.9f, Reach: 7);
     /// <summary>A round button that is on: a deeper green, and its icon is white.</summary>
-    public static readonly Glaze On = new(C("#8bdc6c"), C("#33983a"), Lit: true, Radius: 99, Shadow: 0.7f, Rim: 0.7f, Reach: 14);
+    public static readonly Glaze On = new(C("#9ae67b"), C("#46b340"), Lit: true, Radius: 99, Shadow: 0.7f, Rim: 0.7f, Reach: 14);
     /// <summary>A panel's heading, its words white with a dark edge.</summary>
-    public static readonly Glaze Heading = new(C("#6fc956"), C("#2f9437"), Radius: 18, Shadow: 0.25f, Rim: 0.55f, Reach: 6);
+    public static readonly Glaze Heading = new(C("#82da66"), C("#50ba46"), Radius: 18, Shadow: 0.25f, Rim: 0.55f, Reach: 6);
     /// <summary>What needs an eye: a low need, a warning. Its words are ink.</summary>
     public static readonly Glaze Warn = new(C("#ffd9a3"), C("#ffa84a"), Lit: true, Radius: 99, Shadow: 0.62f, Rim: 0.9f, Reach: 12);
     /// <summary>Greyed out: pale, with no light and hardly a shadow.</summary>
@@ -250,7 +250,7 @@ public static partial class Pane
     const string Solid = """
         vec4 over(vec4 tint, vec2 uv, vec2 pixel, float unit, vec2 out_, float edge) {
             if (make.w > 0.5) return tint;
-            return vec4(mix(vec3(0.80, 0.88, 0.95), tint.rgb, max(tint.a, 0.72)), 1.0);
+            return vec4(mix(vec3(0.56, 0.63, 0.70), tint.rgb, tint.a), 1.0);
         }
 
         """;
