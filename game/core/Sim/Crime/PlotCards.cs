@@ -1,0 +1,79 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>A choice on the plan card. <paramref name="Not"/>: why it cannot be done now, or null.</summary>
+public sealed record PlotChoice(string Step, string? Way, string Label, string Note, string? Not);
+
+/// <summary>What bears on being found out, with its sign: "+ Adele has seen you there", "− You thought it through".</summary>
+public sealed record PlotRisk(string Text, bool Worse);
+
+/// <summary>The plan of the player's own person, as they know it: what is done, what is next, how it stands, and that it can be let go.</summary>
+public sealed record PlotCard(string Target, string Over, string State, IReadOnlyList<PlanStep> Steps, IReadOnlyList<PlotChoice> Choices, double Risk, IReadOnlyList<PlotRisk> Why, double Doubt, string? Way, double? Hour, bool Doing);
+
+/// <summary>What the player reads and does about a plan of their own person. The rules are <see cref="Plots"/>'s.</summary>
+public static class PlotCards
+{
+    /// <summary>Whom the player's person could think dark thoughts about, worst first. Empty for nearly everybody, nearly always.</summary>
+    public static IReadOnlyList<(string Target, string Over)> Thoughts(World world, Agent me) => world.LifeOff || Crime.DarkOf(world) == "off" || me.Role != "player" ? Array.Empty<(string, string)>()
+        : world.Agents.Where((other) => other.Id != me.Id && Plots.MayBegin(world, me, other) == null).OrderByDescending((other) => Motives.HeatOf(world, me, other.Id)).ThenBy((other) => other.Id, StringComparer.Ordinal)
+            .Select((other) => (other.Id, Motives.GrudgeOf(world, me.Id, other.Id)?.Text ?? Motives.Level(world, me, other.Id).Why?.Text ?? "")).ToList();
+
+    public static PlotCard? Of(World world, Agent me)
+    {
+        if (me.Role != "player" || Plots.PlanOf(world, me.Id) is not { } plan) return null;
+        var choices = new List<PlotChoice>();
+        if (plan.State == "planning")
+            foreach (var step in plan.Steps)
+            {
+                if (step.State != "todo") continue;
+                if (step.Id == "way") foreach (var way in Way.All) choices.Add(new("way", way.Id, way.Name, way.Line + (way.Thing != null ? $". Takes {way.Thing}" : ""), Plots.MayStep(world, plan, me, "way")));
+                else choices.Add(new(step.Id, null, Plots.StepName(step.Id), Note(step.Id), Plots.MayStep(world, plan, me, step.Id)));
+            }
+        var (risk, why) = Risk(world, plan, me);
+        return new(plan.Target, plan.Text, plan.State, plan.Steps, choices, risk, why, plan.Doubt, plan.Way, plan.Hour, plan.Errand != null);
+    }
+
+    static string Note(string step) => step switch
+    {
+        "habits" => "Stand across the way a while. Anybody may see you there",
+        "thing" => $"From the stall, for {Plots.PRICE:0} marks. They write it down",
+        _ => "Look in where people would say they had seen you",
+    };
+
+    /// <summary>How likely it is to come out, 0..1, from what the player's person can know: who has looked at them, and how well it is thought through.</summary>
+    static (double, List<PlotRisk>) Risk(World world, Plan plan, Agent me)
+    {
+        var why = new List<PlotRisk>();
+        var risk = 0.62;
+        foreach (var notice in plan.Notices.DistinctBy((row) => row.Who))
+        {
+            risk += 0.07;
+            why.Add(new($"{Family.NameOf(world, notice.Who)} has seen {Life.First(me)} at it", true));
+        }
+        if (Life.FeudOf(world, plan.Who, plan.Target) == "enemies") { risk += 0.06; why.Add(new("Everybody knows how things are between the two", true)); }
+        if (Way.Of(plan.Way) is { } way)
+        {
+            if (way.Thing != null) { risk += 0.05; why.Add(new("What it takes can be traced to the stall", true)); }
+            if (way.Struggle) { risk += 0.05; why.Add(new("It will not be quiet", true)); }
+        }
+        foreach (var (step, text) in new[] { ("habits", "Knows when nobody is about"), ("way", "It is thought through"), ("alibi", "People will say they saw them elsewhere") })
+        {
+            if (Plots.Done(plan, step)) { risk -= 0.1; why.Add(new(text, false)); }
+            else why.Add(new(step switch { "habits" => "Does not know who comes and goes", "way" => "Nothing is decided yet", _ => "Nowhere to have been" }, true));
+        }
+        if (Disposition.Has(me, "hot-headed")) { risk += 0.06; why.Add(new("Never one for patience", true)); }
+        return (Math.Clamp(risk, 0.05, 0.97), why);
+    }
+
+    /// <summary>Do the next thing (or choose a way). Null: they have set out. Else why not.</summary>
+    public static string? Do(World world, Agent me, string step, string? way = null)
+    {
+        if (me.Role != "player" || Plots.PlanOf(world, me.Id) is not { } plan) return "There is no plan";
+        if (step == "way" && plan.Steps.Find((row) => row.Id == "way") is { State: "todo" } && Way.Of(way) == null) return "Which way?";
+        if (step == "way" && Crime.Find(world, plan.Target) is { } target && Way.Of(way)!.Places[0] == "home" && (world.Agents.Exists((other) => other.HouseholdId == target.HouseholdId && !Grown.Is(other)) || Family.InfantsAt(world, target.HouseholdId).Any())) return "Not in a house with a child in it";
+        return Plots.Start(world, plan, step, way);
+    }
+}

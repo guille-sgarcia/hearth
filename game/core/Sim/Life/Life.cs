@@ -129,9 +129,9 @@ public static partial class Life
         Works.Tick(world);
         Family.Tick(world, minute, crossed, halfHour, newDay);
         LifeGoals.Tick(world, halfHour);
+        Crime.Tick(world, minute, halfHour);
         if (halfHour)
         {
-            Crime.Tick(world);
             KeepPromises(world);
             EvaluateBonds(world);
             foreach (var agent in world.Agents)

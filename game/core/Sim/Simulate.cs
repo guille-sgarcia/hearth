@@ -56,6 +56,8 @@ public static class SimLoop
             agent.ThinkAt = NowMinutes(world) + 5;
             return;
         }
+        // (Out on something a dark plan has them do.)
+        if (!world.LifeOff && Plots.Holds(world, agent)) return;
         var intent = Decisions.ChooseIntent(world, agent);
         if (!Autonomy.Allows(world, agent, intent))
         {

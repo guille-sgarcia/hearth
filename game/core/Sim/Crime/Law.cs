@@ -34,6 +34,8 @@ public static class Law
         }
         var by = item.Statements.Where((said) => said.Who == who).Select((said) => said.Id).ToHashSet();
         if (by.Count > 0 && Detecting.Clashes(world, item).Exists((clash) => by.Contains(clash.StatementId))) chance *= 0.5;
+        // They have said themselves that it was them.
+        if (item.Statements.Exists((said) => said.Who == who && said.Topic == "confess")) (motive, chance, means) = (motive * 0.25, chance * 0.25, means * 0.25);
         var vouched = Detecting.Vouched(item, who);
         var there = (1 - chance) * (vouched ? 0.4 : 1);
         return new(1 - motive, there, 1 - means, Math.Round(100 * (0.3 * (1 - motive) + 0.4 * there + 0.3 * (1 - means))), clues, vouched);
