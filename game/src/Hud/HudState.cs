@@ -122,6 +122,7 @@ public sealed record HudCard(string Target, string Kind, string Title, string No
     double X, double Y, double Z, double HalfX, double HalfZ, double Yaw, double Story = 0)
 {
     /// <summary>A person's card: where the pair stands and what the played person remembers of them.</summary>
+    public ReactionThread? LatestDecision { get; init; }
     public string Kin { get; init; } = "";
     public string Stage { get; init; } = "";
     public string Feeling { get; init; } = "";

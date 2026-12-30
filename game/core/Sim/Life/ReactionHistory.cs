@@ -22,6 +22,9 @@ public sealed class ReactionRecord : JsObject
     public string? CauseHolderId { get; set; }
     public string? Basis { get; set; }
     public string? Note { get; set; }
+    // The observer reads these before the next tick. They never enter a save.
+    internal string? RuleInputs;
+    internal string? ReasonKind;
     public string? EventSource { get; set; }
     public List<Memory>? Evidence { get; set; }
     public List<string>? MoodLabels { get; set; }
@@ -43,6 +46,19 @@ public sealed record ReactionThread(string ActorId, string TargetId, string Kind
 {
     public string Basis { get; init; } = "none";
     public string Note { get; init; } = "";
+    public IEnumerable<string> Reasons(Func<string, string> name)
+    {
+        if (Causes.Count == 0)
+        {
+            if (Note.Length > 0) yield return Note;
+            yield break;
+        }
+        yield return Heading;
+        foreach (var cause in Causes.Take(2))
+            for (var m = cause; m != null; m = m.From)
+                yield return $"{name(m.HolderId)} · {m.Text ?? "Memory faded"}";
+        if (Causes.Count > 2) yield return $"And {Causes.Count - 2} more in the same group.";
+    }
     public string Heading { get; init; } = "No single reason";
     public IReadOnlyList<string> MoodLabels { get; init; } = Array.Empty<string>();
 }

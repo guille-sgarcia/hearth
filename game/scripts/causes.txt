@@ -17,6 +17,8 @@ wait 9
 inspect jonah
 wait 9
 shot 01-jonah-energy.png
+inspect bottom
+shot 21-jonah-scrolled.png
 inspect close
 given need jonah energy 80
 wait 9

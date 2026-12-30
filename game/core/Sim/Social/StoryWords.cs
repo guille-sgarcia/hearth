@@ -17,7 +17,7 @@ public static partial class SocialStories
         {
             var reason = BondLedger.Select(BondLedger.Current(w, row, -1).Where(c => c.Friendship < 0),
                 set => SocialOffers.Willing(w, listener, speaker, BondLedger.Without(row, set)));
-            if (reason is { Count: 1 } && reason[0].Holder == speaker.Id)
+            if (reason is { Count: 1 } && reason[0].Together == null && reason[0].Holder == speaker.Id)
                 shared = reason[0].Chain[0];
         }
         var line = shared?.Kind switch

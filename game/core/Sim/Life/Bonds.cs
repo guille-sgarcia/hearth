@@ -522,13 +522,14 @@ public static partial class Life
                 if (Taken(world, target.Id, actor.Id)) return SocialReply.Refuse($"{name} is spoken for.");
                 if (emotion is "angry" or "sad") return SocialReply.Refuse($"{name} isn't in the mood.") with { FromMood = true };
                 if (toward.Attraction >= 50 && toward.Friendship >= 35) return SocialReply.Accept($"{name} kisses you back.");
-                return SocialReply.Refuse($"{name} pulls back: \"Not yet.\"", true) with { FromBond = true };
+                return SocialReply.Refuse($"{name} pulls back: \"Not yet.\"", true) with { FromBond = true, Note = toward.Attraction < 50 ? "They don’t feel enough attraction yet." : "They aren’t close enough yet." };
             case "partner":
                 if (romance == "dating" && toward.Closeness >= 42 && toward.Attraction >= 45) return SocialReply.Accept($"{name} says yes.");
-                return SocialReply.Refuse($"{name} wants to take it slow.", true) with { FromBond = romance == "dating" };
+                return SocialReply.Refuse($"{name} wants to take it slow.", true) with { FromBond = romance == "dating", Note = romance != "dating" ? "They aren’t dating yet." : toward.Closeness < 42 ? "They aren’t close enough yet." : "They don’t feel enough attraction yet." };
             case "movein":
                 if (romance == "partners" && toward.Closeness >= 50 && !LifeStages.Young(LifeStages.StageOf(target))) return SocialReply.Accept($"{name} says yes: \"Let's share a home.\"");
-                return SocialReply.Refuse($"{name} isn't ready to share a home.") with { FromBond = romance == "partners" && !LifeStages.Young(LifeStages.StageOf(target)) };
+                return SocialReply.Refuse($"{name} isn't ready to share a home.") with { FromBond = romance == "partners" && !LifeStages.Young(LifeStages.StageOf(target)),
+                    Note = romance != "partners" ? "They aren’t partners yet." : LifeStages.Young(LifeStages.StageOf(target)) ? "They’re too young to move in together." : "They aren’t close enough yet." };
         }
         if (emotion == "angry")
         {

@@ -88,7 +88,7 @@ public class CauseIntegrityTests
     }
 
     [Fact]
-    public void TwoSaturatedHurtsHaveNoIndividualMargin()
+    public void OnlyRemovingBothSaturatedHurtsChangesTheDecision()
     {
         var (w, a, b, row) = Pair();
         a.Memory.Clear();
@@ -96,7 +96,16 @@ public class CauseIntegrityTests
         Life.Remember(w, a, "broken_promise", "A promise", b.Id, -1, 100);
         BondLedger.Drift(w, a, b.Id, -16, ("friendship", -5.6), ("trust", -6.4), ("resentment", 8));
         Assert.Equal(43, row.Resentment);
-        Assert.Empty(row.Contributions ?? new());
+        var joint = Assert.Single(row.Contributions!);
+        Assert.Equal(35, BondLedger.Without(row, new[] { joint }).Resentment);
+        var decision = ReactionHistory.Record(w, a, b, "argue", -1)!;
+        Assert.Equal(2, decision.Causes.Count);
+        Assert.Equal("Partly because", ReactionHistory.Explain(w, decision).Heading);
+        row.Resentment = 55;
+        Assert.Empty(ReactionHistory.Record(w, a, b, "argue", -1)!.Causes);
+        row.Resentment = 43;
+        a.Memory[1].Repaired = true;
+        Assert.Empty(ReactionHistory.Record(w, a, b, "argue", -1)!.Causes);
     }
 
     [Fact]

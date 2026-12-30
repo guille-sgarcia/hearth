@@ -10,6 +10,9 @@ namespace Hearth.Core.Sim;
 public sealed class BondChange : JsObject
 {
     public List<Memory> Chain { get; set; } = new();
+    // Overlapping daily effects are indivisible. Keep the other accounts and
+    // their tellers with the first one, without assigning fictitious shares.
+    public List<List<Memory>>? Together { get; set; }
     public string Holder { get; set; } = "";
     public string? Partner { get; set; }
     public string? SharedEvent { get; set; }
@@ -29,9 +32,16 @@ public static class BondLedger
     {
         if (w.LifeOff || memory?.Id == null || holder != null && holder != row.From) return null;
         var changes = row.Contributions ??= new();
-        var change = changes.Find(c => c.Chain[0].Id == memory.Id);
+        var change = changes.Find(c => c.Together == null && c.Chain[0].Id == memory.Id);
         if (change != null) return change;
-        change = new() { Holder = holder ?? row.From };
+        change = Snapshot(w, memory, row.From);
+        changes.Add(change);
+        return change;
+    }
+
+    static BondChange Snapshot(World w, Memory memory, string holder)
+    {
+        var change = new BondChange { Holder = holder };
         for (var m = memory; m != null && change.Chain.Count < 3;)
         {
             change.Chain.Add(new Memory { Id = m.Id, Text = m.Text, Kind = m.Kind, Heard = m.Heard, From = m.From,
@@ -39,7 +49,6 @@ public static class BondLedger
             if (m.Heard == null || m.From == null) break;
             m = w.Agents.Find(p => p.Id == m.Heard)?.Memory.Find(source => source.Id == m.From);
         }
-        changes.Add(change);
         return change;
     }
 
@@ -56,6 +65,8 @@ public static class BondLedger
         foreach (var row in w.Society.Feelings)
         {
             row.Contributions?.RemoveAll(c => c == null || !double.IsFinite(c.Size) || c.Chain is not { Count: > 0 and <= 3 } ||
+                c.Together is { } joint && (joint.Count is 0 or > 11 || joint.Any(chain =>
+                    chain is not { Count: > 0 and <= 3 } || chain.Any(m => m == null || string.IsNullOrEmpty(m.Id)))) ||
                 c.Chain.Any(m => m == null || string.IsNullOrEmpty(m.Id) || string.IsNullOrEmpty(m.Text)));
             Trim(row);
         }
@@ -116,6 +127,9 @@ public static class BondLedger
         foreach (var c in row.Contributions)
         {
             if (c.Holder != row.From || c.Chain.Count == 0) continue;
+            bool Live(Memory fact) => owner.Memory.Exists(m => m.Id == fact.Id && m.About == row.To &&
+                Life.Settles(m) && m.Text == fact.Text && m.Day == fact.Day && (m.Slant ?? 0) * sign > 0 && m.Weight > 0);
+            if (c.Together != null && !c.Together.All(chain => Live(chain[0]))) continue;
             var snapshot = c.Chain[0];
             var m = owner.Memory.Find(m => m.Id == snapshot.Id);
             if (m == null || m.About != row.To || !Life.Settles(m) || m.Text != snapshot.Text ||
@@ -133,7 +147,8 @@ public static class BondLedger
             account.SharedEvent = second.Id;
     }
 
-    static string Event(BondChange c) => c.SharedEvent ?? c.Chain[0].Id!;
+    static string Event(BondChange c) => c.Together == null ? c.SharedEvent ?? c.Chain[0].Id! :
+        string.Join("/", c.Together.Prepend(c.Chain).Select(chain => chain[0].Id));
 
     // Keep a minimal set, strongest first. Each remaining member must be necessary.
     internal static List<BondChange>? Select(IEnumerable<BondChange> source, Func<List<BondChange>, bool> changes)
@@ -142,6 +157,7 @@ public static class BondLedger
         // One refused offer can move both directions. Remove both effects of its
         // memory together when replaying an argument or a feud.
         var groups = all.GroupBy(Event).ToArray();
+        if (groups.Length == 0 || changes(new())) return null;
         foreach (var group in groups)
         {
             var single = group.ToList();
@@ -160,11 +176,15 @@ public static class BondLedger
     {
         if (r == null || r.Causes.Count != 0) return;
         r.Note = note;
-        if (changes == null || changes.Select(Event).Distinct().Count() > 12) return;
+        if (changes == null) return;
+        var accounts = changes.DistinctBy(Event)
+            .SelectMany(c => (c.Together ?? new()).Prepend(c.Chain).Select(chain => (c.Holder, Chain: chain)))
+            .DistinctBy(item => item.Chain[0].Id).ToList();
+        if (accounts.Count is 0 or > 12) return;
         r.Basis = "bond";
         r.Evidence = new();
         r.Holders = new();
-        foreach (var c in changes.DistinctBy(Event))
+        foreach (var c in accounts)
         {
             r.Causes.Add(c.Chain[0].Id!);
             r.Holders.Add(c.Holder);
@@ -179,7 +199,14 @@ public static class BondLedger
         if (row == null) return;
         if (r.Kind == "argue")
         {
-            if (row.Resentment < 40) return;
+            var reverse = SocialModel.Feelings(w, target.Id, actor.Id);
+            r.RuleInputs = $"resentment {row.Resentment:F1}/{reverse.Resentment:F1}, either >=40 to offer, mood {actor.Life?.Feeling?.Name}, feud {Life.BondOf(w, actor.Id, target.Id)?.Feud ?? ""}";
+            r.ReasonKind = "bond";
+            if (row.Resentment < 40)
+            {
+                r.Note = reverse.Resentment >= 40 ? $"{Life.First(target)} still resented {Life.First(actor)}." : "";
+                return;
+            }
             Attach(r, Select(Current(w, row, -1).Where(c => c.Resentment > 0),
                 set => row.Resentment - set.Sum(c => c.Resentment) < 40), "Resentment has built up.");
             return;
@@ -214,6 +241,12 @@ public static class BondLedger
     internal static ReactionRecord? Feud(World w, Agent a, Agent b, DirectedFeelings ab, DirectedFeelings ba, string feud, bool easing = false)
     {
         var r = ReactionHistory.Record(w, a, b, feud == "" ? "peace" : "feud", easing ? 1 : -1);
+        if (r != null)
+        {
+            r.RuleInputs = $"mean resentment {(ab.Resentment + ba.Resentment) / 2:F1}, friendship {(ab.Friendship + ba.Friendship) / 2:F1}" +
+                (feud == "" ? ", peace below 28 resentment" : $", stage {feud}");
+            r.ReasonKind = "bond";
+        }
         if (easing)
         {
             var relief = Current(w, ab, 1).Concat(Current(w, ba, 1)).Where(c => c.Resentment < 0 || c.Friendship > 0);
@@ -222,7 +255,7 @@ public static class BondLedger
                 var resentment = (ab.Resentment + ba.Resentment - set.Sum(c => c.Resentment)) / 2;
                 var friendship = (ab.Friendship + ba.Friendship - set.Sum(c => c.Friendship)) / 2;
                 return feud == "" ? resentment >= 28 : resentment >= 62 && friendship < 24;
-            }), "The hurt has eased.");
+            }), feud == "" ? "The resentment between them had eased." : "The anger between them had eased.");
             return r;
         }
         var changes = Current(w, ab, -1).Concat(Current(w, ba, -1)).Where(c => c.Resentment > 0 || c.Friendship < 0);
@@ -240,10 +273,15 @@ public static class BondLedger
     {
         var ab = SocialModel.Feelings(w, a.Id, b.Id);
         var ba = SocialModel.Feelings(w, b.Id, a.Id);
+        if (record != null)
+        {
+            record.RuleInputs = $"mean resentment {(ab.Resentment + ba.Resentment) / 2:F1} >=64 or friendship {(ab.Friendship + ba.Friendship) / 2:F1} <16";
+            record.ReasonKind = "bond";
+        }
         var changes = Current(w, ab, -1).Concat(Current(w, ba, -1)).Where(c => c.Resentment > 0 || c.Friendship < 0);
         Attach(record, Select(changes, set =>
             ab.Resentment + ba.Resentment - set.Sum(c => c.Resentment) < 128 &&
-            ab.Friendship + ba.Friendship - set.Sum(c => c.Friendship) >= 32), "They have grown apart.");
+            ab.Friendship + ba.Friendship - set.Sum(c => c.Friendship) >= 32), ab.Resentment + ba.Resentment >= 128 ? "There was too much resentment between them." : "There was little friendship left between them.");
     }
 
     internal static void Drift(World w, Agent owner, string other, double total, params (string Axis, double Delta)[] changes)
@@ -254,20 +292,33 @@ public static class BondLedger
         if (sources.Length == 0) { SocialModel.Nudge(w, owner.Id, other, changes); return; }
         var before = (DirectedFeelings)row.ShallowCopy();
         SocialModel.ApplyNudge(w, row, null, changes);
-        // Replay the same threshold, daily cap, perk, rounding and axis limits without
-        // this one memory. Saturated overlap remains unnamed.
-        foreach (var memory in sources)
+        // Remove all same-sign inputs together. Replay opposing inputs through
+        // the very same threshold, cap, perk and rounding as the daily rule.
+        if (sources.Length > 12) return;
+        double Force(Memory m) => (m.Slant ?? 0) * (m.Weight ?? 0) * (m.Heard == null ? 0.08 : 0.04);
+        var remaining = total - sources.Sum(Force);
+        var d = Math.Abs(remaining) < 0.75 ? 0 : Math.Clamp(remaining, -8, 8);
+        BondChange? c;
+        if (sources.Length == 1) c = For(w, row, sources[0]);
+        else
         {
-            var remaining = total - (memory.Slant ?? 0) * (memory.Weight ?? 0) * (memory.Heard == null ? 0.08 : 0.04);
-            var d = Math.Abs(remaining) < 0.75 ? 0 : Math.Clamp(remaining, -8, 8);
-            var c = For(w, row, memory);
-            if (c == null) continue;
-            double Margin(string axis, double value) => row[axis] - (d == 0 ? before[axis] :
-                SocialModel.AfterNudge(w, before, axis, value));
-            c.Friendship += Margin("friendship", d > 0 ? d : d * 0.7);
-            c.Trust += Margin("trust", d > 0 ? d * 0.6 : d * 0.8);
-            c.Resentment += Margin("resentment", d > 0 ? -d * 0.5 : -d);
+            var ordered = sources.OrderByDescending(m => Math.Abs(Force(m))).ToArray();
+            var entries = row.Contributions ??= new();
+            c = entries.Find(item => item.Together != null && item.Chain[0].Id == ordered[0].Id &&
+                item.Together.Select(chain => chain[0].Id).SequenceEqual(ordered.Skip(1).Select(m => m.Id)));
+            if (c == null)
+            {
+                c = Snapshot(w, ordered[0], row.From);
+                c.Together = ordered.Skip(1).Select(m => Snapshot(w, m, row.From).Chain).ToList();
+                entries.Add(c);
+            }
         }
+        if (c == null) return;
+        double Margin(string axis, double value) => row[axis] - (d == 0 ? before[axis] :
+            SocialModel.AfterNudge(w, before, axis, value));
+        c.Friendship += Margin("friendship", d > 0 ? d : d * 0.7);
+        c.Trust += Margin("trust", d > 0 ? d * 0.6 : d * 0.8);
+        c.Resentment += Margin("resentment", d > 0 ? -d * 0.5 : -d);
         Trim(row);
     }
 

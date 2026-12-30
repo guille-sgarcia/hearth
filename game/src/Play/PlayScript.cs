@@ -30,7 +30,7 @@ namespace Hearth.Play;
 /// see x,z[,yaw[,pitch[,distance]]]   set the camera (not input: to bring something on screen); see person ID; see follow
 /// given ...             set the world up (not input): see <see cref="Given"/>
 /// expect ...            wait for something to be so, up to 40 seconds: see <see cref="Holds"/>; "expect not ..." too
-/// inspect ID            open this person's live refusal drawer; inspect close to dismiss
+/// inspect ID            open this person's live refusal drawer; inspect bottom checks the pinned heading, inspect close to dismiss
 /// shot NAME.png         save the picture (in the folder HEARTH_SHOTS names, else with the saves)
 /// </code>
 /// </summary>
@@ -122,6 +122,15 @@ public partial class PlayScript : Node
             case "click" or "hover": return await Click(kind, rest, verb == "click");
             case "inspect":
                 if (kind == "close") { _hud.CloseCard(); return null; }
+                if (kind == "bottom")
+                {
+                    var scroll = Controls(_hud.card.Root).OfType<ScrollContainer>().FirstOrDefault(c => c.Name == "RefusalChoices");
+                    if (scroll == null) return "no scrolling drawer";
+                    scroll.ScrollVertical = (int)scroll.GetVScrollBar().MaxValue;
+                    await Frames(3);
+                    return scroll.ScrollVertical > 0 && Controls(scroll).Any(c => c.Name == "RefusalReason" &&
+                        Math.Abs(c.GlobalPosition.Y - scroll.GlobalPosition.Y) < 1) ? null : "refusal heading scrolled away";
+                }
                 _hud.OpenCard(SocialOffers.PERSON_TARGET + kind);
                 var missing = await Until(() => Find("ActionCard/Refusals") == null ? "no refusals" : null, 4);
                 if (missing == null) _hud.card.ShowRefusals();

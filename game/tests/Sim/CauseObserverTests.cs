@@ -35,6 +35,7 @@ public class CauseObserverTests(ITestOutputHelper output)
             var seen = new HashSet<ReactionRecord>();
             var journal = new HashSet<string>();
             var counts = new Dictionary<string, (int Named, int Total)>();
+            var reasons = new Dictionary<string, int>();
             var pairs = new Dictionary<(string, string), int>();
             int previews = 0, kisses = 0, dates = 0;
             void Check(bool ok, string message)
@@ -84,6 +85,18 @@ public class CauseObserverTests(ITestOutputHelper output)
                     if (r.Kind is "away" or "argue" or "feud" or "peace" or "rift" or "triangle" or "jealous" or "reconcile" or "breakup" or "door" ||
                         r.Kind == "refuse" && r.Basis is "mood" or "accumulated" or "bond" or "direct" or "none")
                     {
+                        if (r.Kind != "away")
+                        {
+                            var thread = ReactionHistory.Explain(w, r);
+                            var words = string.Join(" / ", thread.Reasons(id => Life.NameOf(w, id)));
+                            var kind = r.Causes.Count > 0 ? "memory" : string.IsNullOrWhiteSpace(words) ? "nothing" :
+                                r.ReasonKind ?? (r.Kind == "door" ? "bond" : "nothing");
+                            reasons[kind] = reasons.GetValueOrDefault(kind) + 1;
+                            if (r.Kind is "argue" or "triangle" or "reconcile" or "rift" or "breakup" or "peace")
+                                output.WriteLine($"MOMENT {seed} d{w.Clock.Day} {Time.FormatClock(w.Clock.Minute)} | {Life.NameOf(w, r.ActorId)} → {Life.NameOf(w, r.TargetId)} {r.Kind} | {r.RuleInputs} | {(words.Length > 0 ? words : "—")}");
+                            if (r.Causes.Count == 0 && r.Kind == "refuse" && mode != null)
+                                output.WriteLine($"ANSWER {kind} {words}");
+                        }
                         var old = counts.GetValueOrDefault(r.Kind);
                         counts[r.Kind] = (old.Named + (r.Causes.Count > 0 ? 1 : 0), old.Total + 1);
                     }
@@ -154,6 +167,7 @@ public class CauseObserverTests(ITestOutputHelper output)
                 }
                 Read();
             }
+            output.WriteLine($"REASONS {seed} " + string.Join(" ", reasons.Select(k => $"{k.Key}={k.Value}")));
             output.WriteLine($"AUDIT {seed} previews={previews} kisses={kisses} dates={dates} maxAway={pairs.Values.DefaultIfEmpty().Max()} " +
                 string.Join(" ", counts.Select(k => $"{k.Key}={k.Value.Named}/{k.Value.Total}")));
         }

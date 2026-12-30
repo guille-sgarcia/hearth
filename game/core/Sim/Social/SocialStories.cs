@@ -112,7 +112,7 @@ public static partial class SocialStories
         var name = Life.First(b);
         if (!Sight.Between(a, b, 3)) return SocialReply.Refuse($"Come closer to {name} first.");
         if (id == "propose" && ProposalWait(w, a, b) is { } wait) return SocialReply.Refuse(wait) with { Busy = true };
-        if (Works.Did(w, Key(a, b, id))) return SocialReply.Refuse($"{name}: “Once today was enough.”");
+        if (Works.Did(w, Key(a, b, id))) return SocialReply.Refuse($"{name}: “Once today was enough.”") with { ReasonKind = "time" };
         if (id == "favour" && (Betrayed(w, b, a) || Betrayed(w, a, b)))
             return SocialReply.Refuse($"{name}: “I need a few days after that secret got out.”") with { FromBond = Betrayed(w, b, a) };
         if (!(w.PreviewMenu?.Offers.Any(o => o.Id == id) ?? Available(w, a, b).Any(o => o.Id == id))) return SocialReply.Refuse("That no longer fits.");
@@ -122,9 +122,9 @@ public static partial class SocialStories
         return id switch
         {
             "plan_date" when toward.Attraction < 40 || toward.Friendship < 30 => SocialReply.Refuse($"{name} would rather stay friends.") with { FromBond = toward.Friendship < 30, Personal = true, Note = toward.Attraction < 40 ? "They do not feel that attraction." : "They would like to know you better." },
-            "propose" when toward.Trust < 55 || toward.Closeness < 55 || toward.Resentment >= 30 => SocialReply.Refuse($"{name} isn't ready to marry.") with { FromBond = true },
-            "favour" when toward.Friendship < 30 || toward.Trust < 25 || toward.Resentment > 35 => SocialReply.Refuse($"{name} won't do you a favour just now.") with { FromBond = true },
-            "tell_secret" when toward.Trust < 30 => SocialReply.Refuse($"{name} would rather not know.") with { FromBond = true },
+            "propose" when toward.Trust < 55 || toward.Closeness < 55 || toward.Resentment >= 30 => SocialReply.Refuse($"{name} isn't ready to marry.") with { FromBond = true, Note = toward.Trust < 55 ? "There isn’t enough trust yet." : toward.Closeness < 55 ? "They aren’t close enough yet." : "There’s still too much resentment." },
+            "favour" when toward.Friendship < 30 || toward.Trust < 25 || toward.Resentment > 35 => SocialReply.Refuse($"{name} won't do you a favour just now.") with { FromBond = true, Note = toward.Friendship < 30 ? "They aren’t close enough yet." : toward.Trust < 25 ? "There isn’t enough trust yet." : "There’s still too much resentment." },
+            "tell_secret" when toward.Trust < 30 => SocialReply.Refuse($"{name} would rather not know.") with { FromBond = true, Note = "There isn’t enough trust yet." },
             "lie" when Latest(b, a.Id, "caught_lie") != null => SocialReply.Refuse($"{name}: “That story wasn't true last time either.”") with { FromBond = true },
             _ => SocialReply.Accept($"{name}: “{Words(w, a, b, id).Reply}”")
         };

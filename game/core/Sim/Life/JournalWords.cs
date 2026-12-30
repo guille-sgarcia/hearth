@@ -100,7 +100,7 @@ public static partial class Journal
         var items = BondLedger.Current(w, ab, sign).Concat(BondLedger.Current(w, ba, sign))
             .Where(c => c.Friendship * sign > 0 && c.Chain[0].Heard == null);
         var cause = BondLedger.Select(items, set => (friendship - set.Sum(c => c.Friendship) / 2 >= threshold) != rising);
-        if (cause is not { Count: 1 }) return null;
+        if (cause is not { Count: 1 } || cause[0].Together != null) return null;
         var fact = cause[0].Chain[0];
         return cause[0].Holder == a.Id ? (a, b, fact) : (b, a, fact);
     }

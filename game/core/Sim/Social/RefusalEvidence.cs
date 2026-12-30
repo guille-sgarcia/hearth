@@ -10,7 +10,8 @@ public static class RefusalEvidence
     static bool AcceptedWithout(World w, Agent asker, Agent responder, string offer, IEnumerable<string?> ids)
     {
         var row = SocialModel.Feelings(w, responder.Id, asker.Id);
-        var removed = BondLedger.Current(w, row, -1).Where(c => ids.Contains(c.Chain[0].Id));
+        var removed = BondLedger.Current(w, row, -1).Where(c => ids.Contains(c.Chain[0].Id) &&
+            (c.Together == null || c.Together.All(chain => ids.Contains(chain[0].Id))));
         return new OfferPreview(w, asker, responder).WithFeelings(offer, BondLedger.Without(row, removed)) == null;
     }
 
