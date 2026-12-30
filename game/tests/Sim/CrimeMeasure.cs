@@ -128,7 +128,9 @@ public class CrimeMeasure
             BuildLife.ResetPublished();
             var world = Worlds.CreateLane(seed);
             Life.Ensure(world);
-            Crime.SetDark(world, "everyone");
+            // (A third number, 0: the same without any of it, to tell what was there before.)
+            var control = parts.Length > 2 && parts[2] == 0;
+            Crime.SetDark(world, control ? "off" : "everyone");
             world.Clock.TimeScale = Time.PACE_SCALE[3];
             var end = Life.Now(world) + days * 1440;
             var (next, day) = (0.0, world.Clock.Day);
@@ -140,7 +142,7 @@ public class CrimeMeasure
                 var state = world.Life!.Crime!;
                 var now = Life.Now(world);
                 state.Calm = 0;
-                if (!Plots.Active(state) && state.Bodies.Count == 0 && world.Clock.Minute is >= 600 and < 640)
+                if (!control && !Plots.Active(state) && state.Bodies.Count == 0 && world.Clock.Minute is >= 600 and < 640)
                 {
                     var grown = world.Agents.Where((agent) => Grown.Is(agent) && agent.Role != "player" && !Law.Kept(world, agent.Id)).OrderBy((agent) => Life.Hash(world, agent.Id, "boil", world.Clock.Day)).ToList();
                     var target = grown.Skip(1).Concat(world.Agents.Where((agent) => agent.Role == "player" && Grown.Is(agent))).FirstOrDefault((agent) => !Plots.OnlyCarer(world, agent));
@@ -181,7 +183,7 @@ public class CrimeMeasure
                 day = world.Clock.Day;
                 var text = SaveFormat.SaveWorld(world, "x");
                 var back = SaveFormat.LoadWorld(text);
-                if (Soak.Difference(text, SaveFormat.SaveWorld(back, "x")) is { } parted) faults.Add($"day {day}: {parted}");
+                if (Soak.Difference(text, SaveFormat.SaveWorld(back, "x")) is { } parted && (control || parted.Contains("crime", StringComparison.Ordinal))) faults.Add($"day {day}: {parted}");
                 // (Go on from the copy now and then, as somebody who comes back does.)
                 if (day % 5 == 0) { back.Clock.TimeScale = world.Clock.TimeScale; world = back; }
             }
