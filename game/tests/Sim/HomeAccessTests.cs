@@ -323,6 +323,17 @@ public class HomeAccessTests : IDisposable
         var cut = Model.CloneModel(entry);
         cut.Stairs.Clear();
         Assert.NotNull(HomePlots.ExitRefusal(w, cut, entry));
+        BuildPlayTests.Commit(w, new BuildingSession("lane", entry));
+        Autonomy.Set(w, mira, "off");
+        Actions.CancelAction(w, mira);
+        var fridge = w.Objects.Single(o => o.Id == "ash-fridge");
+        var food = ObjectActions.OffersFor(fridge).First();
+        Assert.True(Actions.QueueUse(w, mira, fridge.Id, food.Id).Ok);
+        bool Arrived() => Channels.ActivitiesOf(mira).Any(a => a.Type == "use" && a.ObjectId == fridge.Id);
+        for (var i = 0; i < 1200 && !Arrived(); i++) SimLoop.Simulate(w, Time.SUBSTEP);
+        Assert.True(Arrived(), $"Still at {mira.X}, {mira.Z} on {mira.Story}");
+        Assert.Equal(0, mira.Story);
+        Assert.Equal(0, Stranded.Recoveries(w));
     }
 
     [Fact]
