@@ -56,7 +56,7 @@ public static class FigureCache
         return folder;
     });
     static readonly Lazy<string> Version = new(() =>
-        $"{Layout} {FigureCode.Hash} {FigureCode.Body} {FigureMesh.NoLods} {Style.Step}");
+        $"{Layout} {FigureCode.Hash} {FigureCode.Body} {FigureMesh.NoLods} {Style.Step} {Sculpt.On} {PlayLook.On} {PlayLook.Head}");
 
     static string PathOf(Appearance look, bool packed)
     {

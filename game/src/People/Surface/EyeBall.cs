@@ -39,6 +39,8 @@ public static class EyeBall
         // (Each eye its own turn of the pattern: two alike are a doll's.)
         m.SetShaderParameter("turn", side * 0.9f + person.EyeL.X * 700);
         SetIris(m, look.Eye);
+        // (A wider pupil and a shaded upper half: small ones in an even ring are a doll's stare.)
+        if (Sculpt.On) { m.SetShaderParameter("pupil", 0.43f); m.SetShaderParameter("hood", 1f); }
         m.SetShaderParameter("drawn", Style.Of(0, 0.6f, 1));
         ball.AddChild(new MeshInstance3D { Name = "Iris", Mesh = Ball(r, reach), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         return eye;
@@ -136,6 +138,8 @@ uniform float pupil = 0.34;
 // How far from life it is drawn (Style): a clearer white, a brighter iris, a bigger glint.
 uniform float drawn = 0.0;
 uniform float turn = 0.0;
+// How far the lid shades the upper half of the iris.
+uniform float hood = 0.0;
 // 1 the person's left eye, -1 the right.
 uniform float side = 1.0;
 // Turned across and up (radians), under lids that do not turn: their edges as a + b x + c x², x outward from the eye's middle.
@@ -178,7 +182,7 @@ void fragment() {
 	c += iris_color * map.a * 0.35;
 	c *= mix(1.0, 0.16, smoothstep(0.74, 1.0, r));
 	c *= smoothstep(pupil - 0.025, pupil + 0.035, r + (map.r - 0.5) * 0.02);
-	c = c * (1.0 + 0.7 * drawn) + vec3(0.0015);
+	c = c * (1.0 + 0.7 * drawn) * mix(1.0, mix(1.35, 0.42, smoothstep(-0.75, 0.75, q.y)), hood) + vec3(0.0015);
 
 	// ---- the white: warm, pinker toward the corners, its veins gathered there
 	float outward = smoothstep(0.55, 0.98, rho);
