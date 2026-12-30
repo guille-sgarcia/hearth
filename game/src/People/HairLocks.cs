@@ -131,7 +131,7 @@ public static class HairLocks
             return centre + dir * lo;
         }
         // Where hair grows: inside the line, and where the volume stands off the skin.
-        bool Grows(Vector3 p, float jitter) => h.Line(p.X, p.Y, p.Z) > 0.002f + jitter * 0.0015f && h.Body(p.X, p.Y, p.Z) < 0.05f;
+        bool Grows(Vector3 p, float jitter) => h.Line(p.X, p.Y, p.Z) > 0.002f + jitter * 0.0015f && (p.Y > h.Cy || h.Body(p.X, p.Y, p.Z) < 0.05f); // (a drawn crown stands further off the skull than that: held to it, its top was bare volume)
 
         /// <summary>Roots close behind the hairline, from straight ahead round to an angle: what breaks its edge into hairs.</summary>
         List<(Vector3 p, Vector3 n)> Front(int count, float round, float back)
@@ -314,7 +314,9 @@ public static class HairLocks
                 },
                 Lift = (travel, lay, p) => 0.0006f + lay * (0.0022f + 0.0035f * Smooth(0, 0.05f, travel)),
                 FallBy = (p, travel) => Smooth(0.15f, 0.09f, p.Y) * 0.8f + Smooth(0.0f, 0.12f, travel) * 0.2f,
-                Window = y => y < h.FringeY ? h.FaceHalf + (PlayLook.On ? -0.003f : bob ? 0.002f : 0.004f) : 0,
+                // (It opens over a couple of centimetres: all at once, every lock off the forehead was thrown to one spot at the temple, and knotted there.)
+                Window = y => (h.FaceHalf + (PlayLook.On ? -0.003f : bob ? 0.002f : 0.004f)) * Smooth(h.FringeY + 0.026f, h.FringeY - 0.010f, y),
+                Least = bob ? 0.10f : 0.17f,
                 Hug = 1,
                 Drapes = !bob,
                 Stop = (p, travel) => p.Y < h.Bottom + 0.004f,
@@ -520,7 +522,7 @@ public static class HairLocks
                 if (h.Body(p.X, p.Y, p.Z) < 0.004f || (PlayLook.On && y < h.Bottom + 0.025f)) continue;
                 hung.Add((p, Gradient(h.Under, p)));
             }
-            foreach (var (p, n) in Roots(close ? 850 : PlayLook.On ? 620 : 520).Concat(Front(60, 1.1f, 0.012f)).Concat(hung))
+            foreach (var (p, n) in Roots(close ? 850 : PlayLook.On ? 620 : 520).Concat(Front(120, 1.5f, 0.012f)).Concat(hung))
             {
                 float sag = Smooth(0.18f, 0.06f, p.Y);
                 float low = Smooth(0.12f, 0.075f, p.Y);
@@ -545,7 +547,7 @@ public static class HairLocks
                     {
                         float tuck = Smooth(0.42f, 1, t) * (close ? 1 : low);
                         q += (Vector3.Up * 0.018f - n * 0.008f) * tuck;
-                        q.Y = MathF.Max(q.Y, h.Bottom + 0.006f);
+                        q.Y = MathF.Max(q.Y, h.Bottom + 0.013f);
                     }
                     // Kept inside one rounded volume round the head, the outline a soft round mass.
                     // (Below its middle, a column: the hair there hangs.)
@@ -654,12 +656,12 @@ public static class HairLocks
             };
             foreach (var (p, n) in Front(64, 1.23f, 0.012f))
             {
-                if (MathF.Abs(MathF.Atan2(p.X, p.Z - h.Cz)) < 0.88f) continue;
-                float length = loose ? 0.07f + 0.06f * R() : 0.023f + 0.023f * R();
+                if (MathF.Abs(MathF.Atan2(p.X, p.Z - h.Cz)) < (loose ? 1.0f : 0.88f)) continue;
+                float length = loose ? 0.035f + 0.045f * R() * R() : 0.023f + 0.023f * R();
                 Job(p, n, temple, length, R(), l =>
                 {
-                    l.Width = loose ? 0.005f : 0.0026f;
-                    l.Sparse = loose ? 0.38f : 0.64f;
+                    l.Width = loose ? 0.0032f : 0.0026f;
+                    l.Sparse = loose ? 0.62f : 0.64f;
                     l.Wave = 0.001f + l.Seed * 0.0015f;
                     l.Taper = 0.38f;
                     return l;
@@ -674,6 +676,7 @@ public static class HairLocks
         {
             int pts = 0; float under = 0;
             foreach (var l in locks) { pts += l.Points.Count; foreach (var p in l.Points) under += h.Under(p.X, p.Y, p.Z) < 0 ? 1 : 0; }
+            for (int b = 0; b < 14; b++) { var own = locks.Where(l => (int)((l.Points[0].Y - 0.02f) / 0.02f) == b).ToList(); if (own.Count > 0) GD.Print($"  y {0.02f + b * 0.02f:0.00}: {own.Count} locks, root under {own.Average(l => h.Under(l.Points[0].X, l.Points[0].Y, l.Points[0].Z)) * 1000:0.0} mid {own.Average(l => { var q = l.Points[l.Points.Count / 2]; return h.Under(q.X, q.Y, q.Z); }) * 1000:0.0} body {own.Average(l => h.Body(l.Points[0].X, l.Points[0].Y, l.Points[0].Z)) * 1000:0} r {own.Average(l => new Vector3(l.Points[0].X, 0, l.Points[0].Z - h.Cz).Length()) * 1000:0}"); }
             GD.Print($"locks {style}: {jobs.Count} grown, {locks.Count} kept, {pts} points, {under / Math.Max(1, pts):P0} under the volume");
         }
         return locks;

@@ -623,6 +623,9 @@ public static class FacePaint
         var browsLap = Prof.Lap("face: brows");
         // ---- Brows: a soft base, then hairs. Inner hairs stand up; outer hairs lie along the brow.
         var hairC = Hex.Linear(look.HairColor);
+        if (Individual.Undyed(new Hearth.Core.Sim.Look.Rgb(hairC.R, hairC.G, hairC.B)) is var own) hairC = new Color(own.R, own.G, own.B);
+        // (They go grey with the hair, some years behind it.)
+        hairC = hairC.Lerp(new Color(0.30f, 0.29f, 0.28f), 0.6f * Materials.Grey(look));
         var browC = fem ? new Color(hairC.R * 0.45f + 0.007f, hairC.G * 0.45f + 0.0042f, hairC.B * 0.45f + 0.003f)
                         : new Color(hairC.R * 0.52f + 0.004f, hairC.G * 0.52f + 0.0026f, hairC.B * 0.52f + 0.002f);
         {
@@ -740,7 +743,7 @@ public static class FacePaint
             overImage?.SavePng($"{dir}/face-over-{look.Skin.TrimStart('#')}.png");
         }
         var lineC = Hex.Linear(fem ? "#1e120c" : "#2c1c13");
-        var (lineA, lineB) = new Hairline(person).Packed(look.Hair == "bald" ? 0 : look.Hair == "buzz" ? 0.9f : 0.75f);
+        var (lineA, lineB) = new Hairline(person).Packed(look.Hair == "bald" ? 0.2f : look.Hair == "buzz" ? 0.9f : 0.75f);
         return new FacePainting
         {
             LineA = lineA, LineB = lineB, Scalp = new Vector3(hairC.R, hairC.G, hairC.B) * 0.7f,

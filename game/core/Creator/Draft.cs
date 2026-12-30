@@ -27,6 +27,8 @@ public static class CreatorDraft
     public static LookV2 Shuffle(LookV2 look, IReadOnlySet<string> parts, Wearing at, double seed, Catalogue? cat = null, IReadOnlySet<string>? keep = null)
     {
         var made = LookRandom.Randomize(look, parts, at, Cat(cat), new RngStream(seed).Next, true, keep);
+        // (The dice's hair is as nature gives it, mostly: what the player picks by hand is theirs.)
+        if (cat == null && parts.Any((p) => p is "hair" or "brows" or "details" && keep?.Contains(p) != true)) made = Natural.Settle(made, $"shuffle-{seed}", parts.Where((p) => keep?.Contains(p) != true).ToHashSet());
         bool face = parts.Contains("face") && keep?.Contains("face") != true, eyes = keep?.Contains("eyeShape") == true;
         if (!face && (!parts.Contains("eyeShape") || eyes)) return made;
         // (A new face is somebody else's, not the same head with its sliders moved.)

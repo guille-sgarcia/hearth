@@ -233,6 +233,7 @@ public static class PersonShape
             Min = new Vector3(lo.X - 0.09f, -0.03f, lo.Z - 0.1f),
             Max = new Vector3(hi.X + 0.09f, hi.Y + 0.06f, hi.Z + 0.1f),
         };
+        plan.Measure = () => new BodySkin(P, major, plan);
         var eyeL = J("eyeL"); var eyeR = J("eyeR"); var eyeTop = J("eyeTopL");
         return new ShapedPerson
         {

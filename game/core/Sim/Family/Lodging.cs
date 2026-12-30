@@ -182,7 +182,7 @@ public static class Lodging
             var seed = Life.Hash(world, house, salt, world.Clock.Day);
             var next = new RngStream((uint)(seed * uint.MaxValue)).Next;
             var frame = next() < 0.5 ? "feminine" : "masculine";
-            var look = LookRandom.RandomLook(LookData.CATALOGUE, next, frame);
+            var look = Natural.Settle(LookRandom.RandomLook(LookData.CATALOGUE, next, frame), house + salt + world.Clock.Day);
             var first = Family.FreshName(world, frame, house + salt);
             var id = Family.FreshId(world, first);
             var traits = new Traits { Sociability = Math.Round(0.2 + next() * 0.7, 2), Diligence = Math.Round(0.2 + next() * 0.7, 2), Playfulness = Math.Round(0.2 + next() * 0.7, 2), Neatness = Math.Round(0.2 + next() * 0.7, 2), NightOwl = next() < 0.2 };

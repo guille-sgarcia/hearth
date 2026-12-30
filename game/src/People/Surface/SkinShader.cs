@@ -137,27 +137,34 @@ void fragment() {
 	// Roots under the scalp, denser away from the hairline; at the line itself they are a hair here and there.
 	if (line_b.w > 0.0 && rest.y > line_a.x + line_b.z - 0.012) {
 		float in_hair = hairline(rest);
-		if (in_hair > -0.008) {
+		if (in_hair > -0.016) {
 			vec3 unshaved = c;
 			float stubble = hearth_noise(rest * vec3(1500.0, 900.0, 1500.0)), dense = smoothstep(-0.005, 0.011, in_hair + (stubble - 0.5) * 0.008);
 			hair = max(hair, dense * 0.8 * line_b.w);
 			c = mix(c, mix(scalp_color, vec3(0.36, 0.355, 0.345), grey) * (0.55 + 0.6 * stubble) + c * 0.12, dense * line_b.w * (0.55 + 0.45 * smoothstep(0.35, 0.7, stubble)));
 			// (Well under a close crop the skin is the hair's colour: from far off, where both are cut coarse, a corner of it may come through.)
 			c = mix(c, scalp_color, smoothstep(0.018, 0.03, in_hair) * step(0.85, line_b.w));
-" + PlayLight.Roots + @"
+" + Hairline.Roots + @"
 		}
 	}
 	if (freckles > 0.0) {
-		vec3 cell = rest * 470.0;
-		vec3 id = floor(cell);
-		vec3 at = fract(cell) - 0.5;
+		// Where the sun has been: the nose and the cheeks most, the shoulders and the outsides of the forearms a little, nowhere else.
+		float up = rest.y - line_a.x, side = abs(rest.x);
+		float sun = smoothstep(-0.005, 0.02, up) * (0.35 + 0.65 * smoothstep(0.075, 0.02, abs(up - 0.075)) * smoothstep(0.075, 0.03, side));
+		sun = max(sun, 0.40 * smoothstep(0.075, 0.12, side) * smoothstep(-0.20, -0.13, up) * smoothstep(-0.03, -0.07, up));
+		sun = max(sun, 0.36 * smoothstep(0.34, 0.40, side) * smoothstep(0.66, 0.60, side));
+		// (Some two millimetres apart, uneven in size and strength, in drifts; soft at the edge, and gone into the skin's tone where a pixel is wider than one.)
+		float fade = 1.0 - smoothstep(0.25, 0.9, max(length(dFdx(rest)), length(dFdy(rest))) * 430.0);
+		vec3 cell = rest * 430.0, id = floor(cell), at = fract(cell) - 0.5;
 		float pick = hearth_hash(id);
 		vec3 jitter = vec3(hearth_hash(id + 7.0), hearth_hash(id + 13.0), hearth_hash(id + 29.0)) - 0.5;
-		float spot = 1.0 - smoothstep(0.1 + pick * 0.14, 0.22 + pick * 0.14, length(at - jitter * 0.5));
-		float on = step(1.0 - freckles * 0.75, hearth_hash(id + 3.0));
+		float size = 0.12 + 0.20 * pick * pick, spot = 1.0 - smoothstep(size * 0.25, size + 0.10, length(at - jitter * 0.45));
+		float drift = 0.45 + 1.1 * hearth_noise(rest * 75.0);
+		float on = step(1.0 - freckles * 0.78 * sun * drift, hearth_hash(id + 3.0));
 		float fair = smoothstep(0.08, 0.35, dot(c, vec3(0.33)));
-		vec3 fleck = mix(vec3(0.72, 0.64, 0.6), vec3(0.62, 0.42, 0.3), fair);
-		c = mix(c, c * fleck, spot * on * COLOR.a * mix(0.45, 0.75, fair) * (1.0 - lip));
+		vec3 fleck = mix(vec3(0.80, 0.72, 0.68), vec3(0.78, 0.60, 0.47), fair);
+		float much = mix(0.10 * freckles * sun * drift, spot * on * (0.45 + 0.45 * hearth_hash(id + 19.0)), fade);
+		c = mix(c, c * fleck, much * COLOR.a * (1.0 - lip));
 	}
 
 	// ---- the lips: soft upright folds, moister than the skin about them

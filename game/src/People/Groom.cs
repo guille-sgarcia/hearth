@@ -24,9 +24,10 @@ internal static class Groom
                 float line = x + 0.38f - z * 0.12f;
                 float roll = Ramp(-0.55f, 0.5f, z) * Ramp(0.155f, 0.215f, p.Y) * Ramp(-0.1f, 0.48f, line);
                 float part = (1 - Ramp(0, 0.18f, MathF.Abs(line))) * crown * Ramp(-0.6f, 0, z);
-                return p + new Vector3(0.045f * roll, -0.015f * roll * (0.5f + x) - 0.013f * part, 0.024f * roll);
+                return p + new Vector3(0.034f * roll, -0.015f * roll * (0.5f + x) - 0.013f * part, 0.024f * roll);
             case "buzz":
-                return p + new Vector3(0.006f * x, 0.005f, 0.003f * z) * crown;
+                // (Close to the skin all over: lifted off it, its edge was a cap's.)
+                return p;
             case "crop":
                 float tuft = MathF.Sin(x * 10 + z * 2) * MathF.Cos(z * 9 - x * 3);
                 float fringe = Ramp(0.1f, 0.75f, z) * Ramp(0.16f, 0.202f, p.Y);
@@ -57,6 +58,15 @@ internal static class Groom
         }
     }
 
+    /// <summary>Which way a surface faces once it is shaped: carried along by two short steps laid on it, so the light finds the new form and not the old.</summary>
+    public static Vector3 Turned(HairLocks.Head h, Vector3 p, Vector3 n)
+    {
+        const float e = 0.004f;
+        var a = n.Cross(MathF.Abs(n.Y) < 0.9f ? Vector3.Up : Vector3.Right).Normalized(); var b = n.Cross(a);
+        var q = Shape(h, p); var turned = (Shape(h, p + a * e) - q).Cross(Shape(h, p + b * e) - q);
+        return turned.LengthSquared() < 1e-14f ? n : turned.Normalized();
+    }
+
     // A single soft arc across the brow. The growth solver stops at a
     // discrete step; ease out the last few millimetres of overshoot.
     public static void Fringe(HairLocks.Head h, HairLocks.Lock strand)
@@ -64,14 +74,14 @@ internal static class Groom
         var pts = strand.Points;
         var tip = pts[^1];
         float x = tip.X / h.FaceHalf;
-        float end = h.FringeY + 0.001f + 0.003f * x + 0.014f * MathF.Exp(-MathF.Pow((x - 0.46f) * 4, 2)) + strand.Seed * 0.002f;
+        float end = h.FringeY + 0.001f + 0.003f * x + 0.014f * MathF.Exp(-MathF.Pow((x - 0.46f) * 4, 2)) + (strand.Seed - 0.6f) * 0.013f;
         float delta = Math.Clamp(end - tip.Y, -0.009f, 0.022f);
         for (int i = 1; i < pts.Count; i++)
             pts[i] += new Vector3(x < 0.46f ? -0.007f : 0.004f, delta, 0.001f) * Ramp(0.4f, 1, i / (pts.Count - 1f));
-        strand.Taper = 0.86f;
-        strand.Point = 0.36f;
-        strand.Sparse = 0.32f;
-        strand.Blunt = 0.5f;
+        strand.Taper = 0.70f;
+        strand.Point = 0.75f;
+        strand.Sparse = 0.42f;
+        strand.Blunt = 0.15f;
     }
 
     // Each section has a continuous core and two close wraps with opposite

@@ -19,7 +19,7 @@ public class SculptTests
         while (!Directory.Exists(Path.Combine(root, "public/models"))) root = Path.GetDirectoryName(root)!;
         Sculpt.Path = Path.Combine(root, "game/people/heads.bin");
         var asset = HumanAsset.Parse(File.ReadAllBytes(Path.Combine(root, "public/models/human.bin")));
-        foreach (var name in new[] { "woman", "man", "child", "smile" }.Concat(Heads.WOMEN).Concat(Heads.MEN))
+        foreach (var name in new[] { "woman", "man", "child", "smileF", "smileM", "grinF", "grinM" }.Concat(Heads.WOMEN).Concat(Heads.MEN))
         {
             Assert.True(Sculpt.Shapes.TryGetValue(name, out var s), $"no head for {name}");
             Assert.Equal(asset.Joints.Length * 3, s!.Joints.Length);
@@ -101,5 +101,46 @@ public class SculptTests
         float one = Head(1); Assert.True(Head(0) < one && one < Head(2)); Assert.Equal(one, Head(1));
         using (Style.For(2)) Assert.Equal(2, System.Threading.Tasks.Task.Run(() => Style.Step).Result);
         Assert.Equal(was, Style.Step);
+    }
+
+    /// <summary>
+    /// In a smile the lips stretch and thin and the corners go up and back; parted, the upper teeth show under the lip and behind it, and
+    /// end above the lower one, on every head and in every way of smiling.
+    /// </summary>
+    [Fact]
+    public void ASmileDrawsTheLipsOffTheTeeth()
+    {
+        foreach (var name in Heads.WOMEN.Concat(Heads.MEN))
+        {
+            var person = Shaped($"{{\"frame\":\"{(Heads.MEN.Contains(name) ? "masculine" : "feminine")}\",\"head\":\"{name}\"}}"); var P = person.Human.Positions; var asset = person.Human.Asset;
+            var one = Sculpt.Smile(person, false); var two = Sculpt.Smile(person, true); Vector3 At(int v, float a, float b) => new(P[v * 3] + one[v * 3] * a + two[v * 3] * b, P[v * 3 + 1] + one[v * 3 + 1] * a + two[v * 3 + 1] * b, P[v * 3 + 2] + one[v * 3 + 2] * a + two[v * 3 + 2] * b);
+            foreach (var c in asset.Landmarks["mouthCorners"]) { var d = At(c, 1, 0) - At(c, 0, 0); Assert.True(d.X * MathF.Sign(P[c * 3]) > 0.0015f && d.Y > 0.0015f && d.Z < -0.0015f, $"{name}: a corner goes {d * 1000}"); }
+            var (teeth, _, _) = Sculpt.Teeth(person); int mid = teeth.Length / 3 / 2 * 3; var loop = asset.Landmarks["lipLoop"].Where(v => MathF.Abs(P[v * 3]) < 0.006f).Select(v => At(v, 1, 1)).ToArray();
+            float high = loop.Max(p => p.Y), low = loop.Min(p => p.Y), front = loop.Max(p => p.Z);
+            Assert.True(teeth[mid].Y > high && teeth[mid + 2].Y < high - 0.001f && teeth[mid + 2].Y > low - 0.001f, $"{name}: teeth from {teeth[mid].Y} to {teeth[mid + 2].Y} in a mouth from {low} to {high}");
+            Assert.True(teeth[mid + 1].Z < front + 0.0005f, $"{name}: the teeth stand {(teeth[mid + 1].Z - front) * 1000:0.0} mm before the lips");
+        }
+        // Four ways of it, shared out over people, and each parts the lips later or less than the broad one.
+        var ways = Enumerable.Range(0, 200).GroupBy(i => Sculpt.WayOf(Appearance.FromJson($"{{\"head\":\"{Heads.Of($"p{i}", "feminine")}\"}}")).Name).ToDictionary(g => g.Key, g => g.Count());
+        Assert.Equal(4, ways.Count); Assert.All(ways.Values, n => Assert.True(n > 20));
+        foreach (var way in Sculpt.Ways) { Assert.Equal(0, way.Parted(0.2f)); Assert.True(way.Parted(1) > 0.05f); Assert.True(way.Parted(1) <= Sculpt.Ways[2].Parted(1)); }
+    }
+
+    /// <summary>What nature does: most hair is a colour people are born with, dark on deep skin; everyone has brows, in the hair's tone; freckles are for the fair.</summary>
+    [Fact]
+    public void MadeUpPeopleHaveHairPeopleAreBornWith()
+    {
+        int dyed = 0, freckled = 0; const int N = 400;
+        for (int i = 0; i < N; i++)
+        {
+            var look = Natural.Settle(LookRandom.RandomLook(Hearth.Core.Sim.Look.LookData.CATALOGUE, new RngStream((uint)(i * 31 + 5)).Next), $"n{i}"); var p = look.Person;
+            if (!Hearth.Core.Sim.Look.LookData.NATURAL_HAIR.Contains(p.HairColor.Base)) dyed++;
+            if (p.Details.Get("freckles") is not null) freckled++;
+            Assert.NotEqual("brow.bare", p.Brows.Id); Assert.True(p.Brows.Follow);
+        }
+        Assert.InRange(dyed, 1, N / 25); Assert.InRange(freckled, 4, N / 6);
+        // (Under a dye the brows are brown, not violet.)
+        var brow = Individual.Undyed(LookPalette.Hair("#6a3a7a")); Assert.True(brow.R > brow.G && brow.G > brow.B);
+        Assert.True(Individual.Aged(52) > 2.5 * Individual.Aged(36) && Individual.Aged(29) < 0.06);
     }
 }

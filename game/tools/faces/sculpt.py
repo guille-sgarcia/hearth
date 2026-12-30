@@ -354,27 +354,61 @@ def m4(h):
 WOMEN, MEN = dict(mira=mira, nia=nia, adele=adele, maren=maren, tess=tess, f1=f1, f2=f2, f3=f3, f4=f4), dict(jonah=jonah, hugo=hugo, ren=ren, soren=soren, m1=m1, m2=m2, m3=m3, m4=m4)
 def everyone(a): return {**{n: own(woman, a, 0, f) for n, f in WOMEN.items()}, **{n: own(man, a, 1, f) for n, f in MEN.items()}}
 
-def smile(a, h=None):
-    """The smile, on the woman's head: the corners travel out, up and back round the teeth, the cheeks rise in front of them, the lower lids follow."""
-    h = woman(a); h.P1 = h.P.copy(); P = h.P; my = P[a.lm['lipLoop'], 1].mean(); cx = np.abs(P[a.lm['mouthCorners'], 0]).max()
-    x = np.abs(P[:, 0]); u = np.clip(x / cx, 0, 1.2); s = np.sign(P[:, 0]); d = np.zeros_like(P)
-    lips = (h.ring <= 12) | a.inside & (np.hypot(P[:, 0], P[:, 1] - my) < 45) & (P[:, 2] > -25)
-    # (The upper lip rises off the canines and hangs between them; the lower one draws down from the middle: a smile, not a lifted box.)
-    edge = np.clip(1 - h.ring / 9, 0, 1) # (1 at the lips' line, 0 at the edge of the red: the lip thins, it does not only move)
-    bow = np.where(h.upper, (1.1 + 1.5 * edge) * np.exp(-(u / .72) ** 4), -(.5 + .7 * edge) * np.exp(-(u / .6) ** 2))
-    d[:, 0] = s * 7.2 * u; d[:, 1] = 7.4 * u ** 2.1 - .8 - (P[:, 1] - my) * .10 + bow; d[:, 2] = -(3.6 * u ** 2 + .2)
-    d[a.inside] *= np.clip(1 - (6 - P[a.inside, 2]) / 40, 0, 1)[:, None]
-    # the apples, high and full, and the lower lids they push up, as a few points the sheet has to pass through
-    known = lips.copy()
-    for at, r, mv in (((36, -26, 17), 6, (1.8, 6.6, 6.4)), ((32, -15, 14), 4, (.3, 3.6, 2.0)), ((54, -32, -8), 5, (1.4, 2.8, 1.8))):
-        for sx in (1, -1): q = a.skin & (np.linalg.norm(P - np.array(at) * [sx, 1, 1], axis=1) < r); known |= q; d[q] = np.array(mv) * [sx, 1, 1]
-    loops = np.r_[a.lm['eyeLoopL'], a.lm['eyeLoopR']]
-    for n in 'LR':
-        c = h.joint('eye' + n); r = np.linalg.norm(h.joint('eyeTop' + n) - c); l = P[a.lm['eyeLoop' + n]]; x0, x1 = l[:, 0].min(), l[:, 0].max(); q = P - c; t = np.clip((P[:, 0] - x0) / (x1 - x0), 0, 1); line = np.interp(P[:, 0], [x0, x1], [l[l[:, 0].argmin(), 1], l[l[:, 0].argmax(), 1]])
-        low = (np.linalg.norm(q, axis=1) < r * 1.32) & (q[:, 2] > 0) & (P[:, 1] < line - .3); known |= low; d[low] = np.c_[0 * t, 2.5 * np.sin(np.pi * t) ** .8, .5 * np.sin(np.pi * t)][low]
-    free = (h.w > .5) & (P[:, 2] > -45) & (P[:, 1] < 4) & (P[:, 1] > my - 34) & ~((x < 15) & (P[:, 1] > -44)) & ~np.isin(np.arange(len(P)), loops)
-    v = h.spread(known, d, free); v[lips & a.inside] = d[lips & a.inside]; h.P = P + v
-    return h
+def lower(a):
+    """How far each point goes with the lower jaw, 0 to 1."""
+    i, t = a.targets['expr-jaw']; o, k = t['offset'], t['count']; d = np.zeros(len(a.P)); np.add.at(d, a.ti[o:o + k], a.td[o:o + k, 1] * t['scale']); return ease(.15, .7, d / d.min())
+
+def smiles(a, base):
+    """Two shapes on a frame's own head. The smile: the corners go back and up into the cheek, both lips stretch thin and flat, the cheeks
+    rise and the lower lids with them. The grin, over it: the upper lip is drawn up off the teeth, thinner still, and the lower one lets go."""
+    h = base(a); P = h.P; lip = a.lm['lipLoop']; my = P[lip, 1].mean(); cx = np.abs(P[a.lm['mouthCorners'], 0]).max(); cy = P[a.lm['mouthCorners'], 1].mean()
+    x = np.abs(P[:, 0]); u = np.clip(x / cx, 0, 1.25); s = np.sign(P[:, 0]); v_ = np.minimum(u, 1)
+    # (Which lip a point goes with is told by what the jaw takes with it: behind the line the two overlap, and their heights say nothing.)
+    U = 1 - lower(a); mid = lambda r, up: P[(h.ring == r) & (x < 3) & ((U > .5) == up) & (np.abs(P[:, 1] - my) < 25)]
+    front = lambda up: max(range(3, 11), key=lambda r: (mid(r, up)[:, 1].mean() * (-1 if up else 1)) if len(mid(r, up)) else -999)
+    ru, rl, re = front(True), front(False), 14; rs = (ru, rl); q = np.clip((h.ring - np.where(U > .5, ru, rl)) / (re - np.where(U > .5, ru, rl)), 0, 1); red = np.where(U > .5, mid(re, True)[:, 1].mean() - mid(ru, True)[:, 1].mean(), mid(rl, False)[:, 1].mean() - mid(re, False)[:, 1].mean()) * (1 - .55 * v_ ** 2)
+    mouth = (h.ring <= re) | a.inside & (np.hypot(P[:, 0], P[:, 1] - my) < 45) & (P[:, 2] > -25); q = np.where(a.inside, 0, q)
+    deep = np.where(a.inside, np.clip(1 - (10 - P[:, 2]) / 40, 0, 1), 1)[:, None]; plump = 4 * q * (1 - q)
+    def sheet(d, points, low, top, wide=.5):
+        """The mouth's own move carried over the cheeks, through the points given."""
+        known = mouth.copy(); d = d.copy()
+        for at, r, mv in points:
+            for sx in (1, -1): k = a.skin & ~mouth & (np.linalg.norm(P - np.array(at) * [sx, 1, 1], axis=1) < r); known |= k; d[k] = np.array(mv) * [sx, 1, 1]
+        loops = np.r_[a.lm['eyeLoopL'], a.lm['eyeLoopR']]
+        for n in 'LR':
+            c = h.joint('eye' + n); r = np.linalg.norm(h.joint('eyeTop' + n) - c); l = P[a.lm['eyeLoop' + n]]; x0, x1 = l[:, 0].min(), l[:, 0].max(); e = P - c; t = np.clip((P[:, 0] - x0) / (x1 - x0), 0, 1); line = np.interp(P[:, 0], [x0, x1], [l[l[:, 0].argmin(), 1], l[l[:, 0].argmax(), 1]])
+            k = (np.linalg.norm(e, axis=1) < r * 1.32) & (e[:, 2] > 0) & (P[:, 1] < line - .3); known |= k; d[k] = np.c_[0 * t, low * np.sin(np.pi * t) ** .8, .3 * low * np.sin(np.pi * t)][k]
+        free = (h.w > .5) & (P[:, 2] > -50) & (P[:, 1] < 4) & (P[:, 1] > my - 36) & ~((x < 13) & (P[:, 1] > my + 20)) & ~np.isin(np.arange(len(P)), loops)
+        o = h.spread(known, d, free); o[mouth & a.inside] = d[mouth & a.inside]; return o
+    ey = h.joint('eyeL')[1]; ch = (cy - ey) / -58.0
+    # ---- the smile
+    d = np.zeros_like(P); d[:, 0] = s * 6.6 * u; d[:, 1] = 7.0 * v_ ** 1.7 + 5 * (u - v_) - 1.0 + (U * -.30 + (1 - U) * .20) * red * q; d[:, 2] = -(5.2 * u ** 2 + .9) - 1.4 * plump * (1 - .5 * v_) + U * 2.0 * (1 - q) * (1 - v_ ** 2)
+    one = sheet(d * deep, [((37, -26 * ch, 16), 6, (1.8, 6.0, 5.4)), ((32, -15 * ch, 14), 4, (.3, 3.2, 1.8)), ((55, -32 * ch, -8), 5, (1.4, 2.6, 1.4)), ((cx + 9, cy + 9, 14), 4, (5.4, 6.2, 1.6)), ((cx - 1, cy + 14, 26), 3, (2.6, 3.0, -1.2))], 2.3, 0)
+    # ---- the grin over it
+    lift = np.minimum(5.0, 2.4 + .40 * red); more = 1.35 if base is man else 1; arc = np.clip(1 - v_ ** 2.6, 0, 1); d = np.zeros_like(P)
+    d[:, 0] = s * 2.4 * u; d[:, 1] = 1.6 * v_ ** 2 + U * (lift * (1 - q) + 2.2 * q) * arc - (1 - U) * (4.4 * (1 - q) + 3.5 * q) * more * np.clip(1 - v_ ** 2, 0, 1); d[:, 2] = -(2.2 * u ** 2) - (U * 1.0 + (1 - U) * .5) * arc - .5 * plump
+    # (The lip keeps a little of its red facing forward: it is drawn over the teeth, never rolled under.)
+    two = sheet(d * deep, [((37, -26 * ch, 16), 6, (.9, 2.6, 2.4)), ((32, -15 * ch, 14), 4, (.1, 1.4, .8)), ((cx + 9, cy + 9, 14), 4, (2.6, 2.6, 1.2)), ((cx - 1, cy + 14, 26), 3, (1.2, 1.4, -.8))], 1.0, 0)
+    return h, one, two, rs
+
+def smiling(a, h, one, two, rs, w=1, g=1, yaw=0, size=460):
+    """Clay with the mouth's inside and the teeth in it, as the game makes them."""
+    P = h.P + one * w + two * g; t = teeth(a, h, one, two, rs); inside = a.tri[np.isin(a.region[a.triR[:, 0]], [a.regions.index('mouth')])]
+    n = len(P); V = np.vstack([P, t[0]]); tri = np.vstack([a.skinTri, inside, t[1] + n]); col = np.vstack([np.tile([.80, .62, .52], (n, 1)), t[2]]); col[:n][a.inside & (P[:, 1] < -30)] = [.16, .05, .05]
+    U = 1 - lower(a); red = (h.ring >= np.where(U > .5, rs[0], rs[1]) - 3) & (h.ring < 14); col[:n][red] = [.72, .40, .36]
+    class A: pass
+    b = A(); b.__dict__.update(a.__dict__); b.tri = tri; b.skinTri = tri
+    return clay(b, V * MM, h.J * MM, yaw, size, at=np.array([0, -.030, -.02]), fov=13, iris=.0069, paint=col)
+
+def teeth(a, h, one, two, rs, n=57):
+    """The upper row, fitted behind the lips as they are in the grin: along the inside of the upper lip's edge, down to a soft arc above the lower one."""
+    P = h.P + one + two; cx = np.abs(P[a.lm['mouthCorners'], 0]).max(); U = 1 - lower(a); k = np.where((h.ring == rs[0]) & (U > .5))[0]; l = np.where((h.ring == rs[1]) & (U <= .5))[0]
+    X = np.linspace(-.9, .9, n) * cx
+    def line(v, x): o = np.argsort(P[v, 0]); return np.interp(x, P[v[o], 0], P[v[o], 1]), np.interp(x, P[v[o], 0], P[v[o], 2])
+    yu, z = line(k, X); yl, _ = line(l, X); z0 = z[n // 2]; e = np.abs(X) / cx; z = np.minimum(z, z0 - (z0 - np.interp(.9 * cx, X, z)) * (e / .9) ** 2.2) - 1.9 - 1.5 * e ** 4
+    tooth = np.abs(np.sin(np.linspace(0, 1, n) * np.pi * 8)); bottom = yu + (yl - yu) * .80 + .7 * (1 - tooth ** .5) * (1 - e); top = yu + 6
+    V = np.concatenate([np.c_[X, top, z - .8], np.c_[X, (top + bottom) / 2, z], np.c_[X, bottom, z - .3]]); i = np.arange(n - 1); T = np.concatenate([np.c_[i, i + n, i + 1], np.c_[i + 1, i + n, i + n + 1], np.c_[i + n, i + 2 * n, i + n + 1], np.c_[i + n + 1, i + 2 * n, i + 2 * n + 1]])
+    c = np.array([.95, .90, .80]) * ((.86 + .14 * tooth ** .35) * (1 - .45 * (e / .9) ** 3))[:, None]; return V, T, np.concatenate([c * .7, c * .95, c])
 
 PARTS = ('face', 'eyes', 'nose', 'mouth', 'jaw')
 def parts(a):
@@ -391,6 +425,8 @@ def parts(a):
     out[:, a.inside] = np.where(out[:, a.inside] == out[:, a.inside].max(0), 1, 0); return out / out.sum(0)
 JOINT_PART = dict(eye=1, mouth=3, teeth=3, tongue=3, jaw=4)
 
+def a_rings(a): return woman(a).ring
+
 def pack(a, shapes, path=GAME + '/people/heads.bin'):
     """{name: (dP, dJ)} in millimetres of the drawn head, written in the asset's own metres."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -401,6 +437,8 @@ def pack(a, shapes, path=GAME + '/people/heads.bin'):
             f.write(n.encode().ljust(16, b'\0') + struct.pack('<if', len(i), k) + i.astype('<u2').tobytes() + np.round(d[i] / k).astype('<i2').tobytes() + (dJ * MM / 1.089).astype('<f4').tobytes())
         q = np.round(parts(a) * 255).astype('u1'); f.write(b'PART' + struct.pack('<ii', *q.shape) + q.tobytes())
         f.write(bytes(next((k for n, k in JOINT_PART.items() if j.startswith(n)), 0) for j in a.joints))
+        h = a_rings(a); U = 1 - lower(a)
+        for up in (1, 0): i = np.where((h == 3) & ((U > .5) == bool(up)))[0]; i = i[np.argsort(a.P[i, 0])]; f.write(b'LIPS' + struct.pack('<i', len(i)) + i.astype('<u2').tobytes())
     print(path, os.path.getsize(path) // 1024, 'KB', list(shapes))
 def delta(h): return h.P - h.P0, h.J - h.J0
 
@@ -409,10 +447,10 @@ if __name__ == '__main__':
     if '--marks' in sys.argv:
         for g in ('female', 'male'): print(g); print('\n'.join(f'  {k:12} {np.round(v, 1)}' for k, v in landmarks(Head(a, {f"race-{g}": 1})).items()))
     if '--woman' in sys.argv: show('w', [Tools(a, {'race-female': 1, **closed()}), woman(a)], 560, iris=.0066)
-    if '--all' in sys.argv: show('w', [woman(a), smile(a), man(a), child(a)], 480, iris=.0069)
+    if '--all' in sys.argv: show('w', [woman(a), man(a), child(a)], 480, iris=.0069)
     if '--them' in sys.argv:
         e = everyone(a); f = os.path.expanduser('~/tower-work/out/people/them.png'); g = list(e.items())
         col([row([h.look(y, 330, iris=.0069) for n, h in g[i:i + 5]] + [Image.new('RGB', (330, 330))] * (5 - len(g[i:i + 5]))) for i in (0, 5) for y in (0, .72)]).save(f)
     if '--export' in sys.argv: 
-        c, m = child(a), smile(a); z = np.zeros_like(m.J)
-        pack(a, {'woman': delta(woman(a)), 'man': delta(man(a)), 'child': (c.P - c.P1, c.J - c.J1), 'smile': (m.P - m.P1, z), **{n: (h.P - h.P1, h.J - h.J1) for n, h in everyone(a).items()}})
+        c = child(a); z = np.zeros_like(c.J); f, m = smiles(a, woman), smiles(a, man)
+        pack(a, {'woman': delta(woman(a)), 'man': delta(man(a)), 'child': (c.P - c.P1, c.J - c.J1), 'smileF': (f[1], z), 'grinF': (f[2], z), 'smileM': (m[1], z), 'grinM': (m[2], z), **{n: (h.P - h.P1, h.J - h.J1) for n, h in everyone(a).items()}})

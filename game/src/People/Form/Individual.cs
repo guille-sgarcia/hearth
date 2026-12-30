@@ -82,13 +82,35 @@ public static class Individual
     /// </summary>
     public static Appearance Known(Appearance look, string? id, string? stage = null)
     {
-        double aged = stage switch { "adult" => 0.22, "elder" => 0.8, _ => 0 };
+        // ("adult:52": the stage, and the years where they are known.)
+        var part = stage?.Split(':') ?? [];
+        double aged = part.Length == 2 && double.TryParse(part[1], System.Globalization.CultureInfo.InvariantCulture, out var years) ? Aged(years) : stage switch { "adult" => 0.22, "elder" => 0.8, _ => 0 };
         bool headless = Heads.Read(look.Text(Heads.KEY)) is null && id is not null;
         if (!headless && aged == 0) return look;
         var own = look.Clone();
         if (aged > 0) own.SetExtra("aged", aged);
         if (headless) own.SetExtra(Heads.KEY, Heads.FIRST.Contains(id!) ? id! : Heads.Of(id!, look.Feminine ? "feminine" : "masculine"));
         return own;
+    }
+
+    /// <summary>How far the years show, 0 to 1: hardly at thirty, plainly at fifty, wholly at eighty-five.</summary>
+    public static double Aged(double years)
+    {
+        (double At, double Much)[] by = [(26, 0), (36, 0.16), (44, 0.34), (52, 0.56), (64, 0.74), (76, 0.9), (86, 1)];
+        for (int i = 1; i < by.Length; i++) if (years < by[i].At) return Math.Max(0, by[i - 1].Much + (by[i].Much - by[i - 1].Much) * (years - by[i - 1].At) / (by[i].At - by[i - 1].At));
+        return 1;
+    }
+
+    /// <summary>
+    /// The colour brows and a beard grow in under hair of this colour (linear): the hair's own, a little darker. Hair no one is born with
+    /// is a dye, and the brows and beard under it are brown.
+    /// </summary>
+    public static Rgb Undyed(Rgb hair)
+    {
+        float most = MathF.Max(hair.R, MathF.Max(hair.G, hair.B)), least = MathF.Min(hair.R, MathF.Min(hair.G, hair.B));
+        if (most <= 0.02f || (most - least) / most < 0.2f || (hair.R >= hair.G && hair.G >= hair.B * 1.02f)) return hair;
+        float light = Math.Clamp(0.3f * hair.R + 0.6f * hair.G + 0.1f * hair.B, 0.018f, 0.10f);
+        return new Rgb(light * 1.35f, light * 0.86f, light * 0.58f);
     }
 
     /// <summary>What years do to a face and a body, as targets at full age: flesh lower and thinner, bone nearer the skin.</summary>

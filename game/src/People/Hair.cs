@@ -160,7 +160,7 @@ public static class HairBuilder
             {
                 // (It rises slowly: a quick step was a shelf behind the hairline, like a band worn round the head.)
                 float deep = Smooth(0, (kind == "short" ? 0.05f : 0.058f) * 1.5f, inside);
-                float high = -0.0035f + (style == "buzz" ? 0.0048f * Smooth(-0.002f, 0.016f, inside) : 0.0042f * Smooth(-0.002f, 0.008f, inside) + 0.02f * deep);
+                float high = -0.0035f + (style == "buzz" ? 0.0048f * Smooth(-0.002f, 0.016f, inside) + 0.0025f * Smooth(0.012f, 0.05f, inside) : 0.0042f * Smooth(-0.002f, 0.008f, inside) + 0.02f * deep);
                 dd = Field.Smax(dd, skin - high, 0.002f);
             }
             // Combed: fine ridges running down from the part.
@@ -351,9 +351,9 @@ public static class HairBuilder
                 float lift = Smooth(0.08f, 0.2f, ly);
                 var c = root.Lerp(hair, (locks is null ? 0.55f : kind == "short" ? 0.62f : 0) + 0.3f * lift);
                 bool edge = kind == "short" || z - pivot.Z > cz + rz * 0.2f;
-                float dense = edge ? Smooth(0.0005f, style == "buzz" ? 0.024f : 0.012f, line.Inside(x - pivot.X, ly, z - pivot.Z)) : 1;
+                float dense = edge ? Smooth(0.0005f, style == "buzz" ? 0.050f : 0.017f, line.Inside(x - pivot.X, ly, z - pivot.Z)) : 1;
                 if (styled && style == "buzz")
-                    dense *= Smooth(0.11f, 0.172f, ly);
+                    dense *= Smooth(0.082f, 0.185f, ly);
                 if (styled && style == "sidepart")
                     c *= 1 - 0.63f * Smooth(0.009f, 0, MathF.Abs(x - pivot.X - part)) * lift;
                 if (hangs)
@@ -362,14 +362,14 @@ public static class HairBuilder
                     float down = Smooth(eyeY, eyeY - 0.05f, ly);
                     dense = MathF.Min(dense, Smooth(foot + 0.012f, foot + (kind == "long" ? 0.075f : 0.06f), ly));
                     float edgeZ = cz + rz * 0.42f;
-                    if (kind == "long") edgeZ = MathF.Min(edgeZ, cz - 0.012f + 0.142f * (1 - Smooth(chinY + 0.075f, chinY + 0.005f, ly)));
+                    if (kind == "long") edgeZ = MathF.Min(edgeZ, cz - 0.012f + 0.142f * (1 - Smooth(chinY + 0.115f, chinY + 0.045f, ly)));
                     dense = MathF.Min(dense, 1 - down * Smooth(edgeZ - 0.032f, edgeZ - 0.018f, z - pivot.Z));
                     c *= 1 - 0.3f * down;
                 }
                 hem[v] = edge && line.Inside(x - pivot.X, ly, z - pivot.Z) is > -0.002f and < 0.009f;
                 colors[v] = new Color(c.R, 0.5f, dense, style == "buzz" ? 0.2f : styled ? 0.52f : 1);
                 Weigh(verts[v] - pivot, false, 0, bones, weights, v * 4);
-                if (styled) verts[v] = pivot + Groom.Shape(head, verts[v] - pivot);
+                if (styled) { var at = verts[v] - pivot; normals[v] = Groom.Turned(head, at, normals[v]); facing[v] = Groom.Turned(head, at, facing[v]); verts[v] = pivot + Groom.Shape(head, at); }
                 if (hat is not null) verts[v] = hat.Press(verts[v]);
             }
             var index = new int[surface.Indices.Length];
@@ -397,6 +397,7 @@ public static class HairBuilder
             {
                 var lp = swept.Positions[v];
                 verts[v] = (styled ? Groom.Shape(head, lp) : lp) + pivot;
+                if (styled) normals[v] = Groom.Turned(head, lp, normals[v]);
                 float along = swept.Along[v];
                 var lk = locks[swept.LockOf[v]];
                 var c = root.Lerp(hair, 0.45f + 0.55f * Smooth(0, 0.25f, along)).Lerp(tip, Smooth(0.6f, 1, along) * (kind == "short" ? 0.25f : 0.6f)) * swept.Shade[v];

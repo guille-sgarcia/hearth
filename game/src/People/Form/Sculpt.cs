@@ -20,6 +20,8 @@ public static class Sculpt
     /// <summary>The parts a face is put together from; how much of each vertex is each part's (they sum to one), and which part each joint goes with.</summary>
     public static readonly string[] Parts = ["face", "eyes", "nose", "mouth", "jaw"];
     static byte[][] _parts = []; static byte[] _jointPart = [];
+    /// <summary>The edges of the two lips where they meet, from one corner to the other.</summary>
+    static ushort[] _upper = [], _lower = [];
     static readonly object _lock = new();
 
     /// <summary>The shapes by name, read once (a file of the project's, or a path of the tools').</summary>
@@ -51,6 +53,12 @@ public static class Sculpt
         int parts = r.ReadInt32(), verts = r.ReadInt32();
         _parts = new byte[parts][]; for (int i = 0; i < parts; i++) _parts[i] = r.ReadBytes(verts);
         _jointPart = r.ReadBytes(joints);
+        foreach (bool up in new[] { true, false })
+        {
+            if (Encoding.ASCII.GetString(r.ReadBytes(4)) != "LIPS") throw new InvalidDataException("heads.bin: no lips");
+            var edge = new ushort[r.ReadInt32()]; Buffer.BlockCopy(r.ReadBytes(edge.Length * 2), 0, edge, 0, edge.Length * 2);
+            if (up) _upper = edge; else _lower = edge;
+        }
         return all;
     }
 
@@ -92,6 +100,81 @@ public static class Sculpt
         var from = own.Split('.'); double much = 1 - 0.55 * young;
         if (from.Length == 1) Add(own, much, positions, joints);
         else for (int i = 0; i < Parts.Length && i < from.Length; i++) AddPart(from[i], i, Parts[i] == "mouth" ? 1 - 0.8 * young : much, positions, joints);
+    }
+
+    /// <summary>
+    /// A way of smiling: how wide it goes, from what strength of feeling the lips part and over how much more of it, how far they part
+    /// at the most, and how much more the one side does than the other.
+    /// </summary>
+    public sealed record Way(string Name, float Wide, float Onset, float Over, float Open, float Lean)
+    {
+        /// <summary>How far the lips are parted over a smile this strong (the grin's weight).</summary>
+        public float Parted(float smile) { float t = Math.Clamp((smile - Onset) / Over, 0, 1); return Open * t * t * (3 - 2 * t); }
+    }
+    public static readonly Way[] Ways =
+    [
+        new("closed", 1.00f, 0.80f, 0.40f, 0.42f, 0),
+        new("small", 0.80f, 0.45f, 0.40f, 0.62f, 0),
+        new("broad", 1.10f, 0.32f, 0.50f, 1.00f, 0),
+        new("lopsided", 0.95f, 0.50f, 0.45f, 0.66f, 0.42f),
+    ];
+    static readonly Dictionary<string, int> Known = new() { ["mira"] = 2, ["nia"] = 1, ["adele"] = 0, ["maren"] = 3, ["tess"] = 2, ["jonah"] = 3, ["hugo"] = 0, ["ren"] = 1, ["soren"] = 2 };
+
+    /// <summary>How this person smiles: the residents' own, and everyone else's by their face, so always the same.</summary>
+    public static Way WayOf(Appearance look)
+    {
+        var key = look.Text(Hearth.Core.Sim.Look.Heads.KEY) ?? "";
+        if (Known.TryGetValue(key, out int known)) return Ways[known];
+        uint h = 2166136261; foreach (char c in key) h = (h ^ c) * 16777619;
+        h ^= h >> 15; h *= 2246822519; h ^= h >> 13;
+        return Ways[h % 4];
+    }
+
+    /// <summary>A person's smile at its fullest with the lips together, or what parting them adds to it.</summary>
+    public static float[] Smile(ShapedPerson person, bool grin)
+    {
+        var look = person.Look; var d = new float[person.Human.Positions.Length]; var way = WayOf(look);
+        double male = Growth.Frame(look, HumanLook.FrameGender(look.Frame)), much = 1 - 0.28 * Growth.Youth(look);
+        Add(grin ? "grinF" : "smileF", (1 - male) * much, d); Add(grin ? "grinM" : "smileM", male * much, d);
+        var P = person.Human.Positions; float side = look.Text(Hearth.Core.Sim.Look.Heads.KEY)?.Length % 2 == 0 ? 1 : -1;
+        for (int v = 0; v < d.Length; v += 3)
+        {
+            if (d[v] == 0 && d[v + 1] == 0 && d[v + 2] == 0) continue;
+            float t = Math.Clamp(P[v] / 0.024f, -1, 1), one = 1 + side * way.Lean * t * (1.5f - 0.5f * t * t);
+            float w = one * (grin ? 1 : way.Wide);
+            d[v] *= w; d[v + 1] *= w; d[v + 2] *= w;
+        }
+        return d;
+    }
+
+    /// <summary>
+    /// The upper row of teeth, fitted to the person's own mouth: along the inside of the upper lip's edge as it is in their grin, down to
+    /// a soft arc a little above the lower one's. Three points a step: gum, middle, edge.
+    /// </summary>
+    public static (Godot.Vector3[] At, float[] Tooth, float[] Out) Teeth(ShapedPerson person, int steps = 64)
+    {
+        _ = Shapes;
+        var P = person.Human.Positions; var one = Smile(person, false); var two = Smile(person, true); var gain = person.Gain;
+        Godot.Vector3[] Edge(ushort[] lip) { var e = new Godot.Vector3[lip.Length]; for (int i = 0; i < e.Length; i++) { int v = lip[i], k = v * 3; e[i] = new(P[k] + (one[k] + two[k]) * gain[v], P[k + 1] + (one[k + 1] + two[k + 1]) * gain[v], P[k + 2] + (one[k + 2] + two[k + 2]) * gain[v]); } Array.Sort(e, (a, b) => a.X.CompareTo(b.X)); return e; }
+        var up = Edge(_upper); var low = Edge(_lower);
+        static Godot.Vector3 On(Godot.Vector3[] e, float x)
+        {
+            int i = 1; while (i < e.Length - 1 && e[i].X < x) i++;
+            return e[i - 1].Lerp(e[i], Math.Clamp((x - e[i - 1].X) / MathF.Max(1e-6f, e[i].X - e[i - 1].X), 0, 1));
+        }
+        float x0 = up[0].X, x1 = up[^1].X, mid = (x0 + x1) / 2, half = (x1 - x0) / 2 * 0.92f, front = On(up, mid).Z, back = MathF.Min(On(up, mid - half).Z, On(up, mid + half).Z);
+        var at = new Godot.Vector3[(steps + 1) * 3]; var tooth = new float[steps + 1]; var far = new float[steps + 1];
+        // (The two in front are the widest, and those at the side stand turned away.)
+        for (int i = 0; i <= steps; i++)
+        {
+            float t = -1 + 2f * i / steps, e = MathF.Abs(t), x = mid + half * t; var u = On(up, x); var l = On(low, x);
+            float z = MathF.Min(u.Z, front - (front - back) * MathF.Pow(e, 2.2f)) - 0.0019f - 0.0014f * e * e * e * e;
+            float n = 4.4f * MathF.Pow(e, 0.90f), gap = MathF.Abs(MathF.Sin(n * MathF.PI)); tooth[i] = gap; far[i] = e;
+            float edge = u.Y + (l.Y - u.Y) * 0.80f + 0.0008f * (1 - MathF.Sqrt(gap)) * (1 - e) + (MathF.Floor(n) == 1 ? 0.0005f : 0);
+            float gum = u.Y + 0.006f;
+            at[i * 3] = new(x, gum, z - 0.0008f); at[i * 3 + 1] = new(x, (gum + edge) / 2, z); at[i * 3 + 2] = new(x, edge, z - 0.0003f);
+        }
+        return (at, tooth, far);
     }
 
     /// <summary>

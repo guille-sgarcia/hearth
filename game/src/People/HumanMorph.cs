@@ -31,7 +31,7 @@ public sealed class MorphedHuman
 }
 
 /// <summary>The face moves and the blink, in the order the mesh carries them as blend shapes.</summary>
-public enum HumanMove { Jaw, Smile, Frown, BrowUp, BrowDown, Pucker, Blink }
+public enum HumanMove { Jaw, Smile, Frown, BrowUp, BrowDown, Pucker, Blink, Grin }
 
 /// <summary>
 /// Port of the morphing half of src/view/figure/human.ts: sum the targets, airbrush the face
@@ -40,7 +40,7 @@ public enum HumanMove { Jaw, Smile, Frown, BrowUp, BrowDown, Pucker, Blink }
 /// </summary>
 public static class HumanMorph
 {
-    public static readonly string[] MoveNames = ["jaw", "smile", "frown", "browUp", "browDown", "pucker", "blink"];
+    public static readonly string[] MoveNames = ["jaw", "smile", "frown", "browUp", "browDown", "pucker", "blink", "grin"];
 
     // Each move takes the whole face with it: a smile lifts the cheeks into the lower lids, a drawn brow
     // narrows the eyes, a raised one opens them, a dropped jaw stretches the cheeks. (The folds that come
@@ -48,7 +48,7 @@ public static class HumanMorph
     static readonly (string, double)[][] MoveUnits =
     [
         [("expr-jaw", 1), ("cheek-volume-decr", 0.35), ("cheek-inner-decr", 0.2)],
-[], // (the smile is sculpted: Sculpt)
+[], // (the smile is sculpted, and the grin over it: Sculpt.Smile)
         [("expr-frown", 1), ("expr-browDown", 0.35), ("eyebrows-angle-up", 0.3), ("eye-height3-decr", 0.3), ("cheek-trans-down", 0.3)],
         [("expr-browUp", 1.15), ("eye-height2-incr", 0.45), ("eye-height1-incr", 0.3), ("eye-eyefold-up", 0.4)],
         [("expr-browDown", 1), ("eyebrows-trans-forward", 0.35), ("eye-height2-decr", 0.45), ("eye-height3-decr", 0.45), ("eye-bag-incr", 0.25), ("cheek-trans-up", 0.2), ("nose-nostrils-width-incr", 0.2)],
@@ -418,7 +418,6 @@ public static class HumanMorph
     public static float[] MoveDeltas(HumanMove move, HumanAsset asset, Dictionary<string, double>? weights)
     {
         var out_ = new float[asset.Positions.Length];
-        if (move == HumanMove.Smile) { Sculpt.Add("smile", 1, out_); return out_; }
         foreach (var (name, k) in MoveUnits[(int)move]) AddTarget(asset, asset.TargetByName[name], k, out_);
         double W(string name) => weights is not null && weights.TryGetValue(name, out var w) ? w : 0;
         double shut = move == HumanMove.Pucker ? W("race-male") : 0;

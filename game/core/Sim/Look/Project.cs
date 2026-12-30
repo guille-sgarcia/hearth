@@ -51,7 +51,7 @@ public static class LookProject
 
     public static readonly IReadOnlyDictionary<string, string> HAT_HAIR = new Dictionary<string, string>
     {
-        ["hair.long"] = "hair.tie", ["hair.waves"] = "hair.tie", ["hair.pony"] = "hair.tie", ["hair.curls"] = "hair.bob",
+        ["hair.long"] = "hair.tie", ["hair.waves"] = "hair.tie", ["hair.pony"] = "hair.tie", ["hair.curls"] = "hair.bob", ["hair.locs"] = "hair.tie", ["hair.coils"] = "hair.buzz",
     };
 
     public static readonly IReadOnlyDictionary<string, string> AMOUNT_KEY = new Dictionary<string, string>

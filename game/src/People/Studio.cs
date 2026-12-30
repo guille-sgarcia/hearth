@@ -183,7 +183,7 @@ public partial class Studio : Node3D
         return ids.Select(id =>
         {
             var part = id.Split('@'); var a = agents.First(a => a.Id == part[0]);
-            if (part.Length == 1) return Drawn(a.Appearance, a.Id, Hearth.Core.Sim.LifeStages.StageOf(a));
+            if (part.Length == 1) return Drawn(a.Appearance, a.Id, Hearth.Core.Sim.LifeStages.Drawn(a));
             var young = Drawn(a.Appearance, a.Id); young.SetExtra(Hearth.Core.Sim.Look.YoungLook.YEARS, F(part[1])); return young;
         }).ToList();
     }
@@ -198,7 +198,7 @@ public partial class Studio : Node3D
     {
         var frame = i % 2 == 0 ? "feminine" : "masculine";
         var look = Hearth.Core.Sim.Look.LookRandom.RandomLook(Hearth.Core.Sim.Look.LookData.CATALOGUE, new Hearth.Core.Sim.Look.RngStream((uint)(7001 + i * 97)).Next, frame);
-        look.Person.Head = Hearth.Core.Sim.Look.Heads.Of($"studio-{i}", frame);
+        look = Hearth.Core.Sim.Look.Natural.Settle(look, $"studio-{i}"); look.Person.Head = Hearth.Core.Sim.Look.Heads.Of($"studio-{i}", frame);
         return look;
     }
     static Appearance Worn(Hearth.Core.Sim.Look.LookV2 look, float years = 0)
@@ -418,7 +418,7 @@ public partial class Studio : Node3D
             _views.Enqueue(("steep", [0.4f, MathF.Tan(Steep), 6.2f * MathF.Cos(Steep), 0, 1, 0, 50]));
     }
 
-    /// <summary>--faces-sheet: every figure's face, from the front and at three quarters, at rest and smiling: one still each (n0f, n0q, s0f...).</summary>
+    /// <summary>--faces-sheet: every figure's face, from the front and at three quarters, at rest and smiling, and the smile from the side: one still each (n0f, n0q, s0f, s0p...).</summary>
     void FacesSheet()
     {
         foreach (var look in new[] { "n", "s" })
@@ -427,8 +427,8 @@ public partial class Studio : Node3D
                 var at = _people[i].HeadWorld;
                 // (A child's head is nearer its neck and smaller: the same share of the picture for everyone.)
                 float size = _people[i].Figure.Plan.Marks.Scale * (_people[i].Figure.Plan.Marks.Crown - _people[i].Figure.Plan.Marks.HeadPivot.Y) / 0.27f;
-                foreach (var (name, yaw) in new[] { ("f", 0f), ("q", 0.72f) })
-                    _views.Enqueue(($"{look}{i}{name}", [yaw, 0.02f, 1.22f * size, at.X, at.Y - 0.012f * size, at.Z - 0.02f, 24, look == "s" ? 1 : 0]));
+                foreach (var (name, yaw) in new[] { ("f", 0f), ("q", 0.72f), ("p", 1.45f), ("b", 2.7f) })
+                    if (name is "f" or "q" || look == "s") _views.Enqueue(($"{look}{i}{name}", [yaw, 0.02f, 1.22f * size, at.X, at.Y - 0.012f * size, at.Z - 0.02f, 24, look == "s" ? 1 : 0]));
             }
     }
 

@@ -69,7 +69,7 @@ public static class BodyMesh
             {
                 var move = (HumanMove)i;
                 bool blink = move == HumanMove.Blink;
-                d = blink ? Sculpt.Blink(person) : HumanMorph.MoveDeltas(move, asset, m.Weights);
+                d = blink ? Sculpt.Blink(person) : move is HumanMove.Smile or HumanMove.Grin ? Sculpt.Smile(person, move == HumanMove.Grin) : HumanMorph.MoveDeltas(move, asset, m.Weights);
                 if (!blink) for (int k = 0; k < d.Length; k++) d[k] *= person.Gain[k / 3];
                 deltas[i] = d;
                 var moved = new float[P.Length];

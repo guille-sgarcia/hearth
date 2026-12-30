@@ -119,6 +119,23 @@ void light() {
 }
 " };
 
+    /// <summary>The upper row, fitted to the mouth it is in (<see cref="Sculpt.Teeth"/>), about <paramref name="from"/>.</summary>
+    public static ArrayMesh TeethFitted(ShapedPerson person, Vector3 from)
+    {
+        var (at, tooth, far) = Sculpt.Teeth(person); int steps = tooth.Length - 1;
+        var v = new Vector3[at.Length]; var n = new Vector3[at.Length]; var c = new Color[at.Length]; var idx = new List<int>();
+        for (int i = 0; i <= steps; i++)
+        {
+            var along = at[Math.Min(steps, i + 1) * 3 + 1] - at[Math.Max(0, i - 1) * 3 + 1];
+            var facing = (new Vector3(-along.Z, 0, along.X).Normalized() + new Vector3(0, 0.6f, 0)).Normalized();
+            // (Ivory, a soft line between two of them, the lip's shade over them, and the dark of the mouth toward the back.)
+            var ivory = new Color(0.90f, 0.83f, 0.71f) * (0.86f + 0.14f * MathF.Pow(tooth[i], 0.35f)) * (1 - 0.55f * MathF.Pow(far[i], 2.6f));
+            for (int k = 0; k < 3; k++) { v[i * 3 + k] = at[i * 3 + k] - from; n[i * 3 + k] = facing; var ink = ivory * (k == 0 ? 0.60f : k == 1 ? 0.90f : 1); ink.A = 1; c[i * 3 + k] = ink; }
+            if (i < steps) for (int k = 0; k < 2; k++) { int a = i * 3 + k, b = a + 3; idx.Add(a); idx.Add(a + 1); idx.Add(b); idx.Add(a + 1); idx.Add(b + 1); idx.Add(b); }
+        }
+        return Mesh(v, n, null, idx.ToArray(), c);
+    }
+
     /// <summary>A row of teeth: an open cylinder wrapped round the front of the mouth, painted with gaps.</summary>
     public static ArrayMesh TeethRow(float arch, float wrap, bool lower)
     {

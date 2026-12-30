@@ -41,6 +41,8 @@ public readonly struct Beard
     {
         var own = look.Text("beardColor");
         var c = LookPalette.Hair(own != "" ? own : look.HairColor);
+        // (Unless chosen, it grows in the hair's own tone and a little darker: never in a dye.)
+        if (own == "") c = Individual.Undyed(c) * 0.78f;
         // (Light goes through short hair: black drawn as black was a hole in the face.)
         return new Rgb(MathF.Max(c.R, 0.017f), MathF.Max(c.G, 0.012f), MathF.Max(c.B, 0.010f));
     }

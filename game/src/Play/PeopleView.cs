@@ -259,11 +259,11 @@ public partial class PeopleView : Node3D
         {
             if (!_rigs.TryGetValue(agent.Id, out var rig)) _rigs[agent.Id] = rig = new Rig { Id = agent.Id };
             rig.Seen = true;
-            if (!ReferenceEquals(rig.LookRef, agent.Appearance) || rig.Stage != agent.LifeStage)
+            if (!ReferenceEquals(rig.LookRef, agent.Appearance) || rig.Stage != agent.DrawnStage)
             {
                 rig.LookRef = agent.Appearance;
-                bool older = rig.Stage != "" && rig.Stage != agent.LifeStage;
-                rig.Stage = agent.LifeStage;
+                bool older = rig.Stage != "" && rig.Stage != agent.DrawnStage;
+                rig.Stage = agent.DrawnStage;
                 var key = $"{LookBridge.KeyOf(agent.Appearance)}|{rig.Stage}|{_style}";
                 if (key != rig.WantKey)
                 {
@@ -479,7 +479,7 @@ public partial class PeopleView : Node3D
         // (A hair under the step, so it lands on every second or fourth frame at 60, not every third or fifth.)
         person.Every = !seen ? 0.095f : away > 45 ? 0.062f : away > 22 ? 0.03f : 0;
         person.Afar = Math.Clamp((away - 2.8f) / 5.5f, 0, 1);
-        if (person.Figure is { } figure) figure.TeethBack = 0.0042f * Math.Clamp((away - 1.6f) / 1.2f, 0, 1);
+        if (person.Figure is { } figure) figure.TeethBack = 0.0030f * Math.Clamp((away - 4f) / 4f, 0, 1);
         person.FaceHidden = away > Figure.FaceReach || !seen;
     }
 
