@@ -155,19 +155,7 @@ public static class Moods
             list.Add(new Moodlet { Id = "fear-alone", Label = "Afraid of being alone", Value = -6, Emotion = "tense", Source = "fear" });
         }
 
-        // The strongest notable memories.
-        var remembered = new List<Moodlet>();
-        foreach (var memory in agent.Memory)
-        {
-            if (memory.Kind == null) continue;
-            var value = (memory.Slant ?? 0) * (memory.Weight ?? 0) * 0.2 * (memory.Heard != null ? 0.5 : 1);
-            if (Math.Abs(value) < 2) continue;
-            remembered.Add(new Moodlet { Id = memory.Id ?? memory.Text, Label = memory.Text, Value = Math.Round(Math.Max(-14, Math.Min(14, value)), 1), Emotion = MemoryEmotion(memory), Source = "memory" });
-        }
-        JsMathSort(remembered);
-        // The same thing remembered twice ("Laughed with Jonah" on two evenings) counts once, at its strongest.
-        var labels = new HashSet<string>();
-        list.AddRange(remembered.Where((m) => labels.Add(m.Label)).Take(4));
+        AddRemembered(list, agent);
 
         if (life != null)
         {
@@ -179,6 +167,26 @@ public static class Moods
         }
         JsMathSort(list);
         return list;
+    }
+
+    internal static void AddRemembered(List<Moodlet> list, Agent agent)
+    {
+        // The strongest notable memories.
+        var remembered = new List<Moodlet>();
+        foreach (var memory in agent.Memory)
+        {
+            if (memory.Kind == null || memory.Repaired == true || memory.Kind == "feud") continue;
+            // Remorse can affect the speaker’s mood without being a grievance against the listener.
+            if (SocialStories.Unattributed(memory)) continue;
+            if (SocialStories.OwnAct(memory) && !SocialStories.Stories[memory.Kind].Remorse) continue;
+            var value = (memory.Slant ?? 0) * (memory.Weight ?? 0) * 0.2 * (memory.Heard != null ? 0.5 : 1);
+            if (Math.Abs(value) < 2) continue;
+            remembered.Add(new Moodlet { Id = memory.Id ?? memory.Text, Label = memory.Text, Value = Math.Round(Math.Max(-14, Math.Min(14, value)), 1), Emotion = MemoryEmotion(memory), Source = "memory" });
+        }
+        JsMathSort(remembered);
+        // The same thing remembered twice ("Laughed with Jonah" on two evenings) counts once, at its strongest.
+        var labels = new HashSet<string>();
+        list.AddRange(remembered.Where((m) => labels.Add(m.Label)).Take(4));
     }
 
     /// <summary>Strongest first; ties keep their order.</summary>

@@ -21,13 +21,15 @@ public static class LifeSave
     /// <summary>Keep a notable memory's life fields when the journal is cleaned.</summary>
     public static void CleanMemory(Memory raw, Memory clean)
     {
+        clean.Id = string.IsNullOrEmpty(raw.Id) ? null : raw.Id;
         if (string.IsNullOrEmpty(raw.Kind)) return;
         clean.Kind = raw.Kind;
-        clean.Id = string.IsNullOrEmpty(raw.Id) ? null : raw.Id;
         clean.About = string.IsNullOrEmpty(raw.About) ? null : raw.About;
         clean.Heard = string.IsNullOrEmpty(raw.Heard) ? null : raw.Heard;
         clean.From = string.IsNullOrEmpty(raw.From) ? null : raw.From;
+        clean.StoryId = raw.StoryId;
         clean.Told = string.IsNullOrEmpty(raw.Told) ? null : raw.Told;
+        clean.Repaired = raw.Repaired == true ? true : null;
         clean.Fade = raw.Fade is double fade && double.IsFinite(fade) && fade >= 0 ? Math.Min(1, fade) : Life.NOTABLE_FADE;
     }
 
@@ -90,6 +92,7 @@ public static class LifeSave
         var state = world.Life;
         if (state == null) return;
         SocialStories.CleanQuestion(world);
+        Moments.Clean(world);
         var ids = new HashSet<string>(world.Agents.Select((agent) => agent.Id));
         var homes = new HashSet<string>(world.Households.Select((home) => home.Id));
         state.Bonds = (state.Bonds ?? new()).Where((b) => b != null && b.A != null && b.B != null && ids.Contains(b.A) && ids.Contains(b.B) && b.A != b.B)
@@ -128,6 +131,7 @@ public static class LifeSave
         {
             // (A house whose people moved out keeps its news: they are still told of it by whoever lives there next.)
             var houses = new HashSet<string>(world.Households.Select((home) => home.HomeChunkId).Concat(Layout.STRUCTURES.Select((item) => item.Id)));
+            houses.UnionWith(world.Buildings.Keys.Where(id => HomePlots.Find(id) != null));
             state.Renovations = state.Renovations
                 .Where((r) => r != null && houses.Contains(r.House ?? "") && double.IsFinite(r.Before) && double.IsFinite(r.After) && double.IsFinite(r.Day))
                 .Select((r) => { r.Seen = (r.Seen ?? new()).Where((id) => id != null && ids.Contains(id)).Distinct().ToList(); return r; })
@@ -156,6 +160,7 @@ public static class LifeSave
                 .Select((m) => { m.Quality = Math.Max(0, Math.Min(1, m.Quality)); m.Dish ??= "meal"; m.CookId ??= ""; m.Ate = (m.Ate ?? new()).Where((id) => id != null).ToList(); return m; }).ToList();
             if (state.Meals.Count == 0) state.Meals = null;
         }
+        if (world.Society != null) BondLedger.Repair(world);
         Journal.Repair(state);
         ReactionHistory.Repair(state);
         FamilySave.Clean(world, state);

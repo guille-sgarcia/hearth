@@ -149,6 +149,8 @@ public static partial class Actions
         // On the lane nobody takes up again what they left somewhere else: waking in bed used to put a person back on a
         // bench across the street, still marked as upstairs, or on a shift in their bedroom. (The parity world keeps its traces.)
         var lived = Rhythm.On(world);
+        // Earlier saves could keep the completed walk to a shift under the shift itself.
+        if (lived) channels.Paused.RemoveAll(item => item.Action is { Type: "go", Next.Type: "shift", Waypoints.Count: 0 });
         Channels.ResumePaused(
             channels,
             wake && !lived,
@@ -457,6 +459,7 @@ public static partial class Actions
         var waypoints = PlanWalk(world, agent, x, z, next, spotId, story);
         if (waypoints == null)
         {
+            Headway.NoRoute(world, agent, next);
             FailRoute(world, agent, next);
             return;
         }
@@ -1041,7 +1044,7 @@ public static partial class Actions
         if (offer == null) return Outcome.Fail("Nothing to do there");
         if (ObjectActions.ApplyOffer(obj, offer)) return Outcome.Done;
         if (obj.Unreachable == true) return Outcome.Fail($"Nowhere to stand at the {obj.Label.ToLowerInvariant()}");
-        if (offer.Verb == "eat" && obj.Servings != null && obj.Servings <= 0) return Outcome.Fail($"{obj.Label} is empty");
+        if (offer.Verb == "eat" && OutOfFood(obj, agent)) return Outcome.Fail($"{obj.Label} is empty");
         if (CafeShut(world, obj))
         {
             var atCounter = JsMath.Hypot(agent.X - obj.UseX, agent.Z - obj.UseZ) < 2.4;

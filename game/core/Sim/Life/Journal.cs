@@ -105,6 +105,8 @@ public static partial class Journal
         if (same != null)
         {
             // It happened again: it matters a little more, and the first telling stands.
+            if (kind == "row" && world.Life?.RecentReactions?.LastOrDefault() is { Kind: "argue" } row && row.EventSource == source)
+                row.EventSource = same.Source;
             same.Weight = Math.Min(100, Math.Max(same.Weight, weight) + 1);
             return same;
         }
@@ -119,6 +121,8 @@ public static partial class Journal
         state.NextId += 1;
         state.Today.Add(entry);
         if (Counted(kind) != null) state.Counts[kind] = (state.Counts.TryGetValue(kind, out var had) ? had : 0) + 1;
+        // Tally the event, but don't print an identical sentence again this week.
+        if (PrintedRecently(state, entry.Day, entry.Text)) { state.Today.Remove(entry); return null; }
         if (state.Today.Count > KEEP_TODAY)
         {
             var least = state.Today.Take(state.Today.Count - 1).OrderBy((item) => item.Weight).ThenBy((item) => item.Minute).First();
@@ -134,11 +138,16 @@ public static partial class Journal
         return clean[^1] is '.' or '!' or '?' ? clean : clean + ".";
     }
 
+    static bool PrintedRecently(JournalState state, double day, string text) =>
+        state.Days.Any(p => p.Day < day && day - p.Day < 7 && p.Lines.Any(l => l.Text == text));
+
     /// <summary>Someone saw it happen: the entry for it says so.</summary>
     public static void Saw(World world, Agent witness, string kind, string a, string b)
     {
         var entry = world.Life?.Journal?.Today.LastOrDefault((item) => item.Kind == kind && item.Who.Count >= 2 && item.Who.Take(2).Contains(a) && item.Who.Take(2).Contains(b));
         if (entry == null || entry.Who.Contains(witness.Id) || entry.Who.Count > 2) return;
+        entry.Names ??= entry.Who.Select(id => Family.NameOf(world, id)).ToList();
+        entry.Names.Add(witness.Name);
         entry.Who.Add(witness.Id);
         entry.Text = $"{entry.Text} {Life.First(witness)} saw it all.";
         entry.Weight = Math.Min(100, entry.Weight + 3);
@@ -245,6 +254,7 @@ public static partial class Journal
 
     static bool Clash(JournalEntry a, JournalEntry b)
     {
+        if (a.Text == b.Text) return true;
         // One pot of stew is one line, whether it says who cooked it or who liked it; a birthday that makes an elder says so once.
         if (a.Kind is "cooking" or "cooked" && b.Kind is "cooking" or "cooked" && a.Who.Count > 0 && b.Who.Count > 0) return a.Who[^1] == b.Who[^1];
         if (a.Kind is "birthday" or "stage" && b.Kind is "birthday" or "stage") return a.Who.SequenceEqual(b.Who);
@@ -274,6 +284,7 @@ public static partial class Journal
         var list = new List<(JournalEntry, double)>();
         foreach (var entry in pool)
         {
+            if (PrintedRecently(state, day, entry.Text)) continue;
             var score = entry.Weight;
             if (entry.Who.Take(2).Any(members.Contains)) score += 26;
             else if (entry.Who.Any(members.Contains)) score += 16;
@@ -431,6 +442,9 @@ public static partial class Journal
             line.Minute = Finite(line.Minute, 0);
             line.Weight = Math.Max(0, Math.Min(100, Finite(line.Weight, 0)));
             line.Who = (line.Who ?? new()).Where((id) => !string.IsNullOrEmpty(id)).ToList();
+            if (!double.IsFinite(line.X ?? 0) || !double.IsFinite(line.Z ?? 0) || !double.IsFinite(line.Story ?? 0))
+                line.X = line.Z = line.Story = null;
+            line.Names = line.Names?.Take(line.Who.Count).Select(n => string.IsNullOrWhiteSpace(n) ? "someone" : n).ToList();
             line.Of = line.Of?.Where((id) => !string.IsNullOrEmpty(id)).ToList();
             return line;
         }).Take(most).ToList();
@@ -440,6 +454,7 @@ public static partial class Journal
     {
         var state = life.Journal;
         if (state == null) return;
+        state.Revision++;
         state.Today = Clean(state.Today, KEEP_TODAY);
         state.Days = (state.Days ?? new()).Where((page) => page != null && double.IsFinite(page.Day))
             .Select((page) => { page.Household ??= ""; page.Lines = Clean(page.Lines, PAGE); return page; })

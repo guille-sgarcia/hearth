@@ -303,11 +303,9 @@ public static class Stories
             foreach (var wall in next.Walls.ToList())
             {
                 if (StoryOf(wall.Story) != from || !WallBoundsRoom(wall, room)) continue;
-                var copy = wall with { Id = $"{wall.Id}@{JsMath.Str(to)}" };
+                var copy = Cost.WithPaid(wall with { Id = $"{wall.Id}@{JsMath.Str(to)}" }, 0);
                 JsJson.AddKey(copy, "story");
                 copy.Story = to;
-                JsJson.AddKey(copy, "paid");
-                copy.Paid = 0;
                 if (Geom.Dist(copy.A, copy.B) < 0.35) continue;
                 var added = Validate.TryAddWall(next, copy);
                 if (added.Ok) next = added.Value;

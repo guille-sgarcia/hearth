@@ -311,6 +311,10 @@ public static class Careers
         var next = Life.JobStep(world, agent.Id) + 1;
         if (next >= Rungs(job.CareerId)) return list;
         var (skill, boss, days) = Asks(next);
+        // Posts come up for review at different times. Show the actual wait in
+        // NextNeeds so the date on the card and the automatic decision agree.
+        var review = Life.Hash(world, agent.Id, job.CareerId + ":review", next);
+        days += Math.Floor(review * 9) + (Disposition.Has(agent, "lazy") ? 1 : Disposition.Has(agent, "ambitious") ? -1 : 0);
         var life = agent.Life;
         list.Add(new($"{Skills.Label(crew.Main)} level {skill}", Skills.Level(agent, crew.Main) >= skill));
         list.Add(new($"{crew.Boss} thinks well of them", (life.Work?.Boss ?? 0) >= boss));
@@ -325,7 +329,8 @@ public static class Careers
     /// <summary>Whether today is the day somebody who has earned it is asked up. Checked each half hour; the luck is the day's.</summary>
     internal static bool Due(World world, Agent agent, double luck)
     {
-        if (!Ready(world, agent)) return false;
+        if (world.Clock.Minute < 480 + Math.Floor(Life.Hash(world, agent.Id, "review-hour") * 18) * 30 ||
+            !Ready(world, agent)) return false;
         var crew = agent.Life!.Work?.Crew ?? 0;
         var chance = 0.25 + Needs.TraitAxis(agent.Traits.Diligence, 0.5) * 0.25 + luck + (crew >= 30 ? 0.15 : crew <= -30 ? -0.2 : 0);
         return Life.Hash(world, agent.Id, "raise", Math.Floor(Life.Now(world) / 1440)) < chance;

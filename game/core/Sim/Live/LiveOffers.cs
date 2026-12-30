@@ -56,6 +56,8 @@ public static class LiveOffers
 
     static readonly Extra[] EXTRAS =
     {
+        new("counter", new("cafe-snack", "Have a bite at the café", "eat", "eat", 6),
+            (w, a, o) => o.Id == "green-counter" && Calendar.PlaceOpen(o.ChunkId, w.Clock.Day, w.Clock.Minute)),
         new("bench", new("lane-supper", "Eat a packed supper on the Green", "eat", "eat", 9), NeedsSupper),
         new("larder", new("cook-quick", COOK_QUICK, "work", "cook", 5), Always),
         new("larder", new("cook-meal", COOK_MEAL, "work", "cook", 12), Always),
@@ -303,10 +305,10 @@ public static class LiveOffers
         if (cook == null || cook.Id == agent.Id) return;
         var liked = meal.Quality >= 0.4;
         if (liked) LifeGoals.NoteFed(cook);
-        SocialModel.Nudge(world, agent.Id, cook.Id, ("friendship", liked ? (leftover ? 1 : 2) : -1), ("closeness", liked && !leftover ? 1 : 0));
-        Life.Remember(world, agent, "meal",
+        var mealMemory = Life.Remember(world, agent, "meal",
             liked ? (leftover ? $"Had {Life.First(cook)}'s {meal.Dish} cold from the larder" : $"{Life.First(cook)} cooked us {meal.Dish}") : $"{Life.First(cook)} burnt the {meal.Dish}",
             cook.Id, liked ? (leftover ? 0.3 : 0.45) : -0.2, leftover ? 24 : 30);
+        SocialModel.NudgeFrom(world, agent.Id, cook.Id, mealMemory, ("friendship", liked ? (leftover ? 1 : 2) : -1), ("closeness", liked && !leftover ? 1 : 0));
         // The cook remembers how it went down (once a meal: the first to eat it says so).
         if (meal.Ate.Count == 1 || (meal.Ate.Count == 2 && meal.Ate[0] == cook.Id))
         {

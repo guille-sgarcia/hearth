@@ -78,18 +78,29 @@ public static class Autonomy
     }
 
     // Played shifts are paid by Shift.AccrueShift, not by a resident's commute/arrival record.
-    internal static void OfferWork(World world, Agent agent, Action<double, Intent> consider)
+    internal static string? OfferWork(World world, Agent agent, Action<double, Intent> consider)
     {
         if (agent.Role != "player" || !Grown.Is(agent) || agent.Life?.OffDay == world.Clock.Day ||
             Jobs.LettingShiftRun(world, agent.Id) || Careers.JobNow(world, agent.Id) is not { } job ||
-            !Town.WorkDay(job.CareerId, world.Clock.Day) || !Shift.CareerWindowOpen(world.Clock.Minute, job.CareerId)) return;
+            !Town.WorkDay(job.CareerId, world.Clock.Day) || !Shift.CareerWindowOpen(world.Clock.Minute, job.CareerId)) return null;
+        // A fresh shift starts with an empty wage block. A trip that cannot earn
+        // even one block before closing is not a useful commute.
+        if (Rhythm.On(world) && Workplaces.WorkSiteById(job.WorkplaceId) is { } site &&
+            Duties.DutyWindow(job.WorkplaceId, false) is { } hours)
+        {
+            var career = Economy.Catalog.CAREERS.First(c => c.Id == job.CareerId);
+            var block = Life.PaidStep(world, agent.Id, career)!.BlockSimSeconds / Shift.ECONOMY_SECONDS_PER_SIM_MINUTE;
+            var arrival = Commute.MinuteOfDay(world.Clock.Minute) + Decisions.WalkMinutes(agent, site.UseX, site.UseZ);
+            if (arrival + block > hours.Close) return $"Too late to earn an hour's pay at {site.Name} after the walk";
+        }
         consider(155, new Intent { Type = "job", WorkplaceId = job.WorkplaceId });
+        return null;
     }
 
     internal static bool NeedsBreak(Agent agent)
     {
         var m = Needs.MotiveLevelsOf(agent);
-        return m.Energy < 26 || m.Fun < 18 || m.Hygiene < 18;
+        return m.Energy < 26 || m.Hygiene < 18;
     }
 
     /// <summary>May this resident think about what to do next now?</summary>
@@ -173,7 +184,7 @@ public static class Autonomy
             "comfort" => obj != null ? $"Rest · {obj.Label}" : "Rest",
             "seek" => $"Talk to {Life.NameOf(world, intent.PartnerId)}",
             "social" => "Find company",
-            "visit" => $"Visit {Households.HouseholdById(world, intent.HostHouseholdId ?? "")?.Name ?? "a neighbour"}",
+            "visit" => $"Visit {Households.HouseholdById(world, intent.HostHouseholdId ?? "")?.Name ?? "a neighbor"}",
             "event" => "Go out",
             "job" => "Go to work",
             "care" => Care.LabelOf(intent.OfferId ?? ""),
@@ -192,6 +203,14 @@ public static class Autonomy
     {
         var piece = intent.ObjectId == null ? null : world.Objects.FirstOrDefault(o => o.Id == intent.ObjectId);
         var person = intent.PartnerId == null ? null : world.Agents.FirstOrDefault(p => p.Id == intent.PartnerId);
+        if (person != null && Life.BondOf(world, agent.Id, person.Id)?.Partnership is { } history)
+        {
+            if (history.Hurt != null)
+                return agent.Memory.LastOrDefault(m => m.Id == history.ReasonId || m.Kind == "rift" && m.About == person.Id)?.Text
+                    ?? $"Time to talk after taking space from {Life.First(person)}";
+            if (history.Admirer != null && history.Approached == agent.Id)
+                return $"Wants to be honest about {Life.NameOf(world, history.Admirer)}'s feelings";
+        }
         var influences = Disposition.Of(agent).Where(d => d.Preference(world, agent, intent, piece, person) > 0).ToList();
         var named = new List<string>();
         if (influences.Count > 0) named.Add(string.Join(", ", influences.Select(d => d.Name)));
@@ -265,7 +284,8 @@ public static class Autonomy
             var reason = urge ?? (feeling!.Name == "angry" ? "Too angry to talk" : "Needs to be alone");
             if (talk != null || group != null)
             {
-                if (agent.Life.Leaving != null) continue;
+                // A dissolved group has no next beat to release a polite speaker.
+                if (agent.Life.Leaving != null && group != null) continue;
                 if (Polite(agent) && group?.Chat != null)
                 {
                     agent.Life.Leaving = reason;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim;
@@ -25,9 +26,10 @@ public static class Memories
 
     // These are facts of a life, not part of the rolling budget for everyday memories.
     // A weight of one keeps the fact readable without leaving a permanent moodlet.
-    public static bool Milestone(Memory m) => m.Heard == null && m.Kind is
+    public const int MILESTONE_CAP = 32;
+    public static bool Milestone(Memory m) => m.Heard == null && m.Participants is not { Count: > 2 } && m.Kind is
         "married" or "wedding" or "propose" or "born" or "child" or "death" or "grief" or "fond"
-        or "heard_death" or "betrayed_secret" or "breakup" or "caught_lie";
+        or "betrayed_secret" or "breakup" or "caught_lie";
 
     public static double ClampWeight(double value)
     {
@@ -95,20 +97,34 @@ public static class Memories
     }
 
     /// <summary>Add a memory made whole by the caller (the life layer's notable ones) and trim.</summary>
-    public static void Keep(Agent agent, Memory memory)
+    public static void Keep(Agent agent, Memory memory, List<string>? protect = null)
     {
         agent.Memory.Add(memory);
-        TrimMemories(agent);
+        TrimMemories(agent, protect);
     }
 
-    static void TrimMemories(Agent agent)
+    internal static void TrimMemories(Agent agent, List<string>? protect = null)
     {
         Trim(agent, false, MEMORY_CAP);
-        Trim(agent, true, NOTABLE_CAP);
+        Trim(agent, true, NOTABLE_CAP, protect);
+        if (agent.Memory.Count <= MILESTONE_CAP) return;
+        // An unusually long life can fill even the keepsakes. Keep family milestones
+        // ahead of old plans, repaired hurts and reminders of lies.
+        int count = 0;
+        foreach (var m in agent.Memory) if (Milestone(m)) count++;
+        while (count-- > MILESTONE_CAP)
+        {
+            var old = agent.Memory.Where(Milestone)
+                .OrderBy(m => protect?.Contains(m.Id!) == true)
+                .ThenBy(m => m.Repaired == true || m.Kind is "wedding" or "caught_lie" ? 0 :
+                    m.Kind is "married" or "child" or "death" ? 2 : 1)
+                .ThenBy(m => m.Day * 1440 + m.Minute).First();
+            agent.Memory.Remove(old);
+        }
     }
 
     /// <summary>Over the cap, the faintest goes, never the newest. Plain lines and notable ones are counted apart.</summary>
-    static void Trim(Agent agent, bool notable, int cap)
+    static void Trim(Agent agent, bool notable, int cap, List<string>? protect = null)
     {
         static double Priority(Memory m) => (m.Weight ?? 0) + (m.Kind == "first_kiss" ? 100 : 0);
         var memory = agent.Memory;
@@ -127,6 +143,7 @@ public static class Memories
             for (var i = 0; i < last; i++)
             {
                 if (memory[i].Notable != notable || notable && Milestone(memory[i])) continue;
+                if (protect?.Contains(memory[i].Id!) == true) continue;
                 if (low < 0 || Priority(memory[i]) < Priority(memory[low])) low = i;
             }
             memory.RemoveAt(low);
@@ -157,7 +174,16 @@ public static class Relationships
             rel = new Relationship { A = lo, B = hi, Affinity = 0, Talks = 0 };
             world.Relationships.Add(rel);
         }
+        var before = rel.Affinity;
         rel.Affinity = Math.Max(-100, Math.Min(100, rel.Affinity + delta));
+        if (before != rel.Affinity && world.Society != null)
+        {
+            var scale = delta > 0 ? (100 - rel.Affinity) / (100 - before) : (100 + rel.Affinity) / (100 + before);
+            foreach (var row in world.Society.Feelings)
+                if (row.Contributions != null && (row.From == a && row.To == b || row.From == b && row.To == a))
+                    foreach (var c in row.Contributions)
+                        if (c.Affinity * delta < 0) c.Affinity *= scale;
+        }
         if (delta > 0) rel.Talks += 1;
         return rel.Affinity;
     }

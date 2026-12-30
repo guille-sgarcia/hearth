@@ -7,12 +7,15 @@ namespace Hearth.Core.Sim;
 
 public static partial class Actions
 {
+    internal const string GREEN_WALK = "Walk to the Green";
+    internal const string HOME_TO_SLEEP = "Home to sleep";
+
     public static void BeginIntent(World world, Agent agent, Intent intent)
     {
         if (intent.OfferId == "day-walk")
         {
             var stop = Seasons.SeasonIndex(world.Clock.Day, world.Town!.SeasonDays) == 1 ? Happenings.PICNIC : Happenings.MARKET;
-            Go(world, agent, stop.X, stop.Z, Followup.Idle("Walk to the Green"));
+            Go(world, agent, stop.X, stop.Z, Followup.Idle(GREEN_WALK));
             return;
         }
         if (intent.Type == "wander")
@@ -94,7 +97,9 @@ public static partial class Actions
         {
             var site = Workplaces.WorkSiteById(LaneShop.LANE_SHOP_ID);
             if (site == null) return;
-            Go(world, agent, site.UseX, site.UseZ, Followup.Idle());
+            var trip = Followup.Idle();
+            if (Rhythm.On(world)) trip.WorkplaceId = site.Id; // Match the shop on a failed walk in the lived lane.
+            Go(world, agent, site.UseX, site.UseZ, trip);
             return;
         }
         if (intent.Type == "study")
@@ -193,6 +198,14 @@ public static partial class Actions
         agent.Story = 0;
         agent.Yaw = JsTrig.Atan2(first.X - agent.X, first.Z - agent.Z);
         Take(agent, new Action { Type = "ride", Waypoints = stops.Select(item => new Waypoint(item.X, item.Z)).ToList(), Aim = aim });
+    }
+
+    // A walk already has a fixed endpoint. Rides and boarding resolve their last leg on arrival.
+    internal static void RedirectHomeWalk(World world, Agent agent)
+    {
+        if (PostureOf(agent) is not { Type: "go", Next: { Type: "arrive", Aim.Place: "home" } next }) return;
+        var door = Commute.HomeDoor(agent);
+        Go(world, agent, door.X, door.Z, next);
     }
 
     static void Depart(World world, Agent agent, CommuteAim aim, string mode)
@@ -329,6 +342,13 @@ public static partial class Actions
         }
         if (next.Type == "idle")
         {
+            if (replacing?.EventId is { } attending && Happenings.EventById(world, attending) is { State: "planned" or "on" })
+            {
+                Commit(world, agent, replacing, null);
+                BeginEvent(world, agent, new Intent { Type = "event", EventId = attending });
+                if (agent.Action is { Type: "go" } walk) walk.EventId = attending;
+                return;
+            }
             var group = SocialModel.GroupOf(world, agent.Id);
             if (group != null && group.MemberIds.Count >= 2 && (agent.Queue?.Count ?? 0) == 0)
             {
@@ -401,17 +421,30 @@ public static partial class Actions
         }
         if (next.Type == "shift")
         {
-            if (CounterWorkplaceShut(world, next.WorkplaceId!))
-            {
-                var site = Workplaces.WorkSiteById(next.WorkplaceId!);
-                TurnFromCounter(world, agent, replacing, site?.DoorX ?? agent.X, 1.7, next.WorkplaceId!);
-                return;
-            }
-            // (A walk cut short in the street began the orchard's shift there, paid, in everyone's way.)
-            if (Rhythm.On(world) && replacing != null && Workplaces.WorkSiteById(next.WorkplaceId!) is { } place && !Commute.AtWorkplace(agent, place) && JsMath.Hypot(agent.X - place.UseX, agent.Z - place.UseZ) > 6)
+            var site = Workplaces.WorkSiteById(next.WorkplaceId!);
+            // A completed trip saved by an older game can resume after a later activity.
+            // A closed counter should only turn away someone actually at its door.
+            if (Rhythm.On(world) && replacing != null && site != null && !Commute.AtWorkplace(agent, site) &&
+                JsMath.Hypot(agent.X - site.UseX, agent.Z - site.UseZ) > 6)
             {
                 GiveUp(world, agent, replacing, null);
                 return;
+            }
+            if (CounterWorkplaceShut(world, next.WorkplaceId!))
+            {
+                TurnFromCounter(world, agent, replacing, site?.DoorX ?? agent.X, 1.7, next.WorkplaceId!);
+                return;
+            }
+            if (Rhythm.On(world) && replacing != null)
+            {
+                // Finish the walk before placing the shift, or it is paused and
+                // the next finished activity sends the person back here.
+                Commit(world, agent, replacing, null);
+                if (Autonomy.PlayingSelf(agent) && site != null && !Shift.CareerWindowOpen(world.Clock.Minute, site.CareerId))
+                {
+                    Notify(world, $"The shift at {site.Name} ended on the way there");
+                    return;
+                }
             }
             Shift.BeginShift(agent, next.WorkplaceId!, world);
             return;
@@ -467,6 +500,9 @@ public static partial class Actions
         }
         obj.OccupantId = agent.Id;
         if (next.Verb == "eat" && next.Clip != "snack" && obj.Servings != null && agent.Carried?.Kind != "food") obj.Servings -= 1;
+        // Check again at arrival. The order may have waited behind another meal.
+        if (next.Clip == "snack" && agent.Carried?.Kind == "food")
+            (next.Clip, next.Label) = ("eat", "Eat");
         var remaining = next.Hold ??
             (next.Verb == "sleep" ? Math.Max(8, (96 - agent.Needs.Energy) / 2.2) : next.Verb == "eat" ? 6 : next.Verb == "work" ? 18 : 10);
         Commit(world, agent, replacing, new Action
