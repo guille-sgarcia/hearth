@@ -84,6 +84,10 @@ public partial class HouseholdView
             if (head.Name != "ash-house_door_head") continue;
             var casing = new Shapes();
             var trim = Moulding(head, .06f);
+            // Bridge both casings across the exposed ends of the lap boards.
+            foreach (float side in new[] { -1f, 1f })
+                Bar(casing,new(.529f*side,-1.1825f,.018f),new(.014f,2.10f,.272f),true,trim);
+            Bar(casing,new(0,-.129f,.018f),new(1.05f,.012f,.272f),true,trim);
             foreach (float face in new[] { -1f, 1f })
             {
                 float faceZ = face > 0 ? .157f : -.12f;
