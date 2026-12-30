@@ -203,20 +203,27 @@ public static class HumanLook
         for (int m = 0; m < 3; m++)
             for (int w = 0; w < 3; w++)
                 for (int c = 0; c < 2; c++) Put($"breast-{Lvl[m]}muscle-{Lvl[w]}weight-{cn[c]}cup", female * mu[m] * we[w] * cu[c]);
-        foreach (var (k, v) in HouseFaceFeminine) Put(k, female * v);
-        foreach (var (k, v) in HouseFaceMasculine) Put(k, male * v);
+        // (A sculpted head is shaped once, by hand: none of the piles of targets that made the generated one.)
+        if (!Sculpt.On) foreach (var (k, v) in HouseFaceFeminine) Put(k, female * v);
+        if (!Sculpt.On) foreach (var (k, v) in HouseFaceMasculine) Put(k, male * v);
         foreach (var (k, v) in HouseBodyFeminine) Put(k, female * v);
         foreach (var (k, v) in HouseBodyMasculine) Put(k, male * v);
-        foreach (var (k, v) in Style.Targets(male)) Put(k, v);
-        foreach (var (k, v) in Style.Childlike) Put(k, v * Growth.Youth(look));
+        foreach (var (k, v) in Style.Targets(male)) if (!Sculpt.On || k.StartsWith("shoulder") || k.StartsWith("upperarm")) Put(k, v);
+        if (!Sculpt.On) foreach (var (k, v) in Style.Childlike) Put(k, v * Growth.Youth(look));
         double chest = 2 * look.Chest - 1;
         Put(chest < 0 ? "pectoral-decr" : "pectoral-incr", male * Math.Abs(chest));
         foreach (var (key, drives) in SliderTargets)
         {
             var value = look.Slider(key);
             if (value is not double s || !double.IsFinite(s)) continue;
+            // (A sculpted child has a child's features already: of these sliders only what is this child's own counts.)
+            if (Sculpt.On && Growth.Youth(look) is > 0 and var young)
+                foreach (var (face, to) in Hearth.Core.Sim.Look.YoungLook.FACE)
+                    if (face == key) { double rest = ShapeKeys.Unipolar.Contains(key) ? 0 : 0.5; s = rest + s - (rest + (to - rest) * young * Hearth.Core.Sim.Look.YoungLook.FACE_SHARE); }
             double v = ShapeKeys.Unipolar.Contains(key) ? Math.Clamp(s, 0, 1) : 2 * Math.Clamp(s, 0, 1) - 1;
             v = Individual.Pull(key, v);
+            // (The sculpted nose is a small one already: taken all the way down, nothing of its tip was left.)
+            if (Sculpt.On && key == "noseSize" && v < 0) v *= 0.4;
             double k = FeminineOnly.Contains(key) ? female : 1;
             foreach (var d in drives)
             {

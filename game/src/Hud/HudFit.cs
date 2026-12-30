@@ -39,7 +39,7 @@ public static class HudFit
     {
         foreach (var c in layer.GetChildren().OfType<Control>())
         {
-            if (c is ColorRect || !c.Visible || c.Name == "Toasts") continue;
+            if (c is ColorRect || !c.Visible) continue;
             if (c.GetType() == typeof(Control)) foreach (var inner in Panels(c)) yield return inner;
             else yield return c;
         }

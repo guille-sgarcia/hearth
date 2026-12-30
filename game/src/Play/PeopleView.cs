@@ -229,6 +229,7 @@ public partial class PeopleView : Node3D
 
     /// <summary>Where a person is drawn (their smoothed feet), or null before they are built.</summary>
     public Vector3? DrawnAt(string id) => _rigs.TryGetValue(id, out var rig) && rig.Person is { } p && p.Visible ? p.Position : null;
+    public Vector3? FaceAt(string id) => _rigs.TryGetValue(id, out var rig) && rig.Person is { Visible: true } p ? p.HeadWorld : null;
 
     public IEnumerable<(string Id, Person Person)> People()
     {

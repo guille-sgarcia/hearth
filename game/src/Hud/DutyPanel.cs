@@ -4,6 +4,8 @@ using Godot;
 using Hearth.Core.Sim;
 using Hearth.Hud.Cloth;
 using Control = Godot.Control;
+using static Hearth.Hud.Cloth.Kit;
+using static Hearth.Hud.LifePanel;
 
 namespace Hearth.Hud;
 
@@ -25,14 +27,15 @@ public sealed class DutyPanel
     readonly GameHud hud;
     public LinenSheet Root { get; }
     readonly Label title, demand, who, status;
+    public WovenLabel Sign { get; } = new("", Kit.Town) { Icon = "briefcase", Visible = false, High = 46 };
     readonly HFlowContainer modes, choices;
-    readonly Dictionary<string, WovenLabel> modeButtons = new();
     readonly WovenLabel skip;
     readonly MiniButton fold;
     readonly VBoxContainer body;
 
     bool? opened;
     bool needed;
+    /// <summary>Asked for from More, wherever the player is.</summary>
     bool asked;
     string? pick;
     string here = "";
@@ -43,66 +46,64 @@ public sealed class DutyPanel
     public DutyPanel(GameHud hud)
     {
         this.hud = hud;
-        Root = new LinenSheet(24) { Name = "Duty", Visible = false };
-        var column = Kit.Column(10);
+        Sign.Pressed += () =>
+        {
+            opened = true;
+            if (last != null) Paint(last);
+            hud.LayoutFixed();
+            Cloth.Nav.Into(Root);
+        };
+        Root = new LinenSheet { Name = "Duty" };
+        Root.Visible = false;
+        var column = Column(8);
         Root.AddChild(column);
-
-        var nav = Kit.Row(6);
-        var prev = new MiniButton("caret-left", Kit.Ink) { Tip = "Previous workplace" };
-        prev.Pressed += () => Page(-1);
-        nav.AddChild(prev);
-
-        title = Kit.Words("", 22, 740, Kit.Ink);
+        var nav = Row(6);
+        nav.AddChild(Nav("caret-left", -1, "Previous workplace"));
+        title = Words("", 24, 740, Ink);
         title.HorizontalAlignment = HorizontalAlignment.Center;
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         nav.AddChild(title);
-
-        var next = new MiniButton("caret-right", Kit.Ink) { Tip = "Next workplace" };
-        next.Pressed += () => Page(1);
-        nav.AddChild(next);
-
-        fold = new MiniButton("minus", Kit.Ink) { Tip = "Fold or open the workplace" };
-        fold.Pressed += () =>
-        {
-            opened = !body!.Visible;
-            if (opened == false) asked = false;
-            if (last != null) Paint(last);
-            hud.LayoutFixed();
-        };
+        nav.AddChild(Nav("caret-right", 1, "Next workplace"));
+        fold = new MiniButton("minus", Ink) { Tip = "Fold or open the workplace" };
+        fold.Pressed += () => { opened = !body!.Visible; if (opened == false) asked = false; if (last != null) Paint(last); hud.LayoutFixed(); };
         nav.AddChild(fold);
         column.AddChild(nav);
 
         body = Kit.Column(10);
         column.AddChild(body);
-
-        demand = Kit.Words("", 19, 600, Kit.Ink, wrap: true, most: 380);
-        who = Kit.Words("", 18, 540, Kit.Soft, wrap: true, most: 380);
-        status = Kit.Words("", 18, 560, Kit.Soft, wrap: true, most: 380);
-        body.AddChild(demand);
-        body.AddChild(who);
-        body.AddChild(status);
-
+        column = body;
+        demand = Words("", 19, 620, Ink, most: 430, wrap: true);
+        who = Words("", 18, 560, Soft, most: 430, wrap: true);
+        status = Words("", 18, 560, Soft, most: 430, wrap: true);
+        column.AddChild(demand);
+        column.AddChild(who);
+        column.AddChild(status);
         modes = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         modes.AddThemeConstantOverride("h_separation", 8);
         modes.AddThemeConstantOverride("v_separation", 8);
         foreach (var mode in Modes)
         {
             var id = mode.Id;
-            var btn = new WovenLabel(mode.Label, Kit.Undyed, 19, 640) { Name = mode.Label, High = 44, Pad = 14, Tip = mode.Hint };
-            btn.Pressed += () => Order(new DutyOrder("attend", shown, Attendance: id));
-            modeButtons[id] = btn;
-            modes.AddChild(btn);
+            var button = Button(mode.Label, "", () => Order(new DutyOrder("attend", shown, Attendance: id)));
+            button.Tip = mode.Hint;
+            button.SetMeta("mode", id);
+            modes.AddChild(button);
         }
-        body.AddChild(modes);
-
+        column.AddChild(modes);
         choices = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        choices.AddThemeConstantOverride("h_separation", 8);
-        choices.AddThemeConstantOverride("v_separation", 8);
-        body.AddChild(choices);
+        choices.AddThemeConstantOverride("h_separation", 6);
+        choices.AddThemeConstantOverride("v_separation", 6);
+        column.AddChild(choices);
+        skip = Button("Skip", "skip-forward", () => Order(new DutyOrder("skip", shown)));
+        skip.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+        column.AddChild(skip);
+    }
 
-        skip = new WovenLabel("Skip", Kit.Undyed, 19, 640) { High = 44, Pad = 16, SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
-        skip.Pressed += () => Order(new DutyOrder("skip", shown));
-        body.AddChild(skip);
+    MiniButton Nav(string glyph, int step, string tip)
+    {
+        var button = new MiniButton(glyph, Ink) { Tip = tip };
+        button.Pressed += () => Page(step);
+        return button;
     }
 
     void Order(DutyOrder order)
@@ -133,6 +134,15 @@ public sealed class DutyPanel
         return here.Length > 0 ? here : s.Duties.FirstOrDefault()?.WorkplaceId;
     }
 
+    public bool Expanded => Root.IsVisibleInTree() && body.Visible;
+    public void Fold()
+    {
+        asked = false;
+        opened = false;
+        if (last != null) Paint(last);
+        hud.LayoutFixed();
+    }
+
     public void Toggle()
     {
         asked = !asked;
@@ -151,7 +161,8 @@ public sealed class DutyPanel
         {
             stamp = "";
             shown = "";
-            Kit.Show(Root, false);
+            Sign.Visible = false;
+            Show(Root, false);
             return;
         }
         var next = string.Join("|", view.WorkplaceId, view.Demand, view.Attendance, view.RoutineDone, view.Choice ?? "", view.Running, view.Open,
@@ -166,7 +177,9 @@ public sealed class DutyPanel
             body.Visible = open;
             fold.Icon = open ? "minus" : "plus";
         }
-        if (!Kit.Shown(Root)) Kit.Show(Root, true);
+        Sign.Text = view.Name;
+        Sign.Visible = !open;
+        Show(Root, open, new Vector2(0, 12));
         if (next == stamp) return;
         stamp = next;
 
@@ -182,15 +195,17 @@ public sealed class DutyPanel
             _ => "you are on the shift",
         };
         status.Text = string.Join(" · ", view.Open ? "Open" : "Closed", stance, view.RoutineDone ? $"{view.Routine} is done" : view.Routine);
-        foreach (var (modeId, btn) in modeButtons) btn.On = modeId == view.Attendance;
-
-        HudParts.Clear(choices);
+        foreach (var button in modes.GetChildren().OfType<WovenLabel>())
+        {
+            button.On = button.GetMeta("mode").AsString() == view.Attendance;
+        }
+        foreach (Node child in choices.GetChildren()) { choices.RemoveChild(child); child.QueueFree(); }
         foreach (var choice in view.Choices)
         {
             var choiceId = choice.Id;
-            var btn = new WovenLabel(choice.Label, Kit.Undyed, 19, 640) { Name = choice.Label, High = 44, Pad = 14, On = view.Choice == choice.Id };
-            btn.Pressed += () => Order(new DutyOrder("choose", shown, ChoiceId: choiceId));
-            choices.AddChild(btn);
+            var button = Button(choice.Label, "", () => Order(new DutyOrder("choose", shown, ChoiceId: choiceId)));
+            button.On = view.Choice == choice.Id;
+            choices.AddChild(button);
         }
         choices.Visible = view.Choices.Count > 0;
         skip.Visible = !view.RoutineDone;
@@ -198,11 +213,27 @@ public sealed class DutyPanel
         Callable.From(hud.LayoutFixed).CallDeferred();
     }
 
-    public void Place(Vector2 frame, float bottom)
+    Vector2? previous;
+    Vector2 previousSize;
+    string previousText = "";
+    public void Follow()
     {
-        var width = Mathf.Min(body.Visible ? 430 : 300, frame.X - 68);
+        if (!Sign.Visible || Workplaces.WorkSiteById(shown) is not { } site) return;
+        var size = hud.FrameSize;
+        var spot = hud.Project?.Invoke(new Vector3((float)site.FocusX, 2, (float)site.FocusZ)) / hud.AppliedScale;
+        if (previous == spot?.Round() && previousSize == size && previousText == Sign.Text) return;
+        (previous, previousSize, previousText) = (spot?.Round(), size, Sign.Text);
+        Sign.Size = Sign.GetCombinedMinimumSize();
+        var at = spot is { } p ? p - new Vector2(Sign.Size.X / 2, 58) : new Vector2(34, 24);
+        at = at.Clamp(new Vector2(34, 24), size - Sign.Size - new Vector2(34, 220));
+        if (Sign.Position.DistanceSquaredTo(at) > .25f) Sign.Position = at;
+    }
+
+    public void Layout(Vector2 size, float shelf)
+    {
+        var width = Mathf.Min(body.Visible ? 510 : 365, size.X - 32);
         Root.Size = new Vector2(width, 0);
         Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(34, bottom - Root.Size.Y).Round();
+        Root.Position = new Vector2(34, size.Y - shelf - 12 - Root.Size.Y);
     }
 }

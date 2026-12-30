@@ -21,7 +21,7 @@ expect guide needs
 
 # A goal picked, then another.
 shot script-1b-mood.png
-click hud Pick a goal
+click hud Life/Goal
 expect open Goals
 click hud Goals/First:
 expect goal any
@@ -61,6 +61,7 @@ given still jonah
 wait 3
 click person jonah
 expect card Jonah
+wait 18
 shot script-4-person.png
 click hud ActionCard/Small talk
 expect guide talk

@@ -56,6 +56,7 @@ public abstract record HudCommand(string Kind)
     public sealed record Drop(string AgentId, int Index) : HudCommand("drop");
     public sealed record Stairs(string AgentId, string StairId) : HudCommand("stairs");
     public sealed record Walk(string AgentId, double X, double Z, double Story) : HudCommand("walk");
+    public sealed record AskAgain(string AgentId, string Target, string OfferId, string Reason) : HudCommand("askAgain");
     public sealed record Social(string AgentId, string TargetId, string OfferId) : HudCommand("social");
     /// <summary>Move a waiting use one place up the list.</summary>
     public sealed record Raise(string AgentId, int Index) : HudCommand("raise");
