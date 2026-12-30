@@ -124,6 +124,10 @@ public static class Crime
             if (item.Lead == id) item.Lead = null;
             if (item.State == "charged" && item.Hearing is { Guilty: null } hearing && hearing.Who == id) (item.State, item.Hearing) = ("open", null);
         }
+        state.Grudges.RemoveAll((row) => row.Who == id || row.Target == id);
+        state.Signs.RemoveAll((sign) => sign.Target == id);
+        foreach (var plan in state.Plans)
+            if (plan.State != "over" && (plan.Who == id || plan.Target == id && plan.State is not ("moment" or "away"))) (plan.State, plan.End, plan.Errand) = ("over", plan.End ?? "passed", null);
         foreach (var row in state.Custody) if (row.Who == id && row.State != "over") Law.End(row, Life.Now(world), "gone");
     }
 

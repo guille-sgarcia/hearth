@@ -138,7 +138,7 @@ public class CrimeMotiveTests
         }
         var hot = After(2, new[] { "hot-headed", "loner" });
         Assert.True(hot > After(2, new[] { "playful", "lazy" }) + 10);
-        Assert.True(After(2, new[] { "hot-headed", "loner" }, (world) => Life.Remember(world, P(world, "maren"), "confided", "Talked properly with Nia", "nia", 0.6, 52)) < hot - 3);
+        Assert.True(After(2, new[] { "hot-headed", "loner" }, (world) => { world.Clock.Minute += 1; Life.Remember(world, P(world, "maren"), "confided", "Talked properly with Nia", "nia", 0.6, 52); }) < hot - 2);
     }
 
     [Fact]

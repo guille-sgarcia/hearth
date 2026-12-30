@@ -119,7 +119,7 @@ static class Deed
             return;
         }
         var warned = Danger.SignsOf(world, target.Id).Any((sign) => sign.PlanId == plan.Id);
-        var odds = way.Odds + Plots.Care(world, plan) * 0.3 - (warned ? 0.18 : 0) - (Skills.Level(target, "fitness") - Skills.Level(who, "fitness")) * 0.03;
+        var odds = way.Odds + Plots.Care(world, plan) * 0.2 + (played ? 0.12 : 0) - (warned ? 0.18 : 0) - (Skills.Level(target, "fitness") - Skills.Level(who, "fitness")) * 0.03;
         var away = Sight.Gap(who, target) > 5;
         var dead = !away && Dice("odds") < Math.Clamp(odds, 0.05, 0.9);
         var knew = !dead && (!way.Unseen || Dice("knew") < 0.35);

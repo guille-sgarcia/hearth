@@ -157,7 +157,7 @@ public class CrimePathTests
         for (var i = 0; i < 6 && plan.State != "over"; i++)
         {
             world.Clock.Minute += 90;
-            if (i == 0) Life.Remember(world, P(world, DOER), "confided", "Talked properly with Nia", "nia", 0.6, 52);
+            if (i % 2 == 0) Life.Remember(world, P(world, DOER), "confided", "Talked properly with Nia", "nia", 0.6, 52);
             Plots.Step(world, Crime.StateOf(world), Life.Now(world));
             if (i == 0) Assert.True(plan.Doubt > before + 40);
         }

@@ -12,10 +12,10 @@ public sealed record Way(string Id, string Name, string Line, string[] Places, s
 {
     public static readonly Way[] All =
     {
-        new("cup", "A bitter cup", "Something in a cup, handed over with a smile", new[] { "home" }, "a little brown bottle", 0.34, false, true),
-        new("candlestick", "The heavy candlestick", "The oldest one in the book", new[] { "home" }, "a heavy candlestick", 0.42, true, false),
-        new("dark", "A shove in the dark", "A dark corner, and nobody about", new[] { "out" }, null, 0.3, true, true),
-        new("stairs", "A fall", "People do fall", new[] { "home" }, null, 0.26, true, false),
+        new("cup", "A bitter cup", "Something in a cup, handed over with a smile", new[] { "home" }, "a little brown bottle", 0.25, false, true),
+        new("candlestick", "The heavy candlestick", "The oldest one in the book", new[] { "home" }, "a heavy candlestick", 0.3, true, false),
+        new("dark", "A shove in the dark", "A dark corner, and nobody about", new[] { "out" }, null, 0.22, true, true),
+        new("stairs", "A fall", "People do fall", new[] { "home" }, null, 0.2, true, false),
     };
 
     public static Way? Of(string? id) => Array.Find(All, (way) => way.Id == id);

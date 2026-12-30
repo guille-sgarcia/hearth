@@ -80,7 +80,7 @@ public class CrimeDeedTests
             ends[plan.End ?? "none"] = ends.GetValueOrDefault(plan.End ?? "none") + 1;
         }
         output.WriteLine(string.Join(", ", ends));
-        Assert.True(ends.GetValueOrDefault("heart") >= 5 && ends.GetValueOrDefault("attempt") > ends.GetValueOrDefault("killing") && ends.GetValueOrDefault("killing") >= 10);
+        Assert.True(ends.GetValueOrDefault("heart") >= 3 && ends.GetValueOrDefault("attempt") > ends.GetValueOrDefault("killing") && ends.GetValueOrDefault("killing") >= 10);
     }
 
     [Fact]

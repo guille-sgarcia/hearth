@@ -220,10 +220,12 @@ public static class Plots
     /// <summary>Out on this now: nothing they might fancy comes first (<see cref="SimLoop"/>); a real need does.</summary>
     internal static bool Holds(World world, Agent agent)
     {
-        if (world.Life?.Crime is not { } state || agent.Role == "player") return false;
+        if (world.Life?.Crime is not { } state) return false;
         foreach (var plan in state.Plans)
         {
             if (plan.State == "moment" && (plan.Who == agent.Id || plan.Target == agent.Id)) return true;
+            // (The player's person waits where they were sent, and goes when the player says so.)
+            if (agent.Role == "player" && plan.Errand is { } here && !There(agent, here)) continue;
             if (plan.Who == agent.Id && plan.Errand is { Sent: > 0 } && agent.Needs.Hunger >= 18 && agent.Needs.Energy >= 14) return true;
         }
         return false;
@@ -342,7 +344,7 @@ public static class Plots
                 if (heat < 12) End(world, plan, "passed");
                 continue;
             }
-            if (plan.Doubt >= 100) End(world, plan, plan.Notices.Exists((row) => row.Talked == true) ? "talked" : "passed");
+            if (plan.Doubt >= 100) End(world, plan, plan.Notices.Exists((row) => row.Talked != null) ? "talked" : "passed");
             else if (heat < 26) End(world, plan, "passed");
             else if (plan.Postponed >= POSTPONED || now - plan.Since > 21 * 1440) End(world, plan, "failed");
         }
@@ -365,10 +367,11 @@ public static class Plots
             }
             if (forMe < 34) continue;
             if (other.Role != "player") Wants.Offer(world, other, "talk", who.Id, $"Ask {Life.First(who)} what is wrong", true);
-            if (notice.Talked == true) continue;
-            var talked = who.Memory.Exists((memory) => memory.About == other.Id && memory.Heard == null && memory.Kind is "good_talk" or "confided" or "comforted" or "kind" && memory.Day * 1440 + memory.Minute > notice.At);
+            // (Once is seldom enough: a friend who keeps at it is.)
+            var since = notice.Talked ?? notice.At;
+            var talked = who.Memory.Exists((memory) => memory.About == other.Id && memory.Heard == null && memory.Kind is "good_talk" or "confided" or "comforted" or "kind" && memory.Day * 1440 + memory.Minute > since);
             if (!talked) continue;
-            notice.Talked = true;
+            notice.Talked = now;
             plan.Doubt = Math.Min(100, plan.Doubt + 26 + forMe * 0.25);
             if (Brooding.GrudgeOf(world, plan.Who, plan.Target) is { } grudge) grudge.Heat = Math.Max(0, grudge.Heat - 9);
             Life.AddMoodlet(world, who, "dark:friend", $"{Life.First(other)} asked what is eating me", 4, "content", 720);

@@ -179,7 +179,8 @@ public static class Brooding
                     if (SocialModel.Feelings(world, me.Id, them.Id).Resentment < 66) SocialModel.Nudge(world, me.Id, them.Id, ("resentment", 1));
                 continue;
             }
-            (bond.Sworn, bond.SwornOver) = (null, null);
+            // (What there was before is behind them: enemies still, perhaps, but from today.)
+            (bond.Sworn, bond.SwornOver, bond.EnemiesSince) = (null, null, bond.Feud == "enemies" ? now : null);
             foreach (var (me, them) in new[] { (a, b), (b, a) })
             {
                 SocialModel.Nudge(world, me.Id, them.Id, ("resentment", sorry ? -22 : -14));

@@ -227,8 +227,8 @@ public sealed class PlanNotice : JsObject
     public string Who { get; set; } = "";
     public string Step { get; set; } = "";
     public double At { get; set; }
-    /// <summary>They have since talked to them about it, or told the one it was about.</summary>
-    public bool? Talked { get; set; }
+    /// <summary>When they last had a good talk with them about it; and whether they told the one it was about.</summary>
+    public double? Talked { get; set; }
     public bool? Told { get; set; }
 }
 
