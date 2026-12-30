@@ -188,6 +188,10 @@ public sealed class Clip
     public readonly List<FootTrack> Feet = new();
     /// <summary>Done walking or running on a belt: how fast that goes under the feet (m/s; 0: none).</summary>
     public float Belt;
+    /// <summary>A held clip that is a step of a job: gone through once in the time the step has, and kept at its end.</summary>
+    public bool Stays;
+    /// <summary>The part of the clip in which what it is done with is in the hands (0..1).</summary>
+    public float Has = 0, Lets = 1;
     /// <summary>Upper-body only (gestures): a layer that leaves the legs to the pose under it.</summary>
     public bool Upper;
 
@@ -195,9 +199,11 @@ public sealed class Clip
     public void Sample(float t, PoseDelta into, float weight = 1)
     {
         if (weight == 0) return;
+        bool round = Loop && !Stays;
+        if (Stays) t = Math.Clamp(t, 0, 1);
         foreach (var tr in Tracks)
         {
-            float v = tr.Sample(t, Loop) * weight;
+            float v = tr.Sample(t, round) * weight;
             switch (tr.Ch)
             {
                 case Ch.RX: into.Rot[tr.Bone * 3] += v; break;
@@ -214,9 +220,9 @@ public sealed class Clip
                 case Ch.Heart: into.Heart[tr.Bone < Rig.ArmR ? 0 : 1] += v; break;
             }
         }
-        foreach (var hand in Hands) into.Aims.Add(hand.At(t, Loop, weight));
-        if (Body is { } body) into.Bodies.Add(body.At(t, Loop, weight));
-        foreach (var foot in Feet) into.Feet.Add(foot.At(t, Loop, weight));
+        foreach (var hand in Hands) into.Aims.Add(hand.At(t, round, weight, Loop));
+        if (Body is { } body) into.Bodies.Add(body.At(t, round, weight));
+        foreach (var foot in Feet) into.Feet.Add(foot.At(t, round, weight));
     }
 
     /// <summary>One channel at a time (tests and the gait's leg sampling).</summary>

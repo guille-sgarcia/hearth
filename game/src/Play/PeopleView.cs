@@ -719,7 +719,9 @@ public partial class PeopleView : Node3D
             var clip = agent.Clip ?? ObjectActions.ClipFor(agent.Verb ?? "sit");
             var use = id + " " + clip;
             if (use != rig.Using) { rig.Using = use; rig.Roll = FilmRoll ?? _random.NextDouble(); rig.Top = null; }
-            if (agent.Stage is not (null or "hold") || rig.Shower is { Washing: false }) return null;
+            // (A chore is begun as soon as they stand there.)
+            bool early = agent.Stage == "enter" && rig.Training != null && (clip is "snack" or "wash" or "dry") && agent.StageTime > Begun * ObjectActions.ENTER_SECONDS[clip];
+            if (agent.Stage is not (null or "hold") && !early || rig.Shower is { Washing: false }) return null;
             rig.Top ??= TopAhead(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
             var act = FilmAct != null && rig.Training != null ? Acts.ById(FilmAct) : Acts.ForUse(clip, obj.Fixture, agent.UseLabel, rig.Roll);
             // (Free hands on a seat go by the mood.)
@@ -743,6 +745,7 @@ public partial class PeopleView : Node3D
     {
         if (agent.Action != "use" || agent.HoldLeft < 0) return float.NaN;
         float left = (float)(agent.HoldLeft / _minutesASecond);
+        if (agent.Stage == "enter") left += (float)(ObjectActions.ENTER_SECONDS.GetValueOrDefault(agent.Clip ?? "", 0.9) - agent.StageTime);
         return rig.Shower is null ? left : MathF.Max(0.5f, left - ShowerWay.Out);
     }
 

@@ -565,13 +565,13 @@ switch (args.FirstOrDefault())
                     float dist = 3.9f / zoom;
                     raster.Look(focus + new Vector3(MathF.Sin(yaw) * dist, Val("rise", 0.12f) * dist, MathF.Cos(yaw) * dist), focus);
                     if (script.Seat is { } seat) raster.Box(new(-0.25f, 0, -0.28f), new(0.25f, seat, 0.18f), new Rgb(0.3f, 0.22f, 0.15f));
-                    if (script.Top is > 0.3f and var top) raster.Box(new(-0.5f, script.Seat is null ? 0 : top - 0.03f, script.Seat is null ? 0.17f : 0.2f), new(0.5f, top, 0.75f), new Rgb(0.42f, 0.36f, 0.28f));
+                    if (script.Top is > 0.3f and var top && !m.Puppet.Anim.Acts.Move.Contains("drum") && !m.Puppet.Anim.Acts.Move.Contains("dial") && !m.Puppet.Anim.Acts.Move.Contains("in hands")) raster.Box(new(-0.5f, script.Seat is null ? 0 : top - 0.03f, script.Seat is null ? 0.17f : 0.2f), new(0.5f, top, 0.75f), new Rgb(0.42f, 0.36f, 0.28f));
                     if (script.Bed is { } bed) raster.Box(new(-0.45f, 0, -1.15f), new(0.45f, bed, 0.95f), new Rgb(0.6f, 0.58f, 0.52f));
                     if (script.Name == "stairs") for (int k = 0; k < 8; k++) raster.Box(new(-0.4f, 0, 0.6f + k * 0.29f), new(0.4f, (k + 1) * 0.17f, 0.6f + (k + 1) * 0.29f), new Rgb(0.45f, 0.4f, 0.35f));
-                    Props.Machine(raster, script.Name);
+                    Props.Machine(raster, !script.Name.StartsWith("do ") ? "do " + m.Puppet.Anim.Acts.Move : script.Name, m.Puppet.Anim.Acts.Round);
                     foreach (var s in m.Meshes)
                         raster.Draw(s.At, s.Normal, s.Index, v => s.Colour[v], s.TwoSided);
-                    foreach (var with in m.Puppet.Anim.Acts.With) Props.Draw(raster, m.Puppet.Skeleton * m.Puppet.Posing.ToolAt(Tools.For(with)), Tools.For(with));
+                    if (m.Puppet.Anim.Acts.Has) foreach (var with in m.Puppet.Anim.Acts.With) Props.Draw(raster, m.Puppet.Skeleton * m.Puppet.Posing.ToolAt(Tools.For(with)), Tools.For(with));
                     raster.Into(sheet, cols * w, shot * w, row * h);
                     shot++;
                 }

@@ -60,7 +60,7 @@ public static class Acts
         new("cook with care", "focus", new[] { M("stir", 2, "spoon", "pan"), M("chop", 2, "knife", "board") }) { Opening = "reach out", Asides = new[] { A("taste", "savour", 3), A("season", "focus", 2) }, Every = 5 },
         new("cook angrily", "stern", new[] { M("chop hard", 1, "knife", "board") }) { Opening = "reach out", Asides = new[] { A("head shake", "stern"), A("huff", "stern", 2) }, Every = 5 },
         new("grill", "focus", new[] { M("stir", 1, "spoon", "pan"), M("turn over", 3, "turner") }) { Asides = new[] { A("wave smoke", "disgust", 2), A("taste", "savour"), A("wipe brow", "effort") } },
-        new("fridge snack", "", new[] { M("nibble", 1, "bowl in hand") }) { Opening = "open door", Asides = new[] { A("bite", "savour") }, Every = 2.4 },
+        new("fridge snack", "", new[] { M("open fridge", 1), M("take from fridge", 1.5, "bowl in hand"), M("nibble", 1.7, "bowl in hand") }) { InOrder = true, Asides = new[] { A("bite", "savour") }, Every = 2.4 },
         new("eat standing", "", new[] { M("pick at plate", 1, "fork", "plate in hand") }) { Opening = "reach up", Asides = new[] { A("fork bite", "savour") }, Every = 2.6 },
         new("eat", "", new[] { M("fork and plate", 1, "fork", "plate") }) { Asides = new[] { A("fork bite", "savour", 5), A("look up", "") }, Every = 2.6 },
 
@@ -71,8 +71,8 @@ public static class Acts
         new("shower, singing", "delight", new[] { M("rinse", 1.6), M("sing to the bottle", 2.4), M("wash hair", 2.6), M("wash back", 1.2), M("rinse", 1.5) }) { InOrder = true },
         new("bath", "bliss", new[] { M("soak", 2), M("scrub arms seated") }) { Asides = new[] { A("sigh", "bliss") }, Every = 11 },
         new("toilet", "", new[] { M("wait seated") }) { Asides = new[] { A("look up", "") }, Every = 12 },
-        new("load clothes", "focus", new[] { M("load") }) { Asides = new[] { A("press button", "focus") } },
-        new("fold clothes", "focus", new[] { M("fold", 1, "cloth") }) { Asides = new[] { A("reach out", "focus") } },
+        new("load clothes", "focus", new[] { M("open drum", 1, "washing on arm"), M("fill drum", 1.9, "washing"), M("shut drum", 1), M("set dial", 1) }) { InOrder = true },
+        new("fold clothes", "focus", new[] { M("open drum", 1), M("empty drum", 1.5, "washing"), M("shut drum", 1, "washing on other arm"), M("fold in hands", 1.5, "towel in hand") }) { InOrder = true },
 
         // ---- the house
         new("make bed", "focus", new[] { M("smooth sheet") }) { Asides = new[] { A("shake out", "effort", 2) }, Every = 4 },

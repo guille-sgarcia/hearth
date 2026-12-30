@@ -35,11 +35,13 @@ public sealed class ActPlayer
     public bool OnBelt => _begun && _hold is { Leaving: 0, Clip.Belt: > 0 };
     public float Belt { get; private set; }
     /// <summary>How far round its loop the move under way is (0..1).</summary>
-    public float Round => _hold is { } hold ? hold.Time / hold.Clip.Seconds + hold.Phase - MathF.Floor(hold.Time / hold.Clip.Seconds + hold.Phase) : 0;
+    public float Round => _hold is { } hold ? hold.Clip.Stays ? MathF.Min(1, hold.Time / hold.Clip.Seconds) : hold.Time / hold.Clip.Seconds + hold.Phase - MathF.Floor(hold.Time / hold.Clip.Seconds + hold.Phase) : 0;
     /// <summary>The move under way ("": none).</summary>
     public string Move => _begun && Act is { } act && _move >= 0 ? act.Moves[_move].Clip : "";
     /// <summary>The things the move under way is done with.</summary>
     public string[] With { get; private set; } = [];
+    /// <summary>They are in the hands just now (put down or not taken yet: no).</summary>
+    public bool Has => _hold is not { } hold || Round >= hold.Clip.Has && Round <= hold.Clip.Lets;
     /// <summary>The face to show ("": the mood's own).</summary>
     public string Face => _asideLeft > 0 ? _asideFace : _begun && Act is { } act ? act.Face : "";
     /// <summary>The hands are taken: no gesture of the body's own comes over it.</summary>
@@ -159,6 +161,8 @@ public sealed class ActPlayer
         // (The old one stays under the new until that is wholly in, or the arms would drop between the two.)
         var old = _hold;
         _hold = shots.Hold(clip, 1, fade, act.Loose, (float)_rng.NextDouble() * (act.Loose ? 1 : 0));
+        // (A step gone through once is drawn over the time it has.)
+        if (clip.Stays && act.InOrder && !float.IsInfinity(_ends[next])) _hold.Rate = Math.Clamp(clip.Seconds / MathF.Max(0.1f, _ends[next] - _in), 0.6f, 1.8f);
         old?.Release(fade * 2.5f);
         With = act.Moves[next].With;
     }

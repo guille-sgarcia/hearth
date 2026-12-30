@@ -93,15 +93,17 @@ public sealed class FootTrack : PlaceTrack
 /// <summary>
 /// Where the body is at a piece it gets onto or up to, in the piece's own frame: <see cref="Ahead"/> metres from its middle
 /// away from where people come to it, on something <see cref="Up"/> high, and turned about (<see cref="Turned"/>: the head
-/// toward the far end, lying). A clip's places are measured from there.
+/// toward the far end, lying), <see cref="Aside"/> metres to their own left of it. A clip's places are measured from there.
 /// </summary>
-public readonly record struct Station(float Ahead, float Up = 0, bool Turned = false)
+public readonly record struct Station(float Ahead, float Up = 0, bool Turned = false, float Aside = 0)
 {
     static readonly Dictionary<string, Station> OF = new()
     {
         ["treadmill walk"] = new(-0.10f, 0.18f), ["treadmill walk, new"] = new(0.08f, 0.18f), ["treadmill run"] = new(-0.10f, 0.18f),
         ["bike"] = new(-0.22f), ["bench press"] = new(-0.18f, Turned: true), ["dumbbells"] = new(-0.95f),
         ["pull ups"] = new(0), ["punch bag"] = new(-0.80f), ["yoga"] = new(0), ["stretch down"] = new(0),
+        // (Clear of the doors' swing, on the side of the grip.)
+        ["fridge snack"] = new(-0.90f, Aside: 0.12f), ["load clothes"] = new(-0.84f, Aside: -0.10f), ["fold clothes"] = new(-0.84f, Aside: -0.10f),
     };
 
     /// <summary>The station of an act (null: it is done where people come to the piece).</summary>

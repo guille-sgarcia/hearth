@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using Hearth.Anim;
 using Hearth.Core.Sim;
@@ -20,6 +21,9 @@ public partial class PeopleView
         public double Workout;
     }
 
+    /// <summary>The part of the way in to a chore that is walked; in the rest the hands begin.</summary>
+    const float Begun = 0.5f;
+
     /// <summary>Before anyone is placed: whether they train, and on what.</summary>
     void Train(Rig rig, in AgentSnapshot agent)
     {
@@ -34,7 +38,9 @@ public partial class PeopleView
         if (rig.Person != null && agent.Action == "go" && agent.Wearing != "active" && agent.ObjectId is { } to && _objects.TryGetValue(to, out var goal) && Station.Of(Acts.ForUse("exercise", goal.Fixture).Id) != null) Ready(rig, agent.Appearance, Costume.Sport);
         if (rig.Person == null || agent.Action != "use" || Posted.ContainsKey(agent.Id) || agent.ObjectId is not { } id || !_objects.TryGetValue(id, out var piece)) return;
         var clip = agent.Clip ?? "";
-        if (clip != "exercise" && !Acts.Trains(clip)) return;
+        // (Work at a piece with doors is stood at as a machine is, in whatever they have on.)
+        bool chore = clip is "snack" or "wash" or "dry";
+        if (clip != "exercise" && !Acts.Trains(clip) && !chore) return;
         // (The same roll as the act has: which of two ways it is done.)
         if (rig.Using != id + " " + clip) { rig.Using = id + " " + clip; rig.Roll = FilmRoll ?? _random.NextDouble(); rig.Top = null; rig.Workout = agent.HoldLeft; }
         if (Station.Of((FilmAct ?? Acts.ForUse(clip, piece.Fixture, agent.UseLabel, rig.Roll).Id), rig.Person.Anim.Acts.Fit) is not { } station) return;
@@ -43,11 +49,17 @@ public partial class PeopleView
         rig.Training = (new Vector2((float)piece.X, (float)piece.Z), ahead.Normalized(), station);
         if (rig.Workout > 0) rig.Person.Anim.Acts.Worn = (float)Math.Clamp((1 - agent.HoldLeft / rig.Workout - 0.4) / 0.6, 0, 1);
         var acts = rig.Person.Anim.Acts;
-        if (agent.Stage is null or "hold" && Beds is { } drawn)
+        if ((agent.Stage is null or "hold" || chore) && Beds is { } drawn)
         {
             _fittings ??= new Fittings(drawn.Drawn, this);
+            if (chore)
+            {
+                (_fittings.Had<ChoreFitting>(id) ?? NewDoors(id))?.Drive(acts.Move, acts.Round);
+                return;
+            }
             (_fittings.Had<MachineFitting>(id) ?? NewMachine(id, new Vector3(ahead.X, 0, ahead.Y).Normalized()))?.Drive(acts.Move, acts.Round, acts.Belt, Array.IndexOf(acts.With, "barbell") >= 0);
         }
+        if (chore) return;
         // Something to train in: changed into in a turn on the spot before they get on, unless the sim has them in it.
         if (agent.Wearing == "active") return;
         Ready(rig, agent.Appearance, Costume.Sport);
@@ -58,21 +70,22 @@ public partial class PeopleView
         rig.ComeOut = 0;
     }
 
+    ChoreFitting? NewDoors(string id) => _fittings!.Of(id, static node => new ChoreFitting(node));
     MachineFitting? NewMachine(string id, Vector3 way) => _fittings!.Of(id, node => new MachineFitting(node, way));
 
     /// <summary>Where the piece has them this frame.</summary>
     static void AtStation(Rig rig, in AgentSnapshot agent, ref Placement place)
     {
         if (rig.Training is not { } t) return;
-        float time = (float)agent.StageTime;
+        float time = (float)agent.StageTime; bool chore = agent.Clip is "snack" or "wash" or "dry";
         float on = agent.Stage switch
         {
-            "enter" => Mixer<int>.Smooth(time / (float)ObjectActions.ENTER_SECONDS["exercise"]),
-            "exit" => 1 - Mixer<int>.Smooth(time / (float)ObjectActions.EXIT_SECONDS["exercise"]),
+            "enter" => Mixer<int>.Smooth(time / (float)ObjectActions.ENTER_SECONDS.GetValueOrDefault(agent.Clip ?? "", 0.8) / (chore ? Begun : 1)),
+            "exit" => 1 - Mixer<int>.Smooth(time / (float)ObjectActions.EXIT_SECONDS.GetValueOrDefault(agent.Clip ?? "", 0.6)),
             _ => 1,
         };
         var from = new Vector2(place.X, place.Z);
-        var at = from.Lerp(t.At + t.Ahead * t.Station.Ahead, on);
+        var at = from.Lerp(t.At + t.Ahead * t.Station.Ahead + new Vector2(t.Ahead.Y, -t.Ahead.X) * t.Station.Aside, on);
         float yaw = MathF.Atan2(t.Ahead.X, t.Ahead.Y) + (t.Station.Turned && on > 0.35f ? MathF.PI : 0);
         place = new Placement { X = at.X, Z = at.Y, Yaw = yaw, Kind = PoseKind.Idle, Talking = false };
     }

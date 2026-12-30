@@ -81,7 +81,9 @@ public partial class Person
         {
             var tool = Tools.For(name);
             instead |= tool.Instead is { } item && item == _held;
-            if (_tools[name] is { } node) node.Transform = Figure.Posing.ToolAt(tool);
+            if (_tools[name] is not { } node) continue;
+            node.Visible = Anim.Acts.Has;
+            node.Transform = Figure.Posing.ToolAt(tool);
         }
         if (_heldNode is not null && IsInstanceValid(_heldNode)) _heldNode.Visible = !instead;
         // (Given back once the act's hands have eased away, or the arm would jump to the carrying.)

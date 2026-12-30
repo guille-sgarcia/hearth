@@ -66,6 +66,10 @@ class Piece:
         self.group = self.groups[name] = {}
         self.pivots[name] = pivot
 
+    def fixed(self):
+        """Back to what does not move."""
+        self.group = self.groups[self.name]
+
     def grid(self, mat, color, rows, reverse=False):
         vertices, indices = self.group.setdefault(mat, ([],[]))
         rgb = tuple((v/255)**2.2 for v in bytes.fromhex(color))
@@ -201,7 +205,7 @@ class Piece:
                                        material=list(self.materials).index(material)))
                 total += len(indices)//3
             g['scenes'][0]['nodes'].append(len(g['nodes']))
-            g['nodes'].append(dict(name=name,mesh=len(g['meshes']),translation=pivot,extras=extras if name==self.name else {}))
+            g['nodes'].append(dict(name=name,mesh=len(g['meshes']),translation=orient(pivot),extras=extras if name==self.name else {}))
             g['meshes'].append(dict(primitives=primitives))
         from standard import LIMITS
         minimum,maximum,cap,_ = LIMITS[model_class]

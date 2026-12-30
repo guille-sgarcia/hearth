@@ -192,6 +192,7 @@ public static partial class ActClips
         };
         var named = new Dictionary<string, Clip>();
         foreach (var c in all) named.Add(c.Name, c);
+        foreach (var c in Chores()) named.Add(c.Name, c);
         foreach (var c in Gym()) named.Add(c.Name, c);
         // (The library's own, where the table names them.)
         foreach (var c in Clips.All()) named.TryAdd(c.Name, c);

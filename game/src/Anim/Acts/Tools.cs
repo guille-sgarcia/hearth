@@ -52,6 +52,11 @@ public static class Tools
         // (Held by its side: the mug is out from the palm.)
         Add(new("cup", acts + "cup.glb", Kept.Right, X: 0.034f));
 
+        Add(new("washing", acts + "laundry.glb", Kept.Between));
+        Add(new("washing on arm", acts + "laundry.glb", Kept.Left, X: 0.06f, Y: -0.02f));
+        Add(new("washing on other arm", acts + "laundry.glb", Kept.Right, X: 0.06f, Y: -0.02f));
+        Add(new("towel in hand", acts + "cloth.glb", Kept.Palm));
+
         Add(new("dumbbell", acts + "dumbbell.glb", Kept.Right));
         Add(new("other dumbbell", acts + "dumbbell.glb", Kept.Left));
         Add(new("barbell", acts + "barbell.glb", Kept.Between));

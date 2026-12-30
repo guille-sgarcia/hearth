@@ -61,8 +61,7 @@ def dryer():
         c(a,'e4ac5d' if i==1 else '8ba99d',x,.836,.297,.007,.004,10)
     # A deep cream port, darker perforated drum and a lint hatch below.
     for m,col,profile in [
-        (a,ENAMEL,[(.236,.293),(.239,.318),(.23,.338),(.195,.342),(.187,.331)]),
-        (s,STEEL,[(.19,.33),(.18,.339),(.167,.334)]),
+        (a,'dfe3e0',[(.19,.293),(.19,.322),(.168,.324)]),
         (r,INK,[(.168,.335),(.143,.309),(0,.308)]),
         (s,'829395',[(.14,.311),(.12,.314),(0,.313)])]:
         t(m,col,0,.44,0,profile,40)
@@ -72,12 +71,18 @@ def dryer():
         p.tube(s,'b3bec1',[(.079*u,.44+.079*v,.314),(.122*u,.44+.122*v,.326),
                            (.146*u,.44+.146*v,.333)],.014,10)
     cloth = p.material('Towels',.92)
+    p.hinge('Load',(0,.44,.33))
     for x,y,z,w,h,col,angle in [(-.043,.404,.321,.146,.071,'de8656',-.31),
                                 (.051,.416,.325,.113,.078,'83c9b8',.4),
                                 (.004,.367,.329,.157,.042,'f7dda1',.08)]:
         b(cloth,col,x,y,z,w,h,.021,.01,angle)
         b(cloth,'fff4dc',x,y-.007,z+.011,w*.83,.005,.002,0,angle)
     glass = p.material('Smoked port',.19,.09,.31)
+    p.hinge('Door',(-.222,.44,.312))
+    for m,col,profile in [
+        (a,ENAMEL,[(.196,.3),(.236,.3),(.239,.318),(.23,.338),(.195,.342),(.187,.331)]),
+        (s,STEEL,[(.19,.33),(.18,.339),(.167,.334),(.167,.31),(.196,.3)])]:
+        t(m,col,0,.44,0,profile,40)
     t(glass,'304757',0,.44,0,[(.167,.334),(.144,.34),(.084,.347),(0,.349)],40)
     b(r,INK,-.212,.44,.337,.026,.112,.018,.009)
     b(s,STEEL,.222,.44,.318,.037,.086,.03,.005)
@@ -89,28 +94,64 @@ def fridge():
     b,c = p.box,p.disc
     a,s,r = p.paint,p.steel,p.dark
     p.feet(.275,.25)
-    b(a,ENAMEL,0,.907,-.044,.698,1.706,.562,.033)
-    b(r,INK,0,.917,.238,.663,1.631,.023,.008)
+    # A case with a room in it: the doors open (nodes DoorLow and DoorTop, hung on +X).
+    for x in [-.331,.331]:
+        b(a,ENAMEL,x,.907,-.044,.036,1.706,.562,.012)
+    for y,h in [(.081,.054),(1.21,.05),(1.743,.034)]:
+        b(a,ENAMEL,0,y,-.044,.664,h,.562,.008)
+    b(a,ENAMEL,0,.907,-.307,.664,1.67,.036,.006)
+    for y,h in [(.661,1.05),(1.48,.49)]:
+        b(a,WHITE,0,y,-.284,.626,h,.012)
+        for x in [-.31,.31]:
+            b(r,INK,x,y,.24,.026,h,.014,.004)
+    for y in [.36,.62,.9,1.45]:
+        b(s,'d8e4e2',0,y,-.05,.622,.012,.45,.003)
+        b(s,STEEL,0,y+.006,.178,.622,.022,.012,.004)
+    # Something to eat: a drawer of greens, milk, jars, a covered dish, a cheese and what is frozen.
+    b(a,'cfe0d8',0,.225,-.05,.58,.2,.42,.012)
+    b(s,STEEL,0,.29,.166,.18,.014,.014,.004)
+    for x,z,col,h in [(-.23,.02,WHITE,.21),(-.145,-.03,'e9b44c',.16),(-.06,.04,'a8413a',.13)]:
+        c(a,col,x,.368,z,.034,h,12,True)
+        c(s,STEEL,x,.368+h,z,.022,.02,10,True)
+    b(a,'f0c75e',.16,.408,.0,.17,.075,.13,.008,0)
+    c(a,'d9774f',.02,.627,.02,.1,.055,18,True)
+    c(a,'f5ead2',.02,.682,.02,.092,.012,18,True)
+    for x,z,col in [(-.2,.03,'7fae5a'),(-.14,-.05,'8fbb62'),(.2,.05,'c9543f'),(.24,-.03,'d8623f'),(.16,-.04,'c24b3a')]:
+        c(a,col,x,.627,z,.038,.066,12,True)
+    for x,col in [(-.18,'7f9fb8'),(.02,'e8e1cf'),(.19,'c98a62')]:
+        b(a,col,x,.955,-.02,.14,.098,.19,.01)
+    for x,col in [(-.14,'86b3c9'),(.13,'dfe9ec')]:
+        b(a,col,x,1.51,-.03,.2,.108,.24,.01)
     b(s,STEEL,0,.082,.237,.635,.073,.03,.006)
     for i in range(19):
         b(r,INK,(i-9)*.03,.081,.254,.015,.043,.004)
-    for y,h,grip in [(.661,1.086,1.01),(1.476,.523,1.33)]:
+    for node,y,h,grip in [('DoorTop',1.476,.523,1.33),('DoorLow',.661,1.086,1.01)]:
+        p.hinge(node,(.332,y,.262))
         b(a,ENAMEL,0,y,.271,.694,h,.054,.023)
+        b(a,WHITE,0,y,.243,.6,h-.09,.01,.006)
         p.pull(-.262,grip,.296,.282,True)
         for level in [y-h*.41,y+h*.41]:
             b(s,STEEL,.332,level,.249,.032,.066,.049,.006)
-    # An enamel badge, postcard and a grocery list under a pair of button magnets.
-    b(s,STEEL,.189,1.623,.3,.183,.04,.006,.003)
-    b(a,'436466',.189,1.623,.305,.146,.016,.004)
+    # A rack with bottles inside the door, a postcard and a grocery list under a pair of button magnets.
+    for y in [.38,.7]:
+        b(s,STEEL,-.01,y,.208,.52,.03,.06,.006)
+        for x,col in [(-.17,'5c7f4a'),(-.02,'b9473c'),(.14,'e2c266')]:
+            c(a,col,x,y+.01,.208,.026,.15,10,True)
     b(a,'f3e8c9',.105,1.018,.3,.15,.19,.003,0,-.11)
     for j in range(5):
         b(r,'6b7470',.092,1.051-j*.021,.303,.085-.008*(j%3),.004,.002,0,-.11)
+    p.group = p.groups['DoorTop']
     b(a,WHITE,-.071,1.434,.3,.177,.127,.003,0,.13)
     b(a,'558489',-.071,1.434,.303,.154,.098,.003,0,.13)
     c(a,'f5cb76',-.043,1.456,.305,.019,.003)
     for x,y,col in [(.1,1.102,'cf6946'),(-.105,1.486,'d9a455'),(.215,1.333,'417677')]:
+        p.group = p.groups['DoorTop' if y>1.21 else 'DoorLow']
         c(r,INK,x,y,.299,.02,.009)
         c(a,col,x,y,.307,.018,.007)
+    p.group = p.groups['DoorTop']
+    b(s,STEEL,.189,1.623,.3,.183,.04,.006,.003)
+    b(a,'436466',.189,1.623,.305,.146,.016,.004)
+    p.fixed()
     for x in [-.271,.271]:
         b(s,STEEL,x,1.747,.231,.063,.02,.086,.007)
     # Exposed condenser lines on the rear service panel.

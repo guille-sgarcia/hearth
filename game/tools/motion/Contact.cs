@@ -43,7 +43,7 @@ public static class Contact
         {
             m.StepBody(script, f / 60f, 1 / 60f);
             float now = p.Anim.Acts.Round;
-            if (f > 90)
+            if (f > (clip.Stays ? 42 : 90))
             {
                 d.Clear(); p.Anim.Shots.Sample(d); var g = p.Posing.Frames();
                 for (int h = 0; h < clip.Hands.Count; h++) for (int s = 0; s < worst[h].Length; s++)
