@@ -1,5 +1,26 @@
 # Ash, after review
 
+[Furnished Ash beside the references](furnished.jpg) · [Cream plaster and the kitchen](plaster.jpg)
+
+`094a4221` changes three reflected-light colours, bare plaster and white enamel. No change to the lights, draw calls, passes, floor materials or people. The furnished pictures use a **temporary** merge with `swarm/furnish` at `95ff288f`. Ash now has Mist paint, curtains, parquet, checks and a relocated fridge. The cool paint is intentional; it takes the same light as cream plaster without inheriting its colour. The evening wall is less golden than the reference, especially by the kitchen windows.
+
+The two references are from `sheets/light-target` at `98f13ad6`. Their camera was fitted from the four corners of the house: aim (10, 1.2, 8), yaw −2.9, pitch 1.02, distance 16, simulation residents. Captures: Medium, 1440 × 810, `--hud=off`, 60 settling and 12 sample frames. The classic kitchen uses the original play and conversation stops below.
+
+| Daylight | Classic back wall RGB | Fridge / plaster | Washer / plaster | Furnished fridge / Mist |
+| --- | --- | --- | --- | --- |
+| 11:00 sun | 174,149,121 | 1.51 | 2.02 | 1.82 |
+| 11:00 rain | 151,131,108 | 1.85 | 1.74 | 1.75 |
+
+| Under lamps, red minus blue | Classic back / right | Furnished back / right |
+| --- | --- | --- |
+| 19:00 | +48 / +46 | +44 / +26 |
+| 21:00 | +57 / +40 | +44 / +26 |
+| 23:00 | +82 / +42 | +44 / +43 |
+
+Classic daylight uses the boxes below. Evening conversation view: (108,205–200,353) and (1190,210–1280,300). Furnished daylight: fridge (766,503–793,532), back wall (750,183–790,222); lit walls at night (898,218–928,250) and (1041,348–1050,371). The 21:00 furnished back wall reads 164,154,120 by the lamp and 60,47,36 in the far corner. The classic 6.2 m dark cheek sample centred at (629,371) slipped from **1.70 to 1.58** against the brighter floor. No skin adjustment in this pass.
+
+## Earlier comparisons at `c49569f2`
+
 [Four hours at 6.2 m](ash.jpg) · [The same at 2.9 m](ash-talk.jpg) · [Kitchen at noon](kitchen.jpg) · [Lane](lane.jpg) · [Rain](rain.jpg) · [Lamplight](lamplight.jpg) · [Trouser cuts](cuts.jpg)
 
 Left: the presentation from `d9810e20`. Right: `c49569f2`. The cuts sheet runs top to bottom. Same people, cameras, times and weather in each pair. The baseline includes the new camera stops and `--hud=off` fix: the town board used to sit outside the HUD. Poses, gaze and precipitation run live. Medium on `swarm/looks`, 1440 × 810, not the merged renderer or a speed comparison.
