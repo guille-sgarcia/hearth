@@ -99,7 +99,9 @@ In a hug (`PairAct.Cheeks`) everything is found on the two bodies as they were l
 together until front meets front, two cloths apart, with the hips back, and step aside until cheek lies against cheek. Hands lie
 flat on the skin of the other's back, as far round as the arm goes with a bend in it; arms too short to go round lie on the
 other's sides. More than 40 cm apart at the shoulders (a grown person and a child) the small one's cheek is on the other's front
-and the tall one bows over them. In a kiss the heads tip and turn so that the noses pass.
+and the tall one bows over them. In a kiss the heads tip and turn so that the noses pass. They step in to a hand's breadth
+short, to the side first, and what is measured brings them the rest of the way, so heads and trunks are not in each other on the way
+either.
 `TouchTests.TwoBodiesInAnEmbraceAreTwo` measures it on 22 pairs of all sizes (`HEARTH_REPORT=file` writes the numbers).
 
 A held touch lasts as long as the sim has them at that very touch: another kind, a new stamp

@@ -196,18 +196,19 @@ public class TouchTests
         Assert.True(pairs.Count >= 20); var bad = new List<string>(); var report = new System.Text.StringBuilder(); var act = PairActs.For(kind)!;
         foreach (var (name, one, two) in pairs)
         {
-            FigureParts x = Body(one), y = Body(two); Puppet a = Stand(x), b = Stand(y); var touch = new Touch(act, a, b); Vector2 ha = new(-0.55f, 0), hb = new(0.55f, 0);
+            FigureParts x = Body(one), y = Body(two); Puppet a = Stand(x), b = Stand(y); var touch = new Touch(act, a, b); Vector2 ha = new(-0.55f, 0), hb = new(0.55f, 0); float way = 0, wayHead = 0;
             for (float t = 0; t < act.In + 1.7f; t += 1 / 60f)
             {
                 touch.Step(1 / 60f);
                 foreach (var (p, home, yaw, other) in new[] { (a, ha, MathF.PI / 2, hb), (b, hb, -MathF.PI / 2, ha) }) { var (at, turn) = touch.Place(p, home, yaw, other); p.MoveTo(at.X, at.Y, turn); p.Step(1 / 60f); }
+                if ((int)(t * 60) % 5 == 0 && t > 0.3f) { int[] T = [Bone.Chest, Bone.Spine, Bone.Hips], H = [Bone.Head]; way = MathF.Max(way, MathF.Max(Deep(x, a, T, y, b, T), Deep(y, b, T, x, a, T))); wayHead = MathF.Max(wayHead, MathF.Max(Deep(x, a, H, y, b, H), Deep(y, b, H, x, a, H))); }
             }
             int[] head = [Bone.Head], trunk = [Bone.Neck, Bone.Chest, Bone.Spine, Bone.Hips], hands = [Bone.HandL, Bone.HandR];
             float Both(int[] mine, int[] theirs) => MathF.Max(Deep(x, a, mine, y, b, theirs), Deep(y, b, mine, x, a, theirs));
             float hh = Both(head, head), hb2 = Both(head, trunk), hand = MathF.Max(Both(hands, trunk), Both(hands, head)), chest = Both([Bone.Chest, Bone.Spine, Bone.Hips], [Bone.Chest, Bone.Spine, Bone.Hips]);
             float gap = kind == "kiss" ? (Lips(a) - Lips(b)).Length() * 1000 : MathF.Min(b.Plan.Contact.Before(Points(a), b.Posing.Frames(), b.Skeleton), a.Plan.Contact.Before(Points(b), a.Posing.Frames(), a.Skeleton)) * 1000;
-            var line = $"{kind} {name}: {Size(a):0.00} with {Size(b):0.00} m; head in head {hh:0} mm, head in body {hb2:0}, hand in body {hand:0}, trunk in trunk {chest:0}; {(kind == "kiss" ? "lips" : "fronts")} {gap:0} apart";
-            report.AppendLine(line); if (hh > 10 || hb2 > 6 || hand > 12 || chest > 6 || gap > (kind == "kiss" ? 28 : 55)) bad.Add(line);
+            var line = $"{kind} {name}: {Size(a):0.00} with {Size(b):0.00} m; head in head {hh:0} mm, head in body {hb2:0}, hand in body {hand:0}, trunk in trunk {chest:0}; {(kind == "kiss" ? "lips" : "fronts")} {gap:0} apart; on the way, trunk {way:0} and head {wayHead:0}";
+            report.AppendLine(line); if (way > 6 || wayHead > (kind == "kiss" ? 28 : 8) || hh > 10 || hb2 > 6 || hand > 12 || chest > 6 || gap > (kind == "kiss" ? 28 : 55)) bad.Add(line);
         }
         if (System.Environment.GetEnvironmentVariable("HEARTH_REPORT") is { Length: > 0 } to) System.IO.File.AppendAllText(to, report.ToString());
         Assert.True(bad.Count == 0, string.Join("\n", bad));
