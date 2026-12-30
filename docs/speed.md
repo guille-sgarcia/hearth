@@ -126,6 +126,22 @@ Medium is what most players will see, so plainly:
 
 High is 80% of the size with 2x MSAA, clean-cut leaves and everything else on. `PictureRecipe` has all the numbers.
 
+**In motion** (a slow turn, forty frames in a row on each preset, looked at frame by frame at twice the size):
+
+- Hair, lashes, freckles and the shadows at people's feet hold still on Medium as on High.
+- A picket fence stays whole. Its thin rails break into small steps that wander along them.
+- **Roofs seen flat and from far off shimmer.** On Medium the gaps between the tiles run together into long dark bars that jump from
+  row to row; High keeps the rows and has a finer flicker of dots. The tiles' gaps are real geometry thinner than a pixel there: a
+  plainer far roof would cure it on both, more pixels would not.
+
+What is left of the difference between two frames once the movement is taken out (levels of 255, average and worst tenth of the
+blocks; not all of it is flicker, people and leaves also move):
+
+| | street | house | people | noon | talk | fence | roof |
+|---|---|---|---|---|---|---|---|
+| Medium | 2.9, 6.1 | 2.5, 4.4 | 2.4, 5.7 | 3.4, 9.5 | 2.7, 7.2 | 1.8, 3.4 | 2.6, 5.7 |
+| High | 3.2, 7.0 | 2.4, 4.3 | 2.9, 6.8 | 3.5, 9.1 | 3.0, 7.7 | 1.5, 3.1 | 2.3, 4.8 |
+
 ### The time outside the card
 
 Low's frame lasted about 10 ms longer than the card worked. Most of it is the virtual display:
