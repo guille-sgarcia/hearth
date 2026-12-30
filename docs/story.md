@@ -14,11 +14,11 @@ The rule under all of it: **what a story says has happened has happened in the w
 
 ## What comes up
 
-`Director` runs on the life minute. It looks for a situation (`Situations`, 32 of them) whose facts hold for somebody now. The played household has a clock of its own, 1.8 to 4 days between one and the next; the rest of the lane has another. None comes twice in 24 days (11 when the played household has gone four days without, 7 after five and a half). Nothing comes to somebody asleep, at work, on the ferry or at a wedding, to a house with a child two days old, or for two days after a death. Residents answer by their nature at once; the played household is asked, and has a day (less for a storm or a loud neighbour).
+`Director` runs on the life minute. It looks for a situation (`Situations`, 32 of them) whose facts hold for somebody now. The played household has a clock of its own, 1.8 to 4 days between one and the next; the rest of the lane has another. None comes twice in 24 days (11 when the played household has gone three and a half days without, 7 after five). Nothing comes to somebody asleep, at work, on the ferry or at a wedding, to a house with a child two days old, or for two days after a death. Residents answer by their nature at once; the played household is asked, and has a day (less for a storm or a loud neighbour).
 
 **Causes.** An open card knows the very thing it came of (`StoryAsk.Ref`: a memory, a promise's hour, a broken piece). `Situation.Still` asks after it every minute, when the answer comes, and results look at the world again on their day. A card whose cause has gone closes by itself with a line (`Past`, with an empty `Answer`), and an answer to it returns `Ok: false` with that line. Somebody who dies or leaves ends it with a line, too.
 
-**Errands.** Most answers are something to go and do. `StoryErrand` says who has to be there, where (`person:`, `home:`, `door:`, `piece:`, `event:`, `spot`), how long, and what they carry. People walk there after work, sleep and food; the played person is sent once and can be called off. When all are there they talk, or lay hands on the thing, for as long as it takes; then it has happened, and is told. If it does not come about, that is told, and nothing comes of it.
+**Errands.** Most answers are something to go and do. `StoryErrand` says who has to be there, where (`person:`, `home:`, `door:`, `piece:`, `event:`, `spot`), how long, and what they carry. People walk there after work, sleep and food; the played person is sent once and can be called off. One errand at a time each; and nobody waits more than three quarters of an hour for somebody asleep or at work. When all are there they talk, or lay hands on the thing, for as long as it takes; then it has happened, and is told. If it does not come about, that is told, and nothing comes of it.
 
 | Read | What |
 |---|---|
@@ -41,7 +41,7 @@ Asking out, vows and partings belong to the social stories (`Sim/Social/SocialSt
 
 ## Going without
 
-`Hunger`: somebody starving eats before anything else, sets out in time from the far end of the lane, gets up for it at night, is let go first, and in a house with an empty larder is brought a plate out of a neighbour's. `Care`: a little one's neglect is counted by the need, asleep or awake, and brings somebody.
+`Hunger`: somebody starving eats before anything else, sets out in time from the far end of the lane (out of company, off an evening out, and with the cupboard still spoken for), gets up for it at night, is let go first, and in a house with an empty larder is brought a plate out of a neighbour's. `Care`: a little one's neglect is counted by the need, asleep or awake, and brings somebody.
 
 ## Work
 

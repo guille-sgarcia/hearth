@@ -243,6 +243,8 @@ public static class Lodging
         if (look.Outfits.Count == 0 || years < Grown.YEARS) look.Outfits = LookDefaults.DefaultOutfits(look.Person, LookData.CATALOGUE, next);
         LookApply.SetLook(agent, look);
         LookApply.SetWearing(agent, new Wearing { Occasion = "everyday", Outfit = look.Outfits["everyday"][0].Id });
+        // (With what they want from the first minute, or a day saved just then would go on differently.)
+        agent.Goals ??= Goals.SeedGoals(agent, Life.Now(world));
         world.Agents.Add(agent);
         home.MemberIds.Add(id);
         if (world.Economy != null)
