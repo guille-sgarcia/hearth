@@ -10,6 +10,8 @@ using System.Text.Json.Nodes;
 using Godot;
 using Hearth.Core.Sim;
 using Hearth.View;
+using Hearth.Core.Building;
+using Build = Hearth.Build;
 
 namespace Hearth.Play;
 
@@ -78,6 +80,19 @@ public partial class Bench : Node
 
     // This stop's samples.
     readonly List<double> _wall = new(), _script = new(), _physics = new(), _setup = new(), _render = new(), _gpu = new();
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct NativeTime { public long Sec, Ns; }
+    [System.Runtime.InteropServices.DllImport("libc")]
+    static extern int clock_gettime(int clock, out NativeTime stamp);
+    [System.Runtime.InteropServices.DllImport("libc")]
+    static extern int gettid();
+    static long Stamp()
+    {
+        if (clock_gettime(3, out var stamp) != 0) throw new InvalidOperationException();
+        return stamp.Sec * 1000000000 + stamp.Ns;
+    }
+    long mainStart, renderStart, mainElapsed, renderElapsed;
+    int mainThread, renderThread;
     long _allocated;
     long _begin, _beginBytes;
     readonly bool _trace = OS.GetCmdlineUserArgs().Contains("--bench-trace");
@@ -224,6 +239,18 @@ public partial class Bench : Node
         _frame++;
         if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(wall); return; }
         var view = GetViewport().GetViewportRid();
+        if (_frame == _settle + 1)
+        {
+            mainThread = gettid();
+            mainStart = Stamp();
+            renderElapsed = mainElapsed = 0;
+            RenderingServer.CallOnRenderThread(Callable.From(() => { renderThread = gettid(); renderStart = Stamp(); }));
+        }
+        if (_frame == _settle + _sample + 1)
+        {
+            mainElapsed = Stamp() - mainStart;
+            RenderingServer.CallOnRenderThread(Callable.From(() => { renderElapsed = Stamp() - renderStart; }));
+        }
         if (_frame > _settle + 1 && _frame <= _settle + _sample + 1)
         {
             // (This frame's delta is the last one's cost.)
@@ -320,6 +347,49 @@ public partial class Bench : Node
     /// <summary>No GPU: frame times there say nothing about the game, so each stop is settled and timed at half scale (and counted at full).</summary>
     static bool Software => RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.Cpu;
 
+    Build.HouseholdView? shell;
+    HouseholdModel? home;
+    void EditProof(string stop)
+    {
+        void Set(BuildingResult<HouseholdModel> result)
+        {
+            if (!result.Ok) throw new InvalidDataException(string.Join(", ",result.Issues.Select(i=>i.Message)));
+            home = result.Value;
+        }
+        if (shell == null)
+        {
+            shell = new Build.HouseholdView();
+            _game.View.AddChild(shell);
+            home = Sample.CreateHousehold("trial","cinder-lane-house");
+            for (int level=0;level<2;level++)
+            {
+                Set(Validate.TryAddFloor(home!,new FloorSpan { Id=$"story{level}", A=new(-4,-3), B=new(4,3), Story=level }));
+                Set(Validate.TryAddWall(home!,new WallSegment { Id=$"west{level}", A=new(-4,-3), B=new(-4,3), Thickness=.16, Height=2.65, Story=level }));
+                Set(Validate.TryAddWall(home!,new WallSegment { Id=$"south{level}", A=new(-4,-3), B=new(4,-3), Thickness=.16, Height=2.65, Story=level }));
+            }
+            Set(Validate.TryAddWall(home!,new WallSegment { Id="north", A=new(-4,3), B=new(4,3), Thickness=.16, Height=2.65 }));
+            Set(Validate.TryAddWall(home!,new WallSegment { Id="east", A=new(4,-3), B=new(4,3), Thickness=.16, Height=2.65 }));
+            Set(Validate.TryAddWall(home!,new WallSegment { Id="divider", A=new(-1,2), B=new(-1,-1.7), Thickness=.16, Height=2.6 }));
+        }
+        if (stop is "edit-moved" or "edit-reset")
+        {
+            double x = stop == "edit-moved" ? 1 : -1;
+            Set(Revise.TryMoveWallEnd(home!,"divider","a",new(x,2)));
+            Set(Revise.TryMoveWallEnd(home!,"divider","b",new(x,-1.7)));
+        }
+        if (stop=="edit-reset") { home=BuildingIndex.DeserializeBuilding(Sample.EmptySave(home!)); shell.Free(); shell=new Build.HouseholdView(); _game.View.AddChild(shell); }
+        shell.Sync(home!);
+        shell.Position = Vector3.Up*.18f;
+        foreach (var n in shell.GetChildren().OfType<Node3D>().Where(n=>n.HasMeta("hearth_story")))
+        {
+            var upper=n.GetMeta("hearth_story").AsDouble()>0;
+            if (upper && n.GetMeta("hearth_build").AsString()=="floor")
+                foreach (var m in Build.BuildKit.Meshes(n))
+                    if (m.GIMode!=GeometryInstance3D.GIModeEnum.Dynamic) throw new InvalidDataException("static edited shell");
+            if (upper) n.Visible = stop=="edit-upper";
+        }
+        GD.Print("EDIT OK ",stop);
+    }
     void Go(int stop)
     {
         _at = stop;
@@ -330,6 +400,7 @@ public partial class Bench : Node
         if (_trace) _frames.EnsureCapacity(_sample);
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
+        if (s.Name.StartsWith("edit-")) EditProof(s.Name);
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;
@@ -339,6 +410,15 @@ public partial class Bench : Node
         GetViewport().Scaling3DScale = Software ? 0.5f * _scale : _scale;
         _game.View.Settle();
         _game.Air.Settle();
+        if (s.Name.StartsWith("case-"))
+        {
+            var env = _game.Air.Env;
+            foreach(var probe in GetTree().Root.FindChildren("*","ReflectionProbe",true,false).OfType<ReflectionProbe>()) probe.Visible=s.Name!="case-probes";
+            env.SdfgiEnabled=s.Name!="case-gi";
+            env.SsaoEnabled=s.Name!="case-ao";
+            _game.Air.Sun.ShadowEnabled=s.Name!="case-sun";
+            GetViewport().Msaa3D=s.Name=="case-aa"?Viewport.Msaa.Msaa4X:Viewport.Msaa.Disabled;
+        }
     }
 
     static double At(List<double> samples, double share)
@@ -361,6 +441,9 @@ public partial class Bench : Node
             ["stop"] = _stops[_at].Name,
             ["note"] = _stops[_at].Note,
             ["frames"] = _wall.Count,
+            ["main_tid"] = mainThread, ["render_tid"] = renderThread,
+            ["main_thread_cpu_ms"] = R(mainElapsed / (1000000.0 * _sample), 4),
+            ["render_thread_cpu_ms"] = R(renderElapsed / (1000000.0 * _sample), 4),
             ["frame_ms_p50"] = R(At(_wall, 0.5)),
             ["frame_ms_p99"] = R(At(_wall, 0.99)),
             ["fps_p50"] = R(1000 / Math.Max(0.001, At(_wall, 0.5)), 1),
