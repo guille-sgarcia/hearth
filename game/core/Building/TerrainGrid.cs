@@ -13,6 +13,7 @@ public static class TerrainGrid
     /// March only between the highest possible crest and deepest hollow.</summary>
     public static Vec3 Pick(IReadOnlyList<FieldTerrain> patches, Vec3 origin, Vec3 direction)
     {
+        if (direction.Y >= -0.001) throw new ArgumentOutOfRangeException(nameof(direction));
         Vec3 At(double t) => new(origin.X + direction.X * t, origin.Y + direction.Y * t, origin.Z + direction.Z * t);
         double high = 0, low = 0;
         foreach (var p in patches)
@@ -20,8 +21,12 @@ public static class TerrainGrid
             if (p.Height > 0) high += p.Height;
             else low += p.Height;
         }
+        // A ground pick cannot be farther away than the diagonal of the
+        // playable lane. Bound the march even with a near-horizontal camera.
         var from = Math.Max(0, (high - origin.Y) / direction.Y);
-        var end = (low - origin.Y) / direction.Y;
+        var flat = -origin.Y / direction.Y;
+        if (flat > 256 || from > 256) return At(flat);
+        var end = Math.Min(256, (low - origin.Y) / direction.Y);
         bool Above(double t)
         {
             var point = At(t);

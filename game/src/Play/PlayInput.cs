@@ -136,6 +136,7 @@ public partial class PlayInput : Node
         using var hit = LanePick.Ray(camera, screen);
         if (hit.Count == 0) return new PlayClick { Screen = screen };
         var p = (Vector3)hit["position"];
+        var upstairs = p.Y > Stories.FinishedFloorY(1, AshLoft.ASH_WALL_TOP) - 0.6;
         if (Mathf.Abs(p.Y) < 0.05f && Occupy.WalkField().Terrain is { Count: > 0 } terrain)
         {
             var o = camera.ProjectRayOrigin(screen);
@@ -146,7 +147,6 @@ public partial class PlayInput : Node
                 p = new((float)point.X, (float)point.Y, (float)point.Z);
             }
         }
-        var upstairs = p.Y > Stories.FinishedFloorY(1, AshLoft.ASH_WALL_TOP) - 0.6;
         return new PlayClick { Ground = (p.X, p.Z, upstairs ? 1 : 0), GroundPoint = p, Screen = screen };
     }
 

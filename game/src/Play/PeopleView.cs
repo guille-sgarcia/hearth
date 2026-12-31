@@ -818,8 +818,11 @@ public partial class PeopleView : Node3D
     {
         var at = rig.FloorAt;
         if (at.Story != 0 || Occupy.WalkField().Terrain.Count == 0) return rig.Floor;
+        // A tread or porch caught by the ray carries the whole stance.
+        var centre = Occupy.TerrainHeight(at.X, at.Z);
+        if (rig.Floor > centre + .005) return rig.Floor;
         var height = Occupy.TerrainHeight(x, z);
-        if (height == 0 && Occupy.TerrainHeight(at.X, at.Z) == 0) return rig.Floor;
+        if (height == 0 && centre == 0) return rig.Floor;
         return Hearth.Core.Sim.Layout.InsideClosedHouse(x, z) == null ? (float)height : rig.Floor;
     }
 
@@ -840,8 +843,7 @@ public partial class PeopleView : Node3D
     float FloorUnder(float x, float z, float story, float last, bool standing)
     {
         var guess = FloorEstimate(x, z, story);
-        // The lane collision below the lawn is still the original level sheet.
-        if (!standing || story == 0 && guess != 0 && Hearth.Core.Sim.Layout.InsideClosedHouse(x, z) == null) return guess;
+        if (!standing) return guess;
         var space = GetWorld3D()?.DirectSpaceState;
         if (space == null) return guess;
         var top = MathF.Max(guess, last) + 0.75f;
@@ -851,6 +853,9 @@ public partial class PeopleView : Node3D
         using var hit = space.IntersectRay(_ray);
         if (hit.Count == 0) return guess;
         var y = ((Vector3)hit[HitAt]).Y;
+        // Reject the old level sheet through a hollow, and any buried tread.
+        if (story == 0 && guess != 0 && Occupy.WalkField().Terrain.Count > 0 &&
+            (y < guess || MathF.Abs(y) < .05f) && Occupy.TerrainHeight(x, z) != 0) return guess;
         // (A table top or a sill under the point is no floor.)
         return y > guess + 0.62f ? guess : y;
     }

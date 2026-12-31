@@ -7,8 +7,19 @@ namespace Hearth.View.Flora;
 /// </summary>
 public static class FloraShaders
 {
+    const string Lawn = @"
+uniform sampler2D elevation : filter_linear, repeat_disable;
+uniform vec4 bounds = vec4(0.0);
+float lawn_height(vec2 p) {
+	if (bounds.z == 0.0) return 0.0;
+	vec2 uv = (p - bounds.xy) * bounds.zw;
+	if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 0.0;
+	return textureLod(elevation, uv, 0.0).r;
+}
+";
+
     /// <summary>How the wind takes a plant. flex: metres a point gives in a fresh breeze; phase: its own time.</summary>
-    const string Sway = @"
+    const string Sway = Lawn + @"
 uniform vec2 wind = vec2(0.0);
 uniform float clock = 0.0;
 uniform float snow = 0.0;
@@ -110,6 +121,9 @@ void vertex() {
 	leaf_col = mix(base, gold * (0.85 + 0.3 * tree), turn);
 	other_col = mix(base * vec3(1.28, 1.16, 0.86), gold * vec3(0.72, 0.52, 0.6), turn);
 	shade = COLOR.b;
+	// A garden batch has one origin for a whole hedge. Its leaves follow
+	// the local grade. Tree crowns move rigidly with their trunk.
+	VERTEX.y += lawn_height(CUSTOM0.w > 2.5 || heart ? VERTEX.xz : root.xz);
 	VERTEX += sway(root, COLOR.r * 2.0, COLOR.g);
 	at = VERTEX;
 	if (gone > 0.5 || out_of_reach) VERTEX = root;
@@ -151,6 +165,7 @@ varying flat int kind;
 varying vec3 at;
 void vertex() {
 	kind = int(UV2.x + 0.5);
+	VERTEX.y += lawn_height(MODEL_MATRIX[3].xz);
 	VERTEX += sway(MODEL_MATRIX[3].xyz, COLOR.r * 2.0, COLOR.g);
 	at = VERTEX;
 }
@@ -217,6 +232,7 @@ void vertex() {
 	grown *= 1.0 - (size[kind].y > 0.5 ? 0.5 : 1.0) * smoothstep(0.1, 0.7, snow);
 	vec3 off = VERTEX - root;
 	VERTEX = root + off * vec3(size[kind].x, size[kind].y, size[kind].x) * vec3(mix(0.55, 1.0, grown), grown, mix(0.55, 1.0, grown)) * step(0.02, grown);
+	VERTEX.y += lawn_height(root.xz);
 	VERTEX += sway(root, height * height * 1.3, tone);
 	NORMAL = normalize(vec3(0.0, 1.0, 0.0) + NORMAL * 0.3);
 	cell = cells[kind];
@@ -247,6 +263,7 @@ void fragment() {
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx, world_vertex_coords;
 uniform sampler2D sheet : hint_default_white, filter_linear_mipmap, repeat_disable;
+" + Lawn + @"
 uniform float falling = 0.0;
 uniform float lying = 0.0;
 uniform vec2 wind = vec2(0.0);
@@ -264,6 +281,7 @@ void vertex() {
 	float drop = INSTANCE_CUSTOM.y * 8.0;
 	vec3 root = MODEL_MATRIX[3].xyz;
 	vec3 off = VERTEX - root;
+	root.y += lawn_height(root.xz);
 	if (drop < 0.05) {
 		VERTEX = root + off * step(own, lying * (1.0 - smoothstep(0.2, 0.6, snow)));
 	} else {

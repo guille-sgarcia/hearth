@@ -27,7 +27,48 @@ public sealed record StairPortal
 
 public sealed record FieldTerrain(string Id, string Kind, double X, double Z, double Radius, double Height)
 {
-    public static FieldTerrain From(TerrainPatch p) => new(p.Id, p.Kind, p.X, p.Z, p.Radius, p.Height);
+    // Taper both cuts and fills to level ground at the foundation. Keep the
+    // nearby floor outlines with the patch so previews need no live walk field.
+    readonly List<List<Vec2>> _foundations = new();
+
+    public static List<FieldTerrain> Of(HouseholdModel model, List<FloorPlate>? floors = null)
+    {
+        if (model.Terrain is not { Count: > 0 } patches) return new();
+        var outlines = floors?.Where(f => f.Story == 0).Select(f => f.Polygon).ToList()
+            ?? Stories.WalkablePolygons(model, 0).Select(poly => poly.Select(p => Geom.LocalToCity(model.CityAnchor, p)).ToList()).ToList();
+        foreach (var h in Sim.Layout.STRUCTURES)
+            if (h.Kind == "house" && h.Id != model.AdoptedStructureId)
+                outlines.Add([new(h.MinX,h.MinZ), new(h.MaxX,h.MinZ), new(h.MaxX,h.MaxZ), new(h.MinX,h.MaxZ)]);
+        var result = new List<FieldTerrain>();
+        foreach (var p in patches)
+        {
+            var t = new FieldTerrain(p.Id, p.Kind, p.X, p.Z, p.Radius, p.Height);
+            var reach = p.Radius + 1;
+            foreach (var poly in outlines)
+                if (poly.Count > 0 && poly.Min(v => v.X) < p.X + reach && poly.Max(v => v.X) > p.X - reach
+                    && poly.Min(v => v.Z) < p.Z + reach && poly.Max(v => v.Z) > p.Z - reach)
+                    t._foundations.Add(poly);
+            result.Add(t);
+        }
+        return result;
+    }
+
+    public bool SameShape(FieldTerrain other) =>
+        Id == other.Id && Kind == other.Kind && X == other.X && Z == other.Z && Radius == other.Radius && Height == other.Height &&
+        _foundations.Count == other._foundations.Count && _foundations.Zip(other._foundations).All(pair => pair.First.SequenceEqual(pair.Second));
+
+    public double Clearance(double x, double z)
+    {
+        var point = new Vec2(x, z);
+        double nearest = 1;
+        foreach (var poly in _foundations)
+        {
+            if (Geom.PointInPolygon(point, poly)) return 0;
+            for (int i = 0; i < poly.Count; i++)
+                nearest = Math.Min(nearest, Geom.DistToSegment(poly[i], poly[(i + 1) % poly.Count], point));
+        }
+        return Math.Clamp((nearest - .2) / .8, 0, 1);
+    }
 }
 
 public sealed record FieldAddress(string Id, string Name, double X, double Z);
@@ -293,7 +334,7 @@ public static class Occupy
             Walls = walls,
             Floors = floors,
             Stairs = model.Stairs.Select((stair) => PortalFor(model, stair)).ToList(),
-            Terrain = (model.Terrain ?? new List<TerrainPatch>()).Select(FieldTerrain.From).ToList(),
+            Terrain = FieldTerrain.Of(model, floors),
             Addresses = (model.Addresses ?? new List<AddressClaim>()).Select((claim) => new FieldAddress(claim.Id, claim.Name, claim.X, claim.Z)).ToList(),
             Foundation = model.Foundation?.Height ?? 0,
         };
@@ -375,24 +416,19 @@ public static class Occupy
     public static double TerrainHeight(IReadOnlyList<FieldTerrain> terrain, double x, double z)
     {
         double height = 0;
-        for (int i = 0; i < terrain.Count; i++)
-        {
-            var patch = terrain[i];
-            if (Math.Abs(x - patch.X) >= patch.Radius || Math.Abs(z - patch.Z) >= patch.Radius) continue;
-            var distance = JsMath.Hypot(x - patch.X, z - patch.Z);
-            if (distance > patch.Radius) continue;
-            var edge = distance / patch.Radius;
-            if (patch.Kind == "terrace")
-            {
-                if (edge < 0.82) height += patch.Height;
-                else height += patch.Height * ((1 - edge) / 0.18);
-            }
-            else
-            {
-                height += patch.Height * Math.Cos((edge * Math.PI) / 2);
-            }
-        }
+        for (int i = 0; i < terrain.Count; i++) height += TerrainLift(terrain[i], x, z);
         return height;
+    }
+
+    public static double TerrainLift(FieldTerrain patch, double x, double z)
+    {
+        if (Math.Abs(x - patch.X) >= patch.Radius || Math.Abs(z - patch.Z) >= patch.Radius) return 0;
+        var distance = JsMath.Hypot(x - patch.X, z - patch.Z);
+        if (distance >= patch.Radius) return 0;
+        var edge = distance / patch.Radius;
+        var lift = patch.Height * patch.Clearance(x, z);
+        if (patch.Kind == "terrace") return edge < .82 ? lift : lift * ((1 - edge) / .18);
+        return lift * Math.Cos(edge * Math.PI / 2);
     }
 
     public static bool HeightStepBlocked(Vec2 from, Vec2 to) =>

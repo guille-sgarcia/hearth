@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Hearth.Core.Building;
+using Hearth.Core.Sim;
 using Xunit;
 
 namespace Hearth.Core.Tests.Building;
@@ -55,6 +56,56 @@ public class TerrainTests
             Assert.Equal(1.8, Occupy.TerrainHeight(0, 0), 8);
             Assert.True(Occupy.HeightStepBlocked(new(1, 0), new(1.25, 0)));
             Assert.False(Occupy.HeightStepBlocked(new(0, 0), new(.25, 0)));
+        }
+        finally { Occupy.SetWalkField(null); }
+    }
+
+    [Theory]
+    [InlineData(1.1)]
+    [InlineData(-.7)]
+    public void AshFrontPathMeetsTheFoundationAtGrade(double height)
+    {
+        var model = Sample.CreateHousehold("garden", "cinder-green");
+        model.Terrain = [new TerrainPatch { Id = "front", Kind = height > 0 ? "rise" : "dip", X = 10, Z = 1, Radius = 3.2, Height = height }];
+        var patches = FieldTerrain.Of(model);
+        Assert.Equal(height, Occupy.TerrainHeight(patches, 10, 1), 8);
+        Assert.Equal(0, Occupy.TerrainHeight(patches, 10, 2.9), 8);
+        Assert.Equal(0, Occupy.TerrainHeight(patches, 10, 3.4), 8);
+        var middle = Occupy.TerrainHeight(patches, 10, 2.5);
+        Assert.InRange(middle / height, .1, .5);
+    }
+
+    [Fact]
+    public void TurnedFloorAndObliquePickUseCityCoordinates()
+    {
+        var model = Sample.CreateHousehold("garden", "cinder-green");
+        model.CityAnchor = new CityAnchor(10, 18, Math.PI / 2);
+        model.Floors = [new FloorSpan { Id = "pad", A = new(-1, -1), B = new(1, 1), Story = 0 }];
+        var centre = Geom.LocalToCity(model.CityAnchor, new Vec2(0, 2.5));
+        model.Terrain = [new TerrainPatch { Id = "hill", Kind = "rise", X = centre.X, Z = centre.Z, Radius = 3.2, Height = 1.1 }];
+        var patches = FieldTerrain.Of(model);
+        Assert.Equal(0, Occupy.TerrainHeight(patches, 10, 18));
+        var hit = TerrainGrid.Pick(patches, new(centre.X - 3, 5.1, centre.Z), new(.6, -.8, 0));
+        Assert.Equal(centre.X, hit.X, 4);
+        Assert.Equal(1.1, hit.Y, 4);
+    }
+
+    [Fact]
+    public void WalkingRouteGoesAroundAnImpassableRise()
+    {
+        Occupy.SetWalkField(new WalkField { Terrain = [new("steep", "rise", 10.25, 17.25, 1.25, 2.2)] });
+        try
+        {
+            var path = Grid.FindPath(7.25, 17.25, 13.25, 17.25);
+            Assert.NotNull(path);
+            Assert.Contains(path!, p => Math.Abs(p.Z - 17.25) >= 1);
+            var previous = new Vec2(7.25, 17.25);
+            foreach (var point in path!)
+            {
+                var next = new Vec2(point.X, point.Z);
+                Assert.False(Occupy.HeightStepBlocked(previous, next));
+                previous = next;
+            }
         }
         finally { Occupy.SetWalkField(null); }
     }

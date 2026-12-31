@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Hearth.Core.Building;
 using Godot;
 
@@ -284,7 +283,7 @@ void fragment() {
         _material = FinishShader.Keep(new ShaderMaterial { Shader = new Shader { Code = Code }, ResourceName = "Land" });
         _material.SetShaderParameter("paths", Paved);
         _material.SetShaderParameter("grain_slope", Grain.Slope);
-        Mesh = Build(_material);
+        Mesh = _level = Build(_material);
         foreach (var (mesh, _) in lane.Meshes)
         {
             // (And the lawns it lays round three houses: pale slabs with straight edges, now that there is grass everywhere.)
@@ -344,19 +343,29 @@ void fragment() {
         return lines.ToArray();
     }
 
+    readonly ArrayMesh _level;
+    // The countryside and coastline never move. Keep their vertices and
+    // triangles so shaping the yard never asks the hill noise again.
+    readonly List<Vector3> _country = new(), _normals = new();
+    readonly List<Vector2> _uv = new();
+    readonly List<int> _indices = new();
+
     IReadOnlyList<FieldTerrain> _terrain = System.Array.Empty<FieldTerrain>();
 
-    public void Shape(IReadOnlyList<FieldTerrain> patches, Tufts? tufts)
+    public void Shape(IReadOnlyList<FieldTerrain> patches, Tufts? tufts, Flora.FloraView? flora = null)
     {
         if (ReferenceEquals(patches, _terrain)) return;
-        var changed = !_terrain.SequenceEqual(patches);
+        var changed = _terrain.Count != patches.Count;
+        for (int i = 0; !changed && i < patches.Count; i++) changed = !_terrain[i].SameShape(patches[i]);
         _terrain = patches;
         if (!changed) return;
-        Mesh = Build(_material, patches);
-        tufts?.Shape(patches);
+        var lawn = patches.Count == 0 ? null : new LawnHeights(patches);
+        Mesh = lawn == null ? _level : Build(_material, lawn);
+        tufts?.Shape(lawn);
+        flora?.Shape(lawn);
     }
 
-    static ArrayMesh Build(Material material, IReadOnlyList<FieldTerrain>? patches = null)
+    ArrayMesh Build(Material material, LawnHeights? lawn = null)
     {
         var xs = Lines(-520, MinX, MaxX, 700);
         var zs = Lines(-520, MinZ, MaxZ, 520);
@@ -365,7 +374,7 @@ void fragment() {
         var uv = new List<Vector2>();
         var index = new List<int>();
         var vertices = new Dictionary<(float, float), int>();
-        float Lift(float x, float z) => patches == null ? 0 : (float)Occupy.TerrainHeight(patches, x, z);
+        float Lift(float x, float z) => lawn?.At(x, z) ?? 0;
         int Vertex(float x, float z)
         {
             if (vertices.TryGetValue((x, z), out int id)) return id;
@@ -388,11 +397,25 @@ void fragment() {
             index.Add(a); index.Add(b); index.Add(c);
             index.Add(a); index.Add(c); index.Add(d);
         }
+        bool Lawn(int i, int j) => xs[i - 1] >= MinX && xs[i] <= MaxX && zs[j - 1] >= MinZ && zs[j] <= MaxZ;
+        if (lawn == null)
+        {
+            for (int j = 1; j < zs.Length; j++)
+                for (int i = 1; i < xs.Length; i++)
+                    if (!Lawn(i, j)) Quad(xs[i - 1], zs[j - 1], xs[i], zs[j]);
+            _country.AddRange(at); _normals.AddRange(normal); _uv.AddRange(uv); _indices.AddRange(index);
+        }
+        else
+        {
+            at.AddRange(_country); normal.AddRange(_normals); uv.AddRange(_uv); index.AddRange(_indices);
+        }
         for (int j = 1; j < zs.Length; j++)
             for (int i = 1; i < xs.Length; i++)
-                if (patches is { Count: > 0 } && xs[i - 1] >= MinX && xs[i] <= MaxX && zs[j - 1] >= MinZ && zs[j] <= MaxZ)
-                    TerrainGrid.Visit(patches, xs[i - 1], zs[j - 1], xs[i], zs[j], Quad);
+            {
+                if (!Lawn(i, j)) continue;
+                if (lawn != null) TerrainGrid.Visit(lawn.Patches, xs[i - 1], zs[j - 1], xs[i], zs[j], Quad);
                 else Quad(xs[i - 1], zs[j - 1], xs[i], zs[j]);
+            }
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = at.ToArray();

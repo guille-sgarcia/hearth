@@ -64,6 +64,16 @@ public sealed partial class FloraView : Node3D
     readonly List<(GeometryInstance3D Node, bool Shadow, bool Tree)> _plants = new();
     readonly List<(MultiMeshInstance3D Node, List<Sprig> Flowers, Aabb Box)> _beds = new();
     FloraPalette? _palette;
+    LawnHeights? _lawn;
+
+    public void Shape(LawnHeights? lawn)
+    {
+        _lawn = lawn;
+        if (_palette == null) return;
+        foreach (var material in new[] { _palette.Leaf, _palette.Bark, _palette.Flower, _palette.Fallen })
+            LawnHeights.Bind(material, lawn);
+    }
+
     MultiMeshInstance3D? _falling;
     Critters? _critters;
     PictureQuality? _quality;
@@ -248,6 +258,7 @@ public sealed partial class FloraView : Node3D
     void Lay(Grown grown)
     {
         var palette = _palette = new FloraPalette(ImageTexture.CreateFromImage(grown.Leaves), ImageTexture.CreateFromImage(grown.Ground));
+        Shape(_lawn);
         palette.Season(_year, _snow);
         palette.Wet(_wet);
         var plan = grown.Plan;

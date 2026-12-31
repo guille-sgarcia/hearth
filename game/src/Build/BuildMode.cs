@@ -199,7 +199,7 @@ public partial class BuildMode : Node3D
         ReleaseLane();
         if (_lane != null)
         {
-            _lane.Materials.Land?.Shape(Occupy.WalkField().Terrain, _lane.Materials.Tufts);
+            _lane.Materials.Land?.Shape(Occupy.WalkField().Terrain, _lane.Materials.Tufts, _lane.Materials.Flora);
             _lane.ProcessMode = _laneProcess;
         }
         ClearTags();
@@ -319,8 +319,8 @@ public partial class BuildMode : Node3D
     {
         if (_lane != null)
         {
-            _patches = _world.Buildings.Values.SelectMany(m => m.Terrain ?? new()).Select(FieldTerrain.From).ToList();
-            _lane.Materials.Land?.Shape(_patches, _lane.Materials.Tufts);
+            _patches = _world.Buildings.Values.SelectMany(m => FieldTerrain.Of(m)).ToList();
+            _lane.Materials.Land?.Shape(_patches, _lane.Materials.Tufts, _lane.Materials.Flora);
         }
         ReleaseLane();
         Household.ClearLane();
@@ -717,7 +717,7 @@ public partial class BuildMode : Node3D
         var anchor = _session.Model.CityAnchor;
         var origin = Geom.LocalToCity(anchor, new Vec2(r.Origin.X, r.Origin.Z));
         var city = Geom.LocalToCity(anchor, flat);
-        var point = TerrainGrid.Pick(_patches, new(origin.X, r.Origin.Y, origin.Z),
+        var point = TerrainGrid.Pick(_patches, new(origin.X, r.Origin.Y + (_session.Model.Foundation?.Height ?? 0), origin.Z),
             new((city.X - origin.X) / t, r.Direction.Y, (city.Z - origin.Z) / t));
         return Geom.CityToLocal(anchor, new Vec2(point.X, point.Z));
     }
@@ -729,6 +729,8 @@ public partial class BuildMode : Node3D
     {
         var city = Geom.LocalToCity(_session.Model.CityAnchor, local);
         var height = (y ?? (_level > 0 ? Stories.CanonicalFloorY(_level) : 0)) + (_session.Model.Foundation?.Height ?? 0);
+        if (y == null && _level == 0 && _patches.Count > 0 && !Stories.OnWalkableFloor(_session.Model, 0, local))
+            height = Occupy.TerrainHeight(_patches, city.X, city.Z);
         return Camera.UnprojectPosition(new Vector3((float)city.X, (float)height, (float)city.Z));
     }
 }

@@ -632,10 +632,10 @@ void fragment() {
     /// Where a piece's node stands (its origin, in the house's frame): on the finished floor of its story,
     /// a hood over its range, a picture hung at eye height against the back of its footprint (the wall).
     /// </summary>
-    public static Vector3 RestOf(Node3D node, string kind, string? catalog, double depth, double yaw, double x, double z, int story, HouseholdModel model)
+    public static Vector3 RestOf(Node3D node, string kind, string? catalog, double depth, double yaw, double x, double z, int story, HouseholdModel model, IReadOnlyList<FieldTerrain>? terrain = null)
     {
         if (catalog == "hood") return new Vector3((float)x, StoryLift(story, (float)Stories.GroundWallTop(model)) + 1.84f, (float)z);
-        var floor = FloorAt(model, story, new Vec2(x, z));
+        var floor = FloorAt(model, story, new Vec2(x, z), terrain);
         var box = LocalBox(node);
         if (kind == "prop" && Catalog.EntryOf(kind, catalog)?.Mount == "wall")
         {
@@ -657,17 +657,17 @@ void fragment() {
     /// The height of what is underfoot at a point of a story, in the house's frame: the story's finished floor, or out in
     /// the yard (the ground story, outside every room and floor) the lot, a foundation below the house.
     /// </summary>
-    public static float FloorAt(HouseholdModel model, int story, Vec2 at) =>
+    public static float FloorAt(HouseholdModel model, int story, Vec2 at, IReadOnlyList<FieldTerrain>? terrain = null) =>
         story == 0 && !Stories.OnWalkableFloor(model, 0, at)
-            ? YardHeight(model, at)
+            ? YardHeight(model, at, terrain)
             : (float)Stories.StorySurfaceY(model, story);
 
-    static float YardHeight(HouseholdModel model, Vec2 at)
+    static float YardHeight(HouseholdModel model, Vec2 at, IReadOnlyList<FieldTerrain>? terrain = null)
     {
         var ground = Stories.EXTERIOR_GROUND - (model.Foundation?.Height ?? 0);
-        if (model.Terrain is not { Count: > 0 } patches) return (float)ground;
+        if (terrain == null && model.Terrain is not { Count: > 0 }) return (float)ground;
         var city = Geom.LocalToCity(model.CityAnchor, at);
-        return (float)(ground + Occupy.TerrainHeight(patches.ConvertAll(FieldTerrain.From), city.X, city.Z));
+        return (float)(ground + Occupy.TerrainHeight(terrain ?? FieldTerrain.Of(model), city.X, city.Z));
     }
 
     /// <summary>The box of every mesh under <paramref name="root"/>, in root's own frame (root's transform left out).</summary>
@@ -1190,7 +1190,7 @@ void fragment() {
         if (model.Yard?.Plant is { } plant)
         {
             var center = Revise.PlantCenter(model);
-            var node = new MeshInstance3D { Name = $"Plant_{plant}", Mesh = new BoxMesh { Size = new Vector3(6, 0.05f, 6) }, MaterialOverride = Plain("plant:" + plant, Color.FromHtml(plant == "herb" ? "#3f6b45" : "#6f8f4e"), 0.95f), Position = new Vector3((float)center.X, 0.02f, (float)center.Z) };
+            var node = new MeshInstance3D { Name = $"Plant_{plant}", Mesh = new BoxMesh { Size = new Vector3(6, 0.05f, 6) }, MaterialOverride = Plain("plant:" + plant, Color.FromHtml(plant == "herb" ? "#3f6b45" : "#6f8f4e"), 0.95f), Position = new Vector3((float)center.X, YardHeight(model, center) + 0.02f, (float)center.Z) };
             yard.AddChild(node);
         }
         return yard;
