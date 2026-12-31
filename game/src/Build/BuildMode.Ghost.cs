@@ -11,6 +11,7 @@ namespace Hearth.Build;
 public partial class BuildMode
 {
     Node3D? _ghost;
+    int _previewStage;
     string _ghostKey = "";
     bool _ghostOk = true;
     Vec2? _ghostPoint;
@@ -120,6 +121,9 @@ public partial class BuildMode
             }
         }
         HideFootprintGuide();
+        _previewStage = 0;
+        _checkedPiece = null;
+        _recheckAfter = null;
         _ghost = null;
         _ghostKey = "";
         _ghostPoint = null;

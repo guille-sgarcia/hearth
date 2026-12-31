@@ -51,7 +51,7 @@ public static class HudSimCommands
                 break;
             case HudCommand.Stop stop when Find(stop.AgentId) is { } agent && (Player() is not { } me || HouseholdSay.Shares(me, agent)):
                 if (stop.Channel.Length > 0) Actions.StopOne(world, agent, stop.Channel);
-                else Actions.StopAction(world, agent);
+                else Actions.StopAction(world, agent, asked: true);
                 break;
             case HudCommand.Drop drop when Find(drop.AgentId) is { } agent:
                 Actions.DropQueued(agent, drop.Index);

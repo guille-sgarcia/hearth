@@ -199,6 +199,16 @@ public partial class BuildMode
         return id;
     }
 
+    sealed record CheckedPiece(HouseholdModel Model, double Revision, Card Card, Vec2 Position,
+        double Yaw, int Level, Proposal Proposal)
+    {
+        public bool Matches(HouseholdModel model, double revision, Card card, Vec2 point, double yaw, int level, string id) =>
+            ReferenceEquals(Model, model) && Revision == revision && ReferenceEquals(Card, card) &&
+            Position == point && Yaw == yaw && Level == level && Proposal.NewPieceId == id;
+    }
+    CheckedPiece? _checkedPiece;
+    ulong? _recheckAfter;
+
     /// <summary>A piece's price: its shelf card's, or the kind's.</summary>
     static double PriceOf(Card card) => card.Price > 0 ? card.Price : Cost.FurniturePrice(card.Kind!);
 
@@ -211,23 +221,30 @@ public partial class BuildMode
         var model = _session.Model;
         if (card.Kind != null)
         {
+            var id = NextId(card.Kind, peek);
+            if (!peek && _checkedPiece is { } check &&
+                check.Matches(model, _world.BuildRevision, card, point, _yaw, _level, id))
+                return check.Proposal;
             var piece = new FurniturePiece
             {
-                Id = NextId(card.Kind, peek),
+                Id = id,
                 Kind = card.Kind,
                 Position = point,
                 Rotation = _yaw,
                 Footprint = card.Footprint ?? new Footprint(0.8, 0.6),
                 Catalog = card.Catalog,
                 // A kit piece starts oak; a Sculta prop starts as it was authored until a swatch is picked.
-                Finish = _previewFinish ?? (card.Kind == "prop" ? null : "oak"),
+                Finish = _previewFinish ?? card.PlacementFinish,
                 Story = _level,
                 Paid = PriceOf(card),
             };
             var added = Validate.TryAddFurniture(model, piece);
             var joinable = card.Kind is "counter" or "seat" or "bench" or "sofa";
             var joined = added.Ok && joinable ? Revise.TryJoinNeighbors(added.Value, piece.Id) : added;
-            return Proposal.Quoted(model, joined.Ok ? joined : added, PriceOf(card), card.Label, $"{card.Label} placed", piece.Id);
+            var placement = Proposal.Quoted(model, joined.Ok ? joined : added, PriceOf(card), card.Label, $"{card.Label} placed", piece.Id);
+            if (peek && placement.Result.Ok)
+                _checkedPiece = new CheckedPiece(model, _world.BuildRevision, card, point, _yaw, _level, placement);
+            return placement;
         }
         switch (card.Tool)
         {
@@ -429,10 +446,15 @@ public partial class BuildMode
                 return;
             }
             _draft = null;
-            if (Commit(proposal.Result, proposal.Done))
+            // A joined run can change its neighbours too. A standalone new
+            // piece only needs its own drawing and the props it supports.
+            var single = card.Kind != null && proposal.NewPieceId != null &&
+                proposal.Result.Value.Furniture.LastOrDefault() is { Join: null } placed && placed.Id == proposal.NewPieceId;
+            if (Commit(proposal.Result, proposal.Done, single ? proposal.NewPieceId : null))
             {
                 if (card.Kind != null && proposal.NewPieceId != null) Settle(proposal.NewPieceId, 0.35f);
                 // Suppress an immediate blocked ghost over the piece/run just placed until the pointer moves away.
+                // (It also forgets the check made for the last place: the next one is checked against the committed model.)
                 _suppressAt = point;
                 _suppressScreen = _mouse;
                 _lastShownCost = double.NaN;

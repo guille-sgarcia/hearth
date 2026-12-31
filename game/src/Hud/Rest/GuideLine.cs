@@ -8,7 +8,8 @@ namespace Hearth.Hud.Rest;
 
 /// <summary>
 /// Top left: the first day as a short list with ticks; afterwards what is going on where the player is, or the want they keep. Its heading
-/// folds it (remembered); the step that comes next says how.
+/// folds it (remembered); the step that comes next says how. While someone is still to be talked to it folds by itself over a person, so
+/// they can be clicked (<see cref="Look"/>).
 /// </summary>
 public sealed partial class GuideLine : Control
 {
@@ -19,6 +20,10 @@ public sealed partial class GuideLine : Control
     readonly VBoxContainer column = Kit.Column(6), steps = Kit.Column(2);
     string stamp = "", told = "", latest = "";
     HashSet<string> known = new();
+    /// <summary>Folded because someone stands under it; the player opened it all the same; how long nobody has stood there.</summary>
+    bool aside, insisted;
+    double clear;
+    float full;
 
     public GuideLine(GameHud hud)
     {
@@ -34,8 +39,13 @@ public sealed partial class GuideLine : Control
         column.AddChild(steps);
         heading.Pressed += () =>
         {
-            Menu.Prefs.Now.GuideFolded = !Menu.Prefs.Now.GuideFolded;
-            Menu.Prefs.Save();
+            insisted = Folded;
+            aside = false;
+            if (Menu.Prefs.Now.GuideFolded == insisted)
+            {
+                Menu.Prefs.Now.GuideFolded = !insisted;
+                Menu.Prefs.Save();
+            }
             stamp = "";
             if (hud.State != null) Paint(hud.State);
         };
@@ -47,7 +57,41 @@ public sealed partial class GuideLine : Control
     public Control Line => heading;
     /// <summary>The parts Tab goes through.</summary>
     public Control[] Stops => steps.Visible ? [heading, .. heading.More, .. steps.FindChildren("*", recursive: true, owned: false).OfType<BaseButton>()] : [heading, .. heading.More];
-    static bool Folded => Menu.Prefs.Now.GuideFolded;
+    bool Folded => aside || Menu.Prefs.Now.GuideFolded;
+
+    /// <summary>
+    /// A few times a second: with "Talk to someone" still to do, the list makes way for whoever it lies over, and comes back once nobody has
+    /// stood there for a while. Not while the keyboard is in it, nor after the player opened it again themselves.
+    /// </summary>
+    public void Look(double since)
+    {
+        if (!aside && !(Visible && steps.Visible)) return;
+        var under = !insisted && hud.State is { Guide: { } guide } s && guide.Steps.Exists((t) => t.Step.Id == "talk" && !t.Done) && SomeoneUnder(s);
+        clear = under ? 0 : clear + since;
+        if (under == aside || !under && clear < 3) return;
+        if (under && GetViewport().GuiGetFocusOwner() is { } at && IsAncestorOf(at)) return;
+        aside = under;
+        stamp = "";
+        if (hud.State != null) Paint(hud.State);
+    }
+
+    static readonly float[] Heights = [0.5f, 1.0f, 1.45f];
+
+    bool SomeoneUnder(HudState s)
+    {
+        if (hud.Anchor == null || hud.Project == null || !IsVisibleInTree()) return false;
+        var place = GetGlobalRect();
+        if (!aside) full = place.Size.Y;
+        foreach (var id in s.People.Keys)
+        {
+            if (id == s.AgentId || hud.Anchor(id) is not { } feet) continue;
+            // (The heights at which a click takes a person: PlayInput.PersonAt.)
+            if (hud.Project(feet + Vector3.Up * Heights[1]) / hud.AppliedScale is not { } middle || middle.X < place.Position.X || middle.X > place.End.X) continue;
+            var spots = Heights.Select((up) => hud.Project(feet + Vector3.Up * up) / hud.AppliedScale).OfType<Vector2>().Where((p) => p.Y >= 0).Select((p) => p.Y);
+            if (KitRules.InTheWay(spots, place.Position.Y + heading.Size.Y + 28, place.Position.Y + full)) return true;
+        }
+        return false;
+    }
 
     public void Paint(HudState s)
     {

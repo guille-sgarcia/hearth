@@ -487,7 +487,7 @@ public partial class Bench : Node
         var text = _report.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         if (_out != "") { File.WriteAllText(_out, text); File.Delete(_out + ".part"); }
         Print(Table());
-        GetTree().Quit(_pictureFailed ? 1 : 0);
+        WayOut.Quit(GetTree(), _pictureFailed ? 1 : 0);
         // (Software Vulkan sometimes hangs on the way out: the numbers are written, so it is ended, and says that it was.)
         WayOut.EndIn(45);
     }

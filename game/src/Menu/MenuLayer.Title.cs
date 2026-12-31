@@ -112,7 +112,7 @@ public sealed partial class MenuLayer
     {
         var day = host.Day;
         var all = PauseHeader(day != null ? $"{Who(day)}\n{When(day)}" : "");
-        all.Add(("Go on", () => Choice("Go on", "play", "", () => host.Resume(), first: true)));
+        all.Add(("Go on", () => Choice("Go on", "play", "", () => { if (!busy) host.Resume(); }, first: true)));
         all.Add(("Save game", () => Choice("Save game", "floppy-disk", "", () => Toggle("save"), "save")));
         if (Loadable) all.Add(("Load game", () => Choice("Load game", "folder-open", "", () => Toggle("load"), "load")));
         all.Add(("Settings", () => Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings")));

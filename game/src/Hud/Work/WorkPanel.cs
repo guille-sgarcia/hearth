@@ -157,7 +157,7 @@ public sealed partial class WorkPanel
         if (!string.IsNullOrEmpty(tabLabel)) tabs.Chosen = tabLabel;
         var work = s.Work;
         var duty = s.Duties.FirstOrDefault((d) => d.WorkplaceId == s.OnDuty);
-        var next = work == null ? "none" : string.Join("|", tab, s.AgentId, s.OnShift, duty?.WorkplaceId, duty?.Attendance, duty?.RoutineDone, duty?.Choice, duty?.Demand, tab switch
+        var next = work == null ? "none" : string.Join("|", tab, s.AgentId, s.OnShift, duty?.WorkplaceId, duty?.Attendance, duty?.RoutineDone, duty?.Running, duty?.Open, duty?.Choice, duty?.Demand, tab switch
         {
             "work" => string.Join("|", work.Title, work.Place, work.Hours, work.Rung, work.Standing, work.Boss, work.Crew, work.Today, work.Way, string.Join(",", work.Needs), string.Join(",", work.Openings)),
             "skills" => string.Join(",", work.Skills.Select((skill) => $"{skill.Id}{skill.Level}{Math.Floor(skill.Part * 20)}{skill.Why}")),

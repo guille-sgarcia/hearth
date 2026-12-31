@@ -40,13 +40,27 @@ public static class Nav
     /// <summary>Letters go into a field: none of them is a key of the game.</summary>
     public static bool Typing(Viewport? view) => view?.GuiGetFocusOwner() is LineEdit or TextEdit;
 
-    static Node? alone;
-    /// <summary>The sheet that has the keys to itself while it is up, whatever goes on behind it.</summary>
+    static readonly System.Collections.Generic.List<Node> alone = [];
+    /// <summary>
+    /// The sheet that has the keys to itself while it is up, whatever goes on behind it: the last one set. Null puts that one away, and one
+    /// that stood under it (the homes under the way out's question) has them again.
+    /// </summary>
     public static Node? Alone
     {
-        get => GodotObject.IsInstanceValid(alone) && alone!.IsInsideTree() && !alone.IsQueuedForDeletion() ? alone : null;
-        set => alone = value;
+        get
+        {
+            while (alone.Count > 0 && !(GodotObject.IsInstanceValid(alone[^1]) && alone[^1].IsInsideTree() && !alone[^1].IsQueuedForDeletion())) alone.RemoveAt(alone.Count - 1);
+            return alone.Count > 0 ? alone[^1] : null;
+        }
+        set
+        {
+            if (value != null) { alone.Remove(value); alone.Add(value); }
+            else if (Alone != null) alone.RemoveAt(alone.Count - 1);
+        }
     }
+
+    /// <summary>This one no longer has the keys to itself, wherever it stands among those that do.</summary>
+    public static void Leave(Node sheet) => alone.Remove(sheet);
 
     /// <summary>
     /// Tells the kit of an event; whoever holds a layer of parts calls it from <c>_Input</c>, before anything else looks at the event.
@@ -101,8 +115,53 @@ public static class Nav
     public static Kept Keep(Control panel, params Control?[] or)
     {
         if (!On || !panel.IsInsideTree() || panel.GetViewport().GuiGetFocusOwner() is not { } held || !panel.IsAncestorOf(held)) return default;
-        var parts = Stops(panel);
-        return new Kept(panel, or, held, Says(held), parts.IndexOf(held));
+        return Place(panel, held, or);
+    }
+
+    static Kept Place(Control panel, Control held, Control?[] or) => new(panel, or, held, Says(held), Stops(panel).IndexOf(held));
+
+    /// <summary>
+    /// The one place that sees to it that the keyboard is not lost in a screen: whoever holds it calls <see cref="Step"/> each frame. When
+    /// what had the focus is gone (its panel shut, its row was made anew, its card was answered), the focus goes to what says the same in
+    /// that part of the screen, or stands in its place; else back the way it came into that part. A part that always stands there falls back
+    /// on the first of <paramref name="or"/> that can take it; a pop-up opened from the street leaves the keys to the game again. Nothing
+    /// happens where the focus was let go on purpose, or while the mouse is in use.
+    /// </summary>
+    /// <param name="part">The part of the screen something belongs to, and whether it is one that opens and shuts; null: none of this screen's.</param>
+    public sealed class Trail(Func<Control, (Control? Root, bool Opens)> part, params Control[] or)
+    {
+        readonly System.Collections.Generic.List<(Control At, Control Part)> way = [];
+        Control? last, home;
+        bool opens;
+        Kept kept;
+
+        public void Step(Viewport view)
+        {
+            var now = view.GuiGetFocusOwner();
+            if (now != null)
+            {
+                if (ReferenceEquals(now, last)) return;
+                var (to, shuts) = part(now);
+                if (to != home && last != null && home != null) way.Add((last, home));
+                if (way.FindIndex((step) => step.Part == to) is >= 0 and var been) way.RemoveRange(been, way.Count - been);
+                (last, home, opens) = (now, to, shuts);
+                kept = to == null || !On ? default : Place(to, now, []);
+                return;
+            }
+            if (last == null) return;
+            var (was, whose) = (last, home);
+            (last, home) = (null, null);
+            var gone = !GodotObject.IsInstanceValid(was) || !was.IsInsideTree() || was.IsQueuedForDeletion() || !was.IsVisibleInTree();
+            // (With the whole screen away, behind a menu or for the building tools, there is nothing to give it to.)
+            if (On && gone && whose != null && Array.Exists(or, (one) => one.IsVisibleInTree()))
+            {
+                if (GodotObject.IsInstanceValid(whose) && whose.IsVisibleInTree()) kept.Dispose();
+                for (var i = way.Count - 1; i >= 0 && view.GuiGetFocusOwner() == null; i--)
+                    if (GodotObject.IsInstanceValid(way[i].At) && way[i].At.IsInsideTree()) Into(way[i].At);
+                if ((!opens || way.Count > 0) && view.GuiGetFocusOwner() == null) Into(or);
+            }
+            if (view.GuiGetFocusOwner() == null) way.Clear();
+        }
     }
 
     public readonly struct Kept(Control panel, Control?[] or, Control held, string said, int place) : IDisposable

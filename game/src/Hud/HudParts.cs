@@ -59,6 +59,13 @@ public sealed class HudPopups
         foreach (var (root, _) in popups) if (root.Visible) yield return root;
     }
 
+    /// <summary>The pop-up this belongs to, or null.</summary>
+    public Control? Of(Control part)
+    {
+        foreach (var (root, _) in popups) if (root == part || root.IsAncestorOf(part)) return root;
+        return null;
+    }
+
     public bool AnyOpen()
     {
         foreach (var (root, _) in popups)

@@ -202,7 +202,7 @@ public partial class BuildHud : CanvasLayer
     public void OnEnter()
     {
         _activeHousePart = "";
-        _shelfFolded = false;
+        Fold(false);
         if (_search != null) _search.Text = "";
         _onlyAffordable = false;
         if (_canPay != null) _canPay.On = false;
@@ -320,11 +320,17 @@ public partial class BuildHud : CanvasLayer
 
     public void ToggleShelf()
     {
-        _shelfFolded = !_shelfFolded;
+        Fold(!_shelfFolded);
         _shelf.Visible = !_shelfFolded;
-        _shelfToggle.Icon = _shelfFolded ? "caret-up" : "caret-down";
-        _shelfToggle.Tip = _shelfFolded ? "Show catalogue shelf" : "Hide catalogue shelf";
         LayoutShelf();
+    }
+
+    void Fold(bool folded)
+    {
+        _shelfFolded = folded;
+        if (_shelfToggle == null) return;
+        _shelfToggle.Icon = folded ? "caret-up" : "caret-down";
+        _shelfToggle.Tip = folded ? "Show catalogue shelf" : "Hide catalogue shelf";
     }
 
     // ---- Exit confirmation modal -------------------------------------------------------------

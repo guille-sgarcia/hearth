@@ -71,6 +71,8 @@ public static class LifeSave
         if (life.Chased is double chased && (!double.IsFinite(chased) || chased <= 0)) life.Chased = null;
         else if (life.Chased is double many && many > Live.CHASE_TRIES) life.Chased = Live.CHASE_TRIES;
         if (life.Worked is double worked && !double.IsFinite(worked)) life.Worked = null;
+        if (life.LeftWork is double leftWork && !double.IsFinite(leftWork)) life.LeftWork = null;
+        if (life.PartHour is not double part || !double.IsFinite(part) || part <= 0 || Workplaces.WorkSiteById(life.PartHourAt ?? "") == null) { life.PartHour = null; life.PartHourAt = null; }
         LifeGoals.Clean(life);
         Careers.Clean(life);
         FamilySave.CleanAgent(agent, life);
