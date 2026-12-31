@@ -140,6 +140,7 @@ public sealed class SimSnapshot
     /// <summary>The children too small to be about on their own (Family).</summary>
     public List<InfantSnapshot> Infants { get; } = new();
     /// <summary>Recent knocks from visitors calling at house doors (transient audio cue).</summary>
+    public IReadOnlyList<CrimeScene> Scenes { get; internal set; } = Array.Empty<CrimeScene>();
     public List<DoorKnock> DoorKnocks { get; } = new();
     public List<string> ActiveChunks { get; } = new();
     /// <summary>The street's calendar, happenings and notices (Town). Shared between snapshots; never edited.</summary>
@@ -197,7 +198,7 @@ public sealed class SimSnapshot
                 Stage = action?.Stage,
                 StageTime = action?.StageTime ?? 0,
                 Posture = action?.PoliceOrder?.Riding == true ? "ride" : body.Posture?.Type,
-                Attention = body.Attention?.Type,
+                Attention = action is { PoliceOrder.Task: "search", Waypoints: null } ? "search-ground" : body.Attention?.Type,
                 Speaking = SocialModel.IsSpeaking(agent),
                 Mood = Needs.MoodLabel(agent),
                 HouseholdId = agent.HouseholdId,
@@ -227,6 +228,8 @@ public sealed class SimSnapshot
             });
         }
         LittleView.Fill(world, Infants);
+        Scenes = world.Life?.Crime is { } crime && (crime.Plans.Count != 0 || crime.Cases.Count != 0)
+            ? Crime.Scenes(world) : Array.Empty<CrimeScene>();
         DoorKnocks.Clear();
         double nowMin = world.Clock.Day * 1440 + world.Clock.Minute;
         foreach (var knock in world.DoorKnocks)
