@@ -305,8 +305,8 @@ public sealed partial class AsideColumn : VBoxContainer
         }
         hud.LayoutFixed();
         if (which < 0) return;
-        var next = cards.Where(c => c.Visible).ElementAtOrDefault(System.Math.Min(which, System.Math.Max(0, cards.Count(c => c.Visible) - 1)));
-        if (next != null && Presses(next) is { Count: > 0 } there) there[System.Math.Clamp(place, 0, there.Count - 1)].GrabFocus();
+        var same = cards.Where(c => c.Visible).ElementAtOrDefault(System.Math.Min(which, System.Math.Max(0, cards.Count(c => c.Visible) - 1)));
+        if (same != null && Presses(same) is { Count: > 0 } there) there[System.Math.Clamp(place, 0, there.Count - 1)].GrabFocus();
         else hud.NeedsButton.GrabFocus();
     }
 
