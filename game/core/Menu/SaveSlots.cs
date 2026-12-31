@@ -47,7 +47,7 @@ public sealed record SaveSlot(string Id, SaveKind Kind, SaveCard Card, bool Dama
     public bool Held { get; init; }
     /// <summary>Which save this is, beside its slot: the SHA-256 of what is in the file ("none": no file, "?": not to be read just now and not known).</summary>
     public string Mark { get; init; } = "";
-    /// <summary>And of the one before it: its SHA-256 too when that is the one shown, else its length and time.</summary>
+    /// <summary>And of the one before it: its name and SHA-256 when that is the one shown, else its length and time.</summary>
     public string Before { get; init; } = "";
     /// <summary>What to call it: the player's name for it, else what it is.</summary>
     public string Label => Card.Title.Length > 0 ? Card.Title : Kind switch
@@ -93,7 +93,8 @@ public sealed class SaveSlots
 
     static bool Ours(string id) => id.Length is > 0 and <= 64 && id.All((c) => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-');
     static string Checked(string id) => Ours(id) ? id : throw new ArgumentException($"Not a save slot: {id}");
-    bool Exists(string id) => File.Exists(FileOf(id)) || File.Exists(FileOf(id, AppSave.PREVIOUS));
+    List<string> BeforeOf(string id) => AppSave.Before(Place(id).Directory, Place(id).Name);
+    bool Exists(string id) => File.Exists(FileOf(id)) || File.Exists(FileOf(id, AppSave.PREVIOUS)) || BeforeOf(id).Count > 0;
 
     public static SaveKind KindOf(string id) => id == QUICK || id.StartsWith(QUICK + "-", StringComparison.Ordinal) ? SaveKind.Quick : id.StartsWith(AUTO, StringComparison.Ordinal) ? SaveKind.Auto : SaveKind.Named;
 
@@ -138,8 +139,7 @@ public sealed class SaveSlots
     {
         var path = FileOf(id);
         var kept = KeptCard(id);
-        var before = FileOf(id, AppSave.PREVIOUS);
-        var (now, old) = (File.Exists(path) ? kept is { Hash.Length: > 0 } ? kept.Hash : "?" : "none", FactsOf(before));
+        var (now, old) = (File.Exists(path) ? kept is { Hash.Length: > 0 } ? kept.Hash : "?" : "none", FactsOf(id));
         string? Thumb() => File.Exists(ThumbOf(id)) ? ThumbOf(id) : null;
         SaveSlot Shown(SaveCard card, string file, bool earlier, string? thumb) => new(id, KindOf(id), card, false, earlier, thumb, When(card, file)) { Mark = now, Before = old };
         try
@@ -154,9 +154,10 @@ public sealed class SaveSlots
                 // (The player's name for it outlives the card's other facts; a picture is only believed with its card.)
                 if (card != null) return Shown(card with { Title = kept?.Title ?? "" }, path, false, hash == null && kept?.Bytes == card.Bytes ? Thumb() : null);
             }
-            if (File.Exists(before))
+            foreach (var before in BeforeOf(id))
             {
-                (old, var older) = Read(before, "");
+                var (own, older) = Read(before, "");
+                if (older != null) old = $"{Path.GetFileName(before)} {own}";
                 if (older != null) return Shown(older with { Title = kept?.Title ?? "" }, before, true, null);
             }
         }
@@ -174,7 +175,7 @@ public sealed class SaveSlots
         return file.Exists ? (file.Length, file.LastWriteTimeUtc.Ticks) : (-1, 0);
     }
 
-    static string FactsOf(string path) => Facts(path) is var (length, written) ? FormattableString.Invariant($"{length}:{written}") : "";
+    string FactsOf(string id) => Facts(FileOf(id, AppSave.PREVIOUS)) is var (length, written) ? FormattableString.Invariant($"{length}:{written}") : "";
 
     /// <summary>
     /// The slot still holds the save the player was shown: the file is read for it, whatever its length and time say, for a folder that is put
@@ -183,7 +184,7 @@ public sealed class SaveSlots
     /// <param name="spoilt">It will do that the save shown has been damaged since: what is asked for goes by the one before it, or leaves that where it is.</param>
     void Same(SaveSlot shown, bool spoilt = false)
     {
-        var (path, before) = (FileOf(shown.Id), FileOf(shown.Id, AppSave.PREVIOUS));
+        var path = FileOf(shown.Id);
         var (length, written) = Facts(path);
         var bytes = length < 0 ? null : SafeFile.Patiently(() => File.ReadAllBytes(path));
         var own = bytes == null ? "none" : HashOf(bytes);
@@ -193,8 +194,13 @@ public sealed class SaveSlots
             if (bytes != null) lock (seen) seen[Path.GetFullPath(path)] = new Seen(length, new DateTime(written, DateTimeKind.Utc), own, CardIn(bytes, ""), true);
             if (!spoilt || bytes == null || shown.Mark.Length != own.Length || AppSave.Whole(bytes)) throw new SaveChangedException();
         }
-        var same = shown.Before.Contains(':') ? FactsOf(before) == shown.Before : File.Exists(before) && HashOf(SafeFile.Patiently(() => File.ReadAllBytes(before))) == shown.Before;
-        if (same) return;
+        if (shown.Before.Split(' ') is not [var name, var hash])
+        {
+            if (FactsOf(shown.Id) != shown.Before) throw new SaveChangedException();
+            return;
+        }
+        var before = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileName(name));
+        if (File.Exists(before) && HashOf(SafeFile.Patiently(() => File.ReadAllBytes(before))) == hash) return;
         lock (seen) seen.Remove(Path.GetFullPath(before));
         throw new SaveChangedException();
     }
@@ -419,7 +425,7 @@ public sealed class SaveSlots
         {
             Same(shown);
             // (".v2": the copy kept of a save from before homes had lots.)
-            foreach (var path in new[] { FileOf(id), FileOf(id, AppSave.PREVIOUS), FileOf(id, AppSave.DAMAGED), FileOf(id, ".v2"), CardOf(id), ThumbOf(id) })
+            foreach (var path in AppSave.Files(Place(id).Directory, Place(id).Name).Append(CardOf(id)).Append(ThumbOf(id)))
                 if (File.Exists(path)) File.Delete(path);
             return true;
         });

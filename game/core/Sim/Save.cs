@@ -619,6 +619,61 @@ public static class AppSave
     /// <summary>A save that could not be read, put aside so the next save does not write over it.</summary>
     public const string DAMAGED_NAME = NAME + DAMAGED;
     public const string PREVIOUS = ".previous.json", DAMAGED = ".damaged.json";
+    /// <summary>The save before the last one, or a damaged one, under a name with a number: the usual one was held by another program when it was its turn.</summary>
+    const string KEPT = ".kept-", ASIDE = ".aside-";
+
+    /// <summary>The saves there are to go back to, the latest first. (There is more than one only after another program held the backup.)</summary>
+    public static List<string> Before(string directory, string name = NAME)
+    {
+        var files = Numbered(directory, name, KEPT);
+        var previous = Path.Combine(directory, name + PREVIOUS);
+        if (File.Exists(previous)) files.Add(previous);
+        // (A file keeps its time when it is given another name.)
+        return files.Count < 2 ? files : files.OrderByDescending(File.GetLastWriteTimeUtc).ToList();
+    }
+
+    static List<string> Numbered(string directory, string name, string what)
+    {
+        try { return Directory.Exists(directory) ? Directory.GetFiles(directory, $"{name}{what}*.json").OrderByDescending((path) => path.Length).ThenByDescending((path) => path, StringComparer.Ordinal).ToList() : []; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    /// <summary>All the files of a slot that hold a day of it, for who removes it.</summary>
+    public static List<string> Files(string directory, string name) =>
+        [.. new[] { ".json", PREVIOUS, DAMAGED, ".v2" }.Select((end) => Path.Combine(directory, name + end)).Where(File.Exists), .. Numbered(directory, name, KEPT), .. Numbered(directory, name, ASIDE)];
+
+    /// <summary>The save that was replaced takes its place as the backup; when that is held, a name nobody can be holding. Only if even that is refused does it stay under the name it was copied to.</summary>
+    static void SetAside(string aside, string directory, string name, bool whole)
+    {
+        static bool Refused(Exception error) => error is IOException or UnauthorizedAccessException;
+        try
+        {
+            Hearth.Core.Menu.SafeFile.Patiently(() => { File.Move(aside, Path.Combine(directory, name + (whole ? PREVIOUS : DAMAGED)), overwrite: true); return true; });
+        }
+        catch (Exception error) when (Refused(error))
+        {
+            var what = whole ? KEPT : ASIDE;
+            var used = Numbered(directory, name, what);
+            for (var n = 1; ; n++)
+            {
+                var to = Path.Combine(directory, $"{name}{what}{n}.json");
+                if (used.Contains(to) || File.Exists(to)) continue;
+                try { File.Move(aside, to); break; }
+                catch (Exception again) when (Refused(again)) { if (!File.Exists(to)) return; }
+            }
+            if (whole) Drop(used);
+            return;
+        }
+        if (whole) Drop(Numbered(directory, name, KEPT));
+
+        // (Older than the one that has just been kept.)
+        static void Drop(List<string> older)
+        {
+            foreach (var path in older)
+                try { File.Delete(path); }
+                catch (Exception error) when (Refused(error)) { }
+        }
+    }
 
     /// <summary>
     /// Write the save into the data directory. The one it replaces is kept beside it: as the one before when it reads, put aside
@@ -636,7 +691,8 @@ public static class AppSave
         // (Two copies of the game may be writing.)
         var temp = $"{path}.{Guid.NewGuid():N}{Hearth.Core.Menu.SafeFile.TEMP}";
         var aside = $"{path}.{Guid.NewGuid():N}{Hearth.Core.Menu.SafeFile.TEMP}";
-        string? asideTo = null;
+        bool? whole = null;
+        var stands = false;
         try
         {
             using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
@@ -649,18 +705,18 @@ public static class AppSave
             {
                 var old = Bytes(path);
                 Hearth.Core.Menu.SafeFile.Write(aside, old);
-                asideTo = Path.Combine(directory, name + (Whole(old, known) ? PREVIOUS : DAMAGED));
+                whole = Whole(old, known);
             }
             Hearth.Core.Menu.SafeFile.Patiently(() => { File.Move(temp, path, overwrite: true); return true; });
+            stands = true;
             // (The backup changes last: a save that could not take its place leaves the older day where it was. And once the new one
-            // stands it is saved, whatever becomes of the one before.)
-            try { if (asideTo != null) Hearth.Core.Menu.SafeFile.Patiently(() => { File.Move(aside, asideTo, overwrite: true); return true; }); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            // stands it is saved, whatever becomes of the one before: that is never dropped, though, only kept under another name.)
+            if (whole is { } good) SetAside(aside, directory, name, good);
             return written;
         }
         finally
         {
-            if (File.Exists(aside)) File.Delete(aside);
+            if (!stands && File.Exists(aside)) File.Delete(aside);
             if (File.Exists(temp)) File.Delete(temp);
         }
     }
@@ -713,7 +769,6 @@ public static class AppSave
     public static World? OpenSave(string directory, Action<string>? say = null, string name = NAME)
     {
         var path = Path.Combine(directory, name + ".json");
-        var previous = Path.Combine(directory, name + PREVIOUS);
         World Read(string source)
         {
             var bytes = Bytes(source);
@@ -723,14 +778,21 @@ public static class AppSave
             if (version == 2 && !File.Exists(backup)) Hearth.Core.Menu.SafeFile.Write(backup, bytes);
             return world;
         }
-        if (!File.Exists(path)) return File.Exists(previous) ? Read(previous) : null;
+        var before = Before(directory, name);
+        World Older()
+        {
+            for (var n = 0; ; n++)
+                try { return Read(before[n]); }
+                catch (InvalidDataException) when (n + 1 < before.Count) { }
+        }
+        if (!File.Exists(path)) return before.Count > 0 ? Older() : null;
         try
         {
             return Read(path);
         }
-        catch (InvalidDataException) when (File.Exists(previous))
+        catch (InvalidDataException) when (before.Count > 0)
         {
-            var world = Read(previous);
+            var world = Older();
             say?.Invoke("The last save could not be read. This is the one before it");
             return world;
         }
