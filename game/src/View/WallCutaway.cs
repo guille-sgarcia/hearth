@@ -41,8 +41,6 @@ public sealed class WallCutaway
     }
 
     readonly LaneIndex _lane;
-    readonly HashSet<MeshInstance3D> _surrounds = new();
-    readonly List<(MeshInstance3D Solid, MeshInstance3D Layer)> _layers = new();
     readonly Dictionary<MeshInstance3D, Rest> _rest = new();
     readonly Dictionary<MeshInstance3D, (Goal Goal, float Floor)> _goals = new();
     static readonly Dictionary<Material, Material> CutOf = new();
@@ -66,37 +64,8 @@ public sealed class WallCutaway
         foreach (var dressing in lane.Dressings)
         {
             var centre = LaneIndex.WorldBox(dressing).GetCenter();
-            var name = dressing.Name.ToString();
-            var prefix = name.Split('_')[0] + "_wall_";
             var on = faces.FindAll(f => f.Box.HasPoint(centre)).ConvertAll(f => f.Wall);
-            if (LaneIndex.IsDoorSurround(name))
-                on = faces.FindAll(f => f.Wall.Name.ToString().StartsWith(prefix) &&
-                    // The head bridges a 2.1 m opening, including the two
-                    // jamb blocks. Match both wall ends by their common plane.
-                    Mathf.Abs(f.Box.GetCenter().Z - centre.Z) < .3f &&
-                    f.Box.Size.X > f.Box.Size.Z).ConvertAll(f => f.Wall);
-            else if (name.Contains("-house_base_"))
-            {
-                var id = name.Split('_')[2];
-                on = faces.FindAll(f => f.Wall.Name.ToString().StartsWith(prefix) &&
-                    f.Wall.Name.ToString().EndsWith("_" + id + "_solid")).ConvertAll(f => f.Wall);
-            }
-            if (on.Count > 0)
-            {
-                _dressings.Add((dressing, on));
-                if (LaneIndex.IsDoorSurround(name)) _surrounds.Add(dressing);
-            }
-        }
-        // Looking just past a reveal can hit the plaster but miss the siding
-        // behind it. Only the solid decides what happens to the whole panel.
-        foreach (var (solid, _) in faces)
-        {
-            string name = solid.Name.ToString();
-            if (!name.Contains("-house_wall_")) continue;
-            var stem = name[..^5];
-            foreach (var suffix in new[] { "inside", "trim", "glass" })
-                if (solid.GetParent().GetNodeOrNull<MeshInstance3D>(stem + suffix) is { } layer)
-                    _layers.Add((solid, layer));
+            if (on.Count > 0) _dressings.Add((dressing, on));
         }
         foreach (var canopy in lane.Canopies)
         {
@@ -191,7 +160,6 @@ public sealed class WallCutaway
 
         foreach (var wall in _lane.Walls)
         {
-            if (_surrounds.Contains(wall)) continue;
             Show(wall);
             if (viewed is null) continue;
             var rest = RestOf(wall);
@@ -271,14 +239,6 @@ public sealed class WallCutaway
             }
         }
 
-        // Jambs and the lintel hide with their supports instead of shrinking
-        // independently across the door leaf.
-        foreach (var surround in _surrounds) _goals.Remove(surround);
-        foreach (var (solid, layer) in _layers)
-        {
-            if (_goals.TryGetValue(solid, out var target)) _goals[layer] = target;
-            else if (_goals.ContainsKey(layer)) _goals[layer] = (Goal.Show, 0);
-        }
         var step = 1f - Mathf.Exp(-Mathf.Max(0f, dt) * PictureRate);
         foreach (var (mesh, goal) in _goals) Step(mesh, goal.Goal, goal.Floor, step);
 
@@ -286,7 +246,7 @@ public sealed class WallCutaway
         foreach (var (mesh, walls) in _dressings)
         {
             var shown = true;
-            foreach (var wall in walls) if (Lowered(wall, _surrounds.Contains(mesh))) { shown = false; break; }
+            foreach (var wall in walls) if (Lowered(wall)) { shown = false; break; }
             Put(mesh, shown);
         }
 
@@ -306,11 +266,10 @@ public sealed class WallCutaway
         return false;
     }
 
-    bool Lowered(MeshInstance3D wall, bool surround)
+    bool Lowered(MeshInstance3D wall)
     {
         var rest = RestOf(wall);
-        // A window edit retires one run without cutting the door alongside it.
-        if (!rest.Stubbed && !rest.Hidden) return !surround && !wall.Visible;
+        if (!rest.Stubbed && !rest.Hidden) return !wall.Visible;
         return wall.Scale.Y < rest.Sy * 0.62f;
     }
 

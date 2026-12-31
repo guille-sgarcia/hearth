@@ -106,6 +106,26 @@ public partial class Figure
         Cast(GeometryInstance3D.ShadowCastingSetting.Off);
     }
 
+    Mesh? _nearShade;
+
+    /// <summary>Reuse the distant silhouette on Medium. Keep the original for a live preset change.</summary>
+    internal void UseDistantShade(bool distant)
+    {
+        if (_shades.Count != 2 || distant == (_nearShade != null)) return;
+        var near = _shades[0];
+        if (distant)
+        {
+            _nearShade = near.Mesh;
+            near.Mesh = _shades[1].Mesh;
+        }
+        else
+        {
+            near.Mesh = _nearShade;
+            _nearShade = null;
+        }
+        foreach (var shade in _shades) shade.LodBias = distant ? 0.01f : 1f;
+    }
+
     void Cast(GeometryInstance3D.ShadowCastingSetting how)
     {
         Body.CastShadow = how;
@@ -119,6 +139,7 @@ public partial class Figure
         if (_shades.Count == 0) return;
         foreach (var mi in _shades) mi.QueueFree();
         _shades.Clear();
+        _nearShade = null;
         Cast(GeometryInstance3D.ShadowCastingSetting.On);
     }
 }

@@ -10,9 +10,48 @@ namespace Hearth.Play;
 /// <summary>Opt-in stops only. Snapshots are staged, never written to the world.</summary>
 public partial class Bench
 {
+    // The clear strip of plaster between the two windows, above the sideboard.
+    // Use screen-space luma (0–255) so the report can be checked against the PNG.
+    void CheckMapleShade(Image? image)
+    {
+        if (image == null || image.IsEmpty())
+        {
+            GD.PushError("Maple daylight capture missing");
+            _pictureFailed = true;
+            return;
+        }
+        var h = image.GetHeight();
+        int X(int x) => image.GetWidth() / 2 + (x - 960) * h / 1080;
+        int Y(int y) => y * h / 1080;
+        int left = X(320), right = X(440), top = Y(146), bottom = Y(222);
+        if (left < 0 || right <= left || bottom <= top)
+        {
+            GD.PushError("Maple daylight check needs a landscape view (use 1920x1080)");
+            _pictureFailed = true;
+            return;
+        }
+        double sum = 0;
+        for (int y = top; y < bottom; ++y)
+        for (int x = left; x < right; ++x)
+        {
+            var c = image.GetPixel(x, y);
+            sum += .2126 * c.R + .7152 * c.G + .0722 * c.B;
+        }
+        var luma = 255 * sum / ((right - left) * (bottom - top));
+        _rows[^1]!["wall_luma"] = Math.Round(luma, 2);
+        Print($"Maple noon wall luma {luma:F2}/255");
+        // The lit reference measured 99. With only direct light this fell to 8.
+        if (luma < 45)
+        {
+            GD.PushError($"Maple noon wall too dark ({luma:F2} < 45)");
+            _pictureFailed = true;
+        }
+    }
+
     const float PlayPitch = 50 * MathF.PI / 180;
     static readonly Stop[] LooksStops =
     [
+        new("maple-play", new(11.72f, 1.39f, -22.92f), 1.09f, 0.54f, 5.8f, 12, WeatherKind.Clear, Cast.Sim, "Maple noon shade, cut walls"),
         new("twelve", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve standing, 50 degrees down"),
         new("day-talk", new(22, 1.15f, -6), 0.32f, 0.16f, 2.9f, 12, WeatherKind.Clear, Cast.Wardrobe, "noon"),
         new("dusk", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 18.75f, WeatherKind.Clear, Cast.Wardrobe, "evening"),

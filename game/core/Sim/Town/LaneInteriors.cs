@@ -283,7 +283,7 @@ internal sealed class LaneInteriors
         Put("room-bathroom-skirted-toilet", 1.65, 7.56, Up);
         Put("room-bathroom-shower-stall", 0.81, 5.72);
         Put("room-bathroom-bath-mat", 1.75, 6.64);
-        Put("wardrobe", 7.72, 1.08, Right);
+        Put("wardrobe", 8.82, .54);
         Put("nightstand", 9.55, 2.84);
         Put("dresser", 11.5, 3.79, Left);
         Put("loveseat", 9.81, 10.79, Up);
@@ -404,7 +404,7 @@ internal sealed class LaneInteriors
         Put("room-bathroom-shower-stall", 11.17, 5.71);
         Put("room-bathroom-linen-column", 9.58, 7.78);
         Put("nightstand", 9.54, 3.22);
-        Put("wardrobe", 7.57, 1.22, Right);
+        Put("wardrobe", 8.82, .54);
         Put("dresser", 11.52, 3.82, Left);
         Move("orchard-desk", 9, 10.48);
         Move("orchard-bookcase", 0.41, 10.33);
