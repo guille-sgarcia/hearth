@@ -53,6 +53,10 @@ public partial class HouseholdView
             var box = outside.Merge(liner.GetAabb());
             var low = box.Position;
             var high = box.End;
+            // Ash's lower laps project 32 mm past the top board. Keep the
+            // cap another 18 mm inboard so it clears both roof slopes by 5 mm.
+            if (name is "ash-house_wall_s_0_inside" or "ash-house_wall_s_1_inside") low.Z += .05f;
+            if (name == "ash-house_wall_n_2_inside") high.Z -= .05f;
             var y = end+.002f;
             Shapes.Quad(skin,new(low.X,y,low.Z),new(high.X,y,low.Z),
                 new(high.X,y,high.Z),new(low.X,y,high.Z),Vector3.Up);
@@ -69,7 +73,7 @@ public partial class HouseholdView
                 if (left)
                 {
                     Panel(9.48f,10.53f,2.435f);
-                    Shapes.Quad(skin,new(high.X,y,2.89f),new(11.05f,y,2.89f),
+                    Shapes.Quad(skin,new(high.X,y,low.Z),new(11.05f,y,low.Z),
                         new(11.05f,y,high.Z),new(high.X,y,high.Z),Vector3.Up);
                 }
             }
