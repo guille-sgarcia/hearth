@@ -11,7 +11,11 @@ public sealed record PlotChoice(string Step, string? Way, string Label, string N
 public sealed record PlotRisk(string Text, bool Worse);
 
 /// <summary>The plan of the player's own person, as they know it: what is done, what is next, how it stands, and that it can be let go.</summary>
-public sealed record PlotCard(string Target, string Over, string State, IReadOnlyList<PlanStep> Steps, IReadOnlyList<PlotChoice> Choices, double Risk, IReadOnlyList<PlotRisk> Why, double Doubt, string? Way, double? Hour, bool Doing);
+public sealed record PlotCard(string Target, string Over, string State, IReadOnlyList<PlanStep> Steps, IReadOnlyList<PlotChoice> Choices, double Risk, IReadOnlyList<PlotRisk> Why, double Doubt, string? Way, double? Hour, bool Doing)
+{
+    /// <summary>What happens next, in a sentence: what is wanted of the player, or what their person will do by themselves.</summary>
+    public string Next { get; init; } = "";
+}
 
 /// <summary>What the player reads and does about a plan of their own person. The rules are <see cref="Plots"/>'s.</summary>
 public static class PlotCards
@@ -33,7 +37,19 @@ public static class PlotCards
                 else choices.Add(new(step.Id, null, Plots.StepName(step.Id), Note(step.Id), Plots.MayStep(world, plan, me, step.Id)));
             }
         var (risk, why) = Risk(world, plan, me);
-        return new(plan.Target, plan.Text, plan.State, plan.Steps, choices, risk, why, plan.Doubt, plan.Way, plan.Hour, plan.Errand != null);
+        return new(plan.Target, plan.Text, plan.State, plan.Steps, choices, risk, why, plan.Doubt, plan.Way, plan.Hour, plan.Errand != null) { Next = Next(world, plan, me) };
+    }
+
+    static string Next(World world, Plan plan, Agent me)
+    {
+        var (who, target) = (Life.First(me), Family.NameOf(world, plan.Target));
+        if (plan.State == "away") return $"{who} is getting away from there";
+        if (plan.State == "moment") return "It is happening";
+        if (plan.Errand != null && plan.State == "ready") return $"{who} is on the way to {target}, and waits for a moment alone with them. It can still be let go";
+        if (plan.Errand is { } errand) return $"{Plots.StepName(errand.For)}: {(Plots.There(me, errand) ? "at it" : "on the way")}";
+        if (plan.State != "ready") return Life.Now(world) < plan.Next ? $"Nothing more today. Go on from {Time.FormatClock(plan.Next % 1440)} tomorrow" : "Choose what to do next";
+        var tonight = Life.Now(world) >= plan.Next && world.Clock.Minute < plan.Hour + 30;
+        return $"All is ready. {(tonight ? "Tonight" : "Tomorrow")} at {Time.FormatClock(plan.Hour ?? 0)} {who} goes by themselves, {(plan.Place == "out" ? "if they find them out in the dark" : $"to where {target} lives")}. Until then it can be let go";
     }
 
     static string Note(string step) => step switch

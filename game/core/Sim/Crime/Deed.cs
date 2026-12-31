@@ -39,6 +39,7 @@ static class Deed
             if (now < plan.Next || plan.Hour is not double hour || minute < hour || minute > hour + 30) return;
             plan.Errand = new PlanErrand { For = "deed", Until = now + WINDOW };
             plan.Seen.Clear();
+            if (who.Role == "player") Actions.Notify(world, $"{Life.First(who)} sets out. It is tonight, unless you let it go");
         }
         var errand = plan.Errand;
         Plots.OnFoot(who, errand, now);
@@ -157,6 +158,7 @@ static class Deed
         var step = Layout.ChunkById(place)?.Kind == "house" ? Households.DoorStep(place) : new Spot(25, 4.2);
         plan.Errand = new PlanErrand { For = "away", Place = place, X = step?.X ?? who.X, Z = step?.Z ?? who.Z, Need = place == who.HomeChunkId ? 1 : 20, Until = now + 150 };
         Life.Remember(world, who, "dark_did", dead ? $"What I did to {Life.First(target)}" : $"I went for {Life.First(target)}, and it came to nothing", null, item.Guilt == null ? -0.1 : -0.8, 80, 0.002);
+        if (played) Actions.Notify(world, dead ? $"It is done. {Life.First(target)} is dead, and nobody knows it yet" : $"{Life.First(target)} got away, and {(knew ? $"knows that it was {Life.First(who)}" : "may not know who it was")}");
         if (dead) Aftermath.Killed(world, state, item, target, now);
         else Aftermath.Escaped(world, item, who, target, knew, now);
     }

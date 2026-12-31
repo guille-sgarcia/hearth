@@ -58,7 +58,9 @@ public static class PoliceDay
         if (player != null && Careers.HasPoliceRank(w, player, PoliceDuty.Desk))
         {
             var titles = Crime.Files(w).ToDictionary(file => file.Id, file => file.Title);
-            choices.AddRange(CaseChoices(w, player).Select(c => c.Choice with { Group = titles.GetValueOrDefault(c.File) }));
+            // Within a case: what decides it, then whom to ask and where to look, then what has been said.
+            static int Rank(DutyChoice c) => c.NoteOnly ? c.Id.StartsWith("note|") || c.Id.StartsWith("clue|") ? 4 : 0 : c.Id.Split('|')[0] switch { "take" => 0, "arrest" or "settle" or "return" or "word" or "name" or "lab" => 1, "search" or "follow" => 3, _ => 2 };
+            choices.AddRange(CaseChoices(w, player).GroupBy(c => c.File).SelectMany(g => g.Select(c => c.Choice with { Group = titles.GetValueOrDefault(c.File) }).OrderBy(Rank)));
         }
         return new(Station.Id, Station.Site.Name, "desk", post?.Attendance ?? "watch",
             "Read the notice board", true, $"{desk.Name} has the {(desk.Night ? "night" : "day")} desk. Today’s priority is {desk.Priority}.",

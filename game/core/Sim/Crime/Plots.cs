@@ -161,8 +161,8 @@ public static class Plots
             if (!Calendar.PlaceOpen("ellison-stall", world.Clock.Day, world.Clock.Minute)) return "The stall is shut";
             if (Life.PurseOf(world, who) < PRICE) return "There is not enough in the purse";
         }
-        if (step == "way" && Trail.PlaceOf(who) != who.HomeChunkId) return "At home, where nobody looks over your shoulder";
-        if (step == "alibi" && !(world.Clock.Minute is >= 9 * 60 and < 21 * 60)) return "At a decent hour";
+        if (step == "way" && Trail.PlaceOf(who) != who.HomeChunkId) return "Go home first: nobody looks over your shoulder there";
+        if (step == "alibi" && !(world.Clock.Minute is >= 9 * 60 and < 21 * 60)) return "Between nine and nine, when people are about";
         return null;
     }
 

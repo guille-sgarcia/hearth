@@ -397,7 +397,7 @@ public static class Jail
             }
         }
         custody.Children.Clear();
-        if (item != null && how is "wrong" or "served" or "parole") Tell(world, item, how == "wrong" ? $"{Life.First(agent)} was let go. It was not them" : $"{Life.First(agent)} is out again", new() { agent.Id }, how == "wrong" ? 86 : 66);
+        if (item != null && how is "wrong" or "served" or "parole") Tell(world, item, how == "wrong" ? $"{Life.First(agent)} was let go. It was not them" : how == "parole" ? $"{Life.First(agent)} is out, on parole for {Law.PAROLE_DAYS:0} days" : $"{Life.First(agent)} is out again", new() { agent.Id }, how == "wrong" ? 86 : 66);
     }
 
     /// <summary>

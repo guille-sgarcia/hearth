@@ -225,9 +225,13 @@ public static class Aftermath
                 Life.Spend(world, who, HUSH_PRICE);
                 Life.Spend(world, keeper, -HUSH_PRICE);
                 Life.AddMoodlet(world, who, "dark:hush", $"Paying {Life.First(keeper)} to keep quiet", -5, "tense", 1440);
+                if (who.Role == "player") Actions.Notify(world, $"{Life.First(keeper)} has been for the {HUSH_PRICE:0} marks again");
                 return;
             }
             item.Hush = null;
+            if (who.Role != "player") return;
+            Actions.Notify(world, $"There was nothing in the purse for {Life.First(keeper)} this time");
+            After.Turned(world, who, item, keeper);
             return;
         }
         if (item.Press != null || item.Asked == true || now - item.At > 9 * 1440 || now - item.At < 1440) return;

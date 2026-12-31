@@ -54,7 +54,7 @@ public class CrimePlayTests : IDisposable
             var me = Me(world);
             foreach (var text in Actions.TakeNotices(world)) Say(world, $"NOTICE: {text}");
             Card(world, "plan card", PlotCards.Of(world, me) is { } plan
-                ? $"{Family.NameOf(world, plan.Target)}. {plan.Over}. State {plan.State}{(plan.Doing ? ", at it" : "")}{(plan.Hour is double hour ? $", hour {Time.FormatClock(hour)}" : "")}, way {plan.Way ?? "-"}; "
+                ? $"{Family.NameOf(world, plan.Target)}. {plan.Over}. {plan.Next}. [{plan.State}, way {plan.Way ?? "-"}] "
                     + string.Join(", ", plan.Steps.Select((step) => $"{Plots.StepName(step.Id)}: {step.State}")) + string.Join("", plan.Choices.Select((row) => $"\n        > {row.Label} — {row.Note}{(row.Not != null ? $" [not now: {row.Not}]" : "")}"))
                     + $"\n        risk {plan.Risk:0.0}: {string.Join("; ", plan.Why.Select((row) => (row.Worse ? "+ " : "- ") + row.Text))}" : null);
             foreach (var other in Family.GrownAt(world, me.HouseholdId).Concat(new[] { me }).DistinctBy((agent) => agent.Id))
@@ -151,6 +151,7 @@ public class CrimePlayTests : IDisposable
         if (Jail.Card(world, DOER)!.Choices.FirstOrDefault((row) => row.Id == "letter" && row.Not == null) is { } letter) Assert.Null(Jail.Do(world, me, "letter", letter.To));
         if (!screen.Play(world, 24, () => !Law.Kept(world, DOER))) return "never out";
         if (!screen.Play(world, 3, () => Trail.PlaceOf(me) == me.HomeChunkId)) return "not home";
+        screen.Say(world, "(who remembers: " + string.Join("; ", world.Agents.Select((agent) => $"{agent.Id} {string.Join(",", agent.Memory.Where((memory) => memory.Kind == "dark_convicted").Select((memory) => $"{memory.Weight:0.0}/{memory.Fade}/{memory.About}/{memory.Repaired}"))}")) + ")");
         foreach (var said in Repute.Of(world, DOER)) screen.Say(world, $"person card: {said.Label} ({said.Reason})");
         screen.Play(world, 2, () => false);
         Assert.Equal("parole", Law.CustodyOf(world, DOER)?.State);
@@ -177,11 +178,17 @@ public class CrimePlayTests : IDisposable
         var (world, plan) = Meant(n);
         if (!screen.Play(world, 14, () => plan.State == "over" || Danger.Cards(world).Any((card) => card.Signs.Any((sign) => sign.About != null)), () => Set(world, plan))) return "no sign that names anybody";
         if (plan.State == "over") return $"ended {plan.End}";
-        screen.Say(world, "-- the player locks the door, and tells the police");
-        Danger.Lock(world, P(world, TARGET).HouseholdId);
+        screen.Say(world, "-- the player tells the police");
         var item = Danger.TellPolice(world, P(world, TARGET));
         if (item == null) return "nothing to tell";
-        if (!screen.Play(world, 12, () => plan.State == "over"))
+        // (And again, if it goes on after they have put it away.)
+        void Again()
+        {
+            if (Danger.Cards(world).FirstOrDefault()?.Out.Any((way) => way.Label.Contains("goes on")) != true) return;
+            screen.Say(world, "-- the player tells them that it goes on");
+            Danger.TellPolice(world, P(world, TARGET));
+        }
+        if (!screen.Play(world, 16, () => plan.State == "over", Again))
         {
             screen.Say(world, $"(still {plan.State}, doubt {plan.Doubt:0}, case {item.State}, said {string.Join(",", item.Statements.Select((row) => row.Who))}, names {string.Join(",", item.Suspects.Select((row) => row.Who))}, lead {item.Lead})");
             return $"still {plan.State}";

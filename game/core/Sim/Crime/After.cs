@@ -141,7 +141,7 @@ public static class After
     }
 
     /// <summary>They said no. Most go to the police with what they truly saw; some never meant to.</summary>
-    static void Turned(World world, Agent me, Case item, Agent from)
+    internal static void Turned(World world, Agent me, Case item, Agent from)
     {
         SocialModel.Nudge(world, from.Id, me.Id, ("resentment", 12), ("trust", -12));
         if (Life.Hash(world, item.Id + from.Id, "dares") < 0.3 || item.State is not ("open" or "charged" or "cold")) return;

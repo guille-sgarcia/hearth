@@ -183,6 +183,6 @@ static class Constable
                 Danger.Word(world, item.Id, who, Crime.TOWN);
                 return;
             }
-        if (now - (item.Reported ?? now) > 5 * 1440) Crime.Close(world, item.Id, Crime.TOWN);
+        if (now - (item.Reported ?? now) > 5 * 1440 && Crime.Close(world, item.Id, Crime.TOWN) && Crime.Find(world, item.Victim) is { } told && Family.Played(world, told.HouseholdId)) Actions.Notify(world, "The police have put it away for now. If there is anything new, tell them");
     }
 }
