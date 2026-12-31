@@ -56,6 +56,8 @@ public partial class Main : Node3D
     float _indoors;
     readonly LaneState _state = new();
     readonly Dictionary<string, bool> _lit = new();
+    internal readonly List<LampView> Lamps = new();
+    internal readonly List<TelevisionView> Televisions = new();
     string? _shot;
     /// <summary>--build[=OPS]: a still opens build mode once the figures are cut and runs these ops (BuildScript).</summary>
     string? _buildOps;
@@ -273,7 +275,7 @@ public partial class Main : Node3D
         };
         _input.Followed += () => LookAt((Vector3?)null);
         // The pictures in the HUD's hoops.
-        _faces = new FaceStudio(Sitter, () => _people.BuildQueue > 0) { Name = "Faces", First = () => _session.ControlledId };
+        _faces = new FaceStudio(Sitter, () => _people.BuildQueue > 0 && !_menus.OnTitle) { Name = "Faces", First = () => _session.ControlledId };
         AddChild(_faces);
         Hearth.Hud.Glass.Faces.Source = _faces;
         AddHud(picture);
@@ -549,6 +551,10 @@ public partial class Main : Node3D
         _session.Refresh(delta, eye.X, eye.Z);
         ReadSim();
         _bench?.Direct(_state);
+        foreach (var tv in Televisions)
+            if (tv.IsVisibleInTree()) tv.Update(_session.Snapshot, _state.Hour, delta);
+        foreach (var lamp in Lamps)
+            if (lamp.IsVisibleInTree()) lamp.Update(_state);
         if (_menus.OnTitle)
         {
             _menus.TickTitle((float)delta, _state);
@@ -805,9 +811,6 @@ public partial class Main : Node3D
     {
         LaneDoors.Moved -= OnDoor;
         _session?.Dispose();
-        // Pictures and tweens nobody holds any more go while the engine is still there: let go of after it, they can crash the way out.
-        System.GC.Collect();
-        System.GC.WaitForPendingFinalizers();
     }
 
     string? _talkingWith;

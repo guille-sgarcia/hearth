@@ -148,7 +148,7 @@ public sealed partial class MenuLayer
             ("All", () => Set((g) => g.PopAmount = GameSettings.ALL), () => Prefs.Now.PopAmount == GameSettings.ALL),
             ("Few", () => Set((g) => g.PopAmount = GameSettings.FEW), () => Prefs.Now.PopAmount == GameSettings.FEW),
             ("None", () => Set((g) => g.PopAmount = GameSettings.NONE), () => Prefs.Now.PopAmount == GameSettings.NONE));
-        Options("Reduced motion", "Less: panels appear with short fades only, and the camera does not lean in or drift by itself.",
+        Options("Motion", "Less: panels appear with short fades only, and the camera does not lean in or drift by itself.",
             ("Full", () => Set((g) => g.ReducedMotion = false), () => !Prefs.Now.ReducedMotion),
             ("Less", () => Set((g) => g.ReducedMotion = true), () => Prefs.Now.ReducedMotion));
     }

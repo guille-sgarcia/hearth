@@ -8,7 +8,7 @@ public enum Cut { Head, Bust }
 
 /// <summary>
 /// Where people's pictures come from. The game sets <see cref="Source"/> (Play/FaceStudio); a part asks for a person by id and hears
-/// of it through <see cref="Ready"/>. Until then, or without a source, a figure in the colours of their hair and skin stands there.
+/// of it through <see cref="Ready"/>. Until then, or without a source, a pale figure stands there.
 /// </summary>
 public static class Faces
 {
@@ -16,8 +16,6 @@ public static class Faces
     {
         /// <summary>The person's picture if there is one now; asking for it also has it made, or made again when their look has changed.</summary>
         Texture2D? Of(string id, Cut cut = Cut.Head);
-        /// <summary>The colours of their hair and skin, for the figure that stands in for the picture; null for nobody known.</summary>
-        (Color Hair, Color Skin)? Colours(string id) => null;
     }
 
     public static ISource? Source { get; set; }
@@ -28,7 +26,7 @@ public static class Faces
 
 /// <summary>
 /// A person's picture, cut out, with nothing behind it; it keeps itself up to date and passes from one picture to the next in a short fade.
-/// Until there is one, a plain figure in their colours.
+/// Until there is one, a pale figure on the round's own ground. A picture that is there when it is asked for is up at once.
 /// </summary>
 public sealed partial class Likeness : Control
 {
@@ -77,15 +75,24 @@ public sealed partial class Likeness : Control
 
     public override void _EnterTree() { Faces.Ready += Came; Ask(); }
     public override void _ExitTree() => Faces.Ready -= Came;
-    void Came(string who) { if (who == id) Ask(); }
+    void Came(string who) { if (who == id) Take(came: true); }
 
     /// <summary>Asks again whether the picture is still theirs: call it when their look or mood may have changed.</summary>
-    public void Ask()
+    public void Ask() => Take(came: false);
+
+    void Take(bool came)
     {
         if (id.Length == 0 || !IsInsideTree() || !IsVisibleInTree()) return;
         var picture = Faces.Source?.Of(id, cut);
         if (picture == null || picture == now.Texture) return;
         fade?.Kill();
+        // (Nothing was up before, and they were waited for by nobody: no fade out of the figure.)
+        if (!came && now.Texture == null)
+        {
+            (now.Texture, now.Visible, now.Modulate) = (picture, true, Colors.White);
+            QueueRedraw();
+            return;
+        }
         (old.Texture, old.Visible, old.Modulate) = (now.Texture, now.Texture != null, Colors.White);
         (now.Texture, now.Visible, now.Modulate) = (picture, true, new Color(1, 1, 1, 0));
         fade = CreateTween();
@@ -96,30 +103,26 @@ public sealed partial class Likeness : Control
         fade.TweenCallback(Callable.From(() => { old.Visible = false; old.Texture = null; QueueRedraw(); }));
     }
 
-    /// <summary>The figure that stands in: shoulders, a head and hair, in their colours.</summary>
+    static readonly Color Pale = Color.FromHtml("#8db4d6");
+    /// <summary>The figure that stands in: a head and shoulders, in one calm tone.</summary>
     public override void _Draw()
     {
         if (now.Texture != null && now.Modulate.A > 0.99f || id.Length == 0) return;
-        var (hair, skin) = Faces.Source?.Colours(id) ?? (Color.FromHtml("#6b5646"), Color.FromHtml("#d9b190"));
         var (w, h) = (Size.X, Size.Y);
         if (h < 4) return;
         // (In shares of the height; a head cut is nearer than a bust.)
         var near = cut == Cut.Head ? 1f : 0.62f;
-        var middle = new Vector2(w / 2, h * (cut == Cut.Head ? 0.50f : 0.33f));
-        var head = h * 0.25f * near;
-        var shirt = Color.FromHtml("#7f9ab5");
+        var middle = new Vector2(w / 2, h * (cut == Cut.Head ? 0.44f : 0.33f));
+        var head = h * 0.22f * near;
         var foot = cut == Cut.Head && round ? h * 0.90f : h;
-        var shoulder = new Vector2(middle.X, middle.Y + head * 2.45f);
         var half = Mathf.Min(head * 2f, round ? w * 0.31f : w / 2);
-        DrawSetTransform(middle + new Vector2(0, -head * 0.16f), 0, new Vector2(1.05f, 1.18f));
-        DrawCircle(Vector2.Zero, head * 1.08f, hair, true, -1, true);
+        var top = middle.Y + head * 1.42f;
+        DrawSetTransform(middle, 0, new Vector2(0.92f, 1.12f));
+        DrawCircle(Vector2.Zero, head, Pale, true, -1, true);
         DrawSetTransform(Vector2.Zero);
-        DrawRect(new Rect2(middle.X - head * 0.38f, middle.Y + head * 0.6f, head * 0.76f, head * 0.9f), skin.Darkened(0.1f));
-        var body = new StyleBoxFlat { BgColor = shirt, CornerRadiusTopLeft = (int)(half * 0.7f), CornerRadiusTopRight = (int)(half * 0.7f), CornerDetail = 10 };
-        DrawStyleBox(body, new Rect2(shoulder.X - half, middle.Y + head * 1.28f, half * 2, Mathf.Max(2, foot - middle.Y - head * 1.28f)));
-        DrawSetTransform(middle + new Vector2(0, head * 0.12f), 0, new Vector2(0.86f, 1.06f));
-        DrawCircle(Vector2.Zero, head * 0.98f, skin, true, -1, true);
-        DrawSetTransform(Vector2.Zero);
+        var bend = (int)Mathf.Min(half * 0.9f, foot - top);
+        DrawStyleBox(new StyleBoxFlat { BgColor = Pale, CornerRadiusTopLeft = bend, CornerRadiusTopRight = bend, CornerRadiusBottomLeft = cut == Cut.Head ? bend / 2 : 0, CornerRadiusBottomRight = cut == Cut.Head ? bend / 2 : 0, CornerDetail = 12 },
+            new Rect2(middle.X - half, top, half * 2, Mathf.Max(2, foot - top)));
     }
 
     static ShaderMaterial? stand;

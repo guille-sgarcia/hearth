@@ -80,6 +80,8 @@ given arrears 0
 given autonomy mira full
 given autonomy jonah full
 given still jonah
+# (Left to himself he may get up to ask for something before he is clicked.)
+given autonomy jonah off
 given use jonah ash-television watch
 expect doing jonah ash-television
 see person jonah

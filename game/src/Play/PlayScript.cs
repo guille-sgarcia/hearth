@@ -159,6 +159,8 @@ public partial class PlayScript : Node
                 }, !not && kind is "doing" or "reaction" or "upstairs" || what == "open Recap" ? DOING : PATIENCE);
             }
             case "cost": return await HudCost((int)Num(kind));
+            // (By hand, after the art has changed: tools/portraits.sh.)
+            case "portraits" when rest == "ship": return Hearth.Hud.Glass.Faces.Source is FaceStudio all ? await Until(() => all.Ship(_hud.State?.People.Keys.ToList() ?? []), 900) : "no pictures here";
             case "portraits": return await Portraits(kind, (int)Num(rest));
             case "shot":
             {

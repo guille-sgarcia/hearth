@@ -17,6 +17,9 @@ public sealed partial class Warm : Control
     /// <summary>The commonest first; then capitals, figures and points.</summary>
     const string Letters = "etaoinshrdlucmfwypgbvkqxjzABCDEFGHIJKLMNOPRSTUVWYZ0123456789.,·:+-−'’?!()…Q&%/";
 
+    /// <summary>The causes of a mood (<see cref="HudIcons.Cause"/>): their tiles come and go beside the portrait without anything being opened.</summary>
+    static readonly string[] Soon = ["fork-knife", "moon", "house-line", "users", "drop", "smiley", "smiley-sad", "chat-teardrop-text", "calendar-heart", "briefcase", "heart", "cloud-rain", "game-controller", "ghost"];
+
     readonly Queue<(string Path, string Name, bool Icon)> asked = new();
     int waiting = -1;
     int style, letter;
@@ -57,6 +60,10 @@ public sealed partial class Warm : Control
                 if (icon ? HudIcons.Holds(name) : Kit.Holds(name)) continue;
                 asked.Enqueue(($"{folder}/{file}", name, icon));
             }
+        // What stands on the screen from the first minute goes before what a panel shows: asked for too early it holds up its frame.
+        var all = asked.OrderBy((one) => Array.IndexOf(Soon, one.Name) is >= 0 and var at ? at : Soon.Length).ToList();
+        asked.Clear();
+        foreach (var one in all) asked.Enqueue(one);
         waiting = asked.Count;
     }
 
