@@ -45,9 +45,15 @@ class GreenPiece(FurnPiece):
                         ids.append(place[key])
                 group[m] = (kept, ids)
 
-    def wood(self, name='Timber', roughness=.62):
-        # (With a white base the engine's importer would leave the paint off a textured surface.)
-        return self.material(name, roughness, relief='oak', diffuse='grain', base_color='d2aa7a')
+    def wood(self, name='Timber', roughness=.62, base='d2aa7a'):
+        # (The engine's importer drops the corner colours of a mesh's first surface: there the base colour is all there is.)
+        return self.material(name, roughness, relief='oak', diffuse='grain', base_color=base)
+
+    def first(self, m):
+        """Make this material the mesh's first surface: one whose base colour says it all (see wood)."""
+        for name, group in self.groups.items():
+            if m in group:
+                self.groups[name] = {m: group.pop(m), **group}
 
     def board(self, m, color, a, b, w, h, c=.006, up=(0, 1, 0), vary=.10, worn=.0, shade=None):
         """A sawn board from a to b, w across and h thick, its long edges eased: 28 triangles.

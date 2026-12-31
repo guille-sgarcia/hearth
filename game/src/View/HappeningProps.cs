@@ -16,7 +16,11 @@ public partial class HappeningProps : Node3D
 {
     readonly Dictionary<string, Node3D> _up = new();
     readonly List<(OmniLight3D Light, float Base, float Seed)> _flames = new();
+    readonly HashSet<string> _picnics = new();
     float _time;
+
+    /// <summary>The lawn's blades, which make way for what is laid on them.</summary>
+    public Tufts? Grass { get; init; }
 
     static readonly Dictionary<string, StandardMaterial3D> materials = new();
 
@@ -59,6 +63,7 @@ public partial class HappeningProps : Node3D
     public void Sync(IReadOnlyList<HappeningSpot> on)
     {
         var keep = new HashSet<string>();
+        var picnics = false;
         foreach (var spot in on)
         {
             keep.Add(spot.Id);
@@ -68,6 +73,7 @@ public partial class HappeningProps : Node3D
             node.Position = new Vector3(spot.X, 0, spot.Z);
             AddChild(node);
             _up[spot.Id] = node;
+            if (spot.Kind == "picnic") picnics |= _picnics.Add(spot.Id);
         }
         foreach (var id in new List<string>(_up.Keys))
         {
@@ -76,7 +82,19 @@ public partial class HappeningProps : Node3D
             _flames.RemoveAll((f) => f.Light.IsAncestorOf(node) || node.IsAncestorOf(f.Light));
             node.QueueFree();
             _up.Remove(id);
+            picnics |= _picnics.Remove(id);
         }
+        if (picnics) Grass?.Lay(Laid());
+    }
+
+    /// <summary>The blankets on the grass now, with room for the blades beside them to lean.</summary>
+    List<(Vector2 At, Vector2 Half, float Turn)> Laid()
+    {
+        var laid = new List<(Vector2, Vector2, float)>();
+        foreach (var id in _picnics)
+            foreach (var child in _up[id].GetChildren())
+                if (child is Node3D blanket) laid.Add((new Vector2(blanket.GlobalPosition.X, blanket.GlobalPosition.Z), new Vector2(0.8f, 0.6f), blanket.Rotation.Y));
+        return laid;
     }
 
     public override void _Process(double delta)
@@ -238,7 +256,7 @@ public partial class HappeningProps : Node3D
         var root = new Node3D { Name = $"Picnic_{spot.Id}" };
         for (var i = 0; i < Blanket.Length; i++)
         {
-            var a = i * Mathf.Tau / Blanket.Length + 0.3f;
+            var a = i * Mathf.Tau / Blanket.Length + 1.4f; // (The pine stands in the gap between two.)
             var blanket = Prop(Blanket[i]);
             blanket.Position = new Vector3(Mathf.Sin(a) * 2.4f, 0, Mathf.Cos(a) * 2.4f);
             blanket.Rotation = new Vector3(0, a, 0);
@@ -251,11 +269,12 @@ public partial class HappeningProps : Node3D
     static Node3D Beds(HappeningSpot spot)
     {
         var root = new Node3D { Name = $"Beds_{spot.Id}" };
-        for (var i = 0; i < 3; i++)
+        // (Clear of the pine to the north-east.)
+        foreach (var (x, z, yaw) in new[] { (-2.5f, -1.2f, 0f), (-0.6f, -1.2f, Mathf.Pi), (0.9f, 1.3f, 0.12f) })
         {
             var bed = Prop("planting-bed");
-            bed.Position = new Vector3(-2.2f + i * 2.2f, 0, -1.2f);
-            if (i == 1) bed.Rotation = new Vector3(0, Mathf.Pi, 0);
+            bed.Position = new Vector3(x, 0, z);
+            bed.Rotation = new Vector3(0, yaw, 0);
             root.AddChild(bed);
         }
         return root;
