@@ -480,4 +480,11 @@ public static class NobodyMovesIn
         Life.Ensure(world);
         foreach (var agent in world.Agents) Director.StateOf(world).Past.Add(new StoryPast { Id = "none-" + agent.Id, Kind = "relative", Me = agent.Id, Answer = "", Line = "No letter came", Day = Math.Floor(world.Clock.Day) - 25, At = Life.Now(world) - 25 * 1440 });
     }
+
+    /// <summary>No story card for anybody.</summary>
+    public static void Quiet(World world)
+    {
+        Life.Ensure(world);
+        (Director.StateOf(world).NextAt, Director.StateOf(world).NextOwn) = (1e12, 1e12);
+    }
 }

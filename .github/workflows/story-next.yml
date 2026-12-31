@@ -1,0 +1,40 @@
+# Temporary: figures for swarm/story-next. Deleted before the branch is taken.
+name: story-next
+on:
+  push:
+    branches: [swarm/story-next]
+    paths: [".github/workflows/story-next.yml"]
+permissions:
+  contents: read
+concurrency: { group: story-next, cancel-in-progress: true }
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: dotnet test game/tests --configuration Release
+  couples:
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [next, merged, alone, quiet]
+        seeds: [701-712, 713-724, 725-736, 737-748, 749-760, 761-772, 773-784, 785-796]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: story }
+      - uses: actions/checkout@v4
+        with: { path: next, ref: 602871ba706620005ba9c0fe983d8ce9f2e20ac5 }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - env:
+          HEARTH_COUPLES: "${{ matrix.seeds }}"
+          HEARTH_ARM: "${{ (matrix.arm == 'alone' || matrix.arm == 'quiet') && matrix.arm || '' }}"
+        run: |
+          cp story/game/tests/Sim/MovingInFigures.cs next/game/tests/Sim/
+          D=${{ matrix.arm == 'next' && 'next' || 'story' }}
+          dotnet test $D/game/tests -c Release --filter "FullyQualifiedName~CouplesInThreeWeeks" --logger "console;verbosity=detailed" | grep -E "COUPLES|error CS" | sort -u | sed "s/^ */${{ matrix.arm }} /"
