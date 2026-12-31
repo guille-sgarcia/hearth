@@ -29,7 +29,7 @@ public partial class Bench
         ("none", "", 0, []), ("one", "decor/floor-lamp", 0, [Vector2.Zero]), ("four", "decor/floor-lamp", 0, [Vector2.Zero, new(1.5f, -0.5f), new(-1.45f, -0.35f), new(0.75f, -1.7f)]), ("table", "decor/table-lamp", 0.75f, [Vector2.Zero]),
         ("plain", "home/lamp-plain", 0, [Vector2.Zero]),
     ];
-    static readonly (string Name, Vector3 At, float Yaw)[] Places = [("lantern", new(20, 1.25f, 1.35f), 0.4f), ("porch", new(10, 1.25f, 1.7f), 3.0f), ("bedside", new(12.55f, 1.25f, 5.45f), -0.4f), ("ceiling", new(10f, 1.25f, 7.9f), 0.25f), ("harbor", new(53.2f, 1.25f, 6.2f), 3.0f), ("bakery", new(61.6f, 1.25f, 6.2f), 3.0f)];
+    static readonly (string Name, Vector3 At, float Yaw)[] Places = [("lantern", new(20, 1.25f, 1.35f), 0.4f), ("porch", new(10, 1.25f, 1.7f), 3.0f), ("bedside", new(12.55f, 1.25f, 5.45f), -0.4f), ("ceiling", new(10f, 1.25f, 7.9f), 0.25f), ("harbor", new(53.2f, 1.25f, 6.2f), 3.0f), ("bakery", new(61.6f, 1.25f, 6.2f), 3.0f), ("market", new(95.2f, 1.25f, 6.2f), 3.0f), ("clinic", new(120.8f, 1.25f, 5.6f), 3.0f), ("cafe", new(25.5f, 1.25f, 10.2f), 0.5f)];
     static readonly Stop[] LampStops = LampSets.SelectMany(l => new[]
         {
             new Stop($"lamps-{l.Name}", LampAt + new Vector3(0, 0.25f, 0), LampYaw, 0.10f, 2.7f, 22.5f, WeatherKind.Clear, Cast.Lamps, l.Name), new Stop($"lamps-{l.Name}-room", LampAt, LampYaw + 0.6f, PlayPitch, 6.4f, 22.5f, WeatherKind.Clear, Cast.Lamps, l.Name),
