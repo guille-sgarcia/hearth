@@ -1,6 +1,45 @@
 """Cinder Lane's short-wheelbase town car. Metres, nose along +Z."""
 from math import sin, cos, pi, tau
-from furn import FurnPiece, write_contract
+from furn import FurnPiece, _safe_unit, write_contract
+
+# Everything below is drawn at the size of a toy and made this much larger, so that the roof stands above a shoulder.
+SCALE = 1.08
+ARCH = .305
+
+
+def side(p, m, color, s):
+    """The skin from sill to waist in one sheet, cut out round both wheels, with a return into each arch."""
+    def bulge(y):
+        return .550+.017*sin(max(0,min(1,(y-.20)/.50))*pi)
+    def foot(z):
+        d = abs(abs(z)-.72)
+        return .28+(ARCH*ARCH-d*d)**.5 if d<ARCH else .285
+    arc = [.72-ARCH*cos(i*pi/14) for i in range(15)]
+    half = [0,.14,.28,.40]+arc+[1.045,1.075,1.10]
+    line = [-z for z in reversed(half[1:])]+half
+    rows = []
+    for k in range(6):
+        row = []
+        for z in line:
+            y = foot(z)+(.665-foot(z))*k/5
+            tuck = .035*max(0,(abs(z)-1.03)/.07)
+            slope = .017*cos(max(0,min(1,(y-.20)/.50))*pi)*pi/.50
+            row.append(((s*(bulge(y)-tuck),y,z),_safe_unit((s,-slope,0)),(z,y),1))
+        rows.append(row)
+    p.grid(m,color,rows,reverse=s>0)
+    for w in (-.72,.72):
+        rows = [[((s*x,.28+ARCH*sin(i*pi/14),w-ARCH*cos(i*pi/14)),(0,-sin(i*pi/14),cos(i*pi/14)),(x,i/14),.55) for i in range(15)] for x in (bulge(.45),.42)]
+        p.grid(m,color,rows,reverse=s<0)
+    return bulge
+
+
+def weather(vertices):
+    """Road dust low on the body, a paler top and slow changes of tone, all in the corners."""
+    for i,((x,y,z),n,uv,(r,g,b)) in enumerate(vertices):
+        dust = max(0,min(1,(.52-y)/.30))**1.4*.34
+        tone = 1+.045*sin(3.1*z+1.7*x+.6)+.03*sin(7.3*z-4.1*y+2*x)
+        r,g,b = (c*tone*(.93+.07*max(0,n[1])) for c in (r,g,b))
+        vertices[i] = ((x,y,z),n,uv,tuple(min(1,c+(d-c)*dust) for c,d in zip((r,g,b),(.235,.185,.135))))
 
 
 def car(patrol=False):
@@ -14,30 +53,37 @@ def car(patrol=False):
     rear = p.material('TailLights', .2, emissive=(1, .045, .017))
     amber = p.material('Beacon', .22, emissive=(.05, .34, 1) if patrol else (1, .62, .09))
     rust, deep, pine = ('254967', '162c46', '192f4c') if patrol else ('c4552a', '81351f', '163828')
+    shut = '0c1826' if patrol else '3d150c'
     ivory, gold, black = 'efe6d4', 'c8d4dc' if patrol else 'e2b664', '20272a'
     box, rod = p.box, p.tube
     # The lower tub stops inside the tyres. Separate wings bridge the cutouts.
     box(satin, black, 0,.32,0, .83,.21,2.36,.075)
     box(paint, rust, 0,.66,0, 1.14,.24,2.48,.114)
-    box(paint, rust, 0,.48,0, 1.12,.47,.813,.055)
+    box(paint, rust, 0,.47,0, 1.07,.40,.80,.05)
     for s in (-1,1):
         box(paint, rust, 0,.495,s*1.12, 1.11,.40,.30,.09)
-        box(metal, gold, 0,.345,s*1.224, 1.15,.105,.105,.042)
-        box(satin, black, 0,.344,s*1.276, .94,.035,.013,.006)
-        box(metal, '485253', 0,.422,s*1.258, .324,.102,.026,.011)
-        box(paint, ivory, 0,.423,s*1.274, .292,.077,.009)
+        box(metal, gold, 0,.335,s*1.243, 1.15,.105,.105,.042)
+        box(satin, black, 0,.334,s*1.295, .94,.035,.013,.006)
+        box(metal, '485253', 0,.432,s*1.272, .318,.096,.026,.011)
+        box(paint, ivory, 0,.432,s*1.286, .288,.074,.009)
         for i in range(5):
-            box(satin, black,(i-2)*.045,.426,s*1.281,.023,.039,.007)
+            box(satin, black,(i-2)*.045,.433,s*1.2915,.023,.039,.007)
     box(paint,rust,0,.751,.88,.925,.098,.678,.048)
     box(paint,rust,0,.742,-.993,.96,.10,.436,.047)
     box(paint,deep,0,.579,-1.238,.70,.205,.017,.008)
     box(paint,rust,0,.583,-1.25,.682,.184,.022,.01)
     box(metal,gold,0,.633,-1.271,.19,.026,.031,.012)
-    box(satin,black,0,.56,1.243,.576,.194,.035,.017)
-    for i in range(-5,6):
-        box(metal,gold,i*.047,.558,1.265,.016,.154,.018,.006)
-    p.disc(metal,gold,0,.687,1.24,.05,.025)
-    p.disc(paint,pine,0,.687,1.266,.034,.008)
+    # A dark opening with a rolled frame round it, the bars inside the frame from edge to edge.
+    box(satin,black,0,.588,1.252,.560,.158,.052,.012)
+    for y in (.512,.664):
+        rod(metal,gold,[(-.268,y,1.277),(.268,y,1.277)],.0125,8)
+    for s in (-1,1):
+        rod(metal,gold,[(s*.268,.512,1.277),(s*.283,.532,1.277),(s*.283,.644,1.277),(s*.268,.664,1.277)],.0125,8)
+    for i in range(-6,7):
+        box(metal,gold,i*.0405,.588,1.281,.011,.150,.012,.004)
+    box(metal,gold,0,.588,1.284,.545,.014,.013,.005)
+    p.disc(metal,gold,0,.588,1.282,.047,.022)
+    p.disc(paint,pine,0,.588,1.304,.032,.007)
     for s in (-1,1):
         # Arched rolled lips and dark inner returns above each tyre.
         for z in (-.72,.72):
@@ -46,18 +92,28 @@ def car(patrol=False):
         box(metal,gold,s*.55,.269,0,.079,.047,.806,.018)
         box(satin,black,s*.565,.655,0,.012,.026,2.192)
         box(metal,gold,s*.572,.659,0,.012,.012,2.182)
-        for z in (-.385,.385):
-            box(paint,deep,s*.56,.45,z,.009,.30,.012)
-        box(metal,gold,s*.577,.596,-.262,.038,.031,.13,.014)
-        box(metal,gold,s*.574,.704,-.575,.035,.03,.108,.014)
+        bulge = side(p,paint,rust,s)
+        # Shut lines round both doors, half sunk in the skin. The rear one follows the wheel arch.
+        rim = [(-.72+.372*cos(a),.28+.372*sin(a)) for a in (i*pi/18 for i in range(1,8))]
+        for door in ([(.405,.700),(.405,.345),(.385,.325),(-.180,.325),(-.198,.345),(-.198,.700)],
+                     [(-.222,.700),(-.222,.345),(-.240,.325),(-.335,.325)]+rim+[(-.605,.700)]):
+            rod(paint,shut,[(s*(bulge(y) if y<.67 else .5665),y,z) for z,y in door],.0065,5)
+        # Hinges at the front edge of each door.
+        for z in (.418,-.209):
+            for y in (.40,.56):
+                box(satin,black,s*(bulge(y)+.002),y,z,.012,.034,.012,.003)
+        box(metal,gold,s*.583,.606,-.130,.030,.027,.105,.012)
+        box(metal,gold,s*.583,.606,-.500,.030,.027,.105,.012)
         if patrol:
-            box(paint,ivory,s*.565,.454,0,.012,.275,.68)
-            box(metal,'cb973b',s*.577,.463,0,.012,.173,.079)
-            rod(metal,gold,[(s*.589,.51,-.071),(s*.589,.532,0),(s*.589,.51,.071),
-                            (s*.589,.436,.061),(s*.589,.39,0),(s*.589,.436,-.061),(s*.589,.51,-.071)],.012)
+            box(paint,ivory,s*.5665,.455,.104,.012,.235,.55,.004)
+            box(metal,'cb973b',s*.5735,.463,.104,.010,.173,.079)
+            rod(metal,gold,[(s*.578,.463+dy,.104+dz) for dy,dz in ((.047,-.071),(.069,0),(.047,.071),(-.027,.061),(-.073,0),(-.027,-.061),(.047,-.071))],.012)
         else:
-            for i in range(8):
-                box(paint,pine,s*.565,.516+.038*(i%2),-.14+i*.04,.012,.04,.04)
+            # The chequers run over both doors, two rows deep, a pale band behind them.
+            for z,n in ((.104,14),(-.312,4)):
+                box(paint,ivory,s*.568,.492,z,.008,.078,n*.036+.012,.002)
+                for i in range(n):
+                    box(paint,pine,s*.570,.474+.036*(i%2),z+(i-(n-1)/2)*.036,.007,.036,.036)
         # Recessed reflectors, rims, lenses and stop/turn pairs.
         x = s*.417
         p.turn(metal,gold,x,.584,1.20,[(0,0),(.115,0),(.116,.044),(.098,.062),(.085,.061),(.085,0)],24)
@@ -124,6 +180,18 @@ def car(patrol=False):
             for vertices,_ in p.group.values():
                 for i,((x,y,d),(a,b,c),uv,tint) in enumerate(vertices):
                     vertices[i]=((pivot[0]+s*d,.28+y,z-s*x),(s*c,b,-s*a),uv,tint)
+    weather(p.groups['Coach'][paint][0])
+    for group in p.groups.values():
+        # (Rubber is every mesh's first surface. The importer drops corner colours there: its base colour is all there is.)
+        vertices,indices = group[satin]
+        group[satin] = ([(v,n,uv,(1,1,1)) for v,n,uv,_ in vertices],indices)
+        for vertices,_ in group.values():
+            vertices[:] = [(tuple(c*SCALE for c in v),*rest) for v,*rest in vertices]
+    # The hips of whoever sits there. +X is the driver's own left: they sit behind the wheel.
+    for name,x,z in (('SeatDriver',.228,.255),('SeatFront',-.228,.255),('SeatRearL',.228,-.385),('SeatRearR',-.228,-.385)):
+        p.markers[name] = (x,.36,z)
+    for places in (p.pivots,contacts,p.markers):
+        for name,place in places.items(): places[name] = tuple(round(c*SCALE,4) for c in place)
     path='src/building/assets/'+stem+'.glb'
     p.save(path,{},model_class='vehicle')
     write_contract(path,'art/fittings/street.py','vehicle',stem,contacts)
