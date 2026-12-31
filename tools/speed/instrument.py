@@ -294,3 +294,8 @@ inject('        TrialFrame();', '''        if (_previewing)
             if (_frame == _openingWall.Length) GD.Print($"OPENING {_stops[_at].Name} " + string.Join(" ", _openingWall.Select(t => t.ToString("F2", System.Globalization.CultureInfo.InvariantCulture))));
         }''')
 path.write_text(code)
+
+p = Path('src/Play/Bench.Looks.cs')
+s = p.read_text().replace('        new("kitchen",', '''        new("maple-play", new(11.72f,1.39f,-22.92f), 1.09f, .54f, 5.8f, 12, WeatherKind.Clear, Cast.Sim, "Maple wall"),
+        new("kitchen",''')
+p.write_text(s)
