@@ -1,18 +1,19 @@
 # Hearth furniture trials
 
-These fourteen models are original work in art/fittings. The reference screenshot guided the size and variety of details. No parts or textures were taken from it. Run from the repository root with Python 3, then sync and import as usual.
+These fifteen models are original work in art/fittings. The reference screenshot guided the size and variety of details. No parts or textures were taken from it. Run from the repository root with Python 3, then sync and import as usual.
 
 ```sh
 python3 -B art/fittings/build.py
 python3 -B art/fittings/kitchen.py
 python3 -B art/fittings/bath.py
 python3 -B art/fittings/study.py
+python3 -B art/fittings/phone.py
 python3 -B art/fittings/check.py --all
 node scripts/home-inventory.mjs > docs/swarm/HOME-INVENTORY.md
 bash game/tools/sync-models.sh
 ```
 
-The Python sources supersede the original Blender exports for these fourteen paths only. Run this generator last if rebuilding the older library. The catalog double bed is separate from the single beds baked into cinder-lane.glb. The three Ash bookcases share a model. The bedroom instance is scaled to 70 percent.
+The Python sources supersede the original Blender exports for these fifteen paths only. Run this generator last if rebuilding the older library. The catalog double bed is separate from the single beds baked into cinder-lane.glb. The three Ash bookcases share a model. The bedroom instance is scaled to 70 percent.
 
 ## Work from the silhouette inward
 
@@ -89,3 +90,9 @@ done
 ```
 
 The report records `wall_luma` on the stop, with a nonzero exit if the shaded patch falls below 45 out of 255. These are Rec. 709 weights on the displayed RGB values. The old black Maple wall measured 8–15. The seven repaired first views measured 81–149. If a window or a tall piece moves, inspect the new frame and keep the sampling rectangle on bare plaster or wallpaper. Repeat on High when changing indirect lighting.
+
+## Ash sitting room
+
+The oak phone stand keeps its 320 mm square top and the handset pivot at (0, 0.86, 0). The dock supports the angled handset. Both use one distance copy. The stand and phone together cost 4,856 triangles, four materials and two shared 128 square oak tiles.
+
+When the upholstered kit sofa is registered in HomeCopies, Ash replaces the old mesh children on the existing sofa root. The height scale of 390/445 restores the original cushion height. The two seat positions, rotation, interaction ID and floor placement stay with the original root.
