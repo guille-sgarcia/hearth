@@ -915,7 +915,7 @@ public partial class PlayScript : Node
             case "camera": return _camera.TargetDistance <= Num(arg) ? null : $"it is {_camera.TargetDistance:0.0} off";
             case "pace": return state.Pace == (int)Num(arg) ? null : $"it is {state.Pace}";
             case "build": return _build.Build.Active == (arg == "on") ? null : _build.Active
-                ? $"it is open; it says: {string.Join("; ", Controls(GetTree().Root).Where((c) => c.Name == "Toasts").SelectMany(Controls).OfType<Label>().Select((l) => l.Text))}" : "it is shut";
+                ? $"it is open; it says: {_build.Build.Said}" : "it is shut";
             case "built":
             {
                 var ask = arg.Split(' ');

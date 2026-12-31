@@ -244,7 +244,8 @@ public sealed partial class AsideColumn : VBoxContainer
         stamp = next;
         lastLayout = null;
         // (The keyboard or the pad may be on one of them: it goes on from the same place on the new ones.)
-        var held = GetViewport()?.GuiGetFocusOwner();
+        // (Not after a click: Space would press whatever the focus was put on.)
+        var held = Nav.On ? GetViewport()?.GuiGetFocusOwner() : null;
         var (which, place) = (held == null ? -1 : cards.FindIndex(c => c.IsAncestorOf(held)), 0);
         if (which >= 0) place = Presses(cards[which]).IndexOf(held!);
         foreach (var card in cards) { RemoveChild(card); card.QueueFree(); }

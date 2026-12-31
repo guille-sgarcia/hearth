@@ -22,7 +22,8 @@ public sealed class HudPopups
         root.TreeExiting += () => order.Remove(root);
     }
 
-    public Control? Latest => order.Count == 0 ? null : order[^1];
+    /// <summary>The topmost: the one opened last. (One on its way out is gone already: Escape goes to what is under it.)</summary>
+    public Control? Latest => order.FindLast(Glass.Kit.Shown);
 
     public void Register(Control root, Action<bool> toggle)
     {
@@ -51,7 +52,7 @@ public sealed class HudPopups
     {
         foreach (var (root, _) in popups)
         {
-            if (root.Visible && root.Modulate.A > 0.01f) return true;
+            if (Glass.Kit.Shown(root) && root.IsVisibleInTree()) return true;
         }
         return false;
     }

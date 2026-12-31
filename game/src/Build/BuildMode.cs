@@ -498,7 +498,9 @@ public partial class BuildMode : Node3D
         _plotOutline = root;
     }
 
-    public void Toast(string text) => _hud.Toast(text);
+    /// <summary>The last line it said.</summary>
+    public string Said { get; private set; } = "";
+    public void Toast(string text) => _hud.Toast(Said = text);
 
     PursePort Purse() => BuildLife.PursePort(_world);
 
