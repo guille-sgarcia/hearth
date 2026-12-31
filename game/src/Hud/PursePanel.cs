@@ -8,7 +8,7 @@ using static Hearth.Hud.HudParts;
 namespace Hearth.Hud;
 
 /// <summary>
-/// The household's purse (core/Sim/Life/HomePurse), opened from the marks under the portrait: what the last day
+/// The household's purse (core/Sim/Life/HomePurse), opened from the marks beside the name: what the last day
 /// brought in and the coming morning takes, the day's extras, and the better pieces to be had for the home.
 /// </summary>
 public sealed class PursePanel
@@ -59,7 +59,7 @@ public sealed class PursePanel
     void Fill(HudState s)
     {
         if (s.Purse is not { } purse) return;
-        var next = string.Join("|", s.AgentId, purse.Earned, s.TenureLabel, s.Owned, string.Join(",", purse.Costs.Select((c) => $"{c.Id}{c.Marks}")),
+        var next = string.Join("|", s.AgentId, purse.Earned, s.TenureLabel, s.RentNote, s.PurseLabel, s.Owned, string.Join(",", purse.Costs.Select((c) => $"{c.Id}{c.Marks}")),
             string.Join(",", purse.Better.Concat(purse.Extras).Select((b) => $"{b.Kind}{b.Target}{b.Label}{b.Marks}{b.Why.Length > 0}")));
         if (next == stamp) return;
         stamp = next;
@@ -68,6 +68,9 @@ public sealed class PursePanel
         if (!s.Owned && s.Rent > 0) Line("Rent, tonight", s.Rent, false);
         foreach (var cost in purse.Costs) Line(cost.Label, cost.Marks, false);
         if (purse.Costs.Count > 0) body.AddChild(Text("FaintLabel", "Taken at six each morning. What the purse cannot meet is gone without, never owed.", wrap: true));
+        if (s.RentNote.Length > 0) body.AddChild(Text("RentNote", s.RentNote));
+        body.AddChild(Text("FaintLabel", s.PurseLabel));
+        if (s.TenureLabel.Length > 0) body.AddChild(Button("PillButton", s.TenureLabel, () => hud.Post(new HudCommand.Tenure()), "Buy the home (it ends the rent; a house wants a little upkeep), or sell it and rent again"));
         if (purse.Extras.Count > 0)
         {
             body.AddChild(Text("SectionLabel", "Today"));
@@ -78,7 +81,7 @@ public sealed class PursePanel
             body.AddChild(Text("SectionLabel", "For the home"));
             foreach (var buy in purse.Better) body.AddChild(Offer(s.AgentId, buy));
         }
-        Callable.From(() => Layout(Root.GetParent<Control>().Size, 92)).CallDeferred();
+        Callable.From(() => Layout(Root.GetParent<Control>().Size, hud.LeftShelf)).CallDeferred();
     }
 
     void Line(string label, double marks, bool gain)
@@ -119,13 +122,13 @@ public sealed class PursePanel
     public void Layout(Vector2 size, float shelf)
     {
         // Over the shelf, above the marks it opens from; the middle scrolls.
-        var most = size.Y - shelf - 68;
+        var most = size.Y - shelf - 32;
         scroll.CustomMinimumSize = Vector2.Zero;
         var around = Root.GetCombinedMinimumSize().Y;
         scroll.CustomMinimumSize = new Vector2(0, Mathf.Clamp(body.GetCombinedMinimumSize().Y, 0, Mathf.Max(0, most - around)));
         var width = Mathf.Min(Width, size.X - 32);
         Root.Size = new Vector2(width, 0);
         Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(16, size.Y - shelf - 52 - Root.Size.Y);
+        Root.Position = new Vector2(16, size.Y - shelf - 12 - Root.Size.Y);
     }
 }

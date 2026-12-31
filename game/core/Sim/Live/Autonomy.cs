@@ -51,7 +51,8 @@ public static class Autonomy
     {
         if (agent.Role != "player" || agent.Life is not { } life) return;
         life.IdleSince = null;
-        if (!PlayingSelf(agent)) return;
+        if (!PlayingSelf(agent) && !WeddingReception.Here(world, agent) && !TouchPause.Active(agent) &&
+            agent.Action is not { Type: "go", EventId: not null }) return;
         life.SelfDirected = null;
         life.Why = life.WhyWhat = "";
         SocialModel.DropMember(world, agent.Id);
@@ -114,11 +115,9 @@ public static class Autonomy
         return null;
     }
 
-    internal static bool NeedsBreak(Agent agent)
-    {
-        var m = Needs.MotiveLevelsOf(agent);
-        return m.Energy < 26 || m.Hygiene < 18;
-    }
+    // Lived shifts have wash breaks. Exhaustion still means going home.
+    internal static bool NeedsBreak(World world, Agent agent) =>
+        agent.Needs.Energy < 26 || !Rhythm.On(world) && Needs.MotiveLevelsOf(agent).Hygiene < 18;
 
     /// <summary>May this resident think about what to do next now?</summary>
     public static bool MayThink(World world, Agent agent) => world.LifeOff || Acts(agent);
@@ -193,6 +192,7 @@ public static class Autonomy
         if (intent.OfferId == Actions.WAIT_FOR_KITCHEN) return "Wait for the kitchen";
         if (intent.OfferId == Club.GO_ID) return "Go to the Bellows";
         if (intent.OfferId == Club.WAIT_ID) return Club.WAIT;
+        if (intent.OfferId == Actions.WAIT_FOR_SHOWER) return Actions.WAIT_FOR_SHOWER;
         var obj = intent.ObjectId != null ? world.Objects.FirstOrDefault((o) => o.Id == intent.ObjectId) : null;
         return intent.Type switch
         {
@@ -204,7 +204,7 @@ public static class Autonomy
             "comfort" => obj != null ? $"Rest · {obj.Label}" : "Rest",
             "seek" => $"Talk to {Life.NameOf(world, intent.PartnerId)}",
             "social" => "Find company",
-            "visit" => $"Visit {Households.HouseholdById(world, intent.HostHouseholdId ?? "")?.Name ?? "a neighbour"}",
+            "visit" => $"Visit {Households.HouseholdById(world, intent.HostHouseholdId ?? "")?.Name ?? "a neighbor"}",
             "event" => "Go out",
             "job" => "Go to work",
             "care" => Care.LabelOf(intent.OfferId ?? ""),
@@ -302,10 +302,28 @@ public static class Autonomy
             }
             if (urge == null && !stormy) continue;
             if (!Acts(agent)) continue;
+            // Someone who went to bed before the shared kitchen was free
+            // can wake for food once rested. Finish the get-up normally.
+            if (urge == "Starving" && Rhythm.On(world) && agent.Needs.Energy >= 80 &&
+                agent.Action is { Verb: "sleep", UntilRested: false, Type: "use" or "linger" } sleep)
+            {
+                if (Decisions.FoodAvailable(world, agent)) sleep.Remaining = 0;
+                continue;
+            }
             var reason = urge ?? (feeling!.Name == "angry" ? "Too angry to talk" : "Needs to be alone");
             if (talk != null || group != null)
             {
-                if (agent.Life.Leaving != null) continue;
+                if (urge != null && talk?.Stage is "touch" or "greeting")
+                {
+                    Chatter.Leave(world, agent);
+                    var next = agent.Action?.Next;
+                    if (next != null && next.Verb != (urge == "Starving" ? "eat" : "sleep") &&
+                        next.Clip != "cook" && !Commute.WorkTrip(agent.Action))
+                        Actions.StopAction(world, agent);
+                    continue;
+                }
+                // A dissolved group has no next beat to release a polite speaker.
+                if (agent.Life.Leaving != null && group != null) continue;
                 if (Polite(agent) && group?.Chat != null)
                 {
                     agent.Life.Leaving = reason;

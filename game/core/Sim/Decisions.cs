@@ -57,7 +57,7 @@ public static class Decisions
     }
 
     /// <summary>Used (or, by its household, called at) within the last couple of hours.</summary>
-    static bool Lately(World world, Agent agent, string id) =>
+    internal static bool Lately(World world, Agent agent, string id) =>
         RecentOf(agent) is { } map && map.TryGetValue(id, out var at) && world.Clock.Day * 1440 + world.Clock.Minute - at < STALE_MINUTES;
 
     /// <summary>Forget who used what (the TypeScript's module state starts empty in each process).</summary>
@@ -85,6 +85,20 @@ public static class Decisions
 
     static bool MayUse(World world, Agent agent, SimObject obj) => Households.MayEnter(world, agent, obj);
 
+    internal static bool FoodAvailable(World world, Agent agent)
+    {
+        if (agent.Carried?.Kind == "food") return true;
+        var meal = LiveOffers.MealFor(world, agent.HouseholdId);
+        foreach (var obj in world.Objects)
+        {
+            var store = Array.IndexOf(FOOD, obj.Kind) >= 0 && obj.Fixture != "bookcase";
+            if (!store && !(meal != null && !meal.Ate.Contains(agent.Id) &&
+                obj.ChunkId == agent.HomeChunkId && ObjectActions.FixtureOf(obj) == "table")) continue;
+            if (MayUse(world, agent, obj) && Free(world, agent, obj) && !Headway.Avoids(world, agent, obj.Id)) return true;
+        }
+        return false;
+    }
+
     static List<SimObject> Usable(World world, Agent agent, string[] kind) =>
         world.Objects.Where((obj) => Array.IndexOf(kind, obj.Kind) >= 0 && MayUse(world, agent, obj) && Free(world, agent, obj)).ToList();
 
@@ -102,6 +116,9 @@ public static class Decisions
             {
                 if (offer.Light != null) continue;
                 var gain = Needs.UseGain(offer.Verb, offer.Clip).Of(motive);
+                // Compare a full shower's cleaning on the same eight-minute
+                // scale as the bath. The animation is longer, not less useful.
+                if (motive == "hygiene" && offer.Clip == "bathe") gain *= offer.Hold / 8;
                 if (gain >= bestGain)
                 {
                     best = offer;
@@ -396,13 +413,22 @@ public static class Decisions
         }
         var dueAtWork = false;
         double? leaveIn = null;
+        CommuteJob? morning = null;
         var hungerBeforeWork = 25.0;
         void Consider(double score, Intent intent)
         {
             if (!Upbringing.Allows(world, agent, intent) || Headway.Avoids(world, agent, intent) || Leisure.Spent(world, agent, intent)) return;
             // Keep the morning free of errands that would run past departure.
             // Care and pressing needs can still make someone late.
-            if (leaveIn > 0 && intent.Type is not ("job" or "care" or "wander") &&
+            if (morning != null && intent.Type is not ("care" or "wander") &&
+                leaveIn <= 0 && !(intent.Type == "eat" && motives.Hunger < 20)) return;
+            if (morning != null && intent.ObjectId != null && intent.Type != "care" &&
+                !(intent.Type == "eat" && motives.Hunger < 20 || intent.Type == "sleep" && motives.Energy < 16))
+            {
+                if (!Workday.Fits(world, agent, morning, intent)) return;
+                if (intent.Type == "eat" && motives.Hunger < 77 && Commute.AtHome(agent)) score += 45;
+            }
+            else if (leaveIn > 0 && intent.Type is not ("job" or "care" or "wander") &&
                 !(intent.Type == "eat" && motives.Hunger < 40 || intent.Type == "sleep" && motives.Energy < 30 ||
                   intent.Type == "wash" && motives.Hygiene < 30) &&
                 2 * WalkMinutes(world, agent, intent) + 15 > leaveIn) return;
@@ -435,7 +461,10 @@ public static class Decisions
         var lateForWork = Autonomy.OfferWork(world, agent, Consider, out leaveIn);
         if (!played && Commute.Today(world, agent) is { } duty && world.Clock.Minute < duty.Start &&
             world.Clock.Minute >= duty.Start - 150)
+        {
+            morning = duty;
             leaveIn = Commute.Plan(world, agent, duty).LeaveBy - world.Clock.Minute;
+        }
         if (options.FirstOrDefault(option => option.Intent.Type == "job").Intent is { } job)
         {
             dueAtWork = !(leaveIn > 0);
@@ -552,6 +581,11 @@ public static class Decisions
             score += PlaceAdjust(obj.UseX, obj.UseZ, obj.ChunkId == agent.HomeChunkId);
             Consider(score, Intent.Use("wash", obj.Id, offer.Id));
         }
+        if (leaveIn > 15 && motives.Hygiene < 26 && motives.Hunger > 35 && motives.Energy > 35 &&
+            Commute.AtHome(agent) && !options.Any(o => o.Intent.Type == "wash") &&
+            world.Objects.Any(o => o.ChunkId == agent.HomeChunkId && o.Kind == "shower" && o.Unreachable != true &&
+                ObjectActions.ReservedBy(world, o.Id, agent.Id)))
+            Consider(145, new Intent { Type = "wash", OfferId = Actions.WAIT_FOR_SHOWER });
 
         var afterWork = Rhythm.On(world) && !world.LifeOff && world.Clock.Minute < 22 * 60 &&
             (agent.Life?.Worked == world.Clock.Day ||
@@ -599,7 +633,10 @@ public static class Decisions
         var tend = LaneShop.TendOffer(world, agent);
         if (tend != null) Consider(tend.Value, new Intent { Type = "tend" });
 
-        if (full && agent.SocialCooldown <= 0)
+        // A formerly played resident keeps the compact needs display. It
+        // mustn't prevent them from acting on a specific wish for company.
+        if (agent.SocialCooldown <= 0 && (full || !world.LifeOff &&
+            agent.Life?.Wants.Any(w => w.Kind is "meet_new" or "talk") == true))
         {
             foreach (var other in world.Agents)
             {
@@ -651,10 +688,10 @@ public static class Decisions
         }
 
         var picked = PickIntent(world, options);
-        if (played && Rhythm.On(world))
+        if ((played || motives.Hunger < 26 || motives.Energy < 16) && Rhythm.On(world))
         {
             picked = BeforeAnOuting(world, agent, motives, options, picked);
-            picked = ErrandsFirst(world, agent, motives, options, picked);
+            if (played) picked = ErrandsFirst(world, agent, motives, options, picked);
         }
         if (why != null)
         {

@@ -21,13 +21,13 @@ public static class LifeSave
     /// <summary>Keep a notable memory's life fields when the journal is cleaned.</summary>
     public static void CleanMemory(Memory raw, Memory clean)
     {
-        // (News read in the paper has an id and no kind.)
         clean.Id = string.IsNullOrEmpty(raw.Id) ? null : raw.Id;
         if (string.IsNullOrEmpty(raw.Kind)) return;
         clean.Kind = raw.Kind;
         clean.About = string.IsNullOrEmpty(raw.About) ? null : raw.About;
         clean.Heard = string.IsNullOrEmpty(raw.Heard) ? null : raw.Heard;
         clean.From = string.IsNullOrEmpty(raw.From) ? null : raw.From;
+        clean.StoryId = raw.StoryId;
         clean.Told = string.IsNullOrEmpty(raw.Told) ? null : raw.Told;
         clean.Repaired = raw.Repaired == true ? true : null;
         clean.Fade = raw.Fade is double fade && double.IsFinite(fade) && fade >= 0 ? Math.Min(1, fade) : Life.NOTABLE_FADE;

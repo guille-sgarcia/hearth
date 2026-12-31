@@ -50,6 +50,9 @@ public sealed class PlaySession : IHudSession, IDisposable
 
     /// <summary>A line for the player: the sim's notices, refused commands, saves and loads.</summary>
     public event Action<string>? Notice;
+    volatile MoveProgress? _moving;
+    public MoveProgress? Moving => _moving;
+    public event Action? MoveStarted;
     public event Action<Pop>? Popped;
     readonly System.Collections.Concurrent.ConcurrentQueue<Pop> _pops = new();
     /// <summary>A left click in the world. Set <see cref="PlayClick.Handled"/> to stop the default (use the first offer, walk there).</summary>
@@ -105,7 +108,7 @@ public sealed class PlaySession : IHudSession, IDisposable
             }
         }
         // A new game, and only that, begins with the guide.
-        var world = Worlds.CreateLane(seed);
+        var world = Worlds.CreateFurnishedLane(seed);
         Guide.Begin(world);
         return world;
     }
@@ -188,6 +191,20 @@ public sealed class PlaySession : IHudSession, IDisposable
     /// <summary>A HUD command: sim ones run on the sim thread (<see cref="HudSimCommands.Apply"/>), the rest here.</summary>
     public void Post(HudCommand command)
     {
+        if (command is HudCommand.MoveHome)
+        {
+            if (_moving != null) return;
+            _moving = new("Packing", 0, 0);
+            MoveStarted?.Invoke();
+            Sim.PostPaused(world =>
+            {
+                try { HudSimCommands.Apply(world, command, Say, progress => _moving = progress); }
+                finally { _moving = null; }
+                return world;
+            });
+            _captureClock = 0;
+            return;
+        }
         if (command.IsSim)
         {
             if (command is HudCommand.Pace pace && pace.Scale > 0) PaceMemory = pace.Scale;

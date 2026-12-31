@@ -160,20 +160,53 @@ public static class Catalog
         return kind != "prop" && BY_PIECE.TryGetValue((kind, ""), out var kit) ? kit : null;
     }
 
+    /// <summary>Height of the working plane of the drawn model, excluding books, trim and backsplashes.
+    /// A lane piece can use a different mesh from the shop piece with the same kind.</summary>
+    public static double TopOf(FurniturePiece piece)
+    {
+        if (piece.Builtin != null)
+        {
+            // The lane desk stands on the bottoms of its legs. Its top and feet are
+            // at .765 and .115 in the authored model, before LaneFurniture.Rest.
+            if (piece.Builtin == "ash-desk") return .765 - .115;
+            if (piece.Kind == "desk") return EntryOf("prop", "bedroom/desk")!.Top!.Value;
+            if (piece.Kind == "cupboard") return 1.56 - .055;
+            if (piece.Catalog == "bookcase")
+                return Sim.Builtins.ById(piece.Builtin)?.Kit is { } kit ? 1.72 * kit.ScaleY : HomeShelf.TOPS["bookshelf"];
+        }
+        if (EntryOf(piece) is not { } entry) return 0;
+        return entry.Top ?? HomeShelf.TOPS.GetValueOrDefault(entry.Id);
+    }
+
     /// <summary>
     /// How high the top is that a small thing at <paramref name="at"/> stands on, above the story's floor: the table or
     /// desk there, or 0 for the floor itself.
     /// </summary>
-    public static double TopUnder(HouseholdModel model, Vec2 at, double story)
+    public static double TopUnder(HouseholdModel model, Vec2 at, double story) => Support(model, at, story).Height;
+
+    static (FurniturePiece? Piece, double Height) Support(HouseholdModel model, Vec2 at, double story)
     {
+        FurniturePiece? support = null;
         double top = 0;
         foreach (var piece in model.Furniture)
         {
-            if (Stories.StoryOf(piece.Story) != story || EntryOf(piece) is not { } entry) continue;
-            if ((entry.Top ?? (HomeShelf.TOPS.TryGetValue(entry.Id, out var known) ? known : 0)) is not (> 0 and var height) || height <= top) continue;
-            if (Edit.InFootprint(at, piece.Position, piece.Rotation, piece.Footprint.Width, piece.Footprint.Depth)) top = height;
+            if (Stories.StoryOf(piece.Story) != story) continue;
+            var height = TopOf(piece);
+            if (height <= top) continue;
+            if (!Edit.InFootprint(at, piece.Position, piece.Rotation, piece.Footprint.Width, piece.Footprint.Depth)) continue;
+            support = piece;
+            top = height;
         }
-        return top;
+        return (support, top);
+    }
+
+    /// <summary>Use the same support as the drawing so that a piece on the floor or another story stays put.</summary>
+    public static IEnumerable<FurniturePiece> CarriedBy(HouseholdModel model, FurniturePiece surface)
+    {
+        if (TopOf(surface) <= 0) yield break;
+        foreach (var item in model.Furniture)
+            if (MountOf(item) == "top" && Support(model, item.Position, Stories.StoryOf(item.Story)).Piece?.Id == surface.Id)
+                yield return item;
     }
 
     /// <summary>"flat", "wall", "top" or null (on the floor).</summary>

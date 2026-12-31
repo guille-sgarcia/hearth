@@ -5,8 +5,15 @@ using Xunit;
 
 namespace Hearth.Core.Tests.Menu;
 
-public class NewGamesTests
+[Collection("Walk field")]
+public class NewGamesTests : System.IDisposable
 {
+    public void Dispose()
+    {
+        BuildLife.ResetPublished();
+        Hearth.Core.Building.Occupy.SetWalkField(null);
+    }
+
     [Fact]
     public void EveryHouseholdCanBeBegunByAnyoneInIt()
     {
@@ -22,9 +29,9 @@ public class NewGamesTests
     }
 
     [Fact]
-    public void WithNothingChosenItIsTheGameNewHasAlwaysBeen()
+    public void WithNothingChosenTheMenuAndDirectNewGameAgree()
     {
-        var plain = Worlds.CreateLane(7);
+        var plain = Worlds.CreateFurnishedLane(7);
         Guide.Begin(plain);
         Assert.Equal(SaveFormat.SaveWorld(plain, "x"), SaveFormat.SaveWorld(NewGames.Begin(7, null), "x"));
         // Someone from another house, or nobody at all, is not put in.

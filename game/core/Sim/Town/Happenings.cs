@@ -363,6 +363,7 @@ public static class Happenings
             if (item.State is "over" or "off" || item.Kind == "school" || Private(item)) continue;
             if (played && (item.HostId != null || Stayed(item, agent.Id) >= 35)) continue;
             if (now < item.StartsAt - SET_OUT || now > item.EndsAt - 20) continue;
+            if (item.Kind == "wedding" && (item.Came.Contains(agent.Id) || WeddingReception.Urgent(agent))) continue;
             var host = item.HostId == agent.Id;
             var household = item.HostId != null && world.Agents.FirstOrDefault((a) => a.Id == item.HostId)?.HouseholdId == agent.HouseholdId;
             if (item.Invited != null && !host && !household && !item.Invited.Contains(agent.Id)) continue;
@@ -427,9 +428,10 @@ public static class Happenings
     /// </summary>
     public static Spot SpotFor(World world, TownEvent item, Agent agent)
     {
+        if (WeddingReception.Place(world, item, agent) is { } place) return place;
         uint h = 2166136261;
         foreach (var ch in agent.Id + item.Id) h = unchecked((h ^ ch) * 16777619);
-        var inner = item.Kind is "bonfire" or "lanterns" && !item.Covered ? 1.7 : 0.9;
+        var inner = item.Kind == "wedding" ? 2.1 : item.Kind is "bonfire" or "lanterns" && !item.Covered ? 1.7 : 0.9;
         for (var tries = 0; tries < 16; tries++)
         {
             var k = h + (uint)tries * 7;

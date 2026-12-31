@@ -146,14 +146,17 @@ public static class HomePlots
     }
 
     /// <summary>The same assessment drives the move offer, build shelf and occupied-home exit guard.</summary>
-    public static HomeChecklist Check(HouseholdModel model, int residents = 1)
+    public static HomeChecklist Check(HouseholdModel model, int residents = 1) => Check(model, Inspect(model), residents);
+
+    internal static HomeChecklist Check(HouseholdModel model, Access access, int residents = 1)
     {
         var rooms = Rooms.DeriveRooms(model);
         var door = OutsideDoor(model);
         var map = Reach.Of(model);
         var clear = door != null && map != null && map.ReachedAt(door.Inside.X, door.Inside.Z) && map.ReachedAt(door.Outside.X, door.Outside.Z);
+        clear &= door != null && access.CanStand(door.Inside.X, door.Inside.Z, 0);
         var fixtures = model.Furniture.Where(p => (p.Story ?? 0) == 0 && rooms.Any(r => Geom.PointInPolygon(p.Position, r.Polygon)) &&
-                map != null && Reach.Usable(map, p)).Select(BuildLife.FixtureOfPiece).ToList();
+                map != null && Reach.Usable(map, p) && access.Usable.Contains(p.Id)).Select(BuildLife.FixtureOfPiece).ToList();
         var beds = fixtures.Count(f => f == "bed");
         var bed = beds > 0;
         var food = fixtures.Contains("larder");
@@ -167,31 +170,95 @@ public static class HomePlots
 
     public static string? Missing(HouseholdModel model) => Check(model).Missing;
 
+    // The first two strides inside the door have to leave room for a turn.
+    // A long bed or a partition straight across this approach can make the
+    // cell path turn more sharply than a walking body can.
+    internal static IEnumerable<Vec2> Approach(HouseholdModel model)
+    {
+        var door = Entrance(model);
+        if (door == null && Layout.StructureById(model.ResidencePlaceId) is { DoorX: double x } site)
+        {
+            var z = site.MinZ > 0 ? site.MinZ : site.MaxZ;
+            var sign = site.MinZ > 0 ? 1 : -1;
+            door = new(new Spot(x, z + .75 * sign), new Spot(x, z - .85 * sign));
+        }
+        if (door == null) yield break;
+        for (int i = 0; i <= 5; ++i)
+            yield return new Vec2(door.Inside.X + (door.Inside.X - door.Outside.X) * i / 5,
+                door.Inside.Z + (door.Inside.Z - door.Outside.Z) * i / 5);
+    }
+
+    internal sealed record Access(IReach? Routes, HashSet<string> Usable, bool EntryClear)
+    {
+        internal bool CanStand(double x, double z, double story) => Routes?.Has(x, z, story) ?? true;
+    }
+
+    // Share the sim's flood and use positions. A geometrically clear side of
+    // a bed is not enough if the game has no walk to its actual use position.
+    internal static Access Inspect(HouseholdModel model, HashSet<Vec2>? keepClear = null) => Occupy.Preview(model, () =>
+    {
+        var routes = BuildLife.HouseReach(model);
+        var usable = model.Furniture.Where(p => BuildLife.FixtureOfPiece(p) is
+                "bed" or "larder" or "cupboard" or "toilet" or "sink" or "tub" or "shower" or "cot" or "table")
+            .Where(p => BuildLife.Usable(model, p, routes, keepClear)).Select(p => p.Id).ToHashSet();
+        return new Access(routes, usable, Approach(model).All(p => !Grid.BodyBlocked(p.X, p.Z)));
+    });
+
     // A lane house can predate plumbing, have an open gap for a front door or keep
     // a bed in the loft. Preserve what was usable when this editing session began.
-    static HashSet<string?> ReachableFixtures(HouseholdModel model)
-    {
-        var floors = Reach.Every(model);
-        return model.Furniture.Where(p => floors != null &&
+    static HashSet<string?> ReachableFixtures(HouseholdModel model, Dictionary<double, Reach.Map>? floors, Access access) =>
+        model.Furniture.Where(p => floors != null && access.Usable.Contains(p.Id) &&
             floors.TryGetValue(Stories.StoryOf(p.Story), out var map) && Reach.Usable(map, p))
             .Select(BuildLife.FixtureOfPiece).ToHashSet();
+
+    static bool CanLeave(Agent person, HouseholdModel model, Dictionary<double, Reach.Map>? floors)
+    {
+        var story = Stories.StoryOf(person.Story);
+        var at = Geom.CityToLocal(model.CityAnchor, new Vec2(person.X, person.Z));
+        if (floors == null || !floors.TryGetValue(story, out var floor) || floor.Index(at.X, at.Z) < 0)
+            return story == 0;
+        return floor.Near(at).Any(i => floor.Reached[i]);
     }
 
     public static string? ExitRefusal(World world, HouseholdModel model, HouseholdModel? entry = null)
     {
         var home = world.Households.FirstOrDefault(h => h.HomeChunkId == model.ResidencePlaceId && h.MemberIds.Count > 0);
-        if (home == null) return null;
-        if (Find(model.AdoptedStructureId) != null) return Missing(model);
-        if (!model.Walls.Any(w => (w.Story ?? 0) == 0)) return "Keep a room and an outside door";
-        var gap = model.AdoptedWindows != true && Layout.StructureById(model.ResidencePlaceId) is { DoorX: double x } original &&
-            Reach.Of(model)?.ReachedAt(x, original.MinZ >= 0 ? original.MinZ : original.MaxZ) == true;
-        if (!gap && !Check(model).Door) return "Keep a clear outside door";
-        var before = ReachableFixtures(entry ?? BuildLife.ShellFor(world, home.Id, home.HomeChunkId));
-        var after = ReachableFixtures(model);
-        if (before.Contains("bed") && !after.Contains("bed")) return "Keep a reachable bed";
-        if ((before.Contains("larder") || before.Contains("cupboard")) && !after.Contains("larder") && !after.Contains("cupboard"))
-            return "Keep a reachable fridge or food cupboard";
-        if (before.Contains("toilet") && !after.Contains("toilet")) return "Keep a reachable toilet";
+        entry ??= home == null ? null : BuildLife.ShellFor(world, home.Id, home.HomeChunkId);
+        var original = entry == null ? null : Reach.Every(entry);
+        var proposed = Reach.Every(model);
+        var old = entry == null ? null : Inspect(entry);
+        var next = Inspect(model);
+        // Build pauses the whole lane. Check everyone at their actual position, even
+        // visitors and sleeping children. Painting must not inherit an older obstruction.
+        foreach (var person in world.Agents)
+            if ((!CanLeave(person, model, proposed) || !next.CanStand(person.X, person.Z, person.Story ?? 0)) &&
+                (entry == null ? (person.Story ?? 0) == 0 : CanLeave(person, entry, original) &&
+                    old!.CanStand(person.X, person.Z, person.Story ?? 0)))
+                return (person.Story ?? 0) == 0 ? $"Give {person.Name} a way out through a door" :
+                    $"Give {person.Name} a way out by the stairs";
+        if (home != null)
+        {
+            var before = ReachableFixtures(entry!, original, old!);
+            var after = ReachableFixtures(model, proposed, next);
+            if (Find(model.AdoptedStructureId) != null)
+            {
+                if (Check(model, next).Missing is { } missing) return missing;
+            }
+            else
+            {
+                if (proposed == null) return "Keep a room and an outside door";
+                var gap = model.AdoptedWindows != true && Layout.StructureById(model.ResidencePlaceId) is { DoorX: double x } structure &&
+                    proposed[0].ReachedAt(x, structure.MinZ >= 0 ? structure.MinZ : structure.MaxZ);
+                if (!gap && !Check(model, next).Door) return "Keep a clear outside door";
+                if (before.Contains("bed") && !after.Contains("bed")) return "Keep a reachable bed";
+                if ((before.Contains("larder") || before.Contains("cupboard")) && !after.Contains("larder") && !after.Contains("cupboard"))
+                    return "Keep a reachable fridge or food cupboard";
+                if (before.Contains("toilet") && !after.Contains("toilet")) return "Keep a reachable toilet";
+            }
+            if (old!.EntryClear && !next.EntryClear) return "Leave space to turn inside the front door";
+            if (before.Contains("cot") && !after.Contains("cot") && Family.InfantsAt(world, home.Id).Any())
+                return "Keep a reachable cot";
+        }
         return null;
     }
 }

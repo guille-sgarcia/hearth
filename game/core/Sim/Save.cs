@@ -50,6 +50,8 @@ public static class SaveFormat
         Write(writer, "agents", world.Agents);
         Write(writer, "objects", typeScriptOnly ? world.Objects.Where((obj) => !Club.Is(obj)).ToList() : world.Objects);
         Write(writer, "relationships", world.Relationships);
+        // Affinity saturation can erase the last remaining effect between nudges.
+        if (!typeScriptOnly) foreach (var row in world.Society.Feelings) BondLedger.Trim(row);
         Write(writer, "society", world.Society);
         Write(writer, "households", world.Households);
         Write(writer, "visits", world.Visits);
@@ -90,6 +92,7 @@ public static class SaveFormat
             writer.WriteStartObject();
             Write(writer, "schemaVersion", typeScriptOnly ? 2 : SimSchema.SCHEMA_VERSION);
             writer.WriteString("savedAt", savedAt);
+            if (!typeScriptOnly) writer.WriteNumber("storyRoles", 1);
             writer.WritePropertyName("world");
             WriteWorld(writer, world, typeScriptOnly);
             writer.WriteEndObject();
@@ -203,15 +206,17 @@ public static class SaveFormat
                 UPGRADES[version](world);
                 version += 1;
             }
-            return Repair(world);
+            return Repair(world, !root.TryGetProperty("storyRoles", out var roles) ||
+                roles.ValueKind != JsonValueKind.Number || !roles.TryGetInt32(out var step) || step < 1);
         }
     }
 
     static double Clamp(double value) => !double.IsFinite(value) ? 0 : Math.Max(0, Math.Min(100, value));
 
-    static World Repair(World world)
+    static World Repair(World world, bool legacyRoles)
     {
         foreach (var agent in world.Agents) RepairAgent(agent, world);
+        if (legacyRoles) SocialStories.RestoreRoles(world);
         world.Objects = RefreshFurniture(world.Objects);
         world.SchemaVersion = SimSchema.SCHEMA_VERSION;
         world.Control = new Control();
@@ -357,6 +362,11 @@ public static class SaveFormat
         Aging.CleanAgentLife(agent);
         LifeSave.CleanAgent(agent);
         CleanDoing(agent);
+        if (Wools.Of(agent.Wool) == null)
+        {
+            agent.Wool = null;
+            Delete(agent, "wool");
+        }
     }
 
     /// <summary>What they were in the middle of: anything half there is let go of, and they choose again.</summary>
@@ -375,7 +385,11 @@ public static class SaveFormat
         else if (agent.Action != null && agent.Channels is { } body)
             foreach (var part in new[] { body.Posture, body.Hands, body.Attention })
                 if (part != null && part.Type == agent.Action.Type && (part.Type is not ("use" or "talk" or "shift" or "go") || Channels.SameActivity(part, agent.Action))) { agent.Action = part; break; }
-        if (agent.Queue != null && agent.Queue.Any((item) => item == null)) agent.Queue = agent.Queue.Where((item) => item != null).ToList();
+        // Queued uses store a concrete clip. A missing JSON field becomes
+        // the empty string and cannot be used to look up stage durations.
+        agent.Queue?.RemoveAll(item => item == null || item.To == null &&
+            (string.IsNullOrEmpty(item.Clip) || !ObjectActions.ENTER_SECONDS.ContainsKey(item.Clip) ||
+             !ObjectActions.EXIT_SECONDS.ContainsKey(item.Clip)));
     }
 
     static bool Whole(Action? action) => action == null || (action.Type switch
@@ -498,6 +512,8 @@ public static class SaveFormat
             if (!string.IsNullOrEmpty(item.Place)) memory.Place = item.Place;
             if (item.Weight is double weight) memory.Weight = Memories.ClampWeight(weight);
             if (item.Slant is double slant) memory.Slant = Memories.ClampSlant(slant);
+            // Plain news can have an identity even though it isn't notable.
+            if (item.Kind == null && !string.IsNullOrEmpty(item.Id)) memory.Id = item.Id;
             LifeSave.CleanMemory(item, memory);
             next.Add(memory);
         }

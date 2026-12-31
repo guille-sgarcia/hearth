@@ -10,7 +10,7 @@ click hud Person-jonah
 click hud Page/Begin
 expect not open Choices
 expect playing jonah
-expect open Shelf
+expect open Who
 # Paused, and saved under a name.
 key Escape
 expect text Paused

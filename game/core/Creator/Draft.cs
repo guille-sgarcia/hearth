@@ -99,6 +99,7 @@ public static class CreatorDraft
         var template = world.Agents.FirstOrDefault((a) => a.HouseholdId == householdId) ?? world.Agents.FirstOrDefault();
         if (home == null || template == null) return null;
         var agent = JsJson.CloneExact(template);
+        agent.Wool = null;
         var offset = home.MemberIds.Count * 0.7;
         agent.Id = FreeId(world, member.First);
         var name = string.Join(" ", new[] { member.First, member.Family }.Where((s) => s.Length > 0));

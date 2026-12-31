@@ -13,11 +13,14 @@ public sealed class Partnership : JsObject
     public string? Hurt { get; set; }
     public string? RepairId { get; set; }
     public string? ReasonId { get; set; }
+    // An open issue can outlive the resident's capped memory list.
+    public Memory? OpenHurt { get; set; }
     public string? Admirer { get; set; }
     public string? AdmissionId { get; set; }
     public string? Approached { get; set; }
     public double? ConfidedAt { get; set; }
     public int Repairs { get; set; }
+    public double? SecondChanceAt { get; set; }
 }
 
 public static partial class SocialStories
@@ -30,6 +33,10 @@ public static partial class SocialStories
         if (p.LastIssue is double at && (!double.IsFinite(at) || at > now)) p.LastIssue = null;
         if (p.ConfidedAt is double told && (!double.IsFinite(told) || told > now)) p.ConfidedAt = null;
         if (p.LastIssue == null || p.Hurt != pair.A && p.Hurt != pair.B) p.Hurt = p.ReasonId = null;
+        if (p.Hurt == null || p.OpenHurt?.Id != p.ReasonId ||
+            p.OpenHurt?.About != (p.Hurt == pair.A ? pair.B : pair.A)) p.OpenHurt = null;
+        if (p.Hurt == null || p.SecondChanceAt is double start &&
+            (!double.IsFinite(start) || start < p.LastIssue || start > now)) p.SecondChanceAt = null;
         p.Repairs = Math.Clamp(p.Repairs, 0, 100);
     }
 
@@ -49,9 +56,9 @@ public static partial class SocialStories
     static Memory? Wound(World w, Agent me, Agent them, Partnership p)
     {
         var since = Math.Max(p.LastIssue ?? 0, Life.Now(w) - 7 * 1440);
-        return me.Memory.LastOrDefault(m => m.About == them.Id && m.Heard == null && m.Repaired != true &&
-            m.Day * 1440 + m.Minute > since && m.Participants is not { Count: > 2 } && m.Slant < -0.4 &&
-            m.Kind is "broken_promise" or "betrayed_secret" or "caught_lie" or "missed_meeting" or "insult" or "argument");
+        return me.Memory.LastOrDefault(m => m.About == them.Id && (m.Heard == null || m.Kind == "betrayed_secret") &&
+            Life.Settles(m) && m.Day * 1440 + m.Minute > since && m.Participants is not { Count: > 2 } && m.Slant < -0.4 &&
+            m.Kind != null && Stories.TryGetValue(m.Kind, out var story) && story.Rift);
     }
 
     // A third person can admit a real attraction. Only the person present learns
@@ -76,10 +83,22 @@ public static partial class SocialStories
             Life.Remember(w, third, "admission", line, me.Id, 0.25, 56);
             p.AdmissionId = memory.Id;
             var confession = ReactionHistory.Record(w, third, me, "triangle", 1, line);
-            if (confession != null) confession.ResultId = memory.Id;
+            if (confession != null)
+            {
+                confession.ResultId = memory.Id;
+                confession.RuleInputs = $"friendship {feelings.Friendship:F1} >=28, attraction {feelings.Attraction:F1} >=34, spark {Spark(w, me.Id, third.Id):F3} >=0.68, within 3m";
+                confession.ReasonKind = "bond";
+                confession.Note = $"{Life.First(third)} was falling for {Life.First(me)} and finally said so.";
+                confession.Background = BondLedger.Background(w, BondLedger.Current(w, feelings, 1),
+                    c => c.Friendship + c.Attraction, "What brought them closer");
+            }
             if (feelings.Contributions != null)
-                BondLedger.Attach(confession, BondLedger.Select(feelings.Contributions.Where(c => c.Friendship > 0 || c.Attraction > 0),
-                    set => BondLedger.Without(feelings, set) is { Friendship: < 28 } or { Attraction: < 34 }), "Their attraction has grown.");
+            {
+                var pivotal = BondLedger.Select(BondLedger.Current(w, feelings, 1).Where(c => c.Friendship > 0 || c.Attraction > 0),
+                    set => BondLedger.Without(feelings, set) is { Friendship: < 28 } or { Attraction: < 34 });
+                BondLedger.Attach(w, confession, pivotal, pivotal == null ? confession?.Note ?? "" :
+                    BondLedger.Without(feelings, pivotal).Attraction < 34 ? "Their attraction has grown." : "Their friendship has grown.");
+            }
             Moments.Start(w, third, me, "triangle");
             Life.AddMoodlet(w, me, "torn", $"How do I tell {Life.First(partner)}?", -5, "tense", 360);
             return;
@@ -103,7 +122,8 @@ public static partial class SocialStories
             var near = Sight.Between(a, b, 3) && Available(a) && Available(b);
             if (p.Hurt != null)
             {
-                if (near && now - p.LastIssue >= 1440 && !NeedsSpace(w, a, b))
+                if (near && now - p.LastIssue >= 1440 && !NeedsSpace(w, a, b) &&
+                    (p.SecondChanceAt == null || now - p.SecondChanceAt >= RepairMinutes || p.RepairId != null))
                     Resolve(w, pair, p, p.Hurt == a.Id ? a : b, p.Hurt == a.Id ? b : a);
                 continue;
             }
@@ -119,7 +139,7 @@ public static partial class SocialStories
             {
                 var other = a.Id == p.Approached ? a : b;
                 var me = a == other ? b : a;
-                var hurt = Life.Remember(w, me, "jealous", $"{Life.First(other)} told me {Life.First(admirer)} has feelings for them", other.Id,
+                var hurt = Life.Remember(w, me, "jealous", $"{Life.First(other)} told me that {Life.First(admirer)} has feelings for {Life.First(other)}", other.Id,
                     Disposition.Has(me, "jealous") ? -0.9 : -0.55, 78);
                 var admission = other.Memory.FirstOrDefault(m => m.Id != null && m.Id == p.AdmissionId);
                 var jealousy = ReactionHistory.Record(w, me, other, "jealous", line: hurt.Text, trigger: admission, holder: other);
@@ -142,7 +162,7 @@ public static partial class SocialStories
                     "broken_promise" => $"{Life.First(other)} broke a promise",
                     "betrayed_secret" => "a confidence was betrayed",
                     "caught_lie" => "a lie came out",
-                    "missed_meeting" => "one of them was left waiting",
+                    "missed_meeting" => $"{Life.First(me)} was left waiting",
                     _ => "a row still stung"
                 };
                 OpenRift(w, pair, p, me, other, hurt, why);
@@ -161,12 +181,15 @@ public static partial class SocialStories
     static void OpenRift(World w, PairBond pair, Partnership p, Agent me, Agent other, Memory hurt, string why)
     {
         var now = Life.Now(w);
+        p.SecondChanceAt = null;
         p.RepairId = null;
+        p.OpenHurt = (Memory)hurt.ShallowCopy();
         (p.Hurt, p.LastIssue, p.ReasonId) = (me.Id, now, hurt.Id);
         pair.SpaceUntil = now + (Disposition.Has(me, "grudge-holder") ? 3 : 1) * 1440;
         Works.Note(w, "lane:rift");
         var line = $"{Life.First(me)} asked {Life.First(other)} for space because {why}";
         var record = ReactionHistory.Record(w, me, other, "rift", line: line, trigger: hurt);
+        if (record != null) record.RuleInputs = $"trigger {hurt.Kind}, day {hurt.Day}, weight {hurt.Weight:F1}, slant {hurt.Slant:F2}, {why}";
         SocialModel.NudgeFrom(w, me.Id, other.Id, hurt, ("trust", -18), ("closeness", -18), ("resentment", 21));
         var space = Life.Remember(w, other, "rift", line, me.Id, -0.5, 70);
         SocialModel.NudgeFrom(w, other.Id, me.Id, space, ("closeness", -11), ("resentment", 8));
@@ -178,20 +201,78 @@ public static partial class SocialStories
 
     static void Resolve(World w, PairBond pair, Partnership p, Agent me, Agent other)
     {
-        var hurt = me.Memory.FirstOrDefault(m => m.Id == p.ReasonId);
+        var hurt = me.Memory.FirstOrDefault(m => m.Id == p.ReasonId) ?? p.OpenHurt;
         var row = SocialModel.Feelings(w, me.Id, other.Id);
-        var draw = Life.Hash(w, me.Id, "try-again:" + other.Id, p.Repairs);
-        bool Willing(DirectedFeelings f, bool repaired) => draw < Math.Clamp((f.Trust + f.Closeness - f.Resentment) / 240 +
-            (Disposition.Has(me, "forgiving") ? 0.3 : Disposition.Has(me, "grudge-holder") ? -0.2 : 0) +
-            (repaired ? 0.3 : 0) - p.Repairs * 0.20, 0.12, 0.92);
-        var repaired = hurt?.Repaired == true;
+        var second = p.SecondChanceAt != null;
+        var draw = Life.Hash(w, me.Id, (second ? "second-chance:" : "try-again:") + other.Id, p.Repairs);
+        var trait = Disposition.Has(me, "forgiving") ? 0.3 : Disposition.Has(me, "grudge-holder") ? -0.2 : 0;
+        double Chance(DirectedFeelings f, bool repaired, bool withTrait = true, bool withHistory = true, bool withHurt = true) =>
+            Math.Clamp((f.Trust + f.Closeness - (withHurt ? f.Resentment : 0)) / 240 +
+                (withTrait ? trait : 0) + (repaired ? 0.3 : 0) - (withHistory ? p.Repairs * 0.20 : 0), 0.12, 0.92);
+        bool Willing(DirectedFeelings f, bool fixedHurt) => draw < Chance(f, fixedHurt);
+        var repaired = hurt?.Repaired == true || p.RepairId != null;
         var willing = Willing(row, repaired);
-        var record = ReactionHistory.Record(w, me, other, willing ? "reconcile" : "breakup", willing ? 1 : -1);
+        var closed = second && (hurt == null || repaired || p.RepairId != null);
+        if (!willing && !second && StrongBond(row))
+        {
+            if (!repaired && hurt != null)
+            {
+                ExtendRift(w, p, me, other, hurt);
+                return;
+            }
+            closed = true;
+        }
+        willing |= closed;
+        var repair = closed && p.RepairId != null ? me.Memory.Find(m => m.Id == p.RepairId &&
+            m.About == other.Id && m.Repaired != true && m.Slant > 0) : null;
+        var record = ReactionHistory.Record(w, me, other, willing ? "reconcile" : "breakup", willing ? 1 : -1, trigger: repair);
         if (record != null)
         {
-            record.Note = willing ? "They felt ready to try again." : "They weren't ready to try again.";
-            if (row.Contributions != null)
-                BondLedger.Attach(record, BondLedger.Select(row.Contributions.Where(c =>
+            record.RuleInputs = $"{(second ? "second conversation, " : "")}trust {row.Trust:F1}, closeness {row.Closeness:F1}, resentment {row.Resentment:F1}, trait {trait:F2}, repaired {repaired}, prior repairs {p.Repairs}, draw {draw:F4} vs {Chance(row, repaired):F4}";
+            var score = row.Trust + row.Closeness - row.Resentment;
+            record.ReasonKind = "bond";
+            if (closed)
+            {
+                record.Note = repaired || p.RepairId != null ? "They made amends." : "The old hurt no longer stood between them.";
+                record.ReasonKind = "rule";
+            }
+            else if (willing && repaired && !Willing(row, false))
+            {
+                record.Note = "Making amends helped them try again.";
+                record.ReasonKind = "rule";
+            }
+            else if (willing && trait > 0 && draw >= Chance(row, repaired, withTrait: false))
+            {
+                record.Note = $"{Life.First(me)} finds it easy to forgive.";
+                record.ReasonKind = "trait";
+            }
+            else if (!willing && trait < 0 && draw < Chance(row, repaired, withTrait: false))
+            {
+                record.Note = $"{Life.First(me)} has a hard time letting go of a grudge.";
+                record.ReasonKind = "trait";
+            }
+            else if (!willing && draw < Chance(row, repaired, withHistory: false))
+            {
+                record.Note = "They had tried to mend things before.";
+                record.ReasonKind = "rule";
+            }
+            else if (willing && draw >= 0.12 && score / 240 > 0.12) record.Note = "Trust and closeness still outweighed the hurt.";
+            else if (!willing && draw < Chance(row, repaired, withHurt: false))
+                record.Note = "There was still too much resentment to try again.";
+            else if (!willing && draw < 0.92 && score / 240 <= 0.12 && Chance(row, repaired) == 0.12)
+                record.Note = "There was too little trust and closeness to make up for the hurt.";
+            else
+            {
+                // A draw can go against even a very strong bond. Report the
+                // choice honestly and do not count it as an explanation.
+                record.Note = willing ? $"{Life.First(me)} chose to give it another try." :
+                    $"{Life.First(me)} decided to end the relationship after some time apart.";
+                record.ReasonKind = "nothing";
+            }
+            if (!repaired && hurt?.About == other.Id)
+                record.Background = $"What still hurt\n{Life.First(me)} · Day {hurt.Day:0} · {ReactionThread.Account(Life.First(me), hurt.Text)}";
+            if (!closed && row.Contributions != null)
+                BondLedger.Attach(w, record, BondLedger.Select(BondLedger.Current(w, row, willing ? 1 : -1).Where(c =>
                     (c.Trust + c.Closeness - c.Resentment) * (willing ? 1 : -1) > 0),
                     set => Willing(BondLedger.Without(row, set),
                         repaired && !set.Any(c => c.Chain[0].Id == p.RepairId)) != willing), record.Note);
@@ -212,10 +293,12 @@ public static partial class SocialStories
             SocialModel.NudgeFrom(w, one.Id, two.Id, memory, ("trust", 10), ("closeness", 12), ("resentment", -18));
             Life.AddMoodlet(w, one, "trying", $"A fresh start with {Life.First(two)}", 7, "happy", 720);
         }
+        p.SecondChanceAt = null;
+        p.OpenHurt = null;
         p.Hurt = p.ReasonId = p.RepairId = null;
         p.LastIssue = Life.Now(w);
         p.Repairs++;
-        if (MeetingDay(w, me, other, "plan_date") is double day)
+        if (pair.MeetingId == null && MeetingDay(w, me, other, "plan_date") is double day)
         {
             var meeting = Happenings.HostGathering(w, me.Id, "plan_date", $"{Life.First(me)} and {Life.First(other)}'s date",
                 day, 1080, 1260, "cinder-green", new[] { other.Id });

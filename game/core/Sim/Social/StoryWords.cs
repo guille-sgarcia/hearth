@@ -1,25 +1,65 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 
 namespace Hearth.Core.Sim;
 
 public static partial class SocialStories
 {
-    internal static string NotNow(World w, Agent speaker, Agent listener)
+    static readonly string[] QuietLines =
+    {
+        "I'm all talked out.",
+        "I could use a little quiet.",
+        "I've had enough company for now.",
+        "Can I have a moment to myself?",
+        "I'm out of words for today.",
+        "I'd rather curl up with a book.",
+        "I need some time on my own.",
+        "Can we catch up after I’ve had a little quiet?",
+        "I just want a quiet minute at home.",
+        "I'd like to get some air on my own."
+    };
+
+    internal static int QuietLine(World w, Agent speaker, Agent listener, DirectedFeelings row)
+    {
+        Span<int> options = stackalloc int[QuietLines.Length];
+        int count = 0;
+        for (int i = 0; i < QuietLines.Length; i++)
+        {
+            if (speaker.Life?.LastQuietLine == i) continue;
+            var fits = i switch
+            {
+                5 => Disposition.Has(speaker, "bookish"),
+                6 => Disposition.Has(speaker, "loner"),
+                7 => row.Closeness >= 25 || Life.Together(w, speaker.Id, listener.Id),
+                8 => Layout.ChunkContaining(speaker.X, speaker.Z)?.Id == speaker.HomeChunkId && speaker.HomeChunkId != null,
+                9 => Layout.ChunkContaining(speaker.X, speaker.Z)?.Kind != "house",
+                _ => true
+            };
+            if (fits) options[count++] = i;
+        }
+        var roll = Life.Hash(w, speaker.Id, listener.Id + ":quiet", w.Clock.Day * 11 + (speaker.Life?.LastQuietLine ?? 10));
+        return options[(int)(roll * count) % count];
+    }
+
+    internal static List<BondChange>? ChatHurt(World w, Agent speaker, Agent listener)
+    {
+        if (speaker.Needs.Hunger < 16 || speaker.Needs.Energy < 18 || w.LifeOff) return null;
+        var row = SocialModel.Feelings(w, speaker.Id, listener.Id);
+        if (row.Contributions == null || SocialOffers.Willing(w, listener, speaker, row)) return null;
+        return BondLedger.Select(BondLedger.Current(w, row, -1).Where(c => c.Friendship < 0),
+            set => SocialOffers.Willing(w, listener, speaker, BondLedger.Without(row, set)));
+    }
+
+    internal static string NotNow(World w, Agent speaker, Agent listener) =>
+        NotNow(w, speaker, listener, null, ChatHurt(w, speaker, listener));
+
+    internal static string NotNow(World w, Agent speaker, Agent listener, int? quiet, List<BondChange>? hurt)
     {
         var name = Life.First(speaker);
         var other = Life.First(listener);
         var row = SocialModel.Feelings(w, speaker.Id, listener.Id);
-        // This branch of Willing is personal only below the company limit.
-        Memory? shared = null;
-        if (speaker.Needs.Hunger >= 16 && speaker.Needs.Energy >= 18 && speaker.Needs.Social < 70 &&
-            row.Contributions != null && !w.LifeOff)
-        {
-            var reason = BondLedger.Select(row.Contributions.Where(c => c.Friendship < 0),
-                set => SocialOffers.Willing(w, listener, speaker, BondLedger.Without(row, set)));
-            if (reason is { Count: 1 } && reason[0].Holder == speaker.Id)
-                shared = reason[0].Chain[0];
-        }
+        var shared = hurt is { Count: 1 } && hurt[0].Together == null ? hurt[0].Chain[0] : null;
         var line = shared?.Kind switch
         {
             "betrayed_secret" => "I'd rather not risk telling you anything else.",
@@ -27,18 +67,19 @@ public static partial class SocialStories
             "insult" or "offended" => "That remark still stings.",
             "argument" or "feud" => "I'm not up for another row.",
             "broken_promise" => "I waited long enough last time.",
+            _ when hurt != null => "I’m still upset about what happened between us.",
             _ when speaker.Needs.Energy < 18 => "I can barely keep my eyes open.",
             _ when speaker.Needs.Hunger < 16 => "Let me eat first.",
-            _ when speaker.Needs.Social >= 70 => "I'm all talked out.",
+            _ when speaker.Needs.Social >= 70 => QuietLines[quiet ?? QuietLine(w, speaker, listener, row)],
             _ when Disposition.Has(speaker, "loner") => "I need a little quiet.",
-            _ when Disposition.Has(speaker, "anxious") => $"Not now, {other}. There's too much going on.",
+            _ when Disposition.Has(speaker, "anxious") => $"There's too much going on, {other}.",
             _ when Disposition.Has(speaker, "hot-headed") => "Give me a minute to cool off.",
             _ when Disposition.Has(speaker, "bookish") => "I'd sooner have a quiet read.",
             _ when Life.Together(w, speaker.Id, listener.Id) => "Can we talk at home later?",
             _ => ((int)(Life.Hash(w, name, other, w.Clock.Day) * 4)) switch
             {
                 0 => $"Later, {other}?",
-                1 => "I'm all talked out.",
+                1 => "Could we talk another time?",
                 2 => "I'd like a moment to myself.",
                 _ => "Another time, if that's all right."
             }
@@ -51,20 +92,20 @@ public static partial class SocialStories
         var who = Life.First(me);
         if (me.Memory.Any(m => m.About == id && m.Kind == "reconcile")) return $"{who} opened up to {other} again after they made up";
         if (Disposition.Has(me, "loner")) return $"{who} let {other} in a little";
-        if (Disposition.Has(me, "anxious")) return $"{who} found the words to tell {other} what was on their mind";
+        if (Disposition.Has(me, "anxious")) return $"{who} finally opened up to {other}";
         return ((int)(Life.Hash(w, me.Id, id, w.Clock.Day) * 4)) switch
         {
             0 => $"{other} heard {who} out",
             1 => $"{who} spoke frankly with {other}",
             2 => $"{who} and {other} got past small talk",
-            _ => $"{who} took {other} into their confidence"
+            _ => $"{who} confided in {other}"
         };
     }
 
     static (string Said, string Memory) Insult(World w, Agent a, Agent b)
     {
-        var first = Life.First(a);
-        var other = Life.First(b);
+        var first = StoryName(w, a);
+        var other = StoryName(w, b);
         if (a.Memory.Any(m => m.About == b.Id && m.Kind == "broken_promise" && m.Repaired != true))
             return ("Your word isn't worth much.", $"{first} called {other} unreliable");
         if (Disposition.Has(a, "vain")) return ("Did you get dressed in the dark?", $"{first} mocked how {other} dressed");
@@ -74,7 +115,7 @@ public static partial class SocialStories
             : ("You think rather a lot of yourself.", $"{first} called {other} conceited");
     }
 
-    internal static bool PrivateMemory(Memory m) => (m.Told ?? m.Kind) is "plan_date" or "date_kept" or "invite" or "walk_kept"
+    internal static bool PrivateMemory(Memory m) => SocialStories.Unattributed(m) || m.Kind == "mutual_miss" || (m.Told ?? m.Kind) is "plan_date" or "date_kept" or "invite" or "walk_kept"
         && m.Participants is not { Count: > 2 };
 
     internal static (string Line, string Key)? EventWords(World w, Agent speaker, Agent listener, TopicOption topic, double salt)
@@ -130,6 +171,7 @@ public static partial class SocialStories
         var careful = Disposition.Has(a, "anxious") || Disposition.Has(a, "loner");
         return parts[0] switch
         {
+            "make_amends" => ("Can we talk about what happened?", "Yes. I want us to work this out."),
             "plan_date" => (careful ? "Just us, by the pavilion?" : "Meet me on the Green? Just the two of us.",
                 familiar ? "Six tomorrow. Just us." : "Tomorrow at six. It's a date."),
             "propose" => (frank ? "I've made my mind up. Will you marry me?" : "I want all the ordinary Tuesdays with you. Marry me?",

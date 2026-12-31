@@ -95,6 +95,7 @@ public class LongLifeTests(ITestOutputHelper output)
             {
                 parted++;
                 Assert.Equal("breakup", decision.Kind);
+                Assert.Contains(wound.Text, decision.Background);
                 Assert.NotNull(Moments.View(w, a));
             }
             else
@@ -105,6 +106,100 @@ public class LongLifeTests(ITestOutputHelper output)
             }
         }
         Assert.True(mended > 0 && parted > 0);
+    }
+
+    static (World W, Agent A, Agent B, PairBond Pair) SecondChance(int trust = 80, int closeness = 75)
+    {
+        var (w, a, b) = Partners(5324);
+        Assert.True(Life.Hash(w, a.Id, "try-again:" + b.Id, 0) > 0.92);
+        Assert.True(Life.Hash(w, a.Id, "second-chance:" + b.Id, 0) > 0.92);
+        var pair = Life.BondOf(w, a.Id, b.Id)!;
+        var hurt = Life.Remember(w, a, "broken_promise", "Tess never came", b.Id, -0.7, 65);
+        pair.Partnership = new() { Hurt = a.Id, ReasonId = hurt.Id, LastIssue = Life.Now(w) - 1440 };
+        var row = SocialModel.Feelings(w, a.Id, b.Id);
+        row.Trust = trust;
+        row.Closeness = closeness;
+        SocialStories.RelationshipsTick(w);
+        return (w, a, b, pair);
+    }
+
+    [Fact]
+    public void SecondChanceRequiresBothThresholdsAndOnlyDelaysOneFailedDecision()
+    {
+        Assert.Equal("ex", SecondChance(79, 75).Pair.Romance);
+        Assert.Equal("ex", SecondChance(80, 74).Pair.Romance);
+        var (w, a, b, pair) = SecondChance();
+        var start = Life.Now(w);
+        Assert.Equal(start, pair.Partnership!.SecondChanceAt);
+        Assert.Contains(w.Life!.RecentReactions!, r => r.Kind == "second_chance" && r.Line!.Contains("keeping a promise"));
+        var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w));
+        Assert.Equal(start, Life.BondOf(loaded, a.Id, b.Id)!.Partnership!.SecondChanceAt);
+        w.Clock.Day++;
+        SocialStories.RelationshipsTick(w);
+        Assert.True(Life.Together(w, a.Id, b.Id));
+        w.Clock.Day++;
+        SocialStories.RelationshipsTick(w);
+        Assert.Equal("ex", pair.Romance);
+        Assert.Contains(w.Life.RecentReactions!, r => r.Kind == "breakup" && r.Background!.Contains("Tess never came"));
+    }
+
+    [Fact]
+    public void SecondChanceRemembersTheOpenIssueAfterMemoryEviction()
+    {
+        var (w, a, b) = Partners(5324);
+        var wound = Life.Remember(w, a, "broken_promise", "Tess never came", b.Id, -0.7, 65);
+        Live.Tick(w);
+        var pair = Life.BondOf(w, a.Id, b.Id)!;
+        Assert.Equal(wound.Id, pair.Partnership!.OpenHurt!.Id);
+        a.Memory.Remove(wound);
+        var row = SocialModel.Feelings(w, a.Id, b.Id);
+        row.Trust = row.Closeness = 90;
+        w.Clock.Day += 4;
+        SocialStories.RelationshipsTick(w);
+        Assert.NotNull(pair.Partnership.SecondChanceAt);
+        var decision = ReactionHistory.Explain(w, w.Life!.RecentReactions!.Last(r => r.Kind == "second_chance"));
+        Assert.Equal("second_chance", Hearth.Hud.HudCapture.CardFor(w, b, "person:" + a.Id)?.LatestDecision?.Kind);
+        Assert.Contains("more time", decision.Title("A", "B"));
+        Assert.NotNull(decision.Journal);
+        Assert.Equal(wound.Text, Assert.Single(decision.Causes).Text);
+        Assert.Equal(wound.Day, decision.Causes[0].Day);
+        w.Clock.Day += 2;
+        SocialStories.RelationshipsTick(w);
+        Assert.Contains(w.Life!.RecentReactions!, r => r.Kind == "breakup" && r.Background!.Contains(wound.Text));
+    }
+
+    [Theory]
+    [InlineData("make_amends")]
+    [InlineData("breakup")]
+    public void SecondChanceLeavesTheChoiceWithThePlayer(string choice)
+    {
+        var (w, a, b, pair) = SecondChance();
+        w.Agents[0].Role = "resident";
+        b.Role = "player";
+        Assert.Contains(SocialOffers.SocialMenuOf(w, b, a).Offers, o => o.Id == choice);
+        SocialOffers.PerformSocial(w, b, a, choice, ordered: true);
+        if (choice == "breakup") Assert.Equal("ex", pair.Romance);
+        else
+        {
+            Assert.Null(pair.Partnership!.Hurt);
+            Assert.Equal(1, pair.Partnership.Repairs);
+            Assert.True(Life.Together(w, a.Id, b.Id));
+        }
+    }
+
+    [Fact]
+    public void SecondChanceEndsOnAWitnessedKissOrARealKeptPromise()
+    {
+        var (w, a, b, pair) = SecondChance();
+        Reactions.Jealous(w, a, b, w.Agents[0], true, true, null);
+        Assert.Equal("ex", pair.Romance);
+
+        (w, a, b, pair) = SecondChance();
+        w.Life!.Promises.Add(new Promise { From = b.Id, To = a.Id, Due = Life.Now(w) + 1000 });
+        Life.OnGroupClosed(w, new GroupClose(new() { b.Id, a.Id }, new(), "chat") { StartedBy = b.Id, FocusId = a.Id });
+        SocialStories.RelationshipsTick(w);
+        Assert.Equal(1, pair.Partnership!.Repairs);
+        Assert.Null(pair.Partnership.Hurt);
     }
 
     [Fact]

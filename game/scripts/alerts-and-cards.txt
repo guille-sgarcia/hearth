@@ -7,9 +7,9 @@ given still jonah
 given at jonah 9.4,4.6
 see 10,5,0.6,0.95,9
 
-# A line over a live person.
+# A line over a live person. (It is said over the one the player is not.)
 given bond jonah 9
-expect pop mira
+expect pop jonah
 shot script-6-pop.png
 
 # The household.
@@ -21,7 +21,8 @@ given need jonah hunger 4
 click hud Jonah is starving
 expect near jonah
 expect card Jonah
-click hud Put it away
+key Escape
+click hud Dismiss
 given need jonah hunger 90
 expect not alert hunger:jonah
 key Space
@@ -35,8 +36,10 @@ given need mira energy 90
 
 given arrears 6
 expect alert rent
-click hud marks of rent unpaid
-expect near mira
+click hud Open the purse
+expect open PursePanel
+key Escape
+expect not open PursePanel
 given arrears 0
 
 given guest adele
@@ -47,16 +50,19 @@ expect near adele
 shot script-7-guest.png
 click empty
 
-# Three at once with the town board open, and the guide.
+# Three at once with the week open, and the guide.
 given need jonah hunger 4
 given need mira energy 3
 given arrears 6
 expect alert rent
 key N
 wait 4
-expect clear Aside Board
+expect open Week
+expect clear Week Who
 shot script-8-crowded.png
 key N
+expect not open Week
+expect clear Aside Town
 given need jonah hunger 90
 given need mira energy 90
 given arrears 0
@@ -68,10 +74,11 @@ expect doing jonah ash-television
 see person jonah
 click person jonah
 expect card Jonah
-expect text NOW
+expect text Stop
 shot script-9-now.png
 click hud ActionCard/Stop
 expect not doing jonah ash-television
 # The guide can be put away for good.
-click hud Guide/Skip
+click hud GuideLine
+click hud GuideSteps/Skip
 expect guide gone

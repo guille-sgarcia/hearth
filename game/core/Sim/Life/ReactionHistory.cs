@@ -22,6 +22,11 @@ public sealed class ReactionRecord : JsObject
     public string? CauseHolderId { get; set; }
     public string? Basis { get; set; }
     public string? Note { get; set; }
+    public string? Background { get; set; }
+    // The observer reads these before the next tick. They never enter a save.
+    internal string? RuleInputs;
+    internal string? ReasonKind;
+    internal int? QuietLine;
     public string? EventSource { get; set; }
     public List<Memory>? Evidence { get; set; }
     public List<string>? MoodLabels { get; set; }
@@ -32,6 +37,7 @@ public sealed record ThreadEntry(string Id, string Text, double Day, double Minu
 public sealed record MemoryLink(string Id, string HolderId, string? Text, string? Heard, bool TellerMissing,
     MemoryLink? From, ThreadEntry? Journal, bool Missing)
 {
+    public string? HolderName { get; init; }
     public string Sign { get; init; } = "";
     public double Weight { get; init; }
     public double? Day { get; init; }
@@ -43,6 +49,56 @@ public sealed record ReactionThread(string ActorId, string TargetId, string Kind
 {
     public string Basis { get; init; } = "none";
     public string Note { get; init; } = "";
+    public string? Background { get; init; }
+    public string Title(string actor, string target) => Kind switch
+    {
+        "second_chance" => $"Why {actor} and {target} are taking more time",
+        "feud" when Line?.Contains("still rivals", StringComparison.Ordinal) == true => $"Why {actor} and {target} are getting along better",
+        "feud" => $"Why {actor} and {target} fell out",
+        "peace" => $"Why {actor} and {target} made peace",
+        "triangle" => $"Why {actor} told {target} how they felt",
+        "refuse" => $"Why {actor} said no to {target}",
+        "away" => $"Why {actor} looked away from {target}",
+        "door" => $"Why {actor} turned {target} away",
+        "argue" => $"Why {actor} and {target} argued",
+        "rift" => $"Why {actor} needed space from {target}",
+        "jealous" => $"Why {actor} felt jealous",
+        "reconcile" => $"Why {actor} and {target} tried again",
+        _ => $"Why {actor} and {target} broke up"
+    };
+
+    internal static string Account(string holder, string text)
+    {
+        // The same person can appear twice in a single recollection.
+        if (text.StartsWith("Let ", StringComparison.Ordinal) && text.EndsWith(" know", StringComparison.Ordinal))
+            return $"{holder} shared feelings with {text[4..^5]}";
+        if (text.StartsWith("Talk to ", StringComparison.Ordinal)) return $"{holder} talked to {text[8..]}";
+        text = text.Replace("gave me something I had wanted for years", $"gave {holder} a long-awaited gift", StringComparison.Ordinal)
+            .Replace("saw I was down and stayed with me", $"stayed to comfort {holder}", StringComparison.Ordinal)
+            .Replace("I have ", $"{holder} has ", StringComparison.Ordinal);
+        return System.Text.RegularExpressions.Regex.Replace(text, @"\b(I|me|my)\b",
+            match => match.Value == "my" ? holder + "’s" : holder);
+    }
+
+    public IEnumerable<string> Reasons(Func<string, string> name)
+    {
+        if (Causes.Count == 0)
+        {
+            if (Note.Length > 0) yield return Note;
+            if (Background != null) yield return Background;
+            yield break;
+        }
+        if (Basis == "mood" && Note.Length > 0) yield return Note;
+        yield return Heading;
+        foreach (var cause in Causes.Take(2))
+            for (var m = cause; m != null; m = m.From)
+            {
+                var holder = m.HolderName ?? name(m.HolderId);
+                yield return m.Day == null ? $"{holder} · Memory faded" :
+                    $"{holder} · Day {m.Day:0} · {Account(holder, m.Text ?? "Memory faded")}";
+            }
+        if (Causes.Count > 2) yield return Causes.Count == 3 ? "And one other memory." : $"And {Causes.Count - 2} other memories.";
+    }
     public string Heading { get; init; } = "No single reason";
     public IReadOnlyList<string> MoodLabels { get; init; } = Array.Empty<string>();
 }
@@ -66,10 +122,11 @@ public static class ReactionHistory
             r.MoodLabels = r.MoodLabels?.Where(x => !string.IsNullOrWhiteSpace(x)).Take(12).ToList();
             r.Evidence = r.Evidence?.Where(m => m != null && !string.IsNullOrEmpty(m.Id) && !string.IsNullOrWhiteSpace(m.Text)
                 && double.IsFinite(m.Day) && double.IsFinite(m.Minute) && double.IsFinite(m.Weight ?? 0)
-                && double.IsFinite(m.Slant ?? 0)).Take(36).ToList();
+                && double.IsFinite(m.Slant ?? 0)).Take(96).ToList();
         }
     }
 
+    internal static double Strength(Memory m) => Math.Abs(Force(m));
     static double Force(Memory m) => (m.Slant ?? 0) * (m.Weight ?? 0) * (m.Heard == null ? 1 : 0.5);
 
     public static RememberedLines Strongest(Agent actor, string target)
@@ -104,9 +161,9 @@ public static class ReactionHistory
         {
             var owner = holder ?? actor;
             var next = key;
-            for (var depth = 0; depth < 3; depth++)
+            for (var depth = 0; depth < 8; depth++)
             {
-                var m = owner?.Memory.FirstOrDefault(m => m.Id == next);
+                var m = owner?.Memory.FirstOrDefault(m => m.Id == next) ?? (depth == 0 && trigger?.Id == next ? trigger : null);
                 if (m == null) break;
                 (record.Evidence ??= new()).Add(new Memory { Id = next, Text = m.Text, Heard = m.Heard,
                     From = m.From, Kind = m.Kind, About = m.About, Weight = m.Weight, Slant = m.Slant,
@@ -120,8 +177,10 @@ public static class ReactionHistory
             busy ? ("busy", line) : fromMood ? ("mood", record.MoodLabels is { Count: > 0 } labels ? string.Join(" · ", labels) : line) :
             sign != 0 && record.Causes.Count == 0 ? ("accumulated", line ?? "Their feelings have built up over time.") :
             record.Causes.Count > 0 ? ("direct", "") : ("none", line ?? "No specific memory was involved.");
+        if (fromMood && actor.Life?.Feeling is { } feeling)
+            record.Note = $"{Life.First(actor)} felt {feeling.Name}.";
         if (kind == "argue") record.EventSource = $"row/{actor.Id}/{target.Id}/{Hearth.Core.Js.JsNumber.Format(record.At)}";
-        if (kind is "peace" or "feud" or "rift" or "reconcile" or "triangle" or "jealous")
+        if (kind is "peace" or "feud" or "rift" or "second_chance" or "reconcile" or "triangle" or "jealous")
             record.EventSource = $"{kind}/{actor.Id}/{target.Id}/{Hearth.Core.Js.JsNumber.Format(record.At)}";
         BondLedger.Gesture(world, actor, target, record);
         records.Add(record);
@@ -176,6 +235,7 @@ public static class ReactionHistory
             reaction.Story, reaction.Line, links, Entry(reaction.ResultId) ?? Entry(reaction.EventSource) ??
                 (reaction.Kind == "hurt" ? links.FirstOrDefault()?.Journal : null))
         {
+            Background = reaction.Background,
             Basis = reaction.Basis ?? "none", Note = reaction.Note ?? "", MoodLabels = labels,
             Heading = factors == 0 ? "No single reason" :
                 factors > 1 || reaction.Basis == "accumulated" ? "Partly because" : "Because"
@@ -189,10 +249,11 @@ public static class ReactionHistory
             var live = world.Agents.FirstOrDefault(a => a.Id == holder)?.Memory.FirstOrDefault(m => m.Id == id);
             var m = reaction.Evidence?.FirstOrDefault(m => m.Id == id) ?? live;
             var teller = m?.Heard;
-            var from = teller != null && m?.From != null && depth < 3 ? Link(teller, m.From, depth + 1) : null;
+            var from = teller != null && m?.From != null && depth < 8 ? Link(teller, m.From, depth + 1) : null;
             return new(id, holder, m?.Text, teller, teller != null && !world.Agents.Any(a => a.Id == teller),
                 from, index.Entries.GetValueOrDefault(id), live == null || (m?.Kind == "heard" && (teller == null || from == null)))
             {
+                HolderName = Life.Find(world, holder) is { } resident ? SocialStories.StoryName(world, resident) : Life.NameOf(world, holder),
                 Sign = m?.Slant > 0 ? "+" : m?.Slant < 0 ? "−" : "",
                 Weight = m?.Weight ?? 0, Day = m?.Day, Minute = m?.Minute, Place = m?.Place
             };

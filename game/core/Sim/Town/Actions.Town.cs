@@ -36,12 +36,15 @@ public static partial class Actions
             return;
         }
         var label = item.Title;
-        if (JsMath.Hypot(spot.X - agent.X, spot.Z - agent.Z) > 0.9 || JsMath.Hypot(item.X - agent.X, item.Z - agent.Z) > item.Radius + 0.6)
+        var reach = WeddingReception.Place(world, item, agent) != null ? 0.3 : 0.9;
+        if (JsMath.Hypot(spot.X - agent.X, spot.Z - agent.Z) > reach || JsMath.Hypot(item.X - agent.X, item.Z - agent.Z) > item.Radius + 0.6)
         {
             var walk = Followup.Idle($"To {Happenings.Named(world, item)}");
             if (PostureOf(agent) is { Type: "go", Next.Type: "idle" } going && going.Next.Label == walk.Label &&
                 going.Waypoints is { Count: > 0 } left && JsMath.Hypot(left[^1].X - spot.X, left[^1].Z - spot.Z) < 0.3) return;
             Go(world, agent, spot.X, spot.Z, walk);
+            if (item.Kind == "wedding" && agent.Action is { Type: "go" } approach && approach.Next == walk)
+                approach.EventId = item.Id;
             return;
         }
         var running = Channels.EnsureChannels(agent).Posture;
@@ -126,6 +129,16 @@ public static partial class Actions
             PromoteQueue(world, agent);
             return;
         }
+        if (action.Label == WAIT_FOR_SHOWER)
+        {
+            action.Remaining -= simMinutes;
+            if (action.Remaining <= 0 || agent.Queue is { Count: > 0 })
+            {
+                Commit(world, agent, action, null);
+                PromoteQueue(world, agent);
+            }
+            return;
+        }
         if (action.WorkplaceId is { } workplace)
         {
             var job = Commute.Today(world, agent);
@@ -140,6 +153,12 @@ public static partial class Actions
             return;
         }
         var item = Happenings.EventById(world, action.EventId);
+        if (item?.Kind == "wedding" && (WeddingReception.Urgent(agent) || agent.Queue is { Count: > 0 }))
+        {
+            Commit(world, agent, action, null);
+            PromoteQueue(world, agent);
+            return;
+        }
         var waiting = item is { State: "planned", Kind: "plan_date" or "wedding" or "invite" };
         var on = item != null && item.State == "on";
         if (item != null)
@@ -149,12 +168,19 @@ public static partial class Actions
             var side = agent.Motives ??= Needs.StartingMotives(agent.Needs);
             side.Fun = Needs.ClampNeed(side.Fun + (item.Kind == "market" ? 1.0 : 1.3) * simMinutes);
             if (item.Kind is "bonfire" or "lanterns" && side.Comfort is double comfort) side.Comfort = Needs.ClampNeed(comfort + 0.5 * simMinutes);
-            if (item.Kind is "market" or "picnic" or "cider" or "party" or "supper" && agent.Needs.Hunger < 80)
+            if (on && item.Kind is "party" or "supper" && Rhythm.On(world))
+            {
+                if (agent.Needs.Hunger < 62 && Autonomy.Acts(agent) && agent.Channels?.Hands == null &&
+                    agent.Queue is not { Count: > 0 } && !Care.InArms(world, agent))
+                    TakePlate(agent, "Have supper", item.Venue, item.Id);
+            }
+            else if ((item.Kind is "market" or "picnic" or "cider" or "party" or "supper" || item.Kind == "wedding" && on) &&
+                agent.Needs.Hunger < 80)
                 agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + 0.7 * simMinutes);
             if (Channels.LiveTalk(agent) == null)
             {
                 agent.Yaw = JsTrig.Atan2(item.X - agent.X, item.Z - agent.Z);
-                if (on) MaybeTurnToTalk(world, agent, item);
+                if (on && item.Kind != "wedding") MaybeTurnToTalk(world, agent, item);
             }
         }
         if (item is { Covered: true, Kind: "wedding" or "plan_date" or "invite" } &&
@@ -164,7 +190,7 @@ public static partial class Actions
             if (waiting || on) BeginEvent(world, agent, new Intent { Type = "event", EventId = item.Id });
             return;
         }
-        if (waiting) return;
+        if (waiting || on && item!.Kind == "wedding" && world.Life?.Bonds.Any(b => b.MeetingId == item.Id) == true) return;
         action.Remaining = (action.Remaining ?? 0) - simMinutes;
         if (action.Remaining <= 0 || !on)
         {

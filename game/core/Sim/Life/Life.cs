@@ -57,7 +57,7 @@ public static partial class Life
 
     internal static Agent? Find(World world, string? id) => id == null ? null : world.Agents.FirstOrDefault((agent) => agent.Id == id);
 
-    public static string NameOf(World world, string? id) => Find(world, id) is { } agent ? First(agent) : "someone";
+    public static string NameOf(World world, string? id) => Family.NameOf(world, id);
 
     // ---- state
 
@@ -116,6 +116,7 @@ public static partial class Life
             var life = agent.Life!;
             life.Moodlets.RemoveAll((m) => m.Until <= minute);
             Birthdays(world, agent);
+            Workday.Minute(world, agent, minute);
             // A long shift has a lunch in it: nobody starves at the counter.
             if (agent.Action?.Type == "shift" && agent.Needs.Hunger < 25 && life.Lunch != world.Clock.Day)
             {
@@ -162,26 +163,27 @@ public static partial class Life
     /// Keep a notable memory. A fresh one of the same kind about the same person within half a day
     /// deepens the old one instead of crowding the journal.
     /// </summary>
-    public static Memory Remember(World world, Agent agent, string kind, string text, string? about, double slant, double weight, double? fade = null, string? heard = null, string? from = null, List<string>? participants = null)
+    public static Memory Remember(World world, Agent agent, string kind, string text, string? about, double slant, double weight, double? fade = null, string? heard = null, string? from = null, List<string>? participants = null, bool refreshReceived = false)
     {
         var now = Now(world);
-        if (heard == null && participants == null)
+        if (heard == null && (participants == null || refreshReceived))
         {
             for (var i = agent.Memory.Count - 1; i >= 0; i--)
             {
                 var old = agent.Memory[i];
                 if (old.Kind != kind || old.About != about || old.Heard != null || old.Repaired == true) continue;
-                if (Memories.Milestone(old) && old.Text != text) break;
+                if (old.Text != text || old.Day != world.Clock.Day || Math.Sign(old.Slant ?? 0) != Math.Sign(slant) ||
+                    now - (old.Day * 1440 + old.Minute) > 720) break;
                 if (SocialStories.Known(kind))
                 {
                     if (old.Text != text || old.Participants is { Count: > 2 }) break;
+                    if (participants != null && old.Participants?.SequenceEqual(participants) != true) break;
                     // Refresh in chronological order: a new confidence comes after yesterday's promise.
                     agent.Memory.RemoveAt(i);
                     agent.Memory.Add(old);
                     (old.Day, old.Minute, old.Slant, old.Weight) = (world.Clock.Day, world.Clock.Minute, slant, weight);
                     return old;
                 }
-                if (now - (old.Day * 1440 + old.Minute) > 720) break;
                 old.Weight = Memories.ClampWeight(Math.Max(old.Weight ?? 0, weight) + weight * 0.25);
                 old.Slant = Memories.ClampSlant(((old.Slant ?? 0) + slant) / 2 + Math.Sign(slant) * 0.05);
                 old.Text = text;
@@ -198,7 +200,8 @@ public static partial class Life
             Minute = world.Clock.Minute,
             Day = world.Clock.Day,
             Text = text,
-            Participants = participants ?? (about != null ? new List<string> { agent.Id, about } : new List<string> { agent.Id }),
+            Participants = participants ?? (about == null ? new() { agent.Id } :
+                SocialStories.ActorFirst(kind) ? new() { about, agent.Id } : new() { agent.Id, about }),
             Place = Layout.ChunkContaining(agent.X, agent.Z)?.Id ?? agent.HomeChunkId,
             Weight = Memories.ClampWeight(weight),
             Slant = Memories.ClampSlant(slant),
@@ -209,7 +212,9 @@ public static partial class Life
             From = from,
             Fade = fade ?? (heard != null ? HEARD_FADE : NOTABLE_FADE),
         };
-        Memories.Keep(agent, memory);
+        // A reply and its evidence must coexist at least through this exchange.
+        var reaction = kind is "warn" or "apology_for" ? world.Life?.RecentReactions?.LastOrDefault() : null;
+        Memories.Keep(agent, memory, reaction?.Kind == kind && reaction.At == now ? reaction.Causes : null);
         Journal.FromMemory(world, agent, memory);
         return memory;
     }
@@ -243,12 +248,15 @@ public static partial class Life
         double sum = 0;
         foreach (var memory in agent.Memory)
         {
-            if (memory.About != otherId || memory.Kind == null) continue;
+            if (memory.About != otherId || !Settles(memory)) continue;
             var weight = memory.Weight ?? 0;
             sum += (memory.Slant ?? 0) * weight * (memory.Heard != null ? 0.5 : 1);
         }
         return sum;
     }
+
+    // Relationship milestones describe a result. They cannot drive that same result tomorrow.
+    internal static bool Settles(Memory m) => SocialStories.Settles(m);
 
     /// <summary>Once a day the strongest memories settle into how a person feels about the other.</summary>
     static void MemoryDrift(World world)
@@ -258,7 +266,7 @@ public static partial class Life
             var totals = new OrderedMap<double>();
             foreach (var memory in agent.Memory)
             {
-                if (memory.Kind == null || memory.About == null || memory.About == agent.Id) continue;
+                if (!Settles(memory) || memory.About == null || memory.About == agent.Id) continue;
                 var value = (memory.Slant ?? 0) * (memory.Weight ?? 0) * (memory.Heard != null ? 0.04 : 0.08);
                 totals[memory.About] = (totals.TryGetValue(memory.About, out var had) ? had : 0) + value;
             }
@@ -291,7 +299,19 @@ public static partial class Life
             if (me == null || other == null) continue;
             var ease = FORGIVE_PER_DAY + Needs.TraitAxis(me.Traits.Sociability, 0.5) * 1.5;
             if (me.HouseholdId == other.HouseholdId || SocialModel.IsKin(world, me.Id, other.Id)) ease += 1.5;
+            // A shared friend makes it easier to let a quarrel go. Time helps most
+            // when the last fresh grievance is behind them.
+            if (BondOf(world, me.Id, other.Id) is { Feud.Length: > 0 })
+            {
+                var hurt = me.Memory.LastOrDefault(m => m.About == other.Id && Settles(m) && m.Slant < -0.25);
+                if (hurt == null || world.Clock.Day - hurt.Day >= 5) ease += 1.5;
+                if (world.Agents.Any(p => p != me && p != other &&
+                    world.Society.Feelings.Exists(f => f.From == me.Id && f.To == p.Id && f.Friendship >= 48) &&
+                    world.Society.Feelings.Exists(f => f.From == other.Id && f.To == p.Id && f.Friendship >= 48))) ease += 0.75;
+            }
             if (Perks.Has(me, "peacemaker") || Perks.Has(other, "peacemaker")) ease += Perks.PEACE_PER_DAY;
+            if (BondOf(world, me.Id, other.Id) is { Feud.Length: > 0 })
+                row.TimeRelief = (row.TimeRelief ?? 0) + Math.Min(row.Resentment, ease);
             BondLedger.Move(row, "resentment", row.Resentment, Math.Max(0, row.Resentment - ease), null);
             row.Resentment = Math.Max(0, row.Resentment - ease);
         }

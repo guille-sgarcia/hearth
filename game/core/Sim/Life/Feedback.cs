@@ -42,6 +42,8 @@ public static class Feedback
         public double Amount;
         /// <summary>The other direction of a pair, used only when the first has nothing.</summary>
         public double Back;
+        public BondChange? ForwardReason, BackReason;
+        public double ForwardImpact, BackImpact;
         public double At = double.NaN;
         public bool Good = true;
         public bool Big;
@@ -89,7 +91,7 @@ public static class Feedback
     // ---- what the sim tells
 
     /// <summary>A feeling moved (from <see cref="SocialModel.Nudge"/>): kept when one of the two is in the played household.</summary>
-    public static void Bond(World world, string from, string to, IReadOnlyList<(string Axis, double Delta)> delta)
+    public static void Bond(World world, string from, string to, IReadOnlyList<(string Axis, double Delta)> delta, BondChange? reason = null)
     {
         if (world.LifeOff) return;
         double sum = 0;
@@ -114,8 +116,16 @@ public static class Feedback
         var desk = Of(world);
         var item = desk.Waiting.FirstOrDefault((w) => w.Kind == "bond" && w.AgentId == who && w.OtherId == about);
         if (item == null) Put(world, item = new Item { Kind = "bond", AgentId = who, OtherId = about });
-        if (toward) item.Amount += sum;
-        else item.Back += sum;
+        if (toward)
+        {
+            item.Amount += sum;
+            if (Math.Abs(sum) >= Math.Abs(item.ForwardImpact)) (item.ForwardReason, item.ForwardImpact) = (reason, sum);
+        }
+        else
+        {
+            item.Back += sum;
+            if (Math.Abs(sum) >= Math.Abs(item.BackImpact)) (item.BackReason, item.BackImpact) = (reason, sum);
+        }
     }
 
     public static void Skill(World world, Agent agent, string skill)
@@ -217,26 +227,22 @@ public static class Feedback
         {
             var more = Line(world, with[0]).Text;
             // The reason of a goal or a skill gives way only when there is none.
-            note = note.Length > 0 && item.Kind is "goal" ? note : more;
+            note = note.Length > 0 && item.Kind is "goal" or "bond" ? note : more;
         }
         var sound = item.Kind switch { "goal" => "goal", "money" => "coin", _ => good ? "up" : "down" };
         return new Pop(item.AgentId, item.Kind, text, note, good, sound);
     }
 
-    /// <summary>Why they feel so: the newest fresh memory of that person that leans the same way, else what they are talking of.</summary>
+    // A pop describes a change, not a decision. Use the actual event from the
+    // displayed direction, and stay silent when the batch has no such evidence.
     static string Why(World world, Item item, bool good)
     {
-        var agent = Find(world, item.AgentId)!;
-        var now = Life.Now(world);
-        for (var i = agent.Memory.Count - 1; i >= 0; i--)
-        {
-            var memory = agent.Memory[i];
-            if (memory.About != item.OtherId || memory.Kind == null) continue;
-            if (now - (memory.Day * 1440 + memory.Minute) > 25) continue;
-            if ((memory.Slant ?? 0) > 0 == good) return memory.Text;
-        }
-        var chat = SocialModel.SharedGroup(world, item.AgentId, item.OtherId)?.Chat;
-        return chat is { Topic.Length: > 0 } ? $"Talking: {Topics.Label(chat.Topic).ToLowerInvariant()}" : "";
+        var forward = Math.Abs(item.Amount) >= BOND_LEAST;
+        var reason = forward ? item.ForwardReason : item.BackReason;
+        var impact = forward ? item.ForwardImpact : item.BackImpact;
+        if (reason?.Chain is not { Count: > 0 } || (impact > 0) != good) return "";
+        var memory = reason.Chain[0];
+        return reason.Holder == item.AgentId ? memory.Text : $"{Life.NameOf(world, reason.Holder)}: “{memory.Text}”";
     }
 
     static void ReadPurse(World world, Desk desk, string homeId)
@@ -304,7 +310,7 @@ public static class Feedback
             var cause = agent.Life.Shown.FirstOrDefault((m) => m.Value > 0 == good)?.Label ?? "";
             desk.Waiting.RemoveAll((w) => w.Kind == "mood" && w.AgentId == agent.Id);
             var name = feeling.Name.Length > 0 ? char.ToUpperInvariant(feeling.Name[0]) + feeling.Name[1..] : "";
-            desk.Waiting.Add(new Item { Kind = "mood", AgentId = agent.Id, Text = good ? $"Feeling {(feeling.Name == "content" ? "better" : feeling.Name)}" : name, Note = cause, Good = good });
+            desk.Waiting.Add(new Item { Kind = "mood", AgentId = agent.Id, Text = good ? "A little brighter" : name, Note = !good && string.Equals(cause, name, StringComparison.OrdinalIgnoreCase) ? "" : cause, Good = good });
         }
     }
 }
