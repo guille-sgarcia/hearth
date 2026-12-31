@@ -23,7 +23,7 @@ public sealed class ResolutionGovernor
     double _outside, _previousScale, _previousLength, _expectedSaving;
     double _blockedCost, _beforeGpu, _ceilingCost, _held;
     int _count;
-    double _time, _easy, _wait;
+    double _time, _easy, _wait, _loadingGrace;
 
     public double Scale { get; private set; }
 
@@ -37,10 +37,13 @@ public sealed class ResolutionGovernor
     /// <summary>
     /// A frame went by: what it cost in milliseconds and how long it lasted in seconds. True when the scale changed.
     /// </summary>
-    public bool Frame(double cost, double seconds)
+    public bool Frame(double cost, double seconds, bool loading = false)
     {
         // (A stall, a load or a window dragged about says nothing about the picture.)
         if (!(cost > 0 && seconds > 0 && seconds <= 0.5)) return false;
+        // A new figure or a mesh read can land just after an easy stretch.
+        // Defer only promotion. A miss during loading still matters.
+        _loadingGrace = loading ? 2 : Math.Max(0, _loadingGrace - seconds);
         // The first frames after a step are the buffers being made.
         if (_wait > 0) { _wait -= seconds; return false; }
         int index = _count % _costs.Length;
@@ -104,7 +107,7 @@ public sealed class ResolutionGovernor
             return false;
         }
         _easy += Down;
-        return _easy >= Up && Set(next);
+        return _easy >= Up && _loadingGrace == 0 && Set(next);
     }
 
     bool Set(double scale)

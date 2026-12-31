@@ -15,6 +15,8 @@ public partial class FrameKeeper : Node
     /// <summary>Print each change (<c>--timings</c>).</summary>
     public static bool Say;
 
+    public Func<bool>? Loading { get; init; }
+
     ResolutionGovernor? _governor;
     int _times;
     Rid _viewport;
@@ -40,7 +42,7 @@ public partial class FrameKeeper : Node
         if (!PictureSettings.Following) return;
         _governor ??= new ResolutionGovernor(Rate(), PictureSettings.PresetScale);
         var gpu = RenderingServer.ViewportGetMeasuredRenderTimeGpu(_viewport);
-        if (!_governor.Frame(gpu, delta)) return;
+        if (!_governor.Frame(gpu, delta, Loading?.Invoke() == true)) return;
         PictureSettings.SetScale(GetViewport(), (float)_governor.Scale);
         if (Say) GD.Print($"Resolution: {_governor.Scale:P0}, a frame costs the card {gpu:0.0} ms");
     }

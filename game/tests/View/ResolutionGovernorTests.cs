@@ -171,4 +171,16 @@ public class ResolutionGovernorTests
         Assert.Equal(3, Feed(g, 30, s => Overlap(8 * s * s, 11)));
         Assert.Equal(1, g.Scale);
     }
+
+    [Fact]
+    public void StreetWaitsForTwoQuietSecondsBeforeClimbingButCanDropWhileLoading()
+    {
+        var g = new ResolutionGovernor(60, .67);
+        for (int i = 0; i < 360; i++) Assert.False(g.Frame(9.29, 1.0 / 60, loading: true));
+        for (int i = 0; i < 119; i++) Assert.False(g.Frame(9.29, 1.0 / 60));
+        for (int i = 0; i < 60; i++) g.Frame(9.29, 1.0 / 60);
+        Assert.Equal(.8, g.Scale);
+        for (int i = 0; i < 75; i++) g.Frame(15.29, .01942, loading: true);
+        Assert.True(g.Scale < .8);
+    }
 }
