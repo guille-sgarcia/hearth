@@ -339,11 +339,13 @@ public partial class BuildMode
         }
         else if (card.Tool == "stairs")
         {
-            var key = $"stair:{_level}:{_yaw:0.000}";
             var lower = (float)Stories.StorySurfaceY(model, _level);
             var upper = (float)Stories.StorySurfaceY(model, _level + 1);
             var steps = Stories.FlightSteps(Math.Abs(upper - lower));
-            var node = Ghost(key, () => HouseholdView.StairMesh(new StairRun { Id = "ghost", Width = 1, Run = 3.2, Steps = steps, Rotation = _yaw, Story = _level }, lower, upper));
+            var flight = new StairRun { Id = "ghost", Position = point, Width = 1, Run = 3.2, Steps = steps, Rotation = _yaw, Story = _level };
+            var sides = HouseholdView.OpenSides(model, flight);
+            var key = $"stair:{_level}:{_yaw:0.000}:{sides}";
+            var node = Ghost(key, () => HouseholdView.StairMesh(flight, lower, upper, sides));
             if (node == null) return;
             node.Position = new Vector3((float)point.X, lower, (float)point.Z);
             UpdateFootprintGuide(point, 1.0, 3.2, _yaw, _ghostOk);

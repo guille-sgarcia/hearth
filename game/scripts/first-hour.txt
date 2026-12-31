@@ -37,8 +37,8 @@ click hud Build
 expect build on
 click hud Beds
 click hud Plain bed
-see 7.25,8.5
-click ground 7,5.5
+see 6.25,8.5
+click ground 6,5.5
 expect built bed 1
 shot script-32-built.png
 click hud Done
@@ -50,7 +50,7 @@ expect not purse 300
 given hour 22
 given need mira energy 12
 given at mira 8.5,8.5
-see 7.25,8.5,0.6,1.0,9
+see 6.25,8.5,0.6,1.0,9
 click object raised-prop
 expect card bed
 click hud ActionCard/sleep

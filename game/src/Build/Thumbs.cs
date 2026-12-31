@@ -8,7 +8,8 @@ namespace Hearth.Build;
 /// <summary>
 /// Catalogue pictures: each card's kit mesh rendered once in a small SubViewport with its own world
 /// (warm three-quarter camera and lights), framed from the real visible mesh bounds with ~8% margin
-/// on every edge, verified pixel-by-pixel against edge clipping, and cached on disk (<c>thumb-cache-v2</c>).
+/// on every edge, verified pixel-by-pixel against edge clipping, and cached on disk for this build of the
+/// game and this version of the model (<c>thumbs</c>), so a changed piece never shows its old picture.
 /// Also extracts each piece's real primary colour (<see cref="DominantColor"/>) for the first swatch.
 /// </summary>
 public partial class Thumbs : Node
@@ -20,10 +21,26 @@ public partial class Thumbs : Node
     static readonly Dictionary<string, Color?> DominantCache = new();
     static string? _diskDir;
 
-    static string DiskPath(string cardId)
+    static string DiskPath(Card card)
     {
-        _diskDir ??= System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://"), "thumb-cache-v2");
-        return System.IO.Path.Combine(_diskDir, $"{cardId.Replace('/', '_')}.png");
+        if (_diskDir == null)
+        {
+            // Doors, windows and stairs are drawn by code: another build may draw them differently.
+            var all = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://"), "thumbs");
+            _diskDir = System.IO.Path.Combine(all, typeof(Thumbs).Module.ModuleVersionId.ToString("N")[..12]);
+            try
+            {
+                var before = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://"), "thumb-cache-v2");
+                if (System.IO.Directory.Exists(before)) System.IO.Directory.Delete(before, true);
+                if (System.IO.Directory.Exists(all))
+                    foreach (var old in System.IO.Directory.GetDirectories(all))
+                        if (old != _diskDir) System.IO.Directory.Delete(old, true);
+            }
+            catch (System.IO.IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        var model = card.Kind == null ? 0 : BuildKit.SizeOf(HouseholdView.StemOf(card.Kind, card.Catalog));
+        return System.IO.Path.Combine(_diskDir, $"{card.Id.Replace('/', '_')}-{model:x}.png");
     }
 
     readonly Queue<(Card Card, Action<Texture2D?> Done)> _queue = new();
@@ -88,7 +105,7 @@ public partial class Thumbs : Node
             done(texture);
             return;
         }
-        var disk = DiskPath(card.Id);
+        var disk = DiskPath(card);
         if (System.IO.File.Exists(disk))
         {
             var img = new Image();
@@ -260,7 +277,7 @@ public partial class Thumbs : Node
             {
                 try
                 {
-                    var path = DiskPath(now.Card.Id);
+                    var path = DiskPath(now.Card);
                     System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
                     image.SavePng(path);
                 }

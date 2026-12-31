@@ -588,6 +588,8 @@ public partial class BuildMode : Node3D
         {
             _lane!.Cutaway.Update(EffectiveWalls() == "cut" ? _originalCenter : null, Camera.GlobalPosition, WallMode.Cut, delta);
             foreach (var (node, _) in _laneHidden) if (node.Visible) node.Visible = false;
+            // (The lane draws whole shells merged, roof and all: a merged one steps aside as soon as a part of it is cut.)
+            _lane.Batches.Update(Camera.GlobalPosition, _session.Model.AdoptedStructureId, null);
         }
         var eye = Camera.GlobalPosition;
         var focus = Camera.Focus;

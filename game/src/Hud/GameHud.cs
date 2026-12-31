@@ -658,36 +658,56 @@ public partial class GameHud : CanvasLayer
     IReadOnlyDictionary<string, HudKin>? warmedKin;
     HudJournal? warmedBook;
 
+    /// <summary>While its work is timed: the part that took longest in one go, and whether memory was being cleared up meanwhile.</summary>
+    internal (string Part, double Took, bool Cleared) Slowest;
+    (string Name, System.Action<HudState> Paint)[] painters = [];
+
     void Paint(HudState s)
     {
         if (s.TimeScale > 0) paceMemory = s.TimeScale;
-        who.Paint(s);
-        needs.Paint(s);
-        guide.Paint(s);
-        clock.Paint(s, Muted);
-        bar.Paint(s);
-        LitSubpages();
-        top.Paint(s);
-        queue.Paint(s);
-        Week.Paint(s);
-        reach.Paint(s);
-        duty.Paint(s);
-        life.Paint(s);
-        menus.Paint(s);
-        homes.Paint(s);
-        wardrobe.Paint(s);
-        pages.CheckRecap(s.Journal);
-        pages.Paint(s);
-        card.Paint(s);
-        talk.Paint(s);
-        goals.Paint(s);
-        purse.Paint(s);
-        aside.Paint(s);
-        family.CheckQuestion(s.Family?.Ask);
-        family.Paint(s);
-        justice.Paint(s);
-        work.Paint(s);
-        person.Paint();
+        if (painters.Length == 0)
+            painters =
+            [
+                ("who.Paint", (s) => who.Paint(s)),
+                ("needs.Paint", (s) => needs.Paint(s)),
+                ("guide.Paint", (s) => guide.Paint(s)),
+                ("clock.Paint", (s) => clock.Paint(s, Muted)),
+                ("bar.Paint", (s) => bar.Paint(s)),
+                ("LitSubpages", (s) => LitSubpages()),
+                ("top.Paint", (s) => top.Paint(s)),
+                ("queue.Paint", (s) => queue.Paint(s)),
+                ("Week.Paint", (s) => Week.Paint(s)),
+                ("reach.Paint", (s) => reach.Paint(s)),
+                ("duty.Paint", (s) => duty.Paint(s)),
+                ("life.Paint", (s) => life.Paint(s)),
+                ("menus.Paint", (s) => menus.Paint(s)),
+                ("homes.Paint", (s) => homes.Paint(s)),
+                ("wardrobe.Paint", (s) => wardrobe.Paint(s)),
+                ("pages.CheckRecap", (s) => pages.CheckRecap(s.Journal)),
+                ("pages.Paint", (s) => pages.Paint(s)),
+                ("card.Paint", (s) => card.Paint(s)),
+                ("talk.Paint", (s) => talk.Paint(s)),
+                ("goals.Paint", (s) => goals.Paint(s)),
+                ("purse.Paint", (s) => purse.Paint(s)),
+                ("aside.Paint", (s) => aside.Paint(s)),
+                ("family.CheckQuestion", (s) => family.CheckQuestion(s.Family?.Ask)),
+                ("family.Paint", (s) => family.Paint(s)),
+                ("justice.Paint", (s) => justice.Paint(s)),
+                ("work.Paint", (s) => work.Paint(s)),
+                ("person.Paint", (s) => person.Paint()),
+            ];
+        if (Cost == null)
+        {
+            foreach (var (_, paint) in painters) paint(s);
+            return;
+        }
+        foreach (var (name, paint) in painters)
+        {
+            var (from, cleared) = (Godot.Time.GetTicksUsec(), System.GC.CollectionCount(0));
+            paint(s);
+            var took = (Godot.Time.GetTicksUsec() - from) / 1000.0;
+            if (took > Slowest.Took) Slowest = (name, took, System.GC.CollectionCount(0) != cleared);
+        }
     }
 
     // ---- Keys: Escape closes pop-ups; Space and 1–3 set the pace (main.ts).

@@ -46,6 +46,17 @@ public sealed class BuildKit
         return scene;
     }
 
+    /// <summary>How many bytes the imported model takes: another number means another version of it (0 when it is missing).</summary>
+    public static long SizeOf(string stem)
+    {
+        var path = Folder + stem + ".glb";
+        if (!ResourceLoader.Exists(path)) path = PropFolder + stem + ".glb";
+        using var from = new ConfigFile();
+        if (from.Load(path + ".import") != Error.Ok) return 0;
+        using var file = FileAccess.Open(from.GetValue("remap", "path", "").AsString(), FileAccess.ModeFlags.Read);
+        return file == null ? 0 : (long)file.GetLength();
+    }
+
     /// <summary>A fresh instance of a kit file (its glTF scene root), or null when it is missing.</summary>
     public Node3D? Make(string stem)
     {
