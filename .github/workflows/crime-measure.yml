@@ -1,0 +1,57 @@
+# Temporary, for work on swarm/crime. Goes before the last commit.
+name: crime-measure
+on:
+  push:
+    branches: [swarm/crime]
+permissions:
+  contents: read
+jobs:
+  want:
+    if: contains(github.event.head_commit.message, '[want]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [clumsy, careful]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: |
+          for n in $(seq 1 24); do echo "$((84000+n)) ${{ matrix.how }}"; done |
+            xargs -P4 -I{} sh -c 'HEARTH_WANT="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~CrimeWant --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth"; true'
+  trial:
+    if: contains(github.event.head_commit.message, '[trial]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [0, 40, 80, 120, 160, 200, 240, 280, 320]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: |
+          for n in 0 5 10 15 20 25 30 35; do echo "$((950001+${{ matrix.from }}+n)) 5"; done |
+            xargs -P4 -I{} sh -c 'CRITIC_TRIAL="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~Critic_SealedTrial --logger "console;verbosity=detailed" | grep -E "TRIAL_|Exception|at Hearth" | sed "s/^ */OUT /"; true'
+  off:
+    if: contains(github.event.head_commit.message, '[trial]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ['c8ff09d822ca503d6304c56704a9384787b3d529', '']
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: '${{ matrix.ref }}'}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: |
+          for n in $(seq 1 12); do echo "$((61000+n)) 84"; done |
+            xargs -P4 -I{} sh -c 'HEARTH_HASH="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~LaneHashTests --logger "console;verbosity=detailed" | grep -E "hash|HASH|OUT |[0-9a-fA-F]{12,}|Exception" | sed "s/^ */OUT /"; true'
