@@ -232,3 +232,9 @@ p = Path('src/Play/Bench.Looks.cs')
 s = p.read_text().replace('        new("kitchen",', '''        new("lamp-face", new(7, 1.53f, 5.8f), 1.3f, .16f, 2.9f, 23, WeatherKind.Clear, Cast.Kitchen, "Lit face and hair"),
         new("kitchen",''')
 p.write_text(s)
+
+p = Path('src/Play/Bench.Looks.cs')
+s = p.read_text().replace('        new("kitchen",', '''        new("porch-dusk", new(10, 1.5f, 2), 3.14f, .18f, 6, 18.75f, WeatherKind.Clear, Cast.Sim, "Porch dusk"),
+        new("dawn", new(8, 1.2f, -6), -1.15f, .34f, 34, 6.3f, WeatherKind.Clear, Cast.All, "Dawn"),
+        new("kitchen",''')
+p.write_text(s)

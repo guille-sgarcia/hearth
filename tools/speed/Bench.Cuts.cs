@@ -201,6 +201,33 @@ public partial class Bench
                     _changed[node] = node.CastShadow;
                     node.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
                 }
+            if (mode.StartsWith("guard-study-"))
+            {
+                const uint actor = 1u << 15;
+                foreach (var mesh in _game.People.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+                    if (mesh.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly) mesh.Layers = actor;
+                foreach (var source in GetTree().Root.FindChildren("*", "Light3D", true, false).OfType<Light3D>())
+                {
+                    string family = source switch
+                    {
+                        OmniLight3D point => point.GlobalPosition.Y < 2f ? "bed" : "ceiling",
+                        SpotLight3D => "spots",
+                        _ => "sky"
+                    };
+                    if (source is OmniLight3D omni)
+                    {
+                        var how = group == "dual" ? OmniLight3D.ShadowMode.DualParaboloid : OmniLight3D.ShadowMode.Cube;
+                        if (omni.OmniShadowMode != how) omni.OmniShadowMode = how;
+                    }
+                    uint mask = group == family ? source.ShadowCasterMask & ~actor : source.ShadowCasterMask | actor;
+                    if (source.ShadowCasterMask != mask) source.ShadowCasterMask = mask;
+                }
+                if (group == "depth") env.VolumetricFogEnabled = false;
+                RenderingServer.EnvironmentSetVolumetricFogVolumeSize(group == "small" ? 32 : 64, group == "small" ? 32 : 64);
+                RenderingServer.DirectionalShadowAtlasSetSize(group == "atlas" ? 2048 : 4096, true);
+                _glow ??= Enumerable.Range(0, 7).Select(i => env.GetGlowLevel(i)).ToArray();
+                for (int i = 0; i < 7; i++) env.SetGlowLevel(i, group == "levels" && i >= 3 ? 0 : _glow[i]);
+            }
             GD.Print($"MUTE {mode} {_changed.Count}");
             _game.Air.Moon.DirectionalShadowMaxDistance = LaneLights.Trial.Contains("single") ? 24f : 40f;
         }
