@@ -101,7 +101,26 @@ key Escape
 expect not open JournalSheet
 expect question jonah
 given question none
+# One that comes a moment after a panel has shut was meant for the panel: no menu.
+key J
+expect open JournalSheet
+key Escape
+key Escape
+wait 30
+expect not text Paused
+# A choice made with the mouse in More leaves nothing pressed for Space.
+click hud MoreButton
+expect open MoreMenu
+click hud MoreMenu/Dress
+expect open Wardrobe
+key Escape
+expect not open Wardrobe
+key Space
+expect not open MoreMenu
+expect pace 0
+key Space
 # With none open, the menu; and out of it again.
+wait 60
 key Escape
 expect text Paused
 key Escape

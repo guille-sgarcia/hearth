@@ -281,7 +281,11 @@ public sealed partial class HouseBar : Control
         Kit.Show(MoreList, open, new Vector2(0, -12));
         More.On = open;
         if (open) Nav.Into(MoreList);
-        else if (MoreList.IsAncestorOf(GetViewport().GuiGetFocusOwner() ?? this)) More.GrabFocus();
+        else if (GetViewport().GuiGetFocusOwner() is { } held && MoreList.IsAncestorOf(held))
+        {
+            // (With the mouse nothing keeps the focus: left on More, the next Space opened the list again instead of holding the day.)
+            if (Nav.On) More.GrabFocus(); else held.ReleaseFocus();
+        }
     }
 
     public void Tips()
