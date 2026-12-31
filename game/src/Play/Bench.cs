@@ -60,7 +60,7 @@ public partial class Bench : Node
     readonly string _out;
     readonly string? _shots;
     readonly Stop[] _stops;
-    int _settle, _sample;
+    readonly int _settle, _sample;
     readonly SimSnapshot _cast = new();
     readonly JsonObject _report = new();
     readonly JsonArray _rows = new();
@@ -234,22 +234,6 @@ public partial class Bench : Node
             return;
         }
         _frame++;
-        var stop = _stops[_at];
-        var part = stop.Name.Split('-');
-        if (part.Length == 2 && part[1] is "enter" or "leave" or "return")
-        {
-            _settle = 150;
-            float t = Mathf.Min(1,_frame/123f);
-            if (part[1]=="leave") t = 1-t;
-            var plan = _game.View.Lane.Structures[part[0]+"-house"].Plan;
-            var side = plan.GetCenter().Y<0 ? 1 : -1;
-            var door = new Vector3(plan.GetCenter().X,1.39f,side==1 ? plan.End.Y : plan.Position.Y);
-            var walk = door + Vector3.Back*side*Mathf.Lerp(3,-1,Mathf.Min(1,t*3));
-            walk = walk.Lerp(stop.At,Mathf.Clamp((t-1f/3)*1.5f,0,1));
-            _game.Look(walk - new Vector3(0,LaneView.LifeHeight,0));
-            _game.Camera.Snap();
-        }
-        else _settle = 42;
         if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(wall); return; }
         var view = GetViewport().GetViewportRid();
         if (_frame == _settle + 1)
@@ -347,46 +331,6 @@ public partial class Bench : Node
     /// <summary>No GPU: frame times there say nothing about the game, so each stop is settled and timed at half scale (and counted at full).</summary>
     static bool Software => RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.Cpu;
 
-    Build.HouseholdView? shell;
-    HouseholdModel? home;
-    void EditProof(string stop)
-    {
-        void Set(BuildingResult<HouseholdModel> result)
-        {
-            if (!result.Ok) throw new InvalidDataException(string.Join(", ",result.Issues.Select(i=>i.Message)));
-            home = result.Value;
-        }
-        if (shell == null)
-        {
-            shell = new Build.HouseholdView();
-            _game.View.AddChild(shell);
-            home = Sample.CreateHousehold("trial","cinder-lane-house");
-            for (int level=0;level<2;level++)
-            {
-                Set(Validate.TryAddFloor(home!,new FloorSpan { Id=$"story{level}", A=new(-4,-3), B=new(4,3), Story=level }));
-                Set(Validate.TryAddWall(home!,new WallSegment { Id=$"west{level}", A=new(-4,-3), B=new(-4,3), Thickness=.16, Height=2.65, Story=level }));
-                Set(Validate.TryAddWall(home!,new WallSegment { Id=$"south{level}", A=new(-4,-3), B=new(4,-3), Thickness=.16, Height=2.65, Story=level }));
-            }
-            Set(Validate.TryAddWall(home!,new WallSegment { Id="divider", A=new(-1,2), B=new(-1,-1.7), Thickness=.16, Height=2.6 }));
-        }
-        if (stop is "edit-moved" or "edit-return")
-        {
-            double x = stop == "edit-moved" ? 1 : -1;
-            Set(Revise.TryMoveWallEnd(home!,"divider","a",new(x,2)));
-            Set(Revise.TryMoveWallEnd(home!,"divider","b",new(x,-1.7)));
-        }
-        shell.Sync(home!);
-        shell.Position = Vector3.Up*.18f;
-        foreach (var n in shell.GetChildren().OfType<Node3D>().Where(n=>n.HasMeta("hearth_story")))
-        {
-            var upper=n.GetMeta("hearth_story").AsDouble()>0;
-            if (upper || n.GetMeta("hearth_build").AsString()=="wall")
-                foreach (var m in Build.BuildKit.Meshes(n))
-                    if (m.GIMode!=GeometryInstance3D.GIModeEnum.Dynamic) throw new InvalidDataException("static edited shell");
-            if (upper) n.Visible = stop=="edit-upper";
-        }
-        GD.Print("EDIT OK ",stop);
-    }
     void Go(int stop)
     {
         _at = stop;
@@ -395,7 +339,41 @@ public partial class Bench : Node
         _allocated = 0;
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
-        if (s.Name.StartsWith("edit-")) EditProof(s.Name);
+        if (s.Name == "build-facade")
+        {
+            var m = Sample.CreateHousehold("trial", "cinder-lane-house");
+            void Set(BuildingResult<HouseholdModel> result)
+            {
+                if (!result.Ok) throw new InvalidDataException(string.Join(", ",result.Issues.Select(i=>i.Message)));
+                m = result.Value;
+            }
+            var pts = new Vec2[] { new(-4,-3), new(4,-3), new(4,3), new(-4,3) };
+            for (int i=0;i<4;i++)
+                Set(Validate.TryAddWall(m,new WallSegment { Id=$"test{i}", A=pts[i], B=pts[(i+1)%4], Thickness=.16, Height=2.65, Exterior="clapboard" }));
+            Set(Validate.TryAddOpening(m,new Opening { Id="front", WallId="test0", Kind="door", Along=3.5, Width=1, Height=2.05, Sill=0 }));
+            Set(Validate.TryAddOpening(m,new Opening { Id="sash", WallId="test0", Kind="window", Along=.6, Width=1.5, Height=1.25, Sill=.86 }));
+            var stair = new StairRun { Id="flight", Position=new Vec2(0,2.33), Width=1, Run=3.2, Rise=2.65, Steps=15 };
+            Set(Validate.TryAddStair(m,stair));
+            if (Build.HouseholdView.OpenSides(m,stair) != (false,true)) throw new InvalidDataException("Wrong open side");
+            var house = new Build.HouseholdView();
+            _game.View.AddChild(house);
+            house.Sync(m);
+            house.Position = Vector3.Up * .18f;
+            foreach (var (stem,x) in new[] { ("bedroom/double-bed",-2.46f), ("sink",.12f), ("fridge",1.48f), ("counter",2.88f) })
+            {
+                var kit = Build.BuildKit.Shared.Make(stem)!;
+                Build.HomeCopies.Add(kit,stem,null);
+                house.AddChild(kit);
+                kit.Position = new Vector3(x,(float)Stories.StorySurfaceY(m,0),-.1f);
+                kit.Rotation = new Vector3(0,Mathf.Pi,0);
+            }
+        }
+        if (s.Name is "double-near" or "double-far" or "pan" or "larder" or "counter-back")
+        {
+            foreach (var piece in _game.View.GetChildren().OfType<Build.HouseholdView>())
+                foreach (var n in piece.GetChildren().OfType<Node3D>())
+                    if (n.HasMeta("hearth_build") && n.GetMeta("hearth_build").AsString() is "wall" or "opening" or "stair") n.Visible = false;
+        }
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;
