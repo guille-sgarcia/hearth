@@ -55,16 +55,17 @@ public sealed partial class Preparing : CanvasLayer
         var column = new VBoxContainer { CustomMinimumSize = new Vector2(560, 0) };
         column.AddThemeConstantOverride("separation", 18);
         middle.AddChild(column);
-        Label Line(string text, int size, Color colour)
+        Label Line(string text, int size, int weight, Color colour)
         {
             var line = new Label { Text = text, HorizontalAlignment = HorizontalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.WordSmart };
+            line.AddThemeFontOverride("font", Kit.Letters(weight));
             line.AddThemeFontSizeOverride("font_size", size);
             line.AddThemeColorOverride("font_color", colour);
             column.AddChild(line);
             return line;
         }
-        Line("Hearth", 54, Kit.Cream);
-        _words = Line($"Preparing the graphics for this {(OS.GetName() == "macOS" ? "Mac" : "computer")}.\nThis happens once after an update.", 20, Kit.Kicker);
+        Line("Hearth", 58, 750, Kit.Cream);
+        _words = Line($"Preparing the graphics for this {(OS.GetName() == "macOS" ? "Mac" : "computer")}.\nThis happens once after an update.", 21, 560, Kit.Kicker);
         _track = new ColorRect { Color = new Color(Kit.Ink, 0.9f), CustomMinimumSize = new Vector2(560, 14), ClipContents = true };
         column.AddChild(_track);
         _track.AddChild(_bar = new ColorRect { Color = Kit.Butter, Size = new Vector2(0, 14), ClipContents = true });
@@ -119,15 +120,16 @@ public sealed partial class Preparing : CanvasLayer
         var files = new ConcurrentQueue<string>(ResourceLoader.ListDirectory(FOLDER).Where((name) => name.EndsWith(".res")).Select((name) => $"{FOLDER}/{name}"));
         _all = Math.Max(1, files.Count);
         // (Each waits for the engine's own workers most of the time.)
-        var hands = Enumerable.Range(0, Math.Clamp(System.Environment.ProcessorCount / 2, 2, 6)).Select((_) => Task.Factory.StartNew(() =>
+        var hands = Enumerable.Range(0, Math.Clamp(System.Environment.ProcessorCount / 2, 2, 6)).Select((_) => Beside.Run(Task.Factory.StartNew(() =>
         {
-            while (files.TryDequeue(out var file))
+            // (The game may be closed meanwhile: what is in hand is finished, nothing new is begun, and the way out waits for it.)
+            while (!WayOut.Closing && files.TryDequeue(out var file))
             {
                 try { if (ResourceLoader.Load(file, "", ResourceLoader.CacheMode.Reuse) is { } one) Keep(one); }
                 catch (Exception error) { GD.PushWarning($"Preparing: {file}: {error.Message}"); }
                 Interlocked.Increment(ref _done);
             }
-        }, TaskCreationOptions.LongRunning)).ToArray();
+        }, TaskCreationOptions.LongRunning))).ToArray();
         var work = Task.WhenAll(hands);
         while (!work.IsCompleted) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         foreach (var node in new Node3D[] { lamp, probe, eye, some }) node.QueueFree();
@@ -204,7 +206,7 @@ public sealed partial class Preparing : CanvasLayer
         for (var i = 0; i < hands; i++) tasks.Add(WorkerThreadPool.AddTask(Callable.From(() =>
         {
             Interlocked.Increment(ref come);
-            for (var waited = 0; Volatile.Read(ref come) < hands && Volatile.Read(ref gone) == 0 && waited < 2000; waited++) Thread.Sleep(5);
+            for (var waited = 0; Volatile.Read(ref come) < hands && Volatile.Read(ref gone) == 0 && !WayOut.Closing && waited < 2000; waited++) Thread.Sleep(5);
             Interlocked.Increment(ref gone);
         }), true, "Hearth waits for the shaders"));
         while (Volatile.Read(ref gone) == 0) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -220,9 +222,17 @@ public sealed partial class Preparing : CanvasLayer
     /// <summary>The house is there: go, and remember that this build has been here.</summary>
     public void Leave()
     {
-        _now = null;
         GD.Print($"Preparing: the bar stood still for {_still / 1000.0:0.0} s at the most, {_stillAt}");
         using (var mark = FileAccess.Open(MARK, FileAccess.ModeFlags.Write)) mark?.StoreString(Here);
+        Drop();
         QueueFree();
+    }
+
+    /// <summary>Let go of what was held for the street: it stands, or the game closes (<see cref="WayOut.HandBack"/>).</summary>
+    public static void Drop()
+    {
+        if (_now is not { } bar) return;
+        _now = null;
+        while (bar._kept.TryTake(out var one)) one.Dispose();
     }
 }

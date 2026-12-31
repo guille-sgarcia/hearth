@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Godot;
 
 namespace Hearth.People.Surfaces;
@@ -21,12 +22,18 @@ public static class CutOut
     public static Shader Made(string code)
     {
         if (!code.Contains("alpha_to_coverage")) return new Shader { Code = code };
-        lock (Gate)
+        // (Made and written before the gate is taken: figures come here from their own threads, and nobody may hold it while the engine works.)
+        while (true)
         {
-            var shader = new Shader { Code = _spread ? code : Plain(code) };
-            Known.RemoveAll((one) => !one.Shader.TryGetTarget(out _));
-            Known.Add((new WeakReference<Shader>(shader), code));
-            return shader;
+            var spread = Volatile.Read(ref _spread);
+            var shader = new Shader { Code = spread ? code : Plain(code) };
+            lock (Gate)
+            {
+                if (_spread != spread) continue;
+                Known.RemoveAll((one) => !one.Shader.TryGetTarget(out _));
+                Known.Add((new WeakReference<Shader>(shader), code));
+                return shader;
+            }
         }
     }
 
@@ -42,13 +49,15 @@ public static class CutOut
     /// <summary>Spread the edges over the samples (more than one a pixel), or cut them clean.</summary>
     public static void Spread(bool spread)
     {
+        (WeakReference<Shader> Shader, string Code)[] all;
         lock (Gate)
         {
             if (_spread == spread) return;
             _spread = spread;
-            foreach (var (known, code) in Known)
-                if (known.TryGetTarget(out var shader) && GodotObject.IsInstanceValid(shader)) shader.Code = spread ? code : Plain(code);
+            all = [.. Known];
         }
+        foreach (var (known, code) in all)
+            if (known.TryGetTarget(out var shader) && GodotObject.IsInstanceValid(shader)) shader.Code = spread ? code : Plain(code);
     }
 
     static string Plain(string code) => Regex.Replace(code.Replace(", alpha_to_coverage", ""), @"^\s*ALPHA_(ANTIALIASING_EDGE|TEXTURE_COORDINATE) = .*;\s*$", "", RegexOptions.Multiline);
