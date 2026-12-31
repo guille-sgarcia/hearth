@@ -32,19 +32,24 @@ public static class FurnishProps
             var path = $"res://models/props/{piece.Model}".SimplifyPath();
             if (!ResourceLoader.Exists(path)) continue;
             var node = GD.Load<PackedScene>(path).Instantiate<Node3D>();
-            node.Name = piece.Id;
-            node.SetMeta("extras", new Godot.Collections.Dictionary { ["hearth_id"] = piece.Id, ["hearth_kind"] = "prop", ["hearth_structure"] = piece.ChunkId });
-            parent.AddChild(node);
-            var floor = lane.Structures.TryGetValue(piece.ChunkId, out var s) && s.FloorTop > 0.05f ? s.FloorTop : (float)Steps.HOUSE_FLOOR;
-            node.GlobalPosition = new Vector3((float)piece.X, floor, (float)piece.Z);
-            node.Rotation = new Vector3(0, (float)piece.Yaw, 0);
-            if (piece.Kind == "desk") DrawUp(node);
-            LaneFixtures.Collide(node);
-            PlacedModel.Attach(node, Stem(piece.Model), piece.Id);
-            lane.Pieces[piece.Id] = node;
+            PlacePiece(lane, parent, piece, node);
         }
         // A loaded house that had moved or cleared one was drawn before these stood here.
         BuiltinDrawing.Reapply(lane);
+    }
+
+    internal static void PlacePiece(LaneIndex lane, Node3D parent, Furnish.Piece piece, Node3D node)
+    {
+        node.Name = piece.Id;
+        node.SetMeta("extras", new Godot.Collections.Dictionary { ["hearth_id"] = piece.Id, ["hearth_kind"] = "prop", ["hearth_structure"] = piece.ChunkId });
+        parent.AddChild(node);
+        var floor = lane.Structures.TryGetValue(piece.ChunkId, out var s) && s.FloorTop > 0.05f ? s.FloorTop : (float)Steps.HOUSE_FLOOR;
+        node.GlobalPosition = new Vector3((float)piece.X, floor, (float)piece.Z);
+        node.Rotation = new Vector3(0, (float)piece.Yaw, 0);
+        if (piece.Kind == "desk") DrawUp(node);
+        LaneFixtures.Collide(node);
+        PlacedModel.Attach(node, Stem(piece.Model), piece.Id);
+        lane.Pieces[piece.Id] = node;
     }
 
     /// <summary>The chair whoever works at a desk sits on (0.62 m back from its middle, as <c>Placing</c> seats them): it goes where the desk goes.</summary>

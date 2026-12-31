@@ -47,7 +47,7 @@ public partial class ModelAudit : Node
                             liners++;
                         }
                         CheckWallLayers(lane, expected.Keys);
-                        CheckTown(lane);
+                        CheckTown(lane, Path.GetDirectoryName(parts[1])!);
                         CheckStairSides();
                         CheckJoinery();
                         if (liners != 35) throw new InvalidDataException($"expected 35 house liners, found {liners}");
@@ -107,16 +107,23 @@ public partial class ModelAudit : Node
         GetTree().Quit(errors.Count == 0 && copies > 0 ? 0 : 1);
     }
 
-    static void CheckTown(View.LaneIndex lane)
+    static void CheckTown(View.LaneIndex lane, string models)
     {
-        var pieces = Hearth.Core.Sim.Furnish.Every.ToList();
-        View.FurnishProps.Place(lane, lane.City, pieces.Select(p => p.Id).ToHashSet());
-        foreach (var piece in pieces)
+        // The headless audit reads source GLBs without an editor import.
+        foreach (var piece in Hearth.Core.Sim.Furnish.Every)
         {
             var stem = View.FurnishProps.Stem(piece.Model);
             if (!HomeCopies.Has(stem) && piece.Kind != "television") continue;
-            if (!lane.Pieces.TryGetValue(piece.Id, out var node) ||
-                node.GetNodeOrNull<MeshInstance3D>("Far") == null ||
+            var path = piece.Model.StartsWith("../building/")
+                ? Path.Combine(models, "../../src/building/assets", stem + ".glb")
+                : Path.Combine(models, "props", piece.Model);
+            using var doc = new GltfDocument();
+            using var state = new GltfState();
+            if (doc.AppendFromFile(Path.GetFullPath(path), state) != Error.Ok)
+                throw new InvalidDataException($"missing town model for {piece.Id}");
+            var node = (Node3D)doc.GenerateScene(state);
+            View.FurnishProps.PlacePiece(lane, lane.City, piece, node);
+            if (node.GetNodeOrNull<MeshInstance3D>("Far") == null ||
                 node.GetNodeOrNull<MeshInstance3D>("Shade") == null ||
                 piece.Kind == "television" && node.GetNodeOrNull<View.TelevisionView>("TelevisionView") == null)
                 throw new InvalidDataException($"missing town copy or television view for {piece.Id}");
