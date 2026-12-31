@@ -394,9 +394,26 @@ public class SituationsTests
             var ages = Enumerable.Range(0, random.Next(4, 9)).Select((i) => i == 0 ? random.Next(20, 60) : (double)random.Next(0, 75)).ToArray();
             var house = NewGames.Begin(new NewGame(seed % 2 == 0 ? NewGames.CLASSIC : NewGames.FRESH, seed) { Own = WantTests.House(seed, random.Next(0, 80), null, ages) });
             output.WriteLine($"HUNGER {seed} [{string.Join(",", ages)}] {WantTests.Live(house, 7)}");
-            var (cards, hours, past, met, missed) = Pace(NewGames.Begin(new NewGame(seed % 4 == 0 ? NewGames.CLASSIC : NewGames.FRESH, seed)), parts[0], seed);
+            // (What would have fitted the household, day by day: a long wait says so, and with it what is missing.)
+            var fits = new Dictionary<int, HashSet<string>>();
+            var home = "";
+            var (cards, hours, past, met, missed) = Pace(NewGames.Begin(new NewGame(seed % 4 == 0 ? NewGames.CLASSIC : NewGames.FRESH, seed)), parts[0], seed, (w) =>
+            {
+                if (Math.Floor(Life.Now(w)) % 60 != 0) return;
+                var today = fits.TryGetValue((int)w.Clock.Day, out var known) ? known : fits[(int)w.Clock.Day] = new();
+                var ours = w.Agents.Where((a) => a.Life != null && LifeGoals.Played(w, a)).ToList();
+                home = string.Join(",", ours.Select((a) => $"{a.Id} {Aging.YearsOf(a):0}"));
+                foreach (var a in ours)
+                    foreach (var def in Situations.ALL)
+                        if (def.Young != Grown.Is(a) && def.Find(new StoryView(w, def, a, null, null, null)) != null) today.Add(def.Id);
+            });
             var gaps = cards.Zip(cards.Skip(1), (a, b) => (b - a) / 1440).ToList();
             output.WriteLine($"PACE {seed}: {hours.Count} cards in {parts[0]} days, {gaps.Average():0.0} apart, longest {gaps.Max():0.0}, {past.Count} on the lane of {past.Select((row) => row.Kind).Distinct().Count()} kinds, done {met}, not done {missed}, before nine {hours.Count((hour) => hour < 9)}");
+            var own = past.Where((row) => OwnIds.Contains(row.Id)).OrderBy((row) => row.At).ToList();
+            output.WriteLine($"PACE {seed} [{home}]: {string.Join(", ", own.Select((row) => $"{row.Day:0} {row.Kind} {row.Me}"))}");
+            foreach (var (a, b) in cards.Zip(cards.Skip(1)).Where((pair) => pair.Second - pair.First > 6.5 * 1440))
+                output.WriteLine($"PACE {seed} wait {a / 1440:0.0} to {b / 1440:0.0}: {string.Join("; ", fits.Where((day) => day.Key >= a / 1440 && day.Key < b / 1440).Select((day) => $"{day.Key} {string.Join(" ", day.Value)}"))}");
+            output.WriteLine($"PACE {seed} never fitted: {string.Join(" ", Situations.ALL.Select((def) => def.Id).Except(fits.Values.SelectMany((day) => day)))}");
         }
     }
 

@@ -19,7 +19,7 @@ wait 60
 shot own-2-two.png
 click hud Page/Begin
 expect not open Choices
-expect open Shelf
+expect text Journal
 # (Two people nobody has seen before are cut and drawn.)
 wait 1500
 shot own-3-morning.png

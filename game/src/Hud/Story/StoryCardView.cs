@@ -101,8 +101,8 @@ public sealed class StoryCardView
         if (frame.X <= 0) return;
         Root.Size = new Vector2(Width, 0);
         Root.Size = new Vector2(Width, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2((frame.X - Root.Size.X) / 2, 96);
+        Root.Position = new Vector2((frame.X - Root.Size.X) / 2, 114);
         Folded.Size = Folded.GetCombinedMinimumSize();
-        Folded.Position = new Vector2((frame.X - Folded.Size.X) / 2, 96);
+        Folded.Position = new Vector2((frame.X - Folded.Size.X) / 2, 114);
     }
 }

@@ -100,7 +100,8 @@ public static class Care
             if (infant.StaysWith != null)
             {
                 (infant.Fed, infant.Comfort, infant.Clean, infant.Crying) = (80, 80, 80, null);
-                if (!Away(world, infant)) ComeHome(world, infant);
+                // (Or whoever has them is no longer on the lane.)
+                if (!Away(world, infant) || Find(world, infant.StaysWith) == null) ComeHome(world, infant);
                 continue;
             }
             Hold(world, infant, now);
@@ -175,7 +176,7 @@ public static class Care
             if (infant.Crying != null && agent.Life != null && !AsleepNow(agent)) Life.AddMoodlet(world, agent, "crying", $"{first} is crying", -4, "tense", 12);
         var grown = home.Where((agent) => Grown.Is(agent)).ToList();
         // Too far gone to wait, whoever is at the cot with another of them, or on the way to it and held up.
-        if (Lowest(infant) < DIRE && crying >= HELP && infant.Held == null || infant.Fed < 6 && crying >= WAKES)
+        if (Lowest(infant) < DIRE && crying >= HELP && infant.Held == null || infant.Fed < 6 && crying >= WAKES * 2)
         {
             SeenTo(world, infant, Helper(world, infant));
             return;

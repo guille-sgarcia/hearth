@@ -367,7 +367,7 @@ public class RoundTwoTests
         world.Life!.Minute = Math.Floor(Life.Now(world));
         // (Somebody of the far end, with nothing but the cupboard to eat at.)
         var agent = world.Agents.Where((one) => one.Role != "player" && Grown.Is(one)).OrderBy((one) => world.Objects.Where((piece) => piece.ChunkId == one.HomeChunkId && piece.Kind == "cupboard" && piece.Fixture != "bookcase").Select((piece) => piece.X).DefaultIfEmpty(1e9).First()).First();
-        world.Objects = world.Objects.Where((piece) => piece.ChunkId != agent.HomeChunkId || ObjectActions.FixtureOf(piece) != "table").ToList();
+        world.Objects = world.Objects.Where((piece) => piece.Id != "green-counter" && (piece.ChunkId != agent.HomeChunkId || ObjectActions.FixtureOf(piece) != "table")).ToList();
         (agent.X, agent.Z, agent.Story, agent.Action, agent.Channels, agent.Needs.Hunger, agent.Needs.Energy) = (32, 16.5, 0, null, null, 19, 80);
         return (world, agent, world.Objects.First((piece) => piece.ChunkId == agent.HomeChunkId && piece.Kind == "cupboard" && piece.Fixture != "bookcase"));
     }

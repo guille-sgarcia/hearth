@@ -216,40 +216,41 @@ public static class Director
         var mine = own ? LastOwn(world, state) : -1e9;
         var dry = own && now - Math.Max(mine, 0) > DRY * 1440;
         var parched = own && now - Math.Max(mine, 0) > PARCHED * 1440;
-// (Their own first of all. What went on at somebody else's a while ago does not keep it from coming to them.)
+        // (Their own first of all. What went on at somebody else's a while ago does not keep it from coming to them.)
         var rest = parched ? PARCHED_REST : dry ? DRY_REST : REST;
         var lately = state.Past.Where((row) => now - At(row) < (!own || Find(world, row.Me) is not { } whose || LifeGoals.Played(world, whose) ? rest : Math.Min(rest, ELSEWHERE)) * 1440).Select((row) => row.Kind).Concat(state.Open.Select((row) => row.Kind)).ToHashSet();
         var busy = state.Past.Where((row) => now - At(row) < (parched ? PARCHED_LET_BE : dry ? DRY_LET_BE : own ? OWN_LET_BE : LET_BE) * 1440).SelectMany((row) => new[] { row.Me, row.Other, row.Third })
-            .Concat(state.Open.SelectMany((row) => new[] { row.Me, row.Other, row.Third }))// (Something arranged for Saturday does not take up their week.)
+            .Concat(state.Open.SelectMany((row) => new[] { row.Me, row.Other, row.Third }))
+            // (Something arranged for Saturday does not take up their week.)
             .Concat(state.Errands.Where((row) => row.From < now + 720).SelectMany((row) => row.Who.Append(row.Other))).Where((id) => id != null).ToHashSet();
         var had = state.Past.Where((row) => Find(world, row.Me) is { } who && LifeGoals.Played(world, who) == own).Select((row) => row.Kind).ToHashSet();
         var last = state.Past.LastOrDefault()?.Me;
         var hour = Commute.MinuteOfDay(world.Clock.Minute) / 60;
-        var found = new List<(StoryView View, double Weight)>();
+        var (found, spare) = (new List<(StoryView View, double Weight)>(), new List<(StoryView View, double Weight)>());
         foreach (var agent in world.Agents)
         {
             if (agent.Life == null || LifeGoals.Played(world, agent) != own || busy.Contains(agent.Id) || agent.Id == last && !dry || Taken(world, agent)) continue;
             foreach (var def in Situations.ALL)
             {
                 if (rare && (def.Weight < RARE || had.Contains(def.Id))) continue;
-                // (The same card never comes to the same person twice in a season, and to their household twice at the most, or a third
-                // time when they have waited a week and there is nothing else.)
-                var times = 0;
-                var theirs = false;
+                // (The same card never comes to the same person twice in a season, and to their household twice; a third time only
+                // when they have waited most of a week and nothing else fits.)
+                var (times, theirs) = (0, false);
                 foreach (var row in state.Past)
                     if (row.Kind == def.Id && now - At(row) < SEASON * 1440)
                     {
                         theirs |= row.Me == agent.Id;
                         if (own && (Find(world, row.Me) is not { } who || LifeGoals.Played(world, who))) times++;
                     }
-                if (theirs || times >= (now - Math.Max(mine, 0) > 7 * 1440 ? 3 : 2)) continue;
+                if (theirs || times >= (parched ? 3 : 2)) continue;
                 if (hour < def.Hours.From || hour >= def.Hours.To || lately.Contains(def.Id) || def.Young == Grown.Is(agent) || def.Young && Aging.YearsOf(agent) < 8) continue;
                 if (def.Find(new StoryView(world, def, agent, null, null, null)) is not { } at) continue;
                 if (at.Other != null && busy.Contains(at.Other.Id) || at.Third != null && busy.Contains(at.Third.Id)) continue;
                 // (Of two people it fits, sometimes the one and sometimes the other; and rather something new than something had before.)
-                found.Add((new StoryView(world, def, agent, at.Other, at.Third, at.What) { Ref = at.Ref }, def.Weight * (times > 0 ? 0.12 : had.Contains(def.Id) ? 0.5 : 1) * (0.4 + Life.Hash(world, agent.Id, def.Id, Math.Floor(world.Clock.Day)))));
+                (times == 2 ? spare : found).Add((new StoryView(world, def, agent, at.Other, at.Third, at.What) { Ref = at.Ref }, def.Weight * (times > 0 ? 0.12 : had.Contains(def.Id) ? 0.5 : 1) * (0.4 + Life.Hash(world, agent.Id, def.Id, Math.Floor(world.Clock.Day)))));
             }
         }
+        if (found.Count == 0) found = spare;
         if (found.Count == 0) return false;
         var roll = Life.Hash(world, "story", own ? "own pick" : "pick", now) * found.Sum((row) => row.Weight);
         Raise(world, found.FirstOrDefault((row) => (roll -= row.Weight) < 0) is { View: not null } picked ? picked.View : found[^1].View);

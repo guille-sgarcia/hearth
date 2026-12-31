@@ -191,4 +191,27 @@ public class WantTests
         Assert.True(child.Needs.Hunger > 25, $"{child.Needs.Hunger}");
         Assert.Contains(child.Memory, (memory) => memory.Kind == "helped");
     }
+
+    [Fact]
+    public void AMealSomewhereOnAListIsNotAMeal()
+    {
+        // (Soak 226: she slept on "eat, at the neighbours' fridge", and another walked home to an armchair with a meal listed after it.)
+        var world = Worlds.CreateLane(5);
+        Life.Ensure(world);
+        SimLoop.Simulate(world, 1);
+        (world.Clock.Day, world.Clock.Minute) = (13, 20 * 60);
+        world.Life!.Minute = Math.Floor(Life.Now(world));
+        var agent = world.Agents.First((one) => one.Role != "player" && Grown.Is(one));
+        var near = world.Objects.First((piece) => piece.ChunkId == agent.HomeChunkId && piece.Kind is "fridge" or "cupboard" && piece.ChunkId == agent.HomeChunkId && piece.Fixture != "bookcase");
+        var far = world.Objects.Where((piece) => piece.Kind is "fridge" or "cupboard" && piece.Fixture != "bookcase").OrderByDescending((piece) => Math.Abs(piece.UseX - near.UseX) + Math.Abs(piece.UseZ - near.UseZ)).First();
+        var bed = world.Objects.First((piece) => piece.Kind == "bed" && piece.ChunkId == agent.HomeChunkId);
+        foreach (var asleep in new[] { true, false })
+        {
+            (agent.X, agent.Z, agent.Story, agent.Channels, agent.Needs.Hunger, agent.Needs.Energy) = (near.UseX, near.UseZ, near.Story ?? 0, null, 9, 70);
+            agent.Action = asleep ? new Hearth.Core.Sim.Action { Type = "use", ObjectId = bed.Id, Verb = "sleep", Clip = "sleep", Remaining = 300, Stage = "hold", UntilRested = false } : null;
+            agent.Queue = new() { new QueuedUse { ObjectId = far.Id, Verb = "eat", Clip = "eat", Label = "Eat", Hold = 4 } };
+            for (var i = 0; i < 40 && agent.Needs.Hunger < 25; i++) SimLoop.Simulate(world, 0.5);
+            Assert.True(agent.Needs.Hunger >= 25, $"asleep {asleep}: {agent.Needs.Hunger:0.0} {agent.Action?.Type} {agent.Action?.Next?.ObjectId}");
+        }
+    }
 }

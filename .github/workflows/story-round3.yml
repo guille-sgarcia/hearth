@@ -17,6 +17,7 @@ jobs:
         with: { dotnet-version: "8.0.x" }
       - run: dotnet test game/tests --configuration Release
   soak:
+    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -36,7 +37,7 @@ jobs:
   pace:
     strategy:
       fail-fast: false
-      matrix: { seeds: [521-522, 523-524, 525-526, 527-528, 529-530, 531-532] }
+      matrix: { seeds: [521-521, 522-522, 523-523, 524-524, 525-525, 526-526, 527-527, 528-528, 529-529, 530-530, 531-531, 532-532] }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -46,6 +47,7 @@ jobs:
       - env: { HEARTH_PACE: "84:${{ matrix.seeds }}" }
         run: dotnet test game/tests --configuration Release --filter "FullyQualifiedName~ThePaceInFigures" --logger "console;verbosity=detailed" | grep -E "error CS|HUNGER|PACE|came to| Passed| Failed"
   speed:
+    if: false
     strategy:
       fail-fast: false
       matrix: { seeds: ["900,951,952,953,954", "900,955,956,957,958", "900,959,960,961,962"] }

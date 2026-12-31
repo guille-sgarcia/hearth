@@ -56,8 +56,10 @@ public static class Hunger
     {
         var minute = world.Clock.Minute;
         if (minute is < 5 * 60 or > 20 * 60 || Commute.AtHome(agent)) return false;
-        if (Upbringing.Pupil(world, agent)) return minute is >= 7.5 * 60 and < Upbringing.SCHOOL_END - 30 && Upbringing.AtSchool(agent);
-        return Post(world, agent) is { } job && minute >= job.Start - 90 && minute < job.End - 30 && Commute.AtWorkplace(agent, job.Site);
+        if (Upbringing.Pupil(world, agent)) return minute is >= 7.5 * 60 and < Upbringing.SCHOOL_END - 30 && Workplaces.WorkSiteById(Upbringing.SCHOOL) is { } school && Math.Abs(agent.X - school.UseX) + Math.Abs(agent.Z - school.UseZ) < 14;
+        return Post(world, agent) is { } job && minute >= job.Start - 90 && minute < job.End - 30 &&
+            // (On its step counts: sent home from there, and called back in, one went to and fro all morning.)
+            Math.Abs(agent.X - job.Site.UseX) + Math.Abs(agent.Z - job.Site.UseZ) < 14;
     }
 
     static bool Applies(World world, Agent agent) => Rhythm.On(world) && !world.LifeOff && agent.Life != null && Autonomy.Acts(agent);
@@ -72,7 +74,7 @@ public static class Hunger
         if (Larder(world, agent, out far) is not { } best) return null;
         // Somebody only on the way there, and not so hungry, lets them go first.
         if (GivesWay(world, agent, best) is { } first) { Actions.StopAction(world, first); first.ThinkAt = Life.Now(world) + 2; }
-        return Intent.Use("eat", best.Id, Food(best) ? null : "eat");
+        return Intent.Use("eat", best.Id, best.Id == "green-counter" ? "cafe-snack" : Food(best) ? null : "eat");
     }
 
     /// <summary>It is time they went for something to eat, as far off as it is: whoever else wants them waits.</summary>
@@ -108,9 +110,11 @@ public static class Hunger
         {
             var home = obj.ChunkId == agent.HomeChunkId;
             var table = home && ObjectActions.FixtureOf(obj) == "table";
-            if (!table && !Food(obj) || obj.Unreachable == true) continue;
+            // (The café on the Green, while it is open: nearer than home for whoever is out.)
+            var cafe = obj.Id == "green-counter";
+            if (!table && !cafe && !Food(obj) || obj.Unreachable == true) continue;
             // (Nearer than the last, before anything dearer is asked of it.)
-            var way = Math.Abs(obj.UseX - agent.X) + Math.Abs(obj.UseZ - agent.Z) + ((obj.Story ?? 0) != (agent.Story ?? 0) ? 12 : 0) + (home ? 0 : 25);
+            var way = Math.Abs(obj.UseX - agent.X) + Math.Abs(obj.UseZ - agent.Z) + ((obj.Story ?? 0) != (agent.Story ?? 0) ? 12 : 0) + (home || cafe ? 0 : 25);
             if (way >= far || Headway.Avoids(world, agent, obj.Id) || !table && obj.Servings is <= 0 && agent.Carried?.Kind != "food") continue;
             if (!Households.MayEnter(world, agent, obj) || Actions.CafeShut(world, obj) || ObjectActions.ReservedBy(world, obj.Id, agent.Id) && !(home && GivesWay(world, agent, obj) != null)) continue;
             (best, far) = (obj, way);
@@ -138,8 +142,16 @@ public static class Hunger
         return one;
     }
 
-    /// <summary>On the way to food, or at it.</summary>
-    internal static bool Eating(World world, Agent agent) => Channels.RunningActivities(agent).Any((action) => Meal(world, action)) || agent.Queue?.Any((item) => item.Verb == "eat") == true;
+    /// <summary>
+    /// On the way to food, or at it, or about to be. (Eating further down a list of things to do, or at the head of one they are asleep
+    /// on, or with the food at the other end of the lane, is not: that was to be done some time, and they went without meanwhile.)
+    /// </summary>
+    internal static bool Eating(World world, Agent agent)
+    {
+        if (Channels.RunningActivities(agent).Any((action) => Meal(world, action))) return true;
+        return agent.Queue is { Count: > 0 } list && list[0].Verb == "eat" && SocialModel.PostureOf(agent) != "sleep" &&
+            world.Objects.FirstOrDefault((obj) => obj.Id == list[0].ObjectId) is { } next && Math.Abs(next.UseX - agent.X) + Math.Abs(next.UseZ - agent.Z) < 25;
+    }
 
     static bool Meal(World world, Action action)
     {
