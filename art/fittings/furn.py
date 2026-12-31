@@ -75,7 +75,6 @@ class FurnPiece(Piece):
     def __init__(self, name, sideways=False):
         super().__init__(name, sideways)
         self._mat_extra = {}
-        self.markers = {}  # Empty nodes, such as where somebody sits: name to place.
 
     def material(self, name, roughness, metal=0, opacity=1, relief=None,
                  emissive=None, base_color=None, diffuse=None):
@@ -649,10 +648,6 @@ class FurnPiece(Piece):
             g['nodes'].append(dict(name=name, mesh=len(g['meshes']), translation=pivot,
                                    extras=extras if name == self.name else {}))
             g['meshes'].append(dict(primitives=primitives))
-
-        for name, place in self.markers.items():
-            g['scenes'][0]['nodes'].append(len(g['nodes']))
-            g['nodes'].append(dict(name=name, translation=place))
 
         from standard import LIMITS
         minimum, maximum, cap, _ = LIMITS[model_class]

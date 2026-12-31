@@ -52,7 +52,7 @@ public static class HomeCopies
         or "decor/table-lamp" or "decor/floor-lamp"
         or "living/table-lamp" or "living/floor-lamp" or "living/side-table" or "living/loveseat"
         or "sofa" or "living/sofa" or "living/armchair" or "living/coffee-table"
-        or "town-cab" or "town-patrol" or "table" or "dining/dining-chair" or "television" or "living/television";
+        or "table" or "dining/dining-chair" or "television" or "living/television";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish, bool propTint = false)
@@ -84,16 +84,6 @@ public static class HomeCopies
         }
     }
 
-    /// <summary>Clear glass at least this dense is kept as a pane far off. A thinner one shows what is behind it.</summary>
-    public const float Smoked = .35f;
-
-    /// <summary>What a smoked pane looks like past a few metres: its own colour over the dark inside, and the sky on it.</summary>
-    public static Color Pane(BaseMaterial3D glass)
-    {
-        var (own, dark) = (glass.AlbedoColor, new Color(.25f, .29f, .32f));
-        return dark.Lerp(own with { A = 1 }, Mathf.Clamp(own.A + .1f, 0, 1)) with { A = 1 };
-    }
-
     /// <summary>
     /// Every mesh under <paramref name="root"/> as one, in root's frame: the plain surfaces in one with their colours in the
     /// corners, a lit one (a lamp's shade) kept in its own material, glass left out. Whole, and with its bevels taken off.
@@ -118,9 +108,6 @@ public static class HomeCopies
                     // Keep the frosted band when the clear glass drops away. It casts no solid shadow up close.
                     if (material.ResourceName == "Mist" || material.AlbedoColor.A is >= .9f and < 1f)
                         (privacy ??= new Gathered()).Add(mesh.Mesh.SurfaceGetArrays(i), at, Colors.White, true, !material.VertexColorIsSrgb);
-                    // Smoked glass turns into the pane it looks like from there. Without it a car has holes for windows.
-                    else if (material.AlbedoColor.A >= Smoked)
-                        (privacy ??= new Gathered()).Add(mesh.Mesh.SurfaceGetArrays(i), at, Pane(material), material.VertexColorUseAsAlbedo, !material.VertexColorIsSrgb);
                     continue;
                 }
                 if (material.EmissionEnabled)
@@ -142,8 +129,7 @@ public static class HomeCopies
         foreach (var (material, part) in lit) made.Add((part, material));
         if (made.Count == 0) return null;
         var whole = Lighter(made);
-        // (A car's rings and lamps are what one knows it by, and they go with the bevels, as the player's bright arm does: these keep them all, and are thinned by their size on the screen alone.)
-        var far = made.Select((m) => (stem is "nothing" ? m.Item1.Copy() : m.Item1.Fewer(), m.Item2)).ToList();
+        var far = made.Select((m) => (m.Item1.Fewer(), m.Item2)).ToList();
         if (privacy != null && plain.Index.Count > 0)
         {
             var band = far[0].Item1;
@@ -314,16 +300,6 @@ public static class HomeCopies
             }
             if (index.Length == 0) for (var i = 0; i < at.Length; i++) Index.Add(first + i);
             else foreach (var i in index) Index.Add(first + i);
-        }
-
-        public Gathered Copy()
-        {
-            var same = new Gathered();
-            same.At.AddRange(At);
-            same.Normal.AddRange(Normal);
-            same.Tint.AddRange(Tint);
-            same.Index.AddRange(Index);
-            return same;
         }
 
         /// <summary>
