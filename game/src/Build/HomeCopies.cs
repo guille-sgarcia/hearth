@@ -233,7 +233,8 @@ public static class HomeCopies
         }
         if (!side)
         {
-            Card(-.262f,1.17f,.341f,.029f,.606f,"#839397");
+            foreach (float y in new[] { 1.01f, 1.408f })
+                Card(-.262f,y,.341f,.029f,.282f,"#839397");
             Card(.105f,1.018f,.307f,.15f,.19f,"#e9dcba",-.008f);
             Card(-.071f,1.434f,.308f,.154f,.098f,"#548687",.01f);
             Card(.10f,1.102f,.31f,.037f,.036f,"#ca6140");
