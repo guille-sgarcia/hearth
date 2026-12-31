@@ -51,6 +51,10 @@ public partial class StreetRides : Node3D
         var root = BuildKit.Shared.Make(stem) ?? throw new System.InvalidOperationException($"Missing {stem}");
         root.Name = $"ride-{id}";
         HomeCopies.Add(root, stem, null);
+        // The shadow map only needs the rolling silhouette. Do not redraw the
+        // grille, wipers and hub bolts at furniture inspection detail in each cascade.
+        root.GetNode<MeshInstance3D>("Shade").LodBias = .08f;
+        root.GetNode<MeshInstance3D>("Far").LodBias = .35f;
         var light = new SpotLight3D { Position = new Vector3(0, .62f, 1.34f), LightColor = new Color(1f, .86f, .6f),
             LightEnergy = 1.6f, SpotRange = 9f, SpotAngle = 32f, RotationDegrees = new Vector3(-8, 180, 0) };
         root.AddChild(light);
