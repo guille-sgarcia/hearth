@@ -343,6 +343,7 @@ public partial class PeopleView : Node3D
         foreach (var rig in _rigs.Values) if (rig.Morphing != null) StepMorph(rig);
 
         if (snap.TimeScale > 0) _minutesASecond = snap.TimeScale;
+        _stopped = snap.TimeScale <= 0;
         state.Bodies.Clear();
         Look();
         Meet(snap);

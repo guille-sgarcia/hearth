@@ -23,6 +23,9 @@ public partial class PeopleView
         public MachineVisit? Visit;
     }
 
+    /// <summary>The world stands still, and whoever is on the way onto a machine with it.</summary>
+    bool _stopped;
+
     /// <summary>The part of the way in to a chore that is walked; in the rest the hands begin.</summary>
     const float Begun = 0.5f;
 
@@ -107,8 +110,9 @@ public partial class PeopleView
         var into = !dressed && cut ? Costume.Sport : Costume.Own;
         var before = visit.Now;
         float left = (float)(agent.HoldLeft / _minutesASecond);
-        visit.Step((float)_dt, agent.Stage, (float)agent.StageTime, left, dressed || cut || !rig.Asked[(int)Costume.Sport], rig.Wears != into, rig.Person!.Anim.Acts.Move == MachineVisit.GetOn);
-        if (visit.Now == MachineVisit.Part.Waits && before == visit.Now && visit.In - (float)_dt <= 0.35f && visit.In > 0.35f) rig.Person.Anim.Gesture(ActClips.For("stretch"));
+        float dt = _stopped ? 0 : (float)_dt;
+        visit.Step(dt, agent.Stage, (float)agent.StageTime, left, dressed || cut || !rig.Asked[(int)Costume.Sport], rig.Wears != into, rig.Person!.Anim.Acts.Move == MachineVisit.GetOn);
+        if (visit.Now == MachineVisit.Part.Waits && before == visit.Now && visit.In - dt <= 0.35f && visit.In > 0.35f) rig.Person.Anim.Gesture(ActClips.For("stretch"));
         if (visit.Now == MachineVisit.Part.Changes && before != visit.Now) rig.Person.Anim.Gesture(ActClips.For("whirl"));
         rig.Whirl = visit.Now == MachineVisit.Part.Changes ? MathF.Min(1, visit.In / MachineVisit.Turn) : 1;
         if (visit.Now == MachineVisit.Part.Changes ? rig.Whirl > 0.45f : before == MachineVisit.Part.Changes) Change(rig, into);
