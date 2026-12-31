@@ -88,9 +88,11 @@ public class ShowerTests
     public void NothingOfThemGoesThroughTheGlass(string look)
     {
         var wrong = new System.Collections.Generic.List<string>();
+        // (A body of this test's own: the ones the classes share are posed by others at the same time.)
+        var body = Hearth.People.FigureParts.Of(BodiesInMotionTests.Person(look).Person.Look).Dress();
         foreach (var move in new[] { 0.1, 0.9 }.SelectMany(roll => Acts.ForUse("bathe", "shower", null, roll).Moves).Select(m => m.Clip).Distinct())
         {
-            var m = new Hearth.MotionTool.Mannequin(BodiesInMotionTests.Person(look)); var script = Hearth.People.MotionScript.Find("do " + move); var most = new float[4];
+            var m = new Hearth.MotionTool.Mannequin(body); var script = Hearth.People.MotionScript.Find("do " + move); var most = new float[4];
             var (yaw, x, z) = ShowerWay.Room(move); var turn = new Godot.Basis(Godot.Vector3.Up, yaw);
             for (int f = 0; f < 60 * 7; f++)
             {
