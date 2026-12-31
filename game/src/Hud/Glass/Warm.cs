@@ -12,8 +12,14 @@ namespace Hearth.Hud.Glass;
 /// </summary>
 public sealed partial class Warm : Control
 {
-    /// <summary>Milliseconds of a frame it may take.</summary>
-    const double Slice = 1.0;
+    /// <summary>
+    /// Milliseconds of a frame it may take: much in the first seconds, while the lane is still coming in; after that a little, and only
+    /// on one frame of <see cref="Every"/>. (Each letter cut sends its whole sheet to the card again: on every frame that was 2 ms of it.)
+    /// </summary>
+    double Slice => Early ? 6.0 : 2.0;
+    const int Every = 4;
+    bool Early => Time.GetTicksMsec() - began < 4000;
+    int turn;
     /// <summary>The commonest first; then capitals, figures and points.</summary>
     const string Letters = "etaoinshrdlucmfwypgbvkqxjzABCDEFGHIJKLMNOPRSTUVWYZ0123456789.,·:+-−'’?!()…Q&%/";
 
@@ -69,6 +75,7 @@ public sealed partial class Warm : Control
 
     public override void _Process(double delta)
     {
+        if (!Early && ++turn % Every != 0) return;
         var from = Time.GetTicksUsec();
         while (asked.TryPeek(out var next) && Time.GetTicksUsec() - from < Slice * 1000)
         {
@@ -94,6 +101,15 @@ public sealed partial class Warm : Control
             if (OS.IsDebugBuild()) GD.Print($"Kit: {waiting} pictures and the letters of {Kit.Styles.Length} styles ready after {(Time.GetTicksMsec() - began) / 1000.0:0.0} s");
         }
     }
+
+    /// <summary>Has the code of these types compiled on another thread, so that its first use on a frame does not wait for it.</summary>
+    public static void Compile(params Type[] types) => System.Threading.Tasks.Task.Run(() =>
+    {
+        const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly;
+        foreach (var type in types.SelectMany((t) => t.GetNestedTypes(all).Prepend(t)).Where((t) => !t.ContainsGenericParameters))
+            foreach (var method in type.GetMethods(all))
+                if (!method.IsAbstract && !method.ContainsGenericParameters) System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(method.MethodHandle);
+    });
 
     public override void _Draw()
     {
