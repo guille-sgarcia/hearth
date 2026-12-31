@@ -52,7 +52,7 @@ public static class HomeCopies
         or "decor/table-lamp" or "decor/floor-lamp"
         or "living/table-lamp" or "living/floor-lamp" or "living/side-table" or "living/loveseat"
         or "sofa" or "living/sofa" or "living/armchair" or "living/coffee-table"
-        or "table" or "dining/dining-chair" or "television" or "living/television";
+        or "town-cab" or "town-patrol" or "table" or "dining/dining-chair" or "television" or "living/television";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish, bool propTint = false)
