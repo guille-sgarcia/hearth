@@ -1,0 +1,23 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/bedroom.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "top": [
+      0,
+      0.586,
+      0
+    ],
+    "pull": [
+      0,
+      0.446,
+      0.226
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "bedroom/nightstand"
+}
