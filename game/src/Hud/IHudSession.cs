@@ -53,7 +53,8 @@ public abstract record HudCommand(string Kind)
     /// <summary>A need was pressed: go for the best thing for it (<see cref="NeedOrder"/>).</summary>
     public sealed record SeeTo(string AgentId, string Need, bool Now = false) : HudCommand("seeTo");
     /// <summary>Stop what the agent does now (or a household member's trip).</summary>
-    public sealed record Stop(string AgentId) : HudCommand("stop");
+    /// <param name="Channel">Only this of several things they do at once ("posture", "hands", "attention"); empty: all of it.</param>
+    public sealed record Stop(string AgentId, string Channel = "") : HudCommand("stop");
     /// <summary>Take a waiting use off the agent's list.</summary>
     public sealed record Drop(string AgentId, int Index) : HudCommand("drop");
     public sealed record Stairs(string AgentId, string StairId) : HudCommand("stairs");

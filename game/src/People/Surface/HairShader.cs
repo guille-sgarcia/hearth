@@ -13,7 +13,8 @@ static class HairShader
     /// A lock is a ribbon with its hairs cut out of it: they thin toward its sides and end one by one, so what lies
     /// under shows between them. The volume under the locks thins the same way toward the hairline.
     /// </param>
-    public static string Code(bool locks) => @"shader_type spatial;
+    public static string Code(bool locks) => FaceForm.Calmed(Written(locks));
+    static string Written(bool locks) => @"shader_type spatial;
 render_mode skip_vertex_transform, cull_disabled, alpha_to_coverage;
 uniform float roughness_base = 0.72;
 uniform float shine = 0.6;
@@ -102,6 +103,16 @@ void light() {
 	vec3 tint = pow(clamp(ALBEDO, 0.0, 1.0), vec3(0.8));
 	SPECULAR_LIGHT += (vec3(0.045) * s1 * rim * (0.35 + 1.3 * fine) + tint * s2 * 0.42) * facing * shine * gloss * buried * light * " + (locks ? "1.0" : "0.25") + @";
 	SPECULAR_LIGHT += tint * pow(vdl, 5.0) * across * 0.22 * shine * light;
+	// Black hair gives nearly nothing of its own back, and by dusk was a hole in the shape of a head. What shows its volume is the sky along its
+	// edge and in a broad band over the crown, broken by the strands: laid on dark hair only, by whatever sun or moon there is, in shadow too.
+	float black = 1.0 - smoothstep(0.012, 0.11, dot(ALBEDO, vec3(0.333)));
+	if (LIGHT_IS_DIRECTIONAL && black > 0.0) {
+		vec3 up_ = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz; float ndv_ = clamp(dot(NORMAL, VIEW), 0.0, 1.0), over = 0.5 + 0.5 * dot(NORMAL, up_);
+		float edge_ = pow(1.0 - ndv_, 2.5) * (0.35 + 0.65 * over), band = dot(t, normalize(VIEW + up_ * 0.9)); band = pow(max(0.0, 1.0 - band * band), 9.0) * over;
+		float sun_ = dot(LIGHT_COLOR, vec3(0.333));
+		// (By day the light itself shows it: a third of this, then.)
+		SPECULAR_LIGHT += (vec3(0.0135, 0.0135, 0.0150) + hair_color * 0.10) * black * clamp(gloss * 1.6, 0.45, 1.0) * (edge_ * 1.35 + band * (0.15 + 0.95 * fine) * buried) * (1.0 - inner) * smoothstep(0.0, 0.12, sun_) * mix(1.0, 0.35, smoothstep(0.5, 1.6, sun_));
+	}
 	// (The sky's return is laid on every surface in one cool tone. Hair gives it back in its own, and its inner side gives none: blue-grey
 	// on red hair, it was the lining of another wig.)
 	vec3 lit_ = DIFFUSE_LIGHT, shone = SPECULAR_LIGHT, own_ = mix(vec3(1.0), ALBEDO / max(max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)), 0.004), 0.85);

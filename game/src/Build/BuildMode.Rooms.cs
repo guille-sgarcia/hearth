@@ -29,6 +29,8 @@ public partial class BuildMode
     List<RoomScore>? _beforeScoreCache;
     Transform3D _lastTagCam;
     bool _lastTagHide;
+    /// <summary>The window, the interface's size and the shelf's edge the tags were last placed for.</summary>
+    (Vector2 Window, float Scale, float Top, float Foot) _lastTagRoom;
 
     string RoomScoreKey(HouseholdModel m) =>
         $"{m.Walls.Count}|{m.Openings.Count}|{m.Furniture.Count}|{m.FloorFinishes.Count}|"
@@ -104,11 +106,13 @@ public partial class BuildMode
         if (_roomTags == null || Camera == null) return;
         var hide = Slip != null;
         var cam = Camera.GlobalTransform;
-        if (!force && hide == _lastTagHide && cam.Origin.DistanceSquaredTo(_lastTagCam.Origin) < 1e-6f && cam.Basis.Z.Dot(_lastTagCam.Basis.Z) > 0.999999f)
+        var window = GetViewport().GetVisibleRect().Size;
+        var scale = Kit.ScaleFor(window);
+        var room = (window, scale, _hud.TopsFoot, _hud.ShelfTop);
+        if (!force && room == _lastTagRoom && hide == _lastTagHide && cam.Origin.DistanceSquaredTo(_lastTagCam.Origin) < 1e-6f && cam.Basis.Z.Dot(_lastTagCam.Basis.Z) > 0.999999f)
             return;
         _lastTagCam = cam;
-        _lastTagHide = hide;
-        var scale = Kit.ScaleFor(GetViewport().GetVisibleRect().Size);
+        (_lastTagHide, _lastTagRoom) = (hide, room);
         _roomTags.Scale = new Vector2(scale, scale);
         foreach (var (chip, at) in _tagSpots)
         {
@@ -117,7 +121,11 @@ public partial class BuildMode
             chip.Visible = !behind;
             if (behind) continue;
             var screen = Camera.UnprojectPosition(at) / scale;
-            chip.Position = (screen - chip.Size * 0.5f).Round();
+            // Whole or not at all: inside the window, under the tools and over the shelf while its room is in the picture.
+            var within = new Rect2(12, _hud.TopsFoot + 8, window.X / scale - 24, Mathf.Max(0, _hud.ShelfTop - _hud.TopsFoot - 16));
+            var size = chip.GetCombinedMinimumSize();
+            chip.Visible = within.HasPoint(screen);
+            chip.Position = (screen - size * 0.5f).Clamp(within.Position, (within.End - size).Max(within.Position)).Round();
         }
     }
 

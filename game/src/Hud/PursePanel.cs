@@ -62,6 +62,7 @@ public sealed class PursePanel
 
         var body = Root.Body;
         var innerW = Root.Inner;
+        using var kept = Nav.Keep(Root);
         HudParts.Clear(body);
 
         var ledger = Kit.Column(6);
@@ -69,7 +70,7 @@ public sealed class PursePanel
         if (!s.Owned && s.Rent > 0) Line(ledger, "Rent, tonight", s.Rent, false);
         foreach (var cost in purse.Costs) Line(ledger, cost.Label, cost.Marks, false);
         if (purse.Costs.Count > 0)
-            ledger.AddChild(Kit.Words("Taken at six each morning. What the purse cannot meet is gone without, never owed.", 18, 540, Kit.Soft, wrap: true, most: innerW));
+            ledger.AddChild(Kit.Words(!s.Owned && s.Rent > 0 ? "The rent goes at midnight; what is short of it stays owed. The rest goes at six in the morning; what the purse cannot meet is gone without." : "Taken at six each morning. What the purse cannot meet is gone without, never owed.", 18, 540, Kit.Soft, wrap: true, most: innerW));
 
         if (s.RentNote.Length > 0)
         {

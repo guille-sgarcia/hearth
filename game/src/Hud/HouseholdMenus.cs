@@ -45,7 +45,12 @@ public sealed class HouseholdMenus : InfoPanel
         Root.Body.AddChild(detail);
         list.AddChild(empty);
         for (int i = 0; i < 10; i++) AddRow();
-        search.TextSubmitted += _ => Nav.Into(list, tabs);
+        search.TextSubmitted += _ =>
+        {
+            search.ReleaseFocus();
+            Nav.On = true;
+            Nav.Into(list, tabs);
+        };
 
         heading = new Heading(head.Head, large: true);
         detail.AddChild(heading.Row);

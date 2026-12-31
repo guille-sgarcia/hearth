@@ -105,6 +105,8 @@ public sealed record HudQueueItem(string Kind, string AgentId, int Index, string
 {
     /// <summary>A waiting use that can move up one place on the list.</summary>
     public bool Raisable { get; init; }
+    /// <summary>Of what runs: which of the things a person can do at once it is ("posture", "hands", "attention"); Stop ends that one.</summary>
+    public string Channel { get; init; } = "";
     public double Duration { get; init; }
     public double Remaining { get; init; }
 }
@@ -258,6 +260,10 @@ public sealed record HudState
     public List<DutyView> Duties { get; init; } = new();
     /// <summary>The workplace the person works or stands in, or empty.</summary>
     public string DutyHere { get; init; } = "";
+    /// <summary>The workplace they are on duty at: on a shift there, or in it and employed there; else empty.</summary>
+    public string OnDuty { get; init; } = "";
+    /// <summary>They are on a shift now, not only in the place they work at.</summary>
+    public bool OnShift { get; init; }
 
     public List<HudQueueItem> Queue { get; init; } = new();
     public HudCard? Card { get; init; }

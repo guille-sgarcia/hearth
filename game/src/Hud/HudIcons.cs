@@ -74,18 +74,7 @@ public static class HudIcons
         _ => "heart",
     };
 
-    public static string Emotion(string emotion) => emotion switch
-    {
-        "happy" or "cheerful" or "content" => "smiley",
-        "flirty" => "smiley-wink",
-        "angry" => "smiley-angry",
-        "hungry" => "fork-knife",
-        "tired" => "moon",
-        "lonely" => "users",
-        "grubby" => "drop",
-        "sad" or "tense" or "uneasy" => "smiley-sad",
-        _ => "smiley",
-    };
+    public static string Emotion(string emotion) => Glass.ActionIcons.Emotion(emotion);
 
     /// <summary>The picture for a cause of the mood, by what it says and where it comes from.</summary>
     public static string Cause(HudCause cause)

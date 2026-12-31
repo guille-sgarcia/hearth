@@ -108,7 +108,7 @@ public partial class PlayBuild : Node
 
         public override void _Ready()
         {
-            frame = new Control { Name = "Frame", MouseFilter = Control.MouseFilterEnum.Stop, Theme = Kit.Theme() };
+            frame = new Control { Name = "Frame", MouseFilter = Control.MouseFilterEnum.Stop, MouseForcePassScrollEvents = false, Theme = Kit.Theme() };
             AddChild(frame);
             dimmer = new Dimmer();
             frame.AddChild(dimmer);
@@ -130,6 +130,8 @@ public partial class PlayBuild : Node
 
             rows = sheet.Body;
 
+            // (The game behind it gets no key while it is up: neither the camera, nor the next person, nor Build.)
+            Nav.Alone = this;
             GetViewport().SizeChanged += Relayout;
             Relayout();
             Kit.Show(sheet, true);
@@ -137,9 +139,13 @@ public partial class PlayBuild : Node
             Nav.Into(sheet);
         }
 
-        public override void _ExitTree() => GetViewport().SizeChanged -= Relayout;
+        public override void _ExitTree()
+        {
+            GetViewport().SizeChanged -= Relayout;
+            if (Nav.Alone == null || Nav.Alone == this) Nav.Alone = null;
+        }
 
-        void Dismiss()
+        public void Dismiss()
         {
             closed();
             QueueFree();
@@ -147,13 +153,28 @@ public partial class PlayBuild : Node
 
         public override void _Input(InputEvent e)
         {
-            Nav.See(e);
+            Nav.See(e, GetViewport(), open: true);
             if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B })
             {
                 Dismiss();
                 GetViewport().SetInputAsHandled();
             }
-            else if (e is InputEventMouseButton { Pressed: true } click)
+            else if (e is InputEventKey or InputEventJoypadButton)
+            {
+                // The keys that go round in the sheet and press what they are on; the first of them comes into it. All others end here.
+                var goes = e is InputEventKey { Keycode: Key.Tab or Key.Up or Key.Down or Key.Left or Key.Right }
+                    or InputEventJoypadButton { ButtonIndex: JoyButton.DpadUp or JoyButton.DpadDown or JoyButton.DpadLeft or JoyButton.DpadRight };
+                var presses = e is InputEventKey { Keycode: Key.Enter or Key.KpEnter or Key.Space } or InputEventJoypadButton { ButtonIndex: JoyButton.A };
+                var inside = GetViewport().GuiGetFocusOwner() is { } on && sheet.IsAncestorOf(on);
+                if (inside && (goes || presses)) return;
+                if (goes && e.IsPressed())
+                {
+                    Nav.On = true;
+                    Nav.Into(sheet.Body, sheet);
+                }
+                GetViewport().SetInputAsHandled();
+            }
+            else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click)
             {
                 var scale = Kit.ScaleFor(GetViewport().GetVisibleRect().Size);
                 if (!sheet.GetGlobalRect().HasPoint(click.Position / scale))
@@ -199,6 +220,7 @@ public partial class PlayBuild : Node
             });
             if (!GodotObject.IsInstanceValid(rows) || serial != request) return;
             purseLabel.Text = $"{purseMarks:0} marks";
+            using var kept = Nav.Keep(sheet);
             foreach (var child in rows.GetChildren()) { rows.RemoveChild(child); child.QueueFree(); }
             bool primaryUsed = false;
 
@@ -257,6 +279,7 @@ public partial class PlayBuild : Node
 
             void ConfirmSell(string lot, string name, double sellFor)
             {
+                using var asks = Nav.Keep(sheet);
                 HudParts.Clear(rows);
                 var card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
                 var box = new StyleBoxFlat { BgColor = new Color(Colors.White, 0.94f), BorderColor = new Color(Kit.Ink, 0.16f), ContentMarginLeft = 18, ContentMarginRight = 18, ContentMarginTop = 16, ContentMarginBottom = 16, AntiAliasingSize = 0.7f };
@@ -372,7 +395,7 @@ public partial class PlayBuild : Node
     public override void _UnhandledInput(InputEvent e)
     {
         if (!Menu.Prefs.Is(e, "build")) return;
-        if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
+        if (Nav.Has(GetViewport()) is Nav.Holder.Field or Nav.Holder.Sheet) return;
         if (Build.Active) Build.Done();
         else Open();
         GetViewport().SetInputAsHandled();
@@ -384,6 +407,8 @@ public partial class PlayBuild : Node
     public async void OpenLot(string? lot)
     {
         if (Active || !Build.IsInsideTree()) return;
+        // (Build works on a copy of the day: a plot bought in the sheet meanwhile would be gone again at Done.)
+        if (_homesModal != null && IsInstanceValid(_homesModal)) _homesModal.Dismiss();
         _opening = true;
         // (Before the copy is taken, so the guide's mark is in it.)
         _session.Post(new Hearth.Hud.HudCommand.Tried("build"));
@@ -428,7 +453,7 @@ public partial class PlayBuild : Node
             Duties.SettleLay(world);
             if (changed || lay) _session.Sim.ReplaceWorld(world);
             if (changed && Build.Checklist is { Ready: true } && world.PlotOwners.ContainsKey(world.BuildingLot))
-                _session.Say("Your new home is ready. Open Move to move in");
+                _session.Say("Your new home is ready. Move in from Homes, the house at the top right");
         }
         _world = null;
         _session.Sim.Pace = _pace;

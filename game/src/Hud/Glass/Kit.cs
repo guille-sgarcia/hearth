@@ -140,7 +140,7 @@ public static class Kit
     /// </summary>
     internal static readonly (int Size, int Weight, bool Figures)[] Styles =
     [
-        (20, 640, false), (20, 720, false), (20, 730, false), (20, 620, false), (18, 540, false), (18, 700, false), (18, 660, false), (18, 600, false), (18, 600, true), (18, 620, false), (18, 640, false),
+        (20, 640, false), (20, 720, false), (20, 730, false), (20, 620, false), (18, 540, false), (18, 700, false), (18, 660, false), (18, 600, false), (18, 600, true), (18, 560, true), (18, 620, false), (18, 640, false),
         (19, 560, false), (19, 600, false), (19, 640, false), (19, 620, false), (19, 680, false), (19, 720, false), (24, 750, false), (28, 760, true), (21, 740, true), (21, 780, true),
         (18, 560, false), (18, 580, false), (20, 600, false), (20, 680, false), (20, 700, false), (20, 740, false), (21, 720, false), (21, 740, false), (22, 700, false), (22, 720, false), (22, 740, false),
         (23, 740, false), (24, 740, false), (24, 720, false), (25, 760, false), (26, 760, false), (27, 760, false), (34, 760, false), (23, 660, false), (25, 720, true), (21, 640, false), (21, 700, false), (21, 600, false), (20, 660, false), (19, 700, false), (19, 660, false), (19, 540, false), (22, 760, true), (22, 760, false), (21, 760, true), (20, 760, true), (19, 720, true), (18, 760, true), (18, 700, true), (18, 680, true), (18, 640, true), (19, 680, true), (21, 660, false), (22, 740, false), (23, 720, true), (23, 710, false), (23, 760, false), (18, 620, false), (38, 780, false), (42, 780, false), (24, 780, false), (30, 760, false), (19, 560, true), (19, 700, true), (18, 540, true), (18, 720, true), (18, 680, false), (18, 660, true), (19, 580, false), (20, 700, true),

@@ -1,0 +1,94 @@
+# Build by its keys: Space where the mouse aims buys nothing at a cursor nobody sees, the search gives the keys back, Tab goes round, any angle can be typed.
+# godot --path game -- --script=game/scripts/build-keys.txt --new --hour=11 --picture=low --max-people=3 --passers=off
+given still mira
+given at mira 9.0,8.0
+given purse 400
+expect purse 400
+click hud Build
+expect build on
+click hud Beds
+click hud Plain bed
+hover ground 6,5.5
+key Space
+expect built bed 0
+# (The cursor has come to where the mouse was: now it is seen, and the next press lays the bed there.)
+key Space
+expect built bed 1
+key Z
+expect built bed 0
+key Escape
+# In the search each letter is a letter; Escape gives the keys back, and so does a press on the house.
+click hud Search
+expect focus Search
+key R
+key B
+expect build on
+key Escape
+expect not focus Search
+expect build on
+click hud Search
+click ground 6,5.5
+expect not focus Search
+# Tab: the catalogue, the tools, the house again, each with the keyboard in it.
+hover empty
+key Tab
+expect focus Tiles
+key Tab
+expect focus BuildTools
+key Tab
+expect not focus BuildTools
+# Any angle.
+click hud Search
+key Backspace
+key Backspace
+hover ground 6,5.5
+click hud Beds
+click hud Plain bed
+hover ground 6,5.5
+click hud TrayAngle
+key 3
+key 0
+key Enter
+wait 30
+expect angle 30
+shot build-keys-1-angle.png
+# Left without Enter it is as it was. R on a piece in hand turns it, and a stair stands square whatever was typed before.
+click hud TrayAngle
+key 4
+key 5
+key Escape
+wait 10
+expect angle 30
+expect not text 45
+# R turns the one in hand by a quarter, and the field says so.
+hover ground 6,5.5
+key R
+expect angle 120
+key Escape
+click hud Plain bed
+click hud TrayAngle
+key 0
+key Enter
+click ground 6,5.5
+expect built bed 1
+# The question at the end keeps the keyboard, and Escape stays.
+key Escape
+hover empty
+key Escape
+expect text Leave build mode?
+key Tab
+expect focus BuildConfirm
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+expect focus BuildConfirm
+key Escape
+expect build on
+# Notes of the rooms after the window has changed its size.
+set window 1280,720
+wait 30
+shot build-keys-3-rooms.png
+click hud Done
+expect build off

@@ -170,6 +170,8 @@ public static class HudCapture
         var duties = Workplaces.WORK_SITES.Select((site) => Duties.DutyViewOf(world, site.Id)).Where((v) => v != null).Select((v) => v!).ToList();
         var onShift = player.Action?.Type == "shift" ? player.Action.WorkplaceId : null;
         var here = onShift ?? Workplaces.InsideWorkplace(player.X, player.Z)?.Id ?? "";
+        // (In a shop as a customer they are not on duty there.)
+        var onDuty = onShift ?? (here.Length > 0 && Careers.JobNow(world, player.Id)?.WorkplaceId == here ? here : "");
 
         var people = new Dictionary<string, HudPerson>();
         foreach (var agent in world.Agents)
@@ -232,6 +234,8 @@ public static class HudCapture
             Weekday = Calendar.WeekdayName(world.Clock.Day),
             Duties = duties,
             DutyHere = here,
+            OnDuty = onDuty,
+            OnShift = onShift != null,
             Queue = QueueOf(world, player),
             Card = cardTarget != null ? CardFor(world, player, cardTarget) : null,
             Talks = TalksNear(world, player),
@@ -627,13 +631,13 @@ public static class HudCapture
         string NameOf(string? id) => id != null ? world.Objects.FirstOrDefault((o) => o.Id == id)?.Label ?? "" : "";
         var items = new List<HudQueueItem>();
         var body = Channels.ReadChannels(player);
-        foreach (var action in new[] { body.Posture, body.Hands, body.Attention })
+        foreach (var (action, channel) in new[] { (body.Posture, "posture"), (body.Hands, "hands"), (body.Attention, "attention") })
         {
             if (action == null) continue;
             var run = DescribeRunning(world, player, action, NameOf);
             if (run == null) continue;
             var leaving = run.Value.Stage == "exit";
-            var hint = leaving ? "Getting up" : run.Value.Stage is "walk" or "ride" ? "Stop the trip" : run.Value.Stage == "talk" ? "End the chat" : "Stop";
+            var hint = leaving ? "Getting up" : run.Value.Stage is "walk" or "ride" ? "Stop the trip" : run.Value.Stage == "talk" ? "End the chat" : action.Type == "shift" ? "Leave the shift" : "Stop";
             var clock = durations.GetOrCreateValue(action);
             // Timed actions count down in minutes. Walking to the piece counts down in metres.
             var left = action.Remaining ?? 0;
@@ -648,7 +652,7 @@ public static class HudCapture
                 }
             }
             clock.Duration = Math.Max(clock.Duration, left);
-            items.Add(new HudQueueItem("stop", player.Id, -1, run.Value.Label, run.Value.Place, leaving, hint) { Remaining = left, Duration = clock.Duration });
+            items.Add(new HudQueueItem("stop", player.Id, -1, run.Value.Label, run.Value.Place, leaving, hint) { Channel = channel, Remaining = left, Duration = clock.Duration });
         }
         var queue = player.Queue ?? new List<QueuedUse>();
         for (var i = 0; i < queue.Count; i++)
@@ -691,6 +695,8 @@ public static class HudCapture
             return (next.Label ?? Fallback(next.Verb, next.Clip), name(next.ObjectId), "walk");
         }
         if (action.Type == "use") return (action.Label ?? Fallback(action.Verb, action.Clip), name(action.ObjectId), action.Stage ?? "hold");
+        // (A row of its own, or the stop on a lunch eaten at work would seem to be all there is and end the shift with it.)
+        if (action.Type == "shift") return ("Working", Workplaces.WorkSiteById(action.WorkplaceId ?? "")?.Name ?? "", "hold");
         return null;
     }
 

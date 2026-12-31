@@ -51,7 +51,7 @@ public sealed partial class MenuLayer : CanvasLayer
         root = new Control { Name = "Root", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore, Theme = Kit.Theme() };
         AddChild(root);
 
-        shade = new Dimmer { MouseFilter = Control.MouseFilterEnum.Stop };
+        shade = new Dimmer { MouseFilter = Control.MouseFilterEnum.Stop, MouseForcePassScrollEvents = false };
         root.AddChild(shade);
 
         stage = new Control { Name = "Stage", MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -80,7 +80,7 @@ public sealed partial class MenuLayer : CanvasLayer
         sheetFoot = Kit.Column(10);
         inner.AddChild(sheetFoot);
 
-        askShade = new ColorRect { Color = new Color(Kit.Ink, 0.52f), MouseFilter = Control.MouseFilterEnum.Stop, Visible = false };
+        askShade = new ColorRect { Color = new Color(Kit.Ink, 0.52f), MouseFilter = Control.MouseFilterEnum.Stop, MouseForcePassScrollEvents = false, Visible = false };
         root.AddChild(askShade);
         asks = new Control { Name = "Asks", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
         root.AddChild(asks);
@@ -347,7 +347,7 @@ public sealed partial class MenuLayer : CanvasLayer
     public override void _Input(InputEvent e)
     {
         if (!Active) return;
-        Nav.See(e);
+        Nav.See(e, GetViewport(), open: true);
         if (capturing != null)
         {
             if (Capture(e)) GetViewport().SetInputAsHandled();

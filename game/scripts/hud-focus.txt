@@ -1,0 +1,102 @@
+# Who has the keyboard: what the mouse left behind is not pressed, a sheet over the game keeps its keys, a panel made anew gives the focus back.
+# godot --path game -- --script=game/scripts/hud-focus.txt --new --hour=11 --picture=low --max-people=4 --faces=jonah,adele --passers=off
+given still mira
+given autonomy mira off
+given at mira 10.6,5.4
+given still jonah
+given autonomy jonah off
+given at jonah 9.4,4.6
+see 10,5,0.6,0.95,9
+given question none
+hover empty
+# An arrow, then the mouse, then Space: the day is held; nothing nobody sees marked is pressed.
+key Up
+expect focus Portrait
+hover hud Clock
+key Space
+expect held
+expect not open Life
+key Space
+expect not held
+# The same with Escape: one press is enough for the menu.
+key Up
+hover hud PeopleButton
+wait 40
+key Escape
+wait 20
+expect open Choices
+wait 40
+key Escape
+wait 40
+expect not open Choices
+# The wheel and the right button move the camera: a panel stays.
+click hud PeopleButton
+expect open PeopleMenu
+wheel up 2
+expect open PeopleMenu
+drag right 60,0
+expect open PeopleMenu
+# Opened by the mouse, Tab goes on in it, not to the next person.
+key Tab
+expect playing mira
+expect focus PeopleMenu
+hover hud Clock
+# In its search every letter is a letter.
+click hud SearchPeople
+expect focus SearchPeople
+key J
+key B
+expect open PeopleMenu
+expect not open JournalSheet
+expect build off
+key Escape
+expect not open PeopleMenu
+# The sheet of homes has the keys to itself: no Build under it, no next person, no journal, no pause.
+click hud HomesButton
+click hud Move house
+wait 20
+key B
+wait 20
+expect build off
+key J
+expect not open JournalSheet
+key Space
+expect not held
+key Tab
+expect playing mira
+expect focus Homes
+key Escape
+wait 20
+expect not focus Homes
+# Dress is made anew at each choice: the keyboard stays in it, on what was chosen.
+click hud MoreButton
+click hud MoreMenu/Dress
+expect open Wardrobe
+key Down
+expect focus Wardrobe
+# (The first is the panel's x; on to the clothes.)
+key Tab
+key Tab
+key Tab
+key Tab
+key Enter
+wait 20
+expect focus Wardrobe
+key Tab
+expect playing mira
+expect focus Wardrobe
+key Escape
+expect not open Wardrobe
+hover empty
+# Two things at once are both in the queue, each with its own stop.
+given use mira ash-seat sit
+wait 5 minutes
+given use mira ash-table eat
+wait 2 minutes
+expect listed Sit
+expect listed Eat
+wait 30
+shot focus-1-both.png
+click hud Queue/Stop
+wait 3 minutes
+expect not listed Sit

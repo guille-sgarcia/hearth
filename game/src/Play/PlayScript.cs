@@ -390,6 +390,8 @@ public partial class PlayScript : Node
     /// <summary><c>first STEP</c>: the longest a frame's own work (scripts, layout, the HUD's drawing) takes while something opens, against the usual.</summary>
     async Task<string?> Slowest(string step)
     {
+        // (Without a screen nothing is drawn and no frame can be timed: the step is taken all the same, for those after it.)
+        if (Blind) return await Do(step) ?? SKIP;
         ulong began = 0;
         var took = new List<double>(128);
         long local = 0, peakAllocation = 0;
@@ -482,7 +484,7 @@ public partial class PlayScript : Node
         if (key == Key.None) return "no such key";
         foreach (var down in new[] { true, false })
         {
-            Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = down, ShiftPressed = parts.Contains("Shift"), CtrlPressed = parts.Contains("Ctrl") });
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Unicode = down && key is >= Key.A and <= Key.Z or >= Key.Key0 and <= Key.Key9 ? char.ToLowerInvariant((char)key) : 0, Pressed = down, ShiftPressed = parts.Contains("Shift"), CtrlPressed = parts.Contains("Ctrl") });
             await Frames(1);
         }
         return null;
@@ -1123,6 +1125,7 @@ public partial class PlayScript : Node
             case "pace": return state.Pace == (int)Num(arg) ? null : $"it is {state.Pace}";
             case "build": return _build.Build.Active == (arg == "on") ? null : _build.Active
                 ? $"it is open; it says: {_build.Build.Said}" : "it is shut";
+            case "angle": return Math.Abs(_build.Build.AngleNow - Num(arg)) < 0.2 ? null : $"it stands at {_build.Build.AngleNow}";
             case "built":
             {
                 var ask = arg.Split(' ');

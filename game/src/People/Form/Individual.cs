@@ -113,11 +113,11 @@ public static class Individual
         return new Rgb(light * 1.35f, light * 0.86f, light * 0.58f);
     }
 
-    /// <summary>What years do to a face and a body, as targets at full age: flesh lower and thinner, bone nearer the skin.</summary>
+    /// <summary>What years do to a face and a body, as targets at full age: flesh lower, and a little thinner: the lines are the skin's (<see cref="SkinRelief"/>), and the cheeks stay cheeks.</summary>
     public static readonly (string Target, double Much)[] Years =
     [
-        ("eye-bag-incr", 0.6), ("eye-eyefold-down", 0.45), ("eye-height2-decr", 0.2), ("cheek-trans-down", 0.6), ("cheek-inner-decr", 0.45), ("cheek-volume-decr", 0.35), ("chin-jaw-drop-incr", 0.5),
-        ("neck-double-incr", 0.25), ("ear-lobe-incr", 0.6), ("ear-scale-incr", 0.25), ("nose-point-down", 0.25), ("nose-volume-incr", 0.2), ("upperlip-volume-decr", 0.6), ("lowerlip-volume-decr", 0.4),
+        ("eye-bag-incr", 0.45), ("eye-eyefold-down", 0.45), ("eye-height2-decr", 0.05), ("cheek-trans-down", 0.45), ("cheek-inner-decr", 0.12), ("cheek-volume-decr", 0.05), ("chin-jaw-drop-incr", 0.35),
+        ("neck-double-incr", 0.25), ("ear-lobe-incr", 0.6), ("ear-scale-incr", 0.25), ("nose-point-down", 0.25), ("nose-volume-incr", 0.2), ("upperlip-volume-decr", 0.35), ("lowerlip-volume-decr", 0.2),
         ("mouth-angles-down", 0.12), ("forehead-temple-decr", 0.3), ("eyebrows-height-down", 0.25), ("stomach-tone-decr", 0.4), ("upperarm-muscle-decr", 0.35), ("lowerleg-muscle-decr", 0.3), ("upperleg-muscle-decr", 0.3), ("buttocks-volume-decr", 0.3),
     ];
 }
