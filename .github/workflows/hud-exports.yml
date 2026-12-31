@@ -11,7 +11,7 @@ jobs:
         include:
           - { name: before, ref: 82ec041d }
           - { name: after, ref: 76bba7deb0a132709c9f63d4a8c0d4c2a981d9f4 }
-          - { name: lampfix, ref: ${{ github.sha }} }
+          - { name: lampfix, ref: "${{ github.sha }}" }
     env: { V: 4.7.2-stable }
     steps:
       - uses: actions/checkout@v4
