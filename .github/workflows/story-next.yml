@@ -16,25 +16,35 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: "8.0.x" }
       - run: dotnet test game/tests --configuration Release
-  couples:
+  soak:
     strategy:
       fail-fast: false
       matrix:
-        arm: [next, merged, alone, quiet]
-        seeds: [701-712, 713-724, 725-736, 737-748, 749-760, 761-772, 773-784, 785-796]
+        lane: [fresh, own, classic, house]
+        seeds: [2101-2103, 2104-2106, 2107-2109, 2110-2112]
+        include:
+          - { lane: fresh, seeds: 1346-1346 }
+          - { lane: house, seeds: 1315-1315 }
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
-        with: { path: story }
-      - uses: actions/checkout@v4
-        with: { path: next, ref: 602871ba706620005ba9c0fe983d8ce9f2e20ac5 }
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: "8.0.x" }
-      - env:
-          HEARTH_COUPLES: "${{ matrix.seeds }}"
-          HEARTH_ARM: "${{ (matrix.arm == 'alone' || matrix.arm == 'quiet') && matrix.arm || '' }}"
+      - env: { HEARTH_LANE: "${{ matrix.lane }}", HEARTH_POOR: "1", HEARTH_SOAK: "28:${{ matrix.seeds }}" }
         run: |
-          cp story/game/tests/Sim/MovingInFigures.cs next/game/tests/Sim/
-          D=${{ matrix.arm == 'next' && 'next' || 'story' }}
-          dotnet test $D/game/tests -c Release --filter "FullyQualifiedName~CouplesInThreeWeeks" --logger "console;verbosity=detailed" | grep -E "COUPLES|error CS" | sort -u | sed "s/^ */${{ matrix.arm }} /"
+          dotnet test game/tests --configuration Release --filter "FullyQualifiedName~TheLongRun" --logger "console;verbosity=detailed" > log.txt || true
+          grep -E "error CS|HUNGRY|^ +seed" log.txt | sort -u | sed 's/^/SOAK ${{ matrix.lane }} /'
+          test "$(grep -oE "seed [0-9]+: [0-9]+ faults" log.txt | sort -u | grep -vc ": 0 faults")" = 0
+  solo:
+    strategy:
+      fail-fast: false
+      matrix: { seeds: [811-812, 813-814, 815-816, 817-818, 819-820, 821-822, 823-824, 825-826, 827-828, 829-830, 831-832, 833-834] }
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - env: { HEARTH_SOLO: "1", HEARTH_PACE: "84:${{ matrix.seeds }}" }
+        run: dotnet test game/tests --configuration Release --filter "FullyQualifiedName~ThePaceInFigures" --logger "console;verbosity=detailed" | grep -E "error CS|PACE| Passed| Failed"

@@ -51,7 +51,7 @@ public class StoryTruthTests
     public void WhoeverPaysHasPaidAndNothingComesOfNothing()
     {
         // (Out of the lane: across the water, to the rent agent, or for a present. Into it: the shop, by name.)
-        var leaves = new Dictionary<string, double> { ["relative/money"] = -15, ["rent/pay"] = -14, ["birthday/gift"] = -8 };
+        var leaves = new Dictionary<string, double> { ["relative/money"] = -15, ["rent/pay"] = -14, ["birthday/gift"] = -8, ["savings/treat"] = -15, ["good_news/flowers"] = -5 };
         var moved = 0;
         foreach (var def in Situations.ALL)
         {
@@ -298,11 +298,11 @@ public class StoryTruthTests
         var checkedBoth = 0;
         foreach (var (id, choice, good, bad) in new[]
         {
-            ("clinic.splinter", "Ask the splinter", "six fingers", "it did have a name"),
-            ("dye-works.own colour", "See what they can do", "front window", "waistcoat"),
-            ("stall-keeper.cheese", "Sell it as a rarity", "four more", "another dog"),
+            ("clinic.splinter", "Make a game", "six fingers", "it did have a name"),
+            ("dye-works.own colour", "Stay late", "front window", "waistcoat"),
+            ("stall-keeper.cheese", "Sell the cheese", "four more", "another dog"),
             ("print-shop.misprint", "Say nothing", "{B} knew".Replace("{B}", "Lorne"), "Harvest Marker is what everyone calls it"),
-            ("orchard.graft", "Do the cut", "mouse's ear", "did not take"),
+            ("orchard.graft", "Cut the graft", "mouse's ear", "did not take"),
         })
         {
             var (won, lost) = (0, 0);

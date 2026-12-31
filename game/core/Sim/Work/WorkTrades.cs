@@ -291,7 +291,7 @@ public static partial class WorkMoments
             Trade(C, "own colour", "There is a vat over, at the end of the day, with a bit of everything in it. {B} says, not turning round, that somebody might as well see what they can do. {M} has moved back to give them room.",
                 Try(C, "Stay late and dye something of your own", Hint(C, "A late evening, and you may make something new"), 0.45, "It is the colour of the sky just after the lamplighter has gone by. {B} has asked what went into it, and they do not entirely know", G(boss: 9, tire: 8, skill: 7, fun: 10), "It is brown. It is a very sincere brown", G(tire: 8, skill: 6, crew: 3),
                     new(4, 7, "{B} has hung a yard of {me}'s colour in the front window, with no price on it. People keep coming in to ask", G(boss: 8, marks: 6) with { Mood = "My colour, in the window", Felt = 8 }, "My colour is in the window", 0.7, 0.75, new(4, 7, "{M} has had a waistcoat made out of {me}'s brown, and wears it with great pride, and it is truly awful", G(crew: 7, fun: 6), "{M}'s brown waistcoat", 0.4))),
-                Way(C, "Go home", Hint(C, "You keep your evening"), "{M} tipped it away. It was, for a moment, going down the drain, extraordinary", G(tire: -5)),
+                Way(C, "Go home, and leave the vat", Hint(C, "You keep your evening"), "{M} tipped it away. It was, for a moment, going down the drain, extraordinary", G(tire: -5)),
                 (a) => Fun(a) + Dil(a) > 0.8),
         };
     }

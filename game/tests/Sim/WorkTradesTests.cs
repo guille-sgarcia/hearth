@@ -40,7 +40,7 @@ public class WorkTradesTests
         foreach (var (id, _, _, answers, _) in WorkMoments.OfTrades())
             foreach (var label in answers)
             {
-                Assert.True(doing.Contains(label.Split(' ')[0]) && label.Split(' ').Length >= 3 && !label.StartsWith('"'), $"{id}: {label}");
+                Assert.True(doing.Contains(label.Split(' ')[0].TrimEnd(',')) && label.Split(' ').Length >= 3 && !label.StartsWith('"'), $"{id}: {label}");
                 foreach (var gone in new[] { "under W", "do that", "Do the ", "A turn is", "Twelve is" }) Assert.DoesNotContain(gone, label);
             }
     }

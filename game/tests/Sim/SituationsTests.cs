@@ -145,6 +145,13 @@ public class SituationsTests
         ["learn"] = (w) => { Learn(w, "nia", "music", 65); Like(w, "mira", "nia", 30); Purse(w, "mira", 60); return "mira"; },
         ["hardly_known"] = (w) => { Like(w, "mira", "adele", 5); foreach (var one in w.Society!.Feelings) (one.Familiarity, one.Friendship) = one.From == "mira" && one.To == "adele" ? (10, 5) : (60, 30); return "mira"; },
         ["introduce"] = (w) => { Like(w, "mira", "adele", 45); Like(w, "mira", "nia", 45); foreach (var one in w.Society!.Feelings) if (one.From is "adele" or "nia" && one.To is "adele" or "nia") one.Familiarity = 2; return "mira"; },
+        ["own_company"] = (w) => { P(w, "mira").Needs.Social = 20; Like(w, "mira", "nia", 40); return "mira"; },
+        ["good_news"] = (w) => { Holds(w, "nia", "promoted", null, 0.8, 1, "Got a raise at the bakery"); Like(w, "mira", "nia", 30); Purse(w, "mira", 60); return "mira"; },
+        ["hard_time"] = (w) => { Like(w, "mira", "nia", 30); Life.AddMoodlet(w, P(w, "nia"), "lost-job", "Lost the job", -12, "sad", 5000); return "mira"; },
+        ["old_neighbour"] = (w) => { P(w, "nia").AgeYears = 78; Like(w, "mira", "nia", 30); return "mira"; },
+        ["savings"] = (w) => { Purse(w, "mira", 160); Purse(w, "nia", 8); Like(w, "mira", "nia", 40); return "mira"; },
+        ["host"] = (w) => { foreach (var id in new[] { "nia", "adele", "ren" }) Like(w, "mira", id, 45); w.Town!.Events.RemoveAll((item) => item.HostId != null); return "mira"; },
+        ["fine_day"] = (w) => { Weather(w, "clear"); Off(w, "mira"); foreach (var a in w.Agents) Off(w, a.Id); foreach (var a in w.Agents) if (a.Id != "mira") Like(w, "mira", a.Id, a.Id == "nia" ? 45 : -60); w.Clock.Minute = 10 * 60; w.Life!.Minute = Math.Floor(Life.Now(w)); return "mira"; },
         ["records"] = (w) =>
         {
             w.Clock.Minute = 21 * 60;
@@ -240,7 +247,7 @@ public class SituationsTests
     {
         // (Without the facts it does not come up; a few of them are about things the classic lane always has.)
         var bare = Lane();
-        if (kind is not ("poach" or "relative" or "late_lamp" or "birthday" or "hardly_known" or "introduce")) Assert.All(bare.Agents, (a) => Assert.False(Director.Start(Copy(bare), kind, a.Id), $"{kind} came up for {a.Id} with nothing behind it"));
+        if (kind is not ("poach" or "relative" or "late_lamp" or "birthday" or "hardly_known" or "introduce" or "host" or "fine_day" or "savings" or "old_neighbour" or "own_company")) Assert.All(bare.Agents, (a) => Assert.False(Director.Start(Copy(bare), kind, a.Id), $"{kind} came up for {a.Id} with nothing behind it"));
 
         var first = Copy(Set(kind, out var id));
         Assert.True(Director.Start(first, kind, id), $"{kind} does not come up on its own facts");
