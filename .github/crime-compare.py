@@ -43,3 +43,6 @@ if sys.argv[1]=='plain':
     s=open(C,encoding='utf-8').read(); print('sites',s.count('Workplaces.AllSites'))
     i=s.index('Life.Hash(world, career.Id, "opening", week)'); j=s.rindex('Workplaces.AllSites',0,i)
     open(C,'w',encoding='utf-8').write(s[:j]+'Workplaces.WORK_SITES'+s[j+len('Workplaces.AllSites'):])
+    sub(S+'Layout.cs','            .Concat(Station.Pieces.Select(p => p.Bounds))\n','')
+    sub(S+'Layout.cs','            .Concat(Station.Pieces.Select(_ => (string?)null))\n','')
+    sub(S+'Layout.cs','if (DistanceToAabb(x, z, Station.Chunk.Bounds) == 0) return Station.Chunk;','')
