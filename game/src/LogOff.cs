@@ -7,7 +7,7 @@ namespace Hearth;
 /// <summary>
 /// The player logs off, restarts or shuts the computer down with the game open: the day goes into the autosave, nobody is asked anything, and the
 /// system gets its answer in time. The engine knows no such end: on Windows it lets the process be ended with nothing saved, on a Mac it takes it for
-/// the player's own Quit, asks its question and holds up the log-out. (Linux says it with a signal: <see cref="WayOut.Heed"/>.)
+/// the player's own Quit and answers no, which calls the log-out off, and with autosaving switched off the game's question stays open. (Linux says it with a signal: <see cref="WayOut.Heed"/>.)
 /// Both words are heard on the thread the window belongs to, which is the main one, so nothing here waits for that thread: the save is written by others.
 /// </summary>
 public static class LogOff

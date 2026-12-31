@@ -13,6 +13,6 @@ do {
 } catch {
     let error = error as NSError
     print("Quit (\(on ? "log-out" : "the player's")): \(error.code) after \(Date().timeIntervalSince(began)) s")
-    // (A game that has gone gives no answer, -609 or -600; one that says no to the player's own Quit answers -128.)
+    // (A game that has gone gives no answer, -609 or -600; one that sees to the player's own Quit by itself may answer -128.)
     if on ? ![-600, -609].contains(error.code) : error.code != -128 { exit(1) }
 }

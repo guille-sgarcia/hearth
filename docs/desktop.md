@@ -26,7 +26,7 @@ the picture, a job of its own draws the title and the house with the Windows bui
 
 Told to end by the system (`SIGTERM`: a restart, `kill`), the game saves the day into the autosave, asks nothing and closes. `game/tools/told.sh` checks it on
 macOS in every build. A log-off, restart or shut-down by the player comes another way: Windows sends the window two messages, and a Mac the same Quit as the
-player's own, with a reason in it. The engine ends unsaved on the one and asks its question on the other, so the game hears both itself (`LogOff.cs`): the day is on
+player's own, with a reason in it. The engine ends unsaved on the one and calls the log-out off on the other, so the game hears both itself (`LogOff.cs`): the day is on
 the disk before the system has its answer, and a log-off that is called off changes nothing. `game/tools/logoff.sh` sends a game with a window those very messages.
 
 Both runners are set to Spanish first, where 1.06 is written "1,06", and the start fails if anyone who lives on the lane is cut anew. Numbers are written
