@@ -90,6 +90,9 @@ public partial class GameHud : CanvasLayer
     PersonLabel person = null!;
     internal NeedsPanel needs = null!;
     readonly Warm warm = new();
+    CanvasLayer warmth = null!;
+    /// <summary>The lane is still coming in (<c>Main</c>).</summary>
+    public Func<bool>? Loading { set => warm.Loading = value; }
     ReachLabel reach = null!;
     VBoxContainer toasts = null!;
     internal WeekSheet Week { get; private set; } = null!;
@@ -146,7 +149,11 @@ public partial class GameHud : CanvasLayer
         Layer = 10;
         frame = new Control { Name = "Frame", MouseFilter = Control.MouseFilterEnum.Ignore, Theme = Kit.Theme() };
         AddChild(frame);
-        frame.AddChild(warm);
+        // (On a layer of its own, that works on while the interface rests behind a menu.)
+        warmth = new CanvasLayer { Name = "Warmth", Layer = -100, ProcessMode = ProcessModeEnum.Always };
+        warm.Covered = () => Muted;
+        warmth.AddChild(warm);
+        AddChild(warmth);
         frame.AddChild(shade = new Dimmer());
         reach = new ReachLabel(this);
         frame.AddChild(reach);
@@ -304,6 +311,7 @@ public partial class GameHud : CanvasLayer
         frame.Position = Vector2.Zero;
         frame.Size = size / AppliedScale;
         Pane.Follow();
+        warmth.Scale = Scale;
         warm.Again(AppliedScale);
         foreach (var layer in new[] { old, panels })
         {
