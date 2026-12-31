@@ -24,15 +24,13 @@ public sealed class ShapedPerson
 
 /// <summary>
 /// Port of shapePerson and its helpers in src/view/figure/person.ts: the morph, the house trunk,
-/// head and eyes, the relaxed under-eye, the tucked mouth, the shoe lift and tipped feet, and the
+/// head, the tucked mouth, the shoe lift and tipped feet, and the
 /// measured marks.
 /// </summary>
 public static class PersonShape
 {
     /// <summary>Drawn enlargement of the head and the eyes over life's proportions (<see cref="Proportion"/>): the style's.</summary>
     public static float HouseHead => Style.Head;
-    public static float HouseEyes => Style.Eyes(false);
-    public static float HouseFeminineEyes => Style.Eyes(true);
     public static float HouseScale(bool feminine) => feminine ? 0.945f : 0.95f;
     public static float HouseTrunk(bool feminine) => 0f;
 
@@ -73,7 +71,7 @@ public static class PersonShape
         return new ShapedPerson
         {
             Look = look, Human = kept.Human, Gain = kept.Gain, Lift = kept.Lift, Major = kept.Major,
-            Plan = new BodyPlan { Marks = marks, Joints = kept.Plan.Joints, Min = kept.Plan.Min, Max = kept.Plan.Max },
+            Plan = new BodyPlan { Marks = marks, Joints = kept.Plan.Joints, Min = kept.Plan.Min, Max = kept.Plan.Max, Measure = () => kept.Plan.Contact },
             EyeL = kept.EyeL, EyeR = kept.EyeR, EyeRadius = kept.EyeRadius,
         };
     }
@@ -94,9 +92,7 @@ public static class PersonShape
         Proportion.Apply(human, gain, fem);
         StretchTrunk(human, HouseTrunk(fem), 0);
         Growth.Shape(human, look);
-        float young = Style.Step == 0 ? 0 : (float)Growth.Youth(look);
-        ApplyHouseStyle(human, gain, fem, (float)Growth.Head(look), Sculpt.On ? 1 : 1 + 0.14f * young);
-        if (!Sculpt.On) HumanMorph.RelaxUnderEye(human, Proportion.Natural(fem) * Proportion.Head(fem) * (fem ? HouseFeminineEyes : HouseEyes), fem);
+        ApplyHouseHead(human, gain, fem, (float)Growth.Head(look));
         TuckMouth(human);
         var P = human.Positions;
         int n = asset.Welded;
@@ -237,6 +233,7 @@ public static class PersonShape
             Min = new Vector3(lo.X - 0.09f, -0.03f, lo.Z - 0.1f),
             Max = new Vector3(hi.X + 0.09f, hi.Y + 0.06f, hi.Z + 0.1f),
         };
+        plan.Measure = () => new BodySkin(P, major, plan);
         var eyeL = J("eyeL"); var eyeR = J("eyeR"); var eyeTop = J("eyeTopL");
         return new ShapedPerson
         {
@@ -280,42 +277,24 @@ public static class PersonShape
 
     static readonly string[] OnHead = ["head", "headTop", "eyeL", "eyeR", "eyeFrontL", "eyeFrontR", "eyeTopL", "eyeTopR", "jaw", "teethUpper", "teethUpperFront", "teethLower", "mouth"];
 
-    /// <summary>The house head and eyes (applyHouseStyle in person.ts).</summary>
-    static void ApplyHouseStyle(MorphedHuman m, float[] gain, bool feminine, float grown = 1, float eyed = 1)
+    /// <summary>The head as large as it is drawn, about the top of the neck.</summary>
+    static void ApplyHouseHead(MorphedHuman m, float[] gain, bool feminine, float grown = 1)
     {
         var asset = m.Asset; var P = m.Positions; var Jt = m.Joints;
-        var head = m.Joint("head"); var eyeL = m.Joint("eyeL"); var eyeR = m.Joint("eyeR"); var top = m.Joint("eyeTopL");
-        float r = (top - eyeL).Length();
-        float H = HouseHead * Proportion.Head(feminine) * grown, E = (feminine ? HouseFeminineEyes : HouseEyes) * eyed;
+        var head = m.Joint("head");
+        float H = HouseHead * Proportion.Head(feminine) * grown;
         // (A child's head is already large beside its body: drawn, it grows by less.)
-        H *= 1 + (1.03f * PlayLook.Head / Style.Head - 1) * (Sculpt.On ? grown > 1.001f ? 1 : 0 : Math.Clamp((eyed - 1) / 0.14f, 0, 1)) * (Style.Step == 0 ? 0 : 1);
-        Vector3[] eyes = [eyeL, eyeR];
+        if (Style.Step > 0 && grown > 1.001f) H *= 1.03f * PlayLook.Head / Style.Head;
         for (int v = 0; v < asset.Welded; v++)
         {
             int i = v * 3;
-            float x = P[i], y = P[i + 1], z = P[i + 2];
-            float g = 1;
-            foreach (var c in eyes)
-            {
-                float dx = x - c.X, dy = (y - c.Y) * 1.15f, dz = z - c.Z;
-                float w = 1 - Ease(r * 1.05f, r * 3.6f, MathF.Sqrt(dx * dx + dy * dy + dz * dz));
-                if (w <= 0) continue;
-                float kk = 1 + (E - 1) * w;
-                x = c.X + (x - c.X) * kk; y = c.Y + (y - c.Y) * kk; z = c.Z + (z - c.Z) * kk;
-                g *= kk;
-            }
             float k = 1 + (H - 1) * asset.BoneWeight(v, Bone.Head);
-            P[i] = head.X + (x - head.X) * k; P[i + 1] = head.Y + (y - head.Y) * k; P[i + 2] = head.Z + (z - head.Z) * k;
-            gain[v] *= g * k;
+            P[i] = head.X + (P[i] - head.X) * k; P[i + 1] = head.Y + (P[i + 1] - head.Y) * k; P[i + 2] = head.Z + (P[i + 2] - head.Z) * k;
+            gain[v] *= k;
         }
         foreach (var name in OnHead)
         {
             int i = asset.Joint[name] * 3;
-            if (name.StartsWith("eye"))
-            {
-                var c = name.EndsWith('L') ? eyeL : eyeR;
-                Jt[i] = c.X + (Jt[i] - c.X) * E; Jt[i + 1] = c.Y + (Jt[i + 1] - c.Y) * E; Jt[i + 2] = c.Z + (Jt[i + 2] - c.Z) * E;
-            }
             Jt[i] = head.X + (Jt[i] - head.X) * H; Jt[i + 1] = head.Y + (Jt[i + 1] - head.Y) * H; Jt[i + 2] = head.Z + (Jt[i + 2] - head.Z) * H;
         }
     }

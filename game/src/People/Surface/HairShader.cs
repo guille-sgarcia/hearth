@@ -13,7 +13,8 @@ static class HairShader
     /// A lock is a ribbon with its hairs cut out of it: they thin toward its sides and end one by one, so what lies
     /// under shows between them. The volume under the locks thins the same way toward the hairline.
     /// </param>
-    public static string Code(bool locks) => @"shader_type spatial;
+    public static string Code(bool locks) => FaceForm.Calmed(Written(locks));
+    static string Written(bool locks) => @"shader_type spatial;
 render_mode skip_vertex_transform, cull_disabled, alpha_to_coverage;
 uniform float roughness_base = 0.72;
 uniform float shine = 0.6;
@@ -28,6 +29,7 @@ varying float lean;
 varying float gloss;
 varying float fine;
 varying float buried;
+varying float inner;
 " + ShaderParts.Noise + @"
 void vertex() {
 	gloss = COLOR.a;
@@ -53,11 +55,10 @@ void fragment() {
 	// (Hairs too fine for the pixels hold together in wisps, which end and part as one.)
 	float wisp = clamp((s.g - 0.22) * 1.8, 0.0, 1.0);
 	ALPHA = mix(hair_, smoothstep(gone - 0.16, gone + 0.16, wisp * 0.92 + 0.08), smoothstep(0.55, 1.5, grain));
-" : @"	ALPHA = clamp((COLOR.b * 1.6 - 0.75 + (s.b - 0.5) * 0.9 + (s.r - 0.5) * 0.4 + (s.g - 0.5) * 1.3) * 2.0 + 0.5, 0.0, 1.0);
+" : @"	ALPHA = clamp((COLOR.b * 1.6 - 0.75 + (s.b - 0.5) * 0.9 + (s.r - 0.5) * 0.5 + (s.g - 0.5) * 0.7) * 1.8 + 0.5, 0.0, 1.0);
 " + (PlayLook.On ? @"
-	// Buzz: the scalp underneath carries the fade. End the geometric
-	// layer well inside it without turning the strand map into teeth.
-	if (gloss < 0.3) ALPHA = smoothstep(0.58, 0.89, COLOR.b + (s.r - 0.5) * 0.07);
+	// Buzz: the scalp underneath carries the fade, and the short hairs over it come in one by one across all of it.
+	if (gloss < 0.3) ALPHA = clamp((COLOR.b * 1.5 - 0.78 + (s.b - 0.5) * 0.7 + (s.r - 0.5) * 0.7 + (s.g - 0.5) * 0.5) * 1.6 + 0.5, 0.0, 1.0);
 " : "") + @"
 ") + @"	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ALPHA_ANTIALIASING_EDGE = 0.35;
@@ -76,11 +77,15 @@ void fragment() {
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 	// A normal turned away from the eye on a visible face is bent back toward it.
 	float away = dot(NORMAL, VIEW);
+	// The side of the hair that is turned to the head, seen from in front or below: its own colour, darker; none of the sky is on it.
+	inner = smoothstep(0.02, -0.35, away);
+	ALBEDO *= mix(1.0, 0.75, inner);
 	if (away < 0.0) NORMAL = normalize(NORMAL + VIEW * (-away) * 1.3 + VIEW * 1e-4);
 	ROUGHNESS = roughness_base;
-	SPECULAR = 0.15;
+	SPECULAR = 0.15 * (1.0 - 0.9 * inner);
 	buried = smoothstep(0.35, 0.9, COLOR.r * 2.0);
 	AO = (0.35 + 0.4 * s.r) * (0.4 + 0.6 * buried) * mix(0.55, 1.15, smoothstep(-1.0, 0.45, dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
+	AO *= mix(1.0, 0.95, inner);
 	AO_LIGHT_AFFECT = 0.15;
 }
 void light() {
@@ -98,7 +103,22 @@ void light() {
 	vec3 tint = pow(clamp(ALBEDO, 0.0, 1.0), vec3(0.8));
 	SPECULAR_LIGHT += (vec3(0.045) * s1 * rim * (0.35 + 1.3 * fine) + tint * s2 * 0.42) * facing * shine * gloss * buried * light * " + (locks ? "1.0" : "0.25") + @";
 	SPECULAR_LIGHT += tint * pow(vdl, 5.0) * across * 0.22 * shine * light;
+	// Black hair gives nearly nothing of its own back, and by dusk was a hole in the shape of a head. What shows its volume is the sky along its
+	// edge and in a broad band over the crown, broken by the strands: laid on dark hair only, by whatever sun or moon there is, in shadow too.
+	float black = 1.0 - smoothstep(0.012, 0.11, dot(ALBEDO, vec3(0.333)));
+	if (LIGHT_IS_DIRECTIONAL && black > 0.0) {
+		vec3 up_ = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz; float ndv_ = clamp(dot(NORMAL, VIEW), 0.0, 1.0), over = 0.5 + 0.5 * dot(NORMAL, up_);
+		float edge_ = pow(1.0 - ndv_, 2.5) * (0.35 + 0.65 * over), band = dot(t, normalize(VIEW + up_ * 0.9)); band = pow(max(0.0, 1.0 - band * band), 9.0) * over;
+		float sun_ = dot(LIGHT_COLOR, vec3(0.333));
+		// (By day the light itself shows it: a third of this, then.)
+		SPECULAR_LIGHT += (vec3(0.0135, 0.0135, 0.0150) + hair_color * 0.10) * black * clamp(gloss * 1.6, 0.45, 1.0) * (edge_ * 1.35 + band * (0.15 + 0.95 * fine) * buried) * (1.0 - inner) * smoothstep(0.0, 0.12, sun_) * mix(1.0, 0.35, smoothstep(0.5, 1.6, sun_));
+	}
+	// (The sky's return is laid on every surface in one cool tone. Hair gives it back in its own, and its inner side gives none: blue-grey
+	// on red hair, it was the lining of another wig.)
+	vec3 lit_ = DIFFUSE_LIGHT, shone = SPECULAR_LIGHT, own_ = mix(vec3(1.0), ALBEDO / max(max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)), 0.004), 0.85);
 " + PlayLight.Edge + @"
+	DIFFUSE_LIGHT = lit_ + (DIFFUSE_LIGHT - lit_) * mix(1.0, 0.5, inner);
+	SPECULAR_LIGHT = shone * (1.0 - 0.8 * inner) + (SPECULAR_LIGHT - shone) * own_ * (1.0 - inner);
 }
 ";
 

@@ -173,10 +173,11 @@ public sealed class CreatorSession : ISession
                 }
                 else
                 {
-                    var look = mo.Look != null ? JsJson.CloneExact(mo.Look) : CreatorDraft.FreshLook(m.Look.Person.Frame, addSeed++, cat);
+                    var look = mo.Look != null ? JsJson.CloneExact(mo.Look) : CreatorDraft.FreshLook(m.Look.Person.Frame, addSeed++, cat, string.Join(",", members.Select((one) => one.AgentId ?? one.First)));
                     var everyday = OutfitsAt(look, "everyday");
                     added = new Member { AgentId = null, First = "", Family = m.Family, Look = look, Wearing = new Wearing { Occasion = "everyday", Outfit = everyday.Count > 0 ? everyday[0].Id : "everyday-1" } };
                 }
+                added.Look.Person.Head ??= Heads.New(FormattableString.Invariant($"made-{addSeed}-{members.Count}"), added.Look.Person.Frame);
                 members.Add(added);
                 return SettleView(new Draft(members, d.View with { Member = members.Count - 1, Occasion = added.Wearing.Occasion, Outfit = added.Wearing.Outfit }));
             }

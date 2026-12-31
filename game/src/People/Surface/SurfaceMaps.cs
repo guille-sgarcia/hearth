@@ -68,8 +68,10 @@ public static class SurfaceMaps
         lock (Gate)
         {
             if (kept is not null) return kept;
-            using var image = draw();
-            return kept = ImageTexture.CreateFromImage(image);
+            var image = draw();
+            kept = ImageTexture.CreateFromImage(image);
+            Pictures.LetGo(image);
+            return kept;
         }
     }
 
@@ -280,7 +282,7 @@ public static class SurfaceMaps
         };
         var array = new Texture2DArray();
         array.CreateFromImages(layers);
-        foreach (var image in layers) image.Dispose();
+        foreach (var image in layers) Pictures.LetGo(image);
         return array;
     }
 }
