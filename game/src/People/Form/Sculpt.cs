@@ -220,7 +220,7 @@ public static class Sculpt
                 if (far > r * 2.3f || q.Z < 0) continue;
                 float t = (p.X - x0) / (x1 - x0); if (t < -0.12f || t > 1.12f) continue;
                 float at = Math.Clamp(t, 0, 1) * Bins; int b = Math.Min(Bins - 1, (int)at); float f = at - b, top = up[b] + (up[b + 1] - up[b]) * f, foot = low[b] + (low[b + 1] - low[b]) * f;
-                float ends = Ease(-0.12f, 0.02f, t) * (1 - Ease(0.98f, 1.12f, t)), open = MathF.Max(0, top - foot), a = Angle(p.Y, p.Z), meet = foot + open * 0.14f;
+                float ends = Ease(-0.12f, 0.02f, t) * (1 - Ease(0.98f, 1.12f, t)), open = MathF.Max(0, top - foot), a = Angle(p.Y, p.Z), meet = foot + open * 0.05f;
                 float turn = a > (top + foot) / 2 ? -(top - meet) * (1 - Ease(0.06f, 0.40f, a - top)) * (1 - Ease(0.0026f, 0.0060f, p.Y - (c.Y + r * MathF.Sin(top)))) : (meet - foot) * (1 - Ease(0, 0.35f, foot - a));
                 turn *= ends * (1 - Ease(r * 1.3f, r * 1.8f, far));
                 if (turn == 0) continue;

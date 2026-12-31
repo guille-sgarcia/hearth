@@ -108,8 +108,8 @@ public sealed class Touch
     /// <summary>Too far apart in height for cheeks to meet (a grown person and a child): the small one's cheek lies on the other's front.</summary>
     bool Under => Act.Cheeks && MathF.Abs(Taller) > 0.40f;
     bool Small(int role) => role == 0 ? Taller < 0 : Taller > 0;
-    /// <summary>A part's hands. In a hug whose shoulders are higher goes over, whoever began it.</summary>
-    PairHand[] HandsOf(int role) => (Act.Cheeks && MathF.Abs(Taller) > 0.10f ? Act.Role(Small(role) ? 1 : 0) : Act.Role(role)).Hands;
+    /// <summary>A part's hands. In a hug whose shoulders are higher goes over, whoever began it; in a kiss the taller one's hand is on the other's back.</summary>
+    PairHand[] HandsOf(int role) => (Act.Cheeks && MathF.Abs(Taller) > 0.10f || Act.Lips ? Act.Role(Small(role) ? 1 : 0) : Act.Role(role)).Hands;
 
     static System.Collections.Generic.IEnumerable<Vector3> Skin(Puppet p, bool head)
     {
@@ -400,7 +400,9 @@ public sealed class Touch
                 float over = 0; for (float t2 = -0.075f; t2 < 0.11f; t2 += 0.03f) over = MathF.Max(over, (c.OnBack(skin.X + across * t2, y + hand.Fingers.Y * t2).At - skin).Dot(away));
                 var on = q.Skeleton * frames[bone]; var round = on.Basis.Orthonormalized(); away = round * away;
                 var lies = round * new Vector3(hand.Fingers.X * across, hand.Fingers.Y, hand.Fingers.Z); lies -= away * lies.Dot(away);
-                var put = on * (rest - j[bone]) + away * (0.010f + over * Size(q) * 0.8f + MathF.Min(0.014f, 0.16f * (acrossAt - round_)) + 0.075f * MathF.Max(0, 1 - MathF.Min(Size(p), Size(q)))) + round * new Vector3(hand.Along.X * across, hand.Along.Y, 0) * hand.Shift(t);
+                // (A hand with its fingers bent rests on their ends and its heel: held off by as much as they are bent, and leant back.)
+                bool bent = hand.Shape is not Fist.Flat; if (bent) lies = lies.Normalized() + away * 0.30f;
+                var put = on * (rest - j[bone]) + away * ((bent ? 0.026f : 0.010f) + over * Size(q) * 0.8f + MathF.Min(0.014f, 0.16f * (acrossAt - round_)) + 0.075f * MathF.Max(0, 1 - MathF.Min(Size(p), Size(q)))) + round * new Vector3(hand.Along.X * across, hand.Along.Y, 0) * hand.Shift(t);
                 if (side > 0)
                 {
                     // (Arms too short to go round: the hands lie on the other's sides, just back of the middle.)

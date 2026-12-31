@@ -28,6 +28,7 @@ varying float lean;
 varying float gloss;
 varying float fine;
 varying float buried;
+varying float inner;
 " + ShaderParts.Noise + @"
 void vertex() {
 	gloss = COLOR.a;
@@ -75,11 +76,15 @@ void fragment() {
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 	// A normal turned away from the eye on a visible face is bent back toward it.
 	float away = dot(NORMAL, VIEW);
+	// The side of the hair that is turned to the head, seen from in front or below: its own colour, darker; none of the sky is on it.
+	inner = smoothstep(0.02, -0.35, away);
+	ALBEDO *= mix(1.0, 0.62, inner);
 	if (away < 0.0) NORMAL = normalize(NORMAL + VIEW * (-away) * 1.3 + VIEW * 1e-4);
 	ROUGHNESS = roughness_base;
-	SPECULAR = 0.15;
+	SPECULAR = 0.15 * (1.0 - 0.9 * inner);
 	buried = smoothstep(0.35, 0.9, COLOR.r * 2.0);
 	AO = (0.35 + 0.4 * s.r) * (0.4 + 0.6 * buried) * mix(0.55, 1.15, smoothstep(-1.0, 0.45, dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
+	AO *= mix(1.0, 0.75, inner);
 	AO_LIGHT_AFFECT = 0.15;
 }
 void light() {
@@ -97,7 +102,12 @@ void light() {
 	vec3 tint = pow(clamp(ALBEDO, 0.0, 1.0), vec3(0.8));
 	SPECULAR_LIGHT += (vec3(0.045) * s1 * rim * (0.35 + 1.3 * fine) + tint * s2 * 0.42) * facing * shine * gloss * buried * light * " + (locks ? "1.0" : "0.25") + @";
 	SPECULAR_LIGHT += tint * pow(vdl, 5.0) * across * 0.22 * shine * light;
+	// (The sky's return is laid on every surface in one cool tone. Hair gives it back in its own, and its inner side gives none: blue-grey
+	// on red hair, it was the lining of another wig.)
+	vec3 lit_ = DIFFUSE_LIGHT, shone = SPECULAR_LIGHT, own_ = mix(vec3(1.0), ALBEDO / max(max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)), 0.004), 0.85);
 " + PlayLight.Edge + @"
+	DIFFUSE_LIGHT = lit_ + (DIFFUSE_LIGHT - lit_) * mix(1.0, 0.5, inner);
+	SPECULAR_LIGHT = shone * (1.0 - 0.8 * inner) + (SPECULAR_LIGHT - shone) * own_ * (1.0 - inner);
 }
 ";
 

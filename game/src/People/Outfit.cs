@@ -219,15 +219,20 @@ public static class Outfit
             bool sleeveless = spec.Sleeve <= 0;
             float hem = spec.Hem, sleeve = spec.Sleeve, thickness = spec.Thick;
             var neck = spec.Neck;
-            float Outline(float x, float y, float z)
+            float Outline(float x, float y, float z) => Within(x, y, z, 0);
+            // (Over: how far the body's part and the sleeve reach past the seam between them. The skin is hidden under both as one: along the
+            // seam it was drawn, and came through at the armpit of a raised arm.)
+            float Within(float x, float y, float z, float over)
             {
                 float zone = ArmZone(x, y, z);
-                float dd = MathF.Max(hem - y, -zone);
+                float dd = MathF.Max(hem - y, -zone - (sleeveless ? 0 : over));
                 if (sleeveless) dd = MathF.Max(dd, -Armhole(x, y, z));
-                else dd = MathF.Min(dd, MathF.Max(zone, Arm(x, y, z).along - sleeve));
+                else dd = MathF.Min(dd, MathF.Max(zone - over, Arm(x, y, z).along - sleeve));
                 dd = Field.Smax(dd, y - collarTop, 0.012f);
                 dd = Field.Smax(dd, Field.Smin(y - (sy + 0.035f), z - (nzz + m.NeckRadius * 0.8f), 0.012f), 0.012f);
                 foreach (var hole in neck) dd = MathF.Max(dd, -hole.Dist(x, y, z));
+                // (A shirt worn under an open front is only what shows in the opening: with the arm raised its sides came out through the cloth over it.)
+                if (spec.Inner) dd = MathF.Max(dd, MathF.Max(-z, MathF.Abs(x) - 0.114f));
                 if (spec.OpenFront && z > 0)
                 {
                     // The front edges fall apart toward the hem.
@@ -316,7 +321,7 @@ public static class Outfit
                 if (spec.Shade is { } shade && y > sy - 0.09f) c = Shade(c, shade(x, y, z));
                 return c;
             }, spec.Roughness, spec.Weave, spec.Weights, top: spec);
-            Cover(Outline);
+            Cover((x, y, z) => Within(x, y, z, 0.035f));
             return field;
         }
 
@@ -479,7 +484,7 @@ public static class Outfit
                     break;
                 }
                 case "cardigan":
-                    MakeTop(new TopSpec { Name = "under", Thick = 0.0065f, Hem = hemHip, Sleeve = 0, Neck = [scoop], Color = accent, Trim = Shade(accent, 0.9f), Weave = "plain" });
+                    MakeTop(new TopSpec { Name = "under", Thick = 0.0065f, Hem = hemHip, Sleeve = 0, Neck = [scoop], Color = accent, Trim = Shade(accent, 0.9f), Weave = "plain", Inner = true });
                     MakeTop(new TopSpec { Name = "cardigan", Thick = 0.0115f, Hem = hemLow, Sleeve = longSleeve, Neck = [crew, vee], Band = 0.003f, Color = topC, Trim = Shade(topC, 0.84f), OpenFront = true, Loose = 0.004f, Drape = 0.9f, Roughness = 0.95f,
                         // Buttons down one front edge.
                         Paint = (x, y, z, c) => !styled && z > 0 && MathF.Abs(x + 0.032f) < 0.0045f && y < sy - 0.11f && y > hemLow + 0.04f && Mod(y - hemLow, 0.075f) < 0.009f ? accent : c });
@@ -807,6 +812,8 @@ public static class Outfit
         public float Band;
         public PaintInk Color, Trim;
         public bool OpenFront;
+        /// <summary>Worn under an open front: nothing of it at the sides and the back.</summary>
+        public bool Inner;
         public float Loose;
         /// <summary>0 clings to the waist; 1 hangs straight from the chest to the hem.</summary>
         public float Drape;

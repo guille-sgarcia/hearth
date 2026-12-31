@@ -896,7 +896,7 @@ public static class HairLocks
                 float v = run[i] / run[^1], left = run[^1] - run[i];
                 var t = Norm(centre[Math.Min(n - 1, i + 1)] - centre[Math.Max(0, i - 1)]); var up = Norm(Flatten(ups[i], t)); var side = t.Cross(up);
                 // (Blunt at the end, and a little thicker toward it, as they are.)
-                float r = lk.Width * (0.92f + 0.10f * v + 0.05f * MathF.Sin(run[i] * 190 + lk.Seed * 9)) * MathF.Sqrt(Math.Clamp(left / (lk.Width * 1.3f), 0.02f, 1));
+                float r = lk.Width * (0.92f + 0.26f * Smooth(0.35f, 0.8f, v) + 0.05f * MathF.Sin(run[i] * 190 + lk.Seed * 9)) * MathF.Sqrt(Math.Clamp(left / (lk.Width * 1.3f), 0.02f, 1));
                 for (int k = 0; k <= sides; k++)
                 {
                     float a = k * MathF.Tau / sides, wind = MathF.Sin(a * 2 + run[i] * 210 + lk.Seed * 7);

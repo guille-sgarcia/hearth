@@ -70,6 +70,8 @@ public static class Natural
         }
         if (Has("brows"))
             person.Brows = new FollowPick { Id = was.Brows.Id is "" or "brow.bare" ? "brow.natural" : was.Brows.Id, V = was.Brows.V, Follow = true };
+        // (Sideburns by themselves are for whoever wants them, not for the dice.)
+        if (Has("facialHair") && was.FacialHair?.Id == "beard.sideburns") person.FacialHair = null;
         if (Has("details") && was.Details.Get("freckles") is { } spots)
         {
             var details = was.Details.Clone((v) => v);

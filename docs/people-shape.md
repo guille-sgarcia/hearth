@@ -38,8 +38,8 @@ the brows and the shaved scalp going grey behind the hair.
 
 **The hairline** (`Hairline.cs`): each person's own height and recess, from their face. The roots under the skin wander and thin
 out into single hairs, a shaved head shows a shade. `HairLocks.Roots` asks for as many tries as give its count: thinning a finer
-spiral fell into step with its turn and left bands of the crown bare. `Groom.Turned` turns the normals with `Groom.Shape`. Locs are round ropes (`Lock.Rope`, `HairLocks.Tube`): 51 of them
-in two rows either side of a parting and a fan at the back of the crown, laid back behind the ear and hung over the back of the shoulder (`Groom.LocPaths`).
+spiral fell into step with its turn and left bands of the crown bare. `Groom.Turned` turns the normals with `Groom.Shape`. Locs are round ropes (`Lock.Rope`, `HairLocks.Tube`): 65 of them
+in two rows either side of a parting and a fan of two layers at the back of the crown, laid back behind the ear and hung over the back of the shoulder (`Groom.LocPaths`).
 
 ## How far from life (`People/Style.cs`)
 

@@ -146,6 +146,8 @@ internal static class Groom
         }
         // The back of the crown, where the parting ends: straight down.
         for (int i = -3; i <= 3; i++) Path(new Vector3(i * 0.11f, 0.78f - 0.03f * MathF.Abs(i), -0.60f), new Vector3(i * 0.17f, 0.36f, -0.93f), new Vector3(i * 0.125f, -0.10f, -1), 1);
+        // And a second row under those, a half step on, so that nothing is seen between them.
+        for (int i = -7; i < 7; i++) { float at = (i + 0.5f) * 0.085f; Path(new Vector3(at * 0.9f, 0.62f, -0.78f), new Vector3(at * 1.2f, 0.25f, -0.97f), new Vector3(at * 1.15f, -0.12f, -1), 0); }
         return paths;
 
         // (An angle round the head from straight ahead: the ear is at a right angle.)

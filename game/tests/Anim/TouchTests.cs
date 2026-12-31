@@ -351,7 +351,8 @@ public class TouchTests
     public void EachHasTheirOwnFaceAndTheirOwnTime(string kind)
     {
         var act = PairActs.For(kind)!; int same = 0, all = 0; bool open = false;
-        Play(kind, "jeans", "shirt", act.In + act.Seconds, (a, b, t) =>
+        // (A kiss is with the eyes shut until it is over.)
+        Play(kind, "jeans", "shirt", act.In + act.Seconds + 0.3f, (a, b, t) =>
         {
             if (t.Time < act.In) return;
             all++; var (fa, la) = t.Mien(a); var (fb, lb) = t.Mien(b);
