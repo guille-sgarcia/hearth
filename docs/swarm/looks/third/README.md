@@ -1,6 +1,35 @@
 # Ash, after review
 
-## Street windows
+## Furnished lane, Medium FXAA
+
+[Birch, Ash and Willow at 20:30](street-light.jpg) — `95706a16` on the left, the brighter glass with `c8448b4f`'s furnishings and porch lights on the right. The ratios compare the complete pictures, not the shader in isolation. The only glass change since `95706a16` is to the occupied panes' light response. Empty and sleeping homes still go dark.
+
+| 19 × 21 px sample (upper left) | Upper linear luminance, before → after | Gain | Lower, after |
+| --- | ---: | ---: | ---: |
+| Birch (926,314) | .213 → .398 | 1.87× | .262 |
+| Ash (463,340) | .327 → .501 | 1.53× | .293 |
+| Ash door (699,335) | .354 → .581 | 1.64× | — |
+| Willow (342,340) | .246 → .436 | 1.77× | .179 |
+
+Lower samples start 43 pixels below the upper ones. Before values are from the original comparison JPEG, after values from the 1440 × 810 PNGs. The highest channel in these new samples was 237/255. The shared material adds curtain and colour calculations on occupied panes at night, with no extra lights, draws, textures or passes.
+
+[Dark skin, bedroom glass and rain](medium-fxaa.jpg). The furnished kitchen's checks replaced the plain floor behind the face. The old reflection gave 1.51:1 in the new setting. `819c42a7` changes one multiplier for local light on the face at play distance; it adds no shader operations. Three runs at 6.2 m gave **1.97, 1.79, 1.77:1 at lamp** and **1.92, 1.87, 1.74:1 at shower**. The large pictures are run three. The 16 × 10 cheek boxes follow the live head: lamp (629,371), (638,370), (638,371); shower (636,382), (641,384), (641,384). The background boxes are 45 px either side. These are local samples, not a minimum for every pose or floor tile.
+
+The four pane crops had zero pixels with all channels ≥ 250: Ash (671,255–792,425) at noon, dusk and night, Birch (652,148–849,404) at night. The lampshades themselves are outside those boxes. The last row shows live rain from above Ash and at play distance.
+
+## Waking at furnished Ash
+
+[Mira at 09:41, automatic clothes and two player choices](wake-choice.jpg). Seed 7, day 18, 3.5 °C. A capture-only driver put Mira to bed and shortened the remaining sleep. With no choice she woke in `lane-cold`. Choosing Everyday or Formal while asleep left `everyday-1` or `formal-1` locked after waking. The pictures use the same camera and bed in all three runs.
+
+## Integration checks
+
+[Matched evenings and three-week rivalries](simulation.md) on 20 seeds with and without looks, on both layouts.
+
+At fast-forward speed, walking into the player's own booked ceremony now uses the same clock as the event. Ordinary clicks still use real time. On day 10 of seed 7, Adele's 471-minute stop was floor sleep: her failed trip out of Ash had put a free bed at Birch off limits for two hours. A failed sleep trip away from home now uses the existing 30-minute retry. She reached the bed at 21:42; her longest counted stop was 81 minutes.
+
+The commute comparison now runs each walker alone. Moving everyone else to the green did not keep them there. Adele crossed Soren's route after 40 minutes, costing him five minutes on the furnished run. Without other walkers he took 117.4 minutes in both layouts. All nine comparisons retain the no-increase requirement.
+
+## First street window pass
 
 [Birch, Ash and Willow at 20:30 and 23:30](street-windows.jpg) — `766f492a` on the left. At 20:30 Ren and Maren are heading for bed, Mira is making a call and Jonah is watching television. By 23:30 everyone is asleep. The same panes go dark when the house is empty, as checked separately at Ash with seed 7. Porch lights and the actual room lights are unchanged.
 
@@ -8,7 +37,7 @@ The existing glass material takes an awake/empty signal per house, updated once 
 
 To reproduce, use Medium with `--new --seed=14 --hour=9.5 --sim-minutes=660 --shot-pace=0 --weather=clear --walls=up --hud=off --passers=off --faces=sculpt --frames=78 --at=-12.5,1.4 --yaw=-3.04 --pitch=0.105 --distance=8.1 --views='settle@10,1.4,0.1,3.08,0.1,8.4;ash@10,1.4,0.1,3.08,0.1,8.4;shift@-12.5,-10.5,0.1,0.09,0.1,8.4;willow@-12.5,-10.5,0.1,0.09,0.1,8.4' --shot=PATH.png`. Repeat with 840 minutes. The labels use the sim clock, not the season-adjusted solar hour.
 
-## Interior light and rain
+## Interior light and rain before furnishing
 
 [Lamp and shower samples](tones-lamp.jpg) · [Ash and Birch windows](windows.jpg) · [Rain at two distances](near-rain.jpg)
 
