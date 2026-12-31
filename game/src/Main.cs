@@ -547,6 +547,7 @@ public partial class Main : Node3D
             if (tv.IsVisibleInTree()) tv.Update(_session.Snapshot, _state.Hour, delta);
         foreach (var lamp in Lamps)
             if (lamp.IsVisibleInTree()) lamp.Update(_state);
+        View.LampView.Share(Lamps);
         if (Watched() is { } watched) _lookAt = watched;
         // (Someone on the doorstep: the door leaf must not press the camera into their knees.)
         _camera.Nearest = _follow ? OrbitCamera.MinPull : 4.2f;
