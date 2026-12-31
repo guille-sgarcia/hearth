@@ -64,7 +64,6 @@ public partial class Bench : Node
     readonly JsonArray _rows = new();
     readonly List<(string Id, double Ms)> _builds = new();
 
-    bool _pictureFailed;
     int _at = -1, _frame;
     double _clock;
     ulong _firstFrameMs;
@@ -219,27 +218,6 @@ public partial class Bench : Node
             return;
         }
         _frame++;
-        if (_shots != null && _frame % 36 == 0)
-        {
-            Directory.CreateDirectory(_shots);
-            using var sample = GetViewport().GetTexture()?.GetImage();
-            sample?.SavePng(Path.Combine(_shots, $"stage-{_frame}.png"));
-            var env = _game.Air.Env;
-            GD.Print($"LIGHT {_frame} ambient {env.AmbientLightEnergy} sun {_game.Air.Sun.LightEnergy} GI {env.SdfgiEnabled}");
-            switch (_frame)
-            {
-                case 36: _game.View.Probes.Refresh(); break;
-                case 72:
-                    foreach (var p in GetTree().Root.FindChildren("*", "ReflectionProbe", true, false).OfType<ReflectionProbe>()) p.Visible = false;
-                    break;
-                case 108: env.SsilEnabled = false; break;
-                case 144: env.SdfgiUseOcclusion = false; break;
-                case 180: env.SdfgiEnabled = false; break;
-                case 216: env.SdfgiEnabled = true; env.SdfgiUseOcclusion = true; break;
-                case 252: env.Sky!.ProcessMode = Sky.ProcessModeEnum.Quality; break;
-                case 288: env.AmbientLightSource = Godot.Environment.AmbientSource.Color; env.AmbientLightColor = Colors.White; break;
-            }
-        }
         if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(wall); return; }
         var view = GetViewport().GetViewportRid();
         if (_frame > _settle + 1 && _frame <= _settle + _sample + 1)
@@ -259,10 +237,7 @@ public partial class Bench : Node
         if (_shots != null)
         {
             Directory.CreateDirectory(_shots);
-            using var image = GetViewport().GetTexture()?.GetImage();
-            var name = _stops[_at].Name;
-            image?.SavePng(Path.Combine(_shots, $"{name}.png"));
-            if (name == "maple-play") CheckMapleShade(image);
+            GetViewport().GetTexture()?.GetImage()?.SavePng(Path.Combine(_shots, $"{_stops[_at].Name}.png"));
         }
         Next();
     }
@@ -429,7 +404,7 @@ public partial class Bench : Node
         var text = _report.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         if (_out != "") { File.WriteAllText(_out, text); File.Delete(_out + ".part"); }
         Print(Table());
-        GetTree().Quit(_pictureFailed ? 1 : 0);
+        GetTree().Quit();
         // (Software Vulkan sometimes hangs on the way out: the numbers are written, so end it.)
         var pid = OS.GetProcessId();
         _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));

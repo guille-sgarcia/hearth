@@ -1,6 +1,6 @@
 """Ash appliances and fitted cabinets. Run with python3 -B art/fittings/kitchen.py."""
 from math import sin, cos, tau
-from build import Piece, ENAMEL, WHITE, STEEL, INK, WALNUT, BRASS, DARK
+from build import laundry, Piece, ENAMEL, WHITE, STEEL, INK, WALNUT, BRASS, DARK
 
 
 class Fitting(Piece):
@@ -72,11 +72,7 @@ def dryer():
         p.tube(s,'b3bec1',[(.079*u,.44+.079*v,.314),(.122*u,.44+.122*v,.326),
                            (.146*u,.44+.146*v,.333)],.014,10)
     cloth = p.material('Towels',.92)
-    for x,y,z,w,h,col,angle in [(-.043,.404,.321,.146,.071,'de8656',-.31),
-                                (.051,.416,.325,.113,.078,'83c9b8',.4),
-                                (.004,.367,.329,.157,.042,'f7dda1',.08)]:
-        b(cloth,col,x,y,z,w,h,.021,.01,angle)
-        b(cloth,'fff4dc',x,y-.007,z+.011,w*.83,.005,.002,0,angle)
+    laundry(p,cloth,['de8656','83c9b8','f7dda1'],.331)
     glass = p.material('Smoked port',.19,.09,.31)
     t(glass,'304757',0,.44,0,[(.167,.334),(.144,.34),(.084,.347),(0,.349)],40)
     b(r,INK,-.212,.44,.337,.026,.112,.018,.009)
@@ -94,7 +90,7 @@ def fridge():
     b(s,STEEL,0,.082,.237,.635,.073,.03,.006)
     for i in range(19):
         b(r,INK,(i-9)*.03,.081,.254,.015,.043,.004)
-    for y,h,grip in [(.661,1.086,1.01),(1.476,.523,1.33)]:
+    for y,h,grip in [(.661,1.086,1.01),(1.476,.523,1.408)]:
         b(a,ENAMEL,0,y,.271,.694,h,.054,.023)
         p.pull(-.262,grip,.296,.282,True)
         for level in [y-h*.41,y+h*.41]:
@@ -175,7 +171,14 @@ def cabinet(sink):
     width,depth = (1.3,.56) if sink else (1.51,.66)
     front = depth/2-.071
     b(oak,DARK,0,.068,-.029,width-.118,.136,depth-.122,.008)
-    b(oak,WALNUT,0,.475,-.028,width-.036,.75,depth-.092,.012)
+    if sink:
+        # Hollow the carcase above the shelf, behind the false drawer.
+        b(oak,WALNUT,0,.413,-.028,width-.036,.626,depth-.092,.012)
+        for side in (-1,1):
+            b(oak,WALNUT,side*.454,.783,-.028,.356,.134,depth-.092,.008)
+        b(oak,WALNUT,0,.783,-.217,.558,.134,.085,.006)
+    else:
+        b(oak,WALNUT,0,.475,-.028,width-.036,.75,depth-.092,.012)
     b(r,'482f24',0,.469,front,width-.071,.722,.014)
     for i in range(3):
         w = (width-.086)/3
@@ -189,6 +192,11 @@ def cabinet(sink):
                 p.pull(x,y,front+.044,.132,False,BRASS)
     if not sink:
         b(a,'d7cebd',0,.868,.015,width,.064,.69,.014)
+        # A framed back within the slab overhang for freestanding islands.
+        for i in range(4):
+            b(oak,'ab7348',(i-1.5)*.472,.467,-.319,.053,.724,.021,.004)
+        for level in (.14,.794):
+            b(oak,'ab7348',0,level,-.318,1.454,.068,.018,.004)
         for i in range(2):
             b(oak,DARK,0,.824-i*.022,.3,width-.02,.015,.041,.004)
         # Carry the edge detail round both exposed ends, leaving the worktop clear.
@@ -202,15 +210,15 @@ def cabinet(sink):
         b(a,'dad6c7',sign*.461,.873,0,.378,.054,.56,.009)
     for z,d in [(-.213,.134),(.239,.082)]:
         b(a,'dad6c7',0,.873,z,.549,.054,d,.007)
-    b(s,'879da2',0,.849,.026,.552,.013,.351)
+    b(s,'879da2',0,.743,.026,.552,.013,.351)
     for x in [-.268,.268]:
-        b(s,STEEL,x,.878,.026,.017,.063,.353,.006)
+        b(s,STEEL,x,.825,.026,.017,.169,.353,.006)
     for z in [-.14,.192]:
-        b(s,STEEL,0,.878,z,.53,.062,.016,.006)
+        b(s,STEEL,0,.825,z,.53,.168,.016,.006)
     for i in range(7):
         b(s,STEEL,.318+i*.042,.901,.021,.009,.005,.312,.002)
-    c(r,INK,0,.856,.026,.041,.004,24,True)
-    c(s,STEEL,0,.86,.026,.029,.003,20,True)
+    c(r,INK,0,.75,.026,.041,.004,24,True)
+    c(s,STEEL,0,.754,.026,.029,.003,20,True)
     tap(p,0,.9,-.217)
     p.write('sink')
 
