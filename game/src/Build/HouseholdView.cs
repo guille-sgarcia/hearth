@@ -764,7 +764,7 @@ void fragment() {
     static Material Riser => Plain("riser", Color.FromHtml("#8d6848"), 0.82f);
 
     /// <summary>Solid steps from the lower finished floor; the last tread is flush with the upper one.</summary>
-    public static Node3D StairMesh(StairRun stair, float lowerY, float upperY)
+    public static Node3D StairMesh(StairRun stair, float lowerY, float upperY, (bool Plus, bool Minus)? sides = null)
     {
         var group = new Node3D { Name = $"Stair_{stair.Id}" };
         group.Position = new Vector3((float)stair.Position.X, lowerY, (float)stair.Position.Z);
@@ -784,7 +784,11 @@ void fragment() {
             StepDetail(shapes, x - .004f, top, depth + .008f, width, riser);
         }
         if (steps >= 3 && stair.Run >= 1 && rise > 1)
-            StairJoinery(shapes, steps, depth, riser, width);
+        {
+            var (plus, minus) = sides ?? (true, true);
+            if (plus) StairJoinery(shapes, steps, depth, riser, width, 1, true);
+            if (minus) StairJoinery(shapes, steps, depth, riser, width, -1, !plus);
+        }
         group.AddChild(new MeshInstance3D { Name = "Steps", Mesh = shapes.Commit() });
         return group;
     }
@@ -804,7 +808,7 @@ void fragment() {
             Tag(kit, "stair", from, stair.Id);
             return kit;
         }
-        return StairMesh(stair, lowerY, upperY);
+        return StairMesh(stair, lowerY, upperY, OpenSides(model, stair));
     }
 
     // ---- Roofs -------------------------------------------------------------------------------

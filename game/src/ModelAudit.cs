@@ -1,5 +1,6 @@
 using Godot;
 using Hearth.Build;
+using Hearth.Core.Building;
 using System;
 using System.IO;
 using System.Linq;
@@ -46,6 +47,7 @@ public partial class ModelAudit : Node
                             liners++;
                         }
                         CheckWallLayers(lane, expected.Keys);
+                        CheckStairSides();
                         if (liners != 35) throw new InvalidDataException($"expected 35 house liners, found {liners}");
                         continue;
                     }
@@ -91,6 +93,29 @@ public partial class ModelAudit : Node
         foreach (var error in errors) GD.PushError(error);
         GD.Print($"Checked {checkedModels} models including {copies} combined copies and {liners} house liners");
         GetTree().Quit(errors.Count == 0 && copies > 0 ? 0 : 1);
+    }
+
+    static void CheckStairSides()
+    {
+        foreach (double yaw in new[] { 0, Math.PI / 2, -.6 })
+        {
+            var flight = new StairRun { Width = 1, Run = 3.2, Rotation = yaw, Story = 1 };
+            var edge = Stories.StairOpening(flight, 0);
+            var house = new HouseholdModel();
+            house.Walls.Add(new WallSegment { A = edge[0], B = edge[1], Story = 0 });
+            void Expect(bool plus, bool minus)
+            {
+                if (HouseholdView.OpenSides(house, flight) != (plus, minus))
+                    throw new InvalidDataException($"wrong rail side at yaw {yaw}");
+            }
+            Expect(true, true);
+            house.Walls.Add(new WallSegment { A = edge[3], B = edge[2], Story = 1 });
+            Expect(false, true);
+            house.Walls.Add(new WallSegment { A = edge[0], B = edge[1], Story = 1 });
+            Expect(false, false);
+            house.Walls.RemoveAt(1);
+            Expect(true, false);
+        }
     }
 
     static int Corners(MeshInstance3D mesh)

@@ -1,15 +1,36 @@
+using System.Linq;
 using Godot;
+using Hearth.Core.Building;
 
 namespace Hearth.Build;
 
 public partial class HouseholdView
 {
-    // The straight flight climbs in local +X. The open side at Ash is local +Z.
-    // Rail and storage share the four tread surfaces and leave the walk field alone.
-    static void StairJoinery(Shapes shapes, int steps, float depth, float riser, float width)
+    // Sample along each local edge so a wall across the landing does not
+    // suppress a whole rail, and two collinear wall runs count as one.
+    public static (bool Plus, bool Minus) OpenSides(HouseholdModel model, StairRun stair)
     {
-        float half = depth * steps / 2, side = width / 2;
-        float first = -half + depth / 2, last = -first, railZ = side - .048f;
+        var corners = Stories.StairOpening(stair, 0);
+        var level = System.Math.Min(Stories.StoryOf(stair.Story), Stories.DestinationStory(stair));
+        bool Open(Vec2 a, Vec2 b)
+        {
+            foreach (var t in new[] { .16, .5, .84 })
+            {
+                var at = new Vec2(a.X+(b.X-a.X)*t, a.Z+(b.Z-a.Z)*t);
+                if (!model.Walls.Any(w => Stories.StoryOf(w.Story) == level &&
+                    Geom.DistToSegment(w.A, w.B, at) <= .12 + w.Thickness / 2)) return true;
+            }
+            return false;
+        }
+        return (Open(corners[3], corners[2]), Open(corners[0], corners[1]));
+    }
+
+    // The straight flight climbs in local +X.
+    // Rail and storage share the four tread surfaces and leave the walk field alone.
+    static void StairJoinery(Shapes shapes, int steps, float depth, float riser, float width, int sign, bool cupboard)
+    {
+        float half = depth * steps / 2, side = sign * width / 2;
+        float first = -half + depth / 2, last = -first, railZ = side - sign * .048f;
         float Height(float x) => riser + (x-first) * riser / depth;
 
         void Beam(float x0, float x1, float offset, float z, float h, float d, Material mat)
@@ -62,17 +83,18 @@ public partial class HouseholdView
         }
         // Keep the sloping return above the floor and below the tread noses.
         float start = Mathf.Max(-half, first + (.303f-riser)*depth/riser);
-        Beam(start,half,-.30f,side-.019f,.15f,.035f,Inlay);
-        Beam(start,half,-.175f,side+.016f,.025f,.009f,Tread);
+        Beam(start,half,-.30f,side-sign*.0015f-.0175f,.15f,.035f,Inlay);
+        Beam(start,half,-.175f,side+sign*.0205f-.0045f,.025f,.009f,Tread);
 
+        if (!cupboard) return;
         float w = Mathf.Min(.76f, half*.48f), centre = half-w/2-.09f;
         float h = Mathf.Min(1.82f, Height(centre-w/2)-.36f);
         if (h < .82f) return;
-        Bar(shapes,new(centre,h/2,side-.014f),new(w,h,.018f),true,Reveal);
+        Bar(shapes,new(centre,h/2,side-sign*.014f),new(w,h,.018f),true,Reveal);
         Bar(shapes,new(centre,h/2,side),new(w-.036f,h-.036f,.018f),true,Riser);
-        Border(shapes,new(centre,h/2,side+.012f),w-.042f,h-.05f,.038f,.017f,true,Inlay);
+        Border(shapes,new(centre,h/2,side+sign*.012f),w-.042f,h-.05f,.038f,.017f,true,Inlay);
         foreach (float f in new[] { .27f, .73f })
-            Border(shapes,new(centre,h*f,side+.012f),w-.194f,h*.46f-.112f,.024f,.012f,true,Inlay);
-        Bar(shapes,new(centre-w*.34f,h*.51f,side+.03f),new(.026f,.133f,.041f),true,Tread);
+            Border(shapes,new(centre,h*f,side+sign*.012f),w-.194f,h*.46f-.112f,.024f,.012f,true,Inlay);
+        Bar(shapes,new(centre-w*.34f,h*.51f,side+sign*.03f),new(.026f,.133f,.041f),true,Tread);
     }
 }
