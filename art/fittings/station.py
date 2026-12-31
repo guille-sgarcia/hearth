@@ -407,7 +407,7 @@ b(gold,76.74,1.08,-18.95,.16,.24,.046,.01,metal)
 disc(navy,76.74,1.09,-18.922,.032,.02)
 
 path = 'public/models/shells/police-station.glb'
-meta = {'class':'building','source':'art/fittings/station.py','far':'game/src/View/StationShell.cs',
+meta = {'class':'building','source':'art/fittings/station.py','far':'levels','maxFarShare':.5,
         'contacts':{'floor':[0,0,0],'desk':[0,1,3.55],'lab':[-5,.9,-4.98],
                     'board':[-7.62,1.45,3.8],'interview':[5.5,.76,3.8],
                     'bunk':[.6,.46,-2.5],'notice':[3,1.45,6.6]}}

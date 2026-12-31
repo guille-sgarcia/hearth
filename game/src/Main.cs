@@ -216,6 +216,12 @@ public partial class Main : Node3D
             StationReview.Seat(world);
             _shotPace = 0;
         }
+        if (_shot != null && !saved && slot == null && System.Array.Exists(OS.GetCmdlineUserArgs(), arg => arg == "--case-slope"))
+        {
+            world.Building ??= Hearth.Core.Building.Sample.CreateHousehold("review", "cinder-green");
+            world.Building.Terrain = [new TerrainPatch { Id = "review", Kind = "rise", X = 10, Z = 16, Radius = 3, Height = .65 }];
+            BuildLife.PublishHousehold(world);
+        }
         _session = new PlaySession(world, saves);
         // (A save that could not be read is said to the player too, once there is a HUD to say it.)
         if (opened != null) _session.Say(opened);
@@ -367,6 +373,8 @@ public partial class Main : Node3D
 
     Bench? _bench;
     /// <summary>The people drawn: the sim's snapshot, or the bench's cast.</summary>
+    readonly CaseViews _cases = new();
+    CrimeScene[]? _reviewCase;
     SimSnapshot Drawn => _bench?.People(_session.Snapshot) ?? _session.Snapshot;
 
     /// <summary>--census: print what the renderer will compile (see <see cref="MemoryProbe.Census"/>) and quit.</summary>
@@ -514,6 +522,7 @@ public partial class Main : Node3D
         else if (_session.ControlledId is { } id)
             _state.Player = _people.DrawnAt(id) ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : null);
 
+        _cases.Sync(this, _reviewCase ?? Drawn.Scenes, _state, Drawn.BuildRevision, delta);
         // --script: a scripted player takes over once everyone is drawn (PlayScript).
         if (_script is { } script && _people.BuildQueue == 0 && _people.Built >= _people.Agents)
         {
@@ -665,6 +674,12 @@ public partial class Main : Node3D
 
     void Snap(string path)
     {
+        if (_reviewCase != null && System.Array.Exists(OS.GetCmdlineUserArgs(), a => a == "--case-timing"))
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 5000; i++) _cases.Sync(this, _reviewCase, _state, Drawn.BuildRevision, 0);
+            GD.Print($"Case sync {_reviewCase[0].Kind} {watch.Elapsed.TotalMilliseconds / 5000:F6} ms");
+        }
         if (_stationReview) StationReview.Count(GetNode<Node3D>("PoliceStation"));
         var image = GetViewport().GetTexture()?.GetImage();
         if (image != null) image.SavePng(path);
@@ -682,6 +697,12 @@ public partial class Main : Node3D
         if (WeatherLook.TryParse(name.Split('-')[0], out var sky)) _weather = sky;
         _viewAt = _frames + ViewSettle;
         _lookAt = new Vector3(at[0], at.Length > 2 ? at[2] : 0, at[1]);
+        if (System.Array.Exists(OS.GetCmdlineUserArgs(), arg => arg == "--case-review"))
+        {
+            var kind = name.Split('-')[0];
+            _reviewCase = kind is "dust" or "sheet" or "outline"
+                ? [new CrimeScene("review", kind, "", at[0], at[1], name.Contains("upper") ? 1 : 0, 0)] : null;
+        }
         if (at.Length > 3) _camera.Yaw = at[3];
         if (at.Length > 4) _camera.Pitch = at[4];
         if (at.Length > 5) _camera.TargetDistance = at[5];

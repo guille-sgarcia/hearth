@@ -16,23 +16,13 @@ public partial class StationShell : Node3D
     readonly StationBoard board = new();
     readonly Vector3 centre = WorkplaceShells.PlaceOf(Station.Site);
 
-    public override void _Ready()
+    internal static (Node3D, Node3D, Node3D, Node3D) Prepare(Node3D shell, LaneMaterials? materials)
     {
-        var path = WorkplaceShells.PathOf(Station.Id);
-        if (!ResourceLoader.Exists(path))
-        {
-            GD.PushWarning($"StationShell: no {path}, run tools/sync-models.sh");
-            SetProcess(false);
-            return;
-        }
-        var shell = GD.Load<PackedScene>(path).Instantiate<Node3D>();
-        shell.Position = centre;
-        AddChild(shell);
-        rooms = (Node3D)shell.FindChild("Rooms", true, false);
-        facade = (Node3D)shell.FindChild("Facade", true, false);
-        frontage = (Node3D)shell.FindChild("Frontage", true, false);
-        if (Lane.Materials.Flora is { } flora) flora.StationFrontage = frontage;
-        wallArt = (Node3D)shell.FindChild("WallArt", true, false);
+        var rooms = (Node3D)shell.FindChild("Rooms", true, false);
+        var facade = (Node3D)shell.FindChild("Facade", true, false);
+        var frontage = (Node3D)shell.FindChild("Frontage", true, false);
+        if (materials?.Flora is { } flora) flora.StationFrontage = frontage;
+        var wallArt = (Node3D)shell.FindChild("WallArt", true, false);
         wallArt.Reparent(rooms, false);
         rooms.Visible = false;
         // The importer can replace the first untextured surface with a white default.
@@ -47,7 +37,7 @@ public partial class StationShell : Node3D
             for (int i = 0; i < mesh.GetSurfaceOverrideMaterialCount(); i++)
             {
                 if (mesh.GetActiveMaterial(i) is not StandardMaterial3D source) continue;
-                if (source.ResourceName == "Paned") mesh.SetSurfaceOverrideMaterial(i, Lane.Materials.Glass.Pane);
+                if (materials != null && source.ResourceName == "Paned") mesh.SetSurfaceOverrideMaterial(i, materials.Glass.Pane);
                 if (source.ResourceName != "Opal") continue;
                 var glow = (StandardMaterial3D)source.Duplicate();
                 glow.EmissionEnabled = true;
@@ -56,10 +46,27 @@ public partial class StationShell : Node3D
                 mesh.SetSurfaceOverrideMaterial(i, glow);
             }
         }
+        shell.FindChild("Grille", true, false).Reparent(rooms, false);
+        return (rooms, facade, frontage, wallArt);
+    }
+
+    public override void _Ready()
+    {
+        var path = WorkplaceShells.PathOf(Station.Id);
+        if (!ResourceLoader.Exists(path))
+        {
+            GD.PushWarning($"StationShell: no {path}, run tools/sync-models.sh");
+            SetProcess(false);
+            return;
+        }
+        var shell = GD.Load<PackedScene>(path).Instantiate<Node3D>();
+        shell.Position = centre;
+        AddChild(shell);
+        (rooms, facade, frontage, wallArt) = Prepare(shell, Lane.Materials);
         facade.AddChild(new Label3D { Text = "POLICE", Position = new(0, 2.68f, 7.75f),
             FontSize = 72, PixelSize = .0046f, Modulate = new Color("ffe3a4"), OutlineSize = 0 });
         var grille = (MeshInstance3D)shell.FindChild("Grille", true, false);
-        grille.Reparent(rooms, false);
+
         for (int i = 0; i < 2; i++)
         {
             gates[i] = i == 0 ? grille : new MeshInstance3D { Mesh = grille.Mesh, Name = "SecondGrille" };

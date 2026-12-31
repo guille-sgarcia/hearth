@@ -21,6 +21,12 @@ public partial class ModelAudit : Node
             var parts = entry.Split('\t');
             try
             {
+                if (parts[0] == "@levels")
+                {
+                    CheckBuilding(parts[1], double.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture));
+                    checkedModels++;
+                    continue;
+                }
                 var doc = new GltfDocument();
                 var state = new GltfState();
                 if (doc.AppendFromFile(parts[1], state) != Error.Ok) throw new InvalidDataException("cannot read GLB");
