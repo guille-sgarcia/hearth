@@ -27,7 +27,7 @@ def cloth(x, y):
 def main():
     rng = Random(2183)
     p = Piece('bookshelf')
-    wood = p.material('WalnutWood',.54,base='a36a44')
+    wood = p.material('WalnutWood',.54,relief='walnut',base='a36a44')
     books = p.material('Spines',.81)
     p.diffuse[books] = tile(cloth)
     pottery = p.material('Glaze',.31)
