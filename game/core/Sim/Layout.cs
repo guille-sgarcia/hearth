@@ -78,6 +78,7 @@ public static partial class Layout
             .Where((prop) => prop.Block != null)
             .Select((prop) => new Box(prop.X, prop.Z, prop.Block!.Sx, prop.Block.Sz))
             .Concat(ASH_SOLIDS)
+            .Concat(Station.Pieces.Select(p => p.Bounds))
             .ToArray();
 
         /// <summary>The layout piece each solid footprint is (null: one of Ash's extra solids), by index.</summary>
@@ -85,6 +86,7 @@ public static partial class Layout
             .Where((prop) => prop.Block != null)
             .Select((prop) => (string?)prop.Id)
             .Concat(ASH_SOLIDS.Select((box) => box.X == 6.55 || ASH_FLOWER_BEDS.Any((bed) => bed.X == box.X && bed.Z == box.Z) ? UNDRAWN : null))
+            .Concat(Station.Pieces.Select(_ => (string?)null))
             .ToArray();
     }
 
@@ -182,6 +184,7 @@ public static partial class Layout
 
     public static Chunk? ChunkById(string id)
     {
+        if (id == Station.Id) return Station.Chunk;
         foreach (var c in CHUNKS) if (c.Id == id) return c;
         return HomePlots.Find(id) is { } plot ? HomePlots.Chunk(plot) : null;
     }
@@ -195,6 +198,7 @@ public static partial class Layout
 
     public static Chunk? ChunkContaining(double x, double z)
     {
+        if (DistanceToAabb(x, z, Station.Chunk.Bounds) == 0) return Station.Chunk;
         Chunk? best = null;
         var bestArea = double.PositiveInfinity;
         foreach (var chunk in CHUNKS)

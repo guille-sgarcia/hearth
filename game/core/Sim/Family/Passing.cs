@@ -5,7 +5,7 @@ using System.Linq;
 namespace Hearth.Core.Sim;
 
 /// <summary>
-/// The end of a long life: in sleep, of old age, and never any other way. Whoever loved them grieves, more
+/// The end of a long life: in sleep, of old age. (Another way there is only where the player has allowed dark stories: core/Sim/Crime.) Whoever loved them grieves, more
 /// the closer they were, for days that slowly lighten; the lane gathers; their things and their marks go to
 /// family. Nobody young is left on their own.
 /// </summary>
@@ -44,19 +44,23 @@ public static class Passing
     }
 
     /// <summary>They died peacefully, in their sleep.</summary>
-    public static void Die(World world, Agent agent)
+    public static void Die(World world, Agent agent) => Mourn(world, agent.Id, agent.Name, agent.HouseholdId, Math.Floor(Aging.YearsOf(agent)), Depart(world, agent));
+
+    /// <summary>
+    /// Off the lane, with everything of theirs passed on; returns who they were close to. The rest (<see cref="Mourn"/>) comes when
+    /// it is known: at once for a death at home in bed, later for one nobody has found yet (core/Sim/Crime).
+    /// </summary>
+    internal static List<(Agent Who, double How, string Relation)> Depart(World world, Agent agent)
     {
         var life = Life.Ensure(world);
-        var state = Family.StateOf(world);
         var id = agent.Id;
-        var name = Life.First(agent);
-        var years = Math.Floor(Aging.YearsOf(agent));
         var close = new List<(Agent Who, double How, string Relation)>();
         foreach (var other in world.Agents)
             if (other.Id != id && other.Life != null) close.Add((other, Family.Fondness(world, other, id), Family.Relation(world, id, other.Id)));
         close = close.OrderByDescending((row) => row.How).ThenBy((row) => row.Who.Id, StringComparer.Ordinal).ToList();
 
         // Written in the tree before anything of theirs is taken off the lane.
+        var state = Family.StateOf(world);
         var person = Family.PersonOf(state, id);
         if (person == null)
         {
@@ -64,19 +68,42 @@ public static class Passing
             person = new TreePerson { Id = id, Name = agent.Name, Frame = agent.Look?.Person.Frame ?? agent.Appearance.Frame };
             state.People.Add(person);
         }
-        (person.Died, person.Aged) = (world.Clock.Day, years);
+        (person.Died, person.Aged) = (world.Clock.Day, Math.Floor(Aging.YearsOf(agent)));
         if (Life.PartnerOf(world, id) is { } partner) Family.Pair(world, id, partner);
         Family.Count(world, "died");
         if (agent.Role == "player") HandOver(world, agent, close);
         Leave(world, agent, close);
+        return close;
+    }
 
+    /// <summary>Off the lane alive, for good: everything lets go of them as it would, and the tree says that they went. Returns who they were close to.</summary>
+    internal static List<(Agent Who, double How, string Relation)> MoveAway(World world, Agent agent)
+    {
+        var close = world.Agents.Where((other) => other.Id != agent.Id && other.Life != null).Select((other) => (Who: other, How: Family.Fondness(world, other, agent.Id), Relation: Family.Relation(world, agent.Id, other.Id)))
+            .OrderByDescending((row) => row.How).ThenBy((row) => row.Who.Id, StringComparer.Ordinal).ToList();
+        if (Life.PartnerOf(world, agent.Id) is { } partner) Family.Pair(world, agent.Id, partner);
+        if (Family.PersonOf(Family.StateOf(world), agent.Id) is { } person) person.Left = world.Clock.Day;
+        Family.Count(world, "left");
+        if (agent.Role == "player") HandOver(world, agent, close);
+        Leave(world, agent, close);
+        return close;
+    }
+
+    /// <summary>
+    /// The lane knows they are dead: grief, a keepsake, the farewell. <paramref name="killed"/>: not of old age but by somebody's
+    /// hand, which is told as it is.
+    /// </summary>
+    internal static void Mourn(World world, string id, string fullName, string householdId, double years, List<(Agent Who, double How, string Relation)> close, bool killed = false)
+    {
+        var state = Family.StateOf(world);
+        var name = fullName.Split(' ')[0] is { Length: > 0 } first ? first : fullName;
         foreach (var (who, how, relation) in close)
         {
             // (The words are this one's to the one who died: "my mother".)
             var word = Family.Relation(world, who.Id, id);
             if (how < 22 && word == "")
             {
-                Life.Remember(world, who, "heard_death", FormattableString.Invariant($"{name} died in their sleep, at {years:0}"), null, -0.2, 34);
+                Life.Remember(world, who, "heard_death", killed ? $"{name} was killed" : FormattableString.Invariant($"{name} died in their sleep, at {years:0}"), null, killed ? -0.45 : -0.2, killed ? 52 : 34);
                 continue;
             }
             var weight = Math.Min(96, 42 + how * 0.5);
@@ -84,7 +111,7 @@ public static class Passing
             var memory = Life.Remember(world, who, "grief", word is "" or "partner" ? $"{name} is gone" : $"My {word} {name} is gone", id, -0.95, weight, (weight - 20) / (days * 1440));
             memory.About = id;
             Life.AddMoodlet(world, who, "grief", $"Missing {name}", -Math.Round(5 + how / 9), "sad", 1440 * (how >= 45 ? 3 : 1.5));
-            if (how >= 60 || who.HouseholdId == agent.HouseholdId) who.Life!.OffDay = Math.Floor(world.Clock.Day);
+            if (how >= 60 || who.HouseholdId == householdId) who.Life!.OffDay = Math.Floor(world.Clock.Day);
         }
         // Friends go to those hit hardest.
         foreach (var (who, how, _) in close.Where((row) => row.How >= 50).Take(3))
@@ -98,11 +125,13 @@ public static class Passing
             state.Keepsakes.Add(new Keepsake { From = id, Holder = heir.Id, What = what, Day = world.Clock.Day });
             Life.Remember(world, heir, "keepsake", $"I have {name}'s {what} now", null, 0.35, 62, 0.0015);
         }
-        Life.Tell(world, FormattableString.Invariant($"{name} died peacefully at {years:0}"), new List<string> { id }.Concat(close.Take(2).Select((row) => row.Who.Id)).ToList(), true, "died", 100, FormattableString.Invariant($"{agent.Name} died peacefully in their sleep, at {years:0}"));
+        var about = new List<string> { id }.Concat(close.Take(2).Select((row) => row.Who.Id)).ToList();
+        if (killed) Crime.Say(world, $"{name} has been killed", about, 100, FormattableString.Invariant($"{fullName} was killed, at {years:0}"));
+        else Life.Tell(world, FormattableString.Invariant($"{name} died peacefully at {years:0}"), about, true, "died", 100, FormattableString.Invariant($"{fullName} died peacefully in their sleep, at {years:0}"));
         // The lane gathers the next afternoon.
         var today = Math.Floor(world.Clock.Day);
         var guests = close.Where((row) => row.How >= 8 || row.Relation != "").Select((row) => row.Who.Id).ToList();
-        foreach (var host in close.Where((row) => Grown.Is(row.Who)).Take(4))
+        foreach (var host in close.Where((row) => Grown.Is(row.Who) && !Law.Kept(world, row.Who.Id)).Take(4))
         {
             if (Happenings.HostGathering(world, host.Who.Id, "farewell", $"Remembering {name}", today + 1, 17 * 60, 19 * 60, "cinder-green", guests) is not { } item) continue;
             state.Occasions.Add(new Occasion { EventId = item.Id, Kind = "farewell", About = id, Name = name });
@@ -113,7 +142,7 @@ public static class Passing
     /// <summary>The played person has died: play passes to family, at home first, or to whoever was closest.</summary>
     static void HandOver(World world, Agent agent, List<(Agent Who, double How, string Relation)> close)
     {
-        var next = close.OrderByDescending((row) => (Grown.Is(row.Who) ? 1000 : 0) + (row.Who.HouseholdId == agent.HouseholdId ? 400 : 0) + (row.Relation != "" ? 200 : 0) + row.How).ThenBy((row) => row.Who.Id, StringComparer.Ordinal).FirstOrDefault().Who;
+        var next = close.OrderByDescending((row) => (Grown.Is(row.Who) ? 1000 : 0) - (Law.Kept(world, row.Who.Id) ? 700 : 0) + (row.Who.HouseholdId == agent.HouseholdId ? 400 : 0) + (row.Relation != "" ? 200 : 0) + row.How).ThenBy((row) => row.Who.Id, StringComparer.Ordinal).FirstOrDefault().Who;
         if (next == null) return;
         agent.Role = "resident";
         Actions.CancelAction(world, next);
@@ -199,6 +228,7 @@ public static class Passing
         }
         foreach (var other in world.Agents) other.Life?.Wants.RemoveAll((want) => want.Target == id);
         LifeSave.LetGo(world);
+        Crime.Gone(world, id);
     }
 
     /// <summary>Children and little ones in a home with nobody grown go to live with someone who is.</summary>
@@ -207,7 +237,8 @@ public static class Passing
         if (Family.GrownAt(world, home.Id).Count > 0) return;
         foreach (var id in home.MemberIds.ToList())
         {
-            if (Find(world, id) is not { } child || Guardian(world, id, home.Id) is not { } guardian) continue;
+            // (Somebody grown is still of this home, and locked in: the house waits for them.)
+            if (Find(world, id) is not { } child || Grown.Is(child) || Guardian(world, id, home.Id) is not { } guardian) continue;
             Life.Relocate(world, child, guardian.HouseholdId);
             Life.Remember(world, child, "taken_in", $"{Life.First(guardian)} took me in", guardian.Id, 0.6, 80);
             Life.AddMoodlet(world, guardian, "taken-in", $"{Life.First(child)} has a home here", 6, "happy", 1440);
@@ -230,7 +261,7 @@ public static class Passing
         var most = double.NegativeInfinity;
         foreach (var agent in world.Agents)
         {
-            if (!Grown.Is(agent) || agent.HouseholdId == notHome || agent.Id == id) continue;
+            if (!Grown.Is(agent) || agent.HouseholdId == notHome || agent.Id == id || Law.Kept(world, agent.Id)) continue;
             var how = Family.Fondness(world, agent, id) + (parents.Contains(agent.Id) ? 500 : Family.Relation(world, id, agent.Id) != "" ? 100 : 0);
             foreach (var parent in parents) how += Family.Fondness(world, agent, parent) * 0.3;
             if (Lodging.BedRoom(world, agent.HomeChunkId) <= 0) how -= 120;

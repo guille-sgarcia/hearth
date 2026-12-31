@@ -156,6 +156,10 @@ public sealed class PairBond : JsObject
     public Dictionary<string, int>? TrustEarned { get; set; }
     /// <summary>"", "rivals" or "enemies".</summary>
     public string Feud { get; set; } = "";
+    /// <summary>Since when they are enemies; and since when sworn ones, and over what (core/Sim/Crime). Null otherwise.</summary>
+    public double? EnemiesSince { get; set; }
+    public double? Sworn { get; set; }
+    public string? SwornOver { get; set; }
     public double Since { get; set; }
     public double RomanceSince { get; set; }
     /// <summary>Who moved in, and the household they left, when the pair moved in together.</summary>
@@ -214,9 +218,12 @@ public sealed class LifeState : JsObject
     /// <summary>What is worn or broken at home, what has been made, and what neighbours have asked for (core/Sim/Work). Null until there is some.</summary>
     public WorksState? Works { get; set; }
     /// <summary>The families: the tree, little ones, those on the way (core/Sim/Family). Null until the lane's first life tick.</summary>
+    public PoliceBook? Police { get; set; }
     public FamilyState? Family { get; set; }
     /// <summary>What has come up between people, what is on its way because of it, and how their goals ended (core/Sim/Story). Null until the lane's first life tick.</summary>
     public StoryState? Story { get; set; }
+    /// <summary>Crime and justice: cases, clues, custody and the "Dark stories" setting (core/Sim/Crime). Null until there is any of it.</summary>
+    public CrimeState? Crime { get; set; }
 }
 
 /// <summary>A house whose rooms an edit lifted: from what score to what, since when, and who has seen it.</summary>

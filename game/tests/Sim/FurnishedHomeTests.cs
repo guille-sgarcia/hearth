@@ -60,7 +60,8 @@ public class FurnishedHomeTests : IDisposable
             }
             if (offer.Light.HasValue)
             {
-                Assert.Equal(offer.Light, obj.Lit);
+                // (By its id: whoever has moved in meanwhile was given a bed, and the pieces of the houses were made anew.)
+                Assert.Equal(offer.Light, w.Objects.Single(o => o.Id == obj.Id).Lit);
                 continue;
             }
             bool Entered() => Channels.ActivitiesOf(person).Any(t => t.Type == "use" && t.ObjectId == station.Id && t.Clip == offer.Clip);

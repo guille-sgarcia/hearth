@@ -69,7 +69,8 @@ public static partial class SocialStories
     }
 
     internal static bool NeedsSpace(World w, Agent a, Agent b) =>
-        !w.LifeOff && Life.BondOf(w, a.Id, b.Id)?.SpaceUntil > Life.Now(w);
+        // (One of the two is locked in: there is no strolling up to them. Visits are the station's: Jail.Visit.)
+        !w.LifeOff && (Law.Kept(w, a.Id) || Law.Kept(w, b.Id) || Life.BondOf(w, a.Id, b.Id)?.SpaceUntil > Life.Now(w));
 
     internal static void FeudChanged(World w, PairBond pair, Agent a, Agent b, string story, bool explained, ReactionRecord? reaction)
     {

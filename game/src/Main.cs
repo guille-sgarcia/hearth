@@ -230,6 +230,18 @@ public partial class Main : Node3D
         if (hour is { } startHour) world.Clock.Minute = startHour * 60;
         if (day is { } startDay && startDay >= 1) world.Clock.Day = System.Math.Floor(startDay);
         if (seasonDays is { } length) Town.SetSeasonDays(world, length);
+        _stationReview = _shot != null && slot == null && !saved && System.Array.Exists(OS.GetCmdlineUserArgs(), arg => arg == "--station-review");
+        if (_stationReview)
+        {
+            StationReview.Seat(world);
+            _shotPace = 0;
+        }
+        if (_shot != null && !saved && slot == null && System.Array.Exists(OS.GetCmdlineUserArgs(), arg => arg == "--case-slope"))
+        {
+            world.Building ??= Hearth.Core.Building.Sample.CreateHousehold("review", "cinder-green");
+            world.Building.Terrain = [new TerrainPatch { Id = "review", Kind = "rise", X = 10, Z = 16, Radius = 3, Height = .65 }];
+            BuildLife.PublishHousehold(world);
+        }
         _session = new PlaySession(world, saves);
         // (A save that could not be read is said to the player too, once there are menus: Tell.)
         if (play != null) _session.Control(play);
@@ -266,6 +278,7 @@ public partial class Main : Node3D
         _view = new LaneView(_state, city, _air, _camera) { ProcessPriority = -10 };
         AddChild(_view);
         _view.Batches.Also(shells);
+        AddChild(new StationShell { Name = "PoliceStation", Lane = _view, Session = _session });
         AddChild(_camera);
         _people = new PeopleView(!syncBuilds) { MaxFigures = maxPeople };
         _people.Faces.UnionWith(faces);
@@ -408,6 +421,8 @@ public partial class Main : Node3D
 
     Bench? _bench;
     /// <summary>The people drawn: the sim's snapshot, or the bench's cast.</summary>
+    readonly CaseViews _cases = new();
+    CrimeScene[]? _reviewCase;
     SimSnapshot Drawn => _bench?.People(_session.Snapshot) ?? _session.Snapshot;
 
     /// <summary>--census: print what the renderer will compile (see <see cref="MemoryProbe.Census"/>) and quit.</summary>
@@ -559,6 +574,7 @@ public partial class Main : Node3D
         else if (_session.ControlledId is { } id)
             _state.Player = _people.DrawnAt(id) ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : null);
 
+        _cases.Sync(this, _reviewCase ?? Drawn.Scenes, _state, Drawn.BuildRevision, delta);
         // --script: a scripted player takes over once everyone is drawn (PlayScript).
         if (_script is { } script && _people.BuildQueue == 0 && _people.Built >= _people.Agents)
         {
@@ -608,9 +624,14 @@ public partial class Main : Node3D
         }
         if (_viewName == null && !_ended)
         {
+            // A short capture can finish while workers still own ImporterMesh
+            // resources. Let the lane collect them before the renderer exits.
+            if (!_view.Batches.Done && _exitWait++ < 240) return;
             _ended = true;
             _session.Dispose();
-            GetTree().Quit();
+            var tree = GetTree();
+            QueueFree();
+            FinishCapture(tree);
             // (Software Vulkan sometimes hangs on the way out after a still: the picture is saved, so end it.)
             WayOut.EndIn(20);
         }
@@ -687,10 +708,30 @@ public partial class Main : Node3D
     TownLife? _street;
     string? _viewName;
     int _viewAt;
+    // Let the renderer drain the freed scene before the engine tears down its
+    // device. Only --shot uses this path. Await the tree since the captured
+    // node itself is queued for deletion.
+    static async void FinishCapture(SceneTree tree)
+    {
+        for (int frame = 0; frame < 3; frame++)
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        tree.Quit();
+    }
+
+    int _exitWait;
     bool _ended;
+
+    bool _stationReview;
 
     void Snap(string path)
     {
+        if (_reviewCase != null && System.Array.Exists(OS.GetCmdlineUserArgs(), a => a == "--case-timing"))
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 5000; i++) _cases.Sync(this, _reviewCase, _state, Drawn.BuildRevision, 0);
+            GD.Print($"Case sync {_reviewCase[0].Kind} {watch.Elapsed.TotalMilliseconds / 5000:F6} ms");
+        }
+        if (_stationReview) StationReview.Count(GetNode<Node3D>("PoliceStation"));
         var image = GetViewport().GetTexture()?.GetImage();
         if (image != null) image.SavePng(path);
         else GD.PushWarning("No picture to save (headless?)");
@@ -707,6 +748,12 @@ public partial class Main : Node3D
         if (WeatherLook.TryParse(name.Split('-')[0], out var sky)) _weather = sky;
         _viewAt = _frames + ViewSettle;
         _lookAt = new Vector3(at[0], at.Length > 2 ? at[2] : 0, at[1]);
+        if (System.Array.Exists(OS.GetCmdlineUserArgs(), arg => arg == "--case-review"))
+        {
+            var kind = name.Split('-')[0];
+            _reviewCase = kind is "dust" or "sheet" or "outline"
+                ? [new CrimeScene("review", kind, "", at[0], at[1], name.Contains("upper") ? 1 : 0, 0)] : null;
+        }
         if (at.Length > 3) _camera.Yaw = at[3];
         if (at.Length > 4) _camera.Pitch = at[4];
         if (at.Length > 5) _camera.TargetDistance = at[5];

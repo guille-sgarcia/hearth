@@ -104,7 +104,7 @@ public static class Autonomy
         if (Rhythm.On(world) && Workplaces.WorkSiteById(job.WorkplaceId) is { } site &&
             Duties.DutyWindow(job.WorkplaceId, false) is { } hours)
         {
-            var career = Economy.Catalog.CAREERS.First(c => c.Id == job.CareerId);
+            var career = Careers.CareerOf(job.CareerId)!;
             var block = Life.PaidStep(world, agent.Id, career)!.BlockSimSeconds / Shift.ECONOMY_SECONDS_PER_SIM_MINUTE;
             var travel = Commute.Today(world, agent) is { } today ? Commute.Plan(world, agent, today).Minutes
                 : Decisions.WalkMinutes(agent, site.UseX, site.UseZ);

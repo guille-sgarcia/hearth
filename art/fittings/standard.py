@@ -192,7 +192,9 @@ def inspect(path, contract):
             broken+=len(signs)==1
     review(solid and broken<=max(1,solid*.1),f'open top or bottom in {broken} sampled columns')
     far=contract.get('far')
-    if far=='HomeCopies':
+    if far=='levels' and contract.get('class')=='building':
+        review(0 < contract.get('maxFarShare',0) <= .5,'declare a coarse triangle share of at most half')
+    elif far=='HomeCopies':
         stem=contract.get('stem','')
         source=(ROOT/'game/src/Build/HomeCopies.cs').read_text()
         registry=source.split('public static bool Has(string stem) =>',1)[1].split(';',1)[0]

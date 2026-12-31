@@ -22,6 +22,9 @@ def manifest_rows(root, models, legacy):
         stem = model.relative_to(base).with_suffix('').as_posix() if base else contract.get('stem')
         if path not in legacy and not sidecar.exists():
             raise ValueError(f'{model}: missing contract')
+        if contract.get('class') == 'building' and contract.get('far') == 'levels':
+            yield f"@levels\t{model}\t{contract['maxFarShare']}\n"
+            continue
         if not stem or (sidecar.exists() and (contract.get('far') != 'HomeCopies'
                 or contract.get('stem') != stem or not path.endswith('/'+stem+'.glb'))):
             raise ValueError(f'{model}: unknown distant mesh')
@@ -37,6 +40,9 @@ def audit():
         subprocess.run(['dotnet','build','game/Hearth.csproj','--nologo'], cwd=ROOT, check=True)
         cmd = [os.environ.get('GODOT','godot'),'--path',str(ROOT/'game'),'--headless',
                'res://scenes/ModelAudit.tscn','--',str(manifest)]
+        if any(r.startswith('@levels') for r in rows):
+            subprocess.run(['bash','game/tools/sync-models.sh'], cwd=ROOT, check=True)
+            subprocess.run(cmd[:4]+['--import'], cwd=ROOT, check=True, timeout=300)
         engine.run(cmd, timeout=150)
 
 

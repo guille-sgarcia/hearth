@@ -53,7 +53,7 @@ internal static class Workday
     {
         if (!Autonomy.Full(a) || a.Needs.Hunger < 26 || a.Needs.Energy < 45) return false;
         var left = job.Start - w.Clock.Minute;
-        var metres = Math.Abs(job.Site.UseX - a.X) + Math.Abs(a.Z) + job.Site.UseZ;
+        var metres = Math.Abs(job.Site.UseX - a.X) + Math.Abs(a.Z) + Math.Abs(job.Site.UseZ);
         var spare = left - metres * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
         if (spare < -3 || spare > 7 + 10 * Needs.TraitAxis(a.Traits.Diligence, .5)) return false;
         return !Weathers.WeatherOf(w).Wet && a.Motives is not { Hygiene: < 20 };

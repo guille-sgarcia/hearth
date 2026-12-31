@@ -41,7 +41,7 @@ public sealed class FloraGround
         }
         // (The Green's own path up from the walk.)
         _ways.Add(new Patch(24.6, Layout.NORTH_WALK.MaxZ, 26.8, 6.2));
-        foreach (var site in Workplaces.WORK_SITES)
+        foreach (var site in Workplaces.AllSites)
         {
             _built.Add(new Patch(site.MinX - 0.3, site.MinZ - 0.35, site.MaxX + 0.3, site.MaxZ + 0.3));
             _ways.Add(new Patch(site.DoorX - 1.2, Layout.NORTH_WALK.MaxZ, site.DoorX + 1.2, site.MinZ));
@@ -58,7 +58,7 @@ public sealed class FloraGround
     static bool Indoors(double x, double z)
     {
         foreach (var s in Layout.STRUCTURES) if (x > s.MinX && x < s.MaxX && z > s.MinZ && z < s.MaxZ) return true;
-        foreach (var s in Workplaces.WORK_SITES) if (x > s.MinX && x < s.MaxX && z > s.MinZ && z < s.MaxZ) return true;
+        foreach (var s in Workplaces.AllSites) if (x > s.MinX && x < s.MaxX && z > s.MinZ && z < s.MaxZ) return true;
         return false;
     }
 
@@ -107,7 +107,7 @@ public sealed class FloraGround
             best = System.Math.Min(best, System.Math.Sqrt(dx * dx + dz * dz));
         }
         foreach (var s in Layout.STRUCTURES) Try(s.MinX, s.MinZ, s.MaxX, s.MaxZ);
-        foreach (var s in Workplaces.WORK_SITES) Try(s.MinX, s.MinZ, s.MaxX, s.MaxZ);
+        foreach (var s in Workplaces.AllSites) Try(s.MinX, s.MinZ, s.MaxX, s.MaxZ);
         return best;
     }
 }

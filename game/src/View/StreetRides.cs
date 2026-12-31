@@ -4,7 +4,7 @@ using Godot;
 namespace Hearth.View;
 
 /// <summary>Someone riding along the lane: who, where the sim has them, and their heading.</summary>
-public readonly record struct Rider(string Id, float X, float Z, float Yaw);
+public readonly record struct Rider(string Id, float X, float Z, float Yaw, bool Police = false);
 
 /// <summary>
 /// The lane cab (street-ride.ts): one small carriage per person riding, on the carriageway where the
@@ -36,6 +36,8 @@ public partial class StreetRides : Node3D
     }
 
     static readonly StandardMaterial3D Body = Mat("#c4552a", 0.62f, 0.08f);
+    static readonly StandardMaterial3D PoliceBody = Mat("#244561", .56f, .18f);
+    static readonly StandardMaterial3D Beacon = Mat("#76c8ff", .32f, 0, "#45adff", 1.35f);
     static readonly StandardMaterial3D Cabin = Mat("#efe6d4", 0.84f, 0.02f);
     static readonly StandardMaterial3D Roof = Mat("#163828", 0.68f);
     static readonly StandardMaterial3D Lamp = Mat("#e6c56a", 0.35f, 0.4f, "#ffcf7a", 1.4f);
@@ -50,17 +52,18 @@ public partial class StreetRides : Node3D
         return node;
     }
 
-    static Cab Build(string id)
+    static Cab Build(string id, bool police)
     {
         var root = new Node3D { Name = $"ride-{id}" };
-        Piece(root, new BoxMesh { Size = new Vector3(1.15f, 0.48f, 2.55f) }, new Vector3(0, 0.48f, 0), Body);
+        Piece(root, new BoxMesh { Size = new Vector3(1.15f, 0.48f, 2.55f) }, new Vector3(0, 0.48f, 0), police ? PoliceBody : Body);
         Piece(root, new BoxMesh { Size = new Vector3(0.96f, 0.62f, 1.15f) }, new Vector3(0, 0.92f, -0.12f), Cabin);
         // Windows either side and at the front of the cabin.
         Piece(root, new BoxMesh { Size = new Vector3(0.98f, 0.3f, 0.8f) }, new Vector3(0, 1.0f, -0.12f), Glass);
         Piece(root, new BoxMesh { Size = new Vector3(0.8f, 0.3f, 0.02f) }, new Vector3(0, 1.0f, 0.46f), Glass);
         Piece(root, new BoxMesh { Size = new Vector3(1.08f, 0.06f, 1.28f) }, new Vector3(0, 1.26f, -0.12f), Roof);
         Piece(root, new BoxMesh { Size = new Vector3(0.18f, 0.1f, 0.08f) }, new Vector3(0, 0.72f, 1.29f), Lamp);
-        Piece(root, new BoxMesh { Size = new Vector3(0.06f, 0.55f, 0.36f) }, new Vector3(0, 1.62f, -0.7f), Pennant);
+        if (police) Piece(root, new BoxMesh { Size = new Vector3(.72f, .13f, .18f) }, new Vector3(0, 1.36f, -.12f), Beacon);
+        else Piece(root, new BoxMesh { Size = new Vector3(0.06f, 0.55f, 0.36f) }, new Vector3(0, 1.62f, -0.7f), Pennant);
         var light = new SpotLight3D { Position = new Vector3(0, 0.72f, 1.34f), LightColor = new Color(1f, 0.86f, 0.6f), LightEnergy = 1.6f, SpotRange = 9f, SpotAngle = 32f };
         light.RotationDegrees = new Vector3(-8, 180, 0);
         root.AddChild(light);
@@ -86,7 +89,7 @@ public partial class StreetRides : Node3D
             seen.Add(rider.Id);
             if (!_cabs.TryGetValue(rider.Id, out var cab))
             {
-                cab = Build(rider.Id);
+                cab = Build(rider.Id, rider.Police);
                 AddChild(cab.Root);
                 _cabs[rider.Id] = cab;
             }

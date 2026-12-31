@@ -7,7 +7,13 @@ namespace Hearth.Core.Sim;
 
 public sealed record DutyFace(string Name, string Role, double X, double Z);
 
-public sealed record DutyChoice(string Id, string Label);
+public sealed record DutyChoice(string Id, string Label)
+{
+    public string? Detail { get; init; }
+    public bool NoteOnly { get; init; }
+    /// <summary>What it belongs to, where there is more than one thing on the board: a case's title. Lines of one group stand together.</summary>
+    public string? Group { get; init; }
+}
 
 public sealed record DutyView(
     string WorkplaceId, string Name, string Kind, string Attendance, string Routine, bool RoutineDone, string Demand,
@@ -151,7 +157,7 @@ public static class Duties
         };
     }
 
-    public static DutyPost? DutyPostOf(World world, string workplaceId) => world.Duties?.Posts.FirstOrDefault((post) => post.WorkplaceId == workplaceId);
+    public static DutyPost? DutyPostOf(World world, string workplaceId) => workplaceId == Station.Id ? world.Life?.Police?.Post : world.Duties?.Posts.FirstOrDefault((post) => post.WorkplaceId == workplaceId);
 
     static Board? BoardOf(string workplaceId) => BOARDS.TryGetValue(workplaceId, out var board) ? board : null;
 
@@ -162,7 +168,7 @@ public static class Duties
     public static DutyHours? DutyWindow(string workplaceId, bool late)
     {
         var site = Workplaces.WorkSiteById(workplaceId);
-        var career = Catalog.CAREERS.FirstOrDefault((item) => item.Id == site?.CareerId);
+        var career = Careers.CareerOf(site?.CareerId ?? "");
         if (career == null) return null;
         var open = career.ShiftStartSeconds / 60;
         var close = career.ShiftEndSeconds / 60;
@@ -180,6 +186,7 @@ public static class Duties
 
     public static DutyView? DutyViewOf(World world, string workplaceId)
     {
+        if (workplaceId == Station.Id) return PoliceDay.View(world);
         var site = Workplaces.WorkSiteById(workplaceId);
         var board = BoardOf(workplaceId);
         var post = DutyPostOf(world, workplaceId);
@@ -187,14 +194,14 @@ public static class Duties
         return new DutyView(
             workplaceId, site.Name, DutyKind(workplaceId), post.Attendance, board.Routine, post.RoutineDone,
             board.Text(post.Carried, post.Laid), DayFaces(site, board, post.Carried),
-            DayChoices(post.WorkplaceId, board, !string.IsNullOrEmpty(post.Choice) ? null : post.Carried),
+            RankChoices.Add(world, workplaceId, DayChoices(post.WorkplaceId, board, !string.IsNullOrEmpty(post.Choice) ? null : post.Carried)),
             post.Choice, post.Running, DutyOpen(world, workplaceId, post.Late), post.Laid);
     }
 
     public static List<(string WorkplaceId, DutyFace Face)> DutyFaces(World world)
     {
         var listed = new List<(string, DutyFace)>();
-        foreach (var site in Workplaces.WORK_SITES)
+        foreach (var site in Workplaces.AllSites)
         {
             var view = DutyViewOf(world, site.Id);
             if (view == null) continue;
@@ -247,6 +254,9 @@ public static class Duties
 
     public static void ChooseDuty(World world, string workplaceId, string choiceId)
     {
+        if (workplaceId == Station.Id) { PoliceDay.Order(world, choiceId); return; }
+        if (string.IsNullOrEmpty(choiceId)) return;
+        if (choiceId.StartsWith("rank-", StringComparison.Ordinal)) { RankChoices.Choose(world, workplaceId, choiceId); return; }
         var post = DutyPostOf(world, workplaceId);
         if (post == null) return;
         ApplyChoice(world, post, choiceId);

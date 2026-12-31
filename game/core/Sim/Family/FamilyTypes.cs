@@ -23,6 +23,8 @@ public sealed class TreePerson : JsObject
     public double? Aged { get; set; }
     /// <summary>The age they will live to, where that is not the one their name gives (<see cref="Lifespan.LastYear"/>): somebody who came to the lane old.</summary>
     public double? Until { get; set; }
+    /// <summary>The day they left the lane for good, alive.</summary>
+    public double? Left { get; set; }
     public List<string> Parents { get; set; } = new();
     public bool? Adopted { get; set; }
     /// <summary>Brothers and sisters whose parents nobody here ever met, and other family (a cousin, somebody's aunt): both ways.</summary>

@@ -112,7 +112,7 @@ public partial class TownLife : Node3D
         // The cabs under the riders.
         _riders.Clear();
         foreach (var agent in snap.Agents)
-            if (agent.Action == "ride" || agent.Posture == "ride") _riders.Add(new Rider(agent.Id, (float)agent.X, (float)agent.Z, (float)agent.Yaw));
+            if (agent.Action == "ride" || agent.Posture == "ride") _riders.Add(new Rider(agent.Id, (float)agent.X, (float)agent.Z, (float)agent.Yaw, agent.Action == "shift"));
         _rides.Sync(_riders, dt, LampClock.Darkness(_state.Hour) > 0.4f);
 
         // The happenings on now.

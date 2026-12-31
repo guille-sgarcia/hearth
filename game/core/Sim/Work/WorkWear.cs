@@ -32,7 +32,7 @@ public static class WorkWear
     {
         if (agent.Look?.Outfits is not { } outfits || !outfits.TryGetValue("everyday", out var list) || list.Count == 0) return;
         var others = list.Where((outfit) => outfit.Id != POST).ToList();
-        if (rung < 1 || others.Count == 0 || others.Count >= LookSlots.MAX_OUTFITS) return;
+        if ((rung < 1 && careerId != Careers.Police) || others.Count == 0 || others.Count >= LookSlots.MAX_OUTFITS) return;
         var wear = JsJson.Parse<Outfit>(JsJson.Stringify(others[0]));
         wear.Id = POST;
         wear.Name = "At work";
@@ -42,7 +42,20 @@ public static class WorkWear
         worn["bottom"] = Of("bottom.trousers", rung >= 2 ? "#23222a" : "#4b4740");
         wear.Wear = worn;
         var outdoors = Workplaces.WORK_SITES.FirstOrDefault((site) => site.CareerId == careerId)?.Dress == "active";
-        if (rung >= 2 && outdoors) wear.Acc["hat"] = Of("hat.brim");
+        if (careerId == Careers.Police)
+        {
+            wear.Name = Careers.StepAt(careerId, rung)!.Title;
+            worn["top"] = Of("top.collar", rung < 2 ? "#243b5a" : "#172d49");
+            worn["bottom"] = Of("bottom.trousers", "#14233b");
+            wear.Acc.Remove("neck");
+            wear.Acc.Remove("hat");
+            if (rung is 1 or 2 or 5) wear.Acc["hat"] = Of("hat.cap", "#15283f");
+            if (rung >= 2) wear.Acc["neck"] = Of("neck.chain", rung switch
+            {
+                2 => "#996f4c", 3 => "#849ba9", _ => "#dfb65b"
+            }, "metal");
+        }
+        else if (rung >= 2 && outdoors) wear.Acc["hat"] = Of("hat.brim");
         else if (rung >= 2) wear.Acc["neck"] = Of("neck.chain", "#d4b26a", "metal");
         others.Add(wear);
         outfits["everyday"] = others;

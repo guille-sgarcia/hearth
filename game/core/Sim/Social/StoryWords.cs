@@ -115,7 +115,7 @@ public static partial class SocialStories
             : ("You think rather a lot of yourself.", $"{first} called {other} conceited");
     }
 
-    internal static bool PrivateMemory(Memory m) => SocialStories.Unattributed(m) || m.Kind == "mutual_miss" || (m.Told ?? m.Kind) is "plan_date" or "date_kept" or "invite" or "walk_kept"
+    internal static bool PrivateMemory(Memory m) => SocialStories.Unattributed(m) || Mourning.Private(m) || m.Kind == "mutual_miss" || (m.Told ?? m.Kind) is "plan_date" or "date_kept" or "invite" or "walk_kept"
         && m.Participants is not { Count: > 2 };
 
     internal static (string Line, string Key)? EventWords(World w, Agent speaker, Agent listener, TopicOption topic, double salt)

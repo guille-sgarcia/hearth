@@ -405,7 +405,7 @@ public static class SaveFormat
         "ride" => Whole(action.Aim) && Walkable(action.Waypoints),
         "use" => action.ObjectId != null && action.Verb != null && (action.Clip == null || ObjectActions.ENTER_SECONDS.ContainsKey(action.Clip)) && Finite(action.Remaining) && (action.StageTime == null || Finite(action.StageTime)),
         "talk" => action.PartnerId != null && Finite(action.Remaining),
-        "shift" => action.WorkplaceId != null && Finite(action.Banked),
+        "shift" => action.WorkplaceId != null && Finite(action.Banked) && (action.Waypoints == null || Walkable(action.Waypoints)),
         null or "" => false,
         _ => true,
     });
@@ -780,6 +780,12 @@ public static class AppSave
             var bytes = Bytes(source);
             var world = World(bytes, out var version);
             // (A save from before homes had lots is kept as it was, once.)
+            // Only upgrade a played slot, never an in-memory copy for build mode.
+            if (Careers.On(world) && world.Life?.Police == null)
+            {
+                Life.Ensure(world);
+                PoliceDay.Register(world);
+            }
             var backup = Path.Combine(directory, name + ".v2");
             if (version == 2 && !File.Exists(backup)) Hearth.Core.Menu.SafeFile.Write(backup, bytes);
             return world;

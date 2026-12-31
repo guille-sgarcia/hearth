@@ -56,6 +56,8 @@ public static class SimLoop
             agent.ThinkAt = NowMinutes(world) + 5;
             return;
         }
+        // (Out on something a dark plan has them do.)
+        if (!world.LifeOff && Plots.Holds(world, agent)) return;
         // Out on something a story has them do: it goes before whatever they might fancy, after what they need.
         if (Errands.Holds(world, agent))
         {
@@ -144,9 +146,10 @@ public static class SimLoop
             var seen = Away.InCameraRange(world, agent);
             if (agent.Role == "player") Actions.NoteLateOrder(world, agent, simMinutes);
             MaybeDecide(world, agent);
-            // Booked trips follow the timetable even at fast speed.
-            // Direct steering and ordinary clicks still run in real time.
+            // Booked trips follow the timetable even at fast speed, a manual Follow order
+            // and a routed shift duty too. Direct steering and ordinary clicks still run in real time.
             var step = agent.Role == "player" && !Autonomy.PlayingSelf(agent) &&
+                agent.Action is not { Type: "shift", Waypoints: not null } && !Plots.Booked(world, agent) &&
                 !(Rhythm.On(world) && (Commute.WorkTrip(agent.Action) ||
                     agent.Action is { Type: "go", EventId: not null })) ? realSeconds : residentMotion;
             if (seen)

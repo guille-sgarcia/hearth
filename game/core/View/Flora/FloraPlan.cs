@@ -195,7 +195,7 @@ public sealed class FloraPlan
             }
         }
         foreach (var lamp in Layout.LAMPS) Clump(lamp.X, lamp.Z, 0.6, 7, 0.6);
-        foreach (var site in Workplaces.WORK_SITES)
+        foreach (var site in Workplaces.AllSites)
         {
             Clump(site.MinX - 0.5, (site.MinZ + site.MaxZ) / 2, 0.5, 5, 0.8);
             for (var x = site.MinX; x < site.MaxX; x += 0.8) Clump(x, site.MaxZ + 0.55, 0.4, 3, 0.9);
