@@ -18,7 +18,7 @@ public static class SmallWork
 
     /// <summary>It is left for the player's person, who could work it and has not had the time.</summary>
     static bool ForPlayer(World world, CaseFile file, Agent officer) => officer.Role != "player" && world.Agents.Find((agent) => agent.Role == "player") is { } me && Careers.HasPoliceRank(world, me, Rank(file.Kind))
-        && Crime.MayLead(world, file.Id, me.Id) == null && Life.Now(world) - (file.Reported ?? 0) < YOURS * 60;
+        && Crime.MayLead(world, file.Id, me.Id) == null && !file.Suspects.Any((row) => row.State == "named" && Crime.Find(world, row.Who)?.HouseholdId == me.HouseholdId) && Life.Now(world) - (file.Reported ?? 0) < YOURS * 60;
 
     /// <summary>What is worth doing now, best first.</summary>
     internal static IEnumerable<Lead> Leads(World world, CaseFile file, string by)

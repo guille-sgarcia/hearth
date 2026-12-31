@@ -129,6 +129,18 @@ public class CrimeSmallTests
     }
 
     [Fact]
+    public void NobodySettlesItWithTheirOwnHousehold()
+    {
+        var (world, item) = Stolen();
+        Crime.Leave(world, new Clue { CaseId = item.Id, Kind = "seen", Shows = "chance", Strength = 0.9, Points = "soren", Maker = "soren", Holder = "mira", Source = "sight", Text = "I saw Soren there", Place = item.Place });
+        Detecting.Ask(world, item.Id, "mira", TOWN, "saw", "calm", 1);
+        Detecting.Name(world, item.Id, "soren", TOWN);
+        Life.Relocate(world, P(world, "nia"), P(world, "soren").HouseholdId);
+        Assert.Contains("one of their own", Settling.May(world, item.Id, "soren", "word", "nia"));
+        Assert.Null(Settling.May(world, item.Id, "soren", "word", "ren"));
+    }
+
+    [Fact]
     public void ALostThingIsLookedForAndHandedBack()
     {
         var world = Lane();

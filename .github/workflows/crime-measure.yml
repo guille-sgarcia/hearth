@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: ['${{ github.sha }}', cdaf6ac0]
+        ref: ['${{ github.sha }}', cdaf6ac0aa1741bf90308e64e2e54265c7617cc5]
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0, ref: '${{ matrix.ref }}'}

@@ -46,6 +46,7 @@ public static class Settling
         if (Array.IndexOf(HOW, how) < 0) return "That cannot be done";
         if (!Crime.Officer(world, by) || by == who) return "They cannot do police work now";
         if (Crime.Find(world, who) is not { } agent) return "They are not here";
+        if (Crime.Find(world, by) is { } officer && (officer.HouseholdId == agent.HouseholdId || Family.Relation(world, by, who) != "")) return $"{Life.First(agent)} is one of their own. Somebody else has to do that";
         if (item.Suspects.Find((row) => row.Who == who) is not { State: "named" } suspect) return $"{Life.First(agent)} is not a suspect";
         var weight = Law.Weigh(world, item, who);
         if (!weight.MayArrest) return weight.Named ? $"There is not enough against {Life.First(agent)} yet" : $"Nothing points at {Life.First(agent)} by name yet";
