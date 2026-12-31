@@ -9,6 +9,7 @@ config/name="Hearth"
 config/version="0.1.0"
 config/icon="res://ui/icon/hearth.png"
 run/main_scene="res://scenes/Main.tscn"
+run/flush_stdout_on_print=true
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
 [display]
