@@ -805,6 +805,9 @@ public partial class Main : Node3D
     {
         LaneDoors.Moved -= OnDoor;
         _session?.Dispose();
+        // Pictures and tweens nobody holds any more go while the engine is still there: let go of after it, they can crash the way out.
+        System.GC.Collect();
+        System.GC.WaitForPendingFinalizers();
     }
 
     string? _talkingWith;

@@ -28,6 +28,7 @@ click hud Build
 expect build on
 click hud Beds
 click hud Plain bed
+see 11.5,11.5
 click ground 11.5,10.5
 expect built bed 2
 click hud Cancel

@@ -14,7 +14,7 @@ namespace Hearth.Build;
 /// </summary>
 public partial class Thumbs : Node
 {
-    public const int Width = 160, Height = 144;
+    public const int Width = 240, Height = 144;
     const int EdgeMarginPx = 4;
 
     static readonly Dictionary<string, Texture2D?> Cache = new();
@@ -73,11 +73,11 @@ public partial class Thumbs : Node
             BackgroundColor = new Color(0, 0, 0, 0),
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
             AmbientLightColor = Color.FromHtml("#fff4e4"),
-            AmbientLightEnergy = 0.72f,
+            AmbientLightEnergy = 0.56f,
             TonemapMode = Godot.Environment.ToneMapper.Filmic,
         };
         _port.AddChild(new WorldEnvironment { Environment = env });
-        var key = new DirectionalLight3D { LightEnergy = 1.25f, LightColor = Color.FromHtml("#fff1dc"), ShadowEnabled = false };
+        var key = new DirectionalLight3D { LightEnergy = 1.15f, LightColor = Color.FromHtml("#fff1dc"), ShadowEnabled = false };
         key.RotationDegrees = new Vector3(-48, -35, 0);
         _port.AddChild(key);
         var fill = new DirectionalLight3D { LightEnergy = 0.42f, LightColor = Color.FromHtml("#dfe8ff") };
@@ -243,6 +243,16 @@ public partial class Thumbs : Node
         return null;
     }
 
+    /// <summary>How far from the middle of the picture the piece reaches, 1 being its edge.</summary>
+    static float Reach(Image image)
+    {
+        var seen = image.GetUsedRect();
+        if (seen.Size.X == 0 || seen.Size.Y == 0) return 0;
+        var across = Mathf.Max(Width / 2f - seen.Position.X, seen.End.X - Width / 2f) / (Width / 2f);
+        var down = Mathf.Max(Height / 2f - seen.Position.Y, seen.End.Y - Height / 2f) / (Height / 2f);
+        return Mathf.Max(across, down);
+    }
+
     /// <summary>Cached image lookup for full-catalogue verification checks.</summary>
     public static Image? CachedImage(string cardId) =>
         Cache.TryGetValue(cardId, out var tex) ? tex?.GetImage() : null;
@@ -264,6 +274,16 @@ public partial class Thumbs : Node
             {
                 _renderRetries++;
                 _renderDist *= 1.32f;
+                AimCamera(_renderCentre, _renderDir, _renderDist);
+                _port.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+                _wait = 2;
+                return;
+            }
+            // And in, when it is lost in the middle of its card: its bounds say more than what is seen of it.
+            if (image != null && !image.IsEmpty() && _renderRetries == 0 && Reach(image) is > 0.02f and < 0.76f and var reach)
+            {
+                _renderRetries++;
+                _renderDist *= reach / 0.84f;
                 AimCamera(_renderCentre, _renderDir, _renderDist);
                 _port.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
                 _wait = 2;

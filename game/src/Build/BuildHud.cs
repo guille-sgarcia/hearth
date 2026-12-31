@@ -872,7 +872,8 @@ public partial class BuildHud : CanvasLayer
 
         bool isPieceTool = tool?.Kind != null;
         bool isTerrain = tool?.Tool == "terrain";
-        bool isRoof = tool?.Tool == "roof";
+        // (With no roof to change yet the card would be empty.)
+        bool isRoof = tool?.Tool == "roof" && _mode.ActiveStoryRoof != null;
         bool isStair = tool?.Tool == "stairs";
 
         bool wasVisible = _tray.Visible;
