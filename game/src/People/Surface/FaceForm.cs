@@ -22,6 +22,9 @@ static class FaceForm
 	}
 ";
 
+    /// <summary>How much of the lips' own fine folds is left at this distance (after <see cref="Mouth"/>).</summary>
+    public static string Near => PlayLook.On ? "(1.0 - far_face)" : "1.0";
+
     public static string Fragment => !PlayLook.On ? "" : @"
 	// (Brown skin as well as black: deep_skin is nothing until a skin is nearly black.)
 	float brown = 1.0 - smoothstep(0.07, 0.34, dot(pal_skin, vec3(0.333)));

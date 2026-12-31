@@ -172,13 +172,14 @@ void fragment() {
 		c = mix(c, c * fleck, much * COLOR.a * (1.0 - lip));
 	}
 
-	// ---- the lips: soft upright folds, moister than the skin about them
-	if (lip > 0.02) {
+	// ---- the lips: soft upright folds, moister than the skin about them (from afar finer than a pixel: only noise)
+	float folded = lip * " + FaceForm.Near + @";
+	if (folded > 0.02) {
 		vec2 at = vec2(rest.x * 9.0 + 0.02 * sin(rest.y * 700.0), rest.y * 7.0);
 		float fold = texture(strand_map, at).r, next = texture(strand_map, at + vec2(0.003, 0.0)).r;
-		tilt = mix(tilt * 0.5, vec3((next - fold) * 0.55, 0.0, 0.0), lip);
-		c *= mix(1.0, 0.86 + 0.2 * fold, lip);
-		c *= 1.0 + (broad - 0.5) * 0.18 * lip;
+		tilt = mix(tilt * 0.5, vec3((next - fold) * 0.55, 0.0, 0.0), folded);
+		c *= mix(1.0, 0.86 + 0.2 * fold, folded);
+		c *= 1.0 + (broad - 0.5) * 0.18 * folded;
 	}
 
 	// ---- age: less even skin, brown spots (its lines are SkinRelief's)
