@@ -163,9 +163,6 @@ public partial class PeopleView : Node3D
         Hearth.Hud.PicturePanel.PeopleLookChanged -= OnPeopleLookChanged;
         _closing = true;
         _jobs.CompleteAdding();
-        // On the way out of the game itself the one being cut is waited for: cut on without an engine, it takes the game down
-        // with it. (Back to the title nothing waits.)
-        if (_builder is { IsAlive: true } still) GetTree().Root.TreeExiting += () => still.Join(12000);
     }
     volatile bool _closing;
 
