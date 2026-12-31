@@ -32,10 +32,10 @@ public static class LaneFurniture
             node.Free();
         }
         // Keep the baked roots. BuiltinDrawing still moves, hides and restores each by id.
-        Replace("fridge", 1f);
-        Replace("sofa", 1f);
+        Replace("fridge");
+        Replace("sofa");
 
-        void Replace(string stem, float heightScale)
+        void Replace(string stem)
         {
             if (city.FindChild("ash-" + stem, true, false) is not Node3D root ||
                 BuildKit.Shared.Make(stem) is not { } model) return;
@@ -45,8 +45,7 @@ public static class LaneFurniture
                 old.Free();
             }
             root.AddChild(model);
-            HomeCopies.Add(model, stem, null);
-            model.Scale *= new Vector3(1f, heightScale, 1f);
+            PlacedModel.Attach(model, stem, "ash-" + stem);
         }
 
         if (city.FindChild("ash-desk", true, false) is not Node3D desk) return;
