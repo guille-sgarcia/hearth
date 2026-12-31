@@ -112,7 +112,7 @@ public static class Shift
     {
         if (agent.Role != "player" || agent.Life is not { } life) return;
         var minutes = life.PartHourAt == shift.WorkplaceId ? Math.Floor((life.PartHour ?? 0) / ECONOMY_SECONDS_PER_SIM_MINUTE) : 0;
-        var counts = minutes < 1 ? "" : $"{minutes:0} min count towards the next shift";
+        var counts = minutes < 1 ? "" : FormattableString.Invariant($"{minutes:0} min count towards the next shift");
         if (OwnJob(world, agent, shift.WorkplaceId))
         {
             life.LeftWork = world.Clock.Day;

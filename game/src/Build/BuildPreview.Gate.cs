@@ -384,7 +384,7 @@ public partial class BuildPreview
         }
 
         GD.Print($"[gate] SUMMARY: {pass} passed, {fail} failed");
-        GetTree().Quit(fail > 0 ? 1 : 0);
+        WayOut.Quit(GetTree(), fail > 0 ? 1 : 0);
         var pid = OS.GetProcessId();
         _ = System.Threading.Tasks.Task.Delay(10000).ContinueWith(_ => OS.Kill(pid));
     }
