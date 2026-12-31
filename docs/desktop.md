@@ -35,7 +35,8 @@ one way everywhere (`Neutral.cs`); a test reads the compiled code for places tha
 walk in later.
 
 The export rewrites `GodotSharp.dll`, Godot's C# side (`game/tools/keep-alive`). As it comes, a call hands the engine an array, a name or an object and
-lets go of it, and the garbage collector may free it while the engine reads it: the game crashed in play, now and then. An export whose
+lets go of it, and the garbage collector may free it while the engine reads it: the game crashed in play, now and then. And it frees an array, a name or a variant by
+its address inside the C# object, which the collector may be moving at that moment: the engine then frees whatever lies there. The tool has the value copied out first. An export whose
 copy is not, byte for byte, what the tool is known to make fails (the two sums are in its `Program.cs`; `check.sh` tests the tool). The editor's own copy is compiled unoptimised and cannot do this, so a run from the editor says nothing about it. Drop the tool once
 the game is on a Godot with https://github.com/godotengine/godot/pull/124820.
 
