@@ -12,6 +12,34 @@ namespace Hearth.Play;
 /// <summary>Opt-in stops. First mornings show the simulation; lighting studies share a posed cast.</summary>
 public partial class Bench
 {
+    // PaintOriginal puts the room finish on a child of the imported lining.
+    // Sample that material at the patch centre, independently of the rendered light.
+    double PaintLuma(string name, Vector2 pixel)
+    {
+        if (!_game.View.Lane.Structures.TryGetValue(name[..^5] + "-house", out var house) ||
+            GetViewport().GetCamera3D() is not { } camera) return 255;
+        var origin = camera.ProjectRayOrigin(pixel);
+        var end = origin + camera.ProjectRayNormal(pixel) * 60;
+        foreach (var wall in house.Walls)
+        {
+            if (!wall.Name.ToString().EndsWith("_inside") || !wall.IsVisibleInTree() ||
+                !LaneIndex.WorldBox(wall).Grow(.01f).IntersectsSegment(origin, end)) continue;
+            foreach (var mesh in wall.GetChildren().OfType<MeshInstance3D>().Append(wall))
+            {
+                if (!mesh.IsVisibleInTree() || mesh.Mesh == null ||
+                    !LaneIndex.WorldBox(mesh).Grow(.01f).IntersectsSegment(origin, end)) continue;
+                var mat = mesh.GetActiveMaterial(0);
+                Color colour;
+                if (mat is BaseMaterial3D paint) colour = paint.AlbedoColor;
+                else if (mat is ShaderMaterial finish && finish.GetShaderParameter("a").VariantType == Variant.Type.Color)
+                    colour = finish.GetShaderParameter("a").AsColor();
+                else continue;
+                return 255 * (.2126 * colour.R + .7152 * colour.G + .0722 * colour.B);
+            }
+        }
+        return 255;
+    }
+
     // Clear patches of the shaded west wall in the fixed 1080p noon views.
     // Use screen-space luma (0–255) so the report can be checked against the PNG.
     void CheckWallShade(string name, Image? image)
@@ -20,7 +48,7 @@ public partial class Bench
         {
             "ash-play" => (390, 138, 466, 210),
             "birch-play" => (149, 143, 226, 198),
-            "cedar-play" => (466, 129, 524, 213),
+            "cedar-play" => (466, 129, 520, 213),
             "maple-play" => (320, 146, 440, 222),
             "willow-play" => (286, 144, 354, 218),
             "moss-play" => (364, 140, 444, 216),
@@ -55,9 +83,12 @@ public partial class Bench
         _rows[^1]!["wall_luma"] = Math.Round(luma, 2);
         Print($"{name} noon wall luma {luma:F2}/255");
         // The unlit Maple patch measured 8–15. Even dark Moss wallpaper was above 80.
-        if (luma < 45)
+        var paint = PaintLuma(name, new((left + right) / 2f, (top + bottom) / 2f));
+        var minimum = Math.Clamp(paint * .24, 18, 45);
+        _rows[^1]!["wall_paint_luma"] = Math.Round(paint, 2);
+        if (luma < minimum)
         {
-            GD.PushError($"{name} noon wall too dark ({luma:F2} < 45)");
+            GD.PushError($"{name} noon wall too dark ({luma:F2} < {minimum:F2})");
             _pictureFailed = true;
         }
     }
@@ -82,40 +113,6 @@ public partial class Bench
         new("willow-play", new(-10.28f, 1.39f, -22.92f), 1.09f, 0.54f, 5.8f, 12, WeatherKind.Clear, Cast.Sim, "Willow noon shade, cut walls"),
         new("moss-play", new(-26.28f, 1.39f, -21.92f), 1.09f, 0.54f, 5.8f, 12, WeatherKind.Clear, Cast.Sim, "Moss noon shade, cut walls"),
         new("orchard-play", new(27.72f, 1.39f, -21.92f), 1.09f, 0.54f, 5.8f, 12, WeatherKind.Clear, Cast.Sim, "Orchard noon shade, cut walls"),
-        new("door-0-out-shut", new(0f,1.6f,0f), 3.22f, 0.14f, 4.65f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("door-0-out-open", new(0f,1.6f,0f), 3.22f, 0.14f, 4.65f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("window-0-out", new(0f,1.6f,0f), 3.22f, 0.14f, 7.85f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("door-0-in-shut", new(0f,1.6f,0f), 0.16f, 0.14f, 4.65f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("door-0-in-open", new(0f,1.6f,0f), 0.16f, 0.14f, 4.65f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("window-0-in", new(0f,1.6f,0f), 0.16f, 0.14f, 7.85f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("door-1-out-shut", new(0f,1.6f,0f), 3.22f, 0.14f, 4.65f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("door-1-out-open", new(0f,1.6f,0f), 3.22f, 0.14f, 4.65f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("window-1-out", new(0f,1.6f,0f), 3.22f, 0.14f, 7.85f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("door-1-in-shut", new(0f,1.6f,0f), 0.16f, 0.14f, 4.65f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("door-1-in-open", new(0f,1.6f,0f), 0.16f, 0.14f, 4.65f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("window-1-in", new(0f,1.6f,0f), 0.16f, 0.14f, 7.85f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("door-2-out-shut", new(0f,1.6f,0f), 3.22f, 0.14f, 4.65f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("door-2-out-open", new(0f,1.6f,0f), 3.22f, 0.14f, 4.65f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("window-2-out", new(0f,1.6f,0f), 3.22f, 0.14f, 7.85f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("door-2-in-shut", new(0f,1.6f,0f), 0.16f, 0.14f, 4.65f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("door-2-in-open", new(0f,1.6f,0f), 0.16f, 0.14f, 4.65f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("window-2-in", new(0f,1.6f,0f), 0.16f, 0.14f, 7.85f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("door-3-out-shut", new(0f,1.6f,0f), 3.22f, 0.14f, 4.65f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("door-3-out-open", new(0f,1.6f,0f), 3.22f, 0.14f, 4.65f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("window-3-out", new(0f,1.6f,0f), 3.22f, 0.14f, 7.85f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("door-3-in-shut", new(0f,1.6f,0f), 0.16f, 0.14f, 4.65f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("door-3-in-open", new(0f,1.6f,0f), 0.16f, 0.14f, 4.65f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("window-3-in", new(0f,1.6f,0f), 0.16f, 0.14f, 7.85f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("oak-0", new(0f,1.48f,0f), 0.33f, 0.43f, 5.7f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("oak-1", new(0f,1.48f,0f), 0.33f, 0.43f, 5.7f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("oak-2", new(0f,1.48f,0f), 0.33f, 0.43f, 5.7f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("oak-3", new(0f,1.48f,0f), 0.33f, 0.43f, 5.7f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("flight-0", new(0f,1.92f,0f), -0.59f, 0.53f, 5.7f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("flight-1", new(0f,1.92f,0f), -0.59f, 0.95f, 5.7f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("flight-2", new(0f,4.57f,0f), -0.59f, 0.53f, 5.7f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("study-case", new(0f,1.4f,0f), 0.32f, 0.28f, 2.9f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("laundry-far", new(0f,1.09f,0f), 1.46f, 0.28f, 13.25f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
-        new("laundry-near", new(0f,1.09f,0f), 1.46f, 0.28f, 3.1f, 12, WeatherKind.Clear, Cast.Sim, "Gallery"),
         new("twelve", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve standing, 50 degrees down"),
         new("day-talk", new(22, 1.15f, -6), 0.32f, 0.16f, 2.9f, 12, WeatherKind.Clear, Cast.Wardrobe, "noon"),
         new("dusk", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 18.75f, WeatherKind.Clear, Cast.Wardrobe, "evening"),

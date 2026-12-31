@@ -48,13 +48,27 @@ class Standard(unittest.TestCase):
                     normal[(axis+1)%3]=.05234  # Deliberately tilted 3 degrees.
                     pos[(axis+1)%3],pos[(axis+2)%3]=u,v
                     vertices.append(struct.pack('<6f',*pos,*normal))
-        for copies,expected in [(1,'triangles'),(250,'softened corners')]:
-            data=b''.join(vertices)*copies
+        # A checkerboard ripple on the six planes still leaves every corner square.
+        ripple = []
+        for face in range(6):
+            axis, sign = divmod(face, 2)
+            for i in range(25):
+                for j in range(25):
+                    for u,v in [(0,0),(1,0),(1,1),(0,0),(1,1),(0,1)]:
+                        x,y = i+u,j+v
+                        pos, normal = [0]*3, [0]*3
+                        normal[axis] = sign*2-1
+                        bump = .0011 if 0<x<25 and 0<y<25 and (x+y)%2 else 0
+                        pos[axis] = sign + normal[axis]*bump
+                        pos[(axis+1)%3],pos[(axis+2)%3] = x/25,y/25
+                        ripple.append(struct.pack('<6f',*pos,*normal))
+        for points,expected in [(vertices,'triangles'),(vertices*250,'softened corners'),(ripple,'softened corners')]:
+            data=b''.join(points)
             g=dict(asset={'version':'2.0'},scenes=[dict(nodes=[0])],nodes=[dict(name='Case',mesh=0)],
                    meshes=[dict(primitives=[dict(attributes=dict(POSITION=0,NORMAL=1),material=0)])],
                    materials=[dict(name='paint')],buffers=[dict(byteLength=len(data))],
                    bufferViews=[dict(buffer=0,byteLength=len(data),byteStride=24)],
-                   accessors=[dict(bufferView=0,byteOffset=i,componentType=5126,type='VEC3',count=36*copies)
+                   accessors=[dict(bufferView=0,byteOffset=i,componentType=5126,type='VEC3',count=len(points))
                               for i in (0,12)])
             meta=json.dumps(g).encode()
             meta+=b' '*(-len(meta)%4)
