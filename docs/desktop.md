@@ -44,11 +44,14 @@ starts as on a new machine, and the flag `--strain` collects garbage all the tim
 (`QUITS_DRAW="--resolution 640x360"`) to learn anything about a player's game: the renderer of `--headless` is another one and has faults of its own
 (`NoScreen.cs`). Every script that starts the game gives it a data folder of its own (`apart.sh`) and does not start it without one.
 
-Closing waits for the save, then for work of our own (eight seconds at most), has the engine write down what the driver made of the shaders (`user://vulkan`, on Windows and Linux; three seconds at
-most), and then ends its own process with the game's exit code (`WayOut.cs`). The engine's own end is not waited for: it hands every shader back to the driver one by one, which held the window for more than four
-seconds on a Windows laptop with an NVIDIA card, every time a game was closed soon after a first start. The system takes it all back at once. The flag `--full-end` (or `--full-end=60`, the seconds it may take) lets the engine
+Closing waits for the save, then for work of our own (eight seconds at most), and then ends its own process with the game's exit code (`WayOut.cs`). The engine's own end is not waited for: it hands every shader back to the driver one by one, which held the window for more than four
+seconds on a Windows laptop with an NVIDIA card, every time a game was closed soon after a first start. The system takes it all back at once. What the driver made of the
+shaders is written in play for that (`ShaderKeep.cs`; `user://vulkan`, Windows and Linux): once those of a start are all made, and every two minutes if there are more. Only a game closed before that waits,
+out of sight, five seconds at most; at a log-off it does not, nor when the game is started again meanwhile. The flag `--full-end` (or `--full-end=60`, the seconds it may take) lets the engine
 end by itself, as before: what it says of things left over, and an end that crashes, are only seen so. On Windows the last forty of the hundred quits run with it. Whoever ends the game with
 another code than 0 does it through `WayOut.Quit`.
+
+A game the system told to end and whose day could not be saved ends with code 87 and says "Closed: the day could not be saved" (`told.sh`).
 
 If the way out hangs all the same, the process is ended from a thread of its own: exit code 86, "Way out: cut short", and a line in `way-out.txt` in the game's folder. `quits.sh`, `loads.sh` and the bench count that as a
 failure (`--hang-at-end` makes one). With `--full-end` the shaders still being made are waited for first: Godot 4.7.2 cannot end while its workers have something queued, it waits for ever for one that went to sleep too early

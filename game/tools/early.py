@@ -65,7 +65,8 @@ for n in range(1, times + 1):
         asked = time.monotonic()
         there = b"the house is drawn" in said
         answer = ask(pid, by) if by != "script" else None
-        if answer and answer.returncode: wrong.append(f"{by} was not taken: {(answer.stdout + answer.stderr).strip()[:200]}")
+        # (-1712: a game in the middle of its first start answers later than the system's patience. It has heard, as its end shows.)
+        if answer and answer.returncode and "-1712" not in answer.stdout + answer.stderr: wrong.append(f"{by} was not taken: {(answer.stdout + answer.stderr).strip()[:200]}")
         while time.monotonic() - asked < limit:
             done, code = os.waitpid(pid, os.WNOHANG)
             if done: status = code; break
