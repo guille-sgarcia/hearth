@@ -70,6 +70,6 @@ public partial class ModelReview : Node3D
             sheet.Dispose();
             GetTree().Quit();
         }
-        catch (Exception e) { GD.PushError(e.ToString()); GetTree().Quit(1); }
+        catch (Exception e) { GD.PushError(e.ToString()); WayOut.Quit(GetTree(), 1); }
     }
 }

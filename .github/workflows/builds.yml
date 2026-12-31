@@ -204,7 +204,24 @@ jobs:
           # (And that it can tell an end that hung: the game cuts it short for the player, which is no good end.)
           if QUITS_FLAGS=--hang-at-end game/tools/quits.sh 2 windows/Hearth.exe > hung.txt; then echo "quits.sh passes an end that hangs"; exit 1; fi
           grep -qE 'cut short: 2\b' hung.txt || { cat hung.txt; exit 1; }
-          game/tools/quits.sh 100 windows/Hearth.exe
+          game/tools/quits.sh 60 windows/Hearth.exe
+          # (The game ends its own process and leaves the engine no end; what is left over then, and an end that breaks, are seen in these.)
+          QUITS_FLAGS=--full-end game/tools/quits.sh 40 windows/Hearth.exe
+      - name: An end that hangs can be looked into
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: |
+          $env:APPDATA = "$PWD\hung-data"; New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $game = Start-Process windows/Hearth.exe -PassThru -RedirectStandardOutput hung.log -RedirectStandardError hung.err -ArgumentList '--headless', '--', '--watch', '--hang-at-end', '--new', '"--script=wait 30;key F5;expect saved"'
+          game/tools/hung.ps1 -Id $game.Id -Log hung.log -Out hung | Tee-Object hung.txt
+          if (@(Get-ChildItem hung -Filter *.dmp | Where-Object Length -gt 100KB).Count -ne 2) { Get-Content hung.log -Tail 40; exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: hung-check
+          path: hung
+          if-no-files-found: ignore
+          retention-days: 3
       - name: One world after another in a running game, thirty rounds
         if: ${{ !cancelled() }}
         shell: bash
@@ -313,6 +330,21 @@ jobs:
         env:
           LOADS_LIMIT: 1300
         run: game/tools/loads.sh 30 unpacked/Hearth.app/Contents/MacOS/Hearth
+      - name: Take the crash reports along
+        if: ${{ failure() }}
+        run: |
+          # (macOS writes one a few seconds after the crash.)
+          sleep 20
+          mkdir -p crashes
+          cp ~/Library/Logs/DiagnosticReports/*.ips crashes/ 2> /dev/null || echo "None"
+      - name: Keep the crash reports
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-crashes
+          path: crashes
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Keep the macOS build
         uses: actions/upload-artifact@v4
         with:
