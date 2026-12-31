@@ -151,9 +151,25 @@ public sealed class LaneLights
                 foreach (var side in new[] { -1.18f, 1.18f })
                 {
                     var fixture = new Node3D { Name = "Sconce" };
-                    group.AddChild(fixture);
-                    fixture.GlobalPosition = new Vector3(middle + side, structure.FloorTop + 1.72f, at.Z + outZ * 0.08f);
-                    fixture.AddChild(new MeshInstance3D { Mesh = body, Position = new Vector3(0, 0, outZ * 0.05f) });
+                    var housing = new MeshInstance3D { Mesh = body };
+                    var offset = new Vector3(0, 0, outZ * 0.05f);
+                    if (HouseNumbers.Numbers.ContainsKey(structure.Id))
+                    {
+                        // The housing carries the glowing glass and the light through the cutaway.
+                        var (wall, mount) = HouseNumbers.FrontMount(structure, group, Mathf.Sign(side), 1.9f);
+                        wall.AddChild(housing);
+                        housing.GlobalPosition = mount + offset;
+                        lane.Dressings.Add(housing);
+                        housing.AddChild(fixture);
+                        fixture.Position = -offset;
+                    }
+                    else
+                    {
+                        group.AddChild(fixture);
+                        fixture.GlobalPosition = new Vector3(middle + side, structure.FloorTop + 1.72f, at.Z + outZ * 0.08f);
+                        fixture.AddChild(housing);
+                        housing.Position = offset;
+                    }
                     fixture.AddChild(new MeshInstance3D { Mesh = glass, Position = new Vector3(0, -0.01f, outZ * 0.1f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
                     var light = new OmniLight3D
                     {
@@ -196,7 +212,12 @@ public sealed class LaneLights
             var energy = on ? lamp.Full * level : 0f;
             lamp.Light.LightEnergy = energy;
             lamp.Light.Visible = energy > 0.01f;
-            if (lamp.Kind is "" or "bed") lamp.Light.ShadowEnabled = viewed is not null && lamp.Structure == viewed && energy > 0.2f;
+            if (lamp.Kind is "" or "bed")
+            {
+                // Godot 4.7 invalidates the shadow map even when the setter receives the current value.
+                bool shadows = viewed is not null && lamp.Structure == viewed && energy > 0.2f;
+                if (lamp.Light.ShadowEnabled != shadows) lamp.Light.ShadowEnabled = shadows;
+            }
         }
         var glow = 0.08f + dark * 7f;
         foreach (var mat in _streetGlass) mat.EmissionEnergyMultiplier = glow;

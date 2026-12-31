@@ -22,6 +22,10 @@ public sealed partial class LaneBatches : Node3D
     /// <summary>The batches off: every node draws itself (<c>--batches=off</c>, for comparing the picture).</summary>
     public static bool Off;
 
+    // Compatibility can lose the finish, roughness and metal values in CUSTOM0/1.
+    // Merge by the original material there, as for textured meshes.
+    readonly bool _compatibility = RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";
+
     /// <summary>How long a stretch of the street is one batch, in metres.</summary>
     const float Stretch = 32f;
     /// <summary>A closed house's furniture throws no shadow of its own from further than this: it is only seen through the windows.</summary>
@@ -104,7 +108,7 @@ public sealed partial class LaneBatches : Node3D
 
     void Prime(MeshInstance3D mesh, int surface)
     {
-        if (Material(mesh, surface) is not { } mat || _materials.LookOf(mat) is var look && !LanePaint.Plain(mat, look)) return;
+        if (_compatibility || Material(mesh, surface) is not { } mat || _materials.LookOf(mat) is var look && !LanePaint.Plain(mat, look)) return;
         _materials.Paint.Of(SortOf(look, false));
         _materials.Paint.Of(SortOf(look, true));
     }
@@ -254,7 +258,7 @@ public sealed partial class LaneBatches : Node3D
                 var index = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
                 if (index.Length == 0) index = Enumerable.Range(0, at.Length).ToArray();
                 var look = _materials.LookOf(mat);
-                var plain = LanePaint.Plain(mat, look);
+                var plain = !_compatibility && LanePaint.Plain(mat, look);
                 var textured = !plain && !mat.Uv1Triplanar;
                 pieces.Add(new Piece
                 {
