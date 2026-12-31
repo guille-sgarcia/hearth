@@ -102,6 +102,9 @@ public sealed class PictureSettings
         env.SsrEnabled = q == PictureQuality.High;
         env.SsaoEnabled = q != PictureQuality.Low;
         env.VolumetricFogEnabled = q != PictureQuality.Low;
+        // The froxel grid is global. Restore the full volume when leaving Medium.
+        int fogSize = q == PictureQuality.Medium ? 32 : 64;
+        RenderingServer.EnvironmentSetVolumetricFogVolumeSize(fogSize, fogSize);
         env.GlowEnabled = true;
         // The sky's light and reflections are drawn over and over as the clouds go by: from a quarter of the points below High.
         if (env.Sky is { } sky) sky.RadianceSize = q == PictureQuality.High ? Sky.RadianceSizeEnum.Size256 : Sky.RadianceSizeEnum.Size128;
