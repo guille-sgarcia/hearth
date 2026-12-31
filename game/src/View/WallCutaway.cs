@@ -48,10 +48,18 @@ public sealed class WallCutaway
     readonly List<(MeshInstance3D Mesh, Aabb Box)> _canopies = new();
     readonly List<(MeshInstance3D Mesh, string Structure)> _roofs = new();
 
+    readonly List<MeshInstance3D> _gables = new();
+
     public WallCutaway(LaneIndex lane)
     {
         _lane = lane;
-        foreach (var wall in lane.Walls) RestOf(wall);
+        foreach (var wall in lane.Walls)
+        {
+            var rest = RestOf(wall);
+            if (rest.Cap != "gable" || !lane.Structures.TryGetValue(rest.Structure, out var owner) || owner.Kind != StructureKind.House) continue;
+            _gables.Add(wall);
+            _roofs.Add((wall, rest.Structure));
+        }
         foreach (var roof in lane.Roofs) _roofs.Add((roof, HearthMeta.Structure(roof)));
         foreach (var structure in lane.Structures.Values)
             foreach (var jamb in structure.Jambs) RestOf(jamb);
@@ -203,12 +211,7 @@ public sealed class WallCutaway
             }
         }
 
-        foreach (var (roof, structure) in _roofs)
-        {
-            var shown = !(viewed is not null && structure == viewed.Id);
-            Put(roof, shown);
-        }
-
+        var openRoof = viewed;
         // Out in a yard beside a house: any wall or roof of it between the camera and the person is put away.
         if (beside is not null && player is { } feet)
         {
@@ -217,11 +220,23 @@ public sealed class WallCutaway
                 if (_goals.TryGetValue(wall, out var g) && g.Goal != Goal.Show) continue;
                 if (!Hides(RestOf(wall).Box.Grow(0.05f), camera, feet)) continue;
                 if (viewed == beside && RestOf(wall).Cap is null) Cut(wall, FloorOf(beside));
+                else if (RestOf(wall).Cap == "gable") openRoof = beside;
                 else Hide(wall);
             }
-            foreach (var roof in beside.Roofs)
-                if (roof.Visible && Hides(LaneIndex.WorldBox(roof), camera, feet)) Put(roof, false);
+            // One sight line opens the entire roof, including the ceiling below it.
+            // Canopies have their own sight lines and never open the house.
+            if (openRoof == null)
+                foreach (var roof in beside.Roofs)
+                    if (!_lane.Canopies.Contains(roof) && Hides(LaneIndex.WorldBox(roof), camera, feet))
+                    {
+                        openRoof = beside;
+                        break;
+                    }
         }
+
+        // Gables follow the roof immediately instead of easing like the walls.
+        foreach (var gable in _gables) _goals.Remove(gable);
+        foreach (var (roof, structure) in _roofs) Put(roof, structure != openRoof?.Id);
 
         foreach (var (canopy, box) in _canopies)
         {
