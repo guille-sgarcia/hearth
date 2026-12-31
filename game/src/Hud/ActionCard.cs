@@ -255,7 +255,8 @@ public sealed class ActionCard
         // Off both people if there is room near by: their bodies as well as their faces, and nothing under the middle.
         List<ChoiceRing.Box> people = [.. boxes, Body(keeps[^2]), Body(keeps[^1])];
         return ChoiceRing.Place(sizes, middle.X, middle.Y, clear, false, people, Of(room), (over.X, over.Y), (mine.X, mine.Y), noneUnder: true, furthest: 200)
-            ?? ChoiceRing.Place(sizes, middle.X, middle.Y, clear, last, boxes, Of(room), (over.X, over.Y), (mine.X, mine.Y));
+            // (Further off than this it hangs over nobody: then the same choices stand in a list beside them.)
+            ?? ChoiceRing.Place(sizes, middle.X, middle.Y, clear, last, boxes, Of(room), (over.X, over.Y), (mine.X, mine.Y), furthest: 264);
     }
 
     static Control Hidden(Control part) { part.Visible = false; return part; }
