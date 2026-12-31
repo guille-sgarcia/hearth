@@ -83,7 +83,7 @@ def car(patrol=False):
             box(satin,'ad6846',s*.228,1.043,z,.244,.098,.092,.043)
         box(satin,'432f29',s*.228,.872,.472,.43,.101,.135,.034)
         rod(satin,black,[(s*.223,.854,.567),(s*.23-.173,.924,.529)],.009)
-        rod(black_mat,black,[(s*.23-.222,.932,.525),(s*.23+.051,.901,.541)],.011)
+        rod(satin,black,[(s*.23-.222,.932,.525),(s*.23+.051,.901,.541)],.011)
     def pane(a,b,c,d,n):
         p.grid(glass,'587582',[[(pt,n,(0,0),1) for pt in row] for row in ((a,b),(d,c))])
     for s in (-1,1):
