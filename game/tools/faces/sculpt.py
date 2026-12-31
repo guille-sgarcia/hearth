@@ -299,7 +299,7 @@ def kinder(h, male):
     # (Where the lower lip's inside stood before the upper lip it hid all but its rim: it goes back behind it, and the mouth's lining with it. In depth only, so a mouth opens as far as it did.)
     def mid(r, top): return h.P[(h.ring == r) & (np.abs(h.P[:, 0]) < 3) & (U == top) & a.skin].mean(0)
     over = np.clip((mid(3, False)[1] - mid(8, True)[1]) / 4, 0, 1); lining = a.inside & (np.abs(h.P[:, 1] - my) < 40) & (h.P[:, 1] < my + 14)
-    h.P[:, 2] -= 5.4 * over * np.where(lining | (h.ring < 1), .55 * ease(-30, 24, h.P[:, 2]), a.skin * (h.ring < 12) * (1 - ease(5, 10, h.ring)) * (.55 + .45 * ease(0, 4, h.ring))) * ~U * (1 - ease(.45, 1.1, up)); h.P[:, 2] += 1.6 * over * a.skin * U * np.exp(-((h.ring - 9.5) / 2.5) ** 2) * (1 - ease(.5, 1, up))
+    h.P[:, 2] -= 5.4 * over * np.where(lining | (h.ring < 1), .22 * ease(-30, 24, h.P[:, 2]), a.skin * (h.ring < 12) * (1 - ease(5, 10, h.ring)) * (.22 + .78 * ease(0, 5, h.ring))) * ~U * (1 - ease(.45, 1.1, up)); h.P[:, 2] += 1.6 * over * a.skin * U * np.exp(-((h.ring - 9.5) / 2.5) ** 2) * (1 - ease(.5, 1, up))
     full = 1.55 if male else 1; h.brush((0, my + 6, 37), (16, 5, 13), (0, 1.5 * full, 1.9 * full), u).brush((6, my + 8, 36), (5.5, 3.6, 11), (0, .9, .5), u).brush((0, my - 6, 35), (13.5, 5.2, 13), (0, -1.1, 2.6), l)
     h.P[:, 2] -= 1.0 * np.exp(-((h.ring - 2) / 1.5) ** 2) * (h.ring < 6) * a.skin * (1 - ease(.7, 1, up))
     h.brush((cx + 1.5, my, 18), (6, 6, 10), (-.2, .3, -1.7)); x, y, z = np.abs(h.P[:, 0]), h.P[:, 1], h.P[:, 2]
