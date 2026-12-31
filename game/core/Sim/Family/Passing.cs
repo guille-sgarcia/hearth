@@ -103,7 +103,7 @@ public static class Passing
             var word = Family.Relation(world, who.Id, id);
             if (how < 22 && word == "")
             {
-                Life.Remember(world, who, "heard_death", killed ? $"{name} was killed" : $"{name} died in their sleep, at {years:0}", null, killed ? -0.45 : -0.2, killed ? 52 : 34);
+                Life.Remember(world, who, "heard_death", killed ? $"{name} was killed" : FormattableString.Invariant($"{name} died in their sleep, at {years:0}"), null, killed ? -0.45 : -0.2, killed ? 52 : 34);
                 continue;
             }
             var weight = Math.Min(96, 42 + how * 0.5);
@@ -126,8 +126,8 @@ public static class Passing
             Life.Remember(world, heir, "keepsake", $"I have {name}'s {what} now", null, 0.35, 62, 0.0015);
         }
         var about = new List<string> { id }.Concat(close.Take(2).Select((row) => row.Who.Id)).ToList();
-        if (killed) Crime.Say(world, $"{name} has been killed", about, 100, $"{fullName} was killed, at {years:0}");
-        else Life.Tell(world, $"{name} died peacefully at {years:0}", about, true, "died", 100, $"{fullName} died peacefully in their sleep, at {years:0}");
+        if (killed) Crime.Say(world, $"{name} has been killed", about, 100, FormattableString.Invariant($"{fullName} was killed, at {years:0}"));
+        else Life.Tell(world, FormattableString.Invariant($"{name} died peacefully at {years:0}"), about, true, "died", 100, FormattableString.Invariant($"{fullName} died peacefully in their sleep, at {years:0}"));
         // The lane gathers the next afternoon.
         var today = Math.Floor(world.Clock.Day);
         var guests = close.Where((row) => row.How >= 8 || row.Relation != "").Select((row) => row.Who.Id).ToList();
@@ -184,7 +184,7 @@ public static class Passing
                     {
                         homes[to] = homes[to] with { Marks = homes[to].Marks + mine.Marks, Envelopes = Economy.Money.AddEnvelopes(homes[to].Envelopes, mine.Envelopes) };
                         homes[at] = mine with { Marks = 0, Envelopes = Economy.Money.Allocate(0, mine.BudgetShares) };
-                        if (mine.Marks > 0) Life.Remember(world, heir!, "left_marks", $"{Life.First(agent)} left us {mine.Marks:0} marks", null, 0.3, 44);
+                        if (mine.Marks > 0) Life.Remember(world, heir!, "left_marks", FormattableString.Invariant($"{Life.First(agent)} left us {mine.Marks:0} marks"), null, 0.3, 44);
                     }
                     if (mine.Id != "ash")
                     {

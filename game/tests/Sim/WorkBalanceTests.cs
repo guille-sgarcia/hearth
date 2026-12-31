@@ -105,7 +105,7 @@ public class WorkBalanceTests
     public void WeeksOfWork(string kind, bool spends, bool strives)
     {
         if (Environment.GetEnvironmentVariable("HEARTH_BALANCE") != "1") return;
-        double Of(string name, double fallback) => double.TryParse(Environment.GetEnvironmentVariable(name), out var value) ? value : fallback;
+        double Of(string name, double fallback) => double.TryParse(Environment.GetEnvironmentVariable(name), System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : fallback;
         var days = Of("HEARTH_BALANCE_DAYS", 28);
         var ends = new List<double>();
         for (var seed = 1.0; seed <= Of("HEARTH_BALANCE_SEEDS", 5); seed++)

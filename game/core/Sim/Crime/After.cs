@@ -35,8 +35,8 @@ public static class After
         if (Player(world) is not { } me || Own(world, me) is not { Press: { } press } item || Crime.Find(world, press.From) is not { } from) return null;
         var name = SocialStories.StoryName(world, from);
         var poor = Life.PurseOf(world, me) < Aftermath.HUSH_PRICE ? "There is not enough in the purse" : null;
-        return new($"{item.Id}/press", "press", "Somebody saw", $"{name} was about that night", $"{name} takes {Life.First(me)} aside. “I know what I saw. It would be easy to forget, for {Aftermath.HUSH_PRICE:0} marks now and then.”",
-            new CrimeChoice[] { new("pay", null, $"Pay {Aftermath.HUSH_PRICE:0} marks", "It will not be the last time", poor), new("refuse", null, "Refuse", "They may go to the police with it, or may not dare") },
+        return new($"{item.Id}/press", "press", "Somebody saw", $"{name} was about that night", FormattableString.Invariant($"{name} takes {Life.First(me)} aside. “I know what I saw. It would be easy to forget, for {Aftermath.HUSH_PRICE:0} marks now and then.”"),
+            new CrimeChoice[] { new("pay", null, FormattableString.Invariant($"Pay {Aftermath.HUSH_PRICE:0} marks"), "It will not be the last time", poor), new("refuse", null, "Refuse", "They may go to the police with it, or may not dare") },
             me.Id, from.Id, press.Until, $"Without an answer by {Time.FormatClock(press.Until % 1440)} tomorrow, it counts as a no");
     }
 
@@ -227,7 +227,7 @@ public static class After
         // What one can see oneself, and not all of it: nobody finds everything they have left.
         foreach (var clue in state.Clues)
             if (clue.CaseId == item.Id && clue.State == "there" && clue.Holder == null && clue.Maker == me.Id && clue.Planted != true && (id == "burn" ? clue.Place == me.HomeChunkId : clue.Place == item.Place)
-                && Life.Hash(world, clue.Id, id + Did(item, id)) < (id == "burn" ? 0.85 : 0.4 + Needs.TraitAxis(me.Traits.Diligence, 0.5) * 0.35)) clue.State = "cleaned";
+                && Life.Hash(world, clue.Id, id + Hearth.Core.Js.JsNumber.Format(Did(item, id))) < (id == "burn" ? 0.85 : 0.4 + Needs.TraitAxis(me.Traits.Diligence, 0.5) * 0.35)) clue.State = "cleaned";
         Actions.Notify(world, id == "burn" ? "Whatever was in the house is in the stove" : "It looks as it always did. As far as you can see");
     }
 

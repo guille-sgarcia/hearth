@@ -170,7 +170,7 @@ public static class HarnessFixture
         });
         // piercings
         foreach (var slot in new[] { "earUpL", "earUpR", "noseL", "noseR", "septum", "browL", "browR", "lip" })
-            items.Add(Item($"pierce.none{(slot.EndsWith("R") ? ".r" : "")}.{slot.ToLowerInvariant()}", slot, "None", W(), new Opt { None = true, Icon = Glyph("none") }));
+            items.Add(Item($"pierce.none{(slot.EndsWith('R') ? ".r" : "")}.{slot.ToLowerInvariant()}", slot, "None", W(), new Opt { None = true, Icon = Glyph("none") }));
         items.Add(Item("pierce.nose-stud", "noseL", "Side stud", W(("noseL", "stud")), new Opt { Status = "planned", Channels = new[] { Metal("facePierceColor", "#c9ccd2") }, Icon = Glyph("stud") }));
         items.Add(Item("pierce.nose-stud.r", "noseR", "Side stud", W(("noseR", "stud")), new Opt { Status = "planned", Channels = new[] { Metal("facePierceColor", "#c9ccd2") }, Icon = Glyph("stud") }));
         return items;

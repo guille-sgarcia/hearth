@@ -66,6 +66,7 @@ public static class Placing
         if (clip == "toilet" || fixture == "toilet") return 0.46f;
         if (clip == "recline" || fixture == "lounge") return 0.42f;
         if (fixture == "bench") return 0.44f;
+        if (fixture == "seat") return 0.47f; // (chairs are 46 to 48 centimetres high)
         return 0.46f;
     }
 
@@ -155,6 +156,17 @@ public static class Placing
     /// </summary>
     static bool Down(float u, bool leaving) => u > (leaving ? 0.85f : 0.3f);
 
+    // The Ash two-seater has two separate cushions. Approach the left cushion
+    // in its local frame instead of sitting in the seam, even after rotation.
+    static void SeatOnCushion(ref Placement place, in ObjectSnapshot seat, float onto)
+    {
+        if (seat.Id != "ash-sofa") return;
+        var (x, z) = SeatFacing(seat);
+        place.X -= (.333f * z + .12f * x) * onto;
+        place.Z += (.333f * x - .12f * z) * onto;
+        place.Seat = .442f;
+    }
+
     /// <summary>Sat on `seat` facing `yaw`: on the seat point, at its cushion.</summary>
     static Placement SitOn(in ObjectSnapshot seat, float yaw, float u, bool leaving, float approachX, float approachZ)
     {
@@ -164,7 +176,7 @@ public static class Placing
         var full = MathF.Max(0, len - StopShort("sit", seat.Fixture));
         var onto = Smooth(u / 0.72f);
         var approach = MathF.Atan2(dx, dz);
-        return new Placement
+        var place = new Placement
         {
             X = (float)seat.UseX + dx / len * full * onto,
             Z = (float)seat.UseZ + dz / len * full * onto,
@@ -173,6 +185,8 @@ public static class Placing
             Seat = ContactHeight("sit", seat.Fixture),
             Floor = null,
         };
+        SeatOnCushion(ref place, seat, onto);
+        return place;
     }
 
     public static Placement Of(in AgentSnapshot agent, SimSnapshot snap, IReadOnlyDictionary<string, ObjectSnapshot> objects)
@@ -302,6 +316,7 @@ public static class Placing
             }
             if (place.OnBed) place.Kind = u > (agent.Stage == "exit" ? 0.35f : 0.3f) ? PoseKind.Sit : PoseKind.Idle;
             place.Seat = obj.Kind == "bed" ? 0.5f : fixture == "toilet" || clip == "toilet" ? 0.46f : ContactHeight(clip, fixture);
+            if (clip == "sit") SeatOnCushion(ref place, obj, onto);
         }
         else if (Handy.Contains(clip) && u > 0.35f) place.Kind = PoseKind.Work;
         return place;

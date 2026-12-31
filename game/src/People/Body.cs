@@ -63,4 +63,8 @@ public sealed class BodyPlan
     public required Landmarks Marks;
     public required Vector3[] Joints;
     public Vector3 Min, Max;
+    /// <summary>The skin another body lies against, measured the first time it is wanted.</summary>
+    public BodySkin Contact => _contact ??= Measure?.Invoke() ?? throw new System.InvalidOperationException("a body with no skin");
+    BodySkin? _contact;
+    public System.Func<BodySkin>? Measure;
 }

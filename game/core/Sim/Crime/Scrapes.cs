@@ -219,7 +219,7 @@ static class Scrapes
         if (step && goods == null) return false;
         var (name, house) = (Life.First(who), House(place));
         var at = step ? Households.DoorStep(place)!.Value : new Spot(who.X, who.Z);
-        var item = Begin(world, state, "theft", place, at.X, at.Z, step ? 0 : who.Story ?? 0, owner.Id, who.Id, goods != null ? $"{goods.Label.ToLowerInvariant()} from {house}" : $"{marks:0} marks from the tin at {house}", now);
+        var item = Begin(world, state, "theft", place, at.X, at.Z, step ? 0 : who.Story ?? 0, owner.Id, who.Id, goods != null ? $"{goods.Label.ToLowerInvariant()} from {house}" : FormattableString.Invariant($"{marks:0} marks from the tin at {house}"), now);
         if (goods != null)
         {
             item.Marks = Math.Max(3, Selling.DealerPrice(world, who, goods));
@@ -233,7 +233,7 @@ static class Scrapes
             Life.Spend(world, who, -marks);
             Left(world, item, "thing", "means", 0.55, who.Id, "deed", $"An envelope with “{house}” on it, torn open", null, $"The fingers on it are {name}'s", "cinder-street/ground", "cinder-street");
         }
-        Life.Remember(world, who, "petty_did", goods != null ? $"I took something from {house}. Nobody saw" : $"I took {marks:0} marks from {house}. Nobody saw", owner.Id, -0.3, 44);
+        Life.Remember(world, who, "petty_did", goods != null ? $"I took something from {house}. Nobody saw" : FormattableString.Invariant($"I took {marks:0} marks from {house}. Nobody saw"), owner.Id, -0.3, 44);
         Left(world, item, step ? "trace" : "print", "chance", 0.66, who.Id, "deed", step ? "A shoe print beside the step" : "A fresh hand print, where the tin stands", null, step ? $"It is the size and the tread of {name}'s" : $"It is {name}'s", $"{place}/ground");
         // Who else has been there today, and who was at home when they were.
         foreach (var stay in item.Stays.Where((stay) => stay.Place == place && stay.Who != owner.Id && stay.Until >= now - 360 && stay.Until - stay.From >= 5 && (!step || stay.Who == who.Id)).OrderByDescending((stay) => stay.Until).DistinctBy((stay) => stay.Who).OrderBy((stay) => stay.Who == who.Id ? 0 : 1).Take(3).ToList())

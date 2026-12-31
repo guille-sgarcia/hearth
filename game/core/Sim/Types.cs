@@ -157,7 +157,7 @@ public sealed class Followup : JsObject
     /// <summary>Keys go in the order they are set, as in the TypeScript literal it stands for.</summary>
     public Followup() { JsonKeyOrder = System.Array.Empty<string>(); }
 
-    public string Type { get => _type; set { if (value != null) JsJson.NoteKey(this, "type"); _type = value; } }
+    public string Type { get => _type; set { if (value != null) JsJson.NoteKey(this, "type"); _type = value!; } }
     string _type = "idle";
     public string? Label { get => _label; set { if (value != null) JsJson.NoteKey(this, "label"); _label = value; } }
     string? _label;
@@ -205,7 +205,7 @@ public sealed class Action : JsObject
     /// <summary>Keys go in the order they are set, as in the TypeScript literal it stands for.</summary>
     public Action() { JsonKeyOrder = System.Array.Empty<string>(); }
 
-    public string Type { get => _type; set { if (value != null) JsJson.NoteKey(this, "type"); _type = value; } }
+    public string Type { get => _type; set { if (value != null) JsJson.NoteKey(this, "type"); _type = value!; } }
     string _type = "";
     // go / ride
     public List<Waypoint>? Waypoints { get => _waypoints; set { if (value != null) JsJson.NoteKey(this, "waypoints"); _waypoints = value; } }
@@ -544,6 +544,11 @@ public sealed class World : JsObject
     public TownState? Town { get; set; }
     /// <summary>The creator's saved looks (the library's JSON text), kept in the save slot as well as on disk. Null on a save from before it.</summary>
     public string? Looks { get; set; }
+    /// <summary>
+    /// Which game this is, so its autosaves take only each other's places (<see cref="Hearth.Core.Menu.SaveSlots.NextAuto"/>).
+    /// Given at a game's first save; null until then, and on a save from before it.
+    /// </summary>
+    public string? Game { get; set; }
     /// <summary>Camera on the ground plane. Not stored.</summary>
     [JsonIgnore]
     public Watch? Watch { get; set; }

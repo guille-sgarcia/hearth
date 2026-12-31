@@ -144,7 +144,7 @@ public static class SkinPaint
         // image laid over this: FacePaint.)
 
         // ---- the inside of the mouth and the sockets behind the eyes are in shadow.
-        var mouthDark = new Rgb(0.12f, 0.03f, 0.035f);
+        var mouthDark = new Rgb(0.075f, 0.016f, 0.017f);
         var socket = PaintInk.Slot(LookPalette.SOCKET);
         int rMouth = asset.RegionId("mouth"), rSL = asset.RegionId("socketL"), rSR = asset.RegionId("socketR");
         for (int r = 0; r < asset.Remap.Length; r++)

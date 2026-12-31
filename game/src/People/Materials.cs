@@ -11,8 +11,10 @@ namespace Hearth.People;
 /// </summary>
 public static class Materials
 {
-    static Shader? _skin;
-    static Shader SkinShader => _skin ??= new Shader { Code = Surfaces.SkinShader.Code };
+    // (Made by whoever comes first, and once: a figure's pieces are made side by side. Two that both found nothing made two of the same shader,
+    // each with its own pipelines, and the file a figure is kept in was another one each time that happened.)
+    static readonly Lazy<Shader> _skin = new(() => new Shader { Code = Surfaces.SkinShader.Code });
+    static Shader SkinShader => _skin.Value;
 
     public static Material Skin(Appearance look, FacePainting? face)
     {
@@ -34,7 +36,7 @@ public static class Materials
         sm.SetShaderParameter("brow_color", face.Brow);
         sm.SetShaderParameter("line_a", face.LineA);
         sm.SetShaderParameter("line_b", face.LineB);
-        if (Sculpt.On) sm.SetShaderParameter("line_turn", new Vector2(0.52f, 1.16f));
+        sm.SetShaderParameter("line_turn", new Vector2(0.36f, 1.22f));
         sm.SetShaderParameter("scalp_color", face.Scalp);
         sm.SetShaderParameter("line_color", face.Line);
         sm.SetShaderParameter("beard_a", face.Beard.A);
@@ -88,8 +90,8 @@ public static class Materials
     public static void SetAge(Material material, Appearance look)
     {
         if (material is not ShaderMaterial { Shader: { } shader } m) return;
-        if (shader == _skin) m.SetShaderParameter("age", SkinRelief.Age(look));
-        if (shader == _skin || shader.Code.Contains("uniform float grey")) m.SetShaderParameter("grey", Grey(look));
+        if (shader == SkinShader) m.SetShaderParameter("age", SkinRelief.Age(look));
+        if (shader == SkinShader || shader.Code.Contains("uniform float grey")) m.SetShaderParameter("grey", Grey(look));
     }
 
     /// <summary>The share of the hair gone grey: none before forty or so, most of it at eighty.</summary>
@@ -111,7 +113,6 @@ public static class Materials
         m.SetShaderParameter("regions", p.Regions);
         m.SetShaderParameter("sheen", p.Sheen);
         m.SetShaderParameter("drawn", Style.Of(0, 0.5f, 1));
-        m.SetShaderParameter("clean", Sculpt.On ? 1f : 0f);
     }
 
     /// <summary>The cloth's palette: top, bottom, accent (<see cref="LookPalette.Cloth(string, string, string)"/>).</summary>
@@ -136,17 +137,18 @@ public static class Materials
         if (code.Contains(" weave_map ")) m.SetShaderParameter("weave_map", Surfaces.SurfaceMaps.Weaves);
     }
 
-    static Shader? _lashes;
+    static readonly Lazy<Shader> _lashes = new(() => new Shader { Code = Surfaces.HairShader.Lashes });
     public static Material Lashes(bool feminine)
     {
-        var m = new ShaderMaterial { Shader = _lashes ??= new Shader { Code = Surfaces.HairShader.Lashes }, RenderPriority = 3 };
+        var m = new ShaderMaterial { Shader = _lashes.Value, RenderPriority = 3 };
         m.SetShaderParameter("hairs", feminine ? 76f : 52f);
         return m;
     }
 
-    static Shader? _cloth, _clothTwo;
-    static Shader ClothShader => _cloth ??= new Shader { Code = Surfaces.ClothShader.Code("skip_vertex_transform") };
-    static Shader ClothTwoSided => _clothTwo ??= new Shader { Code = Surfaces.ClothShader.Code("skip_vertex_transform, cull_disabled") };
+    static readonly Lazy<Shader> _cloth = new(() => new Shader { Code = Surfaces.ClothShader.Code("skip_vertex_transform") });
+    static readonly Lazy<Shader> _clothTwo = new(() => new Shader { Code = Surfaces.ClothShader.Code("skip_vertex_transform, cull_disabled") });
+    static Shader ClothShader => _cloth.Value;
+    static Shader ClothTwoSided => _clothTwo.Value;
 
     /// <summary>A band drawn round the cloth: between two rest heights, clear of <c>Skip</c> either side of the front. <c>Slot</c> ≥ 0 takes its colour from the cloth palette.</summary>
     public readonly record struct Band(float Lo, float Hi, Color Color, float Skip = 0, float Roughness = 0.5f, int Slot = -1);
@@ -184,10 +186,10 @@ public static class Materials
         return m;
     }
 
-    static Shader? _shoe;
     // A shoe's parts are one mesh: each part's number rides in UV.x and picks its colour and finish
     // here, so the line between a sole and an upper is exact, not stepped across a vertex.
-    static Shader ShoeShader => _shoe ??= new Shader
+    static Shader ShoeShader => _shoe.Value;
+    static readonly Lazy<Shader> _shoe = new(() => new Shader
     {
         Code = @"shader_type spatial;
 render_mode skip_vertex_transform, cull_disabled;
@@ -216,7 +218,7 @@ void fragment() {
 	SPECULAR = 0.4;
 }
 ",
-    };
+    });
 
     public static Material Shoe(Color[] colors, float[] roughness)
     {
@@ -240,9 +242,10 @@ void fragment() {
         m.SetShaderParameter("part_color", c);
     }
 
-    static Shader? _hair, _locks;
-    static Shader HairShader => _hair ??= new Shader { Code = Surfaces.HairShader.Code(false) };
-    static Shader LocksShader => _locks ??= new Shader { Code = Surfaces.HairShader.Code(true) };
+    static readonly Lazy<Shader> _hair = new(() => Surfaces.CutOut.Made(Surfaces.HairShader.Code(false)));
+    static readonly Lazy<Shader> _locks = new(() => Surfaces.CutOut.Made(Surfaces.HairShader.Code(true)));
+    static Shader HairShader => _hair.Value;
+    static Shader LocksShader => _locks.Value;
 
     public static Material Hair(Rgb color)
     {

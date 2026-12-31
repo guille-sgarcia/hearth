@@ -116,7 +116,7 @@ public static class PoliceRound
             if (suspect.Weight.Holds && Try("arrest", suspect.Who)) return true;
         if (careful && Ask(contacts.Skip(4), "saw", "heard")) return true;
         // Finish the scene in one visit and carry the samples back together.
-        foreach (var spot in Detecting.Spots(w, f.Id).OrderBy(s => s.Id.EndsWith("/way") ? 0 : s.Id.EndsWith("/ground") ? 1 : 2))
+        foreach (var spot in Detecting.Spots(w, f.Id).OrderBy(s => s.Id.EndsWith("/way", StringComparison.Ordinal) ? 0 : s.Id.EndsWith("/ground", StringComparison.Ordinal) ? 1 : 2))
             if (spot.Done < 1 && Try("search", spot.Id)) return true;
         // Follow reports on public ground. A warrant search in another
         // household takes a dedicated investigation.

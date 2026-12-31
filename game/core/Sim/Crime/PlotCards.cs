@@ -67,7 +67,7 @@ public static class PlotCards
     static string Note(string step) => step switch
     {
         "habits" => "Stand across the way a while. Anybody may see you there",
-        "thing" => $"From the stall, for {Plots.PRICE:0} marks. They write it down",
+        "thing" => FormattableString.Invariant($"From the stall, for {Plots.PRICE:0} marks. They write it down"),
         _ => "Look in where people would say they had seen you",
     };
 

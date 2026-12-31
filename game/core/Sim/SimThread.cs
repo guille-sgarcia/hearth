@@ -61,6 +61,10 @@ public readonly record struct AgentSnapshot(
     public string MoodCause { get; init; } = "";
     /// <summary>"child", "teen", "young", "adult" or "elder".</summary>
     public string LifeStage { get; init; } = "adult";
+    /// <summary>The same with a grown-up's years (<see cref="LifeStages.Drawn"/>): what their figure is cut for.</summary>
+    public string DrawnStage { get; init; } = "adult";
+    /// <summary>Grown up (<see cref="Hearth.Core.Sim.Grown"/>). Nobody is unless it is said: what is for adults only asks this.</summary>
+    public bool Grown { get; init; }
     /// <summary>Who they are dating or live with, if anyone.</summary>
     public string? PartnerOf { get; init; }
     // Live mode (core/Sim/Live), added after the life layer's fields.
@@ -209,7 +213,7 @@ public sealed class SimSnapshot
                 Queue = agent.Queue is { Count: > 0 } queue ? queue.ConvertAll((item) => item.Label).ToArray() : System.Array.Empty<string>(),
                 MoodScore = agent.Life?.Mood ?? 0,
                 MoodCause = agent.Life?.Shown is { Count: > 0 } shown ? shown[0].Label : "",
-                LifeStage = LifeStages.StageOf(agent),
+                LifeStage = LifeStages.StageOf(agent), DrawnStage = LifeStages.Drawn(agent), Grown = Hearth.Core.Sim.Grown.Is(agent),
                 PartnerOf = Life.PartnerOf(world, agent.Id),
             }.WithLive(world, agent));
         }

@@ -64,16 +64,28 @@ vec2 relief_at(vec2 uv) {
     /// <summary>Start working the maps out, or reading them back (a second or two of the workers' time, the first run only).</summary>
     public static void Begin()
     {
-        lock (_lock) _making ??= Task.Run(Make);
+        lock (_lock) _making ??= Beside.Run(Task.Run(Make));
+    }
+
+    /// <summary>The file they are kept in, for as long as the code that makes them and the body they are made on are the same.</summary>
+    static string Kept => $"skin-relief-{FigureCode.Hash}-{FigureCode.Body[..12]}.bin";
+
+    /// <summary>Make them and put their file in this folder too (what the game is shipped with).</summary>
+    public static void Bake(string folder)
+    {
+        Begin();
+        _making!.Wait();
+        System.IO.File.Copy(ProjectSettings.GlobalizePath("user://" + Kept), System.IO.Path.Combine(folder, Kept), true);
     }
 
     static (Image, Image) Make()
     {
-        string path = $"user://skin-relief-{typeof(SkinRelief).Assembly.ManifestModule.ModuleVersionId:N}.bin";
+        string path = "user://" + Kept;
         int fineBytes = Bytes(FineSize, 4), broadBytes = Bytes(BroadSize, 8);
-        try
+        foreach (var from in FigureCache.Elsewhere == null ? new[] { path, FigureCache.Shipped + Kept } : []) try
         {
-            using var read = FileAccess.OpenCompressed(path, FileAccess.ModeFlags.Read, FileAccess.CompressionMode.Zstd);
+            if (!FileAccess.FileExists(from)) continue;
+            using var read = FileAccess.OpenCompressed(from, FileAccess.ModeFlags.Read, FileAccess.CompressionMode.Zstd);
             if (read is not null && (int)read.GetLength() == fineBytes + broadBytes)
                 return (Image.CreateFromData(FineSize, FineSize, true, Image.Format.Rgba8, read.GetBuffer(fineBytes)), Image.CreateFromData(BroadSize, BroadSize, true, Image.Format.Rgbah, read.GetBuffer(broadBytes)));
         }
@@ -87,6 +99,14 @@ vec2 relief_at(vec2 uv) {
         }
         catch (Exception e) { GD.Print($"skin relief: not kept ({e.Message})"); }
         return (fine, broad);
+    }
+
+    /// <summary>The game closes: let go of them.</summary>
+    public static void Drop()
+    {
+        _fine?.Dispose();
+        _broad?.Dispose();
+        (_fine, _broad) = (null, null);
     }
 
     static int Bytes(int size, int texel) { int sum = 0; for (; size > 0; size /= 2) sum += size * size * texel; return sum; }
@@ -162,10 +182,10 @@ vec2 relief_at(vec2 uv) {
     static void Amounts(ShaderMaterial skin, Appearance look, Pull pull)
     {
         var s = Shares(look, pull); var r = ReliefMap.Reach;
-        // (A drawn face keeps its smile's folds and loses its bones, veins and creases; years still show, softer.)
-        float life = Style.Of(1, 0.4f, 0.15f), face = Style.Of(1, 0.45f, 0.3f) * (Style.Step > 0 && Child(look) ? 0.3f : 1);
-        if (Sculpt.On) { life = 0; face = 0.35f * Age(look); s[1] *= 0.35f + 0.6f * Age(look); }
-        for (int i = 0; i < 8; i++) s[i] *= i is 2 or 3 or 6 ? face : i == 1 ? Style.Of(1, 0.6f, 0.4f) : life;
+        // (The head's own form is sculpted, and the light finds it: of what is under the skin only the years show.)
+        float face = 0.35f * Age(look); s[1] *= 0.35f + 0.6f * Age(look);
+        // (A smile's own fold, from the nose to the mouth, lies lightly on the young too.)
+        for (int i = 0; i < 8; i++) s[i] *= i == 2 ? 0.30f + 0.35f * Age(look) : i is 3 or 6 ? face : i == 1 ? Style.Of(1, 0.6f, 0.4f) : 0;
         skin.SetShaderParameter("relief_a", new Vector4(s[0] * r[0], s[1] * r[1], s[2] * r[2], s[3] * r[3]));
         skin.SetShaderParameter("relief_b", new Vector4(s[4] * r[4], s[5] * r[5], s[6] * r[6], s[7] * r[7]));
     }

@@ -379,8 +379,8 @@ public static class Jail
         }
         if (Life.PartnerOf(world, agent.Id) is { } loved && Crime.Find(world, loved) is { Role: not "player" } partner && item.Kind != "threat" && !Disposition.Has(partner, "forgiving") && Life.Hash(world, partner.Id, "stay" + item.Id) < 0.6)
             Life.Breakup(world, partner, agent, automatic: true);
-        Tell(world, item, $"{name} goes to jail", new() { agent.Id }, 94, $"The hearing found that {text}. {name} goes to jail for {custody.Days:0} days");
-        if (agent.Role == "player") Actions.Notify(world, Others(world, agent).Count > 0 ? $"{name} is in jail. Stay with {name}, or go on with the household" : $"{name} is in jail for {custody.Days:0} days");
+        Tell(world, item, $"{name} goes to jail", new() { agent.Id }, 94, FormattableString.Invariant($"The hearing found that {text}. {name} goes to jail for {custody.Days:0} days"));
+        if (agent.Role == "player") Actions.Notify(world, Others(world, agent).Count > 0 ? $"{name} is in jail. Stay with {name}, or go on with the household" : FormattableString.Invariant($"{name} is in jail for {custody.Days:0} days"));
     }
 
     /// <summary>A fine is truly paid, from the household's purse. Who cannot pay it sits it out.</summary>
@@ -422,7 +422,7 @@ public static class Jail
             }
         }
         custody.Children.Clear();
-        if (item != null && how is "wrong" or "served" or "parole") Tell(world, item, how == "wrong" ? $"{Life.First(agent)} was let go. It was not them" : how == "parole" ? $"{Life.First(agent)} is out, on parole for {Law.PAROLE_DAYS:0} days" : $"{Life.First(agent)} is out again", new() { agent.Id }, how == "wrong" ? 86 : 66);
+        if (item != null && how is "wrong" or "served" or "parole") Tell(world, item, how == "wrong" ? $"{Life.First(agent)} was let go. It was not them" : how == "parole" ? FormattableString.Invariant($"{Life.First(agent)} is out, on parole for {Law.PAROLE_DAYS:0} days") : $"{Life.First(agent)} is out again", new() { agent.Id }, how == "wrong" ? 86 : 66);
     }
 
     /// <summary>

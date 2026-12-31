@@ -32,6 +32,9 @@ public static class LifeStages
     /// <summary>Children and teens: no jobs, no romance, no moving out.</summary>
     public static bool Young(string stage) => stage is "child" or "teen";
 
+    /// <summary>The stage somebody is drawn at, with a grown-up's years to the nearest four ("adult:52"): fifty does not look like thirty.</summary>
+    public static string Drawn(Agent agent) => StageOf(agent) is var stage && stage is "adult" or "elder" ? FormattableString.Invariant($"{stage}:{Math.Floor(Aging.YearsOf(agent) / 4) * 4:0}") : StageOf(agent);
+
     public static string StageOf(Agent agent) => agent.Life?.Stage is { Length: > 0 } stage ? stage : Of(Aging.YearsOf(agent));
 
     /// <summary>How fast a need runs down at this stage (1 for adults). Only with a life.</summary>
@@ -248,5 +251,5 @@ public static class Moods
     }
 
     /// <summary>A short line for the causes: "+6 Good company".</summary>
-    public static string Line(Moodlet moodlet) => $"{(moodlet.Value >= 0 ? "+" : "−")}{Math.Abs(Math.Round(moodlet.Value))} {moodlet.Label}";
+    public static string Line(Moodlet moodlet) => FormattableString.Invariant($"{(moodlet.Value >= 0 ? "+" : "−")}{Math.Abs(Math.Round(moodlet.Value))} {moodlet.Label}");
 }

@@ -10,10 +10,59 @@ dotnet test tests
 dotnet build
 ```
 
-`dotnet test` runs the simulation and the other core tests. `dotnet build` compiles the game assembly. The editor is what opens the window. There is no export preset in this repository, so Play does not write an `.exe` or an `.app`. To render a still without the editor window, see the flags in [game/README.md](../game/README.md).
+`dotnet test` runs the simulation and the other core tests. `dotnet build` compiles the game assembly. The editor is what opens the window. To render a still without the editor window, see the flags in [game/README.md](../game/README.md).
 
-Save and Load (F5 and F9) write `save.json` in Godot's user data directory, schema version 2. Saves written by the earlier TypeScript build load too.
+## Downloads for Windows and macOS
+
+`game/tools/export.sh OUT windows macos linux` makes them from Linux, with the .NET SDK, a Godot 4.7.2 .NET editor (`$GODOT`) and its
+export templates. It also cuts the lane's first residents, so that a new player sees them at once. The version is
+`config/version` in `game/project.godot`; the commit goes in beside it.
+
+The GitHub Actions workflow `builds` runs the tests and makes both. Each is then started on the system it is for, without a window
+(`game/tools/starts.sh`): a new game, a save, that save loaded, a second start from it, closed by its window's button. Only
+a build that did all that and ended well is kept, for two weeks on the run's page, as `Hearth-windows` or `Hearth-macos`; `untried-*` are
+the ones before that, for the workflow's own use. It runs on pull requests, on `main` and on `swarm/**`. No window is opened there. For
+the picture, a job of its own draws the title and the house with the Windows build on Direct3D 12's software device (`Windows-pictures`).
+
+Told to end by the system (`SIGTERM`: a restart, `kill`), the game saves the day into the autosave, asks nothing and closes. `game/tools/told.sh` checks it on
+macOS in every build. Windows has no such word for a game with a window.
+
+Both runners are set to Spanish first, where 1.06 is written "1,06", and the start fails if anyone who lives on the lane is cut anew. Numbers are written
+one way everywhere (`Neutral.cs`); a test reads the compiled code for places that are not (`CultureTests`). The log says for each person
+"came with the game", "kept from before" or "cut here", when the house was first drawn, and when everybody was in it. Nobody waits for them: people who must be cut
+walk in later.
+
+The export rewrites `GodotSharp.dll`, Godot's C# side (`game/tools/keep-alive`). As it comes, a call hands the engine an array, a name or an object and
+lets go of it, and the garbage collector may free it while the engine reads it: the game crashed in play, now and then. An export whose
+copy is not, byte for byte, what the tool is known to make fails (the two sums are in its `Program.cs`; `check.sh` tests the tool). The editor's own copy is compiled unoptimised and cannot do this, so a run from the editor says nothing about it. Drop the tool once
+the game is on a Godot with https://github.com/godotengine/godot/pull/124820.
+
+Ending badly now and then is not seen in one run. `game/tools/quits.sh 100 GAME` saves and quits a hundred times, `game/tools/cold.sh 20 90 GAME -- --new --watch`
+starts as on a new machine, and the flag `--strain` collects garbage all the time, which brings such faults out within seconds. Use them with a window
+(`QUITS_DRAW="--resolution 640x360"`) to learn anything about a player's game: the renderer of `--headless` is another one and has faults of its own
+(`NoScreen.cs`). Every script that starts the game gives it a data folder of its own (`apart.sh`) and does not start it without one.
+
+Closing waits for the save, then for work of our own (eight seconds at most), then gives the engine four seconds and ends the process (`WayOut.cs`): a
+driver still making a shader held a first start's window for twenty. Such an end has exit code 86, says "Way out: cut short" and leaves a line in
+`way-out.txt` in the game's folder; `quits.sh`, `loads.sh` and the bench count it as a failure (`--hang-at-end` makes one).
+
+The Mac app is signed on a Mac (`game/tools/sign-macos.sh`, with Apple's `codesign` and `game/tools/macos.entitlements`). The signature
+Godot writes from Linux passes `codesign --verify`, but macOS 26 kills the app at once: "failed parsing DER entitlements". So
+an app straight from `export.sh` must go through that script before it runs. It has the hardened runtime and two entitlements, `allow-jit` and
+`disable-library-validation`; .NET does not start without them, and needs no others.
+
+### Opening it the first time
+
+**Windows** shows "Windows protected your PC": More info, then Run anyway. The build is not signed.
+
+**macOS**: unpack `Hearth.zip`, move Hearth to Applications and open it. The app is signed ad hoc and not notarised by Apple, so macOS says that it
+could not check it for malware and offers only Done or Move to Trash. Choose **Done**, open **System Settings, Privacy & Security**,
+scroll down to the line about Hearth, choose **Open Anyway** and confirm with your password or fingerprint. That line is there for about an hour after the
+attempt; if it is gone, try to open Hearth again. This is needed once for each download. (Control-click and Open no longer
+gets round it since macOS 15.) Without the question altogether it would take a paid Apple developer account.
+
+## Saves
+
+Save and Load (F5 and F9) write this game's own quick save (`saves/quick-GAME.json` in Godot's user data directory, schema version 2; the older `save.json` still opens). Saves written by the earlier TypeScript build load too.
 
 `npm run dev` does not start Hearth. The browser page, the Electron packager, and the Tauri shell are not shipped as the game.
-
-The GitHub Actions workflows `godot` and `desktop` run `dotnet test` on `game/tests` and build `game/Hearth.csproj`. They do not produce a Tauri or Electron installer.

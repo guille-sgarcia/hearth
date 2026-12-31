@@ -237,11 +237,11 @@ public static class Law
         if (hearing.Days <= 0)
         {
             End(world, custody!, now, "fined");
-            Crime.Note(world, "fined", item, $"{name} has to pay {hearing.Fine:0} marks", hearing.Who, null, custody!.Id);
+            Crime.Note(world, "fined", item, FormattableString.Invariant($"{name} has to pay {hearing.Fine:0} marks"), hearing.Who, null, custody!.Id);
             return;
         }
         (custody!.State, custody.Days, custody.Until, custody.Jailed) = ("jail", hearing.Days, now + hearing.Days * 1440, now);
-        Crime.Note(world, "jailed", item, $"{name} goes to jail for {hearing.Days:0} {(hearing.Days == 1 ? "day" : "days")}", hearing.Who, null, custody.Id);
+        Crime.Note(world, "jailed", item, FormattableString.Invariant($"{name} goes to jail for {hearing.Days:0} {(hearing.Days == 1 ? "day" : "days")}"), hearing.Who, null, custody.Id);
         if (Crime.Find(world, hearing.Who) is { } sent) Jail.Convicted(world, item, custody, sent);
     }
 }

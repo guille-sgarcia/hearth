@@ -17,7 +17,7 @@ public static class PoliceBoard
     static readonly string[] FIRST = { "Survivor", "Reported it", "Lives there", "Nearby now" };
 
     /// <summary>" · 80% gone through", or nothing for a spot nobody has touched.</summary>
-    static string Looked(SearchSpot spot) => spot.Done > 0 ? $" · {Math.Round(spot.Done * 100):0}% gone through" : "";
+    static string Looked(SearchSpot spot) => spot.Done > 0 ? FormattableString.Invariant($" · {Math.Round(spot.Done * 100):0}% gone through") : "";
 
     public static IEnumerable<Line> For(World w, Agent a, CaseFile file)
     {
@@ -51,14 +51,14 @@ public static class PoliceBoard
             {
                 if (small)
                 {
-                    if (Settling.May(w, file.Id, row.Who, "word", a.Id) is { } refusal) { yield return Note($"thin|{file.Id}|{row.Who}", $"{Name(row.Who)} · {row.Weight.Total}/100 · {refusal}"); continue; }
+                    if (Settling.May(w, file.Id, row.Who, "word", a.Id) is { } refusal) { yield return Note($"thin|{file.Id}|{row.Who}", FormattableString.Invariant($"{Name(row.Who)} · {row.Weight.Total}/100 · {refusal}")); continue; }
                     var sure = row.Weight.Total >= Settling.SURE ? "Enough to go by" : "They may still say it was not them";
                     foreach (var how in Settling.HOW)
                         if (Settling.May(w, file.Id, row.Who, how, a.Id) == null)
-                            yield return Do($"settle|{file.Id}|{row.Who}|{how}", $"{Settling.Label(w, file.Id, row.Who, how)} · {row.Weight.Total}/100", "settle", row.Who, $"{sure}. {Settling.Note(file.Kind, how)}");
+                            yield return Do($"settle|{file.Id}|{row.Who}|{how}", FormattableString.Invariant($"{Settling.Label(w, file.Id, row.Who, how)} · {row.Weight.Total}/100"), "settle", row.Who, $"{sure}. {Settling.Note(file.Kind, how)}");
                 }
                 else if (file.Kind != "threat" && open && Careers.HasPoliceRank(w, a, PoliceDuty.Arrest))
-                    yield return Do($"arrest|{file.Id}|{row.Who}", $"Arrest {Name(row.Who)} · {row.Weight.Total}/100 · Weakest: {PoliceRound.Thin(row.Weight)}", "arrest", row.Who, PoliceDay.ArrestAdvice(w, a, file, row));
+                    yield return Do($"arrest|{file.Id}|{row.Who}", FormattableString.Invariant($"Arrest {Name(row.Who)} · {row.Weight.Total}/100 · Weakest: {PoliceRound.Thin(row.Weight)}"), "arrest", row.Who, PoliceDay.ArrestAdvice(w, a, file, row));
             }
             if (file.Kind == "threat")
                 foreach (var who in file.Clues.Select(c => c.Points).OfType<string>().Distinct())

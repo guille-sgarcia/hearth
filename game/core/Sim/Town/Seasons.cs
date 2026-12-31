@@ -6,7 +6,7 @@ namespace Hearth.Core.Sim;
 public sealed record SeasonDate(int Index, string Id, string Name, double DayOfSeason, double SeasonDays, double Year, string Weekday)
 {
     /// <summary>"Spring 3, year 1 · Wednesday".</summary>
-    public string Label => $"{Name} {DayOfSeason}, year {Year} · {Weekday}";
+    public string Label => FormattableString.Invariant($"{Name} {DayOfSeason}, year {Year} · {Weekday}");
 }
 
 /// <summary>

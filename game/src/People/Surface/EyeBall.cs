@@ -16,8 +16,8 @@ public static class EyeBall
     /// <summary>How far the cornea stands off the ball at its middle, as a share of its radius.</summary>
     const float Swell = 0.04f;
 
-    static Shader? _shader;
-    static Shader Shader => _shader ??= new Shader { Code = Code };
+    static readonly Lazy<Shader> _shader = new(() => new Shader { Code = Code });
+    static Shader Shader => _shader.Value;
 
     /// <summary>One eye at the origin looking down +z: a node "Eye" with the turning "Ball" in it, its mesh "Iris".</summary>
     public static Node3D Make(Appearance look, ShapedPerson person, int side)
@@ -39,8 +39,6 @@ public static class EyeBall
         // (Each eye its own turn of the pattern: two alike are a doll's.)
         m.SetShaderParameter("turn", side * 0.9f + person.EyeL.X * 700);
         SetIris(m, look.Eye);
-        // (A wider pupil and a shaded upper half: small ones in an even ring are a doll's stare.)
-        if (Sculpt.On) { m.SetShaderParameter("pupil", 0.43f); m.SetShaderParameter("hood", 1f); }
         m.SetShaderParameter("drawn", Style.Of(0, 0.6f, 1));
         ball.AddChild(new MeshInstance3D { Name = "Iris", Mesh = Ball(r, reach), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         return eye;
@@ -134,12 +132,11 @@ public static class EyeBall
     const string Code = @"shader_type spatial;
 uniform float radius = 0.012;
 uniform vec3 iris_color = vec3(0.1, 0.06, 0.03);
-uniform float pupil = 0.34;
+// (A wide pupil: a small one in an even ring is a doll's stare.)
+uniform float pupil = 0.43;
 // How far from life it is drawn (Style): a clearer white, a brighter iris, a bigger glint.
 uniform float drawn = 0.0;
 uniform float turn = 0.0;
-// How far the lid shades the upper half of the iris.
-uniform float hood = 0.0;
 // 1 the person's left eye, -1 the right.
 uniform float side = 1.0;
 // Turned across and up (radians), under lids that do not turn: their edges as a + b x + c x², x outward from the eye's middle.
@@ -180,9 +177,9 @@ void fragment() {
 	float inner = 1.0 - smoothstep(0.42, 0.58, r + (map.r - 0.5) * 0.08);
 	c = mix(c, c * vec3(1.35, 1.08, 0.72) + vec3(0.018, 0.010, 0.002), inner * 0.75);
 	c += iris_color * map.a * 0.35;
-	c *= mix(1.0, 0.16, smoothstep(0.74, 1.0, r));
+	c *= mix(1.0, 0.07, smoothstep(0.80, 0.95, r));
 	c *= smoothstep(pupil - 0.025, pupil + 0.035, r + (map.r - 0.5) * 0.02);
-	c = c * (1.0 + 0.7 * drawn) * mix(1.0, mix(1.35, 0.42, smoothstep(-0.75, 0.75, q.y)), hood) + vec3(0.0015);
+	c = c * (1.0 + 0.7 * drawn) * mix(1.35, 0.42, smoothstep(-0.75, 0.75, q.y)) + vec3(0.0015);
 
 	// ---- the white: warm, pinker toward the corners, its veins gathered there
 	float outward = smoothstep(0.55, 0.98, rho);
@@ -232,7 +229,7 @@ void light() {
 	// The light mirrored in the wet: a small soft disc, as a lamp or a window has a size.
 	// (A high sun would mirror behind the upper lid and leave the eye dull: its image is drawn down toward the middle.)
 	vec3 low = normalize(normalize(LIGHT + VIEW * 0.7) + VIEW);
-	float disc = smoothstep(0.9955 - 0.006 * drawn, 0.9984 - 0.003 * drawn, max(dot(NORMAL, low), 0.0)) * smoothstep(0.0, 0.1, ndl) * (0.55 + 0.5 * drawn) + hearth_glance(0.025, dot(VIEW, h)) * hearth_gloss(ndh, ndv, lit, 0.24) * lit * 0.7;
+	float disc = smoothstep(0.9925 - 0.006 * drawn, 0.9960 - 0.003 * drawn, max(dot(NORMAL, low), 0.0)) * smoothstep(0.0, 0.1, ndl) * (0.55 + 0.5 * drawn) + hearth_glance(0.025, dot(VIEW, h)) * hearth_gloss(ndh, ndv, lit, 0.24) * lit * 0.7;
 	SPECULAR_LIGHT += disc * open_ * LIGHT_COLOR * SPECULAR_AMOUNT * mix(0.15, 1.0, wet) * mix(0.35, 1.0, clear_);
 }
 ";

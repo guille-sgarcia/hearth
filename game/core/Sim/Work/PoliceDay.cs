@@ -73,7 +73,7 @@ public static class PoliceDay
         var decision = refusal ?? "You can arrest now, but the evidence won’t hold at a hearing";
         // (What nobody has checked comes first: it is where wrong arrests come from.)
         var unchecked_ = refusal == null && suspect.Risks.Count > 0 && suspect.Risks[0].StartsWith("Only one witness", System.StringComparison.Ordinal) ? suspect.Risks[0] + ". " : "";
-        return $"{unchecked_}{decision}. A hearing needs {Law.PROVED}. {string.Join(". ", weight.Lacks)}";
+        return System.FormattableString.Invariant($"{unchecked_}{decision}. A hearing needs {Law.PROVED}. {string.Join(". ", weight.Lacks)}");
     }
 
     // The gravest first, then what they lead, then the newest.
@@ -216,7 +216,7 @@ public static class PoliceDay
                 book.Priority = book.Priority == "patrol" ? "desk" : "patrol";
                 return true;
             case PoliceDuty.ReviewStanding:
-                Actions.Notify(w, $"Station standing {book.Standing:0} out of 100");
+                Actions.Notify(w, FormattableString.Invariant($"Station standing {book.Standing:0} out of 100"));
                 return true;
             case PoliceDuty.LeadPair:
             case PoliceDuty.Patrol:

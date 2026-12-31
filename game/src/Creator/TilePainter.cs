@@ -24,7 +24,8 @@ public partial class TilePainter : SubViewport
     /// <summary>A picture's width on a tile. Tall ones (the whole person, the legs) are half as high again.</summary>
     public const float Side = 78;
     public static Vector2 On(string framing) => new(Side, TilePictures.Tall(framing) ? Side * 1.5f : Side);
-    const string Folder = "user://tile-pictures";
+    // (Each step of the style has pictures of its own.)
+    readonly string Folder = "user://tile-pictures" + (Style.Step == 1 ? "" : $"-style{Style.Step}");
 
     sealed class Job
     {
@@ -167,7 +168,8 @@ public partial class TilePainter : SubViewport
             return;
         }
         _personFlat = flat;
-        _build = Task.Run(() => Person.Build(drawn));
+        int step = Style.Step;
+        _build = Beside.Run(Task.Run(() => { using (Style.For(step)) return Person.Build(drawn); }));
     }
 
     void Show(Person person, Job job)

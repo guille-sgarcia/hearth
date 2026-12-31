@@ -7,7 +7,7 @@ namespace Hearth.View;
 /// The ground the lane stands on and the country round it, in one mesh and one material: flat under the houses, with the
 /// road, the green's paving and the front paths drawn where the lane file paints them, then meadows that climb into wooded
 /// hills behind the houses, and past the street's far end a beach and the sea. The road goes on at both ends. The file's own
-/// two sheets (<c>ground</c>, <c>field</c>) stay for collision and footsteps, but are not drawn.
+/// sheets (<c>ground</c>, <c>field</c> and the lawns of three houses) stay for collision and footsteps, but are not drawn.
 /// </summary>
 public sealed partial class Land : MeshInstance3D
 {
@@ -284,8 +284,10 @@ void fragment() {
         Mesh = Build(_material);
         foreach (var (mesh, _) in lane.Meshes)
         {
-            if (mesh.Name.ToString() is not ("ground" or "field")) continue;
-            LaneLayers.Set(mesh, 0);
+            // (And the lawns it lays round three houses: pale slabs with straight edges, now that there is grass everywhere.)
+            var name = mesh.Name.ToString();
+            if (name is not ("ground" or "field") && !name.Contains("_lawn")) continue;
+            RenderLayers.Set(mesh, 0);
             mesh.CastShadow = ShadowCastingSetting.Off;
             mesh.GIMode = GIModeEnum.Disabled;
         }
