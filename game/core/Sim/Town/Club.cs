@@ -266,8 +266,6 @@ public static class Club
     /// <summary>The days most of them come (Tuesday, Thursday and Saturday), so that there is somebody to meet.</summary>
     static bool Regulars(double day) => Calendar.WeekdayIndex(day) is 1 or 3 or 5;
 
-    const double FUN_FOR_EVENING = 50;
-
     /// <summary>Today is a day they feel like it, and this is their time for it: the morning, or after work.</summary>
     static bool Wish(World world, Agent agent)
     {
@@ -276,8 +274,6 @@ public static class Club
         var last = club.Last.GetValueOrDefault(agent.Id, -9);
         if (last >= today || Life.Hash(world, agent.Id, "club-day", today) >= Keen(world, agent) * (last == today - 1 ? 0.3 : 1) * (Regulars(today) ? 1.7 : 0.4) + (Weathers.WeatherOf(world).Wet ? 0.06 : 0)) return false;
         var minute = world.Clock.Minute;
-        // A low evening is for a book or music at home: training tires more than it cheers, and tomorrow's shift takes the rest.
-        if (minute >= 12 * 60 && Needs.MotiveLevelsOf(agent).Fun < FUN_FOR_EVENING) return false;
         var early = Commute.Today(world, agent) is { } job ? job.Start >= 12 * 60 : Life.Hash(world, agent.Id, "club-hour", today) < 0.35;
         return early ? minute < 11.5 * 60 : minute >= 16.5 * 60 && minute < 19.5 * 60;
     }
