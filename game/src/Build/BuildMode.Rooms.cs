@@ -30,7 +30,7 @@ public partial class BuildMode
     Transform3D _lastTagCam;
     bool _lastTagHide;
     /// <summary>The window, the interface's size and the shelf's edge the tags were last placed for.</summary>
-    Vector4 _lastTagRoom;
+    (Vector2 Window, float Scale, float Top, float Foot) _lastTagRoom;
 
     string RoomScoreKey(HouseholdModel m) =>
         $"{m.Walls.Count}|{m.Openings.Count}|{m.Furniture.Count}|{m.FloorFinishes.Count}|"
@@ -108,7 +108,7 @@ public partial class BuildMode
         var cam = Camera.GlobalTransform;
         var window = GetViewport().GetVisibleRect().Size;
         var scale = Kit.ScaleFor(window);
-        var room = new Vector4(window.X, window.Y, scale, _hud.ShelfTop);
+        var room = (window, scale, _hud.TopsFoot, _hud.ShelfTop);
         if (!force && room == _lastTagRoom && hide == _lastTagHide && cam.Origin.DistanceSquaredTo(_lastTagCam.Origin) < 1e-6f && cam.Basis.Z.Dot(_lastTagCam.Basis.Z) > 0.999999f)
             return;
         _lastTagCam = cam;
@@ -121,8 +121,8 @@ public partial class BuildMode
             chip.Visible = !behind;
             if (behind) continue;
             var screen = Camera.UnprojectPosition(at) / scale;
-            // Whole or not at all: inside the window and over the shelf while its room is in the picture.
-            var within = new Rect2(12, 12, window.X / scale - 24, _hud.ShelfTop - 24);
+            // Whole or not at all: inside the window, under the tools and over the shelf while its room is in the picture.
+            var within = new Rect2(12, _hud.TopsFoot + 8, window.X / scale - 24, Mathf.Max(0, _hud.ShelfTop - _hud.TopsFoot - 16));
             var size = chip.GetCombinedMinimumSize();
             chip.Visible = within.HasPoint(screen);
             chip.Position = (screen - size * 0.5f).Clamp(within.Position, (within.End - size).Max(within.Position)).Round();

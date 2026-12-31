@@ -35,6 +35,7 @@ public sealed partial class WhoBlock : Control, Pane.IGround
         MouseFilter = MouseFilterEnum.Ignore;
         // (The panel itself is not to be clicked through.)
         panel.MouseFilter = MouseFilterEnum.Stop;
+        foreach (var part in new Control[] { panel, person, portrait, purse }) part.MouseForcePassScrollEvents = false;
         AddChild(panel);
         AddChild(person);
         AddChild(purse);
@@ -42,7 +43,7 @@ public sealed partial class WhoBlock : Control, Pane.IGround
         AddChild(portrait);
         for (var i = 0; i < Tiles; i++)
         {
-            var tile = new MoodTile { Name = $"Cause{i + 1}", Visible = false };
+            var tile = new MoodTile { Name = $"Cause{i + 1}", Visible = false, MouseForcePassScrollEvents = false };
             tile.Pressed += () => { if (tile.Cause is { } cause) why(cause); };
             tiles.Add(tile);
             AddChild(tile);

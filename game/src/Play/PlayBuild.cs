@@ -108,7 +108,7 @@ public partial class PlayBuild : Node
 
         public override void _Ready()
         {
-            frame = new Control { Name = "Frame", MouseFilter = Control.MouseFilterEnum.Stop, Theme = Kit.Theme() };
+            frame = new Control { Name = "Frame", MouseFilter = Control.MouseFilterEnum.Stop, MouseForcePassScrollEvents = false, Theme = Kit.Theme() };
             AddChild(frame);
             dimmer = new Dimmer();
             frame.AddChild(dimmer);

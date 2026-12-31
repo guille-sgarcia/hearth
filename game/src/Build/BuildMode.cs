@@ -196,7 +196,7 @@ public partial class BuildMode : Node3D
         _lastRooms = new();
         _suppressAt = null;
         _cursor = null;
-        _usingCursor = false;
+        _usingCursor = _pointed = false;
         _lastShownCost = double.NaN;
         _lastShownKey = "";
         _heldDir = Vector2.Zero;
@@ -721,7 +721,7 @@ public partial class BuildMode : Node3D
 
     void StepHeldCursor(double delta)
     {
-        if (Region != BuildRegion.World || _hud.ConfirmOpen || Nav.Has(GetViewport()) is Nav.Holder.Field or Nav.Holder.Sheet)
+        if (Region != BuildRegion.World || _hud.ConfirmOpen || Nav.Has(GetViewport()) != Nav.Holder.Game)
         {
             _heldDir = Vector2.Zero;
             _keyHoldTime = 0;
@@ -756,7 +756,7 @@ public partial class BuildMode : Node3D
 
     void StepPadStick(double delta)
     {
-        if (Region != BuildRegion.World || _hud.ConfirmOpen) return;
+        if (Region != BuildRegion.World || _hud.ConfirmOpen || Nav.Has(GetViewport()) != Nav.Holder.Game) return;
         _stickCooldown = Math.Max(0, _stickCooldown - delta);
         if (_stickCooldown > 0) return;
         var x = Input.GetJoyAxis(0, JoyAxis.LeftX);
@@ -776,7 +776,8 @@ public partial class BuildMode : Node3D
         if (_usingCursor) { CursorAction(); return; }
         if (_drag != null || _drawing) return;
         _usingCursor = true;
-        if (RawFloor(RayAt(_mouse), _level) is { } at) _cursor = Edit.Snap(at);
+        // (Not moved over the house yet since Build opened: the cursor is in their room already.)
+        if (_pointed && RawFloor(RayAt(_mouse), _level) is { } at) _cursor = Edit.Snap(at);
         EnsureCursor();
         AimAtCursor();
     }
@@ -888,7 +889,8 @@ public partial class BuildMode : Node3D
                 _hud.CloseConfirm();
                 GetViewport().SetInputAsHandled();
             }
-            else if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Godot.Key.Tab } && GetViewport().GuiGetFocusOwner() == null)
+            else if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Godot.Key.Tab or Godot.Key.Left or Godot.Key.Right or Godot.Key.Up or Godot.Key.Down }
+                or InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.DpadLeft or JoyButton.DpadRight or JoyButton.DpadUp or JoyButton.DpadDown } && GetViewport().GuiGetFocusOwner() == null)
             {
                 Nav.On = true;
                 _hud.FocusConfirm();
@@ -900,7 +902,9 @@ public partial class BuildMode : Node3D
         var typing = Nav.Typing(GetViewport());
         if (typing && e is InputEventKey { Pressed: true, Keycode: Godot.Key.Escape })
         {
-            GetViewport().GuiGetFocusOwner().ReleaseFocus();
+            // (By keys the house has them again, with its cursor to be seen.)
+            if (Nav.On) SetRegion(BuildRegion.World);
+            else GetViewport().GuiGetFocusOwner().ReleaseFocus();
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -921,14 +925,14 @@ public partial class BuildMode : Node3D
         switch (e)
         {
             case InputEventMouseMotion m:
-                Region = BuildRegion.World;
+                Point();
                 _usingCursor = false;
                 _mouse = m.Position;
                 _shift = m.ShiftPressed;
                 PointerMove();
                 break;
             case InputEventMouseButton b when b.ButtonIndex == MouseButton.Left:
-                Region = BuildRegion.World;
+                Point();
                 _usingCursor = false;
                 _mouse = b.Position;
                 _shift = b.ShiftPressed;
@@ -943,6 +947,16 @@ public partial class BuildMode : Node3D
                 if (Joy(j)) GetViewport().SetInputAsHandled();
                 break;
         }
+    }
+
+    bool _pointed;
+    /// <summary>The mouse is over the house: it aims there now, and no tile of the catalogue goes on having the arrows. (What is typed in a field goes on.)</summary>
+    void Point()
+    {
+        _pointed = true;
+        if (Region == BuildRegion.World) return;
+        Region = BuildRegion.World;
+        if (!Nav.Typing(GetViewport())) GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
     }
 
     bool Joy(InputEventJoypadButton j)
@@ -1114,6 +1128,8 @@ public partial class BuildMode : Node3D
         {
             if (_tool?.Id != card?.Id) _previewFinish = null;
             _tool = card;
+            // (A stair stands square: no odd angle left from the piece before.)
+            if (card?.Tool == "stairs") _yaw = Math.Round(_yaw / (Math.PI / 2)) * (Math.PI / 2);
             _selected = null;
             _lastShownCost = card?.Kind != null ? PriceOf(card) : double.NaN;
             _lastShownKey = "";
@@ -1267,7 +1283,9 @@ public partial class BuildMode : Node3D
     /// <param name="by">A quarter turn; a stair and the ground know no other.</param>
     void Rotate(double by = Math.PI / 2)
     {
-        _yaw += by;
+        if (_tool?.Kind == null && _selected is not { Kind: "furniture" }) by = Math.PI / 2;
+        // (A small turn of a piece that stands there is its own, and not the next one's.)
+        if (_selected == null || by == Math.PI / 2) _yaw += by;
         if (_selected is { Kind: "furniture" } sf && _session.Model.Furniture.FirstOrDefault((p) => p.Id == sf.Id) is { } piece)
         {
             if (Commit(Revise.TryTurnFurniture(_session.Model, piece.Id, piece.Rotation + by), "Turned"))
@@ -1288,6 +1306,7 @@ public partial class BuildMode : Node3D
         }
         _checkCacheKey = "";
         PointerMove();
+        if (_hand == "place") _hud.Paint();
     }
 
     // ---- Rays --------------------------------------------------------------------------------

@@ -106,6 +106,9 @@ public class BuildShelfReachTests
     [InlineData("floor-support", "slab-2 is holding the floor above", "The floor above stands on this one. Take that out first.")]
     [InlineData("not-found", "No furnishing prop-12", "That is not there any more.")]
     [InlineData("fence", "fence-3 is shorter than a fence", "It is shorter than a fence.")]
+    [InlineData("floor-size", "floor-1 is not a walkable floor", "A floor has to be 1.2 to 40 m each way.")]
+    [InlineData("roof-size", "roof-1 span must sit between 1.2 and 30 m", "A roof has to be 1.2 to 30 m long and 2 to 16 m deep.")]
+    [InlineData("other", "wall-3 is not on this floor", "It is not on this floor.")]
     public void TheBuildingsOwnReasonIsPassedOn(string code, string message, string expected) =>
         Assert.Equal(expected, Cards.PlainReason(new BuildingIssue(code, message), new HouseholdModel(), "new-1"));
 

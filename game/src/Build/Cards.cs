@@ -294,6 +294,8 @@ public static class Cards
             "floor-support" when (issue.Message ?? "").Contains("holding") => "The floor above stands on this one. Take that out first.",
             "floor-support" or "stair-floor" => "It needs a floor under it.",
             "floor-stair" => "A stair stands on this floor. Take the stair out first.",
+            "floor-size" => "A floor has to be 1.2 to 40 m each way.",
+            "roof-size" => "A roof has to be 1.2 to 30 m long and 2 to 16 m deep.",
             "floor-overlap" => "A floor already covers that spot.",
             "stair-overlap" => "Something is in the way of the stair.",
             "roof-wall" => "This story needs walls under the roof.",
@@ -305,7 +307,7 @@ public static class Cards
             "copy" => "This room is not closed all round, so it can't be copied.",
             "duplicate-id" => "That is there already.",
             "fence" or "hedge" or "rail" or "path" or "terrain" or "join" => Own(Regex.Replace(issue.Message ?? "", @"^\S*[-_]\S*\d\S* ", "It ")) ?? "It can't go here.",
-            _ => Own(issue.Message) ?? (issue.Code == "not-found" ? "That is not there any more." : "It can't go here."),
+            _ => Own(issue.Message) ?? Own(Regex.Replace(issue.Message ?? "", @"^\S*[-_]\S*\d\S* (?=(is|has|needs|must|does|cannot|overlaps|stands)\b)", "It ")) ?? (issue.Code == "not-found" ? "That is not there any more." : "It can't go here."),
         };
 
         // The building's own words, where they are words: none with the name of a part in them ("wall-3").

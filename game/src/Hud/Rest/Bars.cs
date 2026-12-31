@@ -26,6 +26,7 @@ public sealed partial class DayClock : Control, Pane.IGround
         Name = "DayClock";
         MouseFilter = MouseFilterEnum.Ignore;
         panel.MouseFilter = MouseFilterEnum.Stop;
+        panel.MouseForcePassScrollEvents = false;
         AddChild(panel);
         for (var i = 0; i < 4; i++)
         {
@@ -35,6 +36,8 @@ public sealed partial class DayClock : Control, Pane.IGround
         }
         Nav.Along(paces);
         AddChild(clock);
+        // (The wheel over the clock is not for the camera behind it.)
+        foreach (var part in Stops) part.MouseForcePassScrollEvents = false;
         clock.Pressed += () => hud.Week.Toggle(!hud.Week.Open);
         clock.MinimumSizeChanged += Lay;
         held.Plain();
@@ -325,7 +328,7 @@ public sealed partial class LabelColumn : VBoxContainer
 
     public Pill Add(string icon, string text, Color ground, Action pressed)
     {
-        var row = new Pill(text, ground) { Icon = icon, High = 48, Name = text.Split(' ')[0] };
+        var row = new Pill(text, ground) { Icon = icon, High = 48, Name = text.Split(' ')[0], MouseForcePassScrollEvents = false };
         row.Pressed += () => { Chosen?.Invoke(); pressed(); };
         AddChild(row);
         return row;

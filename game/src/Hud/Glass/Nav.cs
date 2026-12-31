@@ -65,6 +65,10 @@ public static class Nav
                 if (key.Keycode == Key.Tab && open) On = true;
                 else left.ReleaseFocus();
             }
+            // (The pad's own Space: with the ring round it gone, A does not press it. The cross goes on from it, as the arrows do.)
+            if (!field && !On && e is InputEventJoypadButton { Pressed: true, ButtonIndex: not (JoyButton.DpadUp or JoyButton.DpadDown or JoyButton.DpadLeft or JoyButton.DpadRight) }) left.ReleaseFocus();
+            // (Tab out of a field: from here on they go by keys, and the ring shows where.)
+            if (field && e is InputEventKey { Pressed: true, Keycode: Key.Tab }) On = true;
         }
         switch (e)
         {

@@ -23,8 +23,11 @@ key Up
 hover hud Clock
 wait 40
 key Escape
-expect text Paused
+wait 20
+expect open Choices
+wait 40
 key Escape
+wait 40
 expect not open Choices
 # The wheel and the right button move the camera: a panel stays.
 click hud PeopleButton
@@ -33,6 +36,11 @@ wheel up 2
 expect open PeopleMenu
 drag right 60,0
 expect open PeopleMenu
+# Opened by the mouse, Tab goes on in it, not to the next person.
+key Tab
+expect playing mira
+expect focus PeopleMenu
+hover hud Clock
 # In its search every letter is a letter.
 click hud SearchPeople
 expect focus SearchPeople

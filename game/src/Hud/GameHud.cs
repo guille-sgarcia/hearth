@@ -81,6 +81,8 @@ public partial class GameHud : CanvasLayer
     Control frame = null!, old = null!;
     Dimmer shade = null!;
     WhoBlock who = null!;
+    /// <summary>The played person's round: where the keyboard goes when what it was on is gone, since a press there does no harm.</summary>
+    internal Control Portrait => who.First;
     GuideLine guide = null!;
     DayClock clock = null!;
     PanelBar bar = null!;
@@ -736,7 +738,7 @@ public partial class GameHud : CanvasLayer
         if (Nav.Alone != null) return;
         // Tab at rest is the player's own key ("play the next person"); with a panel open it goes on in the panel.
         Nav.See(e, GetViewport(), open: popups.AnyOpen());
-        if (e is InputEventKey { Pressed: true, Keycode: Key.Tab } && Nav.On && popups.AnyOpen() && GetViewport().GuiGetFocusOwner() == null) { Enter(); return; }
+        if (e is InputEventKey { Pressed: true, Keycode: Key.Tab } && popups.AnyOpen() && GetViewport().GuiGetFocusOwner() == null) { Enter(); return; }
         if (e is InputEventMouse mouse) person.Pointer = mouse.Position;
         // Escape takes the keyboard out of the HUD again.
         if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } && Nav.On && !popups.AnyOpen() && !duty.Expanded && GetViewport().GuiGetFocusOwner() is { } on && frame.IsAncestorOf(on))

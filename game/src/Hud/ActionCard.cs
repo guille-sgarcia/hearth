@@ -210,7 +210,8 @@ public sealed class ActionCard
         else List(pills, crown);
         Place();
         if (held.Had && !fresh) held.Dispose();
-        else Nav.Into(pills.FirstOrDefault((p) => !p.Disabled), Root);
+        // (Only a ring that has just come takes the keyboard: with the focus gone on to a notice, a change in the ring does not call it back.)
+        else if (fresh || Root.GetViewport().GuiGetFocusOwner() == null) Nav.Into(pills.FirstOrDefault((p) => !p.Disabled), Root);
     }
 
     int readied;

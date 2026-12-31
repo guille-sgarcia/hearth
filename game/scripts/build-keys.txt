@@ -32,12 +32,15 @@ expect not focus Search
 # Tab: the catalogue, the tools, the house again, each with the keyboard in it.
 hover empty
 key Tab
-expect focus BuildShelf
+expect focus Tiles
 key Tab
 expect focus BuildTools
 key Tab
 expect not focus BuildTools
 # Any angle.
+click hud Search
+key Backspace
+key Backspace
 hover ground 6,5.5
 click hud Beds
 click hud Plain bed
@@ -54,6 +57,29 @@ key Enter
 wait 30
 shot build-keys-2-turned.png
 expect angle 30
+# Left without Enter it is as it was. R on a piece in hand turns it, and a stair stands square whatever was typed before.
+click hud TrayAngle
+key 4
+key 5
+key Escape
+wait 10
+expect angle 30
+expect not text 45
+# The question at the end keeps the keyboard, and Escape stays.
+key Escape
+hover empty
+key Escape
+expect text Leave build mode?
+key Tab
+expect focus BuildConfirm
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+expect focus BuildConfirm
+key Escape
+expect build on
 # Notes of the rooms after the window has changed its size.
 set window 1280,720
 wait 30

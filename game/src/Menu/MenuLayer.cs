@@ -80,7 +80,7 @@ public sealed partial class MenuLayer : CanvasLayer
         sheetFoot = Kit.Column(10);
         inner.AddChild(sheetFoot);
 
-        askShade = new ColorRect { Color = new Color(Kit.Ink, 0.52f), MouseFilter = Control.MouseFilterEnum.Stop, Visible = false };
+        askShade = new ColorRect { Color = new Color(Kit.Ink, 0.52f), MouseFilter = Control.MouseFilterEnum.Stop, MouseForcePassScrollEvents = false, Visible = false };
         root.AddChild(askShade);
         asks = new Control { Name = "Asks", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
         root.AddChild(asks);
