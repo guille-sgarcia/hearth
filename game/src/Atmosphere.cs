@@ -115,6 +115,9 @@ public partial class Atmosphere : Node3D
             ShadowEnabled = true,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits,
             DirectionalShadowMaxDistance = 40f,
+            // (Two shares of the map: the near one reached four metres, short of where the camera ever is, and a room lay in the coarse one, its shadows in blocks.)
+            DirectionalShadowSplit1 = 0.4f,
+            ShadowBlur = 1.6f,
             LightColor = new Color(0.62f, 0.72f, 1f),
             LightEnergy = 0f,
             SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly,
