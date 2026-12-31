@@ -86,6 +86,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         Session.OtherGame = OtherGame;
         // (The window's own button takes the menu's way out: CloseAsked.)
         GetTree().AutoAcceptQuit = false;
+        LogOff.Save = SaveNow;
     }
 
     public override void _ExitTree() => Session.ViewCommand -= Asked;
@@ -490,6 +491,22 @@ public sealed partial class GameMenus : Node, IMenuHost
         }
         catch (Exception error) { GD.PushError($"Told to end, and the day was not saved: {error}"); }
         GetTree().Quit();
+    }
+
+    /// <summary>
+    /// The system ends the game as soon as this returns: the same, but stood and waited for. (The save is written by other threads: <see cref="SaveDesk.Finish"/>
+    /// waits for it in the same way.) What went wrong, or null.
+    /// </summary>
+    string? SaveNow(TimeSpan limit)
+    {
+        // (On its way out already, or in the middle of opening a day: then only what is being written matters.)
+        if (leaving || opening) return Session.Saves.Idle.Wait(limit) ? null : "it took too long";
+        leaving = true;
+        GetTree().Quit();
+        if (onTitle) return Session.Saves.Idle.Wait(limit) ? null : "it took too long";
+        Session.Sim.Pace = 0;
+        var saving = Session.Autosave(menu.Active ? picture : Thumb());
+        return saving.Wait(limit) ? saving.Result : "it took too long";
     }
 
     /// <summary>The day stands still behind a question, over whatever is open (the building tools, the creator).</summary>
