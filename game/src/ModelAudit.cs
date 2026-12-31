@@ -105,12 +105,22 @@ public partial class ModelAudit : Node
             try
             {
                 var leaf = node.GetNode<MeshInstance3D>("Joinery").Mesh.GetFaces();
-                if (design.Kind != "door" || (design.Panel < 1 && design.Style != "plank")) continue;
-                // Project the opaque leaf onto its closed plane. Glass cannot mask a hole.
-                for (int j = 0; j < 103; j++)
-                for (int i = 0; i < 50; i++)
+                // A coplanar trim face flickers even on a thin partition, since both
+                // the casing and the wall scale by thickness / WallThickness.
+                if (leaf.Any(v => Mathf.IsEqualApprox(Mathf.Abs(v.Z), BuildKit.WallThickness / 2)))
+                    throw new InvalidDataException($"{design.Id} has trim flush with the wall");
+                if (design.Kind != "door") continue;
+                // Sample the installed dimensions at <= 5 mm. Only the clear opening
+                // above the lower panel can be transparent. Check the stiles and top too.
+                var panel = design.Style switch { "plank" => 1f, "glazed" => .48f, _ => design.Panel };
+                int nx = (int)Math.Ceiling(design.Width / .005);
+                int ny = (int)Math.Ceiling(design.Height / .005);
+                for (int j = 0; j < ny; j++)
+                for (int i = 0; i < nx; i++)
                 {
-                    var at = new Vector2((i+.5f)/50, (j+.5f)*BuildKit.DoorHeight/103);
+                    var at = new Vector2((i+.5f)/nx, (j+.5f)*BuildKit.DoorHeight/ny);
+                    if (at.Y > BuildKit.DoorHeight * panel && at.Y < BuildKit.DoorHeight - .085f
+                        && at.X > .085f && at.X < 1 - .085f) continue;
                     Vector2 Corner(int k) => new(leaf[k].X, leaf[k].Y);
                     bool covered = false;
                     for (int k = 0; k < leaf.Length && !covered; k += 3)
@@ -256,6 +266,7 @@ public partial class ModelAudit : Node
         for (int s = 0; s < far.Mesh.GetSurfaceCount(); ++s)
         {
             var material = (BaseMaterial3D)far.GetActiveMaterial(s);
+            var farPaint = Diffuse(material);
             var arrays = far.Mesh.SurfaceGetArrays(s);
             var positions = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
             var colors = arrays[(int)Mesh.ArrayType.Color].AsColorArray();
@@ -266,8 +277,8 @@ public partial class ModelAudit : Node
                 if (!points.TryGetValue(cell, out var list)) points[cell] = list = new();
                 var tint = material.VertexColorUseAsAlbedo
                     ? (material.VertexColorIsSrgb ? colors[i] : colors[i].LinearToSrgb())
-                    : material.AlbedoColor;
-                list.Add((p, RGB(tint)));
+                    : Colors.White;
+                list.Add((p, RGB(farPaint * tint)));
             }
         }
         if (points.Count == 0) throw new InvalidDataException("empty distant mesh");

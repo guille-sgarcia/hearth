@@ -19,7 +19,7 @@ public static class HomeCopies
     // it can represent every material. Keep detailed texture maps on the originals.
     public static void AddIfComplex(Node3D root, string stem, string? finish)
     {
-        if (Has(stem) || stem is "phone" or "kitchen/sink" or "washer" or "dryer" or "fridge") return;
+        if (Has(stem) || stem is "washer" or "dryer" or "fridge") return;
         var meshes = BuildKit.Meshes(root).Where(m => m.Mesh != null).ToList();
         if (meshes.Sum(m => m.Mesh.GetSurfaceCount()) < 3 ||
             HasDistanceMesh(meshes) || meshes.Any(m => m.Skin != null || !m.Visible) ||
@@ -69,7 +69,7 @@ public static class HomeCopies
         {
             // Static GI voxelises the closed case and its two stand-ins into the wall.
             // Match the movable furniture in LaneBatches. Keep direct shadows on the proxy.
-            mesh.GIMode = stem is "phone" or "kitchen/sink" or "washer" or "dryer" or "fridge"
+            mesh.GIMode = stem is "washer" or "dryer" or "fridge"
                 ? GeometryInstance3D.GIModeEnum.Disabled : GeometryInstance3D.GIModeEnum.Dynamic;
             mesh.VisibilityParent = mesh.GetPathTo(far);
             mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
@@ -90,7 +90,7 @@ public static class HomeCopies
     /// </summary>
     static (ArrayMesh Whole, ArrayMesh Few)? Join(Node3D root, List<MeshInstance3D> meshes, string stem)
     {
-        bool matching = stem is "phone" or "kitchen/sink" or "washer" or "dryer" or "fridge" or "bookcase" or "study/bookshelf" or "kitchen/sink";
+        bool matching = stem is "washer" or "dryer" or "fridge" or "bookcase" or "study/bookshelf" or "kitchen/sink";
         // Compatibility multiplies the sampled diffuse tile by the raw vertex
         // channel in display space. Only the original vertex paint is linear.
         bool display = matching && RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";
@@ -110,12 +110,18 @@ public static class HomeCopies
                         (privacy ??= new Gathered()).Add(mesh.Mesh.SurfaceGetArrays(i), at, Colors.White, true, !material.VertexColorIsSrgb);
                     continue;
                 }
-                var into = plain;
-                if (material.EmissionEnabled && !lit.TryGetValue(material, out into!)) lit[material] = into = new Gathered();
+                if (material.EmissionEnabled)
+                {
+                    // A screen or lamp keeps its own material, including its albedo and
+                    // vertex colour space. Baking that tint again darkens the distant copy.
+                    if (!lit.TryGetValue(material, out var part)) lit[material] = part = new Gathered();
+                    part.Add(mesh.Mesh.SurfaceGetArrays(i), at, Colors.White, material.VertexColorUseAsAlbedo);
+                    continue;
+                }
                 var tint = material.AlbedoColor;
                 if (material.AlbedoTexture is { } texture) tint *= Mean(texture);
                 if (display) tint = tint.LinearToSrgb();
-                into.Add(mesh.Mesh.SurfaceGetArrays(i), at, tint, material.VertexColorUseAsAlbedo, !material.VertexColorIsSrgb);
+                plain.Add(mesh.Mesh.SurfaceGetArrays(i), at, tint, material.VertexColorUseAsAlbedo, !material.VertexColorIsSrgb);
             }
         }
         var made = new List<(Gathered, Material)>();
