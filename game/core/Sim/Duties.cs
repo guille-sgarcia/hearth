@@ -17,7 +17,11 @@ public sealed record DutyChoice(string Id, string Label)
 
 public sealed record DutyView(
     string WorkplaceId, string Name, string Kind, string Attendance, string Routine, bool RoutineDone, string Demand,
-    List<DutyFace> Faces, List<DutyChoice> Choices, string? Choice, bool Running, bool Open, string? Laid);
+    List<DutyFace> Faces, List<DutyChoice> Choices, string? Choice, bool Running, bool Open, string? Laid)
+{
+    /// <summary>The cases on the board with something in them for the played person to do, each with the game it is of.</summary>
+    public IReadOnlyList<string> Waiting { get; init; } = Array.Empty<string>();
+}
 
 /// <summary>Kind is "attend", "skip" or "choose".</summary>
 public sealed record DutyOrder(string Kind, string WorkplaceId, string? Attendance = null, string? ChoiceId = null);

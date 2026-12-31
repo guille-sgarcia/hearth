@@ -30,6 +30,10 @@ public static class Investigation
         if (shift.PoliceOrder != null || shift.Waypoints != null) return true;
         if (!Careers.HasPoliceRank(w, a, PoliceDuty.Calls)) return false;
         var detective = Careers.HasPoliceRank(w, a, PoliceDuty.SearchScene);
+        // (With nothing new to do, a detective goes once more through a grave one that has lain cold.)
+        if (detective && !Crime.Files(w).Any(f => Crime.IsDark(f.Kind) && f.State == "open" && f.Lead == a.Id) &&
+            Crime.Files(w).FirstOrDefault(f => Crime.SecondLookAt(w, f.Id) && Crime.MayLead(w, f.Id, a.Id) == null) is { } cold &&
+            Start(w, a, cold.Id, "reopen") == null) return true;
         foreach (var file in Crime.Files(w).OrderBy(f => Crime.IsDark(f.Kind) ? 0 : 1))
         {
             if (file.State != "open" || file.Lead != null && file.Lead != a.Id && file.Lead != Crime.TOWN ||
@@ -53,10 +57,10 @@ public static class Investigation
                     if (clue.NeedsLab && Try("lab", clue.Id)) return true;
                 foreach (var statement in file.Statements)
                     if (statement.Topic == "confess" && statement.Who != a.Id &&
-                        !file.Suspects.Any(s => s.Who == statement.Who) && Try("name", statement.Who)) return true;
+                        !file.Knows(statement.Who) && Try("name", statement.Who)) return true;
                 foreach (var clue in file.Clues)
                     if (clue.Points is { } who && who != a.Id && who != file.Victim &&
-                        !file.Suspects.Any(s => s.Who == who) && Try("name", who)) return true;
+                        !file.Knows(who) && Try("name", who)) return true;
                 foreach (var lead in PoliceLeads.Places(w, file))
                     if (Try("search", lead.Spot.Id)) return true;
                 foreach (var suspect in file.Suspects.OrderByDescending(s => s.Weight.Total))
@@ -131,8 +135,10 @@ public static class Investigation
     public static string? Start(World w, Agent a, string id, string task, string target = "",
         string topic = "saw", string way = "calm", string? about = null)
     {
-        if (a.Action is not { Type: "shift", WorkplaceId: Station.Id, Waypoints: null, PoliceOrder: null } shift ||
-            !Shift.CareerWindowOpen(w.Clock.Minute, Careers.Police)) return "Start a free shift first";
+        if (a.Action is not { Type: "shift", WorkplaceId: Station.Id } shift) return "Start your shift first";
+        if (!Shift.CareerWindowOpen(w.Clock.Minute, Careers.Police)) return "The shift is over for today";
+        if (shift.PoliceOrder is { } busy) return $"One thing at a time. First {Doing(w, busy)}";
+        if (shift.Waypoints != null) return shift.Stage == "return" ? "Back at the desk first" : "The round comes first";
         var order = new PoliceOrder { File = id, Task = task, Target = target, Topic = topic, Way = way, About = about };
         if (Check(w, a, order, out var file) is { } why) return why;
         var goal = new Waypoint(a.X, a.Z, a.Story);
@@ -180,6 +186,18 @@ public static class Investigation
         shift.PoliceOrder = order;
         shift.Label = order.Phone ? $"Calling {Family.NameOf(w, target)} · {topic}" : file!.Title;
         return null;
+    }
+
+    /// <summary>What an order is, in the middle of a sentence.</summary>
+    static string Doing(World w, PoliceOrder order)
+    {
+        var name = Family.NameOf(w, order.Target);
+        return order.Task switch
+        {
+            "statement" or "ask" => order.Phone ? $"the call to {name}" : $"the talk with {name}",
+            "search" => "the search", "lab" => "the sample in the lab", "secure" or "answer" => "the scene", "arrest" => $"the arrest of {name}",
+            "word" or "settle" => $"the word with {name}", "return" => $"the way to {name} with it", _ => "the file",
+        };
     }
 
     static double Skill(Agent a) => (Skills.Level(a, "logic") * 2 + Skills.Level(a, "charisma")) / 15.0;
@@ -294,7 +312,7 @@ public static class Investigation
             case "clear": return Detecting.Clear(w, id, who, a.Id);
             case "assign": return Crime.Lead(w, id, who) ? null : "Choose another officer";
             case "close": return Crime.Close(w, id, a.Id) ? null : "Cannot close this case";
-            case "reopen": return Crime.Reopen(w, id, a.Id) ? null : "Cannot reopen this case";
+            case "reopen": return Crime.TakeUp(w, id, a.Id) ? null : "Cannot reopen this case";
             case "arrest": return Law.Arrest(w, id, who, a.Id).Refused;
             case "release": return Law.CustodyOf(w, who) is { } c && c.CaseId == id && Law.Release(w, c.Id, a.Id, true)
                 ? null : "Nobody is held here for that";

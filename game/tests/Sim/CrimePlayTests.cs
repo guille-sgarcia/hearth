@@ -276,7 +276,7 @@ public class CrimePlayTests : IDisposable
     [Fact]
     public void AConstablesOrdinaryWeeks() => Story("the constable", 1, 4, (n, screen) =>
     {
-        var world = Hearth.Core.Menu.NewGames.Begin(63000 + n, null);
+        var world = CrimeSample.NewGame(63000 + n, null);
         Life.Ensure(world);
         Crime.SetDark(world, "off");
         var me = screen.Me(world);

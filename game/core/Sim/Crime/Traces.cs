@@ -75,14 +75,23 @@ static class Traces
     /// <summary>Everybody grown it could have been, by that: themselves among them.</summary>
     static List<Agent> Alike(World world, Agent who, string? victim) => world.Agents.Where((other) => other.Id != victim && Grown.Is(other) && Look(other) == Look(who)).ToList();
 
+    /// <summary>Close enough to it to be told of as there.</summary>
+    static bool Near(Case item, string place, double x, double z) => place == item.Place || Math.Abs(x - item.X) + Math.Abs(z - item.Z) < 16;
+
+    /// <summary>"by Orchard House", "near there", "out on the lane": where somebody was seen, in the same words whoever it was.</summary>
+    static string Where(World world, Case item, bool near) => !near ? "out on the lane" : item.Place == Crime.Find(world, item.Victim)?.HomeChunkId || Layout.ChunkById(item.Place)?.Kind == "house" ? $"by {Layout.ChunkById(item.Place)?.Name ?? "the house"}" : "near there";
+
+    /// <summary>What it says that somebody was seen there: the nearer to it in place and hour, the more. That is all a witness has to go by, so it goes for everybody.</summary>
+    static double Told(Case item, bool near, double at) => Math.Abs(item.At - at) switch { <= 12 => near ? 0.78 : 0.45, <= 25 => near ? 0.55 : 0.4, _ => near ? 0.4 : 0.3 };
+
     /// <summary>One more who truly saw them, coming or going.</summary>
     internal static void Seen(World world, Case item, Plan plan, Sighting seen)
     {
         if (Crime.Find(world, seen.Who) is not { } witness || !Grown.Is(witness) || seen.Who == plan.Who || seen.Who == item.Victim) return;
-        var near = seen.Place == item.Place || Math.Abs(seen.X - item.X) + Math.Abs(seen.Z - item.Z) < 16;
+        var near = Near(item, seen.Place, seen.X, seen.Z);
         if (Crime.StateOf(world).Clues.Exists((clue) => clue.CaseId == item.Id && clue.Holder == seen.Who && clue.Source == "sight" && clue.Shows == "chance")) return;
-        var where = near ? item.Place == Crime.Find(world, item.Victim)?.HomeChunkId || Layout.ChunkById(item.Place)?.Kind == "house" ? $"by {Layout.ChunkById(item.Place)?.Name ?? "the house"}" : "near there" : "out on the lane";
-        var clue = Clue("seen", "chance", near ? 0.78 : 0.45, plan.Who, plan.Who, "sight", $"I saw {Name(world, plan.Who)} {where} at about {About(seen.At)}", near ? item.Place : seen.Place, seen.X, seen.Z, seen.Story, "");
+        var where = Where(world, item, near);
+        var clue = Clue("seen", "chance", Told(item, near, seen.At), plan.Who, plan.Who, "sight", $"I saw {Name(world, plan.Who)} {where} at about {About(seen.At)}", near ? item.Place : seen.Place, seen.X, seen.Z, seen.Story, "");
         (clue.CaseId, clue.Holder, clue.At) = (item.Id, seen.Who, seen.At);
         // In the dark, somebody they do not know well is a shape. Most say so; now and then one is sure, and wrong.
         if (seen.Dark == true && Crime.Find(world, plan.Who) is { } who && SocialModel.Feelings(world, witness.Id, who.Id).Familiarity < 55 && Dice(world, plan, "dark" + witness.Id) < 0.6)
@@ -134,8 +143,9 @@ static class Traces
         var sky = Weathers.WeatherOf(world);
         double gone = now + (sky.Wet ? 10 : 36) * 60;
         if (!indoors || sky.Wet)
-            Here(Clue("trace", "chance", 0.36, who.Id, who.Id, "deed", "A clear shoe print in the soft ground", item.Place, item.X, item.Z, 0, $"{item.Place}/way"), $"It is the size and the tread of {name}'s", true, gone);
+            Here(Clue("trace", "chance", 0.36, who.Id, who.Id, "deed", "A shoe print in the soft ground", item.Place, item.X, item.Z, 0, $"{item.Place}/way"), $"It is the size and the tread of {name}'s", true, gone);
         WentOut(world, plan, item, who);
+        OutToo(world, plan, item, who);
         if (way.Struggle && indoors) Voice(world, plan, item, who);
         Around(world, plan, item);
         // Whoever else was truly there that day has left as much, from when they were.
@@ -143,7 +153,7 @@ static class Traces
         {
             if (other.Id == who.Id || other.Id == target.Id || !Grown.Is(other) || other.HomeChunkId == item.Place) continue;
             if (item.Stays.FindLast((stay) => stay.Who == other.Id && stay.Place == item.Place && stay.Until - stay.From >= 4) is not { } was || Dice(world, plan, "other" + other.Id) < 0.45) continue;
-            var left = Clue(indoors ? "print" : "trace", "chance", 0.4, other.Id, other.Id, "stay", indoors ? "Another hand print, by the door" : "Another shoe print, close by", item.Place, item.X, item.Z, 0, $"{item.Place}/way");
+            var left = Clue(indoors ? "print" : "trace", "chance", 0.4, other.Id, other.Id, "stay", indoors ? "A hand print by the door" : "A shoe print in the soft ground", item.Place, item.X, item.Z, 0, $"{item.Place}/way");
             left.At = Math.Min(was.Until, now);
             Here(left, $"It is {Life.First(other)}'s", true, indoors ? null : gone);
         }
@@ -199,7 +209,7 @@ static class Traces
         if (lamp == null) return;
         lamp.Lit = false;
         if (Dice(world, plan, "lamp") < care * 0.45) return;
-        var clue = Clue("print", "means", 0.55, who.Id, who.Id, "deed", "The lamp was put out, and not by the one who lived here", item.Place, lamp.X, lamp.Z, lamp.Story ?? 0, Detecting.SpotFor(world, item, item.Place, lamp.UseX, lamp.UseZ, lamp.Story ?? 0));
+        var clue = Clue("print", "means", 0.55, who.Id, who.Id, "deed", "The lamp by it had been put out, and there are fingers on it", item.Place, lamp.X, lamp.Z, lamp.Story ?? 0, Detecting.SpotFor(world, item, item.Place, lamp.UseX, lamp.UseZ, lamp.Story ?? 0));
         (clue.CaseId, clue.Lab, clue.Reading) = (item.Id, true, $"The fingers on it are {Life.First(who)}'s");
         Crime.Leave(world, clue);
     }
@@ -235,6 +245,69 @@ static class Traces
         }
     }
 
+    /// <summary>Others were out that evening too, and those at home with them know it as well: the same words, and as true.</summary>
+    static void OutToo(World world, Plan plan, Case item, Agent who)
+    {
+        var told = 0;
+        foreach (var other in world.Agents.Where((other) => other.Id != who.Id && other.Id != item.Victim && Grown.Is(other) && other.HomeChunkId != item.Place).OrderBy((other) => Dice(world, plan, "out" + other.Id)))
+        {
+            if (told >= 2) return;
+            if (item.Stays.Exists((stay) => stay.Who == other.Id && stay.Place == other.HomeChunkId && stay.From <= item.At && stay.Until >= item.At - 2)) continue;
+            if (item.Stays.FindLast((stay) => stay.Who == other.Id && stay.Place == other.HomeChunkId && stay.Until < item.At - 2 && item.At - stay.Until < 100) is not { } last) continue;
+            // (Somebody who only went to work, and said so, is no riddle to anybody.)
+            if (Channels.RunningActivities(other).Exists((action) => action.Type == "shift")) continue;
+            if (world.Agents.Find((one) => one.Id != other.Id && one.Id != who.Id && Grown.Is(one) && item.Stays.Exists((stay) => stay.Who == one.Id && stay.Place == other.HomeChunkId && stay.From <= last.Until && stay.Until >= last.Until)) is not { } mate) continue;
+            var clue = Clue("seen", "chance", 0.45, other.Id, other.Id, "sight", $"{Life.First(other)} went out at about {About(last.Until)}, and did not say where", other.HomeChunkId, 0, 0, 0, "");
+            (clue.CaseId, clue.Holder, clue.At) = (item.Id, mate.Id, last.Until);
+            Crime.Leave(world, clue);
+            told++;
+        }
+    }
+
+    /// <summary>
+    /// An hour after it: who else has come in since, with somebody there who saw them do it. (The one who did it is seen to by
+    /// <see cref="CameIn"/>, when they do.)
+    /// </summary>
+    internal static void CameToo(World world, Case item, double now)
+    {
+        if (item.Kind is not ("killing" or "attempt") || item.Evening == true || now - item.At is < 60 or > 180) return;
+        item.Evening = true;
+        var told = 0;
+        var trail = Crime.StateOf(world).Trail;
+        foreach (var other in world.Agents.Where((other) => other.Id != item.Doer && other.Id != item.Victim && Grown.Is(other)).OrderBy((other) => Life.Hash(world, item.Id + other.Id, "came in")))
+        {
+            if (told >= 2) return;
+            if (trail.FindLast((stay) => stay.Who == other.Id && stay.From > item.At + 1 && stay.From <= item.At + 60 && Layout.ChunkById(stay.Place)?.Kind == "house" && stay.Until - stay.From >= 3) is not { } came) continue;
+            if (world.Agents.Find((one) => one.Id != other.Id && one.Id != item.Doer && Grown.Is(one) && trail.Exists((stay) => stay.Who == one.Id && stay.Place == came.Place && stay.From <= item.At && stay.Until >= came.From)) is not { } there) continue;
+            var clue = Clue("seen", "chance", 0.5, other.Id, other.Id, "sight", $"{Life.First(other)} came in at about {About(came.From)}, and not before", came.Place, 0, 0, 0, "");
+            (clue.CaseId, clue.Holder, clue.At) = (item.Id, there.Id, came.From);
+            Crime.Leave(world, clue);
+            told++;
+        }
+    }
+
+    /// <summary>A thing like that is on others' nerves too: whoever has been afraid since is not right either, and those near to them see it.</summary>
+    internal static void Shaken(World world, Case item, double now)
+    {
+        var state = Crime.StateOf(world);
+        if (state.Clues.Count((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Source == "fear") >= 2) return;
+        foreach (var who in world.Agents)
+        {
+            if (who.Id == item.Doer || who.Id == item.Victim || !Grown.Is(who) || who.Life?.Moodlets.Exists((mood) => mood.Id is "dark:fear" or "dark:shock" && mood.Value <= -5) != true || state.Clues.Exists((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Points == who.Id)) continue;
+            foreach (var other in world.Agents)
+            {
+                if (other.Id == who.Id || other.Id == item.Doer || !Grown.Is(other) || other.HouseholdId != who.HouseholdId && !Spoke(other, who, item.At) || Life.Hash(world, item.Id + who.Id + other.Id, "shaken", Math.Floor(now / 1440)) > 0.16) continue;
+                var clue = Clue("manner", "chance", 0.34, who.Id, who.Id, "fear", $"{Life.First(who)} has not been right since that night. Jumps at every knock", "", 0, 0, 0, "");
+                (clue.CaseId, clue.Holder) = (item.Id, other.Id);
+                Crime.Leave(world, clue);
+                Life.Remember(world, other, "dark_manner", $"{Life.First(who)} has not been right since that night", who.Id, -0.1, 30);
+                return;
+            }
+        }
+    }
+
+    static bool Spoke(Agent other, Agent who, double since) => other.Memory.Exists((memory) => memory.About == who.Id && memory.Heard == null && memory.Kind is "good_talk" or "confided" or "meal" or "argument" && memory.Day * 1440 + memory.Minute > since);
+
     /// <summary>It carries on a still evening: whoever is awake next door hears it, and knows a voice they know.</summary>
     static void Voice(World world, Plan plan, Case item, Agent who)
     {
@@ -259,7 +332,8 @@ static class Traces
         foreach (var seen in plan.Seen.Where((row) => row.Of != null && item.At - row.At <= 60).OrderByDescending((row) => row.At).ThenBy((row) => row.Of, StringComparer.Ordinal))
         {
             if (told >= 3 || Crime.Find(world, seen.Of) is not { } other || Crime.Find(world, seen.Who) is not { } saw || !Grown.Is(other) || !Grown.Is(saw)) continue;
-            var clue = Clue("seen", "chance", item.At - seen.At <= 25 ? 0.5 : 0.35, other.Id, other.Id, "sight", $"I saw {Life.First(other)} not far from there, at about {About(seen.At)}", seen.Place, seen.X, seen.Z, 0, "");
+            var near = Near(item, seen.Place, seen.X, seen.Z);
+            var clue = Clue("seen", "chance", Told(item, near, seen.At), other.Id, other.Id, "sight", $"I saw {Life.First(other)} {Where(world, item, near)} at about {About(seen.At)}", near ? item.Place : seen.Place, seen.X, seen.Z, 0, "");
             (clue.CaseId, clue.Holder, clue.At) = (item.Id, saw.Id, seen.At);
             Crime.Leave(world, clue);
             told++;
@@ -313,7 +387,7 @@ static class Traces
         foreach (var other in world.Agents)
         {
             if (other.Id == who.Id || !Grown.Is(other) || state.Clues.Exists((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Holder == other.Id)) continue;
-            var close = other.HouseholdId == who.HouseholdId || other.Memory.Exists((memory) => memory.About == who.Id && memory.Heard == null && memory.Kind is "good_talk" or "confided" or "meal" or "argument" && memory.Day * 1440 + memory.Minute > item.At);
+            var close = other.HouseholdId == who.HouseholdId || Spoke(other, who, item.At);
             if (!close || Life.Hash(world, item.Id + other.Id, "manner", Math.Floor(now / 1440)) > 0.1 + guilt / 260) continue;
             var clue = Clue("manner", "chance", 0.34, who.Id, who.Id, "guilt", $"{Life.First(who)} has not been right since that night. Jumps at every knock", "", 0, 0, 0, "");
             (clue.CaseId, clue.Holder) = (item.Id, other.Id);

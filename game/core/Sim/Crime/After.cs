@@ -25,25 +25,35 @@ public static class After
     internal static bool Goes(string? id) => id != null && Array.IndexOf(GOES, id) >= 0;
 
     /// <summary>The deed the player's person carries, if it is not over: neither proved against them nor given up on.</summary>
-    static Case? Own(World world, Agent me) => world.Life?.Crime?.Cases.FindLast((item) => item.Kind is "killing" or "attempt" && item.Doer == me.Id && !(item.State == "solved" && item.Hearing?.Who == me.Id));
+    static List<Case> Owns(World world, Agent me) => world.Life?.Crime?.Cases.FindAll((item) => item.Kind is "killing" or "attempt" && item.Doer == me.Id && !(item.State == "solved" && item.Hearing?.Who == me.Id)) ?? new();
+
+    /// <summary>The one meant by <paramref name="caseId"/>; without it the latest.</summary>
+    static Case? Own(World world, Agent me, string? caseId = null) => Owns(world, me).FindLast((item) => caseId == null || item.Id == caseId);
+
+    /// <summary>Whichever of them somebody has come about, the first who came first.</summary>
+    static Case? Pressed(World world, Agent me) => Owns(world, me).Where((item) => item.Press != null).MinBy((item) => item.Press!.Until);
 
     // ---- the cards
 
     /// <summary>What wants an answer now: somebody saw, and has come to say so. Null when nobody has.</summary>
     public static CrimeCard? Waiting(World world)
     {
-        if (Player(world) is not { } me || Own(world, me) is not { Press: { } press } item || Crime.Find(world, press.From) is not { } from) return null;
+        if (Player(world) is not { } me || Pressed(world, me) is not { Press: { } press } item || Crime.Find(world, press.From) is not { } from) return null;
         var name = SocialStories.StoryName(world, from);
         var poor = Life.PurseOf(world, me) < Aftermath.HUSH_PRICE ? "There is not enough in the purse" : null;
-        return new($"{item.Id}/press", "press", "Somebody saw", $"{name} was about that night", $"{name} takes {Life.First(me)} aside. “I know what I saw. It would be easy to forget, for {Aftermath.HUSH_PRICE:0} marks now and then.”",
-            new CrimeChoice[] { new("pay", null, $"Pay {Aftermath.HUSH_PRICE:0} marks", "It will not be the last time", poor), new("refuse", null, "Refuse", "They may go to the police with it, or may not dare") },
-            me.Id, from.Id, press.Until, $"Without an answer by {Time.FormatClock(press.Until % 1440)} tomorrow, it counts as a no");
+        return new($"{item.Id}/press", "press", "Somebody saw", $"{name} was about that night", FormattableString.Invariant($"{name} takes {Life.First(me)} aside. “I know what I saw. It would be easy to forget, for {Aftermath.HUSH_PRICE:0} marks now and then.”"),
+            new CrimeChoice[] { new("pay", null, FormattableString.Invariant($"Pay {Aftermath.HUSH_PRICE:0} marks"), "It will not be the last time", poor), new("refuse", null, "Refuse", "They may go to the police with it, or may not dare") },
+            me.Id, from.Id, press.Until, $"Without an answer by {Time.FormatClock(press.Until % 1440)}{(Math.Floor(press.Until / 1440) > world.Clock.Day ? " tomorrow" : "")}, it counts as a no");
     }
 
-    /// <summary>What there is to be done about it, at any time. Null when there is nothing on this one's conscience.</summary>
-    public static CrimeCard? Of(World world, Agent me)
+    /// <summary>What there is to be done about it, at any time. Null when there is nothing on this one's conscience. With more than one it is the latest: <see cref="All"/> has them all.</summary>
+    public static CrimeCard? Of(World world, Agent me) => All(world, me).FirstOrDefault();
+
+    /// <summary>One card for each, the latest first. <see cref="CrimeCard.Id"/> begins with the case, which <see cref="Do"/> takes.</summary>
+    public static IReadOnlyList<CrimeCard> All(World world, Agent me) => me.Role != "player" || Law.Kept(world, me.Id) ? Array.Empty<CrimeCard>() : Enumerable.Reverse(Owns(world, me)).Select((item) => CardOf(world, me, item)).ToList();
+
+    static CrimeCard CardOf(World world, Agent me, Case item)
     {
-        if (me.Role != "player" || Own(world, me) is not { } item || Law.Kept(world, me.Id)) return null;
         var victim = Family.NameOf(world, item.Victim);
         var list = new List<CrimeChoice>();
         void Add(string id, string label, string hint, string? to = null) => list.Add(new(id, to, label, hint, May(world, me, item, id, to)));
@@ -97,10 +107,10 @@ public static class After
     // ---- answering
 
     /// <summary>The player answers or sets about something: the card's choice, and whom it is about where it is about somebody. Null: done or on the way; else why not.</summary>
-    public static string? Do(World world, Agent me, string id, string? to = null)
+    public static string? Do(World world, Agent me, string id, string? to = null, string? caseId = null)
     {
-        if (me.Role != "player" || Own(world, me) is not { } item) return "There is nothing to be done";
-        if (id is "pay" or "refuse") return Answer(world, me, item, id);
+        if (me.Role != "player" || Own(world, me, caseId) is not { } item) return "There is nothing to be done";
+        if (id is "pay" or "refuse") return Pressed(world, me) is { } pressed ? Answer(world, me, pressed, id) : "Nobody has asked";
         if (Law.Kept(world, me.Id)) return "Not from in here";
         if (May(world, me, item, id, to) is { } why) return why;
         var now = Life.Now(world);
@@ -227,7 +237,7 @@ public static class After
         // What one can see oneself, and not all of it: nobody finds everything they have left.
         foreach (var clue in state.Clues)
             if (clue.CaseId == item.Id && clue.State == "there" && clue.Holder == null && clue.Maker == me.Id && clue.Planted != true && (id == "burn" ? clue.Place == me.HomeChunkId : clue.Place == item.Place)
-                && Life.Hash(world, clue.Id, id + Did(item, id)) < (id == "burn" ? 0.85 : 0.4 + Needs.TraitAxis(me.Traits.Diligence, 0.5) * 0.35)) clue.State = "cleaned";
+                && Life.Hash(world, clue.Id, id + Hearth.Core.Js.JsNumber.Format(Did(item, id))) < (id == "burn" ? 0.85 : 0.4 + Needs.TraitAxis(me.Traits.Diligence, 0.5) * 0.35)) clue.State = "cleaned";
         Actions.Notify(world, id == "burn" ? "Whatever was in the house is in the stove" : "It looks as it always did. As far as you can see");
     }
 

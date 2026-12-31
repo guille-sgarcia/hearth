@@ -299,7 +299,7 @@ public class CrimeDeedTests
         Assert.Equal("open", item.State);
         Assert.NotEqual(DOER, item.FoundBy);
         Assert.NotNull(Family.PersonOf(world, TARGET)!.Died);
-        Assert.Contains(world.Agents, (agent) => agent.Memory.Exists((memory) => memory.Kind is "grief" or "heard_death" && memory.Text.Contains("Hugo", StringComparison.Ordinal)));
+        Assert.Contains(world.Agents, (agent) => agent.Memory.Exists((memory) => memory.Kind is "grief" or "dark_news" && memory.Text.Contains("Hugo", StringComparison.Ordinal)));
         Assert.DoesNotContain(world.Agents, (agent) => agent.Memory.Exists((memory) => memory.Text.Contains("in their sleep", StringComparison.Ordinal)));
         Assert.Equal("sheet", Assert.Single(Crime.Scenes(world)).Kind);
         Assert.DoesNotContain("Maren", JsonSerializer.Serialize(Crime.File(world, item.Id)));

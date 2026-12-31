@@ -38,7 +38,7 @@ public static class SmallWork
             yield break;
         }
         foreach (var clue in file.Clues) if (clue.NeedsLab) yield return new("lab", clue.Id);
-        foreach (var clue in file.Clues) if (clue.Points is { } points && points != file.Victim && points != by && !file.Suspects.Any((row) => row.Who == points) && Crime.Find(world, points) is { } known && Grown.Is(known)) yield return new("name", points);
+        foreach (var clue in file.Clues) if (clue.Points is { } points && points != file.Victim && points != by && !file.Knows(points) && Crime.Find(world, points) is { } known && Grown.Is(known)) yield return new("name", points);
         var ranked = file.Suspects.Where((row) => row.State == "named" && Crime.Find(world, row.Who) != null).OrderByDescending((row) => row.Weight.Total).ThenBy((row) => row.Who, StringComparer.Ordinal).ToList();
         Lead? Settle(double least) => ranked.Count > 0 && ranked[0].Weight.Total >= least && ranked[0].Weight.Total - (ranked.Count > 1 ? ranked[1].Weight.Total : 0) >= 6
             && Settling.Fit(world, Crime.CaseOf(world, file.Id)!, ranked[0].Who, by) is var how && Settling.May(world, file.Id, ranked[0].Who, how, by) == null ? new("settle", ranked[0].Who, how) : null;

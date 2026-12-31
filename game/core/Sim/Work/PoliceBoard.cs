@@ -14,14 +14,14 @@ public static class PoliceBoard
     public sealed record Line(DutyChoice Choice, string File, string Task, string Target);
 
     /// <summary>What an officer at a desk would think of first; the rest is behind "further along the lane".</summary>
-    static readonly string[] FIRST = { "Survivor", "Reported it", "Lives there", "Nearby now" };
+    static readonly string[] FIRST = { "Survivor", "Reported it", "Lives there" };
 
     /// <summary>" · 80% gone through", or nothing for a spot nobody has touched.</summary>
-    static string Looked(SearchSpot spot) => spot.Done > 0 ? $" · {Math.Round(spot.Done * 100):0}% gone through" : "";
+    static string Looked(SearchSpot spot) => spot.Done > 0 ? FormattableString.Invariant($" · {Math.Round(spot.Done * 100):0}% gone through") : "";
 
     public static IEnumerable<Line> For(World w, Agent a, CaseFile file)
     {
-        if (file.State is not ("open" or "charged") || !Careers.HasPoliceRank(w, a, SmallWork.Rank(file.Kind))) yield break;
+        if (file.State is not ("open" or "charged" or "cold") || !Careers.HasPoliceRank(w, a, SmallWork.Rank(file.Kind))) yield break;
         Line Do(string id, string label, string task, string target, string? detail = null) => new(new DutyChoice(id, label) { Detail = detail }, file.Id, task, target);
         Line Note(string id, string text) => new(new DutyChoice(id, text) { NoteOnly = true }, file.Id, "", "");
         string Name(string? id) => Family.NameOf(w, id);
@@ -33,6 +33,11 @@ public static class PoliceBoard
         if (Crime.MayLead(w, file.Id, a.Id) is { } why)
         {
             yield return Note($"recused|{file.Id}", $"{why}. Another officer is handling this file.");
+            yield break;
+        }
+        if (file.State == "cold")
+        {
+            if (Careers.HasPoliceRank(w, a, PoliceDuty.CompareSuspects)) yield return Do($"reopen|{file.Id}", $"Take it up again · {file.Title}", "reopen", "", "It has gone cold. What is in the file is still there, and people can be asked again");
             yield break;
         }
         var small = !Crime.IsDark(file.Kind);
@@ -51,25 +56,25 @@ public static class PoliceBoard
             {
                 if (small)
                 {
-                    if (Settling.May(w, file.Id, row.Who, "word", a.Id) is { } refusal) { yield return Note($"thin|{file.Id}|{row.Who}", $"{Name(row.Who)} · {row.Weight.Total}/100 · {refusal}"); continue; }
+                    if (Settling.May(w, file.Id, row.Who, "word", a.Id) is { } refusal) { yield return Note($"thin|{file.Id}|{row.Who}", FormattableString.Invariant($"{Name(row.Who)} · {row.Weight.Total}/100 · {refusal}")); continue; }
                     var sure = row.Weight.Total >= Settling.SURE ? "Enough to go by" : "They may still say it was not them";
                     foreach (var how in Settling.HOW)
                         if (Settling.May(w, file.Id, row.Who, how, a.Id) == null)
-                            yield return Do($"settle|{file.Id}|{row.Who}|{how}", $"{Settling.Label(w, file.Id, row.Who, how)} · {row.Weight.Total}/100", "settle", row.Who, $"{sure}. {Settling.Note(file.Kind, how)}");
+                            yield return Do($"settle|{file.Id}|{row.Who}|{how}", FormattableString.Invariant($"{Settling.Label(w, file.Id, row.Who, how)} · {row.Weight.Total}/100"), "settle", row.Who, $"{sure}. {Settling.Note(file.Kind, how)}");
                 }
                 else if (file.Kind != "threat" && open && Careers.HasPoliceRank(w, a, PoliceDuty.Arrest))
-                    yield return Do($"arrest|{file.Id}|{row.Who}", $"Arrest {Name(row.Who)} · {row.Weight.Total}/100 · Weakest: {PoliceRound.Thin(row.Weight)}", "arrest", row.Who, PoliceDay.ArrestAdvice(w, a, file, row));
+                    yield return Do($"arrest|{file.Id}|{row.Who}", FormattableString.Invariant($"Arrest {Name(row.Who)} · {row.Weight.Total}/100 · Weakest: {PoliceRound.Thin(row.Weight)}"), "arrest", row.Who, PoliceDay.ArrestAdvice(w, a, file, row));
             }
             if (file.Kind == "threat")
                 foreach (var who in file.Clues.Select(c => c.Points).OfType<string>().Distinct())
                     if (who != a.Id && book?.Warnings?.Contains(file.Id + "|" + who) != true) yield return Do($"word|{file.Id}|{who}", $"Have a word with {Name(who)}", "word", who);
             if (file.Kind != "threat" && detective)
                 foreach (var who in file.Clues.Select(c => c.Points).OfType<string>().Concat(file.Statements.Where(s => s.Topic == "confess").Select(s => s.Who)).Distinct())
-                    if (who != a.Id && who != file.Victim && !file.Suspects.Any(s => s.Who == who) && Crime.Find(w, who) != null) yield return Do($"name|{file.Id}|{who}", $"Put {Name(who)} on the board", "name", who);
+                    if (who != a.Id && who != file.Victim && !file.Knows(who) && Crime.Find(w, who) != null) yield return Do($"name|{file.Id}|{who}", $"Put {Name(who)} on the board", "name", who);
             if (detective) foreach (var clue in file.Clues.Where(c => c.NeedsLab)) yield return Do($"lab|{file.Id}|{clue.Id}", "Read a sample in the lab", "lab", clue.Id, clue.Text);
         }
         // ---- whom to ask, and where to look
-        var contacts = PoliceRound.Contacts(w, a, file).ToArray();
+        var contacts = PoliceRound.Listed(w, a, file).ToArray();
         bool Near(PoliceContact c) => FIRST.Contains(c.Reason) || file.Suspects.Any(s => s.State != "cleared" && Crime.Find(w, s.Who)?.HouseholdId == Crime.Find(w, c.Who)?.HouseholdId);
         bool Unasked(PoliceContact c) => (small && file.Kind == "lost" ? new[] { "saw" } : new[] { "saw", "heard" }).Any(topic => !file.Statements.Any(s => s.Who == c.Who && s.Topic == topic));
         Line Ask(PoliceContact c) => Do($"statement|{file.Id}|{c.Who}|both", $"{(c.Phone ? "Call" : "Ask")} {Name(c.Who)} · {c.Reason switch { "Survivor" => file.Kind == "lost" ? "Lost it" : file.Kind == "attempt" ? "Got away" : "It was done to them", var reason => reason }}", "statement", c.Who, null);

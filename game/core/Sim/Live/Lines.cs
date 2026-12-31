@@ -276,8 +276,8 @@ public static class Lines
             "dark" => "I still don't like the dark. Silly, isn't it?",
             _ => null,
         };
-        var cause = me.Life?.Shown.Where((m) => m.Value < 0).OrderBy((m) => m.Value).FirstOrDefault()
-            ?? me.Life?.Moodlets.Where((m) => m.Value < 0).OrderBy((m) => m.Value).FirstOrDefault();
+        var cause = me.Life?.Shown.Where((m) => m.Value < 0 && !Secrets.Is(me, m)).OrderBy((m) => m.Value).FirstOrDefault()
+            ?? me.Life?.Moodlets.Where((m) => m.Value < 0 && !Secrets.Is(me, m)).OrderBy((m) => m.Value).FirstOrDefault();
         if (cause != null && cause.Label.Length > 1)
         {
             c.Cause = cause.Label;

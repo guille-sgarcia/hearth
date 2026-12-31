@@ -219,7 +219,11 @@ static class Scrapes
         if (step && goods == null) return false;
         var (name, house) = (Life.First(who), House(place));
         var at = step ? Households.DoorStep(place)!.Value : new Spot(who.X, who.Z);
-        var item = Begin(world, state, "theft", place, at.X, at.Z, step ? 0 : who.Story ?? 0, owner.Id, who.Id, goods != null ? $"{goods.Label.ToLowerInvariant()} from {house}" : $"{marks:0} marks from the tin at {house}", now);
+        // (Whoever has been in the house has been by the door, and by the shelf with the tin as like as not: where a hand has been says nothing by itself.)
+        bool Shelf(Agent one) => Dice(world, "shelf", one.Id, now) < 0.6;
+        string Tin(Agent one) => Shelf(one) ? "A hand print where the tin stands" : "A hand print by the door";
+        string By(Agent one) => Shelf(one) ? $"{place}/ground" : $"{place}/way";
+        var item = Begin(world, state, "theft", place, at.X, at.Z, step ? 0 : who.Story ?? 0, owner.Id, who.Id, goods != null ? $"{goods.Label.ToLowerInvariant()} from {house}" : FormattableString.Invariant($"{marks:0} marks from the tin at {house}"), now);
         if (goods != null)
         {
             item.Marks = Math.Max(3, Selling.DealerPrice(world, who, goods));
@@ -233,15 +237,15 @@ static class Scrapes
             Life.Spend(world, who, -marks);
             Left(world, item, "thing", "means", 0.55, who.Id, "deed", $"An envelope with “{house}” on it, torn open", null, $"The fingers on it are {name}'s", "cinder-street/ground", "cinder-street");
         }
-        Life.Remember(world, who, "petty_did", goods != null ? $"I took something from {house}. Nobody saw" : $"I took {marks:0} marks from {house}. Nobody saw", owner.Id, -0.3, 44);
-        Left(world, item, step ? "trace" : "print", "chance", 0.66, who.Id, "deed", step ? "A shoe print beside the step" : "A fresh hand print, where the tin stands", null, step ? $"It is the size and the tread of {name}'s" : $"It is {name}'s", $"{place}/ground");
+        Life.Remember(world, who, "petty_did", goods != null ? $"I took something from {house}. Nobody saw" : FormattableString.Invariant($"I took {marks:0} marks from {house}. Nobody saw"), owner.Id, -0.3, 44);
+        Left(world, item, step ? "trace" : "print", "chance", 0.66, who.Id, "deed", step ? "A shoe print beside the step" : Tin(who), null, step ? $"It is the size and the tread of {name}'s" : $"It is {name}'s", step ? $"{place}/ground" : By(who));
         // Who else has been there today, and who was at home when they were.
         foreach (var stay in item.Stays.Where((stay) => stay.Place == place && stay.Who != owner.Id && stay.Until >= now - 360 && stay.Until - stay.From >= 5 && (!step || stay.Who == who.Id)).OrderByDescending((stay) => stay.Until).DistinctBy((stay) => stay.Who).OrderBy((stay) => stay.Who == who.Id ? 0 : 1).Take(3).ToList())
         {
             if (Crime.Find(world, stay.Who) is not { } guest || !Grown.Is(guest) || guest.HomeChunkId == place) continue;
-            if (guest.Id != who.Id) Left(world, item, "print", "chance", 0.3, guest.Id, "stay", "Another hand print, by the door", null, $"It is {Life.First(guest)}'s", $"{place}/way").Maker = guest.Id;
+            if (guest.Id != who.Id) Left(world, item, "print", "chance", 0.3, guest.Id, "stay", Tin(guest), null, $"It is {Life.First(guest)}'s", By(guest)).Maker = guest.Id;
             var home = item.Stays.Find((one) => one.Place == place && one.Who != guest.Id && one.From <= stay.Until && one.Until >= stay.From && Crime.Find(world, one.Who) is { } host && Grown.Is(host) && host.HomeChunkId == place);
-            if (home != null) Left(world, item, "seen", "chance", guest.Id == who.Id ? 0.5 : 0.3, guest.Id, "sight", $"{Life.First(guest)} was here at about {At(Math.Max(stay.From, now - 300))}", home.Who).Maker = guest.Id;
+            if (home != null) Left(world, item, "seen", "chance", now - stay.Until <= 45 ? 0.5 : 0.3, guest.Id, "sight", $"{Life.First(guest)} was here at about {At(Math.Max(stay.From, now - 300))}", home.Who).Maker = guest.Id;
         }
         Short(world, item, who, purse);
         return true;
@@ -408,6 +412,4 @@ static class Scrapes
         "robbed" => $"{teller} says {about} took from them",
         _ => null,
     };
-
-    internal static bool Private(string? kind) => kind is "petty_did" or "petty_caught";
 }

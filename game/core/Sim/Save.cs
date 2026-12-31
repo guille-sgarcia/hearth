@@ -779,13 +779,14 @@ public static class AppSave
         {
             var bytes = Bytes(source);
             var world = World(bytes, out var version);
-            // (A save from before homes had lots is kept as it was, once.)
             // Only upgrade a played slot, never an in-memory copy for build mode.
-            if (Careers.On(world) && world.Life?.Police == null)
+            // (And only once the small cases are for everybody: until they can be turned off on screen, nobody is given them unasked.)
+            if (Crime.NEW_GAMES == "everyone" && Careers.On(world) && world.Life?.Police == null && Crime.PettyAsked(world) != false)
             {
                 Life.Ensure(world);
                 PoliceDay.Register(world);
             }
+            // (A save from before homes had lots is kept as it was, once.)
             var backup = Path.Combine(directory, name + ".v2");
             if (version == 2 && !File.Exists(backup)) Hearth.Core.Menu.SafeFile.Write(backup, bytes);
             return world;

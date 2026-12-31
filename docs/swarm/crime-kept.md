@@ -35,7 +35,9 @@ One question, asked in one way: `Law.Kept(world, id)` (held for a hearing, or in
 | `Aftermath.Minute` (who finds somebody) | yes, itself |
 | `Aftermath.Hush` (who asks for marks, and who is paid) | yes, itself, on both sides |
 | `Hearings.Call`, `Jail.Call` (visitors), `Scrapes.Could`, `Plots.Forbidden` | yes, itself |
-| `Expect` (a child on the way) | needs a talk between the two: through `PerformSocial` |
+| `Expect` (a child on the way) | yes, itself, in `Hindrance`, which asking and answering both go through; an open question is dropped by `Jail.Taken` |
+| `Passing.TakeIn` (children who need a home) | yes: whoever is grown, of that home and locked in, is written down to have them back (`Custody.Children`), whoever sent the children away |
+| `Passing.HandOver` (whom play goes on with) | yes: last of all; and never whoever did it while there is anybody else (`Crime.Unanswered`) |
 | Moving in together, breaking up | the first needs a talk. A partner may leave somebody in jail; that moves the one who is free, or a cell-mate's address, never the person |
 | Witnesses (`Sight.Sees`) | nothing: a cell has walls |
 | Moods, grief, opinions, memories, gossip already heard, birthdays, ageing, dying | nothing: those go on in there too |

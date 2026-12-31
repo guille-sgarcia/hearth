@@ -334,7 +334,7 @@ public static partial class Careers
         if (target > 0)
         {
             var earned = life.Work?.Experience ?? 0;
-            list.Add(new($"Experience in this post: {Math.Min(target, Math.Floor(earned))} of {target} shifts", earned >= target));
+            list.Add(new(FormattableString.Invariant($"Experience in this post: {Math.Min(target, Math.Floor(earned))} of {target} shifts"), earned >= target));
         }
         var been = (Life.Now(world) - life.PromotedAt) / 1440;
         list.Add(new(been >= days ? "Time served" : $"{JsNumber.Format(Math.Ceiling(days - been))} more {(Math.Ceiling(days - been) == 1 ? "day" : "days")} in the post", been >= days));

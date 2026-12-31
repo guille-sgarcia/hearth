@@ -671,7 +671,7 @@ public class CriticCrimeTests : IDisposable
     [Fact]
     public void Save_OldSaveWithoutCrimeOrPoliceDefaultsToMineAndNoResidentDarkEvents()
     {
-        var w = NewGames.Begin(800150, null);
+        var w = CrimeSample.NewGame(800150, null);
         Life.Ensure(w);
         var raw = SaveFormat.SaveWorld(w, "x");
         var root = JsonNode.Parse(raw)!.AsObject();
@@ -692,8 +692,9 @@ public class CriticCrimeTests : IDisposable
             AppSave.WriteSave(dir.FullName, stripped);
             var opened = AppSave.OpenSave(dir.FullName)!;
             Assert.Equal("mine", Crime.DarkOf(opened));
-            Assert.True(Crime.Petty(opened));
-            Assert.NotNull(opened.Life?.Police);
+            // (Ours: until the settings row is on screen an old game is not given small cases, or the station's staff, unasked.)
+            Assert.Equal(Crime.NEW_GAMES == "everyone", Crime.Petty(opened));
+            Assert.Equal(Crime.NEW_GAMES == "everyone", opened.Life?.Police != null);
 
             // Stage a bitter feud between two residents and simulate 14 days: NO resident dark plan may start on "mine"
             var maren = P(opened, "maren");
@@ -703,8 +704,8 @@ public class CriticCrimeTests : IDisposable
                 CrimeMotiveTests.Nature(opened, maren.Id, "grudge-holder", "hot-headed");
                 CrimeMotiveTests.Feud(opened, maren.Id, hugo.Id, 21);
                 AdvanceMinutes(opened, 14 * 1440, 2);
-                Assert.Empty(opened.Life!.Crime!.Plans);
-                Assert.Empty(opened.Life.Crime.Cases.Where(c => Crime.IsDark(c.Kind)));
+                Assert.Empty(opened.Life!.Crime?.Plans ?? new());
+                Assert.Empty((opened.Life.Crime?.Cases ?? new()).Where(c => Crime.IsDark(c.Kind)));
             }
         }
         finally { dir.Delete(true); }
@@ -779,7 +780,7 @@ public class CriticCrimeTests : IDisposable
         var findings = new List<string>();
         // (A) Vandalism: owner purse drops between Damage and Noticed -> amends pays full item.Marks -> net profit for victim!
         {
-            var w = NewGames.Begin(800160, null);
+            var w = CrimeSample.NewGame(800160, null);
             Life.Ensure(w);
             var owner = P(w, "hugo");
             var vandal = P(w, "maren");
@@ -887,7 +888,7 @@ public class CriticCrimeTests : IDisposable
     [Fact]
     public void Conservation_ReopenLostCaseInfiniteMoneyExploit()
     {
-        var w = NewGames.Begin(800101, null);
+        var w = CrimeSample.NewGame(800101, null);
         Life.Ensure(w);
         var owner = w.Agents.First(a => a.Role != "player" && Grown.Is(a) && Life.PurseOf(w, a) >= 30);
         double purseStart = Life.PurseOf(w, owner);
@@ -916,7 +917,7 @@ public class CriticCrimeTests : IDisposable
     [Fact]
     public void Scenes_SouthSideHouseWaySpotsAndAllChunkSpotsReachable()
     {
-        var w = NewGames.Begin(800201, null);
+        var w = CrimeSample.NewGame(800201, null);
         Life.Ensure(w);
         PoliceDay.Register(w);
         var officer = P(w, "mira");
@@ -968,7 +969,7 @@ public class CriticCrimeTests : IDisposable
     [Fact]
     public void Scenes_UpstairsCaseBlockedForOfficerOnShift()
     {
-        var w = NewGames.Begin(800202, null);
+        var w = CrimeSample.NewGame(800202, null);
         Life.Ensure(w);
         var officer = P(w, "mira");
         MakeDetective(w, officer);
@@ -1011,7 +1012,7 @@ public class CriticCrimeTests : IDisposable
     [Fact]
     public void Station_AllUsePointsAndHearingSeatsAndPatrolClear()
     {
-        var w = NewGames.Begin(800203, null);
+        var w = CrimeSample.NewGame(800203, null);
         Life.Ensure(w);
         PoliceDay.Register(w);
         var officer = P(w, "mira");
@@ -1071,7 +1072,7 @@ public class CriticCrimeTests : IDisposable
     [Fact]
     public void Scenes_TheWayThereIsNeverInAHedge()
     {
-        var w = NewGames.Begin(800202, null);
+        var w = CrimeSample.NewGame(800202, null);
         Life.Ensure(w);
         var wrong = new List<string>();
         foreach (var place in new[] { "cinder-street", "cinder-green" })
@@ -1098,7 +1099,7 @@ public class CriticCrimeTests : IDisposable
             foreach (var (one, two) in new[] { ("mira", "jonah"), ("jonah", "mira"), ("hugo", "soren") })
             {
                 BuildLife.ResetPublished();
-                var w = NewGames.Begin(800203, null);
+                var w = CrimeSample.NewGame(800203, null);
                 Life.Ensure(w);
                 PoliceDay.Register(w);
                 w.Clock.TimeScale = Time.PACE_SCALE[3];
@@ -1151,6 +1152,17 @@ public class CriticCrimeTests : IDisposable
 
             Console.WriteLine($"TRIAL_ROW {seed} {f.Kind} {real.Way} {f.Place} {f.Story:0} {real.Best:0} {real.Innocent:0} | careful {careful} | resident {resident} | hasty {hasty} | town {town}");
         }
+    }
+
+    /// <summary>(Ours.) The four ways of working one case of the trial.</summary>
+    internal static List<string> Arms(int seed)
+    {
+        BuildLife.ResetPublished();
+        var real = NaturalCases.Natural(seed, 1).First();
+        var w = SaveFormat.LoadWorld(real.Save);
+        var f = Crime.File(w, real.CaseId)!;
+        var officer = w.Agents.Where(b => Grown.Is(b) && b.Id != real.Doer && b.Id != f.Victim && Crime.MayLead(w, f.Id, b.Id) == null && !Disposition.Has(b, "loner")).OrderBy(b => Life.Hash(w, b.Id, "officer")).First();
+        return new[] { "careful", "resident", "hasty", "town" }.Select(mode => mode + " " + RunArm(real.Save, f.Id, real.Doer, mode == "town" ? null : officer.Id, mode)).ToList();
     }
 
     static string RunArm(string save, string caseId, string doer, string? officerId, string mode)
@@ -1255,7 +1267,7 @@ public class CriticCrimeTests : IDisposable
         for (int seed = startSeed; seed < startSeed + count; seed++)
         {
             BuildLife.ResetPublished();
-            var w = NewGames.Begin(seed, null);
+            var w = CrimeSample.NewGame(seed, null);
             Life.Ensure(w);
             // Keep Dark = everyone for half, off for half
             if (seed % 2 == 0) Crime.SetDark(w, "off");
@@ -1339,7 +1351,7 @@ public class CriticCrimeTests : IDisposable
         for (int seed = startSeed; seed < startSeed + count; seed++)
         {
             BuildLife.ResetPublished();
-            var w = NewGames.Begin(seed, null); // Exact new game: Dark=everyone, Petty=true, zero staging!
+            var w = CrimeSample.NewGame(seed, null); // Exact new game: Dark=everyone, Petty=true, zero staging!
             w.Clock.TimeScale = Time.PACE_SCALE[3];
             double end = Life.Now(w) + days * 1440;
             int maxGrudges = 0, swornEver = 0;
@@ -1404,7 +1416,7 @@ public class CriticCrimeTests : IDisposable
         for (int seed = startSeed; seed < startSeed + count; seed++)
         {
             BuildLife.ResetPublished();
-            var w = NewGames.Begin(seed, null); // Unstaged ordinary new game!
+            var w = CrimeSample.NewGame(seed, null); // Unstaged ordinary new game!
             var me = w.Agents.First(a => a.Role == "player");
             // Pick a target: grown adult in another household, not an only carer
             var target = w.Agents.FirstOrDefault(a => a.Id != me.Id && Grown.Is(a) && a.HouseholdId != me.HouseholdId && !Plots.OnlyCarer(w, a));

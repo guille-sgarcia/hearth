@@ -142,6 +142,8 @@ public static class Brooding
                     if (!wrongs.Exists((wrong) => wrong.By == other && Temper(me, wrong.Kind) > 0.2 && (wrong.Kind == "feud" || Cuts(wrong) > 0))) continue;
                     state.Grudges.Add(grudge = new Grudge { Who = me.Id, Target = other, Since = now, Eased = now });
                 }
+                // (Dark stories only if the player starts one: what residents had against each other is let go of.)
+                if (!followed) grudge.Wounds.Clear();
                 Hurt(world, me, grudge, wrongs, days);
                 var (level, why) = Level(world, me, other, wrongs);
                 // (A plan feeds what it came of: with one, it wears off more slowly.)
@@ -214,6 +216,8 @@ public static class Brooding
             if (bond.Sworn is not { } since)
             {
                 // Open enemies for days, or one of them unable to let go of what was done to them for as long: either way it is as bad as it gets.
+                // (And only if the player starts it, nobody comes to this but with the player's person.)
+                if (Crime.DarkOf(world) != "everyone" && a.Role != "player" && b.Role != "player") continue;
                 if (worst == null || worst.Heat < DARK || Math.Max(now - (bond.EnemiesSince ?? now), now - (worst.Hot ?? now)) < SWORN_AFTER * 1440) continue;
                 bond.Sworn = now;
                 bond.SwornOver = worst.Text;

@@ -36,7 +36,7 @@ public class SmallMeasure
                 Crime.SetPetty(world, true);
                 // (The station never opens.)
             }
-            else world = NewGames.Begin(seed, null);
+            else world = CrimeSample.NewGame(seed, null);
             Life.Ensure(world);
             Crime.SetDark(world, "off");
             var me = world.Agents.First((agent) => agent.Role == "player");

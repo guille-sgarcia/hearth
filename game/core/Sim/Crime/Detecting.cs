@@ -27,6 +27,12 @@ public static class Detecting
     internal static IEnumerable<Clue> InHand(World world, Case item) =>
         world.Life?.Crime?.Clues.Where((clue) => clue.CaseId == item.Id && clue.State == "found") ?? Enumerable.Empty<Clue>();
 
+    /// <summary>
+    /// In no order that says anything. They are written down as they come about, what the one who did it left first of all; read out like that,
+    /// the first would always be theirs.
+    /// </summary>
+    internal static List<Clue> Mixed(World world, IEnumerable<Clue> clues) => clues.OrderBy((clue) => Life.Hash(world, clue.Id, "mixed")).ThenBy((clue) => clue.Id, StringComparer.Ordinal).ToList();
+
     /// <summary>It says nothing yet of whom it points to: the lab has not had it.</summary>
     internal static bool Waits(Clue clue) => clue.Lab == true && clue.Read != true;
 
@@ -138,9 +144,9 @@ public static class Detecting
         var effort = (item.Looked.TryGetValue(spotId, out var had) ? had : 0) + Math.Min(240, minutes) * (0.6 + 0.8 * Skill(skill));
         item.Looked[spotId] = Math.Min(THOROUGH, effort);
         var found = new List<ClueView>();
-        foreach (var clue in Crime.StateOf(world).Clues)
+        foreach (var clue in Mixed(world, Crime.StateOf(world).Clues.Where((clue) => clue.CaseId == item.Id)))
         {
-            if (clue.CaseId != item.Id || clue.State != "there" || clue.Holder != null || clue.Place != place) continue;
+            if (clue.State != "there" || clue.Holder != null || clue.Place != place) continue;
             // (What it lay by may have been carried off since: then it is where that stood.)
             if ((spots.Contains(clue.Spot) ? clue.Spot : spots[0]) != spotId || effort < 5 + 25 * (1 - clue.Strength)) continue;
             Take(world, item, clue, by);
@@ -229,9 +235,9 @@ public static class Detecting
             // (A small thing is easily told; and whoever came to the police with it wants to be heard.)
             var bar = Crime.IsDark(item.Kind) ? 0.45 : who == item.Victim || who == item.ReportedBy ? double.NegativeInfinity : 0.3;
             var lines = new List<string>();
-            foreach (var clue in Crime.StateOf(world).Clues)
+            foreach (var clue in Mixed(world, Crime.StateOf(world).Clues.Where((clue) => clue.CaseId == item.Id)))
             {
-                if (clue.CaseId != item.Id || clue.Holder != who || !On(item, clue, topic, about)) continue;
+                if (clue.Holder != who || !On(item, clue, topic, about)) continue;
                 if (clue.State == "there")
                 {
                     if (open + Side(world, me, clue.Points) < bar) { said.Kept = true; continue; }
@@ -241,7 +247,7 @@ public static class Detecting
                 said.Clues.Add(clue.Id);
                 lines.Add(clue.Text);
             }
-            if (topic == "about" && item.Statements.FindLast((row) => row.Who == about && row.Claims != null)?.Claims is { } claim && claim != "cinder-street" && There(item, who, claim))
+            if (topic == "about" && item.Statements.FindLast((row) => row.Who == about && row.Claims != null)?.Claims is { } claim && claim != "cinder-street" && claim != item.Place && There(item, who, claim))
             {
                 var place = claim == me.HomeChunkId ? "at home" : At(claim);
                 var name = Family.NameOf(world, about);
@@ -289,11 +295,14 @@ public static class Detecting
     static void Where(World world, Case item, Agent me, Statement said)
     {
         var truly = item.Stays.FirstOrDefault((stay) => stay.Who == me.Id && stay.From <= item.At && stay.Until >= item.At)?.Place;
-        var claim = me.Id == item.Doer ? item.Alibi ?? me.HomeChunkId : truly;
+        // (Not everybody uses the place they have seen to: "at home" is the easiest thing to say, for them as for anybody, and as hard to check. And some are
+        // as much at a loss as somebody who truly was between two places.)
+        var nerve = me.Role != "player" && (item.PlanId != null || !Crime.IsDark(item.Kind)) ? Life.Hash(world, (item.PlanId ?? item.Id) + me.Id, "what to say") : 1;
+        var claim = me.Id != item.Doer ? truly : nerve < 0.12 ? null : nerve < 0.5 ? me.HomeChunkId : item.Alibi ?? me.HomeChunkId;
         // Somebody who had it in for the victim, or was about there that evening, and did nothing, may be frightened into a lie:
         // "at home" is what one says. It is as false as the other one, and it will look as bad.
         if (me.Id != item.Doer && truly != null && truly != me.HomeChunkId && Afraid(world, item, me)) (claim, item.Afraid) = (me.HomeChunkId, (item.Afraid ?? new()).Append(me.Id).Distinct().ToList());
-        if (claim != truly && (me.Id == item.Doer || item.Afraid?.Contains(me.Id) == true)) said.False = true;
+        if (claim != null && claim != truly && (me.Id == item.Doer || item.Afraid?.Contains(me.Id) == true)) said.False = true;
         said.Claims = claim;
         said.Text = claim == null ? "I could not tell you where I was, not to the minute" : claim == me.HomeChunkId ? "I was at home" : $"I was {At(claim)}";
     }
@@ -390,9 +399,11 @@ public static class Detecting
         if (Crime.CaseOf(world, caseId) is not { } item) return "There is no such case";
         if (!Crime.Officer(world, by)) return "They cannot do police work now";
         if (item.Suspects.Find((row) => row.Who == who) is not { State: "named" }) return "They are not on the board";
-        if (item.Hearing is { Guilty: true } heard && heard.Who != who) return null;
+        if (item.Hearing is { Guilty: true } heard && heard.Who != who && item.PutRight != true) return null;
         var name = Family.NameOf(world, who);
-        if (!item.Statements.Exists((said) => said.Who == who && said.Claims != null)) return $"{name} has not said yet where they were";
+        if (!item.Statements.Exists((said) => said.Who == who && said.Topic == "where")) return $"{name} has not said yet where they were";
+        // (Who cannot say has answered. With hardly anything against them there is no reason to keep the name up.)
+        if (!item.Statements.Exists((said) => said.Who == who && said.Claims != null)) return Law.Weigh(world, item, who).Total < Law.ARREST ? null : $"{name} cannot say where they were, and there is too much against them";
         if (Clashes(world, item).Exists((clash) => item.Statements.Exists((said) => said.Id == clash.StatementId && said.Who == who))) return $"What {name} says does not hold";
         return Vouched(item, who) ? null : $"Nobody has borne out where {name} says they were";
     }
@@ -402,7 +413,8 @@ public static class Detecting
     {
         if (MayClear(world, caseId, who, by) is { } why) return why;
         var item = Crime.CaseOf(world, caseId)!;
-        item.Suspects.Find((row) => row.Who == who)!.State = "cleared";
+        var row = item.Suspects.Find((row) => row.Who == who)!;
+        (row.State, row.Cleared) = ("cleared", Law.Weigh(world, item, who).Total);
         Crime.Note(world, "cleared", item, $"{Family.NameOf(world, who)} is no longer a suspect", who, by == Crime.TOWN ? null : by);
         return null;
     }

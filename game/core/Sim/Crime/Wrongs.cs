@@ -88,7 +88,7 @@ public static class Wrongs
             var fell = me.Memory.FindLast((memory) => memory.Kind == "feud" && memory.About == other);
             var days = (Life.Now(world) - (bond.EnemiesSince ?? (fell != null ? fell.Day * 1440 + fell.Minute : Life.Now(world)))) / 1440;
             // A feud goes deeper the longer it lasts: a week to the bottom of it.
-            Add(other, "feud", Math.Clamp(0.2 + days / 8, 0, 1), $"{Family.NameOf(world, other)} and I have been enemies for {Math.Floor(days):0} days", null);
+            Add(other, "feud", Math.Clamp(0.2 + days / 8, 0, 1), FormattableString.Invariant($"{Family.NameOf(world, other)} and I have been enemies for {Math.Floor(days):0} days"), null);
         }
         return list;
     }

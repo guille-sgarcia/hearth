@@ -19,6 +19,15 @@ public static class CrimeSample
         return world;
     }
 
+    /// <summary>A new game as it begins once dark stories and the small cases are for everybody (<see cref="Crime.NEW_GAMES"/>).</summary>
+    public static World NewGame(double seed, string? household = null)
+    {
+        var world = Hearth.Core.Menu.NewGames.Begin(seed, household);
+        Crime.SetDark(world, "everyone");
+        Crime.SetPetty(world, true);
+        return world;
+    }
+
     public static Agent P(World world, string id) => world.Agents.First((agent) => agent.Id == id);
 
     /// <summary>The case, told to the police unless <paramref name="report"/> is false.</summary>

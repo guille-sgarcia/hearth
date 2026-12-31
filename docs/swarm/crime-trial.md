@@ -85,3 +85,17 @@ New games with nothing staged and "Everyone" (`HEARTH_CAUSES="seed 112"`), 24 la
 | careful | 24 of 24 | 9 | 15 | 13 (8 killings, 5 attempts) |
 
 **What a tick costs now** (6 boiling lanes of 45 days, 3 lanes with a played officer): the crime part 7 to 12 us a sim minute, the longest single one 25.9 ms with a garbage collection in it, 21.4 ms without. Nothing lost in the saves, no hard line crossed.
+
+## After next was merged and the pre-check mended
+**Sealed trial** once more, seeds 950001 to 950360: 313 cases, 100 killings (85 provable), 213 attempts (200 provable); no route blocked.
+
+| How it is worked | killings solved | attempts solved | wrong arrests | wrong convictions |
+|---|---|---|---|---|
+| a careful player | 83 % | 90 % | 2 of 287 | 1 |
+| a resident officer | 39 % | 82 % | 1 of 226 | 0 |
+| a hasty player | 34 % | 65 % | 15 of 297 (5 %) | 0 |
+| the constable from the town | 37 % | 73 % | 1 of 265 | 0 |
+
+The one wrong conviction (950189, the stairs) comes out the same on the merge commit without the mends. At the hearing the innocent stood at 63 and the one who did it at 56, though the victim had looked them in the face. The differences to the trial before are the draw of the cases as much as anything: no strength and no threshold was changed.
+**Off** is the same on 12 of 12 lanes of 84 days (61001 to 61012) with and without the mends, on the merged code.
+**A player who means to:** 24 of 24 reach a deed, clumsy or careful; 7 clumsy and 11 careful ones not caught within 30 days. Cold cases are gone through once more now, so more of them end up open again than cold.

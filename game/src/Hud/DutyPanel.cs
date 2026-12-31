@@ -33,21 +33,21 @@ public sealed class DutyPanel
     readonly WovenLabel skip;
     readonly MiniButton fold;
     readonly VBoxContainer body;
-    /// <summary>What the player last chose, until the place next needs them.</summary>
-    bool? opened;
-    bool needed;
+    readonly PanelFold standing = new();
     string? pick;
     string here = "";
     string shown = "";
     string stamp = "";
     HudState? last;
+    /// <summary>The lines of the board as they stand, by what they are.</summary>
+    System.Collections.Generic.Dictionary<string, Control> lines = new();
 
     public DutyPanel(GameHud hud)
     {
         this.hud = hud;
         Sign.Pressed += () =>
         {
-            opened = true;
+            standing.Say(true);
             if (last != null) Paint(last);
             hud.LayoutFixed();
             Cloth.Nav.Into(Root);
@@ -64,7 +64,7 @@ public sealed class DutyPanel
         nav.AddChild(title);
         nav.AddChild(Nav("caret-right", 1, "Next workplace"));
         fold = new MiniButton("minus", Ink) { Tip = "Fold or open the workplace" };
-        fold.Pressed += () => { opened = !body!.Visible; if (opened == false) asked = false; if (last != null) Paint(last); hud.LayoutFixed(); };
+        fold.Pressed += () => { standing.Say(!body!.Visible); if (body.Visible) asked = false; if (last != null) Paint(last); hud.LayoutFixed(); };
         nav.AddChild(fold);
         column.AddChild(nav);
         body = Column(8);
@@ -119,7 +119,7 @@ public sealed class DutyPanel
         var ids = last.Duties.Select((d) => d.WorkplaceId).ToList();
         var index = System.Math.Max(0, ids.IndexOf(shown));
         pick = ids[(index + step + ids.Count) % ids.Count];
-        opened = true;
+        standing.Say(true);
         stamp = "";
         Paint(last);
     }
@@ -143,7 +143,7 @@ public sealed class DutyPanel
     public void Fold()
     {
         asked = false;
-        opened = false;
+        standing.Say(false);
         if (last != null) Paint(last);
         hud.LayoutFixed();
     }
@@ -151,7 +151,7 @@ public sealed class DutyPanel
     public void Toggle()
     {
         asked = !asked;
-        opened = asked;
+        standing.Say(asked);
         stamp = "";
         if (last != null) Paint(last);
         hud.LayoutFixed();
@@ -170,14 +170,14 @@ public sealed class DutyPanel
             Show(Root, false);
             return;
         }
+        // (A line that is being pressed stays under the hand until it is let go: the next look has the news.)
+        if (stamp.Length > 0 && view.WorkplaceId == shown && lines.Values.Any((line) => line is BaseButton button && button.GetDrawMode() == BaseButton.DrawMode.Pressed)) return;
         var next = string.Join("|", view.WorkplaceId, view.Demand, view.Attendance, view.RoutineDone, view.Choice ?? "", view.Running, view.Open,
             string.Join(",", view.Faces.Select((f) => f.Name)), view.Laid ?? "", string.Join(",", view.Choices.Select((c) => view.WorkplaceId == Station.Id ? c.Id + c.Label + c.Detail : c.Id)));
         shown = view.WorkplaceId;
         // (There and only looking on: how to join in is on the card, whether or not the morning's round is done.)
         var need = view.WorkplaceId == s.DutyHere && view.Open && (!view.RoutineDone || view.Attendance == "watch");
-        if (need && !needed) opened = null;
-        needed = need;
-        var open = opened ?? need;
+        var open = standing.Open(need, view.WorkplaceId == s.DutyHere && view.Open ? view.Waiting : System.Array.Empty<string>());
         if (open != body.Visible || stamp == "")
         {
             body.Visible = open;
@@ -212,20 +212,34 @@ public sealed class DutyPanel
             choices.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             caseScroll.Visible = scrolling;
         }
-        foreach (Node child in choices.GetChildren()) { choices.RemoveChild(child); child.QueueFree(); }
+        // Only what has changed is made anew. A button that is still there is the same button, with the focus it had.
+        var kept = new System.Collections.Generic.Dictionary<string, Control>();
+        void Line(string key, System.Func<Control> make)
+        {
+            if (kept.ContainsKey(key)) return;
+            if (!lines.Remove(key, out var line)) choices.AddChild(line = make());
+            if (line.GetIndex() != kept.Count) choices.MoveChild(line, kept.Count);
+            kept[key] = line;
+        }
         string? group = null;
         foreach (var choice in view.Choices)
         {
-            if (choice.Group != group && (group = choice.Group) != null)
-                choices.AddChild(Words(choice.Group!, 19, 640, Ink, most: 398, wrap: true));
+            if (choice.Group != group)
+            {
+                group = choice.Group;
+                Line($"group|{group}", () => Words(group ?? "Ordinary duties", 19, 640, Ink, most: 398, wrap: true));
+            }
             if (choice.NoteOnly || choice.Detail != null)
-                choices.AddChild(Words(choice.NoteOnly ? choice.Label : choice.Detail!, 17, 540, Ink, most: 398, wrap: true));
+                Line($"words|{choice.Id}|{(choice.NoteOnly ? choice.Label : choice.Detail)}", () => Words(choice.NoteOnly ? choice.Label : choice.Detail!, 17, 540, Ink, most: 398, wrap: true));
             if (choice.NoteOnly) continue;
             var choiceId = choice.Id;
-            var button = Button(choice.Label, "", () => Order(new DutyOrder("choose", shown, ChoiceId: choiceId)));
+            Line($"button|{choiceId}", () => Button(choice.Label, "", () => Order(new DutyOrder("choose", shown, ChoiceId: choiceId))));
+            var button = (WovenLabel)kept[$"button|{choiceId}"];
+            if (button.Text != choice.Label) button.Text = choice.Label;
             button.On = view.Choice == choice.Id;
-            choices.AddChild(button);
         }
+        foreach (var gone in lines.Values) { choices.RemoveChild(gone); gone.QueueFree(); }
+        lines = kept;
         choices.Visible = view.Choices.Count > 0;
         skip.Visible = !view.RoutineDone;
         skip.Text = $"Skip {view.Routine.ToLowerInvariant()}";

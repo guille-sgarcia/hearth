@@ -81,6 +81,8 @@ public static class Jail
             item2.Invited?.Remove(agent.Id);
         }
         if (agent.Life?.Work is { At: not null } book) (book.At, book.Ask, book.AskUntil, book.Closed) = (null, null, null, Math.Floor(world.Clock.Day));
+        // (A question about a child is not answered through bars.)
+        if (world.Life!.Family?.Ask is { } ask && (ask.From == agent.Id || ask.To == agent.Id)) world.Life.Family.Ask = null;
         if (agent.Life?.Carry != null) (agent.Life.Carry, agent.Life.CarryUntil) = (null, null);
         Children(world, custody, agent);
         Life.AddMoodlet(world, agent, Mark(world, custody, "cell"), "Locked in", -9, "tense", 1440);
@@ -99,9 +101,8 @@ public static class Jail
         var infants = Family.InfantsAt(world, home.Id).ToList();
         var young = world.Agents.Where((other) => other.HouseholdId == home.Id && !Grown.Is(other)).ToList();
         if (infants.Count + young.Count == 0) return;
+        // (Which writes down who is to have them back: it is not only from here that they are sent.)
         Passing.TakeIn(world, home);
-        foreach (var id in young.Where((child) => child.HouseholdId != home.Id).Select((child) => child.Id).Concat(infants.Where((infant) => infant.HouseholdId != home.Id).Select((infant) => infant.Id)))
-            if (!custody.Children.Contains(id)) custody.Children.Add(id);
     }
 
     // ---- by the minute
@@ -119,7 +120,7 @@ public static class Jail
             {
                 // Led there on foot; and if the way is long or barred, there all the same.
                 if (far < 1.3 || now - custody.From >= 90) { Put(world, agent, cell); custody.Inside = true; }
-                else if (now - (custody.Sent ?? 0) >= 6 && !Channels.RunningActivities(agent).Exists((action) => action.Type == "go" && action.Next?.Label == "Go here"))
+                else if (now - (custody.Sent ?? 0) >= 6 && !Actions.Sent(agent))
                 {
                     custody.Sent = now;
                     if (agent.Action != null) Actions.CancelAction(world, agent);
@@ -372,6 +373,12 @@ public static class Jail
             if (other.Memory.FindLast((memory) => memory.Kind == "grief" && memory.About == item.Victim) is { } grief) near = Math.Max(near, 40 + (grief.Weight ?? 0) * 0.5);
             var family = Family.Relation(world, other.Id, agent.Id) != "";
             // Some never forgive it. Those who are his own mostly try to.
+            // A child is not told who did what to whom: that somebody will be away, and that they are safe.
+            if (!Grown.Is(other))
+            {
+                Life.Remember(world, other, "dark_away", family || other.HouseholdId == agent.HouseholdId ? $"{name} has to be away for a while. I may write" : $"{name} has gone away for a while. Everybody says we are safe now", null, family ? -0.4 : 0.1, 40);
+                continue;
+            }
             var never = near >= 60 && !Disposition.Has(other, "forgiving") && Life.Hash(world, other.Id, "never" + item.Id) < (Disposition.Has(other, "grudge-holder") ? 0.9 : 0.55);
             var hurt = weight * (never ? 1.6 : near >= 40 ? 1.2 : family ? 0.4 : 0.8);
             var memory = Life.Remember(world, other, "dark_convicted", never ? $"{text}. I will never forgive it" : text, agent.Id, -Math.Min(0.95, 0.6 * hurt), 45 + 25 * hurt, never ? 0 : 0.0016);
@@ -379,8 +386,8 @@ public static class Jail
         }
         if (Life.PartnerOf(world, agent.Id) is { } loved && Crime.Find(world, loved) is { Role: not "player" } partner && item.Kind != "threat" && !Disposition.Has(partner, "forgiving") && Life.Hash(world, partner.Id, "stay" + item.Id) < 0.6)
             Life.Breakup(world, partner, agent, automatic: true);
-        Tell(world, item, $"{name} goes to jail", new() { agent.Id }, 94, $"The hearing found that {text}. {name} goes to jail for {custody.Days:0} days");
-        if (agent.Role == "player") Actions.Notify(world, Others(world, agent).Count > 0 ? $"{name} is in jail. Stay with {name}, or go on with the household" : $"{name} is in jail for {custody.Days:0} days");
+        Tell(world, item, $"{name} goes to jail", new() { agent.Id }, 94, FormattableString.Invariant($"The hearing found that {text}. {name} goes to jail for {custody.Days:0} days"));
+        if (agent.Role == "player") Actions.Notify(world, Others(world, agent).Count > 0 ? $"{name} is in jail. Stay with {name}, or go on with the household" : FormattableString.Invariant($"{name} is in jail for {custody.Days:0} days"));
     }
 
     /// <summary>A fine is truly paid, from the household's purse. Who cannot pay it sits it out.</summary>
@@ -409,20 +416,38 @@ public static class Jail
         if (how == "wrong") Righted(world, item, agent);
         // The children come home; but not to somebody who has killed.
         var fit = !(item is { Kind: "killing", Hearing: { Guilty: true } heard } && heard.Who == agent.Id) || how == "wrong";
-        foreach (var id in custody.Children)
+        if (fit) Home(world, custody, agent);
+        if (item != null && how is "wrong" or "served" or "parole") Tell(world, item, how == "wrong" ? $"{Life.First(agent)} was let go. It was not them" : how == "parole" ? FormattableString.Invariant($"{Life.First(agent)} is out, on parole for {Law.PAROLE_DAYS:0} days") : $"{Life.First(agent)} is out again", new() { agent.Id }, how == "wrong" ? 86 : 66);
+    }
+
+    /// <summary>Whoever went to live with somebody else because of it comes home again.</summary>
+    internal static void Home(World world, Custody custody, Agent agent)
+    {
+        foreach (var id in custody.Children.ToList())
         {
-            if (!fit) break;
-            if (Crime.Find(world, id) is { } child && !Grown.Is(child)) Life.Relocate(world, child, agent.HouseholdId);
-            else if (Family.InfantsAll(world).FirstOrDefault((infant) => infant.Id == id) is { } infant)
+            // (Home with the first of the two who is out: nobody fetches them a second time.)
+            foreach (var other in Crime.StateOf(world).Custody) other.Children.Remove(id);
+            if (Crime.Find(world, id) is { } child)
+            {
+                if (!Grown.Is(child) && child.HouseholdId != agent.HouseholdId) Life.Relocate(world, child, agent.HouseholdId);
+            }
+            else if (Family.InfantsAll(world).FirstOrDefault((infant) => infant.Id == id) is { } infant && infant.HouseholdId != agent.HouseholdId)
             {
                 var from = infant.HouseholdId;
                 infant.HouseholdId = agent.HouseholdId;
-                if (from != agent.HouseholdId && !Family.InfantsAt(world, from).Any()) Furnish.PackCot(world, from);
+                if (!Family.InfantsAt(world, from).Any()) Furnish.PackCot(world, from);
                 Furnish.Cot(world, agent.HouseholdId);
             }
         }
-        custody.Children.Clear();
-        if (item != null && how is "wrong" or "served" or "parole") Tell(world, item, how == "wrong" ? $"{Life.First(agent)} was let go. It was not them" : how == "parole" ? $"{Life.First(agent)} is out, on parole for {Law.PAROLE_DAYS:0} days" : $"{Life.First(agent)} is out again", new() { agent.Id }, how == "wrong" ? 86 : 66);
+    }
+
+    /// <summary>It was not them, and they have been out for a while: the lane is told, and takes back what it thought.</summary>
+    internal static void Cleared(World world, Case item, Agent agent)
+    {
+        if (agent.Life == null) return;
+        Life.AddMoodlet(world, agent, Crime.IsDark(item.Kind) ? "dark:out" : "jail:out", "They know now that it was not me", 7, "content", 2880);
+        Righted(world, item, agent);
+        Tell(world, item, $"It was not {Life.First(agent)} after all", new() { agent.Id }, 86);
     }
 
     /// <summary>

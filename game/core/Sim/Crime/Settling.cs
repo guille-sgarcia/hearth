@@ -25,7 +25,7 @@ public static class Settling
         return how switch
         {
             "word" => $"Have a word with {name}",
-            "fine" => $"Fine {name} {FineFor(item?.Kind ?? ""):0} marks",
+            "fine" => FormattableString.Invariant($"Fine {name} {FineFor(item?.Kind ?? ""):0} marks"),
             _ => item?.Kind switch { "theft" => $"Have {name} give it back", "vandalism" => $"Have {name} pay for the window", _ => $"Have {name} say sorry" },
         };
     }
@@ -95,7 +95,7 @@ public static class Settling
         var text = how switch
         {
             "word" => $"{name} was spoken to",
-            "fine" => $"{name} has paid {FineFor(item.Kind):0} marks for it",
+            "fine" => FormattableString.Invariant($"{name} has paid {FineFor(item.Kind):0} marks for it"),
             _ => sorry ? $"{name} has said sorry to {Family.NameOf(world, item.Victim)}" : item.Kind == "theft" ? $"{name} has given it back" : $"{name} has paid for the window",
         };
         Life.AddMoodlet(world, agent, "petty:settled", truly ? how == "amends" ? "Put right, and that is the end of it" : "The police had a word with me" : "It was not me, and nobody listens", truly ? how == "amends" ? -2 : -5 : -8, truly ? "tense" : "angry", 1080);
