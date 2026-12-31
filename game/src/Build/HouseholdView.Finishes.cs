@@ -101,7 +101,7 @@ public partial class HouseholdView
     {
         if (id == null || !Finishes.TryGetValue(id, out var spec)) return null;
         if (Made.TryGetValue("surface:" + id, out var cached)) return cached;
-        _finishShader ??= new Shader { Code = FinishCode };
+        _finishShader ??= Hearth.View.OneShader.Of(FinishCode);
         var finish = new ShaderMaterial { Shader = _finishShader };
         finish.SetShaderParameter("pattern", spec.Pattern);
         finish.SetShaderParameter("a", Color.FromHtml(spec.A));

@@ -12,7 +12,7 @@ namespace Hearth.People;
 public static class Materials
 {
     static Shader? _skin;
-    static Shader SkinShader => _skin ??= new Shader { Code = Surfaces.SkinShader.Code };
+    static Shader SkinShader => _skin ??= Hearth.View.OneShader.Of(Surfaces.SkinShader.Code);
 
     public static Material Skin(Appearance look, FacePainting? face)
     {
@@ -139,14 +139,14 @@ public static class Materials
     static Shader? _lashes;
     public static Material Lashes(bool feminine)
     {
-        var m = new ShaderMaterial { Shader = _lashes ??= new Shader { Code = Surfaces.HairShader.Lashes }, RenderPriority = 3 };
+        var m = new ShaderMaterial { Shader = _lashes ??= Hearth.View.OneShader.Of(Surfaces.HairShader.Lashes), RenderPriority = 3 };
         m.SetShaderParameter("hairs", feminine ? 76f : 52f);
         return m;
     }
 
     static Shader? _cloth, _clothTwo;
-    static Shader ClothShader => _cloth ??= new Shader { Code = Surfaces.ClothShader.Code("skip_vertex_transform") };
-    static Shader ClothTwoSided => _clothTwo ??= new Shader { Code = Surfaces.ClothShader.Code("skip_vertex_transform, cull_disabled") };
+    static Shader ClothShader => _cloth ??= Hearth.View.OneShader.Of(Surfaces.ClothShader.Code("skip_vertex_transform"));
+    static Shader ClothTwoSided => _clothTwo ??= Hearth.View.OneShader.Of(Surfaces.ClothShader.Code("skip_vertex_transform, cull_disabled"));
 
     /// <summary>A band drawn round the cloth: between two rest heights, clear of <c>Skip</c> either side of the front. <c>Slot</c> ≥ 0 takes its colour from the cloth palette.</summary>
     public readonly record struct Band(float Lo, float Hi, Color Color, float Skip = 0, float Roughness = 0.5f, int Slot = -1);
@@ -241,8 +241,8 @@ void fragment() {
     }
 
     static Shader? _hair, _locks;
-    static Shader HairShader => _hair ??= new Shader { Code = Surfaces.HairShader.Code(false) };
-    static Shader LocksShader => _locks ??= new Shader { Code = Surfaces.HairShader.Code(true) };
+    static Shader HairShader => _hair ??= Hearth.View.OneShader.Of(Surfaces.HairShader.Code(false));
+    static Shader LocksShader => _locks ??= Hearth.View.OneShader.Of(Surfaces.HairShader.Code(true));
 
     public static Material Hair(Rgb color)
     {

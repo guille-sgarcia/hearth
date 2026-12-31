@@ -87,6 +87,18 @@ public sealed class PictureSettings
         System.Enum.TryParse(text.Trim(), true, out quality);
 
     /// <summary>
+    /// Tell the engine how many samples a pixel will have and how deep the shadow maps are, before the first mesh is loaded. It makes the card's
+    /// shaders ready ahead for what the project's settings say, whatever the window has (Godot 4.7, <c>RenderForwardClustered::update</c>): with
+    /// something else there, all it made was for a picture nobody sees, and the right ones were made while the first pictures waited.
+    /// </summary>
+    public void Announce()
+    {
+        ProjectSettings.SetSetting("rendering/anti_aliasing/quality/msaa_3d", (int)(Quality.UsesFxaa() ? Viewport.Msaa.Disabled : Viewport.Msaa.Msaa4X));
+        ProjectSettings.SetSetting("rendering/lights_and_shadows/directional_shadow/16_bits", Quality != PictureQuality.High);
+        ProjectSettings.SetSetting("rendering/lights_and_shadows/positional_shadow/atlas_16_bits", Quality != PictureQuality.High);
+    }
+
+    /// <summary>
     /// Put the preset on the picture: the environment's effects, the viewport's anti-aliasing and
     /// scale, and the shadow maps' sizes and filtering.
     /// </summary>
@@ -111,6 +123,7 @@ public sealed class PictureSettings
 
         bool fxaa = q.UsesFxaa();
         viewport.Msaa3D = fxaa ? Viewport.Msaa.Disabled : Viewport.Msaa.Msaa4X;
+        Announce();
         viewport.ScreenSpaceAA = fxaa ? Viewport.ScreenSpaceAAEnum.Fxaa : Viewport.ScreenSpaceAAEnum.Disabled;
         // Anisotropic filtering: 16x on High as the project default, 4x on Medium, none on Low. (On a
         // software renderer each level's sampling code is compiled per texture and sampler, so this is

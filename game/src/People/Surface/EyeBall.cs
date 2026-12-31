@@ -17,7 +17,7 @@ public static class EyeBall
     const float Swell = 0.04f;
 
     static Shader? _shader;
-    static Shader Shader => _shader ??= new Shader { Code = Code };
+    static Shader Shader => _shader ??= Hearth.View.OneShader.Of(Code);
 
     /// <summary>One eye at the origin looking down +z: a node "Eye" with the turning "Ball" in it, its mesh "Iris".</summary>
     public static Node3D Make(Appearance look, ShapedPerson person, int side)

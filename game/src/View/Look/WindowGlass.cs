@@ -92,7 +92,7 @@ void fragment() {
 	ALPHA = alpha;
 }
 ";
-    static readonly Shader Shader = new() { Code = Code };
+    static readonly Shader Shader = OneShader.Of(Code);
     readonly List<LaneStructure> _homes = new();
     int _awake = -1;
     readonly ShaderMaterial _pane;

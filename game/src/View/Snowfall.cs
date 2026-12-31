@@ -61,7 +61,7 @@ void fragment() {
             ScaleMin = 0.6f,
             ScaleMax = 1.4f,
         };
-        _flake = new ShaderMaterial { Shader = new Shader { Code = FlakeShader } };
+        _flake = new ShaderMaterial { Shader = Hearth.View.OneShader.Of(FlakeShader) };
         _flake.SetShaderParameter("tint", new Color(0.97f, 0.98f, 1f, 0.85f));
         _flake.SetShaderParameter("count", 0);
         _flakes = new GpuParticles3D
