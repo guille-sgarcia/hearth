@@ -53,6 +53,8 @@ public class SmallMeasure
             var truth = new Dictionary<string, string?>();
             var (shifts, busy, today, had, came, people) = (0, 0, -1.0, false, -1.0, 0.0);
             var looks = 0;
+            var steps = new List<string>();
+            var doing = "";
             var chance = new SortedDictionary<string, int>(StringComparer.Ordinal);
             void Tally(string what) => chance[what] = chance.GetValueOrDefault(what) + 1;
             var rowed = new HashSet<string>();
@@ -64,6 +66,12 @@ public class SmallMeasure
                 people += world.Agents.Count;
                 var state = world.Life!.Crime!;
                 foreach (var item in state.Cases) known[item.Id] = item;
+                foreach (var one in world.Agents)
+                    if (one.Action is { PoliceOrder: { } order } && known.TryGetValue(order.File, out var on) && doing != $"{one.Id}{order.File}{order.Task}{order.Target}{order.Topic}{one.Action.Label}")
+                    {
+                        doing = $"{one.Id}{order.File}{order.Task}{order.Target}{order.Topic}{one.Action.Label}";
+                        steps.Add($"{on.Id}|+{(Life.Now(world) - (on.Reported ?? 0)) / 60:0.0}h {(one.Role == "player" ? "me" : one.Id)} {order.Task} {order.Target.Split('/')[^1]} {order.Topic}");
+                    }
                 foreach (var scene in world.Life.Scenes ?? new())
                     if (rowed.Add($"{scene.Kind}{scene.A}{scene.B}{scene.At}") && scene.Kind is "row" or "insult")
                     {
@@ -113,6 +121,7 @@ public class SmallMeasure
                 if (!had && (shift.PoliceOrder != null || Crime.Files(world).Any((file) => SmallWork.Choices(world, me, file).Any((row) => !row.Choice.NoteOnly)))) { had = true; busy++; }
                 if (shift.PoliceOrder == null && shift.Waypoints == null) foreach (var file in Crime.Files(world)) if (SmallWork.Decide(world, me, file)) break;
             }
+            foreach (var item in known.Values.Where((item) => item.Kind != "lost")) Out($"course {how} {seed} {item.Kind} told {Time.FormatClock((item.Reported ?? 0) % 1440)}: {string.Join("  ", steps.Where((row) => row.StartsWith(item.Id + "|", StringComparison.Ordinal)).Select((row) => row[(item.Id.Length + 1)..]))}");
             foreach (var item in known.Values)
             {
                 var guilty = item.Suspects.Find((row) => row.State == "guilty")?.Who;

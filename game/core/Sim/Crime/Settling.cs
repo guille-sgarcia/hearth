@@ -13,7 +13,7 @@ public static class Settling
     /// <summary>"word", "fine" or "amends".</summary>
     public static readonly string[] HOW = { "word", "fine", "amends" };
     /// <summary>Of 100: with this much against them, saying it was not them no longer helps. Under it (from <see cref="Law.ARREST"/> on) they may still deny it.</summary>
-    public const double SURE = 45;
+    public const double SURE = 40;
 
     public static double FineFor(string kind) => kind switch { "theft" => 15, "vandalism" => 20, "brawl" => 12, _ => 8 };
 

@@ -42,8 +42,14 @@ public static class SmallWork
             && Settling.Fit(world, Crime.CaseOf(world, file.Id)!, ranked[0].Who, by) is var how && Settling.May(world, file.Id, ranked[0].Who, how, by) == null ? new("settle", ranked[0].Who, how) : null;
         if (Settle(Settling.SURE) is { } sure) yield return sure;
         foreach (var who in new[] { file.Victim, file.ReportedBy }) foreach (var topic in new[] { "saw", "heard" }) if (Ask(who, topic) is { } first) yield return first;
-        foreach (var spot in spots.Take(3)) yield return new("search", spot.Id);
         var near = Near(world, file, by).ToList();
+        // A word about the noise needs no more than somebody who is sure of it.
+        if (file.Kind == "noise")
+        {
+            foreach (var who in near.Take(2)) if (Ask(who, "saw") is { } next) yield return next;
+            if (Settle(Law.ARREST) is { } word) yield return word;
+        }
+        foreach (var spot in spots.Take(3)) yield return new("search", spot.Id);
         foreach (var who in near.Take(4)) foreach (var topic in new[] { "saw", "heard" }) if (Ask(who, topic) is { } next) yield return next;
         if (file.Kind == "theft") foreach (var place in new[] { "cinder-street", "ellison-stall" }) if (Detecting.Spots(world, file.Id, place).FirstOrDefault() is { Done: < 1 } away) yield return new("search", away.Id);
         foreach (var row in ranked.Take(2)) if (Ask(row.Who, "where") is { } where) yield return where;
