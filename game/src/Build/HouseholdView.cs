@@ -310,6 +310,17 @@ void fragment() {
         foreach (var span in model.Floors ?? new List<FloorSpan>()) if (PlaceFloorSpan(model, span) is { } node) AddChild(node);
         if (model.AdoptedStructureId == "ash-house" && model.Stairs.Any((stair) => stair.Id == AshLoft.ASH_STAIR.Id)) PlaceLoftDen(model);
         AddChild(PlaceYard(model));
+
+        // Edited shells and upper floors can move or be cut away without
+        // moving the camera far enough to rebuild the static lighting cache.
+        foreach (var part in GetChildren())
+        {
+            if (!part.HasMeta("hearth_build")) continue;
+            var kind = part.GetMeta("hearth_build").AsString();
+            if (kind == "roof" || OS.HasEnvironment("ALL_SHELL") && kind is "wall" or "opening" ||
+                kind == "floor" && part.GetMeta("hearth_story").AsDouble() > 0)
+                foreach (var mesh in BuildKit.Meshes(part)) mesh.GIMode = GeometryInstance3D.GIModeEnum.Dynamic;
+        }
     }
 
     /// <summary>Refresh the dragged piece and any small objects it carries, picks up or drops.</summary>
@@ -559,7 +570,6 @@ void fragment() {
             for (var i = 0; i < mesh.Mesh.GetSurfaceCount(); i++)
             {
                 if (mesh.Mesh.SurfaceGetMaterial(i) is not BaseMaterial3D source) continue;
-                if (source.ResourceName is "Nickel" or "Paper") continue;
                 var key = (source.GetInstanceId(), finish);
                 if (!Tinted.TryGetValue(key, out var copy))
                 {
@@ -574,7 +584,7 @@ void fragment() {
 
     static readonly string[] WoodWords = { "wood", "oak", "walnut", "mahogany", "frame", "timber", "shelf", "plank", "board", "spruce", "cherry", "console", "side_", "coffee_" };
     static readonly string[] FabricWords = { "cloth", "linen", "fabric", "rug", "runner", "fringe", "cushion", "shade", "welt", "upholst", "throw", "pillow", "blanket", "duvet", "sage", "sofa_", "loveseat_" };
-    static readonly string[] KeepWords = { "glass", "glow", "bulb", "brass", "metal", "nickel", "paper", "leaf", "soil", "stem", "page", "cover", "screen", "bezel", "print", "paint", "terracotta", "pot", "marble", "ceramic", "liner", "book", "dish", "bowl" };
+    static readonly string[] KeepWords = { "glass", "glow", "bulb", "brass", "metal", "leaf", "soil", "stem", "page", "cover", "screen", "bezel", "print", "paint", "terracotta", "pot", "marble", "ceramic", "liner", "book", "dish", "bowl" };
 
     static bool NameHas(string name, string[] words)
     {
@@ -628,10 +638,7 @@ void fragment() {
         var box = LocalBox(node);
         if (kind == "prop" && Catalog.EntryOf(kind, catalog)?.Mount == "wall")
         {
-            // The lane's deepest sill projects 15 cm beyond the plaster.
-            // Leave the folded cloth in front of it within the wall footprint.
-            var gap = catalog == "home/curtains" ? .16f : .02f;
-            var back = -(float)depth / 2 + gap - box.Position.Z;
+            var back = -(float)depth / 2 + 0.02f - box.Position.Z;
             var y = floor + (float)(Catalog.EntryOf(kind, catalog)?.Hang ?? 1.5) - box.GetCenter().Y;
             return new Vector3((float)x + Mathf.Sin((float)yaw) * back, y, (float)z + Mathf.Cos((float)yaw) * back);
         }
@@ -683,7 +690,7 @@ void fragment() {
         node.SetMeta("hearth_use", Builtins.SimId(piece, model));
         if (!custom) TintPiece(node, piece.Finish);
         else TintProp(node, piece.Finish);
-        if (HomeCopies.Has(stem)) HomeCopies.Add(draw == null ? node : node.GetChild<Node3D>(0), stem, piece.Finish, custom);
+        if (draw == null && HomeCopies.Has(stem)) HomeCopies.Add(node, stem, piece.Finish);
         if (piece.Kind == "food_storage")
         {
             var stored = model.Storage.TryGetValue(piece.Id, out var bin) ? bin.Items.Sum((item) => item.Portions) : 0;
@@ -715,7 +722,6 @@ void fragment() {
         foreach (var piece in AshLoft.ASH_LOFT_PIECES)
         {
             if (Builtins.Governed(model, piece.Id) || Builtins.ById(piece.Id)?.Kit is not { } draw || LaneFixtures.Make(draw) is not { } node) continue;
-            if (HomeCopies.Has(draw.Stem)) HomeCopies.Add(node.GetChild<Node3D>(0), draw.Stem, null);
             node.Name = $"Loft_{piece.Id}";
             var box = LocalBox(node);
             node.Position = new Vector3((float)piece.X, (float)Stories.FinishedFloorY(1, AshLoft.ASH_WALL_TOP) - box.Position.Y, (float)piece.Z);
@@ -790,7 +796,7 @@ void fragment() {
     static Material Riser => Plain("riser", Color.FromHtml("#8d6848"), 0.82f);
 
     /// <summary>Solid steps from the lower finished floor; the last tread is flush with the upper one.</summary>
-    public static Node3D StairMesh(StairRun stair, float lowerY, float upperY, (bool Plus, bool Minus)? sides = null)
+    public static Node3D StairMesh(StairRun stair, float lowerY, float upperY)
     {
         var group = new Node3D { Name = $"Stair_{stair.Id}" };
         group.Position = new Vector3((float)stair.Position.X, lowerY, (float)stair.Position.Z);
@@ -807,13 +813,7 @@ void fragment() {
             var top = (i + 1) * riser;
             var x = -(float)stair.Run / 2 + depth * i;
             shapes.Box(new Vector3(x + 0.006f, 0, -(width - 0.04f) / 2), new Vector3(x + depth - 0.006f, top - 0.04f, (width - 0.04f) / 2), (_) => Riser);
-            StepDetail(shapes, x - .004f, top, depth + .008f, width, riser);
-        }
-        if (steps >= 3 && stair.Run >= 1 && rise > 1)
-        {
-            var (plus, minus) = sides ?? (true, true);
-            if (plus) StairJoinery(shapes, steps, depth, riser, width, 1, true);
-            if (minus) StairJoinery(shapes, steps, depth, riser, width, -1, !plus);
+            shapes.Box(new Vector3(x - 0.004f, top - 0.04f, -width / 2), new Vector3(x + depth + 0.004f, top, width / 2), (_) => Tread);
         }
         group.AddChild(new MeshInstance3D { Name = "Steps", Mesh = shapes.Commit() });
         return group;
@@ -834,7 +834,7 @@ void fragment() {
             Tag(kit, "stair", from, stair.Id);
             return kit;
         }
-        return StairMesh(stair, lowerY, upperY, OpenSides(model, stair));
+        return StairMesh(stair, lowerY, upperY);
     }
 
     // ---- Roofs -------------------------------------------------------------------------------

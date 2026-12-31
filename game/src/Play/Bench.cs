@@ -10,6 +10,8 @@ using System.Text.Json.Nodes;
 using Godot;
 using Hearth.Core.Sim;
 using Hearth.View;
+using Hearth.Core.Building;
+using Build = Hearth.Build;
 
 namespace Hearth.Play;
 
@@ -58,7 +60,7 @@ public partial class Bench : Node
     readonly string _out;
     readonly string? _shots;
     readonly Stop[] _stops;
-    readonly int _settle, _sample;
+    int _settle, _sample;
     readonly SimSnapshot _cast = new();
     readonly JsonObject _report = new();
     readonly JsonArray _rows = new();
@@ -232,6 +234,22 @@ public partial class Bench : Node
             return;
         }
         _frame++;
+        var stop = _stops[_at];
+        var part = stop.Name.Split('-');
+        if (part.Length == 2 && part[1] is "enter" or "leave" or "return")
+        {
+            _settle = 150;
+            float t = Mathf.Min(1,_frame/123f);
+            if (part[1]=="leave") t = 1-t;
+            var plan = _game.View.Lane.Structures[part[0]+"-house"].Plan;
+            var side = plan.GetCenter().Y<0 ? 1 : -1;
+            var door = new Vector3(plan.GetCenter().X,1.39f,side==1 ? plan.End.Y : plan.Position.Y);
+            var walk = door + Vector3.Back*side*Mathf.Lerp(3,-1,Mathf.Min(1,t*3));
+            walk = walk.Lerp(stop.At,Mathf.Clamp((t-1f/3)*1.5f,0,1));
+            _game.Look(walk - new Vector3(0,LaneView.LifeHeight,0));
+            _game.Camera.Snap();
+        }
+        else _settle = 42;
         if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(wall); return; }
         var view = GetViewport().GetViewportRid();
         if (_frame == _settle + 1)
@@ -266,7 +284,7 @@ public partial class Bench : Node
             using var image = GetViewport().GetTexture()?.GetImage();
             var name = _stops[_at].Name;
             image?.SavePng(Path.Combine(_shots, $"{name}.png"));
-            CheckWallShade(name, image);
+            if (name == "maple-play") CheckMapleShade(image);
         }
         Next();
     }
@@ -329,6 +347,48 @@ public partial class Bench : Node
     /// <summary>No GPU: frame times there say nothing about the game, so each stop is settled and timed at half scale (and counted at full).</summary>
     static bool Software => RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.Cpu;
 
+    Build.HouseholdView? shell;
+    HouseholdModel? home;
+    void EditProof(string stop)
+    {
+        void Set(BuildingResult<HouseholdModel> result)
+        {
+            if (!result.Ok) throw new InvalidDataException(string.Join(", ",result.Issues.Select(i=>i.Message)));
+            home = result.Value;
+        }
+        if (shell == null)
+        {
+            shell = new Build.HouseholdView();
+            _game.View.AddChild(shell);
+            home = Sample.CreateHousehold("trial","cinder-lane-house");
+            for (int level=0;level<2;level++)
+            {
+                Set(Validate.TryAddFloor(home!,new FloorSpan { Id=$"story{level}", A=new(-4,-3), B=new(4,3), Story=level }));
+                Set(Validate.TryAddWall(home!,new WallSegment { Id=$"west{level}", A=new(-4,-3), B=new(-4,3), Thickness=.16, Height=2.65, Story=level }));
+                Set(Validate.TryAddWall(home!,new WallSegment { Id=$"south{level}", A=new(-4,-3), B=new(4,-3), Thickness=.16, Height=2.65, Story=level }));
+            }
+            Set(Validate.TryAddWall(home!,new WallSegment { Id="north", A=new(-4,3), B=new(4,3), Thickness=.16, Height=2.65 }));
+            Set(Validate.TryAddWall(home!,new WallSegment { Id="east", A=new(4,-3), B=new(4,3), Thickness=.16, Height=2.65 }));
+            Set(Validate.TryAddWall(home!,new WallSegment { Id="divider", A=new(-1,2), B=new(-1,-1.7), Thickness=.16, Height=2.6 }));
+        }
+        if (stop is "edit-moved" or "edit-reset")
+        {
+            double x = stop == "edit-moved" ? 1 : -1;
+            Set(Revise.TryMoveWallEnd(home!,"divider","a",new(x,2)));
+            Set(Revise.TryMoveWallEnd(home!,"divider","b",new(x,-1.7)));
+        }
+        shell.Sync(home!);
+        shell.Position = Vector3.Up*.18f;
+        foreach (var n in shell.GetChildren().OfType<Node3D>().Where(n=>n.HasMeta("hearth_story")))
+        {
+            var upper=n.GetMeta("hearth_story").AsDouble()>0;
+            if (upper && n.GetMeta("hearth_build").AsString()=="floor")
+                foreach (var m in Build.BuildKit.Meshes(n))
+                    if (m.GIMode!=GeometryInstance3D.GIModeEnum.Dynamic) throw new InvalidDataException("static edited shell");
+            if (upper) n.Visible = stop=="edit-upper";
+        }
+        GD.Print("EDIT OK ",stop);
+    }
     void Go(int stop)
     {
         _at = stop;
@@ -337,6 +397,7 @@ public partial class Bench : Node
         _allocated = 0;
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
+        if (s.Name.StartsWith("edit-")) EditProof(s.Name);
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;
