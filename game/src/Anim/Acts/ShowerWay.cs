@@ -88,9 +88,23 @@ public static class ShowerWay
         m.Water = w >= 1;
         m.Washing = w >= 1.04f;
         // The hair is washed with the back to the water, the face rinsed in it; between them they turn about.
-        if (m.Washing) m.Yaw = move switch { "wash hair" or "wash front" => 0.25f, "scrub arms" => MathF.PI / 2 + 0.5f, "wash back" => MathF.PI * 1.35f, "sing to the bottle" => -0.3f, _ => MathF.PI };
+        if (m.Washing) (m.Yaw, _, _) = Room(move);
         return m;
     }
+
+    /// <summary>
+    /// Which way they face for a step of the washing and how far off the middle they stand (metres), so that the elbows have the
+    /// cabin's corners and nobody's come through the glass, whatever they are built like.
+    /// </summary>
+    public static (float Yaw, float X, float Z) Room(string move) => move switch
+    {
+        "wash hair" or "wash front" => (0.65f, -0.05f, -0.02f),
+        "scrub arms" => (MathF.PI / 2 + 0.5f, -0.10f, 0.02f),
+        "wash back" => (3.54f, -0.04f, -0.04f),
+        "sing to the bottle" => (-0.3f, -0.05f, -0.08f),
+        "rinse" => (2.5f, 0, 0),
+        _ => (MathF.PI, 0, 0),
+    };
 
     /// <summary>The ground there, above the room's floor: the tray, its rim, or nothing.</summary>
     public static float Ground(float x, float z)

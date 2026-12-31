@@ -35,6 +35,8 @@ public partial class PeopleView
         public Vector2 LeftFrom;
         public float LeftAt;
         public Vector2 Local;
+        /// <summary>How far off the shower's middle they stand by now, for the elbows (<see cref="ShowerWay.Room"/>).</summary>
+        public Vector2 Off;
         /// <summary>The shower's middle and the way out of it, while they are at it: the ground there is the tray's.</summary>
         public (Vector2 At, Vector2 Way)? Tray;
         /// <summary>Seconds since they came out in a towel; and how far round they are in changing out of it (1: not).</summary>
@@ -212,6 +214,10 @@ public partial class PeopleView
             (m.X, m.Z) = (rig.LeftFrom.X * (1 - u), rig.LeftFrom.Y + (0.95f - rig.LeftFrom.Y) * u);
         }
         if (stage == "exit") m.Wears = rig.Wears == Costume.Own ? Costume.Own : Costume.Towel;
+        // (From one step of it to the next they shift over rather than stand somewhere else.)
+        var (_, offX, offZ) = m.Washing ? ShowerWay.Room(rig.Person.Anim.Acts.Move) : default;
+        rig.Off = stage == "hold" ? rig.Off.MoveToward(new Vector2(offX, offZ), 0.14f * (float)_dt) : Vector2.Zero;
+        (m.X, m.Z) = (m.X + rig.Off.X, m.Z + rig.Off.Y);
         rig.Local = new Vector2(m.X, m.Z);
         // (Behind the glass in what there is: the swimwear, else the towel, else the clothes they came in.)
         if (!Change(rig, m.Wears) && m.Wears == Costume.Swim) Change(rig, Costume.Towel);

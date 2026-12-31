@@ -206,7 +206,7 @@ public partial class PlayScript : Node
             }
             case "play": return await Play(Num(kind));
             case "cost": return await HudCost((int)Num(kind));
-            case "build" or "lay" or "perform" or "strip" or "attend" or "alone" or "shift" or "slow" or "next": return await Film(step);
+            case "build" or "lay" or "perform" or "strip" or "attend" or "alone" or "shift" or "slow" or "next" or "during": return await Film(step);
             // smooth SECONDS MS: that long, and no frame longer than that (the worst is printed)
             case "smooth":
             {

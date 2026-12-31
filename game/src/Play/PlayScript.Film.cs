@@ -16,6 +16,7 @@ namespace Hearth.Play;
 /// perform NAME WHO OBJECT OFFER [n= ms= yaw= pitch= dist= from= up= wide=]
 ///                                                 WHO, stood by the piece (or from=METRES off it), takes that offer; filmed from the first step on
 /// next WHO                                        in the next perform WHO comes after them: stood waiting a little way off, with the same offer on their list
+/// during N given ...                             that, at the Nth picture of the next film (new clothes in the middle of it)
 /// alone WHO,WHO...                                everybody else out on the lane, for good
 /// strip NAME WHO [same]                           whatever WHO is at, filmed
 /// attend KIND WHO,WHO...                          a happening of that kind on the Green, those stood round it
@@ -50,6 +51,7 @@ public partial class PlayScript
                 if (_people.MaxFigures < 1000) _people.MaxFigures += _alone.Length;
                 return await _session.Sim.Ask<string?>((world) => { Send(world); return null; });
             case "next": _after = w[1]; return null;
+            case "during": _during = ((int)Num(w[1]), string.Join(' ', words[3..])); return null;
             case "slow": _slow = Num(w[1]); _slowAt = 0; return null;
             case "attend": return await _session.Sim.Ask<string?>((world) => Attend(world, w[1], w[2].Split(',')));
             case "shift": return await _session.Sim.Ask<string?>((world) => AtWork(world, w[1]));
@@ -162,6 +164,7 @@ public partial class PlayScript
             await Frames(1);
             if ((passed += GetProcessDeltaTime() * 1000 * (_session.Sim.Pace > 0 ? _session.Sim.Pace : 1)) < next) continue;
             next += every;
+            if (_during is { } what && what.At <= i + 1) { _during = null; if (await Given(what.Given) is { } wrong) return wrong; }
             if (await _session.Sim.Ask((world) => Named(world, _filmed) is { } a ? (a.Id, $"{a.Action?.Type} {a.Action?.Clip} {a.Action?.Stage}, talks with {Channels.LiveTalk(a)?.PartnerId ?? "nobody"}") : ("", "")) is { Item1: not "" } now && _people.Of(now.Item1) is { } body)
                 GD.Print($"Film: {name} {i + 1}: {now.Item2}; {body.Kind}, {body.Anim.Acts.Move}, {string.Join('+', body.Anim.Shots.Playing.Select((x) => x.Clip.Name))}");
             var all = GetViewport().GetTexture().GetImage();
@@ -182,6 +185,7 @@ public partial class PlayScript
 
     string[]? _alone;
     string? _after;
+    (int At, string Given)? _during;
     string _filmed = "";
 
     /// <summary>The light itself, as the hand is at the switch.</summary>

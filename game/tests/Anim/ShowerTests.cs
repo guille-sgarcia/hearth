@@ -81,4 +81,29 @@ public class ShowerTests
             foreach (var gesture in Whole(hold).Select(m => m.Gesture).Distinct().Where(g => g != ""))
                 Assert.False(ActClips.For(gesture).Loop, gesture);
     }
+
+    /// <summary>The elbow at the back of the neck came out through the door.</summary>
+    [Theory]
+    [InlineData("jeans")] [InlineData("shirt")] [InlineData("skirt-heavy")] [InlineData("dress-slim")]
+    public void NothingOfThemGoesThroughTheGlass(string look)
+    {
+        var wrong = new System.Collections.Generic.List<string>();
+        foreach (var move in new[] { 0.1, 0.9 }.SelectMany(roll => Acts.ForUse("bathe", "shower", null, roll).Moves).Select(m => m.Clip).Distinct())
+        {
+            var m = new Hearth.MotionTool.Mannequin(BodiesInMotionTests.Person(look)); var script = Hearth.People.MotionScript.Find("do " + move); var most = new float[4];
+            var (yaw, x, z) = ShowerWay.Room(move); var turn = new Godot.Basis(Godot.Vector3.Up, yaw);
+            for (int f = 0; f < 60 * 7; f++)
+            {
+                m.StepBody(script, f / 60f, 1 / 60f); if (f < 60) continue;
+                var g = m.Puppet.Posing.Frames(); var world = m.Puppet.Skeleton;
+                foreach (int b in new[] { Hearth.People.Bone.ForeL, Hearth.People.Bone.ForeR, Hearth.People.Bone.HandL, Hearth.People.Bone.HandR, Hearth.People.Bone.Head })
+                {
+                    var at = turn * (world * g[b].Origin) + new Godot.Vector3(x, 0, z);
+                    most[0] = MathF.Max(most[0], at.X); most[1] = MathF.Max(most[1], -at.X); most[2] = MathF.Max(most[2], at.Z); most[3] = MathF.Max(most[3], -at.Z);
+                }
+            }
+            if (most.Max() > 0.37f) wrong.Add($"{move}: right {most[0]:0.00} left {most[1]:0.00} door {most[2]:0.00} wall {most[3]:0.00}");
+        }
+        Assert.True(wrong.Count == 0, look + " " + string.Join("; ", wrong));
+    }
 }
