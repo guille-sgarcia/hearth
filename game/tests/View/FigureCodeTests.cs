@@ -27,6 +27,7 @@ public class FigureCodeTests(ITestOutputHelper output)
     /// <summary>Files the cut comes to that cannot change a figure, and why.</summary>
     static readonly Dictionary<string, string> Harmless = new()
     {
+        ["src/View/OneShader.cs"] = "it hands back the shader of the code it is given; that code is written in files that are named",
     };
 
     static Reach Cut() => new Reach(typeof(FigureCodeTests).Assembly, typeof(Hearth.Core.Sim.World).Assembly)
