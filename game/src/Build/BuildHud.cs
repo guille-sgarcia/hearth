@@ -220,7 +220,7 @@ public partial class BuildHud : CanvasLayer
     public override void _Input(InputEvent e)
     {
         if (!Visible || !_mode.Active) return;
-        Nav.See(e);
+        Nav.See(e, GetViewport());
     }
 
     /// <summary>Whether a screen-space pointer point lies over the bottom shelf, handle, or top trays.</summary>
@@ -242,6 +242,9 @@ public partial class BuildHud : CanvasLayer
         var at = screen / _scale;
         return _shelf != null && _shelf.Visible && _shelf.GetGlobalRect().Grow(14).HasPoint(at);
     }
+
+    /// <summary>Where the shelf begins, in the HUD's own measure; the foot of the window while it is folded.</summary>
+    public float ShelfTop => _shelf != null && _shelf.Visible ? _shelf.Position.Y : _frame?.Size.Y ?? 0;
 
     public void FocusRegion(BuildMode.BuildRegion region)
     {
@@ -362,6 +365,8 @@ public partial class BuildHud : CanvasLayer
         _confirmPanel.Position = ((_frame.Size - _confirmPanel.Size) / 2).Round();
         Nav.Into(_confirmPanel);
     }
+
+    public void FocusConfirm() => Nav.Into(_confirmPanel);
 
     public void CloseConfirm()
     {
@@ -907,7 +912,7 @@ public partial class BuildHud : CanvasLayer
         Color? origColor = isPieceTool ? Thumbs.DominantColor(tool!) : sel != null ? Thumbs.DominantColor(sel) : null;
         var origHex = origColor?.ToHtml(false) ?? "none";
 
-        var key = $"{title}|{price:0}|{entry?.Grade}|{roomBadge}|{entry?.Light:0.#}|{isPieceTool}|{isTerrain}|{_mode.GroundMode}|{isRoof}|{roof?.Form}|{roof?.Chimney}|{roof?.Dormer}|{isStair}|{sel?.Id}|{activeFinish}|{swatches.Count}|{origHex}|{_narrow}";
+        var key = $"{title}|{price:0}|{entry?.Grade}|{roomBadge}|{entry?.Light:0.#}|{isPieceTool}|{isTerrain}|{_mode.GroundMode}|{isRoof}|{roof?.Form}|{roof?.Chimney}|{roof?.Dormer}|{isStair}|{sel?.Id}|{(isPieceTool || sel != null ? _mode.AngleNow : 0)}|{activeFinish}|{swatches.Count}|{origHex}|{_narrow}";
         _tray.Visible = true;
         if (!wasVisible) Callable.From(FitGridColumns).CallDeferred();
         if (key == _trayKey) return;
@@ -918,6 +923,7 @@ public partial class BuildHud : CanvasLayer
         _trayPrice.Text = price > 0 ? $"{price:0}" : "";
         _trayPriceRow.Visible = price > 0;
 
+        using var kept = Nav.Keep(_tray);
         foreach (var c in _trayBadges.GetChildren()) { _trayBadges.RemoveChild(c); c.QueueFree(); }
         foreach (var c in _trayControls.GetChildren()) { _trayControls.RemoveChild(c); c.QueueFree(); }
         foreach (var c in _traySwatches.GetChildren()) { _traySwatches.RemoveChild(c); c.QueueFree(); }
@@ -953,7 +959,22 @@ public partial class BuildHud : CanvasLayer
 
         if (isPieceTool || isStair || sel != null)
         {
-            var turn = new PlainIconButton("arrow-clockwise", "Turn (R)", _mode.RotateCurrent) { Name = "TrayTurn" };
+            if (!isStair)
+            {
+                // (Any angle: typed, then Enter. R turns by a quarter, with Shift by 15 degrees.)
+                var angle = new TextField("0°", null, 76) { Name = "TrayAngle", Text = $"{_mode.AngleNow.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}°", TooltipText = "Its angle in degrees: type any, then Enter", SelectAllOnFocus = true, Clears = false };
+                angle.CustomMinimumSize = new Vector2(76, 40);
+                angle.TextSubmitted += (typed) =>
+                {
+                    angle.ReleaseFocus();
+                    if (double.TryParse(typed.Trim().TrimEnd('°').Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var degrees)) _mode.Aim(degrees);
+                    else _mode.Toast("Type its angle in degrees, 0 to 360");
+                    _trayKey = "";
+                    Paint();
+                };
+                _trayControls.AddChild(angle);
+            }
+            var turn = new PlainIconButton("arrow-clockwise", isStair ? "Turn (R)" : "Turn (R, with Shift 15°)", _mode.RotateCurrent) { Name = "TrayTurn" };
             WireIconName(turn, () => "Turn (R)");
             _trayControls.AddChild(turn);
         }

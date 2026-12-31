@@ -55,6 +55,7 @@ public sealed class HomesSheet
         var next = string.Join("|", s.Homes.Select((h) => $"{h.Id}:{h.Name}:{h.Played}:{string.Join(",", (h.Residents ?? new()).Select((r) => r.Id))}"));
         if (next == key) return;
         key = next;
+        using var kept = Nav.Keep(Root);
         HudParts.Clear(Root.Body);
         Root.Body.AddChild(Kit.Words("Play a household", 19, 640, Kit.Soft));
         foreach (var home in s.Homes)

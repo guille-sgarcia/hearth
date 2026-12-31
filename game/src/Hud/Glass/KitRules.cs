@@ -88,6 +88,27 @@ public static class KitRules
         return stem + "ing" + doing[word.Length..];
     }
 
+    /// <summary>What someone has on, from the outfit's name: "Everyday clothes", "Sleepwear", "Swimwear".</summary>
+    public static string Wearing(string outfit) => outfit switch
+    {
+        "Sleepwear" => outfit,
+        "Swim" => "Swimwear",
+        "Going out" => "Clothes for going out",
+        _ => $"{outfit} clothes",
+    };
+
+    /// <summary>
+    /// Where the keyboard goes when a panel was made anew: to the part that says what the one it was on said, the nearest if there are several;
+    /// else to what stands in its place now, or the last there is; -1 with none.
+    /// </summary>
+    public static int StillThere(IReadOnlyList<string> parts, string said, int place)
+    {
+        var best = -1;
+        for (var i = 0; i < parts.Count; i++)
+            if (parts[i] == said && (best < 0 || Math.Abs(i - place) < Math.Abs(best - place))) best = i;
+        return best >= 0 ? best : Math.Min(Math.Max(place, 0), parts.Count - 1);
+    }
+
     static int Place(string id) => Array.IndexOf(ORDER, id) is >= 0 and var at ? at : ORDER.Length;
 
     /// <summary>"Work at 08:00, leave by 07:08" as a title and a line under it; once that minute is past, that they are late.</summary>

@@ -87,4 +87,24 @@ public class KitRulesTests
     [InlineData(470, "Late for work: leave now", "It starts at 08:00")]
     public void TheWorkReminderSaysWhenTheyAreLate(double minute, string title, string words) =>
         Assert.Equal((title, words), KitRules.Work("Work at 08:00, leave by 07:08", minute));
+
+    [Theory]
+    // It says the same and stands elsewhere; the nearest of several alike; gone: what is in its place, or the last.
+    [InlineData("b", 0, 1)]
+    [InlineData("x", 4, 3)]
+    [InlineData("x", 0, 2)]
+    [InlineData("gone", 1, 1)]
+    [InlineData("gone", 9, 3)]
+    public void AnewMadePanelGivesTheKeyboardBack(string said, int place, int at) =>
+        Assert.Equal(at, KitRules.StillThere(["a", "b", "x", "x"], said, place));
+
+    [Fact]
+    public void AnEmptyPanelHasNowhereForTheKeyboard() => Assert.Equal(-1, KitRules.StillThere([], "a", 0));
+
+    [Theory]
+    [InlineData("Everyday", "Everyday clothes")]
+    [InlineData("Sleepwear", "Sleepwear")]
+    [InlineData("Swim", "Swimwear")]
+    [InlineData("Going out", "Clothes for going out")]
+    public void WhatTheyHaveOnReadsAsWords(string outfit, string words) => Assert.Equal(words, KitRules.Wearing(outfit));
 }

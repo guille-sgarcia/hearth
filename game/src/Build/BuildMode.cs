@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using Hearth.Core.Building;
 using Hearth.Core.Sim;
+using Hearth.Hud.Glass;
 using Hearth.View;
 using BuildRay = Hearth.Core.Building.Ray;
 using World = Hearth.Core.Sim.World;
@@ -667,6 +668,8 @@ public partial class BuildMode : Node3D
         if (region == BuildRegion.World)
         {
             GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
+            // (By keys: the cursor is what aims from here on, and it shows.)
+            _usingCursor = Nav.On;
             EnsureCursor();
             AimAtCursor();
         }
@@ -718,7 +721,7 @@ public partial class BuildMode : Node3D
 
     void StepHeldCursor(double delta)
     {
-        if (Region != BuildRegion.World || _hud.ConfirmOpen || GetViewport().GuiGetFocusOwner() is LineEdit)
+        if (Region != BuildRegion.World || _hud.ConfirmOpen || Nav.Has(GetViewport()) is Nav.Holder.Field or Nav.Holder.Sheet)
         {
             _heldDir = Vector2.Zero;
             _keyHoldTime = 0;
@@ -762,6 +765,20 @@ public partial class BuildMode : Node3D
         var mag = MathF.Sqrt(x * x + y * y);
         StepCursor(new Vector2(x, -y), mag > 0.88f);
         _stickCooldown = mag > 0.88f ? 0.07 : 0.13;
+    }
+
+    /// <summary>
+    /// Enter, Space or the pad's A over the house. While the mouse aims, the cursor of the keys stands somewhere else and is not seen: the
+    /// first press only brings it to where the mouse points, and nothing is picked up, laid or paid for until the next.
+    /// </summary>
+    void CursorKey()
+    {
+        if (_usingCursor) { CursorAction(); return; }
+        if (_drag != null || _drawing) return;
+        _usingCursor = true;
+        if (RawFloor(RayAt(_mouse), _level) is { } at) _cursor = Edit.Snap(at);
+        EnsureCursor();
+        AimAtCursor();
     }
 
     public void CursorAction()
@@ -871,13 +888,28 @@ public partial class BuildMode : Node3D
                 _hud.CloseConfirm();
                 GetViewport().SetInputAsHandled();
             }
+            else if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Godot.Key.Tab } && GetViewport().GuiGetFocusOwner() == null)
+            {
+                Nav.On = true;
+                _hud.FocusConfirm();
+                GetViewport().SetInputAsHandled();
+            }
+            return;
+        }
+        // Out of the search field: Escape ends the typing (and no more than that), Tab goes on to what was found.
+        var typing = Nav.Typing(GetViewport());
+        if (typing && e is InputEventKey { Pressed: true, Keycode: Godot.Key.Escape })
+        {
+            GetViewport().GuiGetFocusOwner().ReleaseFocus();
+            GetViewport().SetInputAsHandled();
             return;
         }
         // Reserve Tab for switching the three build regions before Godot's focus traversal eats it.
-        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Godot.Key.Tab } tab
-            && GetViewport().GuiGetFocusOwner() is not LineEdit)
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Godot.Key.Tab } tab)
         {
-            CycleRegion(tab.ShiftPressed ? -1 : 1);
+            Nav.On = true;
+            if (typing) SetRegion(BuildRegion.Shelf);
+            else CycleRegion(tab.ShiftPressed ? -1 : 1);
             GetViewport().SetInputAsHandled();
         }
     }
@@ -924,7 +956,7 @@ public partial class BuildMode : Node3D
             case JoyButton.Y: CycleFinish(1); return true;
             case JoyButton.Start: Done(); return true;
             case JoyButton.Back: CycleWalls(); return true;
-            case JoyButton.A when Region == BuildRegion.World: CursorAction(); return true;
+            case JoyButton.A when Region == BuildRegion.World: CursorKey(); return true;
             case JoyButton.DpadLeft when Region == BuildRegion.World: StepCursor(new Vector2(-1, 0), false); return true;
             case JoyButton.DpadRight when Region == BuildRegion.World: StepCursor(new Vector2(1, 0), false); return true;
             case JoyButton.DpadUp when Region == BuildRegion.World: StepCursor(new Vector2(0, 1), false); return true;
@@ -936,7 +968,7 @@ public partial class BuildMode : Node3D
     /// <summary>The keys of build-mode.ts, plus region switching (Tab), world cursor (arrows/Enter), finishes (Q/E), Delete, story, plan and Escape.</summary>
     public bool Key(InputEventKey e)
     {
-        if (GetViewport().GuiGetFocusOwner() is LineEdit) return false;
+        if (Nav.Typing(GetViewport())) return false;
         var key = e.Keycode;
         if (_drag != null && key is Godot.Key.Z or Godot.Key.Y or Godot.Key.R or Godot.Key.H)
         {
@@ -957,7 +989,7 @@ public partial class BuildMode : Node3D
                 Redo();
                 return true;
             case Godot.Key.R:
-                Rotate();
+                Rotate(e.ShiftPressed ? Math.PI / 12 : Math.PI / 2);
                 return true;
             case Godot.Key.Q:
                 CycleFinish(-1);
@@ -1007,7 +1039,7 @@ public partial class BuildMode : Node3D
             case Godot.Key.Space:
                 if (Region == BuildRegion.World)
                 {
-                    CursorAction();
+                    CursorKey();
                     return true;
                 }
                 return false;
@@ -1206,12 +1238,22 @@ public partial class BuildMode : Node3D
         _hud.Paint();
     }
 
+    /// <summary>How the selected piece stands, or the one in hand will: 0 to 360 degrees.</summary>
+    public double AngleNow
+    {
+        get
+        {
+            var degrees = Math.Round((_hand != "place" && SelectedPiece is { } piece ? piece.Rotation : _yaw) * 180 / Math.PI, 1) % 360;
+            return degrees < 0 ? degrees + 360 : degrees;
+        }
+    }
+
     /// <summary>Absolute free rotation, in degrees, for a selected piece or the placement ghost.</summary>
     public void Aim(double degrees)
     {
         if (!double.IsFinite(degrees)) return;
         var angle = (degrees % 360) * Math.PI / 180;
-        if (_hand == "move" && SelectedPiece is { } piece)
+        if (_hand != "place" && SelectedPiece is { } piece)
         {
             if (Commit(Revise.TryTurnFurniture(_session.Model, piece.Id, angle), "Turned")) Settle(piece.Id, 0.12f);
         }
@@ -1222,12 +1264,13 @@ public partial class BuildMode : Node3D
         }
     }
 
-    void Rotate()
+    /// <param name="by">A quarter turn; a stair and the ground know no other.</param>
+    void Rotate(double by = Math.PI / 2)
     {
-        _yaw += Math.PI / 2;
+        _yaw += by;
         if (_selected is { Kind: "furniture" } sf && _session.Model.Furniture.FirstOrDefault((p) => p.Id == sf.Id) is { } piece)
         {
-            if (Commit(Revise.TryTurnFurniture(_session.Model, piece.Id, piece.Rotation + Math.PI / 2), "Turned"))
+            if (Commit(Revise.TryTurnFurniture(_session.Model, piece.Id, piece.Rotation + by), "Turned"))
                 Settle(piece.Id, 0.12f);
         }
         else if (_selected is { Kind: "stair" } ss && _session.Model.Stairs.FirstOrDefault((s) => s.Id == ss.Id) is { } stair)
