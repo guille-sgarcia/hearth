@@ -27,6 +27,9 @@ public partial class HomeCheck : Node
         Check("One bedside light", () => LightCount(w.Buildings["ash-house"]));
         Check("Dedicated far front", DistanceFront);
         Check("Garden wall", () => Garden(w.Buildings["moss-house"]));
+        Check("EditedFront", () => EditedFront(Worlds.CreateFurnishedLane(11)));
+        Check("NarrowSurfaces", () => NarrowSurfaces(Worlds.CreateFurnishedLane(11)));
+        Check("RefusedTurn", () => RefusedTurn(Worlds.CreateFurnishedLane(11)));
         GD.Print($"Home checks completed with {_failures} failures");
         GetTree().Quit(_failures == 0 ? 0 : 1);
     }
@@ -109,6 +112,132 @@ public partial class HomeCheck : Node
             Require(board.IsVisibleInTree() && lamps.All(m => m.IsVisibleInTree()), id + " lost a front fitting");
         }
         city.Free();
+    }
+
+    void EditedFront(World world)
+    {
+        var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
+        AddChild(city);
+        var camera = new OrbitCamera();
+        AddChild(camera);
+        var lane = new LaneView(new LaneState(), city, null!, camera);
+        AddChild(lane);
+        lane.SetProcess(false);
+        var build = new BuildMode();
+        AddChild(build);
+        foreach (var id in HouseNumbers.Numbers.Keys)
+        {
+            var model = world.Buildings[id];
+            var original = (MeshInstance3D)city.FindChild($"HouseNumber_{id}", true, false);
+            var point = original.GlobalPosition;
+            var wall = model.Walls.Single(w => (w.Story ?? 0) == 0 && w.Exterior != null &&
+                w.A.Z == w.B.Z && Math.Abs(w.A.Z - point.Z) < .2 && w.A.X < point.X && point.X < w.B.X);
+            var painted = Validate.TrySetExterior(model, wall.Id, "brick").Value;
+            void Verify(HouseholdModel home, bool board, int lamps)
+            {
+                build.Enter(world, camera, lane, home);
+                build.SetWalls("up");
+                var parts = build.Household;
+                var label = parts.FindChild($"HouseNumber_{id}", true, false) as MeshInstance3D;
+                Require(!original.IsVisibleInTree() && (label?.IsVisibleInTree() == true) == board,
+                    $"{id} expected board={board} after editing");
+                var bulbs = parts.FindChildren("PorchLight", "OmniLight3D", true, false).OfType<OmniLight3D>().ToArray();
+                lane.Lights.Update(lane.State, 1, null);
+                Require(bulbs.Count(b => b.IsVisibleInTree()) == lamps, id + " missing porch light");
+                lane.Lights.Update(lane.State, 0, null);
+                Require(!bulbs.Any(b => b.IsVisibleInTree()), id + " porch lit at noon");
+                if (board)
+                {
+                    Require(label!.GlobalPosition.DistanceTo(point) < .04f, id + " board moved");
+                    var support = label.GetParent().GetParent<Node3D>();
+                    HouseholdView.CutHeads(support, true);
+                    Require(!label.IsVisibleInTree(), id + " board visible on cut wall");
+                }
+                build.Exit(false);
+                Require(original.IsVisibleInTree(), id + " original lost on cancel");
+            }
+            Verify(painted, true, 2);
+            var changed = Model.CloneModel(model);
+            changed.Openings.Remove(changed.Openings.First(o => o.Kind == "window" && o.WallId != wall.Id));
+            Verify(changed, true, 2);
+            var nearest = changed.Openings.Where(o => o.WallId == wall.Id)
+                .MinBy(o => Math.Abs(wall.A.X + o.Along + o.Width / 2 - point.X))!;
+            nearest.Along = point.X > wall.A.X + 1 ? wall.B.X - wall.A.X - nearest.Width - .1 : .1;
+            Verify(changed, false, 1);
+            changed.Openings.RemoveAll(o => o.WallId == wall.Id);
+            changed.Walls.RemoveAll(w => w.Id == wall.Id);
+            Verify(changed, false, 1);
+        }
+        build.QueueFree();
+        lane.Free();
+        city.Free();
+        camera.Free();
+    }
+
+    static void Click(BuildMode build, Vec2 point)
+    {
+        var target = new Vector3((float)point.X, 0, (float)point.Z);
+        build.Camera.PhysicsInterpolationMode = Node.PhysicsInterpolationModeEnum.Off;
+        build.Camera.LookAtFromPosition(target + Vector3.Up * 10, target, Vector3.Forward);
+        build.Camera.ForceUpdateTransform();
+        build.Camera.ResetPhysicsInterpolation();
+        var at = build.ScreenOf(point);
+        foreach (var down in new[] { true, false })
+            build._UnhandledInput(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down });
+    }
+
+    void NarrowSurfaces(World world)
+    {
+        var camera = new Camera3D();
+        AddChild(camera);
+        var build = new BuildMode();
+        AddChild(build);
+        var missed = new List<string>();
+        foreach (var (name, id) in new[] { ("ash", "home-46-nightstand"), ("birch", "home-22-side-table"),
+                     ("maple", "home-21-nightstand"), ("moss", "home-23-side-table") })
+        {
+            var home = world.Buildings[name + "-house"];
+            var table = home.Furniture.Single(p => p.Id == id);
+            var item = Catalog.CarriedBy(home, table).Single();
+            build.Enter(world, camera, opened: home);
+            build.SetLevel((int)(table.Story ?? 0));
+            Click(build, item.Position);
+            if (build.SelectedPiece?.Id != item.Id) missed.Add(item.Id);
+            var edge = new Vec2(table.Position.X + .22, table.Position.Z);
+            Require(Edit.FurnitureAt(home, edge, build.Level)?.Id == id, id + " test point misses the table");
+            Click(build, edge);
+            if (build.SelectedPiece?.Id != id) missed.Add(id);
+            build.Exit(false);
+        }
+        build.QueueFree();
+        camera.Free();
+        Require(missed.Count == 0, "Could not select " + string.Join(", ", missed));
+    }
+
+    void RefusedTurn(World world)
+    {
+        var home = world.Buildings["ash-house"];
+        var desk = home.Furniture.Single(p => p.Catalog == "study/writing-desk");
+        Require(!Revise.TryTurnFurniture(home, desk.Id, desk.Rotation + Math.PI / 2).Ok, "Need a blocked desk");
+        var camera = new Camera3D();
+        AddChild(camera);
+        var build = new BuildMode();
+        AddChild(build);
+        build.Enter(world, camera, opened: home);
+        build.SetLevel(1);
+        var point = (from x in Enumerable.Range(-4, 9) from z in Enumerable.Range(-4, 9)
+                     let p = Edit.Snap(new Vec2(desk.Position.X + x * .25, desk.Position.Z + z * .25))
+                     where Edit.FurnitureAt(home, p, 1)?.Id == desk.Id select p).First();
+        Click(build, point);
+        Require(build.SelectedPiece?.Id == desk.Id, "Desk not selected");
+        build.Key(new InputEventKey { Keycode = Key.R, Pressed = true });
+        Require(!build.CanUndo && build.SelectedPiece?.Rotation == desk.Rotation, "Refused turn changed the desk");
+        foreach (var piece in Catalog.CarriedBy(home, desk).Prepend(desk))
+            Require(Math.Abs(build.Household.Pieces[piece.Id].Position.Y - build.Household.Rest[piece.Id]) < .001,
+                piece.Id + " bounced on a refused turn");
+        build.Exit(false);
+        build.QueueFree();
+        camera.Free();
     }
 
     void Supports(World world)

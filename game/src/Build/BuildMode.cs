@@ -342,6 +342,7 @@ public partial class BuildMode : Node3D
         if (_lane != null && _session.Model.AdoptedStructureId is { } adopted)
         {
             var keep = _originalCenter != null;
+            if (!keep) Household.MountFront(_lane, model);
             _laneHidden = HouseholdView.HideAdopted(_lane.City, adopted, covered, keep, keep);
         }
         // The lane is paused. Retire any batch containing a wall the editor just hid.
@@ -642,8 +643,8 @@ public partial class BuildMode : Node3D
         _yaw += Math.PI / 2;
         if (_selected is { Kind: "furniture" } sf && _session.Model.Furniture.FirstOrDefault((p) => p.Id == sf.Id) is { } piece)
         {
-            Commit(Revise.TryTurnFurniture(_session.Model, piece.Id, piece.Rotation + Math.PI / 2), "Turned");
-            Settle(piece.Id, 0.12f);
+            if (Commit(Revise.TryTurnFurniture(_session.Model, piece.Id, piece.Rotation + Math.PI / 2), "Turned"))
+                Settle(piece.Id, 0.12f);
         }
         else if (_selected is { Kind: "stair" } ss && _session.Model.Stairs.FirstOrDefault((s) => s.Id == ss.Id) is { } stair)
             Commit(Revise.TryTurnStair(_session.Model, stair.Id, stair.Rotation + Math.PI / 2), "Turned");
