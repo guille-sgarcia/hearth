@@ -1,5 +1,5 @@
 name: mac-crash
-# For a day: the Mac build that fell at a quit (run 53013545213), closed over and over on the same kind of machine, to have its crash report.
+# For a day: the Mac build of 13e9dccc, which ends its own process, closed over and over where the build before it fell four times in 32; and twice with the whole end of the engine.
 on: push
 permissions:
   contents: read
@@ -7,18 +7,24 @@ permissions:
 jobs:
   crash:
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        seed: [1, 2, 3, 4]
+        seed: [3, 5, 6, 7]
+        flags: [""]
+        by: [quit]
+        include:
+          - { seed: 3, flags: "--full-end=60", by: quit }
+          - { seed: 8, flags: "", by: button }
+          - { seed: 9, flags: "--full-end=60", by: quit }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: untried-macos
           path: untried
-          run-id: "53013545213"
+          run-id: "53035620765"
           github-token: ${{ github.token }}
       - name: Sign it under a name of its own
         run: |
@@ -28,7 +34,7 @@ jobs:
           game/tools/sign-macos.sh signed/Hearth.app > sign.txt 2>&1 || { tail -20 sign.txt; exit 1; }
       - name: Close it
         run: |
-          EARLY_LOGS=$PWD/logs EARLY_SEED=${{ matrix.seed }} EARLY_BY=quit EARLY_FROM=20 EARLY_TO=200 python3 game/tools/early.py 8 signed/Hearth.app/Contents/MacOS/Hearth
+          EARLY_LOGS=$PWD/logs EARLY_SEED=${{ matrix.seed }} EARLY_BY=${{ matrix.by }} EARLY_FROM=40 EARLY_TO=200 EARLY_LIMIT=300 EARLY_FLAGS="${{ matrix.flags }}" python3 game/tools/early.py 8 signed/Hearth.app/Contents/MacOS/Hearth
       - name: What it said
         if: always()
         run: |
@@ -39,6 +45,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: crash-${{ matrix.seed }}
+          name: crash-${{ matrix.seed }}-${{ matrix.by }}${{ matrix.flags }}
           path: out
           retention-days: 14
