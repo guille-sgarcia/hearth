@@ -80,6 +80,8 @@ public partial class Bench
         GD.Print($"CAST {_at} {Variant} {_frame} {residents} {visible} {surfaces} {triangles}");
     }
 
+    float _lastScale;
+    int _lastShadowCount;
     void TrialFrame()
     {
         if (_shots != null && _at >= 0 && (_stops[_at].Name is "maple-play" or "ash") && _frame is 1 or 2 or 4 or 8 or 16 or 30 or 60 or 90 or 120 or 180)
@@ -96,6 +98,21 @@ public partial class Bench
         if (_firstLook && _at >= 0 && _frame <= _settle + _sample)
             GD.Print($"FIRST {_stops[_at].Name} {_frame} {Compiled(Performance.Monitor.PipelineCompilationsDraw)} {Compiled(Performance.Monitor.PipelineCompilationsMesh)} {Compiled(Performance.Monitor.PipelineCompilationsSurface)} {Compiled(Performance.Monitor.PipelineCompilationsSpecialization)}");
         if (_cuts.Length == 0) return;
+        if (Variant == "player" && _at >= 0)
+        {
+            var viewport = GetViewport();
+            var scale = viewport.Scaling3DScale;
+            if (_frame == 1 || scale != _lastScale)
+                GD.Print($"SCALE {_stops[_at].Name} {_frame} {scale} {Godot.Time.GetTicksMsec()}");
+            _lastScale = scale;
+            if (_stops[_at].Name == "ash-night")
+            {
+                int count = RenderingServer.ViewportGetRenderInfo(viewport.GetViewportRid(), RenderingServer.ViewportRenderInfoType.Shadow, RenderingServer.ViewportRenderInfo.PrimitivesInFrame);
+                if (_frame == 1 || Math.Abs(count - _lastShadowCount) > 10000)
+                    GD.Print($"SHADOW {_frame} {scale} {count}");
+                _lastShadowCount = count;
+            }
+        }
         LaneLights.ListLamps = _frame == _settle;
         if (Variant.StartsWith("lamp-still-guard") && _frame > _settle)
         {
