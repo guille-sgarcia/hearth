@@ -117,4 +117,51 @@ public class LaneOpeningTests : IDisposable
         opened.Openings.RemoveAt(0);
         Assert.False(BuildLife.OriginalShell(opened, BuildLife.AshBathOn(loaded)).Walls);
     }
+
+    [Fact]
+    public void PaintAndRevertOnlyAffectThePaintedRunAndSaveItsChoice()
+    {
+        var world = NewGames.Begin(77, "maple");
+        var home = world.Buildings["maple-house"];
+        var painted = Validate.TrySetExterior(home, "kept-maple-house-1", "brick").Value;
+        world.Buildings["maple-house"] = painted;
+        var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world)).Buildings["maple-house"];
+        var change = Assert.Single(BuildLife.ChangedRuns(loaded, false));
+        Assert.Equal("kept-maple-house-1", change.Original.Id);
+        Assert.True(change.PaintOnly);
+        Assert.Equal(2, change.WindowsKept.Length);
+        var restored = Validate.TrySetExterior(loaded, change.Original.Id, "clapboard").Value;
+        Assert.Empty(BuildLife.ChangedRuns(restored, false));
+        Assert.Equal((true, true), BuildLife.OriginalShell(restored, false));
+    }
+
+    [Fact]
+    public void OnlyUntouchedOldFacadesOptInAndRememberTheirOriginalWindowSpacing()
+    {
+        var old = BuildingIndex.DeserializeBuilding(File.ReadAllText(Source("Fixtures/ash-before-measured-openings.json")));
+        var painted = Validate.TrySetExterior(old, "kept-ash-house-0", "brick").Value;
+        var previouslyRedrawn = Model.CloneModel(painted);
+        BuildLife.BeginFacadeEdit(painted, previouslyRedrawn, true);
+        Assert.Null(previouslyRedrawn.LaneFacade);
+        BuildLife.BeginFacadeEdit(old, painted, true);
+        Assert.Null(old.LaneFacade);
+        Assert.Equal("spaced", painted.LaneFacade);
+        painted.Openings.RemoveAll(o => o.Id == "front-ash-house");
+        var loaded = BuildingIndex.DeserializeBuilding(BuildingIndex.SerializeBuilding(painted));
+        var changes = BuildLife.ChangedRuns(loaded, true).ToList();
+        Assert.Equal(2, changes.Count);
+        Assert.Contains(changes, c => c.Original.Id == "kept-ash-house-0" && c.PaintOnly);
+        Assert.Contains(changes, c => c.Original.Id == "entry-ash-house" && !c.PaintOnly);
+    }
+
+    [Fact]
+    public void MovingAnOriginalPartitionLeavesAllStreetWallsAndRoofStanding()
+    {
+        var home = Worlds.CreateFurnishedLane(11).Buildings["birch-house"];
+        var wall = home.Walls.First(w => w.Id.StartsWith("kept-") && w.Exterior == null);
+        wall.A = new(wall.A.X, wall.A.Z + .25);
+        wall.B = new(wall.B.X, wall.B.Z + .25);
+        Assert.Equal(wall.Id, Assert.Single(BuildLife.ChangedRuns(home, false)).Original.Id);
+        Assert.Equal((false, true), BuildLife.OriginalShell(home, false));
+    }
 }

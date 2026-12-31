@@ -26,6 +26,7 @@ public partial class HomeCheck : Node
         Check("Lamp socket", () => Lamp(w.Buildings["ash-house"]));
         Check("One bedside light", () => LightCount(w.Buildings["ash-house"]));
         Check("Dedicated far front", DistanceFront);
+        Check("Tall storage at windows", () => TallAtWindows(w));
         Check("Garden wall", () => Garden(w.Buildings["moss-house"]));
         Check("EditedFront", () => EditedFront(Worlds.CreateFurnishedLane(11)));
         Check("NarrowSurfaces", () => NarrowSurfaces(Worlds.CreateFurnishedLane(11)));
@@ -133,20 +134,37 @@ public partial class HomeCheck : Node
             var wall = model.Walls.Single(w => (w.Story ?? 0) == 0 && w.Exterior != null &&
                 w.A.Z == w.B.Z && Math.Abs(w.A.Z - point.Z) < .2 && w.A.X < point.X && point.X < w.B.X);
             var painted = Validate.TrySetExterior(model, wall.Id, "brick").Value;
-            void Verify(HouseholdModel home, bool board, int lamps)
+            var house = lane.Lane.Structures[id];
+            var door = house.Doors.Single();
+            var siding = original.GetParent<MeshInstance3D>();
+            var adjacent = house.Walls.First(m => m.Name.ToString().EndsWith("_solid") && m != siding);
+            void Verify(HouseholdModel home, bool board, int lamps, bool paint = false, bool changedDoor = false)
             {
                 build.Enter(world, camera, lane, home);
                 build.SetWalls("up");
+                build._Process(1.0 / 60);
                 var parts = build.Household;
                 var label = parts.FindChild($"HouseNumber_{id}", true, false) as MeshInstance3D;
-                Require(!original.IsVisibleInTree() && (label?.IsVisibleInTree() == true) == board,
+                var copied = label?.IsVisibleInTree() == true;
+                Require((original.IsVisibleInTree() ? 1 : 0) + (copied ? 1 : 0) == (board ? 1 : 0),
                     $"{id} expected board={board} after editing");
-                var bulbs = parts.FindChildren("PorchLight", "OmniLight3D", true, false).OfType<OmniLight3D>().ToArray();
+                Require(door.IsVisibleInTree() != changedDoor && house.Runs[$"entry-{id}"].All(n => n.IsVisibleInTree() != changedDoor),
+                    id + " wrong entry assembly");
+                Require((parts.FindChild($"Door_front-{id}", true, false) != null) == changedDoor, id + " wrong kit door");
+                Require(!home.Walls.Any(w => w.Height < 1 && parts.GetNodeOrNull($"Wall_{w.Id}") != null), id + " drew a wall in a hedge");
+                if (paint)
+                {
+                    Require(original.IsVisibleInTree() && adjacent.IsVisibleInTree() && parts.Replaced.Count == 0, id + " lost original shell");
+                    Require(siding.GetChildren().OfType<MeshInstance3D>().Count(m => m.Visible && m.Name.ToString().Contains("OutsidePaint")) == 1,
+                        id + " missing brick overlay");
+                }
+                var bulbs = parts.FindChildren("PorchLight", "OmniLight3D", true, false).OfType<OmniLight3D>()
+                    .Concat(house.FrontFittings.Select(f => f.Mesh.GetNodeOrNull<OmniLight3D>("Sconce/PorchLight")).OfType<OmniLight3D>()).ToArray();
                 lane.Lights.Update(lane.State, 1, null);
                 Require(bulbs.Count(b => b.IsVisibleInTree()) == lamps, id + " missing porch light");
                 lane.Lights.Update(lane.State, 0, null);
                 Require(!bulbs.Any(b => b.IsVisibleInTree()), id + " porch lit at noon");
-                if (board)
+                if (copied)
                 {
                     Require(label!.GlobalPosition.DistanceTo(point) < .04f, id + " board moved");
                     var support = label.GetParent().GetParent<Node3D>();
@@ -156,7 +174,37 @@ public partial class HomeCheck : Node
                 build.Exit(false);
                 Require(original.IsVisibleInTree(), id + " original lost on cancel");
             }
-            Verify(painted, true, 2);
+            Verify(painted, true, 2, paint: true);
+            var front = Model.CloneModel(model);
+            front.Openings.Single(o => o.Id == $"front-{id}").Style = "plank";
+            Verify(front, true, 2, changedDoor: true);
+            var one = Model.CloneModel(model);
+            var pane = one.Openings.First(o => o.WallId == wall.Id);
+            pane.Style = "tower";
+            Verify(one, true, 2);
+            var played = new HouseholdView();
+            AddChild(played);
+            var loaded = BuildingIndex.DeserializeBuilding(BuildingIndex.SerializeBuilding(one));
+            var drawn = new DrawnHouse(lane, lane.State, played);
+            var keep = played.UseOriginal(lane, loaded, BuildLife.AshBathOn(world), (_, _) => { });
+            drawn.OverLane = keep.Roof;
+            drawn.Show(loaded);
+            Require(keep is (true, true) && played.Replaced.Contains(siding) && !played.Replaced.Contains(adjacent),
+                id + " retired an unedited run in play");
+            var rebuilt = played.GetNode<Node3D>($"Wall_{wall.Id}");
+            var glass = rebuilt.FindChildren("*_glass", "MeshInstance3D", true, false).OfType<MeshInstance3D>().Single();
+            var vertices = glass.Mesh.GetFaces().Select(p => (glass.GlobalTransform * p).X).ToList();
+            var other = one.Openings.Single(o => o.WallId == wall.Id && o.Id != pane.Id);
+            Require(Math.Abs((vertices.Min() + vertices.Max()) / 2 - (wall.A.X + other.Along + other.Width / 2)) < .01, id + " lost the neighbouring pane");
+            Require(played.GetNodeOrNull($"Window_{pane.Id}") != null && played.GetNodeOrNull($"Window_{other.Id}") == null,
+                id + " wrong window redrawn");
+            var fitted = played.GetNode<Node3D>($"Window_{pane.Id}");
+            var casing = fitted.GetNode<MeshInstance3D>("LaneCasing");
+            var laneTrim = house.Runs[wall.Id].Single(n => n.Name.ToString().EndsWith("_trim"));
+            Require(casing.GetActiveMaterial(0) == laneTrim.GetActiveMaterial(0), id + " different casing paint");
+            Require(BuildKit.Meshes(fitted).Single(n => n.Name.ToString().Contains("glass")).GetActiveMaterial(0) ==
+                lane.Materials.Glass.Pane, id + " pane does not follow the lane lighting");
+            played.Free();
             var changed = Model.CloneModel(model);
             changed.Openings.Remove(changed.Openings.First(o => o.Kind == "window" && o.WallId != wall.Id));
             Verify(changed, true, 2);
@@ -238,6 +286,52 @@ public partial class HomeCheck : Node
         build.Exit(false);
         build.QueueFree();
         camera.Free();
+    }
+
+    void TallAtWindows(World world)
+    {
+        var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
+        AddChild(city);
+        LaneFurniture.Sort(city);
+        var lane = LaneIndex.Build(city);
+        LaneFurniture.Rest(lane);
+        FurnishProps.Place(lane, city, world.Objects.Select(o => o.Id).ToList());
+        var blocked = new List<string>();
+        int wardrobes = 0;
+        static bool Storage(FurniturePiece piece) => piece.Kind == "cupboard" ||
+            BuildLife.FixtureOfPiece(piece) == "bookcase" ||
+            piece.Catalog?.Split('/').Last() is "wardrobe" or "hutch" or "linen-column" or "dresser";
+        foreach (var home in world.Buildings.Values)
+        {
+            var view = Draw(home);
+            BuiltinDrawing.Apply(lane, home);
+            foreach (var piece in home.Furniture.Where(p => (p.Story ?? 0) == 0 && Storage(p)))
+            {
+                var node = view.Pieces.GetValueOrDefault(piece.Id);
+                if (node == null && piece.Builtin != null) node = lane.Pieces.GetValueOrDefault(piece.Builtin);
+                if (node == null) continue;
+                var box = node.GlobalTransform * HouseholdView.LocalBox(node);
+                if (box.Size.Y < 1.2) continue;
+                if (piece.Catalog == "bedroom/wardrobe") wardrobes++;
+                foreach (var pane in home.Openings.Where(o => o.Kind == "window"))
+                {
+                    var wall = home.Walls.Single(w => w.Id == pane.WallId);
+                    var horizontal = wall.A.Z == wall.B.Z;
+                    var near = horizontal ? Math.Abs(box.GetCenter().Z - wall.A.Z) - box.Size.Z / 2
+                        : Math.Abs(box.GetCenter().X - wall.A.X) - box.Size.X / 2;
+                    if (near > .70) continue;
+                    var from = horizontal ? box.Position.X - wall.A.X : box.Position.Z - wall.A.Z;
+                    var to = from + (horizontal ? box.Size.X : box.Size.Z);
+                    var overlap = Math.Min(to, pane.Along + pane.Width) - Math.Max(from, pane.Along);
+                    // Glass is recessed about 7 cm inside each jamb.
+                    if (overlap > .07) blocked.Add($"{home.ResidencePlaceId} {piece.Id} {pane.Id} overlap {overlap:F2} at {near:F2}");
+                }
+            }
+            view.Free();
+        }
+        city.Free();
+        Require(wardrobes == 3, $"Expected three ground-floor wardrobes, found {wardrobes}");
+        Require(blocked.Count == 0, string.Join(" | ", blocked));
     }
 
     void Supports(World world)

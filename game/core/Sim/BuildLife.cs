@@ -699,6 +699,7 @@ public static class BuildLife
         next.Openings = new List<Opening>();
         next.AdoptedStructureId = structureId;
         if (joinery) next.AdoptedWindows = true;
+        if (measured) next.LaneFacade = "measured";
         foreach (var wall in AdoptWalls(structureId))
         {
             if (bath && AshBath.Stub(wall.X, wall.Z, wall.Sx, wall.Sz)) continue;
@@ -780,6 +781,58 @@ public static class BuildLife
 
     public static bool InteriorPartition(string? wallId) => wallId?.StartsWith("interior-", StringComparison.Ordinal) == true;
 
+    // Only the seven houses and their historical layouts. Never expose these mutable
+    // models to editing. Rebuilding a furnished baseline for every brush stroke is costly.
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Lot, bool Bath, bool Windows, bool Legacy), HouseholdModel> LaneModels = new();
+
+    static bool Spaced(HouseholdModel model) => model.LaneFacade == "spaced" ||
+        model.LaneFacade == null && model.Openings.Any(o => o.Id == $"front-{model.AdoptedStructureId}" && o.Width == 1.1 && o.Height == 2.15);
+
+    static HouseholdModel Baseline(HouseholdModel model, bool ashBath, bool matchLegacy = true) =>
+        LaneModels.GetOrAdd((model.AdoptedStructureId!, ashBath, model.AdoptedWindows == true, matchLegacy && Spaced(model)),
+            key => AdoptStructure(Sample.CreateHousehold("lane", key.Lot), key.Lot, key.Bath, key.Windows, key.Legacy));
+
+    // Only opt an older save in when it was showing the original lane house on entry.
+    // Keep its old spacing even if the first thing moved is the telltale front door.
+    public static void BeginFacadeEdit(HouseholdModel opened, HouseholdModel edited, bool ashBath)
+    {
+        if (edited.LaneFacade == null && opened.AdoptedStructureId is { } lot && edited.AdoptedStructureId == lot &&
+            Layout.StructureById(lot)?.Kind == "house" && OriginalShell(opened, ashBath).Walls && !OriginalShell(edited, ashBath).Walls)
+            edited.LaneFacade = Spaced(opened) ? "spaced" : "measured";
+    }
+
+    static bool SameRun(WallSegment a, WallSegment b) =>
+        (a.Id, a.A, a.B, a.Height, a.Thickness, a.Story ?? 0) == (b.Id, b.A, b.B, b.Height, b.Thickness, b.Story ?? 0);
+
+    static bool SameOpening(Opening a, Opening b) =>
+        (a.Id, a.WallId, a.Along, a.Width, a.Height, a.Kind, a.Style, a.Sill) ==
+        (b.Id, b.WallId, b.Along, b.Width, b.Height, b.Kind, b.Style, b.Sill);
+
+    public static bool OriginalBath(HouseholdModel model) =>
+        model.Walls.Find(w => w.Id == AshBath.WALL_ID) is { } wall && SameRun(wall, AshBath.Wall()) &&
+        model.Openings.Find(o => o.Id == AshBath.DOOR_ID) is { } door && SameOpening(door, AshBath.Door());
+
+    public record LaneChange(WallSegment Original, bool PaintOnly, Opening[] WindowsKept);
+
+    /// <summary>Changes to imported runs only. Newly built walls and the added bathroom are always kit geometry.</summary>
+    public static IEnumerable<LaneChange> ChangedRuns(HouseholdModel model, bool ashBath)
+    {
+        if (model.LaneFacade == null || model.AdoptedStructureId == null || model.Foundation?.Height > 0) yield break;
+        var original = Baseline(model, ashBath);
+        foreach (var old in original.Walls)
+        {
+            if ((old.Story ?? 0) != 0 || old.Id == AshBath.WALL_ID) continue;
+            var wall = model.Walls.Find(w => w.Id == old.Id);
+            var same = wall != null && SameRun(old, wall);
+            var before = original.Openings.Where(o => o.WallId == old.Id).ToArray();
+            var after = model.Openings.Where(o => o.WallId == old.Id).ToArray();
+            var kept = same ? before.Where(o => after.Any(n => SameOpening(o, n))).ToArray() : [];
+            var intact = same && kept.Length == before.Length && kept.Length == after.Length;
+            if (intact && old.Exterior == wall!.Exterior) continue;
+            yield return new(old with { }, intact, kept.Where(o => o.Kind == "window").Select(o => o with { }).ToArray());
+        }
+    }
+
     /// <summary>Which original lane meshes can still be used in play. Prices and save key order
     /// have no bearing on the drawing. A window change leaves the original roof in place.</summary>
     public static (bool Walls, bool Roof) OriginalShell(HouseholdModel model, bool ashBath, bool matchLegacy = true)
@@ -788,18 +841,17 @@ public static class BuildLife
             Layout.StructureById(lot) == null || model.Foundation?.Height > 0) return (false, false);
         // Compare a previously adopted home against its own generation of the shell.
         // This affects only the drawing. Never replace openings in the player's model.
-        var legacy = matchLegacy && model.Openings.Any(o => o.Id == $"front-{lot}" && o.Width == 1.1 && o.Height == 2.15);
-        var original = AdoptStructure(Sample.CreateHousehold("lane", lot), lot, ashBath, model.AdoptedWindows == true, legacy);
-        // Freestanding interior partitions are drawn over the original shell.
-        // Keep its window frames and roof until the shell itself changes.
+        var original = Baseline(model, ashBath, matchLegacy);
         var shell = model.Walls.Where(w => !InteriorPartition(w.Id)).ToArray();
-        var sameShape = shell.Select(w => (w.Id, w.A, w.B, w.Height, w.Thickness, w.Story ?? 0))
-            .SequenceEqual(original.Walls.Select(w => (w.Id, w.A, w.B, w.Height, w.Thickness, w.Story ?? 0)));
-        var walls = sameShape && shell.Select(w => w.Exterior)
-            .SequenceEqual(original.Walls.Select(w => w.Exterior)) &&
-            model.Openings.Where(o => !InteriorPartition(o.WallId)).Select(o => (o.Id, o.WallId, o.Along, o.Width, o.Height, o.Kind, o.Style, o.Sill))
-            .SequenceEqual(original.Openings.Select(o => (o.Id, o.WallId, o.Along, o.Width, o.Height, o.Kind, o.Style, o.Sill)));
-        var roof = sameShape && model.Roofs.Select(r => (r.A, r.B, r.Depth, r.Eave, r.Rise, r.Covering, r.Color, r.Form, r.Chimney, r.Dormer, r.Story ?? 0))
+        var sameShape = shell.Length == original.Walls.Count && shell.Zip(original.Walls, SameRun).All(x => x);
+        var openings = model.Openings.Where(o => !InteriorPartition(o.WallId)).ToArray();
+        var walls = sameShape && shell.Select(w => w.Exterior).SequenceEqual(original.Walls.Select(w => w.Exterior)) &&
+            openings.Length == original.Openings.Count && openings.Zip(original.Openings, SameOpening).All(x => x);
+        // The roof rests on the perimeter, not on a movable room divider.
+        var perimeter = sameShape || model.LaneFacade != null &&
+            shell.Where(w => w.Exterior != null).Select(w => (w.Id, w.A, w.B, w.Height, w.Thickness, w.Story ?? 0))
+                .SequenceEqual(original.Walls.Where(w => w.Exterior != null).Select(w => (w.Id, w.A, w.B, w.Height, w.Thickness, w.Story ?? 0)));
+        var roof = perimeter && model.Roofs.Select(r => (r.A, r.B, r.Depth, r.Eave, r.Rise, r.Covering, r.Color, r.Form, r.Chimney, r.Dormer, r.Story ?? 0))
             .SequenceEqual(original.Roofs.Select(r => (r.A, r.B, r.Depth, r.Eave, r.Rise, r.Covering, r.Color, r.Form, r.Chimney, r.Dormer, r.Story ?? 0)));
         return (walls, roof);
     }
