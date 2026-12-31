@@ -101,12 +101,15 @@ for run in "$@"; do
       SPEED_PRESETS=$(printf 'medium,%.0s' "${variants[@]}")
       export SPEED_CUTS SPEED_PRESETS
       args+=("--bench-stops=${index#*-}" "--bench-frames=$frames" --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
-    avatar-*|feet-*)
+    avatar-*|feet-*|upper-*)
       export SPEED_TINY=1 SPEED_STAGES=1
       size=160x90
       variants=()
       frames=65,85
-      if [[ $index == avatar-* ]]; then
+      if [[ $index == upper-* ]]; then
+        variants=(lamp-guard-avatar-base lamp-guard-avatar-nonecast lamp-guard-avatar-nonecast lamp-guard-avatar-base)
+        frames=90,180
+      elif [[ $index == avatar-* ]]; then
         for cut in coarse bias coarsest minor nonecast; do
           variants+=(lamp-guard-avatar-base "lamp-guard-avatar-$cut" "lamp-guard-avatar-$cut" lamp-guard-avatar-base)
         done
