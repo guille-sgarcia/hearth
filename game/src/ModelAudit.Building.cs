@@ -34,9 +34,10 @@ public partial class ModelAudit
             using var flat = new ArrayMesh();
             flat.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, source.Mesh.SurfaceGetArrays(0));
             flat.SurfaceSetMaterial(0, source.GetActiveMaterial(0));
-            using var fixture = new MeshInstance3D { Mesh = flat, Name = "NoLevels" };
+            var fixture = new MeshInstance3D { Mesh = flat, Name = "NoLevels" };
             try { CheckLevels(fixture, limit); }
             catch (InvalidDataException ex) when (ex.Message.Contains("missing levels")) { return; }
+            finally { fixture.Free(); }
             throw new InvalidDataException("building without levels passed");
         }
         finally { root.Free(); }
