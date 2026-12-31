@@ -3946,7 +3946,10 @@ def build_roof(spec: dict, parent, mat, gable_mat=None):
     ):
         if ash:
             continue
-        _link_roof(f"{spec['id']}_gable_{tag}", lambda bm, x_outer=x_outer, inward=inward, west=west: _add_cap(bm, g, x_outer, inward, west), cap_mat, parent, spec["id"])
+        cap = _link_roof(f"{spec['id']}_gable_{tag}", lambda bm, x_outer=x_outer, inward=inward, west=west: _add_cap(bm, g, x_outer, inward, west), cap_mat, parent, spec["id"])
+        if g["house"]:
+            # Seat the cap in the coping so its top cannot show through the tiles.
+            cap.location.z -= 0.008
     if g["house"] and not ash:
         for tag, along, sign in (("s", "z", -1.0), ("n", "z", 1.0), ("w", "x", -1.0), ("e", "x", 1.0)):
             _link_roof(
