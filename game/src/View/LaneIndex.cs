@@ -193,7 +193,11 @@ public sealed class LaneIndex
     /// What hangs on an exterior wall and must go when the wall comes down: a window box, a
     /// curtain or its rod, a corner trim or a downspout. (Godot turns the dots in names into underscores.)
     /// </summary>
+    public static bool IsDoorSurround(string name) =>
+        name.Contains("-house_frame_") || name is "ash-house_door_head" or "ash-house_jamb_l" or "ash-house_jamb_r";
+
     public static bool IsWallDressing(string name) =>
+        IsDoorSurround(name) || name.Contains("-house_base_") ||
         name.StartsWith("WindowBox") ||
         System.Text.RegularExpressions.Regex.IsMatch(name, @"_curtain_[a-z]_\d+(_rod)?$|_corner_\d+$|_downspout$");
 

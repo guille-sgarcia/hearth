@@ -45,6 +45,7 @@ public partial class ModelAudit : Node
                                 throw new InvalidDataException($"{mesh.Name} needs {count} indexed corners in one plaster surface");
                             liners++;
                         }
+                        CheckWallLayers(lane, expected.Keys);
                         if (liners != 35) throw new InvalidDataException($"expected 35 house liners, found {liners}");
                         continue;
                     }
@@ -122,6 +123,33 @@ public partial class ModelAudit : Node
     const float Step = .04f;
     static Vector3I Cell(Vector3 p) => (Vector3I)(p / Step).Floor();
     static Vector3 RGB(Color c) => new(c.R, c.G, c.B);
+
+    // A camera just inside or outside a reveal can hit only the liner.
+    // Inspect both the transition and the settled wall in each camera mode.
+    static void CheckWallLayers(View.LaneIndex lane, IEnumerable<MeshInstance3D> liners)
+    {
+        var cut = new View.WallCutaway(lane);
+        foreach (var liner in liners)
+        {
+            string name = liner.Name.ToString();
+            var solid = liner.GetParent().GetNode<MeshInstance3D>(name[..^6] + "solid");
+            var centre = lane.Structures[name.Split('_')[0]].Plan.GetCenter();
+            var inside = new Vector3(centre.X, .34f, centre.Y);
+            var at = View.LaneIndex.WorldBox(solid).GetCenter();
+            var outward = (at - inside) with { Y = 0 };
+            outward = outward.Normalized();
+            foreach (var mode in Enum.GetValues<View.WallMode>())
+            foreach (var feet in new[] { inside, at + outward * .16f })
+            foreach (float dt in new[] { .05f, 10f })
+            {
+                cut.Update(feet, at + outward * 2f + Vector3.Up, mode, dt);
+                if (liner.Visible != solid.Visible ||
+                    solid.Visible && Mathf.Abs(liner.Scale.Y - solid.Scale.Y) > .01f)
+                    throw new InvalidDataException($"{name}: exposed cladding in {mode} at {feet}");
+            }
+            cut.Update(null, at, View.WallMode.Up, 10);
+        }
+    }
 
     static Color Diffuse(BaseMaterial3D material)
     {
