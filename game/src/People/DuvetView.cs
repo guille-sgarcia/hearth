@@ -162,6 +162,7 @@ public sealed partial class DuvetView : MeshInstance3D
                 foreach (var child in mesh.GetChildren()) if (child is StaticBody3D) stand.AddChild(child.Duplicate());
                 mesh.GetParent().AddChild(stand);
                 stand.GlobalTransform = mesh.GlobalTransform;
+                stand.VisibilityParent = mesh.VisibilityParent;
                 _standIns.Add(stand);
             }
             _hidden.Add((mesh, mesh.GlobalTransform));

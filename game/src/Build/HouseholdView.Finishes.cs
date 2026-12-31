@@ -7,11 +7,13 @@ namespace Hearth.Build;
 public partial class HouseholdView
 {
     // All leaves hang from the origin. The caller sizes the complete assembly to fit the opening.
-    public static Node3D? JoineryMesh(BuildKit kit, string kind, string? style)
+    public static Node3D? JoineryMesh(BuildKit kit, string kind, string? style, bool laneCasing = false)
     {
-        if (style is null or "glazed" or "sash") return kit.Make(kind);
-        if (style is "plank" or "casement") return kit.Make(kind + "-" + style);
-        if (Joinery.Find(kind, style) is not { } design) return kit.Make(kind);
+        // One coordinate system for the leaf, muntins and glass. The legacy kit
+        // doors are already ajar, so neither a closing rotation nor face trim fits.
+        var design = Joinery.Find(kind, style) ?? Joinery.Card(kind);
+        style = design.Style;
+        var panel = style switch { "plank" => 1f, "glazed" => .48f, _ => design.Panel };
         var frame = Plain("frame:" + style, Color.FromHtml(design.Color), .63f);
         var trim = Plain("bead:" + style, Color.FromHtml(design.Color).Lightened(.17f), .67f);
         var brass = Plain("brass", Color.FromHtml("#d7af69"), .25f);
@@ -27,12 +29,17 @@ public partial class HouseholdView
         Bar(1 - rail, 0, rail, h, depth, frame);
         Bar(rail, h - rail, 1 - 2 * rail, rail, depth, frame);
         Bar(rail, 0, 1 - 2 * rail, rail, depth, frame);
-        if (!door) Bar(-.045f, -.025f, 1.09f, .044f, .32f, trim);
-        var baseY = Mathf.Max(rail, h * design.Panel);
+        if (!door && !laneCasing)
+        {
+            Bar(-.045f, -.025f, 1.09f, .044f, .32f, trim);
+            foreach (var face in new[] { -1f, 1f })
+                Border(shapes, new(.5f, .5f, face * .094f), 1.046f, 1.046f, .042f, .032f, true, trim);
+        }
+        var baseY = Mathf.Clamp(h * panel, rail, h - rail);
         if (door)
         {
             Bar(rail, rail, 1 - 2 * rail, baseY - rail, .046f, frame);
-            var panels = design.Panel == 1 ? design.Rows : 1;
+            var panels = panel == 1 ? design.Rows : 1;
             var width = (1 - 2 * rail) / design.Columns;
             var height = (baseY - rail) / panels;
             for (var i = 0; i < design.Columns; i++)
@@ -43,10 +50,12 @@ public partial class HouseholdView
                 Bar(x + .013f, y + .013f, width - .026f, height - .026f, .053f, trim);
                 Bar(x + .029f, y + .029f, width - .058f, height - .058f, .061f, frame);
             }
+            // Flush kick plate and paired stiles belong to the rotating leaf.
+            Bar(.09f, .06f, .82f, .04f, .08f, trim);
             Bar(.927f, .91f, .057f, .17f, .095f, brass);
             Bar(.826f, 1.014f, .138f, .026f, .145f, brass);
         }
-        if (design.Panel < 1)
+        if (panel < 1)
         {
             var clear = h - rail - baseY;
             if (door) Bar(rail, baseY - .035f, 1 - 2 * rail, .035f, depth, frame);
