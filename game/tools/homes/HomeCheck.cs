@@ -26,6 +26,7 @@ public partial class HomeCheck : Node
         Check("Lamp socket", () => Lamp(w.Buildings["ash-house"]));
         Check("One bedside light", () => LightCount(w.Buildings["ash-house"]));
         Check("Dedicated far front", DistanceFront);
+        Check("Tall storage at windows", () => TallAtWindows(w));
         Check("Garden wall", () => Garden(w.Buildings["moss-house"]));
         Check("EditedFront", () => EditedFront(Worlds.CreateFurnishedLane(11)));
         Check("NarrowSurfaces", () => NarrowSurfaces(Worlds.CreateFurnishedLane(11)));
@@ -278,6 +279,52 @@ public partial class HomeCheck : Node
         build.Exit(false);
         build.QueueFree();
         camera.Free();
+    }
+
+    void TallAtWindows(World world)
+    {
+        var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
+        AddChild(city);
+        LaneFurniture.Sort(city);
+        var lane = LaneIndex.Build(city);
+        LaneFurniture.Rest(lane);
+        FurnishProps.Place(lane, city, world.Objects.Select(o => o.Id).ToList());
+        var blocked = new List<string>();
+        int wardrobes = 0;
+        static bool Storage(FurniturePiece piece) => piece.Kind == "cupboard" ||
+            BuildLife.FixtureOfPiece(piece) == "bookcase" ||
+            piece.Catalog?.Split('/').Last() is "wardrobe" or "hutch" or "linen-column" or "dresser";
+        foreach (var home in world.Buildings.Values)
+        {
+            var view = Draw(home);
+            BuiltinDrawing.Apply(lane, home);
+            foreach (var piece in home.Furniture.Where(p => (p.Story ?? 0) == 0 && Storage(p)))
+            {
+                var node = view.Pieces.GetValueOrDefault(piece.Id);
+                if (node == null && piece.Builtin != null) node = lane.Pieces.GetValueOrDefault(piece.Builtin);
+                if (node == null) continue;
+                var box = node.GlobalTransform * HouseholdView.LocalBox(node);
+                if (box.Size.Y < 1.2) continue;
+                if (piece.Catalog == "bedroom/wardrobe") wardrobes++;
+                foreach (var pane in home.Openings.Where(o => o.Kind == "window"))
+                {
+                    var wall = home.Walls.Single(w => w.Id == pane.WallId);
+                    var horizontal = wall.A.Z == wall.B.Z;
+                    var near = horizontal ? Math.Abs(box.GetCenter().Z - wall.A.Z) - box.Size.Z / 2
+                        : Math.Abs(box.GetCenter().X - wall.A.X) - box.Size.X / 2;
+                    if (near > .70) continue;
+                    var from = horizontal ? box.Position.X - wall.A.X : box.Position.Z - wall.A.Z;
+                    var to = from + (horizontal ? box.Size.X : box.Size.Z);
+                    var overlap = Math.Min(to, pane.Along + pane.Width) - Math.Max(from, pane.Along);
+                    // Glass is recessed about 7 cm inside each jamb.
+                    if (overlap > .07) blocked.Add($"{home.ResidencePlaceId} {piece.Id} {pane.Id} overlap {overlap:F2} at {near:F2}");
+                }
+            }
+            view.Free();
+        }
+        city.Free();
+        Require(wardrobes == 3, $"Expected three ground-floor wardrobes, found {wardrobes}");
+        Require(blocked.Count == 0, string.Join(" | ", blocked));
     }
 
     void Supports(World world)
