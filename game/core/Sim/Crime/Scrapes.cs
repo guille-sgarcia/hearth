@@ -29,7 +29,7 @@ static class Scrapes
     static bool Fresh(World world, CrimeState state, string kind, double now)
     {
         var last = state.Cases.FindLast((item) => item.Kind == kind)?.At;
-        return last == null || now - last >= (kind == "lost" ? 6 : kind == "noise" ? 4 : 2) * (PlayerServes(world) ? 1 : 2) * 1440;
+        return last == null || now - last >= (kind == "lost" ? 5 : kind == "noise" ? 3 : 2) * (PlayerServes(world) ? 1 : 2) * 1440;
     }
 
     static double Gap(World world) => PlayerServes(world) ? BUSY : QUIET;
@@ -105,7 +105,7 @@ static class Scrapes
             if (who.Role == "player" || !Could(world, state, who, now) || SocialModel.PostureOf(who) == "sleep") continue;
             if (Fresh(world, state, "theft", now) && Theft(world, state, who, now) || Fresh(world, state, "vandalism", now) && Damage(world, state, who, now)) return;
             // (A thing lost only where it has been quiet for a good while.)
-            if (now - (state.SmallAt ?? now) >= Gap(world) * 2 * 1440 && Fresh(world, state, "lost", now) && Lost(world, state, who, now)) return;
+            if (now - (state.SmallAt ?? now) >= Gap(world) * 1.5 * 1440 && Fresh(world, state, "lost", now) && Lost(world, state, who, now)) return;
         }
     }
 
@@ -143,7 +143,7 @@ static class Scrapes
             if (!whole) clue.Fits = new() { first.Id, other.Id };
             Life.Remember(world, witness, "petty_saw", $"Saw {name} and {hurt} come to blows", first.Id, -0.35, 40);
         }
-        Left(world, item, "cloth", "means", 0.45, first.Id, "deed", "A button on the ground, with a thread still in it", null, $"It is off {name}'s sleeve", null, null, now + 3 * 1440);
+        Left(world, item, "cloth", "means", 0.66, first.Id, "deed", "A button on the ground, with a thread still in it", null, $"It is off {name}'s sleeve", null, null, now + 3 * 1440);
         Life.Tell(world, $"{name} and {hurt} came to blows {Where(place)}", new() { first.Id, other.Id }, true, "news", 56);
         Crime.Reported(world, item, saw.Find((agent) => !Kin(world, agent, first))?.Id ?? other.Id);
         return true;
@@ -234,9 +234,9 @@ static class Scrapes
             Left(world, item, "thing", "means", 0.55, who.Id, "deed", $"An envelope with “{house}” on it, torn open", null, $"The fingers on it are {name}'s", "cinder-street/ground", "cinder-street");
         }
         Life.Remember(world, who, "petty_did", goods != null ? $"I took something from {house}. Nobody saw" : $"I took {marks:0} marks from {house}. Nobody saw", owner.Id, -0.3, 44);
-        Left(world, item, step ? "trace" : "print", "chance", 0.6, who.Id, "deed", step ? "A shoe print beside the step" : "A fresh hand print, where the tin stands", null, step ? $"It is the size and the tread of {name}'s" : $"It is {name}'s", $"{place}/ground");
+        Left(world, item, step ? "trace" : "print", "chance", 0.66, who.Id, "deed", step ? "A shoe print beside the step" : "A fresh hand print, where the tin stands", null, step ? $"It is the size and the tread of {name}'s" : $"It is {name}'s", $"{place}/ground");
         // Who else has been there today, and who was at home when they were.
-        foreach (var stay in item.Stays.Where((stay) => stay.Place == place && stay.Who != owner.Id && stay.Until >= now - 360 && stay.Until - stay.From >= 5).DistinctBy((stay) => stay.Who).ToList())
+        foreach (var stay in item.Stays.Where((stay) => stay.Place == place && stay.Who != owner.Id && stay.Until >= now - 360 && stay.Until - stay.From >= 5 && (!step || stay.Who == who.Id)).OrderByDescending((stay) => stay.Until).DistinctBy((stay) => stay.Who).OrderBy((stay) => stay.Who == who.Id ? 0 : 1).Take(3).ToList())
         {
             if (Crime.Find(world, stay.Who) is not { } guest || !Grown.Is(guest) || guest.HomeChunkId == place) continue;
             if (guest.Id != who.Id) Left(world, item, "print", "chance", 0.3, guest.Id, "stay", "Another hand print, by the door", null, $"It is {Life.First(guest)}'s", $"{place}/way").Maker = guest.Id;
@@ -273,7 +273,7 @@ static class Scrapes
             item.Marks = Math.Min(GLASS, Math.Floor(Life.PurseOf(world, owner)));
             Life.Remember(world, who, "petty_did", $"I put a stone through {Life.First(owner)}'s window", owner.Id, -0.2, 40);
             Left(world, item, "thing", "chance", 0.1, null, "deed", "A stone from the lane, among the glass", null, null, $"{home.HomeChunkId}/ground");
-            Left(world, item, "trace", "chance", 0.5, who.Id, "deed", "A shoe print in the flower bed under the window", null, $"It is the size and the tread of {name}'s", $"{home.HomeChunkId}/way", null, now + 36 * 60);
+            Left(world, item, "trace", "chance", 0.66, who.Id, "deed", "A shoe print in the flower bed under the window", null, $"It is the size and the tread of {name}'s", $"{home.HomeChunkId}/ground", null, now + (Weathers.WeatherOf(world).Wet ? 1.5 : 4) * 1440);
             var row = owner.Memory.FindLast((memory) => memory.About == who.Id && memory.Id != null && memory.Kind is "argument" or "insult" or "offended" or "petty_hit" or "betrayed_secret" or "caught_lie");
             Left(world, item, "quarrel", "motive", row != null ? 0.55 : 0.4, who.Id, row != null ? $"memory:{row.Id}" : "bond", row != null ? $"{name} has it in for me. {row.Text}" : $"{name} and I have not got on for a while", owner.Id);
             // Glass carries. Who is awake nearby knows when it was.

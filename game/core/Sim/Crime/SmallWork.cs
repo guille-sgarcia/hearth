@@ -14,7 +14,7 @@ public static class SmallWork
     public static PoliceDuty Rank(string kind) => kind == "lost" ? PoliceDuty.LostProperty : PoliceDuty.Calls;
 
     /// <summary>Hours an own player's officer has it to themselves before the others take it up.</summary>
-    const double YOURS = 40;
+    const double YOURS = 26;
 
     /// <summary>It is left for the player's person, who could work it and has not had the time.</summary>
     static bool ForPlayer(World world, CaseFile file, Agent officer) => officer.Role != "player" && world.Agents.Find((agent) => agent.Role == "player") is { } me && Careers.HasPoliceRank(world, me, Rank(file.Kind))
