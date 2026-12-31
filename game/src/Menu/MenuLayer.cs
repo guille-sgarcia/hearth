@@ -193,7 +193,7 @@ public sealed partial class MenuLayer : CanvasLayer
     {
         foreach (var child in choices.GetChildren())
             if (child is Pill btn && btn.HasMeta("page"))
-                btn.Ground = btn.GetMeta("page").AsString() == page ? Kit.Green : Kit.Clear;
+                btn.On = btn.GetMeta("page").AsString() == page;
             else if (child is GlassCard card && card.HasMeta("page"))
                 card.On = card.GetMeta("page").AsString() == page;
     }

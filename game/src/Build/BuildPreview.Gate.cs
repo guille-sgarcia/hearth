@@ -31,9 +31,22 @@ public partial class BuildPreview
             for (var i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         }
 
-        void MouseMove(Vector2 p) => Input.ParseInputEvent(new InputEventMouseMotion { Position = p, GlobalPosition = p });
-        void MouseClick(Vector2 p, bool press) => Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = press, Position = p, GlobalPosition = p });
-        void PressKey(Key key, bool shift = false) => Input.ParseInputEvent(new InputEventKey { Keycode = key, Pressed = true, ShiftPressed = shift });
+        void MouseMove(Vector2 p)
+        {
+            Input.ParseInputEvent(new InputEventMouseMotion { Position = p, GlobalPosition = p });
+            Input.FlushBufferedEvents();
+        }
+        void MouseClick(Vector2 p, bool press)
+        {
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = press, Position = p, GlobalPosition = p });
+            Input.FlushBufferedEvents();
+        }
+        void PressKey(Key key, bool shift = false)
+        {
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, Pressed = true, ShiftPressed = shift });
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, Pressed = false, ShiftPressed = shift });
+            Input.FlushBufferedEvents();
+        }
 
         try
         {
@@ -226,14 +239,13 @@ public partial class BuildPreview
             _build.Choose("copy");
             await Frames(2);
             var copyPt = _build.ScreenOf(lampCell);
-            MouseMove(copyPt + new Vector2(4, 0));
             MouseMove(copyPt);
             await Frames(3);
             var copyRoomHit = Edit.RoomAt(_build.Session.Model, lampCell, 0);
             var copyRes = copyRoomHit != null ? Revise.TryCopyRoom(_build.Session.Model, copyRoomHit.Id) : null;
             var allR = Rooms.DeriveRooms(_build.Session.Model, 0);
             Check("B6_copy_room_shows_quote", _build.Slip != null && _build.Slip.Cost > 0,
-                $"cost={_build.Slip?.Cost ?? -1:0} tool={_build.Tool?.Id} room={copyRoomHit?.Id ?? "null"} rooms={allR.Count} walls={_build.Session.Model.Walls.Count} lamp={lampCell.X:0.#},{lampCell.Z:0.#} copyOk={copyRes?.Ok}");
+                $"cost={_build.Slip?.Cost ?? -1:0} tool={_build.Tool?.Id} hand={_build.Hand} room={copyRoomHit?.Id ?? "null"} copyOk={copyRes?.Ok} copyTotal={(copyRes?.Ok == true ? BuildQuote.Of(_build.Session.Model, copyRes.Value).Total : -1):0}");
 
             _build.Choose("foundation");
             await Frames(2);
@@ -256,13 +268,20 @@ public partial class BuildPreview
             _build.Choose("window-garden");
             await Frames(2);
             var winScreen = _build.ScreenOf(midWall, 1.3);
+            if (_build.Hud.PointerOnShelf(winScreen))
+            {
+                _build.Camera.Focus = new Vector3((float)midWall.X, 1.2f, (float)midWall.Z);
+                _build.Camera.Snap();
+                await Frames(2);
+                winScreen = _build.ScreenOf(midWall, 1.3);
+            }
             MouseMove(winScreen);
             await Frames(3);
             var winRay = _build.RayAt(winScreen);
             var winHit = winRay is { } wr ? Edit.HitWall(_build.Session.Model, wr, 0) : null;
             Check("B6_window_replacement_preview_fits_for_zero",
                 _build.Slip != null && _build.Slip.Fits && Math.Abs(_build.Slip.Cost) < 0.01,
-                $"fits={_build.Slip?.Fits}, cost={_build.Slip?.Cost ?? -1:0}, tool={_build.Tool?.Id}, addedWin={addedWin.Ok}, hit={winHit?.WallId}@{winHit?.Along:0.##}");
+                $"fits={_build.Slip?.Fits}, cost={_build.Slip?.Cost ?? -1:0}, tool={_build.Tool?.Id}, addedWin={addedWin.Ok}, hit={winHit?.WallId}@{winHit?.Along:0.##}, win={winScreen.X:0},{winScreen.Y:0}, lastMouse={_build.LastMouse.X:0},{_build.LastMouse.Y:0}");
 
             _build.Choose("lamp");
             await Frames(2);

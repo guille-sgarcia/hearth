@@ -112,17 +112,31 @@ public partial class BuildPreview : Node3D
             RunGateVerification();
             return;
         }
+        if (_args.ContainsKey("check-thumbs"))
+        {
+            RunThumbAudit();
+            return;
+        }
         if (_args.ContainsKey("perf"))
         {
             StepPerf();
             return;
         }
+        if (_args.ContainsKey("cost"))
+            RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         if (_script.Step()) return;
         if (_args.GetValueOrDefault("furnish") == "late") Furnish();
         if (_shot == null) return;
         if (_build.Hud.Pictures.Busy) return;
         if (_settled < 0) _settled = _frame;
         if (_frame - _settled < _settle) return;
+        if (_args.ContainsKey("cost"))
+        {
+            var rid = GetViewport().GetViewportRid();
+            var gpuMs = RenderingServer.ViewportGetMeasuredRenderTimeGpu(rid);
+            var cpuMs = RenderingServer.ViewportGetMeasuredRenderTimeCpu(rid);
+            GD.Print($"[build-cost] shelf_glass_draws={_build.Hud.CountShelfGlassDraws()} total_draws={RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} gpu_ms={gpuMs:0.00} cpu_ms={cpuMs:0.00}");
+        }
         if (_args.ContainsKey("fit"))
             foreach (var fault in _build.Hud.Fit()) GD.Print($"OVERFLOW build: {fault}");
         Save(_shot);
@@ -130,6 +144,35 @@ public partial class BuildPreview : Node3D
         var pid = OS.GetProcessId();
         _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
         _shot = null;
+    }
+
+    bool _thumbAuditRunning;
+    async void RunThumbAudit()
+    {
+        if (_thumbAuditRunning) return;
+        _thumbAuditRunning = true;
+        var all = Cards.AllSearchable().ToList();
+        int ok = 0, fail = 0;
+        var failures = new List<string>();
+        foreach (var c in all)
+        {
+            Texture2D? got = null;
+            bool done = false;
+            _build.Hud.Pictures.Request(c, (tex) => { got = tex; done = true; });
+            while (!done) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (got == null) continue; // Non-3D card without mesh/chip
+            var img = got.GetImage();
+            var fault = img != null ? Thumbs.AuditImage(img, c.Id) : "null image";
+            if (fault == null) ok++;
+            else
+            {
+                fail++;
+                failures.Add($"{c.Id}: {fault}");
+                GD.Print($"[thumbs] FAIL {c.Id}: {fault}");
+            }
+        }
+        GD.Print($"[thumbs] SUMMARY: {ok} passed, {fail} failed (of {all.Count} cards)");
+        GetTree().Quit(fail == 0 ? 0 : 1);
     }
 
     void Furnish()

@@ -26,11 +26,10 @@ public sealed partial class WorkPanel
     };
 
     readonly GameHud hud;
-    public GlassSheet Root { get; }
-    public GlassSheet Ask { get; }
+    public GlassPanel Root { get; }
+    public GlassPanel Ask { get; }
     readonly VBoxContainer body, askBody;
-    readonly ScrollContainer scroll;
-    readonly Dictionary<string, Pill> tabs = new();
+    readonly Segments tabs;
     string tab = "work", drawn = "", asked = "";
     Vector2 frameSize;
     float bottomLimit;
@@ -38,39 +37,19 @@ public sealed partial class WorkPanel
     public WorkPanel(GameHud hud)
     {
         this.hud = hud;
-        Root = new GlassSheet(26) { Name = "Work", Visible = false };
-        var column = Kit.Column(10);
-        Root.AddChild(column);
+        Root = new GlassPanel("Work and skills", Width) { Name = "Work", Visible = false };
+        Root.Closed += () => Toggle(false);
 
-        var header = Kit.Row(10);
-        header.AddChild(Kit.Icon("briefcase", 24, Kit.Ink));
-        var title = Kit.Words("Work and skills", 27, 760, Kit.Ink);
-        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        header.AddChild(title);
-        var close = new MiniButton("x", Kit.Ink) { Name = "Close", Tip = "Close" };
-        close.Pressed += () => Toggle(false);
-        header.AddChild(close);
-        column.AddChild(header);
-
-        var strip = Kit.Row(8);
-        foreach (var (id, label, icon) in TABS)
+        tabs = new Segments(TABS.Select(t => t.Label).ToArray(), "Work", (label) =>
         {
-            var tabId = id;
-            var btn = new Pill(label, Kit.Clear, 19, 660) { Name = label, Icon = icon, High = 44, Pad = 14 };
-            btn.Pressed += () => Open(tabId);
-            tabs[id] = btn;
-            strip.AddChild(btn);
-        }
-        column.AddChild(strip);
-        column.AddChild(GlassSheet.Divider());
+            var found = TABS.FirstOrDefault(t => t.Label == label);
+            if (!string.IsNullOrEmpty(found.Id)) Open(found.Id);
+        }) { Name = "WorkTabs" };
+        Root.Top.AddChild(tabs);
+        body = Root.Body;
 
-        body = Kit.Column(10);
-        scroll = Fields.Scroll(body, 280);
-        column.AddChild(scroll);
-
-        Ask = new GlassSheet(24) { Name = "WorkAsk", Visible = false };
-        askBody = Kit.Column(10);
-        Ask.AddChild(askBody);
+        Ask = new GlassPanel("At work", AskWidth) { Name = "WorkAsk", Visible = false };
+        askBody = Ask.Body;
     }
 
     /// <summary>The page it is on.</summary>
@@ -80,9 +59,11 @@ public sealed partial class WorkPanel
     public void Open(string id)
     {
         tab = id;
+        var label = TABS.FirstOrDefault(t => t.Id == id).Label;
+        if (!string.IsNullOrEmpty(label)) tabs.Chosen = label;
         drawn = "";
         if (hud.State != null) Fill(hud.State);
-        scroll.ScrollVertical = 0;
+        Root.Rewind();
     }
 
     public void Toggle(bool on, string? at = null)
@@ -115,11 +96,7 @@ public sealed partial class WorkPanel
         asked = key;
         if (ask == null) { Kit.Show(Ask, false); return; }
         HudParts.Clear(askBody);
-
-        var top = Kit.Row(10);
-        top.AddChild(Kit.Icon("briefcase", 24, Kit.Ink));
-        top.AddChild(Kit.Words($"At the {ask.Place}", 24, 760, Kit.Ink));
-        askBody.AddChild(top);
+        Ask.Title = $"At the {ask.Place}";
         askBody.AddChild(Kit.Words(ask.Text, 19, 560, Kit.Ink, wrap: true, most: AskWidth - 52));
         foreach (var (answer, which) in new[] { (ask.First, "first"), (ask.Second, "second") })
         {
@@ -175,7 +152,8 @@ public sealed partial class WorkPanel
 
     void Fill(HudState s)
     {
-        foreach (var (id, btn) in tabs) btn.Ground = id == tab ? Kit.Green : Kit.Clear;
+        var tabLabel = TABS.FirstOrDefault(t => t.Id == tab).Label;
+        if (!string.IsNullOrEmpty(tabLabel)) tabs.Chosen = tabLabel;
         var work = s.Work;
         var duty = s.Duties.FirstOrDefault((d) => d.WorkplaceId == s.DutyHere) ?? s.Duties.FirstOrDefault((d) => d.Running);
         var next = work == null ? "none" : string.Join("|", tab, s.AgentId, duty?.WorkplaceId, duty?.Attendance, duty?.RoutineDone, duty?.Choice, duty?.Demand, tab switch
@@ -203,12 +181,12 @@ public sealed partial class WorkPanel
             var card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
             var box = new StyleBoxFlat
             {
-                BgColor = Kit.Paper, BorderColor = new Color(Kit.Line, 0.85f),
+                BgColor = new Color(Colors.White, 0.90f), BorderColor = new Color(Kit.Ink, 0.14f),
                 ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 10, ContentMarginBottom = 12,
                 AntiAliasingSize = 0.7f,
             };
-            box.SetBorderWidthAll(2);
-            box.SetCornerRadiusAll(5);
+            box.SetBorderWidthAll(1);
+            box.SetCornerRadiusAll(16);
             card.AddThemeStyleboxOverride("panel", box);
             var col = Kit.Column(6);
             var headRow = Kit.Row(8);
@@ -419,19 +397,10 @@ public sealed partial class WorkPanel
     {
         (frameSize, bottomLimit) = (frame, bottom);
         if (frame.X <= 0) return;
-        var width = Mathf.Min(Width, frame.X - 68);
-        var most = bottom - 24;
-        scroll.CustomMinimumSize = Vector2.Zero;
-        Root.Size = new Vector2(width, 0);
-        var around = Root.GetCombinedMinimumSize().Y;
-        var scrollH = Mathf.Min(body.GetCombinedMinimumSize().Y + 8, Mathf.Max(120, most - around));
-        scroll.CustomMinimumSize = new Vector2(width - 52, scrollH);
-        Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(frame.X - 22 - Root.Size.X, bottom - Root.Size.Y).Round();
+        Root.Fit(new Vector2(frame.X - 22, bottom), Mathf.Max(260, bottom - 24));
 
         var askW = Mathf.Min(AskWidth, frame.X - 68);
-        Ask.Size = new Vector2(askW, 0);
-        Ask.Size = new Vector2(askW, Ask.GetCombinedMinimumSize().Y);
+        Ask.Fit(new Vector2((frame.X + askW) / 2, Mathf.Min(frame.Y - 40, 560)), 440);
         var askShown = Kit.Shown(Ask);
         var workShown = Kit.Shown(Root);
         if (askShown && workShown)
@@ -444,7 +413,6 @@ public sealed partial class WorkPanel
             }
             else
             {
-                // Pending shift decision takes priority when the viewport cannot fit both side by side.
                 Root.Visible = false;
                 Ask.Position = new Vector2((frame.X - Ask.Size.X) / 2, 84).Round();
             }
