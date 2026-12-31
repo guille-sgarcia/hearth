@@ -207,6 +207,12 @@ public partial class PlayScript : Node
                 var file = System.IO.Path.Combine(folder, kind);
                 System.IO.File.Delete(file);
                 _snap(file);
+                // (Said, no failure: the game draws it all the same, only a first start is longer. The workflow makes a warning of it.)
+                if (ShaderGather.Missing(GetTree().Root) is { } ungathered)
+                {
+                    foreach (var one in ungathered.Distinct()) GD.Print($"Shaders: not in game/warm: {one}");
+                    if (ungathered.Count == 0) GD.Print("Shaders: all of these are in game/warm");
+                }
                 return System.IO.File.Exists(file) ? null : "no picture was made";
             }
             case "turn":

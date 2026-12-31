@@ -19,10 +19,33 @@ namespace Hearth.Play;
 /// </summary>
 public static class ShaderGather
 {
+    /// <summary>Where the export takes them from.</summary>
+    public const string Folder = "res://warm";
+
     /// <summary>Every material under <paramref name="root"/>, hidden ones too, into <paramref name="folder"/>; how many files are new.</summary>
     public static int Into(string folder, Node root)
     {
         DirAccess.MakeDirRecursiveAbsolute(folder);
+        return Look(folder, root, null);
+    }
+
+    /// <summary>
+    /// What stands in the scene and is not in <see cref="Folder"/>: made or changed since somebody last ran <c>game/tools/gather-shaders.sh</c>. Such a
+    /// shader is compiled at every player's first start. Works in an exported game too; null when that has no such folder at all.
+    /// </summary>
+    public static List<string>? Missing(Node root)
+    {
+        if (ResourceLoader.ListDirectory(Folder).Length == 0) return null;
+        var missing = new List<string>();
+        Look(Folder, root, missing);
+        return missing;
+    }
+
+    /// <param name="missing">Null: write what is not there yet. Else write nothing, and name it here.</param>
+    static int Look(string folder, Node root, List<string>? missing)
+    {
+        // (An export keeps them in another form under the same name, which only the loader finds.)
+        bool There(string path) => missing == null ? FileAccess.FileExists(path) : ResourceLoader.Exists(path);
         var seen = new HashSet<(string, string)>();
         var made = 0;
         folder = folder.TrimEnd('/');
@@ -36,9 +59,10 @@ public static class ShaderGather
             if (Bare(material) is var (bare, key))
             {
                 path = $"{folder}/{Name(key)}.tres";
-                if (!FileAccess.FileExists(path))
+                if (!There(path))
                 {
-                    if (ResourceSaver.Save(bare, path) == Error.Ok) made++;
+                    if (missing != null) missing.Add($"{(material.ResourceName is { Length: > 0 } name ? name : material.GetClass())} ({Name(key)})");
+                    else if (ResourceSaver.Save(bare, path) == Error.Ok) made++;
                     else GD.PushError($"Shaders: {path} could not be written");
                 }
             }
@@ -52,7 +76,13 @@ public static class ShaderGather
                 var layout = $"{(mesh is ArrayMesh own ? (ulong)own.SurfaceGetFormat(surface) : 0)} {(mesh is ArrayMesh or ImmediateMesh ? "" : "plain")} {(mesh is ArrayMesh kind ? kind.SurfaceGetPrimitiveType(surface) : 0)} {mesh is ArrayMesh { } shaped && shaped.GetBlendShapeCount() > 0}";
                 if (!seen.Add((shade, layout))) continue;
                 var path = $"{folder}/{Name(shade + layout)}.res";
-                if (FileAccess.FileExists(path)) continue;
+                if (There(path)) continue;
+                if (missing != null)
+                {
+                    // (Named once: a shader that is not there has none of its layouts there.)
+                    if (ResourceLoader.Exists(shade)) missing.Add($"{(material.ResourceName is { Length: > 0 } name ? name : material.GetClass())} on another layout of vertices ({Name(shade + layout)})");
+                    continue;
+                }
                 if (Triangle(mesh, surface) is not { } one) continue;
                 one.SurfaceSetMaterial(0, GD.Load<Material>(shade));
                 if (ResourceSaver.Save(one, path) == Error.Ok) made++;

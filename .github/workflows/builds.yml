@@ -242,6 +242,11 @@ jobs:
             echo "$name: exit $code"; grep -aE '^(PASS|FAIL|Script|People:|Godot|D3D12)|ERROR' "$name.txt" | head -40
             [ "$code" = 0 ] && [ -s "shots/$name.png" ] || bad=1
           done
+          # A shader nobody gathered is no fault, only a longer first start for every player: said on the run's page, and the run goes on.
+          new="$(cat title.txt house.txt | tr -d '\r' | grep -a '^Shaders: not in game/warm: ' | sed 's/^Shaders: not in game\/warm: //' | sort -u || true)"
+          if [ -n "$new" ]; then echo "::warning title=Shaders not gathered::$(wc -l <<< "$new" | tr -d ' ') drawn in these pictures are not in game/warm. Run game/tools/gather-shaders.sh and commit what changed: $(head -8 <<< "$new" | tr '\n' ',' | sed 's/,$//; s/,/, /g')"
+          elif [ "$(cat title.txt house.txt | grep -ac '^Shaders: all of these are in game/warm')" = 2 ]; then echo "Every shader in these pictures is in game/warm"
+          else echo "::warning title=Shaders not looked at::Nothing was said of the shaders in these pictures: is game/warm in the build?"; fi
           exit $bad
       - if: always()
         uses: actions/upload-artifact@v4
