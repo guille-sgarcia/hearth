@@ -46,7 +46,7 @@ public static class HomeCopies
 
     static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
 
-    public static bool Has(string stem) => stem.StartsWith("home/") || stem is "sofa" or "bedroom/single-bed" or "table" or "dining/dining-chair" or "phone" or "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
+    public static bool Has(string stem) => stem.StartsWith("home/") || stem is "phone" or "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
         or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub" or "kitchen/sink";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
