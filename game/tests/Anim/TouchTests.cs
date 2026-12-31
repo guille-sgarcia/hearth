@@ -57,6 +57,62 @@ public class TouchTests
         Assert.Null(Touches.Of(world, mira)); Assert.Null(Touches.Of(world, jonah));
     }
 
+    /// <summary>
+    /// Whoever puts two bodies at a touch, a play script or a tool or the sim itself, asks <see cref="Touch.May"/> and is refused by <see cref="Touch"/>:
+    /// every kind there is, every pair of ages and stages, both ways round, on what the view is told of them.
+    /// </summary>
+    [Fact]
+    public void NoTouchThereIsPutsAnyoneYoungAtAnythingRomantic()
+    {
+        var world = Lane(); var (a, b) = (Who(world, "mira"), Who(world, "soren")); var parts = BodiesInMotionTests.Person("jeans");
+        Puppet Body(bool grown) { var p = new Puppet { Grown = grown }; p.Wear(parts.Posing, parts.Person.Plan, new Animator(parts.Posing, parts.Person.Plan, 3)); return p; }
+        bool Told(Agent of) { var snap = new SimSnapshot(); snap.Fill(world, 1, 1, 1, 1); return snap.Agents.First((x) => x.Id == of.Id).Grown; }
+        var ages = new (double Years, string Stage)[] { (0.5, "child"), (2, "child"), (5, "child"), (12, "child"), (13, "teen"), (17.999, "teen"), (17.999, "adult"), (18, "teen"), (18, "young"), (30, "child"), (40, "adult"), (80, "elder") };
+        int asked = 0, refused = 0;
+        foreach (var x in ages) foreach (var y in ages)
+        {
+            (a.AgeYears, a.Life!.Stage, b.AgeYears, b.Life!.Stage) = (x.Years, x.Stage, y.Years, y.Stage);
+            bool Adult((double Years, string Stage) z) => z.Years >= 18 && z.Stage is not ("child" or "teen");
+            var (ga, gb) = (Told(a), Told(b)); Assert.Equal(Adult(x), ga); Assert.Equal(Adult(y), gb);
+            foreach (var act in PairActs.All.Values)
+            {
+                Puppet p = Body(ga), q = Body(gb); asked++; bool may = Touch.May(act, p, q);
+                if (Touches.IsRomantic(act.Id)) Assert.Equal(Adult(x) && Adult(y), may);
+                if (may) { new Touch(act, p, q).Release(); continue; }
+                refused++;
+                Assert.ThrowsAny<ArgumentException>(() => new Touch(act, p, q)); Assert.Null(p.Touch); Assert.Null(q.Touch);
+                if (Touches.IsRomantic(act.Id)) Assert.False(Touches.Allows(world, a, b, act.Id));
+            }
+        }
+        Assert.Equal(ages.Length * ages.Length * Touches.ALL.Length, asked); Assert.True(refused > 0);
+        // A body nobody has said anything of, and one with itself.
+        Puppet unsaid = new(), other = new(); foreach (var kind in Touches.ALL.Where(Touches.IsRomantic)) Assert.False(Touch.May(PairActs.For(kind)!, unsaid, other));
+        var one = Body(true); foreach (var act in PairActs.All.Values) Assert.False(Touch.May(act, one, one));
+        Assert.False(Touches.AgesAllow("caress", true, true));
+    }
+
+    /// <summary>In each other's arms, step for step, nothing is allocated: it was 130 to 170 KB each time.</summary>
+    [Theory]
+    [InlineData("kiss")] [InlineData("hug")] [InlineData("long hug")] [InlineData("dance")] [InlineData("hold hands")] [InlineData("high five")] [InlineData("comfort")]
+    public void ATouchAllocatesNothingAsItGoesOn(string kind)
+    {
+        var (a, b, t) = Play(kind, "shirt", "jeans", 1.3f); Vector2 ha = new(-0.55f, 0), hb = new(0.55f, 0);
+        void Frame()
+        {
+            t.Step(1 / 60f);
+            var (p, py) = t.Place(a, ha, MathF.PI / 2, hb); a.MoveTo(p.X, p.Y, py); a.Step(1 / 60f);
+            var (q, qy) = t.Place(b, hb, -MathF.PI / 2, ha); b.MoveTo(q.X, q.Y, qy); b.Step(1 / 60f);
+        }
+        for (int i = 0; i < 10; i++) Frame();
+        long was = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 30; i++) t.Step(1 / 600f);
+        long steps = GC.GetAllocatedBytesForCurrentThread() - was; was = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 20; i++) Frame();
+        long whole = GC.GetAllocatedBytesForCurrentThread() - was;
+        // (Posing a body is 32 bytes by itself, at a touch or not.)
+        Assert.True(steps == 0 && whole <= 20 * 64, $"{kind}: {steps / 30} bytes a step, {whole / 20} a frame with both bodies posed");
+    }
+
     [Fact]
     public void ReadingATouchChangesNothing()
     {
@@ -74,7 +130,7 @@ public class TouchTests
     {
         Puppet Make(string look)
         {
-            var parts = BodiesInMotionTests.Person(look); var body = new Puppet();
+            var parts = BodiesInMotionTests.Person(look); var body = new Puppet { Grown = true };
             body.Wear(parts.Posing, parts.Person.Plan, new Animator(parts.Posing, parts.Person.Plan, 3));
             return body;
         }
@@ -149,7 +205,7 @@ public class TouchTests
     }
     static Puppet Stand(FigureParts of)
     {
-        var posing = new Posing(of.Person.Plan) { Mouth = of.Posing.Mouth }; var body = new Puppet(); body.Wear(posing, of.Person.Plan, new Animator(posing, of.Person.Plan, 3)); return body;
+        var posing = new Posing(of.Person.Plan) { Mouth = of.Posing.Mouth }; var body = new Puppet { Grown = true }; body.Wear(posing, of.Person.Plan, new Animator(posing, of.Person.Plan, 3)); return body;
     }
 
     /// <summary>How deep the skin of one body's part (<paramref name="mine"/>, a bone) is in another's (<paramref name="theirs"/>), in millimetres: every point of it, taken back to the other's body at rest.</summary>
@@ -206,9 +262,9 @@ public class TouchTests
             int[] head = [Bone.Head], trunk = [Bone.Neck, Bone.Chest, Bone.Spine, Bone.Hips], hands = [Bone.HandL, Bone.HandR];
             float Both(int[] mine, int[] theirs) => MathF.Max(Deep(x, a, mine, y, b, theirs), Deep(y, b, mine, x, a, theirs));
             float hh = Both(head, head), hb2 = Both(head, trunk), hand = MathF.Max(Both(hands, trunk), Both(hands, head)), chest = Both([Bone.Chest, Bone.Spine, Bone.Hips], [Bone.Chest, Bone.Spine, Bone.Hips]);
-            float gap = kind == "kiss" ? (Lips(a) - Lips(b)).Length() * 1000 : MathF.Min(b.Plan.Contact.Before(Points(a), b.Posing.Frames(), b.Skeleton), a.Plan.Contact.Before(Points(b), a.Posing.Frames(), a.Skeleton)) * 1000;
+            float gap = kind == "kiss" ? (touch.Kissed(0) - touch.Kissed(1)).Length() * 1000 : MathF.Min(b.Plan.Contact.Before(Points(a).ToArray(), b.Posing.Frames(), b.Skeleton), a.Plan.Contact.Before(Points(b).ToArray(), a.Posing.Frames(), a.Skeleton)) * 1000;
             var line = $"{kind} {name}: {Size(a):0.00} with {Size(b):0.00} m; head in head {hh:0} mm, head in body {hb2:0}, hand in body {hand:0}, trunk in trunk {chest:0}; {(kind == "kiss" ? "lips" : "fronts")} {gap:0} apart; on the way, trunk {way:0} and head {wayHead:0}";
-            report.AppendLine(line); if (way > 6 || wayHead > (kind == "kiss" ? 10 : 8) || hh > 10 || hb2 > 6 || hand > 12 || chest > 6 || gap > (kind == "kiss" ? 28 : 55)) bad.Add(line);
+            report.AppendLine(line); if (way > 6 || wayHead > (kind == "kiss" ? 10 : 8) || hh > 10 || hb2 > 6 || hand > 12 || chest > 6 || gap > (kind == "kiss" ? touch.Brow ? 42 : 28 : 55)) bad.Add(line);
         }
         if (System.Environment.GetEnvironmentVariable("HEARTH_REPORT") is { Length: > 0 } to) System.IO.File.AppendAllText(to, report.ToString());
         Assert.True(bad.Count == 0, string.Join("\n", bad));
@@ -380,6 +436,24 @@ public class TouchTests
         Assert.True(Touches.Of(world, a)!.Leads ^ Touches.Of(world, b)!.Leads); Assert.Equal(Touches.Of(world, a)!.Stamp, Touches.Of(world, b)!.Stamp);
         foreach (var guest in world.Agents) if (guest != a && guest != b) Assert.Null(Touches.Of(world, guest));
         b.Life!.Stage = "teen"; Assert.Null(Touches.Of(world, a));
+    }
+
+    /// <summary>A husband and wife who are guests at someone else's wedding do not dance as the couple (or kiss, or take hands for it).</summary>
+    [Fact]
+    public void MarriedGuestsAreNotTheCouple()
+    {
+        var w = Lane(); w.Society.Groups.Clear(); w.Life!.Bonds.Clear();
+        Agent a = Who(w, "mira"), b = Who(w, "soren"); Assert.True(LifeStages.RomanceFits(w, a, b));
+        Life.Couple(w, a, b, "partners"); Life.BondOf(w, a.Id, b.Id)!.Union = "married"; w.Clock.Minute = 1080;
+        var item = Happenings.HostGathering(w, "jonah", "wedding", "Wedding", w.Clock.Day, 1080, 1260, "cinder-green", ["adele", "mira", "soren"])!; Happenings.Advance(w);
+        foreach (var p in new[] { a, b })
+        {
+            Actions.CancelAction(w, p); (p.X, p.Z) = (item.X + (p == a ? 1.1 : 1.7), item.Z);
+            Channels.Place(Channels.EnsureChannels(p), new Hearth.Core.Sim.Action { Type = "linger", EventId = item.Id, Remaining = 30, Label = item.Title }); Channels.Mirror(p);
+        }
+        Assert.Null(Touches.Of(w, a)); Assert.Null(Touches.Of(w, b));
+        Reactions.Stage(w, "married", a, b); Assert.Null(Touches.Of(w, a));
+        item.HostId = b.Id; Assert.NotNull(Touches.Of(w, a));
     }
 
     /// <summary>A palm held up or laid flat has its fingers straight on from it, not bent over at the first joint.</summary>

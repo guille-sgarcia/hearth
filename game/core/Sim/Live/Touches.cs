@@ -23,12 +23,20 @@ public static class Touches
 
     public static bool IsRomantic(string kind) => ROMANTIC.Contains(kind);
 
+    /// <summary>
+    /// The rule nothing gets round, for whoever puts two at a touch, the sim, a play script or a tool: a romantic one is between two grown
+    /// people (<see cref="Grown.Is(Agent)"/>), no grown person shoves a child, and only a child is picked up, by someone grown.
+    /// A kind there is no touch for is none.
+    /// </summary>
+    public static bool AgesAllow(string kind, bool leadGrown, bool otherGrown) =>
+        IsRomantic(kind) ? leadGrown && otherGrown : kind switch { SHOVE => leadGrown == otherGrown, PICK_UP => leadGrown && !otherGrown, _ => System.Array.IndexOf(ALL, kind) >= 0 };
+
     /// <summary>May these two do this at all?</summary>
     public static bool Allows(World world, Agent a, Agent b, string kind)
     {
+        if (!AgesAllow(kind, Grown.Is(a), Grown.Is(b))) return false;
         if (IsRomantic(kind)) return LifeStages.RomanceFits(world, a, b);
-        if (kind == SHOVE) return Grown.Is(a) == Grown.Is(b);
-        if (kind == PICK_UP) return Grown.Is(a) && Aging.YearsOf(b) < 8;
+        if (kind == PICK_UP) return Aging.YearsOf(b) < 8;
         return true;
     }
 
@@ -65,6 +73,8 @@ public static class Touches
     {
         if (agent.Action is not { Type: "linger", EventId: { } id } || Happenings.EventById(world, id) is not { Kind: "wedding" } party || Life.PartnerOf(world, agent.Id) is not { } withId) return null;
         if (world.Agents.FirstOrDefault((one) => one.Id == withId) is not { Life: not null, Action: { Type: "linger" } there } other || there.EventId != id) return null;
+        // (A husband and wife among the guests are not at their own.)
+        if (party.HostId is not { } host || host != agent.Id && host != withId) return null;
         if (Math.Abs(agent.X - other.X) + Math.Abs(agent.Z - other.Z) > 2.4 || SocialModel.GroupOf(world, withId) != null) return null;
         if (Life.BondOf(world, agent.Id, withId) is not { Union: "engaged" or "married" } bond || bond.MeetingId != id && bond.Union == "engaged") return null;
         var vows = world.Life?.Scenes?.LastOrDefault((s) => s.Kind == "married" && (s.A == agent.Id && s.B == withId || s.A == withId && s.B == agent.Id));

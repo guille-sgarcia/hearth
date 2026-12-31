@@ -448,7 +448,7 @@ public partial class Studio : Node3D
         // (Beside: the other on the lead's left; both face the camera.)
         Vector2 ha = act.Beside ? new(-off, 0) : new(-off, 0), hb = new(off, 0);
         float ya = act.Beside ? 0 : MathF.PI / 2, yb = act.Beside ? 0 : -MathF.PI / 2;
-        if (_filmTime < 1e-4f) { _touch?.Release(); _touch = null; foreach (var p in new[] { a, b }) { p.Mood = Hearth.Anim.FaceMap.For("content", 0.3f); p.Puppet.Ground = (_, _) => 0; p.SetPose(kind, 0); p.Motion.Primed = false; } }
+        if (_filmTime < 1e-4f) { _touch?.Release(); _touch = null; foreach (var p in new[] { a, b }) { p.Mood = Hearth.Anim.FaceMap.For("content", 0.3f); p.Puppet.Ground = (_, _) => 0; p.Puppet.Grown = Growth.Grown(p.Look); p.SetPose(kind, 0); p.Motion.Primed = false; } }
         if (_touch is null && _filmTime >= 0.3f && _filmTime < 0.4f) _touch = new Touch(act, a.Puppet, b.Puppet);
         if (_touch is { } t)
         {

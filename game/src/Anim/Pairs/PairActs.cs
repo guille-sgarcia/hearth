@@ -11,7 +11,9 @@ public enum On
     BackHigh, BackLow,
     /// <summary>The top of a shoulder; the outside of an upper arm.</summary>
     Shoulder, UpperArm,
-    Cheek, Chest, Waist, Armpit, Seat,
+    Cheek, Chest, Waist, Armpit,
+    /// <summary>Of one who sits across the arms: under the seat on the side away from who has them, and the top of the thighs at the knee.</summary>
+    Seat, Lap,
     /// <summary>Not on anyone: from the middle between the two, at the lower pair of shoulders. Both roles find the same point.</summary>
     Between,
 }
@@ -171,9 +173,11 @@ public static class PairActs
                 new("delight", new PairHand(-1, On.Between, V(-0.0f, 0.27f, -0.012f), V(0, 1, 0.16f), V(0, 0, 1), V(0.55f, -0.85f, 0.1f), 0.2f, 0.27f, 0.5f, 0.45f, Fist.Flat) { Sharp = true }) { Watches = true, Lean = 0.06f, Before = "delight", After = "delight" },
                 new("delight", new PairHand(-1, On.Between, V(-0.0f, 0.27f, -0.012f), V(0, 1, 0.16f), V(0, 0, 1), V(0.55f, -0.85f, 0.1f), 0.2f, 0.27f, 0.5f, 0.45f, Fist.Flat) { Sharp = true }) { Watches = true, Lean = 0.06f, Before = "delight", After = "delight" })
                 { Level = 0.5f, Let = 0.3f },
+            // (Not astride their front: a leg and half a skirt went through the back. The child sits across the arm, one side to them and an arm round
+            // their neck; the left hand has them under the seat, the right lies on the knees.)
             new("pick up", 0.8f, 7, 0.9f, 0.10f,
-                new("delight", new PairHand(1, On.Seat, V(0.02f, 0, 0), V(0.95f, 0, 0.2f), V(0, 1, 0), V(0.7f, -0.8f, -0.2f), 0.9f, 6.9f, 0.4f), new PairHand(-1, On.BackLow, V(0.02f, 0.05f, 0), V(0.8f, 0.5f, 0), V(0, 0, 1), V(0.9f, -0.5f, 0.1f), 0.95f, 6.9f, 0.4f)) { Watches = true, Tilt = 0.12f, Lean = -0.05f, Before = "delight", After = "smile" },
-                new("delight", Over(1, 6.8f, 1.0f), Over(-1, 6.8f, 1.05f)) { Turn = 0.3f, Tilt = 0.2f, Before = "delight", After = "delight" })
+                new("delight", new PairHand(1, On.Seat, V(0, 0, 0), V(1, -0.05f, 0.1f), V(-0.1f, 0.55f, 0.83f), V(0.9f, -0.75f, -0.2f), 0.42f, 6.9f, 0.5f, 0.5f, Fist.Open), new PairHand(-1, On.Lap, V(0, 0, 0), V(-1, -0.1f, 0.1f), V(0, 0, -1), V(0.8f, -0.75f, 0.1f), 0.62f, 6.8f, 0.5f, 0.5f, Fist.Open)) { Watches = true, Tilt = -0.06f, Lean = -0.05f, Before = "delight", After = "smile" },
+                new("delight", new PairHand(-1, On.Shoulder, V(0.045f, 0, 0.004f), V(0.25f, 0.05f, -0.97f), V(0, -1, 0), V(0.75f, 0.7f, 0.35f), 0.75f, 6.7f, 0.55f, 0.5f, Fist.Open)) { Watches = true, Tilt = -0.10f, Before = "delight", After = "delight" })
                 { Lifts = true, Held = true, Level = 1, Let = 0.1f },
             new("shove", 0.45f, 0.75f, 0.7f, 0.33f,
                 new("affront", new PairHand(1, On.Chest, V(-0.02f, 0.02f, 0), V(0.05f, 0.9f, 0.3f), V(0, 0, -1), V(0.9f, -0.35f, 0), 0.12f, 0.24f, 0.45f, 0.4f, Fist.Flat) { Sharp = true },

@@ -466,6 +466,34 @@ switch (args.FirstOrDefault())
         Raster.Png(Get("out", "bed.png"), sheet, cols * w, looks.Count * beds.Count * h);
         break;
     }
+    case "pairs":
+    {
+        // Two dressed bodies at a touch, of any two heights: a row a pair, from both sides, and what is measured of them.
+        // --kinds=kiss,hug --pairs=tall/short,... (names of Pairs.Bodies) --at=1.2,2.2 (seconds from the start) --out=FILE.png
+        var kinds = Get("kinds", "kiss").Split(','); var pairs = Get("pairs", "tall/short").Split(',').Select(x => x.Split('/')).ToList();
+        var at = Get("at", "0.9,1.6,2.6").Split(',').Select(x => float.Parse(x, CultureInfo.InvariantCulture)).ToArray(); float[] yaws = Get("yaws", "0.15,3.3").Split(',').Select(x => float.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+        int side = (int)Val("size", 300), cols = at.Length * yaws.Length, row = 0; var sheet = new byte[cols * side * kinds.Length * pairs.Count * side * 3];
+        foreach (var kind in kinds) foreach (var two in pairs)
+        {
+            var run = new Pairs(kind, two[0], two[1]);
+            for (int i = 0; i < at.Length; i++)
+            {
+                while (run.Time < at[i]) run.Step();
+                run.Skin();
+                for (int y = 0; y < yaws.Length; y++)
+                {
+                    var raster = new Raster(side, side); var focus = new Vector3(0, (float)Val("focus", 0.95f), 0);
+                    raster.Look(focus + new Vector3(MathF.Sin(yaws[y]), 0.10f, MathF.Cos(yaws[y])) * 4.4f, focus, (float)Val("fov", 27));
+                    foreach (var m in new[] { run.A, run.B }) foreach (var k in m.Meshes) raster.Draw(k.At, k.Normal, k.Index, v => k.Colour[v], k.TwoSided);
+                    raster.Into(sheet, cols * side, (i * yaws.Length + y) * side, row * side);
+                }
+                Console.WriteLine($"{kind,-11}{two[0]}/{two[1],-9} at {at[i]:0.00}: {run.Measure()}");
+            }
+            row++;
+        }
+        if (Get("out", "") is { Length: > 0 } to) Raster.Png(to, sheet, cols * side, kinds.Length * pairs.Count * side);
+        break;
+    }
     case "leaps":
     {
         // Put into another pose, another place or another direction between two frames: what the cloth, the hair and the cords make of it.

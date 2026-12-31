@@ -39,6 +39,7 @@ public partial class LittleOnes : Node3D
         public Random Dice = new();
     }
     readonly Dictionary<string, Ways> _ways = new();
+    long _world;
     /// <summary>The grown people, for whoever picks one up or comes near.</summary>
     public PeopleView? Grown { get; set; }
 
@@ -51,6 +52,12 @@ public partial class LittleOnes : Node3D
     {
         if (snap.Infants.Count == 0 && _bundles.Count == 0 && _walkers == null) return;
         _dt = MathF.Min(0.1f, (float)GetProcessDeltaTime()); _time += _dt;
+        if (snap.WorldVersion != _world)
+        {
+            _world = snap.WorldVersion;
+            foreach (var way in _ways.Values) { way.Arms?.Release(); way.Arms = null; way.Placed = false; }
+            _walkers?.Arrive();
+        }
         _seen.Clear();
         _snap.Agents.Clear();
         _snap.Objects.Clear();
@@ -201,6 +208,7 @@ public partial class LittleOnes : Node3D
         if (infant.HeldBy is not { } id || Grown?.Of(id) is not { Visible: true, Kind: not (PoseKind.Sleep or PoseKind.Sit) } them || _walkers?.Of(infant.Id) is not { Visible: true } one || them.Puppet.Touch != null) return;
         if (new Vector2(them.Motion.X, them.Motion.Z).DistanceTo(way.At) > 2.2f) (way.At, way.Yaw) = (new Vector2(them.Motion.X, them.Motion.Z) + new Vector2(them.Basis.Z.X, them.Basis.Z.Z).Normalized() * 0.7f, them.Rotation.Y + MathF.PI);
         way.Body.Do(Doing.Stand);
+        if (!Touch.May(PairActs.For(Touches.PICK_UP)!, them.Puppet, one.Puppet)) return;
         way.Arms = new Touch(PairActs.For(Touches.PICK_UP)!, them.Puppet, one.Puppet);
     }
 

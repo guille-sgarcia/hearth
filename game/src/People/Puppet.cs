@@ -82,6 +82,8 @@ public sealed class Puppet
     }
     /// <summary>What they are at with someone else, body to body (null: nothing).</summary>
     public Touch? Touch;
+    /// <summary>A grown person's body. Whoever puts one in the world says so; until then nobody may be put at anything romantic (<see cref="People.Touch.May"/>).</summary>
+    public bool Grown;
     /// <summary>A small child's own way of getting about and carrying on (null: anyone else).</summary>
     public Little? Little;
     public bool PlantFeet = true;
@@ -118,6 +120,9 @@ public sealed class Puppet
         Kind = kind;
         Anim?.Play(kind, t);
     }
+
+    /// <summary>The next <see cref="MoveTo"/> is not a way they go: they are there, turned so.</summary>
+    public void Put() => _placed = false;
 
     public void MoveTo(float x, float z, float heading)
     {

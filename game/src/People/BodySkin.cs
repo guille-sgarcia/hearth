@@ -68,7 +68,12 @@ public sealed class BodySkin
     {
         if (r < 0 || c < 0 || r > rows - 1 || c > cols - 1) return float.NaN;
         int j = Math.Min(rows - 2, (int)r), k = Math.Min(cols - 2, (int)c); float u = r - j, v = c - k, sum = 0, w = 0;
-        foreach (var (at, much) in new[] { (j * cols + k, (1 - u) * (1 - v)), (j * cols + k + 1, (1 - u) * v), ((j + 1) * cols + k, u * (1 - v)), ((j + 1) * cols + k + 1, u * v) }) if (much > 0 && !float.IsNaN(of[at])) { sum += of[at] * much; w += much; }
+        // (Asked some thousands of times a frame in an embrace: nothing is made here.)
+        for (int i = 0; i < 4; i++)
+        {
+            float much = (i < 2 ? 1 - u : u) * (i % 2 == 0 ? 1 - v : v), z = of[(j + i / 2) * cols + k + i % 2];
+            if (much > 0 && !float.IsNaN(z)) { sum += z * much; w += much; }
+        }
         return w > 0.3f ? sum / w : float.NaN;
     }
 
@@ -97,7 +102,7 @@ public sealed class BodySkin
     static readonly int[] Trunk = [Bone.Chest, Bone.Spine, Bone.Hips, Bone.LegL, Bone.LegR];
 
     /// <summary>How far the nearest of <paramref name="points"/> (of the world) is before the front of this trunk (metres; below 0: in it), as it is posed.</summary>
-    public float Before(IEnumerable<Vector3> points, Transform3D[] frames, Transform3D skeleton)
+    public float Before(ReadOnlySpan<Vector3> points, Transform3D[] frames, Transform3D skeleton)
     {
         Span<Transform3D> back = stackalloc Transform3D[Trunk.Length]; float least = float.PositiveInfinity, scale = skeleton.Basis.Scale.X;
         for (int i = 0; i < Trunk.Length; i++) back[i] = (skeleton * frames[Trunk[i]]).AffineInverse();
@@ -110,8 +115,11 @@ public sealed class BodySkin
         return least;
     }
 
+    /// <summary>How far forward the face is at a place (body metres at rest; NaN: none there).</summary>
+    public float Face(float x, float y) => Read(_face, _fy, Fx, (y - _headY) / Df, x / Df + Fx / 2);
+
     /// <summary>How far the nearest of <paramref name="points"/> is before this face, as it is held (metres; below 0: in it).</summary>
-    public float Ahead(IEnumerable<Vector3> points, Transform3D[] frames, Transform3D skeleton)
+    public float Ahead(ReadOnlySpan<Vector3> points, Transform3D[] frames, Transform3D skeleton)
     {
         var back = (skeleton * frames[Bone.Head]).AffineInverse(); float least = float.PositiveInfinity, scale = skeleton.Basis.Scale.X;
         foreach (var p in points) { var l = back * p + _plan.Joints[Bone.Head]; if (l.Z < _plan.Joints[Bone.Head].Z) continue; float z = Read(_face, _fy, Fx, (l.Y - _headY) / Df, l.X / Df + Fx / 2); if (!float.IsNaN(z)) least = MathF.Min(least, (l.Z - z) * scale); }
@@ -119,7 +127,7 @@ public sealed class BodySkin
     }
 
     /// <summary>How far the nearest of <paramref name="points"/> is beside this head, on its <paramref name="side"/> (1: its own left).</summary>
-    public float Beside(IEnumerable<Vector3> points, Transform3D[] frames, Transform3D skeleton, float side)
+    public float Beside(ReadOnlySpan<Vector3> points, Transform3D[] frames, Transform3D skeleton, float side)
     {
         var back = (skeleton * frames[Bone.Head]).AffineInverse(); float least = float.PositiveInfinity, scale = skeleton.Basis.Scale.X;
         foreach (var p in points) { var l = back * p + _plan.Joints[Bone.Head]; float x = Side(l.Y, l.Z); if (!float.IsNaN(x)) least = MathF.Min(least, (l.X * side - x) * scale); }
