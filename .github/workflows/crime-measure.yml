@@ -1,0 +1,24 @@
+# Temporary, for work on swarm/crime. Goes before the last commit.
+name: crime-measure
+on:
+  push:
+    branches: [swarm/crime]
+permissions:
+  contents: read
+jobs:
+  causes:
+    if: contains(github.event.head_commit.message, '[causes]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [0, 6, 12, 18]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: |
+          for n in 1 2 3 4 5 6; do echo "$((83000+${{ matrix.from }}+n)) 112"; done |
+            xargs -P3 -I{} sh -c 'HEARTH_CAUSES="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~CrimeCauses --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth"; true'
