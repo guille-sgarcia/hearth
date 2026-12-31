@@ -51,7 +51,7 @@ Asking out, vows and partings belong to the social stories (`Sim/Social/SocialSt
 
 ## Work
 
-Each workplace has six moments of its own, told in its trade with its own two people. Every answer has something to come of it (`WorkEchoes`), and what comes back follows how the try went (`StoryLater.Well`). Which answer is put first changes by the day.
+Each workplace has six moments of its own, told in its trade with its own two people. Every answer has something to come of it (`WorkEchoes`), and what comes back follows how the try went (`StoryLater.Well`). Which answer is put first changes by the day. What comes up is put to the player for everybody of their household (`WorkMoments.Waiting(world)`, `HudState.WorkAsk`; `Name` is empty for the one being steered), and without an answer nothing is decided. A household of several earners is asked no more often than one earner is.
 
 ## Goals
 
