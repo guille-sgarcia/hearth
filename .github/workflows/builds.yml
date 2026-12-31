@@ -88,7 +88,8 @@ jobs:
           SHA: ${{ github.sha }}
         run: HEARTH_BUILD="${SHA:0:8}" game/tools/export.sh "$RUNNER_TEMP/out" windows macos
       - name: The binding tool takes only what it knows
-        run: game/tools/keep-alive/check.sh "$(dotnet nuget locals global-packages --list | sed 's/^[^:]*: *//')/godotsharp/4.7.2/lib/net8.0/GodotSharp.dll"
+        run: |
+          game/tools/keep-alive/check.sh "$(dotnet nuget locals global-packages --list | sed 's/^[^:]*: *//')/godotsharp/4.7.2/lib/net8.0/GodotSharp.dll"
 
       # The people who ship ready-cut must be the people the game would cut itself: once more from nothing, and beside those the
       # last run cut (a file is named after the code it comes from: the same name with other contents is a stale figure to come).
