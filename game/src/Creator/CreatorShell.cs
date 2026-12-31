@@ -184,6 +184,8 @@ public partial class CreatorShell : Control
         strip.Pad(16, 12);
         AddChild(strip);
 
+        nameTag.AddChild(nameWords);
+        AddChild(nameTag);
         overlay.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(overlay);
         Resized += Arrange;
@@ -475,6 +477,9 @@ public partial class CreatorShell : Control
             pick.Of(people[m.Index].AgentId ?? $"new:{m.Index}");
             pick.Pressed += () => Run(t.SelectMember(m.Index));
             pick.SetMeta("fk", $"member:{m.Index}");
+            var called = pick.Tip;
+            pick.FocusEntered += () => TagWith(pick, called);
+            pick.FocusExited += () => TagWith(null, "");
             members.AddChild(pick);
             if (m.Selected && t.CanRemove) members.AddChild(Small("x", CreatorText.Fmt(CreatorText.RemovePerson, m.First), () => RemoveMember(m.Index), $"member-rm:{m.Index}"));
         }
@@ -493,6 +498,24 @@ public partial class CreatorShell : Control
         undo.Tip = $"{t.UndoTitle} (Ctrl+Z)";
         redo.Tip = $"{t.RedoTitle} (Ctrl+Shift+Z)";
         looksBtn.On = vm.Drawer.Zone == "looks";
+    }
+
+    readonly Caption nameTag = new(16, 8) { Visible = false };
+    readonly Label nameWords = HudParts.Text("CrHint");
+
+    /// <summary>Whose round the keyboard is on, under it: the pointer has its tooltip for that.</summary>
+    void TagWith(Control? round, string name)
+    {
+        nameTag.Visible = round != null && Nav.On;
+        if (!nameTag.Visible) return;
+        nameWords.Text = name;
+        HudParts.Later(nameTag, () =>
+        {
+            if (!IsInstanceValid(round)) return;
+            nameTag.ResetSize();
+            var at = round!.GetGlobalRect();
+            nameTag.Position = new Vector2(Math.Max(Edge, at.GetCenter().X - nameTag.Size.X / 2), at.End.Y + 14);
+        });
     }
 
     Control AddMenu()
@@ -740,6 +763,14 @@ public partial class CreatorShell : Control
         Callable.From(() => HudParts.FirstFocus(content)?.GrabFocus()).CallDeferred();
     }
 
+    /// <summary>Opens a menu or the question on leaving (for previews).</summary>
+    public void OpenUp(string what) => HudParts.Later(this, () =>
+    {
+        if (what == "shuffle") OpenShuffleMenu();
+        else if (what == "add") OpenMenu(members.GetChild<Control>(-1), AddMenu());
+        else Confirm(CreatorText.CancelQ, CreatorText.CancelBody, CreatorText.Discard, true, () => { }, CreatorText.KeepEditing);
+    });
+
     bool CloseMenu()
     {
         if (menu == null) return false;
@@ -917,6 +948,7 @@ public partial class CreatorShell : Control
     {
         if (e is InputEventKey { Pressed: true, Keycode: Key.Tab }) Nav.On = true;
         else Nav.See(e);
+        if (nameTag.Visible && !Nav.On) nameTag.Visible = false;
     }
 
     /// <summary>Tab with nothing focused starts keyboard use at the rail (and never reaches the game).</summary>

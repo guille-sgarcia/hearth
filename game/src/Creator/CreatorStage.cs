@@ -16,7 +16,8 @@ namespace Hearth.Creator;
 /// finished build already shows is dropped. The figure on show stays until its replacement is ready.
 /// The camera is the core <see cref="Turntable"/>: framings per region, drag to turn, wheel to zoom.
 /// The stage is as large as the window and lies under all of the creator's glass, which shows it blurred; the figure stands in the
-/// middle of the part left free (<see cref="Free"/>). It is drawn while something on it moves and rests otherwise.
+/// middle of the part left free (<see cref="Free"/>). While the figure turns, walks or changes it is drawn on every frame; while they
+/// stand there, blink and their hair stirs, thirty times a second.
 /// </summary>
 public partial class CreatorStage : SubViewport
 {
@@ -383,10 +384,32 @@ public partial class CreatorStage : SubViewport
         }
         if (person != null && pose == PoseKind.Walk) { person.Phase += (float)delta * person.Figure.Posing.WalkRate(person.StillWalkSpeed, 1); Wake(0.5); }
         if (Fitting || Settling) Wake(1);
-        // (Someone who stands still is not drawn again and again.)
-        var draws = awake > 0 ? UpdateMode.Always : UpdateMode.Disabled;
+        Blink((float)delta);
         awake -= delta;
-        if (RenderTargetUpdateMode != draws) RenderTargetUpdateMode = draws;
+        since += delta;
+        if (awake > 0) { if (RenderTargetUpdateMode != UpdateMode.Always) RenderTargetUpdateMode = UpdateMode.Always; since = 0; }
+        else if (since < Calm) { if (RenderTargetUpdateMode != UpdateMode.Disabled) RenderTargetUpdateMode = UpdateMode.Disabled; }
+        else { RenderTargetUpdateMode = UpdateMode.Once; since %= Calm; }
+    }
+
+    /// <summary>How long a picture of someone at rest stands (a little less than two frames at sixty, or it would wait for a third).</summary>
+    const double Calm = 1 / 32.0;
+    double since;
+    float blinkIn = 2.5f;
+    bool shut;
+
+    /// <summary>The lids close and open again in a fifth of a second, every few seconds.</summary>
+    void Blink(float dt)
+    {
+        const float Long = 0.2f;
+        if (person == null || pose == PoseKind.Sleep) return;
+        blinkIn -= dt;
+        if (blinkIn > 0) return;
+        var open = blinkIn < -Long;
+        if (open) blinkIn = 2.2f + GD.Randf() * 3.4f;
+        if (open && !shut) return;
+        shut = !open;
+        person.Express("blink", open ? 0 : MathF.Sin(-blinkIn / Long * MathF.PI));
     }
 
     (Vector3 At, Vector3 To, float Yaw) seen = (Vector3.Inf, Vector3.Inf, 0);
