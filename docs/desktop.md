@@ -40,7 +40,8 @@ starts as on a new machine, and the flag `--strain` collects garbage all the tim
 (`NoScreen.cs`). Both write saves and `cold.sh` deletes the game's folder: give them a `HOME`, `APPDATA` or `XDG_DATA_HOME` of their own.
 
 Closing waits for the save, then for work of our own (eight seconds at most), then gives the engine four seconds and ends the process (`WayOut.cs`): a
-driver still making a shader held a first start's window for twenty.
+driver still making a shader held a first start's window for twenty. Such an end has exit code 86, says "Way out: cut short" and leaves a line in
+`way-out.txt` in the game's folder; `quits.sh`, `loads.sh` and the bench count it as a failure (`--hang-at-end` makes one).
 
 The Mac app is signed on a Mac (`game/tools/sign-macos.sh`, with Apple's `codesign` and `game/tools/macos.entitlements`). The signature
 Godot writes from Linux passes `codesign --verify`, but macOS 26 kills the app at once: "failed parsing DER entitlements". So

@@ -26,29 +26,46 @@ public static class WayOut
         People.Figure.Closing = true;
         EndIn(20);
     }
-    /// <summary>The code the game was asked to end with.</summary>
-    public static int Code;
+    /// <summary>The code of a game whose end hung and was cut short. Nothing of the player's is lost by it, but it is no good end, and nobody who counts ends may take it for one.</summary>
+    public const int CUT_SHORT = 86;
+    /// <summary>A test's: the end hangs, as an engine that waits for ever (<c>--hang-at-end</c>).</summary>
+    public static bool Hang;
 
     /// <summary>
-    /// If the engine is still here after so many seconds, the process ends without it: with the code it was to end with, and with nothing run on the way.
+    /// If the engine is still here after so many seconds, the process ends without it: with <see cref="CUT_SHORT"/>, a line that says so, and with nothing run on the way.
     /// (Not by <c>OS.Kill</c>: that asks an engine that may be half gone, and crashed.)
     /// </summary>
-    static void EndIn(int seconds) => new Thread(() =>
+    public static void EndIn(int seconds)
     {
-        Thread.Sleep(seconds * 1000);
-        End();
-    }) { IsBackground = true, Name = "Hearth way out" }.Start();
+        var note = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://"), "way-out.txt");
+        var game = AppVersion.Full;
+        new Thread(() =>
+        {
+            Thread.Sleep(seconds * 1000);
+            var line = $"Way out: cut short. The game had nothing left to do and was still there after {seconds} s; exit {CUT_SHORT}";
+            // (Not by the engine's own printing, which may be what hangs; and not for ever.)
+            var tell = new Thread(() =>
+            {
+                try { Console.Error.WriteLine(line); Console.Error.Flush(); } catch (Exception) { /* (Nobody listens.) */ }
+                try { System.IO.File.AppendAllText(note, FormattableString.Invariant($"{DateTime.UtcNow:u} {game}: {line}\n")); } catch (Exception) { /* (Nor is there a place for it.) */ }
+            }) { IsBackground = true };
+            tell.Start();
+            tell.Join(1000);
+            End(CUT_SHORT);
+        }) { IsBackground = true, Name = "Hearth way out" }.Start();
+    }
 
-    public static void End()
+    /// <summary>End the process now, with nothing run on the way.</summary>
+    public static void End(int code)
     {
-        if (OperatingSystem.IsWindows()) TerminateProcess(-1, (uint)Code);
+        if (OperatingSystem.IsWindows()) TerminateProcess(-1, (uint)code);
         else
         {
             // (What was printed last; but not for ever, if somebody holds it.)
             var write = new Thread(() => _ = fflush(0)) { IsBackground = true };
             write.Start();
             write.Join(500);
-            _exit(Code);
+            _exit(code);
         }
     }
     [System.Runtime.InteropServices.DllImport("kernel32")] static extern bool TerminateProcess(nint process, uint code);
@@ -91,5 +108,6 @@ public static class WayOut
         // Everything of the player's is written. What the engine may still wait for is a shader the card's driver is making: on a first start, closed
         // soon, that was twenty seconds with a dead window, and a crash after it.
         EndIn(4);
+        if (Hang) Thread.Sleep(Timeout.Infinite);
     }
 }
