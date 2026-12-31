@@ -50,9 +50,12 @@ public static class NewGames
         {
             var home = world.Households.FirstOrDefault((one) => one.HomeChunkId == house && one.MemberIds.Count > 0);
             var names = home?.MemberIds.Select((id) => Life.NameOf(world, id)).ToList() ?? new List<string>();
-            return (House: new StartHouse(house, Layout.StructureById(house)?.Name ?? house, names.Count > 0 ? Journal.And(names) : "", Casting.Sleeps(world, house)), names.Count);
+            return (House: new StartHouse(house, Layout.StructureById(house)?.Name ?? house, names.Count > 0 ? Journal.And(names) : "", Beds(world, house)), names.Count);
         })
         .OrderBy((row) => row.Count).ThenByDescending((row) => row.House.Sleeps).Select((row) => row.House).ToList();
+
+    /// <summary>How many it sleeps when the game begins: a house that is not fitted out yet will be.</summary>
+    static int Beds(World world, string house) => world.Buildings.ContainsKey(house) ? Casting.Sleeps(world, house) : LaneInteriors.Sleeps(house);
 
     /// <summary>The house a plan moves into: its own choice, else the first that sleeps them all, of the empty ones and then of the least lived in.</summary>
     public static StartHouse HouseFor(World world, HouseholdPlan plan)
@@ -94,7 +97,11 @@ public static class NewGames
         if (game.Own == null && game.Lane != FRESH) return Begin(game.Seed, game.HouseholdId, game.AgentId, chance);
         if (game.Own?.Problem() is { } wrong) throw new ArgumentException(wrong);
         var world = Lane(game.Lane, game.Seed);
-        if (game.Own is not { } plan) return Start(world, game.HouseholdId, game.AgentId, chance);
+        if (game.Own is not { } plan)
+        {
+            Fit(world, game);
+            return Start(world, game.HouseholdId, game.AgentId, chance);
+        }
         var house = HouseFor(world, plan).Id;
         Casting.Vacate(world, house);
         // (Two posts to a place: a neighbour who had one of theirs never did.)
@@ -104,8 +111,17 @@ public static class NewGames
         if (world.Agents.FirstOrDefault((agent) => agent.Id == played) is not { } chosen || !Grown.Is(chosen)) played = ids.First((id) => world.Agents.Any((agent) => agent.Id == id && Grown.Is(agent)));
         Casting.Open(world, played);
         Casting.MovedIn(world, ids);
+        Fit(world, game);
         foreach (var agent in world.Agents) Moods.Refresh(world, agent);
         return Start(world, null, null, chance);
+    }
+
+    /// <summary>The houses of a lane of other people, fitted out for whoever lives in them by now. (The classic lane's are already.)</summary>
+    static void Fit(World world, NewGame game)
+    {
+        if (game.Lane != FRESH) return;
+        LaneInteriors.Live(world);
+        foreach (var agent in world.Agents) Moods.Refresh(world, agent);
     }
 
     static World Start(World world, string? householdId, string? agentId, double? chance)

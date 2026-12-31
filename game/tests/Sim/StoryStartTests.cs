@@ -120,8 +120,9 @@ public class StoryStartTests
     [InlineData(NewGames.CLASSIC, "moss-house", 8)]
     [InlineData(NewGames.CLASSIC, "orchard-house", 8)]
     [InlineData(NewGames.CLASSIC, "willow-house", 8)]
-    [InlineData(NewGames.FRESH, "ash-house", 3)]
-    [InlineData(NewGames.FRESH, "cedar-house", 4)]
+    [InlineData(NewGames.FRESH, "ash-house", 8)]
+    [InlineData(NewGames.FRESH, "cedar-house", 7)]
+    [InlineData(NewGames.FRESH, "birch-house", 7)]
     [InlineData(NewGames.FRESH, "maple-house", 8)]
     public void AHouseHasTheBedsTheMenuSays(string lane, string house, int beds)
     {

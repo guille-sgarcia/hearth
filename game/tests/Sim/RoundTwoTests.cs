@@ -168,16 +168,15 @@ public class RoundTwoTests
     [Fact]
     public void ShortOfBedsIsSaidPlainlyAndTheLittleOnesAreCounted()
     {
-        // (The houses as they stood before they were fitted out: three beds, and no place for a fourth.)
-        var world = Worlds.CreateLane(7);
-        var ash = NewGames.Houses(world).Single((house) => house.Id == "ash-house");
-        Assert.Equal(3, ash.Sleeps);
+        // (A house of three beds, and no place for a fourth. The lane's own have more by now.)
+        var ash = new StartHouse("ash-house", "Ash House", "", 3);
         Assert.StartsWith("Ash House has three beds for eight people. Five of them", NewGames.Beds(ash, Plan(40, 38, 30, 29, 28, 27, 26, 25)));
         Assert.Equal("", NewGames.Beds(ash, Plan(40, 38, 9)));
         var three = NewGames.Beds(ash, Plan(40, 38, 1, 2, 3));
         Assert.Contains("three little ones want a bed at five", three);
         Assert.Contains("two more will go without", three);
         Assert.Contains("share one cot", three);
+        Assert.Contains("there is only one to spare: one more will go without", NewGames.Beds(ash with { Sleeps = 4 }, Plan(40, 38, 9, 1, 2)));
     }
 
     [Fact]

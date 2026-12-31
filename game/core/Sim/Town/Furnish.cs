@@ -144,6 +144,18 @@ public static class Furnish
             if (world.Objects.All((obj) => obj.Id != piece.Id) && world.Households.Any((home) => home.HomeChunkId == piece.ChunkId && home.MemberIds.Count > 0)) world.Objects.Add(ObjectOf(piece));
     }
 
+    /// <summary>
+    /// The house as the lane has it, with its people's comforts and without the beds and the cot set down for whoever moved in: they are to stand elsewhere, in a house
+    /// about to be fitted out for them (<see cref="LaneInteriors"/>). Ash House's second bed is part of its plan.
+    /// </summary>
+    internal static void Bare(World world, string house)
+    {
+        var objects = world.Objects.Where((obj) => obj.ChunkId != house || !IsSpare(obj.Id) && obj.Kind != "cot").ToList();
+        foreach (var piece in PIECES.Concat(COMFORTS).Concat(SPARES.Where((spare) => spare.Id == "ash-spare-bed-1")))
+            if (piece.ChunkId == house && objects.All((obj) => obj.Id != piece.Id)) objects.Add(ObjectOf(piece));
+        world.Objects = objects;
+    }
+
     /// <summary>Put in any piece a lived-in house lacks (a house with nobody in it stays as it is).</summary>
     public static void Ensure(World world)
     {
