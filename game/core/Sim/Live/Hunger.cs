@@ -74,13 +74,16 @@ public static class Hunger
         if (Larder(world, agent, out far) is not { } best) return null;
         // Somebody only on the way there, and not so hungry, lets them go first.
         if (GivesWay(world, agent, best) is { } first) { Actions.StopAction(world, first); first.ThinkAt = Life.Now(world) + 2; }
-        return Intent.Use("eat", best.Id, best.Id == "green-counter" ? "cafe-snack" : Food(best) ? null : "eat");
+        return Intent.Use("eat", best.Id, best.Id switch { "green-counter" => "cafe-snack", SUPPER => "lane-supper", _ => Food(best) ? null : "eat" });
     }
 
     /// <summary>It is time they went for something to eat, as far off as it is: whoever else wants them waits.</summary>
     internal static bool Calls(World world, Agent agent) => Larder(world, agent, out _) != null || Homeward(world, agent) != null;
 
     const string HOME = "Home for something to eat";
+    /// <summary>Where a cold supper is kept for whoever has no kitchen (LiveOffers.NeedsSupper), and how hungry they are when it is theirs.</summary>
+    const string SUPPER = "green-bench";
+    const double SUPPER_AT = 25;
 
     /// <summary>
     /// The cupboard at home, when somebody else has spoken for it and it is a walk away: they start for home, and it will be free
@@ -109,10 +112,12 @@ public static class Hunger
         if (agent.Needs.Hunger >= WAKES && Upbringing.InClass(world, agent) != null) return null;
         SimObject? best = null;
         var kitchen = false;
+        SimObject? supper = null;
         foreach (var obj in world.Objects)
         {
             var home = obj.ChunkId == agent.HomeChunkId;
             var table = home && ObjectActions.FixtureOf(obj) == "table";
+            if (obj.Id == SUPPER) supper = obj;
             // (The café on the Green, while it is open: nearer than home for whoever is out.)
             var cafe = obj.Id == "green-counter";
             if (!table && !cafe && !Food(obj) || obj.Unreachable == true) continue;
@@ -123,8 +128,12 @@ public static class Hunger
             if (!Households.MayEnter(world, agent, obj) || Actions.CafeShut(world, obj) || ObjectActions.ReservedBy(world, obj.Id, agent.Id) && !(home && GivesWay(world, agent, obj) != null)) continue;
             (best, far) = (obj, way);
         }
-        // (Whoever has nowhere at home to eat has a packed supper waiting on the Green, for nothing.)
-        if (best == null || !kitchen && best.Id == "green-counter" || agent.Needs.Hunger >= Due(world, agent, far, best.ChunkId == agent.HomeChunkId)) return null;
+        // (Whoever has nowhere at home to eat has a packed supper waiting on the Green, for nothing. It is food to go to like any other: with
+        // no larder at all nothing ever called one away, and she stood at a party with nothing in her for three hours and a half.)
+        if (!kitchen && best?.Id == "green-counter") best = null;
+        if (!kitchen && best == null && supper is { Unreachable: not true } && agent.Needs.Hunger < SUPPER_AT && !Headway.Avoids(world, agent, supper.Id) && !ObjectActions.ReservedBy(world, supper.Id, agent.Id))
+            (best, far) = (supper, Math.Abs(supper.UseX - agent.X) + Math.Abs(supper.UseZ - agent.Z) + ((agent.Story ?? 0) != 0 ? 12 : 0));
+        if (best == null || agent.Needs.Hunger >= Due(world, agent, far, best.ChunkId == agent.HomeChunkId)) return null;
         // (An evening out goes on while they would still get home in time: one stayed to the end of it, an hour's walk from the cupboard.)
         if (promised != null && promised.Kind != "wedding" && agent.Needs.Hunger >= Leaves(far)) return null;
         return best;
@@ -226,7 +235,8 @@ public static class Hunger
     static void Ask(World world, Agent agent)
     {
         var now = Life.Now(world);
-        if (!Commute.AtHome(agent)) { Share(world, agent, now); return; }
+        // (Out, and all but empty, with nobody by them who has anything: somebody comes over with a plate all the same, if they are on the lane.)
+        if (!Commute.AtHome(agent) && (Share(world, agent, now) || agent.Needs.Hunger > 2 || agent.X is < -45 or > 60)) return;
         if (now - (agent.Life!.Plate ?? double.NegativeInfinity) < PLATE_EVERY) return;
         // (A cupboard with somebody at it is a queue, and a queue moves.)
         if (world.Objects.Any((obj) => obj.ChunkId == agent.HomeChunkId && Food(obj) && obj.Unreachable != true && obj.Servings is not <= 0 && !Headway.Avoids(world, agent, obj.Id)) && agent.Needs.Hunger > 5) return;
@@ -244,18 +254,18 @@ public static class Hunger
         agent.ThinkAt = now;
         var (me, them) = (Life.First(agent), Life.First(helper));
         SocialModel.Nudge(world, agent.Id, helper.Id, ("friendship", 3), ("trust", 3));
-        Life.Remember(world, agent, "helped", helper.HouseholdId == agent.HouseholdId ? $"{them} gave me what there was" : $"{them} brought me a plate when we had nothing in", helper.Id, 0.35, 44);
+        Life.Remember(world, agent, "helped", helper.HouseholdId == agent.HouseholdId ? $"{them} gave me what there was" : Commute.AtHome(agent) ? $"{them} brought me a plate when we had nothing in" : $"{them} brought me something to eat", helper.Id, 0.35, 44);
         Life.Remember(world, helper, "helped", $"Took {me} a plate of something", agent.Id, 0.2, 36);
         if (Family.Played(world, agent.HouseholdId)) Actions.Notify(world, $"{them} brought {me} a plate");
     }
 
     /// <summary>A long way from any larder, and very hungry: somebody standing by has something with them (it came out of their larder), and halves it.</summary>
-    static void Share(World world, Agent agent, double now)
+    static bool Share(World world, Agent agent, double now)
     {
-        if (now - (agent.Life!.Plate ?? double.NegativeInfinity) < PLATE_EVERY) return;
+        if (now - (agent.Life!.Plate ?? double.NegativeInfinity) < PLATE_EVERY) return false;
         var helper = world.Agents.Where((other) => other.Id != agent.Id && other.Role != "player" && other.Life != null && Aging.YearsOf(other) >= 10 && (other.Story ?? 0) == (agent.Story ?? 0) && JsMath.Hypot(other.X - agent.X, other.Z - agent.Z) < 8 && SocialModel.PostureOf(other) != "sleep" && other.Action?.Type != "ride" && Stores(world, other) != null)
             .OrderBy((other) => -Family.Fondness(world, other, agent.Id)).ThenBy((other) => other.Id, StringComparer.Ordinal).FirstOrDefault();
-        if (helper == null) return;
+        if (helper == null) return false;
         Stores(world, helper)!.Servings -= 1;
         agent.Life.Plate = now;
         agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + PLATE * 0.6);
@@ -264,6 +274,7 @@ public static class Hunger
         Life.Remember(world, agent, "helped", $"{them} shared their food with me", helper.Id, 0.3, 40);
         Life.Remember(world, helper, "helped", $"Shared my food with {me}", agent.Id, 0.15, 32);
         if (Family.Played(world, agent.HouseholdId)) Actions.Notify(world, $"{them} shared some food with {me}");
+        return true;
     }
 
     /// <summary>What a grown-up has in at home to give.</summary>

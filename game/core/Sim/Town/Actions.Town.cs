@@ -30,19 +30,22 @@ public static partial class Actions
         // someone still near their house back to its curb every three minutes.
         var preferred = Happenings.SpotFor(world, item, agent);
         var spot = ClearSpot(world, agent, preferred.X, preferred.Z, 0);
-        if (spot == null)
+        // (Kept from their place in class, by whoever stands in the way of it: they stay where they are in the room. Free to choose
+        // something else, she went to see somebody down the street, was turned round at the gate, and so on for two hours.)
+        var stay = item.Kind == "school" && Upbringing.AtSchool(agent) && Headway.Avoids(world, agent, intent);
+        if (spot == null && !stay)
         {
             Headway.NoRoute(world, agent, Followup.Idle($"To {Happenings.Named(world, item)}"));
             return;
         }
         var label = item.Title;
         var reach = WeddingReception.Place(world, item, agent) != null ? 0.3 : 0.9;
-        if (JsMath.Hypot(spot.X - agent.X, spot.Z - agent.Z) > reach || JsMath.Hypot(item.X - agent.X, item.Z - agent.Z) > item.Radius + 0.6)
+        if (!stay && (JsMath.Hypot(spot!.X - agent.X, spot.Z - agent.Z) > reach || JsMath.Hypot(item.X - agent.X, item.Z - agent.Z) > item.Radius + 0.6))
         {
             var walk = Followup.Idle($"To {Happenings.Named(world, item)}");
             if (PostureOf(agent) is { Type: "go", Next.Type: "idle" } going && going.Next.Label == walk.Label &&
-                going.Waypoints is { Count: > 0 } left && JsMath.Hypot(left[^1].X - spot.X, left[^1].Z - spot.Z) < 0.3) return;
-            Go(world, agent, spot.X, spot.Z, walk);
+                going.Waypoints is { Count: > 0 } left && JsMath.Hypot(left[^1].X - spot!.X, left[^1].Z - spot.Z) < 0.3) return;
+            Go(world, agent, spot!.X, spot.Z, walk);
             if (item.Kind == "wedding" && agent.Action is { Type: "go" } approach && approach.Next == walk)
                 approach.EventId = item.Id;
             return;

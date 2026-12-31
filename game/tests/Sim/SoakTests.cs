@@ -68,7 +68,7 @@ public class SoakTests
             var soak = new Soak(seed, Environment.GetEnvironmentVariable("HEARTH_LANE") switch { "fresh" => Casts.CreateLane, "own" => StoryStartTests.OwnLane, "house" => WantTests.AnyHouse, _ => null }, Environment.GetEnvironmentVariable("HEARTH_LANE") == "house");
             soak.Run(days);
             Say(soak, seed);
-            Console.WriteLine($"HUNGRY {seed}: {soak.Low:0} min under five, {soak.Empty:0} at nothing");
+            foreach (var (sort, row) in soak.Unfed) if (row.Low > 0 || sort == "free") Console.WriteLine($"HUNGRY {seed} {sort}: {row.Low:0} min under five, {row.Empty:0} at nothing{(row.Longest > 0 ? $", {row.Longest:0} on end ({row.Where})" : "")}");
             faults.AddRange(soak.Faults);
         }
         Assert.True(faults.Count == 0, string.Join("\n", faults));

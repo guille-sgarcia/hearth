@@ -366,7 +366,7 @@ public static class Decisions
                 return going;
             }
         }
-        if (Upbringing.InClass(world, agent) is { } lesson && !Headway.Avoids(world, agent, lesson)) return lesson;
+        if (Upbringing.InClass(world, agent) is { } lesson) return lesson;
         var plan = Calendar.DayPlanOf(world.Clock.Day, world.Clock.Minute);
         var weather = Weathers.WeatherOf(world);
         var night = Time.IsNight(world.Clock.Minute);

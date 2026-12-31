@@ -28,9 +28,6 @@ public sealed class Soak
     public List<string> Faults { get; } = new();
     /// <summary>Each time the net under the walks was used (<see cref="Headway"/>): nobody stayed stuck, but what they were after has a fault.</summary>
     public List<string> Nets { get; } = new();
-    /// <summary>Minutes all told that anybody left to themselves was under five, and at nothing.</summary>
-    public double Low { get; private set; }
-    public double Empty { get; private set; }
     /// <summary>What was asked, by kind: how many were taken and how many refused.</summary>
     public SortedDictionary<string, (int Done, int Refused)> Asked { get; } = new(StringComparer.Ordinal);
 
@@ -47,9 +44,6 @@ public sealed class Soak
         /// <summary>The spot they last got away from, when, and the minutes of walking and of standing in something since.</summary>
         public double X, Z, Story, Walked, Walled;
         public double SinceAct, SinceIdle, HeadAt;
-        /// <summary>Since when they have been left to themselves, and the minutes since with nothing in them at all.</summary>
-        public double? Free;
-        public double Empty;
         /// <summary>What they are doing, itself and not in words: two naps on one bed are two naps.</summary>
         public SimAction? Act;
         public string Head = "";
@@ -76,6 +70,9 @@ public sealed class Soak
     }
 
     /// <summary>Run this many days. A save is checked at the end of every <paramref name="reloadEvery"/>th day, and the run goes on from the loaded copy.</summary>
+    /// <summary>Something to look at after every step (a test that follows one person).</summary>
+    public System.Action<World>? Each { get; init; }
+
     public void Run(int days, int reloadEvery = 3)
     {
         for (var day = 1; day <= days && Faults.Count < 40; day++)
@@ -111,6 +108,7 @@ public sealed class Soak
             var before = Now(world);
             SimLoop.Simulate(world, 1);
             if (look) foreach (var agent in world.Agents) Follow(agent, Now(world), Now(world) - before);
+            if (look) Each?.Invoke(world);
             if (Now(world) >= nextAct)
             {
                 nextAct = Now(world) + random.Next(3, 60);
@@ -341,6 +339,42 @@ public sealed class Soak
         return t;
     }
 
+    /// <summary>
+    /// Minutes below five, and at nothing, for everybody, sorted by whose doing it could be: "free" (a resident who chooses for themselves,
+    /// four hours and more after anybody last steered them), "after" (the same within those four hours), "low" and "off" (what the player
+    /// has them choose for themselves), "played". Kept over a reload: it is the same hunger.
+    /// </summary>
+    public sealed class Hungry
+    {
+        public double Low, Empty, Longest;
+        public string Where = "";
+    }
+
+    public Dictionary<string, Hungry> Unfed { get; } = new() { ["free"] = new(), ["after"] = new(), ["low"] = new(), ["off"] = new(), ["played"] = new() };
+    readonly Dictionary<string, (double? Free, double Empty)> _fed = new();
+    readonly Dictionary<string, string> _sort = new();
+
+    void Hunger(Agent agent, double now, double minutes)
+    {
+        var (free, empty) = _fed.GetValueOrDefault(agent.Id);
+        var own = agent.Role != "player" && Autonomy.Full(agent);
+        free = own ? free ?? now : null;
+        // (Everybody is their own at the start of a run.)
+        if (own && !_fed.ContainsKey(agent.Id)) free = now - 241;
+        var sort = agent.Role == "player" ? "played" : !own ? Autonomy.LevelOf(agent) : now - free > 240 ? "free" : "after";
+        var row = Unfed[sort];
+        // (A stretch is counted from when it became theirs: what came of being steered is the player's.)
+        if (_sort.TryGetValue(agent.Id, out var was) && was != sort && !(was == "after" && sort == "free")) empty = 0;
+        _sort[agent.Id] = sort;
+        empty = agent.Needs.Hunger <= 0.01 ? empty + minutes : 0;
+        _fed[agent.Id] = (free, empty);
+        if (agent.Needs.Hunger < 5) row.Low += minutes;
+        if (empty <= 0) return;
+        row.Empty += minutes;
+        if (empty > row.Longest) (row.Longest, row.Where) = (empty, $"{agent.Id} day {World.Clock.Day:0} {Time.FormatClock(World.Clock.Minute)} {Describe(agent.Action)} at {agent.X:0.0},{agent.Z:0.0}");
+        if (sort == "free" && empty > 10) Fault("empty", agent.Id, $"nothing in them for {empty:0} min, {Describe(agent.Action)} at {agent.X:0.0},{agent.Z:0.0}");
+    }
+
     /// <summary>Every step: nobody walks for an hour and a half and is still within a metre of where they were, nor stands in a wall.</summary>
     void Follow(Agent agent, double now, double minutes)
     {
@@ -352,15 +386,7 @@ public sealed class Soak
         if (agent.Action?.Type is "go" or "ride") t.Walked += minutes;
         else if (agent.Action != null) t.Walked = 0;
         if (agent.Action?.Type != "use" && Grid.BodyBlocked(agent.X, agent.Z, 0.05, agent.Story ?? 0)) t.Walled += minutes;
-        // Nobody left to themselves goes empty. (Somebody the player has switched off, or steers, is the player's to feed; four hours after, they are not.)
-        if (agent.Role == "player" || !Autonomy.Full(agent)) (t.Free, t.Empty) = (null, 0);
-        else
-        {
-            t.Free ??= now;
-            if (now - t.Free > 240 && agent.Needs.Hunger < 5) (Low, Empty) = (Low + minutes, Empty + (agent.Needs.Hunger <= 0.01 ? minutes : 0));
-            t.Empty = agent.Needs.Hunger <= 0.01 ? t.Empty + minutes : 0;
-            if (t.Empty > 10 && now - t.Free > 240) Fault("empty", agent.Id, $"nothing in them for {t.Empty:0} min, {Describe(agent.Action)} at {agent.X:0.0},{agent.Z:0.0}");
-        }
+        Hunger(agent, now, minutes);
         if (t.Walked > 90) Fault("stuck", agent.Id, $"{Describe(agent.Action)}, {t.Walked:0} min of walking at {agent.X:0.00},{agent.Z:0.00} s{agent.Story}");
         if (t.Walled > 120) Fault("walled", agent.Id, $"{Describe(agent.Action)} inside something for {t.Walled:0} min at {agent.X:0.00},{agent.Z:0.00} s{agent.Story}");
     }

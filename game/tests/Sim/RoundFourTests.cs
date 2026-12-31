@@ -358,4 +358,78 @@ public class RoundFourTests(ITestOutputHelper output)
             Assert.Equal(friends, line.Contains("come to like each other"));
         }
     }
+
+    // ---- 4: with no kitchen, out at something, and nobody by
+
+    [Theory]
+    [InlineData("gathering")]
+    [InlineData("invite")]
+    public void SomebodyWithNoKitchenLeavesAnEveningOutToEat(string kind)
+    {
+        // (Fresh 1346: the cupboard sold, nothing at home counted as food to go to, and she stood at it with nothing in her from six till nine.)
+        var w = Worlds.CreateLane(4);
+        Life.Ensure(w);
+        Holiday(w);
+        var (hugo, tess) = (P(w, "hugo"), P(w, "tess"));
+        foreach (var agent in w.Agents) agent.Role = agent.Id == "mira" ? "player" : "resident";
+        w.Objects = w.Objects.Where((o) => o.ChunkId != hugo.HomeChunkId || ObjectActions.FixtureOf(o) is not ("larder" or "cupboard" or "table" or "counter")).ToList();
+        w.Clock.Minute = 17.5 * 60;
+        w.Life!.Minute = Math.Floor(Life.Now(w));
+        var item = Happenings.HostGathering(w, "hugo", kind, "An evening out", w.Clock.Day, 18 * 60, 21 * 60, "cinder-green", new[] { "tess" })!;
+        (item.X, item.Z) = (33.7, 16.2);
+        if (kind == "invite") Bond(w, "hugo", "tess").MeetingId = item.Id;
+        // (Everybody else is at home, and has nothing by them to share.)
+        foreach (var agent in w.Agents.Where((a) => a != hugo)) { var door = Commute.HomeDoor(agent); (agent.X, agent.Z, agent.Story, agent.Action, agent.Channels) = (door.X, door.Z, 0, null, null); }
+        (hugo.X, hugo.Z, hugo.Story, hugo.Channels, hugo.Needs.Hunger, hugo.Needs.Energy) = (33.7, 16.2, 0, null, 20, 80);
+        hugo.Action = new Hearth.Core.Sim.Action { Type = "linger", EventId = item.Id, Remaining = 40, Clip = "idle", Label = item.Title };
+        w.Clock.TimeScale = Time.PACE_SCALE[3];
+        var (least, ate) = (100.0, false);
+        for (var end = Life.Now(w) + 210; Life.Now(w) < end;)
+        {
+            SimLoop.Simulate(w, 1);
+            least = Math.Min(least, hugo.Needs.Hunger);
+            ate |= hugo.Action is { Type: "use", Verb: "eat" };
+            foreach (var other in w.Agents.Where((a) => a != hugo)) other.Needs.Hunger = 90;
+            // (The other one never comes.)
+            var hers = Commute.HomeDoor(tess);
+            (tess.X, tess.Z, tess.Action, tess.Channels, tess.ThinkAt) = (hers.X, hers.Z, null, null, Life.Now(w) + 60);
+        }
+        output.WriteLine($"least {least:0.0}, now {hugo.Needs.Hunger:0}, {hugo.Life!.Why} {hugo.Life.WhyWhat}");
+        Assert.True(ate && least > 3, $"least {least:0.0}, ate {ate}");
+    }
+
+    // ---- 5: in class is in class
+
+    [Fact]
+    public void APupilKeptFromTheirPlaceStaysInTheRoom()
+    {
+        // (Own lane 1315: the walk to her place let go of, she chose somebody down the street, was turned round at the gate, and so on for two hours.)
+        var w = Worlds.CreateLane(3);
+        Life.Ensure(w);
+        while (!Upbringing.SchoolDay(w.Clock.Day) || Math.Floor(w.Clock.Day) < 2) w.Clock.Day++;
+        w.Clock.Minute = 8.6 * 60;
+        var id = Expect.Give(w, "nia", null, 15, "Dot")!;
+        w.Life!.Minute = Math.Floor(Life.Now(w)) - 1;
+        w.Clock.TimeScale = Time.PACE_SCALE[2];
+        while (w.Clock.Minute < 9.2 * 60) SimLoop.Simulate(w, 1);
+        var dot = P(w, id);
+        var school = w.Town!.Events.Single((item) => item.Kind == "school" && item.Day == Math.Floor(w.Clock.Day));
+        // At the edge of the room, with company a few steps outside it.
+        var una = w.Agents.First((a) => Grown.Is(a) && a.Role != "player");
+        (dot.X, dot.Z, dot.Story, dot.Action, dot.Channels, dot.ThinkAt, dot.Needs.Social, dot.Needs.Hunger) = (128.7, 3.4, 0, null, null, 0, 10, 80);
+        (una.X, una.Z, una.Story, una.Action, una.Channels, una.ThinkAt) = (126.4, 4.4, 0, null, null, Life.Now(w) + 200);
+        SocialModel.Nudge(w, id, una.Id, ("friendship", 70), ("familiarity", 70));
+        (dot.Life!.Avoid ??= new())[$"To {Happenings.Named(w, school)}"] = Life.Now(w) + 120;
+        var (walked, x, z) = (0.0, dot.X, dot.Z);
+        for (var end = Life.Now(w) + 60; Life.Now(w) < end;)
+        {
+            dot.Life.Avoid[$"To {Happenings.Named(w, school)}"] = Life.Now(w) + 120;
+            SimLoop.Simulate(w, 0.5);
+            walked += Math.Abs(dot.X - x) + Math.Abs(dot.Z - z);
+            (x, z) = (dot.X, dot.Z);
+        }
+        output.WriteLine($"walked {walked:0.0} m, {dot.Action?.Type} {dot.Action?.Label}, there {Happenings.Stayed(school, id):0} min");
+        Assert.True(Upbringing.AtSchool(dot) && walked < 4, $"walked {walked:0.0}");
+        Assert.True(Happenings.Stayed(school, id) > 40);
+    }
 }
