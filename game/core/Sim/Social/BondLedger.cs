@@ -227,7 +227,7 @@ public static class BondLedger
             var account = c.Chain[0];
             if (!shown.Add(account.Id!)) continue;
             var group = c.Together == null ? "" : c.Together.Count == 1 ? " (+1 other memory)" : $" (+{c.Together.Count} other memories)";
-            lines.Add($"{Life.NameOf(w, c.Holder)} · Day {account.Day:0} · {ReactionThread.Account(Life.NameOf(w, c.Holder), account.Text)}{group}");
+            lines.Add(FormattableString.Invariant($"{Life.NameOf(w, c.Holder)} · Day {account.Day:0} · {ReactionThread.Account(Life.NameOf(w, c.Holder), account.Text)}{group}"));
         }
         if (time > 0 && lines.Count < 2) lines.Add("The grudge faded with time.");
         return lines.Count == 0 ? null : title + "\n" + string.Join("\n", lines);
@@ -242,7 +242,7 @@ public static class BondLedger
         {
             var reverse = SocialModel.Feelings(w, target.Id, actor.Id);
             var stage = Life.BondOf(w, actor.Id, target.Id)?.Feud;
-            r.RuleInputs = $"resentment {row.Resentment:F1}/{reverse.Resentment:F1}, either >=40 to offer, mood {actor.Life?.Feeling?.Name}, feud {(string.IsNullOrEmpty(stage) ? "none" : stage)}";
+            r.RuleInputs = FormattableString.Invariant($"resentment {row.Resentment:F1}/{reverse.Resentment:F1}, either >=40 to offer, mood {actor.Life?.Feeling?.Name}, feud {(string.IsNullOrEmpty(stage) ? "none" : stage)}");
             r.ReasonKind = "bond";
             var grievances = Current(w, row, -1).Concat(Current(w, reverse, -1));
             r.Background = Background(w, grievances, c => c.Resentment, "What built up");
@@ -290,7 +290,7 @@ public static class BondLedger
         var r = ReactionHistory.Record(w, a, b, feud == "" ? "peace" : "feud", easing ? 1 : -1);
         if (r != null)
         {
-            r.RuleInputs = $"mean resentment {(ab.Resentment + ba.Resentment) / 2:F1}, friendship {(ab.Friendship + ba.Friendship) / 2:F1}" +
+            r.RuleInputs = FormattableString.Invariant($"mean resentment {(ab.Resentment + ba.Resentment) / 2:F1}, friendship {(ab.Friendship + ba.Friendship) / 2:F1}") +
                 (feud == "" ? ", peace below 28 resentment" : $", stage {feud}");
             r.ReasonKind = "bond";
         }
@@ -328,7 +328,7 @@ public static class BondLedger
         var ba = SocialModel.Feelings(w, b.Id, a.Id);
         if (record != null)
         {
-            record.RuleInputs = $"mean resentment {(ab.Resentment + ba.Resentment) / 2:F1} >=64 or friendship {(ab.Friendship + ba.Friendship) / 2:F1} <16";
+            record.RuleInputs = FormattableString.Invariant($"mean resentment {(ab.Resentment + ba.Resentment) / 2:F1} >=64 or friendship {(ab.Friendship + ba.Friendship) / 2:F1} <16");
             record.ReasonKind = "bond";
         }
         var changes = Current(w, ab, -1).Concat(Current(w, ba, -1)).Where(c => c.Resentment > 0 || c.Friendship < 0);

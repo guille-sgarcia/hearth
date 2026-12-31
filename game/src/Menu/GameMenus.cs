@@ -47,7 +47,7 @@ public sealed partial class GameMenus : Node, IMenuHost
     (float Yaw, float Pitch, float Distance) view;
     double pace = 1;
     byte[]? picture;
-    bool opening, onTitle, leaving;
+    bool opening, onTitle, leaving, closing;
 
     public GameMenus() { }
     public GameMenus(Hooks hooks)
@@ -69,6 +69,9 @@ public sealed partial class GameMenus : Node, IMenuHost
     {
         Session.ViewCommand += Asked;
         Session.Picture = Thumb;
+        Session.OtherGame = OtherGame;
+        // (The window's own button takes the menu's way out: CloseAsked.)
+        GetTree().AutoAcceptQuit = false;
     }
 
     public override void _ExitTree() => Session.ViewCommand -= Asked;
@@ -89,7 +92,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         on.Look(TITLE_AT);
         (on.Camera.Yaw, on.Camera.Pitch, on.Camera.TargetDistance) = (TitleYaw, TitlePitch, TitleDistance);
         on.Camera.Cinematic = !Prefs.Now.ReducedMotion;
-        Callable.From(on.Camera.Snap).CallDeferred();
+        HudParts.Later(on.Camera, on.Camera.Snap);
         // (The street goes on behind it; nothing of that day is kept.)
         Session.Sim.Pace = 1;
         menu.OpenTitle();
@@ -120,12 +123,14 @@ public sealed partial class GameMenus : Node, IMenuHost
         menu.Shut();
         Rest(false);
         Session.Sim.Pace = pace > 0 ? pace : 1;
+        SayRest();
     }
 
     /// <summary>A day was put in: leave the menu and play it.</summary>
     void Enter()
     {
         menu.Shut();
+        News = null;
         // (What was said over people belongs to the day that was left.)
         on.Hud.pops.Wipe();
         Rest(false);
@@ -133,10 +138,11 @@ public sealed partial class GameMenus : Node, IMenuHost
         onTitle = false;
         on.Camera.Cinematic = false;
         on.Look(null);
-        Callable.From(on.Camera.Snap).CallDeferred();
+        HudParts.Later(on.Camera, on.Camera.Snap);
         Session.Sim.Pace = 1;
         Session.CaptureHud();
         clock.Restart();
+        SayRest();
     }
 
     /// <summary>Play's input, HUD stop and hide while a menu is up.</summary>
@@ -177,19 +183,19 @@ public sealed partial class GameMenus : Node, IMenuHost
 
     // ---- The menu's asks (IMenuHost)
 
-    public async Task<string?> Load(string id)
+    public async Task<string?> Load(SaveSlot slot)
     {
         // (What it has to say, an older save opened for a damaged one, waits for the HUD to be there.)
         var said = new List<string>();
-        if (await Session.OpenSlot(id, said.Add) is { } wrong) return wrong;
+        if (await Session.OpenSlot(slot, said.Add) is { } wrong) return wrong;
         Enter();
         foreach (var line in said) Session.Say(line);
         return null;
     }
 
-    public async Task<string?> Save(string id, string title)
+    public async Task<string?> Save(string id, string title, SaveSlot? over = null)
     {
-        var wrong = await Session.SaveTo(id, title, picture);
+        var wrong = await Session.SaveTo(id, title, picture, over);
         if (wrong == null) clock.Restart();
         return wrong;
     }
@@ -200,6 +206,7 @@ public sealed partial class GameMenus : Node, IMenuHost
     {
         var chance = Random.Shared.NextDouble();
         var world = await Task.Run(() => NewGames.Begin(on.Seed, householdId, agentId, chance));
+        GD.Print("Opened: a new game");
         await Session.Replace(world);
         Enter();
         if (!makeOver) return null;
@@ -209,16 +216,85 @@ public sealed partial class GameMenus : Node, IMenuHost
         return null;
     }
 
-    public async Task<string?> Leave(bool quit, bool save)
+    public string? News { get; private set; }
+    /// <summary>Waits for the HUD to be back.</summary>
+    readonly List<string> unsaid = new();
+
+    void SayRest()
     {
-        if (save && !onTitle && await Session.SaveTo(Slots.NextAuto(), "", picture) is { } wrong) return wrong;
-        if (quit)
+        foreach (var line in unsaid) Session.Say(line);
+        unsaid.Clear();
+    }
+
+    /// <summary>Tell the player something that matters: on the title screen while that is up (the HUD, where notices go, is hidden behind it), and as a notice in play.</summary>
+    public void Tell(string line)
+    {
+        if (onTitle)
         {
-            leaving = true;
-            GetTree().Quit();
+            News = News == null ? line : $"{News}\n{line}";
+            menu.Fresh();
         }
-        else Title();
+        else if (opening || menu.Active) unsaid.Add(line);
+        else Session.Say(line);
+    }
+
+    /// <summary>Try the graphics card again, behind the menu.</summary>
+    public void TestPicture(System.Action<string> said)
+    {
+        if (FirstPicture.Running) { said("Your graphics are being tested already."); return; }
+        AddChild(new FirstPicture(PictureSettings.Load(), () => true, on.Picture, said));
+    }
+
+    public Task<bool> Farewell(bool save, System.Action saving, Func<string?, Task<Parting>> ask) =>
+        Session.Saves.Leave(save && !onTitle ? () => Session.Autosave(picture) : Written, saving, ask);
+
+    async Task<string?> Written()
+    {
+        await Session.Saves.Idle;
         return null;
+    }
+
+    public void Leave(bool quit)
+    {
+        if (!quit) { Title(); return; }
+        leaving = true;
+        GetTree().Quit();
+    }
+
+    /// <summary>The window's button (or the system's own Quit): the menu's way out, wherever the player is.</summary>
+    void CloseAsked()
+    {
+        if (leaving) return;
+        try
+        {
+            // (In the middle of opening a day: as soon as that is done. A save that takes long is no reason to wait to ask.)
+            closing = opening || menu.Busy && !Session.Saves.Busy;
+            if (closing) return;
+            if (!menu.Active) Hold();
+            menu.Leave(true, always: true);
+        }
+        catch (Exception error)
+        {
+            // (A game that cannot ask must still be shut. What is being written is waited for: PlaySession.FinishSaving.)
+            GD.PushError($"The way out broke: {error}");
+            Leave(true);
+        }
+    }
+
+    /// <summary>The day stands still behind a question, over whatever is open (the building tools, the creator).</summary>
+    void Hold()
+    {
+        pace = Session.Sim.Pace;
+        Session.Sim.Pace = 0;
+        picture = Thumb();
+        menu.OpenQuestion();
+    }
+
+    Task<bool> OtherGame(SaveSlot slot)
+    {
+        if (menu.Active || opening) return Task.FromResult(false);
+        Hold();
+        return menu.AskOtherGame(slot);
     }
 
     public void PictureChanged(PictureSettings settings) => on.Picture(settings);
@@ -229,22 +305,20 @@ public sealed partial class GameMenus : Node, IMenuHost
 
     public override void _Process(double delta)
     {
+        if (closing && !opening && !menu.Busy) CloseAsked();
         if (!clock.Tick(delta, !menu.Active && !opening && !Elsewhere && Session.Sim.Pace > 0 && Session.Snapshot.TimeScale > 0 && Session.Sim.Failure == null, Every)) return;
         Autosave();
     }
 
     async void Autosave()
     {
-        var wrong = await Session.SaveTo(Slots.NextAuto(), "", Thumb());
+        var wrong = await Session.Autosave(Thumb());
         Session.Say(wrong == null ? "Autosaved" : $"The autosave failed: {wrong}");
     }
 
-    /// <summary>The window is shut in the middle of a day: that day is kept too. (The session's end waits for it.)</summary>
     public override void _Notification(int what)
     {
-        if (what != NotificationWMCloseRequest || on == null || leaving || onTitle || Every <= 0) return;
-        leaving = true;
-        _ = Session.SaveTo(Slots.NextAuto(), "", Thumb());
+        if (what == NotificationWMCloseRequest && on != null) CloseAsked();
     }
 
     /// <summary>The middle of the picture on screen, small, as a PNG; null without a screen.</summary>

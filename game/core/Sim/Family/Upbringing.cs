@@ -24,7 +24,7 @@ public static class Upbringing
 
     public static bool AtSchool(Agent agent) => Workplaces.WorkSiteById(SCHOOL) is { } site && Commute.AtWorkplace(agent, site);
 
-    static string EventId(double day) => $"school-{Math.Floor(day)}";
+    static string EventId(double day) => FormattableString.Invariant($"school-{Math.Floor(day)}");
 
     static Youth? YouthOf(Agent agent) => agent.Life == null ? null : agent.Life.Youth ??= new Youth();
 
@@ -181,7 +181,7 @@ public static class Upbringing
     /// <summary>A line on how someone young is doing: "10, a child · doing well at school · homework to do".</summary>
     public static string Report(World world, Agent agent)
     {
-        var parts = new List<string> { $"{Math.Floor(Aging.YearsOf(agent)):0}" };
+        var parts = new List<string> { FormattableString.Invariant($"{Math.Floor(Aging.YearsOf(agent)):0}") };
         if (agent.Life?.Youth is { SchoolDays: > 0 } youth) parts.Add(youth.Grade >= 75 ? "top of the class" : youth.Grade >= 55 ? "doing well at school" : youth.Grade >= 30 ? "getting by at school" : "behind at school");
         if (AtSchool(agent) && SchoolDay(world.Clock.Day) && world.Clock.Minute < SCHOOL_END) parts.Add("at school");
         else if (HasHomework(world, agent)) parts.Add("homework to do");

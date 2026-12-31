@@ -100,12 +100,16 @@ public static class Parts
             new Godot.Collections.Array<Godot.Collections.Array> { shape }, ["blink"]);
     }
 
-    static Shader? _enamel;
+    // (Once, whoever comes first: figures are made side by side.)
+    static Lazy<Shader> _enamel = new(() => new Shader { Code = EnamelCode });
+    /// <summary>The game closes: handed back with what else all figures share (<see cref="WayOut.HandBack"/>).</summary>
+    public static void Drop() { if (_enamel.IsValueCreated) _enamel.Value.Dispose(); _enamel = new(() => new Shader { Code = EnamelCode }); }
     /// <summary>
     /// Teeth: ivory whatever way they face. They stand in the shade of the lips, and lit as anything else they were slate; light that
     /// falls on the face is taken to reach them, and the shade of the mouth is painted on toward the back.
     /// </summary>
-    public static Shader Enamel => _enamel ??= new Shader { Code = @"shader_type spatial;
+    public static Shader Enamel => _enamel.Value;
+    const string EnamelCode = @"shader_type spatial;
 render_mode cull_disabled, shadows_disabled;
 void fragment() {
 	ALBEDO = COLOR.rgb;
@@ -117,7 +121,7 @@ void light() {
 	float facing = 0.5 + 0.5 * clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
 	DIFFUSE_LIGHT += facing * (LIGHT_IS_DIRECTIONAL ? 1.0 : ATTENUATION) * LIGHT_COLOR * vec3(1.0, 0.95, 0.86) / PI;
 }
-" };
+";
 
     /// <summary>The upper row, fitted to the mouth it is in (<see cref="Sculpt.Teeth"/>), about <paramref name="from"/>.</summary>
     public static ArrayMesh TeethFitted(ShapedPerson person, Vector3 from)

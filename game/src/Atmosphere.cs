@@ -84,7 +84,7 @@ public partial class Atmosphere : Node3D
             GlowBloom = 0.02f,
             GlowHdrThreshold = 1.1f,
             GlowBlendMode = Environment.GlowBlendModeEnum.Softlight,
-            VolumetricFogEnabled = true,
+            VolumetricFogEnabled = View.Mist.Can,
             VolumetricFogDensity = 0.004f,
             VolumetricFogAnisotropy = 0.55f,
             VolumetricFogLength = 90f,
@@ -211,7 +211,7 @@ public partial class Atmosphere : Node3D
         // (Low takes so few that at this width a chin's shadow lay on its own shirt as a sprinkling of dots: there it is kept narrow.)
         bool coarse = Sun.DirectionalShadowMode == DirectionalLight3D.ShadowMode.Orthogonal;
         Sun.ShadowBlur = (1.1f + grey * 1.2f) * (coarse ? 0.36f : 1);
-        Sun.LightAngularDistance = 0.5f * (1f - grey);
+        Sun.LightAngularDistance = PictureSettings.Recipe.WideShadows ? 0.5f * (1f - grey) : 0f;
         Sun.ShadowOpacity = 1f - grey * 0.45f;
         Sun.LightVolumetricFogEnergy = 1f + low * 1.5f;
 

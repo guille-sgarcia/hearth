@@ -21,7 +21,7 @@ public sealed record PlotOffer(string Lot, string Name, double Cost, bool Owned,
     public bool Ready { get; init; }
     public double SellFor { get; init; }
     public string NextStep => Ready ? "Move in" : Owned ? "Build" : Renovation ? "Buy to renovate" :
-        $"Plot {Cost} + cottage {StarterHome.Price} · {StarterTotal} marks";
+        FormattableString.Invariant($"Plot {Cost} + cottage {StarterHome.Price} · {StarterTotal} marks");
 }
 
 /// <summary>The clear ground across from the harbour. Only a purchased plot enters the walk field.</summary>
@@ -75,7 +75,7 @@ public static class HomePlots
             if (!owned && existing != null && (world.PlotOwners.ContainsKey(site.Id) ||
                 world.Households.Any(h => h.HomeChunkId == site.Id && h.MemberIds.Count > 0) || Missing(existing) == null)) continue;
             var price = existing == null ? Price : HomeHousing.PriceOf(world, site.Id);
-            var reason = purse == null ? "Choose a household" : !owned && purse.Marks < price ? $"Need {price - purse.Marks} more marks" : null;
+            var reason = purse == null ? "Choose a household" : !owned && purse.Marks < price ? FormattableString.Invariant($"Need {price - purse.Marks} more marks") : null;
             offers.Add(new(site.Id, site.Name, price, owned, existing != null && existing.Walls.Count > 0, reason)
             {
                 Ready = owned && existing != null && Missing(existing) == null,
@@ -119,7 +119,7 @@ public static class HomePlots
         Cost.Transfer(shell, contents: true);
         world.PlotOwners.Remove(lot);
         world.BuildRevision++;
-        return TenureResult.Done($"Sold the plot and its contents for {sale} marks");
+        return TenureResult.Done(FormattableString.Invariant($"Sold the plot and its contents for {sale} marks"));
     }
 
     public static PlotDoor? Entrance(HouseholdModel model) =>

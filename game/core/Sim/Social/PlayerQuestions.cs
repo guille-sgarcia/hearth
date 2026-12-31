@@ -136,7 +136,7 @@ public static partial class SocialStories
         var item = Happenings.HostGathering(w, a.Id, q.Kind, title, day, 1080, 1260, "cinder-green", new[] { b.Id });
         if (item == null) return false;
         pair.MeetingId = item.Id;
-        Record(w, a, b, q.Kind, $"{title} was set for day {day:0} at six on the Green", 0.6);
+        Record(w, a, b, q.Kind, FormattableString.Invariant($"{title} was set for day {day:0} at six on the Green"), 0.6);
         return true;
     }
 

@@ -19,7 +19,7 @@ using Hearth.People.LookData;
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var opt = args.Skip(1).Select(a => a.TrimStart('-').Split('=', 2)).ToDictionary(p => p[0], p => p.Length > 1 ? p[1] : "1");
 string Get(string k, string d) => opt.TryGetValue(k, out var v) ? v : d;
-float Val(string k, float d) => opt.TryGetValue(k, out var v) ? float.Parse(v) : d;
+float Val(string k, float d) => opt.TryGetValue(k, out var v) ? float.Parse(v, CultureInfo.InvariantCulture) : d;
 
 string root = AppContext.BaseDirectory;
 while (!File.Exists(Path.Combine(root, "public/models/human.bin"))) root = Path.GetDirectoryName(root) ?? throw new Exception("no public/models/human.bin above " + AppContext.BaseDirectory);

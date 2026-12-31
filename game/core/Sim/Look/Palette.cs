@@ -85,7 +85,7 @@ public readonly struct PaintInk : IEquatable<PaintInk>
     public bool Equals(PaintInk o) => Fixed == o.Fixed && W0 == o.W0 && W1 == o.W1 && W2 == o.W2 && W3 == o.W3;
     public override bool Equals(object? obj) => obj is PaintInk o && Equals(o);
     public override int GetHashCode() => HashCode.Combine(Fixed, W0, W1, W2, W3);
-    public override string ToString() => $"{Fixed} + [{W0}, {W1}, {W2}, {W3}]";
+    public override string ToString() => FormattableString.Invariant($"{Fixed} + [{W0}, {W1}, {W2}, {W3}]");
 }
 
 /// <summary>The skin material's parameters: the palette (skin, the sockets' shade of it, the lips) and its finish.</summary>
