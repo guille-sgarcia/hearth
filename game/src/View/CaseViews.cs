@@ -1,3 +1,4 @@
+using Layout = Hearth.Core.Sim.Layout;
 using Godot;
 using Hearth.Core.Building;
 using Hearth.Core.Sim;

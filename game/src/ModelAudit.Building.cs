@@ -25,42 +25,55 @@ public partial class ModelAudit
             if (rooms.IsVisibleInTree()) throw new InvalidDataException("Rooms visible outside");
             foreach (var m in root.FindChildren("*", "MeshInstance3D", true, false).Cast<MeshInstance3D>())
             {
-                var surfaces = m.Mesh.Get("_surfaces").AsGodotArray();
-                int near = 0, far = 0;
-                for (int i = 0; i < surfaces.Count; i++)
-                {
-                    var data = surfaces[i].AsGodotDictionary();
-                    var count = data["index_count"].AsInt32();
-                    var arrays = m.Mesh.SurfaceGetArrays(i);
-                    var colors = arrays[(int)Mesh.ArrayType.Color].AsColorArray();
-                    var mat = (BaseMaterial3D)m.GetActiveMaterial(i);
-                    var indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
-                    if (data.ContainsKey("lods"))
-                    {
-                        var lods = data["lods"].AsGodotArray();
-                        if (lods.Count > 0)
-                        {
-                            var bytes = lods[lods.Count-1].AsByteArray();
-                            int stride = data["vertex_count"].AsInt32() > 65536 ? 4 : 2;
-                            indices = Enumerable.Range(0, bytes.Length / stride).Select(j =>
-                                stride == 4 ? BitConverter.ToInt32(bytes, j*4) : BitConverter.ToUInt16(bytes, j*2)).ToArray();
-                        }
-                    }
-                    if (indices.Length == 0 || indices.Length % 3 != 0) throw new InvalidDataException("broken coarse surface");
-                    bool Painted(int j) => colors[j].R < .96f || colors[j].G < .96f || colors[j].B < .96f;
-                    if (mat.AlbedoTexture == null && (i == 0 || colors.Any(c => c.R < .96f || c.G < .96f || c.B < .96f)) &&
-                        (!mat.VertexColorUseAsAlbedo || colors.Length == 0 || !indices.Any(Painted)))
-                        throw new InvalidDataException($"{m.Name} white surface {i}");
-                    near += count;
-                    far += indices.Length;
-                }
-                GD.Print($"Building {m.Name}: {far/3} of {near/3}");
-                RequireLevels(m.Name.ToString(), near, far, limit);
+                CheckLevels(m, limit);
             }
-            try { RequireLevels("flat fixture", 300, 300, limit); }
+
+            // Rebuild a real group without index levels, as a broken import
+            // would. The same inspection must reject it even with paint intact.
+            var source = (MeshInstance3D)root.FindChild("Yard", true, false);
+            using var flat = new ArrayMesh();
+            flat.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, source.Mesh.SurfaceGetArrays(0));
+            flat.SurfaceSetMaterial(0, source.GetActiveMaterial(0));
+            using var fixture = new MeshInstance3D { Mesh = flat, Name = "NoLevels" };
+            try { CheckLevels(fixture, limit); }
             catch (InvalidDataException ex) when (ex.Message.Contains("missing levels")) { return; }
             throw new InvalidDataException("building without levels passed");
         }
         finally { root.Free(); }
+    }
+
+    static void CheckLevels(MeshInstance3D m, double limit)
+    {
+        var surfaces = m.Mesh.Get("_surfaces").AsGodotArray();
+        int near = 0, far = 0;
+        for (int i = 0; i < surfaces.Count; i++)
+        {
+            var data = surfaces[i].AsGodotDictionary();
+            var count = data["index_count"].AsInt32();
+            var arrays = m.Mesh.SurfaceGetArrays(i);
+            var colors = arrays[(int)Mesh.ArrayType.Color].AsColorArray();
+            var mat = (BaseMaterial3D)m.GetActiveMaterial(i);
+            var indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+            if (data.ContainsKey("lods"))
+            {
+                var lods = data["lods"].AsGodotArray();
+                if (lods.Count > 0)
+                {
+                    var bytes = lods[lods.Count-1].AsByteArray();
+                    int stride = data["vertex_count"].AsInt32() > 65536 ? 4 : 2;
+                    indices = Enumerable.Range(0, bytes.Length / stride).Select(j =>
+                        stride == 4 ? BitConverter.ToInt32(bytes, j*4) : BitConverter.ToUInt16(bytes, j*2)).ToArray();
+                }
+            }
+            if (indices.Length == 0 || indices.Length % 3 != 0) throw new InvalidDataException("broken coarse surface");
+            bool Painted(int j) => colors[j].R < .96f || colors[j].G < .96f || colors[j].B < .96f;
+            if (mat.AlbedoTexture == null && (i == 0 || colors.Any(c => c.R < .96f || c.G < .96f || c.B < .96f)) &&
+                (!mat.VertexColorUseAsAlbedo || colors.Length == 0 || !indices.Any(Painted)))
+                throw new InvalidDataException($"{m.Name} white surface {i}");
+            near += count;
+            far += indices.Length;
+        }
+        GD.Print($"Building {m.Name}: {far/3} of {near/3}");
+        RequireLevels(m.Name.ToString(), near, far, limit);
     }
 }

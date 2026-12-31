@@ -38,8 +38,8 @@ jobs:
           bash tools/sync-models.sh
           dotnet build Hearth.csproj
           "$GODOT" --headless --import > /tmp/import.log 2>&1
-          xvfb-run -a timeout 1250 "$GODOT" --path . --audio-driver Dummy --resolution 1920x1080 -- --shot=/tmp/probe.png --at=76,-19 --yaw=0 --pitch=1.1 --distance=20 --views="$views" --sync-builds --picture=low --hour="$hour" --frames=24 --hud=off --case-review > /tmp/check.log 2>&1 || { tail -20 /tmp/check.log; exit 1; }
-          grep -E 'ERROR:|Exception|Station visible|Shot at|Vulkan|saved|png' /tmp/check.log | head -30
+          xvfb-run -a timeout 1250 "$GODOT" --path . --audio-driver Dummy --resolution 1920x1080 -- --shot=/tmp/probe.png --at=76,-19 --yaw=0 --pitch=1.1 --distance=20 --views="$views" --sync-builds --picture=low --hour="$hour" --frames=24 --hud=off --case-review --case-timing > /tmp/check.log 2>&1 || { tail -20 /tmp/check.log; exit 1; }
+          grep -E 'ERROR:|Exception|Case sync|Shot at|Vulkan|saved|png' /tmp/check.log | head -30
           test -f /tmp/probe-outline-play.png && ! grep -Eq 'ERROR:|Exception' /tmp/check.log
       - uses: actions/upload-artifact@v4
         if: always()

@@ -668,6 +668,12 @@ public partial class Main : Node3D
 
     void Snap(string path)
     {
+        if (_reviewCase != null && System.Array.Exists(OS.GetCmdlineUserArgs(), a => a == "--case-timing"))
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 5000; i++) _cases.Sync(this, _reviewCase, _state, Drawn.BuildRevision, 0);
+            GD.Print($"Case sync {_reviewCase[0].Kind} {watch.Elapsed.TotalMilliseconds / 5000:F6} ms");
+        }
         if (_stationReview) StationReview.Count(GetNode<Node3D>("PoliceStation"));
         var image = GetViewport().GetTexture()?.GetImage();
         if (image != null) image.SavePng(path);
