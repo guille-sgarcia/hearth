@@ -17,12 +17,11 @@ jobs:
         with: { dotnet-version: "8.0.x" }
       - run: dotnet test game/tests --configuration Release
   soak:
-    if: false
     strategy:
       fail-fast: false
       matrix:
         lane: [fresh, own, classic, house]
-        seed: [221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232]
+        seed: [241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -37,7 +36,7 @@ jobs:
   pace:
     strategy:
       fail-fast: false
-      matrix: { seeds: [521-521, 522-522, 523-523, 524-524, 525-525, 526-526, 527-527, 528-528, 529-529, 530-530, 531-531, 532-532] }
+      matrix: { seeds: [551-552, 553-554, 555-556, 557-558, 559-560, 561-562] }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -47,10 +46,9 @@ jobs:
       - env: { HEARTH_PACE: "84:${{ matrix.seeds }}" }
         run: dotnet test game/tests --configuration Release --filter "FullyQualifiedName~ThePaceInFigures" --logger "console;verbosity=detailed" | grep -E "error CS|HUNGER|PACE|came to| Passed| Failed"
   speed:
-    if: false
     strategy:
       fail-fast: false
-      matrix: { seeds: ["900,951,952,953,954", "900,955,956,957,958", "900,959,960,961,962"] }
+      matrix: { seeds: ["900,971,972,973,974", "900,975,976,977,978", "900,979,980,981,982"] }
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

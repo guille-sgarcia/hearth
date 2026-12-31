@@ -143,6 +143,8 @@ public class SituationsTests
         ["birthday"] = (w) => { Family.On(w); P(w, "nia").AgeYears = 40; var pace = 1 / Lifespan.DaysUntil(w, 40, 41); P(w, "nia").AgeYears = 50 - 1.5 * pace; P(w, "nia").Life!.Years = 49; Purse(w, "mira", 60); Like(w, "mira", "nia", 30); return "mira"; },
         ["lost_touch"] = (w) => { Holds(w, "mira", "drifted", "adele", -0.3, 4, "Drifted apart from Adele"); return "mira"; },
         ["learn"] = (w) => { Learn(w, "nia", "music", 65); Like(w, "mira", "nia", 30); Purse(w, "mira", 60); return "mira"; },
+        ["hardly_known"] = (w) => { Like(w, "mira", "adele", 5); foreach (var one in w.Society!.Feelings) (one.Familiarity, one.Friendship) = one.From == "mira" && one.To == "adele" ? (10, 5) : (60, 30); return "mira"; },
+        ["introduce"] = (w) => { Like(w, "mira", "adele", 45); Like(w, "mira", "nia", 45); foreach (var one in w.Society!.Feelings) if (one.From is "adele" or "nia" && one.To is "adele" or "nia") one.Familiarity = 2; return "mira"; },
         ["records"] = (w) =>
         {
             w.Clock.Minute = 21 * 60;
@@ -238,7 +240,7 @@ public class SituationsTests
     {
         // (Without the facts it does not come up; a few of them are about things the classic lane always has.)
         var bare = Lane();
-        if (kind is not ("poach" or "relative" or "late_lamp" or "birthday")) Assert.All(bare.Agents, (a) => Assert.False(Director.Start(Copy(bare), kind, a.Id), $"{kind} came up for {a.Id} with nothing behind it"));
+        if (kind is not ("poach" or "relative" or "late_lamp" or "birthday" or "hardly_known" or "introduce")) Assert.All(bare.Agents, (a) => Assert.False(Director.Start(Copy(bare), kind, a.Id), $"{kind} came up for {a.Id} with nothing behind it"));
 
         var first = Copy(Set(kind, out var id));
         Assert.True(Director.Start(first, kind, id), $"{kind} does not come up on its own facts");

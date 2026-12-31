@@ -74,13 +74,13 @@ public static partial class Situations
             {
                 Recall(v, v.Other!, "gift", $"{v.M} gave me a birthday present", v.Me, 0.65, 60);
                 Feel(v, v.Other!, v.Me, ("friendship", 7), ("closeness", 5));
-                return $"{v.O} still talks about the present {v.M} brought";
+                return $"{v.O} was very pleased with the present from {v.M}";
             }),
             A("cake", "Bake them a cake", "It costs no money, but uses up a meal from your kitchen", (v) => 0.25 + Dil(v) * 0.3 + Fond(v, v.Other) * 0.25, (v) => $"{v.M} is going to bake {v.O} a birthday cake").Goes("cake").When((v) => HasFood(v, v.Me)).Then(4, 6, (v) =>
             {
                 Recall(v, v.Other!, "kind", $"{v.M} baked me a cake for my birthday", v.Me, 0.65, 60);
                 Feel(v, v.Other!, v.Me, ("friendship", 6), ("trust", 5));
-                return $"{v.O} has thanked {v.M} again for the cake";
+                return $"{v.O} is grateful to {v.M} for the cake";
             }),
             A("pass", "Do nothing about it", "It costs nothing. They may notice", (v) => 0.4 - Fond(v, v.Other) * 0.35, (v) => $"{v.M} is not going to do anything for {v.O}'s birthday").Then(5, 7, (v) =>
             {
@@ -205,5 +205,104 @@ public static partial class Situations
                 }, (v) => $"{v.M}'s lesson did not happen, and nothing was paid"),
             },
         },
+
+        new("hardly_known", "A neighbour you hardly know", 0.8, (v) =>
+            {
+                var other = One(v, GrownOf(Neighbours(v)).Where((a) => F(v, v.Me, a) is { Familiarity: >= 3 and < 26, Friendship: < 24, Resentment: < 10 } && !BadBlood(v, v.Me, a)));
+                return other == null ? null : new(other);
+            },
+            (v) => $"{v.M} and {v.O} live on the same lane, and hardly know each other.",
+            (v) => $"{v.M} could do something about that, and wonders what {v.O} would think.",
+            A("ask", (v) => $"Ask {v.O} round for the evening", "An evening with somebody new. You may or may not get on", (v) => 0.2 + Soc(v) * 0.55, (v) => $"{v.M} has asked {v.O} round {EveningWord(v)}").Goes("evening").Then(3, 5, (v) =>
+            {
+                var well = v.Well != false;
+                Recall(v, v.Other!, well ? "kind" : "story", well ? $"{v.M} asked me round, when we hardly knew each other" : $"Spent an evening at {v.M}'s, and we had little to say", v.Me, well ? 0.55 : 0.05, 52);
+                if (well) Wants.Offer(v.World, v.Other!, "talk", v.Me.Id, $"Go and see {v.M}", true);
+                return well ? $"{v.O} would like to see more of {v.M}" : $"{v.O} and {v.M} greet each other now, and leave it at that";
+            }),
+            A("word", "Go over and say hello", "A few minutes, and no more than a beginning", (v) => 0.35 + Dil(v) * 0.15, (v) => $"{v.M} is going to say hello to {v.O}").Goes("hello").Then(2, 4, (v) =>
+            {
+                Both(v, v.Me, v.Other!, ("familiarity", 5), ("friendship", 4));
+                Recall(v, v.Other!, "story", $"{v.M} came over to say hello", v.Me, 0.3, 44);
+                return $"{v.O} was glad that {v.M} came over to say hello";
+            }),
+            A("nod", "Go on nodding to each other", "It costs nothing, and nothing changes", (v) => 0.45 - Soc(v) * 0.35, (v) => $"{v.M} decided to leave it at a nod when {v.O} goes by").Then(4, 6, (v) =>
+            {
+                var known = F(v, v.Me, v.Other!).Familiarity >= 26;
+                Recall(v, v.Me, "story", known ? $"Got to know {v.O} after all" : $"I still hardly know {v.O}", v.Other, known ? 0.25 : -0.05, 40);
+                return known ? $"{v.M} and {v.O} have got to know each other after all" : $"{v.M} and {v.O} still hardly know each other";
+            }))
+        {
+            Past = (v) => $"{v.M} let it be, and has not gone to see {v.O}",
+            Errands = new[]
+            {
+                D("evening", (v) => Round(v, v.Me, $"An evening at {v.M}'s", 45, "chat", v.Me, v.Other!), (v) =>
+                {
+                    var well = Luck(v, "get on", 0.55 + (Axis(v.Me.Traits.Sociability) + Axis(v.Other!.Traits.Sociability)) * 0.15);
+                    foreach (var one in new[] { v.Me, v.Other! }) Company(one, 18);
+                    Both(v, v.Me, v.Other!, ("familiarity", 14), ("friendship", well ? 10 : 1));
+                    return Went(well ? $"{v.O} spent the evening at {v.M}'s, and they got on well" : $"{v.O} spent the evening at {v.M}'s, and they found little to talk about", well);
+                }, (v) => $"The evening at {v.M}'s did not happen: {Absent(v.Me.HomeChunkId, v.Other!, v.Me)} was not there"),
+                D("hello", (v) => To(v.Me, v.Other!, $"To say hello to {v.O}", 8), (v) =>
+                {
+                    Both(v, v.Me, v.Other!, ("familiarity", 7), ("friendship", 4)); Company(v.Me, 6);
+                    return $"{v.M} went over to {v.O} and said hello";
+                }, (v) => $"{v.M} did not get to say hello to {v.O}"),
+            },
+        },
+
+        new("introduce", "Two people who should meet", 0.8, (v) =>
+            {
+                var known = GrownOf(Neighbours(v)).Where((a) => Warm(v, v.Me, a) >= 26).ToList();
+                if (One(v, known.Where((a) => known.Any((b) => Unmet(v, a, b)))) is not { } first) return null;
+                return new(first, known.First((b) => Unmet(v, first, b)));
+            },
+            (v) => $"{v.O} and {v.T} are both on good terms with {v.M}, and hardly know each other.",
+            (v) => $"{v.M} thinks {v.O} and {v.T} might get on.",
+            A("both", "Ask them both round", "An evening for three. They may not get on", (v) => 0.2 + Soc(v) * 0.5, (v) => $"{v.M} has asked {v.O} and {v.T} round {EveningWord(v)}").Goes("three").Then(3, 5, (v) =>
+            {
+                if (v.Well == false)
+                {
+                    Recall(v, v.Me, "story", $"{v.O} and {v.T} did not take to each other", v.Other, 0, 44);
+                    return $"{v.O} and {v.T} have not met again since that evening";
+                }
+                foreach (var one in new[] { v.Other!, v.Third! }) Recall(v, one, "kind", $"{v.M} introduced us", v.Me, 0.55, 54);
+                Both(v, v.Other!, v.Third!, ("friendship", 6), ("familiarity", 6));
+                return $"{v.O} and {v.T} have become friendlier, thanks to {v.M}";
+            }),
+            A("say", (v) => $"Tell {v.O} about {v.T}", "A short talk. What they do about it is up to them", (v) => 0.35 + Dil(v) * 0.15, (v) => $"{v.M} is going to tell {v.O} about {v.T}").Goes("say").Then(3, 5, (v) =>
+            {
+                var met = !Unmet(v, v.Other!, v.Third!);
+                Recall(v, v.Other!, "story", $"{v.M} thought I should get to know {v.T}", v.Me, met ? 0.35 : 0.1, 44);
+                return met ? $"{v.O} and {v.T} know each other better now" : $"{v.O} and {v.T} still hardly know each other";
+            }),
+            A("leave", "Leave it to them", "It costs nothing, and they may never meet", (v) => 0.4 - Soc(v) * 0.25, (v) => $"{v.M} decided not to arrange anything between {v.O} and {v.T}").Then(4, 6, (v) =>
+            {
+                var met = !Unmet(v, v.Other!, v.Third!);
+                Recall(v, v.Me, "story", met ? $"{v.O} and {v.T} got to know each other without my help" : $"{v.O} and {v.T} still hardly know each other", v.Other, met ? 0.2 : 0, 40);
+                return met ? $"{v.O} and {v.T} have got to know each other without {v.M}'s help" : $"{v.O} and {v.T} still hardly know each other";
+            }))
+        {
+            Still = (v) => !BadBlood(v, v.Other!, v.Third!),
+            Past = (v) => $"{v.O} and {v.T} have fallen out, and there is no use in asking them round",
+            Errands = new[]
+            {
+                D("three", (v) => Round(v, v.Me, $"An evening at {v.M}'s", 45, "chat", v.Me, v.Other!, v.Third!), (v) =>
+                {
+                    var well = Luck(v, "take to", 0.6 + Skills.Level(v.Me, "charisma") * 0.08);
+                    Both(v, v.Other!, v.Third!, ("familiarity", 14), ("friendship", well ? 9 : 0));
+                    foreach (var one in new[] { v.Me, v.Other!, v.Third! }) Company(one, 18);
+                    return Went(well ? $"{v.O} and {v.T} spent the evening at {v.M}'s, and got on well" : $"{v.O} and {v.T} spent the evening at {v.M}'s, and had little to say to each other", well);
+                }, (v) => $"The evening at {v.M}'s did not happen: {Absent(v.Me.HomeChunkId, v.Other!, v.Third!)} was not there"),
+                D("say", (v) => To(v.Me, v.Other!, $"To tell {v.O} about {v.T}", 10), (v) =>
+                {
+                    Feel(v, v.Other!, v.Third!, ("familiarity", 4), ("friendship", 3));
+                    Wants.Offer(v.World, v.Other!, "talk", v.Third!.Id, $"Get to know {v.T}", true);
+                    return $"{v.M} told {v.O} about {v.T}";
+                }, (v) => $"{v.M} did not get to tell {v.O} about {v.T}"),
+            },
+        },
     };
+
+    static bool Unmet(StoryView v, Agent a, Agent b) => a.Id != b.Id && a.HouseholdId != b.HouseholdId && (F(v, a, b).Familiarity + F(v, b, a).Familiarity) / 2 < 18 && !BadBlood(v, a, b);
 }

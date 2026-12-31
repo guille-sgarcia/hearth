@@ -37,7 +37,7 @@ The journal's kinds are `story`, `legend` (an ending told again) and `goal_lost`
 
 What an errand came to is a `Told`: a plain sentence is something done that has its results; `Fell(...)` is a meeting that came to nothing (no debt, no thanks, no follow-up); `Went(line, well)` keeps how it went for whoever tells what came of it. `While` and `Moot` on an errand end it when somebody else has settled it. Texts are plain: a hint says what the answer costs and brings, a line says only what happened, and one that did not happen gives no reason nobody checked.
 
-No card comes to one person twice in 84 days, nor to one household more than twice while anything else fits. Situations of weight 3 and up seldom fit and need not wait for the household's next turn.
+No card comes to one person twice in 84 days, nor to one household more than twice while anything else fits. Somebody on their own has fewer that fit, so `Situations.Neighbours.cs` holds causes that need nobody else at home. Situations of weight 3 and up seldom fit and need not wait for the household's next turn.
 
 To add a situation: one entry in a `Situations.*.cs` with `Find`, `Cause`, `Text`, its answers, `Still` and its `Errands`, and its facts in `tests/Sim/SituationsTests.cs`, which then has every answer carried out in the running lane. Marks move only by `Hand` (purse to purse), `Pay` (off the lane) and `Sold` (the shop); `StoryTruthTests` counts them. Whoever is quoted speaks through `Voice.Say`: child, teen, gruff, old, shy, keen, wag or plain.
 

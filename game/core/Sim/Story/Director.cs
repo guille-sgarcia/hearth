@@ -36,6 +36,8 @@ public static class Director
     const double SEASON = 84;
     /// <summary>Days after something came up at a neighbour's before the same can come to the played household.</summary>
     const double ELSEWHERE = 7;
+    /// <summary>The same, for a household that has waited long: the neighbours' news had used up what little fitted somebody on their own.</summary>
+    const double ELSEWHERE_PARCHED = 2;
     /// <summary>A situation of this weight seldom fits: when it does, it need not wait for the household's next turn, only for the last to have passed.</summary>
     public const double RARE = 3;
     /// <summary>Days before the same situation may come up again, for anyone.</summary>
@@ -105,7 +107,8 @@ public static class Director
         Endings.Tick(world, state);
         if (state.Open.Count == 0 && (now >= state.NextOwn || now >= LastOwn(world, state) + OWN_GAP * 1440 && now > OWN_GAP * 1440))
         {
-            var due = now >= state.NextOwn;
+            // (Somebody who has waited long is looked in on each half hour: a storm or a tired evening is over by the next look.)
+            var due = now >= state.NextOwn || now - Math.Max(LastOwn(world, state), 0) > PARCHED * 1440;
             if (Begin(world, state, now, true, !due)) state.NextOwn = Some(world, now, OWN_GAP, OWN_SPREAD, "own");
             else if (due) state.NextOwn = Soon(world, now);
         }
@@ -218,7 +221,7 @@ public static class Director
         var parched = own && now - Math.Max(mine, 0) > PARCHED * 1440;
         // (Their own first of all. What went on at somebody else's a while ago does not keep it from coming to them.)
         var rest = parched ? PARCHED_REST : dry ? DRY_REST : REST;
-        var lately = state.Past.Where((row) => now - At(row) < (!own || Find(world, row.Me) is not { } whose || LifeGoals.Played(world, whose) ? rest : Math.Min(rest, ELSEWHERE)) * 1440).Select((row) => row.Kind).Concat(state.Open.Select((row) => row.Kind)).ToHashSet();
+        var lately = state.Past.Where((row) => now - At(row) < (!own || Find(world, row.Me) is not { } whose || LifeGoals.Played(world, whose) ? rest : parched ? ELSEWHERE_PARCHED : Math.Min(rest, ELSEWHERE)) * 1440).Select((row) => row.Kind).Concat(state.Open.Select((row) => row.Kind)).ToHashSet();
         var busy = state.Past.Where((row) => now - At(row) < (parched ? PARCHED_LET_BE : dry ? DRY_LET_BE : own ? OWN_LET_BE : LET_BE) * 1440).SelectMany((row) => new[] { row.Me, row.Other, row.Third })
             .Concat(state.Open.SelectMany((row) => new[] { row.Me, row.Other, row.Third }))
             // (Something arranged for Saturday does not take up their week.)
