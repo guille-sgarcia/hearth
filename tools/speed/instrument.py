@@ -307,3 +307,12 @@ s = p.read_text().replace('uniform float detail = 2.0;', 'uniform float detail =
 s = s.replace('n = normalize(n + along * sin(roll)', 'if (tile_trial != 1 && tile_trial != 3) n = normalize(n + along * sin(roll)')
 s = s.replace('col *= 1.0 - (0.5 - 0.5 * cos(roll', 'if (tile_trial != 2 && tile_trial != 3) col *= 1.0 - (0.5 - 0.5 * cos(roll')
 p.write_text(s)
+
+# Never invalidate GI on camera arrival in the Maple A/B. Set the test value before first draw.
+p = Path('src/View/PictureSettings.cs')
+s = p.read_text()
+needle = 'env.SdfgiCascades = q == PictureQuality.High ? 4 : 3;'
+assert s.count(needle) == 1
+p.write_text(s.replace(needle, '''bool shortGi = System.Environment.GetEnvironmentVariable("SPEED_CUTS") == "lamp-guard4two" && q == PictureQuality.Medium;
+        env.SdfgiCascades = q == PictureQuality.High ? 4 : shortGi ? 2 : 3;
+        if (shortGi) RenderingServer.EnvironmentSetSdfgiRayCount(RenderingServer.EnvironmentSdfgiRayCount.Count4);'''))
