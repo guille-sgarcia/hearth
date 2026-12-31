@@ -50,14 +50,13 @@ def wood_image(color: str) -> bpy.types.Image:
     """Long grain. Variation runs across the width so a vertical surface reads as boards, not a plaid."""
 
     def pixel(x: int, y: int, width: int, height: int):
-        # Periodic across both seams. Lengthwise drift bends a fibre but
-        # never lays down a second set of ridges across the board.
-        u, v = math.tau * x / width, math.tau * y / height
-        fibre = u + .052 * math.sin(v + 2 * math.sin(u)) + .017 * math.sin(3*v + 5*u)
-        tone = .90 + .045 * math.cos(19*fibre) + .028 * math.sin(32*fibre + .3) + .024 * math.sin(6*fibre)
+        bands = 0.55 * math.sin(x * 0.72) + 0.3 * math.sin(x * 1.9 + 0.6) + 0.15 * math.sin(x * 4.3)
+        along = 0.04 * math.sin(y * 0.22 + x * 0.15)
+        pore = 0.9 if x % 11 == 0 else 1.0
+        tone = (0.9 + 0.1 * bands + along) * pore
         return shade(color, tone)
 
-    return make_image(f"wood_{color}", 128, 128, pixel)
+    return make_image(f"wood_{color}", 64, 160, pixel)
 
 
 def weave_image(color: str) -> bpy.types.Image:
@@ -216,12 +215,6 @@ class Kit:
         src.faces.ensure_lookup_table()
         src.normal_update()
         src_uv = src.loops.layers.uv.active if src.loops.layers.uv else None
-        # A Kit.add call contributes a single board, rail, stile or turned
-        # part. Use its long axis consistently across adjacent bevel faces.
-        grain = None
-        if material in ("oak", "oak_deep"):
-            span = [max(v.co[i] for v in src.verts) - min(v.co[i] for v in src.verts) for i in range(3)]
-            grain = sorted(range(3), key=lambda i: span[i], reverse=True)
         mapping: dict[int, bmesh.types.BMVert] = {}
         for vert in src.verts:
             mapping[vert.index] = self.bm.verts.new(vert.co.copy())
@@ -234,12 +227,7 @@ class Kit:
             new_face.smooth = True
             new_face.normal_update()
             for src_loop, dst_loop in zip(face.loops, new_face.loops):
-                if grain is not None:
-                    co = dst_loop.vert.co
-                    normal = max(range(3), key=lambda i: abs(new_face.normal[i]))
-                    along, across = (i for i in grain if i != normal)
-                    dst_loop[self.uv].uv = (co[across] * 2, co[along] * 2)
-                elif src_uv is not None:
+                if src_uv is not None:
                     dst_loop[self.uv].uv = src_loop[src_uv].uv.copy()
                 elif uv_world:
                     co = dst_loop.vert.co
