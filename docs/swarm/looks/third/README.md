@@ -1,5 +1,15 @@
 # Ash, after review
 
+## Street windows
+
+[Birch, Ash and Willow at 20:30 and 23:30](street-windows.jpg) — `766f492a` on the left. At 20:30 Ren and Maren are heading for bed, Mira is making a call and Jonah is watching television. By 23:30 everyone is asleep. The same panes go dark when the house is empty, as checked separately at Ash with seed 7. Porch lights and the actual room lights are unchanged.
+
+The existing glass material takes an awake/empty signal per house, updated once a sim minute. Guests count. Occupied panes vary in warmth and strength across the façade, with curtain folds and a dimmer lower sash. On Birch's first window right of the door, the upper/lower samples at 20:30 went from RGB 219/199/172 and 218/197/169 to 173/114/58 and 145/88/41. At 23:30 they read 45/35/24 and 38/28/20. Samples are 19 × 21 pixels at (926,314) and (926,357) on the original 1440 × 810 PNGs. Glass still catches exterior light. No new textures, lights, draws or passes.
+
+To reproduce, use Medium with `--new --seed=14 --hour=9.5 --sim-minutes=660 --shot-pace=0 --weather=clear --walls=up --hud=off --passers=off --faces=sculpt --frames=78 --at=-12.5,1.4 --yaw=-3.04 --pitch=0.105 --distance=8.1 --views='settle@10,1.4,0.1,3.08,0.1,8.4;ash@10,1.4,0.1,3.08,0.1,8.4;shift@-12.5,-10.5,0.1,0.09,0.1,8.4;willow@-12.5,-10.5,0.1,0.09,0.1,8.4' --shot=PATH.png`. Repeat with 840 minutes. The labels use the sim clock, not the season-adjusted solar hour.
+
+## Interior light and rain
+
 [Lamp and shower samples](tones-lamp.jpg) · [Ash and Birch windows](windows.jpg) · [Rain at two distances](near-rain.jpg)
 
 The 6.2 m dark cheek measured **1.79:1 under the lamp and 1.91:1 in the shower**. A fresh `bb396ae4` baseline gave 1.57 and 1.82. The lamp box remained centred at (629,371): cheek luminance rose from .1595 to .1874 while the floor stayed at .0834 → .0828. The rain box followed the moving head from (639,382) to (630,382). Only the face's existing reflection of local lights was strengthened. The rain and dusk differences include live poses and weather; there is no new sky fill or skin colour.

@@ -66,7 +66,7 @@ public sealed class LaneMaterials
     public Surface? KindOf(StandardMaterial3D mat) => _seen.TryGetValue(mat, out var kind) ? kind : null;
 
     /// <summary>The panes of the lane's houses and workplaces, all one glass.</summary>
-    public WindowGlass Glass { get; } = new();
+    public WindowGlass Glass { get; }
 
     /// <summary>The ground under the lane, once the view has laid it.</summary>
     public Land? Land { get; set; }
@@ -75,6 +75,7 @@ public sealed class LaneMaterials
 
     public LaneMaterials(LaneIndex lane)
     {
+        Glass = new WindowGlass(lane);
         foreach (var (mesh, kind) in lane.Meshes)
         {
             if (mesh.Mesh is null) continue;

@@ -32,7 +32,7 @@ public partial class TownLife : Node3D
     string?[] _slots = new string?[Townsfolk.CAP];
     readonly List<Rider> _riders = new();
     readonly List<HappeningSpot> _spots = new();
-    double _coverAt = double.NaN;
+    (long World, double Minute) _lastMinute = (-1, double.NaN);
     float _cover;
     float _snowing;
     double _passersAt = double.NaN;
@@ -95,10 +95,11 @@ public partial class TownLife : Node3D
 
         // The season: the year's share gone, and the snow lying (worked out once a sim minute).
         var year = (float)Seasons.YearFraction(snap.Day, snap.Minute, seasonDays);
-        var minute = Math.Floor(snap.Day * 1440 + snap.Minute);
-        if (minute != _coverAt)
+        var minute = (snap.WorldVersion, Math.Floor(snap.Day * 1440 + snap.Minute));
+        if (minute != _lastMinute)
         {
-            _coverAt = minute;
+            _lastMinute = minute;
+            _view.Materials.Glass.Occupancy(snap);
             _cover = ForceCover ?? (float)Seasons.SnowCover(snap.Seed, snap.Day, snap.Minute, seasonDays, town.FairStart);
         }
         _season.Apply(year, _cover);
