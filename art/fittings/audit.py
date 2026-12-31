@@ -15,7 +15,7 @@ def manifest_rows(root, models, legacy):
         model = root / path
         base = next((b for b in (root/'src/building/assets', root/'public/models/props')
                      if b in model.parents), None)
-        if base is None and (path in legacy or not path.startswith('public/models/')):
+        if base is None and path in legacy:
             continue
         sidecar = model.with_suffix('.model.json')
         contract = json.loads(sidecar.read_text()) if sidecar.exists() else {}
