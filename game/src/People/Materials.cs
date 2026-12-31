@@ -36,7 +36,7 @@ public static class Materials
         sm.SetShaderParameter("brow_color", face.Brow);
         sm.SetShaderParameter("line_a", face.LineA);
         sm.SetShaderParameter("line_b", face.LineB);
-        if (Sculpt.On) sm.SetShaderParameter("line_turn", new Vector2(0.52f, 1.16f));
+        sm.SetShaderParameter("line_turn", new Vector2(0.36f, 1.22f));
         sm.SetShaderParameter("scalp_color", face.Scalp);
         sm.SetShaderParameter("line_color", face.Line);
         sm.SetShaderParameter("beard_a", face.Beard.A);
@@ -113,7 +113,6 @@ public static class Materials
         m.SetShaderParameter("regions", p.Regions);
         m.SetShaderParameter("sheen", p.Sheen);
         m.SetShaderParameter("drawn", Style.Of(0, 0.5f, 1));
-        m.SetShaderParameter("clean", Sculpt.On ? 1f : 0f);
     }
 
     /// <summary>The cloth's palette: top, bottom, accent (<see cref="LookPalette.Cloth(string, string, string)"/>).</summary>

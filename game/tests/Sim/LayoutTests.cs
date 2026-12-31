@@ -11,6 +11,7 @@ namespace Hearth.Core.Tests.Sim;
 [Collection("Walk field")]
 public class LayoutTests
 {
+    // (Every world publishes its walls and furniture for the whole process: these ask about the plain lane, whichever test ran before.)
     public LayoutTests() => Occupy.SetWalkField(null);
 
     [Fact]

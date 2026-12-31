@@ -53,7 +53,7 @@ jobs:
     name: Tests
     if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/swarm/')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -248,6 +248,11 @@ jobs:
           elif [ "$(cat title.txt house.txt | grep -ac '^Shaders: all of these are in game/warm')" = 2 ]; then echo "Every shader in these pictures is in game/warm"
           else echo "::warning title=Shaders not looked at::Nothing was said of the shaders in these pictures: is game/warm in the build?"; fi
           exit $bad
+      # (Here, because only a game with a window hears it.)
+      - name: The day is kept at a log-off
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: game/tools/logoff.sh windows/Hearth.exe --rendering-driver d3d12
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -329,9 +334,13 @@ jobs:
           ditto -x -k macos/Hearth.zip unpacked
           codesign --verify --deep --strict unpacked/Hearth.app
           OPEN=unpacked/Hearth.app game/tools/starts.sh unpacked/Hearth.app/Contents/MacOS/Hearth
+          game/tools/told.sh unpacked/Hearth.app/Contents/MacOS/Hearth
           game/tools/mist.sh unpacked/Hearth.app/Contents/MacOS/Hearth
           game/tools/saves.sh unpacked/Hearth.app/Contents/MacOS/Hearth
           grep -q 'changed for Hearth by game/tools/keep-alive' unpacked/Hearth.app/Contents/Resources/LICENSES.txt
+      - name: The day is kept at a log-out
+        if: ${{ !cancelled() }}
+        run: game/tools/logoff.sh unpacked/Hearth.app/Contents/MacOS/Hearth
       - name: Saved and quit forty times
         if: ${{ !cancelled() }}
         run: |

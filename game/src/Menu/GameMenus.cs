@@ -72,6 +72,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         Session.OtherGame = OtherGame;
         // (The window's own button takes the menu's way out: CloseAsked.)
         GetTree().AutoAcceptQuit = false;
+        LogOff.Save = SaveNow;
     }
 
     public override void _ExitTree() => Session.ViewCommand -= Asked;
@@ -281,6 +282,41 @@ public sealed partial class GameMenus : Node, IMenuHost
         }
     }
 
+    /// <summary>The system wants the game gone and waits only seconds: the day goes into the autosave, nobody is asked, and the game ends.</summary>
+    async void LeaveTold()
+    {
+        leaving = true;
+        try
+        {
+            if (!onTitle)
+            {
+                Session.Sim.Pace = 0;
+                var saving = Session.Autosave(menu.Active ? picture : Thumb());
+                // (One that takes longer is waited for as the scene goes: PlaySession.FinishSaving.)
+                if (await Task.WhenAny(saving, Task.Delay(5000)) == saving && await saving is { } wrong) GD.PushError($"Told to end, and the day was not saved: {wrong}");
+            }
+            GD.Print("Told to end");
+        }
+        catch (Exception error) { GD.PushError($"Told to end, and the day was not saved: {error}"); }
+        GetTree().Quit();
+    }
+
+    /// <summary>
+    /// The system ends the game as soon as this returns: the same, but stood and waited for. (The save is written by other threads: <see cref="SaveDesk.Finish"/>
+    /// waits for it in the same way.) What went wrong, or null.
+    /// </summary>
+    string? SaveNow(TimeSpan limit)
+    {
+        // (On its way out already, or in the middle of opening a day: then only what is being written matters.)
+        if (leaving || opening) return Session.Saves.Idle.Wait(limit) ? null : "it took too long";
+        leaving = true;
+        GetTree().Quit();
+        if (onTitle) return Session.Saves.Idle.Wait(limit) ? null : "it took too long";
+        Session.Sim.Pace = 0;
+        var saving = Session.Autosave(menu.Active ? picture : Thumb());
+        return saving.Wait(limit) ? saving.Result : "it took too long";
+    }
+
     /// <summary>The day stands still behind a question, over whatever is open (the building tools, the creator).</summary>
     void Hold()
     {
@@ -305,6 +341,11 @@ public sealed partial class GameMenus : Node, IMenuHost
 
     public override void _Process(double delta)
     {
+        if (WayOut.Told)
+        {
+            if (!leaving && !opening) LeaveTold();
+            return;
+        }
         if (closing && !opening && !menu.Busy) CloseAsked();
         if (!clock.Tick(delta, !menu.Active && !opening && !Elsewhere && Session.Sim.Pace > 0 && Session.Snapshot.TimeScale > 0 && Session.Sim.Failure == null, Every)) return;
         Autosave();

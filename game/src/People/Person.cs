@@ -124,7 +124,7 @@ public sealed class Motion
 /// <item><c>Person.Build(look)</c> makes the node with its figure.</item>
 /// <item><c>MoveTo(x, z, heading)</c> gives the sim's position each tick; the drawn body follows with the tracking filter, leans, and walks at a pace matched to its speed.</item>
 /// <item><c>SetPose(kind, t)</c> eases into a pose over t seconds (Idle and Walk are chosen from the speed).</item>
-/// <item><c>Express(name, v)</c> sets a face move (jaw, smile, frown, browUp, browDown, pucker, blink).</item>
+/// <item><c>Express(name, v)</c> sets a face move (jaw, smile, frown, browUp, browDown, pucker, blink, grin).</item>
 /// </list>
 /// </summary>
 /// <summary>
@@ -134,15 +134,18 @@ public sealed class Motion
 /// <item><c>MoveTo(x, z, heading)</c> gives the sim's position each tick; the drawn body follows with the tracking filter, leans, and walks at a pace matched to its speed.</item>
 /// <item><c>SetPose(kind, t)</c> crossfades into a pose over t seconds (Idle and Walk are chosen from the speed).</item>
 /// <item><c>Mood</c> is the resting face and posture (<see cref="FaceMap"/>); <c>React(slant)</c> a smile or a hurt look; <c>LookTarget</c> what the head turns to.</item>
-/// <item><c>Express(name, v)</c> holds a face move at least at v (jaw, smile, frown, browUp, browDown, pucker, blink).</item>
+/// <item><c>Express(name, v)</c> holds a face move at least at v (jaw, smile, frown, browUp, browDown, pucker, blink, grin).</item>
 /// </list>
 /// The motion is the figure's <see cref="Animator"/>: keyframed clips over the body's own contact poses.
 /// </summary>
 public partial class Person : Node3D
 {
     public Figure Figure { get; private set; } = null!;
+    /// <summary>The step of the style (<see cref="Style"/>) this figure was cut at.</summary>
+    public int DrawnAs = Style.Step;
     public Animator Anim { get; private set; } = null!;
     public Appearance Look { get; private set; } = null!;
+    Sculpt.Way _way = Sculpt.Ways[0];
     /// <summary>The body in motion, without its nodes.</summary>
     public readonly Puppet Puppet = new();
     public Motion Motion => Puppet.Motion;
@@ -189,12 +192,23 @@ public partial class Person : Node3D
     float _glanceAt, _microAt;
     Expression _moodNow = FaceMap.For("content", 0.3f), _react;
     float _reactW, _reactT = 99, _faceTime;
-    readonly float[] _face = new float[7];
-    readonly float[] _manual = new float[7];
+    readonly float[] _face = new float[HumanMorph.MoveNames.Length];
+    readonly float[] _manual = new float[HumanMorph.MoveNames.Length];
     /// <summary>Set by the bench: every person built from here on moves, blinks and glances the same way each run.</summary>
     public static int? Seed;
     readonly Random _rng = Seed is { } seed ? new Random(seed) : new Random();
     Babble _babble = new(1);
+
+    /// <summary>A new figure of somebody who is there already goes on as they were: body, touch and face (<see cref="Puppet.TakeFrom"/>). The old one stops.</summary>
+    public void TakeFrom(Person old)
+    {
+        old.SetProcess(false);
+        Puppet.TakeFrom(old.Puppet);
+        Transform = old.Transform;
+        (Phase, Manner, _waited, Shelter, Talking, Speaking, Eating, Mood) = (old.Phase, old.Manner, 0, old.Shelter, old.Talking, old.Speaking, old.Eating, old.Mood);
+        (_blink, _blinkHold, _blinkLen, _glance, _look, _micro, _glanceAt, _microAt) = (old._blink, old._blinkHold, old._blinkLen, old._glance, old._look, old._micro, old._glanceAt, old._microAt);
+        (_moodNow, _react, _reactW, _reactT, _faceTime, _actFace, _actFaceOn) = (old._moodNow, old._react, old._reactW, old._reactT, old._faceTime, old._actFace, old._actFaceOn);
+    }
 
     public static Person Build(Appearance look)
     {
@@ -208,6 +222,7 @@ public partial class Person : Node3D
     {
         Look = look.Clone();
         _youth = (float)Growth.Youth(Look);
+        _way = Sculpt.WayOf(Look);
         if (Figure is not null) { RemoveChild(Figure); Figure.QueueFree(); }
         Figure = Figure.Build(Look);
         AddChild(Figure);
@@ -261,7 +276,7 @@ public partial class Person : Node3D
     /// <summary>The sim's position and heading this tick (world metres, radians about up; 0 faces +z).</summary>
     public void MoveTo(float x, float z, float heading) => Puppet.MoveTo(x, z, heading);
 
-    /// <summary>Hold a face move at least at <paramref name="v"/>: jaw, smile, frown, browUp, browDown, pucker, blink.</summary>
+    /// <summary>Hold a face move at least at <paramref name="v"/>: jaw, smile, frown, browUp, browDown, pucker, blink, grin.</summary>
     public void Express(string name, float v)
     {
         int i = Array.IndexOf(HumanMorph.MoveNames, name);
@@ -330,7 +345,7 @@ public partial class Person : Node3D
         KeepHeldUpright();
     }
 
-    readonly float[] _want = new float[7];
+    readonly float[] _want = new float[HumanMorph.MoveNames.Length];
     bool _filmed;
 
     /// <summary>The studio's film: this one step now, at the film's own rate and in its own wind; the engine's frames no longer drive this person.</summary>
@@ -451,14 +466,12 @@ public partial class Person : Node3D
         float rw = FaceMap.ReactionEnvelope(_reactT) * _reactW;
         if (rw > 0 && !asleep) face = face.Over(_react, rw);
 
-        var want = _want; // (every entry a face can use is set afresh; the last is not used)
-        want[6] = 0;
+        var want = _want; // (every entry a face can use is set afresh; the blink's is not used)
+        want[6] = 0; want[7] = 0;
         want[1] = face.Smile; want[2] = face.Frown; want[3] = face.BrowUp; want[4] = face.BrowDown; want[5] = face.Pucker;
         want[0] = Figure.RestJaw + face.Jaw * 0.5f;
-        // (A drawn face at rest is a friendly one: a smile that a frown or a scowl takes away.)
-        if (!asleep) want[1] += (Sculpt.On ? 0 : Style.Of(0, 0.2f, 0.28f)) * Math.Clamp(1 - (face.Frown + face.BrowDown) * 4, 0, 1) * (1 - 0.6f * face.Smile);
-        // (A real smile parts the lips.)
-        if (Sculpt.On && !asleep) want[0] += 0.20f * Mixer<int>.Smooth((face.Smile - 0.42f) / 0.4f);
+        // (At rest a face is a friendly one, unless something is the matter: a mouth only as it is made reads as a sulk from the camera's height.)
+        if (!asleep) want[1] += (0.20f + 0.08f * Afar) * Math.Clamp(1 - (face.Frown + face.BrowDown) * 4, 0, 1) * (1 - face.Smile);
         if (asleep) want[0] = Figure.RestJaw + 0.07f;
         else if (((Talking && Speaking) || _babble.HasDrive) && !Frozen)
         {
@@ -482,15 +495,18 @@ public partial class Person : Node3D
             want[5] = MathF.Max(want[5], 0.12f);
         }
         // (Six metres off a smile is three pixels: what the face does is done more.)
-        if (Style.Step > 0) { float more = (Sculpt.On ? 1 : Style.Of(0, 1.18f, 1.3f)) + 0.75f * Afar; for (int i = 1; i < 6; i++) want[i] = i == 5 ? want[i] : MathF.Min(1.25f, want[i] * more); }
+        if (Style.Step > 0) { float more = 1 + 0.75f * Afar; for (int i = 1; i < 6; i++) want[i] = i == 5 ? want[i] : MathF.Min(i == 1 ? 1.08f : 1.25f, want[i] * more); }
         for (int i = 0; i < 6; i++) if (_manual[i] > float.NegativeInfinity && _manual[i] != 0) want[i] = MathF.Max(want[i], _manual[i]);
         if (_manual[0] > float.NegativeInfinity) want[0] = MathF.Max(want[0], _manual[0]);
+        // (A real smile parts the lips: some people's sooner and further than others', and a pursed or a kissing mouth not at all.)
+        if (!asleep) want[7] = MathF.Max(_manual[7], _way.Parted(want[1]) * Math.Clamp(1 - want[5] * 2.5f, 0, 1) * (Eating && !Frozen ? 0 : 1));
         float ease = dt <= 0 ? 1 : MathF.Min(1, dt * 14);
         for (int i = 0; i < 6; i++)
         {
             _face[i] += (want[i] - _face[i]) * (i == 0 ? MathF.Min(1, ease * 1.6f) : ease);
             Figure.Express((HumanMove)i, _face[i]);
         }
+        _face[7] += (want[7] - _face[7]) * ease; Figure.Express(HumanMove.Grin, _face[7]);
 
         // Blinks: more often when tired or talking, sometimes with a glance; the lids hang by the mood.
         float closed = 0;
@@ -512,7 +528,8 @@ public partial class Person : Node3D
                 }
             }
         }
-        float lids = asleep ? 1 : face.Lids * 0.8f;
+        // (The eyes smile too: they narrow with it.)
+        float lids = asleep ? 1 : MathF.Min(1, face.Lids * 0.8f + 0.14f * Math.Clamp(_face[1], 0, 1));
         float manualBlink = _manual[6] > 0 ? _manual[6] : 0;
         Figure.Blink(MathF.Max(MathF.Max(lids + (1 - lids) * closed, manualBlink), 0));
 
@@ -536,9 +553,11 @@ public partial class Person : Node3D
         if (Anim is { Look: { } aim } a)
         {
             var now = a.LookNow;
-            lead = new Vector2(Math.Clamp(aim.Yaw - now.Yaw, -0.4f, 0.4f), -Math.Clamp(aim.Pitch - now.Pitch, -0.3f, 0.3f));
+            lead = new Vector2(Math.Clamp(aim.Yaw - now.Yaw, -0.30f, 0.30f), -Math.Clamp(aim.Pitch - now.Pitch, -0.3f, 0.3f));
         }
         var target = _glance + lead + _micro;
+        // (Past some twenty degrees nobody holds the eyes, the head goes: further round there was little but the white of them.)
+        target.X = 0.36f * MathF.Tanh(target.X / 0.36f);
         // A saccade is quick (most of the way in a frame or two).
         _look += (target - _look) * (dt <= 0 ? 1 : MathF.Min(1, dt * 28));
         Figure.Gaze(_look.X, asleep ? -0.3f : _look.Y - (Kind == PoseKind.Work ? 0.12f : 0) - face.Droop * 0.06f);

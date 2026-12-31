@@ -60,7 +60,7 @@ public class FigureCodeTests(ITestOutputHelper output)
 
     /// <summary>What a run is told from outside (a flag, a file in user://) changes a figure without changing the code: whoever asks must be in the key.</summary>
     [Theory]
-    [InlineData("FigureCut", "Of", "src/People/FigureCache.cs", @"Lazy<string> Version = new\(\(\) =>(.*?)\);\s", "Style")]
+    [InlineData("FigureCut", "Of", "src/People/FigureCache.cs", @"static string Version => (.*?);\s", "Style")]
     [InlineData("ReliefMap", "Picture", "src/People/Form/SkinRelief.cs", @"static string Kept => (.*?);\s", null)]
     public void EverySwitchTheCutAsksIsInTheKey(string type, string method, string file, string at, string? surely)
     {

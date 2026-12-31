@@ -31,7 +31,7 @@ public sealed class MorphedHuman
 }
 
 /// <summary>The face moves and the blink, in the order the mesh carries them as blend shapes.</summary>
-public enum HumanMove { Jaw, Smile, Frown, BrowUp, BrowDown, Pucker, Blink }
+public enum HumanMove { Jaw, Smile, Frown, BrowUp, BrowDown, Pucker, Blink, Grin }
 
 /// <summary>
 /// Port of the morphing half of src/view/figure/human.ts: sum the targets, airbrush the face
@@ -40,7 +40,7 @@ public enum HumanMove { Jaw, Smile, Frown, BrowUp, BrowDown, Pucker, Blink }
 /// </summary>
 public static class HumanMorph
 {
-    public static readonly string[] MoveNames = ["jaw", "smile", "frown", "browUp", "browDown", "pucker", "blink"];
+    public static readonly string[] MoveNames = ["jaw", "smile", "frown", "browUp", "browDown", "pucker", "blink", "grin"];
 
     // Each move takes the whole face with it: a smile lifts the cheeks into the lower lids, a drawn brow
     // narrows the eyes, a raised one opens them, a dropped jaw stretches the cheeks. (The folds that come
@@ -48,29 +48,19 @@ public static class HumanMorph
     static readonly (string, double)[][] MoveUnits =
     [
         [("expr-jaw", 1), ("cheek-volume-decr", 0.35), ("cheek-inner-decr", 0.2)],
-        [("expr-smile", 0.4), ("mouth-scale-horiz-incr", 0.6), ("cheek-volume-incr", 0.8), ("cheek-trans-up", 0.95), ("mouth-trans-up", 0.2), ("eye-height3-decr", 0.75), ("eye-height2-decr", 0.2), ("eye-bag-incr", 0.4), ("nose-nostrils-width-incr", 0.3), ("mouth-angles-up", 0.55), ("upperlip-volume-decr", 0.25)],
+[], // (the smile is sculpted, and the grin over it: Sculpt.Smile)
         [("expr-frown", 1), ("expr-browDown", 0.35), ("eyebrows-angle-up", 0.3), ("eye-height3-decr", 0.3), ("cheek-trans-down", 0.3)],
         [("expr-browUp", 1.15), ("eye-height2-incr", 0.45), ("eye-height1-incr", 0.3), ("eye-eyefold-up", 0.4)],
         [("expr-browDown", 1), ("eyebrows-trans-forward", 0.35), ("eye-height2-decr", 0.45), ("eye-height3-decr", 0.45), ("eye-bag-incr", 0.25), ("cheek-trans-up", 0.2), ("nose-nostrils-width-incr", 0.2)],
         [("expr-pucker", 0.1), ("upperlip-volume-decr", 1), ("lowerlip-volume-decr", 2), ("lowerlip-height-decr", 2), ("mouth-scale-horiz-decr", 1.6), ("expr-jaw", 0.06), ("cheek-inner-decr", 0.4)],
-        [("expr-blink", 1), ("eye-height2-decr", 0.35)],
+[], // (and the blink is worked out on each person's own eyes)
     ];
-
-    /// <summary>A drawn smile: wide, and turned up at its corners, on cheeks that lift without puffing or bagging under the eyes.</summary>
-    static readonly (string, double)[] DrawnSmile =
-        [("expr-smile", 0.45), ("mouth-scale-horiz-incr", 0.75), ("mouth-angles-up", 0.85), ("cheek-trans-up", 0.6), ("cheek-volume-incr", 0.3), ("mouth-trans-up", 0.1), ("eye-height3-decr", 0.45), ("upperlip-volume-decr", 0.2)];
 
     /// <summary>FACE_SMOOTH in human.ts.</summary>
     public static class FaceSmooth
     {
-        public static int Rounds => Sculpt.On ? 0 : (int)Style.Of(2, 7, 14);
-        public const float Keep = 0.6f;
-        public static readonly float[] Lips = [0.006f, 0.016f, 0.55f];
-        public const int NormalRounds = 1;
+        public const int NormalRounds = 3;
         public const float Feminine = 0.85f;
-        public static readonly float[] LowLid = [0.012f, 0.0165f];
-        public static readonly float[] UnderEye = [0.15f, 0.15f];
-        public static readonly float[] UnderEyePatch = [0.02f, 0.021f, 0.016f, 0.0045f, 0.55f, 40, -1];
         public static readonly float[] EyeRing = [0.002f, 0.02f, 2];
     }
 
@@ -117,7 +107,7 @@ public static class HumanMorph
             if (!asset.TargetByName.TryGetValue(name, out var t)) throw new KeyNotFoundException($"human.bin has no target {name}");
             AddTarget(asset, t, w, positions, joints);
         }
-        if (Sculpt.On) Sculpt.Head(look, positions, joints);
+        Sculpt.Head(look, positions, joints);
         Individual.Uneven(look, asset, positions, joints);
         bool fem = look.Feminine;
         var faceMask = SmoothFace(asset, positions, joints, fem ? FaceSmooth.Feminine : 1);
@@ -136,7 +126,7 @@ public static class HumanMorph
         };
     }
 
-    /// <summary>Taubin smoothing over the face (smoothFace in human.ts); returns the shading mask.</summary>
+    /// <summary>The skin at the corners of the mouth relaxed; returns the shading mask.</summary>
     static float[] SmoothFace(HumanAsset asset, float[] positions, float[] joints, float strength)
     {
         var (start, list) = asset.Neighbours();
@@ -146,47 +136,7 @@ public static class HumanMorph
         var mouthAt = new float[3];
         var lip = asset.Landmarks["lipLoop"];
         foreach (var v in lip) for (int k = 0; k < 3; k++) mouthAt[k] += positions[v * 3 + k] / lip.Length;
-        var mask = new float[n];
-        float[] tip = [0, 0, float.NegativeInfinity];
-        for (int v = 0; v < n; v++)
-        {
-            float x = positions[v * 3], y = positions[v * 3 + 1], z = positions[v * 3 + 2];
-            if (skin[v] > 0 && MathF.Abs(x - mouthAt[0]) < 0.004f && y < eyes[0][1] - 0.01f && y > mouthAt[1] + 0.008f && z > tip[2]) { tip[0] = x; tip[1] = y; tip[2] = z; }
-        }
-        var active = new List<int>();
-        for (int v = 0; v < n; v++)
-        {
-            if (skin[v] <= 0) continue;
-            float x = positions[v * 3], y = positions[v * 3 + 1], z = positions[v * 3 + 2];
-            float m = skin[v] * strength;
-            m *= Ease(eyes[0][2] - 0.075f, eyes[0][2] - 0.055f, z);
-            foreach (var e in eyes)
-            {
-                float below = Ease(0.002f, 0.008f, e[1] - y) * Ease(0.017f, 0.011f, MathF.Abs(x - e[0]));
-                float r0 = 0.0165f + (FaceSmooth.LowLid[0] - 0.0165f) * below, r1 = 0.026f + (FaceSmooth.LowLid[1] - 0.026f) * below;
-                m *= Ease(r0, r1, Hyp(x - e[0], (y - e[1]) * 1.2f, z - e[2]));
-            }
-            m *= 0.35f + 0.65f * Ease(FaceSmooth.Lips[0], FaceSmooth.Lips[1], Hyp((x - mouthAt[0]) * FaceSmooth.Lips[2], y - mouthAt[1], (z - mouthAt[2]) * 0.5f));
-            m *= 1 - FaceSmooth.Keep * (1 - Ease(0.011f, 0.02f, Hyp(x - tip[0], (y - tip[1]) * 1.3f, (z - tip[2]) * 0.8f)));
-            if (m > 0) { mask[v] = m; active.Add(v); }
-        }
-        var act = active.ToArray();
         var step = new float[n * 3];
-        void Pass(float k)
-        {
-            foreach (var v in act)
-            {
-                float sx = 0, sy = 0, sz = 0;
-                int a = start[v], b = start[v + 1];
-                for (int i = a; i < b; i++) { int u = list[i] * 3; sx += positions[u]; sy += positions[u + 1]; sz += positions[u + 2]; }
-                float c = 1f / (b - a), w = k * mask[v];
-                step[v * 3] = (sx * c - positions[v * 3]) * w;
-                step[v * 3 + 1] = (sy * c - positions[v * 3 + 1]) * w;
-                step[v * 3 + 2] = (sz * c - positions[v * 3 + 2]) * w;
-            }
-            foreach (var v in act) { positions[v * 3] += step[v * 3]; positions[v * 3 + 1] += step[v * 3 + 1]; positions[v * 3 + 2] += step[v * 3 + 2]; }
-        }
-        for (int i = 0; i < FaceSmooth.Rounds; i++) { Pass(0.5f); Pass(-0.53f); }
         // The skin just outside each corner of the mouth: the base mesh pinches to a thin raised thread there.
         var lips = new HashSet<int>(); foreach (var v in lip) lips.Add(v); foreach (var v in asset.Landmarks["mouthInterior"]) lips.Add(v);
         foreach (var c in asset.Landmarks["mouthCorners"])
@@ -230,68 +180,6 @@ public static class HumanMorph
             shade[v] += ring * skin[v];
         }
         return shade;
-    }
-
-    /// <summary>Relax the under-eye toward a membrane (relaxUnderEye); run after the house eye has grown.</summary>
-    public static void RelaxUnderEye(MorphedHuman m, float scale, bool feminine)
-    {
-        float strength = FaceSmooth.UnderEye[feminine ? 1 : 0];
-        if (strength <= 0) return;
-        var asset = m.Asset;
-        var positions = m.Positions;
-        var joints = m.Joints;
-        var skin = asset.FaceSkin();
-        var (start, list) = asset.Neighbours();
-        int n = asset.Welded;
-        var pp = FaceSmooth.UnderEyePatch;
-        float drop = pp[0] * scale, rx = pp[1] * scale, ry = pp[2] * scale, top = pp[3] * scale, soft = pp[4];
-        int rounds = (int)pp[5];
-        float upright = pp[6];
-        var mask = new float[n];
-        var pinned = new HashSet<int>();
-        foreach (var v in asset.Landmarks["eyeLoopL"]) pinned.Add(v);
-        foreach (var v in asset.Landmarks["eyeLoopR"]) pinned.Add(v);
-        var active = new List<int>();
-        foreach (var (name, side) in new[] { ("eyeL", 1), ("eyeR", -1) })
-        {
-            int j = asset.Joint[name] * 3;
-            float ex = joints[j], ey = joints[j + 1], ez = joints[j + 2];
-            for (int v = 0; v < n; v++)
-            {
-                if (skin[v] <= 0 || pinned.Contains(v)) continue;
-                float dx = (positions[v * 3] - ex) * side, dy = positions[v * 3 + 1] - ey, dz = positions[v * 3 + 2] - ez;
-                if (dz < -0.004f) continue;
-                float q = MathF.Sqrt(((dx - 0.0015f) / rx) * ((dx - 0.0015f) / rx) + ((dy + drop) / ry) * ((dy + drop) / ry));
-                float mm = (1 - Ease(soft, 1, q)) * Ease(-top, -top - 0.0035f, dy) * skin[v];
-                if (mm > 0) { mask[v] = MathF.Max(mask[v], mm * strength); active.Add(v); }
-            }
-        }
-        var weight = new float[list.Length];
-        foreach (var v in active)
-            for (int i = start[v]; i < start[v + 1]; i++)
-            {
-                int u = list[i];
-                float dx = positions[u * 3] - positions[v * 3], dy = positions[u * 3 + 1] - positions[v * 3 + 1];
-                weight[i] = upright > 0 ? upright * (dy * dy) / (dx * dx + dy * dy + 1e-12f) + (1 - upright) : 1;
-            }
-        int[] axes = upright < 0 ? [0, 1, 2] : [2];
-        foreach (var axis in axes)
-        {
-            var z = new float[n];
-            for (int v = 0; v < n; v++) z[v] = positions[v * 3 + axis];
-            var next = (float[])z.Clone();
-            for (int round = 0; round < rounds; round++)
-            {
-                foreach (var v in active)
-                {
-                    float s = 0, w = 0;
-                    for (int i = start[v]; i < start[v + 1]; i++) { s += z[list[i]] * weight[i]; w += weight[i]; }
-                    if (w > 1e-6f) next[v] = z[v] + (s / w - z[v]) * mask[v] * 0.9f;
-                }
-                foreach (var v in active) z[v] = next[v];
-            }
-            foreach (var v in active) positions[v * 3 + axis] = z[v];
-        }
     }
 
     /// <summary>Area-weighted smooth normals on the welded mesh, softened and airbrushed over the face.</summary>
@@ -371,7 +259,7 @@ public static class HumanMorph
     public static class AirbrushSettings
     {
         public const float Radius = 0.026f;
-        public static float Strength => Sculpt.On ? 0.12f : Style.Of(0.1f, 0.45f, 0.75f);
+        public const float Strength = 0.12f;
         public const float Feminine = 1;
         public static readonly float[] Masks = [0.005f, 0.015f, 0.0085f, 0.0105f, 1];
         public static readonly float[] Front = [0.085f, 0.06f];
@@ -530,24 +418,15 @@ public static class HumanMorph
     public static float[] MoveDeltas(HumanMove move, HumanAsset asset, Dictionary<string, double>? weights)
     {
         var out_ = new float[asset.Positions.Length];
-        if (Sculpt.On && move == HumanMove.Smile) { Sculpt.Add("smile", 1, out_); return out_; }
-        foreach (var (name, k) in Style.Step > 0 && move == HumanMove.Smile ? DrawnSmile : MoveUnits[(int)move]) AddTarget(asset, asset.TargetByName[name], k, out_);
+        foreach (var (name, k) in MoveUnits[(int)move]) AddTarget(asset, asset.TargetByName[name], k, out_);
         double W(string name) => weights is not null && weights.TryGetValue(name, out var w) ? w : 0;
-        double opened = move == HumanMove.Blink ? W("eye-height2-incr") : 0;
-        if (opened > 0) AddTarget(asset, asset.TargetByName["eye-height2-incr"], -opened, out_);
-        // (A lid the style holds open has that much further to fall.)
-        foreach (var lid in new[] { "eye-height1-incr", "eye-height3-incr" }) if (move == HumanMove.Blink && Style.Step > 0 && !Sculpt.On && W(lid) > 0) AddTarget(asset, asset.TargetByName[lid], -W(lid), out_);
-        double lowered = move == HumanMove.Blink ? Math.Min(W("eye-height2-decr"), 0.35) : 0;
-        if (lowered > 0) AddTarget(asset, asset.TargetByName["eye-height2-decr"], -lowered, out_);
-        double male = move == HumanMove.Smile ? W("race-male") : 0;
-        if (male > 0) AddTarget(asset, asset.TargetByName["mouth-angles-down"], 0.4 * male, out_);
         double shut = move == HumanMove.Pucker ? W("race-male") : 0;
         if (shut > 0) AddTarget(asset, asset.TargetByName["expr-jaw"], 0.1 * shut, out_);
         if (shut > 0) AddTarget(asset, asset.TargetByName["mouth-scale-horiz-decr"], 0.9 * shut, out_);
         return out_;
     }
 
-    /// <summary>The normals of the face with a move applied (the closed lid shaded as the socket round it).</summary>
+    /// <summary>The normals of the face with a move applied (the closed lid a little as the socket round it, so that it lies in the face).</summary>
     public static float[] MoveNormals(MorphedHuman m, HumanMove move, float[] d, float[] moved)
     {
         var asset = m.Asset;
@@ -593,7 +472,8 @@ public static class HumanMorph
             if (bl > 1e-9f) { bx /= bl; by /= bl; bz /= bl; }
             else { bx = low[v * 3]; by = low[v * 3 + 1]; bz = low[v * 3 + 2]; }
             float x = normals[v * 3], y = normals[v * 3 + 1], z = normals[v * 3 + 2];
-            x += (bx - x) * w; y += (by - y) * w; z += (bz - z) * w;
+            // (Only a little: shaded wholly as the socket, a shut lid was a flat disc laid over the eye.)
+            w *= 0.3f; x += (bx - x) * w; y += (by - y) * w; z += (bz - z) * w;
             float l = Hyp(x, y, z); if (l == 0) l = 1;
             normals[v * 3] = x / l; normals[v * 3 + 1] = y / l; normals[v * 3 + 2] = z / l;
         }
@@ -606,5 +486,38 @@ public static class HumanMorph
         var d = new float[asset.Positions.Length];
         if (asset.TargetByName.TryGetValue($"hand-{shape}{side}", out var t)) AddTarget(asset, t, 1, d);
         return d;
+    }
+
+    /// <summary>
+    /// The baked "flat" hand still has its fingers bent forward by half a right angle past the first knuckle: a palm held up looked like a
+    /// hook. This lays that bend out along the hand (all but a tenth of it: no hand is a board). <paramref name="d"/>: the shape's own deltas.
+    /// </summary>
+    public static void Straighten(ShapedPerson person, float[] d, int side)
+    {
+        const float From = 0.094f, Turn = 0.028f, Slope = 0.95f, Rest = 0.017f;
+        int bone = side > 0 ? Bone.HandL : Bone.HandR; var P = person.Human.Positions; var j = person.Plan.Joints;
+        Godot.Vector3 wrist = j[bone], along = (wrist - j[bone - 1]).Normalized(), palm = new(-side, -0.17f, 0.06f);
+        palm = (palm - along * palm.Dot(along)).Normalized();
+        var across = palm.Cross(along) * side;
+        // How far the middle of the fingers has gone toward the palm at t past the knuckle, how steeply, and how long they are to there.
+        static float Bent(float t) { float u = Math.Clamp(t / Turn, 0, 1); return Slope * (Turn * (u * u * u - u * u * u * u / 2) + MathF.Max(0, t - Turn)); }
+        static float Steep(float t) { float u = Math.Clamp(t / Turn, 0, 1); return Slope * u * u * (3 - 2 * u); }
+        for (int v = 0; v < person.Human.Asset.Welded; v++)
+        {
+            if (person.Major[v] != bone) continue;
+            var p = new Godot.Vector3(P[v * 3] + d[v * 3], P[v * 3 + 1] + d[v * 3 + 1], P[v * 3 + 2] + d[v * 3 + 2]) - wrist;
+            float a = p.Dot(along), b = p.Dot(palm), c = p.Dot(across);
+            // (The little finger's knuckle is nearer the wrist.)
+            float from = From - 0.010f * Math.Clamp((-c - 0.015f) / 0.02f, 0, 1);
+            if (a < from - 0.02f) continue;
+            float at = a - from;
+            for (int i = 0; i < 8; i++) { float k = Steep(at); at += ((a - from - at) + (b - Rest - Bent(at)) * k) / (1 + k * k); }
+            if (at <= 0) continue;
+            float s = Steep(at), run = 0, one = MathF.Sqrt(1 + s * s);
+            for (int i = 0; i < 12; i++) { float k = Steep(at * (i + 0.5f) / 12); run += MathF.Sqrt(1 + k * k) * at / 12; }
+            float off = ((b - Rest - Bent(at)) - (a - from - at) * s) / one;
+            var move = (along * (from + run - a) + palm * (Rest + off - b)) * 0.9f;
+            d[v * 3] += move.X; d[v * 3 + 1] += move.Y; d[v * 3 + 2] += move.Z;
+        }
     }
 }

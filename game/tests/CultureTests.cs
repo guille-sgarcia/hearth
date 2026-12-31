@@ -56,6 +56,20 @@ public sealed class CultureTests
         foreach (var language in new[] { "es-ES", "de-DE", "tr-TR" }) Assert.Equal(plain, In(language, All));
     }
 
+    [Fact]
+    public void AMadePersonHasTheSameFaceInEveryLanguage()
+    {
+        // (The creator's draws come from a fraction, written into the text the head is drawn from: "made-0.37" was "made-0,37" in Spanish, and that is another head.)
+        static string Made() => string.Join("\n", Enumerable.Range(1, 12).Select((n) =>
+        {
+            var look = Hearth.Core.Creator.CreatorDraft.FreshLook(n % 2 == 0 ? "feminine" : "masculine", n / 13.0);
+            var again = Hearth.Core.Creator.CreatorDraft.Shuffle(look, new System.Collections.Generic.HashSet<string> { "face", "hair", "brows" }, new Hearth.Core.Sim.Look.Wearing(), n / 17.0);
+            return System.Text.Json.JsonSerializer.Serialize(look) + System.Text.Json.JsonSerializer.Serialize(again);
+        }));
+        var plain = In("", Made);
+        foreach (var language in new[] { "es-ES", "de-DE" }) Assert.Equal(plain, In(language, Made));
+    }
+
     [Theory]
     [InlineData("es-ES")]
     [InlineData("de-DE")]

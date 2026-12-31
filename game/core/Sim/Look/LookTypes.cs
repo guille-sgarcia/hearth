@@ -71,6 +71,8 @@ public sealed class PersonLook : JsObject
     public OrderedMap<Layer> Details { get; set; } = new();
     public OrderedMap<Tattoo> Tattoos { get; set; } = new();
     public OrderedMap<Pick> Piercings { get; set; } = new();
+    /// <summary>Whose face they have, part by part (<see cref="Heads"/>); null for the first residents, whose own it is.</summary>
+    public string? Head { get; set; }
 }
 
 public sealed class Outfit : JsObject
