@@ -152,10 +152,10 @@ p.write_text(s)
 code = path.read_text().replace('Array.IndexOf(_cuts, Variant) == _at', 'Array.IndexOf(_cuts, Variant) == _at / _tourSize')
 path.write_text(code)
 p = Path('src/Play/Bench.Looks.cs')
-s = p.read_text().replace('        new("morning",', '''        new("lane-low", new(8, 1.2f, -6), -1.15f, .34f, 34, 18.75f, WeatherKind.Clear, Cast.All, "Low sun"),
+s = p.read_text().replace('        new("kitchen",', '''        new("lane-low", new(8, 1.2f, -6), -1.15f, .34f, 34, 18.75f, WeatherKind.Clear, Cast.All, "Low sun"),
         new("porch", new(10, 1.5f, 2), 3.14f, .18f, 6, 12, WeatherKind.Clear, Cast.Sim, "Porch"),
         new("shade", new(22, 1.2f, -6), .32f, .25f, 10, 12, WeatherKind.Clear, Cast.Wardrobe, "Tree shade"),
-        new("morning",''')
+        new("kitchen",''')
 p.write_text(s)
 
 p = Path('src/View/Flora/FloraView.cs')
@@ -299,3 +299,4 @@ p = Path('src/Play/Bench.Looks.cs')
 s = p.read_text().replace('        new("kitchen",', '''        new("maple-play", new(11.72f,1.39f,-22.92f), 1.09f, .54f, 5.8f, 12, WeatherKind.Clear, Cast.Sim, "Maple wall"),
         new("kitchen",''')
 p.write_text(s)
+assert all(f'new("{stop}",' in s for stop in ("lane-low", "maple-play", "dawn"))
