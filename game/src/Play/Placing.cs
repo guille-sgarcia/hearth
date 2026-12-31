@@ -46,7 +46,7 @@ public static class Placing
         "sleep" or "nap" => 0.22f,
         "tidy" => 0.95f,
         "recline" => 0.16f,
-        "sit" or "work" => fixture switch { "desk" => 0.62f, "lounge" => 0.2f, "bench" => 0.1f, _ => 0.05f },
+        "sit" or "work" => fixture switch { "desk" => 0.62f, "lamp" => 0.55f, "lounge" => 0.2f, "bench" => 0.1f, _ => 0.05f },
         "eat" => 0.5f,
         "wash" or "dry" or "craft" => 0.58f,
         "toilet" => 0.12f,

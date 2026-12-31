@@ -15,6 +15,7 @@ namespace Hearth.Play;
 /// lay SHELF_ID x,z[,degrees]                      in build mode: stand a piece there, unpaid
 /// perform NAME WHO OBJECT OFFER [n= ms= yaw= pitch= dist= from= up= wide=]
 ///                                                 WHO, stood by the piece (or from=METRES off it), takes that offer; filmed from the first step on
+/// next WHO                                        in the next perform WHO comes after them: stood waiting a little way off, with the same offer on their list
 /// alone WHO,WHO...                                everybody else out on the lane, for good
 /// strip NAME WHO [same]                           whatever WHO is at, filmed
 /// attend KIND WHO,WHO...                          a happening of that kind on the Green, those stood round it
@@ -48,11 +49,13 @@ public partial class PlayScript
                 // (Whoever comes later is drawn too, under a cap on figures: say it before a child is given.)
                 if (_people.MaxFigures < 1000) _people.MaxFigures += _alone.Length;
                 return await _session.Sim.Ask<string?>((world) => { Send(world); return null; });
+            case "next": _after = w[1]; return null;
             case "slow": _slow = Num(w[1]); _slowAt = 0; return null;
             case "attend": return await _session.Sim.Ask<string?>((world) => Attend(world, w[1], w[2].Split(',')));
             case "shift": return await _session.Sim.Ask<string?>((world) => AtWork(world, w[1]));
             case "perform":
             {
+                _filmed = w[2];
                 Vector3 aim = default;
                 float way = 0;
                 var wrong = await _session.Sim.Ask<string?>((world) =>
@@ -94,6 +97,14 @@ public partial class PlayScript
                         foreach (var other in world.Agents.Where((a) => a != who && a.Action?.ObjectId == piece.Id).ToList()) Clear(world, other);
                         Clear(world, who);
                         (who.X, who.Z) = (piece.UseX + Math.Sin(way) * Of("from", 0), piece.UseZ + Math.Cos(way) * Of("from", 0));
+                        // (The sim switches a lamp from anywhere, at once: here a hand goes to it.)
+                        if (ObjectActions.OffersFor(piece).FirstOrDefault((o) => o.Id == w[4]) is { Light: not null } light)
+                        {
+                            Channels.Place(Channels.EnsureChannels(who), new Hearth.Core.Sim.Action { Type = "use", ObjectId = piece.Id, Verb = "work", Clip = "work", Remaining = 2, Stage = "enter", StageTime = 0, Label = light.Label });
+                            Channels.Mirror(who);
+                            _ = Switch(piece.Id, light);
+                            return null;
+                        }
                         var asked = Actions.QueueUse(world, who, piece.Id, w[4]);
                         return asked.Ok ? null : asked.Reason;
                     });
@@ -104,10 +115,24 @@ public partial class PlayScript
                     if (now == "use" || now == "go" && Of("from", 0) > 0) break;
                     wrong = $"they are at {now ?? "nothing"} instead";
                 }
+                if (wrong == null && _after is { } later)
+                {
+                    _after = null;
+                    wrong = await _session.Sim.Ask<string?>((world) =>
+                    {
+                        if (Named(world, later) is not { } second || Named(world, w[2])?.Action?.ObjectId is not { } id || world.Objects.FirstOrDefault((o) => o.Id == id) is not { } piece) return "nobody to come after them";
+                        Clear(world, second);
+                        (second.X, second.Z, second.Story) = (piece.UseX + 1.1 * Math.Sin(way) + 0.7 * Math.Cos(way), piece.UseZ + 1.1 * Math.Cos(way) - 0.7 * Math.Sin(way), piece.Story ?? 0);
+                        second.Yaw = way + Math.PI;
+                        second.Queue = new List<QueuedUse> { ObjectActions.ToQueued(piece, ObjectActions.OffersFor(piece).First((o) => o.Id == w[4])) };
+                        return null;
+                    });
+                }
                 return wrong ?? await Strip(w[1], Of);
             }
             case "strip":
             {
+                _filmed = w[2];
                 if (_people.DrawnAt(w[2]) is not { } at) return "nobody of that name is drawn";
                 _look(at);
                 if (set.ContainsKey("yaw")) _camera.Yaw = (_people.Of(w[2])?.Rotation.Y ?? 0) + Mathf.DegToRad(set["yaw"]);
@@ -135,6 +160,8 @@ public partial class PlayScript
             await Frames(1);
             if (Godot.Time.GetTicksMsec() < next) continue;
             next += (ulong)every;
+            if (await _session.Sim.Ask((world) => Named(world, _filmed) is { } a ? (a.Id, $"{a.Action?.Type} {a.Action?.Clip} {a.Action?.Stage}, talks with {Channels.LiveTalk(a)?.PartnerId ?? "nobody"}") : ("", "")) is { Item1: not "" } now && _people.Of(now.Item1) is { } body)
+                GD.Print($"Film: {name} {i + 1}: {now.Item2}; {body.Kind}, {body.Anim.Acts.Move}, {string.Join('+', body.Anim.Shots.Playing.Select((x) => x.Clip.Name))}");
             var all = GetViewport().GetTexture().GetImage();
             all.Convert(Image.Format.Rgb8);
             int side = (int)(all.GetHeight() * of("crop", 0.86f));
@@ -151,6 +178,15 @@ public partial class PlayScript
     static Agent? Named(World world, string who) => world.Agents.FirstOrDefault((a) => a.Id == who) ?? world.Agents.FirstOrDefault((a) => a.Name.StartsWith(who, StringComparison.OrdinalIgnoreCase));
 
     string[]? _alone;
+    string? _after;
+    string _filmed = "";
+
+    /// <summary>The light itself, as the hand is at the switch.</summary>
+    async Task Switch(string id, ObjectOffer offer)
+    {
+        await ToSignal(GetTree().CreateTimer(ObjectActions.ENTER_SECONDS["work"]), SceneTreeTimer.SignalName.Timeout);
+        await _session.Sim.Ask((world) => ObjectActions.ApplyOffer(world.Objects.First((o) => o.Id == id), offer));
+    }
 
     void Send(World world)
     {

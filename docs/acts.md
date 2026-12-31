@@ -30,7 +30,7 @@ gestures. An umbrella, or a baby in arms, keeps its hands whatever the act wants
 |---|---|---|
 | Cook, cook with care | hands held level over the counter | stirs a pan, chops a carrot; tastes, seasons, wipes the brow |
 | Cook angrily | the same | chops hard, huffs, a stern face |
-| Grill | the same | turns the food, waves smoke away |
+| Grill | the same | opens the lid, turns the food on the grate, waves smoke away, shuts the lid; an open grill has no lid to open |
 | Eat at a table | hands on the lap, a bite now and then | fork to plate to mouth, a hand on the table |
 | Eat standing, fridge snack | stood idle or hands level | plate on the palm and a fork; a bowl from the fridge |
 | Wash, brush teeth | hands level | rubs hands, splashes the face; brushes, leans and spits |
@@ -45,7 +45,7 @@ gestures. An umbrella, or a baby in arms, keeps its hands whatever the act wants
 | Read, browse | one arm out with a book | both hands to a book tipped to the face, turns pages; a hand along the shelf |
 | Desk: work, computer, write, study | hands on the lap | types, moves a mouse, writes, pores over a page |
 | Lamp | sat down in the air to switch it | stands and reaches for the switch |
-| Television | hands on the lap | leans back; laughs, gasps, points, yawns |
+| Television | hands on the lap | leans back with the eyes on the picture; laughs, gasps, points, yawns |
 | Telephone, music, dance | stood idle | phone to the ear; nods and sways; steps and swings |
 | Relax, cuddle, brood, cry | hands on the lap | leans back, leans close, chin on hand, face in hands |
 | A shift | hands level in the middle of the room | at the bench of each trade: ledger, dough, wheel, vat, fruit, pot, press, notes, a book |
@@ -74,8 +74,10 @@ gestures. An umbrella, or a baby in arms, keeps its hands whatever the act wants
 - A move led from outside (`ActPlayer.Led`) is played at the point it is given; `Puppet.Carried` keeps the legs from walking under it.
 - `Act.InOrder` plays the moves once each, in turn, in the time there is, and leaves the slightest out when it is short.
 - A clip's `Has` and `Lets` say from where to where the thing is in the hand.
-- Node names a piece needs: `ShowerDoor`; `Door` or `DoorLow` (hinge at the node's own origin) and `Load`; `Crank`, `PedalL`,
+- Node names a piece needs: `ShowerDoor`; `Lid` (a grill); `Door` or `DoorLow` (hinge at the node's own origin) and `Load`; `Crank`, `PedalL`,
   `PedalR`, `Belt`, `Bar`, `Bag`. A piece without them is used just the same and nothing on it moves.
+- A belt's picture runs back under the feet whichever way its V goes (`MachineFitting.Backward`).
+- While a part is moved the piece's far copy is held back (`HomeCopies.Moved`): an open door is never shown shut.
 - A tap is found in the drawn mesh (`WorkFitting.Spout`), so a new sink needs nothing.
 - Nobody is ever drawn undressed: swimwear behind the shower's glass and in the bath, light shorts under the lap towel.
 
