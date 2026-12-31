@@ -142,8 +142,8 @@ public static class HomeCopies
         foreach (var (material, part) in lit) made.Add((part, material));
         if (made.Count == 0) return null;
         var whole = Lighter(made);
-        // (A car's rings and lamps are what one knows it by, and they go with the bevels: it keeps them all, and is thinned by its size on the screen alone.)
-        var far = made.Select((m) => (stem is "town-cab" or "town-patrol" ? m.Item1.Copy() : m.Item1.Fewer(), m.Item2)).ToList();
+        // (A car's rings and lamps are what one knows it by, and they go with the bevels, as the player's bright arm does: these keep them all, and are thinned by their size on the screen alone.)
+        var far = made.Select((m) => (stem is "town-cab" or "town-patrol" or "home/record-player" ? m.Item1.Copy() : m.Item1.Fewer(), m.Item2)).ToList();
         if (privacy != null && plain.Index.Count > 0)
         {
             var band = far[0].Item1;

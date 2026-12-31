@@ -18,7 +18,7 @@ public partial class ModelAudit
         /// <summary>The nearest pane of smoked glass, and which material is seen at each spot.</summary>
         public readonly Vector3[] Glass = new Vector3[Resolution * Resolution];
         public readonly float[] GlassDepth = new float[Resolution * Resolution];
-        public readonly int[] Owner = new int[Resolution * Resolution];
+        public readonly string[] Owner = new string[Resolution * Resolution];
 
         public Plate()
         {
@@ -28,7 +28,7 @@ public partial class ModelAudit
 
         public bool Smoked(int at) => GlassDepth[at] > Depth[at];
 
-        public void Draw(Vector3 a, Vector3 b, Vector3 c, Vector3 ca, Vector3 cb, Vector3 cc, int owner, bool glass)
+        public void Draw(Vector3 a, Vector3 b, Vector3 c, Vector3 ca, Vector3 cb, Vector3 cc, string owner, bool glass)
         {
             var (deep, paint) = glass ? (GlassDepth, Glass) : (Depth, Paint);
             var u = b - a;
@@ -56,14 +56,13 @@ public partial class ModelAudit
     static Plate[] Plates(Node3D root, IEnumerable<MeshInstance3D> meshes, Aabb box)
     {
         var plates = new[] { new Plate(), new Plate(), new Plate(), new Plate() };
-        var owners = new Dictionary<Material, int>();
         foreach (var mesh in meshes)
         for (int s = 0; s < mesh.Mesh.GetSurfaceCount(); ++s)
         {
             var material = (BaseMaterial3D)mesh.GetActiveMaterial(s);
             var glass = material.Transparency != BaseMaterial3D.TransparencyEnum.Disabled && material.AlbedoColor.A < .9f;
             if (glass && material.AlbedoColor.A < HomeCopies.Smoked) continue;
-            if (!owners.TryGetValue(material, out var owner)) owners[material] = owner = owners.Count;
+            var owner = material.ResourceName;
             var paint = glass ? HomeCopies.Pane(material) : Diffuse(material);
             var arrays = mesh.Mesh.SurfaceGetArrays(s);
             var p = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
@@ -125,8 +124,8 @@ public partial class ModelAudit
         for (int side = 0; side < 4; ++side)
         {
             var (near, far) = (source[side], copy[side]);
-            var shown = new Dictionary<int, (int All, int Kept)>();
-            const int pane = -1;
+            var shown = new Dictionary<string, (int All, int Kept)>();
+            const string pane = "smoked glass";
             for (int y = 1; y < Resolution - 1; ++y)
             for (int x = 1; x < Resolution - 1; ++x)
             {
@@ -147,7 +146,7 @@ public partial class ModelAudit
             }
             foreach (var (owner, (all, kept)) in shown)
                 if (all >= 60 && kept < all * (owner == pane ? .8f : .5f))
-                    return $"side {side} keeps {kept} of {all} points of {(owner == pane ? "its smoked glass" : $"material {owner}")}";
+                    return $"side {side} keeps {kept} of {all} points of its {owner}";
         }
         return null;
     }
