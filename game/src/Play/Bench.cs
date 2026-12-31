@@ -184,6 +184,7 @@ public partial class Bench : Node
     public void Direct(LaneState state)
     {
         if (Now is not { } stop || stop.Name == "morning" || stop.Name.StartsWith("home-")) return;
+        Furnish(stop.Name);
         state.Hour = stop.Hour;
         state.Weather = stop.Weather;
     }
@@ -349,7 +350,7 @@ public partial class Bench : Node
     AgentSnapshot? original;
     void Furnish(string name)
     {
-        stage?.Free();stage=null;
+
         var snap = _game.Session.Snapshot;
         int who=snap.Agents.FindIndex(a=>a.Id=="adele");
         original??=snap.Agents[who];
@@ -357,9 +358,14 @@ public partial class Bench : Node
         bool active=name.EndsWith("-on") || dinner;
         var target=dinner?"ash-table":"ash-television";
         var item=snap.Objects.First(o=>o.Id==target);
+        if (_frame==15) GD.Print("action ",name," ",item.Id," ",item.Fixture," ",item.X," ",item.Z," ",active);
         snap.Agents[who]=active ? original.Value with {
             Action="use",Clip=dinner?"eat":"watch",ObjectId=target,Verb=dinner?"eat":"sit",Stage="hold",StageTime=2,Posture="use",
-            X=item.UseX,Z=item.UseZ,Held=dinner?"plate":null } : original.Value;
+            X=dinner?10.35:7.1,Z=dinner?11.05:10.98,Held=dinner?"plate":null } : original.Value;
+    }
+    void ShowGroup(string name)
+    {
+        stage?.Free();stage=null;
         if(!name.StartsWith("group-") && !name.StartsWith("sets-")) return;
         stage = new Node3D();
         _game.View.AddChild(stage);
@@ -390,7 +396,7 @@ public partial class Bench : Node
         if (_trace) _frames.EnsureCapacity(_sample);
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
-        Furnish(s.Name);
+        ShowGroup(s.Name);
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;
