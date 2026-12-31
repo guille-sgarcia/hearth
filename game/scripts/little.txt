@@ -23,7 +23,7 @@ shot little-5.png
 given hungry theo
 wait 300
 shot little-cry.png
-given use mira ash-cot baby-comfort
+given use mira raised-newcomer-cot-1 baby-comfort
 expect touch mira pick up
 wait 60
 wait 200
