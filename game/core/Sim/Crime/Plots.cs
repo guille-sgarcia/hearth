@@ -479,7 +479,7 @@ public static class Plots
             if (Crime.Find(world, grudge.Who) is not { Role: not "player" } who || !Autonomy.Full(who) || Crime.Find(world, grudge.Target) is not { } target) continue;
             // A child of theirs would have to have somewhere to go.
             if (!Law.Minded(world, who) || MayBegin(world, who, target) != null) continue;
-            if (Life.Hash(world, who.Id + "|" + target.Id, "turn", Math.Floor(now / 1440)) > 0.25 + (grudge.Heat - Brooding.RESOLVED) / 100) continue;
+            if (Life.Hash(world, who.Id + "|" + target.Id, "turn", Math.Floor(now / 1440)) > 0.4 + (grudge.Heat - Brooding.RESOLVED) / 100) continue;
             Begin(world, who, target);
             return;
         }

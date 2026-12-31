@@ -158,15 +158,18 @@ public class CrimePathTests
         Plots.Step(world, Crime.StateOf(world), Life.Now(world));
         Assert.Contains(P(world, "nia").Life!.Wants, (want) => want.Kind == "talk" && want.Target == DOER);
         var before = plan.Doubt;
+        // (One good talk a day.)
         for (var i = 0; i < 6 && plan.State != "over"; i++)
         {
-            world.Clock.Minute += 90;
-            if (i % 2 == 0) Life.Remember(world, P(world, DOER), "confided", "Talked properly with Nia", "nia", 0.6, 52);
+            if (i > 0) world.Clock.Day += 1;
+            world.Clock.Minute += 5;
+            Life.Remember(world, P(world, DOER), "confided", "Talked properly with Nia", "nia", 0.6, 52);
             Plots.Step(world, Crime.StateOf(world), Life.Now(world));
-            if (i == 0) Assert.True(plan.Doubt > before + 40);
+            if (i == 0) Assert.InRange(plan.Doubt, before + 25, before + 60);
         }
         Assert.Equal(("over", "talked"), (plan.State, plan.End));
         Assert.True(Brooding.GrudgeOf(world, DOER, TARGET)!.Heat < 40);
+        Assert.Equal("Friends would not leave them alone with it", plan.Because);
         Assert.Empty(world.Life!.Crime!.Clues);
     }
 

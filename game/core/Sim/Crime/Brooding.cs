@@ -19,7 +19,7 @@ public static class Brooding
     public const double EVERY = 360;
 
     /// <summary>How deep each sort of wrong can go.</summary>
-    static double Depth(string kind) => kind switch { "bereaved" => 0.92, "cheated" => 0.94, "attacked" => 0.9, "left" => 0.88, "betrayed" => 0.8, "shamed" => 0.78, "ruined" => 0.76, "feud" => 0.74, "slighted" => 0.7, _ => 0 };
+    static double Depth(string kind) => kind switch { "bereaved" => 0.92, "cheated" => 0.94, "attacked" => 0.9, "left" => 0.88, "betrayed" => 0.8, "shamed" => 0.88, "ruined" => 0.86, "feud" => 0.74, "slighted" => 0.84, _ => 0 };
 
     /// <summary>What there is in somebody's nature for it to catch on, 0 (nothing: it never will) to 1.</summary>
     public static double Temper(Agent agent, string kind)
