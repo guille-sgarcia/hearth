@@ -89,7 +89,7 @@ public static class Director
         if (state.NextAt <= 0) state.NextAt = now + (0.8 + Life.Hash(world, "story", "first") * 0.7) * 1440;
         if (state.NextOwn <= 0) state.NextOwn = now + (0.9 + Life.Hash(world, "story", "own first") * 0.8) * 1440;
         Farewells(world, state);
-        foreach (var ask in state.Open.ToList())
+        if (state.Open.Count > 0) foreach (var ask in state.Open.ToList())
         {
             var view = See(world, ask)!;
             if (view.Def.Still(view) && now < ask.Until) continue;
@@ -112,7 +112,8 @@ public static class Director
         {
             // (Somebody who has waited long is looked in on each half hour: a storm or a tired evening is over by the next look.)
             var due = now >= state.NextOwn || now - Math.Max(LastOwn(world, state), 0) > PARCHED * 1440;
-            if (Begin(world, state, now, true, !due)) state.NextOwn = Some(world, now, OWN_GAP, OWN_SPREAD, "own");
+            // (Somebody on their own has fewer things that fit them: a little further apart, or they have had them all before the season is out.)
+            if (Begin(world, state, now, true, !due)) state.NextOwn = Some(world, now, world.Agents.Count((agent) => LifeGoals.Played(world, agent)) == 1 ? OWN_GAP * 1.6 : OWN_GAP, OWN_SPREAD, "own");
             else if (due) state.NextOwn = Soon(world, now);
         }
         if (now >= state.NextAt) state.NextAt = Begin(world, state, now, false, false) ? Some(world, now, GAP, SPREAD, "gap") : Soon(world, now);

@@ -167,7 +167,7 @@ public static class Errands
         var now = Life.Now(world);
         // One errand at a time each, the one begun first: called to two places at once, somebody stood between them till dark.
         var taken = new HashSet<string>();
-        foreach (var errand in state.Errands.OrderBy((item) => item.Met == null).ToList())
+        foreach (var errand in state.Errands.Count == 1 ? new List<StoryErrand>(state.Errands) : state.Errands.OrderBy((item) => item.Met == null).ToList())
         {
             if (Director.See(world, errand) is not { } view || view.Def.Doing(errand.Key) is not { } doing)
             {

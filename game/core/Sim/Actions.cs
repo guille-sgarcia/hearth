@@ -589,10 +589,20 @@ public static partial class Actions
     }
 
     /// <summary>Those standing about on a story, to be walked round. (On the lane only: the base sim keeps its recorded walks.)</summary>
-    static List<Avoid>? Standing(World? world, Agent? agent, double story, Waypoint goal) =>
-        world == null || agent == null || !Rhythm.On(world) ? null
-            : world.Agents.Where((other) => other.Id != agent.Id && StoryOf(other) == story && other.Life?.Abed != true && other.Action?.Type is not ("go" or "ride") && JsMath.Hypot(other.X - goal.X, other.Z - goal.Z) >= 0.35)
-                .Select((other) => new Avoid(other.X, other.Z, Bodies.BodyClearance(agent.Appearance, other.Appearance) + 0.02)).ToList();
+    static List<Avoid>? Standing(World? world, Agent? agent, double story, Waypoint goal, List<Waypoint> run)
+    {
+        if (world == null || agent == null || run.Count < 3 || !Rhythm.On(world)) return null;
+        // (Only those by the way: most ways have nobody standing near them.)
+        double left = double.PositiveInfinity, right = double.NegativeInfinity, near = double.PositiveInfinity, far = double.NegativeInfinity;
+        foreach (var point in run) (left, right, near, far) = (Math.Min(left, point.X), Math.Max(right, point.X), Math.Min(near, point.Z), Math.Max(far, point.Z));
+        List<Avoid>? list = null;
+        foreach (var other in world.Agents)
+        {
+            if (other.X < left - 2 || other.X > right + 2 || other.Z < near - 2 || other.Z > far + 2 || other.Id == agent.Id || StoryOf(other) != story || other.Life?.Abed == true || other.Action?.Type is "go" or "ride" || JsMath.Hypot(other.X - goal.X, other.Z - goal.Z) < 0.35) continue;
+            (list ??= new()).Add(new Avoid(other.X, other.Z, Bodies.BodyClearance(agent.Appearance, other.Appearance) + 0.02));
+        }
+        return list;
+    }
 
     /// <summary>Straight from a to b goes through somebody: nearer to them than there is room for, and than it starts out.</summary>
     static bool Through(List<Avoid>? bodies, Waypoint a, Waypoint b)
@@ -617,7 +627,7 @@ public static partial class Actions
         void Flush()
         {
             if (run.Count == 0) return;
-            output.AddRange(SmoothRun(run, story ?? 0, Standing(world, agent, story ?? 0, points[^1])));
+            output.AddRange(SmoothRun(run, story ?? 0, Standing(world, agent, story ?? 0, points[^1], run)));
             run = new List<Waypoint>();
         }
         foreach (var point in points)
