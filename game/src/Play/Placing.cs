@@ -221,7 +221,8 @@ public static class Placing
             return place;
         }
         place.Talking = talking;
-        place.Working = action == "shift";
+        // (On the way somewhere on duty they walk, and do not write as they go.)
+        place.Working = action == "shift" && !agent.Walking;
         if (talking && agent.Posture != "go") place.Kind = PoseKind.Talk;
         else if (place.Working) place.Kind = PoseKind.Work;
         // Talking where they stand, they face the one they talk with.

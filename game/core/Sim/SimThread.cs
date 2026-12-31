@@ -44,6 +44,8 @@ public readonly record struct AgentSnapshot(
     public string? Attention { get; init; }
     /// <summary>On their way somewhere on foot, whatever it is part of: along a route, or steered by the player.</summary>
     public bool Walking { get; init; }
+    /// <summary>The next point of their way is on another floor.</summary>
+    public bool Climbing { get; init; }
     /// <summary>In a conversation group (isSpeaking).</summary>
     public bool Speaking { get; init; }
     /// <summary>moodLabel: "Content", "Steady", "Hungry"...</summary>
@@ -206,6 +208,7 @@ public sealed class SimSnapshot
                 StageTime = action?.StageTime ?? 0,
                 Posture = action?.PoliceOrder?.Riding == true ? "ride" : body.Posture?.Type,
                 Attention = action is { PoliceOrder.Task: "search", Waypoints: null } ? "search-ground" : body.Attention?.Type,
+                Climbing = action?.Waypoints is { Count: > 0 } way && (way[0].Story ?? agent.Story ?? 0) != (agent.Story ?? 0),
                 Walking = action?.Waypoints is { Count: > 0 } || agent.Role == "player" && world.Control is { } steer && (steer.WishX != 0 || steer.WishZ != 0),
                 Speaking = SocialModel.IsSpeaking(agent),
                 Mood = Needs.MoodLabel(agent),
