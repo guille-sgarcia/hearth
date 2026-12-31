@@ -53,6 +53,31 @@ public sealed record FieldTerrain(string Id, string Kind, double X, double Z, do
         }
     }
 
+    // What the lane file stands in the yards and nobody can move: doorsteps, planters, Ash House's garden table, its bird
+    // bath, mailbox, bin and hose reel. They are drawn at the lane's own level.
+    static readonly Sim.Box[] Fixed =
+    {
+        new(10, 2.5, 2.1, .7), new(-12.5, 2.4, 1.5, .7), new(-29, 2.9, 1.5, 1.7),
+        new(7.8, 1.9, .5, .5), new(12.2, 1.9, .5, .5), new(7.8, -10.9, .5, .5), new(12.2, -10.9, .5, .5),
+        new(-31.2, -10.9, .5, .5), new(-26.8, -10.9, .5, .5), new(-14.7, -10.9, .5, .5), new(-10.3, -10.9, .5, .5),
+        new(23.8, -10.9, .5, .5), new(28.2, -10.9, .5, .5),
+        new(10, 14.2, 2.4, .8), new(3.2, 3.7, .5, .5), new(7.4, 1.6, .6, .3), new(12.6, 1.8, .5, .5), new(16.4, 8.1, .4, .5),
+    };
+
+    // The lawn is level round these as it is round a wall, so an old save's hill neither buries nor undermines them.
+    // A piece the house has taken in as its own is drawn where the ground is instead.
+    static IEnumerable<List<Vec2>> Standing(IReadOnlyCollection<HouseholdModel> models)
+    {
+        static List<Vec2> Outline(double x, double z, double sx, double sz) =>
+            [new(x - sx / 2, z - sz / 2), new(x + sx / 2, z - sz / 2), new(x + sx / 2, z + sz / 2), new(x - sx / 2, z + sz / 2)];
+        foreach (var box in Fixed) yield return Outline(box.X, box.Z, box.Sx, box.Sz);
+        foreach (var hedge in Sim.Layout.WALLS)
+            if (hedge.Surface == "hedge") yield return Outline(hedge.X, hedge.Z, hedge.Sx, hedge.Sz);
+        foreach (var prop in Sim.Layout.PROP_TEMPLATES)
+            if (prop.Block is { } block && (prop.Story ?? 0) == 0 && Sim.Layout.InsideClosedHouse(prop.X, prop.Z) == null &&
+                !models.Any(m => Sim.Builtins.Governed(m, prop.Id))) yield return Outline(prop.X, prop.Z, block.Sx, block.Sz);
+    }
+
     public static List<FieldTerrain> All(IReadOnlyCollection<HouseholdModel> models, List<FloorPlate>? floors = null)
     {
         if (!models.Any(m => m.Terrain is { Count: > 0 })) return new();
@@ -68,6 +93,7 @@ public sealed record FieldTerrain(string Id, string Kind, double X, double Z, do
         }
         foreach (var (id, polygon) in Buildings())
             if (!models.Any(m => m.AdoptedStructureId == id)) outlines.Add(polygon);
+        outlines.AddRange(Standing(models));
         var result = new List<FieldTerrain>();
 
         foreach (var p in patches)

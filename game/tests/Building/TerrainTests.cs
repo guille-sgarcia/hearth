@@ -101,8 +101,9 @@ public class TerrainTests
         Assert.Equal(height, Occupy.TerrainHeight(patches, 10, 1), 8);
         Assert.Equal(0, Occupy.TerrainHeight(patches, 10, 2.9), 8);
         Assert.Equal(0, Occupy.TerrainHeight(patches, 10, 3.4), 8);
-        var middle = Occupy.TerrainHeight(patches, 10, 2.5);
-        Assert.InRange(middle / height, .1, .5);
+        // (The doorstep is level too, and the grass climbs from its edge.)
+        Assert.Equal(0, Occupy.TerrainHeight(patches, 10, 2.3), 8);
+        Assert.InRange(Occupy.TerrainHeight(patches, 10, 1.6) / height, .1, .5);
     }
 
     [Fact]
@@ -195,7 +196,11 @@ public class TerrainTests
                 Assert.Equal(0, Occupy.TerrainHeight(FieldTerrain.Of(model), x, z), 8);
             }
         }
-        foreach (var wall in Layout.WALLS.Where(w => w.Surface != "hedge"))
+        // What the lane stands in a yard is drawn at the lane's level: Ash's garden table, its mailbox, the green's bench.
+        Check(10, 14.2);
+        Check(7.4, 1.6);
+        Check(22.4, 4.15);
+        foreach (var wall in Layout.WALLS)
         {
             Check(wall.X, wall.Z);
             Check(wall.X + wall.Sx / 2, wall.Z + wall.Sz / 2);
