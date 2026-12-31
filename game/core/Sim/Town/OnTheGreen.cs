@@ -21,8 +21,8 @@ public readonly record struct Standing(double X, double Z, double Yaw, double Ha
 }
 
 /// <summary>
-/// Where the stalls of a market or a cider afternoon stand, the beds of a planting day, and a picnic's blankets with
-/// their hampers. The view draws them from here and people walk round them from here, so what is seen and what is solid
+/// Where the stalls of a market or a cider afternoon stand, the beds of a planting day, a picnic's blankets with
+/// their hampers, the bonfire's ring of stones and the lantern posts. The view draws them from here and people walk round them from here, so what is seen and what is solid
 /// are the same thing.
 /// </summary>
 public static class OnTheGreen
@@ -32,7 +32,7 @@ public static class OnTheGreen
 
     static readonly List<Standing> NONE = new();
 
-    /// <summary>What is solid of what a happening puts up: its stalls, its beds, its hampers.</summary>
+    /// <summary>What is solid of what a happening puts up: its stalls, its beds, its hampers, its fire, its lantern posts.</summary>
     public static List<Standing> For(string kind, double x, double z, double radius, bool covered) => kind switch
     {
         // (Posts and counter, not the awning overhead.)
@@ -40,6 +40,9 @@ public static class OnTheGreen
         "market" => Stalls(x, z, radius, covered),
         "planting" => Beds(x, z, covered),
         "picnic" => Blankets(x, z, covered).ConvertAll(Hamper),
+        // (Under the pavilion there are lanterns instead of a fire.)
+        "bonfire" => covered ? Posts(x, z, radius, 4, covered) : new() { new(x, z, 0, 0.68, -0.68, 0.68) },
+        "lanterns" => Posts(x, z, radius, 6, covered),
         _ => NONE,
     };
 
@@ -83,6 +86,14 @@ public static class OnTheGreen
     {
         var at = blanket.At(0.30, 0.10);
         return new(at.X, at.Z, blanket.Yaw + 0.35, 0.17, -0.13, 0.13);
+    }
+
+    /// <summary>Lantern posts in a ring, each facing the middle. Under the pavilion the ring is turned, to leave the cafe counter free.</summary>
+    static List<Standing> Posts(double x, double z, double radius, int count, bool covered)
+    {
+        var ring = Math.Min(2.4, radius * 0.7);
+        return Enumerable.Range(0, count).Select((i) => (i + (covered ? 0.5 : 0)) * Math.PI * 2 / count)
+            .Select((angle) => new Standing(x + JsTrig.Sin(angle) * ring, z + JsTrig.Cos(angle) * ring, angle + Math.PI, 0.08, -0.08, 0.08)).ToList();
     }
 
     /// <summary>How far a point is from a thing's footprint: 0 inside it.</summary>
@@ -181,6 +192,14 @@ public static partial class Actions
             if (up.Exists((thing) => OnTheGreen.Distance(thing, agent.X, agent.Z) < 0.2) && ClearSpot(world, agent, agent.X, agent.Z, 0) is { } clear)
                 (agent.X, agent.Z) = (clear.X, clear.Z);
             if (PostureOf(agent) is not { Type: "go", Waypoints: { Count: > 0 } route } walk) continue;
+            // Bound for a point inside one: aim beside it, or they press against it until they give up.
+            var goal = route[^1];
+            if ((goal.Story ?? 0) == 0 && up.Exists((thing) => OnTheGreen.Distance(thing, goal.X, goal.Z) < 0.2) && ClearSpot(world, agent, goal.X, goal.Z, 0) is { } beside)
+            {
+                route[^1] = new Waypoint(beside.X, beside.Z, goal.Story);
+                ReplanAround(world, agent, walk);
+                continue;
+            }
             var (x, z) = (agent.X, agent.Z);
             foreach (var point in route)
             {

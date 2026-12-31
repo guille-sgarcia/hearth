@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Hearth.Core.Tests.Sim;
 
-/// <summary>What a happening puts on the Green is solid, its stalls, beds and hampers: people stand round them and walk round them.</summary>
+/// <summary>What a happening puts on the Green is solid, its stalls, beds, hampers, fire and lantern posts: people stand round them and walk round them.</summary>
 [Collection("Walk field")]
 public class OnTheGreenTests : IDisposable
 {
@@ -57,6 +57,12 @@ public class OnTheGreenTests : IDisposable
     [InlineData("picnic", 1)]
     [InlineData("picnic", 11)]
     [InlineData("picnic", 23)]
+    [InlineData("bonfire", 1)]
+    [InlineData("bonfire", 11)]
+    [InlineData("bonfire", 23)]
+    [InlineData("lanterns", 1)]
+    [InlineData("lanterns", 11)]
+    [InlineData("lanterns", 23)]
     public void NobodyIsEverInAStall(string kind, int seed)
     {
         var (world, item) = Before(kind, seed);
@@ -71,7 +77,8 @@ public class OnTheGreenTests : IDisposable
                 Assert.True(Nearest(item, guest) > 0.29, $"{guest.Name} stands {Nearest(item, guest):0.00} m from a stall");
             Step(world);
         }
-        Assert.True(item.Came.Count > 2, $"only {item.Came.Count} came");
+        // (A fire draws a handful on a fine evening.)
+        Assert.True(item.Came.Count > (kind == "bonfire" ? 0 : 2), $"only {item.Came.Count} came");
         Step(world);
         Assert.Empty(Occupy.WalkField().Standing);
         Assert.Equal(0, Stranded.Recoveries(world));
@@ -86,12 +93,16 @@ public class OnTheGreenTests : IDisposable
     [InlineData("planting", true)]
     [InlineData("picnic", false)]
     [InlineData("picnic", true)]
+    [InlineData("bonfire", false)]
+    [InlineData("bonfire", true)]
+    [InlineData("lanterns", false)]
+    [InlineData("lanterns", true)]
     public void StallsStandOnOpenGroundAndEveryRouteGoesRoundThem(string kind, bool covered)
     {
         var world = Worlds.CreateLane(3);
         BuildLife.PublishHousehold(world);
-        var at = covered ? Happenings.PAVILION : kind is "planting" or "picnic" ? Happenings.PICNIC : Happenings.MARKET;
-        var item = new TownEvent { Id = "test", Kind = kind, Venue = "cinder-green", X = at.X, Z = at.Z, Radius = covered ? 3.6 : 4.2, Covered = covered, State = "on", Day = world.Clock.Day, Start = 0, End = 1439 };
+        var at = covered ? Happenings.PAVILION : kind switch { "planting" or "picnic" => Happenings.PICNIC, "bonfire" or "lanterns" => Happenings.BONFIRE, _ => Happenings.MARKET };
+        var item = new TownEvent { Id = "test", Kind = kind, Venue = "cinder-green", X = at.X, Z = at.Z, Radius = covered ? 3.6 : kind switch { "bonfire" => 3.2, "lanterns" => 3.4, _ => 4.2 }, Covered = covered, State = "on", Day = world.Clock.Day, Start = 0, End = 1439 };
         var stalls = OnTheGreen.For(item);
         foreach (var stall in stalls)
             for (var x = stall.X - 1.2; x < stall.X + 1.2; x += 0.1)
@@ -156,12 +167,46 @@ public class OnTheGreenTests : IDisposable
         Assert.Contains(spot, OnTheGreen.Places(item));
     }
 
+    /// <summary>Somebody is on the way to the very point where a stall goes up: they end up beside it, without pressing against it first.</summary>
+    [Theory]
+    [InlineData("cider")]
+    [InlineData("market")]
+    [InlineData("bonfire")]
+    public void AWalkThatEndsWhereAStallGoesUpEndsBesideIt(string kind)
+    {
+        var (world, item) = Before(kind, 11);
+        while (Now(world) < item.StartsAt - 2) Step(world);
+        Assert.Equal("planned", item.State);
+        var stall = OnTheGreen.For(item)[0];
+        var walker = world.Agents.First((agent) => agent.Role == "player"); // (Nobody else keeps to a walk: they think again on the way.)
+        Actions.StopAction(world, walker);
+        (walker.X, walker.Z, walker.Story) = (item.X + 5, item.Z - 1, 0);
+        Assert.Null(Actions.QueueWalk(world, walker, stall.X, stall.Z).Reason);
+        Hearth.Core.Sim.Action Doing() => Channels.EnsureChannels(walker).Posture!;
+        var walk = Doing();
+        Assert.True(OnTheGreen.Distance(stall, walk.Waypoints![^1].X, walk.Waypoints[^1].Z) <= 0, "the walk has to end in the stall for this test");
+        // (Put it up at once, while they are under way.)
+        item.State = "on";
+        OnTheGreen.Publish(world);
+        var goal = walk.Waypoints![^1];
+        Assert.InRange(OnTheGreen.Distance(stall, goal.X, goal.Z), 0.29, 1.5);
+        for (var i = 0; i < 400 && Doing() == walk; i++)
+        {
+            Assert.True((walk.Stuck ?? 0) < 30, $"{walker.Name} presses against the stall");
+            SimLoop.Simulate(world, 0.1);
+        }
+        Assert.NotSame(walk, Doing());
+        Assert.True(JsMath.Hypot(walker.X - goal.X, walker.Z - goal.Z) < 0.5, $"{walker.Name} stopped {JsMath.Hypot(walker.X - goal.X, walker.Z - goal.Z):0.00} m short");
+    }
+
     /// <summary>A save from before stalls were solid, with people standing and walking right through them.</summary>
     [Theory]
     [InlineData("market")]
     [InlineData("cider")]
     [InlineData("planting")]
     [InlineData("picnic")]
+    [InlineData("bonfire")]
+    [InlineData("lanterns")]
     public void AnOldSaveMadeAmongTheStallsLeavesNobodyStuck(string kind)
     {
         var (world, item) = Before(kind, 11);
@@ -205,6 +250,8 @@ public class OnTheGreenTests : IDisposable
     [InlineData("cider")]
     [InlineData("planting")]
     [InlineData("picnic")]
+    [InlineData("bonfire")]
+    [InlineData("lanterns")]
     public void AMarketSavedHalfwayGoesOnTheSame(string kind)
     {
         var (world, item) = Before(kind, 11);

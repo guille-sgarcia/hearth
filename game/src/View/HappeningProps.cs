@@ -92,8 +92,8 @@ public partial class HappeningProps : Node3D
     Node3D? Build(HappeningSpot spot) => spot.Kind switch
     {
         "market" or "cider" => Market(spot),
-        "bonfire" => spot.Covered ? Lanterns(spot, 4) : Fire(spot),
-        "lanterns" => Lanterns(spot, 6),
+        "bonfire" => spot.Covered ? Lanterns(spot) : Fire(spot),
+        "lanterns" => Lanterns(spot),
         "picnic" => Blankets(spot),
         "planting" => Beds(spot),
         _ => null,
@@ -193,16 +193,15 @@ public partial class HappeningProps : Node3D
     }
 
     /// <summary>Posts round the spot, each hung with a glowing paper lantern.</summary>
-    Node3D Lanterns(HappeningSpot spot, int posts)
+    Node3D Lanterns(HappeningSpot spot)
     {
         var root = new Node3D { Name = $"Lanterns_{spot.Id}" };
         var post = Mat("#3b3430");
         string[] paper = { "#f2b14a", "#e8794a", "#f3d27a" };
-        var ring = Mathf.Min(2.4f, spot.Radius * 0.7f);
-        for (var i = 0; i < posts; i++)
+        var posts = OnTheGreen.For(spot.Kind, spot.X, spot.Z, spot.Radius, spot.Covered);
+        for (var i = 0; i < posts.Count; i++)
         {
-            var a = i * Mathf.Tau / posts;
-            var at = new Vector3(Mathf.Sin(a) * ring, 0, Mathf.Cos(a) * ring);
+            var at = At(spot, posts[i], 0);
             Cylinder(root, 0.03f, 1.9f, at + new Vector3(0, 0.95f, 0), post);
             var lamp = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.14f, Height = 0.32f }, MaterialOverride = Mat(paper[i % paper.Length], 0.7f, 2.2f), Position = at + new Vector3(0, 1.72f, 0) };
             root.AddChild(lamp);
