@@ -87,6 +87,26 @@ public static class LifeSave
         if (life.Walk is { } walk && (walk.Key == null || !new[] { walk.Left, walk.Round, walk.Lost, walk.X, walk.Z, walk.Story, walk.Pressed }.All(double.IsFinite))) life.Walk = null;
     }
 
+    /// <summary>
+    /// Somebody has left the lane, or a home has emptied: what still names them is let go at once, by the same rules as
+    /// loading, so a game that is loaded goes on exactly like the one that kept running.
+    /// </summary>
+    internal static void LetGo(World world)
+    {
+        if (world.Life is not { } state) return;
+        var ids = new HashSet<string>(world.Agents.Select((agent) => agent.Id));
+        var homes = new HashSet<string>(world.Households.Select((home) => home.Id));
+        foreach (var bond in state.Bonds)
+        {
+            if (bond.Mover != null && !ids.Contains(bond.Mover)) bond.Mover = null;
+            if (bond.LeftHome != null && !homes.Contains(bond.LeftHome)) bond.LeftHome = null;
+        }
+        WorksSave.Clean(world, state, ids, homes);
+        HomePurse.Clean(state, homes);
+        foreach (var renovation in state.Renovations ?? new()) renovation.Seen.RemoveAll((id) => !ids.Contains(id));
+        if (state.Meals != null && state.Meals.RemoveAll((meal) => !homes.Contains(meal.HouseholdId)) > 0 && state.Meals.Count == 0) state.Meals = null;
+    }
+
     public static void CleanWorld(World world)
     {
         var state = world.Life;

@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
       - run: |
-          if [ "${{ matrix.ref }}" = BASE ]; then cp game/tests/Sim/LaneHashTests.cs /tmp/; git checkout -q b6927d3a; cp /tmp/LaneHashTests.cs game/tests/Sim/; fi
+          if [ "${{ matrix.ref }}" = BASE ]; then cp game/tests/Sim/LaneHashTests.cs /tmp/; cp .github/crime-compare.py /tmp/; git checkout -q b6927d3a; cp /tmp/LaneHashTests.cs game/tests/Sim/; python3 /tmp/crime-compare.py trim; else python3 .github/crime-compare.py plain; fi
       - uses: actions/setup-dotnet@v4
         with: {dotnet-version: '8.0.x'}
       - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
@@ -35,12 +35,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: {dotnet-version: '8.0.x'}
       - run: |
+          cp .github/crime-compare.py /tmp/; python3 /tmp/crime-compare.py plain
           dotnet build game/tests -c Release -p:WarningLevel=0 -o /tmp/mine
-          cp game/tests/Sim/LaneHashTests.cs /tmp/; git checkout -q b6927d3a; cp /tmp/LaneHashTests.cs game/tests/Sim/
+          cp game/tests/Sim/LaneHashTests.cs /tmp/; git checkout -qf b6927d3a; cp /tmp/LaneHashTests.cs game/tests/Sim/; python3 /tmp/crime-compare.py trim
           dotnet build game/tests -c Release -p:WarningLevel=0 -o /tmp/base
       - run: |
           mkdir /tmp/d
-          for w in base mine; do for s in 61001 61002; do HEARTH_DUMP=/tmp/d/$w-$s HEARTH_HASH="$s 12" dotnet test /tmp/$w/Hearth.Core.Tests.dll --filter FullyQualifiedName~LaneHashTests > /dev/null; done; done
+          for w in base mine; do for s in 61002 61006; do HEARTH_DUMP=/tmp/d/$w-$s HEARTH_HASH="$s 84" dotnet test /tmp/$w/Hearth.Core.Tests.dll --filter FullyQualifiedName~LaneHashTests > /dev/null; done; done
           python3 - <<'PY'
           import json,glob
           def diff(a,b,p,out):
@@ -54,7 +55,7 @@ jobs:
                   if len(a)!=len(b): out.append((p,f'len {len(a)}',f'len {len(b)}'))
                   for i,(x,y) in enumerate(zip(a,b)): diff(x,y,f'{p}[{i}]',out)
               elif a!=b: out.append((p,a,b))
-          for s in ('61001','61002'):
+          for s in ('61002','61006'):
               n=0
               for f in sorted(glob.glob(f'/tmp/d/base-{s}-*')):
                   out=[]; diff(json.load(open(f))['world'],json.load(open(f.replace('base-','mine-')))['world'],'',out)

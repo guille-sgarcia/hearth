@@ -227,6 +227,7 @@ public static class Passing
             if (item.HostId == id && item.State is "planned" or "on" && item.HostId == id) item.State = "off";
         }
         foreach (var other in world.Agents) other.Life?.Wants.RemoveAll((want) => want.Target == id);
+        LifeSave.LetGo(world);
         Crime.Gone(world, id);
     }
 

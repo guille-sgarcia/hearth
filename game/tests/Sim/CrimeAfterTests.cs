@@ -456,4 +456,24 @@ public class CrimeAfterTests
         var text = SaveFormat.SaveWorld(world, "x");
         foreach (var word in new[] { "dark_", "dark:", "\"kind\":\"dark\"" }) Assert.DoesNotContain(word, text);
     }
+
+    // ---- a game that is loaded goes on like the one that kept running
+
+    [Fact]
+    public void WhatNamesSomebodyWhoHasGoneIsLetGoAtOnce()
+    {
+        var world = Worlds.CreateLane(5);
+        Life.Ensure(world);
+        var works = world.Life!.Works ??= new WorksState();
+        var gone = world.Agents.First((agent) => agent.Role != "player" && Grown.Is(agent) && Family.GrownAt(world, agent.HouseholdId).Count > 1);
+        var other = world.Agents.First((agent) => agent.Id != gone.Id && Grown.Is(agent));
+        works.Made.Add(new Made { Id = "m-gone", Kind = "basket", Label = "A basket", By = gone.Id, Quality = 0.5, Day = 1 });
+        works.Made.Add(new Made { Id = "m-here", Kind = "basket", Label = "A basket", By = other.Id, Quality = 0.5, Day = 1 });
+        works.Sittings[gone.Id] = 1;
+        Passing.Die(world, gone);
+        Assert.Equal(new[] { "m-here" }, works.Made.Select((made) => made.Id));
+        Assert.False(works.Sittings.ContainsKey(gone.Id));
+        var text = SaveFormat.SaveWorld(world, "x");
+        Assert.Null(Soak.Difference(text, SaveFormat.SaveWorld(SaveFormat.LoadWorld(text)!, "x")));
+    }
 }
