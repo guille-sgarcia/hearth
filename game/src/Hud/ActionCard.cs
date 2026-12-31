@@ -58,7 +58,7 @@ public sealed class ActionCard
     /// <summary>Turns to the first ring that holds something refused; false when nothing is (scripts).</summary>
     internal bool ShowRefusals()
     {
-        if (offers.Refused() is not { } at) return false;
+        if (shown == null || offers?.Refused() is not { } at) return false;
         (ring, page) = at;
         Draw();
         return true;

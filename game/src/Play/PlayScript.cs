@@ -789,7 +789,7 @@ public partial class PlayScript : Node
             }
             case "purse": return state.Marks == Num(arg) ? null : $"it is {state.Marks}";
             case "alert": return state.Alerts.Exists((a) => a.Id.StartsWith(arg, StringComparison.Ordinal)) ? null : $"alerts: {string.Join(", ", state.Alerts.Select((a) => a.Id))}";
-            case "pop": return _hud.pops.Over(arg) is { } said ? Said($"over {arg}: {said}") : "nothing over them";
+            case "pop": return _hud.pops.Over(arg) is { } said ? Said($"over {arg}: {said}") : _hud.pops.Missing(arg);
             case "card": return state.Card != null && _hud.card.Root.Visible && state.Card.Title.Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"the card is \"{state.Card?.Title ?? "shut"}\"";
             case "picture": return Hearth.Hud.Glass.Faces.Source?.Of(arg) != null ? null : "no picture of them yet";
             case "portrait": return Hearth.Hud.Glass.Faces.Source is not FaceStudio studio ? "no pictures here" : studio.FaultOf(arg);
