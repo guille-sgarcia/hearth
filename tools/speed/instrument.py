@@ -218,3 +218,12 @@ if 'bool moving =' in s:
                     yaw = turn + Math.Atan2(Math.Cos(t), -Math.Sin(t));
                 }''')
 p.write_text(s)
+
+# Also support combined builds before the lighting studies were added.
+p = Path('src/Play/Bench.Looks.cs')
+s = p.read_text()
+if 'new("ash-night",' not in s:
+    s = s.replace('        new("kitchen",', '''        new("ash-night", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 23, WeatherKind.Clear, Cast.Kitchen, "Ash at night"),
+        new("porch", new(10, 1.5f, 2), 3.14f, .18f, 6, 12, WeatherKind.Clear, Cast.Sim, "Porch"),
+        new("kitchen",''')
+    p.write_text(s)
