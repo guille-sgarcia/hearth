@@ -65,6 +65,7 @@ public partial class Bench : Node
     readonly JsonArray _rows = new();
     readonly List<(string Id, double Ms)> _builds = new();
 
+    bool _pictureFailed;
     int _at = -1, _frame;
     double _clock;
     ulong _firstFrameMs;
@@ -256,12 +257,18 @@ public partial class Bench : Node
         if (_frame <= _settle + _sample + 4) return;
         if (_moved > 0) { Move(); return; }
         Row(view);
-        if (_shots != null)
+        var name = _stops[_at].Name;
+        if (_shots != null || name.EndsWith("-play", StringComparison.Ordinal))
         {
-            var folder = Path.Combine(_shots, _try);
-            Directory.CreateDirectory(folder);
-            GetViewport().GetTexture()?.GetImage()?.SavePng(Path.Combine(folder, $"{_stops[_at].Name}.png"));
-            if (Moves > 0) { Move(); return; }
+            using var image = GetViewport().GetTexture()?.GetImage();
+            if (_shots != null)
+            {
+                var folder = Path.Combine(_shots, _try);
+                Directory.CreateDirectory(folder);
+                image?.SavePng(Path.Combine(folder, $"{name}.png"));
+            }
+            CheckWallShade(name, image);
+            if (_shots != null && Moves > 0) { Move(); return; }
         }
         Next();
     }
@@ -478,7 +485,7 @@ public partial class Bench : Node
         var text = _report.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         if (_out != "") { File.WriteAllText(_out, text); File.Delete(_out + ".part"); }
         Print(Table());
-        GetTree().Quit();
+        GetTree().Quit(_pictureFailed ? 1 : 0);
         // (Software Vulkan sometimes hangs on the way out: the numbers are written, so it is ended, and says that it was.)
         WayOut.EndIn(45);
     }

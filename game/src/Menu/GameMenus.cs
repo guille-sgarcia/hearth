@@ -92,7 +92,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         on.Look(TITLE_AT);
         (on.Camera.Yaw, on.Camera.Pitch, on.Camera.TargetDistance) = (TitleYaw, TitlePitch, TitleDistance);
         on.Camera.Cinematic = !Prefs.Now.ReducedMotion;
-        Callable.From(on.Camera.Snap).CallDeferred();
+        HudParts.Later(on.Camera, on.Camera.Snap);
         // (The street goes on behind it; nothing of that day is kept.)
         Session.Sim.Pace = 1;
         menu.OpenTitle();
@@ -138,7 +138,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         onTitle = false;
         on.Camera.Cinematic = false;
         on.Look(null);
-        Callable.From(on.Camera.Snap).CallDeferred();
+        HudParts.Later(on.Camera, on.Camera.Snap);
         Session.Sim.Pace = 1;
         Session.CaptureHud();
         clock.Restart();

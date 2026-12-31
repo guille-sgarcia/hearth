@@ -53,7 +53,7 @@ STEPS
 done > "$script"
 echo "expect open Newgame" >> "$script"
 steps="$(wc -l < "$script" | tr -d ' ')"
-apart "$work/data"
+apart "$work/data"; alone
 code=0; began=$SECONDS
 # (Two files: written into one, an error lands in the middle of a line that is looked for.)
 "$@" ${LOADS_DRAW:---headless} -- --title --watch "--script=$(own "$script")" > "$log" 2> "$log.err" & pid=$!
@@ -71,8 +71,11 @@ echo "Loaded in a running game: $proven of $rounds rounds with the right money, 
 echo "Mesh errors: $(grep -caE 'already initialized RID|uninitialized RID|wrong RID|Parameter "(m|mesh)" is null' "$log" "$log.err" | sed 's/.*://' | awk '{ n += $1 } END { print n }')"
 lost="$(grep -ca 'was painted again under the pointer$' "$log")"; echo "Clicks lost to a menu painted again: $lost"
 hung="$(cat "$log" "$log.err" | grep -ca '^Way out: cut short')"; [ "$code" != 86 ] || hung=1; echo "Ends that hung and were cut short: $hung"
+# (An exception nobody caught ends no game, but something did not get done. "!success" is an array freed under the engine: tools/keep-alive.)
+faults="$(cat "$log" "$log.err" | grep -caE "$FAULTS")"; echo "Exceptions nobody caught, and arrays gone too early: $faults"
 # (The title's own street behind the menu is no new game of a player's, and says so as well at the start.)
-if [ "$code" = 0 ] && [ "$proven" = "$rounds" ] && [ "$opened" = "$rounds" ] && [ "$news" -ge "$rounds" ] && [ "$stretches" = $((rounds * 3)) ] && [ "$saves" = $((rounds * 2)) ] && [ "$lost" = 0 ] && [ "$hung" = 0 ] \
+if [ "$code" = 0 ] && [ "$proven" = "$rounds" ] && [ "$opened" = "$rounds" ] && [ "$news" -ge "$rounds" ] && [ "$stretches" = $((rounds * 3)) ] && [ "$saves" = $((rounds * 2)) ] && [ "$lost" = 0 ] && [ "$hung" = 0 ] && [ "$faults" = 0 ] \
   && grep -qaE "^Script: $steps passed, 0 failed" "$log" && grep -qa '^Closed: nothing is left to save' "$log" && [ -z "$(find "$work/data" -name 'running*.txt')" ]; then exit 0; fi
-grep -aE '^FAIL|painted again under|Way out|Fatal|Exception|handle_crash' "$log" "$log.err" | head -20; tail -40 "$log" | cut -c1-200
+cat "$log.err" "$log" | grep -aE -A8 "$FAULTS" | cut -c1-200 | head -60
+grep -aE '^FAIL|painted again under|Way out|Fatal|Exception|handle_crash' "$log" "$log.err" | head -20; tail -n 40 "$log" | cut -c1-200
 exit 1

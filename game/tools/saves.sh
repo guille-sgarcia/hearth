@@ -9,9 +9,10 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"; bad=0
 play() { # name, flag, program...
   local name="$1" flag="$2" code=0; shift 2
+  alone
   "$@" --headless -- $flag "--script=$(own "$here/scripts/$name.txt")" > "$work/$name.log" 2> "$work/$name.err" || code=$?
   echo "== $name: exit $code"; grep -aE '^(FAIL|Opened|Script: .* passed)' "$work/$name.log"
-  [ "$code" = 0 ] && grep -qaE '^Script: [1-9][0-9]* passed, 0 failed' "$work/$name.log" || { tail -20 "$work/$name.log" "$work/$name.err"; bad=1; }
+  [ "$code" = 0 ] && grep -qaE '^Script: [1-9][0-9]* passed, 0 failed' "$work/$name.log" || { tail -n 20 "$work/$name.log" "$work/$name.err"; bad=1; }
 }
 apart "$work/stale"; play saves-stale --new "$@"
 apart "$work/continue"; play saves-made --new "$@"; play saves-continue --title "$@"
@@ -32,9 +33,9 @@ if seen; then echo "The folder can still be listed: nothing is shown by this"; b
 play saves-shut --title "$@"
 free
 
-apart "$work/none"; code=0
+apart "$work/none"; alone; code=0
 "$@" --headless -- --load "--script=expect purse 1" > "$work/none.log" 2> "$work/none.err" || code=$?
 echo "== --load with nothing saved: exit $code"; grep -ah '^Opened' "$work/none.log" "$work/none.err"
-[ "$code" = 1 ] && grep -qa '^Opened: nothing' "$work/none.err" && ! grep -qa '^Sim: ' "$work/none.log" || { tail -20 "$work/none.log" "$work/none.err"; bad=1; }
+[ "$code" = 1 ] && grep -qa '^Opened: nothing' "$work/none.err" && ! grep -qa '^Sim: ' "$work/none.log" || { tail -n 20 "$work/none.log" "$work/none.err"; bad=1; }
 [ "$bad" = 0 ] && rm -rf "$work"
 exit $bad

@@ -286,12 +286,13 @@ public sealed partial class MenuLayer : CanvasLayer
         row.AddThemeConstantOverride("v_separation", 8);
         foreach (var (label, press) in answers) row.AddChild(Button("SheetButton", label, () => { ShutAsk(); press?.Invoke(); }));
         if (answers.Length > 0) askBody.AddChild(row);
+        else row.QueueFree();
         askAway = ShutAsk;
         askShade.Visible = true;
         asks.Visible = true;
         Relayout();
         HudParts.Show(ask, true);
-        if (typed != null) Callable.From(() => { typed?.GrabFocus(); typed?.SelectAll(); }).CallDeferred();
+        if (typed is { } field) Later(field, () => { field.GrabFocus(); field.SelectAll(); });
         else FocusFirst(row);
     }
 

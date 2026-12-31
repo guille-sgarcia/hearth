@@ -196,11 +196,11 @@ public sealed partial class MenuLayer
         (homeId, personId) = (home.Id, person.Id);
         var at = scroll.ScrollVertical;
         DrawHomes();
-        Callable.From(() =>
+        Later(scroll, () =>
         {
             scroll.ScrollVertical = at;
             if (KeyboardNav) (body.FindChild($"Person-{person.Id}", true, false) as Control)?.GrabFocus();
-        }).CallDeferred();
+        });
     }
 
     void Start(bool makeOver)

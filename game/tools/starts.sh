@@ -6,8 +6,11 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 [ $# -gt 0 ] || { echo "Say what to start"; exit 2; }
+. "$here/tools/apart.sh"
 logs="$(mktemp -d)"
-own() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+# (What Finder starts gets the user's own folder, whatever is said here: that only where nobody plays.)
+if [ -z "${OPEN:-}" ]; then apart "$logs/data"; alone
+elif [ -z "${CI:-}" ]; then echo "OPEN starts it with your own data folder: only on a build machine"; exit 2; fi
 
 ended() { # name, seconds, command...: run it, never longer than that
   local name="$1" limit="$2" code=0 at=0
@@ -22,7 +25,7 @@ ended() { # name, seconds, command...: run it, never longer than that
   echo "$name: exit $code after $at s"
   touch "$logs/$name.log"
   cat "$logs/$name.out" "$logs/$name.err" "$logs/$name.log" | grep -E '^(PASS|FAIL|Script|Hearth|Godot Engine|People: .* (came with the game|kept from before|cut here|s after it was opened))|ERROR|Unhandled|rror:' | sort -u | head -60 || true
-  [ "$code" = 0 ] || { echo "$name did not run to its end"; tail -40 "$logs/$name.out" "$logs/$name.err"; exit 1; }
+  [ "$code" = 0 ] || { echo "$name did not run to its end"; tail -n 40 "$logs/$name.out" "$logs/$name.err"; exit 1; }
   ! grep -hq '^FAIL' "$logs/$name.out" "$logs/$name.log" || { echo "$name: a step failed"; exit 1; }
 }
 

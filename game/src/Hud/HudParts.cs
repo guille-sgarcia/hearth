@@ -141,6 +141,9 @@ public static class HudParts
         };
     }
 
+    /// <summary>Do this at the end of the frame, if what it is done to is still there by then: a menu may be closed or painted again in between.</summary>
+    public static void Later(GodotObject to, Action what) => Callable.From(() => { if (GodotObject.IsInstanceValid(to) && !(to is Node node && node.IsQueuedForDeletion())) what(); }).CallDeferred();
+
     /// <summary>A button whose face is another control (two lines, a glyph): sized from it.</summary>
     public static Button Composed(string variation, Control face, Action? pressed = null, string? tip = null)
     {
@@ -160,7 +163,7 @@ public static class HudParts
         }
         margin.MinimumSizeChanged += Fit;
         button.ThemeChanged += Fit;
-        button.TreeEntered += () => Callable.From(Fit).CallDeferred();
+        button.TreeEntered += () => Later(margin, Fit);
         return button;
     }
 
