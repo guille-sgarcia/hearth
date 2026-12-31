@@ -158,6 +158,29 @@ public partial class Bench
         var lane = _game.View;
         var env = _game.Air.Env;
         var view = GetViewport();
+        if (cut.StartsWith("pair-"))
+        {
+            bool medium = _tour[_at / _tourSize] == "medium";
+            bool lamps = cut != "pair-base";
+            bool effects = medium && cut == "pair-all";
+            if (medium) PictureSettings.SetScale(view, .6f);
+            int volume = effects ? 32 : 64;
+            RenderingServer.EnvironmentSetVolumetricFogVolumeSize(volume, volume);
+            RenderingServer.DirectionalShadowAtlasSetSize(!medium || effects ? 2048 : 4096, true);
+            _game.Air.Moon.DirectionalShadowSplit1 = lamps ? .4f : .1f;
+            _game.Air.Moon.ShadowBlur = lamps ? 1.6f : 1f;
+            foreach (var light in GetTree().Root.FindChildren("*", "Light3D", true, false).OfType<Light3D>())
+            {
+                if (light.Name == "StreetLight") light.LightSize = lamps ? 0 : .12f;
+                if (light.Name != "RoomLight") continue;
+                light.LightSize = lamps ? 0 : .08f;
+                light.ShadowBlur = lamps ? 1.4f : 1;
+                light.ShadowBias = lamps ? .2f : .04f;
+                light.ShadowNormalBias = lamps ? 3f : 1.2f;
+            }
+            _scale = view.Scaling3DScale;
+            return;
+        }
         if (cut.StartsWith("plant-", StringComparison.Ordinal)) lane.Materials.Flora?.TrialPlant(cut[6..]);
         if (cut.StartsWith("leaf-", StringComparison.Ordinal)) lane.Materials.Flora?.TrialCoverage(cut[5..]);
         if (cut == "auto" && !_autoAdded)
