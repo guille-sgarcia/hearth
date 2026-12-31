@@ -377,12 +377,12 @@ public partial class Bench : Node
             Hearth.Build.HomeCopies.Add(bed,stem,null);
             stage.AddChild(bed);
             var box=Hearth.Build.HouseholdView.LocalBox(bed);
-            float x=box.End.X+.29f;
+            float lampX=box.End.X+.29f;
             var stand=Hearth.Build.BuildKit.Shared.Make("bedroom/nightstand")!;
-            stage.AddChild(stand);stand.Position=new(x,0,-.4f);
+            stage.AddChild(stand);stand.Position=new(lampX,0,-.4f);
             var lamp=Hearth.Build.BuildKit.Shared.Make("bedroom/bedside-lamp")!;
-            stage.AddChild(lamp);lamp.Position=new(x,.586f,-.4f);
-            stage.AddChild(new OmniLight3D {Position=new(x,.72f,-.4f),LightColor=new Color("#ffd394"),LightEnergy=2.7f,OmniRange=4.2f,ShadowEnabled=false});
+            stage.AddChild(lamp);lamp.Position=new(lampX,.586f,-.4f);
+            stage.AddChild(new OmniLight3D {Position=new(lampX,.72f,-.4f),LightColor=new Color("#ffd394"),LightEnergy=2.7f,OmniRange=4.2f,ShadowEnabled=false});
             return;
         }
         if(!name.StartsWith("group-") && !name.StartsWith("sets-")) return;
