@@ -28,6 +28,20 @@ for run in "$@"; do
   size=1920x1080
   args=("--bench=$stem.json" "--picture=$quality")
   case "$index" in
+    storm-*)
+      export SPEED_TINY=1 SPEED_STAGES=1 SPEED_PRESETS=medium,low SPEED_GI4=1
+      size=160x90
+      export SPEED_RAIN=${index#storm-}
+      if [[ $SPEED_RAIN == control* ]]; then SPEED_RAIN=control; fi
+      export SPEED_CUTS="storm-$SPEED_RAIN,storm-$SPEED_RAIN"
+      args+=(--bench-stops=rain --bench-frames=160,150 --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
+    stormfilm-*)
+      export SPEED_TINY=1 SPEED_STAGES=1 SPEED_PRESETS=medium SPEED_GI4=1 SPEED_PAN=1
+      size=160x90
+      export SPEED_RAIN=${index#stormfilm-}
+      export SPEED_CUTS="storm-$SPEED_RAIN"
+      flags+=(--fixed-fps 30)
+      args+=("--bench-shots=$stem" --bench-stops=rain --bench-frames=150,90 --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
     giA*|giB*|gap*)
       if [[ $index == gap*-ash-night,twelve ]]; then index+=,rain; fi
       export SPEED_TINY=1 SPEED_STAGES=1 SPEED_PRESETS=medium SPEED_CUTS=lamp-guard4two
@@ -38,6 +52,7 @@ for run in "$@"; do
         frames=120,390
         flags+=(--gpu-profile)
         if [[ $index == gapwindow* ]]; then export SPEED_TINY=0; size=1920x1080; fi
+        if [[ $index == gapthread* ]]; then flags+=(--render-thread separate); fi
         if [[ $index == gapnative* ]]; then export SPEED_NATIVE=1; fi
       fi
       args+=("--bench-stops=${index#*-}" "--bench-frames=$frames" --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
@@ -350,5 +365,5 @@ for run in "$@"; do
   wait "$monitor" 2>/dev/null || true
   date +%s >> "$stem.load"
   tower-load >> "$stem.load"
-  unset SPEED_FIRST SPEED_ZOOM EARLIER HEARTH_TRACE SPEED_PRESETS SPEED_STAGES SPEED_TINY SPEED_NATIVE SPEED_CUTS SPEED_PROOF SPEED_PAN
+  unset SPEED_RAIN SPEED_GI4 SPEED_FIRST SPEED_ZOOM EARLIER HEARTH_TRACE SPEED_PRESETS SPEED_STAGES SPEED_TINY SPEED_NATIVE SPEED_CUTS SPEED_PROOF SPEED_PAN
 done
