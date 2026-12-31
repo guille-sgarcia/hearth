@@ -317,7 +317,7 @@ void fragment() {
         {
             if (!part.HasMeta("hearth_build")) continue;
             var kind = part.GetMeta("hearth_build").AsString();
-            if (kind is "wall" or "opening" or "roof" ||
+            if (kind == "roof" || OS.HasEnvironment("ALL_SHELL") && kind is "wall" or "opening" ||
                 kind == "floor" && part.GetMeta("hearth_story").AsDouble() > 0)
                 foreach (var mesh in BuildKit.Meshes(part)) mesh.GIMode = GeometryInstance3D.GIModeEnum.Dynamic;
         }

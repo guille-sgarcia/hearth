@@ -249,7 +249,7 @@ public partial class Bench : Node
             _game.Look(walk - new Vector3(0,LaneView.LifeHeight,0));
             _game.Camera.Snap();
         }
-        else _settle = 28;
+        else _settle = 42;
         if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(wall); return; }
         var view = GetViewport().GetViewportRid();
         if (_frame == _settle + 1)
