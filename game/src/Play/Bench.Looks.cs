@@ -13,6 +13,7 @@ public partial class Bench
     const float PlayPitch = 50 * MathF.PI / 180;
     static readonly Stop[] LooksStops =
     [
+        new("approach", new(10.32f,1.5f,2.5f), 3.05f, 0.23f, 6.0f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
         new("threshold", new(10.34f,1.48f,3.02f), 3.05f, 0.21f, 3.75f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
         new("streetdoor", new(10.32f,1.5f,2.5f), 3.05f, 0.23f, 6.0f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
         new("twelve", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve standing, 50 degrees down"),
