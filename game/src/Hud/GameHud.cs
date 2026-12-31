@@ -768,6 +768,8 @@ public partial class GameHud : CanvasLayer
             GetViewport().SetInputAsHandled();
             return;
         }
+        // (With none open Escape opens the pause menu: not when it was meant for a panel that shut a moment before.)
+        if (e is InputEventKey { Pressed: true, Keycode: Key.Escape } && popups.JustShut) { GetViewport().SetInputAsHandled(); return; }
         if (e is InputEventMouseButton { Pressed: true } click)
         {
             var at = click.Position / AppliedScale;
