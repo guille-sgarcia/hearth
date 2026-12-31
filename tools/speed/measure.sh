@@ -28,11 +28,18 @@ for run in "$@"; do
   size=1920x1080
   args=("--bench=$stem.json" "--picture=$quality")
   case "$index" in
-    comparegi-*|sillproof-*|fixedtour-*|autotour-*)
+    resident-*)
+      export SPEED_TINY=1 SPEED_STAGES=1 SPEED_LIVE="$stem"
+      size=160x90
+      args=("--picture=$quality" --faces=sculpt --walls=cut --max-people=12 --autosave=0)
+      flags+=(--quit-after 510)
+      if [[ $index == resident-new ]]; then export SPEED_SAVE=1; args+=(--new); fi;;
+    edges-*|comparegi-*|sillproof-*|fixedtour-*|autotour-*)
       export SPEED_TINY=1 SPEED_STAGES=1 SPEED_PRESETS=medium SPEED_CUTS=fullgi
       size=160x90
       frames=180,135
       case "$index" in
+        edges-*) export SPEED_PRESETS=medium,medium,medium,medium SPEED_CUTS=fullgi,edge,edge,fullgi;;
         comparegi-*) export SPEED_PRESETS=medium,medium,medium,medium,medium,medium SPEED_CUTS=fullgi,half,fullgi,half,half,fullgi;;
         sillproof-*) export SPEED_PRESETS=medium,medium SPEED_CUTS=fullgi,half SPEED_PROOF=1; args+=("--bench-shots=$stem"); frames=140,15;;
         autotour-*) export SPEED_CUTS=player; frames=360,150;;
@@ -57,6 +64,7 @@ for run in "$@"; do
       export SPEED_TINY=1 SPEED_STAGES=1 SPEED_PRESETS=medium SPEED_CUTS=lamp-guard4two
       size=160x90
       frames=130,130
+      if [[ $index == gi*5-night ]]; then frames=450,140; fi
       if [[ $index == giA* ]]; then export SPEED_CUTS=lamp-guard; fi
       if [[ $index == gap* ]]; then
         frames=120,390
@@ -375,5 +383,5 @@ for run in "$@"; do
   wait "$monitor" 2>/dev/null || true
   date +%s >> "$stem.load"
   tower-load >> "$stem.load"
-  unset SPEED_RAIN SPEED_GI4 SPEED_FIRST SPEED_ZOOM EARLIER HEARTH_TRACE SPEED_PRESETS SPEED_STAGES SPEED_TINY SPEED_NATIVE SPEED_CUTS SPEED_PROOF SPEED_PAN
+  unset SPEED_LIVE SPEED_SAVE SPEED_RAIN SPEED_GI4 SPEED_FIRST SPEED_ZOOM EARLIER HEARTH_TRACE SPEED_PRESETS SPEED_STAGES SPEED_TINY SPEED_NATIVE SPEED_CUTS SPEED_PROOF SPEED_PAN
 done
