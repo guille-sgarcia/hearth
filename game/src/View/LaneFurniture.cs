@@ -32,20 +32,25 @@ public static class LaneFurniture
             node.Free();
         }
         // Keep the baked roots. BuiltinDrawing still moves, hides and restores each by id.
-        Replace("fridge");
-        Replace("sofa");
+        Replace("ash-fridge", "fridge", "fridge_");
+        Replace("ash-sofa", "sofa", "sofa_");
+        // Out of doors: the two public benches, and Ash's letterbox and wheeled bin.
+        Replace("green-bench", "bench", "bench_");
+        Replace("cedar-bench", "bench", "bench_");
+        Replace("AshFront_mailbox", "mailbox", "Mailbox");
+        Replace("AshFront_curb-bin", "curb-bin", "CurbBin");
 
-        void Replace(string stem)
+        void Replace(string id, string stem, string parts)
         {
-            if (city.FindChild("ash-" + stem, true, false) is not Node3D root ||
+            if (city.FindChild(id, true, false) is not Node3D root ||
                 BuildKit.Shared.Make(stem) is not { } model) return;
-            foreach (var old in root.GetChildren().OfType<MeshInstance3D>().Where(m => m.Name.ToString().StartsWith(stem + "_")).ToList())
+            foreach (var old in root.GetChildren().OfType<MeshInstance3D>().Where(m => m.Name.ToString().StartsWith(parts)).ToList())
             {
                 root.RemoveChild(old);
                 old.Free();
             }
             root.AddChild(model);
-            PlacedModel.Attach(model, stem, "ash-" + stem);
+            PlacedModel.Attach(model, stem, id);
         }
 
         if (city.FindChild("ash-desk", true, false) is not Node3D desk) return;

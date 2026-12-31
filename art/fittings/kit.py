@@ -64,6 +64,15 @@ class Piece:
         self.materials[name] = (roughness,metal,opacity,relief)
         return name
 
+    def first(self, m):
+        """Make m its mesh's first surface, its corners white: Godot's importer drops the corner colours there, so
+        this has to be a material whose base colour or tile says it all. Call it when all of m is built."""
+        for name, group in self.groups.items():
+            if m in group:
+                vertices, indices = group.pop(m)
+                self.groups[name] = {m: ([(*v[:3], (1, 1, 1)) for v in vertices], indices), **group}
+                if self.group is group: self.group = self.groups[name]
+
     def hinge(self, name, pivot):
         self.group = self.groups[name] = {}
         self.pivots[name] = pivot

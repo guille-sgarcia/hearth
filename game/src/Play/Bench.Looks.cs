@@ -18,7 +18,7 @@ public partial class Bench
     /// <summary>What the stop's name asks for on the Green, or the same thing at every stop.</summary>
     void Festival(string stop)
     {
-        if (_festival == null) AddChild(_festival = new HappeningProps());
+        if (_festival == null) AddChild(_festival = new HappeningProps { Grass = _game.View.Materials.Tufts });
         if (stop == "opening-play") { AddChild(new Opening { Props = _festival }); return; }
         var kind = Everywhere ?? stop.Split('-')[0];
         var (x, z, radius) = kind switch { "market" => (35.4f, 8.2f, 4.2f), "cider" => (35.4f, 8.2f, 4f), "picnic" or "planting" => (35.2f, 17.6f, 4.2f), "lanterns" => (35.6f, 15.4f, 3.4f), _ => (0f, 0f, 0f) };
