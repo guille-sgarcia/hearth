@@ -10,6 +10,8 @@ using System.Text.Json.Nodes;
 using Godot;
 using Hearth.Core.Sim;
 using Hearth.View;
+using Hearth.Core.Building;
+using Build = Hearth.Build;
 
 namespace Hearth.Play;
 
@@ -358,6 +360,49 @@ public partial class Bench : Node
     /// <summary>No GPU: frame times there say nothing about the game, so each stop is settled and timed at half scale (and counted at full).</summary>
     static bool Software => RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.Cpu;
 
+    Build.HouseholdView? placed;
+    string save = "";
+    void Facade(string name)
+    {
+        placed?.Free();
+        var session = new BuildingSession("cinder", Sample.CreateHousehold("trial","cinder-lane-house"));
+        if (!name.EndsWith("reload"))
+        {
+            void Check(BuildingResult<HouseholdModel> result)
+            {
+                if (!result.Ok) throw new InvalidDataException(string.Join(", ",result.Issues.Select(i=>i.Message)));
+            }
+            var pts = new Vec2[] { new(-4,-3), new(4,-3), new(4,3), new(-4,3) };
+            for (int i=0;i<4;i++)
+                Check(session.AddWall(new WallSegment { Id=$"test{i}", A=pts[i], B=pts[(i+1)%4], Thickness=.16, Height=2.65, Exterior="clapboard" }));
+            void Put(string id,double x)
+            {
+                var ray = new Hearth.Core.Building.Ray(new(x,1.2,-5),new(0,0,1));
+                var hit = Edit.HitWall(session.Model,ray,0) ?? throw new InvalidDataException("no wall");
+                var opening = Joinery.Card(id).Make(id,hit.WallId,hit.Along);
+                Check(session.AddOpening(opening));
+            }
+            Put(name=="build-solid"?"door-plank":"door",0);
+            Put(name=="build-solid"?"window-casement":"window",-2.65);
+            Check(session.AddStair(new StairRun { Id="flight", Position=new Vec2(0,2.33), Width=1, Run=3.2, Rise=2.65, Steps=15 }));
+            save=BuildingIndex.SerializeBuilding(session.Model);
+        }
+        else session=new BuildingSession("cinder",BuildingIndex.DeserializeBuilding(save));
+        if(session.Model.Openings.Count!=2) throw new InvalidDataException("openings lost");
+        placed=new Build.HouseholdView();
+        _game.View.AddChild(placed);
+        placed.Sync(session.Model);
+        placed.Position=Vector3.Up*.18f;
+        foreach(var (stem,x) in new[]{("bedroom/double-bed",-2.46f),("sink",.12f),("fridge",1.48f),("counter",2.88f)})
+        {
+            var kit=Build.BuildKit.Shared.Make(stem)!;
+            Build.HomeCopies.Add(kit,stem,null);
+            placed.AddChild(kit);
+            kit.Position=new Vector3(x,.34f,-.1f);
+            kit.Rotation=new Vector3(0,Mathf.Pi,0);
+        }
+        GD.Print("PLACED ",name," ",session.Model.Openings.Count);
+    }
     void Go(int stop)
     {
         _at = stop;
@@ -368,6 +413,7 @@ public partial class Bench : Node
         if (_trace) _frames.EnsureCapacity(_sample);
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
+        if(s.Name.StartsWith("build-")) { _settle=32; Facade(s.Name); }
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;
