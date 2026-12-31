@@ -15,3 +15,4 @@ jobs:
         with: {dotnet-version: '8.0.x'}
       - run: dotnet build game/Hearth.csproj -c Release -p:WarningLevel=0
       - run: dotnet test game/tests -c Release -p:WarningLevel=0 --logger "console;verbosity=normal" --filter 'FullyQualifiedName~Crim|FullyQualifiedName~Police|FullyQualifiedName~Investigat|FullyQualifiedName~CaseView|FullyQualifiedName~LaneHashTests|FullyQualifiedName~SaveDamageTests|FullyQualifiedName~FamilyTests|FullyQualifiedName~NewGamesTests|FullyQualifiedName~SaveTests'
+      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --logger "console;verbosity=detailed" --filter 'FullyQualifiedName~CrimePlayTests' | sed 's/^/PLAY /'

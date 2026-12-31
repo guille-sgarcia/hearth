@@ -32,7 +32,11 @@ Code: `game/core/Sim/Crime`. Records in `CrimeTypes.cs`; calls in `Crime` (recor
 Calls that can say no return the reason in words (`Refused`, or a string that is null for yes).
 
 ## Agreed limits, held in the calls and in tests
-Children are never doer, victim, suspect, officer or witness. Nobody is arrested if that would leave a child without a home. Nobody runs a case of their own family or one they are named in.
+Children are never doer, victim, suspect, officer or witness. Nobody is arrested if that would leave a child without a home.
+**Whose case it cannot be.** Neither whoever did it, nor close family of the victim or of a suspect, nor anybody named in it leads or arrests. `Crime.MayLead` and `Law.MayArrest` say no with the same neutral sentence, "It is too close to home for them", so the refusal gives nothing away. When it turns out later (somebody is named, somebody marries), `Crime.HandOn` gives the lead on by itself, to the town constable if nobody else can. An officer who saw or heard something gives it as a statement like anybody else, whoever leads.
+**First at the scene.** `Crime.Secure(world, caseId, by)` (allowed by `Crime.MaySecure`): any officer may keep a killing or an attempt as it was, once (`Case.Secured`, event `secured`). Leading it takes a detective (`Crime.LeadRank(kind)`), else the town.
+**Who is locked in is out of everything.** One question, `Law.Kept`; the list of who asks: [crime-kept.md](crime-kept.md).
+**"Only if I start it" is absolute.** `Plots.Forbidden` asks again every minute and at the moment itself; so for the only carer of a child.
 
 ## Setting
 `Crime.DarkOf/SetDark`: `off`, `mine`, `everyone`. New games: `everyone`; saves without it: `mine`. Off drops every dark case, clue and cell.
@@ -42,13 +46,13 @@ The small cases have a switch of their own, `Crime.Petty/SetPetty`: on in new ga
 | What | Where |
 |---|---|
 | What somebody has against others, from their own memories | `Wrongs.Of`; who did a thing to whom is `Wrongs.Did` alone (to become `SocialStories.Parties` of swarm/join) |
-| Grudges, sworn enemies (`PairBond.Sworn`) | `Brooding` |
-| The path: `habits way thing alibi`, then the hour | `Plots`; the player's card: `PlotCards.Thoughts`, `Of`, `Do`, `Plots.Begin`, `Plots.Drop` |
+| Grudges, sworn enemies (`PairBond.Sworn`) | `Brooding`. What was done stays as a `Wound` (`Grudge.Wounds`) and heals over weeks: half is left after 30 days (slights) to 90 (a death). The same again opens it, an apology takes half away, once. No wrong, no wound, no plan |
+| The path: `habits way thing alibi`, then the hour | `Plots`; the player's card: `PlotCards.Thoughts`, `Of`, `Do`, `Plots.Begin`, `Plots.Drop`. A plan that ends says why in `Plan.Because`, and the player gets it as a notice: "The plan is off. ..." |
 | The one it is meant for | `Danger.Cards(world)`, `Lock`, `TellPolice` (makes a `threat` case) |
 | The moment, its traces, finding, mourning, rumours, guilt, hush money | `Deed`, `Traces`, `Aftermath` |
 | What the view draws there | `Crime.Scenes(world)`: `dust`, `sheet`, `outline`; never who |
 
-**New for B.** `Danger.Word(world, caseId, who, by)`: an officer has a word with the suspect of a `threat`; it often ends the plan. A statement with topic `confess` can turn up by itself: name that person, and `Weigh` counts it. An `attempt` is reported by its victim at once; a `killing` opens when somebody grown finds the body, or the constable does after 14 hours. Clues of a sale lie at `ellison-stall`, things thrown away at `cinder-street`: search beyond the scene. Other visitors' prints and other enemies' quarrels are real clues too, and point the wrong way.
+**New for B.** `Danger.Word(world, caseId, who, by)`: an officer has a word with the suspect of a `threat`; it often ends the plan. If it does not, a new sign after the word (`Case.Worded`) can be reported at once. A statement with topic `confess` can turn up by itself: name that person, and `Weigh` counts it. An `attempt` is reported by its victim at once; a `killing` opens when somebody grown finds the body, or the constable does after 14 hours. Clues of a sale lie at `ellison-stall`, things thrown away at `cinder-street`: search beyond the scene. Other visitors' prints and other enemies' quarrels are real clues too, and point the wrong way.
 
 ## Custody in the world (A, there now)
 `Law.Kept` people sit in `Station.Cells`, fed, slept and out of their day; `Family.GrownAt` leaves them out, so children go by the present rules and come home after (not to a killer). `Jail.Card(world, who)` is the custody view; `Jail.Do(world, me, id, to?)` with `quiet work trouble letter confess`; `Jail.Visit(world, visitor, who)`; `Jail.GoOn(world)` to go on with the household. Fines are paid, or sat out as a day.
@@ -91,7 +95,19 @@ Each comes of something a person of the lane does just then: `Scrapes`. A row th
 | How it ended | `CaseFile.Settled`: `word fine amends returned`; events `settled denied returned`. After 5 quiet days it is put away |
 
 ## The duty board
-`PoliceDay.View(world).Choices`: `DutyChoice(Id, Label)` with `Detail`, `NoteOnly` and **`Group`** (the case's title). Lines of one group stand together, the gravest case first; within a case what decides it, then whom to ask, where to look, then what has been said. A line without `Group` is ordinary duty. What came of an order is a notice in its own words (`Hugo: “It was Maren. I looked Maren in the face”`, `Found: A shoe print in the flower bed under the window`, `There is nothing there`).
+`PoliceDay.View(world).Choices`: `DutyChoice(Id, Label)` with `Detail`, `NoteOnly` and **`Group`** (the case's title). Lines of one group stand together, the gravest case first; within a case what decides it, then whom to ask, where to look, then what has been said. A line without `Group` is ordinary duty. All case lines come from `PoliceBoard.For`. The id is `task|caseId|...`; send it back as it is:
+
+| Id | What it is |
+|---|---|
+| `take` `secure` | take it; or, below a detective, be the first there |
+| `return` `settle` `arrest` `word` `name` `lab` | what decides it |
+| `statement|case|who|both` | everything that person saw and heard, in one go |
+| `search|case|spot` | one go finishes a spot; `Detail` says why there |
+| `tone|case|who|topic|about` | a follow-up question. Pressing it opens three lines right under it, `compare|case|who|topic|way|about`: "Calmly", "Firmly", "With a clever question" |
+| `more|case` | shows the people and spots further off, or puts them away again. `tone` and `more` take no time |
+| `note` `clue` `thin` `recused` | `NoteOnly` |
+
+What came of an order is a notice in its own words (`Hugo: “It was Maren. I looked Maren in the face”`, `Found: A shoe print in the flower bed under the window`, `There is nothing there`).
 
 ## Settings rows
 | Row | Values | Calls |
@@ -111,9 +127,10 @@ Choices (Step, Way, Label, Note, Not)
   way candlestick  "The heavy candlestick"  "The oldest one in the book. With a heavy candlestick of their own"  Not "Go home first: nobody looks over your shoulder there"
   thing            "Get what it takes"  "From the stall, for 4 marks. They write it down"  Not "Choose a way first"
   alibi            "Have somewhere to have been"  "Look in where people would say they had seen you"  Not null
+  drop             "Let it go"  "Nothing has happened, and nobody need ever know"  Not null
 Risk 0.6   Why  + "Everybody knows how things are between the two"  - "Knows when nobody is about"  + "Nothing is decided yet"
 ```
-When all is ready: `Next` "All is ready. Tonight at 20:26 Maren goes by themselves, to where Hugo lives. Until then it can be let go". Do: `PlotCards.Do(world, me, step, way)`; let go: `Plots.Drop(world, me)`, always offered in `planning` and `ready`.
+When all is ready: `Next` "All is ready. Tonight at 20:26 Maren goes by themselves, to where Hugo lives. Until then it can be let go". Do: `PlotCards.Do(world, me, step, way)`; let go: step `drop` (or `Plots.Drop(world, me)`), always offered in `planning` and `ready`. When ready there is also `now` "Go now" ("It need not wait for the evening. By day there are more eyes"), and once a way is chosen `rethink` "Another way after all". While they are away doing it there is no card.
 
 **Danger card**, `Danger.Cards(world)` → one `DangerCard` for each of the played household who has cause.
 ```
@@ -139,7 +156,7 @@ By  "Without an answer by 10:00 tomorrow, it counts as a no"
 ```
 Kind "after"   Title "What you did to Hugo"   Cause "Nobody knows yet"   Text "It does not keep you awake"
 Choices (Id, Label, Hint, Not)
-  alarm    "“Find” Hugo"                         "Somebody has to. The police will ask what you were doing there"   Not "You would have to be there"
+  alarm    "Go there and “find” Hugo"            "Somebody has to. The police will ask what you were doing there"   (they walk there first)
   clean    "Go back and put things straight"     "Whoever sees you there will remember it. Nobody can say what you have missed"
   burn     "Go through your own things"          "At home, where nobody looks over your shoulder"
   plant    "Leave something of Ren's there"      "They had their own quarrel. If it is believed, they pay for it"     To "ren"
@@ -153,6 +170,7 @@ Choices (Id, Label, Hint, Not)
 State "jail"   Days 20   Served 3.1   Conduct 30   Way "work"   Early true (may be let out early)   Visitors ["Nia"]   MayGoOn false
 Choices  quiet "Keep your head down" | work "Work in the laundry" | trouble "Make trouble" | letter "Write to Tess" Not "One letter a day"
 While held for the hearing: State "held", Until the hearing, only the letters and confess "Say that it was you".
+A letter to somebody who still cares is mostly answered: a memory and a notice, `Tess has written back: “Eat something. Sleep. The days do pass”`.
 ```
 
 **Duty board, a small case** (`Group` "Noise at night: voices and laughing from Ash House"):
@@ -160,7 +178,7 @@ While held for the hearing: State "held", Until the hearing, only the letters an
 > settle|c3|jonah|word    "Have a word with Jonah · 36/100"   Detail "They may still say it was not them. Costs nobody anything. It may not be the last time"
 > settle|c3|jonah|fine    "Fine Jonah 8 marks · 36/100"       Detail "They may still say it was not them. They will think twice, and think less of you"
 > settle|c3|jonah|amends  "Have Jonah say sorry · 36/100"     Detail "They may still say it was not them. It clears the air between the two of them"
-> statement|c3|adele|heard "Call Adele · It was done to them · What they heard"
+> statement|c3|adele|both  "Call Adele · It was done to them"
 > search|c3|ash-house/ground "Search · Where it happened"
 · note|c3|s1               "Mira · “Jonah was still up at 22:00. I did say something”"   NoteOnly
 ```
@@ -169,7 +187,12 @@ While held for the hearing: State "held", Until the hearing, only the letters an
 ```
 > arrest|c2|maren  "Arrest Maren · 70/100 · Weakest: means"   Detail "Enough for a hearing as it stands"
   on too little:   Detail "Only one witness, not checked. You can arrest now, but the evidence won’t hold at a hearing. A hearing needs 60. Nothing ties Maren to how it was done"
-> compare|c2|maren|where|calm|  "Ask Maren where they were · calm"   Detail "They have not said yet where they were at 20:09"
+> tone|c2|maren|where|          "Ask Maren where they were"   Detail "They have not said yet where they were at 20:09"
+    pressed, it is followed by
+> compare|c2|maren|where|calm|  "    Calmly"
+> compare|c2|maren|where|firm|  "    Firmly"
+> compare|c2|maren|where|clever|  "    With a clever question"
+> more|c2                       "Ask further along the lane (6)"
 · note|c2|s4       "Maren · “I was on Cinder Green” Conflict · Maren says: “I was on Cinder Green”. But: It was Maren. I looked Maren in the face"   NoteOnly
 ```
 
