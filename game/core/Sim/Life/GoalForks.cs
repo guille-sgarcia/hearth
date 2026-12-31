@@ -25,8 +25,6 @@ public sealed record GoalChoice(string AgentId, string Key, string Title, string
 /// <summary>Goals that turn, goals that are lost, and what is said of either after.</summary>
 public static partial class LifeGoals
 {
-    /// <summary>How long the player has to say which way, before they go the way they lean.</summary>
-    const double FORK_WAITS = 2 * 1440;
     /// <summary>A goal that was lost is not taken up again for this long.</summary>
     const double LOST_FOR = 20 * 1440;
 
@@ -193,6 +191,9 @@ public static partial class LifeGoals
 
     static bool AtFork(GoalDef def, GoalView v) => v.Held is { Path: null, Finished: null } held && ForkOf(def, v) is { } fork && Enumerable.Range(0, fork.After).All((i) => held.Done.Contains(i));
 
+    /// <summary>What the card of a turning says of no answer.</summary>
+    public const string UNHURRIED = "There is no hurry. Without an answer nothing is decided, and the goal waits";
+
     /// <summary>The turning this person has come to and has not taken, or null.</summary>
     public static GoalChoice? Turning(World world, Agent agent)
     {
@@ -215,7 +216,10 @@ public static partial class LifeGoals
         return (true, line);
     }
 
-    /// <summary>At a turning: a resident goes the way they lean at once, the player is given time. True while it still waits.</summary>
+    /// <summary>
+    /// At a turning: a resident goes the way they lean at once. The player's own household waits for as long as it takes: a way once taken is not
+    /// taken back, so nobody takes it for them (<see cref="UNHURRIED"/> says so on the card). True while it still waits.
+    /// </summary>
     static bool Waits(World world, Agent agent, GoalDef def, GoalView view, bool played)
     {
         if (!AtFork(def, view)) return false;
@@ -227,7 +231,7 @@ public static partial class LifeGoals
                 held.Asked = Life.Now(world);
                 Actions.Notify(world, $"{def.Title(view)}: {Life.First(agent)} has come to a turning");
             }
-            if (Life.Now(world) - held.Asked < FORK_WAITS) return true;
+            return true;
         }
         Turn(world, agent, FORKS[def.Id].LeansSecond(view) + Life.Hash(world, agent.Id, view.Held!.Key + "way") * 0.5 > 0.55 ? "b" : "a");
         return false;

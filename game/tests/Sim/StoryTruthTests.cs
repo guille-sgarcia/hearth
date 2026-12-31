@@ -51,7 +51,7 @@ public class StoryTruthTests
     public void WhoeverPaysHasPaidAndNothingComesOfNothing()
     {
         // (Out of the lane: across the water, to the rent agent, or for a present. Into it: the shop, by name.)
-        var leaves = new Dictionary<string, double> { ["relative/money"] = -15, ["rent/pay"] = -14, ["birthday/gift"] = -8, ["savings/treat"] = -15, ["good_news/flowers"] = -5 };
+        var leaves = new Dictionary<string, double> { ["relative/money"] = -15, ["rent/pay"] = -14, ["savings/treat"] = -15 };
         var moved = 0;
         foreach (var def in Situations.ALL)
         {
@@ -397,7 +397,6 @@ public class StoryTruthTests
     [Theory]
     [InlineData("loan", "lend", "mira")]
     [InlineData("loan", "give", "mira")]
-    [InlineData("found_purse", "back", "mira")]
     [InlineData("rent", "ask", "nia")]
     public void APurseEmptiedWhileTheyTalkMakesNoDebtAndNoThanks(string kind, string choice, string payer)
     {

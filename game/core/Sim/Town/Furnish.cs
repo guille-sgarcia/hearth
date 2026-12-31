@@ -293,6 +293,28 @@ public static class Furnish
         return true;
     }
 
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> ROOM = new();
+
+    /// <summary>
+    /// How many beds this house will have for a household of so many, once they have moved in: those it has, and those <see cref="Bring"/>
+    /// would find a place for, found the same way. (Trying them out in a fitted house takes a moment, so what came of it is kept, by how the house stands.)
+    /// </summary>
+    internal static int BedsFor(World world, string house, int most)
+    {
+        var beds = world.Objects.Count((obj) => obj.ChunkId == house && obj.Unreachable != true && ObjectActions.FixtureOf(obj) == "bed");
+        if (!EditsHouse(world, house))
+            return Math.Max(beds, Math.Min(most, beds + PIECES.Concat(SPARES).Count((piece) => piece.ChunkId == house && piece.Kind == "bed" && !world.Objects.Any((obj) => obj.Id == piece.Id))));
+        if (beds >= most) return beds;
+        var model = world.Buildings[house];
+        var key = string.Join(";", model.Furniture.Select((piece) => $"{piece.Kind}{piece.Catalog}{piece.Position.X:R},{piece.Position.Z:R},{piece.Rotation:R},{piece.Story}").Concat(model.Walls.Select((wall) => $"{wall.A.X:R},{wall.A.Z:R},{wall.B.X:R},{wall.B.Z:R},{wall.Story}")).Concat(model.Openings.Select((gap) => $"{gap.WallId}{gap.Along:R}{gap.Kind}")).Prepend($"{house}{beds}/{most}"));
+        return ROOM.GetOrAdd(key, (_) =>
+        {
+            var found = beds;
+            for (var next = model; found < most && FreePlace(next, house, "bed") is { } placed; next = placed) found++;
+            return found;
+        });
+    }
+
     /// <summary>What a newcomer brings to a shell: (piece kind, catalogue, footprint).</summary>
     static (string Kind, string? Catalog, double Width, double Depth) Brought(string kind) => kind switch
     {

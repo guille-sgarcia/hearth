@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Hearth.Core.Economy;
 using Hearth.Core.Building;
 using Hearth.Core.Js;
 
@@ -46,6 +47,9 @@ public sealed class StoryErrand : JsObject
     public double? Sent { get; set; }
     /// <summary>When the player last had one of them at something else (optional: older saves have none).</summary>
     public double? Held { get; set; }
+    /// <summary>Marks paid for what they carry, and the household that paid (<see cref="StoryAnswer.Price"/>). Gone once it is given, or taken back.</summary>
+    public double? Paid { get; set; }
+    public string? PaidBy { get; set; }
 }
 
 /// <summary>Where and when an errand is, as a situation asks for it.</summary>
@@ -82,8 +86,9 @@ public sealed record StoryDoing(string Key, Func<StoryView, Going?> Go, Func<Sto
 /// <param name="Done">It came off.</param>
 /// <param name="Follows">What was to come of it comes.</param>
 /// <param name="Well">How it went, for whoever tells what came of it (<see cref="StoryView.Well"/>): as it was then, whatever has happened since.</param>
+/// <param name="Ref">The very thing that came of it (an evening put on the calendar), for whoever tells what came of that.</param>
 /// <param name="As">What comes of it is another answer's (one nobody is offered).</param>
-public readonly record struct Told(string Line, bool Done = true, bool Follows = true, bool? Well = null, string? As = null)
+public readonly record struct Told(string Line, bool Done = true, bool Follows = true, bool? Well = null, string? As = null, string? Ref = null)
 {
     public static implicit operator Told(string line) => new(line);
 }
@@ -143,7 +148,7 @@ public static class Errands
     public static string? Of(World world, string id) => All(world).FirstOrDefault((errand) => Life.Now(world) >= errand.From && errand.Who.Contains(id))?.Label;
 
     /// <summary>Set one going. False when it cannot be as things are.</summary>
-    internal static bool Begin(StoryView view, string key)
+    internal static bool Begin(StoryView view, string key, double paid = 0)
     {
         if (view.Def.Doing(key) is not { } doing || doing.Go(view) is not { } going) return false;
         var now = Life.Now(view.World);
@@ -155,6 +160,7 @@ public static class Errands
             // (After a person, until they are to be had: today, or tomorrow.)
             From = from, Until = going.Until ?? from + (going.At.StartsWith("person:", StringComparison.Ordinal) ? 1900 : 600), Carry = going.Carry ? true : null,
         };
+        if (paid > 0) (errand.Paid, errand.PaidBy) = (paid, view.Me.HouseholdId);
         if (going.Spot is { } spot) (errand.X, errand.Z) = (spot.X, spot.Z);
         Director.StateOf(view.World).Errands.Add(errand);
         return true;
@@ -171,6 +177,7 @@ public static class Errands
         {
             if (Director.See(world, errand) is not { } view || view.Def.Doing(errand.Key) is not { } doing)
             {
+                Settle(world, errand);
                 state.Errands.Remove(errand);
                 continue;
             }
@@ -233,9 +240,29 @@ public static class Errands
         }
     }
 
+    /// <summary>However an errand ends without what was bought for it being given (nobody to give it to, no time left, a save with a hole in it): it goes back to the shop, once. What to say of that, or nothing.</summary>
+    internal static string Settle(World world, StoryErrand errand)
+    {
+        var (marks, by) = (errand.Paid ?? 0, errand.PaidBy);
+        (errand.Paid, errand.PaidBy) = (null, null);
+        return Return(world, by ?? Director.Find(world, errand.Me)?.HouseholdId, marks);
+    }
+
+    internal static string Return(World world, string? householdId, double marks)
+    {
+        if (!(marks > 0) || !double.IsFinite(marks) || world.Economy?.Households.FirstOrDefault((home) => home.Id == householdId) is not { } home) return "";
+        var paid = home with { Marks = home.Marks + marks, Envelopes = Money.AddEnvelopes(home.Envelopes, Money.Allocate(marks, home.BudgetShares)) };
+        world.Economy = world.Economy with { Households = world.Economy.Households.Select((one) => one.Id == home.Id ? paid : one).ToList() };
+        Link.MirrorPurse(world);
+        return $". What was bought went back to the shop, for {marks:0} marks";
+    }
+
     static void End(StoryState state, StoryErrand errand, StoryView view, Told told)
     {
         state.Errands.Remove(errand);
+        // (Given is given; anything else is paid back.)
+        if (told.Done) (errand.Paid, errand.PaidBy) = (null, null);
+        else if (Settle(view.World, errand) is { Length: > 0 } back) told = told with { Line = told.Line + back };
         foreach (var id in errand.Who)
             if (Director.Find(view.World, id) is { Life: { } life } agent)
             {

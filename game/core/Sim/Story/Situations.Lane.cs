@@ -256,18 +256,20 @@ public static partial class Situations
             },
             (v) => $"{v.M} and {v.O} were both at {v.What}, and somebody lost a purse there.",
             (v) => $"{v.M} found a purse there, with fourteen marks and a pressed leaf in it. It looks like {v.O}'s.",
-            A("back", (v) => $"Take it to {v.O}", "Honest, and it costs you the fourteen marks", (v) => 0.4 + Dil(v) * 0.4 + Fond(v, v.Other) * 0.2, (v) => $"{v.M} is taking the purse to {v.O}").Goes("back").When((v) => Purse(v, v.Me) >= PURSE).Then(3, 5, (v) =>
+            A("back", (v) => $"Take it to {v.O}", "Honest, and you are none the richer for it", (v) => 0.4 + Dil(v) * 0.4 + Fond(v, v.Other) * 0.2, (v) => $"{v.M} is taking the purse to {v.O}").Goes("back").Then(3, 5, (v) =>
             {
                 Recall(v, v.Other!, "kind", $"{v.M} found my purse and brought it back", v.Me, 0.65, 62);
                 Both(v, v.Me, v.Other!, ("closeness", 6), ("familiarity", 6));
                 return $"{v.O} is still grateful to {v.M} for bringing the purse back";
             }),
-            A("pin", "Ask around for the owner", "It takes a day or two, and you give it to whoever can describe it", (v) => 0.2 + Neat(v) * 0.4, (v) => $"{v.M} has told people that a purse was found, and is waiting for its owner to describe it").When((v) => Purse(v, v.Me) >= PURSE).Then(1, 2, (v) => Off(v, "claim")),
+            A("pin", "Ask around for the owner", "It takes a day or two, and you give it to whoever can describe it", (v) => 0.2 + Neat(v) * 0.4, (v) => $"{v.M} has told people that a purse was found, and is waiting for its owner to describe it").Then(1, 2, (v) => Off(v, "claim")),
             A("keep", "Keep it", "You are fourteen marks richer, unless the owner finds out", (v) => 0.32 - Dil(v) * 0.3 + (Purse(v, v.Me) < 15 + PURSE ? 0.35 : 0) - Fond(v, v.Other) * 0.2, (v) =>
             {
+                // (Only now are the marks anybody else's: until then it is a purse that somebody will want back.)
+                if (!Hand(v, v.Other!, v.Me, PURSE, "Found in the grass")) return Fell($"{v.O} came looking for the purse before {v.M} could put it away, and has it back");
                 Mood(v, v.Me, "Kept somebody's purse", -4, "tense", 40);
                 return $"{v.M} kept the purse, and told nobody";
-            }).Then(3, 6, (v) =>
+            }).Asking().Then(3, 6, (v) =>
             {
                 if (!Luck(v, "leaf", 0.55))
                 {
@@ -280,25 +282,22 @@ public static partial class Situations
                 return $"{v.O} has found out that {v.M} kept the purse, and is furious";
             }))
         {
-            Comes = (v) => Hand(v, v.Other!, v.Me, PURSE, "Found in the grass"),
-            Unanswered = (v) => Hand(v, v.Me, v.Other!, PURSE, "The purse, back") ? $"{v.O} came for the purse, and has it back with all that was in it" : $"{v.O} came for the purse, but {v.M} no longer had the fourteen marks",
+            Unanswered = (v) => $"{v.M} did nothing about the purse, and {v.O} went back and found it",
             Errands = new[]
             {
                 D("back", (v) => To(v.Me, v.Other!, $"Taking {v.O} a purse", 10), (v) =>
                 {
-                    if (!Hand(v, v.Me, v.Other!, PURSE, $"Found by {v.M}")) return Fell($"{v.M} gave {v.O} the purse back with only the leaf in it. The fourteen marks were already spent");
                     Feel(v, v.Other!, v.Me, ("trust", 12), ("friendship", 6), ("respect", 8));
                     Mood(v, v.Other!, "Got my purse back", 6, "happy", 24);
                     return $"{v.M} gave the purse back to {v.O}, with all fourteen marks in it";
-                }, (v) => $"{v.M} and {v.O} did not meet, and {v.M} still has the purse"),
+                }, (v) => $"{v.M} and {v.O} did not meet, so {v.M} left the purse at {HomeName(v, v.Other!)}"),
                 D("claim", (v) => To(v.Other!, v.Me, $"Asking {v.M} about a purse", 10), (v) =>
                 {
-                    if (!Hand(v, v.Me, v.Other!, PURSE, $"Found by {v.M}")) return Fell($"{v.O} came for the purse and described it exactly, but {v.M} had already spent the fourteen marks");
                     Feel(v, v.Other!, v.Me, ("respect", 14), ("trust", 10));
                     foreach (var one in Neighbours(v).Where((a) => a.Id != v.Other!.Id).Take(3)) Feel(v, one, v.Me, ("respect", 3));
                     Recall(v, v.Other!, "kind", $"Got my purse back from {v.M}, who made sure it was mine", v.Me, 0.45, 52);
                     return $"{v.O} described the purse correctly, and {v.M} gave it back with all fourteen marks";
-                }, (v) => $"{v.O} never came about the purse. {v.M} still has it"),
+                }, (v) => $"{v.O} never came about the purse, so {v.M} left it at {HomeName(v, v.Other!)}"),
             },
         },
 
@@ -483,7 +482,7 @@ public static partial class Situations
             },
             (v) => $"{v.O} came to {HomeName(v, v.Other!)} {Ago(v, Family.PersonOf(v.World, v.Other!.Id)?.Came ?? Today(v))}, and knows {v.M} only by sight.",
             (v) => Say(v.Other, $"\"I don't really know anybody here yet,\" says {v.O}.", ("gruff", $"{v.O} has nodded to {v.M}, and said nothing yet."), ("old", $"\"It takes longer to settle in at my age,\" says {v.O}."), ("keen", $"\"I'd like to meet everybody as soon as I can,\" says {v.O}."), ("shy", $"{v.O} would like to say hello, and does not quite dare."), ("wag", $"\"So far I've only made friends with a gatepost,\" says {v.O}.")),
-            A("loaf", "Take them a loaf of bread", "An evening, and some food from your larder", (v) => 0.25 + Soc(v) * 0.6, (v) => { TakeFood(v, v.Me); return $"{v.M} is going round to {HomeName(v, v.Other!)} {EveningWord(v)}, with a loaf"; }).Goes("loaf").When((v) => HasFood(v, v.Me)).Then(3, 5, (v) =>
+            A("loaf", "Take them a loaf of bread", "An evening, and some food from your larder", (v) => 0.25 + Soc(v) * 0.6, (v) => $"{v.M} is going round to {HomeName(v, v.Other!)} {EveningWord(v)}, with a loaf").Goes("loaf").When((v) => HasFood(v, v.Me)).Then(3, 5, (v) =>
             {
                 Recall(v, v.Other!, "kind", $"{v.M} was the first to welcome me", v.Me, 0.65, 64);
                 Feel(v, v.Other!, v.Me, ("closeness", 8), ("trust", 6));
@@ -513,10 +512,12 @@ public static partial class Situations
             Past = (v) => $"{v.O} and {v.M} have met since, without anybody arranging it",
             Errands = new[] { D("loaf", (v) => Round(v, v.Other!, $"Round to {v.O}'s with a loaf", 45, "chat", v.Me, v.Other!) with { Carry = true }, (v) =>
             {
-                Feed(v.Other!, 24);
+                // (Out of the larder as it is given: nothing is lost on the way when they do not meet.)
+                var loaf = TakeFood(v, v.Me);
+                if (loaf) Feed(v.Other!, 24);
                 Both(v, v.Me, v.Other!, ("familiarity", 18), ("friendship", 10), ("trust", 6));
                 Company(v.Me, 14); Company(v.Other!, 18);
-                return $"{v.M} took {v.O} a loaf of bread, and they got to know each other";
+                return loaf ? $"{v.M} took {v.O} a loaf of bread, and they got to know each other" : $"{v.M} went round to {v.O} with nothing in hand, for there was no bread left, and they got to know each other";
             }, (v) => $"{v.M} never got to {v.O} with the loaf") with { Anyway = true } },
         },
 

@@ -69,17 +69,8 @@ public static class Casting
         return new Traits { Sociability = Of("sociability"), Diligence = Of("diligence"), Playfulness = Of("playfulness"), Neatness = Of("neatness"), NightOwl = Life.Hash(world, id, "owl") < 0.2 };
     }
 
-    /// <summary>How many a house sleeps, with every bed there is a place for.</summary>
-    public static int Sleeps(World world, string house)
-    {
-        var home = world.Households.FirstOrDefault((item) => item.HomeChunkId == house);
-        // (Fitted out from the start, a house has walls of its own, and beds are set down where there is room: as many as in the same house
-        // with its set places, and not just the one more that a house somebody is living in is counted for.)
-        if (world.Buildings.TryGetValue(house, out var shell) && shell.Walls.Count > 0)
-            return world.Objects.Count((obj) => obj.ChunkId == house && obj.Unreachable != true && ObjectActions.FixtureOf(obj) == "bed")
-                + Furnish.PIECES.Concat(Furnish.SPARES).Count((piece) => piece.ChunkId == house && piece.Kind == "bed" && !world.Objects.Any((obj) => obj.Id == piece.Id));
-        return Lodging.BedRoom(world, house) + (home?.MemberIds.Count ?? 0) + (home == null ? 0 : Family.InfantsAt(world, home.Id).Count());
-    }
+    /// <summary>How many a house sleeps, with every bed that will be set down in it for whoever moves in.</summary>
+    public static int Sleeps(World world, string house) => Furnish.BedsFor(world, house, Creator.HouseholdPlan.MOST);
 
     /// <summary>
     /// Put this household in its house, which must be empty. Returns each person's id, in the order they were given (a

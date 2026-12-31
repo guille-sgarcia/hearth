@@ -94,7 +94,7 @@ public static partial class Situations
                 Feel(v, v.Other!, v.Me, ("friendship", 5));
                 return $"{v.O} was pleased that {v.M} came by to congratulate them";
             }),
-            A("flowers", "Take them flowers for five marks", "It costs a little, and they will remember it longer", (v) => 0.2 + Fond(v, v.Other) * 0.45, (v) => Pay(v, v.Me, 5) ? $"{v.M} has bought flowers for {v.O}" : Fell($"{v.M} no longer had five marks for flowers")).Goes("flowers").When((v) => Purse(v, v.Me) >= 5).Then(2, 4, (v) =>
+            A("flowers", "Take them flowers for five marks", "It costs a little, and they will remember it longer", (v) => 0.2 + Fond(v, v.Other) * 0.45, (v) => $"{v.M} has bought flowers for {v.O}").Costs(5).Goes("flowers").When((v) => Purse(v, v.Me) >= 5).Then(2, 4, (v) =>
             {
                 if (BadBlood(v, v.Me, v.Other!)) return Soured(v);
                 Recall(v, v.Other!, "gift", $"{v.M} brought me flowers when I had good news", v.Me, 0.65, 58);
@@ -122,7 +122,7 @@ public static partial class Situations
                     Mood(v, v.Other!, "Flowers", 6, "happy", 24); Company(v.Me, 8);
                     Both(v, v.Me, v.Other!, ("friendship", 6), ("familiarity", 5));
                     return $"{v.M} gave {v.O} flowers";
-                }, (v) => { Sold(v, v.Me, 5); return $"{v.M} did not get to {v.O}, and took the flowers back to the shop for five marks"; }),
+                }, (v) => $"{v.M} did not get to {v.O} with the flowers"),
             },
         },
 
@@ -180,7 +180,7 @@ public static partial class Situations
             },
             (v) => $"{v.O} is {v.What}, and {(Alone(v, v.Other!) ? "lives alone" : $"lives at {HomeName(v, v.Other!)}")}.",
             (v) => $"{v.M} wonders whether {v.O} would like some help, or some company.",
-            A("carry", "Carry their shopping home", "Heavy work, and they will be glad of it", (v) => 0.25 + Dil(v) * 0.4, (v) => $"{v.M} is going to carry {v.O}'s shopping").Goes("carry").Then(3, 5, (v) =>
+            A("carry", "Carry their shopping home", "Heavy work, and they will be glad of it", (v) => 0.25 + Dil(v) * 0.4, (v) => $"{v.M} is going to carry {v.O}'s shopping").Goes("carry", "home").Then(3, 5, (v) =>
             {
                 if (BadBlood(v, v.Me, v.Other!)) return Soured(v);
                 Recall(v, v.Other!, "kind", $"{v.M} carried my shopping home", v.Me, 0.6, 56);
@@ -205,12 +205,14 @@ public static partial class Situations
             Past = (v) => $"{v.M} and {v.O} have fallen out since",
             Errands = new[]
             {
-                D("carry", (v) => To(v.Me, v.Other!, $"Carrying {v.O}'s shopping", 20, "kind", true), (v) =>
+                // (Fetched from them where they are, and then the two of them go home with it.)
+                D("carry", (v) => To(v.Me, v.Other!, $"To carry {v.O}'s shopping", 5, "kind"), (v) => On(v, "home"), (v) => $"{v.M} did not get to help {v.O}"),
+                D("home", (v) => new Going("home:" + v.Other!.HomeChunkId, $"Carrying {v.O}'s shopping home", 8, v.Me, v.Other!) { Tone = "kind", Carry = true, Until = Now(v) + 480 }, (v) =>
                 {
                     Tire(v.Me, 6); v.Other!.Needs.Energy = Needs.ClampNeed(v.Other.Needs.Energy + 6);
                     Both(v, v.Me, v.Other, ("friendship", 5), ("familiarity", 6));
-                    return $"{v.M} carried the shopping for {v.O}";
-                }, (v) => $"{v.M} did not get to help {v.O}"),
+                    return $"{v.M} carried {v.O}'s shopping home to {HomeName(v, v.Other)}";
+                }, (v) => $"{v.M} and {v.O} set out with the shopping, but did not get home with it together"),
                 D("stories", (v) => Round(v, v.Other!, $"An evening with {v.O}", 50, "chat", v.Me, v.Other!), (v) =>
                 {
                     Company(v.Other!, 24); Company(v.Me, 14); Cheer(v.Me, 5);
@@ -223,9 +225,9 @@ public static partial class Situations
         new("savings", "Money put by", 1, (v) =>
             {
                 if (Purse(v, v.Me) < SAVED || Arrears(v, v.Me) > 0) return null;
-                return new(One(v, GrownOf(Neighbours(v)).Where((a) => Purse(v, a) < 25 && F(v, v.Me, a).Familiarity >= 14 && !BadBlood(v, v.Me, a))), null, $"{Math.Floor(Purse(v, v.Me)):0}");
+                return new(One(v, GrownOf(Neighbours(v)).Where((a) => Purse(v, a) < 25 && F(v, v.Me, a).Familiarity >= 14 && !BadBlood(v, v.Me, a))));
             },
-            (v) => $"There are {v.What} marks in the purse at {HomeName(v, v.Me)}, and no rent owing.",
+            (v) => $"There are {Purse(v, v.Me):0} marks in the purse at {HomeName(v, v.Me)}, and {(Arrears(v, v.Me) > 0 ? "some rent owing" : "no rent owing")}.",
             (v) => $"{v.M} could spend a little of it, or leave it where it is.",
             A("treat", "Spend fifteen marks on something nice", "It is gone afterwards, and you will enjoy it", (v) => 0.25 + Fun(v) * 0.4, (v) =>
             {
@@ -272,11 +274,14 @@ public static partial class Situations
             (v) => $"{v.O}, {v.T} and {Guest(v)} would probably come, if they were asked.",
             A("supper", "Ask all three to supper tomorrow", "A lively evening. It uses up food, and somebody may not come", (v) => 0.15 + Soc(v) * 0.6, (v) =>
             {
-                if (Happenings.HostGathering(v.World, v.Me.Id, "supper", $"Supper at {HomeName(v, v.Me)}", Today(v) + 1, 18 * 60, 20.5 * 60, null, new[] { v.Other!.Id, v.Third!.Id, v.What! }) == null) return Fell($"{v.M} already has something on tomorrow evening, so there will be no supper");
-                return $"{v.M} has asked {v.O}, {v.T} and {Guest(v)} to supper tomorrow";
-            }).Then(3, 5, (v) =>
+                if (Happenings.HostGathering(v.World, v.Me.Id, "supper", $"Supper at {HomeName(v, v.Me)}", Today(v) + 1, 18 * 60, 20.5 * 60, null, new[] { v.Other!.Id, v.Third!.Id, v.What! }) is not { } supper) return Fell($"{v.M} already has something on tomorrow evening, so there will be no supper");
+                // (This supper, and no other of theirs, is what comes back.)
+                return new Told($"{v.M} has asked {v.O}, {v.T} and {Guest(v)} to supper tomorrow", Ref: supper.Id);
+            }).Then(2, 3, (v) =>
             {
-                var came = v.World.Town?.Events.LastOrDefault((item) => item.HostId == v.Me.Id && item.Kind == "supper")?.Came.Where((id) => id != v.Me.Id).Select((id) => Who(v, id)).Where((a) => a != null && a.HouseholdId != v.Me.HouseholdId).Select((a) => a!).ToList() ?? new();
+                var item = Happenings.EventById(v.World, v.Ref);
+                if (item is not { State: "over" or "on" }) return $"The supper at {v.M}'s came to nothing";
+                var came = item.Came.Where((id) => id != v.Me.Id).Select((id) => Who(v, id)).Where((a) => a != null && a.HouseholdId != v.Me.HouseholdId).Select((a) => a!).ToList();
                 Recall(v, v.Me, "story", came.Count > 0 ? $"{Journal.And(came.Take(3).Select(Life.First).ToList())} came to my supper" : "I asked people to supper, and nobody came", came.FirstOrDefault(), came.Count > 0 ? 0.5 : -0.35, 54);
                 foreach (var guest in came) Feel(v, guest, v.Me, ("friendship", 4), ("familiarity", 4));
                 return came.Count > 0 ? $"{Journal.And(came.Take(3).Select((a) => SocialStories.StoryName(v.World, a)).ToList())} came to {v.M}'s supper" : $"Nobody came to {v.M}'s supper";
@@ -294,8 +299,8 @@ public static partial class Situations
                 return $"{v.M} has still not asked anybody round";
             }))
         {
-            Still = (v) => !BadBlood(v, v.Me, v.Other!) && !BadBlood(v, v.Me, v.Third!),
-            Past = (v) => $"{v.M} has fallen out with {(BadBlood(v, v.Me, v.Other!) ? v.O : v.T)} since, and is not asking anybody round",
+            Still = (v) => !BadBlood(v, v.Me, v.Other!) && !BadBlood(v, v.Me, v.Third!) && Who(v, v.What) is { } last && !BadBlood(v, v.Me, last),
+            Past = (v) => Who(v, v.What) is not { } last ? $"One of the three {v.M} meant to ask is no longer on the lane" : $"{v.M} has fallen out with {(BadBlood(v, v.Me, v.Other!) ? v.O : BadBlood(v, v.Me, v.Third!) ? v.T : SocialStories.StoryName(v.World, last))} since, and is not asking anybody round",
             Errands = new[] { D("tea", (v) => Round(v, v.Me, $"An evening at {v.M}'s", 45, "chat", v.Me, v.Other!), (v) =>
             {
                 foreach (var one in new[] { v.Me, v.Other! }) Company(one, 20);
@@ -336,18 +341,18 @@ public static partial class Situations
                     foreach (var one in new[] { v.Me, v.Other! }) { Company(one, 16); Cheer(one, 8); Tire(one, 4); }
                     Both(v, v.Me, v.Other!, ("friendship", 6), ("familiarity", 7));
                     return $"{v.M} and {v.O} met at the harbour wall, and talked for a while";
-                }, (v) => $"{v.M} and {v.O} did not get to the harbour wall together"),
+                }, (v) => $"{v.M} and {v.O} did not get to the harbour wall together") with { Moot = (v) => Spoilt(v, $"{v.M} and {v.O} did not meet at the harbour wall") },
                 D("sun", (v) => new Going("spot", "To sit in the sun", 40, v.Me) { Act = "stay", Spot = new Spot(25.2, 8.6), Until = Now(v) + 480 }, (v) =>
                 {
                     Cheer(v.Me, 14); Mood(v, v.Me, "An hour in the sun", 5, "content", 14);
                     return $"{v.M} sat in the sun on the Green";
-                }, (v) => $"{v.M} did not get out into the sun after all"),
+                }, (v) => $"{v.M} did not get out into the sun after all") with { Moot = (v) => Spoilt(v, $"{v.M} did not get out into the sun") },
                 D("tidy", (v) => new Going("home:" + v.Me.HomeChunkId, "Getting things done at home", 60, v.Me) { Act = "stay", Until = Now(v) + 480 }, (v) =>
                 {
                     Life.Untidy(v.World, v.Me.HouseholdId, -30); Tire(v.Me, 6);
                     v.Me.Needs.Purpose = Needs.ClampNeed(v.Me.Needs.Purpose + 14);
                     return $"{v.M} got a lot done at home, and the house looks better";
-                }, (v) => $"{v.M} did not get round to it after all"),
+                }, (v) => $"{v.M} did not get round to it after all") with { Anyway = true },
             },
         },
 
@@ -491,6 +496,8 @@ public static partial class Situations
             },
         },
     };
+
+    static string Spoilt(StoryView v, string line) => Fine(v) ? $"{line} before the day was over" : $"The weather turned, and {line}";
 
     static string Guest(StoryView v) => Who(v, v.What) is { } third ? SocialStories.StoryName(v.World, third) : "somebody else";
 

@@ -106,15 +106,23 @@ public class GoalForksTests
     }
 
     [Fact]
-    public void ThePlayerLeftToItLeansAfterTwoDays()
+    public void NobodyTakesAWayForThePlayer()
+    {
+        // (Which way it went could not be taken back, and after two days it was gone without a word.)
+        var w = AtATurning(out var me);
+        w.Clock.Day += 30;
+        Assert.False(LifeGoals.Check(w, P(w, me)));
+        Assert.Null(Held(P(w, me), "mind").Path);
+        Assert.Equal(LifeGoals.UNHURRIED, Director.Waiting(w)!.By);
+    }
+
+    /// <summary>Mira has come to a turning in what she set her heart on.</summary>
+    internal static World AtATurning(out string me)
     {
         var w = Lane();
-        var mira = P(w, "mira");
-        ToTheTurning(w, mira, "mind", 0, 1);
-        Assert.Null(Held(mira, "mind").Path);
-        w.Clock.Day += 3;
-        LifeGoals.Check(w, mira);
-        Assert.NotNull(Held(mira, "mind").Path);
+        me = "mira";
+        ToTheTurning(w, P(w, me), "mind", 0, 1);
+        return w;
     }
 
     [Fact]

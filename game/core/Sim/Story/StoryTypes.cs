@@ -110,8 +110,17 @@ public static class StorySave
         state.Open = (state.Open ?? new()).Where((ask) => ask != null && !string.IsNullOrEmpty(ask.Id) && Situations.Def(ask.Kind) != null && Situations.Complete(ask.Kind, ask.Other, ask.Third) && Whole(ask.Me, ask.Other, ask.Third) && double.IsFinite(ask.Until) && double.IsFinite(ask.Since)).Take(Director.AT_ONCE).ToList();
         state.Later = (state.Later ?? new()).Where((row) => row != null && !string.IsNullOrEmpty(row.Id) && Director.Known(row.Kind, row.Answer) && (row.Kind.StartsWith("work:", StringComparison.Ordinal) || Situations.Complete(row.Kind, row.Other, row.Third)) && Whole(row.Me, row.Other, row.Third) && double.IsFinite(row.Due)).ToList();
         foreach (var row in state.Later) row.Since = Finite(row.Since, 0);
-        state.Errands = (state.Errands ?? new()).Where((row) => row != null && !string.IsNullOrEmpty(row.Id) && Situations.Def(row.Kind)?.Doing(row.Key) != null && Situations.Complete(row.Kind, row.Other, row.Third) && Whole(row.Me, row.Other, row.Third) && row.Who is { Count: > 0 } && row.Who.All(Here) && row.At != null
-            && new[] { row.X, row.Z, row.Minutes, row.From, row.Until, row.Met ?? 0, row.Sent ?? 0, row.Held ?? 0 }.All(double.IsFinite)).ToList();
+        // (Bought and not given, however the row is damaged: paid back once, and never more than such a thing costs. Two rows of one errand are one.)
+        var all = (state.Errands ?? new()).Where((row) => row != null).ToList();
+        foreach (var row in all)
+        {
+            var price = Situations.Def(row.Kind)?.Answers.FirstOrDefault((answer) => answer.Goes == row.Key)?.Price ?? 0;
+            if (row.Paid is not { } marks || !(marks > 0) || price <= 0) (row.Paid, row.PaidBy) = (null, null);
+            else row.Paid = Math.Min(marks, price);
+        }
+        state.Errands = all.Where((row) => row != null && !string.IsNullOrEmpty(row.Id) && Situations.Def(row.Kind)?.Doing(row.Key) != null && Situations.Complete(row.Kind, row.Other, row.Third) && Whole(row.Me, row.Other, row.Third) && row.Who is { Count: > 0 } && row.Who.All(Here) && row.At != null
+            && new[] { row.X, row.Z, row.Minutes, row.From, row.Until, row.Met ?? 0, row.Sent ?? 0, row.Held ?? 0 }.All(double.IsFinite)).GroupBy((row) => (row.Id, row.Key)).Select((rows) => rows.OrderByDescending((row) => row.Paid ?? 0).First()).ToList();
+        foreach (var lost in all.Where((row) => row.Paid != null && state.Errands.All((kept) => kept.Id != row.Id || kept.Key != row.Key)).GroupBy((row) => (row.Id, row.Key)).Select((rows) => rows.First())) Errands.Settle(world, lost);
         foreach (var row in state.Errands) (row.Since, row.Label, row.Act, row.Tone) = (Finite(row.Since, 0), row.Label ?? "", row.Act ?? "talk", row.Tone ?? "chat");
         state.Past = (state.Past ?? new()).Where((row) => row != null && !string.IsNullOrEmpty(row.Kind) && double.IsFinite(row.Day)).TakeLast(Director.KEEP).ToList();
         foreach (var row in state.Past) if (row.At is double at && !double.IsFinite(at)) row.At = null;

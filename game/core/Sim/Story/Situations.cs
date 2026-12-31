@@ -36,6 +36,11 @@ public sealed record StoryAnswer(string Id, Func<StoryView, string> Label, strin
     /// <summary>The errand it takes (<see cref="Situation.Errands"/>), and the last of them when one leads to another.</summary>
     public string? Goes { get; init; }
     public string? Ends { get; init; }
+    /// <summary>
+    /// Marks paid at the shop for something to be taken to somebody. They leave the purse as the answer is given, and are kept on the errand
+    /// (<see cref="StoryErrand.Paid"/>): given, it is gone; ended any other way, it goes back to the shop, once.
+    /// </summary>
+    public double Price { get; init; }
     /// <summary>Whether it can be done at all as things are (null: always).</summary>
     public Func<StoryView, bool>? If { get; init; }
     /// <summary>
@@ -57,9 +62,7 @@ public sealed record Situation(string Id, string Title, double Weight, Func<Stor
     /// <summary>Whether what it came of is still so, and what is said when it is not (an answer came too late, or things moved on).</summary>
     public Func<StoryView, bool> Still { get; init; } = (_) => true;
     public Func<StoryView, string> Past { get; init; } = (v) => $"By the time {v.M} had made up their mind there was nothing left to decide";
-    /// <summary>What is so from the moment it comes up, whoever answers and however.</summary>
-    public Action<StoryView>? Comes { get; init; }
-    /// <summary>What is said when the player gave no answer: nothing was done, and what <see cref="Comes"/> did is undone.</summary>
+    /// <summary>What is said when the player gave no answer. Nothing was done: a card changes nothing by being there, only by being answered.</summary>
     public Func<StoryView, string> Unanswered { get; init; } = (v) => $"{v.M} did nothing about it, and it came to nothing";
     /// <summary>What there is to go and do.</summary>
     public StoryDoing[] Errands { get; init; } = Array.Empty<StoryDoing>();
@@ -97,6 +100,7 @@ public static partial class Situations
     static StoryAnswer A(string id, Func<StoryView, string> label, string hint, Func<StoryView, double> leans, Func<StoryView, Told> act) => new(id, label, hint, leans, act);
     static StoryAnswer Then(this StoryAnswer answer, double from, double to, Func<StoryView, string> later) => answer with { Days = (from, to), Later = later };
     static StoryAnswer Goes(this StoryAnswer answer, string key, string? ends = null) => answer with { Goes = key, Ends = ends ?? key };
+    static StoryAnswer Costs(this StoryAnswer answer, double marks) => answer with { Price = marks };
     static StoryAnswer Asking(this StoryAnswer answer) => answer with { Asks = true };
     static StoryAnswer When(this StoryAnswer answer, Func<StoryView, bool> can) => answer with { If = can };
 
@@ -199,12 +203,6 @@ public static partial class Situations
         if (v.World.Objects.FirstOrDefault((obj) => obj.ChunkId == of.HomeChunkId && Food(obj) && obj.Servings >= 1) is not { } larder) return false;
         larder.Servings -= 1;
         return true;
-    }
-    /// <summary>Back in the larder it came out of: it was not eaten, and nobody was at fault.</summary>
-    static string Back(StoryView v, string line)
-    {
-        if (v.World.Objects.FirstOrDefault((obj) => obj.ChunkId == v.Me.HomeChunkId && Food(obj)) is { } larder) larder.Servings += 1;
-        return line;
     }
     static bool HasFood(StoryView v, Agent of) => v.World.Objects.Any((obj) => obj.ChunkId == of.HomeChunkId && Food(obj) && obj.Servings >= 1);
     static void Feed(Agent who, double by) => who.Needs.Hunger = Needs.ClampNeed(who.Needs.Hunger + by);

@@ -178,7 +178,7 @@ public static partial class Situations
                 Recall(v, v.Me, "story", $"Looked after {v.What} for a day", v.Other, 0.5, 54);
                 return $"{v.O} is still grateful to {v.M} for that night's sleep";
             }),
-            A("soup", "Leave some soup at their door", "A meal from your larder, and one less for them to cook", (v) => 0.35 + Dil(v) * 0.2, (v) => { TakeFood(v, v.Me); return $"{v.M} is taking a pot of soup to {v.O}'s"; }).Goes("soup").When((v) => HasFood(v, v.Me)).Then(2, 4, (v) =>
+            A("soup", "Leave some soup at their door", "A meal from your larder, and one less for them to cook", (v) => 0.35 + Dil(v) * 0.2, (v) => $"{v.M} is taking a pot of soup to {v.O}'s").Goes("soup").When((v) => HasFood(v, v.Me)).Then(2, 4, (v) =>
             {
                 Recall(v, v.Other!, "kind", $"{v.M} left soup at my door when I was worn out", v.Me, 0.6, 60);
                 Feel(v, v.Other!, v.Me, ("trust", 6));
@@ -204,7 +204,7 @@ public static partial class Situations
                     Mood(v, v.Other!, "A whole night", 8, "content", 24);
                     return $"{v.M} is looking after {v.What} until tomorrow, so that {v.O} can sleep";
                 }, (v) => $"{v.M} and {v.O} did not meet, and {v.What} stayed at home"),
-                D("soup", (v) => new Going("door:" + v.Other!.HomeChunkId, $"Soup for {v.O}", 2, v.Me) { Act = "stay", Carry = true, Until = Now(v) + 400 }, (v) => { Feed(v.Other!, 30); Feel(v, v.Other!, v.Me, ("friendship", 7), ("trust", 5)); return $"{v.M} left a pot of soup at {v.O}'s door"; }, (v) => Back(v, $"{v.M} never got to {v.O}'s with the soup, and has put it back")),
+                D("soup", (v) => new Going("door:" + v.Other!.HomeChunkId, $"Soup for {v.O}", 2, v.Me) { Act = "stay", Carry = true, Until = Now(v) + 400 }, (v) => { if (!TakeFood(v, v.Me)) return Fell($"{v.M} meant to take {v.O} some soup, but there was nothing left at home to make it with"); Feed(v.Other!, 30); Feel(v, v.Other!, v.Me, ("friendship", 7), ("trust", 5)); return $"{v.M} left a pot of soup at {v.O}'s door"; }, (v) => $"{v.M} never got to {v.O}'s with the soup"),
                 D("sink", (v) => Sink(v, v.Other!.HomeChunkId) is { } sink ? At(sink, $"Washing up at {v.O}'s", 40, v.Me) : null, (v) => { Tire(v.Me, 7); Life.Untidy(v.World, v.Other!.HouseholdId, -40); Feel(v, v.Other, v.Me, ("friendship", 8)); Mood(v, v.Other, "Somebody did the washing-up", 7, "happy", 24); return $"{v.M} did the washing-up at {v.O}'s"; }, (v) => $"{v.M} did not get to {v.O}'s sink"),
             },
         },

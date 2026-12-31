@@ -11,7 +11,7 @@ public sealed record StoryChoice(string Id, string Label, string Hint);
 /// <summary>A situation waiting for the player: what it is, why it has come up, and the ways to answer it.</summary>
 public sealed record StoryCard(string Id, string Kind, string Title, string Me, string? Other, string Cause, string Text, IReadOnlyList<StoryChoice> Choices, double Until)
 {
-    /// <summary>What happens if nobody says anything, and when: "Without an answer by 14:20 tomorrow, nothing is done". Empty for a goal's turning.</summary>
+    /// <summary>What happens if nobody says anything, and when: "Without an answer by 14:20 tomorrow, nothing is done". At a goal's turning: that it waits.</summary>
     public string By { get; init; } = "";
 }
 
@@ -157,8 +157,9 @@ public static class Director
         foreach (var row in state.Later) whole &= Whole(row.Me, row.Other, row.Third);
         if (whole) return;
         var broken = new List<(string Id, string Kind, string Me, string? Other, string? Third)>();
+        var back = new Dictionary<string, string>();
         foreach (var ask in state.Open.Where((row) => !Whole(row.Me, row.Other, row.Third)).ToList()) { state.Open.Remove(ask); broken.Add((ask.Id, ask.Kind, ask.Me, ask.Other, ask.Third)); }
-        foreach (var row in state.Errands.Where((row) => !Whole(row.Me, row.Other, row.Third)).ToList()) { state.Errands.Remove(row); broken.Add((row.Id, row.Kind, row.Me, row.Other, row.Third)); }
+        foreach (var row in state.Errands.Where((row) => !Whole(row.Me, row.Other, row.Third)).ToList()) { state.Errands.Remove(row); back[row.Id] = back.GetValueOrDefault(row.Id, "") + Errands.Settle(world, row); broken.Add((row.Id, row.Kind, row.Me, row.Other, row.Third)); }
         foreach (var row in state.Later.Where((row) => !Whole(row.Me, row.Other, row.Third)).ToList()) { state.Later.Remove(row); broken.Add((row.Id, row.Kind, row.Me, row.Other, row.Third)); }
         foreach (var row in broken.DistinctBy((row) => row.Id))
         {
@@ -169,6 +170,7 @@ public static class Director
             var (name, left) = (Family.NameOf(world, gone), Family.NameOf(world, here[0]));
             var dead = Family.PersonOf(world, gone)?.Died != null;
             var line = dead ? $"{name} died with something still open between them and {left}. It stays as it was" : $"{name} has left the lane, and what {name} and {left} had begun has gone no further";
+            line += back.GetValueOrDefault(row.Id, "");
             if (state.Past.LastOrDefault((past) => past.Id == row.Id) is { } was) was.Came = line;
             Life.Remember(world, Find(world, here[0])!, "story", dead ? $"Never got to the end of it with {name}" : $"{name} left before it was finished", null, -0.2, 40);
             Life.Tell(world, line, here, here.Any((id) => LifeGoals.Played(world, Find(world, id)!)), "story", 48);
@@ -279,7 +281,6 @@ public static class Director
         var state = StateOf(world);
         var now = Life.Now(world);
         view = view with { Id = Serial(state), Since = now };
-        view.Def.Comes?.Invoke(view);
         if (!LifeGoals.Played(world, view.Me))
         {
             Resolve(world, view, ByNature(view), false);
@@ -311,7 +312,7 @@ public static class Director
         {
             foreach (var agent in world.Agents)
                 if (agent.Life?.Goals?.Now != null && LifeGoals.Played(world, agent) && LifeGoals.Turning(world, agent) is { } turn)
-                    return new StoryCard(GOAL + agent.Id, "goal", turn.Title, agent.Id, null, $"{Life.First(agent)} has got this far, and there are two ways on.", turn.Question, turn.Choices, 0);
+                    return new StoryCard(GOAL + agent.Id, "goal", turn.Title, agent.Id, null, $"{Life.First(agent)} has got this far, and there are two ways on.", turn.Question, turn.Choices, 0) { By = LifeGoals.UNHURRIED };
             return null;
         }
         return new StoryCard(ask.Id, ask.Kind, view.Def.Title, view.Me.Id, view.Other?.Id, view.Def.Cause(view), view.Def.Text(view), view.Def.Answers.Where((answer) => answer.If?.Invoke(view) != false).OrderBy((answer) => Life.Hash(world, ask.Id, answer.Id)).Select((answer) => new StoryChoice(answer.Id, answer.Label(view), answer.Hint)).ToList(), ask.Until)
@@ -344,7 +345,7 @@ public static class Director
     static string Resolve(World world, StoryView view, StoryAnswer answer, bool own)
     {
         var state = StateOf(world);
-        var told = answer.Do(view);
+        var told = answer.Price > 0 && !Link.SpendPurse(world, view.Me, answer.Price, view.Me.HomeChunkId, "story") ? new Told($"{view.M} no longer had {answer.Price:0} marks for that", false, false) : answer.Do(view);
         var line = told.Line;
         state.Past.Add(new StoryPast { Id = view.Id, Kind = view.Def.Id, Me = view.Me.Id, Other = view.Other?.Id, Third = view.Third?.Id, Answer = answer.Id, Day = Math.Floor(view.Since / 1440), At = view.Since, Line = line });
         if (state.Past.Count > KEEP) state.Past.RemoveAt(0);
@@ -362,8 +363,8 @@ public static class Director
             return line;
         }
         // They have set out, and that is all that has happened yet.
-        if (Errands.Begin(view, answer.Goes)) return line;
-        line = view.Def.Doing(answer.Goes)!.Missed(view);
+        if (Errands.Begin(view, answer.Goes, answer.Price)) return line;
+        line = view.Def.Doing(answer.Goes)!.Missed(view) + Errands.Return(world, view.Me.HouseholdId, answer.Price);
         (state.Past[^1].Line, state.Past[^1].Done) = (line, false);
         Life.Tell(world, line, Who(view), false, "story", own ? 56 : 40);
         return line;
@@ -392,7 +393,7 @@ public static class Director
         if (answer.Later == null) return;
         var (world, now) = (view.World, Life.Now(view.World));
         var day = Math.Floor(world.Clock.Day) + answer.Days.From + Math.Floor(Life.Hash(world, view.Id, "later", now) * (answer.Days.To - answer.Days.From + 1));
-        StateOf(world).Later.Add(new StoryLater { Id = view.Id, Kind = view.Def.Id, Answer = answer.Id, Me = view.Me.Id, Other = view.Other?.Id, Third = view.Third?.Id, What = view.What, Ref = view.Ref, Well = told.Well, Since = view.Since, Due = day * 1440 + (9 + Life.Hash(world, view.Id, "hour", now) * 10) * 60 });
+        StateOf(world).Later.Add(new StoryLater { Id = view.Id, Kind = view.Def.Id, Answer = answer.Id, Me = view.Me.Id, Other = view.Other?.Id, Third = view.Third?.Id, What = view.What, Ref = told.Ref ?? view.Ref, Well = told.Well, Since = view.Since, Due = day * 1440 + (9 + Life.Hash(world, view.Id, "hour", now) * 10) * 60 });
     }
 
     static List<string> Who(StoryView view) => new[] { view.Me.Id, view.Other?.Id, view.Third?.Id }.Where((id) => id != null).Select((id) => id!).ToList();

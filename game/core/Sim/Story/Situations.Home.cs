@@ -140,15 +140,15 @@ public static partial class Situations
                 return new(One(v, GrownOf(Neighbours(v)).Where((a) => !BadBlood(v, v.Me, a))), null, $"{Family.NameOf(v.World, kept.From)}'s {kept.What}", $"{kept.From}|{kept.What}");
             },
             (v) => $"{v.What} means a lot to {v.M}.",
-            (v) => "This morning it is gone from its shelf.",
-            A("house", "Search the whole house", "An hour's work, and it leaves a mess", (v) => 0.3 + Neat(v) * 0.3 + Dil(v) * 0.15, (v) => $"{v.M} is going to search the house for {v.What}").Goes("search").Then(1, 3, (v) =>
+            (v) => "This morning it is not on its shelf.",
+            A("house", "Search the whole house", "An hour's work, and it leaves a mess", (v) => 0.3 + Neat(v) * 0.3 + Dil(v) * 0.15, (v) => { Gone(v); return $"{v.M} is going to search the house for {v.What}"; }).Goes("search").Then(1, 3, (v) =>
             {
                 if (Lost(v) is { } thing && thing.Holder != v.Me.Id && Luck(v, "late", 0.4)) { thing.Holder = v.Me.Id; Mood(v, v.Me, "Back on its shelf", 8, "happy", 36); Recall(v, v.Me, "keepsake", $"Found {v.What} again", null, 0.6, 64); return $"{v.M} has found {v.What} after all, in a coat pocket"; }
                 var there = Lost(v)?.Holder == v.Me.Id;
                 Recall(v, v.Me, "keepsake", there ? $"Nearly lost {v.What}" : $"I lost {v.What}", null, there ? 0.5 : -0.4, 60);
                 return there ? $"{v.M} is glad to have {v.What} back" : $"{v.What} has not turned up, and {v.M} has stopped looking";
             }),
-            A("lane", (v) => $"Ask {v.O} about it", "No mess, and somebody else will keep an eye out", (v) => 0.2 + Soc(v) * 0.5, (v) => $"{v.M} is going to ask {v.O} about {v.What}").Goes("asked").When((v) => v.Other != null).Then(1, 3, (v) =>
+            A("lane", (v) => $"Ask {v.O} about it", "No mess, and somebody else will keep an eye out", (v) => 0.2 + Soc(v) * 0.5, (v) => { Gone(v); return $"{v.M} is going to ask {v.O} about {v.What}"; }).Goes("asked").When((v) => v.Other != null).Then(1, 3, (v) =>
             {
                 if (Luck(v, "hedge", 0.6)) return Off(v, "brings");
                 Recall(v, v.Me, "keepsake", $"I lost {v.What}", null, -0.35, 58);
@@ -168,8 +168,7 @@ public static partial class Situations
                 return $"{v.M} has made peace with losing {v.What}";
             }))
         {
-            Comes = (v) => { if (Lost(v) is { } thing) thing.Holder = ""; },
-            Unanswered = (v) => { if (Lost(v) is { } thing) thing.Holder = v.Me.Id; return $"{v.What} turned up behind the shelf, without anybody looking for it"; },
+            Unanswered = (v) => $"{v.What} turned up behind the shelf, without anybody looking for it",
             Errands = new[]
             {
                 D("search", (v) => new Going("home:" + v.Me.HomeChunkId, $"Searching the house for {v.What}", 60, v.Me) { Act = "stay", Until = Now(v) + 600 }, (v) =>
@@ -479,6 +478,8 @@ public static partial class Situations
         return line;
     }
 
+    /// <summary>Lost, from the moment it is settled what is done about it. (Until then it has only been missed.)</summary>
+    static void Gone(StoryView v) { if (Lost(v) is { } thing) thing.Holder = ""; }
     static Keepsake? Lost(StoryView v) => v.World.Life?.Family?.Keepsakes.FirstOrDefault((item) => $"{item.From}|{item.What}" == v.Ref);
     static string Boss(StoryView v) => Careers.CrewOf(v.What ?? "")?.Boss ?? "The boss";
     /// <summary>Something better than it came with, that the shop would have back: the dearest.</summary>

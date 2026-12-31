@@ -157,7 +157,6 @@ public class RoundFourTests(ITestOutputHelper output)
                 if (answer.If?.Invoke(view) == false || answer.Asks) continue;
                 string Theirs() { var all = Big(w, home); return all[all.IndexOf(';')..]; }
                 double Marks() => w.Economy.Households.Single((one) => one.Id == home).Marks;
-                def.Comes?.Invoke(view);
                 var (was, marks) = (Theirs(), Marks());
                 void Same(string what, string line)
                 {
@@ -241,9 +240,14 @@ public class RoundFourTests(ITestOutputHelper output)
             var def = Situations.Def("birthday")!;
             var view = new StoryView(one, def, P(one, "mira"), P(one, "nia"), null, "50") { Id = errand.Id, Since = errand.Since, Ref = errand.Ref };
             if (never) (errand.From, errand.Until) = (Life.Now(one) - 2, Life.Now(one) - 1);
-            else P(one, "nia").AgeYears = 41;
-            if (never) SimLoop.Simulate(one, 2);
-            else Assert.False(def.Doing("gift")!.Then(view).Done);
+            else
+            {
+                P(one, "nia").AgeYears = 41;
+                Assert.False(def.Doing("gift")!.Then(view).Done);
+                (errand.From, errand.Met) = (Life.Now(one) - 60, Life.Now(one) - 50);
+            }
+            SimLoop.Simulate(one, 2);
+            Assert.False(S(one).Past[^1].Done);
             Assert.Equal(marks, one.Economy.Households.Single((home) => home.Id == "ash").Marks);
         }
     }

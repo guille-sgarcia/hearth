@@ -17,8 +17,6 @@ public static partial class Situations
         if (!double.TryParse(v.What, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var years) || Aging.YearsOf(v.Other!) >= years) return true;
         return Lifespan.NextBirthday(v.World, Aging.YearsOf(v.Other!)) is { } next && next.Years == years && Math.Floor((Now(v) + next.Days * 1440) / 1440) <= Today(v);
     }
-    /// <summary>What was paid for the present, back from the shop: it was nobody's fault that it was not given.</summary>
-    static string Returned(StoryView v, string why) { Sold(v, v.Me, 8); return $"{why}. {v.M} took the present back to the shop for eight marks"; }
     /// <summary>Taken to them on the day, or on one of the two after it.</summary>
     static Going OnTheDay(StoryView v, string label) => To(v.Me, v.Other!, label, 12, "kind", true) with { From = BirthDay(v) * 1440 + 10 * 60, Until = (BirthDay(v) + 2) * 1440 + 20 * 60 };
 
@@ -80,7 +78,7 @@ public static partial class Situations
             },
             (v) => $"{v.O} turns {v.What} {((BirthDay(v) - Today(v)) switch { <= 0 => "today", 1 => "tomorrow", var n => $"in {Tens(n)} days" })}.",
             (v) => $"{v.M} knows {v.O} well enough to do something for it, and has not decided what.",
-            A("gift", "Buy a present for eight marks", "You pay today, and take it to them on the day", (v) => 0.25 + Soc(v) * 0.2 + Fond(v, v.Other) * 0.4, (v) => Pay(v, v.Me, 8) ? $"{v.M} has bought {v.O} a birthday present" : Fell($"{v.M} no longer had eight marks for a present")).Goes("gift").When((v) => Purse(v, v.Me) >= 8).Then(4, 6, (v) =>
+            A("gift", "Buy a present for eight marks", "You pay today, and take it to them on the day", (v) => 0.25 + Soc(v) * 0.2 + Fond(v, v.Other) * 0.4, (v) => $"{v.M} has bought {v.O} a birthday present").Costs(8).Goes("gift").When((v) => Purse(v, v.Me) >= 8).Then(4, 6, (v) =>
             {
                 Recall(v, v.Other!, "gift", $"{v.M} gave me a birthday present", v.Me, 0.65, 60);
                 Feel(v, v.Other!, v.Me, ("friendship", 7), ("closeness", 5));
@@ -106,11 +104,11 @@ public static partial class Situations
             {
                 D("gift", (v) => OnTheDay(v, $"Taking {v.O} a birthday present"), (v) =>
                 {
-                    if (!Older(v)) return Fell(Returned(v, $"{v.M} came with the present, but {v.O} has not turned {v.What} after all"));
+                    if (!Older(v)) return Fell($"{v.M} came with the present, but {v.O} has not turned {v.What} after all");
                     Mood(v, v.Other!, "A birthday present", 7, "happy", 24);
                     Both(v, v.Me, v.Other!, ("friendship", 7), ("familiarity", 5)); Company(v.Me, 8);
                     return $"{v.M} gave {v.O} a birthday present";
-                }, (v) => Returned(v, $"{v.M} did not get to {v.O} with the birthday present")),
+                }, (v) => $"{v.M} did not get to {v.O} with the birthday present") with { Moot = (v) => $"{v.O}'s birthday is over, and {v.M} did not get there with the present" },
                 D("cake", (v) => OnTheDay(v, $"Taking {v.O} a birthday cake"), (v) =>
                 {
                     if (!Older(v)) return Fell($"{v.M} came by, but {v.O} has not turned {v.What} after all");
@@ -118,7 +116,7 @@ public static partial class Situations
                     Feed(v.Other!, 25); Learn(v, v.Me, "cooking", 5); Mood(v, v.Other!, "A birthday cake", 6, "happy", 24);
                     Both(v, v.Me, v.Other!, ("friendship", 7), ("familiarity", 5)); Company(v.Me, 8);
                     return $"{v.M} brought {v.O} a birthday cake";
-                }, (v) => $"{v.M} did not get to {v.O} with a cake"),
+                }, (v) => $"{v.M} did not get to {v.O} with a cake") with { Moot = (v) => $"{v.O}'s birthday is over, and {v.M} did not get there with a cake" },
             },
         },
 

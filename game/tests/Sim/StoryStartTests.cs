@@ -111,22 +111,30 @@ public class StoryStartTests
         return plan;
     }
 
-    [Fact]
-    public void AFittedHouseSleepsAsManyAsTheMenuSays()
+    /// <summary>What the menu says a house sleeps is what it has, once eight grown people have moved in: on the fitted lane and on a plain one.</summary>
+    [Theory]
+    [InlineData(NewGames.CLASSIC, "ash-house", 8)]
+    [InlineData(NewGames.CLASSIC, "birch-house", 8)]
+    [InlineData(NewGames.CLASSIC, "cedar-house", 6)]
+    [InlineData(NewGames.CLASSIC, "maple-house", 8)]
+    [InlineData(NewGames.CLASSIC, "moss-house", 8)]
+    [InlineData(NewGames.CLASSIC, "orchard-house", 8)]
+    [InlineData(NewGames.CLASSIC, "willow-house", 8)]
+    [InlineData(NewGames.FRESH, "ash-house", 3)]
+    [InlineData(NewGames.FRESH, "cedar-house", 4)]
+    [InlineData(NewGames.FRESH, "maple-house", 8)]
+    public void AHouseHasTheBedsTheMenuSays(string lane, string house, int beds)
     {
-        var world = NewGames.Lane(NewGames.CLASSIC, 7);
-        var bare = NewGames.Houses(Worlds.CreateLane(7)).ToDictionary((house) => house.Id, (house) => house.Sleeps);
-        foreach (var house in NewGames.Houses(world))
-        {
-            Assert.Equal(bare[house.Id], house.Sleeps);
-            var model = world.Buildings[house.Id];
-            for (var beds = world.Objects.Count((obj) => obj.ChunkId == house.Id && ObjectActions.FixtureOf(obj) == "bed"); beds < house.Sleeps; beds++)
-            {
-                var next = Furnish.FreePlace(model, house.Id, "bed");
-                Assert.True(next != null, $"{house.Name}: room for {beds}, not {house.Sleeps}");
-                model = next!;
-            }
-        }
+        var said = NewGames.Houses(NewGames.Lane(lane, 7)).Single((one) => one.Id == house).Sleeps;
+        var plan = HouseholdPlan.Fresh(2501);
+        for (var i = 1; i < 8; i++) plan = plan.Add(2501 + i, 24 + i * 5);
+        plan = plan with { House = house };
+        var world = NewGames.Begin(new NewGame(lane, 7) { Own = plan });
+        var home = world.Households.Single((one) => one.HomeChunkId == house);
+        Assert.Equal(8, home.MemberIds.Count);
+        var has = world.Objects.Count((obj) => obj.ChunkId == house && obj.Unreachable != true && ObjectActions.FixtureOf(obj) == "bed");
+        output.WriteLine($"{lane} {house}: said {said}, has {has}");
+        Assert.Equal((beds, beds), (said, has));
     }
 
     /// <summary>A household of eight on a new lane (the soak's "own").</summary>
