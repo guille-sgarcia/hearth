@@ -1,0 +1,26 @@
+# A roof of real tiles (the player's own house, once they have built) from near and far with the camera turning, and what it costs.
+# HEARTH_SHOTS=DIR godot --path game --fixed-fps 60 --resolution 1920x1080 -- --script=game/scripts/roof.txt --new --hour=11 --weather=clear --picture=medium --max-people=2 --passers=off
+given still mira
+given purse 900
+click hud Build
+expect build on
+click hud Yard
+click hud Picket fence
+click ground 4,1
+click ground 10,1
+click hud Done
+expect build off
+see 7,1,0.3,0.45,9
+wait 60
+turn 6 roof-near
+see 7,1,0.3,0.4,13
+wait 60
+turn 6 roof-melt
+see 7,1,0.3,0.3,18
+wait 60
+cost 60
+turn 40 roof-far
+see 7,1,0.3,0.45,34
+wait 60
+cost 60
+turn 40 roof-street

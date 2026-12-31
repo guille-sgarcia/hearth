@@ -84,6 +84,8 @@ public partial class PeopleView : Node3D
     /// <summary>Print where each figure's time went (<c>--timings</c>).</summary>
     public static bool Timings;
     static int _allPending;
+    /// <summary>Residents (they keep their shapes) waited for: passers-by are cut once these are in, or everybody comes late.</summary>
+    static int _residentsPending;
     /// <summary>Figures waiting or being built in every people view (residents and passers-by).</summary>
     public static int Pending => Volatile.Read(ref _allPending);
     // Per-build note (time and garbage) written on the build thread, printed when the figure lands.
@@ -115,10 +117,32 @@ public partial class PeopleView : Node3D
     /// <summary>Where the beds are drawn (null: they are taken to be of the usual height).</summary>
     public BedFinder? Beds { get; set; }
 
-    Person Build(People.LookData.Appearance look)
+    Person Build(People.LookData.Appearance look) => Cut(look, KeepsShapes);
+
+    ulong _began, _framesBefore;
+    bool _saidDrawn, _saidAll;
+    readonly int[] _origins = new int[3];
+
+    /// <summary>One line when the place is first drawn and one when everybody who lives here is in it: nobody waits for them, so the two are apart.</summary>
+    void SayHowLong()
+    {
+        if (_saidAll || !KeepsShapes) return;
+        var now = Godot.Time.GetTicksMsec();
+        if (!_saidDrawn && LaneBatches.Frames() > _framesBefore + 1)
+        {
+            _saidDrawn = true;
+            GD.Print($"People: the house is drawn {(now - _began) / 1000.0:0.0} s after it was opened ({now / 1000.0:0.0} s after the game was started), {Built} of {Agents} people in it");
+        }
+        if (!_saidDrawn || Agents == 0 || Built < Agents) return;
+        _saidAll = true;
+        GD.Print($"People: all {Agents} are there {(now - _began) / 1000.0:0.0} s after it was opened ({now / 1000.0:0.0} s after the game was started): {_origins[(int)Origin.Shipped]} came with the game, {_origins[(int)Origin.Kept]} kept from before, {_origins[(int)Origin.Cut]} cut here");
+    }
+
+    /// <summary>A person of this look, from the figure cache or cut and put there (any thread).</summary>
+    public static Person Cut(People.LookData.Appearance look, bool keepsShapes)
     {
         using var cached = FigureCache.Open();
-        if (!KeepsShapes) return Person.Build(look);
+        if (!keepsShapes) return Person.Build(look);
         using (MeshSource.Packing()) return Person.Build(look);
     }
     /// <summary>Agents with a figure in the world.</summary>
@@ -134,6 +158,7 @@ public partial class PeopleView : Node3D
     {
         Name = "People";
         _threaded = threaded;
+        (_began, _framesBefore) = (Godot.Time.GetTicksMsec(), LaneBatches.Frames());
     }
 
     public override void _Ready()
@@ -148,6 +173,8 @@ public partial class PeopleView : Node3D
         Figure.Lines = Math.Max(720, GetTree().Root.Size.Y);
         if (!_threaded) return;
         _builder = new Thread(BuildLoop) { IsBackground = true, Name = "Hearth figures", Priority = ThreadPriority.BelowNormal };
+        Builders.Add(_builder);
+        Views.Add(this);
         _builder.Start();
     }
 
@@ -156,6 +183,19 @@ public partial class PeopleView : Node3D
         _closing = true;
         _jobs.CompleteAdding();
     }
+    /// <summary>The figure builders of every view there has been (two or three in a run), and the views.</summary>
+    static readonly List<Thread> Builders = new();
+    static readonly List<PeopleView> Views = new();
+
+    /// <summary>The game closes and the builders are done: whoever was cut but never joined the street belongs to no scene that would free them.</summary>
+    public static void DropWaiting()
+    {
+        foreach (var view in Views)
+            while (view._done.TryDequeue(out var done)) done.Person?.Free();
+        Views.Clear();
+    }
+    /// <summary>No figure is being cut or read back.</summary>
+    public static bool Idle => Builders.TrueForAll((one) => !one.IsAlive) && Figure.NoneReading;
     volatile bool _closing;
 
     long _loose;
@@ -167,11 +207,13 @@ public partial class PeopleView : Node3D
     {
         foreach (var job in _jobs.GetConsumingEnumerable())
         {
+            while (!KeepsShapes && !_closing && Volatile.Read(ref _residentsPending) > 0) Thread.Sleep(30);
             // The view is gone: what still waits is nobody's.
             if (_closing)
             {
                 Interlocked.Decrement(ref _pending);
                 Interlocked.Decrement(ref _allPending);
+                if (KeepsShapes) Interlocked.Decrement(ref _residentsPending);
                 continue;
             }
             try
@@ -181,7 +223,7 @@ public partial class PeopleView : Node3D
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 var person = Build(job.Look);
                 _took[job.Id] = clock.Elapsed.TotalMilliseconds;
-                _notes[job.Id] = $"{clock.Elapsed.TotalMilliseconds:0} ms, {(GC.GetTotalAllocatedBytes() - allocated) / (1024.0 * 1024.0):0} MB allocated";
+                _notes[job.Id] = $"{person.Figure.Origin switch { Origin.Shipped => "came with the game", Origin.Kept => "kept from before", _ => "cut here" }}: {clock.Elapsed.TotalMilliseconds:0} ms, {(GC.GetTotalAllocatedBytes() - allocated) / (1024.0 * 1024.0):0} MB allocated";
                 if (Timings) GD.Print($"Cut {job.Id}: {string.Join(", ", System.Linq.Enumerable.Select(Figure.LastBuild, (l) => $"{l.Key} {l.Value:0}"))} | {Prof.Report()}");
                 _done.Enqueue((job.Id, person, job.Key));
                 // (One read back from disk leaves little behind: not worth stopping for each time.)
@@ -333,10 +375,11 @@ public partial class PeopleView : Node3D
         }
         Built = built;
         Answer((float)_dt);
+        SayHowLong();
     }
 
     /// <summary>Figures cut and put in the world so far (new people and new looks).</summary>
-    public int Cut { get; private set; }
+    public int Cuts { get; private set; }
 
     /// <summary>Looks shown in place (a repaint, a height or a live morph) rather than cut again.</summary>
     public int Edits { get; private set; }
@@ -396,6 +439,7 @@ public partial class PeopleView : Node3D
     void Send(string id, People.LookData.Appearance drawn, string key)
     {
         Interlocked.Increment(ref _pending);
+        if (KeepsShapes) Interlocked.Increment(ref _residentsPending);
         Interlocked.Increment(ref _allPending);
         if (_threaded) _jobs.Add((id, drawn, key));
         else _sync.Enqueue((id, drawn, key));
@@ -413,6 +457,7 @@ public partial class PeopleView : Node3D
         while (_done.TryDequeue(out var done))
         {
             Interlocked.Decrement(ref _pending);
+            if (KeepsShapes) Interlocked.Decrement(ref _residentsPending);
             Interlocked.Decrement(ref _allPending);
             if (_took.TryRemove(done.Id, out var took)) Landed?.Invoke(done.Id, took);
             if (TookCostume(_rigs.GetValueOrDefault(done.Id), done.Id, done.Person, done.Key)) break;
@@ -429,8 +474,9 @@ public partial class PeopleView : Node3D
                 if (rig.WantKey != done.Key && rig.LookRef != null) Queue(rig, rig.LookRef);
                 continue;
             }
-            Cut++;
-            GD.Print($"People: {done.Id} built in {(_notes.TryRemove(done.Id, out var note) ? note : "?")}, managed heap {GC.GetTotalMemory(false) / (1024 * 1024)} MB");
+            Cuts++;
+            _origins[(int)done.Person.Figure.Origin]++;
+            GD.Print($"People: {done.Id} {(_notes.TryRemove(done.Id, out var note) ? note : "?")}, managed heap {GC.GetTotalMemory(false) / (1024 * 1024)} MB");
             // (In a towel just now: the new clothes wait where the old ones did.)
             bool beside = rig.Wears != Costume.Own;
             var old = beside ? rig.Dressed : rig.Person;
@@ -785,7 +831,7 @@ public partial class PeopleView : Node3D
         _ray.To = new Vector3(ahead.X, floor + y - 0.25f, ahead.Z);
         using var hit = space.IntersectRay(_ray);
         // (Something stood on it, or a box drawn round the whole piece: the usual height is nearer the truth.)
-        return hit.Count > 0 && ((Vector3)hit[Position]).Y - floor is var top && MathF.Abs(top - y) < 0.13f ? top : y;
+        return hit.Count > 0 && ((Vector3)hit[HitAt]).Y - floor is var top && MathF.Abs(top - y) < 0.13f ? top : y;
     }
 
     /// <summary>The bed's duvet drawn up over whoever lies in it, turned down as they get up, and made again.</summary>
@@ -870,7 +916,7 @@ public partial class PeopleView : Node3D
     /// the story's floor, so treads, curbs and slabs carry the body. Nothing near: the story's floor.
     /// </summary>
     readonly PhysicsRayQueryParameters3D _ray = new() { CollisionMask = LaneCollision.WorldLayer };
-    static readonly Variant Position = "position";
+    static readonly Variant HitAt = "position";
 
     float FloorUnder(float x, float z, float story, float last, bool standing)
     {
@@ -884,7 +930,7 @@ public partial class PeopleView : Node3D
         _ray.To = new Vector3(x, guess - 0.9f, z);
         using var hit = space.IntersectRay(_ray);
         if (hit.Count == 0) return guess;
-        var y = ((Vector3)hit[Position]).Y;
+        var y = ((Vector3)hit[HitAt]).Y;
         // (A table top or a sill under the point is no floor.)
         return y > guess + 0.62f ? guess : y;
     }

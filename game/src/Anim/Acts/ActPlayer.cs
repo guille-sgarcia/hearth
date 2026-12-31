@@ -12,7 +12,7 @@ public sealed class ActPlayer
     readonly Random _rng;
     OneShots.Shot? _hold;
     int _move = -1;
-    float _left, _aside, _asideLeft, _weight;
+    float _left, _aside, _asideLeft;
     string _asideFace = "";
     bool _begun;
     /// <summary>A job in steps: when each ends (seconds in), and how far in it is.</summary>
