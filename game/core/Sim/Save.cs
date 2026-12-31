@@ -258,6 +258,7 @@ public static class SaveFormat
         if (Broken(world) is { } broken) throw new InvalidDataException($"Save is damaged ({broken})");
         Upkeep.Labels(world);
         RunNote.Restore(world);
+        Actions.JoinRoads(world);
         // (Their mood is worked out once a sim minute and not saved: worked out again now, not nought until the next.)
         foreach (var agent in world.Agents)
         {

@@ -142,6 +142,7 @@ public static partial class Actions
             if (channels.Get(channel) == finished) channels.Set(channel, null);
             channels.Paused = channels.Paused.Where(item => item.Action != finished).ToList();
             if (finished.Type == "use") ReleaseUse(world, agent, finished);
+            StepOut(world, agent, finished);
             if (next == null && finished.Type == "go" && finished.Next!.Type == "use") ReleaseFollowup(world, agent, finished.Next);
         }
         if (next != null) Channels.Place(channels, next, next.Type == "go");
@@ -259,6 +260,7 @@ public static partial class Actions
         if (talk != null) EndPartnerTalk(world, agent, talk);
         ReleaseObject(world, agent);
         agent.Queue = new List<QueuedUse>();
+        StepOut(world, agent, PostureOf(agent));
         Channels.ClearChannels(agent);
         if (calling?.Type == "use") EndAnswers(world, calling.ObjectId!);
         if (slept) Dress.ChangeInto(world, agent, "everyday", "wake");
@@ -446,6 +448,7 @@ public static partial class Actions
         // Ambient repositioning must not stack new strolls over a suspended route.
         if (next.Type == "idle" && TouchPause.Active(agent)) return;
         BuildLife.PublishHousehold(world);
+        StepOut(world, agent, PostureOf(agent));
         ReleaseSupersededWalk(world, agent, next);
         var answering = next.Type == "use" && next.Clip == "answer";
         if (next.Type == "use" && !answering)
@@ -765,6 +768,7 @@ public static partial class Actions
             if (JsMath.Hypot(other.X - goalX, other.Z - goalZ) < 0.35) continue;
             avoid.Add(new Avoid(other.X, other.Z, Bodies.BodyClearance(agent.Appearance, other.Appearance) + 0.06));
         }
+        AvoidCars(world, agent, story, goalX, goalZ, avoid);
         return avoid;
     }
 

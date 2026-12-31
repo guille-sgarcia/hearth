@@ -60,23 +60,16 @@ internal static class Workday
     }
 
     // When a whole walk didn't fit, use spare time for a stretch on foot
-    // instead of sitting in the break room. Only change the final straight leg.
-    internal static void LastStop(World w, Agent a, CommuteAim aim, System.Collections.Generic.List<Spot> stops)
+    // instead of sitting in the break room: the car stops that much sooner.
+    internal static double LastStop(World w, Agent a, CommuteAim aim, double from, double to, double seconds)
     {
         if (aim.Place != "work" || a.Role != "resident" || a.Commute?.Status != "going" ||
             !Autonomy.Full(a) || a.Needs.Hunger < 25 || Weathers.WeatherOf(w).Wet ||
-            Commute.Today(w, a) is not { } job || stops.Count == 0) return;
-        var left = job.Start - w.Clock.Minute;
-        var last = new Spot(a.X, a.Z);
-        foreach (var stop in stops)
-        {
-            left -= double.Hypot(stop.X - last.X, stop.Z - last.Z) * Time.DEFAULT_TIMESCALE / Actions.RIDE_SPEED;
-            last = stop;
-        }
-        var from = stops.Count > 1 ? stops[^2].X : a.X;
-        var extra = Math.Min(Math.Abs(last.X - from) - 1, (left - 11) / (Time.DEFAULT_TIMESCALE *
+            Commute.Today(w, a) is not { } job) return to;
+        var left = job.Start - w.Clock.Minute - seconds * Time.DEFAULT_TIMESCALE;
+        var extra = Math.Min(Math.Abs(to - from) - 2 * Road.SwerveX - 1, (left - 11) / (Time.DEFAULT_TIMESCALE *
             (1 / Actions.WALK_SPEED - 1 / Actions.RIDE_SPEED)));
-        if (extra > 5) stops[^1] = new Spot(last.X + Math.Sign(from - last.X) * extra, last.Z);
+        return extra > 5 ? to + Math.Sign(from - to) * extra : to;
     }
 
     internal static void Minute(World w, Agent a, double minute)
