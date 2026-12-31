@@ -185,6 +185,53 @@ public partial class Bench
         _game.Camera.Snap();
     }
 
+    readonly System.Collections.Generic.Dictionary<Light3D, (bool Fade, float Begin, float Length, float Shadow)> _whyLights = new();
+    readonly System.Collections.Generic.Dictionary<GeometryInstance3D, GeometryInstance3D.ShadowCastingSetting> _whyCast = new();
+    // One contributor taken away at a time, at a fixed scale, to see what a stop's milliseconds are spent on.
+    // Lamps go by their distance fade: the lane sets their visibility and shadows itself, but never this.
+    void Why(string group, Viewport view)
+    {
+        foreach (var (light, was) in _whyLights)
+            if (GodotObject.IsInstanceValid(light))
+                (light.DistanceFadeEnabled, light.DistanceFadeBegin, light.DistanceFadeLength, light.DistanceFadeShadow) = was;
+        foreach (var (mesh, was) in _whyCast) if (GodotObject.IsInstanceValid(mesh)) mesh.CastShadow = was;
+        _whyLights.Clear(); _whyCast.Clear();
+        PictureSettings.SetScale(view, .6f);
+        _scale = .6f;
+        var air = _game.Air;
+        air.Moon.ShadowEnabled = air.Sun.ShadowEnabled = group != "skyshade";
+        air.Env.GlowEnabled = group != "glow";
+        _game.People.Visible = group != "people";
+        if (_game.View.Materials.Flora is { } flora) flora.Visible = group != "plants";
+        var lights = GetTree().Root.FindChildren("*", "Light3D", true, false).OfType<Light3D>().Where(l => l is not DirectionalLight3D).ToArray();
+        void Fade(Light3D light, bool whole)
+        {
+            _whyLights[light] = (light.DistanceFadeEnabled, light.DistanceFadeBegin, light.DistanceFadeLength, light.DistanceFadeShadow);
+            light.DistanceFadeEnabled = true;
+            light.DistanceFadeShadow = .01f;
+            if (whole) (light.DistanceFadeBegin, light.DistanceFadeLength) = (.01f, .01f);
+        }
+        foreach (var light in lights)
+        {
+            string name = light.Name.ToString();
+            bool lit = light.IsVisibleInTree();
+            if (group == "base" && _at < _tourSize && lit)
+                GD.Print($"LAMP {_stops[_at].Name} {name} shadow {light.ShadowEnabled} energy {light.LightEnergy:F2} away {light.GlobalPosition.DistanceTo(view.GetCamera3D().GlobalPosition):F1}");
+            if (group == "lampshade" && light is OmniLight3D || group == "streetshade" && light is SpotLight3D) Fade(light, false);
+            if (group == "alllamps" || group == "porch" && name.StartsWith("PorchLight") || group == "street" && name.StartsWith("StreetLight") ||
+                group == "dimrooms" && name.StartsWith("RoomLight") && !light.ShadowEnabled) Fade(light, true);
+        }
+        if (group is "castpeople" or "casthouse")
+            foreach (var mesh in GetTree().Root.FindChildren("*", "GeometryInstance3D", true, false).OfType<GeometryInstance3D>())
+            {
+                if (mesh.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off) continue;
+                bool person = _game.People.IsAncestorOf(mesh);
+                if (person != (group == "castpeople")) continue;
+                _whyCast[mesh] = mesh.CastShadow;
+                mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            }
+    }
+
     void ConfigureCut()
     {
         if (_cuts.Length == 0) return;
@@ -211,6 +258,7 @@ public partial class Bench
             _scale = view.Scaling3DScale;
             return;
         }
+        if (cut.StartsWith("why-")) { Why(cut[4..], view); return; }
         if (cut.StartsWith("storm-"))
         {
             if (_tour[_at / _tourSize] == "medium") PictureSettings.SetScale(view, .6f);
