@@ -8,7 +8,7 @@ from math import sin, cos, pi, tau, exp
 from furn import FurnPiece, write_contract, _safe_unit, _sub
 from kit import cross
 
-TIMBER, TIMBER_DARK, TIMBER_PALE = 'a9794f', '7d5637', 'c49a68'
+TIMBER, TIMBER_DARK, TIMBER_PALE = '95653f', '6c4a30', 'b1855a'
 CANVAS, IRON = 'f1e8d3', '3b4143'
 
 
@@ -157,14 +157,16 @@ class GreenPiece(FurnPiece):
     def leafy(self, m, color, x, y, z, r, seed):
         """A cut head of greens: a heart and a frilled collar of leaves."""
         self.fruit(m, mix(color, 'e6efb4', .35), x, y + r * .28, z, r * .62, .95, 0, count=7, rings=4)
-        n = 12
+        n = 15
         rows = []
         for j, (reach, height, light) in enumerate(((.42, -.25, .5), (.86, .10, .8), (1.12, .52, 1.0))):
             row = []
             for i in range(n + 1):
                 t = tau * i / n + seed
-                frill = 1 + (.13 if i % 2 else -.10) * (j / 2)
-                rise = height + (.13 if i % 2 else -.05) * (j / 2)
+                # Five leaves of three points each, their middles turned up and out.
+                leaf = 1 if i % 3 == 1 else -.55
+                frill = 1 + .10 * leaf * (j / 2)
+                rise = height + .09 * leaf * (j / 2)
                 p = (x + r * reach * frill * cos(t), y + r * rise, z + r * reach * frill * sin(t))
                 row.append((p, _safe_unit((cos(t) * .55, .8, sin(t) * .55)), (i / n, j / 2), light))
             rows.append(row)

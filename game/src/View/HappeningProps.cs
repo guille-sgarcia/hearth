@@ -112,6 +112,8 @@ public partial class HappeningProps : Node3D
     {
         var stall = BuildKit.Shared.Make(stem) ?? throw new System.InvalidOperationException($"Missing {stem}");
         HomeCopies.Add(stall, stem, null);
+        // The shadow needs the frame and the awning's scallops, not each plum.
+        stall.GetNode<MeshInstance3D>("Shade").LodBias = .08f;
         return stall;
     }
 
