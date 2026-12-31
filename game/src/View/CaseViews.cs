@@ -29,7 +29,7 @@ internal sealed class CaseViews
             var node = i < shown.Count ? shown[i].Node : null;
             if (node == null)
             {
-                node = new MeshInstance3D { Name = "LaneTrace", VisibilityRangeEnd = 35 };
+                node = new MeshInstance3D { Name = "LaneTrace", VisibilityRangeEnd = 35, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                 parent.AddChild(node);
                 shown.Add((s, node));
             }
@@ -70,7 +70,7 @@ internal sealed class CaseViews
         {
             if (patch.Kind == "dip") continue;
             double r = double.Hypot(x-patch.X,z-patch.Z)/patch.Radius;
-            if (r < 1) y = Math.Max(y,Math.Max(.16*patch.Radius,Math.Abs(patch.Height))*Math.Sqrt(1-r*r));
+            if (r < 1) y = Math.Max(y,2*Math.Max(.08*patch.Radius,Math.Abs(patch.Height))*Math.Sqrt(1-r*r));
         }
         return y;
     }
@@ -103,8 +103,10 @@ internal sealed class CaseViews
         var stair = Occupy.OnStair(new Vec2(scene.X,scene.Z),scene.Story);
         float angle = stair == null ? .28f : (float)stair.Rotation;
         float c = MathF.Cos(angle), t = MathF.Sin(angle);
+        float width = stair == null ? 1f : MathF.Min(1f,(float)stair.Width / 1.85f);
         Vector3 At(float u,float v,float h)
         {
+            v *= width;
             float x = (float)scene.X + u*c - v*t, z = (float)scene.Z + u*t + v*c;
             return new(x,Ground(x,z,scene.Story)+.026f+h,z);
         }
@@ -175,7 +177,8 @@ internal sealed class CaseViews
                 {
                     var a=edge[i-1];var b=edge[i];var w=(b-a).Normalized().Orthogonal()*.023f;
                     Vector3 P(Vector2 p)=>At(p.X,p.Y*sign,.008f);
-                    int n=(int)MathF.Ceiling(a.DistanceTo(b)/.08f);
+                    int n = stair != null ? (int)MathF.Ceiling(a.DistanceTo(b)/.06f) :
+                        Occupy.WalkField().Terrain.Count == 0 || Grass(scene.X, scene.Z) == 0 ? 1 : (int)MathF.Ceiling(a.DistanceTo(b)/.12f);
                     for(int k=0;k<n;k++)
                     {
                         var l=a.Lerp(b,k/(float)n);var r=a.Lerp(b,(k+1f)/n);
