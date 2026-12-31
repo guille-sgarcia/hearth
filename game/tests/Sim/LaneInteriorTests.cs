@@ -131,12 +131,10 @@ public class LaneInteriorTests : IDisposable
             BuildLife.PublishHousehold(w);
             var a = w.Agents.Single(a => a.Id == id);
             HomeHousing.SwitchHousehold(w, a.HouseholdId!);
-            foreach (var other in w.Agents)
-            {
-                other.Role = other == a ? "player" : "resident";
-                Actions.CancelAction(w, other);
-                if (other != a) (other.X, other.Z) = (28, 21);
-            }
+            // Relocating neighbours isn't enough: they walk back across the commute.
+            w.Agents.RemoveAll(other => other != a);
+            a.Role = "player";
+            Actions.CancelAction(w, a);
             Autonomy.Set(w, a, "off");
             w.Clock.Day = 3;
             w.Clock.Minute = 120;

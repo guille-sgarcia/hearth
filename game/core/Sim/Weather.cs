@@ -46,14 +46,14 @@ public static class Weathers
     public static Weather WeatherAt(double seed, double day, double minute) => WeatherAt(seed, day, minute, Seasons.DEFAULT_SEASON_DAYS);
 
     /// <summary>The weather where the world stands: its seed, clock and season length.</summary>
-    public static Weather WeatherOf(World world) => WeatherAt(world.Seed, world.Clock.Day, world.Clock.Minute, Seasons.SeasonDaysOf(world));
+    public static Weather WeatherOf(World world) => WeatherAt(world.Seed, world.Clock.Day, world.Clock.Minute, Seasons.SeasonDaysOf(world), world.Town?.FairStart == true);
 
     /// <summary>
     /// Weather for this seed, day, and three-hour block. The roll is the TypeScript's; the season
     /// reads it: spring keeps the TypeScript's odds, summer is fairer, autumn wetter and foggier,
     /// and winter turns most of its wet weather to snow.
     /// </summary>
-    public static Weather WeatherAt(double seed, double day, double minute, double seasonDays)
+    public static Weather WeatherAt(double seed, double day, double minute, double seasonDays, bool fairStart = false)
     {
         var band = Math.Floor(Calendar.HourClock(minute) / 3);
         var bits = JsInt.ToInt32(Math.Floor(seed) * 1315423911) ^ JsInt.ToInt32(Math.Floor(day) * 2654435761) ^ JsInt.ToInt32(band * 97531);
@@ -87,6 +87,8 @@ public static class Weathers
                 else if (roll >= 40) kind = "cloudy";
                 break;
         }
+        // On the first day the seed's bad weather brings only passing cloud.
+        if (fairStart && Math.Floor(day) == 1 && kind != "clear") return TABLE["cloudy"];
         return TABLE[kind];
     }
 

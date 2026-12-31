@@ -1,3 +1,5 @@
+using Hearth.Core.Sim.Look;
+
 namespace Hearth.Core.Sim;
 
 /// <summary>
@@ -22,12 +24,14 @@ public static partial class Worlds
     public static World CreateLane(double seed = 1)
     {
         var world = CreateWorld(seed);
+        foreach (var resident in world.Agents) PlayWardrobe.Classic(resident);
         Furnish.Ensure(world);
         Furnish.Enjoy(world);
         var town = Town.Ensure(world);
         town.Rhythm = true;
         town.AshBath = true;
         town.Costs = true;
+        town.FairStart = true;
         BuildLife.SettleBath(world);
         Club.Ensure(world);
         Furnish.Settle(world, "ash");

@@ -112,7 +112,8 @@ public static class Moods
         var night = Time.PhaseOf(minute) == "night";
         var chunk = Layout.ChunkContaining(agent.X, agent.Z);
         var indoors = chunk?.Kind == "house" || Weathers.IsSheltered(agent.X, agent.Z);
-        var sky = Weathers.WeatherAt(world.Seed, world.Clock.Day, minute);
+        // Keep the original season length for mood replays, including custom-season saves.
+        var sky = Weathers.WeatherAt(world.Seed, world.Clock.Day, minute, Seasons.DEFAULT_SEASON_DAYS, world.Town?.FairStart == true);
         if (sky.Wet && !indoors) list.Add(new Moodlet { Id = "rain", Label = sky.Kind == "storm" ? "Out in the storm" : "Caught in the rain", Value = sky.Kind == "storm" ? -8 : -5, Emotion = "sad", Source = "place" });
         else if (sky.Kind == "clear" && !indoors && !night) list.Add(new Moodlet { Id = "sun", Label = "Sunshine", Value = 3, Emotion = "happy", Source = "place" });
         var afraidOfDark = life?.Fears.Contains("dark") == true;

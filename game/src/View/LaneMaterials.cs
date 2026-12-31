@@ -66,7 +66,7 @@ public sealed class LaneMaterials
     public Surface? KindOf(StandardMaterial3D mat) => _seen.TryGetValue(mat, out var kind) ? kind : null;
 
     /// <summary>The panes of the lane's houses and workplaces, all one glass.</summary>
-    public WindowGlass Glass { get; } = new();
+    public WindowGlass Glass { get; }
 
     /// <summary>The ground under the lane, once the view has laid it.</summary>
     public Land? Land { get; set; }
@@ -75,6 +75,7 @@ public sealed class LaneMaterials
 
     public LaneMaterials(LaneIndex lane)
     {
+        Glass = new WindowGlass(lane);
         foreach (var (mesh, kind) in lane.Meshes)
         {
             if (mesh.Mesh is null) continue;
@@ -132,8 +133,10 @@ public sealed class LaneMaterials
             var paint = mat.AlbedoTexture is { } sheet ? MiddleOf(sheet) * mat.AlbedoColor : mat.AlbedoColor;
             var finish = FinishShader.Of(mat.ResourceName, surface, paint);
             if (finish == Finish.Plain) return;
-            // Wall paint is warm and no lighter than plaster is; near white, a room had no shade in it at all.
-            if (finish == Finish.Room) paint = mat.ResourceName.StartsWith("Inside") ? paint * new Color(0.90f, 0.84f, 0.74f) : paint * new Color(0.93f, 0.90f, 0.85f);
+            // Cream only on the lane's bare lining. Household colours and papers
+            // have their own albedo and take their warmth from the room light.
+            if (finish == Finish.Room) paint *= mat.ResourceName.StartsWith("Inside")
+                ? new Color(0.91f, 0.81f, 0.69f) : new Color(0.93f, 0.90f, 0.85f);
             if (finish == Finish.Lawn) paint = paint.Lerp(new Color("#6f8a45"), 0.6f);
             _finished[mat] = (finish, paint);
             made = Paint.Lone(LookOf(mat), mat.ResourceName);
@@ -162,6 +165,7 @@ public sealed class LaneMaterials
 
     void Tune(StandardMaterial3D mat, Surface surface)
     {
+        if (mat.ResourceName == "Appliance") mat.AlbedoColor = new Color("#f7fdff");
         switch (surface)
         {
             case Surface.Glass:

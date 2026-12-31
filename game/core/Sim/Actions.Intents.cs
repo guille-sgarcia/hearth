@@ -302,8 +302,7 @@ public static partial class Actions
         var goal = Commute.AlightAt(agent, aim);
         if (goal == null) return "walk";
         var meters = Commute.CommuteMeters(new Spot(agent.X, agent.Z), goal.Value);
-        var wet = Weathers.WeatherOf(world).Wet;
-        return Commute.ChooseCommute(new CommuteChoice(meters, wet, late));
+        return Commute.ChooseCommute(new CommuteChoice(meters, Commute.LaneIsWet(world), late));
     }
 
     /// <summary>

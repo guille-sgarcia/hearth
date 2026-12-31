@@ -102,6 +102,9 @@ public sealed class PictureSettings
         env.SsrEnabled = q == PictureQuality.High;
         env.SsaoEnabled = q != PictureQuality.Low;
         env.VolumetricFogEnabled = q != PictureQuality.Low;
+        // The froxel grid is global. Restore the full volume when leaving Medium.
+        int fogSize = q == PictureQuality.Medium ? 32 : 64;
+        RenderingServer.EnvironmentSetVolumetricFogVolumeSize(fogSize, fogSize);
         env.GlowEnabled = true;
         // The sky's light and reflections are drawn over and over as the clouds go by: from a quarter of the points below High.
         if (env.Sky is { } sky) sky.RadianceSize = q == PictureQuality.High ? Sky.RadianceSizeEnum.Size256 : Sky.RadianceSizeEnum.Size128;
@@ -129,9 +132,8 @@ public sealed class PictureSettings
         viewport.PositionalShadowAtlasSize = q switch { PictureQuality.High => 4096, PictureQuality.Medium => 2048, _ => 1024 };
         viewport.PositionalShadowAtlas16Bits = q != PictureQuality.High;
 
-        // The sun's atlas: 4096 on High and Medium (an 8192 atlas is 256 MB of 32-bit depth for a lane
-        // whose shadows reach 70 m), 2048 on Low.
-        var directional = q switch { PictureQuality.High => 4096, PictureQuality.Medium => 4096, _ => 2048 };
+        // Keep one atlas size for the entire preset, including the switch from sun to moon.
+        var directional = q == PictureQuality.High ? 4096 : 2048;
         RenderingServer.DirectionalShadowAtlasSetSize(directional, q != PictureQuality.High);
         var filter = q switch
         {

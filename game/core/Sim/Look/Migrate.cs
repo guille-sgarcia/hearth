@@ -215,7 +215,8 @@ public static class LookMigrate
         OrderedMap<List<Outfit>>? made = null;
         try
         {
-            var got = LookDefaults.DefaultOutfits(person, cat, next, new Dictionary<string, List<Outfit>> { ["everyday"] = new() { everyday } });
+            var got = LookDefaults.DefaultOutfits(person, cat == LookData.CATALOGUE ? LookData.Generated : cat, next,
+                new Dictionary<string, List<Outfit>> { ["everyday"] = new() { everyday } });
             if (LookSlots.OCCASIONS.All(o => got.Get(o) is { Count: > 0 })) made = got;
         }
         catch (Exception)
