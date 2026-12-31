@@ -1,0 +1,146 @@
+OUT SAVE 976002 day 21 at once .world.life.meals: only running: []
+OUT SAVE 976002 day 22 a day on: the same
+OUT SAVE 976002 day 44 at once .world.life.meals: only running: []
+OUT SAVE 976002 day 45 a day on: the same
+OUT SAVE 976002 day 56 a day on: the same
+OUT SAVE 976002 day 73 at once .world.life.meals: only running: []
+OUT SAVE 976002 day 73 at once .world.life.renovations[].seen[]: 4 vs 3; first "hugo" vs "adele"
+OUT SAVE 976002 day 74 a day on: 1 places
+OUT SAVE 976002 day 74 a day on .world.life.renovations[].seen[]: 4 vs 3; first "hugo" vs "adele"
+OUT SAVE 976002 day 92 at once .world.life.journal.days[]: 29 vs 28; first {"day":64,"household":"ash","lines":[{"id":"j2984","day":64,"minute":236,"kind":"broke","t vs {"day":65,"household":"ash","lines":[{"id":"j3057","day":65,"minute":398,"kind":"cooked","
+OUT SAVE 976002 day 92 at once .world.life.renovations[].seen[]: 4 vs 3; first "hugo" vs "adele"
+OUT SAVE 976002 day 93 a day on: 1 places
+OUT SAVE 976002 day 93 a day on .world.life.renovations[].seen[]: 4 vs 3; first "hugo" vs "adele"
+OUT SAVE 976001 day 12 at once .world.life.meals: only running: []
+OUT SAVE 976001 day 13 a day on: the same
+OUT SAVE 976001 day 40 a day on: the same
+OUT SAVE 976001 day 60 at once .world.life.journal.days[]: 29 vs 28; first {"day":32,"household":"ash","lines":[{"id":"j1056","day":32,"minute":322,"kind":"helped"," vs {"day":33,"household":"ash","lines":[{"id":"j1095","day":33,"minute":240,"kind":"milestone
+OUT SAVE 976001 day 61 a day on: the same
+OUT SAVE 976001 day 70 at once .world.life.meals: only running: []
+OUT SAVE 976001 day 70 at once .world.life.renovations[].seen[]: 2 vs 1; first "hugo" vs "tess"
+OUT SAVE 976001 day 71 a day on: 1 places
+OUT SAVE 976001 day 71 a day on .world.life.renovations[].seen[]: 2 vs 1; first "hugo" vs "tess"
+OUT SAVE 976001 day 102 at once .world.life.renovations[].seen[]: 2 vs 1; first "hugo" vs "tess"
+OUT SAVE 976001 day 103 a day on: 1 places
+OUT SAVE 976001 day 103 a day on .world.life.renovations[].seen[]: 2 vs 1; first "hugo" vs "tess"
+OUT SAVE 976004 day 23 a day on: the same
+OUT SAVE 976004 day 36 at once .world.life.journal.days[]: 29 vs 28; first {"day":8,"household":"ash","lines":[{"id":"j202","day":8,"minute":607,"kind":"skill","text vs {"day":9,"household":"ash","lines":[{"id":"j228","day":9,"minute":600,"kind":"raise","text
+OUT SAVE 976004 day 37 a day on: the same
+OUT SAVE 976004 day 63 a day on: the same
+OUT SAVE 976004 day 82 a day on: the same
+OUT SAVE 976004 day 91 at once .world.life.meals: only running: []
+OUT SAVE 976004 day 91 at once .world.life.works.sittings.adele: only running: 2
+OUT SAVE 976004 day 91 at once .world.life.works.sittingsWent.adele: only running: 0.6547700826451183
+OUT SAVE 976004 day 92 a day on: 2 places
+OUT SAVE 976004 day 92 a day on .world.life.works.sittings.adele: only running: 2
+OUT SAVE 976004 day 92 a day on .world.life.works.sittingsWent.adele: only running: 0.6547700826451183
+OUT SAVE 976003 day 13 at once .world.life.meals: only running: []
+OUT SAVE 976003 day 14 a day on: the same
+OUT SAVE 976003 day 32 a day on: the same
+OUT SAVE 976003 day 51 a day on: the same
+OUT SAVE 976003 day 78 a day on: the same
+OUT SAVE 976003 day 100 at once .world.life.renovations[].seen[]: 5 vs 4; first "soren" vs "soren"
+OUT SAVE 976003 day 100 at once .world.life.works.sittings.hugo: only running: 2
+OUT SAVE 976003 day 100 at once .world.life.works.sittingsWent.hugo: only running: 1.0876649225391448
+OUT SAVE 976003 day 101 a day on: 3 places
+OUT SAVE 976003 day 101 a day on .world.life.renovations[].seen[]: 5 vs 4; first "soren" vs "soren"
+OUT SAVE 976003 day 101 a day on .world.life.works.sittings.hugo: only running: 2
+OUT SAVE 976003 day 101 a day on .world.life.works.sittingsWent.hugo: only running: 1.0876649225391448
+OUT SAVE 976005 day 14 at once .world.life.meals: only running: []
+OUT SAVE 976005 day 15 a day on: the same
+OUT SAVE 976005 day 42 at once .world.life.meals: only running: []
+OUT SAVE 976005 day 43 a day on: the same
+OUT SAVE 976005 day 58 a day on: the same
+OUT SAVE 976005 day 84 at once .world.life.works.sittings.hugo: only running: 2
+OUT SAVE 976005 day 84 at once .world.life.works.sittingsWent.hugo: only running: 0.38964259275048974
+OUT SAVE 976005 day 85 a day on: 2 places
+OUT SAVE 976005 day 85 a day on .world.life.works.sittings.hugo: only running: 2
+OUT SAVE 976005 day 85 a day on .world.life.works.sittingsWent.hugo: only running: 0.38964259275048974
+OUT SAVE 976005 day 99 at once .world.life.meals: only running: []
+OUT SAVE 976005 day 99 at once .world.life.works.sittings.hugo: only running: 2
+OUT SAVE 976005 day 99 at once .world.life.works.sittingsWent.hugo: only running: 0.38964259275048974
+OUT SAVE 976005 day 100 a day on: 2 places
+OUT SAVE 976005 day 100 a day on .world.life.works.sittings.hugo: only running: 2
+OUT SAVE 976005 day 100 a day on .world.life.works.sittingsWent.hugo: only running: 0.38964259275048974
+OUT SAVE 976006 day 23 at once .world.life.meals: only running: []
+OUT SAVE 976006 day 24 a day on: the same
+OUT SAVE 976006 day 30 a day on: the same
+OUT SAVE 976006 day 53 a day on: the same
+OUT SAVE 976006 day 72 a day on: the same
+OUT SAVE 976006 day 106 at once .world.life.renovations[].seen[]: 5 vs 4; first "hugo" vs "mira"
+OUT SAVE 976006 day 107 a day on: 1 places
+OUT SAVE 976006 day 107 a day on .world.life.renovations[].seen[]: 5 vs 4; first "hugo" vs "mira"
+OUT SAVE 976008 day 6 at once .world.life.meals: only running: []
+OUT SAVE 976008 day 7 a day on: the same
+OUT SAVE 976008 day 39 at once .world.life.journal.days[]: 29 vs 28; first {"day":11,"household":"ash","lines":[{"id":"j237","day":11,"minute":344,"kind":"skill","te vs {"day":12,"household":"ash","lines":[{"id":"j265","day":12,"minute":360,"kind":"bought","t
+OUT SAVE 976008 day 40 a day on: the same
+OUT SAVE 976008 day 60 a day on: the same
+OUT SAVE 976008 day 78 at once .world.life.meals: only running: []
+OUT SAVE 976008 day 78 at once .world.life.renovations[].seen[]: 3 vs 2; first "jonah" vs "jonah"
+OUT SAVE 976008 day 79 a day on: 1 places
+OUT SAVE 976008 day 79 a day on .world.life.renovations[].seen[]: 3 vs 2; first "jonah" vs "jonah"
+OUT SAVE 976008 day 105 at once .world.life.renovations[].seen[]: 3 vs 2; first "jonah" vs "jonah"
+OUT SAVE 976008 day 106 a day on: 1 places
+OUT SAVE 976008 day 106 a day on .world.life.renovations[].seen[]: 3 vs 2; first "jonah" vs "jonah"
+OUT SAVE 976007 day 14 at once .world.life.meals: only running: []
+OUT SAVE 976007 day 15 a day on: the same
+OUT SAVE 976007 day 34 at once .world.life.meals: only running: []
+OUT SAVE 976007 day 35 a day on: the same
+OUT SAVE 976007 day 64 at once .world.life.meals: only running: []
+OUT SAVE 976007 day 65 a day on: the same
+OUT SAVE 976007 day 74 at once .world.life.journal.days[]: 29 vs 28; first {"day":46,"household":"ash","lines":[{"id":"j1561","day":46,"minute":390,"kind":"goal","te vs {"day":47,"household":"ash","lines":[{"id":"j1615","day":47,"minute":0,"kind":"work","text
+OUT SAVE 976007 day 75 a day on: the same
+OUT SAVE 976007 day 97 at once .world.life.renovations[].seen[]: 4 vs 3; first "jonah" vs "jonah"
+OUT SAVE 976007 day 98 a day on: 1 places
+OUT SAVE 976007 day 98 a day on .world.life.renovations[].seen[]: 4 vs 3; first "jonah" vs "jonah"
+OUT SAVE 976009 day 15 at once .world.life.meals: only running: []
+OUT SAVE 976009 day 16 a day on: 1 places
+OUT SAVE 976009 day 16 a day on .world.life.meals: only running: []
+OUT SAVE 976009 day 27 at once .world.life.meals: only running: []
+OUT SAVE 976009 day 28 a day on: the same
+OUT SAVE 976009 day 54 a day on: the same
+OUT SAVE 976009 day 82 at once .world.life.renovations[].seen[]: 6 vs 5; first "jonah" vs "jonah"
+OUT SAVE 976009 day 83 a day on: 1 places
+OUT SAVE 976009 day 83 a day on .world.life.renovations[].seen[]: 6 vs 5; first "jonah" vs "jonah"
+OUT SAVE 976009 day 95 at once .world.life.renovations[].seen[]: 6 vs 4; first "jonah" vs "jonah"
+OUT SAVE 976009 day 95 at once .world.life.works.sittings.maren: only running: 1
+OUT SAVE 976009 day 95 at once .world.life.works.sittingsWent.maren: only running: 0.8405005198344588
+OUT SAVE 976009 day 96 a day on: 3 places
+OUT SAVE 976009 day 96 a day on .world.life.renovations[].seen[]: 6 vs 4; first "jonah" vs "jonah"
+OUT SAVE 976009 day 96 a day on .world.life.works.sittings.maren: only running: 1
+OUT SAVE 976009 day 96 a day on .world.life.works.sittingsWent.maren: only running: 0.8405005198344588
+OUT SAVE 976011 day 17 a day on: the same
+OUT SAVE 976011 day 37 at once .world.life.meals: only running: []
+OUT SAVE 976011 day 38 a day on: the same
+OUT SAVE 976011 day 61 a day on: the same
+OUT SAVE 976011 day 72 at once .world.life.meals: only running: []
+OUT SAVE 976011 day 72 at once .world.life.renovations[].seen[]: 3 vs 2; first "hugo" vs "maren"
+OUT SAVE 976011 day 73 a day on: 1 places
+OUT SAVE 976011 day 73 a day on .world.life.renovations[].seen[]: 3 vs 2; first "hugo" vs "maren"
+OUT SAVE 976011 day 94 at once .world.life.family.occasions[]: 1 vs 0; first {"eventId":"ev128","kind":"birthday","about":"hugo","name":"Hugo"} vs null
+OUT SAVE 976011 day 94 at once .world.life.renovations[].seen[]: 3 vs 2; first "hugo" vs "maren"
+OUT SAVE 976011 day 95 a day on: 2 places
+OUT SAVE 976011 day 95 a day on .world.life.family.occasions[]: 1 vs 0; first {"eventId":"ev128","kind":"birthday","about":"hugo","name":"Hugo"} vs null
+OUT SAVE 976011 day 95 a day on .world.life.renovations[].seen[]: 3 vs 2; first "hugo" vs "maren"
+OUT SAVE 976010 day 8 a day on: the same
+OUT SAVE 976010 day 32 at once .world.life.meals: only running: []
+OUT SAVE 976010 day 33 a day on: the same
+OUT SAVE 976010 day 49 a day on: the same
+OUT SAVE 976010 day 86 at once .world.life.renovations[].seen[]: 5 vs 4; first "hugo" vs "soren"
+OUT SAVE 976010 day 87 a day on: 1 places
+OUT SAVE 976010 day 87 a day on .world.life.renovations[].seen[]: 5 vs 4; first "hugo" vs "soren"
+OUT SAVE 976010 day 103 at once .world.life.renovations[].seen[]: 5 vs 4; first "hugo" vs "soren"
+OUT SAVE 976010 day 104 a day on: 1 places
+OUT SAVE 976010 day 104 a day on .world.life.renovations[].seen[]: 5 vs 4; first "hugo" vs "soren"
+OUT SAVE 976012 day 8 at once .world.life.meals: only running: []
+OUT SAVE 976012 day 9 a day on: the same
+OUT SAVE 976012 day 42 at once .world.life.journal.days[]: 29 vs 28; first {"day":14,"household":"ash","lines":[{"id":"j353","day":14,"minute":30,"kind":"friends","t vs {"day":15,"household":"ash","lines":[{"id":"j405","day":15,"minute":30,"kind":"friends","t
+OUT SAVE 976012 day 42 at once .world.life.meals: only running: []
+OUT SAVE 976012 day 43 a day on: the same
+OUT SAVE 976012 day 56 a day on: the same
+OUT SAVE 976012 day 77 a day on: the same
+OUT SAVE 976012 day 101 at once .world.life.family.occasions[]: 3 vs 2; first {"eventId":"ev174","kind":"birthday","about":"hugo","name":"Hugo"} vs {"eventId":"ev231","kind":"birthday","about":"ren","name":"Ren"}
+OUT SAVE 976012 day 101 at once .world.life.renovations[].seen[]: 2 vs 1; first "soren" vs "soren"
+OUT SAVE 976012 day 102 a day on: 2 places
+OUT SAVE 976012 day 102 a day on .world.life.family.occasions[]: 3 vs 2; first {"eventId":"ev174","kind":"birthday","about":"hugo","name":"Hugo"} vs {"eventId":"ev232","kind":"birthday","about":"jonah","name":"Jonah"}
+OUT SAVE 976012 day 102 a day on .world.life.renovations[].seen[]: 2 vs 1; first "soren" vs "soren"

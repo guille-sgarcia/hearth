@@ -1,0 +1,211 @@
+OUT TELL 950189 critic TRUTH ren did it to nia, stairs, house, at 22:47, care 0.68
+OUT TELL 950189 critic 30 00:24 Tess starts at the Police station
+OUT TELL 950189 critic 30 00:33 Tess got a raise at the Police station
+OUT TELL 950189 critic 30 03:42 Tess is starving
+OUT TELL 950189 critic 30 05:57 It's Ren's birthday: 40 today
+OUT TELL 950189 critic 30 08:12 The case is yours: The attempt on Nia
+OUT TELL 950189 critic 30 08:21 Nia: “It was Ren. I looked Ren in the face”
+OUT TELL 950189 critic 30 08:30 Nia: “Ren and I have been at odds for a long while. Maren and I have been at odds for a long while”
+OUT TELL 950189 critic 30 08:39 Soren: “I saw nothing out of the way”
+OUT TELL 950189 critic 30 08:48 Soren: “I saw Maren have a row with Nia”
+OUT TELL 950189 critic 30 08:57 Hugo: “I saw nothing out of the way”
+OUT TELL 950189 critic 30 09:06 Hugo: “I saw Maren have a row with Nia”
+OUT TELL 950189 critic 30 09:15 Jonah: “I saw Ren by Maple House at about 21:55”
+OUT TELL 950189 critic 30 09:24 Jonah: “Nothing that I heard of”
+OUT TELL 950189 critic 30 09:33 Ren is on the board: The attempt on Nia
+OUT TELL 950189 critic 30 09:42 Ren: “I saw nothing out of the way”
+OUT TELL 950189 critic 30 09:51 Ren: “Nothing that I heard of”
+OUT TELL 950189 critic 30 10:00 Maren is on the board: The attempt on Nia
+OUT TELL 950189 critic 30 10:09 Soren is on the board: The attempt on Nia
+OUT TELL 950189 critic 30 10:27 Ren: “I was at Cedar House”
+OUT TELL 950189 critic 30 10:45 Nia: “It was Ren. I looked Ren in the face. Ren and I have been at odds for a long while”
+OUT TELL 950189 critic 30 11:03 Soren: “I have nothing to say about Ren”
+OUT TELL 950189 critic 30 11:21 Hugo: “I have nothing to say about Ren”
+OUT TELL 950189 critic 30 11:39 Maren: “I was at home”
+OUT TELL 950189 critic 30 11:57 Nia: “Maren and I have been at odds for a long while”
+OUT TELL 950189 critic 30 12:15 It's Hugo's birthday: 65 today
+OUT TELL 950189 critic 30 12:15 Hugo is an elder now
+OUT TELL 950189 critic 30 12:15 Soren: “I saw Maren have a row with Nia”
+OUT TELL 950189 critic 30 12:33 Hugo: “I saw Maren have a row with Nia”
+OUT TELL 950189 critic 30 12:51 Ren: “I have nothing to say about Maren”
+OUT TELL 950189 critic 30 13:09 Maren: “I have nothing to say about Ren”
+OUT TELL 950189 critic 30 13:27 Soren: “I was out on the lane”
+OUT TELL 950189 critic 30 13:45 Hugo: “I have nothing to say about Soren”
+OUT TELL 950189 critic 30 14:03 Ren: “I have nothing to say about Soren”
+OUT TELL 950189 critic 30 14:21 Maren: “I have nothing to say about Soren”
+OUT TELL 950189 critic 30 14:30 Maren: “I saw somebody by Maple House at about 21:09. I took it for Mira”
+OUT TELL 950189 critic 30 14:39 Mira is on the board: The attempt on Nia
+OUT TELL 950189 critic 30 14:57 Mira: “I was at home”
+OUT TELL 950189 critic 30 15:15 Nia: “I have nothing to say about Mira”
+OUT TELL 950189 critic 30 15:33 Soren: “I have nothing to say about Mira”
+OUT TELL 950189 critic 30 15:51 Hugo: “I have nothing to say about Mira”
+OUT TELL 950189 critic 30 17:03 Mira and Tariq are good friends now
+OUT TELL 950189 critic 30 19:27 Hugo is in.
+OUT TELL 950189 critic 31 00:06 Cora starts at the Police station
+OUT TELL 950189 critic 31 00:33 Jonah and Ren are still rivals, but things have improved
+OUT TELL 950189 critic 31 06:06 Maren has written something worth reading
+OUT TELL 950189 critic 31 08:12 Cora: “I saw nothing out of the way”
+OUT TELL 950189 critic 31 08:21 Cora: “Nothing that I heard of”
+OUT TELL 950189 critic 31 08:39 Jonah: “Mira was at home with me at 22:47. I can swear to that”
+OUT TELL 950189 critic 31 08:57 Maren: “I saw somebody by Maple House at about 21:09. I took it for Mira. Mira was at Ash House with me at 22:47. I can swear to that”
+OUT TELL 950189 critic 31 09:15 Ren: “I have nothing to say about Mira”
+OUT TELL 950189 critic 31 09:24 Maren: “Nothing that I heard of”
+OUT TELL 950189 critic 31 09:33 Mira: “I saw nothing out of the way”
+OUT TELL 950189 critic 31 09:42 Mira: “Nothing that I heard of”
+OUT TELL 950189 critic 31 09:51 Adele: “I saw nothing out of the way”
+OUT TELL 950189 critic 31 10:00 Adele: “Nothing that I heard of”
+OUT TELL 950189 critic 31 11:12 Found: Another hand print, by the door; Another hand print, by the door; Another hand print, by the door
+OUT TELL 950189 critic 31 11:48 There is nothing there
+OUT TELL 950189 critic 31 12:15 There is nothing there
+OUT TELL 950189 critic 31 12:42 There is nothing there
+OUT TELL 950189 critic 31 13:09 There is nothing there
+OUT TELL 950189 critic 31 13:45 There is nothing there
+OUT TELL 950189 critic 31 14:21 There is nothing there
+OUT TELL 950189 critic 31 15:15 There is nothing there
+OUT TELL 950189 critic 31 16:00 A very good day at the Police station
+OUT TELL 950189 critic 31 19:27 Maren is in.
+OUT TELL 950189 critic 32 00:33 Hugo and Soren are good friends now
+OUT TELL 950189 critic 32 02:30 Mira has written something worth reading
+OUT TELL 950189 critic 32 09:24 There is nothing there
+OUT TELL 950189 critic 32 10:18 There is nothing there
+OUT TELL 950189 critic 32 11:39 Another hand print, by the door. It is Jonah's
+OUT TELL 950189 critic 32 11:48 Jonah is on the board: The attempt on Nia
+OUT TELL 950189 critic 32 12:06 Something has come up at the Police station
+OUT TELL 950189 critic 32 12:06 Jonah: “I was at home”
+OUT TELL 950189 critic 32 12:24 Nia: “I have nothing to say about Jonah”
+OUT TELL 950189 critic 32 12:42 Soren: “I have nothing to say about Jonah”
+OUT TELL 950189 critic 32 13:00 Hugo: “I have nothing to say about Jonah”
+OUT TELL 950189 critic 32 13:18 Cora: “I have nothing to say about Jonah”
+OUT TELL 950189 critic 32 13:36 Ren: “I have nothing to say about Jonah”
+OUT TELL 950189 critic 32 13:54 Mira: “Jonah was at home with me at 22:47. I can swear to that”
+OUT TELL 950189 critic 32 14:12 Maren: “Jonah was at Ash House with me at 22:47. I can swear to that”
+OUT TELL 950189 critic 32 14:30 Adele: “Jonah was at home with me at 22:47. I can swear to that”
+OUT TELL 950189 critic 32 14:48 Another hand print, by the door. It is Maren's
+OUT TELL 950189 critic 32 15:06 Cora: “I have nothing to say about Maren”
+OUT TELL 950189 critic 32 15:24 Jonah: “I have nothing to say about Maren”
+OUT TELL 950189 critic 32 15:42 Mira: “I have nothing to say about Maren”
+OUT TELL 950189 critic 32 16:00 Adele: “I have nothing to say about Maren”
+OUT TELL 950189 critic 32 16:00 A very good day at the Police station
+OUT TELL 950189 critic 32 20:12 Time to head home from Willow House
+OUT TELL 950189 critic 32 20:57 Maren is in.
+OUT TELL 950189 critic 33 08:39 Another hand print, by the door. It is Hugo's
+OUT TELL 950189 critic 33 08:48 Hugo is on the board: The attempt on Nia
+OUT TELL 950189 critic 33 09:06 Hugo: “I was out on the lane”
+OUT TELL 950189 critic 33 09:24 Nia: “I have nothing to say about Hugo”
+OUT TELL 950189 critic 33 09:33 It's Tariq's birthday: 13 today
+OUT TELL 950189 critic 33 09:33 Tariq is a teen now
+OUT TELL 950189 critic 33 09:42 Soren: “I have nothing to say about Hugo”
+OUT TELL 950189 critic 33 10:00 Tess's fitness is level 1
+OUT TELL 950189 critic 33 10:00 Cora: “I have nothing to say about Hugo”
+OUT TELL 950189 critic 33 10:09 Something has come up at the Police station
+OUT TELL 950189 critic 33 10:18 Ren: “I have nothing to say about Hugo”
+OUT TELL 950189 critic 33 10:36 Jonah: “I have nothing to say about Hugo”
+OUT TELL 950189 critic 33 10:54 Mira: “I have nothing to say about Hugo”
+OUT TELL 950189 critic 33 11:12 Maren: “I have nothing to say about Hugo”
+OUT TELL 950189 critic 33 11:30 Adele: “I have nothing to say about Hugo”
+OUT TELL 950189 critic 33 12:06 Hugo got a raise at the Reading room
+OUT TELL 950189 critic 33 12:24 Maren has been arrested
+OUT TELL 950189 critic 33 12:42 Nia: “I was at home”
+OUT TELL 950189 critic 33 13:00 Adele: “I was at home”
+OUT TELL 950189 critic 33 13:18 Adele: “Mira was at home with me at 22:47. I can swear to that”
+OUT TELL 950189 critic 33 13:36 Cora: “I could not tell you where I was, not to the minute”
+OUT TELL 950189 critic 33 16:00 A very good day at the Police station
+OUT TELL 950189 critic 33 17:30 Adele has made their name at work
+OUT TELL 950189 critic 33 20:30 Mira and Tariq are close friends now
+OUT TELL 950189 critic 33 22:09 Hugo is in.
+OUT TELL 950189 critic 34 08:12 Maren is heard at ten, at the station. Anybody may come
+OUT TELL 950189 critic 34 10:00 Maren goes to jail
+OUT TELL 950189 critic BOARD Jonah · “I saw nothing out of the way”
+OUT TELL 950189 critic BOARD Jonah · “Ren has it in for me. Ren picked a fight with me. I heard glass go at about 18:30, and somebody walk off quickly”
+OUT TELL 950189 critic BOARD A shoe print in the flower bed under the window. It is the size and the tread of Ren's
+OUT TELL 950189 critic SUSPECT ren named 56 m0.55 c0.99 w0.00 vouched False acquitted  risks A hearing would let them go as it stands
+OUT TELL 950189 critic SUSPECT maren guilty 63 m0.94 c0.87 w0.00 vouched False acquitted  risks 
+OUT TELL 950189 critic SUSPECT soren named 20 m0.00 c0.50 w0.00 vouched False acquitted  risks Only one witness, not checked; Nobody has checked where they say they were; A hearing would let them go as it stands
+OUT TELL 950189 critic SUSPECT mira named 10 m0.00 c0.24 w0.00 vouched True acquitted  risks Only one witness, not checked; Somebody says they were together then; A hearing would let them go as it stands
+OUT TELL 950189 critic SUSPECT jonah named 6 m0.00 c0.16 w0.00 vouched True acquitted  risks Somebody says they were together then; A hearing would let them go as it stands
+OUT TELL 950189 critic SUSPECT hugo named 16 m0.00 c0.40 w0.00 vouched False acquitted  risks Nobody has checked where they say they were; A hearing would let them go as it stands
+OUT TELL 950189 critic CLUE found seen/chance 0.60 points mira holder maren src sight MISTAKEN: I saw somebody by Maple House at about 21:09. I took it for Mira / 
+OUT TELL 950189 critic CLUE there seen/chance 0.78 points ren holder soren src sight: I saw Ren by Maple House at about 22:21 / 
+OUT TELL 950189 critic CLUE found seen/chance 0.78 points ren holder jonah src sight: I saw Ren by Maple House at about 21:55 / 
+OUT TELL 950189 critic CLUE found seen/chance 0.60 points maren holder tess src sight MISTAKEN: I saw somebody by Maple House at about 22:39. I took it for Maren / 
+OUT TELL 950189 critic CLUE found seen/chance 0.95 points ren holder nia src sight: It was Ren. I looked Ren in the face / 
+OUT TELL 950189 critic CLUE faded trace/chance 0.36 points ren holder  src deed: A clear shoe print in the soft ground / It is the size and the tread of Ren's
+OUT TELL 950189 critic CLUE there seen/chance 0.55 points ren holder soren src heard: I heard voices from Maple House at about 22:47, and a crash. One of them was Ren's / 
+OUT TELL 950189 critic CLUE there seen/chance 0.50 points hugo holder soren src sight: I saw Hugo not far from there, at about 22:36 / 
+OUT TELL 950189 critic CLUE there seen/chance 0.50 points tess holder hugo src sight: I saw Tess not far from there, at about 22:36 / 
+OUT TELL 950189 critic CLUE found seen/chance 0.50 points soren holder tess src sight: I saw Soren not far from there, at about 22:30 / 
+OUT TELL 950189 critic CLUE found print/chance 0.40 points jonah holder  src stay: Another hand print, by the door / It is Jonah's
+OUT TELL 950189 critic CLUE found print/chance 0.40 points maren holder  src stay: Another hand print, by the door / It is Maren's
+OUT TELL 950189 critic CLUE found print/chance 0.40 points hugo holder  src stay: Another hand print, by the door / It is Hugo's
+OUT TELL 950189 critic CLUE there quarrel/motive 0.50 points ren holder soren src memory:m3107: Ren told me what to think of Nia. There was no love lost / 
+OUT TELL 950189 critic CLUE found quarrel/motive 0.55 points ren holder nia src bond: Ren and I have been at odds for a long while / 
+OUT TELL 950189 critic CLUE found quarrel/motive 0.62 points maren holder soren src memory:m2803: I saw Maren have a row with Nia / 
+OUT TELL 950189 critic CLUE found quarrel/motive 0.62 points maren holder hugo src memory:m2802: I saw Maren have a row with Nia / 
+OUT TELL 950189 critic CLUE found quarrel/motive 0.55 points maren holder nia src bond: Maren and I have been at odds for a long while / 
+OUT TELL 950189 critic CLUE there manner/chance 0.34 points ren holder cora src guilt: Ren has not been right since that night. Jumps at every knock / 
+OUT TELL 950189 critic SAID tess saw  claims  backs  denies  false  kept : I saw somebody by Maple House at about 22:39. I took it for Maren. I saw Soren not far from there, at about 22:30
+OUT TELL 950189 critic SAID nia saw  claims  backs  denies  false  kept : It was Ren. I looked Ren in the face
+OUT TELL 950189 critic SAID nia heard  claims  backs  denies  false  kept : Ren and I have been at odds for a long while. Maren and I have been at odds for a long while
+OUT TELL 950189 critic SAID soren saw  claims  backs  denies  false  kept True: I saw nothing out of the way
+OUT TELL 950189 critic SAID soren heard  claims  backs  denies  false  kept True: I saw Maren have a row with Nia
+OUT TELL 950189 critic SAID hugo saw  claims  backs  denies  false  kept True: I saw nothing out of the way
+OUT TELL 950189 critic SAID hugo heard  claims  backs  denies  false  kept : I saw Maren have a row with Nia
+OUT TELL 950189 critic SAID jonah saw  claims  backs  denies  false  kept : I saw Ren by Maple House at about 21:55
+OUT TELL 950189 critic SAID jonah heard  claims  backs  denies  false  kept : Nothing that I heard of
+OUT TELL 950189 critic SAID ren saw  claims  backs  denies  false  kept : I saw nothing out of the way
+OUT TELL 950189 critic SAID ren heard  claims  backs  denies  false  kept : Nothing that I heard of
+OUT TELL 950189 critic SAID ren where  claims cedar-house backs  denies  false True kept : I was at Cedar House
+OUT TELL 950189 critic SAID nia about ren claims  backs  denies  false  kept : It was Ren. I looked Ren in the face. Ren and I have been at odds for a long while
+OUT TELL 950189 critic SAID soren about ren claims  backs  denies  false  kept True: I have nothing to say about Ren
+OUT TELL 950189 critic SAID hugo about ren claims  backs  denies  false  kept : I have nothing to say about Ren
+OUT TELL 950189 critic SAID maren where  claims willow-house backs  denies  false True kept : I was at home
+OUT TELL 950189 critic SAID nia about maren claims  backs  denies  false  kept : Maren and I have been at odds for a long while
+OUT TELL 950189 critic SAID soren about maren claims  backs  denies  false  kept : I saw Maren have a row with Nia
+OUT TELL 950189 critic SAID hugo about maren claims  backs  denies  false  kept : I saw Maren have a row with Nia
+OUT TELL 950189 critic SAID ren about maren claims  backs  denies  false  kept : I have nothing to say about Maren
+OUT TELL 950189 critic SAID maren about ren claims  backs  denies  false  kept : I have nothing to say about Ren
+OUT TELL 950189 critic SAID soren where  claims cinder-street backs  denies  false  kept : I was out on the lane
+OUT TELL 950189 critic SAID hugo about soren claims  backs  denies  false  kept : I have nothing to say about Soren
+OUT TELL 950189 critic SAID ren about soren claims  backs  denies  false  kept : I have nothing to say about Soren
+OUT TELL 950189 critic SAID maren about soren claims  backs  denies  false  kept : I have nothing to say about Soren
+OUT TELL 950189 critic SAID maren saw  claims  backs  denies  false  kept : I saw somebody by Maple House at about 21:09. I took it for Mira
+OUT TELL 950189 critic SAID mira where  claims ash-house backs  denies  false  kept : I was at home
+OUT TELL 950189 critic SAID nia about mira claims  backs  denies  false  kept : I have nothing to say about Mira
+OUT TELL 950189 critic SAID soren about mira claims  backs  denies  false  kept : I have nothing to say about Mira
+OUT TELL 950189 critic SAID hugo about mira claims  backs  denies  false  kept : I have nothing to say about Mira
+OUT TELL 950189 critic SAID cora saw  claims  backs  denies  false  kept : I saw nothing out of the way
+OUT TELL 950189 critic SAID cora heard  claims  backs  denies  false  kept : Nothing that I heard of
+OUT TELL 950189 critic SAID jonah about mira claims  backs mira denies  false  kept : Mira was at home with me at 22:47. I can swear to that
+OUT TELL 950189 critic SAID maren about mira claims  backs mira denies  false  kept : I saw somebody by Maple House at about 21:09. I took it for Mira. Mira was at Ash House with me at 22:47. I can swear to that
+OUT TELL 950189 critic SAID ren about mira claims  backs  denies  false  kept : I have nothing to say about Mira
+OUT TELL 950189 critic SAID maren heard  claims  backs  denies  false  kept : Nothing that I heard of
+OUT TELL 950189 critic SAID mira saw  claims  backs  denies  false  kept : I saw nothing out of the way
+OUT TELL 950189 critic SAID mira heard  claims  backs  denies  false  kept : Nothing that I heard of
+OUT TELL 950189 critic SAID adele saw  claims  backs  denies  false  kept : I saw nothing out of the way
+OUT TELL 950189 critic SAID adele heard  claims  backs  denies  false  kept : Nothing that I heard of
+OUT TELL 950189 critic SAID jonah where  claims ash-house backs  denies  false  kept : I was at home
+OUT TELL 950189 critic SAID nia about jonah claims  backs  denies  false  kept : I have nothing to say about Jonah
+OUT TELL 950189 critic SAID soren about jonah claims  backs  denies  false  kept : I have nothing to say about Jonah
+OUT TELL 950189 critic SAID hugo about jonah claims  backs  denies  false  kept : I have nothing to say about Jonah
+OUT TELL 950189 critic SAID cora about jonah claims  backs  denies  false  kept : I have nothing to say about Jonah
+OUT TELL 950189 critic SAID ren about jonah claims  backs  denies  false  kept : I have nothing to say about Jonah
+OUT TELL 950189 critic SAID mira about jonah claims  backs jonah denies  false  kept : Jonah was at home with me at 22:47. I can swear to that
+OUT TELL 950189 critic SAID maren about jonah claims  backs jonah denies  false  kept : Jonah was at Ash House with me at 22:47. I can swear to that
+OUT TELL 950189 critic SAID adele about jonah claims  backs jonah denies  false  kept : Jonah was at home with me at 22:47. I can swear to that
+OUT TELL 950189 critic SAID cora about maren claims  backs  denies  false  kept : I have nothing to say about Maren
+OUT TELL 950189 critic SAID jonah about maren claims  backs  denies  false  kept : I have nothing to say about Maren
+OUT TELL 950189 critic SAID mira about maren claims  backs  denies  false  kept : I have nothing to say about Maren
+OUT TELL 950189 critic SAID adele about maren claims  backs  denies  false  kept : I have nothing to say about Maren
+OUT TELL 950189 critic SAID hugo where  claims cinder-street backs  denies  false  kept : I was out on the lane
+OUT TELL 950189 critic SAID nia about hugo claims  backs  denies  false  kept : I have nothing to say about Hugo
+OUT TELL 950189 critic SAID soren about hugo claims  backs  denies  false  kept True: I have nothing to say about Hugo
+OUT TELL 950189 critic SAID cora about hugo claims  backs  denies  false  kept : I have nothing to say about Hugo
+OUT TELL 950189 critic SAID ren about hugo claims  backs  denies  false  kept : I have nothing to say about Hugo
+OUT TELL 950189 critic SAID jonah about hugo claims  backs  denies  false  kept : I have nothing to say about Hugo
+OUT TELL 950189 critic SAID mira about hugo claims  backs  denies  false  kept : I have nothing to say about Hugo
+OUT TELL 950189 critic SAID maren about hugo claims  backs  denies  false  kept : I have nothing to say about Hugo
+OUT TELL 950189 critic SAID adele about hugo claims  backs  denies  false  kept : I have nothing to say about Hugo
+OUT TELL 950189 critic SAID nia where  claims maple-house backs  denies  false  kept : I was at home
+OUT TELL 950189 critic SAID adele where  claims ash-house backs  denies  false  kept : I was at home
+OUT TELL 950189 critic SAID adele about mira claims  backs mira denies  false  kept : Mira was at home with me at 22:47. I can swear to that
+OUT TELL 950189 critic SAID cora where  claims  backs  denies  false  kept : I could not tell you where I was, not to the minute

@@ -1,0 +1,600 @@
+OUT FORK day 11 plans ready bodies 0 open 0 kept 0: same
+OUT FORK day 23 plans planning bodies 0 open 1 kept 0: same
+OUT FORK day 27 plans ready bodies 0 open 0 kept 0: same
+OUT FORK day 28 plans ready bodies 0 open 1 kept 0: same
+OUT FORK day 29 plans ready bodies 0 open 1 kept 0: same
+OUT LONG 973003 112 boil turn grown 10 of 11 plans attempt:1 failed:1 | small brawl:3 lost:2 noise:2 theft:6 vandalism:6 | jailed 0 wrongly 0 | turned 28:off 38:everyone 49:off 79:small off 84:small on 97:everyone 106:small off | save kB 241 779 887 982 1096 1180 1018 1025 888
+OUT GROWS 973003 Life.Works.Did 0 180 203 218 221 225 239 272 297
+OUT GROWS 973003 Life.Journal.Weeks[].Lines[].Who 0 9 19 33 45 62 78 95 113
+OUT GROWS 973003 Life.Journal.Weeks[].Lines[].Names 0 9 19 33 45 62 78 95 113
+OUT GROWS 973003 Society.News[].HeardBy 0 0 10 12 12 12 32 51 75
+OUT GROWS 973003 Life.Journal.Weeks[].Lines 0 8 14 22 28 36 44 52 60
+OUT GROWS 973003 Life.Said 1 30 44 47 59 63 64 70 82
+OUT GROWS 973003 Agents[].Life.Moodlets 0 25 27 30 26 28 33 49 45
+OUT GROWS 973003 Society.News[].About 0 0 8 10 10 10 16 22 28
+OUT GROWS 973003 Society.Openings[].KnownBy 2 2 5 5 5 5 16 17 20
+OUT GROWS 973003 Life.Journal.Today[].Who 0 9 2 5 10 6 14 26 23
+OUT GROWS 973003 Life.Journal.Today[].Names 0 9 2 5 10 6 14 26 23
+OUT GROWS 973003 Town.Events[].Invited 0 6 5 18 23 26 21 53 35
+OUT GROWS 973003 Life.Works.Made 0 1 6 11 19 28 30 30 30
+OUT GROWS 973003 Society.News 0 0 4 5 5 5 8 11 14
+OUT GROWS 973003 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973003 Life.Family.People 9 11 11 12 12 12 12 16 17
+OUT GROWS 973003 Town.Events 4 8 7 12 11 11 10 14 15
+OUT FAULT 973003 boil turn save-differs .world.life.meals x4: day 22 01:36 only running: []
+OUT FORK day 59 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 71 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 83 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 85 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 107 plans ready bodies 0 open 2 kept 0: 1 places .world.life.family.occasions[]
+OUT LONG 973002 112 boil turn grown 13 of 13 plans heart:1 killing:1 passed:1 | small brawl:1 lost:1 noise:3 theft:2 vandalism:5 | jailed 1 wrongly 0 | turned 25:mine 44:small off 65:small on 66:small off 92:everyone 97:small on 107:off | save kB 241 698 930 1130 1227 1290 1423 1562 1350
+OUT GROWS 973002 Life.Journal.Weeks[].Lines[].Who 0 14 26 38 51 66 74 87 97
+OUT GROWS 973002 Life.Journal.Weeks[].Lines[].Names 0 14 26 38 51 66 74 87 97
+OUT GROWS 973002 Life.Said 1 25 38 57 76 98 107 112 114
+OUT GROWS 973002 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 59
+OUT GROWS 973002 Life.Purse.Better 0 18 31 40 50 58 61 66 67
+OUT GROWS 973002 Life.Journal.Days[].Lines[].Of 0 13 21 20 16 15 24 39 26
+OUT GROWS 973002 Agents[].Life.Goals.Held 0 16 25 29 34 38 41 46 43
+OUT GROWS 973002 Life.Bonds[].TrustEarned 0 7 14 18 26 28 37 42 34
+OUT GROWS 973002 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973002 Agents[].Life.Goals.Perks 0 4 10 11 17 21 24 26 22
+OUT GROWS 973002 Town.Seen.Steps 9 11 12 12 13 14 17 17 17
+OUT FAULT 973002 boil turn goes-on-differently .world.life.family.occasions[] x1: day 107 23:03 plans ready bodies 0 open 2 kept 0: 1 vs 0; first {"eventId":"ev204","kind":"birthday","about":"finn","name":"Finn"} vs null
+OUT FAULT 973002 boil turn save-differs .world.life.family.occasions[] x1: day 106 23:03 2 vs 1; first {"eventId":"ev204","kind":"birthday","about":"finn","name":"Finn"} vs {"eventId":"ev214","kind":"birthday","about":"tess","name":"Tess"}
+OUT FAULT 973002 boil turn save-differs .world.life.journal.days[] x1: day 106 23:03 29 vs 28; first {"day":78,"household":"ash","lines":[{"id":"j5427","day":78,"minute":460,"kind":"offended" vs {"day":79,"household":"ash","lines":[{"id":"j5502","day":79,"minute":209,"kind":"birthday"
+OUT FAULT 973002 boil turn save-differs .world.life.meals x2: day 70 18:42 only running: []
+OUT FORK day 18 plans planning bodies 0 open 1 kept 0: same
+OUT FORK day 39 plans ready bodies 0 open 2 kept 0: same
+OUT FORK day 53 plans ready bodies 0 open 1 kept 0: same
+OUT FORK day 86 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 90 plans  bodies 0 open 0 kept 0: same
+OUT LONG 973001 112 boil turn grown 13 of 13 plans attempt:1 failed:1 killing:2 passed:2 | small brawl:1 lost:1 noise:1 theft:1 vandalism:5 | jailed 1 wrongly 0 | turned 48:small off 53:off 54:everyone 60:mine 93:small on 96:small off 110:everyone | save kB 241 732 942 1173 1170 1453 1596 1495 1318
+OUT GROWS 973001 Society.Feelings[].Contributions[].Chain 1 420 645 908 1126 1625 1883 1750 1409
+OUT GROWS 973001 BondCity.Memories 7 196 328 516 674 959 1136 1014 900
+OUT GROWS 973001 Life.Journal.Weeks[].Lines[].Who 0 14 29 43 44 57 72 86 103
+OUT GROWS 973001 Life.Journal.Weeks[].Lines[].Names 0 14 29 43 44 57 72 86 103
+OUT GROWS 973001 Society.News[].HeardBy 0 6 8 17 17 41 59 63 63
+OUT GROWS 973001 Life.Said 1 39 47 65 90 117 123 126 127
+OUT GROWS 973001 Life.Journal.Weeks[].Lines 0 8 16 24 25 33 41 49 57
+OUT GROWS 973001 Agents[].Life.Goals.Held[].Done 0 34 57 72 87 108 133 126 117
+OUT GROWS 973001 Life.Journal.Today[].Who 2 3 3 17 31 50 33 47 49
+OUT GROWS 973001 Life.Journal.Today[].Names 2 3 3 17 31 50 33 47 49
+OUT GROWS 973001 Agents[].Action.Waypoints 9 2 14 15 4 18 27 17 19
+OUT GROWS 973001 Society.News[].About 0 6 8 12 12 20 24 26 26
+OUT GROWS 973001 Agents[].Life.Goals.Perks 0 8 15 18 18 23 32 30 30
+OUT GROWS 973001 Life.Works.Made 0 1 3 1 2 3 7 8 14
+OUT GROWS 973001 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973001 Society.News 0 3 4 6 6 10 12 13 13
+OUT GROWS 973001 Town.Seen.Steps 9 11 11 11 12 14 17 18 18
+OUT GROWS 973001 Agents[].Life.Avoid 0 4 8 11 13 26 16 18 18
+OUT GROWS 973001 Society.Openings[].KnownBy 2 2 2 8 8 14 16 15 13
+OUT GROWS 973001 Life.Journal.Today 1 3 3 9 19 26 17 25 24
+OUT GROWS 973001 Agents[].Life.Work.Been 0 8 10 11 11 12 16 17 14
+OUT FAULT 973001 boil turn save-differs .world.life.meals x5: day 17 11:48 only running: []
+OUT FORK day 41 plans planning bodies 0 open 2 kept 0: same
+OUT FORK day 49 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 75 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 76 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 100 plans planning bodies 0 open 0 kept 0: same
+OUT LONG 973004 112 boil turn grown 15 of 15 plans failed:3 passed:1 | small noise:1 vandalism:2 | jailed 0 wrongly 0 | turned 10:small off 45:off 65:everyone 71:mine 84:small on 91:small off 96:everyone | save kB 240 783 915 1154 1310 1501 1713 1688 1636
+OUT GROWS 973004 Society.Feelings[].Contributions[].Chain 0 494 725 1078 1433 1674 2128 2147 1957
+OUT GROWS 973004 Society.Feelings[].Contributions 0 409 590 841 1090 1254 1572 1557 1472
+OUT GROWS 973004 BondCity.Memories 7 200 337 555 767 903 1151 1110 1123
+OUT GROWS 973004 Society.News[].HeardBy 0 0 4 10 26 78 78 111 125
+OUT GROWS 973004 Life.Journal.Weeks[].Lines[].Who 0 11 27 41 48 61 74 87 101
+OUT GROWS 973004 Life.Journal.Weeks[].Lines[].Names 0 11 27 41 48 61 74 87 101
+OUT GROWS 973004 Life.Said 1 35 48 61 91 112 127 135 140
+OUT GROWS 973004 Agents[].Action.Waypoints 9 4 13 6 8 13 31 19 56
+OUT GROWS 973004 Agents[].Life.Goals.Held[].Done 0 21 44 61 79 84 108 118 126
+OUT GROWS 973004 Agents[].Life.Work.Shifts 0 106 110 110 110 104 130 138 148
+OUT GROWS 973004 Society.News[].About 0 0 2 6 12 26 26 32 46
+OUT GROWS 973004 Life.Journal.Weeks[].Lines 0 8 16 24 29 37 45 53 61
+OUT GROWS 973004 Life.Bonds[].TrustEarned 0 5 17 25 34 36 49 56 60
+OUT GROWS 973004 Life.Works.Made 0 1 4 0 4 3 8 19 30
+OUT GROWS 973004 Agents[].Life.Goals.Held 0 15 21 30 37 40 48 52 55
+OUT GROWS 973004 Society.News 0 0 1 3 6 13 13 16 23
+OUT GROWS 973004 Society.Openings[].KnownBy 2 2 5 8 15 30 30 32 30
+OUT GROWS 973004 Town.Events[].Invited 0 8 1 33 14 52 27 35 29
+OUT GROWS 973004 Life.Journal.Today[].Who 0 4 4 18 52 37 53 51 66
+OUT GROWS 973004 Life.Journal.Today[].Names 0 4 4 18 52 37 53 51 66
+OUT GROWS 973004 Society.Kin 1 1 1 6 11 18 22 22 22
+OUT GROWS 973004 Agents[].Life.Goals.Perks 0 3 13 17 20 20 27 29 28
+OUT GROWS 973004 Life.Journal.Today 0 2 3 11 27 20 27 25 35
+OUT GROWS 973004 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973004 Life.Family.People[].Parents 0 0 0 4 8 12 14 14 14
+OUT GROWS 973004 Agents[].Life.Work.Been 0 11 11 12 12 11 13 14 16
+OUT GROWS 973004 Life.Works.Broken 0 3 4 5 8 5 6 11 12
+OUT FAULT 973004 boil turn save-differs .world.life.meals x2: day 48 11:57 only running: []
+OUT FORK day 19 plans planning bodies 0 open 1 kept 0: 1 places .world.life.meals
+OUT FORK day 35 plans ready bodies 0 open 1 kept 0: same
+OUT FORK day 58 plans planning bodies 0 open 0 kept 0: 1 places .world.life.crime.events[]
+OUT FORK day 77 plans ready bodies 0 open 1 kept 0: same
+OUT FORK day 94 plans planning bodies 0 open 3 kept 2: same
+OUT LONG 973012 112 boil keep grown 8 of 9 plans attempt:3 failed:2 heart:1 killing:4 passed:1 | small brawl:1 lost:2 noise:4 theft:5 vandalism:8 | jailed 5 wrongly 0 | turned  | save kB 242 703 862 948 1075 1175 1101 969 925
+OUT GROWS 973012 Life.Crime.Cases[].Stays 0 205 417 471 506 718 924 979 955
+OUT GROWS 973012 Life.Crime.Clues 0 21 33 44 44 75 102 124 145
+OUT GROWS 973012 Life.Crime.Cases[].Statements 0 14 37 41 38 58 78 117 129
+OUT GROWS 973012 Life.Journal.Weeks[].Lines[].Who 0 13 26 38 52 65 79 93 109
+OUT GROWS 973012 Life.Journal.Weeks[].Lines[].Names 0 13 26 38 52 65 79 93 109
+OUT GROWS 973012 Life.Crime.Plans[].Seen 0 10 10 17 29 42 45 61 79
+OUT GROWS 973012 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973012 Life.Crime.Cases[].Statements[].Clues 0 7 13 16 15 26 34 41 46
+OUT GROWS 973012 Life.Crime.Cases[].Looked 0 4 12 13 14 12 22 35 45
+OUT GROWS 973012 Life.Crime.Plans[].Steps 0 4 12 16 20 28 32 36 48
+OUT GROWS 973012 Life.Crime.Cases[].Suspects 0 5 10 10 10 15 25 29 31
+OUT GROWS 973012 Life.Said 1 29 37 42 52 56 59 62 71
+OUT GROWS 973012 Society.News[].HeardBy 0 0 7 30 38 42 54 54 54
+OUT GROWS 973012 Society.News[].About 0 0 6 20 22 26 34 34 34
+OUT GROWS 973012 Life.Crime.Grudges[].Wounds[].Counted 0 0 8 17 22 34 34 32 33
+OUT GROWS 973012 Life.Crime.Grudges[].Wounds 0 0 3 3 7 15 18 13 16
+OUT GROWS 973012 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973012 Life.Crime.Cases 0 3 6 7 7 10 12 13 14
+OUT GROWS 973012 Life.Crime.Plans 0 1 3 4 5 7 8 9 12
+OUT GROWS 973012 Society.News 0 0 3 10 11 13 17 17 17
+OUT GROWS 973012 Life.Crime.Grudges 0 0 3 4 8 16 17 10 14
+OUT GROWS 973012 Life.Family.People 9 11 11 12 12 12 14 14 16
+OUT FAULT 973012 boil keep clue-of-a-dead-plan x1: day 111 03:33 k450 A page of times, with Soren's name at the top
+OUT FAULT 973012 boil keep goes-on-differently .world.life.crime.events[] x1: day 58 09:33 plans planning bodies 0 open 0 kept 0: 80 vs 75; first {"serial":80,"kind":"statement","at":33695.70000000186,"caseId":"c59","who":"ren","other": vs {"serial":85,"kind":"cold","at":38400.000000002154,"caseId":"c8","text":"The killing of Ad
+OUT FAULT 973012 boil keep goes-on-differently .world.life.meals x1: day 19 16:09 plans planning bodies 0 open 1 kept 0: only running: []
+OUT FAULT 973012 boil keep save-differs .world.life.crime.events[] x1: day 57 09:33 80 vs 69; first {"serial":74,"kind":"statement","at":33600.30000000186,"caseId":"c59","who":"ada","other": vs {"serial":85,"kind":"cold","at":38400.000000002154,"caseId":"c8","text":"The killing of Ad
+OUT FAULT 973012 boil keep save-differs .world.life.meals x3: day 18 16:09 only running: []
+OUT FORK day 27 plans ready bodies 0 open 2 kept 0: same
+OUT FORK day 41 plans ready bodies 0 open 1 kept 0: same
+OUT FORK day 45 plans  bodies 0 open 2 kept 0: same
+OUT FORK day 81 plans ready bodies 0 open 2 kept 1: same
+OUT FORK day 106 plans planning bodies 0 open 1 kept 0: same
+OUT LONG 973013 112 boil keep grown 9 of 9 plans attempt:3 failed:4 killing:1 | small brawl:1 noise:1 theft:5 vandalism:19 | jailed 4 wrongly 0 | turned  | save kB 240 771 841 998 1065 1146 1134 987 1033
+OUT GROWS 973013 Life.Crime.Cases[].Stays 0 310 574 627 751 610 692 1016 976
+OUT GROWS 973013 Life.Journal.Weeks[].Lines[].Who 0 15 31 42 56 68 82 97 111
+OUT GROWS 973013 Life.Journal.Weeks[].Lines[].Names 0 15 31 42 56 68 82 97 111
+OUT GROWS 973013 Life.Crime.Cases[].Statements 0 16 54 63 67 71 73 101 115
+OUT GROWS 973013 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973013 Society.News[].HeardBy 0 0 2 6 9 23 25 25 34
+OUT GROWS 973013 Life.Crime.Plans[].Seen 0 20 16 18 32 36 38 47 56
+OUT GROWS 973013 Life.Said 1 28 33 42 48 55 64 64 68
+OUT GROWS 973013 Life.Works.Made 0 1 0 6 13 20 30 27 30
+OUT GROWS 973013 Life.Crime.Plans[].Steps 0 8 12 16 20 24 28 32 36
+OUT GROWS 973013 Society.News[].About 0 0 2 4 6 12 14 14 18
+OUT GROWS 973013 Life.Crime.Grudges[].Wounds[].Counted 0 11 11 17 19 23 19 18 31
+OUT GROWS 973013 Life.Crime.Plans[].Notices 0 1 1 1 3 3 8 9 12
+OUT GROWS 973013 Town.Events[].Invited 0 8 19 13 13 19 7 13 22
+OUT GROWS 973013 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973013 Life.Crime.Grudges[].Wounds 0 11 10 15 16 19 16 14 23
+OUT GROWS 973013 Life.Crime.Cases[].Suspects 0 5 10 12 13 12 13 15 18
+OUT GROWS 973013 Life.Crime.Grudges 0 10 9 15 14 16 13 14 18
+OUT GROWS 973013 Life.Crime.Cases 0 4 9 10 11 10 11 13 14
+OUT FAULT 973013 boil keep save-differs .world.life.journal.days[] x2: day 44 22:36 29 vs 28; first {"day":16,"household":"ash","lines":[{"id":"j547","day":16,"minute":343,"kind":"skill","te vs {"day":17,"household":"ash","lines":[{"id":"j577","day":17,"minute":360,"kind":"bought","t
+OUT FAULT 973013 boil keep save-differs .world.life.meals x4: day 40 10:36 only running: []
+OUT FORK day 25 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 34 plans ready bodies 0 open 1 kept 0: same
+OUT FORK day 63 plans planning bodies 0 open 1 kept 0: same
+OUT FORK day 98 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 99 plans  bodies 0 open 0 kept 0: same
+OUT LONG 973014 112 boil keep grown 10 of 10 plans attempt:2 failed:4 heart:2 killing:1 | small brawl:3 lost:2 noise:5 theft:2 vandalism:11 | jailed 2 wrongly 0 | turned  | save kB 242 688 959 1206 1429 1455 1551 1366 1220
+OUT GROWS 973014 Life.Crime.Cases[].Stays 0 158 351 574 921 1050 1063 1136 1219
+OUT GROWS 973014 Society.News[].HeardBy 0 0 0 0 6 22 50 55 62
+OUT GROWS 973014 Life.Crime.Plans[].Seen 0 8 10 12 25 41 58 72 81
+OUT GROWS 973014 Life.Journal.Weeks[].Lines[].Who 0 13 26 40 54 68 80 93 108
+OUT GROWS 973014 Life.Journal.Weeks[].Lines[].Names 0 13 26 40 54 68 80 93 108
+OUT GROWS 973014 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973014 Life.Crime.Clues 0 16 26 32 58 60 64 84 89
+OUT GROWS 973014 Life.Crime.Cases[].Statements 0 4 10 24 55 67 85 70 79
+OUT GROWS 973014 Life.Said 0 27 42 65 81 92 97 99 103
+OUT GROWS 973014 Life.Crime.Plans[].Steps 0 8 12 16 20 24 28 32 40
+OUT GROWS 973014 Society.News[].About 0 0 0 0 2 6 14 16 20
+OUT GROWS 973014 Life.Crime.Cases[].Looked 0 12 13 15 27 31 37 35 43
+OUT GROWS 973014 Life.Crime.Grudges[].Wounds[].Counted 0 1 4 6 12 19 23 21 27
+OUT GROWS 973014 Society.Openings[].KnownBy 2 2 2 2 7 16 26 23 20
+OUT GROWS 973014 Life.Crime.Cases[].Statements[].Clues 0 2 5 8 17 17 18 22 28
+OUT GROWS 973014 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973014 Life.Crime.Plans[].Notices 0 2 4 4 5 5 6 8 12
+OUT GROWS 973014 Life.Crime.Grudges[].Wounds 0 1 4 5 11 15 18 15 15
+OUT GROWS 973014 Life.Crime.Cases[].Suspects 0 2 4 5 9 10 10 12 12
+OUT FAULT 973014 boil keep save-differs .world.life.journal.days[] x2: day 33 21:15 29 vs 28; first {"day":5,"household":"ash","lines":[{"id":"j92","day":5,"minute":720,"kind":"dark","text": vs {"day":6,"household":"ash","lines":[{"id":"j111","day":6,"minute":30,"kind":"friends","tex
+OUT FORK day 41 plans  bodies 0 open 3 kept 0: same
+OUT FORK day 47 plans ready bodies 0 open 3 kept 0: same
+OUT FORK day 89 plans planning bodies 0 open 3 kept 1: same
+OUT FORK day 91 plans ready bodies 0 open 0 kept 1: same
+OUT FORK day 99 plans  bodies 0 open 1 kept 0: same
+OUT LONG 973011 112 boil keep grown 11 of 11 plans attempt:2 failed:5 heart:1 killing:1 | small brawl:1 lost:1 noise:4 theft:4 vandalism:13 | jailed 1 wrongly 0 | turned  | save kB 241 805 1043 1161 1367 1537 1591 1422 1255
+OUT GROWS 973011 Life.Crime.Clues 0 14 23 47 51 141 152 154 159
+OUT GROWS 973011 Life.Journal.Weeks[].Lines[].Who 0 14 29 44 58 70 85 103 118
+OUT GROWS 973011 Life.Journal.Weeks[].Lines[].Names 0 14 29 44 58 70 85 103 118
+OUT GROWS 973011 Life.Crime.Plans[].Seen 0 5 13 24 25 39 59 74 83
+OUT GROWS 973011 Life.Said 0 37 52 66 81 98 111 123 125
+OUT GROWS 973011 Society.News[].HeardBy 0 0 0 23 23 37 45 55 55
+OUT GROWS 973011 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973011 Life.Works.Made 0 0 2 1 2 1 0 9 20
+OUT GROWS 973011 Life.Crime.Cases[].Looked 0 12 21 37 48 59 56 64 64
+OUT GROWS 973011 Life.Crime.Plans[].Steps 0 4 8 16 20 24 28 32 36
+OUT GROWS 973011 Life.Crime.Cases[].Statements[].Clues 0 7 10 13 16 19 23 27 28
+OUT GROWS 973011 Town.Events[].Invited 0 10 5 35 22 29 15 32 32
+OUT GROWS 973011 Society.News[].About 0 0 0 8 8 12 14 16 16
+OUT GROWS 973011 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973011 Town.Seen.Steps 9 11 11 11 12 14 16 18 18
+OUT GROWS 973011 Agents[].Life.Goals.Perks 0 7 12 14 18 21 22 25 23
+OUT GROWS 973011 Society.Openings[].KnownBy 2 2 2 14 14 16 22 23 19
+OUT GROWS 973011 Life.Family.People[].Parents 0 0 2 6 10 14 14 14 14
+OUT FAULT 973011 boil keep save-differs .world.life.journal.days[] x1: day 98 21:33 29 vs 28; first {"day":70,"household":"ash","lines":[{"id":"j4732","day":70,"minute":196,"kind":"birthday" vs {"day":71,"household":"ash","lines":[{"id":"j4859","day":71,"minute":30,"kind":"feud","tex
+OUT FAULT 973011 boil keep save-differs .world.life.meals x3: day 40 08:48 only running: []
+OUT FORK day 20 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 28 plans  bodies 0 open 0 kept 0: 1 places .world.life.meals
+OUT FORK day 76 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 78 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 97 plans  bodies 0 open 0 kept 0: 1 places .world.life.crime.events[]
+OUT LONG 973024 112 plain keep grown 12 of 12 plans  | small brawl:1 lost:5 noise:5 theft:6 vandalism:2 | jailed 0 wrongly 0 | turned  | save kB 241 729 931 1006 1087 1337 1344 1215 1257
+OUT GROWS 973024 Life.Crime.Cases[].Stays 0 72 414 489 265 810 1002 904 576
+OUT GROWS 973024 BondCity.Memories 7 208 315 379 514 703 673 575 703
+OUT GROWS 973024 Agents[].Memory[].Participants 1 445 504 482 518 681 683 667 694
+OUT GROWS 973024 Agents[].Memory 1 284 304 306 322 412 416 398 414
+OUT GROWS 973024 Life.Journal.Weeks[].Lines[].Who 0 10 23 36 49 63 75 90 102
+OUT GROWS 973024 Life.Journal.Weeks[].Lines[].Names 0 10 23 36 49 63 75 90 102
+OUT GROWS 973024 Life.Said 1 32 42 44 54 71 81 92 93
+OUT GROWS 973024 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973024 Life.Journal.Today[].Who 0 4 7 8 15 27 38 52 37
+OUT GROWS 973024 Life.Journal.Today[].Names 0 4 7 8 15 27 38 52 37
+OUT GROWS 973024 Agents[].Life.Goals.Held[].Done 0 26 36 50 62 75 83 76 82
+OUT GROWS 973024 Town.Events[].Invited 0 7 2 20 11 37 8 9 31
+OUT GROWS 973024 Life.Bonds[].TrustEarned 0 7 13 18 26 36 38 41 45
+OUT GROWS 973024 Society.News[].HeardBy 0 0 0 5 5 5 5 22 22
+OUT GROWS 973024 Agents[].Action.Waypoints 15 6 2 3 9 33 10 11 25
+OUT GROWS 973024 Life.Journal.Today 0 3 5 5 8 16 20 25 19
+OUT GROWS 973024 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973024 Life.Crime.Clues 0 6 19 19 11 24 25 25 19
+OUT GROWS 973024 Agents[].Life.PracticeGains 0 13 16 12 14 16 18 14 18
+OUT FAULT 973024 plain keep goes-on-differently .world.life.crime.events[] x1: day 97 23:03 plans  bodies 0 open 0 kept 0: 80 vs 74; first {"serial":116,"kind":"statement","at":92645.70000000532,"caseId":"c91","who":"tess","other vs {"serial":122,"kind":"reported","at":96810.00000000559,"caseId":"c101","who":"maren","text
+OUT FAULT 973024 plain keep goes-on-differently .world.life.meals x1: day 28 04:09 plans  bodies 0 open 0 kept 0: only running: []
+OUT FAULT 973024 plain keep save-differs .world.life.crime.events[] x1: day 96 23:03 80 vs 70; first {"serial":112,"kind":"clue","at":92640.30000000533,"caseId":"c91","who":"yara","ref":"k94" vs {"serial":122,"kind":"reported","at":96810.00000000559,"caseId":"c101","who":"maren","text
+OUT FAULT 973024 plain keep save-differs .world.life.journal.days[] x2: day 75 22:09 29 vs 28; first {"day":47,"household":"ash","lines":[{"id":"j1912","day":47,"minute":360,"kind":"bought"," vs {"day":48,"household":"ash","lines":[{"id":"j1957","day":48,"minute":504,"kind":"partners"
+OUT FAULT 973024 plain keep save-differs .world.life.meals x2: day 19 02:21 only running: []
+OUT FORK day 15 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 33 plans planning bodies 0 open 0 kept 0: same
+OUT FORK day 57 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 70 plans ready bodies 0 open 0 kept 0: 1 places .world.life.crime.events[]
+OUT FORK day 88 plans planning bodies 0 open 0 kept 0: same
+OUT LONG 973022 112 plain keep grown 10 of 10 plans attempt:1 failed:2 | small brawl:2 lost:3 noise:5 theft:2 vandalism:9 | jailed 1 wrongly 0 | turned  | save kB 241 768 1005 1179 1384 1487 1447 1220 1132
+OUT GROWS 973022 Life.Crime.Cases[].Stays 0 100 456 569 563 665 799 775 747
+OUT GROWS 973022 Life.Journal.Weeks[].Lines[].Who 0 13 27 41 55 70 83 99 116
+OUT GROWS 973022 Life.Journal.Weeks[].Lines[].Names 0 13 27 41 55 70 83 99 116
+OUT GROWS 973022 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973022 Society.News[].HeardBy 0 0 4 8 16 16 26 35 35
+OUT GROWS 973022 Agents[].Life.Moodlets 0 19 25 39 43 44 49 33 58
+OUT GROWS 973022 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973022 Life.Crime.Plans[].Steps 0 0 0 4 4 8 12 12 12
+OUT GROWS 973022 Town.Events[].Invited 0 9 10 31 23 30 33 22 31
+OUT GROWS 973022 Agents[].Action.Waypoints 20 2 11 11 23 16 28 33 30
+OUT GROWS 973022 Society.News[].About 0 0 2 4 8 8 12 14 14
+OUT FAULT 973022 plain keep goes-on-differently .world.life.crime.events[] x1: day 70 07:36 plans ready bodies 0 open 0 kept 0: 80 vs 77; first {"serial":100,"kind":"clue","at":56828.85000000322,"caseId":"c75","who":"magnus","ref":"k7 vs {"serial":103,"kind":"jailed","at":58200.0000000033,"caseId":"c66","who":"maren","ref":"u8
+OUT FAULT 973022 plain keep save-differs .world.life.crime.events[] x1: day 69 07:36 80 vs 77; first {"serial":100,"kind":"clue","at":56828.85000000322,"caseId":"c75","who":"magnus","ref":"k7 vs {"serial":103,"kind":"jailed","at":58200.0000000033,"caseId":"c66","who":"maren","ref":"u8
+OUT FAULT 973022 plain keep save-differs .world.life.meals x1: day 69 07:36 only running: []
+OUT FORK day 11 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 40 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 42 plans  bodies 0 open 0 kept 0: 1 places .world.life.crime.events[]
+OUT FORK day 64 plans  bodies 0 open 0 kept 0: 1 places .world.life.crime.events[]
+OUT FORK day 88 plans  bodies 0 open 0 kept 0: same
+OUT LONG 973021 112 plain keep grown 10 of 10 plans passed:2 | small brawl:3 lost:4 noise:6 theft:4 vandalism:3 | jailed 0 wrongly 0 | turned  | save kB 240 778 974 1091 1254 1442 1393 1359 1055
+OUT GROWS 973021 Life.Journal.Weeks[].Lines[].Who 0 12 24 36 50 63 78 92 111
+OUT GROWS 973021 Life.Journal.Weeks[].Lines[].Names 0 12 24 36 50 63 78 92 111
+OUT GROWS 973021 Life.Said 1 34 42 52 64 75 84 97 97
+OUT GROWS 973021 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973021 Society.News[].HeardBy 0 0 4 9 14 21 40 40 40
+OUT GROWS 973021 Life.Crime.Cases[].Statements 0 14 43 42 19 31 47 35 39
+OUT GROWS 973021 Life.Crime.Clues 0 14 19 14 17 19 20 17 27
+OUT GROWS 973021 Town.Events[].Invited 0 13 6 25 18 32 9 27 27
+OUT GROWS 973021 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973021 Society.News[].About 0 0 2 4 6 8 12 12 12
+OUT FAULT 973021 plain keep clue-of-a-dead-plan x1: day 80 03:33 k150 I saw Hugo standing about across from Adele's house, for no reason I could see
+OUT FAULT 973021 plain keep goes-on-differently .world.life.crime.events[] x2: day 42 05:21 plans  bodies 0 open 0 kept 0: 80 vs 73; first {"serial":25,"kind":"statement","at":16385.550000000843,"caseId":"c10","who":"maren","othe vs {"serial":32,"kind":"reported","at":20730.3000000011,"caseId":"c26","who":"maren","text":"
+OUT FAULT 973021 plain keep save-differs .world.life.crime.events[] x2: day 41 05:21 80 vs 73; first {"serial":25,"kind":"statement","at":16385.550000000843,"caseId":"c10","who":"maren","othe vs {"serial":32,"kind":"reported","at":20730.3000000011,"caseId":"c26","who":"maren","text":"
+OUT FAULT 973021 plain keep save-differs .world.life.meals x2: day 10 14:39 only running: []
+OUT FORK day 26 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 32 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 55 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 68 plans  bodies 0 open 1 kept 0: 1 places .world.life.crime.events[]
+OUT FORK day 100 plans  bodies 0 open 1 kept 0: same
+OUT LONG 973023 112 plain keep grown 10 of 10 plans failed:1 passed:1 talked:2 | small brawl:2 lost:3 noise:7 theft:3 vandalism:5 | jailed 0 wrongly 0 | turned  | save kB 241 771 951 1111 1312 1377 1479 1396 1011
+OUT GROWS 973023 Life.Journal.Weeks[].Lines[].Who 0 11 26 41 56 69 82 95 113
+OUT GROWS 973023 Life.Journal.Weeks[].Lines[].Names 0 11 26 41 56 69 82 95 113
+OUT GROWS 973023 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973023 Life.Said 1 33 39 48 67 85 92 93 95
+OUT GROWS 973023 Life.Crime.Plans[].Seen 0 0 0 13 6 6 6 29 29
+OUT GROWS 973023 Agents[].Action.Waypoints 15 2 6 3 20 28 19 13 34
+OUT GROWS 973023 Life.Crime.Plans[].Steps 0 0 0 4 4 8 16 16 16
+OUT GROWS 973023 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973023 Agents[].Life.Goals.Perks 0 8 14 16 19 21 31 31 26
+OUT FAULT 973023 plain keep goes-on-differently .world.life.crime.events[] x1: day 68 19:27 plans  bodies 0 open 1 kept 0: 80 vs 65; first {"serial":68,"kind":"statement","at":52380.150000002955,"caseId":"c54","who":"tess","ref": vs {"serial":83,"kind":"reported","at":64710.15000000372,"caseId":"c71","who":"jonah","text":
+OUT FAULT 973023 plain keep save-differs .world.life.crime.events[] x2: day 54 03:42 80 vs 78; first {"serial":32,"kind":"read","at":32464.0500000018,"caseId":"c12","who":"dev","ref":"k13","t vs {"serial":34,"kind":"reported","at":40230.15000000228,"caseId":"c26","who":"adele","text":
+OUT FAULT 973023 plain keep save-differs .world.life.meals x3: day 31 07:45 only running: []
+OUT FORK day 21 plans planning bodies 0 open 1 kept 0: same
+OUT FORK day 28 plans ready bodies 0 open 1 kept 0: same
+OUT FORK day 42 plans planning bodies 0 open 1 kept 0: same
+OUT FORK day 90 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 96 plans ready bodies 0 open 3 kept 0: same
+OUT LONG 973034 112 boil keep grown 6 of 6 plans attempt:1 failed:5 killing:1 | small brawl:2 lost:1 noise:4 theft:3 vandalism:13 | jailed 0 wrongly 0 | turned  | save kB 241 770 975 1058 1164 1217 1172 1105 683
+OUT GROWS 973034 Life.Crime.Cases[].Stays 0 255 564 769 671 603 709 796 899
+OUT GROWS 973034 Life.Journal.Weeks[].Lines[].Who 0 10 24 39 54 68 85 97 119
+OUT GROWS 973034 Life.Journal.Weeks[].Lines[].Names 0 10 24 39 54 68 85 97 119
+OUT GROWS 973034 Society.News[].HeardBy 0 3 7 12 14 14 29 59 59
+OUT GROWS 973034 Life.Crime.Clues 0 16 31 38 32 40 45 67 68
+OUT GROWS 973034 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973034 Life.Crime.Plans[].Seen 0 8 19 18 18 32 35 51 48
+OUT GROWS 973034 Life.Crime.Cases[].Statements 0 18 41 55 78 94 104 103 106
+OUT GROWS 973034 Society.News[].About 0 2 4 6 8 8 12 32 32
+OUT GROWS 973034 Life.Crime.Plans[].Steps 0 4 8 12 12 16 20 24 28
+OUT GROWS 973034 Life.Crime.Cases[].Looked 0 14 22 22 26 37 39 37 41
+OUT GROWS 973034 Society.News 0 1 2 3 4 4 6 16 16
+OUT GROWS 973034 Life.Crime.Cases[].Statements[].Clues 0 4 9 13 13 13 18 26 25
+OUT GROWS 973034 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973034 Life.Crime.Cases[].Suspects 0 2 5 7 8 7 9 16 16
+OUT GROWS 973034 Agents[].Action.Waypoints 9 2 6 13 6 8 23 8 13
+OUT GROWS 973034 Life.Crime.Cases 0 3 6 8 8 9 10 13 13
+OUT FAULT 973034 boil keep save-differs .world.life.journal.days[] x2: day 41 23:21 29 vs 28; first {"day":13,"household":"ash","lines":[{"id":"j404","day":13,"minute":30,"kind":"friends","t vs {"day":14,"household":"ash","lines":[{"id":"j459","day":14,"minute":30,"kind":"goal","text
+OUT FAULT 973034 boil keep save-differs .world.life.meals x3: day 20 11:03 only running: []
+OUT FORK day 25 plans ready bodies 0 open 1 kept 0: same
+OUT FORK day 33 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 87 plans ready bodies 0 open 1 kept 0: same
+OUT FORK day 87 plans ready bodies 0 open 1 kept 0: same
+OUT FORK day 94 plans  bodies 0 open 0 kept 0: same
+OUT LONG 973031 112 boil keep grown 11 of 11 plans attempt:1 failed:6 talked:1 | small brawl:2 lost:2 noise:8 theft:1 vandalism:9 | jailed 1 wrongly 0 | turned  | save kB 242 794 927 1240 1470 1614 1606 1469 1261
+OUT GROWS 973031 Life.Journal.Weeks[].Lines[].Who 0 13 27 39 52 67 85 102 121
+OUT GROWS 973031 Life.Journal.Weeks[].Lines[].Names 0 13 27 39 52 67 85 102 121
+OUT GROWS 973031 Life.Crime.Plans[].Seen 0 9 19 14 20 22 56 55 70
+OUT GROWS 973031 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973031 Life.Crime.Cases[].Statements 0 5 22 51 47 52 75 43 68
+OUT GROWS 973031 Life.Crime.Plans[].Steps 0 4 8 12 16 20 24 28 36
+OUT GROWS 973031 Life.Crime.Cases[].Looked 0 0 5 13 12 12 24 16 30
+OUT GROWS 973031 Life.Crime.Cases[].Statements[].Clues 0 2 5 11 12 10 15 16 26
+OUT GROWS 973031 Life.Crime.Grudges[].Wounds 0 0 1 3 5 11 12 15 15
+OUT GROWS 973031 Life.Crime.Plans[].Notices 0 2 3 4 4 6 7 14 14
+OUT GROWS 973031 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973031 Life.Crime.Grudges 0 1 2 5 6 12 12 13 13
+OUT GROWS 973031 Town.Events[].Invited 0 5 10 21 11 48 21 8 16
+OUT GROWS 973031 Agents[].Life.Avoid 0 5 8 9 13 22 17 24 17
+OUT FORK day 38 plans ready bodies 0 open 2 kept 0: same
+OUT FORK day 38 plans ready bodies 0 open 0 kept 0: same
+OUT FORK day 47 plans planning bodies 0 open 0 kept 0: same
+OUT FORK day 56 plans ready bodies 0 open 2 kept 0: same
+OUT FORK day 63 plans planning bodies 0 open 0 kept 0: same
+OUT LONG 973032 112 boil keep grown 12 of 12 plans failed:6 killing:1 talked:1 | small brawl:2 noise:3 theft:4 vandalism:13 | jailed 0 wrongly 0 | turned  | save kB 240 793 947 1256 1434 1413 1588 1633 1417
+OUT GROWS 973032 Life.Crime.Cases[].Stays 0 97 361 628 552 758 993 1052 1273
+OUT GROWS 973032 Life.Journal.Weeks[].Lines[].Who 0 11 25 39 53 68 82 97 114
+OUT GROWS 973032 Life.Journal.Weeks[].Lines[].Names 0 11 25 39 53 68 82 97 114
+OUT GROWS 973032 Life.Crime.Plans[].Seen 0 8 9 16 21 32 54 50 62
+OUT GROWS 973032 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973032 Life.Crime.Clues 0 24 29 122 30 49 79 51 61
+OUT GROWS 973032 Life.Said 1 39 45 59 78 92 97 102 104
+OUT GROWS 973032 Life.Crime.Cases[].Statements 0 11 43 64 71 86 85 77 91
+OUT GROWS 973032 Life.Crime.Plans[].Steps 0 4 8 12 16 24 28 32 36
+OUT GROWS 973032 Society.News[].HeardBy 0 0 0 10 25 34 36 36 38
+OUT GROWS 973032 Life.Crime.Cases[].Looked 0 4 19 22 24 34 34 34 36
+OUT GROWS 973032 Life.Crime.Grudges[].Wounds[].Counted 0 5 7 12 17 17 21 36 28
+OUT GROWS 973032 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973032 Society.News[].About 0 0 0 4 8 10 12 12 14
+OUT GROWS 973032 Life.Crime.Plans[].Notices 0 1 3 4 7 8 10 12 12
+OUT GROWS 973032 Life.Crime.Cases[].Statements[].Clues 0 2 10 13 12 14 17 15 16
+OUT FAULT 973032 boil keep save-differs .world.life.meals x1: day 62 14:30 only running: []
+OUT FORK day 25 plans planning bodies 0 open 0 kept 0: same
+OUT FORK day 68 plans ready bodies 0 open 2 kept 0: same
+OUT FORK day 84 plans ready bodies 0 open 0 kept 0: same
+OUT FORK day 91 plans planning bodies 0 open 0 kept 1: same
+OUT FORK day 93 plans planning bodies 0 open 1 kept 0: same
+OUT LONG 973033 112 boil keep grown 13 of 13 plans attempt:3 failed:4 passed:1 talked:1 | small brawl:2 noise:8 theft:3 vandalism:11 | jailed 3 wrongly 0 | turned  | save kB 241 779 1053 1334 1569 1612 1807 1626 1525
+OUT GROWS 973033 Life.Crime.Cases[].Stays 0 195 577 820 928 893 1325 1757 1481
+OUT GROWS 973033 Life.Crime.Plans[].Seen 0 10 12 27 34 39 63 75 97
+OUT GROWS 973033 Society.News[].HeardBy 0 0 3 7 18 64 74 74 76
+OUT GROWS 973033 Life.Journal.Weeks[].Lines[].Who 0 11 24 37 50 64 78 92 107
+OUT GROWS 973033 Life.Journal.Weeks[].Lines[].Names 0 11 24 37 50 64 78 92 107
+OUT GROWS 973033 Life.Crime.Cases[].Statements 0 24 56 53 54 87 107 109 107
+OUT GROWS 973033 Life.Crime.Clues 0 8 41 75 75 80 121 121 116
+OUT GROWS 973033 Life.Said 1 33 46 65 82 93 105 115 118
+OUT GROWS 973033 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973033 Life.Crime.Cases[].Looked 0 3 6 7 18 33 38 40 42
+OUT GROWS 973033 Life.Crime.Plans[].Steps 0 4 8 12 20 24 24 36 40
+OUT GROWS 973033 Society.News[].About 0 0 2 4 8 22 24 24 26
+OUT GROWS 973033 Society.Openings[].KnownBy 2 2 4 7 11 27 32 28 26
+OUT GROWS 973033 Life.Crime.Cases[].Statements[].Clues 0 4 17 22 22 31 34 36 33
+OUT GROWS 973033 Town.Events[].Invited 0 2 4 22 20 59 12 16 31
+OUT GROWS 973033 Society.News 0 0 1 2 4 11 12 12 13
+OUT GROWS 973033 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973033 Life.Crime.Cases[].Suspects 0 2 6 8 10 11 12 19 18
+OUT GROWS 973033 Life.Crime.Plans[].Notices 0 0 3 4 6 6 8 12 13
+OUT GROWS 973033 Town.Seen.Steps 9 11 11 11 12 15 16 17 17
+OUT GROWS 973033 Life.Crime.Cases 0 2 7 10 11 11 14 15 14
+OUT FAULT 973033 boil keep clue-of-a-dead-plan x1: day 50 11:21 k201 A note, pushed under the door
+OUT FAULT 973033 boil keep save-differs .world.life.meals x1: day 24 15:06 only running: []
+OUT FORK day 14 plans ready bodies 0 open 0 kept 0: same
+OUT FORK day 65 plans  bodies 0 open 2 kept 0: same
+OUT FORK day 81 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 95 plans planning bodies 0 open 1 kept 0: 1 places .world.life.family.occasions[]
+OUT FORK day 104 plans ready bodies 0 open 1 kept 0: 1 places .world.life.family.occasions[]
+OUT LONG 973044 112 boil turn grown 9 of 10 plans attempt:2 failed:1 killing:1 passed:3 | small brawl:2 noise:5 theft:5 vandalism:11 | jailed 2 wrongly 0 | turned 39:mine 52:everyone 59:mine 66:everyone 86:mine 88:everyone 107:small off | save kB 241 746 915 1009 1036 1068 1065 1001 861
+OUT GROWS 973044 Life.Works.Did 0 172 197 210 185 198 209 224 268
+OUT GROWS 973044 Life.Journal.Weeks[].Lines[].Who 0 13 25 35 47 58 72 85 100
+OUT GROWS 973044 Life.Journal.Weeks[].Lines[].Names 0 13 25 35 47 58 72 85 100
+OUT GROWS 973044 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973044 Life.Crime.Plans[].Seen 0 6 17 25 25 25 45 44 44
+OUT GROWS 973044 Life.Crime.Plans[].Steps 0 4 8 12 16 20 24 28 32
+OUT GROWS 973044 Society.News[].HeardBy 0 0 0 0 11 16 16 26 26
+OUT GROWS 973044 Life.Said 1 33 42 50 50 52 59 60 64
+OUT GROWS 973044 Life.Journal.Today[].Who 2 4 9 13 6 21 18 19 18
+OUT GROWS 973044 Life.Journal.Today[].Names 2 4 9 13 6 21 18 19 18
+OUT GROWS 973044 Life.Crime.Cases[].Looked 0 3 16 19 19 28 36 35 30
+OUT GROWS 973044 Society.News[].About 0 0 0 0 4 6 6 12 12
+OUT GROWS 973044 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973044 Life.Works.Broken 0 3 5 6 6 5 8 8 12
+OUT FAULT 973044 boil turn clue-of-a-dead-plan x4: day 78 03:33 k252 A page of times, with Mira's name at the top
+OUT FAULT 973044 boil turn goes-on-differently .world.life.family.occasions[] x2: day 95 21:24 plans planning bodies 0 open 1 kept 0: 1 vs 0; first {"eventId":"ev139","kind":"birthday","about":"adele","name":"Adele"} vs null
+OUT FAULT 973044 boil turn save-differs .world.life.family.occasions[] x2: day 94 21:24 1 vs 0; first {"eventId":"ev139","kind":"birthday","about":"adele","name":"Adele"} vs null
+OUT FAULT 973044 boil turn save-differs .world.life.journal.days[] x2: day 64 20:21 29 vs 28; first {"day":36,"household":"ash","lines":[{"id":"j1385","day":36,"minute":360,"kind":"bought"," vs {"day":37,"household":"ash","lines":[{"id":"j1430","day":37,"minute":30,"kind":"goal_step"
+OUT FAULT 973044 boil turn save-differs .world.life.meals x2: day 13 17:57 only running: []
+OUT FORK day 12 plans ready bodies 0 open 0 kept 0: same
+OUT FORK day 24 plans ready bodies 0 open 3 kept 0: same
+OUT FORK day 35 plans  bodies 1 open 0 kept 0: same
+OUT FORK day 82 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 86 plans  bodies 0 open 1 kept 0: same
+OUT LONG 973043 112 boil turn grown 13 of 15 plans failed:3 killing:3 passed:1 | small brawl:3 lost:1 noise:3 theft:1 vandalism:9 | jailed 1 wrongly 0 | turned 26:small off 41:small on 73:mine 79:small off 87:small on 104:small off 105:small on | save kB 240 706 779 939 1008 1138 1226 1358 1388
+OUT GROWS 973043 Society.Feelings[].Contributions[].Chain 1 370 495 617 659 779 1071 1118 1221
+OUT GROWS 973043 Society.Feelings[].Contributions 1 294 415 492 520 614 832 889 952
+OUT GROWS 973043 BondCity.Memories 7 181 269 307 321 442 568 655 749
+OUT GROWS 973043 Agents[].Appearance.Extras 1197 1332 1332 1601 1603 1604 2005 2007 2008
+OUT GROWS 973043 Agents[].Memory[].Participants 5 382 415 512 535 594 784 795 835
+OUT GROWS 973043 Agents[].Memory 3 247 261 330 344 374 457 485 515
+OUT GROWS 973043 Society.Feelings 72 98 98 142 148 149 231 229 228
+OUT GROWS 973043 Life.Said 1 30 37 43 54 73 93 108 122
+OUT GROWS 973043 Society.Feelings[].Contributions[].Together[] 0 89 126 155 130 145 189 189 196
+OUT GROWS 973043 Society.Feelings[].Contributions[].Together 0 85 123 141 117 139 180 175 183
+OUT GROWS 973043 Life.Journal.Weeks[].Lines[].Who 0 11 26 40 54 69 82 95 109
+OUT GROWS 973043 Life.Journal.Weeks[].Lines[].Names 0 11 26 40 54 69 82 95 109
+OUT GROWS 973043 BondCity.Bonds 12 46 62 60 66 76 110 118 120
+OUT GROWS 973043 Society.News[].HeardBy 0 0 16 26 32 36 52 52 77
+OUT GROWS 973043 Life.Bonds 36 45 45 66 66 66 105 105 105
+OUT GROWS 973043 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973043 Relationships 11 23 32 32 37 43 61 65 68
+OUT GROWS 973043 Town.Events[].Invited 0 3 7 11 16 27 15 27 46
+OUT GROWS 973043 Life.Journal.Today[].Who 2 3 12 20 14 18 31 25 41
+OUT GROWS 973043 Life.Journal.Today[].Names 2 3 12 20 14 18 31 25 41
+OUT GROWS 973043 Agents[].Life.Goals.Held[].Done 0 26 36 45 54 60 74 74 80
+OUT GROWS 973043 Agents[].Action.Waypoints 9 18 6 8 20 16 18 32 42
+OUT GROWS 973043 Agents[].Skills 2 50 54 64 62 65 81 79 80
+OUT GROWS 973043 Life.Crime.Cases[].Statements 0 6 18 31 49 117 63 87 66
+OUT GROWS 973043 Society.Openings[].KnownBy 2 2 8 11 10 11 21 19 24
+OUT GROWS 973043 Life.Journal.Today 1 2 7 12 8 11 17 13 22
+OUT GROWS 973043 Society.Kin 1 1 1 3 6 10 12 15 19
+OUT GROWS 973043 Society.News[].About 0 0 12 20 24 26 30 30 36
+OUT GROWS 973043 Life.Bonds[].TrustEarned 0 8 16 19 20 26 31 31 32
+OUT GROWS 973043 Agents[].Life.Wants 1 30 30 34 34 35 42 43 45
+OUT GROWS 973043 Town.Events[].Came 0 7 12 14 11 14 10 27 21
+OUT GROWS 973043 Town.Events[].Stay 0 7 12 14 11 14 10 27 21
+OUT GROWS 973043 Life.Crime.Cases[].Looked 0 3 14 16 28 46 34 37 37
+OUT GROWS 973043 Agents[].Life.Goals.Held 0 18 19 26 28 28 35 37 36
+OUT GROWS 973043 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973043 Life.Family.People[].Parents 0 0 0 2 4 6 8 10 12
+OUT GROWS 973043 Agents[].LastWorn 0 23 23 27 26 27 32 34 33
+OUT GROWS 973043 Agents[].Life.Goals.Perks 0 5 9 12 17 19 23 22 24
+OUT GROWS 973043 Agents[].Life.Avoid 0 4 7 10 11 11 12 13 17
+OUT GROWS 973043 Society.News 0 0 6 10 12 13 15 15 18
+OUT GROWS 973043 Town.Seen.Steps 9 11 11 13 13 14 17 18 19
+OUT GROWS 973043 Life.Family.People 9 11 11 15 16 16 19 20 21
+OUT GROWS 973043 Agents[].Life.Work.Been 0 8 10 9 10 10 12 14 14
+OUT GROWS 973043 Town.Events 4 8 9 12 10 13 10 13 14
+OUT FAULT 973043 boil turn save-differs .world.life.meals x3: day 11 13:27 only running: []
+OUT FORK day 55 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 56 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 60 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 61 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 91 plans  bodies 0 open 1 kept 0: same
+OUT LONG 973042 112 boil turn grown 11 of 11 plans passed:3 | small brawl:2 lost:3 noise:9 theft:3 vandalism:4 | jailed 0 wrongly 0 | turned 10:mine 49:small off 51:small on 60:everyone 66:off 92:everyone 99:mine | save kB 240 767 932 1068 1230 1348 1478 1389 1237
+OUT GROWS 973042 Life.Journal.Weeks[].Lines[].Who 0 11 24 38 50 59 69 83 101
+OUT GROWS 973042 Life.Journal.Weeks[].Lines[].Names 0 11 24 38 50 59 69 83 101
+OUT GROWS 973042 Society.News[].HeardBy 0 0 0 4 9 9 9 40 40
+OUT GROWS 973042 Life.Journal.Weeks[].Lines 0 8 16 24 32 39 47 55 63
+OUT GROWS 973042 Life.Said 1 31 41 46 71 84 90 96 100
+OUT GROWS 973042 Town.Events[].Invited 0 2 9 43 15 30 1 36 39
+OUT GROWS 973042 Society.News[].About 0 0 0 2 4 4 4 14 14
+OUT GROWS 973042 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT FAULT 973042 boil turn save-differs .world.life.journal.days[] x1: day 55 21:24 29 vs 28; first {"day":27,"household":"ash","lines":[{"id":"j1129","day":27,"minute":604,"kind":"partners" vs {"day":28,"household":"ash","lines":[{"id":"j1205","day":28,"minute":536,"kind":"confide",
+OUT FAULT 973042 boil turn save-differs .world.life.meals x2: day 55 21:24 only running: []
+OUT FORK day 26 plans ready bodies 0 open 2 kept 0: 1 places .world.life.family.occasions[]
+OUT FORK day 39 plans  bodies 0 open 0 kept 0: 1 places .world.life.family.occasions[]
+OUT FORK day 45 plans  bodies 0 open 0 kept 0: 1 places .world.life.family.occasions[]
+OUT FORK day 86 plans  bodies 0 open 1 kept 0: 1 places .world.life.family.occasions[]
+OUT FORK day 109 plans  bodies 0 open 0 kept 0: 1 places .world.life.family.occasions[]
+OUT LONG 973041 112 boil turn grown 10 of 10 plans attempt:1 failed:1 passed:1 talked:1 | small brawl:2 noise:4 theft:5 vandalism:3 | jailed 1 wrongly 0 | turned 28:off 38:small off 48:everyone 52:mine 72:small on 103:everyone 105:small off | save kB 241 838 1023 1068 1237 1270 1427 1419 962
+OUT GROWS 973041 Life.Journal.Weeks[].Lines[].Who 0 13 22 34 47 59 75 91 111
+OUT GROWS 973041 Life.Journal.Weeks[].Lines[].Names 0 13 22 34 47 59 75 91 111
+OUT GROWS 973041 Society.News[].HeardBy 0 0 19 31 39 72 72 72 72
+OUT GROWS 973041 Life.Journal.Weeks[].Lines 0 8 13 21 29 37 45 53 61
+OUT GROWS 973041 Life.Said 1 37 51 57 71 90 97 102 102
+OUT GROWS 973041 Agents[].Action.Waypoints 9 6 5 13 14 33 17 19 30
+OUT GROWS 973041 Life.Works.Broken 0 2 6 5 5 4 6 10 14
+OUT GROWS 973041 Society.News[].About 0 0 8 12 14 22 22 22 22
+OUT GROWS 973041 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT FAULT 973041 boil turn goes-on-differently .world.life.family.occasions[] x5: day 26 23:03 plans ready bodies 0 open 2 kept 0: 2 vs 1; first {"eventId":"ev23","kind":"birthday","about":"arlo","name":"Arlo"} vs {"eventId":"ev44","kind":"birthday","about":"nico","name":"Nico"}
+OUT FAULT 973041 boil turn save-differs .world.life.family.occasions[] x5: day 25 23:03 1 vs 0; first {"eventId":"ev23","kind":"birthday","about":"arlo","name":"Arlo"} vs null
+OUT FAULT 973041 boil turn save-differs .world.life.journal.days[] x1: day 108 23:39 29 vs 28; first {"day":80,"household":"ash","lines":[{"id":"j4777","day":80,"minute":812,"kind":"birthday" vs {"day":81,"household":"ash","lines":[{"id":"j4844","day":81,"minute":30,"kind":"friends","
+OUT FAULT 973041 boil turn save-differs .world.life.meals x1: day 85 00:06 only running: []
+OUT FORK day 23 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 35 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 80 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 87 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 96 plans  bodies 0 open 0 kept 0: same
+OUT LONG 973053 112 plain turn grown 11 of 13 plans  | small brawl:5 lost:1 noise:3 theft:6 vandalism:1 | jailed 0 wrongly 0 | turned 6:off 21:everyone 52:mine 72:small off 91:everyone 98:small on 105:off | save kB 240 768 938 1079 1151 1208 1022 923 903
+OUT GROWS 973053 Life.Works.Did 0 163 190 215 217 211 215 223 275
+OUT GROWS 973053 Life.Journal.Weeks[].Lines[].Who 0 11 24 37 48 56 68 83 100
+OUT GROWS 973053 Life.Journal.Weeks[].Lines[].Names 0 11 24 37 48 56 68 83 100
+OUT GROWS 973053 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973053 Life.Journal.Today[].Who 0 9 7 7 12 9 16 35 29
+OUT GROWS 973053 Life.Journal.Today[].Names 0 9 7 7 12 9 16 35 29
+OUT GROWS 973053 Life.Said 1 30 42 50 56 58 61 63 72
+OUT GROWS 973053 Life.Journal.Today 0 6 5 5 8 5 10 17 16
+OUT GROWS 973053 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973053 Life.Family.People 9 11 12 12 12 12 12 12 19
+OUT FAULT 973053 plain turn save-differs .world.life.journal.days[] x1: day 86 20:57 29 vs 28; first {"day":58,"household":"ash","lines":[{"id":"j2593","day":58,"minute":997,"kind":"stage","t vs {"day":59,"household":"ash","lines":[{"id":"j2636","day":59,"minute":475,"kind":"cooked","
+OUT FAULT 973053 plain turn save-differs .world.life.meals x1: day 22 13:36 only running: []
+OUT FORK day 16 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 31 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 88 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 94 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 110 plans planning bodies 0 open 0 kept 0: same
+OUT LONG 973054 112 plain turn grown 9 of 9 plans passed:1 | small brawl:2 lost:3 noise:5 theft:3 vandalism:1 | jailed 0 wrongly 0 | turned 6:mine 7:everyone 34:mine 39:everyone 54:mine 87:small off 97:everyone | save kB 241 769 931 1180 1335 1469 1279 1186 897
+OUT GROWS 973054 Life.Journal.Weeks[].Lines[].Who 0 11 26 41 53 65 79 95 115
+OUT GROWS 973054 Life.Journal.Weeks[].Lines[].Names 0 11 26 41 53 65 79 95 115
+OUT GROWS 973054 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973054 Society.News[].HeardBy 0 0 0 0 7 24 24 24 26
+OUT GROWS 973054 Agents[].Action.Waypoints 9 6 31 4 17 18 32 31 25
+OUT GROWS 973054 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT FAULT 973054 plain turn clue-of-a-dead-plan x3: day 107 03:33 k181 A page of times, with Soren's name at the top
+OUT FAULT 973054 plain turn save-differs .world.life.journal.days[] x1: day 30 22:09 29 vs 28; first {"day":1,"household":"ash","lines":[{"id":"j5","day":1,"minute":1114,"kind":"visit","text" vs {"day":2,"household":"ash","lines":[{"id":"j17","day":2,"minute":0,"kind":"work","text":"B
+OUT FAULT 973054 plain turn save-differs .world.life.meals x3: day 15 01:27 only running: []
+OUT FORK day 41 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 50 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 54 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 74 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 84 plans  bodies 0 open 0 kept 0: same
+OUT LONG 973052 112 plain turn grown 12 of 13 plans  | small brawl:2 lost:3 noise:6 theft:3 | jailed 0 wrongly 0 | turned 29:small off 34:off 45:everyone 49:small on 53:mine 65:everyone 85:off | save kB 240 804 965 1087 1249 1363 1320 1102 1288
+OUT GROWS 973052 Agents[].Memory[].Participants 1 471 463 655 600 660 577 539 777
+OUT GROWS 973052 Life.Journal.Weeks[].Lines[].Who 0 11 24 38 52 66 80 97 111
+OUT GROWS 973052 Life.Journal.Weeks[].Lines[].Names 0 11 24 38 52 66 80 97 111
+OUT GROWS 973052 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973052 Agents[].Life.Shown 17 81 92 112 107 107 111 107 135
+OUT GROWS 973052 Agents[].Action.Waypoints 9 6 6 12 7 28 16 15 33
+OUT GROWS 973052 Life.Journal.Today[].Who 0 3 5 18 19 14 33 21 40
+OUT GROWS 973052 Life.Journal.Today[].Names 0 3 5 18 19 14 33 21 40
+OUT GROWS 973052 Life.Bonds[].TrustEarned 0 7 13 18 26 38 37 27 42
+OUT GROWS 973052 Town.Events[].Invited 0 15 10 29 26 48 9 37 40
+OUT GROWS 973052 Life.Journal.Today 0 2 3 10 10 7 17 12 21
+OUT GROWS 973052 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973052 Life.Works.Broken 0 2 5 6 7 7 6 11 14
+OUT GROWS 973052 Agents[].Life.Avoid 0 7 12 11 12 13 13 11 18
+OUT GROWS 973052 Life.Family.People 9 11 12 13 13 13 13 13 17
+OUT FAULT 973052 plain turn save-differs .world.life.meals x3: day 49 04:09 only running: []
+OUT FORK day 20 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 30 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 52 plans  bodies 0 open 1 kept 0: 1 places .world.life.crime.events[]
+OUT FORK day 84 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 97 plans  bodies 0 open 0 kept 0: 1 places .world.life.family.occasions[]
+OUT LONG 973051 112 plain turn grown 14 of 14 plans  | small brawl:1 lost:4 noise:5 theft:2 vandalism:1 | jailed 0 wrongly 0 | turned 52:off 72:small off 76:everyone 78:mine 99:everyone 102:mine 105:everyone | save kB 242 805 1040 1225 1528 1738 1762 1540 1462
+OUT GROWS 973051 BondCity.Memories 7 221 341 498 742 977 1243 1072 1020
+OUT GROWS 973051 Life.Journal.Weeks[].Lines[].Who 0 13 28 40 53 65 78 96 110
+OUT GROWS 973051 Life.Journal.Weeks[].Lines[].Names 0 13 28 40 53 65 78 96 110
+OUT GROWS 973051 Life.Said 1 33 53 63 93 121 133 140 141
+OUT GROWS 973051 Life.Journal.Weeks[].Lines 0 8 16 24 32 40 48 56 64
+OUT GROWS 973051 Agents[].Life.Work.Shifts 0 106 110 110 110 114 135 136 140
+OUT GROWS 973051 Agents[].Life.Goals.Held[].Done 0 38 60 74 88 108 114 108 118
+OUT GROWS 973051 Town.Events[].Invited 0 15 18 16 22 76 28 21 46
+OUT GROWS 973051 Life.Journal.Today[].Who 2 5 5 30 29 45 68 36 48
+OUT GROWS 973051 Life.Journal.Today[].Names 2 5 5 30 29 45 68 36 48
+OUT GROWS 973051 Agents[].Life.Moodlets 0 22 27 30 42 66 39 37 56
+OUT GROWS 973051 Agents[].Life.Goals.Perks 0 6 15 17 19 25 26 27 27
+OUT GROWS 973051 Society.Kin 1 1 3 5 14 25 25 23 22
+OUT GROWS 973051 Life.Journal.Today 1 3 3 16 15 24 35 19 23
+OUT GROWS 973051 Life.Journal.Weeks 0 2 4 6 8 10 12 14 16
+OUT GROWS 973051 Agents[].Life.Avoid 0 3 16 13 16 20 17 16 22
+OUT GROWS 973051 Town.Seen.Steps 9 11 11 11 12 13 16 18 18
+OUT GROWS 973051 Life.Family.People[].Parents 0 0 2 6 10 14 14 14 14
+OUT FAULT 973051 plain turn goes-on-differently .world.life.crime.events[] x1: day 52 17:57 plans  bodies 0 open 1 kept 0: 80 vs 68; first {"serial":33,"kind":"read","at":32379.00000000179,"caseId":"c23","who":"wren","ref":"k25", vs {"serial":45,"kind":"reported","at":40050.15000000226,"caseId":"c38","who":"hugo","text":"
+OUT FAULT 973051 plain turn goes-on-differently .world.life.family.occasions[] x1: day 97 18:24 plans  bodies 0 open 0 kept 0: 3 vs 2; first {"eventId":"ev184","kind":"farewell","about":"maren","name":"Maren"} vs {"eventId":"ev204","kind":"birthday","about":"ivo","name":"Ivo"}
+OUT FAULT 973051 plain turn save-differs .world.life.crime.events[] x1: day 51 17:57 80 vs 60; first {"serial":25,"kind":"statement","at":25055.700000001354,"caseId":"c15","who":"jonah","othe vs {"serial":45,"kind":"reported","at":40050.15000000226,"caseId":"c38","who":"hugo","text":"
+OUT FAULT 973051 plain turn save-differs .world.life.family.occasions[] x1: day 96 18:24 3 vs 2; first {"eventId":"ev184","kind":"farewell","about":"maren","name":"Maren"} vs {"eventId":"ev202","kind":"birthday","about":"mira","name":"Mira"}
+OUT FAULT 973051 plain turn save-differs .world.life.journal.days[] x2: day 29 20:39 29 vs 28; first {"day":1,"household":"ash","lines":[{"id":"j1","day":1,"minute":1047,"kind":"company","tex vs {"day":2,"household":"ash","lines":[{"id":"j17","day":2,"minute":0,"kind":"work","text":"W
+OUT FAULT 973051 plain turn save-differs .world.life.meals x1: day 83 23:21 only running: []
