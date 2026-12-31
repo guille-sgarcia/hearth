@@ -42,10 +42,11 @@ for run in "$@"; do
         edges-*) export SPEED_PRESETS=medium,medium,medium,medium SPEED_CUTS=fullgi,edge,edge,fullgi;;
         comparegi-*) export SPEED_PRESETS=medium,medium,medium,medium,medium,medium SPEED_CUTS=fullgi,half,fullgi,half,half,fullgi;;
         sillproof-*) export SPEED_PRESETS=medium,medium SPEED_CUTS=fullgi,half SPEED_PROOF=1; args+=("--bench-shots=$stem"); frames=140,15;;
-        autotour-*) export SPEED_CUTS=player; frames=360,150;;
+        autotour-*) export SPEED_CUTS=player; frames=360,150; flags+=(--gpu-profile);;
       esac
       args+=("--bench-stops=${index#*-}" "--bench-frames=$frames" --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
     storm-*)
+      flags+=(--gpu-profile)
       export SPEED_TINY=1 SPEED_STAGES=1 SPEED_PRESETS=medium,low SPEED_GI4=1
       size=160x90
       export SPEED_RAIN=${index#storm-}
