@@ -178,7 +178,7 @@ def cabinet(sink):
             b(oak,WALNUT,side*.454,.783,-.028,.356,.134,depth-.092,.008)
         b(oak,WALNUT,0,.783,-.217,.558,.134,.085,.006)
     else:
-        b(oak,WALNUT,0,.475,-.028,width-.036,.75,depth-.092,.012)
+        b(oak,WALNUT,0,.475,-.028,width-.036,.75,depth-.092,.012,upright=True)
     b(r,'482f24',0,.469,front,width-.071,.722,.014)
     for i in range(3):
         w = (width-.086)/3
@@ -210,15 +210,16 @@ def cabinet(sink):
         b(a,'dad6c7',sign*.461,.873,0,.378,.054,.56,.009)
     for z,d in [(-.213,.134),(.239,.082)]:
         b(a,'dad6c7',0,.873,z,.549,.054,d,.007)
-    b(s,'879da2',0,.743,.026,.552,.013,.351)
+    # A satin pan scatters the sky colour. Keep polished nickel for the rim and tap.
+    b(a,'b8b9b5',0,.743,.026,.552,.013,.351)
     for x in [-.268,.268]:
-        b(s,STEEL,x,.825,.026,.017,.169,.353,.006)
+        b(a,'c7c8c4',x,.825,.026,.017,.169,.353,.006)
     for z in [-.14,.192]:
-        b(s,STEEL,0,.825,z,.53,.168,.016,.006)
+        b(a,'c7c8c4',0,.825,z,.53,.168,.016,.006)
     for i in range(7):
         b(s,STEEL,.318+i*.042,.901,.021,.009,.005,.312,.002)
-    c(r,INK,0,.75,.026,.041,.004,24,True)
-    c(s,STEEL,0,.754,.026,.029,.003,20,True)
+    c(r,INK,0,.75,-.079,.041,.004,24,True)
+    c(s,STEEL,0,.754,-.079,.029,.003,20,True)
     tap(p,0,.9,-.217)
     p.write('sink')
 
@@ -247,18 +248,19 @@ def compact_sink():
     # Continuous bottom below the basket, with deep walls and a rolled rim.
     for side in (-1,1):
         b(p.paint,'d7cebd',side*.318,.868,0,.144,.064,.52,.008)
-        b(p.steel,STEEL,side*.242,.818,.029,.016,.172,.326,.006)
+        b(p.paint,'c7c8c4',side*.242,.818,.029,.016,.172,.326,.006)
         b(p.steel,STEEL,side*.247,.901,.029,.026,.014,.336,.006)
     for z,d in [(-.197,.126),(.226,.068)]:
         b(p.paint,'d7cebd',0,.868,z,.498,.064,d,.007)
     for z in (-.128,.186):
-        b(p.steel,STEEL,0,.818,z,.48,.172,.016,.006)
+        b(p.paint,'c7c8c4',0,.818,z,.48,.172,.016,.006)
         b(p.steel,STEEL,0,.901,z,.50,.014,.024,.006)
-    b(p.steel,'899da4',0,.736,.029,.486,.018,.319,.006)
-    c(p.dark,INK,0,.744,.015,.046,.005,24,True)
-    c(p.steel,STEEL,0,.749,.015,.037,.003,24,True)
+    b(p.paint,'bbbfbc',0,.736,.029,.486,.018,.319,.006)
+    # Offset the strainer towards the tap so the near lip does not hide it.
+    c(p.dark,INK,0,.744,-.068,.046,.005,24,True)
+    c(p.paint,WHITE,0,.749,-.068,.037,.003,24,True)
     for i in range(8):
-        c(p.dark,INK,.023*cos(i*tau/8),.752,.015+.023*sin(i*tau/8),.005,.002,8,True)
+        c(p.dark,INK,.023*cos(i*tau/8),.752,-.068+.023*sin(i*tau/8),.005,.002,8,True)
     tap(p,0,.9,-.195)
     p.save('public/models/props/kitchen/sink.glb',dict(hearth_kind='prop'))
 

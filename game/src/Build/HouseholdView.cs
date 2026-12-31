@@ -294,10 +294,7 @@ void fragment() {
                         .ToList();
                     var top = (float)Stories.FinishedFloorY(story, groundTop);
                     var finish = Rooms.RoomFinish(model, room) ?? "oak";
-                    // Enclosed ground rooms add a finish at FINISHED_FLOOR, even in
-        // older saves with explicit spans. Recess the substrate, never the finish.
-        if (story == 0 && !SkipGroundFloors) top -= .003f;
-        var slab = Slab($"Slab_{room.Id}", room.Polygon, holes, top - (float)Stories.SLAB_THICKNESS, top, SlabColor.GetValueOrDefault(finish, "#c4a574"));
+                    var slab = Slab($"Slab_{room.Id}", room.Polygon, holes, top - (float)Stories.SLAB_THICKNESS, top, SlabColor.GetValueOrDefault(finish, "#c4a574"));
                     if (slab != null)
                     {
                         if (Pattern(finish) is { } surface) slab.MaterialOverride = surface;
@@ -310,7 +307,7 @@ void fragment() {
                 if (TileRoomFloor(model, room) is { } floor) AddChild(floor);
             }
         }
-        foreach (var span in model.Floors ?? new List<FloorSpan>()) if (PlaceFloorSpan(model, span) is { } node) AddChild(node);
+        foreach (var span in model.Floors ?? new List<FloorSpan>()) if (PlaceFloorSpan(model, span, rooms.GetValueOrDefault(Stories.StoryOf(span.Story))) is { } node) AddChild(node);
         if (model.AdoptedStructureId == "ash-house" && model.Stairs.Any((stair) => stair.Id == AshLoft.ASH_STAIR.Id)) PlaceLoftDen(model);
         AddChild(PlaceYard(model));
 
@@ -1101,7 +1098,7 @@ void fragment() {
         return new MeshInstance3D { Name = name, Mesh = shapes.Commit() };
     }
 
-    Node3D? PlaceFloorSpan(HouseholdModel model, FloorSpan span)
+    Node3D? PlaceFloorSpan(HouseholdModel model, FloorSpan span, List<Room>? rooms)
     {
         var story = Stories.StoryOf(span.Story);
         var polygon = Stories.FloorPolygon(span);
@@ -1114,9 +1111,20 @@ void fragment() {
                 .Select((stair) => (IReadOnlyList<Vec2>)Stories.StairOpening(stair))
                 .Where((hole) => Geom.PointInPolygon(Geom.Centroid(hole), polygon))
                 .ToList();
-        // Enclosed ground rooms add a finish at FINISHED_FLOOR, even in
-        // older saves with explicit spans. Recess the substrate, never the finish.
-        if (story == 0 && !SkipGroundFloors) top -= .003f;
+        // A room finish may share a plane with a manual floor, including in old saves.
+        // Recess only the substrate beneath a finish. Preserve isolated spans and
+        // the walking surface used by feet, stair ends and furniture.
+        if ((story > 0 || !SkipGroundFloors) && rooms is { Count: > 0 } &&
+            Mathf.IsEqualApprox(top, (float)Stories.FinishedFloorY(story, Stories.GroundWallTop(model))))
+        {
+            var x0 = polygon.Min(p => p.X);
+            var x1 = polygon.Max(p => p.X);
+            var z0 = polygon.Min(p => p.Z);
+            var z1 = polygon.Max(p => p.Z);
+            if (rooms.Any(r => r.Polygon.Max(p => p.X) > x0 && r.Polygon.Min(p => p.X) < x1 &&
+                               r.Polygon.Max(p => p.Z) > z0 && r.Polygon.Min(p => p.Z) < z1))
+                top -= .003f;
+        }
         var slab = Slab($"Slab_{span.Id}", polygon, holes, bottom, top, SlabColor.GetValueOrDefault(span.Finish ?? "oak", "#c4a574"));
         if (slab == null) return null;
         Tag(slab, "floor", story, span.Id);

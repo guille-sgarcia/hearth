@@ -34,12 +34,12 @@ def phone():
     def key(mat,color,x,y,z,w,h,d,r):
         a = pi/6
         p.box(mat,color,x*cos(a)-y*sin(a),.86+x*sin(a)+y*cos(a),z,w,h,d,r,a)
-    key(enamel,'194039',0,0,0,.064,.136,.021,.009)
-    key(screen,'93bdae',0,.022,.011,.048,.038,.003,.001)
-    key(brass,'cea65d',0,.052,.011,.032,.005,.003,.001)
+    key(enamel,'f2ddac',0,0,0,.064,.136,.021,.009)
+    key(screen,'2e564e',0,.022,.011,.048,.038,.003,.001)
+    key(enamel,'243d36',0,.052,.011,.032,.005,.003,.001)
     for x in (-.016,0,.016):
         for y in (-.012,-.024,-.036,-.048):
-            key(enamel,'f4e2bb',x,y,.012,.011,.008,.004,.0015)
+            key(enamel,'28433c',x,y,.012,.011,.008,.004,.0015)
     p.save('src/building/assets/phone.glb',dict(hearth_kind='prop'))
 
 

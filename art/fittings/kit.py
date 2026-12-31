@@ -86,7 +86,7 @@ class Piece:
                     a,b,c = d-width-1,d-width,d-1
                     indices.extend((a,c,b,b,c,d) if reverse else (a,b,c,b,d,c))
 
-    def box(self, m, color, x,y,z, w,h,d, r=0, angle=0, warp=None):
+    def box(self, m, color, x,y,z, w,h,d, r=0, angle=0, warp=None, upright=False):
         half = [w/2,h/2,d/2]
         r = min(r,min(half)*.98)
         def rotate(p):
@@ -108,6 +108,8 @@ class Piece:
                         n = unit([c-e for c,e in zip(p,q)])
                         p = [e+r*f for e,f in zip(q,n)]
                     uv = (a,b) if half[u]>=half[v] else (b,a)
+                    if upright and axis == 2:
+                        uv = (b,a)
                     shade = .88+.12*(p[1]/h+.5)
                     if warp:
                         p,shade = warp(*p)
