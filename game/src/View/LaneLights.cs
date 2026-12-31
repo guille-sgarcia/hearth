@@ -160,6 +160,7 @@ public sealed class LaneLights
                         wall.AddChild(housing);
                         housing.GlobalPosition = mount + offset;
                         lane.Dressings.Add(housing);
+                        structure.FrontFittings.Add((housing, housing.GlobalPosition));
                         housing.AddChild(fixture);
                         fixture.Position = -offset;
                     }
@@ -185,10 +186,18 @@ public sealed class LaneLights
                         DistanceFadeLength = 10f,
                     };
                     fixture.AddChild(light);
-                    _lamps.Add(new Lamp { Light = light, Kind = "porch", Structure = structure.Id, Full = 1.9f });
+                    RegisterPorch(light, structure.Id);
                 }
             }
         }
+    }
+
+    // An edited facade can be rebuilt or discarded while the lane stays alive.
+    public void RegisterPorch(OmniLight3D light, string house)
+    {
+        var lamp = new Lamp { Light = light, Kind = "porch", Structure = house, Full = 1.9f };
+        _lamps.Add(lamp);
+        light.TreeExiting += () => _lamps.Remove(lamp);
     }
 
     /// <summary>

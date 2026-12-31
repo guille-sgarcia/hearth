@@ -28,22 +28,6 @@ public partial class HouseholdView : Node3D
     /// <summary>Only these walls, openings, pieces, stairs and roofs are drawn, by id (null: all of them).</summary>
     public Func<string, bool>? Draws { get; set; }
 
-    /// <summary>Share the lane's unedited walls, joinery, finishes and roof between play and Build.</summary>
-    public void UseOriginal(LaneView view, HouseholdModel model, bool walls, bool roof, Action<MeshInstance3D> add)
-    {
-        var original = new HashSet<string>();
-        if (walls)
-        {
-            foreach (var wall in model.Walls)
-                if ((wall.Story ?? 0) == 0 && wall.Id != AshBath.WALL_ID && !Hearth.Core.Sim.BuildLife.InteriorPartition(wall.Id)) original.Add(wall.Id);
-            PaintOriginal(view, model, original, add);
-            foreach (var opening in model.Openings)
-                if (original.Contains(opening.WallId)) original.Add(opening.Id);
-        }
-        if (roof) foreach (var span in model.Roofs) original.Add(span.Id);
-        Draws = id => !original.Contains(id);
-    }
-
     // The lane's windows and door surrounds are cut into its own meshes. Reuse their
     // exact triangles, including window holes, and inherit the parent's cutaway.
     static void PaintOriginal(LaneView view, HouseholdModel model, HashSet<string> original, Action<MeshInstance3D> add)
@@ -220,6 +204,23 @@ void fragment() {
 
     HouseholdModel? _drawn;
 
+    /// <summary>Repainting or changing glazing leaves the furniture and its supports exactly where they were.</summary>
+    public void SyncEdit(HouseholdModel model)
+    {
+        HashSet<Node>? keep = null;
+        if (_drawn is { } before && before.ResidencePlaceId == model.ResidencePlaceId && before.ObjectPrefix == model.ObjectPrefix &&
+            before.Foundation?.Height == model.Foundation?.Height && before.Furniture.SequenceEqual(model.Furniture) &&
+            (before.Floors ?? []).SequenceEqual(model.Floors ?? []) &&
+            before.Walls.Select(w => (w.A, w.B, w.Height, w.Story)).SequenceEqual(model.Walls.Select(w => (w.A, w.B, w.Height, w.Story))))
+        {
+            keep = new();
+            foreach (var piece in model.Furniture)
+                if (piece.Kind != "food_storage" && Pieces.TryGetValue(piece.Id, out var node))
+                    keep.Add(node);
+        }
+        Sync(model, keep);
+    }
+
     /// <summary>Rebuild the household from the model. The node moves to the model's city anchor.</summary>
     public void Sync(HouseholdModel model, HashSet<Node>? keep = null)
     {
@@ -230,7 +231,7 @@ void fragment() {
             RemoveChild(child);
             child.QueueFree();
         }
-        var saved = keep == null ? null : Pieces.Where(p => keep.Contains(p.Value)).ToDictionary();
+        var saved = keep == null ? null : Pieces.Where(p => keep.Contains(p.Value)).ToDictionary(p => p.Key, p => (Node: p.Value, Y: Rest[p.Key]));
         Pieces.Clear();
         Rest.Clear();
         Position = new Vector3((float)model.CityAnchor.X, (float)(model.Foundation?.Height ?? 0), (float)model.CityAnchor.Z);
@@ -267,8 +268,8 @@ void fragment() {
             if (Draws?.Invoke(piece.Id) == false) continue;
             if (saved != null && saved.TryGetValue(piece.Id, out var previous))
             {
-                Pieces[piece.Id] = previous;
-                Rest[piece.Id] = previous.Position.Y;
+                Pieces[piece.Id] = previous.Node;
+                Rest[piece.Id] = previous.Y;
                 continue;
             }
             if (PlaceFurniture(model, piece, groundTop) is { } node)
@@ -380,11 +381,21 @@ void fragment() {
         // Which face is the street: the side out of every room. Between two rooms both are paint.
         var mid = new Vec2((wall.A.X + wall.B.X) / 2, (wall.A.Z + wall.B.Z) / 2);
         bool InRoom(double side) => rooms.Any((room) => Geom.PointInPolygon(new Vec2(mid.X + normal.X * side, mid.Z + normal.Y * side), room.Polygon));
+        var recut = _recut.GetValueOrDefault(wall.Id);
         var plus = InRoom(0.3);
         var minus = InRoom(-0.3);
         var original = wall.Exterior == "clapboard" && (wall.Id.StartsWith("kept-") || wall.Id.StartsWith("entry-"));
         var skin = Skin(wall.Exterior, original && model.AdoptedStructureId is { } lot ? Hearth.Core.Sim.Layout.StructureById(lot)?.Plaster : null);
         var paint = Inside(wall.Interior);
+        if (recut != null)
+        {
+            if (original && recut.Skin != null) skin = recut.Skin;
+            if (wall.Interior is null or "plaster" && recut.Lining != null) paint = recut.Lining;
+            // A removed partition may leave no closed room to infer the street from.
+            plus = recut.Side < 0;
+            minus = !plus;
+            joinA = joinB = false;
+        }
         var plusMat = plus && !minus ? paint : plus ? paint : skin;
         var minusMat = plus && !minus ? skin : paint;
         if (!plus && !minus) (plusMat, minusMat) = (skin, paint);
@@ -400,6 +411,7 @@ void fragment() {
             .Where((hole) => hole.B > hole.A + 0.01f)
             .OrderBy((hole) => hole.A)
             .ToList();
+        var lap = original && recut != null && model.AdoptedStructureId == AshBath.HOUSE;
         var shapes = new Shapes();
         // Over a doorway: its own mesh, put away when the wall is cut down (squashed with it, it lay across the way through).
         var heads = new Shapes();
@@ -416,7 +428,10 @@ void fragment() {
         {
             if (b - a < 0.005f || y1 - y0 < 0.005f) return;
             headed |= head;
-            (head ? heads : shapes).Box(new Vector3(a, y0, -t / 2), new Vector3(b, y1, t / 2), (n) => Side(n, capA, capB));
+            var target = head ? heads : shapes;
+            target.Box(new Vector3(a, y0, -t / 2), new Vector3(b, y1, t / 2), (n) =>
+                lap && n.Z * recut!.Side > 0 ? null : Side(n, capA, capB));
+            if (lap) LapBoards(target, skin, recut!.Side, a, b, y0, y1, h);
         }
         var cursor = x0;
         var first = true;
@@ -431,17 +446,61 @@ void fragment() {
         if (x1 > cursor) Piece(cursor, x1, 0, h, first ? !joinA : true, !joinB);
         var mesh = new MeshInstance3D { Name = "Body", Mesh = shapes.Commit() };
         holder.AddChild(mesh);
-        if (headed) holder.AddChild(new MeshInstance3D { Name = DoorHeads, Mesh = heads.Commit() });
+        if (headed || recut?.Trim.Count > 0)
+        {
+            Node3D details = headed ? new MeshInstance3D { Mesh = heads.Commit() } : new Node3D();
+            details.Name = WallDetails;
+            holder.AddChild(details);
+            if (recut != null) foreach (var part in recut.Trim)
+            {
+                part.Transform = holder.Transform.AffineInverse() * part.Transform;
+                details.AddChild(part);
+            }
+        }
         return holder;
     }
 
-    /// <summary>The part of a drawn wall over its doorways.</summary>
-    const string DoorHeads = "DoorHeads";
+    // The lane wall and its children retire together. Only mount fittings where the
+    // original run still has enough solid wall, independently on each side of the door.
+    public void MountFront(LaneView view, HouseholdModel model)
+    {
+        if (model.AdoptedStructureId is not { } lot || !view.Lane.Structures.TryGetValue(lot, out var source) ||
+            source.FrontFittings.Count == 0 || Hearth.Core.Sim.Layout.StructureById(lot) is not { } plan) return;
+        var outward = plan.MinZ >= 0 ? -1 : 1;
+        var front = outward < 0 ? plan.MinZ : plan.MaxZ;
+        foreach (var (mesh, at) in source.FrontFittings)
+        {
+            var half = mesh.GetAabb().Size / 2;
+            var wall = model.Walls.FirstOrDefault(w => (w.Story ?? 0) == 0 && w.Id.StartsWith("kept-") &&
+                w.A.Z == front && w.B.Z == front && w.A.X <= at.X - half.X && w.B.X >= at.X + half.X);
+            if (wall == null || wall.Height < at.Y + half.Y ||
+                GetNodeOrNull<Node3D>($"Wall_{wall.Id}") is not { } holder) continue;
+            var along = at.X - wall.A.X;
+            if (model.Openings.Any(o => o.WallId == wall.Id &&
+                o.Along < along + half.X && o.Along + o.Width > along - half.X &&
+                o.Sill < at.Y + half.Y && o.Sill + o.Height > at.Y - half.Y)) continue;
 
-    /// <summary>A wall cut down to a stub leaves its doorways open: what is over them goes, and comes back with the wall.</summary>
+            var details = holder.GetNodeOrNull<Node3D>(WallDetails);
+            if (details == null)
+            {
+                details = new Node3D { Name = WallDetails };
+                holder.AddChild(details);
+            }
+            var copy = (MeshInstance3D)mesh.Duplicate(0);
+            details.AddChild(copy);
+            copy.Position = new Vector3((float)along, at.Y, outward * ((float)wall.Thickness / 2 + half.Z));
+            copy.Visible = true;
+            if (copy.GetNodeOrNull<OmniLight3D>("Sconce/PorchLight") is { } light)
+                view.Lights.RegisterPorch(light, lot);
+        }
+    }
+
+    const string WallDetails = "WallDetails";
+
+    /// <summary>Hide the door heads and porch fittings when their wall becomes a stub.</summary>
     public static void CutHeads(Node3D wall, bool cut)
     {
-        if (wall.GetNodeOrNull<MeshInstance3D>(DoorHeads) is not { } heads || heads.Visible == !cut) return;
+        if (wall.GetNodeOrNull<Node3D>(WallDetails) is not { } heads || heads.Visible == !cut) return;
         heads.Visible = !cut;
         heads.ProcessMode = cut ? Node.ProcessModeEnum.Disabled : Node.ProcessModeEnum.Inherit;
     }
@@ -461,6 +520,7 @@ void fragment() {
             (float)opening.Width / (door ? BuildKit.DoorWidth : BuildKit.WindowWidth),
             (float)opening.Height / (door ? BuildKit.DoorHeight : BuildKit.WindowHeight),
             (float)wall.Thickness / BuildKit.WallThickness);
+        if (!door && _recut.TryGetValue(wall.Id, out var run)) FitLaneWindow(piece, opening, wall, run);
         Tag(piece, "opening", Stories.StoryOf(wall.Story), wall.Id);
         piece.SetMeta("hearth_opening_id", opening.Id);
         foreach (var mesh in BuildKit.Meshes(piece))
@@ -1144,10 +1204,21 @@ void fragment() {
     /// The authored floor goes only when <paramref name="floors"/> (a finish has been chosen).
     /// Furniture, lawns and the base trim stay. Returns the nodes it changed so they can be restored.
     /// </summary>
-    public static List<(Node3D Node, bool Was)> HideAdopted(Node city, string structureId, bool floors, bool keepWalls = false, bool keepRoof = false)
+    public static List<(Node3D Node, bool Was)> HideAdopted(LaneView view, string structureId, bool floors, bool keepWalls = false, bool keepRoof = false)
     {
         var changed = new List<(Node3D, bool)>();
-        foreach (var node in BuildKit.Walk(city))
+        // Most edits leave the shell standing. The finished floors are already
+        // indexed, so a brush stroke need not walk every object in the city.
+        if (keepWalls && keepRoof && view.Lane.Structures.TryGetValue(structureId, out var lane))
+        {
+            if (floors) foreach (var floor in lane.Floors)
+            {
+                changed.Add((floor, floor.Visible));
+                floor.Visible = false;
+            }
+            return changed;
+        }
+        foreach (var node in BuildKit.Walk(view.City))
         {
             if (node is not Node3D n3) continue;
             var meta = n3.HasMeta("extras") ? n3.GetMeta("extras").AsGodotDictionary() : null;

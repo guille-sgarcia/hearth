@@ -26,7 +26,7 @@ public partial class PlayHouse : Node3D
     readonly PlayBuild _build;
     readonly LaneState _state;
     readonly BuildingViews<DrawnHouse> _shells = new();
-    readonly List<(DrawnHouse House, MeshInstance3D Mesh)> _paint = new();
+    readonly List<(DrawnHouse House, MeshInstance3D Mesh, bool Outside)> _paint = new();
     double _revision = double.NaN;
     long _version = -1;
     bool _fetching;
@@ -88,8 +88,11 @@ public partial class PlayHouse : Node3D
         if ((_dirty || snap.BuildRevision != _revision || snap.WorldVersion != _version) && !_fetching) Fetch(snap.BuildRevision, snap.WorldVersion);
         if (_detached) return;
         foreach (var shell in _shells.Views) shell.Step((float)delta);
-        foreach (var (house, paint) in _paint)
-            if (paint.Visible == house.Closed) paint.Visible = !house.Closed;
+        foreach (var (house, paint, outside) in _paint)
+        {
+            var shown = outside || !house.Closed;
+            if (paint.Visible != shown) paint.Visible = shown;
+        }
         _ash.Step((float)delta);
     }
 
@@ -145,16 +148,17 @@ public partial class PlayHouse : Node3D
             shell.Retired.Clear();
             var covered = model.FloorFinishes.Count > 0;
             shell.House.SkipGroundFloors = model.AdoptedStructureId != null && Hearth.Core.Sim.HomePlots.Find(model.AdoptedStructureId) == null && !covered;
-            var (walls, roof) = Hearth.Core.Sim.BuildLife.OriginalShell(model, ashBath);
-            shell.House.UseOriginal(_view, model, walls, roof, paint => _paint.Add((shell, paint)));
+            var (walls, roof) = shell.House.UseOriginal(_view, model, ashBath, (paint, outside) => _paint.Add((shell, paint, outside)));
+            shell.Retired.AddRange(shell.House.Replaced);
             shell.OverLane = roof;
             shell.Show(model);
-            if (walls && model.AdoptedStructureId == AshBath.HOUSE)
+            if (!walls || shell.House.Replaced.Count != 0) shell.House.MountFront(_view, model);
+            if (walls && model.AdoptedStructureId == AshBath.HOUSE && Hearth.Core.Sim.BuildLife.OriginalBath(model))
                 AshParts.Match(shell.House, _view.City, ashBath, model.Walls.Any(w =>
                     w.Id == AshBath.WALL_ID && w.Interior is not (null or "plaster")));
             GD.Print($"House: {model.Walls.Count} walls, {shell.Solids} street walls, {shell.Doors} doors drawn in play ({model.ResidencePlaceId})");
             if (model.AdoptedStructureId is not { } adopted || (walls && roof && !covered)) return;
-            var hidden = HouseholdView.HideAdopted(_view.City, adopted, covered, walls, roof);
+            var hidden = HouseholdView.HideAdopted(_view, adopted, covered, walls, roof);
             foreach (var (node, was) in hidden) node.Visible = was;
             shell.Retired.AddRange(hidden.Select(h => h.Node));
         }
