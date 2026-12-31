@@ -316,3 +316,40 @@ assert s.count(needle) == 1
 p.write_text(s.replace(needle, '''bool shortGi = System.Environment.GetEnvironmentVariable("SPEED_CUTS") == "lamp-guard4two" && q == PictureQuality.Medium;
         env.SdfgiCascades = q == PictureQuality.High ? 4 : shortGi ? 2 : 3;
         if (shortGi) RenderingServer.EnvironmentSetSdfgiRayCount(RenderingServer.EnvironmentSdfgiRayCount.Count4);'''))
+
+# On a normal title launch there is no Bench node. Timestamp entry and the first actual draws.
+p = Path('src/Main.cs')
+s = p.read_text()
+start = '    public override void _Ready()\n    {'
+assert s.count(start) == 1
+s = s.replace(start, '''    static readonly bool BootTrace = System.Environment.GetEnvironmentVariable("SPEED_BOOT") == "1";
+    static void BootPoint(string name)
+    {
+        if (!BootTrace) return;
+        static int P(Performance.Monitor m) => (int)Performance.GetMonitor(m);
+        GD.Print($"BOOT {Godot.Time.GetTicksMsec()} {name} {P(Performance.Monitor.PipelineCompilationsDraw)} {P(Performance.Monitor.PipelineCompilationsMesh)} {P(Performance.Monitor.PipelineCompilationsSurface)} {P(Performance.Monitor.PipelineCompilationsSpecialization)}");
+    }
+    int _bootFrames;
+    void BootDraw()
+    {
+        if (++_bootFrames <= 10 || _bootFrames % 10 == 0) BootPoint($"draw-{_bootFrames}");
+        if (_bootFrames == 90) RenderingServer.FramePostDraw -= BootDraw;
+    }
+
+''' + start + '''
+        BootPoint("main");
+        if (BootTrace) RenderingServer.FramePostDraw += BootDraw;''')
+for anchor, label in [
+    ('        _session = new PlaySession(world, saves);','world'),
+    ('        AddChild(_air);','air'),
+    ('        AddChild(city);','city'),
+    ('        AddChild(_view);','view'),
+    ('        AddChild(_people);','people'),
+    ('        AddChild(_sound);','sound'),
+    ('        AddChild(_menus);','menus'),
+    ('        picture.Apply(GetViewport(), _air.Env, _air.Sun);','picture'),
+    ('        _people.Sync(Drawn, _session.ControlledId, focus, _state);','sync'),
+    ('        if (title) _menus.Title();','title')]:
+    assert anchor in s, anchor
+    s = s.replace(anchor, anchor + f'\n        BootPoint("{label}");', 1)
+p.write_text(s)
