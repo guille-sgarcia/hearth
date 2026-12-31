@@ -55,7 +55,7 @@ public static partial class Careers
 
     // Rank permission only. Case and custody rules still have to allow the action.
     public static bool HasPoliceRank(World world, Agent agent, PoliceDuty duty) =>
-        On(world) && agent.Life is { } life && !LifeStages.Young(life.Stage) && !Law.Kept(world, agent.Id) &&
+        On(world) && agent.Life is { } life && !LifeStages.Young(life.Stage) && Law.CustodyOf(world, agent.Id)?.State is not ("held" or "jail") &&
         JobOf(world, agent.Id) is { CareerId: Police, StepIndex: >= 0 and < 6 } job &&
         job.StepIndex >= FirstRank(duty);
 }

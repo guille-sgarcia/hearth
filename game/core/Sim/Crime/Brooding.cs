@@ -49,8 +49,8 @@ public static class Brooding
     /// <summary>How far one such thing opens it: a kiss, a killing, a wedding with nobody at the altar are enough by themselves; a flirt, a lie or a theft have to come again.</summary>
     static double Cuts(Wrong wrong) => wrong.Kind switch
     {
-        "cheated" => wrong.Text.Contains("kiss", StringComparison.Ordinal) ? 0.85 : 0.22,
-        "left" => 0.6, "bereaved" or "attacked" => 1, "betrayed" => 0.6, "ruined" => 0.34, "shamed" => wrong.Text.Contains(" lying ", StringComparison.Ordinal) ? 0.3 : 0.5, _ => 0,
+        "cheated" => wrong.Text.Contains("kiss", StringComparison.Ordinal) ? 0.85 : 0.38,
+        "left" => 0.85, "bereaved" or "attacked" => 1, "betrayed" => 0.7, "ruined" => 0.4, "shamed" => wrong.Text.Contains(" lying ", StringComparison.Ordinal) ? 0.35 : 0.6, _ => 0,
     };
 
     /// <summary>What there is now, beside what is still fresh in mind: the wounds healed a little more, the new ones opened.</summary>
@@ -91,6 +91,8 @@ public static class Brooding
         var wounds = GrudgeOf(world, me.Id, other)?.Wounds;
         foreach (var wrong in wrongs) if (wrong.By == other) Take(wrong with { Force = wrong.Kind == "feud" ? wrong.Force : wrong.Force * Cuts(wrong) });
         foreach (var wound in wounds ?? new()) Take(new(other, wound.Kind, wound.Force, wound.Text, wound.Counted.Count > 0 ? wound.Counted[^1] : null));
+        // (Being enemies is a wrong of its own only where there is no other: else it would feed on what it came of.)
+        if (wounds?.Exists((wound) => wound.Force >= 0.2) == true) deep.Remove("feud");
         double left = 1, most = 0;
         Wrong? why = null;
         foreach (var wrong in deep.Values.OrderBy((row) => row.Kind, StringComparer.Ordinal))
@@ -101,7 +103,7 @@ public static class Brooding
         }
         if (why == null) return (0, null);
         // What one no longer resents one broods on less; but a wound is felt without looking at who made it.
-        var sore = Math.Clamp(SocialModel.Feelings(world, me.Id, other).Resentment / 45, wounds?.Count > 0 ? 0.75 : 0.3, 1);
+        var sore = Math.Clamp(SocialModel.Feelings(world, me.Id, other).Resentment / 45, wounds?.Count > 0 ? 0.85 : 0.3, 1);
         return (100 * (1 - left) * sore * (Sworn(world, me.Id, other) != null ? 1.12 : 1), why);
     }
 
@@ -241,7 +243,7 @@ public static class Brooding
             foreach (var (me, them) in new[] { (a, b), (b, a) })
             {
                 SocialModel.Nudge(world, me.Id, them.Id, ("resentment", sorry ? -22 : -14));
-                if (GrudgeOf(world, me.Id, them.Id) is { } grudge) grudge.Heat *= sorry ? 0.45 : 0.7;
+                if (GrudgeOf(world, me.Id, them.Id) is { } grudge) (grudge.Heat, grudge.Hot) = (grudge.Heat * (sorry ? 0.45 : 0.7), null);
             }
             Crime.Say(world, sorry ? $"{Life.First(a)} and {Life.First(b)} have put the worst of it behind them" : $"It has gone quiet between {Life.First(a)} and {Life.First(b)}", new() { a.Id, b.Id }, 64);
         }
