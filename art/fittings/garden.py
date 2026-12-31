@@ -126,7 +126,7 @@ def finish(p, stem, contacts, model_class='garden'):
 def park_bench(stem):
     """Cast ends and oak slats. The seat and the back are where the old bench had them."""
     p = GardenPiece('Bench', 41)
-    wood, iron = p.wood('BenchWood'), p.material('BenchDark', .46, .5)
+    wood, iron = p.wood('BenchWood'), p.material('BenchDark', .46, .5, base_color=IRON)
     board = p.board
     for x in (-.50, .50):
         # One casting: the back leg runs up into the back, the front leg curls into the arm.
@@ -148,13 +148,14 @@ def park_bench(stem):
         board(wood, mix(TIMBER, TIMBER_PALE, .25 + .15 * (i % 3)), (-.60, y, z), (.60, y, z), .061, .026, .007, (0, 1, tip), .14, .10)
     for i, (z, y) in enumerate(((-.143, .555), (-.156, .640), (-.170, .725), (-.187, .810))):
         board(wood, mix(TIMBER, TIMBER_PALE, .25 + .15 * ((i + 1) % 3)), (-.60, y, z), (.60, y, z), .064, .024, .007, (0, .18, 1), .14, .10)
+    p.first(iron)
     finish(p, stem, {'floor': [0, 0, 0], 'seat': [0, .46, .03]})
 
 
 def slat_seat(stem, name, half, back, front, high, tone, finish_name, arch, seed):
     """A jointed garden bench: turned-out back posts, broad arms and upright slats under a shaped top rail."""
     p = GardenPiece(name, seed)
-    wood = p.material(finish_name, .55, relief='oak', diffuse=None if arch else 'grain', base_color='f4efe4' if arch else 'd2aa7a')
+    wood = p.material(finish_name, .55, relief='oak', diffuse=None if arch else 'grain', base_color='efece3' if arch else 'b98a5c')
     iron = p.paint('Fixing', .45)
     board = p.board
     dark = mix(tone, '4a3a2c', .10 if arch else .25)
@@ -200,7 +201,7 @@ def slat_seat(stem, name, half, back, front, high, tone, finish_name, arch, seed
 def patio_table(stem):
     """Slatted top in a mitred frame on splayed legs, for supper outside."""
     p = GardenPiece('PatioTable', 51)
-    wood, iron = p.wood('PatioWood'), p.paint('Fixing', .45)
+    wood, iron = p.wood('PatioWood', base='b98a5c'), p.paint('Fixing', .45)
     board = p.board
     tone = mix(TIMBER, TIMBER_PALE, .45)
     foot = lambda v: .74 + .26 * min(1, v[1] / .25)
@@ -231,7 +232,7 @@ def patio_table(stem):
 def mailbox(stem):
     """A letterbox on a braced post. Its door is on the street side (-Z), the flag on its right."""
     p = GardenPiece('Mailbox', 61)
-    wood, paint = p.wood(), p.paint(roughness=.38)
+    wood, paint = p.wood(base='a5784f'), p.paint(roughness=.38)
     board = p.board
     foot = lambda v: .66 + .34 * min(1, v[1] / .28)
     cream, trim, red = 'efe7d3', '3d5a4c', 'c03a2c'
@@ -277,8 +278,9 @@ def mailbox(stem):
 
 
 def curb_bin(stem):
-    """A wheeled bin of moulded plastic: lid lip, ribs, grip and axle. One material, so one draw."""
+    """A wheeled bin of moulded plastic: lid lip, ribs, grip and axle. Its colours are in its corners, so it is one draw and its tyres another."""
     p = GardenPiece('CurbBin', 71)
+    rubber = p.material('Rubber', .8, base_color='222625')
     m = p.paint('Plastic', .52)
     green, deep, black = '2f6247', '244c38', '222625'
     worn = lambda q: .74 + .26 * min(1, max(0, q[1] - .05) / .30)
@@ -305,7 +307,7 @@ def curb_bin(stem):
         p.sweep(m, deep, [(x, .860, .225), (x, .950, .250), (x, 1.000, .272)], .040, .034, (1, 0, 0), 8)
     p.tube(m, deep, [(-.205, .985, .268), (.205, .985, .268)], .0145, 10)
     # Axle, wheels with a moulded hub, and the foot it stands on when it is not tipped.
-    p.tube(m, black, [(-.235, .095, .185), (.235, .095, .185)], .011, 8)
+    p.tube(rubber, black, [(-.235, .095, .185), (.235, .095, .185)], .011, 8)
     for s in (-1, 1):
         x = s * .222
         prof = [(0, .012), (.030, .014), (.034, .006), (.060, .006), (.064, .020), (.084, .020), (.093, .012), (.095, 0), (.093, -.012), (.084, -.020), (0, -.020)]
@@ -314,8 +316,8 @@ def curb_bin(stem):
             a, b = prof[max(0, j - 1)], prof[min(len(prof) - 1, j + 1)]
             nr, nd = -(b[1] - a[1]), b[0] - a[0]
             rows.append([((x + s * d, .095 + r * cos(t), .185 + r * sin(t)), _safe_unit((s * nd, nr * cos(t), nr * sin(t)), (s, 0, 0)), (0, 0), .8 if j in (2, 3) else 1) for t in (tau * i / 18 for i in range(19))])
-        for a, b, color in ((0, 4, '5a615d'), (3, 11, black)):
-            p.grid(m, color, rows[a:b])
+        for a, b, mat, color in ((0, 4, m, '5a615d'), (3, 11, rubber, black)):
+            p.grid(mat, color, rows[a:b])
     for x in (-.115, .115):
         p.loft(m, deep, [(0, .070, .060, .014, -.130), (.012, .078, .068, .016, -.130), (.100, .090, .080, .018, -.125)], 16, worn)
         vertices, _ = p.group[m]
@@ -325,6 +327,7 @@ def curb_bin(stem):
     # The number the street knows it by.
     board = p.board
     board(m, 'e8e4d6', (-.046, .700, -.2115), (.046, .700, -.2115), .006, .066, .002, (0, 1, 0), 0)
+    p.first(rubber)
     finish(p, stem, {'floor': [0, 0, 0], 'grip': [0, .985, .268]})
 
 
@@ -347,7 +350,7 @@ def boxed(p, wood, w, d, h, courses, tone):
 def planting_bed(stem):
     """A raised bed on planting day: a row set out along a string, a row of lettuces, and the trowel still in the earth."""
     p = GardenPiece('PlantingBed', 81)
-    wood, things = p.wood(), p.paint('Growing', .72)
+    wood, things = p.wood(base='a87b50'), p.paint('Growing', .72)
     rng = p.rng
     boxed(p, wood, 1.6, .8, .22, 2, mix(TIMBER, TIMBER_PALE, .3))
     p.soil(things, 1.55, .75, .178, .026, 1.3)
@@ -373,7 +376,7 @@ def planting_bed(stem):
 def flower_bed(stem):
     """The planter under a front window: painted boards, and three sorts of flowers in a loose order."""
     p = GardenPiece('FlowerBed', 91)
-    wood, things = p.wood('BedTimber'), p.paint('Growing', .72)
+    wood, things = p.wood('BedTimber', base='9c7048'), p.paint('Growing', .72)
     rng = p.rng
     w, d, h = 1.70, .48, .20
     boxed(p, wood, w, d, h, 2, TIMBER)
@@ -398,7 +401,7 @@ def flower_bed(stem):
 def garden_lantern(stem):
     """A post with a bent iron arm and a ribbed paper lantern on it, hung toward the front."""
     p = GardenPiece('GardenLantern', 101)
-    wood, iron = p.wood(), p.paint('Iron', .45)
+    wood, iron = p.wood(base='86613f'), p.paint('Iron', .45)
     paper = p.material('Paper', .8)
     foot = lambda v: .68 + .32 * min(1, v[1] / .3)
     p.board(wood, TIMBER_DARK, (0, 0, 0), (0, 1.62, 0), .050, .050, .010, (0, 0, 1), .05, .10, foot)
@@ -439,7 +442,7 @@ def picnic_blanket(stem):
     """A woven blanket with a check border and a turned corner, the hamper open on it and lunch half laid."""
     color, pale, seed = BLANKETS[stem]
     p = GardenPiece('PicnicBlanket', seed)
-    linen, things = p.material('Blanket', .95, relief='linen'), p.paint('Lunch', .5)
+    fringe, things = p.material('Fringe', .95, base_color=pale), p.paint('Lunch', .72)
     rng = p.rng
     w, d, nx, nz = 1.3, 1.0, 16, 12
     phase = rng.random() * tau
@@ -459,8 +462,8 @@ def picnic_blanket(stem):
             tone = color if ring in (0, 2) or (ring > 2 and (i + j) % 2 == 0) else pale if ring == 1 else mix(color, pale, .42)
             over = (i + .5) / nx + (j + .5) / nz > 1.76
             cell = [[(at(a, b), (0, 1, 0), (at(a, b)[0] * 2, at(a, b)[2] * 2), rng.uniform(.95, 1.0) * (.86 if over else 1)) for a in (i, i + 1)] for b in (j, j + 1)]
-            p.grid(linen, tone, cell, reverse=True)
-    p.under(linen, mix(color, '30363a', .4), .003, [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, .26 * d), (.26 * w, d / 2), (-w / 2, d / 2)])
+            p.grid(things, tone, cell, reverse=True)
+    p.under(fringe, pale, .003, [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, .26 * d), (.26 * w, d / 2), (-w / 2, d / 2)])
     # A knotted fringe at the two short ends.
     for s, i in ((-1, 0), (1, nx)):
         for k in range(0, 2 * nz + 1):
@@ -468,7 +471,7 @@ def picnic_blanket(stem):
                 continue
             a, b = at(i, k // 2), at(i, min(nz, k // 2 + 1))
             q = [(u + v) / 2 if k % 2 else u for u, v in zip(a, b)]
-            p.board(linen, pale, q, (q[0] + s * .034, .004, q[2] + rng.uniform(-.008, .008)), .010, .005, .001, (0, 1, 0), .1)
+            p.board(fringe, pale, q, (q[0] + s * .034, .004, q[2] + rng.uniform(-.008, .008)), .010, .005, .001, (0, 1, 0), .1)
 
     # The hamper: woven bands over a rounded box, a rim, two hinged lids, one open, and a hooped handle.
     hx, hz = .30, .10
@@ -517,9 +520,10 @@ def picnic_blanket(stem):
     for i, x in enumerate((-.085, -.072, -.040, 0, .040, .072, .085)):
         r = (.012, .030, .038, .040, .038, .030, .012)[i]
         rows.append([((x, .034 + r * .80 * max(-.1, sin(t)) + .004, .28 + r * cos(t)), _safe_unit(((i - 3) * .12, sin(t), cos(t))), (0, 0), (1.12 if i % 2 and .8 < t < 2.4 else .90)) for t in (pi * k / 8 - .1 for k in range(9))])
-    p.grid(things, 'bd8443', rows)
+    p.grid(things, 'c98d48', rows)
     for x, z in ((-.05, -.24), (.05, -.30)):
         p.turned(things, 'cfd9d2', x, .013, z, [(.024, 0), (.027, .004), (.031, .070), (.029, .071), (.026, .010), (0, .009)], 10, .85, 1, False, False)
+    p.first(fringe)
     finish(p, stem, {'floor': [0, 0, 0]})
 
 
