@@ -146,7 +146,6 @@ public partial class HouseholdView
         foreach (var mesh in BuildKit.Meshes(piece))
         {
             var name = mesh.Name.ToString();
-            if (name == "SashDetail") continue;
             mesh.MaterialOverride = name.Contains("glass", StringComparison.OrdinalIgnoreCase) ? run.Pane : run.Casing;
         }
 
