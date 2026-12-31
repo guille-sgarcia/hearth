@@ -6,8 +6,8 @@ The origin sits on the floor, and every vertex stays at or above it.
 
 import os
 
-import bpy
 import bmesh
+import bpy
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 OUT = os.path.join(ROOT, "src", "building", "assets")
@@ -122,11 +122,27 @@ def build_sink(bm):
     sphere(bm, (-0.1, -0.08, 0.9), 0.025, (1, 1, 1), 1, 10, 8)
 
 
-# Shower.kit now comes from art/fittings/build.py.
+def build_shower(bm):
+    # Stall open toward -Y. A curb sits on the floor; glass starts on that curb.
+    cube(bm, (0, 0.40, 0.06), (0.96, 0.12, 0.12), 0)
+    cube(bm, (0, -0.40, 0.04), (0.96, 0.12, 0.08), 0)
+    cube(bm, (-0.44, 0.0, 0.06), (0.12, 0.70, 0.12), 0)
+    cube(bm, (0.44, 0.0, 0.06), (0.12, 0.70, 0.12), 0)
+    for x, y in ((-0.44, 0.40), (0.44, 0.40), (-0.44, -0.40), (0.44, -0.40)):
+        cube(bm, (x, y, 0.94), (0.05, 0.05, 1.88), 1)
+    cube(bm, (0, 0.40, 0.99), (0.78, 0.03, 1.74), 2)
+    cube(bm, (-0.44, 0.0, 0.97), (0.015, 0.70, 1.72), 3)
+    cube(bm, (0.44, 0.0, 0.97), (0.015, 0.70, 1.72), 3)
+    cube(bm, (-0.44, 0.0, 1.86), (0.04, 0.78, 0.035), 1)
+    cube(bm, (0.44, 0.0, 1.86), (0.04, 0.78, 0.035), 1)
+    cube(bm, (0, 0.40, 1.86), (0.88, 0.04, 0.035), 1)
+    cone(bm, (0.22, 0.34, 1.72), 0.018, 0.018, 0.22, 1, 8)
+    sphere(bm, (0.08, 0.32, 1.62), 0.055, (1.1, 0.7, 0.7), 1, 12, 8)
+
+
 def build_tub(bm):
     # Open basin. Walls rise from the floor and a lip forms the rim. No lid.
-    # Overlap all four walls by 20 mm so the floor cannot show through.
-    cube(bm, (0, 0, 0.07), (1.40, 0.56, 0.14), 0)
+    cube(bm, (0, 0, 0.07), (1.32, 0.48, 0.14), 0)
     cube(bm, (0, 0.30, 0.26), (1.50, 0.08, 0.44), 0)
     cube(bm, (0, -0.30, 0.26), (1.50, 0.08, 0.44), 0)
     cube(bm, (0.72, 0, 0.26), (0.08, 0.52, 0.44), 0)
@@ -162,6 +178,7 @@ def export_obj(obj, filename):
 def main():
     os.makedirs(OUT, exist_ok=True)
     pieces = (
+        ("Shower.kit", build_shower, ["BathPorcelain", "BathChrome", "BathTile", "BathGlass"], "shower.glb"),
         ("Tub.kit", build_tub, ["BathPorcelain", "BathChrome", "BathTile", "BathGlass", "BathWater"], "tub.glb"),
     )
     colors = {

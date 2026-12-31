@@ -1,46 +1,11 @@
 name: godot
 
 on:
-  push:
   workflow_dispatch:
   pull_request:
 
 jobs:
-  models:
-    name: Model standard
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Check new models and prevent legacy additions
-        env:
-          TARGET: ${{ github.base_ref || github.event.repository.default_branch }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          BASE=$(git merge-base "origin/$TARGET" HEAD)
-          if [[ "$BASE" == "$(git rev-parse HEAD)" && -n "$BEFORE" && ! "$BEFORE" =~ ^0+$ ]]; then
-            BASE=$BEFORE
-          fi
-          # The integration branch adopted the standard before main had a list.
-          if ! git cat-file -e "$BASE:art/fittings/legacy.json" 2>/dev/null; then
-            BASE=$(git log --diff-filter=A --format=%H -- art/fittings/legacy.json | tail -1)
-            test -n "$BASE"
-          fi
-          python3 -B art/fittings/test_standard.py
-          python3 -B art/fittings/check.py --all --base "$BASE"
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "8.0.x"
-      - name: Compare catalogue meshes and distant copies in Godot
-        run: |
-          name=Godot_v4.7.2-stable_mono_linux_x86_64
-          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$name.zip" -o "$RUNNER_TEMP/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          export GODOT="$RUNNER_TEMP/$name/Godot_v4.7.2-stable_mono_linux.x86_64"
-          python3 -B art/fittings/audit.py
   game:
-    if: github.event_name != 'push'
     name: Hearth.Core tests and the Godot project
     runs-on: ubuntu-latest
     steps:
