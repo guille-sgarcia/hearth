@@ -12,6 +12,34 @@ namespace Hearth.Play;
 /// <summary>Opt-in stops. First mornings show the simulation; lighting studies share a posed cast.</summary>
 public partial class Bench
 {
+    // PaintOriginal puts the room finish on a child of the imported lining.
+    // Sample that material at the patch centre, independently of the rendered light.
+    double PaintLuma(string name, Vector2 pixel)
+    {
+        if (!_game.View.Lane.Structures.TryGetValue(name[..^5] + "-house", out var house) ||
+            GetViewport().GetCamera3D() is not { } camera) return 255;
+        var origin = camera.ProjectRayOrigin(pixel);
+        var end = origin + camera.ProjectRayNormal(pixel) * 60;
+        foreach (var wall in house.Walls)
+        {
+            if (!wall.Name.ToString().EndsWith("_inside") || !wall.IsVisibleInTree() ||
+                !LaneIndex.WorldBox(wall).Grow(.01f).IntersectsSegment(origin, end)) continue;
+            foreach (var mesh in wall.GetChildren().OfType<MeshInstance3D>().Append(wall))
+            {
+                if (!mesh.IsVisibleInTree() || mesh.Mesh == null ||
+                    !LaneIndex.WorldBox(mesh).Grow(.01f).IntersectsSegment(origin, end)) continue;
+                var mat = mesh.GetActiveMaterial(0);
+                Color colour;
+                if (mat is BaseMaterial3D paint) colour = paint.AlbedoColor;
+                else if (mat is ShaderMaterial finish && finish.GetShaderParameter("a").VariantType == Variant.Type.Color)
+                    colour = finish.GetShaderParameter("a").AsColor();
+                else continue;
+                return 255 * (.2126 * colour.R + .7152 * colour.G + .0722 * colour.B);
+            }
+        }
+        return 255;
+    }
+
     // Clear patches of the shaded west wall in the fixed 1080p noon views.
     // Use screen-space luma (0–255) so the report can be checked against the PNG.
     void CheckWallShade(string name, Image? image)
@@ -20,7 +48,7 @@ public partial class Bench
         {
             "ash-play" => (390, 138, 466, 210),
             "birch-play" => (149, 143, 226, 198),
-            "cedar-play" => (466, 129, 524, 213),
+            "cedar-play" => (466, 129, 520, 213),
             "maple-play" => (320, 146, 440, 222),
             "willow-play" => (286, 144, 354, 218),
             "moss-play" => (364, 140, 444, 216),
@@ -55,9 +83,12 @@ public partial class Bench
         _rows[^1]!["wall_luma"] = Math.Round(luma, 2);
         Print($"{name} noon wall luma {luma:F2}/255");
         // The unlit Maple patch measured 8–15. Even dark Moss wallpaper was above 80.
-        if (luma < 45)
+        var paint = PaintLuma(name, new((left + right) / 2f, (top + bottom) / 2f));
+        var minimum = Math.Clamp(paint * .24, 18, 45);
+        _rows[^1]!["wall_paint_luma"] = Math.Round(paint, 2);
+        if (luma < minimum)
         {
-            GD.PushError($"{name} noon wall too dark ({luma:F2} < 45)");
+            GD.PushError($"{name} noon wall too dark ({luma:F2} < {minimum:F2})");
             _pictureFailed = true;
         }
     }

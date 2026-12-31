@@ -248,12 +248,15 @@ public partial class Bench : Node
         if (_frame == _settle + _sample + 1) GetViewport().Scaling3DScale = _scale;
         if (_frame <= _settle + _sample + 4) return;
         Row(view);
-        if (_shots != null)
+        var name = _stops[_at].Name;
+        if (_shots != null || name.EndsWith("-play", StringComparison.Ordinal))
         {
-            Directory.CreateDirectory(_shots);
             using var image = GetViewport().GetTexture()?.GetImage();
-            var name = _stops[_at].Name;
-            image?.SavePng(Path.Combine(_shots, $"{name}.png"));
+            if (_shots != null)
+            {
+                Directory.CreateDirectory(_shots);
+                image?.SavePng(Path.Combine(_shots, $"{name}.png"));
+            }
             CheckWallShade(name, image);
         }
         Next();
