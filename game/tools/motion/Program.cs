@@ -466,6 +466,23 @@ switch (args.FirstOrDefault())
         Raster.Png(Get("out", "bed.png"), sheet, cols * w, looks.Count * beds.Count * h);
         break;
     }
+    case "build":
+    {
+        // A whole figure without the engine: the time to shape, dress and prepare it (the best of a few), and what is drawn of it near to.
+        foreach (var (name, look) in looks)
+        {
+            double best = double.PositiveInfinity; FigureParts parts = null!;
+            for (int i = 0; i < (int)Val("rounds", 5); i++)
+            {
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                parts = FigureParts.Of(look).Dress(); BodyMesh.Prepare(parts.Person);
+                best = Math.Min(best, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+            }
+            var worn = parts.Outfit.Meshes.Concat(parts.Hair?.Meshes ?? []).Where(p => p.Data is not null).ToList();
+            Console.WriteLine($"{name,-12} {best,5:0} ms  {worn.Sum(p => p.Data!.Index.Length / 3),8:n0} triangles worn, {worn.Sum(p => p.Data!.Verts.Length),8:n0} points");
+        }
+        break;
+    }
     case "hair":
     {
         // What each hairstyle is made of and takes: triangles and points of its volume and its locks, megabytes on the card (as
