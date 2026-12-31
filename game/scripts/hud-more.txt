@@ -7,6 +7,7 @@ wait 40
 shot more-1-rest.png
 # The name under the pointer.
 given still jonah
+given autonomy jonah off
 expect doing jonah nothing
 wait 60
 given at jonah 9.5,9
@@ -19,6 +20,7 @@ wait 20
 shot more-2-named.png
 hover empty
 expect not named jonah
+given autonomy jonah full
 see follow
 wait 60
 # A need, pressed before it is a crisis.

@@ -150,6 +150,7 @@ public sealed partial class GuideLine : Control
             Face.AddChild(caret);
             Kit.Lit(title, true);
             Kit.Lit(count, true);
+            Kit.Lit(caret, true);
             // (Larger letters come after the words.)
             foreach (var one in new Control[] { title, count, skip }) one.MinimumSizeChanged += () => { UpdateMinimumSize(); Settle(); };
         }

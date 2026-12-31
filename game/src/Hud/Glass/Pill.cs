@@ -166,7 +166,11 @@ public partial class Pill : KitButton
         note.AddThemeColorOverride("font_color", new Color(colour, 0.86f));
         Kit.Lit(words, Bright);
         Kit.Lit(note, Bright);
-        if (icon != null) icon.SelfModulate = colour;
+        if (icon != null)
+        {
+            icon.SelfModulate = colour;
+            Kit.Lit(icon, Bright);
+        }
         foreach (var b in buttons) b.Colour = colour;
         // (These have colours of their own.)
         foreach (var part in extras) part.Modulate = new Color(1, 1, 1, Disabled ? 0.55f : 1);
@@ -202,11 +206,12 @@ public sealed partial class MiniButton : KitButton
         picture.Position = new Vector2(11, 11);
         picture.Size = new Vector2(22, 22);
         Face.AddChild(picture);
+        Kit.Lit(picture, colour == Kit.White);
     }
 
     public MiniButton() : this("x", Kit.Ink) { }
 
-    public Color Colour { set => picture.SelfModulate = value; }
+    public Color Colour { set { picture.SelfModulate = value; Kit.Lit(picture, value == Kit.White); } }
     public string Icon { set => picture.Texture = HudIcons.Get(value); }
     public bool Flip { set => picture.FlipV = value; }
 

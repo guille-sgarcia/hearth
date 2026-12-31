@@ -2,8 +2,11 @@
 # Every kind of alert pressed, a line over someone's head, and a household member's Now stopped.
 expect open Guide
 given still mira
+given autonomy mira off
 given at mira 10.6,5.4
+# (Left to himself he goes and eats, and somebody eating is not starving.)
 given still jonah
+given autonomy jonah off
 given at jonah 9.4,4.6
 see 10,5,0.6,0.95,9
 
@@ -71,6 +74,9 @@ given need mira energy 90
 given arrears 0
 
 # Stop what someone in the household does.
+# (Someone with no will of their own does not step aside on his way there either.)
+given autonomy mira full
+given autonomy jonah full
 given still jonah
 given use jonah ash-television watch
 expect doing jonah ash-television
