@@ -12,7 +12,11 @@ at_home="${HOME:-}"
 logs="$(mktemp -d)"; pid=
 trap '[ -z "$pid" ] || kill -9 "$pid" 2> /dev/null; rm -rf "$logs/data"' EXIT
 save() { find "$logs/data" -path "*scripted/saves/$1-*.json" ! -name '*.card.json' ! -name '*.previous.json' -size +10k 2> /dev/null; }
-no() { echo "$1"; tail -n 30 "$logs/out" "$logs/err"; exit 1; }
+no() { # (Whole: what matters was above the last thirty lines.)
+  echo "$1"
+  if [ -n "$(save auto)" ]; then echo "The day is on the disk"; else echo "The day is not on the disk"; fi
+  tail -n 200 "$logs/out"; head -n 60 "$logs/err"; echo "($(wc -l < "$logs/err") lines of errors in all)"; exit 1
+}
 SYSTEM='^The system ends the game: the day is saved'
 
 play() { # program...: a new game, up to its quick save

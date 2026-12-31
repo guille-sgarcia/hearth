@@ -87,7 +87,9 @@ public partial class BuildMode : Node3D
     (string Kind, string Id)? _selected;
     Vector2 _mouse;
     bool _shift;
-    string? _previewFinish;
+    // (A piece checked in one colour is not the piece bought in another.)
+    string? _finishPicked;
+    string? _previewFinish { get => _finishPicked; set { _finishPicked = value; _checkedPiece = null; } }
     bool _usingCursor;
     double _lastShownCost = double.NaN;
     string _lastShownKey = "";
@@ -519,6 +521,13 @@ public partial class BuildMode : Node3D
     public override void _Process(double delta)
     {
         if (!Active) return;
+        if (_recheckAfter is { } frame && Engine.GetProcessFrames() > frame)
+        {
+            _recheckAfter = null;
+            PointerMove();
+        }
+        if (_ghost != null && _tool is { Kind: not null } card && _previewStage < 2)
+            Hearth.Play.DrawnHouse.PrepareShopPiece(card, collision: _previewStage++ == 1);
         _clock.Tick();
         Camera.AllowRotateKeys = !HasActiveSwatches;
         StepSettles((float)delta);

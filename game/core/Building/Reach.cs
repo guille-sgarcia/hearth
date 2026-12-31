@@ -95,17 +95,6 @@ public static class Reach
 
     static Vec2 Lerp(Vec2 a, Vec2 b, double t) => new(a.X + (b.X - a.X) * t, a.Z + (b.Z - a.Z) * t);
 
-    static bool InPiece(Vec2 p, FurniturePiece piece, double grow)
-    {
-        var dx = p.X - piece.Position.X;
-        var dz = p.Z - piece.Position.Z;
-        var c = Math.Cos(-piece.Rotation);
-        var s = Math.Sin(-piece.Rotation);
-        var lx = dx * c + dz * s;
-        var lz = -dx * s + dz * c;
-        return Math.Abs(lx) <= piece.Footprint.Width / 2 + grow && Math.Abs(lz) <= piece.Footprint.Depth / 2 + grow;
-    }
-
     /// <summary>One floor's reach, or null for a house with no walls or for a floor it has not got.</summary>
     public static Map? Of(HouseholdModel model, double story = 0) => Every(model) is { } floors && floors.TryGetValue(story, out var map) ? map : null;
 
@@ -208,49 +197,66 @@ public static class Reach
                 foreach (var solid in AshLoft.AshLoftSolids(model.Builtins).Where((solid) => solid.Story == story)) walls.Add(new Span(solid.A, solid.B, solid.Thickness / 2));
             }
         }
-        for (var iz = 0; iz < rows; iz++)
+        // Rasterize each obstruction only over its bounding rectangle. The extra
+        // cell on each edge leaves the original geometric test in charge of ties.
+        Array.Fill(map.Open, true);
+        void Block(double left, double top, double right, double bottom, Func<Vec2, bool> hits)
         {
-            var pz = minZ + (iz + 0.5) * CELL;
-            var rowBase = iz * cols;
-            for (var ix = 0; ix < cols; ix++)
-            {
-                var p = new Vec2(minX + (ix + 0.5) * CELL, pz);
-                if (floor != null)
+            int Column(double x) => (int)Math.Clamp((x - minX) / CELL, 0, cols);
+            int Row(double z) => (int)Math.Clamp((z - minZ) / CELL, 0, rows);
+            int x0 = Math.Max(0, Column(left) - 1), x1 = Math.Min(cols, Column(right) + 2);
+            int z0 = Math.Max(0, Row(top) - 1), z1 = Math.Min(rows, Row(bottom) + 2);
+            for (int iz = z0; iz < z1; iz++)
+                for (int ix = x0; ix < x1; ix++)
                 {
-                    var onFloor = false;
-                    for (var fi = 0; fi < floor.Count; fi++)
-                        if (Geom.PointInPolygon(p, floor[fi])) { onFloor = true; break; }
-                    if (!onFloor) continue;
-                    var inHole = false;
-                    for (var hi = 0; hi < holes.Count; hi++)
-                        if (Geom.PointInPolygon(p, holes[hi])) { inHole = true; break; }
-                    if (inHole) continue;
+                    int index = iz * cols + ix;
+                    if (map.Open[index] && hits(new Vec2(minX + (ix + .5) * CELL, minZ + (iz + .5) * CELL)))
+                        map.Open[index] = false;
                 }
-                var blocked = false;
-                for (var wi = 0; wi < walls.Count; wi++)
-                {
-                    var w = walls[wi];
-                    if (Geom.DistToSegment(w.A, w.B, p) < w.Half + PASSAGE) { blocked = true; break; }
-                }
-                if (blocked) continue;
-                for (var pi = 0; pi < pieces.Count; pi++)
-                {
-                    if (InPiece(p, pieces[pi], grow)) { blocked = true; break; }
-                }
-                if (blocked) continue;
-                if (baked.Count > 0)
-                {
-                    var city = Geom.LocalToCity(model.CityAnchor, p);
-                    for (var bi = 0; bi < baked.Count; bi++)
-                    {
-                        var box = baked[bi];
-                        if (Math.Abs(city.X - box.X) < box.Sx / 2 + grow && Math.Abs(city.Z - box.Z) < box.Sz / 2 + grow) { blocked = true; break; }
-                    }
-                    if (blocked) continue;
-                }
-                map.Open[rowBase + ix] = true;
-            }
         }
+        foreach (var wall in walls)
+        {
+            var r = wall.Half + PASSAGE;
+            Block(Math.Min(wall.A.X, wall.B.X) - r, Math.Min(wall.A.Z, wall.B.Z) - r,
+                Math.Max(wall.A.X, wall.B.X) + r, Math.Max(wall.A.Z, wall.B.Z) + r,
+                p => Geom.DistToSegment(wall.A, wall.B, p) < r);
+        }
+        foreach (var piece in pieces)
+        {
+            var at = piece.Position;
+            var w = piece.Footprint.Width / 2 + grow;
+            var d = piece.Footprint.Depth / 2 + grow;
+            var c = Math.Cos(-piece.Rotation);
+            var s = Math.Sin(-piece.Rotation);
+            var rx = w * Math.Abs(c) + d * Math.Abs(s);
+            var rz = w * Math.Abs(s) + d * Math.Abs(c);
+            Block(at.X - rx, at.Z - rz, at.X + rx, at.Z + rz, p =>
+            {
+                var dx = p.X - at.X;
+                var dz = p.Z - at.Z;
+                return Math.Abs(dx * c + dz * s) <= w && Math.Abs(-dx * s + dz * c) <= d;
+            });
+        }
+        if (floor != null || baked.Count != 0)
+            for (var iz = 0; iz < rows; iz++)
+                for (var ix = 0; ix < cols; ix++)
+                {
+                    var index = iz * cols + ix;
+                    if (!map.Open[index]) continue;
+                    var p = new Vec2(minX + (ix + .5) * CELL, minZ + (iz + .5) * CELL);
+                    if (floor != null)
+                        map.Open[index] = floor.Any(polygon => Geom.PointInPolygon(p, polygon)) && !holes.Any(hole => Geom.PointInPolygon(p, hole));
+                    else
+                    {
+                        var city = Geom.LocalToCity(model.CityAnchor, p);
+                        foreach (var box in baked)
+                            if (Math.Abs(city.X - box.X) < box.Sx / 2 + grow && Math.Abs(city.Z - box.Z) < box.Sz / 2 + grow)
+                            {
+                                map.Open[index] = false;
+                                break;
+                            }
+                    }
+                }
         return map;
     }
 

@@ -22,6 +22,9 @@ public sealed record Card
     public string? Kind { get; init; }
     public string? Catalog { get; init; }
     public Footprint? Footprint { get; init; }
+    // Both the preview copy and the paid edit need the same material key.
+    public string? Finish { get; init; }
+    public string? PlacementFinish => Finish ?? (Kind == "prop" ? null : "oak");
     public string? Covering { get; init; }
     public string? Color { get; init; }
     public string? Form { get; init; }
