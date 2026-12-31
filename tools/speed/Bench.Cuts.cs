@@ -30,6 +30,7 @@ public partial class Bench
             if (name is "Shade_0" or "Shade_1")
             {
                 twins++;
+                mesh.Visible = group != "nonecast";
                 if (name == "Shade_0" && mesh.GetParent().GetNodeOrNull<MeshInstance3D>("Shade_1") is { } far)
                 {
                     _nearShadows.TryAdd(mesh, mesh.Mesh);
@@ -43,7 +44,7 @@ public partial class Bench
                 small++;
                 if (_at == 0) GD.Print($"EXTRA {mesh.GetPath()}");
             }
-            if ((group == "nonecast" || (group == "minor" && name is not ("Shade_0" or "Shade_1"))) &&
+            if ((group == "nonecast" || group == "minor") && name is not ("Shade_0" or "Shade_1") &&
                 mesh.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off)
             {
                 _changed[mesh] = mesh.CastShadow;
