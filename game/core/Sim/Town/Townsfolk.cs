@@ -75,7 +75,7 @@ public static class Townsfolk
     }
 
     /// <summary>Everyone passing at this minute, in a stable order. `busy` is a happening on at the Green.</summary>
-    public static List<Passer> At(double seed, double day, double minute, double seasonDays, bool busy = false, double timeScale = Time.DEFAULT_TIMESCALE)
+    public static List<Passer> At(double seed, double day, double minute, double seasonDays, bool busy = false, double timeScale = Time.DEFAULT_TIMESCALE, bool fairStart = false)
     {
         var list = new List<Passer>();
         var now = Math.Floor(day) * 1440 + minute;
@@ -91,8 +91,8 @@ public static class Townsfolk
             if (d < 1) continue;
             var m = start - d * 1440;
             var weekday = Calendar.WeekdayIndex(d);
-            var sky = Weathers.WeatherAt(seed, d, m, seasonDays);
-            var share = WeatherShare(sky.Kind, Seasons.TemperatureAt(seed, d, m, seasonDays));
+            var sky = Weathers.WeatherAt(seed, d, m, seasonDays, fairStart);
+            var share = WeatherShare(sky.Kind, Seasons.TemperatureAt(seed, d, m, seasonDays, fairStart));
             var chance = RateAt(m, weekday >= 5) * share * SLOT / 60 / TRIES;
             for (var k = 0; k < TRIES && list.Count < CAP; k++)
             {

@@ -85,7 +85,7 @@ public class DispositionTests(Xunit.Abstractions.ITestOutputHelper output)
     public void OneEveningChangesHowTheySpendTime()
     {
         // Actual minutes, not scores. Compare a trait to the same evening without it,
-        // then compare two untraited evenings to estimate ordinary seed variation.
+        // then compare every unordered pair of controls to estimate seed variation.
         Dictionary<string, int> Evening(int seed, string? id)
         {
             var w = Worlds.CreateLane(seed);
@@ -107,15 +107,20 @@ public class DispositionTests(Xunit.Abstractions.ITestOutputHelper output)
         }
         static double Difference(Dictionary<string, int> a, Dictionary<string, int> b) =>
             a.Keys.Union(b.Keys).Sum(k => System.Math.Abs(a.GetValueOrDefault(k) - b.GetValueOrDefault(k))) / 2.0;
-        var seeds = new[] { 5, 7, 11, 12, 13, 42 };
+        var seeds = new[] { 5, 7, 11, 12, 13, 42 }.Concat(Enumerable.Range(601, 20));
         var control = seeds.Select(s => Evening(s, null)).ToList();
-        var noise = control.Select((a, i) => Difference(a, control[(i + 1) % seeds.Length])).Average();
+        var noise = control.SelectMany((a, i) => control.Skip(i + 1).Select(b => Difference(a, b))).Average();
         foreach (var trait in new[] { "jealous", "vain", "forgiving", "grudge-holder", "gossip" })
         {
             var treated = seeds.Select(s => Evening(s, trait)).ToList();
             var moved = treated.Select((a, i) => Difference(a, control[i])).Average();
-            var extraTalk = treated.Select((a, i) => a.GetValueOrDefault("talk") - control[i].GetValueOrDefault("talk")).Average();
-            output.WriteLine($"TRIAL evening {trait} {moved:F1} minutes vs noise {noise:F1}, extra talk {extraTalk:F1}");
+            var talk = treated.Select((a, i) => a.GetValueOrDefault("talk") - control[i].GetValueOrDefault("talk")).ToArray();
+            var extraTalk = talk.Average();
+            // Paired 95% t interval: 26 independent seed differences, not 325 control pairs.
+            var variance = talk.Sum(d => (d - extraTalk) * (d - extraTalk)) / (talk.Length - 1);
+            var margin = 2.05954 * System.Math.Sqrt(variance / talk.Length);
+            output.WriteLine($"TRIAL evening {trait} {moved:F1} minutes vs noise {noise:F1}, extra talk {extraTalk:F1} " +
+                $"(paired 95% CI [{extraTalk - margin:F1}, {extraTalk + margin:F1}])");
             Assert.True(moved > noise, trait);
             if (trait == "gossip") Assert.True(extraTalk > 0);
         }

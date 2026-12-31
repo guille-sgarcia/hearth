@@ -120,8 +120,12 @@ public static partial class Actions
                 moved = true;
                 continue;
             }
-            var alongX = Math.Abs(sx) > 0.0001 && TryAt(agent.X + sx, agent.Z);
-            var alongZ = !alongX && Math.Abs(sz) > 0.0001 && TryAt(agent.X, agent.Z + sz);
+            // Against a person, a tiny sideways slide can pre-empt every
+            // passing step. Use ProgressGo's 10% minimum forward progress:
+            // an axis-only slide advances by that direction cosine squared.
+            var passing = pass && Rhythm.On(world) && Bodies.BlockedByBody(world, agent, agent.X + sx, agent.Z + sz);
+            var alongX = (!passing || dirX * dirX >= 0.1) && Math.Abs(sx) > 0.0001 && TryAt(agent.X + sx, agent.Z);
+            var alongZ = !alongX && (!passing || dirZ * dirZ >= 0.1) && Math.Abs(sz) > 0.0001 && TryAt(agent.X, agent.Z + sz);
             if (alongX || alongZ)
             {
                 moved = true;

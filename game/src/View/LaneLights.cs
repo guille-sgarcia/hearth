@@ -36,6 +36,7 @@ public sealed class LaneLights
             Lamp lamp;
             if (street)
             {
+                // (No lamp has a LightSize: shadows that widen take many more reads of the map, and so few of them near the edge that it stood in steps.)
                 // A lantern lights the pavement under it: a wide spot, its shadow cheap enough to keep.
                 light = new SpotLight3D
                 {
@@ -48,7 +49,8 @@ public sealed class LaneLights
                     LightVolumetricFogEnergy = 2.2f,
                     ShadowEnabled = true,
                     ShadowBlur = 1.5f,
-                    LightSize = 0.12f,
+                    ShadowBias = 0.04f,
+                    ShadowNormalBias = 1.2f,
                     DistanceFadeEnabled = true,
                     DistanceFadeBegin = 45f,
                     DistanceFadeLength = 15f,
@@ -60,7 +62,7 @@ public sealed class LaneLights
             }
             else
             {
-                var omni = new OmniLight3D { Name = "RoomLight", ShadowEnabled = false, OmniAttenuation = 1.4f, LightSize = 0.08f };
+                var omni = new OmniLight3D { Name = "RoomLight", ShadowEnabled = false, OmniAttenuation = 1.4f, ShadowBlur = 1.4f, ShadowBias = 0.2f, ShadowNormalBias = 3f };
                 switch (lampKind)
                 {
                     case "bed":
@@ -85,8 +87,6 @@ public sealed class LaneLights
                 omni.DistanceFadeBegin = 40f;
                 omni.DistanceFadeLength = 12f;
             }
-            light.ShadowBias = 0.04f;
-            light.ShadowNormalBias = 1.2f;
             light.LightEnergy = 0;
             socket.AddChild(light);
             _lamps.Add(lamp);
@@ -215,7 +215,7 @@ public sealed class LaneLights
                 "bed" => 1f,
                 "work" => 0.55f + dark * 0.45f,
                 // The web build's 0.6 + dark * 11: a faint glow by day, full at night.
-                "" => 0.05f + dark * 0.95f,
+                "" => 0.05f * (PictureSettings.Applied == PictureQuality.High ? 1 : Mathf.Clamp(dark * 20, 0, 1)) + dark * 0.95f,
                 _ => Mathf.Clamp((dark - 0.15f) / 0.6f, 0f, 1f),
             };
             var energy = on ? lamp.Full * level : 0f;

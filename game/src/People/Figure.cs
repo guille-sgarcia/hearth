@@ -166,6 +166,11 @@ public partial class Figure : Node3D
     /// <summary>From how far tier <paramref name="tier"/> stands in for the near cut (0 is the near cut).</summary>
     static float Reach(int tier) => Shown is { } only ? tier <= only ? 0.01f : 10000 : FigureCut.Tiers[tier - 1].From * MathF.Max(0.7f, Lines / 1080);
 
+    // At 50° FOV a 4.5 mm cloth fold spans one pixel at 3.9 m on
+    // 810 lines. Keep a metre of margin; faces retain their full range.
+    static float PieceBias => Shown == null && PlayLook.On ? 0.72f : 1;
+    static float PieceReach(int tier) => tier == 1 ? Reach(1) * PieceBias : Reach(tier);
+
     /// <summary>
     /// Give a mesh its lighter copies, each drawn from its own distance on: they share the skeleton and the material,
     /// and differ from the near cut by less than a pixel where they take over. The renderer measures a distance to the
@@ -180,7 +185,10 @@ public partial class Figure : Node3D
         for (int t = 0; t < FigureCut.Tiers.Length; t++)
         {
             if (cut.LightMesh(number, t) is not { } mesh) continue;
-            var mi = new MeshInstance3D { Name = $"{near.Name}_{t + 1}", Mesh = mesh, Skin = near.Skin, MaterialOverride = near.MaterialOverride, VisibilityRangeBegin = Reach(t + 1) };
+            var mi = new MeshInstance3D { Name = $"{near.Name}_{t + 1}", Mesh = mesh, Skin = near.Skin, MaterialOverride = near.MaterialOverride, VisibilityRangeBegin = near == Body ? Reach(t + 1) : PieceReach(t + 1) };
+            // Keep the renderer's index selection in step with the lighter
+            // skinned copy. Never lower the detail of a portrait or the body.
+            if (near != Body) mi.LodBias = PieceBias;
             Skeleton.AddChild(mi);
             mi.Skeleton = mi.GetPathTo(Skeleton);
             last.VisibilityParent = last.GetPathTo(mi);
