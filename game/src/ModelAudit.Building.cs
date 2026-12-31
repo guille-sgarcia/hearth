@@ -1,0 +1,66 @@
+using Godot;
+using Hearth.View;
+using System;
+using System.IO;
+using System.Linq;
+
+namespace Hearth;
+
+public partial class ModelAudit
+{
+    static void RequireLevels(string name, int near, int far, double limit)
+    {
+        if (far >= near || far <= 0) throw new InvalidDataException($"{name} missing levels");
+        if (far > near * limit) throw new InvalidDataException($"{name} coarse share {far}/{near} exceeds {limit}");
+    }
+
+    void CheckBuilding(string path, double limit)
+    {
+        var scene = GD.Load<PackedScene>("res://models/shells/" + Path.GetFileName(path));
+        var root = scene.Instantiate<Node3D>();
+        AddChild(root);
+        try
+        {
+            var (rooms, _, _, _) = StationShell.Prepare(root, null);
+            if (rooms.IsVisibleInTree()) throw new InvalidDataException("Rooms visible outside");
+            foreach (var m in root.FindChildren("*", "MeshInstance3D", true, false).Cast<MeshInstance3D>())
+            {
+                var surfaces = m.Mesh.Get("_surfaces").AsGodotArray();
+                int near = 0, far = 0;
+                for (int i = 0; i < surfaces.Count; i++)
+                {
+                    var data = surfaces[i].AsGodotDictionary();
+                    var count = data["index_count"].AsInt32();
+                    var arrays = m.Mesh.SurfaceGetArrays(i);
+                    var colors = arrays[(int)Mesh.ArrayType.Color].AsColorArray();
+                    var mat = (BaseMaterial3D)m.GetActiveMaterial(i);
+                    var indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+                    if (data.ContainsKey("lods"))
+                    {
+                        var lods = data["lods"].AsGodotArray();
+                        if (lods.Count > 0)
+                        {
+                            var bytes = lods[lods.Count-1].AsByteArray();
+                            int stride = data["vertex_count"].AsInt32() > 65536 ? 4 : 2;
+                            indices = Enumerable.Range(0, bytes.Length / stride).Select(j =>
+                                stride == 4 ? BitConverter.ToInt32(bytes, j*4) : BitConverter.ToUInt16(bytes, j*2)).ToArray();
+                        }
+                    }
+                    if (indices.Length == 0 || indices.Length % 3 != 0) throw new InvalidDataException("broken coarse surface");
+                    bool Painted(int j) => colors[j].R < .96f || colors[j].G < .96f || colors[j].B < .96f;
+                    if (mat.AlbedoTexture == null && (i == 0 || colors.Any(c => c.R < .96f || c.G < .96f || c.B < .96f)) &&
+                        (!mat.VertexColorUseAsAlbedo || colors.Length == 0 || !indices.Any(Painted)))
+                        throw new InvalidDataException($"{m.Name} white surface {i}");
+                    near += count;
+                    far += indices.Length;
+                }
+                GD.Print($"Building {m.Name}: {far/3} of {near/3}");
+                RequireLevels(m.Name.ToString(), near, far, limit);
+            }
+            try { RequireLevels("flat fixture", 300, 300, limit); }
+            catch (InvalidDataException ex) when (ex.Message.Contains("missing levels")) { return; }
+            throw new InvalidDataException("building without levels passed");
+        }
+        finally { root.Free(); }
+    }
+}

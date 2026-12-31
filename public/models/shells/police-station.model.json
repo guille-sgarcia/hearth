@@ -1,7 +1,8 @@
 {
   "class": "building",
   "source": "art/fittings/station.py",
-  "far": "game/src/View/StationShell.cs",
+  "far": "levels",
+  "maxFarShare": 0.5,
   "contacts": {
     "floor": [
       0,
