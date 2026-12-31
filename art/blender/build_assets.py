@@ -2851,7 +2851,7 @@ def wood_gable(spec: dict, parent, mat) -> None:
         for poly in obj.data.polygons:
             poly.use_smooth = False
         assign(obj, mat)
-        mark(obj, "wall", hearth_structure=spec["id"], hearth_facing=label, hearth_exterior=1)
+        mark(obj, "roof", hearth_structure=spec["id"], hearth_facing=label, hearth_exterior=1)
         obj.parent = parent
         link(obj)
 
@@ -3537,7 +3537,7 @@ def _ash_gable_walls(spec: dict, parent, mat, base: float, rise: float, overhang
 
         skinned = new_mesh(name, build)
         assign(skinned, mat)
-        mark(skinned, "wall", hearth_structure=spec["id"], hearth_exterior=1)
+        mark(skinned, "roof", hearth_structure=spec["id"], hearth_exterior=1)
         skinned.parent = parent
         link(skinned)
 
