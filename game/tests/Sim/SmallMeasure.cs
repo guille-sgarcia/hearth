@@ -53,6 +53,7 @@ public class SmallMeasure
             var truth = new Dictionary<string, string?>();
             var (shifts, busy, today, had, came, people) = (0, 0, -1.0, false, -1.0, 0.0);
             var looks = 0;
+            double feuds = 0, friends = 0, mood = 0;
             var steps = new List<string>();
             var doing = "";
             var chance = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -61,7 +62,12 @@ public class SmallMeasure
             var half = -1.0;
             while (Life.Now(world) < end)
             {
+                // ("held": the station as it is, and none of them happen.)
+                if (how == "held") world.Life!.Crime!.SmallAt = double.MaxValue;
                 SimLoop.Simulate(world, 0.25);
+                feuds += world.Life!.Bonds.Count((bond) => bond.Feud != "");
+                friends += world.Life.Bonds.Count((bond) => bond.Stage is "friend" or "good_friend" or "close_friend");
+                mood += world.Agents.Average((agent) => agent.Needs.Social + agent.Needs.Purpose + agent.Needs.Energy);
                 looks++;
                 people += world.Agents.Count;
                 var state = world.Life!.Crime!;
@@ -136,7 +142,7 @@ public class SmallMeasure
                 Out($"small {how} {seed} case {item.Kind} {item.State} {end2} {item.Settled ?? "-"} hours {(item.Closed is double over && item.Reported is double told ? (over - told) / 60 : -1):0} by {(item.Lead == Crime.TOWN ? "town" : item.Lead == null ? "none" : item.Lead == me.Id ? "me" : "officer")} at {Time.FormatClock(item.At % 1440).Replace(" ", "")} day {Math.Floor(item.At / 1440)} | {Crime.Title(world, item)}");
             }
             Out($"chance {how} {string.Join("; ", chance.Select((row) => $"{row.Key}={row.Value}"))}");
-            Out($"small {how} {seed} LANE days {days} people {people / looks:0.0} cases {known.Count} shifts {shifts} busy {busy} purses {string.Join(" ", world.Economy.Households.Select((home) => $"{home.Marks:0}"))} rank {Careers.JobOf(world, me.Id)?.StepIndex}");
+            Out($"small {how} {seed} LANE days {days} people {people / looks:0.0} cases {known.Count} feuds {feuds / looks:0.00} friends {friends / looks:0.0} mood {mood / looks / 3:0.0} shifts {shifts} busy {busy} purses {string.Join(" ", world.Economy.Households.Select((home) => $"{home.Marks:0}"))} rank {Careers.JobOf(world, me.Id)?.StepIndex}");
         }
         finally { BuildLife.ResetPublished(); Occupy.SetWalkField(null); }
     }
