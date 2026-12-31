@@ -11,8 +11,10 @@ namespace Hearth.Core.Sim;
 static class Hearings
 {
     const double SEATS = 5;
+    /// <summary>Minutes before it that people set out: it is a long lane.</summary>
+    const double SETS_OUT = 115;
 
-    /// <summary>At nine: who sets out. Nobody is taken from work for it, nor from a child.</summary>
+    /// <summary>After breakfast: who sets out. Nobody is taken from work for it, nor from a child.</summary>
     static void Call(World world, Case item, Hearing hearing)
     {
         hearing.Goers = new();
@@ -39,7 +41,7 @@ static class Hearings
     {
         foreach (var item in state.Cases)
         {
-            if (item.State != "charged" || item.Hearing is not { Guilty: null } hearing || now < hearing.At - 60 || now > hearing.At + 40) continue;
+            if (item.State != "charged" || item.Hearing is not { Guilty: null } hearing || now < hearing.At - SETS_OUT || now > hearing.At + 40) continue;
             if (hearing.Goers == null)
             {
                 Call(world, item, hearing);

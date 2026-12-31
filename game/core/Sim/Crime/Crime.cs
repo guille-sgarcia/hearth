@@ -306,7 +306,7 @@ public static class Crime
         item.Victim, item.Lead, item.Reported, item.ReportedBy,
         Detecting.InHand(world, item).Select(View).ToList(),
         item.Statements.Select(View).ToList(),
-        item.Suspects.Select((row) => new SuspectView(row.Who, row.State, Law.Weigh(world, item, row.Who)) { Acquitted = row.Acquitted }).ToList(),
+        item.Suspects.Select((row) => new SuspectView(row.Who, row.State, Law.Weigh(world, item, row.Who)) { Acquitted = row.Acquitted, Risks = Law.Risks(world, item.Id, row.Who) }).ToList(),
         Detecting.Clashes(world, item),
         (Hearing?)item.Hearing?.ShallowCopy());
 

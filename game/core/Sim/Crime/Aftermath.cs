@@ -14,6 +14,8 @@ public static class Aftermath
     const double UNFOUND = 14 * 60;
     /// <summary>Days the lane is uneasy while nobody has been made to answer for it.</summary>
     const double UNEASY = 8;
+    /// <summary>Days before a resident nobody has charged may leave the lane over it.</summary>
+    const double LONG = 16;
     public const double HUSH_PRICE = 12;
 
     // ---- it went through
@@ -175,6 +177,12 @@ public static class Aftermath
         guilt = Math.Clamp(guilt + (Life.Hash(world, item.Id, "guilt", Math.Floor(now / 1440)) - (other ? 0.1 : 0.45)) * 8, 0, 100);
         item.Guilt = guilt;
         if (guilt >= 20) Life.AddMoodlet(world, who, "dark:guilt", guilt >= 60 ? "I see it whenever I close my eyes" : "What I did will not leave me", -Math.Round(2 + guilt / 9), "sad", 1500);
+        // Nobody has come for them, and still they cannot stay: weeks after it, somebody it weighs on may go for good.
+        if (who.Role != "player" && Autonomy.Full(who) && !other && now - item.At > LONG * 1440 && guilt >= 40 && Flight.MayGo(world, who) == null && Life.Hash(world, item.Id, "leaves", Math.Floor(now / 1440)) < 0.03)
+        {
+            Flight.Go(world, who, item);
+            return;
+        }
         Traces.Manner(world, item, who, guilt, now);
         if (who.Role != "player") Traces.Slip(world, item, who, guilt, now);
         if (who.Role == "player" || !Autonomy.Full(who) || now - item.At < 3 * 1440 || guilt < 62) return;

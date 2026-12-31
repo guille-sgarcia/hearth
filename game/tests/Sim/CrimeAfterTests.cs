@@ -257,6 +257,95 @@ public class CrimeAfterTests
         Assert.Contains(P(world, "nia").Memory, (memory) => memory.Kind == "dark_hearing");
     }
 
+    /// <summary>Let go is let go: out of the cell, home, and back at work and in their day, for good.</summary>
+    [Fact]
+    public void WhoeverIsAcquittedGoesHomeAndBackToTheirLife()
+    {
+        var world = CrimeSample.Lane();
+        Crime.SetDark(world, "everyone");
+        CrimePathTests.MakePlayer(world, "jonah");
+        var item = CrimeSample.Stage(world);
+        Detecting.Ask(world, item.Id, CrimeSample.NEIGHBOUR, TOWN, "saw", "calm", 1);
+        Detecting.Name(world, item.Id, DOER, TOWN);
+        item.Lead = "jonah";
+        var job = Life.JobStep(world, DOER);
+        var home = P(world, DOER).HouseholdId;
+        Assert.True(job >= 0);
+        var custody = Law.Arrest(world, item.Id, DOER, TOWN).Custody!;
+        CrimePathTests.Play(world, 0.3, () => custody.Inside == true);
+        Assert.Equal(Station.Id, Trail.PlaceOf(P(world, DOER)));
+        CrimePathTests.Play(world, 2, () => custody.State == "over");
+        Assert.Equal("acquitted", custody.Ended);
+        Assert.False(Law.Kept(world, DOER));
+        Assert.Null(Law.CustodyOf(world, DOER));
+        Assert.NotNull(Jail.Do(world, P(world, DOER), "quiet"));
+        var (atHome, slept, ate, worked, back) = (false, false, false, 0, 0);
+        double day = -1;
+        CrimePathTests.Play(world, 6, null, (w) =>
+        {
+            var me = P(w, DOER);
+            Assert.False(Law.Kept(w, DOER));
+            if (Trail.PlaceOf(me) == me.HomeChunkId) atHome = true;
+            if (Trail.PlaceOf(me) == Station.Id && me.Action?.Label is Jail.SITTING or Jail.ASLEEP) back++;
+            slept |= me.Action?.Verb == "sleep" && Trail.PlaceOf(me) == me.HomeChunkId;
+            ate |= me.Action?.Verb == "eat";
+            if (me.Action is { Type: "shift" } && day != w.Clock.Day) { day = w.Clock.Day; worked++; }
+        });
+        output.WriteLine($"home {atHome} slept {slept} ate {ate} days at work {worked}");
+        Assert.True(atHome && slept && ate && worked >= 3 && back == 0);
+        Assert.Equal((job, home), (Life.JobStep(world, DOER), P(world, DOER).HouseholdId));
+    }
+
+    /// <summary>What there is to lose is said before the charge, and only said.</summary>
+    [Fact]
+    public void TheRiskOfAChargeIsShownBeforeIt()
+    {
+        var world = CrimeSample.Lane();
+        var item = CrimeSample.Stage(world);
+        Detecting.Ask(world, item.Id, CrimeSample.NEIGHBOUR, TOWN, "saw", "calm", 1);
+        Detecting.Name(world, item.Id, DOER, TOWN);
+        IReadOnlyList<string> Risks() => Crime.File(world, item.Id)!.Suspects.Single().Risks;
+        Assert.Contains("Only one witness, not checked", Risks());
+        Assert.Contains("Nobody has asked where they were", Risks());
+        Assert.Null(Law.MayArrest(world, item.Id, DOER, TOWN));
+        Detecting.Ask(world, item.Id, CrimeSample.HEARER, TOWN, "heard", "calm", 1);
+        Detecting.Ask(world, item.Id, DOER, TOWN, "where", "calm", 1);
+        Assert.DoesNotContain("Only one witness, not checked", Risks());
+        Assert.DoesNotContain(Risks(), (line) => line.Contains("Nobody", StringComparison.Ordinal));
+        foreach (var spot in Detecting.Spots(world, item.Id)) Detecting.Search(world, item.Id, spot.Id, TOWN, 240, 1);
+        foreach (var clue in Crime.File(world, item.Id)!.Clues) Detecting.ReadInLab(world, clue.Id, TOWN);
+        Assert.Empty(Risks());
+    }
+
+    /// <summary>A resident nobody has come for may go for good, weeks after it; never sooner, and never from a child who has only them.</summary>
+    [Fact]
+    public void ItMayDriveSomebodyAwayInTheEnd()
+    {
+        var gone = 0;
+        for (var n = 0; n < 8; n++)
+        {
+            var (world, item, _) = Done();
+            CrimePathTests.MakePlayer(world, "jonah");
+            (item.Lead, item.Guilt, item.Id) = ("jonah", 60, $"c{n + 50}");
+            var night = 0;
+            for (var day = 1; day <= 50 && item.Fled != true; day++)
+            {
+                world.Clock.Day += 1;
+                world.Clock.Minute = 10 * 60;
+                item.Guilt = 60;
+                (item.State, item.Stirred) = ("open", Life.Now(world));
+                item.Statements.RemoveAll((said) => said.Topic == "confess");
+                Aftermath.HalfHour(world, S(world), Life.Now(world));
+                night = day;
+            }
+            if (item.Fled != true) continue;
+            gone++;
+            Assert.True(night >= 16, $"after {night}");
+            Assert.DoesNotContain(world.Agents, (agent) => agent.Id == DOER);
+        }
+        Assert.InRange(gone, 1, 8);
+    }
+
     // ---- the lane that lives with it
 
     [Fact]

@@ -68,7 +68,9 @@ public static class PoliceDay
         var refusal = Law.MayArrest(w, file.Id, suspect.Who, a.Id);
         if (weight.Holds) return refusal ?? "Enough for a hearing as it stands";
         var decision = refusal ?? "You can arrest now, but the evidence won’t hold at a hearing";
-        return $"{decision}. A hearing needs {Law.PROVED}. {string.Join(". ", weight.Lacks)}";
+        // (What nobody has checked comes first: it is where wrong arrests come from.)
+        var unchecked_ = refusal == null && suspect.Risks.Count > 0 && suspect.Risks[0].StartsWith("Only one witness", System.StringComparison.Ordinal) ? suspect.Risks[0] + ". " : "";
+        return $"{unchecked_}{decision}. A hearing needs {Law.PROVED}. {string.Join(". ", weight.Lacks)}";
     }
 
     static IEnumerable<(DutyChoice Choice, string File, string Task, string Target)> CaseChoices(World w, Agent a)

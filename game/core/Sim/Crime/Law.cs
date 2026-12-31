@@ -54,6 +54,24 @@ public static class Law
     }
 
     /// <summary>
+    /// What an officer takes on by charging them on what there is now, in words, before it is done: a single witness nobody has
+    /// checked, an alibi nobody has asked about, a case that would not hold. It changes nothing about what may be done.
+    /// </summary>
+    public static IReadOnlyList<string> Risks(World world, string caseId, string who)
+    {
+        var list = new List<string>();
+        if (Crime.CaseOf(world, caseId) is not { } item) return list;
+        var against = Detecting.InHand(world, item).Where((clue) => clue.Points == who && !Detecting.Waits(clue)).ToList();
+        if (against.Select((clue) => clue.Holder ?? clue.Id).Distinct().Count() == 1 && against[0].Holder != null) list.Add("Only one witness, not checked");
+        if (!item.Statements.Exists((said) => said.Who == who && said.Claims != null)) list.Add("Nobody has asked where they were");
+        else if (!item.Statements.Exists((said) => said.Backs == who || said.Denies == who) && !Detecting.Clashes(world, item).Exists((clash) => item.Statements.Exists((said) => said.Id == clash.StatementId && said.Who == who))) list.Add("Nobody has checked where they say they were");
+        var weight = Weigh(world, item, who);
+        if (weight.Vouched) list.Add("Somebody says they were together then");
+        if (!weight.Holds) list.Add("A hearing would let them go as it stands");
+        return list;
+    }
+
+    /// <summary>
     /// What a hearing would say is missing, so that an officer can see it before it is held: which of the three is thin, whether
     /// something waits for the lab, whether they have been asked where they were. It goes by the file alone.
     /// </summary>

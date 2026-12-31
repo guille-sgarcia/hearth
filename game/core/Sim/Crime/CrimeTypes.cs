@@ -449,6 +449,8 @@ public sealed record SuspectView(string Who, string State, Weight Weight)
 {
     /// <summary>A hearing has let them go once; it takes more than it had to charge them again.</summary>
     public double? Acquitted { get; init; }
+    /// <summary>What one takes on by charging them now (<see cref="Law.Risks"/>): to be shown before it is done.</summary>
+    public IReadOnlyList<string> Risks { get; init; } = System.Array.Empty<string>();
 }
 
 /// <summary>What speaks against somebody, from what has been found alone. Each part is 0..1, the total 0..100.</summary>
