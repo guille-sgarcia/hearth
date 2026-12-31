@@ -69,17 +69,17 @@ public sealed class PursePanel
         if (!s.Owned && s.Rent > 0) Line(ledger, "Rent, tonight", s.Rent, false);
         foreach (var cost in purse.Costs) Line(ledger, cost.Label, cost.Marks, false);
         if (purse.Costs.Count > 0)
-            ledger.AddChild(Kit.Words("Taken at six each morning. What the purse cannot meet is gone without, never owed.", 17, 540, Kit.Soft, wrap: true, most: innerW));
+            ledger.AddChild(Kit.Words("Taken at six each morning. What the purse cannot meet is gone without, never owed.", 18, 540, Kit.Soft, wrap: true, most: innerW));
 
         if (s.RentNote.Length > 0)
         {
             var noteRow = Kit.Row(8);
             noteRow.AddChild(Kit.Icon("warning", 19, Kit.LowInk));
-            noteRow.AddChild(Kit.Words(s.RentNote, 17, 660, Kit.LowInk, wrap: true, most: innerW - 30));
+            noteRow.AddChild(Kit.Words(s.RentNote, 18, 660, Kit.LowInk, wrap: true, most: innerW - 30));
             ledger.AddChild(noteRow);
         }
         if (s.PurseLabel.Length > 0)
-            ledger.AddChild(Kit.Words(s.PurseLabel, 17, 540, Kit.Soft, wrap: true, most: innerW));
+            ledger.AddChild(Kit.Words(s.PurseLabel, 18, 540, Kit.Soft, wrap: true, most: innerW));
 
         if (s.TenureLabel.Length > 0)
         {
@@ -88,9 +88,9 @@ public sealed class PursePanel
                 double.TryParse(parts[^1].Trim(), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out buyCost);
             var cantAfford = buyCost > 0 && s.Marks < buyCost;
             if (s.Marks <= 0.5)
-                ledger.AddChild(Kit.Words("The purse is empty. Earn wages at work or sell a piece in build mode.", 17, 600, Kit.LowInk, wrap: true, most: innerW));
+                ledger.AddChild(Kit.Words("The purse is empty. Earn wages at work or sell a piece in build mode.", 18, 600, Kit.LowInk, wrap: true, most: innerW));
             else if (cantAfford)
-                ledger.AddChild(Kit.Words($"Need {Math.Ceiling(buyCost - s.Marks):0} more marks to buy this home.", 17, 560, Kit.Soft, wrap: true, most: innerW));
+                ledger.AddChild(Kit.Words($"Need {Math.Ceiling(buyCost - s.Marks):0} more marks to buy this home.", 18, 560, Kit.Soft, wrap: true, most: innerW));
 
             var tenure = new Pill(s.TenureLabel, Kit.Clear, 18, 660)
             {
@@ -145,7 +145,7 @@ public sealed class PursePanel
         price.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
         head.AddChild(price);
         face.AddChild(head);
-        var note = Kit.Words(buy.Why.Length > 0 ? $"{buy.Effect}. {buy.Why}" : buy.Effect, 17, 540, Kit.Soft, wrap: true, most: innerW - 28);
+        var note = Kit.Words(buy.Why.Length > 0 ? $"{buy.Effect}. {buy.Why}" : buy.Effect, 18, 540, Kit.Soft, wrap: true, most: innerW - 28);
         face.AddChild(note);
 
         var card = new GlassCard(face, () => hud.Post(new HudCommand.Buy(agentId, buy.Kind, buy.Target)), buy.Why.Length > 0 ? buy.Why : "Buy it")
