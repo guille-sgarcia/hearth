@@ -94,7 +94,7 @@ public static partial class ActClips
     {
         // (Lying the body's front is up: the bar goes from over the shoulders to the breastbone and back in a slight curve.)
         Stop At(float t, float y, float z, float x = 0.40f) => With(t, default, x, y, z, Pressed);
-        const float top = 0.9f; float mid = (top + down) / 2;
+        const float top = 0.885f; float mid = (top + down) / 2;
         Stop[] Bar(float off) => shakes
             ? [At(0, top, -0.45f), At(0.10f, top, -0.45f), At(0.38f, down, -0.36f), At(0.46f, down, -0.36f), At(0.58f, mid - 0.04f + off, -0.42f), At(0.66f, mid - 0.02f - off, -0.43f), At(0.76f, mid + 0.06f + off, -0.45f), At(0.92f, top, -0.45f)]
             : [At(0, top, -0.45f), At(0.08f, top, -0.45f), At(0.42f, down, -0.36f), At(0.5f, down, -0.36f), At(0.84f, top, -0.45f)];

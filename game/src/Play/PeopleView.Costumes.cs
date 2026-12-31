@@ -120,6 +120,17 @@ public partial class PeopleView
         }
     }
 
+    /// <summary>Into another world: whatever they were at in the last one, in a towel, on a machine or at a bench, is not theirs in this.</summary>
+    void Leave(Rig rig)
+    {
+        if (rig.Wears != Costume.Own) Change(rig, Costume.Own);
+        DropCostumes(rig);
+        (rig.CostumesOf, rig.Stage0, rig.Gestured, rig.BroughtFor, rig.Brought) = ("", "", "", null, default);
+        (rig.Shower, rig.Tray, rig.TrayFloor, rig.Nook, rig.Visit, rig.Training, rig.Bath, rig.Toilet) = (null, null, null, null, null, null, null, null);
+        (rig.Unworn, rig.ComeOut, rig.Dried, rig.Whirl, rig.Wet) = (0, 0, 0, 1, 0);
+        if (rig.WetShown > 0) { rig.Person?.Figure?.Wet(0); rig.WetShown = 0; }
+    }
+
     static void DropCostumes(Rig rig)
     {
         for (var i = 0; i < rig.Costumes.Length; i++) { rig.Costumes[i]?.QueueFree(); rig.Costumes[i] = null; rig.Asked[i] = false; }
@@ -141,7 +152,8 @@ public partial class PeopleView
     void Settle(Rig rig, Person person, string id)
     {
         person.Name = id;
-        person.Manner = (int)((uint)id.GetHashCode() % 4);
+        uint own = 2166136261; foreach (char c in id) own = (own ^ c) * 16777619; // (the same every time the game is opened)
+        person.Manner = (int)((own ^ own >> 13) % 4);
         person.Ground = rig.GroundAt;
         person.Footfall += (_, at) => Footfall?.Invoke(id, at);
     }

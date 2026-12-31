@@ -122,7 +122,19 @@ The two step in to a distance worked out from both bodies' fronts, a little to o
 bends at the knees and hips for the shorter. For a kiss the taller bends the back and the neck instead, and the shorter comes
 up on their toes: nobody squats. A place such as "the back at the shoulder blades" is found on the other's own
 body as it is posed this frame, and `Posing.ReachTo` brings the wrist there. For a kiss the gap between the lips is
-measured each frame and closed. A held touch lasts as long as the sim has them at that very touch: another kind, a new stamp
+measured each frame and closed.
+
+In a hug (`PairAct.Cheeks`) everything is found on the two bodies as they were last drawn (`Touch.Nestle`, `BodySkin`): they come
+together until front meets front, two cloths apart, with the hips back, and step aside until cheek lies against cheek. Hands lie
+flat on the skin of the other's back, as far round as the arm goes with a bend in it; arms too short to go round lie on the
+other's sides. More than 40 cm apart at the shoulders (a grown person and a child) the small one's cheek is on the other's front
+and the tall one bows over them. In a kiss each has an arm round the other's waist and a hand at
+their shoulder; the heads tip before they are near, and come no nearer than the two faces are clear (`BodySkin.Ahead`). They step in to a hand's breadth
+short, to the side first, and what is measured brings them the rest of the way, so heads and trunks are not in each other on the way
+either.
+`TouchTests.TwoBodiesInAnEmbraceAreTwo` measures it on 21 kisses and 23 hugs of all sizes (`HEARTH_REPORT=file` writes the numbers).
+
+A held touch lasts as long as the sim has them at that very touch: another kind, a new stamp
 or another person ends it (`Touch.Wanted`), and the next begins from where they stand, the old one's arms going as the new come.
 
 Each role runs a little behind the other (`Late`) and has its own faces and eyes as it goes on (`Beats`, `Gaze`): one shuts
@@ -160,9 +172,13 @@ face and the posture up with distance.
 
 ## Known faults
 
+- Studio, seen once: `Bus error: 10` on 2026-12-30 at 13:00, commit `07bc357e` with the round's edits, command `--shot=a.png
+  --who=mira,jonah,nia,hugo,tess@6 --spacing=1.2 --faces-sheet` at 600x600, before the first still (no picture). The crash report
+  (`Godot-2026-12-30-130126.ips`) has the .NET runtime's background garbage collector running off the end of its own stack
+  (`WKS::gc_heap::background_mark_simple1` from `Ref_TraceNormalRoots`), no frame of ours. The same command worked on the next run.
 - The sim offers no hug, high five or cuddle of its own to choose: they come out of the offers there are.
 - A touch does not look for walls or furniture between or behind the two.
 - Couples do not hold hands as they walk.
-- Bodies in a hug press into each other's clothes by a centimetre or two; cloth and long hair do not feel the other body.
+- Cloth, sleeves and long hair do not feel the other body: an arm lies over the other's hair, and may go through a wide sleeve.
 - The CPU mannequin draws open hands; only the engine closes them round things.
 - Children do the grown acts at a grown counter, on tiptoe in all but name: there is no step for them.

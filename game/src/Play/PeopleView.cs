@@ -39,6 +39,10 @@ public partial class PeopleView : Node3D
         public bool Failed;
         /// <summary>This figure has just come and has not been stood in its place yet.</summary>
         public bool Fresh;
+        /// <summary>It has gone on from the figure they had, just as that stood: it is not to be stood anywhere first.</summary>
+        public bool Took;
+        /// <summary>The figure there is of someone in the world before this one, who looked otherwise: nobody is shown until theirs is there.</summary>
+        public bool Stale;
         public float Floor;
         /// <summary>Where and when the floor was last felt for: it is asked again when they have moved, or a moment later.</summary>
         public (float X, float Z, float Story, bool Standing) FloorAt = (float.NaN, 0, 0, false);
@@ -74,7 +78,7 @@ public partial class PeopleView : Node3D
 
     readonly Dictionary<string, Rig> _rigs = new();
     readonly Dictionary<string, ObjectSnapshot> _objects = new();
-    readonly BlockingCollection<(string Id, People.LookData.Appearance Look, string Key)> _jobs = new();
+    readonly BlockingCollection<(string Id, People.LookData.Appearance Look, string Key, int Style, bool Gently)> _jobs = new();
     readonly ConcurrentQueue<(string Id, Person? Person, string Key)> _done = new();
     /// <summary>The render map of each look queued, by its key (what a figure built from it shows).</summary>
     readonly Dictionary<string, Dictionary<string, string>> _flats = new();
@@ -120,7 +124,7 @@ public partial class PeopleView : Node3D
     /// <summary>Where the beds are drawn (null: they are taken to be of the usual height).</summary>
     public BedFinder? Beds { get; set; }
 
-    Person Build(People.LookData.Appearance look) => Cut(look, KeepsShapes);
+    Person Build(People.LookData.Appearance look, int style) => Cut(look, KeepsShapes, style);
 
     ulong _began, _framesBefore;
     bool _saidDrawn, _saidAll;
@@ -141,9 +145,10 @@ public partial class PeopleView : Node3D
         GD.Print($"People: all {Agents} are there {(now - _began) / 1000.0:0.0} s after it was opened ({now / 1000.0:0.0} s after the game was started): {_origins[(int)Origin.Shipped]} came with the game, {_origins[(int)Origin.Kept]} kept from before, {_origins[(int)Origin.Cut]} cut here");
     }
 
-    /// <summary>A person of this look, from the figure cache or cut and put there (any thread).</summary>
-    public static Person Cut(People.LookData.Appearance look, bool keepsShapes)
+    /// <summary>A person of this look, from the figure cache or cut and put there (any thread), drawn at a step of the style (null: the setting's).</summary>
+    public static Person Cut(People.LookData.Appearance look, bool keepsShapes, int? style = null)
     {
+        using var drawn = Style.For(style ?? Style.Step);
         using var cached = FigureCache.Open();
         if (!keepsShapes) return Person.Build(look);
         using (MeshSource.Packing()) return Person.Build(look);
@@ -156,6 +161,8 @@ public partial class PeopleView : Node3D
     /// <summary>These are drawn before the rest when only some can be (<c>--faces=ID,ID</c>).</summary>
     public HashSet<string> Faces { get; } = new();
     int _cut;
+    /// <summary>The step of the style everyone is wanted at.</summary>
+    int _style = Style.Step;
 
     public PeopleView(bool threaded = true)
     {
@@ -218,17 +225,19 @@ public partial class PeopleView : Node3D
             }
             try
             {
+                Quiet.Gentle = job.Gently;
                 Quiet.Pool();
                 var allocated = GC.GetTotalAllocatedBytes();
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                var person = Build(job.Look);
+                var person = Build(job.Look, job.Style);
+                person.DrawnAs = job.Style;
                 _took[job.Id] = clock.Elapsed.TotalMilliseconds;
                 _notes[job.Id] = $"{person.Figure.Origin switch { Origin.Shipped => "came with the game", Origin.Kept => "kept from before", _ => "cut here" }}: {clock.Elapsed.TotalMilliseconds:0} ms, {(GC.GetTotalAllocatedBytes() - allocated) / (1024.0 * 1024.0):0} MB allocated";
                 if (Timings) GD.Print($"Cut {job.Id}: {string.Join(", ", System.Linq.Enumerable.Select(Figure.LastBuild, (l) => $"{l.Key} {l.Value:0}"))} | {Prof.Report()}");
                 _done.Enqueue((job.Id, person, job.Key));
                 // (One read back from disk leaves little behind: not worth stopping for each time.)
                 _loose += GC.GetTotalAllocatedBytes() - allocated;
-                if (_jobs.Count == 0 || _loose > 400L << 20) { _loose = 0; Tidy(_jobs.Count == 0); }
+                if (_jobs.Count == 0 || _loose > 400L << 20) { _loose = 0; Tidy(_jobs.Count == 0 && !job.Gently); }
             }
             catch (Exception error)
             {
@@ -288,24 +297,42 @@ public partial class PeopleView : Node3D
         _lastTicks = ticks;
         _clock += _dt;
 
+        // Another world has been put in: nobody goes from where they were in the last to where they are in this. Each is stood, sat or laid
+        // there at once, as someone who has just come, and one who looked otherwise there is not shown as they were.
+        bool another = _elsewhere || _world != long.MinValue && snap.WorldVersion != _world;
+        _world = snap.WorldVersion; _elsewhere = false;
+        if (another) Begin();
+
+        // The setting for how people are drawn has moved: everyone is looked at again, as if their look were new. They keep the figure
+        // they have until the other one is there, cut or read back on the builder's thread, and one a frame is put in its place.
+        if (_style != Style.Step)
+        {
+            _style = Style.Step;
+            foreach (var rig in _rigs.Values) rig.LookRef = null;
+        }
         // New faces and new looks go on the build queue, the controlled one and the nearest first.
         List<(float, Rig, CoreLook)>? wanted = null;
         foreach (var agent in snap.Agents)
         {
             if (!_rigs.TryGetValue(agent.Id, out var rig)) _rigs[agent.Id] = rig = new Rig { Id = agent.Id };
             rig.Seen = true;
-            if (!ReferenceEquals(rig.LookRef, agent.Appearance) || rig.Stage != agent.LifeStage)
+            if (!ReferenceEquals(rig.LookRef, agent.Appearance) || rig.Stage != agent.DrawnStage)
             {
                 rig.LookRef = agent.Appearance;
-                bool older = rig.Stage != "" && rig.Stage != agent.LifeStage;
-                rig.Stage = agent.LifeStage;
-                var key = LookBridge.KeyOf(agent.Appearance) + "|" + rig.Stage;
+                bool older = rig.Stage != "" && rig.Stage != agent.DrawnStage;
+                rig.Stage = agent.DrawnStage;
+                var key = $"{LookBridge.KeyOf(agent.Appearance)}|{rig.Stage}|{_style}";
                 if (key != rig.WantKey)
                 {
                     rig.WantKey = key;
                     // On a figure in the world, paint and height are set in place and one shape key
                     // morphs at once (the creator's fast path); only the rest waits for a new figure.
-                    if (!older && !rig.Queued && rig.Person != null && rig.Wears == Costume.Own && TakeInPlace(rig, agent.Appearance, key)) continue;
+                    if (!older && !rig.Queued && rig.Person is { } now && rig.Wears == Costume.Own && now.DrawnAs == _style && TakeInPlace(rig, agent.Appearance, key))
+                    {
+                        if (another) rig.Stale = rig.BuiltKey != key;
+                        continue;
+                    }
+                    if (another) rig.Stale = rig.Person != null;
                     if (!rig.Queued)
                     {
                         var d = agent.Id == controlledId ? -2 : Faces.Contains(agent.Id) ? -1 : new Vector2((float)agent.X - near.X, (float)agent.Z - near.Z).Length();
@@ -365,13 +392,13 @@ public partial class PeopleView : Node3D
                 if (rig.Failed) built++;
                 continue;
             }
-            built++;
+            if (!rig.Stale) built++;
             Place(rig, person, agent, snap);
             // (A node added now is not processed before the next frame, and one still at the world's middle counts as out of
             // sight: whoever changed clothes was gone for a tenth of a second.)
             if (rig.Fresh && person.Visible)
             {
-                rig.Fresh = false;
+                rig.Fresh = rig.Took = false;
                 person.Appear();
             }
             if (person.Visible) state.Bodies.Add(person.Position);
@@ -379,6 +406,27 @@ public partial class PeopleView : Node3D
         Built = built;
         Answer((float)_dt);
         SayHowLong();
+    }
+
+    long _world = long.MinValue;
+
+    /// <summary>The next people it is told of are another world's, whatever their names (a view whose people are not the snapshot's own is told so).</summary>
+    public void Arrive() => _elsewhere = true;
+    bool _elsewhere;
+
+    /// <summary>Everyone is as if they had just come: what was going on between them is over, and none of them is on the way from where they were.</summary>
+    void Begin()
+    {
+        foreach (var touch in _touches) touch.Release();
+        _touches.Clear();
+        foreach (var rig in _rigs.Values)
+        {
+            rig.Fresh = true; rig.Took = false;
+            rig.MemoryStamp = rig.TalkStamp = -1; rig.React = (null, -1); rig.ReactLook = rig.Glance = rig.Using = null; rig.TouchStamp = double.NaN;
+            rig.Give = Vector2.Zero; rig.FloorAt = (float.NaN, 0, 0, false);
+            rig.Duvet?.Release(); rig.Duvet = null; rig.SeenAs = null;
+            Leave(rig);
+        }
     }
 
     /// <summary>Figures cut and put in the world so far (new people and new looks).</summary>
@@ -444,10 +492,11 @@ public partial class PeopleView : Node3D
         Interlocked.Increment(ref _pending);
         if (KeepsShapes) Interlocked.Increment(ref _residentsPending);
         Interlocked.Increment(ref _allPending);
-        if (_threaded) _jobs.Add((id, drawn, key));
-        else _sync.Enqueue((id, drawn, key));
+        bool gently = _rigs.GetValueOrDefault(id)?.Person != null;
+        if (_threaded) _jobs.Add((id, drawn, key, _style, gently));
+        else _sync.Enqueue((id, drawn, key, _style));
     }
-    readonly Queue<(string Id, People.LookData.Appearance Look, string Key)> _sync = new();
+    readonly Queue<(string Id, People.LookData.Appearance Look, string Key, int Style)> _sync = new();
 
     void TakeBuilt(SimSnapshot snap)
     {
@@ -455,7 +504,9 @@ public partial class PeopleView : Node3D
         if (!_threaded && _sync.Count > 0)
         {
             var job = _sync.Dequeue();
-            _done.Enqueue((job.Id, Build(job.Look), job.Key));
+            var person = Build(job.Look, job.Style);
+            person.DrawnAs = job.Style;
+            _done.Enqueue((job.Id, person, job.Key));
         }
         while (_done.TryDequeue(out var done))
         {
@@ -471,6 +522,9 @@ public partial class PeopleView : Node3D
             }
             rig.Queued = false;
             rig.Failed = done.Person == null;
+            bool wasStale = rig.Stale;
+            // (One asked for in the world before is not them either.)
+            if (done.Person == null || rig.WantKey == done.Key) rig.Stale = false;
             if (done.Person == null)
             {
                 // It could not be cut (said where it broke): they keep the figure they had until their look changes.
@@ -484,6 +538,8 @@ public partial class PeopleView : Node3D
             bool beside = rig.Wears != Costume.Own;
             var old = beside ? rig.Dressed : rig.Person;
             var person = done.Person;
+            // (In the same world, and seen as themselves: the new figure goes on from the very pose and touch of the old.)
+            bool goesOn = old != null && !beside && !wasStale && !rig.Fresh;
             Settle(rig, person, done.Id);
             if (beside) { rig.Dressed = person; person.Visible = false; }
             else { rig.Person = person; rig.Fresh = true; }
@@ -494,7 +550,13 @@ public partial class PeopleView : Node3D
             using (Prof.Lap("arrive")) AddChild(person);
             if (old != null)
             {
-                person.MoveTo(old.Position.X, old.Position.Z, old.Rotation.Y);
+                if (goesOn)
+                {
+                    person.TakeFrom(old); rig.Took = true;
+                    // (Out of the water a moment ago: their hair is as wet on the new figure.)
+                    if (rig.WetShown > 0) person.Figure.Wet(rig.WetShown);
+                }
+                else person.MoveTo(old.Position.X, old.Position.Z, old.Rotation.Y);
                 old.QueueFree();
             }
             // The look moved on while this one was cut: cut the newer one.
@@ -532,6 +594,7 @@ public partial class PeopleView : Node3D
         // (A hair under the step, so it lands on every second or fourth frame at 60, not every third or fifth.)
         person.Every = !seen ? 0.095f : away > 45 ? 0.062f : away > 22 ? 0.03f : 0;
         person.Afar = Math.Clamp((away - 2.8f) / 5.5f, 0, 1);
+        if (person.Figure is { } figure) figure.TeethBack = 0.0030f * Math.Clamp((away - 4f) / 4f, 0, 1);
         person.FaceHidden = away > Figure.FaceReach || !seen;
     }
 
@@ -553,7 +616,8 @@ public partial class PeopleView : Node3D
         AtStation(rig, agent, ref place);
         InWashroom(rig, ref place);
         InNook(rig, ref place);
-        person.Visible = !place.Hidden;
+        person.Puppet.Grown = agent.Grown && Growth.Grown(person.Look);
+        person.Visible = !place.Hidden && !rig.Stale;
         KeepNear(rig, person);
         if (place.Hidden) { rig.Duvet?.Release(); rig.Duvet = null; return; }
         var story = (float)agent.Story;
@@ -630,7 +694,9 @@ public partial class PeopleView : Node3D
             place.Kind = sits ? PoseKind.Sit : PoseKind.Idle;
             if (place.Kind == PoseKind.Sit) yaw = under.Shape.Yaw;
         }
-        if (place.Kind is PoseKind.Idle or PoseKind.Walk)
+        // (Whoever was not here a moment ago is so already: they were drawn standing in the sofa they sit on, and let themselves down through it.)
+        if (rig.Fresh && !rig.Took) { person.SetPose(place.Kind is PoseKind.Walk ? PoseKind.Idle : place.Kind, 0); person.Puppet.Put(); }
+        else if (place.Kind is PoseKind.Idle or PoseKind.Walk)
         {
             if (person.Kind is not (PoseKind.Idle or PoseKind.Walk)) person.SetPose(PoseKind.Idle, 0.35f);
         }
@@ -702,10 +768,10 @@ public partial class PeopleView : Node3D
     /// <summary>People a play script has stood somewhere, or sent walking to somewhere, whatever the sim has them at: for filming.</summary>
     public Dictionary<string, (Vector2 At, float Yaw, Vector2 To)> Posted { get; } = new();
 
-    /// <summary>Put two people at a touch now (a play script; the sim's own come through <see cref="Touches"/>).</summary>
+    /// <summary>Put two people at a touch now (a play script; the sim's own come through <see cref="Touches"/>): not one their ages do not allow, whoever asks.</summary>
     public bool Stage(string lead, string other, string kind)
     {
-        if (Of(lead) is not { } a || Of(other) is not { } b || PairActs.For(kind) is not { } act) return false;
+        if (Of(lead) is not { } a || Of(other) is not { } b || PairActs.For(kind) is not { } act || !Touch.May(act, a.Puppet, b.Puppet)) return false;
         foreach (var p in new[] { a, b }) if (p.Puppet.Touch is { } had) { had.Release(); _touches.Remove(had); }
         _touches.Add(new Touch(act, a.Puppet, b.Puppet));
         return true;
@@ -723,7 +789,7 @@ public partial class PeopleView : Node3D
             Rig? a = null, b = null;
             foreach (var rig in _rigs.Values) if (rig.Person?.Puppet.Touch == touch) { if (touch.RoleOf(rig.Person.Puppet) == 0) a = rig; else b = rig; }
             var keep = false;
-            if (a == null || b == null || !a.Person!.Visible || !b.Person!.Visible) touch.Alive = false;
+            if (a == null || b == null || !a.Person!.Visible || !b.Person!.Visible || !Touch.May(touch.Act, a.Person.Puppet, b.Person.Puppet)) touch.Alive = false;
             else
             {
                 bool free = true;
@@ -760,7 +826,7 @@ public partial class PeopleView : Node3D
             var stands = ka is PoseKind.Talk or PoseKind.Idle && kb is PoseKind.Talk or PoseKind.Idle;
             if (kind == Touches.CUDDLE ? ka != PoseKind.Sit || !sat && want.Kind != Touches.CUDDLE : !stands) continue;
             var apart = lead.Home.At.DistanceTo(other.Home.At);
-            if (apart > (kind == Touches.CUDDLE ? 2.4f : 1.9f) || had == null && (one.Motion.Speed > 0.15f || two.Motion.Speed > 0.15f) || PairActs.For(kind) is not { } act) continue;
+            if (apart > (kind == Touches.CUDDLE ? 2.4f : 1.9f) || had == null && (one.Motion.Speed > 0.15f || two.Motion.Speed > 0.15f) || PairActs.For(kind) is not { } act || !Touch.May(act, one.Puppet, two.Puppet)) continue;
             lead.TouchStamp = want.Stamp;
             // (The other, sat to the right of them, is the one who puts the arm round.)
             var (first, second) = (one, two);

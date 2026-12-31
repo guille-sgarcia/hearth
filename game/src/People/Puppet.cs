@@ -13,7 +13,7 @@ namespace Hearth.People;
 /// </summary>
 public sealed class Puppet
 {
-    public readonly Motion Motion = new();
+    public Motion Motion { get; private set; } = new();
     public Animator Anim { get; private set; } = null!;
     public Posing Posing { get; private set; } = null!;
     public BodyPlan Plan { get; private set; } = null!;
@@ -82,6 +82,8 @@ public sealed class Puppet
     }
     /// <summary>What they are at with someone else, body to body (null: nothing).</summary>
     public Touch? Touch;
+    /// <summary>A grown person's body. Whoever puts one in the world says so; until then nobody may be put at anything romantic (<see cref="People.Touch.May"/>).</summary>
+    public bool Grown;
     /// <summary>A small child's own way of getting about and carrying on (null: anyone else).</summary>
     public Little? Little;
     public bool PlantFeet = true;
@@ -116,16 +118,27 @@ public sealed class Puppet
         Anim = anim;
     }
 
-    /// <summary>Go on where another body of the same build is, as it is moving (<see cref="Person.CarryOnFrom"/>).</summary>
+    /// <summary>Go on where another body of the same person is, as it is moving; that one is kept, to go back to (<see cref="Person.CarryOnFrom"/>).</summary>
     public void CarryOnFrom(Puppet other)
     {
+        var (mine, theirs) = (Anim, other.Anim);
+        theirs.Into(Posing, Plan); mine.Into(other.Posing, other.Plan);
+        Wear(Posing, Plan, theirs); other.Wear(other.Posing, other.Plan, mine);
         Motion.CopyFrom(other.Motion);
-        (Kind, LookTarget, SeatHeight, BedHeight, PlantFeet) = (other.Kind, other.LookTarget, other.SeatHeight, other.BedHeight, other.PlantFeet);
-        (Space, Root, Lift, Ground) = (other.Space, other.Root, other.Lift, other.Ground);
-        (_yaw, _wantYaw, _aimYaw, _visualY, _turn, _base, _lift, _placed, _target) = (other._yaw, other._wantYaw, other._aimYaw, other._visualY, other._turn, other._base, other._lift, other._placed, other._target);
-        Array.Copy(other._feet, _feet, _feet.Length);
-        (_standing, _treads, _still) = (other._standing, other._treads, other._still);
-        Posing.LegsUp = other.Posing.LegsUp;
+        Same(other);
+    }
+
+    /// <summary>All there is to a body but its motion and its animator: where it stands and how, what bears it, the touch it is at.</summary>
+    void Same(Puppet old)
+    {
+        (Kind, Ground, Space, Root, Lift) = (old.Kind, old.Ground, old.Space, old.Root, old.Lift);
+        (StillWalkSpeed, SeatHeight, BedHeight, PlantFeet, LookTarget, Little, Grown) = (old.StillWalkSpeed, old.SeatHeight, old.BedHeight, old.PlantFeet, old.LookTarget, old.Little, old.Grown);
+        (Carried, StepsUp) = (old.Carried, old.StepsUp);
+        (_yaw, _wantYaw, _aimYaw, _visualY, _turn, _base, _lift) = (old._yaw, old._wantYaw, old._aimYaw, old._visualY, old._turn, old._base, old._lift);
+        (_placed, _target, _standing, _treads, _still, _bed, _over) = (old._placed, old._target, old._standing, old._treads, old._still, old._bed, old._over);
+        Array.Copy(old._feet, _feet, _feet.Length);
+        Posing.TakeFrom(old.Posing);
+        old.Touch?.TakeOver(old, this);
     }
 
     public void SetPose(PoseKind kind, float t)
@@ -134,6 +147,21 @@ public sealed class Puppet
         Kind = kind;
         Anim?.Play(kind, t);
     }
+
+    /// <summary>
+    /// Be who another body was, from this frame on: a new figure of the same person, dressed otherwise or drawn in another style. Where it is and how it
+    /// goes, what it was in the middle of, where its feet stand, and the touch it is at with someone else all come over; nobody jumps, and nobody is let
+    /// go of. Asked once this body has been given its own posing (<see cref="Wear"/>); the other is not to be stepped again.
+    /// </summary>
+    public void TakeFrom(Puppet old)
+    {
+        Motion = old.Motion;
+        Anim.TakeFrom(old.Anim);
+        Same(old);
+    }
+
+    /// <summary>The next <see cref="MoveTo"/> is not a way they go: they are there, turned so.</summary>
+    public void Put() => _placed = false;
 
     public void MoveTo(float x, float z, float heading)
     {

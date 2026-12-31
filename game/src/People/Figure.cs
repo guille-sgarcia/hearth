@@ -43,8 +43,10 @@ public partial class Figure : Node3D
     /// <summary>The bones they turn.</summary>
     public ExtraPose? Extra;
     MeshInstance3D? _teeth, _lowerTeeth, _tongue;
+    /// <summary>How far back the teeth are set: from farther off the lips are cut coarser, and teeth stood as close behind them came through.</summary>
+    public float TeethBack;
     Vector3 _teethRest, _lowerRest, _tongueRest, _jawDrop;
-    readonly float[] _face = new float[7], _sent = [float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN];
+    readonly float[] _face = new float[HumanMorph.MoveNames.Length], _sent = Enumerable.Repeat(float.NaN, HumanMorph.MoveNames.Length).ToArray();
     /// <summary>Whether it was cut on this machine or came ready-cut.</summary>
     public Origin Origin { get; private set; }
     /// <summary>How long each stage of the last build took (ms).</summary>
@@ -52,6 +54,7 @@ public partial class Figure : Node3D
 
     /// <summary>The lips meet at rest; the jaw holds shut at or below this.</summary>
     public const float RestJaw = -0.1f;
+
 
     public static Figure Build(Appearance look)
     {
@@ -380,16 +383,14 @@ public partial class Figure : Node3D
         float arch = MathF.Max(0.012f, teethFront.Z - teethAt.Z);
         float cornerHalf = 0;
         foreach (var v in asset.Landmarks["mouthCorners"]) cornerHalf = MathF.Max(cornerHalf, MathF.Abs(P[v * 3] - teethAt.X));
-        float wrap = MathF.Min(0.95f, MathF.Asin(MathF.Min(1, cornerHalf * 0.8f / arch)));
+        float wrap = MathF.Min(1.32f, MathF.Asin(MathF.Min(0.97f, cornerHalf * 1.05f / arch)));
         var lips = asset.Landmarks["lipLoop"];
         float seam = 0, front = float.NegativeInfinity;
         foreach (var v in lips) { seam += P[v * 3 + 1]; front = MathF.Max(front, P[v * 3 + 2]); }
         seam /= lips.Length;
-        var mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.45f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
-        _teethRest = new Vector3(teethAt.X - headAt.X, seam - (Plan.Marks.Feminine ? 0.0012f : 0.0032f) - headAt.Y, MathF.Min(teethFront.Z + 0.008f, front - 0.001f) - arch - headAt.Z);
-        // (The shade in the mouth is painted on them; a hard shadow of the lips over that made them slate.)
-        if (Sculpt.On && mat is StandardMaterial3D teeth) { teeth.DisableReceiveShadows = true; teeth.AlbedoColor = new Color(1.25f, 1.16f, 1.02f); teeth.DisableAmbientLight = false; }
-        _teeth = new MeshInstance3D { Name = "Teeth", Mesh = Parts.TeethRow(arch, wrap, false), MaterialOverride = mat, Position = _teethRest, Visible = false };
+        var mat = new ShaderMaterial { Shader = Parts.Enamel };
+        _teethRest = new Vector3(teethAt.X - headAt.X, seam - (Plan.Marks.Feminine ? 0.0012f : 0.0032f) - headAt.Y, MathF.Min(teethFront.Z + 0.0098f, front - 0.0006f) - arch - headAt.Z);
+        _teeth = new MeshInstance3D { Name = "Teeth", Mesh = Parts.TeethFitted(person, headAt), MaterialOverride = mat, Visible = false };
         _lowerTeeth = new MeshInstance3D { Name = "LowerTeeth", Mesh = Parts.TeethRow(arch, wrap, true), MaterialOverride = mat, Scale = new Vector3(0.9f, 0.8f, 0.9f), Visible = false };
         int low = lips[0];
         foreach (var v in lips) if (P[v * 3 + 1] < P[low * 3 + 1]) low = v;
@@ -436,8 +437,9 @@ public partial class Figure : Node3D
         bool pursed = pucker > 0.6f;
         if (_teeth is not null)
         {
-            _teeth.Position = _teethRest + new Vector3(0, 0.0025f, -0.007f) * pucker;
-            _teeth.Visible = jaw > 0.06f && !pursed;
+            float grin = _face[(int)HumanMove.Grin];
+            _teeth.Position = new Vector3(0, 0.0025f, -0.007f) * pucker + new Vector3(0, 0, -TeethBack);
+            _teeth.Visible = (jaw > 0.06f || grin > 0.05f) && !pursed;
             _lowerTeeth!.Position = _lowerRest + _jawDrop * jaw + new Vector3(0, -0.001f, -0.006f) * pucker;
             _lowerTeeth.Visible = jaw > 0.2f && !pursed;
             _tongue!.Position = _tongueRest + _jawDrop * jaw * 0.8f + new Vector3(0, -0.001f, -0.006f) * pucker;

@@ -32,7 +32,18 @@ public partial class Person
     public string? HeldOwner { get; set; }
 
     /// <summary>The skin of the baby in arms (hex). Set it before <see cref="Held"/>.</summary>
-    public string? HeldSkin { get; set; }
+    public string? HeldSkin
+    {
+        get => _heldSkin;
+        set
+        {
+            if (value == _heldSkin) return;
+            _heldSkin = value;
+            // (Another baby on the same arm: a loaded day's, or a brother's.)
+            if (value != null && _held == "baby" && _heldNode != null && IsInstanceValid(_heldNode)) Bundle.Tint(_heldNode, value);
+        }
+    }
+    string? _heldSkin;
 
     static readonly Dictionary<string, Material> _cloths = new();
 

@@ -98,7 +98,7 @@ public sealed class ActPlayer
         if (Led is { } led)
         {
             if (_hold is { Leaving: > 0 }) _move = -1;
-            int at = Array.FindIndex(act.Moves, m => m.Clip == led.Move);
+            int at = At(act, led.Move);
             if (at < 0) { if (_begun) Stop(0.3f); return; }
             if (at != _move) Next(act, shots, _move < 0 ? 0.25f : 0.3f, at);
             // (Led through a step, as off a saddle, the hands are wanted: an aside begun before it is let go of.)
@@ -117,7 +117,7 @@ public sealed class ActPlayer
         _aside -= dt;
         if (_aside > 0 || act.Asides.Length == 0) return;
         if (talking || shots.Gesturing) { _aside = 0.5f; return; }
-        var aside = act.Asides[Pick(act.Asides.Length, i => Hearth.Core.Sim.Acts.Fits(act.Asides[i].Clip, With) ? act.Asides[i].Weight : 0)];
+        var aside = act.Asides[Fitting(act)];
         // (Nothing to do with what is in hand just now: later.)
         if (!Hearth.Core.Sim.Acts.Fits(aside.Clip, With)) { _aside = 2; return; }
         var shot = ActClips.For(aside.Clip);
@@ -133,6 +133,15 @@ public sealed class ActPlayer
         while (i < act.Moves.Length - 1 && _in >= _ends[i]) i++;
         return i;
     }
+
+    // (Each by itself: what a lambda in Step takes with it would be made anew every frame, for everyone.)
+    static int At(Act act, string move)
+    {
+        for (int i = 0; i < act.Moves.Length; i++) if (act.Moves[i].Clip == move) return i;
+        return -1;
+    }
+
+    int Fitting(Act act) => Pick(act.Asides.Length, i => Hearth.Core.Sim.Acts.Fits(act.Asides[i].Clip, With) ? act.Asides[i].Weight : 0);
 
     float Wait(Act act) => (float)(act.Every * (0.6 + 0.8 * _rng.NextDouble()));
 

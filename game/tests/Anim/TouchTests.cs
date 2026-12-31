@@ -57,6 +57,62 @@ public class TouchTests
         Assert.Null(Touches.Of(world, mira)); Assert.Null(Touches.Of(world, jonah));
     }
 
+    /// <summary>
+    /// Whoever puts two bodies at a touch, a play script or a tool or the sim itself, asks <see cref="Touch.May"/> and is refused by <see cref="Touch"/>:
+    /// every kind there is, every pair of ages and stages, both ways round, on what the view is told of them.
+    /// </summary>
+    [Fact]
+    public void NoTouchThereIsPutsAnyoneYoungAtAnythingRomantic()
+    {
+        var world = Lane(); var (a, b) = (Who(world, "mira"), Who(world, "soren")); var parts = BodiesInMotionTests.Person("jeans");
+        Puppet Body(bool grown) { var p = new Puppet { Grown = grown }; p.Wear(parts.Posing, parts.Person.Plan, new Animator(parts.Posing, parts.Person.Plan, 3)); return p; }
+        bool Told(Agent of) { var snap = new SimSnapshot(); snap.Fill(world, 1, 1, 1, 1); return snap.Agents.First((x) => x.Id == of.Id).Grown; }
+        var ages = new (double Years, string Stage)[] { (0.5, "child"), (2, "child"), (5, "child"), (12, "child"), (13, "teen"), (17.999, "teen"), (17.999, "adult"), (18, "teen"), (18, "young"), (30, "child"), (40, "adult"), (80, "elder") };
+        int asked = 0, refused = 0;
+        foreach (var x in ages) foreach (var y in ages)
+        {
+            (a.AgeYears, a.Life!.Stage, b.AgeYears, b.Life!.Stage) = (x.Years, x.Stage, y.Years, y.Stage);
+            bool Adult((double Years, string Stage) z) => z.Years >= 18 && z.Stage is not ("child" or "teen");
+            var (ga, gb) = (Told(a), Told(b)); Assert.Equal(Adult(x), ga); Assert.Equal(Adult(y), gb);
+            foreach (var act in PairActs.All.Values)
+            {
+                Puppet p = Body(ga), q = Body(gb); asked++; bool may = Touch.May(act, p, q);
+                if (Touches.IsRomantic(act.Id)) Assert.Equal(Adult(x) && Adult(y), may);
+                if (may) { new Touch(act, p, q).Release(); continue; }
+                refused++;
+                Assert.ThrowsAny<ArgumentException>(() => new Touch(act, p, q)); Assert.Null(p.Touch); Assert.Null(q.Touch);
+                if (Touches.IsRomantic(act.Id)) Assert.False(Touches.Allows(world, a, b, act.Id));
+            }
+        }
+        Assert.Equal(ages.Length * ages.Length * Touches.ALL.Length, asked); Assert.True(refused > 0);
+        // A body nobody has said anything of, and one with itself.
+        Puppet unsaid = new(), other = new(); foreach (var kind in Touches.ALL.Where(Touches.IsRomantic)) Assert.False(Touch.May(PairActs.For(kind)!, unsaid, other));
+        var one = Body(true); foreach (var act in PairActs.All.Values) Assert.False(Touch.May(act, one, one));
+        Assert.False(Touches.AgesAllow("caress", true, true));
+    }
+
+    /// <summary>In each other's arms, step for step, nothing is allocated: it was 130 to 170 KB each time.</summary>
+    [Theory]
+    [InlineData("kiss")] [InlineData("hug")] [InlineData("long hug")] [InlineData("dance")] [InlineData("hold hands")] [InlineData("high five")] [InlineData("comfort")]
+    public void ATouchAllocatesNothingAsItGoesOn(string kind)
+    {
+        var (a, b, t) = Play(kind, "shirt", "jeans", 1.3f); Vector2 ha = new(-0.55f, 0), hb = new(0.55f, 0);
+        void Frame()
+        {
+            t.Step(1 / 60f);
+            var (p, py) = t.Place(a, ha, MathF.PI / 2, hb); a.MoveTo(p.X, p.Y, py); a.Step(1 / 60f);
+            var (q, qy) = t.Place(b, hb, -MathF.PI / 2, ha); b.MoveTo(q.X, q.Y, qy); b.Step(1 / 60f);
+        }
+        for (int i = 0; i < 10; i++) Frame();
+        long was = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 30; i++) t.Step(1 / 600f);
+        long steps = GC.GetAllocatedBytesForCurrentThread() - was; was = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 20; i++) Frame();
+        long whole = GC.GetAllocatedBytesForCurrentThread() - was;
+        // (Posing a body is 32 bytes by itself, at a touch or not.)
+        Assert.True(steps == 0 && whole <= 20 * 64, $"{kind}: {steps / 30} bytes a step, {whole / 20} a frame with both bodies posed");
+    }
+
     [Fact]
     public void ReadingATouchChangesNothing()
     {
@@ -74,7 +130,7 @@ public class TouchTests
     {
         Puppet Make(string look)
         {
-            var parts = BodiesInMotionTests.Person(look); var body = new Puppet();
+            var parts = BodiesInMotionTests.Person(look); var body = new Puppet { Grown = true };
             body.Wear(parts.Posing, parts.Person.Plan, new Animator(parts.Posing, parts.Person.Plan, 3));
             return body;
         }
@@ -129,12 +185,92 @@ public class TouchTests
         var (a, b, _) = Play("hug", "jeans", "shirt", 1.8f);
         float apart = (a.Root.Origin - b.Root.Origin).Length();
         Assert.InRange(apart, 0.2f, 0.5f);
-        // Their arms are round each other: each one's wrists are past the other's middle.
+        // Their arms are round each other: each one's fingers are past the other's middle (the short one's only just: their hands lie on the other's sides).
         foreach (var (p, q) in new[] { (a, b), (b, a) })
         {
             var way = (q.Root.Origin - p.Root.Origin).Normalized();
-            foreach (int hand in new[] { Bone.HandL, Bone.HandR }) Assert.True((p.Skeleton * p.Posing.Frames()[hand].Origin - q.Root.Origin).Dot(way) > -0.03f, "a hand did not get round");
+            foreach (int hand in new[] { Bone.HandL, Bone.HandR }) { float past = (p.Skeleton * (p.Posing.Frames()[hand] * ((p.Plan.Joints[hand] - p.Plan.Joints[hand - 1]).Normalized() * 0.15f)) - q.Skeleton * q.Posing.Frames()[Bone.Chest].Origin).Dot(way); Assert.True(past > -0.04f, $"a hand did not get round: {past * 1000:0} mm past the middle ({(p == a ? "first" : "second")}, {hand}; sizes {p.Plan.Marks.Crown * p.Plan.Marks.Scale:0.00} with {q.Plan.Marks.Crown * q.Plan.Marks.Scale:0.00})"); }
         }
+    }
+
+    // ------------------------------------------------------------ two bodies are two
+
+    static readonly Dictionary<string, FigureParts> Built = new();
+    static FigureParts Body(string look)
+    {
+        BodiesInMotionTests.Person("jeans"); // (the body and the heads are read)
+        lock (Built) if (Built.TryGetValue(look, out var kept)) return kept;
+        var parts = FigureParts.Of(Hearth.People.LookData.Appearance.FromJson(look)); BodyFields.For(parts.Person, parts.Outfit);
+        lock (Built) return Built[look] = parts;
+    }
+    static Puppet Stand(FigureParts of)
+    {
+        var posing = new Posing(of.Person.Plan) { Mouth = of.Posing.Mouth }; var body = new Puppet { Grown = true }; body.Wear(posing, of.Person.Plan, new Animator(posing, of.Person.Plan, 3)); return body;
+    }
+
+    /// <summary>How deep the skin of one body's part (<paramref name="mine"/>, a bone) is in another's (<paramref name="theirs"/>), in millimetres: every point of it, taken back to the other's body at rest.</summary>
+    static float Deep(FigureParts of, Puppet p, int[] mine, FigureParts into, Puppet q, int[] theirs)
+    {
+        var P = of.Person.Human.Positions; var g = p.Posing.Frames(); var h = q.Posing.Frames(); var j = p.Plan.Joints; var k = q.Plan.Joints; var m = q.Plan.Marks; float deep = 0;
+        var field = into.Outfit.BodyField!;
+        // (A hand is as it is held: laid open, its fingers are not where they hang at rest.)
+        var held = new Dictionary<int, float[]>();
+        foreach (var (bone, side, shape) in new[] { (Bone.HandL, 1, p.Posing.ShapeL), (Bone.HandR, -1, p.Posing.ShapeR) })
+            if (mine.Contains(bone) && shape is HandShape.Flat or HandShape.Open) { var d = HumanMorph.HandDeltas(of.Person.Human.Asset, shape == HandShape.Flat ? "flat" : "open", side > 0 ? "L" : "R"); for (int i = 0; i < d.Length; i++) d[i] *= of.Person.Gain[i / 3]; if (shape == HandShape.Flat) HumanMorph.Straighten(of.Person, d, side); held[bone] = d; }
+        foreach (int b in theirs)
+        {
+            var back = (q.Skeleton * h[b]).AffineInverse(); (float Lo, float Hi) = b switch { Bone.Head => (k[Bone.Head].Y, 9f), Bone.Neck => (m.ShoulderY + 0.02f, k[Bone.Head].Y), Bone.Chest => (k[Bone.Chest].Y, m.ShoulderY + 0.02f), Bone.Spine => (k[Bone.Spine].Y, k[Bone.Chest].Y), _ => (m.CrotchY, k[Bone.Spine].Y) };
+            foreach (int a in mine)
+            {
+                var way = back * (p.Skeleton * g[a]);
+                for (int v = 0; v < of.Person.Human.Asset.Welded; v++)
+                {
+                    if (of.Person.Major[v] != a) continue;
+                    var own = new Vector3(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); if (held.TryGetValue(a, out var d)) own += new Vector3(d[v * 3], d[v * 3 + 1], d[v * 3 + 2]);
+                    var at = way * (own - j[a]) + k[b];
+                    if (at.Y < Lo || at.Y >= Hi || b != Bone.Head && MathF.Abs(at.X) > m.ChestHalf || b == Bone.Neck && at.Z > m.NeckBase.Z + m.NeckRadius + 0.012f) continue; // (under the chin is the head's)
+                    deep = MathF.Max(deep, -field.Sample(at.X, at.Y, at.Z) * m.Scale);
+                }
+            }
+        }
+        return deep * 1000;
+    }
+
+    static string Look(string head, double height, double weight = 0.4, double years = 0) =>
+        $"{{\"frame\":\"{(Hearth.Core.Sim.Look.Heads.MEN.Contains(head) ? "masculine" : "feminine")}\",\"head\":\"{head}\",\"height\":{height.ToString(System.Globalization.CultureInfo.InvariantCulture)},\"weight\":{weight.ToString(System.Globalization.CultureInfo.InvariantCulture)}{(years > 0 ? $",\"years\":{years}" : "")}}}";
+
+    /// <summary>Twenty-two pairs of all sizes: a grown pair's heads lie side by side and a child's on whoever holds them; no head is in a head or a body, no hand in a back, and they do touch.</summary>
+    [Theory]
+    [InlineData("hug")]
+    [InlineData("kiss")]
+    public void TwoBodiesInAnEmbraceAreTwo(string kind)
+    {
+        string mira = Look("mira", 0.45), jonah = Look("jonah", 0.7), hugo = Look("hugo", 0.5, 0.75), nia = Look("nia", 0.1, 0.2), soren = Look("soren", 1), adele = Look("adele", 0.8), ren = Look("ren", 0.15, 0.25), maren = Look("maren", 0.5, 0.9), kid = Look("tess", 0.5, 0.4, 7), boy = Look("m1", 0.6, 0.4, 5), teen = Look("f2", 0.5, 0.4, 14);
+        var pairs = new List<(string, string, string)> { ("mira", mira, jonah), ("a", jonah, mira), ("b", mira, hugo), ("c", nia, soren), ("d", soren, nia), ("e", adele, ren), ("f", maren, hugo), ("g", hugo, maren), ("h", jonah, soren), ("i", mira, adele), ("j", ren, soren), ("k", nia, ren), ("l", maren, jonah), ("m", adele, soren), ("n", hugo, nia), ("o", ren, maren) };
+        if (kind == "hug") pairs.AddRange([("p", mira, kid), ("q", kid, soren), ("r", hugo, boy), ("s", boy, nia), ("t", maren, kid), ("u", jonah, teen), ("v", kid, boy)]);
+        else pairs.AddRange([("p", soren, mira), ("q", hugo, adele), ("r", nia, jonah), ("s", maren, soren), ("t", ren, mira)]);
+        Assert.True(pairs.Count >= 20); var bad = new List<string>(); var report = new System.Text.StringBuilder(); var act = PairActs.For(kind)!;
+        foreach (var (name, one, two) in pairs)
+        {
+            FigureParts x = Body(one), y = Body(two); Puppet a = Stand(x), b = Stand(y); var touch = new Touch(act, a, b); Vector2 ha = new(-0.55f, 0), hb = new(0.55f, 0); float way = 0, wayHead = 0;
+            for (float t = 0; t < act.In + 1.7f; t += 1 / 60f)
+            {
+                touch.Step(1 / 60f);
+                foreach (var (p, home, yaw, other) in new[] { (a, ha, MathF.PI / 2, hb), (b, hb, -MathF.PI / 2, ha) }) { var (at, turn) = touch.Place(p, home, yaw, other); p.MoveTo(at.X, at.Y, turn); p.Step(1 / 60f); }
+                if ((int)(t * 60) % 5 == 0 && t > 0.3f) { int[] T = [Bone.Chest, Bone.Spine, Bone.Hips], H = [Bone.Head]; way = MathF.Max(way, MathF.Max(Deep(x, a, T, y, b, T), Deep(y, b, T, x, a, T))); wayHead = MathF.Max(wayHead, MathF.Max(Deep(x, a, H, y, b, H), Deep(y, b, H, x, a, H))); }
+            }
+            int[] head = [Bone.Head], trunk = [Bone.Neck, Bone.Chest, Bone.Spine, Bone.Hips], hands = [Bone.HandL, Bone.HandR];
+            float Both(int[] mine, int[] theirs) => MathF.Max(Deep(x, a, mine, y, b, theirs), Deep(y, b, mine, x, a, theirs));
+            float hh = Both(head, head), hb2 = Both(head, trunk), hand = MathF.Max(Both(hands, trunk), Both(hands, head)), chest = Both([Bone.Chest, Bone.Spine, Bone.Hips], [Bone.Chest, Bone.Spine, Bone.Hips]);
+            float gap = kind == "kiss" ? (touch.Kissed(0) - touch.Kissed(1)).Length() * 1000 : MathF.Min(b.Plan.Contact.Before(Points(a).ToArray(), b.Posing.Frames(), b.Skeleton), a.Plan.Contact.Before(Points(b).ToArray(), a.Posing.Frames(), a.Skeleton)) * 1000;
+            var line = $"{kind} {name}: {Size(a):0.00} with {Size(b):0.00} m; head in head {hh:0} mm, head in body {hb2:0}, hand in body {hand:0}, trunk in trunk {chest:0}; {(kind == "kiss" ? "lips" : "fronts")} {gap:0} apart; on the way, trunk {way:0} and head {wayHead:0}";
+            report.AppendLine(line); if (way > 6 || wayHead > (kind == "kiss" ? 10 : 8) || hh > 10 || hb2 > 6 || hand > 12 || chest > 6 || gap > (kind == "kiss" ? touch.Brow ? 42 : 28 : 55)) bad.Add(line);
+        }
+        if (System.Environment.GetEnvironmentVariable("HEARTH_REPORT") is { Length: > 0 } to) System.IO.File.AppendAllText(to, report.ToString());
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
+
+        static float Size(Puppet p) => p.Plan.Marks.Crown * p.Plan.Marks.Scale;
+        static IEnumerable<Vector3> Points(Puppet p) { var g = p.Posing.Frames(); var c = p.Plan.Contact; return c.Chest.Concat(c.Head).Select(q => { int bone = q.Y > p.Plan.Marks.HeadPivot.Y ? Bone.Head : c.BoneAt(q); return p.Skeleton * (g[bone] * (q - p.Plan.Joints[bone])); }); }
     }
 
     /// <summary>Hands held go on for as long as the sim has them at that, and not a moment into something else: another kind, the same again on a new stamp, someone else.</summary>
@@ -271,7 +407,8 @@ public class TouchTests
     public void EachHasTheirOwnFaceAndTheirOwnTime(string kind)
     {
         var act = PairActs.For(kind)!; int same = 0, all = 0; bool open = false;
-        Play(kind, "jeans", "shirt", act.In + act.Seconds, (a, b, t) =>
+        // (A kiss is with the eyes shut until it is over.)
+        Play(kind, "jeans", "shirt", act.In + act.Seconds + 0.3f, (a, b, t) =>
         {
             if (t.Time < act.In) return;
             all++; var (fa, la) = t.Mien(a); var (fb, lb) = t.Mien(b);
@@ -299,6 +436,24 @@ public class TouchTests
         Assert.True(Touches.Of(world, a)!.Leads ^ Touches.Of(world, b)!.Leads); Assert.Equal(Touches.Of(world, a)!.Stamp, Touches.Of(world, b)!.Stamp);
         foreach (var guest in world.Agents) if (guest != a && guest != b) Assert.Null(Touches.Of(world, guest));
         b.Life!.Stage = "teen"; Assert.Null(Touches.Of(world, a));
+    }
+
+    /// <summary>A husband and wife who are guests at someone else's wedding do not dance as the couple (or kiss, or take hands for it).</summary>
+    [Fact]
+    public void MarriedGuestsAreNotTheCouple()
+    {
+        var w = Lane(); w.Society.Groups.Clear(); w.Life!.Bonds.Clear();
+        Agent a = Who(w, "mira"), b = Who(w, "soren"); Assert.True(LifeStages.RomanceFits(w, a, b));
+        Life.Couple(w, a, b, "partners"); Life.BondOf(w, a.Id, b.Id)!.Union = "married"; w.Clock.Minute = 1080;
+        var item = Happenings.HostGathering(w, "jonah", "wedding", "Wedding", w.Clock.Day, 1080, 1260, "cinder-green", ["adele", "mira", "soren"])!; Happenings.Advance(w);
+        foreach (var p in new[] { a, b })
+        {
+            Actions.CancelAction(w, p); (p.X, p.Z) = (item.X + (p == a ? 1.1 : 1.7), item.Z);
+            Channels.Place(Channels.EnsureChannels(p), new Hearth.Core.Sim.Action { Type = "linger", EventId = item.Id, Remaining = 30, Label = item.Title }); Channels.Mirror(p);
+        }
+        Assert.Null(Touches.Of(w, a)); Assert.Null(Touches.Of(w, b));
+        Reactions.Stage(w, "married", a, b); Assert.Null(Touches.Of(w, a));
+        item.HostId = b.Id; Assert.NotNull(Touches.Of(w, a));
     }
 
     /// <summary>A palm held up or laid flat has its fingers straight on from it, not bent over at the first joint.</summary>

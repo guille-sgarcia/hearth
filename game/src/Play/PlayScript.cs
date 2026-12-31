@@ -207,6 +207,16 @@ public partial class PlayScript : Node
             case "play": return await Play(Num(kind));
             case "cost": return await HudCost((int)Num(kind));
             case "build" or "lay" or "perform" or "strip" or "attend" or "alone" or "shift" or "slow" or "next": return await Film(step);
+            // smooth SECONDS MS: that long, and no frame longer than that (the worst is printed)
+            case "smooth":
+            {
+                ulong end = Godot.Time.GetTicksMsec() + (ulong)(Num(kind) * 1000), was = Godot.Time.GetTicksUsec(); double worst = 0;
+                var over = 0;
+                var stopped = GC.GetTotalPauseDuration();
+                while (Godot.Time.GetTicksMsec() < end) { await Frames(1); var now = Godot.Time.GetTicksUsec(); var ms = (now - was) / 1000.0; worst = Math.Max(worst, ms); if (ms > Num(rest)) { over++; GD.Print($"Smooth: {ms:0} ms, the collector's {(GC.GetTotalPauseDuration() - stopped).TotalMilliseconds:0}"); } stopped = GC.GetTotalPauseDuration(); was = now; }
+                GD.Print($"Smooth: the longest frame of {kind} s took {worst:0} ms; {over} over {rest} ms");
+                return worst <= Num(rest) ? null : $"a frame took {worst:0} ms";
+            }
             // film NAME COUNT MS: that many pictures, so far apart, into NAME-00.png and on (a strip of a movement)
             case "film":
             {
@@ -626,9 +636,11 @@ public partial class PlayScript : Node
     {
         var w = what.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         // given touch jonah mira high five: the two bodies at it now, whatever the sim has them at
-        if (w[0] == "touch") return _people.Stage(w[1], w[2], string.Join(' ', w[3..])) ? null : "one of them is not there, or there is no such touch";
+        if (w[0] == "touch") return _people.Stage(w[1], w[2], string.Join(' ', w[3..])) ? null : "one of them is not there, there is no such touch, or it is not for their ages";
         // given face mira sad: how they feel, held for the look of it
         if (w[0] == "face") { _people.Felt[w[1]] = w[2]; return null; }
+        // given style 2: how people are drawn, as the picture settings change it
+        if (w[0] == "style") { Hearth.People.Style.Step = (int)Num(w[1]); return null; }
         // given post mira 22,-6,1.57 (stood there, turned that way); given post mira 22,-6,0 21,-14 (and walking to there); given post mira (free again)
         if (w[0] == "post")
         {
@@ -686,6 +698,10 @@ public partial class PlayScript : Node
                     var went = Actions.QueueWalk(world, who, Num(to[0]), Num(to[1]));
                     return went.Ok ? null : went.Reason;
                 }
+                // given look mira adele: made and dressed like another, to see one figure put in the place of another
+                case "look" when w.Length > 2 && Who(w[1]) is { } who && Who(w[2]) is { } like:
+                    who.Appearance = like.Appearance.Copy();
+                    return null;
                 case "still" when Who(w[1]) is { } who:
                     Actions.StopAction(world, who);
                     who.Queue = new List<QueuedUse>();
@@ -882,6 +898,14 @@ public partial class PlayScript : Node
                 if (_session.Agent(part[0]) is not { } who) return "nobody of that name";
                 var doing = new[] { who.Action, who.Verb, who.Clip, who.ObjectId }.Where((d) => !string.IsNullOrEmpty(d)).ToList();
                 return (part[1] == "nothing" ? who.Action is null or "" or "idle" : doing.Any((d) => d == part[1] || (part[1].StartsWith("raised-") && d!.StartsWith(part[1], StringComparison.Ordinal)))) ? null : $"{string.Join("/", doing)}";
+            }
+            // expect drawn mira 2 [read]: the figure in the world was cut at that step of the style (and read back from the disk, not cut again)
+            case "drawn":
+            {
+                var ask = arg.Split(' ');
+                if (_people.Of(ask[0]) is not { } body) return "nobody of that name is drawn";
+                if (body.DrawnAs != (int)Num(ask[1])) return $"they are drawn as {body.DrawnAs}";
+                return ask.Length < 3 || body.Figure.Origin != Hearth.People.Origin.Cut ? null : "it was cut again";
             }
             // expect touch mira kiss: the two bodies are at it now (drawn, not only so in the sim)
             case "touch":
