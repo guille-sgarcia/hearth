@@ -1,5 +1,5 @@
 name: mac-crash
-# For a day: the Mac build of 13e9dccc, which ends its own process, closed over and over where the build before it fell four times in 32; and twice with the whole end of the engine.
+# For a day: the Mac build of 7ff9f105, closed by the button of its window.
 on: push
 permissions:
   contents: read
@@ -11,20 +11,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        seed: [3, 5, 6, 7]
-        flags: [""]
-        by: [quit]
         include:
-          - { seed: 3, flags: "--full-end=60", by: quit }
-          - { seed: 8, flags: "", by: button }
-          - { seed: 9, flags: "--full-end=60", by: quit }
+          - { seed: 11, by: button, from: 60, to: 200, flags: "" }
+          - { seed: 12, by: button, from: 150, to: 260, flags: "" }
+          - { seed: 13, by: script, from: 60, to: 200, flags: "" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: untried-macos
           path: untried
-          run-id: "53035620765"
+          run-id: "53049360759"
           github-token: ${{ github.token }}
       - name: Sign it under a name of its own
         run: |
@@ -34,7 +31,7 @@ jobs:
           game/tools/sign-macos.sh signed/Hearth.app > sign.txt 2>&1 || { tail -20 sign.txt; exit 1; }
       - name: Close it
         run: |
-          EARLY_LOGS=$PWD/logs EARLY_SEED=${{ matrix.seed }} EARLY_BY=${{ matrix.by }} EARLY_FROM=40 EARLY_TO=200 EARLY_LIMIT=300 EARLY_FLAGS="${{ matrix.flags }}" python3 game/tools/early.py 8 signed/Hearth.app/Contents/MacOS/Hearth
+          EARLY_LOGS=$PWD/logs EARLY_SEED=${{ matrix.seed }} EARLY_BY=${{ matrix.by }} EARLY_FROM=${{ matrix.from }} EARLY_TO=${{ matrix.to }} EARLY_LIMIT=300 EARLY_FLAGS="${{ matrix.flags }}" python3 game/tools/early.py 8 signed/Hearth.app/Contents/MacOS/Hearth
       - name: What it said
         if: always()
         run: |
