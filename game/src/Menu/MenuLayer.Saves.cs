@@ -76,7 +76,7 @@ public sealed partial class MenuLayer
         fillSaves?.Invoke();
         foreach (var button in choices.GetChildren().OfType<BaseButton>()) button.SetPressedNoSignal(page.Length > 0 && button.GetMeta("page", "").AsString() == page);
         Relayout();
-        Callable.From(() => scroll.ScrollVertical = at).CallDeferred();
+        Later(scroll, () => scroll.ScrollVertical = at);
         if (!asks.Visible && GetViewport().GuiGetFocusOwner() == null) FocusFirst(page.Length > 0 ? body : choices);
     }
 
@@ -163,7 +163,7 @@ public sealed partial class MenuLayer
         if (title) TitleChoices(); else PauseChoices();
         foreach (var button in choices.GetChildren().OfType<BaseButton>()) button.SetPressedNoSignal(button.GetMeta("page", "").AsString() == page);
         if (what == "load" && !Loadable) { CloseSheet(); return; }
-        Callable.From(() => scroll.ScrollVertical = at).CallDeferred();
+        Later(scroll, () => scroll.ScrollVertical = at);
     }
 
     /// <summary>A saved game: its picture, its name, whose day it is and when it was kept.</summary>

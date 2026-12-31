@@ -291,7 +291,7 @@ public sealed partial class MenuLayer : CanvasLayer
         asks.Visible = true;
         Relayout();
         HudParts.Show(ask, true);
-        if (typed != null) Callable.From(() => { typed?.GrabFocus(); typed?.SelectAll(); }).CallDeferred();
+        if (typed is { } field) Later(field, () => { field.GrabFocus(); field.SelectAll(); });
         else FocusFirst(row);
     }
 
