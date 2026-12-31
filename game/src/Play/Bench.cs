@@ -91,8 +91,6 @@ public partial class Bench : Node
     }
     long mainStart, renderStart, mainElapsed, renderElapsed;
     int mainThread, renderThread;
-    [System.Runtime.InteropServices.DllImport("libc", EntryPoint="_exit")]
-    static extern void NativeExit(int code);
     long _allocated;
     long _begin, _beginBytes;
     readonly bool _trace = OS.GetCmdlineUserArgs().Contains("--bench-trace");
@@ -237,33 +235,6 @@ public partial class Bench : Node
             return;
         }
         _frame++;
-        if (_frame == 32)
-        {
-            var variant = OS.GetEnvironment("FIT");
-            foreach (var m in GetTree().Root.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
-            {
-                if (m.Mesh == null) continue;
-                string meshName = m.Name.ToString();
-                var shadow = m.CastShadow;
-                bool proxy = meshName is "Far" or "Shade";
-                bool trim = meshName.Contains("_trim") || meshName.Contains("_inside") || meshName.Contains("_door_panel") || meshName.Contains("_curtain_");
-                if (variant=="shadow" && (proxy || trim) || variant=="proxy" && proxy || variant=="detail" && trim)
-                    m.CastShadow=GeometryInstance3D.ShadowCastingSetting.Off;
-                if (variant=="stock" && m.IsVisibleInTree() && m.Layers!=0 && (proxy || trim) && shadow!=GeometryInstance3D.ShadowCastingSetting.Off)
-                    GD.Print("CAST ",_stops[_at].Name," ",m.GetPath()," ",m.Mesh.GetSurfaceCount()," ",m.Mesh.GetFaces().Length/3);
-                if (variant=="paint" && (m.VisibilityParent.ToString().EndsWith("Far") || meshName=="Far"))
-                {
-                    for (int k=0;k<m.Mesh.GetSurfaceCount();k++)
-                    {
-                        if (m.GetActiveMaterial(k) is not StandardMaterial3D source) continue;
-                        var mat=(StandardMaterial3D)source.Duplicate();
-                        mat.NormalEnabled=false;mat.AlbedoTexture=null;mat.Metallic=0;mat.Roughness=1;
-                        mat.Transparency=BaseMaterial3D.TransparencyEnum.Disabled;
-                        m.SetSurfaceOverrideMaterial(k,mat);
-                    }
-                }
-            }
-        }
         if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(wall); return; }
         var view = GetViewport().GetViewportRid();
         if (_frame == _settle + 1)
@@ -374,6 +345,41 @@ public partial class Bench : Node
     /// <summary>No GPU: frame times there say nothing about the game, so each stop is settled and timed at half scale (and counted at full).</summary>
     static bool Software => RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.Cpu;
 
+    Node3D? stage;
+    AgentSnapshot? original;
+    void Furnish(string name)
+    {
+        stage?.Free();stage=null;
+        var snap = _game.Session.Snapshot;
+        int who=snap.Agents.FindIndex(a=>a.Id=="adele");
+        original??=snap.Agents[who];
+        var dinner=name.StartsWith("supper");
+        bool active=name.EndsWith("-on") || dinner;
+        var target=dinner?"ash-table":"ash-television";
+        var item=snap.Objects.First(o=>o.Id==target);
+        snap.Agents[who]=active ? original.Value with {
+            Action="use",Clip=dinner?"eat":"watch",ObjectId=target,Verb=dinner?"eat":"sit",Stage="hold",StageTime=2,Posture="use",
+            X=item.UseX,Z=item.UseZ,Held=dinner?"plate":null } : original.Value;
+        if(!name.StartsWith("group-") && !name.StartsWith("sets-")) return;
+        stage = new Node3D();
+        _game.View.AddChild(stage);
+        stage.Position=Vector3.Up*.52f;
+        stage.AddChild(new MeshInstance3D{Position=new(0,-.08f,0),Mesh=new BoxMesh{Size=new(11,.16f,5),Material=new StandardMaterial3D{AlbedoColor=new Color("#c2b59c")}}});
+        var groups=new string[]{"sofa living/sofa living/loveseat","home/sofa-plain home/sofa-good home/sofa-fine","living/armchair living/coffee-table living/side-table","table dining/dining-chair bedroom/nightstand","home/chair-plain home/chair-good home/chair-fine","home/table-plain home/table-good home/table-fine","home/bed-plain home/bed-good home/bed-fine","bedroom/single-bed bedroom/bedside-lamp bedroom/floor-lamp","decor/floor-lamp decor/table-lamp living/table-lamp living/floor-lamp","home/lamp-plain home/lamp-good home/lamp-fine","television living/television","home/tv-plain home/tv-good home/tv-fine"};
+        var stems=groups[int.Parse(name.Split('-')[1])].Split(' ');
+        var models=stems.Select(stem=>Hearth.Build.BuildKit.Shared.Make(stem)!).ToList();
+        var boxes=models.Select(m=>Hearth.Build.HouseholdView.LocalBox(m)).ToList();
+        float x=-(boxes.Sum(b=>b.Size.X)+.28f*(models.Count-1))/2;
+        for(int i=0;i<models.Count;i++)
+        {
+            var m=models[i];var box=boxes[i];
+            Hearth.Build.HomeCopies.Add(m,stems[i],null);
+            
+            stage.AddChild(m);
+            m.Position=new(x-box.Position.X,-box.Position.Y,-box.GetCenter().Z);
+            x+=box.Size.X+.28f;
+        }
+    }
     void Go(int stop)
     {
         _at = stop;
@@ -384,12 +390,12 @@ public partial class Bench : Node
         if (_trace) _frames.EnsureCapacity(_sample);
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
+        Furnish(s.Name);
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;
         _game.Camera.TargetDistance = s.Distance;
         _game.Camera.Snap();
-        if (OS.GetEnvironment("FIT_Q") == "medium") PictureSettings.SetScale(GetViewport(),.6f);
         if (stop == 0) _scale = GetViewport().Scaling3DScale;
         GetViewport().Scaling3DScale = Software ? 0.5f * _scale : _scale;
         _game.View.Settle();
@@ -494,7 +500,7 @@ public partial class Bench : Node
         var text = _report.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         if (_out != "") { File.WriteAllText(_out, text); File.Delete(_out + ".part"); }
         Print(Table());
-        NativeExit(_pictureFailed ? 1 : 0);
+        GetTree().Quit(_pictureFailed ? 1 : 0);
         // (Software Vulkan sometimes hangs on the way out: the numbers are written, so end it.)
         var pid = OS.GetProcessId();
         _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));

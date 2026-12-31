@@ -145,7 +145,8 @@ internal sealed class LaneInteriors
         Move("ash-bedroom-bookcase", 8.04, 4.65, Left);
         Move("ash-plant", 8.67, 4.74);
         Move("ash-house-rug", 6.08, 2.88);
-        Move("ash-fridge", 4.44, 3.32, Up);
+        // Against the solid partition, clear of the two-metre passage into the hall.
+        Move("ash-fridge", 4.44, 1.20, Up);
         Move("ash-sofa", 3.1, 7.98);
         Move("ash-television", 2.58, 5.71, Up);
         Move("ash-stereo", 3.88, 5.62, Up);
