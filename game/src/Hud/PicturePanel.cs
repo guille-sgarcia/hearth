@@ -66,7 +66,7 @@ public sealed class PicturePanel
         Section("Resolution", Resolutions.Select((r) => (r.Label, (Action)(() => Commit(() => { settings.Scale = r.Scale; settings.Auto = r.Auto; })), (Func<bool>)(() => settings.Scale == r.Scale && (r.Scale != null || settings.Auto == r.Auto)))),
             Kit.Words("How sharp the street is drawn. Auto eases off only while the card cannot keep up.", 18, 540, Kit.Soft, wrap: true, most: innerW));
         Section("People's look", PeopleLooks.Select((l) => (l.Label, (Action)(() => { WritePeopleLook(l.Step); Paint(); }), (Func<bool>)(() => ReadPeopleLook() == l.Step))),
-            Kit.Words("0 Life-like, 1 Mild, 2 Stylised. Applied when figures are next cut.", 18, 540, Kit.Soft, wrap: true, most: innerW));
+            Kit.Words("How true to life faces and bodies are. It shows when the game is next started.", 18, 540, Kit.Soft, wrap: true, most: innerW));
         Section("Interface size", Sizes.Select((z) => (z.Label, (Action)(() => { hud.UiScale = z.Scale; Paint(); }), (Func<bool>)(() => Math.Abs(hud.UiScale - z.Scale) < 0.01f))),
             Kit.Words("Auto grows the HUD with the window, so it reads the same at 1080p and 4K.", 18, 540, Kit.Soft, wrap: true, most: innerW));
         Section("Lines over people", new (string, Action, Func<bool>)[]

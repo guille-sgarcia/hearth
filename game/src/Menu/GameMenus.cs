@@ -436,13 +436,13 @@ public sealed partial class GameMenus : Node, IMenuHost
         _ = Session.SaveTo(Slots.NextAuto(), "", Thumb());
     }
 
-    /// <summary>The middle of the picture on screen, small, as a PNG; null without a screen.</summary>
+    /// <summary>The middle of the picture on screen, clear of what stands in its corners, small, as a PNG; null without a screen.</summary>
     byte[]? Thumb()
     {
         using var image = GetViewport().GetTexture()?.GetImage();
         if (image == null || image.IsEmpty()) return null;
         var (w, h) = (image.GetWidth(), image.GetHeight());
-        var wide = Math.Min((int)(w * 0.62f), (int)(h * 0.62f * ThumbWide / ThumbHigh));
+        var wide = Math.Min((int)(w * 0.5f), (int)(h * 0.5f * ThumbWide / ThumbHigh));
         var high = wide * ThumbHigh / ThumbWide;
         if (wide < 16 || high < 9) return null;
         using var middle = image.GetRegion(new Rect2I((w - wide) / 2, (int)((h - high) * 0.4f), wide, high));

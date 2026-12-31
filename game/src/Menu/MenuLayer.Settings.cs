@@ -93,10 +93,10 @@ public sealed partial class MenuLayer
             ("By quality", () => Sharp(null, false), () => picture.Scale == null && !picture.Auto),
             ("75%", () => Sharp(0.75f, false), () => picture.Scale == 0.75f),
             ("Full", () => Sharp(1f, false), () => picture.Scale == 1f));
-        Options("People's look", "0 Life-like, 1 Mild (default), 2 Stylised. Applied when figures are next cut.",
-            ("Life-like (0)", () => PicturePanel.WritePeopleLook(0), () => PicturePanel.ReadPeopleLook() == 0),
-            ("Mild (1)", () => PicturePanel.WritePeopleLook(1), () => PicturePanel.ReadPeopleLook() == 1),
-            ("Stylised (2)", () => PicturePanel.WritePeopleLook(2), () => PicturePanel.ReadPeopleLook() == 2));
+        Options("People's look", "How true to life faces and bodies are. It shows when the game is next started.",
+            ("Life-like", () => PicturePanel.WritePeopleLook(0), () => PicturePanel.ReadPeopleLook() == 0),
+            ("Mild", () => PicturePanel.WritePeopleLook(1), () => PicturePanel.ReadPeopleLook() == 1),
+            ("Stylised", () => PicturePanel.WritePeopleLook(2), () => PicturePanel.ReadPeopleLook() == 2));
         void SetGlass(string mode)
         {
             Prefs.Now.Glass = mode;
@@ -293,7 +293,7 @@ public sealed partial class MenuLayer
         if (body.GetChildCount() > 0) body.AddChild(GlassSheet.Divider());
         var row = Kit.Row(18);
         var name = Kit.Words(label, 20, 700, Kit.Ink);
-        name.CustomMinimumSize = new Vector2(170, 0);
+        name.CustomMinimumSize = new Vector2(9.6f * Kit.SizeOf(20), 0);
         name.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
         row.AddChild(name);
         body.AddChild(row);

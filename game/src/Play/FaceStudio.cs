@@ -182,13 +182,13 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             if (_keys.Count > 200) _keys.Clear();
             _keys[of.Look] = look = LookBridge.KeyOf(of.Look);
         }
-        if (_names.TryGetValue((id, look, of.Stage), out var name)) return $"{name}-{mood}";
-        name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{Art}|{id}|{of.Stage}|{look}")))[..20].ToLowerInvariant();
+        if (_names.TryGetValue((id, look, of.Stage, Style.Step), out var name)) return $"{name}-{mood}";
+        name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{Art}{(Style.Step == 1 ? "" : $"/{Style.Step}")}|{id}|{of.Stage}|{look}")))[..20].ToLowerInvariant();
         if (_names.Count > 400) _names.Clear();
-        _names[(id, look, of.Stage)] = name;
+        _names[(id, look, of.Stage, Style.Step)] = name;
         return $"{name}-{mood}";
     }
-    readonly Dictionary<(string, string, string), string> _names = new();
+    readonly Dictionary<(string, string, string, int), string> _names = new();
 
     public Texture2D? Of(string id, Cut cut = Cut.Head)
     {
