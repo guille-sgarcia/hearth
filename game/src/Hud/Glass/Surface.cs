@@ -35,9 +35,9 @@ public abstract partial class Surface : MarginContainer, Pane.IGround
         if (what == NotificationEnterTree) MouseForcePassScrollEvents = Under(this);
     }
 
-    static bool Under(Node part)
+    internal static bool Under(Node part)
     {
-        for (var over = part.GetParent(); over != null; over = over.GetParent()) if (over is Surface) return true;
+        for (var over = part.GetParent(); over != null; over = over.GetParent()) if (over is Surface or ScrollContainer) return true;
         return false;
     }
 

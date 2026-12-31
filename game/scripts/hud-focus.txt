@@ -100,3 +100,19 @@ shot focus-1-both.png
 click hud Queue/Stop
 wait 3 minutes
 expect not listed Sit
+# The only thing they are at, stopped by the keyboard: its x goes, and the keyboard is on the portrait, not with the next person.
+wait 40 minutes
+given still mira
+given use mira ash-seat sit
+wait 2 minutes
+expect listed Sit
+hover empty
+key Up
+expect focus Portrait
+key Up
+expect focus Queue
+key Enter
+wait 30
+expect focus Portrait
+key Tab
+expect playing mira

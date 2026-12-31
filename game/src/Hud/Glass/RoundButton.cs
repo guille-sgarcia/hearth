@@ -80,6 +80,8 @@ public sealed partial class RoundButton : KitButton
                     patch.DrawCircle(Disc / 2, Disc.X / 2 - 2, Kit.IconInk, true, -1, true);
                 };
                 patch.AddChild(number = Kit.Words("", 18, 700, Kit.White, figures: true));
+                // (Larger letters come after the figure.)
+                number.MinimumSizeChanged += FitNumber;
                 number.HorizontalAlignment = HorizontalAlignment.Center;
                 number.VerticalAlignment = VerticalAlignment.Center;
             }

@@ -142,7 +142,7 @@ public partial class PlayBuild : Node
         public override void _ExitTree()
         {
             GetViewport().SizeChanged -= Relayout;
-            if (Nav.Alone == null || Nav.Alone == this) Nav.Alone = null;
+            Nav.Leave(this);
         }
 
         public void Dismiss()
@@ -153,6 +153,8 @@ public partial class PlayBuild : Node
 
         public override void _Input(InputEvent e)
         {
+            // (A question of the menu's stands over it.)
+            if (Nav.Alone != this) return;
             Nav.See(e, GetViewport(), open: true);
             if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B })
             {
@@ -396,7 +398,9 @@ public partial class PlayBuild : Node
     {
         if (!Menu.Prefs.Is(e, "build")) return;
         if (Nav.Has(GetViewport()) is Nav.Holder.Field or Nav.Holder.Sheet) return;
-        if (Build.Active) Build.Done();
+        // (Asked whether to keep the changes: that is answered, not passed by.)
+        if (Build.Active && Build.Hud.ConfirmOpen) { }
+        else if (Build.Active) Build.Done();
         else Open();
         GetViewport().SetInputAsHandled();
     }

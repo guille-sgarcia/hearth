@@ -171,7 +171,7 @@ public partial class BuildPreview : Node3D
             }
         }
         GD.Print($"[thumbs] SUMMARY: {ok} passed, {fail} failed (of {all.Count} cards)");
-        GetTree().Quit(fail == 0 ? 0 : 1);
+        WayOut.Quit(GetTree(), fail == 0 ? 0 : 1);
     }
 
     void Furnish()

@@ -145,6 +145,10 @@ public sealed partial class MenuLayer : CanvasLayer
     public void OpenQuestion()
     {
         title = false;
+        // (What it stands over does not hear the keys: no sheet, no invitation, no tool.)
+        Nav.Alone = this;
+        GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
+        before = null;
         Begin(() => { });
         SnapHide(column);
     }
@@ -174,6 +178,7 @@ public sealed partial class MenuLayer : CanvasLayer
         SnapHide(column);
         page = "";
         root.Visible = false;
+        Nav.Leave(this);
     }
 
     public void Open(string what)
@@ -361,7 +366,7 @@ public sealed partial class MenuLayer : CanvasLayer
             HudParts.KeyboardNav = true;
             Nav.On = true;
             var held = GetViewport().GuiGetFocusOwner();
-            if (held == null || !held.IsVisibleInTree())
+            if (held == null || !held.IsVisibleInTree() || !root.IsAncestorOf(held))
             {
                 (asks.Visible ? HudParts.FirstFocus(askBody) : !column.Visible ? null : page.Length > 0 ? HudParts.FirstFocus(body) ?? HudParts.FirstFocus(sheet) : HudParts.FirstFocus(choices))?.GrabFocus();
                 GetViewport().SetInputAsHandled();

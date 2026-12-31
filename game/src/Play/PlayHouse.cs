@@ -31,6 +31,7 @@ public partial class PlayHouse : Node3D
     double _revision = double.NaN;
     long _version = -1;
     bool _fetching;
+    (List<HouseholdModel> Models, bool Bath)? _pending;
     bool _dirty = true;
     bool _detached;
     /// <summary>What the lane's drawing of an unedited Ash House lacks.</summary>
@@ -51,6 +52,7 @@ public partial class PlayHouse : Node3D
 
     public override void _Ready()
     {
+        DrawnHouse.PrepareFurnishings();
         var parts = new HouseholdView { Name = "AshParts", SkipGroundFloors = true, Draws = AshParts.Draws };
         AddChild(parts);
         _ash = new DrawnHouse(_view, _state, parts) { OverLane = true };
@@ -75,6 +77,7 @@ public partial class PlayHouse : Node3D
     /// <summary>Build mode draws the house while it is open: put ours away and give the lane back.</summary>
     void Detach()
     {
+        _pending = null;
         _detached = true;
         foreach (var shell in _shells.Views) shell.Present(false);
         // (Build mode opens on a copy of the lane's Ash House with its loft and bathroom in it, when that is the house.)
@@ -83,11 +86,20 @@ public partial class PlayHouse : Node3D
         _view.Unretire();
     }
 
+    internal static bool CanPresent(bool dirty, long fetchedWorld, double fetchedRevision, long world, double revision) =>
+        !dirty && world == fetchedWorld && revision == fetchedRevision;
+
     public override void _Process(double delta)
     {
         if (_build.Active) return;
         var snap = _session.Snapshot;
-        if ((_dirty || snap.BuildRevision != _revision || snap.WorldVersion != _version) && !_fetching) Fetch(snap.BuildRevision, snap.WorldVersion);
+        if (_pending is { } pending)
+        {
+            _pending = null;
+            if (CanPresent(_dirty, _version, _revision, snap.WorldVersion, snap.BuildRevision))
+                Show(pending.Models, pending.Bath);
+        }
+        if ((_dirty || snap.BuildRevision != _revision || snap.WorldVersion != _version) && !_fetching) Fetch();
         if (_detached) return;
         foreach (var shell in _shells.Views) shell.Step((float)delta);
         foreach (var (house, paint, outside) in _paint)
@@ -98,17 +110,29 @@ public partial class PlayHouse : Node3D
         _ash.Step((float)delta);
     }
 
-    async void Fetch(double revision, long version)
+    async void Fetch()
     {
         _fetching = true;
         _dirty = false;
         try
         {
-            var (models, bath) = await _session.Sim.Ask((world) =>
-                (world.Buildings.Values.Where(Occupy.Placed).Select(Hearth.Core.Building.Model.CloneModel).ToList(), Hearth.Core.Sim.BuildLife.AshBathOn(world)));
+            var (models, bath, version, revision) = await _session.Sim.Ask((world) =>
+                (world.Buildings.Values.Where(Occupy.Placed).Select(Hearth.Core.Building.Model.CloneModel).ToList(), Hearth.Core.Sim.BuildLife.AshBathOn(world),
+                    _session.Sim.CommandWorldVersion, world.BuildRevision));
+            var snap = _session.Snapshot;
+            var result = HouseFetch.Judge(_build.Active, _shells.Views.Length == 0 || _detached, _dirty,
+                version, revision, snap.WorldVersion, snap.BuildRevision);
+            if (result == FetchResult.Retry)
+            {
+                _dirty = true;
+                return;
+            }
             _revision = revision;
             _version = version;
-            if (!_build.Active) Show(models, bath);
+            // The sim can reply after drawing, in the frame that also received
+            // the new household. Apply the complete edit before the next cut.
+            if (result == FetchResult.Present) Show(models, bath);
+            else _pending = (models, bath);
         }
         catch (Exception error)
         {
@@ -146,6 +170,8 @@ public partial class PlayHouse : Node3D
 
         void Rebuild(DrawnHouse shell, HouseholdModel model)
         {
+            if (shell.TryFurniture(model, ashBath)) return;
+            shell.Bath = ashBath;
             ClearPaint(shell);
             shell.Retired.Clear();
             var covered = model.FloorFinishes.Count > 0;
@@ -154,6 +180,9 @@ public partial class PlayHouse : Node3D
             shell.Retired.AddRange(shell.House.Replaced);
             shell.OverLane = roof;
             shell.Show(model);
+#if DEBUG || HOUSEHOLD_TESTS
+            if (model.ResidencePlaceId == "ash-house" && OS.GetCmdlineUserArgs().Contains("--check-furniture")) shell.CheckFurniture();
+#endif
             if (!walls || shell.House.Replaced.Count != 0) shell.House.MountFront(_view, model);
             if (walls && model.AdoptedStructureId == AshBath.HOUSE && Hearth.Core.Sim.BuildLife.OriginalBath(model))
                 AshParts.Match(shell.House, _view.City, ashBath, model.Walls.Any(w =>

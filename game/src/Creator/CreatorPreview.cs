@@ -236,6 +236,6 @@ public partial class CreatorPreview : Node
             guard = 0;
             return;
         }
-        GetTree().Quit(err == Error.Ok ? 0 : 1);
+        WayOut.Quit(GetTree(), err == Error.Ok ? 0 : 1);
     }
 }

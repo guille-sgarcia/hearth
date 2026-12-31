@@ -257,6 +257,7 @@ public static partial class Actions
         var slept = running.Any(action => action.Type == "use" && action.Verb == "sleep");
         var shifted = running.Any(action => action.Type == "shift");
         if (talk != null) EndPartnerTalk(world, agent, talk);
+        foreach (var shift in running.Concat(agent.Channels?.Paused.Select(item => item.Action) ?? []).Where(action => action.Type == "shift")) Shift.KeepPart(world, agent, shift);
         ReleaseObject(world, agent);
         agent.Queue = new List<QueuedUse>();
         Channels.ClearChannels(agent);
@@ -307,7 +308,8 @@ public static partial class Actions
     /// The player's Stop: a walk ends where the person is, and a use is got out of with its own
     /// get-up. The queue behind it is dropped. A get-up already under way plays out.
     /// </summary>
-    public static void StopAction(World world, Agent agent)
+    /// <param name="asked">The player pressed it: a shift is then left for the day (<see cref="Shift.Leave"/>).</param>
+    public static void StopAction(World world, Agent agent, bool asked = false)
     {
         if (agent.Role == "player" && agent.Life != null)
         {
@@ -321,7 +323,11 @@ public static partial class Actions
         channels.Paused.Clear();
         foreach (var item in dropped) Forget(world, agent, item.Action);
         var running = new[] { channels.Posture, channels.Hands, channels.Attention }.Where(action => action != null).Select(action => action!).ToList();
-        foreach (var action in running) End(world, agent, action);
+        foreach (var action in running)
+        {
+            End(world, agent, action);
+            if (asked && action.Type == "shift") Shift.Leave(world, agent, action);
+        }
         ReleaseUnheld(world, agent);
         Channels.Mirror(agent);
     }
@@ -335,12 +341,13 @@ public static partial class Actions
         var channels = Channels.EnsureChannels(agent);
         // (It ended by itself a moment before, or was pressed twice: then there is nothing to stop.)
         if (channels.Get(channel) is not { } action) return;
-        if (Channels.RunningActivities(agent).Count < 2) { StopAction(world, agent); return; }
+        if (Channels.RunningActivities(agent).Count < 2) { StopAction(world, agent, asked: true); return; }
         // (What it had pushed aside does not come back for it.)
         var dropped = channels.Paused.FindAll(item => item.Channel == channel);
         channels.Paused.RemoveAll(item => item.Channel == channel);
         foreach (var item in dropped) Forget(world, agent, item.Action);
         End(world, agent, action);
+        if (action.Type == "shift") Shift.Leave(world, agent, action);
         ReleaseUnheld(world, agent);
         Channels.Mirror(agent);
     }
@@ -349,6 +356,7 @@ public static partial class Actions
     static void Forget(World world, Agent agent, Action action)
     {
         if (action.Type == "talk") EndPausedTalk(world, agent, action);
+        else if (action.Type == "shift") Shift.KeepPart(world, agent, action);
         else if (action.Type == "use") ReleaseUse(world, agent, action);
         else if (action.Type == "go" && action.Next!.Type == "use") ReleaseFollowup(world, agent, action.Next);
     }
@@ -375,6 +383,11 @@ public static partial class Actions
             return;
         }
         Commit(world, agent, action, null);
+        if (action.Type == "shift")
+        {
+            Shift.KeepPart(world, agent, action);
+            Dress.Redress(world, agent);
+        }
     }
 
     /// <summary>Where a stair takes the person from the floor they are on: up from its foot, down from its top.</summary>
@@ -1164,6 +1177,7 @@ public static partial class Actions
         var channels = Channels.EnsureChannels(agent);
         var posture = channels.Posture;
         if (posture?.Type != "shift") return;
+        Shift.KeepPart(world, agent, posture);
         channels.Posture = null;
         channels.Paused = channels.Paused.Where(item => item.Action != posture).ToList();
         Channels.Mirror(agent);

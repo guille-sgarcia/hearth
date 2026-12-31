@@ -98,6 +98,14 @@ public class KitRulesTests
     public void AnewMadePanelGivesTheKeyboardBack(string said, int place, int at) =>
         Assert.Equal(at, KitRules.StillThere(["a", "b", "x", "x"], said, place));
 
+    [Theory]
+    [InlineData(new[] { 120f, 90f, 160f }, true)]
+    [InlineData(new[] { 40f, 90f, 160f }, true)]
+    [InlineData(new[] { 120f, 90f, 260f }, false)]
+    [InlineData(new[] { 30f, 40f, 50f }, false)]
+    [InlineData(new float[0], false)]
+    public void TheGuideFoldsOnlyWhereThatFreesSomeone(float[] heights, bool folds) => Assert.Equal(folds, KitRules.InTheWay(heights, 60, 240));
+
     [Fact]
     public void AnEmptyPanelHasNowhereForTheKeyboard() => Assert.Equal(-1, KitRules.StillThere([], "a", 0));
 

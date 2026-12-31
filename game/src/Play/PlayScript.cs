@@ -28,7 +28,7 @@ namespace Hearth.Play;
 /// close                 the window's own button (or the system's Quit)
 /// key B                 any Godot key name, "Shift+Tab" too
 /// drag right DX,DY      the mouse dragged with a button down; wheel up|down [N]
-/// wait N                N frames; wait N minutes, of the sim
+/// wait N                N frames; wait N minutes, of the sim; wait N seconds, of the clock on the wall; wait N seconds after the start
 /// see x,z[,yaw[,pitch[,distance]]]   set the camera (not input: to bring something on screen); see person ID; see follow
 /// picture PRESET        the picture's preset, not kept; recipe CHANGES, some of it changed (PictureRecipe.With)
 /// elsewhere write|remove ID   another copy of the game does that to the saves
@@ -115,7 +115,7 @@ public partial class PlayScript : Node
         }
         GD.Print($"Script: {_passed} passed, {_failed} failed{(_skipped > 0 ? $", {_skipped} skipped (pictures, without a screen)" : "")}");
         var code = _failed > 0 ? 1 : 0;
-        GetTree().Quit(code);
+        WayOut.Quit(GetTree(), code);
         // (Software Vulkan sometimes hangs on the way out. Later than Main's own limits, which start once the day is written.)
         WayOut.EndIn(45);
     }
@@ -162,6 +162,12 @@ public partial class PlayScript : Node
                 for (var i = 0; i < (rest.Length > 0 ? (int)Num(rest) : 1); i++) Push(kind == "up" ? MouseButton.WheelUp : MouseButton.WheelDown);
                 await Frames(2);
                 return null;
+            case "wait" when rest is "seconds" or "seconds after the start":
+            {
+                var till = Num(kind) * 1000 + (rest == "seconds" ? Godot.Time.GetTicksMsec() : 0);
+                while (Godot.Time.GetTicksMsec() < till) await Frames(1);
+                return null;
+            }
             case "wait" when rest == "minutes":
             {
                 var until = Minutes() + Num(kind);
@@ -671,7 +677,8 @@ public partial class PlayScript : Node
             if (!OnScreen(screen)) continue;
             // What a click there would really take: someone else may stand in front.
             var hit = _input.Aim(screen);
-            if (hit.PersonId == id) return (screen, "");
+            if (hit.PersonId == id && !Covered(screen)) return (screen, "");
+            if (hit.PersonId == id) { why = "a panel is over them"; continue; }
             why = $"a click there takes {hit.PersonId ?? hit.ObjectId ?? "the floor"}";
         }
         return (null, why);

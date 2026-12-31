@@ -87,7 +87,9 @@ public partial class BuildMode : Node3D
     (string Kind, string Id)? _selected;
     Vector2 _mouse;
     bool _shift;
-    string? _previewFinish;
+    // (A piece checked in one colour is not the piece bought in another.)
+    string? _finishPicked;
+    string? _previewFinish { get => _finishPicked; set { _finishPicked = value; _checkedPiece = null; } }
     bool _usingCursor;
     double _lastShownCost = double.NaN;
     string _lastShownKey = "";
@@ -519,6 +521,13 @@ public partial class BuildMode : Node3D
     public override void _Process(double delta)
     {
         if (!Active) return;
+        if (_recheckAfter is { } frame && Engine.GetProcessFrames() > frame)
+        {
+            _recheckAfter = null;
+            PointerMove();
+        }
+        if (_ghost != null && _tool is { Kind: not null } card && _previewStage < 2)
+            Hearth.Play.DrawnHouse.PrepareShopPiece(card, collision: _previewStage++ == 1);
         _clock.Tick();
         Camera.AllowRotateKeys = !HasActiveSwatches;
         StepSettles((float)delta);
@@ -877,7 +886,8 @@ public partial class BuildMode : Node3D
 
     public override void _Input(InputEvent e)
     {
-        if (!Active) return;
+        // (A question of the menu's over it, on the way out, has the keys.)
+        if (!Active || Nav.Alone != null) return;
         // Moving or clicking the mouse anywhere (even over the shelf) switches out of keyboard-cursor mode immediately.
         if (e is InputEventMouseMotion or InputEventMouseButton) _usingCursor = false;
         // Let Escape / B dismiss exit confirmation even while a modal button holds focus.

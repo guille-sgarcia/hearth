@@ -48,7 +48,8 @@ public partial class GameHud : CanvasLayer
     public float UiScale
     {
         get => (float)Prefs.Now.Interface;
-        set { Prefs.Now.Interface = value; Prefs.Save(); }
+        // (0.85 as a float is 0.85000002, which is none of the sizes there are.)
+        set { Prefs.Now.Interface = Math.Round(value, 3); Prefs.Save(); }
     }
 
     /// <summary>Pixels to a unit now: a screen point over this is a point on the HUD.</summary>
@@ -254,6 +255,7 @@ public partial class GameHud : CanvasLayer
         Kit.Block(bar, "right");
         duty.Root.AddToGroup(Kit.KeepOff);
         Tips();
+        trail = new Nav.Trail((held) => popups.Of(held) is { } open ? (open, true) : (Array.Find([aside.World, dutyPlace, .. standing], (p) => p == held || p.IsAncestorOf(held)), false), Portrait, bar.Needs);
         standing = [who, clock, bar, top, guide, aside, duty.Root, queue, family.Ask, work.Ask, pages.Recap];
 
         GetViewport().SizeChanged += Relayout;
@@ -441,6 +443,7 @@ public partial class GameHud : CanvasLayer
     }
 
     Control[] standing = [];
+    Nav.Trail? trail;
 
     /// <summary>What a pop-up would lie over goes away until it closes. (The action card moves itself instead.)</summary>
     void StepAside()
@@ -639,9 +642,11 @@ public partial class GameHud : CanvasLayer
         looked += delta;
         if (looked >= 0.15)
         {
+            guide.Look(looked);
             looked = 0;
             top.See(HouseInView?.Invoke());
         }
+        if (!Muted && Nav.Alone == null) trail?.Step(GetViewport());
         card.Place();
         toasts.Visible = !CardOpen;
         if (CardOpen) QueueAside();
