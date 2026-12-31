@@ -60,7 +60,7 @@ public static partial class ActClips
     {
         // (Lying the body's front is up: the bar goes from over the shoulders to the breastbone and back in a slight curve.)
         Stop At(float t, float y, float z, float x = 0.40f) => With(t, default, x, y, z, Pressed);
-        const float top = 0.895f; float mid = (top + down) / 2;
+        const float top = 0.9f; float mid = (top + down) / 2;
         Stop[] Bar(float off) => shakes
             ? [At(0, top, -0.45f), At(0.10f, top, -0.45f), At(0.38f, down, -0.36f), At(0.46f, down, -0.36f), At(0.58f, mid - 0.04f + off, -0.42f), At(0.66f, mid - 0.02f - off, -0.43f), At(0.76f, mid + 0.06f + off, -0.45f), At(0.92f, top, -0.45f)]
             : [At(0, top, -0.45f), At(0.08f, top, -0.45f), At(0.42f, down, -0.36f), At(0.5f, down, -0.36f), At(0.84f, top, -0.45f)];
@@ -88,7 +88,7 @@ public static partial class ActClips
     }
 
     static readonly Hold OnBar = Stick(V(-1, 0, 0), V(0, 1, 0.12f), V(0.75f, -0.75f, 0.1f));
-    /// <summary>Hung from the bar and up till the chin is over it. Unused to it: half way up, the legs kicking, and down again.</summary>
+    /// <summary>Hung from the bar and up till the chin is over it. Unused to it: only the forehead gets there, the legs kicking, and down again.</summary>
     static Clip PullUps(string name, float seconds, float high, float kick)
     {
         var c = Loop(name, seconds)
@@ -166,9 +166,9 @@ public static partial class ActClips
     [
         TreadmillWalk("treadmill walk", false), TreadmillWalk("treadmill walk, new", true), TreadmillRun("treadmill run", false), TreadmillRun("treadmill run, new", true),
         Bike("bike", 0.8f, 0.30f, 0.010f), Bike("bike, new", 1.15f, 0.28f, 0.022f),
-        BenchPress("bench press", 3.0f, 0.70f, false), BenchPress("bench press, new", 4.2f, 0.74f, true),
+        BenchPress("bench press", 3.0f, 0.70f, false), BenchPress("bench press, new", 4.2f, 0.71f, true),
         Dumbbells("dumbbells", 3.6f, 0.01f), Dumbbells("dumbbells, new", 4.4f, 0.09f),
-        PullUps("pull ups", 2.8f, 0.34f, 0), PullUps("pull ups, new", 3.8f, 0.66f, 0.35f),
+        PullUps("pull ups", 2.8f, 0.34f, 0), PullUps("pull ups, new", 3.8f, 0.50f, 0.35f),
         PunchBag("punch bag", 2.4f, 0), PunchBag("punch bag, new", 3.3f, 0.03f),
         Yoga("yoga", 18, 0), Yoga("yoga, new", 20, 0.14f), Lunge(), StretchDown(),
     ];

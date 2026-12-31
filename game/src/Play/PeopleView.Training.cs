@@ -65,7 +65,7 @@ public partial class PeopleView
                 (_fittings.Had<ChoreFitting>(id) ?? NewDoors(id))?.Drive(acts.Move, acts.Round);
                 return;
             }
-            (_fittings.Had<MachineFitting>(id) ?? NewMachine(id, new Vector3(ahead.X, 0, ahead.Y).Normalized()))?.Drive(acts.Move, acts.Round, acts.Belt, Array.IndexOf(acts.With, "barbell") >= 0);
+            (_fittings.Had<MachineFitting>(id) ?? NewMachine(id, new Vector3(ahead.X, 0, ahead.Y).Normalized()))?.Drive(acts.Move, acts.Round, acts.Belt, acts.Has && Array.IndexOf(acts.With, "barbell") >= 0);
         }
         if (chore || beside) return;
         // Something to train in: changed into in a turn on the spot before they get on, unless the sim has them in it.

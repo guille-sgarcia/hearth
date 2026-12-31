@@ -23,6 +23,9 @@ public sealed class ActPlayer
 
     public ActPlayer(int seed) { _rng = new Random(seed); }
 
+    /// <summary>The seconds until they are down on what they lie on to do it.</summary>
+    float _lying;
+
     /// <summary>What the body is at (null: nothing in particular).</summary>
     public Act? Act { get; private set; }
     /// <summary>The seconds there are for the act from here on (not known: a job in steps takes its time over them).</summary>
@@ -48,7 +51,7 @@ public sealed class ActPlayer
     /// <summary>The things the move under way is done with.</summary>
     public string[] With { get; private set; } = [];
     /// <summary>They are in the hands just now (put down or not taken yet: no).</summary>
-    public bool Has => _hold is not { } hold || Round >= hold.Clip.Has && Round <= hold.Clip.Lets;
+    public bool Has => _lying <= 0 && (_hold is not { } hold || Round >= hold.Clip.Has && Round <= hold.Clip.Lets);
     /// <summary>The face to show ("": the mood's own).</summary>
     public string Face => _asideLeft > 0 ? _asideFace : _begun && Act is { } act ? act.Face : "";
     /// <summary>The hands are taken: no gesture of the body's own comes over it.</summary>
@@ -78,6 +81,7 @@ public sealed class ActPlayer
     public void Step(float dt, OneShots shots, bool ready, bool talking = false)
     {
         if (dt <= 0) return;
+        _lying -= dt;
         float quick = (0.8f + 0.4f * Fit) * (1 - 0.22f * Worn);
         float want = OnBelt && ready ? _hold!.Clip.Belt * quick : 0;
         Belt += Math.Clamp(want - Belt, -2.4f * dt, 1.4f * dt);
@@ -183,5 +187,7 @@ public sealed class ActPlayer
         if (clip.Stays && act.InOrder && !float.IsInfinity(_ends[next])) _hold.Rate = Math.Clamp(clip.Seconds / MathF.Max(0.1f, _ends[next] - _in), 0.6f, 1.8f);
         old?.Release(fade * 2.5f);
         With = act.Moves[next].With;
+        // (A racked bar stays in its rack until they lie under it.)
+        if ((old is null or { Leaving: > 0 }) && clip.Body is { Bear: Bear.Back }) _lying = fade;
     }
 }
