@@ -199,7 +199,7 @@ public partial class BuildMode : Node3D
         ReleaseLane();
         if (_lane != null)
         {
-            _lane.Materials.Land?.Shape(Occupy.WalkField().Terrain, _lane.Materials.Tufts, _lane.Materials.Flora);
+            _lane.Materials.Land?.Shape(FieldTerrain.All(_world.Buildings.Values), _lane.Materials.Tufts, _lane.Materials.Flora);
             _lane.ProcessMode = _laneProcess;
         }
         ClearTags();

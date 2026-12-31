@@ -46,7 +46,11 @@ public static class TerrainGrid
     // Start with half-metre cells. Both faces of a shared edge ask exactly
     // the same question, so they agree on extra vertices at a bank or rim.
     const double Cell = .5;
-    const double Error = .011;
+    // Drawn below the ground there is a gap under a shoe. Drawn above it the
+    // sole is in the grass, which hides more: so the foot of a bank, where
+    // small triangles crowd (and cost the card most), is let off lighter.
+    const double Below = .013, Above = .02;
+    static bool Off(double ground) => ground > Below || ground < -Above;
 
     public static void Surface(IReadOnlyList<FieldTerrain> patches, double left, double top, double right, double bottom,
         Action<Vec3, Vec3, Vec3> face)
@@ -73,10 +77,7 @@ public static class TerrainGrid
             if (x != Math.Truncate(x) || z != Math.Truncate(z)) return 0;
             var mid = Mid(a, b);
             double chord = (a.Y + b.Y) / 2;
-            if (Math.Abs(mid.Y - chord) > Error ||
-                Math.Abs(Mid(a, mid).Y - (a.Y + chord) / 2) > Error ||
-                Math.Abs(Mid(mid, b).Y - (chord + b.Y) / 2) > Error) return length2;
-            return 0;
+            return Off(mid.Y - chord) || Off(Mid(a, mid).Y - (a.Y + chord) / 2) || Off(Mid(mid, b).Y - (chord + b.Y) / 2) ? length2 : 0;
         }
         void Triangle(Vec3 a, Vec3 b, Vec3 c)
         {

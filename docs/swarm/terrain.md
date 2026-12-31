@@ -2,7 +2,7 @@
 
 Saved rises now draw at their recorded height. The build tool's 1.1 m rise used to appear 2.2 m tall. Existing saves need no conversion. Hollows lower the grass and terraces keep their level top. Overlapping edits add together as they do for walking.
 
-The lawn keeps its paving, weather and grass material. Edited squares start with half-metre cells. The mesh adds vertices where a straight edge would miss the walking profile by more than 11 mm at its midpoint or quarter points. Feet, yard furniture and pointer hits sample the profile directly. The foliage texture uses 12.5 cm samples. The existing 40 cm navigation step limit still applies.
+The lawn keeps its paving, weather and grass material. Edited squares start with half-metre cells. The mesh adds vertices where a straight edge would lie more than 13 mm below the walking profile, or more than 20 mm above it, at its midpoint or quarter points. (Below it a shoe stands over a gap; above it the grass hides the sole. The looser limit falls on the foot of a bank, where the small triangles crowd.) Feet, yard furniture and pointer hits sample the profile directly. The foliage texture uses 12.5 cm samples. The existing 40 cm navigation step limit still applies.
 
 ## Doors and existing saves
 
@@ -14,7 +14,7 @@ The lawn also stays level round what the lane itself stands in a yard: doorsteps
 
 ## What stands in a yard
 
-- **Furniture** stays upright. Its four feet follow the plane through the lawn under them (`YardGround.Under`), with the lowest corner on the grass and none in the air. A chair's legs go at most 8 cm into the 1.1 m hill the tool makes. What stands on a table leans with the table.
+- **Furniture** stays upright. Its four feet follow the plane through the lawn under them (`YardGround.Under`), with the lowest corner on the grass and none in the air. A chair's legs go at most 10 cm into the 1.1 m hill the tool makes, and that only across its foot. What stands on a table leans with the table.
 - **Fences, rails and hedges** are cut into lengths where the ground bends by more than 4 cm (`YardGround.Cuts`), never shorter than 15 cm.
 - **Paths and planting** are laid over the ground in 12.5 cm squares. Their top is 2.5 cm over the grass.
 - **People** put each foot on its own ground, and the sole takes the slope there. On a bench the body follows the seat and each foot the grass in front of it.

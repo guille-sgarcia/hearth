@@ -282,8 +282,8 @@ public class TerrainTests
                             least = Math.Min(least, over);
                         }
                         Assert.InRange(most, -1e-9, 1e-9);
-                        // On the hill the build tool makes a chair's legs are at most 8 cm in the grass.
-                        if (kind == "rise" && height == 1.1 && w == .5) Assert.InRange(least, -.08, 0);
+                        // On the hill the build tool makes a chair's legs are at most 10 cm in the grass, and that only across its foot.
+                        if (kind == "rise" && height == 1.1 && w == .5) Assert.InRange(least, -.101, 0);
                     }
         }
     }

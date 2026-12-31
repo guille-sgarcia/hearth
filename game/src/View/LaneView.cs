@@ -36,6 +36,7 @@ public partial class LaneView : Node3D
     readonly List<(Node3D Node, bool Visible, ProcessModeEnum Mode)> _retired = new();
 
     string? _ignored = "";
+    IReadOnlyList<Hearth.Core.Building.FieldTerrain>? _lawn;
     float _wet = -1;
     float _lastDark = -1;
 
@@ -163,7 +164,9 @@ public partial class LaneView : Node3D
         Rain.Stir(eye, Wind.Now, look.Wet, look.Storm);
 
         foreach (var (node, _, _) in _retired) if (GodotObject.IsInstanceValid(node)) node.Visible = false;
-        Materials.Land?.Shape(Hearth.Core.Building.Occupy.WalkField().Terrain, Materials.Tufts, Materials.Flora);
+        // (Only when another one is published: just out of build mode the lawn is ahead of it, by as long as the sim takes.)
+        var lawn = Hearth.Core.Building.Occupy.WalkField().Terrain;
+        if (!ReferenceEquals(lawn, _lawn)) Materials.Land?.Shape(_lawn = lawn, Materials.Tufts, Materials.Flora);
         Materials.Tufts?.Follow(Camera, Wind.Now);
         Materials.Flora?.Follow(State, eye, dt, dark, _wet);
         Batches.Update(eye, viewed, inside ?? beside);
