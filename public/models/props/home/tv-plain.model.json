@@ -1,0 +1,18 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/media.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "screen": [
+      -0.052,
+      0.756,
+      0.176
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "home/tv-plain"
+}

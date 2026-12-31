@@ -266,6 +266,7 @@ public partial class ModelAudit : Node
         for (int s = 0; s < far.Mesh.GetSurfaceCount(); ++s)
         {
             var material = (BaseMaterial3D)far.GetActiveMaterial(s);
+            var farPaint = Diffuse(material);
             var arrays = far.Mesh.SurfaceGetArrays(s);
             var positions = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
             var colors = arrays[(int)Mesh.ArrayType.Color].AsColorArray();
@@ -276,8 +277,8 @@ public partial class ModelAudit : Node
                 if (!points.TryGetValue(cell, out var list)) points[cell] = list = new();
                 var tint = material.VertexColorUseAsAlbedo
                     ? (material.VertexColorIsSrgb ? colors[i] : colors[i].LinearToSrgb())
-                    : material.AlbedoColor;
-                list.Add((p, RGB(tint)));
+                    : Colors.White;
+                list.Add((p, RGB(farPaint * tint)));
             }
         }
         if (points.Count == 0) throw new InvalidDataException("empty distant mesh");
