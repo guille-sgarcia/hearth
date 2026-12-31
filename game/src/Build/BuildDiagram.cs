@@ -253,6 +253,11 @@ public sealed partial class BuildDiagram : VBoxContainer
         Place("path", padX + chipW + chipGap, chipY, chipW, chipH);
         Place("paint", padX + (chipW + chipGap) * 2f, chipY, chipW, chipH);
 
+        // (With larger words there is no room for their pictures: then none of the three has one.)
+        DiagramSpot[] yard = [_houseSpots["fence"], _houseSpots["path"], _houseSpots["paint"]];
+        var bare = Array.Exists(yard, (spot) => spot.WordsWide + 27 > chipW);
+        foreach (var spot in yard) spot.Bare = bare;
+
         // 2x3 Floor-Plan Rooms layout
         float rPad = 7f, rGap = 6f;
         float rw = Mathf.Floor((sz.X - rPad * 2f - rGap * 2f) / 3f);
@@ -320,6 +325,10 @@ public sealed partial class BuildDiagram : VBoxContainer
             }
         }
 
+        internal float WordsWide => _chipLabel == null ? 0 : Kit.WidthOf(_chipLabel);
+        internal bool Bare { get => _bare; set { if (_bare == value) return; _bare = value; Settle(); } }
+        bool _bare;
+
         public DiagramSpot() : this(DiagramShape.Wall, "Wall", "wall", "Wall", () => { }, _ => { }) { }
 
         protected override void Settle()
@@ -327,11 +336,14 @@ public sealed partial class BuildDiagram : VBoxContainer
             base.Settle();
             if (_chipIcon != null && _chipLabel != null)
             {
-                // 7 px gap between 15 px icon (x=6..21) and label (x=28)
+                _chipIcon.Visible = !_bare;
+                _chipLabel.HorizontalAlignment = _bare ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+                // 15 px icon (x=6..21), and at most a 7 px gap to the label
+                var from = _bare ? 3 : Mathf.Clamp(Size.X - WordsWide - 5, 23, 28);
                 _chipIcon.Position = new Vector2(6, (Size.Y - 15) / 2f);
                 _chipIcon.Size = new Vector2(15, 15);
-                _chipLabel.Position = new Vector2(28, 0);
-                _chipLabel.Size = new Vector2(Mathf.Max(10, Size.X - 31), Size.Y);
+                _chipLabel.Position = new Vector2(from, 0);
+                _chipLabel.Size = new Vector2(Mathf.Max(10, Size.X - from - 3), Size.Y);
             }
         }
 

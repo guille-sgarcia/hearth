@@ -709,7 +709,7 @@ public partial class BuildHud : CanvasLayer
             cols--;
             w = Mathf.Floor((availW - TileGap * (cols - 1)) / cols);
         }
-        float h = _narrow ? 140f : 154f;
+        float h = (_narrow ? 140f : 154f) + 2 * (GlassTile.Line - 22);
         if (Mathf.Abs(w - _tileW) < 1f && Mathf.Abs(h - _tileH) < 1f) return;
         _tileW = w;
         _tileH = h;
@@ -1427,6 +1427,9 @@ public partial class BuildHud : CanvasLayer
     /// <summary>Plain-surface catalogue tile: crisp 3D picture, real finish dots, name, high-contrast price.</summary>
     sealed partial class GlassTile : KitButton
     {
+        /// <summary>The height of its name, and of its price: more with larger words.</summary>
+        internal static float Line => Mathf.Max(22, Mathf.Ceil(Kit.SizeOf(18) * 1.2f));
+
         Card _card = new();
         Action? _onPress;
         readonly TextureRect _picture;
@@ -1540,21 +1543,21 @@ public partial class BuildHud : CanvasLayer
         protected override void Settle()
         {
             base.Settle();
-            float wellH = Mathf.Max(72f, _h - 54f);
+            float wellH = Mathf.Max(72f, _h - 10f - 2 * Line);
             _picture.Position = new Vector2(10, 8);
             _picture.Size = new Vector2(_w - 20, wellH - 6);
             _dots.Position = new Vector2(10, 10);
             _dots.Size = new Vector2(44, 14);
             _nameLabel.Position = new Vector2(5, wellH + 8);
-            _nameLabel.Size = new Vector2(_w - 10, 22);
-            _priceLabel.Position = new Vector2(5, wellH + 29);
-            _priceLabel.Size = new Vector2(_w - 10, 22);
+            _nameLabel.Size = new Vector2(_w - 10, Line);
+            _priceLabel.Position = new Vector2(5, wellH + 7 + Line);
+            _priceLabel.Size = new Vector2(_w - 10, Line);
         }
 
         protected override void Paint(CanvasItem on)
         {
             on.DrawStyleBox(On ? TileChosen : IsHovered() ? TileHover : TileRest, new Rect2(Vector2.Zero, Size));
-            float wellH = Mathf.Max(72f, _h - 54f);
+            float wellH = Mathf.Max(72f, _h - 10f - 2 * Line);
             on.DrawStyleBox(On ? TileWellChosen : TileWell, new Rect2(6, 6, _w - 12, wellH));
         }
     }
