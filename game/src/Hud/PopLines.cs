@@ -43,6 +43,8 @@ public sealed class PopLines
     public void Add(Pop pop)
     {
         if (!Menu.Prefs.Now.Shows(pop.Kind, pop.Good)) return;
+        // (What weighs on the played person is on their tile and the orange pill.)
+        if (pop.Kind == "mood" && !pop.Good && pop.AgentId == hud.State?.AgentId) return;
         // One line a person: a new one takes the old one's place.
         foreach (var old in lines.Where((line) => line.Pop.AgentId == pop.AgentId).ToList()) Drop(old);
         var wool = hud.State?.People.GetValueOrDefault(pop.AgentId)?.Wool;
