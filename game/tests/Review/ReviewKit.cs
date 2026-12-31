@@ -27,7 +27,7 @@ static class Kit
     }
 
     /// <summary>One pair of the lane is brought to the boil whenever nothing is going on; the rest is the game's. By the world alone, so that a loaded copy does the same.</summary>
-    public static void Boil(World world, double every = 6)
+    public static void Boil(World world, double every = 5)
     {
         if (world.Life?.Crime is not { } state || Crime.DarkOf(world) != "everyone") return;
         var now = Life.Now(world);

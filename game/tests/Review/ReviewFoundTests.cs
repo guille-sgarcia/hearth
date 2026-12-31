@@ -161,4 +161,54 @@ public class ReviewFoundTests : IDisposable
         world.Clock.Minute = 7 * 60;
         Assert.DoesNotContain("tomorrow", After.Waiting(world)!.By);
     }
+
+    /// <summary>For up to fourteen hours nobody knows. The list of people knows at once.</summary>
+    [Fact]
+    public void TheListOfPeopleDoesNotKnowItBeforeAnybodyDoes()
+    {
+        var world = Lane(65);
+        var me = world.Agents.First((agent) => agent.Role == "player");
+        var victim = Kit.P(world, "hugo");
+        SocialModel.Feelings(world, me.Id, victim.Id).Familiarity = 60;
+        SocialModel.Feelings(world, victim.Id, me.Id).Familiarity = 60;
+        bool Listed() { Hearth.Hud.HudCapture.Invalidate(world); return Hearth.Hud.HudCapture.Capture(world, me.Id)!.Bonds.Exists((bond) => bond.AgentId == victim.Id); }
+        Assert.True(Listed());
+        var item = Crime.Happened(world, "killing", victim.HomeChunkId, victim.X, victim.Z, 0, "hugo", "maren");
+        Aftermath.Killed(world, Crime.StateOf(world), item, victim, Life.Now(world));
+        Assert.True(Listed(), "Hugo is off the list of people though nobody has found them yet, or misses them");
+    }
+
+    /// <summary>The list of people says what everybody is at. A neighbour out on a dark errand is the only one of whom it says "Go here", the words for a walk the player ordered.</summary>
+    [Fact]
+    public void TheListOfPeopleDoesNotPointAtWhoeverHasAPlan()
+    {
+        var world = CrimePathTests.Bad(seed: 19);
+        var me = world.Agents.First((agent) => agent.Role == "player");
+        foreach (var other in world.Agents.Where((agent) => agent != me)) SocialModel.Feelings(world, me.Id, other.Id).Familiarity = 60;
+        var plan = CrimePathTests.Begin(world);
+        var (them, others) = (0, 0);
+        CrimePathTests.Play(world, 4, null, (w) =>
+        {
+            CrimePathTests.Hold(w, 90);
+            plan.Doubt = Math.Min(plan.Doubt, 20);
+            foreach (var bond in Hearth.Hud.HudCapture.Capture(w, me.Id)!.Bonds) if (bond.Activity == "Go here") { if (bond.AgentId == plan.Who) them++; else others++; }
+        });
+        Assert.True(them == 0 || others > 0, $"“Go here” stood beside the name of the one with the plan {them} times in four days, and never beside anybody else's");
+    }
+
+    /// <summary>After four weeks a small case goes out of the books, but what was said of it stays in the feed until the lane is read back: then it is gone.</summary>
+    [Fact]
+    public void ACasePutOutOfTheBooksTakesItsLinesWithIt()
+    {
+        var world = Lane(66);
+        Crime.SetPetty(world, true);
+        var item = Crime.Happened(world, "lost", "cinder-green", 25, 4, 0, "nia", null, "Nia's keys");
+        Crime.Reported(world, item, "nia");
+        Crime.Close(world, item.Id, Crime.TOWN);
+        item.Closed = Life.Now(world) - 29 * 1440;
+        Crime.Tick(world);
+        Assert.Null(Crime.CaseOf(world, item.Id));
+        var back = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world, "x"));
+        Assert.Equal(Crime.EventsSince(back, 0).Count, Crime.EventsSince(world, 0).Count);
+    }
 }

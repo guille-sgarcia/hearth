@@ -124,3 +124,26 @@ jobs:
             xargs -P4 -I{} sh -c 'REVIEW_OFF="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ReviewOff --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth"; true' > off.txt
       - uses: actions/upload-artifact@v4
         with: {name: off-undo, path: off.txt}
+  saves:
+    if: contains(github.event.head_commit.message, '[saves]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ['7a2ee557c08d71c99e5c2dd300a25e1385e3704a', '']
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: here}
+      - uses: actions/checkout@v4
+        with: {path: lane, ref: '${{ matrix.ref }}'}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          if [ -n "${{ matrix.ref }}" ]; then mkdir -p lane/game/tests/Review; cp here/game/tests/Review/ReviewSaves.cs lane/game/tests/Review/; fi
+          dotnet build lane/game/tests -c Release -p:WarningLevel=0 -o out
+          for n in $(seq 1 12); do echo "$((976000+n)) 112"; done |
+            xargs -P4 -I{} sh -c 'REVIEW_SAVES="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ReviewSaves --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth"; true' > saves.txt
+          echo "name=${{ matrix.ref && 'before' || 'after' }}" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with: {name: 'saves-${{ env.name }}', path: saves.txt}

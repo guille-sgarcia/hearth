@@ -124,5 +124,25 @@ public class ReviewScenes : IDisposable
             Kit.Out($"SCENE uniform after {me.Wearing?.Occasion} {me.Wearing?.Outfit}");
             Keep(world, folder, "uniform-after");
         }
+            // An officer of the lane walks in to work in their own clothes, a moment before they are at the desk.
+        {
+            var world = CrimeSample.NewGame(53);
+            world.Clock.TimeScale = Time.PACE_SCALE[3];
+            Go(world, 6 * 1440, () => world.Clock.Day >= 3 && Calendar.WeekdayIndex(world.Clock.Day) is >= 0 and < 5 && world.Clock.Minute is > 360 and < 400 && world.Agents.Exists((agent) => Careers.JobOf(world, agent.Id)?.CareerId == Careers.Police));
+            world.Clock.TimeScale = Time.PACE_SCALE[1];
+            var texts = new System.Collections.Generic.Queue<string>();
+            var officers = world.Agents.Where((agent) => Careers.JobOf(world, agent.Id)?.CareerId == Careers.Police).ToList();
+            Agent? came = null;
+            var minutes = Life.Now(world);
+            while (came == null && world.Clock.Minute < 700)
+            {
+                if (Life.Now(world) >= minutes) { minutes += 0.4; texts.Enqueue(SaveFormat.SaveWorld(world, "2026-12-31T00:00:00.000Z")); if (texts.Count > 4) texts.Dequeue(); }
+                SimLoop.Simulate(world, 0.1);
+                came = officers.Find((agent) => agent.Action is { Type: "shift", WorkplaceId: Station.Id });
+            }
+            Kit.Out($"SCENE uniform-walk {string.Join(",", officers.Select((one) => one.Id))} came {came?.Id} {Time.FormatClock(world.Clock.Minute)} at {came?.X:0.0},{came?.Z:0.0} wears {came?.Wearing?.Occasion}/{came?.Wearing?.Outfit}");
+            Directory.CreateDirectory(Path.Combine(folder, "uniform-walk"));
+            File.WriteAllText(Path.Combine(folder, "uniform-walk", "save.json"), texts.Peek());
+        }
     }
 }

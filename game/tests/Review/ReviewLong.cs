@@ -103,7 +103,7 @@ public class ReviewLong : IDisposable
     {
         var text = SaveFormat.SaveWorld(world, "x");
         var one = SaveFormat.LoadWorld(text);
-        if (Soak.Difference(text, SaveFormat.SaveWorld(one, "x")) is { } at) { Fault(world, "save-differs", at); }
+        foreach (var (path, what) in ReviewSaves.Parts(text, SaveFormat.SaveWorld(one, "x"))) Fault(world, "save-differs " + path, what);
         // (What goes on must not be the lane itself, or looking would change it: two copies, one of them of a copy's own save.)
         var state = world.Life!.Crime;
         var stage = state == null ? "" : $"plans {string.Join(",", state.Plans.Where((plan) => plan.State != "over").Select((plan) => plan.State))} bodies {state.Bodies.Count} open {state.Cases.Count((item) => item.State is "open" or "charged")} kept {state.Custody.Count((row) => row.State is "held" or "jail")}";
@@ -124,9 +124,9 @@ public class ReviewLong : IDisposable
         foreach (var fork in forks.Where((fork) => Life.Now(world) >= fork.At).ToList())
         {
             forks.Remove(fork);
-            var parted = Soak.Difference(SaveFormat.SaveWorld(world, "x"), SaveFormat.SaveWorld(fork.Copy, "x"));
-            Kit.Out($"FORK day {world.Clock.Day:0} {fork.Stage}: {parted ?? "same"}");
-            if (parted != null) Fault(world, "goes-on-differently", $"{fork.Stage}: {parted}");
+            var parts = ReviewSaves.Parts(SaveFormat.SaveWorld(world, "x"), SaveFormat.SaveWorld(fork.Copy, "x"));
+            Kit.Out($"FORK day {world.Clock.Day:0} {fork.Stage}: {(parts.Count == 0 ? "same" : $"{parts.Count} places {string.Join(" ", parts.Keys.Take(14))}")}");
+            foreach (var (path, what) in parts) Fault(world, "goes-on-differently " + path, $"{fork.Stage}: {what}");
         }
     }
 
