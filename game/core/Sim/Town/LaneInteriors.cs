@@ -134,8 +134,8 @@ internal sealed class LaneInteriors
     void Ash()
     {
         Wall(7.27, 0, 7.27, 1.82);
-        Move("ash-bed", 8.02, 1.25);
-        Move("ash-spare-bed-1", 9.48, 1.39, Up);
+        Move("ash-bed", 8.02, 1.07);
+        Move("ash-spare-bed-1", 9.48, 1.21, Up);
         Move("ash-lamp", 8.42, 2.24);
         // Keep the cupboard under the stairs clear. The loft desk is independent.
         Move("ash-desk", 10.55, 2.95);

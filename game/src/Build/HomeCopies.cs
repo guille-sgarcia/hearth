@@ -47,7 +47,7 @@ public static class HomeCopies
     static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
 
     public static bool Has(string stem) => stem.StartsWith("home/") || stem is "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
-        or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub";
+        or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub" or "kitchen/sink";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish)
@@ -85,7 +85,7 @@ public static class HomeCopies
     /// </summary>
     static (ArrayMesh Whole, ArrayMesh Few)? Join(Node3D root, List<MeshInstance3D> meshes, string stem)
     {
-        bool matching = stem is "washer" or "dryer" or "fridge" or "bookcase" or "study/bookshelf";
+        bool matching = stem is "washer" or "dryer" or "fridge" or "bookcase" or "study/bookshelf" or "kitchen/sink";
         // Compatibility multiplies the sampled diffuse tile by the raw vertex
         // channel in display space. Only the original vertex paint is linear.
         bool display = matching && RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";

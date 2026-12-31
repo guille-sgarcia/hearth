@@ -237,14 +237,6 @@ public partial class Bench : Node
         if (_shots != null)
         {
             Directory.CreateDirectory(_shots);
-            foreach (var m in GetTree().Root.FindChildren("*","MeshInstance3D",true,false).OfType<MeshInstance3D>())
-            {
-                string name=m.Name.ToString();
-                if (name.StartsWith("bed_head") || name.StartsWith("ash_curtain") || name=="HouseNumber_ash-house" || name=="ash-house_door_head")
-                    GD.Print("JOIN ",_stops[_at].Name," ",name," ",m.IsVisibleInTree()," ",m.GetParent().Name," ",LaneIndex.WorldBox(m));
-                if (name=="Far" && m.GetParent().FindChildren("Far","MeshInstance3D",true,false).Count>1)
-                    throw new Exception("duplicate copies "+m.GetPath());
-            }
             GetViewport().GetTexture()?.GetImage()?.SavePng(Path.Combine(_shots, $"{_stops[_at].Name}.png"));
         }
         Next();

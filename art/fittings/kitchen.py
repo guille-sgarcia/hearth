@@ -10,11 +10,11 @@ class Fitting(Piece):
         self.steel = self.material('Nickel',.23,.76)
         self.dark = self.material('CastIron',.64,.18,base='455359') if name=='Range.kit' else self.material('Gasket',.67)
 
-    def pull(self,x,y,z,length,vertical=False,col=STEEL):
+    def pull(self,x,y,z,length,vertical=False,col=STEEL,reach=1):
         # Curled ends with mounting collars.
         path = []
         for a,h in [(-.5,0),(-.5,.029),(-.45,.039),(.45,.039),(.5,.029),(.5,0)]:
-            path.append((x+(0 if vertical else a*length),y+(a*length if vertical else 0),z+h))
+            path.append((x+(0 if vertical else a*length),y+(a*length if vertical else 0),z+h*reach))
         self.tube(self.steel,col,path,.012,10)
         for a in [-.5,.5]:
             self.disc(self.steel,col,x+(0 if vertical else a*length),y+(a*length if vertical else 0),z-.006,.021,.014,12)
@@ -215,9 +215,49 @@ def cabinet(sink):
     p.write('sink')
 
 
+
+def compact_sink():
+    """The seven furnished kitchens use the narrow room prop, facing local +Z."""
+    p = Fitting('KitchenSink')
+    b,c = p.box,p.disc
+    oak = p.material('SinkWood',.5,relief='oak')
+    # Recess the toe kick and leave room for the basin behind the false front.
+    b(oak,DARK,0,.068,-.026,.66,.136,.39,.008)
+    b(oak,WALNUT,0,.411,-.025,.744,.59,.425,.012)
+    for side in (-1,1):
+        b(oak,WALNUT,side*.354,.773,-.025,.036,.155,.425,.006)
+        b(oak,'ad7047',side*.37,.472,-.192,.015,.684,.053,.005)
+    b(oak,DARK,0,.773,-.224,.70,.156,.023)
+    b(p.dark,'482f24',0,.477,.182,.722,.736,.014)
+    for side in (-1,1):
+        x=side*.178
+        b(oak,'a37145',x,.398,.201,.348,.55,.034,.006)
+        b(oak,'80533c',x,.398,.22,.281,.479,.01,.004)
+        p.pull(side*.055,.55,.224,.124,True,BRASS,.60)
+    b(oak,'a37145',0,.759,.201,.706,.149,.034,.007)
+    b(oak,'80533c',0,.759,.22,.637,.087,.01,.004)
+    # Continuous bottom below the basket, with deep walls and a rolled rim.
+    for side in (-1,1):
+        b(p.paint,'d7cebd',side*.318,.868,0,.144,.064,.52,.008)
+        b(p.steel,STEEL,side*.242,.818,.029,.016,.172,.326,.006)
+        b(p.steel,STEEL,side*.247,.901,.029,.026,.014,.336,.006)
+    for z,d in [(-.197,.126),(.226,.068)]:
+        b(p.paint,'d7cebd',0,.868,z,.498,.064,d,.007)
+    for z in (-.128,.186):
+        b(p.steel,STEEL,0,.818,z,.48,.172,.016,.006)
+        b(p.steel,STEEL,0,.901,z,.50,.014,.024,.006)
+    b(p.steel,'899da4',0,.736,.029,.486,.018,.319,.006)
+    c(p.dark,INK,0,.744,.015,.046,.005,24,True)
+    c(p.steel,STEEL,0,.749,.015,.037,.003,24,True)
+    for i in range(8):
+        c(p.dark,INK,.023*cos(i*tau/8),.752,.015+.023*sin(i*tau/8),.005,.002,8,True)
+    tap(p,0,.9,-.195)
+    p.save('public/models/props/kitchen/sink.glb',dict(hearth_kind='prop'))
+
 if __name__ == '__main__':
     dryer()
     fridge()
     stove()
     cabinet(False)
     cabinet(True)
+    compact_sink()
