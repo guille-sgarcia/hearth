@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Godot;
 using Hearth.People;
 using Hearth.View;
+using Builtins = Hearth.Core.Sim.Builtins;
 
 namespace Hearth.Play;
 
@@ -9,31 +10,51 @@ namespace Hearth.Play;
 /// The beds as they are drawn, measured for whoever lies in one (<see cref="BedShape"/>): the lane's own, those
 /// brought in from the prop library, and those placed in build mode. A bed is measured once, and again if it moves.
 /// </summary>
-public sealed class BedFinder(LaneIndex lane, Node root)
+public sealed class BedFinder(LaneIndex lane)
 {
-    readonly Dictionary<string, (Node3D? Node, Transform3D At, MadeBed? Bed, ulong When)> _beds = new();
+    readonly Dictionary<string, (Node3D Node, Vector3? Top)> _pieces = new();
+    readonly Dictionary<string, MadeBed?> _beds = new();
+
+    // Rebuild with the drawings, never while projecting a label or opening a panel.
+    // Only these three indexes supply usable furniture; a missing id needs no scene search.
+    internal void Refresh(List<DrawnHouse> houses, DrawnHouse ash)
+    {
+        _pieces.Clear();
+        _beds.Clear();
+        foreach (var (id, node) in lane.Pieces) Add(id, node);
+        foreach (var house in houses) Include(house);
+        Include(ash);
+
+        void Include(DrawnHouse house)
+        {
+            if (house.Model is not { } model || house.House.ProcessMode == Node.ProcessModeEnum.Disabled) return;
+            foreach (var piece in model.Furniture)
+            {
+                var id = Builtins.SimId(piece, model);
+                if (house.House.Pieces.TryGetValue(piece.Id, out var node)) Add(id, node);
+                else if (BuiltinDrawing.NodesOf(piece.Id) is { Count: > 0 } parts) Add(id, parts[0].Node);
+            }
+        }
+
+        void Add(string id, Node3D node)
+        {
+            if (_pieces.ContainsKey(id) || !GodotObject.IsInstanceValid(node) || !node.IsInsideTree() ||
+                node.IsQueuedForDeletion() || node.ProcessMode == Node.ProcessModeEnum.Disabled) return;
+            _pieces[id] = (node, Measure(node));
+        }
+    }
 
     public MadeBed? Of(string id)
     {
-        ulong now = Time.GetTicksMsec();
-        if (_beds.TryGetValue(id, out var bed))
-        {
-            if (bed.Node is { } n ? GodotObject.IsInstanceValid(n) && n.IsInsideTree() && n.ProcessMode != Node.ProcessModeEnum.Disabled && n.GlobalTransform == bed.At : now - bed.When < 2000) return bed.Bed;
-        }
-        var node = Find(id);
-        var made = node is null ? null : MadeBed.Of(node);
-        _beds[id] = (node, node?.GlobalTransform ?? default, made, now);
-        return made;
+        if (_beds.TryGetValue(id, out var bed)) return bed;
+        if (!_pieces.TryGetValue(id, out var piece) || !GodotObject.IsInstanceValid(piece.Node)) return null;
+        return _beds[id] = MadeBed.Of(piece.Node);
     }
 
-    readonly Dictionary<string, (Node3D? Node, Vector3? Top, ulong When)> _tops = new();
+    public Vector3? TopOf(string id) => _pieces.TryGetValue(id, out var piece) ? piece.Top : null;
 
-    /// <summary>The middle of a drawn piece's top, for a label to hang over it; null when it is not drawn. (Looked up again after two seconds.)</summary>
-    public Vector3? TopOf(string id)
+    static Vector3? Measure(Node3D node)
     {
-        ulong now = Time.GetTicksMsec();
-        if (_tops.TryGetValue(id, out var had) && now - had.When < 2000) return had.Top;
-        var node = Find(id);
         Aabb? box = null;
         void Grow(Node at)
         {
@@ -42,26 +63,10 @@ public sealed class BedFinder(LaneIndex lane, Node root)
                 var part = mesh.GlobalTransform * mesh.GetAabb();
                 box = box is { } b ? b.Merge(part) : part;
             }
-            foreach (var child in at.GetChildren()) Grow(child);
+            int count = at.GetChildCount();
+            for (int i = 0; i < count; i++) Grow(at.GetChild(i));
         }
-        if (node is not null) Grow(node);
-        Vector3? top = box is { } whole ? new Vector3(whole.GetCenter().X, whole.End.Y, whole.GetCenter().Z) : null;
-        _tops[id] = (node, top, now);
-        return top;
-    }
-
-    Node3D? Find(string id)
-    {
-        // (A house of the player's own puts away the lane's drawing of what it draws itself.)
-        if (lane.Pieces.TryGetValue(id, out var piece) && GodotObject.IsInstanceValid(piece) && piece.IsInsideTree() && piece.ProcessMode != Node.ProcessModeEnum.Disabled) return piece;
-        var stack = new Stack<Node>();
-        stack.Push(root);
-        while (stack.Count > 0)
-        {
-            var node = stack.Pop();
-            if (node is Node3D found && !node.HasMeta(DuvetView.StandIn) && node.HasMeta("hearth_use") && node.GetMeta("hearth_use").AsString() == id && node.ProcessMode != Node.ProcessModeEnum.Disabled) return found;
-            foreach (var child in node.GetChildren()) stack.Push(child);
-        }
-        return null;
+        Grow(node);
+        return box is { } whole ? new Vector3(whole.GetCenter().X, whole.End.Y, whole.GetCenter().Z) : null;
     }
 }

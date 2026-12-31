@@ -80,4 +80,11 @@ public class KitRulesTests
     [InlineData("", "Stranger", "Free", false, "Stranger")]
     public void UnderANameStandsWhoTheyAreAndWhatTheyDo(string kin, string stage, string doing, bool withYou, string said) =>
         Assert.Equal(said, KitRules.Beside(kin, stage, doing, withYou));
+
+    [Theory]
+    [InlineData(428.9, "Work at 08:00", "Leave by 07:08")]
+    [InlineData(429, "Late for work: leave now", "It starts at 08:00")]
+    [InlineData(470, "Late for work: leave now", "It starts at 08:00")]
+    public void TheWorkReminderSaysWhenTheyAreLate(double minute, string title, string words) =>
+        Assert.Equal((title, words), KitRules.Work("Work at 08:00, leave by 07:08", minute));
 }

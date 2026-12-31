@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Hearth.Core.Tests</AssemblyName>
+    <Game Condition="'$(Game)' == ''">$(MSBuildThisFileDirectory)../..</Game>
+    <DefineConstants>$(DefineConstants);HEARTH_CASES;HEARTH_PLOTS;HEARTH_POLICE;HEARTH_JAIL</DefineConstants>
+    <DefineConstants Condition="Exists('$(Game)/core/Sim/Work/PoliceLeads.cs')">$(DefineConstants);HEARTH_LEADS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(Game)/core/Hearth.Core.csproj" />
+    <Compile Include="$(Game)/tests/Sim/CrimeSample.cs" />
+    <Compile Include="../../src/Hud/Justice/JusticeData*.cs" />
+  </ItemGroup>
+</Project>

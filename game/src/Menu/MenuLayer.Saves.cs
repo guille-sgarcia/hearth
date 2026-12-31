@@ -18,13 +18,16 @@ public sealed partial class MenuLayer
         Head("folder-open", "Load game");
         var saves = host.Slots.List();
         if (saves.Count == 0) { body.AddChild(Kit.Words("Nothing is saved yet.", 19, 560, Kit.Soft)); return; }
+        bool primaryUsed = false;
         foreach (var slot in saves)
         {
             var here = slot;
             var row = SlotRow(slot, out var buttons);
             if (!slot.Damaged)
             {
-                var play = new Pill("Play", Kit.Green, 19, 700) { Name = "Play", Icon = "play", High = 44, Pad = 14, Tip = "Open this day" };
+                var ground = !primaryUsed ? Kit.Green : Kit.Clear;
+                primaryUsed = true;
+                var play = new Pill("Play", ground, 19, 700) { Name = "Play", Icon = "play", High = 44, Pad = 14, Tip = "Open this day" };
                 play.Pressed += () => Open(here);
                 buttons.AddChild(play);
 
@@ -95,18 +98,18 @@ public sealed partial class MenuLayer
     static Control SlotRow(SaveSlot slot, out Container buttons)
     {
         var card = new PanelContainer { Name = $"Slot-{slot.Id}", MouseFilter = Control.MouseFilterEnum.Ignore };
-        var box = new StyleBoxFlat { BgColor = Kit.Paper, BorderColor = new Color(Kit.Line, 0.85f), ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 12, ContentMarginBottom = 12, AntiAliasingSize = 0.7f };
-        box.SetBorderWidthAll(2);
-        box.SetCornerRadiusAll(5);
+        var box = new StyleBoxFlat { BgColor = new Color(Colors.White, 0.90f), BorderColor = new Color(Kit.Ink, 0.14f), ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 12, ContentMarginBottom = 12, AntiAliasingSize = 0.7f };
+        box.SetBorderWidthAll(1);
+        box.SetCornerRadiusAll(16);
         card.AddThemeStyleboxOverride("panel", box);
 
         var row = Kit.Row(14);
         card.AddChild(row);
 
         var thumbFrame = new PanelContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
-        var frameBox = new StyleBoxFlat { BgColor = Kit.Clear, BorderColor = Kit.Line, ContentMarginLeft = 2, ContentMarginRight = 2, ContentMarginTop = 2, ContentMarginBottom = 2 };
+        var frameBox = new StyleBoxFlat { BgColor = Color.FromHtml("#e9f2fa"), BorderColor = new Color(Kit.Ink, 0.14f), ContentMarginLeft = 3, ContentMarginRight = 3, ContentMarginTop = 3, ContentMarginBottom = 3, AntiAliasingSize = 0.7f };
         frameBox.SetBorderWidthAll(1);
-        frameBox.SetCornerRadiusAll(3);
+        frameBox.SetCornerRadiusAll(10);
         thumbFrame.AddThemeStyleboxOverride("panel", frameBox);
 
         var picture = Picture(slot.Thumb);

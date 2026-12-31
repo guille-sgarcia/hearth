@@ -11,6 +11,9 @@ given autonomy jonah off
 expect doing jonah nothing
 wait 60
 given at jonah 9.5,9
+# Keep the target under the fixed pointer for the label's dwell, at any frame rate.
+key Space
+expect held
 wait 40
 see person jonah
 wait 60
@@ -21,12 +24,15 @@ shot more-2-named.png
 hover empty
 expect not named jonah
 given autonomy jonah full
+key Space
+expect not held
 see follow
 wait 60
 # A need, pressed before it is a crisis.
 given need mira hunger 55
 wait 40
 click hud NeedsButton
+expect open NeedsPanel
 wait 20
 hover hud NeedsPanel/hunger
 wait 60
@@ -76,6 +82,7 @@ wait 60
 shot more-6-walls.png
 # The camera comes back to them on a double click, from far off. (Nobody to talk them out of bed.)
 given still jonah
+given autonomy jonah off
 expect doing jonah nothing
 given at jonah 30,3
 expect open NeedsPanel

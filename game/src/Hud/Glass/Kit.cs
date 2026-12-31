@@ -25,7 +25,7 @@ public static class Kit
     /// <summary>Danger and anger, and nothing else.</summary>
     public static readonly Color Red = Hex("#c5352c");
     /// <summary>Words in green (what fits, a gain), in orange (short of, low) and in red, on glass.</summary>
-    public static readonly Color Plus = Hex("#23702c"), LowInk = Hex("#96460a"), Bad = Hex("#a52a22");
+    public static readonly Color Plus = Hex("#1b5a23"), LowInk = Hex("#96460a"), Bad = Hex("#a52a22");
     /// <summary>What lowers a mood; sadness.</summary>
     public static readonly Color Minus = Hex("#3465a4");
     public static readonly Color Off = Hex("#dbe6ef"), OffInk = Hex("#5b7086");
@@ -190,7 +190,7 @@ public static class Kit
         label.AddThemeColorOverride("font_color", White);
         label.AddThemeColorOverride("font_outline_color", new Color(Hex("#145a1e"), 0.7f));
         label.AddThemeConstantOverride("outline_size", 3);
-        label.AddThemeColorOverride("font_shadow_color", new Color(Hex("#0f4a18"), 0.3f));
+        label.AddThemeColorOverride("font_shadow_color", new Color(Hex("#0f4a18"), 0.14f));
         label.AddThemeConstantOverride("shadow_offset_x", 0);
         label.AddThemeConstantOverride("shadow_offset_y", 1);
         label.AddThemeConstantOverride("shadow_outline_size", 12);

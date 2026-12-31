@@ -17,14 +17,14 @@ public partial class BuildMode
     BuildRay? _ghostRay;
     Vector2 _ghostScreen;
 
-    // Pooled footprint guide (4 stitched borders + 1 hatch quad) — reused in place so moving the ghost allocates 0 bytes.
+    // Pooled Sims-4-style footprint guide (green/red tiled footprint quad + front directional arrows) — 0 bytes per move.
     Node3D? _footprintGuide;
-    readonly MeshInstance3D[] _guideBorders = new MeshInstance3D[4];
-    readonly QuadMesh[] _guideBorderMeshes = new QuadMesh[4];
-    readonly StandardMaterial3D[] _guideBorderMats = new StandardMaterial3D[4];
-    MeshInstance3D? _guideHatch;
-    QuadMesh? _guideHatchMesh;
-    StandardMaterial3D? _guideHatchMat;
+    MeshInstance3D? _guideTiles;
+    QuadMesh? _guideTilesMesh;
+    ShaderMaterial? _guideTilesMat;
+    MeshInstance3D? _guideArrows;
+    QuadMesh? _guideArrowsMesh;
+    ShaderMaterial? _guideArrowsMat;
     (double W, double D, bool Ok)? _guideState;
 
     // Pooled run bars for two-point drags (wall, room, slab, path, fence).
@@ -35,6 +35,7 @@ public partial class BuildMode
     string _checkCacheKey = "";
 
     static StandardMaterial3D? _okRunMaterial, _badGhostMaterial;
+    static Shader? _tileGridShader, _frontArrowShader;
 
     static StandardMaterial3D OkRunMaterial() => _okRunMaterial ??= new()
     {
@@ -45,36 +46,66 @@ public partial class BuildMode
         RenderPriority = 1,
     };
 
-    /// <summary>Blocked ghost: 78% opacity, cool desaturated tone (design section 12 / s6-blocked).</summary>
+    /// <summary>Blocked ghost: translucent red tint so the piece visibly reads as blocked on its red tiles.</summary>
     static StandardMaterial3D BadGhostMaterial() => _badGhostMaterial ??= new()
     {
-        AlbedoColor = new Color(0.68f, 0.72f, 0.76f, 0.78f),
+        AlbedoColor = new Color(0.88f, 0.26f, 0.22f, 0.68f),
         Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
         ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
         CullMode = BaseMaterial3D.CullModeEnum.Back,
         RenderPriority = 1,
     };
 
-    static StandardMaterial3D MakeStitchMaterial() => new()
+    static Shader TileGridShader() => _tileGridShader ??= new()
     {
-        AlbedoTexture = Kit.Picture("thread/stitch"),
-        AlbedoColor = Kit.Paper,
-        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-        TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps,
-        RenderPriority = 2,
+        Code = """
+            shader_type spatial;
+            render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
+            uniform vec2 footprint = vec2(1.0, 1.0);
+            uniform vec4 fill_col : source_color = vec4(0.16, 0.78, 0.22, 0.46);
+            uniform vec4 line_col : source_color = vec4(0.12, 0.64, 0.16, 0.98);
+            uniform vec4 rim_col : source_color = vec4(1.0, 1.0, 1.0, 0.55);
+
+            void fragment() {
+                vec2 p = UV * footprint;
+                float edge = min(min(p.x, footprint.x - p.x), min(p.y, footprint.y - p.y));
+                float border = 1.0 - smoothstep(0.036, 0.052, edge);
+                float inner_rim = smoothstep(0.036, 0.052, edge) * (1.0 - smoothstep(0.068, 0.088, edge));
+
+                vec2 g = abs(fract(p * 2.0 + 0.5) - 0.5) / 2.0;
+                float grid = 1.0 - smoothstep(0.014, 0.024, min(g.x, g.y));
+
+                vec4 c = mix(fill_col, vec4(line_col.rgb, max(fill_col.a, 0.72)), grid * 0.75);
+                c = mix(c, vec4(rim_col.rgb, max(c.a, rim_col.a)), inner_rim * 0.65);
+                c = mix(c, line_col, border);
+                ALBEDO = c.rgb;
+                ALPHA = c.a;
+            }
+            """,
     };
 
-    static StandardMaterial3D MakeHatchMaterial() => new()
+    static Shader FrontArrowShader() => _frontArrowShader ??= new()
     {
-        AlbedoTexture = Kit.Picture("marks/hatch"),
-        AlbedoColor = new Color(Kit.Low, 0.55f),
-        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-        TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps,
-        RenderPriority = 1,
+        Code = """
+            shader_type spatial;
+            render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
+            uniform float count = 2.0;
+            uniform vec4 arrow_col : source_color = vec4(0.24, 0.76, 0.24, 0.96);
+
+            void fragment() {
+                // Repeat clean forward-pointing chevrons across the front (+Z) edge of the footprint.
+                float cell = fract(UV.x * count);
+                vec2 p = vec2((cell - 0.5) * 2.0, UV.y); // x in [-1, 1], y in [0, 1] (+Z is y=1)
+                float tip = 0.88 - abs(p.x) * 0.82;
+                float outer = smoothstep(0.04, -0.02, p.y - tip) * smoothstep(0.10, 0.16, p.y);
+                float inner = smoothstep(0.04, -0.02, p.y - (tip - 0.30)) * smoothstep(0.06, 0.12, p.y);
+                float chev = clamp(outer - inner * 0.85, 0.0, 1.0) * smoothstep(0.84, 0.72, abs(p.x));
+                // Small bright outline halo for legibility on dark floors at night
+                float halo = clamp(smoothstep(0.10, -0.02, p.y - (tip + 0.06)) * smoothstep(0.04, 0.14, p.y) * smoothstep(0.92, 0.78, abs(p.x)) - chev, 0.0, 1.0);
+                ALBEDO = mix(vec3(1.0), arrow_col.rgb, smoothstep(0.0, 0.45, chev));
+                ALPHA = max(chev * arrow_col.a, halo * 0.45);
+            }
+            """,
     };
 
     void ClearGhost()
@@ -109,29 +140,29 @@ public partial class BuildMode
     {
         if (_footprintGuide != null && GodotObject.IsInstanceValid(_footprintGuide)) return;
         _footprintGuide = new Node3D { Name = "FootprintGuide", Visible = false };
-        for (var i = 0; i < 4; i++)
+
+        _guideTilesMesh = new QuadMesh { Orientation = PlaneMesh.OrientationEnum.Y };
+        _guideTilesMat = new ShaderMaterial { Shader = TileGridShader(), RenderPriority = 1 };
+        _guideTiles = new MeshInstance3D
         {
-            _guideBorderMeshes[i] = new QuadMesh { Orientation = PlaneMesh.OrientationEnum.Y };
-            _guideBorderMats[i] = MakeStitchMaterial();
-            _guideBorders[i] = new MeshInstance3D
-            {
-                Mesh = _guideBorderMeshes[i],
-                MaterialOverride = _guideBorderMats[i],
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            };
-            _footprintGuide.AddChild(_guideBorders[i]);
-        }
-        _guideHatchMesh = new QuadMesh { Orientation = PlaneMesh.OrientationEnum.Y };
-        _guideHatchMat = MakeHatchMaterial();
-        _guideHatch = new MeshInstance3D
-        {
-            Mesh = _guideHatchMesh,
-            MaterialOverride = _guideHatchMat,
-            Position = new Vector3(0, -0.004f, 0),
+            Name = "FootprintTiles",
+            Mesh = _guideTilesMesh,
+            MaterialOverride = _guideTilesMat,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            Visible = false,
         };
-        _footprintGuide.AddChild(_guideHatch);
+        _footprintGuide.AddChild(_guideTiles);
+
+        _guideArrowsMesh = new QuadMesh { Orientation = PlaneMesh.OrientationEnum.Y };
+        _guideArrowsMat = new ShaderMaterial { Shader = FrontArrowShader(), RenderPriority = 2 };
+        _guideArrows = new MeshInstance3D
+        {
+            Name = "FrontArrows",
+            Mesh = _guideArrowsMesh,
+            MaterialOverride = _guideArrowsMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        _footprintGuide.AddChild(_guideArrows);
+
         _ghostRoot.AddChild(_footprintGuide);
         _guideState = null;
     }
@@ -201,7 +232,7 @@ public partial class BuildMode
     {
         EnsureFootprintGuide();
         var guide = _footprintGuide!;
-        var floorY = (float)Stories.FinishedFloorY(_level, Stories.GroundWallTop(_session.Model)) + 0.018f;
+        var floorY = (float)Stories.FinishedFloorY(_level, Stories.GroundWallTop(_session.Model)) + 0.022f;
         guide.Position = new Vector3((float)center.X, floorY, (float)center.Z);
         guide.Rotation = new Vector3(0, (float)yaw, 0);
         guide.Visible = true;
@@ -210,32 +241,29 @@ public partial class BuildMode
         if (_guideState == state) return;
         _guideState = state;
 
-        const float pad = 0.14f, border = 0.045f;
-        float w = (float)width + pad * 2;
-        float d = (float)depth + pad * 2;
-        var tint = ok ? Kit.Paper : Kit.Low;
+        // Round footprint tiles up to clean 0.5 m grid steps around the piece (Sims-4 style).
+        float w = Mathf.Max(0.5f, Mathf.Ceil(((float)width + 0.12f) * 2f) * 0.5f);
+        float d = Mathf.Max(0.5f, Mathf.Ceil(((float)depth + 0.12f) * 2f) * 0.5f);
 
-        void SetStrip(int idx, float px, float pz, float sx, float sz, bool alongX)
-        {
-            _guideBorderMeshes[idx].Size = new Vector2(sx, sz);
-            _guideBorderMats[idx].AlbedoColor = tint;
-            _guideBorderMats[idx].Uv1Scale = alongX
-                ? new Vector3(Mathf.Max(1f, sx * 3.5f), 1f, 1f)
-                : new Vector3(1f, Mathf.Max(1f, sz * 3.5f), 1f);
-            _guideBorders[idx].Position = new Vector3(px, 0, pz);
-        }
+        _guideTilesMesh!.Size = new Vector2(w, d);
+        _guideTilesMat!.SetShaderParameter("footprint", new Vector2(w, d));
+        _guideTilesMat.SetShaderParameter("fill_col", ok
+            ? new Color(0.16f, 0.78f, 0.22f, 0.48f)
+            : new Color(0.88f, 0.16f, 0.14f, 0.52f));
+        _guideTilesMat.SetShaderParameter("line_col", ok
+            ? new Color(0.10f, 0.60f, 0.15f, 0.98f)
+            : new Color(0.76f, 0.10f, 0.10f, 0.98f));
 
-        SetStrip(0, 0, -d / 2, w, border, true);
-        SetStrip(1, 0, d / 2, w, border, true);
-        SetStrip(2, -w / 2, 0, border, d, false);
-        SetStrip(3, w / 2, 0, border, d, false);
-
-        _guideHatch!.Visible = !ok;
-        if (!ok)
-        {
-            _guideHatchMesh!.Size = new Vector2(w, d);
-            _guideHatchMat!.Uv1Scale = new Vector3(Mathf.Max(1f, w * 2.2f), Mathf.Max(1f, d * 2.2f), 1f);
-        }
+        // Front directional arrows standing just ahead of the piece's front (+Z) edge.
+        int arrowCount = Mathf.Clamp((int)Mathf.Round(w / 0.55f), 1, 4);
+        float arrowSpan = Mathf.Min(w - 0.08f, arrowCount * 0.42f);
+        const float arrowDepth = 0.28f;
+        _guideArrowsMesh!.Size = new Vector2(Mathf.Max(0.32f, arrowSpan), arrowDepth);
+        _guideArrows!.Position = new Vector3(0, 0.004f, d * 0.5f + arrowDepth * 0.5f + 0.03f);
+        _guideArrowsMat!.SetShaderParameter("count", (float)arrowCount);
+        _guideArrowsMat.SetShaderParameter("arrow_col", ok
+            ? new Color(0.22f, 0.78f, 0.22f, 0.98f)
+            : new Color(0.88f, 0.22f, 0.18f, 0.98f));
     }
 
     float Lift(int level) => (float)Stories.StoryBaseY(level, Stories.GroundWallTop(_session.Model));

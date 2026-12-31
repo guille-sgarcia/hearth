@@ -17,12 +17,12 @@ public sealed partial class MenuLayer
     {
         var banner = Kit.Column(4);
         var crest = Kit.Row(10);
-        crest.AddChild(Kit.Icon("house-line", 30, Kit.Clear));
+        crest.AddChild(Kit.Icon("house-line", 30, Kit.IconInk));
         crest.AddChild(Kit.Words("Hearth", 42, 780, Kit.Ink));
         banner.AddChild(crest);
         banner.AddChild(Kit.Words("A life on Cinder Lane", 19, 560, Kit.Soft));
         choices.AddChild(banner);
-        choices.AddChild(new ThreadFlourish());
+        choices.AddChild(GlassSheet.Divider());
     }
 
     void PauseHeader(string subtitle)
@@ -129,9 +129,9 @@ public sealed partial class MenuLayer
         foreach (var home in homes!)
         {
             var card = new PanelContainer { Name = $"Home-{home.Id}", MouseFilter = Control.MouseFilterEnum.Ignore };
-            var box = new StyleBoxFlat { BgColor = new Color(Kit.Paper, 0.7f), BorderColor = new Color(Kit.Line, 0.8f), ContentMarginLeft = 16, ContentMarginRight = 16, ContentMarginTop = 12, ContentMarginBottom = 14, AntiAliasingSize = 0.7f };
-            box.SetBorderWidthAll(2);
-            box.SetCornerRadiusAll(5);
+            var box = new StyleBoxFlat { BgColor = new Color(Colors.White, 0.90f), BorderColor = new Color(Kit.Ink, 0.14f), ContentMarginLeft = 16, ContentMarginRight = 16, ContentMarginTop = 12, ContentMarginBottom = 14, AntiAliasingSize = 0.7f };
+            box.SetBorderWidthAll(1);
+            box.SetCornerRadiusAll(16);
             card.AddThemeStyleboxOverride("panel", box);
 
             var col = Kit.Column(10);
@@ -218,28 +218,5 @@ public sealed partial class MenuLayer
     void Start(bool makeOver)
     {
         if (homeId is { } home && personId is { } person) Do("The first morning…", () => host.Begin(home, person, makeOver));
-    }
-
-    /// <summary>Stitched cloth-and-thread flourish under the Hearth title: basted seam + two wool knots + needle.</summary>
-    sealed partial class ThreadFlourish : Control
-    {
-        public ThreadFlourish()
-        {
-            CustomMinimumSize = new Vector2(200, 18);
-            SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            MouseFilter = MouseFilterEnum.Ignore;
-        }
-
-        public override void _Draw()
-        {
-            var y = Size.Y / 2f;
-            for (var x = 0f; x < Size.X - 6f; x += 10f)
-                DrawLine(new Vector2(x, y), new Vector2(Mathf.Min(x + 6f, Size.X), y), Kit.Line, 2f);
-            // Warm embroidered wool accent dots (berry, butter, lake — never why-red).
-            var mid = Size.X * 0.5f;
-            DrawCircle(new Vector2(mid - 16, y), 4.5f, Kit.Wool("lake"));
-            DrawCircle(new Vector2(mid, y), 5.5f, Kit.Green);
-            DrawCircle(new Vector2(mid + 16, y), 4.5f, Kit.Wool("berry"));
-        }
     }
 }

@@ -246,7 +246,7 @@ public partial class Main : Node3D
         AddChild(_camera);
         _people = new PeopleView(!syncBuilds) { MaxFigures = maxPeople };
         _people.Faces.UnionWith(faces);
-        _people.Beds = new BedFinder(_view.Lane, GetTree().Root);
+        _people.Beds = new BedFinder(_view.Lane);
         AddChild(_people);
         AddChild(_little = new LittleOnes { Grown = _people });
         _sound = new Soundscape { Name = "Sound" };
@@ -278,9 +278,11 @@ public partial class Main : Node3D
         _build = new PlayBuild(_session, _view, _camera, () => new Node[] { _input, _hud, _camera });
         AddChild(_build);
         // The household's house as build mode left it, drawn over the lane's.
-        AddChild(new PlayHouse(_session, _view, _build, _state));
+        var house = new PlayHouse(_session, _view, _build, _state, _people.Beds);
+        AddChild(house);
         // The living street: seasons, snow, cabs, happenings, passers-by.
         _street = new TownLife(_session, _view, _state) { Passers = passers, MaxPassers = maxPassers, ForceCover = snowCover };
+        _street.Furnished += house.RefreshPieces;
         AddChild(_street);
 
         var playWalls = _state.Walls;

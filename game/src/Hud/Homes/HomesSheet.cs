@@ -6,7 +6,7 @@ using Control = Godot.Control;
 namespace Hearth.Hud;
 
 /// <summary>
-/// Homes on the lane (<see cref="GlassSheet"/>): switch to any household on the street with each
+/// Homes on the lane (<see cref="GlassPanel"/>): switch to any household on the street with each
 /// resident's rendered portrait and name beside the address, or open "Move house or buy a plot"
 /// (<see cref="HudCommand.Homes"/>).
 /// </summary>
@@ -14,34 +14,15 @@ public sealed class HomesSheet
 {
     const float Width = 460;
     readonly GameHud hud;
-    public GlassSheet Root { get; }
-    readonly VBoxContainer list;
-    readonly ScrollContainer scroll;
+    public GlassPanel Root { get; }
     string key = "";
 
     public HomesSheet(GameHud hud)
     {
         this.hud = hud;
-        Root = new GlassSheet(26) { Name = "HomesMenu", Visible = false };
-        var column = Kit.Column(10);
-        Root.AddChild(column);
+        Root = new GlassPanel("Homes", Width) { Name = "HomesMenu", Visible = false };
+        Root.Closed += () => Toggle(false);
 
-        var head = Kit.Row(10);
-        head.AddChild(Kit.Icon("house-line", 24, Kit.Ink));
-        var title = Kit.Words("Homes", 27, 760, Kit.Ink);
-        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        head.AddChild(title);
-        var close = new MiniButton("x", Kit.Ink) { Name = "Close", Tip = "Close" };
-        close.Pressed += () => Toggle(false);
-        head.AddChild(close);
-        column.AddChild(head);
-        column.AddChild(GlassSheet.Divider());
-
-        list = Kit.Column(8);
-        scroll = Fields.Scroll(list, 180);
-        column.AddChild(scroll);
-
-        column.AddChild(GlassSheet.Divider());
         var move = new Pill("Move house or buy a plot", Kit.Green, 19, 700)
         {
             Name = "MoveHouse",
@@ -50,7 +31,7 @@ public sealed class HomesSheet
             Tip = "See every house and empty plot on Cinder Lane",
         };
         move.Pressed += () => { Toggle(false); hud.Post(new HudCommand.Homes()); };
-        column.AddChild(move);
+        Root.Foot.AddChild(move);
     }
 
     public bool Open => Kit.Shown(Root);
@@ -74,8 +55,8 @@ public sealed class HomesSheet
         var next = string.Join("|", s.Homes.Select((h) => $"{h.Id}:{h.Name}:{h.Played}:{string.Join(",", (h.Residents ?? new()).Select((r) => r.Id))}"));
         if (next == key) return;
         key = next;
-        HudParts.Clear(list);
-        list.AddChild(Kit.Words("Play a household", 19, 640, Kit.Soft));
+        HudParts.Clear(Root.Body);
+        Root.Body.AddChild(Kit.Words("Play a household", 19, 640, Kit.Soft));
         foreach (var home in s.Homes)
         {
             var id = home.Id;
@@ -92,7 +73,7 @@ public sealed class HomesSheet
                 }
                 face.AddChild(portraits);
             }
-            else face.AddChild(Kit.Icon("house-line", 24, Kit.Ink));
+            else face.AddChild(Kit.Icon("house-line", 24, Kit.IconInk));
 
             var words = Kit.Column(2);
             words.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -101,13 +82,13 @@ public sealed class HomesSheet
             var houseName = Kit.Words(home.Name, 20, 720, Kit.Ink);
             houseName.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             top.AddChild(houseName);
-            if (home.Played) top.AddChild(Kit.Words("Playing", 18, 700, Kit.Plus));
+            if (home.Played) top.AddChild(Kit.Words("Playing", 18, 700, Kit.Ink));
             words.AddChild(top);
 
             if (residents.Count > 0)
             {
                 var names = string.Join(", ", residents.Select((r) => r.Name));
-                words.AddChild(Kit.Words(names, 18, 540, Kit.Soft, wrap: true, most: 260));
+                words.AddChild(Kit.Words(names, 18, 540, home.Played ? Kit.Ink : Kit.Soft, wrap: true, most: 240));
             }
             face.AddChild(words);
 
@@ -121,7 +102,7 @@ public sealed class HomesSheet
                 On = home.Played,
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             };
-            list.AddChild(card);
+            Root.Body.AddChild(card);
         }
         Callable.From(hud.LayoutFixed).CallDeferred();
     }
@@ -133,14 +114,6 @@ public sealed class HomesSheet
 
     public void Place(Vector2 frame, float bottom)
     {
-        var width = Mathf.Min(Width, frame.X - 68);
-        var most = bottom - 24;
-        scroll.CustomMinimumSize = Vector2.Zero;
-        Root.Size = new Vector2(width, 0);
-        var around = Root.GetCombinedMinimumSize().Y;
-        var scrollH = Mathf.Min(list.GetCombinedMinimumSize().Y + 8, Mathf.Clamp(most - around, 110, 440));
-        scroll.CustomMinimumSize = new Vector2(width - 52, scrollH);
-        Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(frame.X - 22 - Root.Size.X, bottom - Root.Size.Y).Round();
+        Root.Fit(new Vector2(frame.X - 22, bottom), Mathf.Max(260, bottom - 24));
     }
 }

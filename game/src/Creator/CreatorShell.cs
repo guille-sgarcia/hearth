@@ -60,8 +60,8 @@ public partial class CreatorShell : Control
     readonly HBoxContainer framingBar = HudParts.Row(2);
     readonly HBoxContainer poseBar = HudParts.Row(2);
     readonly PanelContainer fitting = new() { ThemeTypeVariation = "CrGlass", Visible = false };
-    readonly PanelContainer toast = new() { ThemeTypeVariation = "ToastPanel", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
-    readonly Label toastText = HudParts.Text("ToastLabel");
+    readonly PanelContainer toast = new() { ThemeTypeVariation = "CrHintPanel", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
+    readonly Label toastText = HudParts.Text("CrHint");
     readonly PanelContainer stripPanel = new() { ThemeTypeVariation = "CrStrip", Name = "Strip" };
     readonly Control overlay = new() { Name = "Overlay", MouseFilter = MouseFilterEnum.Ignore };
     readonly Control stageArea = new() { Name = "StageArea", SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
@@ -122,7 +122,7 @@ public partial class CreatorShell : Control
 
     void Layout()
     {
-        var backdrop = new ColorRect { Color = new Color(0.86f, 0.82f, 0.77f), MouseFilter = MouseFilterEnum.Ignore };
+        var backdrop = new ColorRect { Color = Color.FromHtml("#dce8f3"), MouseFilter = MouseFilterEnum.Ignore };
         backdrop.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(backdrop);
         column.SetAnchorsPreset(LayoutPreset.FullRect);

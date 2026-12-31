@@ -55,6 +55,7 @@ public partial class BuildMode : Node3D
     LaneView? _lane;
     ProcessModeEnum _laneProcess;
     List<(Node3D Node, bool Was)> _laneHidden = new();
+    (string Adopted, bool Covered)? _laneHiddenFor;
     readonly FrameClock _clock = new();
     ILatestThrottle<Vec2> _dragMoves = null!;
     ILatestThrottle<Vector2> _checks = null!;
@@ -94,7 +95,8 @@ public partial class BuildMode : Node3D
     double _keyHoldTime;
     double _keyRepeatCooldown;
     Vector2 _heldDir;
-    public bool IsInteracting => _drag != null || _drawing || (_hand == "place" && _ghostPoint != null);
+    public bool IsInteracting => _drag != null || _drawing;
+    internal Vector2 LastMouse => _mouse;
 
     /// <summary>The slip shown beside a piece being placed or selected (design section 12; passive information only).</summary>
     public sealed record BuildSlip(
@@ -259,6 +261,7 @@ public partial class BuildMode : Node3D
         foreach (var (node, was) in _laneHidden)
             if (GodotObject.IsInstanceValid(node)) node.Visible = was;
         _laneHidden.Clear();
+        _laneHiddenFor = null;
         if (_lane != null) _lane.ProcessMode = _laneProcess;
         ClearTags();
         ClearMark();
@@ -399,11 +402,12 @@ public partial class BuildMode : Node3D
         }
         else RebuildCutCache();
         _ghostRoot.Transform = Household.Transform;
-        if (_lane != null && _session.Model.AdoptedStructureId is { } adopted)
+        if (_lane != null && _session.Model.AdoptedStructureId is { } adopted && _laneHiddenFor != (adopted, covered))
         {
             foreach (var (node, was) in _laneHidden)
                 if (GodotObject.IsInstanceValid(node)) node.Visible = was;
             _laneHidden = HouseholdView.HideAdopted(_lane.City, adopted, covered);
+            _laneHiddenFor = (adopted, covered);
         }
         ResumeSettles();
         _marked = null;
@@ -565,7 +569,7 @@ public partial class BuildMode : Node3D
 
         foreach (var item in _cutNodes)
         {
-            if (!GodotObject.IsInstanceValid(item.Node)) continue;
+            if (!GodotObject.IsInstanceValid(item.Node) || !item.Node.IsInsideTree()) continue;
             if (item.Kind == "roof")
             {
                 item.Node.Visible = mode == "up";
@@ -805,6 +809,8 @@ public partial class BuildMode : Node3D
     public override void _Input(InputEvent e)
     {
         if (!Active) return;
+        // Moving or clicking the mouse anywhere (even over the shelf) switches out of keyboard-cursor mode immediately.
+        if (e is InputEventMouseMotion or InputEventMouseButton) _usingCursor = false;
         // Let Escape / B dismiss exit confirmation even while a modal button holds focus.
         if (_hud.ConfirmOpen)
         {

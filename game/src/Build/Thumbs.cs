@@ -6,21 +6,23 @@ using Hearth.Core.Building;
 namespace Hearth.Build;
 
 /// <summary>
-/// Catalogue pictures (thumbs.ts): each card's kit mesh rendered once in a small SubViewport with its
-/// own world (the same warm three-quarter camera and lights for every card), then kept as a texture
-/// for the rest of the run. One card renders per couple of frames, so opening a category never stalls.
-/// Cards without a mesh get the flat chips build-mode.ts draws.
+/// Catalogue pictures: each card's kit mesh rendered once in a small SubViewport with its own world
+/// (warm three-quarter camera and lights), framed from the real visible mesh bounds with ~8% margin
+/// on every edge, verified pixel-by-pixel against edge clipping, and cached on disk (<c>thumb-cache-v2</c>).
+/// Also extracts each piece's real primary colour (<see cref="DominantColor"/>) for the first swatch.
 /// </summary>
 public partial class Thumbs : Node
 {
     public const int Width = 160, Height = 144;
+    const int EdgeMarginPx = 4;
 
     static readonly Dictionary<string, Texture2D?> Cache = new();
+    static readonly Dictionary<string, Color?> DominantCache = new();
     static string? _diskDir;
 
     static string DiskPath(string cardId)
     {
-        _diskDir ??= System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://"), "thumb-cache-v1");
+        _diskDir ??= System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://"), "thumb-cache-v2");
         return System.IO.Path.Combine(_diskDir, $"{cardId.Replace('/', '_')}.png");
     }
 
@@ -29,6 +31,9 @@ public partial class Thumbs : Node
     Camera3D _camera = null!;
     Node3D _stage = null!;
     (Card Card, Action<Texture2D?> Done)? _rendering;
+    Vector3 _renderCentre, _renderDir;
+    float _renderDist;
+    int _renderRetries;
     int _wait;
 
     public Func<bool>? YieldWhen { get; set; }
@@ -79,6 +84,7 @@ public partial class Thumbs : Node
         {
             var texture = ImageTexture.CreateFromImage(chip);
             Cache[card.Id] = texture;
+            DominantCache[card.Id] = SampleDominant(chip);
             done(texture);
             return;
         }
@@ -86,7 +92,7 @@ public partial class Thumbs : Node
         if (System.IO.File.Exists(disk))
         {
             var img = new Image();
-            if (img.LoadPngFromBuffer(System.IO.File.ReadAllBytes(disk)) == Error.Ok && !img.IsEmpty())
+            if (img.LoadPngFromBuffer(System.IO.File.ReadAllBytes(disk)) == Error.Ok && !img.IsEmpty() && AuditImage(img, card.Id) == null)
             {
                 var tex = ImageTexture.CreateFromImage(img);
                 Cache[card.Id] = tex;
@@ -97,21 +103,158 @@ public partial class Thumbs : Node
         _queue.Enqueue((card, done));
     }
 
+    /// <summary>Returns the real primary colour of a piece (preferring upholstery/fabric material colour over frame/wood).</summary>
+    public static Color? DominantColor(Card card)
+    {
+        if (DominantCache.TryGetValue(card.Id, out var cached)) return cached;
+        if (card.Kind != null)
+        {
+            var stem = HouseholdView.StemOf(card.Kind, card.Catalog);
+            if (BuildKit.Shared.Make(stem) is { } node)
+            {
+                Color? found = SampleMeshColor(node);
+                node.Free();
+                if (found != null) return DominantCache[card.Id] = found;
+            }
+        }
+        if (Cache.TryGetValue(card.Id, out var tex) && tex != null)
+        {
+            var img = tex.GetImage();
+            if (img != null && !img.IsEmpty())
+                return DominantCache[card.Id] = SampleDominant(img);
+        }
+        return null;
+    }
+
+    /// <summary>Returns the real primary colour of an already-placed piece when no override finish is worn.</summary>
+    public static Color? DominantColor(FurniturePiece piece)
+    {
+        var id = piece.Catalog ?? piece.Kind;
+        if (DominantCache.TryGetValue(id, out var cached)) return cached;
+        var stem = HouseholdView.StemOf(piece.Kind, piece.Catalog);
+        if (BuildKit.Shared.Make(stem) is { } node)
+        {
+            var found = SampleMeshColor(node);
+            node.Free();
+            if (found != null) return DominantCache[id] = found;
+        }
+        return null;
+    }
+
+    static Color? SampleMeshColor(Node3D root)
+    {
+        Color? fallback = null;
+        foreach (var m in BuildKit.Meshes(root))
+        {
+            if (m.Mesh == null || !IsVisibleChain(m, root)) continue;
+            for (var s = 0; s < m.Mesh.GetSurfaceCount(); s++)
+            {
+                var mat = m.GetActiveMaterial(s) ?? m.Mesh.SurfaceGetMaterial(s);
+                if (mat is not BaseMaterial3D bm) continue;
+                var c = bm.AlbedoColor;
+                var name = (mat.ResourceName + " " + m.Name).ToLowerInvariant();
+                if (name.Contains("cloth") || name.Contains("fabric") || name.Contains("cushion") || name.Contains("upholst") || name.Contains("linen") || name.Contains("sage") || name.Contains("seat") || name.Contains("sofa") || name.Contains("loveseat"))
+                    return c;
+                fallback ??= c;
+            }
+        }
+        return fallback;
+    }
+
+    static Color? SampleDominant(Image img)
+    {
+        int w = img.GetWidth(), h = img.GetHeight();
+        double rSum = 0, gSum = 0, bSum = 0, wSum = 0;
+        double crSum = 0, cgSum = 0, cbSum = 0, cwSum = 0;
+        for (int y = 0; y < h; y += 2)
+        {
+            for (int x = 0; x < w; x += 2)
+            {
+                var c = img.GetPixel(x, y);
+                if (c.A < 0.6f) continue;
+                float sat = Mathf.Max(c.R, Mathf.Max(c.G, c.B)) - Mathf.Min(c.R, Mathf.Min(c.G, c.B));
+                rSum += c.R; gSum += c.G; bSum += c.B; wSum += 1;
+                if (sat > 0.08f)
+                {
+                    double wt = 0.5 + sat * 2.5;
+                    crSum += c.R * wt; cgSum += c.G * wt; cbSum += c.B * wt; cwSum += wt;
+                }
+            }
+        }
+        if (cwSum > 12) return new Color((float)(crSum / cwSum), (float)(cgSum / cwSum), (float)(cbSum / cwSum));
+        if (wSum > 8) return new Color((float)(rSum / wSum), (float)(gSum / wSum), (float)(bSum / wSum));
+        return null;
+    }
+
+    /// <summary>
+    /// Audit a rendered catalogue picture: returns null when well-framed, or a plain fault string
+    /// when empty, touching any edge, or filling the frame like a close-up.
+    /// Flat paint/floor/wall chips intentionally fill their swatch card and are skipped.
+    /// </summary>
+    public static string? AuditImage(Image img, string cardId = "")
+    {
+        if (img.IsEmpty()) return "empty image";
+        if (Cards.Chip(cardId) != null) return null; // Intentional flat material/height swatch chip
+
+        int w = img.GetWidth(), h = img.GetHeight();
+        int opaque = 0, edgeHits = 0;
+        bool touchLeft = false, touchRight = false, touchTop = false, touchBottom = false;
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                if (img.GetPixel(x, y).A <= 0.14f) continue;
+                opaque++;
+                if (x < EdgeMarginPx) { touchLeft = true; edgeHits++; }
+                if (x >= w - EdgeMarginPx) { touchRight = true; edgeHits++; }
+                if (y < EdgeMarginPx) { touchTop = true; edgeHits++; }
+                if (y >= h - EdgeMarginPx) { touchBottom = true; edgeHits++; }
+            }
+        }
+        float fill = (float)opaque / (w * h);
+        if (opaque < 32) return $"empty ({opaque} px)";
+        if (fill > 0.88f) return $"fills frame ({fill * 100:0}% opaque)";
+        if (touchLeft || touchRight || touchTop || touchBottom)
+        {
+            var edges = new List<string>(4);
+            if (touchLeft) edges.Add("left");
+            if (touchRight) edges.Add("right");
+            if (touchTop) edges.Add("top");
+            if (touchBottom) edges.Add("bottom");
+            return $"touches {string.Join("/", edges)} edge ({edgeHits} px)";
+        }
+        return null;
+    }
+
+    /// <summary>Cached image lookup for full-catalogue verification checks.</summary>
+    public static Image? CachedImage(string cardId) =>
+        Cache.TryGetValue(cardId, out var tex) ? tex?.GetImage() : null;
+
     public void ClearRequests() => _queue.Clear();
 
     public bool Busy => _rendering != null || _queue.Count > 0;
 
     public override void _Process(double delta)
     {
-        // The catalogue is made with the game, long before anyone opens it: its pictures wait until on show,
-        // and yield while the player is actively dragging or moving a ghost so frame times stay smooth.
         if (GetParent() is CanvasLayer { Visible: false }) return;
         if (YieldWhen?.Invoke() == true) return;
         if (_rendering is { } now)
         {
             if (--_wait > 0) return;
             var image = _port.GetTexture().GetImage();
-            Texture2D texture = image != null && !image.IsEmpty() ? ImageTexture.CreateFromImage(image) : new PlaceholderTexture2D { Size = new Vector2(Width, Height) };
+            // Auto-pull back if any part of the mesh still touches the edge (e.g. non-uniform glTF bounds).
+            if (image != null && !image.IsEmpty() && AuditImage(image, now.Card.Id) is { } fault && !fault.StartsWith("empty") && _renderRetries < 5)
+            {
+                _renderRetries++;
+                _renderDist *= 1.32f;
+                AimCamera(_renderCentre, _renderDir, _renderDist);
+                _port.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+                _wait = 2;
+                return;
+            }
+            Texture2D texture = image != null && !image.IsEmpty()
+                ? ImageTexture.CreateFromImage(image)
+                : new PlaceholderTexture2D { Size = new Vector2(Width, Height) };
             Cache[now.Card.Id] = texture;
             if (image != null && !image.IsEmpty())
             {
@@ -146,6 +289,7 @@ public partial class Thumbs : Node
             }
             _stage.AddChild(subject);
             Frame(subject);
+            _renderRetries = 0;
             _port.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
             _rendering = next;
             _wait = 2;
@@ -162,21 +306,81 @@ public partial class Thumbs : Node
         }
     }
 
-    /// <summary>Fit the camera to the subject from the front-left, a little above.</summary>
-    void Frame(Node3D subject)
+    static bool IsVisibleChain(Node3D leaf, Node3D root)
     {
-        var box = HouseholdView.LocalBox(subject);
-        box = subject.Transform * box;
-        var centre = box.GetCenter();
-        var radius = Mathf.Max(0.25f, box.Size.Length() / 2);
-        var dir = new Vector3(0.55f, 0.5f, 0.9f).Normalized();
-        var distance = radius / Mathf.Sin(Mathf.DegToRad(_camera.Fov / 2)) * 0.92f;
-        _camera.LookAtFromPosition(centre + dir * distance, centre, Vector3.Up);
-        _camera.Near = Mathf.Max(0.01f, distance - radius * 2);
-        _camera.Far = distance + radius * 2;
+        for (Node? n = leaf; n != null; n = n.GetParent())
+        {
+            if (n is Node3D n3 && !n3.Visible) return false;
+            if (n == root) break;
+        }
+        return true;
     }
 
-    /// <summary>The kit mesh for a card (thumbs.ts cardMesh), or null.</summary>
+    /// <summary>
+    /// Frame the whole model from its real visible mesh corners so every piece fits inside ~8% margin
+    /// on all four sides (both horizontal and vertical FOV).
+    /// </summary>
+    void Frame(Node3D subject)
+    {
+        var corners = new List<Vector3>(32);
+        Aabb? worldBox = null;
+        foreach (var mesh in BuildKit.Meshes(subject))
+        {
+            if (mesh.Mesh == null || !IsVisibleChain(mesh, subject)) continue;
+            var at = Transform3D.Identity;
+            for (Node? n = mesh; n != null; n = n.GetParent())
+            {
+                if (n is Node3D n3) at = n3.Transform * at;
+                if (n == subject) break;
+            }
+            var local = mesh.Mesh.GetAabb();
+            for (int i = 0; i < 8; i++)
+            {
+                var c = at * local.GetEndpoint(i);
+                corners.Add(c);
+                worldBox = worldBox is { } have ? have.Expand(c) : new Aabb(c, Vector3.Zero);
+            }
+        }
+        var box = worldBox ?? new Aabb(new Vector3(-0.3f, 0, -0.3f), new Vector3(0.6f, 0.6f, 0.6f));
+        var centre = box.GetCenter();
+        var dir = new Vector3(0.55f, 0.48f, 0.90f).Normalized();
+
+        // Build exact camera right/up basis for LookAt(centre, Up)
+        var camRight = Vector3.Up.Cross(dir).Normalized();
+        var camUp = dir.Cross(camRight).Normalized();
+
+        // Target 82% of viewport (~9% clear margin on every edge) for both vertical and horizontal FOV
+        const float fill = 0.82f;
+        float tanHalfY = Mathf.Tan(Mathf.DegToRad(_camera.Fov * 0.5f));
+        float aspect = (float)Width / Height;
+        float tanHalfX = tanHalfY * aspect;
+
+        float dist = 0.5f;
+        foreach (var c in corners)
+        {
+            var rel = c - centre;
+            float x = Mathf.Abs(rel.Dot(camRight));
+            float y = Mathf.Abs(rel.Dot(camUp));
+            float z = rel.Dot(dir); // positive toward camera
+            float reqX = z + x / (fill * tanHalfX);
+            float reqY = z + y / (fill * tanHalfY);
+            dist = Mathf.Max(dist, Mathf.Max(reqX, reqY));
+        }
+
+        _renderCentre = centre;
+        _renderDir = dir;
+        _renderDist = dist;
+        AimCamera(centre, dir, dist);
+    }
+
+    void AimCamera(Vector3 centre, Vector3 dir, float dist)
+    {
+        _camera.LookAtFromPosition(centre + dir * dist, centre, Vector3.Up);
+        _camera.Near = Mathf.Max(0.01f, dist * 0.05f);
+        _camera.Far = Mathf.Max(20f, dist * 4f);
+    }
+
+    /// <summary>The kit mesh for a card, or null.</summary>
     static Node3D? Subject(Card card)
     {
         var kit = BuildKit.Shared;

@@ -3,7 +3,8 @@
 given still mira
 given autonomy mira off
 given at mira 10.6,5.4
-see 10,5,0.6,0.95,9
+# (The purse covers half a small window: she stands to the right of it.)
+see 8.5,6,0.6,0.95,9
 given purse 400
 click hud Purse
 expect open PursePanel

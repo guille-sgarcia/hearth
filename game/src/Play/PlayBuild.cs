@@ -91,10 +91,10 @@ public partial class PlayBuild : Node
         readonly System.Action closed;
         Control frame = null!;
         Dimmer dimmer = null!;
-        GlassSheet sheet = null!;
+        GlassPanel sheet = null!;
+        Label purseLabel = null!;
         CheckRow buy = null!, sell = null!;
         VBoxContainer rows = null!;
-        ScrollContainer scroll = null!;
         int request;
 
         public HomesModal(PlaySession session, Action<string?> openLot, System.Action closed)
@@ -112,34 +112,23 @@ public partial class PlayBuild : Node
             AddChild(frame);
             dimmer = new Dimmer();
             frame.AddChild(dimmer);
-            dimmer.Dim(0.53f);
+            dimmer.Dim(0.45f);
 
-            sheet = new GlassSheet(28) { Name = "Homes" };
+            sheet = new GlassPanel("Homes on Cinder Lane", 800) { Name = "Homes" };
+            sheet.Closed += Dismiss;
+            purseLabel = Kit.Words("", 19, 680, Kit.White, figures: true);
+            Kit.Lit(purseLabel, true);
+            sheet.OnHeading(purseLabel);
             frame.AddChild(sheet);
-            var col = Kit.Column(12);
-            sheet.AddChild(col);
-
-            var header = Kit.Row(12);
-            header.AddChild(Kit.Icon("house-line", 26, Kit.Ink));
-            var title = Kit.Words("Homes on Cinder Lane", 30, 760, Kit.Ink);
-            title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            header.AddChild(title);
-            var close = new MiniButton("x", Kit.Ink) { Name = "Close", Tip = "Close (Esc)" };
-            close.Pressed += Dismiss;
-            header.AddChild(close);
-            col.AddChild(header);
 
             var options = Kit.Row(20);
             buy = new CheckRow("Buy instead of rent", false, (on) => { _ = Refresh(); });
             sell = new CheckRow("Sell purchased furniture", false, (on) => { _ = Refresh(); });
             options.AddChild(buy);
             options.AddChild(sell);
-            col.AddChild(options);
-            col.AddChild(GlassSheet.Divider());
+            sheet.Top.AddChild(options);
 
-            rows = Kit.Column(10);
-            scroll = Fields.Scroll(rows, 360);
-            col.AddChild(scroll);
+            rows = sheet.Body;
 
             GetViewport().SizeChanged += Relayout;
             Relayout();
@@ -184,14 +173,8 @@ public partial class PlayBuild : Node
             frame.Position = Vector2.Zero;
             frame.Size = window / scale;
             dimmer.Size = frame.Size;
-            var w = Mathf.Min(760, frame.Size.X - 68);
-            var maxH = frame.Size.Y - 68;
-            scroll.CustomMinimumSize = Vector2.Zero;
-            sheet.Size = new Vector2(w, 0);
-            var around = sheet.GetCombinedMinimumSize().Y;
-            var scrollH = Mathf.Min(rows.GetCombinedMinimumSize().Y + 10, Mathf.Clamp(maxH - around, 140, 520));
-            scroll.CustomMinimumSize = new Vector2(w - 56, scrollH);
-            sheet.Size = new Vector2(w, sheet.GetCombinedMinimumSize().Y);
+            var maxH = frame.Size.Y - 64;
+            sheet.Fit(new Vector2(frame.Size.X, maxH), maxH);
             sheet.Position = ((frame.Size - sheet.Size) / 2).Round();
         }
 
@@ -215,33 +198,48 @@ public partial class PlayBuild : Node
                 return (HomeHousing.Homes(world, id, buying, selling), plotOffers, hasGreen, purseMarks, checks);
             });
             if (!GodotObject.IsInstanceValid(rows) || serial != request) return;
+            purseLabel.Text = $"{purseMarks:0} marks";
             foreach (var child in rows.GetChildren()) { rows.RemoveChild(child); child.QueueFree(); }
+            bool primaryUsed = false;
 
             void Listing(string name, IEnumerable<(string Text, Color Colour)> lines, string? reason, params (string Label, Color Ground, System.Action Press)[] actions)
             {
-                var row = Kit.Row(10);
+                var card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                var box = new StyleBoxFlat
+                {
+                    BgColor = new Color(Colors.White, 0.90f), BorderColor = new Color(Kit.Ink, 0.14f),
+                    ContentMarginLeft = 16, ContentMarginRight = 16, ContentMarginTop = 12, ContentMarginBottom = 12,
+                    AntiAliasingSize = 0.7f,
+                };
+                box.SetBorderWidthAll(1);
+                box.SetCornerRadiusAll(16);
+                card.AddThemeStyleboxOverride("panel", box);
+
+                var row = Kit.Row(12);
                 row.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-                var info = Kit.Column(2);
+                var info = Kit.Column(3);
                 info.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                 info.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
                 info.AddChild(Kit.Words(name, 21, 720, Kit.Ink));
                 foreach (var (text, colour) in lines)
-                    info.AddChild(Kit.Words(text, 18, 560, colour, wrap: true, most: 430, figures: true));
+                    info.AddChild(Kit.Words(text, 18, 560, colour, wrap: true, most: 440, figures: true));
                 row.AddChild(info);
 
                 var actCol = Kit.Column(6);
                 actCol.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
                 foreach (var (label, ground, press) in actions)
                 {
-                    var btn = new Pill(label, ground, 18, 700, figures: true) { High = 42, Pad = 14 };
+                    var btnGround = ground == Kit.Green && !primaryUsed ? Kit.Green : Kit.Clear;
+                    if (btnGround == Kit.Green) primaryUsed = true;
+                    var btn = new Pill(label, btnGround, 18, 700, figures: true) { High = 42, Pad = 14 };
                     btn.Pressed += press;
                     actCol.AddChild(btn);
                 }
                 if (reason != null)
                     actCol.AddChild(Kit.Words(reason, 18, 640, Kit.LowInk, wrap: true, most: 220));
                 row.AddChild(actCol);
-                rows.AddChild(row);
-                rows.AddChild(GlassSheet.Divider());
+                card.AddChild(row);
+                rows.AddChild(card);
             }
 
             if (green)
@@ -261,9 +259,9 @@ public partial class PlayBuild : Node
             {
                 HudParts.Clear(rows);
                 var card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-                var box = new StyleBoxFlat { BgColor = new Color(Kit.Paper, 0.9f), BorderColor = Kit.Line, ContentMarginLeft = 18, ContentMarginRight = 18, ContentMarginTop = 16, ContentMarginBottom = 16, AntiAliasingSize = 0.7f };
-                box.SetBorderWidthAll(2);
-                box.SetCornerRadiusAll(5);
+                var box = new StyleBoxFlat { BgColor = new Color(Colors.White, 0.94f), BorderColor = new Color(Kit.Ink, 0.16f), ContentMarginLeft = 18, ContentMarginRight = 18, ContentMarginTop = 16, ContentMarginBottom = 16, AntiAliasingSize = 0.7f };
+                box.SetBorderWidthAll(1);
+                box.SetCornerRadiusAll(16);
                 card.AddThemeStyleboxOverride("panel", box);
                 var col = Kit.Column(10);
                 card.AddChild(col);
