@@ -250,6 +250,11 @@ jobs:
             [ "$code" = 0 ] && [ -s "shots/$name.png" ] || bad=1
           done
           exit $bad
+      # (Here, because only a game with a window hears it.)
+      - name: The day is kept at a log-off
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: game/tools/logoff.sh windows/Hearth.exe --rendering-driver d3d12
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -291,6 +296,9 @@ jobs:
           game/tools/mist.sh unpacked/Hearth.app/Contents/MacOS/Hearth
           game/tools/saves.sh unpacked/Hearth.app/Contents/MacOS/Hearth
           grep -q 'changed for Hearth by game/tools/keep-alive' unpacked/Hearth.app/Contents/Resources/LICENSES.txt
+      - name: The day is kept at a log-out
+        if: ${{ !cancelled() }}
+        run: game/tools/logoff.sh unpacked/Hearth.app/Contents/MacOS/Hearth
       - name: Saved and quit forty times
         if: ${{ !cancelled() }}
         run: |
