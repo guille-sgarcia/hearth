@@ -558,9 +558,11 @@ public partial class Person : Node3D
         if (Anim is { Look: { } aim } a)
         {
             var now = a.LookNow;
-            lead = new Vector2(Math.Clamp(aim.Yaw - now.Yaw, -0.4f, 0.4f), -Math.Clamp(aim.Pitch - now.Pitch, -0.3f, 0.3f));
+            lead = new Vector2(Math.Clamp(aim.Yaw - now.Yaw, -0.30f, 0.30f), -Math.Clamp(aim.Pitch - now.Pitch, -0.3f, 0.3f));
         }
         var target = _glance + lead + _micro;
+        // (Past some twenty degrees nobody holds the eyes, the head goes: further round there was little but the white of them.)
+        target.X = 0.36f * MathF.Tanh(target.X / 0.36f);
         // A saccade is quick (most of the way in a frame or two).
         _look += (target - _look) * (dt <= 0 ? 1 : MathF.Min(1, dt * 28));
         Figure.Gaze(_look.X, asleep ? -0.3f : _look.Y - (Kind == PoseKind.Work ? 0.12f : 0) - face.Droop * 0.06f);
