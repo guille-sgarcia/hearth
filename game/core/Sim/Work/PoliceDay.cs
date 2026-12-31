@@ -176,7 +176,8 @@ public static class PoliceDay
         if (w.Life != null && w.Life.Police == null)
         {
             w.Life.Police = new();
-            Crime.SetPetty(w, true);
+            // (The station brings its small work with it, unless somebody has said no to that.)
+            if (Crime.PettyAsked(w) == null) Crime.SetPetty(w, true);
         }
         var e = w.Economy;
         if (!e.Careers.Any(c => c.Id == Careers.Police)) e.Careers = e.Careers.Append(Careers.PoliceCareer).ToList();

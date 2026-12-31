@@ -26,14 +26,8 @@ public static class Flight
         var close = Passing.MoveAway(world, who);
         (item.Fled, item.State, item.Closed, item.Errand, item.Press, item.Hush) = (true, item.State == "solved" ? "solved" : "closed", now, null, null, null);
         // Going like that says it aloud: whoever sat for it, or waits to, goes free.
-        if (item.Hearing is { } hearing && hearing.Who != id)
-        {
-            if (Crime.StateOf(world).Custody.Find((row) => row.CaseId == item.Id && row.Who == hearing.Who && row.State is "held" or "jail" or "parole") is { } sits)
-            {
-                Law.Release(world, sits.Id, Crime.TOWN, true);
-                (item.State, item.Closed) = ("closed", now);
-            }
-        }
+        Law.SetRight(world, item, id, Crime.TOWN);
+        if (item.Hearing is not { Guilty: true } hearing || hearing.Who != id) (item.State, item.Closed) = ("closed", now);
         Crime.Note(world, "fled", item, $"{name} has left the lane, and nobody knows where to", id);
         foreach (var (other, how, _) in close)
         {

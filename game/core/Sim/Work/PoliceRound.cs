@@ -27,6 +27,18 @@ public static class PoliceRound
             .ThenBy(c => c.Distance).ThenBy(c => c.Who, StringComparer.Ordinal);
     }
 
+    /// <summary>
+    /// The same people for the board to list, in an order that stays as it is while they walk about: by what they have to do with it and
+    /// how far off they live. Who passes by just now says so nowhere, or a line would change under the hand that presses it.
+    /// </summary>
+    public static IEnumerable<PoliceContact> Listed(World w, Agent officer, CaseFile file)
+    {
+        double Lives(string who) => Crime.Find(w, who) is { } b && Households.DoorStep(b.HomeChunkId) is { } door ? Math.Abs(door.X - file.X) + Math.Abs(door.Z - file.Z) : 999;
+        return Contacts(w, officer, file).Select(c => c.Reason == "Nearby now" ? c with { Reason = "Neighbour" } : c)
+            .OrderBy(c => c.Reason switch { "Survivor" => 0, "Reported it" => 1, "Lives there" => 2, "Neighbour" => 4, _ => 3 })
+            .ThenBy(c => Lives(c.Who)).ThenBy(c => c.Who, StringComparer.Ordinal);
+    }
+
     public static string Thin(Weight weight) =>
         weight.Motive <= Math.Min(weight.Chance, weight.Means) ? "motive" : weight.Chance <= weight.Means ? "opportunity" : "means";
 
@@ -99,7 +111,7 @@ public static class PoliceRound
         if (!detective) return careful && Ask(contacts, "saw", "heard");
         foreach (var who in f.Clues.Select(c => c.Points).OfType<string>()
                      .Concat(f.Statements.Where(s => s.Topic == "confess").Select(s => s.Who)).Distinct())
-            if (who != a.Id && who != f.Victim && !f.Suspects.Any(s => s.Who == who) && Try("name", who)) return true;
+            if (who != a.Id && who != f.Victim && !f.Knows(who) && Try("name", who)) return true;
         var ranked = f.Suspects.Where(s => s.State == "named").OrderByDescending(s => s.Weight.Total).ToArray();
         foreach (var q in Compare(f, contacts))
             if ((careful || q.VerifyTime || q.Topic == "about" && f.Clashes.Any(c => f.Statements.Any(s => s.Id == c.StatementId && s.Who == q.Who))) &&

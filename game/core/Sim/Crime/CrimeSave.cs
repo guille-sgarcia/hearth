@@ -29,7 +29,6 @@ public static class CrimeSave
         bool Officer(string? id) => id == Crime.TOWN || id != null && here.Contains(id) && !young.Contains(id);
 
         if (!Has(Crime.DARK, state.Dark) || state.Dark == "mine") state.Dark = null;
-        if (state.Petty != true) state.Petty = null;
         state.SmallAt = state.Petty == true ? Finite(state.SmallAt) : null;
         state.Cases = (state.Cases ?? new()).Where((item) => item != null && !string.IsNullOrEmpty(item.Id) && Has(Crime.KINDS, item.Kind) && Has(CASES, item.State) && !string.IsNullOrEmpty(item.Place)
             && double.IsFinite(item.At) && double.IsFinite(item.X) && double.IsFinite(item.Z) && (item.Victim == null || Known(item.Victim)) && (item.Doer == null || Known(item.Doer))
@@ -141,6 +140,7 @@ public static class CrimeSave
         state.Signs = (state.Signs ?? new()).Where((sign) => sign != null && !off && !string.IsNullOrEmpty(sign.Id) && Grownup(sign.Target) && !string.IsNullOrEmpty(sign.Text) && double.IsFinite(sign.At) && state.Plans.Exists((plan) => plan.Id == sign.PlanId)).DistinctBy((sign) => sign.Id).ToList();
         foreach (var sign in state.Signs) (sign.Kind, sign.About, sign.By) = (sign.Kind ?? "", known.Contains(sign.About ?? "") ? sign.About : null, known.Contains(sign.By ?? "") ? sign.By : null);
         state.Bodies = (state.Bodies ?? new()).Where((body) => body != null && !off && known.Contains(body.Who ?? "") && !here.Contains(body.Who!) && !string.IsNullOrEmpty(body.Name) && new[] { body.At, body.X, body.Z, body.Story }.All(double.IsFinite)).DistinctBy((body) => body.Who).ToList();
+        foreach (var body in state.Bodies) (body.Heir, body.Marks) = body.Marks is > 0 and < 1e9 && here.Contains(body.Heir ?? "") ? (body.Heir, body.Marks) : (null, null);
         foreach (var body in state.Bodies)
         {
             (body.CaseId, body.HouseholdId, body.Place, body.Years) = (body.CaseId ?? "", body.HouseholdId ?? "", body.Place ?? "", Finite(body.Years, 0));
@@ -160,7 +160,9 @@ public static class CrimeSave
         if (!officer(item.Lead)) item.Lead = null;
         if (!known(item.ReportedBy)) item.ReportedBy = null;
         item.Suspects = (item.Suspects ?? new()).Where((row) => row != null && known(row.Who) && !young(row.Who) && Has(SUSPECTS, row.State)).DistinctBy((row) => row.Who).ToList();
-        foreach (var row in item.Suspects) (row.By, row.At, row.Acquitted, row.Denied) = (row.By ?? Crime.TOWN, Finite(row.At, item.At), Finite(row.Acquitted), Finite(row.Denied));
+        foreach (var row in item.Suspects) (row.By, row.At, row.Acquitted, row.Denied, row.Cleared) = (row.By ?? Crime.TOWN, Finite(row.At, item.At), Finite(row.Acquitted), Finite(row.Denied), Finite(row.Cleared));
+        // (Before 7a2ee557 was merged, a wrong once put right went on counting for whoever was found guilty after it.)
+        if (item.PutRight == true && item.State == "solved" && item.Hearing is { Guilty: true } proved && item.Suspects.Exists((row) => row.Who == proved.Who && row.State == "guilty")) item.PutRight = null;
         item.Statements = (item.Statements ?? new()).Where((said) => said != null && !string.IsNullOrEmpty(said.Id) && known(said.Who) && !young(said.Who) && (Has(Detecting.TOPICS, said.Topic) || said.Topic == "confess") && Has(Detecting.WAYS, said.Way) && said.Text != null && double.IsFinite(said.At)).DistinctBy((said) => said.Id).ToList();
         foreach (var said in item.Statements) (said.Denies, said.Backs, said.Clues, said.TakenBy) = (known(said.Denies) ? said.Denies : null, known(said.Backs) ? said.Backs : null, (said.Clues ?? new()).Where((id) => id != null).ToList(), said.TakenBy ?? Crime.TOWN);
         var looked = new Js.OrderedMap<double>();

@@ -32,7 +32,7 @@ public class CrimeCauses
         try
         {
             BuildLife.ResetPublished();
-            var world = NewGames.Begin(parts[0], null);
+            var world = CrimeSample.NewGame(parts[0], null);
             Life.Ensure(world);
             world.Clock.TimeScale = Time.PACE_SCALE[3];
             var from = Life.Now(world);

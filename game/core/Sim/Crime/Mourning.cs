@@ -52,8 +52,11 @@ static class Mourning
         }
     }
 
-    /// <summary>Nobody takes a house where somebody was killed in the first week, whoever else is looking.</summary>
-    internal static bool Shunned(World world, string house) => world.Life?.Crime?.Cases.Exists((item) => item.House == house && item.Found is double found && Life.Now(world) - found < 7 * 1440) == true;
+    /// <summary>
+    /// Nobody moves into a house where somebody lies whom nobody has found yet, nor, in the first week, into one where it happened. Asked
+    /// where empty houses are listed (<see cref="Lodging.EmptyHouses"/>), so whoever is looking.
+    /// </summary>
+    internal static bool Shunned(World world, string house) => world.Life?.Crime?.Bodies.Exists((body) => body.Place == house) == true || world.Life?.Crime?.Cases.Exists((item) => item.House == house && item.Found is double found && Life.Now(world) - found < 7 * 1440) == true;
 
     /// <summary>Somebody has been made to answer for it: those who mourn can begin to put it down.</summary>
     internal static void Answered(World world, Case item)
@@ -111,5 +114,5 @@ static class Mourning
     };
 
     /// <summary>What is never passed on: what one was paid or trusted to keep, and what one did.</summary>
-    internal static bool Private(Memory memory) => (memory.Told ?? memory.Kind) is "dark_hush" or "dark_told" or "dark_slip" or "dark_did" or "dark_heart" or "dark_page" || Scrapes.Private(memory.Told ?? memory.Kind);
+    internal static bool Private(Memory memory) => Secrets.Is(memory);
 }

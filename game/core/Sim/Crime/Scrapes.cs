@@ -408,6 +408,4 @@ static class Scrapes
         "robbed" => $"{teller} says {about} took from them",
         _ => null,
     };
-
-    internal static bool Private(string? kind) => kind is "petty_did" or "petty_caught";
 }

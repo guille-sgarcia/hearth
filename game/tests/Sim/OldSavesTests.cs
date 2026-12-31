@@ -58,8 +58,9 @@ public class OldSavesTests
         Assert.Equal("Only if I start it", Crime.DarkLabel(Crime.DarkOf(world)));
         Assert.Equal(was.Agents.Select((agent) => agent.Id), world.Agents.Select((agent) => agent.Id));
         Assert.Equal(was.Clock.Day, world.Clock.Day);
-        Assert.NotNull(world.Life!.Police);
-        Assert.Contains(world.Economy.City.Places, (place) => place.Id == Station.Id);
+        // (The station and its small cases come with the settings row, or with the first who takes work there.)
+        Assert.Equal(Crime.NEW_GAMES == "everyone", world.Life!.Police != null);
+        Assert.Equal(Crime.NEW_GAMES == "everyone", Crime.Petty(world));
         Live(world, 14);
         Assert.Equal("mine", Crime.DarkOf(world));
         Assert.Empty(world.Life!.Crime?.Plans ?? new());

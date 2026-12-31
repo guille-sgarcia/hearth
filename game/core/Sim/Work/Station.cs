@@ -9,6 +9,19 @@ public sealed record StationPiece(string Name, Box Bounds, double Height, Spot? 
 public static class Station
 {
     public const string Id = "police-station";
+
+    /// <summary>The chair in here somebody sits on, standing where it is used from; null: they stand, or only walk past.</summary>
+    public static (float X, float Z, float Yaw)? SeatOf(in AgentSnapshot agent)
+    {
+        if (agent.Walking || agent.Story != 0 || agent.X is not (>= 73 and <= 84) || agent.Z is not (>= -25 and <= -13) || agent.Action is not (null or "shift" or "talk" or "wait" or "linger") || agent.Posture == "go") return null;
+        var (px, pz) = (agent.X, agent.Z);
+        bool By(double x, double z, double wide, double deep) => System.Math.Abs(px - x) < wide && System.Math.Abs(pz - z) < deep;
+        if (agent.Action == "shift" && By(76, -16.5, .3, .36)) return (76, -16.32f, 0);
+        if (By(80.45, -16.35, .28, .28)) return (80.7f, -15.2f, System.MathF.PI / 2);
+        if (By(82.55, -14.1, .28, .28)) return (82.3f, -15.2f, -System.MathF.PI / 2);
+        foreach (var x in new[] { 77.55f, 81.55f }) if (By(x, -21.5, .28, .28)) return (x - .85f, -21.5f, System.MathF.PI / 2);
+        return null;
+    }
     public static readonly Chunk Chunk = new(Id, "Police station", "public", new(67.8, -25.2, 84.2, -12));
     public static readonly Spot Approach = new(76, -10);
     public static readonly StationPiece[] Pieces = Plan();

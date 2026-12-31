@@ -35,7 +35,7 @@ public static class Lodging
             - (state?.Expecting.Count((row) => Find(world, row.A)?.HouseholdId == home.Id) ?? 0);
     }
 
-    public static IEnumerable<string> EmptyHouses(World world) => HOUSES.Where((house) => world.Households.All((home) => home.HomeChunkId != house || home.MemberIds.Count == 0));
+    public static IEnumerable<string> EmptyHouses(World world) => HOUSES.Where((house) => world.Households.All((home) => home.HomeChunkId != house || home.MemberIds.Count == 0) && !Mourning.Shunned(world, house));
 
     internal static void NewDay(World world)
     {

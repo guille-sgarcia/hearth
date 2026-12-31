@@ -50,7 +50,7 @@ public static class Passing
     /// Off the lane, with everything of theirs passed on; returns who they were close to. The rest (<see cref="Mourn"/>) comes when
     /// it is known: at once for a death at home in bed, later for one nobody has found yet (core/Sim/Crime).
     /// </summary>
-    internal static List<(Agent Who, double How, string Relation)> Depart(World world, Agent agent)
+    internal static List<(Agent Who, double How, string Relation)> Depart(World world, Agent agent, Body? unfound = null)
     {
         var life = Life.Ensure(world);
         var id = agent.Id;
@@ -72,8 +72,20 @@ public static class Passing
         if (Life.PartnerOf(world, id) is { } partner) Family.Pair(world, id, partner);
         Family.Count(world, "died");
         if (agent.Role == "player") HandOver(world, agent, close);
-        Leave(world, agent, close);
+        Leave(world, agent, close, unfound);
         return close;
+    }
+
+    /// <summary>What somebody left goes to whoever is theirs elsewhere, and they are told so.</summary>
+    internal static void Inherit(World world, string? heirId, string name, double marks)
+    {
+        if (world.Economy == null || marks <= 0 || Find(world, heirId) is not { } heir) return;
+        var homes = world.Economy.Households.ToList();
+        var to = homes.FindIndex((item) => item.Id == heir.HouseholdId);
+        if (to < 0) return;
+        homes[to] = homes[to] with { Marks = homes[to].Marks + marks, Envelopes = Economy.Money.AddEnvelopes(homes[to].Envelopes, Economy.Money.Allocate(marks, homes[to].BudgetShares)) };
+        world.Economy = world.Economy with { Households = homes };
+        if (heir.Life != null) Life.Remember(world, heir, "left_marks", FormattableString.Invariant($"{name} left us {marks:0} marks"), null, 0.3, 44);
     }
 
     /// <summary>Off the lane alive, for good: everything lets go of them as it would, and the tree says that they went. Returns who they were close to.</summary>
@@ -103,7 +115,9 @@ public static class Passing
             var word = Family.Relation(world, who.Id, id);
             if (how < 22 && word == "")
             {
-                Life.Remember(world, who, "heard_death", killed ? $"{name} was killed" : FormattableString.Invariant($"{name} died in their sleep, at {years:0}"), null, killed ? -0.45 : -0.2, killed ? 52 : 34);
+                // (A child is told that they are gone, and no more. The rest is of the dark kind, and goes with it when that is turned off.)
+                var spared = killed && !Grown.Is(who);
+                Life.Remember(world, who, killed && !spared ? "dark_news" : "heard_death", spared ? $"{name} is gone" : killed ? $"{name} was killed" : FormattableString.Invariant($"{name} died in their sleep, at {years:0}"), null, killed && !spared ? -0.45 : -0.2, killed && !spared ? 52 : 34);
                 continue;
             }
             var weight = Math.Min(96, 42 + how * 0.5);
@@ -142,7 +156,8 @@ public static class Passing
     /// <summary>The played person has died: play passes to family, at home first, or to whoever was closest.</summary>
     static void HandOver(World world, Agent agent, List<(Agent Who, double How, string Relation)> close)
     {
-        var next = close.OrderByDescending((row) => (Grown.Is(row.Who) ? 1000 : 0) - (Law.Kept(world, row.Who.Id) ? 700 : 0) + (row.Who.HouseholdId == agent.HouseholdId ? 400 : 0) + (row.Relation != "" ? 200 : 0) + row.How).ThenBy((row) => row.Who.Id, StringComparer.Ordinal).FirstOrDefault().Who;
+        // (Never to whoever did it, or is known to nobody to have done something of the kind, while there is anybody else.)
+        var next = close.OrderByDescending((row) => (Crime.Unanswered(world, row.Who.Id) ? -4000 : 0) + (Grown.Is(row.Who) ? 1000 : 0) - (Law.Kept(world, row.Who.Id) ? 700 : 0) + (row.Who.HouseholdId == agent.HouseholdId ? 400 : 0) + (row.Relation != "" ? 200 : 0) + row.How).ThenBy((row) => row.Who.Id, StringComparer.Ordinal).FirstOrDefault().Who;
         if (next == null) return;
         agent.Role = "resident";
         Actions.CancelAction(world, next);
@@ -154,7 +169,7 @@ public static class Passing
     }
 
     /// <summary>Take someone off the lane: every list that has them lets go, and their home and marks pass on.</summary>
-    static void Leave(World world, Agent agent, List<(Agent Who, double How, string Relation)> close)
+    static void Leave(World world, Agent agent, List<(Agent Who, double How, string Relation)> close, Body? unfound = null)
     {
         var id = agent.Id;
         Actions.CancelAction(world, agent);
@@ -179,7 +194,13 @@ public static class Passing
                 if (last)
                 {
                     var heir = close.FirstOrDefault((row) => row.Relation != "" && row.Who.HouseholdId != mine.Id).Who;
-                    var to = heir == null ? -1 : homes.FindIndex((item) => item.Id == heir.HouseholdId);
+                    // (Of somebody nobody has found yet, nobody inherits: it waits until they are.)
+                    if (unfound != null && heir != null)
+                    {
+                        (unfound.Heir, unfound.Marks) = (heir.Id, mine.Marks);
+                        homes[at] = mine = mine with { Marks = 0, Envelopes = Economy.Money.Allocate(0, mine.BudgetShares) };
+                    }
+                    var to = heir == null || unfound != null ? -1 : homes.FindIndex((item) => item.Id == heir.HouseholdId);
                     if (to >= 0)
                     {
                         homes[to] = homes[to] with { Marks = homes[to].Marks + mine.Marks, Envelopes = Economy.Money.AddEnvelopes(homes[to].Envelopes, mine.Envelopes) };
@@ -235,11 +256,15 @@ public static class Passing
     internal static void TakeIn(World world, Household home)
     {
         if (Family.GrownAt(world, home.Id).Count > 0) return;
+        // (Whoever is grown, of this home and in a cell, has them back when they come out.)
+        var waits = home.MemberIds.Where((id) => Law.Kept(world, id)).Select((id) => Law.CustodyOf(world, id)!).ToList();
+        void Until(string child) { foreach (var custody in waits) if (!custody.Children.Contains(child)) custody.Children.Add(child); }
         foreach (var id in home.MemberIds.ToList())
         {
             // (Somebody grown is still of this home, and locked in: the house waits for them.)
             if (Find(world, id) is not { } child || Grown.Is(child) || Guardian(world, id, home.Id) is not { } guardian) continue;
             Life.Relocate(world, child, guardian.HouseholdId);
+            Until(id);
             Life.Remember(world, child, "taken_in", $"{Life.First(guardian)} took me in", guardian.Id, 0.6, 80);
             Life.AddMoodlet(world, guardian, "taken-in", $"{Life.First(child)} has a home here", 6, "happy", 1440);
             Life.Tell(world, $"{Life.First(child)} lives with {Life.First(guardian)} now", new List<string> { child.Id, guardian.Id }, true, "moved", 84, $"{Life.First(guardian)} took {Life.First(child)} in");
@@ -248,6 +273,7 @@ public static class Passing
         {
             if (Guardian(world, infant.Id, home.Id) is not { } guardian) continue;
             infant.HouseholdId = guardian.HouseholdId;
+            Until(infant.Id);
             Furnish.Cot(world, guardian.HouseholdId);
             Life.Tell(world, $"{infant.Name.Split(' ')[0]} lives with {Life.First(guardian)} now", new List<string> { guardian.Id }, true, "moved", 84, $"{Life.First(guardian)} took little {infant.Name.Split(' ')[0]} in");
         }

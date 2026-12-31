@@ -241,7 +241,7 @@ public static class Detecting
                 said.Clues.Add(clue.Id);
                 lines.Add(clue.Text);
             }
-            if (topic == "about" && item.Statements.FindLast((row) => row.Who == about && row.Claims != null)?.Claims is { } claim && claim != "cinder-street" && There(item, who, claim))
+            if (topic == "about" && item.Statements.FindLast((row) => row.Who == about && row.Claims != null)?.Claims is { } claim && claim != "cinder-street" && claim != item.Place && There(item, who, claim))
             {
                 var place = claim == me.HomeChunkId ? "at home" : At(claim);
                 var name = Family.NameOf(world, about);
@@ -390,7 +390,7 @@ public static class Detecting
         if (Crime.CaseOf(world, caseId) is not { } item) return "There is no such case";
         if (!Crime.Officer(world, by)) return "They cannot do police work now";
         if (item.Suspects.Find((row) => row.Who == who) is not { State: "named" }) return "They are not on the board";
-        if (item.Hearing is { Guilty: true } heard && heard.Who != who) return null;
+        if (item.Hearing is { Guilty: true } heard && heard.Who != who && item.PutRight != true) return null;
         var name = Family.NameOf(world, who);
         if (!item.Statements.Exists((said) => said.Who == who && said.Claims != null)) return $"{name} has not said yet where they were";
         if (Clashes(world, item).Exists((clash) => item.Statements.Exists((said) => said.Id == clash.StatementId && said.Who == who))) return $"What {name} says does not hold";
@@ -402,7 +402,8 @@ public static class Detecting
     {
         if (MayClear(world, caseId, who, by) is { } why) return why;
         var item = Crime.CaseOf(world, caseId)!;
-        item.Suspects.Find((row) => row.Who == who)!.State = "cleared";
+        var row = item.Suspects.Find((row) => row.Who == who)!;
+        (row.State, row.Cleared) = ("cleared", Law.Weigh(world, item, who).Total);
         Crime.Note(world, "cleared", item, $"{Family.NameOf(world, who)} is no longer a suspect", who, by == Crime.TOWN ? null : by);
         return null;
     }

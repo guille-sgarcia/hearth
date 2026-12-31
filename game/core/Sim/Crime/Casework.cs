@@ -34,9 +34,9 @@ public static class Casework
         var today = Math.Floor(world.Clock.Day);
         foreach (var clue in file.Clues) if (clue.NeedsLab) return new("lab", clue.Id);
         foreach (var clue in file.Clues)
-            if (clue.Points is { } points && points != file.Victim && points != by && !file.Suspects.Any((row) => row.Who == points) && Crime.Find(world, points) is { } known && Grown.Is(known)) return new("name", points);
+            if (clue.Points is { } points && points != file.Victim && points != by && !file.Knows(points) && Crime.Find(world, points) is { } known && Grown.Is(known)) return new("name", points);
         foreach (var said in file.Statements)
-            if (said.Topic == "confess" && !file.Suspects.Any((row) => row.Who == said.Who && row.State != "cleared")) return new("name", said.Who);
+            if (said.Topic == "confess" && !file.Knows(said.Who)) return new("name", said.Who);
         var ranked = file.Suspects.Where((row) => row.State is not "cleared" && Crime.Find(world, row.Who) != null).OrderByDescending((row) => row.Weight.Total).ThenBy((row) => row.Who, StringComparer.Ordinal).ToList();
         // (Whom a hearing has let go is not charged on as much again. They are still looked into: that is how there comes to be more.)
         var chargeable = ranked.Where((row) => !(row.Acquitted is double proof && row.Weight.Total <= proof)).ToList();
@@ -133,6 +133,8 @@ static class Constable
         if (minute is < 9 * 60 or >= 18 * 60) return;
         foreach (var item in state.Cases.ToList())
         {
+            // One that has lain cold as long as it was worked on is gone through once more, by whoever had it last.
+            if (item.State == "cold" && item.Lead == Crime.TOWN && Crime.SecondLook(item, now) && Crime.Reopen(world, item.Id, Crime.TOWN)) item.Second = true;
             if (item.State is not ("open" or "charged") || now - (item.Reported ?? now) < 60) continue;
             if (item.Lead != Crime.TOWN)
             {

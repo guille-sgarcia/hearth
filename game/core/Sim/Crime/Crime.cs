@@ -35,19 +35,29 @@ public static class Crime
     /// <summary>The small cases happen here, whatever is chosen for the dark ones.</summary>
     public static bool Petty(World world) => world.Life?.Crime?.Petty == true;
 
+    /// <summary>What was answered about the small cases: yes, no, or nobody has been asked yet (null).</summary>
+    public static bool? PettyAsked(World world) => world.Life?.Crime?.Petty;
+
     public static void SetPetty(World world, bool on)
     {
-        if (world.LifeOff || Petty(world) == on) return;
-        StateOf(world).Petty = on ? true : null;
+        if (world.LifeOff || StateOf(world).Petty == on) return;
+        // (A no is kept as a no: null is "never asked".)
+        StateOf(world).Petty = on;
         if (!on) Scrapes.Off(world, StateOf(world));
     }
+
+    /// <summary>
+    /// What a new game begins with: "mine", with the small cases off, until the settings row and the crime cards are on screen. Then
+    /// "everyone", which turns the small cases on too. This one line is all there is to change.
+    /// </summary>
+    public const string NEW_GAMES = "mine";
 
     /// <summary>What a new game begins with. An old save, or a lane made for a test, has neither until it is asked for.</summary>
     public static void Begin(World world)
     {
         if (world.LifeOff) return;
-        SetDark(world, "everyone");
-        SetPetty(world, true);
+        SetDark(world, NEW_GAMES);
+        if (NEW_GAMES == "everyone") SetPetty(world, true);
     }
 
     /// <summary>Choose. Turning it off with a case open closes it gently: whoever was held is free, and nothing of it is kept.</summary>
@@ -75,6 +85,8 @@ public static class Crime
             }
         // (Out of the cell while it is still known what for.)
         foreach (var custody in state.Custody.ToList()) if (ids.Contains(custody.CaseId) && custody.State != "over") Law.End(world, custody, Life.Now(world), "released");
+        // (Nothing of it is kept: nor that a child lives somewhere else because of it.)
+        foreach (var custody in state.Custody.ToList()) if (ids.Contains(custody.CaseId) && Find(world, custody.Who) is { } free) Jail.Home(world, custody, free);
         state.Cases.RemoveAll((item) => ids.Contains(item.Id));
         state.Custody.RemoveAll((item) => ids.Contains(item.CaseId));
         state.Events.RemoveAll((item) => ids.Contains(item.CaseId));
@@ -324,6 +336,20 @@ public static class Crime
         return true;
     }
 
+    internal static bool SecondLookAt(World world, string caseId) => CaseOf(world, caseId) is { } item && SecondLook(item, Life.Now(world));
+
+    /// <summary>An officer takes a cold one up again, and leads it.</summary>
+    public static bool TakeUp(World world, string caseId, string by)
+    {
+        if (MayLead(world, caseId, by) != null || !Reopen(world, caseId, by)) return false;
+        CaseOf(world, caseId)!.Second = true;
+        Lead(world, caseId, by);
+        return true;
+    }
+
+    /// <summary>A grave one, cold for as long as it takes to go cold, that nobody has looked at again yet.</summary>
+    internal static bool SecondLook(Case item, double now) => IsDark(item.Kind) && item.Kind != "threat" && item.State == "cold" && item.Second != true && now - item.Stirred >= 2 * COLD_AFTER * 1440;
+
     /// <summary>Put a case away: the cat came home, nobody wants it taken further, or there is no more to be done.</summary>
     public static bool Close(World world, string caseId, string by)
     {
@@ -365,9 +391,15 @@ public static class Crime
         item.Victim, item.Lead, item.Reported, item.ReportedBy,
         Detecting.InHand(world, item).Select(View).ToList(),
         item.Statements.Select(View).ToList(),
-        item.Suspects.Select((row) => new SuspectView(row.Who, row.State, Law.Weigh(world, item, row.Who)) { Acquitted = row.Acquitted, Risks = Law.Risks(world, item.Id, row.Who) }).ToList(),
+        item.Suspects.Select((row) => new SuspectView(row.Who, row.State, Law.Weigh(world, item, row.Who)) { Again = Again(world, item, row), Acquitted = row.Acquitted, Risks = Law.Risks(world, item.Id, row.Who) }).ToList(),
         Detecting.Clashes(world, item),
         (Hearing?)item.Hearing?.ShallowCopy()) { Settled = item.Settled };
+
+    /// <summary>They came off the board, and more has been found since. (Older saves did not write down how much there was: it was under 30.)</summary>
+    static bool Again(World world, Case item, Suspect row) => row.State == "cleared" && (row.Cleared is double had ? Law.Weigh(world, item, row.Who).Total > had + 0.5 : item.PutRight != true && Law.Weigh(world, item, row.Who).MayArrest);
+
+    /// <summary>Somebody did something of the dark kind, and has not been made to answer for it.</summary>
+    internal static bool Unanswered(World world, string id) => world.Life?.Crime?.Cases.Exists((item) => item.Kind is "killing" or "attempt" && item.Doer == id && !(item.State == "solved" && item.Hearing?.Who == id)) == true;
 
     internal static ClueView View(Clue clue)
     {
@@ -429,7 +461,7 @@ public static class Crime
             HandOn(world, item);
             // (What an officer comes to know as a neighbour goes into the file they lead.)
             if (item.Lead is { } lead && lead != TOWN) Detecting.OwnAccount(world, item, lead);
-            if (item.State != "open" || now - item.Stirred < COLD_AFTER * 1440) continue;
+            if (item.State != "open" || now - item.Stirred < COLD_AFTER * 1440 || IsDark(item.Kind) && Law.Waits(world, item)) continue;
             item.State = "cold";
             Note(world, "cold", item, $"{Title(world, item)}: no way forward for now");
         }

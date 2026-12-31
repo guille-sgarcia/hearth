@@ -38,7 +38,8 @@ public class PoliceContractTests
             var w = CrimeSample.Lane();
             AppSave.WriteSave(dir.FullName, SaveFormat.SaveWorld(w));
             var back = AppSave.OpenSave(dir.FullName)!;
-            Assert.True(Crime.Petty(back));
+            // (Until the settings are on screen an old game is not given them unasked.)
+            Assert.Equal(Crime.NEW_GAMES == "everyone", Crime.Petty(back));
             Assert.Equal("mine", Crime.DarkOf(back));
             Assert.Equal(2, Station.Cells(back).Count);
             Assert.Equal(2, Station.InterviewChairs(back).Count);

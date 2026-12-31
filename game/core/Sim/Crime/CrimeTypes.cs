@@ -32,6 +32,8 @@ public sealed class Case : JsObject
     public string? ReportedBy { get; set; }
     /// <summary>Who runs it: a grown resident in the police, or <see cref="Crime.TOWN"/>. Null: nobody yet.</summary>
     public string? Lead { get; set; }
+    /// <summary>It had gone cold, and somebody of the police has looked at it once more by themselves.</summary>
+    public bool? Second { get; set; }
     /// <summary>The first officer at the scene, who kept it as it was.</summary>
     public string? Secured { get; set; }
     /// <summary>A threat: when the police last had a word with whoever is behind it.</summary>
@@ -155,6 +157,8 @@ public sealed class Suspect : JsObject
     public double? Acquitted { get; set; }
     /// <summary>What there was against them when they said it was not them (<see cref="Settling"/>): the same again will not do.</summary>
     public double? Denied { get; set; }
+    /// <summary>What there was against them when their name came off the board: more than that, and they can be named again.</summary>
+    public double? Cleared { get; set; }
 }
 
 /// <summary>What somebody told the police.</summary>
@@ -428,6 +432,9 @@ public sealed class Body : JsObject
     public List<Near> Close { get; set; } = new();
     /// <summary>Where they worked.</summary>
     public string? Career { get; set; }
+    /// <summary>Whom their marks go to once they are found, and how many.</summary>
+    public string? Heir { get; set; }
+    public double? Marks { get; set; }
 }
 
 /// <summary>What there is to be seen where it happened, for the view: "dust" (the moment), "sheet", then "outline". Never who.</summary>
@@ -472,6 +479,8 @@ public sealed record CaseFile(string Id, string Kind, string State, string Title
 {
     /// <summary>A small case that is over: "word", "fine", "amends" or "returned".</summary>
     public string? Settled { get; init; }
+    /// <summary>Is there nothing to be gained by putting this name on the board? It is there; or it came off, and nothing has been found since.</summary>
+    public bool Knows(string who) => System.Linq.Enumerable.Any(Suspects, (row) => row.Who == who && !row.Again);
 }
 
 /// <summary>A clue in hand. <paramref name="Points"/> and <paramref name="Shows"/> are null while the lab still has to read it.</summary>
@@ -487,6 +496,8 @@ public sealed record SuspectView(string Who, string State, Weight Weight)
 {
     /// <summary>A hearing has let them go once; it takes more than it had to charge them again.</summary>
     public double? Acquitted { get; init; }
+    /// <summary>Their name came off the board, and there is more against them now than there was then.</summary>
+    public bool Again { get; init; }
     /// <summary>What one takes on by charging them now (<see cref="Law.Risks"/>): to be shown before it is done.</summary>
     public IReadOnlyList<string> Risks { get; init; } = System.Array.Empty<string>();
 }

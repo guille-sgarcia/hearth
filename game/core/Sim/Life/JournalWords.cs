@@ -147,7 +147,7 @@ public static partial class Journal
     /// <summary>What a person is low about, when it is something someone did: " after Mira turned them away". Read from the mood itself.</summary>
     static string Sorrow(World world, Agent agent)
     {
-        var top = agent.Life?.Shown.Where((m) => m.Value < 0 && m.Source is "memory").OrderBy((m) => m.Value).FirstOrDefault();
+        var top = agent.Life?.Shown.Where((m) => m.Value < 0 && m.Source is "memory" && !Secrets.Is(agent, m)).OrderBy((m) => m.Value).FirstOrDefault();
         var memory = top != null ? agent.Memory.FirstOrDefault((m) => m.Id == top.Id && m.Repaired != true) : null;
         if (memory?.Kind == "lost_job") return " over the lost job";
         if (memory?.About == null || Find(world, memory.About) is not { } other || Clause(world, agent, other, memory) is not { } clause) return "";

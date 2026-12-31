@@ -9,7 +9,7 @@ public class PoliceDayTests
     [Fact]
     public void OpeningDoesNotPoachWorkersOrPutLodgersInThePlayedHome()
     {
-        var w = Hearth.Core.Menu.NewGames.Begin(7, null);
+        var w = CrimeSample.NewGame(7, null);
         Life.Ensure(w);
         var jobs = w.Agents.ToDictionary(a => a.Id, a => Careers.JobOf(w, a.Id)?.CareerId);
         var home = w.Agents.First(a => a.Role == "player").HouseholdId;

@@ -41,6 +41,8 @@ public sealed class DutyPanel
     string shown = "";
     string stamp = "";
     HudState? last;
+    /// <summary>The lines of the board as they stand, by what they are.</summary>
+    System.Collections.Generic.Dictionary<string, Control> lines = new();
 
     public DutyPanel(GameHud hud)
     {
@@ -170,6 +172,8 @@ public sealed class DutyPanel
             Show(Root, false);
             return;
         }
+        // (A line that is being pressed stays under the hand until it is let go: the next look has the news.)
+        if (stamp.Length > 0 && view.WorkplaceId == shown && lines.Values.Any((line) => line is BaseButton button && button.GetDrawMode() == BaseButton.DrawMode.Pressed)) return;
         var next = string.Join("|", view.WorkplaceId, view.Demand, view.Attendance, view.RoutineDone, view.Choice ?? "", view.Running, view.Open,
             string.Join(",", view.Faces.Select((f) => f.Name)), view.Laid ?? "", string.Join(",", view.Choices.Select((c) => view.WorkplaceId == Station.Id ? c.Id + c.Label + c.Detail : c.Id)));
         shown = view.WorkplaceId;
@@ -212,20 +216,31 @@ public sealed class DutyPanel
             choices.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             caseScroll.Visible = scrolling;
         }
-        foreach (Node child in choices.GetChildren()) { choices.RemoveChild(child); child.QueueFree(); }
+        // Only what has changed is made anew. A button that is still there is the same button, with the focus it had.
+        var kept = new System.Collections.Generic.Dictionary<string, Control>();
+        void Line(string key, System.Func<Control> make)
+        {
+            if (kept.ContainsKey(key)) return;
+            if (!lines.Remove(key, out var line)) choices.AddChild(line = make());
+            if (line.GetIndex() != kept.Count) choices.MoveChild(line, kept.Count);
+            kept[key] = line;
+        }
         string? group = null;
         foreach (var choice in view.Choices)
         {
             if (choice.Group != group && (group = choice.Group) != null)
-                choices.AddChild(Words(choice.Group!, 19, 640, Ink, most: 398, wrap: true));
+                Line($"group|{choice.Group}", () => Words(choice.Group!, 19, 640, Ink, most: 398, wrap: true));
             if (choice.NoteOnly || choice.Detail != null)
-                choices.AddChild(Words(choice.NoteOnly ? choice.Label : choice.Detail!, 17, 540, Ink, most: 398, wrap: true));
+                Line($"words|{choice.Id}|{(choice.NoteOnly ? choice.Label : choice.Detail)}", () => Words(choice.NoteOnly ? choice.Label : choice.Detail!, 17, 540, Ink, most: 398, wrap: true));
             if (choice.NoteOnly) continue;
             var choiceId = choice.Id;
-            var button = Button(choice.Label, "", () => Order(new DutyOrder("choose", shown, ChoiceId: choiceId)));
+            Line($"button|{choiceId}", () => Button(choice.Label, "", () => Order(new DutyOrder("choose", shown, ChoiceId: choiceId))));
+            var button = (WovenLabel)kept[$"button|{choiceId}"];
+            if (button.Text != choice.Label) button.Text = choice.Label;
             button.On = view.Choice == choice.Id;
-            choices.AddChild(button);
         }
+        foreach (var gone in lines.Values) { choices.RemoveChild(gone); gone.QueueFree(); }
+        lines = kept;
         choices.Visible = view.Choices.Count > 0;
         skip.Visible = !view.RoutineDone;
         skip.Text = $"Skip {view.Routine.ToLowerInvariant()}";

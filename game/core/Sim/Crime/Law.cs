@@ -142,7 +142,8 @@ public static class Law
         state.Custody.Add(custody);
         item.Suspects.Find((row) => row.Who == who)!.State = "charged";
         (item.State, item.Stirred) = ("charged", now);
-        item.Hearing = new Hearing { Who = who, At = hearing };
+        // (A new hearing: what was put right was the one before.)
+        (item.Hearing, item.PutRight) = (new Hearing { Who = who, At = hearing }, null);
         Crime.Note(world, "arrested", item, $"{Family.NameOf(world, who)} was arrested", who, by == Crime.TOWN ? null : by, custody.Id);
         Crime.Note(world, "hearing", item, $"The hearing is tomorrow at {Time.FormatClock(HEARING)}", who, null, custody.Id);
         Jail.Taken(world, custody, Crime.Find(world, who)!);
@@ -157,24 +158,49 @@ public static class Law
     {
         if (world.Life?.Crime?.Custody.Find((row) => row.Id == custodyId) is not { State: "held" or "jail" or "parole" } custody || !Crime.Officer(world, by)) return false;
         var now = Life.Now(world);
-        End(world, custody, now, wrong ? "wrong" : "released");
+        if (wrong && Crime.CaseOf(world, custody.CaseId) is { } mistaken) { Exonerate(world, mistaken, custody.Who, by); return true; }
+        End(world, custody, now, "released");
         if (Crime.CaseOf(world, custody.CaseId) is not { } item) return true;
         if (item.Hearing is { Guilty: null } waiting && waiting.Who == custody.Who) item.Hearing = null;
         var row = item.Suspects.Find((row) => row.Who == custody.Who);
-        if (row != null) row.State = wrong ? "cleared" : row.State == "guilty" ? "guilty" : "named";
-        if (wrong || item.State == "charged") (item.State, item.Closed, item.Stirred) = ("open", null, now);
-        if (wrong) item.PutRight = true;
-        Crime.Note(world, "released", item, wrong ? $"{Family.NameOf(world, custody.Who)} was let go. It was not them" : $"{Family.NameOf(world, custody.Who)} was let go", custody.Who, by == Crime.TOWN ? null : by, custody.Id);
+        if (row != null) row.State = row.State == "guilty" ? "guilty" : "named";
+        if (item.State == "charged") (item.State, item.Closed, item.Stirred) = ("open", null, now);
+        Crime.Note(world, "released", item, $"{Family.NameOf(world, custody.Who)} was let go", custody.Who, by == Crime.TOWN ? null : by, custody.Id);
         return true;
     }
 
-    /// <summary>They have done the time already, and it was not them: said out loud, late.</summary>
-    internal static void PutRight(World world, Case item, Custody custody)
+    /// <summary>
+    /// It was not them, however that came out: a confession, the real one gone in the night, an officer who sees the mistake. The one
+    /// place where a wrong is put right, whatever has become of whoever was taken for it: held, in jail, on parole or long out again.
+    /// <paramref name="but"/>: the one it was, if that is known; nobody else is left standing for it.
+    /// </summary>
+    internal static void SetRight(World world, Case item, string? but, string by)
     {
-        (item.PutRight, custody.Ended) = (true, "released");
-        if (item.Suspects.Find((row) => row.Who == custody.Who) is { } row) row.State = "cleared";
-        if (Crime.Find(world, custody.Who) is { } agent) Jail.Righted(world, item, agent);
-        Crime.Note(world, "released", item, $"It was not {Family.NameOf(world, custody.Who)} after all", custody.Who, null, custody.Id);
+        foreach (var who in Crime.StateOf(world).Custody.Where((row) => row.CaseId == item.Id && row.Who != but).Select((row) => row.Who).Distinct().ToList()) Exonerate(world, item, who, by);
+    }
+
+    static void Exonerate(World world, Case item, string who, string by)
+    {
+        var now = Life.Now(world);
+        var rows = Crime.StateOf(world).Custody.Where((row) => row.CaseId == item.Id && row.Who == who).ToList();
+        var running = rows.Find((row) => row.State != "over");
+        var convicted = item.Hearing is { Guilty: true } heard && heard.Who == who && item.PutRight != true;
+        if (item.Suspects.Find((row) => row.Who == who) is { } suspect) (suspect.State, suspect.Cleared) = ("cleared", Weigh(world, item, who).Total);
+        if (item.Hearing is { Guilty: null } waiting && waiting.Who == who) item.Hearing = null;
+        // (A hearing had let them go already, or it has all been put right before.)
+        if (running == null && !convicted) return;
+        if (convicted) item.PutRight = true;
+        if (item.State is "charged" or "solved") (item.State, item.Closed, item.Stirred) = ("open", null, now);
+        var last = running ?? rows[^1];
+        var inside = last.State is "held" or "jail";
+        End(world, last, now, "wrong");
+        if (Crime.Find(world, who) is { } agent)
+        {
+            // (Whoever was still inside has been let out by that, with all that belongs to it.)
+            if (!inside) Jail.Cleared(world, item, agent);
+            foreach (var row in rows) Jail.Home(world, row, agent);
+        }
+        Crime.Note(world, "released", item, running != null ? $"{Family.NameOf(world, who)} was let go. It was not them" : $"It was not {Family.NameOf(world, who)} after all", who, by == Crime.TOWN ? null : by, last.Id);
     }
 
     internal static void End(World world, Custody custody, double now, string how)
@@ -182,7 +208,20 @@ public static class Law
         var kept = custody.State is "held" or "jail";
         (custody.State, custody.Until, custody.Ended) = ("over", now, how == "wrong" ? "released" : how);
         if (kept) Jail.Out(world, custody, how);
+        // Whoever was wanted for something else while they were in there can be charged with it now.
+        if (kept && how != "wrong") Awaited(world, custody.Who, now);
     }
+
+    /// <summary>Out again: what they are suspected of beside it is taken up where it was left.</summary>
+    static void Awaited(World world, string who, double now)
+    {
+        foreach (var item in Crime.StateOf(world).Cases.Where((item) => item.State is "open" or "cold" && item.Suspects.Exists((row) => row.Who == who && row.State == "named") && Weigh(world, item, who).MayArrest).ToList())
+            if (item.State == "cold") Crime.Reopen(world, item.Id, Crime.TOWN);
+            else item.Stirred = now;
+    }
+
+    /// <summary>A suspect there is enough against sits for something else, and nothing can be done until they are out.</summary>
+    internal static bool Waits(World world, Case item) => item.Suspects.Exists((row) => row.State == "named" && Kept(world, row.Who) && Weigh(world, item, row.Who).MayArrest);
 
     /// <summary>Days in jail for a kind of case; the small things cost marks (<see cref="FineFor"/>).</summary>
     public static double DaysFor(string kind) => kind switch { "killing" => 20, "attempt" => 10, "threat" => 2, "theft" or "brawl" => 1, _ => 0 };
@@ -200,6 +239,7 @@ public static class Law
             {
                 (custody.State, custody.Until) = ("parole", now + PAROLE_DAYS * 1440);
                 Jail.Out(world, custody, "parole");
+                Awaited(world, custody.Who, now);
                 Crime.Note(world, "paroled", item, $"{Family.NameOf(world, custody.Who)} is out {(custody.Early == true ? "early, " : "")}on parole", custody.Who, null, custody.Id);
                 continue;
             }
@@ -215,7 +255,9 @@ public static class Law
         var suspect = item.Suspects.Find((row) => row.Who == hearing.Who);
         var name = Family.NameOf(world, hearing.Who);
         hearing.Proof = Weigh(world, item, hearing.Who).Total;
-        hearing.Guilty = custody != null && hearing.Proof >= PROVED;
+        // (Nobody is found guilty of what somebody else has owned up to.)
+        var owned = item.Statements.Exists((said) => said.Topic == "confess" && said.Who != hearing.Who);
+        hearing.Guilty = custody != null && hearing.Proof >= PROVED && !owned;
         item.Stirred = now;
         Hearings.Held(world, item, hearing, hearing.Guilty == true);
         if (custody != null) Careers.ReviewArrest(world, custody.By, hearing.Guilty == true);

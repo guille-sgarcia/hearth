@@ -25,7 +25,7 @@ public static class Aftermath
         var body = new Body { Who = target.Id, CaseId = item.Id, Name = target.Name, HouseholdId = target.HouseholdId, Years = Math.Floor(Aging.YearsOf(target)), At = now, Place = item.Place, X = item.X, Z = item.Z, Story = item.Story };
         var career = Careers.JobOf(world, target.Id)?.CareerId;
         body.Career = career;
-        body.Close = Passing.Depart(world, target).Select((row) => new Near { Who = row.Who.Id, How = row.How, Relation = row.Relation }).ToList();
+        body.Close = Passing.Depart(world, target, body).Select((row) => new Near { Who = row.Who.Id, How = row.How, Relation = row.Relation }).ToList();
         state.Bodies.Add(body);
         // (Nor does the family tree say so until they are found.)
         if (Family.PersonOf(world, target.Id) is { } person) (person.Died, person.Aged) = (null, null);
@@ -88,6 +88,8 @@ public static class Aftermath
         var close = new List<(Agent, double, string)>();
         foreach (var row in body.Close) if (Crime.Find(world, row.Who) is { Life: not null } who) close.Add((who, row.How, row.Relation));
         Passing.Mourn(world, body.Who, body.Name, body.HouseholdId, body.Years, close, killed);
+        Passing.Inherit(world, body.Heir, body.Name.Split(' ')[0], body.Marks ?? 0);
+        (body.Heir, body.Marks) = (null, null);
     }
 
     // ---- it did not
@@ -194,15 +196,14 @@ public static class Aftermath
     /// <summary>"It was me." The police write it down; the rest is the law's.</summary>
     public static bool Confess(World world, string caseId, Agent who)
     {
-        if (Crime.CaseOf(world, caseId) is not { State: "open" or "cold" or "charged" or "solved" } item || item.Doer != who.Id || item.Statements.Exists((row) => row.Who == who.Id && row.Topic == "confess")) return false;
+        if (Crime.CaseOf(world, caseId) is not { State: not "hidden" } item || item.Doer != who.Id) return false;
         if (item.State == "solved" && item.Hearing?.Who == who.Id) return false;
-        // Somebody else has been made to answer for it: they go free, and it begins again.
-        if (item.State == "solved" && Crime.StateOf(world).Custody.Find((row) => row.CaseId == item.Id && row.Who == item.Hearing!.Who) is { } sits)
-        {
-            if (sits.State != "over") Law.Release(world, sits.Id, Crime.TOWN, true);
-            else Law.PutRight(world, item, sits);
-        }
-        if (item.State is "cold" or "solved") Crime.Reopen(world, item.Id, Crime.TOWN);
+        // Somebody else is made to answer for it, or has been: they go free, and it begins again.
+        var again = item.Statements.Exists((row) => row.Who == who.Id && row.Topic == "confess");
+        if (again && item.State is "open" or "cold") return false;
+        Law.SetRight(world, item, who.Id, Crime.TOWN);
+        if (item.State is "cold" or "solved" or "closed") Crime.Reopen(world, item.Id, Crime.TOWN);
+        if (again) return true;
         var said = new Statement { Id = Crime.StatementId(world), Who = who.Id, TakenBy = item.Lead ?? Crime.TOWN, At = Life.Now(world), Topic = "confess", Way = "calm", Text = "It was me", Claims = item.Place };
         item.Statements.Add(said);
         item.Stirred = said.At;

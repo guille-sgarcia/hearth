@@ -53,9 +53,12 @@ public class CrimeRecordsTests
     }
 
     [Fact]
-    public void ANewGameBeginsWithEveryoneAndTheSmallCases()
+    public void ANewGameBeginsAsTheOneConstantSays()
     {
         var world = Again(NewGames.Begin(7, null));
+        Assert.Equal(Crime.NEW_GAMES, Crime.DarkOf(world));
+        Assert.Equal(Crime.NEW_GAMES == "everyone", Crime.Petty(world));
+        world = Again(CrimeSample.NewGame(7));
         Assert.Equal("everyone", Crime.DarkOf(world));
         Assert.True(Crime.Petty(world));
         Assert.False(Crime.SetDark(world, "always"));

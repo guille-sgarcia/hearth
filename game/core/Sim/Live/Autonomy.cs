@@ -235,7 +235,7 @@ public static class Autonomy
         if (intent.OfferId?.StartsWith("trait:", StringComparison.Ordinal) == true && influences.Count > 0)
             return $"{influences[0].Name} · {influences[0].Motive}";
         var memory = intent.Type == "seek" && intent.PartnerId is { } partner
-            ? SocialStories.Reason(agent, partner) ?? agent.Memory.Where(m => m.About == partner && m.Slant > 0)
+            ? SocialStories.Reason(agent, partner) ?? agent.Memory.Where(m => m.About == partner && m.Slant > 0 && !Secrets.Is(m))
                 .OrderByDescending(m => m.Weight * m.Slant).FirstOrDefault() : null;
         if (intent.Type == "event" && Happenings.EventById(world, intent.EventId) is { Kind: "plan_date" or "wedding" } meeting)
             named.Add($"Invited: {meeting.Title}");

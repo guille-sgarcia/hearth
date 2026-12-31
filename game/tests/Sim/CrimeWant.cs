@@ -25,7 +25,7 @@ public class CrimeWant
         try
         {
             BuildLife.ResetPublished();
-            var world = NewGames.Begin(seed, null);
+            var world = CrimeSample.NewGame(seed, null);
             var me = world.Agents.First((agent) => agent.Role == "player");
             // (Somebody who lives alone, if there is one: a player looks at that.)
             var target = world.Agents.Where((agent) => agent.Id != me.Id && Grown.Is(agent) && agent.HouseholdId != me.HouseholdId && !Plots.OnlyCarer(world, agent))
