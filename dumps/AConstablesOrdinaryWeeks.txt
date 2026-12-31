@@ -1,0 +1,252 @@
+Test run for /home/runner/work/hearth/hearth/game/tests/bin/Release/net8.0/Hearth.Core.Tests.dll (.NETCoreApp,Version=v8.0)
+A total of 1 test files matched the specified pattern.
+/home/runner/work/hearth/hearth/game/tests/bin/Release/net8.0/Hearth.Core.Tests.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.8.2+699d445a1a (64-bit .NET 8.0.34)
+[xUnit.net 00:00:00.07]   Discovering: Hearth.Core.Tests
+[xUnit.net 00:00:00.19]   Discovered:  Hearth.Core.Tests
+[xUnit.net 00:00:00.19]   Starting:    Hearth.Core.Tests
+[xUnit.net 00:00:36.86]   Finished:    Hearth.Core.Tests
+  Passed Hearth.Core.Tests.Sim.CrimePlayTests.AConstablesOrdinaryWeeks [36 s]
+  Standard Output Messages:
+ PLAY the constable, luck 2 (before it: 1: too quiet)
+ PLAY    [day 1 09:26] NOTICE: Mira starts at the Police station
+ PLAY    [day 1 09:30] NOTICE: Mira got a raise at the Police station
+ PLAY    [day 1 12:46] NOTICE: It's Mira's birthday: 30 today
+ PLAY    [day 1 12:46] NOTICE: Mira is an adult now
+ PLAY    [day 1 16:09] NOTICE: Jonah loved what Adele did with Birch House.
+ PLAY    [day 1 19:42] NOTICE: Soren loved what Maren did with Willow House.
+ PLAY    [day 1 20:18] NOTICE: Jonah is in.
+ PLAY    [day 1 22:00] NOTICE: Jonah and Mira are good friends now
+ PLAY    [day 2 00:01] NOTICE: Finn starts at the Police station
+ PLAY    [day 2 16:00] NOTICE: A very good day at the Police station
+ PLAY    [day 2 17:09] NOTICE: Jonah loved what Nia did with Maple House.
+ PLAY    [day 2 19:22] NOTICE: Soren loved what Tess did with Moss House.
+ PLAY    [day 2 21:33] NOTICE: The picture is coming along
+ PLAY    [day 3 16:00] NOTICE: A good day at the Police station
+ PLAY    [day 3 19:09] NOTICE: Jonah is in.
+ PLAY    [day 3 19:31] NOTICE: Jonah and Mira are close friends now
+ PLAY    [day 4 08:00] DUTY BOARD:
+       Lost: Tess's keys
+         > Take case · Lost: Tess's keys
+         > Call Tess · Lost it · What they saw
+         > Ask Finn · Neighbour · What they saw
+         > Call Soren · Neighbour · What they saw
+         > Call Jonah · Neighbour · What they saw
+         > Call Maren · Neighbour · What they saw
+         > Call Adele · Neighbour · What they saw
+         > Search · Where they last had it
+         > Search · The way there
+ PLAY    [day 4 08:00] -- the player picks: Take case · Lost: Tess's keys
+ PLAY    [day 4 08:07] -- the player picks: Call Tess · Lost it · What they saw
+ PLAY    [day 4 08:07] NOTICE: The case is yours: Lost: Tess's keys
+ PLAY    [day 4 08:14] -- the player picks: Ask Finn · Neighbour · What they saw
+ PLAY    [day 4 08:14] NOTICE: Tess: “I had them out on the lane, at about 17:30. When I looked again they were gone”
+ PLAY    [day 4 08:21] -- the player picks: Call Nia · Nearby now · What they saw
+ PLAY    [day 4 08:21] NOTICE: Finn: “I saw nothing out of the way”
+ PLAY    [day 4 08:27] -- the player picks: Call Soren · Neighbour · What they saw
+ PLAY    [day 4 08:27] NOTICE: Nia: “I saw nothing out of the way”
+ PLAY    [day 4 08:34] -- the player picks: Call Jonah · Neighbour · What they saw
+ PLAY    [day 4 08:34] NOTICE: Soren: “I saw nothing out of the way”
+ PLAY    [day 4 08:41] -- the player picks: Call Maren · Neighbour · What they saw
+ PLAY    [day 4 08:41] NOTICE: Jonah: “I saw nothing out of the way”
+ PLAY    [day 4 08:48] -- the player picks: Search · Where they last had it
+ PLAY    [day 4 08:48] NOTICE: Maren: “I saw nothing out of the way”
+ PLAY    [day 4 09:39] -- the player picks: Take it back to Tess · Lost: Tess's keys
+ PLAY    [day 4 09:39] NOTICE: Found: Tess's keys, in the grass
+ PLAY    [day 4 10:18] NOTICE: Tess has the keys back
+ PLAY    [day 4 16:00] NOTICE: A good day at the Police station
+ PLAY    [day 4 18:53] NOTICE: Jonah is in.
+ PLAY    [day 4 20:23] NOTICE: Jonah is in.
+ PLAY    [day 4 20:27] NOTICE: Jonah is in.
+ PLAY    [day 5 16:00] NOTICE: A good day at the Police station
+ PLAY    [day 5 17:23] NOTICE: Jonah loved what Hugo did with Orchard House.
+ PLAY    [day 5 18:33] NOTICE: Jonah is in.
+ PLAY    [day 5 19:20] NOTICE: Jonah is in.
+ PLAY    [day 6 07:29] NOTICE: It's Ren's birthday: 30 today
+ PLAY    [day 6 07:29] NOTICE: Ren is an adult now
+ PLAY    [day 6 09:55] NOTICE: Adele: “Can I have a moment to myself?”
+ PLAY    [day 6 10:27] NOTICE: Nia: “I've had enough company for now.”
+ PLAY    [day 6 15:30] NOTICE: Jonah is in.
+ PLAY    [day 6 17:03] NOTICE: Jonah is in.
+ PLAY    [day 6 17:09] NOTICE: Mira's talking is level 1
+ PLAY    [day 6 18:08] NOTICE: The picture is coming along
+ PLAY    [day 6 18:39] NOTICE: Jonah is in.
+ PLAY    [day 6 19:45] NOTICE: Ren and Jonah came to blows at Birch House
+ PLAY    [day 7 11:30] NOTICE: Jonah and Ren are good friends now
+ PLAY    [day 7 14:30] NOTICE: Maren got a raise at the Kiln market
+ PLAY    [day 7 15:01] NOTICE: Maren has made their name at work
+ PLAY    [day 7 17:23] NOTICE: Finished: a rough painting of a bowl of pears
+ PLAY    [day 7 18:55] NOTICE: Jonah is in.
+ PLAY    [day 7 19:18] NOTICE: Jonah is in.
+ PLAY    [day 7 20:30] NOTICE: Something has been taken from Ash House
+ PLAY    [day 7 20:30] NOTICE: Mira has told the police about it
+ PLAY    [day 7 20:30] feeling: Painting of a bowl of pears gone. Somebody has been in here (-6)
+ PLAY    [day 7 20:54] NOTICE: Can't find a way to Ash bed
+ PLAY    [day 8 00:30] NOTICE: Jonah and Ren are close friends now
+ PLAY    [day 8 15:01] NOTICE: Adele got a raise at the Print shop
+ PLAY    [day 8 15:24] NOTICE: Mira's logic is level 1
+ PLAY    [day 8 15:30] NOTICE: Adele has made their name at work
+ PLAY    [day 8 16:00] NOTICE: A good day at the Police station
+ PLAY    [day 8 17:59] NOTICE: Mira's music is level 1
+ PLAY    [day 8 19:15] NOTICE: Jonah is in.
+ PLAY    [day 8 22:20] NOTICE: Jonah is in.
+ PLAY    [day 9 00:30] NOTICE: Hugo and Nia are good friends now
+ PLAY    [day 9 12:10] NOTICE: Something has come up at the Police station
+ PLAY    [day 9 13:31] NOTICE: Ren has said sorry to Jonah
+ PLAY    [day 9 16:00] NOTICE: A very good day at the Police station
+ PLAY    [day 9 19:31] NOTICE: Adele and Finn are good friends now
+ PLAY    [day 9 20:32] NOTICE: Jonah is in.
+ PLAY    [day 9 20:36] NOTICE: Jonah is in.
+ PLAY    [day 10 09:21] NOTICE: Something has come up at the Police station
+ PLAY    [day 10 11:57] NOTICE: It's Soren's birthday: 40 today
+ PLAY    [day 10 16:00] NOTICE: A very good day at the Police station
+ PLAY    [day 10 19:00] NOTICE: Adele and Finn are close friends now
+ PLAY    [day 10 19:31] NOTICE: Hugo and Nia are close friends now
+ PLAY    [day 10 19:31] NOTICE: Jonah is in.
+ PLAY    [day 11 04:00] NOTICE: Jonah has lost a purse
+ PLAY    [day 11 04:00] NOTICE: Jonah has told the police about it
+ PLAY    [day 11 07:00] NOTICE: Finn and Nia are good friends now
+ PLAY    [day 11 16:00] NOTICE: A very good day at the Police station
+ PLAY    [day 11 18:15] NOTICE: The ash larder at Ash House has broken
+ PLAY    [day 12 08:30] NOTICE: Soren has made their name at work
+ PLAY    [day 12 10:00] NOTICE: Hugo has made their name at work
+ PLAY    [day 12 10:31] NOTICE: Nia got a raise at the Ferry
+ PLAY    [day 12 16:00] NOTICE: A good day at the Police station
+ PLAY    [day 12 18:30] NOTICE: Finn and Nia are close friends now
+ PLAY    [day 13 10:00] NOTICE: Ren got a raise at the Dye works
+ PLAY    [day 13 11:30] NOTICE: Finn got a raise at the Police station
+ PLAY    [day 13 12:01] NOTICE: Finn has made their name at work
+ PLAY    [day 13 13:31] NOTICE: Jonah has the purse back
+ PLAY    [day 13 13:47] NOTICE: Jonah and Ren are dating
+ PLAY    [day 13 14:59] NOTICE: Jonah is in.
+ PLAY    [day 13 15:30] NOTICE: Jonah got a raise at the Bakery
+ PLAY    [day 13 16:31] NOTICE: Soren and Tess are good friends now
+ PLAY    [day 13 16:31] NOTICE: Tess got a raise at the Lane clinic
+ PLAY    [day 13 18:30] NOTICE: Maren and Soren are good friends now
+ PLAY    [day 13 20:14] NOTICE: The picture is coming along
+ PLAY    [day 13 21:44] NOTICE: Soren keeps walking: "Walk with me."
+ PLAY    [day 14 10:00] NOTICE: Hugo got a raise at the Reading room
+ PLAY    [day 14 11:00] NOTICE: Maren and Soren are close friends now
+ PLAY    [day 14 13:31] NOTICE: Soren and Tess are close friends now
+ PLAY    [day 14 15:12] NOTICE: Jonah is in.
+ PLAY    [day 14 18:30] NOTICE: Adele and Ren are good friends now
+ PLAY    [day 14 21:44] NOTICE: Ren doesn't stop, but you can walk along.
+ PLAY    [day 15 02:09] NOTICE: It's Adele's birthday: 50 today
+ PLAY    [day 15 08:00] DUTY BOARD:
+       Theft: 14 marks from the tin at Birch House
+         > Take case · Theft: 14 marks from the tin at Birch House
+         > Call Adele · It was done to them · What they saw
+         > Call Adele · It was done to them · What they heard
+         > Call Ren · Reported it · What they saw
+         > Call Ren · Reported it · What they heard
+         > Ask Finn · Friend · What they saw
+         > Ask Finn · Friend · What they heard
+         > Call Jonah · Friend · What they saw
+         > Call Jonah · Friend · What they heard
+         > Call Nia · Friend · What they saw
+         > Call Nia · Friend · What they heard
+         > Call Soren · Neighbour · What they saw
+         > Call Soren · Neighbour · What they heard
+         > Search · Where it happened
+         > Search · Plain fridge
+         > Search · Counter
+         > Search · Plain stove
+         > Search · Birch cupboard
+         > Search · Sink
+         > Theft: 14 marks from the tin at Birch House · Whoever it was went that way. Search the street
+         > Theft: 14 marks from the tin at Birch House · Has anybody sold it on? Check the dealer's book
+ PLAY    [day 15 08:00] -- the player picks: Take case · Theft: 14 marks from the tin at Birch House
+ PLAY    [day 15 08:07] -- the player picks: Call Adele · It was done to them · What they heard
+ PLAY    [day 15 08:07] NOTICE: The case is yours: Theft: 14 marks from the tin at Birch House
+ PLAY    [day 15 08:14] -- the player picks: Call Ren · Reported it · What they saw
+ PLAY    [day 15 08:14] NOTICE: Adele: “Nothing that I heard of”
+ PLAY    [day 15 08:21] -- the player picks: Call Ren · Reported it · What they heard
+ PLAY    [day 15 08:21] NOTICE: Ren: “I saw nothing out of the way”
+ PLAY    [day 15 08:27] -- the player picks: Ask Finn · Friend · What they saw
+ PLAY    [day 15 08:27] NOTICE: Ren: “Nothing that I heard of”
+ PLAY    [day 15 08:34] -- the player picks: Ask Finn · Friend · What they heard
+ PLAY    [day 15 08:34] NOTICE: Finn: “I saw nothing out of the way”
+ PLAY    [day 15 08:41] -- the player picks: Call Nia · Friend · What they saw
+ PLAY    [day 15 08:41] NOTICE: Finn: “Nothing that I heard of”
+ PLAY    [day 15 08:48] -- the player picks: Call Nia · Friend · What they heard
+ PLAY    [day 15 08:48] NOTICE: Nia: “I saw nothing out of the way”
+ PLAY    [day 15 08:54] -- the player picks: Call Jonah · Friend · What they saw
+ PLAY    [day 15 08:54] NOTICE: Nia: “Nothing that I heard of”
+ PLAY    [day 15 09:01] -- the player picks: Call Jonah · Friend · What they heard
+ PLAY    [day 15 09:01] NOTICE: Jonah: “I saw nothing out of the way”
+ PLAY    [day 15 09:08] -- the player picks: Call Hugo · Neighbour · What they saw
+ PLAY    [day 15 09:08] NOTICE: Jonah: “Nothing that I heard of”
+ PLAY    [day 15 09:15] -- the player picks: Call Hugo · Neighbour · What they heard
+ PLAY    [day 15 09:15] NOTICE: Hugo: “I saw nothing out of the way”
+ PLAY    [day 15 09:21] -- the player picks: Search · Where it happened
+ PLAY    [day 15 09:21] NOTICE: Hugo: “Nothing that I heard of”
+ PLAY    [day 15 09:30] NOTICE: Soren got a raise at the Orchard
+ PLAY    [day 15 10:36] -- the player picks: Read the sample in the lab
+ PLAY    [day 15 10:36] NOTICE: Found: A fresh hand print, where the tin stands
+ PLAY    [day 15 11:16] NOTICE: Hugo has given it back
+ PLAY    [day 15 11:16] case events: reported: Tess told the police: Lost: Tess's keys
+ PLAY    [day 15 11:16] case events: lead: Mira took it on
+ PLAY    [day 15 11:16] case events: clue: I had them out on the lane, at about 17:30. When I looked again they were gone
+ PLAY    [day 15 11:16] case events: statement: Tess: “I had them out on the lane, at about 17:30. When I looked again they were gone”
+ PLAY    [day 15 11:16] case events: statement: Finn: “I saw nothing out of the way”
+ PLAY    [day 15 11:16] case events: statement: Nia: “I saw nothing out of the way”
+ PLAY    [day 15 11:16] case events: statement: Soren: “I saw nothing out of the way”
+ PLAY    [day 15 11:16] case events: statement: Jonah: “I saw nothing out of the way”
+ PLAY    [day 15 11:16] case events: statement: Maren: “I saw nothing out of the way”
+ PLAY    [day 15 11:16] case events: clue: Tess's keys, in the grass
+ PLAY    [day 15 11:16] case events: returned: Tess has the keys back
+ PLAY    [day 15 11:16] case events: reported: Tess told the police: A brawl at Birch House
+ PLAY    [day 15 11:16] case events: reported: Mira told the police: Theft: painting of a bowl of pears from Ash House
+ PLAY    [day 15 11:16] case events: lead: A constable from the town took it on
+ PLAY    [day 15 11:16] case events: clue: Ren hit me. I never raised a hand
+ PLAY    [day 15 11:16] case events: statement: Jonah: “Ren hit me. I never raised a hand”
+ PLAY    [day 15 11:16] case events: named: Ren is a suspect
+ PLAY    [day 15 11:16] case events: clue: We had words first. Ren badmouthed Mira to me
+ PLAY    [day 15 11:16] case events: statement: Jonah: “We had words first. Ren badmouthed Mira to me”
+ PLAY    [day 15 11:16] case events: settled: A brawl at Birch House: Ren has said sorry to Jonah
+ PLAY    [day 15 11:16] case events: lead: A constable from the town took it on
+ PLAY    [day 15 11:16] case events: statement: Jonah: “I saw nothing out of the way”
+ PLAY    [day 15 11:16] case events: statement: Jonah: “Nothing that I heard of”
+ PLAY    [day 15 11:16] case events: statement: Mira: “I saw nothing out of the way”
+ PLAY    [day 15 11:16] case events: statement: Mira: “Nothing that I heard of”
+ PLAY    [day 15 11:16] case events: reported: Jonah told the police: Lost: Jonah's purse
+ PLAY    [day 15 11:16] case events: clue: A shoe print beside the step
+ PLAY    [day 15 11:16] case events: read: It is the size and the tread of Hugo's
+ PLAY    [day 15 11:16] case events: named: Hugo is a suspect
+ PLAY    [day 15 11:16] case events: statement: Hugo: “I saw nothing out of the way”
+ PLAY    [day 15 11:16] case events: statement: Hugo: “Nothing that I heard of”
+ PLAY    [day 15 11:16] case events: lead: A constable from the town took it on
+ PLAY    [day 15 11:16] case events: clue: I had it out on the lane, at about 19:30. When I looked again it was gone
+ PLAY    [day 15 11:16] case events: statement: Jonah: “I had it out on the lane, at about 19:30. When I looked again it was gone”
+ PLAY    [day 15 11:16] case events: statement: Finn: “I saw nothing out of the way”
+ PLAY    [day 15 11:16] case events: clue: Jonah's purse, in the grass
+ PLAY    [day 15 11:16] case events: reported: Ren told the police: Theft: 14 marks from the tin at Birch House
+ PLAY    [day 15 11:16] case events: statement: Finn: “Nothing that I heard of”
+ PLAY    [day 15 11:16] case events: returned: Jonah has the purse back
+ PLAY    [day 15 11:16] case events: statement: Nia: “I saw nothing out of the way”
+ PLAY    [day 15 11:16] case events: statement: Nia: “Nothing that I heard of”
+ PLAY    [day 15 11:16] case events: clue: The dealer's book has painting of a bowl of pears down, from Hugo
+ PLAY    [day 15 11:16] case events: lead: Finn took it on
+ PLAY    [day 15 11:16] case events: statement: Adele: “I saw nothing out of the way”
+ PLAY    [day 15 11:16] case events: lead: Mira took it on
+ PLAY    [day 15 11:16] case events: statement: Adele: “Nothing that I heard of”
+ PLAY    [day 15 11:16] case events: statement: Ren: “I saw nothing out of the way”
+ PLAY    [day 15 11:16] case events: statement: Ren: “Nothing that I heard of”
+ PLAY    [day 15 11:16] case events: lead: Finn took it on
+ PLAY    [day 15 11:16] case events: statement: Finn: “I saw nothing out of the way”
+ PLAY    [day 15 11:16] case events: statement: Finn: “Nothing that I heard of”
+ PLAY    [day 15 11:16] case events: statement: Nia: “I saw nothing out of the way”
+ PLAY    [day 15 11:16] case events: statement: Nia: “Nothing that I heard of”
+ PLAY    [day 15 11:16] case events: statement: Jonah: “I saw nothing out of the way”
+ PLAY    [day 15 11:16] case events: statement: Jonah: “Nothing that I heard of”
+ PLAY    [day 15 11:16] case events: statement: Hugo: “I saw nothing out of the way”
+ PLAY    [day 15 11:16] case events: statement: Hugo: “Nothing that I heard of”
+ PLAY    [day 15 11:16] case events: clue: A fresh hand print, where the tin stands
+ PLAY    [day 15 11:16] case events: settled: Theft: painting of a bowl of pears from Ash House: Hugo has given it back
+
+
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 37.1207 Seconds

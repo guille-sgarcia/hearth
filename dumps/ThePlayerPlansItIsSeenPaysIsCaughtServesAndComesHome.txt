@@ -1,0 +1,541 @@
+Test run for /home/runner/work/hearth/hearth/game/tests/bin/Release/net8.0/Hearth.Core.Tests.dll (.NETCoreApp,Version=v8.0)
+A total of 1 test files matched the specified pattern.
+/home/runner/work/hearth/hearth/game/tests/bin/Release/net8.0/Hearth.Core.Tests.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.8.2+699d445a1a (64-bit .NET 8.0.34)
+[xUnit.net 00:00:00.08]   Discovering: Hearth.Core.Tests
+[xUnit.net 00:00:00.21]   Discovered:  Hearth.Core.Tests
+[xUnit.net 00:00:00.22]   Starting:    Hearth.Core.Tests
+[xUnit.net 00:00:22.73]   Finished:    Hearth.Core.Tests
+  Passed Hearth.Core.Tests.Sim.CrimePlayTests.ThePlayerPlansItIsSeenPaysIsCaughtServesAndComesHome [22 s]
+  Standard Output Messages:
+ PLAY the player does it, luck 8 (before it: 1: ended never; 2: ended attempt; 3: ended never; 4: ended never; 5: ended never; 6: ended attempt; 7: ended attempt)
+ PLAY    [day 1 09:25] THOUGHTS: dark thoughts about Hugo: Hugo and I have been enemies for 21 days
+ PLAY    [day 1 09:25] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Nothing more for now. Go on from 19:25. [planning, way -] Learn their habits: todo, Choose a way, a place and an hour: todo, Get what it takes: todo, Have somewhere to have been: todo
+         > Learn their habits — Stand across the way a while. Anybody may see you there [not now: Not today. Let a day go by]
+         > A bitter cup — Something in a cup, handed over with a smile. Takes a little brown bottle [not now: Not today. Let a day go by]
+         > The heavy candlestick — The oldest one in the book. With a heavy candlestick of their own [not now: Not today. Let a day go by]
+         > A shove in the dark — A dark corner, and nobody about [not now: Not today. Let a day go by]
+         > A fall — People do fall [not now: Not today. Let a day go by]
+         > Get what it takes — From the stall, for 4 marks. They write it down [not now: Not today. Let a day go by]
+         > Have somewhere to have been — Look in where people would say they had seen you [not now: Not today. Let a day go by]
+         risk 0.7: + Everybody knows how things are between the two; + Does not know who comes and goes; + Nothing is decided yet; + Nowhere to have been; + Never one for patience
+ PLAY    [day 1 09:25] feeling: Dark thoughts about Hugo (-5)
+ PLAY    [day 1 09:30] NOTICE: Maren and Hugo are sworn enemies now
+ PLAY    [day 1 09:30] feeling: Can't stop thinking about Hugo (-7)
+ PLAY    [day 1 09:30] journal: Maren and Hugo are sworn enemies. Maren will not let go of it: “Hugo and I have been enemies for 21 days”.
+ PLAY    [day 1 19:28] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Choose what to do next. [planning, way -] Learn their habits: todo, Choose a way, a place and an hour: todo, Get what it takes: todo, Have somewhere to have been: todo
+         > Learn their habits — Stand across the way a while. Anybody may see you there
+         > A bitter cup — Something in a cup, handed over with a smile. Takes a little brown bottle [not now: Go home first: nobody looks over your shoulder there]
+         > The heavy candlestick — The oldest one in the book. With a heavy candlestick of their own [not now: Go home first: nobody looks over your shoulder there]
+         > A shove in the dark — A dark corner, and nobody about [not now: Go home first: nobody looks over your shoulder there]
+         > A fall — People do fall [not now: Go home first: nobody looks over your shoulder there]
+         > Get what it takes — From the stall, for 4 marks. They write it down [not now: Choose a way first]
+         > Have somewhere to have been — Look in where people would say they had seen you
+         risk 0.7: + Everybody knows how things are between the two; + Does not know who comes and goes; + Nothing is decided yet; + Nowhere to have been; + Never one for patience
+ PLAY    [day 1 20:31] -- the player chooses: habits
+ PLAY    [day 1 20:36] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Learn their habits: on the way. [planning, way -] Learn their habits: doing, Choose a way, a place and an hour: todo, Get what it takes: todo, Have somewhere to have been: todo
+         > A bitter cup — Something in a cup, handed over with a smile. Takes a little brown bottle [not now: One thing at a time]
+         > The heavy candlestick — The oldest one in the book. With a heavy candlestick of their own [not now: One thing at a time]
+         > A shove in the dark — A dark corner, and nobody about [not now: One thing at a time]
+         > A fall — People do fall [not now: One thing at a time]
+         > Get what it takes — From the stall, for 4 marks. They write it down [not now: One thing at a time]
+         > Have somewhere to have been — Look in where people would say they had seen you [not now: One thing at a time]
+         risk 0.7: + Everybody knows how things are between the two; + Does not know who comes and goes; + Nothing is decided yet; + Nowhere to have been; + Never one for patience
+ PLAY    [day 1 20:49] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Learn their habits: at it. [planning, way -] Learn their habits: doing, Choose a way, a place and an hour: todo, Get what it takes: todo, Have somewhere to have been: todo
+         > A bitter cup — Something in a cup, handed over with a smile. Takes a little brown bottle [not now: One thing at a time]
+         > The heavy candlestick — The oldest one in the book. With a heavy candlestick of their own [not now: One thing at a time]
+         > A shove in the dark — A dark corner, and nobody about [not now: One thing at a time]
+         > A fall — People do fall [not now: One thing at a time]
+         > Get what it takes — From the stall, for 4 marks. They write it down [not now: One thing at a time]
+         > Have somewhere to have been — Look in where people would say they had seen you [not now: One thing at a time]
+         risk 0.7: + Everybody knows how things are between the two; + Does not know who comes and goes; + Nothing is decided yet; + Nowhere to have been; + Never one for patience
+ PLAY    [day 1 21:16] NOTICE: Learn their habits: done
+ PLAY    [day 1 21:16] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Nothing more today. Go on from 08:00 tomorrow. [planning, way -] Learn their habits: done, Choose a way, a place and an hour: todo, Get what it takes: todo, Have somewhere to have been: todo
+         > A bitter cup — Something in a cup, handed over with a smile. Takes a little brown bottle [not now: Not today. Let a day go by]
+         > The heavy candlestick — The oldest one in the book. With a heavy candlestick of their own [not now: Not today. Let a day go by]
+         > A shove in the dark — A dark corner, and nobody about [not now: Not today. Let a day go by]
+         > A fall — People do fall [not now: Not today. Let a day go by]
+         > Get what it takes — From the stall, for 4 marks. They write it down [not now: Not today. Let a day go by]
+         > Have somewhere to have been — Look in where people would say they had seen you [not now: Not today. Let a day go by]
+         risk 0.6: + Everybody knows how things are between the two; - Knows when nobody is about; + Nothing is decided yet; + Nowhere to have been; + Never one for patience
+ PLAY    [day 1 22:01] NOTICE: Jonah and Mira are good friends now
+ PLAY    [day 2 00:03] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Nothing more for now. Go on from 08:00. [planning, way -] Learn their habits: done, Choose a way, a place and an hour: todo, Get what it takes: todo, Have somewhere to have been: todo
+         > A bitter cup — Something in a cup, handed over with a smile. Takes a little brown bottle [not now: Not today. Let a day go by]
+         > The heavy candlestick — The oldest one in the book. With a heavy candlestick of their own [not now: Not today. Let a day go by]
+         > A shove in the dark — A dark corner, and nobody about [not now: Not today. Let a day go by]
+         > A fall — People do fall [not now: Not today. Let a day go by]
+         > Get what it takes — From the stall, for 4 marks. They write it down [not now: Not today. Let a day go by]
+         > Have somewhere to have been — Look in where people would say they had seen you [not now: Not today. Let a day go by]
+         risk 0.6: + Everybody knows how things are between the two; - Knows when nobody is about; + Nothing is decided yet; + Nowhere to have been; + Never one for patience
+ PLAY    [day 2 08:00] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Choose what to do next. [planning, way -] Learn their habits: done, Choose a way, a place and an hour: todo, Get what it takes: todo, Have somewhere to have been: todo
+         > A bitter cup — Something in a cup, handed over with a smile. Takes a little brown bottle [not now: Go home first: nobody looks over your shoulder there]
+         > The heavy candlestick — The oldest one in the book. With a heavy candlestick of their own [not now: Go home first: nobody looks over your shoulder there]
+         > A shove in the dark — A dark corner, and nobody about [not now: Go home first: nobody looks over your shoulder there]
+         > A fall — People do fall [not now: Go home first: nobody looks over your shoulder there]
+         > Get what it takes — From the stall, for 4 marks. They write it down [not now: Choose a way first]
+         > Have somewhere to have been — Look in where people would say they had seen you [not now: Between nine and nine, when people are about]
+         risk 0.6: + Everybody knows how things are between the two; - Knows when nobody is about; + Nothing is decided yet; + Nowhere to have been; + Never one for patience
+ PLAY    [day 2 09:03] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Choose what to do next. [planning, way -] Learn their habits: done, Choose a way, a place and an hour: todo, Get what it takes: todo, Have somewhere to have been: todo
+         > A bitter cup — Something in a cup, handed over with a smile. Takes a little brown bottle [not now: Go home first: nobody looks over your shoulder there]
+         > The heavy candlestick — The oldest one in the book. With a heavy candlestick of their own [not now: Go home first: nobody looks over your shoulder there]
+         > A shove in the dark — A dark corner, and nobody about [not now: Go home first: nobody looks over your shoulder there]
+         > A fall — People do fall [not now: Go home first: nobody looks over your shoulder there]
+         > Get what it takes — From the stall, for 4 marks. They write it down [not now: Choose a way first]
+         > Have somewhere to have been — Look in where people would say they had seen you
+         risk 0.6: + Everybody knows how things are between the two; - Knows when nobody is about; + Nothing is decided yet; + Nowhere to have been; + Never one for patience
+ PLAY    [day 2 10:10] NOTICE: Something has come up at the Kiln market
+ PLAY    [day 2 16:01] NOTICE: A good day at the Kiln market
+ PLAY    [day 2 17:49] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Choose what to do next. [planning, way -] Learn their habits: done, Choose a way, a place and an hour: todo, Get what it takes: todo, Have somewhere to have been: todo
+         > A bitter cup — Something in a cup, handed over with a smile. Takes a little brown bottle
+         > The heavy candlestick — The oldest one in the book. With a heavy candlestick of their own
+         > A shove in the dark — A dark corner, and nobody about
+         > A fall — People do fall
+         > Get what it takes — From the stall, for 4 marks. They write it down [not now: Choose a way first]
+         > Have somewhere to have been — Look in where people would say they had seen you
+         risk 0.6: + Everybody knows how things are between the two; - Knows when nobody is about; + Nothing is decided yet; + Nowhere to have been; + Never one for patience
+ PLAY    [day 2 17:49] -- the player chooses: way
+ PLAY    [day 2 17:54] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Choose a way, a place and an hour: on the way. [planning, way candlestick] Learn their habits: done, Choose a way, a place and an hour: doing, Get what it takes: done, Have somewhere to have been: todo
+         > Have somewhere to have been — Look in where people would say they had seen you [not now: One thing at a time]
+         risk 0.7: + Everybody knows how things are between the two; + It will not be quiet; - Knows when nobody is about; + Nothing is decided yet; + Nowhere to have been; + Never one for patience
+ PLAY    [day 2 17:58] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Choose a way, a place and an hour: at it. [planning, way candlestick] Learn their habits: done, Choose a way, a place and an hour: doing, Get what it takes: done, Have somewhere to have been: todo
+         > Have somewhere to have been — Look in where people would say they had seen you [not now: One thing at a time]
+         risk 0.7: + Everybody knows how things are between the two; + It will not be quiet; - Knows when nobody is about; + Nothing is decided yet; + Nowhere to have been; + Never one for patience
+ PLAY    [day 2 18:07] NOTICE: Choose a way, a place and an hour: done
+ PLAY    [day 2 18:07] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Nothing more today. Go on from 08:00 tomorrow. [planning, way candlestick] Learn their habits: done, Choose a way, a place and an hour: done, Get what it takes: done, Have somewhere to have been: todo
+         > Have somewhere to have been — Look in where people would say they had seen you [not now: Not today. Let a day go by]
+         risk 0.6: + Everybody knows how things are between the two; + It will not be quiet; - Knows when nobody is about; - It is thought through; + Nowhere to have been; + Never one for patience
+ PLAY    [day 3 00:03] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Nothing more for now. Go on from 08:00. [planning, way candlestick] Learn their habits: done, Choose a way, a place and an hour: done, Get what it takes: done, Have somewhere to have been: todo
+         > Have somewhere to have been — Look in where people would say they had seen you [not now: Not today. Let a day go by]
+         risk 0.6: + Everybody knows how things are between the two; + It will not be quiet; - Knows when nobody is about; - It is thought through; + Nowhere to have been; + Never one for patience
+ PLAY    [day 3 00:30] NOTICE: Jonah and Mira are close friends now
+ PLAY    [day 3 08:00] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Choose what to do next. [planning, way candlestick] Learn their habits: done, Choose a way, a place and an hour: done, Get what it takes: done, Have somewhere to have been: todo
+         > Have somewhere to have been — Look in where people would say they had seen you [not now: Between nine and nine, when people are about]
+         risk 0.6: + Everybody knows how things are between the two; + It will not be quiet; - Knows when nobody is about; - It is thought through; + Nowhere to have been; + Never one for patience
+ PLAY    [day 3 09:03] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Choose what to do next. [planning, way candlestick] Learn their habits: done, Choose a way, a place and an hour: done, Get what it takes: done, Have somewhere to have been: todo
+         > Have somewhere to have been — Look in where people would say they had seen you
+         risk 0.6: + Everybody knows how things are between the two; + It will not be quiet; - Knows when nobody is about; - It is thought through; + Nowhere to have been; + Never one for patience
+ PLAY    [day 3 10:19] NOTICE: Something has come up at the Kiln market
+ PLAY    [day 3 14:36] NOTICE: It's Mira's birthday: 30 today
+ PLAY    [day 3 14:36] NOTICE: Mira is an adult now
+ PLAY    [day 3 16:01] NOTICE: A good day at the Kiln market
+ PLAY    [day 3 16:01] -- the player chooses: alibi
+ PLAY    [day 3 16:06] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Have somewhere to have been: on the way. [planning, way candlestick] Learn their habits: done, Choose a way, a place and an hour: done, Get what it takes: done, Have somewhere to have been: doing
+         risk 0.6: + Everybody knows how things are between the two; + It will not be quiet; - Knows when nobody is about; - It is thought through; + Nowhere to have been; + Never one for patience
+ PLAY    [day 3 17:13] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Have somewhere to have been: at it. [planning, way candlestick] Learn their habits: done, Choose a way, a place and an hour: done, Get what it takes: done, Have somewhere to have been: doing
+         risk 0.6: + Everybody knows how things are between the two; + It will not be quiet; - Knows when nobody is about; - It is thought through; + Nowhere to have been; + Never one for patience
+ PLAY    [day 3 17:18] NOTICE: Have somewhere to have been: done
+ PLAY    [day 3 17:18] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. All is ready. Tomorrow at 20:26 Maren goes by themselves, to where Hugo lives. Until then it can be let go. [ready, way candlestick] Learn their habits: done, Choose a way, a place and an hour: done, Get what it takes: done, Have somewhere to have been: done
+         risk 0.5: + Everybody knows how things are between the two; + It will not be quiet; - Knows when nobody is about; - It is thought through; - People will say they saw them elsewhere; + Never one for patience
+ PLAY    [day 4 08:00] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. All is ready. Tonight at 20:26 Maren goes by themselves, to where Hugo lives. Until then it can be let go. [ready, way candlestick] Learn their habits: done, Choose a way, a place and an hour: done, Get what it takes: done, Have somewhere to have been: done
+         risk 0.5: + Everybody knows how things are between the two; + It will not be quiet; - Knows when nobody is about; - It is thought through; - People will say they saw them elsewhere; + Never one for patience
+ PLAY    [day 4 11:58] NOTICE: Something has come up at the Kiln market
+ PLAY    [day 4 16:01] NOTICE: A good day at the Kiln market
+ PLAY    [day 4 20:27] NOTICE: Maren sets out. It is tonight, unless you let it go
+ PLAY    [day 4 20:27] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Maren is on the way to Hugo, and waits for a moment alone with them. It can still be let go. [ready, way candlestick] Learn their habits: done, Choose a way, a place and an hour: done, Get what it takes: done, Have somewhere to have been: done
+         risk 0.5: + Everybody knows how things are between the two; + It will not be quiet; - Knows when nobody is about; - It is thought through; - People will say they saw them elsewhere; + Never one for patience
+ PLAY    [day 4 22:10] NOTICE: It is done. Hugo is dead, and nobody knows it yet
+ PLAY    [day 4 22:10] PLAN CARD: Hugo. Hugo and I have been enemies for 21 days. Maren is getting away from there. [away, way candlestick] Learn their habits: done, Choose a way, a place and an hour: done, Get what it takes: done, Have somewhere to have been: done
+         risk 0.4: + It will not be quiet; - Knows when nobody is about; - It is thought through; - People will say they saw them elsewhere; + Never one for patience
+ PLAY    [day 4 22:10] AFTER CARD: What you did to Hugo | Nobody knows yet | It does not keep you awake
+         > “Find” Hugo — Somebody has to. The police will ask what you were doing there
+         > Go back and put things straight — Whoever sees you there will remember it. Nobody can say what you have missed
+         > Go through your own things — At home, where nobody looks over your shoulder
+         > Go to the police — It ends there, and it counts for you [not now: They do not know of it yet. Wait until they are found, or raise the alarm]
+         > Leave the lane tonight — For good. Everybody will know why, and you go on as somebody else
+ PLAY    [day 4 22:24] AFTER CARD: What you did to Hugo | Nobody knows yet | It does not keep you awake
+         > “Find” Hugo — Somebody has to. The police will ask what you were doing there [not now: You would have to be there]
+         > Go back and put things straight — Whoever sees you there will remember it. Nobody can say what you have missed
+         > Go through your own things — At home, where nobody looks over your shoulder
+         > Go to the police — It ends there, and it counts for you [not now: They do not know of it yet. Wait until they are found, or raise the alarm]
+         > Leave the lane tonight — For good. Everybody will know why, and you go on as somebody else
+ PLAY    [day 4 22:46] (plan card is gone)
+ PLAY    [day 4 22:51] AFTER CARD: What you did to Hugo | Nobody knows yet | It does not keep you awake
+         > “Find” Hugo — Somebody has to. The police will ask what you were doing there
+         > Go back and put things straight — Whoever sees you there will remember it. Nobody can say what you have missed
+         > Go through your own things — At home, where nobody looks over your shoulder
+         > Go to the police — It ends there, and it counts for you [not now: They do not know of it yet. Wait until they are found, or raise the alarm]
+         > Leave the lane tonight — For good. Everybody will know why, and you go on as somebody else
+ PLAY    [day 4 23:00] AFTER CARD: What you did to Hugo | Nobody knows yet | It does not keep you awake
+         > “Find” Hugo — Somebody has to. The police will ask what you were doing there [not now: You would have to be there]
+         > Go back and put things straight — Whoever sees you there will remember it. Nobody can say what you have missed
+         > Go through your own things — At home, where nobody looks over your shoulder
+         > Go to the police — It ends there, and it counts for you [not now: They do not know of it yet. Wait until they are found, or raise the alarm]
+         > Leave the lane tonight — For good. Everybody will know why, and you go on as somebody else
+ PLAY    [day 5 07:33] AFTER CARD: What you did to Hugo | Nobody knows yet | It does not keep you awake
+         > “Find” Hugo — Somebody has to. The police will ask what you were doing there
+         > Go back and put things straight — Whoever sees you there will remember it. Nobody can say what you have missed
+         > Go through your own things — At home, where nobody looks over your shoulder
+         > Go to the police — It ends there, and it counts for you [not now: They do not know of it yet. Wait until they are found, or raise the alarm]
+         > Leave the lane tonight — For good. Everybody will know why, and you go on as somebody else
+ PLAY    [day 5 07:42] AFTER CARD: What you did to Hugo | Nobody knows yet | It does not keep you awake
+         > “Find” Hugo — Somebody has to. The police will ask what you were doing there [not now: You would have to be there]
+         > Go back and put things straight — Whoever sees you there will remember it. Nobody can say what you have missed
+         > Go through your own things — At home, where nobody looks over your shoulder
+         > Go to the police — It ends there, and it counts for you [not now: They do not know of it yet. Wait until they are found, or raise the alarm]
+         > Leave the lane tonight — For good. Everybody will know why, and you go on as somebody else
+ PLAY    [day 5 08:00] NOTICE: Hugo has been killed
+ PLAY    [day 5 08:00] NOTICE: Nia found Hugo. The police have been called
+ PLAY    [day 5 08:00] AFTER CARD: What you did to Hugo | The police are looking | It does not keep you awake
+         > Go back and put things straight — Whoever sees you there will remember it. Nobody can say what you have missed
+         > Go through your own things — At home, where nobody looks over your shoulder
+         > Go to the police — It ends there, and it counts for you
+         > Leave the lane tonight — For good. Everybody will know why, and you go on as somebody else
+ PLAY    [day 5 08:00] SCENE: sheet at orchard-house
+ PLAY    [day 5 08:00] journal: Hugo Pell was killed, at 53.
+ PLAY    [day 5 08:00] journal: Nia found Hugo. The police have been called.
+ PLAY    [day 5 10:37] NOTICE: Something has come up at the Kiln market
+ PLAY    [day 5 11:00] SCENE: outline at orchard-house
+ PLAY    [day 5 16:01] NOTICE: A good day at the Kiln market
+ PLAY    [day 6 10:01] NOTICE: Ren saw something that night, and wants a word
+ PLAY    [day 6 10:01] ASKED: Somebody saw | Ren was about that night | Ren takes Maren aside. “I know what I saw. It would be easy to forget, for 12 marks now and then.”
+         > Pay 12 marks — It will not be the last time
+         > Refuse — They may go to the police with it, or may not dare
+         Without an answer by 10:00 tomorrow, it counts as a no
+ PLAY    [day 6 10:01] -- the player pays
+ PLAY    [day 6 10:01] (asked is gone)
+ PLAY    [day 6 10:01] feeling: Paying Ren to keep quiet (-5)
+ PLAY    [day 6 15:30] NOTICE: Maren's handiness is level 1
+ PLAY    [day 6 16:01] NOTICE: A good day at the Kiln market
+ PLAY    [day 6 19:24] NOTICE: Maren's writing is level 1
+ PLAY    [day 7 09:30] NOTICE: Maren got a raise at the Kiln market
+ PLAY    [day 7 11:40] NOTICE: Soren: “I'd like to get some air on my own.”
+ PLAY    [day 7 13:19] NOTICE: A rough story, ready to sell
+ PLAY    [day 8 05:31] NOTICE: It's Ren's birthday: 30 today
+ PLAY    [day 8 05:31] NOTICE: Ren is an adult now
+ PLAY    [day 8 10:33] NOTICE: Something has come up at the Kiln market
+ PLAY    [day 8 16:01] NOTICE: A good day at the Kiln market
+ PLAY    [day 8 19:28] NOTICE: A fair story, ready to sell
+ PLAY    [day 9 02:09] NOTICE: It's Soren's birthday: 40 today
+ PLAY    [day 9 08:00] (scene is gone)
+ PLAY    [day 9 10:01] NOTICE: Ren has been for the 12 marks again
+ PLAY    [day 9 11:31] NOTICE: Something has come up at the Kiln market
+ PLAY    [day 9 16:01] NOTICE: A good day at the Kiln market
+ PLAY    [day 9 19:28] NOTICE: A fair story, ready to sell
+ PLAY    [day 10 09:30] NOTICE: Mira got a raise at the Harbor
+ PLAY    [day 10 09:30] NOTICE: Adele got a raise at the Print shop
+ PLAY    [day 10 16:01] NOTICE: A good day at the Kiln market
+ PLAY    [day 11 09:30] NOTICE: Soren got a raise at the Orchard
+ PLAY    [day 11 09:30] NOTICE: Tess got a raise at the Lane clinic
+ PLAY    [day 11 16:01] NOTICE: A good day at the Kiln market
+ PLAY    [day 11 19:01] NOTICE: A rough story, ready to sell
+ PLAY    [day 11 19:33] NOTICE: Maren's fitness is level 1
+ PLAY    [day 12 00:30] NOTICE: Jonah and Soren are good friends now
+ PLAY    [day 12 10:01] NOTICE: Ren has been for the 12 marks again
+ PLAY    [day 12 10:06] NOTICE: Something has come up at the Kiln market
+ PLAY    [day 12 13:01] NOTICE: Jonah got a raise at the Bakery
+ PLAY    [day 12 13:01] NOTICE: Nia got a raise at the Ferry
+ PLAY    [day 12 16:01] NOTICE: A good day at the Kiln market
+ PLAY    [day 12 19:28] NOTICE: A fair story, ready to sell
+ PLAY    [day 13 09:12] NOTICE: Something has come up at the Kiln market
+ PLAY    [day 13 14:13] NOTICE: Maren's handiness is level 2
+ PLAY    [day 13 16:01] NOTICE: A good day at the Kiln market
+ PLAY    [day 13 17:00] NOTICE: Jonah and Ren are good friends now
+ PLAY    [day 13 20:27] NOTICE: Nia is in.
+ PLAY    [day 14 10:10] NOTICE: Maren's writing is level 2
+ PLAY    [day 14 11:00] NOTICE: Ren has a true friend in Jonah
+ PLAY    [day 14 13:01] NOTICE: Adele and Jonah are good friends now
+ PLAY    [day 14 13:28] NOTICE: It's Adele's birthday: 50 today
+ PLAY    [day 14 13:51] NOTICE: Soren: “I'd like to get some air on my own.”
+ PLAY    [day 14 18:30] NOTICE: Mira and Ren are good friends now
+ PLAY    [day 14 20:31] NOTICE: Adele and Ren are good friends now
+ PLAY    [day 14 21:30] NOTICE: Jonah and Ren are close friends now
+ PLAY    [day 14 21:34] NOTICE: The willow sink at Willow House has broken
+ PLAY    [day 15 00:03] NOTICE: Iris, Jasper and Emil Amin have moved into Orchard House
+ PLAY    [day 15 07:01] NOTICE: It's Iris's birthday: 30 today
+ PLAY    [day 15 07:01] NOTICE: Iris is an adult now
+ PLAY    [day 15 08:00] NOTICE: Iris and Jasper are close friends now
+ PLAY    [day 15 10:01] NOTICE: Ren has been for the 12 marks again
+ PLAY    [day 15 13:33] NOTICE: Emil and Iris are close friends now
+ PLAY    [day 15 15:30] NOTICE: Emil and Jasper are close friends now
+ PLAY    [day 15 16:01] NOTICE: A very good day at the Kiln market
+ PLAY    [day 15 19:01] NOTICE: A fair story, ready to sell
+ PLAY    [day 15 19:33] NOTICE: Adele and Jonah are close friends now
+ PLAY    [day 15 23:09] NOTICE: It's Tess's birthday: 40 today
+ PLAY    [day 16 00:03] NOTICE: Iris has started at the Reading room
+ PLAY    [day 16 00:03] NOTICE: Jasper has started at the Ellison stall
+ PLAY    [day 16 00:30] NOTICE: Adele and Mira are good friends now
+ PLAY    [day 16 10:37] NOTICE: Maren's painting is level 1
+ PLAY    [day 16 11:31] NOTICE: Maren has been arrested
+ PLAY    [day 16 11:31] NOTICE: Maren is taken to the station. The hearing is tomorrow at ten
+ PLAY    [day 16 11:31] (after card is gone)
+ PLAY    [day 16 11:31] CUSTODY CARD: held, 0 days, served 0, conduct 0, way quiet, visitors 
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+         > Say that it was you
+ PLAY    [day 16 11:31] feeling: Locked in (-9)
+ PLAY    [day 16 11:31] journal: Maren has been arrested over it. The killing of Hugo.
+ PLAY    [day 16 16:01] NOTICE: A so-so day at the Kiln market
+ PLAY    [day 17 00:30] NOTICE: Mira and Ren are close friends now
+ PLAY    [day 17 10:01] NOTICE: Maren goes to jail
+ PLAY    [day 17 10:01] NOTICE: Maren is in jail for 20 days
+ PLAY    [day 17 10:01] CUSTODY CARD: jail, 20 days, served 0, conduct 0, way quiet, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 17 10:01] journal: The hearing found that Maren killed Hugo. Maren goes to jail for 20 days.
+ PLAY    [day 17 10:01] -- the player works in the laundry, and writes
+ PLAY    [day 17 10:06] CUSTODY CARD: jail, 20 days, served 0, conduct 0, way work, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess [not now: One letter a day]
+         > Write to Soren [not now: One letter a day]
+         > Write to Nia [not now: One letter a day]
+         > Write to Adele [not now: One letter a day]
+ PLAY    [day 17 12:03] CUSTODY CARD: jail, 20 days, served 0, conduct 10, way work, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess [not now: One letter a day]
+         > Write to Soren [not now: One letter a day]
+         > Write to Nia [not now: One letter a day]
+         > Write to Adele [not now: One letter a day]
+ PLAY    [day 17 12:03] feeling: Another day in the laundry (-4)
+ PLAY    [day 17 14:31] NOTICE: Ren got a raise at the Dye works
+ PLAY    [day 17 19:01] NOTICE: Adele and Nia are good friends now
+ PLAY    [day 17 19:19] NOTICE: You join Mira.
+ PLAY    [day 17 23:27] NOTICE: It's Emil's birthday: 10 today
+ PLAY    [day 18 00:03] CUSTODY CARD: jail, 20 days, served 0, conduct 10, way work, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 18 10:01] CUSTODY CARD: jail, 20 days, served 1, conduct 10, way work, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 18 12:03] NOTICE: Maren lost the job at the Kiln market
+ PLAY    [day 18 12:03] CUSTODY CARD: jail, 20 days, served 1, conduct 20, way work, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 18 21:03] NOTICE: Adele and Nia are close friends now
+ PLAY    [day 18 21:30] NOTICE: Jonah and Soren are close friends now
+ PLAY    [day 19 10:01] CUSTODY CARD: jail, 20 days, served 2, conduct 20, way work, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 19 15:34] NOTICE: It's Nia's birthday: 40 today
+ PLAY    [day 20 09:03] NOTICE: Adele and Ren are close friends now
+ PLAY    [day 20 10:01] CUSTODY CARD: jail, 20 days, served 3, conduct 20, way work, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 20 12:03] CUSTODY CARD: jail, 20 days, served 3, conduct 30, way work, may be out early, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 20 17:00] NOTICE: Ren and Tess are good friends now
+ PLAY    [day 20 18:52] NOTICE: You join Tess.
+ PLAY    [day 20 20:45] NOTICE: Jasper proposed and Iris said yes
+ PLAY    [day 20 21:30] NOTICE: Adele and Mira are close friends now
+ PLAY    [day 20 21:39] NOTICE: It's Maren's birthday: 50 today
+ PLAY    [day 21 00:30] NOTICE: Ren and Soren are good friends now
+ PLAY    [day 21 00:30] NOTICE: Ren and Tess are close friends now
+ PLAY    [day 21 02:31] NOTICE: It's Jasper's birthday: 40 today
+ PLAY    [day 21 10:01] CUSTODY CARD: jail, 20 days, served 4, conduct 30, way work, may be out early, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 21 12:03] CUSTODY CARD: jail, 20 days, served 4, conduct 40, way work, may be out early, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 22 00:30] NOTICE: Ren and Soren are close friends now
+ PLAY    [day 22 09:30] NOTICE: Mira got a raise at the Harbor
+ PLAY    [day 22 10:01] CUSTODY CARD: jail, 20 days, served 5, conduct 40, way work, may be out early, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 22 12:03] CUSTODY CARD: jail, 20 days, served 5, conduct 50, way work, may be out early, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 22 13:01] NOTICE: Jonah got a raise at the Bakery
+ PLAY    [day 22 17:54] NOTICE: Adele and Nia are dating
+ PLAY    [day 22 18:43] NOTICE: It's Jonah's birthday: 40 today
+ PLAY    [day 23 05:27] NOTICE: It's Emil's birthday: 13 today
+ PLAY    [day 23 05:27] NOTICE: Emil is a teen now
+ PLAY    [day 23 10:01] CUSTODY CARD: jail, 20 days, served 6, conduct 50, way work, may be out early, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 23 12:03] CUSTODY CARD: jail, 20 days, served 6, conduct 60, way work, may be out early, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 23 14:31] NOTICE: Emil is doing well at school
+ PLAY    [day 23 19:19] NOTICE: Adele and Nia are partners now
+ PLAY    [day 23 19:33] NOTICE: Adele and Nia are building a life together
+ PLAY    [day 23 19:33] NOTICE: Nia and Adele are building a life together
+ PLAY    [day 24 10:01] CUSTODY CARD: jail, 20 days, served 7, conduct 60, way work, may be out early, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 24 18:07] NOTICE: Iris and Jasper married on the Green
+ PLAY    [day 25 06:03] NOTICE: Iris and Jasper are having a baby any day now
+ PLAY    [day 25 10:01] CUSTODY CARD: jail, 20 days, served 8, conduct 60, way work, may be out early, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 25 12:03] CUSTODY CARD: jail, 20 days, served 8, conduct 70, way work, may be out early, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 26 00:30] NOTICE: Jonah has a true friend in Adele
+ PLAY    [day 26 04:01] NOTICE: Iris and Jasper have a son, Pim
+ PLAY    [day 26 09:30] NOTICE: Adele got a raise at the Print shop
+ PLAY    [day 26 09:30] NOTICE: Tess got a raise at the Lane clinic
+ PLAY    [day 26 10:01] CUSTODY CARD: jail, 20 days, served 9, conduct 70, way work, may be out early, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 26 12:03] NOTICE: Jasper got a raise at the Ellison stall
+ PLAY    [day 26 12:03] CUSTODY CARD: jail, 20 days, served 9, conduct 80, way work, may be out early, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 27 00:30] NOTICE: Adele and Soren are good friends now
+ PLAY    [day 27 10:01] CUSTODY CARD: jail, 20 days, served 10, conduct 80, way work, may be out early, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 27 12:03] CUSTODY CARD: jail, 20 days, served 10, conduct 90, way work, may be out early, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 27 12:30] NOTICE: Nia and Ren are good friends now
+ PLAY    [day 27 13:01] NOTICE: Mira and Nia are good friends now
+ PLAY    [day 27 14:36] NOTICE: It's Mira's birthday: 40 today
+ PLAY    [day 27 15:30] NOTICE: Iris got a raise at the Reading room
+ PLAY    [day 27 16:33] NOTICE: Adele and Soren are close friends now
+ PLAY    [day 28 10:01] CUSTODY CARD: jail, 20 days, served 11, conduct 90, way work, may be out early, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 28 12:03] CUSTODY CARD: jail, 20 days, served 11, conduct 100, way work, may be out early, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 28 17:31] NOTICE: Jasper has raised a family
+ PLAY    [day 29 00:30] NOTICE: Soren and Tess are good friends now
+ PLAY    [day 29 08:31] NOTICE: Soren got a raise at the Orchard
+ PLAY    [day 29 10:01] CUSTODY CARD: jail, 20 days, served 12, conduct 100, way work, may be out early, visitors 
+         > Keep your head down
+         > Work in the laundry
+         > Make trouble
+         > Write to Tess
+         > Write to Soren
+         > Write to Nia
+         > Write to Adele
+ PLAY    [day 29 12:03] NOTICE: Maren is out, on parole for 10 days
+ PLAY    [day 29 12:03] (custody card is gone)
+ PLAY    [day 29 12:03] feeling: Out again (6)
+ PLAY    [day 29 12:03] journal: Maren is out, on parole for 10 days.
+ PLAY    [day 29 13:19] person card: Has been in jail (10 people have not forgotten what you did)
+ PLAY    [day 29 15:57] NOTICE: Jonah is in.
+ PLAY    [day 29 16:01] NOTICE: Adele has written something worth reading
+ PLAY    [day 30 12:03] feeling: Out, and on my best behaviour (-2)
+ PLAY    [day 30 15:03] NOTICE: Jonah is in.
+ PLAY    [day 30 15:43] NOTICE: Time to head home from Ash House
+ PLAY    [day 30 18:43] NOTICE: Tess and Soren are dating
+ PLAY    [day 30 19:19] NOTICE: The willow sink works again
+ PLAY    [day 30 20:04] NOTICE: Jonah: “I could use a little quiet.”
+ PLAY    [day 30 20:31] NOTICE: Soren and Tess are close friends now
+ PLAY    [day 31 13:01] NOTICE: Nia got a raise at the Ferry
+
+
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 23.0216 Seconds

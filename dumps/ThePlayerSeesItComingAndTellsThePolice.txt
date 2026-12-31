@@ -1,0 +1,133 @@
+Test run for /home/runner/work/hearth/hearth/game/tests/bin/Release/net8.0/Hearth.Core.Tests.dll (.NETCoreApp,Version=v8.0)
+A total of 1 test files matched the specified pattern.
+/home/runner/work/hearth/hearth/game/tests/bin/Release/net8.0/Hearth.Core.Tests.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.8.2+699d445a1a (64-bit .NET 8.0.34)
+[xUnit.net 00:00:00.07]   Discovering: Hearth.Core.Tests
+[xUnit.net 00:00:00.20]   Discovered:  Hearth.Core.Tests
+[xUnit.net 00:00:00.20]   Starting:    Hearth.Core.Tests
+[xUnit.net 00:00:16.39]   Finished:    Hearth.Core.Tests
+  Passed Hearth.Core.Tests.Sim.CrimePlayTests.ThePlayerSeesItComingAndTellsThePolice [16 s]
+  Standard Output Messages:
+ PLAY the player is warned, luck 4 (before it: 1: ended talked; 2: ended passed; 3: ended passed)
+ PLAY    [day 1 09:30] NOTICE: Maren and Hugo are sworn enemies now
+ PLAY    [day 1 09:30] journal: Maren and Hugo are sworn enemies. Maren will not let go of it: “Hugo and I have been enemies for 21 days”.
+ PLAY    [day 2 16:01] NOTICE: A good day at the Reading room
+ PLAY    [day 2 17:45] NOTICE: Maren stood across the way for a good while, watching the house
+ PLAY    [day 2 17:45] DANGER CARD HUGO: Maren stood across the way for a good while, watching the house
+         > Lock the door — Nobody comes in who does not live here
+         > Stay with others — Nothing is tried where anybody could see
+         > Make peace with Maren — An apology that is meant takes the ground from under it
+         > Tell the police — They look into it, and have a word
+ PLAY    [day 2 17:45] feeling: Looking over my shoulder (-6)
+ PLAY    [day 2 17:45] -- the player tells the police
+ PLAY    [day 2 17:49] DANGER CARD HUGO: Maren stood across the way for a good while, watching the house
+         > Lock the door — Nobody comes in who does not live here
+         > Stay with others — Nothing is tried where anybody could see
+         > Make peace with Maren — An apology that is meant takes the ground from under it
+         > The police know — They are looking into it, and will have a word with whoever it is
+ PLAY    [day 2 21:03] NOTICE: Jonah and Mira are good friends now
+ PLAY    [day 3 00:03] feeling: Can't stop thinking about Maren (-5)
+ PLAY    [day 3 11:31] NOTICE: The police have had a word with Maren. Tell them if it goes on
+ PLAY    [day 3 11:36] NOTICE: Something has come up at the Reading room
+ PLAY    [day 3 14:36] NOTICE: It's Mira's birthday: 30 today
+ PLAY    [day 3 14:36] NOTICE: Mira is an adult now
+ PLAY    [day 3 16:01] NOTICE: A good day at the Reading room
+ PLAY    [day 3 17:00] NOTICE: Jonah and Mira are close friends now
+ PLAY    [day 4 16:01] NOTICE: A good day at the Reading room
+ PLAY    [day 4 19:19] NOTICE: Jonah keeps walking: "Walk with me."
+ PLAY    [day 5 16:01] NOTICE: A good day at the Reading room
+ PLAY    [day 6 09:43] NOTICE: Mira is in.
+ PLAY    [day 6 10:46] NOTICE: Nia: “I could use a little quiet.”
+ PLAY    [day 6 11:36] NOTICE: Soren is in.
+ PLAY    [day 6 12:48] NOTICE: The picture is coming along
+ PLAY    [day 6 21:03] NOTICE: Adele and Maren are good friends now
+ PLAY    [day 7 09:30] NOTICE: Maren got a raise at the Kiln market
+ PLAY    [day 7 13:33] NOTICE: Adele and Maren are close friends now
+ PLAY    [day 7 16:15] NOTICE: Mira keeps walking: "Walk with me."
+ PLAY    [day 7 18:03] NOTICE: Adele and Jonah are good friends now
+ PLAY    [day 7 18:39] NOTICE: Mira is in.
+ PLAY    [day 7 18:57] NOTICE: Mira: “Can I have a moment to myself?”
+ PLAY    [day 7 19:46] NOTICE: A note under the door: “You know what you did”
+ PLAY    [day 7 19:46] DANGER CARD HUGO: Maren stood across the way for a good while, watching the house; A note under the door: “You know what you did”
+         > Lock the door — Nobody comes in who does not live here
+         > Stay with others — Nothing is tried where anybody could see
+         > Make peace with Maren — An apology that is meant takes the ground from under it
+         > The police know — They are looking into it, and will have a word with whoever it is
+ PLAY    [day 7 19:46] feeling: Somebody means me harm (-6)
+ PLAY    [day 7 20:00] NOTICE: Adele and Jonah are close friends now
+ PLAY    [day 8 05:31] NOTICE: It's Ren's birthday: 30 today
+ PLAY    [day 8 05:31] NOTICE: Ren is an adult now
+ PLAY    [day 8 09:03] -- the player tells them that it goes on
+ PLAY    [day 8 09:03] NOTICE: The police have put it away for now. If there is anything new, tell them
+ PLAY    [day 8 09:03] NOTICE: The police take it up again
+ PLAY    [day 8 13:33] NOTICE: The police have had a word with Maren. Tell them if it goes on
+ PLAY    [day 8 16:01] NOTICE: A good day at the Reading room
+ PLAY    [day 8 20:36] NOTICE: Maren and Adele are dating
+ PLAY    [day 9 00:30] NOTICE: Jonah and Ren are good friends now
+ PLAY    [day 9 02:09] NOTICE: It's Soren's birthday: 40 today
+ PLAY    [day 9 11:13] NOTICE: Hugo's writing is level 1
+ PLAY    [day 9 13:01] NOTICE: Jonah got a raise at the Bakery
+ PLAY    [day 9 16:01] NOTICE: A very good day at the Reading room
+ PLAY    [day 10 09:30] NOTICE: Mira got a raise at the Harbor
+ PLAY    [day 10 09:30] NOTICE: Adele got a raise at the Print shop
+ PLAY    [day 10 09:30] NOTICE: Tess got a raise at the Lane clinic
+ PLAY    [day 10 16:01] NOTICE: A very good day at the Reading room
+ PLAY    [day 10 18:30] NOTICE: You join Jonah.
+ PLAY    [day 10 19:46] NOTICE: Another note under the door: “Tonight you will be sorry”
+ PLAY    [day 10 19:46] DANGER CARD HUGO: Maren stood across the way for a good while, watching the house; A note under the door: “You know what you did”; Another note under the door: “Tonight you will be sorry”
+         > Lock the door — Nobody comes in who does not live here
+         > Stay with others — Nothing is tried where anybody could see
+         > Make peace with Maren — An apology that is meant takes the ground from under it
+         > The police know — They are looking into it, and will have a word with whoever it is
+ PLAY    [day 11 00:30] NOTICE: Jonah and Ren are close friends now
+ PLAY    [day 11 09:30] NOTICE: Soren got a raise at the Orchard
+ PLAY    [day 11 16:01] NOTICE: A good day at the Reading room
+ PLAY    [day 11 17:58] NOTICE: Maren and Adele are partners now
+ PLAY    [day 11 18:03] NOTICE: Adele and Maren are building a life together
+ PLAY    [day 11 18:03] NOTICE: Maren and Adele are building a life together
+ PLAY    [day 11 20:13] NOTICE: Another note under the door: “You were lucky last night”
+ PLAY    [day 11 20:13] DANGER CARD HUGO: Maren stood across the way for a good while, watching the house; A note under the door: “You know what you did”; Another note under the door: “Tonight you will be sorry”; Another note under the door: “You were lucky last night”
+         > Lock the door — Nobody comes in who does not live here
+         > Stay with others — Nothing is tried where anybody could see
+         > Make peace with Maren — An apology that is meant takes the ground from under it
+         > The police know — They are looking into it, and will have a word with whoever it is
+ PLAY    [day 11 20:31] NOTICE: Nia and Soren are good friends now
+ PLAY    [day 12 13:01] NOTICE: Nia got a raise at the Ferry
+ PLAY    [day 12 13:37] NOTICE: Something has come up at the Reading room
+ PLAY    [day 12 16:01] NOTICE: A good day at the Reading room
+ PLAY    [day 12 18:52] NOTICE: Jonah is in.
+ PLAY    [day 12 20:13] NOTICE: Another note under the door: “I can wait”
+ PLAY    [day 12 20:13] DANGER CARD HUGO: Maren stood across the way for a good while, watching the house; A note under the door: “You know what you did”; Another note under the door: “Tonight you will be sorry”; Another note under the door: “You were lucky last night”; Another note under the door: “I can wait”
+         > Lock the door — Nobody comes in who does not live here
+         > Stay with others — Nothing is tried where anybody could see
+         > Make peace with Maren — An apology that is meant takes the ground from under it
+         > The police know — They are looking into it, and will have a word with whoever it is
+ PLAY    [day 12 20:31] NOTICE: Nia and Soren are close friends now
+ PLAY    [day 12 21:07] NOTICE: Mira is in.
+ PLAY    [day 13 11:31] -- the player tells them that it goes on
+ PLAY    [day 13 11:31] NOTICE: The police have put it away for now. If there is anything new, tell them
+ PLAY    [day 13 11:31] NOTICE: The police take it up again
+ PLAY    [day 13 11:36] NOTICE: The picture is coming along
+ PLAY    [day 13 13:33] NOTICE: Nia and Tess are good friends now
+ PLAY    [day 13 15:52] NOTICE: Jonah: “I'm all talked out.”
+ PLAY    [day 13 16:01] NOTICE: The police have had a word with Maren. It was enough
+ PLAY    [day 13 16:01] (danger card Hugo is gone)
+ PLAY    [day 13 16:01] (ended warned, doubt 136, case open, names maren)
+ PLAY    [day 13 16:33] NOTICE: Soren and Nia are dating
+ PLAY    [day 13 17:04] NOTICE: Mira keeps walking: "Walk with me."
+ PLAY    [day 13 18:03] NOTICE: It has gone quiet between Hugo and Maren
+ PLAY    [day 13 18:03] NOTICE: Hugo and Maren are still rivals, but things have improved
+ PLAY    [day 13 18:03] journal: It has gone quiet between Hugo and Maren.
+ PLAY    [day 13 20:09] NOTICE: Mira: “I could use a little quiet.”
+ PLAY    [day 14 00:30] NOTICE: Nia and Tess are close friends now
+ PLAY    [day 14 10:42] NOTICE: Finished: a rough painting of an empty chair
+ PLAY    [day 14 11:45] NOTICE: The orchard sink at Orchard House has broken
+ PLAY    [day 14 13:28] NOTICE: It's Adele's birthday: 50 today
+ PLAY    [day 14 14:31] NOTICE: Ren got a raise at the Dye works
+
+
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 16.6406 Seconds

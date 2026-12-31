@@ -1,0 +1,190 @@
+Test run for /home/runner/work/hearth/hearth/game/tests/bin/Release/net8.0/Hearth.Core.Tests.dll (.NETCoreApp,Version=v8.0)
+A total of 1 test files matched the specified pattern.
+/home/runner/work/hearth/hearth/game/tests/bin/Release/net8.0/Hearth.Core.Tests.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.8.2+699d445a1a (64-bit .NET 8.0.34)
+[xUnit.net 00:00:00.08]   Discovering: Hearth.Core.Tests
+[xUnit.net 00:00:00.20]   Discovered:  Hearth.Core.Tests
+[xUnit.net 00:00:00.21]   Starting:    Hearth.Core.Tests
+[xUnit.net 00:00:12.84]   Finished:    Hearth.Core.Tests
+  Passed Hearth.Core.Tests.Sim.CrimePlayTests.ThePlayerWorksACaseToTheEndAndIsRight [12 s]
+  Standard Output Messages:
+ PLAY the detective is right, luck 2 (before it: 1: nobody charged (open))
+ PLAY    [day 12 20:12] NOTICE: Somebody went for Hugo, who got away
+ PLAY    [day 12 20:12] NOTICE: Mira starts at the Police station
+ PLAY    [day 12 20:12] NOTICE: Juno starts at the Police station
+ PLAY    [day 12 20:12] NOTICE: Maren and Hugo are sworn enemies now
+ PLAY    [day 12 20:12] NOTICE: Mira got a raise at the Police station
+ PLAY    [day 12 20:12] feeling: It could have been any of us (-7)
+ PLAY    [day 12 20:12] journal: Hugo got away with their life, and says it was Maren.
+ PLAY    [day 12 20:12] journal: Maren and Hugo are sworn enemies. Maren will not let go of it: “Hugo and I have been enemies for 32 days”.
+ PLAY    [day 12 21:37] NOTICE: Jonah is in.
+ PLAY    [day 12 21:55] NOTICE: Can't find a way to Writing desk
+ PLAY    [day 13 09:55] NOTICE: Juno: “I'm all talked out.”
+ PLAY    [day 13 10:27] NOTICE: Hugo is in.
+ PLAY    [day 13 10:34] NOTICE: Hugo: “I'd rather curl up with a book.”
+ PLAY    [day 13 14:01] NOTICE: Ren fell out with Adele after a row
+ PLAY    [day 13 15:01] NOTICE: Ren and Adele can't stand each other now, after a row
+ PLAY    [day 13 19:07] NOTICE: Ren: “I could use a little quiet.”
+ PLAY    [day 13 22:07] NOTICE: Jonah is in.
+ PLAY    [day 14 13:07] NOTICE: Juno: “I'd like to get some air on my own.”
+ PLAY    [day 14 14:23] NOTICE: Jonah is in.
+ PLAY    [day 14 17:37] NOTICE: Jonah is in.
+ PLAY    [day 14 18:01] NOTICE: Jonah and Mira are good friends now
+ PLAY    [day 15 01:20] NOTICE: It's Mira's birthday: 30 today
+ PLAY    [day 15 01:20] NOTICE: Mira is an adult now
+ PLAY    [day 15 08:01] -- on shift
+ PLAY    [day 15 08:01] DUTY BOARD:
+       The attempt on Hugo
+         > Take case · The attempt on Hugo
+         > Call Hugo · Survivor · What they saw
+         > Call Hugo · Survivor · What they heard
+         > Call Tess · Nearby now · What they saw
+         > Call Tess · Nearby now · What they heard
+         > Ask Juno · Neighbour · What they saw
+         > Ask Juno · Neighbour · What they heard
+         > Call Soren · Neighbour · What they saw
+         > Call Soren · Neighbour · What they heard
+         > Call Jonah · Neighbour · What they saw
+         > Call Jonah · Neighbour · What they heard
+         > Call Maren · Neighbour · What they saw
+         > Call Maren · Neighbour · What they heard
+         > Call Adele · Neighbour · What they saw
+         > Call Adele · Neighbour · What they heard
+         > Call Nia · Neighbour · What they saw
+         > Call Nia · Neighbour · What they heard
+         > Call Ren · Neighbour · What they saw
+         > Call Ren · Neighbour · What they heard
+         > Search · Where it happened
+         > Search · Orchard bed
+         > Search · Orchard cupboard
+         > Search · Orchard sink
+         > Search · Orchard armchair
+         > Search · Orchard desk
+         > Search · Orchard bookcase
+         … 41 more
+ PLAY    [day 15 08:01] -- the player picks: Take case · The attempt on Hugo
+ PLAY    [day 15 08:07] -- the player picks: Take case · Damage: the front window of Orchard House
+ PLAY    [day 15 08:07] NOTICE: The case is yours: The attempt on Hugo
+ PLAY    [day 15 08:14] -- the player picks: Take case · Theft: 5 marks from the tin at Willow House
+ PLAY    [day 15 08:14] NOTICE: The case is yours: Damage: the front window of Orchard House
+ PLAY    [day 15 08:21] -- the player picks: Call Hugo · Survivor · What they saw
+ PLAY    [day 15 08:21] NOTICE: The case is yours: Theft: 5 marks from the tin at Willow House
+ PLAY    [day 15 08:28] -- the player picks: Name Maren · The attempt on Hugo
+ PLAY    [day 15 08:28] NOTICE: Hugo: “It was Maren. I looked Maren in the face”
+ PLAY    [day 15 08:34] -- the player picks: Call Hugo · Survivor · What they heard
+ PLAY    [day 15 08:34] NOTICE: Maren is on the board: The attempt on Hugo
+ PLAY    [day 15 08:41] -- the player picks: Search · Where it happened
+ PLAY    [day 15 08:41] NOTICE: Hugo: “Maren and I have been at odds for a long while”
+ PLAY    [day 15 09:53] -- the player picks: Search · Where it happened · 80% gone through
+ PLAY    [day 15 09:53] NOTICE: Nothing yet. Something small could still be missed
+ PLAY    [day 15 10:20] -- the player picks: Search · By the front door
+ PLAY    [day 15 10:20] NOTICE: There is nothing there
+ PLAY    [day 15 11:21] -- the player picks: Search · By the front door · 80% gone through
+ PLAY    [day 15 11:21] NOTICE: Nothing yet. Something small could still be missed
+ PLAY    [day 15 11:48] -- the player picks: Search · Where it happened
+ PLAY    [day 15 11:48] NOTICE: There is nothing there
+ PLAY    [day 15 12:37] -- the player picks: Read the sample in the lab — A shoe print in the flower bed under the window
+ PLAY    [day 15 12:37] NOTICE: Found: A shoe print in the flower bed under the window
+ PLAY    [day 15 13:47] -- the player picks: Name Maren · Damage: the front window of Orchard House
+ PLAY    [day 15 13:47] NOTICE: A shoe print in the flower bed under the window. It is the size and the tread of Maren's
+ PLAY    [day 15 13:54] -- the player picks: Search · Where it happened · 80% gone through
+ PLAY    [day 15 13:54] NOTICE: Maren is on the board: Damage: the front window of Orchard House
+ PLAY    [day 15 15:08] -- the player picks: Search · Where it happened
+ PLAY    [day 15 15:08] NOTICE: Found: A stone from the lane, among the glass
+ PLAY    [day 15 16:00] NOTICE: A very good day at the Police station
+ PLAY    [day 15 18:13] NOTICE: Jonah is in.
+ PLAY    [day 15 19:00] NOTICE: Jonah and Mira are close friends now
+ PLAY    [day 15 19:09] NOTICE: Jonah is in.
+ PLAY    [day 15 19:13] NOTICE: Jonah is in.
+ PLAY    [day 16 08:01] -- on shift
+ PLAY    [day 16 08:01] -- the player picks: Search · Where it happened
+ PLAY    [day 16 11:21] -- the player picks: Read the sample in the lab — A fresh hand print, where the tin stands
+ PLAY    [day 16 11:21] NOTICE: Found: A fresh hand print, where the tin stands
+ PLAY    [day 16 12:44] -- the player picks: Name Soren · Theft: 5 marks from the tin at Willow House
+ PLAY    [day 16 12:44] NOTICE: A fresh hand print, where the tin stands. It is Soren's
+ PLAY    [day 16 12:51] -- the player picks: Search · Where it happened · 80% gone through
+ PLAY    [day 16 12:51] NOTICE: Soren is on the board: Theft: 5 marks from the tin at Willow House
+ PLAY    [day 16 14:23] -- the player picks: Ask Maren where they were · calm — They have not said yet where they were at 20:09
+ PLAY    [day 16 14:23] NOTICE: There is nothing there
+ PLAY    [day 16 14:39] -- the player picks: Ask Hugo again about Maren · calm — “It was Maren. I looked Maren in the face” Maren and I have been at odds for a long while
+ PLAY    [day 16 14:39] NOTICE: Maren: “I was on Cinder Green”
+ PLAY    [day 16 14:55] -- the player picks: Ask Maren where they were — They have not said yet where they were at 11:30
+ PLAY    [day 16 14:55] NOTICE: Hugo: “It was Maren. I looked Maren in the face. Maren and I have been at odds for a long while”
+ PLAY    [day 16 15:10] -- the player picks: Ask Soren where they were — They have not said yet where they were at 13:00
+ PLAY    [day 16 15:10] NOTICE: Maren: “I was at home”
+ PLAY    [day 16 15:26] -- the player picks: Call Jonah · Neighbour · What they saw
+ PLAY    [day 16 15:26] NOTICE: Soren: “I was at home”
+ PLAY    [day 16 15:33] NOTICE: Jonah: “I saw nothing out of the way”
+ PLAY    [day 16 16:00] NOTICE: A very good day at the Police station
+ PLAY    [day 16 17:16] NOTICE: Jonah is in.
+ PLAY    [day 16 20:01] NOTICE: Soren and Tess are good friends now
+ PLAY    [day 16 20:43] NOTICE: Jonah is in.
+ PLAY    [day 17 00:31] NOTICE: Soren and Tess are close friends now
+ PLAY    [day 17 08:01] -- on shift
+ PLAY    [day 17 08:01] -- the player picks: Ask Juno · Neighbour · What they saw
+ PLAY    [day 17 08:07] -- the player picks: Ask Juno · Neighbour · What they heard
+ PLAY    [day 17 08:07] NOTICE: Juno: “I saw nothing out of the way”
+ PLAY    [day 17 08:14] -- the player picks: Call Tess · Neighbour · What they saw
+ PLAY    [day 17 08:14] NOTICE: Juno: “Nothing that I heard of”
+ PLAY    [day 17 08:21] -- the player picks: Ask Tess again about Maren · calm — “I saw nothing out of the way” They sounded unsure
+ PLAY    [day 17 08:21] NOTICE: Tess: “I saw nothing out of the way”
+ PLAY    [day 17 08:37] DUTY BOARD:
+       The attempt on Hugo
+         > Arrest Maren · 70/100 · Weakest: means — Enough for a hearing as it stands
+         > Call Soren · Neighbour · What they saw
+         > Call Soren · Neighbour · What they heard
+         > Call Nia · Neighbour · What they saw
+         > Call Nia · Neighbour · What they heard
+         > Call Jonah · Neighbour · What they heard
+         > Call Maren · Neighbour · What they saw
+         > Call Maren · Neighbour · What they heard
+         > Call Tess · Neighbour · What they heard
+         > Call Adele · Neighbour · What they saw
+         > Call Adele · Neighbour · What they heard
+         > Call Ren · Neighbour · What they saw
+         > Call Ren · Neighbour · What they heard
+         > Ask Juno again about Maren · calm — “I saw nothing out of the way” Maren had a sleeve torn and a button gone, the day after. Said it was the gate
+         > Ask Juno again about Maren · firm
+         > Ask Juno again about Maren · clever
+         > Ask Jonah again about Maren · calm — “I saw nothing out of the way” Maren had a sleeve torn and a button gone, the day after. Said it was the gate
+         > Ask Jonah again about Maren · firm
+         > Ask Jonah again about Maren · clever
+         > Search · Orchard bed
+         > Search · Orchard cupboard
+         > Search · Orchard sink
+         > Search · Orchard armchair
+         > Search · Orchard desk
+         > Search · Orchard bookcase
+         > The attempt on Hugo · Warrant · Search Maren’s home
+         … 60 more
+ PLAY    [day 17 08:37] -- the player picks: Arrest Maren · 70/100 · Weakest: means — Enough for a hearing as it stands
+ PLAY    [day 17 08:37] NOTICE: Tess: “Maren had a sleeve torn and a button gone, the day after. Said it was the gate”
+ PLAY    [day 17 08:57] NOTICE: Something has come up at the Police station
+ PLAY    [day 17 09:17] -- the player picks: Call Hugo · It was done to them · What they saw
+ PLAY    [day 17 09:17] NOTICE: Maren has been arrested
+ PLAY    [day 17 09:17] journal: Maren has been arrested over it. The attempt on Hugo.
+ PLAY    [day 17 09:24] NOTICE: Hugo: “I saw nothing out of the way”
+ PLAY    [day 17 14:55] NOTICE: Mira's talking is level 3
+ PLAY    [day 17 16:00] NOTICE: A very good day at the Police station
+ PLAY    [day 17 18:31] NOTICE: Jonah and Juno are good friends now
+ PLAY    [day 17 18:37] NOTICE: Jonah is in.
+ PLAY    [day 17 18:55] NOTICE: Jonah is in.
+ PLAY    [day 18 08:05] NOTICE: Maren is heard at ten, at the station. Anybody may come
+ PLAY    [day 18 10:00] NOTICE: Maren goes to jail
+ PLAY    [day 18 10:00] journal: The hearing found that Maren tried to kill Hugo. Maren goes to jail for 10 days.
+ PLAY    [day 18 10:09] NOTICE: Something has come up at the Police station
+ PLAY    [day 18 16:00] NOTICE: A very good day at the Police station
+ PLAY    [day 18 18:33] NOTICE: Jonah and Juno are close friends now
+ PLAY    [day 18 18:33] NOTICE: Soren and Tess are dating
+ PLAY    [day 18 19:36] case events: statement: Tess: “Maren had a sleeve torn and a button gone, the day after. Said it was the gate”
+ PLAY    [day 18 19:36] case events: arrested: Maren was arrested
+ PLAY    [day 18 19:36] case events: hearing: The hearing is tomorrow at 10:00
+ PLAY    [day 18 19:36] case events: statement: Hugo: “I saw nothing out of the way”
+ PLAY    [day 18 19:36] case events: jailed: Maren goes to jail for 10 days
+
+
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 13.1130 Seconds

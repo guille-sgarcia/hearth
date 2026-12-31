@@ -1,0 +1,129 @@
+Test run for /home/runner/work/hearth/hearth/game/tests/bin/Release/net8.0/Hearth.Core.Tests.dll (.NETCoreApp,Version=v8.0)
+A total of 1 test files matched the specified pattern.
+/home/runner/work/hearth/hearth/game/tests/bin/Release/net8.0/Hearth.Core.Tests.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.8.2+699d445a1a (64-bit .NET 8.0.34)
+[xUnit.net 00:00:00.07]   Discovering: Hearth.Core.Tests
+[xUnit.net 00:00:00.20]   Discovered:  Hearth.Core.Tests
+[xUnit.net 00:00:00.21]   Starting:    Hearth.Core.Tests
+[xUnit.net 00:00:05.26]   Finished:    Hearth.Core.Tests
+  Passed Hearth.Core.Tests.Sim.CrimePlayTests.ThePlayerArrestsOnTooLittle [5 s]
+  Standard Output Messages:
+ PLAY the detective is hasty, luck 1 (before it: )
+ PLAY    [day 12 20:12] NOTICE: Somebody went for Hugo, who got away
+ PLAY    [day 12 20:12] NOTICE: Mira starts at the Police station
+ PLAY    [day 12 20:12] NOTICE: Juno starts at the Police station
+ PLAY    [day 12 20:12] NOTICE: Maren and Hugo are sworn enemies now
+ PLAY    [day 12 20:12] NOTICE: Mira got a raise at the Police station
+ PLAY    [day 12 20:12] feeling: It could have been any of us (-7)
+ PLAY    [day 12 20:12] journal: Hugo got away with their life, and did not see who it was.
+ PLAY    [day 12 20:12] journal: Maren and Hugo are sworn enemies. Maren will not let go of it: “Hugo and I have been enemies for 32 days”.
+ PLAY    [day 12 21:37] NOTICE: Jonah is in.
+ PLAY    [day 12 21:55] NOTICE: Can't find a way to Writing desk
+ PLAY    [day 13 09:55] NOTICE: Juno: “I'm all talked out.”
+ PLAY    [day 13 10:27] NOTICE: Hugo is in.
+ PLAY    [day 13 10:34] NOTICE: Hugo: “I'd rather curl up with a book.”
+ PLAY    [day 13 14:01] NOTICE: Ren fell out with Adele after a row
+ PLAY    [day 13 15:01] NOTICE: Ren and Adele can't stand each other now, after a row
+ PLAY    [day 13 19:09] NOTICE: Ren: “I could use a little quiet.”
+ PLAY    [day 14 12:51] NOTICE: Juno: “Can I have a moment to myself?”
+ PLAY    [day 14 13:22] NOTICE: Soren: “I'd like to get some air on my own.”
+ PLAY    [day 14 19:13] NOTICE: Jonah is in.
+ PLAY    [day 15 01:20] NOTICE: It's Mira's birthday: 30 today
+ PLAY    [day 15 01:20] NOTICE: Mira is an adult now
+ PLAY    [day 15 08:01] -- on shift
+ PLAY    [day 15 08:01] DUTY BOARD:
+       The attempt on Hugo
+         > Take case · The attempt on Hugo
+         > Read the sample in the lab — A heavy candlestick, thrown into the hedge by the lane
+         > Call Hugo · Survivor · What they saw
+         > Call Hugo · Survivor · What they heard
+         > Ask Juno · Neighbour · What they saw
+         > Ask Juno · Neighbour · What they heard
+         > Call Soren · Neighbour · What they saw
+         > Call Soren · Neighbour · What they heard
+         > Call Tess · Neighbour · What they saw
+         > Call Tess · Neighbour · What they heard
+         > Call Jonah · Neighbour · What they saw
+         > Call Jonah · Neighbour · What they heard
+         > Call Maren · Neighbour · What they saw
+         > Call Maren · Neighbour · What they heard
+         > Call Adele · Neighbour · What they saw
+         > Call Adele · Neighbour · What they heard
+         > Call Nia · Neighbour · What they saw
+         > Call Nia · Neighbour · What they heard
+         > Call Ren · Neighbour · What they saw
+         > Call Ren · Neighbour · What they heard
+         > Search · Where it happened
+         > Search · Orchard bed
+         > Search · Orchard cupboard
+         > Search · Orchard sink
+         > Search · Orchard armchair
+         > Search · Orchard desk
+         … 42 more
+ PLAY    [day 15 08:01] -- the player picks: Take case · The attempt on Hugo
+ PLAY    [day 15 08:07] -- the player picks: Take case · Damage: the front window of Orchard House
+ PLAY    [day 15 08:07] NOTICE: The case is yours: The attempt on Hugo
+ PLAY    [day 15 08:14] -- the player picks: Take case · Theft: 5 marks from the tin at Willow House
+ PLAY    [day 15 08:14] NOTICE: The case is yours: Damage: the front window of Orchard House
+ PLAY    [day 15 08:21] -- the player picks: Call Hugo · Survivor · What they saw
+ PLAY    [day 15 08:21] NOTICE: The case is yours: Theft: 5 marks from the tin at Willow House
+ PLAY    [day 15 08:28] -- the player picks: Call Hugo · Survivor · What they heard
+ PLAY    [day 15 08:28] NOTICE: Hugo: “It all went so fast, and the light was out. I never saw the face. Neither tall nor small, that is all I can say”
+ PLAY    [day 15 08:34] -- the player picks: Name Maren · The attempt on Hugo
+ PLAY    [day 15 08:34] NOTICE: Hugo: “Maren and I have been at odds for a long while”
+ PLAY    [day 15 08:41] DUTY BOARD:
+       The attempt on Hugo
+         > Arrest Maren · 30/100 · Weakest: means — Only one witness, not checked. You can arrest now, but the evidence won’t hold at a hearing. A hearing needs 60. Not enough puts Maren there at the time. Nothing ties Maren to how it was done. Something still waits for the lab. Nobody has asked Maren where they were
+         > Read the sample in the lab — A heavy candlestick, thrown into the hedge by the lane
+         > Ask Juno · Neighbour · What they saw
+         > Ask Juno · Neighbour · What they heard
+         > Call Nia · Neighbour · What they saw
+         > Call Nia · Neighbour · What they heard
+         > Call Soren · Neighbour · What they saw
+         > Call Soren · Neighbour · What they heard
+         > Call Jonah · Neighbour · What they saw
+         > Call Jonah · Neighbour · What they heard
+         > Call Maren · Neighbour · What they saw
+         > Call Maren · Neighbour · What they heard
+         > Call Adele · Neighbour · What they saw
+         > Call Adele · Neighbour · What they heard
+         > Call Tess · Neighbour · What they saw
+         > Call Tess · Neighbour · What they heard
+         > Call Ren · Neighbour · What they saw
+         > Call Ren · Neighbour · What they heard
+         > Ask Maren where they were · calm — They have not said yet where they were at 20:09
+         > Ask Maren where they were · firm
+         > Ask Maren where they were · clever
+         > Search · Where it happened
+         > Search · Orchard bed
+         > Search · Orchard cupboard
+         > Search · Orchard sink
+         > Search · Orchard armchair
+         … 44 more
+ PLAY    [day 15 08:41] -- the player picks: Arrest Maren · 30/100 · Weakest: means — Only one witness, not checked. You can arrest now, but the evidence won’t hold at a hearing. A hearing needs 60. Not enough puts Maren there at the time. Nothing ties Maren to how it was done. Something still waits for the lab. Nobody has asked Maren where they were
+ PLAY    [day 15 08:41] NOTICE: Maren is on the board: The attempt on Hugo
+ PLAY    [day 15 09:24] -- the player picks: Call Hugo · It was done to them · What they saw
+ PLAY    [day 15 09:24] NOTICE: Maren has been arrested
+ PLAY    [day 15 09:24] journal: Maren has been arrested over it. The attempt on Hugo.
+ PLAY    [day 15 09:31] NOTICE: Hugo: “I saw nothing out of the way”
+ PLAY    [day 15 16:00] NOTICE: A very good day at the Police station
+ PLAY    [day 15 19:04] NOTICE: Jonah is in.
+ PLAY    [day 15 19:31] NOTICE: Jonah and Mira are good friends now
+ PLAY    [day 15 19:54] NOTICE: Jonah is in.
+ PLAY    [day 16 00:31] NOTICE: Jonah and Mira are close friends now
+ PLAY    [day 16 08:05] NOTICE: Maren is heard at ten, at the station. Anybody may come
+ PLAY    [day 16 10:00] NOTICE: Maren was let go
+ PLAY    [day 16 10:00] journal: The hearing let Maren go: there was not enough. Whoever did it has had a day more.
+ PLAY    [day 16 16:00] NOTICE: A very good day at the Police station
+ PLAY    [day 16 19:36] case events: named: Maren is a suspect
+ PLAY    [day 16 19:36] case events: arrested: Maren was arrested
+ PLAY    [day 16 19:36] case events: hearing: The hearing is tomorrow at 10:00
+ PLAY    [day 16 19:36] case events: statement: Hugo: “I saw nothing out of the way”
+ PLAY    [day 16 19:36] case events: acquitted: There was not enough against Maren, who is free to go
+
+
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 5.5137 Seconds
