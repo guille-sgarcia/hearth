@@ -1,0 +1,19 @@
+name: godot
+
+# The suite by hand, on any branch: gh workflow run godot.yml --ref BRANCH. What runs by itself on a push is in builds.yml.
+on:
+  workflow_dispatch:
+
+jobs:
+  game:
+    name: Hearth.Core tests and the Godot project
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Test the simulation and the rest of Hearth.Core
+        run: dotnet test game/tests --configuration Release
+      - name: Build the Godot project
+        run: dotnet build game/Hearth.csproj --configuration Release
