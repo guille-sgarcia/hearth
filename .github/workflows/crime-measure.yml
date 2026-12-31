@@ -85,7 +85,7 @@ jobs:
           dotnet build game/tests -c Release -p:WarningLevel=0 -o /tmp/base
       - run: |
           go() { HEARTH_SPEED="${{ matrix.seed }} 20 $2" dotnet test /tmp/$1/Hearth.Core.Tests.dll --filter FullyQualifiedName~LaneSpeedTests --logger "console;verbosity=detailed" | grep "OUT " | sed "s/OUT speed/OUT speed $1/"; }
-          for r in 1 2 3 4 5 6; do go base off; go mine off; go mine mine; go mine everyone; done; go mine new; go mine new
+          for r in 1 2 3 4 5; do go base off; go mine off; go mine mine; go mine everyone; done; for r in 1 2 3 4 5; do go mine station; go mine new; done
   parted:
     if: contains(github.event.head_commit.message, '[parted]')
     runs-on: ubuntu-latest
@@ -97,4 +97,4 @@ jobs:
       - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
       - run: |
           for s in 1 2 3 4 5 6 7 8 9 10 11 12; do echo "$((62000+s)) 45 0"; echo "$((62000+s)) 45"; done |
-            xargs -P3 -I{} sh -c 'HEARTH_PARTED=1 HEARTH_CRIME_STRESS="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ALaneAtBoilingPoint --logger "console;verbosity=detailed" | grep -E "OUT "; true'
+            xargs -P2 -I{} sh -c 'HEARTH_PARTED=1 HEARTH_CRIME_STRESS="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ALaneAtBoilingPoint --logger "console;verbosity=detailed" | grep -E "OUT "; true'

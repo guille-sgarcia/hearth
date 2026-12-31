@@ -29,8 +29,8 @@ public class LaneSpeedTests
             Life.Ensure(world);
             var crime = typeof(World).Assembly.GetType("Hearth.Core.Sim.Crime");
             void Call(string name, object with) => crime?.GetMethod(name, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, new[] { world, with });
-            Call("SetDark", mode == "new" ? "everyone" : mode);
-            if (mode == "new") Call("SetPetty", true);
+            Call("SetDark", mode == "new" ? "everyone" : mode == "station" ? "off" : mode);
+            if (mode is "new" or "station") Call("SetPetty", true);
             world.Clock.TimeScale = Time.PACE_SCALE[3];
             // (Two days first, for the compiler and the caches.)
             var warm = Life.Now(world) + 2 * 1440;

@@ -130,13 +130,17 @@ public class CrimeMeasure
             Life.Ensure(world);
             // (A third number, 0: the same without any of it, to tell what was there before.)
             var control = parts.Length > 2 && parts[2] == 0;
+            var (watch, ticks, people) = (new Stopwatch(), new List<double>(), 0.0);
             Crime.SetDark(world, control ? "off" : "everyone");
             world.Clock.TimeScale = Time.PACE_SCALE[3];
             var end = Life.Now(world) + days * 1440;
             var (next, day) = (0.0, world.Clock.Day);
             while (Life.Now(world) < end)
             {
-                SimLoop.Simulate(world, 0.5);
+                watch.Restart();
+                SimLoop.Simulate(world, Time.SUBSTEP);
+                ticks.Add(watch.Elapsed.TotalMilliseconds);
+                people += world.Agents.Count;
                 if (Life.Now(world) < next) continue;
                 next = Life.Now(world) + 30;
                 var state = world.Life!.Crime!;
@@ -193,6 +197,8 @@ public class CrimeMeasure
                 // (Go on from the copy now and then, as somebody who comes back does.)
                 if (day % 5 == 0) { back.Clock.TimeScale = world.Clock.TimeScale; world = back; }
             }
+            ticks = ticks.Skip(ticks.Count / 20).ToList();
+            Out($"busy {seed} {(control ? "off" : "full")} us per tick {ticks.Average() * 1000:0.0} people {people / Math.Max(1, ticks.Count) / 20 * 19:0.0} worst {ticks.Max():0.0} ms over30 {ticks.Count((t) => t > 30)} of {ticks.Count}");
             Out($"stress {seed}: {string.Join(" ", ends.Select((row) => $"{row.Key}:{row.Value}"))} | found after {string.Join(" ", found.Select((minutes) => $"{minutes:0}"))} min | against them {string.Join(" ", clues)} | lane {world.Agents.Count} | faults {faults.Count} {string.Join("; ", faults.Take(6))}");
             Assert.Empty(faults);
         }

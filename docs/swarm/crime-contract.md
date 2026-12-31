@@ -63,11 +63,26 @@ The small cases have a switch of their own, `Crime.Petty/SetPetty`: on in new ga
 - **B does:** own sightings at `Crime.Lead` (through `Detecting.Take`, so that `FoundBy`, `Stirred` and the event stay right) and searches at home after the warrant check.
 - Measuring: `docs/swarm/crime-trial.md`.
 
-## NOT THERE YET (A, next): do not call
-- After the deed, for the player: cleaning up, answering a blackmailer, fleeing. (`Aftermath.Confess` is there.)
-- Flight and planted clues for residents.
+## After the deed (A, there now)
+| What | Where |
+|---|---|
+| Somebody saw, and wants an answer | `After.Waiting(world)` → `CrimeCard` or null; answer `After.Do(world, me, "pay" or "refuse")`. No answer by `Until` is a no |
+| What the player's person can do about it | `After.Of(world, me)` → `CrimeCard` or null; `After.Do(world, me, choice.Id, choice.To)` with `alarm clean burn plant tell confess flee`. Null: done or on the way. Else the reason, in words. `CrimeChoice.Not` says beforehand why it cannot be done |
+| Leaving for good | `Flight`: the case closes with `Case.Fled`, `CrimeEvent` kind `fled`, `TreePerson.Left` (the tree says "left the lane on day N"). Whoever sat for it goes free. Residents may go too, at the earliest 16 days on |
+| Who comes to a hearing | `Hearing.Goers`, `Hearing.Came`; they sit on the station's benches |
+| What stays on the lane | `Mourning`: the empty post at work, the house nobody takes for a week, "Nobody has answered for ...", work that turns a convicted person down, parole |
+| The name it leaves | `Repute` rule `jailed`: "Has been in jail" on the person card |
+
+`CrimeCard` has the shape of a story card (title, cause, text, choices with a hint, until, by), so one view can draw both. The cards are for the played person alone and never say what police have or what was missed.
+
+**New for B.** `SuspectView.Risks` (from `Law.Risks(world, caseId, who)`): what one takes on by charging them now, in words, such as "Only one witness, not checked". Show it before the arrest is made. It changes no odds. After an acquittal the person goes home at once, with their work and their day back.
+
+When somebody leaves or dies, `LifeSave.LetGo(world)` drops what still names them, by the same rules as loading.
+
+## NOT THERE YET (A): do not call
+- Residents planting clues on others. (The player can.)
 - The small cases: `Crime.Petty` can be on, but nothing makes them yet.
-- Rows for the "Dark stories" setting: `Crime.DarkOf`, `SetDark`, `DarkLabel` and `Crime.DARK` are there and final.
+- Rows for the "Dark stories" setting in the interface: `Crime.DarkOf`, `SetDark`, `DarkLabel` and `Crime.DARK` are there and final.
 
 ## For tests
 `CrimeSample.Stage(world)` (game/tests/Sim) sets up a solvable case with real witnesses, a fading print and a lab clue.
