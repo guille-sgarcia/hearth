@@ -229,7 +229,7 @@ public class CrimePathTests
         MakePlayer(world, DOER);
         var me = P(world, DOER);
         var plan = Begin(world);
-        Assert.Contains("day", PlotCards.Do(world, me, "habits"));
+        Assert.Contains("Not before", PlotCards.Do(world, me, "habits"));
         plan.Next = 0;
         Assert.Contains("way", PlotCards.Do(world, me, "thing"));
         plan.Way = "cup";
