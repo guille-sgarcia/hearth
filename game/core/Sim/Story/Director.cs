@@ -353,6 +353,13 @@ public static class Director
             Life.Tell(world, line, Who(view), false, "story", own ? 62 : 46);
             return line;
         }
+        // (It could not even be begun: the marks were gone, say.)
+        if (!told.Done)
+        {
+            state.Past[^1].Done = false;
+            Life.Tell(world, line, Who(view), false, "story", own ? 56 : 40);
+            return line;
+        }
         // They have set out, and that is all that has happened yet.
         if (Errands.Begin(view, answer.Goes)) return line;
         line = view.Def.Doing(answer.Goes)!.Missed(view);

@@ -193,6 +193,12 @@ public static partial class Situations
         larder.Servings -= 1;
         return true;
     }
+    /// <summary>Back in the larder it came out of: it was not eaten, and nobody was at fault.</summary>
+    static string Back(StoryView v, string line)
+    {
+        if (v.World.Objects.FirstOrDefault((obj) => obj.ChunkId == v.Me.HomeChunkId && Food(obj)) is { } larder) larder.Servings += 1;
+        return line;
+    }
     static bool HasFood(StoryView v, Agent of) => v.World.Objects.Any((obj) => obj.ChunkId == of.HomeChunkId && Food(obj) && obj.Servings >= 1);
     static void Feed(Agent who, double by) => who.Needs.Hunger = Needs.ClampNeed(who.Needs.Hunger + by);
     static void Company(Agent who, double by) => who.Needs.Social = Needs.ClampNeed(who.Needs.Social + by);

@@ -204,7 +204,7 @@ public static partial class Situations
                     Mood(v, v.Other!, "A whole night", 8, "content", 24);
                     return $"{v.M} is looking after {v.What} until tomorrow, so that {v.O} can sleep";
                 }, (v) => $"{v.M} and {v.O} did not meet, and {v.What} stayed at home"),
-                D("soup", (v) => new Going("door:" + v.Other!.HomeChunkId, $"Soup for {v.O}", 2, v.Me) { Act = "stay", Carry = true, Until = Now(v) + 400 }, (v) => { Feed(v.Other!, 30); Feel(v, v.Other!, v.Me, ("friendship", 7), ("trust", 5)); return $"{v.M} left a pot of soup at {v.O}'s door"; }, (v) => $"{v.M} never got to {v.O}'s with the soup"),
+                D("soup", (v) => new Going("door:" + v.Other!.HomeChunkId, $"Soup for {v.O}", 2, v.Me) { Act = "stay", Carry = true, Until = Now(v) + 400 }, (v) => { Feed(v.Other!, 30); Feel(v, v.Other!, v.Me, ("friendship", 7), ("trust", 5)); return $"{v.M} left a pot of soup at {v.O}'s door"; }, (v) => Back(v, $"{v.M} never got to {v.O}'s with the soup, and has put it back")),
                 D("sink", (v) => Sink(v, v.Other!.HomeChunkId) is { } sink ? At(sink, $"Washing up at {v.O}'s", 40, v.Me) : null, (v) => { Tire(v.Me, 7); Life.Untidy(v.World, v.Other!.HouseholdId, -40); Feel(v, v.Other, v.Me, ("friendship", 8)); Mood(v, v.Other, "Somebody did the washing-up", 7, "happy", 24); return $"{v.M} did the washing-up at {v.O}'s"; }, (v) => $"{v.M} did not get to {v.O}'s sink"),
             },
         },

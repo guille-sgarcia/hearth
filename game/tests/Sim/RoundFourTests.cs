@@ -194,4 +194,168 @@ public class RoundFourTests(ITestOutputHelper output)
             }
         }
     }
+
+    // ---- 3: a birthday is a birthday all day
+
+    /// <summary>Nia turns fifty two days on, at this hour.</summary>
+    static World Birthday(double hour)
+    {
+        var w = SituationsTests.Set("birthday", out _);
+        var nia = P(w, "nia");
+        var pace = Lifespan.PaceOf(w, 49);
+        nia.AgeYears = 50 - ((Math.Floor(w.Clock.Day) + 2) * 1440 + hour * 60 - Life.Now(w)) / 1440 * pace;
+        Holiday(w);
+        Assert.True(Director.Start(w, "birthday", "mira"));
+        return w;
+    }
+
+    [Theory]
+    [InlineData("gift", 21.6)]
+    [InlineData("cake", 21.6)]
+    [InlineData("gift", 3)]
+    [InlineData("cake", 12)]
+    public void ABirthdayPresentIsGivenWhateverHourTheyWereBornAt(string choice, double hour)
+    {
+        var w = Birthday(hour);
+        var day = Math.Floor(w.Clock.Day);
+        Answer(w, choice);
+        SituationsTests.Until(w, 6, () => S(w).Errands.Count == 0);
+        output.WriteLine($"day {w.Clock.Day - day:0} {Time.FormatClock(w.Clock.Minute)}: {S(w).Past[^1].Line}");
+        Assert.True(S(w).Past.Single((row) => row.Kind == "birthday").Done, S(w).Past[^1].Line);
+        Assert.Equal(day + 2, Math.Floor(w.Clock.Day));
+    }
+
+    [Fact]
+    public void APresentThatCouldNotBeGivenIsPaidBack()
+    {
+        var w = Birthday(12);
+        double Marks() => w.Economy.Households.Single((home) => home.Id == "ash").Marks;
+        var marks = Marks();
+        Answer(w, "gift");
+        Assert.Equal(marks - 8, Marks());
+        // (She stops growing older, and has no birthday after all; or is never to be had, and the days run out.)
+        foreach (var never in new[] { false, true })
+        {
+            var one = Copy(w);
+            var errand = S(one).Errands.Single();
+            var def = Situations.Def("birthday")!;
+            var view = new StoryView(one, def, P(one, "mira"), P(one, "nia"), null, "50") { Id = errand.Id, Since = errand.Since, Ref = errand.Ref };
+            if (never) (errand.From, errand.Until) = (Life.Now(one) - 2, Life.Now(one) - 1);
+            else P(one, "nia").AgeYears = 41;
+            if (never) SimLoop.Simulate(one, 2);
+            else Assert.False(def.Doing("gift")!.Then(view).Done);
+            Assert.Equal(marks, one.Economy.Households.Single((home) => home.Id == "ash").Marks);
+        }
+    }
+
+    // ---- 6: what it came of is asked again
+
+    static void Know(World w, string a, string b, double familiarity, double friendship)
+    {
+        foreach (var row in new[] { SocialModel.Feelings(w, a, b), SocialModel.Feelings(w, b, a) }) (row.Familiarity, row.Friendship, row.Resentment) = (familiarity, friendship, 0);
+    }
+
+    static void Rivals(World w, string a, string b) => Bond(w, a, b).Feud = "rivals";
+
+    static PairBond Bond(World w, string a, string b)
+    {
+        if (Life.BondOf(w, a, b) is { } bond) return bond;
+        var made = string.CompareOrdinal(a, b) < 0 ? new PairBond { A = a, B = b } : new PairBond { A = b, B = a };
+        w.Life!.Bonds.Add(made);
+        return made;
+    }
+
+    [Theory]
+    [InlineData("hardly_known", "word", false)]
+    [InlineData("hardly_known", "ask", true)]
+    [InlineData("introduce", "both", false)]
+    [InlineData("introduce", "say", true)]
+    [InlineData("lost_touch", "call", false)]
+    [InlineData("lost_touch", "letter", true)]
+    public void ACardWhoseCauseHasGoneIsNeitherAnsweredNorCarriedOut(string kind, string choice, bool feud)
+    {
+        void Gone(World w)
+        {
+            var (a, b) = kind == "introduce" ? ("adele", "nia") : ("mira", "adele");
+            if (feud) Rivals(w, a, b);
+            else if (kind == "lost_touch") Bond(w, a, b).Stage = "good_friend";
+            else Know(w, a, b, 70, 60);
+        }
+        // While the card lies open.
+        var open = Card(kind, out _);
+        Holiday(open);
+        Gone(open);
+        var id = S(open).Open[0].Id;
+        var (ok, line) = Director.Answer(open, id, choice);
+        output.WriteLine(line);
+        Assert.False(ok);
+        Assert.Empty(S(open).Errands);
+        // Between the answer and the visit.
+        var going = Card(kind, out _);
+        Holiday(going);
+        Answer(going, choice);
+        Gone(going);
+        S(going).Errands[0].From = Life.Now(going);
+        Till(going, 3, () => S(going).Errands.Count == 0);
+        Assert.Empty(S(going).Errands);
+        Assert.False(S(going).Past[^1].Done);
+        Assert.Empty(S(going).Later);
+    }
+
+    [Theory]
+    [InlineData("hardly_known", "ask", true)]
+    [InlineData("hardly_known", "word", null)]
+    [InlineData("introduce", "both", true)]
+    [InlineData("introduce", "both", false)]
+    [InlineData("lost_touch", "call", null)]
+    [InlineData("lost_touch", "letter", null)]
+    public void NoGoodIsToldOfTwoWhoHaveFallenOutSince(string kind, string choice, bool? well)
+    {
+        var w = Card(kind, out _);
+        var ask = S(w).Open[0];
+        var def = Situations.Def(kind)!;
+        var view = new StoryView(w, def, P(w, ask.Me), P(w, ask.Other!), ask.Third == null ? null : P(w, ask.Third), ask.What) { Id = "s1", Since = Life.Now(w), Ref = ask.Ref, Well = well };
+        Rivals(w, kind == "introduce" ? ask.Other! : ask.Me, kind == "introduce" ? ask.Third! : ask.Other!);
+        var line = def.Answer(choice)!.Later!(view);
+        output.WriteLine(line);
+        Assert.Contains("fallen out", line);
+    }
+
+    // ---- 7: an evening takes an evening, and nobody is said not to have met who has
+
+    [Fact]
+    public void PractisingTakesTheEvening()
+    {
+        var w = Card("learn", out _);
+        Holiday(w);
+        var mira = P(w, "mira");
+        var skill = S(w).Open[0].What!;
+        var (before, began) = (Skills.Points(mira, skill), Life.Now(w));
+        Answer(w, "alone");
+        Assert.Equal(before, Skills.Points(mira, skill));
+        SituationsTests.Until(w, 2, () => S(w).Errands.SingleOrDefault()?.Met != null);
+        var met = Life.Now(w);
+        Assert.True(met - began > 60 && Commute.AtHome(mira));
+        SituationsTests.Until(w, 1, () => S(w).Errands.Count == 0);
+        output.WriteLine($"{Life.Now(w) - met:0} min: {S(w).Past[^1].Line}");
+        Assert.InRange(Life.Now(w) - met, 30, 70);
+        Assert.True(S(w).Past[^1].Done);
+        Assert.True(Skills.Points(mira, skill) > before);
+    }
+
+    [Fact]
+    public void AFailedEveningSaysOnlyHowTheyStand()
+    {
+        foreach (var friends in new[] { false, true })
+        {
+            var w = Card("introduce", out _);
+            var ask = S(w).Open[0];
+            var def = Situations.Def("introduce")!;
+            if (friends) Know(w, ask.Other!, ask.Third!, 60, 55);
+            var line = def.Answer("both")!.Later!(new StoryView(w, def, P(w, ask.Me), P(w, ask.Other!), P(w, ask.Third!), ask.What) { Id = "s1", Since = Life.Now(w), Well = false });
+            output.WriteLine(line);
+            Assert.DoesNotContain("not met again", line);
+            Assert.Equal(friends, line.Contains("come to like each other"));
+        }
+    }
 }

@@ -11,9 +11,18 @@ public static partial class Situations
     static (double Years, double Day)? Turns(StoryView v, Agent a) =>
         Lifespan.NextBirthday(v.World, Aging.YearsOf(a)) is { Days: < 4 } next && Math.Floor((Now(v) + next.Days * 1440) / 1440) is var day && day - Today(v) is >= 1 and <= 3 ? (next.Years, day) : null;
     static double BirthDay(StoryView v) => double.TryParse(v.Ref, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var day) ? day : Today(v);
-    static bool Older(StoryView v) => !double.TryParse(v.What, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var years) || Aging.YearsOf(v.Other!) >= years;
-    /// <summary>Taken to them once they have turned it: that day, or the next.</summary>
-    static Going OnTheDay(StoryView v, string label) => To(v.Me, v.Other!, label, 12, "kind", true) with { From = BirthDay(v) * 1440 + 10 * 60, Until = (BirthDay(v) + 1) * 1440 + 20 * 60 };
+    /// <summary>It is their birthday, all day long, whatever hour they turn it at; or it has been. (Somebody who has stopped growing older has none.)</summary>
+    static bool Older(StoryView v)
+    {
+        if (!double.TryParse(v.What, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var years) || Aging.YearsOf(v.Other!) >= years) return true;
+        return Lifespan.NextBirthday(v.World, Aging.YearsOf(v.Other!)) is { } next && next.Years == years && Math.Floor((Now(v) + next.Days * 1440) / 1440) <= Today(v);
+    }
+    /// <summary>What was paid for the present, back from the shop: it was nobody's fault that it was not given.</summary>
+    static string Returned(StoryView v, string why) { Sold(v, v.Me, 8); return $"{why}. {v.M} took the present back to the shop for eight marks"; }
+    /// <summary>Taken to them on the day, or on one of the two after it.</summary>
+    static Going OnTheDay(StoryView v, string label) => To(v.Me, v.Other!, label, 12, "kind", true) with { From = BirthDay(v) * 1440 + 10 * 60, Until = (BirthDay(v) + 2) * 1440 + 20 * 60 };
+
+    static string Soured(StoryView v) => $"{v.M} and {v.O} have fallen out since, and nothing more came of it";
 
     static Situation[] Neighbourly() => new Situation[]
     {
@@ -46,7 +55,8 @@ public static partial class Situations
                 return minds ? $"{v.O} is a little hurt that {v.M} never said thank you" : $"{v.O} did not expect any thanks, and thinks no less of {v.M}";
             }))
         {
-            Past = (v) => $"{v.M} has let the moment for thanking {v.O} go by",
+            Still = (v) => !BadBlood(v, v.Me, v.Other!),
+            Past = (v) => $"{v.M} and {v.O} have fallen out since, and nobody is thanking anybody",
             Errands = new[]
             {
                 D("thank", (v) => To(v.Me, v.Other!, $"To thank {v.O}", 12, "kind"), (v) =>
@@ -91,19 +101,19 @@ public static partial class Situations
             }))
         {
             Past = (v) => $"{v.O}'s birthday is over, and {v.M} had not decided what to do for it",
-            Still = (v) => v.Ref == null || Today(v) <= BirthDay(v) + 1,
+            Still = (v) => v.Ref == null || Today(v) <= BirthDay(v) + 2,
             Errands = new[]
             {
                 D("gift", (v) => OnTheDay(v, $"Taking {v.O} a birthday present"), (v) =>
                 {
-                    if (!Older(v)) return Fell($"{v.M} came with the present, but {v.O} has not turned {v.What} yet");
+                    if (!Older(v)) return Fell(Returned(v, $"{v.M} came with the present, but {v.O} has not turned {v.What} after all"));
                     Mood(v, v.Other!, "A birthday present", 7, "happy", 24);
                     Both(v, v.Me, v.Other!, ("friendship", 7), ("familiarity", 5)); Company(v.Me, 8);
                     return $"{v.M} gave {v.O} a birthday present";
-                }, (v) => $"{v.M} did not get to {v.O} with the birthday present, and still has it"),
+                }, (v) => Returned(v, $"{v.M} did not get to {v.O} with the birthday present")),
                 D("cake", (v) => OnTheDay(v, $"Taking {v.O} a birthday cake"), (v) =>
                 {
-                    if (!Older(v)) return Fell($"{v.M} came by, but {v.O} has not turned {v.What} yet");
+                    if (!Older(v)) return Fell($"{v.M} came by, but {v.O} has not turned {v.What} after all");
                     if (!TakeFood(v, v.Me)) return Fell($"{v.M} meant to bake {v.O} a cake, but there was no food left at home. {v.M} came with good wishes only");
                     Feed(v.Other!, 25); Learn(v, v.Me, "cooking", 5); Mood(v, v.Other!, "A birthday cake", 6, "happy", 24);
                     Both(v, v.Me, v.Other!, ("friendship", 7), ("familiarity", 5)); Company(v.Me, 8);
@@ -121,6 +131,7 @@ public static partial class Situations
             (v) => Say(v.Me, $"{v.M} misses {v.O}, and wonders whether to do something about it.", ("gruff", $"\"It's been too long,\" says {v.M}, thinking of {v.O}."), ("old", $"\"One should not let friends go,\" says {v.M}, thinking of {v.O}."), ("shy", $"\"Perhaps {v.O} would not want me to call,\" thinks {v.M}."), ("wag", $"\"I could call on {v.O},\" says {v.M}. \"I still have a face they might remember.\"")),
             A("call", (v) => $"Call on {v.O}", "An evening at their house, and you may be friends again", (v) => 0.3 + Soc(v) * 0.4 + Fond(v, v.Other) * 0.2, (v) => $"{v.M} is going to call on {v.O} {EveningWord(v)}").Goes("call").Then(3, 5, (v) =>
             {
+                if (BadBlood(v, v.Me, v.Other!)) return Soured(v);
                 Recall(v, v.Other!, "kind", $"{v.M} came to see me after all that time", v.Me, 0.6, 60);
                 Wants.Offer(v.World, v.Other!, "talk", v.Me.Id, $"Go and see {v.M}", true);
                 Both(v, v.Me, v.Other!, ("friendship", 6), ("trust", 5));
@@ -128,6 +139,7 @@ public static partial class Situations
             }),
             A("letter", "Write them a letter", "You can choose your words. They may not answer", (v) => 0.3 + Dil(v) * 0.25 - Soc(v) * 0.1, (v) => $"{v.M} has written to {v.O}, and is taking the letter over").Goes("letter").Then(2, 4, (v) =>
             {
+                if (BadBlood(v, v.Me, v.Other!)) return Soured(v);
                 var glad = Luck(v, "letter", 0.5 + Skills.Level(v.Me, "writing") * 0.1 + Fond(v, v.Other) * 0.2);
                 if (glad) Both(v, v.Me, v.Other!, ("friendship", 9), ("closeness", 6));
                 Recall(v, v.Me, "story", glad ? $"{v.O} answered my letter" : $"{v.O} never answered my letter", v.Other, glad ? 0.5 : -0.3, 50);
@@ -140,7 +152,8 @@ public static partial class Situations
                 return near ? $"{v.M} and {v.O} are on good terms again, without either of them planning it" : $"{v.M} and {v.O} still see little of each other";
             }))
         {
-            Past = (v) => $"{v.M} no longer thinks about calling on {v.O}",
+            Still = (v) => Apart(v) && !BadBlood(v, v.Me, v.Other!),
+            Past = (v) => BadBlood(v, v.Me, v.Other!) ? $"{v.M} and {v.O} have fallen out since, and there is no calling on them now" : $"{v.M} and {v.O} are friends again already",
             Errands = new[]
             {
                 D("call", (v) => Round(v, v.Other!, $"Calling on {v.O}", 45, "confide", v.Me, v.Other!), (v) =>
@@ -174,11 +187,7 @@ public static partial class Situations
                 Feel(v, v.Other!, v.Me, ("respect", 7));
                 return $"{v.M} thinks the lesson with {v.O} was worth the eight marks";
             }),
-            A("alone", "Practise alone", "It costs an evening's rest, and you may learn less", (v) => 0.4 - Soc(v) * 0.25 + Dil(v) * 0.1, (v) =>
-            {
-                Tire(v.Me, 8); Learn(v, v.Me, v.What!, 5);
-                return $"{v.M} practised alone, and is a little better at {Craft(v)}";
-            }).Then(3, 5, (v) =>
+            A("alone", "Practise alone", "An evening at home, and you may learn less", (v) => 0.4 - Soc(v) * 0.25 + Dil(v) * 0.1, (v) => $"{v.M} is going to practise {Craft(v)} at home {EveningWord(v)}").Goes("practise").Then(3, 5, (v) =>
             {
                 var kept = Dil(v) > 0.5;
                 if (kept) Learn(v, v.Me, v.What!, 5);
@@ -190,6 +199,11 @@ public static partial class Situations
             Past = (v) => $"{v.M} is as good at it as {v.O} by now, and needs no lesson",
             Errands = new[]
             {
+                D("practise", (v) => new Going("home:" + v.Me.HomeChunkId, $"Practising {Craft(v)}", 60, v.Me) { Act = "stay", From = Evening(v), Until = Evening(v) + 260 }, (v) =>
+                {
+                    Tire(v.Me, 8); Learn(v, v.Me, v.What!, 5);
+                    return $"{v.M} spent the evening practising alone, and is a little better at {Craft(v)}";
+                }, (v) => $"{v.M} did not get round to practising that evening") with { Anyway = true },
                 D("lesson", (v) => Round(v, v.Other!, $"A lesson in {Craft(v)}", 55, "kind", v.Me, v.Other!), (v) =>
                 {
                     Learn(v, v.Me, v.What!, 10); Tire(v.Other!, 4);
@@ -215,13 +229,15 @@ public static partial class Situations
             (v) => $"{v.M} could do something about that, and wonders what {v.O} would think.",
             A("ask", (v) => $"Ask {v.O} round for the evening", "An evening with somebody new. You may or may not get on", (v) => 0.2 + Soc(v) * 0.55, (v) => $"{v.M} has asked {v.O} round {EveningWord(v)}").Goes("evening").Then(3, 5, (v) =>
             {
+                if (BadBlood(v, v.Me, v.Other!)) return Soured(v);
                 var well = v.Well != false;
                 Recall(v, v.Other!, well ? "kind" : "story", well ? $"{v.M} asked me round, when we hardly knew each other" : $"Spent an evening at {v.M}'s, and we had little to say", v.Me, well ? 0.55 : 0.05, 52);
                 if (well) Wants.Offer(v.World, v.Other!, "talk", v.Me.Id, $"Go and see {v.M}", true);
-                return well ? $"{v.O} would like to see more of {v.M}" : $"{v.O} and {v.M} greet each other now, and leave it at that";
+                return well ? $"{v.O} would like to see more of {v.M}" : Strangers(v) ? $"{v.O} and {v.M} still hardly know each other" : $"{v.O} and {v.M} have got to know each other better since that evening";
             }),
             A("word", "Go over and say hello", "A few minutes, and no more than a beginning", (v) => 0.35 + Dil(v) * 0.15, (v) => $"{v.M} is going to say hello to {v.O}").Goes("hello").Then(2, 4, (v) =>
             {
+                if (BadBlood(v, v.Me, v.Other!)) return Soured(v);
                 Both(v, v.Me, v.Other!, ("familiarity", 5), ("friendship", 4));
                 Recall(v, v.Other!, "story", $"{v.M} came over to say hello", v.Me, 0.3, 44);
                 return $"{v.O} was glad that {v.M} came over to say hello";
@@ -233,7 +249,8 @@ public static partial class Situations
                 return known ? $"{v.M} and {v.O} have got to know each other after all" : $"{v.M} and {v.O} still hardly know each other";
             }))
         {
-            Past = (v) => $"{v.M} let it be, and has not gone to see {v.O}",
+            Still = (v) => Strangers(v) && !BadBlood(v, v.Me, v.Other!),
+            Past = (v) => BadBlood(v, v.Me, v.Other!) ? $"{v.M} and {v.O} have fallen out since" : $"{v.M} and {v.O} have got to know each other already",
             Errands = new[]
             {
                 D("evening", (v) => Round(v, v.Me, $"An evening at {v.M}'s", 45, "chat", v.Me, v.Other!), (v) =>
@@ -261,10 +278,13 @@ public static partial class Situations
             (v) => $"{v.M} thinks {v.O} and {v.T} might get on.",
             A("both", "Ask them both round", "An evening for three. They may not get on", (v) => 0.2 + Soc(v) * 0.5, (v) => $"{v.M} has asked {v.O} and {v.T} round {EveningWord(v)}").Goes("three").Then(3, 5, (v) =>
             {
+                if (BadBlood(v, v.Other!, v.Third!)) return $"{v.O} and {v.T} have fallen out since that evening at {v.M}'s";
                 if (v.Well == false)
                 {
-                    Recall(v, v.Me, "story", $"{v.O} and {v.T} did not take to each other", v.Other, -0.1, 44);
-                    return $"{v.O} and {v.T} have not met again since that evening";
+                    // (Whether they have met since nobody has written down; how they feel about each other is known.)
+                    var better = Warm(v, v.Other!, v.Third!) >= 20;
+                    Recall(v, v.Me, "story", better ? $"{v.O} and {v.T} came round to each other after all" : $"{v.O} and {v.T} did not take to each other", v.Other, better ? 0.2 : -0.1, 44);
+                    return better ? $"{v.O} and {v.T} have come to like each other after all, though not that evening" : $"{v.O} and {v.T} still do not think much of each other";
                 }
                 foreach (var one in new[] { v.Other!, v.Third! }) Recall(v, one, "kind", $"{v.M} introduced us", v.Me, 0.55, 54);
                 Both(v, v.Other!, v.Third!, ("friendship", 6), ("familiarity", 6));
@@ -274,17 +294,18 @@ public static partial class Situations
             {
                 var met = !Unmet(v, v.Other!, v.Third!);
                 Recall(v, v.Other!, "story", $"{v.M} thought I should get to know {v.T}", v.Me, met ? 0.35 : 0.1, 44);
-                return met ? $"{v.O} and {v.T} know each other better now" : $"{v.O} and {v.T} still hardly know each other";
+                return BadBlood(v, v.Other!, v.Third!) ? $"{v.O} and {v.T} have met, and have fallen out" : met ? $"{v.O} and {v.T} know each other better now" : $"{v.O} and {v.T} still hardly know each other";
             }),
             A("leave", "Leave it to them", "It costs nothing, and they may never meet", (v) => 0.4 - Soc(v) * 0.25, (v) => $"{v.M} decided not to arrange anything between {v.O} and {v.T}").Then(4, 6, (v) =>
             {
                 var met = !Unmet(v, v.Other!, v.Third!);
                 Recall(v, v.Me, "story", met ? $"{v.O} and {v.T} got to know each other without my help" : $"{v.O} and {v.T} still hardly know each other", v.Other, met ? 0.2 : 0, 40);
-                return met ? $"{v.O} and {v.T} have got to know each other without {v.M}'s help" : $"{v.O} and {v.T} still hardly know each other";
+                return BadBlood(v, v.Other!, v.Third!) ? $"{v.O} and {v.T} have met without {v.M}'s help, and have fallen out" : met ? $"{v.O} and {v.T} have got to know each other without {v.M}'s help" : $"{v.O} and {v.T} still hardly know each other";
             }))
         {
-            Still = (v) => !BadBlood(v, v.Other!, v.Third!),
-            Past = (v) => $"{v.O} and {v.T} have fallen out, and there is no use in asking them round",
+            Still = (v) => Unmet(v, v.Other!, v.Third!) && !BadBlood(v, v.Me, v.Other!) && !BadBlood(v, v.Me, v.Third!),
+            Past = (v) => BadBlood(v, v.Other!, v.Third!) ? $"{v.O} and {v.T} have fallen out, and there is no use in asking them round"
+                : BadBlood(v, v.Me, v.Other!) || BadBlood(v, v.Me, v.Third!) ? $"{v.M} has fallen out with {(BadBlood(v, v.Me, v.Other!) ? v.O : v.T)} since, and is not introducing anybody" : $"{v.O} and {v.T} have got to know each other already",
             Errands = new[]
             {
                 D("three", (v) => Round(v, v.Me, $"An evening at {v.M}'s", 45, "chat", v.Me, v.Other!, v.Third!), (v) =>
@@ -304,5 +325,9 @@ public static partial class Situations
         },
     };
 
+    /// <summary>They hardly know each other: a little more than when it came up, and it is still so.</summary>
+    static bool Strangers(StoryView v) => F(v, v.Me, v.Other!) is { Familiarity: < 32, Friendship: < 28 };
+    /// <summary>They were friends, drifted apart, and are not friends again.</summary>
+    static bool Apart(StoryView v) => Life.BondOf(v.World, v.Me.Id, v.Other!.Id)?.Stage is not ("friend" or "good_friend" or "close_friend");
     static bool Unmet(StoryView v, Agent a, Agent b) => a.Id != b.Id && a.HouseholdId != b.HouseholdId && (F(v, a, b).Familiarity + F(v, b, a).Familiarity) / 2 < 18 && !BadBlood(v, a, b);
 }
