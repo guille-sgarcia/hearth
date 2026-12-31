@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Hearth.Core.Building;
 using Hearth.Core.Menu;
 using Hearth.Core.Sim;
@@ -21,6 +22,23 @@ public class LaneOpeningTests : IDisposable
 
     static string Source(string file, [CallerFilePath] string here = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, file));
+
+    [Fact]
+    public void GablesBelongToTheRoofSoTheyLeaveWithTheCeiling()
+    {
+        using var file = new BinaryReader(File.OpenRead(Source("../../../public/models/cinder-lane.glb")));
+        file.BaseStream.Position = 12; // First GLB chunk follows the header.
+        var length = file.ReadInt32();
+        Assert.Equal(0x4E4F534A, file.ReadInt32()); // JSON
+        using var document = JsonDocument.Parse(file.ReadBytes(length));
+        var gables = document.RootElement.GetProperty("nodes").EnumerateArray()
+            .Where(node => node.TryGetProperty("name", out var name) && name.GetString()!.Contains("_gable_"))
+            .ToArray();
+        Assert.NotEmpty(gables);
+        Assert.All(gables, node => Assert.True(
+            node.GetProperty("extras").GetProperty("hearth_kind").GetString() == "roof",
+            node.GetProperty("name").GetString()));
+    }
 
     [Theory]
     [InlineData("birch-house")]
