@@ -20,6 +20,12 @@ public sealed partial class DrawnHouse
         if (_checked) return;
         _checked = true;
         var initial = _model!;
+        if (PlayHouse.OnFetched(true, false, false, 1, 2, 1, 2) != PlayHouse.FetchResult.Retry)
+            throw new Exception("Aborted build open lost the completed fetch");
+        if (PlayHouse.OnFetched(false, true, true, 1, 2, 2, 1) != PlayHouse.FetchResult.Retry ||
+            PlayHouse.OnFetched(false, true, false, 1, 2, 1, 3) != PlayHouse.FetchResult.Retry ||
+            PlayHouse.OnFetched(false, true, false, 2, 1, 2, 1) != PlayHouse.FetchResult.Present)
+            throw new Exception("Immediate presentation accepted a stale fetch or rejected its replacement");
         BuildMode.CheckPreview(initial);
         var bookcase = new Card { Kind = "prop", Catalog = "bookcase", Finish = "walnut" };
         PrepareShopPiece(bookcase, false);
@@ -121,8 +127,51 @@ public sealed partial class DrawnHouse
         Check("other floor", bought);
         state.Player = null;
         Check("return", initial);
+        var camera = _view.Camera.GlobalPosition;
+        try
+        {
+            _view.Camera.GlobalPosition = new Vector3(10, 40, 8);
+            current.Step(1);
+            if (!current.Closed) throw new Exception("Expected closed roof");
+            Check("closed roof", initial with { Furniture = [.. initial.Furniture, bed with { Position = new(8.5, 10.5) }] });
+            if (current.House.Pieces[bed.Id].Visible) throw new Exception("Bed visible through closed roof");
+        }
+        finally { _view.Camera.GlobalPosition = camera; }
+
+        var food = Hearth.Core.Building.Model.CloneModel(initial);
+        foreach (var id in new[] { "pantry", "larder" })
+        {
+            food.Furniture.Add(new FurniturePiece { Id = "test-" + id, Kind = "food_storage",
+                Catalog = id == "larder" ? id : null, Position = new(id == "larder" ? 7.5 : 9.5, 11) });
+            food.Storage["test-" + id] = new FoodStorageState { Capacity = 12 };
+        }
+        Check("empty cupboards", food);
+        var stocked = Hearth.Core.Building.Model.CloneModel(food);
+        foreach (var id in new[] { "test-pantry", "test-larder" })
+            stocked.Storage[id].Items.Add(new StoredFood { Id = id, Name = "bread", Portions = 2 });
+        Check("stocked cupboards", stocked);
+        Check("emptied cupboards", food);
+        Check("restore", initial);
         if (current.TryFurniture(initial with { Openings = [] }, false) || current.TryFurniture(initial, true))
             throw new Exception("Structural edit skipped the redraw");
+        current.House.Free();
+        // One vase, well clear of any other prop. Exercise the real placement
+        // validator before comparing a carried object with a fresh drawing.
+        var empty = initial with { Furniture = [], Beds = new(), Storage = new() };
+        current = Full(empty);
+        var table = new FurniturePiece { Id = "table", Kind = "table", Position = new(8.5, 11), Footprint = new(1.1, .7) };
+        var vase = new FurniturePiece { Id = "vase", Kind = "prop", Catalog = "home/vase-flowers",
+            Position = new(8.7, 11), Footprint = new(.4, .4) };
+        var floor = empty with { Furniture = [vase] };
+        var supported = empty with { Furniture = [vase, table] };
+        Check("floor vase", floor);
+        Check("table under vase", supported);
+        var carried = Revise.TryMoveFurniture(supported, table.Id, new(9.5, 11.5), Math.PI / 2);
+        if (!carried.Ok || carried.Value.Furniture.First(p => p.Id == vase.Id).Position == vase.Position)
+            throw new Exception("Table did not carry vase: " + string.Join(", ", carried.Issues.Select(i => i.Message)));
+        Check("table carrying vase", carried.Value);
+        Check("undo table move", supported);
+        Check("sell table", floor);
         current.House.Free();
         GD.Print("PASS furniture suite");
     }
@@ -134,7 +183,10 @@ public sealed partial class DrawnHouse
             rows.Add($"{view.Name} {view.GetParent().Name} {view.Transform} {view.Visible}");
         foreach (var (id, node) in House.Pieces)
         {
-            rows.Add($"{id} {node.Transform} {House.Rest[id]}");
+            var use = node.HasMeta("hearth_use") ? node.GetMeta("hearth_use").AsString() : "<missing>";
+            rows.Add($"{id} {use} {node.Transform} {House.Rest[id]}");
+            foreach (var food in BuildKit.Walk(node).OfType<Node3D>().Where(n => n.Name.ToString().StartsWith("Food_")))
+                rows.Add($"{id} {food.Name} {food.Visible}");
             foreach (var mesh in BuildKit.Meshes(node))
                 for (int i = 0; i < mesh.Mesh.GetSurfaceCount(); ++i)
                 {

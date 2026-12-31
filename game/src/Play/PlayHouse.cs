@@ -87,6 +87,18 @@ public partial class PlayHouse : Node3D
     internal static bool CanPresent(bool dirty, long fetchedWorld, double fetchedRevision, long world, double revision) =>
         !dirty && world == fetchedWorld && revision == fetchedRevision;
 
+    internal enum FetchResult { Retry, Present, Defer }
+
+    internal static FetchResult OnFetched(bool building, bool immediate, bool dirty,
+        long fetchedWorld, double fetchedRevision, long world, double revision)
+    {
+        // Opening can fail without a Changed event. Never acknowledge a drawing
+        // we could neither show nor retain, even when the revisions match.
+        if (building || !CanPresent(dirty, fetchedWorld, fetchedRevision, world, revision))
+            return FetchResult.Retry;
+        return immediate ? FetchResult.Present : FetchResult.Defer;
+    }
+
     public override void _Process(double delta)
     {
         if (_build.Active) return;
@@ -116,15 +128,20 @@ public partial class PlayHouse : Node3D
         {
             var (models, bath) = await _session.Sim.Ask((world) =>
                 (world.Buildings.Values.Where(Occupy.Placed).Select(Hearth.Core.Building.Model.CloneModel).ToList(), Hearth.Core.Sim.BuildLife.AshBathOn(world)));
+            var snap = _session.Snapshot;
+            var result = OnFetched(_build.Active, _shells.Views.Length == 0 || _detached, _dirty,
+                version, revision, snap.WorldVersion, snap.BuildRevision);
+            if (result == FetchResult.Retry)
+            {
+                _dirty = true;
+                return;
+            }
             _revision = revision;
             _version = version;
             // The sim can reply after drawing, in the frame that also received
             // the new household. Apply the complete edit before the next cut.
-            if (!_build.Active)
-            {
-                if (_shells.Views.Length == 0 || _detached) Show(models, bath);
-                else _pending = (models, bath);
-            }
+            if (result == FetchResult.Present) Show(models, bath);
+            else _pending = (models, bath);
         }
         catch (Exception error)
         {
