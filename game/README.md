@@ -1,5 +1,7 @@
 # Hearth on Godot 4 (C#)
 
+For new 3D assets, follow the [model standard](../docs/MODEL-STANDARD.md).
+
 This is the game. It was ported from the TypeScript and Three.js build in `../src`, which stays in the tree for reference. A smaller parallel Godot rewrite (`godot/` and `sim/`) was retired in its favour; what it had that this build lacked (residents for the four empty houses and their shifts, the clinic and reading-room shells) was ported here.
 
 ## Why
