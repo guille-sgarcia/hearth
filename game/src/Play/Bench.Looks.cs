@@ -13,12 +13,11 @@ public partial class Bench
     const float PlayPitch = 50 * MathF.PI / 180;
     static readonly Stop[] LooksStops =
     [
-        new("birchcheck", new(-11.215f,1.23f,11.32f), 3.05f, 0.58f, 5.4f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
-        new("cedarcheck", new(-25.67f,1.23f,11.32f), 3.05f, 0.58f, 5.4f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
-        new("maplecheck", new(14.5f,1.23f,-23.32f), 0.21f, 0.58f, 5.4f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
-        new("willowcheck", new(-8.83f,1.23f,-23.32f), 0.21f, 0.58f, 5.4f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
-        new("mosscheck", new(-25.67f,1.23f,-22.32f), 0.21f, 0.58f, 5.4f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
-        new("orchardcheck", new(30.5f,1.23f,-22.32f), 0.21f, 0.58f, 5.4f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
+        new("sinkwork", new(7.91f,1.14f,7.56f), 3.66f, 0.55f, 3.6f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
+        new("sinkdetail", new(7.97f,1.14f,7.57f), 3.55f, 0.67f, 2.1f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
+        new("sinkdrain", new(7.97f,1.17f,7.57f), 3.32f, 0.97f, 1.75f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
+        new("darkjamb", new(9.86f,1.37f,3.05f), 0.45f, 0.25f, 2.16f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
+        new("litjamb", new(9.86f,1.37f,3.05f), 0.45f, 0.25f, 2.16f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
         new("twelve", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve standing, 50 degrees down"),
         new("day-talk", new(22, 1.15f, -6), 0.32f, 0.16f, 2.9f, 12, WeatherKind.Clear, Cast.Wardrobe, "noon"),
         new("dusk", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 18.75f, WeatherKind.Clear, Cast.Wardrobe, "evening"),

@@ -316,6 +316,12 @@ public partial class Bench : Node
         _allocated = 0;
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
+        if (s.Name == "litjamb")
+        {
+            var lamp = new OmniLight3D { LightEnergy=2.5f, OmniRange=2f };
+            GetTree().Root.AddChild(lamp);
+            lamp.GlobalPosition = new Vector3(10.18f,1.6f,3.62f);
+        }
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;
