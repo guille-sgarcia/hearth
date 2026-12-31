@@ -13,7 +13,7 @@ def table(path):
     rows = data['stops']
     assert data['build'] == 'release' and data['window'] == '160x90'
     plant = rows[-1]['variant'] in ('plant-none', 'leaf-none')
-    grouped = rows[-1]['variant'] in ('lamp-guard', 'm60-fxaa', 'lamp-guard-avatar-base')
+    grouped = rows[-1]['variant'] in ('lamp-guard', 'm60-fxaa', 'lamp-guard-avatar-base', 'lamp-guard-study-base')
     lamps = rows[-1]['variant'] == 'lamp-none'
     trial = grouped or lamps or plant or rows[-1]['variant'] == 'm60'
     if trial:

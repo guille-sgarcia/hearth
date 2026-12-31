@@ -78,6 +78,29 @@ for run in "$@"; do
       export SPEED_STAGES=1 SPEED_PRESETS=medium SPEED_NATIVE=1 EARLIER=0
       if [[ $index == home-tiny* ]]; then export SPEED_TINY=1; size=160x90; fi
       args+=(--bench-stops=ash-home --bench-frames=51,480 --passers=off --walls=cut --hud=off);;
+    masks-*|mist-*|wall-*|weather-*|atlas-*)
+      export SPEED_TINY=1 SPEED_STAGES=1
+      size=160x90
+      frames=65,90
+      variants=()
+      if [[ $index == masks-* || $index == mist-* ]]; then
+        groups=(ceiling bed spots sky dual)
+        if [[ $index == mist-* ]]; then groups=(small depth atlas levels); fi
+        for cut in "${groups[@]}"; do
+          variants+=(lamp-guard-study-base "lamp-guard-study-$cut" "lamp-guard-study-$cut" lamp-guard-study-base)
+        done
+      else
+        variants=(lamp-guard-study-base lamp-guard-study-dual)
+        if [[ $index == weather-* ]]; then variants=(lamp-guard-study-base lamp-guard-study-small lamp-guard-study-depth); fi
+        if [[ $index == atlas-* ]]; then variants=(lamp-guard-study-base lamp-guard-study-atlas lamp-guard-study-levels); fi
+        export SPEED_PROOF=1
+        args+=("--bench-shots=$stem")
+        frames=80,10
+      fi
+      SPEED_CUTS=$(IFS=,; echo "${variants[*]}")
+      SPEED_PRESETS=$(printf 'medium,%.0s' "${variants[@]}")
+      export SPEED_CUTS SPEED_PRESETS
+      args+=("--bench-stops=${index#*-}" "--bench-frames=$frames" --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
     avatar-*|feet-*)
       export SPEED_TINY=1 SPEED_STAGES=1
       size=160x90
