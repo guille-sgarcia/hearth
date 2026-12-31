@@ -86,11 +86,12 @@ public class BodiesInMotionTests
     [Theory]
     [InlineData("mini", "sit", 0.3)]
     [InlineData("mini", "stairs", 0.3)]
-    [InlineData("skirt-heavy", "sit", 1.0)]
+    [InlineData("skirt-heavy", "sit", 0.5)]
     [InlineData("skirt-heavy", "stairs", 1.0)]
     public void NoSpotOfLegComesThrough(string look, string motion, double most)
     {
-        var r = new Holes(new Mannequin(Person(look))) { Closed = true }.Look(Motion(motion), 3);
+        // (Dressed for this alone: the cloth of the ones they share is in motion in some other test at the same time.)
+        var r = new Holes(new Mannequin(FigureParts.Of(Person(look).Person.Look).Dress())) { Closed = true }.Look(Motion(motion), 1); // (every frame: a third of them let it through)
         Assert.True(r.Most < most, $"{look} {motion}: a spot of {r.Most:0.0} cm² at {r.At}");
     }
 

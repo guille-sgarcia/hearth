@@ -39,6 +39,8 @@ public partial class PeopleView : Node3D
         public bool Failed;
         /// <summary>This figure has just come and has not been stood in its place yet.</summary>
         public bool Fresh;
+        /// <summary>It has gone on from the figure they had, just as that stood: it is not to be stood anywhere first.</summary>
+        public bool Took;
         /// <summary>The figure there is of someone in the world before this one, who looked otherwise: nobody is shown until theirs is there.</summary>
         public bool Stale;
         public float Floor;
@@ -250,9 +252,9 @@ public partial class PeopleView : Node3D
 
         // Another world has been put in: nobody goes from where they were in the last to where they are in this. Each is stood, sat or laid
         // there at once, as someone who has just come, and one who looked otherwise there is not shown as they were.
-        bool another = _world != long.MinValue && snap.WorldVersion != _world;
-        _world = snap.WorldVersion;
-        if (another) Arrive();
+        bool another = _elsewhere || _world != long.MinValue && snap.WorldVersion != _world;
+        _world = snap.WorldVersion; _elsewhere = false;
+        if (another) Begin();
 
         // The setting for how people are drawn has moved: everyone is looked at again, as if their look were new. They keep the figure
         // they have until the other one is there, cut or read back on the builder's thread, and one a frame is put in its place.
@@ -336,7 +338,7 @@ public partial class PeopleView : Node3D
             // sight: whoever changed clothes was gone for a tenth of a second.)
             if (rig.Fresh && person.Visible)
             {
-                rig.Fresh = false;
+                rig.Fresh = rig.Took = false;
                 person.Appear();
             }
             if (person.Visible) state.Bodies.Add(person.Position);
@@ -346,14 +348,18 @@ public partial class PeopleView : Node3D
 
     long _world = long.MinValue;
 
+    /// <summary>The next people it is told of are another world's, whatever their names (a view whose people are not the snapshot's own is told so).</summary>
+    public void Arrive() => _elsewhere = true;
+    bool _elsewhere;
+
     /// <summary>Everyone is as if they had just come: what was going on between them is over, and none of them is on the way from where they were.</summary>
-    public void Arrive()
+    void Begin()
     {
         foreach (var touch in _touches) touch.Release();
         _touches.Clear();
         foreach (var rig in _rigs.Values)
         {
-            rig.Fresh = true;
+            rig.Fresh = true; rig.Took = false;
             rig.MemoryStamp = rig.TalkStamp = -1; rig.React = (null, -1); rig.ReactLook = rig.Glance = rig.Using = null; rig.TouchStamp = double.NaN;
             rig.Give = Vector2.Zero; rig.FloorAt = (float.NaN, 0, 0, false);
             rig.Duvet?.Release(); rig.Duvet = null; rig.SeenAs = null;
@@ -445,6 +451,7 @@ public partial class PeopleView : Node3D
             }
             rig.Queued = false;
             rig.Failed = done.Person == null;
+            bool wasStale = rig.Stale;
             // (One asked for in the world before is not them either.)
             if (done.Person == null || rig.WantKey == done.Key) rig.Stale = false;
             if (done.Person == null)
@@ -457,6 +464,8 @@ public partial class PeopleView : Node3D
             GD.Print($"People: {done.Id} built in {(_notes.TryRemove(done.Id, out var note) ? note : "?")}, managed heap {GC.GetTotalMemory(false) / (1024 * 1024)} MB");
             var old = rig.Person;
             var person = done.Person;
+            // (In the same world, and seen as themselves: the new figure goes on from the very pose and touch of the old.)
+            bool goesOn = old != null && !wasStale && !rig.Fresh;
             person.Name = done.Id;
             uint own = 2166136261; foreach (char c in done.Id) own = (own ^ c) * 16777619; // (the same every time the game is opened)
             person.Manner = (int)((own ^ own >> 13) % 4);
@@ -472,7 +481,8 @@ public partial class PeopleView : Node3D
             using (Prof.Lap("arrive")) AddChild(person);
             if (old != null)
             {
-                person.MoveTo(old.Position.X, old.Position.Z, old.Rotation.Y);
+                if (goesOn) { person.TakeFrom(old); rig.Took = true; }
+                else person.MoveTo(old.Position.X, old.Position.Z, old.Rotation.Y);
                 old.QueueFree();
             }
             // The look moved on while this one was cut: cut the newer one.
@@ -605,7 +615,7 @@ public partial class PeopleView : Node3D
             if (place.Kind == PoseKind.Sit) yaw = under.Shape.Yaw;
         }
         // (Whoever was not here a moment ago is so already: they were drawn standing in the sofa they sit on, and let themselves down through it.)
-        if (rig.Fresh) { person.SetPose(place.Kind is PoseKind.Walk ? PoseKind.Idle : place.Kind, 0); person.Puppet.Put(); }
+        if (rig.Fresh && !rig.Took) { person.SetPose(place.Kind is PoseKind.Walk ? PoseKind.Idle : place.Kind, 0); person.Puppet.Put(); }
         else if (place.Kind is PoseKind.Idle or PoseKind.Walk)
         {
             if (person.Kind is not (PoseKind.Idle or PoseKind.Walk)) person.SetPose(PoseKind.Idle, 0.35f);

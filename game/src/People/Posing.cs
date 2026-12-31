@@ -104,6 +104,20 @@ public sealed partial class Posing
         HipsPos = _j[0];
     }
 
+    /// <summary>
+    /// Stand as another body does, before this one is posed for the first time: whoever is at a touch with it reaches for where it is, and reached for
+    /// a body at rest.
+    /// </summary>
+    public void TakeFrom(Posing old)
+    {
+        for (int b = 0; b < Bone.Count; b++) R[b].Q = old.R[b].Q;
+        HipsPos = _j[0] + (old.HipsPos - old._j[0]) * (_j[0].Y / old._j[0].Y);
+        (ShapeL, ShapeR, FloorY, CarrySide, CarryGrip, Cradle) = (old.ShapeL, old.ShapeR, old.FloorY, old.CarrySide, old.CarryGrip, old.Cradle);
+        (Top, LegsUp, Covered, Toward, Pillow, LegRoom) = (old.Top, old.LegsUp, old.Covered, old.Toward, old.Pillow, old.LegRoom);
+        Array.Copy(old._hung, _hung, _hung.Length);
+        if (old.Room is { } room) Room?.TakeFrom(room);
+    }
+
     /// <summary>The walk's phase rate (radians a second) for a figure moving at speed m/s (walkRate).</summary>
     public float WalkRate(float speed, float scale = 1)
     {

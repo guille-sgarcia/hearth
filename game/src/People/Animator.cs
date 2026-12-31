@@ -21,12 +21,13 @@ public sealed class Animator
     public readonly record struct State(PoseKind Kind, int Variant);
 
     readonly Posing P;
-    public readonly Mixer<State> Mix;
-    public readonly OneShots Shots = new();
+    public Mixer<State> Mix { get; private set; }
+    public OneShots Shots { get; private set; } = new();
     readonly PoseDelta _d = new(), _layer = new();
     readonly Quaternion[] _acc = new Quaternion[Bone.Count];
     readonly Random _rng;
-    readonly float _thigh, _shank, _idleOffset;
+    readonly float _thigh, _shank;
+    float _idleOffset;
     readonly Dictionary<int, (float Length, float Left, float Right)> _gaits = new();
 
     /// <summary>Walk cycles played so far (unwrapped; the fraction is where in the cycle the legs are).</summary>
@@ -43,7 +44,7 @@ public sealed class Animator
     /// <summary>The idle's own manner (a weight shift, a hand on the hip...): the variant it rests in.</summary>
     public int Manner;
     /// <summary>What they are at, played on the body.</summary>
-    public readonly ActPlayer Acts;
+    public ActPlayer Acts { get; private set; }
     /// <summary>What the head turns toward: yaw and pitch from the body's forward (radians), or null.</summary>
     public (float Yaw, float Pitch)? Look;
     /// <summary>The look as it is drawn now (yaw, pitch), for the eyes to lead it.</summary>
@@ -72,6 +73,22 @@ public sealed class Animator
         _own = new(Habit(1), Habit(2), Habit(3));
         Mix = new Mixer<State>(new State(PoseKind.Idle, 0));
         for (int b = 0; b < Bone.Count; b++) _acc[b] = Quaternion.Identity;
+    }
+
+    /// <summary>
+    /// Go on with what another body was doing, from the very moment it is at: a new figure for the same person (<see cref="Puppet.TakeFrom"/>).
+    /// The clocks themselves come over, so the other must not be stepped again.
+    /// </summary>
+    public void TakeFrom(Animator old)
+    {
+        (Mix, Shots, Acts) = (old.Mix, old.Shots, old.Acts);
+        (Cycles, _breath, _exertion, _nextShot, _nextShift, _nod) = (old.Cycles, old._breath, old._exertion, old._nextShot, old._nextShift, old._nod);
+        (_lookYaw, _lookPitch, _lookOn, Look) = (old._lookYaw, old._lookPitch, old._lookOn, old.Look);
+        (_variant, _kind, Manner, Mood) = (old._variant, old._kind, old.Manner, old.Mood);
+        (Talking, Speaking, Eating, Calm, Hold, Afar) = (old.Talking, old.Speaking, old.Eating, old.Calm, old.Hold, old.Afar);
+        Array.Copy(old._leans, _leans, _leans.Length);
+        // (Its own small habits are the person's, not the figure's.)
+        (_idleOffset, _own) = (old._idleOffset, old._own);
     }
 
     /// <summary>How far one walk cycle carries the body at this speed, and where in it each foot strikes.</summary>
@@ -280,7 +297,7 @@ public sealed class Animator
     float Weary => Style.Step == 0 ? 0 : Math.Clamp((Mood.Lids - 0.2f) * 5, 0, 1) * Math.Clamp(Mood.Slump * 2, 0, 1);
     float _nod;
     /// <summary>How this person carries themselves: the chest, the chin, the head to one side (-1 to 1 each).</summary>
-    readonly System.Numerics.Vector3 _own;
+    System.Numerics.Vector3 _own;
 
     /// <summary>The walk by the mood and the years: a trudge with the arms hanging, a spring in the step, a stamp; a child's skip.</summary>
     void Gaits(PoseDelta d, float speed)

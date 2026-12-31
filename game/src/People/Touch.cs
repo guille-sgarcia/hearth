@@ -57,6 +57,17 @@ public sealed class Touch
         from._was = null; _was = from; _near = MathF.Max(Off, -0.22f); // (they stand near already)
     }
 
+    /// <summary>One of the two has another body from now on: it goes on with that one, from where it is.</summary>
+    public void TakeOver(Puppet old, Puppet now)
+    {
+        _was?.TakeOver(old, now);
+        for (int i = 0; i < 2; i++) if (_who[i] == old) _who[i] = now;
+        if (old.Touch == this) old.Touch = null;
+        now.Touch = this;
+        // (Somebody who may not be at it is not put there by a change of clothes either.)
+        if (!May(Act, _who[0], _who[1])) Alive = false;
+    }
+
     public int RoleOf(Puppet p) => p == _who[0] ? 0 : 1;
     public Puppet Partner(Puppet p) => _who[1 - RoleOf(p)];
     public float Close => _begun ? Act.Close(Time, _seconds) : 0;
