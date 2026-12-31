@@ -56,6 +56,20 @@ public sealed class ClothSolver
     public const float LongestFrame = 0.12f;
     /// <summary>A body moved further than this in one frame, or faster than this (m/s), was put there: the cloth goes with it.</summary>
     public const float Leap = 0.45f, LeapSpeed = 9f;
+    /// <summary>
+    /// A body that turned or changed its pose by more than this in one frame (metres), and faster than this (m/s), did not move so: it was put
+    /// there, and its cloth is laid on it afresh. (All a body does by itself moves the cloth's place on it by 4 m/s at the most.)
+    /// </summary>
+    public const float Jump = 0.08f, JumpSpeed = 6f;
+    /// <summary>
+    /// How far the cloth may stray (<see cref="Stray"/>) before it is lost, and for how many frames: then it is laid on afresh too. Whatever
+    /// sent it there, caught on the wrong side of a leg it does not come back by itself.
+    /// </summary>
+    public float Lost = float.PositiveInfinity;
+    public const int LostFrames = 6;
+    /// <summary>How much of it may be folded back (<see cref="Folded"/>), and for how many frames more than this.</summary>
+    public const float FoldedMost = 0.26f;
+    public const int FoldedFrames = 24;
 
     struct Link { public int A, B; public float Rest, Pull, Push, Wa, Wb, Cut, Ease; }
 
@@ -108,6 +122,9 @@ public sealed class ClothSolver
     /// <summary>How long the body has been on what it is on (seconds).</summary>
     float _lain;
     bool _started, _fenced;
+    /// <summary>For how many frames it has been lost, how often it was laid on afresh for that without staying within its limits, and how long since it was last laid on.</summary>
+    int _lost, _tries;
+    float _sinceLaid = 10;
 
     public ClothSolver(int points, int capsules)
     {
@@ -185,10 +202,33 @@ public sealed class ClothSolver
     /// <summary>Forget all motion: the next frame starts at rest on the body.</summary>
     public void Restart() => _started = false;
 
+    /// <summary>The furthest any point's place on the body went in the last frame, but for what the body moved as a whole (metres).</summary>
+    public float Bend { get; private set; }
+    /// <summary>How often it was laid on the body afresh.</summary>
+    public int Laid { get; private set; }
+
+    /// <summary>
+    /// Asked before a frame is worked out, with <see cref="Target"/> set: is the cloth to be laid on the body afresh, as when it was put on?
+    /// So it is at first, after a jump into another pose or direction, and once it was lost.
+    /// </summary>
+    public bool Afresh(float dt)
+    {
+        if (!_started) return true;
+        var moved = Vector3.Zero;
+        for (int i = 0; i < Count; i++) moved += Ride[i] - _rode[i];
+        moved /= Math.Max(1, Count);
+        float bend = 0;
+        for (int i = 0; i < Count; i++) bend = MathF.Max(bend, (Target[i] - _from[i] - moved).LengthSquared());
+        Bend = bend = MathF.Sqrt(bend);
+        if (bend > (dt > 0 ? MathF.Max(Jump, JumpSpeed * MathF.Min(dt, 0.05f)) : 0.25f)) _started = false;
+        return !_started;
+    }
+
     /// <summary>One frame: <paramref name="dt"/> seconds in which the body went from where it was to <see cref="Target"/> and <see cref="Body"/>.</summary>
     public void Advance(float dt)
     {
-        if (!_started)
+        _sinceLaid += dt;
+        if (Afresh(dt))
         {
             _started = true;
             _left = 0;
@@ -197,7 +237,10 @@ public sealed class ClothSolver
             Array.Copy(Body, _bodyWas, Body.Length); Array.Copy(Body, _bodyLast, Body.Length);
             for (int i = 0; i < Count; i++) _off[i] = _offWas[i] = Target[i] - Ride[i];
             _seatWas = Seat;
-            Settle(80);
+            // (Jump upon jump, at the clock's highest speed, only the first is settled all the way.)
+            Settle(_sinceLaid < 0.25f ? 12 : 80);
+            _sinceLaid = 0;
+            Laid++;
             Draw(1);
             return;
         }
@@ -229,6 +272,14 @@ public sealed class ClothSolver
         _left = MathF.Max(0, _left - steps * StepSeconds);
         Draw(_left / StepSeconds);
         Keep();
+        if (Lost > 1) return;
+        // (Folded back it may be for a moment, a knee under it on a stair: that long it has to stay so.)
+        bool strays = Stray > Lost;
+        if (!strays && Folded <= FoldedMost) { _lost = _tries = 0; return; }
+        // (Lost again at once, what sends it off is still there: it is tried again after twice as long each time, not every few frames.)
+        if ((_lost += strays ? FoldedFrames / LostFrames : 1) < FoldedFrames << Math.Min(_tries, 5)) return;
+        _lost = 0; _tries++;
+        Restart();
     }
 
     void Keep()
@@ -467,15 +518,48 @@ public sealed class ClothSolver
         for (int i = 0; i < Count; i++) Out[i] = _free[i] == 0 ? Target[i] : Ride[i] + Vector3.Lerp(_offWas[i], _off[i], at);
         Near(Body, Out);
         Collide(Body, Seat, Out, false, true);
-        // Under the sitter the body may hold cloth well down in the seat: it is not drawn lower than a cushion gives (a chair's seat is thin).
+        // Under the sitter the body may hold cloth well down in the seat: it is not drawn lower than the top of the seat (a chair has little under that, and it hung out below).
         if (Seat.On && Seat.Edge < Ledge.Endless)
             for (int i = 0; i < Count; i++)
             {
                 if (!_sat[i] || _free[i] == 0) continue;
                 // (Less and less toward the edge: what hangs over that is left hanging.)
                 float inside = Seat.Edge - Vector3.Dot(Out[i], Seat.Forward);
-                Out[i].Y = MathF.Max(Out[i].Y, Seat.Top - 0.028f - 8 * MathF.Max(0, 0.06f - inside));
+                Out[i].Y = MathF.Max(Out[i].Y, Seat.Top - 0.006f - 8 * MathF.Max(0, 0.06f - inside));
             }
+    }
+
+    /// <summary>
+    /// How far the cloth is from where the body's skinning alone has it, over all its free points, as a share of what each may leave it by.
+    /// Hanging, blown about or drawn over a lap it stays under a third; rolled up round the hips it is not.
+    /// </summary>
+    public float Stray
+    {
+        get
+        {
+            float sum = 0; int free = 0;
+            for (int i = 0; i < Count; i++) if (_free[i] != 0) { sum += Vector3.Distance(Out[i], Target[i]) / _leash[i]; free++; }
+            return free == 0 ? 0 : sum / free;
+        }
+    }
+
+    /// <summary>
+    /// How much of the cloth is folded back: the share of its hanging points, the far ones counting most, that lie from where they hang another way than the
+    /// body's skinning alone has them (more than about sixty degrees). A skirt hitched up in tiers strays no further than a wind takes it, but is this.
+    /// </summary>
+    public float Folded
+    {
+        get
+        {
+            float back = 0, all = 0;
+            for (int i = 0; i < Count; i++)
+            {
+                int a = _anchor[i]; if (a < 0) continue;
+                var is_ = Out[i] - Out[a]; var due = Target[i] - Target[a];
+                all += _reachCut[i]; if (Vector3.Dot(is_, due) < 0.45f * due.LengthSquared()) back += _reachCut[i];
+            }
+            return all <= 0 ? 0 : back / all;
+        }
     }
 
     /// <summary>How far each link is from its length, as a share of it: the most stretched.</summary>

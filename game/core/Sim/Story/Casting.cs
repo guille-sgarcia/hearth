@@ -111,10 +111,12 @@ public static class Casting
             var person = cast.People[i];
             var next = new RngStream((uint)(Life.Hash(world, ids[i], "made") * uint.MaxValue)).Next;
             var parents = Family.PersonOf(state, ids[i])!.Parents;
-            var look = person.Look != null ? JsJson.CloneExact(person.Look) : LookFor(world, parents, person.Frame, person.Years, next);
+            var look = person.Look != null ? JsJson.CloneExact(person.Look) : LookFor(world, ids[i], parents, person.Frame, person.Years, next);
             if (person.Years < 5)
             {
                 var nature = person.Nature ?? NatureOf(world, ids[i]);
+                // (A face from the first day: the first load would give them one otherwise, and not the one they had been seen with.)
+                Heads.Fill(world, ids[i], look, true);
                 state.Infants.Add(new Infant { Id = ids[i], Name = NameOf(person), HouseholdId = home.Id, Years = Math.Max(0, person.Years), Look = look, Traits = nature, Fed = 85, Comfort = 85, Clean = 85, Rest = 80, CaredAt = Life.Now(world) });
                 Furnish.Cot(world, home.Id);
                 continue;
@@ -138,9 +140,9 @@ public static class Casting
     static readonly string[] GREY = { "#8c8c92", "#d8d4cc" };
 
     /// <summary>A look for somebody nobody has drawn: after their parents, if those are here, with hair as old as they are.</summary>
-    static LookV2 LookFor(World world, List<string> parents, string frame, double years, Func<double> next)
+    static LookV2 LookFor(World world, string id, List<string> parents, string frame, double years, Func<double> next)
     {
-        var look = Drawn(world, parents, frame, next);
+        var look = Drawn(world, id, parents, frame, next);
         var hair = look.Person.HairColor;
         var natural = LookData.NATURAL_HAIR.Contains(hair.Base);
         // (Green is for the young, and grey is not; between fifty and seventy it goes, for most.)
@@ -154,10 +156,10 @@ public static class Casting
         return look;
     }
 
-    static LookV2 Drawn(World world, List<string> parents, string frame, Func<double> next)
+    static LookV2 Drawn(World world, string id, List<string> parents, string frame, Func<double> next)
     {
-        var looks = parents.Select((id) => world.Agents.FirstOrDefault((agent) => agent.Id == id)?.Look?.Person).Where((look) => look != null).ToList();
-        return looks.Count > 0 ? Genetics.ChildOf(looks[0]!, looks[^1]!, LookData.CATALOGUE, next, frame) : LookRandom.RandomLook(LookData.CATALOGUE, next, frame);
+        var looks = parents.Select((one) => world.Agents.FirstOrDefault((agent) => agent.Id == one)?.Look?.Person).Where((look) => look != null).ToList();
+        return looks.Count > 0 ? Genetics.ChildOf(looks[0]!, looks[^1]!, LookData.CATALOGUE, next, frame) : Natural.Settle(LookRandom.RandomLook(LookData.CATALOGUE, next, frame), FormattableString.Invariant($"{world.Seed}:{id}"));
     }
 
     static void Own(World world, Household home)

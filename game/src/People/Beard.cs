@@ -41,6 +41,8 @@ public readonly struct Beard
     {
         var own = look.Text("beardColor");
         var c = LookPalette.Hair(own != "" ? own : look.HairColor);
+        // (Unless chosen, it grows in the hair's own tone and a little darker: never in a dye.)
+        if (own == "") c = Individual.Undyed(c) * 0.78f;
         // (Light goes through short hair: black drawn as black was a hole in the face.)
         return new Rgb(MathF.Max(c.R, 0.017f), MathF.Max(c.G, 0.012f), MathF.Max(c.B, 0.010f));
     }
@@ -62,7 +64,7 @@ public readonly struct Beard
         float top = Mathf.Lerp(_mouthY, _lipTop, arch), low = Mathf.Lerp(_mouthY, _lipLow, arch);
         float bare = 1 - (1 - Ease(_half, _half + 0.003f, x)) * Ease(low - 0.0025f, low - 0.0008f, y) * (1 - Ease(top + 0.0004f, top + 0.0018f, y)) * Ease(Before, Before + 0.01f, p.Z);
         float over = y + 0.007f * Ease(_half * 0.7f, _half * 1.2f, x);
-        float lip = (1 - Ease(_half * 1.05f, _half * 1.25f, x)) * Ease(top - 0.001f, top + 0.0012f, over)
+        float lip = (1 - Ease(_half * 0.86f, _half * 1.14f, x)) * Ease(top - 0.001f, top + 0.0012f, over)
             * (1 - Ease(_noseY - 0.0025f, _noseY + 0.001f, y + 0.006f * Ease(0.006f, 0.024f, x))) * (1 - Ease(_tipZ - 0.013f, _tipZ - 0.008f, p.Z)) * Ease(Before, Before + 0.01f, p.Z);
         float cheekTop = Mathf.Lerp(_eyeY - 0.012f, _mouthY + 0.010f, Ease(0.08f, 0.85f, fwd));
         float cheek = 1 - Ease(cheekTop - 0.004f, cheekTop + 0.003f, y), front = 1 - Ease(_ear - 0.01f, _ear + 0.05f, a);
@@ -75,14 +77,15 @@ public readonly struct Beard
             case 2: grown = lip; break;
             case 3:
                 float wide = _half * (0.95f - 0.3f * Ease(_lipLow - 0.012f, _chin, y));
-                float chin = (1 - Ease(wide - 0.003f, wide + 0.003f, x)) * (1 - Ease(_lipLow - 0.004f, _lipLow - 0.0015f, y)) * Ease(_chin - 0.008f, _chin - 0.003f, y) * Ease(Before - 0.01f, Before, p.Z);
+                float chin = (1 - Ease(wide - 0.009f, wide + 0.003f, x + 0.35f * MathF.Max(0, _chin + 0.012f - y))) * (1 - Ease(_lipLow - 0.011f, _lipLow - 0.002f, y + 0.25f * x)) * Ease(_chin - 0.008f, _chin - 0.003f, y) * Ease(Before - 0.01f, Before, p.Z);
                 grown = MathF.Max(lip, chin); break;
             case 4:
                 float band = (1 - Ease(jaw + 0.010f, jaw + 0.015f, y)) * Ease(jaw - 0.014f, jaw - 0.009f, y);
                 grown = cheek * front * MathF.Max(band * neck, (1 - Ease(0.12f, 0.24f, fwd)) * Ease(jaw - 0.006f, jaw, y)); break;
             case 5: grown = front * (1 - Ease(0.2f, 0.34f, fwd)) * Ease(_lobe + 0.004f, _lobe + 0.012f, y) * (1 - Ease(_eyeY - 0.004f, _eyeY + 0.004f, y)); break;
         }
-        return grown * bare;
+        // (Toward the ear it thins out into the sideburn.)
+        return grown * bare * Ease(_mouthZ - 0.119f, _mouthZ - 0.101f, p.Z);
     }
 
     /// <summary>In front of this depth is the front of the face.</summary>
@@ -103,7 +106,7 @@ float beard(vec3 p) {
 	float u = min(1.0, x / hw), arch = 1.0 - u * u, top = mix(beard_a.x, beard_a.z, arch), low = mix(beard_a.x, beard_a.w, arch);
 	float ahead = smoothstep(before, before + 0.01, p.z);
 	float bare = 1.0 - (1.0 - smoothstep(hw, hw + 0.003, x)) * smoothstep(low - 0.0025, low - 0.0008, y) * (1.0 - smoothstep(top + 0.0004, top + 0.0018, y)) * ahead;
-	float lip = (1.0 - smoothstep(hw * 1.05, hw * 1.25, x)) * smoothstep(top - 0.001, top + 0.0012, y + 0.007 * smoothstep(hw * 0.7, hw * 1.2, x))
+	float lip = (1.0 - smoothstep(hw * 0.86, hw * 1.14, x)) * smoothstep(top - 0.001, top + 0.0012, y + 0.007 * smoothstep(hw * 0.7, hw * 1.2, x))
 		* (1.0 - smoothstep(beard_b.x - 0.0025, beard_b.x + 0.001, y + 0.006 * smoothstep(0.006, 0.024, x))) * (1.0 - smoothstep(beard_b.y - 0.013, beard_b.y - 0.008, p.z)) * ahead;
 	float cheek_top = mix(beard_c.x - 0.012, beard_a.x + 0.010, smoothstep(0.08, 0.85, fwd));
 	float cheek = 1.0 - smoothstep(cheek_top - 0.004, cheek_top + 0.003, y), front = 1.0 - smoothstep(ear - 0.01, ear + 0.05, a);
@@ -114,14 +117,14 @@ float beard(vec3 p) {
 	if (style == 2) grown = lip;
 	else if (style == 3) {
 		float wide = hw * (0.95 - 0.3 * smoothstep(beard_a.w - 0.012, beard_b.z, y));
-		grown = max(lip, (1.0 - smoothstep(wide - 0.003, wide + 0.003, x)) * (1.0 - smoothstep(beard_a.w - 0.004, beard_a.w - 0.0015, y)) * smoothstep(beard_b.z - 0.008, beard_b.z - 0.003, y) * smoothstep(before - 0.01, before, p.z));
+		grown = max(lip, (1.0 - smoothstep(wide - 0.009, wide + 0.003, x + 0.35 * max(0.0, beard_b.z + 0.012 - y))) * (1.0 - smoothstep(beard_a.w - 0.011, beard_a.w - 0.002, y + 0.25 * x)) * smoothstep(beard_b.z - 0.008, beard_b.z - 0.003, y) * smoothstep(before - 0.01, before, p.z));
 	}
 	else if (style == 4) {
 		float band = (1.0 - smoothstep(jaw + 0.010, jaw + 0.015, y)) * smoothstep(jaw - 0.014, jaw - 0.009, y);
 		grown = cheek * front * max(band * neck, (1.0 - smoothstep(0.12, 0.24, fwd)) * smoothstep(jaw - 0.006, jaw, y));
 	}
 	else if (style == 5) grown = front * (1.0 - smoothstep(0.2, 0.34, fwd)) * smoothstep(beard_c.y + 0.004, beard_c.y + 0.012, y) * (1.0 - smoothstep(beard_c.x - 0.004, beard_c.x + 0.004, y));
-	return grown * bare;
+	return grown * bare * smoothstep(beard_c.z - 0.119, beard_c.z - 0.101, p.z);
 }
 ";
 
@@ -149,7 +152,7 @@ float beard(vec3 p) {
         }
         if (tris.Count == 0) return;
         bool full = beard.Style == 7, upper = beard.Style == 2;
-        float dense = beard.Style switch { 7 => 150000, 6 => 170000, _ => 200000 };
+        float dense = beard.Style switch { 7 => 150000, 6 => 190000, 2 or 3 => 1100000, _ => 420000 };
         var random = new Random(7919 + beard.Style);
         float R() => (float)random.NextDouble();
         const int Wide = 2, Long = 3;
@@ -167,21 +170,22 @@ float beard(vec3 p) {
                 var root = At(a) + (At(b) - At(a)) * u + (At(c) - At(a)) * w;
                 var n = (Nm(a) * (1 - u - w) + Nm(b) * u + Nm(c) * w).Normalized();
                 float cover = beard.Cover(root);
-                if (cover < 0.12f + 0.8f * R() * R()) continue;
+                if (cover < 0.10f + 0.75f * R()) continue; // (thinning out hair by hair)
                 float x = MathF.Abs(root.X), sign = MathF.Sign(root.X == 0 ? R() - 0.5f : root.X);
                 bool lip = root.Y > beard._mouthY && x < beard._half * 1.25f && root.Z > beard._mouthZ - 0.03f;
                 float chin = (1 - Ease(beard._half * 0.6f, beard._half * 1.5f, x)) * (1 - Ease(beard._lipLow - 0.012f, beard._lipLow - 0.002f, root.Y)) * (lip ? 0 : 1);
                 // How it is combed: a moustache off the middle, the rest down, a little forward along the jaw.
                 var way = lip ? new Vector3(sign * (0.35f + 0.9f * Ease(0, beard._half, x)), -0.75f, 0.1f) : new Vector3(sign * -0.12f * (1 - chin), -1, 0.22f);
-                way += new Vector3(R() - 0.5f, (R() - 0.5f) * 0.5f, 0) * 0.55f;
+                way += new Vector3(R() - 0.5f, (R() - 0.5f) * 0.5f, 0) * (full ? 0.55f : 0.32f);
                 var along = way - n * way.Dot(n); along = along.LengthSquared() > 1e-6f ? along.Normalized() : Vector3.Down;
                 float length = lip ? MathF.Min(full || upper ? 0.0085f : 0.0065f, MathF.Max(0.0035f, (root.Y - beard._mouthY) * 1.05f) + 0.004f * Ease(beard._half * 0.6f, beard._half, x))
                     : full ? 0.0085f + 0.011f * chin + 0.003f * Ease(beard._mouthY, beard._chin, root.Y) : beard.Style == 3 ? 0.0095f : beard.Style == 6 ? 0.0055f + 0.002f * chin : 0.005f;
-                length *= (0.75f + 0.5f * R()) * (0.55f + 0.45f * cover);
-                float lift = (full && !lip ? 0.62f : 0.4f) * (0.7f + 0.6f * R()), width = (full ? 0.0017f : 0.0013f) * (0.8f + 0.5f * R());
+                length *= (full ? 0.75f + 0.5f * R() : 0.88f + 0.24f * R()) * (0.6f + 0.4f * cover);
+                float lift = (full && !lip ? 0.62f : 0.4f) * (0.7f + 0.6f * R()), width = (full ? 0.0017f : 0.00062f) * (0.8f + 0.5f * R());
                 var side = along.Cross(n).Normalized();
                 float seed = R(), shade = 0.5f * (0.78f + 0.3f * R());
-                int at = verts.Count, near = 1 - u - w > MathF.Max(u, w) ? a : u > w ? b : c;
+                int at = verts.Count, near = a; foreach (int one_ in new[] { b, c }) if (At(one_).DistanceSquaredTo(root) < At(near).DistanceSquaredTo(root)) near = one_;
+                if (At(near).DistanceTo(root) > 0.0042f) continue; // (it could not follow so far a point of the skin)
                 Array.Clear(bone); Array.Clear(weight);
                 d.Weigher!.Weigh(root.X, root.Y, root.Z, bone, weight, 0);
                 Vector3 Along(float s)
@@ -193,7 +197,7 @@ float beard(vec3 p) {
                 }
                 for (int i = 0; i < Long; i++)
                 {
-                    float s = i / (Long - 1f), taper = 1 - 0.35f * s * s;
+                    float s = i / (Long - 1f), taper = 1 - (full ? 0.35f : 0.85f) * s * s;
                     var q = Along(s); var t = (Along(MathF.Min(1, s + 0.05f)) - Along(MathF.Max(0, s - 0.05f))).Normalized();
                     var up = side.Cross(t).Normalized(); if (up.Dot(n) < 0) up = -up;
                     for (int k = 0; k < Wide; k++)
@@ -204,8 +208,8 @@ float beard(vec3 p) {
                         normals.Add(nm);
                         var tan = (t - nm * t.Dot(nm)).Normalized();
                         tangents.Add(tan.X); tangents.Add(tan.Y); tangents.Add(tan.Z); tangents.Add(1);
-                        colors.Add(new Color(shade * (0.6f + 0.5f * s), across * 0.5f + 0.5f, full ? 0.35f : 0.5f, 0.25f));
-                        uvs.Add(new Vector2(seed * 3 + across * width * 40, 0.25f + s * 3.4f));
+                        colors.Add(new Color(shade * (0.6f + 0.5f * s), across * 0.5f + 0.5f, full ? 0.35f : 0, 0.12f));
+                        uvs.Add(new Vector2(seed * 3 + across * width * 40, full ? 0.25f + s * 3.4f : 0.62f + s * 1.6f)); // (a single hair is not cut into others)
                         for (int m = 0; m < 4; m++) { bones.Add(bone[m]); weights.Add(weight[m]); }
                         follow.Add(near);
                     }

@@ -41,6 +41,8 @@ public partial class CreatorStage : SubViewport
 
     /// <summary>The resident on show (null for someone new): the first ones have faces of their own.</summary>
     public string? Who;
+    /// <summary>Someone new has no stage of their own yet: they are shown at the years they will move in with, or the game would age them overnight.</summary>
+    string? StageOf => Who is null ? "adult" : null;
 
     /// <summary>Fired when a new figure goes on show.</summary>
     public event Action? Shown;
@@ -70,7 +72,7 @@ public partial class CreatorStage : SubViewport
     IEnumerator<BuildStep<(Person, string)>> Start(CoreLook look)
     {
         var key = LookBridge.KeyOf(look);
-        var drawn = LookBridge.ToDrawn(look, Who);
+        var drawn = LookBridge.ToDrawn(look, Who, StageOf);
         busySince = Time.GetTicksMsec();
         if (!warm)
         {
@@ -88,7 +90,8 @@ public partial class CreatorStage : SubViewport
             yield break;
         }
         // (The figure keeps its meshes' arrays, so a slider drag's live morph needs no read-back.)
-        var task = Beside.Run(Task.Run(() => { using (MeshSource.Keeping()) return Person.Build(drawn); }));
+        int step = Style.Step;
+        var task = Beside.Run(Task.Run(() => { using (Style.For(step)) using (MeshSource.Keeping()) return Person.Build(drawn); }));
         while (!task.IsCompleted) yield return BuildStep<(Person, string)>.Step("wait");
         if (task.IsFaulted)
         {
@@ -136,7 +139,7 @@ public partial class CreatorStage : SubViewport
         {
             // A repaint or a new height lands at once; a figure morphed live is cut properly now
             // that the drag is over (the morph stays on show until the cut is ready).
-            var done = person.Edit(LookBridge.ToDrawn(look, Who));
+            var done = person.Edit(LookBridge.ToDrawn(look, Who, StageOf));
             if (done == Figure.Edited.Done && !Morphed)
             {
                 shownKey = key;
@@ -164,7 +167,7 @@ public partial class CreatorStage : SubViewport
         if (person == null || pump.Queue().Running != null) return false;
         var key = LookBridge.KeyOf(look);
         if (key == wantKey && liveWant == null && key == shownKey) return true;
-        var done = person.Edit(LookBridge.ToDrawn(look, Who));
+        var done = person.Edit(LookBridge.ToDrawn(look, Who, StageOf));
         if (done == Figure.Edited.Rebuild)
         {
             liveWant = null;

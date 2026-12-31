@@ -288,6 +288,25 @@ public sealed partial class GameMenus : Node, IMenuHost
         }
     }
 
+    /// <summary>The system wants the game gone and waits only seconds: the day goes into the autosave, nobody is asked, and the game ends.</summary>
+    async void LeaveTold()
+    {
+        leaving = true;
+        try
+        {
+            if (!onTitle)
+            {
+                Session.Sim.Pace = 0;
+                var saving = Session.Autosave(menu.Active ? picture : Thumb());
+                // (One that takes longer is waited for as the scene goes: PlaySession.FinishSaving.)
+                if (await Task.WhenAny(saving, Task.Delay(5000)) == saving && await saving is { } wrong) GD.PushError($"Told to end, and the day was not saved: {wrong}");
+            }
+            GD.Print("Told to end");
+        }
+        catch (Exception error) { GD.PushError($"Told to end, and the day was not saved: {error}"); }
+        GetTree().Quit();
+    }
+
     /// <summary>The day stands still behind a question, over whatever is open (the building tools, the creator).</summary>
     void Hold()
     {
@@ -312,6 +331,11 @@ public sealed partial class GameMenus : Node, IMenuHost
 
     public override void _Process(double delta)
     {
+        if (WayOut.Told)
+        {
+            if (!leaving && !opening) LeaveTold();
+            return;
+        }
         if (closing && !opening && !menu.Busy) CloseAsked();
         if (!clock.Tick(delta, !menu.Active && !opening && !Elsewhere && Session.Sim.Pace > 0 && Session.Snapshot.TimeScale > 0 && Session.Sim.Failure == null, Every)) return;
         Autosave();

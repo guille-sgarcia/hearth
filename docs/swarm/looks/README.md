@@ -1,6 +1,6 @@
 # Reading the lane
 
-All the game pairs use `--faces=sculpt`. Left: the original presentation (`--looks=original`). Right: the new one. Top: 6.2 m, 50° down. Bottom: 2.9 m, just above eye level. Same cast, garments, colours, camera and weather within each pair; live idles, gaze and rain are not frame-synchronised. These are Medium, 1440 × 810, not retouched. No room lights, world materials or exposure settings changed.
+(Since then the sculpted heads and this look are the only ones: `--faces=sculpt`, `--looks=original` and `--head=N` below no longer do anything.) All the game pairs use `--faces=sculpt`. Left: the original presentation (`--looks=original`). Right: the new one. Top: 6.2 m, 50° down. Bottom: 2.9 m, just above eye level. Same cast, garments, colours, camera and weather within each pair; live idles, gaze and rain are not frame-synchronised. These are Medium, 1440 × 810, not retouched. No room lights, world materials or exposure settings changed.
 
 [Current comparisons](third/README.md) · [Archived first-round sheets](https://github.com/guille-sgarcia/hearth/tree/3bb0e3ea/docs/swarm/looks)
 

@@ -249,6 +249,9 @@ public static class SaveFormat
         world.AgeYearsPerDay = Aging.CleanAgeSpeed(Has(world, "ageYearsPerDay") ? world.AgeYearsPerDay : null);
         world.Neighborhood = BlockLife.CleanNeighborhood(world, Has(world, "neighborhood") ? world.Neighborhood : null);
         LifeSave.CleanWorld(world);
+        // (Someone made or born before faces were kept with people: theirs is worked out once, from who they are and whose child.)
+        foreach (var agent in world.Agents) if (Heads.Fill(world, agent.Id, agent.Look)) LookApply.SetLook(agent, agent.Look);
+        foreach (var infant in world.Life?.Family?.Infants ?? new()) Heads.Fill(world, infant.Id, infant.Look);
         Town.Ensure(world);
         BuildLife.SettleBath(world);
         BuildLife.SyncBuiltins(world, loading: true);

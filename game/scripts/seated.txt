@@ -1,0 +1,22 @@
+# godot --path game -- --script=game/scripts/seated.txt --new --day=7 --hour=11 --picture=medium --max-people=8 --faces=adele --passers=off --hud=off
+# A buttoned top over a skirt, sat on the sofa: the hip and the feet, from in front and from both sides (stills).
+see 7.1,11,3.14,0.35,2.3
+wait 300
+given still adele
+wait 60
+given still adele
+given at adele 7.1,10.0
+given use adele ash-sofa sit
+film arrive 6 500
+see 7.1,11,3.14,0.45,1.3
+wait 20
+shot front.png
+see 7.1,11,2.3,0.35,1.3
+wait 20
+shot right.png
+see 7.1,11,-2.3,0.35,1.3
+wait 20
+shot left.png
+see 7.1,10.4,3.14,0.9,1.2
+wait 20
+shot feet.png

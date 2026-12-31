@@ -40,7 +40,7 @@ public static class Upbringing
         var home = Households.HouseholdById(world, infant.HouseholdId);
         if (home == null) return;
         state.Infants.Remove(infant);
-        var look = infant.Look ?? LookRandom.RandomLook(LookData.CATALOGUE, new RngStream((uint)(Life.Hash(world, infant.Id, "look") * uint.MaxValue)).Next, Family.PersonOf(world, infant.Id)?.Frame is "feminine" or "masculine" ? Family.PersonOf(world, infant.Id)!.Frame : null);
+        var look = infant.Look ?? Natural.Settle(LookRandom.RandomLook(LookData.CATALOGUE, new RngStream((uint)(Life.Hash(world, infant.Id, "look") * uint.MaxValue)).Next, Family.PersonOf(world, infant.Id)?.Frame is "feminine" or "masculine" ? Family.PersonOf(world, infant.Id)!.Frame : null), infant.Id);
         var agent = Lodging.NewPerson(world, home, infant.Id, infant.Name, look, 5, infant.Traits);
         foreach (var (id, dear) in infant.Dear)
         {

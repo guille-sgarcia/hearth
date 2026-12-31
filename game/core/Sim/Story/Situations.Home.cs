@@ -517,7 +517,7 @@ public static partial class Situations
         var frame = Casts.FrameOf(first);
         world.Life!.Family!.People.Add(new TreePerson { Id = id, Name = name, Frame = frame, Came = Math.Floor(world.Clock.Day) });
         var years = Math.Clamp(Math.Floor(Aging.YearsOf(v.Me) + (next() - 0.5) * 16), 20, 66);
-        var cousin = Lodging.NewPerson(world, home, id, name, LookRandom.RandomLook(LookData.CATALOGUE, next, frame), years, Casting.NatureOf(world, id));
+        var cousin = Lodging.NewPerson(world, home, id, name, Natural.Settle(LookRandom.RandomLook(LookData.CATALOGUE, next, frame), FormattableString.Invariant($"{world.Seed}:{id}")), years, Casting.NatureOf(world, id));
         Life.EnsureAgent(world, cousin);
         Family.Count(world, "came");
         Life.SeedBackstory(world, id, new Backstory { Ties = new[] { new BackstoryTie(v.Me.Id, "family") } });

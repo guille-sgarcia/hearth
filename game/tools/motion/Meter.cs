@@ -51,7 +51,8 @@ public sealed class Meter
             var grid = new TriangleGrid(over);
             foreach (var under in m.Meshes)
             {
-                if (under == over || under.IsHair || (!under.IsBody && !(worn.Contains(under) && Order(under) < Order(over)))) continue;
+                // (The shirt under an open front is cut to the opening, where it is meant to be seen.)
+                if (under == over || under.IsHair || (under.Name == "under" && over.Name == "cardigan") || (!under.IsBody && !(worn.Contains(under) && Order(under) < Order(over)))) continue;
                 var hit = new bool[under.At.Length];
                 float hips = m.Parts.Person.Plan.Marks.HipY * m.Scale;
                 bool falls = over.Name is "skirt" or "mini" or "dress";
@@ -140,9 +141,12 @@ public sealed class Meter
                     var area = Areas(under);
                     var deep = new float[points.Length];
                     float outward = over.Name is "skirt" or "mini" or "dress" ? 0.3f : 0.07f;
+                    var seat = _m.Puppet.Around(Vector3.Zero).Seat;
                     Parallel.For(0, points.Length, i =>
                     {
                         int v = points[i];
+                        // (What is pressed down into the seat nobody sees.)
+                        if (seat.On && under.At[v].Y < seat.Top && under.At[v].Dot(new Vector3(seat.Forward.X, 0, seat.Forward.Z)) < seat.Edge) return;
                         if (grid.Ahead(under.At[v] - under.Normal[v] * 0.0005f, under.Normal[v], outward) < outward) return;
                         float back = grid.Behind(under.At[v], under.Normal[v], 0.1f);
                         if (back < 0.1f) deep[i] = back;
@@ -371,10 +375,16 @@ public static class Bared
 {
     public static double Of(Mannequin m, MotionScript script, float at, Action<int, Raster>? shown = null)
     {
+        for (int f = 0; f <= at * 60; f++) m.Step(script, f / 60f, 1 / 60f);
+        return Now(m, shown);
+    }
+
+    /// <summary>The same of a body as it stands.</summary>
+    public static double Now(Mannequin m, Action<int, Raster>? shown = null)
+    {
         const float away = 2.6f;
         var cloth = m.Meshes.Where(s => s.Name is "skirt" or "mini" or "dress").ToList();
         if (cloth.Count == 0) return 0;
-        for (int f = 0; f <= at * 60; f++) m.Step(script, f / 60f, 1 / 60f);
         m.Skin();
         float hem = cloth.Min(c => c.Index.Min(v => c.Rest[v].Y));
         var r = new Raster(220, 220);

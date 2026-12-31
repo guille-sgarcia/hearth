@@ -36,7 +36,7 @@ public partial class BakeFigures : Node
             try
             {
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                PeopleView.Cut(LookBridge.ToDrawn(agent.Appearance, agent.Id, LifeStages.StageOf(agent)), true).Free();
+                PeopleView.Cut(ResidentLook.Of(agent), true).Free();
                 GD.Print($"Bake: {agent.Id} in {clock.ElapsedMilliseconds} ms");
             }
             catch (Exception error)
