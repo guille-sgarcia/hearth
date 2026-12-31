@@ -224,6 +224,8 @@ public partial class Bench
                 : RenderingServer.EnvironmentSdfgiFramesToUpdateLight.In4Frames);
             bool isolated = mode.StartsWith("still-guard-");
             string group = mode.Split('-').Last();
+            if (mode.StartsWith("guard-tile-"))
+                foreach (var material in FinishShader.All()) material.SetShaderParameter("tile_trial", int.Parse(group));
             _game.Air.Moon.ShadowEnabled = !isolated && group != "moon";
             _game.People.Visible = group != "people" && group != "empty";
             if (group == "gi") env.SdfgiEnabled = false;

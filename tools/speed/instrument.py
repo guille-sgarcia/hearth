@@ -300,3 +300,10 @@ s = p.read_text().replace('        new("kitchen",', '''        new("maple-play",
         new("kitchen",''')
 p.write_text(s)
 assert all(f'new("{stop}",' in s for stop in ("lane-low", "maple-play", "dawn"))
+
+# Separate specular aliasing from the red tile's repeated albedo.
+p = Path('src/View/Look/Finish.cs')
+s = p.read_text().replace('uniform float detail = 2.0;', 'uniform float detail = 2.0;\nuniform int tile_trial = 0;')
+s = s.replace('n = normalize(n + along * sin(roll)', 'if (tile_trial != 1 && tile_trial != 3) n = normalize(n + along * sin(roll)')
+s = s.replace('col *= 1.0 - (0.5 - 0.5 * cos(roll', 'if (tile_trial != 2 && tile_trial != 3) col *= 1.0 - (0.5 - 0.5 * cos(roll')
+p.write_text(s)
