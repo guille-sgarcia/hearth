@@ -518,6 +518,7 @@ public partial class PeopleView : Node3D
             uint own = 2166136261; foreach (char c in done.Id) own = (own ^ c) * 16777619; // (the same every time the game is opened)
             person.Manner = (int)((own ^ own >> 13) % 4);
             person.Ground = (x, z) => SoleHeight(rig, x, z);
+            person.Slope = (x, z) => SoleSlope(rig, x, z);
             var id = done.Id;
             person.Footfall += (_, at) => Footfall?.Invoke(id, at);
             rig.Person = person;
@@ -927,18 +928,29 @@ public partial class PeopleView : Node3D
         return rig.Glance is { } id2 && _rigs.TryGetValue(id2, out var r2) && r2.Person is { } p2 ? p2.HeadWorld : null;
     }
 
-    static float SoleHeight(Rig rig, float x, float z)
+    /// <summary>Whether this foot stands on the shaped lawn, and how high that is there.</summary>
+    static bool OnLawn(Rig rig, float x, float z, out float height)
     {
-        if (rig.OnGrass) return (float)Occupy.TerrainHeight(x, z);
-        var at = rig.FloorAt;
+        height = 0;
         // (Not looked for yet, just after another game is opened: what they stood on is all there is.)
-        if (at.Story != 0 || float.IsNaN(at.X) || Occupy.WalkField().Terrain.Count == 0) return rig.Floor;
+        if (rig.FloorAt.Story != 0 || !rig.OnGrass && float.IsNaN(rig.FloorAt.X) || Occupy.WalkField().Terrain.Count == 0) return false;
+        height = (float)Occupy.TerrainHeight(x, z);
+        if (rig.OnGrass) return true;
         // A tread or porch caught by the ray carries the whole stance.
-        var centre = Occupy.TerrainHeight(at.X, at.Z);
-        if (rig.Floor > centre + .005) return rig.Floor;
-        var height = Occupy.TerrainHeight(x, z);
-        if (height == 0 && centre == 0) return rig.Floor;
-        return Hearth.Core.Sim.Layout.InsideClosedHouse(x, z) == null ? (float)height : rig.Floor;
+        var centre = Occupy.TerrainHeight(rig.FloorAt.X, rig.FloorAt.Z);
+        if (rig.Floor > centre + .005 || height == 0 && centre == 0) return false;
+        return Hearth.Core.Sim.Layout.InsideClosedHouse(x, z) == null;
+    }
+
+    static float SoleHeight(Rig rig, float x, float z) => OnLawn(rig, x, z, out var height) ? height : rig.Floor;
+
+    static Vector2 SoleSlope(Rig rig, float x, float z)
+    {
+        if (!OnLawn(rig, x, z, out _)) return Vector2.Zero;
+        // Over the length of a shoe.
+        const double e = .09;
+        return new Vector2((float)((Occupy.TerrainHeight(x + e, z) - Occupy.TerrainHeight(x - e, z)) / (2 * e)),
+            (float)((Occupy.TerrainHeight(x, z + e) - Occupy.TerrainHeight(x, z - e)) / (2 * e)));
     }
 
     /// <summary>The finished floor a story stands on here, before looking.</summary>

@@ -166,8 +166,8 @@ public partial class BuildMode
                     var height = card.Tool switch { "path" => 0.05f, "hedge" => 0.78f, "rail" => 0.55f, _ => 0.9f };
                     if (_patches.Count == 0) node.AddChild(Bar(start, end, 0, height, card.Tool == "path" ? 0.9f : 0.12f));
                     else
-                        foreach (var (a, b) in HouseholdView.Lengths(model, start, end, 0, .04, _patches))
-                            node.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1, height, card.Tool == "path" ? 0.9f : 0.12f) }, Transform = HouseholdView.Between(a, b).Translated(Vector3.Up * height / 2) });
+                        foreach (var (from, to) in HouseholdView.Lengths(model, start, end, 0, .04, _patches))
+                            node.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1, height, card.Tool == "path" ? 0.9f : 0.12f) }, Transform = HouseholdView.Between(from, to).Translated(Vector3.Up * height / 2) });
                     break;
             }
             Paint(node, _ghostOk);

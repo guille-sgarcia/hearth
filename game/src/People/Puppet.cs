@@ -20,6 +20,8 @@ public sealed class Puppet
 
     /// <summary>The ground height (world) under a point.</summary>
     public Func<float, float, float> Ground = (_, _) => 0;
+    /// <summary>How the ground under a foot slopes (metres up a metre along X and Z); zero on floors and treads, null: it is level everywhere.</summary>
+    public Func<float, float, Vector2>? Slope;
     /// <summary>What the seat is measured from (world), when that is not the ground under each foot: sat out on a slope. Null: that ground.</summary>
     public float? SeatFloor;
     public float StillWalkSpeed = 1.4f, SeatHeight = 0.46f, BedHeight = 0.5f;
@@ -130,7 +132,7 @@ public sealed class Puppet
     /// </summary>
     public void TakeFrom(Puppet old)
     {
-        (Motion, Kind, Ground, Space, Root, Lift) = (old.Motion, old.Kind, old.Ground, old.Space, old.Root, old.Lift);
+        (Motion, Kind, Ground, Slope, Space, Root, Lift) = (old.Motion, old.Kind, old.Ground, old.Slope, old.Space, old.Root, old.Lift);
         (StillWalkSpeed, SeatFloor, SeatHeight, BedHeight, PlantFeet, LookTarget, Little, Grown) = (old.StillWalkSpeed, old.SeatFloor, old.SeatHeight, old.BedHeight, old.PlantFeet, old.LookTarget, old.Little, old.Grown);
         (_yaw, _wantYaw, _aimYaw, _visualY, _turn, _base, _lift) = (old._yaw, old._wantYaw, old._aimYaw, old._visualY, old._turn, old._base, old._lift);
         (_placed, _target, _standing, _treads, _still, _bed, _over) = (old._placed, old._target, old._standing, old._treads, old._still, old._bed, old._over);
@@ -249,7 +251,7 @@ public sealed class Puppet
     }
 
     /// <summary>One foot against the ground: the height of what is under it (eased), and how far it is held from where the pose has it.</summary>
-    struct Foot { public Spring Under; public Vector2 Held, Go, At, Slip; public float On; public bool Stands;
+    struct Foot { public Spring Under; public Vector2 Slope; public Vector2 Held, Go, At, Slip; public float On; public bool Stands;
         // Kept where it was set down (Tread): where, how it points, and the step it is taking (0..1; 1: none).
         public Vector2 Set, From, Goal; public float Yaw, YawFrom, YawGoal, Stride, Long, High, Turn; }
     readonly Foot[] _feet = new Foot[2];
@@ -299,8 +301,12 @@ public sealed class Puppet
             // A foot that is down keeps the tread it came down on.)
             float x = ankle[f].X + _feet[f].Held.X, z = ankle[f].Z + _feet[f].Held.Y;
             float under = Ground(x, z);
-            if (_standing && _feet[f].Stands) under = MathF.Max(under, _feet[f].On);
-            else if (walk > 0.5f)
+            // (On a slope the sole lies along it: the ground under the ankle is the ground of the whole shoe.)
+            var slope = Slope?.Invoke(x, z).LimitLength(0.7f) ?? Vector2.Zero;
+            slope = _standing ? _feet[f].Slope.Lerp(slope, 1 - MathF.Exp(-dt / 0.05f)) : slope;
+            if (slope.LengthSquared() < 1e-6f) slope = Vector2.Zero;
+            if (_standing && _feet[f].Stands && slope == Vector2.Zero) under = MathF.Max(under, _feet[f].On);
+            else if (walk > 0.5f && slope == Vector2.Zero)
             {
                 under = MathF.Max(under, MathF.Max(Ground(x + toe.X, z + toe.Y), Ground(x - toe.X * 0.4f, z - toe.Y * 0.4f)));
                 if (sole[f] > lower + 0.03f) under = MathF.Max(under, Ground(x + toe.X + ahead.X, z + toe.Y + ahead.Y));
@@ -308,6 +314,7 @@ public sealed class Puppet
             _feet[f].On = under;
             if (_standing) _feet[f].Under.Step(under, 0.045f, dt);
             else _feet[f] = new Foot { Under = new Spring(under), On = under, At = new Vector2(ankle[f].X, ankle[f].Z) };
+            _feet[f].Slope = slope;
         }
         // The body stands over the lower of the two; its height above eases, so a stride's heel does not jolt it.
         float ground = PlantFeet ? MathF.Min(_feet[0].Under.Value, _feet[1].Under.Value) : Ground(Motion.X, Motion.Z);
@@ -366,10 +373,20 @@ public sealed class Puppet
             foot.At = at;
             float rise = PlantFeet ? foot.Under.Value - _visualY : 0;
             rise += MathF.Max(0, -(Lift + sole[f]) - 0.001f) + lifted;
-            if (MathF.Abs(rise) < 1e-5f && foot.Held == Vector2.Zero && !treads) continue;
+            // How much of the slope the sole takes: all of it on the ground, none a hand's breadth over it.
+            var lean = foot.Slope * Math.Clamp(1 - (Lift + sole[f] + lifted) / 0.12f, 0, 1);
+            if (MathF.Abs(rise) < 1e-5f && foot.Held == Vector2.Zero && !treads && lean == Vector2.Zero) continue;
+            // (Turned about the ankle a sole comes nearer the ground under it.)
+            rise += (ankle[f].Y - flat.Origin.Y - sole[f]) * (MathF.Sqrt(1 + lean.LengthSquared()) - 1);
             var target = new Vector3(at.X + foot.Held.X, ankle[f].Y + Lift + rise, at.Y + foot.Held.Y);
             Posing.LockFoot(f == 0 ? 1 : -1, inv * target / s, up + sat);
             if (treads) Posing.TurnFoot(f == 0 ? 1 : -1, foot.Turn, lifted * 1.8f);
+            if (lean != Vector2.Zero)
+            {
+                var up3 = inv.Basis.Orthonormalized() * Vector3.Up;
+                var normal = inv.Basis.Orthonormalized() * new Vector3(-lean.X, 1, -lean.Y).Normalized();
+                Posing.LeanFoot(f == 0 ? 1 : -1, Quaternion.Identity.Slerp(new Quaternion(up3, normal), Math.Clamp(up + sat, 0, 1)));
+            }
         }
     }
 
