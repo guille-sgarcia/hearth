@@ -69,8 +69,10 @@ that were prepared (`OneShader.cs`): the engine makes everything again for a sec
 stood still. `cold.sh` empties the game's folder, but not the system's own store of shaders, which macOS keeps for each app: only an app identifier
 that a Mac has never seen starts as a new player's does.
 
-The Mac app needs macOS 14: older ones cannot take some of the baked shaders, and the game ended at its start there. Its `Info.plist` says so, and the
-system refuses to open it with a message of its own. Do not lower `application/min_macos_version_arm64`; `export.sh` stops when a shader does not fit it.
+The Mac app needs macOS 14, on Intel too: older ones cannot take some of the baked shaders, and a build made for macOS 13 ended at its start. The system refuses to
+open it there: "You can’t use this version of the application “Hearth” with this version of macOS", and which one it needs. It goes by `LSMinimumSystemVersion`, which stands in the
+preset's `additional_plist_content`; the versions for each processor that Godot writes (`application/min_macos_version_*`) are not heeded, but the baker goes by the one for
+`arm64`. Keep all three alike, and do not lower them: `export.sh` stops when a shader does not fit, `sign-macos.sh` when the key is missing.
 
 ### Opening it the first time
 
