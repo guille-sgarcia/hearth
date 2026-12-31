@@ -64,7 +64,7 @@ public class CrimePlayTests : IDisposable
                 if (told.Add($"journal {row.Text}")) Say(world, $"journal: {row.Text}");
         }
 
-        public bool Play(World world, double days, Func<bool> until, Action? each = null, double step = 0.5)
+        public bool Play(World world, double days, Func<bool> until, System.Action? each = null, double step = 0.5)
         {
             world.Clock.TimeScale = Time.PACE_SCALE[3];
             var end = Life.Now(world) + days * 1440;
