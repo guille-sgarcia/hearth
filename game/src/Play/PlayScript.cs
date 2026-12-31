@@ -401,8 +401,9 @@ public partial class PlayScript : Node
         // Aimed again: people walk and the camera follows.
         for (var tries = 0; tries < 6 && where().At is { } now && now.DistanceTo(_mouse) > 3; tries++) await Move(now);
         var over = GetViewport().GuiGetHoveredControl();
-        // (A panel painted this very frame has not been hovered yet: look again, as a hand would.)
-        for (var tries = 0; tries < 3 && kind == "hud" && over == null && where().At is { } again; tries++)
+        // (A panel painted this very frame has not been hovered yet, or its buttons are not in their places: look again, as a hand would.)
+        bool On() => Find(rest) is { } button && over != null && (over == button || button.IsAncestorOf(over));
+        for (var tries = 0; tries < 10 && kind == "hud" && !On() && where().At is { } again; tries++)
         {
             await Move(again + new Vector2(1 - 2 * (tries % 2), 0));
             over = GetViewport().GuiGetHoveredControl();
@@ -412,7 +413,7 @@ public partial class PlayScript : Node
             var target = Find(rest);
             if (target == null) return "it went away";
             if (target is BaseButton { Disabled: true }) return "it is greyed out";
-            if (over == null || (over != target && !target.IsAncestorOf(over))) return $"the pointer is over {(over == null ? "nothing" : Path(over))} there";
+            if (!On()) return $"the pointer is over {(over == null ? "nothing" : Path(over))} there";
         }
         else if (over is { MouseFilter: Control.MouseFilterEnum.Stop }) return $"{Path(over)} is in the way";
         if (!press) return null;
