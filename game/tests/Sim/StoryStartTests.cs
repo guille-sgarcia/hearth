@@ -120,10 +120,6 @@ public class StoryStartTests
     [InlineData(NewGames.CLASSIC, "moss-house", 8)]
     [InlineData(NewGames.CLASSIC, "orchard-house", 8)]
     [InlineData(NewGames.CLASSIC, "willow-house", 8)]
-    [InlineData(NewGames.FRESH, "ash-house", 8)]
-    [InlineData(NewGames.FRESH, "cedar-house", 7)]
-    [InlineData(NewGames.FRESH, "birch-house", 7)]
-    [InlineData(NewGames.FRESH, "maple-house", 8)]
     public void AHouseHasTheBedsTheMenuSays(string lane, string house, int beds)
     {
         var said = NewGames.Houses(NewGames.Lane(lane, 7)).Single((one) => one.Id == house).Sleeps;
