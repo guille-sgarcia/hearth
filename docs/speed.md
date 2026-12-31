@@ -106,7 +106,8 @@ What did it, on Medium (from `--bench-tries` and Godot's `--gpu-profile`):
 - **Leaves and hair were drawn with the glass.** An alpha-to-coverage material goes in the transparent pass, back to front, and each leaf
   is shaded however many lie before it: 7 ms on the street, 11 in rain. With one sample a pixel, or by `CleanCuts`, `CutOut` compiles the same shaders
   without it, and they go in the opaque pass behind the depth pass: 0.1 ms there.
-- **Two thirds of the size, sharpened up (FSR 1), with SMAA** instead of 2x MSAA at full size.
+- **Two thirds of the size, sharpened up (FSR 1), with one smoothing pass** instead of 2x MSAA at full size. (SMAA when the table was measured, FXAA since.)
+- Since the table: a sun shadow map of 2048 with its first part reaching 15 m, and lit mist on a grid of 32 instead of 64, on Medium.
 - **Rain redrew its height map every frame** (3 to 4 ms): the node moved with the camera. `GroundUnder` moves in strides.
 - **Shadows in two parts, not four, and of one softness.** The shadows that widen with distance (a light of some size) take many reads;
   with few they are the dots that were all over people on Low. High keeps them.
@@ -122,7 +123,7 @@ Medium is what most players will see, so plainly:
 - **Two shadow cascades, not four.** Shadows are coarser from the middle distance on.
 - **Shadow edges of one softness.** They do not grow softer with distance from what throws them.
 - **No ceiling lamps by day.** A room at noon has the sun, the sky and the bounced light, not its lamp's glow.
-- No reflections on the screen (High has them), and SMAA rather than MSAA on edges.
+- No reflections on the screen (High has them), and FXAA rather than MSAA on edges.
 
 High is 80% of the size with 2x MSAA, clean-cut leaves and everything else on. `PictureRecipe` has all the numbers.
 

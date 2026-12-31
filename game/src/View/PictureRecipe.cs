@@ -38,6 +38,8 @@ public sealed record PictureRecipe
     public bool Ssil { get; init; }
     public bool Ssr { get; init; }
     public bool Fog { get; init; }
+    /// <summary>The lit mist's grid, cells a side. (The engine has one for the whole game, so every recipe says its own.)</summary>
+    public int FogGrid { get; init; } = 64;
     public bool Glow { get; init; } = true;
     /// <summary>The sky's light and reflections, points a side.</summary>
     public int Radiance { get; init; } = 128;
@@ -45,6 +47,8 @@ public sealed record PictureRecipe
     /// <summary>The sun's shadow map, points a side, and how it is shared out: 1, 2 or 4 parts.</summary>
     public int Shadow { get; init; } = 2048;
     public int Splits { get; init; } = 1;
+    /// <summary>The share of the reach that the first part has.</summary>
+    public float First { get; init; } = 0.1f;
     /// <summary>Each part of it melts into the next (both are read where they meet).</summary>
     public bool Blend { get; init; }
     public float ShadowReach { get; init; } = 50;
@@ -60,23 +64,29 @@ public sealed record PictureRecipe
     /// <summary>The lamps' shadow map.</summary>
     public int LampShadow { get; init; } = 1024;
 
-    public static PictureRecipe Of(PictureQuality quality) => quality switch
+    public static PictureRecipe Of(PictureQuality quality)
+    {
+        var (maps, first, blend) = quality.SunShadows();
+        return Preset(quality) with { Smooth = quality.UsesFxaa() ? 1 : 0, Splits = maps, First = first, Blend = blend };
+    }
+
+    static PictureRecipe Preset(PictureQuality quality) => quality switch
     {
         // (Four fifths of the size with two samples a pixel looks as full size with four did, at little over half the cost.)
         PictureQuality.High => new()
         {
             Scale = 0.8f, Msaa = 2, CleanCuts = true, Aniso = 8, Lod = 1, Detail = 2, Bounce = true, Cascades = 4, HalfBounce = false, Ssao = true, Ssil = true, Ssr = true, Fog = true, Radiance = 256,
-            Shadow = 4096, Splits = 4, Blend = true, ShadowReach = 70, WideShadows = true, ShadowFilter = 4, DeepShadow = true, LampShadow = 4096, DayLamps = true,
+            Shadow = 4096, ShadowReach = 70, WideShadows = true, ShadowFilter = 4, DeepShadow = true, LampShadow = 4096, DayLamps = true,
         },
         // (Bounced light at half size saves a millisecond, and leaves crumbs of light along sills and rails.)
         PictureQuality.Medium => new()
         {
-            Scale = 0.67f, Smooth = 2, Aniso = 4, Lod = 1.5f, Detail = 1, Bounce = true, HalfBounce = false, Ssao = true, Fog = true, Shadow = 4096, Splits = 2, ShadowFilter = 3, LampShadow = 2048,
+            Scale = 0.67f, Aniso = 4, Lod = 1.5f, Detail = 1, Bounce = true, HalfBounce = false, Ssao = true, Fog = true, FogGrid = 32, Shadow = 2048, ShadowFilter = 3, LampShadow = 2048,
         },
-        // (The shadows are Medium's: coarser ones, or few reads of wide ones, left dots all over people.)
+        // (Fine shadows on Low too: coarser ones, or few reads of wide ones, left dots all over people.)
         _ => new()
         {
-            Scale = 0.75f, Smooth = 1, Lod = 2.5f, Detail = 0, Ambient = 0.3f, Shadow = 4096, Splits = 2, ShadowFilter = 3,
+            Scale = 0.75f, Lod = 2.5f, Detail = 0, Ambient = 0.3f, Shadow = 4096, ShadowFilter = 3,
         },
     };
 
@@ -110,6 +120,7 @@ public sealed record PictureRecipe
         env.SsrEnabled = Ssr;
         env.SsaoEnabled = Ssao;
         env.VolumetricFogEnabled = Fog && Mist.Can;
+        RenderingServer.EnvironmentSetVolumetricFogVolumeSize(FogGrid, FogGrid);
         env.GlowEnabled = Glow;
         if (env.Sky is { } sky) sky.RadianceSize = Radiance switch { >= 256 => Sky.RadianceSizeEnum.Size256, >= 128 => Sky.RadianceSizeEnum.Size128, _ => Sky.RadianceSizeEnum.Size64 };
 
@@ -129,8 +140,11 @@ public sealed record PictureRecipe
         RenderingServer.DirectionalSoftShadowFilterSetQuality(filter);
         RenderingServer.PositionalSoftShadowFilterSetQuality(filter);
         if (sun is null) return;
-        sun.DirectionalShadowMode = Splits switch { >= 4 => DirectionalLight3D.ShadowMode.Parallel4Splits, >= 2 => DirectionalLight3D.ShadowMode.Parallel2Splits, _ => DirectionalLight3D.ShadowMode.Orthogonal };
-        sun.DirectionalShadowBlendSplits = Blend;
+        // (Only what changes: given the same mode again, the engine draws the shadows anew.)
+        var mode = Splits switch { >= 4 => DirectionalLight3D.ShadowMode.Parallel4Splits, >= 2 => DirectionalLight3D.ShadowMode.Parallel2Splits, _ => DirectionalLight3D.ShadowMode.Orthogonal };
+        if (sun.DirectionalShadowMode != mode) sun.DirectionalShadowMode = mode;
+        if (sun.DirectionalShadowSplit1 != First) sun.DirectionalShadowSplit1 = First;
+        if (sun.DirectionalShadowBlendSplits != Blend) sun.DirectionalShadowBlendSplits = Blend;
         sun.ShadowBias = Bias;
         sun.ShadowNormalBias = NormalBias;
         sun.DirectionalShadowMaxDistance = ShadowReach;

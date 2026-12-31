@@ -5,9 +5,6 @@ using Hearth.Core.View;
 
 namespace Hearth.View;
 
-/// <summary>The picture presets (the web build's Picture panel, <c>graphics.ts</c>).</summary>
-public enum PictureQuality { Low, Medium, High }
-
 /// <summary>
 /// Picture settings: one preset that sets global illumination, screen-space
 /// light and reflections, volumetric fog, shadow sizes, anti-aliasing and the

@@ -112,6 +112,7 @@ public partial class Main : Node3D
         var benchEffects = false;
         string? bench = null, benchShots = null, benchStops = null;
         var (benchTries, benchMoves) = ("", 0);
+        int? castSeed = null;
         var benchFrames = (Settle: 90, Sample: 300);
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
@@ -146,6 +147,7 @@ public partial class Main : Node3D
                 case "--debug": debug = true; break;
                 case "--census": _census = true; break;
                 case "--bench": bench = value; break;
+                case "--bench-cast" when int.TryParse(value, out var cast): castSeed = cast; break;
                 case "--bench-effects": benchEffects = true; break;
                 case "--bench-shots": benchShots = value; break;
                 case "--bench-stops": benchStops = value; break;
@@ -195,6 +197,7 @@ public partial class Main : Node3D
         if (bench != null)
         {
             (fresh, seed, hour) = (!saved, 7, 12);
+            if (benchStops == "morning") hour = null;
             Person.Seed = 7;
             if (!pictureChanged) picture.Quality = PictureQuality.High;
             pictureChanged = false;
@@ -220,6 +223,7 @@ public partial class Main : Node3D
             return;
         }
         world ??= PlaySession.OpenWorld(saves, seed, fresh || title || slot != null || ((_shot != null || _script != null) && !saved), Warn);
+        if (bench != null && !saved && !title && slot == null && castSeed is int draw) Bench.DrawCast(world, draw);
         if (hour is { } startHour) world.Clock.Minute = startHour * 60;
         if (day is { } startDay && startDay >= 1) world.Clock.Day = System.Math.Floor(startDay);
         if (seasonDays is { } length) Town.SetSeasonDays(world, length);

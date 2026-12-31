@@ -35,14 +35,16 @@ public static class Stories
 
     /// <summary>
     /// Top of the full-height walls on a story. Fences and rails stay out of it.
-    /// A run set above the story module does not lift the floor.
+    /// Include the measured lift of the adopted exterior, including copies above it.
+    /// A taller decorative run still does not lift the floor.
     /// </summary>
     public static double StoryWallHeight(HouseholdModel model, double story)
     {
         double top = 0;
+        var exteriorTop = GROUND_WALL_TOP + LaneOpenings.Lift(model.AdoptedStructureId ?? "");
         foreach (var wall in model.Walls)
         {
-            if (StoryOf(wall.Story) != story || wall.Height < 2 || wall.Height > GROUND_WALL_TOP) continue;
+            if (StoryOf(wall.Story) != story || wall.Height < 2 || wall.Height > (wall.Exterior == null ? GROUND_WALL_TOP : exteriorTop)) continue;
             top = Math.Max(top, wall.Height);
         }
         return top > 0 ? top : STORY_HEIGHT;

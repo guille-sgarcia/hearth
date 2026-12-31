@@ -37,13 +37,15 @@ internal static class WeddingReception
     internal static bool Approaching(Agent p, TownEvent item) =>
         p.Action is { Type: "go" } walk && walk.EventId == item.Id;
 
-    internal static TownEvent? WalkedIn(World w, Agent p)
+    internal static TownEvent? WalkedIn(World w, Agent p) => WeddingAt(w, p, p.X, p.Z, p.Story ?? 0);
+
+    internal static TownEvent? WeddingAt(World w, Agent p, double x, double z, double story)
     {
-        if (p.Role != "player" || w.Life == null || p.Queue is { Count: > 0 } || (p.Story ?? 0) != 0) return null;
+        if (p.Role != "player" || w.Life == null || p.Queue is { Count: > 0 } || story != 0) return null;
         foreach (var pair in w.Life.Bonds)
             if ((pair.A == p.Id || pair.B == p.Id) && pair.MeetingId is { } id &&
                 Happenings.EventById(w, id) is { Kind: "wedding", State: "planned" or "on" } e &&
-                e.StartsAt - Life.Now(w) <= 90 && double.Hypot(p.X - e.X, p.Z - e.Z) <= e.Radius) return e;
+                e.StartsAt - Life.Now(w) <= 90 && double.Hypot(x - e.X, z - e.Z) <= e.Radius) return e;
         return null;
     }
 

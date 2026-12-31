@@ -253,6 +253,33 @@ public class StuckWalkTests : IDisposable
         Assert.True(maren.X > 8, $"got to {maren.X:0.00},{maren.Z:0.00}");
     }
 
+    [Fact]
+    public void AShallowApproachPassesSomeoneStandingOnTheWayToAshStereo()
+    {
+        var world = Worlds.CreateLane(5);
+        BuildLife.PublishHousehold(world);
+        SimLoop.Simulate(world, 0.05);
+        var mira = world.Agents.Single(a => a.Id == "mira");
+        var jonah = world.Agents.Single(a => a.Id == "jonah");
+        Actions.CancelAction(world, mira);
+        Actions.CancelAction(world, jonah);
+        (jonah.X, jonah.Z, jonah.Story) = (10.77, 9.18, 0);
+        (mira.X, mira.Z, mira.Story, mira.Yaw) = (11.75, 9.25, 0, -1.71);
+        Channels.Place(Channels.EnsureChannels(jonah), new SimAction { Type = "linger", Remaining = 30 });
+        Channels.Mirror(jonah);
+        Channels.Place(Channels.EnsureChannels(mira), new SimAction
+        {
+            Type = "go", Waypoints = new List<Waypoint> { new(7.8, 8.7, 0) }, Next = Followup.Idle(), Stuck = 0
+        });
+        Channels.Mirror(mira);
+        for (var i = 0; i < 30 && mira.Action?.Type == "go"; i++)
+        {
+            Actions.ProgressAction(world, mira, 0.3, 0.45);
+            Assert.False(Bodies.BodiesOverlap(mira, jonah, mira.X, mira.Z));
+        }
+        Assert.True(mira.X < 8, $"got to {mira.X:0.00},{mira.Z:0.00}");
+    }
+
     static void Asleep(World world, Agent agent, string bed)
     {
         var piece = world.Objects.First((o) => o.Id == bed);

@@ -31,8 +31,18 @@ public partial class Atmosphere : Node3D
     public Vector3 WindNow { get; set; }
 
     float _grey = -1;
+    public float CloudCover => _cover.Grey;
     SkyLight.Cover _cover;
     float _fogNear, _fogFar, _mist;
+
+    // Reuse the existing occlusion pass. Shorter reach and finer detail keep
+    // shade at the join between furniture and plaster, not across the wall.
+    public void RoomContacts(bool open)
+    {
+        _env.SsaoRadius = open ? 0.55f : 0.9f;
+        _env.SsaoIntensity = open ? 2.1f : 1.6f;
+        _env.SsaoDetail = open ? 0.95f : 0.6f;
+    }
 
     /// <summary>Take on the weather at once instead of over a few seconds.</summary>
     public void Settle()
@@ -62,9 +72,6 @@ public partial class Atmosphere : Node3D
             SdfgiBounceFeedback = 0.6f,
             SdfgiEnergy = 1.0f,
             SsaoEnabled = true,
-            SsaoRadius = 0.9f,
-            SsaoIntensity = 1.6f,
-            SsaoDetail = 0.6f,
             SsilEnabled = true,
             SsilRadius = 3f,
             SsilIntensity = 0.8f,
@@ -94,6 +101,7 @@ public partial class Atmosphere : Node3D
             FogSunScatter = 0.12f,
             AdjustmentEnabled = true,
         };
+        RoomContacts(false);
         World = new WorldEnvironment { Environment = _env, CameraAttributes = new CameraAttributesPractical { AutoExposureEnabled = false } };
         AddChild(World);
 
@@ -115,6 +123,9 @@ public partial class Atmosphere : Node3D
             ShadowEnabled = true,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits,
             DirectionalShadowMaxDistance = 40f,
+            // (Two shares of the map: the near one reached four metres, short of where the camera ever is, and a room lay in the coarse one, its shadows in blocks.)
+            DirectionalShadowSplit1 = 0.4f,
+            ShadowBlur = 1.6f,
             LightColor = new Color(0.62f, 0.72f, 1f),
             LightEnergy = 0f,
             SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly,
@@ -208,7 +219,10 @@ public partial class Atmosphere : Node3D
         Moon.LookAtFromPosition(Vector3.Zero, -toMoon, Vector3.Up);
         Moon.LightEnergy = 0.30f * moonUp * (1f - grey * 0.8f);
         Moon.Visible = Moon.LightEnergy > 0.002f;
-        Moon.DirectionalShadowMode = Sun.DirectionalShadowMode == DirectionalLight3D.ShadowMode.Orthogonal ? Sun.DirectionalShadowMode : DirectionalLight3D.ShadowMode.Parallel2Splits;
+        // Reassigning the same mode still bumps the renderer's light version.
+        var moonMode = Sun.DirectionalShadowMode == DirectionalLight3D.ShadowMode.Orthogonal
+            ? DirectionalLight3D.ShadowMode.Orthogonal : DirectionalLight3D.ShadowMode.Parallel2Splits;
+        if (Moon.DirectionalShadowMode != moonMode) Moon.DirectionalShadowMode = moonMode;
         (Moon.ShadowBias, Moon.ShadowNormalBias) = (Sun.ShadowBias, Sun.ShadowNormalBias);
 
         _sky.Update(light, toSun.Y > -0.05f ? leaning with { Y = toSun.Y * 0.8f } : toSun, toMoon, Weather, dt);

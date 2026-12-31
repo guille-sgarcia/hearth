@@ -4,7 +4,7 @@ using Godot;
 namespace Hearth.View;
 
 /// <summary>What a painted surface is made of, for the shader that draws it (<see cref="FinishShader"/>). The numbers ride on the vertices.</summary>
-public enum Finish : byte { Plain, Lawn, Pavement, Flagstone, Clapboard, Batten, ClayTile, Slate, Plaster, Masonry, Room }
+public enum Finish : byte { Plain, Lawn, Pavement, Flagstone, Clapboard, Batten, ClayTile, Slate, Plaster, Masonry, Room, Boards }
 
 /// <summary>
 /// The detail on the lane's surfaces, worked out from where each point is in the world: boards with a shadow under
@@ -197,6 +197,19 @@ void finish(int kind, vec3 at, inout vec3 n, float far, inout vec3 col, inout fl
 		col *= 0.93 + 0.10 * broad.b + 0.06 * (fine.r - 0.5) * near;
 		if (abs(n.y) < 0.5) col *= mix(vec3(0.86, 0.83, 0.80), vec3(1.0), smoothstep(0.2, 1.7, at.y));
 		return;
+	} else if (kind == 11) {
+		// Stagger the ends. A 2 mm joint shades only its share of a pixel.
+		vec2 q = at.xz / vec2(1.72, 0.185);
+		vec2 w = fwidth(q);
+		float row = floor(q.y);
+		q.x += hash1(row + 7.0);
+		float tone = hash2(floor(q)) - 0.5;
+		float gap = max(band(q.y, 0.011, w.y), band(q.x, 0.0012, w.x));
+		vec2 uv = at.xz * vec2(0.32, 3.2) + vec2(tone, row);
+		float wood = textureLod(grain, uv, mip + 1.2).b - 0.5;
+		col *= 1.0 + near * (tone * vec3(0.12, 0.16, 0.19) + wood * 0.12 - gap * 0.32);
+		rough = 0.62 + tone * 0.06;
+		return;
 	} else return;
 	// The weather on a wall: splashed at its foot, streaked a little from above.
 	if (at.y < 6.0 && kind != 9) {
@@ -244,6 +257,7 @@ void finish(int kind, vec3 at, inout vec3 n, float far, inout vec3 col, inout fl
             case LaneMaterials.Surface.Lawn: return Finish.Lawn;
             case LaneMaterials.Surface.Path: return Has("Curb") ? (name == "Curb" ? Finish.Pavement : Finish.Plain) : Finish.Flagstone;
             case LaneMaterials.Surface.Plaster: return Finish.Plaster;
+            case LaneMaterials.Surface.Interior when name.StartsWith("Floor_") && name.EndsWith("-house"): return Finish.Boards;
             case LaneMaterials.Surface.Interior when name.StartsWith("Inside") || name.StartsWith("Ceiling"): return Finish.Room;
             case LaneMaterials.Surface.Siding when Has("Base"): return Finish.Room;
             // Red and orange roofs are clay tile, the dark ones slate.
