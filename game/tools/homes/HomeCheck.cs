@@ -50,12 +50,32 @@ public partial class HomeCheck : Node
         return view;
     }
 
+    static void CheckFrontMount(LaneStructure house, MeshInstance3D wall, MeshInstance3D item)
+    {
+        var face = LaneIndex.WorldBox(wall);
+        var box = LaneIndex.WorldBox(item);
+        var south = face.GetCenter().Z < house.Plan.GetCenter().Y;
+        var gap = south ? face.Position.Z - box.End.Z : box.Position.Z - face.End.Z;
+        Require(Math.Abs(gap) < .001f, $"{house.Id} {item.Name} is {gap} m off the wall");
+        // Each front section starts at the door frame and contains two windows.
+        // Stay entirely in the strip between that frame and the nearest trim.
+        var trimName = wall.Name.ToString().Replace("_solid", "_trim");
+        var trim = LaneIndex.WorldBox(house.Walls.Single(w => w.Name.ToString() == trimName));
+        var right = face.GetCenter().X > house.Plan.GetCenter().X;
+        var leftEdge = right ? face.Position.X : trim.End.X;
+        var rightEdge = right ? trim.Position.X : face.End.X;
+        Require(box.Position.X > leftEdge && box.End.X < rightEdge,
+            $"{house.Id} {item.Name} overlaps the doorway or a window");
+    }
+
     void NumberBoards()
     {
         var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
         AddChild(city);
         var lane = LaneIndex.Build(city);
         HouseNumbers.Mount(lane, city);
+        var lights = new LaneLights(lane, city);
+        lights.Update(new LaneState(), 1, null);
         var cut = new WallCutaway(lane);
         foreach (var id in HouseNumbers.Numbers.Keys)
         {
@@ -64,10 +84,29 @@ public partial class HomeCheck : Node
             var feet = new Vector3(center.X, .34f, center.Y);
             var eye = feet + new Vector3(0, 3, 3);
             Require(board.GetParent().Name.ToString().EndsWith("_solid"), id + " has no backing wall");
+            CheckFrontMount(lane.Structures[id], (MeshInstance3D)board.GetParent(), board);
+            var lamps = lane.Structures[id].Walls.SelectMany(w => w.GetChildren())
+                .OfType<MeshInstance3D>().Where(m => m.HasNode("Sconce")).OrderBy(m => m.GlobalPosition.X).ToArray();
+            Require(lamps.Length == 2 && lamps[0].GlobalPosition.X < center.X && lamps[1].GlobalPosition.X > center.X,
+                id + " needs one porch lamp on each side");
+            foreach (var lamp in lamps)
+            {
+                CheckFrontMount(lane.Structures[id], (MeshInstance3D)lamp.GetParent(), lamp);
+                Require(Math.Abs(lamp.GlobalPosition.Y - 1.9f) < .001f &&
+                    LaneIndex.WorldBox(lamp).Position.Y > LaneIndex.WorldBox(board).End.Y, id + " lamp height");
+                var fixture = lamp.GetNode<Node3D>("Sconce");
+                var glass = fixture.GetChildren().OfType<MeshInstance3D>().Single();
+                var light = fixture.GetChildren().OfType<OmniLight3D>().Single();
+                var outward = lamp.GlobalPosition.Z < center.Y ? -1 : 1;
+                Require(glass.GlobalPosition.IsEqualApprox(lamp.GlobalPosition + new Vector3(0, -.01f, outward * .05f)) &&
+                    light.GlobalPosition.IsEqualApprox(lamp.GlobalPosition + new Vector3(0, .02f, outward * .2f)) &&
+                    light.IsVisibleInTree(), id + " detached porch glow");
+            }
             cut.Update(feet, eye, WallMode.Down, 10);
             Require(!board.IsVisibleInTree(), id + " board floated over the cut wall");
+            Require(lamps.All(m => !m.IsVisibleInTree()), id + " lamp floated over the cut wall");
             cut.Update(null, eye, WallMode.Up, 10);
-            Require(board.IsVisibleInTree(), id + " lost its house number");
+            Require(board.IsVisibleInTree() && lamps.All(m => m.IsVisibleInTree()), id + " lost a front fitting");
         }
         city.Free();
     }

@@ -41,6 +41,7 @@ public sealed class WallCutaway
     }
 
     readonly LaneIndex _lane;
+    readonly MeshInstance3D? _entry;
     readonly Dictionary<MeshInstance3D, Rest> _rest = new();
     readonly Dictionary<MeshInstance3D, (Goal Goal, float Floor)> _goals = new();
     static readonly Dictionary<Material, Material> CutOf = new();
@@ -66,6 +67,18 @@ public sealed class WallCutaway
             var centre = LaneIndex.WorldBox(dressing).GetCenter();
             var on = faces.FindAll(f => f.Box.HasPoint(centre)).ConvertAll(f => f.Wall);
             if (on.Count > 0) _dressings.Add((dressing, on));
+        }
+        // The outside casing spans the door gap. Its centre is too far from
+        // either solid for the window-box test, and it is not a partition.
+        if (lane.Structures.TryGetValue("ash-house", out var ash) &&
+            ash.Jambs.Find(m => m.Name == "ash-house_door_head") is { } head)
+        {
+            var sides = ash.Walls.FindAll(m => m.Name == "ash-house_wall_s_0_solid" || m.Name == "ash-house_wall_s_1_solid");
+            if (sides.Count > 0)
+            {
+                _entry = head;
+                _dressings.Add((head, sides));
+            }
         }
         foreach (var canopy in lane.Canopies)
         {
@@ -188,6 +201,7 @@ public sealed class WallCutaway
             var cutting = player is not null && viewed == structure;
             foreach (var jamb in structure.Jambs)
             {
+                if (jamb == _entry) continue;
                 if (cutting) Cut(jamb, FloorOf(structure));
                 else Show(jamb);
             }

@@ -23,8 +23,19 @@ public static class HouseNumbers
         ["orchard-house"] = "30",
     };
 
-    /// <summary>Half the thickness of an exterior wall.</summary>
-    const float HalfWall = 0.11f;
+    // The doors are centred in the plans, but the hinge swaps sides across the lane
+    // and can be recessed. The narrowest strip between door frame and trim is 57 cm.
+    internal static (Node3D Wall, Vector3 At) FrontMount(LaneStructure house, Node3D parent, float side, float height)
+    {
+        var centre = house.Plan.GetCenter();
+        var at = new Vector3(centre.X + side * 1.33f, height, house.Doors[0].GlobalPosition.Z);
+        var wall = house.Walls.FirstOrDefault(w => w.Name.ToString().EndsWith("_solid") &&
+            LaneIndex.WorldBox(w).Grow(.05f).HasPoint(at));
+        if (wall == null) return (parent, at);
+        var box = LaneIndex.WorldBox(wall);
+        at.Z = at.Z < centre.Y ? box.Position.Z : box.End.Z;
+        return (wall, at);
+    }
 
     /// <summary>Mount one board on each numbered house, beside its door.</summary>
     public static void Mount(LaneIndex lane, Node3D parent)
@@ -39,12 +50,11 @@ public static class HouseNumbers
             var hinge = s.Doors[0].GlobalPosition;
             var south = hinge.Z < s.Plan.GetCenter().Y;
             var outward = south ? -1f : 1f;
-            var at = new Vector3(hinge.X + 1.78f, 1.36f, hinge.Z + outward * (HalfWall + 0.02f));
+            var (wall, at) = FrontMount(s, parent, -outward, 1.36f);
+            at.Z += outward * boardMesh.Size.Z / 2;
             var plaque = new MeshInstance3D { Name = $"HouseNumber_{s.Id}", Mesh = boardMesh };
             // The face, wood and numerals disappear together with the wall behind them.
-            var wall = s.Walls.FirstOrDefault(w => w.Name.ToString().EndsWith("_solid") &&
-                LaneIndex.WorldBox(w).Grow(.25f).HasPoint(at));
-            (wall ?? parent).AddChild(plaque);
+            wall.AddChild(plaque);
             plaque.GlobalPosition = at;
             lane.Dressings.Add(plaque);
             // Local -Z is the street face.

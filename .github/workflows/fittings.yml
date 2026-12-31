@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
@@ -35,13 +35,20 @@ jobs:
           bash game/tools/sync-models.sh
           dotnet build game/Hearth.csproj
           cd game
-          "$GODOT" --headless --import > ../import.log 2>&1
-          mkdir "$RUNNER_TEMP/shots"
-          timeout 2000 xvfb-run -a "$GODOT" --rendering-method gl_compatibility --resolution 1600x900 --audio-driver Dummy --disable-vsync -- --hud=off --picture=medium --bench="$RUNNER_TEMP/report.json" --bench-shots="$RUNNER_TEMP/shots" --bench-stops=birchcheck,cedarcheck,maplecheck,willowcheck,mosscheck,orchardcheck --bench-frames=16,3 > ../render.log 2>&1 || test -s "$RUNNER_TEMP/report.json"
-          grep 'JOIN ' ../render.log
-          python3 -B -c 'import sys;sys.path.insert(0,"../art/fittings");from engine import check_log;check_log(open("../render.log").read())'
+          for version in after; do
+            if [ "$version" = before ]; then
+              for asset in washer shower bookcase dryer counter sink range fridge bath-sink toilet tub; do
+                git show FETCH_HEAD:src/building/assets/$asset.glb > models/building/$asset.glb
+              done
+              git show FETCH_HEAD:public/models/props/bedroom/double-bed.glb > models/props/bedroom/double-bed.glb
+            fi
+            mkdir -p ../out/$version-bin
+            "$GODOT" --headless --import > ../import.log 2>&1 || { tail -80 ../import.log; exit 1; }
+            "$GODOT" --headless --export-release Linux "$PWD/../out/$version-bin/Hearth.x86_64" > ../export.log 2>&1 || { tail -80 ../export.log; exit 1; }
+          done
+          tar czf ../out.tgz -C ../out .
       - uses: actions/upload-artifact@v4
         with:
-          name: curtains6
-          path: ${{ runner.temp }}/shots
+          name: fittings
+          path: out.tgz
           retention-days: 1
