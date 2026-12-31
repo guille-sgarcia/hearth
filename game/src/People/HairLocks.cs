@@ -914,7 +914,7 @@ public static class HairLocks
                 if (i == n - 1) break;
             }
         }
-        Cut(s.Indices, 8, 1); Cut(s.Far[0], 6, 2); Cut(s.Far[1], 5, 3); Cut(s.Far[2], 3, 5); Cut(s.Far[3], 3, 9);
+        Cut(s.Indices, 7, 2); Cut(s.Far[0], 5, 3); Cut(s.Far[1], 4, 4); Cut(s.Far[2], 3, 7); Cut(s.Far[3], 3, 12);
     }
 
     static void Ribbon(Swept s, Head h, Vector3[] centre, Vector3[] ups, float[] rank, Func<float, float> widthAt, int wide, Lock lk, int index, (List<int> To, float Least, bool Sides)[] cuts)

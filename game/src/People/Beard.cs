@@ -85,7 +85,7 @@ public readonly struct Beard
             case 5: grown = front * (1 - Ease(0.2f, 0.34f, fwd)) * Ease(_lobe + 0.004f, _lobe + 0.012f, y) * (1 - Ease(_eyeY - 0.004f, _eyeY + 0.004f, y)); break;
         }
         // (Toward the ear it thins out into the sideburn.)
-        return grown * bare * Ease(_mouthZ - 0.088f, _mouthZ - 0.068f, p.Z);
+        return grown * bare * Ease(_mouthZ - 0.119f, _mouthZ - 0.101f, p.Z);
     }
 
     /// <summary>In front of this depth is the front of the face.</summary>
@@ -124,7 +124,7 @@ float beard(vec3 p) {
 		grown = cheek * front * max(band * neck, (1.0 - smoothstep(0.12, 0.24, fwd)) * smoothstep(jaw - 0.006, jaw, y));
 	}
 	else if (style == 5) grown = front * (1.0 - smoothstep(0.2, 0.34, fwd)) * smoothstep(beard_c.y + 0.004, beard_c.y + 0.012, y) * (1.0 - smoothstep(beard_c.x - 0.004, beard_c.x + 0.004, y));
-	return grown * bare * smoothstep(beard_c.z - 0.088, beard_c.z - 0.068, p.z);
+	return grown * bare * smoothstep(beard_c.z - 0.119, beard_c.z - 0.101, p.z);
 }
 ";
 
@@ -152,7 +152,7 @@ float beard(vec3 p) {
         }
         if (tris.Count == 0) return;
         bool full = beard.Style == 7, upper = beard.Style == 2;
-        float dense = beard.Style switch { 7 => 150000, 6 => 190000, _ => 420000 };
+        float dense = beard.Style switch { 7 => 150000, 6 => 190000, 2 or 3 => 1100000, _ => 420000 };
         var random = new Random(7919 + beard.Style);
         float R() => (float)random.NextDouble();
         const int Wide = 2, Long = 3;

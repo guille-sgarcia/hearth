@@ -163,4 +163,24 @@ public class SculptTests
         // (Nobody a save has made has a later part, and what names they do have are drawn from the same shapes as ever.)
         Assert.All(Enumerable.Range(0, 200), i => Assert.All(Heads.Read(Heads.Of($"q{i}", i % 2 == 0 ? "feminine" : "masculine"))!, one => Assert.False(one.Contains('+') || one[0] is 'g' || one is "h1" or "h2" or "h3" or "h4" or "h5")));
     }
+
+    /// <summary>What a top hides of the skin is what it covers: an arm below a short sleeve is there, and at the armpit under it nothing of the body is drawn.</summary>
+    [Theory]
+    [InlineData("tee", true)]
+    [InlineData("croptop", false)]
+    [InlineData("cardigan", false)]
+    public void BareArmsAreDrawnAndCoveredArmpitsAreNot(string top, bool bare)
+    {
+        BodiesInMotionTests.Person("jeans");
+        var parts = FigureParts.Of(Appearance.FromJson($"{{\"frame\":\"masculine\",\"head\":\"jonah\",\"hair\":\"buzz\",\"topStyle\":\"{top}\",\"bottomStyle\":\"jeans\"}}")).Dress(); var j = parts.Person.Plan.Joints; var P = parts.Person.Human.Positions; int gone = 0, seen = 0;
+        for (int v = 0; v < parts.Hidden!.Length; v++)
+        {
+            int b = parts.Person.Major[v]; if (b is not (Bone.ArmL or Bone.ForeL)) continue;
+            var along = (j[Bone.ForeL] - j[Bone.ArmL]).Normalized(); float at = (new Vector3(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]) - j[Bone.ArmL]).Dot(along);
+            if (at > 0.14f && parts.Hidden[v]) gone++;
+            if (at is > 0.02f and < 0.07f && !parts.Hidden[v]) seen++;
+        }
+        if (bare) Assert.Equal(0, gone); else Assert.True(gone > 100);
+        Assert.True(seen < 12, $"{seen} points of the arm by the armpit are drawn under the {top}");
+    }
 }

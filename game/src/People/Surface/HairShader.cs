@@ -78,13 +78,13 @@ void fragment() {
 	float away = dot(NORMAL, VIEW);
 	// The side of the hair that is turned to the head, seen from in front or below: its own colour, darker; none of the sky is on it.
 	inner = smoothstep(0.02, -0.35, away);
-	ALBEDO *= mix(1.0, 0.62, inner);
+	ALBEDO *= mix(1.0, 0.75, inner);
 	if (away < 0.0) NORMAL = normalize(NORMAL + VIEW * (-away) * 1.3 + VIEW * 1e-4);
 	ROUGHNESS = roughness_base;
 	SPECULAR = 0.15 * (1.0 - 0.9 * inner);
 	buried = smoothstep(0.35, 0.9, COLOR.r * 2.0);
 	AO = (0.35 + 0.4 * s.r) * (0.4 + 0.6 * buried) * mix(0.55, 1.15, smoothstep(-1.0, 0.45, dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
-	AO *= mix(1.0, 0.75, inner);
+	AO *= mix(1.0, 0.95, inner);
 	AO_LIGHT_AFFECT = 0.15;
 }
 void light() {

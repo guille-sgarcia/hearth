@@ -141,7 +141,7 @@ public static class PairActs
             // (An arm round the other's waist and a hand at their shoulder, both alike: his right goes under her left, and hers under his.)
             new("kiss", 0.95f, 2.6f, 0.8f, 0.03f,
                 new("kiss", new PairHand(-1, On.BackLow, V(-0.02f, -0.08f, 0), V(0.95f, 0.12f, 0), V(0, 0, 1), V(0.8f, -0.8f, 0.1f), -0.10f, 2.5f, 0.6f, 0.45f, Fist.Flat),
-                    new PairHand(1, On.BackHigh, V(-0.055f, -0.015f, 0), V(0.80f, 0.42f, 0), V(0, 0, 1), V(0.8f, -0.55f, 0.2f), 0.0f, 2.4f, 0.65f, 0.5f, Fist.Open)) { Tilt = 0.50f, Turn = 0.16f, Lean = 0.05f, Before = "flirt", After = "flirt", Beats = [new(-0.55f, "kiss", Gaze.None), new(2.62f, "tender", Gaze.Them)] },
+                    new PairHand(1, On.BackHigh, V(-0.045f, 0.035f, 0), V(0.92f, -0.18f, 0), V(0, 0, 1), V(0.95f, 0.30f, 0.30f), 0.0f, 2.4f, 0.65f, 0.5f, Fist.Open)) { Tilt = 0.50f, Turn = 0.16f, Lean = 0.05f, Before = "flirt", After = "flirt", Beats = [new(-0.55f, "kiss", Gaze.None), new(2.62f, "tender", Gaze.Them)] },
                 new("kissed", new PairHand(1, On.UpperArm, V(0, 0.07f, 0), V(0.12f, 0.35f, -0.92f), V(1, 0, 0), V(0.7f, -0.9f, 0.1f), 0.05f, 2.5f, 0.55f, 0.45f, Fist.Open),
                     new PairHand(-1, On.BackLow, V(-0.02f, -0.03f, 0), V(0.95f, 0.12f, 0), V(0, 0, 1), V(0.8f, -0.8f, 0.1f), 0.10f, 2.3f, 0.6f, 0.45f, Fist.Flat)) { Tilt = 0.48f, Turn = 0.16f, Lean = 0.03f, Late = 0.14f, Before = "tender", After = "smile", Beats = [new(-0.60f, "kissed", Gaze.None), new(2.50f, "smile", Gaze.None)] })
                 { Level = 0.8f, Let = 0.02f, Lips = true, Near = true },

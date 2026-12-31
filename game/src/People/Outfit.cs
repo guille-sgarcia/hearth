@@ -226,7 +226,9 @@ public static class Outfit
             float Within(float x, float y, float z, float over)
             {
                 float zone = ArmZone(x, y, z);
-                float dd = MathF.Max(hem - y, -zone - (sleeveless ? 0 : over));
+                // (At the armpit only: further down, a bare arm beside the body is no part of it.)
+                if (over > 0) over = sleeveless ? 0 : over * Step(0.105f, 0.06f, Arm(x, y, z).along);
+                float dd = MathF.Max(hem - y, -zone - over);
                 if (sleeveless) dd = MathF.Max(dd, -Armhole(x, y, z));
                 else dd = MathF.Min(dd, MathF.Max(zone - over, Arm(x, y, z).along - sleeve));
                 dd = Field.Smax(dd, y - collarTop, 0.012f);
