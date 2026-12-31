@@ -28,6 +28,7 @@ public partial class HomeCheck : Node
         Check("Dedicated far front", DistanceFront);
         Check("Garden wall", () => Garden(w.Buildings["moss-house"]));
         Check("EditedFront", () => EditedFront(Worlds.CreateFurnishedLane(11)));
+        Check("NarrowSurfaces", () => NarrowSurfaces(Worlds.CreateFurnishedLane(11)));
         GD.Print($"Home checks completed with {_failures} failures");
         GetTree().Quit(_failures == 0 ? 0 : 1);
     }
@@ -170,6 +171,46 @@ public partial class HomeCheck : Node
         lane.Free();
         city.Free();
         camera.Free();
+    }
+
+    static void Click(BuildMode build, Vec2 point)
+    {
+        var target = new Vector3((float)point.X, 0, (float)point.Z);
+        build.Camera.PhysicsInterpolationMode = Node.PhysicsInterpolationModeEnum.Off;
+        build.Camera.LookAtFromPosition(target + Vector3.Up * 10, target, Vector3.Forward);
+        build.Camera.ForceUpdateTransform();
+        build.Camera.ResetPhysicsInterpolation();
+        var at = build.ScreenOf(point);
+        foreach (var down in new[] { true, false })
+            build._UnhandledInput(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down });
+    }
+
+    void NarrowSurfaces(World world)
+    {
+        var camera = new Camera3D();
+        AddChild(camera);
+        var build = new BuildMode();
+        AddChild(build);
+        var missed = new List<string>();
+        foreach (var (name, id) in new[] { ("ash", "home-46-nightstand"), ("birch", "home-22-side-table"),
+                     ("maple", "home-21-nightstand"), ("moss", "home-23-side-table") })
+        {
+            var home = world.Buildings[name + "-house"];
+            var table = home.Furniture.Single(p => p.Id == id);
+            var item = Catalog.CarriedBy(home, table).Single();
+            build.Enter(world, camera, opened: home);
+            build.SetLevel((int)(table.Story ?? 0));
+            Click(build, item.Position);
+            if (build.SelectedPiece?.Id != item.Id) missed.Add(item.Id);
+            var edge = new Vec2(table.Position.X + .22, table.Position.Z);
+            Require(Edit.FurnitureAt(home, edge, build.Level)?.Id == id, id + " test point misses the table");
+            Click(build, edge);
+            if (build.SelectedPiece?.Id != id) missed.Add(id);
+            build.Exit(false);
+        }
+        build.QueueFree();
+        camera.Free();
+        Require(missed.Count == 0, "Could not select " + string.Join(", ", missed));
     }
 
     void Supports(World world)
