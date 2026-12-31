@@ -165,6 +165,11 @@ for run in "$@"; do
       export SPEED_TINY=1 SPEED_STAGES=1 SPEED_FIRST=1 SPEED_PRESETS=medium
       size=160x90
       args+=("--bench-stops=${index#*-}" --bench-frames=120,60 --passers=off --walls=cut --hud=off);;
+    walkfilm-*)
+      export SPEED_TINY=1 SPEED_STAGES=1 SPEED_PRESETS=medium SPEED_CUTS=lamp-guard4two
+      size=160x90
+      flags+=(--fixed-fps 60)
+      args+=("--bench-shots=$stem" "--bench-stops=${index#*-}" --bench-frames=90,300 --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
     probes-*|bounce-*)
       export SPEED_TINY=1 SPEED_STAGES=1
       size=160x90
