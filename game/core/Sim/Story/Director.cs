@@ -88,6 +88,7 @@ public static class Director
         var now = Life.Now(world);
         if (state.NextAt <= 0) state.NextAt = now + (0.8 + Life.Hash(world, "story", "first") * 0.7) * 1440;
         if (state.NextOwn <= 0) state.NextOwn = now + (0.9 + Life.Hash(world, "story", "own first") * 0.8) * 1440;
+        Company(world, state, now);
         Farewells(world, state);
         if (state.Open.Count > 0) foreach (var ask in state.Open.ToList())
         {
@@ -145,6 +146,15 @@ public static class Director
     internal static StoryView? See(World world, StoryErrand errand) => See(world, errand.Kind, errand.Me, errand.Other, errand.Third, errand.What) is { } view ? view with { Id = errand.Id, Since = errand.Since, Ref = errand.Ref } : null;
 
     // ---- things that do not come to their end
+
+    /// <summary>Who has people round now: a happening of theirs is struck off after two days, and a visit as it ends, and a story may ask later.</summary>
+    static void Company(World world, StoryState state, double now)
+    {
+        void Note(string? household) { if (household != null) (state.Round ??= new())[household] = now; }
+        if (world.Town != null)
+            foreach (var item in world.Town.Events) if (item.HostId != null && item.State == "on" && Find(world, item.HostId)?.HouseholdId is { } home && item.Came.Any((id) => Find(world, id) is { } guest && guest.HouseholdId != home)) Note(home);
+        foreach (var visit in world.Visits) if (Find(world, visit.GuestId) is { } guest && guest.HouseholdId != visit.HostHouseholdId) Note(visit.HostHouseholdId);
+    }
 
     /// <summary>Somebody it was about has died, or gone: it is said to stop there, and stops.</summary>
     static void Farewells(World world, StoryState state)

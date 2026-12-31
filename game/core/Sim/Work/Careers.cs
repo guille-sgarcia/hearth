@@ -567,6 +567,7 @@ public static class Careers
         if (book.At == null || !WorkMoments.Known(book.Ask) || book.AskUntil is not double until || !double.IsFinite(until)) (book.Ask, book.AskUntil) = (null, null);
         if (book.Pace is double pace) book.Pace = book.At != null && double.IsFinite(pace) ? Math.Clamp(pace, 0, 1) : null;
         if (book.AskDay is double day && !double.IsFinite(day)) book.AskDay = null;
+        if (book.Carded is double carded && !double.IsFinite(carded)) book.Carded = null;
         if (!WorkMoments.Known(book.LastAsk)) book.LastAsk = null;
         book.Asks = book.Asks?.Where(WorkMoments.Known).TakeLast(WorkMoments.REMEMBERED).ToList();
         if (book.Asks?.Count == 0) book.Asks = null;

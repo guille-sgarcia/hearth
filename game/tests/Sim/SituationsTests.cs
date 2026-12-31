@@ -150,7 +150,7 @@ public class SituationsTests
         ["hard_time"] = (w) => { Like(w, "mira", "nia", 30); Life.AddMoodlet(w, P(w, "nia"), "lost-job", "Lost the job", -12, "sad", 5000); return "mira"; },
         ["old_neighbour"] = (w) => { P(w, "nia").AgeYears = 78; Like(w, "mira", "nia", 30); return "mira"; },
         ["savings"] = (w) => { Purse(w, "mira", 160); Purse(w, "nia", 8); Like(w, "mira", "nia", 40); return "mira"; },
-        ["host"] = (w) => { foreach (var id in new[] { "nia", "adele", "ren" }) Like(w, "mira", id, 45); w.Town!.Events.RemoveAll((item) => item.HostId != null); return "mira"; },
+        ["host"] = (w) => { foreach (var id in new[] { "nia", "adele", "ren" }) Like(w, "mira", id, 45); w.Town!.Events.RemoveAll((item) => item.HostId != null); w.Visits.Clear(); return "mira"; },
         ["fine_day"] = (w) => { Weather(w, "clear"); Off(w, "mira"); foreach (var a in w.Agents) Off(w, a.Id); foreach (var a in w.Agents) if (a.Id != "mira") Like(w, "mira", a.Id, a.Id == "nia" ? 45 : -60); w.Clock.Minute = 10 * 60; w.Life!.Minute = Math.Floor(Life.Now(w)); return "mira"; },
         ["good_memory"] = (w) => { Holds(w, "mira", "hosted", "nia", 0.6, 10, "Had a good time at Nia's supper"); return "mira"; },
         ["messy_house"] = (w) => { Life.Relocate(w, P(w, "jonah"), "birch"); w.Life!.Tidy["ash"] = 20; Like(w, "mira", "nia", 45); return "mira"; },

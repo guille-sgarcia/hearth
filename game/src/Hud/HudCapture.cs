@@ -218,6 +218,7 @@ public static class HudCapture
             RecentReactions = ReactionHistory.Recent(world, player.Id),
             Family = FamilyCapture.Of(world, player),
             Work = WorkCapture.Of(world, player),
+            WorkAsk = WorkMoments.Waiting(world),
             Story = Director.Waiting(world),
         };
     }

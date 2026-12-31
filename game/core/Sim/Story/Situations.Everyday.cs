@@ -266,7 +266,7 @@ public static partial class Situations
 
         new("host", "Nobody has been round", 0.8, (v) =>
             {
-                if (v.World.Town is not { } town || town.Events.Any((item) => item.HostId == v.Me.Id || item.HostId != null && Mates(v).Any((mate) => mate.Id == item.HostId))) return null;
+                if (v.World.Town == null || Asked(v) || Now(v) - LastRound(v) < 3 * 1440) return null;
                 var friends = GrownOf(Neighbours(v)).Where((a) => Warm(v, v.Me, a) >= 14 && !BadBlood(v, v.Me, a)).OrderByDescending((a) => Warm(v, v.Me, a)).ThenBy((a) => a.Id, StringComparer.Ordinal).ToList();
                 return friends.Count < 3 ? null : new(friends[0], friends[1], friends[2].Id);
             },
@@ -295,18 +295,29 @@ public static partial class Situations
             }),
             A("not", "Not this week", "You keep your evenings, and nobody comes", (v) => 0.45 - Soc(v) * 0.35, (v) => $"{v.M} is not asking anybody round this week").Then(4, 6, (v) =>
             {
+                // (Asked, or come by themselves: either way it is not so any more.)
+                if (LastRound(v) >= v.Since || Asked(v))
+                {
+                    var came = LastRound(v) >= v.Since;
+                    Recall(v, v.Me, "story", came ? "Had people round after all" : "Asked people round after all", null, 0.3, 44);
+                    return came ? $"{v.M} has had people round after all" : $"{v.M} has asked people round after all";
+                }
                 Recall(v, v.Me, "story", "Meant to have people round, and have not yet", null, -0.05, 40);
-                return $"{v.M} has still not asked anybody round";
+                return $"{v.M} has still not had anybody round";
             }))
         {
-            Still = (v) => !BadBlood(v, v.Me, v.Other!) && !BadBlood(v, v.Me, v.Third!) && Who(v, v.What) is { } last && !BadBlood(v, v.Me, last),
-            Past = (v) => Who(v, v.What) is not { } last ? $"One of the three {v.M} meant to ask is no longer on the lane" : $"{v.M} has fallen out with {(BadBlood(v, v.Me, v.Other!) ? v.O : BadBlood(v, v.Me, v.Third!) ? v.T : SocialStories.StoryName(v.World, last))} since, and is not asking anybody round",
+            Still = (v) => !Asked(v) && LastRound(v) < v.Since && !BadBlood(v, v.Me, v.Other!) && !BadBlood(v, v.Me, v.Third!) && Who(v, v.What) is { } last && !BadBlood(v, v.Me, last),
+            Past = (v) => Asked(v) || LastRound(v) >= v.Since ? $"{v.M} has company already, without having to decide about it" : Who(v, v.What) is not { } last ? $"One of the three {v.M} meant to ask is no longer on the lane" : $"{v.M} has fallen out with {(BadBlood(v, v.Me, v.Other!) ? v.O : BadBlood(v, v.Me, v.Third!) ? v.T : SocialStories.StoryName(v.World, last))} since, and is not asking anybody round",
             Errands = new[] { D("tea", (v) => Round(v, v.Me, $"An evening at {v.M}'s", 45, "chat", v.Me, v.Other!), (v) =>
             {
                 foreach (var one in new[] { v.Me, v.Other! }) Company(one, 20);
                 Both(v, v.Me, v.Other!, ("friendship", 6), ("familiarity", 6), ("closeness", 4));
                 return $"{v.O} came round to {v.M}'s for the evening";
-            }, (v) => $"The evening at {v.M}'s did not happen: {Absent(v.Me.HomeChunkId, v.Other!, v.Me)} was not there") },
+            }, (v) => $"The evening at {v.M}'s did not happen: {Absent(v.Me.HomeChunkId, v.Other!, v.Me)} was not there") with
+            {
+                // (Somebody else at the door meanwhile does not put them off.)
+                Anyway = true, While = (v) => !BadBlood(v, v.Me, v.Other!), Moot = (v) => $"{v.M} and {v.O} have fallen out since, and there was no such evening",
+            } },
         },
 
         new("fine_day", "A fine day, and nothing to do", 0.8, (v) => Fine(v) && DayOff(v, v.Me) && Friendly(v, 14) is { } other && DayOff(v, other) ? new(other) : null,
@@ -498,6 +509,20 @@ public static partial class Situations
     };
 
     static string Spoilt(StoryView v, string line) => Fine(v) ? $"{line} before the day was over" : $"The weather turned, and {line}";
+
+    /// <summary>Something of the household's is on the calendar: still to come, on, or only just over.</summary>
+    static bool Asked(StoryView v) => v.World.Town?.Events.Any((item) => item.HostId != null && item.State != "off" && Who(v, item.HostId)?.HouseholdId == v.Me.HouseholdId) == true;
+
+    /// <summary>When anybody from outside was last at their house, or came to something of theirs: what has been noted, and what stands on the calendar and at the door now.</summary>
+    static double LastRound(StoryView v)
+    {
+        var (home, last) = (v.Me.HouseholdId, v.World.Life?.Story?.Round?.GetValueOrDefault(v.Me.HouseholdId, double.NegativeInfinity) ?? double.NegativeInfinity);
+        bool Outside(string id) => Who(v, id) is { } guest && guest.HouseholdId != home;
+        foreach (var item in v.World.Town?.Events ?? new())
+            if (item.HostId != null && item.State is "on" or "over" && Who(v, item.HostId)?.HouseholdId == home && item.Came.Any(Outside)) last = Math.Max(last, Math.Min(item.EndsAt, Now(v)));
+        if (v.World.Visits.Any((visit) => visit.HostHouseholdId == home && Outside(visit.GuestId))) last = Now(v);
+        return last;
+    }
 
     static string Guest(StoryView v) => Who(v, v.What) is { } third ? SocialStories.StoryName(v.World, third) : "somebody else";
 

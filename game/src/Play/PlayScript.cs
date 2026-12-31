@@ -618,8 +618,10 @@ public partial class PlayScript : Node
                     return null;
                 case "asked":
                 {
-                    if (Careers.JobOf(world, me.Id) is not { } job) return "no job";
-                    var book = me.Life!.Work ??= new WorkBook();
+                    // (given asked late mira: somebody else of the household.)
+                    var whose = w.Length > 2 ? Who(w[2]) : me;
+                    if (whose == null || Careers.JobOf(world, whose.Id) is not { } job) return "no job";
+                    var book = whose.Life!.Work ??= new WorkBook();
                     (book.At, book.Day, book.Ask, book.AskUntil) = (job.CareerId, Math.Floor(world.Clock.Day), w[1], Life.Now(world) + 120);
                     return null;
                 }

@@ -37,7 +37,7 @@ public sealed class StoryCardView
 
     public void Paint(HudState s)
     {
-        var card = s.Family?.Ask == null && s.Work?.Ask == null ? s.Story : null;
+        var card = s.Family?.Ask == null && s.WorkAsk == null ? s.Story : null;
         var next = card == null ? "" : $"{card.Id}|{card.Text}|{card.By}|{putBy == card.Id}|{string.Join("|", card.Choices.Select((choice) => choice.Id + choice.Label + choice.Hint))}";
         if (next == drawn) return;
         drawn = next;

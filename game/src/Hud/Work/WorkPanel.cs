@@ -79,7 +79,7 @@ public sealed class WorkPanel
     public void Paint(HudState s)
     {
         // (A partner's question goes first; there is room for one card there.)
-        PaintAsk(s, s.Family?.Ask == null ? s.Work?.Ask : null);
+        PaintAsk(s, s.Family?.Ask == null ? s.WorkAsk : null);
         if (Root.Visible) Fill(s);
     }
 
@@ -90,14 +90,14 @@ public sealed class WorkPanel
 
     void PaintAsk(HudState s, WorkAsk? ask)
     {
-        var key = ask == null ? "" : ask.Id + s.AgentId + s.Work!.Place;
+        var key = ask == null ? "" : $"{ask.Id}|{ask.Who}|{ask.Name}|{ask.Place}";
         if (key == asked) return;
         asked = key;
         if (ask == null) { Show(Ask, false); return; }
         Clear(askBody);
         var top = Row(8);
         top.AddChild(HudIcons.Tile("briefcase", 18, HudTheme.Green));
-        top.AddChild(Text("CardTitle", $"At the {ask.Place}"));
+        top.AddChild(Text("CardTitle", ask.Name.Length > 0 ? $"{ask.Name}, at the {ask.Place}" : $"At the {ask.Place}"));
         askBody.AddChild(top);
         askBody.AddChild(Wrapped("BodyLabel", ask.Text, AskWidth - 40));
         foreach (var (answer, which) in new[] { (ask.First, "first"), (ask.Second, "second") })
@@ -105,10 +105,11 @@ public sealed class WorkPanel
             var face = Column(1);
             face.AddChild(Text("GoalTitle", answer.Label));
             face.AddChild(Wrapped("NoteLabel", answer.Hint, AskWidth - 76));
-            var card = Composed("GoalCard", face, () => Send("answer", which), answer.Hint);
+            var card = Composed("GoalCard", face, () => hud.Post(new HudCommand.Work(ask.Who, "answer", which)), answer.Hint);
             card.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             askBody.AddChild(card);
         }
+        if (ask.By.Length > 0) askBody.AddChild(Wrapped("MetaLabel", ask.By, AskWidth - 40));
         Show(Ask, true);
         Place();
     }

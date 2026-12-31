@@ -93,12 +93,16 @@ public sealed class StoryState : JsObject
     /// <summary>The same for the played household, which has a clock of its own.</summary>
     public double NextOwn { get; set; }
     public double NextId { get; set; } = 1;
+    /// <summary>Household → the last sim minute somebody from outside was at their house, or came to something of theirs (optional: older saves have none).</summary>
+    public Dictionary<string, double>? Round { get; set; }
 }
 
 /// <summary>Reading the stories from a save: what is broken, or about somebody gone, is dropped.</summary>
 public static class StorySave
 {
     static double Finite(double value, double fallback) => double.IsFinite(value) ? value : fallback;
+
+    static bool Numbered(string? id) => id is { Length: > 1 } && id[0] == 's' && id.AsSpan(1).IndexOfAnyExceptInRange('0', '9') < 0;
 
     public static void Clean(World world, LifeState life)
     {
@@ -110,8 +114,9 @@ public static class StorySave
         state.Open = (state.Open ?? new()).Where((ask) => ask != null && !string.IsNullOrEmpty(ask.Id) && Situations.Def(ask.Kind) != null && Situations.Complete(ask.Kind, ask.Other, ask.Third) && Whole(ask.Me, ask.Other, ask.Third) && double.IsFinite(ask.Until) && double.IsFinite(ask.Since)).Take(Director.AT_ONCE).ToList();
         state.Later = (state.Later ?? new()).Where((row) => row != null && !string.IsNullOrEmpty(row.Id) && Director.Known(row.Kind, row.Answer) && (row.Kind.StartsWith("work:", StringComparison.Ordinal) || Situations.Complete(row.Kind, row.Other, row.Third)) && Whole(row.Me, row.Other, row.Third) && double.IsFinite(row.Due)).ToList();
         foreach (var row in state.Later) row.Since = Finite(row.Since, 0);
-        // (Bought and not given, however the row is damaged: paid back once, and never more than such a thing costs. Two rows of one errand are one.)
-        var all = (state.Errands ?? new()).Where((row) => row != null).ToList();
+        // (Bought and not given, however the row is damaged: paid back once, and never more than such a thing costs. A row without a number of its own is
+        // nothing, and two rows of one purchase, by its number or by when who answered what, are one.)
+        var all = (state.Errands ?? new()).Where((row) => row != null && Numbered(row.Id)).ToList();
         foreach (var row in all)
         {
             var price = Situations.Def(row.Kind)?.Answers.FirstOrDefault((answer) => answer.Goes == row.Key)?.Price ?? 0;
@@ -119,8 +124,8 @@ public static class StorySave
             else row.Paid = Math.Min(marks, price);
         }
         state.Errands = all.Where((row) => row != null && !string.IsNullOrEmpty(row.Id) && Situations.Def(row.Kind)?.Doing(row.Key) != null && Situations.Complete(row.Kind, row.Other, row.Third) && Whole(row.Me, row.Other, row.Third) && row.Who is { Count: > 0 } && row.Who.All(Here) && row.At != null
-            && new[] { row.X, row.Z, row.Minutes, row.From, row.Until, row.Met ?? 0, row.Sent ?? 0, row.Held ?? 0 }.All(double.IsFinite)).GroupBy((row) => (row.Id, row.Key)).Select((rows) => rows.OrderByDescending((row) => row.Paid ?? 0).First()).ToList();
-        foreach (var lost in all.Where((row) => row.Paid != null && state.Errands.All((kept) => kept.Id != row.Id || kept.Key != row.Key)).GroupBy((row) => (row.Id, row.Key)).Select((rows) => rows.First())) Errands.Settle(world, lost);
+            && new[] { row.X, row.Z, row.Minutes, row.From, row.Until, row.Met ?? 0, row.Sent ?? 0, row.Held ?? 0 }.All(double.IsFinite)).OrderByDescending((row) => row.Paid ?? 0).DistinctBy((row) => (row.Id, row.Key)).DistinctBy((row) => (row.Kind, row.Key, row.Me, row.Since)).ToList();
+        foreach (var lost in all.Where((row) => row.Paid != null && state.Errands.All((kept) => kept.Id != row.Id && (kept.Kind, kept.Key, kept.Me, kept.Since) != (row.Kind, row.Key, row.Me, row.Since))).DistinctBy((row) => row.Id).DistinctBy((row) => (row.Kind, row.Key, row.Me, row.Since)).ToList()) Errands.Settle(world, lost);
         foreach (var row in state.Errands) (row.Since, row.Label, row.Act, row.Tone) = (Finite(row.Since, 0), row.Label ?? "", row.Act ?? "talk", row.Tone ?? "chat");
         state.Past = (state.Past ?? new()).Where((row) => row != null && !string.IsNullOrEmpty(row.Kind) && double.IsFinite(row.Day)).TakeLast(Director.KEEP).ToList();
         foreach (var row in state.Past) if (row.At is double at && !double.IsFinite(at)) row.At = null;
@@ -131,6 +136,8 @@ public static class StorySave
             (row.Who, row.Name, row.Key) = (row.Who ?? "", string.IsNullOrEmpty(row.Name) ? "Somebody" : row.Name, row.Key ?? "");
             if (row.Told is double told && !double.IsFinite(told)) row.Told = null;
         }
+        state.Round = state.Round?.Where((row) => double.IsFinite(row.Value) && world.Households.Any((home) => home.Id == row.Key)).ToDictionary((row) => row.Key, (row) => row.Value);
+        if (state.Round?.Count == 0) state.Round = null;
         (state.NextAt, state.NextOwn) = (Finite(state.NextAt, 0), Finite(state.NextOwn, 0));
         var highest = state.Open.Select((ask) => ask.Id).Concat(state.Later.Select((row) => row.Id)).Concat(state.Errands.Select((row) => row.Id)).Concat(state.Past.Select((row) => row.Id))
             .Select((id) => id.StartsWith('s') && double.TryParse(id[1..], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0).DefaultIfEmpty(0).Max();
