@@ -22,3 +22,19 @@ jobs:
       - run: |
           for n in 1 2 3 4 5 6; do echo "$((83000+${{ matrix.from }}+n)) 112"; done |
             xargs -P3 -I{} sh -c 'HEARTH_CAUSES="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~CrimeCauses --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth"; true'
+  want:
+    if: contains(github.event.head_commit.message, '[want]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [clumsy, careful]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: |
+          for n in $(seq 1 24); do echo "$((84000+n)) ${{ matrix.how }}"; done |
+            xargs -P4 -I{} sh -c 'HEARTH_WANT="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~CrimeWant --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth"; true'
