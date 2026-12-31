@@ -1,6 +1,7 @@
 # --new --picture=medium --hour=12 --max-people=9 --passers=off --script=scripts/glass-stories.txt
 expect warm
 given still mira
+given autonomy mira off
 given still jonah
 given autonomy jonah off
 given at mira 10.6,5.4
@@ -77,7 +78,7 @@ key Escape
 given couple mira soren
 given child mira soren 8 pia girl
 given child mira soren 0.4 otto boy
-wait 75
+wait 210
 given hungry otto
 given question none
 first key F

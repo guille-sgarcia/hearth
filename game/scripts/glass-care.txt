@@ -1,7 +1,9 @@
-# --new --hour=12 --max-people=9 --passers=off
+# --new --picture=medium --hour=12 --max-people=9 --passers=off
 expect warm
 given still mira
+given autonomy mira off
 given still soren
+given autonomy soren off
 given at mira 10.6,5.4
 given at soren 9.6,5.4
 see follow

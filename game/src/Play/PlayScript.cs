@@ -386,7 +386,9 @@ public partial class PlayScript : Node
             "person" => () => OnPerson(rest),
             "object" => () => OnObject(rest),
             "ground" => () => OnGround(rest),
-            "empty" => () => (GetViewport().GetVisibleRect().Size * new Vector2(0.5f, 0.06f), ""),
+            // At 720p a long need pill can cross the old parking spot. Hover above
+            // the HUD; leave clicks on the same piece of ground as before.
+            "empty" => () => (GetViewport().GetVisibleRect().Size * new Vector2(0.5f, press ? 0.06f : 0.01f), ""),
             _ => () => (null, "click what?"),
         };
         // It may still be on its way (a card opening), or off screen until the camera comes.
