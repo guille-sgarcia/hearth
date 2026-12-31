@@ -237,13 +237,11 @@ public partial class Bench : Node
         if (_shots != null)
         {
             Directory.CreateDirectory(_shots);
-            foreach (var m in GetTree().Root.FindChildren("*","MeshInstance3D",true,false).OfType<MeshInstance3D>())
-            {
-                string name=m.Name.ToString();
-                if (name.StartsWith("ash_curtain") || name=="HouseNumber_ash-house" || name=="ash-house_door_head")
-                    GD.Print("JOIN ",_stops[_at].Name," ",name," ",m.IsVisibleInTree()," ",m.GetParent().Name," ",LaneIndex.WorldBox(m));
-                if (name=="Far" && m.GetParent().FindChildren("Far","MeshInstance3D",true,false).Count>1)
-                    throw new Exception("duplicate copies "+m.GetPath());
+            if (_at==1) {
+                var far = GetTree().Root.FindChildren("Far","MeshInstance3D",true,false).OfType<MeshInstance3D>().ToList();
+                GD.Print("COPIES ",far.Count);
+                if (far.Any(m => m.GetParent().FindChildren("Far","MeshInstance3D",true,false).Count > 1))
+                    throw new Exception("duplicate furniture copy");
             }
             GetViewport().GetTexture()?.GetImage()?.SavePng(Path.Combine(_shots, $"{_stops[_at].Name}.png"));
         }
@@ -316,12 +314,9 @@ public partial class Bench : Node
         _allocated = 0;
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
-        if (s.Name == "litjamb")
-        {
-            var lamp = new OmniLight3D { LightEnergy=2.5f, OmniRange=2f };
-            GetTree().Root.AddChild(lamp);
-            lamp.GlobalPosition = new Vector3(10.18f,1.6f,3.62f);
-        }
+        if (s.Name.EndsWith("-source") || s.Name.EndsWith("-copy"))
+            foreach (var m in GetTree().Root.FindChildren("Far","MeshInstance3D",true,false).OfType<MeshInstance3D>())
+                m.VisibilityRangeBegin = s.Name.EndsWith("-source") ? 50f : 2f;
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;
@@ -421,7 +416,7 @@ public partial class Bench : Node
         GetTree().Quit();
         // (Software Vulkan sometimes hangs on the way out: the numbers are written, so end it.)
         var pid = OS.GetProcessId();
-        _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
+        _ = System.Threading.Tasks.Task.Delay(1000).ContinueWith(_ => OS.Kill(pid));
     }
 
     /// <summary>The same world's sim by itself on this thread: a minute of play at the default pace, after a warm-up.</summary>
