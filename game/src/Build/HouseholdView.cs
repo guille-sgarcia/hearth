@@ -695,7 +695,6 @@ void fragment() {
         if (!custom) TintPiece(node, piece.Finish);
         else TintProp(node, piece.Finish);
         if (HomeCopies.Has(stem)) HomeCopies.Add(draw == null ? node : node.GetChild<Node3D>(0), stem, piece.Finish, custom);
-        TelevisionView.Attach(draw == null ? node : node.GetChild<Node3D>(0), stem, Builtins.SimId(piece, model));
         if (piece.Kind == "food_storage")
         {
             var stored = model.Storage.TryGetValue(piece.Id, out var bin) ? bin.Items.Sum((item) => item.Portions) : 0;

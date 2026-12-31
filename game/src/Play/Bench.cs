@@ -380,7 +380,7 @@ public partial class Bench : Node
         {
             var m=models[i];var box=boxes[i];
             Hearth.Build.HomeCopies.Add(m,stems[i],null);
-            TelevisionView.Attach(m,stems[i],"ash-television");
+            
             stage.AddChild(m);
             m.Position=new(x-box.Position.X,-box.Position.Y,-box.GetCenter().Z);
             x+=box.Size.X+.28f;
