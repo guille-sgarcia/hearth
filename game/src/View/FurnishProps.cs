@@ -18,6 +18,7 @@ public static class FurnishProps
     /// </summary>
     public static void Place(LaneIndex lane, Node3D parent, ICollection<string> inWorld, bool replaced = false)
     {
+        var changed = replaced;
         foreach (var piece in Furnish.Every)
         {
             if (replaced && !inWorld.Contains(piece.Id) && lane.Pieces.TryGetValue(piece.Id, out var gone))
@@ -39,9 +40,10 @@ public static class FurnishProps
             if (piece.Kind == "desk") DrawUp(node);
             LaneFixtures.Collide(node);
             lane.Pieces[piece.Id] = node;
+            changed = true;
         }
         // A loaded house that had moved or cleared one was drawn before these stood here.
-        BuiltinDrawing.Reapply(lane);
+        if (changed) BuiltinDrawing.Reapply(lane);
     }
 
     /// <summary>The chair whoever works at a desk sits on (0.62 m back from its middle, as <c>Placing</c> seats them): it goes where the desk goes.</summary>
