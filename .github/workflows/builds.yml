@@ -87,6 +87,8 @@ jobs:
         env:
           SHA: ${{ github.sha }}
         run: HEARTH_BUILD="${SHA:0:8}" game/tools/export.sh "$RUNNER_TEMP/out" windows macos
+      - name: The binding tool takes only what it knows
+        run: game/tools/keep-alive/check.sh "$(dotnet nuget locals global-packages --list | sed 's/^[^:]*: *//')/godotsharp/4.7.2/lib/net8.0/GodotSharp.dll"
 
       # The people who ship ready-cut must be the people the game would cut itself: once more from nothing, and beside those the
       # last run cut (a file is named after the code it comes from: the same name with other contents is a stale figure to come).
@@ -152,6 +154,9 @@ jobs:
         run: |
           # (First that it can tell: a program that does nothing has not saved and quit.)
           if game/tools/quits.sh 2 true > /dev/null; then echo "quits.sh passes a program that does nothing"; exit 1; fi
+          # (And that it can tell an end that hung: the game cuts it short for the player, which is no good end.)
+          if QUITS_FLAGS=--hang-at-end game/tools/quits.sh 2 windows/Hearth.exe > hung.txt; then echo "quits.sh passes an end that hangs"; exit 1; fi
+          grep -q 'cut short: 2 ' hung.txt || { cat hung.txt; exit 1; }
           game/tools/quits.sh 100 windows/Hearth.exe
       - name: One world after another in a running game, thirty rounds
         if: ${{ !cancelled() }}
@@ -242,6 +247,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           if game/tools/quits.sh 2 true > /dev/null; then echo "quits.sh passes a program that does nothing"; exit 1; fi
+          # (And that it can tell an end that hung: the game cuts it short for the player, which is no good end.)
+          if QUITS_FLAGS=--hang-at-end game/tools/quits.sh 2 unpacked/Hearth.app/Contents/MacOS/Hearth > hung.txt; then echo "quits.sh passes an end that hangs"; exit 1; fi
+          grep -q 'cut short: 2 ' hung.txt || { cat hung.txt; exit 1; }
           game/tools/quits.sh 40 unpacked/Hearth.app/Contents/MacOS/Hearth
       - name: One world after another in a running game, thirty rounds
         if: ${{ !cancelled() }}

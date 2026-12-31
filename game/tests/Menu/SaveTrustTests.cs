@@ -91,6 +91,65 @@ public sealed class SaveTrustTests : IDisposable
         Assert.Equal(now, File.ReadAllBytes(PathOf("save-1", ".previous.json")));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void TheSaveThatWasReplacedIsKeptWhenTheBackupsPlaceIsHeld(int saves)
+    {
+        Put("save-1", Lane(1));
+        // (A folder of that name: as good as a backup held open on Windows.)
+        using (Blocked(PathOf("save-1", ".previous.json"), new byte[] { 1 }))
+        {
+            for (var n = 1; n <= saves; n++) Put("save-1", Lane(1 + n), 10 * n);
+            var good = File.ReadAllBytes(PathOf("save-1"));
+            Assert.Equal(1 + saves, slots.Open("save-1")!.Clock.Day);
+            File.WriteAllText(PathOf("save-1"), "{");
+            var shown = Assert.Single(slots.List());
+            Assert.Equal((true, (double)saves), (shown.Earlier, shown.Card.Day));
+            Assert.Equal(saves, slots.Open(shown)!.Clock.Day);
+            File.WriteAllBytes(PathOf("save-1"), good);
+        }
+        // Once the place is free the next save's predecessor takes it, and nothing is left over.
+        File.Delete(PathOf("save-1", ".previous.json"));
+        Put("save-1", Lane(8), 60);
+        Assert.Equal(["save-1.card.json", "save-1.json", "save-1.previous.json"], Directory.GetFiles(Path.Combine(dir, "saves")).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        File.WriteAllText(PathOf("save-1"), "{");
+        Assert.Equal(1 + saves, slots.Open("save-1")!.Clock.Day);
+    }
+
+    [Fact]
+    public void ADamagedSaveIsKeptAsideWhenThatPlaceIsHeldAndAllGoWithTheSlot()
+    {
+        Put("save-1", Lane(1));
+        using (Blocked(PathOf("save-1", AppSave.DAMAGED), new byte[] { 1 }))
+        using (Blocked(PathOf("save-1", ".previous.json"), new byte[] { 1 }))
+        {
+            Put("save-1", Lane(2), 10);
+            Spoil(PathOf("save-1"));
+            var spoilt = File.ReadAllBytes(PathOf("save-1"));
+            Put("save-1", Lane(3), 20);
+            Assert.Contains(Directory.GetFiles(Path.Combine(dir, "saves")), (path) => File.ReadAllBytes(path).AsSpan().SequenceEqual(spoilt));
+            File.WriteAllText(PathOf("save-1"), "{");
+            Assert.Equal(1, slots.Open("save-1")!.Clock.Day);
+            slots.Delete(slots.Find("save-1")!);
+            Assert.Empty(Directory.GetFiles(Path.Combine(dir, "saves")));
+            Assert.Empty(slots.List());
+        }
+    }
+
+    [OnWindows]
+    public void TheSaveThatWasReplacedIsKeptWhenAnotherProgramHoldsTheBackup()
+    {
+        Put("save-1", Lane(1));
+        Put("save-1", Lane(2), 10);
+        using (new FileStream(PathOf("save-1", ".previous.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Put("save-1", Lane(3), 20);
+            File.WriteAllText(PathOf("save-1"), "{");
+            Assert.Equal(2, slots.Open("save-1")!.Clock.Day);
+        }
+    }
+
     // ---- Unreadable is not damaged
 
     [Fact]
@@ -182,9 +241,9 @@ public sealed class SaveTrustTests : IDisposable
     }
 
     /// <summary>The file can be read and not replaced: a folder with something in it stands where the new one must go, and the old bytes come back after.</summary>
-    static IDisposable Blocked(string path)
+    static IDisposable Blocked(string path, byte[]? after = null)
     {
-        var old = File.ReadAllBytes(path);
+        var old = after ?? File.ReadAllBytes(path);
         File.Delete(path);
         Directory.CreateDirectory(path);
         File.WriteAllText(Path.Combine(path, "x"), "");

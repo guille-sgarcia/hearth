@@ -142,6 +142,7 @@ public partial class Main : Node3D
                 case "--saved": saved = true; break;
                 case "--load": slot = value; break;
                 case "--title": title = true; break;
+                case "--hang-at-end": WayOut.Hang = true; break;
                 case "--autosave" when double.TryParse(value, CultureInfo.InvariantCulture, out var au): autosave = au; break;
                 case "--sync-builds": syncBuilds = true; break;
                 case "--debug": debug = true; break;
@@ -218,8 +219,7 @@ public partial class Main : Node3D
             // (Asked for by name: never a new game in its place.)
             GD.PrintErr($"Opened: nothing. There is no saved game to open{(slot.Length > 0 ? $" called {slot}" : "")} in {saves}");
             Faults.End();
-            WayOut.Code = 1;
-            WayOut.End();
+            WayOut.End(1);
             return;
         }
         world ??= PlaySession.OpenWorld(saves, seed, fresh || title || slot != null || ((_shot != null || _script != null) && !saved), Warn);
@@ -600,7 +600,7 @@ public partial class Main : Node3D
             _session.Dispose();
             GetTree().Quit();
             // (Software Vulkan sometimes hangs on the way out after a still: the picture is saved, so end it.)
-            _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => WayOut.End());
+            WayOut.EndIn(20);
         }
     }
 

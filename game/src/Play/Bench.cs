@@ -479,9 +479,8 @@ public partial class Bench : Node
         if (_out != "") { File.WriteAllText(_out, text); File.Delete(_out + ".part"); }
         Print(Table());
         GetTree().Quit();
-        // (Software Vulkan sometimes hangs on the way out: the numbers are written, so end it.)
-        var pid = OS.GetProcessId();
-        _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
+        // (Software Vulkan sometimes hangs on the way out: the numbers are written, so it is ended, and says that it was.)
+        WayOut.EndIn(45);
     }
 
     /// <summary>The same world's sim by itself on this thread: a minute of play at the default pace, after a warm-up.</summary>

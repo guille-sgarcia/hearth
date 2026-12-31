@@ -30,8 +30,8 @@ one way everywhere (`Neutral.cs`); a test reads the compiled code for places tha
 walk in later.
 
 The export rewrites `GodotSharp.dll`, Godot's C# side (`game/tools/keep-alive`). As it comes, a call hands the engine an array, a name or an object and
-lets go of it, and the garbage collector may free it while the engine reads it: the game crashed in play, now and then. An export without the
-rewrite fails. The editor's own copy is compiled unoptimised and cannot do this, so a run from the editor says nothing about it. Drop the tool once
+lets go of it, and the garbage collector may free it while the engine reads it: the game crashed in play, now and then. An export whose
+copy is not, byte for byte, what the tool is known to make fails (the two sums are in its `Program.cs`; `check.sh` tests the tool). The editor's own copy is compiled unoptimised and cannot do this, so a run from the editor says nothing about it. Drop the tool once
 the game is on a Godot with https://github.com/godotengine/godot/pull/124820.
 
 Ending badly now and then is not seen in one run. `game/tools/quits.sh 100 GAME` saves and quits a hundred times, `game/tools/cold.sh 20 90 GAME -- --new --watch`
@@ -40,7 +40,8 @@ starts as on a new machine, and the flag `--strain` collects garbage all the tim
 (`NoScreen.cs`). Both write saves and `cold.sh` deletes the game's folder: give them a `HOME`, `APPDATA` or `XDG_DATA_HOME` of their own.
 
 Closing waits for the save, then for work of our own (eight seconds at most), then gives the engine four seconds and ends the process (`WayOut.cs`): a
-driver still making a shader held a first start's window for twenty.
+driver still making a shader held a first start's window for twenty. Such an end has exit code 86, says "Way out: cut short" and leaves a line in
+`way-out.txt` in the game's folder; `quits.sh`, `loads.sh` and the bench count it as a failure (`--hang-at-end` makes one).
 
 The Mac app is signed on a Mac (`game/tools/sign-macos.sh`, with Apple's `codesign` and `game/tools/macos.entitlements`). The signature
 Godot writes from Linux passes `codesign --verify`, but macOS 26 kills the app at once: "failed parsing DER entitlements". So

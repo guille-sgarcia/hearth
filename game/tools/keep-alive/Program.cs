@@ -15,19 +15,20 @@ using Mono.Cecil.Cil;
 // It changes one file and no other, the one that comes with Godot 4.7.2: another Godot's binding has to be looked at first (is the fault still
 // there? do the rules below still find every call?), then its SHA-256 goes here.
 const string Known = "2afe2686aacfefac36da6601b59aeb05e560f06e4970cd5036100acd2ca4249d";
+// And what comes out of it, byte for byte the same on every machine: a change to the rules below changes it, and is to be looked at and tested in a
+// game before the new one goes here. (export.sh reads it here and compares what went into the game.)
+const string Made = "f7894169a9ce865e9ef47147dd66f5f016fda2d38fc33d4f05fdda7ce9808cb6";
 
 var path = args[0];
 const string Mark = "HearthKeptAlive";
-var found = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
+static string Sum(string file) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file))).ToLowerInvariant();
+var found = Sum(path);
+if (found == Made) { Console.WriteLine($"{path}: already done"); return 0; }
 int methods = 0, held = 0;
 var temp = path + ".new";
 using (var module = ModuleDefinition.ReadModule(path, new ReaderParameters { InMemory = true }))
 {
-    if (module.GetType("Godot", Mark) is { } done)
-    {
-        if (done.Fields.SingleOrDefault(f => f.Name == "From")?.Constant as string != Known) throw new Exception($"{path} was changed by an older tool, or out of another file");
-        Console.WriteLine($"{path}: already done"); return 0;
-    }
+    if (module.GetType("Godot", Mark) != null) throw new Exception($"{path} was changed before, and is not what this tool makes (SHA-256 {found}, not {Made})");
     if (found != Known) throw new Exception($"{path} is not the GodotSharp.dll this tool was written for (SHA-256 {found}, not {Known})");
 
     var objectType = module.TypeSystem.Object;
@@ -100,6 +101,11 @@ using (var module = ModuleDefinition.ReadModule(path, new ReaderParameters { InM
     mark.Fields.Add(new FieldDefinition("From", FieldAttributes.Public | FieldAttributes.Static | FieldAttributes.Literal | FieldAttributes.HasDefault, module.TypeSystem.String) { Constant = Known });
     module.Types.Add(mark);
     module.Write(temp);
+}
+if (Sum(temp) is var result && result != Made)
+{
+    File.Delete(temp);
+    throw new Exception($"what came out is not what it should be (SHA-256 {result}, not {Made})");
 }
 File.Move(temp, path, overwrite: true);
 Console.WriteLine($"{path} ({found}): {held} objects kept alive to the end of {methods} methods");
