@@ -52,6 +52,10 @@ public class SmallMeasure
             var truth = new Dictionary<string, string?>();
             var (shifts, busy, today, had, came, people) = (0, 0, -1.0, false, -1.0, 0.0);
             var looks = 0;
+            var chance = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            void Tally(string what) => chance[what] = chance.GetValueOrDefault(what) + 1;
+            var rowed = new HashSet<string>();
+            var half = -1.0;
             while (Life.Now(world) < end)
             {
                 SimLoop.Simulate(world, 0.25);
@@ -59,6 +63,40 @@ public class SmallMeasure
                 people += world.Agents.Count;
                 var state = world.Life!.Crime!;
                 foreach (var item in state.Cases) known[item.Id] = item;
+                foreach (var scene in world.Life.Scenes ?? new())
+                    if (rowed.Add($"{scene.Kind}{scene.A}{scene.B}{scene.At}") && scene.Kind is "row" or "insult")
+                    {
+                        var pair = new[] { scene.A, scene.B }.Select((id) => world.Agents.Find((agent) => agent.Id == id)).OfType<Agent>().ToList();
+                        Tally($"row {scene.Kind}");
+                        if (pair.Count == 2 && pair.All(Grown.Is) && pair[0].HouseholdId != pair[1].HouseholdId) Tally($"row {scene.Kind} apart hot {pair.Any((one) => one.Role != "player" && Disposition.Has(one, "hot-headed"))}");
+                    }
+                if (Math.Floor(Life.Now(world) / 30) != half)
+                {
+                    half = Math.Floor(Life.Now(world) / 30);
+                    foreach (var one in world.Agents.Where((agent) => Grown.Is(agent) && agent.Role != "player"))
+                    {
+                        var place = Trail.PlaceOf(one);
+                        var purse = Life.PurseOf(world, one);
+                        var away = place != one.HomeChunkId && Layout.ChunkById(place)?.Kind == "house";
+                        var alone = !world.Agents.Exists((other) => other.Id != one.Id && Sight.Sees(other, one, 9));
+                        if (purse < 30) Tally("poor30"); if (purse < 45) Tally("poor45"); if (purse < 60) Tally("poor60");
+                        if (away) { Tally("in another house"); if (alone) Tally("in another house alone"); if (alone && purse < 60) Tally("in another house alone poor60"); if (purse < 60) Tally("in another house poor60"); }
+                        if (world.Clock.Minute is >= 1335 or < 240 && SocialModel.PostureOf(one) != "sleep")
+                        {
+                            Tally("up late");
+                            if (place == one.HomeChunkId && Channels.RunningActivities(one).Find((action) => action.Type == "use") is { } use) Tally($"up late at home {use.Clip}");
+                            if (world.Agents.Any((other) => other.HouseholdId != one.HouseholdId && Trail.PlaceOf(other) == place && place == one.HomeChunkId)) Tally("up late with guests");
+                        }
+                        foreach (var other in world.Agents.Where((agent) => Grown.Is(agent) && agent.HouseholdId != one.HouseholdId))
+                        {
+                            var sore = SocialModel.Feelings(world, one.Id, other.Id).Resentment + (Life.FeudOf(world, one.Id, other.Id) != "" ? 25 : 0);
+                            if (sore < 30) continue;
+                            Tally("sore30");
+                            if (sore >= 45) Tally("sore45");
+                            if (Households.DoorStep(other.HomeChunkId) is { } door && Math.Abs(door.X - one.X) + Math.Abs(door.Z - one.Z) < 16 && !away) Tally($"sore30 by the door alone {alone}");
+                        }
+                    }
+                }
                 if (how != "player" || world.Agents.Find((agent) => agent.Id == me.Id) is not { Role: "player" } now) continue;
                 me = now;
                 var minute = world.Clock.Minute;
@@ -80,6 +118,7 @@ public class SmallMeasure
                 var end2 = item.Kind == "lost" ? item.Settled ?? "-" : guilty == null ? "-" : guilty == item.Doer ? "right" : "WRONG";
                 Out($"small {how} {seed} case {item.Kind} {item.State} {end2} {item.Settled ?? "-"} hours {(item.Closed is double over && item.Reported is double told ? (over - told) / 60 : -1):0} by {(item.Lead == Crime.TOWN ? "town" : item.Lead == null ? "none" : item.Lead == me.Id ? "me" : "officer")} at {Time.FormatClock(item.At % 1440).Replace(" ", "")} day {Math.Floor(item.At / 1440)} | {Crime.Title(world, item)}");
             }
+            Out($"chance {how} {string.Join("; ", chance.Select((row) => $"{row.Key}={row.Value}"))}");
             Out($"small {how} {seed} LANE days {days} people {people / looks:0.0} cases {known.Count} shifts {shifts} busy {busy} purses {string.Join(" ", world.Economy.Households.Select((home) => $"{home.Marks:0}"))} rank {Careers.JobOf(world, me.Id)?.StepIndex}");
         }
         finally { BuildLife.ResetPublished(); Occupy.SetWalkField(null); }
