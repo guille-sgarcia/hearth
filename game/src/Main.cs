@@ -188,7 +188,7 @@ public partial class Main : Node3D
         // The bench looks at the same world, people and picture every time.
         if (bench != null)
         {
-            (fresh, saved, seed, hour) = (true, false, 7, 12);
+            (fresh, seed, hour) = (!saved, 7, 12);
             Person.Seed = 7;
             if (!pictureChanged) picture.Quality = PictureQuality.High;
             pictureChanged = false;

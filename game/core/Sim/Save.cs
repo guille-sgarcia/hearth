@@ -50,6 +50,8 @@ public static class SaveFormat
         Write(writer, "agents", world.Agents);
         Write(writer, "objects", world.Objects);
         Write(writer, "relationships", world.Relationships);
+        // Affinity saturation can erase the last remaining effect between nudges.
+        if (!typeScriptOnly) foreach (var row in world.Society.Feelings) BondLedger.Trim(row);
         Write(writer, "society", world.Society);
         Write(writer, "households", world.Households);
         Write(writer, "visits", world.Visits);
@@ -90,6 +92,7 @@ public static class SaveFormat
             writer.WriteStartObject();
             Write(writer, "schemaVersion", typeScriptOnly ? 2 : SimSchema.SCHEMA_VERSION);
             writer.WriteString("savedAt", savedAt);
+            if (!typeScriptOnly) writer.WriteNumber("storyRoles", 1);
             writer.WritePropertyName("world");
             WriteWorld(writer, world, typeScriptOnly);
             writer.WriteEndObject();
@@ -131,17 +134,30 @@ public static class SaveFormat
     static void UpgradeV2toV3(World world)
     {
         // Reading "building" put the single model on its own lot, even when another family was played.
+        var player = world.Agents.FirstOrDefault(a => a.Role == "player");
+        if (world.Building?.AdoptedStructureId is { } lot && player != null && player.HomeChunkId != lot &&
+            world.Economy?.Households.Any(h => h.Id == player.HouseholdId) == true)
+        {
+            // Version two didn't name a payer. A change of control didn't transfer the
+            // building investment. Use the current resident, falling back for a vacant lot.
+            var shell = world.Building;
+            var resident = world.Households.FirstOrDefault(h => h.HomeChunkId == lot && h.MemberIds.Count > 0);
+            BuildLife.RefundPurse(world, Building.Cost.ChargedTotal(shell), resident?.Id);
+            Building.Cost.Transfer(shell, contents: true);
+        }
         world.SchemaVersion = 3;
     }
 
     static readonly Dictionary<double, Action<World>> UPGRADES = new() { [1] = UpgradeV1toV2, [2] = UpgradeV2toV3 };
 
     /// <summary>deserializeWorld(raw): read a save, upgrade it to the current schema and repair it.</summary>
-    public static World LoadWorld(string raw)
+    public static World LoadWorld(string raw) => LoadWorld(raw, out _);
+
+    internal static World LoadWorld(string raw, out double sourceVersion)
     {
         try
         {
-            return Read(raw);
+            return Read(raw, out sourceVersion);
         }
         catch (Exception error) when (error is not InvalidDataException and not OutOfMemoryException)
         {
@@ -150,7 +166,7 @@ public static class SaveFormat
         }
     }
 
-    static World Read(string raw)
+    static World Read(string raw, out double sourceVersion)
     {
         JsonDocument document;
         try
@@ -167,6 +183,7 @@ public static class SaveFormat
             if (root.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Save is empty");
             var versionOk = root.TryGetProperty("schemaVersion", out var versionElement) && versionElement.ValueKind == JsonValueKind.Number;
             var version = versionOk ? versionElement.GetDouble() : double.NaN;
+            sourceVersion = version;
             if (!versionOk || !(version == SimSchema.SCHEMA_VERSION || UPGRADES.ContainsKey(version)))
             {
                 throw new InvalidDataException($"Unsupported save schema {(versionOk ? JsNumber.Format(version) : versionElement.ValueKind == JsonValueKind.Undefined ? "undefined" : versionElement.ToString())}");
@@ -189,15 +206,17 @@ public static class SaveFormat
                 UPGRADES[version](world);
                 version += 1;
             }
-            return Repair(world);
+            return Repair(world, !root.TryGetProperty("storyRoles", out var roles) ||
+                roles.ValueKind != JsonValueKind.Number || !roles.TryGetInt32(out var step) || step < 1);
         }
     }
 
     static double Clamp(double value) => !double.IsFinite(value) ? 0 : Math.Max(0, Math.Min(100, value));
 
-    static World Repair(World world)
+    static World Repair(World world, bool legacyRoles)
     {
         foreach (var agent in world.Agents) RepairAgent(agent, world);
+        if (legacyRoles) SocialStories.RestoreRoles(world);
         world.Objects = RefreshFurniture(world.Objects);
         world.SchemaVersion = SimSchema.SCHEMA_VERSION;
         world.Control = new Control();
@@ -215,11 +234,13 @@ public static class SaveFormat
         HomeHousing.EnsureTenure(world);
         world.Buildings ??= new();
         world.PlotOwners = (world.PlotOwners ?? new()).Where(p => HomePlots.Find(p.Key) != null && world.Buildings.ContainsKey(p.Key)
-            && world.Households.Any(h => h.Id == p.Value) && !world.Households.Any(h => h.HomeChunkId == p.Key)).ToDictionary();
+            && world.Households.Any(h => h.Id == p.Value && h.MemberIds.Count > 0)
+            && !world.Households.Any(h => h.HomeChunkId == p.Key && h.MemberIds.Count > 0)).ToDictionary();
         if (world.Buildings.Count == 0) world.Building = Link.EmptyLot();
         if (world.BuildingLot == null || !world.Buildings.ContainsKey(world.BuildingLot)) world.BuildingLot = world.Buildings.Keys.First();
         if (world.Economy == null || world.BondCity == null) Link.AttachModules(world);
         else Link.EnsureBondPeople(world);
+        foreach (var lot in world.PlotOwners.Keys) HomePlots.RetireVacancies(world, lot);
         world.Economy = CleanPurses(world.Economy!);
         SocialModel.EnsureSociety(world);
         world.Duties = Duties.EnsureDuties(Has(world, "duties") ? world.Duties : null);
@@ -363,7 +384,11 @@ public static class SaveFormat
         else if (agent.Action != null && agent.Channels is { } body)
             foreach (var part in new[] { body.Posture, body.Hands, body.Attention })
                 if (part != null && part.Type == agent.Action.Type && (part.Type is not ("use" or "talk" or "shift" or "go") || Channels.SameActivity(part, agent.Action))) { agent.Action = part; break; }
-        if (agent.Queue != null && agent.Queue.Any((item) => item == null)) agent.Queue = agent.Queue.Where((item) => item != null).ToList();
+        // Queued uses store a concrete clip. A missing JSON field becomes
+        // the empty string and cannot be used to look up stage durations.
+        agent.Queue?.RemoveAll(item => item == null || item.To == null &&
+            (string.IsNullOrEmpty(item.Clip) || !ObjectActions.ENTER_SECONDS.ContainsKey(item.Clip) ||
+             !ObjectActions.EXIT_SECONDS.ContainsKey(item.Clip)));
     }
 
     static bool Whole(Action? action) => action == null || (action.Type switch
@@ -486,6 +511,8 @@ public static class SaveFormat
             if (!string.IsNullOrEmpty(item.Place)) memory.Place = item.Place;
             if (item.Weight is double weight) memory.Weight = Memories.ClampWeight(weight);
             if (item.Slant is double slant) memory.Slant = Memories.ClampSlant(slant);
+            // Plain news can have an identity even though it isn't notable.
+            if (item.Kind == null && !string.IsNullOrEmpty(item.Id)) memory.Id = item.Id;
             LifeSave.CleanMemory(item, memory);
             next.Add(memory);
         }
@@ -615,20 +642,28 @@ public static class AppSave
     {
         var path = Path.Combine(directory, name + ".json");
         var previous = Path.Combine(directory, name + PREVIOUS);
+        World Read(string source)
+        {
+            var raw = File.ReadAllText(source, Encoding.UTF8);
+            var world = SaveFormat.LoadWorld(raw, out var version);
+            var backup = Path.Combine(directory, name + ".v2");
+            if (version == 2 && !File.Exists(backup)) File.Copy(source, backup);
+            return world;
+        }
         if (!File.Exists(path))
         {
             // (Shut down between the two moves of a save: the one before is all there is.)
-            return File.Exists(previous) ? SaveFormat.LoadWorld(File.ReadAllText(previous, Encoding.UTF8)) : null;
+            return File.Exists(previous) ? Read(previous) : null;
         }
         try
         {
-            return SaveFormat.LoadWorld(File.ReadAllText(path, Encoding.UTF8));
+            return Read(path);
         }
         catch (InvalidDataException)
         {
             File.Move(path, Path.Combine(directory, name + DAMAGED), overwrite: true);
             if (!File.Exists(previous)) throw;
-            var world = SaveFormat.LoadWorld(File.ReadAllText(previous, Encoding.UTF8));
+            var world = Read(previous);
             say?.Invoke("The last save could not be read. This is the one before it");
             return world;
         }

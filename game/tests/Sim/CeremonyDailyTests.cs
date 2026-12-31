@@ -1,0 +1,144 @@
+using System.Linq;
+using Hearth.Core.Sim;
+using Xunit;
+
+namespace Hearth.Core.Tests.Sim;
+
+[Collection("Walk field")]
+public class CeremonyDailyTests
+{
+    static World Lane(int seed)
+    {
+        BuildLife.ResetPublished();
+        var w = Worlds.CreateLane(seed);
+        Life.Ensure(w);
+        w.Clock.Minute = 1030;
+        w.Clock.TimeScale = 9;
+        w.Society.Groups.Clear();
+        int i = 0;
+        foreach (var p in w.Agents)
+        {
+            Actions.CancelAction(w, p);
+            p.Life!.OffDay = w.Clock.Day;
+            p.Needs = SimulateTests.N(90, 90, 80, 80);
+            (p.X, p.Z) = (30 + i % 5, 14 + i / 5);
+            ++i;
+        }
+        return w;
+    }
+
+    static (Agent A, Agent B, TownEvent Party) Book(World w, bool played = false)
+    {
+        var a = w.Agents.First(p => (p.Role == "player") == played && Life.PartnerOf(w, p.Id) == null);
+        var b = w.Agents.First(p => p != a && p.Role != "player" && Life.PartnerOf(w, p.Id) == null && LifeStages.RomanceFits(w, a, p));
+        foreach (var f in new[] { SocialModel.Feelings(w, a.Id, b.Id), SocialModel.Feelings(w, b.Id, a.Id) })
+        {
+            f.Friendship = f.Trust = f.Attraction = f.Closeness = 85;
+            f.Resentment = 0;
+        }
+        Life.Couple(w, a, b, "partners");
+        var pair = Life.BondOf(w, a.Id, b.Id)!;
+        pair.Union = "engaged";
+        var e = Happenings.HostGathering(w, a.Id, "wedding", a.Id + " wedding", w.Clock.Day, 1080, 1260,
+            "cinder-green", w.Agents.Select(p => p.Id))!;
+        pair.MeetingId = e.Id;
+        return (a, b, e);
+    }
+
+    static void Together(World w, Agent a, Agent b, TownEvent e)
+    {
+        Assert.True(Life.BondOf(w, a.Id, b.Id)!.Union == "married",
+            $"{a.Id}/{b.Id} {e.State} {e.Place}: {a.Action?.Type} {a.Action?.EventId} ({a.X:F1},{a.Z:F1}) / {b.Action?.Type} {b.Action?.EventId} ({b.X:F1},{b.Z:F1})");
+        Assert.Equal(e.Id, a.Action?.EventId);
+        Assert.Equal(e.Id, b.Action?.EventId);
+        Assert.Equal("linger", a.Action?.Type);
+        Assert.Equal("linger", b.Action?.Type);
+        Assert.InRange(Sight.Gap(a, b), .55, 1.9);
+    }
+
+    [Theory]
+    [InlineData(9101)]
+    [InlineData(9102)]
+    [InlineData(9103)]
+    public void SomeoneOnTheCentreSpotDoesNotBlockTheVows(int seed)
+    {
+        var w = Lane(seed);
+        var (a, b, e) = Book(w);
+        var blocker = w.Agents.Single(p => p.Role == "player");
+        Autonomy.Set(w, blocker, "off");
+        SocialStories.Meetings(w);
+        (blocker.X, blocker.Z) = (e.X - .55, e.Z);
+        SimLoop.Simulate(w, 80 / 9.0);
+        Together(w, a, b, e);
+        Assert.Equal((e.X - .55, e.Z), (blocker.X, blocker.Z));
+    }
+
+    [Fact]
+    public void TwoExistingBookingsGiveEachPairPriorityOverGuestInvitations()
+    {
+        var w = Lane(9101);
+        var first = Book(w);
+        var second = Book(w);
+        Assert.Same(second.Party, SocialStories.Appointment(w, second.A));
+        SimLoop.Simulate(w, 80 / 9.0);
+        Together(w, first.A, first.B, first.Party);
+        Together(w, second.A, second.B, second.Party);
+    }
+
+    [Fact]
+    public void GuestsFinishTheirPaidWorkFirst()
+    {
+        var w = Lane(8213);
+        var (a, b, _) = Book(w);
+        var guest = w.Agents.First(p => p.Role != "player" && p != a && p != b && Commute.Schedule(w, p)!.End > 1030);
+        var site = Commute.Schedule(w, guest)!.Site;
+        guest.Life!.OffDay = null;
+        (guest.X, guest.Z) = (site.UseX, site.UseZ);
+        Shift.BeginShift(guest, site.Id, w);
+        SimLoop.Simulate(w, 1);
+        Assert.Equal("shift", guest.Action?.Type);
+    }
+
+    [Fact]
+    public void WalkingToYourWeddingIsEnoughEvenWithAutonomyOff()
+    {
+        var w = Lane(9114);
+        var (a, b, e) = Book(w, true);
+        Autonomy.Set(w, a, "off");
+        SocialStories.Meetings(w);
+        Assert.True(Actions.QueueWalk(w, a, e.X - 1, e.Z).Ok);
+        SimLoop.Simulate(w, 80 / 9.0);
+        Together(w, a, b, e);
+        var guest = w.Agents.First(p => p != a && p != b && p.Action?.EventId == e.Id);
+        Life.Relocate(w, guest, w.Households.First(h => h.Id != guest.HouseholdId).Id);
+        SimLoop.Simulate(w, 1);
+        Together(w, a, b, e);
+    }
+
+    [Fact]
+    public void GoToItCanBeOverriddenBeforeArrival()
+    {
+        var w = Lane(9110);
+        var (a, _, e) = Book(w, true);
+        Autonomy.Set(w, a, "low");
+        w.Clock.Minute = 1036;
+        Assert.True(SocialStories.GoToIt(w, e.Id));
+        Assert.True(Actions.QueueWalk(w, a, 26, 13).Ok);
+        Assert.NotEqual(e.Id, a.Action?.EventId);
+    }
+
+    [Fact]
+    public void AShowerDuringVowsMovesBothToCover()
+    {
+        var w = Lane(9101);
+        var (a, b, e) = Book(w);
+        SimLoop.Simulate(w, 52 / 9.0);
+        Assert.False(e.Covered);
+        SocialStories.Cover(w, e);
+        while (w.Clock.Minute < 1140 && Life.BondOf(w, a.Id, b.Id)!.Union == "engaged")
+            SimLoop.Simulate(w, Time.SUBSTEP);
+        SimLoop.Simulate(w, 40 / 9.0);
+        Together(w, a, b, e);
+        Assert.InRange(double.Hypot(a.X - e.X, a.Z - e.Z), 0, e.Radius);
+    }
+}
