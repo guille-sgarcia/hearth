@@ -3,7 +3,9 @@
 given couple mira soren
 given child mira soren 8 wilhelmina-rosalind girl
 given still mira
+given autonomy mira off
 given still jonah
+given autonomy jonah off
 given at mira 24,2.6
 given at jonah 24.8,2.6
 see 24.4,2.6,0.6,0.35,5

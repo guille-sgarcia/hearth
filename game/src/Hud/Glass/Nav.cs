@@ -59,6 +59,16 @@ public static class Nav
         return false;
     }
 
+    /// <summary>Parts that stand in a row: left and right go along it, whatever stands round them.</summary>
+    public static void Along(params Control[] row)
+    {
+        for (var i = 0; i + 1 < row.Length; i++)
+        {
+            row[i].FocusNeighborRight = row[i].GetPathTo(row[i + 1]);
+            row[i + 1].FocusNeighborLeft = row[i + 1].GetPathTo(row[i]);
+        }
+    }
+
     /// <summary>
     /// Ties parts into the order Tab goes round (design section 5): opened thing, queue, name block, guide line, menu, pace. Give the
     /// parts of one screen in that order; those not on show are passed over, so call it again when one comes or goes.

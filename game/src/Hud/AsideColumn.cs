@@ -223,6 +223,8 @@ public sealed partial class AsideColumn : VBoxContainer
         MoveChild(rest, -1);
     }
 
+    static List<Control> Presses(Control card) => card.FindChildren("*", recursive: true, owned: false).OfType<BaseButton>().Where(b => b.FocusMode == FocusModeEnum.All).Cast<Control>().ToList();
+
     public void Paint(HudState s)
     {
         Ask(s);
@@ -241,6 +243,10 @@ public sealed partial class AsideColumn : VBoxContainer
         }
         stamp = next;
         lastLayout = null;
+        // (The keyboard or the pad may be on one of them: it goes on from the same place on the new ones.)
+        var held = GetViewport()?.GuiGetFocusOwner();
+        var (which, place) = (held == null ? -1 : cards.FindIndex(c => c.IsAncestorOf(held)), 0);
+        if (which >= 0) place = Presses(cards[which]).IndexOf(held!);
         foreach (var card in cards) { RemoveChild(card); card.QueueFree(); }
         cards.Clear();
         Clear(World);
@@ -298,6 +304,10 @@ public sealed partial class AsideColumn : VBoxContainer
             needs.Add((h, b));
         }
         hud.LayoutFixed();
+        if (which < 0) return;
+        var next = cards.Where(c => c.Visible).ElementAtOrDefault(System.Math.Min(which, System.Math.Max(0, cards.Count(c => c.Visible) - 1)));
+        if (next != null && Presses(next) is { Count: > 0 } there) there[System.Math.Clamp(place, 0, there.Count - 1)].GrabFocus();
+        else hud.NeedsButton.GrabFocus();
     }
 
     /// <summary>Its upper right corner goes there, and it reaches no lower than <paramref name="bottom"/>: what has no room is counted on a pill.</summary>

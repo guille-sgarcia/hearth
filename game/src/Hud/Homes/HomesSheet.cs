@@ -114,6 +114,6 @@ public sealed class HomesSheet
 
     public void Place(Vector2 frame, float bottom)
     {
-        Root.Fit(new Vector2(frame.X - 22, bottom), Mathf.Max(260, bottom - 24));
+        Root.Fit(new Vector2(frame.X - 22, bottom), Mathf.Max(260, hud.PanelRoom));
     }
 }

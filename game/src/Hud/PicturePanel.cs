@@ -182,7 +182,7 @@ public sealed class PicturePanel
     public void Place(Vector2 frame, float bottom)
     {
         var w = Mathf.Min(Width, frame.X - 68);
-        var most = bottom - 24;
+        var most = hud.PanelRoom;
         scroll.CustomMinimumSize = Vector2.Zero;
         Root.Size = new Vector2(w, 0);
         var around = Root.GetCombinedMinimumSize().Y;

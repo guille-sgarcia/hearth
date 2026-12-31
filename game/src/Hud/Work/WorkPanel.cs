@@ -397,7 +397,7 @@ public sealed partial class WorkPanel
     {
         (frameSize, bottomLimit) = (frame, bottom);
         if (frame.X <= 0) return;
-        Root.Fit(new Vector2(frame.X - 22, bottom), Mathf.Max(260, bottom - 24));
+        Root.Fit(new Vector2(frame.X - 22, bottom), Mathf.Max(260, hud.PanelRoom));
 
         var askW = Mathf.Min(AskWidth, frame.X - 68);
         Ask.Fit(new Vector2((frame.X + askW) / 2, Mathf.Min(frame.Y - 40, 560)), 440);
