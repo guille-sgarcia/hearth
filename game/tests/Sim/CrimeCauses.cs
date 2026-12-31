@@ -42,13 +42,14 @@ public class CrimeCauses
             var plans = new Dictionary<string, string>();
             var hurts = new SortedDictionary<string, HashSet<string>>(StringComparer.Ordinal);
             var (sworn, feudDays, enemyDays, looks) = (new Dictionary<string, string>(), 0.0, 0.0, 0);
-            double hottest = 0;
+            double hottest = 0, mood = 0, needs = 0; var people = 0;
             while (Life.Now(world) < end)
             {
                 SimLoop.Simulate(world, 1);
                 if (Life.Now(world) < next) continue;
                 next = Life.Now(world) + 180;
                 looks++;
+                foreach (var agent in world.Agents) { people++; mood += agent.Life?.Mood ?? 0; needs += (agent.Needs.Social + agent.Needs.Purpose + agent.Needs.Energy) / 3; }
                 var state = world.Life!.Crime!;
                 var now = Life.Now(world);
                 feudDays += world.Life.Bonds.Count((bond) => bond.Feud == "rivals") / 8.0;
@@ -57,13 +58,13 @@ public class CrimeCauses
                 foreach (var me in world.Agents.Where((agent) => agent.Life != null && Grown.Is(agent)))
                 {
                     var eased = me.Memory.Where((memory) => memory.Heard == null && memory.About != null && now - (memory.Day * 1440 + memory.Minute) < 180).Sum((memory) => memory.Kind switch { "comforted" => 0.1, "confided" => 0.08, "good_talk" or "kind" when SocialModel.Feelings(world, me.Id, memory.About!).Friendship >= 55 => 0.012, _ => 0 });
-                    if (eased > 0) Out($"ease {parts[0]} {now / 1440:0.00} {me.Id} {eased:0.000}");
+                    if (parts.Length > 2 && eased > 0) Out($"ease {parts[0]} {now / 1440:0.00} {me.Id} {eased:0.000}");
                     foreach (var memory in me.Memory)
                         if (memory.Heard == null && memory.Id != null && (memory.Slant ?? 0) <= -0.3 && memory.About != null)
                         {
                             if (!hurts.TryGetValue(memory.Kind!, out var ids)) hurts[memory.Kind!] = ids = new();
                             if (ids.Add(memory.Id) && Crime.Find(world, memory.About) is { } by && Grown.Is(by))
-                                Out($"hurt {parts[0]} {now / 1440:0.00} {me.Id} {by.Id} {memory.Kind} {memory.Slant:0.00} fr {SocialModel.Feelings(world, me.Id, by.Id).Friendship:0} re {SocialModel.Feelings(world, me.Id, by.Id).Resentment:0} own {(SocialStories.OwnAct(memory) ? 1 : 0)} tf {Brooding.Temper(me, "feud"):0.00} tc {Brooding.Temper(me, "cheated"):0.00} ts {Brooding.Temper(me, "shamed"):0.00} tr {Brooding.Temper(me, "ruined"):0.00} kin {(me.HouseholdId == by.HouseholdId || SocialModel.IsKin(world, me.Id, by.Id) ? 1 : 0)} role {me.Role} | {string.Join(",", memory.Participants ?? new())} | {memory.Text}");
+                                if (parts.Length > 2) Out($"hurt {parts[0]} {now / 1440:0.00} {me.Id} {by.Id} {memory.Kind} {memory.Slant:0.00} fr {SocialModel.Feelings(world, me.Id, by.Id).Friendship:0} re {SocialModel.Feelings(world, me.Id, by.Id).Resentment:0} own {(SocialStories.OwnAct(memory) ? 1 : 0)} tf {Brooding.Temper(me, "feud"):0.00} tc {Brooding.Temper(me, "cheated"):0.00} ts {Brooding.Temper(me, "shamed"):0.00} tr {Brooding.Temper(me, "ruined"):0.00} kin {(me.HouseholdId == by.HouseholdId || SocialModel.IsKin(world, me.Id, by.Id) ? 1 : 0)} role {me.Role} | {string.Join(",", memory.Participants ?? new())} | {memory.Text}");
                         }
                     var wrongs = Wrongs.Of(world, me);
                     var seen = new HashSet<string>();
@@ -95,8 +96,8 @@ public class CrimeCauses
                     if (plan.State is "over" or "away" || was == null) Out($"plan {parts[0]} {plan.Id} day {now / 1440:0} {plan.Who}>{plan.Target} {plan.Kind} {line} | {plan.Text}");
                 }
             }
-            foreach (var track in tracks.Values) Out($"wrong {parts[0]} {track.Kind} level {track.Level:0} heat {track.Heat:0} force {track.Force:0.00} temper {track.Temper:0.00} sore {track.Sore:0} days {(track.Until - track.From) / 1440:0.0} {track.Gone.Replace(' ', '-')} | {track.Text}");
-            Out($"lane {parts[0]} days {parts[1]} wrongs {tracks.Count} hottest {hottest:0} sworn {sworn.Count} plans {plans.Count} attempts {plans.Values.Count((line) => line.Contains("attempt"))} killings {plans.Values.Count((line) => line.Contains("killing"))} rival-days {feudDays:0} enemy-days {enemyDays:0} people {world.Agents.Count} died {Family.CountOf(world, "died")} | hurts {string.Join(" ", hurts.Select((row) => $"{row.Key}:{row.Value.Count}"))} | cases {world.Life!.Crime!.Cases.Count((item) => Crime.IsDark(item.Kind))}");
+            foreach (var track in tracks.Values.Where((row) => row.Heat >= 20)) Out($"wrong {parts[0]} {track.Kind} level {track.Level:0} heat {track.Heat:0} force {track.Force:0.00} temper {track.Temper:0.00} sore {track.Sore:0} days {(track.Until - track.From) / 1440:0.0} {track.Gone.Replace(' ', '-')} | {track.Text}");
+            Out($"lane {parts[0]} days {parts[1]} wrongs {tracks.Count} hottest {hottest:0} sworn {sworn.Count} plans {plans.Count} attempts {plans.Values.Count((line) => line.Contains("attempt"))} killings {plans.Values.Count((line) => line.Contains("killing"))} rival-days {feudDays:0} enemy-days {enemyDays:0} people {world.Agents.Count} died {Family.CountOf(world, "died")} mood {mood / people:0.0} needs {needs / people:0.0} jail {world.Life!.Crime!.Custody.Count} | hurts {string.Join(" ", hurts.Select((row) => $"{row.Key}:{row.Value.Count}"))} | cases {world.Life!.Crime!.Cases.Count((item) => Crime.IsDark(item.Kind))}");
         }
         finally { BuildLife.ResetPublished(); Occupy.SetWalkField(null); }
     }

@@ -50,10 +50,10 @@ public static class Brooding
     static double Cuts(Wrong wrong) => wrong.Kind switch
     {
         // (The first time it is a flirt, and stings; the same two again is something else.)
-        "cheated" => wrong.Text.Contains("kiss", StringComparison.Ordinal) ? 0.85 : wrong.Force < 0.5 ? 0.19 : 0.42,
+        "cheated" => wrong.Text.Contains("kiss", StringComparison.Ordinal) ? 0.85 : wrong.Force < 0.5 ? 0.22 : 0.48,
         "left" => 0.85, "bereaved" or "attacked" => 1, "betrayed" => 0.7, "ruined" => 0.5, "shamed" => wrong.Text.Contains(" lying ", StringComparison.Ordinal) ? 0.45 : 0.7,
         // One hard word is nothing. The same mouth, week after week, is how people come to hate each other.
-        "slighted" => 0.2, _ => 0,
+        "slighted" => 0.24, _ => 0,
     };
 
     /// <summary>What there is now, beside what is still fresh in mind: the wounds healed a little more, the new ones opened.</summary>
@@ -105,8 +105,8 @@ public static class Brooding
             if (depth > most) (most, why) = (depth, wrong);
         }
         if (why == null) return (0, null);
-        // What one no longer resents one broods on less; but a wound is felt without looking at who made it.
-        var sore = Math.Clamp(SocialModel.Feelings(world, me.Id, other).Resentment / 45, wounds?.Count > 0 ? 0.85 : 0.3, 1);
+        // What one no longer resents one broods on less; but a wound goes by its own healing (<see cref="Hurt"/>), not by the mood of the day.
+        var sore = Math.Clamp(SocialModel.Feelings(world, me.Id, other).Resentment / 45, wounds?.Exists((wound) => wound.Force >= 0.1) == true ? 1 : 0.3, 1);
         return (100 * (1 - left) * sore * (Sworn(world, me.Id, other) != null ? 1.12 : 1), why);
     }
 
@@ -146,7 +146,7 @@ public static class Brooding
                 var (level, why) = Level(world, me, other, wrongs);
                 // (A plan feeds what it came of: with one, it wears off more slowly.)
                 if (why != null) (grudge.Kind, grudge.Text, grudge.MemoryId) = (why.Kind, why.Text, why.MemoryId);
-                grudge.Heat += (level - grudge.Heat) * (level > grudge.Heat ? 0.2 : state.Plans.Exists((plan) => plan.Who == me.Id && plan.Target == other && plan.State != "over") ? 0.04 : 0.08) - grudge.Heat * Relief(world, me, other, grudge, now);
+                grudge.Heat += (level - grudge.Heat) * (level > grudge.Heat ? 0.2 : state.Plans.Exists((plan) => plan.Who == me.Id && plan.Target == other && plan.State != "over") ? 0.03 : 0.06) - grudge.Heat * Relief(world, me, other, grudge, now);
                 grudge.Heat = Math.Clamp(grudge.Heat, 0, 100);
                 grudge.Hot = grudge.Heat >= DARK ? grudge.Hot ?? now : null;
                 if (grudge.Heat < 4 && level < 6 && grudge.Wounds.Count == 0) { state.Grudges.Remove(grudge); continue; }

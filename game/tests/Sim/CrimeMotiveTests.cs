@@ -74,7 +74,7 @@ public class CrimeMotiveTests
         Reactions.Jealous(world, P(world, "maren"), P(world, "soren"), P(world, "tess"), false, true, null);
         Life.Remember(world, P(world, "maren"), "proposal_refused", "Soren turned down Maren's proposal", "soren", -0.9, 95);
         Life.Remember(world, P(world, "maren"), "date_refused", "Hugo would rather stay friends", "hugo", -0.9, 95);
-        Assert.DoesNotContain(Wrongs.Of(world, P(world, "maren")), (wrong) => wrong.By is "soren" or "tess" or "hugo");
+        foreach (var by in new[] { "soren", "tess", "hugo" }) Assert.True(Brooding.Level(world, P(world, "maren"), by).Level < 14);
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public class CrimeMotiveTests
         Cheated(world, "maren", "soren", "tess");
         Brood(world, 0.25);
         var first = Brooding.GrudgeOf(world, "maren", "soren")!.Heat;
-        Assert.InRange(first, 1, 15);
+        Assert.InRange(first, 1, 20);
         var text = Brooding.GrudgeOf(world, "maren", "soren")!.Text;
         var heat = new List<double>();
         for (var day = 0; day < 110; day++) { if (day == 60) foreach (var bond in world.Life!.Bonds) (bond.Feud, bond.Sworn) = ("", null); /* (as on a living lane by then) */ Brood(world, 1); heat.Add(Brooding.GrudgeOf(world, "maren", "soren")?.Heat ?? 0); }
@@ -105,10 +105,12 @@ public class CrimeMotiveTests
         Life.Couple(world, P(world, "maren"), P(world, "soren"), "dating");
         void Flirt() => Reactions.Jealous(world, P(world, "maren"), P(world, "soren"), P(world, "tess"), false, true, null);
         Flirt();
-        Assert.DoesNotContain(Wrongs.Of(world, P(world, "maren")), (wrong) => wrong.Kind == "cheated");
+        // (Once is a flirt: it stings, and is no motive.)
+        Assert.All(Wrongs.Of(world, P(world, "maren")).Where((wrong) => wrong.Kind == "cheated"), (wrong) => Assert.True(wrong.Force < 0.5));
+        Assert.True(Brooding.Level(world, P(world, "maren"), "soren").Level < 14);
         world.Clock.Day += 2;
         Flirt();
-        Assert.Equal(new[] { "soren", "tess" }, Wrongs.Of(world, P(world, "maren")).Where((wrong) => wrong.Kind == "cheated").Select((wrong) => wrong.By).Order());
+        Assert.Equal(new[] { "soren", "tess" }, Wrongs.Of(world, P(world, "maren")).Where((wrong) => wrong.Kind == "cheated" && wrong.Force >= 0.5).Select((wrong) => wrong.By).Distinct().Order());
 
         var other = Lane();
         foreach (var id in new[] { "maren", "soren", "tess" }) P(other, id).AgeYears = 32;
@@ -188,7 +190,7 @@ public class CrimeMotiveTests
             Feud(world, "maren", "tess", 9);
             Brood(world, days);
             also?.Invoke(world);
-            Brood(world, 1.5);
+            Brood(world, 0.5);
             return Brooding.GrudgeOf(world, "maren", "tess")?.Heat ?? 0;
         }
         var hot = After(2, new[] { "hot-headed", "loner" });

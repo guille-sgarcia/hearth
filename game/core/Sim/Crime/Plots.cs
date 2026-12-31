@@ -457,8 +457,8 @@ public static class Plots
             var talked = who.Memory.Exists((memory) => memory.About == other.Id && memory.Heard == null && memory.Kind is "good_talk" or "confided" or "comforted" or "kind" && memory.Day * 1440 + memory.Minute > since);
             if (!talked) continue;
             notice.Talked = now;
-            plan.Doubt = Math.Min(100, plan.Doubt + 26 + forMe * 0.25);
-            if (Brooding.GrudgeOf(world, plan.Who, plan.Target) is { } grudge) grudge.Heat = Math.Max(0, grudge.Heat - 9);
+            plan.Doubt = Math.Min(100, plan.Doubt + 18 + forMe * 0.2);
+            if (Brooding.GrudgeOf(world, plan.Who, plan.Target) is { } grudge) grudge.Heat = Math.Max(0, grudge.Heat - 5);
             Life.AddMoodlet(world, who, "dark:friend", $"{Life.First(other)} asked what is eating me", 4, "content", 720);
             if (who.Role == "player") Actions.Notify(world, $"{Life.First(other)} has noticed something, and talks to {Life.First(who)} about it");
         }
