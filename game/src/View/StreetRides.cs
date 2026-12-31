@@ -26,6 +26,9 @@ public partial class StreetRides : Node3D
         public bool? Night, Flash;
     }
 
+    /// <summary>As modelled (art/fittings/street.py).</summary>
+    const float WheelRadius = .3024f;
+
     readonly Dictionary<string, Cab> _cabs = new();
     readonly Dictionary<string, bool> _police = new();
     readonly Dictionary<Material, (Material Off, Material On)> _lights = new();
@@ -40,10 +43,20 @@ public partial class StreetRides : Node3D
 
     public override void _Ready()
     {
-        // Populate the kit, distance mesh and lamp caches while loading the lane.
-        Build("warm", false).Root.Free();
-        Build("warm", true).Root.Free();
+        // Populate the kit, distance mesh and lamp caches while loading the lane. Both cars then stand under the ground for
+        // some frames with their lamps lit, so that the driver has made their shaders before the first ride.
+        foreach (var police in new[] { false, true })
+        {
+            var cab = Build("warm", police);
+            cab.Root.Position = new Vector3(0, -40, 0);
+            foreach (var lamp in cab.Lamps) lamp.Mesh.SetSurfaceOverrideMaterial(lamp.Surface, lamp.On);
+            AddChild(cab.Root);
+            _warm.Add(cab.Root);
+        }
     }
+
+    readonly List<Node3D> _warm = new();
+    int _warmFor = 30;
 
     Cab Build(string id, bool police)
     {
@@ -54,8 +67,7 @@ public partial class StreetRides : Node3D
         // The shadow map only needs the rolling silhouette. Do not redraw the
         // grille, wipers and hub bolts at furniture inspection detail in each cascade.
         root.GetNode<MeshInstance3D>("Shade").LodBias = .08f;
-        root.GetNode<MeshInstance3D>("Far").LodBias = .35f;
-        var light = new SpotLight3D { Position = new Vector3(0, .62f, 1.34f), LightColor = new Color(1f, .86f, .6f),
+        var light = new SpotLight3D { Position = new Vector3(0, .67f, 1.45f), LightColor = new Color(1f, .86f, .6f),
             LightEnergy = 1.6f, SpotRange = 9f, SpotAngle = 32f, RotationDegrees = new Vector3(-8, 180, 0) };
         root.AddChild(light);
         var cab = new Cab { Root = root, Beam = light, Police = police };
@@ -85,6 +97,11 @@ public partial class StreetRides : Node3D
     public void Sync(IReadOnlyList<Rider> riders, float dt, bool night)
     {
         _clock = (_clock + dt) % .5f;
+        if (_warm.Count > 0 && --_warmFor < 0)
+        {
+            foreach (var root in _warm) root.QueueFree();
+            _warm.Clear();
+        }
         var seen = new HashSet<string>();
         foreach (var rider in riders)
         {
@@ -108,7 +125,7 @@ public partial class StreetRides : Node3D
             var yaw = cab.Root.Rotation.Y;
             float turn = snap ? 0 : Mathf.AngleDifference(yaw, rider.Yaw);
             cab.Root.Rotation = new Vector3(0, snap ? rider.Yaw : yaw + turn * Mathf.Min(1f, dt * 6f), 0);
-            if (!snap) cab.Spin = (cab.Spin + moved / .28f) % Mathf.Tau;
+            if (!snap) cab.Spin = (cab.Spin + moved / WheelRadius) % Mathf.Tau;
             for (int i = 0; i < cab.Wheels.Count; i++)
                 cab.Wheels[i].Rotation = new Vector3(cab.Spin, i < 2 ? Mathf.Clamp(turn, -.28f, .28f) : 0, 0);
             bool flash = police ? flashing && _clock < .25f : night;
