@@ -177,7 +177,7 @@ public class CrimeMeasure
                 foreach (var plan in state.Plans.Where((plan) => plan.State != "over")) if (Young(plan.Who) || Young(plan.Target)) faults.Add("a child in a plan");
                 foreach (var body in state.Bodies) if (now - body.At > 15 * 60) faults.Add("nobody found them");
                 foreach (var home in world.Households)
-                    if (home.MemberIds.Count > 0 && Family.GrownAt(world, home.Id).Count == 0 && (world.Agents.Exists((agent) => agent.HouseholdId == home.Id) || Family.InfantsAt(world, home.Id).Any())) faults.Add($"children alone at {home.Id}");
+                    if (home.MemberIds.Count > 0 && Family.GrownAt(world, home.Id).Count == 0 && (world.Agents.Exists((agent) => agent.HouseholdId == home.Id && !Grown.Is(agent)) || Family.InfantsAt(world, home.Id).Any())) faults.Add($"children alone at {home.Id}");
                 if (!world.Agents.Exists((agent) => agent.Role == "player")) faults.Add("nobody is played");
                 if (world.Clock.Day == day) continue;
                 day = world.Clock.Day;

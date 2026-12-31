@@ -25,6 +25,44 @@ jobs:
       - run: |
           for s in 61001 61002 61003 61004 61005 61006 61007 61008 61009 61010 61011 61012; do echo "$s 84"; done |
             xargs -P3 -I{} sh -c 'HEARTH_HASH="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~LaneHashTests --logger "console;verbosity=detailed" | grep "OUT "; true'
+  first:
+    if: contains(github.event.head_commit.message, '[first]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          dotnet build game/tests -c Release -p:WarningLevel=0 -o /tmp/mine
+          cp game/tests/Sim/LaneHashTests.cs /tmp/; git checkout -q b6927d3a; cp /tmp/LaneHashTests.cs game/tests/Sim/
+          dotnet build game/tests -c Release -p:WarningLevel=0 -o /tmp/base
+      - run: |
+          mkdir /tmp/d
+          for w in base mine; do for s in 61001 61002; do HEARTH_DUMP=/tmp/d/$w-$s HEARTH_HASH="$s 12" dotnet test /tmp/$w/Hearth.Core.Tests.dll --filter FullyQualifiedName~LaneHashTests > /dev/null; done; done
+          python3 - <<'PY'
+          import json,glob
+          def diff(a,b,p,out):
+              if len(out)>14: return
+              if type(a)!=type(b): out.append((p,str(a)[:90],str(b)[:90])); return
+              if isinstance(a,dict):
+                  for k in list(a)+[k for k in b if k not in a]:
+                      if k not in a or k not in b: out.append((p+'.'+k,str(a.get(k,'-'))[:90],str(b.get(k,'-'))[:90]))
+                      else: diff(a[k],b[k],p+'.'+k,out)
+              elif isinstance(a,list):
+                  if len(a)!=len(b): out.append((p,f'len {len(a)}',f'len {len(b)}'))
+                  for i,(x,y) in enumerate(zip(a,b)): diff(x,y,f'{p}[{i}]',out)
+              elif a!=b: out.append((p,a,b))
+          for s in ('61001','61002'):
+              n=0
+              for f in sorted(glob.glob(f'/tmp/d/base-{s}-*')):
+                  out=[]; diff(json.load(open(f))['world'],json.load(open(f.replace('base-','mine-')))['world'],'',out)
+                  if out:
+                      n+=1; print('OUT first',s,f[-9:-5],out[:14])
+                      if n>=3: break
+              else: print('OUT first',s,'same throughout')
+          PY
   speed:
     if: contains(github.event.head_commit.message, '[speed]')
     runs-on: ubuntu-latest

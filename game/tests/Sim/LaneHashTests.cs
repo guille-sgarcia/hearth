@@ -29,7 +29,20 @@ public class LaneHashTests
         if (off) crime?.GetMethod("SetDark", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, new object[] { world, "off" });
         world.Clock.TimeScale = Time.PACE_SCALE[3];
         var end = Life.Now(world) + days * 1440;
-        while (Life.Now(world) < end) SimLoop.Simulate(world, 2);
+        var dump = Environment.GetEnvironmentVariable("HEARTH_DUMP");
+        var next = Life.Now(world);
+        while (Life.Now(world) < end)
+        {
+            if (dump != null && Life.Now(world) >= next)
+            {
+                next += 120;
+                var had = world.Life!.GetType().GetProperty("Crime")?.GetValue(world.Life);
+                world.Life.GetType().GetProperty("Crime")?.SetValue(world.Life, null);
+                System.IO.File.WriteAllText($"{dump}-{Math.Floor(Life.Now(world) / 60):0000}.json", SaveFormat.SaveWorld(world, "x"));
+                world.Life.GetType().GetProperty("Crime")?.SetValue(world.Life, had);
+            }
+            SimLoop.Simulate(world, 2);
+        }
         world.Life!.GetType().GetProperty("Crime")?.SetValue(world.Life, null);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(SaveFormat.SaveWorld(world, "x"))))[..16];
     }
