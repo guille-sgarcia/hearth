@@ -567,7 +567,10 @@ void fragment() {
         var box = LocalBox(node);
         if (kind == "prop" && Catalog.EntryOf(kind, catalog)?.Mount == "wall")
         {
-            var back = -(float)depth / 2 + 0.02f - box.Position.Z;
+            // The lane's deepest sill projects 15 cm beyond the plaster.
+            // Leave the folded cloth in front of it within the wall footprint.
+            var gap = catalog == "home/curtains" ? .16f : .02f;
+            var back = -(float)depth / 2 + gap - box.Position.Z;
             var y = floor + (float)(Catalog.EntryOf(kind, catalog)?.Hang ?? 1.5) - box.GetCenter().Y;
             return new Vector3((float)x + Mathf.Sin((float)yaw) * back, y, (float)z + Mathf.Cos((float)yaw) * back);
         }
