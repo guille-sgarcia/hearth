@@ -86,9 +86,9 @@ public static class HomeCopies
 
     /// <summary>
     /// Pieces known by something small or thin that goes when close corners are made one: a bright arm, the hanging ends of a
-    /// cloth, the hearts of flowers. Their copy keeps every corner and is thinned by its size on the screen alone.
+    /// cloth, the hearts of flowers, the mortar between bricks. Their copy keeps every corner and is thinned by its size on the screen alone.
     /// </summary>
-    static readonly HashSet<string> Whole = new() { "town-cab", "town-patrol", "home/record-player", "home/table-good", "home/vase-flowers" };
+    static readonly HashSet<string> Whole = new() { "town-cab", "town-patrol", "home/record-player", "home/table-good", "home/vase-flowers", "home/brick-grill" };
 
     /// <summary>Clear glass at least this dense is kept as a pane far off. A thinner one shows what is behind it.</summary>
     public const float Smoked = .35f;
