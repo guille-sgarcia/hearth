@@ -61,13 +61,22 @@ internal sealed class CaseViews
             (story > 0 ? Stories.FinishedFloorY(story, AshLoft.ASH_WALL_TOP) :
              Layout.InsideClosedHouse(x,z) != null ? Stories.FINISHED_FLOOR : Occupy.TerrainHeight(x,z)));
 
-    static ArrayMesh Make(CrimeScene scene)
+    // Keep the chalk and reflective tape legible under street lighting.
+    ShaderMaterial? finish;
+    ArrayMesh Make(CrimeScene scene)
     {
         using var mesh = new SurfaceTool();
         mesh.Begin(Mesh.PrimitiveType.Triangles);
-        mesh.SetMaterial(new StandardMaterial3D { VertexColorUseAsAlbedo = true,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled, Roughness = .94f,
-            EmissionEnabled = true, Emission = new Color("242229"), EmissionEnergyMultiplier = .6f });
+        mesh.SetMaterial(finish ??= new ShaderMaterial { Shader = new Shader { Code = """
+            shader_type spatial;
+            render_mode cull_disabled;
+            void fragment() {
+                vec3 paint = COLOR.rgb;
+                ALBEDO = paint;
+                ROUGHNESS = 0.94;
+                EMISSION = paint * (0.075 + 0.24 * max(0.0, paint.r - paint.b));
+            }
+            """ } });
         var stair = Occupy.OnStair(new Vec2(scene.X,scene.Z),scene.Story);
         float angle = stair == null ? .28f : (float)stair.Rotation;
         float c = MathF.Cos(angle), t = MathF.Sin(angle);
@@ -78,14 +87,15 @@ internal sealed class CaseViews
         }
         void Tri(Color color, Vector3 a, Vector3 b, Vector3 d)
         {
-            mesh.SetColor(color);
+            mesh.SetColor(color.SrgbToLinear());
             var normal = (d-a).Cross(b-a).Normalized();
-            mesh.SetNormal(normal.Y < 0 ? -normal : normal);
+            if (normal.Y < 0) { (b,d) = (d,b); normal = -normal; }
+            mesh.SetNormal(normal);
             mesh.AddVertex(a); mesh.AddVertex(b); mesh.AddVertex(d);
         }
         void Quad(Color color, Vector3 a, Vector3 b, Vector3 d, Vector3 e)
         { Tri(color,a,b,d); Tri(color,a,d,e); }
-        Color cream = new("fff4d2"), blue = new("8ea8bb"), ink = new("20334b"), gold = new("ffbf29");
+        Color cream = new("fff4d2"), blue = new("8ea8bb"), ink = new("20334b"), gold = new("ffbc19");
         if (scene.Kind == "dust")
         {
             for (int j=0;j<14;j++)
@@ -98,13 +108,13 @@ internal sealed class CaseViews
                     return centre + radius*new Vector3(MathF.Cos(p)*MathF.Cos(q),MathF.Sin(q),MathF.Sin(p)*MathF.Cos(q));
                 }
                 for(int i=0;i<12;i++) for(int k=0;k<7;k++)
-                    Quad(cream.Lerp(new Color("d49c68"),(7-k)*.08f),Puff(i,k),Puff(i+1,k),Puff(i+1,k+1),Puff(i,k+1));
+                    Quad(cream.Lerp(new Color("bc784c"),(7-k)*.12f),Puff(i,k),Puff(i+1,k),Puff(i+1,k+1),Puff(i,k+1));
             }
             for(int j=0;j<5;j++)
             {
                 float a=j*MathF.Tau/5;
-                var p=new Vector3(MathF.Sin(a),1.08f+.1f*(j%2),MathF.Cos(a));
-                Vector3 Spark(int i) => p + (i%2==0?.18f:.055f)*(new Vector3(MathF.Cos(a),0,-MathF.Sin(a))*MathF.Cos(i*MathF.PI/4)+Vector3.Up*MathF.Sin(i*MathF.PI/4));
+                var p=new Vector3(MathF.Sin(a)*1.1f,1.18f+.1f*(j%2),MathF.Cos(a)*1.1f);
+                Vector3 Spark(int i) => p + (i%2==0?.22f:.067f)*(new Vector3(MathF.Cos(a),0,-MathF.Sin(a))*MathF.Cos(i*MathF.PI/4)+Vector3.Up*MathF.Sin(i*MathF.PI/4));
                 for(int i=0;i<8;i++) Tri(gold,p,Spark(i),Spark(i+1));
             }
         }
@@ -134,7 +144,10 @@ internal sealed class CaseViews
                     for(int k=0;k<n;k++)
                     {
                         var l=a.Lerp(b,k/(float)n);var r=a.Lerp(b,(k+1f)/n);
+                        var border = w*1.55f;
+                        Quad(ink,P(l-border),P(l-w),P(r-w),P(r-border));
                         Quad(cream,P(l-w),P(l+w),P(r+w),P(r-w));
+                        Quad(ink,P(l+w),P(l+border),P(r+border),P(r+w));
                     }
                 }
             foreach(int sign in new[]{-1,1})
@@ -149,7 +162,7 @@ internal sealed class CaseViews
                 var mark=At(sign*.68f,.57f,0);
                 foreach(int side in new[]{-1,1})
                 {
-                    Vector3 Card(float x,float y)=>mark+new Vector3(x,y,side*(.09f-y*.36f));
+                    Vector3 Card(float x,float y)=>mark+new Vector3(x,y,side*(.115f-y*.46f))*1.22f;
                     Quad(gold,Card(-.12f,0),Card(.12f,0),Card(.12f,.25f),Card(-.12f,.25f));
                     void Stroke(float x,float y,float w,float h)
                     {
