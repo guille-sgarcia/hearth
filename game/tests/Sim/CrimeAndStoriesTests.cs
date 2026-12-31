@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Hearth.Core.Sim;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Hearth.Core.Tests.Sim;
 
@@ -10,6 +11,9 @@ namespace Hearth.Core.Tests.Sim;
 [Collection("Walk field")]
 public class CrimeAndStoriesTests
 {
+    readonly ITestOutputHelper output;
+    public CrimeAndStoriesTests(ITestOutputHelper output) => this.output = output;
+
     static StoryState S(World w) => w.Life!.Story!;
     static Agent P(World w, string id) => w.Agents.First((a) => a.Id == id);
     static World Copy(World w) => SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "x"));
@@ -153,5 +157,55 @@ public class CrimeAndStoriesTests
         Life.AddMoodlet(w, P(w, other), "dark:shock", "I was the one who found Hugo", -8, "sad", 2880);
         Assert.True(Director.Start(w, "hard_time", me));
         Assert.Contains("I was the one who found Hugo", Director.Waiting(w)!.Cause);
+    }
+
+    /// <summary>
+    /// Weeks of a lane with a real enmity in it, played by itself: the plan, the deed, the finding, a cell, and the stories going on all the while.
+    /// Whoever is in a story is there for it, each minute; and nobody is said to be gone or dead before they are found.
+    /// </summary>
+    [Theory]
+    [InlineData(7)]
+    [InlineData(11)]
+    [InlineData(19)]
+    public void WeeksOfBothTogether(double seed)
+    {
+        const string DOER = CrimePathTests.DOER, TARGET = CrimePathTests.TARGET;
+        var world = CrimePathTests.Bad(seed: seed);
+        var plan = CrimePathTests.Begin(world);
+        var name = Life.First(P(world, TARGET));
+        var (stories, open, killed, dark, locked, arrested, minutes) = (0, 0, false, 0, 0, false, 0);
+        double? deed = null;
+        var log = new HashSet<LifeEvent>(ReferenceEqualityComparer.Instance);
+        CrimePathTests.Play(world, 32, null, (w) =>
+        {
+            minutes++;
+            if (plan.State is "planning" or "ready") { CrimePathTests.Hold(w, 90); plan.Doubt = Math.Min(plan.Doubt, 40); }
+            var state = S(w);
+            var bodies = w.Life!.Crime!.Bodies;
+            if (bodies.Count > 0) (killed, dark, deed) = (true, dark + 1, deed ?? Life.Now(w));
+            if (w.Life.Crime.Custody.Exists((row) => row.State is "held" or "jail")) locked++;
+            foreach (var row in w.Life.Log.Where((row) => log.Add(row)))
+                if (bodies.Exists((body) => body.Who == TARGET)) Assert.False(row.Text.Contains(name) && (row.Text.Contains("left the lane") || row.Text.Contains("died") || row.Text.Contains("killed")), row.Text);
+            open += state.Open.Count;
+            foreach (var row in state.Open)
+                foreach (var id in new[] { row.Me, row.Other, row.Third }) if (id != null && !Director.Unfound(w, row.Me, row.Other, row.Third)) Assert.True(w.Agents.Exists((a) => a.Id == id) && !Law.Kept(w, id), $"{row.Kind} is open with {id}, who is not to be had");
+            foreach (var row in state.Errands)
+                if (!Director.Unfound(w, row.Me, row.Other, row.Third)) Assert.DoesNotContain(new[] { row.Me, row.Other, row.Third }, (id) => id != null && Law.Kept(w, id));
+            // (The one who did it is taken in, if the lane has not got to it in a week.)
+            if (deed is { } at && !arrested && Life.Now(w) - at > 7 * 1440)
+            {
+                arrested = true;
+                if (w.Agents.Exists((a) => a.Id == DOER) && !Law.Kept(w, DOER) && w.Life.Crime.Cases.Find((item) => item.Victim == TARGET && Crime.IsDark(item.Kind)) is { State: "open" or "cold" } item)
+                {
+                    Crime.Leave(w, new Clue { CaseId = item.Id, Kind = "seen", Shows = "chance", Strength = 0.9, Text = "I saw it", Place = item.Place, Points = DOER, Holder = "nia", Spot = item.Place + "/ground", Source = "test" });
+                    w.Life.Crime.Custody.Add(new Custody { Id = "u900", Who = DOER, CaseId = item.Id, State = "jail", From = Life.Now(w), Until = Life.Now(w) + 9 * 1440, Jailed = Life.Now(w), Days = 9 });
+                }
+            }
+        });
+        stories = S(world).Past.Count;
+        output.WriteLine($"seed {seed}: {minutes} steps, {stories} stories, a card open in {open} of them; plan {plan.State} {plan.End}, killed {killed}, unfound for {dark}, somebody locked in for {locked}");
+        foreach (var row in S(world).Past.Where((row) => new[] { row.Me, row.Other, row.Third }.Contains(TARGET) || new[] { row.Me, row.Other, row.Third }.Contains(DOER)).TakeLast(12)) output.WriteLine($"  day {row.Day} {row.Kind} [{row.Answer}]: {row.Line} / {row.Came}");
+        Assert.True(stories > 8);
+        Assert.Null(Soak.Difference(SaveFormat.SaveWorld(world, "x"), SaveFormat.SaveWorld(Copy(world), "x")));
     }
 }
