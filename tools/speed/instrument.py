@@ -420,3 +420,7 @@ if Path('src/StageTrace.cs').exists():
     s = s.replace('        rig.Queued = true;', '''        using var timer = new global::Hearth.StageTrace.Scope("queue_figure");
         rig.Queued = true;''')
     p.write_text(s)
+
+# Bench.Variant is the instrumented preset name. Keep the engine enum explicit.
+p = Path('src/Play/Bench.Looks.cs')
+p.write_text(p.read_text().replace('== Variant.Type.Color', '== Godot.Variant.Type.Color'))
