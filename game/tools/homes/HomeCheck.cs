@@ -74,6 +74,8 @@ public partial class HomeCheck : Node
         AddChild(city);
         var lane = LaneIndex.Build(city);
         HouseNumbers.Mount(lane, city);
+        var lights = new LaneLights(lane, city);
+        lights.Update(new LaneState(), 1, null);
         var cut = new WallCutaway(lane);
         foreach (var id in HouseNumbers.Numbers.Keys)
         {
@@ -83,10 +85,28 @@ public partial class HomeCheck : Node
             var eye = feet + new Vector3(0, 3, 3);
             Require(board.GetParent().Name.ToString().EndsWith("_solid"), id + " has no backing wall");
             CheckFrontMount(lane.Structures[id], (MeshInstance3D)board.GetParent(), board);
+            var lamps = lane.Structures[id].Walls.SelectMany(w => w.GetChildren())
+                .OfType<MeshInstance3D>().Where(m => m.HasNode("Sconce")).OrderBy(m => m.GlobalPosition.X).ToArray();
+            Require(lamps.Length == 2 && lamps[0].GlobalPosition.X < center.X && lamps[1].GlobalPosition.X > center.X,
+                id + " needs one porch lamp on each side");
+            foreach (var lamp in lamps)
+            {
+                CheckFrontMount(lane.Structures[id], (MeshInstance3D)lamp.GetParent(), lamp);
+                Require(Math.Abs(lamp.GlobalPosition.Y - 1.9f) < .001f &&
+                    LaneIndex.WorldBox(lamp).Position.Y > LaneIndex.WorldBox(board).End.Y, id + " lamp height");
+                var fixture = lamp.GetNode<Node3D>("Sconce");
+                var glass = fixture.GetChildren().OfType<MeshInstance3D>().Single();
+                var light = fixture.GetChildren().OfType<OmniLight3D>().Single();
+                var outward = lamp.GlobalPosition.Z < center.Y ? -1 : 1;
+                Require(glass.GlobalPosition.IsEqualApprox(lamp.GlobalPosition + new Vector3(0, -.01f, outward * .05f)) &&
+                    light.GlobalPosition.IsEqualApprox(lamp.GlobalPosition + new Vector3(0, .02f, outward * .2f)) &&
+                    light.IsVisibleInTree(), id + " detached porch glow");
+            }
             cut.Update(feet, eye, WallMode.Down, 10);
             Require(!board.IsVisibleInTree(), id + " board floated over the cut wall");
+            Require(lamps.All(m => !m.IsVisibleInTree()), id + " lamp floated over the cut wall");
             cut.Update(null, eye, WallMode.Up, 10);
-            Require(board.IsVisibleInTree(), id + " lost its house number");
+            Require(board.IsVisibleInTree() && lamps.All(m => m.IsVisibleInTree()), id + " lost a front fitting");
         }
         city.Free();
     }
