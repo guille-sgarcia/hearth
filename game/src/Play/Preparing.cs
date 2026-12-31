@@ -34,8 +34,11 @@ public sealed partial class Preparing : CanvasLayer
     /// <summary>For what the shaders were last made: this build on this card and system.</summary>
     static string Here => $"{(FileAccess.FileExists("res://build.txt") ? FileAccess.GetFileAsString("res://build.txt").Trim() : "local")} {RenderingServer.GetVideoAdapterName()} {RenderingServer.GetVideoAdapterApiVersion()} {OS.GetVersion()}";
 
-    /// <summary>Whether there is anything to make first: there is a screen, and this build has not been here before.</summary>
-    public static bool Needed => DisplayServer.GetName() != "headless" && DirAccess.DirExistsAbsolute(FOLDER)
+    /// <summary>
+    /// Whether there is anything to make first: there is a screen, and this build has not been here before. (Not on a processor playing the card:
+    /// there each picture costs more than the shaders do, and those that are seen are fewer than all.)
+    /// </summary>
+    public static bool Needed => DisplayServer.GetName() != "headless" && RenderingServer.GetVideoAdapterType() != RenderingDevice.DeviceType.Cpu && DirAccess.DirExistsAbsolute(FOLDER)
         && !(FileAccess.FileExists(MARK) && FileAccess.GetFileAsString(MARK) == Here);
 
     public override void _Ready()
