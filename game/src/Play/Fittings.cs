@@ -44,18 +44,20 @@ public sealed class Fittings(Func<string, Node3D?> find, Node3D under)
 }
 
 /// <summary>
-/// The fittings' shaders, turned into the card's language while the game loads (as the figures' are: <see cref="FigureShaders"/>):
-/// asked for at the first shower, they held the picture for the better part of a second.
+/// The fittings' shaders made ready while the game loads (as the figures' are: <see cref="FigureShaders"/>). One of each,
+/// never shown, stands under the view: the engine then has the card's part of the work done on its own threads long before
+/// the first of them is drawn. Asked for at the first shower or the first tap, it held the picture for the better part of a second.
 /// </summary>
 public static class FittingShaders
 {
-    static bool _ready;
-
-    public static void Ready()
+    public static void Ready(Node under)
     {
-        if (FigureShaders.Off || _ready) return;
-        _ready = true;
-        foreach (var shader in ShowerFitting.Shaders.Concat(BathFitting.Shaders).Concat(FlushFitting.Shaders).Concat(WorkFitting.Shaders)) shader.GetRid();
+        if (FigureShaders.Off) return;
+        foreach (var (mesh, shader) in ShowerFitting.Samples.Concat(BathFitting.Samples).Concat(FlushFitting.Samples).Concat(WorkFitting.Samples))
+        {
+            shader.GetRid();
+            under.AddChild(new MeshInstance3D { Name = "Fitting made ready", Mesh = mesh, MaterialOverride = new ShaderMaterial { Shader = shader }, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Disabled });
+        }
     }
 }
 
@@ -154,7 +156,12 @@ void fragment() {
 	ALPHA = clamp(max(0.16, fog), 0.0, 0.92);
 }";
     static Shader? _water, _splash, _steam, _mist;
-    internal static IEnumerable<Shader> Shaders => [_water ??= new Shader { Code = WaterCode }, _splash ??= new Shader { Code = SplashCode }, _steam ??= new Shader { Code = SteamCode }, _mist ??= new Shader { Code = MistCode }];
+    /// <summary>One of each thing drawn here, to be made ready.</summary>
+    internal static IEnumerable<(Mesh, Shader)> Samples =>
+    [
+        (_curtain ??= Curtain(), _water ??= new Shader { Code = WaterCode }), (_drops ??= Drops(), _splash ??= new Shader { Code = SplashCode }),
+        (_puffs ??= Puffs(), _steam ??= new Shader { Code = SteamCode }), (new BoxMesh { Size = Vector3.One * 0.1f }, _mist ??= new Shader { Code = MistCode }),
+    ];
     static ArrayMesh? _curtain, _drops, _puffs;
 
     static readonly StringName Amount = "amount";
@@ -177,8 +184,8 @@ void fragment() {
         Transform = new Transform3D(new Basis(Vector3.Up, yaw), at);
         (_waterIs, _splashIs, _steamIs, _mistIs) = (Of(ref _water, WaterCode), Of(ref _splash, SplashCode), Of(ref _steam, SteamCode), Of(ref _mist, MistCode));
         AddChild(_waterAt = Part("Water", _curtain ??= Curtain(), _waterIs));
-        AddChild(_splashAt = Part("Splash", _drops ??= Dots(46, 7, (r) => new Vector3(r.NextSingle() * 0.5f - 0.25f, ShowerWay.Tray + 0.012f, r.NextSingle() * 0.5f - 0.28f)), _splashIs));
-        AddChild(_steamAt = Part("Steam", _puffs ??= Dots(9, 3, (r) => new Vector3(r.NextSingle() * 0.4f - 0.2f, 0.95f + r.NextSingle() * 0.35f, r.NextSingle() * 0.4f - 0.25f)), _steamIs));
+        AddChild(_splashAt = Part("Splash", _drops ??= Drops(), _splashIs));
+        AddChild(_steamAt = Part("Steam", _puffs ??= Puffs(), _steamIs));
         // (The steam is drawn after the glass it rises behind.)
         _steamIs.RenderPriority = 2; _waterIs.RenderPriority = -1; _splashIs.RenderPriority = -1;
         _door = piece.FindChild("ShowerDoor", true, false) as Node3D;
@@ -217,6 +224,9 @@ void fragment() {
         }
         return Made(at, uv, id, index, new Aabb(new Vector3(-0.3f, 0, -0.45f), new Vector3(0.6f, 2.1f, 0.7f)));
     }
+
+    static ArrayMesh Drops() => Dots(46, 7, (r) => new Vector3(r.NextSingle() * 0.5f - 0.25f, ShowerWay.Tray + 0.012f, r.NextSingle() * 0.5f - 0.28f));
+    static ArrayMesh Puffs() => Dots(9, 3, (r) => new Vector3(r.NextSingle() * 0.4f - 0.2f, 0.95f + r.NextSingle() * 0.35f, r.NextSingle() * 0.4f - 0.25f));
 
     /// <summary>Little squares, each at its own place: all four corners there, opened toward the eye by the shader.</summary>
     internal static ArrayMesh Dots(int count, int seed, Func<Random, Vector3> place)

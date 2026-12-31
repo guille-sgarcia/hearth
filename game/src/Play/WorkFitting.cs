@@ -26,8 +26,9 @@ void fragment() {
 	ALPHA = 0.30 * seen * smoothstep(0.5, 0.05, length(UV - 0.5));
 }";
     static Shader? _wisp;
-    internal static Shader[] Shaders => [_wisp ??= new Shader { Code = WispCode }];
     static ArrayMesh? _puffs;
+    static ArrayMesh Puffs => _puffs ??= ShowerFitting.Dots(8, 5, static (r) => new Vector3(r.NextSingle() * 0.16f - 0.08f, 0, r.NextSingle() * 0.16f - 0.08f));
+    internal static (Mesh, Shader)[] Samples => [(Puffs, _wisp ??= new Shader { Code = WispCode })];
     static readonly StringName Amount = "amount", Tone = "tone";
 
     readonly MeshInstance3D _stream, _steam;
@@ -41,7 +42,7 @@ void fragment() {
         TopLevel = true;
         AddChild(_stream = Part("Stream", BathFitting.Rod, new ShaderMaterial { Shader = BathFitting.Stream }));
         _steamIs = new ShaderMaterial { Shader = _wisp ??= new Shader { Code = WispCode } };
-        AddChild(_steam = Part("Steam", _puffs ??= ShowerFitting.Dots(8, 5, static (r) => new Vector3(r.NextSingle() * 0.16f - 0.08f, 0, r.NextSingle() * 0.16f - 0.08f)), _steamIs));
+        AddChild(_steam = Part("Steam", Puffs, _steamIs));
     }
 
     static MeshInstance3D Part(string name, Mesh mesh, Material material) => new() { Name = name, Mesh = mesh, MaterialOverride = material, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Disabled };

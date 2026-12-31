@@ -45,8 +45,9 @@ void fragment() {
 	EMISSION = vec3(0.10, 0.13, 0.15); ALPHA = 0.62 + 0.3 * run;
 }";
     static Shader? _foam, _stream;
-    internal static Shader[] Shaders => [_foam ??= new Shader { Code = FoamCode }, Stream];
     static PlaneMesh? _sheet;
+    static PlaneMesh Sheet => _sheet ??= new PlaneMesh { Size = new Vector2(2, 2), SubdivideWidth = 63, SubdivideDepth = 27, CustomAabb = new Aabb(new Vector3(-1, -0.1f, -1), new Vector3(2, 0.3f, 2)) };
+    internal static (Mesh, Shader)[] Samples => [(Sheet, _foam ??= new Shader { Code = FoamCode }), (Rod, Stream)];
     static CylinderMesh? _rod;
     static readonly StringName Amount = "amount";
 
@@ -67,7 +68,6 @@ void fragment() {
         Transform = new Transform3D(new Basis(Vector3.Up, yaw), at);
         _foamIs = new ShaderMaterial { Shader = _foam ??= new Shader { Code = FoamCode } };
         _foamIs.SetShaderParameter("half_size", half);
-        _sheet ??= new PlaneMesh { Size = new Vector2(2, 2), SubdivideWidth = 63, SubdivideDepth = 27, CustomAabb = new Aabb(new Vector3(-1, -0.1f, -1), new Vector3(2, 0.3f, 2)) };
         AddChild(_water = Part("Foam", _sheet, _foamIs));
         AddChild(_tap = Part("Tap water", Rod, new ShaderMaterial { Shader = Stream }));
         _tap.Position = new Vector3(half.X - 0.115f, 0.4f, 0);
@@ -119,7 +119,7 @@ void fragment() {
 }";
     const float Seconds = 3.2f;
     static Shader? _swirl;
-    internal static Shader[] Shaders => [_swirl ??= new Shader { Code = SwirlCode }];
+    internal static (Mesh, Shader)[] Samples => [(_disc ??= new PlaneMesh { Size = Vector2.One }, _swirl ??= new Shader { Code = SwirlCode })];
     static PlaneMesh? _disc;
     static readonly StringName Amount = "amount";
     readonly MeshInstance3D _water;

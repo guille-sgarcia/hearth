@@ -141,7 +141,7 @@ public partial class PeopleView : Node3D
         // The asset is loaded here, once, so the builder never races to load it.
         HumanAsset.Load();
         FigureShaders.Ready();
-        FittingShaders.Ready();
+        FittingShaders.Ready(this);
         // While figures are cut beside the game, full collections run beside it too rather than stop it.
         System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
         Figure.Lines = Math.Max(720, GetTree().Root.Size.Y);
