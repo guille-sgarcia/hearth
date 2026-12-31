@@ -64,7 +64,13 @@ public static class TerrainGrid
         {
             double dx = a.X - b.X, dz = a.Z - b.Z;
             double length2 = dx * dx + dz * dz;
-            if (length2 < .0002) return 0;
+            // Never stop by the depth of one face: the neighbour may have
+            // reached the same edge by a shorter route. Midpoints must lie on
+            // a 1/512 m lattice. Each split halves area, so a half-metre
+            // triangle admits at most 16 splits along any branch.
+            var x = (a.X + b.X) * 256;
+            var z = (a.Z + b.Z) * 256;
+            if (x != Math.Truncate(x) || z != Math.Truncate(z)) return 0;
             var mid = Mid(a, b);
             double chord = (a.Y + b.Y) / 2;
             if (Math.Abs(mid.Y - chord) > Error ||
@@ -72,18 +78,18 @@ public static class TerrainGrid
                 Math.Abs(Mid(mid, b).Y - (chord + b.Y) / 2) > Error) return length2;
             return 0;
         }
-        void Triangle(Vec3 a, Vec3 b, Vec3 c, int depth)
+        void Triangle(Vec3 a, Vec3 b, Vec3 c)
         {
             var ab = Split(a, b);
             var bc = Split(b, c);
             var ca = Split(c, a);
             var longest = Math.Max(ab, Math.Max(bc, ca));
-            if (longest == 0 || depth >= 16) { face(a, b, c); return; }
+            if (longest == 0) { face(a, b, c); return; }
             if (longest == bc) (a, b, c) = (b, c, a);
             else if (longest == ca) (a, b, c) = (c, a, b);
             var mid = Mid(a, b);
-            Triangle(a, mid, c, depth + 1);
-            Triangle(mid, b, c, depth + 1);
+            Triangle(a, mid, c);
+            Triangle(mid, b, c);
         }
         Visit(patches, left, top, right, bottom, (l, t, r, b) =>
         {
@@ -97,8 +103,8 @@ public static class TerrainGrid
                 face(a, opposite, south);
                 return;
             }
-            Triangle(a, east, opposite, 0);
-            Triangle(a, opposite, south, 0);
+            Triangle(a, east, opposite);
+            Triangle(a, opposite, south);
         });
     }
 

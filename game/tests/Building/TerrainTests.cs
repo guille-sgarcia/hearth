@@ -209,4 +209,43 @@ public class TerrainTests
             Assert.Equal(0, Occupy.TerrainHeight(FieldTerrain.All([built, model]), at.X, at.Z), 8);
         }
     }
+
+    [Theory]
+    [InlineData("rise", 1.1, 3.2, false)]
+    [InlineData("dip", -.7, 3.2, false)]
+    [InlineData("terrace", .28, 3.2, false)]
+    [InlineData("terrace", 2.2, 3.2, false)]
+    [InlineData("terrace", 2.2, 1.2, false)]
+    [InlineData("rise", 1.1, 3.2, true)]
+    [InlineData("terrace", 2.2, 1.2, true)]
+    public void AdjacentSquaresAgreeOnEveryRaisedOrLoweredEdge(string kind, double height, double radius, bool overlap)
+    {
+        var patches = new List<FieldTerrain> { new("corner", kind, .037, .059, radius, height) };
+        bool stacked = overlap && kind == "terrace";
+        if (stacked) patches.Add(new("stacked", kind, .037, .059, radius, height));
+        else if (overlap) patches.Add(new("border", "dip", 2.4, -.04, 3.2, -.7));
+        bool reachedLimit = false;
+        var edges = new Dictionary<(Vec3, Vec3), int>();
+        void Edge(Vec3 a, Vec3 b)
+        {
+            if (a.Y == 0 && b.Y == 0) return;
+            var key = a.X < b.X || a.X == b.X && a.Z < b.Z ? (a, b) : (b, a);
+            edges[key] = edges.GetValueOrDefault(key) + 1;
+        }
+        for (int x = -10; x <= 0; x += 10)
+            for (int z = -10; z <= 0; z += 10)
+                TerrainGrid.Surface(patches, x, z, x + 10, z + 10, (a, b, c) =>
+                {
+                    var area2 = (b.X - a.X) * (c.Z - a.Z) - (b.Z - a.Z) * (c.X - a.X);
+                    const double smallest = 1.0 / (512 * 512);
+                    Assert.True(area2 >= smallest);
+                    reachedLimit |= area2 == smallest;
+                    Edge(a, b);
+                    Edge(b, c);
+                    Edge(c, a);
+                });
+        if (stacked) Assert.True(reachedLimit);
+        Assert.NotEmpty(edges);
+        Assert.All(edges.Values, count => Assert.Equal(2, count));
+    }
 }
