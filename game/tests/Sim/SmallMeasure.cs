@@ -84,6 +84,8 @@ public class SmallMeasure
                     half = Math.Floor(Life.Now(world) / 30);
                     foreach (var one in world.Agents.Where((agent) => Grown.Is(agent) && agent.Role != "player"))
                     {
+                        foreach (var memory in one.Memory.Where((memory) => memory.Heard == null && memory.About != null && memory.Kind is "argument" or "insult" or "offended" && Life.Now(world) - (memory.Day * 1440 + memory.Minute) < 30))
+                            if (rowed.Add("words" + memory.Id)) Tally($"words {memory.Kind} apart {world.Agents.Find((other) => other.Id == memory.About)?.HouseholdId != one.HouseholdId}");
                         var place = Trail.PlaceOf(one);
                         var purse = Life.PurseOf(world, one);
                         var away = place != one.HomeChunkId && Layout.ChunkById(place)?.Kind == "house";

@@ -13,7 +13,7 @@ namespace Hearth.Core.Sim;
 static class Scrapes
 {
     /// <summary>The least days between two of them: where the player's own person is in the police, and where not.</summary>
-    const double BUSY = 1, QUIET = 5;
+    const double BUSY = 0.7, QUIET = 4;
     /// <summary>One person is not in trouble again for this many days.</summary>
     const double AGAIN = 14;
     /// <summary>A purse with less than this is a short one; a pane of glass; how near a neighbour hears music.</summary>
@@ -105,14 +105,14 @@ static class Scrapes
             if (who.Role == "player" || !Could(world, state, who, now) || SocialModel.PostureOf(who) == "sleep") continue;
             if (Fresh(world, state, "theft", now) && Theft(world, state, who, now) || Fresh(world, state, "vandalism", now) && Damage(world, state, who, now)) return;
             // (A thing lost only where it has been quiet for a good while.)
-            if (now - (state.SmallAt ?? now) >= Gap(world) * 1.6 * 1440 && Fresh(world, state, "lost", now) && Lost(world, state, who, now)) return;
+            if (now - (state.SmallAt ?? now) >= Gap(world) * 2 * 1440 && Fresh(world, state, "lost", now) && Lost(world, state, who, now)) return;
         }
     }
 
     // ---- a row that comes to blows
 
     static double Temper(World world, Agent me, Agent other) => (Disposition.Has(me, "hot-headed") ? 0.4 : 0) + (Disposition.Has(me, "grudge-holder") ? 0.15 : 0) + (Disposition.Has(me, "jealous") ? 0.1 : 0)
-        - (Disposition.Has(me, "forgiving") ? 0.3 : 0) - (Disposition.Has(me, "anxious") ? 0.2 : 0) + SocialModel.Feelings(world, me.Id, other.Id).Resentment / 160 + (Life.FeudOf(world, me.Id, other.Id) != "" ? 0.2 : 0)
+        - (Disposition.Has(me, "forgiving") ? 0.3 : 0) - (Disposition.Has(me, "anxious") ? 0.15 : 0) + SocialModel.Feelings(world, me.Id, other.Id).Resentment / 160 + (Life.FeudOf(world, me.Id, other.Id) != "" ? 0.2 : 0)
         + 0.1 + (world.Clock.Minute >= 18 * 60 && Happenings.OnNow(world).Any((item) => Happenings.There(world, item).Contains(me)) ? 0.15 : 0);
 
     static bool Blows(World world, CrimeState state, Agent a, Agent b, double now)
@@ -206,15 +206,20 @@ static class Scrapes
         var light = Light(who);
         if (purse >= SHORT || light < 0.2) return false;
         var place = Trail.PlaceOf(who);
+        // In somebody's house; or past a door with something standing on the step.
+        var step = false;
+        if (Layout.ChunkById(place)?.Kind != "house" && place != Station.Id && world.Households.Find((home) => home.Id != who.HouseholdId && Selling.Goods(world, home.Id).Count > 0 && Households.DoorStep(home.HomeChunkId) is { } door && Math.Abs(door.X - who.X) + Math.Abs(door.Z - who.Z) < 14) is { } near) (place, step) = (near.HomeChunkId, true);
         if (place == who.HomeChunkId || Layout.ChunkById(place)?.Kind != "house" || !Unseen(world, who)) return false;
         var owner = world.Agents.Where((other) => other.HomeChunkId == place && Grown.Is(other) && !Kin(world, who, other)).OrderBy((other) => other.Id, StringComparer.Ordinal).FirstOrDefault();
         if (owner == null || Family.Fondness(world, who, owner.Id) >= 70 || Life.PurseOf(world, owner) < 20) return false;
         if (Dice(world, "takes", who.Id, now / 30) > 2 * light * (1.9 - purse / SHORT)) return false;
         var marks = Math.Clamp(Math.Floor(Life.PurseOf(world, owner) * 0.12), 4, 14);
         // Something somebody there has made is as good as money: it is on the dealer's table by morning.
-        var goods = Dice(world, "goods", who.Id, now) < 0.5 ? Selling.Goods(world, owner.HouseholdId).FirstOrDefault() : null;
+        var goods = step || Dice(world, "goods", who.Id, now) < 0.5 ? Selling.Goods(world, owner.HouseholdId).FirstOrDefault() : null;
+        if (step && goods == null) return false;
         var (name, house) = (Life.First(who), House(place));
-        var item = Begin(world, state, "theft", place, who.X, who.Z, who.Story ?? 0, owner.Id, who.Id, goods != null ? $"{goods.Label.ToLowerInvariant()} from {house}" : $"{marks:0} marks from the tin at {house}", now);
+        var at = step ? Households.DoorStep(place)!.Value : new Spot(who.X, who.Z);
+        var item = Begin(world, state, "theft", place, at.X, at.Z, step ? 0 : who.Story ?? 0, owner.Id, who.Id, goods != null ? $"{goods.Label.ToLowerInvariant()} from {house}" : $"{marks:0} marks from the tin at {house}", now);
         if (goods != null)
         {
             item.Marks = Math.Max(3, Selling.DealerPrice(world, who, goods));
@@ -229,8 +234,7 @@ static class Scrapes
             Left(world, item, "thing", "means", 0.55, who.Id, "deed", $"An envelope with “{house}” on it, torn open", null, $"The fingers on it are {name}'s", "cinder-street/ground", "cinder-street");
         }
         Life.Remember(world, who, "petty_did", goods != null ? $"I took something from {house}. Nobody saw" : $"I took {marks:0} marks from {house}. Nobody saw", owner.Id, -0.3, 44);
-        var spot = Detecting.SpotFor(world, item, place, who.X, who.Z, who.Story ?? 0);
-        Left(world, item, "print", "chance", 0.55, who.Id, "deed", "A fresh hand print, where the tin stands", null, $"It is {name}'s", spot);
+        Left(world, item, step ? "trace" : "print", "chance", 0.6, who.Id, "deed", step ? "A shoe print beside the step" : "A fresh hand print, where the tin stands", null, step ? $"It is the size and the tread of {name}'s" : $"It is {name}'s", $"{place}/ground");
         // Who else has been there today, and who was at home when they were.
         foreach (var stay in item.Stays.Where((stay) => stay.Place == place && stay.Who != owner.Id && stay.Until >= now - 360 && stay.Until - stay.From >= 5).DistinctBy((stay) => stay.Who).ToList())
         {
@@ -254,7 +258,7 @@ static class Scrapes
 
     static bool Damage(World world, CrimeState state, Agent who, double now)
     {
-        if (!(Disposition.Has(who, "hot-headed") || Disposition.Has(who, "grudge-holder") || Disposition.Has(who, "jealous")) || Disposition.Has(who, "forgiving")) return false;
+        if (!world.Life!.Bonds.Exists((bond) => bond.Feud != "" && (bond.A == who.Id || bond.B == who.Id)) && !(Disposition.Has(who, "hot-headed") || Disposition.Has(who, "grudge-holder") || Disposition.Has(who, "jealous")) || Disposition.Has(who, "forgiving")) return false;
         var here = Trail.PlaceOf(who);
         if (Layout.ChunkById(here)?.Kind == "house") return false;
         foreach (var home in world.Households)
@@ -324,7 +328,7 @@ static class Scrapes
     /// <summary>Whoever truly sees them come away from it, in the minutes after.</summary>
     static void After(World world, CrimeState state, Case item, double now)
     {
-        if (Crime.Find(world, item.Doer) is not { } who || Math.Abs(who.X - item.X) + Math.Abs(who.Z - item.Z) > 30 || item.Kind == "theft" && Trail.PlaceOf(who) == item.Place) return;
+        if (Crime.Find(world, item.Doer) is not { } who || Math.Abs(who.X - item.X) + Math.Abs(who.Z - item.Z) > 30 || item.Kind == "theft" && Trail.PlaceOf(who) == item.Place && Trail.PlaceOf(who) != "cinder-street") return;
         if (state.Clues.Count((clue) => clue.CaseId == item.Id && clue.Source == "away") >= 2) return;
         foreach (var other in world.Agents)
         {
