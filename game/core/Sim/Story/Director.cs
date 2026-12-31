@@ -54,6 +54,8 @@ public static class Director
     const double PARCHED = 5, PARCHED_REST = 11, PARCHED_LET_BE = 0.4;
     /// <summary>How long the player has.</summary>
     public const double WAITS = 1440;
+    /// <summary>Minutes a card waits for its household to be played again.</summary>
+    const double AWAY = 60;
     /// <summary>The answer that was none.</summary>
     public const string NONE = "none";
 
@@ -103,6 +105,19 @@ public static class Director
         if (state.Open.Count > 0) foreach (var ask in state.Open.ToList())
         {
             if (See(world, ask) is not { } view) continue;
+            if (Consent.Ours(world, ask.Me)) ask.Left = null;
+            else
+            {
+                // (Another household is being played, or they have moved to one. Back within the hour, it is still there; after that they are a neighbour,
+                // and do as neighbours do.)
+                if (now - (ask.Left ??= now) < AWAY) continue;
+                state.Open.Remove(ask);
+                state.NextOwn = Math.Min(state.NextOwn, Soon(world, now));
+                if (!view.Def.Still(view)) Overtaken(world, view, ask.Since);
+                else if (ByNature(view) is { } settled) Resolve(world, view, settled, false);
+                else Silent(world, view, ask.Since);
+                continue;
+            }
             if (view.Def.Still(view) && now < ask.Until) continue;
             state.Open.Remove(ask);
             // (No answer is not a yes to anything: nothing is done, and the card has said so.)
@@ -188,6 +203,8 @@ public static class Director
         if (whole) return;
         bool Ends(Func<string?, bool> lost, string me, string? other, string? third) => (lost(me) || lost(other) || lost(third)) && !Unfound(world, me, other, third);
         var broken = new List<(string Id, string Kind, string Me, string? Other, string? Third, double? Asked)>();
+        foreach (var (kind, me, about) in state.Errands.Select((row) => (row.Kind, row.Me, row.Other, row.Third, row.Ref)).Concat(state.Later.Select((row) => (row.Kind, row.Me, row.Other, row.Third, row.Ref)))
+            .Where((row) => Ends(Gone, row.Me, row.Other, row.Third)).Select((row) => (row.Kind, row.Me, row.Ref)).ToList()) Situations.Undone(world, kind, me, about);
         var back = new Dictionary<string, string>();
         foreach (var ask in state.Open.Where((row) => Ends(Out, row.Me, row.Other, row.Third)).ToList()) { state.Open.Remove(ask); broken.Add((ask.Id, ask.Kind, ask.Me, ask.Other, ask.Third, ask.Since)); }
         foreach (var row in state.Errands.Where((row) => Ends(Out, row.Me, row.Other, row.Third)).ToList()) { back[row.Id] = back.GetValueOrDefault(row.Id, "") + Errands.Drop(world, state, row); broken.Add((row.Id, row.Kind, row.Me, row.Other, row.Third, null)); }
@@ -316,6 +333,7 @@ public static class Director
                 if (hour < def.Hours.From || hour >= def.Hours.To || lately.Contains(def.Id) || def.Young == Grown.Is(agent) || def.Young && Aging.YearsOf(agent) < 8) continue;
                 if (def.Find(new StoryView(world, def, agent, null, null, null)) is not { } at) continue;
                 if (!Castable(world, at)) continue;
+                if (!own && ByNature(new StoryView(world, def, agent, at.Other, at.Third, at.What) { Ref = at.Ref }) == null) continue;
                 if (at.Other != null && busy.Contains(at.Other.Id) || at.Third != null && busy.Contains(at.Third.Id)) continue;
                 // (Of two people it fits, sometimes the one and sometimes the other; and rather something new than something had before.)
                 (times == 2 ? spare : found).Add((new StoryView(world, def, agent, at.Other, at.Third, at.What) { Ref = at.Ref }, def.Weight * (times > 0 ? 0.12 : had.Contains(def.Id) ? 0.5 : 1) * (0.4 + Life.Hash(world, agent.Id, def.Id, Math.Floor(world.Clock.Day)))));
@@ -339,7 +357,7 @@ public static class Director
         view = view with { Id = Serial(state), Since = now };
         if (!LifeGoals.Played(world, view.Me))
         {
-            Resolve(world, view, ByNature(view), false);
+            if (ByNature(view) is { } settled) Resolve(world, view, settled, false);
             return;
         }
         state.Open.Add(new StoryAsk { Id = view.Id, Kind = view.Def.Id, Me = view.Me.Id, Other = view.Other?.Id, Third = view.Third?.Id, What = view.What, Ref = view.Ref, Since = now, Until = now + view.Def.Waits });
@@ -364,7 +382,8 @@ public static class Director
     public static StoryCard? Waiting(World world)
     {
         if (world.LifeOff) return null;
-        if (world.Life?.Story?.Open.FirstOrDefault() is not { } ask || See(world, ask) is not { } view)
+        // (Asked again each time it is shown, and again when it is answered: a card that is no longer so is not there to press.)
+        if (world.Life?.Story?.Open.FirstOrDefault((one) => Consent.Ours(world, one.Me)) is not { } ask || See(world, ask) is not { } view || !view.Def.Still(view))
         {
             foreach (var agent in world.Agents)
                 if (agent.Life?.Goals?.Now != null && !Law.Kept(world, agent.Id) && LifeGoals.Played(world, agent) && LifeGoals.Turning(world, agent) is { } turn)
@@ -381,7 +400,7 @@ public static class Director
     public static (bool Ok, string Line) Answer(World world, string askId, string answerId)
     {
         if (askId.StartsWith(GOAL, StringComparison.Ordinal)) return Find(world, askId[GOAL.Length..]) is { } whose ? LifeGoals.Turn(world, whose, answerId) : (false, "That has passed");
-        if (world.Life?.Story is not { } state || state.Open.FirstOrDefault((ask) => ask.Id == askId) is not { } open || See(world, open) is not { } view) return (false, "That has passed");
+        if (world.Life?.Story is not { } state || state.Open.FirstOrDefault((ask) => ask.Id == askId) is not { } open || !Consent.Ours(world, open.Me) || See(world, open) is not { } view) return (false, "That has passed");
         // (Settled some other way while the card lay there: that is the answer.)
         if (!view.Def.Still(view)) { state.Open.Remove(open); return (false, Overtaken(world, view, open.Since)); }
         if (view.Def.Answer(answerId) is not { } answer || answer.If?.Invoke(view) == false) return (false, "That cannot be done now");
@@ -391,12 +410,10 @@ public static class Director
 
     /// <summary>
     /// What this person would do, left to themselves: their nature, with a little of the day in it. Nothing is asked of somebody in the
-    /// player's household that is theirs to say yes to (<see cref="StoryAnswer.Asks"/>): the player has not been asked.
+    /// player's household that is theirs to say yes to (<see cref="Consent"/>): the player has not been asked. Null: there is nothing left they could do.
     /// </summary>
-    internal static StoryAnswer ByNature(StoryView view) => view.Def.Answers.Where((answer) => answer.If?.Invoke(view) != false && !(answer.Asks && Touches(view)))
-        .OrderByDescending((answer) => answer.Leans(view) + Life.Hash(view.World, view.Me.Id, view.Def.Id + answer.Id, Math.Floor(view.World.Clock.Day)) * 0.3).First();
-
-    static bool Touches(StoryView view) => view.Other != null && LifeGoals.Played(view.World, view.Other) || view.Third != null && LifeGoals.Played(view.World, view.Third);
+    internal static StoryAnswer? ByNature(StoryView view) => view.Def.Answers.Where((answer) => answer.If?.Invoke(view) != false && Consent.Settles(view, answer))
+        .OrderByDescending((answer) => answer.Leans(view) + Life.Hash(view.World, view.Me.Id, view.Def.Id + answer.Id, Math.Floor(view.World.Clock.Day)) * 0.3).FirstOrDefault();
 
     static string Resolve(World world, StoryView view, StoryAnswer answer, bool own)
     {
@@ -449,7 +466,7 @@ public static class Director
         if (answer.Later == null) return;
         var (world, now) = (view.World, Life.Now(view.World));
         var day = Math.Floor(world.Clock.Day) + answer.Days.From + Math.Floor(Life.Hash(world, view.Id, "later", now) * (answer.Days.To - answer.Days.From + 1));
-        StateOf(world).Later.Add(new StoryLater { Id = view.Id, Kind = view.Def.Id, Answer = answer.Id, Me = view.Me.Id, Other = view.Other?.Id, Third = view.Third?.Id, What = view.What, Ref = told.Ref ?? view.Ref, Well = told.Well, Since = view.Since, Due = day * 1440 + (9 + Life.Hash(world, view.Id, "hour", now) * 10) * 60 });
+        StateOf(world).Later.Add(new StoryLater { Id = view.Id, Kind = view.Def.Id, Answer = answer.Id, Me = view.Me.Id, Other = view.Other?.Id, Third = view.Third?.Id, What = view.What, Ref = told.Ref ?? view.Ref, Well = told.Well, Since = view.Since, Due = day * 1440 + (answer.Hours.From + Life.Hash(world, view.Id, "hour", now) * (answer.Hours.To - answer.Hours.From)) * 60 });
     }
 
     static List<string> Who(StoryView view) => new[] { view.Me.Id, view.Other?.Id, view.Third?.Id }.Where((id) => id != null).Select((id) => id!).ToList();

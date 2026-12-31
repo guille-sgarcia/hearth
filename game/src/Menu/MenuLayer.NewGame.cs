@@ -59,8 +59,13 @@ public sealed partial class MenuLayer
         DrawStart();
     }
 
+    /// <summary>What on the page has a name in it that is being typed: told again letter by letter, without anything being drawn anew.</summary>
+    readonly List<Action> retell = new();
+    void Tell(Action line) { line(); retell.Add(line); }
+
     void DrawStart()
     {
+        retell.Clear();
         Clear(body);
         Clear(sheetFoot);
         if (!lanes.TryGetValue(LaneKey, out var lane))
@@ -87,16 +92,46 @@ public sealed partial class MenuLayer
 
     static (string Label, Action? Press) Way(string label, Action press) => (label, press);
 
-    /// <summary>Draw again where the page stood, with the keyboard on the same thing.</summary>
+    /// <summary>Everything on the page the keyboard can stand on, in order.</summary>
+    static List<Control> Stops(Control inside)
+    {
+        var list = new List<Control>();
+        foreach (var child in inside.GetChildren().OfType<Control>())
+        {
+            if (child.IsQueuedForDeletion()) continue;
+            if (child.FocusMode == Control.FocusModeEnum.All) list.Add(child);
+            list.AddRange(Stops(child));
+        }
+        return list;
+    }
+
+    /// <summary>Draw again where the page stood, with the keyboard on the same thing: the one named, else the one it was on, else whatever stands there now.</summary>
     void Redraw(string? focus = null)
     {
         var at = scroll.ScrollVertical;
+        var held = GetViewport().GuiGetFocusOwner();
+        var place = held == null ? -1 : Stops(body).IndexOf(held);
+        focus ??= place >= 0 && !held!.Name.ToString().StartsWith('@') ? held.Name.ToString() : null;
         DrawStart();
         Later(scroll, () =>
         {
             scroll.ScrollVertical = at;
-            if (KeyboardNav && focus != null) (body.FindChild(focus, true, false) as Control)?.GrabFocus();
+            if (!KeyboardNav) return;
+            var stops = Stops(body);
+            var to = focus == null ? null : stops.FirstOrDefault((one) => one.Name == focus);
+            if (to == null && place >= 0 && stops.Count > 0) to = stops[Math.Min(place, stops.Count - 1)];
+            to?.GrabFocus();
         });
+    }
+
+    /// <summary>When the mouse button that is down has come up again, and what it was on has heard of it: a page drawn anew under a click loses the click.</summary>
+    async void AfterClick(Action what)
+    {
+        do await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        while (IsInstanceValid(this) && IsInsideTree() && Input.IsMouseButtonPressed(MouseButton.Left));
+        if (!IsInstanceValid(this) || !IsInsideTree()) return;
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (IsInstanceValid(this) && IsInsideTree() && page == "new" && !busy) what();
     }
 
     /// <summary>The number the lane is made from: to read, to copy for somebody, and to type in one that was given. The same number is the same people.</summary>
@@ -118,7 +153,7 @@ public sealed partial class MenuLayer
             if (!double.TryParse(digits, out var seed) || seed < 1 || seed == freshSeed) { number.Text = $"{freshSeed:0}"; return; }
             (freshSeed, homeId, personId) = (seed, null, null);
             if (own != null) own = own with { House = null };
-            DrawStart();
+            AfterClick(() => Redraw());
         }
         number.TextSubmitted += Take;
         number.FocusExited += () => Later(number, () => { if (IsInstanceValid(this) && number.IsInsideTree()) Take(number.Text); });
@@ -191,17 +226,26 @@ public sealed partial class MenuLayer
         return button;
     }
 
-    void Foot(string line, string? problem, string makeOver, string tip)
+    void Foot(string line, string? problem, string makeOver, string tip) => Foot(() => (line, problem), makeOver, tip);
+
+    void Foot(Func<(string Line, string? Problem)> says, string makeOver, string tip)
     {
         sheetFoot.AddChild(new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore });
         var foot = Row(8);
-        var chosen = Text("BodyLabel", problem ?? line, wrap: true);
+        var chosen = Text("BodyLabel", "", wrap: true);
         chosen.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         chosen.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         foot.AddChild(chosen);
         var dress = Button("SheetButton", makeOver, () => Start(true), tip).With("palette");
         var play = Button("PrimaryButton", "Begin", () => Start(false), "The first morning, as they are");
-        dress.Disabled = play.Disabled = problem != null;
+        play.Name = "Begin";
+        dress.Name = "Dress";
+        Tell(() =>
+        {
+            var (line, problem) = says();
+            chosen.Text = problem ?? line;
+            dress.Disabled = play.Disabled = problem != null;
+        });
         foot.AddChild(dress);
         foot.AddChild(play);
         sheetFoot.AddChild(foot);
@@ -213,7 +257,7 @@ public sealed partial class MenuLayer
         var game = new NewGame(lane, seed);
         if (start == "own") game = game with { Own = own, Play = opened };
         else if (homeId != null && personId != null) game = game with { HouseholdId = homeId, AgentId = personId };
-        else return;
+        else { Say("That lane has other people in it. Who will you play?"); return; }
         Do("The first morning…", () => host.Begin(game, makeOver));
     }
 
@@ -277,8 +321,11 @@ public sealed partial class MenuLayer
         if (NewGames.Beds(going, plan) is { Length: > 0 } short_) notes.Add(short_);
         if (notes.Count > 0) body.AddChild(Text("NoteLabel", string.Join(" ", notes), wrap: true));
 
-        var first = plan.People.ElementAtOrDefault(opened) is { } now && Grown.Is(now.Years) ? now : plan.People.FirstOrDefault((person) => Grown.Is(person.Years));
-        Foot(first != null ? $"{going.Name}, played as {first.First} first" : "", plan.Problem(), "Dress them first", "Their looks and clothes, in the creator; then the first morning");
+        Foot(() =>
+        {
+            var first = own!.People.ElementAtOrDefault(opened) is { } now && Grown.Is(now.Years) ? now : own.People.FirstOrDefault((person) => Grown.Is(person.Years));
+            return (first != null ? $"{going.Name}, played as {first.First} first" : "", own.Problem());
+        }, "Dress them first", "Their looks and clothes, in the creator; then the first morning");
     }
 
     static Button Pill(string label, bool on, Action press, string tip, string name)
@@ -304,7 +351,9 @@ public sealed partial class MenuLayer
         var person = plan.People[at];
         var words = Column(0);
         words.AddChild(Text("GoalTitle", person.Name.Length > 0 ? person.Name : "Nobody yet"));
-        words.AddChild(Text("MetaLabel", string.Join(" · ", new[] { $"{person.Years:0}", person.Career != null ? Site(person.Career) : "", TiesLine(plan, at) }.Where((part) => part.Length > 0))));
+        var about = Text("MetaLabel", "");
+        words.AddChild(about);
+        Tell(() => about.Text = string.Join(" · ", new[] { $"{person.Years:0}", person.Career != null ? Site(person.Career) : "", TiesLine(own!, at) }.Where((part) => part.Length > 0)));
         var card = Composed("CardItem", words, () => { opened = at; Redraw($"Own-{at}"); }, "Change them");
         card.Name = $"Own-{at}";
         card.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -319,37 +368,55 @@ public sealed partial class MenuLayer
         card.AddChild(column);
 
         var names = Row(8);
-        LineEdit Word(string text, string hint, Func<PlanPerson, string, PlanPerson> set)
+        string First() => own!.People.ElementAtOrDefault(at)?.First ?? "";
+        LineEdit Word(string name, string text, string hint, Func<PlanPerson, string, PlanPerson> set)
         {
             var line = Line(text);
+            line.Name = name;
             line.MaxLength = 20;
             line.PlaceholderText = hint;
-            // (Typed letters go in at once and nothing is drawn again under the pen; the rest of the page hears of it on leaving.)
-            line.TextChanged += (typed) => own = own!.Edit(at, (one) => set(one, typed));
-            line.TextSubmitted += (_) => Redraw();
-            line.FocusExited += () => Later(this, () => { if (IsInsideTree() && page == "new" && start == "own" && GetViewport().GuiGetFocusOwner() is not LineEdit) Redraw(); });
+            // (Typed letters go in at once, and what else on the page has the name in it says so at once. Nothing is drawn again, now or on leaving: that took
+            // the next click with it, and the keyboard back to the top.)
+            line.TextChanged += (typed) => { own = own!.Edit(at, (one) => set(one, typed)); foreach (var tell in retell) tell(); };
+            line.TextSubmitted += (_) => line.FindNextValidFocus()?.GrabFocus();
             return line;
         }
-        names.AddChild(Word(person.First, "First name", (one, text) => one with { First = text }));
-        names.AddChild(Word(person.Family, "Family name", (one, text) => one with { Family = text }));
-        if (plan.People.Count > 1) names.AddChild(IconButton("CloseButton", "trash", () => Change(own!.Remove(at)), $"Take {person.First} out"));
+        names.AddChild(Word("FirstName", person.First, "First name", (one, text) => one with { First = text }));
+        names.AddChild(Word("FamilyName", person.Family, "Family name", (one, text) => one with { Family = text }));
+        if (plan.People.Count > 1)
+        {
+            var away = IconButton("CloseButton", "trash", () => Change(own!.Remove(at)), "");
+            away.Name = "TakeOut";
+            Tell(() => away.TooltipText = $"Take {First()} out");
+            names.AddChild(away);
+        }
         column.AddChild(names);
 
         var facts = Flow();
-        void Years(double by) => Change(own!.Edit(at, (one) => one with { Years = one.Years + by }));
-        foreach (var (label, by) in new[] { ("−10", -10.0), ("−1", -1) }) facts.AddChild(Button("SheetButton", label, () => Years(by), "Younger"));
+        Button Years(string label, double by, string tip)
+        {
+            var step = Button("SheetButton", label, () => Change(own!.Edit(at, (one) => one with { Years = one.Years + by }), $"Years{by:0}"), tip);
+            step.Name = $"Years{by:0}";
+            return step;
+        }
+        foreach (var (label, by) in new[] { ("−10", -10.0), ("−1", -1) }) facts.AddChild(Years(label, by, "Younger"));
         var age = Text("CardTitle", person.Years < 1 ? "A baby" : person.Years == 1 ? "1 year old" : $"{person.Years:0} years old");
         age.CustomMinimumSize = new Vector2(120, 0);
         age.HorizontalAlignment = HorizontalAlignment.Center;
         age.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         facts.AddChild(age);
-        foreach (var (label, by) in new[] { ("+1", 1.0), ("+10", 10) }) facts.AddChild(Button("SheetButton", label, () => Years(by), "Older"));
+        foreach (var (label, by) in new[] { ("+1", 1.0), ("+10", 10) }) facts.AddChild(Years(label, by, "Older"));
         foreach (var (frame, label) in new[] { ("feminine", CreatorText.FrameFeminine), ("masculine", CreatorText.FrameMasculine) })
             facts.AddChild(Pill(label, person.Frame == frame, () => Change(own!.Edit(at, (one) => one with { Frame = frame }), $"Frame-{frame}"), "The body they begin with; the creator changes all of it", $"Frame-{frame}"));
-        if (Grown.Is(person.Years))
-            facts.AddChild(Button("SheetButton", $"Work: {Site(person.Career)}", () => Ask($"Where does {person.First} work?", "", Workplaces.WORK_SITES
+        if (HouseholdPlan.Hired(person.Years))
+        {
+            var work = Button("SheetButton", $"Work: {Site(person.Career)}", () => Ask($"Where does {First()} work?", "", Workplaces.WORK_SITES
                 .Where((site) => site.CareerId == person.Career || own!.Posts(site.CareerId) < HouseholdPlan.POSTS)
-                .Select((site) => Way(site.Name, () => Change(own!.Edit(at, (one) => one with { Career = site.CareerId })))).Append(Way("No work", () => Change(own!.Edit(at, (one) => one with { Career = null })))).ToArray()), "A first post at one of the lane's workplaces, or none"));
+                .Select((site) => Way(site.Name, () => Change(own!.Edit(at, (one) => one with { Career = site.CareerId }), "Work"))).Append(Way("No work", () => Change(own!.Edit(at, (one) => one with { Career = null }), "Work"))).ToArray()), "A first post at one of the lane's workplaces, or none");
+            work.Name = "Work";
+            facts.AddChild(work);
+        }
+        else if (Grown.Is(person.Years)) facts.AddChild(Text("MetaLabel", $"Retired: nobody is taken on after {Lodging.RETIRES:0}"));
         column.AddChild(facts);
 
         if (person.Years >= 5)
@@ -366,14 +433,18 @@ public sealed partial class MenuLayer
 
         if (plan.People.Count > 1)
         {
-            column.AddChild(Text("MetaLabel", $"What is {(person.First.Length > 0 ? person.First : "this one")} to the others?"));
+            var asked = Text("MetaLabel", "");
+            Tell(() => asked.Text = $"What is {(First().Length > 0 ? First() : "this one")} to the others?");
+            column.AddChild(asked);
             var ties = Flow();
             for (var other = 0; other < plan.People.Count; other++)
             {
                 if (other == at) continue;
                 var (to, them) = (other, plan.People[other]);
-                ties.AddChild(Button("SheetButton", $"{them.First}: {HouseholdPlan.LabelOf(plan.TieOf(at, other) ?? plan.KinOf(at, other)).ToLowerInvariant()}", () => Ask($"What is {person.First} to {them.First}?", "", plan.Options(at, to)
-                    .Select((kind) => Way(HouseholdPlan.LabelOf(kind), () => Change(own!.Relate(at, to, kind)))).Append(Way(HouseholdPlan.LabelOf(null), () => Change(own!.Relate(at, to, null)))).ToArray())));
+                var tie = Button("SheetButton", $"{them.First}: {HouseholdPlan.LabelOf(plan.TieOf(at, other) ?? plan.KinOf(at, other)).ToLowerInvariant()}", () => Ask($"What is {First()} to {them.First}?", "", plan.Options(at, to)
+                    .Select((kind) => Way(HouseholdPlan.LabelOf(kind), () => Change(own!.Relate(at, to, kind), $"Tie-{to}"))).Append(Way(HouseholdPlan.LabelOf(null), () => Change(own!.Relate(at, to, null), $"Tie-{to}"))).ToArray()));
+                tie.Name = $"Tie-{to}";
+                ties.AddChild(tie);
             }
             column.AddChild(ties);
         }

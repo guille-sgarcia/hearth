@@ -320,18 +320,7 @@ public sealed class PlaySession : IHudSession, IDisposable
     public void Control(string agentId) => Sim.Post((world) =>
     {
         var next = world.Agents.FirstOrDefault((item) => item.Id == agentId);
-        if (next == null || next.Role == "player") return world;
-        foreach (var agent in world.Agents)
-        {
-            if (agent.Role != "player") continue;
-            agent.Role = "resident";
-            if (agent.Action?.Type == "go" && agent.Action.Next?.Type == "idle") agent.Action = null;
-        }
-        if (next.Action?.Type == "go") Actions.CancelAction(world, next);
-        next.Role = "player";
-        world.Control ??= new Hearth.Core.Sim.Control();
-        world.Control.WishX = 0;
-        world.Control.WishZ = 0;
+        if (next != null) Consent.Control(world, next);
         return world;
     });
 

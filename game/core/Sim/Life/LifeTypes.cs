@@ -73,6 +73,8 @@ public sealed class AgentLife : JsObject
     public List<string>? Traits { get; set; }
     /// <summary>The current activity (including its walk and followups) belongs to free will, not a player order.</summary>
     public bool? SelfDirected { get; set; }
+    /// <summary>The player told them to do what they are at, and has gone on to control somebody else (<see cref="Consent"/>).</summary>
+    public bool? Told { get; set; }
     public double? IdleSince { get; set; }
     public double? PracticeDay { get; set; }
     public Dictionary<string, double>? PracticeGains { get; set; }

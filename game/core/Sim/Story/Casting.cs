@@ -130,6 +130,8 @@ public static class Casting
         Know(world, home, ids, cast.Ties);
         for (var i = 0; i < ids.Count; i++)
             if (cast.People[i].Story is { IsEmpty: false } story && world.Agents.Any((agent) => agent.Id == ids[i])) Life.SeedBackstory(world, ids[i], story);
+        // (The walk field may still be of whatever was played before this.)
+        BuildLife.PublishHousehold(world);
         Stand(world, home);
         foreach (var id in ids) Lifespan.Settle(world, id);
         return ids;
@@ -242,10 +244,8 @@ public static class Casting
     }
 
     /// <summary>About the house, each at something of its own, not all of them on the doormat.</summary>
-    static void Stand(World world, Household home)
+    internal static void Stand(World world, Household home)
     {
-        // (The walk field may still be of whatever was played before this.)
-        BuildLife.PublishHousehold(world);
         var people = world.Agents.Where((agent) => agent.HouseholdId == home.Id).ToList();
         var spots = world.Objects.Where((obj) => obj.ChunkId == home.HomeChunkId && (obj.Story ?? 0) == 0 && obj.Unreachable != true && !Grid.BodyBlocked(obj.UseX, obj.UseZ) && Layout.InsideClosedHouse(obj.UseX, obj.UseZ)?.Id == home.HomeChunkId)
             .OrderBy((obj) => Life.Hash(world, home.Id, obj.Id)).ToList();
@@ -281,7 +281,7 @@ public static class Casting
         world.Economy = world.Economy with { Households = new(), Leases = new() };
         SocialModel.EnsureSociety(world);
         var town = Town.Ensure(world);
-        (town.Rhythm, town.AshBath, town.Costs) = (true, true, true);
+        (town.Rhythm, town.AshBath, town.Costs, town.FairStart) = (true, true, true, true);
         Life.Ensure(world);
         return world;
     }

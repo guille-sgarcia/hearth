@@ -28,6 +28,8 @@ public sealed class HeldGoal : JsObject
     public string? Path { get; set; }
     public double? Turned { get; set; }
     public double? Asked { get; set; }
+    /// <summary>How good everybody was at it when it turned to teaching: whoever could do it already was not taught.</summary>
+    public Dictionary<string, double>? Before { get; set; }
     /// <summary>The sim minute it was lost for good, or null.</summary>
     public double? Failed { get; set; }
 }
@@ -606,6 +608,8 @@ public static partial class LifeGoals
             var held = HeldOf(book, book.Now);
             if (!gone && (held == null || now - held.Since < GIVE_UP)) return;
             if (!gone && held != null) held.Since = now;
+            // (Set on buying the house while the player had them, or in an older save: nobody buys it for them now.)
+            if (held is { Key: "save", Path: "b" }) held.Path = "a";
             Choose(world, agent, null);
         }
         book = life.Goals ??= new GoalBook { ChooseAt = now + Life.Hash(world, agent.Id, "goal") * 360 };
@@ -819,6 +823,7 @@ public static partial class LifeGoals
             if (held.Path is not (null or "a" or "b") || !FORKS.TryGetValue(Def(held.Key)!.Id, out var fork)) held.Path = null;
             // (A goal from before it forked is gone on with as it was begun.)
             else if (held.Path == null && held.Done.Any((i) => i >= fork.After)) held.Path = "a";
+            if (held.Before != null) held.Before = held.Path == "b" ? held.Before.Where((row) => double.IsFinite(row.Value)).ToDictionary((row) => row.Key, (row) => row.Value) : null;
             if (held.Turned is double turned && !double.IsFinite(turned)) held.Turned = null;
             if (held.Asked is double asked && !double.IsFinite(asked)) held.Asked = null;
             if (held.Failed is double failed && !double.IsFinite(failed)) held.Failed = null;

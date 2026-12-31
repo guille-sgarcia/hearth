@@ -8,7 +8,7 @@ namespace Hearth.Core.Sim;
 /// <summary>Starting furniture belongs to the lot. These are ordinary editable walls and
 /// pieces with no resale credit. Coordinates are metres from the minimum X,Z of each shell.
 /// Never run this on a load, a move or a change of household.</summary>
-internal sealed class LaneInteriors
+internal sealed partial class LaneInteriors
 {
     readonly HouseholdModel model;
     readonly Structure site;
@@ -48,9 +48,9 @@ internal sealed class LaneInteriors
     sealed record Palette(string Main, string Bedroom, string Boards, string Bath, string Cover,
         string Seating, string Curtains, double WindowX, bool BackWindow = false);
 
-    void FinishRooms()
-    {
-        var colors = site.Id switch
+    void FinishRooms() => FinishRooms(PaletteOf(site.Id));
+
+    static Palette PaletteOf(string house) => house switch
         {
             "ash-house" => new Palette("mist", "sage", "parquet", "diamond", "navy", "cloth", "linen", 4.5, true),
             "birch-house" => new Palette("linen", "panel", "ash", "checker", "mustard", "navy", "cloth", 6.785, true),
@@ -59,9 +59,11 @@ internal sealed class LaneInteriors
             "willow-house" => new Palette("paper", "reed", "ash", "sea", "rust", "cloth", "linen", 9.17),
             "moss-house" => new Palette("reed", "milk", "walnut", "diamond", "linen", "mustard", "mustard", 8.33),
             "orchard-house" => new Palette("stripe", "sage", "parquet", "sea", "cloth", "navy", "navy", 10.5),
-            _ => throw new ArgumentException(site.Id),
+            _ => throw new ArgumentException(house),
         };
 
+    void FinishRooms(Palette colors)
+    {
         story = 0;
         Put("curtains", colors.WindowX, colors.BackWindow ? site.MaxZ - site.MinZ - .33 : .33, colors.BackWindow ? Up : 0);
         var beds = model.Furniture.Where(p => p.Kind == "bed").ToList();

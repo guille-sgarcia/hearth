@@ -189,7 +189,7 @@ public class RoundFourTests(ITestOutputHelper output)
             for (var day = 0; day < 30; day++)
             {
                 w.Clock.Day++;
-                Assert.NotEqual(answer, Director.ByNature(new StoryView(w, def, P(w, id), at.Other, at.Third, at.What) { Ref = at.Ref }).Id);
+                Assert.NotEqual(answer, Director.ByNature(new StoryView(w, def, P(w, id), at.Other, at.Third, at.What) { Ref = at.Ref })?.Id);
             }
         }
     }

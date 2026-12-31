@@ -129,6 +129,7 @@ public static class Errands
     /// </summary>
     static bool Ordered(World world, StoryErrand errand, Agent agent)
     {
+        if (Consent.Told(agent)) return true;
         if (agent.Role != "player" || Autonomy.PlayingSelf(agent)) return false;
         if (agent.Queue is { Count: > 0 } || world.Control is { } input && Math.Abs(input.WishX) + Math.Abs(input.WishZ) > 0.2) return true;
         return Channels.RunningActivities(agent).Any((action) => (action.Label ?? action.Next?.Label) != errand.Label && action.Next?.Label != errand.Label);
@@ -208,6 +209,8 @@ public static class Errands
                     if (errand.Waited > PATIENCE) { errand.Later = true; continue; }
                     if (there.Count > 0) errand.Waited = (errand.Waited ?? 0) + 1;
                 }
+                // (Nobody's to send: they get on with their day, and what cannot be is said when its time is up.)
+                if (people.Any((agent) => !Consent.Told(agent) && !Consent.Moves(world, errand.Me, agent))) { errand.Later = true; continue; }
                 // (The player has them at something: that comes first. They go when it is done and they have stood a while.)
                 var held = false;
                 foreach (var agent in Host(world, errand) is { } called ? people.Append(called).Distinct() : people)
@@ -322,7 +325,7 @@ public static class Errands
         if (Host(world, errand) is not { } host || people.Contains(host)) return;
         var near = people.Any((agent) => (agent.Story ?? 0) == to.Story && agent.Action?.Next?.Label == errand.Label && JsMath.Hypot(agent.X - to.X, agent.Z - to.Z) < 9);
         errand.Seen = near ? true : null;
-        if (!near || Autonomy.LevelOf(host) == "off" || host.Role == "player" && !Autonomy.PlayingSelf(host)) return;
+        if (!near || Autonomy.LevelOf(host) == "off" || Consent.Told(host) || host.Role == "player" && !Autonomy.PlayingSelf(host)) return;
         if (host.Action?.Type == "go" && host.Action.Next?.Type is "idle" or "use" or "talk") { Actions.CancelAction(world, host); host.ThinkAt = Life.Now(world) + 2; }
     }
 
