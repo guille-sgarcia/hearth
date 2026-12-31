@@ -24,7 +24,7 @@ The rule under all of it: **what a story says has happened has happened in the w
 
 | Read | What |
 |---|---|
-| `Director.Waiting(world)`, `HudState.Story` | The card to answer, or null: `Title`, `Cause`, `Text`, `Choices` (id, label, hint; in no telling order), `Me`, `Other`, `Until`, `By` ("Without an answer by 14:20 tomorrow, nothing is done"). `Kind == "goal"` is a goal at a turning (`Until` 0, `By` "") |
+| `Director.Waiting(world)`, `HudState.Story` | The card to answer, or null: `Title`, `Cause`, `Text`, `Choices` (id, label, hint; in no telling order), `Me`, `Other`, `Until`, `By` ("Without an answer by 14:20 tomorrow, nothing is done"). `Kind == "goal"` is a goal at a turning (`Until` 0, and `By` says that it waits) |
 | `Errands.Of(world, id)` | What somebody is about for a story now: "Taking a loaf to Nia", or null |
 | `Director.Lately(world, all)` | What has been going on, newest first: `Line`, `Came` once it is known, and `Done` (true, false, or null: nothing to go and do, or not yet) |
 | `Endings.Of(world, id)` | What the lane remembers of a person: `Text` ("that Mira burned things for 24 days, and then one evening did not"), `Good` |
@@ -41,7 +41,7 @@ What an errand came to is a `Told`: a plain sentence is something done that has 
 
 No card comes to one person twice in 84 days, nor to one household more than twice while anything else fits. Somebody on their own has fewer that fit, so `Situations.Neighbours.cs` holds causes that need nobody else at home. Situations of weight 3 and up seldom fit and need not wait for the household's next turn.
 
-To add a situation: one entry in a `Situations.*.cs` with `Find`, `Cause`, `Text`, its answers, `Still` and its `Errands`, and its facts in `tests/Sim/SituationsTests.cs`, which then has every answer carried out in the running lane. Marks move only by `Hand` (purse to purse), `Pay` (off the lane) and `Sold` (the shop); `StoryTruthTests` counts them. Whoever is quoted speaks through `Voice.Say`: child, teen, gruff, old, shy, keen, wag or plain.
+To add a situation: one entry in a `Situations.*.cs` with `Find`, `Cause`, `Text`, its answers, `Still` and its `Errands`, and its facts in `tests/Sim/SituationsTests.cs`, which then has every answer carried out in the running lane. A card changes nothing by coming up: everything is done by an answer. What is bought to be taken to somebody has a `Price`, kept on the errand (`StoryErrand.Paid`), and goes back to the shop once if it is not given, however the errand ends. Marks move only by that, `Hand` (purse to purse), `Pay` (off the lane) and `Sold` (the shop); `StoryTruthTests` counts them. Whoever is quoted speaks through `Voice.Say`: child, teen, gruff, old, shy, keen, wag or plain.
 
 Asking out, vows and partings belong to the social stories (`Sim/Social/SocialStories.cs`), not here.
 
@@ -55,7 +55,7 @@ Each workplace has six moments of its own, told in its trade with its own two pe
 
 ## Goals
 
-Eight goals turn one of two ways after a step or two, with other steps and another ending (`GoalForks.cs`). Five can be lost and may be tried again after twenty days. `LifeGoals.Turning(world, agent)` is the choice and `LifeGoals.Turn(world, agent, "a" or "b")` takes it. How a goal ended is kept, and somebody brings it up of an evening now and then, in their own way.
+Eight goals turn one of two ways after a step or two, with other steps and another ending (`GoalForks.cs`). Five can be lost and may be tried again after twenty days. The player's own household is never turned for them: the goal waits. `LifeGoals.Turning(world, agent)` is the choice and `LifeGoals.Turn(world, agent, "a" or "b")` takes it. How a goal ended is kept, and somebody brings it up of an evening now and then, in their own way.
 
 ## Saves
 

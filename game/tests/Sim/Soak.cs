@@ -98,6 +98,8 @@ public sealed class Soak
         foreach (var use in uses.Skip(_netted))
         {
             Nets.Add($"seed {_seed} net {use}");
+            // (Past a tight place, or out of one, is through: nothing was given up.)
+            if (use.Why.Contains("squeezed past", StringComparison.Ordinal)) continue;
             // (Once is the net doing its work. The same two, or the same thing, again within two hours is somebody sent back to it.)
             var now = use.Day * 1440 + use.Minute;
             var again = _gaveUp.Count((row) => row.Who == use.Who && row.Key == use.Key && now - row.At is > 0 and < Headway.AVOID);
