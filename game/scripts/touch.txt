@@ -9,7 +9,7 @@ given still mira
 given at mira 22,-6
 given still soren
 given at soren 23.2,-6
-given offer soren mira kiss
+given offer mira soren kiss
 expect touch mira kiss
 wait 230
 shot touch-kiss.png
@@ -22,7 +22,7 @@ given still mira
 given at mira 22,-6
 given still jonah
 given at jonah 23.2,-6
-given offer jonah mira kind
+given offer mira jonah kind
 expect touch jonah hug
 wait 230
 shot touch-hug.png

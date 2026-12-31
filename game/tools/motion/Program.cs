@@ -23,7 +23,7 @@ float Val(string k, float d) => opt.TryGetValue(k, out var v) ? float.Parse(v, C
 
 string root = AppContext.BaseDirectory;
 while (!File.Exists(Path.Combine(root, "public/models/human.bin"))) root = Path.GetDirectoryName(root) ?? throw new Exception("no public/models/human.bin above " + AppContext.BaseDirectory);
-HumanAsset.Load(Path.Combine(root, "public/models/human.bin"));
+HumanAsset.Load(Path.Combine(root, "public/models/human.bin")); Sculpt.Path = Path.Combine(root, "game/people/heads.bin");
 
 var all = Wardrobes.All();
 var looks = Get("looks", "all") is "all" ? all : Get("looks", "").Split(',').Select(n => all.First(l => l.Name == n)).ToList();
@@ -104,6 +104,8 @@ switch (args.FirstOrDefault())
             var parts = FigureParts.Of(look).Dress();
             foreach (var script in Scripts())
             {
+                // (--after=1.3: that long into a walk first, so that the cloth comes to it swinging.)
+                if (Val("after", 0) is > 0 and var lead) { var w = new Mannequin(parts); var walk = MotionScript.All().First(x => x.Name == "run"); for (int f = 0; f < lead * 60; f++) w.Step(walk, f / 60f, 1 / 60f); }
                 var r = new Holes(new Mannequin(parts)) { Closed = opt.ContainsKey("closed") }.Look(script, (int)Val("every", 3));
                 Console.WriteLine($"{name,-12} {script.Name,-11} holes mean {r.Mean,5:0.00} worst {r.Most,5:0.0} cm² at {r.At,-7} seen in {r.Frames,3:0}% of frames");
                 if (opt.ContainsKey("list")) foreach (var (t, yaw, area, where) in r.Seen.OrderByDescending(k => k.Area).Take((int)Val("list", 8))) Console.WriteLine($"      t={t:0.00} yaw={yaw:0.0} {area:0.0} cm² {where}");
@@ -466,6 +468,144 @@ switch (args.FirstOrDefault())
         Raster.Png(Get("out", "bed.png"), sheet, cols * w, looks.Count * beds.Count * h);
         break;
     }
+    case "pairs":
+    {
+        // Two dressed bodies at a touch, of any two heights: a row a pair, from both sides, and what is measured of them.
+        // --kinds=kiss,hug --pairs=tall/short,... (names of Pairs.Bodies) --at=1.2,2.2 (seconds from the start) --out=FILE.png
+        var kinds = Get("kinds", "kiss").Split(','); var pairs = Get("pairs", "tall/short").Split(',').Select(x => x.Split('/')).ToList();
+        var at = Get("at", "0.9,1.6,2.6").Split(',').Select(x => float.Parse(x, CultureInfo.InvariantCulture)).ToArray(); float[] yaws = Get("yaws", "0.15,3.3").Split(',').Select(x => float.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+        int side = (int)Val("size", 300), cols = at.Length * yaws.Length, row = 0; var sheet = new byte[cols * side * kinds.Length * pairs.Count * side * 3];
+        foreach (var kind in kinds) foreach (var two in pairs)
+        {
+            var run = new Pairs(kind, two[0], two[1]);
+            for (int i = 0; i < at.Length; i++)
+            {
+                while (run.Time < at[i]) run.Step();
+                run.Skin();
+                for (int y = 0; y < yaws.Length; y++)
+                {
+                    var raster = new Raster(side, side); var focus = new Vector3(0, (float)Val("focus", 0.95f), 0);
+                    raster.Look(focus + new Vector3(MathF.Sin(yaws[y]), 0.10f, MathF.Cos(yaws[y])) * 4.4f, focus, (float)Val("fov", 27));
+                    foreach (var m in new[] { run.A, run.B }) foreach (var k in m.Meshes) raster.Draw(k.At, k.Normal, k.Index, v => k.Colour[v], k.TwoSided);
+                    raster.Into(sheet, cols * side, (i * yaws.Length + y) * side, row * side);
+                }
+                Console.WriteLine($"{kind,-11}{two[0]}/{two[1],-9} at {at[i]:0.00}: {run.Measure()}");
+            }
+            row++;
+        }
+        if (Get("out", "") is { Length: > 0 } to) Raster.Png(to, sheet, cols * side, kinds.Length * pairs.Count * side);
+        break;
+    }
+    case "folds":
+        foreach (var script in Scripts()) foreach (var (name, look) in looks)
+        {
+            var m = new Mannequin(FigureParts.Of(look).Dress()); var said = new StringBuilder();
+            for (int f = 0; f < script.Seconds * 60; f++) { m.Step(script, f / 60f, 1 / 60f); var c = Leaps.Skirt(m); if (f % 6 == 0) said.Append($"{f / 60f:0.0}:{c.Folded:0.00}/{c.Stray:0.00} "); }
+            Console.WriteLine($"{name} {script.Name} {said}");
+        }
+        break;
+    case "quick":
+        // The furthest a hand, a foot, the head or the hips go in one frame of a touch, and when.
+        foreach (var kind in Get("kinds", string.Join(",", PairActs.All.Keys)).Split(','))
+        {
+            bool child = kind == "pick up"; var run = new Pairs(kind, "soren", child ? "pia" : "mira"); (float Far, float At, string What) most = default; Vector3[]? last = null;
+            int[] bones = [Bone.Hips, Bone.Head, Bone.HandL, Bone.HandR, Bone.FootL, Bone.FootR];
+            while (run.Time < run.Act.In + run.Act.Seconds + run.Act.Out)
+            {
+                run.Step(); var now = new[] { run.A.Puppet, run.B.Puppet }.SelectMany(p => { var g = p.Posing.Frames(); return bones.Select(b => p.Skeleton * g[b].Origin); }).ToArray();
+                if (last is not null && run.Time > 0.1f) for (int i = 0; i < now.Length; i++) if ((now[i] - last[i]).Length() is var d && d > most.Far) most = (d, run.Time, (i < bones.Length ? "first's " : "second's ") + Bone.Names[bones[i % bones.Length]]);
+                last = now;
+            }
+            Console.WriteLine($"{kind,-11} {most.Far * 1000,4:0} mm at {most.At:0.00} s ({run.Time:0.0} long): {most.What}");
+        }
+        break;
+    case "leaps":
+    {
+        // Put into another pose, another place or another direction between two frames: what the cloth, the hair and the cords make of it.
+        foreach (var (name, of) in new (string, Func<Mannequin, ClothSolver>)[] { ("skirt", Leaps.Skirt), ("skirt-heavy", Leaps.Skirt), ("mini", Leaps.Skirt), ("dress", Leaps.Skirt), ("dress-slim", Leaps.Skirt), ("cardigan", Leaps.Hair), ("dress", Leaps.Hair), ("hoodie", Leaps.Cords) })
+        {
+            if (Get("out", "") != "" || (Get("looks", "") is { Length: > 0 } only && !only.Split(',').Contains(name))) continue;
+            var parts = FigureParts.Of(Wardrobes.All().First(l => l.Name == name).Look);
+            foreach (var c in Leaps.All)
+            {
+                var r = Leaps.Run(() => new Mannequin(FigureParts.Of(parts.Person.Look).Dress()), c, of, of == Leaps.Skirt);
+                Console.WriteLine($"{name,-12}{(of == Leaps.Skirt ? "cloth" : of == Leaps.Hair ? "hair" : "cords"),-6}{c.Name,-22} off {r.First * 1000,5:0} {r.Fifth * 1000,5:0} {r.Last * 1000,5:0} mm  stretch {r.Stretch,5:0.00}  stray {r.Stray,5:0.00}  folded {r.Folded,5:0.00}  bare {r.Bare,5:0} cm2 (fresh {r.BareFresh:0})");
+            }
+        }
+        if (Get("out", "") is { Length: > 0 } file)
+        {
+            // Before the jump, the frame of it, five frames on and a second and a half on: a row for each look and jump.
+            var rows = Get("rows", "skirt/table-to-sofa,dress/stand-to-sit,mini/half-turn,dress-slim/fastest,cardigan/half-turn").Split(',');
+            int[] frames = [Leaps.At - 1, Leaps.At, Leaps.At + 5, Leaps.At + Leaps.After]; int side = (int)Val("size", 300);
+            var sheet = new byte[frames.Length * side * rows.Length * side * 3];
+            for (int row = 0; row < rows.Length; row++)
+            {
+                var two = rows[row].Split('/'); var look = Wardrobes.All().First(l => l.Name == two[0]).Look;
+                Leaps.Run(() => new Mannequin(FigureParts.Of(look).Dress()), Leaps.All.First(c => c.Name == two[1]), two[0] is "cardigan" ? Leaps.Hair : Leaps.Skirt, false, (f, m) =>
+                {
+                    int col = Array.IndexOf(frames, f); if (col < 0) return;
+                    m.Skin();
+                    var raster = new Raster(side, side); var g = m.Puppet.Posing.Frames(); var stands = m.Puppet.Space * m.Puppet.Root;
+                    var focus = m.Puppet.Skeleton * g[two[0] is "cardigan" ? Bone.Neck : Bone.Hips].Origin; var way = stands.Basis * new Vector3(MathF.Sin(0.7f), 0.35f, MathF.Cos(0.7f));
+                    raster.Look(focus + way * 2.6f, focus, two[0] is "cardigan" ? 20 : 30);
+                    foreach (var k in m.Meshes) raster.Draw(k.At, k.Normal, k.Index, v => k.Colour[v], k.TwoSided);
+                    raster.Into(sheet, frames.Length * side, col * side, row * side);
+                });
+            }
+            Raster.Png(file, sheet, frames.Length * side, rows.Length * side);
+            break;
+        }
+        // And how far it strays in everything a body does by itself.
+        foreach (var (name, of) in new (string, Func<Mannequin, ClothSolver>)[] { ("skirt", Leaps.Skirt), ("mini", Leaps.Skirt), ("dress", Leaps.Skirt), ("cardigan", Leaps.Hair), ("hoodie", Leaps.Cords) })
+        {
+            if (Get("looks", "") is { Length: > 0 }) break;
+            var most = new List<(float Stray, float Bend, float Folded, string Where)>();
+            foreach (var script in Scripts())
+            {
+                var m = new Mannequin(FigureParts.Of(Wardrobes.All().First(l => l.Name == name).Look).Dress()); float stray = 0, bend = 0, folded = 0;
+                for (int f = 0; f < script.Seconds * 60; f++) { m.Step(script, f / 60f, 1 / 60f); if (f == 0) continue; stray = MathF.Max(stray, of(m).Stray); bend = MathF.Max(bend, of(m).Bend); folded = MathF.Max(folded, of(m).Folded); }
+                most.Add((stray, bend, folded, script.Name));
+            }
+            Console.WriteLine($"{name}: strays " + string.Join(", ", most.OrderByDescending(x => x.Stray).Take(4).Select(x => $"{x.Stray:0.00} {x.Where}")) + "; folded " + string.Join(", ", most.OrderByDescending(x => x.Folded).Take(5).Select(x => $"{x.Folded:0.00} {x.Where}")) + "; bends (mm a frame) " + string.Join(", ", most.OrderByDescending(x => x.Bend).Take(6).Select(x => $"{x.Bend * 1000:0} {x.Where}")));
+        }
+        break;
+    }
+    case "layers":
+    {
+        // Every top over every bottom, on a slight, a middling and a heavy body: how much of the lower garment comes out through the upper one.
+        foreach (var script in Scripts())
+            foreach (var top in Get("tops", "tee,tank,sweater,croptop,cardigan,collar,hoodie").Split(','))
+                foreach (var bottom in Get("bottoms", "skirt,mini,trousers,jeans,shorts,leggings").Split(','))
+                {
+                    double worst = 0, mean = 0; string where = "";
+                    foreach (var (who, weight) in new[] { (0, 0.15), (0, 0.4), (0, 0.9), (1, 0.4), (1, 0.9) })
+                    {
+                        if (who == 1 && bottom is "skirt" or "mini") continue;
+                        var look = Hearth.People.Studio.Row()[who].Clone(); look.TopStyle = top; look.BottomStyle = bottom; look.Weight = weight; look.Hair = "buzz";
+                        var r = new Meter(new Mannequin(FigureParts.Of(look).Dress())).Measure(script, (int)Val("every", 6));
+                        if (r.LayerMean > mean) mean = r.LayerMean; if (r.LayerMost > worst) (worst, where) = (r.LayerMost, $"{(who == 0 ? "her" : "him")} {weight}: {r.LayerDeep:0} mm {r.LayerAt}");
+                    }
+                    Console.WriteLine($"{script.Name,-8} {top,-9} {bottom,-9} mean {mean,6:0.0} worst {worst,6:0.0} cm2  {where}");
+                }
+        break;
+    }
+    case "build":
+    {
+        // A whole figure without the engine: the time to shape, dress and prepare it (the best of a few), and what is drawn of it near to.
+        foreach (var (name, look) in looks)
+        {
+            double best = double.PositiveInfinity; FigureParts parts = null!;
+            for (int i = 0; i < (int)Val("rounds", 5); i++)
+            {
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                parts = FigureParts.Of(look).Dress(); BodyMesh.Prepare(parts.Person);
+                best = Math.Min(best, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+            }
+            var worn = parts.Outfit.Meshes.Concat(parts.Hair?.Meshes ?? []).Where(p => p.Data is not null).ToList();
+            Console.WriteLine($"{name,-12} {best,5:0} ms  {worn.Sum(p => p.Data!.Index.Length / 3),8:n0} triangles worn, {worn.Sum(p => p.Data!.Verts.Length),8:n0} points");
+        }
+        break;
+    }
     case "hair":
     {
         // What each hairstyle is made of and takes: triangles and points of its volume and its locks, megabytes on the card (as
@@ -519,6 +659,40 @@ switch (args.FirstOrDefault())
             row++;
         }
         Raster.Png(Get("out", "heads.png"), sheet, yaws.Length * w, styles.Length * h);
+        break;
+    }
+    case "faces":
+    {
+        // Bare heads in clay, one a tile: "sliders" (every face slider at both its ends, on a man and a woman), "ages", "mixed" (made-up faces).
+        var tiles = new List<(string Name, string Json)>(); string kind = Get("of", "sliders");
+        string Head(string frame, string head, string more = "") => $"{{\"frame\":\"{frame}\",\"head\":\"{head}\"{more}}}";
+        if (kind == "sliders") foreach (var key in Hearth.Core.Sim.Look.ShapeKeys.FACE_KEYS) foreach (var end in new[] { "0", "1" }) { tiles.Add((key + end, Head("feminine", "nia", $",\"{key}\":{end}"))); tiles.Add((key + end, Head("masculine", "jonah", $",\"{key}\":{end}"))); }
+        if (kind == "ages") foreach (var (frame, head) in new[] { ("feminine", "mira"), ("masculine", "hugo"), ("feminine", "tess.f4.nia.f2.f1") }) foreach (var years in new[] { "2", "4", "7", "10", "13", "16" }) tiles.Add((years, Head(frame, head, $",\"years\":{years}")));
+        if (kind == "ages") foreach (var (frame, head) in new[] { ("feminine", "mira"), ("masculine", "hugo"), ("feminine", "tess.f4.nia.f2.f1") }) foreach (var aged in new[] { "0", "0.22", "0.5", "0.8", "1", "1" }) tiles.Add((aged, Head(frame, head, $",\"aged\":{aged}")));
+        if (kind == "mixed") for (int i = 0; i < (int)Val("n", 48); i++) { var frame = i % 2 == 0 ? "feminine" : "masculine"; tiles.Add(($"{i}", Head(frame, Hearth.Core.Sim.Look.Heads.Of($"clay-{i}", frame)))); }
+        int w = (int)Val("w", 150), h = (int)Val("h", 170), cols = (int)Val("cols", kind == "ages" ? 6 : 16), rows = (tiles.Count + cols - 1) / cols;
+        var sheet = new byte[cols * w * rows * h * 3]; var raster = new Raster(w, h);
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            var person = PersonShape.Shape(Appearance.FromJson(tiles[i].Json), 0); var human = person.Human; var asset = human.Asset; int n = asset.Welded;
+            var at = new Vector3[n]; var normal = new Vector3[n];
+            for (int v = 0; v < n; v++) { at[v] = new(human.Positions[v * 3], human.Positions[v * 3 + 1], human.Positions[v * 3 + 2]); normal[v] = new(human.Normals[v * 3], human.Normals[v * 3 + 1], human.Normals[v * 3 + 2]); }
+            var index = asset.Index.Select(r => (int)asset.Remap[r]).ToArray();
+            for (int k = 0; k < index.Length; k += 3) (index[k + 1], index[k + 2]) = (index[k + 2], index[k + 1]);
+            var eye = (person.EyeL + person.EyeR) / 2 + new Vector3(0, -0.02f, 0);
+            float yaw = Val("yaw", 0.3f);
+            raster.Look(eye + new Vector3(MathF.Sin(yaw), 0.05f, MathF.Cos(yaw)) * 1.5f, eye, Val("fov", 11));
+            raster.Draw(at, normal, index, _ => new Rgb(0.80f, 0.62f, 0.52f), false);
+            foreach (var c in new[] { person.EyeL, person.EyeR })
+            {
+                var ball = new List<Vector3>(); var out_ = new List<Vector3>(); var tri = new List<int>(); const int N = 28;
+                for (int a = 0; a <= N; a++) for (int b = 0; b <= N; b++) { float t = MathF.PI * a / N, u = MathF.Tau * b / N; var d = new Vector3(MathF.Sin(t) * MathF.Cos(u), MathF.Sin(t) * MathF.Sin(u), MathF.Cos(t)); ball.Add(c + d * person.EyeRadius); out_.Add(d); if (a < N && b < N) { int k = a * (N + 1) + b; tri.AddRange([k, k + N + 1, k + 1, k + 1, k + N + 1, k + N + 2]); } }
+                raster.Draw(ball.ToArray(), out_.ToArray(), tri.ToArray(), v => { float r = new Vector2(out_[v].X, out_[v].Y).Length(); return out_[v].Z > 0 && r < 0.2f ? new Rgb(0.03f, 0.03f, 0.03f) : out_[v].Z > 0 && r < 0.5f ? new Rgb(0.25f, 0.36f, 0.3f) : new Rgb(0.86f, 0.84f, 0.82f); }, true);
+            }
+            raster.Into(sheet, cols * w, i % cols * w, i / cols * h);
+        }
+        Raster.Png(Get("out", "faces.png"), sheet, cols * w, rows * h);
+        for (int i = 0; i < tiles.Count; i += cols) Console.WriteLine($"{i / cols}: {string.Join(" ", tiles.Skip(i).Take(cols).Select(t => t.Name))}");
         break;
     }
     case "sheet":

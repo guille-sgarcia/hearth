@@ -15,35 +15,104 @@ public sealed class Touch
 {
     public readonly PairAct Act;
     readonly Puppet[] _who;
+    /// <summary>What the sim had them at when this began (null: put to it by hand, <see cref="Animator"/> or a play script).</summary>
+    public (string Kind, double Stamp)? Asked;
     /// <summary>Seconds since the step in began, and how long they stay together.</summary>
     public float Time { get; private set; }
     float _seconds;
-    public bool Done => Time >= Act.In + _seconds + Act.Out || !Alive;
+    public bool Done => Time >= Act.In + _seconds + Act.Out + MathF.Max(Act.Lead.Late, Act.Other.Late) || !Alive;
     /// <summary>One of them has other business (gone, asleep, walking off): let go at once.</summary>
     public bool Alive = true;
 
     Vector2 _along; // from the lead to the other, as they stood
+    Vector2 _axis;  // (the same, before they go round each other)
+    readonly (Vector2 At, float Yaw)?[] _from = new (Vector2, float)?[2], _drawn = new (Vector2, float)?[2];
+    readonly Vector2?[] _line = new Vector2?[2];
+    // One this came straight out of: its arms and its lean go as this one's come.
+    Touch? _was;
     bool _begun;
     // What the lips still want: nearer (each), lower (the taller), across.
     float _near, _drop, _slide;
+    // (They step in to a hand's breadth short of it, and what is measured brings them the rest of the way; and back out by the same: stepped
+    // straight in, two heads were eight centimetres in each other on the way.)
+    float Off => Act.Cheeks ? -0.26f : Act.Lips ? Brow ? -0.52f : -0.40f : 0;
+
+    /// <summary>
+    /// May these two be drawn at this? What is romantic, only when both are grown (<see cref="Hearth.Core.Sim.Touches.AgesAllow"/>). It is asked by
+    /// everybody who puts two at a touch, and once more here, so there is no way to one past it.
+    /// </summary>
+    public static bool May(PairAct act, Puppet lead, Puppet other) => lead != other && Hearth.Core.Sim.Touches.AgesAllow(act.Id, lead.Grown, other.Grown);
 
     public Touch(PairAct act, Puppet lead, Puppet other)
     {
-        Act = act; _who = [lead, other]; _seconds = act.Seconds;
+        if (!May(act, lead, other)) throw new ArgumentException($"a {act.Id} is not for these two");
+        Act = act; _who = [lead, other]; _seconds = act.Seconds; _near = Off;
         lead.Touch = other.Touch = this;
+    }
+
+    /// <summary>Straight from one touch into another (hands held, then a kiss): from where they are, not by way of where each came from.</summary>
+    public Touch(PairAct act, Puppet lead, Puppet other, Touch from) : this(act, lead, other)
+    {
+        for (int i = 0; i < 2; i++) _from[i] = from._drawn[from.RoleOf(_who[i])];
+        from._was = null; _was = from; _near = MathF.Max(Off, -0.22f); // (they stand near already)
+    }
+
+    /// <summary>One of the two has another body from now on: it goes on with that one, from where it is.</summary>
+    public void TakeOver(Puppet old, Puppet now)
+    {
+        _was?.TakeOver(old, now);
+        for (int i = 0; i < 2; i++) if (_who[i] == old) _who[i] = now;
+        if (old.Touch == this) old.Touch = null;
+        now.Touch = this;
+        // (Somebody who may not be at it is not put there by a change of clothes either.)
+        if (!May(Act, _who[0], _who[1])) Alive = false;
     }
 
     public int RoleOf(Puppet p) => p == _who[0] ? 0 : 1;
     public Puppet Partner(Puppet p) => _who[1 - RoleOf(p)];
     public float Close => _begun ? Act.Close(Time, _seconds) : 0;
+    /// <summary>The same for one of them, who is a little behind the other.</summary>
+    float CloseOf(int role) => _begun ? Act.Close(Time - Act.Role(role).Late, _seconds) : 0;
     /// <summary>Seconds from when they came together.</summary>
     float Here => Time - Act.In;
 
     /// <summary>End it from where it is: they step back from here.</summary>
     public void End()
     {
-        if (Here < 0) { Alive = false; return; }
-        if (Here < _seconds) _seconds = Here;
+        if (_ended || Here >= _seconds) return;
+        _ended = true;
+        // (Still stepping in: back out from as near as they got.)
+        if (Here < 0) { Time = Act.In + Act.Out * (1 - Time / Act.In); _seconds = 0; return; }
+        _seconds = Here;
+    }
+    bool _ended;
+    /// <summary>The hands are going down: something else may begin.</summary>
+    public bool Leaving => Here > _seconds + 0.12f;
+
+    /// <summary>
+    /// Is this still what the sim has them at (<paramref name="now"/>, of one of the two; <paramref name="with"/>: the other)? One
+    /// that goes on for as long as it is wanted, or is long, is let go of as soon as it is another, or the same again.
+    /// </summary>
+    public bool Wanted(Hearth.Core.Sim.Touching? now, string with)
+    {
+        if (Asked is not { } asked) return true;
+        bool same = now is not null && now.With == with && now.Kind == asked.Kind && now.Stamp == asked.Stamp;
+        if (now is not null && !same && (Act.Held || Act.Seconds > 3)) End();
+        return same;
+    }
+
+    /// <summary>The ground halfway between them.</summary>
+    public Vector2 Middle => new Vector2(_who[0].Motion.X + _who[1].Motion.X, _who[0].Motion.Z + _who[1].Motion.Z) / 2;
+    public bool Has(Puppet p) => p == _who[0] || p == _who[1];
+
+    /// <summary>
+    /// How far someone stood at <paramref name="at"/> gives way for these two: they and their elbows, and a dance's turning, need this much round them.
+    /// </summary>
+    public Vector2 Room(Vector2 at)
+    {
+        if (Act.Beside || Act.Lifts || !_begun) return Vector2.Zero;
+        var off = at - Middle; float d = off.Length(), need = (Act.Turns > 0 ? 1.25f : 1.05f) * Mixer<int>.Smooth(Time / 0.6f) * Mixer<int>.Smooth(1 - (Here - _seconds) / Act.Out);
+        return d >= need ? Vector2.Zero : (d < 0.05f ? new Vector2(_along.Y, -_along.X) : off / d) * (need - d);
     }
 
     /// <summary>Let both go (they are drawn on their own again).</summary>
@@ -51,27 +120,76 @@ public sealed class Touch
 
     static float Size(Puppet p) => p.Plan.Marks.Scale;
     static float Front(Puppet p) => MathF.Max(p.Plan.Marks.ChestFront, p.Plan.Marks.BellyFront) * Size(p) + 0.012f;
+    static float Arm(Puppet p) => ((p.Plan.Joints[Bone.ForeL] - p.Plan.Joints[Bone.ArmL]).Length() + (p.Plan.Joints[Bone.HandL] - p.Plan.Joints[Bone.ForeL]).Length()) * Size(p);
     static float Shoulders(Puppet p) => p.Plan.Marks.ShoulderY * Size(p);
     float Taller => Shoulders(_who[0]) - Shoulders(_who[1]);
+    const float UnderFrom = 0.235f;
+    /// <summary>Too far apart in height for cheeks to meet (a grown person and a child, or a very tall one and a short one): the small one's cheek lies on the other's front.</summary>
+    bool Under => Act.Cheeks && MathF.Abs(Taller) > UnderFrom;
+    /// <summary>Too far apart in height for lips to meet without the one hanging from the other: it is a kiss on the forehead.</summary>
+    public bool Brow => Act.Lips && MathF.Abs(Taller) > 0.27f;
+    bool Small(int role) => role == 0 ? Taller < 0 : Taller > 0;
+    /// <summary>A part's hands. In a hug whose shoulders are higher goes over, whoever began it; in a kiss the taller one's hand is on the other's back.</summary>
+    PairHand[] HandsOf(int role) => (Act.Cheeks && MathF.Abs(Taller) > 0.10f || Act.Lips ? Act.Role(Small(role) ? 1 : 0) : Act.Role(role)).Hands;
+
+    // Points of the two trunks and the two heads, in the world: filled again each time, never made again.
+    readonly Vector3[]?[] _skins = new Vector3[4][];
+    ReadOnlySpan<Vector3> Skin(Puppet p, bool head)
+    {
+        var g = p.Posing.Frames(); var c = p.Plan.Contact; var j = p.Plan.Joints; var at = p.Skeleton; var of = head ? c.Head : c.Chest;
+        ref var into = ref _skins[RoleOf(p) * 2 + (head ? 1 : 0)]; if (into?.Length != of.Length) into = new Vector3[of.Length];
+        if (head) { var h = at * g[Bone.Head]; for (int i = 0; i < of.Length; i++) into[i] = h * (of[i] - j[Bone.Head]); }
+        else for (int i = 0; i < of.Length; i++) { int b = c.BoneAt(of[i]); into[i] = at * (g[b] * (of[i] - j[b])); }
+        return into;
+    }
+
+    /// <summary>Two in each other's arms: as they were last drawn, their fronts are brought to touch, and cheek to cheek, on whatever builds they have.</summary>
+    void Nestle(float dt)
+    {
+        Puppet a = _who[0], b = _who[1]; var ga = a.Posing.Frames(); var gb = b.Posing.Frames(); float share = 1 - MathF.Exp(-dt / 0.13f);
+        // (Two thicknesses of cloth between skin and skin.)
+        float near = MathF.Min(b.Plan.Contact.Before(Skin(a, false), gb, b.Skeleton), a.Plan.Contact.Before(Skin(b, false), ga, a.Skeleton)) - 0.020f;
+        if (Under) { var (small, big) = Small(0) ? (a, b) : (b, a); near = MathF.Min(near, big.Plan.Contact.Before(Skin(small, true), big.Posing.Frames(), big.Skeleton) - 0.013f); }
+        if (float.IsFinite(near)) _near = Math.Clamp(_near + Math.Clamp(near, -0.12f, 0.12f) * (near < 0 ? 0.9f : 0.35f) * share, -0.35f, 0.26f);
+        if (Under) return;
+        float beside = MathF.Min(b.Plan.Contact.Beside(Skin(a, true), gb, b.Skeleton, 1), a.Plan.Contact.Beside(Skin(b, true), ga, a.Skeleton, 1)) - 0.002f;
+        // (Apart at once, nearer only when they stand by each other: half way in, what is before a cheek is not yet beside it.)
+        if (float.IsFinite(beside) && (beside < 0 || Close > 0.98f)) _slide = Math.Clamp(_slide + Math.Clamp(beside, -0.05f, 0.05f) * (beside < 0 ? 0.7f : 0.2f) * share, -0.10f, 0.08f);
+    }
+    /// <summary>How far each stands to their own right for two heads to pass.</summary>
+    float AsideOf() => Act.Cheeks ? Under ? 0.01f : (_who[0].Plan.Contact.HeadHalf * Size(_who[0]) + _who[1].Plan.Contact.HeadHalf * Size(_who[1])) * 0.5f + 0.022f : Act.Aside;
 
     /// <summary>
     /// One frame on. <paramref name="keep"/>: the sim still has them at it, so a held touch goes on.
     /// </summary>
     public void Step(float dt, bool keep = false)
     {
-        Time += dt;
-        if (Act.Held && keep && Here > _seconds - 0.6f && Here < _seconds) _seconds = Here + 0.6f;
-        if (!Act.Lips || Close < 0.6f || dt <= 0) { if (Here > _seconds) { float k = MathF.Exp(-dt / 0.12f); _near *= k; _drop *= k; _slide *= k; } return; }
-        if (Here > _seconds) { float k = MathF.Exp(-dt / 0.12f); _near *= k; _drop *= k; _slide *= k; return; }
+        Time += dt; _dt = dt;
+        if (_was is { } was) { was.Step(dt); if (was.Done) _was = null; }
+        if (Act.Turns > 0) { float round = Act.Turns * MathF.Sin(MathF.Max(0, Here) * 0.36f) * Close, s = MathF.Sin(round), k = MathF.Cos(round); _along = new Vector2(_axis.X * k + _axis.Y * s, _axis.Y * k - _axis.X * s); }
+        if (Act.Held && keep && !_ended && Here > _seconds - 0.6f && Here < _seconds) _seconds = Here + 0.6f;
+        if (!Act.Lips && !Act.Cheeks || Close < (Act.Cheeks ? 0.35f : 0.6f) || dt <= 0) { if (Here > _seconds) { float k = MathF.Exp(-dt / 0.12f); _near = Off + (_near - Off) * k; _drop *= k; _slide *= k; } return; }
+        if (Here > _seconds) { float k = MathF.Exp(-dt / 0.12f); _near = Off + (_near - Off) * k; _drop *= k; _slide *= k; return; }
+        if (Act.Cheeks) { Nestle(dt); return; }
         // The lips are looked at as they were last drawn, and what is between them is closed a share at a time.
-        Vector3 a = Lips(_who[0]), b = Lips(_who[1]), gap = b - a;
+        Vector3 a = Kissed(0), b = Kissed(1), gap = b - a;
         var way = new Vector3(_along.X, 0, _along.Y); var left = new Vector3(_along.Y, 0, -_along.X);
         float share = 1 - MathF.Exp(-dt / 0.14f);
-        _near = Math.Clamp(_near + (gap.Dot(way) - 0.012f) * 0.5f * share, -0.2f, 0.26f);
+        // (And no nearer than the two faces are clear of each other, but for lips and noses that press a little.)
+        float clear = MathF.Min(_who[1].Plan.Contact.Ahead(Skin(_who[0], true), _who[1].Posing.Frames(), _who[1].Skeleton), _who[0].Plan.Contact.Ahead(Skin(_who[1], true), _who[0].Posing.Frames(), _who[0].Skeleton));
+        float to = MathF.Min(gap.Dot(way) - 0.027f, clear + 0.001f + (Brow ? 0.004f : 0.0205f) * Mixer<int>.Smooth((Here - 0.15f) / 0.5f)) - 0.6f * MathF.Max(0, MathF.Abs(gap.Y) - 0.03f); // (level first, then together)
+        _near = Math.Clamp(_near + to * (to < 0 ? 1.2f : 0.38f) * share, -0.60f, 0.26f);
         _slide = Math.Clamp(_slide + gap.Dot(left) * 0.5f * share, -0.06f, 0.06f);
         _drop = Math.Clamp(_drop + gap.Y * share * 0.8f, -0.45f, 0.45f);
     }
 
+    /// <summary>What of one of them the kiss is with: the lips, or the forehead of one too short for it (over the eyes, under the hair).</summary>
+    public Vector3 Kissed(int role)
+    {
+        var p = _who[role]; if (!Brow || !Small(role)) return Lips(p);
+        var head = p.Plan.Joints[Bone.Head]; var c = p.Plan.Contact; float y = p.Posing.Mouth.Y + 0.114f; float z = c.Face(0, y);
+        return p.Skeleton * (p.Posing.Frames()[Bone.Head] * (new Vector3(0, y, float.IsNaN(z) ? p.Posing.Mouth.Z : z) - head));
+    }
     static Vector3 Lips(Puppet p) => p.Skeleton * (p.Posing.Frames()[Bone.Head] * (p.Posing.Mouth - p.Plan.Joints[Bone.Head]));
 
     /// <summary>
@@ -79,14 +197,29 @@ public sealed class Touch
     /// </summary>
     public (Vector2 At, float Yaw) Place(Puppet p, Vector2 mine, float yaw, Vector2 theirs)
     {
+        int who = RoleOf(p);
+        if (Here < 0.5f && _from[who] is { } from)
+        {
+            // (Between them is where they are now, too.)
+            if (_from[1 - who] is { } them) theirs = them.At;
+            (mine, yaw) = from;
+        }
+        var placed = Placed(p, mine, yaw, theirs);
+        _drawn[who] = placed;
+        return placed;
+    }
+
+    (Vector2 At, float Yaw) Placed(Puppet p, Vector2 mine, float yaw, Vector2 theirs)
+    {
         int role = RoleOf(p), sign = role == 0 ? 1 : -1;
         if (!_begun)
         {
             var to = (theirs - mine) * sign;
             _along = to.LengthSquared() > 1e-4f ? to.Normalized() : new Vector2(MathF.Sin(yaw), MathF.Cos(yaw)) * sign;
+            _axis = _along;
             _begun = true;
         }
-        float c = Close;
+        float c = CloseOf(role);
         var middle = (mine + theirs) / 2;
         if (Act.Beside)
         {
@@ -100,11 +233,13 @@ public sealed class Touch
         }
         float gap = Front(_who[0]) + Front(_who[1]) + Act.Gap;
         // (Two of very different heights do not meet front to front.)
-        if (!Act.Lips && !Act.Lifts) gap += MathF.Max(0, MathF.Abs(Taller) - 0.3f) * 0.35f;
-        if (Act.Lifts) gap = Mathf.Lerp(gap + 0.12f, Front(_who[0]) * 0.55f + Front(_who[1]) * 0.75f, Mixer<int>.Smooth(Lifted));
+        if (!Act.Lips && !Act.Lifts && !Act.Cheeks) gap += MathF.Max(0, MathF.Abs(Taller) - 0.3f) * 0.35f;
+        // (Carried, they sit across the lead's front, one side to it: as far off as half their own width.)
+        if (Act.Lifts) gap = Mathf.Lerp(gap + 0.12f, Front(_who[0]) + MathF.Max(Half(_who[1]), _who[1].Plan.Marks.Shoulder.X * Size(_who[1])) + 0.034f + 0.17f * (1 - Mixer<int>.Smooth(Lifted * 1.2f)), Across); // (clear of the knees of who has sat down on their heels for them)
         gap -= _near * 0.9f;
         var side = new Vector2(_along.Y, -_along.X) * -sign; // (each one's own right)
-        var stand = middle - _along * (sign * gap / 2) + side * Act.Aside + new Vector2(_along.Y, -_along.X) * (_slide * sign);
+        _line[role] = middle - _along * (sign * gap / 2);
+        var stand = middle - _along * (sign * gap / 2) + side * AsideOf() + new Vector2(_along.Y, -_along.X) * (_slide * sign);
         if (Act.Knock > 0 && role == 1)
         {
             float t = Here - Act.KnockAt;
@@ -118,12 +253,32 @@ public sealed class Touch
             var ahead = new Vector2(lead.Root.Basis.Z.X, lead.Root.Basis.Z.Z).Normalized();
             if (Lifted > 0.02f) _along = _along.Slerp(ahead, Mixer<int>.Smooth(Lifted)).Normalized();
             // (The follower's own filter runs seven hundredths of a second behind.)
-            stand = new Vector2(lead.Motion.X, lead.Motion.Z) + new Vector2(lead.Motion.Vx, lead.Motion.Vz) * 0.07f + _along * gap;
+            // (And a little to the lead's left, so that the two heads are beside each other.)
+            stand = new Vector2(lead.Motion.X, lead.Motion.Z) + new Vector2(lead.Motion.Vx, lead.Motion.Vz) * 0.07f + _along * gap + new Vector2(_along.Y, -_along.X) * (0.10f * Mixer<int>.Smooth(Lifted));
         }
         var toward = _along * sign;
-        return (mine.Lerp(stand, c), yaw + Turned(yaw, MathF.Atan2(toward.X, toward.Y)) * MathF.Min(1, c * 2));
+        // (Turned to face past the lead's right.)
+        if (Act.Lifts && role == 1) { float round = MathF.PI / 2 * Across, k = MathF.Cos(round), h = MathF.Sin(round); toward = new Vector2(toward.X * k + toward.Y * h, toward.Y * k - toward.X * h); }
+        // (To the side first and then in, so that heads pass and do not meet.)
+        var beside = Act.Cheeks ? (stand - middle).Dot(new Vector2(_along.Y, -_along.X)) * new Vector2(_along.Y, -_along.X) : Vector2.Zero;
+        return (mine.Lerp(stand, c) + beside * (Mixer<int>.Smooth(c * 3.2f) - c), yaw + Turned(yaw, MathF.Atan2(toward.X, toward.Y)) * MathF.Min(1, c * 2));
     }
     float? _facing;
+    float _dt;
+
+    /// <summary>
+    /// Where a foot goes in a touch as near as this (world; the ankle, and the way the toes point), or null: where the body has it.
+    /// Two pairs of feet share one line: each pair is wider than its owner stands and half a gap to their own right, so toes come between the other's.
+    /// </summary>
+    public (Vector2 At, float Yaw)? FootSpot(Puppet p, int side)
+    {
+        int role = RoleOf(p), sign = role == 0 ? 1 : -1;
+        if (!Act.Near || _line[role] is not { } line || CloseOf(role) < 0.25f || Here > _seconds) return null;
+        float wide = 0.118f * MathF.Max(0.85f, MathF.Max(Size(_who[0]), Size(_who[1])));
+        var toward = _along * sign; var left = new Vector2(toward.Y, -toward.X);
+        var at = line - left * (wide / 2) + left * (side * wide) + toward * (p.Plan.Joints[Bone.FootL].Z * Size(p) - (Act.Cheeks ? 0.062f : 0.035f));
+        return (at, MathF.Atan2(toward.X, toward.Y));
+    }
 
     static float Half(Puppet p) => MathF.Max(p.Plan.Marks.HipHalf, p.Plan.Marks.SeatHalf) * Size(p) + 0.012f;
     static float Turned(float from, float to) { float d = to - from; return d - MathF.Floor((d + MathF.PI) / MathF.Tau) * MathF.Tau; }
@@ -132,6 +287,9 @@ public sealed class Touch
 
     /// <summary>How far off the ground the child is (0..1).</summary>
     public float Lifted => !Act.Lifts ? 0 : Mixer<int>.Smooth((Here - 0.35f) / 0.9f) * Mixer<int>.Smooth(1 - (Here - _seconds + 0.5f) / 0.8f);
+
+    /// <summary>How far the child is turned to sit across the arms (0..1): done before the feet leave the ground, and undone when they are back on it.</summary>
+    float Across => !Act.Lifts ? 0 : Mixer<int>.Smooth((Here - 0.05f) / 0.55f) * Mixer<int>.Smooth(1 - (Here - _seconds - 0.15f) / 0.5f);
 
     /// <summary>
     /// For the one who is lifted: the floor to stand them on over <paramref name="floor"/>, and whether to be sat in the
@@ -152,26 +310,56 @@ public sealed class Touch
     /// <summary>The bend of the body for the touch, laid over the pose: from <see cref="Animator"/>, with its other layers.</summary>
     internal void Bend(Puppet p, PoseDelta into)
     {
-        int role = RoleOf(p); var part = Act.Role(role); float c = Close, s = Size(p);
+        _was?.Bend(p, into);
+        int role = RoleOf(p); var part = Act.Role(role); float c = CloseOf(role), s = Size(p);
         if (c <= 1e-3f) return;
         // The taller comes down to the other: at the knees, and over from the hips as far as that is much.
         float over = role == 0 ? Taller : -Taller, down = MathF.Max(0, over - Act.Let) * Act.Level;
+        bool under = Under, small = Small(role);
+        // (To a child as far down as that is; to somebody grown hardly at all: they stand, and bow the head.)
+        if (under) down = over <= 0 ? 0 : MathF.Min(0.30f, (over - UnderFrom) * 0.8f);
+        // (Cheek to cheek, near enough: past a hand's breadth it is the jaw that the small one's cheek is at, sooner than that they squat.)
+        else if (Act.Cheeks) down = MathF.Min(down, 0.105f);
+        bool brow = Brow;
         if (Act.Lifts) down *= role == 0 ? 1 - Mixer<int>.Smooth((Here - 0.45f) / 0.7f) + Mixer<int>.Smooth((Here - _seconds + 0.45f) / 0.4f) * Mixer<int>.Smooth(1 - (Here - _seconds) / Act.Out) : 0;
-        if (Act.Lips) { float low = role == 0 ? _drop : -_drop; down = MathF.Max(0, -low) * 1.0f; into[Rig.Head, 0] += low > 0 ? -low * 0.9f : -low * 0.7f; }
-        float leg = (p.Plan.Joints[Bone.LegL].Y - p.Plan.Joints[Bone.FootL].Y) * s, knees = MathF.Min(down * (Act.Lips ? 0.25f : 0.62f), leg * 0.5f), bow = (down - knees) / (0.55f * s);
+        float leg = (p.Plan.Joints[Bone.LegL].Y - p.Plan.Joints[Bone.FootL].Y) * s, knees, bow;
+        if (Act.Lips)
+        {
+            // For the lips the taller comes down by the back and the neck, never by sitting into the knees; and the
+            // other comes up to them, on their toes, with the chin raised. Only a great difference is left to the knees.
+            float want = MathF.Max(0, role == 0 ? -_drop : _drop), rise = brow ? 0 : MathF.Max(0, role == 0 ? _drop : -_drop);
+            knees = MathF.Min(0.012f + MathF.Max(0, want - 0.3f) * (brow ? 0.4f : 0.8f), leg * 0.3f); bow = 0;
+            float fold = MathF.Min(want * 2.6f, 0.85f) * c, toes = MathF.Min(rise * 0.75f, 0.055f) * c / s;
+            into[Rig.Hips, 0] += fold * 0.20f; into[Rig.LegL, 0] -= fold * 0.20f; into[Rig.LegR, 0] -= fold * 0.20f;
+            into[Rig.Spine, 0] += fold * 0.26f; into[Rig.Chest, 0] += fold * 0.24f; into[Rig.Neck, 0] += fold * 0.28f; into[Rig.Head, 0] -= fold * 0.10f;
+            into.Hz -= fold * 0.10f;
+            into[Rig.Head, 0] -= MathF.Min(rise * 1.5f, 0.3f) * c; into[Rig.Neck, 0] -= MathF.Min(rise * 0.7f, 0.14f) * c;
+            into.Hy += toes; into.Step[1] += toes; into.Step[4] += toes;
+            into[Rig.FootL, 0] += toes * 8.4f; into[Rig.FootR, 0] += toes * 8.4f; // (as steep as leaves the balls of the feet on the ground)
+        }
+        else { knees = MathF.Min(down * 0.62f, leg * 0.5f); bow = (down - knees) / (0.55f * s); }
+        if (Act.Near && !Act.Lips) knees += 0.01f;
         into.Hy -= knees / s * c;
         into.Hz -= (knees * 0.25f + (bow + part.Lean) * 0.10f * s) / s * c;
-        float lean = (part.Lean + MathF.Min(0.6f, bow)) * c;
+        float lean = (part.Lean + MathF.Min(0.6f, bow)) * c, bend = part.Bow, turned = part.Turn, tilt = part.Tilt;
+        // (A child's cheek on the front of whoever holds them; and that one bowed over them.)
+        if (under) (bend, turned, tilt) = small ? (-0.05f, 1.25f, 0) : (Mathf.Lerp(-0.04f, 0.42f, Math.Clamp((over - UnderFrom) / 0.35f, 0, 1)), 0.12f, 0.1f);
+        // (On the forehead: straight at it, the one's head bent over it and the other's a little down.)
+        if (brow) (bend, turned, tilt) = small ? (0.16f, 0.03f, 0.04f) : (-0.27f, 0.03f, -0.05f); // (chin first: the lips are there before the nose is in the hair)
+        // The hips stay back of it: only from the ribs up are they against each other.
+        if (Act.Cheeks) into.Hz -= 0.035f * c;
         // (Eased by its own envelope near the step in: a lean that began with the first step tipped them over.)
         into[Rig.Hips, 0] += lean * 0.45f; into[Rig.LegL, 0] -= lean * 0.45f; into[Rig.LegR, 0] -= lean * 0.45f;
         into[Rig.Spine, 0] += lean * 0.35f; into[Rig.Chest, 0] += lean * 0.2f;
-        into[Rig.Neck, 0] += part.Bow * 0.4f * c - lean * 0.25f; into[Rig.Head, 0] += part.Bow * 0.6f * c;
-        into[Rig.Neck, 1] += part.Turn * 0.4f * c; into[Rig.Head, 1] += part.Turn * 0.6f * c;
-        into[Rig.Neck, 2] -= part.Tilt * 0.35f * c; into[Rig.Head, 2] -= part.Tilt * 0.65f * c;
+        into[Rig.Neck, 0] += bend * 0.4f * c - lean * 0.25f; into[Rig.Head, 0] += bend * 0.6f * c;
+        // (For a kiss the heads are tipped before they are near, so that the noses go by each other from the start.)
+        float early = Act.Lips ? Mixer<int>.Smooth(c * 2.6f) : c;
+        into[Rig.Neck, 1] += turned * 0.4f * early; into[Rig.Head, 1] += turned * 0.6f * early;
+        into[Rig.Neck, 2] -= tilt * 0.35f * early; into[Rig.Head, 2] -= tilt * 0.65f * early;
         into[Rig.Spine, 2] -= part.Side * 0.5f * c; into[Rig.Chest, 2] -= part.Side * 0.5f * c;
         if (Act.Sway > 0)
         {
-            float w = MathF.Sin(MathF.Max(0, Here) * 1.7f) * (role == 0 ? 1 : -1) * Act.Sway * c * Mixer<int>.Smooth(Here / 1.2f);
+            float w = MathF.Sin(MathF.Max(0, Here) * 1.7f - role * 0.45f) * (role == 0 ? 1 : -1) * Act.Sway * c * Mixer<int>.Smooth(Here / 1.2f);
             into.Hx += w / s; into[Rig.Spine, 2] += w * 1.2f;
         }
         if (Act.Knock > 0 && role == 1)
@@ -189,35 +377,36 @@ public sealed class Touch
         }
         if (Act.Lifts && role == 1)
         {
-            // Knees either side of the waist that carries them; both arms up for it before that.
-            float sat = Lifted, up = Mixer<int>.Smooth((Time - 0.1f) / 0.5f) * (1 - sat);
-            into[Rig.LegL, 2] += 0.55f * sat; into[Rig.LegR, 2] -= 0.55f * sat; into[Rig.ShinL, 0] += 0.25f * sat; into[Rig.ShinR, 0] += 0.25f * sat;
+            // Both arms up for it; then sat across the arm that has them, the knees together and the shins hanging, leant against who it is.
+            float sat = Lifted, up = Mixer<int>.Smooth((Time - 0.1f) / 0.5f) * (1 - Mixer<int>.Smooth((Here - 0.1f) / 0.5f)) * MathF.Min(1, c * 2);
             into[Rig.ArmL, 0] -= 2.2f * up; into[Rig.ArmR, 0] -= 2.2f * up;
+            into[Rig.Spine, 2] += 0.10f * sat; into[Rig.ShinL, 0] -= 0.12f * sat; into[Rig.ShinR, 0] -= 0.05f * sat;
         }
     }
 
     /// <summary>The hands, once the body is posed and before it is cleared of itself.</summary>
     internal void Reach(Puppet p)
     {
+        _was?.Reach(p);
         int role = RoleOf(p); var part = Act.Role(role);
         if (!_begun) return;
-        float t = Here;
-        foreach (var hand in part.Hands)
+        float t = Here - part.Late;
+        var hands = HandsOf(role);
+        for (int i = 0; i < hands.Length; i++)
         {
+            var hand = hands[i];
             // (A held touch keeps its hands till the end of it, whatever the clip said.)
             float at = _seconds > Act.Seconds || t > _seconds ? t - (_seconds - Act.Seconds) : t;
             float w = hand.Weight(t < hand.To && t < _seconds ? t : at);
+            // (Cut short, a hand still on its way goes back from where it was.)
+            ref float was = ref _hands[role * 2 + i];
+            w = was = was + Math.Clamp(w - was, -_dt / 0.16f, _dt / 0.12f);
             if (w <= 1e-3f) continue;
             Aim(p, role, hand, w, t);
         }
-        if (Act.Lifts && role == 0 && t < 1.0f)
-        {
-            // Into the armpits first, to lift by.
-            float w = Mixer<int>.Smooth((t + 0.45f) / 0.45f) * Mixer<int>.Smooth((1.0f - t) / 0.3f);
-            foreach (int side in new[] { 1, -1 })
-                Aim(p, role, new PairHand(side, On.Armpit, Num.Zero, new Num(0.5f, 0.15f, -0.85f), new Num(1, 0, 0), new Num(0.7f, -0.8f, 0), 0, 9), w, t);
-        }
     }
+
+    readonly float[] _hands = new float[4];
 
     void Aim(Puppet p, int role, PairHand hand, float w, float t)
     {
@@ -229,15 +418,49 @@ public sealed class Touch
         int bone; Vector3 rest; var x = new Vector3(across, 0, 0); var outward = Vector3.Forward; // (Godot's forward is -z: out of the back)
         switch (hand.Place)
         {
-            case On.BackHigh: bone = Bone.Chest; rest = new Vector3(0, m.ShoulderY - 0.11f, -m.ChestBack); break;
-            case On.BackLow: bone = Bone.Spine; rest = new Vector3(0, m.WaistY + 0.09f, -m.ChestBack * 0.92f); break;
-            case On.Shoulder: bone = Bone.Chest; rest = new Vector3(-across * (m.Shoulder.X - 0.01f), m.ShoulderY + 0.012f, m.Shoulder.Z); outward = Vector3.Up; break;
+            case On.BackHigh or On.BackLow:
+            {
+                // On the skin itself: their back where the hand comes to lie, and square to it there.
+                float y = (hand.Place == On.BackHigh ? m.ShoulderY - 0.11f : m.WaistY + 0.09f) + hand.At.Y;
+                float acrossAt = hand.At.X;
+                // (A small one reaches round well under their own shoulders: at them, their arms were in the ones that come down from over them.)
+                float reach = Shoulders(p) + (Under ? -0.19f * Size(p) : 0.02f);
+                if (Under && Small(role)) y = Math.Clamp(reach / Size(q) + hand.At.Y, m.HipY - 0.02f, y);
+                // (And down to a child's no lower than the shoulder blades.)
+                if (Under && !Small(role)) { y = m.ShoulderY - (s > 0 ? 0.10f : 0.17f); acrossAt = s > 0 ? -0.025f : -0.065f; }
+                // As far round as the arm goes with a bend left in it: short of that the hand lies nearer the side they came by.
+                var c = q.Plan.Contact; var frames = q.Posing.Frames(); var mine = p.Posing.Frames(); int arm = s > 0 ? Bone.ArmL : Bone.ArmR;
+                var shoulder = p.Skeleton * mine[arm].Origin; float full = Arm(p) * 0.94f;
+                float Far(float at) { var (sk, up) = c.OnBack(across * at, y); int bo = c.BoneAt(sk); var fr = q.Skeleton * frames[bo]; var rt = fr.Basis.Orthonormalized(); return (fr * (sk - j[bo]) + rt * (up * 0.035f - new Vector3(across * 0.075f, 0, 0)) - shoulder).Length(); }
+                float round_ = acrossAt, least = -c.Half(y) * 0.72f, side = Small(role) && (MathF.Abs(Taller) > 0.24f || Arm(p) < 0.89f * Arm(q)) ? 1 : 0;
+                if (Far(round_) > full) { float lo = least, hi = round_; for (int i = 0; i < 9; i++) { float mid = (lo + hi) / 2; if (Far(mid) > full) hi = mid; else lo = mid; } round_ = lo; side = MathF.Max(side, Mixer<int>.Smooth((Far(least) - Arm(p) * 0.985f) / 0.04f)); }
+                var (skin, away) = c.OnBack(across * round_, y); bone = c.BoneAt(skin); rest = skin;
+                // (A flat hand lies on the highest of what is under it: over the hollow of the spine, on both sides of it.)
+                float over = 0; for (float t2 = -0.075f; t2 < 0.11f; t2 += 0.03f) over = MathF.Max(over, (c.OnBack(skin.X + across * t2, y + hand.Fingers.Y * t2).At - skin).Dot(away));
+                var on = q.Skeleton * frames[bone]; var round = on.Basis.Orthonormalized(); away = round * away;
+                var lies = round * new Vector3(hand.Fingers.X * across, hand.Fingers.Y, hand.Fingers.Z); lies -= away * lies.Dot(away);
+                // (A hand with its fingers bent rests on their ends and its heel: held off by as much as they are bent, and leant back.)
+                bool bent = hand.Shape is not Fist.Flat; if (bent) lies = lies.Normalized() + away * 0.30f;
+                var put = on * (rest - j[bone]) + away * ((bent ? 0.026f : 0.010f) + over * Size(q) * 0.8f + MathF.Min(0.014f, 0.16f * (acrossAt - round_)) + 0.075f * MathF.Max(0, 1 - MathF.Min(Size(p), Size(q)))) + round * new Vector3(hand.Along.X * across, hand.Along.Y, 0) * hand.Shift(t);
+                if (side > 0)
+                {
+                    // (Arms too short to go round: the hands lie on the other's sides, just back of the middle.)
+                    float y2 = Small(role) ? MathF.Min(y, reach / Size(q) + hand.At.Y) : y;
+                    var at2 = new Vector3(-across * c.Half(y2), y2, -0.02f); int b2 = c.BoneAt(at2); var flank = q.Skeleton * frames[b2]; var swing = flank.Basis.Orthonormalized(); var out2 = swing * (Vector3.Right * -across);
+                    put = put.Lerp(flank * (at2 - j[b2]) + out2 * (Under ? 0.050f : Brow ? 0.056f : 0.034f), side); lies = lies.Normalized().Lerp((swing * new Vector3(across * 0.12f, 0.15f, -1)).Normalized(), side); away = away.Lerp(out2, side);
+                    if (away.LengthSquared() < 1e-6f) away = out2; away = away.Normalized();
+                }
+                Put(p, hand, put - new Vector3(_along.X, 0, _along.Y) * ((role == 0 ? 1 : -1) * hand.Back(t)), lies, -away, w, Under && !Small(role) ? new Num(1, 0.15f, -0.1f) : null); // (the elbows down beside a small one's shoulders, not across the face)
+                return;
+            }
+            case On.Shoulder: bone = Bone.Chest; { float x0 = MathF.Max(0.05f, m.Shoulder.X - 0.01f - hand.At.X); rest = new Vector3(-across * (m.Shoulder.X - 0.01f), MathF.Max(m.ShoulderY + 0.012f, MathF.Max(q.Plan.Contact.Top(x0), q.Plan.Contact.Top(x0 - 0.035f) - 0.006f) + 0.020f), m.Shoulder.Z); outward = Vector3.Up; } break;
             case On.UpperArm: bone = across > 0 ? Bone.ArmR : Bone.ArmL; rest = Mirror(m.Shoulder.Lerp(m.Elbow, 0.45f), -across) + Mirror(new Vector3(m.ArmRadius * 0.8f, m.ArmRadius * 0.5f, 0), -across); outward = Vector3.Right * -across; break;
             case On.Cheek: bone = Bone.Head; rest = new Vector3(-across * 0.058f * Style.Head, q.Posing.Mouth.Y + 0.022f, q.Posing.Mouth.Z - 0.055f); outward = Vector3.Right * -across; break;
             case On.Chest: bone = Bone.Chest; rest = new Vector3(-across * 0.085f, m.ShoulderY - 0.13f, m.ChestFront); outward = Vector3.Back; break;
-            case On.Waist: bone = Bone.Spine; rest = new Vector3(-across * m.WaistHalf, m.WaistY, 0); outward = Vector3.Right * -across; break;
+            case On.Waist: bone = Bone.Spine; rest = new Vector3(-across * MathF.Max(m.WaistHalf, MathF.Max(q.Plan.Contact.Half(m.WaistY + hand.At.Y), q.Plan.Contact.Half(m.WaistY + hand.At.Y - 0.04f)) + 0.014f), m.WaistY, 0); outward = Vector3.Right * -across; break;
             case On.Armpit: bone = Bone.Chest; rest = new Vector3(-across * m.ChestHalf, m.ShoulderY - 0.13f, 0); outward = Vector3.Right * -across; break;
-            case On.Seat: bone = Bone.Hips; rest = new Vector3(-across * 0.03f, m.HipY - 0.09f, -m.ChestBack * 0.8f); outward = Vector3.Down; break;
+case On.Seat: bone = Bone.Hips; outward = new Vector3(0.1f, -0.55f, -0.83f); { float sy = m.HipY - 0.075f, sz = q.Plan.Contact.Back(m.SeatHalf * 0.45f, sy); rest = new Vector3(m.SeatHalf * 0.45f, sy, float.IsNaN(sz) ? -m.ChestBack : sz); } break;
+            case On.Lap: { bone = Bone.LegL; Vector3 hip = j[Bone.LegL], knee = j[Bone.ShinL]; outward = Vector3.Back; rest = hip.Lerp(knee, 0.78f); rest.X -= 0.02f; float top = q.Plan.Contact.Front(rest.X, rest.Y); rest.Z = float.IsNaN(top) ? rest.Z + m.ThighRadius * 0.8f : top; } break;
             default: Between(p, role, hand, w, t); return;
         }
         var g = q.Posing.Frames();
@@ -268,26 +491,42 @@ public sealed class Touch
         Vector3 Dir(Num v) => left * (v.X * hand.Side) + Vector3.Up * v.Y + ahead * v.Z;
         // (Where the two hands are hand in hand they are one's left and the other's right: the same side of the line.)
         var at = middle + left * (hand.At.X * hand.Side) + Vector3.Up * (hand.At.Y * size) + ahead * hand.At.Z + Dir(hand.Along) * hand.Shift(t) - new Vector3(_along.X, 0, _along.Y) * ((role == 0 ? 1 : -1) * hand.Back(t));
+        // (Hands held low are held where both reach with a bend left in the arm: beside someone much shorter that is higher up.)
+        if (hand.At.Y < -0.2f)
+        {
+            at.Y += MathF.Max(0, MathF.Min(MathF.Max(Lowest(a, ga, at), Lowest(b, gb, at)), middle.Y - 0.16f * size) - (middle.Y + hand.At.Y * size));
+        }
         Put(p, hand, at, Dir(hand.Fingers), Dir(hand.Palm), w);
     }
 
+    /// <summary>How low someone's hand comes over a spot, the arm a little bent.</summary>
+    static float Lowest(Puppet p, Vector3 root, Vector3 at)
+    {
+        float full = Arm(p) * 0.90f, off = new Vector2(at.X - root.X, at.Z - root.Z).Length() - 0.4f * p.Plan.Marks.Shoulder.X * Size(p);
+        return root.Y + Shoulders(p) - 0.02f - MathF.Sqrt(MathF.Max(0.02f, full * full - off * off));
+    }
+
     /// <summary>Bring the palm of a hand to a point of the world.</summary>
-    static void Put(Puppet p, PairHand hand, Vector3 at, Vector3 fingers, Vector3 palm, float w)
+    static void Put(Puppet p, PairHand hand, Vector3 at, Vector3 fingers, Vector3 palm, float w, Num? elbow = null)
     {
         var inv = p.Skeleton.AffineInverse(); var turn = inv.Basis.Orthonormalized();
         fingers = (turn * fingers).Normalized(); palm = (turn * palm).Normalized();
         palm = (palm - fingers * palm.Dot(fingers)).Normalized();
         // The wrist is a palm's length behind the point, and as far off it as a hand is thick.
         var wrist = inv * at - fingers * 0.075f - palm * 0.022f;
-        p.Posing.ReachTo(hand.Side, wrist, fingers, palm, hand.Elbow, w, hand.Shape);
+        p.Posing.ReachTo(hand.Side, wrist, fingers, palm, elbow ?? hand.Elbow, w, hand.Shape);
     }
 
     // ------------------------------------------------------------ the face
 
-    /// <summary>The face for the moment, and whether the eyes are on the other.</summary>
-    public (string Face, bool Watches) Mien(Puppet p)
+    /// <summary>The face for the moment, and what the eyes are on (a point of the world; null: nothing).</summary>
+    public (string Face, Vector3? Look) Mien(Puppet p)
     {
-        var part = Act.Role(RoleOf(p)); float t = Here;
-        return t < -0.2f ? (part.Before, true) : t > _seconds + 0.1f ? (part.After, true) : (part.Face, part.Watches);
+        var part = Act.Role(RoleOf(p)); float t = Here - part.Late;
+        var (face, gaze) = t > _seconds + 0.1f ? (part.After, Gaze.Them) : t < -0.35f ? (part.Before, Gaze.Them) : part.At(t);
+        if (gaze == Gaze.None) return (face, null);
+        if (gaze == Gaze.Them) return (face, Partner(p).Head);
+        var ahead = (p.Space * p.Root).Basis.Z.Normalized(); var left = new Vector3(ahead.Z, 0, -ahead.X);
+        return (face, p.Head + (gaze == Gaze.Down ? ahead * 0.9f + left * 0.12f + Vector3.Down * 0.5f : ahead * 1.6f + left * (RoleOf(p) == 0 ? 1.3f : -1.1f) + Vector3.Down * 0.1f));
     }
 }

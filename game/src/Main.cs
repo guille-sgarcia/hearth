@@ -124,7 +124,7 @@ public partial class Main : Node3D
             {
                 case "--shot": _shot = value; break;
                 case "--build": _buildOps = value; break;
-                case "--faces": faces = value.Split(','); break;
+                case "--faces" when value != "sculpt": faces = value.Split(','); break;
                 case "--script": _script = value; break;
                 case "--pick": _pick = value; break;
                 case "--views":

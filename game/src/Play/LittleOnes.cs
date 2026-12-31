@@ -19,7 +19,9 @@ namespace Hearth.Play;
 public partial class LittleOnes : Node3D
 {
     readonly Dictionary<string, Node3D> _bundles = new();
-    readonly Dictionary<string, (double Years, Appearance Look)> _looks = new();
+    readonly LittleLooks _looks = new();
+    /// <summary>The skin each wrapped baby was last given.</summary>
+    readonly Dictionary<string, string> _tints = new();
     readonly SimSnapshot _snap = new();
     readonly LaneState _state = new();
     readonly HashSet<string> _seen = new();
@@ -39,6 +41,7 @@ public partial class LittleOnes : Node3D
         public Random Dice = new();
     }
     readonly Dictionary<string, Ways> _ways = new();
+    long _world;
     /// <summary>The grown people, for whoever picks one up or comes near.</summary>
     public PeopleView? Grown { get; set; }
 
@@ -51,6 +54,12 @@ public partial class LittleOnes : Node3D
     {
         if (snap.Infants.Count == 0 && _bundles.Count == 0 && _walkers == null) return;
         _dt = MathF.Min(0.1f, (float)GetProcessDeltaTime()); _time += _dt;
+        if (snap.WorldVersion != _world)
+        {
+            _world = snap.WorldVersion;
+            foreach (var way in _ways.Values) { way.Arms?.Release(); way.Arms = null; way.Placed = false; }
+            _walkers?.Arrive();
+        }
         _seen.Clear();
         _snap.Agents.Clear();
         _snap.Objects.Clear();
@@ -66,11 +75,11 @@ public partial class LittleOnes : Node3D
         foreach (var id in _bundles.Keys) if (!_seen.Contains(id)) _gone.Add(id);
         List<string>? grown = null;
         foreach (var id in _ways.Keys) { bool here = false; foreach (var infant in snap.Infants) here |= infant.Id == id && !infant.Swaddled; if (!here) (grown ??= new()).Add(id); }
-        if (grown != null) foreach (var id in grown) { _ways[id].Arms?.Release(); _ways[id].Blocks?.QueueFree(); _ways.Remove(id); _walkers?.OnFloor.Remove(id); }
+        if (grown != null) foreach (var id in grown) { _ways[id].Arms?.Release(); _ways[id].Blocks?.QueueFree(); _ways.Remove(id); _looks.Forget(id); _walkers?.OnFloor.Remove(id); }
         foreach (var id in _gone)
         {
             _bundles[id].QueueFree();
-            _bundles.Remove(id);
+            _bundles.Remove(id); _tints.Remove(id);
         }
         if (_walkers == null) return;
         _snap.CopyClock(snap);
@@ -201,6 +210,7 @@ public partial class LittleOnes : Node3D
         if (infant.HeldBy is not { } id || Grown?.Of(id) is not { Visible: true, Kind: not (PoseKind.Sleep or PoseKind.Sit) } them || _walkers?.Of(infant.Id) is not { Visible: true } one || them.Puppet.Touch != null) return;
         if (new Vector2(them.Motion.X, them.Motion.Z).DistanceTo(way.At) > 2.2f) (way.At, way.Yaw) = (new Vector2(them.Motion.X, them.Motion.Z) + new Vector2(them.Basis.Z.X, them.Basis.Z.Z).Normalized() * 0.7f, them.Rotation.Y + MathF.PI);
         way.Body.Do(Doing.Stand);
+        if (!Touch.May(PairActs.For(Touches.PICK_UP)!, them.Puppet, one.Puppet)) return;
         way.Arms = new Touch(PairActs.For(Touches.PICK_UP)!, them.Puppet, one.Puppet);
     }
 
@@ -212,10 +222,11 @@ public partial class LittleOnes : Node3D
             if (!ResourceLoader.Exists(Bundle.Model)) return;
             bundle = GD.Load<PackedScene>(Bundle.Model).Instantiate<Node3D>();
             bundle.Name = infant.Id;
-            Bundle.Tint(bundle, infant.Skin);
             AddChild(bundle);
             _bundles[infant.Id] = bundle;
         }
+        // (By the skin, not once by the name: another day's baby lay there in this one's.)
+        if (_tints.GetValueOrDefault(infant.Id) != infant.Skin) { Bundle.Tint(bundle, infant.Skin); _tints[infant.Id] = infant.Skin; }
         var floor = (float)Steps.HOUSE_FLOOR;
         var yaw = Mathf.Atan2((float)(cot.UseX - cot.X), (float)(cot.UseZ - cot.Z));
         // Crying is a restless wrap; asleep and content are still.
@@ -235,9 +246,7 @@ public partial class LittleOnes : Node3D
             _walkers = new PeopleView { KeepsShapes = false };
             AddChild(_walkers);
         }
-        var years = Math.Floor(infant.Years);
-        if (!_looks.TryGetValue(infant.Id, out var kept) || kept.Years != years)
-            _looks[infant.Id] = kept = (years, YoungLook.Apply(LookProject.WornLook(infant.Look, new Wearing { Occasion = "everyday", Outfit = infant.Look.Outfits["everyday"][0].Id }, LookData.CATALOGUE), years));
+        var look = _looks.Of(infant.Id, infant.Look, Math.Floor(infant.Years));
         var asleep = infant.Asleep && infant.HeldBy == null;
         if (!_ways.TryGetValue(infant.Id, out var way)) _ways[infant.Id] = way = new Ways();
         Carry(way, infant);
@@ -248,7 +257,7 @@ public partial class LittleOnes : Node3D
         _walkers.OnFloor[infant.Id] = !asleep && way.Arms == null && way.Body.Under == PoseKind.Sit;
         _snap.Objects.Add(cot);
         _snap.Agents.Add(new AgentSnapshot(infant.Id, infant.Name, "child", asleep ? infant.X : way.At.X, asleep ? infant.Z : way.At.Y, asleep ? infant.Yaw : way.Yaw, 0, asleep ? "use" : null, asleep ? "sleep" : null, asleep ? cot.Id : null, null,
-            80, 80, 80, 60, 70, 80, 80, 0, infant.Crying ? "sad" : "content", null, null, kept.Look)
+            80, 80, 80, 60, 70, 80, 80, 0, infant.Crying ? "sad" : "content", null, null, look)
         { Stage = asleep ? "hold" : null, EmotionStrength = infant.Crying ? 1 : 0.4 });
     }
 }

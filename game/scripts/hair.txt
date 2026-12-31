@@ -1,0 +1,23 @@
+# godot --path game -- --script=game/scripts/hair.txt --new --day=7 --hour=11 --picture=medium --max-people=8 --faces=mira,maren,tess,adele,jonah --passers=off --hud=off
+# Long hair and curls seen from in front and low, in the sun and in a room (stills).
+given post mira 22,-6,0.5
+given post maren 23,-6,0.5
+given post tess 24,-6,0.5
+given post jonah 25,-6,0.2
+wait 800
+see 23,-6.1,0.35,0.02,1.7
+wait 60
+shot street.png
+see 22.2,-6.1,-0.9,0.02,1.2
+wait 40
+shot street-side.png
+given post mira 10.0,5.2,0.3
+given post maren 11.0,5.4,0.3
+given post tess 12.0,5.2,0.3
+wait 500
+see 11,5.3,0.35,0.05,1.9
+wait 60
+shot room.png
+see 11,5.3,-0.8,0.10,1.9
+wait 60
+shot room-side.png

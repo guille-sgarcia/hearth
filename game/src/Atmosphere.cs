@@ -208,7 +208,9 @@ public partial class Atmosphere : Node3D
         Sun.Visible = light.SunEnergy > 0.002f && toSun.Y > -0.05f;
         // Under heavy cloud the sun's shadows go soft.
         // (Any wider and the few samples the filter takes show as speckle on every pale board.)
-        Sun.ShadowBlur = 1.1f + grey * 1.2f;
+        // (Low takes so few that at this width a chin's shadow lay on its own shirt as a sprinkling of dots: there it is kept narrow.)
+        bool coarse = Sun.DirectionalShadowMode == DirectionalLight3D.ShadowMode.Orthogonal;
+        Sun.ShadowBlur = (1.1f + grey * 1.2f) * (coarse ? 0.36f : 1);
         Sun.LightAngularDistance = PictureSettings.Recipe.WideShadows ? 0.5f * (1f - grey) : 0f;
         Sun.ShadowOpacity = 1f - grey * 0.45f;
         Sun.LightVolumetricFogEnergy = 1f + low * 1.5f;

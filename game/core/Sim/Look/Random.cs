@@ -227,7 +227,7 @@ public static class LookRandom
         a.Frame == b.Frame && a.WearPref == b.WearPref && ReferenceEquals(a.Shape, b.Shape) && ReferenceEquals(a.Skin, b.Skin)
         && ReferenceEquals(a.Eyes, b.Eyes) && ReferenceEquals(a.Hair, b.Hair) && ReferenceEquals(a.HairColor, b.HairColor)
         && ReferenceEquals(a.Brows, b.Brows) && ReferenceEquals(a.FacialHair, b.FacialHair) && ReferenceEquals(a.Makeup, b.Makeup)
-        && ReferenceEquals(a.Details, b.Details) && ReferenceEquals(a.Tattoos, b.Tattoos) && ReferenceEquals(a.Piercings, b.Piercings);
+        && ReferenceEquals(a.Details, b.Details) && ReferenceEquals(a.Tattoos, b.Tattoos) && ReferenceEquals(a.Piercings, b.Piercings) && a.Head == b.Head;
 
     /// <summary>
     /// Re-roll `parts` of the look. `keep` names padlocked parts: a kept part survives even where a

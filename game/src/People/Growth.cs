@@ -19,6 +19,12 @@ public static class Growth
     /// <summary>1 a small child, 0 grown (and for any look without years).</summary>
     public static double Youth(Appearance look) => Years(look) is { } years ? YoungLook.Youth(years) : 0;
 
+    /// <summary>A grown person's look (one without years is).</summary>
+    public static bool Grown(Appearance look) => Years(look) is not { } years || Hearth.Core.Sim.Grown.Is(years);
+
+    /// <summary>What is left of a child's face in the teens: a third at thirteen, nothing at eighteen.</summary>
+    public static double Teen(Appearance look) => Years(look) is { } years ? 0.36 * Math.Clamp((18 - years) / 5, 0, 1) : 0;
+
     public static double Head(Appearance look) => Years(look) is { } years ? YoungLook.Head(years) : 1;
 
     /// <summary>A look that carries its years, as the game would dress and shape it at that age (the studio's rows).</summary>
