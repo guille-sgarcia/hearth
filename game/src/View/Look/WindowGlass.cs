@@ -74,8 +74,8 @@ void fragment() {
 		float up = smoothstep(0.95, 1.98, at.y);
 		float fold = sin(along * 34.0 + 1.5 * up);
 		float cloth = smoothstep(0.05, 0.65, sin(along * 5.3 + 0.52 * up) + 0.3 * fold);
-		float light = (0.13 + 0.64 * shade.x) * (0.24 + 0.76 * up) * (1.0 - cloth * (0.46 + 0.13 * fold));
-		vec3 warm = mix(vec3(1.0, 0.31, 0.065), vec3(1.0, 0.53, 0.19), shade.y);
+		float light = (0.13 + 0.64 * shade.x) * (0.29 + 1.65 * up) * (1.0 - cloth * (0.46 + 0.13 * fold));
+		vec3 warm = mix(vec3(1.0, 0.43, 0.085), vec3(1.0, 0.61, 0.21), shade.y);
 		EMISSION = warm * light * lit;
 		alpha = mix(alpha, max(alpha, 0.66 + 0.14 * cloth), lit);
 	} else if (lit > 0.0) {
