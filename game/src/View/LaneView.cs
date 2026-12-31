@@ -147,7 +147,8 @@ public partial class LaneView : Node3D
             Camera.Ignore = new Godot.Collections.Array<Rid>(Collision.SolidsOf(_ignored));
         }
 
-        Doors.Update(State.Bodies, inside, eye, dt);
+        Doors.Update(State.Bodies, inside, eye, dt, Cutaway);
+        if (Lights.ClubFront is { } front) front.Visible = !Cutaway.FrontDown(Core.Sim.Club.ID);
         Lights.Update(State, dark, viewed ?? inside);
         Probes.WindowLight((float)Core.Sim.Time.SunAltitude(State.Hour * 60), Air.CloudCover);
         Materials.SetWindowGlow(dark);

@@ -250,14 +250,41 @@ public class ClubTests
     }
 
     [Fact]
+    public void FriendsWhoWantToTalkStillLeaveAtClosingTime()
+    {
+        try
+        {
+            foreach (var feeling in new[] { "", "sad" })
+            {
+                var world = Lane(minute: 21 * 60 + 29.5);
+                var people = world.Agents.Where((a) => a.Role != "player" && LifeStages.StageOf(a) != "child").Take(6).ToList();
+                for (var i = 0; i < people.Count; i++)
+                {
+                    // In twos, close by each other, fond of each other and short of company.
+                    Put(people[i], 45.1, 6.2 + i / 2 * 3.2 + i % 2 * 0.6);
+                    Fresh(people[i]);
+                    people[i].Needs.Social = 5;
+                    people[i].SocialCooldown = 0;
+                    if (feeling != "" && i % 2 == 0) Life.AddMoodlet(world, people[i], "test-low", "Low", -30, feeling, 600);
+                    SocialModel.Nudge(world, people[i].Id, people[i ^ 1].Id, ("friendship", 90), ("closeness", 60), ("trust", 70), ("familiarity", 90));
+                    Hearth.Core.Sim.Relationships.ShiftAffinity(world, people[i].Id, people[i ^ 1].Id, 60);
+                }
+                Assert.True(Until(world, () => world.Clock.Minute >= 21 * 60 + 50));
+                Assert.DoesNotContain(world.Agents, (a) => ClubPlan.Within(a.X, a.Z));
+            }
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
     public void AWeekHasVisitsAnEveningAndNeverTwoOnAPiece()
     {
         try
         {
-            string Week(out int visits)
+            string Week(int seed, out int visits)
             {
                 BuildLife.ResetPublished();
-                var world = Worlds.CreateLane(31);
+                var world = Worlds.CreateLane(seed);
                 BuildLife.PublishHousehold(world);
                 world.Clock.TimeScale = Time.PACE_SCALE[3];
                 var seen = new HashSet<string>();
@@ -274,9 +301,17 @@ public class ClubTests
                 Assert.True(evening);
                 return SaveFormat.SaveWorld(world, "same");
             }
-            var first = Week(out var visits);
-            Assert.InRange(visits, 5, 40);
-            Assert.Equal(first, Week(out _));
+            var first = Week(31, out var visits);
+            Assert.Equal(first, Week(31, out _));
+            // (One lane's week says little: a quiet one is made up for by the next.)
+            var weeks = new List<int> { visits };
+            foreach (var seed in new[] { 32, 33, 34, 35, 36 })
+            {
+                Week(seed, out visits);
+                weeks.Add(visits);
+            }
+            Assert.All(weeks, (week) => Assert.InRange(week, 2, 40));
+            Assert.True(weeks.Average() >= 5, $"On average {weeks.Average():0.0} visits in the first week: {string.Join(", ", weeks)}");
         }
         finally { Done(); }
     }

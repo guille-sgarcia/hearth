@@ -173,7 +173,7 @@ public sealed partial class LaneBatches : Node3D
         {
             var structure = HearthMeta.Structure(root);
             foreach (var node in root.FindChildren("*", "MeshInstance3D", true, false))
-                Add((MeshInstance3D)node, structure, false, _lane.Structures.ContainsKey(structure));
+                Add((MeshInstance3D)node, structure, HearthMeta.Kind(root) == "front", _lane.Structures.ContainsKey(structure));
         }
 
         _batches.RemoveAll((b) => b.Nodes.Count < 2);

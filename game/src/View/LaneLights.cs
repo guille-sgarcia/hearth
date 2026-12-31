@@ -121,6 +121,9 @@ public sealed class LaneLights
         HangPorchSconces(lane, parent);
     }
 
+    /// <summary>The Bellows' two, which go with its street wall (<see cref="WallCutaway.FrontDown"/>) and are batched with it.</summary>
+    public Node3D? ClubFront { get; private set; }
+
     /// <summary>Two sconces beside each house's and workplace's front door, as the web build's porch lights.</summary>
     void HangPorchSconces(LaneIndex lane, Node3D parent)
     {
@@ -132,6 +135,13 @@ public sealed class LaneLights
         foreach (var structure in lane.Structures.Values)
         {
             if (structure.Kind is not (StructureKind.House or StructureKind.Workplace)) continue;
+            var hung = group;
+            if (structure.Id == Hearth.Core.Sim.Club.ID)
+            {
+                hung = ClubFront = new Node3D { Name = "ClubFront" };
+                hung.SetMeta("extras", new Godot.Collections.Dictionary { ["hearth_kind"] = "front", ["hearth_structure"] = structure.Id });
+                parent.AddChild(hung);
+            }
             foreach (var door in structure.Doors)
             {
                 if (structure.Plan.Size == Vector2.Zero) continue;
@@ -159,7 +169,7 @@ public sealed class LaneLights
                     }
                     else
                     {
-                        group.AddChild(fixture);
+                        hung.AddChild(fixture);
                         fixture.GlobalPosition = new Vector3(middle + side, structure.FloorTop + 1.72f, at.Z + outZ * 0.08f);
                         fixture.AddChild(housing);
                         housing.Position = offset;

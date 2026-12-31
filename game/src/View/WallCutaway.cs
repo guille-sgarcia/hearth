@@ -49,6 +49,8 @@ public sealed class WallCutaway
     readonly List<(MeshInstance3D Mesh, List<MeshInstance3D> Walls)> _dressings = new();
     readonly List<(MeshInstance3D Mesh, Aabb Box)> _canopies = new();
     readonly List<(MeshInstance3D Mesh, string Structure)> _roofs = new();
+    /// <summary>The largest piece of each workplace's street wall: its door and the lamps by it go when that does.</summary>
+    readonly Dictionary<string, MeshInstance3D> _fronts = new();
 
     public WallCutaway(LaneIndex lane)
     {
@@ -58,6 +60,17 @@ public sealed class WallCutaway
             if (!lane.Canopies.Contains(roof)) _roofs.Add((roof, HearthMeta.Structure(roof)));
         foreach (var structure in lane.Structures.Values)
             foreach (var jamb in structure.Jambs) RestOf(jamb);
+        foreach (var structure in lane.Structures.Values)
+        {
+            if (structure.Kind != StructureKind.Workplace) continue;
+            var most = 0f;
+            foreach (var wall in structure.Walls)
+            {
+                var rest = RestOf(wall);
+                var size = rest.Span * (rest.Top - rest.Base);
+                if (rest.Exterior && rest.Face == "s" && size > most) (_fronts[structure.Id], most) = (wall, size);
+            }
+        }
         // Window boxes, curtains and trims, each with the exterior walls it hangs on.
         var faces = new List<(MeshInstance3D Wall, Aabb Box)>();
         foreach (var wall in lane.Solids)
@@ -133,6 +146,9 @@ public sealed class WallCutaway
 
     /// <summary>Whether the cutaway has this mesh as the file does: whole, in its place and its own colours.</summary>
     public bool AtRest(MeshInstance3D mesh) => !_rest.TryGetValue(mesh, out var rest) || !(rest.Stubbed || rest.Hidden || rest.Easing || rest.Tinted);
+
+    /// <summary>Whether a workplace's street wall is down or going, and so what hangs in and on it.</summary>
+    public bool FrontDown(string structure) => _fronts.TryGetValue(structure, out var wall) && Lowered(wall, false);
 
     /// <summary>Whether it is the cutaway that has this mesh out of sight.</summary>
     public bool Took(MeshInstance3D mesh) => _away.Contains(mesh) || (_rest.TryGetValue(mesh, out var rest) && rest.Hidden);

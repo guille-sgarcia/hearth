@@ -66,6 +66,10 @@ public static class Club
     /// <summary>Nobody sets out with less than this left, nor waits longer than that for a machine.</summary>
     public const double LAST_ENTRY = 45, WAIT_MOST = 10;
     const double STEP_WAIT = 3, VISIT = 115, VISIT_MOST = 135, AT_HOME = 30, TRAIN_NEEDS = 32, SET_OUT_NEEDS = 50, SET_OUT_FED = 40, PECKISH = 50, PRESSING = 22;
+    /// <summary>A first look is one set and no more: shorter, and nobody need be at their freshest for it.</summary>
+    const double LOOK = 75, LOOK_NEEDS = 42, LOOK_FED = 36;
+    /// <summary>At closing time they get to the street before they think of anything else.</summary>
+    const double OUT_FIRST = 12;
 
     public static bool On(World world) => world.Town?.Club != null && Rhythm.On(world);
     public static bool Is(SimObject? obj) => obj?.ChunkId == ID;
@@ -190,7 +194,7 @@ public static class Club
         {
             Since = Life.Now(world), Why = why, By = ask?.By,
             // (With under an hour and a quarter left there is no time to train: they come for the company.)
-            Goal = Played(agent) || social || Left(world) < 75 ? 0 : 2 + Math.Floor(Life.Hash(world, agent.Id, "club-sets", world.Clock.Day) * 1.6),
+            Goal = Played(agent) || social || Left(world) < 75 ? 0 : New(world, agent) ? 1 : 2 + Math.Floor(Life.Hash(world, agent.Id, "club-sets", world.Clock.Day) * 1.6),
         };
         club.Asked.Remove(agent.Id);
         if (social && !Played(agent)) return;
@@ -252,12 +256,14 @@ public static class Club
     /// <summary>Fit to go: fed, awake, of age, with the time for it before work, bed or an appointment, and the money.</summary>
     static bool Fits(World world, Agent agent)
     {
-        if (LifeStages.StageOf(agent) == "child" || agent.Needs.Hunger < SET_OUT_FED || agent.Needs.Energy < SET_OUT_NEEDS) return false;
+        if (LifeStages.StageOf(agent) == "child" || agent.Needs.Energy < LOOK_NEEDS || agent.Needs.Hunger < LOOK_FED) return false;
+        var look = New(world, agent);
+        if (!look && (agent.Needs.Hunger < SET_OUT_FED || agent.Needs.Energy < SET_OUT_NEEDS)) return false;
         var walk = Walk(agent);
         if (walk > 45 || Left(world) < LAST_ENTRY + walk) return false;
         if (!PaidUp(world, agent) && Upkeep.Purse(world, agent.HouseholdId) < DAY_MARKS * 5) return false;
         // (After work the evening is theirs at home too: supper, the plants, whoever is there.)
-        return Spare(world, agent, VISIT + walk * 2 + (Commute.Today(world, agent) != null || !Grown.Is(agent) ? AT_HOME : 0));
+        return Spare(world, agent, (look ? LOOK : VISIT) + walk * 2 + (Commute.Today(world, agent) != null || !Grown.Is(agent) ? AT_HOME : 0));
     }
 
     /// <summary>Whether so many minutes are free before work, bed or an appointment.</summary>
@@ -277,6 +283,9 @@ public static class Club
     /// <summary>The days most of them come (Tuesday, Thursday and Saturday), so that there is somebody to meet.</summary>
     static bool Regulars(double day) => Calendar.WeekdayIndex(day) is 1 or 3 or 5;
 
+    /// <summary>Whoever has never trained there is curious, whatever day it is: a first visit each, and after that the usual days.</summary>
+    static bool New(World world, Agent agent) => !world.Town!.Club!.Last.ContainsKey(agent.Id);
+
     /// <summary>Something on the lane they are welcome at is on or soon will be: that comes before an ordinary visit.</summary>
     static bool Expected(World world, Agent agent) => world.Town!.Events.Any((item) =>
         item.Day == world.Clock.Day && (item.State is "planned" or "on") && item.Kind is not ("club" or "school") &&
@@ -289,7 +298,7 @@ public static class Club
         var club = world.Town!.Club!;
         var today = Works.Today(world);
         var last = club.Last.GetValueOrDefault(agent.Id, -9);
-        if (last >= today || Life.Hash(world, agent.Id, "club-day", today) >= Keen(world, agent) * (last == today - 1 ? 0.3 : 1) * (Regulars(today) ? 5.2 : 1.6) + (Weathers.WeatherOf(world).Wet ? 0.06 : 0)) return false;
+        if (last >= today || Life.Hash(world, agent.Id, "club-day", today) >= Keen(world, agent) * (last == today - 1 ? 0.3 : 1) * (Regulars(today) || New(world, agent) ? 5.2 : 1.6) + (Weathers.WeatherOf(world).Wet ? 0.06 : 0)) return false;
         var minute = world.Clock.Minute;
         var job = Commute.Today(world, agent);
         var early = job != null ? job.Start >= 12 * 60 : Life.Hash(world, agent.Id, "club-hour", today) < (Disposition.Of(agent).Any((d) => Pull(d.Id) < -25) ? 0.8 : 0.35);
@@ -301,6 +310,7 @@ public static class Club
     {
         if (AskOf(world, agent) is { } ask) return $"{Life.NameOf(world, ask.By)} asked them along";
         if (Evening(world)) return "The club evening is on";
+        if (New(world, agent)) return "Curious what the Bellows is like";
         if (Weathers.WeatherOf(world).Wet) return "Somewhere dry to stretch their legs";
         if (Needs.MotiveLevelsOf(agent).Fun < 45) return "Wants to do something lively";
         if (Skills.Level(agent, "fitness") >= 2) return "Likes to keep fit";
@@ -385,7 +395,7 @@ public static class Club
         if (Left(world) < LAST_ENTRY || !Autonomy.Full(agent)) return;
         var asked = AskOf(world, agent) != null;
         if (!asked && !Wish(world, agent) || !Fits(world, agent) || Wilting(world, agent)) return;
-        consider(asked ? 104 : 88 + (100 - Needs.MotiveLevelsOf(agent).Fun) * 0.15, new Intent { Type = "fun", OfferId = GO_ID });
+        consider(asked ? 104 : (New(world, agent) ? 100 : 88) + (100 - Needs.MotiveLevelsOf(agent).Fun) * 0.15, new Intent { Type = "fun", OfferId = GO_ID });
     }
 
     static IEnumerable<SimObject> Free(World world, Agent agent) => world.Objects.Where((obj) =>
@@ -602,6 +612,10 @@ public static class Club
         // (Nobody led them out by hand, even if they had not yet chosen what to do next.)
         if (agent.Role == "player" && agent.Life != null && Autonomy.Acts(agent)) agent.Life.SelfDirected = true;
         Actions.WalkIn(world, agent, ClubPlan.Outside, OUT);
+        // (A walk to nowhere in particular is thought over at once. Whoever had a friend beside them turned back to them, was
+        // seen out again the next minute, and turned back again, for the whole hour.)
+        agent.ThinkAt = Math.Max(agent.ThinkAt, Life.Now(world) + OUT_FIRST);
+        agent.SocialCooldown = Math.Max(agent.SocialCooldown, OUT_FIRST);
     }
 
     /// <summary>Whatever they were at ends. Someone living their own day still does: led by hand they would walk at the hand's pace, an hour and a half to the door at full speed.</summary>
