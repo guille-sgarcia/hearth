@@ -189,7 +189,7 @@ public static partial class WorkMoments
             Trade(C, "weights", "The pound weight has been weighing fourteen ounces. {M} found it out. {B} says it has always been that one, and looks honestly surprised.",
                 Way(C, "Give a little extra until there is a new weight", Hint(C, "Fair to customers, and it costs the stall a little"), "Every customer went off with more than they paid for, and one came back to say so", G(boss: -2, skill: 3),
                     new(4, 6, "Word has gone round that you get full measure at the stall now. There was a queue. {B} asked it what it was for, and it said {me}", G(boss: 13, marks: 5), "Full measure, and a queue", 0.6)),
-                Way(C, "Hide the false weight, and say nothing", Hint(C, "It costs nothing, until the inspector is back"), "The slip is under W. The weight is under the turnips", G(boss: 2) with { Mood = "Fourteen ounces", Felt = -3 },
+                Way(C, "Hide the false weight, and say nothing", Hint(C, "It costs nothing, until the inspector is back"), "The weight is under the turnips, and nobody has asked for it", G(boss: 2) with { Mood = "Fourteen ounces", Felt = -3 },
                     new(4, 7, "The inspector of weights has been to the stall with a small brass box. {B} has paid two marks and is not surprised at all, this time, but looking at {me}", G(boss: -8, marks: -2), "Fined for two ounces", -0.4)),
                 (a) => Dil(a) > 0.42),
             Trade(C, "small thief", "A very small customer has put a very large plum down a very small shirt. {M} has seen. {B} has not. The plum shows.",

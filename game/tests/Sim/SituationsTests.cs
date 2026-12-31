@@ -145,7 +145,7 @@ public class SituationsTests
         ["learn"] = (w) => { Learn(w, "nia", "music", 65); Like(w, "mira", "nia", 30); Purse(w, "mira", 60); return "mira"; },
         ["hardly_known"] = (w) => { Like(w, "mira", "adele", 5); foreach (var one in w.Society!.Feelings) (one.Familiarity, one.Friendship) = one.From == "mira" && one.To == "adele" ? (10, 5) : (60, 30); return "mira"; },
         ["introduce"] = (w) => { Like(w, "mira", "adele", 45); Like(w, "mira", "nia", 45); foreach (var one in w.Society!.Feelings) if (one.From is "adele" or "nia" && one.To is "adele" or "nia") one.Familiarity = 2; return "mira"; },
-        ["own_company"] = (w) => { P(w, "mira").Needs.Social = 20; Like(w, "mira", "nia", 40); return "mira"; },
+        ["own_company"] = (w) => { var alone = w.Agents.First((a) => w.Agents.Count((b) => b.HouseholdId == a.HouseholdId) == 1); alone.Needs.Social = 20; Like(w, alone.Id, w.Agents.First((a) => a != alone && Grown.Is(a)).Id, 40); return alone.Id; },
         ["good_news"] = (w) => { Holds(w, "nia", "promoted", null, 0.8, 1, "Got a raise at the bakery"); Like(w, "mira", "nia", 30); Purse(w, "mira", 60); return "mira"; },
         ["hard_time"] = (w) => { Like(w, "mira", "nia", 30); Life.AddMoodlet(w, P(w, "nia"), "lost-job", "Lost the job", -12, "sad", 5000); return "mira"; },
         ["old_neighbour"] = (w) => { P(w, "nia").AgeYears = 78; Like(w, "mira", "nia", 30); return "mira"; },
@@ -306,7 +306,7 @@ public class SituationsTests
             while (world.Life.Story.Later.FirstOrDefault((one) => one.Id == ask.Id) is { } row)
             {
                 Assert.True(row.Due - Life.Now(world) > 300, $"{kind}/{choice.Id} comes back the same day");
-                row.Due = Math.Min(row.Due, (Math.Floor(world.Clock.Day) + 1) * 1440 + 11 * 60);
+                row.Due = Math.Min(row.Due, (Math.Floor(world.Clock.Day) + 1) * 1440 + (kind == "answers" ? 16 : 11) * 60);
                 Until(world, 5, () => !world.Life!.Story!.Later.Contains(row));
                 Until(world, 8, () => !Under(world, ask.Id));
             }

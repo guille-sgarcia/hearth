@@ -115,6 +115,8 @@ public static class Happenings
         var host = world.Agents.FirstOrDefault((agent) => agent.Id == hostId);
         if (host == null || !(endMinute > startMinute)) return null;
         var on = day ?? Math.Floor(world.Clock.Day);
+        // (Nobody is asked to what has been and gone.)
+        if (on * 1440 + endMinute <= Life.Now(world)) return null;
         if (world.Town!.Events.Any((item) => item.HostId == hostId && item.Day == on && item.State is "planned" or "on")) return null;
         var home = world.Households.FirstOrDefault((item) => item.Id == host.HouseholdId);
         var where = venue ?? host.HomeChunkId;

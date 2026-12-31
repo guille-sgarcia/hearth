@@ -108,11 +108,11 @@ public static partial class Situations
                 if (next != null) { Tire(next, 12); Mood(v, next, $"Caught {v.M}'s cold", -4, "tired", 24); Recall(v, next, "story", $"{v.M} would not go to bed, and I caught it too", v.Me, -0.25, 40); }
                 return next != null ? $"{v.M} feels worse, and {Life.First(next)} has caught it too" : $"{v.M} feels worse for having kept going";
             }),
-            A("ask", (v) => $"Ask {v.O} to come over", "Somebody to look after you, if they can come", (v) => 0.2 + Soc(v) * 0.3 + Fond(v, v.Other) * 0.3, (v) => { Actions.WalkOut(v.World, v.Me); return $"{v.M} has asked {v.O} to come over"; }).Goes("ask").When((v) => v.Other != null).Then(1, 3, (v) =>
+            A("ask", (v) => Together(v.Me, v.Other) ? $"Ask {v.O} to look after you" : $"Ask {v.O} to come over", "Somebody to look after you, if they can", (v) => 0.2 + Soc(v) * 0.3 + Fond(v, v.Other) * 0.3, (v) => { Actions.WalkOut(v.World, v.Me); return Together(v.Me, v.Other) ? $"{v.M} has asked {v.O} to stay at home and help" : $"{v.M} has asked {v.O} to come over"; }).Goes("ask").When((v) => v.Other != null).Then(1, 3, (v) =>
             {
                 Recall(v, v.Me, "kind", $"{v.O} sat with me when I was ill", v.Other, 0.75, 70);
                 Recall(v, v.Other!, "story", $"{v.M} was ill, and let me help", v.Me, 0.4, 48);
-                return $"{v.M} has thanked {v.O} for coming over that day";
+                return $"{v.M} has thanked {v.O} for the help that day";
             }))
         {
             Still = (v) => v.What != "tired" || v.Me.Needs.Energy < 55,
@@ -128,8 +128,8 @@ public static partial class Situations
                     Tire(v.Other!, 8);
                     if (TakeFood(v, v.Me)) Feed(v.Me, 25);
                     Both(v, v.Me, v.Other!, ("closeness", 9), ("trust", 7), ("friendship", 5));
-                    return $"{v.O} came over and looked after {v.M}";
-                }, (v) => $"{v.O} could not come over, and {v.M} managed alone"),
+                    return Together(v.Me, v.Other) ? $"{v.O} looked after {v.M}" : $"{v.O} came over and looked after {v.M}";
+                }, (v) => Together(v.Me, v.Other) ? $"{v.O} had no time for it, and {v.M} managed alone" : $"{v.O} could not come over, and {v.M} managed alone"),
             },
         },
 
@@ -139,16 +139,16 @@ public static partial class Situations
                 if (kept == null) return null;
                 return new(One(v, GrownOf(Neighbours(v)).Where((a) => !BadBlood(v, v.Me, a))), null, $"{Family.NameOf(v.World, kept.From)}'s {kept.What}", $"{kept.From}|{kept.What}");
             },
-            (v) => $"{v.What} means a lot to {v.M}.",
-            (v) => "This morning it is not on its shelf.",
-            A("house", "Search the whole house", "An hour's work, and it leaves a mess", (v) => 0.3 + Neat(v) * 0.3 + Dil(v) * 0.15, (v) => { Gone(v); return $"{v.M} is going to search the house for {v.What}"; }).Goes("search").Then(1, 3, (v) =>
+            (v) => $"{v.What} {(Many(v.What) ? "mean" : "means")} a lot to {v.M}.",
+            (v) => $"This morning {(Many(v.What) ? "they are not on their" : "it is not on its")} shelf.",
+            A("house", "Search the whole house", "An hour's work, and it leaves a mess", (v) => 0.3 + Neat(v) * 0.3 + Dil(v) * 0.15, (v) => { return $"{v.M} is going to search the house for {v.What}"; }).Goes("search").Then(1, 3, (v) =>
             {
                 if (Lost(v) is { } thing && thing.Holder != v.Me.Id && Luck(v, "late", 0.4)) { thing.Holder = v.Me.Id; Mood(v, v.Me, "Back on its shelf", 8, "happy", 36); Recall(v, v.Me, "keepsake", $"Found {v.What} again", null, 0.6, 64); return $"{v.M} has found {v.What} after all, in a coat pocket"; }
                 var there = Lost(v)?.Holder == v.Me.Id;
                 Recall(v, v.Me, "keepsake", there ? $"Nearly lost {v.What}" : $"I lost {v.What}", null, there ? 0.5 : -0.4, 60);
-                return there ? $"{v.M} is glad to have {v.What} back" : $"{v.What} has not turned up, and {v.M} has stopped looking";
+                return there ? $"{v.M} is glad to have {v.What} back" : $"{v.What} {(Many(v.What) ? "have" : "has")} not turned up, and {v.M} has stopped looking";
             }),
-            A("lane", (v) => $"Ask {v.O} about it", "No mess, and somebody else will keep an eye out", (v) => 0.2 + Soc(v) * 0.5, (v) => { Gone(v); return $"{v.M} is going to ask {v.O} about {v.What}"; }).Goes("asked").When((v) => v.Other != null).Then(1, 3, (v) =>
+            A("lane", (v) => $"Ask {v.O} about it", "No mess, and somebody else will keep an eye out", (v) => 0.2 + Soc(v) * 0.5, (v) => { return $"{v.M} is going to ask {v.O} about {v.What}"; }).Goes("asked").When((v) => v.Other != null).Then(1, 3, (v) =>
             {
                 if (Luck(v, "hedge", 0.6)) return Off(v, "brings");
                 Recall(v, v.Me, "keepsake", $"I lost {v.What}", null, -0.35, 58);
@@ -168,19 +168,22 @@ public static partial class Situations
                 return $"{v.M} has made peace with losing {v.What}";
             }))
         {
-            Unanswered = (v) => $"{v.What} turned up behind the shelf, without anybody looking for it",
+            Still = (v) => Lost(v) is { } thing && (thing.Holder == v.Me.Id || thing.Holder == ""),
+            Past = (v) => $"{v.What} {(Many(v.What) ? "are" : "is")} with somebody else now",
+            Unanswered = (v) => $"{v.What} turned up behind the shelf, without anybody looking",
             Errands = new[]
             {
                 D("search", (v) => new Going("home:" + v.Me.HomeChunkId, $"Searching the house for {v.What}", 60, v.Me) { Act = "stay", Until = Now(v) + 600 }, (v) =>
                 {
                     Tire(v.Me, 8);
                     Life.Untidy(v.World, v.Me.HouseholdId, 25);
+                    Gone(v);
                     if (Lost(v) is not { } thing || !Luck(v, "drawer", 0.7)) return $"{v.M} searched all of {HomeName(v, v.Me)}, and did not find {v.What}";
                     thing.Holder = v.Me.Id;
                     Mood(v, v.Me, "Back on its shelf", 8, "happy", 36);
                     return $"{v.M} found {v.What} behind the shelf. The house is a mess now";
-                }, (v) => $"{v.M} did not get round to searching for {v.What}"),
-                D("asked", (v) => To(v.Me, v.Other!, $"Asking after {v.What}", 15), (v) => { Both(v, v.Me, v.Other!, ("familiarity", 6), ("friendship", 3)); return $"{v.M} asked {v.O} to look out for {v.What}"; }, (v) => $"{v.M} never got to ask {v.O} about {v.What}"),
+                }, (v) => $"{v.M} did not get round to searching for {v.What}, which turned up behind the shelf all by {(Many(v.What) ? "themselves" : "itself")}"),
+                D("asked", (v) => To(v.Me, v.Other!, $"Asking after {v.What}", 15), (v) => { Gone(v); Both(v, v.Me, v.Other!, ("familiarity", 6), ("friendship", 3)); return $"{v.M} asked {v.O} to look out for {v.What}"; }, (v) => $"{v.M} never got to ask {v.O} about {v.What}, and found {(Many(v.What) ? "them" : "it")} behind the shelf in the end"),
                 D("brings", (v) => To(v.Other!, v.Me, $"Bringing {v.M} what was lost", 12) with { Carry = true }, (v) =>
                 {
                     if (Lost(v) is { } thing) thing.Holder = v.Me.Id;
@@ -188,7 +191,7 @@ public static partial class Situations
                     Recall(v, v.Me, "kind", $"{v.O} found {v.What} and brought it home", v.Other, 0.75, 70);
                     Both(v, v.Me, v.Other!, ("friendship", 10), ("trust", 10), ("closeness", 5));
                     return $"{v.O} found {v.What}, and brought it back to {v.M}";
-                }, (v) => $"{v.O} has found {v.What}, but has not managed to bring it to {v.M}"),
+                }, (v) => { if (Lost(v) is { } thing) thing.Holder = v.Me.Id; return $"{v.O} found {v.What}, and left {(Many(v.What) ? "them" : "it")} at {v.M}'s door"; }),
             },
         },
 
@@ -224,7 +227,7 @@ public static partial class Situations
             }))
         {
             Still = (v) => Life.TidyOf(v.World, v.Me.HouseholdId) < 60 && v.Other!.HouseholdId == v.Me.HouseholdId,
-            Past = (v) => $"{HomeName(v, v.Me)} is tidy again",
+            Past = (v) => Together(v.Me, v.Other) ? $"{HomeName(v, v.Me)} is tidy again" : $"{v.O} does not live at {HomeName(v, v.Me)} any more, and the kitchen is {v.M}'s own to see to",
             Errands = new[]
             {
                 D("wash", (v) => Sink(v, v.Me.HomeChunkId) is { } sink ? At(sink, "Cleaning the kitchen", 45, v.Me) : null, (v) =>
@@ -263,7 +266,7 @@ public static partial class Situations
             }))
         {
             Still = (v) => v.Other!.HouseholdId == v.Me.HouseholdId && v.Third!.HouseholdId == v.Me.HouseholdId && F(v, v.Other, v.Third).Resentment + F(v, v.Third, v.Other).Resentment >= 22,
-            Past = (v) => $"{v.O} and {v.T} have made it up between them",
+            Past = (v) => Together(v.Me, v.Other) && Together(v.Me, v.Third) ? $"{v.O} and {v.T} have made it up between them" : $"{v.O} and {v.T} do not live under one roof any more, and {v.M} need not take a side",
             Errands = new[] { D("kitchen", (v) => Round(v, v.Me, "Talking it out at home", 40, "apology", v.Me, v.Other!, v.Third!), (v) =>
             {
                 Learn(v, v.Me, "charisma", 3); Tire(v.Me, 5);
@@ -275,7 +278,7 @@ public static partial class Situations
         },
 
         new("rent", "Rent owing", 5, (v) => Arrears(v, v.Me) >= 2 ? new(One(v, GrownOf(Neighbours(v)).Where((a) => Purse(v, a) >= 45 && Warm(v, v.Me, a) >= 24)), null, $"{(Math.Ceiling(Arrears(v, v.Me))).Written()}") : null,
-            (v) => $"{Word(Math.Ceiling(Arrears(v, v.Me)))[..1].ToUpperInvariant()}{Word(Math.Ceiling(Arrears(v, v.Me)))[1..]} of rent are owing at {HomeName(v, v.Me)}.",
+            (v) => $"{Word(Math.Ceiling(Arrears(v, v.Me)))[..1].ToUpperInvariant()}{Word(Math.Ceiling(Arrears(v, v.Me)))[1..]} of rent {(Math.Ceiling(Arrears(v, v.Me)) == 1 ? "is" : "are")} owing at {HomeName(v, v.Me)}.",
             (v) => $"The rent agent has written to {v.M}, and would like to know when it will be paid.",
             A("pay", (v) => $"Pay it", "What is owed, out of what there is", (v) => 0.6 + Dil(v) * 0.2, (v) =>
             {
@@ -300,6 +303,7 @@ public static partial class Situations
             }),
             A("ask", (v) => $"Ask {v.O} to lend you twenty marks", "It will have to be paid back", (v) => 0.1 + Fond(v, v.Other) * 0.4 + Soc(v) * 0.15, (v) => $"{v.M} has gone to ask {v.O} for twenty marks").Asking().Goes("ask").When((v) => v.Other != null && Purse(v, v.Other) >= 20).Then(5, 7, (v) =>
             {
+                if (Together(v.Me, v.Other)) return OnePurse(v, "twenty");
                 if (Purse(v, v.Me) >= 20) return Off(v, "back");
                 Recall(v, v.Other!, "story", $"{v.M} still has my twenty marks", v.Me, -0.3, 48);
                 Feel(v, v.Other!, v.Me, ("trust", -8));
@@ -308,6 +312,7 @@ public static partial class Situations
         {
             Still = (v) => Arrears(v, v.Me) > 0,
             Past = (v) => $"The rent at {HomeName(v, v.Me)} has been paid",
+            Unanswered = (v) => $"{v.M} did nothing about it, and the rent at {HomeName(v, v.Me)} is still owing",
             Errands = new[]
             {
                 D("ask", (v) => To(v.Me, v.Other!, $"To ask {v.O} for a loan", 12), (v) =>
@@ -322,12 +327,12 @@ public static partial class Situations
                     Recall(v, v.Other!, "kind", $"{v.M} paid me back to the mark", v.Me, 0.5, 54);
                     Feel(v, v.Other!, v.Me, ("trust", 10), ("respect", 8));
                     return $"{v.M} paid {v.O} back all twenty marks";
-                }, (v) => $"{v.M} meant to pay {v.O} back, and the two of them never met. The twenty marks are still owing"),
+                }, (v) => $"{v.M} meant to pay {v.O} back, and the two of them never met. The twenty marks are still owing") with { While = (v) => !Together(v.Me, v.Other), Moot = (v) => OnePurse(v, "twenty") },
                 D("agent", (v) => new Going("spot", "To the harbour office, about the rent", 20, v.Me) { Act = "stay", Spot = OFFICE, Until = Now(v) + 2880 }, (v) =>
                 {
                     Learn(v, v.Me, "charisma", 2);
                     var owed = Arrears(v, v.Me);
-                    if (!Luck(v, "agent", 0.4 + Skills.Level(v.Me, "charisma") * 0.14)) { Mood(v, v.Me, "The agent said no", -5, "tense", 24); return Went($"{v.M} asked the rent agent for help. The agent said no, and {Word(Math.Ceiling(owed))} are still owing", false); }
+                    if (!Luck(v, "agent", 0.4 + Skills.Level(v.Me, "charisma") * 0.14)) { Mood(v, v.Me, "The agent said no", -5, "tense", 24); return Went($"{v.M} asked the rent agent for help. The agent said no, and {Word(Math.Ceiling(owed))} {(Math.Ceiling(owed) == 1 ? "is" : "are")} still owing", false); }
                     Owe(v, v.Me, Math.Floor(owed / 2));
                     return Went(owed < 2 ? $"The rent agent let {v.M} off what was owing" : $"The rent agent let {v.M} off half. {Word(Math.Floor(owed / 2))} {(Math.Floor(owed / 2) == 1 ? "is" : "are")} still owing", true);
                 }, (v) => $"{v.M} never got to the harbour office about the rent") with { Open = (v) => v.World.Clock.Minute is >= 8.5 * 60 and < 19.5 * 60 },
@@ -373,7 +378,7 @@ public static partial class Situations
             },
             (v) => $"{v.M} told {v.O} \"I'll come by\", and it was to be by {(Word(v) is { } row && Math.Floor(row.Due / 1440) == Today(v) ? "tonight" : "tomorrow morning")}.",
             (v) => $"{v.M} is wanted at the {Life.WorkName(v.What!)} until {Time.FormatClock(Commute.Schedule(v.World, v.Me)?.End ?? 1020)}, and cannot do both.",
-            A("keep", (v) => $"Leave work, and go to {v.O}", "You lose the rest of the day's pay, and your boss will not like it", (v) => 0.3 + Soc(v) * 0.25 + Fond(v, v.Other) * 0.3, (v) => { Actions.WalkOut(v.World, v.Me); if (v.Me.Life!.Work is { } book) book.Boss = Math.Max(-100, book.Boss - 6); return $"{v.M} is leaving work early to see {v.O}"; }).Goes("keep").Then(2, 4, (v) =>
+            A("keep", (v) => Working(v.Me) ? $"Leave work, and go to {v.O}" : $"Miss work today, and go to {v.O}", "You lose what there was still to earn today, and your boss will not like it", (v) => 0.3 + Soc(v) * 0.25 + Fond(v, v.Other) * 0.3, (v) => { var there = Working(v.Me); Actions.WalkOut(v.World, v.Me); if (v.Me.Life!.Work is { } book) book.Boss = Math.Max(-100, book.Boss - 6); return there ? $"{v.M} is leaving work early to see {v.O}" : $"{v.M} is not going in to work, and is off to see {v.O} instead"; }).Goes("keep").Then(2, 4, (v) =>
             {
                 Recall(v, v.Other!, "kind", $"{v.M} said they would come, and came", v.Me, 0.6, 60);
                 Feel(v, v.Other!, v.Me, ("trust", 6));
@@ -401,8 +406,8 @@ public static partial class Situations
                 v.World.Life!.Promises.RemoveAll((row) => row.From == v.Me.Id && row.To == v.Other!.Id);
                 Both(v, v.Me, v.Other!, ("trust", 8), ("friendship", 6), ("closeness", 5));
                 Recall(v, v.Other!, "kept_promise", $"{v.M} kept their word", v.Me, 0.5, 48);
-                return $"{v.M} left work early and went to see {v.O}, as promised";
-            }, (v) => $"{v.M} left work early, but did not get to see {v.O}") },
+                return $"{v.M} let work be for the day and went to see {v.O}, as promised";
+            }, (v) => $"{v.M} let work be for the day, but did not get to see {v.O}") },
         },
 
         new("poach", "A better job offer", 1, (v) =>
@@ -454,6 +459,8 @@ public static partial class Situations
     static string Word(string skill) => Skills.Label(skill).ToLowerInvariant();
     static string BossNow(StoryView v) => Career(v, v.Me) is { } at && Careers.CrewOf(at) is { } crew ? crew.Boss : "the boss";
     static string FirstOf(string? name) => (name ?? "Somebody").Split(' ')[0];
+
+    static string OnePurse(StoryView v, string marks) => $"{v.M} and {v.O} share a home and a purse now, and the {marks} marks are nobody's debt any more";
 
     static string Side(StoryView v, Agent with, Agent not)
     {

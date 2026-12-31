@@ -24,14 +24,21 @@ public static partial class Situations
     static Agent? Beside(StoryView v) => Others(v).Where((a) => (a.Story ?? 0) == 0 && SocialModel.PostureOf(a) != "sleep" && a.Action?.Type is not ("shift" or "ride") && Math.Abs(a.X - v.Me.X) + Math.Abs(a.Z - v.Me.Z) < 9)
         .OrderBy((a) => Math.Abs(a.X - v.Me.X) + Math.Abs(a.Z - v.Me.Z)).ThenBy((a) => a.Id, StringComparer.Ordinal).FirstOrDefault();
 
-    static bool Fine(StoryView v) => Sky(v) is not ("rain" or "storm" or "snow" or "fog") && !Weathers.WeatherOf(v.World).Wet && Seasons.TemperatureOf(v.World) >= 8;
+    static bool Fine(StoryView v) => Sky(v) == "clear" && !Weathers.WeatherOf(v.World).Wet && Seasons.TemperatureOf(v.World) >= 8;
+
+    /// <summary>Nobody grown to spend the evening with at home, and nothing to go to.</summary>
+    static bool Quiet(StoryView v)
+    {
+        var day = Math.Floor(Evening(v) / 1440);
+        return !GrownOf(Mates(v)).Any() && v.World.Town?.Events.Any((item) => item.Day == day && item.State is "planned" or "on" && item.End > 17 * 60 && (item.HostId == v.Me.Id || item.Invited?.Contains(v.Me.Id) == true)) != true;
+    }
 
     /// <summary>Free the rest of the day.</summary>
     static bool DayOff(StoryView v, Agent a) => Commute.Schedule(v.World, a) is not { } job || !Town.WorkDay(job.Site.CareerId, Today(v)) || a.Life?.OffDay == Today(v);
 
     static Situation[] Everyday() => new Situation[]
     {
-        new("own_company", "An evening alone", 1.2, (v) => v.Me.Needs.Social < 45 && Friendly(v, 12) is { } other ? new(other) : null,
+        new("own_company", "An evening alone", 1.2, (v) => v.Me.Needs.Social < 45 && Quiet(v) && Friendly(v, 12) is { } other ? new(other) : null,
             (v) => $"{v.M} has not had much company lately.",
             (v) => $"There is nothing planned for {EveningWord(v)}.",
             A("ask", (v) => $"Ask {v.O} over", "An evening with company, and none of it to yourself", (v) => 0.25 + Soc(v) * 0.5, (v) => $"{v.M} has asked {v.O} over {EveningWord(v)}").Goes("over").Then(2, 4, (v) =>
@@ -54,7 +61,7 @@ public static partial class Situations
             }))
         {
             Still = (v) => v.Me.Needs.Social < 65 && !BadBlood(v, v.Me, v.Other!),
-            Past = (v) => $"{v.M} has had company since, and the evening is no longer empty",
+            Past = (v) => BadBlood(v, v.Me, v.Other!) ? $"{v.M} and {v.O} have fallen out since, and nobody is asked over" : $"{v.M} has had company since, and the evening is no longer empty",
             Errands = new[]
             {
                 D("over", (v) => Round(v, v.Me, $"An evening at {v.M}'s", 45, "chat", v.Me, v.Other!), (v) =>
@@ -322,7 +329,7 @@ public static partial class Situations
         },
 
         new("fine_day", "A fine day, and nothing to do", 0.8, (v) => Fine(v) && DayOff(v, v.Me) && Friendly(v, 14) is { } other && DayOff(v, other) ? new(other) : null,
-            (v) => $"It is a fine day, and {v.M} has the day off.",
+            (v) => Commute.Schedule(v.World, v.Me) == null ? $"It is a fine day, and there is nothing {v.M} has to do." : $"It is a fine day, and {v.M} has the day off.",
             (v) => $"{v.O} is free today too.",
             A("walk", (v) => $"Ask {v.O} to meet you at the harbour wall", "It is a long walk, and you will have time to talk there", (v) => 0.25 + Soc(v) * 0.45, (v) => $"{v.M} and {v.O} are going to meet at the harbour wall").Goes("walk").Then(2, 4, (v) =>
             {
@@ -345,7 +352,7 @@ public static partial class Situations
             Hours = (9, 15.5),
             Waits = 240,
             Still = (v) => Fine(v) && v.World.Clock.Minute < 18 * 60 && !BadBlood(v, v.Me, v.Other!),
-            Past = (v) => Fine(v) ? $"The day is nearly over, and {v.M} has done nothing in particular with it" : $"The weather has turned, and {v.M} is staying in",
+            Past = (v) => BadBlood(v, v.Me, v.Other!) ? $"{v.M} and {v.O} have fallen out since, and are not spending the day together" : Fine(v) ? $"The day is nearly over, and {v.M} has done nothing in particular with it" : $"The weather has turned, and {v.M} is staying in",
             Errands = new[]
             {
                 D("walk", (v) => new Going("spot", "To the harbour wall", 20, v.Me, v.Other!) { Spot = WALL, Until = Now(v) + 480 }, (v) =>

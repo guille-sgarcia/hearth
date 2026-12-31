@@ -80,7 +80,7 @@ public sealed record HouseholdPlan
         if (at < 0 || at >= People.Count) return this;
         var made = change(People[at]);
         made = made with { Years = Age(made.Years), Frame = made.Frame == "masculine" ? "masculine" : "feminine", First = Clean(made.First), Family = Clean(made.Family) };
-        if (made.Career != null && (made.Years < Grown.YEARS || Careers.CrewOf(made.Career) == null)) made = made with { Career = null };
+        if (made.Career != null && (!Hired(made.Years) || Careers.CrewOf(made.Career) == null)) made = made with { Career = null };
         // (A place has two posts. Whoever has them keeps them.)
         if (made.Career != null && made.Career != People[at].Career && Posts(made.Career) >= POSTS) made = made with { Career = People[at].Career };
         var plan = this with { People = People.Select((person, i) => i == at ? made : person).ToList() };
@@ -89,6 +89,9 @@ public sealed record HouseholdPlan
         while (plan.Wrong != null && plan.Ties.Count > 0) plan = plan with { Ties = plan.Ties.Take(plan.Ties.Count - 1).ToList() };
         return plan;
     }
+
+    /// <summary>Of an age to be taken on somewhere: at seventy they hang up their coat, whoever they are.</summary>
+    public static bool Hired(double years) => years >= Grown.YEARS && years < Lodging.RETIRES;
 
     /// <summary>How many of them work there.</summary>
     public int Posts(string career) => People.Count((person) => person.Career == career);

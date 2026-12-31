@@ -24,6 +24,8 @@ public sealed class StoryAsk : JsObject
     public double Since { get; set; }
     /// <summary>The sim minute after which they do what they would have done by themselves.</summary>
     public double Until { get; set; }
+    /// <summary>Since when another household is the one being played (null: this one is).</summary>
+    public double? Left { get; set; }
 }
 
 /// <summary>What an answer has set going, to be told when its day comes.</summary>

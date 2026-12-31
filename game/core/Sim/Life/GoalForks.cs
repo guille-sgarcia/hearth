@@ -30,8 +30,15 @@ public static partial class LifeGoals
 
     static double Days(GoalView v, double? since) => since is double at ? (Life.Now(v.World) - at) / 1440 : 0;
 
-    static double BestPupil(GoalView v, string skill) => v.World.Agents.Where((a) => a.Id != v.Me.Id && (a.HouseholdId == v.Me.HouseholdId || PairFriendship(v.World, v.Me.Id, a.Id) >= 40))
-        .Select((a) => Math.Floor(Skills.Points(a, skill))).DefaultIfEmpty(0).Max();
+    static IEnumerable<Agent> Close(GoalView v) => v.World.Agents.Where((a) => a.Id != v.Me.Id && (a.HouseholdId == v.Me.HouseholdId || PairFriendship(v.World, v.Me.Id, a.Id) >= 40));
+
+    /// <summary>Those they can be said to have taught: close to them, and not as good as that when the goal turned (a save from before that was kept: anybody close).</summary>
+    static IEnumerable<Agent> Pupils(GoalView v, string skill) => Close(v).Where((a) => v.Held?.Before is not { } before || before.TryGetValue(a.Id, out var had) && had < Taught(skill)).OrderByDescending((a) => Skills.Points(a, skill)).ThenBy((a) => a.Id, StringComparer.Ordinal);
+    static double Taught(string skill) => skill == "cooking" ? 40 : 20;
+    static string TaughtIn(string goal) => goal == "cook" ? "cooking" : "logic";
+    static double BestPupil(GoalView v, string skill) => Pupils(v, skill).Select((a) => Math.Floor(Skills.Points(a, skill))).FirstOrDefault();
+    /// <summary>There is somebody close who does not know it all already.</summary>
+    static bool CanTeach(GoalView v, string skill) => v.Held?.Path == "b" || Close(v).Any((a) => Skills.Points(a, skill) < Taught(skill));
 
     static readonly Dictionary<string, GoalFork> FORKS = new()
     {
@@ -41,7 +48,8 @@ public static partial class LifeGoals
             {
                 new("Somebody close to them at cooking level 2", (x) => (BestPupil(x, "cooking"), 40), Cook, Marks: 10),
                 new("Cook on 8 different days", (x) => (x.Book.CookDays, 8), Cook, "sure_hand"),
-            }, "has taught somebody else to cook", (v) => Axis(v.Me.Traits.Sociability) * 0.7),
+            }, "has taught somebody else to cook", (v) => Axis(v.Me.Traits.Sociability) * 0.7)
+        { If = (v) => CanTeach(v, "cooking") },
 
         ["work"] = new(2, "Work is going well. Aim for a better post, or for the respect of the crew?",
             "Aim for a better post", "Promotion, and better pay", "Stand by the crew", "Become the one your colleagues rely on",
@@ -76,7 +84,8 @@ public static partial class LifeGoals
                 new($"Own {HomeName(v)}", (x) => (Home(x)?.Tenure == "own" ? 1 : 0, 1), Shift),
                 new("Still have 10 marks after buying it", (x) => (Home(x)?.Tenure == "own" ? Math.Floor(Purse(x)) : 0, 10), Shift, "homely"),
             }, "bought the house they live in", (v) => 0.3 + Axis(v.Me.Traits.Neatness) * 0.5)
-        { If = (v) => Home(v)?.Tenure != "own" },
+        // (Only the player buys houses: a neighbour who set out to would save for ever.)
+        { If = (v) => v.Held?.Path == "b" || Home(v)?.Tenure != "own" && Played(v.World, v.Me) },
 
         ["street"] = new(2, "People enjoyed coming. Invite the whole lane, or keep to a few close friends?",
             "Invite everybody", "Get to know the whole lane", "A few close friends", "One very good friend, and regular evenings together",
@@ -101,7 +110,8 @@ public static partial class LifeGoals
             {
                 new("Somebody close to them at logic level 1", (x) => (BestPupil(x, "logic"), 20), (_) => ("study", null, "Study a while"), Marks: 10),
                 new("Study on 5 different days", (x) => (x.Book.StudyDays, 5), (_) => ("study", null, "Study a while"), "warm_hello"),
-            }, "has taught somebody else what they learned", (v) => Axis(v.Me.Traits.Sociability) * 0.65),
+            }, "has taught somebody else what they learned", (v) => Axis(v.Me.Traits.Sociability) * 0.65)
+        { If = (v) => CanTeach(v, "logic") },
     };
 
     /// <summary>A book with the whole lane in it: each finds themselves there, and has a view.</summary>
@@ -126,7 +136,11 @@ public static partial class LifeGoals
         switch (def.Id)
         {
             case "work" when CareerOf(v) == null:
-                return Aging.YearsOf(v.Me) >= Lodging.RETIRES ? "retired before reaching the top" : "lost the job before getting the promotion";
+                return (Aging.YearsOf(v.Me) >= Lodging.RETIRES, v.Held?.Path == "b") switch
+                {
+                    (true, true) => "retired before the whole crew had come to rely on them", (true, false) => "retired before reaching the top",
+                    (false, true) => "lost the job, and the crew they had meant to stand by", _ => "lost the job before getting the promotion",
+                };
             case "love" when v.Held!.Done.Count > 0 && Life.RomanceOf(v.World, v.Me.Id, v.Other!.Id) == "ex":
                 return "and {0} could not make it last";
             case "love" when Life.Taken(v.World, v.Other!.Id, v.Me.Id):
@@ -167,7 +181,7 @@ public static partial class LifeGoals
         var days = Math.Max(1, Math.Round(Days(v, v.Held?.Since)));
         var closest = v.World.Agents.Where((a) => a.Id != v.Me.Id && a.Id != v.Other?.Id && a.Life != null).OrderByDescending((a) => Family.Fondness(v.World, a, v.Me.Id)).ThenBy((a) => a.Id, StringComparer.Ordinal).FirstOrDefault();
         var skill = id.StartsWith("cook", StringComparison.Ordinal) ? "cooking" : "logic";
-        var pupil = v.World.Agents.Where((a) => a.Id != v.Me.Id && (a.HouseholdId == v.Me.HouseholdId || PairFriendship(v.World, v.Me.Id, a.Id) >= 40)).OrderByDescending((a) => Skills.Points(a, skill)).ThenBy((a) => a.Id, StringComparer.Ordinal).FirstOrDefault();
+        var pupil = Pupils(v, skill).FirstOrDefault();
         var career = CareerOf(v)?.Id ?? v.Me.Life?.LostCareer;
         return (TOLD.TryGetValue(id, out var text) ? text : "how {me} set out to do something, and did it")
             .Replace("{me}", Life.First(v.Me), StringComparison.Ordinal).Replace("{0}", v.Name, StringComparison.Ordinal)
@@ -208,6 +222,7 @@ public static partial class LifeGoals
         if (Turning(world, agent) is not { } at || way is not ("a" or "b")) return (false, "There is nothing to choose just now");
         var held = HeldOf(agent.Life!.Goals!, at.Key)!;
         (held.Path, held.Turned, held.Asked) = (way, Life.Now(world), null);
+        if (way == "b" && held.Key is "cook" or "mind") held.Before = world.Agents.Where((a) => a.Id != agent.Id).ToDictionary((a) => a.Id, (a) => Skills.Points(a, TaughtIn(held.Key)));
         Aim(world, agent);
         var chosen = at.Choices[way == "a" ? 0 : 1];
         var line = $"{Life.First(agent)} has chosen: {char.ToLowerInvariant(chosen.Label[0])}{chosen.Label[1..]}";

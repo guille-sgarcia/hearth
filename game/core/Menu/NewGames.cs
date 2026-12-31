@@ -75,7 +75,7 @@ public static class NewGames
         {
             var more = later - short_;
             var soon = plan.People.Where((person) => person.Years < 5).Max((person) => person.Years);
-            lines.Add($"{(little == 1 ? "The little one wants" : $"The {Count(little)} little ones want")} a bed at five{(soon >= 3 ? ", which is days away" : ", which is a week or so away")}, and there {(house.Sleeps - grown <= 0 ? "is none" : $"are only {Count(house.Sleeps - grown)}")} to spare: {Count(more)} more will go without.");
+            lines.Add($"{(little == 1 ? "The little one wants" : $"The {Count(little)} little ones want")} a bed at five{(soon >= 3 ? ", which is days away" : ", which is a week or so away")}, and there {(house.Sleeps - grown <= 0 ? "is none" : $"{(house.Sleeps - grown == 1 ? "is" : "are")} only {Count(house.Sleeps - grown)}")} to spare: {Count(more)} more will go without.");
         }
         if (little > 1) lines.Add($"{Capital(Count(little))} little ones share one cot.");
         return string.Join(" ", lines);

@@ -131,7 +131,8 @@ public static class Care
             else if (infant.Crying == null && (Lowest(infant) < CRIES || infant.Rest < 8)) infant.Crying = now;
             else if (infant.Crying != null && Lowest(infant) >= CONTENT && infant.Rest >= 12) infant.Crying = null;
             // Being left is counted by the need and not by the noise: dropping off hungry, over and over, is no comfort.
-            if (Lowest(infant) >= CRIES) infant.Low = null;
+            // (Asleep and only wanting a change is not being left: nobody is got up for it, and it wakes them when it is time.)
+            if (Lowest(infant) >= CRIES || infant.Asleep && infant.Fed >= CRIES && infant.Comfort >= CRIES) infant.Low = null;
             else infant.Low ??= infant.Crying ?? now;
             if ((infant.Low ?? infant.Crying) is { } since) Hear(world, infant, now, now - since, crossed);
         }
@@ -348,8 +349,8 @@ public static class Care
         var cot = CotOf(world, agent.HouseholdId);
         if (cot == null || ObjectActions.ReservedBy(world, cot.Id, agent.Id)) return;
         var want = NeedOf(infant);
-        // Asleep and fine: let them sleep.
-        if (infant.Asleep) return;
+        // Asleep and fine: let them sleep. (Dropped off hungry, whoever is got up for it can feed them.)
+        if (infant.Asleep && infant.Low == null) return;
         var low = want == "baby-bed" ? infant.Rest : want == "baby-play" ? 62 : Lowest(infant);
         var score = 20 + (100 - low) * 0.85 + (infant.Crying != null ? 60 : 0);
         var relation = Family.Relation(world, agent.Id, infant.Id);

@@ -33,6 +33,8 @@ public sealed record Found(Agent? Other = null, Agent? Third = null, string? Wha
 public sealed record StoryAnswer(string Id, Func<StoryView, string> Label, string Hint, Func<StoryView, double> Leans, Func<StoryView, Told> Do)
 {
     public (double From, double To) Days { get; init; } = (2, 4);
+    /// <summary>The hours of that day it is known in.</summary>
+    public (double From, double To) Hours { get; init; } = (9, 19);
     public Func<StoryView, string>? Later { get; init; }
     /// <summary>The errand it takes (<see cref="Situation.Errands"/>), and the last of them when one leads to another.</summary>
     public string? Goes { get; init; }
@@ -101,6 +103,7 @@ public static partial class Situations
     static StoryAnswer A(string id, Func<StoryView, string> label, string hint, Func<StoryView, double> leans, Func<StoryView, Told> act) => new(id, label, hint, leans, act);
     static StoryAnswer Then(this StoryAnswer answer, double from, double to, Func<StoryView, string> later) => answer with { Days = (from, to), Later = later };
     static StoryAnswer Goes(this StoryAnswer answer, string key, string? ends = null) => answer with { Goes = key, Ends = ends ?? key };
+    static StoryAnswer Between(this StoryAnswer answer, double from, double to) => answer with { Hours = (from, to) };
     static StoryAnswer Costs(this StoryAnswer answer, double marks) => answer with { Price = marks };
     static StoryAnswer Asking(this StoryAnswer answer) => answer with { Asks = true };
     static StoryAnswer When(this StoryAnswer answer, Func<StoryView, bool> can) => answer with { If = can };
@@ -190,6 +193,15 @@ public static partial class Situations
     static Going Round(StoryView v, Agent host, string label, double minutes, string tone, params Agent[] who) => new("home:" + host.HomeChunkId, label, minutes, who) { Tone = tone, From = Evening(v), Until = Evening(v) + 200 };
     static Going At(SimObject piece, string label, double minutes, params Agent[] who) => new("piece:" + piece.Id, label, minutes, who) { Act = "work" };
 
+    /// <summary>In somebody's name, on the calendar: theirs to say, or it is not put there (<see cref="Consent.Hosts"/>).</summary>
+    static TownEvent? Gather(StoryView v, Agent host, string kind, string title, double day, double from, double to, string? venue, IEnumerable<string> invited) =>
+        Consent.Hosts(v.World, v.Me, host) ? Happenings.HostGathering(v.World, host.Id, kind, title, day, from, to, venue, invited) : null;
+
+    static bool Couple(StoryView v, Agent? a, Agent? b) => a != null && b != null && Life.PartnerOf(v.World, a.Id) == b.Id;
+    static bool Together(Agent a, Agent? b) => a.HouseholdId == b?.HouseholdId;
+    /// <summary>"reading glasses", "garden gloves": more than one of it, in a sentence.</summary>
+    static bool Many(string? what) => what != null && what.EndsWith('s') && !what.EndsWith("ss", StringComparison.Ordinal);
+
     static double Now(StoryView v) => Life.Now(v.World);
     static double Evening(StoryView v) => (Today(v) + (v.World.Clock.Minute < 17.6 * 60 ? 0 : 1)) * 1440 + 18.2 * 60;
     static string EveningWord(StoryView v) => v.World.Clock.Minute < 17.6 * 60 ? "this evening" : "tomorrow evening";
@@ -218,6 +230,14 @@ public static partial class Situations
 
     /// <summary>At work now, on the way there, or due to set out.</summary>
     static bool Working(StoryView v, Agent a) => Commute.Schedule(v.World, a) is { } job && Town.WorkDay(job.Site.CareerId, Today(v)) && a.Life?.OffDay != Today(v) && v.World.Clock.Minute > job.Start - 100 && v.World.Clock.Minute < job.End + 20;
+
+    static bool Working(Agent a) => Channels.RunningActivities(a).Any((action) => action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board");
+
+    /// <summary>It stopped half way because somebody is gone: what was put aside for it is put back.</summary>
+    internal static void Undone(World world, string kind, string me, string? about)
+    {
+        if (kind == "keepsake" && world.Life?.Family?.Keepsakes.FirstOrDefault((item) => $"{item.From}|{item.What}" == about) is { Holder: "" } thing && Director.Find(world, me) != null) thing.Holder = me;
+    }
 
     static string Say(Agent? who, string plain, params (string, string)[] lines) => Voice.Say(who, plain, lines);
     static void Sore(StoryView v, Agent a, Agent b)

@@ -39,6 +39,7 @@ public static partial class Situations
                 return $"{v.M} kept the note, and told nobody";
             }).Then(4, 6, (v) =>
             {
+                if (!Free(v)) return $"Things have changed since the note came, and {v.M} has put it away";
                 Feel(v, v.Me, v.Other!, ("attraction", 6), ("closeness", 5));
                 Recall(v, v.Other!, "story", $"{v.M} never said a word about the note, and is kinder than before", v.Me, 0.2, 48);
                 Recall(v, v.Me, "story", $"I think {v.O} wrote that note", v.Other, 0.45, 54);
@@ -74,16 +75,17 @@ public static partial class Situations
             },
             (v) => $"{v.M} and {v.O} used to be a couple.",
             (v) => Say(v.Other, $"\"Could we talk some time?\" asks {v.O}.", ("gruff", $"\"There's something I want to say,\" says {v.O}. \"It won't take long.\""), ("keen", $"\"I'd like to talk about how it ended,\" says {v.O}."), ("shy", $"\"Could we talk? Only if you want to,\" says {v.O}."), ("wag", $"\"Can we talk?\" asks {v.O}. \"No jokes this time.\"")),
-            A("meet", "Meet them on the Green", "It may clear the air between you", (v) => 0.3 + Soc(v) * 0.3, (v) => { if (v.Third != null) Feel(v, v.Third, v.Me, ("trust", -4)); return $"{v.M} is to meet {v.O} on the Green {EveningWord(v)}"; }).Goes("meet").Then(2, 4, (v) =>
+            A("meet", "Meet them on the Green", "It may clear the air between you", (v) => 0.3 + Soc(v) * 0.3, (v) => { if (Couple(v, v.Me, v.Third)) Feel(v, v.Third!, v.Me, ("trust", -4)); return $"{v.M} is to meet {v.O} on the Green {EveningWord(v)}"; }).Goes("meet").Then(2, 4, (v) =>
             {
                 Both(v, v.Me, v.Other!, ("resentment", -8), ("friendship", 6), ("trust", 6));
                 Recall(v, v.Other!, "kind", $"{v.M} listened to what I had to say", v.Me, 0.5, 60);
                 Recall(v, v.Me, "story", $"{v.O} and I are on good terms again", v.Other, 0.45, 56);
-                if (v.Third != null) Recall(v, v.Third, "story", $"{v.M} went to talk to {v.O}", v.Me, 0.15, 44);
+                if (Couple(v, v.Me, v.Third)) Recall(v, v.Third!, "story", $"{v.M} went to talk to {v.O}", v.Me, 0.15, 44);
                 return $"{v.O} and {v.M} are on better terms since they talked";
             }),
-            A("tell", (v) => $"Tell {v.T}, and go together", "Your partner will trust you more, though the talk will be less private", (v) => 0.35 + Dil(v) * 0.25 + Fond(v, v.Third) * 0.2, (v) => { Feel(v, v.Third!, v.Me, ("trust", 12), ("closeness", 6)); return $"{v.M} has told {v.T}, and both of them are to meet {v.O} on the Green {EveningWord(v)}"; }).Goes("three").When((v) => v.Third != null).Then(2, 4, (v) =>
+            A("tell", (v) => $"Tell {v.T}, and go together", "Your partner will trust you more, though the talk will be less private", (v) => 0.35 + Dil(v) * 0.25 + Fond(v, v.Third) * 0.2, (v) => { Feel(v, v.Third!, v.Me, ("trust", 12), ("closeness", 6)); return $"{v.M} has told {v.T}, and both of them are to meet {v.O} on the Green {EveningWord(v)}"; }).Goes("three").When((v) => Couple(v, v.Me, v.Third)).Then(2, 4, (v) =>
             {
+                if (!Couple(v, v.Me, v.Third)) return $"{v.M} and {v.T} have parted since, and what was said to {v.O} makes no difference to it";
                 Recall(v, v.Third!, "kind", $"{v.M} was open with me about {v.O}", v.Me, 0.65, 66);
                 Recall(v, v.Other!, "story", $"{v.M} brought {v.T} along, and we talked", v.Me, 0.15, 48);
                 return $"{v.T} trusts {v.M} more for having been open about {v.O}";
@@ -92,7 +94,7 @@ public static partial class Situations
             {
                 Feel(v, v.Other!, v.Me, ("resentment", 4), ("respect", 4));
                 Mood(v, v.Me, "Said no, and meant it", 5, "content", 30);
-                if (v.Third != null) Feel(v, v.Third, v.Me, ("trust", 7), ("closeness", 4));
+                if (Couple(v, v.Me, v.Third)) Feel(v, v.Third!, v.Me, ("trust", 7), ("closeness", 4));
                 return $"{v.M} told {v.O} there was nothing to talk about";
             }).Then(3, 5, (v) =>
             {
@@ -107,7 +109,7 @@ public static partial class Situations
             Errands = new[]
             {
                 D("meet", (v) => new Going("spot", $"On the Green, to talk to {v.O}", 35, v.Me, v.Other!) { Spot = GREEN, Tone = "apology", From = Evening(v), Until = Evening(v) + 180 }, (v) => { Both(v, v.Me, v.Other!, ("resentment", -18), ("familiarity", 2), ("friendship", 4)); return $"{v.M} and {v.O} talked things over on the Green"; }, (v) => $"{v.M} and {v.O} did not get to talk on the Green"),
-                D("three", (v) => new Going("spot", $"On the Green, to talk to {v.O}", 35, v.Me, v.Other!, v.Third!) { Spot = GREEN, From = Evening(v), Until = Evening(v) + 180 }, (v) => { Both(v, v.Me, v.Other!, ("resentment", -10)); Both(v, v.Third!, v.Other!, ("familiarity", 12), ("resentment", -4)); return $"{v.M}, {v.T} and {v.O} talked things over on the Green"; }, (v) => $"The three of them did not manage to be on the Green together"),
+                D("three", (v) => new Going("spot", $"On the Green, to talk to {v.O}", 35, v.Me, v.Other!, v.Third!) { Spot = GREEN, From = Evening(v), Until = Evening(v) + 180 }, (v) => { Both(v, v.Me, v.Other!, ("resentment", -10)); Both(v, v.Third!, v.Other!, ("familiarity", 12), ("resentment", -4)); return $"{v.M}, {v.T} and {v.O} talked things over on the Green"; }, (v) => $"The three of them did not manage to be on the Green together") with { While = (v) => Couple(v, v.Me, v.Third), Moot = (v) => $"{v.M} and {v.T} have parted, and the talk with {v.O} did not happen" },
             },
         },
 
@@ -115,7 +117,7 @@ public static partial class Situations
             {
                 if (Life.PartnerOf(v.World, v.Me.Id) is not { } id || Who(v, id) is not { } partner) return null;
                 // (Friends who really do talk, and often.)
-                var friend = One(v, GrownOf(Others(v)).Where((a) => a.Id != id && !SocialModel.IsKin(v.World, a.Id, v.Me.Id) && LifeStages.RomanceFits(v.World, v.Me, a) && Warm(v, v.Me, a) >= 48 && Talks(v, a) >= 4));
+                var friend = One(v, GrownOf(Neighbours(v)).Where((a) => a.Id != id && !SocialModel.IsKin(v.World, a.Id, v.Me.Id) && LifeStages.RomanceFits(v.World, v.Me, a) && Warm(v, v.Me, a) >= 48 && Talks(v, a) >= 4));
                 return friend == null ? null : new(partner, friend);
             },
             (v) => $"{v.M} and {v.T} spend a lot of time together, and {v.O} has noticed.",
@@ -128,6 +130,7 @@ public static partial class Situations
                 return $"{v.M} has decided to see less of {v.T} for a while";
             }).Then(3, 5, (v) =>
             {
+                if (!Couple(v, v.Me, v.Other)) return Parted(v);
                 Recall(v, v.Third!, "let_down", $"{v.M} hardly sees me any more", v.Me, -0.4, 54);
                 Recall(v, v.Me, "story", $"I miss the company of {v.T}, and feel bad about it", v.Third, -0.2, 48);
                 Recall(v, v.Other!, "kind", $"{v.M} understood that I felt left out", v.Me, 0.5, 54);
@@ -135,6 +138,7 @@ public static partial class Situations
             }),
             A("supper", (v) => $"Ask {v.T} to supper with the two of you", "They may become friends, or not get on at all", (v) => 0.2 + Soc(v) * 0.4, (v) => $"{v.T} is coming to supper {EveningWord(v)}").Goes("supper").Then(2, 4, (v) =>
             {
+                if (!Couple(v, v.Me, v.Other)) return Parted(v);
                 var took = F(v, v.Other!, v.Third!).Friendship > F(v, v.Other!, v.Third!).Resentment + 12;
                 Feel(v, v.Other!, v.Me, took ? ("trust", 10) : ("trust", -4));
                 Recall(v, v.Other!, took ? "kind" : "story", took ? $"{v.M} invited {v.T}, and we got on" : $"Sat through a supper with {v.T}, for {v.M}'s sake", took ? v.Me : v.Third, took ? 0.55 : -0.3, 56);
@@ -142,14 +146,15 @@ public static partial class Situations
             }),
             A("no", "Say you choose your own friends", "It means a row, and they may respect you for it", (v) => 0.3 + (1 - Soc(v)) * 0.15 + Fond(v, v.Third) * 0.2, (v) => $"{v.M} is going to have it out with {v.O}").Goes("say").Then(2, 4, (v) =>
             {
+                if (!Couple(v, v.Me, v.Other)) return Parted(v);
                 Feel(v, v.Other!, v.Me, ("respect", 10), ("resentment", -10), ("trust", 6));
                 Recall(v, v.Other!, "story", $"{v.M} chooses their own friends, and is right about that", v.Me, 0.25, 52);
                 Recall(v, v.Me, "story", $"{v.O} and I had it out, and it is all right again", v.Other, 0.4, 52);
                 return $"{v.O} has accepted that {v.M} and {v.T} are friends";
             }))
         {
-            Still = (v) => Life.PartnerOf(v.World, v.Me.Id) == v.Other!.Id,
-            Past = (v) => $"{v.O} and {v.M} are not together any more",
+            Still = (v) => Couple(v, v.Me, v.Other) && !Together(v.Me, v.Third),
+            Past = (v) => Couple(v, v.Me, v.Other) ? $"{v.T} lives at {HomeName(v, v.Me)} now, and {v.O} has got used to it" : $"{v.O} and {v.M} are not together any more",
             Errands = new[]
             {
                 D("supper", (v) => Round(v, v.Me, $"Supper at {HomeName(v, v.Me)}", 50, "meal", v.Me, v.Other!, v.Third!), (v) =>
@@ -211,7 +216,12 @@ public static partial class Situations
         },
     };
 
+    static string Parted(StoryView v) => $"{v.M} and {v.O} have parted since, and it no longer matters how much {v.M} sees of {v.T}";
+
     static Infant? Little(StoryView v) => v.World.Life?.Family?.Infants.FirstOrDefault((one) => one.Id == v.Ref);
+    /// <summary>The school day it is about is not over yet: nobody knows how it went.</summary>
+    static bool BeforeTheBell(StoryView v) => Upbringing.SchoolDay(Today(v)) && v.World.Clock.Minute < 14.6 * 60;
+    static string After(StoryView v, string answer) { Next(v, answer, 0, 0); return ""; }
     static double Talks(StoryView v, Agent a) => v.World.Relationships.FirstOrDefault((row) => row.A == a.Id && row.B == v.Me.Id || row.A == v.Me.Id && row.B == a.Id)?.Talks ?? 0;
 
     // ---- children
@@ -265,6 +275,8 @@ public static partial class Situations
                 return $"{v.O} trusts {v.M} with more now, and {v.T} is still annoyed";
             }))
         {
+            Still = (v) => Together(v.Me, v.Other) && Career(v, v.Third!) == "orchard",
+            Past = (v) => !Together(v.Me, v.Other) ? $"{v.O} does not live with {v.M} any more, and it is not for {v.M} to settle" : $"{v.T} does not work at the orchard any more, and nobody is counting apples",
             Errands = new[]
             {
                 D("march", (v) => new Going("person:" + v.Third!.Id, $"To {v.T}, about some apples", 12, v.Me, v.Other!) { Tone = "apology" }, (v) => { Feel(v, v.Other!, v.Me, ("resentment", 4), ("respect", 8)); Both(v, v.Me, v.Third!, ("respect", 7), ("friendship", 4)); Feel(v, v.Third!, v.Other!, ("friendship", 6), ("familiarity", 8)); return $"{v.O} said sorry to {v.T} for the apples, with {v.M} there"; }, (v) => $"{v.M} and {v.O} never got to {v.T} to say sorry"),
@@ -306,7 +318,7 @@ public static partial class Situations
             }))
         {
             Still = (v) => v.Other!.HouseholdId == v.Me.HouseholdId && v.Other.Life?.Youth is { Grade: < 70 },
-            Past = (v) => $"{v.O} has caught up at school without help",
+            Past = (v) => !Together(v.Me, v.Other) ? $"{v.O} does not live with {v.M} any more, and somebody else sees to the homework" : v.Other!.Life?.Youth == null ? $"{v.O} has finished with school" : $"{v.O} has caught up at school without help",
             Errands = new[]
             {
                 D("sums", (v) => Round(v, v.Me, $"Homework, {v.M} and {v.O}", 60, "kind", v.Me, v.Other!), (v) =>
@@ -395,20 +407,20 @@ public static partial class Situations
         Child(new("answers", "A chance to cheat", 1, (v) => v.Me.Life?.Youth is { SchoolDays: >= 2, Grade: < 70 } && Playmate(v) is { } other && Upbringing.SchoolDay(Today(v) + 1) ? new(other, null, $"{v.Me.Life!.Youth!.SchoolDays.Written()}") : null,
             (v) => $"There is school tomorrow, and {v.M} has not been doing as well as {v.M} lets on.",
             (v) => $"Petra will be asking questions tomorrow, and {v.O} has seen the answers. " + Say(v.Other, $"\"I could tell you,\" says {v.O}.", ("child", $"\"I know them ALL,\" says {v.O}. \"I could say. If somebody asked.\""), ("teen", $"\"Want them or not? I don't care,\" says {v.O}.")),
-            A("ask", "Ask for the answers", "A better mark without studying, unless you are caught", (v) => 0.4 - Dil(v) * 0.35, (v) => $"{v.M} is going to ask {v.O} for the answers").Goes("ask").Then(1, 1, (v) =>
+            A("ask", "Ask for the answers", "A better mark without studying, unless you are caught", (v) => 0.4 - Dil(v) * 0.35, (v) => $"{v.M} is going to ask {v.O} for the answers").Goes("ask").Between(15, 19.5).Then(1, 1, (v) =>
             {
                 if (v.Me.Life?.Youth is not { } youth) return $"{v.M} has left school, and has no use for the answers";
-                if (youth.SchoolDays <= Marks(v)) return $"{v.M} was not at school that day, and the answers were no use";
+                if (youth.SchoolDays <= Marks(v)) { if (BeforeTheBell(v)) return After(v, "ask"); return $"{v.M} was not at school that day, and the answers were no use"; }
                 var caught = Luck(v, "order", 0.5);
                 youth.Grade = Math.Clamp(youth.Grade + (caught ? -8 : 14), 0, 100);
                 Recall(v, v.Me, "story", caught ? "Cheated at school, and got caught" : "Cheated at school, and got away with it", v.Other, caught ? -0.45 : -0.05, 56);
                 if (Elder(v) is { } elder && caught) { Recall(v, elder, "story", $"Petra had a word about {v.M}'s answers", v.Me, -0.35, 52); Feel(v, elder, v.Me, ("trust", -6)); }
                 return caught ? $"Petra had changed the questions, and caught {v.M} cheating" : $"{v.M} got every question right by cheating, and does not feel proud of it";
             }),
-            A("learn", "Go home and study", "Hard work, and you earn your own mark", (v) => 0.25 + Dil(v) * 0.55, (v) => { Feel(v, v.Other!, v.Me, ("respect", 6), ("friendship", -2)); return $"{v.M} said no to {v.O}, and is going home to study"; }).Goes("learn").Then(1, 1, (v) =>
+            A("learn", "Go home and study", "Hard work, and you earn your own mark", (v) => 0.25 + Dil(v) * 0.55, (v) => { Feel(v, v.Other!, v.Me, ("respect", 6), ("friendship", -2)); return $"{v.M} said no to {v.O}, and is going home to study"; }).Goes("learn").Between(15, 19.5).Then(1, 1, (v) =>
             {
                 if (v.Me.Life?.Youth is not { } youth) return $"{v.M} has left school, but the studying was not wasted";
-                if (youth.SchoolDays <= Marks(v)) return $"{v.M} studied, but was not at school that day";
+                if (youth.SchoolDays <= Marks(v)) { if (BeforeTheBell(v)) return After(v, "learn"); return $"{v.M} studied, but was not at school that day"; }
                 youth.Grade = Math.Min(100, youth.Grade + 8);
                 Mood(v, v.Me, "Earned a good mark", 8, "happy", 24);
                 Recall(v, v.Me, "story", "Studied hard, and earned a good mark", null, 0.6, 62);

@@ -281,7 +281,7 @@ public static class Casting
         world.Economy = world.Economy with { Households = new(), Leases = new() };
         SocialModel.EnsureSociety(world);
         var town = Town.Ensure(world);
-        (town.Rhythm, town.AshBath, town.Costs) = (true, true, true);
+        (town.Rhythm, town.AshBath, town.Costs, town.FairStart) = (true, true, true, true);
         Life.Ensure(world);
         return world;
     }

@@ -62,6 +62,7 @@ public static class SimLoop
             agent.ThinkAt = NowMinutes(world) + 1;
             return;
         }
+        Consent.Free(agent);
         var intent = Decisions.ChooseIntent(world, agent);
         if (!Autonomy.Allows(world, agent, intent))
         {

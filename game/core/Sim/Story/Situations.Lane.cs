@@ -157,6 +157,7 @@ public static partial class Situations
                 var wrote = Luck(v, "stamp", 0.45);
                 if (wrote) Both(v, v.Other!, v.Third!, ("resentment", -14));
                 Recall(v, v.Other!, "story", $"{v.M} would not carry my message", v.Me, wrote ? 0.25 : -0.1, 40);
+                if (!BadBlood(v, v.Other!, v.Third!)) return $"{v.O} and {v.T} have made it up by themselves";
                 return wrote ? $"{v.O} is less angry with {v.T} than before" : $"{v.O} and {v.T} are no nearer to making it up";
             }))
         {
@@ -194,6 +195,7 @@ public static partial class Situations
             A("lend", (v) => $"Lend the {v.What} marks", "They may pay it back in a week, or they may not", (v) => 0.3 + Fond(v, v.Other) * 0.5 + Dil(v) * 0.1, (v) => $"{v.M} is taking {v.What} marks over to {v.O} as a loan").Asking().Goes("lend").When((v) => Purse(v, v.Me) >= Marks(v)).Then(5, 7, (v) =>
             {
                 var good = Axis(v.Other!.Traits.Diligence) * 0.6 + Fond(v, v.Other) * 0.2 + Life.Hash(v.World, v.Id, "repaid") * 0.5 > 0.42;
+                if (Together(v.Me, v.Other)) return OnePurse(v, v.What!);
                 if (good && Purse(v, v.Other) >= Marks(v)) return Off(v, "back");
                 // (Whoever comes to say so is forgiven sooner than whoever says nothing.)
                 Feel(v, v.Me, v.Other, good ? new[] { ("trust", -6.0), ("resentment", 4.0) } : new[] { ("trust", -20.0), ("resentment", 24.0), ("friendship", -14.0) });
@@ -244,7 +246,7 @@ public static partial class Situations
                     Both(v, v.Me, v.Other!, ("trust", 12), ("respect", 8));
                     Recall(v, v.Me, "kind", $"{v.O} paid back every mark", v.Other, 0.55, 54);
                     return $"{v.O} paid {v.M} back all {v.What} marks";
-                }, (v) => $"{v.O} meant to pay {v.M} back, and the two of them never met. The {v.What} marks are still owing"),
+                }, (v) => $"{v.O} meant to pay {v.M} back, and the two of them never met. The {v.What} marks are still owing") with { While = (v) => !Together(v.Me, v.Other), Moot = (v) => OnePurse(v, v.What!) },
             },
         },
 
@@ -311,7 +313,7 @@ public static partial class Situations
             },
             (v) => $"{v.O} had people round {(Happenings.EventById(v.World, v.Ref) is { } item ? Ago(v, item.Day) : "lately")}, or meant to. {(Marks(v) > 1 ? $"{char.ToUpperInvariant(Tens(Marks(v))[0])}{Tens(Marks(v))[1..]} were asked" : "One was asked")}, {v.M} among them, and nobody went.",
             (v) => Say(v.Other, $"\"It was a quiet evening,\" says {v.O}, and is clearly hurt.", ("gruff", $"\"More food for me,\" says {v.O}, and is clearly hurt."), ("old", $"\"I expect everybody was busy,\" says {v.O}, and does not believe it."), ("keen", $"\"Did I give people the wrong day?\" asks {v.O}."), ("shy", $"\"It doesn't matter,\" says {v.O}, before anybody has asked."), ("wag", $"\"Best party I ever gave,\" says {v.O}. \"No washing-up.\"")),
-            A("round", "Go and have supper with them now", "An evening's company, and it makes up for some of it", (v) => 0.3 + Soc(v) * 0.4 + Fond(v, v.Other) * 0.3, (v) => $"{v.M} is going to have supper at {v.O}'s {EveningWord(v)}").Goes("round").Then(3, 5, (v) =>
+            A("round", (v) => $"Go and have supper with them {EveningWord(v)}", "An evening's company, and it makes up for some of it", (v) => 0.3 + Soc(v) * 0.4 + Fond(v, v.Other) * 0.3, (v) => $"{v.M} is going to have supper at {v.O}'s {EveningWord(v)}").Goes("round").Then(3, 5, (v) =>
             {
                 Recall(v, v.Other!, "kind", $"{v.M} came to supper after all, when nobody else had", v.Me, 0.65, 62);
                 Wants.Offer(v.World, v.Other!, "host", null, "Have people round", true);
@@ -332,7 +334,7 @@ public static partial class Situations
             {
                 foreach (var one in GrownOf(Neighbours(v)).Where((a) => a.Id != v.Other!.Id).Take(4)) Feel(v, one, v.Me, ("friendship", -2), ("respect", 4));
                 var tomorrow = Today(v) + 1;
-                var item = Happenings.HostGathering(v.World, v.Other!.Id, "supper", $"{v.O}'s supper, again", tomorrow, invited: GrownOf(Others(v)).Where((a) => a.HouseholdId != v.Other!.HouseholdId).Select((a) => a.Id).Append(v.Me.Id));
+                var item = Gather(v, v.Other!, "supper", $"{v.O}'s supper, again", tomorrow, 17.5 * 60, 20 * 60, null,  GrownOf(Others(v)).Where((a) => a.HouseholdId != v.Other!.HouseholdId).Select((a) => a.Id).Append(v.Me.Id));
                 if (item == null) return $"{v.M} asked everybody to go, but {v.O} cannot have people round tomorrow";
                 Director.Follow(v with { What = item.Id }, "again", 2, 2);
                 return $"{v.M} has asked everybody to come to {v.O}'s tomorrow, for another try at the supper";
@@ -341,7 +343,7 @@ public static partial class Situations
                 Recall(v, v.Other!, "kind", $"{v.M} asked everybody to give my supper another chance", v.Me, 0.5, 58);
                 Feel(v, v.Other!, v.Me, ("trust", 8));
                 return $"{v.O} has found out that {v.M} asked everybody to come, and is touched";
-            }),
+            }).Asking(),
             Hidden("again", 2, 2, (v) =>
             {
                 var came = Happenings.EventById(v.World, v.What)?.Came.Where((id) => id != v.Other!.Id && Who(v, id)?.HouseholdId != v.Other.HouseholdId).Select((id) => Who(v, id)).Where((a) => a != null).Select((a) => Life.First(a!)).ToList() ?? new();
@@ -449,7 +451,7 @@ public static partial class Situations
             {
                 Recall(v, v.Other!, "kind", $"{v.M}'s house was lit all through the storm", v.Me, 0.5, 52);
                 Feel(v, v.Other!, v.Me, ("friendship", 7), ("familiarity", 6), ("trust", 5));
-                return $"{v.O} has thanked {v.M} for the lamps that night";
+                return $"{v.O} has thanked {v.M} for the lamps in the storm";
             }),
             A("bar", "Stay in", "You stay dry. They may mind that you did nothing", (v) => 0.4 - Fond(v, v.Other) * 0.4 - Soc(v) * 0.1, (v) => $"{v.M} stayed in, and left {v.O} to get home alone").Then(1, 3, (v) =>
             {
@@ -601,7 +603,7 @@ public static partial class Situations
             },
             (v) => $"{v.M} is good at {Craft(v)}, and {v.O} would like to learn it.",
             (v) => Say(v.Other, $"\"Would you teach me?\" asks {v.O}.", ("child", $"\"Can you show me? Can I start with the hard bit?\" asks {v.O}."), ("teen", $"\"You could show me how. If you want,\" says {v.O}."), ("gruff", $"\"Show me how it's done,\" says {v.O}. \"I'll keep up.\""), ("old", $"\"I always meant to learn that,\" says {v.O}. \"Would you teach me?\""), ("keen", $"\"I'd like to learn it properly, from the beginning,\" says {v.O}."), ("shy", $"\"Would you mind very much if I watched you do it?\" asks {v.O}."), ("wag", $"\"I tried it alone,\" says {v.O}. \"We don't talk about that.\"")),
-            A("teach", "Teach them for nothing", "Two of your evenings, and they will be grateful", (v) => 0.25 + Soc(v) * 0.3 + Dil(v) * 0.2 + Fond(v, v.Other) * 0.2, (v) => $"{v.O} is coming to {v.M} {EveningWord(v)}, for a first lesson").Goes("lesson").Then(2, 3, (v) => Off(v, "again")),
+            A("teach", "Teach them for nothing", "Two of your evenings, and they will be grateful", (v) => 0.25 + Soc(v) * 0.3 + Dil(v) * 0.2 + Fond(v, v.Other) * 0.2, (v) => Together(v.Me, v.Other) ? $"{v.M} is giving {v.O} a first lesson at home {EveningWord(v)}" : $"{v.O} is coming to {v.M} {EveningWord(v)}, for a first lesson").Goes("lesson").Then(2, 3, (v) => Off(v, "again")),
             A("fee", "Teach them, for ten marks", "One long evening, and you are paid for it", (v) => 0.2 + Dil(v) * 0.25 + (Purse(v, v.Me) < 25 ? 0.25 : 0), (v) => $"{v.O} is coming to {v.M} {EveningWord(v)}, for a lesson at ten marks").Asking().Goes("paid").When((v) => Grown.Is(v.Other!) && v.Other!.HouseholdId != v.Me.HouseholdId && Purse(v, v.Other!) >= 10).Then(4, 6, (v) =>
             {
                 if (v.Well == false)
@@ -704,12 +706,12 @@ public static partial class Situations
 
         new("old_row", "An old quarrel", 4, (v) =>
             {
-                if (One(v, v.Me.Memory.Where((m) => m.Kind is "argument" or "offended" or "let_down" or "snubbed" && m.Id != null && m.About != null && Today(v) - m.Day is >= 2 and <= 40 && Who(v, m.About) != null)) is not { } row) return null;
+                if (One(v, v.Me.Memory.Where((m) => m.Kind is "argument" or "offended" or "let_down" or "snubbed" && m.Id != null && m.About != null && Today(v) - m.Day is >= 2 and <= 40 && Who(v, m.About) is { } them && !Together(v.Me, them))) is not { } row) return null;
                 var other = Who(v, row.About)!;
                 return F(v, v.Me, other).Resentment < 6 ? null : new(other, null, row.Text, row.Id);
             },
             (v) => $"\"{v.What}\", thinks {v.M}. That was {(Of(v, v.Me) is { } m ? Ago(v, m.Day) : "a while back")}, and it still hurts.",
-            (v) => Say(v.Me, $"{v.M} keeps thinking about it, and {v.O} has never heard how {v.M} feels.", ("gruff", $"\"I've nothing to say about it,\" says {v.M}, and plainly has."), ("old", $"\"Life is too short for this,\" says {v.M}, and is still angry."), ("teen", $"\"I'm fine,\" says {v.M}. \"I'm completely fine.\""), ("keen", $"\"I know exactly what I want to say to {v.O},\" says {v.M}."), ("shy", $"\"I always think of the right words days too late,\" says {v.M}.")),
+            (v) => Say(v.Me, Of(v, v.Me)?.Kind == "argument" ? $"{v.M} keeps thinking about it, and of all that was not said." : $"{v.M} keeps thinking about it, and {v.O} has never heard how {v.M} feels.", ("gruff", $"\"I've nothing to say about it,\" says {v.M}, and plainly has."), ("old", $"\"Life is too short for this,\" says {v.M}, and is still angry."), ("teen", $"\"I'm fine,\" says {v.M}. \"I'm completely fine.\""), ("keen", $"\"I know exactly what I want to say to {v.O},\" says {v.M}."), ("shy", $"\"I always think of the right words days too late,\" says {v.M}.")),
             A("send", "Write them a letter", "You can choose your words. They may not answer", (v) => 0.35 + Dil(v) * 0.25 - Soc(v) * 0.1, (v) => $"{v.M} has written to {v.O}, and is taking the letter over").Goes("letter").Then(2, 4, (v) =>
             {
                 if (Luck(v, "lines", 0.45 + Skills.Level(v.Me, "writing") * 0.1 + Fond(v, v.Other) * 0.2))
@@ -766,11 +768,11 @@ public static partial class Situations
             {
                 if (Skills.Level(v.Me, "cooking") < 2 || v.World.Town == null) return null;
                 var other = One(v, GrownOf(Neighbours(v)).Where((a) => Skills.Level(a, "cooking") >= 2 && !BadBlood(v, v.Me, a)));
-                return other == null || Saturday(v) - Today(v) < 1 ? null : new(other, null, $"{Saturday(v).Written()}");
+                return other == null || Saturday(v) - Today(v) < 1 || v.World.Clock.Minute > 18 * 60 && Saturday(v) - Today(v) == 1 ? null : new(other, null, $"{Saturday(v).Written()}");
             },
             (v) => $"{v.M} and {v.O} can both cook, and each of them thinks they are the better one.",
             (v) => Say(v.Other, $"\"Let's settle it,\" says {v.O}. \"A pie each, on the Green, on Saturday.\"", ("gruff", $"\"Saturday,\" says {v.O}. \"The Green. Bring a pie.\""), ("old", $"\"In my day we settled it with pies,\" says {v.O}. \"Saturday, on the Green?\""), ("keen", $"\"A pie each, on the Green, on Saturday,\" says {v.O}. \"With marks out of ten.\""), ("shy", $"\"I'm making a pie for the Green on Saturday,\" says {v.O}. \"You could make one too. If you like.\""), ("wag", $"\"Pies at noon,\" says {v.O}. \"Saturday, on the Green. Come armed.\"")),
-            A("enter", "Take part", "One of you will win, and somebody may mind losing", (v) => 0.3 + Dil(v) * 0.25 + Fun(v) * 0.2, (v) => Table(v, v.Me, $"{v.M} and {v.O}'s pies") ? $"{v.M} and {v.O} will each bring a pie to the Green on Saturday" : $"There is something else on the Green on Saturday, so the pie contest is off").Goes("pies").Then(2, 5, (v) =>
+            A("enter", "Take part", "One of you will win, and somebody may mind losing", (v) => 0.3 + Dil(v) * 0.25 + Fun(v) * 0.2, (v) => Table(v, v.Me, $"{v.M} and {v.O}'s pies") ? $"{v.M} and {v.O} will each bring a pie to the Green on Saturday" : $"There is something else on the Green on Saturday, so the pie contest is off").Asking().Goes("pies").Then(2, 5, (v) =>
             {
                 Both(v, v.Me, v.Other!, ("respect", 8), ("familiarity", 6));
                 Recall(v, v.Other!, "story", $"Pies against {v.M}, on the Green", v.Me, 0.35, 52);
@@ -788,8 +790,11 @@ public static partial class Situations
                 Feel(v, v.Other!, v.Me, fair ? ("respect", 12) : ("resentment", 6));
                 Recall(v, v.Other!, "story", fair ? $"{v.M} was a fair judge of my pies" : $"{v.M} made fun of my pies", v.Me, fair ? 0.4 : -0.3, 50);
                 return fair ? $"{v.O} respects {v.M} for giving an honest opinion of the pies" : $"{v.O} is still annoyed at what {v.M} said about the pies";
-            }))
+            }).Asking())
         {
+            // (There has to be time to bake one.)
+            Still = (v) => Now(v) < Marks(v) * 1440 + 10 * 60 && !BadBlood(v, v.Me, v.Other!),
+            Past = (v) => BadBlood(v, v.Me, v.Other!) ? $"{v.M} and {v.O} have fallen out since, and nobody is baking" : $"It is too late to bake for the Green now, and the pie contest is off",
             Errands = new[]
             {
                 D("pies", (v) => Pies(v, v.Me) is { } item ? new Going("event:" + item.Id, $"Pies, on the Green", 40, v.Me, v.Other!) { From = item.StartsAt - 100, Until = item.EndsAt - 15, Carry = true, Tone = "meal" } : null, (v) =>
@@ -802,7 +807,7 @@ public static partial class Situations
                     var crowd = (Pies(v, v.Me)?.Came ?? new()).Select((id) => Who(v, id)).Where((a) => a != null && a != v.Me && a != v.Other).Select((a) => a!).ToList();
                     foreach (var one in crowd) { Feed(one, 25); Recall(v, one, "meal", $"{Life.First(up)}'s pie, on the Green", up, 0.4, 44); }
                     return crowd.Count == 0 ? $"{v.M} and {v.O} tried each other's pies on the Green, and agreed that {Life.First(up)}'s was the better one" : $"{Life.First(up)} won the pie contest against {Life.First(down)}. {Journal.And(crowd.Take(3).Select(Life.First).ToList())} had a taste of both";
-                }, (v) => $"The pie contest between {v.M} and {v.O} did not happen"),
+                }, (v) => $"The pie contest between {v.M} and {v.O} did not happen") with { Anyway = true, While = (v) => !BadBlood(v, v.Me, v.Other!), Moot = (v) => $"{v.M} and {v.O} have fallen out, and there was no pie contest" },
                 D("share", (v) => Round(v, v.Me, "Baking a pie together", 60, "joke", v.Me, v.Other!), (v) =>
                 {
                     foreach (var one in new[] { v.Me, v.Other! }) { Learn(v, one, "cooking", 8); Feed(one, 25); }
@@ -813,7 +818,7 @@ public static partial class Situations
                 {
                     Feed(v.Me, 45); Cheer(v.Me, 10); Learn(v, v.Other!, "cooking", 6);
                     return $"{v.M} tasted {v.O}'s pies on the Green, and gave an opinion of each";
-                }, (v) => $"{v.M} did not get to judge {v.O}'s pies"),
+                }, (v) => $"{v.M} did not get to judge {v.O}'s pies") with { Anyway = true, While = (v) => !BadBlood(v, v.Me, v.Other!), Moot = (v) => $"{v.M} and {v.O} have fallen out, and {v.M} judged no pies" },
             },
         },
     };
@@ -824,7 +829,7 @@ public static partial class Situations
     static List<Agent> Kindly(StoryView v) => GrownOf(Neighbours(v)).Where((a) => a.Id != v.Other!.Id && a.HouseholdId != v.Other.HouseholdId && F(v, a, v.Other).Friendship >= 20 && !LifeGoals.Played(v.World, a)).OrderByDescending((a) => F(v, a, v.Other!).Friendship).ThenBy((a) => a.Id, StringComparer.Ordinal).Take(3).ToList();
     static double Saturday(StoryView v) => Today(v) + (5 - Calendar.WeekdayIndex(Today(v)) + 7) % 7;
     static TownEvent? Pies(StoryView v, Agent host) => v.World.Town?.Events.LastOrDefault((item) => item.HostId == host.Id && item.Kind == "gathering" && item.Day == Marks(v) && item.Title.Contains("pies", StringComparison.Ordinal));
-    static bool Table(StoryView v, Agent host, string title) => Happenings.HostGathering(v.World, host.Id, "gathering", title, Marks(v), 12 * 60, 15 * 60, "cinder-green", Others(v).Append(v.Me).Where((a) => a.Id != host.Id).Select((a) => a.Id)) != null;
+    static bool Table(StoryView v, Agent host, string title) => Gather(v, host, "gathering", title, Marks(v), 12 * 60, 15 * 60, "cinder-green", Others(v).Append(v.Me).Where((a) => a.Id != host.Id).Select((a) => a.Id)) != null;
 
     static bool StillBroken(StoryView v) => Upkeep.Broken(v.World, v.Ref);
     static string MendedAlready(StoryView v) => $"{v.O}'s {Bare(v)} was working again before {v.M} could mend it";
