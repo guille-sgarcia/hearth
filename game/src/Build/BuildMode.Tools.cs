@@ -146,6 +146,28 @@ public partial class BuildMode
 
     // ---- Commits -----------------------------------------------------------------------------
 
+    public string? TryTelevision(string verb)
+    {
+        var model = Session.Model;
+        var item = model.Furniture.FirstOrDefault(f => f.Builtin == "ash-television");
+        GD.Print("BUILDCHECK ",verb," current=",item?.Id," ",item?.Position," all=",string.Join(",",model.Furniture.Where(f=>f.Catalog?.Contains("tv-")==true||f.Builtin?.Contains("television")==true).Select(f=>f.Id)));
+        if (verb=="sell") return item!=null && Commit(Validate.TryRemoveFurniture(model,item.Id),"Sold") ? null : "cannot sell";
+        if (verb=="move" && item==null) return "no television";
+        var card = Cards.Shelf.First(c=>c.Catalog=="home/tv-plain");
+        foreach (var pos in new[]{new Vec2(3,2.5),new Vec2(7,2.5),new Vec2(6,6),new Vec2(4,6),new Vec2(2,5)}
+            .Concat(from x in Enumerable.Range(2,20) from z in Enumerable.Range(2,16) select new Vec2(x*.5,z*.5)))
+        {
+            if(item!=null && Geom.Dist(item.Position,pos)<1) continue;
+            var result=verb=="move"?Revise.TryMoveFurniture(model,item!.Id,pos,item.Rotation):Propose(card,pos,default,false)!.Result;
+            if(result.Ok && Commit(result,verb))
+            {
+                GD.Print("BUILDCHECK committed ",verb," ",pos);
+                return null;
+            }
+        }
+        return "no legal place";
+    }
+
     bool Commit(BuildingResult<HouseholdModel> result, string message, string? pieceId = null)
     {
         if (result.Ok && BuildLife.OutsideLot(result.Value, _session.Model)) { Toast("Stay within your own lot"); return false; }

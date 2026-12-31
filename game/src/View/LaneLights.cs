@@ -25,7 +25,6 @@ public sealed class LaneLights
     readonly List<Lamp> _lamps = new();
     readonly List<StandardMaterial3D> _streetGlass = new();
     readonly StandardMaterial3D _sconceGlass;
-    readonly List<MeshInstance3D> _bedShades = new();
 
     public LaneLights(LaneIndex lane, Node3D parent)
     {
@@ -90,12 +89,6 @@ public sealed class LaneLights
             light.LightEnergy = 0;
             socket.AddChild(light);
             _lamps.Add(lamp);
-        }
-
-        // Ash's bedside lamp shade keeps its glow only while the switch is on.
-        foreach (var (mesh, _) in lane.Meshes)
-        {
-            if (mesh.Name == "ash_lamp") _bedShades.Add(mesh);
         }
 
         foreach (var mesh in lane.StreetGlow)
@@ -231,10 +224,5 @@ public sealed class LaneLights
         var glow = 0.08f + dark * 7f;
         foreach (var mat in _streetGlass) mat.EmissionEnergyMultiplier = glow;
         _sconceGlass.EmissionEnergyMultiplier = dark * 4.5f;
-        var shadeOn = state.LampSwitch("ash-lamp");
-        foreach (var shade in _bedShades)
-        {
-            if (shade.GetActiveMaterial(0) is StandardMaterial3D mat) mat.EmissionEnergyMultiplier = shadeOn ? 1.4f : 0f;
-        }
     }
 }

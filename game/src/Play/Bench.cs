@@ -78,19 +78,6 @@ public partial class Bench : Node
 
     // This stop's samples.
     readonly List<double> _wall = new(), _script = new(), _physics = new(), _setup = new(), _render = new(), _gpu = new();
-    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-    struct NativeTime { public long Sec, Ns; }
-    [System.Runtime.InteropServices.DllImport("libc")]
-    static extern int clock_gettime(int clock, out NativeTime stamp);
-    [System.Runtime.InteropServices.DllImport("libc")]
-    static extern int gettid();
-    static long Stamp()
-    {
-        if (clock_gettime(3, out var stamp) != 0) throw new InvalidOperationException();
-        return stamp.Sec * 1000000000 + stamp.Ns;
-    }
-    long mainStart, renderStart, mainElapsed, renderElapsed;
-    int mainThread, renderThread;
     long _allocated;
     long _begin, _beginBytes;
     readonly bool _trace = OS.GetCmdlineUserArgs().Contains("--bench-trace");
@@ -184,7 +171,6 @@ public partial class Bench : Node
     public void Direct(LaneState state)
     {
         if (Now is not { } stop || stop.Name == "morning" || stop.Name.StartsWith("home-")) return;
-        state.Walls = stop.Name.EndsWith("-up") ? WallMode.Up : WallMode.Cut;
         state.Hour = stop.Hour;
         state.Weather = stop.Weather;
     }
@@ -238,18 +224,6 @@ public partial class Bench : Node
         _frame++;
         if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(wall); return; }
         var view = GetViewport().GetViewportRid();
-        if (_frame == _settle + 1)
-        {
-            mainThread = gettid();
-            mainStart = Stamp();
-            renderElapsed = mainElapsed = 0;
-            RenderingServer.CallOnRenderThread(Callable.From(() => { renderThread = gettid(); renderStart = Stamp(); }));
-        }
-        if (_frame == _settle + _sample + 1)
-        {
-            mainElapsed = Stamp() - mainStart;
-            RenderingServer.CallOnRenderThread(Callable.From(() => { renderElapsed = Stamp() - renderStart; }));
-        }
         if (_frame > _settle + 1 && _frame <= _settle + _sample + 1)
         {
             // (This frame's delta is the last one's cost.)
@@ -284,32 +258,6 @@ public partial class Bench : Node
                 image?.SavePng(Path.Combine(_shots, $"{name}.png"));
             }
             CheckWallShade(name, image);
-            if(name=="group-0-far")
-            {
-                var camera = GetViewport().GetCamera3D();
-                foreach(var (mesh,kind) in _game.View.Lane.Meshes)
-                {
-                    if(!mesh.IsVisibleInTree() || mesh.Mesh==null) continue;
-                    var inv=mesh.GlobalTransform.AffineInverse();
-                    var verts=mesh.Mesh.GetFaces();
-                    var bounds=mesh.Mesh.GetAabb();
-                    for(int y=536;y<=592;y++)
-                    for(int x=1360;x<=1660;x+=100)
-                    {
-                        var px=new Vector2(x,y);
-                        var start=inv*camera.ProjectRayOrigin(px);
-                        var ray=inv.Basis*camera.ProjectRayNormal(px);
-                        if(!bounds.IntersectsSegment(start,start+ray*45)) continue;
-                        var min=45f;
-                        for(int i=0;i<verts.Length;i+=3)
-                        {
-                            var hit=Geometry3D.RayIntersectsTriangle(start,ray,verts[i],verts[i+1],verts[i+2]);
-                            if(hit.VariantType==Variant.Type.Vector3)min=Math.Min(min,(hit.AsVector3()-start).Length()/ray.Length());
-                        }
-                        if(min<45)GD.Print("RAY ",x," ",y," ",min," ",kind," ",mesh.Name);
-                    }
-                }
-            }
         }
         Next();
     }
@@ -413,9 +361,6 @@ public partial class Bench : Node
             ["stop"] = _stops[_at].Name,
             ["note"] = _stops[_at].Note,
             ["frames"] = _wall.Count,
-            ["main_tid"] = mainThread, ["render_tid"] = renderThread,
-            ["main_thread_cpu_ms"] = R(mainElapsed / (1000000.0 * _sample), 4),
-            ["render_thread_cpu_ms"] = R(renderElapsed / (1000000.0 * _sample), 4),
             ["frame_ms_p50"] = R(At(_wall, 0.5)),
             ["frame_ms_p99"] = R(At(_wall, 0.99)),
             ["fps_p50"] = R(1000 / Math.Max(0.001, At(_wall, 0.5)), 1),
