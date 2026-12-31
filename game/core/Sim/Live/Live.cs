@@ -159,7 +159,8 @@ public static class Live
             if (action.Clip == "read") return "book";
             if (action.Clip is "eat" or "dish") return "plate";
         }
-        if (agent.Carried?.Kind is "food" or "dish") return "plate";
+        // (Nobody brings the breakfast plate to work, though it is still to be washed.)
+        if (agent.Carried?.Kind is "food" or "dish" && action?.Type != "shift" && !Commute.WorkTrip(action)) return "plate";
         if (agent.Life?.Carry is { } carry && (agent.Life.CarryUntil ?? 0) > Life.Now(world) && (carry != "baby" || Care.InArms(world, agent))) return carry;
         // (Up while standing or talking in the rain too, so it doesn't vanish at every stop; never in a seat.)
         var onFoot = agent.Channels?.Posture?.Type is null or "go" or "idle" or "talk" && action?.Type is null or "go" or "idle" or "linger" or "talk";

@@ -12,7 +12,9 @@ public static class Trail
 {
     const double KEEP = 36 * 60;
 
-    static bool Wanted(World world, CrimeState state) => Crime.Petty(world) || state.Bodies.Count > 0 || state.Plans.Exists((plan) => plan.State != "over");
+    static bool Wanted(World world, CrimeState state) => Crime.Petty(world) || state.Bodies.Count > 0 || state.Plans.Exists((plan) => plan.State != "over")
+        // (Who came in late that evening is asked an hour after it.)
+        || state.Cases.Exists((item) => item.Kind is "killing" or "attempt" && item.Evening != true && Life.Now(world) - item.At < 180);
 
     /// <summary>The chunk somebody is in; what lies between the houses is the lane.</summary>
     public static string PlaceOf(Agent agent) => Layout.ChunkContaining(agent.X, agent.Z)?.Id ?? "cinder-street";

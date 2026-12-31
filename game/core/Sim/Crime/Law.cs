@@ -48,11 +48,36 @@ public static class Law
         return next;
     }
 
-    static bool Ahead(World world, Case item, string who, double total) =>
-        !Crime.IsDark(item.Kind) || item.Statements.Exists((said) => said.Who == who && said.Topic == "confess") || total - Next(world, item, who).Total >= LEAD;
+    /// <summary>
+    /// Whom the one it was done to knows it was: a face, a voice they know, whoever handed them the cup. As long as they say so, nobody else is
+    /// charged with it; unless that one has been cleared, or has an alibi from somebody who is nothing to them.
+    /// </summary>
+    internal static string? Named(World world, Case item)
+    {
+        if (item.Kind != "attempt" || Crime.Find(world, item.Victim) == null) return null;
+        foreach (var clue in Detecting.InHand(world, item))
+            if (clue.Holder == item.Victim && clue.Points is { } named && clue.Kind == "seen" && clue.Shows == "chance" && clue.Strength >= KNEW && !Alibi(world, item, named)) return named;
+        return null;
+    }
 
-    /// <summary>That somebody else is as likely, for whoever works on it. It names them only where the board has them already.</summary>
+    /// <summary>From here on it is no guess: "I looked them in the face", not "they had been here just before".</summary>
+    const double KNEW = 0.75;
+
+    /// <summary>Off the board; or somebody who is neither family nor under the same roof says they were together, and nothing found says otherwise.</summary>
+    static bool Alibi(World world, Case item, string who)
+    {
+        if (item.Suspects.Exists((row) => row.Who == who && row.State == "cleared")) return true;
+        var home = Crime.Find(world, who)?.HouseholdId;
+        return item.Statements.Exists((said) => said.Backs == who && Family.Relation(world, who, said.Who) == "" && (home == null || Crime.Find(world, said.Who)?.HouseholdId != home))
+            && !Detecting.Clashes(world, item).Exists((clash) => item.Statements.Exists((said) => said.Id == clash.StatementId && said.Who == who));
+    }
+
+    static bool Ahead(World world, Case item, string who, double total) =>
+        !Crime.IsDark(item.Kind) || item.Statements.Exists((said) => said.Who == who && said.Topic == "confess") || (Named(world, item) is not { } named || named == who) && total - Next(world, item, who).Total >= LEAD;
+
+    /// <summary>What stands against it, for whoever works on it: whom the victim named; or that somebody else is as likely, who is named only where the board has them already.</summary>
     static string AsLikely(World world, Case item, string who) =>
+        Named(world, item) is { } named && named != who ? $"{Family.NameOf(world, item.Victim)} says that it was {Family.NameOf(world, named)}" :
         Next(world, item, who).Who is { } other && item.Suspects.Exists((row) => row.Who == other && row.State != "cleared") ? $"{Family.NameOf(world, other)} is as likely" : "Somebody else is as likely";
 
     /// <summary>What speaks against this one by itself.</summary>
@@ -95,7 +120,8 @@ public static class Law
         if (Crime.CaseOf(world, caseId) is not { } item) return list;
         var against = Detecting.InHand(world, item).Where((clue) => clue.Points == who && !Detecting.Waits(clue)).ToList();
         if (against.Select((clue) => clue.Holder ?? clue.Id).Distinct().Count() == 1 && against[0].Holder != null) list.Add("Only one witness, not checked");
-        if (!item.Statements.Exists((said) => said.Who == who && said.Claims != null)) list.Add("Nobody has asked where they were");
+        if (!item.Statements.Exists((said) => said.Who == who && said.Topic == "where")) list.Add("Nobody has asked where they were");
+        else if (!item.Statements.Exists((said) => said.Who == who && said.Claims != null)) list.Add("They cannot say where they were");
         else if (!item.Statements.Exists((said) => said.Backs == who || said.Denies == who) && !Detecting.Clashes(world, item).Exists((clash) => item.Statements.Exists((said) => said.Id == clash.StatementId && said.Who == who))) list.Add("Nobody has checked where they say they were");
         var weight = Weigh(world, item, who);
         if (weight.Vouched) list.Add("Somebody says they were together then");
@@ -305,7 +331,7 @@ public static class Law
             // (Where it was only that somebody else was as likely, the same will do once that has changed.)
             item.State = "open";
             if (custody != null && Crime.Find(world, hearing.Who) is { } freed) Jail.Acquitted(world, item, custody, freed);
-            Crime.Note(world, "acquitted", item, weight.Total >= PROVED && !weight.Ahead ? $"Somebody else was as likely as {name}, who is free to go" : $"There was not enough against {name}, who is free to go", hearing.Who, null, custody?.Id);
+            Crime.Note(world, "acquitted", item, weight.Total >= PROVED && !weight.Ahead ? Named(world, item) is { } other && other != hearing.Who ? $"{Family.NameOf(world, item.Victim)} says that it was {Family.NameOf(world, other)}. {name} is free to go" : $"Somebody else was as likely as {name}, who is free to go" : $"There was not enough against {name}, who is free to go", hearing.Who, null, custody?.Id);
             return;
         }
         if (suspect != null) suspect.State = "guilty";

@@ -94,8 +94,7 @@ public static class Plots
         who.Life?.Moodlets.RemoveAll((moodlet) => moodlet.Id == "dark:thoughts");
         if (Brooding.GrudgeOf(world, plan.Who, plan.Target) is { } grudge) grudge.Heat *= how is "talked" or "heart" ? 0.35 : 0.6;
         // (Nothing of it came to anything: those who wondered stop wondering, and the signs lead nowhere.)
-        state.Signs.RemoveAll((sign) => sign.PlanId == plan.Id);
-        state.Clues.RemoveAll((clue) => clue.PlanId == plan.Id && clue.CaseId == "");
+        Swept(state, plan);
         var relief = how switch { "talked" => "Glad somebody talked to me", "heart" => "I could not do it, and I am glad", "warned" => "The police had a word", "failed" => "It was never going to work", _ => "It has let go of me" };
         if (because != null && who.Role == "player") Actions.Notify(world, $"The plan is off. {because}");
         Life.AddMoodlet(world, who, "dark:relief", relief, how == "warned" ? -4 : 5, how == "warned" ? "tense" : "content", 1440);
@@ -106,6 +105,13 @@ public static class Plots
             "warned" => $"The police have been to see {Life.First(who)} about it",
             _ => $"{Life.First(who)} has let go of it",
         });
+    }
+
+    /// <summary>However it ended: what was bought or written for it, and what others noticed, is of no case and never will be.</summary>
+    internal static void Swept(CrimeState state, Plan plan)
+    {
+        state.Signs.RemoveAll((sign) => sign.PlanId == plan.Id);
+        state.Clues.RemoveAll((clue) => clue.PlanId == plan.Id && clue.CaseId == "");
     }
 
     /// <summary>The player thinks better of it.</summary>
@@ -274,7 +280,7 @@ public static class Plots
     internal static void Go(World world, Agent who, PlanErrand errand, double now)
     {
         if (There(who, errand) || now - errand.Sent < 4 || !Free(world, who)) return;
-        if (Channels.RunningActivities(who).Exists((action) => action.Type == "go" && action.Next?.Label == "Go here") && errand.For != "deed") return;
+        if (Actions.Sent(who) && errand.For != "deed") return;
         // (The player's person is sent once, and is then the player's again.)
         if (who.Role == "player" && errand.Sent > 0 && errand.For != "deed") return;
         errand.Sent = now;
@@ -306,7 +312,7 @@ public static class Plots
         {
             if (plan.State == "over") continue;
             var (who, target) = (Crime.Find(world, plan.Who), Crime.Find(world, plan.Target));
-            if (who == null || Law.Kept(world, plan.Who)) { (plan.State, plan.End, plan.Errand) = ("over", "failed", null); continue; }
+            if (who == null || Law.Kept(world, plan.Who)) { (plan.State, plan.End, plan.Errand) = ("over", plan.End ?? "failed", null); Swept(state, plan); continue; }
             if (plan.State == "away") { Deed.Away(world, plan, who, now); continue; }
             if (target == null) { End(world, plan, "passed", $"{Family.NameOf(world, plan.Target)} is not on the lane any more"); continue; }
             if (Forbidden(world, plan, who, target) is { } why)

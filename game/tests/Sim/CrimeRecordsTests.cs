@@ -399,14 +399,17 @@ public class CrimeRecordsTests
         // One witness who does is enough to take her in, and not enough to keep her.
         Detecting.Ask(world, item.Id, CrimeSample.NEIGHBOUR, TOWN, "saw", "calm", 1);
         Assert.InRange(Law.Weigh(world, item.Id, DOER).Total, Law.ARREST, Law.PROVED - 1);
+        // (Two people whom the descriptions fit: neither is ahead of the other, until one of them is out of it.)
+        Assert.Equal("Somebody else is as likely", Law.Arrest(world, item.Id, DOER, TOWN).Refused);
+        item.Suspects.Add(new Suspect { Who = "tess", State = "cleared", Cleared = 100 });
         Assert.NotNull(Law.Arrest(world, item.Id, DOER, TOWN).Custody);
         world.Clock.Day += 1;
         world.Clock.Minute = 11 * 60;
         Crime.Tick(world);
         Assert.False(item.Hearing!.Guilty);
         Assert.Equal("open", item.State);
-        Assert.Equal(item.Hearing.Proof, item.Suspects.Single().Acquitted);
-        Assert.Equal(item.Suspects.Single().Acquitted, SaveFormat.LoadWorld(Text(world)).Life!.Crime!.Cases[0].Suspects[0].Acquitted);
+        Assert.Equal(item.Hearing.Proof, item.Suspects.Single((row) => row.Who == DOER).Acquitted);
+        Assert.Equal(item.Suspects.Single((row) => row.Who == DOER).Acquitted, SaveFormat.LoadWorld(Text(world)).Life!.Crime!.Cases[0].Suspects[0].Acquitted);
     }
 
     [Fact]

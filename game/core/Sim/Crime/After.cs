@@ -43,7 +43,7 @@ public static class After
         var poor = Life.PurseOf(world, me) < Aftermath.HUSH_PRICE ? "There is not enough in the purse" : null;
         return new($"{item.Id}/press", "press", "Somebody saw", $"{name} was about that night", FormattableString.Invariant($"{name} takes {Life.First(me)} aside. “I know what I saw. It would be easy to forget, for {Aftermath.HUSH_PRICE:0} marks now and then.”"),
             new CrimeChoice[] { new("pay", null, FormattableString.Invariant($"Pay {Aftermath.HUSH_PRICE:0} marks"), "It will not be the last time", poor), new("refuse", null, "Refuse", "They may go to the police with it, or may not dare") },
-            me.Id, from.Id, press.Until, $"Without an answer by {Time.FormatClock(press.Until % 1440)} tomorrow, it counts as a no");
+            me.Id, from.Id, press.Until, $"Without an answer by {Time.FormatClock(press.Until % 1440)}{(Math.Floor(press.Until / 1440) > world.Clock.Day ? " tomorrow" : "")}, it counts as a no");
     }
 
     /// <summary>What there is to be done about it, at any time. Null when there is nothing on this one's conscience. With more than one it is the latest: <see cref="All"/> has them all.</summary>

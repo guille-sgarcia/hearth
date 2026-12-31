@@ -143,6 +143,10 @@ public static class HudCapture
                     Memories = ReactionHistory.Strongest(player, row.Other.Id)
                 };
         }).ToList();
+        // (Nobody knows yet that there is nobody there. They have just not been seen.)
+        foreach (var body in world.Life?.Crime?.Bodies ?? new())
+            if (body.Known.Find((row) => row.Who == player.Id) is { } knew)
+                bonds.Add(new HudBond(body.Who, FirstName(body.Name), knew.Word, knew.Title, knew.Stage) { FullName = body.Name, Activity = Missed(world, body.At), Place = "", Memories = ReactionHistory.Strongest(player, body.Who) });
 
         var memberIds = home?.MemberIds ?? new List<string> { player.Id };
         var members = memberIds.Select((id) => world.Agents.FirstOrDefault((a) => a.Id == id))
@@ -577,6 +581,14 @@ public static class HudCapture
         }
         if (action.Type == "use") return (action.Label ?? Fallback(action.Verb, action.Clip), name(action.ObjectId), action.Stage ?? "hold");
         return null;
+    }
+
+    /// <summary>"Not seen since 20:00": the half hour before, and the day where it was another one.</summary>
+    static string Missed(World world, double at)
+    {
+        var since = Math.Floor((at - 1) / 30) * 30;
+        var days = Math.Floor(world.Clock.Day) - Math.Floor(since / 1440);
+        return $"Not seen since {Time.FormatClock(since % 1440)}{(days >= 1 ? " yesterday" : "")}";
     }
 
     static string Fallback(string? verb, string? clip) =>

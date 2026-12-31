@@ -13,6 +13,9 @@ public partial class StationShell : Node3D
     Node3D wallArt = null!, rooms = null!, facade = null!, frontage = null!;
     readonly MeshInstance3D[] gates = new MeshInstance3D[2];
     readonly OmniLight3D[] bulbs = new OmniLight3D[2];
+    /// <summary>Over the front desk, the office, the interview room and the cells: somebody is always up here.</summary>
+    static readonly Vector3[] CEILING = { new(0, 2.5f, 3.2f), new(-5.6f, 2.5f, 3.2f), new(5.2f, 2.5f, 3.4f), new(1.6f, 2.5f, -2.6f) };
+    readonly OmniLight3D[] indoors = new OmniLight3D[CEILING.Length];
     readonly StationBoard board = new();
     readonly Vector3 centre = WorkplaceShells.PlaceOf(Station.Site);
 
@@ -77,6 +80,9 @@ public partial class StationShell : Node3D
                 DistanceFadeEnabled = true, DistanceFadeBegin = 22, DistanceFadeLength = 8 };
             facade.AddChild(bulbs[i]);
         }
+        for (int i = 0; i < indoors.Length; i++)
+            rooms.AddChild(indoors[i] = new OmniLight3D { Position = CEILING[i], LightColor = new Color("ffdfae"), OmniRange = 7.5f, OmniAttenuation = 1.1f,
+                ShadowEnabled = false, Visible = false, LightSpecular = .2f });
         rooms.AddChild(board);
         Partitions();
     }
@@ -132,6 +138,12 @@ public partial class StationShell : Node3D
                 lamp.LightEnergy = dark * 1.35f;
             }
             return;
+        }
+        var night = LampClock.Darkness(Lane.State.Hour);
+        foreach (var lamp in indoors)
+        {
+            lamp.Visible = night > .02f;
+            lamp.LightEnergy = night * 1.25f;
         }
         wallArt.Visible = Lane.State.Walls == WallMode.Up;
         for (int i = 0; i < gates.Length; i++)

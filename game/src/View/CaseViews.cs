@@ -124,6 +124,61 @@ internal sealed class CaseViews
         void Quad(Color color, Vector3 a, Vector3 b, Vector3 d, Vector3 e)
         { Tri(color,a,b,d); Tri(color,a,d,e); }
         Color cream = new("fff4d2"), blue = new("8ea8bb"), ink = new("20334b"), gold = new("ffbc19");
+        // Four posts round the place, a broad striped tape at the height of the hip, and the side one comes in by left open.
+        void Cordon()
+        {
+            const float High = .94f, Broad = .15f;
+            // (A post does not stand in a wall or a wardrobe: it is drawn in until it is clear of them.)
+            Vector3 Corner(float u, float v)
+            {
+                foreach (float draw in new[] { 1f, .9f, .8f, .72f })
+                {
+                    var at = At(u * draw, v * draw, 0);
+                    if (!Hearth.Core.Sim.Grid.BodyBlocked(at.X, at.Z, .07, scene.Story)) return at;
+                }
+                return At(u * .8f, v * .8f, 0);
+            }
+            Vector3[] posts = [Corner(-1.4f, -1.02f), Corner(1.4f, -1.02f), Corner(1.4f, 1.02f), Corner(-1.4f, 1.02f)];
+            // The way in: from the front door of a house, else the side with the most room before it.
+            var middle = At(0, 0, 0);
+            var door = Households.DoorStep(scene.Place);
+            int open = 0; float best = float.MaxValue;
+            for (int i = 0; i < 4; i++)
+            {
+                var mid = (posts[i] + posts[(i + 1) % 4]) / 2;
+                var before = mid + (mid - middle).Normalized() * .7f;
+                float far = door is { } step ? new Vector2(before.X - (float)step.X, before.Z - (float)step.Z).Length() : i;
+                if (Hearth.Core.Sim.Grid.BodyBlocked(before.X, before.Z, .2, scene.Story)) far += 100;
+                if (far < best) (best, open) = (far, i);
+            }
+            foreach (var foot in posts)
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 Rim(int n, float r, float h) => foot + new Vector3(r * MathF.Cos(n * MathF.PI / 4), h, r * MathF.Sin(n * MathF.PI / 4));
+                    Quad(ink, Rim(i, .15f, 0), Rim(i + 1, .15f, 0), Rim(i + 1, .04f, .05f), Rim(i, .04f, .05f));
+                    Quad(ink, Rim(i, .032f, .04f), Rim(i + 1, .032f, .04f), Rim(i + 1, .032f, High), Rim(i, .032f, High));
+                    Quad(gold, Rim(i, .045f, High), Rim(i + 1, .045f, High), Rim(i + 1, .045f, High + .07f), Rim(i, .045f, High + .07f));
+                    Tri(gold, foot + Vector3.Up * (High + .085f), Rim(i, .045f, High + .07f), Rim(i + 1, .045f, High + .07f));
+                }
+            // Slanting stripes, a hand and a half long.
+            void Tape(Vector3 a, Vector3 b, float sag)
+            {
+                int stripes = Math.Max(4, (int)MathF.Round(a.DistanceTo(b) / .17f));
+                Vector3 On(float t, float h) => a.Lerp(b, Mathf.Clamp(t, 0, 1)) + Vector3.Up * (High - .05f - h - sag * 4 * t * (1 - t));
+                float slant = .5f / stripes;
+                for (int i = -1; i <= stripes; i++)
+                {
+                    float t = i / (float)stripes, n = (i + 1f) / stripes;
+                    Quad(i % 2 == 0 ? ink : gold, On(t, Broad), On(n, Broad), On(n + slant, 0), On(t + slant, 0));
+                }
+            }
+            for (int i = 0; i < 4; i++) if (i != open) Tape(posts[i], posts[(i + 1) % 4], .05f);
+            // What was let down there hangs from its post.
+            var hook = posts[open] + Vector3.Up * (High - .05f);
+            var aside = (posts[(open + 1) % 4] - posts[open]).Normalized() * .13f;
+            for (int i = 0; i < 5; i++)
+                Quad(i % 2 == 0 ? ink : gold, hook + Vector3.Down * (i * .13f), hook + aside + Vector3.Down * (i * .13f + .05f), hook + aside + Vector3.Down * (i * .13f + .18f), hook + Vector3.Down * (i * .13f + .13f));
+        }
         if (scene.Kind == "dust")
         {
             // Each puff grows from its own centre. Collapse before wrapping
@@ -193,13 +248,6 @@ internal sealed class CaseViews
                 }
             foreach(int sign in new[]{-1,1})
             {
-                var p=At(sign*.98f,-.68f,0);
-                Vector3 Post(float x,float y,float z)=>p+new Vector3(x,y,z);
-                for(int i=0;i<8;i++)
-                {
-                    Vector3 Rim(int k,float h)=>Post(.035f*MathF.Cos(k*MathF.PI/4),h,.035f*MathF.Sin(k*MathF.PI/4));
-                    Quad(ink,Rim(i,0),Rim(i+1,0),Rim(i+1,.66f),Rim(i,.66f));
-                }
                 var mark=At(sign*.68f,.57f,0);
                 foreach(int side in new[]{-1,1})
                 {
@@ -214,13 +262,7 @@ internal sealed class CaseViews
                     else { foreach(float y in new[]{.05f,.115f,.18f}) Stroke(-.05f,y,.1f,.025f); Stroke(.025f,.12f,.025f,.07f); Stroke(-.05f,.06f,.025f,.07f); }
                 }
             }
-            var left=At(-.98f,-.68f,.53f);var right=At(.98f,-.68f,.53f);
-            Vector3 Tape(float u,float h)=>left.Lerp(right,u)+Vector3.Up*(h-.12f*MathF.Sin(u*MathF.PI));
-            for(int i=0;i<24;i++)
-            {
-                float a=i/24f,b=(i+1)/24f;
-                Quad(i%3==0?ink:gold,Tape(a,0),Tape(b,0),Tape(b,.1f),Tape(a,.1f));
-            }
+            Cordon();
         }
         return mesh.Commit();
     }

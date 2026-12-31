@@ -627,6 +627,7 @@ public class PrecheckTests : IDisposable
         // And once the other is off the board, what the hearing had will do.
         item.Statements.RemoveAll((said) => said.Topic == "confess");
         item.Suspects.Find((row) => row.Who == DOER)!.State = "cleared";
+        item.Suspects.Find((row) => row.Who == INNOCENT)!.State = "named";
         Assert.Null(Law.MayArrest(world, item.Id, INNOCENT, Crime.TOWN));
     }
 

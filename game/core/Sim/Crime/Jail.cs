@@ -120,7 +120,7 @@ public static class Jail
             {
                 // Led there on foot; and if the way is long or barred, there all the same.
                 if (far < 1.3 || now - custody.From >= 90) { Put(world, agent, cell); custody.Inside = true; }
-                else if (now - (custody.Sent ?? 0) >= 6 && !Channels.RunningActivities(agent).Exists((action) => action.Type == "go" && action.Next?.Label == "Go here"))
+                else if (now - (custody.Sent ?? 0) >= 6 && !Actions.Sent(agent))
                 {
                     custody.Sent = now;
                     if (agent.Action != null) Actions.CancelAction(world, agent);
@@ -373,6 +373,12 @@ public static class Jail
             if (other.Memory.FindLast((memory) => memory.Kind == "grief" && memory.About == item.Victim) is { } grief) near = Math.Max(near, 40 + (grief.Weight ?? 0) * 0.5);
             var family = Family.Relation(world, other.Id, agent.Id) != "";
             // Some never forgive it. Those who are his own mostly try to.
+            // A child is not told who did what to whom: that somebody will be away, and that they are safe.
+            if (!Grown.Is(other))
+            {
+                Life.Remember(world, other, "dark_away", family || other.HouseholdId == agent.HouseholdId ? $"{name} has to be away for a while. I may write" : $"{name} has gone away for a while. Everybody says we are safe now", null, family ? -0.4 : 0.1, 40);
+                continue;
+            }
             var never = near >= 60 && !Disposition.Has(other, "forgiving") && Life.Hash(world, other.Id, "never" + item.Id) < (Disposition.Has(other, "grudge-holder") ? 0.9 : 0.55);
             var hurt = weight * (never ? 1.6 : near >= 40 ? 1.2 : family ? 0.4 : 0.8);
             var memory = Life.Remember(world, other, "dark_convicted", never ? $"{text}. I will never forgive it" : text, agent.Id, -Math.Min(0.95, 0.6 * hurt), 45 + 25 * hurt, never ? 0 : 0.0016);

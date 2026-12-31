@@ -11,8 +11,8 @@ namespace Hearth.Core.Sim;
 /// </summary>
 public sealed record Sleuth(string Id, double Skill, int PerDay, double Bar, double Ahead, int People, int Spots, bool Further, string Manner)
 {
-    /// <summary>The constable from the town: thorough enough, a little slow, and content with a little less than certainty.</summary>
-    public static readonly Sleuth Town = new("town", 0.36, 4, 50, 5, 7, 6, false, "calm");
+    /// <summary>The constable from the town: thorough enough, a little slow; he charges nobody whom a hearing would let go.</summary>
+    public static readonly Sleuth Town = new("town", 0.36, 4, Law.PROVED, Law.LEAD, 7, 6, false, "calm");
     /// <summary>How a player who follows every lead goes about it, and one who arrests on the first name there is (for the trial: nothing in the game uses them).</summary>
     public static readonly Sleuth Careful = new("careful", 0.7, 9, Law.PROVED, 12, 30, 8, true, "calm");
     public static readonly Sleuth Hasty = new("hasty", 0.4, 6, Law.ARREST, 0, 5, 4, false, "firm");

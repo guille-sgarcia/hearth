@@ -159,11 +159,13 @@ public static class Crime
         }
         state.Grudges.RemoveAll((row) => row.Who == id || row.Target == id);
         state.Signs.RemoveAll((sign) => sign.Target == id);
+        foreach (var body in state.Bodies) body.Known.RemoveAll((row) => row.Who == id);
         foreach (var plan in state.Plans)
         {
             if (plan.State == "over" || plan.Who != id && (plan.Target != id || plan.State is "moment" or "away")) continue;
             var why = plan.Who == id ? "They are not on the lane any more" : "The one it was meant for is not on the lane any more";
             (plan.State, plan.End, plan.Errand, plan.Because) = ("over", plan.End ?? "passed", null, plan.Because ?? why);
+            Plots.Swept(state, plan);
             if (plan.Who != id && Find(world, plan.Who) is { Role: "player" }) Actions.Notify(world, $"The plan is off. {why}");
         }
         foreach (var row in state.Custody) if (row.Who == id && row.State != "over") Law.End(world, row, Life.Now(world), "gone");
@@ -389,7 +391,7 @@ public static class Crime
 
     static CaseFile File(World world, Case item) => new(item.Id, item.Kind, item.State, Title(world, item), item.At, item.Place, item.X, item.Z, item.Story,
         item.Victim, item.Lead, item.Reported, item.ReportedBy,
-        Detecting.InHand(world, item).Select(View).ToList(),
+        Detecting.Mixed(world, Detecting.InHand(world, item)).OrderBy((clue) => clue.FoundAt ?? 0).Select(View).ToList(),
         item.Statements.Select(View).ToList(),
         item.Suspects.Select((row) => new SuspectView(row.Who, row.State, Law.Weigh(world, item, row.Who)) { Again = Again(world, item, row), Acquitted = row.Acquitted, Risks = Law.Risks(world, item.Id, row.Who) }).ToList(),
         Detecting.Clashes(world, item),
@@ -404,7 +406,7 @@ public static class Crime
     internal static ClueView View(Clue clue)
     {
         var waits = Detecting.Waits(clue);
-        return new(clue.Id, clue.Kind, waits || clue.Reading == null ? clue.Text : $"{clue.Text}. {clue.Reading}", waits ? null : clue.Points, waits ? null : clue.Shows, clue.Strength,
+        return new(clue.Id, clue.Kind, waits || clue.Reading == null ? clue.Text : $"{clue.Text}. {clue.Reading}", waits ? null : clue.Points, waits ? null : clue.Shows, waits ? 0 : clue.Strength,
             clue.Place, clue.X, clue.Z, clue.Story, waits, clue.FoundBy ?? "", clue.FoundAt ?? 0, clue.Holder) { Fits = waits ? Array.Empty<string>() : clue.Fits?.ToArray() ?? Array.Empty<string>() };
     }
 
@@ -473,6 +475,8 @@ public static class Crime
             state.Cases.Remove(item);
             state.Clues.RemoveAll((clue) => clue.CaseId == item.Id);
             state.Custody.RemoveAll((row) => row.CaseId == item.Id);
+            // (And what was said of it goes with it.)
+            state.Events.RemoveAll((row) => row.CaseId == item.Id);
         }
     }
 }

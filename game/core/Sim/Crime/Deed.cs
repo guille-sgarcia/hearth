@@ -185,13 +185,21 @@ static class Deed
                 if (Sight.Blocked(cx, cz, cx + u * 0.96 - v * 0.28, cz + u * 0.28 + v * 0.96, story)) return false;
             return true;
         }
-        if (Clear(x, z)) return (x, z);
-        for (var ring = 1; ring <= 6; ring++)
-            for (var turn = 0; turn < 12; turn++)
-            {
-                var (cx, cz) = (x + Math.Cos(turn * Math.PI / 6) * ring * 0.3, z + Math.Sin(turn * Math.PI / 6) * ring * 0.3);
-                if (Clear(cx, cz)) return (cx, cz);
-            }
+        // (Nothing stands in it either: a cover does not go through an oven or a table.)
+        bool Bare(double cx, double cz)
+        {
+            for (var u = -4; u <= 4; u++)
+                for (var v = -2; v <= 2; v++)
+                    if (Grid.BodyBlocked(cx + u * 0.25 * 0.96 - v * 0.24 * 0.28, cz + u * 0.25 * 0.28 + v * 0.24 * 0.96, 0.04, story)) return false;
+            return true;
+        }
+        foreach (var bare in new[] { true, false })
+            for (var ring = 0; ring <= (bare ? 9 : 6); ring++)
+                for (var turn = 0; turn < (ring == 0 ? 1 : 12); turn++)
+                {
+                    var (cx, cz) = (x + Math.Cos(turn * Math.PI / 6) * ring * 0.3, z + Math.Sin(turn * Math.PI / 6) * ring * 0.3);
+                    if (Clear(cx, cz) && (!bare || Bare(cx, cz))) return (cx, cz);
+                }
         return (x, z);
     }
 

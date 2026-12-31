@@ -146,6 +146,8 @@ public static class CrimeSave
             (body.CaseId, body.HouseholdId, body.Place, body.Years) = (body.CaseId ?? "", body.HouseholdId ?? "", body.Place ?? "", Finite(body.Years, 0));
             body.Close = (body.Close ?? new()).Where((row) => row != null && known.Contains(row.Who ?? "") && double.IsFinite(row.How)).ToList();
             foreach (var row in body.Close) row.Relation ??= "";
+            body.Known = (body.Known ?? new()).Where((row) => row != null && here.Contains(row.Who ?? "")).DistinctBy((row) => row.Who).ToList();
+            foreach (var row in body.Known) (row.Word, row.Title, row.Stage) = (row.Word ?? "", row.Title ?? "", row.Stage ?? "");
         }
         state.Trail = (state.Trail ?? new()).Where((stay) => stay != null && known.Contains(stay.Who ?? "") && !string.IsNullOrEmpty(stay.Place) && double.IsFinite(stay.From) && double.IsFinite(stay.Until)).ToList();
         var locks = new Js.OrderedMap<double>();

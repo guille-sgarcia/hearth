@@ -76,7 +76,7 @@ public static class PoliceDay
         // (What nobody has checked comes first: it is where wrong arrests come from.)
         var unchecked_ = refusal == null && suspect.Risks.Count > 0 && suspect.Risks[0].StartsWith("Only one witness", System.StringComparison.Ordinal) ? suspect.Risks[0] + ". " : "";
         // (What is missing, and not twice what has just been said.)
-        var needs = weight.Ahead ? System.FormattableString.Invariant($"A hearing needs {Law.PROVED}") : System.FormattableString.Invariant($"A hearing needs {Law.PROVED}, and {Law.LEAD} more than there is against anybody else");
+        var needs = weight.Ahead || weight.Lacks.Count > 0 && weight.Lacks[0].Contains(" says that it was ", System.StringComparison.Ordinal) ? System.FormattableString.Invariant($"A hearing needs {Law.PROVED}") : System.FormattableString.Invariant($"A hearing needs {Law.PROVED}, and {Law.LEAD} more than there is against anybody else");
         return $"{unchecked_}{decision}. {string.Join(". ", weight.Lacks.Where(lack => lack != refusal).Prepend(needs))}";
     }
 

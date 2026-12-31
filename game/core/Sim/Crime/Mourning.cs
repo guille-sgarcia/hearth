@@ -34,7 +34,7 @@ static class Mourning
         var name = Family.NameOf(world, item.Victim);
         foreach (var agent in world.Agents)
         {
-            if (agent.Life == null || !Grown.Is(agent) || agent.Id == item.Doer || Grief(agent, item.Victim) is not { } grief || (grief.Weight ?? 0) < 24) continue;
+            if (agent.Life == null || !Grown.Is(agent) || agent.Id == item.Doer && agent.Role == "player" || Grief(agent, item.Victim) is not { } grief || (grief.Weight ?? 0) < 24) continue;
             // Grief that has nobody to be angry at does not lighten as it should.
             if (item.State is "open" or "cold" && days is > 2 and < 24) Life.AddMoodlet(world, agent, "dark:justice", $"Nobody has answered for {name}", -4, "angry", 1500);
         }

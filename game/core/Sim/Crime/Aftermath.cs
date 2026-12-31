@@ -25,6 +25,13 @@ public static class Aftermath
         var body = new Body { Who = target.Id, CaseId = item.Id, Name = target.Name, HouseholdId = target.HouseholdId, Years = Math.Floor(Aging.YearsOf(target)), At = now, Place = item.Place, X = item.X, Z = item.Z, Story = item.Story };
         var career = Careers.JobOf(world, target.Id)?.CareerId;
         body.Career = career;
+        // (As far as anybody knows they are still about: they stay on the list of whoever knew them.)
+        foreach (var other in world.Agents)
+            if (other.Id != target.Id && Relationships.RelationshipsFor(world, other.Id).Any((row) => row.Other.Id == target.Id))
+            {
+                var (word, title) = SocialModel.DescribeBond(world, other.Id, target.Id);
+                body.Known.Add(new Known { Who = other.Id, Word = word, Title = title, Stage = Life.PairLabel(world, other.Id, target.Id) });
+            }
         body.Close = Passing.Depart(world, target, body).Select((row) => new Near { Who = row.Who.Id, How = row.How, Relation = row.Relation }).ToList();
         state.Bodies.Add(body);
         // (Nor does the family tree say so until they are found.)
@@ -115,7 +122,8 @@ public static class Aftermath
         foreach (var agent in world.Agents)
         {
             // (Children are told no more than they must be: they miss who is gone, and that is enough.)
-            if (agent.Life == null || !Grown.Is(agent) || agent.Id == item.Doer || agent.Id == item.Victim) continue;
+            // (Whoever did it says so with the others: that they alone are not afraid would tell on them. Only somebody who is played knows better.)
+            if (agent.Life == null || !Grown.Is(agent) || agent.Id == item.Doer && agent.Role == "player" || agent.Id == item.Victim) continue;
             var days = (now - item.At) / 1440;
             var worth = Math.Max(2, 7 - days) + (Disposition.Has(agent, "anxious") ? 3 : 0);
             Life.AddMoodlet(world, agent, "dark:fear", item.Kind == "killing" ? "Somebody on this lane did it" : "It could have been any of us", -Math.Round(worth), "tense", 1500);
@@ -127,7 +135,8 @@ public static class Aftermath
     {
         foreach (var me in world.Agents)
         {
-            if (me.Life == null || !Grown.Is(me) || me.Role == "player" || me.Id == item.Doer || me.Id == item.Victim && item.Kind == "attempt" && me.Memory.Exists((memory) => memory.Kind == "dark_attack" && memory.About != null)) continue;
+            // (The one who did it has somebody else in mind as well, or says they have.)
+            if (me.Life == null || !Grown.Is(me) || me.Role == "player" || me.Id == item.Victim && item.Kind == "attempt" && me.Memory.Exists((memory) => memory.Kind == "dark_attack" && memory.About != null)) continue;
             Agent? best = null;
             double most = 24;
             foreach (var other in world.Agents)
@@ -154,6 +163,7 @@ public static class Aftermath
         var light = world.Clock.Minute is >= 7 * 60 and < 20 * 60;
         foreach (var item in state.Cases.ToList())
         {
+            Traces.CameToo(world, item, now);
             if (item.Kind is not ("killing" or "attempt") || item.State == "hidden") continue;
             var known = item.Found ?? item.At;
             var solved = item.State == "solved";
@@ -162,7 +172,7 @@ public static class Aftermath
             if (morning)
             {
                 Mourning.Morning(world, state, item, now);
-                if (!solved && now - known < UNEASY * 1440) Fear(world, item, now);
+                if (!solved && now - known < UNEASY * 1440) { Fear(world, item, now); Traces.Shaken(world, item, now); }
                 // By the next day but one everybody has a theory.
                 if (now - known is >= 1440 and < 2880 && !solved) Guess(world, item);
             }

@@ -32,6 +32,8 @@ public sealed class Case : JsObject
     public string? ReportedBy { get; set; }
     /// <summary>Who runs it: a grown resident in the police, or <see cref="Crime.TOWN"/>. Null: nobody yet.</summary>
     public string? Lead { get; set; }
+    /// <summary>Who came in late that evening has been written down.</summary>
+    public bool? Evening { get; set; }
     /// <summary>It had gone cold, and somebody of the police has looked at it once more by themselves.</summary>
     public bool? Second { get; set; }
     /// <summary>The first officer at the scene, who kept it as it was.</summary>
@@ -416,6 +418,15 @@ public sealed class Near : JsObject
     public string Relation { get; set; } = "";
 }
 
+/// <summary>One line of somebody's list of people, for as long as nobody knows that there is nobody behind it.</summary>
+public sealed class Known : JsObject
+{
+    public string Who { get; set; } = "";
+    public string Word { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Stage { get; set; } = "";
+}
+
 /// <summary>Somebody who has been killed and not been found yet. They are off the lane already; nobody knows it.</summary>
 public sealed class Body : JsObject
 {
@@ -432,6 +443,8 @@ public sealed class Body : JsObject
     public List<Near> Close { get; set; } = new();
     /// <summary>Where they worked.</summary>
     public string? Career { get; set; }
+    /// <summary>How they stood with those who knew them, as those people's lists had it.</summary>
+    public List<Known> Known { get; set; } = new();
     /// <summary>Whom their marks go to once they are found, and how many.</summary>
     public string? Heir { get; set; }
     public double? Marks { get; set; }

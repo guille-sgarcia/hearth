@@ -963,7 +963,7 @@ public static partial class Actions
                     Tell("Nowhere to stand there");
                     continue;
                 }
-                Go(world, agent, spot.X, spot.Z, Followup.Idle(string.IsNullOrEmpty(next.Label) ? "Go here" : next.Label), null, spot.Story);
+                Go(world, agent, spot.X, spot.Z, Followup.Idle(string.IsNullOrEmpty(next.Label) ? "Go here" : next.Label == SENT ? null : next.Label), null, spot.Story);
                 // A click inside one's own ceremony is the same timed trip as
                 // “Go to it”, even when reaching the lawn takes a detour.
                 if (agent.Action is { Type: "go", Next.Label: "Go here" } walk &&
@@ -1128,6 +1128,11 @@ public static partial class Actions
         Dress.Redress(world, agent);
     }
 
+    const string SENT = "Walk";
+
+    /// <summary>On a walk they were sent on: nothing follows it but standing there.</summary>
+    internal static bool Sent(Agent agent) => Channels.RunningActivities(agent).Exists((action) => action.Type == "go" && action.Next is { Type: "idle" } next && next.Label is null or "" or "Go here");
+
     /// <summary>Queue a walk to a point on the floor.</summary>
     public static Outcome QueueWalk(World world, Agent agent, double x, double z, double? story = null)
     {
@@ -1142,7 +1147,8 @@ public static partial class Actions
         if (agent.Role == "player" && Channels.LiveTalk(agent) != null) LeaveTalk(world, agent);
         agent.Queue = new List<QueuedUse>(agent.Queue ?? new List<QueuedUse>())
         {
-            new QueuedUse { ObjectId = "", Verb = "sit", Clip = "sit", Label = "Go here", Hold = 0, To = spot },
+            // (Said of the played person, who was told to. A resident who has somewhere to go is walking, like anybody.)
+            new QueuedUse { ObjectId = "", Verb = "sit", Clip = "sit", Label = agent.Role == "player" ? "Go here" : SENT, Hold = 0, To = spot },
         };
         EndShift(world, agent);
         PromoteQueue(world, agent, true);
