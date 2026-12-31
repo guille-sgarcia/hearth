@@ -34,11 +34,13 @@ for run in "$@"; do
       args=("--picture=$quality" --faces=sculpt --walls=cut --max-people=12 --autosave=0)
       flags+=(--quit-after 510)
       if [[ $index == resident-new ]]; then export SPEED_SAVE=1; args+=(--new); fi;;
-    edges-*|comparegi-*|sillproof-*|fixedtour-*|autotour-*)
+    steps-*|edges-*|comparegi-*|sillproof-*|fixedtour-*|autotour-*)
       export SPEED_TINY=1 SPEED_STAGES=1 SPEED_PRESETS=medium SPEED_CUTS=fullgi
       size=160x90
       frames=180,135
       case "$index" in
+        fixedtour-*) if [[ -n ${SPEED_VK:-} ]]; then flags+=(--gpu-profile); fi;;
+        steps-*) export SPEED_CUTS=steps; frames=360,720;;
         edges-*) export SPEED_PRESETS=medium,medium,medium,medium SPEED_CUTS=fullgi,edge,edge,fullgi;;
         comparegi-*) export SPEED_PRESETS=medium,medium,medium,medium,medium,medium SPEED_CUTS=fullgi,half,fullgi,half,half,fullgi;;
         sillproof-*) export SPEED_PRESETS=medium,medium SPEED_CUTS=fullgi,half SPEED_PROOF=1; args+=("--bench-shots=$stem"); frames=140,15;;
