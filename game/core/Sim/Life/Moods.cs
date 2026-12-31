@@ -33,7 +33,7 @@ public static class LifeStages
     public static bool Young(string stage) => stage is "child" or "teen";
 
     /// <summary>The stage somebody is drawn at, with a grown-up's years to the nearest four ("adult:52"): fifty does not look like thirty.</summary>
-    public static string Drawn(Agent agent) => StageOf(agent) is var stage && stage is "adult" or "elder" ? $"{stage}:{Math.Floor(Aging.YearsOf(agent) / 4) * 4:0}" : StageOf(agent);
+    public static string Drawn(Agent agent) => StageOf(agent) is var stage && stage is "adult" or "elder" ? FormattableString.Invariant($"{stage}:{Math.Floor(Aging.YearsOf(agent) / 4) * 4:0}") : StageOf(agent);
 
     public static string StageOf(Agent agent) => agent.Life?.Stage is { Length: > 0 } stage ? stage : Of(Aging.YearsOf(agent));
 

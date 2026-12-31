@@ -113,9 +113,9 @@ public static class Heads
         if (kin is { Parents.Count: > 0 } && kin.Adopted != true && deep < 6)
         {
             string Parent(string parent) => For(world, parent, world.Agents.FirstOrDefault((one) => one.Id == parent)?.Look?.Person, deep + 1);
-            return Child(Parent(kin.Parents[0]), Parent(kin.Parents[^1]), $"{world.Seed}:{id}", frame, fresh);
+            return Child(Parent(kin.Parents[0]), Parent(kin.Parents[^1]), FormattableString.Invariant($"{world.Seed}:{id}"), frame, fresh);
         }
-        return fresh ? New($"{world.Seed}:{id}", frame) : Of($"{world.Seed}:{id}", frame);
+        return fresh ? New(FormattableString.Invariant($"{world.Seed}:{id}"), frame) : Of(FormattableString.Invariant($"{world.Seed}:{id}"), frame);
     }
 
     /// <summary>Keep it with them, where it is not yet (someone from a save before there were any). The first residents' is their name's.
