@@ -515,7 +515,8 @@ public partial class PlayScript : Node
 
     (Vector2?, string) OnControl(string name)
     {
-        if (Find(name) is not { } control) return (null, "no such control on screen");
+        if (Find(name) is not { } control)
+            return (null, "no such control on screen; there are: " + string.Join(", ", Controls(GetTree().Root).Where((c) => c is BaseButton && Clear(c)).Select((c) => TextOf(c) is { Length: > 0 } t ? t : c.Name.ToString()).Distinct().Take(60)));
         // (Scrolled to, as a hand would.)
         for (var up = control.GetParent(); up != null; up = up.GetParent())
             if (up is ScrollContainer list && !list.GetGlobalRect().Encloses(control.GetGlobalRect())) list.EnsureControlVisible(control);

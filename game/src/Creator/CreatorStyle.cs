@@ -7,7 +7,7 @@ namespace Hearth.Creator;
 
 /// <summary>
 /// The creator's look in the light Apple liquid glass palette (Outfit typography, navy ink #17324d,
-/// steel-blue icons #1f4a73, frosted white-blue panels, bright Sims-4 green primary accent #4db845).
+/// steel-blue icons #1f4a73, frosted white-blue panels, bright green primary accent #4db845).
 /// </summary>
 public static class CreatorStyle
 {
