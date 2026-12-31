@@ -49,6 +49,8 @@ public static class Wardrobes
             Of("towel-heavy", 2, "topStyle:towel top:#bcd3dd topAccent:#5e8ea3 shoeStyle:barefoot weight:0.95 hair:bob"),
             Of("towel-man", 1, "topStyle:towel top:#bcd3dd topAccent:#5e8ea3 shoeStyle:barefoot hair:sidepart"),
             Young("towel-child", 1, "topStyle:towel top:#e8cf8b topAccent:#c08a3a shoeStyle:barefoot hair:sidepart", 8),
+            Of("sport", 0, "topStyle:tee top:#e4572e topAccent:#26323d bottomStyle:leggings bottom:#26323d shoeStyle:sneakers hair:tie"),
+            Of("sport-heavy", 0, "topStyle:tank top:#e4572e topAccent:#26323d bottomStyle:leggings bottom:#26323d shoeStyle:sneakers weight:0.7 hair:tie"),
             Of("swim", 0, "topStyle:tank top:#1f6d78 bottomStyle:shorts bottom:#1a4a58 shoeStyle:barefoot hair:tie"),
         ];
     }

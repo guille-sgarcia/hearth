@@ -64,8 +64,15 @@ public static class HomeCopies
         KeepPaint(meshes, stem);
         var key = (stem, finish, finish != null && propTint);
         (ArrayMesh Whole, ArrayMesh Few)? copy;
-        // (Those of things in hand are made ahead on another thread: <see cref="People.Person.FetchTools"/>.)
-        lock (Made) if (!Made.TryGetValue(key, out copy)) Made[key] = copy = Join(node, meshes, stem);
+        // (Those of things in hand are made ahead on another thread, <see cref="People.Person.FetchTools"/>: never joined under the
+        // lock. Reading a mesh there waits for the main thread, and the main thread may be waiting here: the game froze as it began.)
+        bool had;
+        lock (Made) had = Made.TryGetValue(key, out copy);
+        if (!had)
+        {
+            copy = Join(node, meshes, stem);
+            lock (Made) if (!Made.TryAdd(key, copy)) copy = Made[key];
+        }
         if (copy is not { } made) return;
         // One culling decision for the entire assembly, including independently pivoted doors.
         var far = new MeshInstance3D { Name = "Far", GIMode = GeometryInstance3D.GIModeEnum.Dynamic, Mesh = made.Few, VisibilityRangeBegin = Far, VisibilityRangeBeginMargin = Margin };
@@ -223,7 +230,7 @@ public static class HomeCopies
     static Color Mean(Texture2D texture)
     {
         var id = texture.GetInstanceId();
-        if (Means.TryGetValue(id, out var known)) return known;
+        lock (Means) if (Means.TryGetValue(id, out var known)) return known;
         using var image = texture.GetImage();
         if (image == null || image.IsEmpty() || (image.IsCompressed() && image.Decompress() != Error.Ok))
             { GD.PushWarning($"Unreadable furniture texture {texture.ResourcePath}"); return Colors.White; }
@@ -231,7 +238,7 @@ public static class HomeCopies
         for (int y = 0; y < 16; ++y)
             for (int x = 0; x < 16; ++x)
                 total += image.GetPixel((2*x+1)*image.GetWidth()/32, (2*y+1)*image.GetHeight()/32);
-        return Means[id] = total / 256f;
+        lock (Means) return Means[id] = total / 256f;
     }
 
     public static Transform3D Under(Node3D mesh, Node3D root)
