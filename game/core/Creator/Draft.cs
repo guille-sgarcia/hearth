@@ -28,11 +28,11 @@ public static class CreatorDraft
     {
         var made = LookRandom.Randomize(look, parts, at, Cat(cat), new RngStream(seed).Next, true, keep);
         // (The dice's hair is as nature gives it, mostly: what the player picks by hand is theirs.)
-        if (cat == null && parts.Any((p) => p is "hair" or "brows" or "details" or "face" or "facialHair" && keep?.Contains(p) != true)) made = Natural.Settle(made, $"shuffle-{seed}", parts.Where((p) => keep?.Contains(p) != true).ToHashSet());
+        if (cat == null && parts.Any((p) => p is "hair" or "brows" or "details" or "face" or "facialHair" && keep?.Contains(p) != true)) made = Natural.Settle(made, FormattableString.Invariant($"shuffle-{seed}"), parts.Where((p) => keep?.Contains(p) != true).ToHashSet());
         bool face = parts.Contains("face") && keep?.Contains("face") != true, eyes = keep?.Contains("eyeShape") == true;
         if (!face && (!parts.Contains("eyeShape") || eyes)) return made;
         // (A new face is somebody else's, not the same head with its sliders moved.)
-        var (was, salt, frame) = (look.Person.Head, $"shuffle-{seed}", made.Person.Frame);
+        var (was, salt, frame) = (look.Person.Head, FormattableString.Invariant($"shuffle-{seed}"), made.Person.Frame);
         var head = face ? Heads.New(salt, frame) : Heads.With(was, Heads.EYES, salt, frame);
         if (face && eyes && Heads.Read(was) is { } kept) { var parted = Heads.Read(head)!; parted[Heads.EYES] = kept[Heads.EYES]; head = Heads.Write(parted); }
         if (ReferenceEquals(made, look) || ReferenceEquals(made.Person, look.Person))
@@ -47,7 +47,7 @@ public static class CreatorDraft
     public static LookV2 FreshLook(string frame, double seed, Catalogue? cat = null, string beside = "")
     {
         var look = LookDefaults.NewLook(frame, Cat(cat), new RngStream(seed).Next);
-        look.Person.Head = Heads.New($"made-{seed}-{beside}", frame);
+        look.Person.Head = Heads.New(FormattableString.Invariant($"made-{seed}-{beside}"), frame);
         return look;
     }
 
