@@ -29,6 +29,7 @@ public partial class HomeCheck : Node
         Check("Garden wall", () => Garden(w.Buildings["moss-house"]));
         Check("EditedFront", () => EditedFront(Worlds.CreateFurnishedLane(11)));
         Check("NarrowSurfaces", () => NarrowSurfaces(Worlds.CreateFurnishedLane(11)));
+        Check("RefusedTurn", () => RefusedTurn(Worlds.CreateFurnishedLane(11)));
         GD.Print($"Home checks completed with {_failures} failures");
         GetTree().Quit(_failures == 0 ? 0 : 1);
     }
@@ -211,6 +212,32 @@ public partial class HomeCheck : Node
         build.QueueFree();
         camera.Free();
         Require(missed.Count == 0, "Could not select " + string.Join(", ", missed));
+    }
+
+    void RefusedTurn(World world)
+    {
+        var home = world.Buildings["ash-house"];
+        var desk = home.Furniture.Single(p => p.Catalog == "study/writing-desk");
+        Require(!Revise.TryTurnFurniture(home, desk.Id, desk.Rotation + Math.PI / 2).Ok, "Need a blocked desk");
+        var camera = new Camera3D();
+        AddChild(camera);
+        var build = new BuildMode();
+        AddChild(build);
+        build.Enter(world, camera, opened: home);
+        build.SetLevel(1);
+        var point = (from x in Enumerable.Range(-4, 9) from z in Enumerable.Range(-4, 9)
+                     let p = Edit.Snap(new Vec2(desk.Position.X + x * .25, desk.Position.Z + z * .25))
+                     where Edit.FurnitureAt(home, p, 1)?.Id == desk.Id select p).First();
+        Click(build, point);
+        Require(build.SelectedPiece?.Id == desk.Id, "Desk not selected");
+        build.Key(new InputEventKey { Keycode = Key.R, Pressed = true });
+        Require(!build.CanUndo && build.SelectedPiece?.Rotation == desk.Rotation, "Refused turn changed the desk");
+        foreach (var piece in Catalog.CarriedBy(home, desk).Prepend(desk))
+            Require(Math.Abs(build.Household.Pieces[piece.Id].Position.Y - build.Household.Rest[piece.Id]) < .001,
+                piece.Id + " bounced on a refused turn");
+        build.Exit(false);
+        build.QueueFree();
+        camera.Free();
     }
 
     void Supports(World world)
