@@ -72,8 +72,6 @@ void fragment() {
 ";
 
     readonly ShaderMaterial _material;
-    readonly byte[] _ground;
-    readonly ImageTexture _bare;
     float _reach = -1;
 
     public Tufts(LaneIndex lane)
@@ -82,32 +80,11 @@ void fragment() {
         CastShadow = ShadowCastingSetting.Off;
         GIMode = GIModeEnum.Disabled;
         _material = FinishShader.Keep(new ShaderMaterial { Shader = new Shader { Code = Code }, ResourceName = "Tufts" });
-        _ground = Bare(lane);
-        _material.SetShaderParameter("bare", _bare = ImageTexture.CreateFromImage(Sheet(_ground)));
+        _material.SetShaderParameter("bare", Bare(lane));
         _material.SetShaderParameter("plan", new Vector4(Plan.Position.X, Plan.Position.Y, Plan.Size.X, Plan.Size.Y));
         MaterialOverride = _material;
         Reach(0);
     }
-
-    /// <summary>No blade stands through what is laid on the lawn now (picnic blankets): each its middle, half its size and its turn.</summary>
-    public void Lay(IReadOnlyList<(Vector2 At, Vector2 Half, float Turn)> laid)
-    {
-        var data = laid.Count == 0 ? _ground : (byte[])_ground.Clone();
-        var (w, h) = ((int)Plan.Size.X * Fine, (int)Plan.Size.Y * Fine);
-        foreach (var (at, half, turn) in laid)
-        {
-            var (middle, most) = ((at - Plan.Position) * Fine, Mathf.CeilToInt(half.Length() * Fine));
-            for (var y = Math.Max(0, (int)middle.Y - most); y <= Math.Min(h - 1, (int)middle.Y + most); y++)
-                for (var x = Math.Max(0, (int)middle.X - most); x <= Math.Min(w - 1, (int)middle.X + most); x++)
-                {
-                    var own = (new Vector2(x + 0.5f, y + 0.5f) - middle).Rotated(turn) / Fine;
-                    if (Mathf.Abs(own.X) <= half.X && Mathf.Abs(own.Y) <= half.Y) data[y * w + x] = 255;
-                }
-        }
-        _bare.Update(Sheet(data));
-    }
-
-    static Image Sheet(byte[] data) => Image.CreateFromData((int)Plan.Size.X * Fine, (int)Plan.Size.Y * Fine, false, Image.Format.L8, data);
 
     public void SetWetness(float wet) => _material.SetShaderParameter("wet", wet);
 
@@ -183,7 +160,7 @@ void fragment() {
     }
 
     /// <summary>Where no grass stands, drawn once from the lane's own floors, slabs and paths.</summary>
-    static byte[] Bare(LaneIndex lane)
+    static ImageTexture Bare(LaneIndex lane)
     {
         var (w, h) = ((int)Plan.Size.X * Fine, (int)Plan.Size.Y * Fine);
         var data = new byte[w * h];
@@ -204,6 +181,6 @@ void fragment() {
             var box = LaneIndex.WorldBox(mesh);
             if (box.Size.X < 20) Fill(box.Position.X, box.Position.Z, box.End.X, box.End.Z);
         }
-        return data;
+        return ImageTexture.CreateFromImage(Image.CreateFromData(w, h, false, Image.Format.L8, data));
     }
 }

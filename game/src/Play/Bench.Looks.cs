@@ -12,16 +12,14 @@ namespace Hearth.Play;
 /// <summary>Opt-in stops. First mornings show the simulation; lighting studies share a posed cast.</summary>
 public partial class Bench
 {
-    static readonly string? Everywhere = System.Environment.GetEnvironmentVariable("HEARTH_FEST");
-    HappeningProps? _festival;
+    StreetRides? _cars;
 
-    /// <summary>What the stop's name asks for on the Green, or the same thing at every stop.</summary>
+    /// <summary>Three cars that stand on the lane, one of them a patrol car.</summary>
     void Festival(string stop)
     {
-        if (_festival == null) AddChild(_festival = new HappeningProps { Grass = _game.View.Materials.Tufts });
-        var kind = Everywhere ?? stop.Split('-')[0];
-        var (x, z, radius) = kind switch { "market" => (35.4f, 8.2f, 4.2f), "cider" => (35.4f, 8.2f, 4f), "picnic" or "planting" => (35.2f, 17.6f, 4.2f), "lanterns" => (35.6f, 15.4f, 3.4f), _ => (0f, 0f, 0f) };
-        _festival.Sync(radius > 0 ? new HappeningSpot[] { new("trial-" + kind, kind, x, z, radius, false) } : Array.Empty<HappeningSpot>());
+        if (_cars == null) AddChild(_cars = new StreetRides());
+        _cars.SetPolice("b", true, true);
+        for (var k = 0; k < 12; k++) _cars.Sync(new Rider[] { new("a", 10, -5.2f, 1.57f), new("b", 16, -5.2f, 1.57f), new("c", 5, -8.3f, -1.57f) }, .125f, LampClock.Darkness(_stops[_at].Hour) > .4f);
     }
 
     // PaintOriginal puts the room finish on a child of the imported lining.
@@ -108,33 +106,24 @@ public partial class Bench
     const float PlayPitch = 50 * MathF.PI / 180;
     static readonly Stop[] LooksStops =
     [
-        new("market-play", new(35.4f,0.8f,8.2f), 1.47f, 0.87f, 8f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("market-north", new(35.4f,0.8f,8.2f), 3.1f, 0.75f, 8f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("market-crates", new(35.84f,1.02f,10.76f), 3.56f, 0.45f, 1.9f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("market-evening", new(35.4f,0.8f,8.2f), 1.47f, 0.87f, 8f, 18.75f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("cider-play", new(35.4f,0.8f,8.2f), 0.5f, 0.7f, 7f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("cider-near", new(35.4f,1.1f,8.4f), 0.35f, 0.3f, 2.6f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("cider-counter", new(35.3f,1.05f,8.5f), 0.2f, 0.45f, 1.7f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("cider-back", new(35.4f,1.0f,8.2f), 3.5f, 0.35f, 3.4f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("picnic-play", new(35.2f,0.6f,17.6f), -1.47f, 0.76f, 8f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("picnic-near", new(35.9f,0.15f,19.9f), 0.7f, 0.6f, 2.4f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("picnic-near2", new(37.5f,0.15f,16.9f), 0.9f, 0.6f, 2.4f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("planting-play", new(35.2f,0.6f,17.6f), -1.47f, 0.76f, 8f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("planting-near", new(35.2f,0.2f,16.4f), 0.4f, 0.55f, 2.4f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("lanterns-play", new(35.6f,0.6f,15.4f), -1.47f, 0.76f, 8f, 21f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("lanterns-near", new(35.6f,1.5f,17.6f), 2.7f, 0.15f, 2.4f, 21f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("lanterns-day", new(35.6f,1.2f,17.4f), 2.7f, 0.2f, 3f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("gbench-play", new(22.4f,0.6f,4.15f), 0.55f, 0.5f, 4.8f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("gbench-near", new(22.4f,0.5f,4.15f), 3.6f, 0.35f, 2.6f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("gbench-back", new(22.4f,0.5f,4.15f), 0.5f, 0.35f, 2.6f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("ashseat-near", new(5.35f,0.5f,2.6f), 3.5f, 0.35f, 2.8f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("mail-play", new(7.4f,0.8f,1.7f), 3.45f, 0.43f, 4.6f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("mail-near", new(7.35f,1.1f,1.7f), 3.6f, 0.2f, 2.2f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("wheelie-play", new(12.55f,0.8f,1.78f), 2.65f, 0.52f, 4.6f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("wheelie-near", new(12.55f,0.6f,1.78f), 2.8f, 0.35f, 2.4f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("beds-play", new(10f,0.6f,-11.6f), 0.2f, 0.45f, 6f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("beds-near", new(7.9f,0.3f,-11.9f), 0.3f, 0.5f, 2.6f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("ashbeds", new(10f,0.5f,2.4f), 3.3f, 0.45f, 6f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
+        new("cab-z11", new(10f,0.6f,-5.2f), 1.0f, 0.35f, 11f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-z122", new(10f,0.6f,-5.2f), 1.0f, 0.35f, 12.2f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-z126", new(10f,0.6f,-5.2f), 1.0f, 0.35f, 12.6f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-z130", new(10f,0.6f,-5.2f), 1.0f, 0.35f, 13.0f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-z14", new(10f,0.6f,-5.2f), 1.0f, 0.35f, 14f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-z18", new(10f,0.6f,-5.2f), 1.0f, 0.35f, 18f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-q122", new(10f,0.6f,-5.2f), 1.0f, 0.35f, 12.2f, 20f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-q130", new(10f,0.6f,-5.2f), 1.0f, 0.35f, 13.0f, 20f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-front", new(10f,0.7f,-5.2f), 1.0f, 0.34f, 3.5f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-side", new(10f,0.7f,-5.2f), 0f, 0.12f, 3.6f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-rear", new(10f,0.7f,-5.2f), -0.86f, 0.32f, 3.5f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-nose", new(10f,0.6f,-5.2f), 1.57f, 0.12f, 2.9f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-door", new(10.1f,0.5f,-4.6f), 0.35f, 0.2f, 1.7f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-play", new(10f,0.7f,-5.2f), 0.95f, 0.75f, 8f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-night", new(10f,0.7f,-5.2f), 1.0f, 0.34f, 4.5f, 22f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-patrol", new(16f,0.7f,-5.2f), 1.0f, 0.34f, 3.6f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-lane", new(8f,0.7f,-6.5f), 0.3f, 0.7f, 9f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-scale", new(10f,0.8f,-4.8f), 0.52f, 0.28f, 5f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
         new("morning", new(10, 1, 8), 0, PlayPitch, 11, 9.4f, WeatherKind.Clear, Cast.Sim, "Ash on the first morning"),
         new("ash-rain", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 11, WeatherKind.Rain, Cast.Kitchen, "Ash in rain"),
         new("ash-sun", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 11, WeatherKind.Clear, Cast.Kitchen, "Ash in sun"),

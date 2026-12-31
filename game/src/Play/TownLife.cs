@@ -60,7 +60,7 @@ public partial class TownLife : Node3D
         _snow.Shelter(_view.Lane);
         _rides = new StreetRides { Name = "StreetRides" };
         AddChild(_rides);
-        _props = new HappeningProps { Name = "Happenings", Grass = _view.Materials.Tufts };
+        _props = new HappeningProps { Name = "Happenings" };
         AddChild(_props);
         _view.Batches.Also(FrontSteps.Mount(_view.City, this));
         PlaceFurnishings(_session.Snapshot);
