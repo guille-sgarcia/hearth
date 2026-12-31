@@ -171,7 +171,14 @@ def cabinet(sink):
     width,depth = (1.3,.56) if sink else (1.51,.66)
     front = depth/2-.071
     b(oak,DARK,0,.068,-.029,width-.118,.136,depth-.122,.008)
-    b(oak,WALNUT,0,.475,-.028,width-.036,.75,depth-.092,.012)
+    if sink:
+        # Hollow the carcase above the shelf, behind the false drawer.
+        b(oak,WALNUT,0,.413,-.028,width-.036,.626,depth-.092,.012)
+        for side in (-1,1):
+            b(oak,WALNUT,side*.454,.783,-.028,.356,.134,depth-.092,.008)
+        b(oak,WALNUT,0,.783,-.217,.558,.134,.085,.006)
+    else:
+        b(oak,WALNUT,0,.475,-.028,width-.036,.75,depth-.092,.012)
     b(r,'482f24',0,.469,front,width-.071,.722,.014)
     for i in range(3):
         w = (width-.086)/3
@@ -185,6 +192,11 @@ def cabinet(sink):
                 p.pull(x,y,front+.044,.132,False,BRASS)
     if not sink:
         b(a,'d7cebd',0,.868,.015,width,.064,.69,.014)
+        # A framed back within the slab overhang for freestanding islands.
+        for i in range(4):
+            b(oak,'ab7348',(i-1.5)*.472,.467,-.319,.053,.724,.021,.004)
+        for level in (.14,.794):
+            b(oak,'ab7348',0,level,-.318,1.454,.068,.018,.004)
         for i in range(2):
             b(oak,DARK,0,.824-i*.022,.3,width-.02,.015,.041,.004)
         # Carry the edge detail round both exposed ends, leaving the worktop clear.
@@ -198,15 +210,15 @@ def cabinet(sink):
         b(a,'dad6c7',sign*.461,.873,0,.378,.054,.56,.009)
     for z,d in [(-.213,.134),(.239,.082)]:
         b(a,'dad6c7',0,.873,z,.549,.054,d,.007)
-    b(s,'879da2',0,.849,.026,.552,.013,.351)
+    b(s,'879da2',0,.743,.026,.552,.013,.351)
     for x in [-.268,.268]:
-        b(s,STEEL,x,.878,.026,.017,.063,.353,.006)
+        b(s,STEEL,x,.825,.026,.017,.169,.353,.006)
     for z in [-.14,.192]:
-        b(s,STEEL,0,.878,z,.53,.062,.016,.006)
+        b(s,STEEL,0,.825,z,.53,.168,.016,.006)
     for i in range(7):
         b(s,STEEL,.318+i*.042,.901,.021,.009,.005,.312,.002)
-    c(r,INK,0,.856,.026,.041,.004,24,True)
-    c(s,STEEL,0,.86,.026,.029,.003,20,True)
+    c(r,INK,0,.75,.026,.041,.004,24,True)
+    c(s,STEEL,0,.754,.026,.029,.003,20,True)
     tap(p,0,.9,-.217)
     p.write('sink')
 
