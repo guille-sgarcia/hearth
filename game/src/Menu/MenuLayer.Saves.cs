@@ -20,6 +20,8 @@ public sealed partial class MenuLayer
     /// <summary>Null while the saves are being read.</summary>
     Shelf? shelf;
     int looks;
+    /// <summary>There may be something to load, as far as is known.</summary>
+    bool Loadable => shelf is not { Slots.Count: 0, Trouble: null };
     /// <summary>Puts the saves on the page that is open, when that shows any.</summary>
     Action? fillSaves;
 
@@ -50,6 +52,8 @@ public sealed partial class MenuLayer
     async void Arrive(System.Threading.Tasks.Task<Shelf> work, int mine)
     {
         var found = await work;
+        // (Not between a button's going down and coming up: the click would be lost with the button.)
+        while (IsInstanceValid(this) && IsInsideTree() && Input.IsMouseButtonPressed(MouseButton.Left)) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (mine != looks || !IsInstanceValid(this) || !IsInsideTree() || !Active) return;
         shelf = found;
         Shelved();
@@ -68,12 +72,12 @@ public sealed partial class MenuLayer
         if (!column.Visible) return;
         var at = scroll.ScrollVertical;
         if (title) TitleChoices(); else PauseChoices();
-        if (page == "load" && shelf is { Slots.Count: 0, Trouble: null }) CloseSheet();
+        if (page == "load" && !Loadable) CloseSheet();
         fillSaves?.Invoke();
         foreach (var button in choices.GetChildren().OfType<BaseButton>()) button.SetPressedNoSignal(page.Length > 0 && button.GetMeta("page", "").AsString() == page);
         Relayout();
         Callable.From(() => scroll.ScrollVertical = at).CallDeferred();
-        if (!asks.Visible && GetViewport().GuiGetFocusOwner() is not LineEdit) FocusFirst(page.Length > 0 ? body : choices);
+        if (!asks.Visible && GetViewport().GuiGetFocusOwner() == null) FocusFirst(page.Length > 0 ? body : choices);
     }
 
     void LoadPage()
@@ -158,7 +162,7 @@ public sealed partial class MenuLayer
         Open(what);
         if (title) TitleChoices(); else PauseChoices();
         foreach (var button in choices.GetChildren().OfType<BaseButton>()) button.SetPressedNoSignal(button.GetMeta("page", "").AsString() == page);
-        if (what == "load" && shelf is { Slots.Count: 0, Trouble: null }) { CloseSheet(); return; }
+        if (what == "load" && !Loadable) { CloseSheet(); return; }
         Callable.From(() => scroll.ScrollVertical = at).CallDeferred();
     }
 

@@ -3,6 +3,7 @@
 # In one run of the game and through its own menus, ROUNDS times over: a new game (with another household each time), save A, save B, out to the
 # title, save A again, out to the title. In all three stretches of a round the day is played for some seconds.
 # A round counts only with proof: the new game began, A and B were saved, A and no other was opened (it has A's money, not B's), and the clock went on after each.
+# A click that did nothing because the menu was painted again under it is done a second time, so that the rest can go on, and fails the check all the same.
 # LOADS_DRAW: how it draws, instead of --headless. LOADS_LOG: keep the log there. LOADS_LIMIT: seconds it may take.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -68,8 +69,9 @@ done
 news="$(grep -ca '^Opened: a new game' "$log")"; opened="$(grep -ca '^Opened: save-1, day' "$log")"; stretches="$(grep -caE '^PASS [0-9]+ wait 1.5 minutes' "$log")"; saves="$(grep -caE '^PASS [0-9]+ expect text Saved' "$log")"
 echo "Loaded in a running game: $proven of $rounds rounds with the right money, $news new games, $saves saves, save A opened $opened times, $stretches of $((rounds * 3)) stretches played; exit $code after $((SECONDS - began)) s"
 echo "Mesh errors: $(grep -caE 'already initialized RID|uninitialized RID|wrong RID|Parameter "(m|mesh)" is null' "$log" "$log.err" | sed 's/.*://' | awk '{ n += $1 } END { print n }')"
+lost="$(grep -ca 'was painted again under the pointer$' "$log")"; echo "Clicks lost to a menu painted again: $lost"
 # (The title's own street behind the menu is no new game of a player's, and says so as well at the start.)
-if [ "$code" = 0 ] && [ "$proven" = "$rounds" ] && [ "$opened" = "$rounds" ] && [ "$news" -ge "$rounds" ] && [ "$stretches" = $((rounds * 3)) ] && [ "$saves" = $((rounds * 2)) ] \
+if [ "$code" = 0 ] && [ "$proven" = "$rounds" ] && [ "$opened" = "$rounds" ] && [ "$news" -ge "$rounds" ] && [ "$stretches" = $((rounds * 3)) ] && [ "$saves" = $((rounds * 2)) ] && [ "$lost" = 0 ] \
   && grep -qaE "^Script: $steps passed, 0 failed" "$log" && grep -qa '^Closed: nothing is left to save' "$log" && [ -z "$(find "$work/data" -name 'running*.txt')" ]; then exit 0; fi
-grep -aE '^FAIL|Fatal|Exception|handle_crash' "$log" "$log.err" | head -20; tail -40 "$log" | cut -c1-200
+grep -aE '^FAIL|painted again under|Fatal|Exception|handle_crash' "$log" "$log.err" | head -20; tail -40 "$log" | cut -c1-200
 exit 1

@@ -382,7 +382,7 @@ public partial class PlayScript : Node
         return null;
     }
 
-    async Task<string?> Click(string kind, string rest, bool press)
+    async Task<string?> Click(string kind, string rest, bool press, int repeats = 0)
     {
         Func<(Vector2? At, string Wrong)> where = kind switch
         {
@@ -417,9 +417,15 @@ public partial class PlayScript : Node
         }
         else if (over is { MouseFilter: Control.MouseFilterEnum.Stop }) return $"{Path(over)} is in the way";
         if (!press) return null;
+        // (Has the panel been painted again just before the click, so that its button is another one now, a hand clicks again. It is said, as it should be rare.)
+        var button = kind == "hud" ? Find(rest) as BaseButton : null;
+        var took = false;
+        if (button != null) button.Pressed += () => took = true;
         Push(MouseButton.Left);
         await Frames(2);
-        return null;
+        if (button == null || took || repeats > 2 || IsInstanceValid(button) && button.IsInsideTree()) return null;
+        GD.Print($"Script: {rest} was painted again under the pointer");
+        return await Click(kind, rest, press, repeats + 1);
     }
 
     static string Path(Node node)

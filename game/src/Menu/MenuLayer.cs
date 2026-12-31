@@ -158,7 +158,7 @@ public sealed partial class MenuLayer : CanvasLayer
     public void OpenQuestion()
     {
         title = false;
-        Begin(() => Clear(choices));
+        Begin(() => { });
         column.Visible = false;
     }
 
@@ -168,6 +168,7 @@ public sealed partial class MenuLayer : CanvasLayer
         page = "";
         sheet.Visible = false;
         ShutAsk();
+        Clear(choices);
         fill();
         Relayout();
         root.Visible = true;
