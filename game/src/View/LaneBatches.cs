@@ -579,7 +579,10 @@ public sealed partial class LaneBatches : Node3D
         {
             if (!GodotObject.IsInstanceValid(piece) || HearthMeta.Structure(piece) != Hearth.Core.Sim.Club.ID) continue;
             piece.Visible = open || near;
-            if (piece.FindChild("Shade", true, false) is Node3D shade) shade.Visible = open;
+            if (piece.FindChild("Shade", true, false) is not MeshInstance3D shade) continue;
+            shade.Visible = open;
+            // (Seen from above and never close by, as so many are: a shadow of the shape's own lighter meshes will do.)
+            shade.LodBias = 1;
         }
     }
 
