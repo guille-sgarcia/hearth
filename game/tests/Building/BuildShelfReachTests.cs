@@ -89,12 +89,25 @@ public class BuildShelfReachTests
     [InlineData("floor-support", "It needs a floor under it.")]
     [InlineData("stair-floor", "It needs a floor under it.")]
     [InlineData("unknown-code", "It can't go here.")]
+    [InlineData("floor-stair", "A stair stands on this floor. Take the stair out first.")]
     public void ValidatorCodesMapToPlainReasons(string code, string expected)
     {
         var model = new HouseholdModel();
         var line = Cards.PlainReason(new BuildingIssue(code, "internal-id-99 failed"), model, "new-1");
         Assert.Equal(expected, line);
     }
+
+    [Theory]
+    // The building says why in words of its own: they are passed on, but never the name of a part.
+    [InlineData("roof", "This story has no roof", "This story has no roof.")]
+    [InlineData("yard", "Nothing to clear here", "Nothing to clear here.")]
+    [InlineData("address", "Too close to another address", "Too close to another address.")]
+    [InlineData("wall-size", "A wall run sits between 2.2 and 4 m", "A wall run sits between 2.2 and 4 m.")]
+    [InlineData("floor-support", "slab-2 is holding the floor above", "The floor above stands on this one. Take that out first.")]
+    [InlineData("not-found", "No furnishing prop-12", "That is not there any more.")]
+    [InlineData("fence", "fence-3 is shorter than a fence", "It is shorter than a fence.")]
+    public void TheBuildingsOwnReasonIsPassedOn(string code, string message, string expected) =>
+        Assert.Equal(expected, Cards.PlainReason(new BuildingIssue(code, message), new HouseholdModel(), "new-1"));
 
     [Fact]
     public void OverlapReasonNamesTheBlockingPieceNotItsInternalId()
