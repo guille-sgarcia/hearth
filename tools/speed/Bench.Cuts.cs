@@ -20,6 +20,39 @@ public partial class Bench
     static int Compiled(Performance.Monitor m) => (int)Performance.GetMonitor(m);
     readonly bool _firstLook = System.Environment.GetEnvironmentVariable("SPEED_FIRST") == "1";
     readonly System.Collections.Generic.Dictionary<GeometryInstance3D, GeometryInstance3D.ShadowCastingSetting> _changed = new();
+    readonly System.Collections.Generic.Dictionary<MeshInstance3D, Mesh> _nearShadows = new();
+    void TrialPeople(string group)
+    {
+        int twins = 0, small = 0;
+        foreach (var mesh in _game.People.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+        {
+            string name = mesh.Name.ToString();
+            if (name is "Shade_0" or "Shade_1")
+            {
+                twins++;
+                if (name == "Shade_0" && mesh.GetParent().GetNodeOrNull<MeshInstance3D>("Shade_1") is { } far)
+                {
+                    _nearShadows.TryAdd(mesh, mesh.Mesh);
+                    var wanted = group is "coarse" or "coarsest" ? far.Mesh : _nearShadows[mesh];
+                    if (mesh.Mesh != wanted) mesh.Mesh = wanted;
+                }
+                mesh.LodBias = group == "coarsest" ? .01f : group == "bias" ? .25f : 1f;
+            }
+            else if (mesh.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off)
+            {
+                small++;
+                if (_at == 0) GD.Print($"EXTRA {mesh.GetPath()}");
+            }
+            if ((group == "nonecast" || (group == "minor" && name is not ("Shade_0" or "Shade_1"))) &&
+                mesh.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off)
+            {
+                _changed[mesh] = mesh.CastShadow;
+                mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            }
+        }
+        GD.Print($"TWINS {group} {twins} other casters {small}");
+    }
+
     void TrialFrame()
     {
         if (_firstLook && _at >= 0 && _frame <= _settle + _sample)
@@ -148,6 +181,7 @@ public partial class Bench
             foreach (var (node, state) in _changed)
                 if (GodotObject.IsInstanceValid(node)) node.CastShadow = state;
             _changed.Clear();
+            if (mode.StartsWith("guard-avatar-")) TrialPeople(group);
             if (isolated)
                 foreach (var node in GetTree().Root.FindChildren("*","GeometryInstance3D",true,false).OfType<GeometryInstance3D>())
                 {

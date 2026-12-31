@@ -227,3 +227,8 @@ if 'new("ash-night",' not in s:
         new("porch", new(10, 1.5f, 2), 3.14f, .18f, 6, 12, WeatherKind.Clear, Cast.Sim, "Porch"),
         new("kitchen",''')
     p.write_text(s)
+
+p = Path('src/Play/Bench.Looks.cs')
+s = p.read_text().replace('        new("kitchen",', '''        new("lamp-face", new(7, 1.53f, 5.8f), 1.3f, .16f, 2.9f, 23, WeatherKind.Clear, Cast.Kitchen, "Lit face and hair"),
+        new("kitchen",''')
+p.write_text(s)
