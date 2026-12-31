@@ -1,0 +1,35 @@
+Part B, 2027-01-01 00:30-00:46 (laptop time): untried-windows of run 53035620765 (13e9dccc), exported build, one run at a time.
+m = with the mend (hung.ps1 -After 2); f = --full-end=60 (hung.ps1 -After 58). Same loop as part A, a fresh APPDATA folder per run, Medium, 1920x1080.
+"-again" = started once more on the same data folder right after, with --load (the save the run had just written) and "wait 60", always with the mend.
+house = the game's own line, seconds after the process start until the lane's first frames are drawn (the build shows no picture before that). all 9 = everybody in it.
+No way-out.txt, no problems folder, no dump, no WerFault process and no entry in the application event log in any run.
+In every run the save's size and clock are those of its card, and the restart opened that save at that minute.
+Vulkan 1.4.325 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce GTX 1650 Ti
+
+run         exit  closed-to-end  whole-run house   all-9   opened
+m-1         0     0.32           47.2      36.9    38.0    a new game
+m-1-again   0     0.19           28.7      23.8    24.7    quick-0c4d34848d2d, day 1, minute 570.300
+m-2         0     0.07           42.5      32.8    34.1    a new game
+m-2-again   0     0.11           24.2      20.0    20.7    quick-89cf89098e40, day 1, minute 570.000
+m-3         0     0.07           39.5      30.7    32.2    a new game
+m-3-again   0     0.12           23.5      19.7    20.5    quick-e6728241bad8, day 1, minute 569.475
+m-4         0     0.06           39.1      30.7    31.8    a new game
+m-4-again   0     0.15           23.7      19.7    20.2    quick-99e984aa324b, day 1, minute 569.775
+m-5         0     0.05           40.2      30.7    31.7    a new game
+m-5-again   0     0.1            32.6      28.1    28.9    quick-99253c5d9c50, day 1, minute 570.750
+m-6         0     0.09           39.9      30.9    32.1    a new game
+m-6-again   0     0.09           24.0      20.3    20.9    quick-1b200bcc53ae, day 1, minute 570.150
+m-7         0     0.14           40.0      30.7    32.1    a new game
+m-7-again   0     0.09           23.8      19.8    20.6    quick-37d9176f0596, day 1, minute 570.525
+m-8         0     0.06           39.4      30.6    31.9    a new game
+m-8-again   0     0.1            24.3      20.2    20.8    quick-9b0594efff29, day 1, minute 570.150
+m-9         0     0.1            40.6      30.3    31.2    a new game
+m-9-again   0     0.13           32.9      28.2    28.9    quick-155bed731ebd, day 1, minute 571.125
+m-10        0     0.04           40.5      30.4    31.6    a new game
+m-10-again  0     0.26           31.4      27.8    28.4    quick-15bb1878d699, day 1, minute 570.600
+f-1         0     7.97           51.5      32.8    34.1    a new game
+f-1-again   0     0.18           26.7      22.2    22.9    quick-436f783c3b04, day 1, minute 570.825
+f-2         0     7.53           47.5      30.0    31.1    a new game
+f-2-again   0     0.24           30.5      27.2    27.8    quick-4860f3bd402e, day 1, minute 570.975
+f-3         0     7.36           48.2      30.8    31.9    a new game
+f-3-again   0     0.23           30.5      26.5    27.4    quick-f095b9a5d710, day 1, minute 570.675

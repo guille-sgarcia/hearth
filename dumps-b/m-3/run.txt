@@ -1,0 +1,1 @@
+window -1.0 s; whole run 39.5 s; exit 0; WerFault processes 0; event log entries 0; free before 3444 MB

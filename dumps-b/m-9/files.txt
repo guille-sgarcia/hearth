@@ -1,0 +1,7 @@
+131 picture.json
+3412 logs\godot.log
+0 scripted\saves.lock
+380 scripted\saves\quick-155bed731ebd.card.json
+239322 scripted\saves\quick-155bed731ebd.json
+89722 scripted\saves\quick-155bed731ebd.png
+37642978 vulkan\pipelines.forward_plus.nvidia_geforce_gtx_1650_ti.cache

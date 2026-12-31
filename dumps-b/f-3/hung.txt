@@ -1,0 +1,2 @@
+It ended 7.36 s after its last word
+exit 0
