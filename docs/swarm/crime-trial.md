@@ -16,3 +16,9 @@
 **Other sets:** `Pair(seed)` is the police trial's Maren and Hugo, one hard kind: a careful planner, mostly the stairs. `Hard(from, count)` is a staged evening. Neither is tuned for.
 
 **Run:** `HEARTH_TRIAL="natural 63001 6"`, `"pair 709,817"`, `"hard 1 12"` with the test `InvestigationTrial`; `HEARTH_TRIAL_WHY=1` prints only the bounds and what an unprovable case lacks.
+
+## Off, speed and saves (against swarm/next b6927d3a)
+- **Off is the lane without crime.** `LaneHashTests` (`HEARTH_HASH="seed days"`) on 12 lanes (61001 to 61012), 84 days each, whole save compared: 12 of 12 identical. For this the police branch's own changes were put back first (pay grades, experience and extra posts at the clinic and the stall, hiring, the station building), and next was given the same `LifeSave.LetGo`. With those changes in, Off differs from next, and that difference is the police branch's.
+- **Speed.** `LaneSpeedTests` (`HEARTH_SPEED="seed days mode"`), 3 lanes of 20 days, 5 runs each, medians against next: off -3.3 to -0.9 %, "Only if I start it" -2.2 to +1.3 %, "Everyone" -2.8 to -1.0 %. That is noise around nothing. With the station staffed there are two more people, and it costs 6 to 13 %, with dark stories off just the same.
+- **A lane at boiling point** (`HEARTH_CRIME_STRESS`, 12 lanes of 45 days): 23 of 1.64 million ticks over 30 ms, against 17 with it off. The limit of no tick over 30 ms is not met, by next either.
+- **Saves.** Saved and read back every day in those 24 lanes: nothing lost, no hard line crossed.
