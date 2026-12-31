@@ -62,18 +62,21 @@ public partial class BuildMode
             shader_type spatial;
             render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
             uniform vec2 footprint = vec2(1.0, 1.0);
-            uniform vec4 fill_col : source_color = vec4(0.38, 0.84, 0.34, 0.30);
-            uniform vec4 line_col : source_color = vec4(0.24, 0.72, 0.22, 0.94);
+            uniform vec4 fill_col : source_color = vec4(0.16, 0.78, 0.22, 0.46);
+            uniform vec4 line_col : source_color = vec4(0.12, 0.64, 0.16, 0.98);
+            uniform vec4 rim_col : source_color = vec4(1.0, 1.0, 1.0, 0.55);
 
             void fragment() {
                 vec2 p = UV * footprint;
                 float edge = min(min(p.x, footprint.x - p.x), min(p.y, footprint.y - p.y));
-                float border = 1.0 - smoothstep(0.032, 0.048, edge);
+                float border = 1.0 - smoothstep(0.036, 0.052, edge);
+                float inner_rim = smoothstep(0.036, 0.052, edge) * (1.0 - smoothstep(0.068, 0.088, edge));
 
                 vec2 g = abs(fract(p * 2.0 + 0.5) - 0.5) / 2.0;
-                float grid = 1.0 - smoothstep(0.012, 0.022, min(g.x, g.y));
+                float grid = 1.0 - smoothstep(0.014, 0.024, min(g.x, g.y));
 
-                vec4 c = mix(fill_col, vec4(line_col.rgb, line_col.a * 0.52), grid * 0.65);
+                vec4 c = mix(fill_col, vec4(line_col.rgb, max(fill_col.a, 0.72)), grid * 0.75);
+                c = mix(c, vec4(rim_col.rgb, max(c.a, rim_col.a)), inner_rim * 0.65);
                 c = mix(c, line_col, border);
                 ALBEDO = c.rgb;
                 ALPHA = c.a;
@@ -245,11 +248,11 @@ public partial class BuildMode
         _guideTilesMesh!.Size = new Vector2(w, d);
         _guideTilesMat!.SetShaderParameter("footprint", new Vector2(w, d));
         _guideTilesMat.SetShaderParameter("fill_col", ok
-            ? new Color(0.36f, 0.85f, 0.32f, 0.30f)
-            : new Color(0.88f, 0.24f, 0.20f, 0.36f));
+            ? new Color(0.16f, 0.78f, 0.22f, 0.48f)
+            : new Color(0.88f, 0.16f, 0.14f, 0.52f));
         _guideTilesMat.SetShaderParameter("line_col", ok
-            ? new Color(0.20f, 0.72f, 0.20f, 0.96f)
-            : new Color(0.82f, 0.18f, 0.15f, 0.98f));
+            ? new Color(0.10f, 0.60f, 0.15f, 0.98f)
+            : new Color(0.76f, 0.10f, 0.10f, 0.98f));
 
         // Front directional arrows standing just ahead of the piece's front (+Z) edge.
         int arrowCount = Mathf.Clamp((int)Mathf.Round(w / 0.55f), 1, 4);

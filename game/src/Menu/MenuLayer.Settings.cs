@@ -65,7 +65,7 @@ public sealed partial class MenuLayer
     void PaintTabs()
     {
         foreach (var btn in tabs.GetChildren().OfType<Pill>())
-            btn.Ground = btn.GetMeta("tab").AsString() == tab ? Kit.Green : Kit.Clear;
+            btn.On = btn.GetMeta("tab").AsString() == tab;
     }
 
     void PaintMarks() { foreach (var (btn, on) in marks) btn.On = on(); }
@@ -97,6 +97,16 @@ public sealed partial class MenuLayer
             ("Life-like (0)", () => PicturePanel.WritePeopleLook(0), () => PicturePanel.ReadPeopleLook() == 0),
             ("Mild (1)", () => PicturePanel.WritePeopleLook(1), () => PicturePanel.ReadPeopleLook() == 1),
             ("Stylised (2)", () => PicturePanel.WritePeopleLook(2), () => PicturePanel.ReadPeopleLook() == 2));
+        void SetGlass(string mode)
+        {
+            Prefs.Now.Glass = mode;
+            Prefs.Save();
+            Pane.Follow();
+        }
+        Options("See-through panels", "Full shows the blurred world behind glass panels. Less keeps them nearly opaque. Off makes them solid (fastest).",
+            ("Full", () => SetGlass(Pane.FULL), () => Pane.See == Pane.FULL),
+            ("Less", () => SetGlass(Pane.LESS), () => Pane.See == Pane.LESS),
+            ("Off", () => SetGlass(Pane.OFF), () => Pane.See == Pane.OFF));
     }
 
     static void Full(bool on)

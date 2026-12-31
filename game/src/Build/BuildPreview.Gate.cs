@@ -33,17 +33,20 @@ public partial class BuildPreview
 
         void MouseMove(Vector2 p)
         {
-            Input.WarpMouse(p);
             Input.ParseInputEvent(new InputEventMouseMotion { Position = p, GlobalPosition = p });
             Input.FlushBufferedEvents();
         }
         void MouseClick(Vector2 p, bool press)
         {
-            Input.WarpMouse(p);
             Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = press, Position = p, GlobalPosition = p });
             Input.FlushBufferedEvents();
         }
-        void PressKey(Key key, bool shift = false) => Input.ParseInputEvent(new InputEventKey { Keycode = key, Pressed = true, ShiftPressed = shift });
+        void PressKey(Key key, bool shift = false)
+        {
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, Pressed = true, ShiftPressed = shift });
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, Pressed = false, ShiftPressed = shift });
+            Input.FlushBufferedEvents();
+        }
 
         try
         {
@@ -278,7 +281,7 @@ public partial class BuildPreview
             var winHit = winRay is { } wr ? Edit.HitWall(_build.Session.Model, wr, 0) : null;
             Check("B6_window_replacement_preview_fits_for_zero",
                 _build.Slip != null && _build.Slip.Fits && Math.Abs(_build.Slip.Cost) < 0.01,
-                $"fits={_build.Slip?.Fits}, cost={_build.Slip?.Cost ?? -1:0}, tool={_build.Tool?.Id}, addedWin={addedWin.Ok}, hit={winHit?.WallId}@{winHit?.Along:0.##}");
+                $"fits={_build.Slip?.Fits}, cost={_build.Slip?.Cost ?? -1:0}, tool={_build.Tool?.Id}, addedWin={addedWin.Ok}, hit={winHit?.WallId}@{winHit?.Along:0.##}, win={winScreen.X:0},{winScreen.Y:0}, lastMouse={_build.LastMouse.X:0},{_build.LastMouse.Y:0}");
 
             _build.Choose("lamp");
             await Frames(2);

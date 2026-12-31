@@ -95,6 +95,7 @@ public partial class BuildMode : Node3D
     double _keyRepeatCooldown;
     Vector2 _heldDir;
     public bool IsInteracting => _drag != null || _drawing;
+    internal Vector2 LastMouse => _mouse;
 
     /// <summary>The slip shown beside a piece being placed or selected (design section 12; passive information only).</summary>
     public sealed record BuildSlip(
