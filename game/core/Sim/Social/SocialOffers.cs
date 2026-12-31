@@ -499,7 +499,7 @@ public static class SocialOffers
         var partnerId = existing.MemberIds.FirstOrDefault((id) => id != actor.Id) ?? target.Id;
         var move = MoveFor(actor, spot, existing.Story, partnerId, existing.Remaining);
         var seated = SocialModel.PostureOf(actor) == "sit" || SocialModel.PostureOf(actor) == "eat";
-        return new SocialResult($"You join {First(target)}.", true, false, new List<string>(), seated ? new List<SocialMove>() : new List<SocialMove> { move });
+        return new SocialResult($"You join {First(target)}.", actor.Role == "player", false, new List<string>(), seated ? new List<SocialMove>() : new List<SocialMove> { move });
     }
 
     /// <summary>Ask, and let the other person accept, refuse, or change it.</summary>
@@ -508,7 +508,7 @@ public static class SocialOffers
         if (offerId == "leave")
         {
             Actions.LeaveTalk(world, actor);
-            return new SocialResult($"You step away from {First(target)}.", true, false, new List<string>(), new List<SocialMove>());
+            return new SocialResult($"You step away from {First(target)}.", actor.Role == "player", false, new List<string>(), new List<SocialMove>());
         }
         if (offerId == "join")
         {
