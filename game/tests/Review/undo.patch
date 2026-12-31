@@ -1,0 +1,97 @@
+diff --git a/game/core/Sim/Actions.Progress.cs b/game/core/Sim/Actions.Progress.cs
+index 32304a2b..b360989c 100644
+--- a/game/core/Sim/Actions.Progress.cs
++++ b/game/core/Sim/Actions.Progress.cs
+@@ -22,7 +22,6 @@ public static partial class Actions
+ 
+     static bool StepFree(World world, Agent agent, double x, double z, bool squeeze = false)
+     {
+-        if (x is > 76 and < 84 && z is > -25 and < -19.5 && LifeStages.Young(agent.Life?.Stage ?? LifeStages.Of(Aging.YearsOf(agent)))) return false;
+         var story = StoryOf(agent);
+         if (Grid.BodyBlocked(x, z, Grid.BODY_RADIUS, story))
+         {
+diff --git a/game/core/Sim/Layout.cs b/game/core/Sim/Layout.cs
+index a39055b8..d645c44b 100644
+--- a/game/core/Sim/Layout.cs
++++ b/game/core/Sim/Layout.cs
+@@ -78,7 +78,6 @@ public static partial class Layout
+             .Where((prop) => prop.Block != null)
+             .Select((prop) => new Box(prop.X, prop.Z, prop.Block!.Sx, prop.Block.Sz))
+             .Concat(ASH_SOLIDS)
+-            .Concat(Station.Pieces.Select(p => p.Bounds))
+             .ToArray();
+ 
+         /// <summary>The layout piece each solid footprint is (null: one of Ash's extra solids), by index.</summary>
+@@ -86,7 +85,6 @@ public static partial class Layout
+             .Where((prop) => prop.Block != null)
+             .Select((prop) => (string?)prop.Id)
+             .Concat(ASH_SOLIDS.Select((box) => box.X == 6.55 || ASH_FLOWER_BEDS.Any((bed) => bed.X == box.X && bed.Z == box.Z) ? UNDRAWN : null))
+-            .Concat(Station.Pieces.Select(_ => (string?)null))
+             .ToArray();
+     }
+ 
+@@ -198,7 +196,6 @@ public static partial class Layout
+ 
+     public static Chunk? ChunkContaining(double x, double z)
+     {
+-        if (DistanceToAabb(x, z, Station.Chunk.Bounds) == 0) return Station.Chunk;
+         Chunk? best = null;
+         var bestArea = double.PositiveInfinity;
+         foreach (var chunk in CHUNKS)
+diff --git a/game/core/Sim/Life/LifeSave.cs b/game/core/Sim/Life/LifeSave.cs
+index 45046c0f..6340e6e1 100644
+--- a/game/core/Sim/Life/LifeSave.cs
++++ b/game/core/Sim/Life/LifeSave.cs
+@@ -93,7 +93,7 @@ public static class LifeSave
+     /// </summary>
+     internal static void LetGo(World world)
+     {
+-        if (world.Life is not { } state) return;
++        if (world.Life is not { } state || true) return;
+         var ids = new HashSet<string>(world.Agents.Select((agent) => agent.Id));
+         var homes = new HashSet<string>(world.Households.Select((home) => home.Id));
+         foreach (var bond in state.Bonds)
+diff --git a/game/core/Sim/Work/Careers.cs b/game/core/Sim/Work/Careers.cs
+index d1d2f382..68da5ee7 100644
+--- a/game/core/Sim/Work/Careers.cs
++++ b/game/core/Sim/Work/Careers.cs
+@@ -51,10 +51,10 @@ public static partial class Careers
+     static readonly Dictionary<string, CareerStep[]> MORE = new()
+     {
+         ["print-shop"] = new[] { Rung("press-foreman", "Press foreman", 10) },
+-        ["stall-keeper"] = new[] { Rung("stall-buyer", "Stall buyer", 5), Rung("stall-partner", "Stall partner", 8), Rung("organiser", "Market organiser", 10), Rung("chair", "Market chair", 13) },
++        ["stall-keeper"] = new[] { Rung("stall-buyer", "Stall buyer", 5), Rung("stall-partner", "Stall partner", 8) },
+         ["orchard"] = new[] { Rung("row-keeper", "Row keeper", 7), Rung("orchard-steward", "Orchard steward", 10) },
+         ["kiln-tender"] = new[] { Rung("glazer", "Glazer", 9), Rung("kiln-master", "Kiln master", 12) },
+-        ["clinic"] = new[] { Rung("ward-keeper", "Ward keeper", 10), Rung("clinic-steward", "Clinic steward", 13), Rung("rounds-lead", "Rounds lead", 15), Rung("clinic-director", "Clinic director", 17) },
++        ["clinic"] = new[] { Rung("ward-keeper", "Ward keeper", 10), Rung("clinic-steward", "Clinic steward", 13) },
+         ["reading-room"] = new[] { Rung("cataloguer", "Cataloguer", 8), Rung("head-reader", "Head reader", 11) },
+     };
+ 
+@@ -152,7 +152,7 @@ public static partial class Careers
+         var effort = 0.5 + (agent.Needs.Energy - 50) / 100 * 0.3 + Math.Clamp(life.Mood, -50, 50) / 50 * 0.12 + (Needs.TraitAxis(agent.Traits.Diligence, 0.5) - 0.5) * 0.2;
+         if (agent.Needs.Hunger < 25) effort -= 0.1;
+         if (crew != null) effort += Skills.Level(agent, crew.Main) * 0.06 + Skills.Level(agent, crew.Second) * 0.025;
+-        effort -= Math.Max(0, rung) * (careerId == Police ? 0.035 : careerId is "clinic" or "stall-keeper" ? 0.045 : 0.07);
++        effort -= Math.Max(0, rung) * 0.07;
+         effort += (life.Work?.Crew ?? 0) / 100 * 0.05;
+         effort += life.Work?.Way switch { "push" => 0.14, "easy" => -0.14, "help" => -0.04, "learn" => -0.04, _ => 0 };
+         return Math.Clamp(effort, 0, 1);
+@@ -434,7 +434,7 @@ public static partial class Careers
+         if (!On(world) || agent.Life == null || LifeStages.Young(agent.Life.Stage)) return list;
+         var own = JobOf(world, agent.Id)?.CareerId;
+         var week = Math.Floor(world.Clock.Day / 7);
+-        foreach (var site in Workplaces.AllSites)
++        foreach (var site in Workplaces.WORK_SITES)
+         {
+             if (site.CareerId == own || CareerOf(site.CareerId) is not { } career || CrewOf(career.Id) is not { } crew) continue;
+             var held = Holders(world, career.Id);
+@@ -593,7 +593,7 @@ public static partial class Careers
+         if (!Real(book.At)) book.At = null;
+         book.Boss = Math.Clamp(F(book.Boss), -100, 100);
+         book.Crew = Math.Clamp(F(book.Crew), -100, 100);
+-        book.Above = Math.Clamp(Math.Floor(F(book.Above)), 0, 4);
++        book.Above = Math.Clamp(Math.Floor(F(book.Above)), 0, 2);
+         if (book.Experience is double earned) book.Experience = Math.Clamp(F(earned), 0, 20);
+         book.Warned = Math.Clamp(Math.Floor(F(book.Warned)), 0, 2);
+         if (book.Way == "steady" || WAYS.All((item) => item.Id != book.Way)) book.Way = null;

@@ -109,3 +109,18 @@ jobs:
           echo "name=${{ matrix.ref && 'before' || 'after' }}" >> $GITHUB_ENV
       - uses: actions/upload-artifact@v4
         with: {name: 'off-${{ env.name }}', path: off.txt}
+  undo:
+    if: contains(github.event.head_commit.message, '[undo]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          git apply game/tests/Review/undo.patch
+          dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+          for n in $(seq 1 10); do echo "$((974000+n)) 84 off lane"; echo "$((974100+n)) 84 off game"; echo "$((974200+n)) 84 mine game"; done |
+            xargs -P4 -I{} sh -c 'REVIEW_OFF="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ReviewOff --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth"; true' > off.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: off-undo, path: off.txt}
