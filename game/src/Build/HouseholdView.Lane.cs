@@ -12,7 +12,8 @@ public partial class HouseholdView
 {
     // One imported run has a solid, lining, sash and glass. Its number and lamps
     // are children of the solid. Only a change to the cuts retires the run.
-    sealed record Recut(Material? Skin, Material? Lining, int Side, List<MeshInstance3D> Trim);
+    sealed record Recut(Material? Skin, Material? Lining, int Side, List<MeshInstance3D> Trim,
+        Material Casing, Material Pane);
     readonly Dictionary<string, Recut> _recut = new();
     public List<Node3D> Replaced { get; } = new();
 
@@ -86,7 +87,10 @@ public partial class HouseholdView
         // A door is cut between two runs of the same outer material.
         solid ??= lane.Walls.Find(m => m.Name.ToString().EndsWith("_solid"));
         var trim = new List<MeshInstance3D>();
-        _recut[wall.Id] = new(solid?.Mesh.SurfaceGetMaterial(0), lining?.Mesh.SurfaceGetMaterial(0), side, trim);
+        var sash = run.Find(m => m.Name.ToString().EndsWith("_trim")) ??
+            lane.Walls.Find(m => m.Name.ToString().EndsWith("_trim"));
+        _recut[wall.Id] = new(solid?.Mesh.SurfaceGetMaterial(0), lining?.Mesh.SurfaceGetMaterial(0), side, trim,
+            sash?.Mesh.SurfaceGetMaterial(0) ?? Trim, view.Materials.Glass.Pane);
 
         bool Kept(Vector3 point)
         {
@@ -131,6 +135,39 @@ public partial class HouseholdView
             result.SurfaceSetMaterial(result.GetSurfaceCount() - 1, mesh.SurfaceGetMaterial(s));
         }
         return result;
+    }
+
+    // Keep the chosen sash layout, the kit's hardware and its interior detail.
+    // The lane's glass uses world position for occupancy and curtain light. Share
+    // its material directly so there is no second clock or per-window registration.
+    static void FitLaneWindow(Node3D piece, Opening window, WallSegment wall, Recut run)
+    {
+        foreach (var mesh in BuildKit.Meshes(piece))
+        {
+            var name = mesh.Name.ToString();
+            if (name == "SashDetail") continue;
+            mesh.MaterialOverride = name.Contains("glass", StringComparison.OrdinalIgnoreCase) ? run.Pane : run.Casing;
+        }
+
+        // The lane casings are 9 cm wide. The stool projects 15 cm from the boards
+        // and the apron finishes 14 cm below the opening. These measures are fixed
+        // even for the wide and tall kits, which scale to the size of the opening.
+        var width = (float)window.Width;
+        var height = (float)window.Height;
+        var face = run.Side * (float)wall.Thickness / 2;
+        var shapes = new Shapes();
+        void Board(float x0, float y0, float x1, float y1, float projection)
+        {
+            var back = face - run.Side * .02f;
+            var front = face + run.Side * projection;
+            shapes.Box(new(x0, y0, Mathf.Min(back, front)), new(x1, y1, Mathf.Max(back, front)), _ => run.Casing);
+        }
+        Board(-.09f, 0, 0, height, .047f);
+        Board(width, 0, width + .09f, height, .047f);
+        Board(-.09f, height, width + .09f, height + .09f, .052f);
+        Board(-.14f, -.07f, width + .14f, 0, .15f);
+        Board(-.09f, -.14f, width + .09f, -.07f, .047f);
+        piece.AddChild(new MeshInstance3D { Name = "LaneCasing", Mesh = shapes.Commit(), Scale = Vector3.One / piece.Scale });
     }
 
     // Ash alone has physical overlapping boards. Match the measured slope,

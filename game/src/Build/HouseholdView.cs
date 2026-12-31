@@ -520,6 +520,7 @@ void fragment() {
             (float)opening.Width / (door ? BuildKit.DoorWidth : BuildKit.WindowWidth),
             (float)opening.Height / (door ? BuildKit.DoorHeight : BuildKit.WindowHeight),
             (float)wall.Thickness / BuildKit.WallThickness);
+        if (!door && _recut.TryGetValue(wall.Id, out var run)) FitLaneWindow(piece, opening, wall, run);
         Tag(piece, "opening", Stories.StoryOf(wall.Story), wall.Id);
         piece.SetMeta("hearth_opening_id", opening.Id);
         foreach (var mesh in BuildKit.Meshes(piece))

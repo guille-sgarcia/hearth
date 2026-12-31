@@ -142,6 +142,7 @@ public partial class HomeCheck : Node
             {
                 build.Enter(world, camera, lane, home);
                 build.SetWalls("up");
+                build._Process(1.0 / 60);
                 var parts = build.Household;
                 var label = parts.FindChild($"HouseNumber_{id}", true, false) as MeshInstance3D;
                 var copied = label?.IsVisibleInTree() == true;
@@ -197,6 +198,12 @@ public partial class HomeCheck : Node
             Require(Math.Abs((vertices.Min() + vertices.Max()) / 2 - (wall.A.X + other.Along + other.Width / 2)) < .01, id + " lost the neighbouring pane");
             Require(played.GetNodeOrNull($"Window_{pane.Id}") != null && played.GetNodeOrNull($"Window_{other.Id}") == null,
                 id + " wrong window redrawn");
+            var fitted = played.GetNode<Node3D>($"Window_{pane.Id}");
+            var casing = fitted.GetNode<MeshInstance3D>("LaneCasing");
+            var laneTrim = house.Runs[wall.Id].Single(n => n.Name.ToString().EndsWith("_trim"));
+            Require(casing.GetActiveMaterial(0) == laneTrim.GetActiveMaterial(0), id + " different casing paint");
+            Require(BuildKit.Meshes(fitted).Single(n => n.Name.ToString().Contains("glass")).GetActiveMaterial(0) ==
+                lane.Materials.Glass.Pane, id + " pane does not follow the lane lighting");
             played.Free();
             var changed = Model.CloneModel(model);
             changed.Openings.Remove(changed.Openings.First(o => o.Kind == "window" && o.WallId != wall.Id));
