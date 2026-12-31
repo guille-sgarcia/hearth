@@ -21,7 +21,8 @@ public sealed class RingOffers
     public const int Most = 8;
     public const string FRIENDLY = "Friendly", TALK = "Talk about", ROMANCE = "Romance", MEAN = "Mean";
     public static readonly string[] Groups = [FRIENDLY, TALK, ROMANCE, MEAN];
-    const int Quick = 4;
+    public const string LEAVE = "leave";
+    const int Quick = 3;
 
     readonly Dictionary<string, List<RingEntry>> rings = new();
 
@@ -39,7 +40,7 @@ public sealed class RingOffers
     /// <summary>How likely an offer is wanted at once; 0 is not on the first ring.</summary>
     static int Weight(HudCardItem item, bool topics) => item.Id switch
     {
-        "leave" or "join" => 9,
+        "join" => 9,
         Chatter.TOPIC_PREFIX + "small_talk" => 8,
         "apology" => 7,
         _ when item.Id.StartsWith("apology_for:") => 7,
@@ -64,7 +65,7 @@ public sealed class RingOffers
         var root = first.Select((i) => new RingEntry(i.Label, i)).ToList();
         foreach (var group in Groups)
         {
-            var ring = all.Where((i) => !first.Contains(i) && GroupOf(i) == group).OrderBy((i) => Can(i) ? 0 : 1).Select((i) => new RingEntry(i.Label, i)).ToList();
+            var ring = all.Where((i) => !first.Contains(i) && i.Id != LEAVE && GroupOf(i) == group).OrderBy((i) => Can(i) ? 0 : 1).Select((i) => new RingEntry(i.Label, i)).ToList();
             // (A ring for one offer is a press too many.)
             if (ring.Count == 1 && Can(ring[0].Item!)) root.Add(ring[0]);
             else if (ring.Count > 0)
@@ -73,11 +74,26 @@ public sealed class RingOffers
                 root.Add(new RingEntry(group + "…", null, group));
             }
         }
+        // (The one plain way to end it, last, whatever else there is.)
+        root.AddRange(all.Where((i) => i.Id == LEAVE).Select((i) => new RingEntry(i.Label, i)));
         rings[""] = root;
     }
 
     /// <summary>Whether there is such a ring now.</summary>
     public bool Has(string ring) => rings.ContainsKey(ring);
+
+    /// <summary>The first ring, and its part, that shows something refused; null when nothing is.</summary>
+    public (string Ring, int Page)? Refused()
+    {
+        foreach (var ring in Groups.Prepend("").Where(Has))
+            for (var page = 0; ; page++)
+            {
+                var pills = Ring(ring, page);
+                if (pills.Exists((e) => !string.IsNullOrEmpty(e.Item?.Refusal))) return (ring, page);
+                if (!pills.Exists((e) => e.Item == null && !e.Back && e.Opens == ring && e.Page == page + 1)) break;
+            }
+        return null;
+    }
 
     /// <summary>The pills of a ring, the likeliest first, and at the end the way on and the way back.</summary>
     public List<RingEntry> Ring(string ring, int page = 0)

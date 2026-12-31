@@ -304,7 +304,7 @@ public partial class Main : Node3D
             _bench = new Bench(new Bench.Hooks { Session = _session, People = _people, Camera = _camera, View = _view, Air = _air, Look = (at) => _lookAt = at }, bench, benchShots, benchStops, benchFrames) { EffectCosts = benchEffects };
             AddChild(_bench);
         }
-        picture.Apply(GetViewport(), _air.Env, _air.Sun);
+        ApplyPicture(picture);
         // (A still and the bench want the same picture every time.)
         if (_shot == null && bench == null) AddChild(new FrameKeeper());
         // A still's --picture is for that still: it does not change the player's saved choice.
@@ -387,6 +387,7 @@ public partial class Main : Node3D
     void ApplyPicture(PictureSettings settings)
     {
         settings.Apply(GetViewport(), _air.Env, _air.Sun);
+        Hearth.Hud.Glass.Pane.Follow();
     }
 
     Bench? _bench;
@@ -408,6 +409,8 @@ public partial class Main : Node3D
     {
         _hud = new GameHud { Name = "Hud" };
         AddChild(_hud);
+        var haze = Hearth.Hud.Glass.Haze.On(_air.World, GetViewport());
+        if (haze != null) _hud.TreeExiting += haze.Leave;
         _hud.Attach(_session);
         _hud.Project = (p) => _camera.IsPositionBehind(p) ? null : _camera.UnprojectPosition(p);
         _hud.Anchor = (id) => _people.DrawnAt(id);

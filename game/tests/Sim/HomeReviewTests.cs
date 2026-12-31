@@ -144,9 +144,11 @@ public class HomeReviewTests
         w.Building = BuildLife.AdoptStructure(Sample.CreateHousehold("old", "birch-house"), "birch-house");
         w.Building.Walls[0].Paid = 5;
         var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, typeScriptOnly: true));
-        Assert.Equal(Marks(w) + 5, Marks(copy));
+        static double Birch(World world) => world.Economy.Households.Single(h => h.Id == "birch").Marks;
+        Assert.Equal(Marks(w), Marks(copy));
+        Assert.Equal(Birch(w) + 5, Birch(copy));
         Assert.Equal(0, Cost.ChargedTotal(copy.Building));
-        Assert.Equal(Marks(copy), Marks(SaveFormat.LoadWorld(SaveFormat.SaveWorld(copy))));
+        Assert.Equal(Birch(copy), Birch(SaveFormat.LoadWorld(SaveFormat.SaveWorld(copy))));
     }
 
     [Fact]

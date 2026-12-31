@@ -394,11 +394,12 @@ public partial class GameHud : CanvasLayer
         var from = new Vector2(size.X - Edge, top.Position.Y + top.Size.Y + 14);
         var bottom = corner.Y - pages.RecapTaken * OldScale / AppliedScale;
         aside.Place(from, bottom);
+        if (popups.Open().Any((open) => open != card.Root && open.GetGlobalRect().Position.X > size.X / 2)) aside.Place(from, bottom, beside: true);
         foreach (var open in popups.Open())
         {
             if (open == card.Root || !open.GetGlobalRect().Intersects(new Rect2(aside.Position, aside.Size))) continue;
             from.X = Mathf.Min(from.X, open.GetGlobalRect().Position.X - 14);
-            aside.Place(from, bottom);
+            aside.Place(from, bottom, beside: true);
         }
         StepAside();
         Ordered();
@@ -511,6 +512,9 @@ public partial class GameHud : CanvasLayer
 
     public void CloseCard() => card.Close();
 
+    /// <summary>What the played person's own tile and the orange pill say already.</summary>
+    bool Known(string line) => State is { } s && s.Name.Split(' ')[0] is { Length: > 0 } me && (line == $"{me} is starving" || line == $"{me} is exhausted");
+
     // ---- Toasts
 
     /// <summary>A short line at the top (hud.toast). Repeats of the line on show restart its timer.</summary>
@@ -571,7 +575,7 @@ public partial class GameHud : CanvasLayer
 
     void Step(double delta)
     {
-        while (notices.TryDequeue(out var line)) if (line != session?.State?.Question?.Line) Toast(line);
+        while (notices.TryDequeue(out var line)) if (line != session?.State?.Question?.Line && !Known(line)) Toast(line);
         if (toasts.GetChildCount() > 0)
         {
             var now = (double)Godot.Time.GetTicksMsec();

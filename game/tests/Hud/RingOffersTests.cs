@@ -86,6 +86,8 @@ public class RingOffersTests
         card.Items.Add(new("propose", "Propose", false, "") { Refusal = "Too soon" });
         var romance = Check(card).Ring(RingOffers.ROMANCE);
         Assert.Equal(["Too soon", "Too soon"], romance.Where((p) => p.Item != null).Select((p) => p.Item!.Refusal));
+        Assert.Equal((RingOffers.ROMANCE, 0), Check(card).Refused());
+        Assert.Null(Check(Person("chat", "kind", "gift", "present")).Refused());
     }
 
     [Theory]
@@ -96,4 +98,12 @@ public class RingOffersTests
     [InlineData(40)]
     public void ALongListGoesOnRingByRing(int count) =>
         Check(new HudCard("thing", "object", "Thing", "", Enumerable.Range(0, count).Select((i) => new HudCardItem($"o{i}", $"Offer {i}", i % 5 == 4, "")).ToList(), 0, 0, 0, 0, 0, 0));
+
+    [Fact]
+    public void InATalkTheLikeliestIsMoreOfItAndTheWayOutStandsLast()
+    {
+        var root = Check(Person("leave", "chat", "kind", "joke", "gift", "present", "argue", "insult")).Ring("");
+        Assert.Equal("topic:small_talk", root[0].Item!.Id);
+        Assert.Equal(RingOffers.LEAVE, root[^1].Item!.Id);
+    }
 }

@@ -12,13 +12,13 @@ namespace Hearth.Hud.Rest;
 /// the name, the household's marks and the others' heads. Over it the causes of the mood, a tile each. The portrait opens the mood, a
 /// tile its cause, the marks the purse, a head plays that person.
 /// </summary>
-public sealed partial class WhoBlock : Control
+public sealed partial class WhoBlock : Control, Pane.IGround
 {
     /// <summary>The panel's size, and how far they and the tiles rise over it.</summary>
     const float Wide = 476, High = 172, Rise = 72;
     const int Tiles = 4;
 
-    readonly GlassPart panel = new(Glaze.Panel);
+    readonly GlassPart panel = new(Glaze.Panel) { Ground = true };
     readonly Portrait portrait = new() { Name = "Portrait" };
     readonly Label person = Kit.Words("", 27, 760);
     readonly PurseTag purse = new() { Name = "Purse", Tip = "The purse: costs and wishes" };
@@ -51,6 +51,7 @@ public sealed partial class WhoBlock : Control
         portrait.Twice += near;
         purse.Pressed += money;
         purse.MinimumSizeChanged += Lay;
+        mates.Resized += Lay;
         Size = new Vector2(Wide, Rise + High);
         Lay();
     }
@@ -86,13 +87,15 @@ public sealed partial class WhoBlock : Control
 
     void Lay()
     {
-        (panel.Position, panel.Size) = (new Vector2(0, Rise), new Vector2(Wide, High));
+        var wide = Mathf.Max(Wide, 248 + mates.Size.X + 10);
+        (panel.Position, panel.Size) = (new Vector2(0, Rise), new Vector2(wide, High));
+        if (Size.X != wide) Size = new Vector2(wide, Rise + High);
         (portrait.Position, portrait.Size) = (new Vector2(10, 0), new Vector2(220, Rise + High - 10));
         const float left = 248;
         person.Position = new Vector2(left, Rise + 20);
         person.Size = person.GetCombinedMinimumSize();
         purse.Size = purse.GetCombinedMinimumSize();
-        purse.Position = new Vector2(Wide - 10 - purse.Size.X, Rise + 18);
+        purse.Position = new Vector2(wide - 10 - purse.Size.X, Rise + 18);
         mates.Position = new Vector2(left, Rise + High - 20 - Housemates.High);
         for (var i = 0; i < Tiles; i++) (tiles[i].Position, tiles[i].Size) = (new Vector2(left + i * 55, 14), new Vector2(46, 46));
     }
@@ -112,8 +115,8 @@ public sealed partial class WhoBlock : Control
             word.RotationDegrees = -90;
             Kit.Lit(word, true);
             // (Its dark edge goes with the ground: green, blue, red.)
-            word.AddThemeColorOverride("font_outline_color", new Color(Kit.Ink, 0.16f));
-            word.AddThemeColorOverride("font_shadow_color", new Color(Kit.Ink, 0.22f));
+            word.AddThemeColorOverride("font_outline_color", new Color(Kit.Ink, 0.3f));
+            word.AddThemeColorOverride("font_shadow_color", new Color(Kit.Ink, 0.42f));
             Face.AddChild(word);
             Face.AddChild(bust);
         }
@@ -179,10 +182,12 @@ public sealed partial class MoodTile : KitButton
     public void Paint(HudCause? cause)
     {
         if (Visible != (cause != null)) Visible = cause != null;
-        if (cause == null || cause == Cause) { Cause = cause; return; }
+        // (How much it weighs changes by the minute and is not on the tile.)
+        var same = cause != null && Cause is { } had && had.Label == cause.Label && had.Memory == cause.Memory && had.Value < 0 == cause.Value < 0;
         Cause = cause;
+        if (cause == null || same) return;
         icon.Texture = HudIcons.Get(HudIcons.Cause(cause));
-        Tip = $"{cause.Label}{(cause.Memory.Length > 0 ? " · press for why" : "")}";
+        Tip = $"{cause.Label}{(cause.Evidence?.Text is { Length: > 0 } behind && behind != cause.Memory ? $" · {behind}" : "")}{(cause.Memory.Length > 0 ? " · press for why" : "")}";
         Again();
     }
 

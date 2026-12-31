@@ -48,7 +48,7 @@ public sealed partial class RoundButton : KitButton
                 dot.Draw += () =>
                 {
                     dot.DrawCircle(new Vector2(9, 9), 9, Kit.White, true, -1, true);
-                    dot.DrawCircle(new Vector2(9, 9), 6.5f, Kit.LowInk, true, -1, true);
+                    dot.DrawCircle(new Vector2(9, 9), 6.5f, Kit.News, true, -1, true);
                 };
             }
             dot.Visible = value;

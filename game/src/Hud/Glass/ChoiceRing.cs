@@ -21,14 +21,15 @@ public static class ChoiceRing
     const float Gap = 12;
 
     /// <summary>The boxes of a ring round 0, 0. <paramref name="clear"/> is the half size of what must stay free in the middle (a head, a chair).</summary>
+    /// <param name="noneUnder">Nothing under the middle: somebody stands there.</param>
     /// <param name="last">The last one belongs under the middle (More…, Back); without it an odd one out goes there.</param>
-    public static List<Box> Round(IReadOnlyList<(float W, float H)> pills, float clear, bool last)
+    public static List<Box> Round(IReadOnlyList<(float W, float H)> pills, float clear, bool last, bool noneUnder = false)
     {
         var made = new Box[pills.Count];
         if (pills.Count == 0) return [];
         var high = 0f;
         foreach (var p in pills) high = Math.Max(high, p.H);
-        var under = pills.Count > 1 && (last || pills.Count % 2 == 0) ? pills.Count - 1 : -1;
+        var under = !noneUnder && pills.Count > 1 && (last || pills.Count % 2 == 0) ? pills.Count - 1 : -1;
         var sides = pills.Count - 1 - (under > 0 ? 1 : 0);
         var rows = (sides + 1) / 2;
         // Two rows stand apart, one over and one under the middle; more of them close up.
@@ -54,13 +55,16 @@ public static class ChoiceRing
     static Box Centred(float x, float y, (float W, float H) p) => new(x - p.W / 2, y - p.H / 2, p.W, p.H);
 
     /// <summary>The ring round (<paramref name="x"/>, <paramref name="y"/>), moved as little as it must be to touch none of <paramref name="keeps"/> and stay in <paramref name="room"/>; null when there is no such place. The crown is what stands over the ring (its name) and moves with it.</summary>
-    public static (List<Box> Pills, float X, float Y, Box Crown)? Place(IReadOnlyList<(float W, float H)> pills, float x, float y, float clear, bool last, IReadOnlyList<Box> keeps, Box room, (float W, float H) crown = default)
+    public static (List<Box> Pills, float X, float Y, Box Crown)? Place(IReadOnlyList<(float W, float H)> pills, float x, float y, float clear, bool last, IReadOnlyList<Box> keeps, Box room, (float W, float H) crown = default, (float X, float Y)? other = null, bool noneUnder = false)
     {
-        var ring = Round(pills, clear, last);
+        var ring = Round(pills, clear, last, noneUnder);
         var over = ring.Count == 0 ? default : Centred(0, ring[0].Y - Gap - crown.H / 2, crown);
         if (crown.H > 0) ring.Add(over);
         bool Free(float ax, float ay)
         {
+            // (Moved away, it is still nearer to whom it is round than to the other one, or it would seem to be round them.)
+            static float Far(float dx, float dy) => dx * dx + dy * dy;
+            if ((ax, ay) != (x, y) && other is { } o && Far(ax - o.X, ay - o.Y) < Far(ax - x, ay - y) * 1.4f) return false;
             foreach (var box in ring)
             {
                 var at = box.Moved(ax, ay);

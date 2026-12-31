@@ -63,6 +63,7 @@ public partial class BuildMode : Node3D
     Node3D _ghostRoot = null!;
 
     HouseholdModel _entryModel = null!;
+    HouseholdModel _opened = null!;
     string _previousLot = "";
     bool _hadLot;
     EconomySnapshot? _entryPurse;
@@ -176,6 +177,7 @@ public partial class BuildMode : Node3D
         _previousLot = world.BuildingLot;
         _hadLot = world.Buildings.TryGetValue(opened.ResidencePlaceId, out var original);
         _entryModel = Model.CloneModel(original ?? opened);
+        _opened = Model.CloneModel(opened);
         _entryRevision = world.BuildRevision;
         _entryPurse = new EconomySnapshot(world.Economy, world.Agents.ToDictionary((a) => a.Id, (a) => a.Money));
         _session = new BuildingSession("cinder-lane", opened);
@@ -282,7 +284,7 @@ public partial class BuildMode : Node3D
     /// <summary>Done: <see cref="Closed"/>(true). The listener calls <c>Exit(true)</c>; with none, build mode exits itself.</summary>
     public void Done()
     {
-        if (HomePlots.ExitRefusal(_world, _session.Model) is { } why)
+        if (HomePlots.ExitRefusal(_world, _session.Model, _opened) is { } why)
         {
             Toast($"{why} before leaving your home");
             return;

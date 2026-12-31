@@ -44,14 +44,14 @@ shot script-14-recap-open.png
 
 # The journal, and a line that leads to someone.
 key J
-expect open Journal
+expect open JournalSheet
 expect not open Recap
 shot script-15-journal.png
-click hud Journal/Jonah
-click hud Journal/See Jonah
-expect not open Journal
+click hud JournalSheet/Jonah
+click hud JournalSheet/See Jonah
+expect not open JournalSheet
 expect near jonah
 key J
-expect open Journal
+expect open JournalSheet
 key Escape
-expect not open Journal
+expect not open JournalSheet

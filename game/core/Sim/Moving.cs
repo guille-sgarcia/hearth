@@ -20,10 +20,12 @@ public sealed record HomeOffer(string Lot, string Name, double Price, double Ren
     }.Where(x => x != null));
 }
 
+public sealed record MoveProgress(string Stage, int Done, int Total);
+
 public static partial class HomeHousing
 {
     static IEnumerable<FurniturePiece> Belongings(HouseholdModel? shell) =>
-        shell?.Furniture.Where(p => p.Builtin == null && p.Paid != 0) ?? Enumerable.Empty<FurniturePiece>();
+        shell?.Furniture.Where(p => p.Paid > 0 || p.Builtin == null && p.Paid == null) ?? Enumerable.Empty<FurniturePiece>();
 
     static double Proceeds(World world, Household home, bool sell)
     {
@@ -63,12 +65,16 @@ public static partial class HomeHousing
     }
 
     // Pack into copies. A refusal must leave both houses and the purse untouched.
-    static bool Pack(World world, Household home, string lot, bool sell)
+    static bool Pack(World world, Household home, string lot, bool sell, Action<MoveProgress>? progress, out double refund, out int fitted)
     {
+        refund = 0;
+        fitted = 0;
         var old = world.Buildings.GetValueOrDefault(home.HomeChunkId);
         var infant = Family.InfantsAt(world, home.Id).Any();
-        var take = !sell && Belongings(old).Any();
-        if (!infant && !Belongings(old).Any()) return true;
+        var items = Belongings(old).OrderByDescending(p => p.Footprint.Width * p.Footprint.Depth).ToList();
+        progress?.Invoke(new("Packing", 0, items.Count));
+        var take = !sell && items.Count > 0;
+        if (!infant && items.Count == 0) return true;
         var source = old == null ? null : Model.CloneModel(old);
         var target = take || (infant && world.Buildings.ContainsKey(lot)) ? BuildLife.ShellFor(world, home.Id, lot) : null;
         if (infant && target != null && !target.Furniture.Any(p => BuildLife.FixtureOfPiece(p) == "cot"))
@@ -77,23 +83,37 @@ public static partial class HomeHousing
             if (target == null) return false;
         }
         var carried = new Dictionary<string, string>();
-        foreach (var piece in Belongings(old).OrderByDescending(p => p.Footprint.Width * p.Footprint.Depth))
+        var plan = take && target != null ? new Furnish.Unloading(target) : null;
+        for (int i = 0; i < items.Count; ++i)
         {
+            var piece = items[i];
+            progress?.Invoke(new(sell ? "Selling" : "Finding places", i, items.Count));
             if (take && target != null)
             {
                 var id = piece.Id;
                 for (var n = 2; target.Furniture.Any(p => p.Id == id); n++) id = $"{piece.Id}-{n}";
-                var packed = piece with { Id = id };
-                if (Furnish.FindSpace(target, packed) is not { } next) return false;
-                target = next;
-                if (source!.Storage.TryGetValue(piece.Id, out var storage)) target.Storage[id] = storage;
-                if (source.Beds.TryGetValue(piece.Id, out var bed)) target.Beds[id] = bed with { OccupantId = null };
-                carried[Builtins.SimId(piece, source)] = Builtins.SimId(packed, target);
+                var packed = piece.DeepCopy() with { Id = id, Builtin = null };
+                Hearth.Core.Js.JsJson.DeleteKey(packed, "builtin");
+                if (Furnish.FindSpace(target, packed, plan) is { } next)
+                {
+                    target = next;
+                    if (source!.Storage.TryGetValue(piece.Id, out var storage)) target.Storage[id] = storage;
+                    if (source.Beds.TryGetValue(piece.Id, out var bed)) target.Beds[id] = bed with { OccupantId = null };
+                    carried[Builtins.SimId(piece, source)] = Builtins.SimId(packed, target);
+                }
+                else if (piece.Paid is > 0)
+                {
+                    refund += piece.Paid.Value;
+                }
+                else return false;
             }
             source!.Furniture.RemoveAll(p => p.Id == piece.Id);
             source!.Storage.Remove(piece.Id);
             source.Beds.Remove(piece.Id);
         }
+        if (target != null && HomePlots.Find(lot) != null && HomePlots.Missing(target) != null) return false;
+        fitted = carried.Count;
+        progress?.Invoke(new("Unpacking", items.Count, items.Count));
         if (source != null)
         {
             if (infant) source.Furniture.RemoveAll(p => p.Paid == 0 &&
@@ -135,7 +155,7 @@ public static partial class HomeHousing
         return door;
     }
 
-    public static TenureResult MoveHome(World world, string householdId, string lot, bool buy = false, bool sell = false)
+    public static TenureResult MoveHome(World world, string householdId, string lot, bool buy = false, bool sell = false, Action<MoveProgress>? progress = null)
     {
         BuildLife.PublishHousehold(world);
         var offer = Homes(world, householdId, buy, sell).FirstOrDefault(o => o.Lot == lot);
@@ -149,8 +169,9 @@ public static partial class HomeHousing
             X = (house.MinX + house.MaxX) / 2, Z = (house.MinZ + house.MaxZ) / 2, Radius = 8 };
         var purse = world.Economy.Households.Single(h => h.Id == home.Id);
         var credit = Proceeds(world, home, sell);
-        var economy = Housing.MoveOnLane(world.Economy, Money.CreditMarks(purse, credit), place, buy ? 0 : offer.Rent, offer.Due + credit);
-        if (!Pack(world, home, lot, sell)) return TenureResult.Refused("The furniture won't fit. Sell it or make more room");
+        int count = Belongings(world.Buildings.GetValueOrDefault(from)).Count();
+        if (!Pack(world, home, lot, sell, progress, out var refund, out var fitted)) return TenureResult.Refused("The furniture won't fit. Sell it or make more room");
+        var economy = Housing.MoveOnLane(world.Economy, Money.CreditMarks(purse, credit + refund), place, buy ? 0 : offer.Rent, offer.Due + credit);
 
         var withBaby = Family.InfantsAt(world, home.Id).Any();
         if (withBaby) Furnish.PackCot(world, home.Id);
@@ -183,7 +204,7 @@ public static partial class HomeHousing
             // A move changes the address for the return journey. Do not interrupt work,
             // school, a conversation or any trip that still has a valid destination.
             if (Channels.ActivitiesOf(person).Any(a =>
-                    a.Type is "shift" or "talk" or "event" or "ride" ||
+                    a.Type is "shift" or "talk" or "event" or "ride" || a is { Type: "linger", WorkplaceId: not null } ||
                     (a.Type == "go" && a.Next?.Type is "shift" or "talk" or "event" or "ride" or "board" or "arrive")) ||
                 Upbringing.AtSchool(person))
             {
@@ -206,6 +227,8 @@ public static partial class HomeHousing
         if (withBaby) Furnish.Cot(world, home.Id);
         Furnish.SettleAfterMove(world, home.Id);
         Streams.ApplyStream(world);
-        return TenureResult.Done($"Moved into {offer.Name}");
+        var summary = count == 0 ? "" : sell ? $" · Sold {count} for {offer.Furniture} marks" : $" · Fitted {fitted} of {count}";
+        return TenureResult.Done($"Moved into {offer.Name}{summary}" +
+            (refund > 0 ? $" · Refunded {refund} marks for {count - fitted} that did not fit" : ""));
     }
 }

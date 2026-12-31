@@ -14,12 +14,14 @@ public static class Kit
     // ---- Colours. Never the only sign of anything: a word or an icon goes with each.
     static Color Hex(string hex) => Color.FromHtml(hex);
     /// <summary>Words, icons, and second words. All of them pass 4.5 to 1 on glass.</summary>
-    public static readonly Color Ink = Hex("#17324d"), IconInk = Hex("#1f4a73"), Soft = Hex("#48637e");
+    public static readonly Color Ink = Hex("#17324d"), IconInk = Hex("#1f4a73"), Soft = Hex("#35506a");
     /// <summary>Words on a heading, icons on what is on; and nowhere else.</summary>
     public static readonly Color White = Hex("#ffffff");
 
     /// <summary>What a pill or a button can be made of (<see cref="GlazeOf"/>): plain glass; green for the main answer and what is chosen; orange for what is low or wrong.</summary>
     public static readonly Color Clear = Hex("#f4f9fe"), Green = Hex("#86dc68"), Low = Hex("#ffa84a");
+    /// <summary>The dot of something new.</summary>
+    public static readonly Color News = Hex("#f8971d");
     /// <summary>Danger and anger, and nothing else.</summary>
     public static readonly Color Red = Hex("#c5352c");
     /// <summary>Words in green (what fits, a gain), in orange (short of, low) and in red, on glass.</summary>
@@ -44,11 +46,11 @@ public static class Kit
     /// <summary>The two colours of an emotion's ground (<c>Moods.EMOTIONS</c>): behind the portrait, on the small tiles. The word always stands beside it.</summary>
     public static (Color Top, Color Foot) Feeling(string emotion) => emotion switch
     {
-        "sad" or "lonely" => (Hex("#b4d3f5"), Hex("#74a5e0")),
-        "angry" => (Hex("#fbb8ad"), Hex("#ee8073")),
-        "hungry" or "restless" or "tense" or "uneasy" => (Hex("#ffdca0"), Hex("#f6a14b")),
-        "flirty" => (Hex("#fcc6de"), Hex("#ea88b5")),
-        "tired" or "bored" or "grubby" => (Hex("#d6dfe8"), Hex("#9fb1c3")),
+        "sad" or "lonely" => (Hex("#a5c9f2"), Hex("#5b8fd3")),
+        "angry" => (Hex("#f7a598"), Hex("#de6253")),
+        "hungry" or "restless" or "tense" or "uneasy" => (Hex("#ffcf87"), Hex("#ea8a2c")),
+        "flirty" => (Hex("#f8b2d1"), Hex("#db6a9f")),
+        "tired" or "bored" or "grubby" => (Hex("#bccad8"), Hex("#7a91a8")),
         _ => (Hex("#a9ec86"), Hex("#54b94b")),
     };
 
@@ -133,7 +135,7 @@ public static class Kit
         (20, 640, false), (20, 720, false), (20, 730, false), (20, 620, false), (18, 540, false), (18, 700, false), (18, 660, false), (18, 600, false), (18, 600, true), (18, 620, false), (18, 640, false),
         (19, 560, false), (19, 600, false), (19, 640, false), (19, 620, false), (19, 680, false), (19, 720, false), (24, 750, false), (28, 760, true), (21, 740, true), (21, 780, true),
         (18, 560, false), (18, 580, false), (20, 600, false), (20, 680, false), (20, 700, false), (20, 740, false), (21, 720, false), (21, 740, false), (22, 700, false), (22, 720, false), (22, 740, false),
-        (23, 740, false), (24, 740, false), (24, 720, false), (25, 760, false), (26, 760, false), (27, 760, false), (34, 760, false), (23, 660, false), (25, 720, true), (21, 640, false), (21, 700, false), (21, 600, false), (20, 660, false), (19, 700, false), (19, 660, false), (19, 540, false), (22, 760, true), (21, 760, true), (20, 760, true), (19, 720, true), (18, 760, true), (18, 700, true), (18, 680, true), (18, 640, true), (19, 680, true), (21, 660, false), (22, 740, false), (23, 720, true), (23, 710, false), (23, 760, false), (18, 620, false), (38, 780, false), (42, 780, false), (24, 780, false),
+        (23, 740, false), (24, 740, false), (24, 720, false), (25, 760, false), (26, 760, false), (27, 760, false), (34, 760, false), (23, 660, false), (25, 720, true), (21, 640, false), (21, 700, false), (21, 600, false), (20, 660, false), (19, 700, false), (19, 660, false), (19, 540, false), (22, 760, true), (21, 760, true), (20, 760, true), (19, 720, true), (18, 760, true), (18, 700, true), (18, 680, true), (18, 640, true), (19, 680, true), (21, 660, false), (22, 740, false), (23, 720, true), (23, 710, false), (23, 760, false), (18, 620, false), (38, 780, false), (42, 780, false), (24, 780, false), (30, 760, false), (19, 560, true), (18, 540, true), (18, 720, true),
     ];
 
     internal static Font FontOf(int size, int weight, bool figures) => Font(weight, figures, size >= 38 ? -1 : 0);
@@ -186,9 +188,9 @@ public static class Kit
             return;
         }
         label.AddThemeColorOverride("font_color", White);
-        label.AddThemeColorOverride("font_outline_color", new Color(Hex("#145a1e"), 0.28f));
-        label.AddThemeConstantOverride("outline_size", 6);
-        label.AddThemeColorOverride("font_shadow_color", new Color(Hex("#0f4a18"), 0.26f));
+        label.AddThemeColorOverride("font_outline_color", new Color(Hex("#145a1e"), 0.3f));
+        label.AddThemeConstantOverride("outline_size", 3);
+        label.AddThemeColorOverride("font_shadow_color", new Color(Hex("#0f4a18"), 0.3f));
         label.AddThemeConstantOverride("shadow_offset_x", 0);
         label.AddThemeConstantOverride("shadow_offset_y", 1);
         label.AddThemeConstantOverride("shadow_outline_size", 12);
@@ -266,6 +268,7 @@ public static class Kit
     /// <summary>
     /// Brings a part in (160 ms: it fades and comes <paramref name="from"/> its place) or takes it out (120 ms, then hidden). Its
     /// position is never touched, so it can be laid out meanwhile. <paramref name="delay"/> is for one of a row (24 ms apart).
+    /// A panel that a button opened grows out of that button, and goes back into it.
     /// </summary>
     public static void Show(Control part, bool on, Vector2? from = null, float time = 0, float delay = 0)
     {
@@ -288,9 +291,38 @@ public static class Kit
         }
         var over = Still ? 0.1f : time > 0 ? time : on ? 0.16f : 0.12f;
         var tween = Move(part);
+        if (part is GlassPanel && !Still && Grows(part, on))
+        {
+            away = Vector2.Zero;
+            part.OffsetTransformPosition = away;
+            if (on) part.OffsetTransformScale = Vector2.One * 0.9f;
+            tween.TweenProperty(part, "offset_transform_scale", Vector2.One * (on ? 1 : 0.94f), on ? 0.2f : over).SetTrans(on ? Tween.TransitionType.Back : Tween.TransitionType.Cubic);
+        }
         tween.TweenProperty(part, "modulate:a", on ? 1f : 0f, over).SetDelay(delay);
         if (!Still) tween.TweenProperty(part, "offset_transform_position", on ? Vector2.Zero : away, over).SetDelay(delay);
         if (!on) tween.Chain().TweenCallback(Callable.From(() => part.Visible = false));
+    }
+
+    // Where the button that was pressed last stands on the screen, and when that was.
+    static Vector2 pressed;
+    static ulong pressedAt;
+    static readonly StringName GrownMeta = "kit_grown";
+    internal static void Pressed(Control button) => (pressed, pressedAt) = (button.GetGlobalTransform() * (button.Size / 2), Time.GetTicksMsec());
+
+    /// <summary>Whether a button opened it, just now; the place it grows from is then that button's.</summary>
+    static bool Grows(Control part, bool on)
+    {
+        if (!on) return part.HasMeta(GrownMeta);
+        part.OffsetTransformScale = Vector2.One;
+        part.RemoveMeta(GrownMeta);
+        if (pressedAt == 0 || Time.GetTicksMsec() - pressedAt > 300) return false;
+        part.SetMeta(GrownMeta, true);
+        part.OffsetTransformPivotRatio = Vector2.Zero;
+        void Pin() { if (GodotObject.IsInstanceValid(part) && part.IsInsideTree()) part.OffsetTransformPivot = part.GetGlobalTransform().AffineInverse() * pressed; }
+        Pin();
+        // (It is often laid out only after it was opened.)
+        Callable.From(Pin).CallDeferred();
+        return true;
     }
 
     static readonly StringName ShownMeta = "kit_shown";

@@ -30,9 +30,11 @@ namespace Hearth.Play;
 /// wait N                N frames; wait N minutes, of the sim
 /// see x,z[,yaw[,pitch[,distance]]]   set the camera (not input: to bring something on screen); see person ID; see follow
 /// given ...             set the world up (not input): see <see cref="Given"/>
+/// set window W,H        its size; set text 1.3, the words'; set glass full|less|off
 /// expect ...            wait for something to be so, up to 40 seconds: see <see cref="Holds"/>; "expect not ..." too
 /// portraits ID N        make their picture N times while the camera moves about; every one must be a face ("expect portrait ID": the one shown)
 /// first STEP            do a step and say how long the slowest frame of the next 40 took (what opens for the first time)
+/// inspect ID            open this person's ring where something is refused, with its reason; inspect close to dismiss
 /// shot NAME.png         save the picture (in the folder HEARTH_SHOTS names, else with the saves)
 /// </code>
 /// </summary>
@@ -124,6 +126,10 @@ public partial class PlayScript : Node
             case "click" or "hover": return await Click(kind, rest, verb == "click");
             case "twice": return await Click(kind, rest, true, twice: true);
             case "first": return await Slowest($"{kind} {rest}".Trim());
+            case "inspect":
+                if (kind == "close") { _hud.CloseCard(); return null; }
+                _hud.OpenCard(SocialOffers.PERSON_TARGET + kind);
+                return await Until(() => _hud.card.ShowRefusals() ? null : "no refusals", 4);
             case "key": return await Press(kind);
             case "drag": return await Drag(kind == "right" ? MouseButton.Right : kind == "middle" ? MouseButton.Middle : MouseButton.Left, rest.Split(',').Select((n) => (float)Num(n)).ToArray());
             case "wheel":
@@ -138,6 +144,7 @@ public partial class PlayScript : Node
             }
             case "wait": await Frames((int)Num(kind)); return null;
             case "see": return await See(kind, rest);
+            case "set": return await Set(kind, rest);
             case "given": return await Given($"{kind} {rest}".Trim());
             case "expect":
             {
@@ -198,6 +205,8 @@ public partial class PlayScript : Node
         var view = GetTree().Root.GetViewportRid();
         RenderingServer.ViewportSetMeasureRenderTime(view, true);
         var sums = new double[2, 4];
+        // (The card's time from the middle of each turn, against that of the turns beside it: the picture itself changes meanwhile.)
+        var turns = new List<double>();
         // What draws itself again while it is only looked at.
         var drawn = new Dictionary<string, int>();
         foreach (var part in Controls(_hud))
@@ -216,11 +225,13 @@ public partial class PlayScript : Node
             began = 0;
         }
         RenderingServer.FramePreDraw += Drawn;
-        for (var round = 0; round < 8; round++)
+        for (var round = 0; round < 17; round++)
         {
             var with = round % 2 == 0 ? 0 : 1;
+            var card = new List<double>();
             _hud.Visible = with == 0;
-            await Frames(20);
+            Hearth.Hud.Glass.Haze.Shows(with == 0);
+            await Frames(12);
             if (round == 0) drawn.Clear();
             _hud.Cost = (0, 0, 0);
             for (var i = 0; i < frames; i++)
@@ -229,19 +240,24 @@ public partial class PlayScript : Node
                 began = Godot.Time.GetTicksUsec();
                 side = with;
                 sums[with, 0] += RenderingServer.ViewportGetMeasuredRenderTimeCpu(view);
-                sums[with, 1] += RenderingServer.ViewportGetMeasuredRenderTimeGpu(view);
+                card.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(view));
+                sums[with, 1] += card[^1];
                 sums[with, 2] += RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
             }
             if (with == 0 && _hud.Cost is { } cost) script = (script.Total + cost.Total, script.Frames + cost.Frames, Math.Max(script.Longest, cost.Longest));
             _hud.Cost = null;
+            turns.Add(card.Order().ElementAt(card.Count / 2));
             if (round == 0) GD.Print($"Cost: drawn again in {frames} frames: {string.Join(", ", drawn.OrderByDescending((d) => d.Value).Take(8).Select((d) => $"{d.Key} {d.Value}"))}");
         }
         RenderingServer.FramePreDraw -= Drawn;
         _hud.Visible = true;
+        Hearth.Hud.Glass.Haze.Shows(true);
         RenderingServer.ViewportSetMeasureRenderTime(view, false);
-        double Each(int with, int what) => sums[with, what] / (4.0 * frames);
+        double Each(int with, int what) => sums[with, what] / ((with == 0 ? 9.0 : 8.0) * frames);
         string[] names = ["render CPU ms", "render GPU ms", "draw calls", "whole process ms"];
         for (var i = 0; i < 4; i++) GD.Print($"Cost: {names[i]}: {Each(0, i):0.000} with the HUD, {Each(1, i):0.000} without, {Each(0, i) - Each(1, i):0.000} its own");
+        var own = Enumerable.Range(1, 15).Select((i) => (i % 2 == 0 ? 1 : -1) * (turns[i] - (turns[i - 1] + turns[i + 1]) / 2)).Order().ToList();
+        GD.Print($"Cost: the card's own time for the HUD, turn against turn: {own[7]:0.00} ms (half of them {own[3]:0.00} to {own[11]:0.00}) of {turns.Order().ElementAt(8):0.0}");
         GD.Print($"Cost: in that time the HUD was painted {_hud.Painted - painted} times and laid out {_hud.Laid - laid} times");
         if (Hearth.Hud.Glass.Faces.Source is FaceStudio faces) GD.Print($"Cost: portraits made {faces.Made}, the slowest step {faces.Slowest:0.0} ms of one frame");
         GD.Print($"Cost: HUD script {script.Total / Math.Max(1, script.Frames):0.0000} ms a frame, the longest {script.Longest:0.00} ms, over {script.Frames} frames");
@@ -507,6 +523,20 @@ public partial class PlayScript : Node
         return hit.Ground != null ? (screen, "") : (null, $"a click there takes {hit.PersonId ?? hit.ObjectId ?? "nothing"}");
     }
 
+    async Task<string?> Set(string kind, string rest)
+    {
+        switch (kind)
+        {
+            case "window" when rest.Split(',') is [var w, var h]: GetWindow().Size = new Vector2I((int)Num(w), (int)Num(h)); break;
+            case "scale": Hearth.View.PictureSettings.SetScale(GetViewport(), (float)Num(rest)); break;
+            case "text": Hearth.Menu.Prefs.Now.TextSize = Num(rest); Hearth.Menu.Prefs.Save(); break;
+            case "glass": Hearth.Menu.Prefs.Now.Glass = rest; Hearth.Menu.Prefs.Save(); break;
+            default: return "cannot set that";
+        }
+        await Frames(20);
+        return null;
+    }
+
     async Task<string?> See(string kind, string rest)
     {
         if (kind == "follow") { _look(null); await Frames(4); return null; }
@@ -535,6 +565,12 @@ public partial class PlayScript : Node
             if (n.Length > 4) _camera.TargetDistance = n[4];
         }
         await Frames(6);
+        // (It glides there: what is clicked next is aimed at where it stands then.)
+        for (var (was, tries) = (Transform3D.Identity, 0); tries < 90 && !was.IsEqualApprox(_camera.GlobalTransform); tries++)
+        {
+            was = _camera.GlobalTransform;
+            await Frames(2);
+        }
         return null;
     }
 
@@ -558,6 +594,11 @@ public partial class PlayScript : Node
                 // given question none: nobody is asking the played person anything (a housemate may, whenever they like).
                 case "question" when w[1] == "none":
                     Life.Ensure(world).Question = null;
+                    return null;
+                // Run a conversation beat through live memory, bond and feedback rules.
+                case "beat" when Who(w[1]) is { } listener && listener != me &&
+                    w[2] is "deep" or "memory" or "joke" or "tease" or "complain" && w[3] is "lands" or "offends":
+                    Chatter.Apply(world, me, listener, new TopicOption(w[2], w[2], 1), w[3], true);
                     return null;
                 case "question" when Who(w[1]) is { } caller:
                     Life.Ensure(world).Question = new PlayerQuestion
@@ -631,6 +672,31 @@ public partial class PlayScript : Node
                     return Actions.OfferSocial(world, who, w[2], w[3]) is var line && SocialModel.SharedGroup(world, w[1], w[2]) != null ? null : line;
                 case "mood" when Who(w[1]) is { } who: who.Emotion = new Emotion { Name = w[2], Strength = 0.9 }; return null;
                 case "bond": SocialModel.Nudge(world, me.Id, w[1], ("friendship", Num(w[2]))); return null;
+                // given wedding adele jonah: the played person, their intended, and a guest.
+                case "wedding" when Who(w[1]) is { } partner && Who(w[2]) is { } guest:
+                {
+                    if (!LifeStages.RomanceFits(world, me, partner) || guest == me || guest == partner) return "invalid wedding party";
+                    Life.Ensure(world);
+                    Life.Couple(world, me, partner, "partners");
+                    foreach (var (from, to) in new[] { (me, partner), (partner, me) })
+                        SocialModel.Nudge(world, from.Id, to.Id, ("friendship", 80), ("familiarity", 80), ("attraction", 60), ("trust", 60));
+                    var pair = Life.BondOf(world, me.Id, partner.Id)!;
+                    pair.Union = "engaged";
+                    world.Clock.Minute = 1080;
+                    var item = Happenings.HostGathering(world, me.Id, "wedding", "Wedding", world.Clock.Day, 1080, 1260,
+                        "cinder-green", new[] { partner.Id, guest.Id });
+                    if (item == null) return "already hosting";
+                    pair.MeetingId = item.Id;
+                    Happenings.Advance(world);
+                    foreach (var (person, dx, dz) in new[] { (me, -0.6, 0.0), (partner, 0.6, 0.0), (guest, 0.0, 1.8) })
+                    {
+                        Actions.CancelAction(world, person);
+                        (person.X, person.Z, person.Story) = (item.X + dx, item.Z + dz, 0);
+                        Channels.Place(Channels.EnsureChannels(person), new Hearth.Core.Sim.Action { Type = "linger", EventId = item.Id, Remaining = 30, Label = item.Title });
+                        Channels.Mirror(person);
+                    }
+                    return null;
+                }
                 // given couple mira soren; given child mira soren 8 pia (their age and name: under five they are in the cot)
                 case "couple":
                 {
@@ -643,6 +709,13 @@ public partial class PlayScript : Node
                     Family.Pair(world, w[1], w[2]);
                     return null;
                 }
+                // given autonomy ID full|low|off; given meeting ID: the played person and they are seeing each other, and meet on the Green tonight at six
+                case "autonomy" when Who(w[1]) is { } who: return Autonomy.Set(world, who, w[2]) || Autonomy.LevelOf(who) == w[2] ? null : "no such level";
+                case "meeting" when Who(w[1]) is { } other && LifeStages.RomanceFits(world, other, me):
+                    Life.Couple(world, me, other, "dating");
+                    Life.BondOf(world, me.Id, other.Id)!.MeetingId = Happenings.HostGathering(world, other.Id, "plan_date",
+                        $"Date with {Life.First(other)}", world.Clock.Day, 1080, 1260, "cinder-green", [me.Id])?.Id;
+                    return null;
                 case "child": return Expect.Give(world, w[1], w[2], Num(w[3]), w.Length > 4 ? char.ToUpperInvariant(w[4][0]) + w[4][1..] : null, w.Length > 5 ? w[5] == "girl" ? "feminine" : "masculine" : null) != null ? null : "no child came";
                 // given hungry otto: awake and ready for a feed, the other little ones content
                 case "hungry":

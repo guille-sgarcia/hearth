@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://dvdmuarqeif3m"
+path="res://.godot/imported/haze.glsl-cd4401b2ce798f434afb09617aa84872.res"
+
+[deps]
+
+source_file="res://ui/glass/haze.glsl"
+dest_files=["res://.godot/imported/haze.glsl-cd4401b2ce798f434afb09617aa84872.res"]
+
+[params]
+

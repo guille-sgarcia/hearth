@@ -55,6 +55,15 @@ public sealed class ActionCard
         if (hud.Session != null) hud.Session.CardTarget = null;
     }
 
+    /// <summary>Turns to the first ring that holds something refused; false when nothing is (scripts).</summary>
+    internal bool ShowRefusals()
+    {
+        if (offers.Refused() is not { } at) return false;
+        (ring, page) = at;
+        Draw();
+        return true;
+    }
+
     /// <summary>One ring back; false on the first.</summary>
     public bool Back()
     {
@@ -99,7 +108,7 @@ public sealed class ActionCard
         var fresh = shown == null;
         shown = c;
         person = c.Kind == "person" ? c.Target[SocialOffers.PERSON_TARGET.Length..] : "";
-        var next = $"{c.Title}|{c.Note}|{string.Join("/", c.Items.Concat(c.Topics))}|{string.Join("/", c.Memories)}|{c.Kin}|{c.Stage}|{c.Feeling}|{string.Join("/", c.Traits)}|{string.Join("/", c.Standing)}|{c.Autonomy}|{c.Doing}";
+        var next = $"{c.Title}|{c.Note}|{string.Join("/", c.Items.Concat(c.Topics))}|{string.Join("/", c.Memories)}|{c.Kin}|{c.Stage}|{c.Feeling}|{string.Join("/", c.Traits)}|{string.Join("/", c.Standing)}|{c.Autonomy}|{c.Doing}|{c.LatestDecision?.At}|{c.LatestDecision?.Kind}|{c.LatestDecision?.Note}";
         if (!fresh && next == key) return;
         key = next;
         offers = new RingOffers(c);
@@ -169,8 +178,18 @@ public sealed class ActionCard
         foreach (var part in pills) Root.AddChild(part);
         if (crown != null) Root.AddChild(crown);
         var over = crown?.GetCombinedMinimumSize() ?? Vector2.Zero;
-        var placed = ChoiceRing.Place(pills.Select((p) => (p.GetCombinedMinimumSize().X, p.GetCombinedMinimumSize().Y)).ToList(), middle.X, middle.Y, clear,
-            entries[^1].Item == null, keeps.ConvertAll(Of), Of(room), (over.X, over.Y));
+        var sizes = pills.Select((p) => (p.GetCombinedMinimumSize().X, p.GetCombinedMinimumSize().Y)).ToList();
+        (float, float)? other = person.Length > 0 ? (mine.GetCenter().X, mine.GetCenter().Y) : null;
+        (List<ChoiceRing.Box> Pills, float X, float Y, ChoiceRing.Box Crown)? placed = null;
+        if (person.Length > 0)
+        {
+            // Off both people if there is room near by: their bodies as well as their faces, and nothing under the middle.
+            static Rect2 Body(Rect2 face) => new(face.Position.X, face.Position.Y, face.Size.X, face.Size.Y * 3.1f);
+            var people = keeps.Append(Body(keeps[^2])).Append(Body(mine)).ToList();
+            placed = ChoiceRing.Place(sizes, middle.X, middle.Y, clear, false, people.ConvertAll(Of), Of(room), (over.X, over.Y), other, noneUnder: true);
+            if (placed is { } far && new Vector2(far.X, far.Y).DistanceTo(middle) > 200) placed = null;
+        }
+        placed ??= ChoiceRing.Place(sizes, middle.X, middle.Y, clear, entries[^1].Item == null || entries[^1].Item?.Id == RingOffers.LEAVE, keeps.ConvertAll(Of), Of(room), (over.X, over.Y), other);
         // (Again as it was, after something small changed: nothing comes in anew.)
         var turned = $"{c.Target}|{ring}|{page}";
         var fresh = drawn != turned;
@@ -238,8 +257,10 @@ public sealed class ActionCard
         var relation = c.Kin.Length > 0 ? c.Kin
             : (c.Stage is "" or "Acquaintance") && c.Autonomy.Length > 0 ? "Housemate"
             : c.Stage.Length > 0 ? c.Stage : s.Bonds.FirstOrDefault((b) => b.AgentId == person)?.Word ?? "";
-        var doing = c.Doing is { } job ? string.Join(" · ", new[] { job.Label, job.Place }.Where((t) => t.Length > 0)) : person.Length > 0 ? string.Join(" · ", c.Note.Split(" · ").Skip(1)) : c.Note;
-        var line = string.Join(" · ", new[] { person.Length > 0 && relation.Length == 0 ? c.Note.Split(" · ")[0] : relation, doing }.Where((t) => t.Length > 0));
+        var me = s.Name.Split(' ')[0];
+        var line = person.Length > 0
+            ? KitRules.Beside(c.Kin, relation.Length > 0 ? relation : c.Note.Split(" · ")[0], c.Doing?.Label ?? c.Note.Split(" · ").ElementAtOrDefault(1) ?? "", c.Doing?.Place == me)
+            : string.Join(" · ", new[] { relation, c.Note }.Where((t) => t.Length > 0));
         if (line.Length > 0)
         {
             var words = Kit.Over(line, 20, 640, most: 420);
@@ -254,7 +275,8 @@ public sealed class ActionCard
             more.Pressed += () => { about = !about; Draw(); };
             row.AddChild(more);
         }
-        if (c.Doing is { } running)
+        // (Not beside "Step away", which ends the same talk.)
+        if (c.Doing is { } running && !c.Items.Exists((i) => i.Id == RingOffers.LEAVE))
         {
             var stop = new Pill("Stop", Kit.Clear, 18, 660) { Icon = "stop", IconSize = 20, High = 40, Pad = 14, Tip = running.Hint };
             stop.Pressed += () => hud.Post(new HudCommand.Stop(running.AgentId));
@@ -287,11 +309,13 @@ public sealed class ActionCard
         if (refused || item.Disabled)
         {
             var why = refused ? item.Refusal! : item.Hint.Length > 0 ? item.Hint : c.Note;
-            var pale = new Pill("", Kit.Off) { Name = refused ? "AskAgain" : "Shut", High = why.Length > 0 ? 62 : high, Icon = icon, Pad = 18, Tip = $"{title} · {why}" };
+            var pale = new Pill("", Kit.Off) { Name = refused ? "AskAgain" : "Shut", High = high, Icon = icon, Pad = 18, Tip = $"{title} · {why}" };
             var lines = Kit.Column(0);
             lines.Alignment = BoxContainer.AlignmentMode.Center;
             lines.AddChild(Kit.Words(cut > 0 ? title[..cut] : title, 20, 640, Kit.Soft, most: most));
-            if (why.Length > 0) lines.AddChild(Kit.Words(why, 18, 560, Kit.Soft, most: most));
+            // (The reason is read whole, on as many lines as it needs.)
+            foreach (var line in Broken(why, most)) lines.AddChild(Kit.Words(line, 18, 560, Kit.Soft));
+            pale.High = Mathf.Max(high, lines.GetCombinedMinimumSize().Y + 14);
             pale.Add(lines);
             pale.Pressed += () =>
             {
@@ -308,6 +332,20 @@ public sealed class ActionCard
         return pill;
     }
 
+    internal static List<string> Broken(string text, float most)
+    {
+        var lines = new List<string>();
+        var probe = Kit.Words("", 18, 560);
+        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            probe.Text = lines.Count > 0 ? $"{lines[^1]} {word}" : word;
+            if (lines.Count > 0 && Kit.WidthOf(probe) <= most) lines[^1] = probe.Text;
+            else lines.Add(word);
+        }
+        probe.Free();
+        return lines;
+    }
+
     Control About(HudCard c)
     {
         var rows = Kit.Column(9);
@@ -319,6 +357,19 @@ public sealed class ActionCard
             if (signed) line.AddChild(LifePanel.Sign(text.StartsWith('+')));
             line.AddChild(Kit.Words(signed ? text[1..].TrimStart() : text, 19, 600, Kit.Ink, most: signed ? wide - 40 : wide, wrap: true));
             rows.AddChild(line);
+        }
+        // Use captured evidence, including the original teller after a memory fades.
+        if (hud.State is { } state && c.LatestDecision is { } reaction &&
+            (reaction.Causes.Count > 0 || !string.IsNullOrWhiteSpace(reaction.Note)))
+        {
+            var actor = state.DecisionName(reaction.ActorId);
+            var target = state.DecisionName(reaction.TargetId);
+            var facts = reaction.Reasons(state.DecisionName);
+            var detail = Kit.Words(string.Join("\n", facts), 18, 560, Kit.Ink, most: wide, wrap: true);
+            detail.Visible = false;
+            var why = LifePanel.Button(reaction.Title(actor, target), "chats", () => detail.Visible = !detail.Visible);
+            rows.AddChild(why);
+            rows.AddChild(detail);
         }
         if (c.Autonomy.Length > 0)
         {
