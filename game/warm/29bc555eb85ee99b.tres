@@ -1,0 +1,122 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_0x3pk"]
+code = "shader_type spatial;
+render_mode skip_vertex_transform, cull_disabled, alpha_to_coverage;
+uniform float roughness_base = 0.72;
+uniform float shine = 0.6;
+// The hair's colour: COLOR.r carries half the strand's shade of it, so a new colour is this parameter alone. COLOR.g is
+// how far across its lock, COLOR.b how thinly a lock's hairs are spread (the volume: how dense they are).
+uniform vec3 hair_color = vec3(0.1, 0.06, 0.04);
+// The share of the hairs gone grey.
+uniform float grey = 0.0;
+uniform sampler2D strand_map : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_black;
+varying vec3 strand_t;
+varying float lean;
+varying float gloss;
+varying float fine;
+varying float buried;
+
+float hearth_hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float hearth_noise(vec3 x) {
+	vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hearth_hash(i + vec3(0, 0, 0)), hearth_hash(i + vec3(1, 0, 0)), f.x),
+	               mix(hearth_hash(i + vec3(0, 1, 0)), hearth_hash(i + vec3(1, 1, 0)), f.x), f.y),
+	           mix(mix(hearth_hash(i + vec3(0, 0, 1)), hearth_hash(i + vec3(1, 0, 1)), f.x),
+	               mix(hearth_hash(i + vec3(0, 1, 1)), hearth_hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+// The same noise, and which way it climbs: value in w, slope in xyz.
+vec4 hearth_rise(vec3 x) {
+	vec3 i = floor(x); vec3 f = fract(x);
+	vec3 u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+	float a = hearth_hash(i), b = hearth_hash(i + vec3(1, 0, 0)), c = hearth_hash(i + vec3(0, 1, 0)), d = hearth_hash(i + vec3(1, 1, 0));
+	float e = hearth_hash(i + vec3(0, 0, 1)), g = hearth_hash(i + vec3(1, 0, 1)), h = hearth_hash(i + vec3(0, 1, 1)), k = hearth_hash(i + vec3(1, 1, 1));
+	float k1 = b - a, k2 = c - a, k3 = e - a, k4 = a - b - c + d, k5 = a - c - e + h, k6 = a - b - e + g, k7 = -a + b + c - d + e - g - h + k;
+	return vec4(du * vec3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y),
+		a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z);
+}
+
+void vertex() {
+	gloss = COLOR.a;
+	VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// (Never nothing: a lock's point can end with no direction at all, and one such pixel is black.)
+	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz + vec3(0.0, 0.0, 1e-5));
+	TANGENT = normalize((MODELVIEW_MATRIX * vec4(TANGENT, 0.0)).xyz + vec3(0.0, -1e-5, 0.0));
+	strand_t = TANGENT;
+}
+void fragment() {
+	// (Some thirty millimetres of hair to a tile, on the locks and on the volume under them alike.)
+	vec4 s = texture(strand_map, vec2(UV.x * 6.5, UV.y * 1.8));
+	fine = s.r;
+	lean = (s.b - 0.5) * 0.7 + (s.g - 0.5) * 0.6;
+	float grain = max(fwidth(UV.x) * 6.5 * 96.0, 0.01);
+	ALPHA = clamp((COLOR.b * 1.6 - 0.75 + (s.b - 0.5) * 0.9 + (s.r - 0.5) * 0.4 + (s.g - 0.5) * 1.3) * 2.0 + 0.5, 0.0, 1.0);
+
+	// Buzz: the scalp underneath carries the fade. End the geometric
+	// layer well inside it without turning the strand map into teeth.
+	if (gloss < 0.3) ALPHA = smoothstep(0.58, 0.89, COLOR.b + (s.r - 0.5) * 0.07);
+
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
+	ALPHA_ANTIALIASING_EDGE = 0.35;
+	ALPHA_TEXTURE_COORDINATE = UV * vec2(256.0, 128.0);
+	// (Held above nothing: at a lock's edge a sample beside the triangle reads past its corners, and the root of less than nothing is a black dot.)
+	vec3 shade = vec3(max(COLOR.r * 2.0, 0.0));
+	vec3 hair = hair_color * (0.9 + 0.2 * s.b) * mix(vec3(1.0), vec3(1.06, 1.0, 0.92), s.g);
+	hair = mix(hair, vec3(0.36, 0.355, 0.345), smoothstep(-0.45, 0.4, grey * 1.1 - s.b * 0.7 - s.g * 0.3) * smoothstep(0.0, 0.35, grey));
+	// Shade between the strands and the tufts; pale hair, which light goes through, keeps less of it.
+	float pale = smoothstep(0.05, 0.4, dot(hair, vec3(0.33)));
+	float gap = mix(0.60, 0.85, pale) + mix(0.45, 0.17, pale) * s.r;
+	float tuft = mix(0.78, 0.89, pale) + mix(0.44, 0.22, pale) * s.g;
+	ALBEDO = hair * mix(shade, sqrt(shade), pale * 0.6) * gap * tuft;
+	// (Both faces of a ribbon are the same hair: the engine turns the normal over on its back, and that is undone. Lit
+	// from the wrong side, locks were black in the sun.)
+	if (!FRONT_FACING) NORMAL = -NORMAL;
+	// A normal turned away from the eye on a visible face is bent back toward it.
+	float away = dot(NORMAL, VIEW);
+	if (away < 0.0) NORMAL = normalize(NORMAL + VIEW * (-away) * 1.3 + VIEW * 1e-4);
+	ROUGHNESS = roughness_base;
+	SPECULAR = 0.15;
+	buried = smoothstep(0.35, 0.9, COLOR.r * 2.0);
+	AO = (0.35 + 0.4 * s.r) * (0.4 + 0.6 * buried) * mix(0.55, 1.15, smoothstep(-1.0, 0.45, dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
+	AO_LIGHT_AFFECT = 0.15;
+}
+void light() {
+	float ndl = dot(NORMAL, LIGHT);
+	vec3 light = ATTENUATION * LIGHT_COLOR;
+	vec3 t = normalize(strand_t + vec3(0.0, 1e-5, 0.0)), h = normalize(LIGHT + VIEW);
+	float tdl = dot(t, LIGHT), across = sqrt(max(0.0, 1.0 - tdl * tdl));
+	float wrapped = clamp((ndl + 0.45) / 1.45, 0.0, 1.0);
+	DIFFUSE_LIGHT += mix(wrapped, across * wrapped, 0.4) * light / PI;
+	vec3 t1 = normalize(t + NORMAL * (0.12 + lean * 0.42)), t2 = normalize(t + NORMAL * (-0.16 + lean * 0.3));
+	float d1 = dot(t1, h), d2 = dot(t2, h);
+	float s1 = pow(max(0.0, 1.0 - d1 * d1), 55.0), s2 = pow(max(0.0, 1.0 - d2 * d2), 11.0);
+	float facing = smoothstep(-0.05, 0.4, ndl), vdl = max(dot(VIEW, -LIGHT), 0.0);
+	float rim = 1.0 + 1.5 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+	vec3 tint = pow(clamp(ALBEDO, 0.0, 1.0), vec3(0.8));
+	SPECULAR_LIGHT += (vec3(0.045) * s1 * rim * (0.35 + 1.3 * fine) + tint * s2 * 0.42) * facing * shine * gloss * buried * light * 0.25;
+	SPECULAR_LIGHT += tint * pow(vdl, 5.0) * across * 0.22 * shine * light;
+
+	// Reciprocal clip w gives the perspective depth here in light().
+	float distant_edge = smoothstep(3.5, 5.6, 1.0 / max(FRAGCOORD.w, 0.0001));
+	vec3 edge_tint = distant_edge * sqrt(clamp(ALBEDO * 4.0, vec3(0.0), vec3(1.0)));
+	float edge_light = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	edge_light *= edge_light;
+	// At twilight borrow a little of the sky even on the shadow side.
+	// Saturate the return in daylight; zero incident light gives zero fill.
+	float return_ = LIGHT_IS_DIRECTIONAL ? smoothstep(0.0, 0.16, dot(LIGHT_COLOR, vec3(0.333))) : 0.0;
+	DIFFUSE_LIGHT += edge_tint * 0.048 * return_ * (1.0 - edge_light);
+	float cool = smoothstep(0.0, 0.18, LIGHT_COLOR.b - LIGHT_COLOR.r);
+	SPECULAR_LIGHT += edge_tint * 0.039 * return_ * (1.0 - ATTENUATION * (1.0 - cool)) * edge_light;
+	SPECULAR_LIGHT += edge_tint * 0.064 * edge_light * edge_light
+		* (0.13 * return_ + (0.4 + 0.6 * max(dot(NORMAL, LIGHT), 0.0)) * ATTENUATION * LIGHT_COLOR / PI);
+
+}
+"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_0x3pk")
+shader_parameter/roughness_base = 0.72
+shader_parameter/shine = 0.6
+shader_parameter/hair_color = Vector3(0.1, 0.06, 0.04)
+shader_parameter/grey = 0.0

@@ -31,6 +31,7 @@ namespace Hearth.Play;
 /// given ...             set the world up (not input): see <see cref="Given"/>
 /// expect ...            wait for something to be so, up to 40 seconds: see <see cref="Holds"/>; "expect not ..." too
 /// inspect ID            open this person's live refusal drawer; inspect bottom checks the pinned heading, inspect close to dismiss
+/// gather FOLDER         write down the shaders of all that stands in the scene (<see cref="ShaderGather"/>), for the export to compile ahead
 /// shot NAME.png         save the picture (in the folder HEARTH_SHOTS names, else with the saves)
 /// </code>
 /// </summary>
@@ -148,6 +149,10 @@ public partial class PlayScript : Node
                 return await Until(() => Minutes() >= until ? null : "the clock has not got there", 240);
             }
             case "wait": await Frames((int)Num(kind)); return null;
+            case "gather":
+                if (DisplayServer.GetName() == "headless") return "without a screen no material has a shader";
+                GD.Print($"Shaders: {ShaderGather.Into(kind, GetTree().Root)} new in {kind}");
+                return null;
             case "see": return await See(kind, rest);
             case "given": return await Given($"{kind} {rest}".Trim());
             case "expect":

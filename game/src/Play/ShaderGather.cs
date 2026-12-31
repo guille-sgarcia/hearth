@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using Godot;
+
+namespace Hearth.Play;
+
+/// <summary>
+/// Writes down the shaders the running game draws with, one material a file, so that an export can compile them ahead of time. Nearly all of
+/// Hearth's materials are made in code, or changed after loading (<see cref="View.MaterialVariants"/>), and Godot's shader baker sees only
+/// materials that are saved: without this it bakes the engine's own shaders and none of the lane's. The script step <c>gather FOLDER</c>
+/// (<c>game/tools/gather-shaders.sh</c>) adds to the folder what stands in the scene at that moment.
+/// <para>Beside each material (<c>.tres</c>) go the meshes it is drawn on, a triangle each for every layout of vertices (<c>.res</c>): what the
+/// card must be told is made for a shader and a layout together, and <see cref="Preparing"/> has it made by loading them.</para>
+/// <para>A file says how a surface is shaded, not what it looks like: colours and pictures are left out. One missing file is no fault in the
+/// game: that shader is then compiled on the player's machine, as all of them were.</para>
+/// </summary>
+public static class ShaderGather
+{
+    /// <summary>Every material under <paramref name="root"/>, hidden ones too, into <paramref name="folder"/>; how many files are new.</summary>
+    public static int Into(string folder, Node root)
+    {
+        DirAccess.MakeDirRecursiveAbsolute(folder);
+        var seen = new HashSet<(string, string)>();
+        var made = 0;
+        folder = folder.TrimEnd('/');
+        var paths = new Dictionary<ulong, string?>();
+        string? Add(Material? material)
+        {
+            if (material == null) return null;
+            if (paths.TryGetValue(material.GetInstanceId(), out var known)) return known;
+            if (material.NextPass != null) Add(material.NextPass);
+            string? path = null;
+            if (Bare(material) is var (bare, key))
+            {
+                path = $"{folder}/{Name(key)}.tres";
+                if (!FileAccess.FileExists(path))
+                {
+                    if (ResourceSaver.Save(bare, path) == Error.Ok) made++;
+                    else GD.PushError($"Shaders: {path} could not be written");
+                }
+            }
+            return paths[material.GetInstanceId()] = path;
+        }
+        void On(Mesh mesh, int surface, Material? material)
+        {
+            for (; material != null; material = material.NextPass)
+            {
+                if (Add(material) is not { } shade) continue;
+                var layout = $"{(mesh is ArrayMesh own ? (ulong)own.SurfaceGetFormat(surface) : 0)} {(mesh is ArrayMesh or ImmediateMesh ? "" : "plain")} {(mesh is ArrayMesh kind ? kind.SurfaceGetPrimitiveType(surface) : 0)} {mesh is ArrayMesh { } shaped && shaped.GetBlendShapeCount() > 0}";
+                if (!seen.Add((shade, layout))) continue;
+                var path = $"{folder}/{Name(shade + layout)}.res";
+                if (FileAccess.FileExists(path)) continue;
+                if (Triangle(mesh, surface) is not { } one) continue;
+                one.SurfaceSetMaterial(0, GD.Load<Material>(shade));
+                if (ResourceSaver.Save(one, path) == Error.Ok) made++;
+                else GD.PushError($"Shaders: {path} could not be written");
+            }
+        }
+        void Mesh(Mesh? mesh, GeometryInstance3D by)
+        {
+            for (var i = 0; i < (mesh?.GetSurfaceCount() ?? 0); i++)
+            {
+                On(mesh!, i, by.MaterialOverride ?? (by is MeshInstance3D one && i < one.GetSurfaceOverrideMaterialCount() ? one.GetSurfaceOverrideMaterial(i) : null) ?? mesh!.SurfaceGetMaterial(i));
+                On(mesh!, i, by.MaterialOverlay);
+            }
+        }
+        void Visit(Node node)
+        {
+            switch (node)
+            {
+                case GeometryInstance3D shape:
+                    Add(shape.MaterialOverride);
+                    Add(shape.MaterialOverlay);
+                    switch (shape)
+                    {
+                        case MeshInstance3D one: Mesh(one.Mesh, shape); break;
+                        case MultiMeshInstance3D many: Mesh(many.Multimesh?.Mesh, shape); break;
+                        case GpuParticles3D drops:
+                            Add(drops.ProcessMaterial);
+                            for (var i = 0; i < drops.DrawPasses; i++) Mesh(drops.GetDrawPassMesh(i), shape);
+                            break;
+                        case CpuParticles3D drops: Mesh(drops.Mesh, shape); break;
+                    }
+                    break;
+                case WorldEnvironment world: Add(world.Environment?.Sky?.SkyMaterial); break;
+                case FogVolume fog: Add(fog.Material); break;
+                case CanvasItem item: Add(item.Material); break;
+            }
+            foreach (var child in node.GetChildren(true)) Visit(child);
+        }
+        Visit(root);
+        return made;
+    }
+
+    static string Name(string key) => Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(key)))[..16].ToLowerInvariant();
+
+    /// <summary>One triangle whose vertices are laid out as this surface's are (null: it could not be made so).</summary>
+    static ArrayMesh? Triangle(Mesh mesh, int surface)
+    {
+        var full = mesh.SurfaceGetArrays(surface);
+        var count = full[(int)Godot.Mesh.ArrayType.Vertex].AsVector3Array().Length;
+        if (count < 3) return null;
+        var one = new ArrayMesh();
+        var format = mesh is ArrayMesh own ? own.SurfaceGetFormat(surface) : 0;
+        var shapes = new Godot.Collections.Array<Godot.Collections.Array>();
+        if (mesh is ArrayMesh shaped && shaped.GetBlendShapeCount() > 0)
+        {
+            one.BlendShapeMode = shaped.BlendShapeMode;
+            one.AddBlendShape("a");
+            shapes.Add(Cut(shaped.SurfaceGetBlendShapeArrays(surface)[0], count));
+        }
+        // (What each kind of array holds is seen from the arrays themselves; the rest of the format says how it is packed.)
+        one.AddSurfaceFromArrays(mesh is ArrayMesh kind ? kind.SurfaceGetPrimitiveType(surface) : Godot.Mesh.PrimitiveType.Triangles, Cut(full, count), shapes, null, (Godot.Mesh.ArrayFormat)((ulong)format & ~((1ul << (int)Godot.Mesh.ArrayType.Max) - 1)));
+        if (one.GetSurfaceCount() == 0) return null;
+        if (format != 0 && one.SurfaceGetFormat(0) != format) GD.PushWarning($"Shaders: a layout came out as {(ulong)one.SurfaceGetFormat(0):x}, not {(ulong)format:x}");
+        return one;
+    }
+
+    /// <summary>The first three vertices of these arrays.</summary>
+    static Godot.Collections.Array Cut(Godot.Collections.Array full, int count)
+    {
+        var cut = new Godot.Collections.Array();
+        cut.Resize((int)Godot.Mesh.ArrayType.Max);
+        for (var i = 0; i < full.Count && i < cut.Count; i++)
+        {
+            if (i == (int)Godot.Mesh.ArrayType.Index) { if (full[i].VariantType != Variant.Type.Nil && full[i].AsInt32Array().Length > 0) cut[i] = new[] { 0, 1, 2 }; continue; }
+            cut[i] = full[i].VariantType switch
+            {
+                Variant.Type.PackedVector3Array => full[i].AsVector3Array()[..3],
+                Variant.Type.PackedVector2Array => full[i].AsVector2Array()[..3],
+                Variant.Type.PackedColorArray => full[i].AsColorArray()[..3],
+                Variant.Type.PackedFloat32Array => full[i].AsFloat32Array() is var f ? f[..(f.Length / count * 3)] : default(Variant),
+                Variant.Type.PackedInt32Array => full[i].AsInt32Array() is var n ? n[..(n.Length / count * 3)] : default(Variant),
+                Variant.Type.PackedByteArray => full[i].AsByteArray() is var b ? b[..(b.Length / count * 3)] : default(Variant),
+                _ => default,
+            };
+        }
+        return cut;
+    }
+
+    /// <summary>The same shader with nothing of the look, and what tells it from the others; null when it has none.</summary>
+    static (Material, string)? Bare(Material material)
+    {
+        switch (material)
+        {
+            case ShaderMaterial { Shader.Code: { Length: > 0 } code }:
+                return (new ShaderMaterial { Shader = new Shader { Code = code } }, code);
+            case ShaderMaterial: return null;
+            case BaseMaterial3D full:
+                var bare = (BaseMaterial3D)full.Duplicate();
+                bare.NextPass = null;
+                bare.ResourceName = "";
+                foreach (var note in bare.GetMetaList()) bare.RemoveMeta(note);
+                // (Its shader is chosen by its switches; whether a picture is there makes no difference.)
+                for (var i = 0; i < (int)BaseMaterial3D.TextureParam.Max; i++) bare.SetTexture((BaseMaterial3D.TextureParam)i, null);
+                return (bare, $"{bare.GetClass()} {Switches(bare)}");
+            // (A sky's or a particle's shader does depend on which pictures and curves it has: as it is.)
+            default:
+                var own = (Material)material.Duplicate();
+                own.NextPass = null;
+                return (own, $"{own.GetClass()} {Switches(own)}");
+        }
+    }
+
+    static string Switches(Material material) => string.Join(' ', material.GetPropertyList()
+        .Where((one) => ((PropertyUsageFlags)one["usage"].AsInt64()).HasFlag(PropertyUsageFlags.Storage))
+        .Select((one) => (Name: one["name"].AsString(), Type: (Variant.Type)one["type"].AsInt64()))
+        .Where((one) => one.Type is Variant.Type.Bool or Variant.Type.Int or Variant.Type.Object && one.Name is not ("render_priority" or "resource_local_to_scene" or "script" or "next_pass"))
+        .Select((one) => $"{one.Name}={(one.Type == Variant.Type.Object ? material.Get(one.Name).AsGodotObject() != null : material.Get(one.Name))}"));
+}

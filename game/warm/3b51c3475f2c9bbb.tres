@@ -1,0 +1,147 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[sub_resource type="Shader" id="Shader_mhf1o"]
+code = "
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx, world_vertex_coords, alpha_to_coverage;
+
+uniform vec2 wind = vec2(0.0);
+uniform float clock = 0.0;
+uniform float snow = 0.0;
+uniform float wet = 0.0;
+vec3 sway(vec3 root, float flex, float phase) {
+	float speed = length(wind);
+	vec2 to = wind / max(speed, 0.01);
+	float swing = sin(clock * 1.1 + root.x * 0.35 + root.z * 0.21) * 0.5 + sin(clock * 1.9 + root.x * 0.6 + phase * 2.0) * 0.3;
+	float lean = speed * 0.022 * (1.0 + swing);
+	vec3 off = vec3(to.x, -0.12, to.y) * lean;
+	float quick = 2.2 + speed * 0.5;
+	off += vec3(sin(clock * quick + phase * 23.0), sin(clock * quick * 1.17 + phase * 37.0), cos(clock * quick * 0.91 + phase * 29.0)) * (0.006 + speed * 0.0045);
+	return off * flex;
+}
+float grit(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+
+uniform vec3 eye = vec3(0.0, 1000.0, 0.0);
+uniform vec3 subject = vec3(0.0, 1000.0, 0.0);
+uniform float tube = 0.0;
+float peel(vec3 at) {
+	float near = smoothstep(0.7, 1.8, distance(at, eye));
+	if (tube <= 0.0) return near;
+	vec3 way = subject - eye;
+	float t = dot(at - eye, way) / max(dot(way, way), 0.01);
+	if (t <= 0.0 || t >= 0.97) return near;
+	return near * smoothstep(tube * 0.6, tube, distance(at, eye + way * t));
+}
+
+uniform sampler2D sheet : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
+const int KINDS = 12;
+// leaves out, turned, fresh, blossom
+uniform vec4 year[KINDS];
+uniform vec3 green[KINDS];
+uniform vec3 turned_to[KINDS];
+uniform vec3 petal[KINDS];
+uniform vec3 bark[KINDS];
+uniform int cells[KINDS];
+uniform int blossom_cells[KINDS];
+// Metres to which a tree is drawn in full and then in the lighter copy, and the same for bushes and hedges.
+uniform vec4 reach = vec4(16.0, 46.0, 22.0, 48.0);
+varying flat int cell;
+varying flat vec3 leaf_col;
+varying flat vec3 other_col;
+varying flat vec3 own_col;
+varying flat float gone;
+varying flat float holds;
+varying float shade;
+varying vec3 at;
+void vertex() {
+	int kind = int(UV2.x + 0.5);
+	// (Sixteen on: a far tree's trunk. Thirty-two on: a hedge's dark heart.)
+	bool heart = kind >= 32;
+	if (heart) kind -= 32;
+	bool trunk = kind >= 16;
+	if (trunk) kind -= 16;
+	float own = UV2.y;
+	vec4 y = year[kind];
+	vec3 root = MODEL_MATRIX[3].xyz;
+	// One of many plants in one mesh: 1 and 2 a tree's lighter and plain copy, 3 and 4 a garden's.
+	bool out_of_reach = false;
+	if (CUSTOM0.w > 0.5) {
+		root = vec3(CUSTOM0.x, 0.0, CUSTOM0.z);
+		float far = distance(CUSTOM0.xyz, eye);
+		vec2 part = CUSTOM0.w < 1.5 ? reach.xy : CUSTOM0.w < 2.5 ? vec2(reach.y, 9999.0) : CUSTOM0.w < 3.5 ? reach.zw : vec2(reach.w, 130.0);
+		out_of_reach = far < part.x - 0.4 || far > part.y;
+	}
+	float tree = fract(root.x * 0.137 + root.z * 0.271 + COLOR.a * 0.35);
+	cell = cells[kind];
+	// (Little snow keeps on a climber: its leaves hang.)
+	holds = kind >= 10 ? 0.3 : 1.0;
+	gone = 0.0;
+	own_col = vec3(0.17, 0.125, 0.09);
+	float flower = fract(own * 7.31);
+	if (flower < y.w) { cell = blossom_cells[kind]; own_col = petal[kind] * (0.9 + 0.2 * tree); }
+	if (kind == 11) own_col = petal[kind];
+	if (own > y.x) {
+		// The leaf has dropped: its twigs are left, and most sprays have none worth drawing.
+		cell = 6;
+		own_col = kind == 2 ? vec3(0.20, 0.13, 0.11) : vec3(0.135, 0.10, 0.078);
+		if (fract(own * 13.7) > 0.62) gone = 1.0;
+	}
+	if (trunk) { cell = 14; gone = 0.0; own_col = bark[kind]; }
+	if (heart) { cell = 14; own_col = mix(green[kind], turned_to[kind], y.y) * 0.45; }
+	// Turning goes spray by spray, the outer and upper ones first.
+	float turn = smoothstep(0.0, 0.45, y.y * 1.45 - fract(own * 3.77) * 0.6 - (1.0 - COLOR.b) * 0.4);
+	vec3 base = green[kind] * mix(vec3(0.84, 0.90, 0.80), vec3(1.16, 1.09, 1.12), tree);
+	base = mix(base, base * vec3(1.35, 1.32, 0.95) + vec3(0.02, 0.03, 0.0), y.z);
+	vec3 gold = turned_to[kind];
+	leaf_col = mix(base, gold * (0.85 + 0.3 * tree), turn);
+	other_col = mix(base * vec3(1.28, 1.16, 0.86), gold * vec3(0.72, 0.52, 0.6), turn);
+	shade = COLOR.b;
+	VERTEX += sway(root, COLOR.r * 2.0, COLOR.g);
+	at = VERTEX;
+	if (gone > 0.5 || out_of_reach) VERTEX = root;
+}
+void fragment() {
+	vec2 q = clamp(UV, vec2(0.004), vec2(0.996));
+	vec4 s = texture(sheet, (vec2(float(cell % 4), float(cell / 4)) + q) * 0.25);
+	float light = s.r * 1.333;
+	vec3 col = mix(mix(leaf_col, other_col, s.g * 0.7), own_col, s.b) * light;
+	// Deep in the crown there is little sky.
+	col *= mix(0.62, 1.05, shade);
+	vec3 n = normalize(FRONT_FACING ? NORMAL : -NORMAL);
+	vec3 up = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz;
+	float lie = holds * smoothstep(0.05, 0.75, up.y + (s.r - 0.6) * 0.8) * smoothstep(0.05, 0.6, snow) * smoothstep(0.35, 0.8, shade);
+	col = mix(col, vec3(0.74, 0.79, 0.86), lie * 0.9);
+	ALBEDO = col * (1.0 - 0.18 * wet);
+	ROUGHNESS = mix(0.68, 0.38, wet);
+	SPECULAR = 0.3;
+	BACKLIGHT = col * vec3(0.95, 1.05, 0.55) * (1.0 - s.b * 0.8) * (1.0 - lie) * 1.0;
+	NORMAL = n;
+	AO = mix(0.6, 1.0, shade);
+	AO_LIGHT_AFFECT = 0.25;
+	float a = s.a * (1.0 - gone);
+	if (!IN_SHADOW_PASS) a *= step(grit(FRAGCOORD.xy), peel(at));
+	ALPHA = a;
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
+	ALPHA_ANTIALIASING_EDGE = 0.3;
+	ALPHA_TEXTURE_COORDINATE = UV * 256.0;
+}
+"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_mhf1o")
+shader_parameter/wind = Vector2(0, 0)
+shader_parameter/clock = 0.0
+shader_parameter/snow = 0.0
+shader_parameter/wet = 0.0
+shader_parameter/eye = Vector3(0, 1000, 0)
+shader_parameter/subject = Vector3(0, 1000, 0)
+shader_parameter/tube = 0.0
+shader_parameter/year = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/green = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/turned_to = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/petal = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/bark = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/cells = PackedInt32Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/blossom_cells = PackedInt32Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/reach = Vector4(16, 46, 22, 48)

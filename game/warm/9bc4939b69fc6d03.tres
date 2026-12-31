@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_2y3eb"]
+code = "shader_type canvas_item;
+void fragment() {
+    float far = distance(UV, vec2(0.5));
+    float edge = fwidth(far);
+    COLOR.a *= 1.0 - smoothstep(0.462 - edge, 0.462, far);
+}"
+
+[resource]
+shader = SubResource("Shader_2y3eb")

@@ -1,0 +1,30 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_aux0f"]
+code = "shader_type canvas_item;
+uniform vec2 size = vec2(1920.0, 1080.0);
+uniform float dark = 0.0;
+uniform float corners = 0.31;
+uniform vec4 hole_a = vec4(0.0);
+uniform vec4 hole_b = vec4(0.0);
+
+float hole(vec2 at, vec4 h) {
+    if (h.z <= 0.0) return 1.0;
+    return smoothstep(0.62, 1.35, length((at - h.xy) / h.zw));
+}
+
+void fragment() {
+    vec2 at = UV * size;
+    float far = length((UV - vec2(0.5, 0.45)) / vec2(1.2, 1.0));
+    float shade = clamp((far - 0.66) / 0.34, 0.0, 1.0) * corners;
+    float over = dark * hole(at, hole_a) * hole(at, hole_b);
+    COLOR = vec4(0.071, 0.024, 0.047, max(shade, over));
+}"
+
+[resource]
+shader = SubResource("Shader_aux0f")
+shader_parameter/size = Vector2(1920, 1080)
+shader_parameter/dark = 0.0
+shader_parameter/corners = 0.31
+shader_parameter/hole_a = Vector4(0, 0, 0, 0)
+shader_parameter/hole_b = Vector4(0, 0, 0, 0)

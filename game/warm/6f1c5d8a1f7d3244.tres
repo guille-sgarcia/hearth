@@ -1,0 +1,94 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[sub_resource type="Shader" id="Shader_uoaw4"]
+code = "
+shader_type spatial;
+// Omit direct lamp discs on the panes. Sky and probe reflections still
+// use the smooth glass's SPECULAR and ROUGHNESS below.
+render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_burley, specular_disabled;
+uniform float glow = 0.0;
+uniform float wet = 0.0;
+uniform int home_count;
+uniform vec4 homes[16];
+uniform int awake = -1;
+// The house standing open to the eye (x, z, far x, far z; x > far x for none): its panes are seen from in the room.
+uniform vec4 open_plan = vec4(1.0, 1.0, 0.0, 0.0);
+varying vec3 at;
+varying vec3 face;
+varying flat float occupied;
+varying vec2 shade;
+float hash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+void vertex() {
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	face = MODEL_NORMAL_MATRIX * NORMAL;
+	// A batch can contain several buildings. Match the glass in world space,
+	// once per vertex, reserving -1 for workplaces.
+	occupied = -1.0;
+	for (int i = 0; i < home_count; i++) {
+		vec4 h = homes[i];
+		if (all(greaterThan(at.xz, h.xy)) && all(lessThan(at.xz, h.zw))) {
+			occupied = float((awake >> i) & 1);
+			break;
+		}
+	}
+	// No UVs on these panes. Interpolate the colour and strength across
+	// the glass instead of cutting a window in two at a grid boundary.
+	shade = 0.5 + 0.5 * sin(vec2(dot(at.xz, vec2(1.71, 1.26)), dot(at.xz, vec2(2.25, -1.81))));
+}
+void fragment() {
+	vec3 n = normalize(face);
+	vec3 v = normalize(CAMERA_POSITION_WORLD - at);
+	float slant = 1.0 - abs(dot(n, v));
+	float edge = pow(slant, 4.0);
+	ALBEDO = vec3(0.035, 0.05, 0.06);
+	ROUGHNESS = 0.05;
+	SPECULAR = 0.75;
+	METALLIC = 0.0;
+	float lit = glow;
+	if (open_plan.x < open_plan.z) {
+		vec2 here = at.xz;
+		vec2 past = at.xz - v.xz / max(length(v.xz), 0.001) * 0.6;
+		bool mine = here.x > open_plan.x - 0.4 && here.x < open_plan.z + 0.4 && here.y > open_plan.y - 0.4 && here.y < open_plan.w + 0.4;
+		bool out_there = past.x < open_plan.x || past.x > open_plan.z || past.y < open_plan.y || past.y > open_plan.w;
+		// Looking out through it: the night, not the lamp behind one's back.
+		if (mine && out_there) lit = 0.0;
+	}
+	float alpha = mix(0.42, 0.9, edge);
+	float along = abs(n.x) > abs(n.z) ? at.z : at.x;
+	if (occupied == 0.0) {
+		// Close the curtains over any lamps still running in an empty room.
+		alpha = mix(alpha, 0.96, lit);
+	} else if (lit > 0.0 && occupied > 0.0) {
+		// The lower sash is in shadow. The folds of the curtain open out
+		// towards the sill, with a little of the actual room visible behind.
+		float up = smoothstep(0.95, 1.98, at.y);
+		float fold = sin(along * 34.0 + 1.5 * up);
+		float cloth = smoothstep(0.05, 0.65, sin(along * 5.3 + 0.52 * up) + 0.3 * fold);
+		float light = (0.13 + 0.64 * shade.x) * (0.29 + 1.65 * up) * (1.0 - cloth * (0.46 + 0.13 * fold));
+		vec3 warm = mix(vec3(1.0, 0.43, 0.085), vec3(1.0, 0.61, 0.21), shade.y);
+		EMISSION = warm * light * lit;
+		alpha = mix(alpha, max(alpha, 0.66 + 0.14 * cloth), lit);
+	} else if (lit > 0.0) {
+		vec3 room = floor(vec3(at.x + 0.35, 0.0, at.z + 0.35) / 2.4);
+		float own = hash(room + 5.0);
+		float lamp = own < 0.14 ? 0.12 : 0.65 + 0.5 * fract(own * 7.31);
+		vec3 warm = mix(vec3(1.0, 0.50, 0.17), vec3(1.0, 0.68, 0.36), fract(own * 13.7));
+		float up = clamp((at.y - 0.8) / 1.5, 0.0, 1.0);
+		float folds = 0.82 + 0.18 * sin(along * 46.0);
+		float light = mix(0.55 + 0.75 * up, 0.75 * folds, step(0.5, fract(own * 3.77)));
+		EMISSION = warm * lamp * light * lit * 1.5;
+		alpha = min(0.94, alpha + lit * 0.45 * lamp);
+	}
+	ALPHA = alpha;
+}
+"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_uoaw4")
+shader_parameter/glow = 0.0
+shader_parameter/wet = 0.0
+shader_parameter/home_count = 0
+shader_parameter/homes = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/awake = -1
+shader_parameter/open_plan = Vector4(1, 1, 0, 0)
