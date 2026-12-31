@@ -135,8 +135,10 @@ public static class Investigation
     public static string? Start(World w, Agent a, string id, string task, string target = "",
         string topic = "saw", string way = "calm", string? about = null)
     {
-        if (a.Action is not { Type: "shift", WorkplaceId: Station.Id, Waypoints: null, PoliceOrder: null } shift ||
-            !Shift.CareerWindowOpen(w.Clock.Minute, Careers.Police)) return "Start a free shift first";
+        if (a.Action is not { Type: "shift", WorkplaceId: Station.Id } shift) return "Start your shift first";
+        if (!Shift.CareerWindowOpen(w.Clock.Minute, Careers.Police)) return "The shift is over for today";
+        if (shift.PoliceOrder is { } busy) return $"One thing at a time. First {Doing(w, busy)}";
+        if (shift.Waypoints != null) return shift.Stage == "return" ? "Back at the desk first" : "The round comes first";
         var order = new PoliceOrder { File = id, Task = task, Target = target, Topic = topic, Way = way, About = about };
         if (Check(w, a, order, out var file) is { } why) return why;
         var goal = new Waypoint(a.X, a.Z, a.Story);
@@ -184,6 +186,18 @@ public static class Investigation
         shift.PoliceOrder = order;
         shift.Label = order.Phone ? $"Calling {Family.NameOf(w, target)} · {topic}" : file!.Title;
         return null;
+    }
+
+    /// <summary>What an order is, in the middle of a sentence.</summary>
+    static string Doing(World w, PoliceOrder order)
+    {
+        var name = Family.NameOf(w, order.Target);
+        return order.Task switch
+        {
+            "statement" or "ask" => order.Phone ? $"the call to {name}" : $"the talk with {name}",
+            "search" => "the search", "lab" => "the sample in the lab", "secure" or "answer" => "the scene", "arrest" => $"the arrest of {name}",
+            "word" or "settle" => $"the word with {name}", "return" => $"the way to {name} with it", _ => "the file",
+        };
     }
 
     static double Skill(Agent a) => (Skills.Level(a, "logic") * 2 + Skills.Level(a, "charisma")) / 15.0;

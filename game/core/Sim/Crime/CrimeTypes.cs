@@ -508,8 +508,10 @@ public sealed record Weight(double Motive, double Chance, double Means, double T
     /// <summary>Something in the file points at them by name, not only a description that fits, or a contradiction.</summary>
     public bool Named { get; init; }
     public bool MayArrest => Named && Total >= Law.ARREST;
+    /// <summary>Nobody else in the file is as likely: they are <see cref="Law.LEAD"/> ahead of the next, or have said themselves that it was them.</summary>
+    public bool Ahead { get; init; } = true;
     /// <summary>It would be enough at the hearing as it stands.</summary>
-    public bool Holds => Total >= Law.PROVED;
+    public bool Holds => Total >= Law.PROVED && Ahead;
     /// <summary>What is still missing for that, in words (<see cref="Law.Lacks"/>); empty when nothing is.</summary>
     public IReadOnlyList<string> Lacks { get; init; } = System.Array.Empty<string>();
 }

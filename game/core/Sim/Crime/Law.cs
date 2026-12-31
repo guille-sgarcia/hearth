@@ -15,6 +15,11 @@ public static class Law
     /// proof, and an officer who can wait waits until there is enough for that (<see cref="Weight.Holds"/>).
     /// </summary>
     public const double ARREST = 30, PROVED = 60;
+    /// <summary>
+    /// And how far ahead of the next one the file speaks against, for an arrest and at the hearing: where two are as likely, neither is
+    /// proved. Who has owned up needs no lead.
+    /// </summary>
+    public const double LEAD = 10;
     /// <summary>The hour hearings are held.</summary>
     const double HEARING = 10 * 60;
     public const double PAROLE_DAYS = 10;
@@ -24,6 +29,34 @@ public static class Law
     public static Weight Weigh(World world, string caseId, string who) => Crime.CaseOf(world, caseId) is { } item ? Weigh(world, item, who) : new(0, 0, 0, 0, Array.Empty<string>(), false);
 
     internal static Weight Weigh(World world, Case item, string who)
+    {
+        var weight = Alone(world, item, who);
+        if (weight.MayArrest && !Ahead(world, item, who, weight.Total)) weight = weight with { Ahead = false };
+        return weight.Holds ? weight : weight with { Lacks = Lacks(world, item, who, weight) };
+    }
+
+    /// <summary>The next one the file speaks against, and how much: whoever something found points at or fits, and whoever is on the board. Not who has been cleared.</summary>
+    internal static (string? Who, double Total) Next(World world, Case item, string who)
+    {
+        (string? Who, double Total) next = (null, 0);
+        foreach (var other in Detecting.InHand(world, item).Where((clue) => !Detecting.Waits(clue)).SelectMany((clue) => clue.Points != null ? new[] { clue.Points } : clue.Fits?.ToArray() ?? Array.Empty<string>())
+            .Concat(item.Suspects.Select((row) => row.Who)).Distinct())
+        {
+            if (other == who || other == item.Victim || item.Suspects.Exists((row) => row.Who == other && row.State == "cleared")) continue;
+            if (Alone(world, item, other).Total is var total && total > next.Total) next = (other, total);
+        }
+        return next;
+    }
+
+    static bool Ahead(World world, Case item, string who, double total) =>
+        !Crime.IsDark(item.Kind) || item.Statements.Exists((said) => said.Who == who && said.Topic == "confess") || total - Next(world, item, who).Total >= LEAD;
+
+    /// <summary>That somebody else is as likely, for whoever works on it. It names them only where the board has them already.</summary>
+    static string AsLikely(World world, Case item, string who) =>
+        Next(world, item, who).Who is { } other && item.Suspects.Exists((row) => row.Who == other && row.State != "cleared") ? $"{Family.NameOf(world, other)} is as likely" : "Somebody else is as likely";
+
+    /// <summary>What speaks against this one by itself.</summary>
+    static Weight Alone(World world, Case item, string who)
     {
         double motive = 1, chance = 1, means = 1;
         var named = item.Statements.Exists((said) => said.Who == who && said.Topic == "confess");
@@ -49,8 +82,7 @@ public static class Law
         var vouched = Detecting.Vouched(item, who);
         // Somebody's word for them weighs a good deal; much less against people who saw them elsewhere.
         var there = (1 - chance) * (vouched ? against > 0 ? 0.8 : 0.4 : 1);
-        var weight = new Weight(1 - motive, there, 1 - means, Math.Round(100 * (0.3 * (1 - motive) + 0.4 * there + 0.3 * (1 - means))), clues, vouched) { Named = named };
-        return weight.Holds ? weight : weight with { Lacks = Lacks(world, item, who, weight) };
+        return new Weight(1 - motive, there, 1 - means, Math.Round(100 * (0.3 * (1 - motive) + 0.4 * there + 0.3 * (1 - means))), clues, vouched) { Named = named };
     }
 
     /// <summary>
@@ -79,6 +111,8 @@ public static class Law
     {
         var name = Family.NameOf(world, who);
         var list = new List<string>();
+        if (!weight.Ahead) list.Add(AsLikely(world, item, who));
+        if (weight.Total >= PROVED) return list;
         if (weight.Motive < 0.4) list.Add($"Nothing much says why {name} should have");
         if (weight.Chance < 0.6) list.Add($"Not enough puts {name} there at the time");
         if (weight.Means < 0.4) list.Add($"Nothing ties {name} to how it was done");
@@ -113,6 +147,7 @@ public static class Law
         var weight = Weigh(world, item, who);
         if (!weight.Named) return $"Nothing points at {Life.First(agent)} by name yet";
         if (!weight.MayArrest) return $"There is not enough against {Life.First(agent)} yet";
+        if (!weight.Ahead) return AsLikely(world, item, who);
         // They have been heard on this once. It takes more than the hearing had.
         if (item.Suspects.Find((row) => row.Who == who)?.Acquitted is double proof && weight.Total <= proof) return $"The hearing has heard all that against {Life.First(agent)}";
         if (!Minded(world, agent)) return "There is a child at home, and nobody yet to take them in";
@@ -254,10 +289,11 @@ public static class Law
         var custody = CustodyOf(world, hearing.Who);
         var suspect = item.Suspects.Find((row) => row.Who == hearing.Who);
         var name = Family.NameOf(world, hearing.Who);
-        hearing.Proof = Weigh(world, item, hearing.Who).Total;
+        var weight = Weigh(world, item, hearing.Who);
+        hearing.Proof = weight.Total;
         // (Nobody is found guilty of what somebody else has owned up to.)
         var owned = item.Statements.Exists((said) => said.Topic == "confess" && said.Who != hearing.Who);
-        hearing.Guilty = custody != null && hearing.Proof >= PROVED && !owned;
+        hearing.Guilty = custody != null && weight.Holds && !owned;
         item.Stirred = now;
         Hearings.Held(world, item, hearing, hearing.Guilty == true);
         if (custody != null) Careers.ReviewArrest(world, custody.By, hearing.Guilty == true);
@@ -265,10 +301,11 @@ public static class Law
         {
             if (custody != null) End(world, custody, now, "acquitted");
             // (Still on the board if the police think so: only their name is not proved.)
-            if (suspect != null) (suspect.State, suspect.Acquitted) = ("named", hearing.Proof);
+            if (suspect != null) (suspect.State, suspect.Acquitted) = ("named", Math.Min(hearing.Proof, PROVED - 1));
+            // (Where it was only that somebody else was as likely, the same will do once that has changed.)
             item.State = "open";
             if (custody != null && Crime.Find(world, hearing.Who) is { } freed) Jail.Acquitted(world, item, custody, freed);
-            Crime.Note(world, "acquitted", item, $"There was not enough against {name}, who is free to go", hearing.Who, null, custody?.Id);
+            Crime.Note(world, "acquitted", item, weight.Total >= PROVED && !weight.Ahead ? $"Somebody else was as likely as {name}, who is free to go" : $"There was not enough against {name}, who is free to go", hearing.Who, null, custody?.Id);
             return;
         }
         if (suspect != null) suspect.State = "guilty";

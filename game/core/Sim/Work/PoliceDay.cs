@@ -55,14 +55,16 @@ public static class PoliceDay
         var desk = Board(w);
         var post = w.Life?.Police?.Post;
         var choices = new List<DutyChoice>();
+        // (A case comes before the ordinary duties of the day.)
+        var lines = player != null && Careers.HasPoliceRank(w, player, PoliceDuty.Desk) ? CaseChoices(w, player).ToList() : new();
+        choices.AddRange(lines.Select(line => line.Choice));
         if (player != null)
             foreach (var option in Options)
                 if (Careers.HasPoliceRank(w, player, option.Duty)) choices.Add(new(option.Duty.ToString(), option.Label));
-        if (player != null && Careers.HasPoliceRank(w, player, PoliceDuty.Desk))
-            choices.AddRange(CaseChoices(w, player).Select(line => line.Choice));
         return new(Station.Id, Station.Site.Name, "desk", post?.Attendance ?? "watch",
             "Read the notice board", true, $"{desk.Name} has the {(desk.Night ? "night" : "day")} desk. Today’s priority is {desk.Priority}.",
-            new() { new(desk.Name, "officer", 76, -16.5) }, choices, post?.Choice, !desk.Night, true, null);
+            new() { new(desk.Name, "officer", 76, -16.5) }, choices, post?.Choice, !desk.Night, true, null)
+            { Waiting = lines.Where(line => !line.Choice.NoteOnly && line.Task != "reopen").Select(line => $"{w.Game}/{line.File}").Distinct().ToList() };
     }
 
     internal static string ArrestAdvice(World w, Agent a, CaseFile file, SuspectView suspect)
@@ -73,7 +75,9 @@ public static class PoliceDay
         var decision = refusal ?? "You can arrest now, but the evidence won’t hold at a hearing";
         // (What nobody has checked comes first: it is where wrong arrests come from.)
         var unchecked_ = refusal == null && suspect.Risks.Count > 0 && suspect.Risks[0].StartsWith("Only one witness", System.StringComparison.Ordinal) ? suspect.Risks[0] + ". " : "";
-        return System.FormattableString.Invariant($"{unchecked_}{decision}. A hearing needs {Law.PROVED}. {string.Join(". ", weight.Lacks)}");
+        // (What is missing, and not twice what has just been said.)
+        var needs = weight.Ahead ? System.FormattableString.Invariant($"A hearing needs {Law.PROVED}") : System.FormattableString.Invariant($"A hearing needs {Law.PROVED}, and {Law.LEAD} more than there is against anybody else");
+        return $"{unchecked_}{decision}. {string.Join(". ", weight.Lacks.Where(lack => lack != refusal).Prepend(needs))}";
     }
 
     // The gravest first, then what they lead, then the newest.

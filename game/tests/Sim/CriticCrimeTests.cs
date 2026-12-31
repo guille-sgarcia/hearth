@@ -1154,6 +1154,17 @@ public class CriticCrimeTests : IDisposable
         }
     }
 
+    /// <summary>(Ours.) The four ways of working one case of the trial.</summary>
+    internal static List<string> Arms(int seed)
+    {
+        BuildLife.ResetPublished();
+        var real = NaturalCases.Natural(seed, 1).First();
+        var w = SaveFormat.LoadWorld(real.Save);
+        var f = Crime.File(w, real.CaseId)!;
+        var officer = w.Agents.Where(b => Grown.Is(b) && b.Id != real.Doer && b.Id != f.Victim && Crime.MayLead(w, f.Id, b.Id) == null && !Disposition.Has(b, "loner")).OrderBy(b => Life.Hash(w, b.Id, "officer")).First();
+        return new[] { "careful", "resident", "hasty", "town" }.Select(mode => mode + " " + RunArm(real.Save, f.Id, real.Doer, mode == "town" ? null : officer.Id, mode)).ToList();
+    }
+
     static string RunArm(string save, string caseId, string doer, string? officerId, string mode)
     {
         BuildLife.ResetPublished();

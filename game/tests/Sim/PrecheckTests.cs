@@ -583,6 +583,108 @@ public class PrecheckTests : IDisposable
         Assert.Equal(before, Ids());
     }
 
+    // ---- a lead over the next one
+
+    /// <summary>At the hearing the innocent stood at 63 and the one who did it at 56: neither is proved.</summary>
+    [Fact]
+    public void WhereTwoAreAsLikelyNobodyInnocentIsConvicted()
+    {
+        foreach (var arm in CriticCrimeTests.Arms(950189)) Assert.DoesNotContain("wrong-solved", arm);
+    }
+
+    [Fact]
+    public void ItTakesALeadToArrestAndToConvict()
+    {
+        var world = Dark();
+        var item = Killing(world);
+        Blame(world, item, INNOCENT, 0.75);
+        Detecting.Name(world, item.Id, INNOCENT, Crime.TOWN);
+        Assert.Null(Law.MayArrest(world, item.Id, INNOCENT, Crime.TOWN));
+        Assert.True(Law.Weigh(world, item.Id, INNOCENT).Holds);
+        Assert.Null(Law.Arrest(world, item.Id, INNOCENT, Crime.TOWN).Refused);
+        // Something turns up against another, before the hearing.
+        Blame(world, item, DOER, 0.7);
+        Assert.InRange(Law.Weigh(world, item.Id, INNOCENT).Total - Law.Weigh(world, item.Id, DOER).Total, 0.5, Law.LEAD - 0.5);
+        Hour(world, 1, 10.5);
+        Assert.False(Law.Kept(world, INNOCENT));
+        Assert.Equal("open", item.State);
+        // Nobody on the board but the one: the other is not named.
+        Assert.Equal("Somebody else is as likely", Law.MayArrest(world, item.Id, INNOCENT, Crime.TOWN));
+        Assert.Contains("Somebody else is as likely", Law.Weigh(world, item.Id, INNOCENT).Lacks);
+        // Both on it: then it can be said.
+        Detecting.Name(world, item.Id, DOER, Crime.TOWN);
+        Assert.Equal("Maren is as likely", Law.MayArrest(world, item.Id, INNOCENT, Crime.TOWN));
+        Assert.Equal("Nia is as likely", Law.MayArrest(world, item.Id, DOER, Crime.TOWN));
+        // The same for the player as for anybody, and on the board before it is pressed.
+        var officer = Detective(world, "jonah");
+        item.Lead = officer.Id;
+        var line = Assert.Single(PoliceBoard.For(world, officer, Crime.File(world, item.Id)!), (row) => row.Task == "arrest" && row.Target == INNOCENT);
+        Assert.StartsWith("Maren is as likely. A hearing needs 60, and 10 more than there is against anybody else", line.Choice.Detail);
+        Assert.Equal("Maren is as likely", Investigation.Start(world, officer, item.Id, "arrest", INNOCENT));
+        // Whoever owns up needs no lead.
+        Assert.True(Aftermath.Confess(world, item.Id, P(world, DOER)));
+        Assert.Null(Law.MayArrest(world, item.Id, DOER, Crime.TOWN));
+        // And once the other is off the board, what the hearing had will do.
+        item.Statements.RemoveAll((said) => said.Topic == "confess");
+        item.Suspects.Find((row) => row.Who == DOER)!.State = "cleared";
+        Assert.Null(Law.MayArrest(world, item.Id, INNOCENT, Crime.TOWN));
+    }
+
+    // ---- the board at the station
+
+    [Fact]
+    public void ACaseStandsAboveTheOrdinaryDutiesAndIsSaidToWait()
+    {
+        var world = Dark();
+        var officer = Detective(world, "jonah");
+        Assert.Empty(PoliceDay.View(world)!.Waiting);
+        var item = Killing(world);
+        var view = PoliceDay.View(world)!;
+        Assert.EndsWith("/" + item.Id, Assert.Single(view.Waiting));
+        var ordinary = view.Choices.FindIndex((choice) => choice.Group == null);
+        Assert.True(ordinary > 0 && view.Choices.FindLastIndex((choice) => choice.Group != null) < ordinary);
+        // What has gone cold can be taken up, and does not wait.
+        item.State = "cold";
+        Assert.Empty(PoliceDay.View(world)!.Waiting);
+        Assert.Contains(PoliceDay.View(world)!.Choices, (choice) => choice.Id.StartsWith("reopen|", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheBoardOpensForACaseAndStaysFoldedUntilTheNext()
+    {
+        var fold = new Hearth.Hud.PanelFold();
+        string[] none = [], one = ["g/c1"], two = ["g/c1", "g/c2"];
+        Assert.False(fold.Open(false, none));
+        Assert.True(fold.Open(false, one));
+        fold.Say(false);
+        Assert.False(fold.Open(false, one));
+        // Nothing to do on it for a while, and then again: that is not a new case.
+        Assert.False(fold.Open(false, none));
+        Assert.False(fold.Open(false, one));
+        Assert.True(fold.Open(false, two));
+        // Opened by hand it stays open; and the morning's routine opens it as it did.
+        fold.Say(true);
+        Assert.True(fold.Open(false, none));
+        fold.Say(false);
+        Assert.True(fold.Open(true, none));
+    }
+
+    [Fact]
+    public void WhoIsBusyIsToldWithWhat()
+    {
+        var world = Dark();
+        var item = Killing(world);
+        var officer = Detective(world, "jonah");
+        item.Lead = officer.Id;
+        Assert.Null(Investigation.Start(world, officer, item.Id, "statement", "nia", "both"));
+        Assert.Equal("One thing at a time. First the call to Nia", Investigation.Start(world, officer, item.Id, "statement", "tess", "both"));
+        officer.Action!.PoliceOrder = null;
+        officer.Action.Waypoints = new() { new Waypoint(70, -10, 0) };
+        Assert.Equal("The round comes first", Investigation.Start(world, officer, item.Id, "statement", "tess", "both"));
+        officer.Action = null;
+        Assert.Equal("Start your shift first", Investigation.Start(world, officer, item.Id, "statement", "tess", "both"));
+    }
+
     [Theory]
     [InlineData(76, -16.5)] [InlineData(80.45, -16.35)] [InlineData(82.55, -14.1)]
     public void NobodySitsDownInPassing(double x, double z)

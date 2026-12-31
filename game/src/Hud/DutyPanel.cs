@@ -33,9 +33,7 @@ public sealed class DutyPanel
     readonly WovenLabel skip;
     readonly MiniButton fold;
     readonly VBoxContainer body;
-    /// <summary>What the player last chose, until the place next needs them.</summary>
-    bool? opened;
-    bool needed;
+    readonly PanelFold standing = new();
     string? pick;
     string here = "";
     string shown = "";
@@ -49,7 +47,7 @@ public sealed class DutyPanel
         this.hud = hud;
         Sign.Pressed += () =>
         {
-            opened = true;
+            standing.Say(true);
             if (last != null) Paint(last);
             hud.LayoutFixed();
             Cloth.Nav.Into(Root);
@@ -66,7 +64,7 @@ public sealed class DutyPanel
         nav.AddChild(title);
         nav.AddChild(Nav("caret-right", 1, "Next workplace"));
         fold = new MiniButton("minus", Ink) { Tip = "Fold or open the workplace" };
-        fold.Pressed += () => { opened = !body!.Visible; if (opened == false) asked = false; if (last != null) Paint(last); hud.LayoutFixed(); };
+        fold.Pressed += () => { standing.Say(!body!.Visible); if (body.Visible) asked = false; if (last != null) Paint(last); hud.LayoutFixed(); };
         nav.AddChild(fold);
         column.AddChild(nav);
         body = Column(8);
@@ -121,7 +119,7 @@ public sealed class DutyPanel
         var ids = last.Duties.Select((d) => d.WorkplaceId).ToList();
         var index = System.Math.Max(0, ids.IndexOf(shown));
         pick = ids[(index + step + ids.Count) % ids.Count];
-        opened = true;
+        standing.Say(true);
         stamp = "";
         Paint(last);
     }
@@ -145,7 +143,7 @@ public sealed class DutyPanel
     public void Fold()
     {
         asked = false;
-        opened = false;
+        standing.Say(false);
         if (last != null) Paint(last);
         hud.LayoutFixed();
     }
@@ -153,7 +151,7 @@ public sealed class DutyPanel
     public void Toggle()
     {
         asked = !asked;
-        opened = asked;
+        standing.Say(asked);
         stamp = "";
         if (last != null) Paint(last);
         hud.LayoutFixed();
@@ -179,9 +177,7 @@ public sealed class DutyPanel
         shown = view.WorkplaceId;
         // (There and only looking on: how to join in is on the card, whether or not the morning's round is done.)
         var need = view.WorkplaceId == s.DutyHere && view.Open && (!view.RoutineDone || view.Attendance == "watch");
-        if (need && !needed) opened = null;
-        needed = need;
-        var open = opened ?? need;
+        var open = standing.Open(need, view.WorkplaceId == s.DutyHere && view.Open ? view.Waiting : System.Array.Empty<string>());
         if (open != body.Visible || stamp == "")
         {
             body.Visible = open;
@@ -228,8 +224,11 @@ public sealed class DutyPanel
         string? group = null;
         foreach (var choice in view.Choices)
         {
-            if (choice.Group != group && (group = choice.Group) != null)
-                Line($"group|{choice.Group}", () => Words(choice.Group!, 19, 640, Ink, most: 398, wrap: true));
+            if (choice.Group != group)
+            {
+                group = choice.Group;
+                Line($"group|{group}", () => Words(group ?? "Ordinary duties", 19, 640, Ink, most: 398, wrap: true));
+            }
             if (choice.NoteOnly || choice.Detail != null)
                 Line($"words|{choice.Id}|{(choice.NoteOnly ? choice.Label : choice.Detail)}", () => Words(choice.NoteOnly ? choice.Label : choice.Detail!, 17, 540, Ink, most: 398, wrap: true));
             if (choice.NoteOnly) continue;
