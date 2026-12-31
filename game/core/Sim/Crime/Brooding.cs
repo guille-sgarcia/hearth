@@ -19,7 +19,7 @@ public static class Brooding
     public const double EVERY = 360;
 
     /// <summary>How deep each sort of wrong can go.</summary>
-    static double Depth(string kind) => kind switch { "bereaved" => 0.92, "cheated" => 0.94, "attacked" => 0.8, "left" => 0.78, "feud" => 0.74, "betrayed" => 0.62, "ruined" => 0.58, "shamed" => 0.55, _ => 0 };
+    static double Depth(string kind) => kind switch { "bereaved" => 0.92, "cheated" => 0.94, "attacked" => 0.9, "left" => 0.88, "betrayed" => 0.8, "shamed" => 0.78, "ruined" => 0.76, "feud" => 0.74, "slighted" => 0.7, _ => 0 };
 
     /// <summary>What there is in somebody's nature for it to catch on, 0 (nothing: it never will) to 1.</summary>
     public static double Temper(Agent agent, string kind)
@@ -44,13 +44,16 @@ public static class Brooding
     }
 
     /// <summary>Days until half of it has healed by itself.</summary>
-    static double Heals(string kind) => kind switch { "bereaved" => 70, "attacked" => 50, "cheated" => 34, "betrayed" => 30, "left" => 28, "shamed" => 22, "ruined" => 18, _ => 7 };
+    static double Heals(string kind) => kind switch { "bereaved" => 90, "attacked" => 70, "cheated" or "left" or "betrayed" => 60, "shamed" => 50, "ruined" => 45, "slighted" => 30, _ => 7 };
 
     /// <summary>How far one such thing opens it: a kiss, a killing, a wedding with nobody at the altar are enough by themselves; a flirt, a lie or a theft have to come again.</summary>
     static double Cuts(Wrong wrong) => wrong.Kind switch
     {
-        "cheated" => wrong.Text.Contains("kiss", StringComparison.Ordinal) ? 0.85 : 0.38,
-        "left" => 0.85, "bereaved" or "attacked" => 1, "betrayed" => 0.7, "ruined" => 0.4, "shamed" => wrong.Text.Contains(" lying ", StringComparison.Ordinal) ? 0.35 : 0.6, _ => 0,
+        // (The first time it is a flirt, and stings; the same two again is something else.)
+        "cheated" => wrong.Text.Contains("kiss", StringComparison.Ordinal) ? 0.85 : wrong.Force < 0.5 ? 0.19 : 0.42,
+        "left" => 0.85, "bereaved" or "attacked" => 1, "betrayed" => 0.7, "ruined" => 0.5, "shamed" => wrong.Text.Contains(" lying ", StringComparison.Ordinal) ? 0.45 : 0.7,
+        // One hard word is nothing. The same mouth, week after week, is how people come to hate each other.
+        "slighted" => 0.2, _ => 0,
     };
 
     /// <summary>What there is now, beside what is still fresh in mind: the wounds healed a little more, the new ones opened.</summary>
@@ -75,7 +78,7 @@ public static class Brooding
             wound.Counted.Add(id);
             if (wound.Counted.Count > 24) wound.Counted.RemoveAt(0);
             if (cut >= wound.Worst) (wound.Worst, wound.Text) = (cut, wrong.Text);
-            wound.Force = 1 - (1 - wound.Force) * (1 - cut);
+            wound.Force = 1 - (1 - wound.Force) * (1 - (wrong.Kind == "slighted" ? cut * wrong.Force : cut));
         }
         grudge.Wounds.RemoveAll((wound) => wound.Force < 0.04 && !wound.Counted.Exists((id) => me.Memory.Exists((memory) => memory.Id == id)));
     }
@@ -143,7 +146,7 @@ public static class Brooding
                 var (level, why) = Level(world, me, other, wrongs);
                 // (A plan feeds what it came of: with one, it wears off more slowly.)
                 if (why != null) (grudge.Kind, grudge.Text, grudge.MemoryId) = (why.Kind, why.Text, why.MemoryId);
-                grudge.Heat += (level - grudge.Heat) * (level > grudge.Heat ? 0.1 : state.Plans.Exists((plan) => plan.Who == me.Id && plan.Target == other && plan.State != "over") ? 0.04 : 0.12) - grudge.Heat * Relief(world, me, other, grudge, now);
+                grudge.Heat += (level - grudge.Heat) * (level > grudge.Heat ? 0.2 : state.Plans.Exists((plan) => plan.Who == me.Id && plan.Target == other && plan.State != "over") ? 0.04 : 0.08) - grudge.Heat * Relief(world, me, other, grudge, now);
                 grudge.Heat = Math.Clamp(grudge.Heat, 0, 100);
                 grudge.Hot = grudge.Heat >= DARK ? grudge.Hot ?? now : null;
                 if (grudge.Heat < 4 && level < 6 && grudge.Wounds.Count == 0) { state.Grudges.Remove(grudge); continue; }
@@ -183,6 +186,7 @@ public static class Brooding
             "betrayed" => $"Can't stop thinking about it: {name} told",
             "left" => $"Can't stop thinking about {name}, who left",
             "shamed" => $"Can't stop thinking about it: {name}, in front of everybody",
+            "slighted" => $"Can't stop thinking about it: {name}, every single time",
             _ => $"Can't stop thinking about {name}",
         };
         Life.AddMoodlet(world, me, "dark:grudge", label, -Math.Round(3 + grudge.Heat / 20), grudge.Heat >= DARK ? "angry" : "tense", EVERY + 30);

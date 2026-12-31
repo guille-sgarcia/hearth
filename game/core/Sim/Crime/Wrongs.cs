@@ -28,7 +28,7 @@ public static class Wrongs
             case "insult" or "caught_lie" or "missed_meeting" or "betrayed_secret":
                 return SocialStories.Unattributed(memory) ? null : SocialStories.Parties(memory);
             // Written from the side of the one it happened to.
-            case "jealous" or "dark_attack" or "robbed" or "petty_hit" or "breakup":
+            case "jealous" or "dark_attack" or "robbed" or "petty_hit" or "petty_broke" or "petty_noise" or "breakup" or "offended" or "argument" or "broken_promise" or "turned_away" or "snubbed" or "rift":
                 return (memory.About, holder.Id);
             default:
                 return null;
@@ -65,6 +65,13 @@ public static class Wrongs
                     break;
                 case "betrayed_secret": Add(did.Actor, "betrayed", fresh, memory.Text, memory.Id); break;
                 case "robbed": Add(did.Actor, "ruined", fresh * 0.6, memory.Text, memory.Id); break;
+                case "petty_broke": Add(did.Actor, "ruined", fresh * 0.6, memory.Text, memory.Id); break;
+                // The same two for the first time: it stings, and it is remembered if it comes again.
+                case "jealous": Add(did.Actor, "cheated", fresh * 0.3, memory.Text, memory.Id); break;
+                // Small things. From somebody one likes they are nothing; it is the ones one does not like who do it "every time".
+                case "offended" or "argument" or "broken_promise" or "turned_away" or "snubbed" or "rift" or "petty_noise" when !SocialStories.OwnAct(memory) && (memory.Slant ?? 0) <= -0.3:
+                    Add(did.Actor, "slighted", fresh * Math.Clamp(1 - SocialModel.Feelings(world, me.Id, did.Actor).Friendship / 70, 0, 1), memory.Text, memory.Id);
+                    break;
                 case "petty_hit": Add(did.Actor, "shamed", fresh * 0.7, memory.Text, memory.Id); break;
                 // Left by somebody (whoever did the leaving remembers it as "Broke up with").
                 case "breakup" when memory.Text.EndsWith(" broke up with me", StringComparison.Ordinal): Add(did.Actor, "left", fresh, memory.Text, memory.Id); break;
