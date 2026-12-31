@@ -399,6 +399,8 @@ public class SituationsTests
         var n = 0;
         while (Life.Now(w) < from + days * 1440)
         {
+            // (A step is up to nine minutes: whoever lies down in the same one a card came in was awake for it.)
+            var at = w.Agents.ToDictionary((a) => a.Id, (a) => a.Action);
             SimLoop.Simulate(w, 1);
             each?.Invoke(w);
             // (Somebody of the household is seen to; the lane sees to itself.)
@@ -406,7 +408,7 @@ public class SituationsTests
             foreach (var row in w.Life!.Story!.Past) past[row.Id] = row;
             if (w.Life.Story.Open.FirstOrDefault() is not { } ask || Director.Waiting(w) is not { } card || card.Kind == "goal") { if (Director.Waiting(w) is { Kind: "goal" } goal) Director.Answer(w, goal.Id, goal.Choices[n++ % goal.Choices.Count].Id); continue; }
             var whose = P(w, card.Me);
-            if (Life.Now(w) - ask.Since < 4) Assert.False(whose.Action is { Verb: "sleep" } or { Type: "shift" or "ride" }, $"{card.Kind} came to {card.Me} while they were {whose.Action?.Type} {whose.Action?.Verb}");
+            if (Life.Now(w) - ask.Since < 4 && at.GetValueOrDefault(card.Me) is { } before && before == whose.Action) Assert.False(whose.Action is { Verb: "sleep" } or { Type: "shift" or "ride" }, $"{card.Kind} came to {card.Me} while they were {whose.Action?.Type} {whose.Action?.Verb}");
             cards.Add(ask.Since);
             OwnIds.Add(ask.Id);
             hours.Add(ask.Since % 1440 / 60);
