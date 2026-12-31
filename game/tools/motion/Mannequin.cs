@@ -120,6 +120,13 @@ public sealed class Mannequin
         Puppet.Step(dt);
     }
 
+    /// <summary>The cloth and hair alone, on the body as it stands, that near the eye.</summary>
+    public void Sway(float dt, Vector3 wind, float near = 1)
+    {
+        _extra.Body(Puppet.Posing.Frames());
+        foreach (var s in _swings) s.Tick(dt, _extra, Puppet.Around(wind, near));
+    }
+
     void Swing(float dt, Vector3 wind)
     {
         _extra.Body(Puppet.Posing.Frames());

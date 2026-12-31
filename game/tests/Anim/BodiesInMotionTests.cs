@@ -27,7 +27,7 @@ public class BodiesInMotionTests
             if (Dressed.Count == 0)
             {
                 var root = Hearth.Core.Tests.Building.Gltf.RepoRoot();
-                HumanAsset.Load(Path.Combine(root, "public/models/human.bin"));
+                HumanAsset.Load(Path.Combine(root, "public/models/human.bin")); Sculpt.Path = Path.Combine(root, "game/people/heads.bin");
             }
             if (!Dressed.TryGetValue(name, out var parts)) Dressed[name] = parts = FigureParts.Of(Wardrobes.All().First(l => l.Name == name).Look).Dress();
             return parts;
@@ -53,6 +53,24 @@ public class BodiesInMotionTests
         Assert.True(r.LayerMean < 12, $"{look} {motion}: {r.LayerMean:0.0} cm² of the lower garment outside the upper ({r.LayerAt})");
     }
 
+    /// <summary>Sitting down, what is worn below stays under the top: a wedge of a skirt or of trousers came out through it at the hip.</summary>
+    [Theory]
+    [InlineData(0, "collar", "skirt")]
+    [InlineData(0, "sweater", "skirt")]
+    [InlineData(0, "hoodie", "mini")]
+    [InlineData(0, "tee", "trousers")]
+    [InlineData(0, "tank", "trousers")]
+    [InlineData(1, "collar", "trousers")]
+    [InlineData(1, "sweater", "jeans")]
+    [InlineData(0, "cardigan", "skirt")]
+    [InlineData(1, "cardigan", "trousers")]
+    public void SeatedTheBottomsStayUnderTheTop(int who, string top, string bottom)
+    {
+        Person("jeans"); var look = Studio.Row()[who].Clone(); (look.TopStyle, look.BottomStyle, look.Hair) = (top, bottom, "buzz");
+        var r = new Meter(new Mannequin(FigureParts.Of(look).Dress())).Measure(Motion("sit"), 12);
+        Assert.True(r.LayerMean < (bottom is "skirt" or "mini" ? 1.5 : 4), $"{r.LayerMean:0.0} cm² of the {bottom} come through the {top} ({r.LayerAt})");
+    }
+
     /// <summary>No leg shows in a hole in a skirt or a dress (seen from eight sides; the start of this work had 13 to 30 cm² in these).</summary>
     [Theory]
     [InlineData("dress", "walk", 4)]
@@ -62,6 +80,45 @@ public class BodiesInMotionTests
     {
         var r = new Holes(new Mannequin(Person(look))).Look(Motion(motion), 12);
         Assert.True(r.Most < most, $"{look} {motion}: a hole of {r.Most:0.0} cm² at {r.At}");
+    }
+
+    /// <summary>No spot of thigh comes through a mini, and hardly one of shin through a heavy skirt: 5.7 cm² of it did on sitting down.</summary>
+    [Theory]
+    [InlineData("mini", "sit", 0.3)]
+    [InlineData("mini", "stairs", 0.3)]
+    [InlineData("skirt-heavy", "sit", 0.5)]
+    [InlineData("skirt-heavy", "stairs", 1.0)]
+    public void NoSpotOfLegComesThrough(string look, string motion, double most)
+    {
+        // (Dressed for this alone: the cloth of the ones they share is in motion in some other test at the same time.)
+        var r = new Holes(new Mannequin(FigureParts.Of(Person(look).Person.Look).Dress())) { Closed = true }.Look(Motion(motion), 1); // (every frame: a third of them let it through)
+        Assert.True(r.Most < most, $"{look} {motion}: a spot of {r.Most:0.0} cm² at {r.At}");
+    }
+
+    /// <summary>What is worn hides no part of a hand, whoever wears it: a boy's shorts had a hole in the back of each.</summary>
+    [Fact]
+    public void HandsAreWhole()
+    {
+        Person("jeans");
+        foreach (double years in new[] { 0, 3, 7, 11, 15 }) foreach (var bottom in new[] { "shorts", "jeans", "skirt", "mini" }) foreach (var (weight, height) in new[] { (0.1, 0.9), (0.5, 0.5), (0.95, 0.1) })
+        {
+            var look = Studio.Row()[1].Clone(); (look.TopStyle, look.BottomStyle, look.Hair, look.Weight, look.Height) = ("sweater", bottom, "buzz", weight, height);
+            if (years > 0) look.SetExtra(Hearth.Core.Sim.Look.YoungLook.YEARS, years);
+            var parts = FigureParts.Of(look).Dress(); int gone = 0;
+            for (int v = 0; v < parts.Hidden!.Length; v++) if (parts.Hidden[v] && parts.Person.Major[v] is Bone.HandL or Bone.HandR) gone++;
+            Assert.True(gone == 0, $"{years} years, {bottom}, weight {weight}: {gone} points of the hands are not drawn");
+        }
+    }
+
+    /// <summary>On a chair the cloth lies on the seat: it hung out under the wood.</summary>
+    [Theory]
+    [InlineData("skirt")] [InlineData("dress")]
+    public void NoClothHangsThroughTheSeat(string look)
+    {
+        var m = new Mannequin(Person(look)); var script = Motion("sit"); for (int f = 0; f < 150; f++) m.Step(script, f / 60f, 1 / 60f);
+        var c = m.Swings.OfType<SkirtCloth>().Single().Solver; var seat = m.Puppet.Around(Vector3.Zero).Seat;
+        for (int i = 0; i < c.Count; i++)
+            if (!c.Pinned(i) && System.Numerics.Vector3.Dot(c.Out[i], seat.Forward) < seat.Edge - 0.08f) Assert.True(c.Out[i].Y > seat.Top - 0.02f, $"{look}: point {i} is {(seat.Top - c.Out[i].Y) * 1000:0} mm under the top");
     }
 
     /// <summary>Seated, a dress lies over the lap to near the knees, off the seat's top, out of the legs, and comes to rest.</summary>
