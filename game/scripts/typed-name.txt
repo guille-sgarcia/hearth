@@ -10,12 +10,12 @@ expect focus FirstName
 # (The name is told elsewhere on the page as it is typed.)
 expect text Zoe
 press hud Page/Add someone
-expect open Page/Own-1
+expect open Own-1
 press hud Page/FamilyName
 type Q
 press hud Page/Trait-playful
 wait 10
-expect open Page/Own-0
+expect open Own-0
 # The keyboard, on the second person: past both names and on to what comes after them, not back to the top.
 press hud Page/FirstName
 key Tab
