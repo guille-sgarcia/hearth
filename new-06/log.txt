@@ -1,0 +1,128 @@
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+Failed to request display timeout override.
+Vulkan 1.4.325 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce GTX 1650 Ti
+ERROR: Condition "hr != ((HRESULT)0x00000000)" is true. Returning: ERR_CANT_OPEN
+   at: audio_device_init (drivers/wasapi/audio_driver_wasapi.cpp:275)
+ERROR: WASAPI: init_output_device error.
+   at: init (drivers/wasapi/audio_driver_wasapi.cpp:600)
+WARNING: All audio drivers failed, falling back to the dummy driver.
+   at: initialize (servers/audio/audio_server.cpp:258)
+
+Opened: a new game
+Sim: ran 62 minutes ahead in 761 ms
+Lane furniture: 18 pieces stood on their floors
+Lane: 17 structures, 315 walls, 119 roofs, 15 doors, 28 sockets, 55 panes, 22 lanterns
+People: 8 shaders ready in 140 ms
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1519)
+   C# backtrace (most recent call first):
+       [0] void Godot.NativeCalls.godot_icall_1_36(nint, nint, Godot.Vector2*) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/NativeCalls.cs:322)
+       [1] void Godot.Control._SetSize(Godot.Vector2) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/Control.cs:1941)
+       [2] void Godot.Control.set_Size(Godot.Vector2) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/Control.cs:691)
+       [3] void Hearth.Hud.GameHud.Relayout() (~\tower-work\review-cabs\new\game\src\Hud\GameHud.cs:254)
+       [4] void Hearth.Hud.GameHud._Ready() (~\tower-work\review-cabs\new\game\src\Hud\GameHud.cs:208)
+       [5] bool Godot.Node.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/Node.cs:2660)
+       [6] bool Godot.CanvasLayer.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/CanvasLayer.cs:417)
+       [7] bool Hearth.Hud.GameHud.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (~\tower-work\review-cabs\new\game\.godot\mono\temp\obj\Debug\Godot.SourceGenerators\Godot.SourceGenerators.ScriptMethodsGenerator\Hearth.Hud.GameHud_ScriptMethods.generated.cs:270)
+       [8] Godot.NativeInterop.godot_bool Godot.Bridge.CSharpInstanceBridge.Call(nint, Godot.NativeInterop.godot_string_name*, Godot.NativeInterop.godot_variant**, int, Godot.NativeInterop.godot_variant_call_error*, Godot.NativeInterop.godot_variant*) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Core/Bridge/CSharpInstanceBridge.cs:24)
+       [9] void Godot.NativeInterop.NativeFuncs.godotsharp_method_bind_ptrcall(nint, nint, System.Void**, System.Void*) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Godot.SourceGenerators.Internal/Godot.SourceGenerators.Internal.UnmanagedCallbacksGenerator/Godot.NativeInterop.NativeFuncs.generated.cs:380)
+       [10] void Godot.NativeCalls.godot_icall_3_912(nint, nint, nint, Godot.NativeInterop.godot_bool, int) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/NativeCalls.cs:8061)
+       [11] void Godot.Node.AddChild(Godot.Node, bool, Godot.Node+InternalMode) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/Node.cs:848)
+       [12] void Hearth.Main.AddHud(Hearth.View.PictureSettings) (~\tower-work\review-cabs\new\game\src\Main.cs:427)
+       [13] void Hearth.Main._Ready() (~\tower-work\review-cabs\new\game\src\Main.cs:298)
+       [14] bool Godot.Node.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/Node.cs:2660)
+       [15] bool Godot.Node3D.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/Node3D.cs:1127)
+       [16] bool Hearth.Main.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (~\tower-work\review-cabs\new\game\.godot\mono\temp\obj\Debug\Godot.SourceGenerators\Godot.SourceGenerators.ScriptMethodsGenerator\Hearth.Main_ScriptMethods.generated.cs:200)
+       [17] Godot.NativeInterop.godot_bool Godot.Bridge.CSharpInstanceBridge.Call(nint, Godot.NativeInterop.godot_string_name*, Godot.NativeInterop.godot_variant**, int, Godot.NativeInterop.godot_variant_call_error*, Godot.NativeInterop.godot_variant*) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Core/Bridge/CSharpInstanceBridge.cs:24)
+Binding: unoptimised
+Sim: 9 agents, day 1, 7.53 h, playing Mira Ellison
+House: 21 walls, 4 street walls, 1 doors drawn in play (ash-house)
+House: 12 walls, 0 street walls, 1 doors drawn in play (birch-house)
+House: 13 walls, 0 street walls, 1 doors drawn in play (maple-house)
+House: 11 walls, 0 street walls, 1 doors drawn in play (cedar-house)
+House: 12 walls, 0 street walls, 1 doors drawn in play (willow-house)
+House: 12 walls, 0 street walls, 1 doors drawn in play (moss-house)
+House: 13 walls, 0 street walls, 1 doors drawn in play (orchard-house)
+People: mira cut here: 10964 ms, 424 MB allocated, managed heap 424 MB
+People: nia cut here: 2526 ms, 444 MB allocated, managed heap 511 MB
+People: the house is drawn 21.0 s after it was opened (31.2 s after the game was started), 2 of 9 people in it
+Lane batches: 1079 meshes into 43
+People: jonah cut here: 942 ms, 450 MB allocated, managed heap 451 MB
+People: hugo cut here: 858 ms, 417 MB allocated, managed heap 313 MB
+People: figures cut; managed live 225 MB of a 229 MB heap (4 MB fragmented)
+People: ren cut here: 928 ms, 400 MB allocated, managed heap 225 MB
+People: adele cut here: 597 ms, 366 MB allocated, managed heap 241 MB
+People: tess cut here: 1058 ms, 400 MB allocated, managed heap 245 MB
+People: soren cut here: 1936 ms, 340 MB allocated, managed heap 246 MB
+People: maren cut here: 778 ms, 380 MB allocated, managed heap 248 MB
+People: all 9 are there 22.9 s after it was opened (33.0 s after the game was started): 0 came with the game, 0 kept from before, 9 cut here
+Script: 2 steps
+People: ren cut here: 717 ms, 351 MB allocated, managed heap 243 MB
+Lane batches: ready; 5 waiting for their walls; 139 surfaces drawn, 38 shadows, 37 standing
+PASS 1 wait 60
+Lab: door-00 go/go at 14.34,-2.96 yaw 2.49 drawn True cabs 1 7.572 h near 
+Lab: door-01 go/go at 14.84,-3.60 yaw 2.49 drawn True cabs 1 7.585 h near 
+Lab: door-02 go/go at 15.12,-3.97 yaw 2.49 drawn True cabs 1 7.597 h near 
+Lab: door-03 ride/ride at 15.84,-4.20 yaw 1.57 drawn False cabs 2 7.610 h near 
+Lab: door-04 ride/ride at 18.54,-4.20 yaw 1.57 drawn False cabs 2 7.622 h near 
+Lab: door-05 ride/ride at 21.08,-4.20 yaw 1.57 drawn False cabs 3 7.635 h near 
+Lab: door-06 ride/ride at 23.78,-4.20 yaw 1.57 drawn False cabs 3 7.647 h near 
+Lab: door-07 ride/ride at 26.00,-4.47 yaw 3.14 drawn False cabs 3 7.660 h near 
+Lab: door-08 ride/ride at 26.00,-7.17 yaw 3.14 drawn False cabs 3 7.672 h near 
+Lab: door-09 ride/ride at 26.00,-9.60 yaw 3.14 drawn False cabs 3 7.685 h near 
+Lab: door-10 ride/ride at 27.31,-10.77 yaw 1.32 drawn False cabs 3 7.697 h near 
+Lab: door-11 ride/ride at 29.93,-10.10 yaw 1.32 drawn False cabs 3 7.710 h near 
+WARNING: [Physics interpolation] MultiMesh interpolation is being triggered from outside physics process, this might lead to issues (possibly benign).
+   at: multimesh_set_buffer (servers/rendering/storage/mesh_storage.cpp:244)
+   C# backtrace (most recent call first):
+       [0] void Godot.NativeCalls.godot_icall_1_669(nint, nint, System.ReadOnlySpan`1[System.Single]) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/NativeCalls.cs:5756)
+       [1] void Godot.MultiMesh.SetBuffer(System.Single[]) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/MultiMesh.cs:556)
+       [2] void Godot.MultiMesh.set_Buffer(System.Single[]) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/MultiMesh.cs:158)
+       [3] void Hearth.View.Flora.Critters.Follow(Hearth.View.LaneState, System.Collections.Generic.List`1[System.ValueTuple`2[System.Double,System.Double]], Godot.Vector3, float, float, float) (~\tower-work\review-cabs\new\game\src\View\Flora\Critters.cs:107)
+       [4] void Hearth.View.Flora.FloraView.Follow(Hearth.View.LaneState, Godot.Vector3, float, float, float) (~\tower-work\review-cabs\new\game\src\View\Flora\FloraView.cs:455)
+       [5] void Hearth.View.LaneView._Process(double) (~\tower-work\review-cabs\new\game\src\View\LaneView.cs:167)
+       [6] bool Godot.Node.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/Node.cs:2654)
+       [7] bool Godot.Node3D.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/Node3D.cs:1127)
+       [8] bool Hearth.View.LaneView.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (~\tower-work\review-cabs\new\game\.godot\mono\temp\obj\Debug\Godot.SourceGenerators\Godot.SourceGenerators.ScriptMethodsGenerator\Hearth.View.LaneView_ScriptMethods.generated.cs:80)
+       [9] Godot.NativeInterop.godot_bool Godot.Bridge.CSharpInstanceBridge.Call(nint, Godot.NativeInterop.godot_string_name*, Godot.NativeInterop.godot_variant**, int, Godot.NativeInterop.godot_variant_call_error*, Godot.NativeInterop.godot_variant*) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Core/Bridge/CSharpInstanceBridge.cs:24)
+Lab: door-12 ride/ride at 32.54,-9.44 yaw 1.32 drawn False cabs 3 7.722 h near 
+Lab: door-13 ride/ride at 35.16,-8.78 yaw 1.32 drawn False cabs 3 7.735 h near 
+Lab: door-14 ride/ride at 37.78,-8.11 yaw 1.32 drawn False cabs 3 7.747 h near 
+Lab: door-15 ride/ride at 40.39,-7.45 yaw 1.32 drawn False cabs 3 7.760 h near 
+Lab: door-16 ride/ride at 43.01,-6.78 yaw 1.32 drawn False cabs 3 7.772 h near 
+Lab: door-17 ride/ride at 45.63,-6.12 yaw 1.32 drawn False cabs 3 7.785 h near 
+Lab: door-18 ride/ride at 48.25,-5.46 yaw 1.32 drawn False cabs 3 7.797 h near 
+Lab: door-19 ride/ride at 50.86,-4.79 yaw 1.32 drawn False cabs 3 7.810 h near 
+Lab: door-20 go/go at 53.20,-4.20 yaw 1.32 drawn True cabs 2 7.822 h near 
+Lab: door-21 go/go at 53.25,-3.59 yaw -0.01 drawn True cabs 2 7.835 h near 
+Lab: door-22 go/go at 53.25,-2.76 yaw -0.01 drawn True cabs 1 7.847 h near 
+Lab: door-23 go/go at 53.24,-1.94 yaw -0.01 drawn True cabs 1 7.860 h near 
+Lab: door-24 go/go at 53.24,-1.11 yaw -0.01 drawn True cabs 1 7.872 h near 
+Lab: door-25 go/go at 53.23,-0.37 yaw -0.01 drawn True cabs 1 7.885 h near 
+Lab: door-26 go/go at 53.23,0.54 yaw -0.01 drawn True cabs 1 7.897 h near 
+Lab: door-27 go/go at 53.22,1.36 yaw -0.01 drawn True cabs 1 7.910 h near 
+Lab: door-28 go/go at 53.22,2.19 yaw -0.01 drawn True cabs 1 7.922 h near 
+Lab: door-29 go/go at 53.22,3.01 yaw -0.01 drawn True cabs 1 7.935 h near 
+Lab: door-30 go/go at 53.21,3.76 yaw -0.01 drawn True cabs 1 7.947 h near 
+People: ren cut here: 457 ms, 345 MB allocated, managed heap 488 MB
+Lab: door-31 go/go at 53.21,4.66 yaw -0.01 drawn True cabs 1 7.960 h near 
+Lab: door-32 go/go at 53.20,5.47 yaw -0.01 drawn True cabs 1 7.972 h near 
+Lab: door-33 go/go at 53.20,5.89 yaw -0.01 drawn True cabs 1 7.985 h near 
+PASS 2 lab track mira 0.7,0.5,8 34 500 door
+Script: 2 passed, 0 failed
+WARNING: [Physics interpolation] MultiMesh interpolation is being triggered from outside physics process, this might lead to issues (possibly benign).
+   at: multimesh_set_buffer (servers/rendering/storage/mesh_storage.cpp:244)
+   C# backtrace (most recent call first):
+       [0] void Godot.NativeCalls.godot_icall_1_669(nint, nint, System.ReadOnlySpan`1[System.Single]) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/NativeCalls.cs:5756)
+       [1] void Godot.MultiMesh.SetBuffer(System.Single[]) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/MultiMesh.cs:556)
+       [2] void Godot.MultiMesh.set_Buffer(System.Single[]) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/MultiMesh.cs:158)
+       [3] void Hearth.View.Flora.Critters.Follow(Hearth.View.LaneState, System.Collections.Generic.List`1[System.ValueTuple`2[System.Double,System.Double]], Godot.Vector3, float, float, float) (~\tower-work\review-cabs\new\game\src\View\Flora\Critters.cs:107)
+       [4] void Hearth.View.Flora.FloraView.Follow(Hearth.View.LaneState, Godot.Vector3, float, float, float) (~\tower-work\review-cabs\new\game\src\View\Flora\FloraView.cs:455)
+       [5] void Hearth.View.LaneView._Process(double) (~\tower-work\review-cabs\new\game\src\View\LaneView.cs:167)
+       [6] bool Godot.Node.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/Node.cs:2654)
+       [7] bool Godot.Node3D.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/Node3D.cs:1127)
+       [8] bool Hearth.View.LaneView.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (~\tower-work\review-cabs\new\game\.godot\mono\temp\obj\Debug\Godot.SourceGenerators\Godot.SourceGenerators.ScriptMethodsGenerator\Hearth.View.LaneView_ScriptMethods.generated.cs:80)
+       [9] Godot.NativeInterop.godot_bool Godot.Bridge.CSharpInstanceBridge.Call(nint, Godot.NativeInterop.godot_string_name*, Godot.NativeInterop.godot_variant**, int, Godot.NativeInterop.godot_variant_call_error*, Godot.NativeInterop.godot_variant*) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Core/Bridge/CSharpInstanceBridge.cs:24)
+Closed: nothing is left to save
+Way out: cut short. The game had nothing left to do and was still there after 4 s; exit 86

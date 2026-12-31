@@ -1,0 +1,67 @@
+Runs of the cabs review, 2026-12-31, times in UTC. One line per run of the game that wrote "Closed:", in order of time.
+
+What is recorded and what is not:
+- exit: 86 is printed by the game itself in the log and in way-out.txt. "0*" is inferred: the log has "Closed:", no cut-short line, and
+  goes on to the engine's last lines. The reviewer's files hold no exit codes.
+- build: no commit hash is noted anywhere. The program says "0.1.0 (from the project)", a debug build run from the project.
+  SHA-256 of Hearth.dll / Hearth.Core.dll from the reviewer's sha.txt:
+    old unpatched d2e93efa9b61.. / 4e9c82cb7f9b..    old patched 7e0cda760447.. / 4e9c82cb7f9b..
+    new unpatched 22c29083e646.. / 9f030539fb2c..    new patched 2fccc8a4c86a.. / 9f030539fb2c..
+  "Patched" has the reviewer's Lab.cs in it (needed by every script with "lab" steps). Which of the two a run without such steps used is not noted.
+- picture: from the kept picture.json, or from the run's name for the benches; "?" = the data folder was not kept.
+- figures: cut = made in this run (nothing kept from before); kept = read from an earlier run's data folder.
+  The state of the graphics driver's own store is not noted.
+- closed: script = the game's own play script came to its end and closed the game; bench = the bench closed it after its last stop.
+  No run is noted as closed by hand. "end" is the time the log was last written; "s" is from the log's creation to then.
+- folder: where the copies are; "-" = not copied.
+
+no   side run                        exit  picture figures  closed  end       s    folder
+01   new  looks                      86    medium  cut      script  18:32:19  61   new-01
+02   new  ride-am                    86    medium  cut      script  18:34:28  101  new-02
+03   new  night                      86    medium  cut      script  18:35:21  52   new-03
+04   new  churn                      0*    ?       cut      script  18:36:09  47   -
+05   old  churn-old                  0*    ?       cut      script  18:36:56  46   -
+06   new  door-new                   86    medium  cut      script  18:38:07  65   new-06
+07   old  door-old                   0*    ?       cut      script  18:39:12  64   -
+08   new  eve                        86    medium  cut      script  18:40:34  81   new-08
+09   old  bench-medium-3cabs-1-old   86    medium  cut      bench   18:41:27  51   old-09
+10   new  bench-medium-3cabs-2-new   86    medium  cut      bench   18:42:16  49   new-10
+11   new  bench-medium-3cabs-3-new   86    medium  cut      bench   18:43:04  47   new-11
+12   old  bench-medium-3cabs-4-old   86    medium  cut      bench   18:43:52  47   old-12
+13   old  bench-low-3cabs-1-old      0*    low     cut      bench   18:44:26  33   -
+14   new  bench-low-3cabs-2-new      0*    low     cut      bench   18:44:57  30   -
+15   new  bench-high-3cabs-1-new     86    high    cut      bench   18:45:50  52   new-15
+16   old  bench-high-3cabs-2-old     86    high    cut      bench   18:46:50  59   old-16
+17   new  first-1-new                86    medium  cut      script  18:49:00  47   new-17
+18   old  first-1-old                0*    ?       cut      script  18:49:44  43   old-18
+19   old  first-2-old                0*    ?       cut      script  18:50:27  42   -
+20   new  first-2-new                0*    ?       cut      script  18:51:09  41   -
+21   new  first-3-new                0*    ?       cut      script  18:51:52  42   -
+22   old  first-3-old                0*    ?       cut      script  18:52:36  43   -
+23   old  first-4-old                0*    ?       cut      script  18:53:19  42   -
+24   new  first-4-new                0*    ?       cut      script  18:54:03  44   -
+25   old  none-1-old                 86    medium  cut      script  18:54:47  43   old-25
+26   new  none-1-new                 86    medium  cut      script  18:55:30  43   new-26
+27   old  none-2-old                 86    medium  cut      script  18:56:17  46   old-27
+28   new  none-2-new                 86    medium  cut      script  18:57:02  44   new-28
+29   old  none-3-old                 0*    ?       cut      script  18:57:44  41   old-29
+30   new  none-3-new                 86    medium  cut      script  18:58:33  48   new-30
+31   new  reload                     0*    ?       cut      script  18:59:32  59   -
+32   new  warm-0-new                 86    medium  cut      script  19:01:20  47   new-32
+33   new  warm-1-new                 0*    medium  kept     script  19:01:51  31   -
+34   new  warm-2-new                 0*    medium  kept     script  19:02:17  25   -
+35   new  warm-3-new                 0*    medium  kept     script  19:02:41  24   -
+36   old  warm-0-old                 0*    ?       cut      script  19:03:22  41   -
+37   old  warm-1-old                 0*    ?       kept     script  19:03:48  25   -
+38   old  warm-2-old                 0*    ?       kept     script  19:04:11  23   -
+39   old  warm-3-old                 0*    ?       kept     script  19:04:36  24   -
+40   old  bench-high-hd-1-old        86    high    cut      bench   19:05:52  73   old-40
+41   new  bench-high-hd-2-new        86    high    cut      bench   19:06:54  61   new-41
+42   new  bench-high-hd-3-new        0*    high    cut      bench   19:07:55  60   new-42
+43   old  bench-high-hd-4-old        0*    high    cut      bench   19:08:54  59   -
+44   old  bench-medium-hd-1-old      0*    medium  cut      bench   19:09:45  50   -
+45   new  bench-medium-hd-2-new      0*    medium  cut      bench   19:10:37  51   -
+46   new  bench-medium-hd-3-new      0*    medium  cut      bench   19:11:29  51   -
+47   old  bench-medium-hd-4-old      0*    medium  cut      bench   19:12:21  52   -
+48   new  zoom                       86    high    cut      script  19:14:25  47   new-48
+49   new  zoomday                    0*    ?       cut      script  19:15:03  38   -

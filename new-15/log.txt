@@ -1,0 +1,95 @@
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+Failed to request display timeout override.
+Vulkan 1.4.325 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce GTX 1650 Ti
+ERROR: Condition "hr != ((HRESULT)0x00000000)" is true. Returning: ERR_CANT_OPEN
+   at: audio_device_init (drivers/wasapi/audio_driver_wasapi.cpp:275)
+ERROR: WASAPI: init_output_device error.
+   at: init (drivers/wasapi/audio_driver_wasapi.cpp:600)
+WARNING: All audio drivers failed, falling back to the dummy driver.
+   at: initialize (servers/audio/audio_server.cpp:258)
+
+Opened: a new game
+Lane furniture: 18 pieces stood on their floors
+Lane: 17 structures, 315 walls, 119 roofs, 15 doors, 28 sockets, 55 panes, 22 lanterns
+People: 8 shaders ready in 133 ms
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1519)
+   C# backtrace (most recent call first):
+       [0] void Godot.NativeCalls.godot_icall_1_36(nint, nint, Godot.Vector2*) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/NativeCalls.cs:322)
+       [1] void Godot.Control._SetSize(Godot.Vector2) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/Control.cs:1941)
+       [2] void Godot.Control.set_Size(Godot.Vector2) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/Control.cs:691)
+       [3] void Hearth.Hud.GameHud.Relayout() (~\tower-work\review-cabs\new\game\src\Hud\GameHud.cs:254)
+       [4] void Hearth.Hud.GameHud._Ready() (~\tower-work\review-cabs\new\game\src\Hud\GameHud.cs:208)
+       [5] bool Godot.Node.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/Node.cs:2660)
+       [6] bool Godot.CanvasLayer.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/CanvasLayer.cs:417)
+       [7] bool Hearth.Hud.GameHud.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (~\tower-work\review-cabs\new\game\.godot\mono\temp\obj\Debug\Godot.SourceGenerators\Godot.SourceGenerators.ScriptMethodsGenerator\Hearth.Hud.GameHud_ScriptMethods.generated.cs:270)
+       [8] Godot.NativeInterop.godot_bool Godot.Bridge.CSharpInstanceBridge.Call(nint, Godot.NativeInterop.godot_string_name*, Godot.NativeInterop.godot_variant**, int, Godot.NativeInterop.godot_variant_call_error*, Godot.NativeInterop.godot_variant*) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Core/Bridge/CSharpInstanceBridge.cs:24)
+       [9] void Godot.NativeInterop.NativeFuncs.godotsharp_method_bind_ptrcall(nint, nint, System.Void**, System.Void*) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Godot.SourceGenerators.Internal/Godot.SourceGenerators.Internal.UnmanagedCallbacksGenerator/Godot.NativeInterop.NativeFuncs.generated.cs:380)
+       [10] void Godot.NativeCalls.godot_icall_3_912(nint, nint, nint, Godot.NativeInterop.godot_bool, int) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/NativeCalls.cs:8061)
+       [11] void Godot.Node.AddChild(Godot.Node, bool, Godot.Node+InternalMode) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/Node.cs:848)
+       [12] void Hearth.Main.AddHud(Hearth.View.PictureSettings) (~\tower-work\review-cabs\new\game\src\Main.cs:427)
+       [13] void Hearth.Main._Ready() (~\tower-work\review-cabs\new\game\src\Main.cs:298)
+       [14] bool Godot.Node.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/Node.cs:2660)
+       [15] bool Godot.Node3D.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/GodotObjects/Node3D.cs:1127)
+       [16] bool Hearth.Main.InvokeGodotClassMethod(Godot.NativeInterop.godot_string_name&, Godot.NativeInterop.NativeVariantPtrArgs, Godot.NativeInterop.godot_variant&) (~\tower-work\review-cabs\new\game\.godot\mono\temp\obj\Debug\Godot.SourceGenerators\Godot.SourceGenerators.ScriptMethodsGenerator\Hearth.Main_ScriptMethods.generated.cs:200)
+       [17] Godot.NativeInterop.godot_bool Godot.Bridge.CSharpInstanceBridge.Call(nint, Godot.NativeInterop.godot_string_name*, Godot.NativeInterop.godot_variant**, int, Godot.NativeInterop.godot_variant_call_error*, Godot.NativeInterop.godot_variant*) (/root/godot/modules/mono/glue/GodotSharp/GodotSharp/Core/Bridge/CSharpInstanceBridge.cs:24)
+Binding: unoptimised
+Sim: 9 agents, day 1, 12.00 h, playing Mira Ellison
+House: 21 walls, 4 street walls, 1 doors drawn in play (ash-house)
+House: 12 walls, 0 street walls, 1 doors drawn in play (birch-house)
+House: 13 walls, 0 street walls, 1 doors drawn in play (maple-house)
+House: 11 walls, 0 street walls, 1 doors drawn in play (cedar-house)
+House: 12 walls, 0 street walls, 1 doors drawn in play (willow-house)
+House: 12 walls, 0 street walls, 1 doors drawn in play (moss-house)
+House: 13 walls, 0 street walls, 1 doors drawn in play (orchard-house)
+Bench: first frame at 30484 ms
+People: mira cut here: 12431 ms, 493 MB allocated, managed heap 413 MB
+People: hugo cut here: 2747 ms, 450 MB allocated, managed heap 296 MB
+People: the house is drawn 24.4 s after it was opened (33.0 s after the game was started), 2 of 9 people in it
+Lane batches: 1018 meshes into 40
+People: ren cut here: 1184 ms, 494 MB allocated, managed heap 381 MB
+People: tess cut here: 769 ms, 374 MB allocated, managed heap 477 MB
+People: jonah cut here: 1586 ms, 374 MB allocated, managed heap 509 MB
+People: figures cut; managed live 3 MB of a 541 MB heap (9 MB fragmented)
+People: adele cut here: 1038 ms, 362 MB allocated, managed heap 297 MB
+People: nia cut here: 1673 ms, 352 MB allocated, managed heap 361 MB
+People: maren cut here: 1622 ms, 353 MB allocated, managed heap 380 MB
+People: soren cut here: 979 ms, 437 MB allocated, managed heap 395 MB
+People: all 9 are there 26.3 s after it was opened (34.9 s after the game was started): 0 came with the game, 0 kept from before, 9 cut here
+People: pool-0 cut here: 1591 ms, 497 MB allocated, managed heap 370 MB
+People: pool-6 cut here: 537 ms, 267 MB allocated, managed heap 444 MB
+People: pool-5 cut here: 611 ms, 305 MB allocated, managed heap 253 MB
+Lane batches: ready; 2 waiting for their walls; 139 surfaces drawn, 38 shadows, 37 standing
+People: pool-1 cut here: 462 ms, 340 MB allocated, managed heap 530 MB
+People: pool-2 cut here: 460 ms, 242 MB allocated, managed heap 513 MB
+People: pool-3 cut here: 575 ms, 296 MB allocated, managed heap 413 MB
+People: pool-4 cut here: 463 ms, 274 MB allocated, managed heap 424 MB
+People: pool-7 kept from before: 48 ms, 21 MB allocated, managed heap 286 MB
+People: pool-8 kept from before: 51 ms, 44 MB allocated, managed heap 308 MB
+People: figures cut; managed live 4 MB of a 555 MB heap (240 MB fragmented)
+People: pool-9 kept from before: 38 ms, 10 MB allocated, managed heap 314 MB
+Bench: figures in at 39748 ms
+Bench: stop street  try   frames 240  frame_ms_p50 9.26  frame_ms_p99 12.91  fps_p50 108  fps_p99 77.4  script_ms_p50 2.203  script_ms_p99 4.918  physics_ms 0.384  render_setup_cpu_ms 0.263  render_cpu_ms 2.601  gpu_ms 9.201  draws 334  triangles 251892  objects 348  shadow_draws 164  shadow_triangles 251148  shadow_objects 185  video_mb 1391.6  texture_mb 867.6  buffer_mb 402.9  script_kb_per_frame 7.3
+Bench: stop night  try   frames 240  frame_ms_p50 9.75  frame_ms_p99 17.21  fps_p50 102.5  fps_p99 58.1  script_ms_p50 2.244  script_ms_p99 6.734  physics_ms 0.254  render_setup_cpu_ms 0.381  render_cpu_ms 3.144  gpu_ms 9.572  draws 328  triangles 250015  objects 347  shadow_draws 130  shadow_triangles 246945  shadow_objects 136  video_mb 1224.4  texture_mb 869.6  buffer_mb 233.7  script_kb_per_frame 6.7
+Bench: batches aside at the last stop: ash-house_furniture (not ready); birch-house_furniture (not ready)
+Bench: figures' surfaces: vertices 210 MB, skinned copies 72 MB, blend shapes 205 MB, triangles 36 MB, LODs 33 MB
+Bench: slow frames while arriving: 33660: 119 ms (6 collecting, 1 in); 33935: 196 ms (34 collecting, 1 in); 34059: 93 ms (9 collecting, 1 in); 34230: 158 ms (2 collecting, 1 in); 34798: 54 ms (2 collecting, 1 in); 34890: 31 ms (0 collecting, 1 in); 35003: 78 ms (5 collecting, 0 in); 35092: 62 ms (3 collecting, 0 in); 35223: 108 ms (33 collecting, 0 in); 35399: 61 ms (2 collecting, 0 in); 35601: 160 ms (13 collecting, 0 in); 36467: 61 ms (2 collecting, 0 in); 36582: 102 ms (23 collecting, 1 in); 36675: 76 ms (12 collecting, 0 in); 36811: 79 ms (0 collecting, 0 in); 36931: 99 ms (8 collecting, 0 in); 37014: 68 ms (3 collecting, 0 in); 37095: 62 ms (0 collecting, 1 in); 37185: 74 ms (0 collecting, 0 in); 37247: 50 ms (7 collecting, 0 in); 37298: 38 ms (16 collecting, 0 in); 37343: 32 ms (5 collecting, 0 in); 37441: 47 ms (0 collecting, 0 in); 37535: 36 ms (2 collecting, 0 in); 37661: 31 ms (6 collecting, 1 in); 37748: 31 ms (0 collecting, 0 in); 37825: 41 ms (8 collecting, 0 in)
+Bench: NVIDIA GeForce GTX 1650 Ti, 1028x749, picture high, debug build
+first frame 30484 ms, all figures 39746 ms, mean build 1519 ms, sim 0.2378 ms/substep, pipelines 1185 (120 while drawing)
+                            street       night
+frame_ms_p50                  9.26        9.75
+frame_ms_p99                 12.91       17.21
+gpu_ms                         9.2        9.57
+script_ms_p50                  2.2        2.24
+physics_ms                    0.38        0.25
+render_setup_cpu_ms           0.26        0.38
+render_cpu_ms                  2.6        3.14
+draws                          334         328
+triangles                  251,892     250,015
+shadow_draws                   164         130
+shadow_triangles           251,148     246,945
+video_mb                   1,391.6     1,224.4
+script_kb_per_frame            7.3         6.7
+Closed: nothing is left to save
+Way out: cut short. The game had nothing left to do and was still there after 4 s; exit 86
