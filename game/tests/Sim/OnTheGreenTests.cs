@@ -8,11 +8,11 @@ using Xunit;
 
 namespace Hearth.Core.Tests.Sim;
 
-/// <summary>The stalls of a market or a cider afternoon are solid: people stand round them and walk round them.</summary>
+/// <summary>What a happening puts on the Green is solid, its stalls, beds and hampers: people stand round them and walk round them.</summary>
 [Collection("Walk field")]
-public class MarketStallTests : IDisposable
+public class OnTheGreenTests : IDisposable
 {
-    public MarketStallTests() => BuildLife.ResetPublished();
+    public OnTheGreenTests() => BuildLife.ResetPublished();
 
     public void Dispose()
     {
@@ -40,7 +40,7 @@ public class MarketStallTests : IDisposable
         return (world, world.Town!.Events.First((item) => item.Kind == kind && item.Day == day));
     }
 
-    static double Nearest(TownEvent item, Agent agent) => MarketStalls.For(item).Min((stall) => MarketStalls.Distance(stall, agent.X, agent.Z));
+    static double Nearest(TownEvent item, Agent agent) => OnTheGreen.For(item).Min((stall) => OnTheGreen.Distance(stall, agent.X, agent.Z));
 
     [Theory]
     [InlineData("market", 1)]
@@ -51,12 +51,18 @@ public class MarketStallTests : IDisposable
     [InlineData("cider", 5)]
     [InlineData("cider", 11)]
     [InlineData("cider", 23)]
+    [InlineData("planting", 1)]
+    [InlineData("planting", 11)]
+    [InlineData("planting", 23)]
+    [InlineData("picnic", 1)]
+    [InlineData("picnic", 11)]
+    [InlineData("picnic", 23)]
     public void NobodyIsEverInAStall(string kind, int seed)
     {
         var (world, item) = Before(kind, seed);
         while (item.State == "planned") Step(world);
         Step(world);
-        Assert.Equal(MarketStalls.For(item), Occupy.WalkField().Stalls);
+        Assert.Equal(OnTheGreen.For(item), Occupy.WalkField().Standing);
         while (item.State == "on")
         {
             foreach (var agent in world.Agents.Where((agent) => (agent.Story ?? 0) == 0))
@@ -67,7 +73,7 @@ public class MarketStallTests : IDisposable
         }
         Assert.True(item.Came.Count > 2, $"only {item.Came.Count} came");
         Step(world);
-        Assert.Empty(Occupy.WalkField().Stalls);
+        Assert.Empty(Occupy.WalkField().Standing);
         Assert.Equal(0, Stranded.Recoveries(world));
     }
 
@@ -76,17 +82,21 @@ public class MarketStallTests : IDisposable
     [InlineData("market", true)]
     [InlineData("cider", false)]
     [InlineData("cider", true)]
+    [InlineData("planting", false)]
+    [InlineData("planting", true)]
+    [InlineData("picnic", false)]
+    [InlineData("picnic", true)]
     public void StallsStandOnOpenGroundAndEveryRouteGoesRoundThem(string kind, bool covered)
     {
         var world = Worlds.CreateLane(3);
         BuildLife.PublishHousehold(world);
-        var at = covered ? Happenings.PAVILION : Happenings.MARKET;
+        var at = covered ? Happenings.PAVILION : kind is "planting" or "picnic" ? Happenings.PICNIC : Happenings.MARKET;
         var item = new TownEvent { Id = "test", Kind = kind, Venue = "cinder-green", X = at.X, Z = at.Z, Radius = covered ? 3.6 : 4.2, Covered = covered, State = "on", Day = world.Clock.Day, Start = 0, End = 1439 };
-        var stalls = MarketStalls.For(item);
+        var stalls = OnTheGreen.For(item);
         foreach (var stall in stalls)
             for (var x = stall.X - 1.2; x < stall.X + 1.2; x += 0.1)
                 for (var z = stall.Z - 1.2; z < stall.Z + 1.2; z += 0.1)
-                    if (MarketStalls.Distance(stall, x, z) <= 0) Assert.False(Grid.BodyBlocked(x, z, 0.02), $"a stall stands in something at {x:0.0},{z:0.0}");
+                    if (OnTheGreen.Distance(stall, x, z) <= 0) Assert.False(Grid.BodyBlocked(x, z, 0.02), $"a stall stands in something at {x:0.0},{z:0.0}");
         var counter = Hearth.Core.Sim.Layout.PROP_TEMPLATES.First((prop) => prop.Id == "green-counter");
         world.Town!.Events.Add(item);
         BuildLife.PublishHousehold(world);
@@ -95,8 +105,9 @@ public class MarketStallTests : IDisposable
         {
             Assert.True(Grid.BodyBlocked(stall.X, stall.Z, 0.02));
             // Its corners too, not a round thing in the middle.
-            foreach (var (x, z) in new[] { (-0.8, -0.24), (0.8, -0.24), (-0.8, 0.54), (0.8, 0.54) })
-                Assert.True(Grid.BodyBlocked(stall.X + x * Math.Cos(stall.Yaw) + z * Math.Sin(stall.Yaw), stall.Z - x * Math.Sin(stall.Yaw) + z * Math.Cos(stall.Yaw), 0.02));
+            foreach (var x in new[] { 0.1 - stall.HalfWidth, stall.HalfWidth - 0.1 })
+                foreach (var z in new[] { stall.Back + 0.1, stall.Front - 0.1 })
+                    Assert.True(stall.At(x, z) is var corner && Grid.BodyBlocked(corner.X, corner.Z, 0.02));
         }
         var walked = 0;
         var round = Enumerable.Range(0, 16).Select((i) => new Spot(at.X + 4.4 * Math.Cos(i * Math.PI / 8), at.Z + 4.4 * Math.Sin(i * Math.PI / 8))).Where((spot) => !Grid.BodyBlocked(spot.X, spot.Z)).ToList();
@@ -111,22 +122,51 @@ public class MarketStallTests : IDisposable
                 foreach (var point in path!)
                 {
                     for (var t = 0.0; t <= 1; t += 0.05)
-                        Assert.All(stalls, (stall) => Assert.True(MarketStalls.Distance(stall, x + (point.X - x) * t, z + (point.Z - z) * t) > 0));
+                        Assert.All(stalls, (stall) => Assert.True(OnTheGreen.Distance(stall, x + (point.X - x) * t, z + (point.Z - z) * t) > 0));
                     (x, z) = (point.X, point.Z);
                 }
             }
         Assert.True(walked > 100, $"only {walked} routes");
     }
 
+    /// <summary>Whoever plants stands at a bed, turned to it, and can get there from outside.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EveryBedCanBeReached(bool covered)
+    {
+        var world = Worlds.CreateLane(3);
+        var at = covered ? Happenings.PAVILION : Happenings.PICNIC;
+        var item = new TownEvent { Id = "test", Kind = "planting", Venue = "cinder-green", X = at.X, Z = at.Z, Radius = covered ? 3.6 : 4, Covered = covered, State = "on", Day = world.Clock.Day, Start = 0, End = 1439 };
+        world.Town!.Events.Add(item);
+        BuildLife.PublishHousehold(world);
+        var gate = Happenings.MARKET;
+        foreach (var bed in OnTheGreen.For(item))
+        {
+            var near = OnTheGreen.Places(item).Where((place) => OnTheGreen.Distance(bed, place.X, place.Z) < 0.5 && !Grid.BodyBlocked(place.X, place.Z)).ToList();
+            Assert.True(near.Count >= 3, $"{near.Count} places at the bed at {bed.X:0.0},{bed.Z:0.0}");
+            foreach (var place in near)
+            {
+                Assert.NotNull(Grid.FindPath(gate.X, gate.Z, place.X, place.Z, 0, null, lived: true));
+                var faced = OnTheGreen.Faces(item, place.X, place.Z);
+                Assert.Equal(0, OnTheGreen.Distance(bed, faced.X, faced.Z));
+            }
+        }
+        var spot = Happenings.SpotFor(world, item, world.Agents[0]);
+        Assert.Contains(spot, OnTheGreen.Places(item));
+    }
+
     /// <summary>A save from before stalls were solid, with people standing and walking right through them.</summary>
     [Theory]
     [InlineData("market")]
     [InlineData("cider")]
+    [InlineData("planting")]
+    [InlineData("picnic")]
     public void AnOldSaveMadeAmongTheStallsLeavesNobodyStuck(string kind)
     {
         var (world, item) = Before(kind, 11);
         while (item.State == "planned" || Now(world) < item.StartsAt + 90) Step(world);
-        var stalls = MarketStalls.For(item);
+        var stalls = OnTheGreen.For(item);
         var caught = world.Agents.Where((agent) => (agent.Story ?? 0) == 0 && agent.Channels?.Posture?.Type is null or "linger" or "go").Take(4).ToList();
         Assert.Equal(4, caught.Count);
         for (var i = 0; i < caught.Count; i++)
@@ -163,6 +203,8 @@ public class MarketStallTests : IDisposable
     [Theory]
     [InlineData("market")]
     [InlineData("cider")]
+    [InlineData("planting")]
+    [InlineData("picnic")]
     public void AMarketSavedHalfwayGoesOnTheSame(string kind)
     {
         var (world, item) = Before(kind, 11);

@@ -472,7 +472,7 @@ public static class BuildLife
         var last = PUBLISHED;
         if (last != null && last.Same(key))
         {
-            MarketStalls.Publish(world);
+            OnTheGreen.Publish(world);
             return;
         }
         PUBLISHED = key;
@@ -484,7 +484,7 @@ public static class BuildLife
         foreach (var lot in models) AddObjects(lot, built);
         RestoreObjects(world, before, built);
         SyncBuiltins(world);
-        MarketStalls.Publish(world);
+        OnTheGreen.Publish(world);
     }
 
     static void AddObjects(HouseholdModel model, List<SimObject> built)

@@ -222,7 +222,7 @@ public static class Grid
         }
         if (!fieldCaches.TryGetValue(story, out var cache))
         {
-            cache = new FieldCache { ByCentres = story != 0 || Occupy.OmittedStructures().Count > 0 || current.Solids.Any((span) => span.Story == story) || current.StallSolids.Count > 0 };
+            cache = new FieldCache { ByCentres = story != 0 || Occupy.OmittedStructures().Count > 0 || current.Solids.Any((span) => span.Story == story) || current.StandingSolids.Count > 0 };
             fieldCaches[story] = cache;
         }
         return cache;
