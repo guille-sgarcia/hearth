@@ -120,6 +120,7 @@ public sealed class FloorPoint : JsObject
 
 public sealed class QueuedUse : JsObject
 {
+    public string? PantryId { get; set; }
     public string ObjectId { get; set; } = "";
     public string Verb { get; set; } = "";
     public string Clip { get; set; } = "";
@@ -164,6 +165,8 @@ public sealed class Followup : JsObject
     string? _label;
     public string? ObjectId { get => _objectId; set { if (value != null) JsJson.NoteKey(this, "objectId"); _objectId = value; } }
     string? _objectId;
+    public string? PantryId { get => _pantryId; set { if (value != null) JsJson.NoteKey(this, "pantryId"); _pantryId = value; } }
+    string? _pantryId;
     public string? Verb { get => _verb; set { if (value != null) JsJson.NoteKey(this, "verb"); _verb = value; } }
     string? _verb;
     public string? Clip { get => _clip; set { if (value != null) JsJson.NoteKey(this, "clip"); _clip = value; } }
@@ -224,6 +227,8 @@ public sealed class Action : JsObject
     // use
     public string? ObjectId { get => _objectId; set { if (value != null) JsJson.NoteKey(this, "objectId"); _objectId = value; } }
     string? _objectId;
+    public string? PantryId { get => _pantryId; set { if (value != null) JsJson.NoteKey(this, "pantryId"); _pantryId = value; } }
+    string? _pantryId;
     public string? Verb { get => _verb; set { if (value != null) JsJson.NoteKey(this, "verb"); _verb = value; } }
     string? _verb;
     public string? Clip { get => _clip; set { if (value != null) JsJson.NoteKey(this, "clip"); _clip = value; } }

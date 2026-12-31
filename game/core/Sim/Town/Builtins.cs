@@ -74,7 +74,7 @@ public static class Builtins
         ["ash-fridge"] = Array.Empty<string>(),
         ["ash-sofa"] = Array.Empty<string>(),
         ["ash-desk-chair"] = Array.Empty<string>(),
-        ["ash-lamp"] = new[] { "ash_lamp", "ash_lamp_base", "ash_lamp_stem", "ash_stand", "ash_stand_top" },
+        ["ash-lamp"] = new[] { "ash_lamp", "ash_lamp_base", "ash_lamp_stem", "ash_stand", "ash_stand_top", "ash_bed_light" },
         ["birch-bed"] = Array.Empty<string>(),
         ["birch-cupboard"] = Array.Empty<string>(),
         ["birch-sink"] = Array.Empty<string>(),

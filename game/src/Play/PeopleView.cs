@@ -482,6 +482,7 @@ public partial class PeopleView : Node3D
     {
         if (person.Figure is not { } figure) return;
         var away = _camera == null ? 0 : person.Visible ? person.Position.DistanceTo(_eye) : float.PositiveInfinity;
+        figure.UseDistantShade(PictureSettings.Applied == PictureQuality.Medium);
         figure.KeepNear(away);
         // (Their file is gone or spoilt: a new cut makes it again.)
         if (figure.NearLost && !rig.Queued && !rig.Failed && rig.LookRef != null) Queue(rig, rig.LookRef);

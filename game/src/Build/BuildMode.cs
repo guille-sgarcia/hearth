@@ -25,8 +25,8 @@ namespace Hearth.Build;
 /// While open it owns the camera (its own <see cref="BuildCamera"/>), the pointer and the keys,
 /// and edits <c>world.Building</c> through a <see cref="BuildingSession"/>: every edit is checked by
 /// the core validation (<c>Validate</c>, <c>Revise</c>), paid from the household's purse
-/// (<c>Play.ApplyEdit</c>), and published to the sim (<c>BuildLife.PublishHousehold</c>) as it lands.
-/// Cancel puts the house, the purse and the published objects back as they were on entering.
+/// (<c>Play.ApplyEdit</c>), and drawn in the editor. The sim publishes the result on <c>ReplaceWorld</c>.
+/// Cancel puts the house and the purse back as they were on entering.
 /// </summary>
 public partial class BuildMode : Node3D
 {
@@ -55,7 +55,8 @@ public partial class BuildMode : Node3D
     LaneView? _lane;
     ProcessModeEnum _laneProcess;
     List<(Node3D Node, bool Was)> _laneHidden = new();
-    (string Adopted, bool Covered)? _laneHiddenFor;
+    readonly List<MeshInstance3D> _paint = new();
+    Vector3? _originalCenter;
     readonly FrameClock _clock = new();
     ILatestThrottle<Vec2> _dragMoves = null!;
     ILatestThrottle<Vector2> _checks = null!;
@@ -86,7 +87,6 @@ public partial class BuildMode : Node3D
     Vector2 _mouse;
     bool _shift;
     string? _previewFinish;
-    bool _needsPublish;
     bool _usingCursor;
     double _lastShownCost = double.NaN;
     string _lastShownKey = "";
@@ -131,6 +131,7 @@ public partial class BuildMode : Node3D
         public HouseholdModel Origin = null!;
         public Func<Vec2, BuildingResult<HouseholdModel>> Apply = null!;
         public string? PieceId;
+        public bool Previewed;
         public string? Refusal;
     }
 
@@ -149,7 +150,7 @@ public partial class BuildMode : Node3D
         AddChild(_hud);
         _dragMoves = Throttle.LatestThrottle<Vec2>((point) =>
         {
-            if (ApplyDragPoint(point)) Sync();
+            if (ApplyDragPoint(point)) Sync(pieceId: _drag?.PieceId);
         }, DragSyncMs, _clock);
         _checks = Throttle.LatestThrottle<Vector2>(Check, DragSyncMs, _clock);
         Visible = false;
@@ -195,7 +196,6 @@ public partial class BuildMode : Node3D
         _suppressAt = null;
         _cursor = null;
         _usingCursor = false;
-        _needsPublish = false;
         _lastShownCost = double.NaN;
         _lastShownKey = "";
         _heldDir = Vector2.Zero;
@@ -219,7 +219,7 @@ public partial class BuildMode : Node3D
             _lane.Cutaway.Update(null, camera.GlobalPosition, WallMode.Up, 10f);
             _lane.ProcessMode = ProcessModeEnum.Disabled;
         }
-        Sync(said, publish: false);
+        Sync(said, touch: false);
         FrameHouse();
         Camera.Current = true;
         Camera.Snap();
@@ -248,20 +248,9 @@ public partial class BuildMode : Node3D
                     if (_entryPurse.Money.TryGetValue(agent.Id, out var money)) agent.Money = money;
             }
             _world.BuildRevision += 1;
-            BuildLife.PublishHousehold(_world);
-            _needsPublish = false;
-        }
-        else if (_needsPublish)
-        {
-            BuildLife.PublishHousehold(_world);
-            if (_lane != null) BuiltinDrawing.ApplyAll(_lane.Lane, _world.Buildings.Values);
-            _needsPublish = false;
         }
         var changed = keep && _world.BuildRevision != _entryRevision && !SameModel(_entryModel, _world.Building);
-        foreach (var (node, was) in _laneHidden)
-            if (GodotObject.IsInstanceValid(node)) node.Visible = was;
-        _laneHidden.Clear();
-        _laneHiddenFor = null;
+        ReleaseLane();
         if (_lane != null) _lane.ProcessMode = _laneProcess;
         ClearTags();
         ClearMark();
@@ -377,20 +366,61 @@ public partial class BuildMode : Node3D
         return _cachedCheck = HomePlots.Check(model, residents);
     }
 
-    void Sync(string? message = null, bool publish = true)
+    void Sync(string? message = null, string? pieceId = null, bool touch = true)
     {
+        BuildLife.BeginFacadeEdit(_opened, _session.Model, BuildLife.AshBathOn(_world));
         _world.Building = _session.Model;
         var player = _world.Agents.FirstOrDefault((a) => a.Role == "player");
         var residents = _world.Households.FirstOrDefault((h) => h.Id == player?.HouseholdId)?.MemberIds.Count ?? 1;
         Checklist = ComputeChecklist(_session.Model, residents);
-        if (publish)
+        if (touch) _world.BuildRevision += 1;
+        // The sim is paused and still owns the live walk field. Publishing previews
+        // would recompute reachability from every doorstep on each mouse movement.
+        if (pieceId != null)
         {
-            _world.BuildRevision += 1;
-            _needsPublish = true;
+            Household.RefreshPiece(_session.Model, pieceId);
+            RebuildCutCache();
+            FinishSync(message);
+            return;
+        }
+        DrawHouse();
+        FinishSync(message);
+    }
+
+    void ReleaseLane()
+    {
+        foreach (var mesh in _paint)
+        {
+            mesh.Visible = false;
+            mesh.QueueFree();
+        }
+        _paint.Clear();
+        foreach (var (node, was) in _laneHidden)
+            if (GodotObject.IsInstanceValid(node)) node.Visible = was;
+        // The cutaway decides whether to show fittings from their wall's visibility.
+        if (_originalCenter != null) _lane!.Cutaway.Update(null, Camera.GlobalPosition, WallMode.Up, 10f);
+        _originalCenter = null;
+        _laneHidden.Clear();
+    }
+
+    void DrawHouse()
+    {
+        ReleaseLane();
+        Household.ClearLane();
+        var keepRoof = false;
+        var model = _session.Model;
+        // Above ground or with every wall lowered we need the editor's individual stubs.
+        if (_lane != null && _level == 0 && _walls != "down" &&
+            Hearth.Core.Sim.Layout.StructureById(model.ResidencePlaceId) is { } lot)
+        {
+            var kept = Household.UseOriginal(_lane, model, BuildLife.AshBathOn(_world), (paint, _) => _paint.Add(paint));
+            keepRoof = kept.Roof;
+            if (kept.Walls)
+                _originalCenter = new Vector3((float)(lot.MinX + lot.MaxX) / 2, 0, (float)(lot.MinZ + lot.MaxZ) / 2);
         }
         var covered = _session.Model.FloorFinishes.Count > 0;
         Household.SkipGroundFloors = _session.Model.AdoptedStructureId != null && HomePlots.Find(_session.Model.AdoptedStructureId) == null && !covered;
-        Household.Sync(_session.Model);
+        Household.SyncEdit(model);
         SyncPlotOutline();
         if (Household.LastSyncOnlyRoofs && _cutNodes.Count > 0)
         {
@@ -402,13 +432,25 @@ public partial class BuildMode : Node3D
         }
         else RebuildCutCache();
         _ghostRoot.Transform = Household.Transform;
-        if (_lane != null && _session.Model.AdoptedStructureId is { } adopted && _laneHiddenFor != (adopted, covered))
+        if (_lane != null && _session.Model.AdoptedStructureId is { } adopted)
         {
-            foreach (var (node, was) in _laneHidden)
-                if (GodotObject.IsInstanceValid(node)) node.Visible = was;
-            _laneHidden = HouseholdView.HideAdopted(_lane.City, adopted, covered);
-            _laneHiddenFor = (adopted, covered);
+            var keep = _originalCenter != null;
+            if (!keep || Household.Replaced.Count != 0) Household.MountFront(_lane, model);
+            if (!keep || !keepRoof || covered)
+                _laneHidden = HouseholdView.HideAdopted(_lane, adopted, covered, keep, keepRoof);
+            foreach (var node in Household.Replaced)
+            {
+                _laneHidden.Add((node, node.Visible));
+                node.Visible = false;
+            }
         }
+        // The lane is paused. Retire any batch containing a wall the editor just hid.
+        _lane?.Batches.Update(Camera.GlobalPosition, _session.Model.AdoptedStructureId, null);
+    }
+
+    void FinishSync(string? message)
+    {
+        if (_lane != null) BuiltinDrawing.ApplyAll(_lane.Lane, _world.Buildings.Values);
         ResumeSettles();
         _marked = null;
         _checkCacheKey = "";
@@ -481,7 +523,7 @@ public partial class BuildMode : Node3D
         StepHeldCursor(delta);
         MarkSelected();
         UpdateCursorRing();
-        ApplyCut();
+        ApplyCut(delta: (float)delta);
         UpdateSelectedSlip();
         _hud.Track(_mouse);
         PlaceTags();
@@ -538,8 +580,13 @@ public partial class BuildMode : Node3D
     /// Cached, dirty-checked build-view wall cut: zero allocations at rest, cuts walls obstructing either
     /// camera focus or the active placement/moving piece, and snaps immediately under Reduced Motion.
     /// </summary>
-    void ApplyCut(bool force = false)
+    void ApplyCut(bool force = false, float delta = 0)
     {
+        if (_originalCenter != null)
+        {
+            _lane!.Cutaway.Update(EffectiveWalls() == "cut" ? _originalCenter : null, Camera.GlobalPosition, WallMode.Cut, delta);
+            foreach (var (node, _) in _laneHidden) if (node.Visible) node.Visible = false;
+        }
         var eye = Camera.GlobalPosition;
         var focus = Camera.Focus;
         var mode = EffectiveWalls();
@@ -1116,8 +1163,10 @@ public partial class BuildMode : Node3D
             DropDrag();
             Sync();
         }
+        var changedFloor = (_level == 0) != (level == 0);
         _level = level;
         _selected = null;
+        if (changedFloor && _lane != null) DrawHouse();
         _draft = null;
         _drawing = false;
         _suppressAt = null;
@@ -1135,13 +1184,14 @@ public partial class BuildMode : Node3D
 
     public void CycleWalls()
     {
-        _walls = _walls == "up" ? "cut" : _walls == "cut" ? "down" : "up";
-        _hud.Paint();
+        SetWalls(_walls == "up" ? "cut" : _walls == "cut" ? "down" : "up");
     }
 
     public void SetWalls(string walls)
     {
+        var changedDrawing = (_walls == "down") != (walls == "down");
         _walls = walls;
+        if (changedDrawing && _lane != null) DrawHouse();
         _hud.Paint();
     }
 
@@ -1173,8 +1223,8 @@ public partial class BuildMode : Node3D
         _yaw += Math.PI / 2;
         if (_selected is { Kind: "furniture" } sf && _session.Model.Furniture.FirstOrDefault((p) => p.Id == sf.Id) is { } piece)
         {
-            Commit(Revise.TryTurnFurniture(_session.Model, piece.Id, piece.Rotation + Math.PI / 2), "Turned");
-            Settle(piece.Id, 0.12f);
+            if (Commit(Revise.TryTurnFurniture(_session.Model, piece.Id, piece.Rotation + Math.PI / 2), "Turned"))
+                Settle(piece.Id, 0.12f);
         }
         else if (_selected is { Kind: "stair" } ss && _session.Model.Stairs.FirstOrDefault((s) => s.Id == ss.Id) is { } stair)
             Commit(Revise.TryTurnStair(_session.Model, stair.Id, stair.Rotation + Math.PI / 2), "Turned");
