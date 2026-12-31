@@ -287,6 +287,7 @@ jobs:
           ditto -x -k macos/Hearth.zip unpacked
           codesign --verify --deep --strict unpacked/Hearth.app
           OPEN=unpacked/Hearth.app game/tools/starts.sh unpacked/Hearth.app/Contents/MacOS/Hearth
+          game/tools/told.sh unpacked/Hearth.app/Contents/MacOS/Hearth
           game/tools/mist.sh unpacked/Hearth.app/Contents/MacOS/Hearth
           game/tools/saves.sh unpacked/Hearth.app/Contents/MacOS/Hearth
           grep -q 'changed for Hearth by game/tools/keep-alive' unpacked/Hearth.app/Contents/Resources/LICENSES.txt
