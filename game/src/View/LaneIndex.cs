@@ -164,7 +164,9 @@ public sealed class LaneIndex
                 }
                 if (kind is "roof" or "ceiling" or "awning")
                 {
+if (OS.HasEnvironment("TEST_DYNAMIC")) mesh.GIMode = GeometryInstance3D.GIModeEnum.Dynamic;
                     Roofs.Add(mesh);
+if (OS.HasEnvironment("TEST_DYNAMIC")) mesh.GIMode = GeometryInstance3D.GIModeEnum.Dynamic;
                     structure?.Roofs.Add(mesh);
                 }
                 if (kind == "awning" || IsCanopyName(name)) Canopies.Add(mesh);

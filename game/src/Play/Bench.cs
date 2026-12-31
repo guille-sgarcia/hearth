@@ -232,6 +232,17 @@ public partial class Bench : Node
             return;
         }
         _frame++;
+        if (_frame == 4 && _shots != null)
+        {
+            Directory.CreateDirectory(_shots);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(_shots, $"{_stops[_at].Name}-4.png"));
+        }
+        if (_frame == 1)
+        {
+            var lane = _game.View.Lane;
+            foreach (var r in lane.Structures["maple-house"].Roofs) GD.Print($"ROOF {r.Name} {r.GIMode} vis {r.IsVisibleInTree()}");
+            GD.Print($"SUN {_game.Air.Sun.LightEnergy} {_game.Air.Sun.GlobalRotation}, ambient {_game.Air.Env.AmbientLightEnergy}");
+        }
         if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(wall); return; }
         var view = GetViewport().GetViewportRid();
         if (_frame == _settle + 1)
