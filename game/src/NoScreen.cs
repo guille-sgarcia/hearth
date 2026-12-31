@@ -17,6 +17,7 @@ public static class NoScreen
     public static void MakeRoom()
     {
         if (_made || DisplayServer.GetName() != "headless") return;
+        People.Surfaces.Pictures.HeldLonger = true;
         _made = true;
         var rids = new Rid[Room];
         for (int kind = 0; kind < 3; kind++)
