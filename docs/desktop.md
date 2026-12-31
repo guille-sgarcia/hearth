@@ -37,7 +37,7 @@ the game is on a Godot with https://github.com/godotengine/godot/pull/124820.
 Ending badly now and then is not seen in one run. `game/tools/quits.sh 100 GAME` saves and quits a hundred times, `game/tools/cold.sh 20 90 GAME -- --new --watch`
 starts as on a new machine, and the flag `--strain` collects garbage all the time, which brings such faults out within seconds. Use them with a window
 (`QUITS_DRAW="--resolution 640x360"`) to learn anything about a player's game: the renderer of `--headless` is another one and has faults of its own
-(`NoScreen.cs`). Both write saves and `cold.sh` deletes the game's folder: give them a `HOME`, `APPDATA` or `XDG_DATA_HOME` of their own.
+(`NoScreen.cs`). Every script that starts the game gives it a data folder of its own (`apart.sh`) and does not start it without one.
 
 Closing waits for the save, then for work of our own (eight seconds at most), then gives the engine four seconds and ends the process (`WayOut.cs`): a
 driver still making a shader held a first start's window for twenty. Such an end has exit code 86, says "Way out: cut short" and leaves a line in

@@ -45,7 +45,7 @@ for n in $(seq "$times"); do
     kind=load; ends="PASS [0-9]+ close"
     how=(--load "--script=expect purse $purse;wait 0.5 minutes;wait $wait;key F5;close;wait 6000")
   fi
-  code=0; began=$SECONDS
+  alone; code=0; began=$SECONDS
   # (Two files: written into one, an error lands in the middle of a line that is looked for.)
   "$@" ${QUITS_DRAW:---headless} -- --watch ${QUITS_FLAGS:-} "${how[@]}" > "$logs/$n" 2> "$logs/$n.err" & pid=$!
   ( sleep "${QUITS_LIMIT:-120}"; kill -9 "$pid" ) > /dev/null 2>&1 & guard=$!
