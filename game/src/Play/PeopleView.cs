@@ -200,7 +200,7 @@ public partial class PeopleView : Node3D
 
     long _loose;
 
-    /// <summary>What acts are done with has been read from the disk (once the first people are cut).</summary>
+    /// <summary>What acts are done with is ready (seen to once the first people are cut).</summary>
     bool _fetched;
 
     void BuildLoop()
@@ -228,7 +228,6 @@ public partial class PeopleView : Node3D
                 _done.Enqueue((job.Id, person, job.Key));
                 // (One read back from disk leaves little behind: not worth stopping for each time.)
                 _loose += GC.GetTotalAllocatedBytes() - allocated;
-                if (_jobs.Count == 0 && !_fetched) { _fetched = true; Person.FetchTools(); }
                 if (_jobs.Count == 0 || _loose > 400L << 20) { _loose = 0; Tidy(_jobs.Count == 0); }
             }
             catch (Exception error)
@@ -340,6 +339,7 @@ public partial class PeopleView : Node3D
             }
         }
         TakeBuilt(snap);
+        if (!_fetched && Cuts > 0 && Volatile.Read(ref _pending) == 0) _fetched = !Person.FetchTools();
         foreach (var rig in _rigs.Values) if (rig.Morphing != null) StepMorph(rig);
 
         if (snap.TimeScale > 0) _minutesASecond = snap.TimeScale;

@@ -39,15 +39,12 @@ public static class HomeCopies
     static readonly Dictionary<(string Stem, string? Finish, bool PropTint), (ArrayMesh Whole, ArrayMesh Few)?> Made = new();
     static StandardMaterial3D? _painted;
     static StandardMaterial3D? _linear;
-    static StandardMaterial3D LinearPaint => _linear ?? One(ref _linear, new StandardMaterial3D
+    static StandardMaterial3D LinearPaint => _linear ??= new StandardMaterial3D
     {
         ResourceName = "fitting_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = false, Roughness = .7f
-    });
+    };
 
-    static StandardMaterial3D Painted => _painted ?? One(ref _painted, new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f });
-
-    /// <summary>The first one made is everybody's, whichever thread made it: a second would be drawn apart.</summary>
-    static StandardMaterial3D One(ref StandardMaterial3D? kept, StandardMaterial3D made) => System.Threading.Interlocked.CompareExchange(ref kept, made, null) ?? made;
+    static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
 
     public static bool Has(string stem) => stem.StartsWith("home/") || stem is "phone" or "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
         or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub" or "kitchen/sink" or "grill" or "lidded-grill"
@@ -66,16 +63,8 @@ public static class HomeCopies
         if (HasDistanceMesh(meshes)) return;
         KeepPaint(meshes, stem);
         var key = (stem, finish, finish != null && propTint);
-        (ArrayMesh Whole, ArrayMesh Few)? copy;
-        // (Those of things in hand are made ahead on another thread, <see cref="People.Person.FetchTools"/>: never joined under the
-        // lock. Reading a mesh there waits for the main thread, and the main thread may be waiting here: the game froze as it began.)
-        bool had;
-        lock (Made) had = Made.TryGetValue(key, out copy);
-        if (!had)
-        {
-            copy = Join(node, meshes, stem);
-            lock (Made) if (!Made.TryAdd(key, copy)) copy = Made[key];
-        }
+        // (On the main thread only, those of things in hand too: <see cref="People.Person.FetchTools"/>.)
+        if (!Made.TryGetValue(key, out var copy)) Made[key] = copy = Join(node, meshes, stem);
         if (copy is not { } made) return;
         // One culling decision for the entire assembly, including independently pivoted doors.
         var far = new MeshInstance3D { Name = "Far", GIMode = GeometryInstance3D.GIModeEnum.Dynamic, Mesh = made.Few, VisibilityRangeBegin = Far, VisibilityRangeBeginMargin = Margin };
@@ -233,7 +222,7 @@ public static class HomeCopies
     static Color Mean(Texture2D texture)
     {
         var id = texture.GetInstanceId();
-        lock (Means) if (Means.TryGetValue(id, out var known)) return known;
+        if (Means.TryGetValue(id, out var known)) return known;
         using var image = texture.GetImage();
         if (image == null || image.IsEmpty() || (image.IsCompressed() && image.Decompress() != Error.Ok))
             { GD.PushWarning($"Unreadable furniture texture {texture.ResourcePath}"); return Colors.White; }
@@ -241,7 +230,7 @@ public static class HomeCopies
         for (int y = 0; y < 16; ++y)
             for (int x = 0; x < 16; ++x)
                 total += image.GetPixel((2*x+1)*image.GetWidth()/32, (2*y+1)*image.GetHeight()/32);
-        lock (Means) return Means[id] = total / 256f;
+        return Means[id] = total / 256f;
     }
 
     public static Transform3D Under(Node3D mesh, Node3D root)
