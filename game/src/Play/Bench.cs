@@ -293,8 +293,8 @@ public partial class Bench : Node
                     var inv=mesh.GlobalTransform.AffineInverse();
                     var verts=mesh.Mesh.GetFaces();
                     var bounds=mesh.Mesh.GetAabb();
-                    for(int y=580;y<=670;y+=5)
-                    for(int x=1350;x<=1450;x+=5)
+                    for(int y=536;y<=592;y++)
+                    for(int x=1360;x<=1660;x+=100)
                     {
                         var px=new Vector2(x,y);
                         var start=inv*camera.ProjectRayOrigin(px);
