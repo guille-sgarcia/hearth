@@ -55,7 +55,7 @@ public static class LaneFixtures
             node.GlobalPosition = new Vector3((float)def.X, floor, (float)def.Z);
             Collide(node);
             // Keep the cached mesh in model space. Ash also uses a smaller, turned bookcase.
-            if (HomeCopies.Has(def.Kit.Stem)) HomeCopies.Add(node.GetChild<Node3D>(0), def.Kit.Stem, null);
+            PlacedModel.Attach(node.GetChild<Node3D>(0), def.Kit.Stem, def.ObjectId ?? def.Id);
             lane.Pieces[def.Id] = node;
         }
     }
@@ -70,6 +70,26 @@ public static class LaneFixtures
     public static void Place(LaneIndex lane, Node3D parent)
     {
         PlaceKit(lane, parent);
+        // Replace Ash's plain bedside block and baked lamp under their original roots (after
+        // LaneMaterials, so BuildKit's glTF materials keep their authored colour space).
+        if (lane.City.FindChild("ash_stand", true, false) is MeshInstance3D standNode && BuildKit.Shared.Make("bedroom/nightstand") is { } standModel)
+        {
+            standNode.Mesh = null;
+            if (lane.City.FindChild("ash_stand_top", true, false) is MeshInstance3D standTop) standTop.Mesh = null;
+            HomeCopies.Add(standModel, "bedroom/nightstand", null);
+            standModel.Position = new Vector3(0, -0.24f, 0);
+            standModel.Scale = new Vector3(0.46f / 0.55f, 0.52f / 0.586f, 0.42f / 0.45f);
+            standNode.AddChild(standModel);
+        }
+        if (lane.City.FindChild("ash_lamp", true, false) is MeshInstance3D lampNode && BuildKit.Shared.Make("bedroom/bedside-lamp") is { } lampModel)
+        {
+            lampNode.Mesh = null;
+            if (lane.City.FindChild("ash_lamp_base", true, false) is MeshInstance3D lampBase) lampBase.Mesh = null;
+            if (lane.City.FindChild("ash_lamp_stem", true, false) is MeshInstance3D lampStem) lampStem.Mesh = null;
+            PlacedModel.Attach(lampModel, "bedroom/bedside-lamp", "ash-lamp");
+            lampModel.Position = new Vector3(0, -0.46f, 0);
+            lampNode.AddChild(lampModel);
+        }
         HouseholdView.DressOpenings(lane);
         if (!ResourceLoader.Exists(Vanity)) return;
         var scene = GD.Load<PackedScene>(Vanity);

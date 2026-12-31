@@ -694,7 +694,7 @@ void fragment() {
         node.SetMeta("hearth_use", Builtins.SimId(piece, model));
         if (!custom) TintPiece(node, piece.Finish);
         else TintProp(node, piece.Finish);
-        if (HomeCopies.Has(stem)) HomeCopies.Add(draw == null ? node : node.GetChild<Node3D>(0), stem, piece.Finish, custom);
+        PlacedModel.Attach(draw == null ? node : node.GetChild<Node3D>(0), stem, Builtins.SimId(piece, model), piece.Finish, custom);
         if (piece.Kind == "food_storage")
         {
             var stored = model.Storage.TryGetValue(piece.Id, out var bin) ? bin.Items.Sum((item) => item.Portions) : 0;
@@ -726,7 +726,7 @@ void fragment() {
         foreach (var piece in AshLoft.ASH_LOFT_PIECES)
         {
             if (Builtins.Governed(model, piece.Id) || Builtins.ById(piece.Id)?.Kit is not { } draw || LaneFixtures.Make(draw) is not { } node) continue;
-            if (HomeCopies.Has(draw.Stem)) HomeCopies.Add(node.GetChild<Node3D>(0), draw.Stem, null);
+            PlacedModel.Attach(node.GetChild<Node3D>(0), draw.Stem, piece.Id);
             node.Name = $"Loft_{piece.Id}";
             var box = LocalBox(node);
             node.Position = new Vector3((float)piece.X, (float)Stories.FinishedFloorY(1, AshLoft.ASH_WALL_TOP) - box.Position.Y, (float)piece.Z);

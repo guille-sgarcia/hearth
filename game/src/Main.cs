@@ -56,6 +56,8 @@ public partial class Main : Node3D
     float _indoors;
     readonly LaneState _state = new();
     readonly Dictionary<string, bool> _lit = new();
+    internal readonly List<LampView> Lamps = new();
+    internal readonly List<TelevisionView> Televisions = new();
     string? _shot;
     /// <summary>--build[=OPS]: a still opens build mode once the figures are cut and runs these ops (BuildScript).</summary>
     string? _buildOps;
@@ -534,6 +536,10 @@ public partial class Main : Node3D
         _session.Refresh(delta, eye.X, eye.Z);
         ReadSim();
         _bench?.Direct(_state);
+        foreach (var tv in Televisions)
+            if (tv.IsVisibleInTree()) tv.Update(_session.Snapshot, _state.Hour, delta);
+        foreach (var lamp in Lamps)
+            if (lamp.IsVisibleInTree()) lamp.Update(_state);
         if (Watched() is { } watched) _lookAt = watched;
         // (Someone on the doorstep: the door leaf must not press the camera into their knees.)
         _camera.Nearest = _follow ? OrbitCamera.MinPull : 4.2f;

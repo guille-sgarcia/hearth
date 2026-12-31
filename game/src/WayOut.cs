@@ -88,6 +88,7 @@ public static class WayOut
     public static void HandBack()
     {
         View.Grain.Drop();
+        View.TelevisionView.Drop();
         People.Surfaces.SurfaceMaps.Drop();
         People.SkinRelief.Drop();
         // (What C# has let go of but not yet collected still holds its own textures.)
