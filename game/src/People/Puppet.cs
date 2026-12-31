@@ -135,12 +135,12 @@ public sealed class Puppet
         Array.Copy(old._feet, _feet, _feet.Length);
         Posing.TakeFrom(old.Posing);
         Anim.TakeFrom(old.Anim);
-        _unbroken.TakeFrom(old._unbroken); (_was, _shift, _shiftYaw, _shiftAt, _shiftLong, _beside, _apart) = (old._was, old._shift, old._shiftYaw, old._shiftAt, old._shiftLong, old._beside, old._apart);
+        _unbroken.TakeFrom(old._unbroken); (_was, _seen, _cuts, _shift, _shiftYaw, _shiftAt, _shiftLong, _beside, _apart) = (old._was, old._seen, old._cuts, old._shift, old._shiftYaw, old._shiftAt, old._shiftLong, old._beside, old._apart);
         old.Touch?.TakeOver(old, this);
     }
 
     readonly Unbroken _unbroken = new();
-    Touch? _was; Puppet? _beside; float _apart;
+    Touch? _was, _seen; int _cuts; Puppet? _beside; float _apart;
     Vector2 _shift; float _shiftYaw, _shiftAt = 1, _shiftLong = 1;
 
     /// <summary>The next <see cref="MoveTo"/> is not a way they go: they are there, turned so.</summary>
@@ -148,6 +148,8 @@ public sealed class Puppet
 
     public void MoveTo(float x, float z, float heading)
     {
+        // (Put here, come in from a save or from another place: they are here, and nothing of what they were at is left.)
+        if (!_placed) { _unbroken.Forget(); _shiftLong = 0; _beside = null; _was = _seen = Touch; }
         // (Let go of in the middle of a touch, they do not stand where they would be of themselves in the next frame: they come back to it.)
         if (_placed && Touch != _was && _was is not null && Touch?.Follows(_was) != true)
         {
@@ -177,7 +179,7 @@ public sealed class Puppet
         var from = new Vector2(Motion.X, Motion.Z);
         Motion.Track(_target.X, _target.Y, dt);
         // (Put somewhere else, not walked there: everything that eases starts again where it is now.)
-        if (from.DistanceTo(new Vector2(Motion.X, Motion.Z)) > Motion.TrackSnap) { _yaw = _wantYaw; _visualY = Ground(Motion.X, Motion.Z); Replant(); }
+        if (from.DistanceTo(new Vector2(Motion.X, Motion.Z)) > Motion.TrackSnap) { _yaw = _wantYaw; _visualY = Ground(Motion.X, Motion.Z); Replant(); _unbroken.Forget(); _seen = Touch; }
         float speed = Motion.Speed;
         // Idle and walk are the body's own choice, from how fast it is going.
         // (A step or two to someone, or back from them, is taken by the feet themselves: <see cref="Tread"/>.)
@@ -205,9 +207,13 @@ public sealed class Puppet
         Anim.Calm = Touch is not null || Little is not null;
         Anim.Step(dt, speed, SeatHeight);
         Little?.Shape(this, dt);
-        Touch?.Reach(this);
+        Touch?.Reach(this, dt);
         Posing.Room?.Clear(Posing, dt);
-        _unbroken.Step(Posing, Touch is not null, Kind is PoseKind.Idle or PoseKind.Talk or PoseKind.Walk, Kind == PoseKind.Walk, Touch?.Strikes(this) == true, dt);
+        // (A touch over, or another in its place that did not come out of it; one cut short; an arm that goes another way round.)
+        if (_seen is { } seen && (Touch != seen && Touch?.Follows(seen) != true || Touch == seen && seen.Cuts != _cuts)) _unbroken.Break();
+        else if (Touch?.Turns(this) is { } turns) { if (turns.Left) _unbroken.Break(1); if (turns.Right) _unbroken.Break(-1); }
+        (_seen, _cuts) = (Touch, Touch?.Cuts ?? 0);
+        _unbroken.Step(Posing, Touch is not null, Kind is PoseKind.Idle or PoseKind.Talk or PoseKind.Walk, Kind == PoseKind.Walk, dt);
         Stand(dt);
         OverTheBed();
     }
@@ -275,7 +281,7 @@ public sealed class Puppet
     {
         _turn = new Spring(_yaw); _aimYaw = _yaw;
         _base = new Spring(_visualY);
-        _standing = false;
+        _standing = _treads = false; // (nor is a foot on its way from where they were)
     }
 
     /// <summary>How far a held foot may be from the pose's own (metres): past it, it slides.</summary>

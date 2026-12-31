@@ -165,8 +165,9 @@ public static class PairActs
                 new("smile", new PairHand(1, On.Shoulder, V(0.02f, 0, -0.01f), V(0.3f, 0.05f, -0.95f), V(0, -1, 0), V(0.9f, -0.3f, 0.2f), 0.15f, 8.9f, 0.6f),
                     new PairHand(-1, On.Between, V(0.43f, 0.01f, -0.012f), V(0.15f, 0.95f, 0.15f), V(0.1f, 0, 1), V(0.6f, -0.9f, -0.1f), 0.15f, 8.8f, 0.7f, 0.5f, Fist.Grip)) { Lean = 0.03f, Tilt = 0.12f, Late = 0.2f, Before = "smile", After = "smile", Round = 15, Beats = [new(-1, "smile", Gaze.Them), new(2.6f, "bliss", Gaze.None), new(6.2f, "tender", Gaze.Them), new(10, "smile", Gaze.Past)] })
                 { Aside = 0.045f, Sway = 0.035f, Turns = 0.9f, Held = true, Near = true, Level = 0.4f, Let = 0.2f },
+            // (The elbow under the way the hand goes, not on it: there it might go round either way, and did in a frame.)
             new("cuddle", 0.8f, 8, 0.8f, -0.015f,
-                new("tender", new PairHand(1, On.Shoulder, V(0, -0.07f, 0.0f), V(0.15f, -0.75f, 0.6f), V(-0.75f, -0.35f, 0), V(0.75f, 0.1f, -0.75f), 0, 7.7f, 0.8f, 0.75f) { Near = -1, Move = 0.03f, Rate = 0.4f, MoveFrom = 1.5f, Along = V(0, 1, 0) }) { Side = 0.06f, Tilt = 0.2f, Turn = 0.12f, Before = "tender", After = "tender" },
+                new("tender", new PairHand(1, On.Shoulder, V(0, -0.07f, 0.0f), V(0.15f, -0.75f, 0.6f), V(-0.75f, -0.35f, 0), V(0.75f, -0.45f, -0.6f), 0, 7.7f, 0.8f, 0.75f) { Near = -1, Move = 0.03f, Rate = 0.4f, MoveFrom = 1.5f, Along = V(0, 1, 0) }) { Side = 0.06f, Tilt = 0.2f, Turn = 0.12f, Before = "tender", After = "tender" },
                 new("bliss", new PairHand(1, On.Chest, V(-0.02f, -0.06f, 0), V(-0.75f, 0.45f, 0.1f), V(0, 0, -1), V(0.4f, -0.9f, 0.4f), 0.3f, 7.6f, 0.9f, 0.6f, Fist.Flat)) { Side = -0.2f, Tilt = -0.36f, Bow = 0.1f, Before = "tender", After = "tender" })
                 { Beside = true, Held = true },
             new("high five", 0.5f, 0.75f, 0.5f, 0.40f,

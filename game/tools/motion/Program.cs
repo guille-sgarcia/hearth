@@ -519,6 +519,29 @@ switch (args.FirstOrDefault())
             }
         }
         break;
+    case "breaks":
+        // Leaps that are as far at 480 frames a second as at 60: of the drawing, not of the moving.
+        foreach (var kind in Get("kinds", string.Join(",", PairActs.All.Keys)).Split(','))
+            foreach (var pair in opt.ContainsKey("pairs") ? Get("pairs", "").Split(',') : kind == "pick up" ? new[] { "soren/pia", "tall/tot" } : new[] { "soren/mira", "mira/soren", "tall/short", "short/tall", "shortm/tallw" })
+            {
+                var who = pair.Split('/'); var act = PairActs.For(kind)!; float whole = act.In + act.Seconds + act.Out; var ends = new List<(Pairs.Ending, float)> { (Pairs.Ending.Own, 0) };
+                if (Get("own", "") != "1") foreach (float at in new[] { 0.4f, 0.7f, 1f, 1.3f, 1.8f, 2.5f }) if (at < whole) { ends.Add((Pairs.Ending.Asked, at)); ends.Add((Pairs.Ending.Dropped, at)); }
+                foreach (var (how, at) in ends) { var q = Pairs.Quickest(kind, who[0], who[1], how, at, 1 / Val("fps", 480)); if (q.Far > 0.035f) Console.WriteLine($"{kind,-11}{pair,-13}{how} {at}: {q.Far * 1000:0} {q.What}"); }
+            }
+        break;
+    case "rates":
+        // How far the hands are from where they are at 240 frames a second, at lower and uneven rates: hands/feet in mm.
+        foreach (var kind in Get("kinds", string.Join(",", PairActs.All.Keys)).Split(','))
+            foreach (var pair in Get("pairs", kind == "pick up" ? "soren/pia" : "soren/mira,short/tall").Split(','))
+            {
+                var who = pair.Split('/'); var act = PairActs.For(kind)!; float whole = act.In + MathF.Min(act.Seconds, 3) + act.Out;
+                foreach (var (how, at) in new[] { (Pairs.Ending.Own, 0f), (Pairs.Ending.Asked, 0.5f * whole), (Pairs.Ending.Dropped, 0.5f * whole) })
+                {
+                    if (Get("own", "") == "1" && how != Pairs.Ending.Own) continue;
+                    Console.WriteLine($"{kind,-11}{pair,-12}{how,-8} " + string.Join(" | ", Pairs.Rates.Select(r => { var a = Pairs.Apart(kind, who[0], who[1], r.Long, how, at, r.Name == "far off" ? 0.03f : 0); return $"{r.Name} {a.Hands * 1000,4:0}/{a.Feet * 1000,3:0}{(a.Hands > 0.1f ? $" ({a.What})" : "")}"; })));
+                }
+            }
+        break;
     case "skirts":
         // How deep a skirt is in who its wearer stands against, all through a touch and as they part.
         foreach (var kind in Get("kinds", "hug,long hug,kiss,dance,comfort").Split(','))

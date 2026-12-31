@@ -95,15 +95,25 @@ public sealed partial class Posing
     /// </summary>
     public sealed class WayRound
     {
-        readonly Quaternion[] _by = new Quaternion[3]; readonly bool[] _on = new bool[3];
-        public void Forget() => Array.Clear(_on);
+        readonly Quaternion[] _by = new Quaternion[3]; readonly bool[] _on = new bool[3], _chosen = new bool[3];
+        readonly float[] _w = new float[3]; bool _took;
+        /// <summary>A hand that is there in a few frames (a clap, a push): it has no beginning to choose in, and takes the shorter way until it is a third there.</summary>
+        public bool Quick;
+        public void Forget() { Array.Clear(_on); _took = false; }
+        /// <summary>A joint has changed sides since this was last asked.</summary>
+        internal bool Took() { bool t = _took; _took = false; return t; }
         internal Quaternion Toward(int joint, Quaternion from, Quaternion to, float w)
         {
             var by = (from.Inverse() * to).Normalized();
             if (_on[joint] ? by.Dot(_by[joint]) < 0 : by.W < 0) by = -by;
+            // (Within a hair of half a circle, and going over it: the way it is about to be the shorter one, taken while the hand has hardly left. Once.)
+            // (Nor on the way back.)
+            if (!_on[joint]) _chosen[joint] = false; else if (w >= 0.15f || w < _w[joint]) _chosen[joint] = true;
+            else if (!Quick && !_chosen[joint]) { if (by.W is > 0 and < 0.1f && by.W < _by[joint].W) { by = -by; _chosen[joint] = true; } }
             // (But not the whole way round: a good deal past half a circle it is the other way after all, and the change is eased: Unbroken.)
-            if (by.W < -0.17f) by = -by;
-            _by[joint] = by; _on[joint] = true;
+            if (by.W < (Quick ? -0.17f * Math.Clamp((w - 0.3f) / 0.3f, 0, 1) : -0.17f)) by = -by;
+            _took |= _on[joint] && by.Dot(_by[joint]) < 0;
+            _by[joint] = by; _w[joint] = w; _on[joint] = true;
             var axis = new Vector3(by.X, by.Y, by.Z); float s = axis.Length();
             return s < 1e-6f ? from : (from * new Quaternion(axis / s, 2 * MathF.Atan2(s, by.W) * w)).Normalized();
         }
