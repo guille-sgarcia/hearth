@@ -567,6 +567,13 @@ class FurnPiece(Piece):
             rows.append(row)
         self.grid(m, color, rows)
 
+    def stretch_height(self, factor):
+        """Stretch about the foot, applying the inverse scale to the normals."""
+        for group in self.groups.values():
+            for vertices, _ in group.values():
+                for i, ((x, y, z), (a, b, c), uv, color) in enumerate(vertices):
+                    vertices[i] = ((x, y * factor, z), _safe_unit((a, b / factor, c)), uv, color)
+
     def save(self, path, extras, model_class='furniture', max_tris=None):
         data = bytearray()
         g = dict(asset=dict(version='2.0', generator='Hearth fittings'), scene=0,
@@ -668,7 +675,6 @@ def write_contract(path, source, model_class, stem, contacts, front='+Z'):
         'far': 'HomeCopies',
         'stem': stem,
     }
-    if front != '+Z':
-        doc['front'] = front
+    doc['front'] = front
     sidecar = (ROOT / path).with_suffix('.model.json')
     sidecar.write_text(json.dumps(doc, indent=2) + '\n')

@@ -149,7 +149,7 @@ def single_bed():
         r_out = [(quilt_pt(s, j / nv_q), (s, -0.3, 0.0), (0.0, j / nv_q), 0.72) for j in range(nv_q + 1)]
         r_in = [((quilt_pt(s, j / nv_q)[0] - s * 0.055, quilt_pt(s, j / nv_q)[1] + 0.012, quilt_pt(s, j / nv_q)[2]),
                  (0.0, -1.0, 0.0), (0.1, j / nv_q), 0.65) for j in range(nv_q + 1)]
-        p.grid(sage, 'cfd8d0', [r_out, r_in], reverse=(s > 0))
+        p.grid(sage, 'cfd8d0', [r_out, r_in], reverse=(s < 0))
 
     path = 'public/models/props/bedroom/single-bed.glb'
     p.save(path, dict(hearth_status='stylized', hearth_kind='bedroom_prop', hearth_id='single-bed'))
@@ -376,7 +376,7 @@ def bed_plain():
         r0 = [(bl_pt(s, j / nv_q), (s, -0.3, 0.0), (0.0, j / nv_q), 0.72) for j in range(nv_q + 1)]
         r1 = [((bl_pt(s, j / nv_q)[0] - s * 0.045, bl_pt(s, j / nv_q)[1] + 0.010, bl_pt(s, j / nv_q)[2]),
                (0.0, -1.0, 0.0), (0.1, j / nv_q), 0.65) for j in range(nv_q + 1)]
-        p.grid(blanket, '3a4c59', [r0, r1], reverse=(s > 0))
+        p.grid(blanket, '3a4c59', [r0, r1], reverse=(s < 0))
 
     path = 'public/models/props/home/bed-plain.glb'
     p.save(path, {}, max_tris=5950)
@@ -467,7 +467,7 @@ def bed_good():
         r0 = [(q_pt(s, j / nv_q), (s, -0.3, 0.0), (0.0, j / nv_q), 0.72) for j in range(nv_q + 1)]
         r1 = [((q_pt(s, j / nv_q)[0] - s * 0.055, q_pt(s, j / nv_q)[1] + 0.012, q_pt(s, j / nv_q)[2]),
                (0.0, -1.0, 0.0), (0.1, j / nv_q), 0.65) for j in range(nv_q + 1)]
-        p.grid(quilt, '8f4c39', [r0, r1], reverse=(s > 0))
+        p.grid(quilt, '8f4c39', [r0, r1], reverse=(s < 0))
 
     path = 'public/models/props/home/bed-good.glb'
     p.save(path, {}, max_tris=5950)
@@ -571,7 +571,7 @@ def bed_fine():
         r0 = [(s_pt(s, j / nv_q), (s, -0.3, 0.0), (0.0, j / nv_q), 0.74) for j in range(nv_q + 1)]
         r1 = [((s_pt(s, j / nv_q)[0] - s * 0.060, s_pt(s, j / nv_q)[1] + 0.012, s_pt(s, j / nv_q)[2]),
                (0.0, -1.0, 0.0), (0.1, j / nv_q), 0.66) for j in range(nv_q + 1)]
-        p.grid(satin, 'cfc2aa', [r0, r1], reverse=(s > 0))
+        p.grid(satin, 'cfc2aa', [r0, r1], reverse=(s < 0))
 
     # --- Folded deep-emerald velvet runner throw draped across the foot of the bed ---
     throw_rows = []

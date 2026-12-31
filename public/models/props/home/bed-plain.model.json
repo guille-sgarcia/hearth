@@ -19,5 +19,6 @@
     ]
   },
   "far": "HomeCopies",
-  "stem": "home/bed-plain"
+  "stem": "home/bed-plain",
+  "front": "+Z"
 }

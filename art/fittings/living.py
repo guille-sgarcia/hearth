@@ -103,7 +103,7 @@ def kit_sofa():
 
     wood = p.material('SofaWood', 0.48, relief='oak', diffuse='grain', base_color=OAK_LIGHT)
     cloth = p.material('SofaCloth', 0.88, relief='linen')
-    pipe = p.material('SofaPipe', 0.80, relief='linen', base_color='314756')
+    pipe = p.material('SofaPipe', 0.80, relief='linen')
     brass = p.material('Brass', 0.29, 0.68, base_color=BRASS_HI)
 
     BLUE = '4e6a7d'
@@ -130,10 +130,10 @@ def kit_sofa():
     b(cloth, BLUE, 0.0, 0.720, -0.316, 1.61, 0.068, 0.164, 0.028)
     # Piped rear panel frame & center seam (open-room back view)
     p.tube(pipe, PIPE_COL, [
-        (-0.74, 0.22, -0.406), (0.74, 0.22, -0.406),
-        (0.74, 0.71, -0.406), (-0.74, 0.71, -0.406), (-0.74, 0.22, -0.406),
+        (-0.74, 0.22, -0.410), (0.74, 0.22, -0.410),
+        (0.74, 0.71, -0.410), (-0.74, 0.71, -0.410), (-0.74, 0.22, -0.410),
     ], r=0.0055, count=5)
-    p.tube(pipe, PIPE_COL, [(0.0, 0.22, -0.406), (0.0, 0.71, -0.406)], r=0.005, count=5)
+    p.tube(pipe, PIPE_COL, [(0.0, 0.22, -0.410), (0.0, 0.71, -0.410)], r=0.005, count=5)
 
     # --- Two sculpted rolled arms (x = ±0.654 .. ±0.846) ---
     for s in (-1, 1):
@@ -178,7 +178,7 @@ def kit_sofa():
     p.save(path, {})
     write_contract(
         path, 'art/fittings/living.py', 'furniture', 'sofa',
-        contacts={'floor': [0, 0, 0], 'seat': [0, 0.445, 0.08]},
+        contacts={'floor': [0, 0, 0], 'seat': [-0.333, 0.442, 0.08], 'seat_right': [0.333, 0.441, 0.08]},
     )
 
 
@@ -313,7 +313,7 @@ def sofa_plain():
     p.save(path, {}, max_tris=5950)
     write_contract(
         path, 'art/fittings/living.py', 'furniture', 'home/sofa-plain',
-        contacts={'floor': [0, 0, 0], 'seat': [0, 0.440, 0.03]},
+        contacts={'floor': [0, 0, 0], 'seat': [-0.376, 0.451, 0.03], 'seat_right': [0.376, 0.448, 0.03]},
     )
 
 
@@ -380,7 +380,7 @@ def sofa_good():
     p.save(path, {}, max_tris=5950)
     write_contract(
         path, 'art/fittings/living.py', 'furniture', 'home/sofa-good',
-        contacts={'floor': [0, 0, 0], 'seat': [0, 0.444, 0.07]},
+        contacts={'floor': [0, 0, 0], 'seat': [-0.394, 0.455, 0.07], 'seat_right': [0.394, 0.448, 0.07]},
     )
 
 
@@ -455,7 +455,7 @@ def sofa_fine():
     p.save(path, {}, max_tris=5950)
     write_contract(
         path, 'art/fittings/living.py', 'furniture', 'home/sofa-fine',
-        contacts={'floor': [0, 0, 0], 'seat': [0, 0.454, 0.07]},
+        contacts={'floor': [0, 0, 0], 'seat': [-0.438, 0.458, 0.07], 'seat_right': [0.438, 0.461, 0.07]},
     )
 
 
@@ -466,7 +466,7 @@ def armchair():
 
     wood = p.material('armchair_wood', 0.48, relief='oak', diffuse='grain', base_color=OAK_LIGHT)
     cloth = p.material('armchair_cloth', 0.88, relief='linen')
-    welt = p.material('armchair_welt', 0.80, relief='linen', base_color='8f682f')
+    welt = p.material('armchair_welt', 0.80, relief='linen')
     brass = p.material('armchair_brass', 0.29, 0.68, base_color=BRASS_HI)
 
     OCHRE = 'cfa052'
@@ -491,10 +491,10 @@ def armchair():
     b(cloth, OCHRE, 0.0, 0.702, -0.338, 0.805, 0.068, 0.166, 0.030)
     # Tailored piped rear upholstery panel + lower front deck welt
     p.tube(welt, WELT_COL, [
-        (-0.34, 0.23, -0.432), (0.34, 0.23, -0.432),
-        (0.34, 0.69, -0.432), (-0.34, 0.69, -0.432), (-0.34, 0.23, -0.432),
+        (-0.34, 0.23, -0.436), (0.34, 0.23, -0.436),
+        (0.34, 0.69, -0.436), (-0.34, 0.69, -0.436), (-0.34, 0.23, -0.436),
     ], r=0.0055, count=5)
-    p.tube(welt, WELT_COL, [(-0.38, 0.206, 0.394), (0.38, 0.206, 0.394)], r=0.0065, count=6)
+    p.tube(welt, WELT_COL, [(-0.38, 0.206, 0.397), (0.38, 0.206, 0.397)], r=0.0065, count=6)
 
     # --- Two enveloping rolled club arms (x = ±0.274 .. ±0.445) ---
     for s in (-1, 1):
@@ -507,12 +507,12 @@ def armchair():
         p.tube(welt, WELT_COL, arc, r=0.006, count=6)
 
     # --- Plump boxed seat cushion with welcoming sit-dent & full welt piping (top ~0.442 m) ---
-    p.cushion(cloth, OCHRE_HI, 0.0, 0.362, 0.078, 0.564, 0.164, 0.690,
+    p.cushion(cloth, OCHRE_HI, 0.0, 0.373, 0.078, 0.564, 0.186, 0.690,
               nu=18, nv=16, nw=5, dent=0.019, crown=0.016, crease=0.0042,
               seed=3.4, seam_shade=0.77)
-    p.welt_loop(welt, WELT_COL, 0.0, 0.362, 0.078, 0.556, 0.062, 0.680,
+    p.welt_loop(welt, WELT_COL, 0.0, 0.373, 0.078, 0.556, 0.062, 0.680,
                 r_corner=0.046, r_tube=0.0065, count=6)
-    p.welt_loop(welt, WELT_COL, 0.0, 0.362, 0.078, 0.556, -0.058, 0.680,
+    p.welt_loop(welt, WELT_COL, 0.0, 0.373, 0.078, 0.556, -0.058, 0.680,
                 r_corner=0.046, r_tube=0.0055, count=5)
 
     # --- Plush tufted backrest cushion + cozy cream lumbar pillow ---
@@ -523,7 +523,7 @@ def armchair():
     p.welt_loop(welt, WELT_COL, 0.0, 0.578, -0.185, 0.548, 0.056, 0.352,
                 r_corner=0.044, r_tube=0.006, tilt=1.32, count=5)
     # Soft cream woven lumbar pillow resting cleanly ON TOP of the seat cushion
-    p.cushion(cloth, 'eee3cd', 0.02, 0.528, -0.025, 0.360, 0.102, 0.175,
+    p.cushion(cloth, 'eee3cd', 0.02, 0.548, -0.093, 0.360, 0.102, 0.175,
               nu=12, nv=8, nw=4, dent=0.004, crown=0.014, crease=0.0035,
               tilt=1.26, seed=9.1, seam_shade=0.80, pinch=0.88)
 
@@ -531,7 +531,7 @@ def armchair():
     p.save(path, dict(hearth_status='stylized', hearth_kind='prop', hearth_room='living', hearth_piece='armchair'))
     write_contract(
         path, 'art/fittings/living.py', 'furniture', 'living/armchair',
-        contacts={'floor': [0, 0, 0], 'seat': [0, 0.442, 0.08]},
+        contacts={'floor': [0, 0, 0], 'seat': [0, 0.46, 0.10]},
     )
 
 
@@ -623,7 +623,7 @@ def coffee_table():
 
 
 def decor_table_lamp():
-    """Compact accent table lamp (0.23 x 0.31 m, accessory class <= 3000 tris, 3 mats)."""
+    """Compact accent table lamp (0.23 x 0.49 m, accessory class <= 3000 tris, 3 mats)."""
     p = FurnPiece('table_lamp')
 
     ceramic = p.material('LampCeramic', 0.25, 0.02, base_color='c97f5d')
@@ -662,12 +662,14 @@ def decor_table_lamp():
     p.shade_drum(shade, 'f4ead4', 0.0, 0.182, 0.0,
                  r_bot=0.114, r_top=0.072, h=0.108, wall=0.006, count=32, pleats=16)
 
+    # A taller vase and shade within the same small tabletop footprint.
+    p.stretch_height(1.6)
     path = 'public/models/props/decor/table-lamp.glb'
     p.save(path, dict(hearth_status='stylized', hearth_kind='prop', hearth_room='decor', hearth_piece='table-lamp'),
            model_class='accessory')
     write_contract(
         path, 'art/fittings/living.py', 'accessory', 'decor/table-lamp',
-        contacts={'floor': [0, 0, 0], 'switch': [0.034, 0.162, 0.022]},
+        contacts={'floor': [0, 0, 0], 'switch': [0.034, 0.2592, 0.022], 'light': [0, 0.3776, 0]},
     )
 
 
@@ -737,7 +739,7 @@ def loveseat():
 
     wood = p.material('loveseat_wood', 0.46, relief='oak', diffuse='grain', base_color=WALNUT_LIGHT)
     cloth = p.material('loveseat_cloth', 0.88, relief='linen')
-    welt = p.material('loveseat_welt', 0.82, relief='linen', base_color='5c3840')
+    welt = p.material('loveseat_welt', 0.82, relief='linen')
     brass = p.material('loveseat_brass', 0.29, 0.68, base_color=BRASS_HI)
 
     PLUM = '84535c'
@@ -756,16 +758,16 @@ def loveseat():
     b(wood, WALNUT_DARK, 0.0, 0.156, 0.0, 1.42, 0.042, 0.70, 0.008)
     b(wood, WALNUT_LIGHT, 0.0, 0.158, 0.352, 1.42, 0.036, 0.022, 0.006)
     b(cloth, PLUM_DEEP, 0.0, 0.228, 0.010, 1.46, 0.122, 0.75, 0.022)
-    p.tube(welt, WELT_COL, [(-0.71, 0.178, 0.382), (0.71, 0.178, 0.382)], r=0.0065, count=5)
+    p.tube(welt, WELT_COL, [(-0.71, 0.178, 0.386), (0.71, 0.178, 0.386)], r=0.0065, count=5)
 
     # --- Solid closed upholstered back shell with piped rear panel ---
     b(cloth, PLUM_DEEP, 0.0, 0.440, -0.326, 1.49, 0.525, 0.170, 0.036)
     b(cloth, PLUM, 0.0, 0.692, -0.320, 1.47, 0.064, 0.162, 0.026)
     p.tube(welt, WELT_COL, [
-        (-0.67, 0.21, -0.412), (0.67, 0.21, -0.412),
-        (0.67, 0.67, -0.412), (-0.67, 0.67, -0.412), (-0.67, 0.21, -0.412),
+        (-0.67, 0.21, -0.415), (0.67, 0.21, -0.415),
+        (0.67, 0.67, -0.415), (-0.67, 0.67, -0.415), (-0.67, 0.21, -0.415),
     ], r=0.0055, count=5)
-    p.tube(welt, WELT_COL, [(0.0, 0.21, -0.412), (0.0, 0.67, -0.412)], r=0.0048, count=5)
+    p.tube(welt, WELT_COL, [(0.0, 0.21, -0.415), (0.0, 0.67, -0.415)], r=0.0048, count=5)
 
     # --- Two sculpted rolled arms (x = ±0.585 .. ±0.770) ---
     for s in (-1, 1):
@@ -808,7 +810,7 @@ def loveseat():
     p.save(path, dict(hearth_status='stylized', hearth_kind='prop', hearth_room='living', hearth_piece='loveseat'))
     write_contract(
         path, 'art/fittings/living.py', 'furniture', 'living/loveseat',
-        contacts={'floor': [0, 0, 0], 'seat': [0, 0.440, 0.07]},
+        contacts={'floor': [0, 0, 0], 'seat': [-0.294, 0.440, 0.07], 'seat_right': [0.294, 0.439, 0.07]},
     )
 
 

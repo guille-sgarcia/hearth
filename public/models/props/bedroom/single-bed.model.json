@@ -19,5 +19,6 @@
     ]
   },
   "far": "HomeCopies",
-  "stem": "bedroom/single-bed"
+  "stem": "bedroom/single-bed",
+  "front": "+Z"
 }

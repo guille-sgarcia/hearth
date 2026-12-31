@@ -8,11 +8,17 @@
       0
     ],
     "seat": [
-      0,
+      -0.294,
       0.44,
+      0.07
+    ],
+    "seat_right": [
+      0.294,
+      0.439,
       0.07
     ]
   },
   "far": "HomeCopies",
-  "stem": "living/loveseat"
+  "stem": "living/loveseat",
+  "front": "+Z"
 }

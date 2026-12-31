@@ -19,43 +19,43 @@ IRON_HI = '4b5358'
 
 
 def decor_floor_lamp():
-    """Mid-century oak tripod floor lamp (0.39 x 1.18 m, accessory <= 3000 tris, 3 mats)."""
+    """Mid-century oak tripod floor lamp (0.39 x 1.50 m, accessory <= 3000 tris, 3 mats)."""
     p = FurnPiece('floor_lamp')
 
     wood = p.material('FloorLampWood', 0.48, relief='oak', diffuse='grain', base_color=OAK_LIGHT)
     brass = p.material('FloorLampBrass', 0.29, 0.68, base_color=BRASS_HI)
     shade = p.material('FloorShade', 0.76, relief='linen', emissive=(0.34, 0.25, 0.15), base_color='fff2d4')
 
-    # Three splayed turned oak tripod legs meeting at a turned brass hub (y = 0 .. 0.86)
+    # Three splayed turned oak tripod legs meeting at a turned brass hub (y = 0 .. 1.18)
     for k in range(3):
         a = k * tau / 3.0 + pi / 6.0
-        p.taper_leg(wood, OAK, 0.030 * cos(a), 0.0, 0.860, 0.030 * sin(a),
+        p.taper_leg(wood, OAK, 0.030 * cos(a), 0.0, 1.180, 0.030 * sin(a),
                     r_bot=0.013, r_top=0.019, brass_mat=brass, ferrule_h=0.038,
                     splay=(0.155 * cos(a), 0.155 * sin(a)), count=10)
     # Turned oak & brass tripod hub + central column stem + pull-chain
-    p.turned(wood, OAK_DARK, 0.0, 0.825, 0.0, [
+    p.turned(wood, OAK_DARK, 0.0, 1.145, 0.0, [
         (0.036, 0.0), (0.044, 0.012), (0.044, 0.036), (0.032, 0.050),
     ], count=18, shade_lo=0.78)
-    p.turned(brass, BRASS, 0.0, 0.872, 0.0, [
+    p.turned(brass, BRASS, 0.0, 1.192, 0.0, [
         (0.030, 0.0), (0.020, 0.014), (0.015, 0.095), (0.022, 0.108),
         (0.022, 0.142), (0.014, 0.150),
     ], count=16, shade_lo=0.80)
     for s in (-1, 1):
         p.tube(brass, BRASS, [
-            (0.0, 0.960, 0.0), (s * 0.064, 0.975, 0.0),
-            (s * 0.074, 1.060, 0.0), (s * 0.044, 1.138, 0.0), (0.0, 1.148, 0.0),
+            (0.0, 1.280, 0.0), (s * 0.064, 1.295, 0.0),
+            (s * 0.074, 1.380, 0.0), (s * 0.044, 1.458, 0.0), (0.0, 1.468, 0.0),
         ], r=0.003, count=5)
     p.tube(brass, BRASS_HI, [
-        (0.020, 0.985, 0.012), (0.040, 0.955, 0.022), (0.046, 0.895, 0.026),
+        (0.020, 1.305, 0.012), (0.040, 1.275, 0.022), (0.046, 1.215, 0.026),
     ], r=0.0022, count=5)
-    p.turned(brass, BRASS_HI, 0.0, 1.148, 0.0, [
+    p.turned(brass, BRASS_HI, 0.0, 1.468, 0.0, [
         (0.012, 0.0), (0.008, 0.008), (0.014, 0.020), (0.003, 0.032),
     ], count=12, shade_lo=0.84)
-    # Inner glowing bulb + closed-wall warm linen drum shade (y = 0.925 .. 1.158)
-    p.turned(shade, 'fff4d8', 0.0, 1.020, 0.0, [
+    # Inner glowing bulb + closed-wall warm linen drum shade (y = 1.245 .. 1.478)
+    p.turned(shade, 'fff4d8', 0.0, 1.340, 0.0, [
         (0.012, 0.0), (0.026, 0.020), (0.030, 0.044), (0.018, 0.068), (0.002, 0.074),
     ], count=12, shade_lo=0.95)
-    p.shade_drum(shade, 'f4ead4', 0.0, 0.925, 0.0,
+    p.shade_drum(shade, 'f4ead4', 0.0, 1.245, 0.0,
                  r_bot=0.186, r_top=0.158, h=0.233, wall=0.007, count=34, pleats=0)
 
     path = 'public/models/props/decor/floor-lamp.glb'
@@ -63,7 +63,7 @@ def decor_floor_lamp():
            model_class='accessory')
     write_contract(
         path, 'art/fittings/lamps.py', 'accessory', 'decor/floor-lamp',
-        contacts={'floor': [0, 0, 0], 'switch': [0.046, 0.90, 0.026]},
+        contacts={'floor': [0, 0, 0], 'switch': [0.046, 1.22, 0.026], 'light': [0, 1.3615, 0]},
     )
 
 

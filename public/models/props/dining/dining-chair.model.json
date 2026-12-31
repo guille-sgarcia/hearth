@@ -14,5 +14,6 @@
     ]
   },
   "far": "HomeCopies",
-  "stem": "dining/dining-chair"
+  "stem": "dining/dining-chair",
+  "front": "+Z"
 }

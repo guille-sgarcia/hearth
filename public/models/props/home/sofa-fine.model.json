@@ -8,11 +8,17 @@
       0
     ],
     "seat": [
-      0,
-      0.454,
+      -0.438,
+      0.458,
+      0.07
+    ],
+    "seat_right": [
+      0.438,
+      0.461,
       0.07
     ]
   },
   "far": "HomeCopies",
-  "stem": "home/sofa-fine"
+  "stem": "home/sofa-fine",
+  "front": "+Z"
 }

@@ -14,5 +14,6 @@
     ]
   },
   "far": "HomeCopies",
-  "stem": "bedroom/floor-lamp"
+  "stem": "bedroom/floor-lamp",
+  "front": "+Z"
 }

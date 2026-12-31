@@ -25,6 +25,7 @@ def glb_meta(path):
 def probe_piece(path, max_w, max_d, expected_node, need_wood=False, need_fabric=False,
                 height_checks=(), full_cover=True):
     contract = json.loads((ROOT / path).with_suffix('.model.json').read_text())
+    assert contract['front'] == '+Z', path
     summary = inspect(ROOT / path, contract)
     tris = geometry(path)
     low = list(map(min, zip(*(v for t in tris for v in t))))
@@ -49,6 +50,9 @@ def probe_piece(path, max_w, max_d, expected_node, need_wood=False, need_fabric=
                 col = list(hits(tris, x, z))
                 assert col, f'{path}: open column at ({x:.3f}, {z:.3f})'
 
+    for key, (x, y, z) in contract['contacts'].items():
+        if key == 'seat_right' or key == 'seat' and ('seat_right' in contract['contacts'] or 'armchair' in path):
+            assert abs(max(hits(tris, x, z)) - y) < 0.002, (path, key)
     for label, x, z, y_lo, y_hi in height_checks:
         col = list(hits(tris, x, z))
         assert col, f'{path}: height probe {label} missed at ({x}, {z})'
@@ -128,7 +132,7 @@ def check_group2():
     # Rest of Group 1
     probe_piece('public/models/props/decor/table-lamp.glb', 0.25, 0.25, 'table_lamp',
                 need_fabric=True, full_cover=False,
-                height_checks=[('finial', 0.0, 0.0, 0.295, 0.315)])
+                height_checks=[('finial', 0.0, 0.0, 0.48, 0.50)])
     probe_piece('public/models/props/living/side-table.glb', 0.49, 0.49, 'side-table',
                 need_wood=True, full_cover=False,
                 height_checks=[('top', 0.0, 0.0, 0.544, 0.552)])
@@ -147,7 +151,7 @@ def check_group2():
     # Floor lamps
     probe_piece('public/models/props/decor/floor-lamp.glb', 0.40, 0.40, 'floor_lamp',
                 need_wood=True, need_fabric=True, full_cover=False,
-                height_checks=[('finial', 0.0, 0.0, 1.16, 1.20)])
+                height_checks=[('finial', 0.0, 0.0, 1.49, 1.51)])
     probe_piece('public/models/props/living/floor-lamp.glb', 0.40, 1.00, 'floor-lamp',
                 need_fabric=True, full_cover=False,
                 height_checks=[('arch', 0.0, 0.14, 1.57, 1.62)])

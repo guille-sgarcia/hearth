@@ -9,10 +9,16 @@
     ],
     "switch": [
       0.046,
-      0.9,
+      1.22,
       0.026
+    ],
+    "light": [
+      0,
+      1.3615,
+      0
     ]
   },
   "far": "HomeCopies",
-  "stem": "decor/floor-lamp"
+  "stem": "decor/floor-lamp",
+  "front": "+Z"
 }

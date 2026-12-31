@@ -10,7 +10,8 @@ public partial class TelevisionView : Node3D
 {
     static ShaderMaterial? _picture;
     static readonly StringName Power = "tv_power";
-    readonly TelevisionPower _switch = new();
+    TelevisionPower _switch = new();
+    Vector3? _lastPosition;
     readonly List<MeshInstance3D> _screens = new();
     string _id = "";
     bool _on;
@@ -61,6 +62,9 @@ public partial class TelevisionView : Node3D
 
     public void Update(SimSnapshot snapshot, float hour, double seconds)
     {
+        var at = GlobalPosition;
+        if (_lastPosition is { } previous && !at.IsEqualApprox(previous)) _switch = new();
+        _lastPosition = at;
         bool on = _switch.Update(snapshot, _id, seconds);
         if (_on != on)
         {
