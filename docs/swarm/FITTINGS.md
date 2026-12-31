@@ -69,7 +69,7 @@ Use bath.py for the tub after any legacy Blender export. Of 81 vertical probes i
 
 The freestanding study/bookshelf is 0.98 × 1.82 × 0.37 m, with shelves at 0.509, 0.939 and 1.369 m. Its case uses walnut by default. The wood and paint finishes only change the case. The flat books have separate cover boards, spines and page blocks. Keep the top ten rows of the 128 × 128 cloth atlas free for the blank cloth and ruled paper samples. The other rows have eight 16-pixel-wide strips. Count 5,386 triangles, one mesh, three materials and 171 KiB of RGBA8 with mipmaps. The old file had 28,580 triangles, 627 mesh nodes and 21 materials.
 
-The one-time static merge in art/fittings/join.py consumes the original room set at 36eec74f. The source for the rebuilt study case is separate. For a clean reproduction, start with the 72 input files in study, dining and decor from that revision, then run the merge with the current script. Check the [census](MODEL-COSTS.md) for per-file costs. A change to an original rig needs a fresh review of named pivots before the merge.
+The dining hutch also receives a walnut back with paired oak frames during the merge. The one-time static merge in art/fittings/join.py consumes the original room set at 36eec74f. The source for the rebuilt study case is separate. For a clean reproduction, start with the 72 input files in study, dining and decor from that revision, then run the merge with the current script. Check the [census](MODEL-COSTS.md) for per-file costs. A change to an original rig needs a fresh review of named pivots before the merge.
 
 ## Built-in trim
 
@@ -89,7 +89,7 @@ for house in ash birch cedar maple willow moss orchard; do
 done
 ```
 
-The report records `wall_luma` on the stop, with a nonzero exit if the shaded patch falls below 45 out of 255. These are Rec. 709 weights on the displayed RGB values. The old black Maple wall measured 8–15. The seven repaired first views measured 81–149. If a window or a tall piece moves, inspect the new frame and keep the sampling rectangle on bare plaster or wallpaper. Repeat on High when changing indirect lighting.
+The report records `wall_luma` and `wall_paint_luma` even without `--bench-shots`. It exits nonzero below 24 percent of the paint luminance, with a lower bound of 18 and a cap of 45 out of 255. These are Rec. 709 weights on the displayed RGB values. The old black Maple wall measured 8–15. The seven repaired first views measured 81–149. If a window or a tall piece moves, inspect the new frame and keep the sampling rectangle on bare plaster or wallpaper. Repeat on High when changing indirect lighting.
 
 ## Ash sitting room
 
