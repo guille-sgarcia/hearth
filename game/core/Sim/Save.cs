@@ -50,6 +50,8 @@ public static class SaveFormat
         Write(writer, "agents", world.Agents);
         Write(writer, "objects", world.Objects);
         Write(writer, "relationships", world.Relationships);
+        // Affinity saturation can erase the last remaining effect between nudges.
+        if (!typeScriptOnly) foreach (var row in world.Society.Feelings) BondLedger.Trim(row);
         Write(writer, "society", world.Society);
         Write(writer, "households", world.Households);
         Write(writer, "visits", world.Visits);
@@ -385,7 +387,11 @@ public static class SaveFormat
         else if (agent.Action != null && agent.Channels is { } body)
             foreach (var part in new[] { body.Posture, body.Hands, body.Attention })
                 if (part != null && part.Type == agent.Action.Type && (part.Type is not ("use" or "talk" or "shift" or "go") || Channels.SameActivity(part, agent.Action))) { agent.Action = part; break; }
-        if (agent.Queue != null && agent.Queue.Any((item) => item == null)) agent.Queue = agent.Queue.Where((item) => item != null).ToList();
+        // Queued uses store a concrete clip. A missing JSON field becomes
+        // the empty string and cannot be used to look up stage durations.
+        agent.Queue?.RemoveAll(item => item == null || item.To == null &&
+            (string.IsNullOrEmpty(item.Clip) || !ObjectActions.ENTER_SECONDS.ContainsKey(item.Clip) ||
+             !ObjectActions.EXIT_SECONDS.ContainsKey(item.Clip)));
     }
 
     static bool Whole(Action? action) => action == null || (action.Type switch
@@ -508,6 +514,8 @@ public static class SaveFormat
             if (!string.IsNullOrEmpty(item.Place)) memory.Place = item.Place;
             if (item.Weight is double weight) memory.Weight = Memories.ClampWeight(weight);
             if (item.Slant is double slant) memory.Slant = Memories.ClampSlant(slant);
+            // Plain news can have an identity even though it isn't notable.
+            if (item.Kind == null && !string.IsNullOrEmpty(item.Id)) memory.Id = item.Id;
             LifeSave.CleanMemory(item, memory);
             next.Add(memory);
         }

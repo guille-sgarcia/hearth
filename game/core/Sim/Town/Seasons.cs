@@ -148,7 +148,7 @@ public static class Seasons
     /// sky hour by hour, snow building up while it falls and melting as fast as the air is above
     /// freezing. A pure function of the date, so a loaded save shows the same street.
     /// </summary>
-    public static double SnowCover(double seed, double day, double minute, double seasonDays = DEFAULT_SEASON_DAYS)
+    public static double SnowCover(double seed, double day, double minute, double seasonDays = DEFAULT_SEASON_DAYS, bool fairStart = false)
     {
         var now = Math.Floor(day) * 1440 + minute;
         var cover = 0.0;
@@ -158,8 +158,8 @@ public static class Seasons
             var d = Math.Floor(at / 1440);
             var m = at - d * 1440;
             if (d < 1) continue;
-            if (Weathers.WeatherAt(seed, d, m, seasonDays).Kind == "snow") cover += back == 0 ? 0.35 * (minute % 60) / 60 : 0.35;
-            else cover -= Math.Max(0, TemperatureAt(seed, d, m, seasonDays) + 0.5) * 0.035;
+            if (Weathers.WeatherAt(seed, d, m, seasonDays, fairStart).Kind == "snow") cover += back == 0 ? 0.35 * (minute % 60) / 60 : 0.35;
+            else cover -= Math.Max(0, TemperatureAt(seed, d, m, seasonDays, fairStart) + 0.5) * 0.035;
             cover = Math.Clamp(cover, 0, 1);
         }
         return cover;

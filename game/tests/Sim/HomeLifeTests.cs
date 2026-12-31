@@ -18,7 +18,7 @@ public class HomeLifeTests : IDisposable
         Occupy.SetWalkField(null);
     }
 
-    static World Cottage(string household, bool move = true)
+    static World Cottage(string household, bool move = true, bool empty = false)
     {
         var world = Worlds.CreateLane(1);
         Assert.True(HomeHousing.SwitchHousehold(world, household).Ok);
@@ -27,11 +27,34 @@ public class HomeLifeTests : IDisposable
         var purse = world.Economy.Households.Single(h => h.Id == household);
         if (purse.Marks < 40) BuildLife.RefundPurse(world, 40 - purse.Marks);
         Assert.True(HomePlots.Buy(world, household, Lot).Ok);
+        if (empty) return world;
         var session = new BuildingSession("lane", BuildLife.OpenHome(world, Lot).Value);
         Assert.True(Play.ApplyEdit(session, StarterHome.Build(session.Model), BuildLife.PursePort(world)).Ok);
         BuildPlayTests.Commit(world, session);
         if (move) Assert.True(HomeHousing.MoveHome(world, household, Lot).Ok);
         return world;
+    }
+
+    [Fact]
+    public void ANewcomerUsesTheSinkInsideTheHut()
+    {
+        var world = Cottage("birch", false, empty: true);
+        var m = BuildLife.OpenHome(world, Lot).Value;
+        m = V.TryAddRoom(m, "main", new(38, -22), new(46, -14)).Value;
+        m = V.TryAddOpening(m, new Opening { Id = "front", WallId = "main-north", Along = 3.4, Kind = "door", Width = 1.2, Height = 2.05 }).Value;
+        foreach (var (item, dx) in new[] { ("bed", -2.1), ("fridge", .7), ("toilet", 2.7) })
+        {
+            var e = Catalog.ShelfEntry(item)!;
+            m = V.TryAddFurniture(m, new FurniturePiece { Id = item, Kind = e.Kind!, Catalog = e.Catalog, Footprint = e.Footprint!, Position = new(42 + dx, -20.5) }).Value;
+        }
+        world.Building = m;
+        world.BuildRevision++;
+        BuildLife.PublishHousehold(world);
+        Assert.True(HomeHousing.MoveHome(world, "birch", Lot).Ok);
+        var sink = world.Objects.Single(o => o.ChunkId == Lot && o.Fixture == "sink");
+        Assert.NotEqual(true, sink.Unreachable);
+        Assert.InRange(sink.UseX, 38.3, 45.7);
+        Assert.InRange(sink.UseZ, -21.7, -14.3);
     }
 
     [Fact]

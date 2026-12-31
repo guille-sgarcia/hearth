@@ -185,6 +185,7 @@ float beard(vec3 p) {
                 var side = along.Cross(n).Normalized();
                 float seed = R(), shade = 0.5f * (0.78f + 0.3f * R());
                 int at = verts.Count, near = a; foreach (int one_ in new[] { b, c }) if (At(one_).DistanceSquaredTo(root) < At(near).DistanceSquaredTo(root)) near = one_;
+                if (At(near).DistanceTo(root) > 0.0042f) continue; // (it could not follow so far a point of the skin)
                 Array.Clear(bone); Array.Clear(weight);
                 d.Weigher!.Weigh(root.X, root.Y, root.Z, bone, weight, 0);
                 Vector3 Along(float s)

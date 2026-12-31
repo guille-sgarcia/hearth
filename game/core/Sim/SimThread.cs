@@ -344,6 +344,16 @@ public sealed class SimThread : IDisposable
         catch (ObjectDisposedException) { }
     }
 
+    bool held;
+
+    /// <summary>One indivisible command between steps. Saves queue behind it, even
+    /// during shutdown. Don't catch up time spent packing on the next wake.</summary>
+    public void PostPaused(Func<World, World> command) => Post(current =>
+    {
+        held = true;
+        return command(current);
+    });
+
     /// <summary>Run `command` on the sim thread and hand its result back.</summary>
     public Task<T> Ask<T>(Func<World, T> command)
     {
@@ -436,7 +446,7 @@ public sealed class SimThread : IDisposable
             {
                 Volatile.Write(ref failure, error);
             }
-            last = now;
+            last = held ? clock.Elapsed.TotalSeconds : now;
             // Sleep to the next substep, or until a command arrives.
             var pace = Pace;
             var wait = pace > 0 && Failure == null ? Math.Max(0, (SUBSTEP - owed) / pace) : 0.1;
@@ -451,8 +461,9 @@ public sealed class SimThread : IDisposable
     /// </summary>
     public void Advance(double realSeconds)
     {
+        held = false;
         var changed = DrainCommands();
-        if (Failure != null) owed = 0;
+        if (Failure != null || held) owed = 0;
         else if (realSeconds > 0) owed += realSeconds * Pace;
         var ran = 0;
         while (owed >= SUBSTEP - 1e-9 && ran < MAX_CATCH_UP)

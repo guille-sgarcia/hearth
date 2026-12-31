@@ -74,6 +74,9 @@ public static class Touches
 
     static (string Kind, double Stamp, Agent? Leader)? Between(World world, Conversation group, Agent a, Agent b)
     {
+        // A fast clock can age the originating scene out before the bodies part.
+        if (Channels.LiveTalk(a) is { Stage: "touch", StageTime: double at, Label: { } kind, PartnerId: var id } && id == b.Id)
+            return (kind, at, null);
         var tone = group.Tone;
         var now = Life.Now(world);
         // A kiss just had (both the first and the later ones are staged as a scene). It is theirs as long as this talk lasts:

@@ -451,7 +451,13 @@ public static class SocialModel
         return slots;
     }
 
-    public static Conversation? GroupOf(World world, string id) => world.Society?.Groups.FirstOrDefault((group) => group.MemberIds.Contains(id));
+    public static Conversation? GroupOf(World world, string id)
+    {
+        if (world.Society == null) return null;
+        foreach (var group in world.Society.Groups)
+            if (group.MemberIds.Contains(id)) return group;
+        return null;
+    }
 
     public static Conversation? SharedGroup(World world, string a, string b) =>
         world.Society?.Groups.FirstOrDefault((group) => group.MemberIds.Contains(a) && group.MemberIds.Contains(b));
@@ -473,6 +479,9 @@ public static class SocialModel
         var people = Members(world, group);
         // A newcomer can arrive between beats, while the last line is still on screen.
         if (group.Chat?.Topic == "flirt" && people.Any(p => !Grown.Is(p))) group.Chat = null;
+        // Retire the line, not the conversation's history or its next beat.
+        if (group.Chat is { Topic: "gossip", About: { } subject } chat && group.MemberIds.Contains(subject))
+            chat.Topic = chat.Line = "";
         var seated = people.Where((agent) => PostureOf(agent) == "sit" || PostureOf(agent) == "eat").ToList();
         var basis = seated.Count > 0 ? seated : people;
         if (center == null)

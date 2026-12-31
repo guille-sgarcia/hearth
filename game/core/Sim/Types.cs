@@ -120,6 +120,7 @@ public sealed class FloorPoint : JsObject
 
 public sealed class QueuedUse : JsObject
 {
+    public string? PantryId { get; set; }
     public string ObjectId { get; set; } = "";
     public string Verb { get; set; } = "";
     public string Clip { get; set; } = "";
@@ -162,6 +163,8 @@ public sealed class Followup : JsObject
     string? _label;
     public string? ObjectId { get => _objectId; set { if (value != null) JsJson.NoteKey(this, "objectId"); _objectId = value; } }
     string? _objectId;
+    public string? PantryId { get => _pantryId; set { if (value != null) JsJson.NoteKey(this, "pantryId"); _pantryId = value; } }
+    string? _pantryId;
     public string? Verb { get => _verb; set { if (value != null) JsJson.NoteKey(this, "verb"); _verb = value; } }
     string? _verb;
     public string? Clip { get => _clip; set { if (value != null) JsJson.NoteKey(this, "clip"); _clip = value; } }
@@ -222,6 +225,8 @@ public sealed class Action : JsObject
     // use
     public string? ObjectId { get => _objectId; set { if (value != null) JsJson.NoteKey(this, "objectId"); _objectId = value; } }
     string? _objectId;
+    public string? PantryId { get => _pantryId; set { if (value != null) JsJson.NoteKey(this, "pantryId"); _pantryId = value; } }
+    string? _pantryId;
     public string? Verb { get => _verb; set { if (value != null) JsJson.NoteKey(this, "verb"); _verb = value; } }
     string? _verb;
     public string? Clip { get => _clip; set { if (value != null) JsJson.NoteKey(this, "clip"); _clip = value; } }
@@ -312,6 +317,7 @@ public sealed class Carried : JsObject
 
 public sealed class Agent : JsObject
 {
+    internal (Commute.DepartureKey Key, double LeaveBy)? EarlyDeparture;
     // Optional keys note themselves when first set, so a save lists them in the order the
     // TypeScript object gained them (see JsJson.NoteKey).
     public string Id { get; set; } = "";
@@ -479,6 +485,7 @@ public sealed class Watch : JsObject
 
 public sealed class World : JsObject
 {
+    internal readonly Dictionary<(double From, double To), double> RideDistances = new();
     public double SchemaVersion { get; set; } = SimSchema.SCHEMA_VERSION;
     public double Seed { get; set; }
     public double Rng { get; set; }

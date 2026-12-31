@@ -1,6 +1,6 @@
 # The first morning
 
-[Classic](classic.jpg) · [Draw 21](draw21.jpg) · [Draw 42](draw42.jpg)
+[Current comparisons](../third/README.md) · [Archived second-round sheets](https://github.com/guille-sgarcia/hearth/tree/d9810e20/docs/swarm/looks/second)
 
 The camera visits the nine residents at their actual first-morning positions. No one was moved, lined up, turned or posed for these sheets. The classic lane uses `Worlds.CreateLane` without look edits. For the other two, `--bench-cast` draws nine complete looks before the session starts, with `LookRandom.RandomLook` and `PlayWardrobe.Arriving`. The names, homes, ages and actions are still the classic ones. This tests the shared wardrobe, not the separate story generator; `swarm/story` was not merged.
 
@@ -12,7 +12,7 @@ No golden files or save schema changed. `CreateWorld` remains the base simulatio
 
 ## Ash House
 
-[The four light comparisons](ash.jpg) use the same six people and camera throughout. Left: original plaster, boards and indirect light. Right: new room treatment. Both use the second-pass people and have the ceiling fixtures off by day. These are the 1440 × 810 Medium settings on `swarm/looks` (1×), **not** the full `swarm/ship` renderer. The bench overrides the scene's time and weather, not the little simulation calendar in the corner.
+The four light comparisons use the same six people and camera throughout. Left: original plaster, boards and indirect light. Right: new room treatment. Both use the second-pass people and have the ceiling fixtures off by day. These are the 1440 × 810 Medium settings on `swarm/looks` (1×), **not** the full `swarm/ship` renderer. The bench overrides the scene's time and weather, not the little simulation calendar in the corner.
 
 The sun still casts the window shadows. Existing room probes supply diffuse light according to window area per square metre of floor, cloud and solar altitude. No extra lights, shadow maps or probe captures. Plaster is less yellow. House floors use staggered boards with a two-millimetre joint filtered to its coverage of the pixel, and small differences in grain, colour and roughness.
 
@@ -29,11 +29,11 @@ RGB is the original screenshot crop (200,130)–(1240,660), which excludes the H
 
 ## Matched pictures
 
-[Noon](day.jpg) · [Evening](evening.jpg) · [Rain](rain.jpg) · [Kitchen](kitchen.jpg) · [Lamplight](lamplight.jpg) · [Twelve walking](walking.jpg)
+Noon · Evening · Rain · Kitchen · Lamplight · Twelve walking
 
-Left: `3bb0e3ea`. Right: this pass. Top: 6.2 m, 50° down. Bottom: 2.9 m. These comparisons use the staged cast from the first pass (ages 6–72), with live idles, gaze and weather. [All twelve hairstyles](hair.jpg) show overhead and side masks with a narrow lens, then the portrait. [Trouser cuts](legs.jpg) compare slim, straight and wide on both frames. All new geometry and patterns are procedural; no external assets.
+Left: `3bb0e3ea`. Right: this pass. Top: 6.2 m, 50° down. Bottom: 2.9 m. These comparisons use the staged cast from the first pass (ages 6–72), with live idles, gaze and weather. All twelve hairstyles show overhead and side masks with a narrow lens, then the portrait. Trouser cuts compare slim, straight and wide on both frames. All new geometry and patterns are procedural; no external assets.
 
-[Skin contrast](tones.jpg): the two figures use the same portrait, bun and clothes with `#3a2418` and `#f6d7c3` skin. Each outlined sample is 16 × 10 original pixels. Take mean linear sRGB luminance in the centre box and the mean of both flanking background boxes, then divide the higher plus 0.05 by the lower plus 0.05. The enlarged crops show where the samples fall; individual poses and eye directions vary. This compares local visibility, not skin albedo or average room brightness.
+Skin contrast: the two figures use the same portrait, bun and clothes with `#3a2418` and `#f6d7c3` skin. Each outlined sample is 16 × 10 original pixels. Take mean linear sRGB luminance in the centre box and the mean of both flanking background boxes, then divide the higher plus 0.05 by the lower plus 0.05. The enlarged crops show where the samples fall; individual poses and eye directions vary. This compares local visibility, not skin albedo or average room brightness.
 
 Darkest / lightest: evening **2.58 / 3.69**, lamplight **1.48 / 2.57**, rain **1.56 / 3.29**, all to one. The darker face still separates less from a warm floor or wet road. The short crop and part now have different tops, but buzz and bald still need colour to tell apart at this angle. The bob still has a heavy fringe.
 

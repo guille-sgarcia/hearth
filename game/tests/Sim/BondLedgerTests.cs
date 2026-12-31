@@ -10,6 +10,23 @@ namespace Hearth.Core.Tests.Sim;
 public class BondLedgerTests(ITestOutputHelper log)
 {
     [Fact]
+    public void SavingPrunesOnlyContributionsBelowTheLoadThreshold()
+    {
+        var w = ReactionTests.Calm(501);
+        var row = SocialModel.Feelings(w, "mira", "jonah");
+        BondChange Change(string id, double affinity) => new()
+        {
+            Holder = "mira", Affinity = affinity,
+            Chain = new() { new Memory { Id = id, Text = "A conversation" } }
+        };
+        row.Contributions = new() { Change("faded", -0.00009), Change("kept", 0.0001) };
+        var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "fixed"));
+        Assert.Equal("kept", Assert.Single(row.Contributions!).Chain[0].Id);
+        var copy = SocialModel.Feelings(loaded, "mira", "jonah");
+        Assert.Equal("kept", Assert.Single(copy.Contributions!).Chain[0].Id);
+    }
+
+    [Fact]
     public void DecisionChangesWithoutTheNamedEvidence()
     {
         for (int seed = 1; seed <= 300; seed++)

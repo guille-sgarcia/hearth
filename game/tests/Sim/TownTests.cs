@@ -119,6 +119,12 @@ public class TownTests
         lane.Clock.Minute = 660;
         var rng = lane.Rng;
         Assert.Equal("cloudy", Weathers.WeatherOf(lane).Kind);
+        Assert.True(Commute.LaneIsWet(seed, 1, 660));
+        Assert.False(Commute.LaneIsWet(seed, 1, 660, fairStart: true));
+        lane.Clock.Day = 1.75;
+        Assert.False(Commute.LaneIsWet(lane));
+        Assert.Equal("cloudy", Weathers.WeatherOf(lane).Kind);
+        lane.Clock.Day = 1;
         var resumed = SaveFormat.LoadWorld(SaveFormat.SaveWorld(lane));
         for (int m = 0; m < 1440; m += 60)
         {
@@ -130,11 +136,12 @@ public class TownTests
         resumed.Clock.Day = 2;
         resumed.Clock.Minute = 660;
         Assert.Equal(Weathers.WeatherAt(seed, 2, 660), Weathers.WeatherOf(resumed));
-        Assert.True(Weathers.WeatherOf(resumed).Wet);
+        Assert.True(Commute.LaneIsWet(resumed));
 
         lane.Town!.FairStart = null;
         var old = SaveFormat.LoadWorld(SaveFormat.SaveWorld(lane));
         Assert.Equal(Weathers.WeatherAt(seed, 1, 660), Weathers.WeatherOf(old));
+        Assert.True(Commute.LaneIsWet(old));
     }
 
     [Fact]

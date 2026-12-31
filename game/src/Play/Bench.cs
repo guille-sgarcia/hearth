@@ -438,7 +438,7 @@ public partial class Bench : Node
     /// <summary>The same world's sim by itself on this thread: a minute of play at the default pace, after a warm-up.</summary>
     static double SimCost()
     {
-        var world = Worlds.CreateLane(7);
+        var world = Worlds.CreateFurnishedLane(7);
         for (var i = 0; i < 1200; i++) SimLoop.Simulate(world, SimThread.SUBSTEP);
         var clock = Stopwatch.StartNew();
         for (var i = 0; i < 6000; i++) SimLoop.Simulate(world, SimThread.SUBSTEP);

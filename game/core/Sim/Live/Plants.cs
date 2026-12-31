@@ -91,6 +91,9 @@ public static class Plants
         var thirst = Thirst(world, obj);
         if (thirst < 1) return double.NegativeInfinity;
         var care = Needs.TraitAxis(agent.Traits.Neatness, 0.5) * 10 + Needs.TraitAxis(agent.Traits.Diligence, 0.5) * 5;
-        return 12 + Math.Min(2, thirst) * 9 + care;
+        // A visibly wilting plant competes with routine chores even when
+        // the resident has already met their own need for purpose.
+        var wilting = thirst >= WILTING_AFTER / THIRSTY_AFTER;
+        return 12 + Math.Min(2, thirst) * 9 + care + (wilting ? 30 : 0);
     }
 }

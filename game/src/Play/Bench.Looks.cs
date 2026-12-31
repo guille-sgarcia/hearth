@@ -20,6 +20,10 @@ public partial class Bench
         new("ash-sun", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 11, WeatherKind.Clear, Cast.Kitchen, "Ash in sun"),
         new("ash-dusk", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 19, WeatherKind.Clear, Cast.Kitchen, "Ash at dusk"),
         new("ash-night", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 23, WeatherKind.Clear, Cast.Kitchen, "Ash at night"),
+        new("ash-rain-talk", new(7, 1.53f, 5.8f), 1.3f, 0.16f, 2.9f, 11, WeatherKind.Rain, Cast.Kitchen, "Ash in rain"),
+        new("ash-sun-talk", new(7, 1.53f, 5.8f), 1.3f, 0.16f, 2.9f, 11, WeatherKind.Clear, Cast.Kitchen, "Ash in sun"),
+        new("ash-dusk-talk", new(7, 1.53f, 5.8f), 1.3f, 0.16f, 2.9f, 19, WeatherKind.Clear, Cast.Kitchen, "Ash at dusk"),
+        new("ash-night-talk", new(7, 1.53f, 5.8f), 1.3f, 0.16f, 2.9f, 23, WeatherKind.Clear, Cast.Kitchen, "Ash at night"),
         new("walking", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve moving"),
         new("twelve", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve standing, 50 degrees down"),
         new("day-talk", new(22, 1.15f, -6), 0.32f, 0.16f, 2.9f, 12, WeatherKind.Clear, Cast.Wardrobe, "noon"),
@@ -31,6 +35,11 @@ public partial class Bench
         new("kitchen-talk", new(7, 1.53f, 5.8f), 1.3f, 0.16f, 2.9f, 12, WeatherKind.Clear, Cast.Kitchen, "Ash kitchen"),
         new("lamp", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 21, WeatherKind.Clear, Cast.Kitchen, "Ash after dark"),
         new("lamp-talk", new(7, 1.53f, 5.8f), 1.3f, 0.16f, 2.9f, 21, WeatherKind.Clear, Cast.Kitchen, "Ash after dark"),
+        new("pane-noon", new(12.48f, 1.38f, 3.55f), 0.14f, 0.18f, 3, 12, WeatherKind.Clear, Cast.All, "Ash bedside lamp in the window"),
+        new("pane-dusk", new(12.48f, 1.38f, 3.55f), 0.14f, 0.18f, 3, 19, WeatherKind.Clear, Cast.All, "Ash bedroom at dusk"),
+        new("pane-night", new(12.48f, 1.38f, 3.55f), 0.14f, 0.18f, 3, 21, WeatherKind.Clear, Cast.All, "Ash bedroom at night"),
+        new("pane-birch", new(-13.8f, 1.25f, 11.6f), -2.86f, 0.10f, 2.4f, 21, WeatherKind.Clear, Cast.All, "Birch sitting room at night"),
+        new("ash-overhead-rain", new(10, 1.2f, 8), -2.9f, 1.02f, 16, 11, WeatherKind.Rain, Cast.Sim, "Ash in rain from the reference camera"),
     ];
 
     // Before the session opens. The story generator isn't required to exercise

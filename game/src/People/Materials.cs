@@ -100,6 +100,8 @@ public static class Materials
     {
         var (skin, lip) = Lifelike(p.Skin, p.Lip);
         m.SetShaderParameter("pal_skin", V(skin));
+        // The play light's low-reflectance weight is constant across this skin.
+        m.SetShaderParameter("deep_skin", 1f - Mathf.SmoothStep(0.015f, 0.1f, (skin.R + skin.G + skin.B) * 0.333f));
         m.SetShaderParameter("pal_socket", V(p.Socket));
         m.SetShaderParameter("pal_lip", V(lip));
         // (The drawn finish was set for a highlight several times as strong as skin's; at its true strength it can be tighter.)
