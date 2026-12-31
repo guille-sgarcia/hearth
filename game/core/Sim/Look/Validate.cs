@@ -283,6 +283,7 @@ public static class LookValidate
                 Details = details,
                 Tattoos = tattoos,
                 Piercings = piercings,
+                Head = Heads.Read(src.Head) != null ? src.Head : null,
             };
         }
 

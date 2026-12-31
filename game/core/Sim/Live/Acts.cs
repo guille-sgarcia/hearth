@@ -364,7 +364,7 @@ public static class Acts
         var list = new List<Act>
         {
             new("easy", "", new[] { M("stand easy") }) { Asides = new[] { A("look round"), A("watch"), A("stretch") }, Every = 14 },
-            new("tired", "", new[] { M("droop") }) { Asides = new[] { A("yawn", "yawn", 3), A("rub neck", "effort"), A("rub eyes", "yawn", 2) }, Every = 9 },
+            new("tired", "", new[] { M("droop") }) { Asides = new[] { A("yawn", "yawn", 3), A("rub neck", "effort"), A("rub eyes", "yawn", 2) }, Every = 7 },
             new("bouncy", "", new[] { M("bounce") }) { Asides = new[] { A("fist up", "delight"), A("look round", "smile", 2), A("snap fingers", "smile", 2) }, Every = 9 },
             new("coy", "", new[] { M("sway close") }) { Asides = new[] { A("hair flick", "flirt", 2), A("look round", "flirt") }, Every = 8 },
             new("low", "", new[] { M("hang head") }) { Asides = new[] { A("sigh", "sorrow", 3), A("hug self", "sorrow", 2), A("wipe eyes", "sorrow") }, Every = 9 },

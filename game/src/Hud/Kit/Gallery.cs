@@ -35,7 +35,7 @@ public partial class Gallery : CanvasLayer
         AddChild(session);
         if (args.ContainsKey("faces"))
         {
-            var studio = new FaceStudio((id) => session.World.Agents.FirstOrDefault((a) => a.Id == id) is { } a ? new(a.Appearance, a.LifeStage, a.Emotion?.Name ?? "content") : null);
+            var studio = new FaceStudio((id) => session.World.Agents.FirstOrDefault((a) => a.Id == id) is { } a ? new(a.Appearance, Hearth.Core.Sim.LifeStages.Drawn(a), a.Emotion?.Name ?? "content") : null);
             AddChild(studio);
             Faces.Source = studio;
         }

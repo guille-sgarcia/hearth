@@ -68,9 +68,9 @@ public static class BodyMesh
             if (i < faces)
             {
                 var move = (HumanMove)i;
-                d = HumanMorph.MoveDeltas(move, asset, m.Weights);
-                if (Sculpt.On && move == HumanMove.Blink) d = Sculpt.Blink(person);
-                else for (int k = 0; k < d.Length; k++) d[k] *= person.Gain[k / 3];
+                bool blink = move == HumanMove.Blink;
+                d = blink ? Sculpt.Blink(person) : move is HumanMove.Smile or HumanMove.Grin ? Sculpt.Smile(person, move == HumanMove.Grin) : HumanMorph.MoveDeltas(move, asset, m.Weights);
+                if (!blink) for (int k = 0; k < d.Length; k++) d[k] *= person.Gain[k / 3];
                 deltas[i] = d;
                 var moved = new float[P.Length];
                 for (int k = 0; k < moved.Length; k++) moved[k] = P[k] + d[k];
@@ -90,6 +90,7 @@ public static class BodyMesh
             var name = HandShapes[i - faces];
             d = HumanMorph.HandDeltas(asset, name[..^1], name[^1..]);
             for (int k = 0; k < d.Length; k++) d[k] *= person.Gain[k / 3];
+            if (name[..^1] == "flat") HumanMorph.Straighten(person, d, name[^1..] == "L" ? 1 : -1);
             var movedH = new float[P.Length];
             for (int k = 0; k < movedH.Length; k++) movedH[k] = P[k] + d[k];
             var hn = HumanMorph.WeldedNormals(asset, movedH);

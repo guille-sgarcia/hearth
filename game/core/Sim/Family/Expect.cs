@@ -282,7 +282,7 @@ public static class Expect
         var frame = framed ?? (Life.Hash(world, salt, "frame") < 0.5 ? "feminine" : "masculine");
         LookV2 look;
         if (!adopted && a.Look != null && (b ?? a).Look != null) look = Genetics.ChildOf(a.Look.Person, (b ?? a).Look!.Person, LookData.CATALOGUE, next, frame);
-        else look = LookRandom.RandomLook(LookData.CATALOGUE, next, frame);
+        else look = Natural.Settle(LookRandom.RandomLook(LookData.CATALOGUE, next, frame), salt);
         var first = called ?? Family.FreshName(world, frame, salt);
         var id = Family.FreshId(world, first);
         var last = Surname(world, a, b);
@@ -301,6 +301,7 @@ public static class Expect
         var parents = new List<string> { a.Id };
         if (b != null) parents.Add(b.Id);
         state.People.Add(new TreePerson { Id = id, Name = infant.Name, Frame = frame, Born = world.Clock.Day, Parents = parents, Adopted = adopted ? true : null });
+        Heads.Fill(world, id, look, true);
         Family.Count(world, adopted ? "adopted" : "born");
         Furnish.Cot(world, home);
         var word = frame == "feminine" ? "daughter" : "son";

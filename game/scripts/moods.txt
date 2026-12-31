@@ -1,0 +1,14 @@
+# godot --path game -- --script=game/scripts/moods.txt --new --day=7 --hour=11 --picture=low --max-people=4 --faces=mira,soren,jonah,tess --passers=off --hud=off
+# Sad (left) and tired (right) side by side, standing and walking (film-*.png).
+given face jonah sad
+given face soren tired
+given post jonah 21.9,-6,0.35
+given post soren 23.1,-6,0.35
+see 22.5,-6,0.1,0.06,3.6
+wait 300
+film stand 8 1100
+given post jonah 21.9,-9,0 21.9,2
+given post soren 23.1,-9,0 23.1,2
+see 22.5,-5.5,0.5,0.1,4.6
+wait 60
+film walk 10 330

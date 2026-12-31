@@ -12,8 +12,9 @@ static class PlayLight
 	if (small_face > 0.0) {
 		vec2 cheek = vec2(abs(rest.x) - 0.041, rest.y - line_a.x - 0.073);
 		float blush = 1.0 - smoothstep(0.004, 0.033, length(cheek * vec2(1.0, 1.55)));
-		c *= 1.0 + vec3(0.09, -0.27, -0.24) * blush * small_face;
-		c *= 1.0 - vec3(0.27, 0.65, 0.55) * small_face * smoothstep(0.04, 0.68, lip);
+		// (A breath of it: with the painted flush under it, it made two red patches at night. On darker skin less of it shows still.)
+		c *= 1.0 + vec3(0.02, -0.055, -0.045) * blush * small_face * smoothstep(0.04, 0.40, dot(pal_skin, vec3(0.333)));
+		c *= 1.0 - vec3(0.12, 0.34, 0.27) * small_face * smoothstep(0.04, 0.68, lip) * (1.0 - 0.9 * (1.0 - smoothstep(0.07, 0.34, dot(pal_skin, vec3(0.333)))));
 	}
 ";
 
@@ -55,7 +56,7 @@ static class PlayLight
 		float dim = 1.0 - smoothstep(1.45, 2.55, energy);
 		float bounce = smoothstep(0.0, 0.10, energy) * (1.0 - ATTENUATION * (0.94 - dim * (0.34 + 0.60 * deep)));
 		DIFFUSE_LIGHT += vec3(0.26, 0.29, 0.38) * bounce * (0.42 + 0.58 * facing_eye)
-			* (mix(1.2, 0.44, bright) + (5.8 + 3.2 * dim * play_distance) * deep) * (1.0 - furry);
+			* (mix(1.2, 0.44, bright) + (5.8 + 3.2 * dim * play_distance) * deep * mix(0.06, 1.0, smoothstep(0.7, 2.4, energy))) * (1.0 - furry); // (By the moon it was given as much as by the sun, and the darkest face in the street was the lightest.)
 		SPECULAR_LIGHT += vec3(0.071, 0.053, 0.042) * cheek * dim * smoothstep(0.14, 0.85, energy);
 	} else {
 		// Against a warm floor the cheeks disappear first. Wrap some of
