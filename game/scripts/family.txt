@@ -24,6 +24,7 @@ given still pia
 given at mira 10.2,5.4
 see 11.3,7,2.6,0.6,4.2
 shot r4-family-play-cot.png
+given autonomy mira off
 given hungry otto
 key F
 click hud Feed the baby
