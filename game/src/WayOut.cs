@@ -17,6 +17,22 @@ public static class WayOut
     /// <summary>The game is closing: work not begun yet is nobody's.</summary>
     public static bool Closing => _closing;
 
+    static volatile bool _told;
+    /// <summary>The system has told the game to end (log-out, restart, <c>kill</c>): it saves the day and goes, and asks nothing.</summary>
+    public static bool Told => _told;
+    static readonly System.Collections.Generic.List<IDisposable> _heeding = new();
+
+    /// <summary>
+    /// Hear the system's word to end. Unheard, .NET answers it with <c>exit()</c> on a thread of its own: that takes the engine down under the main thread,
+    /// the two then wait for each other for ever, and the day is not saved. (Windows has no such word for a game with a window.)
+    /// </summary>
+    public static void Heed()
+    {
+        if (OperatingSystem.IsWindows() || _heeding.Count > 0) return;
+        foreach (var signal in new[] { System.Runtime.InteropServices.PosixSignal.SIGTERM, System.Runtime.InteropServices.PosixSignal.SIGINT, System.Runtime.InteropServices.PosixSignal.SIGHUP })
+            _heeding.Add(System.Runtime.InteropServices.PosixSignalRegistration.Create(signal, (word) => { word.Cancel = true; _told = true; }));
+    }
+
     /// <summary>From here on nothing new is begun, and a hung end is cut short.</summary>
     public static void Begin()
     {
