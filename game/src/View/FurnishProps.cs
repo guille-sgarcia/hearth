@@ -11,6 +11,8 @@ namespace Hearth.View;
 /// </summary>
 public static class FurnishProps
 {
+    internal static string Stem(string file) => file.Replace("../building/", "").Replace(".glb", "");
+
     /// <summary>
     /// Stand every such piece the world has where it goes. Call it again when the world's pieces change (someone moved
     /// in): what is there already is left alone. <paramref name="replaced"/>: this is another world, so what it does not
@@ -38,6 +40,7 @@ public static class FurnishProps
             node.Rotation = new Vector3(0, (float)piece.Yaw, 0);
             if (piece.Kind == "desk") DrawUp(node);
             LaneFixtures.Collide(node);
+            PlacedModel.Attach(node, Stem(piece.Model), piece.Id);
             lane.Pieces[piece.Id] = node;
         }
         // A loaded house that had moved or cleared one was drawn before these stood here.

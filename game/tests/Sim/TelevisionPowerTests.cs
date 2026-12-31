@@ -38,6 +38,14 @@ public class TelevisionPowerTests
     }
 
     [Fact]
+    public void ReplacementDoesNotLightUpForADepartingViewer()
+    {
+        var snapshot = new SimSnapshot();
+        snapshot.Agents.Add(new AgentSnapshot { Action = "use", ObjectId = Set, Clip = "watch", Stage = "exit" });
+        Assert.False(new TelevisionPower().Update(snapshot, Set, .016));
+    }
+
+    [Fact]
     public void InterruptionAndWorldReplacementClearThePicture()
     {
         var screen = new TelevisionPower();

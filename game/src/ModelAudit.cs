@@ -47,6 +47,7 @@ public partial class ModelAudit : Node
                             liners++;
                         }
                         CheckWallLayers(lane, expected.Keys);
+                        CheckTown(lane);
                         CheckStairSides();
                         CheckJoinery();
                         if (liners != 35) throw new InvalidDataException($"expected 35 house liners, found {liners}");
@@ -104,6 +105,22 @@ public partial class ModelAudit : Node
         foreach (var error in errors) GD.PushError(error);
         GD.Print($"Checked {checkedModels} models including {copies} combined copies and {liners} house liners");
         GetTree().Quit(errors.Count == 0 && copies > 0 ? 0 : 1);
+    }
+
+    static void CheckTown(View.LaneIndex lane)
+    {
+        var pieces = Hearth.Core.Sim.Furnish.Every.ToList();
+        View.FurnishProps.Place(lane, lane.City, pieces.Select(p => p.Id).ToHashSet());
+        foreach (var piece in pieces)
+        {
+            var stem = View.FurnishProps.Stem(piece.Model);
+            if (!HomeCopies.Has(stem) && piece.Kind != "television") continue;
+            if (!lane.Pieces.TryGetValue(piece.Id, out var node) ||
+                node.GetNodeOrNull<MeshInstance3D>("Far") == null ||
+                node.GetNodeOrNull<MeshInstance3D>("Shade") == null ||
+                piece.Kind == "television" && node.GetNodeOrNull<View.TelevisionView>("TelevisionView") == null)
+                throw new InvalidDataException($"missing town copy or television view for {piece.Id}");
+        }
     }
 
     static void CheckJoinery()

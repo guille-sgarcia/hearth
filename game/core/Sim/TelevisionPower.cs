@@ -16,7 +16,8 @@ public sealed class TelevisionPower
             if (person.Action != "use" || person.Clip != "watch" || person.ObjectId != id) continue;
             // Match the seated part of the enter and exit blends in Placing.SitOn.
             if (person.Stage == "enter" && person.StageTime < .364 * ObjectActions.ENTER_SECONDS["watch"]) continue;
-            if (person.Stage == "exit" && person.StageTime > .244 * ObjectActions.EXIT_SECONDS["watch"]) continue;
+            // A newly placed screen must not inherit someone leaving the previous one.
+            if (person.Stage == "exit" && (_remaining <= 0 || person.StageTime > .244 * ObjectActions.EXIT_SECONDS["watch"])) continue;
             _remaining = .35;
             return true;
         }

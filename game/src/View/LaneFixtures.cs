@@ -55,8 +55,7 @@ public static class LaneFixtures
             node.GlobalPosition = new Vector3((float)def.X, floor, (float)def.Z);
             Collide(node);
             // Keep the cached mesh in model space. Ash also uses a smaller, turned bookcase.
-            if (HomeCopies.Has(def.Kit.Stem)) HomeCopies.Add(node.GetChild<Node3D>(0), def.Kit.Stem, null);
-            TelevisionView.Attach(node.GetChild<Node3D>(0), def.Kit.Stem, def.ObjectId ?? def.Id);
+            PlacedModel.Attach(node.GetChild<Node3D>(0), def.Kit.Stem, def.ObjectId ?? def.Id);
             lane.Pieces[def.Id] = node;
         }
     }
@@ -87,7 +86,7 @@ public static class LaneFixtures
             lampNode.Mesh = null;
             if (lane.City.FindChild("ash_lamp_base", true, false) is MeshInstance3D lampBase) lampBase.Mesh = null;
             if (lane.City.FindChild("ash_lamp_stem", true, false) is MeshInstance3D lampStem) lampStem.Mesh = null;
-            HomeCopies.Add(lampModel, "bedroom/bedside-lamp", null);
+            PlacedModel.Attach(lampModel, "bedroom/bedside-lamp", "ash-lamp");
             lampModel.Position = new Vector3(0, -0.46f, 0);
             lampNode.AddChild(lampModel);
         }
