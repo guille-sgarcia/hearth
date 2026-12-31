@@ -82,10 +82,10 @@ public partial class Bench
 
     void TrialFrame()
     {
-        if (_shots != null && _at >= 0 && _stops[_at].Name == "maple-play" && _frame is 1 or 2 or 4 or 8 or 16 or 30 or 60 or 90 or 120 or 180)
+        if (_shots != null && _at >= 0 && (_stops[_at].Name is "maple-play" or "ash") && _frame is 1 or 2 or 4 or 8 or 16 or 30 or 60 or 90 or 120 or 180)
         {
             System.IO.Directory.CreateDirectory(_shots);
-            GetViewport().GetTexture()?.GetImage()?.SavePng(System.IO.Path.Combine(_shots, $"{Variant}-{_frame:000}.png"));
+            GetViewport().GetTexture()?.GetImage()?.SavePng(System.IO.Path.Combine(_shots, $"{_stops[_at].Name}-{Variant}-{_frame:000}.png"));
         }
         if (_shots != null && _at >= 0 && _stops[_at].Name == "gi-walk" && _frame > _settle && _frame <= _settle + _sample && (_frame - _settle) % 2 == 0)
         {
