@@ -69,7 +69,7 @@ public static class Commute
 
     internal static CommuteJob? Today(World world, Agent agent)
     {
-        if (world.LifeOff || !Rhythm.On(world) || agent.Life?.OffDay == world.Clock.Day ||
+        if (world.LifeOff || !Rhythm.On(world) || agent.Life?.OffDay == world.Clock.Day || agent.Life?.LeftWork == world.Clock.Day ||
             Jobs.LettingShiftRun(world, agent.Id) || Schedule(world, agent) is not { } job ||
             !Town.WorkDay(job.Site.CareerId, world.Clock.Day)) return null;
         return job;

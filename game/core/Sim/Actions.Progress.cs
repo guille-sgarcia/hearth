@@ -1205,13 +1205,17 @@ public static partial class Actions
         Duties.MarkAttendance(world, workplaceId, attendance);
         var site = Workplaces.WorkSiteById(workplaceId);
         if (site == null) return;
+        // (Told to go in after all.)
+        if (attendance is not ("watch" or "alone") && agent.Life != null) agent.Life.LeftWork = null;
         var onThis = agent.Action?.Type == "shift" && agent.Action.WorkplaceId == workplaceId;
         var walkingThere = agent.Action?.Type == "go" && agent.Action.Next!.Type == "shift" && agent.Action.Next.WorkplaceId == workplaceId;
         var travelling = GoingTo(agent, CommuteAim.Work(workplaceId)) ||
             agent.Action is { Type: "linger" } wait && wait.WorkplaceId == workplaceId;
         if (attendance == "watch" || attendance == "alone")
         {
+            var shift = onThis ? agent.Action : null;
             if (onThis || walkingThere || travelling) CancelAction(world, agent);
+            if (shift != null) Shift.Leave(world, agent, shift);
             return;
         }
         if (attendance == "follow" && agent.Role == "player" && Commute.Today(world, agent) is { } job &&
@@ -1262,7 +1266,9 @@ public static partial class Actions
         Duties.ApplyDuty(world, order);
         if (order.Kind == "choose" && order.ChoiceId == "leave" && agent.Action?.Type == "shift" && agent.Action.WorkplaceId == order.WorkplaceId)
         {
+            var shift = agent.Action;
             CancelAction(world, agent);
+            Shift.Leave(world, agent, shift);
         }
     }
 

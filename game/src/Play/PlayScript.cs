@@ -671,7 +671,8 @@ public partial class PlayScript : Node
             if (!OnScreen(screen)) continue;
             // What a click there would really take: someone else may stand in front.
             var hit = _input.Aim(screen);
-            if (hit.PersonId == id) return (screen, "");
+            if (hit.PersonId == id && !Covered(screen)) return (screen, "");
+            if (hit.PersonId == id) { why = "a panel is over them"; continue; }
             why = $"a click there takes {hit.PersonId ?? hit.ObjectId ?? "the floor"}";
         }
         return (null, why);

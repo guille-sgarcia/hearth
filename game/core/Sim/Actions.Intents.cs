@@ -318,6 +318,8 @@ public static partial class Actions
             if (SocialStories.ReservedHour(world, agent)) continue;
             // At home today: a little one, a birth, a loss (core/Sim/Family). Nobody holds it against them.
             if (agent.Life?.OffDay == world.Clock.Day) continue;
+            // The player had them leave their shift today, and plays someone else now.
+            if (agent.Life?.LeftWork == world.Clock.Day) continue;
             var self = Autonomy.MayThink(world, agent);
             // Weekends (Town): Sunday off for everyone, Saturday for all but the bakery and the market.
             if (!Town.WorkDay(job.Site.CareerId, world.Clock.Day)) continue;

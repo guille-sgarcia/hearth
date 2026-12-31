@@ -87,7 +87,7 @@ public sealed class JournalPanel : InfoPanel
         Root.Foot.AddChild(stories);
 
         Recap = Make<PanelContainer>("Card", "Recap");
-        Recap.Visible = false;
+        Recap.Visible = Recap.MouseForcePassScrollEvents = false;
         var card = Column(6);
         Recap.AddChild(card);
         var top = Row(6);

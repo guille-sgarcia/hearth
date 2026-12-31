@@ -82,7 +82,7 @@ public static class Autonomy
     internal static string? OfferWork(World world, Agent agent, Action<double, Intent> consider, out double? leaveIn)
     {
         leaveIn = null;
-        if (agent.Role != "player" || !Grown.Is(agent) || agent.Life?.OffDay == world.Clock.Day ||
+        if (agent.Role != "player" || !Grown.Is(agent) || agent.Life?.OffDay == world.Clock.Day || agent.Life?.LeftWork == world.Clock.Day ||
             Jobs.LettingShiftRun(world, agent.Id) || Careers.JobNow(world, agent.Id) is not { } job ||
             !Town.WorkDay(job.CareerId, world.Clock.Day)) return null;
         if (!Shift.CareerWindowOpen(world.Clock.Minute, job.CareerId))

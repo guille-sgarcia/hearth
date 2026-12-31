@@ -104,11 +104,48 @@ public static class Shift
     static bool PaidWhileRunning(World world, string agentId) =>
         (world.ShiftRun?.Contains(agentId) ?? false) && Careers.JobNow(world, agentId) != null;
 
+    /// <summary>
+    /// The player has them leave: until tomorrow, or until they are told to go in again, they do not go back by themselves (<see cref="Autonomy.OfferWork"/>).
+    /// A turn at somebody else's workplace has nothing to do with their own job, and leaves that as it was.
+    /// </summary>
+    public static void Leave(World world, Agent agent, Action shift)
+    {
+        if (agent.Role != "player" || agent.Life is not { } life) return;
+        var minutes = life.PartHourAt == shift.WorkplaceId ? Math.Floor((life.PartHour ?? 0) / ECONOMY_SECONDS_PER_SIM_MINUTE) : 0;
+        var counts = minutes < 1 ? "" : $"{minutes:0} min count towards the next shift";
+        if (OwnJob(world, agent, shift.WorkplaceId))
+        {
+            life.LeftWork = world.Clock.Day;
+            Actions.Notify(world, $"{Life.First(agent)} is off work for today{(counts.Length > 0 ? ". " : "")}{counts}");
+        }
+        else if (counts.Length > 0) Actions.Notify(world, counts);
+    }
+
+    static bool OwnJob(World world, Agent agent, string? workplaceId) => Careers.JobNow(world, agent.Id)?.WorkplaceId == workplaceId;
+
+    /// <summary>
+    /// What a played person's shift had banked towards the next hour's pay when it was broken off waits for their next one there. (There is
+    /// room for one: what they have from their own job does not give way to a turn elsewhere.)
+    /// </summary>
+    internal static void KeepPart(World world, Agent agent, Action shift)
+    {
+        if (agent.Role != "player" || agent.Life is not { } life || !(shift.Banked > 0)) return;
+        if (life.PartHour > 0 && life.PartHourAt != shift.WorkplaceId && !OwnJob(world, agent, shift.WorkplaceId)) return;
+        (life.PartHour, life.PartHourAt) = (shift.Banked, shift.WorkplaceId);
+    }
+
     /// <summary>`world`, when given, lets the person change for the shift.</summary>
     public static void BeginShift(Agent agent, string workplaceId, World? world = null)
     {
         var site = Workplaces.WorkSiteById(workplaceId);
-        Channels.Place(Channels.EnsureChannels(agent), new Action { Type = "shift", WorkplaceId = workplaceId, Banked = 0 }, true);
+        // (Told to go on with the one they are on: its hour runs on.)
+        var part = agent.Role == "player" && agent.Action is { Type: "shift" } on && on.WorkplaceId == workplaceId ? on.Banked ?? 0 : 0;
+        if (agent.Life is { } life)
+        {
+            life.LeftWork = null;
+            if (life.PartHourAt == workplaceId) (part, life.PartHour, life.PartHourAt) = (Math.Max(part, life.PartHour ?? 0), null, null);
+        }
+        Channels.Place(Channels.EnsureChannels(agent), new Action { Type = "shift", WorkplaceId = workplaceId, Banked = part }, true);
         Channels.Mirror(agent);
         if (world != null) Dress.Redress(world, agent);
         if (site == null) return;

@@ -877,7 +877,8 @@ public partial class BuildMode : Node3D
 
     public override void _Input(InputEvent e)
     {
-        if (!Active) return;
+        // (A question of the menu's over it, on the way out, has the keys.)
+        if (!Active || Nav.Alone != null) return;
         // Moving or clicking the mouse anywhere (even over the shelf) switches out of keyboard-cursor mode immediately.
         if (e is InputEventMouseMotion or InputEventMouseButton) _usingCursor = false;
         // Let Escape / B dismiss exit confirmation even while a modal button holds focus.

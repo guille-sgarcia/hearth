@@ -94,6 +94,8 @@ public abstract partial class KitButton : TextureButton
     // (A size given before it is in the tree is told to nobody.)
     public override void _Notification(int what)
     {
+        // (The wheel over one that stands by itself is not for the camera behind it either; in a panel or a list it goes on to that.)
+        if (what == NotificationEnterTree) MouseForcePassScrollEvents = Surface.Under(this);
         if (what is (int)NotificationResized or (int)NotificationReady && Face != null) Settle();
     }
 

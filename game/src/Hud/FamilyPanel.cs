@@ -40,6 +40,7 @@ public sealed class FamilyPanel : InfoPanel
     public FamilyPanel(GameHud hud) : base(hud, "Family", "Family")
     {
         Ask.Visible = false;
+        Ask.MouseForcePassScrollEvents = false;
         Ask.AddChild(askBody);
         Root.Top.AddChild(home.Row);
         tabs = new Segments(["At home", "Family tree"], "At home", tab =>

@@ -302,7 +302,7 @@ public sealed class PlaySession : IHudSession, IDisposable
 
     public void Walk(double x, double z, double story) => OnPlayer((world, agent) => Report(Actions.QueueWalk(world, agent, x, z, story)));
 
-    public void Stop(string? agentId = null) => OnPlayer((world, agent) => Actions.StopAction(world, agent), agentId);
+    public void Stop(string? agentId = null) => OnPlayer((world, agent) => Actions.StopAction(world, agent, asked: true), agentId);
 
     public void Drop(int index) => OnPlayer((_, agent) => Actions.DropQueued(agent, index));
 

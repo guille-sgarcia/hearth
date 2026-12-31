@@ -109,6 +109,21 @@ public static class KitRules
         return best >= 0 ? best : Math.Min(Math.Max(place, 0), parts.Count - 1);
     }
 
+    /// <summary>
+    /// Whether a list that folds to its heading must do so for someone who can be clicked at these heights on the screen: open, it lies over
+    /// all of them; folded, at least one is free.
+    /// </summary>
+    public static bool InTheWay(IEnumerable<float> heights, float headingEnd, float end)
+    {
+        var folding = false;
+        foreach (var y in heights)
+        {
+            if (y > end) return false;
+            folding |= y > headingEnd;
+        }
+        return folding;
+    }
+
     static int Place(string id) => Array.IndexOf(ORDER, id) is >= 0 and var at ? at : ORDER.Length;
 
     /// <summary>"Work at 08:00, leave by 07:08" as a title and a line under it; once that minute is past, that they are late.</summary>

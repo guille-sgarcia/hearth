@@ -73,8 +73,8 @@ public sealed partial class Likeness : Control
         }
     }
 
-    public override void _EnterTree() { Faces.Ready += Came; Ask(); }
-    public override void _ExitTree() => Faces.Ready -= Came;
+    public override void _EnterTree() { base._EnterTree(); Faces.Ready += Came; Ask(); }
+    public override void _ExitTree() { base._ExitTree(); Faces.Ready -= Came; }
     void Came(string who) { if (who == id) Take(came: true); }
 
     /// <summary>Asks again whether the picture is still theirs: call it when their look or mood may have changed.</summary>
