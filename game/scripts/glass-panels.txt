@@ -1,7 +1,8 @@
-# --new --hour=12 --max-people=9 --passers=off --script=scripts/glass-panels.txt
+# --new --picture=medium --hour=12 --max-people=9 --passers=off --script=scripts/glass-panels.txt
 expect warm
 given still mira
 given still jonah
+given autonomy jonah off
 given at mira 10.6,5.4
 given at jonah 9.6,5.0
 given bond jonah 35

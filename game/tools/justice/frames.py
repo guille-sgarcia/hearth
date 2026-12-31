@@ -3,7 +3,7 @@
 export HEARTH_JUSTICE_SHEETS=$(mktemp -d)
 dotnet run --project game/tools/justice/Justice.csproj -p:Game=/path/to/integrated/game -- "$HEARTH_JUSTICE_SHEETS/hearth-justice-views.json"
 python3 game/tools/justice/frames.py "$HEARTH_JUSTICE_SHEETS"
-"$GODOT" --path game --resolution 1280x720 -- --new --hour=12 --max-people=9 --passers=off --script="$HEARTH_JUSTICE_SHEETS/glass-review.txt"
+"$GODOT" --path game --resolution 1280x720 -- --new --picture=medium --hour=12 --max-people=9 --passers=off --script="$HEARTH_JUSTICE_SHEETS/glass-review.txt"
 
 The game needs a Debug build. F8 is only bound with the sample folder set.
 """
@@ -18,10 +18,26 @@ order = [key for key in data if key != 'empty']
 order.append('options')
 base = (game / 'scripts/glass-stories.txt').read_text().splitlines()
 frames = []
+light = 'noon'
 for line in base:
     if line == 'first wait 1':
         continue
+    if line == 'given hour 22':
+        light = 'night'
+    if line == 'given hour 12':
+        light = 'large'
     frames.append(line.removeprefix('first '))
+    if line == 'shot noon-person.png':
+        frames.extend(['click hud PeopleMenu/Change look', 'expect text Change into', 'hover empty',
+                       'wait 24', 'shot noon-outfits.png', 'key Escape', 'expect text Mira feels'])
+    if line == 'click hud PeopleButton' and light != 'noon':
+        frames.extend(['hover empty', 'wait 24', f'shot {light}-people.png'])
+    if line in ('shot night-mood.png', 'shot large-mood.png'):
+        frames.extend(['click hud NeedsButton', 'expect open NeedsPanel'])
+    if line in ('expect open NeedsPanel', 'shot night-mood.png', 'shot large-mood.png'):
+        frames.extend(['hover empty', 'wait 24', f'shot {light}-needs.png'])
+    if line.removeprefix('first ') == 'click hud GoalsButton':
+        frames.extend(['expect open Goals', 'hover empty', 'wait 24', f'shot {light}-goals.png'])
     if line == 'shot noon-family.png':
         frames.extend(['expect text You', 'expect text Soren', 'expect text Jonah'])
     if line == 'shot night-family.png':
