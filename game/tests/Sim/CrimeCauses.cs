@@ -56,11 +56,14 @@ public class CrimeCauses
                 foreach (var bond in world.Life.Bonds) if (bond.Sworn != null && sworn.TryAdd($"{bond.A}/{bond.B}/{bond.Sworn:0}", $"day {now / 1440:0} over {bond.SwornOver}")) Out($"sworn {parts[0]} {bond.A}/{bond.B} day {now / 1440:0} over {bond.SwornOver}");
                 foreach (var me in world.Agents.Where((agent) => agent.Life != null && Grown.Is(agent)))
                 {
+                    var eased = me.Memory.Where((memory) => memory.Heard == null && memory.About != null && now - (memory.Day * 1440 + memory.Minute) < 180).Sum((memory) => memory.Kind switch { "comforted" => 0.1, "confided" => 0.08, "good_talk" or "kind" when SocialModel.Feelings(world, me.Id, memory.About!).Friendship >= 55 => 0.012, _ => 0 });
+                    if (eased > 0) Out($"ease {parts[0]} {now / 1440:0.00} {me.Id} {eased:0.000}");
                     foreach (var memory in me.Memory)
                         if (memory.Heard == null && memory.Id != null && (memory.Slant ?? 0) <= -0.3 && memory.About != null)
                         {
                             if (!hurts.TryGetValue(memory.Kind!, out var ids)) hurts[memory.Kind!] = ids = new();
-                            ids.Add(memory.Id);
+                            if (ids.Add(memory.Id) && Crime.Find(world, memory.About) is { } by && Grown.Is(by))
+                                Out($"hurt {parts[0]} {now / 1440:0.00} {me.Id} {by.Id} {memory.Kind} {memory.Slant:0.00} fr {SocialModel.Feelings(world, me.Id, by.Id).Friendship:0} re {SocialModel.Feelings(world, me.Id, by.Id).Resentment:0} own {(SocialStories.OwnAct(memory) ? 1 : 0)} tf {Brooding.Temper(me, "feud"):0.00} tc {Brooding.Temper(me, "cheated"):0.00} ts {Brooding.Temper(me, "shamed"):0.00} tr {Brooding.Temper(me, "ruined"):0.00} kin {(me.HouseholdId == by.HouseholdId || SocialModel.IsKin(world, me.Id, by.Id) ? 1 : 0)} role {me.Role} | {string.Join(",", memory.Participants ?? new())} | {memory.Text}");
                         }
                     var wrongs = Wrongs.Of(world, me);
                     var seen = new HashSet<string>();

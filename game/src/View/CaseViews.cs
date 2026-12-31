@@ -35,7 +35,10 @@ internal sealed class CaseViews
             }
             var house = Layout.InsideClosedHouse(x, z);
             var focus = lane.Player ?? Vector3.Zero;
+            // (A workplace has a roof and walls too: only from inside is there anything to see in it.)
+            var shop = house == null ? Workplaces.InsideWorkplace(x, z) : null;
             node.Visible = (house == null || Layout.InsideClosedHouse(focus.X, focus.Z)?.Id == house.Id)
+                && (shop == null || Workplaces.InsideWorkplace(focus.X, focus.Z)?.Id == shop.Id)
                 && (s.Story == 0 || focus.Y > 2.1f);
             if (!node.Visible) { node.Mesh = null; continue; }
             var old = shown[i].Scene;

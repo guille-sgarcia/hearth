@@ -308,6 +308,12 @@ public static class Jail
         }
     }
 
+    static readonly string[] ANSWERS =
+    {
+        "The kettle is on for you, whatever they say", "I do not know what to think. Write again", "Your plant is alive. I water it on Sundays", "It is quiet here without you",
+        "They still talk about it at the stall. I walk on", "I was angry for a week. I am less so now", "Eat something. Sleep. The days do pass", "I went by your window. Somebody has to",
+    };
+
     /// <summary>A letter out, one a day. Whoever still cares is touched by it; whoever was hurt is not, or not at once.</summary>
     static string? Write(World world, Agent me, string? to)
     {
@@ -318,6 +324,16 @@ public static class Jail
         var letter = Life.Remember(world, other, Kind(world, custody, "letter"), sore ? $"{Life.First(me)} wrote to me from jail. I put it away unread" : $"{Life.First(me)} wrote to me from jail", me.Id, sore ? -0.1 : 0.4, 40);
         SocialModel.NudgeFrom(world, other.Id, me.Id, letter, sore ? new (string, double)[] { ("resentment", -4) } : new (string, double)[] { ("closeness", 3), ("trust", 3), ("resentment", -5) });
         if (other.Role == "player") Actions.Notify(world, letter.Text);
+        // Whoever still cares writes back, and it is read by lamplight.
+        else if (!sore && Family.Fondness(world, other, me.Id) >= 30 && Life.Hash(world, custody.Id + other.Id, "answer", Math.Floor(world.Clock.Day)) < 0.7)
+        {
+            var (dear, line) = (Life.First(other), ANSWERS[(int)(Life.Hash(world, custody.Id + other.Id, "words", Math.Floor(world.Clock.Day)) * ANSWERS.Length)]);
+            var back = Life.Remember(world, me, Kind(world, custody, "letter"), $"{dear} has written back: “{line}”", other.Id, 0.5, 46);
+            SocialModel.NudgeFrom(world, me.Id, other.Id, back, ("closeness", 3), ("trust", 2));
+            Life.AddMoodlet(world, me, Mark(world, custody, "letter"), $"{dear} has written back", 6, "content", 900);
+            me.Needs.Social = Needs.ClampNeed(me.Needs.Social + 14);
+            if (me.Role == "player") Actions.Notify(world, back.Text);
+        }
         return null;
     }
 

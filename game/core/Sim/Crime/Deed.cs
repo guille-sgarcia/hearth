@@ -149,6 +149,8 @@ static class Deed
         var knew = !dead && Dice("knew") < (way.Id switch { "dark" => known >= 40 ? 0.6 : 0.15, "cup" => 0.75, _ => 0.88 });
         var state = Crime.StateOf(world);
         foreach (var old in state.Cases) if (old.Kind == "threat" && old.PlanId == plan.Id && old.State is "open" or "cold") (old.State, old.Closed) = ("closed", now);
+        // (Where they lie, there is room to lie: not half through a wall.)
+        if (dead) (target.X, target.Z) = Room(target.X, target.Z, target.Story ?? 0);
         var item = Crime.Happened(world, dead ? "killing" : "attempt", Trail.PlaceOf(target), target.X, target.Z, target.Story ?? 0, target.Id, who.Id);
         (item.PlanId, item.Alibi, item.Stays) = (plan.Id, Plots.Done(plan, "alibi") ? plan.Alibi : null, Trail.Around(state, now));
         // Cold ones feel nothing. The others will carry it.
@@ -168,6 +170,29 @@ static class Deed
         if (played) Actions.Notify(world, dead ? $"It is done. {Life.First(target)} is dead, and nobody knows it yet" : $"{Life.First(target)} got away, and {(knew ? $"knows that it was {Life.First(who)}" : "may not know who it was")}");
         if (dead) Aftermath.Killed(world, state, item, target, now);
         else Aftermath.Escaped(world, item, who, target, knew, now);
+    }
+
+    /// <summary>
+    /// The nearest place within a step or two where somebody can lie, as the view draws it (two metres by one and a half, a little turned),
+    /// with no wall across it; where they stood, if there is none.
+    /// </summary>
+    internal static (double X, double Z) Room(double x, double z, double story)
+    {
+        bool Clear(double cx, double cz)
+        {
+            if (Grid.BodyBlocked(cx, cz, Grid.BODY_RADIUS, story) || Sight.Blocked(x, z, cx, cz, story)) return false;
+            foreach (var (u, v) in new[] { (1.0, 0.7), (1.0, -0.7), (-1.0, 0.7), (-1.0, -0.7), (1.0, 0.0), (-1.0, 0.0) })
+                if (Sight.Blocked(cx, cz, cx + u * 0.96 - v * 0.28, cz + u * 0.28 + v * 0.96, story)) return false;
+            return true;
+        }
+        if (Clear(x, z)) return (x, z);
+        for (var ring = 1; ring <= 6; ring++)
+            for (var turn = 0; turn < 12; turn++)
+            {
+                var (cx, cz) = (x + Math.Cos(turn * Math.PI / 6) * ring * 0.3, z + Math.Sin(turn * Math.PI / 6) * ring * 0.3);
+                if (Clear(cx, cz)) return (cx, cz);
+            }
+        return (x, z);
     }
 
     /// <summary>Getting away. Whoever sees them now remembers that as well.</summary>

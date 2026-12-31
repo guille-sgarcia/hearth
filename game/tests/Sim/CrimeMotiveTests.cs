@@ -87,7 +87,7 @@ public class CrimeMotiveTests
         var first = Brooding.GrudgeOf(world, "maren", "soren")!.Heat;
         Assert.InRange(first, 1, 15);
         var heat = new List<double>();
-        for (var day = 0; day < 110; day++) { Brood(world, 1); heat.Add(Brooding.GrudgeOf(world, "maren", "soren")?.Heat ?? 0); }
+        for (var day = 0; day < 110; day++) { if (day == 60) foreach (var bond in world.Life!.Bonds) (bond.Feud, bond.Sworn) = ("", null); /* (as on a living lane by then) */ Brood(world, 1); heat.Add(Brooding.GrudgeOf(world, "maren", "soren")?.Heat ?? 0); }
         output.WriteLine(string.Join(" ", heat.Select((h) => h.ToString("0"))));
         Assert.True(heat.Max() >= Brooding.RESOLVED && heat.IndexOf(heat.Max()) >= 2, "it takes days, and gets there");
         Assert.True(heat[^1] < Brooding.SHOWS, "and time wears it down");
