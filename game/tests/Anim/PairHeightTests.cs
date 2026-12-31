@@ -84,11 +84,32 @@ public class PairHeightTests
             var run = At(kind, one, two, 2.4f);
             Assert.True(MathF.Max(Pairs.Knee(run.A.Puppet), Pairs.Knee(run.B.Puppet)) < 46, $"{one}/{two}: {run.Measure()}");
             Assert.True((run.A.Puppet.Root.Origin - run.B.Puppet.Root.Origin).Length() < 0.36f, $"{one}/{two}: {run.Measure()}");
-            foreach (var (a, b) in new[] { (run.A, run.B), (run.B, run.A) }) foreach (var (piece, found) in run.Inside(a, b)) if (piece is "body" or "hair" or "trousers" or "jeans") Assert.True(found.Deep < 22, $"{one}/{two}: {run.Measure()}");
-            // (A skirt sways all through it, against the other's leg and off it: at one moment it is 4 mm in and at the next 30, so it is taken over five.)
-            float swayed = 0; foreach (float t in new[] { 2.2f, 2.3f, 2.4f, 2.5f, 2.6f }) { var then = At(kind, one, two, t); swayed += MathF.Max(then.Inside(then.A, then.B).GetValueOrDefault("skirt").Deep, then.Inside(then.B, then.A).GetValueOrDefault("skirt").Deep) / 5; }
-            Assert.True(swayed < 22, $"{one}/{two}: a skirt is {swayed:0} mm in the other: {run.Measure()}");
+            foreach (var (a, b) in new[] { (run.A, run.B), (run.B, run.A) }) foreach (var (piece, found) in run.Inside(a, b)) if (piece is "body" or "hair" or "skirt" or "trousers" or "jeans") Assert.True(found.Deep < 22, $"{one}/{two}: {run.Measure()}");
         }
+    }
+
+    /// <summary>
+    /// A skirt goes round the legs of who its wearer stands against, all through a hug and as they part: nothing told it that anyone was there, and it was
+    /// up to 56 mm in them. And it is not pushed into its own wearer for that.
+    /// </summary>
+    [Theory]
+    [InlineData("hug", "short", "tallw")] [InlineData("hug", "tallw", "shortm")] [InlineData("hug", "short", "tall")] [InlineData("long hug", "mira", "soren")] [InlineData("long hug", "short", "tallw")] [InlineData("dance", "short", "tallw")]
+    public void ASkirtGoesRoundTheOthersLegs(string kind, string one, string two)
+    {
+        BodiesInMotionTests.Person("jeans"); var run = new Pairs(kind, one, two); float most = 0, own = 0, at = 0, end = run.Act.In + MathF.Min(run.Act.Seconds, 2.2f); bool asked = false;
+        for (int f = 0; run.Time < end + run.Act.Out + 0.6f; f++)
+        {
+            if (!asked && run.Time > end) { asked = true; run.Touch.End(); }
+            if (run.Touch.Done) run.Touch.Release();
+            run.Step(); if (f % 3 != 0) continue;
+            run.Skin();
+            foreach (var (a, b) in new[] { (run.A, run.B), (run.B, run.A) })
+            {
+                if (run.Inside(a, b).GetValueOrDefault("skirt").Deep is var d && d > most) (most, at) = (d, run.Time);
+                foreach (var swing in a.Swings) if (swing is SkirtCloth skirt) own = MathF.Max(own, skirt.Solver.DeepestInside() * 1000);
+            }
+        }
+        Assert.True(most < 22, $"{kind} {one}/{two}: the skirt is {most:0} mm in the other at {at:0.00} s"); Assert.True(own < 3, $"{kind} {one}/{two}: {own:0.0} mm in its own wearer");
     }
 
     /// <summary>A child is lifted, held and set down with no leg, skirt or head in who has them, nor theirs in the child: 103 mm of it was.</summary>

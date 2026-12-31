@@ -135,12 +135,12 @@ public sealed class Puppet
         Array.Copy(old._feet, _feet, _feet.Length);
         Posing.TakeFrom(old.Posing);
         Anim.TakeFrom(old.Anim);
-        _unbroken.TakeFrom(old._unbroken); (_was, _shift, _shiftYaw, _shiftAt, _shiftLong) = (old._was, old._shift, old._shiftYaw, old._shiftAt, old._shiftLong);
+        _unbroken.TakeFrom(old._unbroken); (_was, _shift, _shiftYaw, _shiftAt, _shiftLong, _beside, _apart) = (old._was, old._shift, old._shiftYaw, old._shiftAt, old._shiftLong, old._beside, old._apart);
         old.Touch?.TakeOver(old, this);
     }
 
     readonly Unbroken _unbroken = new();
-    Touch? _was;
+    Touch? _was; Puppet? _beside; float _apart;
     Vector2 _shift; float _shiftYaw, _shiftAt = 1, _shiftLong = 1;
 
     /// <summary>The next <see cref="MoveTo"/> is not a way they go: they are there, turned so.</summary>
@@ -155,6 +155,8 @@ public sealed class Puppet
             if (from.Length() < 1.2f && (from.Length() > 0.02f || MathF.Abs(round) > 0.1f)) (_shift, _shiftYaw, _shiftAt, _shiftLong) = (from, round, 0, 0.35f + 0.6f * from.Length() + 0.12f * MathF.Abs(round));
         }
         _was = Touch;
+        // (Let go of, they still stand against each other for a moment.)
+        if (Touch is { } touch) (_beside, _apart) = (touch.Partner(this), 0);
         if (_shiftAt < _shiftLong) { float left = 1 - Mixer<int>.Smooth(_shiftAt / _shiftLong); (x, z, heading) = (x + _shift.X * left, z + _shift.Y * left, heading + _shiftYaw * left); }
         _target = new Vector2(x, z);
         _wantYaw = heading;
@@ -171,6 +173,7 @@ public sealed class Puppet
     public void Step(float dt)
     {
         _shiftAt += dt;
+        if (Touch is null && _beside is not null && (_apart += dt) > 1.5f) _beside = null;
         var from = new Vector2(Motion.X, Motion.Z);
         Motion.Track(_target.X, _target.Y, dt);
         // (Put somewhere else, not walked there: everything that eases starts again where it is now.)
@@ -447,14 +450,14 @@ public sealed class Puppet
         if (Kind == PoseKind.Sleep) seat = new Ledge { On = true, Top = floor + BedHeight, Edge = Ledge.Endless, Forward = System.Numerics.Vector3.UnitZ };
         else if (Kind == PoseKind.Sit)
         {
-            if (Posing.LegsUp > 0.5f) return new Around { World = world, Scale = Plan.Marks.Scale, Wind = wind, Seat = new Ledge { On = true, Top = floor + SeatHeight, Edge = Ledge.Endless, Forward = System.Numerics.Vector3.UnitZ }, Near = near };
+            if (Posing.LegsUp > 0.5f) return new Around { World = world, Scale = Plan.Marks.Scale, Other = _beside, Wind = wind, Seat = new Ledge { On = true, Top = floor + SeatHeight, Edge = Ledge.Endless, Forward = System.Numerics.Vector3.UnitZ }, Near = near };
             // (The seat ends a hand's breadth behind the knees, whatever it is: a chair, a stool, a sofa.)
             var g = Posing.Frames();
             var ahead = (Space * Root).Basis.Z.Normalized();
             float knees = MathF.Min((world * g[Bone.ShinL].Origin).Dot(ahead), (world * g[Bone.ShinR].Origin).Dot(ahead));
             seat = new Ledge { On = true, Top = floor + SeatHeight, Edge = knees - 0.1f * Plan.Marks.Scale, Forward = BodyShell.Num(ahead) };
         }
-        return new Around { World = world, Scale = Plan.Marks.Scale, Wind = wind, Seat = seat, Near = near };
+        return new Around { World = world, Scale = Plan.Marks.Scale, Other = _beside, Wind = wind, Seat = seat, Near = near };
     }
 
     /// <summary>Where the head is (world), for others to look at.</summary>

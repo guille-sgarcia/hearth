@@ -519,6 +519,24 @@ switch (args.FirstOrDefault())
             }
         }
         break;
+    case "skirts":
+        // How deep a skirt is in who its wearer stands against, all through a touch and as they part.
+        foreach (var kind in Get("kinds", "hug,long hug,kiss,dance,comfort").Split(','))
+            foreach (var pair in Get("pairs", "short/tallw,tallw/shortm,mira/soren,short/tall,mira/short").Split(','))
+            {
+                var who = pair.Split('/'); var run = new Pairs(kind, who[0], who[1]); float most = 0, at = 0, sum = 0, own = 0; int n = 0; string into = "";
+                float whole = run.Act.In + MathF.Min(run.Act.Seconds, 4) + run.Act.Out + 0.6f; bool asked = false;
+                while (run.Time < whole)
+                {
+                    if (!asked && run.Time > run.Act.In + 4) { asked = true; run.Touch.End(); }
+                    if (run.Touch.Done) run.Touch.Release();
+                    for (int k = 0; k < 3; k++) run.Step(); run.Skin(); n++; float now = 0; foreach (var m in new[] { run.A, run.B }) foreach (var swing in m.Swings) if (swing is SkirtCloth skirt) own = MathF.Max(own, skirt.Solver.DeepestInside());
+                    foreach (var (a, b) in new[] { (run.A, run.B), (run.B, run.A) }) foreach (var (piece, found) in run.Inside(a, b)) if (piece is "skirt" or "dress") { now = MathF.Max(now, found.Deep); if (found.Deep > most) (most, at, into) = (found.Deep, run.Time, found.In); }
+                    sum += now;
+                }
+                Console.WriteLine($"{kind,-10}{pair,-14} most {most,3:0} mm at {at:0.00} of {whole:0.0} s ({into}), mean {sum / n:0.0}; {own * 1000:0.0} mm nearer its own wearer than it is cut");
+            }
+        break;
     case "leaps":
     {
         // Put into another pose, another place or another direction between two frames: what the cloth, the hair and the cords make of it.
