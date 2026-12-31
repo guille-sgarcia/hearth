@@ -295,8 +295,10 @@ public static class Detecting
     static void Where(World world, Case item, Agent me, Statement said)
     {
         var truly = item.Stays.FirstOrDefault((stay) => stay.Who == me.Id && stay.From <= item.At && stay.Until >= item.At)?.Place;
-        // (Whoever has not seen to an alibi may be as much at a loss as anybody who was between two places; and now and then somebody who has loses their nerve.)
-        var claim = me.Id != item.Doer ? truly : (item.PlanId != null || !Crime.IsDark(item.Kind)) && Life.Hash(world, (item.PlanId ?? item.Id) + me.Id, "at a loss") < (item.Alibi == null ? 0.3 : 0.1) ? null : item.Alibi ?? me.HomeChunkId;
+        // (Not everybody uses the place they have seen to: "at home" is the easiest thing to say, for them as for anybody, and as hard to check. And some are
+        // as much at a loss as somebody who truly was between two places.)
+        var nerve = me.Role != "player" && (item.PlanId != null || !Crime.IsDark(item.Kind)) ? Life.Hash(world, (item.PlanId ?? item.Id) + me.Id, "what to say") : 1;
+        var claim = me.Id != item.Doer ? truly : nerve < 0.12 ? null : nerve < 0.5 ? me.HomeChunkId : item.Alibi ?? me.HomeChunkId;
         // Somebody who had it in for the victim, or was about there that evening, and did nothing, may be frightened into a lie:
         // "at home" is what one says. It is as false as the other one, and it will look as bad.
         if (me.Id != item.Doer && truly != null && truly != me.HomeChunkId && Afraid(world, item, me)) (claim, item.Afraid) = (me.HomeChunkId, (item.Afraid ?? new()).Append(me.Id).Distinct().ToList());
