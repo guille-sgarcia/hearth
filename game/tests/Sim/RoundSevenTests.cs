@@ -439,6 +439,20 @@ public class RoundSevenTests
         }
     }
 
+    /// <summary>The answer to the false weight speaks of the weight, and not of something nobody has mentioned.</summary>
+    [Fact]
+    public void WhatIsHiddenIsWhatWasFound()
+    {
+        var w = WorkTradesTests.At("stall-keeper", 7);
+        var who = P(w, "mira");
+        var moment = WorkMoments.OfTrades().Single((one) => one.Text.Contains("pound weight"));
+        Assert.StartsWith("Hide the false weight", moment.Answers[1]);
+        (who.Life!.Work!.Ask, who.Life.Work.AskUntil) = (moment.Id, Life.Now(w) + 120);
+        var said = WorkMoments.Take(w, who, false).Line;
+        Assert.Contains("weight is under the turnips", said);
+        Assert.DoesNotContain("slip", said);
+    }
+
     // ---- goals
 
     [Fact]

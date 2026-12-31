@@ -44,6 +44,9 @@ public class LivedInLaneTests : IDisposable
         foreach (var level in Rooms.StoriesOf(m))
             foreach (var room in Rooms.DeriveRooms(m, level))
                 Assert.True(m.Furniture.Any((p) => (p.Story ?? 0) == level && BuildLife.FixtureOfPiece(p) == "lamp" && Geom.PointInPolygon(p.Position, room.Polygon)), $"{why}: a room without a lamp");
+        // What there is to watch or to hear is in front of somebody sitting down.
+        foreach (var screen in things.Where((o) => o.Kind is "television" or "stereo"))
+            Assert.True(things.Any((o) => ObjectActions.FixtureOf(o) is "seat" or "lounge" && ObjectActions.SeatFaces(o, screen) && Math.Sqrt(Math.Pow(o.X - screen.X, 2) + Math.Pow(o.Z - screen.Z, 2)) <= 2.6), $"{why}: nobody can sit in front of {screen.Id}");
         // A few things that are nobody's need.
         Assert.True(m.Furniture.Count((p) => p.Catalog != null && (p.Catalog.Contains("picture") || p.Catalog.Contains("plant") || p.Catalog.Contains("books") || p.Catalog.Contains("rug") || p.Catalog.Contains("vase") || p.Catalog.Contains("photo"))) >= 3, $"{why} is bare");
         Assert.All(m.Furniture, (p) => Assert.Equal(0, p.Paid ?? 0));
