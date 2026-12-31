@@ -337,6 +337,7 @@ public partial class BuildMode : Node3D
         }
         var covered = _session.Model.FloorFinishes.Count > 0;
         Household.SkipGroundFloors = _session.Model.AdoptedStructureId != null && HomePlots.Find(_session.Model.AdoptedStructureId) == null && !covered;
+        Household.Lawn = _patches;
         Household.SyncEdit(model);
         if (HomePlots.Find(_session.Model.AdoptedStructureId) is { } plot)
         {

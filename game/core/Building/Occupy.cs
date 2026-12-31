@@ -126,6 +126,8 @@ public sealed record WalkField
     public List<FloorPlate> Floors { get; init; } = new();
     public List<StairPortal> Stairs { get; init; } = new();
     public List<FieldTerrain> Terrain { get; init; } = new();
+    /// <summary>What each piece out on a shaped lawn stands on; empty while the lawn is level.</summary>
+    public List<Stand> Stands { get; init; } = new();
     public List<FieldAddress> Addresses { get; init; } = new();
     public double Foundation { get; init; }
 }
@@ -402,6 +404,10 @@ public static class Occupy
             Terrain = FieldTerrain.All(placed, lots.SelectMany(l => l.Floors).ToList()),
             Addresses = lots.SelectMany(l => l.Addresses).ToList(),
         };
+        if (next.Terrain.Count > 0)
+            foreach (var lot in placed)
+                foreach (var piece in lot.Furniture)
+                    if (YardGround.Of(lot, piece, next.Terrain) is { } stand) next.Stands.Add(stand);
         foreach (var shell in placed)
             if (Hearth.Core.Sim.HomePlots.Entrance(shell) is { } entry) next.Entries[shell.ResidencePlaceId] = entry;
         if (openLawn) next = next with { OmitPieces = new HashSet<string>(next.OmitPieces ?? new HashSet<string>()) { Hearth.Core.Sim.Layout.UNDRAWN } };
@@ -452,6 +458,13 @@ public static class Occupy
     }
 
     public static double TerrainHeight(double x, double z) => TerrainHeight(field.Terrain, x, z);
+
+    /// <summary>The ground a seat out in the yard is measured from: the plane its feet stand on, or the lawn.</summary>
+    public static double SeatGround(double x, double z)
+    {
+        foreach (var stand in field.Stands) if (stand.Holds(new(x, z))) return stand.HeightAt(new(x, z));
+        return TerrainHeight(x, z);
+    }
 
     public static double TerrainHeight(IReadOnlyList<FieldTerrain> terrain, double x, double z)
     {

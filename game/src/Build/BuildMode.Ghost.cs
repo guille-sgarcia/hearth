@@ -89,7 +89,11 @@ public partial class BuildMode
             if (node == null) return;
             node.Rotation = new Vector3(0, (float)_yaw, 0);
             var depth = card.Footprint?.Depth ?? 0.6;
-            node.Position = HouseholdView.RestOf(node, card.Kind, card.Catalog, depth, _yaw, point.X, point.Z, _level, model, _patches);
+            var stand = YardGround.Of(model, new FurniturePiece { Id = "ghost", Kind = card.Kind, Catalog = card.Catalog, Position = point, Rotation = _yaw, Story = _level,
+                Footprint = card.Footprint ?? new() { Width = 0.6, Depth = 0.6 } }, _patches);
+            HouseholdView.Lean(node, null);
+            node.Position = HouseholdView.RestOf(node, card.Kind, card.Catalog, depth, _yaw, point.X, point.Z, _level, model, _patches, stand);
+            HouseholdView.Lean(node, stand);
         }
         else if (card.Tool == "stairs")
         {
@@ -160,7 +164,10 @@ public partial class BuildMode
                     break;
                 default:
                     var height = card.Tool switch { "path" => 0.05f, "hedge" => 0.78f, "rail" => 0.55f, _ => 0.9f };
-                    node.AddChild(Bar(start, end, 0, height, card.Tool == "path" ? 0.9f : 0.12f));
+                    if (_patches.Count == 0) node.AddChild(Bar(start, end, 0, height, card.Tool == "path" ? 0.9f : 0.12f));
+                    else
+                        foreach (var (a, b) in HouseholdView.Lengths(model, start, end, 0, .04, _patches))
+                            node.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1, height, card.Tool == "path" ? 0.9f : 0.12f) }, Transform = HouseholdView.Between(a, b).Translated(Vector3.Up * height / 2) });
                     break;
             }
             Paint(node, _ghostOk);

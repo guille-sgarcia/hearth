@@ -20,6 +20,8 @@ public sealed class Puppet
 
     /// <summary>The ground height (world) under a point.</summary>
     public Func<float, float, float> Ground = (_, _) => 0;
+    /// <summary>What the seat is measured from (world), when that is not the ground under each foot: sat out on a slope. Null: that ground.</summary>
+    public float? SeatFloor;
     public float StillWalkSpeed = 1.4f, SeatHeight = 0.46f, BedHeight = 0.5f;
     /// <summary>Lying (Sleep): how far the pillow stands over the mattress top (metres; NaN: there is none to speak of).</summary>
     public float PillowRise { get => Posing.Pillow * Plan.Marks.Scale; set => Posing.Pillow = value / Plan.Marks.Scale; }
@@ -129,7 +131,7 @@ public sealed class Puppet
     public void TakeFrom(Puppet old)
     {
         (Motion, Kind, Ground, Space, Root, Lift) = (old.Motion, old.Kind, old.Ground, old.Space, old.Root, old.Lift);
-        (StillWalkSpeed, SeatHeight, BedHeight, PlantFeet, LookTarget, Little, Grown) = (old.StillWalkSpeed, old.SeatHeight, old.BedHeight, old.PlantFeet, old.LookTarget, old.Little, old.Grown);
+        (StillWalkSpeed, SeatFloor, SeatHeight, BedHeight, PlantFeet, LookTarget, Little, Grown) = (old.StillWalkSpeed, old.SeatFloor, old.SeatHeight, old.BedHeight, old.PlantFeet, old.LookTarget, old.Little, old.Grown);
         (_yaw, _wantYaw, _aimYaw, _visualY, _turn, _base, _lift) = (old._yaw, old._wantYaw, old._aimYaw, old._visualY, old._turn, old._base, old._lift);
         (_placed, _target, _standing, _treads, _still, _bed, _over) = (old._placed, old._target, old._standing, old._treads, old._still, old._bed, old._over);
         Array.Copy(old._feet, _feet, _feet.Length);
@@ -309,7 +311,7 @@ public sealed class Puppet
         }
         // The body stands over the lower of the two; its height above eases, so a stride's heel does not jolt it.
         float ground = PlantFeet ? MathF.Min(_feet[0].Under.Value, _feet[1].Under.Value) : Ground(Motion.X, Motion.Z);
-        ground = Mathf.Lerp(Ground(Motion.X, Motion.Z), ground, up);
+        ground = Mathf.Lerp(SeatFloor ?? Ground(Motion.X, Motion.Z), ground, up);
         _visualY = _standing ? _base.Step(ground, 0.07f, dt) : (_base = new Spring(ground)).Value;
         Root = new Transform3D(Root.Basis, new Vector3(Root.Origin.X, _visualY, Root.Origin.Z));
         float want = -lower * up;
@@ -317,7 +319,9 @@ public sealed class Puppet
         Lift = _standing && walk > 0.01f ? _lift.Step(want, 0.03f, dt) : (_lift = new Spring(want)).Value;
         bool first = !_standing;
         _standing = true;
-        if (up < 0.01f) { _feet[0].Held = _feet[1].Held = _feet[0].Go = _feet[1].Go = Vector2.Zero; _feet[0].Stands = _feet[1].Stands = false; return; }
+        // Sat on a slope each foot reaches for its own ground too, by as much of the pose as is sitting.
+        float sat = SeatFloor is null || Posing.LegsUp > 0.5f ? 0 : Math.Max(0, 1 - up - bed);
+        if (up + sat < 0.01f) { _feet[0].Held = _feet[1].Held = _feet[0].Go = _feet[1].Go = Vector2.Zero; _feet[0].Stands = _feet[1].Stands = false; return; }
 
         // In a touch, and after it until they walk off, a foot is where it was set down till it steps.
         bool treads = up > 0.98f && walk < 0.06f && Little is null && (_treads || Touch is { Act.Lifts: false });
@@ -364,7 +368,7 @@ public sealed class Puppet
             rise += MathF.Max(0, -(Lift + sole[f]) - 0.001f) + lifted;
             if (MathF.Abs(rise) < 1e-5f && foot.Held == Vector2.Zero && !treads) continue;
             var target = new Vector3(at.X + foot.Held.X, ankle[f].Y + Lift + rise, at.Y + foot.Held.Y);
-            Posing.LockFoot(f == 0 ? 1 : -1, inv * target / s, up);
+            Posing.LockFoot(f == 0 ? 1 : -1, inv * target / s, up + sat);
             if (treads) Posing.TurnFoot(f == 0 ? 1 : -1, foot.Turn, lifted * 1.8f);
         }
     }

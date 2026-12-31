@@ -248,4 +248,105 @@ public class TerrainTests
         Assert.NotEmpty(edges);
         Assert.All(edges.Values, count => Assert.Equal(2, count));
     }
+
+    static readonly (string Kind, double Height, double Radius)[] Shapes =
+    {
+        ("rise", 1.1, 3.2), ("dip", -.7, 3.2), ("terrace", .28, 3.2), ("rise", 2.2, 3.2), ("rise", 2.2, 14), ("dip", -2.2, 3.2),
+    };
+
+    [Fact]
+    public void NoFootOfAYardPieceHangsInTheAir()
+    {
+        foreach (var (kind, height, radius) in Shapes)
+        {
+            var lawn = new[] { new FieldTerrain("a", kind, 0, 0, radius, height) };
+            foreach (var (w, d) in new[] { (.5, .5), (1.6, .6), (2.0, 1.0) })
+                for (double x = -radius - 1; x <= radius + 1; x += .37)
+                    for (double yaw = 0; yaw < 3; yaw += .7)
+                    {
+                        var stand = YardGround.Under(lawn, new(x, .4), yaw, w, d);
+                        double most = double.NegativeInfinity, least = double.PositiveInfinity;
+                        foreach (var (sx, sz) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+                        {
+                            double lx = sx * w / 2, lz = sz * d / 2;
+                            var foot = new Vec2(x + lx * Math.Cos(yaw) + lz * Math.Sin(yaw), .4 - lx * Math.Sin(yaw) + lz * Math.Cos(yaw));
+                            Assert.True(stand.Holds(new(foot.X * .999 + x * .001, foot.Z * .999 + .0004)));
+                            var over = stand.HeightAt(foot) - Occupy.TerrainHeight(lawn, foot.X, foot.Z);
+                            most = Math.Max(most, over);
+                            least = Math.Min(least, over);
+                        }
+                        Assert.InRange(most, -1e-9, 1e-9);
+                        // On the hill the build tool makes a chair's legs are at most 5 cm in the grass.
+                        if (kind == "rise" && height == 1.1 && w == .5) Assert.InRange(least, -.05, 0);
+                    }
+        }
+    }
+
+    [Fact]
+    public void ARunIsCutWhereTheGroundBends()
+    {
+        Vec2 a = new(-6, .3), b = new(6, .3);
+        Assert.Equal(new[] { 0.0, 1.0 }, YardGround.Cuts(null, a, b, 0, .04));
+        Assert.Equal(13, YardGround.Cuts(null, a, b, 1, .06).Count);
+        foreach (var (kind, height, radius) in Shapes)
+        {
+            var lawn = new[] { new FieldTerrain("a", kind, 0, 0, radius, height) };
+            var cuts = YardGround.Cuts(lawn, a, b, 0, .04);
+            Assert.Equal(0, cuts[0]);
+            Assert.Equal(1, cuts[^1]);
+            for (int i = 1; i < cuts.Count; i++)
+            {
+                Assert.True(cuts[i] > cuts[i - 1]);
+                // (A length is never cut below 15 cm: on the terrace's own edge that is what limits it.)
+                for (double t = 0; t <= 1; t += .1)
+                {
+                    double H(double u) => Occupy.TerrainHeight(lawn, a.X + (b.X - a.X) * u, .3);
+                    var at = cuts[i - 1] + (cuts[i] - cuts[i - 1]) * t;
+                    Assert.InRange(Math.Abs(H(at) - H(cuts[i - 1]) * (1 - t) - H(cuts[i]) * t), 0, .09);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void PavingLaidInEighthsIsNeverUnderTheDrawnLawn()
+    {
+        foreach (var (kind, height, radius) in Shapes)
+        {
+            var lawn = new[] { new FieldTerrain("a", kind, .037, .059, radius, height) };
+            var faces = new List<(Vec3, Vec3, Vec3)>();
+            TerrainGrid.Surface(lawn, -5, -5, 5, 5, (a, b, c) => faces.Add((a, b, c)));
+            const double cell = .125;
+            var under = 0.0;
+            for (double x = -4.5; x < 4.5; x += cell)
+            {
+                double H(double px, double pz) => Occupy.TerrainHeight(lawn, px, pz);
+                // The middle of a square, and of its long edge: where the paving is furthest off its own corners.
+                var middle = (H(x, .5) + H(x + cell, .5 + cell)) / 2;
+                under = Math.Max(under, Drawn(faces, x + cell / 2, .5 + cell / 2) - middle);
+                under = Math.Max(under, Drawn(faces, x + cell / 2, .5) - (H(x, .5) + H(x + cell, .5)) / 2);
+            }
+            Assert.InRange(under, 0, height is 2.2 or -2.2 && radius < 4 ? .04 : .025);
+        }
+    }
+
+    [Fact]
+    public void ASeatAndWhatStandsOnATableShareTheirGround()
+    {
+        var model = Sample.CreateHousehold("yard", "alder-house");
+        model.Terrain = [new TerrainPatch { Id = "hill", Kind = "rise", X = 80, Z = 40, Radius = 3.2, Height = 1.1 }];
+        var bench = new FurniturePiece { Id = "bench", Kind = "bench", Position = new(81.4, 40.2), Rotation = .4, Footprint = new() { Width = 1.5, Depth = .5 } };
+        model.Furniture = [bench];
+        Occupy.PublishModels([model], false, false);
+        try
+        {
+            var stand = Assert.Single(Occupy.WalkField().Stands);
+            Assert.Equal(stand.Rise, Occupy.SeatGround(81.4, 40.2), 9);
+            Assert.InRange(Math.Abs(stand.Rise - Occupy.TerrainHeight(81.4, 40.2)), 0, .1);
+            Assert.Equal(Occupy.TerrainHeight(79, 40.2), Occupy.SeatGround(79, 40.2), 9);
+            model.Terrain = [];
+            Assert.Null(YardGround.Of(model, bench, FieldTerrain.Of(model)));
+        }
+        finally { Occupy.SetWalkField(null); }
+    }
 }

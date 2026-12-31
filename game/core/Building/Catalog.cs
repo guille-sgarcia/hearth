@@ -200,6 +200,10 @@ public static class Catalog
         return (support, top);
     }
 
+    /// <summary>The piece this one stands on, null when it is on the floor.</summary>
+    public static FurniturePiece? SupportOf(HouseholdModel model, FurniturePiece item) =>
+        Support(model, item.Position, Stories.StoryOf(item.Story)).Piece is { } piece && piece.Id != item.Id ? piece : null;
+
     /// <summary>Use the same support as the drawing so that a piece on the floor or another story stays put.</summary>
     public static IEnumerable<FurniturePiece> CarriedBy(HouseholdModel model, FurniturePiece surface)
     {

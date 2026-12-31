@@ -41,6 +41,8 @@ public partial class PeopleView : Node3D
         public bool Fresh;
         /// <summary>It has gone on from the figure they had, just as that stood: it is not to be stood anywhere first.</summary>
         public bool Took;
+        /// <summary>Sat out on a shaped lawn (<see cref="SoleHeight"/>).</summary>
+        public bool OnGrass;
         /// <summary>The figure there is of someone in the world before this one, who looked otherwise: nobody is shown until theirs is there.</summary>
         public bool Stale;
         public float Floor;
@@ -598,6 +600,10 @@ public partial class PeopleView : Node3D
             story = 0;
         }
         var standing = place.Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk or PoseKind.Work;
+        // Sat out on a shaped lawn: the seat where its piece stands, each foot on its own grass.
+        rig.OnGrass = (place.Kind == PoseKind.Sit && !place.OnBed || OnFloor.GetValueOrDefault(rig.Id)) && story == 0 && Occupy.WalkField().Terrain.Count > 0 &&
+            Hearth.Core.Sim.Layout.InsideClosedHouse(place.X, place.Z) == null;
+        if (rig.OnGrass) place.Floor = (float)Occupy.SeatGround(place.X, place.Z);
         float floor;
         if (place.Floor is { } given) floor = given;
         else
@@ -650,6 +656,7 @@ public partial class PeopleView : Node3D
         (x, z) = (x + rig.Give.X, z + rig.Give.Y);
         CoverUp(rig, person, made, place.OnBed);
         rig.Floor = floor;
+        person.Puppet.SeatFloor = rig.OnGrass ? floor : null;
         person.SeatHeight = place.Seat;
         if (place.Kind == PoseKind.Sit && !place.OnBed) person.Puppet.Posing.LegsUp = 0;
         if (place.OnBed && Beds?.Of(agent.ObjectId ?? "") is { } under)
@@ -922,6 +929,7 @@ public partial class PeopleView : Node3D
 
     static float SoleHeight(Rig rig, float x, float z)
     {
+        if (rig.OnGrass) return (float)Occupy.TerrainHeight(x, z);
         var at = rig.FloorAt;
         // (Not looked for yet, just after another game is opened: what they stood on is all there is.)
         if (at.Story != 0 || float.IsNaN(at.X) || Occupy.WalkField().Terrain.Count == 0) return rig.Floor;

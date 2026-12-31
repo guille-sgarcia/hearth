@@ -24,6 +24,15 @@ public partial class HouseholdView
             var half = size.Abs() / 2;
             shapes.Box(center - half + Vector3.Up * bottom, center + half + Vector3.Up * top, _ => finish);
         }
+        // Out on a shaped lawn the paving is laid over it, and what is planted stands on it.
+        bool shaped = _lawn is { Count: > 0 };
+        var laid = new Laid(model, _lawn);
+        Vector3 OnLawn(Vector3 at) => shaped ? at + Vector3.Up * (YardHeight(model, new Vec2(at.X, at.Z), _lawn) - bottom) : at;
+        void Flag(Vector3 center, Vector3 dir, float run, Material finish)
+        {
+            if (shaped) laid.Add(new Vec2(center.X - dir.X * run / 2, center.Z - dir.Z * run / 2), new Vec2(center.X + dir.X * run / 2, center.Z + dir.Z * run / 2), .61, .045f, finish);
+            else Block(center, dir.Abs() * run + new Vector3(dir.Z, 0, -dir.X).Abs() * .61f, bottom + .045f, finish);
+        }
         var rise = (float)Stories.FinishedFloorY(0);
         Block(sill + outward * .29f, side.Abs() * 1.85f + outward.Abs() * .63f, rise - .025f, light);
         Block(sill + outward * .76f, side.Abs() * 2.04f + outward.Abs() * .33f, (bottom + rise) / 2, stone);
@@ -41,9 +50,8 @@ public partial class HouseholdView
                 for (var i = 0; i < count; i++)
                 {
                     var mid = start + dir * ((i + .5f) * run);
-                    var size = dir.Abs() * (run - .033f) + width.Abs() * .61f;
-                    Block(mid - width * .32f, size, bottom + .045f, i % 3 == 0 ? stone : light);
-                    Block(mid + width * .32f, size, bottom + .045f, i % 3 == 1 ? stone : light);
+                    Flag(mid - width * .32f, dir, run - .033f, i % 3 == 0 ? stone : light);
+                    Flag(mid + width * .32f, dir, run - .033f, i % 3 == 1 ? stone : light);
                 }
                 start = end;
             }
@@ -78,16 +86,17 @@ public partial class HouseholdView
             }
             foreach (int sign in new[] { -1, 1 })
             {
-                var corner = sill + side * (3.57f * sign) + outward * .39f + Vector3.Up * bottom;
+                var corner = OnLawn(sill + side * (3.57f * sign) + outward * .39f + Vector3.Up * bottom);
                 if (corner.X < lot.MinX + 1.5 || corner.X > lot.MaxX - 1.5 || corner.Z > lot.MaxZ - 1.6) continue;
                 Bush(corner, .86f, leaf);
-                Bush(corner + side * (sign * .8f), .64f, tips);
-                Bush(corner + outward * .63f, .47f, tips);
+                Bush(OnLawn(sill + side * (4.37f * sign) + outward * .39f + Vector3.Up * bottom), .64f, tips);
+                Bush(OnLawn(sill + side * (3.57f * sign) + outward * 1.02f + Vector3.Up * bottom), .47f, tips);
                 for (int i = 0; i < 7; i++)
                     Bush(corner + new Vector3(.16f * i - .48f, .53f + .09f * (i % 3), .58f - .11f * (i % 3)), .09f, bloom);
             }
         }
         yard.AddChild(new MeshInstance3D { Name = "Doorstep", Mesh = shapes.Commit() });
+        if (shaped) yard.AddChild(new MeshInstance3D { Name = "Walk", Mesh = laid.Commit() });
         if (model.Yard?.Hedges?.Count > 0) return;
         foreach (var sign in new[] { -1, 1 })
         {
@@ -96,6 +105,13 @@ public partial class HouseholdView
             if (Kit.Make("flower-bed") is not { } planter) continue;
             planter.Position = p + Vector3.Up * bottom;
             planter.Rotation = new Vector3(0, Mathf.Atan2(-side.Z, side.X), 0);
+            if (shaped)
+            {
+                var box = LocalBox(planter);
+                var stand = YardGround.Under(_lawn!, Geom.LocalToCity(model.CityAnchor, new Vec2(p.X, p.Z)), planter.Rotation.Y + model.CityAnchor.Yaw, box.Size.X * 1.14, box.Size.Z * 1.37);
+                planter.Position = planter.Position with { Y = (float)stand.Rise - (float)(model.Foundation?.Height ?? 0) };
+                Lean(planter, stand);
+            }
             planter.Scale = new Vector3(1.14f, 1.18f, 1.37f);
             yard.AddChild(planter);
         }

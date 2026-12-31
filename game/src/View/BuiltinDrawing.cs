@@ -128,11 +128,15 @@ public static class BuiltinDrawing
             if (rest.Node.HasMeta(Use)) rest.Node.RemoveMeta(Use);
             if (rest.Node.GetNodeOrNull<StaticBody3D>("PickBox") is { } box) box.CollisionLayer = 0;
         }
+        IReadOnlyList<FieldTerrain> lawn = FieldTerrain.All(models as IReadOnlyCollection<HouseholdModel> ?? models.ToList());
         foreach (var model in _models)
         foreach (var def in Builtins.Of(model.AdoptedStructureId))
         {
             if (!Builtins.Governed(model, def.Id)) continue;
             var piece = model.Furniture.FirstOrDefault((item) => item.Builtin == def.Id);
+            // Carried out into the yard it stands on the grass, not at the height of the floor it came from.
+            var outside = piece != null && Stories.StoryOf(piece.Story) == 0 && !Stories.OnWalkableFloor(model, 0, piece.Position);
+            var stand = outside ? YardGround.Of(model, piece!, lawn) : null;
             foreach (var node in NodesOf(lane, def))
             {
                 var key = node.GetInstanceId();
@@ -146,8 +150,9 @@ public static class BuiltinDrawing
                 }
                 var (turn, x, z) = Builtins.Pose(model, piece);
                 var (nx, nz) = Builtins.Carry(def, turn, x, z, rest.At.Origin.X, rest.At.Origin.Z);
+                var height = !outside ? model.Foundation?.Height ?? 0 : (stand?.HeightAt(new Vec2(nx, nz)) ?? 0) - Stories.FINISHED_FLOOR;
                 var basis = new Basis(Vector3.Up, (float)turn) * rest.At.Basis;
-                node.GlobalTransform = new Transform3D(basis, new Vector3((float)nx, rest.At.Origin.Y + (float)(model.Foundation?.Height ?? 0), (float)nz));
+                node.GlobalTransform = new Transform3D(basis, new Vector3((float)nx, rest.At.Origin.Y + (float)height, (float)nz));
                 if (piece.Finish != null) Tint(node, piece.Finish);
                 if (!Placed.TryGetValue(piece.Id, out var drawn)) Placed[piece.Id] = drawn = new();
                 drawn.Add((node, node.GlobalPosition.Y));

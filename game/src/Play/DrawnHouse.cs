@@ -69,7 +69,7 @@ public sealed class DrawnHouse
                         piece.Finish != was.Finish || piece.Catalog != was.Catalog || piece.Join != was.Join ||
                         piece.Footprint.Width != was.Footprint.Width || piece.Footprint.Depth != was.Footprint.Depth) continue;
                     int level = (int)(piece.Story ?? 0);
-                    if (HouseholdView.FloorAt(_model, level, piece.Position) != HouseholdView.FloorAt(model, level, piece.Position)) continue;
+                    if (!_house.StandsTheSame(_model, model, piece) || HouseholdView.FloorAt(_model, level, piece.Position) != HouseholdView.FloorAt(model, level, piece.Position)) continue;
                     if (Catalog.MountOf(piece) == "top" && Catalog.TopUnder(_model, piece.Position, level) != Catalog.TopUnder(model, piece.Position, level)) continue;
                     keep.Add(old);
                 }
