@@ -172,7 +172,7 @@ public static partial class Situations
             },
             (v) => $"{v.O} has a little one at home, and has not slept much.",
             (v) => Say(v.Other, $"\"I can't remember when I last slept,\" says {v.O}.", ("gruff", $"\"We're fine,\" says {v.O}, and yawns."), ("keen", $"\"I have a schedule,\" says {v.O}. \"{v.What} doesn't.\""), ("shy", $"\"I'm managing,\" says {v.O}, very quietly."), ("wag", $"\"I've met somebody new,\" says {v.O}. \"Up all night together.\"")),
-            A("take", (v) => $"Have {v.What} at yours for a day", "A tiring day for you, and a night's sleep for them", (v) => 0.25 + Soc(v) * 0.35 + Fond(v, v.Other) * 0.3, (v) => $"{v.M} is going to {v.O}'s to fetch {v.What}").Goes("take").Then(3, 5, (v) =>
+            A("take", (v) => $"Have {v.What} at yours for a day", "A tiring day for you, and a night's sleep for them", (v) => 0.25 + Soc(v) * 0.35 + Fond(v, v.Other) * 0.3, (v) => $"{v.M} is going to {v.O}'s to fetch {v.What}").Asking().Goes("take").Then(3, 5, (v) =>
             {
                 Recall(v, v.Other!, "kind", $"{v.M} took {v.What}, and I slept", v.Me, 0.8, 74);
                 Recall(v, v.Me, "story", $"Looked after {v.What} for a day", v.Other, 0.5, 54);

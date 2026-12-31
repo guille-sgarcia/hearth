@@ -358,6 +358,8 @@ public class SituationsTests
 
     /// <summary>The cards of the last run that were put to the player.</summary>
     internal static readonly HashSet<string> OwnIds = new();
+    /// <summary>HEARTH_SOLO=1: the pace for a household of one, of any grown age, on lanes of both kinds.</summary>
+    static readonly bool ByThemselves = Environment.GetEnvironmentVariable("HEARTH_SOLO") == "1";
 
     /// <summary>The days between one card and the next for the played household, over so many days, answered as they come.</summary>
     internal static (List<double> Cards, List<double> Hours, List<StoryPast> Past, int Met, int Missed) Pace(World w, double days, int answer, System.Action<World>? each = null)
@@ -381,7 +383,8 @@ public class SituationsTests
             cards.Add(ask.Since);
             OwnIds.Add(ask.Id);
             hours.Add(ask.Since % 1440 / 60);
-            Director.Answer(w, card.Id, card.Choices[(answer + n++) % card.Choices.Count].Id);
+            // (Somebody who is to stay on their own does not ask a cousin in.)
+            Director.Answer(w, card.Id, ByThemselves && card.Kind == "relative" ? "no" : card.Choices[(answer + n++) % card.Choices.Count].Id);
         }
         cards.Add(Life.Now(w));
         var own = past.Values.ToList();
@@ -403,7 +406,7 @@ public class SituationsTests
             // (What would have fitted the household, day by day: a long wait says so, and with it what is missing.)
             var fits = new Dictionary<int, HashSet<string>>();
             var home = "";
-            var (cards, hours, past, met, missed) = Pace(NewGames.Begin(new NewGame(seed % 4 == 0 ? NewGames.CLASSIC : NewGames.FRESH, seed)), parts[0], seed, (w) =>
+            var (cards, hours, past, met, missed) = Pace(NewGames.Begin(new NewGame(seed % 4 == 0 ? NewGames.CLASSIC : NewGames.FRESH, seed) { Own = ByThemselves ? WantTests.House(seed, random.Next(0, 80), null, random.Next(20, 80)) : null }), parts[0], seed, (w) =>
             {
                 if (Math.Floor(Life.Now(w)) % 60 != 0) return;
                 var today = fits.TryGetValue((int)w.Clock.Day, out var known) ? known : fits[(int)w.Clock.Day] = new();
@@ -479,12 +482,5 @@ public static class NobodyMovesIn
     {
         Life.Ensure(world);
         foreach (var agent in world.Agents) Director.StateOf(world).Past.Add(new StoryPast { Id = "none-" + agent.Id, Kind = "relative", Me = agent.Id, Answer = "", Line = "No letter came", Day = Math.Floor(world.Clock.Day) - 25, At = Life.Now(world) - 25 * 1440 });
-    }
-
-    /// <summary>No story card for anybody.</summary>
-    public static void Quiet(World world)
-    {
-        Life.Ensure(world);
-        (Director.StateOf(world).NextAt, Director.StateOf(world).NextOwn) = (1e12, 1e12);
     }
 }

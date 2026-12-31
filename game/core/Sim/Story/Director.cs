@@ -11,7 +11,7 @@ public sealed record StoryChoice(string Id, string Label, string Hint);
 /// <summary>A situation waiting for the player: what it is, why it has come up, and the ways to answer it.</summary>
 public sealed record StoryCard(string Id, string Kind, string Title, string Me, string? Other, string Cause, string Text, IReadOnlyList<StoryChoice> Choices, double Until)
 {
-    /// <summary>What happens if nobody says anything, and when: "Left alone, Mira decides at 14:20 tomorrow". Empty for a goal's turning.</summary>
+    /// <summary>What happens if nobody says anything, and when: "Without an answer by 14:20 tomorrow, nothing is done". Empty for a goal's turning.</summary>
     public string By { get; init; } = "";
 }
 
@@ -54,6 +54,8 @@ public static class Director
     const double PARCHED = 5, PARCHED_REST = 11, PARCHED_LET_BE = 0.4;
     /// <summary>How long the player has.</summary>
     public const double WAITS = 1440;
+    /// <summary>The answer that was none.</summary>
+    public const string NONE = "none";
 
     public static bool On(World world) => Life.On(world) && Family.On(world);
 
@@ -92,7 +94,8 @@ public static class Director
             var view = See(world, ask)!;
             if (view.Def.Still(view) && now < ask.Until) continue;
             state.Open.Remove(ask);
-            if (view.Def.Still(view)) Resolve(world, view, ByNature(view), true);
+            // (No answer is not a yes to anything: nothing is done, and the card has said so.)
+            if (view.Def.Still(view)) Silent(world, view, ask.Since);
             else
             {
                 Overtaken(world, view, ask.Since);
@@ -169,6 +172,15 @@ public static class Director
             Life.Remember(world, Find(world, here[0])!, "story", dead ? $"Never got to the end of it with {name}" : $"{name} left before it was finished", null, -0.2, 40);
             Life.Tell(world, line, here, here.Any((id) => LifeGoals.Played(world, Find(world, id)!)), "story", 48);
         }
+    }
+
+    /// <summary>The player said nothing: nothing is done, and nothing comes of it.</summary>
+    static void Silent(World world, StoryView view, double at)
+    {
+        var line = view.Def.Unanswered(view);
+        StateOf(world).Past.Add(new StoryPast { Id = view.Id, Kind = view.Def.Id, Me = view.Me.Id, Other = view.Other?.Id, Third = view.Third?.Id, Answer = NONE, Day = Math.Floor(at / 1440), At = at, Line = line });
+        if (StateOf(world).Past.Count > KEEP) StateOf(world).Past.RemoveAt(0);
+        Life.Tell(world, line, new List<string> { view.Me.Id }, false, "story", 40);
     }
 
     /// <summary>What it came of is no longer so: nobody has to answer, and it is said why.</summary>
@@ -303,7 +315,7 @@ public static class Director
         }
         return new StoryCard(ask.Id, ask.Kind, view.Def.Title, view.Me.Id, view.Other?.Id, view.Def.Cause(view), view.Def.Text(view), view.Def.Answers.Where((answer) => answer.If?.Invoke(view) != false).OrderBy((answer) => Life.Hash(world, ask.Id, answer.Id)).Select((answer) => new StoryChoice(answer.Id, answer.Label(view), answer.Hint)).ToList(), ask.Until)
         {
-            By = $"Left alone, {view.M} decides at {Time.FormatClock(ask.Until % 1440)}{(Math.Floor(ask.Until / 1440) > Math.Floor(world.Clock.Day) ? " tomorrow" : "")}",
+            By = $"Without an answer by {Time.FormatClock(ask.Until % 1440)}{(Math.Floor(ask.Until / 1440) > Math.Floor(world.Clock.Day) ? " tomorrow" : "")}, nothing is done",
         };
     }
 
@@ -319,9 +331,14 @@ public static class Director
         return (true, Resolve(world, view, answer, true));
     }
 
-    /// <summary>What this person would do, left to themselves: their nature, with a little of the day in it.</summary>
-    internal static StoryAnswer ByNature(StoryView view) => view.Def.Answers.Where((answer) => answer.If?.Invoke(view) != false)
+    /// <summary>
+    /// What this person would do, left to themselves: their nature, with a little of the day in it. Nothing is asked of somebody in the
+    /// player's household that is theirs to say yes to (<see cref="StoryAnswer.Asks"/>): the player has not been asked.
+    /// </summary>
+    internal static StoryAnswer ByNature(StoryView view) => view.Def.Answers.Where((answer) => answer.If?.Invoke(view) != false && !(answer.Asks && Touches(view)))
         .OrderByDescending((answer) => answer.Leans(view) + Life.Hash(view.World, view.Me.Id, view.Def.Id + answer.Id, Math.Floor(view.World.Clock.Day)) * 0.3).First();
+
+    static bool Touches(StoryView view) => view.Other != null && LifeGoals.Played(view.World, view.Other) || view.Third != null && LifeGoals.Played(view.World, view.Third);
 
     static string Resolve(World world, StoryView view, StoryAnswer answer, bool own)
     {

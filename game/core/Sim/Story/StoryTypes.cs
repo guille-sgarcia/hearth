@@ -111,7 +111,7 @@ public static class StorySave
         state.Later = (state.Later ?? new()).Where((row) => row != null && !string.IsNullOrEmpty(row.Id) && Director.Known(row.Kind, row.Answer) && Whole(row.Me, row.Other, row.Third) && double.IsFinite(row.Due)).ToList();
         foreach (var row in state.Later) row.Since = Finite(row.Since, 0);
         state.Errands = (state.Errands ?? new()).Where((row) => row != null && !string.IsNullOrEmpty(row.Id) && Situations.Def(row.Kind)?.Doing(row.Key) != null && Whole(row.Me, row.Other, row.Third) && row.Who is { Count: > 0 } && row.Who.All(Here) && row.At != null
-            && new[] { row.X, row.Z, row.Minutes, row.From, row.Until, row.Met ?? 0, row.Sent ?? 0 }.All(double.IsFinite)).ToList();
+            && new[] { row.X, row.Z, row.Minutes, row.From, row.Until, row.Met ?? 0, row.Sent ?? 0, row.Held ?? 0 }.All(double.IsFinite)).ToList();
         foreach (var row in state.Errands) (row.Since, row.Label, row.Act, row.Tone) = (Finite(row.Since, 0), row.Label ?? "", row.Act ?? "talk", row.Tone ?? "chat");
         state.Past = (state.Past ?? new()).Where((row) => row != null && !string.IsNullOrEmpty(row.Kind) && double.IsFinite(row.Day)).TakeLast(Director.KEEP).ToList();
         foreach (var row in state.Past) if (row.At is double at && !double.IsFinite(at)) row.At = null;

@@ -169,6 +169,7 @@ public static partial class Situations
             }))
         {
             Comes = (v) => { if (Lost(v) is { } thing) thing.Holder = ""; },
+            Unanswered = (v) => { if (Lost(v) is { } thing) thing.Holder = v.Me.Id; return $"{v.What} turned up behind the shelf, without anybody looking for it"; },
             Errands = new[]
             {
                 D("search", (v) => new Going("home:" + v.Me.HomeChunkId, $"Searching the house for {v.What}", 60, v.Me) { Act = "stay", Until = Now(v) + 600 }, (v) =>
@@ -298,7 +299,7 @@ public static partial class Situations
                 Recall(v, v.Me, "story", "Asked the rent agent for help, and was told no", null, -0.2, 44);
                 return clear ? $"The agent would not help, and {v.M} has paid the rent off anyway" : $"The agent would not help, and {v.M} still owes the rent";
             }),
-            A("ask", (v) => $"Ask {v.O} to lend you twenty marks", "It will have to be paid back", (v) => 0.1 + Fond(v, v.Other) * 0.4 + Soc(v) * 0.15, (v) => $"{v.M} has gone to ask {v.O} for twenty marks").Goes("ask").When((v) => v.Other != null && Purse(v, v.Other) >= 20).Then(5, 7, (v) =>
+            A("ask", (v) => $"Ask {v.O} to lend you twenty marks", "It will have to be paid back", (v) => 0.1 + Fond(v, v.Other) * 0.4 + Soc(v) * 0.15, (v) => $"{v.M} has gone to ask {v.O} for twenty marks").Asking().Goes("ask").When((v) => v.Other != null && Purse(v, v.Other) >= 20).Then(5, 7, (v) =>
             {
                 if (Purse(v, v.Me) >= 20) return Off(v, "back");
                 Recall(v, v.Other!, "story", $"{v.M} still has my twenty marks", v.Me, -0.3, 48);

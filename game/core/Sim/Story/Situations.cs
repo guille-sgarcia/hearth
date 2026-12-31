@@ -38,6 +38,11 @@ public sealed record StoryAnswer(string Id, Func<StoryView, string> Label, strin
     public string? Ends { get; init; }
     /// <summary>Whether it can be done at all as things are (null: always).</summary>
     public Func<StoryView, bool>? If { get; init; }
+    /// <summary>
+    /// It asks something of the other one that is theirs to give: their marks, their child, their heart. Not what a neighbour settles on
+    /// when the other one is of the player's household, who has not been asked.
+    /// </summary>
+    public bool Asks { get; init; }
 }
 
 /// <summary>
@@ -54,6 +59,8 @@ public sealed record Situation(string Id, string Title, double Weight, Func<Stor
     public Func<StoryView, string> Past { get; init; } = (v) => $"By the time {v.M} had made up their mind there was nothing left to decide";
     /// <summary>What is so from the moment it comes up, whoever answers and however.</summary>
     public Action<StoryView>? Comes { get; init; }
+    /// <summary>What is said when the player gave no answer: nothing was done, and what <see cref="Comes"/> did is undone.</summary>
+    public Func<StoryView, string> Unanswered { get; init; } = (v) => $"{v.M} did nothing about it, and it came to nothing";
     /// <summary>What there is to go and do.</summary>
     public StoryDoing[] Errands { get; init; } = Array.Empty<StoryDoing>();
     /// <summary>The hours of the day it can come up, and the minutes there are to answer.</summary>
@@ -83,6 +90,7 @@ public static partial class Situations
     static StoryAnswer A(string id, Func<StoryView, string> label, string hint, Func<StoryView, double> leans, Func<StoryView, Told> act) => new(id, label, hint, leans, act);
     static StoryAnswer Then(this StoryAnswer answer, double from, double to, Func<StoryView, string> later) => answer with { Days = (from, to), Later = later };
     static StoryAnswer Goes(this StoryAnswer answer, string key, string? ends = null) => answer with { Goes = key, Ends = ends ?? key };
+    static StoryAnswer Asking(this StoryAnswer answer) => answer with { Asks = true };
     static StoryAnswer When(this StoryAnswer answer, Func<StoryView, bool> can) => answer with { If = can };
 
     static double Axis(double? trait) => Needs.TraitAxis(trait, 0.5);

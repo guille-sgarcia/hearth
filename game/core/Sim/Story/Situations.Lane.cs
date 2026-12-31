@@ -190,7 +190,7 @@ public static partial class Situations
             },
             (v) => Arrears(v, v.Other!) > 0 ? $"There is rent owing at {HomeName(v, v.Other!)}: {Word(Math.Ceiling(Arrears(v, v.Other!)))}." : $"There {(Purse(v, v.Other!) == 1 ? "is one mark" : $"are {Word(Purse(v, v.Other!))}")} left in the purse at {HomeName(v, v.Other!)}.",
             (v) => $"{v.O} has asked {v.M} for {v.What} marks until things pick up. " + Say(v.Other, $"{v.O} found it hard to ask.", ("gruff", "\"I don't like asking,\" says {0}, \"so I'll do it the once.\""), ("old", "\"I would not ask, if there were anybody else to ask,\" says {0}."), ("keen", "\"I have worked out exactly when I can pay it back,\" says {0}."), ("shy", "\"I'm sorry to ask,\" says {0}, very quietly."), ("wag", "\"I'd ask the cat,\" says {0}, \"but the cat is broke too.\"")).Replace("{0}", v.O),
-            A("lend", (v) => $"Lend the {v.What} marks", "They may pay it back in a week, or they may not", (v) => 0.3 + Fond(v, v.Other) * 0.5 + Dil(v) * 0.1, (v) => $"{v.M} is taking {v.What} marks over to {v.O} as a loan").Goes("lend").When((v) => Purse(v, v.Me) >= Marks(v)).Then(5, 7, (v) =>
+            A("lend", (v) => $"Lend the {v.What} marks", "They may pay it back in a week, or they may not", (v) => 0.3 + Fond(v, v.Other) * 0.5 + Dil(v) * 0.1, (v) => $"{v.M} is taking {v.What} marks over to {v.O} as a loan").Asking().Goes("lend").When((v) => Purse(v, v.Me) >= Marks(v)).Then(5, 7, (v) =>
             {
                 var good = Axis(v.Other!.Traits.Diligence) * 0.6 + Fond(v, v.Other) * 0.2 + Life.Hash(v.World, v.Id, "repaid") * 0.5 > 0.42;
                 if (good && Purse(v, v.Other) >= Marks(v)) return Off(v, "back");
@@ -281,6 +281,7 @@ public static partial class Situations
             }))
         {
             Comes = (v) => Hand(v, v.Other!, v.Me, PURSE, "Found in the grass"),
+            Unanswered = (v) => Hand(v, v.Me, v.Other!, PURSE, "The purse, back") ? $"{v.O} came for the purse, and has it back with all that was in it" : $"{v.O} came for the purse, but {v.M} no longer had the fourteen marks",
             Errands = new[]
             {
                 D("back", (v) => To(v.Me, v.Other!, $"Taking {v.O} a purse", 10), (v) =>
@@ -540,7 +541,7 @@ public static partial class Situations
                 Feel(v, v.Other!, v.Me, ("trust", 8), ("friendship", 5));
                 return broken ? $"{v.O}'s {Bare(v)} has broken down again. {v.O} says {v.M}'s mend was a good one while it lasted" : $"{v.O}'s {Bare(v)} still works, thanks to {v.M}";
             }),
-            A("price", "Mend it for twelve marks", "You are only paid if it works", (v) => 0.3 + Dil(v) * 0.2 - Fond(v, v.Other) * 0.2, (v) => $"{v.M} is going to {HomeName(v, v.Other!)} to mend the {Bare(v)} for twelve marks").Goes("price").When((v) => Purse(v, v.Other!) >= 12).Then(3, 5, (v) =>
+            A("price", "Mend it for twelve marks", "You are only paid if it works", (v) => 0.3 + Dil(v) * 0.2 - Fond(v, v.Other) * 0.2, (v) => $"{v.M} is going to {HomeName(v, v.Other!)} to mend the {Bare(v)} for twelve marks").Asking().Goes("price").When((v) => Purse(v, v.Other!) >= 12).Then(3, 5, (v) =>
             {
                 var mended = v.Well ?? !Upkeep.Broken(v.World, v.Ref);
                 Recall(v, v.Other!, "story", mended ? $"{v.M} mended the {Bare(v)} for twelve marks, and did it well" : $"{v.M} could not mend the {Bare(v)}, and did not charge", v.Me, 0.25, 44);
@@ -599,7 +600,7 @@ public static partial class Situations
             (v) => $"{v.M} is good at {Craft(v)}, and {v.O} would like to learn it.",
             (v) => Say(v.Other, $"\"Would you teach me?\" asks {v.O}.", ("child", $"\"Can you show me? Can I start with the hard bit?\" asks {v.O}."), ("teen", $"\"You could show me how. If you want,\" says {v.O}."), ("gruff", $"\"Show me how it's done,\" says {v.O}. \"I'll keep up.\""), ("old", $"\"I always meant to learn that,\" says {v.O}. \"Would you teach me?\""), ("keen", $"\"I'd like to learn it properly, from the beginning,\" says {v.O}."), ("shy", $"\"Would you mind very much if I watched you do it?\" asks {v.O}."), ("wag", $"\"I tried it alone,\" says {v.O}. \"We don't talk about that.\"")),
             A("teach", "Teach them for nothing", "Two of your evenings, and they will be grateful", (v) => 0.25 + Soc(v) * 0.3 + Dil(v) * 0.2 + Fond(v, v.Other) * 0.2, (v) => $"{v.O} is coming to {v.M} {EveningWord(v)}, for a first lesson").Goes("lesson").Then(2, 3, (v) => Off(v, "again")),
-            A("fee", "Teach them, for ten marks", "One long evening, and you are paid for it", (v) => 0.2 + Dil(v) * 0.25 + (Purse(v, v.Me) < 25 ? 0.25 : 0), (v) => $"{v.O} is coming to {v.M} {EveningWord(v)}, for a lesson at ten marks").Goes("paid").When((v) => Grown.Is(v.Other!) && v.Other!.HouseholdId != v.Me.HouseholdId && Purse(v, v.Other!) >= 10).Then(4, 6, (v) =>
+            A("fee", "Teach them, for ten marks", "One long evening, and you are paid for it", (v) => 0.2 + Dil(v) * 0.25 + (Purse(v, v.Me) < 25 ? 0.25 : 0), (v) => $"{v.O} is coming to {v.M} {EveningWord(v)}, for a lesson at ten marks").Asking().Goes("paid").When((v) => Grown.Is(v.Other!) && v.Other!.HouseholdId != v.Me.HouseholdId && Purse(v, v.Other!) >= 10).Then(4, 6, (v) =>
             {
                 if (v.Well == false)
                 {

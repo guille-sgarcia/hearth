@@ -44,6 +44,8 @@ public sealed class StoryErrand : JsObject
     public double? Waited { get; set; }
     /// <summary>The player's own person has been sent once.</summary>
     public double? Sent { get; set; }
+    /// <summary>When the player last had one of them at something else (optional: older saves have none).</summary>
+    public double? Held { get; set; }
 }
 
 /// <summary>Where and when an errand is, as a situation asks for it.</summary>
@@ -95,6 +97,8 @@ public readonly record struct Told(string Line, bool Done = true, bool Follows =
 public static class Errands
 {
     const double NEAR = 1.7, ROOM = 3.2, PATIENCE = 45;
+    /// <summary>Minutes the player's person is left where they were sent before an errand takes them on.</summary>
+    const double GRACE = 10;
 
     static IEnumerable<StoryErrand> All(World world) => world.Life?.Story?.Errands ?? Enumerable.Empty<StoryErrand>();
 
@@ -111,6 +115,17 @@ public static class Errands
 
     /// <summary>Not to be had for hours, or till the player lets them do as they like again.</summary>
     static bool Away(World world, Agent agent) => Sleeping(agent) || agent.Role != "player" && !Autonomy.Acts(agent) || Upbringing.InClass(world, agent) != null || Channels.RunningActivities(agent).Any((action) => action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board");
+
+    /// <summary>
+    /// At something the player told them to do, or being walked about by hand, or with more of it to come: that is done first, whatever
+    /// they have promised, and an errand waits for it or lapses.
+    /// </summary>
+    static bool Ordered(World world, StoryErrand errand, Agent agent)
+    {
+        if (agent.Role != "player" || Autonomy.PlayingSelf(agent)) return false;
+        if (agent.Queue is { Count: > 0 } || world.Control is { } input && Math.Abs(input.WishX) + Math.Abs(input.WishZ) > 0.2) return true;
+        return Channels.RunningActivities(agent).Any((action) => (action.Label ?? action.Next?.Label) != errand.Label && action.Next?.Label != errand.Label);
+    }
 
     static double Meal(Agent agent) => agent.Role == "player" && Autonomy.Acts(agent) ? 28 : Hunger.STARVING;
 
@@ -182,6 +197,12 @@ public static class Errands
                     if (errand.Waited > PATIENCE) { errand.Later = true; continue; }
                     if (there.Count > 0) errand.Waited = (errand.Waited ?? 0) + 1;
                 }
+                // (The player has them at something: that comes first. They go when it is done and they have stood a while.)
+                var held = false;
+                foreach (var agent in Host(world, errand) is { } called ? people.Append(called).Distinct() : people)
+                    if (Ordered(world, errand, agent)) held = true;
+                if (held) errand.Held = now;
+                if (errand.Held is { } since && now - since < GRACE) { errand.Later = true; continue; }
                 Take(errand);
                 if (there.Count == people.Count)
                 {
@@ -219,7 +240,13 @@ public static class Errands
             if (Director.Find(view.World, id) is { Life: { } life } agent)
             {
                 if (errand.Carry == true && life.Carry == "groceries") (life.Carry, life.CarryUntil) = (null, null);
-                foreach (var action in Channels.RunningActivities(agent).ToList()) if (action.Label == errand.Label) Actions.StopAction(view.World, agent);
+                foreach (var action in Channels.RunningActivities(agent).ToList()) if (action.Label == errand.Label)
+                    {
+                        // (What the player has told them to do next is still to be done.)
+                        var next = agent.Queue;
+                        Actions.StopAction(view.World, agent);
+                        if (agent.Role == "player" && next is { Count: > 0 }) agent.Queue = next;
+                    }
             }
         Director.Done(view, errand.Key, told);
     }
@@ -266,7 +293,7 @@ public static class Errands
         if (Kept(world, agent)) return;
         // The player's person goes when told, and again only once they have nothing else on: the player may have changed their mind.
         var steered = agent.Role == "player" && !Autonomy.PlayingSelf(agent);
-        if (steered && errand.Sent is { } sent && (now - sent < 10 || Channels.RunningActivities(agent).Any((action) => action.Next?.Label != errand.Label) || agent.Queue is { Count: > 0 })) return;
+        if (steered && (Ordered(world, errand, agent) || errand.Sent is { } sent && now - sent < GRACE)) return;
         var alone = errand.Who.Count == 1;
         // Beside a person, or round the middle of a room, each a little to their own side.
         var person = errand.At.StartsWith("person:", StringComparison.Ordinal);
