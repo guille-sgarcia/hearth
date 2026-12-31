@@ -19,7 +19,7 @@ public static class Crime
 
     public static readonly string[] KINDS = { "killing", "attempt", "threat", "theft", "vandalism", "brawl", "noise", "lost" };
     public static readonly string[] CLUES = { "seen", "quarrel", "bought", "thing", "print", "cloth", "trace", "manner", "slip" };
-    public static readonly string[] EVENTS = { "reported", "lead", "clue", "read", "statement", "named", "cleared", "arrested", "hearing", "acquitted", "fined", "jailed", "paroled", "released", "free", "cold", "reopened", "closed", "fled" };
+    public static readonly string[] EVENTS = { "reported", "lead", "clue", "read", "statement", "named", "cleared", "arrested", "hearing", "acquitted", "fined", "jailed", "paroled", "released", "free", "cold", "reopened", "closed", "fled", "settled", "denied", "returned" };
     public static readonly string[] DARK = { "off", "mine", "everyone" };
 
     /// <summary>The kinds the "Dark stories" setting is about. The others are small cases.</summary>
@@ -39,6 +39,7 @@ public static class Crime
     {
         if (world.LifeOff || Petty(world) == on) return;
         StateOf(world).Petty = on ? true : null;
+        if (!on) Scrapes.Off(world, StateOf(world));
     }
 
     /// <summary>What a new game begins with. An old save, or a lane made for a test, has neither until it is asked for.</summary>
@@ -288,8 +289,8 @@ public static class Crime
             "threat" => $"A threat to {who ?? "someone"}",
             "theft" => what != null ? $"Theft: {what}" : "A theft",
             "vandalism" => what != null ? $"Damage: {what}" : "Something smashed",
-            "brawl" => "A brawl",
-            "noise" => "Noise at night",
+            "brawl" => what != null ? $"A brawl {what}" : "A brawl",
+            "noise" => what != null ? $"Noise at night: {what}" : "Noise at night",
             _ => what != null ? $"Lost: {what}" : "Something lost",
         };
     }
@@ -308,7 +309,7 @@ public static class Crime
         item.Statements.Select(View).ToList(),
         item.Suspects.Select((row) => new SuspectView(row.Who, row.State, Law.Weigh(world, item, row.Who)) { Acquitted = row.Acquitted, Risks = Law.Risks(world, item.Id, row.Who) }).ToList(),
         Detecting.Clashes(world, item),
-        (Hearing?)item.Hearing?.ShallowCopy());
+        (Hearing?)item.Hearing?.ShallowCopy()) { Settled = item.Settled };
 
     internal static ClueView View(Clue clue)
     {
@@ -339,7 +340,9 @@ public static class Crime
             After.Minute(world, state, now);
             Hearings.Minute(world, state, now);
         }
+        if (state.Petty == true) Scrapes.Minute(world, state, now);
         if (!halfHour) return;
+        if (state.Petty == true) Scrapes.HalfHour(world, state, now);
         if (state.Custody.Count > 0 && world.Clock.Minute is >= 12 * 60 and < 12.5 * 60) Jail.Noon(world, state, now);
         Tick(world);
         Constable.HalfHour(world, state, now);

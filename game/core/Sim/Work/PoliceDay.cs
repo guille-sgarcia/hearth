@@ -55,7 +55,7 @@ public static class PoliceDay
         if (player != null)
             foreach (var option in Options)
                 if (Careers.HasPoliceRank(w, player, option.Duty)) choices.Add(new(option.Duty.ToString(), option.Label));
-        if (player != null && Careers.HasPoliceRank(w, player, PoliceDuty.Calls))
+        if (player != null && Careers.HasPoliceRank(w, player, PoliceDuty.Desk))
             choices.AddRange(CaseChoices(w, player).Select(c => c.Choice));
         return new(Station.Id, Station.Site.Name, "desk", post?.Attendance ?? "watch",
             "Read the notice board", true, $"{desk.Name} has the {(desk.Night ? "night" : "day")} desk. Today’s priority is {desk.Priority}.",
@@ -77,7 +77,7 @@ public static class PoliceDay
     {
         foreach (var file in Crime.Files(w))
         {
-            if (file.State is not ("open" or "charged")) continue;
+            if (file.State is not ("open" or "charged") || !Careers.HasPoliceRank(w, a, SmallWork.Rank(file.Kind))) continue;
             if (file.Suspects.Any(s => s.Who == a.Id && s.State != "cleared"))
             {
                 yield return (new($"recused|{file.Id}", "Another officer is handling this file. You are named in it.") { NoteOnly = true }, file.Id, "", "");
@@ -93,6 +93,11 @@ public static class PoliceDay
             }
             foreach (var own in file.Statements.Where(s => s.Who == a.Id && s.TakenBy == a.Id && s.Topic == "saw"))
                 yield return (new($"own|{file.Id}|{own.Id}", $"I saw this myself — {own.Text}") { NoteOnly = true }, file.Id, "", "");
+            if (!Crime.IsDark(file.Kind))
+            {
+                foreach (var choice in SmallWork.Choices(w, a, file)) yield return choice;
+                continue;
+            }
             if (file.Kind == "threat")
                 foreach (string who in file.Clues.Select(c => c.Points).OfType<string>().Distinct())
                     if (who != a.Id && w.Life?.Police?.Warnings?.Contains(file.Id + "|" + who) != true)
@@ -157,7 +162,7 @@ public static class PoliceDay
                 if (!pick.Choice.NoteOnly && pick.Choice.Id == id)
                 {
                     var parts = id.Split('|');
-                    var topic = pick.Task is "statement" or "ask" ? parts[3] : "saw";
+                    var topic = pick.Task is "statement" or "ask" or "settle" ? parts[3] : "saw";
                     var way = pick.Task == "ask" ? parts[4] : "calm";
                     var about = pick.Task == "ask" && parts[5].Length > 0 ? parts[5] : null;
                     if (Investigation.Start(w, player, pick.File, pick.Task, pick.Target, topic, way, about) is { } why)

@@ -105,6 +105,8 @@ public static class Casework
             case "name": Detecting.Name(world, caseId, lead.Target, by); break;
             case "clear": Detecting.Clear(world, caseId, lead.Target, by); break;
             case "arrest": Law.Arrest(world, caseId, lead.Target, by); break;
+            case "settle": Settling.Do(world, caseId, lead.Target, lead.Topic, by); break;
+            case "return": Settling.Return(world, caseId, by); break;
         }
     }
 
@@ -136,7 +138,7 @@ static class Constable
             if (item.Lead != Crime.TOWN)
             {
                 if (item.Lead != null && Crime.Find(world, item.Lead) is { } lead && Careers.HasPoliceRank(world, lead, PoliceDuty.Calls)) continue;
-                if ((staffed ??= Staffed(world)) && now - item.Stirred < WAITS * 1440) continue;
+                if ((staffed ??= Staffed(world)) && now - item.Stirred < (Crime.IsDark(item.Kind) ? WAITS : 2) * 1440) continue;
                 Crime.Lead(world, item.Id, Crime.TOWN);
             }
             // Spread over the day, not all at nine.
@@ -144,6 +146,7 @@ static class Constable
             var slot = Math.Floor((minute - 540) / 30);
             if (Math.Floor(slot * Sleuth.Town.PerDay / slots) == Math.Floor((slot - 1) * Sleuth.Town.PerDay / slots) && slot > 0) continue;
             if (item.Kind == "threat") { Warn(world, state, item, now); continue; }
+            if (!Crime.IsDark(item.Kind) && item.State == "open") { Small(world, item, now); continue; }
             for (var n = 0; n < 8; n++)
             {
                 if (Casework.Next(world, item.Id, Sleuth.Town, Crime.TOWN) is not { } next) break;
@@ -151,6 +154,17 @@ static class Constable
                 Casework.Do(world, item.Id, next, Sleuth.Town, Crime.TOWN);
                 if (!Casework.Free(next)) break;
             }
+        }
+    }
+
+    /// <summary>A small case: the next thing on it, and the names that come out of it.</summary>
+    static void Small(World world, Case item, double now)
+    {
+        for (var n = 0; n < 6; n++)
+        {
+            if (Crime.File(world, item.Id) is not { } file || SmallWork.Leads(world, file, Crime.TOWN).FirstOrDefault((lead) => lead.Task != "lab" || now - (Crime.ClueOf(world, lead.Target)?.FoundAt ?? now) >= LAB * 1440) is not { } next) return;
+            Casework.Do(world, item.Id, next, Sleuth.Town, Crime.TOWN);
+            if (!Casework.Free(next)) return;
         }
     }
 

@@ -34,6 +34,11 @@ public static class Investigation
         {
             if (file.State != "open" || file.Lead != null && file.Lead != a.Id && file.Lead != Crime.TOWN ||
                 Crime.MayLead(w, file.Id, a.Id) != null) continue;
+            if (!Crime.IsDark(file.Kind))
+            {
+                if (SmallWork.Decide(w, a, file)) return true;
+                continue;
+            }
             if (file.Kind is "attempt" or "killing")
             {
                 if (PoliceRound.Next(w, a, file, false)) return true;
@@ -69,7 +74,7 @@ public static class Investigation
         return false;
     }
 
-    static PoliceDuty? Required(string task) => task switch
+    static PoliceDuty? Required(string task, string kind) => !Crime.IsDark(kind) && task is "take" or "answer" or "statement" or "search" or "lab" or "ask" or "name" or "clear" or "settle" or "return" ? SmallWork.Rank(kind) : task switch
     {
         "take" or "answer" or "word" => PoliceDuty.Calls, "statement" => PoliceDuty.Statements,
         "search" => PoliceDuty.SearchScene, "lab" => PoliceDuty.Lab, "ask" => PoliceDuty.Interview,
@@ -82,7 +87,7 @@ public static class Investigation
     {
         file = Crime.File(w, order.File);
         if (file == null) return "There is no open file";
-        if (Required(order.Task) is not { } duty || !Careers.HasPoliceRank(w, a, duty))
+        if (Required(order.Task, file.Kind) is not { } duty || !Careers.HasPoliceRank(w, a, duty))
             return "That needs a higher rank";
         if (Crime.MayLead(w, file.Id, a.Id) is { } why) return why;
         if (order.Task == "reopen") return file.State == "cold" ? null : "That case is not cold";
@@ -105,6 +110,8 @@ public static class Investigation
                 return "Take a statement identifying someone first";
             if (w.Life?.Police?.Warnings?.Contains(order.File + "|" + order.Target) == true) return "Already spoken to";
         }
+        if (order.Task == "settle") return Settling.May(w, file.Id, order.Target, order.Topic, a.Id);
+        if (order.Task == "return") return order.Target == file.Victim ? Settling.MayReturn(w, file.Id, a.Id) : "It is not theirs";
         if (order.Task == "arrest") return Law.MayArrest(w, file.Id, order.Target, a.Id);
         if (order.Task == "lab" && !file.Clues.Any(c => c.Id == order.Target && c.NeedsLab))
             return "There is nothing to read";
@@ -144,6 +151,8 @@ public static class Investigation
             case "word":
             case "ask":
             case "statement":
+            case "settle":
+            case "return":
             case "arrest":
                 if (Life.Find(w, target) is not { } person) return "They have gone";
                 order.Phone = task is "ask" or "statement" && ((person.Story ?? 0) != (a.Story ?? 0) ||
@@ -171,7 +180,7 @@ public static class Investigation
     }
 
     static string WaitKey(World w, PoliceOrder o, CaseFile file) =>
-        o.Task is "arrest" or "word" && Life.Find(w, o.Target) is { } person
+        o.Task is "arrest" or "word" or "settle" or "return" && Life.Find(w, o.Target) is { } person
             ? $"{o.File}|{o.Task}|{o.Target}|{Address(person)}" :
         $"{o.File}|{o.Task}|{o.Target}|{file.Clues.Count}|{file.Statements.Count}";
 
@@ -189,7 +198,7 @@ public static class Investigation
         if (shift.PoliceOrder is not { } o || shift.Waypoints != null || !(minutes > 0)) return;
         if ((o.Left -= minutes) > 0) return;
         var why = Check(w, a, o, out var file);
-        if (why == null && !o.Phone && o.Task is ("arrest" or "word" or "ask" or "statement") &&
+        if (why == null && !o.Phone && o.Task is ("arrest" or "word" or "ask" or "statement" or "settle" or "return") &&
             Life.Find(w, o.Target) is { } person && ((person.Story ?? 0) != (a.Story ?? 0) ||
                 double.Hypot(a.X - person.X, a.Z - person.Z) > 2.4 || !PoliceTravel.Clear(a, new(person.X, person.Z))))
         {
@@ -220,7 +229,7 @@ public static class Investigation
         var id = file.Id;
         var who = o.Target;
         var skill = (Skills.Level(a, "logic") * 2 + Skills.Level(a, "charisma")) / 15.0;
-        if (!o.Phone && o.Task is ("ask" or "statement" or "arrest" or "word") &&
+        if (!o.Phone && o.Task is ("ask" or "statement" or "arrest" or "word" or "settle" or "return") &&
             (Life.Find(w, who) is not { } person || (a.Story ?? 0) != (person.Story ?? 0) || double.Hypot(a.X - person.X, a.Z - person.Z) > 2.4))
             return "They moved away";
         switch (o.Task)
@@ -230,6 +239,8 @@ public static class Investigation
                 (book.Warnings ??= new()).Add(id + "|" + who);
                 Danger.Word(w, id, who, a.Id);
                 return null;
+            case "settle": return Settling.Do(w, id, who, o.Topic, a.Id);
+            case "return": return Settling.Return(w, id, a.Id);
             case "take":
             case "answer": return Crime.Lead(w, id, a.Id) ? null : "Someone else must take this call";
             case "search":

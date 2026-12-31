@@ -46,14 +46,14 @@ public static class Detecting
         return list;
     }
 
-    static List<(string Id, string Label, double X, double Z, double Story, string? Obj)> Around(World world, Case item, string place)
+    internal static List<(string Id, string Label, double X, double Z, double Story, string? Obj)> Around(World world, Case item, string place)
     {
         var rows = new List<(string, string, double, double, double, string?)>();
         if (Layout.ChunkById(place) is not { } chunk) return rows;
         var scene = place == item.Place;
         var (x, z) = scene ? (item.X, item.Z) : ((chunk.Bounds.MinX + chunk.Bounds.MaxX) / 2, (chunk.Bounds.MinZ + chunk.Bounds.MaxZ) / 2);
         var story = scene ? item.Story : 0;
-        rows.Add(($"{place}/ground", scene ? "Where it happened" : chunk.Kind == "house" ? "The front room" : "The ground", x, z, story, null));
+        rows.Add(($"{place}/ground", scene ? item.Kind == "lost" ? "Where they last had it" : "Where it happened" : chunk.Kind == "house" ? "The front room" : "The ground", x, z, story, null));
         foreach (var obj in world.Objects.Where((obj) => obj.ChunkId == place && (!scene || (obj.Story ?? 0) == story))
             .OrderBy((obj) => (obj.X - x) * (obj.X - x) + (obj.Z - z) * (obj.Z - z)).ThenBy((obj) => obj.Id, StringComparer.Ordinal).Take(6))
             rows.Add(($"{place}/{obj.Id}", obj.Label, obj.UseX, obj.UseZ, obj.Story ?? 0, obj.Id));
@@ -242,7 +242,7 @@ public static class Detecting
     /// <summary>TRUTH: they were at the place at that hour, by the lane's own record.</summary>
     static bool There(Case item, string who, string place) => item.Stays.Exists((stay) => stay.Who == who && stay.Place == place && stay.From <= item.At && stay.Until >= item.At - 1);
 
-    static bool On(Clue clue, string topic, string? about) => topic switch { "saw" => clue.Kind == "seen", "heard" => clue.Kind != "seen", _ => clue.Points == about };
+    static bool On(Clue clue, string topic, string? about) => topic switch { "saw" => clue.Kind == "seen", "heard" => clue.Kind != "seen" || clue.Source == "heard", _ => clue.Points == about };
 
     static void Where(World world, Case item, Agent me, Statement said)
     {

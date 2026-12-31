@@ -14,7 +14,7 @@ public static class PoliceLeads
 {
     public static IEnumerable<SearchLead> Places(World world, CaseFile file)
     {
-        if (file.State is not ("open" or "charged")) yield break;
+        if (file.State is not ("open" or "charged") || file.Kind is "lost" or "noise" or "brawl") yield break;
         SearchLead? Next(string place, string reason)
         {
             if (place == file.Place || Detecting.MaySearch(world, file.Id, place) != null) return null;
@@ -22,7 +22,13 @@ public static class PoliceLeads
             return spot == null ? null : new(file.Id, reason, spot);
         }
 
-        bool sale = file.Clues.Any(c => c.Kind == "bought" || c is { Kind: "seen", Shows: "means", Place: "ellison-stall" });
+        // Money leaves an envelope, and goods end up on somebody's table.
+        if (file.Kind == "theft")
+        {
+            if (Next("cinder-street", "Whoever it was went that way. Search the street") is { } way) yield return way;
+            if (Next("ellison-stall", "Has anybody sold it on? Check the dealer's book") is { } book) yield return book;
+        }
+        bool sale = file.Kind != "theft" && file.Clues.Any(c => c.Kind == "bought" || c is { Kind: "seen", Shows: "means", Place: "ellison-stall" });
         if (sale && Next("ellison-stall", "A sale came up. Check the stall register") is { } shop) yield return shop;
         bool missing = file.Clues.Any(c => c is { Kind: "thing", Shows: "means", Place: "", Witness: not null });
         bool away = file.Clues.Any(c => c is { Kind: "seen" or "trace", Place: "cinder-street" }) ||

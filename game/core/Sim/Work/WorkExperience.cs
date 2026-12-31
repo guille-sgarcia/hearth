@@ -25,6 +25,15 @@ public static partial class Careers
         book.Experience = Math.Min(20, (book.Experience ?? 0) + share * focus * quality);
     }
 
+    // A small case seen to. It counts a little, for whoever saw to it.
+    internal static void Settled(World w, string by)
+    {
+        if (w.Life?.Police is { } station) station.Standing = Math.Min(100, station.Standing + 2);
+        if (Life.Find(w, by) is not { Life.Work: { } book }) return;
+        book.Experience = Math.Clamp((book.Experience ?? 0) + .3, 0, 20);
+        book.Boss = Math.Clamp(book.Boss + 1.5, -100, 100);
+    }
+
     // Review only what the hearing established, never whether a named person
     // was really responsible. The arresting officer gets the feedback.
     internal static void ReviewArrest(World w, string by, bool upheld)

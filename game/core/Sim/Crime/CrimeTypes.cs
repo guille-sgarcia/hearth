@@ -24,6 +24,9 @@ public sealed class Case : JsObject
     public string? Victim { get; set; }
     /// <summary>What it is about, in a few words: "the takings from the stall", "the cat".</summary>
     public string? What { get; set; }
+    /// <summary>A small case: what is gone or was broken by it, in marks; and how it was settled ("word", "fine", "amends" or "returned").</summary>
+    public double? Marks { get; set; }
+    public string? Settled { get; set; }
     /// <summary>When the police were told, and by whom.</summary>
     public double? Reported { get; set; }
     public string? ReportedBy { get; set; }
@@ -146,6 +149,8 @@ public sealed class Suspect : JsObject
     public double At { get; set; }
     /// <summary>What was proved against them when a hearing let them go (0..100): the same again is no charge.</summary>
     public double? Acquitted { get; set; }
+    /// <summary>What there was against them when they said it was not them (<see cref="Settling"/>): the same again will not do.</summary>
+    public double? Denied { get; set; }
 }
 
 /// <summary>What somebody told the police.</summary>
@@ -409,6 +414,8 @@ public sealed class CrimeState : JsObject
     public string? Dark { get; set; }
     /// <summary>The small cases (theft, a brawl, a lost cat) happen on this lane. Null: they do not.</summary>
     public bool? Petty { get; set; }
+    /// <summary>When the last of them happened (<see cref="Scrapes"/>).</summary>
+    public double? SmallAt { get; set; }
     public double NextId { get; set; } = 1;
     public double NextEvent { get; set; } = 1;
     /// <summary>The last time motives were looked at; and until when no resident begins a new plan.</summary>
@@ -434,7 +441,11 @@ public sealed class CrimeState : JsObject
 /// <summary>Everything the police know of a case, for the case board.</summary>
 public sealed record CaseFile(string Id, string Kind, string State, string Title, double At, string Place, double X, double Z, double Story,
     string? Victim, string? Lead, double? Reported, string? ReportedBy,
-    IReadOnlyList<ClueView> Clues, IReadOnlyList<StatementView> Statements, IReadOnlyList<SuspectView> Suspects, IReadOnlyList<Clash> Clashes, Hearing? Hearing);
+    IReadOnlyList<ClueView> Clues, IReadOnlyList<StatementView> Statements, IReadOnlyList<SuspectView> Suspects, IReadOnlyList<Clash> Clashes, Hearing? Hearing)
+{
+    /// <summary>A small case that is over: "word", "fine", "amends" or "returned".</summary>
+    public string? Settled { get; init; }
+}
 
 /// <summary>A clue in hand. <paramref name="Points"/> and <paramref name="Shows"/> are null while the lab still has to read it.</summary>
 public sealed record ClueView(string Id, string Kind, string Text, string? Points, string? Shows, double Strength, string Place, double X, double Z, double Story, bool NeedsLab, string FoundBy, double FoundAt, string? Witness)

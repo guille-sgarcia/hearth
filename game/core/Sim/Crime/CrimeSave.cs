@@ -30,6 +30,7 @@ public static class CrimeSave
 
         if (!Has(Crime.DARK, state.Dark) || state.Dark == "mine") state.Dark = null;
         if (state.Petty != true) state.Petty = null;
+        state.SmallAt = state.Petty == true ? Finite(state.SmallAt) : null;
         state.Cases = (state.Cases ?? new()).Where((item) => item != null && !string.IsNullOrEmpty(item.Id) && Has(Crime.KINDS, item.Kind) && Has(CASES, item.State) && !string.IsNullOrEmpty(item.Place)
             && double.IsFinite(item.At) && double.IsFinite(item.X) && double.IsFinite(item.Z) && (item.Victim == null || Known(item.Victim)) && (item.Doer == null || Known(item.Doer))
             && !(Crime.IsDark(item.Kind) && (state.Dark == "off" || Young(item.Victim) || Young(item.Doer)))).DistinctBy((item) => item.Id).ToList();
@@ -153,7 +154,7 @@ public static class CrimeSave
         if (!officer(item.Lead)) item.Lead = null;
         if (!known(item.ReportedBy)) item.ReportedBy = null;
         item.Suspects = (item.Suspects ?? new()).Where((row) => row != null && known(row.Who) && !young(row.Who) && Has(SUSPECTS, row.State)).DistinctBy((row) => row.Who).ToList();
-        foreach (var row in item.Suspects) (row.By, row.At, row.Acquitted) = (row.By ?? Crime.TOWN, Finite(row.At, item.At), Finite(row.Acquitted));
+        foreach (var row in item.Suspects) (row.By, row.At, row.Acquitted, row.Denied) = (row.By ?? Crime.TOWN, Finite(row.At, item.At), Finite(row.Acquitted), Finite(row.Denied));
         item.Statements = (item.Statements ?? new()).Where((said) => said != null && !string.IsNullOrEmpty(said.Id) && known(said.Who) && (Has(Detecting.TOPICS, said.Topic) || said.Topic == "confess") && Has(Detecting.WAYS, said.Way) && said.Text != null && double.IsFinite(said.At)).DistinctBy((said) => said.Id).ToList();
         foreach (var said in item.Statements) (said.Denies, said.Backs, said.Clues, said.TakenBy) = (known(said.Denies) ? said.Denies : null, known(said.Backs) ? said.Backs : null, (said.Clues ?? new()).Where((id) => id != null).ToList(), said.TakenBy ?? Crime.TOWN);
         var looked = new Js.OrderedMap<double>();
@@ -162,6 +163,8 @@ public static class CrimeSave
         item.Stays = (item.Stays ?? new()).Where((stay) => stay != null && known(stay.Who) && !string.IsNullOrEmpty(stay.Place) && double.IsFinite(stay.From) && double.IsFinite(stay.Until)).ToList();
         (item.Guilt, item.Found) = (Finite(item.Guilt) is double guilt ? Math.Clamp(guilt, 0, 100) : null, Finite(item.Found));
         if (!known(item.Hush)) item.Hush = null;
+        item.Marks = Finite(item.Marks) is double marks ? Math.Clamp(marks, 0, 200) : null;
+        if (item.Settled != "returned" && !Has(Settling.HOW, item.Settled)) item.Settled = null;
         item.Afraid = item.Afraid?.Where((id) => known(id)).Distinct().ToList() is { Count: > 0 } afraid ? afraid : null;
         item.Rows = item.Rows?.Where((id) => known(id)).Distinct().ToList() is { Count: > 0 } rows ? rows : null;
         if (item.Press is { } press && (!known(press.From) || !double.IsFinite(press.Until))) item.Press = null;

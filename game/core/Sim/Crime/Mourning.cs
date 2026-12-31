@@ -107,9 +107,9 @@ static class Mourning
         "dark_talk" or "jail_talk" => $"{teller} says there was something in it, with {about}",
         "dark_visit" or "jail_visit" => $"{teller} has been to see {about}",
         "dark_letter" or "jail_letter" => $"{teller} had a letter from {about}",
-        _ => null,
+        _ => Scrapes.Phrase(kind, teller, about),
     };
 
     /// <summary>What is never passed on: what one was paid or trusted to keep, and what one did.</summary>
-    internal static bool Private(Memory memory) => (memory.Told ?? memory.Kind) is "dark_hush" or "dark_told" or "dark_slip" or "dark_did" or "dark_heart" or "dark_page";
+    internal static bool Private(Memory memory) => (memory.Told ?? memory.Kind) is "dark_hush" or "dark_told" or "dark_slip" or "dark_did" or "dark_heart" or "dark_page" || Scrapes.Private(memory.Told ?? memory.Kind);
 }

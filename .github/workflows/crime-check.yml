@@ -1,0 +1,18 @@
+# Temporary, for work on swarm/crime: its own tests on each push. Goes before the merge.
+name: crime-check
+on:
+  push:
+    branches: [swarm/crime]
+    paths: ['game/tests/Sim/**', '.github/workflows/crime-check.yml', 'game/core/**']
+permissions:
+  contents: read
+jobs:
+  crime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~Crime|FullyQualifiedName~Police|FullyQualifiedName~Investigat|FullyQualifiedName~LaneHashTests|FullyQualifiedName~SaveDamageTests|FullyQualifiedName~FamilyTests|FullyQualifiedName~NewGamesTests|FullyQualifiedName~SaveTests'
+      - run: dotnet build game/Hearth.csproj -c Release -p:WarningLevel=0
