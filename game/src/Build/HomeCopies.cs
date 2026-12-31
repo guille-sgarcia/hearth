@@ -39,12 +39,15 @@ public static class HomeCopies
     static readonly Dictionary<(string Stem, string? Finish, bool PropTint), (ArrayMesh Whole, ArrayMesh Few)?> Made = new();
     static StandardMaterial3D? _painted;
     static StandardMaterial3D? _linear;
-    static StandardMaterial3D LinearPaint => _linear ??= new StandardMaterial3D
+    static StandardMaterial3D LinearPaint => _linear ?? One(ref _linear, new StandardMaterial3D
     {
         ResourceName = "fitting_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = false, Roughness = .7f
-    };
+    });
 
-    static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
+    static StandardMaterial3D Painted => _painted ?? One(ref _painted, new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f });
+
+    /// <summary>The first one made is everybody's, whichever thread made it: a second would be drawn apart.</summary>
+    static StandardMaterial3D One(ref StandardMaterial3D? kept, StandardMaterial3D made) => System.Threading.Interlocked.CompareExchange(ref kept, made, null) ?? made;
 
     public static bool Has(string stem) => stem.StartsWith("home/") || stem is "phone" or "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
         or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub" or "kitchen/sink" or "grill" or "lidded-grill"
