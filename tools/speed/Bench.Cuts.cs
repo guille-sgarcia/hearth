@@ -139,6 +139,15 @@ public partial class Bench
             _game.Camera.TargetDistance = 8f + 17f * i / _sample;
             _game.Camera.Yaw = -1.15f + .32f * Mathf.Sin(i * Mathf.Pi * 2 / _sample);
         }
+        if (System.Environment.GetEnvironmentVariable("SPEED_ZOOM") == "house")
+        {
+            float mix = .5f - .5f * Mathf.Cos(i * Mathf.Tau / _sample);
+            var here = new Vector3(8, 1.2f, -6).Lerp(new Vector3(10, 1.4f, 8), mix);
+            _game.Look(here - new Vector3(0, LaneView.LifeHeight, 0));
+            _game.Camera.Yaw = Mathf.Lerp(-1.15f, -2.75f, mix);
+            _game.Camera.Pitch = Mathf.Lerp(.34f, .85f, mix);
+            _game.Camera.TargetDistance = Mathf.Lerp(34f, 10f, mix);
+        }
         _game.Camera.Snap();
     }
 
