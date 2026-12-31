@@ -1,0 +1,33 @@
+diff --git a/game/core/Sim/Crime/Traces.cs b/game/core/Sim/Crime/Traces.cs
+index 5042f34c..fe921595 100644
+--- a/game/core/Sim/Crime/Traces.cs
++++ b/game/core/Sim/Crime/Traces.cs
+@@ -145,7 +145,6 @@ static class Traces
+         if (!indoors || sky.Wet)
+             Here(Clue("trace", "chance", 0.36, who.Id, who.Id, "deed", "A shoe print in the soft ground", item.Place, item.X, item.Z, 0, $"{item.Place}/way"), $"It is the size and the tread of {name}'s", true, gone);
+         WentOut(world, plan, item, who);
+-        OutToo(world, plan, item, who);
+         if (way.Struggle && indoors) Voice(world, plan, item, who);
+         Around(world, plan, item);
+         // Whoever else was truly there that day has left as much, from when they were.
+@@ -268,9 +267,10 @@ static class Traces
+     /// An hour after it: who else has come in since, with somebody there who saw them do it. (The one who did it is seen to by
+     /// <see cref="CameIn"/>, when they do.)
+     /// </summary>
++    static readonly bool told0 = true;
+     internal static void CameToo(World world, Case item, double now)
+     {
+-        if (item.Kind is not ("killing" or "attempt") || item.Evening == true || now - item.At is < 60 or > 180) return;
++        if (told0 || item.Kind is not ("killing" or "attempt") || item.Evening == true || now - item.At is < 60 or > 180) return;
+         item.Evening = true;
+         var told = 0;
+         var trail = Crime.StateOf(world).Trail;
+@@ -290,7 +290,7 @@ static class Traces
+     internal static void Shaken(World world, Case item, double now)
+     {
+         var state = Crime.StateOf(world);
+-        if (state.Clues.Count((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Source == "fear") >= 2) return;
++        if (told0 || state.Clues.Count((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Source == "fear") >= 2) return;
+         foreach (var who in world.Agents)
+         {
+             if (who.Id == item.Doer || who.Id == item.Victim || !Grown.Is(who) || who.Life?.Moodlets.Exists((mood) => mood.Id is "dark:fear" or "dark:shock" && mood.Value <= -5) != true || state.Clues.Exists((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Points == who.Id)) continue;

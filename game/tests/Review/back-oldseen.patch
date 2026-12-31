@@ -1,0 +1,22 @@
+diff --git a/game/core/Sim/Crime/Traces.cs b/game/core/Sim/Crime/Traces.cs
+index 5042f34c..936a8ad3 100644
+--- a/game/core/Sim/Crime/Traces.cs
++++ b/game/core/Sim/Crime/Traces.cs
+@@ -91,7 +91,7 @@ static class Traces
+         var near = Near(item, seen.Place, seen.X, seen.Z);
+         if (Crime.StateOf(world).Clues.Exists((clue) => clue.CaseId == item.Id && clue.Holder == seen.Who && clue.Source == "sight" && clue.Shows == "chance")) return;
+         var where = Where(world, item, near);
+-        var clue = Clue("seen", "chance", Told(item, near, seen.At), plan.Who, plan.Who, "sight", $"I saw {Name(world, plan.Who)} {where} at about {About(seen.At)}", near ? item.Place : seen.Place, seen.X, seen.Z, seen.Story, "");
++        var clue = Clue("seen", "chance", near ? 0.78 : 0.45, plan.Who, plan.Who, "sight", $"I saw {Name(world, plan.Who)} {where} at about {About(seen.At)}", near ? item.Place : seen.Place, seen.X, seen.Z, seen.Story, "");
+         (clue.CaseId, clue.Holder, clue.At) = (item.Id, seen.Who, seen.At);
+         // In the dark, somebody they do not know well is a shape. Most say so; now and then one is sure, and wrong.
+         if (seen.Dark == true && Crime.Find(world, plan.Who) is { } who && SocialModel.Feelings(world, witness.Id, who.Id).Familiarity < 55 && Dice(world, plan, "dark" + witness.Id) < 0.6)
+@@ -333,7 +333,7 @@ static class Traces
+         {
+             if (told >= 3 || Crime.Find(world, seen.Of) is not { } other || Crime.Find(world, seen.Who) is not { } saw || !Grown.Is(other) || !Grown.Is(saw)) continue;
+             var near = Near(item, seen.Place, seen.X, seen.Z);
+-            var clue = Clue("seen", "chance", Told(item, near, seen.At), other.Id, other.Id, "sight", $"I saw {Life.First(other)} {Where(world, item, near)} at about {About(seen.At)}", near ? item.Place : seen.Place, seen.X, seen.Z, 0, "");
++            var clue = Clue("seen", "chance", item.At - seen.At <= 25 ? 0.5 : 0.35, other.Id, other.Id, "sight", $"I saw {Life.First(other)} {Where(world, item, near)} at about {About(seen.At)}", near ? item.Place : seen.Place, seen.X, seen.Z, 0, "");
+             (clue.CaseId, clue.Holder, clue.At) = (item.Id, saw.Id, seen.At);
+             Crime.Leave(world, clue);
+             told++;

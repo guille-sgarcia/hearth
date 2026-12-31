@@ -1,0 +1,112 @@
+# Temporary, for the re-check of swarm/crime. Goes with this branch.
+name: review-crime-2
+on:
+  push:
+    branches: [review/crime-b06dfc99]
+permissions:
+  contents: read
+env:
+  DOTNET_NOLOGO: 1
+jobs:
+  trial:
+    if: contains(github.event.head_commit.message, '[trial]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 15
+      matrix:
+        include:
+          - {back: 'none', from: 981001}
+          - {back: 'none', from: 981041}
+          - {back: 'none', from: 981081}
+          - {back: 'none', from: 981121}
+          - {back: 'none', from: 981161}
+          - {back: 'none', from: 981201}
+          - {back: 'none', from: 981241}
+          - {back: 'none', from: 981281}
+          - {back: 'none', from: 981321}
+          - {back: 'all', from: 981001}
+          - {back: 'all', from: 981041}
+          - {back: 'all', from: 981081}
+          - {back: 'all', from: 981121}
+          - {back: 'all', from: 981161}
+          - {back: 'all', from: 981201}
+          - {back: 'all', from: 981241}
+          - {back: 'all', from: 981281}
+          - {back: 'all', from: 981321}
+          - {back: 'nolead', from: 981001}
+          - {back: 'nolead', from: 981041}
+          - {back: 'nolead', from: 981081}
+          - {back: 'nolead', from: 981121}
+          - {back: 'nolead', from: 981161}
+          - {back: 'nolead', from: 981201}
+          - {back: 'oldseen', from: 981001}
+          - {back: 'oldseen', from: 981041}
+          - {back: 'oldseen', from: 981081}
+          - {back: 'oldseen', from: 981121}
+          - {back: 'oldseen', from: 981161}
+          - {back: 'oldseen', from: 981201}
+          - {back: 'oldclaim', from: 981001}
+          - {back: 'oldclaim', from: 981041}
+          - {back: 'oldclaim', from: 981081}
+          - {back: 'oldclaim', from: 981121}
+          - {back: 'oldclaim', from: 981161}
+          - {back: 'oldclaim', from: 981201}
+          - {back: 'noextra', from: 981001}
+          - {back: 'noextra', from: 981041}
+          - {back: 'noextra', from: 981081}
+          - {back: 'noextra', from: 981121}
+          - {back: 'noextra', from: 981161}
+          - {back: 'noextra', from: 981201}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          [ ${{ matrix.back }} = none ] || git apply game/tests/Review/back-${{ matrix.back }}.patch
+          dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+          for n in 0 5 10 15 20 25 30 35; do echo "$((${{ matrix.from }}+n)) 5"; done |
+            xargs -P4 -I{} sh -c 'F=$(echo "{}" | tr " " _); REVIEW_TRIAL="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ReviewTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth" > part-$F.txt; true'
+          cat part-*.txt > trial.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: 'trial-${{ matrix.back }}-${{ matrix.from }}', path: trial.txt}
+  secrets:
+    if: contains(github.event.head_commit.message, '[secrets]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [982001, 982017, 982033, 982049]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+          for n in 0 4 8 12; do echo "$((${{ matrix.from }}+n)) 4"; done |
+            xargs -P4 -I{} sh -c 'F=$(echo "{}" | tr " " _); REVIEW_SECRETS="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ReviewSecrets --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth" > part-$F.txt; true'
+          cat part-*.txt > secrets.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: 'secrets-${{ matrix.from }}', path: secrets.txt}
+  long:
+    if: contains(github.event.head_commit.message, '[long]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        how: ['984001 1 boil keep', '984011 1 boil turn', '984021 1 plain keep']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+          set -- ${{ matrix.how }}; echo "name=$1" >> $GITHUB_ENV; from=$1; a=$3; b=$4
+          for n in 0 1 2 3; do echo "$((from+n)) 112 $a $b"; done |
+            xargs -P4 -I{} sh -c 'F=$(echo "{}" | tr " " _); REVIEW_LONG="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ReviewLong --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth" > part-$F.txt; true'
+          cat part-*.txt > long.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: 'long-${{ env.name }}', path: long.txt}

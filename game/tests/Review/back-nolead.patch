@@ -1,0 +1,13 @@
+diff --git a/game/core/Sim/Crime/Law.cs b/game/core/Sim/Crime/Law.cs
+index 74eada61..fe59ae5f 100644
+--- a/game/core/Sim/Crime/Law.cs
++++ b/game/core/Sim/Crime/Law.cs
+@@ -73,7 +73,7 @@ public static class Law
+     }
+ 
+     static bool Ahead(World world, Case item, string who, double total) =>
+-        !Crime.IsDark(item.Kind) || item.Statements.Exists((said) => said.Who == who && said.Topic == "confess") || (Named(world, item) is not { } named || named == who) && total - Next(world, item, who).Total >= LEAD;
++        LEAD > 0 || (Named(world, item) is not { } named || named == who) && total - Next(world, item, who).Total >= LEAD;
+ 
+     /// <summary>What stands against it, for whoever works on it: whom the victim named; or that somebody else is as likely, who is named only where the board has them already.</summary>
+     static string AsLikely(World world, Case item, string who) =>

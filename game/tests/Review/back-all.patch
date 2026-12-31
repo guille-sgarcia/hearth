@@ -1,0 +1,77 @@
+diff --git a/game/core/Sim/Crime/Detecting.cs b/game/core/Sim/Crime/Detecting.cs
+index 86c7a8a4..078e89d1 100644
+--- a/game/core/Sim/Crime/Detecting.cs
++++ b/game/core/Sim/Crime/Detecting.cs
+@@ -297,7 +297,7 @@ public static class Detecting
+         var truly = item.Stays.FirstOrDefault((stay) => stay.Who == me.Id && stay.From <= item.At && stay.Until >= item.At)?.Place;
+         // (Not everybody uses the place they have seen to: "at home" is the easiest thing to say, for them as for anybody, and as hard to check. And some are
+         // as much at a loss as somebody who truly was between two places.)
+-        var nerve = me.Role != "player" && (item.PlanId != null || !Crime.IsDark(item.Kind)) ? Life.Hash(world, (item.PlanId ?? item.Id) + me.Id, "what to say") : 1;
++        var nerve = me.Role != "player" && (item.PlanId != null || !Crime.IsDark(item.Kind)) ? 1.0 : 1;
+         var claim = me.Id != item.Doer ? truly : nerve < 0.12 ? null : nerve < 0.5 ? me.HomeChunkId : item.Alibi ?? me.HomeChunkId;
+         // Somebody who had it in for the victim, or was about there that evening, and did nothing, may be frightened into a lie:
+         // "at home" is what one says. It is as false as the other one, and it will look as bad.
+diff --git a/game/core/Sim/Crime/Law.cs b/game/core/Sim/Crime/Law.cs
+index 74eada61..fe59ae5f 100644
+--- a/game/core/Sim/Crime/Law.cs
++++ b/game/core/Sim/Crime/Law.cs
+@@ -73,7 +73,7 @@ public static class Law
+     }
+ 
+     static bool Ahead(World world, Case item, string who, double total) =>
+-        !Crime.IsDark(item.Kind) || item.Statements.Exists((said) => said.Who == who && said.Topic == "confess") || (Named(world, item) is not { } named || named == who) && total - Next(world, item, who).Total >= LEAD;
++        LEAD > 0 || (Named(world, item) is not { } named || named == who) && total - Next(world, item, who).Total >= LEAD;
+ 
+     /// <summary>What stands against it, for whoever works on it: whom the victim named; or that somebody else is as likely, who is named only where the board has them already.</summary>
+     static string AsLikely(World world, Case item, string who) =>
+diff --git a/game/core/Sim/Crime/Traces.cs b/game/core/Sim/Crime/Traces.cs
+index 5042f34c..9bdfb5dd 100644
+--- a/game/core/Sim/Crime/Traces.cs
++++ b/game/core/Sim/Crime/Traces.cs
+@@ -91,7 +91,7 @@ static class Traces
+         var near = Near(item, seen.Place, seen.X, seen.Z);
+         if (Crime.StateOf(world).Clues.Exists((clue) => clue.CaseId == item.Id && clue.Holder == seen.Who && clue.Source == "sight" && clue.Shows == "chance")) return;
+         var where = Where(world, item, near);
+-        var clue = Clue("seen", "chance", Told(item, near, seen.At), plan.Who, plan.Who, "sight", $"I saw {Name(world, plan.Who)} {where} at about {About(seen.At)}", near ? item.Place : seen.Place, seen.X, seen.Z, seen.Story, "");
++        var clue = Clue("seen", "chance", near ? 0.78 : 0.45, plan.Who, plan.Who, "sight", $"I saw {Name(world, plan.Who)} {where} at about {About(seen.At)}", near ? item.Place : seen.Place, seen.X, seen.Z, seen.Story, "");
+         (clue.CaseId, clue.Holder, clue.At) = (item.Id, seen.Who, seen.At);
+         // In the dark, somebody they do not know well is a shape. Most say so; now and then one is sure, and wrong.
+         if (seen.Dark == true && Crime.Find(world, plan.Who) is { } who && SocialModel.Feelings(world, witness.Id, who.Id).Familiarity < 55 && Dice(world, plan, "dark" + witness.Id) < 0.6)
+@@ -145,7 +145,6 @@ static class Traces
+         if (!indoors || sky.Wet)
+             Here(Clue("trace", "chance", 0.36, who.Id, who.Id, "deed", "A shoe print in the soft ground", item.Place, item.X, item.Z, 0, $"{item.Place}/way"), $"It is the size and the tread of {name}'s", true, gone);
+         WentOut(world, plan, item, who);
+-        OutToo(world, plan, item, who);
+         if (way.Struggle && indoors) Voice(world, plan, item, who);
+         Around(world, plan, item);
+         // Whoever else was truly there that day has left as much, from when they were.
+@@ -268,9 +267,10 @@ static class Traces
+     /// An hour after it: who else has come in since, with somebody there who saw them do it. (The one who did it is seen to by
+     /// <see cref="CameIn"/>, when they do.)
+     /// </summary>
++    static readonly bool told0 = true;
+     internal static void CameToo(World world, Case item, double now)
+     {
+-        if (item.Kind is not ("killing" or "attempt") || item.Evening == true || now - item.At is < 60 or > 180) return;
++        if (told0 || item.Kind is not ("killing" or "attempt") || item.Evening == true || now - item.At is < 60 or > 180) return;
+         item.Evening = true;
+         var told = 0;
+         var trail = Crime.StateOf(world).Trail;
+@@ -290,7 +290,7 @@ static class Traces
+     internal static void Shaken(World world, Case item, double now)
+     {
+         var state = Crime.StateOf(world);
+-        if (state.Clues.Count((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Source == "fear") >= 2) return;
++        if (told0 || state.Clues.Count((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Source == "fear") >= 2) return;
+         foreach (var who in world.Agents)
+         {
+             if (who.Id == item.Doer || who.Id == item.Victim || !Grown.Is(who) || who.Life?.Moodlets.Exists((mood) => mood.Id is "dark:fear" or "dark:shock" && mood.Value <= -5) != true || state.Clues.Exists((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Points == who.Id)) continue;
+@@ -333,7 +333,7 @@ static class Traces
+         {
+             if (told >= 3 || Crime.Find(world, seen.Of) is not { } other || Crime.Find(world, seen.Who) is not { } saw || !Grown.Is(other) || !Grown.Is(saw)) continue;
+             var near = Near(item, seen.Place, seen.X, seen.Z);
+-            var clue = Clue("seen", "chance", Told(item, near, seen.At), other.Id, other.Id, "sight", $"I saw {Life.First(other)} {Where(world, item, near)} at about {About(seen.At)}", near ? item.Place : seen.Place, seen.X, seen.Z, 0, "");
++            var clue = Clue("seen", "chance", item.At - seen.At <= 25 ? 0.5 : 0.35, other.Id, other.Id, "sight", $"I saw {Life.First(other)} {Where(world, item, near)} at about {About(seen.At)}", near ? item.Place : seen.Place, seen.X, seen.Z, 0, "");
+             (clue.CaseId, clue.Holder, clue.At) = (item.Id, saw.Id, seen.At);
+             Crime.Leave(world, clue);
+             told++;
