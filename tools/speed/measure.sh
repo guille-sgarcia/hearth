@@ -78,6 +78,29 @@ for run in "$@"; do
       export SPEED_STAGES=1 SPEED_PRESETS=medium SPEED_NATIVE=1 EARLIER=0
       if [[ $index == home-tiny* ]]; then export SPEED_TINY=1; size=160x90; fi
       args+=(--bench-stops=ash-home --bench-frames=51,480 --passers=off --walls=cut --hud=off);;
+    first-*)
+      export SPEED_TINY=1 SPEED_STAGES=1 SPEED_FIRST=1 SPEED_PRESETS=medium
+      size=160x90
+      args+=("--bench-stops=${index#*-}" --bench-frames=120,60 --passers=off --walls=cut --hud=off);;
+    probes-*|bounce-*)
+      export SPEED_TINY=1 SPEED_STAGES=1
+      size=160x90
+      variants=()
+      frames=90,75
+      if [[ $index == probes-* ]]; then
+        for cut in guard8 guard4 guardtwo guardslow guardopen guard4two; do
+          variants+=(lamp-guard "lamp-$cut" "lamp-$cut" lamp-guard)
+        done
+      else
+        variants=(lamp-guard lamp-guard4 lamp-guard4two)
+        export SPEED_PROOF=1
+        args+=("--bench-shots=$stem")
+        frames=100,10
+      fi
+      SPEED_CUTS=$(IFS=,; echo "${variants[*]}")
+      SPEED_PRESETS=$(printf 'medium,%.0s' "${variants[@]}")
+      export SPEED_CUTS SPEED_PRESETS
+      args+=("--bench-stops=${index#*-}" "--bench-frames=$frames" --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
     guard-*|moon-*|splitcost-*|zoom-*)
       export SPEED_TINY=1 SPEED_STAGES=1
       size=160x90
@@ -172,5 +195,5 @@ for run in "$@"; do
   wait "$monitor" 2>/dev/null || true
   date +%s >> "$stem.load"
   tower-load >> "$stem.load"
-  unset SPEED_ZOOM EARLIER HEARTH_TRACE SPEED_PRESETS SPEED_STAGES SPEED_TINY SPEED_NATIVE SPEED_CUTS SPEED_PROOF SPEED_PAN
+  unset SPEED_FIRST SPEED_ZOOM EARLIER HEARTH_TRACE SPEED_PRESETS SPEED_STAGES SPEED_TINY SPEED_NATIVE SPEED_CUTS SPEED_PROOF SPEED_PAN
 done
