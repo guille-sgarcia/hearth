@@ -59,7 +59,21 @@ internal sealed class CaseViews
     static float Ground(double x, double z, double story) =>
         (float)(Occupy.StairVisual(x,z,story) ?? Occupy.PlateTopAt(x,z,story) ??
             (story > 0 ? Stories.FinishedFloorY(story, AshLoft.ASH_WALL_TOP) :
-             Layout.InsideClosedHouse(x,z) != null ? Stories.FINISHED_FLOOR : Occupy.TerrainHeight(x,z)));
+             Layout.InsideClosedHouse(x,z) != null ? Stories.FINISHED_FLOOR : Grass(x,z)));
+
+    // HouseholdView renders raised grass as a hemisphere. Its silhouette
+    // differs from the gentler cosine used for walking speed.
+    static double Grass(double x, double z)
+    {
+        double y = 0;
+        foreach (var patch in Occupy.WalkField().Terrain)
+        {
+            if (patch.Kind == "dip") continue;
+            double r = double.Hypot(x-patch.X,z-patch.Z)/patch.Radius;
+            if (r < 1) y = Math.Max(y,Math.Max(.16*patch.Radius,Math.Abs(patch.Height))*Math.Sqrt(1-r*r));
+        }
+        return y;
+    }
 
     // Keep the chalk and reflective tape legible under street lighting.
     ShaderMaterial? finish;
@@ -70,6 +84,15 @@ internal sealed class CaseViews
         mesh.SetMaterial(finish ??= new ShaderMaterial { Shader = new Shader { Code = """
             shader_type spatial;
             render_mode cull_disabled;
+            void vertex() {
+                if (UV.y > 0.0) {
+                    float age = fract(TIME * 0.84 + UV.x);
+                    float swell = sin(age * 3.14159);
+                    VERTEX += NORMAL * UV.y * (swell * 1.12 - 1.0);
+                    VERTEX.y += age * 0.19;
+                    COLOR.rgb = mix(COLOR.rgb, vec3(1.0, 0.91, 0.78), smoothstep(0.56, 1.0, age));
+                }
+            }
             void fragment() {
                 vec3 paint = COLOR.rgb;
                 ALBEDO = paint;
@@ -98,18 +121,30 @@ internal sealed class CaseViews
         Color cream = new("fff4d2"), blue = new("8ea8bb"), ink = new("20334b"), gold = new("ffbc19");
         if (scene.Kind == "dust")
         {
-            for (int j=0;j<14;j++)
+            // Each puff grows from its own centre. Collapse before wrapping
+            // its phase so the new puff rises without a visible reset.
+            for (int j=0;j<16;j++)
             {
-                float a = j*2.4f, radius = j<9 ? .39f : .13f;
-                var centre = new Vector3(MathF.Cos(a)*.55f, .44f+.065f*(j%6), MathF.Sin(a)*.51f);
-                Vector3 Puff(int i,int k)
+                float a = j*2.4f, radius = j<12 ? .46f : .23f;
+                var centre = new Vector3(MathF.Cos(a)*.51f, .42f+.064f*(j%6), MathF.Sin(a)*.48f);
+                mesh.SetUV(new Vector2(j*.382f,radius));
+                void Puff(int i,int k)
                 {
-                    float p = i*MathF.Tau/12, q = (k/7f-.5f)*MathF.PI;
-                    return centre + radius*new Vector3(MathF.Cos(p)*MathF.Cos(q),MathF.Sin(q),MathF.Sin(p)*MathF.Cos(q));
+                    float p = i*MathF.Tau/14, q = (k/7f-.5f)*MathF.PI;
+                    var n = new Vector3(MathF.Cos(p)*MathF.Cos(q),MathF.Sin(q),MathF.Sin(p)*MathF.Cos(q));
+                    mesh.SetColor(cream.Lerp(new Color("bd8559"),.37f*(1-n.Y)).SrgbToLinear());
+                    mesh.SetNormal(n);
+                    mesh.AddVertex(centre+radius*n);
                 }
-                for(int i=0;i<12;i++) for(int k=0;k<7;k++)
-                    Quad(cream.Lerp(new Color("bc784c"),(7-k)*.12f),Puff(i,k),Puff(i+1,k),Puff(i+1,k+1),Puff(i,k+1));
+                for(int i=0;i<14;i++) for(int k=0;k<7;k++)
+                {
+                    if(k>0) { Puff(i,k); Puff(i+1,k); Puff(i,k+1); }
+                    if(k<6) { Puff(i+1,k); Puff(i+1,k+1); Puff(i,k+1); }
+                }
             }
+            mesh.SetUV(Vector2.Zero);
+            // A loose scrap of paper tumbles just outside the cloud.
+            Quad(cream,new(.79f,.52f,0),new(.96f,.6f,.04f),new(.93f,.71f,.03f),new(.76f,.63f,0));
             for(int j=0;j<5;j++)
             {
                 float a=j*MathF.Tau/5;
