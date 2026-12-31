@@ -138,6 +138,16 @@ public sealed partial class Posing
         }
     }
 
+    /// <summary>Turn a foot about the upright (radians), and tip its toes down, where it is.</summary>
+    public void TurnFoot(int side, float yaw, float tip)
+    {
+        if (MathF.Abs(yaw) < 1e-4f && tip < 1e-4f) return;
+        int foot = side > 0 ? Bone.FootL : Bone.FootR;
+        var g = Frames();
+        Quaternion shin = g[foot - 1].Basis.GetRotationQuaternion(), sole = g[foot].Basis.GetRotationQuaternion();
+        R[foot].Q = (shin.Inverse() * new Quaternion(Vector3.Up, yaw) * sole * new Quaternion(Vector3.Right, tip)).Normalized();
+    }
+
     /// <summary>The layers over the pose: the body moved (<paramref name="turn"/>), the feet left standing where they were.</summary>
     public void Over(PoseDelta layer, bool stands, Action<PoseDelta> turn)
     {

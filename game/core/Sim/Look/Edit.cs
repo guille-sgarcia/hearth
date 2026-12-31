@@ -698,7 +698,12 @@ public static class LookEdits
                 return Repaired(next, cat);
             }
             case LookEdit.Replace r:
-                return Repaired(r.Look, cat);
+            {
+                // (Someone kept before faces were: theirs stays the one they have here.)
+                var next = Repaired(r.Look, cat);
+                next.Person.Head ??= look.Person.Head;
+                return next;
+            }
         }
         return look;
     }

@@ -27,7 +27,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     public readonly record struct Sitter(CoreLook Look, string Stage, string Emotion);
 
     /// <summary>Goes up when the art changes: the pictures on disk are then made anew.</summary>
-    public const int Art = 1;
+    public const int Art = 2;
 
     /// <summary>The side it is drawn at; the bust as it is kept, and the head cut out of it.</summary>
     const int Raw = 768, BustWide = 400, BustHigh = 464, Side = 256;
@@ -282,12 +282,14 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         var look = LookBridge.ToDrawn(job.Of.Look, job.Id, job.Of.Stage);
         var wanted = job.Moods.Select((m) => (Mood: m, Key: KeyOf(job.Id, job.Of, m), Anew: _anew.Contains(KeyOf(job.Id, job.Of, m)))).ToList();
         var folder = ProjectSettings.GlobalizePath(Own);
+        var step = Style.Step;
         _cut = Beside.Run(Task.Run(() =>
         {
             var found = new Dictionary<string, (Image, Image)>();
             foreach (var (mood, key, anew) in wanted)
                 if (!anew && FromDisk(folder, key) is { } had) found[mood] = had;
             if (found.Count == wanted.Count) return new Cutting(null, 0, found);
+            using var drawn = Style.For(step);
             using var cached = FigureCache.Open();
             using (MeshSource.Packing())
             {
@@ -344,7 +346,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     {
         var job = _job!;
         var own = job.Id.Sum((c) => c) * 37 % 100 / 100f;
-        _sitting = Sitting.For(job.Of.Stage, 30, job.Moods[_at], own, 0);
+        _sitting = Sitting.For(job.Of.Stage.Split(':')[0], 30, job.Moods[_at], own, 0);
         _person!.Mood = _sitting.Face;
         _person.SetPose(PoseKind.Idle, 0);
         _person.Rotation = new Vector3(0, _sitting.Turn, 0);

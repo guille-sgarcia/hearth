@@ -20,10 +20,7 @@ public static class LookBridge
     public static DrawnLook ToDrawn(CoreLook look, string? id = null, string? stage = null)
     {
         if (id is not null) { if (stage is not null) Stages[id] = stage; else Stages.TryGetValue(id, out stage); }
-        var render = look.ToRender();
-        var flat = new Dictionary<string, object>();
-        foreach (var key in render.Keys) flat[key] = render[key];
-        return Hearth.People.Individual.Known(DrawnLook.FromJson(JsonSerializer.Serialize(flat)), id, stage);
+        return Hearth.People.ResidentLook.Of(look, id, stage);
     }
 
     /// <summary>Text that changes whenever anything the figure is built from changes.</summary>

@@ -124,7 +124,7 @@ public partial class Main : Node3D
             {
                 case "--shot": _shot = value; break;
                 case "--build": _buildOps = value; break;
-                case "--faces": faces = value.Split(','); break;
+                case "--faces" when value != "sculpt": faces = value.Split(','); break;
                 case "--script": _script = value; break;
                 case "--pick": _pick = value; break;
                 case "--views":
@@ -412,7 +412,7 @@ public partial class Main : Node3D
     }
 
     /// <summary>What someone's picture is made from: as they are drawn on the lane.</summary>
-    FaceStudio.Sitter? Sitter(string id) => _session.Agent(id) is { } agent ? new(agent.Appearance, agent.LifeStage, agent.Emotion) : null;
+    FaceStudio.Sitter? Sitter(string id) => _session.Agent(id) is { } agent ? new(agent.Appearance, agent.DrawnStage, agent.Emotion) : null;
 
     StartCover? _cover;
 
