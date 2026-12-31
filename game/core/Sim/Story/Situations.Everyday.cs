@@ -350,6 +350,146 @@ public static partial class Situations
                 }, (v) => $"{v.M} did not get round to it after all"),
             },
         },
+
+        new("good_memory", "A good memory", 1, (v) =>
+            {
+                // (Something good that somebody else was part of, long enough ago to be missed. What a story had them remember is left out: it would be told over again.)
+                var row = One(v, v.Me.Memory.Where((m) => m.Id != null && m.Notable && m.About != null && m.Slant >= 0.4 && Today(v) - m.Day is >= 6 and <= 60 && m.Kind is not ("story" or "kind" or "gift" or "helped" or "comforted" or "crush" or "first_kiss" or "flirt" or "together")
+                    && Who(v, m.About) is { } with && Grown.Is(with) && with.HouseholdId != v.Me.HouseholdId && !BadBlood(v, v.Me, with)));
+                return row == null ? null : new(Who(v, row.About), null, row.Text, row.Id);
+            },
+            (v) => $"\"{v.What}\". That was {(Of(v, v.Me) is { } m ? Ago(v, m.Day) : "some time ago")}, and {v.M} has just thought of it again.",
+            (v) => $"{v.O} was part of it.",
+            A("remind", (v) => $"Go and remind {v.O} of it", "A short visit. They may remember it differently", (v) => 0.3 + Soc(v) * 0.4, (v) => $"{v.M} is going to remind {v.O} of it").Goes("remind").Then(2, 4, (v) =>
+            {
+                if (BadBlood(v, v.Me, v.Other!)) return Soured(v);
+                var same = v.Well != false;
+                Recall(v, v.Other!, "story", same ? $"{v.M} and I talked about old times" : $"{v.M} remembers things I do not", v.Me, same ? 0.45 : 0.05, 46);
+                if (same) Both(v, v.Me, v.Other!, ("closeness", 5), ("friendship", 3));
+                return same ? $"{v.O} and {v.M} are closer for having talked about it" : $"{v.O} still does not remember it, and does not mind that {v.M} does";
+            }),
+            A("write", "Write it down", "An evening at home, and it will not be forgotten", (v) => 0.25 + Dil(v) * 0.3, (v) => $"{v.M} is going to write it down {EveningWord(v)}").Goes("write").Then(2, 4, (v) =>
+            {
+                Recall(v, v.Me, "story", $"I wrote down something good about {v.O}", v.Other, 0.4, 50);
+                return $"{v.M} has read it over again, and is glad to have written it down";
+            }),
+            A("keep", "Keep it to yourself", "It costs nothing, and nobody else knows", (v) => 0.45 - Soc(v) * 0.2, (v) =>
+            {
+                Mood(v, v.Me, "A good memory", 4, "content", 14);
+                return $"{v.M} kept it to themselves, and was in a better mood for it";
+            }).Then(3, 5, (v) =>
+            {
+                Recall(v, v.Me, "story", $"Thought of {v.O}, and did not say so", v.Other, 0.1, 40);
+                return $"{v.O} does not know that {v.M} was thinking of them";
+            }))
+        {
+            Still = (v) => !BadBlood(v, v.Me, v.Other!),
+            Past = (v) => $"{v.M} and {v.O} have fallen out since, and it is not such a good memory now",
+            Errands = new[]
+            {
+                D("remind", (v) => To(v.Me, v.Other!, $"To see {v.O} about old times", 20, "chat"), (v) =>
+                {
+                    var same = Luck(v, "remembers", 0.75);
+                    Company(v.Me, 10); Company(v.Other!, 10);
+                    Both(v, v.Me, v.Other!, ("familiarity", 4), ("friendship", same ? 5 : 1));
+                    return Went(same ? $"{v.M} and {v.O} talked about it, and both of them laughed" : $"{v.M} reminded {v.O} of it, but {v.O} did not remember", same);
+                }, (v) => $"{v.M} did not get to talk to {v.O} about it"),
+                D("write", (v) => new Going("home:" + v.Me.HomeChunkId, "Writing something down", 50, v.Me) { Act = "stay", From = Evening(v), Until = Evening(v) + 260 }, (v) =>
+                {
+                    Learn(v, v.Me, "writing", 4); Mood(v, v.Me, "Wrote it down", 4, "content", 16);
+                    return $"{v.M} spent the evening writing it down";
+                }, (v) => $"{v.M} did not get round to writing it down") with { Anyway = true },
+            },
+        },
+
+        new("messy_house", "The house is a mess", 1, (v) => Alone(v, v.Me) && Life.TidyOf(v.World, v.Me.HouseholdId) < 50 ? new(Friendly(v, 24)) : null,
+            (v) => $"{HomeName(v, v.Me)} needs tidying, and {v.M} is the only one there to do it.",
+            (v) => Neat(v) > 0.5 ? $"It bothers {v.M}." : $"{v.M} can live with it, up to a point.",
+            A("clean", "Clean it from top to bottom", "Tiring, and the house will be a pleasure to come home to", (v) => 0.3 + Neat(v) * 0.4 + Dil(v) * 0.15, (v) => $"{v.M} is going to clean the whole house").Goes("clean").Then(2, 4, (v) =>
+            {
+                var kept = Life.TidyOf(v.World, v.Me.HouseholdId) >= 50;
+                Recall(v, v.Me, "story", kept ? "Cleaned the house, and it has stayed clean" : "Cleaned the house, and it is a mess again", null, kept ? 0.35 : -0.15, 44);
+                return kept ? $"{HomeName(v, v.Me)} is still tidy" : $"{HomeName(v, v.Me)} is a mess again already";
+            }),
+            A("help", (v) => $"Ask {v.O} to help", "Half the work, and company. They will see the mess", (v) => 0.2 + Soc(v) * 0.4, (v) => $"{v.O} is coming to help {v.M} clean {EveningWord(v)}").Goes("help").When((v) => v.Other != null).Then(2, 4, (v) =>
+            {
+                if (BadBlood(v, v.Me, v.Other!)) return Soured(v);
+                Recall(v, v.Me, "kind", $"{v.O} helped me clean the house", v.Other, 0.6, 54);
+                Feel(v, v.Me, v.Other!, ("friendship", 6), ("trust", 5));
+                return $"{v.M} is still grateful for {v.O}'s help with the house";
+            }),
+            A("live", "Live with it", "No work today, and it will not get better by itself", (v) => 0.45 - Neat(v) * 0.35, (v) => $"{v.M} is leaving the house as it is").Then(3, 5, (v) =>
+            {
+                var worse = Life.TidyOf(v.World, v.Me.HouseholdId) < 40;
+                if (worse) Mood(v, v.Me, "The state of the house", -3, "tense", 20);
+                Recall(v, v.Me, "story", worse ? "The house has got worse, and I have let it" : "The house got tidied after all", null, worse ? -0.2 : 0.1, 40);
+                return worse ? $"{HomeName(v, v.Me)} is in a worse state than before" : $"{HomeName(v, v.Me)} has been tidied after all";
+            }))
+        {
+            Still = (v) => Life.TidyOf(v.World, v.Me.HouseholdId) < 65,
+            Past = (v) => $"{HomeName(v, v.Me)} has been tidied already",
+            Errands = new[]
+            {
+                D("clean", (v) => new Going("home:" + v.Me.HomeChunkId, "Cleaning the whole house", 75, v.Me) { Act = "stay", Until = Now(v) + 900 }, (v) =>
+                {
+                    Life.Untidy(v.World, v.Me.HouseholdId, -50); Tire(v.Me, 12);
+                    return $"{v.M} cleaned the house from top to bottom";
+                }, (v) => $"{v.M} did not get round to cleaning the house"),
+                D("help", (v) => Round(v, v.Me, $"Cleaning at {v.M}'s", 45, "chat", v.Me, v.Other!), (v) =>
+                {
+                    Life.Untidy(v.World, v.Me.HouseholdId, -45); Tire(v.Me, 6); Tire(v.Other!, 6);
+                    foreach (var one in new[] { v.Me, v.Other! }) Company(one, 14);
+                    Both(v, v.Me, v.Other!, ("friendship", 5), ("familiarity", 7));
+                    return $"{v.M} and {v.O} cleaned the house together";
+                }, (v) => $"The cleaning did not happen: {Absent(v.Me.HomeChunkId, v.Other!, v.Me)} was not there"),
+            },
+        },
+
+        new("set_heart", "What you have set your heart on", 1, (v) => LifeGoals.Current(v.Me) is { } goal && LifeGoals.TitleOf(v.World, v.Me, goal) is { Length: > 0 } title && Friendly(v, 14) is { } other ? new(other, null, title, goal) : null,
+            (v) => $"{v.M} has set their heart on something: \"{v.What}\".",
+            (v) => $"It is not done yet.",
+            A("advice", (v) => $"Ask {v.O} what they think", "A short visit. You may not like what they say", (v) => 0.3 + Soc(v) * 0.35, (v) => $"{v.M} is going to ask {v.O} for advice").Goes("advice").Then(3, 5, (v) =>
+            {
+                if (BadBlood(v, v.Me, v.Other!)) return Soured(v);
+                Recall(v, v.Me, "story", v.Well != false ? $"{v.O} told me to keep at it" : $"{v.O} thought I was wasting my time", v.Other, v.Well != false ? 0.45 : -0.2, 50);
+                Recall(v, v.Other!, "story", $"{v.M} asked for my advice", v.Me, 0.4, 46);
+                return v.Well != false ? $"{v.M} is keeping at it, as {v.O} said" : $"{v.M} is keeping at it, whatever {v.O} says";
+            }),
+            A("evening", "Give it a whole evening", "Tiring, and you will feel you are getting somewhere", (v) => 0.25 + Dil(v) * 0.45, (v) => $"{v.M} is giving it the whole evening").Goes("evening").Then(3, 5, (v) =>
+            {
+                var done = LifeGoals.Current(v.Me) != v.Ref;
+                Recall(v, v.Me, "story", done ? "I gave it that evening, and it was worth it" : "Gave a whole evening to what I want most", null, 0.35, 46);
+                return done ? $"{v.M} is not after that any more, and does not regret the evening" : $"{v.M} is still working toward it";
+            }),
+            A("rest", "Leave it for now", "A free evening. It will still be there tomorrow", (v) => 0.4 - Dil(v) * 0.25, (v) =>
+            {
+                Cheer(v.Me, 8);
+                return $"{v.M} put it out of mind for the evening";
+            }).Then(3, 5, (v) =>
+            {
+                var same = LifeGoals.Current(v.Me) == v.Ref;
+                Recall(v, v.Me, "story", same ? "Let a week go by without doing much about it" : "Wanting something else now", null, -0.05, 40);
+                return same ? $"{v.M} still wants the same thing, and is no nearer to it for that evening off" : $"{v.M} wants something else now";
+            }))
+        {
+            Still = (v) => LifeGoals.Current(v.Me) == v.Ref && !BadBlood(v, v.Me, v.Other!),
+            Past = (v) => BadBlood(v, v.Me, v.Other!) ? $"{v.M} and {v.O} have fallen out since" : $"{v.M} is no longer after that",
+            Errands = new[]
+            {
+                D("advice", (v) => To(v.Me, v.Other!, $"To ask {v.O} for advice", 20, "confide"), (v) =>
+                {
+                    var kind = Luck(v, "advice", 0.45 + Fond(v, v.Other) * 0.4);
+                    if (kind) Mood(v, v.Me, "Told to keep at it", 5, "happy", 20); else Mood(v, v.Me, "Told it was a waste of time", -3, "tense", 14);
+                    Both(v, v.Me, v.Other!, ("closeness", 4), ("familiarity", 5)); Company(v.Me, 8);
+                    return Went(kind ? $"{v.O} told {v.M} to keep at it" : $"{v.O} told {v.M} that it was a waste of time", kind);
+                }, (v) => $"{v.M} did not get to ask {v.O}"),
+                D("evening", (v) => new Going("home:" + v.Me.HomeChunkId, "Working toward something", 70, v.Me) { Act = "stay", From = Evening(v), Until = Evening(v) + 260 }, (v) =>
+                {
+                    Tire(v.Me, 8); v.Me.Needs.Purpose = Needs.ClampNeed(v.Me.Needs.Purpose + 25); Mood(v, v.Me, "Getting somewhere", 5, "content", 18);
+                    return $"{v.M} spent the whole evening on it";
+                }, (v) => $"{v.M} did not get to it that evening") with { Anyway = true },
+            },
+        },
     };
 
     static string Guest(StoryView v) => Who(v, v.What) is { } third ? SocialStories.StoryName(v.World, third) : "somebody else";

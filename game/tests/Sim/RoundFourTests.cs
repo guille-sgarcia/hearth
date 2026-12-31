@@ -432,4 +432,28 @@ public class RoundFourTests(ITestOutputHelper output)
         Assert.True(Upbringing.AtSchool(dot) && walked < 4, $"walked {walked:0.0}");
         Assert.True(Happenings.Stayed(school, id) > 40);
     }
+
+    // ---- and what the runs turned up
+
+    [Fact]
+    public void TwoWhoCannotReachEachOtherToTalkBothGiveItUp()
+    {
+        // (House lane 2102, a birthday with a crowd: let go of by the one, he was called back by the other, for an hour and a half.)
+        var w = Worlds.CreateLane(3);
+        Life.Ensure(w);
+        Holiday(w);
+        foreach (var agent in w.Agents) agent.Role = agent.Id == "mira" ? "player" : "resident";
+        var (a, b) = (P(w, "nia"), P(w, "adele"));
+        foreach (var (one, two, x) in new[] { (a, b, 20.0), (b, a, 24.0) })
+        {
+            (one.X, one.Z, one.Story, one.Channels, one.Needs.Hunger, one.Needs.Energy) = (x, 8, 0, null, 80, 80);
+            one.Action = new Hearth.Core.Sim.Action { Type = "go", Next = new Followup { Type = "talk", PartnerId = two.Id }, Waypoints = new() { new Waypoint { X = 22, Z = 8 } } };
+        }
+        SocialModel.FormGroup(w, new List<string> { a.Id, b.Id }, "stand", "chat", a.Id, b.Id, 20);
+        a.Life!.Walk = new WalkWatch { Key = b.Id, X = a.X, Z = a.Z, Left = 2, Round = 2, Pressed = Headway.PATIENCE, Slipped = true };
+        Headway.Tick(w);
+        Assert.Null(SocialModel.GroupOf(w, a.Id));
+        Assert.True(Headway.Avoids(w, a, b.Id) && Headway.Avoids(w, b, a.Id));
+        Assert.DoesNotContain(new[] { a, b }.SelectMany((one) => Channels.RunningActivities(one)), (action) => action.Next?.Type == "talk");
+    }
 }

@@ -152,6 +152,9 @@ public class SituationsTests
         ["savings"] = (w) => { Purse(w, "mira", 160); Purse(w, "nia", 8); Like(w, "mira", "nia", 40); return "mira"; },
         ["host"] = (w) => { foreach (var id in new[] { "nia", "adele", "ren" }) Like(w, "mira", id, 45); w.Town!.Events.RemoveAll((item) => item.HostId != null); return "mira"; },
         ["fine_day"] = (w) => { Weather(w, "clear"); Off(w, "mira"); foreach (var a in w.Agents) Off(w, a.Id); foreach (var a in w.Agents) if (a.Id != "mira") Like(w, "mira", a.Id, a.Id == "nia" ? 45 : -60); w.Clock.Minute = 10 * 60; w.Life!.Minute = Math.Floor(Life.Now(w)); return "mira"; },
+        ["good_memory"] = (w) => { Holds(w, "mira", "hosted", "nia", 0.6, 10, "Had a good time at Nia's supper"); return "mira"; },
+        ["messy_house"] = (w) => { Life.Relocate(w, P(w, "jonah"), "birch"); w.Life!.Tidy["ash"] = 20; Like(w, "mira", "nia", 45); return "mira"; },
+        ["set_heart"] = (w) => { foreach (var goal in LifeGoals.Suggest(w, P(w, "mira"))) if (LifeGoals.Choose(w, P(w, "mira"), goal.Key)) break; Like(w, "mira", "nia", 45); return "mira"; },
         ["records"] = (w) =>
         {
             w.Clock.Minute = 21 * 60;
@@ -194,6 +197,23 @@ public class SituationsTests
         ["den"] = (w) => { w.Clock.Day = 13; w.Life!.Minute = Math.Floor(Life.Now(w)); var dot = Child(w, "nia", 9, "Dot"); var wilf = Child(w, "mira", 10, "Wilf"); Like(w, dot, wilf, 45); return wilf; },
         ["answers"] = (w) => { w.Clock.Day = 16; w.Clock.Minute = 15.2 * 60; w.Life!.Minute = Math.Floor(Life.Now(w)); Child(w, "nia", 12, "Dot"); return Child(w, "mira", 12, "Wilf"); },
     };
+
+    /// <summary>What a kind needs to be about is written down (<see cref="Situations.Complete"/>), and is so: a save with one of them missing drops the card.</summary>
+    [Fact]
+    public void EachKnowsWhomItIsAbout()
+    {
+        foreach (var def in Situations.ALL)
+        {
+            var w = Set(def.Id, out var id);
+            var found = def.Find(new StoryView(w, def, P(w, id), null, null, null))!;
+            Assert.True(Situations.Complete(def.Id, found.Other?.Id, found.Third?.Id), $"{def.Id}: {found.Other?.Id} {found.Third?.Id}");
+            Assert.True(found.Third == null || def.Id == "ex" || !Situations.Complete(def.Id, found.Other?.Id, null), $"{def.Id} is about two");
+        }
+        var damaged = Set("old_neighbour", out var me);
+        Assert.True(Director.Start(damaged, "old_neighbour", me));
+        damaged.Life!.Story!.Open[0].Other = null;
+        Assert.Empty(Copy(damaged).Life!.Story!.Open);
+    }
 
     public static IEnumerable<object[]> Kinds() => Situations.ALL.Select((def) => new object[] { def.Id });
 
@@ -247,7 +267,7 @@ public class SituationsTests
     {
         // (Without the facts it does not come up; a few of them are about things the classic lane always has.)
         var bare = Lane();
-        if (kind is not ("poach" or "relative" or "late_lamp" or "birthday" or "hardly_known" or "introduce" or "host" or "fine_day" or "savings" or "old_neighbour" or "own_company")) Assert.All(bare.Agents, (a) => Assert.False(Director.Start(Copy(bare), kind, a.Id), $"{kind} came up for {a.Id} with nothing behind it"));
+        if (kind is not ("poach" or "relative" or "late_lamp" or "birthday" or "hardly_known" or "introduce" or "host" or "fine_day" or "savings" or "old_neighbour" or "own_company" or "set_heart")) Assert.All(bare.Agents, (a) => Assert.False(Director.Start(Copy(bare), kind, a.Id), $"{kind} came up for {a.Id} with nothing behind it"));
 
         var first = Copy(Set(kind, out var id));
         Assert.True(Director.Start(first, kind, id), $"{kind} does not come up on its own facts");

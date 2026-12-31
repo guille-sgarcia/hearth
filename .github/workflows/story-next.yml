@@ -21,10 +21,11 @@ jobs:
       fail-fast: false
       matrix:
         lane: [fresh, own, classic, house]
-        seeds: [2101-2103, 2104-2106, 2107-2109, 2110-2112]
+        seeds: [2121-2123, 2124-2126, 2127-2129, 2130-2132]
         include:
           - { lane: fresh, seeds: 1346-1346 }
           - { lane: house, seeds: 1315-1315 }
+          - { lane: house, seeds: 2102-2102 }
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -39,7 +40,7 @@ jobs:
   solo:
     strategy:
       fail-fast: false
-      matrix: { seeds: [811-812, 813-814, 815-816, 817-818, 819-820, 821-822, 823-824, 825-826, 827-828, 829-830, 831-832, 833-834] }
+      matrix: { seeds: [851-852, 853-854, 855-856, 857-858, 859-860, 861-862, 863-864, 865-866, 867-868, 869-870, 871-872, 873-874, 875-876, 877-878, 879-880] }
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -48,3 +49,22 @@ jobs:
         with: { dotnet-version: "8.0.x" }
       - env: { HEARTH_SOLO: "1", HEARTH_PACE: "84:${{ matrix.seeds }}" }
         run: dotnet test game/tests --configuration Release --filter "FullyQualifiedName~ThePaceInFigures" --logger "console;verbosity=detailed" | grep -E "error CS|PACE| Passed| Failed"
+  speed:
+    strategy:
+      fail-fast: false
+      matrix: { seeds: ["900,981,982,983,984", "900,985,986,987,988", "900,989,990,991,992", "900,993,994,995,996"], alone: [0, 1] }
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: story }
+      - uses: actions/checkout@v4
+        with: { path: base, ref: 602871ba706620005ba9c0fe983d8ce9f2e20ac5 }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: |
+          cp story/game/tests/Sim/SpeedFigures.cs base/game/tests/Sim/
+          for d in base story; do dotnet build $d/game/tests -c Release > /dev/null; done
+          for d in base story story base base story story base; do
+            HEARTH_ALONE=${{ matrix.alone }} HEARTH_SPEED="9:${{ matrix.seeds }}" dotnet test $d/game/tests -c Release --no-build --filter "FullyQualifiedName~AnHourOfTheLane" --logger "console;verbosity=detailed" | grep SPEED | sed "s/^ */$d alone=${{ matrix.alone }} /"
+          done

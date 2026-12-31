@@ -82,6 +82,13 @@ public static partial class Situations
 
     static readonly Dictionary<string, Situation> BY = ALL.ToDictionary((def) => def.Id);
 
+    /// <summary>Those that can be about nobody else, and those that are about two others. Every other one is about one.</summary>
+    static readonly HashSet<string> NOBODY = new() { "relative", "illness", "keepsake", "rent", "grief_day", "poach", "savings", "messy_house" };
+    static readonly HashSet<string> TWO = new() { "confidence", "peacemaker", "rumour", "house_row", "introduce", "host", "jealous", "orchard" };
+
+    /// <summary>Everybody it is about is there: a save with one of them missing has nothing to tell it by.</summary>
+    internal static bool Complete(string kind, string? other, string? third) => (other != null || NOBODY.Contains(kind)) && (third != null || !TWO.Contains(kind));
+
     public static Situation? Def(string? id) => id != null && BY.TryGetValue(id, out var def) ? def : null;
 
     // ---- what the situations are written with

@@ -224,6 +224,15 @@ public static class Headway
         Note(world, agent, key, why);
         Avoid(world, agent, walk.Next!, key);
         Actions.LetGo(world, agent, walk);
+        // (They were walking to each other: let go of by the one, he was called back into their talk by the other, for an hour and a half,
+        // with a party all round them. So the talk is given up by both.)
+        if (walk.Next!.Type == "talk" && world.Agents.FirstOrDefault((one) => one.Id == walk.Next.PartnerId) is { Life: not null } other)
+        {
+            SocialModel.DropMember(world, agent.Id);
+            if (other.Role != "player") Avoid(world, other, new Followup { Type = "talk", PartnerId = agent.Id }, agent.Id);
+            foreach (var back in Channels.RunningActivities(other).Where((action) => action.Type == "go" && action.Next is { Type: "talk" } next && next.PartnerId == agent.Id).ToList())
+                if (other.Role != "player") Actions.LetGo(world, other, back);
+        }
         agent.ThinkAt = now;
     }
 

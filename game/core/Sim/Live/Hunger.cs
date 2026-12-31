@@ -236,14 +236,17 @@ public static class Hunger
     {
         var now = Life.Now(world);
         // (Out, and all but empty, with nobody by them who has anything: somebody comes over with a plate all the same, if they are on the lane.)
-        if (!Commute.AtHome(agent) && (Share(world, agent, now) || agent.Needs.Hunger > 2 || agent.X is < -45 or > 60)) return;
+        if (!Commute.AtHome(agent) && (Share(world, agent, now) || agent.Needs.Hunger > 2)) return;
+        // (Out at the harbour or the works it is somebody from there.)
+        var far = !Commute.AtHome(agent) && agent.X is < -45 or > 60;
+        bool Near(Agent other) => !far || JsMath.Hypot(other.X - agent.X, other.Z - agent.Z) < 45;
         if (now - (agent.Life!.Plate ?? double.NegativeInfinity) < PLATE_EVERY) return;
         // (A cupboard with somebody at it is a queue, and a queue moves.)
         if (world.Objects.Any((obj) => obj.ChunkId == agent.HomeChunkId && Food(obj) && obj.Unreachable != true && obj.Servings is not <= 0 && !Headway.Avoids(world, agent, obj.Id)) && agent.Needs.Hunger > 5) return;
-        var helper = world.Agents.Where((other) => other.Id != agent.Id && other.Role != "player" && Grown.Is(other) && other.Life != null && SocialModel.PostureOf(other) is not ("sleep" or "work") && other.Action?.Type != "ride" && Stores(world, other) != null)
+        var helper = world.Agents.Where((other) => other.Id != agent.Id && other.Role != "player" && Grown.Is(other) && other.Life != null && (far || SocialModel.PostureOf(other) != "work") && SocialModel.PostureOf(other) != "sleep" && other.Action?.Type != "ride" && Near(other) && Stores(world, other) != null)
             .OrderBy((other) => other.HouseholdId == agent.HouseholdId ? 0 : 1).ThenBy((other) => -Family.Fondness(world, other, agent.Id)).ThenBy((other) => other.Id, StringComparer.Ordinal).FirstOrDefault()
             // In the small hours they knock somebody up.
-            ?? world.Agents.Where((other) => other.Id != agent.Id && other.Role != "player" && Grown.Is(other) && other.Life != null && SocialModel.PostureOf(other) != "work" && Stores(world, other) != null)
+            ?? world.Agents.Where((other) => other.Id != agent.Id && other.Role != "player" && Grown.Is(other) && other.Life != null && SocialModel.PostureOf(other) != "work" && Near(other) && Stores(world, other) != null)
                 .OrderBy((other) => -Family.Fondness(world, other, agent.Id)).ThenBy((other) => other.Id, StringComparer.Ordinal).FirstOrDefault();
         if (helper == null) return;
         Stores(world, helper)!.Servings -= 1;

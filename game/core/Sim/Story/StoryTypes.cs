@@ -107,10 +107,10 @@ public static class StorySave
         // (Somebody who has died or left is still in the tree: the director says how it stands, and lets it go.)
         bool Here(string? id) => id != null && (ids.Contains(id) || Family.PersonOf(life.Family, id) != null);
         bool Whole(string? me, string? other, string? third) => Here(me) && (other == null || Here(other)) && (third == null || Here(third));
-        state.Open = (state.Open ?? new()).Where((ask) => ask != null && !string.IsNullOrEmpty(ask.Id) && Situations.Def(ask.Kind) != null && Whole(ask.Me, ask.Other, ask.Third) && double.IsFinite(ask.Until) && double.IsFinite(ask.Since)).Take(Director.AT_ONCE).ToList();
-        state.Later = (state.Later ?? new()).Where((row) => row != null && !string.IsNullOrEmpty(row.Id) && Director.Known(row.Kind, row.Answer) && Whole(row.Me, row.Other, row.Third) && double.IsFinite(row.Due)).ToList();
+        state.Open = (state.Open ?? new()).Where((ask) => ask != null && !string.IsNullOrEmpty(ask.Id) && Situations.Def(ask.Kind) != null && Situations.Complete(ask.Kind, ask.Other, ask.Third) && Whole(ask.Me, ask.Other, ask.Third) && double.IsFinite(ask.Until) && double.IsFinite(ask.Since)).Take(Director.AT_ONCE).ToList();
+        state.Later = (state.Later ?? new()).Where((row) => row != null && !string.IsNullOrEmpty(row.Id) && Director.Known(row.Kind, row.Answer) && (row.Kind.StartsWith("work:", StringComparison.Ordinal) || Situations.Complete(row.Kind, row.Other, row.Third)) && Whole(row.Me, row.Other, row.Third) && double.IsFinite(row.Due)).ToList();
         foreach (var row in state.Later) row.Since = Finite(row.Since, 0);
-        state.Errands = (state.Errands ?? new()).Where((row) => row != null && !string.IsNullOrEmpty(row.Id) && Situations.Def(row.Kind)?.Doing(row.Key) != null && Whole(row.Me, row.Other, row.Third) && row.Who is { Count: > 0 } && row.Who.All(Here) && row.At != null
+        state.Errands = (state.Errands ?? new()).Where((row) => row != null && !string.IsNullOrEmpty(row.Id) && Situations.Def(row.Kind)?.Doing(row.Key) != null && Situations.Complete(row.Kind, row.Other, row.Third) && Whole(row.Me, row.Other, row.Third) && row.Who is { Count: > 0 } && row.Who.All(Here) && row.At != null
             && new[] { row.X, row.Z, row.Minutes, row.From, row.Until, row.Met ?? 0, row.Sent ?? 0, row.Held ?? 0 }.All(double.IsFinite)).ToList();
         foreach (var row in state.Errands) (row.Since, row.Label, row.Act, row.Tone) = (Finite(row.Since, 0), row.Label ?? "", row.Act ?? "talk", row.Tone ?? "chat");
         state.Past = (state.Past ?? new()).Where((row) => row != null && !string.IsNullOrEmpty(row.Kind) && double.IsFinite(row.Day)).TakeLast(Director.KEEP).ToList();
