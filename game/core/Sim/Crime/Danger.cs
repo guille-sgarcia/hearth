@@ -114,7 +114,7 @@ public static class Danger
         {
             if (Crime.Find(world, item.Victim) is { } told && Played(world, told)) Actions.Notify(world, $"The police have had a word with {Life.First(agent)}. {(over ? "It was enough" : "Tell them if it goes on")}");
         }
-        if (Plots.PlanOf(world, who) is not { State: "planning" or "ready" } plan || plan.Id != item.PlanId) { Tell(true); return false; }
+        if (Plots.PlanOf(world, who) is not { State: "planning" or "ready" } plan || plan.Id != item.PlanId) { Tell(false); return false; }
         plan.Doubt += 38 + (1 - Brooding.Temper(agent, plan.Kind)) * 40;
         plan.Next = Math.Max(plan.Next, Life.Now(world) + 2 * 1440);
         if (plan.Doubt >= 100) Plots.End(world, plan, "warned");
