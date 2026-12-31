@@ -31,18 +31,25 @@ public static class LaneFurniture
             node.GetParent().RemoveChild(node);
             node.Free();
         }
-        // Keep the baked root's id, rotation and transform. BuiltinDrawing still moves, hides
-        // and restores this exact node, including the near and far fridge meshes.
-        if (city.FindChild("ash-fridge", true, false) is Node3D fridge && BuildKit.Shared.Make("fridge") is { } model)
+        // Keep the baked roots. BuiltinDrawing still moves, hides and restores each by id.
+        Replace("fridge", 1f);
+        // The upholstered kit has a 445 mm seat. Ash's two existing contacts sit at 390 mm.
+        if (HomeCopies.Has("sofa")) Replace("sofa", .39f / .445f);
+
+        void Replace(string stem, float heightScale)
         {
-            foreach (var old in fridge.GetChildren().OfType<MeshInstance3D>().Where(m => m.Name.ToString().StartsWith("fridge_")).ToList())
+            if (city.FindChild("ash-" + stem, true, false) is not Node3D root ||
+                BuildKit.Shared.Make(stem) is not { } model) return;
+            foreach (var old in root.GetChildren().OfType<MeshInstance3D>().Where(m => m.Name.ToString().StartsWith(stem + "_")).ToList())
             {
-                fridge.RemoveChild(old);
+                root.RemoveChild(old);
                 old.Free();
             }
-            fridge.AddChild(model);
-            HomeCopies.Add(model, "fridge", null);
+            root.AddChild(model);
+            HomeCopies.Add(model, stem, null);
+            model.Scale *= new Vector3(1f, heightScale, 1f);
         }
+
         if (city.FindChild("ash-desk", true, false) is not Node3D desk) return;
         var parts = desk.GetChildren().OfType<Node3D>().Where((part) => part.Name.ToString().StartsWith("chair_")).ToList();
         if (parts.Count == 0) return;
