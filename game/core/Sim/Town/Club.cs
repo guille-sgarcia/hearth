@@ -65,7 +65,7 @@ public static class Club
     public const double DAY_MARKS = 3, WEEK_MARKS = 10, DRINK_MARKS = 1, SNACK_MARKS = 2, MEMBER_DAYS = 7;
     /// <summary>Nobody sets out with less than this left, nor waits longer than that for a machine.</summary>
     public const double LAST_ENTRY = 45, WAIT_MOST = 10;
-    const double STEP_WAIT = 3, VISIT = 115, VISIT_MOST = 135, AT_HOME = 30, TRAIN_NEEDS = 32, SET_OUT_NEEDS = 55, SET_OUT_FED = 52, PRESSING = 22;
+    const double STEP_WAIT = 3, VISIT = 115, VISIT_MOST = 135, AT_HOME = 30, TRAIN_NEEDS = 32, SET_OUT_NEEDS = 50, SET_OUT_FED = 40, PECKISH = 50, PRESSING = 22;
 
     public static bool On(World world) => world.Town?.Club != null && Rhythm.On(world);
     public static bool Is(SimObject? obj) => obj?.ChunkId == ID;
@@ -226,8 +226,18 @@ public static class Club
     /// <summary>What character has to say about an evening among weights and company.</summary>
     static readonly (string Trait, double More)[] TASTE =
     {
-        ("hot-headed", 0.14), ("vain", 0.2), ("ambitious", 0.16), ("playful", 0.12), ("gossip", 0.1), ("jealous", 0.06),
+        ("hot-headed", 0.14), ("vain", 0.2), ("ambitious", 0.06), ("playful", 0.12), ("gossip", 0.1), ("jealous", 0.06),
         ("lazy", -0.2), ("bookish", -0.16), ("loner", -0.14), ("anxious", -0.12), ("family-minded", -0.12), ("romantic", -0.1), ("outdoorsy", -0.1), ("generous", -0.06),
+    };
+
+    /// <summary>
+    /// In the evening a character has its own idea of what to do, and that comes before weights: a book, the desk, whoever is at home.
+    /// (They still go straight from the shift, on a free morning, or when nothing of their own is waiting.)
+    /// </summary>
+    internal static double Pull(string trait) => trait switch
+    {
+        "ambitious" => -45, "playful" or "anxious" => -36, "loner" or "romantic" => -32, "outdoorsy" or "bookish" => -26,
+        "family-minded" or "generous" or "gossip" => -20, "lazy" => -15, _ => 0,
     };
 
     /// <summary>How taken they are with it, 0..1: a day's chance of wanting to go.</summary>
@@ -278,10 +288,11 @@ public static class Club
         var club = world.Town!.Club!;
         var today = Works.Today(world);
         var last = club.Last.GetValueOrDefault(agent.Id, -9);
-        if (last >= today || Life.Hash(world, agent.Id, "club-day", today) >= Keen(world, agent) * (last == today - 1 ? 0.3 : 1) * (Regulars(today) ? 2.6 : 0.8) + (Weathers.WeatherOf(world).Wet ? 0.06 : 0)) return false;
+        if (last >= today || Life.Hash(world, agent.Id, "club-day", today) >= Keen(world, agent) * (last == today - 1 ? 0.3 : 1) * (Regulars(today) ? 5.2 : 1.6) + (Weathers.WeatherOf(world).Wet ? 0.06 : 0)) return false;
         var minute = world.Clock.Minute;
-        var early = Commute.Today(world, agent) is { } job ? job.Start >= 12 * 60 : Life.Hash(world, agent.Id, "club-hour", today) < 0.35;
-        return (early ? minute < 11.5 * 60 : minute >= 16.5 * 60 && minute < 19.5 * 60) && !Expected(world, agent);
+        var job = Commute.Today(world, agent);
+        var early = job != null ? job.Start >= 12 * 60 : Life.Hash(world, agent.Id, "club-hour", today) < (Disposition.Of(agent).Any((d) => Pull(d.Id) < -25) ? 0.8 : 0.35);
+        return (early ? minute < 11.5 * 60 : minute >= (job != null ? 15 : 16.5) * 60 && minute < 19.5 * 60) && !Expected(world, agent);
     }
 
     /// <summary>What takes them there today, said to whoever asks. The same line is kept as why they chose it.</summary>
@@ -388,6 +399,12 @@ public static class Club
         var free = Free(world, agent).ToList();
         if (visit.Done < visit.Goal && fit && !hurried && visit.Waited < WAIT_MOST)
         {
+            // (Straight from the shift: a bite at the counter first.)
+            if (visit.Done == 0 && agent.Needs.Hunger < PECKISH && Upkeep.Purse(world, agent.HouseholdId) >= 30 && free.FirstOrDefault((obj) => obj.Kind == "clubbar") is { } counter)
+            {
+                consider(130, Intent.Use("fun", counter.Id, "club-snack"));
+                return;
+            }
             if (!visit.Changed)
             {
                 if (free.FirstOrDefault((obj) => obj.Kind == "clublocker") is { } locker) consider(128, Intent.Use("fun", locker.Id, "club-change"));
@@ -513,11 +530,11 @@ public static class Club
                 Dress.ChangeInto(world, agent, "active", "context", null, () => Life.Hash(world, agent.Id, "club-dress", world.Clock.Day));
                 break;
             case WATER or DRINK or SNACK:
-                visit.Drank = true;
+                visit.Drank = visit.Done > 0;
                 agent.Life!.Moodlets.RemoveAll((mood) => mood.Id == "thirsty");
                 if (label == DRINK && Link.SpendPurse(world, agent, DRINK_MARKS, ID, "club-drink")) side.Fun = Needs.ClampNeed(side.Fun + 5);
                 if (label == SNACK && Link.SpendPurse(world, agent, SNACK_MARKS, ID, "club-snack")) agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + 16);
-                visit.Lounged |= label != WATER || visit.Done >= visit.Goal;
+                visit.Lounged |= visit.Done > 0 && (label != WATER || visit.Done >= visit.Goal) || visit.Goal == 0;
                 break;
             case DRAUGHTS or DANCE:
                 visit.Lounged = true;
